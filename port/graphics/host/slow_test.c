@@ -215,6 +215,57 @@ static void test_sudden(void)
 		test_frame(170, 10 + (unsigned long)i / 6);
 }
 
+/* a picture of so many ms that waits for the card in its middle, as often as it brings one back, and once at its
+   start */
+static void test_waiting(unsigned ms, unsigned long second)
+{
+	struct port_slow_frame f;
+	int i;
+	memset(&f, 0, sizeof(f));
+	for (i = 0; i < 21; i++)
+	{
+		port_slow_waits_for("a picture the game reads");
+		port_slow_waited(MS / 2);
+		port_slow_count(PORT_SLOW_BROUGHT_BACK, 1);
+		port_slow_count(PORT_SLOW_COMPARES, 8);
+		port_slow_count(PORT_SLOW_COMPARE_BYTES, 512 * 1024);
+		port_time_count(PORT_COUNT_COPIES);
+	}
+	port_slow_waits_for("it was still drawing the pictures before");
+	port_slow_waited(MS / 2);
+	port_time_pass(1);
+	port_time_pass(2);
+	f.frame_ns = ms * MS;
+	f.ns[PORT_TIME_VERTEX] = 7 * MS;
+	f.ns[PORT_TIME_PUSH] = f.ns[PORT_TIME_DRAW] = f.ns[PORT_TIME_CLEAR] = 1 * MS;
+	f.ns[PORT_TIME_HASH] = 2 * MS + MS / 4;
+	f.ns[PORT_TIME_WAIT] = 11 * MS;
+	f.ns[PORT_TIME_GAME] = f.frame_ns - 23 * MS - MS / 4;
+	f.second = second;
+	f.draws = 412;
+	f.triangles = 31200;
+	port_slow_frame(&f);
+}
+
+/* a minute and a half at 45 ms */
+static void test_low(void)
+{
+	int i;
+	for (i = 0; i < 2000; i++)
+		test_waiting(45, 60 + (unsigned long)i * 45 / 1000);
+}
+
+/* what is no steady fall: a second and a half of loading, some late pictures, and the pace of a 50 Hz display */
+static void test_not_low(void)
+{
+	int i;
+	for (i = 0; i < 900; i++)
+		test_waiting(i == 200 ? 1500 : i % 15 ? 33 : 50, (unsigned long)i / 30);
+	port_graphics.parameters.FullScreen_RefreshRateInHz = 50;
+	for (i = 0; i < 900; i++)
+		test_waiting(40, 30 + (unsigned long)i / 25);
+}
+
 static void test_never(void)
 {
 	setenv("HALO2_PORT_SLOW_FRAMES", "0", 1);
@@ -294,7 +345,17 @@ int main(void)
 			strstr(said, "more slow frames had no line)") != NULL);
 		test_check("and all of them in the line at the end", strstr(said, "slow frames in this run: 100 of 1700") != NULL);
 	}
-	test_check("a computer that is slow all the time gets no line", !*test_said(test_always));
+	said = test_said(test_always);
+	test_check("a computer that is slow all the time gets no such line, but one of its rate", !test_lines(said, "a slow frame,") &&
+		test_lines(said, "graphics: ") == 1 && strstr(said, "graphics: 5.8 pictures a second,") != NULL);
+	said = test_said(test_low);
+	test_check("a rate that stays low: a picture's time by its parts, why it waits and how often, and what it does", strstr(said,
+		"graphics: 22.2 pictures a second, 1:03 into the run. One took 45.0 ms: 21.8 the game, 3.0 triangles and clears, 7.0 "
+		"vertices, 2.3 textures compared, 11.0 waiting for the card (a picture the game reads: 10.5, 21.0 times; it was still "
+		"drawing the pictures before: 0.5, 1.0 times). In it: draws 412, triangles 31200, passes 2, copies 21, pictures brought "
+		"back from the card 21, textures compared 168 (10752 KB)\n") != NULL);
+	test_check("and again every 900 pictures while it does", test_lines(said, "graphics: ") == 3);
+	test_check("none for a stop, for late pictures or at 50 Hz", !test_lines(test_said(test_not_low), "pictures a second"));
 	{
 		unsigned const lines = test_lines(test_said(test_sudden), "a slow frame,");
 		test_check("one that becomes so gets them until it is known", lines >= 5 && lines <= 40);

@@ -16,7 +16,11 @@
 
    The lines are held back when many come at once (PORT_SLOW_LINES, one
    more every PORT_SLOW_EVERY seconds): the next one says how many were
-   left out. At the program's end one line sums them all up. */
+   left out. At the program's end one line sums them all up.
+
+   A picture that takes 45 ms again and again is no slow one beside those
+   before it. A rate that stays low has a line of its own, with the time of
+   a picture by its parts (the last section). */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -69,6 +73,7 @@ void port_slow_waited(uint64_t ns)
 	if (!port_slow_whys[i].words)
 		port_slow_whys[i].words = port_slow_reason ? port_slow_reason : "its commands";
 	port_slow_whys[i].ns += ns;
+	port_slow_whys[i].times++;
 	port_slow_reason = NULL;
 }
 
@@ -319,6 +324,8 @@ int port_slow_judge(uint64_t *usual, uint64_t frame_ns, uint64_t limit)
 	return slow;
 }
 
+static void port_steady_frame(struct port_slow_frame const *f);
+
 /* a frame's end (graphics_time.c): judged, told, and what was counted for
    it begun anew */
 void port_slow_frame(struct port_slow_frame *f)
@@ -362,6 +369,174 @@ void port_slow_frame(struct port_slow_frame *f)
 		else
 			port_slow.left_out++;
 	}
+	port_steady_frame(f);
 	memset(port_slow_counts, 0, sizeof(port_slow_counts));
 	memset(port_slow_whys, 0, sizeof(port_slow_whys));
+}
+
+/* ---- a rate that stays low ----
+
+   The game makes 30 pictures a second (25 at 50 Hz). Every two seconds the
+   rate is looked at, which costs an addition a frame. Where it is under 28,
+   every part of the next PORT_STEADY_MEASURED frames is timed, and if they
+   too were slow a line has the mean of them: a player's log then says
+   whether it is the game, the drawing's own work or waits for the card, and
+   how often a picture does what makes it wait. */
+
+#define PORT_STEADY_LOOK 2000000000ull   /* the nanoseconds between two looks */
+#define PORT_STEADY_RATE 28              /* pictures a second at 60 Hz that are too few */
+#define PORT_STEADY_MEASURED 30
+#define PORT_STEADY_APART 900            /* the frames from one line to the next, half a minute */
+#define PORT_STEADY_LINES 60             /* a run's, at most */
+
+static struct
+{
+	unsigned long frames;                /* since the last look, or those measured */
+	uint64_t frames_ns;
+	int measures;
+	unsigned long rest, lines;           /* the frames until there may be another line; the lines so far */
+	uint64_t ns[PORT_TIME_PARTS];        /* of the frames measured: */
+	unsigned long draws, triangles, counts[PORT_SLOW_COUNTS];
+	struct port_slow_why whys[PORT_SLOW_WHYS];
+	struct port_time_totals before;
+} port_steady;
+
+/* the parts in a player's words; those with the same words are one */
+static char const *const port_steady_words[PORT_TIME_PARTS] = {
+	[PORT_TIME_GAME] = "the game", [PORT_TIME_PUSH] = "triangles and clears", [PORT_TIME_VERTEX] = "vertices",
+	[PORT_TIME_DRAW] = "triangles and clears", [PORT_TIME_RECORD] = "draws handed to the card",
+	[PORT_TIME_HASH] = "textures compared", [PORT_TIME_TEXTURE] = "textures made ready", [PORT_TIME_PIPELINE] = "shaders",
+	[PORT_TIME_MEMORY] = "pictures moved between the card and the game's memory", [PORT_TIME_WAIT] = "waiting for the card",
+	[PORT_TIME_RASTER] = "drawing by the processor", [PORT_TIME_CLEAR] = "triangles and clears",
+	[PORT_TIME_PRESENT] = "the finished picture", [PORT_TIME_CHECK] = "the check", [PORT_TIME_FILE] = "the frame file",
+	[PORT_TIME_PACE] = "waiting for the display"
+};
+
+/* whether so many frames in that time are too few a second */
+static int port_steady_low(unsigned long frames, uint64_t ns)
+{
+	unsigned long const rate = port_graphics.parameters.FullScreen_RefreshRateInHz;
+	return (uint64_t)frames * 60 * 1000000000u < ns * PORT_STEADY_RATE * (rate ? rate : 60);
+}
+
+/* tenths of a millisecond a frame */
+static unsigned long port_steady_tenths(uint64_t ns)
+{
+	return (unsigned long)((ns / port_steady.frames + 50000) / 100000);
+}
+
+/* the time of all parts with the same words as this one, 0 where one before it has them */
+static uint64_t port_steady_part(int part)
+{
+	uint64_t ns = 0;
+	int i;
+	for (i = 0; i < PORT_TIME_PARTS; i++)
+		if (!strcmp(port_steady_words[i], port_steady_words[part]))
+		{
+			if (i < part)
+				return 0;
+			ns += port_steady.ns[i];
+		}
+	return ns;
+}
+
+/* why it waited for the card, how long and how often in a frame */
+static void port_steady_waits(char *out, size_t room)
+{
+	int i;
+	for (i = 0; i < PORT_SLOW_WHYS && port_steady.whys[i].words; i++)
+	{
+		struct port_slow_why const *why = &port_steady.whys[i];
+		unsigned long const tenths = port_steady_tenths(why->ns), times = why->times * 10 / port_steady.frames;
+		port_slow_add(out, room, "%s%s: %lu.%lu, %lu.%lu times", i ? "; " : " (", why->words, tenths / 10, tenths % 10,
+			times / 10, times % 10);
+	}
+	if (i)
+		port_slow_add(out, room, ")");
+}
+
+static void port_steady_say(unsigned long second)
+{
+	unsigned long const n = port_steady.frames, *const counts = port_steady.counts, *const before = port_steady.before.counts;
+	unsigned long const rate = (unsigned long)((uint64_t)n * 10000000000ull / port_steady.frames_ns);
+	unsigned long tenths = port_steady_tenths(port_steady.frames_ns);
+	struct port_time_totals now;
+	char text[1200] = "";
+	int part, any = 0;
+	port_time_totals_get(&now);
+	port_slow_add(text, sizeof(text), "graphics: %lu.%lu pictures a second, %lu:%02lu into the run. One took %lu.%lu ms:", rate / 10,
+		rate % 10, second / 60, second % 60, tenths / 10, tenths % 10);
+	for (part = 0; part < PORT_TIME_PARTS; part++)
+	{
+		if (!(tenths = port_steady_tenths(port_steady_part(part))))
+			continue;
+		port_slow_add(text, sizeof(text), "%s %lu.%lu %s", any++ ? "," : "", tenths / 10, tenths % 10, port_steady_words[part]);
+		if (part == PORT_TIME_WAIT)
+			port_steady_waits(text, sizeof(text));
+	}
+	port_slow_add(text, sizeof(text), ". In it: draws %lu, triangles %lu, passes %lu, copies %lu, pictures brought back from the "
+		"card %lu, textures compared %lu (%lu KB)", port_steady.draws / n, port_steady.triangles / n,
+		(now.counts[PORT_COUNT_PASSES] - before[PORT_COUNT_PASSES]) / n, (now.counts[PORT_COUNT_COPIES] - before[PORT_COUNT_COPIES]) / n,
+		counts[PORT_SLOW_BROUGHT_BACK] / n, counts[PORT_SLOW_COMPARES] / n, counts[PORT_SLOW_COMPARE_BYTES] / n / 1024);
+	fprintf(stderr, "%s\n", text);
+}
+
+/* a frame's waits to those of the same reason; the last place takes what finds none */
+static void port_steady_whys(void)
+{
+	int i, k;
+	for (i = 0; i < PORT_SLOW_WHYS && port_slow_whys[i].words; i++)
+	{
+		for (k = 0; k < PORT_SLOW_WHYS - 1 && port_steady.whys[k].words && port_steady.whys[k].words != port_slow_whys[i].words; k++)
+		{
+		}
+		if (!port_steady.whys[k].words)
+			port_steady.whys[k].words = port_slow_whys[i].words;
+		port_steady.whys[k].ns += port_slow_whys[i].ns;
+		port_steady.whys[k].times += port_slow_whys[i].times;
+	}
+}
+
+static void port_steady_frame(struct port_slow_frame const *f)
+{
+	int i;
+	port_steady.frames++;
+	port_steady.frames_ns += f->frame_ns;
+	if (port_steady.rest)
+		port_steady.rest--;
+	if (port_steady.measures)
+	{
+		for (i = 0; i < PORT_TIME_PARTS; i++)
+			port_steady.ns[i] += f->ns[i];
+		for (i = 0; i < PORT_SLOW_COUNTS; i++)
+			port_steady.counts[i] += port_slow_counts[i];
+		port_steady.draws += f->draws;
+		port_steady.triangles += f->triangles;
+		port_steady_whys();
+		if (port_steady.frames < PORT_STEADY_MEASURED)
+			return;
+		port_time_all_parts(0);
+		port_steady.measures = 0;
+		if (port_steady_low(port_steady.frames, port_steady.frames_ns))
+		{
+			port_steady_say(f->second);
+			port_steady.rest = PORT_STEADY_APART;
+			port_steady.lines++;
+		}
+	}
+	else if (port_steady.frames_ns < PORT_STEADY_LOOK)
+		return;
+	else if (port_steady_low(port_steady.frames, port_steady.frames_ns) && !port_steady.rest &&
+		port_steady.lines < PORT_STEADY_LINES)
+	{
+		memset(port_steady.ns, 0, sizeof(port_steady.ns));
+		memset(port_steady.counts, 0, sizeof(port_steady.counts));
+		memset(port_steady.whys, 0, sizeof(port_steady.whys));
+		port_steady.draws = port_steady.triangles = 0;
+		port_time_totals_get(&port_steady.before);
+		port_time_all_parts(1);
+		port_steady.measures = 1;
+	}
+	port_steady.frames = 0;
+	port_steady.frames_ns = 0;
 }

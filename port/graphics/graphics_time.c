@@ -421,6 +421,22 @@ void port_time_count(int what)
 		port_time_all.counts[what]++;
 }
 
+void port_time_all_parts(int all)
+{
+	static int raised;
+	if (all && port_time_wanted == 1)
+	{
+		raised = 1;
+		port_time_wanted = 2;
+	}
+	else if (!all && raised)
+	{
+		raised = 0;
+		port_time_last_worked = port_time_worked();
+		port_time_wanted = 1;
+	}
+}
+
 void port_time_totals_get(struct port_time_totals *out)
 {
 	*out = port_time_all;

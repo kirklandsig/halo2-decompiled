@@ -151,6 +151,7 @@ static int port_vk_copy_back(struct port_vulkan_image *image, int why)
 		return 0;
 	if (!port_vk_download_memory(image))
 		return 0;
+	port_slow_count(PORT_SLOW_BROUGHT_BACK, 1);
 	port_vk_ranges_remove(&port_vk_carried, image->physical, end);
 	port_target_counts.downloads++;
 	if (why >= 0 && why < PORT_DOWNLOAD_REASONS)

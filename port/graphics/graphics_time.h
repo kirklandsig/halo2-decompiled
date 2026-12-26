@@ -66,6 +66,9 @@ void port_time_blank_wait(void);
    times' file, the frame file's notes, the lines for slow frames), else 0 */
 uint64_t port_time_clock(void);
 void port_time_totals_get(struct port_time_totals *out);
+/* 1: every part is timed from here on, 0: the rare ones alone again (graphics_slow.c, for a rate
+   that stays low). Nothing changes where a file or the notes have them all timed anyway */
+void port_time_all_parts(int all);
 char const *port_time_part_name(int part);
 /* ---- why a frame took long (graphics_slow.c) ----
 
@@ -81,12 +84,16 @@ enum port_slow_counted
 	PORT_SLOW_TEXTURES,        /* textures' images made and filled */
 	PORT_SLOW_TEXTURES_AGAIN,  /* images filled once more, as the texture's bytes had changed */
 	PORT_SLOW_TEXTURE_BYTES,   /* the bytes written for both */
+	PORT_SLOW_COMPARES,        /* textures' bytes compared with those their images were made from */
+	PORT_SLOW_COMPARE_BYTES,
+	PORT_SLOW_BROUGHT_BACK,    /* targets' images copied back to the game's memory, a wait each */
 	PORT_SLOW_COUNTS
 };
 struct port_slow_why
 {
 	char const *words;
 	uint64_t ns;
+	unsigned long times;
 };
 struct port_slow_frame
 {
