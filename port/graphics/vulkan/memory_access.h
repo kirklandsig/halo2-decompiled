@@ -12,11 +12,9 @@ char const *port_vulkan_depth_format_name(void)
 	return port_vk_depth_float ? "32-bit float depth and 8-bit stencil" : "24-bit depth and 8-bit stencil";
 }
 
-/* the memory at an address, where nobody knows how much of it: what the image
-   over it holds */
-/* The game is about to access memory of unknown size. Copy back any newer
-   pixels of the image covering physical, then assume the game may write.
-   why identifies the reason for the copy in the notes. */
+/* The game is about to read or write at PHYSICAL, and nobody knows how much. The image
+   over it is copied to the memory where it is newer, and the memory counts as newer from
+   here on, as the game may write. why: what asked for the copy, for the notes */
 void port_vulkan_memory_access(DWORD physical, int why)
 {
 	struct port_vulkan_image *image;
@@ -123,10 +121,9 @@ unsigned long port_vulkan_clear_some_done(void)
 	return n;
 }
 
-/* a target's image at a present: up to date with the memory, its commands given,
-   and with the check compared with the memory; 1 when there is an image */
-/* Bring the target's image up to date and submit the recorded commands.
-   Return 0 if there is no image or either step fails. */
+/* A target's image at a present: it is brought up to date with the memory, the recorded
+   commands are given to the card, and with the check the image is compared with the memory.
+   0 where the target has no image or a step failed */
 int port_vulkan_settle(struct port_target const *target)
 {
 	struct port_vulkan_image *image;

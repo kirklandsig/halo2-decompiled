@@ -107,8 +107,9 @@ static int port_vk_shapes_fits(struct port_shader_key const *shape)
 static int port_vk_shapes_stay = 1;
 static void port_vk_shapes_stay_set(void)
 {
-	int const some = (int)port_raster_processors() / 2 - 1;
-	port_vk_shapes_stay = port_vk_processor || some < 1 ? 1 : some < PORT_VK_SHAPES_THREADS ? some : PORT_VK_SHAPES_THREADS;
+	int const threads = (int)port_raster_processors() / 2 - 1;
+	port_vk_shapes_stay = port_vk_processor || threads < 1 ? 1 : threads < PORT_VK_SHAPES_THREADS ? threads :
+		PORT_VK_SHAPES_THREADS;
 }
 
 /* the next to be made for a thread, or -1 (the list's lock held) */
@@ -293,9 +294,10 @@ static void port_vk_shapes_start_stay(void)
 }
 #endif
 
-/* how many of the list the threads are still to make (its lock held): of the
-   level's alone, or of all. None once the threads end, as they do at a lost
-   card: whoever waits for the list goes on then */
+/* how many of the list the threads are still to make (its lock held): of those of
+   the level that the game waits for (port_vk_level_settled_later puts the others off),
+   or of all. None once the threads end, as they do at a lost card: whoever waits for
+   the list goes on then */
 static int port_vk_shapes_to_come(int level)
 {
 	int i, coming = 0;

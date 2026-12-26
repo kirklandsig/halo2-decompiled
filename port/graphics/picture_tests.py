@@ -137,10 +137,8 @@ def run_outside_test(objs, log, report):
                 report.append("%s: %d checks, not the 6 it has" % (OUTSIDE_TEST, len(checks)))
     return status
 
-# levels one after another (levels_test.cpp): the shapes of each made from its materials before its first frame, and the
-# pipelines not used for long given back the colours of a triangle's back (twosided_test.cpp), by each of the vertex
-# stage's ways and on the backend; and the gamma ramp the game sends, in the frame file and in the window's frame
-# (gamma_test.cpp)
+# the colours of a triangle's front and back (twosided_test.cpp), by each of the vertex stage's ways and on the backend;
+# and the gamma ramp the game sends, in the frame file and in the window's frame (gamma_test.cpp)
 SIDES_TEST = "twosided_test.cpp"
 SIDES_CHECKS = 27
 SIDES_MODES = {"headless": {}, "the program's words": {"HALO2_PORT_VERTEX_PLAN": "0"}, "one vertex at a time": {"HALO2_PORT_VERTEX_FOUR": "0"},

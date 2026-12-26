@@ -30,9 +30,9 @@ int port_vulkan_read(struct port_target const *target, unsigned char *pixels)
 	return read;
 }
 
-/* what the game wrote goes to each image first, as for the frame's own. The
-   images compared, those a step apart and those further off are counted
-   (port_target_counts), and the first eight of the last named in the log */
+/* At a present with the check: each image in use of a swizzled target is compared with the memory, once what the game
+   wrote there has gone to the image. port_target_counts has how many were compared, how many differed by a step in a byte
+   at most, and how many by more; the log names the first eight of these */
 void port_vulkan_check_swizzled(void)
 {
 	int i;

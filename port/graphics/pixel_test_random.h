@@ -1,6 +1,6 @@
 /* port/graphics/pixel_test_random.h: pixel_test.cpp's frames of random draws: large triangles, the texel filter, the
    blend and the texture formats. The test has no copy of these: the frame the backend draws must be the software
-   path's, pixel for pixel. */
+   path's, pixel for pixel (only where the card blends by itself, draw_blends allows it a few steps). */
 #ifndef PORT_GRAPHICS_PIXEL_TEST_RANDOM_H
 #define PORT_GRAPHICS_PIXEL_TEST_RANDOM_H
 
@@ -311,7 +311,7 @@ static void draw_texture_formats(void)
 		D3DTexture_UnlockRect(texture, 0);
 		D3DDevice_SetTexture(0, (D3DBaseTexture *)texture);
 		D3DDevice_SetPalette(0, format == 0x0b ? palette : NULL);
-		/* The test also uses texel scale for 0x19 and 0x1a, both swizzled in graphics_formats.c. */
+		/* a linear texture's coordinates are in texels, a swizzled one's in fractions of its size */
 		float scale = use_texel_scale ? 1.0f : 1.0f / 16.0f;
 		sampler_states(0, D3DTEXF_POINT, D3DTADDRESS_WRAP);
 		set_text_registers(0.25f * scale, 0.25f * scale);

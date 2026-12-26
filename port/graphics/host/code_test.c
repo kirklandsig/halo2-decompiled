@@ -53,7 +53,7 @@ static long size_of(char const *name)
 	return stat(name, &what) == 0 ? (long)what.st_size : -1;
 }
 
-/* whether what is read for the card is want; size 0: whether nothing is */
+/* whether reading for the card OF gives exactly WANT; with SIZE 0, whether it gives nothing */
 static int reads(struct port_code_card const *of, void const *want, size_t size)
 {
 	size_t got = 1;
@@ -122,7 +122,7 @@ static void file_checks(void)
 		wrong += !port_code_write(&card, small, sizeof(small)) || !reads(&second, NULL, 0) || size_of(path) >= 0;
 	}
 	test_check("another maker, card, driver version or driver's mark gets nothing", !wrong);
-	/* bytes that are no driver's for this card */
+	/* bytes of another driver (second still has the changed mark), and too few to hold more than a head */
 	port_code_write(&card, small, sizeof(small));
 	bytes_of(other, sizeof(other), &second, 5);
 	wrong = port_code_write(&card, other, sizeof(other)) || port_code_write(&card, small, PORT_CODE_DRIVER_HEAD) ||
@@ -180,9 +180,9 @@ static void *reader(void *missed)
 	return NULL;
 }
 
-/* whether the driver is told of its folder where the setting NAME has this VALUE (NULL: none is set), with so many
-   threads that read the environment meanwhile: 1 it is, 0 it is not, 2 where a thread missed a setting. In a process
-   of its own, as the folder is asked for once a run */
+/* Set NAME to VALUE (NULL: set nothing), start THREADS threads that read the environment, and ask for the driver's
+   folder. Gives 1 when the driver is told of it, 0 when it is not, 2 when a thread missed a setting, -1 when the
+   process ended badly. Each case has a process of its own, as the folder is asked for once a run. */
 static int told(char const *name, char const *value, int threads)
 {
 	pid_t const child = fork();

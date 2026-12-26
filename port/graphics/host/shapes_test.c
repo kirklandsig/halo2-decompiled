@@ -17,7 +17,7 @@
 
 #define TEST_BYTES 48                    /* a record here: its number, then bytes made from it (record_of) */
 #define TEST_ENTRY (TEST_BYTES + 8)      /* and in the file, after its hash and its run's number */
-#define TEST_HEAD 28                     /* the file's first line */
+#define TEST_HEAD 28                     /* the file's head: a name, a version and a record's size */
 
 static char const *test_file;
 static unsigned long test_runs, test_records;
@@ -197,7 +197,7 @@ static void repeated_headers(void)
 		good && same(got, count, both, 3) && size_of() == TEST_HEAD + 3 * TEST_ENTRY);
 }
 
-/* a list of other records (the file is the one two_games left), and files that are something else */
+/* a list of other records (the file is the one repeated_headers left), and files that are something else */
 static void other_files(void)
 {
 	int count, n;
@@ -225,7 +225,7 @@ static void other_files(void)
 	remove(test_file);
 }
 
-/* a list whose first line never got whole: cut off in it, or nothing but zeros */
+/* a file whose head never got whole: cut off within it, or nothing but zeros */
 static void incomplete_or_zero_header(void)
 {
 	int count, i, good;
@@ -236,7 +236,7 @@ static void incomplete_or_zero_header(void)
 		run(first, 3, got, 100);
 		good = truncate(test_file, i < 2 ? lengths[i] : 0) == 0 && truncate(test_file, lengths[i]) == 0;
 		count = run(second, 2, got, 100);
-		test_check(i < 2 ? "a file cut off in its first line has no shapes" : "a file of zeros has no shapes",
+		test_check(i < 2 ? "a file cut off in its head has no shapes" : "a file of zeros has no shapes",
 			good && count == 0);
 		count = run(NULL, 0, got, 100);
 		test_check(i < 2 ? "and is begun again" : "and is begun again too", same(got, count, second, 2));
@@ -286,10 +286,8 @@ static void random_runs(void)
 		count = run(add, added, got, room);
 		if (!same(got, count, want, wanted))
 			good = 0;
-		/* (it is written again once it has twice the entries it needs and 64 more; a run adds 64 at the most) */
-		/* On open, graphics_shapes.c rewrites a file with more than
-		   twice the retained count plus 64 entries. Allow up to 64
-		   retained records and another 64 additions this run. */
+		/* When it opens the list, graphics_shapes.c writes the file again if it holds more than 64 entries over
+		   twice the records it keeps. Those are 64 here at the most, and so are the ones this run added. */
 		if (size_of() > TEST_HEAD + (long)(2 * 64 + 64 + 64) * TEST_ENTRY)
 			good = 0;
 	}

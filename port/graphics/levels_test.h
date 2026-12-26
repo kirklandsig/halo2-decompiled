@@ -314,8 +314,8 @@ static void clear_all(DWORD color)
 	D3DDevice_Clear(0, NULL, 0xf3, color, 1.0f, 0);
 }
 
-/* the states under every pass, and then the pass's own */
-/* small: the bitmaps of several levels are not all read from the disk yet */
+/* one material's square in its cell: the states under every pass, and then the pass's own. SMALL: the bitmaps of
+   several levels are not all read from the disk yet */
 static void material_draw(int level, int m, int way, int cell, int small)
 {
 	stage_kind const &kind = kinds[m % 4];

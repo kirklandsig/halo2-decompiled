@@ -373,11 +373,10 @@ static int port_vk_passes_make(void)
 	return 1;
 }
 
-/* the backend's start on one card: the loader, an instance, the card, the device
-   on it and what every frame needs. 0, and the reason in port_vk_why, where that
-   card cannot be used */
-/* Try one card. Return 1 when ready to draw, or 0 so port_vulkan_start can
-   release partial resources and try another card if one remains. */
+/* The backend's start on one card: the loader, an instance, the card, the device on it
+   and what every frame needs. 0, and the reason in port_vk_why, where that card cannot
+   be used: port_vulkan_start then lets what was made go and tries another card, if there
+   is one */
 static int port_vulkan_start_one(void)
 {
 	VkExtent3D const largest = { PORT_HOST_VIEWPORT_HALF, PORT_HOST_VIEWPORT_HALF, 1 };

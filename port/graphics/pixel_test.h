@@ -42,7 +42,7 @@ static bool g_checking;               /* and each presented frame is compared wi
 /* what a card may lack, where the software path or the memory stands in: the exact count of a visibility test's
    pixels, and compute shaders */
 static bool g_counting, g_computing;
-/* filled again for each draw, as the game fills g_render_pixel_shader_definition */
+/* the pixel program of the next draw, filled again for each as the game fills g_render_pixel_shader_definition */
 static D3DPIXELSHADERDEF g_program;
 
 /* ---- the test's own copy ---- */
@@ -203,8 +203,9 @@ static void clear(DWORD color)
 
 /* The vertex constants of the loading text, for a 640 x 480 window. render_view_set_constants sets the window's scale
    and its centre (-86 and -85). interface_quad_set_material sets five from 81: four rows that take pixels to -1 .. 1,
-   and the scale of the texture coordinates (1 for a linear texture, one over the size for a swizzled one); and six
-   from 86: a pair of weights for each of three stages, and the shader's own scale, with every offset 0 */
+   less the half pixel that the window's centre adds again, and the scale of the texture coordinates (1 for a linear
+   texture, one over the size for a swizzled one); and six from 86: a pair of weights for each of three stages, and the
+   shader's own scale, with every offset 0 */
 static void set_text_registers(float scale_u, float scale_v)
 {
 	float window[48];

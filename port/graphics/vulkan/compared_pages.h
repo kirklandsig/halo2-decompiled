@@ -20,7 +20,7 @@ static int port_vk_video_part(void const *low, void const *high, size_t *from, s
 	return a >= base && b <= end && a < b;
 }
 
-/* the bits of the pages from FIRST to before PAST looked at, set or cleared; whether any was set before */
+/* looks at, sets or clears the bits of the pages from FIRST to before PAST; returns whether any was set before */
 enum { PORT_VK_PAGES_LOOK, PORT_VK_PAGES_SET, PORT_VK_PAGES_CLEAR };
 static int port_vk_pages(size_t first, size_t past, int op)
 {
@@ -40,7 +40,7 @@ static int port_vk_pages(size_t first, size_t past, int op)
 	return any != 0;
 }
 
-/* the bits of every page that a compared texture's BYTES from LOW touch, set */
+/* sets the bit of every page that these BYTES of a compared texture from LOW touch (0 bytes count as one) */
 static void port_vk_pages_compared(void const *low, size_t bytes)
 {
 	size_t from, to;

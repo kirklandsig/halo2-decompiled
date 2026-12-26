@@ -95,7 +95,8 @@ static void check_counts(void)
 {
 	unsigned long counts[8];
 	port_backend_counts(counts);
-	/* (a host device's blend unit rounds in steps of its own) */
+	/* [6]: the frames compared with the memory; [7]: those more than one step apart in a byte. A host device's blend
+	   unit rounds in steps of its own, and may leave one such frame */
 	TEST_CHECK("pixel", "with the check, every presented frame's image was compared with the memory: none differed "
 		"by more than one step in a byte (but frame 10 where the host device blends)",
 		counts[6] == (g_checking ? (unsigned long)g_frames : 0) &&
@@ -161,7 +162,8 @@ static void print_counts(void)
 	   compared and those that differ */
 	port_resource_wait_counts(counts);
 	printf("resource waits %lu %lu %lu\n", counts[0], counts[1], counts[2]);
-	/* the draws made from their triangles' places (port_target_places_counts) */
+	/* the draws made from their triangles' places, their triangles, and the draws whose places the backend did not take;
+	   and with that check, the draws compared and those that differ */
 	port_target_places_counts(counts);
 	printf("places %lu %lu %lu %lu %lu\n", counts[0], counts[1], counts[2], counts[3], counts[4]);
 	/* the shapes kept from run to run (port_vulkan_shapes_counts) */

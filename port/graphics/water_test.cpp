@@ -553,7 +553,7 @@ static void leveled_read(int way, int step)
 
 static D3DSurface *g_back, *g_depth;
 static D3DVIEWPORT8 const g_view = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f };
-static unsigned long g_brought;   /* copies from the backend's images to the memory in parts three and four */
+static unsigned long g_brought;   /* copies from the backend's images to the memory in parts three to five */
 
 /* the frame's back buffer, black, as the target of the whole view */
 static void begin_picture(void)

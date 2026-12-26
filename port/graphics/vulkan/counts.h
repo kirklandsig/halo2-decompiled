@@ -38,8 +38,8 @@ void port_vulkan_texture_compare_counts(unsigned long counts[4])
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
-/* the textures over this memory are marked: each one's epoch is set to none, so its next draw compares its bytes with the
-   kept copy */
+/* The textures whose bytes or palette lie over this memory are marked: each one's epoch is set to none, so its next draw
+   compares its bytes with the kept copy. How many were */
 unsigned port_vulkan_memory_marked(void const *bits, size_t bytes)
 {
 	BYTE const *low = (BYTE const *)bits, *high = low + bytes;

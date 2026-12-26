@@ -14,19 +14,20 @@
    on the processor keeps its code in a folder of its own and gives the object
    nothing (port_code_folder): there no thread is begun and no file written. */
 #ifndef PORT_VK_CODE_REST                /* (a test's build has shorter ones) */
-#define PORT_VK_CODE_REST 20000          /* milliseconds from a pipeline to the writing of its code */
+#define PORT_VK_CODE_REST 20000          /* milliseconds from the first pipeline not written yet to the writing */
 #endif
-#define PORT_VK_CODE_TRIES 16            /* the pipelines after which an object without a word is looked at again */
+#define PORT_VK_CODE_TRIES 16            /* the first pipelines, after each of which an empty object is looked at again */
 static VkPipelineCache port_vk_code;
 static struct port_code_card port_vk_code_card;
 static pthread_mutex_t port_vk_code_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t port_vk_code_signal = PTHREAD_COND_INITIALIZER;
 static pthread_t port_vk_code_thread;
 static int port_vk_code_runs;            /* the thread: 0 none, 1 begun, 2 none to be had */
-static int port_vk_code_ends;            /* it is to end: 1 with what is not written yet, 2 without */
+static int port_vk_code_ends;            /* it is to end: 1 once it has written what is left, 2 at once */
 static int port_vk_code_alive;           /* the thread has not ended yet */
 static int port_vk_gone;                 /* the open device was lost, also where it is not opened again (port_vk_broke) */
-static unsigned long port_vk_code_made, port_vk_code_kept;   /* pipelines made, and of them those whose code is written */
+/* pipelines made, and how many there were when the thread last began to write (also where the writing failed) */
+static unsigned long port_vk_code_made, port_vk_code_kept;
 static size_t port_vk_code_size;         /* the object's bytes when they were last asked for (the thread's) */
 /* for the notes: the bytes this run began with, those written last, how often */
 static unsigned long port_vk_code_counts[3];

@@ -30,10 +30,10 @@
 
    Short of memory. That is not the end either, as another program may have filled
    the card for a moment. What the images hold goes to the memory where it can,
-   everything on the card goes, and it is opened again two seconds later. A second
-   shortage within a minute is told to the window's watch over the addresses
-   (port_vulkan_room): with everything let go in between, it is no level left
-   behind that fills them.
+   everything on the card goes, and it is opened again two seconds later. Where the
+   processor draws, a second shortage within a minute is told to the window's watch
+   over the addresses (port_window_room_refused): with everything let go in between,
+   it is no level left behind that fills them.
 
    Hangs. A device that does not answer (port_vk_wait_fences) is taken for a lost
    one, but nothing of it is waited for or let go (port_vk_leave_all), and the
@@ -75,12 +75,10 @@ static long long port_vk_milliseconds(void)
 	return now.tv_sec * 1000LL + now.tv_nsec / 1000000;
 }
 
-/* A call failed: WHAT says which, RESULT how. The backend is off from here on:
-   until a device is opened again after a loss, a shortage of memory or a hang (the
-   head of this file says when that is given up), and for good after any other
-   failure. Returns 0, for the caller to hand on */
-/* Report the failed operation named by what. Disable the backend and
-   decide whether to retry at a present. Always return 0 to the caller. */
+/* A call failed: WHAT says which, RESULT how. The log is told, and the backend is
+   off from here on: after a loss, a shortage of memory or a hang until a device is
+   opened again at a later present (the head of this file says when that is given
+   up), after any other failure for good. Always returns 0, for the caller to hand on */
 static int port_vk_broke(VkResult result, char const *what)
 {
 	char const *again = getenv("HALO2_PORT_VULKAN_AGAIN");
@@ -468,8 +466,11 @@ static void *port_vk_ask_main(void *unused)
 	return NULL;
 }
 
-/* the question put: the first card, and once that was gone for ten seconds another
-   one too; 0 when there is no thread for it */
+/* Puts the question. While no card draws it is for the first card, and for another
+   one too once the first was gone for ten seconds; where the first came back and was
+   no good, the other one is asked for before it. While another card draws it is for
+   the first one alone. 0 when no thread could be made for it; as the program ends
+   nothing is asked, and it returns 1 */
 static int port_vk_ask_begin(void)
 {
 	int const others = port_vk_first_card_bad || port_vk_milliseconds() - port_vk_first_lost_at >= PORT_VK_SAME_DEVICE;
@@ -647,9 +648,6 @@ static void port_vk_open_again(int take)
 /* At the end of each present, on the game's thread (graphics_present.c). It lets
    go what a backend that is off still has, opens a lost card again when it is time
    to, puts the question to the asking thread and acts on its answer */
-/* The game thread calls this at the end of each present. Release a failed
-   device, start a probe when a retry is due, or act on a completed probe.
-   While a replacement card draws, only the original card needs probing. */
 void port_vulkan_again(void)
 {
 	long long const now = port_vk_lost || port_vk_on_other_card ? port_vk_milliseconds() : 0;

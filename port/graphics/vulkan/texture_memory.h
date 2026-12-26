@@ -7,9 +7,9 @@
 
 /* Whether the card has finished every draw that read the texture, though it may
    still work on a later submission: one that is finished was given when the
-   last of those draws was over. HALO2_PORT_VULKAN_TEXTURE_UNREAD=0: this is
-   never said, and the texture waits for the submission at work too, which on a
-   card with a full frame to draw is most of that frame */
+   last of those draws was over. With HALO2_PORT_VULKAN_TEXTURE_UNREAD=0 the
+   answer is always no, so that the texture waits for the submission at work
+   too, which on a card with a full frame to draw takes most of that frame */
 static int port_vk_texture_unread(struct port_vulkan_texture const *texture)
 {
 	static int asks = -1;
@@ -57,9 +57,10 @@ static void port_vk_texture_settle(struct port_vulkan_texture const *texture)
 	port_vk_flush(PORT_DRAIN_TEXTURE);
 }
 
-/* Whether a draw not finished yet may still read the texture, after that wait:
-   never, and the notes count it. A software driver reads an image that was let
-   go without a complaint, so a wait left out would show in no picture */
+/* A check of that wait: whether a draw that is not finished may still read the
+   texture. It must be no, and the notes count each yes. A software driver reads
+   an image that was let go without a complaint, so a wait left out would show in
+   no picture */
 static int port_vk_texture_read_yet(struct port_vulkan_texture const *texture)
 {
 	int k;

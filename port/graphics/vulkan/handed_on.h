@@ -61,9 +61,9 @@ unsigned port_vulkan_handed_on(DWORD physical, DWORD length)
 static void PORT_HOST_CALL port_vk_memory_handed_on(void *address, size_t length, unsigned long protection)
 {
 	(void)protection;
-	/* the queued software draws and clears that read or write the memory are drawn first. It
-	   is waited for in whole pages, as the game's call counts them, by the address the device itself
-	   keeps for it (either view of the console's memory comes here) */
+	/* The queued software draws and clears that read or write this memory are drawn first. The
+	   wait is for whole pages, as the game's call counts them. The game may name the memory by
+	   either of its two views; the queue knows it by one address, which is the one waited for */
 	{
 		DWORD physical = port_video_physical(address);
 		port_raster_wait_memory(port_video_pointer(physical & ~0xfffu),
