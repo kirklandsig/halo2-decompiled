@@ -1975,7 +1975,7 @@ address,name,description
 0047f050,g_havok_world_entity_count,Counts the rigid body entities currently inserted into the Havok physics world.
 0047f054,g_havok_objects_rebuild_time,Records the game tick when Havok last rebuilt all object physics components.
 0047f058,g_havok_components_enabled,Indicates whether Havok physics simulation and component attachment are active.
-0047f059,g_havok_bsp_body_attached,Indicates whether the structure BSP rigid body is currently present in the Havok world.
+0047f059,g_havok_bsp_body_enabled,"Is clear while a save or a load keeps the structure BSP's rigid body out of the Havok world."
 0047f05a,g_havok_rebuilding_simulation,Indicates that Havok is restarting for memory recovery and skips scenery map rebuilds.
 0047f05b,g_havok_cleanup_in_progress,"Prevents re-entrant Havok memory relief, island recovery or shutdown passes."
 0047f05c,g_havok_contact_margin,Holds the world-unit collision tolerance margin used by Havok shapes and sweeps.
@@ -2787,8 +2787,8 @@ address,name,description
 0055e4d0,g_game_engine_table,"Lists the game engine object of each multiplayer game type, by engine index."
 0055e4fc,g_havok_island_recovery_pending,Is true when a simulation island used overflow memory and must be recovered.
 0055e500,g_havok_island_merge_start_overflow_bytes,Holds the overflow bytes in use when the current merge of two islands began.
-0055e504,g_havok_narrow_phase_start_overflow_bytes,Holds the overflow bytes in use when the current narrow phase collision detection began.
-0055e508,g_havok_narrow_phase_island,"Points to the island whose narrow phase collision detection is running, or null; nothing reads it."
+0055e504,g_havok_collision_detection_start_overflow_bytes,Holds the overflow bytes in use when the current collision detection of an island began.
+0055e508,g_havok_collision_detection_island,"Points to the island whose collision detection is running, or null; nothing reads it."
 0055e50c,g_havok_merging_island,"Points to the first of the two islands being merged, or null; nothing reads it."
 0055e530,g_animation_corrected_rotation_nodes,Marks the nodes whose rotation is corrected because their parent is set in object space.
 0055e550,g_animation_corrected_translation_nodes,Marks the nodes whose translation is corrected because their parent is set in object space.

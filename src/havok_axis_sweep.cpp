@@ -279,7 +279,7 @@ void c_havok_axis_sweep::remove_boxes(s_havok_sweep_owner_array const *owners, s
 }
 
 // Returns the maximum buffer size in bytes for havok_sweep_collect_endpoints.
-long c_havok_axis_sweep::entry_total() const
+long c_havok_axis_sweep::maximum_endpoint_bytes() const
 {
-	return ((c_havok_sweep_size_view const *)this)->entry_total();
+	return ((c_havok_sweep_size_view const *)this)->maximum_endpoint_bytes();
 }

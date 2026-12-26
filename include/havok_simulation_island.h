@@ -176,8 +176,8 @@ public:
 	virtual void havok_island_remove_constraint(c_havok_indexed_island_constraint *constraint);
 
 	/* Adjust solver totals only. The caller manages membership. */
-	virtual void add(c_havok_indexed_island_constraint *constraint, const s_havok_constraint_info *amount);
-	virtual void remove(c_havok_indexed_island_constraint *constraint, const s_havok_constraint_info *amount);
+	virtual void add_constraint_usage(c_havok_indexed_island_constraint *constraint, const s_havok_constraint_info *amount);
+	virtual void subtract_constraint_usage(c_havok_indexed_island_constraint *constraint, const s_havok_constraint_info *amount);
 	virtual void add_motion_state_bytes(long amount);
 	virtual void remove_motion_state_bytes(long amount);
 
@@ -235,7 +235,7 @@ CHECK_SIZE(c_havok_simulation_island, 0xb0);
 // Both pair callbacks receive the listener at offset 0x1c in the island.
 struct s_havok_overlap_key_pair;
 struct s_havok_pair_filter_world;
-struct s_havok_pair_dispatcher;
+struct s_havok_pair_collision_input;
 struct s_havok_sorted_pair_record;
 
 class c_havok_overlap_pair_merger
@@ -244,9 +244,9 @@ public:
 	long field_0;
 	s_havok_pair_filter_world *world;
 	char unknown8[0x50 - 8];
-	long skip_existing;
+	long old_record_count;
 	char unknown54[0x7c - 0x54];
-	s_havok_pair_dispatcher *dispatcher;
+	s_havok_pair_collision_input *collision_input;
 	s_havok_sorted_pair_record *cursor;
 	s_havok_sorted_pair_record *end;
 	s_havok_sorted_pair_record *out;
@@ -274,7 +274,7 @@ class c_havok_island_pair_cache
 {
 public:
 	char unknown0[0xc];
-	bool merging;
+	bool needs_split;
 	char unknownd[0x4c - 0xd];
 	s_havok_pair_agent_list records;
 	char unknown54[0x58 - 0x54];

@@ -268,10 +268,10 @@ public:
 		s_havok_sweep_ray_bundle const *rays, c_havok_sweep_cast_collector *collectors, long collector_stride);
 
 	/* Maximum bytes for the three endpoint lists, including their headers and sentinels. */
-	virtual long entry_total() const;  /* c_havok_sweep_size_view reads just the two counts. */
+	virtual long maximum_endpoint_bytes() const;  /* c_havok_sweep_size_view reads just the two counts. */
 
 	/* Build sorted endpoint lists for casts through matching boxes, omitting grid cells.
-	   The caller supplies one block for the headers and endpoints. entry_total() gives its maximum size. */
+	   The caller supplies one block for the headers and endpoints. maximum_endpoint_bytes() gives its maximum size. */
 	virtual void havok_sweep_collect_endpoints(
 		s_havok_sweep_bounds const *bounds, s_havok_overlap_endpoints *lists);
 
@@ -294,7 +294,7 @@ public:
 	char axes[sizeof(s_havok_sweep_axis) * k_havok_sweep_axis_count];
 	long boundary_count;
 
-	long entry_total() const;
+	long maximum_endpoint_bytes() const;
 };
 
 CHECK_LAYOUT(offsetof(c_havok_axis_sweep, elements.size) == offsetof(c_havok_sweep_size_view, element_count));

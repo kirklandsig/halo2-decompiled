@@ -80,7 +80,7 @@ void c_havok_box_pair_agent::havok_box_box_agent_closest(s_havok_transform_agent
 			(long)&second_side->placement->transform, grown_second, input->tolerance);
 		contact.a = first_side;
 		contact.b = second_side;
-		query.havok_box_find_deepest_contact(&found, &contact);
+		query.havok_box_find_contact(&found, &contact);
 		if (found.value)
 		{
 			collector->slot_1(&contact);
@@ -108,7 +108,7 @@ void __cdecl havok_box_box_closest_points(void const *first_side, void const *se
 			(long)&second_body->placement->transform, grown_second, input->tolerance);
 		contact.a = first_body;
 		contact.b = second_body;
-		query.havok_box_find_deepest_contact(&found, &contact);
+		query.havok_box_find_contact(&found, &contact);
 		if (found.value)
 		{
 			((c_havok_box_contact_collector *)collector)->slot_1(&contact);

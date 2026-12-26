@@ -10,7 +10,7 @@
 // The maximum size for havok_sweep_collect_endpoints includes 36 bytes for three list headers.
 // Each non-cell box accounts for six 4-byte endpoints, including the sentinel box.
 // @retail 0x2e0000
-long c_havok_sweep_size_view::entry_total() const
+long c_havok_sweep_size_view::maximum_endpoint_bytes() const
 {
 	return (element_count - boundary_count) * 24 + 0x24;
 }

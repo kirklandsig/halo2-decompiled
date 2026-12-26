@@ -213,17 +213,17 @@ bool character_physics_sample_platform_motion(s_shape_carrier_state *state, s_bi
 	return result;
 }
 
-/* A contact of a havok component as the next function reads it; height holds the contact separation. */
+/* A contact of a havok component as the next function reads it. */
 struct s_shape_ground
 {
 	byte unknown00[0x1c];
 	point3f point;
 	byte unknown28[0x34 - 0x28];
-	real height;
+	real separation;
 };
 
 // Tests whether a contact lies within the reachability band of the bottom sphere, advancing a moving
-// contact by one tick. Negligible radii test contact separation (ground->height) instead.
+// contact by one tick. Negligible radii test the contact's separation instead.
 // @retail 0x1f2e60
 bool character_physics_is_contact_reachable(s_shape_ground const *ground, bool moving,
 	vector3f const *velocity, point3f const *base, bool is_airborne, real bottom_sphere_radius)
@@ -257,7 +257,7 @@ bool character_physics_is_contact_reachable(s_shape_ground const *ground, bool m
 		return false;
 	}
 
-	if (PIN(ground->height, k_contact_min_distance, k_contact_max_separation) == ground->height)
+	if (PIN(ground->separation, k_contact_min_distance, k_contact_max_separation) == ground->separation)
 		return true;
 	return false;
 }

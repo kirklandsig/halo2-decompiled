@@ -7,9 +7,9 @@
 #include "havok_joint_and_deactivator_defaults.h"
 
 #define k_deactivator_default_strict_distance_limit 0.01f
-#define k_deactivator_default_strict_angle_limit 0.005f
+#define k_deactivator_default_strict_rotation_distance_limit 0.005f
 #define k_deactivator_default_relaxed_distance_limit 0.1f
-#define k_deactivator_default_relaxed_angle_limit 0.2f
+#define k_deactivator_default_relaxed_rotation_distance_limit 0.2f
 
 // The constructors stay with their placement callbacks to match the original's code.
 // @retail 0x3140c0
@@ -33,9 +33,9 @@ s_havok_deactivation_settings::s_havok_deactivation_settings()
 {
 	*(float *)&radius_squared = k_deactivator_radius_squared_unset;
 	strict_distance_limit = k_deactivator_default_strict_distance_limit;
-	strict_angle_limit = k_deactivator_default_strict_angle_limit;
+	strict_rotation_distance_limit = k_deactivator_default_strict_rotation_distance_limit;
 	relaxed_distance_limit = k_deactivator_default_relaxed_distance_limit;
-	relaxed_angle_limit = k_deactivator_default_relaxed_angle_limit;
+	relaxed_rotation_distance_limit = k_deactivator_default_relaxed_rotation_distance_limit;
 }
 
 // @retail 0x314140

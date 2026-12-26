@@ -502,7 +502,7 @@ struct s_physics_object
 		};
 	};
 	byte unknown0c2[0x11a - 0xc2];
-	short region_variants_offset;
+	short region_permutations_offset;
 };
 
 struct s_havok_component_flags
@@ -708,7 +708,7 @@ void havok_object_on_permutation_change(char const *previous, long object_index)
 	{
 		s_object_definition_view *definition = (s_object_definition_view *)g_tag_instances[object->tag_index & 0xffff].bytes;
 		s_model_view *model = (s_model_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
-		char const *current = (char const *)object + object->region_variants_offset;
+		char const *current = (char const *)object + object->region_permutations_offset;
 		long i;
 
 		for (i = 0; i < model->region_count; i++)
@@ -869,9 +869,9 @@ struct s_physics_world_view
 struct s_physics_object_detach_view
 {
 	byte unknown000[0x30];
-	point3f position;
+	point3f bounds_center;
 	byte unknown03c[0x70 - 0x3c];
-	vector3f velocity;
+	vector3f forward;
 	byte unknown07c[0xd4 - 0x7c];
 	long unknownd4;
 };
@@ -1019,8 +1019,8 @@ bool havok_evict_object(long attempt, bool search_active_islands, bool any_objec
 			object = physics_object_get(search.candidate_object_index);
 			if (effect->effect_index != NONE)
 			{
-				effect_new_from_impact(&((s_physics_object_detach_view *)object)->position,
-					&((s_physics_object_detach_view *)object)->velocity,
+				effect_new_from_impact(&((s_physics_object_detach_view *)object)->bounds_center,
+					&((s_physics_object_detach_view *)object)->forward,
 					g_real_math_up3d, effect->effect_index, 0, true);
 			}
 			object = physics_object_get(search.candidate_object_index);
@@ -1141,8 +1141,8 @@ void havok_trim_crowded_islands()
       s_physics_effect_globals *effects = ((s_tag_header_globals_physics_view *)g_globals_tag)->effect;
       s_physics_object *owner = physics_object_get(selected_index);
       if (effects->effect_index != NONE)
-       effect_new_from_impact(&((s_physics_object_detach_view *)owner)->position,
-        &((s_physics_object_detach_view *)owner)->velocity, g_real_math_up3d, effects->effect_index, 0, true);
+       effect_new_from_impact(&((s_physics_object_detach_view *)owner)->bounds_center,
+        &((s_physics_object_detach_view *)owner)->forward, g_real_math_up3d, effects->effect_index, 0, true);
       owner = physics_object_get(selected_index);
       if (owner->havok_component_index != NONE)
        havok_component_remove_from_world((s_havok_component *)havok_component_flags_get(owner->havok_component_index));

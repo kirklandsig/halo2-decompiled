@@ -6,7 +6,7 @@
 
 class c_havok_collision_cache_island;
 
-class c_havok_pair_collidable
+class c_havok_pair_endpoint
 {
 public:
 	long field_0;
@@ -20,27 +20,27 @@ public:
 	c_havok_collision_cache_island *island;
 };
 
-class c_havok_pair_entity_prefix
+class c_havok_pair_collidable_prefix
 {
 public:
 	char unknown0[0x10];
 };
 
-class c_havok_pair_entity : public c_havok_pair_entity_prefix, public c_havok_pair_collidable
+class c_havok_pair_collidable_view : public c_havok_pair_collidable_prefix, public c_havok_pair_endpoint
 {
 public:
 	char unknown18[0x20 - 0x18];
 	c_havok_collidable_island_link *owner;
 };
 
-class c_havok_agent_end_listener
+class c_havok_cached_pair_contact_manager
 {
 public:
 	virtual void slot_0() {}
 	virtual void slot_1() {}
 	virtual void slot_2() {}
 	virtual void slot_3() {}
-	virtual void agent_ended() {}
+	virtual void cleanup() {}
 };
 
 class c_havok_cached_pair_agent
@@ -54,19 +54,19 @@ public:
 	virtual void end() {}
 
 	long field_4;
-	c_havok_agent_end_listener *owner;
+	c_havok_cached_pair_contact_manager *contact_manager;
 };
 
 struct s_havok_cached_pair_key
 {
-	c_havok_pair_collidable *first;
-	c_havok_pair_collidable *second;
+	c_havok_pair_endpoint *first;
+	c_havok_pair_endpoint *second;
 };
 
 struct s_havok_pair_agent_record
 {
-	c_havok_pair_collidable *first;
-	c_havok_pair_collidable *second;
+	c_havok_pair_endpoint *first;
+	c_havok_pair_endpoint *second;
 	c_havok_cached_pair_agent *agent;
 	long search_step;
 };
@@ -95,9 +95,9 @@ inline bool havok_cached_pair_is_earlier(s_havok_pair_agent_record const *record
 	return record->second->id < pair->second->id;
 }
 
-inline c_havok_collision_cache_island *havok_collidable_get_island(c_havok_pair_collidable *collidable)
+inline c_havok_collision_cache_island *havok_collidable_get_island(c_havok_pair_endpoint *collidable)
 {
-	return static_cast<c_havok_pair_entity *>(collidable)->owner->island;
+	return static_cast<c_havok_pair_collidable_view *>(collidable)->owner->island;
 }
 
 // Save the contact manager before ending the agent so its cleanup needs no further access to the agent.
@@ -105,9 +105,9 @@ inline void havok_cached_agent_end(c_havok_cached_pair_agent *agent)
 {
 	if (agent)
 	{
-		c_havok_agent_end_listener *owner = agent->owner;
+		c_havok_cached_pair_contact_manager *owner = agent->contact_manager;
 		agent->end();
-		owner->agent_ended();
+		owner->cleanup();
 	}
 }
 
@@ -119,7 +119,7 @@ void c_havok_island_pair_cache::havok_island_remove_pair(s_havok_cached_pair_key
 	s_havok_pair_agent_record *record = next;
 	s_havok_pair_agent_record *const past_end = end;
 	// This byte is the island's dirty (needs_split) flag, at offset 0x28 from the start of the island.
-	merging = true;
+	needs_split = true;
 	while (record < end && havok_cached_pair_is_earlier(record, pair))
 	{
 		record++;
@@ -144,10 +144,10 @@ void c_havok_island_pair_cache::havok_island_remove_pair(s_havok_cached_pair_key
 
 	// A miss leaves next unchanged. Either island may have the pair queued for its next sweep.
 	// Pending pairs are unsorted, so the last entry can fill the gap.
-	c_havok_pair_collidable *first = pair->first;
-	c_havok_pair_collidable *const &second = pair->second;
+	c_havok_pair_endpoint *first = pair->first;
+	c_havok_pair_endpoint *const &second = pair->second;
 	{
-		c_havok_collidable_island_link *owner = static_cast<c_havok_pair_entity *>(first)->owner;
+		c_havok_collidable_island_link *owner = static_cast<c_havok_pair_collidable_view *>(first)->owner;
 		c_havok_collidable_island_link *&held = owner;
 		s_havok_pending_pair_list &pending_pairs = held->island->pairs;
 		for (int i = 0; i < pending_pairs.size; i++)

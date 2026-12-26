@@ -20,7 +20,7 @@ struct s_havok_broad_phase_world
 {
 	char unknown0[0xcc];
 	s_havok_broad_phase_tolerance *tolerance;
-	c_havok_referenced_pair_filter *pair_listener;
+	c_havok_referenced_pair_filter *pair_filter;
 	char unknownd4[0x138 - 0xd4];
 	c_havok_overlap_dispatcher *dispatcher;
 	char unknown13c[0x238 - 0x13c];
@@ -122,7 +122,7 @@ void c_havok_island_pair_collector::havok_island_update_pairs(s_havok_stack_pair
 	write = (s_havok_island_cache_entry *)kept.data;
 	tolerance = world->get_tolerance();
 	world->dispatcher->set_handler(this);
-	c_havok_pair_filter_interface *pair_filter = world->pair_listener;
+	c_havok_pair_filter_interface *pair_filter = world->pair_filter;
 	c_havok_overlap_dispatcher *const dispatcher = world->dispatcher;
 	dispatcher->havok_broadphase_dispatch_pair_changes(added, added_count, removed, removed_count, pair_filter);
 	world->dispatcher->handler = &world->dispatcher->own_handler;

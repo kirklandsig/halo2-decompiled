@@ -37,7 +37,7 @@ public:
 	virtual void slot_0() {}
 	virtual void slot_1() {}
 	virtual void slot_2() {}
-	virtual void remove_constraint(c_havok_removable_constraint *constraint, s_havok_constraint_info const *info) {}
+	virtual void subtract_constraint_usage(c_havok_removable_constraint *constraint, s_havok_constraint_info const *info) {}
 
 	char unknown4[0x58 - 4];
 	s_havok_removable_constraint_list constraints;
@@ -73,7 +73,7 @@ void c_havok_entity_remover::havok_entity_extract_world_constraints(c_havok_inde
 			s_havok_constraint_info info;
 			constraints->data[i]->get_info(&info);
 			// This subtracts the solver storage totals. The constraint still occupies its array slot.
-			fixed_island->remove_constraint(constraints->data[i], &info);
+			fixed_island->subtract_constraint_usage(constraints->data[i], &info);
 			s_havok_removable_constraint_list *owned = &fixed_island->constraints;
 			owned->size--;
 			for (int j = i; j < owned->size; j++)

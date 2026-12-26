@@ -55,8 +55,8 @@ public:
 		long first_transform_in, __m128 const &first_extents_in,
 		long second_transform_in, __m128 const &second_extents_in, float contact_tolerance_in);
 	void havok_box_update_contact_manifold(c_havok_box_contact_manifold *manifold);
-	c_havok_box_contact_found *havok_box_find_deepest_contact(c_havok_box_contact_found *found, s_havok_box_box_contact *contact);
-	char havok_box_compute_deepest_contact(s_havok_box_box_contact *contact);
+	c_havok_box_contact_found *havok_box_find_contact(c_havok_box_contact_found *found, s_havok_box_box_contact *contact);
+	char havok_box_compute_contact(s_havok_box_box_contact *contact);
 };
 
 enum

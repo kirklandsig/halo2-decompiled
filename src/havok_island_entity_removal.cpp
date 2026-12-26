@@ -37,7 +37,7 @@ public:
 	virtual void slot_10(s_havok_constraint_info *amount) {}
 
 	char unknown8[0xc];
-	long constraint_owner;
+	long placement;
 	char unknown18[0x24];
 	c_havok_entity_size_provider *motion;
 	char unknown40[4];
@@ -92,7 +92,7 @@ void c_havok_simulation_island::havok_island_remove_constraint(c_havok_indexed_i
 	constraints.remove_at_ordered(constraints.index_of(constraint));
 	s_havok_constraint_info constraint_info;
 	constraint->slot_10(&constraint_info);
-	remove(constraint, &constraint_info);
+	subtract_constraint_usage(constraint, &constraint_info);
 	dirty = true;
 	constraint->constraint_owner = 0;
 	constraint->reference_count--;

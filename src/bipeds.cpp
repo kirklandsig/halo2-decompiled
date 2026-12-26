@@ -2210,7 +2210,7 @@ bool __stdcall biped_probe_ground(point3f const *point, vector3f const *directio
 	{
 		hit = true;
 	}
-	else if (preferred_object_index != NONE && collision_trace_single_object(k_collision_pathfinding_mask, &collision,
+	else if (preferred_object_index != NONE && collision_trace_object_list(k_collision_pathfinding_mask, &collision,
 		preferred_object_index, &start, &vector, NONE, NONE))
 	{
 		hit = true;

@@ -11,7 +11,7 @@ mask set.
 
 Phantom forces act on bodies that overlap a shape in the crate's physics model.
 `crate_update` calls `havok_component_apply_phantom_forces` with a scale of 1 when
-`has_phantom_forces` is set and the crate has a Havok physics component. Independently,
+`has_phantom_or_replacement_bodies` is set and the crate has a Havok physics component. Independently,
 it sets `last_active_time` to the current game tick whenever `is_at_rest` is clear.
 It returns true if either condition holds.
 

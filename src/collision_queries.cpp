@@ -547,7 +547,7 @@ PRIVATE inline void point_at_line_fraction(point3f const *point, vector3f const 
 // any ancestor is hidden or pending deletion. The result gets the point and the location of the hit, or
 // those of the line's end.
 // @retail 0x1696d0
-bool collision_trace_single_object(long flags, s_biped_ground_collision *output, long object_index,
+bool collision_trace_object_list(long flags, s_biped_ground_collision *output, long object_index,
 	point3f const *point, vector3f const *vector, long ignore_object_index, long other_ignored_object_index)
 {
 	/* Written this way to match the original's code. */

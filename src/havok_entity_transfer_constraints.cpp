@@ -50,8 +50,8 @@ class c_havok_constraint_transfer_owner
 public:
 	virtual void slot_0() {}
 	virtual void slot_1() {}
-	virtual void add_constraint(c_havok_transferable_constraint *constraint, s_havok_constraint_info const *info) {}
-	virtual void remove_constraint(c_havok_transferable_constraint *constraint, s_havok_constraint_info const *info) {}
+	virtual void add_constraint_usage(c_havok_transferable_constraint *constraint, s_havok_constraint_info const *info) {}
+	virtual void subtract_constraint_usage(c_havok_transferable_constraint *constraint, s_havok_constraint_info const *info) {}
 
 	char unknown4[0x58 - 4];
 	s_havok_transferable_constraints constraints;
@@ -156,9 +156,9 @@ void c_havok_entity_remover::havok_entity_transfer_fixed_connections(c_havok_ind
 				// Transfer the constraint's solver storage totals along with its ownership.
 				s_havok_constraint_info info;
 				moved->get_info(&info);
-				island->remove_constraint(moved, &info);
+				island->subtract_constraint_usage(moved, &info);
 				fixed_island->constraints.append(moved);
-				fixed_island->add_constraint(moved, &info);
+				fixed_island->add_constraint_usage(moved, &info);
 				moved->set_owner(fixed_island);
 				i--;
 			}

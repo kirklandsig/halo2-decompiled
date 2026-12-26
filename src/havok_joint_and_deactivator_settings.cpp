@@ -193,9 +193,9 @@ void c_havok_prismatic::info(s_havok_constraint_info *output) const
 void c_havok_motion_deactivator::export_description(s_havok_deactivation_settings *description) const
 {
 	description->strict_distance_limit = strict_distance_limit;
-	description->strict_angle_limit = strict_angle_limit;
+	description->strict_rotation_distance_limit = strict_rotation_distance_limit;
 	description->relaxed_distance_limit = relaxed_distance_limit;
-	description->relaxed_angle_limit = relaxed_angle_limit;
+	description->relaxed_rotation_distance_limit = relaxed_rotation_distance_limit;
 	// The description carries the float's bits in a long, including the unset value.
 	description->radius_squared = *(long const *)&radius_squared;
 }
@@ -204,9 +204,9 @@ void c_havok_motion_deactivator::export_description(s_havok_deactivation_setting
 void c_havok_motion_deactivator::import_description(s_havok_deactivation_settings const *description)
 {
 	strict_distance_limit = description->strict_distance_limit;
-	strict_angle_limit = description->strict_angle_limit;
+	strict_rotation_distance_limit = description->strict_rotation_distance_limit;
 	relaxed_distance_limit = description->relaxed_distance_limit;
-	relaxed_angle_limit = description->relaxed_angle_limit;
+	relaxed_rotation_distance_limit = description->relaxed_rotation_distance_limit;
 	radius_squared = *(float const *)&description->radius_squared;
 }
 
@@ -323,7 +323,7 @@ s_havok_sleep_test_result c_havok_motion_deactivator::havok_body_can_sleep_stric
 	__m128 rotation = body_view->frame->rotation;
 	float rotation_delta_squared = havok_vector_length_squared(_mm_sub_ps(strict_rotation, rotation));
 	if (distance_squared < strict_distance_limit * strict_distance_limit &&
-		rotation_delta_squared * radius_squared < strict_angle_limit * strict_angle_limit)
+		rotation_delta_squared * radius_squared < strict_rotation_distance_limit * strict_rotation_distance_limit)
 		return true;
 	strict_rotation = rotation;
 	strict_position = body_view->frame->position;
@@ -340,7 +340,7 @@ s_havok_sleep_test_result c_havok_motion_deactivator::havok_body_can_sleep_relax
 	__m128 rotation = body_view->frame->rotation;
 	float rotation_delta_squared = havok_vector_length_squared(_mm_sub_ps(relaxed_rotation, rotation));
 	if (distance_squared < relaxed_distance_limit * relaxed_distance_limit &&
-		rotation_delta_squared * radius_squared < relaxed_angle_limit * relaxed_angle_limit)
+		rotation_delta_squared * radius_squared < relaxed_rotation_distance_limit * relaxed_rotation_distance_limit)
 		return true;
 	relaxed_rotation = rotation;
 	relaxed_position = body_view->frame->position;

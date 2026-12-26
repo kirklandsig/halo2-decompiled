@@ -68,7 +68,7 @@ last digits: the cause has not been looked for
 	biped_update_tumble_rotation
 	bitstream_read_direction_and_length
 	c_havok_allocated_sphere_set::cast_ray
-	c_havok_box_box_query::havok_box_find_deepest_contact
+	c_havok_box_box_query::havok_box_find_contact
 	c_havok_box_contact_generator::havok_box_select_contact_feature
 	c_havok_diagonal_inertia_motion::havok_diagonal_motion_apply_solution
 	c_havok_motion_force_view::interpolate_sweep

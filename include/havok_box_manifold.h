@@ -117,7 +117,7 @@ public:
 		s_havok_transform_agent_side const *first_side, s_havok_transform_agent_side const *second_side,
 		s_havok_box_pair_input const *input, c_havok_box_overlap_collector *collector);
 
-	/* Reports the deepest contact on the second box if the pair passes the overlap test
+	/* Reports one contact on the second box if the pair passes the overlap test
 	   and the search finds touching features. */
 	virtual void havok_box_box_agent_closest(
 		s_havok_transform_agent_side const *first_side, s_havok_transform_agent_side const *second_side,

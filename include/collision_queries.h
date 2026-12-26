@@ -24,7 +24,7 @@ void __fastcall plane_flip(plane3f const *plane, plane3f *out);
 /* Tests the object and its following siblings, descending into children unless requested otherwise.
    Skips the whole search if the starting object or any ancestor is hidden or pending deletion.
    Writes the point and location of the hit or, on a miss, of the line's end. */
-bool __fastcall collision_trace_single_object(
+bool __fastcall collision_trace_object_list(
 	long flags, s_biped_ground_collision *output, long object_index, point3f const *point,
 	vector3f const *vector, long ignore_object_index, long other_ignored_object_index);
 

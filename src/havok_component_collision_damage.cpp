@@ -50,10 +50,10 @@ struct s_struck_object_header
 	s_struck_object *object;
 };
 
-struct s_model_materials_view
+struct s_model_damage_info_view
 {
 	byte unknown00[0x60];
-	long material_count;
+	long damage_info_count;
 };
 
 /* A fixed or keyframed hit keeps the impulse of this contact and the strongest world impulse seen so far. */
@@ -286,11 +286,11 @@ void havok_component_apply_collision_damage(long component_index)
 			}
 		}
 
-		/* Damage to this object requires model damage info (called material_count below).
+		/* Damage to this object requires model damage info.
 		   As in the original, even the initial zero object_impulse passes the impulse test. */
 		if ((world_impulse >= k_minimum_collision_impulse || object_impulse >= 0.0f) && !TEST_FIELD_BIT(object->body_depleted) &&
 			definition->model_tag_index != NONE &&
-			((s_model_materials_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes)->material_count > 0)
+			((s_model_damage_info_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes)->damage_info_count > 0)
 		{
 			long object_contact_index = NONE;
 			long contact_index = NONE;

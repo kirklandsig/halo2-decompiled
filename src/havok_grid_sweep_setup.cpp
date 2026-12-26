@@ -62,7 +62,7 @@ void c_havok_grid_sweep_walker::havok_grid_sweep_box(s_havok_grid_sweep_input co
 	last_fraction = 1.0f;
 	s_havok_grid_sweep_state walk;
 	walk.offset.value = _mm_setzero_ps();
-	inverse_cell_size = 1.0f / grid->origin.m128_f32[3];
+	world_units_per_grid_unit = 1.0f / grid->origin.m128_f32[3];
 	float const scale = grid->origin.m128_f32[3] * k_havok_grid_root_unit_scale;
 	walk.scale = scale;
 	walk.half_extents.value = _mm_mul_ps(havok_grid_setup_broadcast_scale(scale), input_->half_extents);

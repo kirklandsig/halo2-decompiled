@@ -116,7 +116,7 @@ s_record_pool *g_impacts;
 s_record_pool *g_impact_arrays;
 /* -1 without a physics world, 0 while it runs, more while a save or a load keeps bodies out of it */
 long g_havok_save_load_depth = NONE;
-byte g_havok_bsp_body_attached = 1;
+byte g_havok_bsp_body_enabled = 1;
 s_havok_body_observer_list *g_havok_bsp_rigid_body;
 void *g_havok_bsp_contact_listener;
 
@@ -650,7 +650,7 @@ void __stdcall havok_before_save_or_load(dword flags)
 	{
 		havok_bsp_remove_body();
 		havok_bsp_release_references();
-		g_havok_bsp_body_attached = 0;
+		g_havok_bsp_body_enabled = 0;
 	}
 	g_havok_save_load_depth++;
 }
@@ -662,7 +662,7 @@ void __stdcall havok_after_save_or_load(dword flags)
 	g_havok_save_load_depth--;
 	if (flags & k_save_load_detach_bsp_flag)
 	{
-		g_havok_bsp_body_attached = 1;
+		g_havok_bsp_body_enabled = 1;
 		havok_bsp_create_structure_shapes();
 		havok_world_add_entity(g_havok_bsp_rigid_body, 0);
 		g_havok_bsp_rigid_body->havok_body_add_contact_listener((long)g_havok_bsp_contact_listener);

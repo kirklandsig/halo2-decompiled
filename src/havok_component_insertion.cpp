@@ -67,9 +67,9 @@ void havok_component_add_to_world(s_havok_component *component)
     s_havok_deactivation_settings sleep_limits;
     deactivator->export_description(&sleep_limits);
     sleep_limits.strict_distance_limit *= physics_model->strict_sleep_scale;
-    sleep_limits.strict_angle_limit *= physics_model->strict_sleep_scale;
+    sleep_limits.strict_rotation_distance_limit *= physics_model->strict_sleep_scale;
     sleep_limits.relaxed_distance_limit *= *(real *)((byte *)physics_model + 0xc);
-    sleep_limits.relaxed_angle_limit *= *(real *)((byte *)physics_model + 0xc);
+    sleep_limits.relaxed_rotation_distance_limit *= *(real *)((byte *)physics_model + 0xc);
     deactivator->import_description(&sleep_limits);
    }
   }

@@ -306,7 +306,7 @@ __forceinline void havok_sweep_sort_collected_endpoints(s_havok_sweep_endpoint *
 
 // Sorts the matching boxes' endpoints for casts on each axis. Each list starts with a sentinel
 // at zero and ends with one at 0xfffc, even after an upper endpoint at 0xfffd.
-// Grid cells contribute no endpoints. The caller supplies entry_total() bytes.
+// Grid cells contribute no endpoints. The caller supplies maximum_endpoint_bytes() bytes.
 // @retail 0x2e3370
 void c_havok_axis_sweep::havok_sweep_collect_endpoints(s_havok_sweep_bounds const *bounds, s_havok_overlap_endpoints *lists)
 {

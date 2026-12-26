@@ -299,7 +299,7 @@ c_havok_box_overlap_result c_havok_box_box_overlap_view::havok_box_pair_is_overl
 // Starts with an empty manifold and tries up to eight axes in order of decreasing separation.
 // For a face of the second box or a pair of edges, subtracts the signed separation times the normal
 // from the point on the first box to get the point on the second.
-__forceinline char c_havok_box_box_query::havok_box_compute_deepest_contact(s_havok_box_box_contact *contact)
+__forceinline char c_havok_box_box_query::havok_box_compute_contact(s_havok_box_box_contact *contact)
 {
 	char result = 0;
 	long w_component = 3;
@@ -352,12 +352,12 @@ __forceinline char c_havok_box_box_query::havok_box_compute_deepest_contact(s_ha
 	return result;
 }
 
-// Finds the deepest contact of the boxes, if they are within the tolerance of each other. The contact is not
-// written when there is none.
+// Finds a contact of the boxes at the axis of greatest separation that has one, if they are within the tolerance
+// of each other. The contact is not written when there is none.
 // @retail 0x307f90
-c_havok_box_contact_found *c_havok_box_box_query::havok_box_find_deepest_contact(c_havok_box_contact_found *found, s_havok_box_box_contact *contact)
+c_havok_box_contact_found *c_havok_box_box_query::havok_box_find_contact(c_havok_box_contact_found *found, s_havok_box_box_contact *contact)
 {
-	found->value = havok_box_compute_deepest_contact(contact);
+	found->value = havok_box_compute_contact(contact);
 	return found;
 }
 

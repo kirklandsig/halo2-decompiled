@@ -237,7 +237,7 @@ void __cdecl havok_contact_manifold_insert(void const *body_a, void const *body_
 	if (id != k_havok_contact_id_none)
 	{
 		// The high bits of 0.5f keep the identifier lane finite when the entire vector is used in arithmetic.
-		slot->id_and_flags = id | k_finite_float_id_high_bits;
+		slot->id_and_float_high_bits = id | k_finite_float_id_high_bits;
 		if (++*count > k_havok_pair_manifold_capacity)
 		{
 			s_havok_contact_manifold_point *list[k_manifold_reduction_point_count];

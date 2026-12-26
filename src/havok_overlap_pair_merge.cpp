@@ -113,7 +113,7 @@ struct s_havok_pair_dispatch_tables
 	t_havok_agent_constructor handlers[k_havok_shape_type_count][k_havok_shape_type_count];
 };
 
-struct s_havok_pair_dispatcher
+struct s_havok_pair_collision_input
 {
 	s_havok_pair_dispatch_tables *tables;
 };
@@ -122,7 +122,7 @@ class c_havok_overlap_pair_filter
 {
 public:
 	virtual void slot_0() {}
-	virtual hkBool collides(s_havok_overlap_collidable *first, s_havok_overlap_collidable *second) { return hkBool(); }
+	virtual hkBool allows_contact_time_search(s_havok_overlap_collidable *first, s_havok_overlap_collidable *second) { return hkBool(); }
 };
 
 struct s_havok_pair_filter_world
@@ -179,14 +179,14 @@ inline t_havok_agent_constructor havok_dispatcher_get_agent_constructor(s_havok_
 // @retail 0x316dd0
 void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair const *pair)
 {
-	// skip_existing is the old record count. An empty list needs no duplicate check.
+	// An empty list needs no duplicate check.
 	while (cursor < end && havok_overlap_is_before_insertion(cursor, pair))
 	{
 		havok_overlap_record_copy(*out, *cursor);
 		out++;
 		cursor++;
 	}
-	if (skip_existing != 0 && cursor != end && havok_overlap_has_same_objects(cursor, pair))
+	if (old_record_count != 0 && cursor != end && havok_overlap_has_same_objects(cursor, pair))
 	{
 		return;
 	}
@@ -224,9 +224,9 @@ void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair
 	}
 
 	// Create the contact manager and collision agent for the pair from the dispatch tables.
-	c_havok_pair_contact_manager *contact_manager = dispatcher->tables->creators[first->type][second->type]->create(
-		first_collidable, second_collidable, dispatcher);
-	s_havok_pair_dispatcher *dispatch = dispatcher;
+	c_havok_pair_contact_manager *contact_manager = collision_input->tables->creators[first->type][second->type]->create(
+		first_collidable, second_collidable, collision_input);
+	s_havok_pair_collision_input *dispatch = collision_input;
 	s_havok_pair_dispatch_tables *tables = dispatch->tables;
 	long const first_shape = first_collidable->shape->type();
 	long const second_shape = second_collidable->shape->type();
@@ -247,7 +247,7 @@ void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair
 		}
 		else
 		{
-			record->search_step = (world->filter->collides(first_collidable, second_collidable).m_bool != 0) - 1;
+			record->search_step = (world->filter->allows_contact_time_search(first_collidable, second_collidable).m_bool != 0) - 1;
 		}
 	}
 	else

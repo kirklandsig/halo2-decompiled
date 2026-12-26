@@ -867,7 +867,7 @@ long creature_strike_enemy_in_path(long creature_index)
 				{
 					s_creature_path_collision collision;
 					collision.material_type = NONE;
-					if (collision_trace_single_object(k_collision_units_both_directions_mask,
+					if (collision_trace_object_list(k_collision_units_both_directions_mask,
 						(s_biped_ground_collision *)&collision, candidate_index,
 						&creature->bounds_center, &movement, NONE, NONE) && collision.hit_kind == _collision_hit_object)
 					{
