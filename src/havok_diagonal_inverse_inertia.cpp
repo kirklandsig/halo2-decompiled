@@ -3,6 +3,7 @@
 #include "havok_diagonal_motion.h"
 #include <xmmintrin.h>
 
+// Writes the three columns of the body's local inverse inertia matrix, with zeros off the diagonal.
 // The third component passes through an integer to match the original's code.
 // @retail 0x31ab30
 void c_havok_diagonal_inertia_motion::inverse_inertia_local(__m128 *columns) const

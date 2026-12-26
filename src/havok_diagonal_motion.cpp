@@ -12,9 +12,10 @@ inline void havok_clear_w(__m128 &vector)
 	vector = _mm_and_ps(vector, mask);
 }
 
-// The sweep saves the scaled mean velocities. The starting orientation converts the mean angular
-// velocity to world coordinates. The final orientation converts the next angular velocity.
-// The return value points to the next solver record.
+// Advances the body's pose by one step and returns a pointer to the next solver record.
+// Multiplying the accumulated velocities by scale gives the means saved for the sweep.
+// The starting orientation converts the mean angular velocity to world coordinates.
+// The final orientation converts the next angular velocity.
 // @retail 0x31b4c0
 s_havok_solver_motion_result const *c_havok_diagonal_inertia_motion::havok_diagonal_motion_apply_solution(float const *step, float scale, s_havok_solver_motion_result const *result)
 {

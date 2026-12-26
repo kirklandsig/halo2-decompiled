@@ -38,11 +38,11 @@ union s_havok_tagged_support_vertex
 class c_havok_pair_support_query_view
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	virtual void destroy() {}
+	virtual void copy_name() {}
+	virtual void set_name() {}
+	virtual void get_type_descriptor() {}
+	virtual void add_referenced_object() {}
 	virtual void slot_5() {}
 	virtual void slot_6() {}
 	virtual void slot_7() {}

@@ -4,12 +4,14 @@
 #include "havok_diagonal_motion.h"
 #include <xmmintrin.h>
 
+// Returns the size in bytes of one body's solver record.
 // @retail 0x31aac0
 long c_motion_dispatch::output_size()
 {
 	return sizeof(s_havok_motion_output);
 }
 
+// Writes the three columns of the body's local inertia matrix, with zeros off the diagonal.
 // The third component passes through an integer to match the original's code.
 // @retail 0x31aad0
 void c_havok_diagonal_inertia_motion::inertia(__m128 *columns) const

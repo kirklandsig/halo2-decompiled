@@ -39,7 +39,7 @@ public:
 	char dispatcher_base[k_dispatch_base_bytes]; /* Reference header and default agent creator. */
 	c_havok_referenced_object *entry[k_dispatch_response_count][k_dispatch_response_count];
 	unsigned long masks[k_dispatch_shape_count];
-	char unknown18c[k_dispatch_alternate_types_offset - k_dispatch_handler_offset]; /* Skip the pair tables and registration flags. */
+	char pair_tables_and_registration_flags[k_dispatch_alternate_types_offset - k_dispatch_handler_offset];
 	s_havok_substitutions alternate_types;
 
 	/* Replace the row and column for response_type (0 through 7).

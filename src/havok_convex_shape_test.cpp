@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // When building a swept shape, the game uses the shape kind to decide whether to sweep a child
-// directly or descend into its tree. The BSP contact filter excludes surfaces before using this
-// check to decide whether to read a material pointer.
+// directly or descend into its tree. The contact filter for the level geometry (BSP) excludes
+// surfaces before using this check to decide whether to read a material pointer.
 
 #include "base_definitions.h"
 #include "havok_shape_type_names.h"
@@ -10,11 +10,12 @@
 class hkShape
 {
 public:
-	virtual void slot00(void) {}
-	virtual void slot01(void) {}
-	virtual void slot02(void) {}
-	virtual void slot03(void) {}
-	virtual void slot04(void) {}
+	// Only kind_code is called here. The first five names mark inherited virtual table positions.
+	virtual void destroy(void) {}
+	virtual void copy_name(void) {}
+	virtual void set_name(void) {}
+	virtual void get_type_descriptor(void) {}
+	virtual void add_referenced_object(void) {}
 	virtual long kind_code(void) const { return 0; }
 };
 
