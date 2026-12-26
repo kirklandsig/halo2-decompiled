@@ -3,8 +3,11 @@
 // of the pair or keeps its saved contacts up to date (src/havok_box_pair_collision.cpp).
 #include "havok_box_pair_query.h"
 
-// Takes the two bodies, the collision input, the contact manager, the contact output and each box's transform
-// with its half extents. An overlap test or a closest-point query passes 0 for the input, manager and output.
+#define k_havok_box_minimum_cross_length 0.01f
+
+// Prepares the box pair query and adds the contact tolerance to each half extent to get
+// the bounds for the corner tests. The supplied half extents already include the rounding
+// radii. Overlap and closest-point queries pass 0 for the collision input, manager and output.
 // @retail 0x2ef260
 c_havok_box_box_query::c_havok_box_box_query(long first_body_in, long second_body_in, long collision_input_in,
 	long contact_manager_in, long contact_output_in,
@@ -19,9 +22,9 @@ c_havok_box_box_query::c_havok_box_box_query(long first_body_in, long second_bod
 	contact_tolerance = contact_tolerance_in;
 	// havok_box_find_edge_contact rejects shorter cross products of half the first edge
 	// with the full second edge.
-	minimum_length = 0.01f;
+	minimum_length = k_havok_box_minimum_cross_length;
 	__m128 grow = _mm_set_ss(contact_tolerance_in);
-	grow = _mm_shuffle_ps(grow, grow, 0);
+	grow = _mm_shuffle_ps(grow, grow, k_havok_splat_x);
 	first_bounds = _mm_add_ps(grow, first_extents);
 	second_bounds = _mm_add_ps(grow, second_extents);
 }

@@ -1,7 +1,9 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): works out the contacts of a pair of boxes from the short keys that
-// name them. A key gives a corner of one box and a face of the other, or two edges. The manifold keeps the
-// keys and not the points, so its contacts are built again each time it is brought up to date.
+// Havok rebuilds saved box contacts and computes projections for the overlap test.
+// havok_box_refresh_saved_contacts recovers points from the keys in the manifold, the pair's
+// list of contacts. Each key names a corner and a face or two edges. havok_box_project_center_offset
+// projects the center offset onto the axes formed by crossing the two boxes' edge directions.
+#include "havok_matrix_compare.h"
 #include "havok_box_manifold.h"
 #include "havok_box_contact_candidate.h"
 #include "havok_box_pair_query.h"
@@ -10,7 +12,6 @@
 
 #define k_havok_box_second_face_axis_base 3
 #define k_havok_box_xyz_mask 7
-#define k_havok_box_corner_row_offset_mask 0xf0
 #define k_havok_box_key_flags_shift 8
 // Moves bit 3 of the key's flags byte to the IEEE float sign bit (bit 31).
 #define k_havok_box_face_sign_to_float_shift 28
@@ -34,7 +35,7 @@ __declspec(align(16)) const float g_havok_box_contact_sign_table[k_havok_box_sig
 inline __m128 havok_box_broadcast_center_offset(float value)
 {
 	__m128 const single = _mm_set_ss(value);
-	return _mm_shuffle_ps(single, single, 0);
+	return _mm_shuffle_ps(single, single, k_havok_splat_x);
 }
 
 struct s_havok_box_vector
@@ -80,7 +81,7 @@ struct s_havok_second_corner_key
 	unsigned short index;
 	union
 	{
-		unsigned short word;
+		unsigned short corner_and_face_sign;
 		struct
 		{
 			unsigned char corner;
@@ -107,7 +108,7 @@ void c_havok_second_corner_decoder::havok_box_decode_second_corner(s_havok_secon
 {
 	out->kind = key->index;
 	float face_sign = 1.0f;
-	*(long *)&face_sign |= (key->word >> k_havok_box_key_flags_shift) << k_havok_box_face_sign_to_float_shift;
+	*(long *)&face_sign |= (key->corner_and_face_sign >> k_havok_box_key_flags_shift) << k_havok_box_face_sign_to_float_shift;
 	out->face_sign = face_sign;
 	out->second_point.set_product(half_extents, *(__m128 const *)((char const *)g_havok_box_contact_sign_table
 		+ (key->corner & k_havok_box_corner_row_offset_mask)));
@@ -124,7 +125,7 @@ struct s_havok_second_box_transform
 struct s_havok_first_face_key
 {
 	unsigned short index;
-	unsigned short field_2;
+	unsigned short corner_and_face_sign;
 	unsigned short id;
 };
 
@@ -149,13 +150,13 @@ void c_havok_first_face_contact::havok_box_first_face_contact(s_havok_first_face
 	s_havok_second_box_transform const *second_transform = transform;
 	__m128 const local_point = feature->point;
 	out->point = _mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(second_transform->rotation[0], _mm_shuffle_ps(local_point, local_point, 0)),
-		_mm_mul_ps(second_transform->rotation[1], _mm_shuffle_ps(local_point, local_point, 0x55))),
-		_mm_add_ps(_mm_mul_ps(second_transform->rotation[2], _mm_shuffle_ps(local_point, local_point, 0xaa)),
+		_mm_mul_ps(second_transform->rotation[0], _mm_shuffle_ps(local_point, local_point, k_havok_splat_x)),
+		_mm_mul_ps(second_transform->rotation[1], _mm_shuffle_ps(local_point, local_point, k_havok_splat_y))),
+		_mm_add_ps(_mm_mul_ps(second_transform->rotation[2], _mm_shuffle_ps(local_point, local_point, k_havok_splat_z)),
 			second_transform->translation));
 	__m128 const normal_sign = _mm_set_ss(-feature->face_sign);
 	__m128 const &direction = directions[index];
-	out->normal = _mm_mul_ps(_mm_shuffle_ps(normal_sign, normal_sign, 0), direction);
+	out->normal = _mm_mul_ps(_mm_shuffle_ps(normal_sign, normal_sign, k_havok_splat_x), direction);
 	((long *)&out->point)[3] = feature->separation;
 }
 
@@ -166,7 +167,7 @@ struct s_havok_first_corner_key
 	unsigned short index;
 	union
 	{
-		unsigned short word;
+		unsigned short corner_and_face_sign;
 		struct
 		{
 			unsigned char corner;
@@ -193,7 +194,7 @@ void c_havok_first_corner_decoder::havok_box_decode_first_corner(s_havok_first_b
 {
 	out->kind = key->index;
 	float face_sign = 1.0f;
-	*(long *)&face_sign |= (key->word >> k_havok_box_key_flags_shift) << k_havok_box_face_sign_to_float_shift;
+	*(long *)&face_sign |= (key->corner_and_face_sign >> k_havok_box_key_flags_shift) << k_havok_box_face_sign_to_float_shift;
 	out->face_sign = face_sign;
 	out->first_point = _mm_mul_ps(half_extents, *(__m128 const *)((char const *)g_havok_box_contact_sign_table
 		+ (key->corner & k_havok_box_corner_row_offset_mask)));
@@ -204,9 +205,9 @@ void c_havok_first_corner_decoder::havok_box_decode_first_corner(s_havok_first_b
 	__m128 row3 = row2;
 	_MM_TRANSPOSE4_PS(row0, row1, row2, row3);
 	out->second_point = _mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(row0, _mm_shuffle_ps(offset_from_second, offset_from_second, 0x00)),
-		_mm_mul_ps(row1, _mm_shuffle_ps(offset_from_second, offset_from_second, 0x55))),
-		_mm_mul_ps(row2, _mm_shuffle_ps(offset_from_second, offset_from_second, 0xaa)));
+		_mm_mul_ps(row0, _mm_shuffle_ps(offset_from_second, offset_from_second, k_havok_splat_x)),
+		_mm_mul_ps(row1, _mm_shuffle_ps(offset_from_second, offset_from_second, k_havok_splat_y))),
+		_mm_mul_ps(row2, _mm_shuffle_ps(offset_from_second, offset_from_second, k_havok_splat_z)));
 }
 
 
@@ -219,7 +220,7 @@ struct s_havok_first_box_transform
 struct s_havok_second_face_key
 {
 	unsigned short index;
-	unsigned short field_2;
+	unsigned short corner_and_face_sign;
 	unsigned short id;
 };
 
@@ -250,13 +251,13 @@ void c_havok_second_face_contact::havok_box_second_face_contact(s_havok_second_f
 	s_havok_first_box_transform const *first_transform = transform;
 	__m128 const local_point = feature->point;
 	out->point = _mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(first_transform->rotation[0], _mm_shuffle_ps(local_point, local_point, 0)),
-		_mm_mul_ps(first_transform->rotation[1], _mm_shuffle_ps(local_point, local_point, 0x55))),
-		_mm_add_ps(_mm_mul_ps(first_transform->rotation[2], _mm_shuffle_ps(local_point, local_point, 0xaa)),
+		_mm_mul_ps(first_transform->rotation[0], _mm_shuffle_ps(local_point, local_point, k_havok_splat_x)),
+		_mm_mul_ps(first_transform->rotation[1], _mm_shuffle_ps(local_point, local_point, k_havok_splat_y))),
+		_mm_add_ps(_mm_mul_ps(first_transform->rotation[2], _mm_shuffle_ps(local_point, local_point, k_havok_splat_z)),
 			first_transform->translation));
 	__m128 const normal_sign = _mm_set_ss(-feature->face_sign);
 	__m128 const &direction = directions[index];
-	out->normal = _mm_mul_ps(_mm_shuffle_ps(normal_sign, normal_sign, 0), direction);
+	out->normal = _mm_mul_ps(_mm_shuffle_ps(normal_sign, normal_sign, k_havok_splat_x), direction);
 	((long *)&out->point)[3] = feature->separation;
 }
 
@@ -266,8 +267,13 @@ static __declspec(align(16)) const unsigned long havok_vector_absolute_mask[4] =
 
 struct s_havok_refreshed_box_contact
 {
-	char unknown0[0x30];
+	__m128 point;  // The fourth component holds the signed separation.
+	__m128 normal;
+	unsigned short id;
 };
+
+CHECK_OFFSET(s_havok_refreshed_box_contact, id, 0x20);
+CHECK_SIZE(s_havok_refreshed_box_contact, 0x30);
 
 HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_retained_box_contacts, s_havok_refreshed_box_contact);
 
@@ -280,8 +286,10 @@ struct s_havok_box_contact_output
 class c_havok_box_contact_owner
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
+	// Only the removal call is used here. The first two methods mark the manager's
+	// destructor and add_contact positions without their full signatures.
+	virtual void destructor_slot() {}
+	virtual void add_contact_slot() {}
 	virtual void release_id(unsigned short id) {}
 };
 

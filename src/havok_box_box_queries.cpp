@@ -11,7 +11,8 @@
 
 #define k_havok_box_minimum_width_scale 1.999f
 
-// The query sends the first contact it finds to slot_1.
+// The query calls add with the first contact it finds. In both collector views below,
+// slot_0 stands for the destructor. The query only borrows the collector.
 class c_havok_box_contact_collector
 {
 public:
@@ -78,8 +79,8 @@ void c_havok_box_pair_agent::havok_box_box_agent_closest(s_havok_transform_agent
 		__m128 grown_second = _mm_add_ps(second_box->half_extents, _mm_set_ps1(second_box->radius));
 		c_havok_box_box_query query((long)first_side, (long)second_side, 0, 0, 0, (long)&first_side->placement->transform, grown_first,
 			(long)&second_side->placement->transform, grown_second, input->tolerance);
-		contact.a = first_side;
-		contact.b = second_side;
+		contact.first_body = first_side;
+		contact.second_body = second_side;
 		query.havok_box_find_contact(&found, &contact);
 		if (found.value)
 		{
@@ -89,7 +90,7 @@ void c_havok_box_pair_agent::havok_box_box_agent_closest(s_havok_transform_agent
 	havok_timer_try_append("Et");
 }
 
-// The same query for a pair that has no agent.
+// Reports the first contact found for a pair without an agent.
 // @retail 0x2ef5d0
 void __cdecl havok_box_box_closest_points(void const *first_side, void const *second_side, void const *collision_input, void *collector)
 {
@@ -106,8 +107,8 @@ void __cdecl havok_box_box_closest_points(void const *first_side, void const *se
 		__m128 grown_second = _mm_add_ps(second_box->half_extents, _mm_set_ps1(second_box->radius));
 		c_havok_box_box_query query((long)first_body, (long)second_body, 0, 0, 0, (long)&first_body->placement->transform, grown_first,
 			(long)&second_body->placement->transform, grown_second, input->tolerance);
-		contact.a = first_body;
-		contact.b = second_body;
+		contact.first_body = first_body;
+		contact.second_body = second_body;
 		query.havok_box_find_contact(&found, &contact);
 		if (found.value)
 		{
@@ -117,7 +118,7 @@ void __cdecl havok_box_box_closest_points(void const *first_side, void const *se
 	havok_timer_try_append("Et");
 }
 
-// The query sends overlapping pairs to slot_1.
+// The query calls add with both bodies when their boxes pass the overlap test.
 class c_havok_box_overlap_collector
 {
 public:
@@ -147,7 +148,7 @@ void c_havok_box_pair_agent::havok_box_box_agent_penetrations(s_havok_transform_
 	havok_timer_try_append("Et");
 }
 
-// The same test for a pair that has no agent.
+// Reports a pair without an agent if its boxes overlap or are within tolerance.
 // @retail 0x2ef7f0
 void __cdecl havok_box_box_penetrations(void const *first_side, void const *second_side, void const *collision_input, void *collector)
 {

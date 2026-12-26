@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
 
+// The Havok type descriptor uses these callbacks to save and restore a box query volume.
 #include "havok_box_volume_callbacks.h"
 #include "havok_bounds_description.h"
 

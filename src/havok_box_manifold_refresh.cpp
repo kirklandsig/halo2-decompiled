@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): keeps the contacts of two boxes in line with their shared normal after
 // that normal has been found again.
+#include "havok_matrix_compare.h"
 #include "havok_box_manifold.h"
 #include <xmmintrin.h>
 
@@ -37,8 +38,10 @@ struct s_havok_box_contact_buffer
 class c_havok_box_contact_listener
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
+	// Only the removal call is used here. The first two methods mark the manager's
+	// destructor and add_contact positions without their full signatures.
+	virtual void destructor_slot() {}
+	virtual void add_contact_slot() {}
 	virtual void point_removed(unsigned short point_id) {}
 };
 
@@ -56,8 +59,8 @@ void c_havok_box_manifold_refresher::havok_box_prune_misaligned_contacts(c_havok
 	for (int i = 0; i < contacts->count;)
 	{
 		__m128 const product = _mm_mul_ps((*points)->data[point_index].normal.value, manifold_normal.value);
-		_mm_store_ss(&alignment, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
-			_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
+		_mm_store_ss(&alignment, _mm_add_ss(_mm_shuffle_ps(product, product, k_havok_splat_z),
+			_mm_add_ss(_mm_shuffle_ps(product, product, k_havok_splat_y), product)));
 		if (alignment < k_havok_box_normal_alignment_cosine)
 		{
 			(*points)->data[point_index] = (*points)->data[(*points)->size - 1];

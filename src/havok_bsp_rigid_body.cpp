@@ -29,7 +29,10 @@ struct s_havok_level_body_description_view
 	void *properties;
 	long property_count;
 	dword property_capacity_and_flags;
-	byte field_18[8];
+	byte material_kind;
+	byte pad_19;
+	short contact_report_delay;
+	byte pad_1c[4];
 	hkVector4 transform_translation;
 	c_component_rotation orientation;
 	hkVector4 linear_velocity;
@@ -49,6 +52,9 @@ struct s_havok_level_body_description_view
 		}
 	}
 };
+CHECK_OFFSET(s_havok_level_body_description_view, material_kind, 0x18);
+CHECK_OFFSET(s_havok_level_body_description_view, contact_report_delay, 0x1a);
+CHECK_OFFSET(s_havok_level_body_description_view, transform_translation, 0x20);
 #undef s_havok_level_body_description_view
 
 struct s_havok_body_observer_list;
@@ -67,7 +73,8 @@ void havok_bsp_create_fixed_body()
 	collection->size_and_flags = sizeof(c_havok_level_surface_collection);
 	collection = new (collection) c_havok_level_surface_collection;
 	c_havok_level_tree_shape *shape_owner = havok_bsp_create_shape_owner((c_havok_reference_counted *)collection);
-	*(volatile dword *)shape_owner->user_data = k_havok_bsp_shape_marker;
+	// The marker is written as a volatile 32-bit unsigned value to match the original's code.
+	*(volatile dword *)&shape_owner->user_value = k_havok_bsp_shape_marker;
 	c_havok_child_shape_wrapper *wrapper = NULL;
 	if (g_havok_bsp_wrap_shape_enabled)
 	{

@@ -1,14 +1,12 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): finds where an edge of one box and an edge of another come closest to
 // each other, and whether that makes a contact.
+#include "havok_matrix_compare.h"
 #include "havok_box_manifold_entry.h"
 #include "havok_box_contact_candidate.h"
 #include "havok_box_corners.h"
 #include <math.h>
 #include <xmmintrin.h>
-
-#define k_havok_box_edge_axis_mask 0xf
-#define k_havok_box_edge_corner_mask 0xf0
 
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
@@ -19,14 +17,14 @@ float g_havok_box_edge_epsilon = 1.1920929e-07f;
 inline __m128 havok_box_edge_broadcast_length(float value)
 {
 	__m128 const single = _mm_set_ss(value);
-	return _mm_shuffle_ps(single, single, 0);
+	return _mm_shuffle_ps(single, single, k_havok_splat_x);
 }
 
 // Gives the dot product of the first three components, in the first component of the result.
 __forceinline __m128 havok_box_edge_dot3(__m128 const &a, __m128 const &b)
 {
 	__m128 const product = _mm_mul_ps(a, b);
-	return _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa), _mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product));
+	return _mm_add_ss(_mm_shuffle_ps(product, product, k_havok_splat_z), _mm_add_ss(_mm_shuffle_ps(product, product, k_havok_splat_y), product));
 }
 
 __forceinline float havok_box_edge_first_component(__m128 const &value)
@@ -39,8 +37,8 @@ __forceinline float havok_box_edge_first_component(__m128 const &value)
 __forceinline __m128 havok_box_edge_cross(__m128 const &a, __m128 const &b)
 {
 	return _mm_sub_ps(
-		_mm_mul_ps(_mm_shuffle_ps(a, a, 0xc9), _mm_shuffle_ps(b, b, 0xd2)),
-		_mm_mul_ps(_mm_shuffle_ps(a, a, 0xd2), _mm_shuffle_ps(b, b, 0xc9)));
+		_mm_mul_ps(_mm_shuffle_ps(a, a, _MM_SHUFFLE(3, 0, 2, 1)), _mm_shuffle_ps(b, b, _MM_SHUFFLE(3, 1, 0, 2))),
+		_mm_mul_ps(_mm_shuffle_ps(a, a, _MM_SHUFFLE(3, 1, 0, 2)), _mm_shuffle_ps(b, b, _MM_SHUFFLE(3, 0, 2, 1))));
 }
 
 // Gives one over the square root of the first component, in all four components: the processor's estimate,
@@ -50,28 +48,34 @@ __forceinline __m128 havok_box_edge_inverse_sqrt(__m128 const &value)
 	__m128 const estimate = _mm_rsqrt_ss(value);
 	__m128 const product = _mm_mul_ss(_mm_mul_ss(value, estimate), estimate);
 	__m128 const refined = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), estimate), _mm_sub_ss(_mm_set_ss(3.0f), product));
-	return _mm_shuffle_ps(refined, refined, 0);
+	return _mm_shuffle_ps(refined, refined, k_havok_splat_x);
 }
 
+// Returns true if the closest points lie inside both edges, the cross product of half the first
+// edge and the full second edge is long enough and the signed separation is at most the tolerance.
+// On success it stores the point on the first edge, the separation and the normal from the
+// second box toward the first. second_point stays untouched.
+//
 // The keys start the first edge at its positive end and the second at its negative end. Each closest
-// point must lie more than g_havok_box_edge_epsilon of the edge length from either end. On success
-// the normal points from the second box toward the first and second_point stays untouched.
+// point must lie more than g_havok_box_edge_epsilon times its edge length from either end.
 // @retail 0x306f80
 s_havok_box_feature_result c_havok_box_contact_generator::havok_box_find_edge_contact(s_havok_box_contact_candidate *feature)
 {
 	// Decode both edges' axes and starting corners, and place the second edge in the first box's frame.
+	// The packed corner bits already give a byte offset into the table of 16-byte sign vectors.
 	int const first_axis = feature->kind & k_havok_box_edge_axis_mask;
-	__m128 const first_signs = *(__m128 const *)((feature->kind & k_havok_box_edge_corner_mask) + (char const *)g_havok_box_contact_sign_table);
+	__m128 const first_signs = *(__m128 const *)((feature->kind & k_havok_box_corner_row_offset_mask)
+		+ (char const *)g_havok_box_contact_sign_table);
 	int const second_axis = k_havok_box_edge_axis_mask & feature->second_edge_key;
 	__m128 first_corner = _mm_mul_ps(first_signs, first_extents);
 	__m128 const second_local = _mm_mul_ps(*(__m128 const *)((char const *)g_havok_box_contact_sign_table
-		+ (feature->second_edge_key & k_havok_box_edge_corner_mask)), second_extents);
+		+ (feature->second_edge_key & k_havok_box_corner_row_offset_mask)), second_extents);
 	__m128 second_edge = _mm_mul_ps(havok_box_edge_broadcast_length(
 		second_extents.m128_f32[second_axis] + second_extents.m128_f32[second_axis]), axes[second_axis]);
 	__m128 start_offset = _mm_sub_ps(_mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(axes[0], _mm_shuffle_ps(second_local, second_local, 0x00)),
-		_mm_mul_ps(axes[1], _mm_shuffle_ps(second_local, second_local, 0x55))),
-		_mm_add_ps(_mm_mul_ps(axes[2], _mm_shuffle_ps(second_local, second_local, 0xaa)), position)), first_corner);
+		_mm_mul_ps(axes[0], _mm_shuffle_ps(second_local, second_local, k_havok_splat_x)),
+		_mm_mul_ps(axes[1], _mm_shuffle_ps(second_local, second_local, k_havok_splat_y))),
+		_mm_add_ps(_mm_mul_ps(axes[2], _mm_shuffle_ps(second_local, second_local, k_havok_splat_z)), position)), first_corner);
 
 	// Each parameter runs from 0 at the starting corner to 1 at the other end. The endpoint tests
 	// use the first parameter scaled by the determinant and the second by the squared second edge length.
