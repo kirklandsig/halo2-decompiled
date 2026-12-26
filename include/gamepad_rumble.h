@@ -20,7 +20,7 @@ void __fastcall rumble_clear_all(void);
 /* The effect takes the slot with the longest running timer. Empty slots also accumulate time. If timers
    tie, the first slot wins. */
 void __fastcall rumble_player_play_effect(
-	long player_index, long definition_index, long effect_index, real scale);
+	long local_player_index, long definition_index, long effect_index, real scale);
 
 /* Evaluates local rumble effects, advances their timers and silences gamepads that receive no update.
    While the main loop is suspended or the simulation waits to run, timers stand still and every gamepad

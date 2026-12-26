@@ -3,7 +3,7 @@
    The blocks in it are managed by geometry_cache_blocks.cpp. */
 
 #include "base_definitions.h"
-#include "voice_memory.h"
+#include "physical_memory_stages.h"
 #include "physical_memory.h"
 #include "geometry_cache_memory.h"
 #include "game_memory_stage_callbacks.h"
@@ -14,12 +14,11 @@ long g_geometry_cache_memory_size;
 
 enum
 {
-	k_geometry_cache_page_size = 4096,
 	k_geometry_cache_size = 0x700000,
 	k_campaign_geometry_cache_size = 0x680000
 };
 
-// Allocates the cache's pages. A campaign that one player plays gets a little less than the other stages.
+// Solo campaign stages reserve half a megabyte less than co-op and shared stages.
 // @retail 0x12d9f0
 void __stdcall geometry_cache_memory_initialize(long stage)
 {

@@ -5,6 +5,13 @@
 #include "layout_checks.h"
 #include "real_math_types.h"
 
+// The decal cache and the map loader both build vertex buffer headers.
+enum
+{
+	k_vertex_buffer_one_reference = 1,
+	k_vertex_buffer_physical_address_mask = 0x0fffffff
+};
+
 struct s_stream_description
 {
 	byte format;  /* e_vertex_layout */

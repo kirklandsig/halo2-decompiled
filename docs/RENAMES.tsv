@@ -30534,3 +30534,12 @@ identifier	s_hill_player_iterator	s_player_iterator
 field	s_hill_player_iterator.index	s_player_iterator.datum_index
 field	s_hill_player_iterator.absolute_index	s_player_iterator.index
 field	s_firing_position_source_record.unknown00	point
+field	s_fixup_entry.value	resource_size
+field	s_fixup_trailer.count	common
+field	s_fixup_trailer.packed	physical_address
+field	s_fixup_element.unknown0	format
+field	s_fixup_element.divisor	stride
+field	s_fixup_element.quotient	vertex_count
+field	s_fixup_element.first_vertex_offset	data_offset
+field	s_fixup_element.base	buffer_offset
+field	s_fixup_element.relative	data_address

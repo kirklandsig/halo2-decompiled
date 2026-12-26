@@ -168,7 +168,7 @@ struct s_player_datum
 	byte unknown1ae[2];
 	long betrayer_player_index;
 	long death_round_ticks;
-	// The current game type owns these bytes.
+	// The current game type owns these bytes. Slayer tracks its target here.
 	union
 	{
 		long slayer_target_player_index;

@@ -5,6 +5,15 @@
 
 #include "base_definitions.h"
 
+enum
+{
+	k_geometry_cache_page_shift = 0xc,
+	k_geometry_cache_page_size = 1 << k_geometry_cache_page_shift
+};
+
+struct s_page_cache_allocator;
+extern s_page_cache_allocator *g_geometry_cache_physical_memory;
+
 /* Allocates 4096-byte pages for the stage chosen by game_memory_select_stage. Stages 2 and 4 get 6.5 MiB
    and the others get 7 MiB. Stages 3 and 5 are for cooperative games. */
 void __stdcall geometry_cache_memory_initialize(long stage);

@@ -3,11 +3,8 @@
 
 #include "base_definitions.h"
 
-/* One resource of a block and the place that refers to it. offset is where the resource lies in the block's
-   resource data, or NONE for an entry to skip. target_offset counts from the end of the eight-byte header.
-   Types 0 and 1 target an s_fixup_pointer. Type 0 sets count to value divided by target_index.
-   Type 1 uses value directly. For type 2, target_index 0xFFFF selects the s_fixup_element at target_offset.
-   Otherwise target_index selects an element in the array whose pointer lies four bytes past target_offset. */
+// target_offset starts at the section data. For arrays, target_index gives the element size.
+// For vertex streams it selects a stream in the array, or 0xFFFF for an inline stream.
 struct s_fixup_entry
 {
 	byte type;
@@ -15,8 +12,8 @@ struct s_fixup_entry
 	word unknown2;
 	word target_offset;
 	word target_index;
-	long value;
-	long offset;
+	long resource_size;
+	long offset;  // Relative to the resource data, or NONE to skip this entry.
 };
 
 struct s_fixup_pointer
@@ -25,23 +22,23 @@ struct s_fixup_pointer
 	byte *pointer;
 };
 
-/* The header by which the graphics device knows the data of an element. packed holds the low 28 bits of
-   the resource address minus first_vertex_offset. */
+// The graphics device uses the low 28 bits of the buffer address.
 struct s_fixup_trailer
 {
-	long count;
-	dword packed;
+	long common;
+	dword physical_address;
 	long resource_lock;
 };
 
+// The loader writes the vertex count as a signed short and the data address as a long.
 struct s_fixup_element
 {
-	byte unknown0;
-	byte divisor;
-	short quotient;
-	long first_vertex_offset;
-	long base;
-	long relative;
+	byte format;
+	byte stride;
+	short vertex_count;
+	long data_offset;
+	long buffer_offset;
+	long data_address;
 	s_fixup_trailer *trailer;
 	s_fixup_trailer inline_trailer;
 };

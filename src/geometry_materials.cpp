@@ -21,23 +21,22 @@ static inline bool geometry_part_type_takes_lightmap(long type)
 	return true;
 }
 
-/* Returns true for part types 4 and 5 (s_geometry_part_range::type). Surface lighting skips the
-   lightmap for them, visible_geometry_set_vertex_bounds enables position decompression (flag 1),
-   and render_model_draw_with_nodes limits drawing to matching parts. */
+// Unrecognized part types take a lightmap by default.
 // @retail 0x13d9f0
 bool geometry_part_skips_lightmap(long type)
 {
 	return !geometry_part_type_takes_lightmap(type);
 }
 
-/* Finds the bitmap tag that the first bitmap index of the material's shader picks, or NONE. */
+// The first pair in the index table selects the bitmap used for surface lighting.
 // @retail 0x13da30
 long geometry_material_get_bitmap(s_material_shader_reference const *material)
 {
 	long result = NONE;
 	if (material && material->shader_tag_index != NONE)
 	{
-		s_material_shader_data *shader_data = ((s_material_shader *)g_tag_instances[material->shader_tag_index & 0xffff].bytes)->data;
+		s_material_shader_data *shader_data =
+			((s_material_shader *)g_tag_instances[material->shader_tag_index & 0xffff].bytes)->data;
 		result = *shader_data->bitmap_index_table;
 		if (result != NONE)
 		{

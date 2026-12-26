@@ -9,40 +9,34 @@
 #include "gamepad_rumble.h"
 #include "input_gamepads.h"
 #include "tag_function.h"
+#include "tag_function_data.h"
+#include "layout_checks.h"
 #include "player_datum.h"
 #include "simulation_view_records.h"
+#include "simulation_world_and_updates.h"
 
 enum
 {
-	k_rumble_effect_slot_count = 8,
 	k_rumble_motor_count = 2,
 	_rumble_motor_left = 0,
-	_rumble_motor_right = 1,
-	_world_connection_running = 4
+	_rumble_motor_right = 1
 };
 
 #define k_rumble_maximum_motor_level 65535.0f
-#define k_rumble_second_timer_offset 0x64
+#define k_rumble_second_timer_offset ((long)offsetof(s_player_rumble_state, timers) + (long)sizeof(real))
 
 s_rumble_globals *g_rumble_state;
 
 #define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
 
-/* Each gamepad motor level ranges from 0 to 65535. */
-struct s_rumble_state
-{
-	word left;
-	word right;
-};
-
 /* Duration is in seconds. The function gives the motor level over that interval. */
 struct s_rumble_motor
 {
 	real duration;
-	byte function[8];
+	s_function_data function;
 };
 
-/* The left motor comes first, followed by the right motor. */
+// Each damage response has two motor curves after the screen flash settings.
 struct s_rumble_effect
 {
 	byte unknown00[0x24];
@@ -50,13 +44,19 @@ struct s_rumble_effect
 	byte unknown3c[0x4c - 0x3c];
 };
 
-/* A rumble tag holds the list of effects that active slots reference by index. */
+CHECK_SIZE(s_rumble_effect, 0x4c);
+CHECK_OFFSET(s_rumble_effect, motors, 0x24);
+
+// camera_effects_on_damage picks the response that matches the player's shields.
 struct s_rumble_definition
 {
 	byte unknown00[0x6c];
 	long effect_count;
 	s_rumble_effect *effects;
 };
+
+CHECK_OFFSET(s_rumble_definition, effect_count, 0x6c);
+CHECK_OFFSET(s_rumble_definition, effects, 0x70);
 
 bool g_main_loop_suspended;
 
@@ -91,19 +91,19 @@ PRIVATE inline bool simulation_is_waiting_to_run_inlined(void)
 	{
 		c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
 
-		if (world->state)
+		if (world->state != _world_unused)
 			result = world->connection_state != _world_connection_running;
 	}
 	return result;
 }
 
-PRIVATE __forceinline word real_to_word_round(real value)
+PRIVATE __forceinline word real_to_word_round(real motor_level)
 {
 	long result;
 
 	__asm
 	{
-		fld value
+		fld motor_level
 		fistp result
 	}
 	return (word)result;
@@ -166,14 +166,14 @@ void rumble_clear_all(void)
 // If timers tie, the first slot wins.
 // @retail 0x222cb0
 void rumble_player_play_effect(
-	long player_index,
+	long local_player_index,
 	long definition_index,
 	long effect_index,
 	real scale)
 {
 	if (definition_index != NONE && effect_index != NONE)
 	{
-		s_player_rumble_state *player_state = &g_rumble_state->entries[player_index];
+		s_player_rumble_state *player_state = &g_rumble_state->entries[local_player_index];
 		long oldest_slot = 0;
 		real oldest_time = player_state->timers[0];
 		long slot_index;
@@ -210,10 +210,9 @@ PRIVATE __forceinline void rumble_clamp_motor_fraction(real *clamped_fraction, r
 // Each motor samples its effect curve at the elapsed fraction of its duration.
 // The scaled effects add to the player's constant levels and the shared camera shake.
 // @retail 0x222e90
-s_rumble_state rumble_player_evaluate(
-	s_player_rumble_state *player_state)
+s_gamepad_rumble rumble_player_evaluate(s_player_rumble_state *player_state)
 {
-	s_rumble_state result;
+	s_gamepad_rumble result;
 	real motors[k_rumble_motor_count];
 	long slot_index;
 
@@ -243,18 +242,22 @@ s_rumble_state rumble_player_evaluate(
 						real fraction = elapsed_seconds / motor->duration;
 
 						rumble_clamp_motor_fraction(&fraction, fraction);
-						motors[motor_index] += tag_function_evaluate_fraction(motor->function, fraction,
+						motors[motor_index] += tag_function_evaluate_fraction(&motor->function, fraction,
 							1.0f) * active_effect->scale;
 					}
 				}
 			}
 		}
 	}
+
+	// Shared camera shake contributes even when all damage effects have ended.
 	if (g_rumble_state->shake_scale != 0.0f)
 	{
 		motors[_rumble_motor_left] += g_rumble_state->shake_left_motor * g_rumble_state->shake_scale;
 		motors[_rumble_motor_right] += g_rumble_state->shake_right_motor * g_rumble_state->shake_scale;
 	}
+
+	// Convert the sum to the gamepad's unsigned motor range.
 	motors[_rumble_motor_left] *= k_rumble_maximum_motor_level;
 	result.left = real_to_word_round(PIN(motors[_rumble_motor_left], 0.0f, k_rumble_maximum_motor_level));
 	motors[_rumble_motor_right] *= k_rumble_maximum_motor_level;
@@ -265,8 +268,7 @@ s_rumble_state rumble_player_evaluate(
 // Evaluates local rumble effects, advances their timers and silences gamepads that receive no update. While
 // the main loop is suspended or the simulation waits to run, timers stand still and every gamepad is silent.
 // @retail 0x222a70
-void rumble_advance_gamepad_effects(
-	real seconds)
+void rumble_advance_gamepad_effects(real seconds)
 {
 	bool updated[k_maximum_gamepads];
 	memset(updated, 0, sizeof(updated));
@@ -275,6 +277,7 @@ void rumble_advance_gamepad_effects(
 	if (!g_main_loop_suspended && !simulation_is_waiting_to_run_inlined())
 	{
 		long local_player_index = 0;
+		// The cursor points to the second timer throughout the player loop.
 		real *second_timer = g_rumble_state->entries[0].timers + 1;
 		long const *player_assignment = g_local_player_assignments->entries;
 
@@ -283,12 +286,13 @@ void rumble_advance_gamepad_effects(
 		{
 			s_player_rumble_state *player_state =
 				(s_player_rumble_state *)((byte *)second_timer - k_rumble_second_timer_offset);
-			s_rumble_state state = rumble_player_evaluate(player_state);
+			s_gamepad_rumble levels = rumble_player_evaluate(player_state);
 			long player_index = NONE;
 			if (local_player_index != NONE)
 				player_index = *player_assignment;
 			long slot_index;
 
+			// Age empty slots too so the next hit can reuse the oldest slot.
 			/* The original adds the operands for the second timer in reverse order. */
 			for (slot_index = 0; slot_index < k_rumble_effect_slot_count; slot_index++)
 				second_timer[slot_index - 1] = slot_index == 1 ? seconds + second_timer[slot_index - 1] :
@@ -307,13 +311,15 @@ void rumble_advance_gamepad_effects(
 						enabled = !TEST_FIELD_BIT(g_player_slots[player->controller_index].settings.vibration_disabled);
 					if (enabled)
 					{
-						input_set_gamepad_rumble((short)player->controller_index, state.left, state.right);
+						input_set_gamepad_rumble((short)player->controller_index, levels.left, levels.right);
 						updated[player->controller_index] = true;
 					}
 				}
 			}
 		}
 	}
+
+	// Silence any controller that did not receive fresh levels this frame.
 	for (gamepad_index = 0; gamepad_index < k_maximum_gamepads; gamepad_index++)
 	{
 		if (!updated[gamepad_index])

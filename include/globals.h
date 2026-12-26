@@ -160,6 +160,14 @@ struct s_current_game
 		} flags22c_bits;
 		struct
 		{
+			dword : 2;
+			dword extra_damage : 1;
+			dword damage_resistance : 1;
+			dword camouflage : 1;
+			dword : 27;
+		} hill_traits;
+		struct
+		{
 			word territory_count;
 			short territory_neutralization_time;
 		};
@@ -1146,7 +1154,9 @@ struct s_loaded_scenario
 	byte unknown360[0x378 - 0x360];
 	long reference_count;
 	union { s_tag_reference const *references; long *reference_words; };
-	byte unknown380[0x3b0 - 0x380];
+	byte unknown380[0x3a4 - 0x380];
+	long territory_string_list_index;
+	byte unknown3a8[0x3b0 - 0x3a8];
 	long ai_dialogue_globals_count;
 	s_tag_reference *dialogue_tag_references;
 	byte unknown3b8[0x3bc - 0x3b8];
@@ -1179,6 +1189,7 @@ CHECK_OFFSET(s_loaded_scenario, light_placement_count, 0xe8);
 CHECK_OFFSET(s_loaded_scenario, starting_profile_count, 0xf8);
 CHECK_OFFSET(s_loaded_scenario, starting_profiles, 0xfc);
 CHECK_OFFSET(s_loaded_scenario, starting_locations, 0x104);
+CHECK_OFFSET(s_loaded_scenario, territory_string_list_index, 0x3a4);
 CHECK_OFFSET(s_loaded_scenario, objectives_string_list_index, 0x3bc);
 CHECK_OFFSET(s_loaded_scenario, trigger_volume_entries, 0x10c);
 CHECK_OFFSET(s_loaded_scenario, trigger_volumes, 0x10c);
@@ -1980,7 +1991,9 @@ struct s_camera_effects_globals
 	s_player_camera_effects slots[4];
 };
 
-/* a rumble effect that plays: the tag (a) and the effect in it (b), both NONE when the entry is free */
+enum { k_rumble_effect_slot_count = 8 };
+
+// A free slot has NONE for both the damage tag and its response index.
 struct s_active_rumble_effect
 {
 	long definition_index;
@@ -1990,8 +2003,8 @@ struct s_active_rumble_effect
 
 struct s_player_rumble_state
 {
-	s_active_rumble_effect items[8];
-	real timers[8];
+	s_active_rumble_effect items[k_rumble_effect_slot_count];
+	real timers[k_rumble_effect_slot_count];
 	real base_left_motor;
 	real base_right_motor;
 };
@@ -1999,7 +2012,7 @@ struct s_player_rumble_state
 /* the rumble of each local player, and the motor levels of the shake that all of them feel */
 struct s_rumble_globals
 {
-	s_player_rumble_state entries[4];
+	s_player_rumble_state entries[k_local_player_limit];
 	real shake_left_motor;
 	real shake_right_motor;
 	real shake_scale;

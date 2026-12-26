@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-// Profile saves keep the header and the rest of the state in separate buffers.
+// Profile I/O can read just the header or transfer the full game state.
 
 #include "base_definitions.h"
 #include "game_state_memory.h"
@@ -12,7 +12,8 @@
 // @retail 0x124360
 bool game_state_profile_begin_header_read(long profile_index, s_saved_game_header *header, s_saved_game_read *task)
 {
-	return saved_game_auxiliary_read_begin(profile_index, header, (long)sizeof(s_arena_header), NULL, k_game_state_size - (long)sizeof(s_arena_header), task);
+	return saved_game_auxiliary_read_begin(profile_index, header, (long)sizeof(s_arena_header),
+		NULL, k_game_state_size - (long)sizeof(s_arena_header), task);
 }
 
 // Reads the header of a saved game state and waits for it. total_size is the size of the whole state.
@@ -50,7 +51,8 @@ bool game_state_profile_write(long profile_index, void const *state, long header
 	void const *body = buffer_after_header(state, header_size);
 	/* Read through a pointer to match the original's code. */
 	long const *profile_index_reference = &profile_index;
-	if (saved_game_auxiliary_write_begin(*profile_index_reference, state, header_size, body, total_size - header_size, &task))
+	if (saved_game_auxiliary_write_begin(*profile_index_reference, state, header_size,
+		body, total_size - header_size, &task))
 	{
 		async_wait_until_done(&task.done, true);
 		succeeded = task.success;
