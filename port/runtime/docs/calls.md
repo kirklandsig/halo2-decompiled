@@ -60,7 +60,7 @@ include the headers alike. Each header's comments have the details.
 | `host_faults.h` | `port_sse_fixup_install()`, `port_sse_fixup_moves(places)` | the fix-up in front of whatever handles faults; its counts. Code that sets a SIGSEGV action of its own calls the first again after it |
 | | `port_host_fault_stack()` | Linux: a signal stack for the calling thread. **Host code calls it first in each thread it starts with `pthread_create`** |
 | | `port_host_interrupt()`; `port_host_end_limit(status)` | ends the run as Ctrl+C does; Linux: an end by `exit` that is about to begin gets its 15 seconds |
-| `host_settings.h` | `port_setting(name)`, `port_setting_off(name)`, `port_setting_number(name, usual)` | the value after `settings.c` has read the settings file, or null for an empty or missing value. `_off` tests for `0`. `_number` reads a whole number or returns `usual` |
+| `host_settings.h` | `port_setting(name)`, `port_setting_off(name)`, `port_setting_on(name)`, `port_setting_number(name, usual)` | the value after `settings.c` has read the settings file, or null for an empty or missing value. `_off` tests for `0`, `_on` for `1`. `_number` reads a whole number or returns `usual` |
 | `host_wave.h` | `port_host_wave_calls(library)` | Windows: the system's calls for sound in and out, loaded once for the sound output and the voice headset |
 
 On Windows `port_host_fopen` opens a text stream unless the mode includes `b`. The game opens `d:\launch.txt`

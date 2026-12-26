@@ -261,9 +261,10 @@ static int why_closed(const char *path)
 	return 0;
 }
 
-/* whether a folder that does not open for this reason is not there. Windows
-   gives "invalid argument" for a name it does not allow and for a folder
-   the account has no right to: only the second is there. */
+/* whether a folder that does not open for this reason is not there. One that
+   the account has no right to is there: the reason is EACCES, on Windows too.
+   Windows gives "invalid argument" (EINVAL) for a name it does not allow and
+   where it has no other word: such a folder is there if it has a status. */
 static int is_missing(const char *path, int error)
 {
 	struct stat status;
