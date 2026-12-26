@@ -460,7 +460,7 @@ struct s_vehicle
 	long squad_index;
 	long next_squad_vehicle_index;
 	long starting_location_name;
-	long unknown3ac;
+	long script_value;
 	long script_reserved_seats;
 	long actor_reserved_seats;
 	long ground_query_time;
@@ -672,7 +672,7 @@ void __stdcall vehicle_on_physics_detached(long vehicle_index)
 	// Request a fresh suspension sample even if the vehicle starts at rest.
 	memset(vehicle->suspension_compression, 0, sizeof(vehicle->suspension_compression));
 	memset(vehicle->suspension_samples, 0, sizeof(vehicle->suspension_samples));
-	vehicle->unknown3ac = 0;
+	vehicle->script_value = 0;
 	word *flags = (word *)&vehicle->driving_flags;
 	*flags |= FLAG(_vehicle_update_suspension_bit);
 	object_get_center_of_mass(vehicle_index, &vehicle->support_position);

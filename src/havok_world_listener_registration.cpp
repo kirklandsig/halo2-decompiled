@@ -13,7 +13,7 @@ class c_havok_constraint_owner_island
 {
 public:
 	virtual void slot_0() {}
-	virtual void slot_1(void *entry) {}
+	virtual void havok_island_remove_constraint(void *entry) {}
 
 	char unknown4[0x24 - 4];
 	long island_index;
@@ -71,7 +71,7 @@ hkBool c_havok_world_constraint_removal_view::havok_world_remove_constraint(void
 		owner_island = entry->second_body->handler;
 	}
 	havok_world_notify_constraint_removed((s_havok_event_listener_groups *)this, entry);
-	owner_island->slot_1(entry);
+	owner_island->havok_island_remove_constraint(entry);
 	result.m_bool = true;
 	return result;
 }

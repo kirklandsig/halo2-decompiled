@@ -234,7 +234,7 @@ void c_havok_tree_closest_points::havok_tree_agent_closest_points(
 		c_havok_nearest_part_container const *shape = container->part(entry->key, buffer);
 		s_havok_child_shape_key const geometry = { shape, entry->key };
 		static_cast<s_havok_child_shape_key &>(part) = geometry;
-		entry->agent->slot_2(other_body, &part, input, collector);
+		entry->agent->get_closest_points(other_body, &part, input, collector);
 	}
 	havok_timer_try_append("lt");
 }

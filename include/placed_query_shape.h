@@ -154,7 +154,7 @@ public:
 	virtual void slot_2() {}
 	virtual void slot_3() {}
 	virtual void slot_4() {}
-	virtual void *shape_kind() { return 0; }
+	virtual void *kind() { return 0; }
 	virtual void get_bounds(
 		s_havok_query_transform const &transform, float tolerance, s_havok_query_volume_bounds *bounds) const {}
 };

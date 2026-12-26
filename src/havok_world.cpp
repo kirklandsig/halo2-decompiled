@@ -958,6 +958,7 @@ bool havok_evict_object(long attempt, bool search_active_islands, bool any_objec
 	search.did_evict = false;
 	long i;
 
+	// The inactive search starts with bodies fixed in place.
 	if (!search_active_islands)
 	{
 		// Reading the fixed island through the global matches the original's code.
@@ -981,6 +982,7 @@ bool havok_evict_object(long attempt, bool search_active_islands, bool any_objec
 			}
 		}
 	}
+	// Only a longer constraint list can displace the current candidate.
 	for (search.island_index = 0; search.island_index < search.islands->count; search.island_index++)
 	{
 		c_havok_body_group *island = search.islands->data[search.island_index];
@@ -1009,6 +1011,7 @@ bool havok_evict_object(long attempt, bool search_active_islands, bool any_objec
 		s_physics_object *object;
 		bool still_active;
 
+		// Client copies become fixed in place.
 		if (simulation_object_is_client_copy(search.candidate_object_index))
 		{
 			physics_object_get(search.candidate_object_index)->flags |= 0x20;
@@ -1016,6 +1019,7 @@ bool havok_evict_object(long attempt, bool search_active_islands, bool any_objec
 		}
 		else
 		{
+			// An impact effect can mark the object's last position.
 			object = physics_object_get(search.candidate_object_index);
 			if (effect->effect_index != NONE)
 			{
@@ -1394,10 +1398,12 @@ bool __stdcall havok_object_apply_impulse(long object_index, long node_index, po
      }
     }
    }
+   // The hit wakes a sleeping group of bodies.
    if (!havok_component_any_rigid_body_active(component))
     havok_component_rigid_bodies_activate(component);
    long indices[64];
    long count;
+   // A node can limit the hit to one body.
    if (node_index != NONE && root_index == object_index)
    {
     long index = havok_component_find_node_body(root_index, node_index);
@@ -1420,6 +1426,7 @@ selected:
     hkRigidBody *body = havok_component_rigid_body_get(index, component);
     if (!body->m_fixed && body->m_motion->kind_code() != _havok_motion_kind_keyframed)
     {
+     // An off-center push can also turn the body.
      if (point && velocity_change && !TEST_FIELD_BIT(component->is_rotation_locked))
      {
       havok_component_rigid_body_point_impulse_apply(index, component, point, &changes.a);
@@ -1429,6 +1436,7 @@ selected:
      // Rotation lock also suppresses the torque from spin.
      if (spin && !TEST_FIELD_BIT(component->is_rotation_locked))
       component->rigid_body_torque_add(index, &changes.b);
+     // The main body supplies both velocities after the hit.
      if (havok_component_main_rigid_body_index_get(component) == index)
      {
       *result_object = component->object_index;

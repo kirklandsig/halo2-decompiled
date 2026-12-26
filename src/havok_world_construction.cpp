@@ -75,7 +75,7 @@ struct s_havok_collision_step_settings
 	float contact_slide_limit;
 	long weld_plane_tolerance;
 	long weld_alignment_limit;
-	bool field_14;
+	bool collision_step_flag;
 	float cast_tolerance;
 	long cast_iteration_count;
 
@@ -85,7 +85,7 @@ struct s_havok_collision_step_settings
 		contact_merge_distance = 0.1f;
 		contact_slide_limit = 0.1f;
 		weld_plane_tolerance = 0;
-		field_14 = true;
+		collision_step_flag = true;
 		cast_tolerance = 0.01f;
 		cast_iteration_count = 20;
 	}
@@ -120,7 +120,7 @@ struct s_havok_world_construction_settings_view
 	float contact_slide_limit;
 	long weld_plane_tolerance;
 	long weld_alignment_limit;
-	bool flag_78;
+	bool collision_step_flag;
 	char unknown79[3];
 	float cast_tolerance;
 	long cast_iteration_count;
@@ -183,7 +183,7 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	collision_input->values->weld_plane_tolerance = description.weld_plane_tolerance;
 	collision_input->values->weld_alignment_limit = description.weld_alignment_limit;
 	collision_input->values->can_cache_separation = description.can_cache_separation;
-	collision_input->values->field_14 = description.flag_78;
+	collision_input->values->collision_step_flag = description.collision_step_flag;
 	collision_input->values->cast_tolerance = description.cast_tolerance;
 	collision_input->values->cast_iteration_count = description.cast_iteration_count;
 	collision_input->filter = collision_filter;

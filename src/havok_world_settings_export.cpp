@@ -12,7 +12,7 @@ struct s_havok_world_step_options
 	long contact_slide_limit;
 	long weld_plane_tolerance;
 	long field_10;
-	char flag_14;
+	char collision_step_flag;
 	char unknown15[3];
 	long linear_cast_tolerance;
 	long linear_cast_iteration_count;
@@ -54,7 +54,7 @@ struct s_havok_world_settings_snapshot
 	long weld_plane_tolerance;
 	// Export leaves the description's weld alignment limit unchanged.
 	long weld_alignment_limit;
-	char flag_78;
+	char collision_step_flag;
 	char unknown79[3];
 	long cast_tolerance;
 	long cast_iteration_count;
@@ -84,7 +84,7 @@ void c_havok_world_settings_reader::havok_world_get_description(s_havok_world_se
 	out->weld_plane_tolerance = collision_input->detail->weld_plane_tolerance;
 
 	out->can_cache_separation = collision_input->detail->can_cache_separation;
-	out->flag_78 = collision_input->detail->flag_14;
+	out->collision_step_flag = collision_input->detail->collision_step_flag;
 	out->cast_tolerance = collision_input->detail->linear_cast_tolerance;
 	out->cast_iteration_count = collision_input->detail->linear_cast_iteration_count;
 	out->uses_contact_threshold = uses_contact_threshold;

@@ -419,10 +419,10 @@ s_new_hud_globals *g_new_hud_state;
 struct s_script_vehicle
 {
 	byte unknown000[sizeof(s_vehicle_record)];
-	long unknown3ac;
+	long script_value;
 };
 
-CHECK_OFFSET(s_script_vehicle, unknown3ac, 0x3ac);
+CHECK_OFFSET(s_script_vehicle, script_value, 0x3ac);
 
 typedef void (__stdcall *hs_object_name_callback)(short name_index);
 
@@ -10082,16 +10082,16 @@ extern s_hs_builtin_signature const g_hs_game_shared_campaign_signature =
 
 // [570] All game modes report the same option directly from the current game.
 // @retail 0x2a9a70
-void __stdcall function_2a9a70(short function_index, long thread_index, bool initialize)
+void __stdcall hs_game_get_script_flag(short function_index, long thread_index, bool initialize)
 {
 	script_value result = { 0 };
-	result.boolean = g_current_game->flag130;
+	result.boolean = g_current_game->script_flag_570;
 	hs_thread_return_value(thread_index, result.bits);
 }
 
 extern s_hs_builtin_signature const g_hs_command_570_signature =
 {
-	_hs_type_boolean, 0, function_2a9a70, NULL, 0
+	_hs_type_boolean, 0, hs_game_get_script_flag, NULL, 0
 };
 
 /* A request only advances the checkpoint sequence.
@@ -10751,7 +10751,7 @@ extern s_hs_builtin_signature const g_hs_vehicle_fixed_motion_signature =
 
 // [622] Detaching vehicle physics clears this value. A missing vehicle also gives zero.
 // @retail 0x2aa4c0
-void __stdcall function_2aa4c0(short function_index, long thread_index, bool initialize)
+void __stdcall hs_vehicle_get_script_value(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	script_value *arguments = hs_evaluate_frame_collect_parameters(thread_index,
@@ -10761,14 +10761,14 @@ void __stdcall function_2aa4c0(short function_index, long thread_index, bool ini
 		long vehicle_index = arguments[0].long_integer;
 		long result = 0;
 		if (vehicle_index != NONE)
-			result = ((s_script_vehicle *)object_get(vehicle_index))->unknown3ac;
+			result = ((s_script_vehicle *)object_get(vehicle_index))->script_value;
 		hs_thread_return_value(thread_index, result);
 	}
 }
 
 extern s_hs_builtin_signature const g_hs_command_622_signature =
 {
-	_hs_type_long_integer, 0, function_2aa4c0, NULL, 1,
+	_hs_type_long_integer, 0, hs_vehicle_get_script_value, NULL, 1,
 	{ _hs_type_vehicle }
 };
 

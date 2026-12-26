@@ -104,7 +104,7 @@ struct s_game_options
 	/* The running game never tests this flag. */
 	bool unused_option_flag; /* cleared by game_options_apply */
 	byte unknown125[3];
-	byte script_flag_570; /* defaults to zero. Script function 570 reads the copy in g_current_game->flag130 */
+	byte script_flag_570; /* defaults to zero. Script function 570 reads the copy in g_current_game->script_flag_570 */
 	byte unknown129;
 	short selected_difficulty; /* Easy through Legendary in the campaign */
 	bool is_cooperative;

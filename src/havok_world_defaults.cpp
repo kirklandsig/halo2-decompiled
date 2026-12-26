@@ -29,7 +29,7 @@ s_havok_world_settings::s_havok_world_settings()
 	contact_slide_limit = 0.2f;
 	weld_plane_tolerance = 0.01f;
 	weld_alignment_limit = 0.999f;
-	flag_78 = true;
+	collision_step_flag = true;
 	cast_tolerance = 0.01f;
 	cast_iteration_count = 20;
 	allows_island_sleep = true;

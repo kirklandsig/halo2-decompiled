@@ -349,7 +349,7 @@ class c_havok_part_agent
 public:
 	virtual void slot_0() {}
 	virtual void slot_1() {}
-	virtual void slot_2(void const *a, void const *b, void const *input, void *collector) {}
+	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector) {}
 	virtual void linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector) {}
 	virtual void process_contacts(void const *a, void const *b, void const *input, void *collector) {}
 };

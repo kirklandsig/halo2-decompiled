@@ -114,7 +114,7 @@ typedef s_havok_collision_query_settings s_havok_world_query_settings;
 /* The world sets the solver scales at creation and refreshes the timing for each simulation step. */
 struct s_havok_solver_step_parameters
 {
-	float field_0;
+	float field_0; // The solver never reads this initial 1.0.
 	float error_scale;
 	float velocity_scale;
 

@@ -15,7 +15,7 @@ public:
 void c_havok_placed_query_shape::havok_placed_shape_replace(c_havok_query_volume_shape *shape)
 {
 	shape->reference_count++;
-	shape_kind = shape->shape_kind();
+	shape_kind = shape->kind();
 	c_havok_referenced_object *old = body.shape;
 	if (--old->reference_count == 0)
 	{

@@ -148,7 +148,7 @@ struct s_current_game
 	char map_path[k_map_path_length];
 	short starting_bsp_index;
 	byte unknown12a[0x130 - 0x12a];
-	bool flag130;  /* Returned by script function 570. */
+	bool script_flag_570;  /* Returned by script function 570. */
 	byte unknown131;
 	short difficulty;  /* Easy through Legendary, 0 to 3. */
 	union

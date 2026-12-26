@@ -689,6 +689,7 @@ void hill_color(long player_index, s_color_bits *color)
 		long occupant = NONE;
 		s_player_iterator iterator;
 
+		// Each occupant counts as friendly or hostile to the viewer.
 		iterator.data = g_player_records;
 		iterator.index = NONE;
 		iterator.datum_index = NONE;
@@ -708,6 +709,7 @@ void hill_color(long player_index, s_color_bits *color)
 				}
 			}
 		}
+		// The viewer sees gray for both sides or neither.
 		if (friendly)
 		{
 			if (enemy)
@@ -721,6 +723,7 @@ void hill_color(long player_index, s_color_bits *color)
 			*color = *(s_color_bits *)g_color_rgb_gray;
 			return;
 		}
+		// In team games the last occupant supplies the color.
 		if (hill_is_team_game())
 		{
 			color3f team_color;
