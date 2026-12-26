@@ -8,12 +8,14 @@
 typedef s_havok_shape_vertex_layout s_havok_multisphere_vertex_layout;
 
 // The layout gives the sphere count and a stride of 16 bytes per centre and radius.
+// The shape supplies its own storage, so uses_caller_storage is false.
 // @retail 0x2fc650
 s_havok_shape_vertex_layout c_sphere_set_shape::get_descriptor() const
 {
 	return s_havok_multisphere_vertex_layout(sphere_count, sizeof(spheres[0]), false);
 }
 
+// The shared reach query uses only the shape's bounds to find the farthest corner along direction.
 float c_sphere_set_shape::reach(__m128 const &direction) const
 {
 	return ((c_havok_bounded_shape const *)this)->havok_shape_reach_from_bounds(direction);

@@ -1,6 +1,8 @@
-/* The kinds of motion a body's description can ask for. Any-dynamic lets the inertia choose between
-   sphere and diagonal inertia. Keyframed and fixed motions write the same body kind to the solver as
-   the others. */
+/* The kinds of motion a body's description can ask for. At creation, any-dynamic uses the inertia
+   to choose between sphere and diagonal motion. On an update, the same request keeps the current
+   dynamic motion or restores the saved one. Without either, the motion stays unchanged.
+   Keyframed bodies follow prescribed velocities. Fixed bodies stay in place.
+   Keyframed and fixed motions write the same body kind to the solver as the others. */
 
 #ifndef HAVOK_MOTION_KINDS_H
 #define HAVOK_MOTION_KINDS_H

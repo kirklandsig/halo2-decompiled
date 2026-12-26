@@ -4,7 +4,9 @@
 #include "havok_query_transform.h"
 #include "havok_quaternions.h"
 
-// The nine vectors at offsets 0x30 through 0xb0 leave the destination's mass and damping unchanged.
+// Copies the orientation, linear and angular velocities, sweep and body transform.
+// The sweep records the previous and current centres, angular travel and step fraction.
+// These nine vectors at offsets 0x30 through 0xb0 leave the destination's mass and damping unchanged.
 // @retail 0x319950
 void c_motion_dispatch::snapshot_into(c_motion_dispatch *destination) const
 {
@@ -19,6 +21,7 @@ void c_motion_dispatch::snapshot_into(c_motion_dispatch *destination) const
 	destination->state.vectors[8] = state.vectors[8];
 }
 
+// The motion's quaternion and point each occupy one vector, just like the types used by the transform helpers.
 inline void c_motion_orientation::set(hkRotation const &matrix)
 {
 	((c_component_rotation *)this)->set(matrix);
@@ -37,6 +40,8 @@ inline void c_motion_transform::copy_from(c_query_transform const &other)
 	position = other.position;
 }
 
+enum { k_havok_sweep_fraction_lane = 3 };
+
 // Applying a transform adds one million to the angular sweep distance and resets the sweep fraction.
 // The new orientation and world centre of mass both come from the supplied transform.
 // @retail 0x3199c0
@@ -44,7 +49,8 @@ void c_motion_dispatch::store_transform(c_query_transform const *given_transform
 {
 	angular_sweep_distance += k_havok_direct_sweep_increment;
 	transform.copy_from(*given_transform);
+	// The three rotation columns come first. The world centre stores the sweep fraction in its fourth lane.
 	rotation.set(*(hkRotation const *)given_transform);
 	point_in_world.transform(&transform, &local_point);
-	((long *)&point_in_world.value)[3] = 0;
+	((long *)&point_in_world.value)[k_havok_sweep_fraction_lane] = 0;
 }

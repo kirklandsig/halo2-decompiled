@@ -2,6 +2,7 @@
 // The multiray agent casts each ray in the convex shape's local frame and reports hits in world space.
 #include "havok_timer_marks.h"
 #include "havok_multiray_shape.h"
+#include "havok_closest_hit_collector.h"
 #include "havok_query_transform.h"
 #include <xmmintrin.h>
 
@@ -17,17 +18,18 @@ public:
 	char unknown1[3];
 };
 
+// Only cast_ray is called here. The preceding entries mark its position in c_convex_shape.
 class c_havok_multiray_agent_convex
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
-	virtual void slot_6() {}
-	virtual void slot_7() {}
+	virtual void destroy() {}
+	virtual void copy_name() {}
+	virtual void set_name() {}
+	virtual void get_type_descriptor() {}
+	virtual void add_referenced_object() {}
+	virtual void shape_kind() {}
+	virtual void get_bounds() {}
+	virtual void reach() {}
 	virtual c_havok_multiray_agent_ray_hit cast_ray(s_havok_multiray_cast_input const *input, s_havok_multiray_cast_output *ray_output) const
 	{
 		c_havok_multiray_agent_ray_hit result;
@@ -54,14 +56,15 @@ struct s_havok_multiray_agent_contact
 class c_havok_multiray_agent_collector
 {
 public:
-	virtual void slot_0() {}
+	virtual void destroy() {}
 	virtual void add_contact(s_havok_multiray_agent_contact const *contact) {}
 };
 
 #include "ray_part_queries.h"
 
-// The timer covers the whole set of rays. Each hit contributes a contact whose position stores
-// the signed distance from the ray end in its fourth component. Hits before the end are negative.
+// Reports one world contact per ray that hits the convex shape. The fourth component of the
+// position holds the signed distance from the ray end. Hits before the end are negative.
+// The timer covers the whole set of rays.
 // @retail 0x2f89b0
 void c_havok_multiray_closest_view::havok_multiray_convex_agent_closest(
 	s_havok_multiray_agent_body const *ray_body, s_havok_multiray_agent_body const *convex_body,
@@ -94,7 +97,8 @@ void c_havok_multiray_closest_view::havok_multiray_convex_agent_closest(
 				_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, fraction_splat), ray.from),
 				_mm_mul_ps(fraction_splat, ray.to));
 			touch.position = convex_body->motion->transform.apply(local_hit_point);
-			touch.position.m128_f32[3] = (fraction - 1.0f) * current_ray->start.m128_f32[3];
+			touch.position.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane] =
+				(fraction - 1.0f) * current_ray->start.m128_f32[k_havok_ray_length_lane];
 			touch.normal = convex_body->motion->transform.rotate(output.normal);
 			collector->add_contact(&touch);
 		}
