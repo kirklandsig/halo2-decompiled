@@ -24,7 +24,7 @@
 
 #include "record_pool.h"
 #include "static_memory_pool.h"
-#include "game_time_and_random.h"
+#include "random_numbers.h"
 #include "player_lifecycle.h"
 #include "sound_driver_channels.h"
 #include "structure_location.h"

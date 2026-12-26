@@ -11,7 +11,7 @@
 #include "actor_behavior.h"
 #include "actor_shared_records.h"
 #include "props.h"
-#include "game_time_and_random.h"
+#include "game_time.h"
 #include "ai_actor.h"
 #include "vector_products.h"
 #include "vector2f_products.h"

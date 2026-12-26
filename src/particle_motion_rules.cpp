@@ -21,7 +21,7 @@
 #include "particle_simulation_and_rendering.h"
 #include "vocalization_selection.h"
 #include "curve_tables.h"
-#include "game_time_and_random.h"
+#include "game_time.h"
 #include "particle_effects.h"
 #include "particle_records.h"
 #include "particle_locations.h"

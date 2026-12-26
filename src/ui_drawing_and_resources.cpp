@@ -30,7 +30,7 @@
 #include "loading.h"
 #include "game_option_records.h"
 #include "game_options_defaults.h"
-#include "game_time_and_random.h"
+#include "random_numbers.h"
 #include "main_map_resources.h"
 #include "render_filters_and_visibility.h"
 #include "language.h"

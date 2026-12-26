@@ -526,7 +526,8 @@ utf8_string.cpp
 font_character_loading.cpp
 matrix4x3.cpp
 matrix_products.cpp
-game_time_and_random.cpp
+random_numbers.cpp
+game_time.cpp
 game_time_conversion.cpp
 havok_memory_pools.cpp
 havok_overflow_usage.cpp
@@ -867,6 +868,7 @@ hs_scalar_casts.cpp
 hs_cast_table.cpp
 hs_node_disposal.cpp
 animation_frame_motion.cpp
+sound_permutation_history.cpp
 object_model_transforms.cpp
 sound_permutations.cpp
 sound_cooldown.cpp

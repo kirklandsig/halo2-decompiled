@@ -4478,19 +4478,19 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00143360,660,game,speed,a16 pad,,,,src/spherical_harmonics.cpp,matched
 00143600,10773,game,speed,a16 pad,,,00143250,src/matrix4x3.cpp,matched
 00146020,530,game,speed,a16 pad,,,00143360,src/spherical_harmonics.cpp,matched
-00146240,105,game,speed,a16 pad,,,00163ba0 00321aae 00321f75 003314b0,src/game_time_and_random.cpp,matched
-001462b0,35,game,speed,a16 pad,,,00321aae 00321f75 003314b0,src/game_time_and_random.cpp,matched
-001462e0,62,game,speed,a16 pad,,,,src/game_time_and_random.cpp,matched
-00146320,546,game,speed,a16 pad,,,,src/game_time_and_random.cpp,matched
-00146550,90,game,speed,a16 pad,,,00163ba0,src/game_time_and_random.cpp,matched
-001465b0,85,game,speed,a16 pad,,,,src/game_time_and_random.cpp,matched
-00146610,18,game,speed,a16 pad,,,,src/game_time_and_random.cpp,matched
-00146630,29,game,speed,a16 pad,,,,src/game_time_and_random.cpp,matched
-00146650,9,game,speed,a16 pad,,,,src/game_time_and_random.cpp,matched
-00146660,476,game,speed,a16 pad,,,000680c0 00146980,src/game_time_and_random.cpp,matched
-00146840,26,game,speed,a16 pad,,,,src/game_time_and_random.cpp,matched
-00146860,283,game,speed,a16 pad,,,,src/game_time_and_random.cpp,matched
-00146980,104,game,speed,a16 pad,,,,src/game_time_and_random.cpp,matched
+00146240,105,game,speed,a16 pad,,,00163ba0 00321aae 00321f75 003314b0,src/random_numbers.cpp,matched
+001462b0,35,game,speed,a16 pad,,,00321aae 00321f75 003314b0,src/random_numbers.cpp,matched
+001462e0,62,game,speed,a16 pad,,,,src/random_numbers.cpp,matched
+00146320,546,game,speed,a16 pad,,,,src/random_numbers.cpp,matched
+00146550,90,game,speed,a16 pad,,,00163ba0,src/game_time.cpp,matched
+001465b0,85,game,speed,a16 pad,,,,src/game_time.cpp,matched
+00146610,18,game,speed,a16 pad,,,,src/game_time.cpp,matched
+00146630,29,game,speed,a16 pad,,,,src/game_time.cpp,matched
+00146650,9,game,speed,a16 pad,,,,src/game_time.cpp,matched
+00146660,476,game,speed,a16 pad,,,000680c0 00146980,src/game_time.cpp,matched
+00146840,26,game,speed,a16 pad,,,,src/game_time.cpp,matched
+00146860,283,game,speed,a16 pad,,,,src/game_time.cpp,matched
+00146980,104,game,speed,a16 pad,,,,src/game_time.cpp,matched
 001469f0,40,game,speed,a16 pad,,,,src/game_time_conversion.cpp,matched
 00146a20,146,game,speed,a16 pad,,,0022c3e0,src/havok_memory_pools.cpp,matched
 00146ac0,108,game,speed,a16 pad,,,0012d520 00146de0,src/havok_memory_pools.cpp,matched
@@ -7449,9 +7449,9 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0020ab60,476,game,speed,a16 pad,,,,src/animation_frame_motion.cpp,matched
 0020ad40,170,game,speed,a16 pad,,,,src/animation_frame_motion.cpp,matched
 0020adf0,235,game,speed,a16 pad,,,,src/animation_frame_motion.cpp,matched
-0020aee0,105,game,speed,a16 pad,,,00163ba0 002d1d3e 003312cc,src/animation_frame_motion.cpp,matched
-0020af50,58,game,speed,a16 pad,,,002d1d3e 003312fa,src/animation_frame_motion.cpp,matched
-0020af90,18,game,speed,a16 pad,,,,src/animation_frame_motion.cpp,matched
+0020aee0,105,game,speed,a16 pad,,,00163ba0 002d1d3e 003312cc,src/sound_permutation_history.cpp,matched
+0020af50,58,game,speed,a16 pad,,,002d1d3e 003312fa,src/sound_permutation_history.cpp,matched
+0020af90,18,game,speed,a16 pad,,,,src/sound_permutation_history.cpp,matched
 0020afb0,154,game,speed,a16 pad,,,00219430,src/sound_permutations.cpp,matched
 0020b050,172,game,speed,a16 pad,,,00219430,src/sound_permutations.cpp,matched
 0020b100,52,game,speed,a16 pad,,,,src/sound_permutations.cpp,matched

@@ -51,7 +51,7 @@
 #include "cutscene_state.h"
 #include "structure_cluster_portals.h"
 #include "effect_instances.h"
-#include "game_time_and_random.h"
+#include "random_numbers.h"
 #include "game_time_conversion.h"
 #include "camera_observer_motion.h"
 #include "random_fraction.h"

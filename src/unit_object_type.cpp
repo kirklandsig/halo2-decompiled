@@ -100,7 +100,7 @@
 #include "vehicles.h"
 #include "matrix4x3.h"
 #include "vector_basis_and_quaternion.h"
-#include "game_time_and_random.h"
+#include "random_numbers.h"
 #include "random_fraction.h"
 #include "hs_game_evaluators.h"
 #include "ai_vehicle_events.h"

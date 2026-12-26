@@ -23,7 +23,7 @@
 #include "layout_checks.h"
 
 #include "vector_magnitudes.h"
-#include "game_time_and_random.h"
+#include "game_time.h"
 #include "matrix4x3.h"
 #include "havok_bsp_surface_shapes.h"
 #include "havok_contact_properties.h"

@@ -1,5 +1,4 @@
-/* Read an animation's movement, turn, position keys and affected nodes. The sound system also
-   keeps a history of which variations of each sound have played. */
+/* Read an animation's movement, turn, position keys and affected nodes. */
 
 #ifndef ANIMATION_FRAME_MOTION_H
 #define ANIMATION_FRAME_MOTION_H
@@ -23,8 +22,6 @@ struct s_animation_motion_data
 	void movement_get(vector3f *out, long frame, real *turn);
 };
 
-extern byte *g_sound_permutation_history;
-
 /* Averages the movement of all frames. The translation is divided by the frames less one,
    but the turn by all of them. The movement of a single frame stays as it is. */
 void __fastcall animation_compute_average_movement(
@@ -38,15 +35,5 @@ void __fastcall animation_sample_position_key(
 /* Combine the rotation, translation and scale masks into one bit per node in dest, preserving
    existing bits. Static masks contribute only when the animation also contains static data. */
 void __fastcall animation_merge_node_flags(s_animation_motion_data *clip, byte *dest);
-
-/* Includes the history size in the game state's allocation size and checksum and saves the address of the
-   reserved space. The history itself uses a separate allocation. */
-void sound_permutation_history_initialize(void);
-
-/* Frees the sound permutation buffer and clears its pointers and game state location. */
-void sound_permutation_history_dispose(void);
-
-/* Forgets the permutations that were played, the last choices and the sound timers, for a new map. */
-void sound_permutation_history_reset(void);
 
 #endif

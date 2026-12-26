@@ -56,7 +56,7 @@
 #include "actor_behavior_command_script.h"
 #include "actor_path_movement.h"
 #include "firing_position_ownership.h"
-#include "game_time_and_random.h"
+#include "game_time.h"
 #include "swarm_perception.h"
 
 #include "command_scripts.h"

@@ -9,7 +9,7 @@
 #include "globals.h"
 #include "scenario_value_interpolation.h"
 #include "visibility_query.h"
-#include "game_time_and_random.h"
+#include "game_time.h"
 #include "tag_function.h"
 #include "tag_function_data.h"
 

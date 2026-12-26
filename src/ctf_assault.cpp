@@ -30,7 +30,7 @@
 #include "ctf_assault.h"
 #include "collision_shape_tests.h"
 #include "simulation_entity_create.h"
-#include "game_time_and_random.h"
+#include "game_time.h"
 #include "game_results_record_and_updates.h"
 #include "game_results_recording.h"
 #include "game_engine_event_responses.h"

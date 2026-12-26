@@ -39,7 +39,7 @@
 #include "input_gamepad_preferences.h"
 #include "level_catalog.h"
 #include "controller_reconnect_dialog.h"
-#include "game_time_and_random.h"
+#include "game_time.h"
 #include "sound_playback.h"
 #include "session_lobby.h"
 #include "gamepad_preferences.h"

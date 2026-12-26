@@ -5,7 +5,7 @@
    Taking the address of an argument keeps its stack slot for later reads. */
 
 #include "game_loop.h"
-#include "game_time_and_random.h"
+#include "game_time.h"
 #include "player_lifecycle.h"
 #include "sound_playback.h"
 #include "hs_game_evaluators.h"

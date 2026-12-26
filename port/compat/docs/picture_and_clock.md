@@ -11,7 +11,7 @@ rate](../../README.md#how-to-help). The tables name the game's functions, with t
   (`g_video_refresh_rate`, 60 or 50). In a game it waits for at least two refreshes, which is what holds the game to
   **30 pictures a second**; `main_time_wait_for_vblank` does the waiting. The menus' screens behind the main menu wait
   for one, so they are drawn up to 60 times a second as they are.
-- **Updates**: `game_time_compute_frame_ticks` (game_time_and_random.cpp) turns that time into 30 updates a second. It
+- **Updates**: `game_time_compute_frame_ticks` (game_time.cpp) turns that time into 30 updates a second. It
   keeps what is left over for the next picture, so a picture has none, one or two; more than two are dropped and the
   game runs slower than the clock. `game_loop_tick` (game_loop.cpp) is one update.
 - **With 60 pictures a second**, that is when `main_time_advance_frame` waits for one refresh and not for two, every

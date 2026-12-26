@@ -30,7 +30,7 @@
 #include "vocalization_selection.h"
 #include "view_projection_and_weather.h"
 #include "character_tag_accessors.h"
-#include "game_time_and_random.h"
+#include "random_numbers.h"
 #include "object_queries.h"
 #include "unit_eye_position.h"
 #include "ai.h"

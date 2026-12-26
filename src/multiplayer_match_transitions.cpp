@@ -28,7 +28,7 @@
 #include "game_event_sounds.h"
 #include "game_engine_scoreboard.h"
 #include "teleporters.h"
-#include "game_time_and_random.h"
+#include "game_time.h"
 #include "player_lifecycle.h"
 #include "local_player_lookup.h"
 #include "game_engine_team_lookup.h"

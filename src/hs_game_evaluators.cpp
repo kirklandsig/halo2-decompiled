@@ -134,7 +134,7 @@
 #include "game_loop.h"
 #include "material_impact_response.h"
 #include "camera_effects.h"
-#include "game_time_and_random.h"
+#include "game_time.h"
 #include "sound_playback.h"
 #include "sound_script_playback.h"
 #include "vehicles.h"

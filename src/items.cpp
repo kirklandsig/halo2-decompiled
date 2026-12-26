@@ -38,7 +38,7 @@
 #include "breakable_surface_groups.h"
 #include "structure_cluster_portals.h"
 #include "vector_magnitudes.h"
-#include "game_time_and_random.h"
+#include "random_numbers.h"
 #include "object_velocity_change.h"
 #include "material_impact_response.h"
 #include "vector3d_compression.h"

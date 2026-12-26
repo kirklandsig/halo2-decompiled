@@ -14,7 +14,7 @@
 #include "game_loop.h"
 #include "sound_permutation_selection.h"
 #include "bitset.h"
-#include "animation_frame_motion.h"
+#include "sound_permutation_history.h"
 #include "map_tags_and_load_progress.h"
 #include "sound_class_definitions.h"
 

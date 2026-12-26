@@ -39,7 +39,7 @@
 #include "flexible_surface.h"
 #include "fullscreen_passes.h"
 #include "tag_function.h"
-#include "game_time_and_random.h"
+#include "random_numbers.h"
 #include "bitmap_tag_lookups.h"
 #include "render_device.h"
 #include "bitmap_pixels.h"

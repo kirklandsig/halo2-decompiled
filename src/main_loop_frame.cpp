@@ -30,7 +30,7 @@
 #include "network_frame.h"
 #include "simulation_world_and_updates.h"
 #include "party_and_match_sessions.h"
-#include "game_time_and_random.h"
+#include "game_time.h"
 #include "player_control_action_submission.h"
 #include "game_loop.h"
 #include "camera_modes.h"

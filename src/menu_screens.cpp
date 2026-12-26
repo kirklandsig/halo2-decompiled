@@ -22,7 +22,7 @@
 #include "session_local_users.h"
 #include "window_manager_events.h"
 #include "xbox_image_launch.h"
-#include "game_time_and_random.h"
+#include "game_time.h"
 #include "sound_playback.h"
 #include "player_slots.h"
 #include "mission_objectives.h"

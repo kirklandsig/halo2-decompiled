@@ -85,7 +85,7 @@
 #include "character_physics_walking.h"
 #include "havok_memory_pools.h"
 #include "matrix_products.h"
-#include "game_time_and_random.h"
+#include "game_time.h"
 #include "vector_angle_and_perpendicular.h"
 #include "render_visibility_lists.h"
 #include "fullscreen_passes.h"

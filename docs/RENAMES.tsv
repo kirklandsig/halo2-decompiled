@@ -38061,3 +38061,9 @@ identifier	_text_matchmaking_title_mode_4	_text_matchmaking_title_stopped
 identifier	c_valued_pair_query	c_havok_pair_agent_with_contact_manager
 field	c_y_menu_player_selected_screen.in_session	has_session_id
 field	s_packed_grs.unknown0133	unwritten_team_mode
+file	src/animation_frame_motion.cpp	src/sound_permutation_history.cpp
+file	include/animation_frame_motion.h	include/sound_permutation_history.h
+file	src/game_time_and_random.cpp	src/random_numbers.cpp
+file	include/game_time_and_random.h	include/random_numbers.h
+file	src/game_time_and_random.cpp	src/game_time.cpp
+file	include/game_time_and_random.h	include/game_time.h
