@@ -85,7 +85,7 @@ bool __fastcall network_session_host_boot_member(c_network_game_session *session
 /* The host can take leadership without a request from the current leader. */
 bool __fastcall network_session_host_become_leader(c_network_game_session *session);
 
-/* The host offers the session to one peer or, for NONE, considers all peers. It plans to stay either way. */
+/* Limit the search to one peer unless peer_index is NONE. The host plans to stay either way. */
 bool __fastcall network_session_host_leave_to_peer(c_network_game_session *session, long peer_index);
 
 /* The host assigns settings separately from player requests and skips changes during handoff or
@@ -104,7 +104,7 @@ long __fastcall network_session_get_maximum_players(c_network_game_session *sess
 bool __fastcall network_session_parameters_set_mode(c_network_game_session *session, long mode);
 
 /* The leader selects the matchmaking playlist by index. */
-bool __fastcall network_session_parameters_set_hopper_index(c_network_game_session *session, long value);
+bool __fastcall network_session_parameters_set_hopper_index(c_network_game_session *session, long hopper_index);
 
 /* The leader can clear the lobby status. The supplied value is ignored. */
 bool __fastcall network_session_parameters_clear_lobby_status_code(c_network_game_session *session, long unused_value);
@@ -114,11 +114,11 @@ bool __fastcall network_session_parameters_set_summary(
 	c_network_game_session *session, const s_session_summary *summary);
 
 /* The simulation kind determines which simulation mode each machine uses when the game starts. */
-bool __fastcall network_session_parameters_set_simulation_kind(c_network_game_session *session, long value);
+bool __fastcall network_session_parameters_set_simulation_kind(c_network_game_session *session, long simulation_kind);
 
-/* A missing ruleset or a game type of zero clears the multiplayer rules. */
+/* The leader clears the multiplayer rules by supplying no variant or an inactive engine. */
 bool __fastcall network_session_parameters_set_game_variant(
-	c_network_game_session *session, const s_session_game_variant *data);
+	c_network_game_session *session, const s_session_game_variant *variant);
 
 /* The leader can set zero locally as host, but the host ignores zero in a peer's language request. */
 bool __fastcall network_session_parameters_set_language(c_network_game_session *session, long language);
@@ -128,7 +128,7 @@ bool __fastcall network_session_id_differs(c_network_game_session *session, cons
 /* The leader can direct the party to another session or clear the destination with a null pointer. The
    current session cannot be its own destination. */
 bool __fastcall network_session_parameters_set_join_destination(
-	c_network_game_session *session, const s_session_join_destination *data);
+	c_network_game_session *session, const s_session_join_destination *destination);
 
 /* A null ID clears the host's record of the online round. */
 bool __fastcall network_session_host_set_round_id(c_network_game_session *session, const s_session_id *id);
@@ -137,10 +137,10 @@ bool __fastcall network_session_host_set_round_id(c_network_game_session *sessio
 bool __fastcall network_session_host_clear_matchmaking_stop_request(c_network_game_session *session);
 
 /* The host advances the settings version only when the lobby status code changes. */
-bool __fastcall network_session_host_set_lobby_status_code(c_network_game_session *session, long value);
+bool __fastcall network_session_host_set_lobby_status_code(c_network_game_session *session, long status);
 
 /* The host publishes the progress of the search or the wait for more players. */
-bool __fastcall network_session_host_set_matchmaking_progress(c_network_game_session *session, const dword *data);
+bool __fastcall network_session_host_set_matchmaking_progress(c_network_game_session *session, const dword *progress);
 
 /* The host can publish a valid roster summary or clear it with a null pointer even when another peer
    leads. */
@@ -150,7 +150,7 @@ bool __fastcall network_session_host_set_summary(
 /* The host echoes the request. The peer averages the two time differences to estimate the offset between
    its clock and the host's session clock. */
 bool __stdcall network_session_handle_time_synchronize(
-	const s_session_id *data, c_network_game_session *session, const s_network_address_and_port *address);
+	const s_session_id *message_data, c_network_game_session *session, const s_network_address_and_port *address);
 
 /* Every player in the first session must also be in the second. The second may have extra players. */
 bool __fastcall network_session_players_match(c_network_game_session *session, c_network_game_session *other);
@@ -178,10 +178,10 @@ bool __fastcall network_session_handle_session_disband(
 bool __fastcall network_session_handle_session_boot(
 	c_network_game_session *session, const s_network_address_and_port *address);
 
-/* Losing the host channel cancels a pending join. An established peer may start an election. */
+/* A decline from the host cancels a pending join. An established peer may start an election. */
 bool __fastcall network_session_handle_host_decline(c_network_game_session *session, long remote_index);
 
-/* During a host transition the proposal field holds the ready mask, including the new host's own bit. */
+/* The new host marks each peer ready as it replies. Its own bit is set from the start. */
 bool __fastcall network_session_handle_peer_ready(c_network_game_session *session, long remote_index);
 
 /* The host accepts a known peer's channel. A peer replies with a decline and identifies the host if it has
@@ -197,8 +197,8 @@ bool __fastcall network_session_handle_player_refuse(
 bool __fastcall network_session_handle_player_remove(
 	c_network_game_session *session, long remote_index, const s_network_message_player_remove *message);
 
-/* During an election, a peer that acknowledges a host leaves the pending set and enters the failed set.
-   Removing its connection from the map restarts the stability timer. */
+/* A peer that refuses the election drops out. Restart the stability timer if it had agreed on the
+   proposed host. */
 bool __fastcall network_session_handle_election_refuse(
 	c_network_game_session *session, const s_network_address_and_port *address);
 
@@ -212,7 +212,7 @@ bool __stdcall network_session_handle_delegate_leader(
 
 /* The reply counts only if both the index and identity match the proposed successor. */
 bool __fastcall network_session_handle_host_handoff_acknowledge(
-	c_network_game_session *session, long remote_index, const byte *message);
+	c_network_game_session *session, long remote_index, const byte *message_data);
 
 /* The leader may ask the host to remove another machine, including the host itself. */
 bool __stdcall network_session_handle_boot_machine(
@@ -259,15 +259,15 @@ bool __fastcall network_session_initialize(
 /* A join closes any previous copy of the same session and opens a channel to the remote host. Success means
    the join has started. */
 bool __stdcall network_session_join(
-	c_network_game_session *session, long network_type, long local, const XNKID *kid, const XNKEY *key,
+	c_network_game_session *session, long network_type, long uses_local_addresses, const XNKID *kid, const XNKEY *key,
 	const s_session_member_identity *host, long player_count, const XUID *identities,
 	const long *hopper_levels, const long *hopper_ratings, bool reserves_places, long timeout,
-	const s_session_id *party_session_id, const void *details);
+	const s_session_id *party_session_id, const void *matchmaking_details);
 
 /* A new session starts with this machine as both host and leader. The timeout of the places it reserves is in
    milliseconds. NONE holds them for good and zero reserves none. */
 bool __stdcall network_session_host(
-	c_network_game_session *session, long network_type, long local, const XNKID *kid, const XNKEY *key,
+	c_network_game_session *session, long network_type, long uses_local_addresses, const XNKID *kid, const XNKEY *key,
 	long player_count, const XUID *identities, const long *hopper_levels,
 	const s_session_id *party_session_id, long timeout);
 

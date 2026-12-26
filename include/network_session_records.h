@@ -848,16 +848,16 @@ inline void network_session_leave(c_network_game_session *session, bool immediat
 bool network_session_stop_countdown(c_network_game_session *session);
 bool __stdcall network_session_delegate_leader(c_network_game_session *session, const s_session_member_identity *identity);
 bool __stdcall network_session_boot_machine(c_network_game_session *session, const s_session_member_identity *identity);
-bool network_session_parameters_set_lobby_mode(c_network_game_session *session, long value);
+bool network_session_parameters_set_lobby_mode(c_network_game_session *session, long lobby_mode);
 bool network_session_parameters_request_end(c_network_game_session *session);
-bool network_session_parameters_set_map_selection(c_network_game_session *session, long campaign_id, long map_id, const char *string);
-bool network_session_parameters_set_leader_editing_flags(c_network_game_session *session, const byte *value);
-bool network_session_parameters_set_campaign_difficulty(c_network_game_session *session, short value);
-bool network_session_parameters_set_privacy(c_network_game_session *session, long value);
+bool network_session_parameters_set_map_selection(c_network_game_session *session, long campaign_id, long map_id, const char *scenario_path);
+bool network_session_parameters_set_leader_editing_flags(c_network_game_session *session, const byte *leader_edits);
+bool network_session_parameters_set_campaign_difficulty(c_network_game_session *session, short difficulty);
+bool network_session_parameters_set_privacy(c_network_game_session *session, long privacy);
 bool network_session_start_countdown(c_network_game_session *session, bool start, long countdown, long mode, const long *delaying_player_id);
-bool network_session_get_key(c_network_game_session *session, s_session_id *id, byte *key, long *key_index, long *local);
+bool network_session_get_key(c_network_game_session *session, s_session_id *id, byte *key, long *key_index, long *uses_local_addresses);
 struct s_session_join_destination;
-bool network_session_get_join_destination(c_network_game_session *session, s_session_join_destination *data);
-bool network_session_host_set_join_destination(c_network_game_session *session, const s_session_join_destination *data);
+bool network_session_get_join_destination(c_network_game_session *session, s_session_join_destination *destination);
+bool network_session_host_set_join_destination(c_network_game_session *session, const s_session_join_destination *destination);
 
 #endif
