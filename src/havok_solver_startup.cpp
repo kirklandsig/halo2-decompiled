@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // Preserve the solver's two retail validation paths and their failure notices.
-#include "solver_validation_31c540.h"
+#include "havok_solver_startup.h"
 
 // Storage for externally supplied validation data. Leave the gate disabled
 // until the retail checks succeed; no retail key material is embedded.

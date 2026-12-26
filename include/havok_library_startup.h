@@ -3,7 +3,7 @@
 #ifndef HAVOK_LIBRARY_STARTUP_H
 #define HAVOK_LIBRARY_STARTUP_H
 
-/* Repeated calls leave the installed services in place. */
+/* Always returns 0. Repeated calls leave the installed services in place. */
 int __cdecl havok_library_start_up();
 
 #endif

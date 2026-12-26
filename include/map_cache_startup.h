@@ -3,7 +3,8 @@
 #ifndef MAP_CACHE_STARTUP_H
 #define MAP_CACHE_STARTUP_H
 
-/* Startup clears the slot table (0x385c bytes) and copy state (0xb40 bytes) before opening the files. */
+/* Clears the table of the slots and the state of the copy, notes the language and the build in the preferences,
+   and opens the files of the slots. */
 void __fastcall cache_files_reset_and_open(void);
 
 #endif

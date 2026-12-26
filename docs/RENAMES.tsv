@@ -28420,6 +28420,7 @@ file	include/collision_bsp_shape_construction.h	include/level_collision_shape.h
 file	src/s3tc_color.cpp	src/compressed_block_color.cpp
 file	include/s3tc_color.h	include/compressed_block_color.h
 file	include/sound_permutation_reference.h	include/sound_permutation_choice.h
+file	include/solver_validation_31c540.h	include/havok_solver_startup.h
 identifier	actor_behavior_vehicle_charge_control	actor_behavior_vehicle_charge_update_controls
 identifier	g_actor_behavior_vehicle_charge	g_actor_behavior_vehicle_charging
 identifier	ai_set_blind	ai_set_blindness

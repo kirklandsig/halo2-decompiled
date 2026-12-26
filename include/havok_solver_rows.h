@@ -1,7 +1,9 @@
-// Constraint builders use body transforms and mass properties to write Jacobian rows and
-// solver operations for joint pivots, friction and limits.
+/* The builders of constraints turn the transforms and masses of two bodies into Jacobian rows and solver
+   operations for the pivots, the friction and the limits of a joint. */
+
 #ifndef HAVOK_SOLVER_ROWS_H
 #define HAVOK_SOLVER_ROWS_H
+
 #include <xmmintrin.h>
 #include "layout_checks.h"
 
@@ -59,12 +61,39 @@ CHECK_SIZE(s_havok_jacobian_body_input, 0x80);
 CHECK_SIZE(s_havok_angular_jacobian_row, 0x20);
 CHECK_SIZE(s_havok_linear_jacobian_row, 0x30);
 
-void __cdecl havok_solver_add_angular_correction(s_havok_angular_alignment_input const *, s_havok_constraint_row_input const *, s_havok_solver_output_cursors *);
-void __cdecl havok_solver_add_angular_friction(s_havok_angular_friction_input const *, s_havok_constraint_row_input const *, s_havok_solver_output_cursors *);
-void __cdecl havok_solver_add_linear_friction(s_havok_linear_friction_input const *, s_havok_constraint_row_input const *, s_havok_solver_output_cursors *);
-void __cdecl havok_solver_add_linear_correction(s_havok_linear_axis_input const *, s_havok_constraint_row_input const *, s_havok_solver_output_cursors *);
-void __cdecl havok_solver_add_linear_limits(s_havok_linear_limit_input const *, s_havok_constraint_row_input const *, s_havok_solver_output_cursors *);
-void __cdecl havok_solver_add_angular_limits(s_havok_angular_limit_input const *, s_havok_constraint_row_input const *, s_havok_solver_output_cursors *);
-void __cdecl havok_solver_constrain_local_pivots(s_havok_joint_body_transform const *, s_havok_joint_body_transform const *, __m128 const *, __m128 const *, s_havok_constraint_row_input const *, s_havok_solver_output_cursors *);
-void __cdecl havok_solver_constrain_world_pivots(__m128 const *, __m128 const *, s_havok_constraint_row_input const *, s_havok_solver_output_cursors *);
+/* Each builder writes its rows at output->terms and its operation at output->operations, and moves both on. */
+
+/* One row that turns the bodies until the two error vectors stand at a right angle. */
+void __cdecl havok_solver_add_angular_correction(s_havok_angular_alignment_input const *input,
+	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output);
+
+/* One row for each axis. They share the friction limit. */
+void __cdecl havok_solver_add_angular_friction(s_havok_angular_friction_input const *input,
+	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output);
+
+/* Friction along one axis at a point that both bodies share. */
+void __cdecl havok_solver_add_linear_friction(s_havok_linear_friction_input const *input,
+	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output);
+
+/* Closes the distance between the two points along the axis. */
+void __cdecl havok_solver_add_linear_correction(s_havok_linear_axis_input const *input,
+	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output);
+
+/* Keeps the distance between the two points along the axis within the limits. */
+void __cdecl havok_solver_add_linear_limits(s_havok_linear_limit_input const *input,
+	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output);
+
+/* Keeps the angle around the axis within the limits. */
+void __cdecl havok_solver_add_angular_limits(s_havok_angular_limit_input const *input,
+	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output);
+
+/* Three rows along the world's axes hold two pivots together. Each pivot is given in its own body's coordinates. */
+void __cdecl havok_solver_constrain_local_pivots(s_havok_joint_body_transform const *transform_a,
+	s_havok_joint_body_transform const *transform_b, __m128 const *pivot_a, __m128 const *pivot_b,
+	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output);
+
+/* The same for two pivots in the world's coordinates. */
+void __cdecl havok_solver_constrain_world_pivots(__m128 const *point_a, __m128 const *point_b,
+	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output);
+
 #endif
