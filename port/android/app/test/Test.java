@@ -131,7 +131,7 @@ public class Test {
         folder.files.put("content/note.txt", new byte[] {4});
         folder.files.put("content/pictures/photo.jpg", new byte[] {5});
         GameFiles source = new GameFiles(folder, "");
-        assert source.missing() == null && source.packs() == 2;
+        assert source.missing() == null && source.packs().size() == 2;
         assert source.files.containsKey("content/one/map.map") && !source.files.containsKey("content/note.txt");
         assert !source.files.containsKey("content/pictures/photo.jpg") && !source.files.containsKey("content/bundle/a/b/deep.map");
         Copy copy = new Copy(parent);
@@ -143,12 +143,12 @@ public class Test {
             assert expected.shortfall == 9;
         }
         copy.run(source, "whole", 900009, (total, left) -> {});
-        assert GameFiles.installed(game).packs() == 2;
+        assert GameFiles.installed(game).packs().size() == 2;
 
         Folder later = new Folder();
         later.files.clear();
         later.files.put("downloads/x.jpg", new byte[] {1});
-        assert GameFiles.packs(later, "").packs() == 0;
+        assert GameFiles.packs(later, "").packs().isEmpty();
         try {
             copy.add(GameFiles.packs(later, ""), "later", 900, (total, left) -> {});
             throw new AssertionError();
@@ -160,7 +160,7 @@ public class Test {
             assert total == 3;      // the maps are not copied again
         });
         assert new File(game, "maps/level.map").lastModified() == modified;
-        assert GameFiles.installed(game).packs() == 3 && GameFiles.check(game) == null;
+        assert GameFiles.installed(game).packs().size() == 3 && GameFiles.check(game) == null;
         assert Files.readAllBytes(new File(game, "content/one/patch.lvl").toPath())[0] == 7;
         assert !new File(game, "content/one/map.map").exists() && !new File(parent, "incoming").exists();
 
@@ -168,12 +168,35 @@ public class Test {
         later.files.put("content/three/patch.lvl", new byte[] {9});
         later.files.put("maps/level.map", new byte[5]);
         copy.add(GameFiles.packs(later, ""), "game folder", 1, (total, left) -> {});
-        assert GameFiles.installed(game).packs() == 4;
+        assert GameFiles.installed(game).packs().size() == 4;
         copy.run(new GameFiles(new Folder(), ""), "again", 1000000, (total, left) -> {});
-        assert GameFiles.installed(game).packs() == 4;
+        assert GameFiles.installed(game).packs().size() == 4;
+        severalMaps(copy, game);
         copy.delete();
         assert parent.list().length == 0;
         System.out.println("PASS map packs with the game's files, added later and kept");
+    }
+
+    // A pack with several maps has a second file for later versions of the
+    // game. Every file of it comes along. One that is there already and is
+    // added again is the same afterwards.
+    private static void severalMaps(Copy copy, File game) throws IOException {
+        String[] names = {"patch.lvl", "patch_v3.lvl", "ContentImage.xbx", "contentmeta.xbx",
+                "First.map", "second.map", "third.map", "fourth.map", "fifth.map"};
+        Folder packs = new Folder();
+        packs.files.clear();
+        for (int i = 0; i < names.length; i++)
+            packs.files.put("4d53006400000003/" + names[i], new byte[i + 1]);
+        packs.files.put("4d53006400000004/PATCH_V3.LVL", new byte[] {1});
+        for (int time = 0; time < 2; time++) {
+            GameFiles source = GameFiles.packs(packs, "");
+            assert source.packs().size() == 2 && source.files.size() == names.length + 1;
+            copy.add(source, "several maps", 1000, (total, left) -> {});
+            for (int i = 0; i < names.length; i++)
+                assert new File(game, "content/4d53006400000003/" + names[i].toLowerCase(Locale.ROOT)).length() == i + 1;
+            assert new File(game, "content/4d53006400000003").list().length == names.length;
+            assert GameFiles.installed(game).packs().size() == 6;
+        }
     }
 
     private static void pads() {
@@ -220,10 +243,14 @@ public class Test {
         assert !Report.tail(log, 0).contains("low map");
         String report = Report.make("build", "phone", "17", "driver", log);
         assert !report.contains("Private") && report.contains("driver") && report.contains("phone");
-        String packs = "port runtime: map packs: 2 found, 1 of them good. Pack 2: its map is cut short.";
+        String packs = "port runtime: map packs: 1 found with 1 map, 1 of them good.\n" +
+                "port runtime: map packs: pack 1: patch_v3.lvl has 185340 bytes (1 records and 0 bytes), " +
+                "there is no patch.lvl; 1 map file.";
+        String record = "port runtime: map packs: pack 1, byte 0: type 2, kind 1, sum right, map 70001. " +
+                "Its file has 4096 bytes, version 8, this game's build, goes with the shared files here. The menu lists it.";
         String gaveUp = "port link: game data: the map of a map pack is missing, and the game wanted to play it.";
-        assert Report.tail(packs + " The folders: 2 is /storage/Private/content/two\n" + gaveUp + "\n" +
-                "port link: game data: Private.map is cut short.\n", 0).equals(packs + "\n" + gaveUp + "\n");
+        assert Report.tail(packs + " The folder: /storage/Private/content/two\n" + record + "\n" + gaveUp + "\n" +
+                "port link: game data: Private.map is cut short.\n", 0).equals(packs + "\n" + record + "\n" + gaveUp + "\n");
         System.out.println("PASS JNI UTF-8, lifecycle, film tap, pad bytes, motors, report privacy and low map");
     }
 

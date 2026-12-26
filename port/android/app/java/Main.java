@@ -123,8 +123,8 @@ public final class Main extends Activity {
                         String missing = files.missing();
                         valid = missing == null;
                         note = valid ? getString(R.string.ready) : missingFile(missing);
-                        if (valid && files.packs() > 0)
-                            note += " " + getString(R.string.packs_ready, files.packs());
+                        if (valid && !files.packs().isEmpty())
+                            note += " " + getString(R.string.packs_ready, files.packs().size());
                     }
                 }
             } catch (IOException | RuntimeException error) {
@@ -167,7 +167,7 @@ public final class Main extends Activity {
                 Documents documents = new Documents(getContentResolver(), tree);
                 GameFiles source = packs ? documents.scanPacks() : documents.scan();
                 String missing = packs ? null : source.missing();
-                if (packs && source.packs() == 0) {
+                if (packs && source.packs().isEmpty()) {
                     note = getString(R.string.no_packs);
                 } else if (missing != null) {
                     note = missingFile(missing);

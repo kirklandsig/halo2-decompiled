@@ -2,9 +2,9 @@
    (map_packs.c) through the game's calls (content_find_first and
    content_find_next, src/online_feedback.cpp; level_load_map_patch,
    src/multiplayer_map_packages.cpp). The packs, their maps and the shared map
-   file beside them are made up: a patch.lvl with the game's own sum, and a map
-   that is a header with nothing behind it. What the log says of them is
-   output_checks.py's to check. */
+   file beside them are made up: a record with the game's own sum, alone in a
+   patch.lvl or with others in a patch_v3.lvl, and a map that is a header with
+   nothing behind it. What the log says of them is output_checks.py's to check. */
 
 #include "test.h"
 #include "test_root.h"
@@ -13,12 +13,14 @@ enum
 {
 	PATCH_BYTES = 0x2d3fc,
 	MAP_BYTES = 0x1000,
+	LONGER_BYTES = PATCH_BYTES + 320, /* a record as no version is known to have it */
 	BUNDLE_MAP = 70002,
-	FIRST_MAP = 70001 /* 0x11171 */
+	FIRST_MAP = 70001, /* 0x11171 */
+	NO_BODYS_MAP = 70099
 };
 
 static XCONTENT_FIND_DATA g_content;
-static BYTE g_patch[PATCH_BYTES];
+static BYTE g_record[LONGER_BYTES], g_read[PATCH_BYTES];
 
 static void put_word(BYTE *bytes, DWORD value)
 {
@@ -26,17 +28,19 @@ static void put_word(BYTE *bytes, DWORD value)
 		bytes[i] = (BYTE)(value >> i * 8);
 }
 
-static bool make_file(const char *folder, const char *name, const void *bytes, DWORD size)
+/* writes behind what the file has, if anything */
+static void add_to_file(const char *folder, const char *name, const void *bytes, DWORD size)
 {
 	char path[MAX_PATH];
 	DWORD written = 0;
 	test_copy(path, folder);
 	test_copy(path + test_length(path), "\\");
 	test_copy(path + test_length(path), name);
-	HANDLE file = CreateFileA(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
-	bool good = file != INVALID_HANDLE_VALUE && WriteFile(file, bytes, size, &written, NULL) && written == size;
+	HANDLE file = CreateFileA(path, GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, 0, NULL);
+	SetFilePointer(file, 0, NULL, FILE_END);
+	if (!WriteFile(file, bytes, size, &written, NULL) || written != size)
+		TEST_CHECK("WriteFile", "writes a made-up pack", false);
 	CloseHandle(file);
-	return good;
 }
 
 /* ---- made-up packs ---- */
@@ -55,25 +59,36 @@ static made_patch usual_patch(DWORD map_id, const char *map_path)
 	return patch;
 }
 
-static void make_patch(const char *folder, const made_patch &made)
+/* the bytes of a record in g_record */
+static void make_record(const made_patch &made)
 {
-	test_fill(g_patch, 0x5a, sizeof(g_patch));
-	test_fill(g_patch, 0, 0xc6c);
-	put_word(g_patch, made.type);
-	put_word(g_patch + 8, made.kind);
-	test_copy((char *)g_patch + 0xc, made.map_path);
-	put_word(g_patch + 0x10c, made.map_id);
-	g_patch[0xc58] = made.hidden;
+	test_fill(g_record, 0x5a, sizeof(g_record));
+	test_fill(g_record, 0, 0xc6c);
+	put_word(g_record, made.type);
+	put_word(g_record + 8, made.kind);
+	test_copy((char *)g_record + 0xc, made.map_path);
+	put_word(g_record + 0x10c, made.map_id);
+	g_record[0xc58] = made.hidden;
 	DWORD sum = 0xffffffff;
-	for (long i = 0; i < PATCH_BYTES; i++)
+	for (DWORD i = 0; i < (made.size > PATCH_BYTES ? made.size : PATCH_BYTES); i++)
 	{
-		sum ^= g_patch[i];
+		sum ^= g_record[i];
 		for (int bit = 0; bit < 8; bit++)
 			sum = sum & 1 ? sum >> 1 ^ 0xedb88320 : sum >> 1;
 	}
-	put_word(g_patch + 4, made.wrong_sum ? sum + 1 : sum);
+	put_word(g_record + 4, made.wrong_sum ? sum + 1 : sum);
+}
+
+static void add_record(const char *folder, const char *name, const made_patch &made)
+{
+	make_record(made);
+	add_to_file(folder, name, g_record, made.size);
+}
+
+static void make_patch(const char *folder, const made_patch &made)
+{
 	CreateDirectoryA(folder, NULL);
-	make_file(folder, "patch.lvl", g_patch, made.size);
+	add_record(folder, "patch.lvl", made);
 }
 
 struct made_map
@@ -99,12 +114,13 @@ static void make_map(const char *folder, const char *name, const made_map &made,
 	put_word(map + 8, made.length);
 	test_copy((char *)map + 0x120, made.build);
 	map[0x140] = 1;
+	/* (the times' sixth bytes: a little more than a day each) */
 	map[0x175] = made.needs_shared != 0;
-	map[0x178] = made_at;
-	map[0x188] = made.needs_shared;
+	map[0x17d] = made_at;
+	map[0x18d] = made.needs_shared;
 	test_copy((char *)map + 0x7fc, "toof");
 	map[0x800] = 1;
-	make_file(folder, name, map, made.size);
+	add_to_file(folder, name, map, made.size);
 }
 
 static void make_pack(const char *folder, DWORD map_id, const made_map &map)
@@ -121,7 +137,7 @@ static void test_no_packs()
 	TEST_CHECK("XFindFirstContent", "none without a content folder, with ERROR_FILE_NOT_FOUND",
 		XFindFirstContent("t:\\", 0, &g_content) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_NOT_FOUND);
 	CreateDirectoryA("t:\\content", NULL);
-	make_file("t:\\content", "readme.txt", "note", 4);
+	add_to_file("t:\\content", "readme.txt", "note", 4);
 	SetLastError(0);
 	TEST_CHECK("XFindFirstContent", "none in an empty one (a file is not a pack), ERROR_FILE_NOT_FOUND",
 		XFindFirstContent("t:\\", 0, &g_content) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_NOT_FOUND);
@@ -129,7 +145,7 @@ static void test_no_packs()
 		XFindNextContent(INVALID_HANDLE_VALUE, &g_content) == FALSE);
 }
 
-/* good ones and one of each fault, in both places. Their names give the order of the log's line */
+/* good ones and one of each fault, in both places. Their names give the order of the log's lines */
 static void make_packs()
 {
 	made_patch patch;
@@ -233,6 +249,153 @@ static void test_packs()
 	TEST_CHECK("CreateFileA", "a map of no pack here is missing", !opens("t:\\content\\0000beef\\made_up.map"));
 }
 
+/* ---- packs with a file for later versions ---- */
+
+/* the record of a map that goes by a letter: its number is 71000 and the letter's */
+static made_patch map_of(char letter)
+{
+	static char path[] = "scenarios\\multi\\made_up\\map_a";
+	path[sizeof(path) - 2] = letter;
+	return usual_patch(71000 + letter, path);
+}
+
+/* The folder of such a pack, with the patch.lvl that names a map nobody has,
+   and a map file for each letter of LETTERS */
+static void begin_pack(const char *folder, const char *letters)
+{
+	char name[] = "map_a.map";
+	CreateDirectoryA(folder, NULL);
+	add_record(folder, "patch.lvl", usual_patch(NO_BODYS_MAP, "scenarios\\multi\\made_up\\nobodys"));
+	for (; *letters; letters++)
+	{
+		name[4] = *letters;
+		make_map(folder, name, usual_map(), 1);
+	}
+}
+
+static void add_later(const char *folder, const made_patch &made)
+{
+	add_record(folder, "patch_v3.lvl", made);
+}
+
+static void make_later_packs()
+{
+	const char *folder = "d:\\content\\z1 five maps";
+	made_patch patch;
+	begin_pack(folder, "abcde");
+	for (char letter = 'a'; letter <= 'e'; letter++)
+		add_later(folder, map_of(letter));
+
+	folder = "d:\\content\\z2 one bad record";
+	begin_pack(folder, "fgh");
+	add_later(folder, map_of('f'));
+	patch = map_of('g');
+	patch.wrong_sum = true;
+	add_later(folder, patch);
+	add_later(folder, map_of('h'));
+
+	folder = "d:\\content\\z3 bytes in front";
+	begin_pack(folder, "ij");
+	add_to_file(folder, "patch_v3.lvl", "\2\0\0\0 like a record", 18); /* (their number, say) */
+	add_later(folder, map_of('i'));
+	add_later(folder, map_of('j'));
+
+	folder = "d:\\content\\z4 cut short";
+	begin_pack(folder, "kl");
+	add_later(folder, map_of('k'));
+	patch = map_of('l');
+	patch.size = 100000;
+	add_later(folder, patch);
+
+	folder = "d:\\content\\z5 a map missing";
+	begin_pack(folder, "m");
+	add_later(folder, map_of('m'));
+	add_later(folder, map_of('n'));
+
+	folder = "d:\\content\\z6 longer records";
+	begin_pack(folder, "op");
+	patch = map_of('o');
+	patch.size = LONGER_BYTES;
+	add_later(folder, patch);
+	patch = map_of('p');
+	patch.size = LONGER_BYTES;
+	add_later(folder, patch);
+
+	/* a map that another pack has, and one whose file no record names */
+	folder = "d:\\content\\z7 alone";
+	CreateDirectoryA(folder, NULL);
+	make_map(folder, "map_a.map", usual_map(), 1);
+	make_map(folder, "map_q.map", usual_map(), 1);
+	make_map(folder, "map_r.map", usual_map(), 1);
+	add_record(folder, "PATCH_V3.LVL", map_of('a'));
+	add_record(folder, "PATCH_V3.LVL", map_of('q'));
+}
+
+/* what the game does with a package: it reads one patch.lvl's length and closes the file (level_load_map_patch) */
+static bool gives_record(const char *directory, const made_patch &made)
+{
+	char path[MAX_PATH];
+	DWORD read = 0;
+	test_copy(path, directory);
+	test_copy(path + test_length(path), "\\patch.lvl");
+	if (GetFileAttributesA(path) == 0xffffffff)
+		return false;
+	HANDLE file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+	if (file == INVALID_HANDLE_VALUE)
+		return false;
+	test_fill(g_read, 0, sizeof(g_read));
+	bool same = ReadFile(file, g_read, sizeof(g_read), &read, NULL) && read == sizeof(g_read);
+	CloseHandle(file);
+	make_record(made);
+	for (long i = 0; i < PATCH_BYTES && same; i++)
+		same = g_read[i] == g_record[i];
+	return same;
+}
+
+static bool is_refused(const char *directory)
+{
+	const char *refused = "t:\\content\\refused";
+	while (*refused && *refused == *directory)
+		refused++, directory++;
+	return !*refused;
+}
+
+static void test_later_packs()
+{
+	long packages = 0, refused = 0, nobodys = 0;
+	bool opened = false;
+	HANDLE find = XFindFirstContent("t:\\", 0, &g_content);
+	if (find != INVALID_HANDLE_VALUE)
+		do
+		{
+			char path[MAX_PATH];
+			packages++;
+			nobodys += test_same(g_content.szContentDirectory, "t:\\content\\000111d3");
+			if (!is_refused(g_content.szContentDirectory))
+				continue;
+			refused++;
+			test_copy(path, g_content.szContentDirectory);
+			test_copy(path + test_length(path), "\\patch.lvl");
+			opened = opened || opens(path);
+		}
+		while (XFindNextContent(find, &g_content));
+	XFindClose(find);
+	/* the 12 from before; 5, 2, 2, 1, 1, 0 and 1 maps, and a refusal for four of the seven packs */
+	TEST_CHECK("XFindNextContent", "gives the game each map of a pack with several", packages == 12 + 12 + 4);
+	TEST_CHECK("XFindNextContent", "and a package to refuse for a pack with a fault, once", refused == 4 + 4);
+	TEST_CHECK("CreateFileA", "a package to refuse has no patch.lvl", !opened);
+	TEST_CHECK("XFindNextContent", "passes over the patch.lvl beside a patch_v3.lvl", nobodys == 0);
+
+	/* the numbers are 71000 and the letter's */
+	TEST_CHECK("ReadFile", "the first map's patch.lvl is the first record", gives_record("t:\\content\\000115b9", map_of('a')));
+	TEST_CHECK("ReadFile", "the second map's is the second", gives_record("t:\\content\\000115ba", map_of('b')));
+	TEST_CHECK("ReadFile", "the fifth map's is the fifth", gives_record("t:\\content\\000115bd", map_of('e')));
+	TEST_CHECK("ReadFile", "a record behind a bad one is found", gives_record("t:\\content\\000115c0", map_of('h')));
+	TEST_CHECK("ReadFile", "and one behind bytes that are no record", gives_record("t:\\content\\000115c1", map_of('i')));
+	TEST_CHECK("CreateFileA", "the fifth map opens", opens("t:\\content\\000115bd\\map_e.map"));
+	TEST_CHECK("CreateFileA", "no map whose record is bad does", !opens("t:\\content\\000115bf\\map_g.map"));
+}
+
 /* the same again says nothing new; more packs than the menu has places for do */
 static void test_many_packs()
 {
@@ -252,7 +415,7 @@ static void test_many_packs()
 			packs++;
 		while (XFindNextContent(find, &g_content));
 	XFindClose(find);
-	TEST_CHECK("XFindNextContent", "gives the game more packs than its list has places", packs == 52);
+	TEST_CHECK("XFindNextContent", "gives the game more packs than its list has places", packs == 68);
 }
 
 int main()
@@ -261,6 +424,8 @@ int main()
 	test_no_packs();
 	make_packs();
 	test_packs();
+	make_later_packs();
+	test_later_packs();
 	test_many_packs();
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return 0;

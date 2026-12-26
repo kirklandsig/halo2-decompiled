@@ -86,8 +86,10 @@ NEVER = [
         ("nothing in {home}, and no more", "nothing in (home), and no more"),
         ("[" + SHARE + "wrenbox]", "[" + FOLDER),
         ("//wrenbox/games", FOLDER),
-        ("port runtime: map packs: 3 found, 2 of them good. Pack 2: its map is cut short. The folders: 2 is {copy}{s}content{s}Bob's quarrel",
-         "port runtime: map packs: 3 found, 2 of them good. Pack 2: its map is cut short. The folders: 2 is (your copy of the game){s}" + FOLDER),
+        ("port runtime: map packs: pack 2: patch.lvl has 185340 bytes (1 records and 0 bytes), there is no patch_v3.lvl; 1 map file. "
+         "The folder: {copy}{s}content{s}Bob's quarrel",
+         "port runtime: map packs: pack 2: patch.lvl has 185340 bytes (1 records and 0 bytes), there is no patch_v3.lvl; 1 map file. "
+         "The folder: (your copy of the game){s}" + FOLDER),
         (r"\\?\uNc\wrenbox\games\x", FOLDER),
         (r"\/wrenbox/games\x", FOLDER),
         (r"\\wrenbox\games\x", FOLDER),
@@ -202,7 +204,13 @@ KEPT = [
     "port runtime: gamepads: a gamepad is plugged in (event17) that your account may not read, so the game cannot use it.",
     "port runtime: gamepads: a gamepad or joystick is plugged in (0079:0006) that numbers its buttons in a way of its own, so the game cannot use it as it is.",
     "port runtime: gamepads: HALO2_PORT_GAMEPAD_MAP has lines for another system alone. Copy the gamepad's line that has platform:Windows in it",
-    "port runtime: map packs: 3 found, 1 of them good. Pack 2: its map is of another build of the game. Pack 3: there is no patch.lvl in it.",
+    "port runtime: map packs: 4 found with 10 maps, 9 of them good. The menu hides 1 until the player has reached the campaign's last level. "
+    "Something is wrong with 1 of the packs, and the menu says so.",
+    "port runtime: map packs: pack 3, byte 741360: type 2, kind 1, sum right, map 4294967295. Its file has 83886080 bytes and is cut short: it "
+    "should have 83886081, more than the 83886080 this game takes, version 9 where this game takes 8, another build of the game, needs a "
+    "mainmenu.map 204 days newer than the one here, needs a shared.map 12 days older than the one here, needs single_player_shared.map, which "
+    "cannot be read. The menu lists it. No match on it can begin.",
+    "port runtime: map packs: pack 3, byte 185340: 185660 bytes are no record: type 4294967295, kind 1, sum right for 185660 bytes.",
     "port link: game data: the map of a map pack is missing, and the game wanted to play it. The game's own words for it are a dirty or damaged disc.",
     "port link: game data: the map of a map pack was made for other shared map files than the ones in your maps folder.",
     "the last line: 8 threads, 30 frames",

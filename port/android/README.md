@@ -31,20 +31,23 @@ and no game data. The build and the automated checks run on Linux.
 
 The game reads downloaded map packs by itself. They have to be your own and
 are never part of this project. Put each pack into a folder of its own, with
-its `patch.lvl` and its map, and all of them into one folder `content`.
+all its files, and all of them into one folder `content`. [What a pack
+holds](../README.md#map-packs).
 
 * If `content` lies beside `maps` when you choose the game folder, the app
   copies the packs with the game's files.
 * Later, tap **Add map packs** and choose the folder that holds the packs.
-  The app copies only them. A pack in a folder of the same name is replaced.
+  The app copies only them, every file of each. A pack in a folder of the same
+  name is replaced. Packs that you added with an earlier version of the app
+  are whole, so there is no need to add them again.
 * By cable, put the folder `content` into
   `Android/data/io.github.kirklandsig.halo2port/files/game/`, beside `maps`.
 
-The first page says how many packs are there. Their maps are in the list of
-a custom game. Whether the packs that came with the game's later updates run
-on the disc's version, nobody has tried yet. If a map is missing or does not
-start, use **Share report**. It says what is wrong with which pack and leaves
-out the names of your folders. [More on map packs](../README.md#map-packs).
+The first page says how many packs are there. All their maps are in the list
+of a custom game. Nobody knows yet whether the packs that came with the
+game's later updates run on the disc's version. If a map is missing or does
+not start, use **Share report**. It says what is wrong with which pack, in
+numbers alone, and leaves out the names of your folders and of the maps.
 
 ## Play
 

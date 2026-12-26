@@ -68,7 +68,7 @@ static uint64_t mean(struct port_picture_times group)
 
 METHOD(jbyteArray, last)(CLASS)
 {
-	char text[4096 + 1024], first[32];
+	char text[PORT_LAST_BYTES + 1024], first[32];
 	struct port_progress status = port_status();
 	struct port_pictures p = status.pictures;
 	if (p.first_ns)
@@ -77,7 +77,7 @@ METHOD(jbyteArray, last)(CLASS)
 		strcpy(first, "pending");
 	/* The game's circular log can wrap in the middle of a frame. Keep
 	   the four complete lines separate until the reader asks for them. */
-	port_last(text, 4096);
+	port_last(text, PORT_LAST_BYTES);
 	size_t used = strlen(text);
 	snprintf(text + used, sizeof(text) - used,
 		"\nPictures %" PRIu64 ", menus %" PRIu64 " mean %" PRIu64 " ms, levels %" PRIu64 " mean %" PRIu64 " ms\n"

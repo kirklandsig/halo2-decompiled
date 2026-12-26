@@ -133,13 +133,18 @@ int port_home_path(char *folder, size_t size);
    the game would write to an empty folder in its place. 0 when it is there,
    else errno's number (drives.c) */
 int port_drive_make(char drive, const char *folder);
+/* a host folder as the player knows it, on Windows with backslashes (drives.c) */
+void port_shown(const char *folder, char *shown, size_t size);
 
 /* ---- map packs (map_packs.c) ---- */
 
-/* the folder behind a console path in a map pack, which the game has by a name
-   of the port's own ("t:\content\0001117d\x.map"): how many letters of the
-   path FOLDER stands for, 0 for any other path */
-size_t port_map_pack_path(const char *console_path, char *folder, size_t size);
+/* what lies behind a console path in a map pack, which the game has by a name
+   of the port's own ("t:\content\0001117d\x.map"): how many letters of the path
+   HOST_PATH stands for, a folder or a whole file; 0 for any other path */
+size_t port_map_pack_path(const char *console_path, char *host_path, size_t size);
+/* where in that file it begins for the game: a pack can keep the patch.lvl of
+   each of its maps in one file. 0 for any other path */
+long port_map_pack_start(const char *console_path);
 
 /* ---- the settings (settings.c; host_settings.h has the reading) ---- */
 

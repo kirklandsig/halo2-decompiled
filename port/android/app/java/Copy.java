@@ -158,7 +158,7 @@ final class Copy {
             throw new IOException();
         fetch(source, location, available, bar);
         File packs = new File(game, GameFiles.content);
-        if (packs.exists() && source.packs() == 0)
+        if (packs.exists() && source.packs().isEmpty())
             move(packs, new File(ready, GameFiles.content));
         if (game.exists())
             move(game, old);
@@ -172,7 +172,7 @@ final class Copy {
 
     // Map packs beside the maps that are there. One of the same name is replaced.
     void add(GameFiles source, String location, long available, Progress bar) throws IOException {
-        if (source.packs() == 0 || !game.exists())
+        if (source.packs().isEmpty() || !game.exists())
             throw new IOException();
         fetch(source, location, available, bar);
         File packs = new File(game, GameFiles.content);

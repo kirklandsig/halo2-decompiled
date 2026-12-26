@@ -27,8 +27,10 @@ final class GameFiles {
 
     static final String level = "maps/*.map";
     // The folder of the player's map packs, one folder in it for each, and the
-    // file that makes one (port/runtime/map_packs.c). The game reads no deeper.
-    static final String content = "content", patch = "patch.lvl";
+    // files that make one, either or both (port/runtime/map_packs.c). The game
+    // reads no deeper.
+    static final String content = "content";
+    private static final String patch = "patch(_v3)?\\.lvl";
     private static final int packDepth = 2;
     static final String[] required = {
         "default.xbe", "maps/mainmenu.map", "maps/shared.map",
@@ -96,19 +98,19 @@ final class GameFiles {
 
     // The folders in content that hold a pack, or folders with one each.
     Set<String> packFolders() {
+        Set<String> folders = new TreeSet<>();
+        for (String pack : packs())
+            folders.add(packFolder(pack));
+        return folders;
+    }
+
+    // The packs' own folders. A pack may have one of the two files or both.
+    Set<String> packs() {
         Set<String> packs = new TreeSet<>();
         for (String path : files.keySet())
             if (path.matches(content + "/[^/]+/([^/]+/)?" + patch))
-                packs.add(packFolder(path));
+                packs.add(path.substring(0, path.lastIndexOf('/')));
         return packs;
-    }
-
-    int packs() {
-        int count = 0;
-        for (String path : files.keySet())
-            if (path.startsWith(content + "/") && path.endsWith("/" + patch))
-                count++;
-        return count;
     }
 
     String missing() {

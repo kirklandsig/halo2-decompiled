@@ -35,7 +35,7 @@
     <string name="replace">Replace game files</string>
     <string name="packs">Add map packs</string>
     <string name="packs_ready">Map packs: %1$d. Their maps are in the list of a custom game.</string>
-    <string name="no_packs">This folder has no map pack that the game can read. Choose the folder that has one folder for each pack, each with its patch.lvl and its map.</string>
+    <string name="no_packs">This folder has no map pack that the game can read. Choose the folder that has one folder for each pack, each with all the files of its pack.</string>
     <string name="delete">Delete game files</string>
     <string name="confirm">Delete this app’s game files, including map packs, any files copied by cable and any unfinished copy? Your saves will stay.</string>
     <string name="cancel">Cancel</string>

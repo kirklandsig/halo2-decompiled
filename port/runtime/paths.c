@@ -29,7 +29,7 @@
      with that error, since a name not found then would tell the game a
      file is missing that is there;
    - a drive's folder is made the first time a path on it is mapped;
-   - a map pack's folder on t: is where the player has put it (map_packs.c).
+   - a map pack's files on t: are where the player has put them (map_packs.c).
 
    port_host_path is also the port's C call for this mapping
    (host_paths.h): the compiler layer's fopen maps the game's C-library

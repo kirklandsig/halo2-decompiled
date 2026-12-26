@@ -27,6 +27,9 @@
 #include "monotonic.h"
 #include "save_files.h"
 
+/* null in a test's program without map_packs.c */
+#pragma weak port_map_pack_start
+
 /* A save creates its folder and writes several files on a worker thread.
    Wait through short gaps between writes. Stop admitting new writers
    after a second and bound the whole wait in case the disk stalls. */
@@ -515,6 +518,7 @@ HANDLE WINAPI port_CreateFileA(const char *path, DWORD access, DWORD share_mode,
 {
 	char host_path[PORT_PATH_SIZE];
 	int open_flags;
+	long start;
 	DWORD error;
 	struct port_file *file;
 	HANDLE handle;
@@ -561,6 +565,10 @@ HANDLE WINAPI port_CreateFileA(const char *path, DWORD access, DWORD share_mode,
 		port_set_error(error);
 		return INVALID_HANDLE_VALUE;
 	}
+	/* the game reads a map pack's patch.lvl once, from where it opens to its known length (level_load_map_patch) */
+	start = port_map_pack_start ? port_map_pack_start(path) : 0;
+	if (start)
+		lseek(file->descriptor, start, SEEK_SET);
 	port_set_error(ERROR_SUCCESS);
 	return handle;
 }

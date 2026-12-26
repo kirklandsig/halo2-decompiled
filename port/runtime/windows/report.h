@@ -12,7 +12,8 @@
 	"the check of this PC found. You can read all of it before you send it. Your name, this PC's\n" \
 	"name, your folders, network addresses and serial numbers were taken out: words in brackets,\n" \
 	"such as (user), (home) and (address 1), stand where they were. Nothing in it comes out of\n" \
-	"the game's files. Should you see a name in it that you don't want to send, delete it.\n"
+	"the game's files, but for a few numbers of your map packs: sizes, versions and the maps' own\n" \
+	"numbers. Should you see a name in it that you don't want to send, delete it.\n"
 
 /* names of users and PCs that are left as they are: words of the port's own
    lines, and names that many PCs have */
