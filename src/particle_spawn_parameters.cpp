@@ -10,7 +10,7 @@
 #include "effects.h"
 #include "normalize3d.h"
 #include "particle_spawn_parameters.h"
-#include "game_time_and_random.h"
+#include "random_numbers.h"
 
 #define k_shortest_particle_lifetime 0.01f /* seconds */
 #define k_minimum_particle_speed 0.0001f

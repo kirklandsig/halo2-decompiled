@@ -15,7 +15,7 @@
 #include "player_profile_storage.h"
 #include "xbox_image_launch.h"
 #include "window_manager.h"
-#include "quaternion_and_segment_math.h"
+#include "language.h"
 #include "ui_drawing_and_resources.h"
 #include "record_pool.h"
 #include "data_array.h"

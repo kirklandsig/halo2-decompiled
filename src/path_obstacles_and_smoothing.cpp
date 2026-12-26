@@ -14,7 +14,7 @@
 #include "vector_products.h"
 #include <math.h>
 #include <string.h>
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "sound_level_constants.h"
 #include "new_hud_player_icon.h"
 #include "simulation_entity_create.h"

@@ -11,7 +11,7 @@
 #include <new>
 #include "havok_memory_pools.h"
 #include "havok_collision_cleanup.h"
-#include "multiplayer_score_tracking.h"
+#include "loading_progress.h"
 #include "havok_scenery_map_setup.h"
 #include "havok_bsp_rigid_body.h"
 

@@ -34,7 +34,7 @@
 #include "vector_magnitudes.h"
 #include "havok_component_constraint_body_indices.h"
 #include "matrix4x3.h"
-#include "game_time_and_random.h"
+#include "game_time.h"
 #include "object_looping_sound_playback.h"
 #include "vector3d_compression.h"
 #include "sound_play_requests.h"

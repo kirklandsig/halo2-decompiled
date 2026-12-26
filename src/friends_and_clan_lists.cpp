@@ -4,7 +4,7 @@
    Online tasks fill the lists and update presence for the users included in the presence request.
    For the lists, start at friends_lists_update, at the end. */
 
-#include "transport_and_player_cache.h"
+#include "transport_and_bandwidth.h"
 #include "base_definitions.h"
 #include "string_handles.h"
 #include <xtl.h>

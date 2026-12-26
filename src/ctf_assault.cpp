@@ -1,8 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Capture the Flag and Assault share rules for carrying, dropping and returning flags and bombs.
    The engine tracks scores, builds objective updates for clients and draws HUD markers and bomb site rings.
-   Start at c_game_engine_markers::update for the rules that run each tick.
-   This file also builds collision markers and upright capsules. */
+   Start at c_game_engine_markers::update for the rules that run each tick. */
 
 #include "saved_game_variant_types.h"
 #include "object_kinds.h"
@@ -28,9 +27,8 @@
 #include "view_context_storage.h"
 
 #include "ctf_assault.h"
-#include "collision_shape_tests.h"
 #include "simulation_entity_create.h"
-#include "game_time_and_random.h"
+#include "game_time.h"
 #include "game_results_record_and_updates.h"
 #include "game_results_recording.h"
 #include "game_engine_event_responses.h"
@@ -53,11 +51,12 @@
 #include "object_memory_and_update.h"
 #include "record_pool.h"
 #include "items.h"
-#include "game_engine_scoreboard.h"
+#include "item_abandonment_tests.h"
 #include "player_spawn_influences.h"
 #include "player_lifecycle.h"
 #include "new_hud_warning_pulses.h"
 #include "multiplayer_starting_weapons.h"
+#include "hill_ring_drawing.h"
 #include "player_hud_markers.h"
 #include "local_player_lookup.h"
 #include "player_datum.h"
@@ -65,6 +64,7 @@
 #include "hud_status.h"
 #include "game_variant_validation.h"
 #include "effects.h"
+#include "weapon_definition.h"
 
 enum
 {
@@ -303,7 +303,6 @@ static inline void ctf_globals_changed(dword mask)
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->globals_entity_index != NONE)
 		simulation_entity_mark_changed(g_multiplayer_match_state->globals_entity_index, mask);
 }
-
 
 long player_find_unit_item_of_type(long, long);
 bool player_iterator_next(long *iterator);
@@ -730,83 +729,6 @@ bool ctf_marker_add_item_icon(s_marker_list *list, long object_index, s_color_bi
 	}
 
 	return true;
-}
-
-#include "collision_instance_markers.h"
-
-// @retail 0x244930 deleting c_marker_collection
-
-// Builds the marker of an instance of geometry in the caller's memory.
-// @retail 0x244bb0
-c_marker_collection::c_marker_object *c_marker_collection::create(dword instance_index, void *memory)
-{
-	return new (memory) c_marker_object(instance_index, level_section);
-}
-
-PRIVATE inline void collision_set_capsule_point(point3f *point, real position_x, real position_y, real position_z)
-{
-	point->x = position_x;
-	point->y = position_y;
-	point->z = position_z;
-}
-
-// Adds an upright capsule to the list. position is the center of its upper sphere, and the lower one is
-// height below it. Without a height the capsule is a single sphere. What does not fit in the list is left
-// out.
-// @retail 0x244ca0
-void collision_add_vertical_capsule(real height, real radius, s_collision_shape_collection *list, long object_index, long bsp_key, long surface_index, byte surface_flags, byte breakable_index, point3f const *position, short material_index)
-{
-	if (list->sphere_count < k_maximum_collision_shapes)
-	{
-		s_sphere_shape *upper_sphere = &list->spheres[list->sphere_count++];
-
-		upper_sphere->header.object_index = object_index;
-		upper_sphere->header.bsp_key = bsp_key;
-		upper_sphere->header.surface_flags = surface_flags;
-		upper_sphere->header.breakable_index = breakable_index;
-		upper_sphere->header.surface_index = surface_index;
-		upper_sphere->header.material_index = material_index;
-		upper_sphere->center = *position;
-		upper_sphere->radius = radius;
-	}
-
-	// At zero height the upper sphere covers the whole capsule.
-	if (height > 0.0f)
-	{
-		real lower_z = position->z - height;
-
-		if (list->sphere_count < k_maximum_collision_shapes)
-		{
-			s_sphere_shape *lower_sphere = &list->spheres[list->sphere_count++];
-
-			lower_sphere->header.object_index = object_index;
-			lower_sphere->header.bsp_key = bsp_key;
-			lower_sphere->header.surface_index = surface_index;
-			lower_sphere->header.surface_flags = surface_flags;
-			lower_sphere->header.breakable_index = breakable_index;
-			lower_sphere->header.material_index = material_index;
-			collision_set_capsule_point(&lower_sphere->center, position->x, position->y, lower_z);
-			lower_sphere->radius = radius;
-		}
-
-		// The cylinder can fit even when both caps were omitted.
-		if (list->cylinder_count < k_maximum_collision_shapes)
-		{
-			s_cylinder_shape *cylinder = &list->cylinders[list->cylinder_count++];
-
-			cylinder->header.object_index = object_index;
-			cylinder->header.bsp_key = bsp_key;
-			cylinder->header.surface_index = surface_index;
-			cylinder->header.surface_flags = surface_flags;
-			cylinder->header.breakable_index = breakable_index;
-			cylinder->header.material_index = material_index;
-			collision_set_capsule_point(&cylinder->origin, position->x, position->y, lower_z);
-			cylinder->vector.i = 0.0f;
-			cylinder->vector.j = 0.0f;
-			cylinder->vector.k = height;
-			cylinder->radius = radius;
-		}
-	}
 }
 
 /* Like s_player_iterator in player_queries.h, but the flag and bomb rules use s_player_view.
@@ -1546,7 +1468,6 @@ long assault_get_bomb_target_team(long object_index)
 
 	return result;
 }
-
 
 struct s_effect_owner;
 
@@ -2987,4 +2908,39 @@ void c_game_engine_markers::draw_player_hud(long local_player_index)
 			}
 		}
 	}
+}
+
+enum
+{
+	k_bomb_objective = 1
+};
+
+// Tells whether a weapon is the bomb of an Assault game (game type 9).
+// @retail 0x162b10
+bool game_engine_is_assault_bomb(long object_index)
+{
+	bool result = false;
+
+	if (g_current_game->engine_index == _match_engine_assault && object_index != NONE)
+	{
+		s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
+		s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+
+		if (definition->objective_type == k_bomb_objective)
+		{
+			result = true;
+		}
+	}
+	return result;
+}
+
+// Returns the part of the arming time that a bomb was charged, 0 to 1, and 0 outside Assault.
+// @retail 0x162b70
+real assault_bomb_get_arming_progress(long object_index)
+{
+	if (g_current_game->engine_index == _match_engine_assault)
+	{
+		return assault_bomb_charge_fraction(object_index);
+	}
+	return 0.0f;
 }

@@ -7,7 +7,7 @@
 #include "player_hints.h"
 #include "cutscene_state.h"
 #include "damage.h"
-#include "game_engine_scoreboard.h"
+#include "voice_recent_talker.h"
 #include "game_engine_state_queries.h"
 #include "game_loop.h"
 #include "input_gamepads.h"

@@ -1,19 +1,14 @@
 // @flags /O2 /arch:SSE /Gr
 /* Scenario rules and game variants determine a player's starting weapons and grenade counts.
-   Map items and vehicles also use weighted choices from collections.
-   A scrolling band marks the edge of a hill or goal area. */
+   Map items and vehicles also use weighted choices from collections. */
 
-#include "tag_groups.h"
 #include "base_definitions.h"
-#include "render_globals_definition.h"
 #include "object_datum.h"
 #include "camera_storage.h"
 #include "globals.h"
 #include "real_math_types.h"
 #include "game_engine_interface.h"
 #include "multiplayer_starting_weapons.h"
-#include "shader_pass_parameters.h"
-#include "render_device.h"
 #include "game_engine_shared_rules.h"
 #include "unit_object_type.h"
 #include "object_transforms.h"
@@ -23,13 +18,7 @@
 #include "object_deletion.h"
 
 #include <xtl.h>
-#include <math.h>
 #include "effects.h"
-#include "flexible_surface_calls.h"
-#include "geometry_materials.h"
-#include "shader_cache.h"
-#include "shader_pass_records.h"
-#include "vertex_inputs.h"
 
 // The variant numbers and the weapon list have different orders. Settings without
 // an identified weapon name the slot they select in the multiplayer globals.
@@ -379,153 +368,3 @@ void __stdcall unit_give_starting_weapons(long unit_index, long *first_grenades,
 		}
 	}
 }
-
-#define k_ring_radius_inset 0.0001f
-#define k_ring_fade_width_scale 2.0f
-#define k_ring_texture_aspect 1.2f
-
-enum
-{
-	k_shader_range_index_mask = 0x1ff,
-	_ring_vertex_format = 59,
-	_ring_position_register = 0,
-	_ring_color_register = 11,
-	k_ring_minimum_repeats = 2,
-	k_ring_scroll_seconds = 2
-};
-
-CHECK_OFFSET(s_shader_entry, input_count, 4);
-CHECK_OFFSET(s_shader_entry, inputs, 8);
-
-PRIVATE inline byte *polygon_tag(long index)
-{
-	return g_tag_instances[index & 0xffff].bytes;
-}
-
-// The separate force-inline declaration expands the x87 conversion at both calls to match the original's code.
-PRIVATE __forceinline long polygon_round(real repetitions);
-PRIVATE inline long polygon_round(real repetitions)
-{
-	long result;
-	__asm
-	{
-		fld repetitions
-		fistp result
-	}
-	return result;
-}
-
-/* The ring stops drawing when the camera reaches 2.5 radii from the center. */
-real g_hill_ring_fade_radius_scale = 1.5f;
-
-PRIVATE inline real planar_distance(point2f const *first, point2f const *second)
-{
-	double x = (double)first->x - (double)second->x;
-	double y = (double)first->y - (double)second->y;
-	return (real)sqrt(x * x + y * y);
-}
-
-// The ring is a vertical band. Horizontal distance from the camera to the center sets
-// the fade range, and distance to each vertex controls the opacity there.
-// @retail 0x19f680
-void hill_ring_draw(long tag, long group, long stage, long pass, void *sort_record,
-	point2f const *vertices, long count, point3f const *center, real radius,
-	real perimeter, point3f const *color, real height)
-{
-	// Outside the hill, the distance at which vertices begin to fade shrinks toward zero.
-	real inner_radius = radius - k_ring_radius_inset;
-	real fade = planar_distance((point2f const *)center, (point2f const *)&g_render_view_storage.camera.position) - radius;
-	if (fade < 0.0f)
-		fade = 0.0f;
-	else if (fade > g_hill_ring_fade_radius_scale * radius)
-		fade = g_hill_ring_fade_radius_scale * radius;
-	fade = 1.0f - fade / (g_hill_ring_fade_radius_scale * radius);
-	if (fade > 0.0f)
-	{
-		real fade_start_distance = fade * radius * k_ring_fade_width_scale;
-		real maximum_distance = inner_radius + fade_start_distance;
-
-		// Select the draw variant, then follow the material template to its pass.
-		shader_inputs_set_context(0);
-		vertex_compression_set_constants(0, 0);
-		material_pass_select(tag, group, ((s_sorted_draw_record_view *)sort_record)->variant, stage, pass);
-		long material = tag == NONE ? render_globals_get()->default_material.tag_index : tag;
-		s_material_shader_data const *reference;
-		dword material_group = g_tag_instances[(short)material].group_tag;
-		if (material_group == _tag_code_particle_model || material_group == _tag_code_particle)
-			reference = (s_material_shader_data const *)particle_get_tag_interface(material)->shader_reference();
-		else
-			reference = ((s_material_shader *)polygon_tag(material))->data;
-		s_shader_pass_tables *tables = ((s_material_shader_template *)polygon_tag(reference->template_index))->tables;
-		long first_stage = tables->groups[group].stage_range & k_shader_range_index_mask;
-
-		// Byte strides keep the index additions ahead of the table loads.
-		long first_pass = *(word *)((byte *)tables->stage_ranges +
-			(first_stage + stage) * (long)sizeof(word)) & k_shader_range_index_mask;
-		long pass_tag = ((s_shader_pass_entry *)((byte *)tables->passes +
-			(first_pass + pass) * (long)sizeof(s_shader_pass_entry)))->pass_tag;
-		s_shader_entry *program = ((s_shader_tag *)polygon_tag(
-			((s_shader_pass_tag *)polygon_tag(pass_tag))->definition->variants[0].program))->entries;
-
-		// Only shaders with a texture input need scrolling coordinates.
-		long input_count = program->input_count;
-		long uv_register = NONE;
-		for (long i = 0; i < input_count; ++i)
-		{
-			if (((short *)program->inputs)[i] == _vertex_input_type_texture_coordinates)
-			{
-				uv_register = i;
-				break;
-			}
-		}
-
-		// Draw the strip directly without binding a vertex buffer.
-		DWORD old_cull;
-		D3DDevice_GetRenderState(D3DRS_CULLMODE, &old_cull);
-		select_immediate_descriptor(_ring_vertex_format);
-		// select_immediate_descriptor already applies the shader. The repeated shader call matches the original's
-		// code.
-		vertex_shader_apply(g_shader_cache.binding_cache);
-		texture_stages_apply();
-		D3DDevice_Begin(D3DPT_TRIANGLESTRIP);
-
-		// A whole number of repeats closes the texture at the seam. It scrolls one repeat every two seconds.
-		real repetitions = perimeter / (height * k_ring_texture_aspect);
-		long rounded = polygon_round(repetitions);
-		real texture_scale = (real)(rounded < k_ring_minimum_repeats ?
-			(long)k_ring_minimum_repeats : polygon_round(repetitions)) / perimeter;
-		long period = g_game_time_globals->ticks_per_second * k_ring_scroll_seconds;
-		real texture_position = (real)(g_game_time_globals->game_time % period) / (real)period;
-
-		// Repeat the first pair of vertices to close the strip.
-		for (long step = 0; step <= count; ++step)
-		{
-			long index = step == count ? 0 : step;
-			real alpha = (maximum_distance - planar_distance(&vertices[index],
-				(point2f const *)&g_render_view_storage.camera.position)) / (maximum_distance - fade_start_distance);
-			if (alpha < 0.0f)
-				alpha = 0.0f;
-			else if (alpha > 1.0f)
-				alpha = 1.0f;
-			point3f bottom = { vertices[index].x, vertices[index].y, center->z };
-			point3f top = bottom;
-			top.z += height;
-			D3DDevice_SetVertexData4f(_ring_color_register, color->x, color->y, color->z, alpha);
-			if (uv_register != NONE)
-				D3DDevice_SetVertexData2f(uv_register, texture_position, 1.0f);
-			D3DDevice_SetVertexData4f(_ring_position_register, bottom.x, bottom.y, bottom.z, 1.0f);
-			if (uv_register != NONE)
-				D3DDevice_SetVertexData2f(uv_register, texture_position, 0.0f);
-			D3DDevice_SetVertexData4f(_ring_position_register, top.x, top.y, top.z, 1.0f);
-			// Advance once per vertex pair by the length of the incoming edge.
-			long previous = index != 0 ? step - 1 : count - 1;
-			point2f const *vertex = &vertices[index];
-			double edge_x = (double)vertices[previous].x - (double)vertex->x;
-			double edge_y = (double)vertices[previous].y - (double)vertex->y;
-			texture_position = texture_position - (real)sqrt(edge_x * edge_x + edge_y * edge_y) * texture_scale;
-		}
-		D3DDevice_End();
-		D3DDevice_SetRenderState(D3DRS_CULLMODE, old_cull);
-	}
-}
-

@@ -13,7 +13,7 @@
 #include "actor_firing_position_request.h"
 #include "firing_position_ownership.h"
 #include "actor_movement_goals.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "view_projection_and_weather.h"
 #include "actor_path_planning.h"
 #include "pathfinding_surfaces.h"

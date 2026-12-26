@@ -26,7 +26,6 @@
 #include "sound_play_requests.h"
 #include "sound_playback.h"
 #include "sound_sources.h"
-#include "weapon_target_lock.h"
 #include "object_queries.h"
 #include "game_engine_defaults.h"
 #include "object_base_type.h"
@@ -1502,3 +1501,31 @@ bool __stdcall device_advance_tick(long device_index)
 }
 
 #undef DEVICE_FIELD
+
+enum
+{
+	k_device_group_capacity = 0x400
+};
+
+// Allocates the device group pool and leaves it marked as uninitialized.
+// @retail 0x106460
+void device_groups_initialize()
+{
+	g_device_groups.groups = data_new("device groups", k_device_group_capacity,
+		sizeof(s_device_group), 0, g_game_state_allocator);
+	g_device_groups.initialized = false;
+}
+
+// @retail 0x106490
+void device_groups_dispose()
+{
+	if (g_device_groups.initialized)
+	{
+		if (g_device_groups.groups)
+		{
+			data_dispose(g_device_groups.groups);
+			g_device_groups.groups = NULL;
+		}
+		g_device_groups.initialized = false;
+	}
+}

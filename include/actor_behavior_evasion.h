@@ -1,5 +1,4 @@
-/* Actors dodge nearby targets and avoid hazards on foot or at the wheel. The rally group chooses when to
-   return to combat. */
+/* Actors dodge nearby targets and avoid hazards on foot or at the wheel. */
 
 #ifndef ACTOR_BEHAVIOR_EVASION_H
 #define ACTOR_BEHAVIOR_EVASION_H
@@ -21,11 +20,9 @@ struct s_character_evade_settings
 CHECK_OFFSET(s_character_evade_settings, retreat_chance, 0x10);
 
 struct point2f;
-struct s_slot_handler_1;
 struct s_slot_handler_0;
 struct s_slot_handler_2;
 
-extern s_slot_handler_1 g_actor_behavior_rally_group;
 extern s_slot_handler_0 g_actor_behavior_dive_trigger;
 extern s_slot_handler_2 g_actor_behavior_avoid_threat;
 extern s_slot_handler_2 g_actor_behavior_driver_evasion;

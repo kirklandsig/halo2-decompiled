@@ -17,7 +17,7 @@
 #include "normalize3d.h"
 #include "path_obstacles_and_smoothing.h"
 #include "collision_queries.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 
 /* Sector flags tested during ground traces (s_pathfinding_node::flags). */
 #define k_sector_walkable_flag 1

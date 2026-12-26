@@ -14,7 +14,7 @@
 #include "slot_handler.h"
 #include "actor_path_following.h"
 #include "ai.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "actor_path_planning.h"
 #include "vector_basis_and_quaternion.h"
 #include "character_tag_accessors.h"

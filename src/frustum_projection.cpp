@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* The geometry of view frustums: building one behind a rectangle of a camera, and projecting spheres, line
-   segments and other frustums onto a view. The file also holds the cells of the scoreboard
-   and the item list of the visibility query. For the projection of a frustum, start at frustum_project_onto_view. */
+   segments and other frustums onto a view. For the projection of a frustum, start at frustum_project_onto_view. */
 
 #include "angles.h"
 #include "projection_storage.h"
@@ -9,20 +8,15 @@
 #include "camera_storage.h"
 #include "real_math_types.h"
 #include "visible_clusters.h"
-#include "visible_item_list.h"
 #include "normalize3d.h"
 #include "globals.h"
-#include "unicode_characters.h"
 #include "matrix_transform.h"
 #include <stdarg.h>
 #include <string.h>
-#include <wchar.h>
 #include <math.h>
 
-#include "text_drawing_buffer.h"
 #include "vector_products.h"
 #include "frustum_projection.h"
-#include "new_hud_player_icon.h"
 #include "box3f_points_and_edges.h"
 #include "matrix_products.h"
 #include "vector_magnitudes.h"
@@ -30,18 +24,6 @@
 #include "object_transforms.h"
 #include "polygon2d_geometry.h"
 #include "shader_external_vector.h"
-#include "render_device.h"
-
-enum
-{
-	_score_icon_player = 0,
-	_score_icon_dead = 1,
-	k_text_buffer_maximum_length = 0x4f,
-	k_connection_minimum_bars = 1,
-	k_connection_fair_bars = 2,
-	k_connection_good_bars = 4,
-	k_connection_maximum_bars = 6
-};
 
 enum
 {
@@ -70,185 +52,12 @@ enum
 	k_clip_plane_count
 };
 
-#define k_text_widget_horizontal_margin 2
-#define k_connection_border_inset 1
-#define k_connection_field_top_offset 0x12
-#define k_connection_first_bar_top_offset 3
-#define k_connection_bar_step 3
 #define k_frustum_corner_count 4
 #define k_pyramid_point_count 5
 #define k_projection_bound_limit 10000.0f
 #define k_projection_minimum_depth 1.52588e-5f
 #define k_frustum_plane_tolerance 0.01f
 #define k_real_epsilon 0.0001f
-
-// Draws the icon in a scoreboard row at the widget's opacity, in the colors of icon_player_index.
-// In text[0], _score_icon_player and _score_icon_dead each select a shader and bitmap from the multiplayer globals.
-// Other codes draw nothing. The widget bounds are relative to the camera's rectangle.
-// @retail 0x163400
-void score_row_draw_icon(s_text_widget_a const *widget)
-{
-	if (g_globals_tag && g_globals_tag->index != NONE && widget->valid)
-	{
-		s_bitmap_quad_bounds bounds = *(s_bitmap_quad_bounds const *)&widget->bounds;
-		byte *definition = g_tag_instances[g_globals_tag->index & 0xffff].bytes;
-		byte *runtime_globals = *(byte **)(definition + 0xc);
-		bounds.left += g_render_view_storage.camera.left;
-		bounds.right += g_render_view_storage.camera.left;
-		bounds.top += g_render_view_storage.camera.top;
-		bounds.bottom += g_render_view_storage.camera.top;
-		if (widget->text[0] == _score_icon_player)
-			new_hud_draw_player_icon((s_bitmap_quad_bounds const *)&bounds, *(long *)(runtime_globals + 0x54c),
-				*(long *)(runtime_globals + 0x554), 0, *(long *)widget->icon_player_index, widget->text_color.alpha);
-		else if (widget->text[0] == _score_icon_dead)
-			new_hud_draw_player_icon((s_bitmap_quad_bounds const *)&bounds, *(long *)(runtime_globals + 0x55c),
-				*(long *)(runtime_globals + 0x564), 0, *(long *)widget->icon_player_index, widget->text_color.alpha);
-	}
-}
-
-// Formats a text into a buffer, which cuts it off after 79 characters.
-// @retail 0x163110
-s_text_buffer *text_buffer_format(s_text_buffer *buffer, const word *format, ...)
-{
-	va_list arguments;
-	va_start(arguments, format);
-	_vsnwprintf((wchar_t *)buffer->text, k_text_buffer_maximum_length, (const wchar_t *)format, arguments);
-	buffer->text[k_text_buffer_maximum_length] = 0;
-	return buffer;
-}
-
-// Sets up a scoreboard cell with its bounds, background and text colors, text and alignment.
-// The kinds of cell differ only in their text capacity. The copy limit includes the terminating zero.
-// Text is left-aligned unless centered is set.
-// @retail 0x163140
-void s_text_widget_a::initialize(const short_rectangle2d *rectangle, const color4f *background_color, const color4f *text_color, const word *text, long copy_limit, bool centered)
-{
-	short_rectangle2d bounds = *rectangle;
-	bounds.right--;
-	bounds.bottom--;
-	this->bounds = bounds;
-	this->background_color = *background_color;
-	this->text_color = *text_color;
-	unicode_string_copy(this->text, text, copy_limit);
-	this->centered = centered;
-	text_bounds = bounds;
-	text_bounds.top--;
-	text_bounds.left += k_text_widget_horizontal_margin;
-	text_bounds.right -= k_text_widget_horizontal_margin;
-	valid = 1;
-}
-
-// @retail 0x1631f0
-void s_text_widget_b::initialize(const short_rectangle2d *rectangle, const color4f *background_color, const color4f *text_color, const word *text, long copy_limit, bool centered)
-{
-	short_rectangle2d bounds = *rectangle;
-	bounds.right--;
-	bounds.bottom--;
-	this->bounds = bounds;
-	this->background_color = *background_color;
-	this->text_color = *text_color;
-	unicode_string_copy(this->text, text, copy_limit);
-	this->centered = centered;
-	text_bounds = bounds;
-	text_bounds.top--;
-	text_bounds.left += k_text_widget_horizontal_margin;
-	text_bounds.right -= k_text_widget_horizontal_margin;
-	valid = 1;
-}
-
-// @retail 0x1632a0
-void s_text_widget_c::initialize(const short_rectangle2d *rectangle, const color4f *background_color, const color4f *text_color, const word *text, long copy_limit, bool centered)
-{
-	short_rectangle2d bounds = *rectangle;
-	bounds.right--;
-	bounds.bottom--;
-	this->bounds = bounds;
-	this->background_color = *background_color;
-	this->text_color = *text_color;
-	unicode_string_copy(this->text, text, copy_limit);
-	this->centered = centered;
-	text_bounds = bounds;
-	text_bounds.top--;
-	text_bounds.left += k_text_widget_horizontal_margin;
-	text_bounds.right -= k_text_widget_horizontal_margin;
-	valid = 1;
-}
-
-// @retail 0x163350
-void s_text_widget_d::initialize(const short_rectangle2d *rectangle, const color4f *background_color, const color4f *text_color, const word *text, long copy_limit, bool centered)
-{
-	short_rectangle2d bounds = *rectangle;
-	bounds.right--;
-	bounds.bottom--;
-	this->bounds = bounds;
-	this->background_color = *background_color;
-	this->text_color = *text_color;
-	unicode_string_copy(this->text, text, copy_limit);
-	this->centered = centered;
-	text_bounds = bounds;
-	text_bounds.top--;
-	text_bounds.left += k_text_widget_horizontal_margin;
-	text_bounds.right -= k_text_widget_horizontal_margin;
-	valid = 1;
-}
-
-// The count is not set here; the visibility query clears it before it fills the list.
-// @retail 0x163c40
-c_entry_list::c_entry_list(long maximum_count)
-{
-	item_indices = new long[maximum_count];
-	entry_flags = new short[maximum_count];
-	this->maximum_count = maximum_count;
-	unused_values = new long[maximum_count];
-	cluster_mask_indices = new short[maximum_count];
-}
-
-// Adds an item to the visibility query's list. Returns false if only the reserved last slot remains or the list is
-// full.
-// @retail 0x163c80
-bool c_entry_list::add(long item_index, short flags, long unused_value, short cluster_mask_index)
-{
-	bool result = false;
-
-	if (unsigned_count < maximum_count - 1)
-	{
-		item_indices[unsigned_count] = item_index;
-		entry_flags[unsigned_count] = flags;
-		unused_values[unsigned_count] = unused_value;
-		cluster_mask_indices[unsigned_count] = cluster_mask_index;
-		unsigned_count++;
-		result = true;
-	}
-	return result;
-}
-
-// @retail 0x163d20
-short c_entry_list::find(long item_index)
-{
-	for (long i = 0; i < unsigned_count; i++)
-	{
-		if (item_indices[i] == item_index)
-			return (short)i;
-	}
-	return NONE;
-}
-
-// @retail 0x163d50
-void c_entry_list::swap(short index0, short index1)
-{
-	long item_index = item_indices[index0];
-	item_indices[index0] = item_indices[index1];
-	item_indices[index1] = item_index;
-	short flags = entry_flags[index0];
-	entry_flags[index0] = entry_flags[index1];
-	entry_flags[index1] = flags;
-	long unused_value = unused_values[index0];
-	unused_values[index0] = unused_values[index1];
-	unused_values[index1] = unused_value;
-	short cluster_mask_index = cluster_mask_indices[index0];
-	cluster_mask_indices[index0] = cluster_mask_indices[index1];
-	cluster_mask_indices[index1] = cluster_mask_index;
-}
 
 /* The visibility search expands these initially empty bounds to include each point. */
 extern s_bounds3d g_math_empty_bounds;
@@ -791,68 +600,3 @@ bool view_clip_and_project_segments(s_planar_camera_view *view, real margin, con
 /* The colors of the connection widget: black behind the bars, and the bars red for a poor, yellow for a fair
    and green for a good connection. */
 struct s_default_color_view;
-color4f *g_color_argb_red = (color4f *)&g_color_opaque_red;
-color4f *g_color_argb_green = (color4f *)&g_color_opaque_green;
-color4f *g_color_argb_yellow = (color4f *)&g_color_opaque_yellow;
-
-/* Draws the quality of a player's connection as 1 to 6 bars on a black field. The first character of the
-   widget's text is the number of bars: from 4 on they are green, 2 and 3 are yellow and 1 is red. */
-// @retail 0x1634d0
-void connection_widget_draw(s_text_widget_c const *widget)
-{
-	if (widget->valid)
-	{
-		long bar_count;
-		color4f color;
-		short_rectangle2d bounds;
-		color4f const *bar_color;
-		long i;
-
-		if (widget->text[0] < k_connection_minimum_bars)
-		{
-			bar_count = k_connection_minimum_bars;
-		}
-		else if (widget->text[0] > k_connection_maximum_bars)
-		{
-			bar_count = k_connection_maximum_bars;
-		}
-		else
-		{
-			bar_count = widget->text[0];
-		}
-		// The black background fades with the scoreboard text.
-		color = *(color4f *)g_color_argb_black;
-		bounds.left = widget->bounds.left + k_connection_border_inset;
-		bounds.right = widget->bounds.right - k_connection_border_inset;
-		color.alpha = widget->text_color.alpha;
-		bounds.top = widget->bounds.bottom - k_connection_field_top_offset;
-		bounds.bottom = widget->bounds.bottom - k_connection_border_inset;
-		solid_rectangle_draw(&bounds, &color);
-
-		bounds.left = widget->bounds.left + k_connection_border_inset;
-		bounds.right = widget->bounds.right - k_connection_border_inset;
-		bounds.top = widget->bounds.bottom - k_connection_first_bar_top_offset;
-		bounds.bottom = widget->bounds.bottom - k_connection_border_inset;
-		// Connection quality sets one color for the whole stack.
-		if (bar_count >= k_connection_good_bars)
-		{
-			color = *g_color_argb_green;
-		}
-		else if (bar_count >= k_connection_fair_bars)
-		{
-			color = *g_color_argb_yellow;
-		}
-		else
-		{
-			color = *g_color_argb_red;
-		}
-		color.alpha = widget->text_color.alpha;
-		// Stack the bars from the bottom with one pixel between them.
-		for (i = bar_count; i > 0; i--)
-		{
-			solid_rectangle_draw(&bounds, &color);
-			bounds.top -= k_connection_bar_step;
-			bounds.bottom -= k_connection_bar_step;
-		}
-	}
-}

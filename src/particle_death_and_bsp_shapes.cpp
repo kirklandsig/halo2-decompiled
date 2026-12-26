@@ -4,6 +4,7 @@
 #include "base_definitions.h"
 #include "effects.h"
 #include "particle_effects.h"
+#include "particle_tag_interface.h"
 
 // Checks the particle's death effect, clears its next link and lowers the emitter's count. A shared tag
 // interface can select the parent's effect instead. The caller unlinks and releases the particle.

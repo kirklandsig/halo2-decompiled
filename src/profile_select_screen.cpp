@@ -26,7 +26,7 @@
 #include "unicode_strings.h"
 #include "profile_selection_callbacks.h"
 #include "ui_widgets.h"
-#include "game_engine_scoreboard.h"
+#include "array_fill.h"
 #include "saved_game_catalog.h"
 #include "saved_game_storage.h"
 #include "list_widget_navigation.h"

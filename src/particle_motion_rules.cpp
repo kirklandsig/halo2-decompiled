@@ -19,9 +19,9 @@
 #include "vector_basis_and_quaternion.h"
 #include "vector_magnitudes.h"
 #include "particle_simulation_and_rendering.h"
-#include "vocalization_selection.h"
+#include "level_wind.h"
 #include "curve_tables.h"
-#include "game_time_and_random.h"
+#include "game_time.h"
 #include "particle_effects.h"
 #include "particle_records.h"
 #include "particle_locations.h"
@@ -30,6 +30,7 @@
 #include "effects.h"
 #include "globals.h"
 #include "structure_geometry.h"
+#include "particle_tag_interface.h"
 
 // Fills in an impact. A direction shorter than 0.0001 becomes straight down. Otherwise it is normalized.
 // @retail 0x2ba3e0

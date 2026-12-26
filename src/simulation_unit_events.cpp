@@ -31,7 +31,7 @@
 #include "simulation_event_dispatch_and_controls.h"
 #include "simulation_entity_object.h"
 #include "simulation_relevance.h"
-#include "string_format_and_virtual_memory.h"
+#include "string_format.h"
 #include "vehicle_trick_start.h"
 #include "unit_action_status.h"
 #include "units.h"

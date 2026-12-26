@@ -14,7 +14,6 @@ enum e_lightmap_kind
 	_lightmap_kind_none = 3,
 };
 
-class c_havok_block_release_view;
 struct s_visible_geometry_entry;
 struct s_word_bit_iterator
 {
@@ -38,8 +37,6 @@ extern long g_render_layer_identifier;
 /* Resets frame counters and each view's last cluster and leaf. Initializes draw lists and object render
    states. */
 void render_globals_setup(void);
-
-c_havok_block_release_view *__fastcall havok_get_memory_allocator(void);
 
 /* Writes the next set bit's zero-based index and removes it from the iterator. Returns false at the end without
    changing bit_index. */

@@ -13,7 +13,7 @@
 #include "actor_props.h"
 #include "hs_script_execution.h"
 #include "hs_game_evaluators.h"
-#include "string_format_and_virtual_memory.h"
+#include "string_format.h"
 #include "object_base_type.h"
 
 enum

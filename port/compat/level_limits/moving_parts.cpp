@@ -1,7 +1,7 @@
 // The moving parts of a level that characters can walk on, such as the floor of a lift. The level numbers them, and
 // there is room for 100. A place that a character walks to is told by the number of its part, NONE for the ground.
 
-#include "../../../src/vocalization_selection.cpp"
+#include "../../../src/path_node_bindings.cpp"
 #include "../network_limits/limits.h"
 
 enum { ROOM = 100, LIFT = 1 };

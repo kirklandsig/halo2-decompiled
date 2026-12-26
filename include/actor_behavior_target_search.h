@@ -7,6 +7,7 @@
 struct s_reference;
 struct s_slot_handler_1;
 struct s_slot_handler_2;
+struct s_slot_handler_0;
 
 /* An area reference stores the zone in entry_index and the area in block_or_type.
    Both are NONE when no area is selected. */
@@ -25,5 +26,7 @@ bool __fastcall prop_search_has_visited_area(long prop_index, short zone_index, 
 /* Returns false and leaves the current area alone if the area is in the recent history. Otherwise sets it as
    the current area and returns true. */
 bool __fastcall prop_search_set_new_area(long prop_index, short zone_index, short area_index);
+
+extern s_slot_handler_0 g_actor_behavior_request_support;
 
 #endif

@@ -345,3 +345,27 @@ void input_set_gamepad_rumble(short gamepad_index, word left, word right)
 		g_input_globals.rumble[gamepad_index].right = 0;
 	}
 }
+
+static inline long next_index(long index, long maximum)
+{
+	long result = NONE;
+	if (index >= 0 && index < maximum)
+		result = index + 1;
+	return result;
+}
+
+// Tells whether a button is held down on any of the four gamepads.
+// @retail 0x23e400
+bool input_is_button_down(long button_index)
+{
+	bool result = false;
+
+	for (long i = 0; i != NONE; i = next_index(i, k_maximum_gamepads - 1))
+	{
+		short slot = (short)i;
+		s_input_state *state = input_current_buttons_and_sticks_inlined(slot);
+		if (state && state->values[button_index])
+			result = true;
+	}
+	return result;
+}

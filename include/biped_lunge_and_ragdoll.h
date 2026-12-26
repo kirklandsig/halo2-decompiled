@@ -1,4 +1,4 @@
-/* Melee lunges, the motion and support of fallen bipeds, and the kill volumes that cause fatal falls. */
+/* Melee lunges, and the motion and support of fallen bipeds. */
 
 #ifndef BIPED_LUNGE_AND_RAGDOLL_H
 #define BIPED_LUNGE_AND_RAGDOLL_H
@@ -93,24 +93,5 @@ void __fastcall biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword
 
 /* Converts s_biped_movement_input into the fallen biped's velocity in s_biped_physics_move. */
 void __fastcall biped_ragdoll_update_motion(byte const *input, s_biped_ragdoll_state *state, byte *output);
-
-/* Reserves the state in the game state memory. It is inactive until a map starts. */
-void kill_volumes_initialize(void);
-
-/* Drops the game state pointer. */
-void kill_volumes_dispose(void);
-
-/* Every kill volume of a new map starts switched on. */
-void kill_volumes_begin_map(void);
-
-/* Clears the map's enabled flag. The containment test ignores this flag and checks the individual disable bits. */
-void kill_volumes_end_map(void);
-
-/* Enables the trigger's kill volume. Does nothing for NONE or a trigger without a kill volume. */
-void __fastcall kill_volume_clear_disable_flag(long trigger_volume_index);
-
-/* Tests an object against one kill volume per tick, so a result of false says nothing about the others.
-   The tick and the object's index choose the volume. Volumes that are switched off are skipped. */
-bool __fastcall kill_volume_is_object_inside(long object_index);
 
 #endif

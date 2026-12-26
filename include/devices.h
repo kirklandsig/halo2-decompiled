@@ -84,4 +84,10 @@ void __fastcall device_position_motion_start(
 void __fastcall device_power_motion_start(
 	long device_index, real target, real duration, real ramp_up_time, real ramp_down_time);
 
+/* Allocate room for 1024 device groups and leave g_device_groups.initialized false. */
+void __fastcall device_groups_initialize();
+
+/* Do nothing unless g_device_groups.initialized is set. Release the pool and clear the flag. */
+void __fastcall device_groups_dispose();
+
 #endif

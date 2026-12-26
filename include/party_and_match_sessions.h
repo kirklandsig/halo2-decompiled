@@ -255,4 +255,8 @@ bool __fastcall network_session_manager_host_offline(void);
 
 bool __fastcall network_session_manager_host_system_link(void);
 
+/* Checks the party session before a match and the match session from start through post-match.
+   Returns false if the session is inactive. On success writes the session to out if supplied. */
+bool __fastcall network_session_manager_get_active(s_network_session_state_view **out);
+
 #endif

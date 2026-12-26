@@ -232,7 +232,8 @@ goes from 40 differing instructions to 3 is still `todo`.
   which they compile and link; a file it does not list comes after those, by
   name. The code LTCG generates for some functions depends on that order. When
   you rename a file, change its line there and leave the line where it is, then
-  run the full check.
+  run the full check. [Which file a function may stand in](C2_ORDER_RULES.md#4-which-file-a-function-may-stand-in)
+  has the rules for cutting files and moving functions.
 
 ### When the signature and the call disagree
 

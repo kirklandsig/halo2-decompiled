@@ -21,7 +21,7 @@
 #include "bitstream_reading_and_writing.h"
 #include "simulation_entity_object.h"
 #include "simulation_relevance.h"
-#include "string_format_and_virtual_memory.h"
+#include "string_format.h"
 #include "simulation_entity_identifier.h"
 #include "object_deletion.h"
 #include "object_creation.h"

@@ -10,7 +10,7 @@
 
 #include "actor_behavior_track_target.h"
 #include "x87_round.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "ai_clumps.h"
 #include "actor_props.h"
 #include "character_tag_accessors.h"

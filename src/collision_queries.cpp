@@ -39,7 +39,7 @@
 #include "matrix4x3.h"
 #include "collision_bsp_shapes.h"
 #include "bipeds.h"
-#include "ctf_assault.h"
+#include "collision_shape_construction.h"
 #include "collision_shape_tests.h"
 #include "polygon_clip_and_projection.h"
 #include "structure_geometry.h"

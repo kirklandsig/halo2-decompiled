@@ -18,7 +18,7 @@
 #include "player_lifecycle.h"
 #include "vehicles.h"
 #include "main_requests.h"
-#include "game_time_and_random.h"
+#include "game_time.h"
 
 enum
 {

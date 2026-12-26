@@ -3,7 +3,8 @@
    players of the recent games, which is copied from the player configuration cache when the list is built.
    The recent players' items are filled in by online_y_menu_recent_players_item.cpp. */
 
-#include "transport_and_player_cache.h"
+#include "transport_and_bandwidth.h"
+#include "recent_player_records.h"
 #include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>

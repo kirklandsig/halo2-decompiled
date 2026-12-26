@@ -436,4 +436,9 @@ void __stdcall game_engine_update_map_items(s_netgame_entry_state *entries);
 /* Starts the round with local views black and registers match, score and player entities as needed. */
 void __fastcall game_engine_start_game(void);
 
+/* The multiplayer rules' entries in the table of the parts of the game (game_subsystem_callbacks.cpp). */
+void game_engine_state_allocate(void);
+void game_engine_set_up_for_map(void);
+void game_engine_close_for_map(void);
+
 #endif

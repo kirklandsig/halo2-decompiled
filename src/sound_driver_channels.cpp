@@ -22,7 +22,7 @@
 #include "tag_function.h"
 #include "xmemalloc_overrides.h"
 #include "sound_gain_curves.h"
-#include "biped_airborne.h"
+#include "clamped_inverse_lerp.h"
 #include "sound_random_parameters.h"
 #include "sound_effects_image.h"
 #include "sound_permutation_timing.h"

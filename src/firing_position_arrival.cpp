@@ -9,7 +9,7 @@
 #include "firing_position_ownership.h"
 #include "vector_magnitudes.h"
 #include "firing_position_geometry.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 
 /* Written this way to match the original's code, which never inlines it. */
 __declspec(noinline) bool firing_position_get_perch_target(s_reference reference, point3f *point, vector3f *facing);

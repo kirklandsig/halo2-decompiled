@@ -11,7 +11,7 @@
 #include "sound_permutation_timing.h"
 #include "sound_permutation_selection.h"
 #include "bitset.h"
-#include "animation_frame_motion.h"
+#include "sound_permutation_history.h"
 
 #define k_sound_cooldown_steps 31.0f
 

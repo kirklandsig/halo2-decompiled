@@ -14,7 +14,7 @@
 #include "vector2f_products.h"
 #include "avoidance_search.h"
 #include "vector_magnitudes.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "actor_path_maneuvers.h"
 #include "path.h"
 #include "slot_handler.h"

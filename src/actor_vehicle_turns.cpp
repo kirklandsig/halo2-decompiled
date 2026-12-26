@@ -20,7 +20,7 @@
 #include "path_sector_traces.h"
 #include "path_obstacles_and_smoothing.h"
 #include "actor_vehicle_turns.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "clamped_arccosine.h"
 #include "new_hud_player_icon.h"
 #include "vector_angle_and_perpendicular.h"

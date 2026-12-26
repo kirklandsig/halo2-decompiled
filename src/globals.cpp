@@ -20,7 +20,7 @@
 #include "crates.h"
 #include "sound_emitter.h"
 #include "creature_object_type.h"
-#include "string_format_and_virtual_memory.h"
+#include "virtual_memory.h"
 
 enum
 {

@@ -3,7 +3,7 @@
    range until it finds a suitable match or reaches its limits. The service also lets the game
    remove a listing or look up a session by ID. Start at session_search_update, at the end. */
 
-#include "transport_and_player_cache.h"
+#include "transport_and_bandwidth.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "online_tasks.h"

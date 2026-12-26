@@ -18,7 +18,7 @@
 #include "actor_path_settings.h"
 #include "actor_threat_assessment.h"
 #include <math.h>
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "character_tag_accessors.h"
 #include "path.h"
 #include "vector_magnitudes.h"

@@ -14,7 +14,7 @@
 #include "main_map_resources.h"
 #include "texture_cache_bitmaps.h"
 #include "main_frame_timing.h"
-#include "camera_director_and_spectator.h"
+#include "input_gamepads.h"
 #include "bink_frame_display.h"
 #include "render_pass_states.h"
 #include "map_transfer_status.h"

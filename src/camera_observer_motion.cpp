@@ -34,7 +34,7 @@
 #include "vector_dominant_axis.h"
 #include "matrix_products.h"
 #include "polygon_clip_and_projection.h"
-#include "motion_smoothing.h"
+#include "box2f_include_points.h"
 #include "collision_queries.h"
 #include "collision_result.h"
 #include "render_visibility_lists.h"

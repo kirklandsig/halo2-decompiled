@@ -1,8 +1,10 @@
 # The order in which the build hands the sources of src/ to the compiler and the linker.
-# The compiler's whole-program pass looks at every function in this order and it decides
-# registers and inlining by it, so another order gives other bytes: files in the order of
-# their addresses, for one, lose 410 functions. When a file gets another name, change it here
-# and leave the line where it is. A file that is not listed comes after these, by its name.
+# The compiler's whole-program pass looks at every function in this order. Most functions do not
+# depend on it, but two groups do: the characters' AI, and the hand-over of a network session with
+# what it reaches. Files in the order of their addresses, for one, lose 283 functions. When a file
+# gets another name, change it here and leave the line where it is. A file that is cut from another
+# one stands beside it. A file that is not listed comes after these, by its name. The rules for
+# cutting files and moving functions are in docs/C2_ORDER_RULES.md.
 actor_behavior.cpp
 actor_behavior_command_script.cpp
 bit_vector.cpp
@@ -106,6 +108,7 @@ object_dispatch.cpp
 object_dispatch_sse.cpp
 object_carrier_list.cpp
 online_feedback.cpp
+online_content.cpp
 online_friends.cpp
 online_match_attributes.cpp
 online_matchmaking.cpp
@@ -204,6 +207,7 @@ array_construction.cpp
 fullscreen_passes.cpp
 object_camera.cpp
 random_fraction.cpp
+vector_distance.cpp
 random_real_between.cpp
 fog_sheets.cpp
 view_projection_and_weather.cpp
@@ -226,6 +230,7 @@ decal_render_state.cpp
 visible_geometry_parts.cpp
 visible_geometry_frustums.cpp
 render_pass_states.cpp
+light_projection_constants.cpp
 contrail_rendering.cpp
 sprite_strip.cpp
 actor_aim_and_gaze.cpp
@@ -235,6 +240,7 @@ voice_memory.cpp
 session_local_users.cpp
 voice_radio_effects.cpp
 online_mutelist.cpp
+network_session_state_queries.cpp
 network_session_leave_query.cpp
 session_states.cpp
 party_and_match_sessions.cpp
@@ -335,6 +341,7 @@ weapon_fire_event.cpp
 weapon_effect_event.cpp
 simulation_object_definition_default.cpp
 simulation_update_minimum_size.cpp
+object_damage_info.cpp
 game_engine_state_sync.cpp
 simulation_objects.cpp
 simulation_entity_object.cpp
@@ -365,6 +372,7 @@ object_lifecycle.cpp
 scenario_object_placement.cpp
 object_set_placement.cpp
 object_transforms.cpp
+scripted_lighting.cpp
 object_velocity_change.cpp
 object_creation.cpp
 object_deletion.cpp
@@ -376,6 +384,7 @@ object_shadow_flag.cpp
 machine_object_type.cpp
 object_function_lookup.cpp
 object_regions.cpp
+object_search.cpp
 object_base_type.cpp
 object_memory_and_update.cpp
 object_children_list.cpp
@@ -392,6 +401,7 @@ unit_script_queries.cpp
 unit_carried_item_removal.cpp
 unit_dual_wielding.cpp
 object_surface_lighting.cpp
+unit_accessors.cpp
 unit_active_camouflage.cpp
 object_widgets.cpp
 scenario_placement_setup.cpp
@@ -400,10 +410,12 @@ havok_component_constraint_body_indices.cpp
 biped_object_callbacks.cpp
 biped_camera_pitch.cpp
 biped_airborne.cpp
+clamped_inverse_lerp.cpp
+particle_tag_interface.cpp
 biped_footstep_events.cpp
 biped_airborne_walker.cpp
 unit_firing_weapon.cpp
-biped_interactions.cpp
+vehicle_seat_impulse.cpp
 biped_death_physics.cpp
 biped_airborne_and_motion.cpp
 biped_platform_contact.cpp
@@ -451,14 +463,19 @@ trigger_volumes.cpp
 map_physics_shapes.cpp
 string_compare_ignore_case.cpp
 string_length_limited.cpp
-string_format_and_virtual_memory.cpp
+string_format.cpp
+console_language.cpp
+virtual_memory.cpp
 quaternion_and_segment_math.cpp
 static_memory_pool.cpp
 vector_angle_and_perpendicular.cpp
 vector_basis_and_quaternion.cpp
 motion_smoothing.cpp
+box2f_include_points.cpp
+real_quantization.cpp
 box3f_points_and_edges.cpp
 polygon_clip_and_projection.cpp
+two_bone_chain.cpp
 vector_dominant_axis.cpp
 saved_preferences.cpp
 font_table_startup.cpp
@@ -526,7 +543,8 @@ utf8_string.cpp
 font_character_loading.cpp
 matrix4x3.cpp
 matrix_products.cpp
-game_time_and_random.cpp
+random_numbers.cpp
+game_time.cpp
 game_time_conversion.cpp
 havok_memory_pools.cpp
 havok_overflow_usage.cpp
@@ -553,6 +571,7 @@ bink_frame_display.cpp
 effect_beam_shader.cpp
 effect_beam_render.cpp
 game_engine_shared_rules.cpp
+game_subsystem_callbacks.cpp
 game_engine_standing_text.cpp
 game_engine_state_queries.cpp
 multiplayer_match_transitions.cpp
@@ -561,11 +580,19 @@ game_engine_team_lookup.cpp
 game_engine_player_colors.cpp
 game_engine_team_color.cpp
 game_engine_scoreboard.cpp
+array_fill.cpp
+item_abandonment_tests.cpp
+game_engine_round_clock.cpp
+voice_recent_talker.cpp
+player_betrayal_prompt.cpp
+player_marker_activity.cpp
 game_engine_statistics_access.cpp
 game_engine_authority_transfer.cpp
 player_hud_markers.cpp
 game_engine_match_size.cpp
 unicode_string_format.cpp
+scoreboard_cells.cpp
+visible_item_list.cpp
 frustum_projection.cpp
 campaign_map_path.cpp
 masked_list.cpp
@@ -674,17 +701,20 @@ game_variant_validation.cpp
 game_engine_event_responses.cpp
 marker_search.cpp
 multiplayer_starting_weapons.cpp
+hill_ring_drawing.cpp
 localized_string_tables.cpp
 async_file_tasks.cpp
-ring_buffer_and_page_heap.cpp
+page_heap.cpp
+ring_buffer.cpp
 radar_blips.cpp
 widget_controller_index.cpp
 friends_and_clan_lists.cpp
 user_interface_allocator.cpp
 ui_heap_setup.cpp
 ui_heap_release_block.cpp
-sequence_window_and_falloff.cpp
-aim_assist_and_behavior_choice.cpp
+sequence_window.cpp
+aim_assist.cpp
+actor_behavior_choice.cpp
 actor_behavior_evasion.cpp
 actor_dive_direction.cpp
 actor_behavior_dive_trigger.cpp
@@ -706,7 +736,8 @@ actor_behavior_track_target.cpp
 actor_behavior_immediate_finish.cpp
 actor_behavior_patrol.cpp
 actor_behavior_postcombat.cpp
-actor_behavior_search_and_retreat.cpp
+actor_behavior_joint_search.cpp
+actor_behavior_retreat_triggers.cpp
 actor_behavior_retreat_group.cpp
 actor_behavior_target_search.cpp
 actor_behavior_share_sightings.cpp
@@ -807,6 +838,7 @@ game_difficulty_table.cpp
 collision_bsp_queries.cpp
 object_list_creation.cpp
 object_list_storage.cpp
+bounding_sphere.cpp
 actor_swarm_conversion.cpp
 actor_unit_management.cpp
 actor_object_lookup.cpp
@@ -817,11 +849,14 @@ character_motion_and_contacts.cpp
 player_hints.cpp
 player_hint_conditions.cpp
 multiplayer_score_tracking.cpp
+player_hint_drawing.cpp
+loading_progress.cpp
 physics_model_shapes.cpp
 physics_model_blocks.cpp
 havok_convex_hull_disposal.cpp
 physics_globals.cpp
 biped_lunge_and_ragdoll.cpp
+kill_volumes.cpp
 havok_scenery_map_setup.cpp
 havok_bsp_surface_shapes.cpp
 havok_bsp_surface_keys.cpp
@@ -837,6 +872,7 @@ actor_biped_steering.cpp
 actor_path_planning.cpp
 actor_path_settings.cpp
 pathfinding_surfaces.cpp
+character_physics_flight.cpp
 scenario_unit_playback.cpp
 ai_dialogue_requests.cpp
 ai_event_dispatch.cpp
@@ -867,6 +903,7 @@ hs_scalar_casts.cpp
 hs_cast_table.cpp
 hs_node_disposal.cpp
 animation_frame_motion.cpp
+sound_permutation_history.cpp
 object_model_transforms.cpp
 sound_permutations.cpp
 sound_cooldown.cpp
@@ -877,6 +914,9 @@ ai_team_sides.cpp
 vocalization_record_creation.cpp
 vocalization_queue.cpp
 vocalization_selection.cpp
+level_wind.cpp
+path_node_bindings.cpp
+machine_portals.cpp
 path_machine_removal.cpp
 path_ground_point.cpp
 machine_portal_storage.cpp
@@ -941,7 +981,8 @@ sound_transmission_and_effects.cpp
 sound_dsp_fixed_point.cpp
 sound_effect_impulses.cpp
 gamepad_rumble.cpp
-loading_text_and_views.cpp
+render_view_setup.cpp
+loading_text.cpp
 render_frame_views.cpp
 loading_progress_text.cpp
 xbox_image_launch.cpp
@@ -980,10 +1021,13 @@ screen_text_entry.cpp
 online_player_actions.cpp
 polygon2d_geometry.cpp
 cluster_decals.cpp
+render_model_vertex_positions.cpp
 player_spawn_influences.cpp
 unit_cameras.cpp
 camera_free_and_orbit.cpp
+bink_frame_texture.cpp
 camera_director_and_spectator.cpp
+effect_sprite_drawing.cpp
 game_event_sounds.cpp
 game_engine_standings.cpp
 ctf_carrier_scoring.cpp
@@ -995,6 +1039,7 @@ collision_cluster_trace.cpp
 collision_shape_construction.cpp
 collision_bsp_shapes.cpp
 collision_shape_tests.cpp
+particle_emitter_placement.cpp
 particle_properties.cpp
 particle_effects.cpp
 particle_simulation.cpp
@@ -1017,6 +1062,7 @@ online_account_picker.cpp
 player_slot_sign_in.cpp
 list_widget_navigation.cpp
 hud_message_display.cpp
+widget_event_delegates.cpp
 hud_state_allocation.cpp
 hud_messages_after_load.cpp
 hud_scripted_waypoints.cpp
@@ -1039,6 +1085,7 @@ signin_screen.cpp
 widget_buttons_and_text.cpp
 radar_blip_rendering.cpp
 actor_behavior_flee_projectile.cpp
+actor_behavior_smash_obstacle.cpp
 actor_behavior_group_pause.cpp
 swarm_behaviors.cpp
 actor_behavior_release_creature.cpp
@@ -1084,6 +1131,8 @@ animation_node_sampling.cpp
 swarm_placement.cpp
 swarm_creature_spawn.cpp
 swarm_add_creature.cpp
+network_startup_steps.cpp
+render_sort_type.cpp
 swarm_creature_steering.cpp
 swarm_body_attachment.cpp
 swarm_perception.cpp
@@ -1104,7 +1153,9 @@ flock_iteration.cpp
 flock_update.cpp
 flock_avoidance.cpp
 flock_steering.cpp
-ai_assault_and_references.cpp
+ai_assault.cpp
+reference_lists.cpp
+pathfinding_object_owners.cpp
 collision_bsp2d.cpp
 actor_vehicle_turns.cpp
 actor_forward_flight.cpp
@@ -1314,6 +1365,7 @@ havok_sweep_queries.cpp
 havok_array_remove_two.cpp
 havok_sweep_box_bounds.cpp
 havok_sweep_origin_shift.cpp
+havok_sweep_sorting.cpp
 havok_sweep_move_boxes.cpp
 havok_sweep_axis_insert.cpp
 havok_sweep_all_bounds.cpp
@@ -1333,6 +1385,7 @@ havok_agent_table_register.cpp
 havok_dispatcher_alternate_types.cpp
 havok_collision_dispatcher_setup.cpp
 havok_dispatcher_type_hierarchy.cpp
+havok_dispatcher_destruction.cpp
 havok_shape_type_names.cpp
 havok_wrapped_child_agent.cpp
 havok_bounding_volume_agent.cpp
@@ -1568,6 +1621,7 @@ havok_point_array_bounds.cpp
 havok_default_query_response.cpp
 havok_pair_linear_cast.cpp
 havok_convex_search_initialization.cpp
+havok_tree_leaf_walks.cpp
 havok_surface_tree_queries.cpp
 havok_surface_tree_release.cpp
 havok_surface_tree_raycast.cpp

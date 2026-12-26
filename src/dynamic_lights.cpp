@@ -42,13 +42,13 @@
 #include "structure_cluster_portals.h"
 #include "tag_function.h"
 #include "vehicles.h"
-#include "object_list_storage.h"
+#include "bounding_sphere.h"
 #include "first_person_users.h"
 #include "object_transforms.h"
 #include "render_lights_shadows_sky.h"
 #include "render_device.h"
 #include "camera_observer_motion.h"
-#include "motion_smoothing.h"
+#include "box2f_include_points.h"
 #include "matrix4x3.h"
 #include "frustum_projection.h"
 #include "cluster_reference_lists.h"
@@ -60,6 +60,7 @@
 #include "object_attachment.h"
 #include "object_default_placement.h"
 #include "object_base_type.h"
+#include "game_engine_shared_rules.h"
 
 /* Each slot in the light pool holds an s_light_datum. */
 s_record_pool *g_lights;
@@ -625,9 +626,21 @@ void light_shape_compute_extents(s_light_frame const *frame, s_light_shape *shap
 	shape->ready = true;
 }
 
-/* Defined in ctf_touch_return.cpp to match the original's code. With respect_engine set, a multiplayer
-   start with seven or more players disables lights subject to this test. */
-bool lights_engine_enabled(bool respect_engine);
+#define k_engine_at_least_seven_players_bit 1
+
+/* With respect_engine set, reject lights in multiplayer games that started with at least seven
+   players. light_prepare_for_render skips this test for lights marked always enabled. */
+bool lights_engine_enabled(bool respect_engine)
+{
+	bool enabled = true;
+	if (respect_engine)
+	{
+		s_game_engine_globals *globals = (s_game_engine_globals *)g_multiplayer_match_state;
+		if (g_game_engine_table[globals->engine_index])
+			enabled = !(bool)((globals->flags >> k_engine_at_least_seven_players_bit) & 1);
+	}
+	return enabled;
+}
 
 /* Tells whether a light's shape covers anything. */
 static __forceinline bool light_shape_has_extent(s_light_shape const *shape)

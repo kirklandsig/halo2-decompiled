@@ -7,7 +7,6 @@
 #include "ai_team_sides.h"
 #include "game_allegiances.h"
 #include "bit_vector.h"
-#include "biped_airborne.h"
 
 // Returns _ai_side_player for the player's team and its allies, and _ai_side_other otherwise.
 // Campaign uses the alliance even during a dispute. Multiplayer asks the current game engine

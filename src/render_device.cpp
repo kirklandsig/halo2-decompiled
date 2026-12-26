@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // The core of the renderer manages the graphics device, frame buffers, shaders, texture stages and render targets.
 // It builds the render queues and draws transparent items, lens flares, sprites, light beams, weather,
-// placed models and quads, screen effects, interface quads and text. It also has the active network session lookup.
+// placed models and quads, screen effects, interface quads and text.
 // Start at render_device_initialize at the end for setup and render_view_draw_scene just above it for drawing.
 
 #include "tag_groups.h"
@@ -51,7 +51,6 @@
 #include <string.h>
 #include <math.h>
 #include <xmmintrin.h>
-#include "party_and_match_sessions.h"
 #include "effects.h"
 #include "timed_effect.h"
 #include "layout_checks.h"
@@ -73,7 +72,7 @@
 #include "fullscreen_passes.h"
 #include "cutscene_begin_end.h"
 #include "object_render_cache.h"
-#include "camera_director_and_spectator.h"
+#include "effect_sprite_drawing.h"
 #include "render_pass_states.h"
 #include "contrail_points.h"
 #include "liquid_draw.h"
@@ -105,6 +104,7 @@
 #include "shader_external_vector.h"
 #include "visibility_slots.h"
 #include "font_loading.h"
+#include "particle_tag_interface.h"
 
 extern D3DPIXELSHADERDEF g_render_pixel_shader_definition;
 #if !GAME_BUILD // in the game build these are entries of g_render_state_cache (render_state_cache.h)
@@ -1310,63 +1310,6 @@ bool __stdcall geometry_draw_indexed(D3DPRIMITIVETYPE type, word const *indices,
 	texture_stages_apply();
 	D3DDevice_DrawIndexedVertices(type, count, indices);
 	return true;
-}
-
-struct s_network_session_state_view
-{
-	byte unknown00[0x741c];
-	long session_state;
-};
-
-// Gets the session that the current network mode works on; false if there is none in use.
-// @retail 0x597d0
-bool network_session_manager_get_active(s_network_session_state_view **out)
-{
-	bool result = false;
-	long mode = 0;
-	if (g_session_lifecycle_state.initialized)
-		mode = g_session_lifecycle_state.state;
-
-	// The states are listed at s_session_states (party_and_match_sessions.h).
-	switch (mode)
-	{
-	// from pre-game to matchmaking: the party's session
-	case 1:
-	case 2:
-	case 3:
-	case 4:
-	case 5:
-	case 6:
-		result = false;
-		if (g_session_lifecycle_state.initialized)
-		{
-			s_network_session_state_view *object = g_session_lifecycle_state.party_session;
-			if (object->session_state)
-			{
-				if (out)
-					*out = object;
-				result = true;
-			}
-		}
-		break;
-	// start-match, in-match and post-match: the match's session
-	case 7:
-	case 8:
-	case 9:
-		result = false;
-		if (g_session_lifecycle_state.initialized)
-		{
-			s_network_session_state_view *object = g_session_lifecycle_state.match_session;
-			if (object->session_state)
-			{
-				if (out)
-					*out = object;
-				result = true;
-			}
-		}
-		break;
-	}
-	return result;
 }
 
 /* A vertex program of the game itself, with the vertex layout that it is used with */

@@ -27,16 +27,15 @@
 #include "unit_record.h"
 #include "units.h"
 #include "object_tag_definitions.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "view_projection_and_weather.h"
 #include "character_tag_accessors.h"
-#include "game_time_and_random.h"
+#include "random_numbers.h"
 #include "object_queries.h"
 #include "unit_eye_position.h"
 #include "ai.h"
 #include "actor_unit_management.h"
 #include "unit_object_type.h"
-#include "character_animation_tracking.h"
 #include "actor_targeting.h"
 #include "vector_angle_and_perpendicular.h"
 #include "clamped_arccosine.h"
@@ -47,6 +46,7 @@
 #include "simulation_entity_create.h"
 #include "unit_actions.h"
 #include "collision_result.h"
+#include "weapons.h"
 
 enum
 {
@@ -1408,4 +1408,44 @@ turn_done:
 		actor->output_point = look_point;
 	}
 	actor->output_aiming_mode = actor->alert_state < k_alert_hazard;
+}
+
+enum
+{
+	k_weapon_primary_barrel_index = 0
+};
+
+/* gets the muzzle of the weapon that the unit uses; false without a weapon */
+PRIVATE inline bool actor_weapon_position(long unit_index, point3f *position)
+{
+	s_unit_record *unit = (s_unit_record *)object_get(unit_index);
+	short slot = unit->current_weapon_index;
+	bool result = false;
+
+	if (slot != NONE)
+	{
+		long weapon_index = unit->weapon_object_indices[slot];
+		if (weapon_index != NONE)
+			result = weapon_barrel_get_position(weapon_index, k_weapon_primary_barrel_index, position);
+	}
+	return result;
+}
+
+/* Finds the point an actor aims from. With weapon_holder_index set, uses the weapon holder's muzzle
+   or, failing that, the unit's eyes. Otherwise uses the unit's own muzzle or its head position last
+   recorded by the actor. */
+// @retail 0x1fc710
+void actor_get_aim_origin(long actor_index, point3f *position)
+{
+	s_actor_view *actor = actor_get(actor_index);
+
+	if (actor->weapon_holder_index != NONE)
+	{
+		if (!actor_weapon_position(actor->weapon_holder_index, position))
+			unit_get_eye_position(actor->unit_index, position);
+	}
+	else if (!actor_weapon_position(actor->unit_index, position))
+	{
+		*position = actor->head_position;
+	}
 }

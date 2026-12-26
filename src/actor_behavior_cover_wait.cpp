@@ -14,7 +14,7 @@
 #include "actor_behavior_cover_triggers.h"
 #include "game_loop.h"
 #include "props.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "actor_behavior_command_script.h"
 #include "actor_behavior_suppressive_fire.h"
 #include "actor_behavior_deploy_weapon.h"

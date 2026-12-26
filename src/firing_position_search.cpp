@@ -19,7 +19,7 @@
 #include <float.h>
 #include "firing_position_scoring.h"
 
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "firing_position_search.h"
 #include "firing_position_selection.h"
 #include "ai.h"

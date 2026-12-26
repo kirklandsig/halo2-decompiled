@@ -1,13 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
 /* The physics modes of bipeds and creatures. Start at character_physics_set_mode for mode changes,
    character_physics_update_contacts for support and character_physics_initialize_movement_input for the
-   next move. character_physics_move.cpp computes the move. Also records the history of player requests. */
+   next move. character_physics_move.cpp computes the move. */
 
 #include "havok_components.h"
 #include "character_physics_records.h"
 #include "object_tag_definitions.h"
 #include "unit_record.h"
-#include "player_hint_state.h"
 #include "base_definitions.h"
 #include "bit_vector.h"
 #include "globals.h"
@@ -21,7 +20,7 @@
 #include "character_animation_tracking.h"
 #include "simulation_entity_create.h"
 #include "game_havok_world.h"
-#include "pathfinding_surfaces.h"
+#include "character_physics_flight.h"
 #include "vector_magnitudes.h"
 
 enum
@@ -427,32 +426,6 @@ void character_physics_initialize_contact_input(s_character_physics_contact_inpu
 	contact_input->body_position = *body_position;
 	contact_input->facing_point = *facing_point;
 	contact_input->control_point = *control_point;
-}
-
-// Records the request type and result at the current tick in the oldest of four slots.
-// Ties go to the first slot with that time.
-// @retail 0x1e6980
-void player_request_history_record(s_player_request_history_entry *entries, short request_type, byte result)
-{
-	long index = 0;
-	long oldest = entries[0].time;
-	if (entries[1].time < oldest)
-	{
-		index = 1;
-		oldest = entries[1].time;
-	}
-	if (entries[2].time < oldest)
-	{
-		index = 2;
-		oldest = entries[2].time;
-	}
-	if (entries[3].time < oldest)
-	{
-		index = 3;
-	}
-	entries[index].time = g_game_time_globals->game_time;
-	entries[index].request_type = request_type;
-	entries[index].result = result;
 }
 
 #include "animation_state.h"

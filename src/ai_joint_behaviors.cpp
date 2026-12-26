@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Joint behaviors, which several actors carry out together. The actor that starts one leads the joint and
-   invites others. A higher priority invitation can displace an unanswered one. This file also clears
-   dynamic firing point owners when objects are deleted. Start at joint_initiate, near the end. */
+   invites others. A higher priority invitation can displace an unanswered one. Start at
+   joint_initiate, near the end. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -9,7 +9,6 @@
 #include "slot_owner.h"
 #include "slot_handler.h"
 #include "ai_joint_behaviors.h"
-#include "dynamic_firing_points.h"
 #include "record_pool.h"
 #include "ai_dialogue_requests.h"
 
@@ -67,7 +66,6 @@ struct s_joint_group_definition
 CHECK_SIZE(s_joint_invitation_request, sizeof(s_ai_event_payload));
 
 s_record_pool *g_joint_states;
-s_record_pool *g_ai_dynamic_firing_points;
 short g_ai_joint_behavior_done = NONE;
 
 #define JOINT_STATE(index) ((joint_state *)(g_joint_states->data + ((index) & 0xffff) * sizeof(joint_state)))
@@ -348,22 +346,6 @@ long joint_count_invited_participants(joint_state const *joint)
 			count++;
 	}
 	return count;
-}
-
-// Clears the owner of each dynamic firing point set that belonged to the deleted object.
-// @retail 0x26e370
-void dynamic_firing_points_on_object_deleted(long object_index)
-{
-	s_record_pool_iterator iterator;
-	s_dynamic_firing_set *reference;
-
-	iterator.data = g_ai_dynamic_firing_points;
-	iterator.index = NONE;
-	while ((reference = (s_dynamic_firing_set *)data_iterator_next_inlined(&iterator)) != NULL)
-	{
-		if (reference->owner == object_index)
-			reference->owner = NONE;
-	}
 }
 
 // Cancels outstanding invitations and rejects the lowest scoring accepted participants above the limit.

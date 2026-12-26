@@ -5,7 +5,7 @@
    Only start-match, in-match and post-match have skip_cleanup set so they can keep the match open.
    The owner runs another update when a state returns true or requests a change of state. */
 
-#include "transport_and_player_cache.h"
+#include "transport_and_bandwidth.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "session_states.h"
@@ -30,7 +30,6 @@
 #include "matchmaking_hopper_list.h"
 #include "online_session_search.h"
 #include "level_catalog.h"
-#include "game_engine_scoreboard.h"
 #include "network_session_leader_query.h"
 #include "online_tasks.h"
 #include "session_channel_observer.h"
@@ -38,6 +37,7 @@
 #include "network_session_client.h"
 #include "online_round_state.h"
 #include "layout_checks.h"
+#include "network_session_state_queries.h"
 
 /* Times of the session manager, in milliseconds. */
 enum
@@ -1861,4 +1861,40 @@ bool c_session_state_pre_game::start_when_countdown_ends()
 		}
 	}
 	return false;
+}
+
+enum
+{
+	k_session_simulation_synchronous = 1,
+	k_session_simulation_distributed = 2
+};
+
+/* The session code passes the start of the variant header. */
+struct s_game_variant_type_view
+{
+	byte unknown00[k_game_variant_engine_offset];
+	long type;
+};
+
+// The lobby outside offline play and matchmaking select distributed simulation for the supported multiplayer game types.
+// @retail 0x161c90
+long game_variant_get_simulation_kind(s_game_variant_type_view const *variant)
+{
+	long result = k_session_simulation_synchronous;
+
+	switch (variant->type)
+	{
+	case _match_engine_capture_the_flag:
+	case _match_engine_slayer:
+	case _match_engine_oddball:
+	case _match_engine_king_of_the_hill:
+	case _match_engine_juggernaut:
+	case _match_engine_territories:
+	case _match_engine_assault:
+		result = k_session_simulation_distributed;
+		break;
+	default:
+		break;
+	}
+	return result;
 }

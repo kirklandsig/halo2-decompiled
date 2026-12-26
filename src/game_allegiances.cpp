@@ -10,13 +10,13 @@
 #include "game_state_memory.h"
 #include <string.h>
 #include "game_allegiances.h"
-#include "biped_airborne.h"
 #include "actor_threat_assessment.h"
 
 #include "data_array.h"
 #include "ai_dialogue_requests.h"
 #include "ai_clumps.h"
 #include "props.h"
+#include "game_engine_interface.h"
 
 #define k_incident_interval_seconds 0.2f
 
@@ -451,4 +451,16 @@ void __stdcall ai_on_allegiance_changed(short team_a, short team_b, bool broken,
 			}
 		}
 	}
+}
+
+// Asks the active game engine whether two teams are enemies. False if no engine is active.
+// @retail 0x15e020
+bool game_engine_is_opposing_team(short team, short other_team)
+{
+	bool result = false;
+	c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
+
+	if (engine)
+		result = engine->teams_are_hostile(team, other_team);
+	return result;
 }

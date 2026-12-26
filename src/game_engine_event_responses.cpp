@@ -27,7 +27,7 @@
 #include "game_engine_state_queries.h"
 #include "game_engine_team_lookup.h"
 #include "game_engine_shared_rules.h"
-#include "game_engine_scoreboard.h"
+#include "game_engine_round_clock.h"
 #include "user_interface_text_parser.h"
 #include "game_event_sounds.h"
 #include "hud_message_display.h"

@@ -1,4 +1,4 @@
-/* How actors claim and remember firing positions, choose a landing or perch, and rank props for tracking. */
+/* How actors claim and remember firing positions, and choose a landing or perch. */
 
 #ifndef FIRING_POSITION_OWNERSHIP_H
 #define FIRING_POSITION_OWNERSHIP_H
@@ -97,17 +97,5 @@ bool __fastcall squad_has_firing_position(long actor_index, s_reference referenc
 /* Releases the old position. Claiming a new one clears its previous owner's claim but leaves
    that actor's movement goal alone. */
 void __stdcall actor_claim_firing_position(long actor_index, s_reference reference);
-
-// actor_select_tracked_props sorts these records when there are more props than tracking slots.
-struct s_tracking_candidate
-{
-	long index;
-	short priority;
-};
-CHECK_SIZE(s_tracking_candidate, 8);
-CHECK_OFFSET(s_tracking_candidate, priority, 4);
-
-/* Sorts tracking candidates by descending priority. Returns -1 even for equal priorities. */
-int __cdecl prop_tracking_compare_priority(void const *first, void const *second);
 
 #endif

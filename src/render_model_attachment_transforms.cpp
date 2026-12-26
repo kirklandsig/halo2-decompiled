@@ -10,7 +10,7 @@
 #include "render_model_attachment_transforms.h"
 #include "matrix4x3.h"
 #include "matrix_products.h"
-#include "polygon_clip_and_projection.h"
+#include "two_bone_chain.h"
 #include "render_model_nodes_and_permutations.h"
 #include "render_model_tag.h"
 #include "string_handles.h"

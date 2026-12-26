@@ -11,7 +11,7 @@
 #include "firing_position_ownership.h"
 #include "normalize3d.h"
 #include "actor_behavior_patrol.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "squad_management.h"
 #include "actor_path_planning.h"
 #include "ai.h"

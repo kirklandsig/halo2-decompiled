@@ -13,7 +13,7 @@
 #include "actor_path_movement.h"
 #include "object_script_values.h"
 #include "object_tag_definitions.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "path.h"
 #include "ai.h"
 #include "units.h"

@@ -5,7 +5,7 @@
 #include "ai_dialogue_requests.h"
 #include "globals.h"
 #include "ai_projectile_events.h"
-#include "game_time_and_random.h"
+#include "game_time.h"
 #include "game_time_conversion.h"
 #include "vector_magnitudes.h"
 #include "ai_event_dispatch.h"

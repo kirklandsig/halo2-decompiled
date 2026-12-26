@@ -99,7 +99,7 @@ LONG = 10       # a block of more instructions than this stands as a checksum
 
 # (the file, a pattern of the passage, what stands there instead, what the passage is)
 VOLATILE = [
-    ("src/game_time_and_random.cpp", r"^\tglobals->active = true;$", r"\t*(volatile bool *)&globals->active = true;",
+    ("src/game_time.cpp", r"^\tglobals->active = true;$", r"\t*(volatile bool *)&globals->active = true;",
      "the script thread reads the tick and scale after it sees that the level has started"),
     ("include/cache_copy_globals.h", r"^\tbool done;$", r"\tvolatile bool done;",
      "the member that says that the copy of a map has finished: the file thread sets it once the size and the bytes are there"),

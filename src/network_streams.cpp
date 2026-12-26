@@ -16,7 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "replication_event_channel.h"
-#include "sequence_window_and_falloff.h"
+#include "sequence_window.h"
 #include "session_channel_observer.h"
 #include "message_type_and_size.h"
 #include "crc.h"

@@ -1,5 +1,4 @@
-/* Building and projecting camera frustums, spheres and line segments.
-   The scoreboard also uses the player icon and connection bar drawing routines here. */
+/* Building and projecting camera frustums, spheres and line segments. */
 
 #ifndef FRUSTUM_PROJECTION_H
 #define FRUSTUM_PROJECTION_H
@@ -8,13 +7,10 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
-struct s_text_widget_a;
 struct s_frustum_camera_view;
 struct box2f;
 struct s_view_frustum;
 struct s_projection_clip_bounds;
-struct s_text_widget_c;
-struct color4f;
 
 /* The first four values are the bounds on the screen, x before y. The empty bounds hold the largest number in
    each minimum and the lowest in each maximum. */
@@ -59,12 +55,6 @@ CHECK_OFFSET(s_planar_camera_view, margin, 0xb0);
 CHECK_OFFSET(s_planar_camera_view, near_plane_origin, 0xe4);
 
 extern s_bounds3d *g_real_math_empty_bounds3d;
-extern color4f *g_color_argb_red;
-extern color4f *g_color_argb_green;
-
-/* The first character is an icon code, 0 for a player and 1 for a death. Other codes draw nothing.
-   Uses the colors of icon_player_index and the widget's opacity. */
-void __fastcall score_row_draw_icon(s_text_widget_a const *widget);
 
 /* Returns false for a sphere wholly behind the eye. Otherwise writes bounds at unit depth,
    using -10000 or 10000 for an unbounded edge. Both camera Z bounds are capped at -1.52588e-5. */
@@ -90,9 +80,5 @@ bool __fastcall frustum_project_onto_view(
 bool __fastcall view_clip_and_project_segments(
 	s_planar_camera_view *view, real margin, const point3f *points, long point_count, point3f *projected_points,
 	short *projected_count, s_bounds3d *bounds, bool clip_near, bool clip_far);
-
-/* Clamps the first character to 1 through 6 bars. One bar is red, two or three are yellow,
-   and four or more are green. */
-void __fastcall connection_widget_draw(s_text_widget_c const *widget);
 
 #endif

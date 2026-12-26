@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Blends the fogs of the clusters (regions of the level) around a viewer into one, so that the fog changes
    smoothly from cluster to cluster. A cluster has the fog of its fog entry in the scenario, or else that of
-   its sky. */
+   its sky. Also adds the settings of a fog sheet to the weighted sum that several sheets give together. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -12,7 +12,6 @@
 #include "scenario_fog_clusters.h"
 #include "fog_ramp_blending.h"
 #include "cluster_sky_fog.h"
-#include "color_conversion.h"
 #include "sound_level_constants.h"
 #include "fog_records.h"
 #include "fog_state.h"
@@ -336,4 +335,33 @@ no_fog:
 		result->bloom_strength = fog_weight_pin(gamma_sum.weighted_bloom_strength * gamma_scale);
 		result->target_gamma = gamma_sum.weighted_gamma * gamma_scale;
 	}
+}
+
+// Adds fog sheet settings (two colors, minimum and maximum amounts, start and end distances) to the weighted
+// sum with blend_weight clamped to 0 through 1. The caller divides by the accumulated weight.
+// remainder starts at 1 and tracks the fraction left uncovered by successive contributions.
+// @retail 0x1317a0
+void fog_accumulate_layer_settings(const real *sheet_color, const real *secondary_sheet_color, real minimum_amount, real maximum_amount,
+	real start_distance, real end_distance, real blend_weight, s_weighted_accumulator *accumulator)
+{
+	if (blend_weight < 0.0f)
+	{
+		blend_weight = 0.0f;
+	}
+	else if (blend_weight > 1.0f)
+	{
+		blend_weight = 1.0f;
+	}
+	accumulator->color.red += sheet_color[0] * blend_weight;
+	accumulator->color.green += sheet_color[1] * blend_weight;
+	accumulator->color.blue += sheet_color[2] * blend_weight;
+	accumulator->secondary_color.red += secondary_sheet_color[0] * blend_weight;
+	accumulator->secondary_color.green += secondary_sheet_color[1] * blend_weight;
+	accumulator->secondary_color.blue += secondary_sheet_color[2] * blend_weight;
+	accumulator->minimum_amount += minimum_amount * blend_weight;
+	accumulator->maximum_amount += maximum_amount * blend_weight;
+	accumulator->start_distance += start_distance * blend_weight;
+	accumulator->end_distance += end_distance * blend_weight;
+	accumulator->weight += blend_weight;
+	accumulator->remainder *= 1.0f - blend_weight;
 }

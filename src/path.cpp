@@ -16,7 +16,7 @@
 #include <float.h>
 #include <string.h>
 #include "vector_magnitudes.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "path_sector_traces.h"
 #include "path_transitions.h"
 #include "path_obstacles_and_smoothing.h"

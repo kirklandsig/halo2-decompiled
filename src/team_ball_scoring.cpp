@@ -26,7 +26,7 @@
 #include "simulation_objects.h"
 #include "game_engine_points.h"
 #include "items.h"
-#include "game_engine_scoreboard.h"
+#include "item_abandonment_tests.h"
 #include "game_results_recording.h"
 #include "weapon_definition.h"
 #include "game_loop.h"

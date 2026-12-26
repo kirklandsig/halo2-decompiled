@@ -13,7 +13,7 @@
 #include "creature_controller_events.h"
 #include "vocalization_queue.h"
 #include "path_machine_removal.h"
-#include "ai_joint_behaviors.h"
+#include "dynamic_firing_points.h"
 #include "swarm.h"
 #include "ai.h"
 #include "unit_record.h"

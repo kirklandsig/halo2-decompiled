@@ -3,7 +3,7 @@
    passcodes and the presence that friends see. Also reports completed online file transfers.
    Start at online_logon_add_user for sign-in and online_logon_remove_user for sign-out. */
 
-#include "transport_and_player_cache.h"
+#include "transport_and_bandwidth.h"
 
 #include "base_definitions.h"
 #include <xtl.h>

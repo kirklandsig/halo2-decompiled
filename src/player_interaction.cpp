@@ -41,7 +41,6 @@
 #endif
 #include "player_control_view.h"
 #include "player_interaction.h"
-#include "biped_interactions.h"
 #include "bipeds.h"
 #include "game_allegiances.h"
 #include "damage.h"
@@ -71,6 +70,7 @@
 #include "object_creation.h"
 #include "player_on_foot.h"
 #include "unit_facing_axes.h"
+#include "creature_object_type.h"
 
 enum
 {
@@ -1805,3 +1805,88 @@ void __stdcall player_touch_nearby_items(long player_index)
 	}
 }
 
+#define k_weapon_trade_distance 1.0f
+#define k_weapon_trade_aim_cosine 0.8f
+
+#define BIPED_INTERACTION_HEADER_GET(index) (&((s_object_header_datum *)g_object_headers->data)[(index) & k_object_pool_index_mask])
+#define BIPED_INTERACTION_OBJECT_GET(index) ((s_unit_record *)BIPED_INTERACTION_HEADER_GET(index)->object)
+
+/* The unused local_header matches the original's code. */
+PRIVATE inline s_unit_record *trading_unit_get(long object_index)
+{
+	s_unit_record *object = BIPED_INTERACTION_OBJECT_GET(object_index);
+	s_object_header_datum *local_header = BIPED_INTERACTION_HEADER_GET(object_index);
+
+	return object;
+}
+
+// Read the primary hand's weapon as unit_get_current_weapon does. The repeated evaluation of the unit index and
+// unused local_header match the original's code.
+#define BIPED_INTERACTION_CURRENT_WEAPON(unit_index_expr, out_weapon) \
+	do \
+	{ \
+		s_unit_weapon_view *local_unit = (s_unit_weapon_view *)BIPED_INTERACTION_OBJECT_GET(unit_index_expr); \
+		s_object_header_datum *local_header = BIPED_INTERACTION_HEADER_GET(unit_index_expr); \
+		(out_weapon) = unit_weapon_in_slot(local_unit, local_unit->current_weapon_index); \
+	} while (0)
+
+// Tests whether a player can trade primary weapons with a nonhostile AI unit. The player must be close,
+// stand in front of the unit and aim toward its head. Each must be able to take the other's weapon.
+// Even a failed trade check can request weapon animations.
+// @retail 0xe5470
+bool __stdcall player_can_trade_weapons(long player_index, long unit_index)
+{
+	bool result = false;
+
+	if (trading_unit_get(unit_index)->actor_index != NONE)
+	{
+		s_player_datum *player = (s_player_datum *)g_player_records->data + (player_index & k_record_pool_index_mask);
+		long unit_weapon_index;
+		long player_weapon_index;
+
+		BIPED_INTERACTION_CURRENT_WEAPON(unit_index, unit_weapon_index);
+		BIPED_INTERACTION_CURRENT_WEAPON(player->unit_index, player_weapon_index);
+
+		if (unit_weapon_index != NONE && player_weapon_index != NONE)
+		{
+			point3f player_position;
+			point3f unit_position;
+			vector3f direction;
+			real distance;
+
+			// The two heads must be less than one world unit apart.
+			unit_locate_head(player->unit_index, &player_position);
+			unit_locate_head(unit_index, &unit_position);
+			vector3d_from_points3d(&player_position, &unit_position, &direction);
+			distance = vector3f_normalize_get_length(&direction);
+			if (distance > 0.0f && distance < k_weapon_trade_distance)
+			{
+				vector3f aim;
+
+				// Aim within about 37 degrees of the actor's head.
+				unit_get_aim_direction(player->unit_index, &aim);
+				if (dot3f(&direction, &aim) > k_weapon_trade_aim_cosine)
+				{
+					vector3f forward;
+
+					// The player must stand in front of the actor.
+					object_get_facing_vector(unit_index, &forward);
+					if (dot3f(&forward, &direction) < 0.0f)
+					{
+						bool pickup_options[k_weapon_pickup_option_count];
+
+						// Each must accept the other's weapon in the primary hand.
+						if (unit_get_weapon_pickup_options(unit_index, player_weapon_index, pickup_options) &&
+							pickup_options[_pickup_replace_primary] &&
+							unit_get_weapon_pickup_options(player->unit_index, unit_weapon_index, pickup_options) &&
+							pickup_options[_pickup_replace_primary])
+						{
+							result = true;
+						}
+					}
+				}
+			}
+		}
+	}
+	return result;
+}

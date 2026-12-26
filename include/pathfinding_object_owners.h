@@ -1,0 +1,41 @@
+/* Which part of the pathfinding data belongs to a placed piece of scenery or machine. */
+
+#ifndef PATHFINDING_OBJECT_OWNERS_H
+#define PATHFINDING_OBJECT_OWNERS_H
+
+#include "base_definitions.h"
+#include "layout_checks.h"
+
+struct s_path_object_counts;
+
+/* The current BSP assigns a pathfinding owner to scenery and machines at different offsets.
+   The index selects the object's node table, or is NONE if there is no binding. */
+struct s_pathfinding_object
+{
+	long definition_index;
+	dword flags;
+	byte unknown08[0xaa - 8];
+	byte type;
+	byte unknownab[0x130 - 0xab];
+	short scenery_pathfinding_index;
+	byte unknown132[0x1d4 - 0x132];
+	short machine_pathfinding_index;
+};
+
+CHECK_OFFSET(s_pathfinding_object, type, 0xaa);
+CHECK_OFFSET(s_pathfinding_object, scenery_pathfinding_index, 0x130);
+CHECK_OFFSET(s_pathfinding_object, machine_pathfinding_index, 0x1d4);
+
+/* Fill up to maximum_count slots in scenario order for scenery, then machines.
+   Missing objects and BSP instance slots hold NONE. Return the full slot count, including
+   BSP instances and slots beyond the end of the buffer. */
+long __fastcall path_collect_placed_objects(s_path_object_counts *counts, long *objects, long maximum_count);
+
+/* Return the object's index in the current BSP's pathfinding owner table, or NONE.
+   Only scenery and machines have such an index. */
+short __fastcall path_get_object_owner_index(long object_index);
+
+/* Replace the pathfinding owners of placed scenery and machines for the new BSP. */
+void __fastcall path_bind_objects_to_bsp(short bsp_index);
+
+#endif

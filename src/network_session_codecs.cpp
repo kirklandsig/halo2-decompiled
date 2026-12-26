@@ -3,7 +3,7 @@
    the parties, chooses a host and packs the results into a description for searching players.
    The transport caches addresses, requests secure connections and manages the pool of quality of service probes. */
 
-#include "transport_and_player_cache.h"
+#include "transport_and_bandwidth.h"
 #include "base_definitions.h"
 #include "data_array.h"
 #include "data_iterator.h"

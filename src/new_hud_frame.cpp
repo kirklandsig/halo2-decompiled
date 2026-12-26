@@ -22,7 +22,7 @@
 #include "new_hud_anchors.h"
 #include "radar_blips.h"
 #include "new_hud_warning_icons.h"
-#include "multiplayer_score_tracking.h"
+#include "player_hint_drawing.h"
 #include "render_filters_and_visibility.h"
 #include "render_modes_storage.h"
 

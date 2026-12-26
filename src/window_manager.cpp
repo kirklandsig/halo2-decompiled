@@ -24,7 +24,7 @@
 #include "saved_game_profile_writer.h"
 #include "ui_heap_release_block.h"
 #include "record_pool.h"
-#include "game_time_and_random.h"
+#include "game_time.h"
 #include "window_manager_events.h"
 #include "sound_playback.h"
 #include "game_loop_status.h"

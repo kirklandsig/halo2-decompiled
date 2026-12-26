@@ -9,7 +9,7 @@
 #include <xtl.h>
 #include "game_variant_validation.h"
 #include "saved_game_storage_blocks.h"
-#include "string_format_and_virtual_memory.h"
+#include "string_format.h"
 
 enum
 {

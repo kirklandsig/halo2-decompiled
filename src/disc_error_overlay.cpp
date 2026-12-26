@@ -15,7 +15,7 @@
 #include "texture_cache_bitmaps.h"
 #include "cached_language.h"
 #include "zlib_block_decompress.h"
-#include "camera_director_and_spectator.h"
+#include "input_gamepads.h"
 #include "xbox_image_launch.h"
 #include "gamepad_buttons.h"
 #include "dialog_callbacks.h"

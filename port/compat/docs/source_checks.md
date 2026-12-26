@@ -14,7 +14,7 @@ false one is a finding.
 
 Look into each new `__assume(0) reached` line. The next statement may use a value no case set.
 Check which case the console program runs. For examples of how to write that choice under
-`GAME_BUILD`, see `src/contrail_rendering.cpp` and `src/light_shadow_constants.cpp`.
+`GAME_BUILD`, see `src/light_projection_constants.cpp` and `src/light_shadow_constants.cpp`.
 
 ## Parameters that carry more than their type
 

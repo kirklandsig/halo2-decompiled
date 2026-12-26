@@ -4,7 +4,7 @@
 
 #include "havok_sweep_batches.h"
 #include "havok_sweep_search.h"
-#include "havok_sweep_origin_shift.h"
+#include "havok_sweep_sorting.h"
 
 // Locates an endpoint's slot in s_havok_sweep_box::slots by axis and by end, the lower one first.
 // The entries are byte offsets to match the original's code.

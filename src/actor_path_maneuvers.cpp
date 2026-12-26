@@ -39,7 +39,7 @@
 #include "vector2f_normalize.h"
 
 #include "actor_path_maneuvers.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "breakable_surface_groups.h"
 #include "collision_bsp_queries.h"
 #include "character_tag_accessors.h"

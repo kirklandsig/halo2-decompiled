@@ -3,7 +3,7 @@
    structure's portals. The next structure supplies its own ranges. */
 
 #include "machine_portal_cleanup.h"
-#include "vocalization_selection.h"
+#include "machine_portals.h"
 
 // @retail 0x210e10
 void machine_portals_dispose_from_bsp(void)

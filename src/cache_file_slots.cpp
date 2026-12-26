@@ -7,7 +7,7 @@
 #include <string.h>
 #include "async.h"
 #include "map_tags_and_load_progress.h"
-#include "string_format_and_virtual_memory.h"
+#include "string_format.h"
 
 #include <stddef.h>
 #include "cache_copy_globals.h"

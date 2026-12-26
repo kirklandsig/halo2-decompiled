@@ -55,4 +55,9 @@ void __fastcall main_perform_profile_save(void);
    argument "xdemo" skips it. Case is ignored but a trailing space counts. */
 bool __fastcall main_play_intro_movie(void);
 
+/* A title launch with the payload "XDEMOS" appends as much of "xdemo " as fits in the launch
+   arguments. The trailing space matters because main_play_intro_movie tests for "xdemo".
+   Always returns true. */
+bool __fastcall launch_data_check_demo(void);
+
 #endif

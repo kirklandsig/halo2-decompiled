@@ -33,7 +33,7 @@
 #include "hs_game_evaluators.h"
 #include "script_object_list.h"
 #include "object_list_storage.h"
-#include "ai_assault_and_references.h"
+#include "reference_lists.h"
 
 // Indices into g_hs_functions_table.
 enum

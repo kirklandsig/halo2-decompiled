@@ -10,7 +10,7 @@
 #include "scenario_squads.h"
 #include "base_definitions.h"
 #include "actor_datum.h"
-#include "ai_assault_and_references.h"
+#include "ai_assault.h"
 #include "ai_joint_behaviors.h"
 #include "unit_control_input.h"
 #include "unit_record.h"

@@ -44,7 +44,7 @@
 #include "sound_permutation_selection.h"
 #include "sound_definition_bounds.h"
 #include "sound_gain_curves.h"
-#include "biped_airborne.h"
+#include "clamped_inverse_lerp.h"
 #include "vector_angle_and_perpendicular.h"
 #include "main_requests.h"
 #include "structure_location.h"

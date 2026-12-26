@@ -221,4 +221,8 @@ bool __fastcall unit_animation_play_hit_reaction(
 	long unit_index, long type, short side, short variant, bool *played_indexed_animation,
 	short *side_out, short *variant_out);
 
+/* Enables tracking of the first active local player's camera if both eye nodes exist. Otherwise clears
+   the request. An explicit eye target takes precedence over the camera. */
+void unit_eyes_set_follow_player(long unit_index, bool follow_player);
+
 #endif

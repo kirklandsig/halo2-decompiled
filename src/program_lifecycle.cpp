@@ -5,7 +5,7 @@
 #include <xtl.h>
 #include <string.h>
 #include "static_memory_pool_state.h"
-#include "xmemalloc_overrides.h"
+#include "main_requests.h"
 #include "saved_preferences.h"
 #include "font_table_startup.h"
 #include "map_cache_startup.h"

@@ -10,7 +10,7 @@
 #include "shader_external_vector.h"
 #include "shader_pass_parameters.h"
 #include "text_layout.h"
-#include "loading_text_and_views.h"
+#include "loading_text.h"
 #include "camera_storage.h"
 
 class c_text_string;

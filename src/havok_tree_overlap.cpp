@@ -12,6 +12,7 @@
 #include "havok_tree_overlap.h"
 #include "havok_tree_commands.h"
 #include "render_visibility_lists.h"
+#include "havok_memory_pools.h"
 #include "havok_default_construction.h"
 
 // The getter for a tree's child collection, c_shape_reference::child in havok_tree_shape.h, has the same

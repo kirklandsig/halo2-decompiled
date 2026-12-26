@@ -1,6 +1,6 @@
 // @flags /O1 /Ob1 /arch:SSE /Gr
 /* Each local player has an action prompt, a message queue and a timed event line. The players share
-   the tutorial, timed message and countdown. This file also dispatches widget events to registered delegates.
+   the tutorial, timed message and countdown.
    Start at hud_draw_player_messages, at the end. */
 
 #include "hud_status.h"
@@ -17,7 +17,6 @@
 #include "unicode_characters.h"
 #include "render_view_records.h"
 #include "map_marker_lists.h"
-#include "screen_widgets.h"
 #include "interface_rectangle.h"
 #include "interface_bitmap_quad.h"
 
@@ -42,27 +41,6 @@
 
 /* The original uses the intrinsic form of pow. */
 #pragma intrinsic(pow)
-
-/* The two kinds of delegate that a widget keeps in its lists. */
-class c_argument_handler
-{
-public:
-	virtual void call(long argument) = 0;
-};
-
-class c_argument_delegate : public c_argument_handler, public s_list_node
-{
-};
-
-class c_event_handler
-{
-public:
-	virtual void call(s_widget_event **event, long *key) = 0;
-};
-
-class c_event_delegate : public c_event_handler, public s_list_node
-{
-};
 
 /* A message of the map. Only one of type 1 can reserve space at a time. */
 struct s_hud_element
@@ -117,27 +95,6 @@ enum
 
 s_hud_state *g_hud_state;
 s_hud_flags *g_hud_visibility_flags;
-
-// Calls each delegate in order with the same argument, such as a focused record or an input event.
-// @retail 0x24c7c1
-void delegate_broadcast_argument(s_list_head *list, long argument)
-{
-	for (s_list_node *link = list->first; link; link = link->next)
-	{
-		static_cast<c_argument_delegate *>(link)->call(argument);
-	}
-}
-
-// Passes the input event and selected list item or button key to each registered delegate.
-// @retail 0x24c7e4
-void delegate_broadcast_widget_activation(void *list_pointer, s_widget_event **event, long *key)
-{
-	s_list_head *list = (s_list_head *)list_pointer;
-	for (s_list_node *link = list->first; link; link = link->next)
-	{
-		static_cast<c_event_delegate *>(link)->call(event, key);
-	}
-}
 
 // Gets the HUD globals tag of the map, or null while there is none.
 // @retail 0x24c80b

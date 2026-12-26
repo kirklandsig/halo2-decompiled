@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 // After a fight, actors can visit an enemy body before checking on fallen allies or regrouping.
-// The joint search in actor_behavior_search_and_retreat.cpp also uses the inspection and grenade triggers here.
+// The joint search in actor_behavior_joint_search.cpp also uses the inspection and grenade triggers here.
 // Start at actor_behavior_postcombat_choose_initial for the first phase and actor_behavior_postcombat_choose for both.
 
 #include "base_definitions.h"
@@ -15,7 +15,7 @@
 #include "actor_path_movement.h"
 #include <string.h>
 #include "actor_behavior_postcombat.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "actor_behavior.h"
 #include "actor_behavior_deploy_weapon.h"
 #include "random_fraction.h"
@@ -26,7 +26,7 @@
 #include "ai_visibility_probes.h"
 #include "ai_clumps.h"
 #include "actor_behavior_command_script.h"
-#include "actor_behavior_flee_projectile.h"
+#include "actor_grenade_preparation.h"
 #include "ai.h"
 #include "unit_animation_control.h"
 

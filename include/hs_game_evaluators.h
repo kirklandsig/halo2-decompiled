@@ -758,9 +758,6 @@ void cutscene_end(void);
 /* Advance a running campaign or start the multiplayer finish countdown. */
 void game_finish(void);
 
-/* Read the first local player's setting. Return false without a controller. */
-bool player_control_is_look_inverted(void);
-
 /* Pause scenario interpolators and resume them later from their saved positions. */
 void interpolators_stop_all(void);
 void interpolators_resume_all(void);
@@ -782,11 +779,6 @@ void __stdcall object_scale_with_children(long object_index, real scale, short t
 
 /* Count named damage markers missing from the object and the children supplied by its variant. */
 short __stdcall damage_count_missing_markers(long object_index, long marker_name);
-
-/* Both lights take pitch and yaw in degrees followed by three color components.
-   The game stores the reverse of the direction given by the angles. */
-void __stdcall scripted_lighting_set_primary_light(real pitch, real yaw, real red, real green, real blue);
-void __stdcall scripted_lighting_set_secondary_light(real pitch, real yaw, real red, real green, real blue);
 
 /* Moving detaches the object and requests the flag's position. Turning applies its facing
    and turns a local player's view with the unit. Either change resets motion. Ignore NONE. */

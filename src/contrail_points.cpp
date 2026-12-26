@@ -19,7 +19,7 @@
 #include "structure_cluster_portals.h"
 #include "object_function_lookup.h"
 #include "data_slot_walk.h"
-#include "game_time_and_random.h"
+#include "random_numbers.h"
 
 #define k_random_fraction_scale (1.f / 65535.f)
 

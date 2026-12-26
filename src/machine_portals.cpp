@@ -1,0 +1,140 @@
+// @flags /O2 /Ob1 /arch:SSE /Gr
+/* The machines that open and close the portals of a level: which machine has which portal, and which portals start
+   closed. */
+
+#include "object_kinds.h"
+#include "base_definitions.h"
+#include "globals.h"
+#include "structure_cluster_portals.h"
+#include "object_iterator.h"
+#include "slot_handler.h"
+#include <string.h>
+#include "machine_portals.h"
+#include "object_datum.h"
+
+void machine_portals_apply_initial_flags(void);
+void machine_portals_assign_references(void);
+
+// Prepares the portals of a new BSP: opens all 512, gives the machines the portals they control, and closes
+// those that start closed.
+// @retail 0x210df0
+void machine_portals_initialize_for_bsp(void)
+{
+	memset(g_machine_portal_open_bits, 0xff, sizeof(*g_machine_portal_open_bits));
+	machine_portals_assign_references();
+	machine_portals_apply_initial_flags();
+}
+
+enum
+{
+	k_portal_starts_closed_flag = 8,
+	k_bsp_specific_mapping_source = 0
+};
+
+// Closes the portals that the BSP marks to start closed.
+// @retail 0x210e20
+void machine_portals_apply_initial_flags(void)
+{
+	s_structure_bsp_tag *structure = g_loaded_level_section;
+	long i;
+
+	for (i = 0; i < structure->portal_count; i++)
+	{
+		if (structure->portals[i].flags & k_portal_starts_closed_flag)
+		{
+			((dword *)g_machine_portal_open_bits)[i >> 5] &= ~(1 << (i & 0x1f));
+		}
+	}
+}
+
+struct s_machine_portal_view
+{
+	byte unknown00[0x1da];
+	short first_portal_reference;
+	short portal_reference_count;
+};
+
+// Clears the portal references on every machine without changing which portals are open.
+// @retail 0x210e80
+void machine_portals_clear_references(void)
+{
+	struct
+	{
+		s_object *object;
+		s_object_table_cursor iterator;
+	} state;
+
+	object_iterator_new(&state.iterator, k_object_machine_flag, 0);
+
+	while ((state.object = object_advance_walk(&state.iterator)) != 0)
+	{
+		s_machine_portal_view *object = (s_machine_portal_view *)OBJECT_DATUM_AT(state.iterator.object_index);
+
+		object->first_portal_reference = NONE;
+		object->portal_reference_count = 0;
+	}
+}
+
+struct s_object_mapping_key
+{
+	long identifier;
+	short origin_bsp_index;
+	byte type;
+	byte source;
+};
+
+/* Each placed machine controls a range of portal references. */
+struct s_object_mapping_entry
+{
+	s_object_mapping_key key;
+	short first_portal_reference;
+	short portal_reference_count;
+};
+
+struct s_mapped_object_view
+{
+	byte unknown000[0xa4];
+	s_object_mapping_key key;
+	byte unknown0ac[0x1da - 0xac];
+	short first_portal_reference;
+	short portal_reference_count;
+};
+
+// Gives each machine the portals that the BSP lists for it. Identifier, type and source must match, and for
+// source 0 the originating BSP must match too.
+// @retail 0x210f00
+void machine_portals_assign_references(void)
+{
+	machine_portals_clear_references();
+	s_machine_portal_references *references = g_loaded_level_section->portal_references;
+	for (long i = 0; i < references->machine_count; i++)
+	{
+		s_object_mapping_entry *entry = &references->machines[i];
+		struct
+		{
+			s_object *object;
+			s_object_table_cursor iterator;
+		} state;
+		object_iterator_new(&state.iterator, k_object_machine_flag, 0);
+		while ((state.object = object_advance_walk(&state.iterator)) != NULL)
+		{
+			s_mapped_object_view *object = (s_mapped_object_view *)OBJECT_DATUM_AT(state.iterator.object_index);
+			s_object_mapping_key const *key = &object->key;
+			bool matches = true;
+			matches &= entry->key.type == key->type;
+			matches &= entry->key.source == key->source;
+			matches &= entry->key.identifier == key->identifier;
+			if (matches)
+			{
+				if (entry->key.source == k_bsp_specific_mapping_source)
+					matches &= entry->key.origin_bsp_index == key->origin_bsp_index;
+				if (matches)
+				{
+					object->first_portal_reference = entry->first_portal_reference;
+					object->portal_reference_count = entry->portal_reference_count;
+					break;
+				}
+			}
+		}
+	}
+}

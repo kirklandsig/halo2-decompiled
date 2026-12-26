@@ -2925,3 +2925,21 @@ bool unit_animation_play_hit_reaction(long unit_index, long type, short side, sh
 done:
 	return result;
 }
+
+// The vocalization queue applies the same interruption rules before starting a queued line.
+enum
+{
+	k_unit_eyes_follow_player_flag = 0x1000000
+};
+
+// Sets whether the unit's eyes follow the first active local player's camera.
+// Tracking requires both eye nodes. An explicit eye target takes precedence in unit_eyes_look_at_target.
+// @retail 0x1130a0
+void unit_eyes_set_follow_player(long unit_index, bool follow_player)
+{
+	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
+	if (follow_player && (unit->first_eye_node_index == NONE || unit->second_eye_node_index == NONE))
+		follow_player = false;
+	dword *flags = &unit->state_flags;
+	follow_player ? (*flags |= k_unit_eyes_follow_player_flag) : (*flags &= ~k_unit_eyes_follow_player_flag);
+}

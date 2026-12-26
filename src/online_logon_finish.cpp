@@ -16,7 +16,7 @@
 #include "bungienet_user_settings.h"
 #include "pending_message_requests.h"
 #include "online_friends.h"
-#include "online_feedback.h"
+#include "online_content.h"
 
 extern s_pending_request g_online_daily_message_request;
 

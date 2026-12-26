@@ -16,7 +16,7 @@
 #ifndef PORT_ONLINE_FULL_HOUSE_TEST_BOOT_H
 #define PORT_ONLINE_FULL_HOUSE_TEST_BOOT_H
 
-#include "game_engine_scoreboard.h"
+#include "player_betrayal_prompt.h"
 
 enum
 {

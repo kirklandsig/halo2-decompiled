@@ -34,12 +34,13 @@
 #include "local_player_lookup.h"
 #include "object_widgets.h"
 #include "object_render_cache.h"
-#include "game_time_and_random.h"
+#include "game_time.h"
+#include "random_numbers.h"
 #include "flexible_surface_calls.h"
 #include "shader_cache.h"
 #include "shader_pass_records.h"
 #include "geometry_materials.h"
-#include "biped_airborne.h"
+#include "particle_tag_interface.h"
 #include "layout_checks.h"
 
 enum

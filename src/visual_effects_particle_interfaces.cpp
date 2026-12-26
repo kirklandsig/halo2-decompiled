@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* The two interfaces through which the particle code reads its tags: one for particles ('prt3'), which are
-   drawn as sprites, and one for particle models ('PRTM'). Start at particle_get_tag_interface in biped_airborne.cpp.
+   drawn as sprites, and one for particle models ('PRTM'). Start at particle_get_tag_interface in particle_tag_interface.cpp.
    It selects the shared interface for the tag's group and points it at the new tag. */
 
 #include "base_definitions.h"

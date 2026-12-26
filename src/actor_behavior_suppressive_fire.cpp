@@ -9,7 +9,7 @@
 #include "game_loop.h"
 #include "actor_behavior_suppressive_fire.h"
 #include "x87_round.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "character_tag_accessors.h"
 #include "simulation_entity_create.h"
 #include "actor_path_movement.h"

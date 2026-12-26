@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr
 /* Random bytes for identifiers of games and sessions. */
 
-#include "transport_and_player_cache.h"
+#include "transport_and_bandwidth.h"
 #include "globals.h"
 #include <xtl.h>
 #include <stdlib.h>

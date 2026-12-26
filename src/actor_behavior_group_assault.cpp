@@ -5,7 +5,7 @@
 #include "actor_behavior_group_assault.h"
 #include "actor_behavior.h"
 #include "ai.h"
-#include "ai_assault_and_references.h"
+#include "ai_assault.h"
 #include "props.h"
 
 short g_actor_assault_and_release_done = NONE;

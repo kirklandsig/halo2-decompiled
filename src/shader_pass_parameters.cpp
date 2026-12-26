@@ -32,6 +32,7 @@
 #include "view_projection_and_weather.h"
 #include "camera_storage.h"
 #include "value_limits.h"
+#include "particle_tag_interface.h"
 
 // A range of a shader table (SHADER_RANGE_FIRST in shader_pass_records.h). Some of the functions below read it
 // through this struct, whose types match the original's code.

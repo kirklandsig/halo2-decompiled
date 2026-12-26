@@ -133,4 +133,9 @@ void __stdcall player_find_interaction_target(long player_index, void *output);
    that limit with the initial search results. */
 void __stdcall player_touch_nearby_items(long player_index);
 
+/* The caller rules out enemies. The player must be in front of the actor and aim within about
+   37 degrees of its head. The heads must be less than one world unit apart and not coincident.
+   Both must be able to replace their primary weapon with the other's. */
+bool __stdcall player_can_trade_weapons(long player_index, long unit_index);
+
 #endif

@@ -1,7 +1,7 @@
 // Checks aim assistance and target tracking for shots at a target beside the crosshair.
 // The mouse and both gamepad modes record the target and time. Only the assisted gamepad shot bends toward it.
 
-#include "../../../src/aim_assist_and_behavior_choice.cpp"
+#include "../../../src/aim_assist.cpp"
 #include "check.h"
 
 s_record_pool *g_object_headers, *g_player_records;

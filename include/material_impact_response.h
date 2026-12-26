@@ -1,5 +1,4 @@
-/* Global materials select sounds and effects for surface contacts and supply damage materials. Scripts also
-   query the first local player's look angle here. */
+/* Global materials select sounds and effects for surface contacts and supply damage materials. */
 
 #ifndef MATERIAL_IMPACT_RESPONSE_H
 #define MATERIAL_IMPACT_RESPONSE_H
@@ -53,9 +52,6 @@ class c_surface_material_index;
 union point3f;
 union vector3f;
 struct s_location;
-
-/* Returns pitch in radians above the horizontal, or zero if the first local player or their unit is absent. */
-real __fastcall player_control_get_look_pitch(void);
 
 /* Both lookups use the material table in the globals tag. The first matching key wins.
    A missing key or an index outside the table gives NULL. */

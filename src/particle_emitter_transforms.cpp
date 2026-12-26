@@ -4,7 +4,7 @@
 #include "base_definitions.h"
 #include "effects.h"
 #include "particle_emitter_transforms.h"
-#include "collision_shape_tests.h"
+#include "particle_emitter_placement.h"
 
 // Move existing emitters in definition order without spawning particles.
 // First person locations keep their transforms relative to the camera.

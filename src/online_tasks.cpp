@@ -3,7 +3,7 @@
    the logon status, reports the user's state and receives notifications. The wait screen gets its titles and
    descriptions here. Start at online_tasks_update, at the end. */
 
-#include "transport_and_player_cache.h"
+#include "transport_and_bandwidth.h"
 #include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
@@ -25,7 +25,7 @@
 #include "transport.h"
 #include "online_logon.h"
 #include "online_logon_finish.h"
-#include "online_feedback.h"
+#include "online_content.h"
 #include "online_friends.h"
 
 enum { k_maximum_online_tasks = 24 };

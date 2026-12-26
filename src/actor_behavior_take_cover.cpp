@@ -24,7 +24,7 @@
 
 #include "actor_behavior_take_cover.h"
 #include "actor_behavior_cover_triggers.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "actor_state_and_controls.h"
 #include "character_tag_accessors.h"
 #include "actor_path_movement.h"

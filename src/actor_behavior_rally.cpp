@@ -16,14 +16,14 @@
 #include "hud_messages.h"
 #include <string.h>
 #include "actor_behavior_rally.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "character_tag_accessors.h"
-#include "multiplayer_score_tracking.h"
+#include "game_difficulty_table.h"
 #include "actor_behavior_squad_area.h"
 #include "random_fraction.h"
 #include "ai.h"
 #include "ai_path_locations.h"
-#include "actor_behavior_flee_projectile.h"
+#include "actor_grenade_preparation.h"
 #include "actor_behavior_retreat_start.h"
 #include "path.h"
 #include "unit_animation_control.h"
@@ -671,3 +671,33 @@ short __stdcall actor_behavior_retreat_wait_choose(long actor_index, short level
 	}
 	return result;
 }
+
+// Chooses a child for the rally group and returns to combat if no child can continue.
+// @retail 0x1a83b0
+short __stdcall actor_behavior_rally_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
+{
+	short result = actor_behavior_choose_prioritized(actor_index, level, candidate_slot);
+
+	if (result == g_actor_behavior_result_none)
+		result = _behavior_combat;
+	return result;
+}
+
+s_slot_child g_actor_behavior_rally_child_table[] =
+{
+	{_behavior_at_rest, 0, NONE, {0}, 0.0f, 0, 0},
+};
+
+// Alert states 2 to 9, on foot or in any seat. The handler gets this mask at startup, as in the original.
+long g_actor_behavior_rally_mask = k_alert_states_2_to_9;
+
+s_slot_handler_1 g_actor_behavior_rally_group =
+{
+	{
+		_behavior_rally, _slot_group, 0, k_initial_decision_stamp, 0,
+		0, actor_behavior_evaluate_finish, slot_start_true, slot_proc_nothing, _behavior_top, {0},
+		0, 0, 0, 0, 0, 0, 0
+	},
+	actor_behavior_rally_choose, (long)NUMBEROF(g_actor_behavior_rally_child_table), g_actor_behavior_rally_child_table
+};
+static c_slot_mask_initializer actor_rally_group_initialize_mask(g_actor_behavior_rally_group.head.mask, g_actor_behavior_rally_mask);

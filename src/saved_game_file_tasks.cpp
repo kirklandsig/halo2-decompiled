@@ -12,7 +12,7 @@
 #include "saved_game_storage.h"
 #include "saved_game_file_names.h"
 #include "string_append.h"
-#include "string_format_and_virtual_memory.h"
+#include "string_format.h"
 #include "input_gamepads.h"
 #include "files.h"
 #include "saved_game_locations.h"

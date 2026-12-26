@@ -45,6 +45,7 @@
 #include <string.h>
 
 #include "biped_lunge_and_ragdoll.h"
+#include "kill_volumes.h"
 #include "unit_object_type.h"
 #include "bipeds.h"
 #include "biped_airborne.h"
@@ -68,8 +69,8 @@
 #include "object_attachment.h"
 #include "impact_damage_events.h"
 #include "havok_scenery_map.h"
-#include "multiplayer_score_tracking.h"
-#include "object_surface_lighting.h"
+#include "game_difficulty_table.h"
+#include "unit_accessors.h"
 #include "havok_contact_queries.h"
 #include "vector_angle_and_perpendicular.h"
 #include "collision_queries.h"
@@ -79,6 +80,7 @@
 #include "actor_path_maneuvers.h"
 #include "vector_basis_and_quaternion.h"
 #include "pathfinding_surfaces.h"
+#include "character_physics_flight.h"
 #include "physics_model_body_groups.h"
 #include "havok_component_insertion.h"
 #include "game_loop.h"
