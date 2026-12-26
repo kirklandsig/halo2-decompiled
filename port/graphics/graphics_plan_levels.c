@@ -449,7 +449,7 @@ void port_pixel_plan_span_lods(struct port_pixel_plan *plan, unsigned band, unsi
 	w->spans++;
 	if (!port_plan_span_levels(plan, band, lanes, planes, columns, row, lods, cube_rho, cube_half))
 	{
-		/* a value that is NaN: pixel by pixel */
+		/* a value that is not a number: pixel by pixel */
 		w->redone++;
 		for (lane = 0; lane < lanes; lane++)
 		{
@@ -499,6 +499,13 @@ static inline __attribute__((always_inline)) float port_size(float a)
 {
 	return __builtin_fabsf(a);
 }
+
+/* Bound the changes in a texture coordinate P/Q over the box, where
+   Q is the plane of 1/w. The change across is (p1 Q - q1 P) / Q^2.
+   Its numerator is independent of the column, so its greatest magnitude
+   is on the top or bottom row. For the change down, use the left and
+   right columns. Q reaches its minimum at a corner. The factor k
+   allows for rounding. */
 
 /* Return 1 if the cube map's squared change in texels stays within the limit (most) both across and
    down throughout the box. For a face coordinate u/a, a is the largest absolute direction component, so
@@ -555,18 +562,11 @@ static int port_cube_near(float const p[4][3], float const q[3], float const x[2
 	return 1;
 }
 
-/* Returns a mask of stages that can use level 0 throughout the box,
+/* Return a mask of stages that can use level 0 throughout the box,
    inclusive of its edges. Either the level makes no difference
    (any_level) or the bound rules out minification. Flat stages use
    bit stage and cube maps use bit stage + PORT_LOD_NEAR_CUBES.
-   A clear bit leaves the decision to the per-pixel calculation.
-
-   The bound is on the changes in a texture coordinate P/Q over the box,
-   where Q is the plane of 1/w. The change across is (p1 Q - q1 P) / Q^2.
-   Its numerator is independent of the column, so its greatest magnitude
-   is on the top or bottom row. For the change down it is on the left or
-   right column. Q reaches its minimum at a corner. The factor k allows
-   for rounding. */
+   A clear bit leaves the decision to the per-pixel calculation. */
 DWORD port_pixel_plan_near(struct port_pixel_plan const *plan, struct port_lod_planes const *planes,
 	long left, long right,
 	long top, long bottom)
