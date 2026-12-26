@@ -2,26 +2,8 @@
 // The default description of a capsule.
 #include <new>
 #include <xmmintrin.h>
+#include "havok_sweep_settings.h"
 #include "havok_capsule_type_defaults.h"
-
-struct s_havok_shape_description
-{
-	long user_value;
-
-	s_havok_shape_description();
-};
-
-struct s_havok_convex_description : s_havok_shape_description
-{
-	s_havok_convex_description();
-};
-
-struct s_havok_radius_description : s_havok_convex_description
-{
-	float radius;
-
-	s_havok_radius_description();
-};
 
 // Defaults use a float radius. s_havok_capsule_values copies its bits as a word.
 struct s_havok_capsule_description : s_havok_radius_description

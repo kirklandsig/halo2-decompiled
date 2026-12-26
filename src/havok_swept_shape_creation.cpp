@@ -17,15 +17,18 @@ public:
 	virtual void *allocate_block(long size, long tag) = 0;
 };
 
-class c_havok_swept_shape
+// This view of c_havok_swept_shape has no virtual functions before placement construction to match the original's code.
+class c_havok_swept_shape_block_view
 {
 public:
 	byte field_0[4];
 	word size_and_flags;
 	byte field_6[0x3a];
-	c_havok_swept_shape(long wrapped_shape, void *owner, real speed_threshold);
-	void havok_swept_shape_set_settings(s_havok_sweep_settings const *settings);
 };
+
+#define HAVOK_SWEPT_SHAPE_CREATION_VIEW c_havok_swept_shape_block_view
+#include "havok_swept_shape.h"
+#undef HAVOK_SWEPT_SHAPE_CREATION_VIEW
 
 // The settings replace the initial threshold of 10 with the requested speed threshold
 // and set the reduction to one quarter of that speed.

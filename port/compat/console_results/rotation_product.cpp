@@ -1,9 +1,9 @@
 // Check the product of two rotations and the effect of a unit rotation on a vector. Compare the four quaternion
 // components and the three spatial components with the console.
+// @with src/havok_quaternion_rotation.cpp
 
 #include "../../../include/base_definitions.h"
 #include "../../../src/havok_quaternion_product.cpp"
-#include "../../../src/havok_quaternion_rotation.cpp"
 #include <string.h>
 #include "check.h"
 

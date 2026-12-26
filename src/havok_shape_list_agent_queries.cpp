@@ -27,26 +27,14 @@ struct s_havok_shape_list_child_side
 	s_havok_shape_list_side const *parent;
 };
 
-struct c_havok_shape_list_stop_collector
+// This view of c_havok_shape_list_stop_collector omits the virtual destructor to match the original's code.
+struct c_havok_shape_list_stop_collector_view
 {
 	long field_0;
 	bool done;
 };
 
-// Slots 1 through 4 test penetrations, find closest points, cast the pair and collect contacts.
-// Slot 5 cleans up the agent and slot 7 updates its filter.
-class c_havok_list_child_agent
-{
-public:
-	virtual void slot_0() {}
-	virtual void query_1(s_havok_shape_list_child_side const *child, long b, long input, c_havok_shape_list_stop_collector *collector) {}
-	virtual void query_2(s_havok_shape_list_child_side const *child, long b, long input, long collector) {}
-	virtual void query_3(s_havok_shape_list_child_side const *child, long b, long input, long collector, long start) {}
-	virtual void query_4(s_havok_shape_list_child_side const *child, long b, long input, long hits) {}
-	virtual void release() {}
-	virtual void slot_6() {}
-	virtual void update(s_havok_shape_list_child_side const *child, struct s_havok_shape_list_other_shape **other, struct s_havok_shape_list_query_input const *context) {}
-};
+CHECK_OFFSET(c_havok_shape_list_stop_collector_view, done, 4);
 
 struct s_havok_shape_list_other_shape
 {
@@ -168,7 +156,7 @@ void c_havok_shape_list_agent::havok_shape_list_agent_penetrations(s_havok_shape
 		child.shape = shape->entries[i].shape;
 		child.key = i;
 		children.data[i]->query_1(&child, other_body, input, collector);
-		if (collector->done)
+		if (((c_havok_shape_list_stop_collector_view *)collector)->done)
 		{
 			break;
 		}

@@ -3,15 +3,9 @@
 // It can start empty or take its values from an existing shape.
 
 #include <new>
+#include "havok_sweep_settings.h"
 #include "havok_paired_shape_export.h"
 #include "havok_paired_shape_description.h"
-
-struct s_havok_shape_description
-{
-	long user_value;
-
-	s_havok_shape_description();
-};
 
 struct c_havok_shape_user_value
 {

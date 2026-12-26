@@ -107,10 +107,17 @@ public:
 	}
 };
 
-/* The wrapper retains the child. Only contact queries set the local displacement. */
-class c_havok_swept_shape : public c_havok_sweep_radius_base
+/* The wrapper retains the child. Only contact queries set the local displacement.
+   Both creation views call the constructors under the same class name to match the original's code. */
+class c_havok_swept_shape : public
+#ifdef HAVOK_SWEPT_SHAPE_CREATION_VIEW
+	HAVOK_SWEPT_SHAPE_CREATION_VIEW
+#else
+	c_havok_sweep_radius_base
+#endif
 {
 public:
+#ifndef HAVOK_SWEPT_SHAPE_CREATION_VIEW
 	REFERENCED_SIZED_DELETE(k_havok_shape_memory_tag)
 
 	virtual ~c_havok_swept_shape();
@@ -192,6 +199,7 @@ public:
 	float reduced_speed_threshold_squared; // (speed_threshold - speed_reduction) squared.
 	c_havok_sweep_radius_base *child;
 	long owner_body; // Zero for shapes made from a description.
+#endif
 
 	/* Applying settings keeps the existing child and radius. */
 	void havok_swept_shape_set_settings(s_havok_sweep_settings const *settings);
@@ -205,9 +213,12 @@ public:
 
 CHECK_SIZE(s_havok_swept_shape_description, 0x14);
 CHECK_OFFSET(s_havok_swept_shape_description, child, 8);
+CHECK_OFFSET(c_havok_swept_shape, size_and_flags, 4);
+#ifndef HAVOK_SWEPT_SHAPE_CREATION_VIEW
 CHECK_OFFSET(c_havok_swept_shape, sweep_offset, 0x10);
 CHECK_OFFSET(c_havok_swept_shape, child, 0x30);
 CHECK_OFFSET(c_havok_swept_shape, owner_body, 0x34);
+#endif
 CHECK_SIZE(c_havok_swept_shape, 0x40);
 
 #endif

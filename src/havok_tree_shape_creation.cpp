@@ -1,14 +1,14 @@
 // @flags /O2 /GL- /GX
 // The tree shape callbacks prepare an empty description or build a shape from a filled one.
 #include <new>
+#include "havok_sweep_settings.h"
 #include "havok_shape_base.h"
 #include "havok_reference.h"
 #include "havok_tree_shape_creation.h"
 
 #include "havok_counted_tree.h"
 
-// The factory uses the allocator on c_havok_tree_shape. The constructor in havok_tree_shape_construct.cpp
-// uses c_shape_reference to retain the same child collection.
+// The constructor in havok_tree_shape_construct.cpp retains the same collection through c_shape_reference.
 class c_havok_tree_child_owner : public c_havok_shape_base
 {
 public:
@@ -24,15 +24,17 @@ public:
 	}
 };
 
-struct c_havok_tree_shape : c_havok_tree_child_owner
+// This view of c_havok_tree_shape uses the factory's allocation base to match the original's code.
+struct c_havok_tree_shape_allocation_view : c_havok_tree_child_owner
 {
 	long handle;
 
 	HAVOK_REFERENCED_NEW(0x22)
-
-	c_havok_tree_shape(s_havok_tree_shape_description const &info);
-	virtual ~c_havok_tree_shape();
 };
+
+#define HAVOK_TREE_SHAPE_CREATION_VIEW c_havok_tree_shape_allocation_view
+#include "havok_tree_shape.h"
+#undef HAVOK_TREE_SHAPE_CREATION_VIEW
 
 // The new shape retains both the child collection and the tree used to query it.
 // @retail 0x2fdff0
@@ -40,20 +42,6 @@ c_havok_tree_shape *__cdecl havok_tree_type_create(s_havok_tree_shape_descriptio
 {
 	return new c_havok_tree_shape(info);
 }
-
-struct s_havok_shape_description
-{
-	long user_value;
-
-	s_havok_shape_description();
-};
-
-struct s_havok_empty_shape_pair : s_havok_shape_description
-{
-	long child;
-
-	s_havok_empty_shape_pair();
-};
 
 struct s_havok_empty_tree_description : s_havok_empty_shape_pair
 {
