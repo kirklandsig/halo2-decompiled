@@ -929,9 +929,9 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
 				else if (friend_game_details.lobby_mode == _party_purpose_own_game)
 					message.load((c_widget *)this, _player_text_custom_game);
 				else if (friend_game_details.lobby_mode == k_unused_party_purpose)
-					message.load((c_widget *)this, _player_text_variant_3);
+					message.load((c_widget *)this, _player_text_unused_party_purpose);
 				else
-					message.load((c_widget *)this, _player_text_variant_other);
+					message.load((c_widget *)this, _player_text_other_party_purpose);
 				show_friend_detail(text, row, message.text);
 			}
 

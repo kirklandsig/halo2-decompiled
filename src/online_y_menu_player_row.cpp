@@ -341,32 +341,32 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 				switch (presence.state)
 				{
 				case _friend_presence_in_menus:
-					suffix.load((c_widget *)list->get_screen(), _player_text_last_state_1);
+					suffix.load((c_widget *)list->get_screen(), _player_text_last_in_menus);
 					unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
 					message.text[k_ui_text_capacity - 1] = 0;
 					break;
 				case _friend_presence_unused_2:
-					suffix.load((c_widget *)list->get_screen(), _player_text_last_state_2);
+					suffix.load((c_widget *)list->get_screen(), _player_text_last_unused_2);
 					unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
 					message.text[k_ui_text_capacity - 1] = 0;
 					break;
 				case _friend_presence_unused_3:
-					suffix.load((c_widget *)list->get_screen(), _player_text_last_state_3);
+					suffix.load((c_widget *)list->get_screen(), _player_text_last_unused_3);
 					unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
 					message.text[k_ui_text_capacity - 1] = 0;
 					break;
 				case _friend_presence_unused_4:
-					suffix.load((c_widget *)list->get_screen(), _player_text_last_state_4);
+					suffix.load((c_widget *)list->get_screen(), _player_text_last_unused_4);
 					unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
 					message.text[k_ui_text_capacity - 1] = 0;
 					break;
 				case _friend_presence_in_campaign:
-					suffix.load((c_widget *)list->get_screen(), _player_text_last_state_5);
+					suffix.load((c_widget *)list->get_screen(), _player_text_last_in_campaign);
 					unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
 					message.text[k_ui_text_capacity - 1] = 0;
 					break;
 				case _friend_presence_in_multiplayer:
-					suffix.load((c_widget *)list->get_screen(), _player_text_last_state_6);
+					suffix.load((c_widget *)list->get_screen(), _player_text_last_in_multiplayer);
 					unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
 					message.text[k_ui_text_capacity - 1] = 0;
 					break;

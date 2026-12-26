@@ -147,8 +147,8 @@ void online_message_entry_from_summary(s_online_message_service_summary *source,
 	entry->title_id = source->title_id;
 	entry->context_low = source->context_low;
 	entry->context_high = source->context_high;
-	entry->sent_time_low = source->sent_time_low;
-	entry->sent_time_high = source->sent_time_high;
+	entry->sent_time.low = source->sent_time.low;
+	entry->sent_time.high = source->sent_time.high;
 	entry->unknown38 = source->unknown2c;
 	entry->unknown3a = source->unknown2e;
 }

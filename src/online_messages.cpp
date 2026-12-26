@@ -68,7 +68,8 @@ bool online_messages_find_from(const XUID *sender, DWORD controller_index, long 
 	for (long i = 0; i < count; i++)
 	{
 		s_online_message_entry *entry = &entries[i];
-		if (*(ULONGLONG *)&entry->sender.low == sender->qwUserID &&
+		// The entry keeps the sender's XUID as three longs.
+		if (((XUID const *)&entry->sender)->qwUserID == sender->qwUserID &&
 			(mode == _selected_player_friend || !TEST_FIELD_BIT(entry->flag_bits.is_friend_request)) &&
 			(mode == _selected_player_clan_member || !TEST_FIELD_BIT(entry->flag_bits.is_clan_invite)) &&
 			(mode != _selected_player_recent && mode != _selected_player_postgame ||
@@ -92,7 +93,7 @@ bool online_messages_has_friend_request_from(const XUID *sender, DWORD controlle
 	online_messages_enumerate(controller_index, entries, &count);
 	for (long i = 0; i < count; i++)
 	{
-		if (*(ULONGLONG *)&entries[i].sender.low == sender->qwUserID &&
+		if (((XUID const *)&entries[i].sender)->qwUserID == sender->qwUserID &&
 			TEST_FIELD_BIT(entries[i].flag_bits.is_friend_request))
 		{
 			found = true;
@@ -341,7 +342,7 @@ void online_message_block_set_property(s_online_message_block *block, long prope
 		XOnlineMessageSetProperty((XONLINE_MSG_HANDLE)block->outgoing_message, (WORD)tag, size, contents, 0);
 }
 
-/* loop_free and user_interface_memory_pool_return_block, written out here as the original inlines them */
+/* Gives a block back to its allocator. This is loop_free, written out here as the original inlines it. */
 static inline void loop_free_inline(s_loop_allocator *loop, void **pointer)
 {
 	s_loop_block *block = (s_loop_block *)*pointer - 1;
@@ -365,6 +366,7 @@ static inline void loop_free_inline(s_loop_allocator *loop, void **pointer)
 	}
 }
 
+/* Gives a block back to the user interface's heap. This is user_interface_memory_pool_return_block, written out too. */
 static inline void user_interface_free_inline(void *pointer)
 {
 	loop_free_inline(g_ui_heap, &pointer);
@@ -379,19 +381,21 @@ void online_message_block_free(s_online_message_block *block)
 	user_interface_free_inline(block);
 }
 
-/* clan_identity_cache_clear and online_task_screen_finish, written out here as the original inlines them */
+/* Forgets the cached clan details. This is clan_identity_cache_clear, written out here as the original inlines it. */
 static inline void local_clan_clear(void)
 {
 	g_online_player_data.local_clan.valid = false;
 	memset(&g_online_player_data.local_clan.info, 0, sizeof(g_online_player_data.local_clan.info));
 }
 
+/* Ends the wait screen. This is online_task_screen_finish, written out too. */
 static inline void online_task_screen_finish_inline(c_online_task_screen *screen)
 {
 	screen->poll_task = 0;
 	online_task_screen_dispose_task(screen);
 }
 
+/* the four controller slots with their whole record, of which this file reads the clan */
 static inline s_player_slot_view *message_player_slots(void)
 {
 	return (s_player_slot_view *)g_player_slots;
@@ -482,9 +486,8 @@ void online_message_block_create(s_online_message_block *block, long controller_
 	}
 }
 
-/* Game invitations carry the live party's listing ID. These helpers look it up for the message property. The send
-   itself calls network_session_interface_get_listing_id. Written this way to match the original's code. Optimization
-   is off for this one function to match the original's code. */
+/* Gives the listing ID of a session, or null unless the session is live and listed. This stands apart from the next
+   function, with optimization switched off, to match the original's code. */
 #pragma optimize("g", off)
 PRIVATE __forceinline s_session_id *online_message_get_session_id(c_network_game_session *session, long session_state)
 {
@@ -499,6 +502,8 @@ PRIVATE __forceinline s_session_id *online_message_get_session_id(c_network_game
 }
 #pragma optimize("", on)
 
+/* Gives the listing ID of the party session for the message property of a game invitation, or null. The send itself
+   calls network_session_interface_get_listing_id. */
 PRIVATE __forceinline s_session_id *online_message_get_current_session_id(void)
 {
 	s_session_id *session_id = 0;
@@ -568,7 +573,8 @@ void online_message_block_set_properties(s_online_message_block *block, long con
 		block->send_state = _online_message_has_properties;
 }
 
-// Sends the message as a friend request, to a user id or, without one, to a gamertag.
+// Starts sending the message as a friend request, to a user id or, without one, to a gamertag. Returns the service's
+// result and leaves the task's index in the block, or NONE there if no task started.
 // @retail 0x8f6e0
 HRESULT online_message_block_send_friend_request(const XUID *xuid, s_online_message_block *block, long controller_index,
 	const char *gamertag)
@@ -610,7 +616,7 @@ HRESULT online_message_block_send_friend_request(const XUID *xuid, s_online_mess
 	return result;
 }
 
-// Sends the message as an invitation to the user's own clan, to a user id or, without one, to a gamertag.
+// Starts sending the message as an invitation to the user's own clan, to a user id or, without one, to a gamertag.
 // Fails if the user has no clan.
 // @retail 0x8f500
 HRESULT online_message_block_send_team_recruit(s_online_message_block *block, long controller_index, const XUID *xuid,
@@ -668,7 +674,7 @@ done:
 	return result;
 }
 
-// Sends the message as an invitation to the game session, to one or more users.
+// Starts sending the message as an invitation to the game session, to one or more users.
 // @retail 0x8f7e0
 HRESULT online_message_block_send_game_invite(long controller_index, s_session_id *session_id,
 	s_online_message_block *block, const XUID *recipients, long recipient_count)
@@ -697,7 +703,7 @@ HRESULT online_message_block_send_game_invite(long controller_index, s_session_i
 	return E_FAIL;
 }
 
-// Starts a task to send a plain message to one or more users. Advances it before the wait screen opens.
+// Starts sending a plain message to one or more users. Advances the task once before the wait screen opens.
 // @retail 0x8f8b0
 HRESULT online_message_block_send_message(long controller_index, s_online_message_block *block, const XUID *recipients,
 	long recipient_count)
@@ -725,8 +731,8 @@ HRESULT online_message_block_send_message(long controller_index, s_online_messag
 	return result;
 }
 
-// The wait screen polls the send task here and frees the draft when the wait ends.
-// A clan invitation invalidates the cached clan details even if the send fails.
+// Follows the send task for the wait screen. When the task ends, frees the draft, closes the screen and shows a
+// dialog if the send failed. A clan invitation invalidates the cached clan details even if the send fails.
 // @retail 0x8f960
 void __stdcall online_message_block_send_finished(c_online_task_screen *screen)
 {
@@ -756,7 +762,8 @@ void __stdcall online_message_block_send_finished(c_online_task_screen *screen)
 		dialog_ok_show(_window_channel_dialog, error, k_window_channel_shared_window, screen->user_flags, 0, 0);
 }
 
-// Start the appropriate delivery task. If it starts, the wait screen takes ownership of the draft.
+// Starts the task that delivers the draft, by its e_online_message_kind. If it starts, the wait screen takes
+// ownership of the draft. Otherwise a dialog shows the error.
 // @retail 0x8f2c0
 void online_message_block_send(s_online_message_block *block, long controller_index, const XUID *recipients,
 	const char *gamertag, long recipient_count)

@@ -32,7 +32,7 @@ struct s_search_session
 };
 CHECK_SIZE(s_search_session, 0x44);
 
-/* Returns true for the first result of a completed lookup while connected. Missing or unreadable
+/* Copies the first session that a completed lookup found and returns true, while connected. Missing or unreadable
    properties stay zero. Returns false without changing result if no session is available. */
 bool __fastcall online_match_get_found_session(long task_index, s_online_match_session_info *result);
 
@@ -40,29 +40,30 @@ bool __fastcall online_match_get_found_session(long task_index, s_online_match_s
    unknown session, so the host can discard the listing immediately. */
 long __fastcall online_match_session_delete(s_online_match_session_info const *session, bool *unavailable);
 
-/* During an active search, marks the first measured result matching the session ID in the host's
-   reply as seen and drops it as a candidate. If it was unseen, saves its listing ID for later
-   queries unless already recorded or the seen list is full. */
+/* Keeps the search from choosing a session again. During an active search, marks the first measured result matching
+   the session ID in the host's reply as seen and drops it as a candidate. If it was unseen, saves its listing ID for
+   later queries unless already recorded or the seen list is full. */
 void __fastcall session_search_mark_session(s_session_search *search, s_search_session const *session);
 
-/* Reports the current and last search steps, valid sessions and their public players. */
+/* Reports the current and last search steps and counts the valid sessions and their public players, including
+   sessions that the search has seen already. An inactive search leaves all four outputs unchanged. */
 void __fastcall session_search_get_progress(
 	s_session_search *search, long *step, long *last_step, long *session_count, long *player_count);
 
-/* Returns true for the first measured candidate meeting the minimum score. Waits for all candidates
-   or, after the partial results delay, a quarter rounded down. A null session tests readiness only. */
+/* Chooses the session to join and returns true, once a measured candidate meets the minimum score. Waits for all
+   candidates or, after the partial results delay, a quarter rounded down. A null session tests readiness only. */
 bool __fastcall session_search_select(s_session_search *search, s_search_session *session);
 
-/* Requires a valid playlist slot. Starts with the party's levels within the playlist limits.
-   Both rates are the party's best host bandwidths in bits per second. language is an e_language.
-   Pass the party's shared team identity if it has one. Returns the active flag, which stays set on
-   query failure and stays unchanged on allocation failure. */
+/* Starts a search with the party's levels within the playlist limits. hopper_index is a valid playlist slot, and
+   both probe handles of the search record are NONE before the call. Both rates are the party's best host
+   bandwidths in bits per second. language is an e_language. Pass the party's shared team identity if it has one.
+   Returns the active flag, which stays set on query failure and stays unchanged on allocation failure. */
 bool __fastcall session_search_start(
 	s_session_search *search, long hopper_index, long party_size, long average_level, long maximum_level,
 	long minimum_level, long downstream_bandwidth, long upstream_bandwidth,
 	s_search_team_identity const *team_identity, long language);
 
-/* For an active search, collects and scores replies before probing more hosts or widening the search. */
+/* Runs one step of an active search: collects and scores replies before probing more hosts or widening the search. */
 void __fastcall session_search_update(s_session_search *search);
 
 #endif

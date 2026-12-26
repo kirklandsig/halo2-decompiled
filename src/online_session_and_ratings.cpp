@@ -1,8 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* The host advertises party and match sessions and answers probes from other machines.
-   Online rounds report game results to the leaderboards. Matchmaking keeps local copies of hopper
-   statistics and player settings. Start at c_session_listing::update, matchmaking_statistics_update
-   and online_round_update. */
+/* The host advertises party and match sessions and answers probes, with which other machines measure the connection
+   and ask for a description of the session. Online rounds work out how the ratings of players or clans change and
+   report the results to the leaderboards. Matchmaking keeps local copies of player settings and of the statistics for
+   each hopper, as the code calls a matchmaking playlist.
+   Start at c_session_listing::update for the listings, online_round_update for registering and reporting a round,
+   online_round_build_statistics for the ratings and matchmaking_statistics_update for the local copies. */
 
 #include "transport_and_bandwidth.h"
 #include <stddef.h>
@@ -50,7 +52,8 @@ enum
 	k_listing_deletion_retry_interval = 3000
 };
 
-// Starts without a listing. owner points to the session owner, and key_index is an e_session_key_index.
+// Sets up a listing record that has nothing listed yet. owner points to the session owner, and key_index is an
+// e_session_key_index.
 // @retail 0x72db0
 void c_session_listing::initialize(long owner, long key_index)
 {
@@ -93,8 +96,8 @@ long c_session_listing::get_update_interval()
 	return k_listing_update_interval;
 }
 
-// The party can be listed when signed in, by the host of a session that is not only for this machine.
-// The unused copy of the state matches the original's code.
+// Tells whether the party should be listed: this machine is signed in and hosts a session that is not only for
+// itself. The unused copy of the state matches the original's code.
 // @retail 0x73820
 bool c_session_listing::should_advertise()
 {
@@ -122,7 +125,8 @@ bool c_session_listing::should_advertise()
 	return result;
 }
 
-// Advertises free places and a bit for each party size that fits, without a hopper or levels.
+// Gets the properties to list for a party: the free places and a bit for each party size that fits, without a hopper
+// or levels.
 // A live session has a player limit of its own.
 // @retail 0x73860
 void c_session_listing::fill_properties(s_session_listing_properties *out)
@@ -246,6 +250,7 @@ void c_session_listing::close_tasks()
 
 bool transport_security_register_key(long index, long local, bool host, const XNKID *kid, const XNKEY *key);
 
+/* a session ID as one 64-bit number */
 struct s_session_id_bits
 {
 	unsigned __int64 session_id : 64;
@@ -293,9 +298,9 @@ void session_listing_store_id(c_session_listing *listing)
 	}
 }
 
-// Gets the points won from or lost to one opponent. A standing of NONE is behind all others, and equal
-// standings give 0. The points depend on the difference in level, and a percentage and an adjustment on the
-// player's own level.
+// Gets the points won from or lost to one opponent. A standing is a place in the results, 0 for the first. NONE is
+// behind all others, and equal standings give 0. The points depend on the difference in level, and a percentage and
+// an adjustment on the player's own level.
 // @retail 0x746b0
 long matchmaking_rating_change_against(long player_standing, long opponent_standing, long player_level,
 	long opponent_level)
@@ -340,8 +345,8 @@ bool __stdcall matchmaking_hopper_find_by_identifier(dword identifier, long *ind
 	return result;
 }
 
-// During matchmaking, the signed-in host can list a match if it also hosts the party, the party is
-// gathering players and the match's player limit fits the hopper's capacity.
+// Tells whether the match should be listed. During matchmaking, the signed-in host can list it if it also hosts the
+// party, the party is gathering players and the match's player limit fits the hopper's capacity.
 // @retail 0x73360
 bool c_match_listing::should_advertise()
 {
@@ -379,15 +384,16 @@ struct s_match_rating_entry
 	byte identity[12];                   /* an XUID */
 };
 
+/* The results from s_game_results::valid on, as far as the teams' ratings need them. */
 struct s_match_rating_collection
 {
-	byte unknown00[0xdc4];
+	byte results_before_teams[0xdc4];
 	s_match_rating_entry teams[MAXIMUM_PLAYERS_PER_SESSION];
 };
 
-// Averages the points won or lost against other active teams with known skill levels.
-// First limits the change to keep the rating in 0 through k_maximum_rating_points, then applies the configured
-// minimum and maximum changes.
+// Gets the change of a team's rating: the average of the points won from or lost to the other active teams with known
+// skill levels. First limits the change to keep the rating in 0 through k_maximum_rating_points, then applies the
+// configured minimum and maximum changes.
 // @retail 0x74720
 long __stdcall matchmaking_rating_team_change(const s_match_rating_collection *collection, long selected)
 {
@@ -486,16 +492,17 @@ struct s_match_player_rating_collection
 	s_match_player_rating_entry players[MAXIMUM_PLAYERS_PER_SESSION];
 	s_match_rating_entry teams[MAXIMUM_PLAYERS_PER_SESSION];
 	s_rating_counters_player player_counters[MAXIMUM_PLAYERS_PER_SESSION];
-	byte unknown45e4[0x49e4 - 0x45e4];
+	byte player_pair_counters[0x49e4 - 0x45e4];  /* s_game_results_counters::pairs, not used for ratings */
 	s_rating_counters_team team_counters[MAXIMUM_PLAYERS_PER_SESSION];
 };
 
 CHECK_OFFSET(s_match_player_rating_collection, players, 0x384);
 CHECK_OFFSET(s_match_player_rating_collection, teams, offsetof(s_match_rating_collection, teams));
 
-/* Averages points against active non-guest opponents on other teams in the same hopper with known
-   levels. Team games use the teams' standings. The change first keeps the rating in 0 through k_maximum_rating_points,
-   then the configured limits apply to the change itself. */
+/* Gets the change of a player's rating: the average of the points won from or lost to the active non-guest
+   opponents on other teams in the same hopper with known levels. Team games use the teams' standings. The change
+   first keeps the rating in 0 through k_maximum_rating_points, then the configured limits apply to the change
+   itself. */
 // @retail 0x74800
 long __stdcall matchmaking_rating_player_change(const s_match_player_rating_collection *collection, long selected)
 {
@@ -545,8 +552,8 @@ long __stdcall matchmaking_rating_player_change(const s_match_player_rating_coll
 		(total > g_network_configuration.maximum_rating_change ? g_network_configuration.maximum_rating_change : total);
 }
 
-// Ends an active round and closes its registration or report task. online_round_get_status
-// turns the stored reason into a status.
+// Ends an active round for an e_online_round_end_reason and closes its registration or report task.
+// online_round_get_status turns the stored reason into a status.
 // @retail 0x73dc0
 void online_round_end(long reason)
 {
@@ -665,8 +672,9 @@ void online_round_begin(const s_session_id *session_id, const s_session_id *roun
 	}
 }
 
-// Sends the first update immediately, as well as changes to the party size mask or level bounds.
-// Other changes wait for the update interval. Even a failed start counts as an update.
+// Sends the session's present properties to its online listing if they have changed. The first update and changes to
+// the party size mask or level bounds go out immediately. Other changes wait for the update interval. Even a failed
+// start counts as an update.
 // @retail 0x73100
 void session_listing_update_properties(c_session_listing *listing)
 {
@@ -748,6 +756,7 @@ void session_listing_update_delete(c_session_listing *listing)
 	}
 }
 
+/* One value of an e_hopper_statistic. */
 struct s_hopper_statistic
 {
 	bool valid;
@@ -765,6 +774,7 @@ enum e_hopper_statistics_state
 	_hopper_statistics_being_read_again
 };
 
+/* The statistics of one user or team in one hopper. */
 struct s_hopper_statistics
 {
 	long state;                            /* an e_hopper_statistics_state */
@@ -1048,6 +1058,7 @@ struct s_statistics_report
 	(offsetof(s_statistics_report, operations) + MAXIMUM_PLAYERS_PER_SESSION * k_leaderboards_per_hopper * \
 		k_report_operation_count * sizeof(XONLINE_STAT_PROC))
 
+/* Fills in one statistic of a report, a 32-bit value. */
 static inline void report_statistic_set(XONLINE_STAT *stat, word id, long value)
 {
 	stat->wID = id;
@@ -1055,6 +1066,8 @@ static inline void report_statistic_set(XONLINE_STAT *stat, word id, long value)
 	stat->lValue = value;
 }
 
+/* Fills in a condition: whether the leaderboard's entry for this player or clan exists, or how it compares with
+   stat. */
 static inline void report_condition_set(XONLINE_STAT_PROC *procedure, const XUID *xuid,
 	dword leaderboard, byte comparison, const XONLINE_STAT *stat)
 {
@@ -1065,6 +1078,7 @@ static inline void report_condition_set(XONLINE_STAT_PROC *procedure, const XUID
 	procedure->Conditional.StatToCompare = *stat;
 }
 
+/* Fills in an update of the leaderboard's entry. It takes effect only if the condition with that index holds. */
 static inline void report_update_set(XONLINE_STAT_PROC *procedure, word procedure_id, const XUID *xuid,
 	dword leaderboard, dword conditional_index, dword stat_count, XONLINE_STAT *stats)
 {
@@ -1079,9 +1093,11 @@ static inline void report_update_set(XONLINE_STAT_PROC *procedure, word procedur
 /* The ID that the service has for an e_hopper_statistic. */
 #define STATISTIC_ID(statistic) ((statistic) + 1)
 
-// Adds the steps that report one player or team on each of the leaderboards. Without an entry, one is created
-// with the change of the rating as the rating, and with first_level. An existing entry gets the level, raises
-// its highest level, and adds the changes.
+// Adds the steps that report one player or team on each of the leaderboards. Without an entry, one is created with
+// the change of the rating as the rating, and with first_level as its level and highest level. An existing entry gets
+// the level, raises its highest level, and adds the changes. The two levels come from the same rating:
+// first_level counts no previous level, while level can keep the previous one after a small loss
+// (matchmaking_rating_get_level).
 // @retail 0x73e00
 void online_statistics_report_add_entry(long first_level, s_statistics_report *report, const XUID *xuid,
 	long rating_change,
@@ -1205,7 +1221,7 @@ void c_session_listing::update()
 	session_listing_update_probe_reply(this);
 }
 
-/* A field of an s_matchmaking_ratings that is kept as an array of longs. */
+/* Reads a field of an s_matchmaking_ratings that is kept as an array of longs. */
 #define RATINGS_LONG(ratings, field) ((ratings)[offsetof(s_matchmaking_ratings, field) / sizeof(long)])
 
 #pragma inline_depth(0)
@@ -1286,6 +1302,7 @@ void matchmaking_session_build_description(c_session_listing *listing, s_session
 			output->group_count = group_count;
 			if (group_count > 0)
 			{
+				// A clan's ID, copied as three words.
 				struct s_group_identity { dword words[3]; };
 				for (long i = 0; i < group_count; i++)
 					((s_group_identity *)(bytes + offsetof(s_session_description_payload, identities)))[i] =
@@ -1385,8 +1402,10 @@ struct s_rating_summary
 #define RATED_PLAYER_USER_FLAGS(player) (*(const dword *)RATED_PLAYER_FIELD(player, xuid_flags))
 #define RESULTS_FIELD(results, field) ((byte *)(results) + (long)offsetof(s_match_player_rating_collection, field))
 
-// Builds the round's leaderboard updates for eligible teams in clan matches and individual players elsewhere.
-// Only player reports update the local values immediately. Both paths mark all known entries for this hopper stale.
+// Works out the new ratings of a finished round and fills report with the leaderboard updates, for eligible teams in
+// clan matches and for individual players elsewhere. Only player reports change this console's copy of the values at
+// once. Both paths then mark all known entries for this hopper stale, and matchmaking_statistics_get_value gives none
+// of them until they have been read again.
 // @retail 0x741f0
 void __stdcall online_round_build_statistics(s_match_player_rating_collection *collection, s_statistics_report *report)
 {
@@ -1459,6 +1478,7 @@ void __stdcall online_round_build_statistics(s_match_player_rating_collection *c
 				const char *identity_string = player_identity_to_string((const byte *)identity);
 				strncpy(summary.identity, identity_string, sizeof(summary.identity));
 				summary.identity[sizeof(summary.identity) - 1] = 0;
+				// The name in ASCII, the codes up to 127. Any other character becomes a question mark.
 				const word *source = (const word *)RATED_PLAYER_FIELD(player, properties.name);
 				char *destination = summary.name;
 				long remaining = sizeof(summary.name);
@@ -1551,7 +1571,8 @@ bool online_stats_read_result(long task_index, XONLINE_STAT_SPEC *specs, word co
 	word extra_size);
 long online_stats_write(XONLINE_STAT_SPEC const *specs, word count);
 
-/* The first of the two declarations decides that the original compiler puts this one in line. */
+/* Gives the time on the network clock in milliseconds. The first of the two declarations decides that the original
+   compiler puts this one in line. */
 static __forceinline long query_time_now();
 
 static inline long query_time_now()
@@ -1559,7 +1580,7 @@ static inline long query_time_now()
 	return g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 }
 
-/* the same as network_clock_now and network_clock_elapsed. The original has them here once more. */
+/* Gives the time on the network clock, as network_clock_now does. The original has it here once more. */
 static inline long query_time_get(void)
 {
 	if (g_network_time_is_fixed)
@@ -1567,12 +1588,13 @@ static inline long query_time_get(void)
 	return GetTickCount();
 }
 
+/* Gives the milliseconds since a time on that clock, as network_clock_elapsed does. */
 static inline long query_time_since(long time)
 {
 	return query_time_get() - time;
 }
 
-/* the identifier of a hopper, or NONE without one */
+/* Gives the identifier of a hopper, or NONE without one. */
 static inline long hopper_get_identifier(const s_matchmaking_hopper *hopper)
 {
 	long result = NONE;
@@ -1581,7 +1603,7 @@ static inline long hopper_get_identifier(const s_matchmaking_hopper *hopper)
 	return result;
 }
 
-/* A failed read puts both initial requests and requests for fresh values back in the queue. */
+/* Puts what a failed read asked for back in the queue, both first requests and requests for fresh values. */
 static __forceinline void statistics_read_put_back()
 {
 	for (long local_user_index = 0; local_user_index < k_maximum_statistics_users; local_user_index++)
@@ -1993,7 +2015,9 @@ long online_round_extend(XNKID const *session_id, ULONGLONG const *round_key, wo
 
 /* Follows the online round while signed in: polls the register and report tasks, and extends a registered
    round each time a third of its registration time has passed. A registered round that should end early
-   is reported empty. */
+   is reported empty. An extension that does not start is tried again on the next update. If the service answers that
+   extensions are unavailable, the round stays registered and waits for another third. Any other failure of an extension
+   ends the round. */
 // @retail 0x755d0
 void online_round_update(void)
 {
@@ -2061,6 +2085,7 @@ void online_round_update(void)
 			long task = ONLINE_ROUND->extend_task;
 			if (task == NONE)
 			{
+				// The registration time is in seconds, and the clock counts milliseconds.
 				long interval = g_network_configuration.round_registration_time * 1000 / 3;
 				long last = ONLINE_ROUND->extend_time;
 				if (query_time_now() - last >= interval)
