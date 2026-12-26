@@ -87,7 +87,7 @@ struct s_player_update
 {
 	byte waypoint_action;
 	byte unknown01[3];
-	long respawn_ticks;
+	long death_marker_duration_ticks;
 	point3f death_position;
 	union
 	{
@@ -489,9 +489,9 @@ bool c_game_engine::apply_player_update(short player_slot, dword mask, long stat
 		// Restart the death marker even when the host repeats the same position.
 		if (mask & k_player_update_death_marker_flag)
 		{
-			player->respawn_ticks = update->respawn_ticks;
-			g_multiplayer_match_state->players[slot].death_marker_duration_ticks = (word)update->respawn_ticks;
-			g_multiplayer_match_state->players[slot].death_marker_remaining_ticks = (word)update->respawn_ticks;
+			player->respawn_ticks = update->death_marker_duration_ticks;
+			g_multiplayer_match_state->players[slot].death_marker_duration_ticks = (word)update->death_marker_duration_ticks;
+			g_multiplayer_match_state->players[slot].death_marker_remaining_ticks = (word)update->death_marker_duration_ticks;
 			g_multiplayer_match_state->players[slot].death_position = update->death_position;
 			if (fabs(g_multiplayer_match_state->players[slot].death_position.x - g_game_engine_invalid_death_position.x) <
 					k_death_position_epsilon &&

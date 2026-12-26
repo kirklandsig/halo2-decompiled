@@ -110,7 +110,7 @@ short __stdcall actor_behavior_evaluate_continue(long actor_index, s_slot *slot,
 	return g_actor_behavior_result_continue;
 }
 
-s_slot_handler_2 g_actor_behavior_squad_area =
+s_slot_action_handler g_actor_behavior_squad_area =
 {
 	{
 		_behavior_squad_area, _slot_with_callbacks, k_any_alert_on_foot_or_driver_mask, k_initial_decision_stamp, 0,

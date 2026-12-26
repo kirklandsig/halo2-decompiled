@@ -5,9 +5,9 @@
 #define ACTOR_BEHAVIOR_VEHICLE_MELEE_H
 
 struct s_slot;
-struct s_slot_handler_2;
+struct s_slot_action_handler;
 
-extern s_slot_handler_2 g_actor_behavior_vehicle_melee;
+extern s_slot_action_handler g_actor_behavior_vehicle_melee;
 
 /* Records the current tick for the cooldown shared with ordinary melee attacks. */
 void __stdcall actor_behavior_melee_stop(long actor_index, s_slot *slot);

@@ -451,7 +451,7 @@ void actor_behavior_tables_initialize(void)
 			lists[g_actor_behavior_overrides_table[behavior_class].lists[override_index].type] = &g_actor_behavior_overrides_table[behavior_class].lists[override_index];
 		for (type = 0; type < k_slot_type_count; type++)
 		{
-			s_slot_handler_1 *handler = (s_slot_handler_1 *)g_actor_behavior_handler_table[type];
+			s_slot_group_handler *handler = (s_slot_group_handler *)g_actor_behavior_handler_table[type];
 
 			if (handler && handler->head.kind == _behavior_handler_group)
 			{
@@ -555,7 +555,7 @@ void actor_behavior_get_child_priority(long owner_index, s_action_request *reque
 	// A trigger proposes another behavior at high priority.
 	if (handler->kind == _behavior_handler_trigger)
 	{
-		short result = ((s_slot_handler_0 *)handler)->query(owner_index, argument);
+		short result = ((s_slot_trigger_handler *)handler)->query(owner_index, argument);
 
 		if (ACTION_ID_VALID(result) && ACTION_HANDLER_ENABLED(result))
 		{
@@ -622,7 +622,7 @@ void actor_behavior_get_allowed_types(long owner_index, s_flag_bits *result)
 	if (owner->vehicle_index != NONE && !owner->is_in_boarding_seat)
 	{
 		s_behavior_object *object = OBJECT_HEADER(owner->vehicle_index)->object;
-		s_tag_element *element = actor_get_character_vehicle_entry(owner_index, object->definition_index);
+		s_character_vehicle_entry *element = actor_get_character_vehicle_entry(owner_index, object->definition_index);
 
 		if (element && element->tag_index != NONE)
 		{
@@ -716,7 +716,7 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 		else if (handler->kind == _behavior_handler_action)
 		{
 			// Skip a refused action for the rest of this decision.
-			t_slot_start decision_check = ((s_slot_handler_2 *)handler)->on_decision;
+			t_slot_start decision_check = ((s_slot_action_handler *)handler)->on_decision;
 
 			if (!decision_check || decision_check(actor_index, current))
 			{
@@ -734,7 +734,7 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 			// A group can keep its child or choose another.
 			s_slot candidate_slot;
 			memset(&candidate_slot, 0, sizeof(candidate_slot));
-			short choice = ((short (__stdcall *)(long, short, s_slot *))((s_slot_handler_1 *)handler)->choose)(actor_index, level, &candidate_slot);
+			short choice = ((short (__stdcall *)(long, short, s_slot *))((s_slot_group_handler *)handler)->choose)(actor_index, level, &candidate_slot);
 
 			if (choice == g_actor_behavior_result_none)
 			{

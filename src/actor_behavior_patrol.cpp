@@ -95,7 +95,7 @@ void __stdcall actor_behavior_patrol_set_pace(long actor_index, s_slot *slot)
 		actor->speed_scale = k_patrol_vehicle_speed_scale;
 }
 
-s_slot_handler_2 g_actor_behavior_patrol =
+s_slot_action_handler g_actor_behavior_patrol =
 {
 	{
 		_behavior_patrol_route, _slot_with_callbacks, k_any_alert_on_foot_or_driver_mask, k_initial_decision_stamp, 0,

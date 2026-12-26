@@ -4,8 +4,8 @@
 #ifndef ACTOR_BEHAVIOR_RELEASE_CREATURE_H
 #define ACTOR_BEHAVIOR_RELEASE_CREATURE_H
 
-struct s_slot_handler_2;
+struct s_slot_action_handler;
 
-extern s_slot_handler_2 g_actor_behavior_release_creature;
+extern s_slot_action_handler g_actor_behavior_release_creature;
 
 #endif

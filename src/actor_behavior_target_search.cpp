@@ -244,7 +244,7 @@ s_slot_child g_actor_behavior_search_child_table[] =
 
 long g_actor_behavior_search_mask = k_target_search_states;
 
-s_slot_handler_1 g_actor_behavior_target_search =
+s_slot_group_handler g_actor_behavior_target_search =
 {
 	{
 		_behavior_target_search, _slot_group, 0, k_initial_decision_stamp, 0,
@@ -259,7 +259,7 @@ static c_slot_mask_initializer actor_target_search_initialize_mask(g_actor_behav
 
 long g_actor_behavior_after_search_mask = k_after_search_states;
 
-s_slot_handler_2 g_actor_behavior_after_search =
+s_slot_action_handler g_actor_behavior_after_search =
 {
 	{
 		_behavior_after_search, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
@@ -413,7 +413,7 @@ done:
 	return g_actor_behavior_result_none;
 }
 
-s_slot_handler_0 g_actor_behavior_request_support =
+s_slot_trigger_handler g_actor_behavior_request_support =
 {
 	_behavior_request_support, _slot_trigger, k_any_alert_on_foot_mask, k_initial_decision_stamp, 0,
 	actor_behavior_request_support_trigger

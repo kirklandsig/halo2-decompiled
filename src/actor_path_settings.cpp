@@ -130,7 +130,7 @@ done:
 	// Drivers use only the vehicle's ignore priority and the lowest jump class.
 	if (actor->is_driver)
 	{
-		s_tag_element *vehicle = actor_get_character_vehicle_entry(actor_index, object_get(actor->vehicle_index)->tag_index);
+		s_character_vehicle_entry *vehicle = actor_get_character_vehicle_entry(actor_index, object_get(actor->vehicle_index)->tag_index);
 
 		if (vehicle)
 		{

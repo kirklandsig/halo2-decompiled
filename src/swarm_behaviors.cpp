@@ -76,7 +76,7 @@ short __stdcall actor_behavior_swarm_choose(long actor_index, short level, t_slo
 // copies the mask in at startup, to match the original.
 long g_actor_behavior_swarm_scatter_mask = k_swarm_behavior_state_mask;
 
-s_slot_handler_2 g_actor_behavior_swarm_scatter =
+s_slot_action_handler g_actor_behavior_swarm_scatter =
 {
 	{
 		_behavior_swarm_scatter, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
@@ -90,7 +90,7 @@ static c_slot_mask_initializer swarm_scatter_initialize_mask(
 
 long g_actor_behavior_swarm_attack_mask = k_swarm_behavior_state_mask;
 
-s_slot_handler_2 g_actor_behavior_swarm_attack =
+s_slot_action_handler g_actor_behavior_swarm_attack =
 {
 	{
 		_behavior_swarm_attack, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
@@ -104,7 +104,7 @@ static c_slot_mask_initializer swarm_attack_initialize_mask(
 
 long g_actor_behavior_swarm_hold_distance_mask = k_swarm_behavior_state_mask;
 
-s_slot_handler_2 g_actor_behavior_swarm_hold_distance =
+s_slot_action_handler g_actor_behavior_swarm_hold_distance =
 {
 	{
 		_behavior_swarm_hold_distance, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
@@ -118,7 +118,7 @@ static c_slot_mask_initializer swarm_hold_distance_initialize_mask(
 
 long g_actor_behavior_swarm_claim_body_mask = k_swarm_behavior_state_mask;
 
-s_slot_handler_0 g_actor_behavior_swarm_claim_body =
+s_slot_trigger_handler g_actor_behavior_swarm_claim_body =
 {
 	_behavior_swarm_claim_body, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_swarm_claim_body_trigger
 };
@@ -137,7 +137,7 @@ s_slot_child g_actor_behavior_swarm_children_table[k_swarm_root_child_count] =
 	{_behavior_hold_position, k_child_can_interrupt_flag, NONE, {0}, 0.f, 0, 0},
 };
 
-s_slot_handler_1 g_actor_behavior_swarm_root =
+s_slot_group_handler g_actor_behavior_swarm_root =
 {
 	{
 		_behavior_swarm_root, _slot_group, NONE, k_initial_decision_stamp, 0,

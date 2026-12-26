@@ -74,7 +74,7 @@ void __stdcall actor_behavior_retreat_forget(long actor_index, s_slot *slot, boo
 // All alert states qualify on foot or at the wheel. Passengers cannot retreat.
 long g_actor_behavior_retreat_mask = k_any_alert_on_foot_or_driver_mask;
 
-s_slot_handler_2 g_actor_behavior_retreat =
+s_slot_action_handler g_actor_behavior_retreat =
 {
 	{
 		_behavior_retreat, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,

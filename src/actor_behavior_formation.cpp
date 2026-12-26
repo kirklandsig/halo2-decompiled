@@ -565,7 +565,7 @@ short __stdcall actor_behavior_formation_gather_candidates(long actor_index, lon
 	return (short)count;
 }
 
-s_slot_handler_2x g_actor_behavior_formation =
+s_slot_joint_action_handler g_actor_behavior_formation =
 {
 	{
 		{

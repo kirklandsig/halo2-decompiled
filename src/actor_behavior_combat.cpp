@@ -465,7 +465,7 @@ s_slot_child g_actor_behavior_combat_child_table[k_combat_child_count] =
 // Both masks allow foot soldiers and passengers. Only the group admits drivers and actors at k_alert_hazard.
 long g_actor_behavior_combat_mask = k_alert_states_2_to_9;
 
-s_slot_handler_1 g_actor_behavior_combat =
+s_slot_group_handler g_actor_behavior_combat =
 {
 	{
 		_behavior_combat, _slot_group, 0, k_initial_decision_stamp, 0,
@@ -479,7 +479,7 @@ static c_slot_mask_initializer actor_combat_initialize_mask(g_actor_behavior_com
 long g_actor_behavior_ranged_attack_mask = k_ranged_attack_states;
 
 // The evaluator receives the candidate slot in place of the usual bool so it can set up a hold.
-s_slot_handler_2 g_actor_behavior_ranged_attack =
+s_slot_action_handler g_actor_behavior_ranged_attack =
 {
 	{
 		_behavior_ranged_attack, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,

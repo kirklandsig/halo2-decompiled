@@ -23,7 +23,7 @@ s_slot_child g_actor_behavior_group_assault_children_table[] =
 	{_behavior_hold_position, 0, NONE, {0}, 0.f, 0, 0},
 };
 
-s_slot_handler_1 g_actor_behavior_group_assault =
+s_slot_group_handler g_actor_behavior_group_assault =
 {
 	{
 		_behavior_group_assault, _slot_group, k_any_alert_on_foot_mask, k_initial_decision_stamp, 0,

@@ -30,6 +30,7 @@ enum
 
 c_vehicle_type g_simulation_entity_vehicle;
 
+/* Clears the creation data. */
 static void object_state_clear(s_object_creation_data *state)
 {
 	memset(state, 0, sizeof(*state));
@@ -48,7 +49,8 @@ const char *c_vehicle_type::get_name()
 	return "vehicle";
 }
 
-// The creation estimate is fixed. The shared data varies in length and the model variant adds 32 bits.
+// Writes a fixed estimate of the size of the creation data. The real size varies with the shared data, and the model
+// variant adds 32 bits.
 // @retail 0xa0880
 void c_object_type_definition::estimate_creation_bits(long entity, long observers, long *bits)
 {
@@ -120,7 +122,7 @@ long c_object_type_definition::place_object(long data_size, s_entity_info *info,
 	return object_index;
 }
 
-// The 32-bit model variant name follows the shared creation data.
+// Writes the creation data that all objects share, followed by the 32-bit name of the model variant.
 // @retail 0xa0900
 void c_object_type_definition::write_creation_data(long data_size, s_entity_info *info, long observers, s_bitstream *stream)
 {
@@ -142,7 +144,9 @@ bool c_object_type_definition::read_creation_data(long data_size, s_entity_info 
 	return false;
 }
 
-// The creation report shows -1 for relevance when the vehicle type has a positive fixed weight.
+// Writes a one-line report on the creation of a vehicle to the caller's buffer. It gives the relevance, a rating of
+// how much the vehicle matters to the observers, the players on the receiving machine. When the vehicle type has a
+// positive fixed weight, no relevance is worked out and the report shows -1.
 // @retail 0xa09f0
 void c_vehicle_type::describe_creation(s_creation_request *request, long observers, long size, char *buffer)
 {

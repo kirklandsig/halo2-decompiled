@@ -4,9 +4,9 @@
 #ifndef ACTOR_BEHAVIOR_SUPPRESSIVE_FIRE_H
 #define ACTOR_BEHAVIOR_SUPPRESSIVE_FIRE_H
 
-struct s_slot_handler_2;
+struct s_slot_action_handler;
 
-extern s_slot_handler_2 g_actor_behavior_suppressive_fire;
+extern s_slot_action_handler g_actor_behavior_suppressive_fire;
 
 /* Returns 1 if sight is blocked near the target and its recorded location is less than three units from the
    last sighting. Returns zero without tracking or if either test fails. */

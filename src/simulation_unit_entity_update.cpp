@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* Network games use these methods of c_unit_type to create bipeds and keep their state in sync.
    Creation data carries appearance and team. Updates add control, seating, aim, equipment and camouflage
-   to the common object fields. c_unit_type::collect_object_changes in simulation_unit_events.cpp collects the changes. */
+   to the common object fields. c_unit_type::collect_object_changes in simulation_unit_events.cpp collects the changes.
+   Start with write_update on the machine that owns the unit, then read_update and apply_fields_to_object on the
+   others. place_object creates the unit from the data that write_creation_data sent. */
 
 #include "tag_groups.h"
 #include "object_kinds.h"
@@ -55,8 +57,9 @@ enum
 #define k_initial_camouflage_fade_rate 0.25f
 #define k_camouflage_end_rate 1.0f
 
-// After the shared object comparison, checks quantized aim and allows differences below one step
-// for weapon battery use (1/126 in 7 bits) and camouflage strength and fade rate (1/62 in 6 bits).
+// Tells whether two states of a unit agree as closely as the network can send them. After the shared object
+// comparison, checks quantized aim and allows differences below one step for weapon battery use (1/126 in 7 bits)
+// and camouflage strength and fade rate (1/62 in 6 bits).
 // Clears these fields in both states even on a mismatch. Other unit fields stay intact.
 // @retail 0x9eac0
 bool c_unit_type::compare_states(long first_state, long second_state, long unused)
@@ -145,7 +148,7 @@ bool c_unit_type::initialize_state(long data_size, long info, long state_size, s
 		long unit_definition_index = ((s_entity_info const *)info)->definition_index;
 		if (unit_definition_index != NONE)
 		{
-			s_unit_definition const *definition = (s_unit_definition const *)g_tag_instances[unit_definition_index & 0xffff].bytes;
+			s_unit_definition const *definition = (s_unit_definition const *)g_tag_instances[unit_definition_index & k_tag_index_mask].bytes;
 			short grenade_type = definition->unit.grenade_type;
 			// The tag holds a short, but the update carries only its low byte.
 			if (grenade_type >= 0 && grenade_type < k_unit_grenade_type_count && definition->unit.grenade_count >= 0)
@@ -206,7 +209,8 @@ static __forceinline long unit_update_read_weapon_definition(s_bitstream *stream
 
 inline bool vector3f_is_unit_length(vector3f const *vector);
 
-// Read the groups present and set their flags. Check the seat against the encoded range here.
+// Reads the groups of fields that the update carries and sets their bits in read_flags. Returns false for a value
+// out of range or a stream that ended early. The seat is checked only against the encoded range here, and
 // apply_fields_to_object checks whether the vehicle actually has that seat. Both hands may be empty, but they
 // cannot select the same weapon slot.
 // @retail 0x9e520
@@ -367,10 +371,12 @@ static __forceinline void stream_write_scaled_real(s_bitstream *stream, real val
 	bitstream_write_number(stream, rounded_value, bits);
 }
 
+// This declaration keeps the call in write_update out of line to match the original's code.
 __declspec(noinline) bool replication_entity_is_known_to_peer(c_replication_entity_channel *channel, long handle);
 
-// Separate copies of stream_write_checked and stream_write_bit match the original's code. An out-of-range value
-// produces a message but still reaches bitstream_write_number.
+// Writes a value in this many bits. A value that is too large produces a message but still reaches
+// bitstream_write_number. This copy of stream_write_checked and stream_append_bit, the copy of stream_write_bit, match
+// the original's code.
 static __forceinline void unit_update_write_checked(s_bitstream *stream, dword value, long bits)
 {
 	if (bits < (long)sizeof(dword) * CHAR_BIT && value >= (dword)(1 << bits))
@@ -382,6 +388,7 @@ static __forceinline void unit_update_write_checked(s_bitstream *stream, dword v
 	bitstream_write_number(stream, value, bits);
 }
 
+// Writes one bit if there is room for it. The position moves on either way.
 static __forceinline void stream_append_bit(s_bitstream *stream, bool value)
 {
 	if ((stream->size_in_bytes << k_byte_to_bit_shift) - stream->bit_position >= 1 && value)
@@ -465,6 +472,7 @@ bool c_unit_type::write_update(long is_creation, long requested_flags, dword *wr
 			slot_index = 0;
 			do
 			{
+				// The loaded_round_count and the reserve_round_count right after it.
 				short const *round_counts = &update->weapons[slot_index].loaded_round_count;
 				if (flags_writer_begin(&writer, slot_index + k_unit_first_weapon_type_field, "weapon-type-exists"))
 				{
@@ -504,7 +512,7 @@ bool c_unit_type::write_update(long is_creation, long requested_flags, dword *wr
 }
 #pragma inline_depth(255)
 
-// Applies the received groups. The client follows the new controller and seat after recording them.
+// Applies the received groups of fields to the unit. The client follows the new controller and seat after recording them.
 // @retail 0x9d950
 void c_unit_type::apply_fields_to_object(long object_index, long flags, long state_size, long state)
 {
@@ -537,7 +545,7 @@ void c_unit_type::apply_fields_to_object(long object_index, long flags, long sta
 			// Leave the rider on foot if the parent is not a unit or lacks this seat.
 			if (!((1 << vehicle->object_type) & k_object_unit_mask) || vehicle_seat_index < 0 ||
 				vehicle_seat_index >=
-					((s_unit_definition *)g_tag_instances[vehicle->definition_index & 0xffff].bytes)->unit.seats.count)
+					((s_unit_definition *)g_tag_instances[vehicle->definition_index & k_tag_index_mask].bytes)->unit.seats.count)
 			{
 				vehicle_index = NONE;
 				vehicle_seat_index = NONE;

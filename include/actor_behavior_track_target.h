@@ -4,8 +4,8 @@
 #ifndef ACTOR_BEHAVIOR_TRACK_TARGET_H
 #define ACTOR_BEHAVIOR_TRACK_TARGET_H
 
-struct s_slot_handler_2;
+struct s_slot_action_handler;
 
-extern s_slot_handler_2 g_actor_behavior_track_target;
+extern s_slot_action_handler g_actor_behavior_track_target;
 
 #endif

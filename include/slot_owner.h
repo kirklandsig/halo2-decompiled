@@ -14,9 +14,10 @@ enum
 	k_slot_request_count = 3
 };
 
-/* An empty slot has type NONE. State 0 means running, 1 stopped and 2 failed. For a group,
-   child_index is the position of the selected child in its list, or NONE. The time field records
-   the game tick when the behavior started. The rest belongs to the behavior. */
+/* One behavior on the actor's stack. An empty slot has type NONE. The state is _slot_running (0),
+   _slot_stopped (1) or _slot_failed (2) in actor_behavior.h. For a group, child_index is the position of the
+   selected child in its list, or NONE. The time field records the game tick when the behavior started. The rest
+   belongs to the behavior. */
 struct s_slot
 {
 	short type;
@@ -27,7 +28,7 @@ struct s_slot
 	byte local_variables[k_slot_local_bytes];
 };
 
-/* actor_behavior_queue_request offers this behavior as an extra child of group_type.
+/* A request to run a behavior. actor_behavior_queue_request offers it as an extra child of group_type.
    insertion_mode puts it first (0), before (1), in place of (2), after (3) or last (4).
    Modes 1 to 3 refer to the child of type reference_behavior_type. */
 struct s_slot_entry
@@ -40,14 +41,14 @@ struct s_slot_entry
 	short priority; /* Determines which request a full queue drops. The child has its own priority. */
 };
 
-/* The actor keeps this until it accepts, declines or loses its place in the joint. The joint manages it
-   through the slot owner. Behavior iterators skip it from its expiration tick onward. */
+/* An invitation to a joint, a behavior that several actors carry out together. The actor keeps it until it
+   accepts, declines or loses its place in the joint. The joint manages it through the slot owner. */
 struct s_joint_invitation
 {
 	short type; /* behavior type, or NONE for an empty invitation */
 	short participant_index; /* index in joint_state::participants */
 	long joint_index;
-	long expiration_time; /* Stops counting on this tick. The slot is treated as expired on the next tick. */
+	long expiration_time; /* Game tick from which searches skip it. From the tick after, a new invitation can take the slot. */
 };
 
 /* The behavior stack and movement fields of s_actor_view in actor_datum.h. Groups precede their selected children. */

@@ -50,12 +50,12 @@ enum
 	k_behavior_passenger = 1 << 12
 };
 
-extern s_slot_handler_1 g_actor_behavior_default;
-extern s_slot_handler_2x g_actor_behavior_formation;
-extern s_slot_handler_2x g_actor_behavior_share_sightings;
-extern s_slot_handler_1 g_actor_behavior_wait;
-extern s_slot_handler_2 g_actor_behavior_keep_distance;
-extern s_slot_handler_0 g_actor_behavior_smash_obstacle;
+extern s_slot_group_handler g_actor_behavior_default;
+extern s_slot_joint_action_handler g_actor_behavior_formation;
+extern s_slot_joint_action_handler g_actor_behavior_share_sightings;
+extern s_slot_group_handler g_actor_behavior_wait;
+extern s_slot_action_handler g_actor_behavior_keep_distance;
+extern s_slot_trigger_handler g_actor_behavior_smash_obstacle;
 long g_actor_behavior_default_mask = k_behavior_alert_2_to_9 | k_behavior_on_foot | k_behavior_driver | k_behavior_passenger;
 long g_actor_behavior_formation_mask = k_behavior_alert_0_to_9 | k_behavior_on_foot;
 long g_actor_behavior_share_sightings_mask = k_behavior_alert_2_to_9 | k_behavior_on_foot;

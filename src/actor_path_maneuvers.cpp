@@ -1076,7 +1076,7 @@ real actor_get_path_speed_scale(long actor_index, long object_index, point2f con
 	/* The two actor lookups match the original's code. */
 	s_actor_moving *moving = actor_moving_get(actor_index);
 	s_slot_object_view *object = object_get(object_index);
-	s_tag_element *settings = actor_get_character_vehicle_entry(actor_index, object->tag_index);
+	s_character_vehicle_entry *settings = actor_get_character_vehicle_entry(actor_index, object->tag_index);
 	real speed_scale;
 	real facing_scale = 1.0f;
 	real turning_scale = 1.0f;
@@ -1350,7 +1350,7 @@ real actor_get_turn_adjustment(long actor_index, long object_index, short turn_t
 	point2f const *const *origin_reference = &origin;
 	point2f const *start_point = *origin_reference;
 	s_actor_view *actor = actor_get(actor_index);
-	s_tag_element *settings = actor_get_character_vehicle_entry(actor_index, object_get(object_index)->tag_index);
+	s_character_vehicle_entry *settings = actor_get_character_vehicle_entry(actor_index, object_get(object_index)->tag_index);
 	real result = 0.0f;
 	real radius = settings->waypoint_turn_radius;
 	point2f direction;

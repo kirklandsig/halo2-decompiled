@@ -426,7 +426,7 @@ void __stdcall actor_behavior_clear_matching_slot_index(long actor_index, s_slot
 	}
 }
 
-s_slot_handler_2 g_actor_behavior_deploy_weapon =
+s_slot_action_handler g_actor_behavior_deploy_weapon =
 {
 	{
 		_behavior_deploy_weapon, _slot_with_callbacks, k_behavior_alert_states, k_initial_decision_stamp, 0,

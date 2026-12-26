@@ -53,8 +53,9 @@ struct s_damage_section_response_event_data
 };
 CHECK_SIZE(s_damage_section_response_event_data, 0xc);
 
-/* The attacker is a player slot or NONE. Only bits 1 through 7 and bit 9 of the damage report's
-   flags travel with the event. The stream also omits unknown04. */
+/* The host tells the other machines how a damaged object reacts. The attacker is a player slot or NONE.
+   The flags are those of the damage report (k_damage_report_body_depleted and the rest in damage_report.h), of which
+   only bits 1 through 7 and bit 9 travel with the event. The stream also omits unknown04. */
 struct s_damage_aftermath_event_data
 {
 	long damage_definition_index;
@@ -75,7 +76,7 @@ struct s_damage_aftermath_event_data
 		dword flags;
 		struct
 		{
-			dword flag0 : 1;
+			dword was_body_depleted : 1; /* not sent */
 			dword was_shield_depleted : 1;
 			dword is_area_damage : 1;
 			dword has_base_damage : 1;
@@ -83,7 +84,7 @@ struct s_damage_aftermath_event_data
 			dword suppresses_reactions : 1;
 			dword is_instant_kill : 1;
 			dword hit_lethal_region : 1;
-			dword flag8 : 1;
+			dword is_direct_target : 1; /* not sent */
 			dword is_outside_blast : 1;
 		};
 	};
@@ -147,7 +148,7 @@ CHECK_OFFSET(s_unit_melee_damage_event_data, material_index, 0x10);
 CHECK_OFFSET(s_unit_melee_damage_event_data, scale, 0x14);
 CHECK_OFFSET(s_unit_melee_damage_event_data, kind_and_modifier, 0x18);
 
-/* The instance is NONE for a surface of the structure itself. */
+/* The host reports damage to a breakable surface. The instance is NONE for a surface of the structure itself. */
 struct s_surface_damage_event_data
 {
 	long instance_index;

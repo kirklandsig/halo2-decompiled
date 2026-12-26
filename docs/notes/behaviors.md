@@ -85,7 +85,7 @@ script that runs (`wanted_type`), and combat is stopped.
 
 ## What the functions of a behavior do
 
-The fields are in `s_slot_handler` and `s_slot_handler_2` in [slot_handler.h](../../include/slot_handler.h).
+The fields are in `s_slot_handler` and `s_slot_action_handler` in [slot_handler.h](../../include/slot_handler.h).
 
 | Field | Name in the source ends with | When | What it does |
 | --- | --- | --- | --- |

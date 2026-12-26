@@ -6,9 +6,9 @@
 #include "base_definitions.h"
 
 struct s_slot;
-struct s_slot_handler_1;
+struct s_slot_group_handler;
 
-extern s_slot_handler_1 g_actor_behavior_command_script;
+extern s_slot_group_handler g_actor_behavior_command_script;
 
 /* Returns the first matching level starting at the root, or NONE. */
 short __fastcall actor_behavior_find_level(long actor_index, short type);

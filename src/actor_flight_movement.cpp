@@ -47,7 +47,7 @@ PRIVATE __forceinline real actor_flight_clamp(real value, real minimum, real max
 }
 
 // Adds the square root of the error, with its sign and the gain of the settings, to the throttle.
-PRIVATE __forceinline real actor_flight_correct_throttle(real throttle, real throttle_error, s_tag_element const *settings)
+PRIVATE __forceinline real actor_flight_correct_throttle(real throttle, real throttle_error, s_character_vehicle_entry const *settings)
 {
 	long sign = throttle_error < 0.0f ? -1 : 1;
 	return (real)(sqrt(fabs((double)throttle_error)) * sign * settings->correction_gain + throttle);
@@ -74,7 +74,7 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 	// Keep the behavior lookup and use the common object record for its up vector.
 	s_object_common_datum *object = (s_object_common_datum *)object_get(object_index);
 	long tag_index = object->definition_index;
-	s_tag_element const *settings = actor_get_character_vehicle_entry(actor_index, tag_index);
+	s_character_vehicle_entry const *settings = actor_get_character_vehicle_entry(actor_index, tag_index);
 	bool is_last_waypoint = false;
 	actor->can_look_freely = false;
 	/* Pass 0 saves the last turn angles and throttle for smoothing across all passes this tick. */

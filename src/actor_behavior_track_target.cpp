@@ -130,7 +130,7 @@ short __stdcall actor_behavior_tracking_evaluate(long actor_index, s_slot *slot,
 // Alert states 2 to 9, on foot or driving. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_tracking_mask = k_tracking_states;
 
-s_slot_handler_2 g_actor_behavior_track_target =
+s_slot_action_handler g_actor_behavior_track_target =
 {
 	{
 		_behavior_track_target, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,

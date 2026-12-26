@@ -3,8 +3,8 @@
 #ifndef ACTOR_BEHAVIOR_JOINT_SEARCH_H
 #define ACTOR_BEHAVIOR_JOINT_SEARCH_H
 
-struct s_slot_handler_1x;
+struct s_slot_joint_group_handler;
 
-extern s_slot_handler_1x g_actor_behavior_joint_search;
+extern s_slot_joint_group_handler g_actor_behavior_joint_search;
 
 #endif

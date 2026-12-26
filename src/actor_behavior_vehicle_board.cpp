@@ -231,7 +231,7 @@ short __stdcall actor_behavior_vehicle_board_evaluate(long actor_index, s_slot *
 
 long g_actor_behavior_vehicle_board_mask = k_vehicle_board_states;
 
-s_slot_handler_2 g_actor_behavior_vehicle_board =
+s_slot_action_handler g_actor_behavior_vehicle_board =
 {
 	{
 		_behavior_take_vehicle, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,

@@ -375,7 +375,7 @@ void __stdcall actor_behavior_support_ally_control(long actor_index, s_slot *slo
 	}
 }
 
-s_slot_handler_2 g_actor_behavior_cover_wait =
+s_slot_action_handler g_actor_behavior_cover_wait =
 {
 	{
 		_behavior_cover_wait, _slot_with_callbacks, k_any_alert_on_foot_mask, k_initial_decision_stamp, 0,
@@ -389,7 +389,7 @@ s_slot_handler_2 g_actor_behavior_cover_wait =
 // The handler gets this mask at startup, as in the original.
 long g_actor_behavior_support_ally_mask = k_support_ally_states;
 
-s_slot_handler_2 g_actor_behavior_support_ally =
+s_slot_action_handler g_actor_behavior_support_ally =
 {
 	{
 		_behavior_support_ally, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,

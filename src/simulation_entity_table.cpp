@@ -939,7 +939,7 @@ void simulation_world_initialize(s_simulation_world_owner *owner, void *definiti
 	world->has_local_address = false;
 	if (world->connection_state != _world_connection_disconnected)
 	{
-		world_set_substate(world, _world_connection_disconnected);
+		world_set_connection_state(world, _world_connection_disconnected);
 		world->connection_state_time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 	}
 }

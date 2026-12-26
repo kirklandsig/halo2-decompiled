@@ -5,16 +5,16 @@
 #define ACTOR_BEHAVIOR_TARGET_SEARCH_H
 
 struct s_reference;
-struct s_slot_handler_1;
-struct s_slot_handler_2;
-struct s_slot_handler_0;
+struct s_slot_group_handler;
+struct s_slot_action_handler;
+struct s_slot_trigger_handler;
 
 /* An area reference stores the zone in entry_index and the area in block_or_type.
    Both are NONE when no area is selected. */
 extern s_reference g_ai_area_reference_none;
 
-extern s_slot_handler_1 g_actor_behavior_target_search;
-extern s_slot_handler_2 g_actor_behavior_after_search;
+extern s_slot_group_handler g_actor_behavior_target_search;
+extern s_slot_action_handler g_actor_behavior_after_search;
 
 /* Moves the current area, if any, into the last five searched for this prop and clears the current area.
    Always returns true. */
@@ -27,6 +27,6 @@ bool __fastcall prop_search_has_visited_area(long prop_index, short zone_index, 
    the current area and returns true. */
 bool __fastcall prop_search_set_new_area(long prop_index, short zone_index, short area_index);
 
-extern s_slot_handler_0 g_actor_behavior_request_support;
+extern s_slot_trigger_handler g_actor_behavior_request_support;
 
 #endif

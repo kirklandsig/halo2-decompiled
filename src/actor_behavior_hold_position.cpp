@@ -121,7 +121,7 @@ bool __stdcall actor_behavior_standby_start(long actor_index, s_slot *slot)
 	return true;
 }
 
-s_slot_handler_2 g_actor_behavior_hold_position =
+s_slot_action_handler g_actor_behavior_hold_position =
 {
 	{
 		_behavior_hold_position, _slot_with_callbacks, NONE, k_initial_decision_stamp, 0,
@@ -131,7 +131,7 @@ s_slot_handler_2 g_actor_behavior_hold_position =
 	actor_behavior_hold_position_move, 0, actor_behavior_hold_position_control
 };
 
-s_slot_handler_0 g_actor_behavior_never_trigger =
+s_slot_trigger_handler g_actor_behavior_never_trigger =
 {
 	_behavior_never_trigger, _slot_trigger, NONE, k_initial_decision_stamp, 0, actor_behavior_never_trigger
 };
@@ -148,7 +148,7 @@ s_slot_child g_actor_behavior_standby_child_table[k_standby_child_count] =
 // The handler gets this mask at startup, as in the original.
 long g_actor_behavior_standby_mask = k_standby_states;
 
-s_slot_handler_1 g_actor_behavior_standby =
+s_slot_group_handler g_actor_behavior_standby =
 {
 	{
 		_behavior_standby, _slot_group, 0, k_initial_decision_stamp, 0,

@@ -731,9 +731,9 @@ void *actor_get_character_perception_settings(long actor_index)
 
 // Returns the first settings for the given vehicle definition in the actor's character or its parents, or NULL.
 // @retail 0x1e5450
-s_tag_element *actor_get_character_vehicle_entry(long actor_index, long definition_index)
+s_character_vehicle_entry *actor_get_character_vehicle_entry(long actor_index, long definition_index)
 {
-	s_tag_element *result = NULL;
+	s_character_vehicle_entry *result = NULL;
 	long character_index = actor_datum_get(actor_index)->character_index;
 
 	while (character_index != NONE)
@@ -743,7 +743,7 @@ s_tag_element *actor_get_character_vehicle_entry(long actor_index, long definiti
 
 		while (i < character->vehicle_entries.count)
 		{
-			s_tag_element *vehicle = &((s_tag_element *)character->vehicle_entries.address)[i];
+			s_character_vehicle_entry *vehicle = &((s_character_vehicle_entry *)character->vehicle_entries.address)[i];
 			if (vehicle->key == definition_index)
 			{
 				result = vehicle;

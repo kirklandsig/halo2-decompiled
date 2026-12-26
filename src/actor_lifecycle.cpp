@@ -134,7 +134,7 @@ real actor_get_arrival_radius(long actor_index)
 
 		if (actor->vehicle_index != NONE)
 		{
-			s_tag_element *vehicle_settings = actor_get_character_vehicle_entry(actor_index,
+			s_character_vehicle_entry *vehicle_settings = actor_get_character_vehicle_entry(actor_index,
 				moving_object_get(actor->vehicle_index)->tag_index);
 
 			if (vehicle_settings)
@@ -144,7 +144,7 @@ real actor_get_arrival_radius(long actor_index)
 		}
 		else
 		{
-			s_tag_element *vehicle_settings;
+			s_character_vehicle_entry *vehicle_settings;
 
 			if (actor->is_flying && (vehicle_settings = actor_get_character_vehicle_entry(actor_index, unit->tag_index)) != 0)
 			{

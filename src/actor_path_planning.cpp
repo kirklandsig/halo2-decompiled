@@ -267,7 +267,7 @@ void actor_initialize_path_source(long actor_index, s_path_source *source)
 
 	if (actor->is_driver)
 	{
-		s_tag_element *vehicle_settings;
+		s_character_vehicle_entry *vehicle_settings;
 
 		vehicle_settings = actor_get_character_vehicle_entry(actor_index, moving_object_get(actor->vehicle_index)->tag_index);
 		object_index = actor->vehicle_index;

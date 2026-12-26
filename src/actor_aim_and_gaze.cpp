@@ -445,7 +445,7 @@ PRIVATE bool actor_get_look_limits(long actor_index, real *looking_cosine, real 
 		if (actor->is_driver)
 		{
 			s_unit_record *vehicle = actor_looking_object_get(actor->vehicle_index);
-			s_tag_element *vehicle_settings = actor_get_character_vehicle_entry(actor_index, vehicle->definition_index);
+			s_character_vehicle_entry *vehicle_settings = actor_get_character_vehicle_entry(actor_index, vehicle->definition_index);
 			if (vehicle_settings)
 				*aiming_cosine = (real)cos(vehicle_settings->aiming_angle);
 		}

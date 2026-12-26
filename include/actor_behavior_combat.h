@@ -5,11 +5,11 @@
 #define ACTOR_BEHAVIOR_COMBAT_H
 
 union point3f;
-struct s_slot_handler_1;
-struct s_slot_handler_2;
+struct s_slot_group_handler;
+struct s_slot_action_handler;
 
-extern s_slot_handler_1 g_actor_behavior_combat;
-extern s_slot_handler_2 g_actor_behavior_ranged_attack;
+extern s_slot_group_handler g_actor_behavior_combat;
+extern s_slot_action_handler g_actor_behavior_ranged_attack;
 
 /* Tests the line to the prop's last observed sight point. Mode 0 starts 0.05 units above firing_position.
    For a living biped on foot, modes 1 and 2 predict standing and crouching eye height respectively.

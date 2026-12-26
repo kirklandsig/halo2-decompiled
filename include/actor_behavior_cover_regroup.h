@@ -4,8 +4,8 @@
 #ifndef ACTOR_BEHAVIOR_COVER_REGROUP_H
 #define ACTOR_BEHAVIOR_COVER_REGROUP_H
 
-struct s_slot_handler_2x;
+struct s_slot_joint_action_handler;
 
-extern s_slot_handler_2x g_actor_behavior_cover_regroup;
+extern s_slot_joint_action_handler g_actor_behavior_cover_regroup;
 
 #endif

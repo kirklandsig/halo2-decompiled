@@ -4,8 +4,8 @@
 #ifndef ACTOR_BEHAVIOR_GROUP_PAUSE_H
 #define ACTOR_BEHAVIOR_GROUP_PAUSE_H
 
-struct s_slot_handler_2;
+struct s_slot_action_handler;
 
-extern s_slot_handler_2 g_actor_behavior_group_pause;
+extern s_slot_action_handler g_actor_behavior_group_pause;
 
 #endif

@@ -52,7 +52,7 @@ bool __stdcall actor_behavior_flee_projectile_start(long actor_index, s_slot *sl
 void __stdcall actor_behavior_flee_projectile_stop(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_flee_projectile_update_movement(long actor_index, s_slot *slot);
 
-s_slot_handler_2 g_actor_behavior_flee_projectile =
+s_slot_action_handler g_actor_behavior_flee_projectile =
 {
 	{
 		_behavior_flee_projectile, _slot_with_callbacks, NONE, k_initial_decision_stamp, 0,

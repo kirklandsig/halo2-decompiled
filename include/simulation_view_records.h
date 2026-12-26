@@ -1,6 +1,8 @@
-/* The simulation world (g_simulation_shared_game) keeps the machines of a game in step. It tracks views
-   of remote machines, players, actors and queued tick updates. The watcher follows session membership.
-   Distributed worlds also track which entities each machine knows about. */
+/* The records of the simulation world, which keeps the machines of a game in step.
+   Start with c_simulation_world_state (g_simulation_shared_game), which has the players, the actors, the views of
+   the remote machines and the queue of ticks. Each c_simulation_view stands for one remote machine.
+   s_simulation_block_data holds one tick. The watcher, s_simulation_world_owner, follows the members of the network
+   session. Distributed worlds also track which entities each machine knows about (s_simulation_distribution). */
 
 #ifndef SIMULATION_VIEW_RECORDS_H
 #define SIMULATION_VIEW_RECORDS_H
@@ -27,7 +29,8 @@ enum e_simulation_view_type
 	_view_distributed_client = 4
 };
 
-/* Both machines must agree on the ID before the view counts as established or synchronized. */
+/* The steps by which the machine of a view joins the game. Both machines must agree on the ID before the
+   view counts as established or synchronized. */
 enum e_simulation_view_state
 {
 	_view_inactive = 0,
@@ -38,7 +41,7 @@ enum e_simulation_view_state
 	_view_synchronized = 5
 };
 
-/* The watcher can replace a failed view or try to reconnect to the host. */
+/* Why a view failed. The watcher can replace a failed view or try to reconnect to the host. */
 enum e_simulation_view_failure
 {
 	_view_failure_none,
@@ -55,8 +58,8 @@ enum e_simulation_view_failure
 	_view_failure_results_gap              /* a nonzero results sequence number arrived out of order */
 };
 
-/* The world role is derived from the simulation mode in simulation_world_initialize.
-   Each network mode has a different number from its corresponding role. */
+/* What this machine does in the world. Synchronous and distributed are the two kinds of network game (see the view
+   types). simulation_world_initialize derives the role from the simulation mode, whose numbers are different. */
 enum
 {
 	_world_unused = 0,
@@ -67,6 +70,7 @@ enum
 	_world_distributed_client = 5
 };
 
+/* What an s_simulation_player_update does to a player slot. */
 enum
 {
 	_player_change_leave = 0,
@@ -77,6 +81,7 @@ enum
 	k_player_change_type_count = 5
 };
 
+/* What one tick can hold, and the sizes of the records that are copied word by word. */
 enum
 {
 	k_tick_player_update_capacity = 64,
@@ -110,7 +115,7 @@ struct s_simulation_view_baseline
 struct s_simulation_view_data
 {
 	byte slot_and_packet_client[0x30];
-	byte handles[8];	/* The c_replication_entity_channel in replication_entity_channel.h starts here. */
+	byte entity_channel_header[8];  /* The virtual table and child_index of the view's c_replication_entity_channel. */
 	byte is_entity_channel_initialized;
 	bool can_send_entities;
 	bool has_entity_allocation_error;
@@ -197,23 +202,25 @@ public:
 	/* Checks distributed views for allocation failures and gaps in results before sending changes. */
 	void update_baseline(void);
 
-	/* Returns false until established. Records only slots in both the client's occupied and
-	   active masks whose keys match the world and watcher. Missing confirmed players fail a
-	   distributed view from transfer onward and a synchronous client view from synchronization
-	   onward, even though the message counts as handled. */
+	/* Records which players the client knows: the slots in both its occupied and active masks
+	   whose keys match the world and watcher. Returns false until established. Missing confirmed
+	   players fail a distributed view from transfer onward and a synchronous client view from
+	   synchronization onward, even though the message counts as handled. */
 	bool update_player_mask(dword player_mask, dword valid_mask, const t_player_key *keys);
 
 	/* Once synchronized, sends the selected users' actions and acknowledges expected_tick_sequence
 	   minus one. Newer ticks may still be waiting in the queue. */
 	void send_player_update(dword user_mask, const struct s_simulation_player_state *states);
 
-	/* Rejects backwards sequences or acknowledgements of future ticks. Only a running world
+	/* Takes the actions and the tick acknowledgement of a synchronous client. Returns false for
+	   a sequence that goes backwards or an acknowledgement of a future tick. Only a running world
 	   stores input. An out-of-sync report fails the view and counts as handled. */
 	bool handle_player_update(bool is_out_of_sync, long action_sequence, long acknowledged_update,
 		dword user_mask, const struct s_simulation_player_state *states);
 
-	/* Returns false without a world or connection. Records the remote state even if the
-	   handshake has failed. The host leads and the client follows its ID. */
+	/* Handles the state and ID announced by the other machine. The host leads and the client
+	   follows its ID. Records them even if the handshake has failed. Returns false without a
+	   world or connection. */
 	bool handle_establishment(long new_state, long new_id);
 
 	/* Starts receiving a save while joining. A synchronous client clears its tick queue and
@@ -225,7 +232,8 @@ public:
 	   in offset. Returns false outside a transfer or on failure. */
 	bool join_data_receive(long offset, const void *compressed_bytes, long size);
 
-	/* Older IDs return true without changes. Newer IDs return false. For the current ID,
+	/* Applies an update of the game results to the view's baseline and loads it into the game.
+	   Older IDs return true without changes. Newer IDs return false. For the current ID,
 	   returns false unless receiving results. Sequence zero restarts numbering. Any other
 	   unexpected sequence returns false and marks the results stale for the next view check. */
 	bool baseline_update(long id, long sequence, const struct s_game_results_update *update);
@@ -546,7 +554,7 @@ static __forceinline s_simulation_world_player *world_player_get(c_simulation_wo
 	return result;
 }
 
-/* A synchronous client is receiving a save while buffer_size is not NONE.
+/* Tells whether a synchronous client is receiving a save, which it is while buffer_size is not NONE.
    The repeated tests match the original's code. */
 inline bool world_receiving_join_data(c_simulation_world_state *world)
 {

@@ -188,7 +188,7 @@ short __stdcall actor_behavior_shoot_blocker_evaluate(long actor_index, s_slot *
 // Alert states 1 to 9 on foot for a path obstacle; 3 to 9 on foot, driving or riding for a sight blocker.
 long g_actor_behavior_shoot_obstacle_mask = k_alert_on_foot_mask;
 
-s_slot_handler_2 g_actor_behavior_shoot_obstacle =
+s_slot_action_handler g_actor_behavior_shoot_obstacle =
 {
 	{
 		_behavior_shoot_obstacle, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
@@ -203,7 +203,7 @@ static c_slot_mask_initializer actor_shoot_obstacle_initialize_mask(
 
 long g_actor_behavior_shoot_blocker_mask = k_behavior_alert_states;
 
-s_slot_handler_2 g_actor_behavior_shoot_blocker =
+s_slot_action_handler g_actor_behavior_shoot_blocker =
 {
 	{
 		_behavior_shoot_blocker, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
