@@ -402,6 +402,37 @@ static void test_stage_constants(void)
 		drawn_as_expected("constants as states"));
 }
 
+/* A color halfway between two bytes becomes the lower one, for each of the 255 halves: a quad of 2 x 4 pixels each. The
+   game's glow averages a picture several times, and with halves rounded up each pass would make it brighter. The lighter
+   way has to do the same, so its pixels are compared here without the steps that it is allowed elsewhere */
+static void test_halves_go_down(void)
+{
+	DWORD wrong = 0;
+	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
+	plain_program(0, SHOW_VERTEX_COLOR);
+	D3DDevice::Begin(D3DPT_QUADLIST);
+	for (DWORD byte = 0; byte < 255; byte++)
+	{
+		float const half = ((float)byte + 0.5f) / 255.0f, left = 64.0f + 2.0f * (float)byte;
+		float const xs[4] = { left, left + 2.0f, left + 2.0f, left }, ys[4] = { 440.0f, 440.0f, 444.0f, 444.0f };
+		for (int i = 0; i < 4; i++)
+		{
+			D3DDevice_SetVertexData4f(9, half, half, half, half);
+			D3DDevice_SetVertexData2f(0, xs[i], ys[i]);
+		}
+		expect_rectangle(64 + 2 * byte, 440, 66 + 2 * byte, 444, 0xffffffffu, byte * 0x01010101u);
+	}
+	D3DDevice::End();
+	bool const same = drawn_as_expected("halves");
+	for (DWORD byte = 0; byte < 255; byte++)
+		for (long y = 440; y < 444; y++)
+			for (long x = 0; x < 2; x++)
+				wrong += read_pixel(64 + 2 * byte + x, y) != byte * 0x01010101u;
+	TEST_CHECK("pixel", "a color halfway between two bytes becomes the lower one, for each of the 255 halves, also in "
+		"the lighter way", same && !wrong);
+}
+
 /* The frame whose every pixel is known: frame_tests.py holds the frame file against it */
 static void draw_flat_frame(void)
 {
@@ -418,6 +449,7 @@ static void draw_flat_frame(void)
 	test_cull_mode();
 	test_program_mappings();
 	test_stage_constants();
+	test_halves_go_down();
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)g_font);
 	present();
 }
