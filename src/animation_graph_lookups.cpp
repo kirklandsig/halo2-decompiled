@@ -1016,6 +1016,7 @@ bool animation_graph_next_weapon_pair(s_graph_tag *graph, s_graph_pair_iterator 
 				break;
 			}
 			}
+			// A missing list restarts the search at the first pair.
 			if (!entry)
 			{
 				iterator->step = search_step + 1;
@@ -1035,6 +1036,7 @@ bool animation_graph_next_weapon_pair(s_graph_tag *graph, s_graph_pair_iterator 
 				iterator->index = (short)index;
 				return true;
 			}
+			// Past the last pair, keep this index in the next list.
 			iterator->step++;
 		}
 		else

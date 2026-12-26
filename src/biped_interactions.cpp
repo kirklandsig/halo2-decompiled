@@ -136,6 +136,7 @@ bool __stdcall player_can_trade_weapons(long player_index, long unit_index)
 			vector3f direction;
 			real distance;
 
+			// The two heads must be less than one world unit apart.
 			unit_locate_head(player->unit_index, &player_position);
 			unit_locate_head(unit_index, &unit_position);
 			vector3d_from_points3d(&player_position, &unit_position, &direction);
@@ -144,16 +145,19 @@ bool __stdcall player_can_trade_weapons(long player_index, long unit_index)
 			{
 				vector3f aim;
 
+				// Aim within about 37 degrees of the actor's head.
 				unit_get_aim_direction(player->unit_index, &aim);
 				if (dot3f(&direction, &aim) > k_weapon_trade_aim_cosine)
 				{
 					vector3f forward;
 
+					// The player must stand in front of the actor.
 					object_get_facing_vector(unit_index, &forward);
 					if (dot3f(&forward, &direction) < 0.0f)
 					{
 						bool pickup_options[k_weapon_pickup_option_count];
 
+						// Each must accept the other's weapon in the primary hand.
 						if (unit_get_weapon_pickup_options(unit_index, player_weapon_index, pickup_options) &&
 							pickup_options[_pickup_replace_primary] &&
 							unit_get_weapon_pickup_options(player->unit_index, unit_weapon_index, pickup_options) &&

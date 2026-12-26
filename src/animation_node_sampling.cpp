@@ -353,6 +353,7 @@ void animation_sample_aiming_screen(s_aiming_screen const *screen, s_graph_tag *
 	up_frame_count = screen->up_frame_count;
 	down_frame_count = screen->down_frame_count;
 
+	// Measure aim from straight ahead using each direction's own spacing.
 	yaw_per_frame = yaw < 0.0f ? screen->right_yaw_per_frame : screen->left_yaw_per_frame;
 	yaw_frames = yaw_per_frame < k_animation_epsilon ? 0.0f : yaw / yaw_per_frame;
 	yaw_frames = PIN(yaw_frames, (real)-right_frame_count, (real)left_frame_count);
@@ -363,12 +364,14 @@ void animation_sample_aiming_screen(s_aiming_screen const *screen, s_graph_tag *
 	pitch_frames = PIN(pitch_frames, (real)-down_frame_count, (real)up_frame_count);
 	pitch_frame = (real)down_frame_count + pitch_frames;
 
+	// Find the same column in the rows bracketing the pitch.
 	lower_row = (real)floor(pitch_frame);
 	upper_row = (real)ceil(pitch_frame);
 	lower_row = PIN(lower_row, 0.0f, (real)(down_frame_count + up_frame_count));
 	upper_row = PIN(upper_row, 0.0f, (real)(down_frame_count + up_frame_count));
 	lower_frame = (real)yaw_frame_count * lower_row + yaw_frame;
 	upper_frame = (real)yaw_frame_count * upper_row + yaw_frame;
+	// Close to either row, use that row alone.
 	fraction = pitch_frame - lower_row;
 	if (fraction < k_animation_epsilon)
 	{

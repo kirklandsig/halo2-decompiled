@@ -1027,6 +1027,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 						real distance = magnitude;
 
 						delta.k = 0.0f;
+						// Stop the trace a quarter unit short of the final destination.
 						if (final_step && j == *step_count_out - 1)
 						{
 							distance -= k_avoidance_final_segment_margin;
