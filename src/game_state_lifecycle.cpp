@@ -1,6 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* What the game state does when a map or a structure BSP begins: it fills in the header that every save
-   carries. Also the way out of a bad save: after some quick reverts the older of the two saves is used. */
+// Each map starts with two empty checkpoint slots. Repeated quick reverts select the older checkpoint.
 
 #include "base_definitions.h"
 #include "map_tags_and_load_progress.h"
@@ -14,7 +13,6 @@ enum { k_quick_reverts_before_switch = 5 };
 #define k_quick_revert_seconds 8.0f
 #define ARENA (game_state_globals.arena)
 
-/* the version of the build, by which a save of another build is recognized */
 extern char const g_game_state_build_version[];
 
 PRIVATE void csstrncpy(char *destination, char const *source, long size)
@@ -30,8 +28,7 @@ static __forceinline void game_state_protect_memory(byte *base_address)
 	XPhysicalProtect(base_address + k_game_state_cpu_bytes, k_game_state_video_bytes, PAGE_READWRITE | PAGE_WRITECOMBINE);
 }
 
-/* Forgets the saves of the last map and fills in the header for the new one: the layout checksum, address and
-   version that a save must share, the map's name and identifier, and the options of the game. */
+// Each save starts with the memory layout, build, map and game options needed to check it on load.
 // @retail 0x123c20
 void game_state_map_begin(void)
 {
@@ -68,12 +65,13 @@ void game_state_count_quick_reverts(void)
 {
 	if (game_state_globals.has_valid_save && game_state_globals.has_previous_save)
 	{
-		dword elapsed = g_game_time_globals->game_time - game_state_globals.time;
+		dword ticks_since_save = g_game_time_globals->game_time - game_state_globals.time;
 
-		if ((real)elapsed * g_game_time_globals->seconds_per_tick < k_quick_revert_seconds)
+		if ((real)ticks_since_save * g_game_time_globals->seconds_per_tick < k_quick_revert_seconds)
 		{
 			if (++game_state_globals.counter >= k_quick_reverts_before_switch)
 			{
+				// Retire the newer checkpoint so the next revert cannot switch back to it.
 				game_state_globals.slot = (game_state_globals.slot + 1) % (long)k_checkpoint_slot_count;
 				game_state_globals.has_valid_save = true;
 				game_state_globals.has_previous_save = false;

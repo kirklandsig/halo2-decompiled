@@ -11,9 +11,6 @@
 #include "network_session_records.h"
 #include "files.h"
 #include "texture_cache_allocation_retry.h"
-#include <new>
-#include <string.h>
-
 #include "file_search.h"
 #include "profile_selection_callbacks.h"
 #include "http_connection.h"
@@ -30,14 +27,19 @@
 #include "main_globals.h"
 #include "settings_and_options_screens.h"
 #include "game_loop.h"
+#include "window_manager.h"
+#include <new>
+#include <string.h>
 
 enum
 {
 	k_state_alignment_mask = 3,
 	k_loop_pool_alignment = 16,
+	k_save_default_flags = 0,
 	k_before_save_callback_count = 4,
 	k_after_save_callback = k_before_save_callback_count,
 	k_core_path_capacity = 1024,
+	k_revert_without_sounds = 0,
 	k_revert_keep_sounds_flag = 1,
 	_revert_keep_cinematic_music_bit = 1,
 	k_profile_save_cache_updates = 90
@@ -84,6 +86,7 @@ void *game_state_malloc_aligned(
 	return (void *)((dword)(result + mask) & ~mask);
 }
 
+// Keep the allocator setup out of line in the original build.
 __declspec(noinline) s_loop_allocator *game_state_loop_allocator_new(long size, char const *name);
 
 // Leave room after the allocator header to align the first block of the pool.
@@ -113,8 +116,6 @@ void *c_game_state_allocator::allocate(long size)
 // Reserve both parts of the state in one allocation.
 void *game_state_cache_allocate(long cpu_size, long gpu_size);
 
-extern s_connection_counter g_main_time_last_frame_vblank_count;
-
 // Reserve the CPU and video blocks together, then open both checkpoint files.
 // @retail 0x123b30
 void game_state_allocate_storage(void)
@@ -127,7 +128,8 @@ void game_state_allocate_storage(void)
 		game_state_cache_files_open();
 		game_state_globals.arena = (s_arena_header *)game_state_reserve_block("game state header", "header", sizeof(s_arena_header));
 		game_state_globals.initialized = true;
-		g_game_state_allocator = (c_data_allocator *)game_state_reserve_block("game state allocator", "allocator", sizeof(c_game_state_allocator));
+		g_game_state_allocator = (c_data_allocator *)game_state_reserve_block(
+			"game state allocator", "allocator", sizeof(c_game_state_allocator));
 		if (g_game_state_allocator)
 		{
 			new (g_game_state_allocator) c_game_state_allocator;
@@ -155,7 +157,7 @@ void game_state_write_next_copy(void)
 {
 	for (short i = 0; i < k_before_save_callback_count; i++)
 	{
-		g_game_state_module_callback_table[i](0);
+		g_game_state_module_callback_table[i](k_save_default_flags);
 	}
 	game_state_globals.counter = 0;
 	game_state_globals.time = g_game_time_globals->game_time;
@@ -164,7 +166,7 @@ void game_state_write_next_copy(void)
 	game_state_cache_write(game_state_globals.slot);
 	game_state_globals.has_valid_save = true;
 	memcpy(&game_state_globals.saved_headers[game_state_globals.slot], game_state_globals.arena, sizeof(s_arena_header));
-	g_game_state_module_callback_table[k_after_save_callback](0);
+	g_game_state_module_callback_table[k_after_save_callback](k_save_default_flags);
 	g_main_time_last_frame_vblank_count = g_counters_storage.current;
 }
 
@@ -179,7 +181,7 @@ void __stdcall game_state_cache_block_release(void *address, long user_data)
 	}
 }
 
-/* A core file is a whole game state in a file of its own, d:\core\<name>.bin. */
+// A core file holds a whole game state. Its default directory is d:\core.
 
 static inline void file_ref_clear(s_file_location *reference)
 {
@@ -240,8 +242,7 @@ bool game_state_header_fits_build(s_arena_header const *header)
 	return result;
 }
 
-// Checks the build only for header. Both headers must agree on the map name and identifier, the structure
-// BSP and the session settings compared by session_options_match.
+// Only the first header needs a build check. Both must describe the same map, BSP and session.
 // @retail 0x124590
 bool game_state_headers_match(s_arena_header const *header, s_arena_header const *other)
 {
@@ -250,7 +251,8 @@ bool game_state_headers_match(s_arena_header const *header, s_arena_header const
 	if (game_state_header_fits_build(header) &&
 		!strcmp(other->map_name, header->map_name) &&
 		other->map_identifier == header->map_identifier &&
-		session_options_match((s_session_options const *)other->session_options, (s_session_options const *)header->session_options) &&
+		session_options_match((s_session_options const *)other->session_options,
+			(s_session_options const *)header->session_options) &&
 		other->loaded_level_part == header->loaded_level_part)
 	{
 		result = true;
@@ -276,14 +278,14 @@ bool game_state_core_read(char const *name, void *buffer, dword size)
 }
 
 // Goes back to the last checkpoint, or asks for the level to start again when there is none that fits the
-// running game. Bit 0 of revert_flags keeps selected sounds (callback flag 0x20). Bit 1 adds cinematic
-// music (0x40). Keeping class 0x26 playback requires both bits.
+// running game. Cinematic music survives only when both sound flags are set.
 // @retail 0x123f60
 void game_state_restore_last_save(dword revert_flags)
 {
 	s_arena_header saved_header;
 	if (game_state_globals.has_valid_save)
 	{
+		// Finish any outstanding cache write before checking the selected file.
 		short saved_slot = game_state_globals.slot;
 		if (g_game_state_cache.lock)
 			game_state_cache_lock_release((void *)g_game_state_cache.lock, 0);
@@ -296,10 +298,12 @@ void game_state_restore_last_save(dword revert_flags)
 				*(byte *)&((s_session_options *)saved_header.session_options)->simulation_mode = _simulation_local;
 				*(byte *)&((s_session_options *)game_state_globals.arena->session_options)->simulation_mode = _simulation_local;
 				if (g_current_game && g_current_game->is_running &&
-					session_options_match((s_session_options const *)&g_current_game->game_type, (s_session_options const *)saved_header.session_options) &&
+					session_options_match((s_session_options const *)&g_current_game->game_type,
+						(s_session_options const *)saved_header.session_options) &&
 					structure_change(SAVED_BSP(saved_header), true) &&
 					game_state_headers_match(&saved_header, game_state_globals.arena))
 				{
+					// Translate the revert request into the flags the sound callbacks read.
 					bool keeps_cinematic_music = (revert_flags >> _revert_keep_cinematic_music_bit) & 1;
 					dword callback_flags;
 					if (revert_flags & k_revert_keep_sounds_flag)
@@ -310,8 +314,9 @@ void game_state_restore_last_save(dword revert_flags)
 						callback_flags |= k_load_keep_cinematic_music_flag;
 					else
 						callback_flags &= ~k_load_keep_cinematic_music_flag;
+
+					// Retry until the loaded header matches, regardless of the read result.
 					game_state_modules_call_before_load(callback_flags);
-					/* Only the header comparison ends the loop. The read result is ignored. */
 					for (;;)
 					{
 						game_state_cache_read(game_state_globals.slot);
@@ -333,13 +338,15 @@ void game_state_restore_last_save(dword revert_flags)
 void game_state_load_from_profile(long profile_index)
 {
 	s_arena_header saved_header;
-	if (game_state_profile_read_header(profile_index, &saved_header, sizeof(saved_header), k_game_state_size) && game_state_header_fits_build(&saved_header))
+	if (game_state_profile_read_header(profile_index, &saved_header, sizeof(saved_header), k_game_state_size) &&
+		game_state_header_fits_build(&saved_header))
 	{
 		network_session_manager_reset();
 		*(byte *)&((s_session_options *)saved_header.session_options)->simulation_mode = _simulation_local;
 		*(byte *)&((s_session_options *)game_state_globals.arena->session_options)->simulation_mode = _simulation_local;
 		if (g_current_game && g_current_game->is_running &&
-			session_options_match((s_session_options const *)&g_current_game->game_type, (s_session_options const *)saved_header.session_options) &&
+			session_options_match((s_session_options const *)&g_current_game->game_type,
+				(s_session_options const *)saved_header.session_options) &&
 			structure_change(SAVED_BSP(saved_header), true) &&
 			game_state_headers_match(&saved_header, game_state_globals.arena))
 		{
@@ -358,19 +365,20 @@ void game_state_load_from_profile(long profile_index)
 void game_state_restore_from_core_file(char const *name)
 {
 	s_arena_header core_header;
-	bool game_was_started = false;
+	bool needed_map_change = false;
 	if (game_state_core_read(name, &core_header, sizeof(core_header)) && game_state_header_fits_build(&core_header))
 	{
 		network_session_manager_reset();
 		*(byte *)&((s_session_options *)core_header.session_options)->simulation_mode = _simulation_local;
 		*(byte *)&((s_session_options *)game_state_globals.arena->session_options)->simulation_mode = _simulation_local;
 		if (!g_current_game || !g_current_game->is_running ||
-			!session_options_match((s_session_options const *)&g_current_game->game_type, (s_session_options const *)core_header.session_options))
+			!session_options_match((s_session_options const *)&g_current_game->game_type,
+				(s_session_options const *)core_header.session_options))
 		{
-			game_was_started = true;
+			needed_map_change = true;
 			if (!main_change_map((s_session_options const *)core_header.session_options))
 			{
-				main_menu_request(0);
+				main_menu_request(_menu_open_reason_none);
 				return;
 			}
 		}
@@ -382,8 +390,8 @@ void game_state_restore_from_core_file(char const *name)
 			game_state_modules_call_after_load(k_load_local_game_flags);
 			return;
 		}
-		if (game_was_started)
-			main_menu_request(0);
+		if (needed_map_change)
+			main_menu_request(_menu_open_reason_none);
 	}
 }
 
@@ -400,7 +408,9 @@ void game_state_save_to_profile(s_saved_game_read *task)
 		return;
 	long slot_index = player_slot_get_single_profile();
 	long profile_index = player_slot_get_single_profile_index();
-	game_state_restore_last_save(0);
+	game_state_restore_last_save(k_revert_without_sounds);
+
+	// A background write needs its own copy because play can resume before it finishes.
 	long state_copy = texture_cache_borrow_with_timeout(k_game_state_size, 0, 0, (long)game_state_cache_block_release,
 		k_profile_save_cache_updates, k_profile_save_cache_timeout_seconds);
 	if (state_copy)
@@ -411,7 +421,8 @@ void game_state_save_to_profile(s_saved_game_read *task)
 			k_game_state_size - (long)sizeof(s_arena_header), task))
 			player_slot_mark_campaign_saved(slot_index);
 	}
-	else if (game_state_profile_write(profile_index, game_state_globals.base_address, (long)sizeof(s_arena_header), k_game_state_size))
+	else if (game_state_profile_write(profile_index, game_state_globals.base_address,
+		(long)sizeof(s_arena_header), k_game_state_size))
 	{
 		task->error = 0;
 		task->done = true;

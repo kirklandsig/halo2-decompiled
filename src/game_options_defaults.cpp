@@ -1,28 +1,27 @@
 // @flags /O2 /Gr
-/* The options of a game: their default values, and putting them into effect when a map begins. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "game_variant_validation.h"
-#include <string.h>
 #include "game_options_defaults.h"
 #include "transport_random.h"
 #include "main_frame_timing.h"
-
 #include "game_loop.h"
+#include <string.h>
 
 enum
 {
 	k_fallback_refresh_rate_hz = 60,
 	k_refreshes_per_game_tick = 2,
-	k_initial_random_seed = 0x78a8
+	k_initial_random_seed = 0x78a8,
+	k_game_without_network_session = 0
 };
 
 struct s_game_options
 {
 	long game_type;
 	byte simulation_mode;
-	byte network_session_kind;
+	byte network_session_kind;  // A session stores its e_network_session_type plus one here.
 	short ticks_per_second;
 	byte random_id[8];
 	dword initial_random_state;
@@ -31,7 +30,7 @@ struct s_game_options
 	byte unknown1c[0x124 - 0x1c];
 	bool unknown124;
 	byte unknown125[0x128 - 0x125];
-	byte unknown128;
+	byte script_flag_570;  // Script command 570 reads this as g_current_game->flag130.
 	byte unknown129;
 	short difficulty;
 	byte unknown12c[0x134 - 0x12c];
@@ -41,8 +40,9 @@ struct s_game_options
 
 CHECK_SIZE(s_game_options, 0x1118);
 CHECK_OFFSET(s_game_options, difficulty, 0x12a);
+CHECK_OFFSET(s_game_options, script_flag_570, 0x128);
 
-/* the game globals (g_current_game), which hold the options from offset 8 on */
+// The options are copied into the running game in one block.
 struct s_game_globals_options_view
 {
 	byte unknown00[8];
@@ -56,8 +56,9 @@ struct s_game_globals_options_view
 	byte unknown1134[0x11fa - 0x1134];
 	short focus_type;
 };
+CHECK_OFFSET(s_game_globals_options_view, options.script_flag_570, 0x130);
 
-/* the default of unknown128; nothing sets it, so it is always 0 */
+// The script flag defaults to zero. Nothing writes this byte.
 byte g_510c49;
 
 #define GAME_GLOBALS ((s_game_globals_options_view *)g_current_game)
@@ -93,9 +94,9 @@ void game_options_set_defaults(s_game_options *options)
 
 	memset(options, 0, sizeof(*options));
 	options->game_type = _game_state_campaign;
-	options->unknown128 = g_510c49;
+	options->script_flag_570 = g_510c49;
 	options->simulation_mode = _simulation_local;
-	options->network_session_kind = 0; /* none; else one more than the session's e_network_session_type */
+	options->network_session_kind = k_game_without_network_session;
 	/* Read through a const pointer to match the original's code. */
 	refresh_rate = *(short const *)&g_video_refresh_rate;
 	if (refresh_rate <= 0)

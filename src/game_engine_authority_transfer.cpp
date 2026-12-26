@@ -4,7 +4,6 @@
 
 #include "base_definitions.h"
 #include "globals.h"
-#include "game_engine_interface.h"
 #include "game_engine_shared_rules.h"
 #include "simulation_view_records.h"
 #include "simulation_entity_identifier.h"
@@ -47,7 +46,7 @@ static inline void simulation_entity_activate(c_simulation_entity_database *tabl
 
 /* Creates an entity without an associated object. Returns NONE unless this machine is the playing
    authority and the allocation succeeds. */
-static inline long simulation_entity_create(c_simulation_world_state *world, long type)
+static inline long simulation_entity_create(c_simulation_world_state *world, long entity_type)
 {
 	long identifier = NONE;
 
@@ -55,7 +54,7 @@ static inline long simulation_entity_create(c_simulation_world_state *world, lon
 	{
 		c_simulation_entity_database *table = &world->distribution->replicated_entries;
 
-		identifier = entity_table_new_entity((c_simulation_entity_database *)table, type);
+		identifier = entity_table_new_entity(table, entity_type);
 		if (identifier != NONE)
 		{
 			table->entries[identifier & k_entity_index_mask].object_index = NONE;
@@ -64,10 +63,12 @@ static inline long simulation_entity_create(c_simulation_world_state *world, lon
 	return identifier;
 }
 
+// Only a distributed client ignores a pending change to the round state.
 static inline bool game_engine_round_in_progress(void)
 {
 	return game_engine_get() && game_engine_multiplayer_state()->round_state == _match_round_active &&
-		(g_current_game->simulation_mode == _simulation_distributed_client || game_engine_multiplayer_state()->requested_round_state == _match_round_active);
+		(g_current_game->simulation_mode == _simulation_distributed_client ||
+			game_engine_multiplayer_state()->requested_round_state == _match_round_active);
 }
 
 static inline bool engine_has_teams(void)
@@ -76,6 +77,7 @@ static inline bool engine_has_teams(void)
 
 	if (game_engine_get())
 	{
+		// Keep the separate copy of the team rule for the original compiler.
 		bool teams;
 
 		result = TEST_FIELD_BIT(g_current_game->variant_flags.bit0);
@@ -121,7 +123,7 @@ void __stdcall game_engine_on_authority_change(void *engine)
 
 			if (identifier != NONE)
 			{
-				simulation_entity_activate((c_simulation_entity_database *)&world->distribution->replicated_entries,
+				simulation_entity_activate(&world->distribution->replicated_entries,
 					&game_engine_multiplayer_state()->slots[(short)slot_index], identifier);
 			}
 		}
@@ -134,7 +136,7 @@ void __stdcall game_engine_on_authority_change(void *engine)
 
 		if (identifier != NONE)
 		{
-			simulation_entity_activate((c_simulation_entity_database *)&simulation_world_view_get()->distribution->replicated_entries,
+			simulation_entity_activate(&simulation_world_view_get()->distribution->replicated_entries,
 				&game_engine_multiplayer_state()->statborg_entity_index, identifier);
 		}
 	}
@@ -166,7 +168,8 @@ void __stdcall game_engine_on_authority_change(void *engine)
 
 			if (player->unit_index == NONE)
 			{
-				player->respawn_ticks = g_game_time_globals->ticks_per_second > g_game_time_globals->ticks_per_second * player->respawn_seconds ?
+				player->respawn_ticks = g_game_time_globals->ticks_per_second >
+					g_game_time_globals->ticks_per_second * player->respawn_seconds ?
 					g_game_time_globals->ticks_per_second : g_game_time_globals->ticks_per_second * player->respawn_seconds;
 			}
 		}
@@ -202,6 +205,7 @@ void __stdcall game_engine_on_authority_change(void *engine)
 				if (score_to_win)
 				{
 					long score = 0;
+					// Read the player row here to preserve the original inlining.
 					s_statborg *statborg = game_engine_statborg_inline();
 					if (statborg)
 						score = statborg->players[iterator.datum_index & 0xffff].round_score;
