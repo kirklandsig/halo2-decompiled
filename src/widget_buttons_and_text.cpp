@@ -248,6 +248,7 @@ void widget_button_apply_definition(c_menu_push_button *button)
 
 		dword flags = definition->flags;
 
+		// Left alignment wins if both flags are set.
 		if (flags & k_text_block_align_left_flag)
 		{
 			justification = _text_justification_left;
@@ -260,6 +261,7 @@ void widget_button_apply_definition(c_menu_push_button *button)
 		{
 			text_flags = k_text_pulses_flag;
 		}
+		// The parent handles movement along each blocked axis.
 		if (definition->navigation_block_flags & k_button_blocks_up_and_down_flag)
 		{
 			button->navigation_block_flags |= k_button_blocks_up_and_down_flag;
@@ -282,6 +284,7 @@ void widget_button_apply_definition(c_menu_push_button *button)
 		((c_widget *)screen)->screen_get_string(definition->string_handle, buffer);
 		color = definition->color;
 		font = definition->font;
+		// The debug display uses the button's position in the first pane.
 		pane = screen->get_first_pane();
 		if (pane && button->button_index >= 0 && button->button_index < pane->button_count)
 		{
@@ -353,6 +356,7 @@ bool c_menu_push_button::handle_event(s_widget_event *event)
 		delegate_broadcast_widget_activation(&handlers, (s_widget_event **)&event, (long *)&button_index);
 		sound = _ui_sound_choose;
 	}
+	// Both axes follow the same order among siblings.
 	else if (event->type == _widget_event_down)
 	{
 		if (navigation_block_flags & k_button_blocks_up_and_down_flag)

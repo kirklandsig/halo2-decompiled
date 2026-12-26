@@ -1975,6 +1975,7 @@ bool __stdcall weapon_begin_stow(long weapon_index, bool immediate)
 	s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
 	long i;
 
+	// Even a failed attempt interrupts firing.
 	for (i = 0; i < definition->trigger_count; i++)
 	{
 		s_weapon *owner = WEAPON_GET(weapon_index);
@@ -1993,6 +1994,7 @@ bool __stdcall weapon_begin_stow(long weapon_index, bool immediate)
 	{
 		s_weapon *animated = ((s_weapon_header *)objects->data)[weapon_index & 0xffff].weapon;
 
+		// With both hands full, the default animation is the fallback.
 		if (animated->animation_state_offset != NONE)
 		{
 			s_animation_state *animation = (s_animation_state *)((byte *)current + current->animation_state_offset);
@@ -2033,6 +2035,7 @@ bool __stdcall weapon_begin_stow(long weapon_index, bool immediate)
 			// It ignores the result.
 			volatile bool is_current = weapon_index == current_weapon_index;
 		}
+		// First person timing still applies without a model animation.
 		weapon->state_ticks = first_person_weapon_animation_ticks(weapon_index, _animation_put_away, _weapon_timing_event_four_or_end);
 		result = true;
 	}
@@ -3848,6 +3851,7 @@ bool __stdcall weapon_tick(long weapon_index)
 								break;
 							}
 						}
+						// For either firing action, a hold selects the opposite barrel.
 						if (hold)
 						{
 							trigger->has_detected_hold = true;
@@ -3885,6 +3889,7 @@ bool __stdcall weapon_tick(long weapon_index)
 					}
 					else
 					{
+						// Without a local pull, remote input can only start charging.
 						if (replicated_down)
 						{
 							if (TRIGGER_SHORT(trigger_tag, hold_action) == _trigger_action_charge &&

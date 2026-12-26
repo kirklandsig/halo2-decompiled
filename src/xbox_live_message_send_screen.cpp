@@ -185,6 +185,7 @@ void c_xbox_live_message_send_screen::update_tree()
 	c_ui_image *meter = (c_ui_image *)find_child(_ui_widget_image, 6, false);
 	c_label_widget_base *voice_status_text = (c_label_widget_base *)find_child(_ui_widget_label, 4, false);
 
+	// Game invites and messages get different titles for friends and clanmates.
 	switch (list.type)
 	{
 	case _online_message_kind_friend_request:
@@ -222,6 +223,7 @@ void c_xbox_live_message_send_screen::update_tree()
 		}
 		break;
 	}
+	// The preview shows the draft and the recording length.
 	if (text)
 	{
 		text->widget_get_text_buffer()->set_text(list.text);
@@ -242,6 +244,7 @@ void c_xbox_live_message_send_screen::update_tree()
 		}
 	}
 	c_ui_widget::update_tree();
+	// The screen stays open even after the first results arrive.
 	if (send_attempted && !ANIMATION_FLAG(animation, _animation_closing_bit))
 	{
 		if (list.task_index != NONE)

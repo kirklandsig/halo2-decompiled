@@ -79,6 +79,7 @@ c_ui_image::c_ui_image(s_bitmap_block *definition) :
 		static __forceinline bool enabled(c_ui_image *widget)
 		{ return (byte)bitmap_widget_is_progress_bar(widget) != 0; }
 	};
+	// Only a progress bar has a height without a bitmap.
 	if (scale_test::enabled(this))
 	{
 		bounds.right = this->definition->x;
@@ -101,6 +102,7 @@ set_bottom:
 bounds_done:
 	frame_index = 0;
 	this->bounds = bounds;
+	// A missing frame leaves the first image selected.
 	struct { s_bitmap_tag *value; } checked_group = { group };
 	if (checked_group.value && this->definition->frame_index >= 0 &&
 		this->definition->frame_index < checked_group.value->bitmap_count)
@@ -174,6 +176,7 @@ void widget_get_child_bounds(c_ui_widget *widget, s_widget_bounds *bounds)
 		{
 			excluded_from_bounds = false;
 		}
+		// Menu coordinates increase upwards, so the largest top value wins.
 		if (!excluded_from_bounds)
 		{
 			s_widget_bounds child_bounds;
@@ -525,6 +528,7 @@ void c_widget_group::place(short_point2d *origin)
 		long column;
 		long row;
 
+		// The grid order decides which coordinate changes fastest.
 		switch (definition->order)
 		{
 		case _widget_grid_by_rows:
@@ -543,6 +547,7 @@ void c_widget_group::place(short_point2d *origin)
 			short_point2d point;
 			s_widget_bounds group_bounds;
 
+			// The grid starts at an offset from its parent's origin.
 			point = *(short_point2d *)&definition->x;
 			point.x += definition->x_step * (short)column + origin->x;
 			point.y += definition->y_step * (short)row + origin->y;

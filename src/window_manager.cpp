@@ -287,6 +287,7 @@ void window_manager_online_menu_close()
 			_dialog_quit_online_game_as_member
 		};
 
+		// Only dialog windows need a match in the list.
 		for (long i = 0; i < k_windows_per_channel; i++)
 		{
 			if (window_channel_has_screen(&g_window_manager.submenu_windows[i]))
@@ -305,6 +306,7 @@ void window_manager_online_menu_close()
 				}
 			}
 		}
+		// The back sound plays once for all these windows.
 		window_channel_close_current_screen(&g_window_manager.online_menu_window);
 		ui_play_sound(_ui_sound_go_back);
 	}
@@ -317,6 +319,7 @@ void window_manager_online_menu_close()
 // @retail 0x1486b8
 void dialog_show_online_logon_error(long error, bool keep_sessions)
 {
+	// By default, either answer signs everyone out.
 	dialog_choice_callback first = dialog_callback_sign_out_to_main_menu;
 	dialog_choice_callback second = dialog_callback_sign_out_to_main_menu;
 	bool choice = false;
@@ -364,6 +367,7 @@ void dialog_show_online_logon_error(long error, bool keep_sessions)
 		}
 		leave = true;
 		break;
+	// These two errors give the player only an OK button.
 	case _online_logon_signed_in_elsewhere:
 		dialog_id = _dialog_signed_in_elsewhere;
 		leave = true;
@@ -392,6 +396,7 @@ void dialog_show_online_logon_error(long error, bool keep_sessions)
 		break;
 	}
 
+	// In solo campaign, acknowledging a lost connection quits the game.
 	bool in_solo_campaign = game_loop_running() && g_current_game->game_type == _game_state_campaign && !game_is_cooperative();
 	if (dialog_id == _dialog_online_connection_lost && in_solo_campaign)
 	{
@@ -411,6 +416,7 @@ void dialog_show_online_logon_error(long error, bool keep_sessions)
 			dialog_ok_show(_window_channel_dialog, dialog_id, k_window_channel_shared_window, 0xffff, first, 0);
 		}
 	}
+	// Leaving the sessions does not wait for an answer.
 	if (leave)
 	{
 		session_lobby_leave_both(true);
@@ -1140,6 +1146,7 @@ bool __stdcall window_manager_can_accept_input(long user_index)
 	{
 		c_window_channel *window;
 
+		// Screens still opening or closing yield to windows behind them.
 		if (index == k_window_channel_shared_window &&
 			window_channel_can_accept_input(window = &g_window_manager.priority_dialog_window))
 		{
@@ -1167,6 +1174,7 @@ bool __stdcall window_manager_can_accept_input(long user_index)
 		{
 			result = g_window_manager.menu_windows[index].window_channel_has_user(user_index);
 		}
+		// Shared windows can still accept this player's input.
 		if (index == k_window_channel_shared_window)
 		{
 			break;
@@ -1195,6 +1203,7 @@ bool __stdcall window_manager_is_controller_required(long controller)
 	{
 		c_window_channel *window;
 
+		// A widget open to everyone requires no particular controller.
 		if (index == k_window_channel_shared_window &&
 			window_channel_can_accept_input(window = &g_window_manager.priority_dialog_window))
 		{
@@ -1222,6 +1231,7 @@ bool __stdcall window_manager_is_controller_required(long controller)
 		{
 			result = g_window_manager.menu_windows[index].window_channel_is_controller_required(controller);
 		}
+		// A shared window can still require this controller.
 		if (index == k_window_channel_shared_window)
 		{
 			break;
@@ -1252,6 +1262,7 @@ bool __stdcall window_manager_is_input_captured(long user_index)
 		c_window_channel *window = 0;
 		bool found = false;
 
+		// Even a queued screen takes precedence over windows behind it.
 		if (index == k_window_channel_shared_window &&
 			window_channel_has_screen(&g_window_manager.priority_dialog_window))
 		{
@@ -1282,6 +1293,7 @@ bool __stdcall window_manager_is_input_captured(long user_index)
 			window = &g_window_manager.menu_windows[index];
 			found = true;
 		}
+		// A window without focus captures nobody's input.
 		if (found)
 		{
 			result = window->window_channel_has_user(user_index);
@@ -1337,6 +1349,7 @@ void window_manager_dispatch_controller_event(s_controller_event *event)
 		long index = k_window_channel_shared_window;
 		for (;;)
 		{
+			// Each pass stops at the first current or queued screen.
 			bool handled = false;
 			if (index == k_window_channel_shared_window &&
 				window_channel_has_screen(&g_window_manager.priority_dialog_window))
@@ -1371,6 +1384,7 @@ void window_manager_dispatch_controller_event(s_controller_event *event)
 			{
 				break;
 			}
+			// The player's own windows get the next chance.
 			if (index == k_window_channel_shared_window)
 			{
 				index = controller_get_window_index(message->controller_index);
@@ -1383,6 +1397,7 @@ void window_manager_dispatch_controller_event(s_controller_event *event)
 			break;
 		}
 	}
+	// Even an unhandled press postpones the attract movie.
 	g_window_manager.last_input_time = g_window_manager_time_ms;
 }
 
