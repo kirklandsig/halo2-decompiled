@@ -1,6 +1,7 @@
-/* port/window/window_test_library_player.h: window_test_library.c checks
-   how taps reach game updates, mouse capture, focus changes, gamepads
-   sharing a port with the keyboard, and scripted input. */
+/* port/window/window_test_library_player.h: part of window_test_library.c.
+   Checks how taps reach game updates, mouse capture, focus changes, gamepads
+   sharing a port with the keyboard, and scripted input, with a simulated
+   SDL 2 ("the library"). */
 
 /* ---- taps, as the game takes them in a level ---- */
 

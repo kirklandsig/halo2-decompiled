@@ -1,6 +1,6 @@
-/* port/window/window_library_draw.c: a frame in the window on Linux and macOS
-   (window_library.h), one of two ways (HALO2_PORT_WINDOW_RENDERER, docs/picture.md,
-   "Two ways to draw"):
+/* port/window/window_library_draw.c: a frame in the window on Linux and macOS, through
+   SDL 2 ("the library" from here on; window_library.h), one of two ways
+   (HALO2_PORT_WINDOW_RENDERER, docs/picture.md, "Two ways to draw"):
 
    - by the library's 2-D renderer. It takes the frame at its own size into a
      texture, and the graphics card or processor scales that to the picture's place;
@@ -21,10 +21,11 @@
 
 /* pixels of 32 bits whose bytes in memory are blue, green, red and an unused byte
    (the first), as the graphics device has them, or alpha (the second) */
-#define PORT_LIBRARY_XRGB32 0x16161804u
-#define PORT_LIBRARY_ARGB32 0x16362004u
+#define PORT_LIBRARY_XRGB32 0x16161804u /* SDL_PIXELFORMAT_XRGB8888 */
+#define PORT_LIBRARY_ARGB32 0x16362004u /* SDL_PIXELFORMAT_ARGB8888 */
 
-/* the start of the library's record of a pixel format, and of a surface */
+/* the start of the library's record of a pixel format (SDL_PixelFormat), and of a
+   surface (SDL_Surface) */
 struct port_library_format
 {
 	uint32_t format;
@@ -42,7 +43,7 @@ struct port_library_surface
 	void *pixels;
 };
 
-/* a display's mode; the refresh rate is 0 when it is not known */
+/* a display's mode (SDL_DisplayMode); the refresh rate is 0 when it is not known */
 struct port_library_mode
 {
 	uint32_t format;
@@ -53,11 +54,12 @@ struct port_library_mode
 
 /* the kinds of renderer: on the processor, on the graphics card, waiting for the
    display's refresh at the hand-over, and able to draw into a texture */
-#define PORT_LIBRARY_RENDER_SOFTWARE 0x1u
-#define PORT_LIBRARY_RENDER_ACCELERATED 0x2u
-#define PORT_LIBRARY_RENDER_REFRESH 0x4u
-#define PORT_LIBRARY_RENDER_TARGETS 0x8u
+#define PORT_LIBRARY_RENDER_SOFTWARE 0x1u    /* SDL_RENDERER_SOFTWARE */
+#define PORT_LIBRARY_RENDER_ACCELERATED 0x2u /* SDL_RENDERER_ACCELERATED */
+#define PORT_LIBRARY_RENDER_REFRESH 0x4u     /* SDL_RENDERER_PRESENTVSYNC */
+#define PORT_LIBRARY_RENDER_TARGETS 0x8u     /* SDL_RENDERER_TARGETTEXTURE */
 
+/* SDL_RendererInfo */
 struct port_library_renderer_info
 {
 	const char *name;
@@ -69,11 +71,11 @@ struct port_library_renderer_info
 
 /* a texture: written often by the program, or drawn into by the renderer; not
    blended with what is under it; scaled by the nearest texel or linear */
-#define PORT_LIBRARY_TEXTURE_STREAMING 1
-#define PORT_LIBRARY_TEXTURE_TARGET 2
-#define PORT_LIBRARY_BLEND_NONE 0
-#define PORT_LIBRARY_SCALE_NEAREST 0
-#define PORT_LIBRARY_SCALE_LINEAR 1
+#define PORT_LIBRARY_TEXTURE_STREAMING 1 /* SDL_TEXTUREACCESS_STREAMING */
+#define PORT_LIBRARY_TEXTURE_TARGET 2    /* SDL_TEXTUREACCESS_TARGET */
+#define PORT_LIBRARY_BLEND_NONE 0        /* SDL_BLENDMODE_NONE */
+#define PORT_LIBRARY_SCALE_NEAREST 0     /* SDL_ScaleModeNearest */
+#define PORT_LIBRARY_SCALE_LINEAR 1      /* SDL_ScaleModeLinear */
 
 struct port_library_texture
 {
@@ -188,7 +190,7 @@ void port_library_choose_drawing(void)
 
 /* A driver that draws on the processor counts as accelerated for the library; its own name tells (Mesa's, which every
    Linux desktop has, by these three) */
-#define PORT_LIBRARY_DRIVER_NAME 0x1f01u
+#define PORT_LIBRARY_DRIVER_NAME 0x1f01u /* OpenGL's GL_RENDERER */
 int port_library_card_draws(void)
 {
 	static const char *const processors[] = {"llvmpipe", "softpipe", "Software Rasterizer"};

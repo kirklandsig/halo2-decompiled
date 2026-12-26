@@ -1,5 +1,5 @@
-/* port/window/window_library.c: the window on Linux and macOS, through the host's window
-   library (window_library.h): its opening, its events, its mouse and its end.
+/* port/window/window_library.c: the window on Linux and macOS, through SDL 2 ("the library"
+   from here on; window_library.h): its opening, its events, its mouse and its end.
 
    Only the library's video part is started here: the runtime reads gamepads
    (on Linux, port/runtime/gamepad_evdev.c). Its handlers for the interrupt and termination
@@ -17,31 +17,31 @@
 
 #include "window_library.h"
 
-#define PORT_LIBRARY_VIDEO 0x20u /* the video part, for the library's start */
+#define PORT_LIBRARY_VIDEO 0x20u /* SDL_INIT_VIDEO: the video part, for the library's start */
 
-/* the events' kinds */
-#define PORT_LIBRARY_QUIT 0x100u
-#define PORT_LIBRARY_WINDOW_EVENT 0x200u
-#define PORT_LIBRARY_KEY_DOWN 0x300u
-#define PORT_LIBRARY_KEY_UP 0x301u
-#define PORT_LIBRARY_MOUSE_MOTION 0x400u
-#define PORT_LIBRARY_BUTTON_DOWN 0x401u
-#define PORT_LIBRARY_BUTTON_UP 0x402u
-#define PORT_LIBRARY_WHEEL 0x403u
+/* the events' kinds, with SDL's own names */
+#define PORT_LIBRARY_QUIT 0x100u         /* SDL_QUIT */
+#define PORT_LIBRARY_WINDOW_EVENT 0x200u /* SDL_WINDOWEVENT */
+#define PORT_LIBRARY_KEY_DOWN 0x300u     /* SDL_KEYDOWN */
+#define PORT_LIBRARY_KEY_UP 0x301u       /* SDL_KEYUP */
+#define PORT_LIBRARY_MOUSE_MOTION 0x400u /* SDL_MOUSEMOTION */
+#define PORT_LIBRARY_BUTTON_DOWN 0x401u  /* SDL_MOUSEBUTTONDOWN */
+#define PORT_LIBRARY_BUTTON_UP 0x402u    /* SDL_MOUSEBUTTONUP */
+#define PORT_LIBRARY_WHEEL 0x403u        /* SDL_MOUSEWHEEL */
 /* the renderer's own: what it drew into is lost, or its whole device is */
-#define PORT_LIBRARY_TARGETS_RESET 0x2000u
-#define PORT_LIBRARY_DEVICE_RESET 0x2001u
+#define PORT_LIBRARY_TARGETS_RESET 0x2000u /* SDL_RENDER_TARGETS_RESET */
+#define PORT_LIBRARY_DEVICE_RESET 0x2001u  /* SDL_RENDER_DEVICE_RESET */
 /* what a window's event tells */
-#define PORT_LIBRARY_EXPOSED 3
-#define PORT_LIBRARY_RESIZED 5
-#define PORT_LIBRARY_SIZE_CHANGED 6
-#define PORT_LIBRARY_PUT_AWAY 7 /* minimised, and shown again */
-#define PORT_LIBRARY_RESTORED 9
-#define PORT_LIBRARY_FOCUS_GAINED 12
-#define PORT_LIBRARY_FOCUS_LOST 13
-#define PORT_LIBRARY_CLOSE 14
+#define PORT_LIBRARY_EXPOSED 3       /* SDL_WINDOWEVENT_EXPOSED */
+#define PORT_LIBRARY_RESIZED 5       /* SDL_WINDOWEVENT_RESIZED */
+#define PORT_LIBRARY_SIZE_CHANGED 6  /* SDL_WINDOWEVENT_SIZE_CHANGED */
+#define PORT_LIBRARY_PUT_AWAY 7      /* SDL_WINDOWEVENT_MINIMIZED */
+#define PORT_LIBRARY_RESTORED 9      /* SDL_WINDOWEVENT_RESTORED: shown again */
+#define PORT_LIBRARY_FOCUS_GAINED 12 /* SDL_WINDOWEVENT_FOCUS_GAINED */
+#define PORT_LIBRARY_FOCUS_LOST 13   /* SDL_WINDOWEVENT_FOCUS_LOST */
+#define PORT_LIBRARY_CLOSE 14        /* SDL_WINDOWEVENT_CLOSE */
 /* a wheel event's direction where the system turns the wheel round */
-#define PORT_LIBRARY_WHEEL_FLIPPED 1u
+#define PORT_LIBRARY_WHEEL_FLIPPED 1u /* SDL_MOUSEWHEEL_FLIPPED */
 
 void *port_library_window;
 

@@ -1,7 +1,8 @@
 /* port/window/window.h: the port's window as plain C calls, for the graphics
    device, which hands it each presented frame, and for other host code. Without
    HALO2_PORT_WINDOW=1 nothing is loaded and no window is opened; on Android it is
-   on unless that is 0 (README.md). The calls have the C calling convention and no
+   on unless that is 0 (README.md). "The library" below is SDL 2, the window library on
+   Linux and macOS. The calls have the C calling convention and no
    platform type, so host code and a game file (Microsoft's ABI, fast call by
    default) can both include this. */
 #ifndef PORT_WINDOW_H

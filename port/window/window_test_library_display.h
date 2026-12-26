@@ -1,6 +1,7 @@
-/* port/window/window_test_library_display.h: window_test_library.c checks
-   window placement after full screen, display removal, minimising the
-   window, driver selection and what happens when no window is visible. */
+/* port/window/window_test_library_display.h: part of window_test_library.c.
+   Checks window placement after full screen, display removal, minimising the
+   window, driver selection and what happens when no window is visible, with a
+   simulated SDL 2 ("the library"). */
 
 /* a desktop on which the way back puts the window lower by its title bar */
 static void part_place(void)

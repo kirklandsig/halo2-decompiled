@@ -1,6 +1,6 @@
 /* port/window/window_test_library.c: checks of the window's common part
    (window.c and the files of window_parts.h) and of its library backend (window_library.c) on Linux with
-   the window library made up here: this program is linked with the port's
+   the window library, SDL 2, made up here: this program is linked with the port's
    own objects of the two, and the linker hands it their calls of the
    loader and of the clock (test.py). So any call of the library can be
    missing or fail at the moment a check needs, the window can be without
@@ -9,8 +9,8 @@
    here as well: the gamepad's state is only kept. Each part runs in a
    process of its own, as the window opens once in a program.
 
-   With no word every check except threads is made, as "PASS <part> <what>" or "FAIL
-   <part> <what>". With the word threads (test.py builds the program a
+   With no argument every check except threads is made, as "PASS <part> <what>" or "FAIL
+   <part> <what>". With the argument threads (test.py builds the program a
    second time for that, with the compiler's race detector and the calls
    renamed by the compiler, as the linker would hand over the detector's
    own too) the window is opened, drawn, read and answered from three

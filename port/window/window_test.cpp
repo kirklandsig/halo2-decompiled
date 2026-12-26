@@ -2,7 +2,7 @@
    its backends) through the game's own input calls. Built the way a game
    object is (port/window/test.py: the port's clang command, <xtl.h> from
    port/platform), linked with the window's and the runtime's host code.
-   The window library runs with its off-screen or dummy video driver,
+   The window library, SDL 2, runs with its off-screen or dummy video driver,
    or X11 without a display (test.py sets it). The test
    presents frames as the graphics device would and reads them back from
    the window's surface or the renderer, puts keyboard, mouse and window
