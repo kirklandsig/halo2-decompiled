@@ -69,7 +69,8 @@ enum
 enum
 {
 	k_animation_state_is_frozen_flag = 1,
-	k_animation_state_has_fixed_seed_flag = 2,  /* picks variants with the deterministic random seed */
+	_animation_state_has_fixed_seed_bit = 1,
+	k_animation_state_has_fixed_seed_flag = 1 << _animation_state_has_fixed_seed_bit,  /* picks variants with the deterministic random seed */
 	k_animation_state_blend_forbidden_flag = 0x10,  /* by an animation of the last change */
 	k_animation_state_second_leads_flag = 0x20,  /* the events come from _animation_channel_slow_movement */
 };
@@ -94,7 +95,8 @@ enum
 	k_animation_set_reverses_fraction_flag = 0x40,  /* the same, counted from the end */
 	k_animation_set_without_movement_blend_flag = 0x100,
 	k_animation_set_without_transition_flag = 0x200,
-	k_animation_set_may_wait_flag = 0x400,  /* for a transition event of the playing animation */
+	_animation_set_may_wait_bit = 10,
+	k_animation_set_may_wait_flag = 1 << _animation_set_may_wait_bit,  /* for a transition event of the playing animation */
 };
 
 struct s_animation_state
@@ -129,7 +131,7 @@ struct s_animation_state
 	void transition_offset_compute();
 	/* state_flags are k_animation_set_*_flag, channel_flags the flags of the channel of the animation */
 	bool animation_set(long mode, long weapon_class, long weapon_type, long set, long state_flags, long channel_flags);
-	bool initialize(long graph_tag_index, long model_tag_index, bool flag);
+	bool initialize(long graph_tag_index, long model_tag_index, bool use_fixed_seed);
 	__declspec(noinline) void channels_clear_partial();
 	short node_count_get();
 	long node_find(long name);
@@ -149,7 +151,7 @@ struct s_animation_state
 	bool channel_start(c_animation_channel *channel, c_animation_in_graph animation_id, long set_id, char item_index,
 		char animation_index, char source_kind, dword channel_flags);
 	void translation_apply(s_animation_node_orientation *orientation, real scale);
-	void resources_request(long mode, long weapon_class, long weapon_type, bool urgent, bool other);
+	void resources_request(long mode, long weapon_class, long weapon_type, bool urgent, bool nonurgent);
 	void channels_finish();
 	void animation_transform_get(c_animation_in_graph animation_id, real seconds, real_quaternion_transform *transform);
 	void animation_matrix_get(c_animation_in_graph animation_id, real seconds, long unused, transform4x3f *matrix);
@@ -163,9 +165,9 @@ struct s_animation_state
 	bool has_graph() const { return graph_tag_index != NONE; }
 	bool channel_play_named(c_animation_channel *channel, long name, dword channel_flags);
 	bool blend_counters_update();
-	void sample(long unused1, real weight, dword const *node_mask, real_quaternion_transform *transforms, long unused5,
-		long unused6, long node_count);
-	void movement_rate_get(long object_index, vector3f *vector, real *value);
+	void sample(long render_model, real weight, dword const *node_mask, real_quaternion_transform *transforms, long unused,
+		long object_index, long node_count);
+	void movement_rate_get(long object_index, vector3f *velocity, real *turn_rate);
 	bool velocity_get(vector3f *position_out, vector3f *velocity);
 	c_animation_in_graph animation_get(long set, long weapon_class, long weapon_type);
 	bool pairs_iterate(s_graph_pair_iterator *iterator);
@@ -174,7 +176,7 @@ struct s_animation_state
 	c_animation_in_graph overlay_default_get();
 	c_animation_in_graph overlay_get(long set);
 	bool overlay_exists();
-	c_animation_in_graph overlay_kind_get(long kind);
+	c_animation_in_graph overlay_kind_get(long axis);
 	bool overlay_play_for_class(c_animation_channel *channel, dword channel_flags, long weapon_class, long weapon_type,
 		long set);
 	/* the same call with the set before the weapon class, for callers written that way
@@ -215,9 +217,8 @@ void __fastcall animation_channel_set_time(c_animation_channel *channel, real se
 /* Returns the length of the channel's animation in seconds, or zero if it has none. */
 real __fastcall animation_channel_get_duration(c_animation_channel const *channel);
 
-/* Tells whether the state's graph has a mode and requests the mode's resources if so. data is the
-   s_animation_state. */
-bool __fastcall animation_can_request_mode(void *data, long mode);
+// Request urgent resources only if the graph lists the mode explicitly.
+bool __fastcall animation_can_request_mode(void *animation_state, long mode);
 
 /* If channel 1 is slower, moves its weight a tenth of the way toward the share implied by speed. */
 bool __stdcall animation_blend_by_speed(s_animation_state *state, long object_index, vector3f const *velocity);

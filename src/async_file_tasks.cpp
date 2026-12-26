@@ -43,13 +43,13 @@ static inline void csstrncpy(char *destination, char const *source, long size)
 	destination[size - 1] = 0;
 }
 
+// Positioned copies check the seek here so the compiler can inline the failure test.
 static inline bool file_set_position_inline(HANDLE file, long offset, LONG high)
 {
 	return SetFilePointer(file, offset, &high, FILE_BEGIN) != INVALID_SET_FILE_POINTER;
 }
 
-/* Cuts the next part of a string off at a delimiter and returns it, or null at the end. next gets the rest
-   of the string. */
+// Split the path in place, skipping repeated separators. Save the remainder for the next call.
 static inline char *string_next_token(char *string, char const *delimiters, char **next)
 {
 	char *end = string;
@@ -72,7 +72,7 @@ static inline char *string_next_token(char *string, char const *delimiters, char
 	return token;
 }
 
-// Moves the read and write position of a file to an offset from its start.
+// Return the new position or INVALID_SET_FILE_POINTER on failure.
 // @retail 0x1a08d0
 DWORD file_seek_from_start(HANDLE file, long offset)
 {
@@ -87,7 +87,8 @@ long __stdcall async_open_task_run(s_async_task *task)
 {
 	s_create_file_task *create = &task->create_file;
 
-	create->file->handle = CreateFileA(create->path, create->access, create->share_mode, NULL, create->creation_disposition, create->flags, NULL);
+	create->file->handle = CreateFileA(create->path, create->access, create->share_mode,
+		NULL, create->creation_disposition, create->flags, NULL);
 	if (create->file->handle == INVALID_HANDLE_VALUE && create->create_path)
 	{
 		char directory[k_async_file_path_size];
@@ -95,6 +96,7 @@ long __stdcall async_open_task_run(s_async_task *task)
 		char *next;
 		char *token;
 
+		// Look ahead one component so the file name never becomes a directory.
 		directory[0] = 0;
 		csstrncpy(path, create->path, sizeof(path));
 		token = string_next_token(path, "\\", &next);
@@ -107,12 +109,11 @@ long __stdcall async_open_task_run(s_async_task *task)
 				CreateDirectoryA(directory, NULL);
 			string_append_suffix(directory, "\\");
 		}
-		create->file->handle = CreateFileA(create->path, create->access, create->share_mode, NULL, create->creation_disposition, create->flags, NULL);
+		create->file->handle = CreateFileA(create->path, create->access, create->share_mode,
+			NULL, create->creation_disposition, create->flags, NULL);
 	}
 	return _async_callback_complete;
 }
-
-long async_open_queue_task(char const *path, dword access_flags, long disposition, dword file_flags, long category, long priority, s_file_handle *file, bool volatile *done);
 
 /* The path must remain valid until completion. */
 // @retail 0x1a0b40
@@ -135,6 +136,7 @@ long async_open_queue_task(
 
 	memset(&task, 0, sizeof(task));
 
+	// Translate the open mode. Only one mode retries after making missing directories.
 	switch (disposition)
 	{
 	case _async_file_open_existing:
@@ -160,6 +162,7 @@ long async_open_queue_task(
 	if (disposition == _async_file_open_or_create_with_directories)
 		create_path = true;
 
+	// A writer needs exclusive access. Readers can share the file.
 	if (access_flags & _async_file_access_read)
 		access = GENERIC_READ;
 	if (access_flags & _async_file_access_write)
@@ -167,6 +170,7 @@ long async_open_queue_task(
 	else
 		share_mode = FILE_SHARE_READ;
 
+	// Random access takes precedence if both access patterns were requested.
 	if (file_flags & _async_file_flag_no_buffering)
 		flags = FILE_FLAG_NO_BUFFERING;
 	if (file_flags & _async_file_flag_random_access)
@@ -236,6 +240,7 @@ long __stdcall async_copy_file_callback(s_async_task *task)
 		break;
 	}
 
+	// Publish success only on the turn after the last write. An error ends the task at once.
 	if (error)
 	{
 		finished = true;
@@ -285,20 +290,20 @@ bool async_copy_file(s_file_handle source, s_file_handle destination, long categ
 long __stdcall async_read_task_step(s_async_task *task)
 {
 	s_read_position_task *read = &task->read_position;
-	dword size = g_async_file_max_read_bytes;
+	dword step_bytes = g_async_file_max_read_bytes;
 
-	if (read->size - read->bytes_read <= size)
-		size = read->size - read->bytes_read;
+	if (read->size - read->bytes_read <= step_bytes)
+		step_bytes = read->size - read->bytes_read;
 	DWORD bytes_this_step = 0;
 	if (file_seek_from_start(read->file.handle, read->offset) != INVALID_SET_FILE_POINTER)
 	{
-		ReadFile(read->file.handle, (byte *)read->buffer + read->bytes_read, size, &bytes_this_step, NULL);
+		ReadFile(read->file.handle, (byte *)read->buffer + read->bytes_read, step_bytes, &bytes_this_step, NULL);
 		read->bytes_read += bytes_this_step;
 		read->offset += bytes_this_step;
 		if (read->bytes_read_out)
 			*read->bytes_read_out = read->bytes_read;
 	}
-	if (read->size == read->bytes_read || bytes_this_step < size)
+	if (read->size == read->bytes_read || bytes_this_step < step_bytes)
 		return _async_callback_complete;
 	return _async_callback_continue;
 }
@@ -327,8 +332,7 @@ long async_read_queue_task(
 	return async_task_submit(priority, &task, category, async_read_task_step, done);
 }
 
-/* Writes the next part of a write task's buffer to its file and flushes the file at the end if asked. A write
-   that comes back short also ends the task. */
+// Report the total only after the last write, including a short one. A failed seek still allows a flush.
 // @retail 0x1a0fb0
 long __stdcall async_write_task_step(s_async_task *task)
 {
@@ -338,14 +342,14 @@ long __stdcall async_write_task_step(s_async_task *task)
 
 	if (file_seek_from_start(write->file.handle, write->offset) != INVALID_SET_FILE_POINTER)
 	{
-		dword size = g_async_file_max_write_bytes;
+		dword step_bytes = g_async_file_max_write_bytes;
 
-		if (write->size - write->bytes_written <= size)
-			size = write->size - write->bytes_written;
-		WriteFile(write->file.handle, (byte const *)write->buffer + write->bytes_written, size, &bytes_written, NULL);
+		if (write->size - write->bytes_written <= step_bytes)
+			step_bytes = write->size - write->bytes_written;
+		WriteFile(write->file.handle, (byte const *)write->buffer + write->bytes_written, step_bytes, &bytes_written, NULL);
 		write->bytes_written += bytes_written;
 		write->offset += bytes_written;
-		if (write->size != write->bytes_written && bytes_written >= size)
+		if (write->size != write->bytes_written && bytes_written >= step_bytes)
 			goto step_done;
 		if (write->bytes_written_out)
 			*write->bytes_written_out = write->bytes_written;
@@ -392,12 +396,13 @@ long __stdcall async_copy_position_callback(s_async_task *task)
 {
 	long finished = false;
 	s_copy_position_task *copy = &task->copy_position;
-	dword size = g_async_file_max_read_bytes;
+	dword step_bytes = g_async_file_max_read_bytes;
 
-	if (g_async_file_max_write_bytes <= size)
-		size = g_async_file_max_write_bytes;
-	if (copy->size - copy->bytes_copied <= size)
-		size = copy->size - copy->bytes_copied;
+	// Both turns of a copy must agree on how many bytes belong to this step.
+	if (g_async_file_max_write_bytes <= step_bytes)
+		step_bytes = g_async_file_max_write_bytes;
+	if (copy->size - copy->bytes_copied <= step_bytes)
+		step_bytes = copy->size - copy->bytes_copied;
 
 	if (!copy->writing)
 	{
@@ -405,10 +410,11 @@ long __stdcall async_copy_position_callback(s_async_task *task)
 
 		if (file_set_position_inline(copy->source.handle, copy->source_offset, 0))
 		{
-			bytes_read = ReadFile(copy->source.handle, (byte *)copy->buffer + copy->bytes_copied, size, &bytes_read, NULL) ? bytes_read : 0;
+			bytes_read = ReadFile(copy->source.handle, (byte *)copy->buffer + copy->bytes_copied,
+				step_bytes, &bytes_read, NULL) ? bytes_read : 0;
 			copy->source_offset += bytes_read;
 		}
-		if (bytes_read < size)
+		if (bytes_read < step_bytes)
 			finished = true;
 		copy->writing = true;
 	}
@@ -418,11 +424,12 @@ long __stdcall async_copy_position_callback(s_async_task *task)
 
 		if (file_set_position_inline(copy->destination.handle, copy->destination_offset, 0))
 		{
-			bytes_written = WriteFile(copy->destination.handle, (byte *)copy->buffer + copy->bytes_copied, size, &bytes_written, NULL) ? bytes_written : 0;
+			bytes_written = WriteFile(copy->destination.handle, (byte *)copy->buffer + copy->bytes_copied,
+				step_bytes, &bytes_written, NULL) ? bytes_written : 0;
 			copy->bytes_copied += bytes_written;
 			copy->destination_offset += bytes_written;
 		}
-		if (copy->size == copy->bytes_copied || bytes_written < size)
+		if (copy->size == copy->bytes_copied || bytes_written < step_bytes)
 			finished = true;
 		copy->writing = false;
 	}
@@ -492,8 +499,7 @@ long async_resize_queue_task(s_file_handle file, dword size, long category, long
 	return async_task_submit(priority, &task, category, async_set_file_size_callback, done);
 }
 
-/* One step of loading a whole file: open it, find its size, then read it and close it. A file larger than the
-   buffer is read as far as the buffer goes. */
+// Open, measure and read on separate turns. Report the full size even when only a prefix fits.
 // @retail 0x1a13a0
 long __stdcall async_read_entire_file_callback(s_async_task *task)
 {
@@ -621,13 +627,12 @@ long async_flush_file(s_file_handle file, long category, long priority, bool vol
 	return async_task_submit(priority, &task, category, async_flush_file_callback, done);
 }
 
-// Flushes a file at priority 6 and waits until it is done.
 // @retail 0x1a0af0
 void async_flush_file_blocking(s_file_handle file, long category)
 {
 	bool volatile done = false;
 
-	async_flush_file(file, category, 6, &done);
+	async_flush_file(file, category, k_async_priority_waited_for, &done);
 	async_wait_until_done(&done, false);
 }
 
@@ -682,6 +687,7 @@ bool async_task_should_run_before(
 		}
 	}
 
+	// If insertion continues, measure both candidates from this read on the next comparison.
 	if (other_callback == async_read_task_step)
 	{
 		state->file = (dword)other_task->read_position.file.handle;
@@ -691,9 +697,10 @@ bool async_task_should_run_before(
 	return result;
 }
 
-// Opens or creates the file of a file reference and waits until it is done.
+// Wait for the worker before the path on the stack goes out of scope.
 // @retail 0x1a0a70
-void async_create_file_blocking(s_file_location const *reference, dword access_flags, long disposition, dword file_flags, long category, s_file_handle *file)
+void async_create_file_blocking(s_file_location const *reference, dword access_flags, long disposition, dword file_flags,
+	long category, s_file_handle *file)
 {
 	char path[k_async_file_path_size];
 	bool volatile done;

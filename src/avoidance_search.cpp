@@ -3,6 +3,7 @@
    ground plane and keeps candidate points in a binary heap ordered by estimated total path length. */
 
 #include "base_definitions.h"
+#include "bit_vector.h"
 #include "real_math_types.h"
 #include "path_obstacles_and_smoothing.h"
 #include "path_sector_traces.h"
@@ -14,14 +15,20 @@
 #include "render_light_setup.h"
 #include "vocalization_selection.h"
 #include "actor_path_maneuvers.h"
+#include "path.h"
+#include "slot_handler.h"
+#include "layout_checks.h"
+
+CHECK_OFFSET(s_path_search_state, destination_radius, 0x6c);
 
 enum
 {
 	k_maximum_avoidance_nodes = 64,
 	k_maximum_avoidance_obstacles = 64,
 	k_maximum_avoidance_obstacle_words = 2,
+	_avoidance_left = 0,
+	_avoidance_right = 1,
 	k_avoidance_side_count = 2,
-	k_maximum_avoidance_path_steps = 4,
 	k_avoidance_no_edge = 0xffff
 };
 
@@ -62,19 +69,17 @@ enum
 
 #define _behavior_shoot_obstacle 9
 
-/* A detour node records which side of a group it passes. obstacle identifies that group.
-   blocker_entry identifies the original blocker that prompted the detour, even when a different
-   obstacle supplied the tangent. */
+/* A detour goes left or right around a group of overlapping circles. The original blocker
+   can differ from the obstacle that supplied the tangent. */
 struct s_avoidance_node
 {
 	point2f position;
 	long sector_index;
-	/* This direction points toward the goal. */
+	// Direction and remaining distance on a straight line to the goal.
 	point2f direction;
-	/* This is the straight-line distance left to the goal. */
 	real distance;
-	short obstacle;
-	short blocker_entry;
+	short group;
+	short original_blocker;
 	bool side;
 	byte unknown1d;
 	/* Each side records a node reached by skirting the goal's group from here. */
@@ -84,16 +89,15 @@ struct s_avoidance_node
 	real cost;
 	short parent;
 	/* Count branches and dead ends. Once all branches fail, this node is a dead end too. */
-	short required_count;
-	short reached_count;
+	short branch_count;
+	short failed_branches;
 	/* This identifies the blocking group, or NONE if no group was recorded. */
 	short blocking_group;
-	/* A marked node is a dead end. */
-	bool marked;
+	bool dead_end;
 	byte unknown31[3];
 };
 
-/* best_index records the nearest fallback candidate beside the goal's group. If all branches fail,
+/* fallback_index records the nearest fallback candidate beside the goal's group. If all branches fail,
    blocking_group records the group passed up to the root, which can be NONE. */
 struct s_avoidance_search
 {
@@ -105,11 +109,11 @@ struct s_avoidance_search
 	point2f goal;
 	long goal_sector_index;
 	/* This identifies the group containing the goal, or NONE if the goal lies outside all obstacles. */
-	short goal_obstacle;
+	short goal_group;
 	short goal_node_index;
-	short best_index;
+	short fallback_index;
 	byte unknown22[2];
-	real best_distance;
+	real fallback_distance;
 	bool reached_goal;
 	bool ignores_flagged_obstacles;
 	short node_count;
@@ -185,7 +189,7 @@ void avoidance_mark_path(s_avoidance_search *search, short index, short blocking
 		s_avoidance_node *node = &search->nodes[index];
 		s_avoidance_node *parent;
 
-		node->marked = true;
+		node->dead_end = true;
 		if (node->blocking_group == NONE && blocking_group != NONE)
 		{
 			node->blocking_group = blocking_group;
@@ -196,8 +200,8 @@ void avoidance_mark_path(s_avoidance_search *search, short index, short blocking
 			return;
 		}
 		parent = &search->nodes[node->parent];
-		parent->reached_count++;
-		if (parent->reached_count < parent->required_count)
+		parent->failed_branches++;
+		if (parent->failed_branches < parent->branch_count)
 		{
 			return;
 		}
@@ -205,7 +209,8 @@ void avoidance_mark_path(s_avoidance_search *search, short index, short blocking
 	}
 }
 
-// Normalizes a direction and returns its length; one shorter than 0.0001 stays as it is and gives 0.
+// Keep the products in this order. The shared vector helpers multiply the components in a different order.
+// Leave a very short direction alone and report zero length.
 static __forceinline real avoidance_normalize2d(point2f *direction)
 {
 	real distance = (real)sqrt(direction->x * direction->x + direction->y * direction->y);
@@ -224,24 +229,24 @@ static __forceinline real avoidance_normalize2d(point2f *direction)
 	return distance;
 }
 
-// Returns the z component of the cross product of (x, y) and the direction.
-static __forceinline real avoidance_cross2d(point2f const *direction, real x, real y)
+// The sign shows which side of the other approach the new direction lies on.
+static __forceinline real avoidance_cross2d(point2f const *direction, real other_x, real other_y)
 {
-	return x * direction->y - y * direction->x;
+	return other_x * direction->y - other_y * direction->x;
 }
 
 /* Adds a detour node with its path length and original blocker.
    Returns NONE at 64 nodes or for a change of side around the same group. Around the goal's group,
    also rejects moves away from the goal or across the approach from the opposite side. */
 // @retail 0x2c3680
-short avoidance_add_node(s_avoidance_search *search, point2f const *point, bool side, long sector_index, short obstacle,
-	short blocker_entry, real cost, short parent)
+short avoidance_add_node(s_avoidance_search *search, point2f const *point, bool side, long sector_index, short group,
+	short original_blocker, real path_length, short parent)
 {
 	short result = NONE;
 
 	if (search->node_count < k_maximum_avoidance_nodes)
 	{
-		bool reaches_goal_obstacle = false;
+		bool reaches_goal_group = false;
 		point2f direction;
 		real distance;
 		short index;
@@ -254,14 +259,14 @@ short avoidance_add_node(s_avoidance_search *search, point2f const *point, bool 
 		for (index = parent; index != NONE; index = node->parent)
 		{
 			node = &search->nodes[index];
-			if (node->obstacle != obstacle)
+			if (node->group != group)
 			{
-				if (obstacle == search->goal_obstacle && search->goal_obstacle != NONE)
+				if (group == search->goal_group && search->goal_group != NONE)
 				{
 					short sibling;
 					short *child;
 
-					reaches_goal_obstacle = true;
+					reaches_goal_group = true;
 					sibling = node->children[!side];
 					if (sibling != NONE)
 					{
@@ -290,33 +295,36 @@ short avoidance_add_node(s_avoidance_search *search, point2f const *point, bool 
 			{
 				goto done;
 			}
-			if (obstacle == search->goal_obstacle && search->goal_obstacle != NONE && distance > node->distance)
+			if (group == search->goal_group && search->goal_group != NONE && distance > node->distance)
 			{
 				goto done;
 			}
 		}
-		// Allocate and fill the new node, then update the nearest fallback candidate.
+
+		// The heap ranks the distance already walked plus the straight line still to go.
 		index = search->node_count++;
 		node = &search->nodes[index];
 		node->position.x = point->x;
 		node->position.y = point->y;
 		node->sector_index = sector_index;
 		node->direction = direction;
-		node->blocker_entry = blocker_entry;
-		node->required_count = 0;
-		node->reached_count = 0;
+		node->original_blocker = original_blocker;
+		node->branch_count = 0;
+		node->failed_branches = 0;
 		node->blocking_group = NONE;
 		node->distance = distance;
-		node->obstacle = obstacle;
+		node->group = group;
 		node->side = side;
-		node->cost = node->distance + cost;
+		node->cost = node->distance + path_length;
 		node->parent = parent;
-		node->marked = false;
+		node->dead_end = false;
 		memset(node->children, NONE, sizeof(node->children));
-		if (reaches_goal_obstacle && search->best_distance > node->distance)
+
+		// Keep the closest approach in case no branch reaches the goal.
+		if (reaches_goal_group && search->fallback_distance > node->distance)
 		{
-			search->best_distance = node->distance;
-			search->best_index = index;
+			search->fallback_distance = node->distance;
+			search->fallback_index = index;
 		}
 		if (search->heap_count < k_maximum_avoidance_nodes)
 		{
@@ -334,7 +342,8 @@ done:
 /* Initializes a search, seeds the start node, records whether later traces ignore flagged obstacles,
    and marks obstacles that contain the goal when expanded by the radius. */
 // @retail 0x2c3900
-void avoidance_search_begin(s_avoidance_search *search, byte can_cross_broken_surfaces, s_obstacle_list *obstacles, s_structure_bsp_tag const *level_section, real radius,
+void avoidance_search_begin(s_avoidance_search *search, byte can_cross_broken_surfaces, s_obstacle_list *obstacles,
+	s_structure_bsp_tag const *level_section, real radius,
 	point2f const *start, long sector_index, point2f const *goal, long goal_sector_index, bool ignores_flagged_obstacles)
 {
 	short containing;
@@ -347,12 +356,12 @@ void avoidance_search_begin(s_avoidance_search *search, byte can_cross_broken_su
 	search->goal = *goal;
 	search->goal_sector_index = goal_sector_index;
 	containing = obstacle_list_find_containing(obstacles, NONE, goal, radius);
-	search->goal_obstacle = containing != NONE ? obstacles->obstacles[containing].group : NONE;
+	search->goal_group = containing != NONE ? obstacles->obstacles[containing].group : NONE;
 	search->ignores_flagged_obstacles = ignores_flagged_obstacles;
 	search->goal_node_index = NONE;
-	search->best_index = NONE;
+	search->fallback_index = NONE;
 	search->blocking_group = NONE;
-	search->best_distance = k_avoidance_maximum_distance;
+	search->fallback_distance = k_avoidance_maximum_distance;
 	search->node_count = 0;
 	search->heap_count = 0;
 	avoidance_add_node(search, start, false, sector_index, NONE, NONE, 0.0f, NONE);
@@ -382,11 +391,7 @@ struct s_avoidance_trace
 	short group;
 };
 
-static inline bool avoidance_bit_test(dword const *bits, long index)
-{
-	return (bits[index >> k_bits_per_dword_shift] & (1 << (index & k_bits_per_dword_mask))) != 0;
-}
-
+// Mark visits with a single OR. The shared setter also has a branch for clearing bits.
 static inline void avoidance_bit_set(dword *bits, long index)
 {
 	bits[index >> k_bits_per_dword_shift] |= 1 << (index & k_bits_per_dword_mask);
@@ -428,7 +433,8 @@ short __stdcall avoidance_expand_obstacle(s_pathfinding_data const *pathfinding,
 	short pending_count;
 	short added;
 
-	memset(visited, 0, ((search->obstacles->count + 31) >> k_bits_per_dword_shift) * sizeof(dword));
+	// Visit each obstacle at most once, even when both tangents run into it.
+	memset(visited, 0, ((search->obstacles->count + k_bits_per_dword_mask) >> k_bits_per_dword_shift) * sizeof(dword));
 	avoidance_bit_set(visited, obstacle_index);
 	added = 0;
 	pending[0] = obstacle_index;
@@ -441,8 +447,9 @@ short __stdcall avoidance_expand_obstacle(s_pathfinding_data const *pathfinding,
 		point2f directions[k_avoidance_side_count];
 		real tangent_length;
 
+		// Look past the tangent point by the combined radii of actor and obstacle.
 		obstacle_tangent_directions(&node->position, search->obstacles, current, search->radius,
-			&directions[0], &directions[1], &tangent_length);
+			&directions[_avoidance_left], &directions[_avoidance_right], &tangent_length);
 		if (search->radius > tangent_length)
 		{
 			tangent_length = search->radius;
@@ -454,11 +461,13 @@ short __stdcall avoidance_expand_obstacle(s_pathfinding_data const *pathfinding,
 
 			avoidance_trace_clearance(pathfinding, search->obstacles, current, &node->position, node->sector_index, NONE,
 				&directions[side], search->radius, distance, false, false, search->ignores_flagged_obstacles, NULL, &trace);
-			if (trace.obstacle != NONE && !avoidance_bit_test(visited, trace.obstacle))
+			if (trace.obstacle != NONE && !bit_vector_test(visited, trace.obstacle))
 			{
 				avoidance_bit_set(visited, trace.obstacle);
 				pending[pending_count++] = trace.obstacle;
 			}
+
+			// Aim halfway from the tangent point to the end of the clear stretch.
 			if (trace.distance > tangent_length && trace.group != group)
 			{
 				distance = (trace.distance + tangent_length) * 0.5f;
@@ -496,6 +505,7 @@ bool avoidance_search_step(s_avoidance_search *search, s_pathfinding_data const 
 	{
 		short index = search->heap[0];
 
+		// Take the cheapest approach off the heap and try a straight run to the goal.
 		search->heap_count--;
 		search->heap[0] = search->heap[search->heap_count];
 		avoidance_heap_sift_down(search, 0);
@@ -509,7 +519,6 @@ bool avoidance_search_step(s_avoidance_search *search, s_pathfinding_data const 
 				search->goal_sector_index, &node->direction, search->radius, node->distance, node->parent == NONE,
 				true, search->ignores_flagged_obstacles, NULL, &trace);
 
-			// Accept a clear trace or a close hit on the goal's group; otherwise expand around the blocker.
 			if (trace.edge == k_avoidance_no_edge)
 			{
 				if (trace.obstacle == NONE)
@@ -532,7 +541,7 @@ bool avoidance_search_step(s_avoidance_search *search, s_pathfinding_data const 
 
 					// A hit in the goal's group can serve as the endpoint if it is within one obstacle
 					// radius of the goal and the goal is over half a radius from the obstacle's center.
-					if (allow_partial && trace.group == search->goal_obstacle)
+					if (allow_partial && trace.group == search->goal_group)
 					{
 						point2f offset;
 						point2f point;
@@ -554,27 +563,29 @@ bool avoidance_search_step(s_avoidance_search *search, s_pathfinding_data const 
 							added = 1;
 						}
 					}
+
+					// Save a closer fallback before trying both sides of this blocker.
 					if (!added)
 					{
-						if (trace.group == search->goal_obstacle && search->best_distance > node->distance &&
-							node->obstacle == trace.group)
+						if (trace.group == search->goal_group && search->fallback_distance > node->distance &&
+							node->group == trace.group)
 						{
-							search->best_distance = node->distance;
-							search->best_index = (short)index;
+							search->fallback_distance = node->distance;
+							search->fallback_index = (short)index;
 						}
 						added = avoidance_expand_obstacle(pathfinding, search, (short)index, trace.obstacle);
 					}
 				}
 			}
-			else if (node->blocker_entry != NONE)
+			else if (node->original_blocker != NONE)
 			{
-				// A sector edge intervened; retry detours around the original blocker.
-				added = avoidance_expand_obstacle(pathfinding, search, (short)index, node->blocker_entry);
-				trace.obstacle = node->blocker_entry;
+				// At a sector edge, try the original blocker again from this node.
+				added = avoidance_expand_obstacle(pathfinding, search, (short)index, node->original_blocker);
+				trace.obstacle = node->original_blocker;
 			}
 
 			// Record how many child branches must fail before this node becomes a dead end.
-			node->required_count = added;
+			node->branch_count = added;
 			if (!added)
 			{
 				long group = NONE;
@@ -591,22 +602,16 @@ bool avoidance_search_step(s_avoidance_search *search, s_pathfinding_data const 
 	return search->goal_node_index == NONE && search->heap_count > 0;
 }
 
-/* Reads the distance tolerance from s_path_search_state. */
-struct s_avoidance_limits
-{
-	byte unknown00[0x6c];
-	real distance;
-};
-
 /* Returns whether the search found a usable endpoint. reached_goal includes a stop at an accepted
    obstacle hit. If the search runs out of nodes to try, it leaves reached_goal false and can still
    use the nearest candidate beside the goal's group. */
 // @retail 0x2c4030
 bool avoidance_search(s_pathfinding_data const *pathfinding, s_avoidance_search *search,
-	s_avoidance_limits const *limits, byte can_cross_broken_surfaces, s_obstacle_list *obstacles, real radius,
+	s_path_search_state const *state, byte can_cross_broken_surfaces, s_obstacle_list *obstacles, real radius,
 	point2f const *start, long sector, point2f const *goal, long target_sector, bool allow_partial, bool ignores_flagged_obstacles)
 {
-	avoidance_search_begin(search, can_cross_broken_surfaces, obstacles, g_loaded_level_section, radius, start, sector, goal, target_sector, ignores_flagged_obstacles);
+	avoidance_search_begin(search, can_cross_broken_surfaces, obstacles, g_loaded_level_section, radius,
+		start, sector, goal, target_sector, ignores_flagged_obstacles);
 	while (avoidance_search_step(search, pathfinding, allow_partial))
 	{
 	}
@@ -614,18 +619,20 @@ bool avoidance_search(s_pathfinding_data const *pathfinding, s_avoidance_search 
 	{
 		search->reached_goal = true;
 	}
-	else if (search->best_index != NONE)
+	else if (search->fallback_index != NONE)
 	{
-		// With allow_partial, a fallback must pass a distance test before adding a straight leg
-		// to the goal. Otherwise the path stops at the fallback node itself.
+		// On the final step, extend the fallback to the goal only if it is close enough.
+		// On intermediate steps the next search can start at the fallback itself.
 		if (allow_partial)
 		{
-			s_avoidance_node *node = &search->nodes[search->best_index];
-			bool accept = limits->distance > 0.0f && limits->distance > node->distance;
+			s_avoidance_node *node = &search->nodes[search->fallback_index];
+			bool accept = state->destination_radius > 0.0f && state->destination_radius > node->distance;
 
+
+			// If the radius test fails, try the same test used for a hit near the goal.
 			if (!accept)
 			{
-				s_obstacle *obstacle = &obstacles->obstacles[node->blocker_entry];
+				s_obstacle *obstacle = &obstacles->obstacles[node->original_blocker];
 				point2f offset;
 
 				offset.x = goal->x - obstacle->center.x;
@@ -641,19 +648,17 @@ bool avoidance_search(s_pathfinding_data const *pathfinding, s_avoidance_search 
 				point.x = distance * node->direction.x + node->position.x;
 				point.y = node->direction.y * distance + node->position.y;
 				search->goal_node_index = avoidance_add_node(search, &point, false, search->goal_sector_index, NONE, NONE,
-					node->distance, search->best_index);
+					node->distance, search->fallback_index);
 			}
 		}
 		else
 		{
-			search->goal_node_index = search->best_index;
+			search->goal_node_index = search->fallback_index;
 		}
 	}
 	return search->goal_node_index != NONE;
 }
 
-#include "path.h"
-#include "slot_handler.h"
 /* A step of type NONE crosses open ground. Other steps follow links. */
 struct s_path_step_view
 {
@@ -665,16 +670,15 @@ struct s_path_step_view
 	s_path_node_position point;
 };
 
-/* The obstacles and the searches of a path's steps, kept between calls. search_count stands still while
-   is_locked is set. */
+// A lock freezes the count. Each open step still uses its own obstacle list and search.
 struct s_avoidance_cache
 {
 	byte unknown00[0x147b0];
 	bool is_locked;
 	byte unknown147b1;
 	short search_count;
-	s_obstacle_list obstacles[k_maximum_avoidance_path_steps];
-	s_avoidance_search searches[k_maximum_avoidance_path_steps];
+	s_obstacle_list obstacles[k_actor_path_step_count];
+	s_avoidance_search searches[k_actor_path_step_count];
 };
 
 /* Replaces open-ground steps with detours and copies link steps unchanged. The output holds four
@@ -682,19 +686,19 @@ struct s_avoidance_cache
    on the last step and an obstacle expanded by the actor's radius contains the goal. */
 // @retail 0x2c41b0
 bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state *state, short count,
-	s_path_step_view const *steps, bool avoid, short *out_count,
-	s_path_step_view *out, bool *complete, long *object_index, long *obstacle_action_out, bool *is_goal_blocked_out)
+	s_path_step_view const *steps, bool force_avoidance, short *step_count_out,
+	s_path_step_view *steps_out, bool *complete, long *blocking_object_out, long *obstacle_action_out, bool *is_goal_blocked_out)
 {
 	bool result = true;
 	s_actor_view *actor = NULL;
 	s_pathfinding_data const *pathfinding = (s_pathfinding_data const *)state->pathfinding;
 	real radius = state->source.radius > k_avoidance_minimum_radius ? state->source.radius : k_avoidance_minimum_radius;
 	real search_radius = k_avoidance_foot_search_radius;
-	short first_output = 0;
-	long flags = 0;
+	short first_new_step = 0;
+	long collection_flags = 0;
 	point3f previous_point;
 	long previous_node;
-	bool final_complete = *complete;
+	bool route_complete = *complete;
 
 	if (actor_index != NONE)
 	{
@@ -704,9 +708,9 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 			search_radius = k_avoidance_vehicle_search_radius;
 		}
 	}
-	if (object_index)
+	if (blocking_object_out)
 	{
-		*object_index = NONE;
+		*blocking_object_out = NONE;
 	}
 	if (state->cache && !state->cache->is_locked)
 	{
@@ -717,382 +721,406 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 		*is_goal_blocked_out = false;
 	}
 
-	// Build obstacle collection flags from the actor's vehicle, alert state and path settings.
+	// On foot, collect obstacles the actor can jump or break as well as those it can ignore.
 	if (actor)
 	{
-		flags = k_obstacle_collect_ignore;
+		collection_flags = k_obstacle_collect_ignore;
 		if (actor->vehicle_index == NONE)
 		{
-			flags = k_obstacle_collect_ignore | k_obstacle_collect_jump;
-			if (actor->alert_state >= 3 || avoid)
+			collection_flags = k_obstacle_collect_ignore | k_obstacle_collect_jump;
+			if (actor->alert_state >= k_alert_fast_notice || force_avoidance)
 			{
-				flags = k_obstacle_collect_ignore | k_obstacle_collect_jump | k_obstacle_collect_smash;
+				collection_flags = k_obstacle_collect_ignore | k_obstacle_collect_jump | k_obstacle_collect_smash;
 				if ((state->settings.flags & k_path_setting_allow_vault) && (state->settings.marker_flags & k_path_marker_vault_mask))
 				{
-					flags |= k_obstacle_collect_vault;
+					collection_flags |= k_obstacle_collect_vault;
 				}
 				if ((state->settings.flags & k_path_setting_allow_leap) && (state->settings.marker_flags & k_path_marker_leap_mask))
 				{
-					flags |= k_obstacle_collect_leap;
+					collection_flags |= k_obstacle_collect_leap;
 				}
 				if ((state->settings.flags & k_path_setting_allow_climb) && (state->settings.marker_flags & k_path_marker_climb_mask))
 				{
-					flags |= k_obstacle_collect_climb;
+					collection_flags |= k_obstacle_collect_climb;
 				}
-				if (avoid && g_actor_behavior_handler_table[_behavior_shoot_obstacle]->disabled_decision_stamp != g_actor_behavior_decision_stamp &&
+
+				// Only mark targets for shooting when the behavior can run in this decision.
+				if (force_avoidance && g_actor_behavior_handler_table[_behavior_shoot_obstacle]->disabled_decision_stamp != g_actor_behavior_decision_stamp &&
 					(g_actor_behavior_handler_table[_behavior_shoot_obstacle]->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
-					(bool)((g_actor_behavior_allowed_types[_behavior_shoot_obstacle >> k_bits_per_dword_shift] >> (_behavior_shoot_obstacle & k_bits_per_dword_mask)) & 1))
+					(bool)((g_actor_behavior_allowed_types[_behavior_shoot_obstacle >> k_bits_per_dword_shift] >>
+						(_behavior_shoot_obstacle & k_bits_per_dword_mask)) & 1))
 				{
-					flags |= k_obstacle_collect_destructible;
+					collection_flags |= k_obstacle_collect_destructible;
 				}
 			}
 		}
 	}
-	short i = 0;
+
+	// Start each step where the previous detour ended.
+	short step_index = 0;
 	if (count > 0)
-	do
-	{
-		s_avoidance_search local_search;
-		s_obstacle_list local_obstacles;
-		s_obstacle_list blocking;
-		s_avoidance_search *search = &local_search;
-		s_obstacle_list *obstacles = &local_obstacles;
-		bool last = i == count - 1 && final_complete;
-		short ignored_group = NONE;
-		point3f const *start;
-		long start_node;
-
-		if (*out_count >= k_maximum_avoidance_path_steps)
+		do
 		{
-			*complete = false;
-			break;
-		}
-		if (i > 0)
-		{
-			start = &previous_point;
-			start_node = previous_node;
-		}
-		else
-		{
-			start = &state->source.point.point;
-			start_node = state->source.start_node_index;
-		}
-		point3f const *goal = &steps[i].point.point;
-		long goal_node = steps[i].node_index;
+			s_avoidance_search local_search;
+			s_obstacle_list local_obstacles;
+			s_obstacle_list blocking;
+			s_avoidance_search *search = &local_search;
+			s_obstacle_list *obstacles = &local_obstacles;
+			bool final_step = step_index == count - 1 && route_complete;
+			short ignored_group = NONE;
+			point3f const *start;
+			long start_node;
 
-		// Collect nearby obstacles in world space, convert them into the step's frame and group overlaps.
-		if (steps[i].type == NONE)
-		{
-			short frame = steps[i].point.output_index;
-			vector3f direction;
-			vector3f previous_direction;
-			point3f position;
+			if (*step_count_out >= k_actor_path_step_count)
+			{
+				*complete = false;
+				break;
+			}
+			if (step_index > 0)
+			{
+				start = &previous_point;
+				start_node = previous_node;
+			}
+			else
+			{
+				start = &state->source.point.point;
+				start_node = state->source.start_node_index;
+			}
+			point3f const *goal = &steps[step_index].point.point;
+			long goal_node = steps[step_index].node_index;
 
-			if (state->cache)
+			// Collect nearby obstacles around the start of this step in world space.
+			if (steps[step_index].type == NONE)
 			{
-				obstacles = &state->cache->obstacles[i];
-				search = &state->cache->searches[i];
-			}
-			vector3d_from_points3d(start, goal, &direction);
-			vector3f_normalize_get_length(&direction);
-			if (actor)
-			{
-				previous_direction = actor->forward;
-			}
-			if (!path_node_point_to_world(frame, start, &position))
-			{
-				position = *start;
-			}
-			obstacles->group_count = 0;
-			obstacles->count = 0;
-			obstacles->flag0_count = 0;
-			obstacles->flag3_count = 0;
-			*(short *)obstacles->unknown08 = 0;
-			blocking.group_count = 0;
-			blocking.count = 0;
-			blocking.flag0_count = 0;
-			blocking.flag3_count = 0;
-			*(short *)blocking.unknown08 = 0;
-			obstacle_list_collect_nearby(actor_index, (byte)flags, &state->settings, obstacles, &blocking, &position, search_radius, &direction,
-				actor ? &previous_direction : NULL, state->source.object_index, state->source.ignored_object_index);
-			for (short j = 0; j < obstacles->count; j++)
-			{
-				s_obstacle *obstacle = &obstacles->obstacles[j];
-				point3f point;
+				short frame = steps[step_index].point.output_index;
+				vector3f direction;
+				vector3f actor_forward;
+				point3f position;
 
-				point.x = obstacle->center.x;
-				point.y = obstacle->center.y;
-				point.z = 0.0f;
-				path_node_point_from_world(frame, &point, &point);
-				obstacle->center.x = point.x;
-				obstacle->center.y = point.y;
-			}
-			for (short j = 0; j < blocking.count; j++)
-			{
-				s_obstacle *obstacle = &blocking.obstacles[j];
-				point3f point;
-
-				point.x = obstacle->center.x;
-				point.y = obstacle->center.y;
-				point.z = 0.0f;
-				path_node_point_from_world(frame, &point, &point);
-				obstacle->center.x = point.x;
-				obstacle->center.y = point.y;
-			}
-			if (state->source.attractor_valid && state->source.avoids_attractor)
-			{
-				point3f point;
-
-				path_node_point_from_world(frame, &state->source.attractor_point, &point);
-				obstacle_list_add(obstacles, k_obstacle_flag_ignore_on_retry, (point2f const *)&point, state->source.attractor_object_index, state->source.attractor_radius);
-			}
-			obstacle_list_group(obstacles, radius);
-			if (state->cache && !state->cache->is_locked)
-			{
-				state->cache->search_count++;
-			}
-		}
-
-		// Search for a detour around collected obstacles, with one retry if the first search fails.
-		if (steps[i].type == NONE && obstacles->count > 0)
-		{
-			bool found = avoidance_search(pathfinding, search, (s_avoidance_limits const *)state, state->source.can_cross_broken_surfaces, obstacles,
-				radius, (point2f const *)start, start_node, (point2f const *)goal, goal_node, last, false);
-
-			// Retry skipping retry-flagged obstacles. With avoid, move that flag to destructible
-			// obstacles in the blocking group so the actor can shoot through the obstruction.
-			if (!found)
-			{
-				if (!avoid)
+				if (state->cache)
 				{
-					if (obstacles->flag0_count > 0)
-					{
-						found = avoidance_search(pathfinding, search, (s_avoidance_limits const *)state, state->source.can_cross_broken_surfaces, obstacles,
-							radius, (point2f const *)start, start_node, (point2f const *)goal, goal_node, last, true);
-					}
+					obstacles = &state->cache->obstacles[step_index];
+					search = &state->cache->searches[step_index];
 				}
-				else if ((obstacles->flag3_count > 0 && search->blocking_group != NONE) || obstacles->flag0_count > 0)
+				vector3d_from_points3d(start, goal, &direction);
+				vector3f_normalize_get_length(&direction);
+				if (actor)
 				{
-					for (short j = 0; j < obstacles->count; j++)
-					{
-						s_obstacle *obstacle = &obstacles->obstacles[j];
+					actor_forward = actor->forward;
+				}
+				if (!path_node_point_to_world(frame, start, &position))
+				{
+					position = *start;
+				}
 
-						if (obstacle->group == search->blocking_group && (obstacle->flags & k_obstacle_flag_destructible))
-						{
-							obstacle->flags |= k_obstacle_flag_ignore_on_retry;
-						}
-						else
-						{
-							obstacle->flags &= ~k_obstacle_flag_ignore_on_retry;
-						}
-					}
-					ignored_group = search->blocking_group;
-					if (i > 0)
-					{
-						start = &steps[i - 1].point.point;
-						start_node = steps[i - 1].node_index;
-					}
-					found = avoidance_search(pathfinding, search, (s_avoidance_limits const *)state, state->source.can_cross_broken_surfaces, obstacles,
-						radius, (point2f const *)start, start_node, (point2f const *)goal, goal_node, last, true);
+				// One list guides the detour. The other holds objects the actor can act on.
+				obstacles->group_count = 0;
+				obstacles->count = 0;
+				obstacles->flag0_count = 0;
+				obstacles->flag3_count = 0;
+				// Both lists clear just the first short of this four-byte gap.
+				*(short *)obstacles->unknown08 = 0;
+				blocking.group_count = 0;
+				blocking.count = 0;
+				blocking.flag0_count = 0;
+				blocking.flag3_count = 0;
+				*(short *)blocking.unknown08 = 0;
+				obstacle_list_collect_nearby(actor_index, (byte)collection_flags, &state->settings, obstacles,
+					&blocking, &position, search_radius, &direction,
+					actor ? &actor_forward : NULL, state->source.object_index, state->source.ignored_object_index);
+
+				// Bring both lists back into the coordinates used by this step.
+				for (short j = 0; j < obstacles->count; j++)
+				{
+					s_obstacle *obstacle = &obstacles->obstacles[j];
+					point3f point;
+
+					point.x = obstacle->center.x;
+					point.y = obstacle->center.y;
+					point.z = 0.0f;
+					path_node_point_from_world(frame, &point, &point);
+					obstacle->center.x = point.x;
+					obstacle->center.y = point.y;
+				}
+				for (short j = 0; j < blocking.count; j++)
+				{
+					s_obstacle *obstacle = &blocking.obstacles[j];
+					point3f point;
+
+					point.x = obstacle->center.x;
+					point.y = obstacle->center.y;
+					point.z = 0.0f;
+					path_node_point_from_world(frame, &point, &point);
+					obstacle->center.x = point.x;
+					obstacle->center.y = point.y;
+				}
+
+				// An attractor marked for avoidance joins the circles the first search must skirt.
+				if (state->source.attractor_valid && state->source.avoids_attractor)
+				{
+					point3f point;
+
+					path_node_point_from_world(frame, &state->source.attractor_point, &point);
+					obstacle_list_add(obstacles, k_obstacle_flag_ignore_on_retry, (point2f const *)&point,
+						state->source.attractor_object_index, state->source.attractor_radius);
+				}
+
+				// Circles that overlap after allowing for the actor's radius form one group.
+				obstacle_list_group(obstacles, radius);
+				if (state->cache && !state->cache->is_locked)
+				{
+					state->cache->search_count++;
 				}
 			}
-			if (found)
-			{
-				// Walk back from the goal node and emit detour steps in forward order.
-				s_path_step_view path_steps[k_maximum_avoidance_nodes];
-				bool truncated = false;
-				short path_count = 0;
 
-				if (search->reached_goal)
+			// Search for a detour around collected obstacles, with one retry if the first search fails.
+			if (steps[step_index].type == NONE && obstacles->count > 0)
+			{
+				bool found = avoidance_search(pathfinding, search, state, state->source.can_cross_broken_surfaces, obstacles,
+					radius, (point2f const *)start, start_node, (point2f const *)goal, goal_node, final_step, false);
+
+				// Normally a retry ignores moving bipeds and the attractor (flag0_count).
+				// Forced avoidance instead ignores destructible objects (flag3_count) in the blocking group.
+				if (!found)
 				{
-					previous_point = *goal;
-					previous_node = goal_node;
+					if (!force_avoidance)
+					{
+						if (obstacles->flag0_count > 0)
+						{
+							found = avoidance_search(pathfinding, search, state, state->source.can_cross_broken_surfaces, obstacles,
+								radius, (point2f const *)start, start_node, (point2f const *)goal, goal_node, final_step, true);
+						}
+					}
+					else if ((obstacles->flag3_count > 0 && search->blocking_group != NONE) || obstacles->flag0_count > 0)
+					{
+						for (short j = 0; j < obstacles->count; j++)
+						{
+							s_obstacle *obstacle = &obstacles->obstacles[j];
+
+							if (obstacle->group == search->blocking_group && (obstacle->flags & k_obstacle_flag_destructible))
+							{
+								obstacle->flags |= k_obstacle_flag_ignore_on_retry;
+							}
+							else
+							{
+								obstacle->flags &= ~k_obstacle_flag_ignore_on_retry;
+							}
+						}
+						ignored_group = search->blocking_group;
+						// Restart from the original route, even if the last detour ended short.
+						if (step_index > 0)
+						{
+							start = &steps[step_index - 1].point.point;
+							start_node = steps[step_index - 1].node_index;
+						}
+						found = avoidance_search(pathfinding, search, state, state->source.can_cross_broken_surfaces, obstacles,
+							radius, (point2f const *)start, start_node, (point2f const *)goal, goal_node, final_step, true);
+					}
+				}
+				if (found)
+				{
+					// A fallback can leave the next step starting short of its planned origin.
+					s_path_step_view path_steps[k_maximum_avoidance_nodes];
+					bool truncated = false;
+					short path_count = 0;
+
+					if (search->reached_goal)
+					{
+						previous_point = *goal;
+						previous_node = goal_node;
+					}
+					else
+					{
+						s_avoidance_node *node = &search->nodes[search->goal_node_index];
+
+						previous_point.x = node->position.x;
+						previous_point.y = node->position.y;
+						previous_point.z = goal->z;
+						previous_node = node->sector_index;
+					}
+
+					// Walk back through parents, stopping before the start node.
+					for (short node_index = search->goal_node_index; node_index != 0;)
+					{
+						s_path_step_view *step = &path_steps[path_count++];
+						s_avoidance_node *node = &search->nodes[node_index];
+
+						step->node_index = node->sector_index;
+						step->point.point.x = node->position.x;
+						step->point.point.y = node->position.y;
+						step->point.point.z = goal->z;
+						step->type = NONE;
+						step->link_index = NONE;
+						step->unknown02 = 0;
+						step->point.output_index = steps[step_index].point.output_index;
+						node_index = node->parent;
+						if (path_count >= k_maximum_avoidance_nodes)
+						{
+							truncated = true;
+							break;
+						}
+					}
+
+					// Reverse the detour into the space left on the actor's route.
+					short output_count = *step_count_out;
+					for (short j = path_count - 1; j >= 0; j--)
+					{
+						if (output_count >= k_actor_path_step_count)
+						{
+							truncated = true;
+							break;
+						}
+						steps_out[output_count++] = path_steps[j];
+					}
+					*step_count_out = output_count;
+					if (truncated)
+					{
+						*complete = false;
+						break;
+					}
 				}
 				else
 				{
-					s_avoidance_node *node = &search->nodes[search->goal_node_index];
-
-					previous_point.x = node->position.x;
-					previous_point.y = node->position.y;
-					previous_point.z = goal->z;
-					previous_node = node->sector_index;
-				}
-				for (short node_index = search->goal_node_index; node_index != 0;)
-				{
-					s_path_step_view *step = &path_steps[path_count++];
-					s_avoidance_node *node = &search->nodes[node_index];
-
-					step->node_index = node->sector_index;
-					step->point.point.x = node->position.x;
-					step->point.point.y = node->position.y;
-					step->point.point.z = goal->z;
-					step->type = NONE;
-					step->link_index = NONE;
-					step->unknown02 = 0;
-					step->point.output_index = steps[i].point.output_index;
-					node_index = node->parent;
-					if (path_count >= k_maximum_avoidance_nodes)
+					// Report failure and flag whether any obstacle covers the final goal.
+					if (step_index == count - 1)
 					{
-						truncated = true;
-						break;
+						for (short j = 0; j < obstacles->count; j++)
+						{
+							if ((obstacles->obstacles[j].flags & k_obstacle_flag_overlaps_goal) && is_goal_blocked_out)
+							{
+								*is_goal_blocked_out = true;
+							}
+						}
 					}
-				}
-				short output_count = *out_count;
-				for (short j = path_count - 1; j >= 0; j--)
-				{
-					if (output_count >= k_maximum_avoidance_path_steps)
-					{
-						truncated = true;
-						break;
-					}
-					out[output_count++] = path_steps[j];
-				}
-				*out_count = output_count;
-				if (truncated)
-				{
-					*complete = false;
+					result = false;
 					break;
 				}
 			}
 			else
 			{
-				// Report failure and flag whether any obstacle covers the final goal.
-				if (i == count - 1)
+				// Copy link steps and unobstructed open-ground steps straight to the output.
+				s_path_step_view *step = &steps_out[*step_count_out];
+
+				*step = steps[step_index];
+				(*step_count_out)++;
+				previous_point = step->point.point;
+				previous_node = step->node_index;
+			}
+
+			// Put the ignored group back for the action check. The actor may have to shoot through it.
+			if (steps[step_index].type == NONE && blocking_object_out && *blocking_object_out == NONE &&
+				(blocking.count > 0 || ignored_group != NONE))
+			{
+				if (ignored_group != NONE)
 				{
 					for (short j = 0; j < obstacles->count; j++)
 					{
-						if ((obstacles->obstacles[j].flags & k_obstacle_flag_overlaps_goal) && is_goal_blocked_out)
+						s_obstacle *obstacle = &obstacles->obstacles[j];
+
+						if (obstacle->group == ignored_group)
 						{
-							*is_goal_blocked_out = true;
+							point2f center;
+
+							center.x = obstacle->center.x;
+							center.y = obstacle->center.y;
+							real obstacle_radius = obstacle->radius;
+							word obstacle_flags = obstacle->flags;
+
+							obstacle_list_add(&blocking, obstacle_flags, &center, obstacle->object_index, obstacle_radius);
 						}
 					}
 				}
-				result = false;
-				break;
-			}
-		}
-		else
-		{
-			// Copy link steps and unobstructed open-ground steps straight to the output.
-			s_path_step_view *step = &out[*out_count];
 
-			*step = steps[i];
-			(*out_count)++;
-			previous_point = step->point.point;
-			previous_node = step->node_index;
-		}
-		// Check the new segments for the first remaining blocker. On the final segment of a
-		// complete path, stop the check 0.25 units short of the goal.
-		if (steps[i].type == NONE && object_index && *object_index == NONE && (blocking.count > 0 || ignored_group != NONE))
-		{
-			if (ignored_group != NONE)
-			{
-				for (short j = 0; j < obstacles->count; j++)
+				// Trace only new segments. Leave a little clearance at the final destination.
+				for (short j = first_new_step; j < *step_count_out; j++)
 				{
-					s_obstacle *obstacle = &obstacles->obstacles[j];
-
-					if (obstacle->group == ignored_group)
+					if (steps_out[j].type == NONE)
 					{
-						point2f center;
+						point3f const *from;
+						long sector;
+						vector3f delta;
 
-						center.x = obstacle->center.x;
-						center.y = obstacle->center.y;
-						real obstacle_radius = obstacle->radius;
-						word obstacle_flags = obstacle->flags;
-
-						obstacle_list_add(&blocking, obstacle_flags, &center, obstacle->object_index, obstacle_radius);
-					}
-				}
-			}
-			for (short j = first_output; j < *out_count; j++)
-			{
-				if (out[j].type == NONE)
-				{
-					point3f const *from;
-					long sector;
-					vector3f delta;
-
-					if (j == 0)
-					{
-						from = &state->source.point.point;
-						sector = state->source.start_node_index;
-					}
-					else
-					{
-						from = &out[j - 1].point.point;
-						sector = out[j - 1].node_index;
-					}
-					delta.i = out[j].point.point.x - from->x;
-					delta.j = out[j].point.point.y - from->y;
-					real magnitude = avoidance_length2d((point2f const *)&delta);
-
-					if (!(fabs(magnitude) < k_avoidance_direction_epsilon))
-					{
-						real inverse = 1.0f / magnitude;
-
-						delta.i *= inverse;
-						delta.j *= inverse;
-					}
-					else
-					{
-						magnitude = 0.0f;
-					}
-					real distance = magnitude;
-
-					delta.k = 0.0f;
-					if (last && j == *out_count - 1)
-					{
-						distance -= k_avoidance_final_segment_margin;
-					}
-					if (distance > 0.0f)
-					{
-						s_avoidance_trace trace;
-
-						avoidance_trace_clearance(pathfinding, &blocking, NONE, (point2f const *)from, sector, NONE, (point2f const *)&delta, radius,
-							distance, true, false, false, NULL, &trace);
-						if (trace.obstacle >= 0 && trace.obstacle < blocking.count)
+						if (j == 0)
 						{
-							s_obstacle *obstacle = &blocking.obstacles[trace.obstacle];
+							from = &state->source.point.point;
+							sector = state->source.start_node_index;
+						}
+						else
+						{
+							from = &steps_out[j - 1].point.point;
+							sector = steps_out[j - 1].node_index;
+						}
+						delta.i = steps_out[j].point.point.x - from->x;
+						delta.j = steps_out[j].point.point.y - from->y;
+						real magnitude = avoidance_length2d((point2f const *)&delta);
 
-							// Record the blocking object and the highest-priority action for its flags.
-							*object_index = obstacle->object_index;
-							if (obstacle->flags & k_obstacle_flag_smashable)
+						if (!(fabs(magnitude) < k_avoidance_direction_epsilon))
+						{
+							real inverse = 1.0f / magnitude;
+
+							delta.i *= inverse;
+							delta.j *= inverse;
+						}
+						else
+						{
+							magnitude = 0.0f;
+						}
+						real distance = magnitude;
+
+						delta.k = 0.0f;
+						if (final_step && j == *step_count_out - 1)
+						{
+							distance -= k_avoidance_final_segment_margin;
+						}
+						if (distance > 0.0f)
+						{
+							s_avoidance_trace trace;
+
+							avoidance_trace_clearance(pathfinding, &blocking, NONE, (point2f const *)from, sector, NONE, (point2f const *)&delta, radius,
+								distance, true, false, false, NULL, &trace);
+							if (trace.obstacle >= 0 && trace.obstacle < blocking.count)
 							{
-								*(short *)obstacle_action_out = _obstacle_smash;
+								s_obstacle *obstacle = &blocking.obstacles[trace.obstacle];
+
+								// The caller reads the low short of the action. The first applicable move wins.
+								*blocking_object_out = obstacle->object_index;
+								if (obstacle->flags & k_obstacle_flag_smashable)
+								{
+									*(short *)obstacle_action_out = _obstacle_smash;
+								}
+								else if (obstacle->flags & k_obstacle_flag_vaultable)
+								{
+									*(short *)obstacle_action_out = _obstacle_vault;
+								}
+								else if (obstacle->flags & k_obstacle_flag_jumpable)
+								{
+									*(short *)obstacle_action_out = _obstacle_jump;
+								}
+								else if (obstacle->flags & k_obstacle_flag_leapable)
+								{
+									*(short *)obstacle_action_out = _obstacle_leap;
+								}
+								else if (obstacle->flags & k_obstacle_flag_climbable)
+								{
+									*(short *)obstacle_action_out = _obstacle_climb;
+								}
+								else if (obstacle->flags & k_obstacle_flag_destructible)
+								{
+									*(short *)obstacle_action_out = _obstacle_shoot;
+								}
+								else if (obstacle->flags & k_obstacle_flag_friendly_vehicle)
+								{
+									*(short *)obstacle_action_out = _obstacle_friendly_vehicle;
+								}
+								break;
 							}
-							else if (obstacle->flags & k_obstacle_flag_vaultable)
-							{
-								*(short *)obstacle_action_out = _obstacle_vault;
-							}
-							else if (obstacle->flags & k_obstacle_flag_jumpable)
-							{
-								*(short *)obstacle_action_out = _obstacle_jump;
-							}
-							else if (obstacle->flags & k_obstacle_flag_leapable)
-							{
-								*(short *)obstacle_action_out = _obstacle_leap;
-							}
-							else if (obstacle->flags & k_obstacle_flag_climbable)
-							{
-								*(short *)obstacle_action_out = _obstacle_climb;
-							}
-							else if (obstacle->flags & k_obstacle_flag_destructible)
-							{
-								*(short *)obstacle_action_out = _obstacle_shoot;
-							}
-							else if (obstacle->flags & k_obstacle_flag_friendly_vehicle)
-							{
-								*(short *)obstacle_action_out = _obstacle_friendly_vehicle;
-							}
-							break;
 						}
 					}
 				}
 			}
+			first_new_step = *step_count_out;
+			step_index++;
 		}
-		first_output = *out_count;
-		i++;
-	}
-	while (i < count);
+		while (step_index < count);
 	return result;
 }

@@ -30,7 +30,7 @@ enum
 /* Packs the format word of a flat texture. */
 dword __fastcall texture_pack_format(bool linear, bool is_depth, dword mipmap_count, long width, long height);
 
-void __fastcall bitmap_get_swizzled_offsets(short width, short x, short y, short height, dword *out);
+void __fastcall bitmap_get_swizzled_offsets(short width, short column, short row, short height, dword *offsets);
 short __fastcall bitmap_get_mipmap_count(
 	short width, short height, short depth, short format, bool linear, short maximum_levels);
 

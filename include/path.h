@@ -121,7 +121,8 @@ struct s_path_search_state
 		struct s_avoidance_cache *cache;
 	};
 	byte destination_valid;
-	byte unknown55[0x70 - 0x55];
+	byte unknown55[0x6c - 0x55];
+	real destination_radius;
 	s_path_location location;
 	void *pathfinding;
 	short closest_node_index;

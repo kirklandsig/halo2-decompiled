@@ -30486,3 +30486,14 @@ field	s_actor_path_surface.unknown04	destination_sector_or_takeoff_vertex
 field	s_movement_actor.unknown628	jump_direction_y
 field	s_movement_actor.unknown630	launch_vertical_speed
 field	s_actor_view.unknown654_turn	vehicle_turn
+identifier	channel_is_unflagged1	channel_allows_blend_out
+identifier	s_graph_name_entry	s_graph_weapon_class_entry
+field	s_graph_weapon_class_entry.name	weapon_type
+field	s_avoidance_node.obstacle	group
+field	s_avoidance_node.blocker_entry	original_blocker
+field	s_avoidance_node.required_count	branch_count
+field	s_avoidance_node.reached_count	failed_branches
+field	s_avoidance_node.marked	dead_end
+field	s_avoidance_search.goal_obstacle	goal_group
+field	s_avoidance_search.best_index	fallback_index
+field	s_avoidance_search.best_distance	fallback_distance
