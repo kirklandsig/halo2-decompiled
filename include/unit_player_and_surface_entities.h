@@ -207,7 +207,9 @@ public:
 	virtual bool apply_update(s_entity_slot *entity, long flags, long state_size, long state);
 	/* Reset the entity's group number to NONE. */
 	virtual bool remove_from_game(s_entity_slot *entity);
-	/* Register the new identifier for groups 0 to 7. Other numbers have no effect and still return true. */
+	/* A new host asks here whether it can keep the entity, as c_simulation_entity_definition::is_valid does for
+	   every type. A surface group always can. The answer also records the entity's identifier for groups
+	   0 to 7, and other numbers have no effect. */
 	virtual bool is_valid(s_entity_slot *entity);
 
 	/* Write update relevance and period to the caller's buffer. */

@@ -156,7 +156,7 @@ void actor_on_path_arrival(long actor_index, bool allow_flight_landing)
 				request.type = _unit_request_perch_pose;
 				request.perch_pose.animation_variant = _unit_variant_0;
 				if (!firing_position_get_perch_target(actor->firing_position_reference,
-					&request.perch_pose.point, &request.perch_pose.vector))
+					&request.perch_pose.point, &request.perch_pose.facing))
 					goto request_failed;
 			}
 			else if (actor->goal_type == _goal_firing_position)

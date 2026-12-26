@@ -280,10 +280,10 @@ short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *
 					s_unit_request request;
 
 					request.type = _unit_request_plant_weapon;
-					request.weapon_deployment.has_vector = state->has_facing;
+					request.weapon_deployment.has_facing = state->has_facing;
 					if (state->has_facing)
 					{
-						request.weapon_deployment.vector.xyz = state->facing;
+						request.weapon_deployment.facing.xyz = state->facing;
 					}
 					state->was_deployment_accepted = unit_request_dispatch(actor->unit_index, &request);
 				}

@@ -1,7 +1,9 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Updates the unit's sound layer and channel blend on each tick, resets overlays and checks which
-   animations are playing. Also reads the node flags for animated positions. Start at
-   unit_animation_advance_channels in unit_animation_control.cpp for the two layer updates. */
+/* Updates two layers of a unit's pose on each tick: the sound layer, which moves the lips with the curves of a
+   sound, and the channel blend, which fades between 13 named poses. unit_animation_advance_channels in
+   unit_animation_control.cpp calls both updates. Start here at unit_animation_periodic_layer_update.
+   This file also resets overlays, tells which animations are playing and reads the node flags for
+   animated positions. unit_animation_layer_sampling.cpp adds both layers to the pose. */
 
 #include "unit_animation_layers.h"
 #include "unit_animation_access.h"
@@ -40,6 +42,7 @@ enum
 real g_unit_animation_periodic_weight_scale = g_unit_animation_weight_scale;
 real g_unit_animation_channel_weight_scale = g_unit_animation_weight_scale;
 
+/* Cuts off the fraction. A whole number outside 0 to 255 then gives 255. */
 static inline byte real_to_byte(real x)
 {
 	dword v = real_truncate(x);
@@ -57,6 +60,7 @@ static inline real real_sign_cleared(real weight)
 	return weight;
 }
 
+/* Cuts off the fraction and holds the result within -128 to 127. */
 static inline signed char real_to_signed_byte(real x)
 {
 	long v = real_truncate(x);
@@ -76,15 +80,15 @@ static inline s_unit_animation_control *unit_animation_layers_get(long object_in
 	return UNIT_ANIMATION_CONTROL(ANIMATED_UNIT_GET(object_index));
 }
 
-// From zero, a sound adds 0.000033 per tick for four ticks, then 0.15 per tick up to a weight of 1.
-// Without a sound the weight falls by 0.075 per tick and the curve weights decay. Returns true
-// for a sound or any remaining curve weight, even if the layer weight is zero.
+// Advances the sound layer by one tick. From zero, a sound adds 0.000033 to the layer's weight per tick for four
+// ticks, then 0.15 per tick up to 1. Without a sound the weight falls by 0.075 per tick and the weights of the
+// curves decay. Returns true for a sound or any remaining curve weight, even if the layer weight is zero.
 // @retail 0x10dc70
 bool unit_animation_periodic_layer_update(long object_index)
 {
 	s_animated_unit *object = ANIMATED_UNIT_GET(object_index);
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(object);
-	s_unit_definition *definition = (s_unit_definition *)g_tag_instances[(dword)object->definition_index & 0xFFFF].bytes;
+	s_unit_definition *definition = (s_unit_definition *)g_tag_instances[(dword)object->definition_index & k_tag_index_mask].bytes;
 	bool result = false;
 
 	// Keep the separate lookups of the control for the two tests, as in the original.
@@ -222,7 +226,7 @@ void unit_animation_sound_curves_blend(s_sound_animation_curve_set *set, s_unit_
 		s_sound_animation_curves *curves = set->data;
 		if (curves && curves->version == SOUND_ANIMATION_CURVE_VERSION)
 		{
-			// Expand the last sample by frame number. Unused slots erase frame zero's previous weight.
+			// Expand the last sample by frame number.
 			long used = 0;
 			real previous[k_lipsync_curve_limit];
 			memset(previous, 0, sizeof(previous));
@@ -374,7 +378,8 @@ inline real smoothstep(real fraction)
 	return result < 0.0f ? 0.0f : result > 1.0f ? 1.0f : result;
 }
 
-// Passing both indices by value preserves the full load of the animation ID.
+// Tells whether there is an animation, which its index alone decides. Both indices are passed by value to match
+// the original's code, which loads the whole pair.
 static inline bool blend_animation_valid(c_animation_in_graph animation)
 {
 	return animation.index != NONE;
@@ -505,6 +510,7 @@ byte *s_animation_data::get_animated_position_flags()
 		layout->animated_data_size + layout->static_node_flags_size;
 }
 
+// Tells whether the clip moves a node, that is, stores animated positions for it.
 // @retail 0x10eea0
 bool s_animation_data::has_animated_position(short node_index)
 {
@@ -515,8 +521,9 @@ bool s_animation_data::has_animated_position(short node_index)
 	return (*(dword *)(data + position_word_offset) & (1 << (node_index & 0x1F))) != 0;
 }
 
-// Reset treats the seven poses in s_unit_animation_control (unit_animation_access.h) as an array.
-// Reset uses byte access for the ride flag and an unsigned byte for the stance delay to match the original's code.
+// The animation control as unit_animation_overlay_channels_reset clears it. This view of s_unit_animation_control
+// in unit_animation_access.h has the seven poses as an array. The ride flag in a byte and the unsigned stance
+// delay match the original's code.
 struct s_unit_overlay_reset
 {
 	byte : 1;
@@ -536,6 +543,7 @@ CHECK_OFFSET(s_unit_overlay_reset, cached_animations, 0xfc);
 CHECK_OFFSET(s_unit_overlay_reset, overlays, 0x118);
 CHECK_SIZE(s_unit_overlay_reset, 0x124);
 
+/* Forgets the channel's clip. */
 static inline void overlay_channel_clear_animation(c_animation_channel *channel)
 {
 	channel->graph_tag_index = NONE;
@@ -543,6 +551,7 @@ static inline void overlay_channel_clear_animation(c_animation_channel *channel)
 	channel->animation_id.index = NONE;
 }
 
+/* Puts the rest of the channel back to its start values. */
 static inline void overlay_channel_reset_playback(c_animation_channel *channel)
 {
 	channel->frame_position = 0.0f;

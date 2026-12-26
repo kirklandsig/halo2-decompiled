@@ -349,8 +349,8 @@ bool actor_request_animation(long actor_index, long animation, long const *facin
 		request.animation_impulse.animation = animation;
 		if (facing)
 		{
-			request.animation_impulse.target[0] = facing[0];
-			request.animation_impulse.target[1] = facing[1];
+			request.animation_impulse.facing_bits[0] = facing[0];
+			request.animation_impulse.facing_bits[1] = facing[1];
 			request.animation_impulse.has_impulse_facing = true;
 		}
 
@@ -553,8 +553,8 @@ bool actor_approach_perch(long actor_index, vector3f *facing, short *movement_ax
 			request.type = _unit_request_perch_pose;
 			request.perch_pose.animation_variant = _unit_variant_2;
 			request.perch_pose.point = target;
-			if (!path_node_vector_to_world(actor->perch_target.output_index, &actor->perch_normal, &request.perch_pose.vector))
-				request.perch_pose.vector = actor->perch_normal;
+			if (!path_node_vector_to_world(actor->perch_target.output_index, &actor->perch_normal, &request.perch_pose.facing))
+				request.perch_pose.facing = actor->perch_normal;
 			if (unit_request_dispatch(actor->unit_index, &request))
 				actor->perch_expiration_time = NONE;
 		}
@@ -1035,7 +1035,7 @@ void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *
 				request.type = _unit_request_perch_pose;
 				request.perch_pose.animation_variant = _unit_variant_2;
 				request.perch_pose.point = position;
-				request.perch_pose.vector = facing;
+				request.perch_pose.facing = facing;
 				unit_request_dispatch(unit_index, &request);
 			}
 		}

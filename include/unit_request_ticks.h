@@ -23,9 +23,9 @@ typedef bool (__stdcall *t_unit_request_proc)(long unit_index, s_unit_request *r
 typedef bool (__stdcall *t_unit_request_update_proc)(long unit_index, long type);
 typedef void (__stdcall *t_unit_request_end_proc)(long unit_index, long type);
 
-/* Only perform is required. The dispatcher returns its result unchanged. An active action's update can
-   clear it by returning false without calling finished. unit_action_finish calls finished and
-   unit_action_interrupt calls interrupted if present, even if the action is already inactive. */
+/* The handlers of one type of request. Only perform is required. The dispatcher returns its result unchanged.
+   An active action's update can clear it by returning false without calling finished. unit_action_finish calls
+   finished and unit_action_interrupt calls interrupted if present, even if the action is already inactive. */
 struct s_unit_request_definition
 {
 	t_unit_request_proc perform;
@@ -52,7 +52,8 @@ CHECK_OFFSET(s_unit_action_grenade, throw_effect_index, 8);
 CHECK_OFFSET(s_unit_action_grenade, object_to_load, 0x20);
 CHECK_OFFSET(s_unit_action_grenade, projectile_tag_index, 0x28);
 
-/* Each unit keeps this block at actions_offset. All times are in game ticks. */
+/* What a unit remembers about its actions from tick to tick. The block lies at actions_offset in the unit.
+   All times are in game ticks. */
 struct s_unit_actions
 {
 	long flags; /* Bit 0 hurried exit, bit 1 death after ejection. */
@@ -65,10 +66,10 @@ struct s_unit_actions
 	long grenade_projectile_index; /* NONE without a projectile in hand. */
 	short grenade_type;
 
-	char point_mode; /* Smash ahead (0), left (1) or right (2). */
+	char smash_direction; /* The unit smashes an obstacle ahead (0), to its left (1) or to its right (2). */
 	byte unknown17;
-	long point_target; /* Object index of the obstacle. NONE ends the action without a blow. */
-	short point_ticks; /* Ticks until the blow. */
+	long smash_target_index; /* Object index of the obstacle. NONE ends the action without a blow. */
+	short smash_ticks; /* Ticks until the blow. */
 	short revival_hold_ticks;
 	vector3f leap_target; /* Copied as a vector, then read as a destination point by both ballistic solves. */
 
@@ -98,9 +99,9 @@ CHECK_OFFSET(s_unit_actions, pose_mode, 0x36);
 
 #define UNIT_ACTIONS_GET(unit) ((s_unit_actions *)((byte *)(unit) + (unit)->actions_offset))
 
-/* Visit requests in number order, checking each bit after earlier handlers have run.
-   A false update clears its bit without calling finished. Return true if any update asked for
-   another tick. Active requests without an update handler stay set and do not count. */
+/* Advance the unit's active requests by one tick. Visits them in number order, checking each bit after earlier
+   handlers have run. A false update clears its bit without calling finished. Return true if any update asked
+   for another tick. Active requests without an update handler stay set and do not count. */
 bool __stdcall unit_action_advance_active_requests(long unit_index);
 
 #endif

@@ -1829,7 +1829,7 @@ bool __stdcall unit_action_play_impulse(long unit_index, s_unit_request *request
 
 			control->playing_impulse = true;
 			if (request->animation_impulse.has_impulse_facing && unit->parent_index == NONE)
-				unit_action_set_horizontal_facing(unit_index, (point2f const *)&request->animation_impulse.target);
+				unit_action_set_horizontal_facing(unit_index, (point2f const *)&request->animation_impulse.facing_bits);
 			result = true;
 		}
 	}
@@ -2230,7 +2230,7 @@ bool __stdcall unit_action_melee_attack(long unit_index, s_unit_request *request
 		unit_request_dispatch(unit_index, &drop_offhand);
 		unit_zoom_cancel(unit_index, false);
 		if (unit_action_start_melee_strike(unit_index, request->melee_attack.mode,
-			request->melee_attack.target_index, request->melee_attack.flags))
+			request->melee_attack.target_index, request->melee_attack.suppress_hit_damage))
 		{
 			simulation_event_send_melee_start(unit_index, request->melee_attack.target_index, request->melee_attack.mode);
 			result = true;
@@ -3515,19 +3515,19 @@ bool __stdcall unit_action_smash_obstacle(long unit_index, s_unit_request *reque
 	{
 		real event_time = channel->get_event_time();
 
-		actions->point_mode = request->obstacle.mode_byte;
-		actions->point_target = request->obstacle.target_index;
+		actions->smash_direction = request->obstacle.mode_byte;
+		actions->smash_target_index = request->obstacle.target_index;
 		if (event_time >= 0.0f)
-			actions->point_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second * event_time);
+			actions->smash_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second * event_time);
 		else
-			actions->point_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second * k_smash_fallback_seconds);
+			actions->smash_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second * k_smash_fallback_seconds);
 		bit_vector_set(actions->active, _unit_request_smash_obstacle, true);
 		return true;
 	}
 	unit_action_face_aim(unit_index);
-	actions->point_mode = request->obstacle.mode_byte;
-	actions->point_target = request->obstacle.target_index;
-	actions->point_ticks = k_smash_without_animation_ticks;
+	actions->smash_direction = request->obstacle.mode_byte;
+	actions->smash_target_index = request->obstacle.target_index;
+	actions->smash_ticks = k_smash_without_animation_ticks;
 	bit_vector_set(actions->active, _unit_request_smash_obstacle, true);
 	return true;
 }
@@ -3577,15 +3577,15 @@ bool __stdcall unit_action_smash_obstacle_update(long unit_index, long request_t
 	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 	s_unit_definition *unit_tag = (s_unit_definition *)g_tag_instances[unit->definition_index & k_tag_index_mask].bytes;
 	s_unit_actions *actions = UNIT_ACTIONS_GET(unit);
-	long target_index = actions->point_target;
+	long target_index = actions->smash_target_index;
 
 	// Wait for the blow and check that the target still exists.
-	actions->point_ticks--;
+	actions->smash_ticks--;
 	if (target_index == NONE)
 	{
 		result = false;
 	}
-	else if (actions->point_ticks <= 0)
+	else if (actions->smash_ticks <= 0)
 	{
 		s_object_common_datum *target = (s_object_common_datum *)object_try_get(target_index, NONE);
 
@@ -3614,7 +3614,7 @@ bool __stdcall unit_action_smash_obstacle_update(long unit_index, long request_t
 					(target_position.y - unit_position.y) * direction.j) > 0.0f)
 				{
 					// The blow points mostly ahead or to one side before the upward part is added.
-					switch (actions->point_mode)
+					switch (actions->smash_direction)
 					{
 					case _smash_ahead:
 						vector3f_scale(&direction, k_smash_horizontal_weight, &direction);
@@ -3662,7 +3662,7 @@ bool __stdcall unit_action_smash_obstacle_update(long unit_index, long request_t
 							damage.direction = direction;
 							vector3f_normalize_get_length(&damage.direction);
 							damage.node_direction = damage.direction;
-							damage_apply_to_object(&damage, actions->point_target, NONE, NONE, NONE, NULL);
+							damage_apply_to_object(&damage, actions->smash_target_index, NONE, NONE, NONE, NULL);
 						}
 
 						// The impact effect depends on a material. The target root's main body supplies the body index
@@ -3892,7 +3892,7 @@ bool __stdcall unit_action_set_perch_pose(long unit_index, s_unit_request *reque
 	long action_name = physics_mode == _biped_physics_vertical_animation || physics_mode == _biped_physics_animation ? _animation_idle : _animation_enter;
 
 	result = unit_action_start_positioned_pose(unit_index, mode_name, _unit_pose_perch, action_name, &request->perch_pose.point,
-		&request->perch_pose.vector);
+		&request->perch_pose.facing);
 done:
 	return result;
 }
@@ -4409,9 +4409,9 @@ bool __stdcall unit_action_plant_weapon(long unit_index, s_unit_request *request
 	{
 		actions->active[1] |= k_unit_request_plant_weapon_flag;
 		actions->weapon_deployment_attempted = false;
-		if (request->weapon_deployment.has_vector)
+		if (request->weapon_deployment.has_facing)
 		{
-			point2f facing = request->weapon_deployment.vector.xy;
+			point2f facing = request->weapon_deployment.facing.xy;
 
 			if (normalize2d(&facing) > 0.0f)
 				unit_action_set_horizontal_facing(unit_index, &facing);

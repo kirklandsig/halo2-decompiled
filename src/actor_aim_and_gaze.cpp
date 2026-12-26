@@ -1380,7 +1380,7 @@ void actor_update_looking(long actor_index)
 						object_get_world_position(unit_index, &request.perch_pose.point);
 						// The copy of actor->forward uses a byte offset
 						// to match the original's code.
-						*(vector3f *)((byte *)&request + (long)offsetof(s_unit_request, perch_pose.vector)) = actor->forward;
+						*(vector3f *)((byte *)&request + (long)offsetof(s_unit_request, perch_pose.facing)) = actor->forward;
 						unit_request_dispatch(unit_index, &request);
 					}
 				}

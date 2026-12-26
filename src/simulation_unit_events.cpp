@@ -1106,7 +1106,7 @@ bool c_unit_melee_initiate_event_definition::apply(long entity_count, long const
 			memset(&request, 0, sizeof(request));
 			request.type = _unit_request_melee_attack;
 			request.melee_attack.mode = ((s_unit_action_event_data const *)payload)->type;
-			request.melee_attack.flags = k_melee_suppress_hit_damage;
+			request.melee_attack.suppress_hit_damage = k_melee_suppress_hit_damage;
 			request.melee_attack.target_index = target_index;
 			unit_request_dispatch(unit_index, &request);
 		}
