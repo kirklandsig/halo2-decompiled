@@ -236,7 +236,7 @@ def pack_lines(first, packs):
 
 
 # with a folder for packs and none in it, with those of the first kind, with those of the second too, and with more than
-# the menu has places for
+# the menu has places for: 38, and one of the 60 maps takes the place of one on the test's disc
 PACK_LINES = [
     [NO_PACKS_LINE],
     pack_lines("13 found with 8 maps, 2 of them good." + HIDES_ONE + " Something is wrong with 4 of the packs, and the menu "
@@ -244,7 +244,7 @@ PACK_LINES = [
     pack_lines("20 found with 20 maps, 14 of them good." + HIDES_ONE + " Something is wrong with 8 of the packs, and the menu "
                "says so.", FIRST_PACKS + LATER_PACKS + SAME_PACK)]
 MANY_FIRST = re.compile(r"60 found with 60 maps, 54 of them good\." + re.escape(HIDES_ONE) + r" The menu has 38 places for "
-                        r"them, and none for 22\. Something is wrong with 8 of the packs, and the menu says so\. (\d+) lines "
+                        r"them, and none for 21\. Something is wrong with 8 of the packs, and the menu says so\. (\d+) lines "
                         r"on them are left out here\.")
 
 

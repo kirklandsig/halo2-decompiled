@@ -8,6 +8,7 @@
 
 #include "test.h"
 #include "test_root.h"
+#include "level_catalog.h"
 
 enum
 {
@@ -18,6 +19,15 @@ enum
 	FIRST_MAP = 70001, /* 0x11171 */
 	NO_BODYS_MAP = 70099
 };
+
+/* the game's search in its list, by the game's name for it: the test's disc
+   has one of the maps that a pack brings too, in a place of its own */
+enum { DISC_MAP = 71000 + 'b' };
+s_multiplayer_level_entry *level_find_multiplayer_map(long map_id)
+{
+	static s_multiplayer_level_entry entry;
+	return map_id == DISC_MAP ? &entry : NULL;
+}
 
 static XCONTENT_FIND_DATA g_content;
 static BYTE g_record[LONGER_BYTES], g_read[PATCH_BYTES];
