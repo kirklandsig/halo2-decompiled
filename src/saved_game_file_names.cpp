@@ -18,6 +18,8 @@
 #include "localized_string_tables.h"
 #include "saved_game_localized_names.h"
 
+enum { k_saved_game_no_flags = 0 };
+
 /* Tries Halo0001 through Halo4096 on the utility drive and returns the first name that fails to open. */
 // @retail 0x215f40
 bool __stdcall saved_game_find_free_name(long type, byte *buffer)
@@ -38,7 +40,8 @@ bool __stdcall saved_game_find_free_name(long type, byte *buffer)
 			s_saved_game_name full_name;
 			full_name.text[0] = 0;
 			full_name.fill(type, name, g_saved_game_storage_globals.language);
-			if (XCreateSaveGame(root, full_name.text, OPEN_EXISTING, 0, path, sizeof(path)) != 0)
+			if (XCreateSaveGame(root, full_name.text, OPEN_EXISTING, k_saved_game_no_flags,
+				path, sizeof(path)) != ERROR_SUCCESS)
 				break;
 			index++;
 		}
@@ -54,30 +57,32 @@ bool __stdcall saved_game_find_free_name(long type, byte *buffer)
 
 // Treats any failure to open the formatted save name on the hard disk as evidence that it is free.
 // @retail 0x216120
-bool saved_game_name_is_available(word *string, long type)
+bool saved_game_name_is_available(word *display_name, long type)
 {
+	// Taking the address keeps the type in its stack slot.
 	(void)&type;
 	bool result = false;
 	char drive;
-	if (string && *string && g_saved_game_storage_cache && memory_unit_get_drive_letter(0, &drive))
+	if (display_name && *display_name && g_saved_game_storage_cache &&
+		memory_unit_get_drive_letter(k_saved_game_hard_disk, &drive))
 	{
 		char path[k_saved_game_path_capacity] = "";
 		s_saved_game_name name;
 		char root[k_drive_root_capacity];
 		name.text[0] = 0;
-		if (name.fill(type, string, g_saved_game_storage_globals.language))
+		if (name.fill(type, display_name, g_saved_game_storage_globals.language))
 		{
-			if (XCreateSaveGame(saved_game_storage_get_root(0, root, k_drive_root_capacity), name.text, OPEN_EXISTING,
-				0, path, sizeof(path)) != 0)
+			if (XCreateSaveGame(saved_game_storage_get_root(k_saved_game_hard_disk, root, k_drive_root_capacity),
+				name.text, OPEN_EXISTING, k_saved_game_no_flags, path, sizeof(path)) != ERROR_SUCCESS)
 				result = true;
 		}
 	}
 	return result;
 }
 
+// Keep the size lookup out of line when the file task truncates a save.
 __declspec(noinline) long saved_game_type_size_bytes(long type);
 
-// The size of the data in a save file. Types that are neither a profile nor a variant count as a playlist.
 // @retail 0x217480
 long saved_game_type_size_bytes(long type)
 {
@@ -94,7 +99,6 @@ char const *const *g_saved_game_hdmu_map_path_ref = &g_saved_game_hdmu_map_path;
 
 enum { k_localized_type_name_capacity = 256 };
 
-/* The name of a type of save, or of the default profile, in a language */
 struct s_localized_text
 {
 	word text[k_localized_type_name_capacity];
@@ -109,18 +113,19 @@ struct s_localized_text
 // @retail 0x216da0
 bool saved_game_format_display_name(long type, wchar_t *name, wchar_t const *display_name, long language)
 {
+	// Keep the addressed arguments on the stack for the original compiler.
 	(void)&display_name;
 	(void)&language;
-	s_localized_text text;
+	s_localized_text prefix;
 	name[0] = 0;
-	text.text[0] = 0;
+	prefix.text[0] = 0;
 	if (language != NONE && g_saved_game_storage_globals.type_names_index != NONE)
 	{
 		long string_handle = saved_game_type_get_name_id(type);
 		if (unicode_string_list_has_string(g_saved_game_storage_globals.type_names_index, string_handle))
 		{
-			text.fill(string_handle, language);
-			wcsncpy(name, text.text, k_saved_game_full_name_capacity - 1);
+			prefix.fill(string_handle, language);
+			wcsncpy(name, prefix.text, k_saved_game_full_name_capacity - 1);
 			name[k_saved_game_full_name_capacity - 1] = 0;
 			unicode_string_append(name, g_saved_game_name_separator, k_saved_game_full_name_capacity);
 			name[k_saved_game_full_name_capacity - 1] = 0;
@@ -131,11 +136,11 @@ bool saved_game_format_display_name(long type, wchar_t *name, wchar_t const *dis
 	return true;
 }
 
-// Identifies the language of a save type prefix and copies the remaining name.
-// If no prefix matches, the language stays at -1 and the copy starts at the first character.
+// Try the current language first. If no prefix matches, keep the full name up to the character limit.
 // @retail 0x216e50
 void __stdcall saved_game_parse_display_name(word const *display_name, long type, char *language, word *name)
 {
+	// Keep the addressed arguments on the stack for the original compiler.
 	(void)&display_name;
 	(void)&type;
 	(void)&language;

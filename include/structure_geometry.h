@@ -268,7 +268,8 @@ struct s_structure_instance_definition
 	s_structure_section section;
 	byte unknown54[0x70 - 0x54];
 	s_bsp3d bsp;
-	byte unknownb0[8];
+	byte unknownb0[4];
+	long shape_storage;  /* collision_bsp_construct_shapes builds the shapes here */
 	long leaf_count;
 	s_structure_leaf *leaves;
 	byte unknownc0[4];
@@ -276,6 +277,7 @@ struct s_structure_instance_definition
 };
 CHECK_SIZE(s_structure_instance_definition, 0xc8);
 CHECK_OFFSET(s_structure_instance_definition, bsp, 0x70);
+CHECK_OFFSET(s_structure_instance_definition, shape_storage, 0xb4);
 CHECK_OFFSET(s_structure_instance_definition, leaves, 0xbc);
 CHECK_OFFSET(s_structure_instance_definition, triangle_references, 0xc4);
 

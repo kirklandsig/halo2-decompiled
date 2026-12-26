@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 
-#include "base_definitions.h"
 #include "data_array.h"
+#include "record_pool_slot.h"
 #include "record_pool_last.h"
 
 #define k_datum_index_mask 0xffff
@@ -9,6 +9,7 @@
 
 // Finds the next occupied slot, starting at the first for NONE. The high half of the returned index
 // comes from the record so it identifies the current occupant of the slot.
+// This copy of record_pool_next_used also inlines the bitmap search.
 static inline long data_next_index_inlined(s_record_pool *pool, long datum_index)
 {
 	long start;
@@ -28,7 +29,7 @@ static inline long data_next_index_inlined(s_record_pool *pool, long datum_index
 	result = NONE;
 	if (index != NONE)
 	{
-		result = (*(short *)(pool->data + pool->size * index) << k_datum_salt_shift) | index;
+		result = (RECORD_POOL_SLOT_AT(pool, index)->salt << k_datum_salt_shift) | index;
 	}
 
 	return result;

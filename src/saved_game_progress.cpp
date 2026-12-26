@@ -7,7 +7,7 @@
 #include "saved_game_progress.h"
 #include "saved_game_storage.h"
 #include "screen_widgets.h"
-#include "game_loop.h"
+#include "async.h"
 #include "saved_game_request_release.h"
 #include "ui_heap_release_block.h"
 #include "profile_selection_callbacks.h"
@@ -19,13 +19,12 @@ enum
 {
 	k_saved_game_batch_size = 8,
 
-	/* A save that takes longer than half a second shows its message for at least three, all in milliseconds. */
-	k_progress_hidden_time = 500,
-	k_progress_shown_time = 3000,
-	k_batch_first_message_time = 1000
+	// A save that misses the first deadline must wait until the second to close the screen.
+	k_quick_save_limit_ms = 500,
+	k_progress_finish_time_ms = 3000,
+	k_batch_message_change_ms = 1000
 };
 
-/* The messages while saves are under way. */
 #define k_saving_message 0x13000159
 #define k_batch_first_message 0x15000717
 #define k_batch_later_message 0x14000718
@@ -34,13 +33,11 @@ class c_saved_game_request_group
 {
 public:
 	__stdcall ~c_saved_game_request_group();
-	void saved_game_batch_add_request(void *entry);
+	void saved_game_batch_add_request(void *request);
 	long saved_game_batch_is_done(void);
 	long start_time;
-	void *entries[k_saved_game_batch_size];
+	s_storage_request *entries[k_saved_game_batch_size];
 };
-
-void async_wait_until_done(bool volatile *done, bool idle);
 
 // Waits for outstanding saves and frees the request group when the progress screen closes.
 // @retail 0x215641
@@ -52,7 +49,7 @@ void __stdcall saved_game_batch_on_cleanup(c_saved_game_request_group *slots)
 
 // @retail 0x21566f deleting c_saved_game_request_group
 
-// Each request starts with the completion flag that cleanup waits on.
+// Closing the screen early still has to wait for the writes to release their buffers.
 // @retail 0x215513
 __stdcall c_saved_game_request_group::~c_saved_game_request_group()
 {
@@ -60,7 +57,7 @@ __stdcall c_saved_game_request_group::~c_saved_game_request_group()
 	{
 		if (entries[i])
 		{
-			async_wait_until_done((bool volatile *)entries[i], true);
+			async_wait_until_done(&entries[i]->done, true);
 			saved_game_request_free(entries[i]);
 			entries[i] = NULL;
 		}
@@ -69,13 +66,13 @@ __stdcall c_saved_game_request_group::~c_saved_game_request_group()
 
 // Stores a save request in the first free slot of the batch, if one is available.
 // @retail 0x215541
-void c_saved_game_request_group::saved_game_batch_add_request(void *entry)
+void c_saved_game_request_group::saved_game_batch_add_request(void *request)
 {
 	for (long i = 0; i < k_saved_game_batch_size; i++)
 	{
 		if (!entries[i])
 		{
-			entries[i] = entry;
+			entries[i] = (s_storage_request *)request;
 			break;
 		}
 	}
@@ -90,7 +87,7 @@ long c_saved_game_request_group::saved_game_batch_is_done(void)
 	{
 		if (entries[i])
 		{
-			if (*(bool *)entries[i])
+			if (entries[i]->done)
 			{
 				saved_game_request_free(entries[i]);
 				entries[i] = NULL;
@@ -104,29 +101,30 @@ long c_saved_game_request_group::saved_game_batch_is_done(void)
 	return result;
 }
 
-// Allows the progress screen to finish in the first 500 milliseconds or once three seconds have elapsed.
+// Both deadlines run from the start of the request or batch.
 // @retail 0x215651
 long __stdcall saved_game_progress_can_finish(dword elapsed)
 {
 	long result;
-	if (elapsed > k_progress_hidden_time && elapsed < k_progress_shown_time)
+	if (elapsed > k_quick_save_limit_ms && elapsed < k_progress_finish_time_ms)
 		result = 0;
 	else
 		result = 1;
 	return result;
 }
 
-#if !GAME_BUILD // The game reads this clock from the window manager.
+#if !GAME_BUILD // The port reads this clock from the window manager.
 extern dword g_window_manager_time_ms;
 #endif
+
 class c_campaign_options_list;
-/* The save callback receives the storage request as context and the address of the description handle. */
+// The progress screen passes the save request in place of its usual menu context.
 typedef bool (__stdcall *storage_progress_callback)(c_campaign_options_list *context, long description_address,
 	real *fraction, long *error);
 void __stdcall progress_screen_show(long window_slot, long user_flags, long title, storage_progress_callback progress,
 	long cleanup, c_campaign_options_list *context);
 
-// Reports a save result when the display delay permits, suppressing errors for cancelled requests.
+// A successful write overrides the error code the request started with.
 // @retail 0x215593
 long __stdcall saved_game_request_on_poll(void *context, long *description, real *fraction, long *error)
 {
@@ -134,7 +132,7 @@ long __stdcall saved_game_request_on_poll(void *context, long *description, real
 	s_storage_request *request = (s_storage_request *)context;
 	if (request->done && (byte)saved_game_progress_can_finish(g_window_manager_time_ms - request->started))
 	{
-		if (request->cancelled)
+		if (request->succeeded)
 			*error = _saved_game_error_none;
 		else
 			*error = request->result;
@@ -152,7 +150,7 @@ long __stdcall saved_game_request_on_poll(void *context, long *description, real
 // @retail 0x2155dc
 void __stdcall saved_game_request_on_cleanup(void *context)
 {
-	async_wait_until_done((bool volatile *)context, true);
+	async_wait_until_done(&((s_storage_request *)context)->done, true);
 	saved_game_request_free(context);
 }
 
@@ -161,19 +159,19 @@ void __stdcall saved_game_request_on_cleanup(void *context)
 void saved_game_show_progress(long controller, s_storage_request *request, long title)
 {
 	request->controller = (char)controller;
-	long index;
+	long window_slot;
 	if (game_loop_running() && g_current_game->game_type == _game_loop_state_main_menu)
-		index = k_window_channel_shared_window;
+		window_slot = k_window_channel_shared_window;
 	else
-		index = controller_get_window_index(controller);
-	progress_screen_show(index, 1 << controller, title, (storage_progress_callback)saved_game_request_on_poll,
+		window_slot = controller_get_window_index(controller);
+	progress_screen_show(window_slot, 1 << controller, title, (storage_progress_callback)saved_game_request_on_poll,
 		(long)saved_game_request_on_cleanup, (c_campaign_options_list *)request);
 }
 
 // Only a running game loop can allocate a request. The display delay starts at allocation.
 // A new request starts marked complete so a batch can release it even if no write starts.
 // @retail 0x215454
-s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_group *slots, byte option)
+s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_group *slots, byte kind)
 {
 	s_storage_request *request = NULL;
 	if (game_loop_running())
@@ -183,9 +181,9 @@ s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_gr
 		{
 			g_saved_game_request_count++;
 			request->done = true;
-			request->cancelled = false;
+			request->succeeded = false;
 			request->result = _saved_game_error_failed;
-			request->option = option;
+			request->option = kind;
 			request->started = g_window_manager_time_ms;
 		}
 		if (slots && request)
@@ -199,12 +197,13 @@ s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_gr
 long __stdcall saved_game_batch_on_poll(c_saved_game_request_group *slots, long *description, real *fraction,
 	long *error)
 {
+	// Keep the batch pointer in its stack slot for both reads.
 	c_saved_game_request_group *const *slots_reference = &slots;
 	long result = 0;
 	bool done = (*slots_reference)->saved_game_batch_is_done() == 1;
 	dword elapsed = g_window_manager_time_ms - (*slots_reference)->start_time;
 	if (done && (byte)saved_game_progress_can_finish(elapsed))
 		result = 1;
-	*description = elapsed > k_batch_first_message_time ? k_batch_later_message : k_batch_first_message;
+	*description = elapsed > k_batch_message_change_ms ? k_batch_later_message : k_batch_first_message;
 	return result;
 }

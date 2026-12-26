@@ -2,7 +2,8 @@
 
 #include "query_node.h"
 
-// Returns the next node toward the root body in a physics query hit chain.
+// A hit links to its parent. The tree overlap queries use this same accessor
+// on the tree shape to reach the container that supplies its children.
 // @retail 0x183d90
 s_node *s_node::get_next_event() const
 {

@@ -6,8 +6,6 @@
 #include "globals.h"
 #include "timed_effect.h"
 #include "local_players.h"
-#include <string.h>
-#include <math.h>
 #include "render_frame_views.h"
 #include "cutscene_state.h"
 #include "shader_pass_parameters.h"
@@ -19,21 +17,23 @@
 #include "render_device.h"
 #include "layout_checks.h"
 
-#include "camera_storage.h"
+enum
+{
+	_player_view = 0,
+	_interface_view = 1
+};
 
-struct s_render_view_setup;
-struct s_render_camera_source;
-
-/* The view state of a local player. render_draw_game_views reads the states inside g_camera_observer_cameras
-   as an array of these, which starts at the state of the first camera. */
+// The stride between camera states includes the rest of each observer record.
 struct s_local_player_camera_slot
 {
-	byte observer_state[0x358];
+	byte observer_state[sizeof(s_camera_observer_state_view)];
 };
+
 extern long g_texture_cache_wait_frame_count, g_geometry_cache_wait_frame_count;
 
+#define INITIAL_HISTOGRAM_RANGE { 0.0f, 0.75f, 0.4f }
 #define INITIAL_RENDER_VIEW { 0, 0, 0, {0}, {0}, \
-	{ { 0.0f, 0.75f, 0.4f }, { 0.0f, 0.75f, 0.4f } }, NULL, 0, 0 }
+	{ INITIAL_HISTOGRAM_RANGE, INITIAL_HISTOGRAM_RANGE }, NULL, 0, 0 }
 s_render_frame_view g_render_interface_only_view = INITIAL_RENDER_VIEW;
 s_render_frame_view g_render_game_frame_views[k_local_player_limit + 1] =  // one for each player and one for the interface
 {
@@ -41,12 +41,14 @@ s_render_frame_view g_render_game_frame_views[k_local_player_limit + 1] =  // on
 	INITIAL_RENDER_VIEW, INITIAL_RENDER_VIEW
 };
 #undef INITIAL_RENDER_VIEW
+#undef INITIAL_HISTOGRAM_RANGE
 
 // Builds a single full screen view and renders the interface without player views.
 // @retail 0x2232a0
 void render_draw_interface_only(void)
 {
-	render_view_initialize(1, NONE, NONE, (s_render_view_setup *)&g_render_interface_only_view, 0, 0, 0);
+	render_view_initialize(_interface_view, NONE, NONE,
+		(s_render_view_setup *)&g_render_interface_only_view, 0, _split_screen_none, 0);
 	render_interface_frame(&g_render_interface_only_view);
 }
 
@@ -58,10 +60,14 @@ void render_draw_game_views(void)
 	long local_player_index = NONE;
 	long player_view_count;
 	long layout;
+
+	// Count down the frames held back while textures and geometry load.
 	if (g_texture_cache_wait_frame_count > 0)
 		--g_texture_cache_wait_frame_count;
 	if (g_geometry_cache_wait_frame_count > 0)
 		--g_geometry_cache_wait_frame_count;
+
+	// A cutscene shares one view across all players.
 	if (g_cutscene_globals && g_cutscene_globals->is_playing)
 		player_view_count = 1;
 	else
@@ -69,19 +75,24 @@ void render_draw_game_views(void)
 		// by its offset, to match the original's code
 		short local_player_count =
 			*(short const *)((byte const *)g_local_player_assignments + offsetof(s_index_table, user_count));
-		player_view_count = local_player_count < 1 ? 1 : local_player_count > k_local_player_limit ? k_local_player_limit : local_player_count;
+		player_view_count = local_player_count < 1 ? 1 :
+			local_player_count > k_local_player_limit ? k_local_player_limit : local_player_count;
 	}
+
+	// Choose the split before computing the bounds of individual views.
 	long view_index = 0;
 	if (player_view_count > 1)
 	{
 		if (!(g_current_game && g_current_game->map_active && g_current_game->active_bsp_index != NONE &&
-			g_current_game->game_type == 3 /* the main menu */) && g_video_widescreen_enabled)
+			g_current_game->game_type == _game_loop_state_main_menu) && g_video_widescreen_enabled)
 			layout = _split_screen_columns;
 		else
 			layout = _split_screen_rows;
 	}
 	else
 		layout = _split_screen_none;
+
+	// Skip empty local slots as each view gets its camera.
 	long view_count = player_view_count + 1;
 	byte const *camera_state = 0;
 	while (view_index < player_view_count)
@@ -98,15 +109,20 @@ void render_draw_game_views(void)
 		}
 		else
 		{
+			// Keep the second reset for the original compiler.
 			camera_state = 0;
 			if (g_scenario_loaded_structure != NONE)
 				camera_state = ((s_local_player_camera_slot *)&g_camera_observer_cameras[0].state)[local_player_index].observer_state;
 		}
-		render_view_initialize(0, view_index, local_player_index, (s_render_view_setup *)&g_render_game_frame_views[view_index],
-			player_view_count, layout, (s_render_camera_source const *)camera_state);
+		render_view_initialize(_player_view, view_index, local_player_index,
+			(s_render_view_setup *)&g_render_game_frame_views[view_index], player_view_count, layout,
+			(s_render_camera_source const *)camera_state);
 		++view_index;
 	}
-	render_view_initialize(1, NONE, NONE, (s_render_view_setup *)&g_render_game_frame_views[view_count - 1], 0, 0, 0);
+
+	// Draw the interface over the player views.
+	render_view_initialize(_interface_view, NONE, NONE,
+		(s_render_view_setup *)&g_render_game_frame_views[view_count - 1], 0, _split_screen_none, 0);
 	draw_all_views(_frame_mode_game, view_count, player_view_count, layout, g_render_game_frame_views);
 }
 

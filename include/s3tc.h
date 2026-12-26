@@ -10,15 +10,15 @@ struct S3TCBlockRGBA_interpolated;
 
 /* The fourth color is transparent when the first endpoint is no greater than the second. A null block
    clears all 16 output colors even though a normal call writes just one. */
-void __fastcall s3tc_decode_dxt1_pixel(S3TCBlockRGB const *block, S3TC_COLOR *out, short x, short y);
+void __fastcall s3tc_decode_dxt1_pixel(S3TCBlockRGB const *block, S3TC_COLOR *pixel, short column, short row);
 
 /* Expands the DXT3 alpha to eight bits by repeating its four bits. */
 void __fastcall s3tc_decode_dxt3_pixel(
-	S3TCBlockRGBA_explicit const *block, S3TC_COLOR *out, short x, short y);
+	S3TCBlockRGBA_explicit const *block, S3TC_COLOR *pixel, short column, short row);
 
 /* The DXT5 color comes from the DXT1 decoder. If the first alpha is no greater than the second, the last
    two entries in the eight-value palette give full transparency and full opacity. */
 void __fastcall s3tc_decode_dxt5_pixel(
-	S3TCBlockRGBA_interpolated const *block, S3TC_COLOR *out, short x, short y);
+	S3TCBlockRGBA_interpolated const *block, S3TC_COLOR *pixel, short column, short row);
 
 #endif

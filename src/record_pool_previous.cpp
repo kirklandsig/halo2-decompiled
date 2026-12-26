@@ -2,8 +2,8 @@
 /* Steps backwards through the records of a pool, the counterpart of record_pool_next_used in
    record_pool.cpp. */
 
-#include "base_definitions.h"
 #include "data_array.h"
+#include "record_pool_slot.h"
 #include "record_pool_previous.h"
 
 #define k_datum_index_mask 0xffff
@@ -32,9 +32,9 @@ long record_pool_previous_used(s_record_pool *pool, long datum_index)
 		byte *datum = pool->data + pool->size * index;
 		do
 		{
-			if (*(short *)datum)
+			if (((s_record_pool_slot *)datum)->salt)
 			{
-				result = (*(short *)datum << k_datum_salt_shift) | index;
+				result = (((s_record_pool_slot *)datum)->salt << k_datum_salt_shift) | index;
 				break;
 			}
 			datum -= pool->size;

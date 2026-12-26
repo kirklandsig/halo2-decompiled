@@ -7,8 +7,8 @@
 #include <string.h>
 #include "saved_game_file_reads.h"
 #include "saved_game_locations.h"
-#include "string_append.h"
 #include "saved_game_directory_scan.h"
+#include "sound_playback.h"
 
 struct s_profile_file_location : s_saved_game_file_location
 {
@@ -16,12 +16,11 @@ struct s_profile_file_location : s_saved_game_file_location
 	byte unknown40[4];
 };
 
-void sound_system_update_while_waiting(void);
 bool saved_game_file_read_async(long file_index, void *buffer, long size, s_saved_game_file_task *task);
 
 struct s_saved_game_file_path
 {
-	char text[0x100];
+	char text[k_saved_game_path_capacity];
 
 	bool build(const char *directory, long type)
 	{
@@ -33,7 +32,7 @@ struct s_saved_game_file_path
 // @retail 0x2161d0
 bool saved_game_file_read_blocking(long file_index, void *buffer, long size)
 {
-	bool result = false;
+	bool succeeded = false;
 	s_saved_game_file_task task;
 
 	if (saved_game_file_read_async(file_index, buffer, size, &task))
@@ -46,11 +45,11 @@ bool saved_game_file_read_blocking(long file_index, void *buffer, long size)
 				sound_system_update_while_waiting();
 			}
 		}
-		result = task.succeeded;
-		if (!result)
+		succeeded = task.succeeded;
+		if (!succeeded)
 			g_saved_game_storage_globals.last_error = task.state;
 	}
-	return result;
+	return succeeded;
 }
 
 // With the cache present, built-in reads finish immediately. Disk reads require a recognized
@@ -64,8 +63,8 @@ bool saved_game_file_read_async(long file_index, void *buffer, long size, s_save
 	{
 		s_saved_game_storage_cache *files = (s_saved_game_storage_cache *)g_saved_game_storage_cache;
 		long index = SAVED_GAME_INDEX_SLOT(file_index);
-		long bounded_index = index < 0 ? 0 : index > files->builtin_file_count - 1 ? files->builtin_file_count - 1 :
-			index;
+		long bounded_index = index < 0 ? 0 :
+			index > files->builtin_file_count - 1 ? files->builtin_file_count - 1 : index;
 		if (bounded_index == index && (dword)size <= sizeof(files->builtin_files[index].data))
 		{
 			memcpy(buffer, files->builtin_files[index].data, size);
@@ -83,7 +82,7 @@ bool saved_game_file_read_async(long file_index, void *buffer, long size, s_save
 		location.name[0] = 0;
 		location.display_name[0] = 0;
 		path.text[0] = 0;
-		if (saved_game_file_get_location(file_index, &location) && location.language != -1)
+		if (saved_game_file_get_location(file_index, &location) && location.language != NONE)
 		{
 			path.build(location.name, location.type);
 			result = saved_game_file_read_begin(buffer, size, false, task, path.text);

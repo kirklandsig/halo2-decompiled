@@ -1,6 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* The masses of air and water that physics_move_point (physics_point_motion.cpp) adds to the mass of a moving
-   point. */
+// physics_move_point scales each mass by the cube of the point's radius.
 
 #include "base_definitions.h"
 #include "physics_globals.h"
@@ -8,8 +7,6 @@
 
 #define k_unit_sphere_volume_litres 118613.344f
 
-/* the mass of air and of water for a radius of 1; physics_move_point multiplies it by the cube of the
-   radius */
 real g_physics_air_unit_mass;
 real g_physics_water_unit_mass;
 

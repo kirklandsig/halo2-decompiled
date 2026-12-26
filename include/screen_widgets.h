@@ -950,7 +950,7 @@ struct s_screen_layout
 	long count;
 	struct
 	{
-		long type;
+		long button_count;
 		c_ui_widget **widget;
 		c_ui_item_list *list;
 		long unknownc;

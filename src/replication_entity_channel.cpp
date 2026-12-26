@@ -1,8 +1,8 @@
+// @flags /O2 /arch:SSE /Gr
 // Ranks entity changes for each packet and tracks them until delivery or loss.
 // The packet client shares the available bits among all three channels.
 
 #include "base_definitions.h"
-#include <xtl.h>
 #include "globals.h"
 #include "simulation_event_dispatch_and_controls.h"
 #include "replication_entity_channel.h"
@@ -11,7 +11,14 @@
 #include "replication_entity_table.h"
 #include "bitstream_vectors.h"
 
-// @flags /O2 /arch:SSE /Gr
+enum
+{
+	k_entity_replacement_salt_limit = 4,
+	k_replication_creation_sent_flag = 1,
+	k_maximum_replication_candidates = 2000,
+	k_replication_candidates_per_packet = 256,
+	k_replication_channel_buffer_size = 0x600  // bytes per channel
+};
 
 // Offers creations, deletions and updates that have positive priority, as s_replication_update_candidate.
 // Chain creation and deletion use the highest member priority, but any nonpositive member blocks them.
@@ -27,40 +34,42 @@ long c_replication_entity_channel::list_candidates(long observers, long max_coun
 			s_replication_update_candidate *cursor = (s_replication_update_candidate *)output;
 			for (; index != NONE && count < max_count; index = entries[index].next_active_index)
 			{
-				if (entries[index].state)
+				if (entries[index].state != _replication_entity_absent)
 				{
 					long handle = entries[index].handle;
 					s_replication_entity_table *entities = table;
 					s_replication_entity_slot *slot = &entities->slots[handle & k_entity_index_mask];
-					long type;
-					long handles_count;
+					long operation;
+					long handle_count;
 					real priority;
-					long size;
-					/* An entity that the other machine does not know yet has to be created there. */
+					long payload_bits;
+
+					/* An entity that the other machine does not know yet has to be created there. Only the head
+					   offers a chain, with the payload of every member. */
 					if (entries[index].state == _replication_entity_awaits_creation)
 					{
 						if (slot->flags & _replication_slot_chain_head_flag)
 						{
 							long handles[k_maximum_replication_chain_length];
 							bool blocked = false;
-							type = _replication_entity_message_chain_creation;
-							handles_count = replication_table_get_chain(table, handle, handles);
+							operation = _replication_entity_message_chain_creation;
+							handle_count = replication_table_get_chain(table, handle, handles);
 							priority = 0.0f;
-							size = 0;
-							for (long i = 0; i < handles_count; i++)
+							payload_bits = 0;
+							for (long i = 0; i < handle_count; i++)
 							{
-								real item_priority;
-								long item_size;
+								real member_priority;
+								long member_bits;
 								s_replication_entity_table *entities = table;
 
 								entities->owner->creation_relevance(handles[i],
 									entries[handles[i] & k_entity_index_mask].dirty_fields, observers,
-									&item_priority, &item_size);
-								if (item_priority > 0.0f)
-									priority = priority > item_priority ? priority : item_priority;
+									&member_priority, &member_bits);
+								if (member_priority > 0.0f)
+									priority = priority > member_priority ? priority : member_priority;
 								else
 									blocked = true;
-								size += item_size;
+								payload_bits += member_bits;
 							}
 							if (blocked)
 								priority = 0.0f;
@@ -69,32 +78,33 @@ long c_replication_entity_channel::list_candidates(long observers, long max_coun
 						{
 							if (slot->flags & _replication_slot_chain_member_flag)
 								continue;
-							type = _replication_entity_message_creation;
-							handles_count = 1;
-							entities->owner->creation_relevance(handle, entries[index].dirty_fields, observers, &priority, &size);
+							operation = _replication_entity_message_creation;
+							handle_count = 1;
+							entities->owner->creation_relevance(handle, entries[index].dirty_fields, observers, &priority, &payload_bits);
 						}
 					}
 					/* One that it knows is deleted or brought up to date. */
 					else if (entries[index].state == _replication_entity_known)
 					{
+						// Deletion takes precedence over any unsent fields.
 						if (slot->deletion_views & (1 << view_index))
 						{
 							if (slot->flags & _replication_slot_chain_head_flag)
 							{
 								long handles[k_maximum_replication_chain_length];
 								bool blocked = false;
-								type = _replication_entity_message_chain_deletion;
-								handles_count = replication_table_get_chain(table, handle, handles);
+								operation = _replication_entity_message_chain_deletion;
+								handle_count = replication_table_get_chain(table, handle, handles);
 								priority = 0.0f;
-								size = 0;
-								for (long i = 0; i < handles_count; i++)
+								payload_bits = 0;
+								for (long i = 0; i < handle_count; i++)
 								{
-									real item_priority;
+									real member_priority;
 									s_replication_entity_table *entities = table;
 
-									entities->owner->deletion_relevance(handles[i], observers, &item_priority);
-									if (item_priority > 0.0f)
-										priority = priority > item_priority ? priority : item_priority;
+									entities->owner->deletion_relevance(handles[i], observers, &member_priority);
+									if (member_priority > 0.0f)
+										priority = priority > member_priority ? priority : member_priority;
 									else
 										blocked = true;
 								}
@@ -105,25 +115,28 @@ long c_replication_entity_channel::list_candidates(long observers, long max_coun
 							{
 								if (slot->flags & _replication_slot_chain_member_flag)
 									continue;
-								type = _replication_entity_message_deletion;
-								handles_count = 1;
+								operation = _replication_entity_message_deletion;
+								handle_count = 1;
 								entities->owner->deletion_relevance(handle, observers, &priority);
-								size = 0;
+								payload_bits = 0;
 							}
 						}
 						else
 						{
+							// Updates are independent even for members of a chain.
 							if (!entries[index].dirty_fields)
 								continue;
-							type = _replication_entity_message_update;
-							handles_count = 1;
-							entities->owner->update_relevance(handle, entries[index].dirty_fields, entries[index].last_send_time, observers, &priority,
-								&size);
+							operation = _replication_entity_message_update;
+							handle_count = 1;
+							entities->owner->update_relevance(handle, entries[index].dirty_fields,
+								entries[index].last_send_time, observers, &priority, &payload_bits);
 						}
 					}
 					else
 						continue;
-					/* What nobody there would notice is not offered. */
+
+					/* What nobody there would notice is not offered. The message type, the handles and any chain
+					   length count as well as the payload. */
 					if (priority > 0.0f)
 					{
 						s_replication_update_candidate *out = cursor;
@@ -132,9 +145,9 @@ long c_replication_entity_channel::list_candidates(long observers, long max_coun
 						out->channel_index = *(long *)child_index;
 						out->index = index;
 						out->priority = priority;
-						out->entity_operation = type;
-						out->size = size + (k_entity_index_bits + k_entity_salt_bits) * handles_count +
-							k_replication_entity_message_bits + (handles_count > 1 ? k_replication_chain_length_bits : 0);
+						out->entity_operation = operation;
+						out->size = payload_bits + (k_entity_index_bits + k_entity_salt_bits) * handle_count +
+							k_replication_entity_message_bits + (handle_count > 1 ? k_replication_chain_length_bits : 0);
 					}
 				}
 			}
@@ -143,25 +156,26 @@ long c_replication_entity_channel::list_candidates(long observers, long max_coun
 	return count;
 }
 
-// Makes room for a new entity in the slot of an older one, and tells whether the slot is free now. The salts
-// tell which one is newer. The difference of the salts is adjusted to -7 to 15, and from -7 to -4 or 0 to 3 it
-// allows the replacement, also of an entity with the same salt. Replacing any member of a chain removes the entire
-// old chain.
+// Makes room for a new entity in the slot of an older one, and tells whether the slot is free now. A free slot always
+// qualifies. For an occupied slot the adjusted salt difference must be -7 through -4 or 0 through 3. Replacing a
+// member removes its entire chain.
 // @retail 0x991d0
-bool replication_entity_replace_older(c_replication_entity_channel *self, long handle, long size, void const *data)
+bool replication_entity_replace_older(c_replication_entity_channel *self, long handle, long handler_index, void const *payloads)
 {
 	long index = handle & k_entity_index_mask;
 	bool result = false;
-	if (self->entries[index].state)
+	if (self->entries[index].state != _replication_entity_absent)
 	{
 		long old_handle = self->entries[index].handle;
-		long difference = ((dword)handle >> k_entity_salt_shift) - ((dword)old_handle >> k_entity_salt_shift) +
-			k_entity_salt_count;
-		if (difference > k_entity_salt_count / 2)
-			difference -= k_entity_salt_count;
-		if ((difference >= 0 && difference < 4) || difference <= -4)
+		long salt_difference = ((dword)handle >> k_entity_salt_shift) -
+			((dword)old_handle >> k_entity_salt_shift) + k_entity_salt_count;
+		// Wrap forward only when the new salt trails the old one by at least half a cycle.
+		if (salt_difference > k_entity_salt_count / 2)
+			salt_difference -= k_entity_salt_count;
+		if ((salt_difference >= 0 && salt_difference < k_entity_replacement_salt_limit) ||
+			salt_difference <= -k_entity_replacement_salt_limit)
 		{
-			self->table->owner->on_entity_replaced(old_handle, handle, size, data);
+			self->table->owner->on_entity_replaced(old_handle, handle, handler_index, payloads);
 			s_replication_entity_table *entities = self->table;
 			byte flags = entities->slots[old_handle & k_entity_index_mask].flags;
 			if ((bool)((flags >> k_replication_slot_chain_head_bit) & 1) || (flags & _replication_slot_chain_member_flag))
@@ -189,14 +203,16 @@ bool replication_entity_replace_older(c_replication_entity_channel *self, long h
 	return result;
 }
 
+// Keep the heap size query before release even though the caller discards the size.
 static inline void free_block(void *block)
 {
-	long info;
-	if (!g_network_heap.allocator->allocator->get_info(block, &info))
-		info = NONE;
+	long allocation_size;
+	if (!g_network_heap.allocator->allocator->get_info(block, &allocation_size))
+		allocation_size = NONE;
 	allocator_globals_release(g_network_heap.allocator, block);
 }
 
+// Keep these scans out of line for the original callers.
 __declspec(noinline) long replication_entity_next_uncreated(long handle, c_replication_entity_channel *self);
 
 /* Finds the next creation that is pending or awaiting acknowledgement. NONE starts the scan
@@ -248,6 +264,7 @@ void replication_entity_queue_deletion(c_replication_entity_channel *self, long 
 	long index = handle & k_entity_index_mask;
 	s_replication_entity_slot *slot = &self->table->slots[index];
 	s_replication_channel_entity *entry = &self->entries[index];
+	// The awaiting state and the sent flag both use bit zero. A retry may already be known.
 	if (self->entries[index].state == _replication_entity_awaits_creation &&
 		!(self->entries[index].was_creation_sent & self->entries[index].state))
 	{
@@ -281,7 +298,7 @@ void replication_entity_record_creation_sent(c_replication_entity_channel *self,
 	}
 	else
 		self->has_allocation_error = true;
-	self->entries[index].was_creation_sent |= 1;
+	self->entries[index].was_creation_sent |= (long)k_replication_creation_sent_flag;
 	replication_entity_set_state(self, handle, _replication_entity_creation_sent);
 }
 
@@ -312,20 +329,22 @@ void replication_entity_record_update_sent(long handle, c_replication_entity_cha
 	{
 		update->next = self->open_packet->updates;
 		self->open_packet->updates = update;
-		s_replication_sent_update *last = 0;
+
+		// Link the last outstanding update for this handle to the new one.
+		s_replication_sent_update *previous_update = 0;
 		for (s_replication_sent_packet *packet = self->sent_packets; packet != 0; packet = packet->next)
 		{
 			for (s_replication_sent_update *other = packet->updates; other != 0; other = other->next)
 			{
 				if (other->handle == handle)
 				{
-					last = other;
+					previous_update = other;
 					break;
 				}
 			}
 		}
-		if (last != 0)
-			last->later = update;
+		if (previous_update != 0)
+			previous_update->later = update;
 		update->handle = handle;
 		update->fields = fields;
 		update->later = 0;
@@ -338,15 +357,15 @@ void replication_entity_record_update_sent(long handle, c_replication_entity_cha
 		self->pending_update_count--;
 }
 
-static __forceinline void replication_node_data_free(void *data)
+static __forceinline void replication_node_data_free(void *payload)
 {
-	long info;
-	if (!g_network_heap.allocator->allocator->get_info(data, &info))
-		info = NONE;
+	long allocation_size;
+	if (!g_network_heap.allocator->allocator->get_info(payload, &allocation_size))
+		allocation_size = NONE;
 	c_allocator *heap = g_network_heap.allocator->allocator;
 	s_allocator_globals *globals = g_network_heap.allocator;
-	heap->release(data, NONE);
-	if (data != 0)
+	heap->release(payload, NONE);
+	if (payload != 0)
 		globals->count--;
 }
 
@@ -354,6 +373,7 @@ static __forceinline void replication_node_data_free(void *data)
 // @retail 0x96ed0
 void replication_event_channel_clear(c_replication_event_channel *self)
 {
+	// Detach the packets and clear their in-flight bits before visiting the queue.
 	s_replication_packet_events *request = self->requests;
 	self->requests = 0;
 	if (request != 0)
@@ -380,6 +400,7 @@ void replication_event_channel_clear(c_replication_event_channel *self)
 		while (request != 0);
 	}
 
+	// Drop this machine from every event, including those still waiting to be sent.
 	s_replication_event_node *node = self->owner->head;
 	if (node != 0)
 	{
@@ -393,6 +414,7 @@ void replication_event_channel_clear(c_replication_event_channel *self)
 				node->active_mask &= ~mask;
 				if (node->active_mask == 0)
 				{
+					// The last recipient releases the holds on the referenced entities.
 					owner->manager->release_entity_holds(node);
 
 					s_replication_event_node **link = &owner->head;
@@ -420,15 +442,17 @@ void replication_event_channel_clear(c_replication_event_channel *self)
 		}
 		while (node != 0);
 	}
+
+	// Reset the event counts. The packet count is left alone.
 	self->pending = 0;
 	self->delivered_event_count = 0;
 	self->in_flight_event_count = 0;
 }
 
-/* An s_replication_update_candidate as plain longs. */
+// Address candidates from the priority word to preserve the original pointer arithmetic.
 struct s_priority_entry_raw
 {
-	long v[sizeof(s_replication_update_candidate) / sizeof(long)];
+	long words[sizeof(s_replication_update_candidate) / sizeof(long)];
 };
 
 /* A field of a candidate, counted in longs from its priority on. */
@@ -440,18 +464,12 @@ struct s_priority_entry_raw
 #define STREAM_FIELD(stream_sizes, field) \
 	((stream_sizes)[((long)offsetof(s_bitstream, field) - (long)offsetof(s_bitstream, size_in_bytes)) / (long)sizeof(long)])
 
-enum
-{
-	k_maximum_replication_candidates = 2000,
-	k_replication_candidates_per_packet = 256,
-	k_replication_channel_buffer_size = 0x600      /* what one channel can write into a packet, in bytes */
-};
-
 // Sorts candidates in descending priority across all channels.
 // @retail 0x97a80
-int __cdecl replication_item_compare_priority(const void *left, const void *right)
+int __cdecl replication_item_compare_priority(const void *first, const void *second)
 {
-	real difference = ((const s_replication_update_candidate *)right)->priority - ((const s_replication_update_candidate *)left)->priority;
+	real difference = ((const s_replication_update_candidate *)second)->priority -
+		((const s_replication_update_candidate *)first)->priority;
 	if (difference > 0.0f)
 		return 1;
 	if (difference < 0.0f)
@@ -478,7 +496,7 @@ static inline void stream_initialize(s_bitstream *stream, void *buffer, long siz
 	}
 	else if (stream->mode == _bitstream_mode_reading || stream->mode == _bitstream_mode_skipping)
 	{
-		if (bitstream_read_number(stream, 32) == k_debug_marker)
+		if (bitstream_read_number(stream, k_stream_dword_bits) == k_debug_marker)
 			stream->error = true;
 		else
 		{
@@ -494,7 +512,7 @@ static __forceinline void bitstream_finish_and_append(s_bitstream *channel_strea
 	long *stream_sizes = &channel_stream->size_in_bytes;
 	long bit_count = STREAM_FIELD(stream_sizes, bit_position);
 	long alignment = STREAM_FIELD(stream_sizes, byte_alignment);
-	long byte_count = (bit_count + 7) / 8;
+	long byte_count = (bit_count + (k_stream_bits_per_byte - 1)) / k_stream_bits_per_byte;
 	STREAM_FIELD(stream_sizes, size_in_bytes) = byte_count;
 	long remainder = byte_count % alignment;
 	if (remainder)
@@ -511,59 +529,61 @@ static __forceinline void bitstream_finish_and_append(s_bitstream *channel_strea
 // @retail 0x97ab0
 bool c_replication_packet_client::write_packet(long sequence, s_bitstream *out, long client_bits, long reserved_bits)
 {
-	s_priority_entry_raw list_raw[k_maximum_replication_candidates];
-	s_replication_update_candidate *list = (s_replication_update_candidate *)list_raw;
+	s_priority_entry_raw candidate_storage[k_maximum_replication_candidates];
+	s_replication_update_candidate *candidates = (s_replication_update_candidate *)candidate_storage;
 	dword buffers[k_packet_channel_count][k_replication_channel_buffer_size / sizeof(dword)];
 	s_bitstream streams[k_packet_channel_count];
 	long total = 0;
 	bool overflowed = false;
 
-	/* Every channel offers what it has to send. The items that matter most come first. */
+	// Rate all three channels for the same observers before sorting them together.
 	long observers = (long)source->collect_observers();
 	for (long i = 0; i < k_packet_channel_count; i++)
 	{
 		c_replication_entity_channel *child = (c_replication_entity_channel *)children[i];
 		if (child != 0 && child->has_pending_work())
-			total += child->list_candidates(observers, k_maximum_replication_candidates - total, &list[total]);
+			total += child->list_candidates(observers, k_maximum_replication_candidates - total, &candidates[total]);
 	}
-	qsort(list, total, sizeof(s_replication_update_candidate), replication_item_compare_priority);
+	qsort(candidates, total, sizeof(s_replication_update_candidate), replication_item_compare_priority);
 	if (total > k_replication_candidates_per_packet)
 		total = k_replication_candidates_per_packet;
 
-	/* Each channel writes into a buffer of its own. The terminators of all channels have their room already. */
-	long budget = (out->size_in_bytes << 3) - out->bit_position - reserved_bits;
-	long k = 0;
+	// Set aside the caller's reserve and the end markers for every channel.
+	long remaining_bits = (out->size_in_bytes << k_bits_per_byte_shift) - out->bit_position - reserved_bits;
+	long cleared_stream = 0;
 	do
 	{
-		streams[k].mode = _bitstream_mode_none;
-		streams[k].bit_position = 0;
-		streams[k].checkpoint_count = 0;
-		streams[k].error = false;
-		k++;
+		streams[cleared_stream].mode = _bitstream_mode_none;
+		streams[cleared_stream].bit_position = 0;
+		streams[cleared_stream].checkpoint_count = 0;
+		streams[cleared_stream].error = false;
+		cleared_stream++;
 	}
-	while (k < k_packet_channel_count);
-	budget -= total_reserved_bits;
+	while (cleared_stream < k_packet_channel_count);
+	remaining_bits -= total_reserved_bits;
 	for (long i = 0; i < k_packet_channel_count; i++)
 		stream_initialize(&streams[i], buffers[i], k_replication_channel_buffer_size, _bitstream_mode_writing);
 
-	/* Write the items as long as there is room. */
+	// Try the highest priorities first. Charge only the bits each writer keeps.
 	if (sequence != NONE)
 	{
 		for (long i = 0; i < total; i++)
 		{
-			long *priority_field = &list_raw[i].v[offsetof(s_replication_update_candidate, priority) / sizeof(long)];
-			long which = CANDIDATE_FIELD(priority_field, channel_index);
-			if (CANDIDATE_FIELD(priority_field, size) <= budget)
+			long *priority_field =
+				&candidate_storage[i].words[offsetof(s_replication_update_candidate, priority) / sizeof(long)];
+			long channel_index = CANDIDATE_FIELD(priority_field, channel_index);
+			if (CANDIDATE_FIELD(priority_field, size) <= remaining_bits)
 			{
-				c_replication_entity_channel *child = (c_replication_entity_channel *)children[which];
-				s_bitstream *stream = &streams[which];
+				c_replication_entity_channel *child = (c_replication_entity_channel *)children[channel_index];
+				s_bitstream *stream = &streams[channel_index];
 				if (child != 0)
 				{
-					long before = stream->bit_position;
+					long start_bit = stream->bit_position;
 					child->write_item(CANDIDATE_FIELD(priority_field, index), CANDIDATE_FIELD(priority_field, entity_operation),
-						observers, sequence, (long)stream, (stream->size_in_bytes << 3) - before - budget);
-					budget += before - stream->bit_position;
-					if (budget <= 0)
+						observers, sequence, (long)stream,
+						(stream->size_in_bytes << k_bits_per_byte_shift) - start_bit - remaining_bits);
+					remaining_bits += start_bit - stream->bit_position;
+					if (remaining_bits <= 0)
 						break;
 				}
 			}
@@ -572,7 +592,7 @@ bool c_replication_packet_client::write_packet(long sequence, s_bitstream *out, 
 		}
 	}
 
-	/* End the parts of all channels and put them into the packet one after the other. */
+	// Finish even the empty channels so the reader can find the next one.
 	for (long i = 0; i < k_packet_channel_count; i++)
 	{
 		c_replication_entity_channel *channel = (c_replication_entity_channel *)children[i];
@@ -580,6 +600,7 @@ bool c_replication_packet_client::write_packet(long sequence, s_bitstream *out, 
 			channel->write_terminator(sequence, &streams[i]);
 	}
 
+	// Append in channel order, regardless of the order in which candidates won space.
 	for (long i = 0; i < k_packet_channel_count; i++)
 	{
 		if (children[i] != 0)
@@ -613,6 +634,7 @@ static inline void sent_update_unlink(s_replication_sent_packet *first, s_replic
 // @retail 0x992d0
 void c_replication_entity_channel::packet_retired(long key, bool is_delivered)
 {
+	// Keep the head address for relinking earlier updates while the other link advances.
 	s_replication_sent_packet **head_link = &sent_packets;
 	s_replication_sent_packet **link = &sent_packets;
 	s_replication_sent_packet *packet = *link;
@@ -632,6 +654,7 @@ void c_replication_entity_channel::packet_retired(long key, bool is_delivered)
 					s_replication_entity_slot *slot = &table->slots[index];
 					if (!is_delivered)
 					{
+						// Retry only fields that no later packet in flight carries.
 						dword fields = update->fields;
 						for (s_replication_sent_packet *other = packet->next; other != 0; other = other->next)
 						{
@@ -657,7 +680,7 @@ void c_replication_entity_channel::packet_retired(long key, bool is_delivered)
 				while (update != 0);
 			}
 
-			/* The creations and deletions that it carried. */
+			/* The creations and deletions that it carried. Lost ones are pending again. */
 			s_replication_sent_operation *operation = packet->operations;
 			if (operation != 0)
 			{
@@ -671,6 +694,7 @@ void c_replication_entity_channel::packet_retired(long key, bool is_delivered)
 					{
 						if (!is_delivered)
 						{
+							// A queued deletion supersedes a lost creation.
 							if (slot->deletion_views & (1 << view_index))
 								replication_entity_set_state(this, operation_handle, _replication_entity_known);
 							else
@@ -687,12 +711,13 @@ void c_replication_entity_channel::packet_retired(long key, bool is_delivered)
 					else
 					{
 						replication_entity_set_state(this, operation_handle, _replication_entity_absent);
+						// Other channels may still need this slot to send their deletions.
 						slot->deletion_views &= ~(1 << view_index);
 						s_replication_entity_table *entities = table;
 						if (((s_replication_entity_slot *)((byte *)entities->slots + offset))->deletion_views == 0)
 						{
 							entities->owner->free_entry(operation_handle);
-							byte *flags = (byte *)entities->slots + offset;
+							byte *flags = &((s_replication_entity_slot *)((byte *)entities->slots + offset))->flags;
 							*flags &= (byte)~_replication_slot_used_flag;
 						}
 						completed_deletion_count++;
@@ -703,6 +728,7 @@ void c_replication_entity_channel::packet_retired(long key, bool is_delivered)
 				while (operation != 0);
 			}
 
+			// Unlink the packet after settling all its records.
 			*link = packet->next;
 			free_block(packet);
 			return;
@@ -713,7 +739,7 @@ void c_replication_entity_channel::packet_retired(long key, bool is_delivered)
 }
 
 // Reads entity messages until the one that ends them, and returns an e_replication_read_error. An update must match a
-// handle already known to this channel. The blocks are applied later, by apply_block.
+// handle already known to this channel. The caller applies the blocks only if all channels succeed.
 // @retail 0x98cf0
 long c_replication_entity_channel::read_blocks(dword key, s_bitstream *stream, long max_blocks, s_replication_entity_block *blocks, long *count_out)
 {
@@ -726,9 +752,9 @@ long c_replication_entity_channel::read_blocks(dword key, s_bitstream *stream, l
 		s_replication_entity_block *cursor = blocks;
 		do
 		{
-			/* the kind of the message, and how many entities it is about */
+			// A terminator needs no block. Only chain messages carry a length.
 			dword type = bitstream_read_number(stream, k_replication_entity_message_bits);
-			long n;
+			long handle_count;
 			if (type >= k_replication_entity_message_count)
 			{
 				error = _replication_read_bad_data;
@@ -738,59 +764,61 @@ long c_replication_entity_channel::read_blocks(dword key, s_bitstream *stream, l
 			{
 				if (type > _replication_entity_message_deletion && type <= _replication_entity_message_chain_deletion)
 				{
-					n = bitstream_read_number(stream, k_replication_chain_length_bits) + 2;
-					if (n < 1 || n > k_maximum_replication_chain_length)
+					handle_count = bitstream_read_number(stream, k_replication_chain_length_bits) +
+						k_minimum_replication_chain_length;
+					if (handle_count < 1 || handle_count > k_maximum_replication_chain_length)
 					{
 						error = _replication_read_bad_data;
 						break;
 					}
 				}
 				else
-					n = 1;
+					handle_count = 1;
 			}
 			else
-				n = 0;
-			if (error != 0)
+				handle_count = 0;
+			if (error != _replication_read_ok)
 				break;
-			if (count >= max_blocks && n > 0)
+			if (count >= max_blocks && handle_count > 0)
 			{
 				error = _replication_read_bad_data;
 				break;
 			}
-			if (n == 0)
+			if (handle_count == 0)
 				break;
 
-			/* the handle of each entity and its data */
+			// Collect the handles and payloads of this message before publishing the block.
 			s_replication_entity_block_info info;
-			s_replication_entity_block_data data;
+			s_replication_entity_block_data received;
 			memset(&info, 0, sizeof(info));
-			info.count = n;
-			long produced = 0;
-			for (long i = 0; i < n; i++)
+			info.count = handle_count;
+			long payload_count = 0;
+			for (long member = 0; member < handle_count; member++)
 			{
-				if (error != 0)
+				if (error != _replication_read_ok)
 					break;
-				dword low = bitstream_read_number(stream, k_entity_index_bits);
-				dword item = low | ((byte)bitstream_read_number(stream,
+				dword slot_bits = bitstream_read_number(stream, k_entity_index_bits);
+				dword handle = slot_bits | ((byte)bitstream_read_number(stream,
 					k_entity_salt_bits) << k_entity_salt_shift);
-				long index = item & k_entity_index_mask;
-				info.handles[i] = item;
+				long index = handle & k_entity_index_mask;
+				info.handles[member] = handle;
 				switch (type)
 				{
 				case _replication_entity_message_creation:
 				case _replication_entity_message_chain_creation:
-					error = table->owner->read_creation(item, &info.creation_sizes[i], &info.update_values[i],
-						k_replication_payload_capacity, &produced, data.v, stream);
+					error = table->owner->read_creation(handle, &info.handler_indices[member], &info.update_masks[member],
+						k_replication_payload_capacity, &payload_count, received.payloads, stream);
 					break;
 				case _replication_entity_message_deletion:
 				case _replication_entity_message_chain_deletion:
 					break;
 				case _replication_entity_message_update:
-					if (entries[index].handle == (long)item && entries[index].state == _replication_entity_known)
+					// An update must name the current occupant, including its salt.
+					if (entries[index].handle == (long)handle && entries[index].state == _replication_entity_known)
 					{
 						s_replication_entity_table *entities = table;
-						error = entities->owner->read_update(item, info.update_values, k_replication_payload_capacity, &produced,
-							data.v, stream);
+						error = entities->owner->read_update(handle, info.update_masks,
+							k_replication_payload_capacity, &payload_count, received.payloads, stream);
 					}
 					else
 						error = _replication_read_failed;
@@ -801,31 +829,33 @@ long c_replication_entity_channel::read_blocks(dword key, s_bitstream *stream, l
 				}
 			}
 
-			/* Keep the block, or give back the data that was read before the error. */
-			if (error == 0)
+			/* Keep the block under its first handle, that of a single entity or of the head of a chain, or give back the
+			   data that was read before the error. */
+			if (error == _replication_read_ok)
 			{
 				count++;
 				s_replication_entity_block *block = cursor;
 				cursor++;
 				block->type = type;
-				block->index = info.handles[0];
+				block->first_handle = info.handles[0];
 				block->info = info;
-				block->count = produced;
-				block->data = data;
+				block->count = payload_count;
+				block->data = received;
 			}
 			else
 			{
-				for (long k = 0; k < produced; k++)
+				// This partial block will never reach the packet cleanup.
+				for (long payload_index = 0; payload_index < payload_count; payload_index++)
 				{
-					if (data.v[k * 2 + 1] != 0)
+					if (received.payloads[payload_index].block != 0)
 					{
-						free_block(data.v[k * 2 + 1]);
-						data.v[k * 2 + 1] = 0;
+						free_block(received.payloads[payload_index].block);
+						received.payloads[payload_index].block = 0;
 					}
 				}
 			}
 		}
-		while (error == 0);
+		while (error == _replication_read_ok);
 	}
 	*count_out = count;
 	return error;

@@ -25,34 +25,17 @@ enum
 /* The error of the service that lets an extension be tried again. */
 #define k_online_error_extension_unavailable 0x8015b108
 
-static inline s_online_operation_record *online_task_try_and_get(long task_index)
-{
-	s_online_operation_record *task = 0;
-	if (task_index != NONE)
-	{
-		s_record_pool *data = g_online_tasks;
-		long absolute_index = task_index & 0xffff;
-		if (absolute_index < data->high_water_index)
-		{
-			s_online_operation_record *candidate =
-				(s_online_operation_record *)(data->data + data->size * absolute_index);
-			if (candidate->salt != 0 && candidate->salt == (task_index >> 16))
-				task = candidate;
-		}
-	}
-	return task;
-}
-
+// The forward declaration keeps the allocation inline in the statistics read below.
 static __forceinline long online_task_allocate_if_logged_on();
 
-/* A guest or an invalid user in any request prevents the entire batch from being read. */
+// Reject the entire batch if any request names a guest or a player without an online account.
 // @retail 0x92220
 long online_stats_read(word count, XONLINE_STAT_SPEC *specs)
 {
 	long result = NONE;
-	for (long i = 0; i < count; i++)
+	for (long spec_index = 0; spec_index < count; spec_index++)
 	{
-		dword flags = specs[i].xuidUser.dwUserFlags;
+		dword flags = specs[spec_index].xuidUser.dwUserFlags;
 		if (flags == k_local_user_signature || (flags & k_user_guest_number_mask))
 			goto done;
 	}
@@ -105,14 +88,15 @@ long online_stats_write(XONLINE_STAT_SPEC const *specs, word count)
 	long task_index = online_task_new_if_logged_on();
 	if (task_index != NONE)
 	{
+		// Keep the pool lookup here so the compiler loads the record base before the stride.
 		s_record_pool *pool = g_online_tasks;
-		long absolute_index = task_index & 0xffff;
+		long absolute_index = task_index & k_online_task_slot_mask;
 		if (absolute_index < pool->high_water_index)
 		{
 			byte *records = pool->data;
 			long record_size = pool->size;
 			s_online_operation_record *task = (s_online_operation_record *)(records + record_size * absolute_index);
-			if (task->salt != 0 && task->salt == (task_index >> 16))
+			if (task->salt != 0 && task->salt == (task_index >> k_online_task_salt_shift))
 			{
 				HRESULT status = XOnlineStatWrite(count, specs, NULL, (PXONLINETASK_HANDLE)&task->handle);
 				if (SUCCEEDED(status))
@@ -132,7 +116,7 @@ long online_stats_write(XONLINE_STAT_SPEC const *specs, word count)
 	return task_index;
 }
 
-/* Only a running or finished task can supply a write result while signed in. */
+// Ask for the write result once the task reports results or finishes, while still signed in.
 // @retail 0x92450
 bool online_stats_write_succeeded(long task_index)
 {
@@ -181,7 +165,8 @@ long online_round_register(bool teams_enabled, XNKID const *session_id, ULONGLON
 	return task_index;
 }
 
-/* The same as online_task_new_if_logged_on, which the original has here once more. */
+/* The same as online_task_new_if_logged_on, which the original has here once more.
+   Keep the allocation and the lookup together so both inline at the call site. */
 static __forceinline long online_task_allocate_if_logged_on()
 {
 	long task_index;
@@ -190,7 +175,8 @@ static __forceinline long online_task_allocate_if_logged_on()
 		task_index = record_pool_allocate(g_online_tasks);
 		if (task_index != NONE)
 		{
-			s_online_operation_record *task = (s_online_operation_record *)g_online_tasks->data + (task_index & 0xffff);
+			s_online_operation_record *task = (s_online_operation_record *)g_online_tasks->data +
+				(task_index & k_online_task_slot_mask);
 			task->handle = 0;
 			task->type = NONE;
 			task->controller_index = NONE;
@@ -203,21 +189,21 @@ static __forceinline long online_task_allocate_if_logged_on()
 }
 
 /* Reports the round on behalf of this machine. Even when the caller skips all statistics,
-   the supplied operations must pass the checks for guests, invalid users and their number.
+   the supplied operations must pass the checks for guests, local accounts and the operation count.
    Each operation must be a replacement, increment or condition so that it supplies a user. */
 // @retail 0x925c0
 long online_round_report(XNKID const *session_id, ULONGLONG const *round_key, long count,
 	XONLINE_STAT_PROC const *procedures, bool is_local_host, bool skip_statistics)
 {
 	long task_index = NONE;
-	for (long i = 0; i < count; i++)
+	for (long operation = 0; operation < count; operation++)
 	{
 		XUID const *user = NULL;
-		if (procedures[i].wProcedureID == XONLINE_STAT_PROCID_UPDATE_REPLACE ||
-			procedures[i].wProcedureID == XONLINE_STAT_PROCID_UPDATE_INCREMENT)
-			user = &procedures[i].Update.xuid;
-		else if (procedures[i].wProcedureID == XONLINE_STAT_PROCID_CONDITIONAL)
-			user = &procedures[i].Conditional.xuid;
+		if (procedures[operation].wProcedureID == XONLINE_STAT_PROCID_UPDATE_REPLACE ||
+			procedures[operation].wProcedureID == XONLINE_STAT_PROCID_UPDATE_INCREMENT)
+			user = &procedures[operation].Update.xuid;
+		else if (procedures[operation].wProcedureID == XONLINE_STAT_PROCID_CONDITIONAL)
+			user = &procedures[operation].Conditional.xuid;
 		if (user->dwUserFlags == k_local_user_signature || (user->dwUserFlags & k_user_guest_number_mask))
 			goto done;
 	}
@@ -230,8 +216,8 @@ long online_round_report(XNKID const *session_id, ULONGLONG const *round_key, lo
 			XONLINE_ARB_ID id;
 			id.SessionID = *session_id;
 			id.qwRoundID = *round_key;
-			dword flags = (is_local_host ? k_round_report_host_flag : 0) | (skip_statistics ?
-				k_round_report_no_statistics_flag : 0);
+			dword flags = (is_local_host ? k_round_report_host_flag : 0) |
+				(skip_statistics ? k_round_report_no_statistics_flag : 0);
 			if (SUCCEEDED(XOnlineArbitrationReport(&id, skip_statistics ? 0 : count, procedures, NULL, flags, NULL,
 				(PXONLINETASK_HANDLE)&task->handle)))
 			{

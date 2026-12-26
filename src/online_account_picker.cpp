@@ -1,6 +1,5 @@
 // @flags /O1 /arch:SSE /Gr
-/* The gamertag select screen and its list: a player picks the online account to sign in with, a guest of an
-   account that is signed in already, to stay offline, or to make a new account. */
+/* Players can sign in with a stored account, join as a guest, play offline or create an account. */
 
 #include "base_definitions.h"
 #include "window_channels.h"
@@ -9,8 +8,11 @@
 #include "dialog_screens.h"
 #include "ui_widget_base.h"
 #include "settings_and_options_screens.h"
-
 #include "online_account_picker.h"
+#include "online_logon.h"
+#include "online_stored_users.h"
+#include "player_profile_storage.h"
+#include "xbox_image_launch.h"
 #include "window_manager.h"
 #include "quaternion_and_segment_math.h"
 #include "ui_drawing_and_resources.h"
@@ -27,13 +29,8 @@
 #include "settings_menu_rows.h"
 #include "screen_ids.h"
 
-bool online_user_requires_passcode(const XONLINE_USER *user);
 bool __stdcall dialog_callback_dashboard_account_signup(long controller_index);
-/* starts the console's system menu, so it never returns */
-void xbox_open_system_menu(long page, dword context, dword parameter1, dword parameter2);
-DWORD online_get_users(XONLINE_USER *users);
 word online_user_find_guest_number(XONLINE_USER const *user, XONLINE_USER const *users);
-bool player_profile_load(long file_index, s_player_profile_settings *settings);
 
 #pragma intrinsic(memset, memcpy)
 
@@ -42,11 +39,17 @@ enum
 	k_gamertag_list_capacity = 0x22,
 	k_visible_gamertag_count = 4,
 	k_gamertag_text_length = 0x40,
-	k_maximum_accounts = 0x10,	/* on the console and its memory units */
 	k_guests_per_account = 3
 };
 
-/* The types of the entries that are not an account. */
+enum
+{
+	_console_region_north_america = 0,
+	_gamertag_label_name = 0,
+	_gamertag_label_region = 2
+};
+
+/* Only the two menu commands have a special entry type. */
 enum
 {
 	_gamertag_entry_play_offline = 0x1023,
@@ -59,7 +62,7 @@ enum
 	_text_play_offline = 0xd000230
 };
 
-/* An entry of the list. Its type is one of the two above, or any other value for an account, held in user. */
+/* An account row takes its name and sign-in details from user. */
 struct s_gamertag_datum
 {
 	word salt;
@@ -67,21 +70,24 @@ struct s_gamertag_datum
 	XONLINE_USER user;
 };
 
-/* ---- the list ---- */
-
-/* The gamertag select list. Up to 34 entries are kept, with their texts in gamertags; four are visible. */
+/* The list stores a name for every row and reuses four widgets as the player scrolls. */
 class c_gamertag_select_list : public c_ui_item_list
 {
 public:
 	c_gamertag_select_list(word user_flags);
 
-	/* fills the list with the gamertags to choose from */
 	virtual void initialize();
-	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return NUMBEROF(items); }
+	virtual void *get_item_data()
+	{
+		return items;
+	}
+	virtual long get_item_count()
+	{
+		return NUMBEROF(items);
+	}
 	virtual void bind_item_row(c_ui_widget *widget, long index);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_controller_reference **controller, long *item_index);
 	void reload_if_changed();
 	void focus_signed_in_gamertag();
 
@@ -109,11 +115,11 @@ c_gamertag_select_list::c_gamertag_select_list(word user_flags) :
    needs one. The offline entry signs in without an account, or only makes a sound when online play is
    required. The new account entry asks first, since it leaves the game for the console's own menu. */
 // @retail 0x24b2ea
-void c_gamertag_select_list::handle_item(s_controller_reference **controller, long *item)
+void c_gamertag_select_list::handle_item(s_controller_reference **controller, long *item_index)
 {
-	if (*item != NONE)
+	if (*item_index != NONE)
 	{
-		s_gamertag_datum *datum = &((s_gamertag_datum *)data->data)[*item & 0xffff];
+		s_gamertag_datum *datum = &((s_gamertag_datum *)data->data)[*item_index & 0xffff];
 
 		if (datum->type == _gamertag_entry_new_account)
 		{
@@ -161,14 +167,13 @@ void c_gamertag_select_list::handle_item(s_controller_reference **controller, lo
 	}
 }
 
-/* an account's flags: the guest number (0 for the account itself) in the low bits */
+// Guest number zero belongs to the account holder.
 struct s_xuid_flags_view
 {
 	dword guest_number : 2;
 	dword : 30;
 };
 
-/* an account's gamertag ("" for no account) */
 inline char const *online_user_get_gamertag(XONLINE_USER const *user)
 {
 	char const *gamertag = "";
@@ -180,31 +185,30 @@ inline char const *online_user_get_gamertag(XONLINE_USER const *user)
 	return gamertag;
 }
 
-/* Offers offline play when no slot has an online user. Lists each available account, using a guest entry
-   if the account is in use and has a free guest number. The last entry offers to create an account. */
+// List accounts in storage order. Offer the next guest slot when one is available.
 // @retail 0x24af1a
 void c_gamertag_select_list::initialize()
 {
 	c_ui_screen *screen = get_screen();
-	word play_offline[0x100];
-	word create_account[0x100];
-	word guest_format[0x100];
-	XONLINE_USER users[k_maximum_accounts];
-	XONLINE_USER signed_in_users[4];
-	long count;
+	word play_offline[k_ui_text_capacity];
+	word create_account[k_ui_text_capacity];
+	word guest_format[k_ui_text_capacity];
+	XONLINE_USER users[k_maximum_stored_users];
+	XONLINE_USER signed_in_users[XONLINE_MAX_LOGON_USERS];
+	long row_count;
 	long datum_index;
 	s_gamertag_datum *datum;
 	long index;
-	long i;
+	long account_index;
 	long user_count;
 
-	/* the texts of the two entries that are not an account */
+	// Offer offline play only while no controller has an online account.
 	play_offline[0] = 0;
 	create_account[0] = 0;
 	((c_widget *)screen)->screen_get_string(_text_create_account, create_account);
 	((c_widget *)screen)->screen_get_string(_text_play_offline, play_offline);
 	list_detach_children(this);
-	count = 0;
+	row_count = 0;
 	if (!player_slots_has_online_user())
 	{
 		unicode_string_copy(gamertags[0], play_offline, k_gamertag_text_length);
@@ -213,9 +217,10 @@ void c_gamertag_select_list::initialize()
 		datum->type = _gamertag_entry_play_offline;
 		memset(&datum->user, 0, sizeof(datum->user));
 		add_child(&items[0]);
-		count = 1;
+		row_count = 1;
 	}
-	/* the accounts that are signed in already */
+
+	// Check each controller so an account already in use can offer a guest slot.
 	guest_format[0] = 0;
 	ui_definition_get_string(_text_guest_of_account, guest_format);
 	user_count = online_get_users(users);
@@ -230,10 +235,11 @@ void c_gamertag_select_list::initialize()
 			memset(&signed_in_users[index], 0, sizeof(signed_in_users[index]));
 		}
 	}
-	/* an entry for each account, or for its next guest */
-	for (i = 0; i < (word)user_count; i++)
+
+	// Keep the stored account intact when making a guest copy.
+	for (account_index = 0; account_index < (word)user_count; account_index++)
 	{
-		XONLINE_USER *user = &users[i];
+		XONLINE_USER *user = &users[account_index];
 		char const *gamertag = online_user_get_gamertag(user);
 		word guest_number = online_user_find_guest_number(user, signed_in_users);
 
@@ -247,47 +253,50 @@ void c_gamertag_select_list::initialize()
 			{
 				((s_xuid_flags_view *)&guest->xuid.dwUserFlags)->guest_number = guest_number;
 			}
-			unicode_string_snprintf(gamertags[count], k_gamertag_text_length, guest_format, guest_number, gamertag);
+			unicode_string_snprintf(gamertags[row_count], k_gamertag_text_length, guest_format,
+				guest_number, gamertag);
 		}
 		else
 		{
 			datum_index = record_pool_allocate(data);
 			datum = &((s_gamertag_datum *)data->data)[datum_index & 0xffff];
 			datum->user = *user;
-			unicode_string_snprintf(gamertags[count], k_gamertag_text_length, L"%hs", gamertag);
+			unicode_string_snprintf(gamertags[row_count], k_gamertag_text_length, L"%hs", gamertag);
 		}
-		if ((unsigned long)count < k_visible_gamertag_count)
+		if ((unsigned long)row_count < k_visible_gamertag_count)
 		{
-			add_child(&items[count]);
+			add_child(&items[row_count]);
 		}
-		count++;
+		row_count++;
 	}
-	/* the entry to make a new account */
-	unicode_string_copy(gamertags[count], create_account, k_gamertag_text_length);
+
+	// Keep account creation available even when no accounts are stored.
+	unicode_string_copy(gamertags[row_count], create_account, k_gamertag_text_length);
 	datum_index = record_pool_allocate(data);
 	datum = &((s_gamertag_datum *)data->data)[datum_index & 0xffff];
 	memset(&datum->user, 0, sizeof(datum->user));
 	datum->type = _gamertag_entry_new_account;
-	if ((unsigned long)count < k_visible_gamertag_count)
+	if ((unsigned long)row_count < k_visible_gamertag_count)
 	{
-		add_child(&items[count]);
+		add_child(&items[row_count]);
 	}
+
+	// Watch for later memory unit changes and restore the profile selection.
 	memory_unit_change_time = g_input_globals.memory_unit_change_time;
 	((c_widget *)this)->c_widget::initialize();
 	focus_signed_in_gamertag();
 }
 
-/* Sets the text of a row to the gamertag of its entry. */
 // @retail 0x24b2ac
 void c_gamertag_select_list::bind_item_row(c_ui_widget *widget, long index)
 {
-	c_ui_widget *text = widget->find_child(_ui_widget_label, 0, false);
+	c_ui_widget *text = widget->find_child(_ui_widget_label, _gamertag_label_name, false);
 
 	if (text)
 	{
-		short gamertag = (short)widget_item(widget)->datum_index;
+		short row_index = (short)widget_item(widget)->datum_index;
 
-		text->widget_get_text_buffer()->set_text(gamertags[gamertag]);
+		text->widget_get_text_buffer()->set_text(gamertags[row_index]);
 	}
 }
 
@@ -320,13 +329,14 @@ void c_gamertag_select_list::focus_signed_in_gamertag()
 				if (datum->type != _gamertag_entry_play_offline && datum->type != _gamertag_entry_new_account)
 				{
 					XONLINE_USER *user = &datum->user;
-					char const *name = "";
+					// Keep the gamertag lookup inline here for the original compiler.
+					char const *listed_gamertag = "";
 
 					if (user)
 					{
-						name = user->szGamertag;
+						listed_gamertag = user->szGamertag;
 					}
-					if (gamertag_is_equal(gamertag, name))
+					if (gamertag_is_equal(gamertag, listed_gamertag))
 					{
 						select_datum(iterator.iterator.datum_index);
 						break;
@@ -411,7 +421,7 @@ bool c_gamertag_select_screen::handle_event(s_widget_event *event)
 	return result;
 }
 
-/* Shows the third text widget only for region 0, which includes North America and unknown regions. */
+// The console defaults to North America when it cannot identify the region.
 // @retail 0x24b584
 void c_gamertag_select_screen::update_tree()
 {
@@ -420,10 +430,10 @@ void c_gamertag_select_screen::update_tree()
 
 	list.reload_if_changed();
 	region = console_get_region();
-	text = find_child(_ui_widget_label, 2, false);
+	text = find_child(_ui_widget_label, _gamertag_label_region, false);
 	if (text)
 	{
-		text->is_visible = region == 0;
+		text->is_visible = region == _console_region_north_america;
 	}
 	c_ui_widget::update_tree();
 }
@@ -442,7 +452,7 @@ bool __stdcall dialog_callback_dashboard_account_signup(long controller_index)
 	return true;
 }
 
-/* an account's identifier (NULL for no account) */
+// This overload takes const accounts. The logon code uses a writable XUID.
 inline XUID const *online_user_get_xuid(XONLINE_USER const *user)
 {
 	XUID const *xuid = NULL;
@@ -454,8 +464,8 @@ inline XUID const *online_user_get_xuid(XONLINE_USER const *user)
 	return xuid;
 }
 
-// Returns the number (1 to 3) that a new guest of an account takes: the lowest that no signed in guest of the
-// account has. It is 0 when the account is not signed in or has three guests already.
+// Find the lowest unused guest number for this account. Return zero if the account is offline
+// or all three guest numbers are taken.
 // @retail 0x24b416
 word online_user_find_guest_number(XONLINE_USER const *user, XONLINE_USER const *users)
 {

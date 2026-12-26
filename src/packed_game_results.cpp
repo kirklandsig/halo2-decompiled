@@ -1,62 +1,59 @@
 // @flags /O2 /Ob1 /Gr
 /* Packs the results of a game (the 'grs' record) and of a finished campaign level (the 'clc' record) for
-   upload to the online service. The packed fields have no padding. Matching begin and end tags enclose
-   each upload and many of its sections. */
+   upload to the online service. Each section uses the letters of its opening and closing tags.
+   For example, the player profile (ppr) starts with bppr and ends with eppr. */
 
 #include "base_definitions.h"
 #include "languages.h"
 #include "globals.h"
 #include <string.h>
 #include "packed_game_results.h"
-
-#define MAXIMUM_LOCAL_PROFILES 4
-#define k_player_slot_signed_in_flag 0x10
+#include "game_results_object.h"
+#include "player_slots.h"
+#include "network_session_codecs.h"
+#include "network_session_records.h"
 
 enum
 {
 	k_packed_record_fill_byte = 0xcd,
 	k_packed_clc_version = 1,
 	k_packed_grs_version = 6,
-	k_packed_player_count = 16,
-	k_packed_team_count = 16,
-	k_packed_machine_count = 16,
-	k_mac_address_size = 6,
-	k_game_statistic_count = 45,
-	k_medal_count = 32,
-	k_damage_category_count = 45,
-	k_damage_category_statistic_count = 7,
-	k_player_pair_statistic_count = 2,
 	k_packed_statistic_capacity = 64,
 	k_packed_medal_capacity = 48,
 	k_packed_damage_category_capacity = 64,
-	k_packed_damage_category_statistic_capacity = 16
+	k_packed_damage_category_statistic_capacity = 16,
+	// The upload copies more counters than the record reserves for one category.
+	k_packed_damage_category_copy_count = 45
 };
 
-struct s_block40
+// These blocks are copied whole. Keep the word sizes and alignment of the source.
+struct s_result_name
 {
-	dword unknown[0x10];
+	dword words[sizeof(((s_player_profile *)0)->name) / sizeof(dword)];
 };
 
 struct s_vr_source
 {
-	long unknown00;
-	s_block40 variant_title;
+	long variant_header;
+	s_result_name variant_title;
 	long game_type;
-	byte unknown48[4];
+	dword rule_flags;
 	long round_limit;
 	long score_limit;
 	long round_time_limit;
 	byte unknown58[0x74 - 0x58];
-	long unknown74;
-	byte unknown78[0x80 - 0x78];
+	long menu_setting_0f;
+	long living_player_limit;
+	long starting_lives;
 	long respawn_time;
 	byte unknown84[0xd4 - 0x84];
-	byte map_weapon_selection;
-	byte unknownd5;
-	byte starting_weapon;
-	byte secondary_weapon;
+	byte map_pickup_palette;
+	byte weapon_respawn_rate;
+	byte primary_starting_weapon;
+	byte secondary_starting_weapon;
 };
 
+// Only the palette indices, model and emblem travel in the appearance section.
 struct s_pap_source
 {
 	long colors;
@@ -74,40 +71,41 @@ struct s_con_source
 	byte look_sensitivity;
 };
 
-struct s_block10
+struct s_result_short_name
 {
-	dword unknown[4];
+	dword words[sizeof(((s_player_profile *)0)->short_name) / sizeof(dword)];
 };
 
-struct s_block0c
+struct s_result_campaign_levels
 {
-	dword unknown[3];
+	dword levels[NUMBEROF(((s_player_profile *)0)->furthest_levels)];
 };
 
-struct s_block20
+struct s_result_group_name
 {
-	dword unknown[8];
+	dword words[sizeof(((s_player_properties *)0)->group_title) / sizeof(dword)];
 };
 
 /* The 12 bytes that identify a player, as shorts because they start at offset 2 of s_pgd_source. */
-struct s_shorts6
+struct s_result_unaligned_identity
 {
-	short unknown[6];
+	short words[sizeof(s_message_identity) / sizeof(short)];
 };
 
+// The player settings are the host's copy of the roster properties.
 struct s_pcn_source
 {
-	s_block40 display_name;
+	s_result_name display_name;
 	s_pap_source appearance;
-	byte unknown48[8];
-	s_block20 group_title;
-	s_block0c group_identifier;
+	byte remaining_appearance[sizeof(s_player_appearance) - sizeof(s_pap_source)];
+	s_result_group_name group_title;
+	s_message_identity group_identifier;
 	byte team_index;
 	byte handicap;
 	byte lobby_level;
 	byte highest_level;
 	byte has_reached_betrayal_limit;
-	byte voice_setting;
+	byte playlist_access_level;
 	byte unknown82[2];
 	long rated_playlist_index;
 	short adjusted_level;
@@ -119,7 +117,7 @@ struct s_pgd_source
 {
 	byte has_player;
 	byte machine_index;
-	s_shorts6 identity;
+	s_result_unaligned_identity identity;
 	byte unknown0e[2];
 	s_pcn_source configuration;
 	byte standing;
@@ -130,31 +128,31 @@ struct s_pgd_source
 struct s_ppr_source
 {
 	byte unknown00[8];
-	s_block40 display_name;
-	s_block10 gamertag;
+	s_result_name display_name;
+	s_result_short_name short_name;
 	byte unknown58[0xec - 0x58];
-	s_block10 levels_by_difficulty;
+	s_result_campaign_levels levels_by_difficulty;
 	s_con_source controller_settings;
 	byte unknown104[0x118 - 0x104];
 	s_pap_source appearance;
-	byte unknown120[0x1e0 - 0x120];
+	byte remaining_profile[sizeof(s_player_profile) - 0x120];
 };
 
-struct s_block104
+struct s_result_map_path
 {
-	dword unknown[0x41];
+	dword words[sizeof(g_game_results.map_path) / sizeof(dword)];
 };
 
 /* Nine hopper names of 0x20 bytes, one per language. packed_grs_write copies all nine, nine times over,
    to match the original's code. */
-struct s_block20x9
+struct s_result_hopper_names
 {
-	s_block20 entries[k_language_count];
+	dword names[k_language_count][sizeof(g_game_results.names[0]) / sizeof(dword)];
 };
 
-struct s_block8ca0
+struct s_result_event_buffer
 {
-	dword unknown[0x2328];
+	dword words[sizeof(g_game_results.samples) / sizeof(dword)];
 };
 
 #pragma pack(push, 1)
@@ -162,17 +160,17 @@ struct s_block8ca0
 struct s_packed_vr
 {
 	dword begin;
-	s_block40 variant_title;
+	s_result_name variant_title;
 	long game_type;
 	dword inner_begin;
 	long round_limit;
 	long score_limit;
 	long round_time_limit;
-	long unknown58;
+	long menu_setting_0f;
 	long respawn_time;
-	byte map_weapon_selection;
-	byte starting_weapon;
-	byte secondary_weapon;
+	byte map_pickup_palette;
+	byte primary_starting_weapon;
+	byte secondary_starting_weapon;
 	dword inner_end;
 	dword end;
 };
@@ -201,16 +199,16 @@ struct s_packed_con
 struct s_packed_pcn
 {
 	dword begin;
-	s_block40 display_name;
+	s_result_name display_name;
 	s_packed_pap appearance;
-	s_block20 group_title;
-	s_block0c online_group_id;
+	s_result_group_name group_title;
+	s_message_identity online_group_id;
 	byte team_index;
 	byte handicap;
 	byte lobby_level;
 	byte highest_level;
 	byte has_reached_betrayal_limit;
-	byte voice_setting;
+	byte playlist_access_level;
 	long playlist_slot;
 	short adjusted_level;
 	short matchmaking_level;
@@ -223,7 +221,7 @@ struct s_packed_pgd
 	dword begin;
 	byte has_player;
 	byte machine_index;
-	s_shorts6 identity;
+	s_result_unaligned_identity identity;
 	s_packed_pcn configuration;
 	byte standing;
 	byte unknowna9;
@@ -234,9 +232,9 @@ struct s_packed_pgd
 struct s_packed_ppr
 {
 	dword begin;
-	s_block40 display_name;
-	s_block10 gamertag;
-	s_block10 levels_by_difficulty;
+	s_result_name display_name;
+	s_result_short_name short_name;
+	s_result_campaign_levels levels_by_difficulty;
 	s_packed_con controller_settings;
 	s_packed_pap appearance;
 	dword end;
@@ -246,17 +244,24 @@ struct s_packed_clc
 {
 	dword begin;
 	long version;
-	long size;
+	long build_number;
 	long campaign_id;
 	long map_id;
-	s_block104 map_path;
-	short challenge_level;
+	s_result_map_path map_path;
+	short difficulty;
 	byte is_cooperative;
-	s_packed_ppr profiles[MAXIMUM_LOCAL_PROFILES];
+	s_packed_ppr profiles[k_player_slot_count];
 	dword end;
 };
 
 #pragma pack(pop)
+
+CHECK_SIZE(s_pcn_source, sizeof(s_player_properties));
+CHECK_OFFSET(s_pcn_source, playlist_access_level, offsetof(s_player_properties, access_level));
+CHECK_SIZE(s_pgd_source, sizeof(s_game_results_player_view));
+CHECK_SIZE(s_ppr_source, sizeof(s_player_profile));
+CHECK_OFFSET(s_ppr_source, controller_settings, offsetof(s_player_profile, type_flags));
+CHECK_SIZE(s_packed_clc, 0x33b);
 
 /* The next two make empty records, as packed_con_write and packed_pap_write do without a source. */
 static inline void packed_con_clear(s_packed_con *packed)
@@ -273,8 +278,8 @@ static inline void packed_pap_clear(s_packed_pap *packed)
 	packed->end = 'epap';
 }
 
-/* Packs the rules of the game's variant; the limits, respawn time and weapons have a record of their own
-   inside, 'uvr'. */
+// The variant contains a separate uvr section for round limits, respawning and weapons.
+// Menu setting 0x0f comes from s_game_variant::unknown74 in game_variant_fields.cpp.
 // @retail 0x1c5e10
 void packed_vr_write(s_vr_source const *source, s_packed_vr *packed)
 {
@@ -285,11 +290,11 @@ void packed_vr_write(s_vr_source const *source, s_packed_vr *packed)
 	packed->round_limit = source->round_limit;
 	packed->score_limit = source->score_limit;
 	packed->round_time_limit = source->round_time_limit;
-	packed->unknown58 = source->unknown74;
+	packed->menu_setting_0f = source->menu_setting_0f;
 	packed->respawn_time = source->respawn_time;
-	packed->map_weapon_selection = source->map_weapon_selection;
-	packed->starting_weapon = source->starting_weapon;
-	packed->secondary_weapon = source->secondary_weapon;
+	packed->map_pickup_palette = source->map_pickup_palette;
+	packed->primary_starting_weapon = source->primary_starting_weapon;
+	packed->secondary_starting_weapon = source->secondary_starting_weapon;
 	packed->inner_end = 'euvr';
 	packed->end = 'egvr';
 }
@@ -347,7 +352,7 @@ void packed_pcn_write(s_pcn_source const *source, s_packed_pcn *packed)
 	packed->lobby_level = source->lobby_level;
 	packed->highest_level = source->highest_level;
 	packed->has_reached_betrayal_limit = source->has_reached_betrayal_limit;
-	packed->voice_setting = source->voice_setting;
+	packed->playlist_access_level = source->playlist_access_level;
 	packed->playlist_slot = source->rated_playlist_index;
 	packed->adjusted_level = source->adjusted_level;
 	packed->matchmaking_level = source->matchmaking_level;
@@ -383,7 +388,7 @@ void packed_ppr_write(s_ppr_source const *source, s_packed_ppr *packed)
 	else
 	{
 		packed->display_name = source->display_name;
-		packed->gamertag = source->gamertag;
+		packed->short_name = source->short_name;
 		packed->levels_by_difficulty = source->levels_by_difficulty;
 		packed_con_write(&source->controller_settings, &packed->controller_settings);
 		packed_pap_write(&source->appearance, &packed->appearance);
@@ -392,9 +397,8 @@ void packed_ppr_write(s_ppr_source const *source, s_packed_ppr *packed)
 	packed->end = 'eppr';
 }
 
-/* The start of an entry of g_player_slots, with the profile of its player. k_player_slot_signed_in_flag
-   is set while the player is signed in. */
-struct s_player_slot_profile
+// Read the profile as the blocks the upload copies, at the same offsets as in s_player_slot_view.
+struct s_result_profile_slot
 {
 	dword flags;
 	byte unknown004[0x14];
@@ -402,22 +406,29 @@ struct s_player_slot_profile
 	long profile_index;
 };
 
+CHECK_OFFSET(s_result_profile_slot, profile, offsetof(s_player_slot_view, profile));
+CHECK_OFFSET(s_result_profile_slot, profile_index, offsetof(s_player_slot_view, profile_index));
+
+// campaign_advance_to_next_map passes a snapshot starting at s_current_game::game_type.
 struct s_clc_source
 {
 	byte unknown000[0x14];
 	long campaign_id;
 	long map_id;
-	s_block104 map_path;
+	s_result_map_path map_path;
 	byte unknown120[0x12a - 0x120];
-	short challenge_level;
+	short difficulty;
 	byte is_cooperative;
 };
 
+CHECK_OFFSET(s_clc_source, difficulty, offsetof(s_current_game, difficulty) - offsetof(s_current_game, game_type));
+
+// The caller starts with slot zero. NONE ends this walk and does not restart it.
 inline long local_profile_next(long index)
 {
 	long next = NONE;
 
-	if (index >= 0 && index < MAXIMUM_LOCAL_PROFILES - 1)
+	if (index >= 0 && index < k_player_slot_count - 1)
 	{
 		next = index + 1;
 	}
@@ -433,23 +444,23 @@ static inline void packed_ppr_clear(s_packed_ppr *packed)
 	packed->end = 'eppr';
 }
 
-inline s_player_slot_profile *local_profile_slot_get(long index)
+inline s_result_profile_slot *local_profile_slot_get(long index)
 {
-	s_player_slot_profile *slot = NULL;
+	s_result_profile_slot *slot = NULL;
 
 	if (index != NONE)
 	{
-		slot = (s_player_slot_profile *)&g_player_slots[index];
+		slot = (s_result_profile_slot *)&g_player_slots[index];
 	}
 	return slot;
 }
 
 /* Copies the profile only if this slot is signed in. Returns the stored profile index or NONE if
    the slot is missing or signed out. */
-PRIVATE __forceinline long player_slot_copy_active_profile(s_player_slot_profile const *slot, s_ppr_source *destination)
+PRIVATE __forceinline long player_slot_copy_active_profile(s_result_profile_slot const *slot, s_ppr_source *destination)
 {
 	long copied_index = NONE;
-	if (slot && (slot->flags & k_player_slot_signed_in_flag))
+	if (slot && (slot->flags & _player_slot_flag_signed_in))
 	{
 		*destination = slot->profile;
 		copied_index = slot->profile_index;
@@ -457,9 +468,7 @@ PRIVATE __forceinline long player_slot_copy_active_profile(s_player_slot_profile
 	return copied_index;
 }
 
-/* Packs a campaign level completion with four profiles. A missing profile index gives an empty
-   tagged record. Both this record and packed_grs_write store the build number (0x2651) in size,
-   though their actual sizes are 0x33b and 0x150bc (k_packed_grs_size) bytes. */
+// A campaign completion contains a tagged profile for every controller, even an empty slot.
 // @retail 0x1c5ca0
 void packed_clc_write(s_clc_source const *source, s_packed_clc *packed)
 {
@@ -468,17 +477,19 @@ void packed_clc_write(s_clc_source const *source, s_packed_clc *packed)
 	memset(packed, k_packed_record_fill_byte, sizeof(s_packed_clc));
 	packed->begin = 'bclc';
 	packed->version = k_packed_clc_version;
-	packed->size = k_game_build_number;
+	packed->build_number = k_game_build_number;
 	packed->campaign_id = source->campaign_id;
 	packed->map_id = source->map_id;
 	packed->map_path = source->map_path;
 	/* The repeated assignment matches the original code. */
 	packed->campaign_id = source->campaign_id;
-	packed->challenge_level = source->challenge_level;
+	packed->difficulty = source->difficulty;
 	packed->is_cooperative = source->is_cooperative;
+
+	// A signed-in slot without a profile index also gets an empty record.
 	for (slot_index = 0; slot_index != NONE; slot_index = local_profile_next(slot_index))
 	{
-		s_player_slot_profile *slot = local_profile_slot_get(slot_index);
+		s_result_profile_slot *slot = local_profile_slot_get(slot_index);
 
 		s_ppr_source profile;
 		long profile_index = player_slot_copy_active_profile(slot, &profile);
@@ -490,35 +501,37 @@ void packed_clc_write(s_clc_source const *source, s_packed_clc *packed)
 	packed->end = 'eclc';
 }
 
-/* Each player has 45 damage categories, followed by player pairs and team statistics.
+/* The player rows come first, followed by player pairs and team statistics.
    The original copies 45 shorts per category despite having only seven in the source and sixteen in
    the destination, so successive copies overlap. */
 struct s_damage_category_stats_source
 {
-	byte flag;
-	byte unknown1;
-	short statistics[k_damage_category_statistic_count];
+	byte category_flag;
+	byte unknown01;
+	short statistics[k_results_category_statistics];
 };
 
 struct s_pst_source
 {
-	short statistics[k_game_statistic_count];
-	short medal_counts[k_medal_count];
-	s_damage_category_stats_source damage_categories[k_damage_category_count];
+	short statistics[k_results_statistic_count];
+	short medal_counts[k_game_medal_count];
+	s_damage_category_stats_source damage_categories[k_results_damage_categories];
 };
 
 struct s_sta_source
 {
-	s_pst_source entries[k_packed_player_count];
-	short pairs[k_packed_player_count][k_packed_player_count][k_player_pair_statistic_count];
-	short team_statistics[k_packed_team_count][k_game_statistic_count];
+	s_pst_source entries[k_results_slot_count];
+	short pairs[k_results_slot_count][k_results_slot_count][k_results_pair_statistics];
+	short team_statistics[k_results_slot_count][k_results_statistic_count];
 };
+CHECK_SIZE(s_pst_source, k_results_player_stride * sizeof(short));
+CHECK_SIZE(s_sta_source, sizeof(s_game_results_counters));
 
 #pragma pack(push, 1)
 
 struct s_packed_damage_category_stats
 {
-	byte flag;
+	byte category_flag;
 	long count;
 	short statistics[k_packed_damage_category_statistic_capacity];
 };
@@ -538,7 +551,7 @@ struct s_packed_pst
 struct s_packed_sta_pair
 {
 	long count;
-	short values[k_player_pair_statistic_count];
+	short values[k_results_pair_statistics];
 };
 
 struct s_packed_team_statistics
@@ -550,15 +563,14 @@ struct s_packed_team_statistics
 struct s_packed_sta
 {
 	dword begin;
-	s_packed_pst entries[k_packed_player_count];
-	s_packed_sta_pair pairs[k_packed_player_count][k_packed_player_count];
-	s_packed_team_statistics team_statistics[k_packed_team_count];
+	s_packed_pst entries[k_results_slot_count];
+	s_packed_sta_pair pairs[k_results_slot_count][k_results_slot_count];
+	s_packed_team_statistics team_statistics[k_results_slot_count];
 	dword end;
 };
 
 #pragma pack(pop)
 
-/* Writes a count and then that many shorts. */
 static inline void packed_shorts_write(long *packed_count, short *packed, short const *source, long count)
 {
 	long i;
@@ -570,38 +582,51 @@ static inline void packed_shorts_write(long *packed_count, short *packed, short 
 	}
 }
 
-/* Packs player statistics and medals, two values per ordered player pair and 45 statistics per team. */
+// Pack the counts with each row so the service can read tables of different capacities.
 // @retail 0x1c6010
 void packed_sta_write(s_sta_source const *source, s_packed_sta *packed)
 {
-	long i;
-	long j;
+	long row;
+	long column;
 
 	packed->begin = 'bsta';
-	for (i = 0; i < k_packed_player_count; i++)
+
+	// Each player has a row of statistics, medals and damage categories.
+	for (row = 0; row < k_results_slot_count; row++)
 	{
-		packed->entries[i].begin = 'bpst';
-		packed_shorts_write(&packed->entries[i].statistic_count, packed->entries[i].statistics, source->entries[i].statistics, k_game_statistic_count);
-		packed_shorts_write(&packed->entries[i].medal_count, packed->entries[i].medal_counts, source->entries[i].medal_counts, k_medal_count);
-		packed->entries[i].damage_category_count = k_damage_category_count;
-		for (j = 0; j < k_damage_category_count; j++)
+		packed->entries[row].begin = 'bpst';
+		packed_shorts_write(&packed->entries[row].statistic_count, packed->entries[row].statistics,
+			source->entries[row].statistics, k_results_statistic_count);
+		packed_shorts_write(&packed->entries[row].medal_count, packed->entries[row].medal_counts,
+			source->entries[row].medal_counts, k_game_medal_count);
+		packed->entries[row].damage_category_count = k_results_damage_categories;
+		for (column = 0; column < k_results_damage_categories; column++)
 		{
-			packed->entries[i].damage_categories[j].flag = source->entries[i].damage_categories[j].flag;
-			/* Passes 45 instead of k_damage_category_statistic_count (7) to match the original's code. */
-			packed_shorts_write(&packed->entries[i].damage_categories[j].count, packed->entries[i].damage_categories[j].statistics, source->entries[i].damage_categories[j].statistics, 45);
+			packed->entries[row].damage_categories[column].category_flag =
+				source->entries[row].damage_categories[column].category_flag;
+			/* Passes 45 instead of k_results_category_statistics (7) to match the original's code. */
+			packed_shorts_write(&packed->entries[row].damage_categories[column].count,
+				packed->entries[row].damage_categories[column].statistics,
+				source->entries[row].damage_categories[column].statistics, k_packed_damage_category_copy_count);
 		}
-		packed->entries[i].end = 'epst';
+		packed->entries[row].end = 'epst';
 	}
-	for (i = 0; i < k_packed_player_count; i++)
+
+	// Record kills and deaths in both directions for each pair of players.
+	for (row = 0; row < k_results_slot_count; row++)
 	{
-		for (j = 0; j < k_packed_player_count; j++)
+		for (column = 0; column < k_results_slot_count; column++)
 		{
-			packed_shorts_write(&packed->pairs[i][j].count, packed->pairs[i][j].values, source->pairs[i][j], k_player_pair_statistic_count);
+			packed_shorts_write(&packed->pairs[row][column].count, packed->pairs[row][column].values,
+				source->pairs[row][column], k_results_pair_statistics);
 		}
 	}
-	for (i = 0; i < k_packed_team_count; i++)
+
+	// Team totals use the same statistic order as player totals.
+	for (row = 0; row < k_results_slot_count; row++)
 	{
-		packed_shorts_write(&packed->team_statistics[i].count, packed->team_statistics[i].statistics, source->team_statistics[i], k_game_statistic_count);
+		packed_shorts_write(&packed->team_statistics[row].count, packed->team_statistics[row].statistics,
+			source->team_statistics[row], k_results_statistic_count);
 	}
 	packed->end = 'esta';
 }
@@ -615,41 +640,40 @@ struct s_grs_entry_source
 	short matchmaking_level;
 	byte unknown06[2];
 	long matchmaking_rating;
-	s_block0c team_identity;
-};
-
-struct s_mac_address
-{
-	byte address[k_mac_address_size];
+	s_message_identity team_identity;
 };
 
 /* One machine of the session. */
 struct s_grs_mac_source
 {
-	s_mac_address mac;
+	s_machine_address mac;
 	byte is_used;
 	byte has_connection;
 	byte hosts_game;
 	byte was_initial_host;
-	byte unknowna;
+	byte unknown0a;
 };
 
-/* The results of a game, as online_result_upload_game_results gets them. */
+// The upload starts at g_game_results.valid, after the recording state and event cursor.
 struct s_grs_source
 {
-	byte unknown0000[4];
+	byte valid;
+	byte final;
+	byte is_incomplete;
+	byte unknown0003;
 	long playlist_slot;
-	s_block20x9 hopper_names;
+	s_result_hopper_names hopper_names;
 	byte is_party_limited;
 	byte hopper_has_teams;
 	byte uses_team_parties;
-	byte unknown012b[5];
-	long game_id_low;
-	long game_id_high;
+	byte team_mode;
+	byte unknown012c[4];
+	long round_id_low;
+	long round_id_high;
 	s_vr_source multiplayer_rules;
-	byte unknown0210[0x268 - 0x210];
+	byte remaining_rules[sizeof(g_game_results.options) - sizeof(s_vr_source)];
 	long map_id;
-	s_block104 map_path;
+	s_result_map_path map_path;
 	byte has_start_time;
 	byte unknown0371[3];
 	long start_time;
@@ -660,11 +684,11 @@ struct s_grs_source
 	byte unknown0381;
 	byte unknown0382;
 	byte unknown0383;
-	s_pgd_source players[k_packed_player_count];
-	s_grs_entry_source teams[k_packed_team_count];
+	s_pgd_source players[k_results_slot_count];
+	s_grs_entry_source teams[k_results_slot_count];
 	s_sta_source statistics;
-	s_block8ca0 events;
-	s_grs_mac_source machines[k_packed_machine_count];
+	s_result_event_buffer events;
+	s_grs_mac_source machines[k_results_slot_count];
 };
 
 #pragma pack(push, 1)
@@ -676,18 +700,18 @@ struct s_packed_grs_entry
 	short score;
 	short matchmaking_level;
 	long matchmaking_rating;
-	s_block0c team_identity;
+	s_message_identity team_identity;
 };
 
 struct s_packed_mac
 {
 	dword begin;
-	s_mac_address mac;
+	s_machine_address mac;
 	byte is_used;
 	byte has_connection;
 	byte hosts_game;
 	byte was_initial_host;
-	byte unknowne;
+	byte unknown0e;
 	dword end;
 };
 
@@ -695,18 +719,18 @@ struct s_packed_grs
 {
 	dword begin;
 	long version;
-	long size;
+	long build_number;
 	long playlist_slot;
-	s_block20x9 hopper_names;
+	s_result_hopper_names hopper_names;
 	byte is_party_limited;
 	byte hopper_has_teams;
 	byte uses_team_parties;
 	byte unknown0133;
-	long game_id_low;
-	long game_id_high;
+	long round_id_low;
+	long round_id_high;
 	s_packed_vr multiplayer_rules;
 	long map_id;
-	s_block104 map_path;
+	s_result_map_path map_path;
 	byte has_start_time;
 	long start_time;
 	byte has_end_time;
@@ -714,47 +738,56 @@ struct s_packed_grs
 	byte unknown02b9;
 	byte unknown02ba;
 	byte unknown02bb;
-	s_packed_pgd players[k_packed_player_count];
-	s_packed_grs_entry teams[k_packed_team_count];
+	s_packed_pgd players[k_results_slot_count];
+	s_packed_grs_entry teams[k_results_slot_count];
 	s_packed_sta statistics;
 	dword eve_begin;
-	s_block8ca0 events;
+	s_result_event_buffer events;
 	dword eve_end;
-	s_packed_con controller_settings[MAXIMUM_LOCAL_PROFILES];
-	s_packed_mac machines[k_packed_machine_count];
+	s_packed_con controller_settings[k_player_slot_count];
+	s_packed_mac machines[k_results_slot_count];
 	dword end;
 };
 
 #pragma pack(pop)
 
-/* Packs the results of a game: the playlist, the rules, the players, the teams, the statistics, the events,
-   the controller settings of the local players and the machines. The record has 0x150bc bytes, and those
-   that no field writes stay 0xcd. */
+CHECK_SIZE(s_grs_mac_source, sizeof(s_game_results_machine));
+CHECK_OFFSET(s_grs_source, players, offsetof(s_game_results, players) - offsetof(s_game_results, valid));
+CHECK_OFFSET(s_grs_source, statistics, offsetof(s_game_results, counters) - offsetof(s_game_results, valid));
+CHECK_OFFSET(s_grs_source, events, offsetof(s_game_results, samples) - offsetof(s_game_results, valid));
+CHECK_OFFSET(s_grs_source, machines, offsetof(s_game_results, addresses) - offsetof(s_game_results, valid));
+CHECK_SIZE(s_packed_grs, k_packed_grs_size);
+
+// Unwritten bytes, including spare statistic slots, retain the fill pattern.
 // @retail 0x1c59a0
 void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 {
-	long i;
+	long index;
 	long slot_index;
 
 	memset(packed, k_packed_record_fill_byte, sizeof(s_packed_grs));
 	packed->begin = 'bgrs';
 	packed->version = k_packed_grs_version;
-	packed->size = k_game_build_number;
+	packed->build_number = k_game_build_number;
 	/* The original writes the end time here and again with the other times. */
 	packed->end_time = source->end_time;
+
+	// Copy the playlist names and the restrictions that applied to the party.
 	packed->playlist_slot = source->playlist_slot;
-	i = 0;
+	index = 0;
 	do
 	{
 		packed->hopper_names = source->hopper_names;
-		i++;
+		index++;
 	}
-	while (i < k_language_count);
+	while (index < k_language_count);
 	packed->is_party_limited = source->is_party_limited;
 	packed->hopper_has_teams = source->hopper_has_teams;
 	packed->uses_team_parties = source->uses_team_parties;
-	packed->game_id_low = source->game_id_low;
-	packed->game_id_high = source->game_id_high;
+
+	// Identify the round and the rules and map it used.
+	packed->round_id_low = source->round_id_low;
+	packed->round_id_high = source->round_id_high;
 	packed_vr_write(&source->multiplayer_rules, &packed->multiplayer_rules);
 	packed->map_id = source->map_id;
 	packed->map_path = source->map_path;
@@ -762,17 +795,20 @@ void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 	packed->start_time = source->start_time;
 	packed->has_end_time = source->has_end_time;
 	packed->end_time = source->end_time;
+	// The first three bytes of the player records precede the first player view.
 	packed->unknown02b9 = source->unknown0380;
 	packed->unknown02ba = source->unknown0381;
 	packed->unknown02bb = source->unknown0382;
-	for (i = 0; i < k_packed_player_count; i++)
+
+	// Keep every player and team slot so the statistics still refer to the same participants.
+	for (index = 0; index < k_results_slot_count; index++)
 	{
-		packed_pgd_write(&source->players[i], &packed->players[i]);
+		packed_pgd_write(&source->players[index], &packed->players[index]);
 	}
-	for (i = 0; i < k_packed_team_count; i++)
+	for (index = 0; index < k_results_slot_count; index++)
 	{
-		s_packed_grs_entry *packed_entry = &packed->teams[i];
-		s_grs_entry_source const *entry = &source->teams[i];
+		s_packed_grs_entry *packed_entry = &packed->teams[index];
+		s_grs_entry_source const *entry = &source->teams[index];
 
 		packed_entry->has_participants = entry->has_participants;
 		packed_entry->standing = entry->standing;
@@ -781,17 +817,21 @@ void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 		packed_entry->matchmaking_rating = entry->matchmaking_rating;
 		packed_entry->team_identity = entry->team_identity;
 	}
+
+	// The event history follows the counters as one block between its own tags.
 	packed_sta_write(&source->statistics, &packed->statistics);
 	packed->eve_begin = 'beve';
 	packed->events = source->events;
 	packed->eve_end = 'eeve';
+
+	// Signed-out slots contribute zeroed controls. Here only the sign-in flag matters.
 	for (slot_index = 0; slot_index != NONE; slot_index = local_profile_next(slot_index))
 	{
-		s_player_slot_profile *slot = local_profile_slot_get(slot_index);
+		s_result_profile_slot *slot = local_profile_slot_get(slot_index);
 		s_ppr_source profile;
 		s_packed_con *packed_con;
 
-		if (slot && (slot->flags & k_player_slot_signed_in_flag))
+		if (slot && (slot->flags & _player_slot_flag_signed_in))
 		{
 			profile = slot->profile;
 		}
@@ -807,20 +847,22 @@ void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 		packed_con->begin = 'bcon';
 		packed_con->end = 'econ';
 	}
-	for (i = 0; i < k_packed_machine_count; i++)
+
+	// Include each machine's connection and host history.
+	for (index = 0; index < k_results_slot_count; index++)
 	{
 		s_grs_mac_source const *mac_source;
 		s_packed_mac *mac;
 
-		packed->machines[i].begin = 'bmac';
-		mac = &packed->machines[i];
-		mac_source = &source->machines[i];
+		packed->machines[index].begin = 'bmac';
+		mac = &packed->machines[index];
+		mac_source = &source->machines[index];
 		mac->mac = mac_source->mac;
 		mac->is_used = mac_source->is_used;
 		mac->has_connection = mac_source->has_connection;
 		mac->hosts_game = mac_source->hosts_game;
 		mac->was_initial_host = mac_source->was_initial_host;
-		mac->unknowne = mac_source->unknowna;
+		mac->unknown0e = mac_source->unknown0a;
 		mac->end = 'emac';
 	}
 	packed->end = 'egrs';

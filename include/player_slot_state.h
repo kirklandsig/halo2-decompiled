@@ -94,8 +94,8 @@ bool __fastcall player_slot_can_use_voice(long index);
    results player_slots_update collects. */
 void __fastcall player_slot_refresh_clan(long index);
 
-/* Sends the menus what the players press: one button of one controller, or else the directions of all. The time is
-   in milliseconds. */
+/* Each controller can send a direction until the first new button press ends the scan.
+   The repeat timer uses milliseconds. */
 void __fastcall controllers_update_menu_input(dword time);
 
 /* Closes the online tasks that look up the slot's clan and its members. */

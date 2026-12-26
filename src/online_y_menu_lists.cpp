@@ -30,11 +30,14 @@
 #include "record_pool.h"
 #include "list_widget_navigation.h"
 #include "map_types.h"
+#include "recent_players_cache.h"
 
-enum { k_recent_players_list_length = 100 };
-
-/* Skips ineligible cache entries and advances past the next player copied into the list. */
-bool player_configuration_cache_next_recent_player(s_recent_player *player, long *iterator);
+enum
+{
+	k_recent_players_list_length = 100,
+	k_no_screen_open_flags = 0,
+	k_datum_index_mask = 0xffff
+};
 
 // @retail 0x2b2d9a
 c_y_menu_friends_list::c_y_menu_friends_list(word user_flags) :
@@ -69,8 +72,7 @@ c_y_menu_list::~c_y_menu_list()
 /* The original has one deleting destructor for the friends list and the clan members list, this one. */
 // @retail 0x2b2dfd deleting c_y_menu_friends_list
 
-/* Takes the user's friends as the list's data, which the list does not own, and gives the items their first
-   data. */
+// Closing the menu must leave the shared friends list intact.
 // @retail 0x2b2e19
 void c_y_menu_friends_list::initialize()
 {
@@ -80,7 +82,7 @@ void c_y_menu_friends_list::initialize()
 	((c_widget *)this)->c_widget::initialize();
 }
 
-/* Gives the items new data when the number of friends has changed. */
+// A change in the friend count requires assigning rows again.
 // @retail 0x2b2e31
 void c_y_menu_friends_list::update_tree()
 {
@@ -147,8 +149,9 @@ void c_y_menu_friends_list::handle_item(s_controller_reference **controller, lon
 			request.type = _target_player_friend;
 			friend_get_online_friend((s_friend const *)entry, &request.friend_record);
 			window_manager_set_target_player(&request, _target_player_clan_forget);
-			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index,
-				_window_channel_submenu, k_window_channel_shared_window, (long)y_menu_select_friend);
+			screen_parameters_initialize((s_screen_parameters *)&parameters, k_no_screen_open_flags, 0,
+				1 << (*controller)->controller_index, _window_channel_submenu, k_window_channel_shared_window,
+				(long)y_menu_select_friend);
 			parameters.load(&parameters);
 		}
 	}
@@ -164,12 +167,12 @@ void c_y_menu_friends_list::bind_item_row(c_ui_widget *item, long unused)
 		s_friend *entry = data ? (s_friend *)record_pool_lookup(data, index) : 0;
 		if (entry)
 		{
-			bool empty = true;
+			bool is_add_friend_row = true;
 			if (((s_friend_list_entry *)entry)->xuid != 0)
 			{
-				empty = false;
+				is_add_friend_row = false;
 			}
-			y_menu_fill_player_row(this, true, empty, item, entry);
+			y_menu_fill_player_row(this, true, is_add_friend_row, item, entry);
 		}
 		else
 		{
@@ -204,15 +207,15 @@ c_y_menu_recent_players_list::c_y_menu_recent_players_list(word user_flags) :
 {
 	s_recent_player player;
 	long iterator;
-	long i;
+	long player_index;
 
 	data = user_interface_data_new("recent players list", k_recent_players_list_length, sizeof(s_recent_player_datum));
 	record_pool_activate(data);
 	iterator = g_recent_players_file.newest_met_index;
-	for (i = 0; i < k_recent_players_list_length && player_configuration_cache_next_recent_player(&player,
-		&iterator); i++)
+	for (player_index = 0; player_index < k_recent_players_list_length &&
+		player_configuration_cache_next_recent_player(&player, &iterator); player_index++)
 	{
-		((s_recent_player_datum *)data->data)[record_pool_allocate(data) & 0xffff].player = player;
+		((s_recent_player_datum *)data->data)[record_pool_allocate(data) & k_datum_index_mask].player = player;
 	}
 	delegate_register(&item_handlers, &handler);
 }
@@ -230,17 +233,16 @@ void recent_player_get_name_request(s_recent_player const *player, s_player_name
 }
 
 /* Selecting a recent player opens a pending game invitation or, if none exists, the player's actions.
-   The first check includes the slot salt in its 12 bytes. The later check requires a nonzero player ID
-   before opening either screen. */
+   The first check includes the slot salt. The second checks just the player ID. */
 // @retail 0x2b3e4d
 void c_y_menu_recent_players_list::handle_item(s_controller_reference **controller, long *item)
 {
 	if (*item != NONE)
 	{
-		s_recent_player_datum *datum = &((s_recent_player_datum *)data->data)[*item & 0xffff];
-		byte zero[0xc] = { 0 };
+		s_recent_player_datum *datum = &((s_recent_player_datum *)data->data)[*item & k_datum_index_mask];
+		byte empty_prefix[offsetof(s_recent_player_datum, player.xuid_flags)] = { 0 };
 
-		if (memcmp(datum, zero, sizeof(zero)) != 0)
+		if (memcmp(datum, empty_prefix, sizeof(empty_prefix)) != 0)
 		{
 			s_target_player_selection request;
 			s_screen_parameters parameters;
@@ -253,7 +255,7 @@ void c_y_menu_recent_players_list::handle_item(s_controller_reference **controll
 			xuid = name_request_xuid(&request);
 			if (xuid && *xuid)
 			{
-				screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0,
+				screen_parameters_initialize((s_screen_parameters *)&parameters, k_no_screen_open_flags, 0,
 					1 << (*controller)->controller_index, _window_channel_submenu, k_window_channel_shared_window,
 					(long)y_menu_select_recent_player);
 				parameters.load(&parameters);
@@ -262,8 +264,7 @@ void c_y_menu_recent_players_list::handle_item(s_controller_reference **controll
 	}
 }
 
-/* Gets the game's flags of the friend with this id (see online_friend_state_get_flags), or 0 for anyone
-   else. */
+// Compare account IDs without the guest number. Players outside the friends list have no flags.
 // @retail 0x2b3a28
 dword friend_get_flags(XUID const *xuid)
 {
@@ -281,11 +282,11 @@ dword friend_get_flags(XUID const *xuid)
 			if (xuid_equal((XUID const *)&((s_friend_list_entry *)iterator.item)->xuid, xuid, false))
 			{
 				XONLINE_FRIEND friend_info;
-				s_online_friend copy;
+				s_online_friend listed_friend;
 
 				friend_get_online_friend((s_friend const *)iterator.item, &friend_info);
-				online_friend_copy(&friend_info, &copy);
-				result = copy.flags;
+				online_friend_copy(&friend_info, &listed_friend);
+				result = listed_friend.flags;
 				break;
 			}
 		}

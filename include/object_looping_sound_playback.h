@@ -58,23 +58,22 @@ void __fastcall sound_impulse_slot_fade_and_release(long tag_index);
 word *__fastcall object_looping_sound_request_stop(long datum_index);
 
 /* Selects normal or alternate playback for the tracks of a looping sound. */
-void __fastcall object_looping_sound_set_alternate(long datum_index, bool set);
+void __fastcall object_looping_sound_set_alternate(long datum_index, bool use_alternate);
 
 /* Tells whether the first path is longer than the second, for sorting sound paths by distance. */
-long __stdcall sound_path_is_farther(long a, long b, real const *values);
+long __stdcall sound_path_is_farther(long first_path, long second_path, real const *distances);
 
-/* Creates a silent looping sound that follows an object at one of its attachments, or an ambient one when
-   no object is given. The value is the name of the object's function that controls it. */
-long __fastcall looping_sound_new_attached(long tag_index, long object_index, short marker_index, long value);
+/* An attached loop starts silent and follows a named object function. With no object it is ambient. */
+long __fastcall looping_sound_new_attached(long tag_index, long object_index, short attachment_index, long function_name);
 
 /* Creates a looping sound that plays at a given scale until it is told to stop, on an object or on none. */
-long __fastcall looping_sound_create(long tag_index, long object_index, real value);
+long __fastcall looping_sound_create(long tag_index, long object_index, real scale);
 
-/* Creates a looping sound that follows an impact; value is the index of the impact. */
-long __fastcall looping_sound_attach_to_impact(long tag_index, long value);
+/* The impact supplies the position and scale. */
+long __fastcall looping_sound_attach_to_impact(long tag_index, long impact_index);
 
-/* Creates a looping sound that follows an effect; value is the index of the effect. */
-long __fastcall looping_sound_attach_to_effect(long tag_index, long value);
+/* The effect supplies the position, facing and scale. */
+long __fastcall looping_sound_attach_to_effect(long tag_index, long effect_index);
 
 /* Requests the normal ending of the active looping sound with this tag. */
 void __fastcall looping_sound_stop_by_tag(long tag_index);
@@ -84,7 +83,7 @@ void __fastcall looping_sound_stop_tag_quickly(long tag_index);
 
 /* Returns the time left of a sound in thirtieths of a second, by the duration in milliseconds that its tag
    holds. */
-long __fastcall sound_impulse_tag_time_left(long datum_index);
+long __fastcall sound_impulse_tag_time_left(long tag_index);
 
 /* Works out whether a loop should play now, passes its place and state on to the sound system, and keeps
    its playback state. A loop under explicit control that was told to stop is released once it is

@@ -488,7 +488,7 @@ bool replication_entity_write_creation(c_replication_entity_channel *self, s_bit
 bool replication_entity_write_deletion(c_replication_entity_channel *self, long index, s_bitstream *stream, long reserved_bits);
 bool replication_entity_write_chain_creation(c_replication_entity_channel *self, s_bitstream *stream, long index, long observers, long reserved_bits);
 bool replication_entity_write_chain_deletion(c_replication_entity_channel *self, long index, s_bitstream *stream, long reserved_bits);
-bool replication_entity_write_update(c_replication_entity_channel *self, s_bitstream *stream, long index, long observers, long reserved_bits);
+bool replication_entity_write_update(c_replication_entity_channel *self, long index, s_bitstream *stream, long observers, long reserved_bits);
 
 #include "replication_entity_channel.h"
 

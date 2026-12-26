@@ -138,12 +138,13 @@ CHECK_OFFSET(s_model_target, lock_on_flags, 0x14);
 struct s_model_permutation_mapping
 {
 	long name;
-	byte unknown04;
+	byte flags;
 	signed char collision_index;
 	signed char physics_index;
 	byte unknown07;
 };
 CHECK_SIZE(s_model_permutation_mapping, 0x8);
+CHECK_OFFSET(s_model_permutation_mapping, flags, 4);
 CHECK_OFFSET(s_model_permutation_mapping, collision_index, 0x5);
 CHECK_OFFSET(s_model_permutation_mapping, physics_index, 0x6);
 

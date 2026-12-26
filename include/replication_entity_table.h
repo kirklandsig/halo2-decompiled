@@ -4,6 +4,7 @@
 #define REPLICATION_ENTITY_TABLE_H
 
 #include "base_definitions.h"
+#include "simulation_entity_table.h"
 
 struct s_replication_entity_table;
 class c_replication_entity_channel;
@@ -13,8 +14,9 @@ enum { k_items_per_creation = 2 };
 
 struct s_replication_entity_creation
 {
-	dword data[4];
+	s_update_block payloads[k_items_per_creation];
 };
+CHECK_SIZE(s_replication_entity_creation, 0x10);
 
 long __fastcall replication_table_get_chain(s_replication_entity_table *entities, long handle, long *handles);
 
@@ -45,7 +47,7 @@ void __fastcall replication_table_queue_deletion_chain(s_replication_entity_tabl
 
 /* Marks fields on every channel. A known entity with no pending deletion counts as a new update if its old
    field mask is empty, even when the supplied mask is zero. */
-void __fastcall replication_table_mark(s_replication_entity_table *entities, long handle, dword mask);
+void __fastcall replication_table_mark(s_replication_entity_table *entities, long handle, dword dirty_fields);
 
 /* Takes ownership of remote entities and queues rejected entities or chains for deletion. Advances the
    sequences of all occupied slots and their links together. */
@@ -53,11 +55,11 @@ void __fastcall replication_table_take_ownership(s_replication_entity_table *ent
 
 /* Queues existing local entities and their pending fields for a new sender, skipping pending deletions. */
 void __fastcall replication_table_attach_sender(
-	s_replication_entity_table *entities, long index, c_replication_entity_channel *sender);
+	s_replication_entity_table *entities, long channel_index, c_replication_entity_channel *sender);
 
 /* Installs all links in the received chain before notifying the owner about individual members. */
 void __fastcall replication_table_add_chain(
-	s_replication_entity_table *entities, long count, const long *handles, const long *creation_sizes,
-	const long *update_values, s_replication_entity_creation *creations);
+	s_replication_entity_table *entities, long count, const long *handles, const long *handler_indices,
+	const long *update_masks, s_replication_entity_creation *creations);
 
 #endif

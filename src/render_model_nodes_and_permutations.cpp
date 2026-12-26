@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* What the game asks of a model: its nodes by name, their default pose and their matrices, and which
-   permutation, one of several looks, each region of an object shows. A permutation is picked by chance, and
-   again when the damage state or a state flag of the region changes. */
+// Nodes describe the pose. Each region selects one visible permutation, which can
+// change with damage or with a state flag on the object.
 
 #include "model_tag.h"
 #include "render_model_tag.h"
@@ -15,27 +14,28 @@
 #include "effect_instances.h"
 #include "string_handles.h"
 #include "object_function_lookup.h"
+#include "object_regions.h"
 
-/* A region of a model with the index that model_get_region_at looks for. It is the same block
-   of the tag that s_model_variant_regions_view shows as regions. */
-struct s_model_region_index_view
+enum
 {
-	byte unknown00[5];
-	char index;
-	byte unknown06[0x10 - 6];
+	k_maximum_model_nodes = 255,
+	k_permutation_choice_limit = 32,
+	k_region_damage_default = 0,
+	k_region_no_state_flags = 0,
+	k_permutation_is_not_random_flag = 1,
 };
 
 static inline s_model_tag_view *model_get_tag(long model_index)
 {
-	return (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
+	return (s_model_tag_view *)g_tag_instances[model_index & k_model_tag_index_mask].bytes;
 }
 
-__declspec(noinline) long model_get_region_at(long model_index, long index);
+// The noinline declarations keep these lookups as calls in the original compiler.
+__declspec(noinline) long model_get_region_at(long model_index, long physics_region_index);
 
-/* Returns the region of a model that carries the given index, or NONE. damage_find_physics_root_region looks
-   for the index that a physics node names. */
+// Maps a physics region back to a model region for damage, or returns NONE.
 // @retail 0x16d890
-long model_get_region_at(long model_index, long index)
+long model_get_region_at(long model_index, long physics_region_index)
 {
 	s_model_tag_view *definition = model_get_tag(model_index);
 	long result = NONE;
@@ -43,7 +43,7 @@ long model_get_region_at(long model_index, long index)
 
 	for (i = 0; i < definition->region_count; i++)
 	{
-		if (definition->regions[i].index == index)
+		if (definition->region_mappings[i].physics_region_index == physics_region_index)
 		{
 			result = i;
 			break;
@@ -120,10 +120,8 @@ __declspec(noinline) void *model_get_render_model(long model_index);
 // @retail 0x16ddf0
 void *model_get_render_model(long model_index)
 {
-	return g_tag_instances[model_get_tag(model_index)->render_model_index & 0xffff].bytes;
+	return g_tag_instances[model_get_tag(model_index)->render_model_index & k_model_tag_index_mask].bytes;
 }
-
-#define k_maximum_model_nodes 255
 
 /* Uses the given position and axes as the parent transform for the root's local pose.
    The queue ensures that each parent has its matrix before its children need it. */
@@ -164,12 +162,11 @@ void render_model_build_node_matrices(vector3f const *forward, vector3f const *u
 	}
 }
 
-/* A permutation that can be chosen. index is its place in the variant's region, or NONE when it does not
-   come from a variant. The effect belongs to the chosen damage state. */
+// A damage alternative changes the visible permutation but keeps its place in the variant.
 struct s_permutation_choice
 {
 	long permutation_index;
-	long index;
+	long variant_permutation_index;  // NONE for choices outside the variant
 	long damage_state;
 	long state_flags;
 	long effect_tag_index;
@@ -177,7 +174,7 @@ struct s_permutation_choice
 	real weight;
 };
 
-// Picks one of the choices at random by weight and returns its index, or -1 if there are none.
+// Picks one of the choices at random by weight and returns its index, or NONE if there are none.
 // @retail 0x16dce0
 long permutation_choice_pick_weighted(long count, s_permutation_choice const *choices)
 {
@@ -193,17 +190,17 @@ long permutation_choice_pick_weighted(long count, s_permutation_choice const *ch
 	}
 	else if (count > 1)
 	{
-		real total = 0.0f;
+		real total_weight = 0.0f;
 		real random;
 		real sum;
 		long i;
 
 		for (i = 0; i < count; i++)
 		{
-			total = choices[i].weight + total;
+			total_weight = choices[i].weight + total_weight;
 		}
 		random = random_next_real(&g_random_seeds->deterministic_seed, NULL, 0);
-		random *= total;
+		random *= total_weight;
 		sum = 0.0f;
 		for (i = 0; i < count; i++)
 		{
@@ -218,8 +215,7 @@ long permutation_choice_pick_weighted(long count, s_permutation_choice const *ch
 	return result;
 }
 
-/* What a variant can show in one region: its permutations, each with alternatives that take its place in a
-   damage state and with certain state flags. The weights decide the choice by chance. */
+// Each variant permutation can offer alternatives for specific damage states and flags.
 struct s_model_variant_alternative
 {
 	byte unknown00[4];
@@ -231,6 +227,7 @@ struct s_model_variant_alternative
 	long effect_marker_name;
 	real weight;
 };
+CHECK_SIZE(s_model_variant_alternative, 0x18);
 
 struct s_model_variant_permutation
 {
@@ -242,13 +239,13 @@ struct s_model_variant_permutation
 	s_model_variant_alternative *alternatives;
 	byte unknown14[0x20 - 0x14];
 };
+CHECK_SIZE(s_model_variant_permutation, 0x20);
 
-/* Appends choices for one variant permutation or all of them for NONE. Random selection uses the
-   alternatives' weights and leaves any unused probability for the base permutation. Otherwise an
-   alternative must match the damage state and the state flags exactly. Two zeros select the base. */
+// Append one choice per eligible variant permutation. NONE lets every permutation
+// compete. An undamaged region with no flags uses the base on a state change.
 // @retail 0x16dad0
-void model_variant_region_get_choices(s_variant_region_choices const *region, long permutation_index, long damage_state, long state_flags,
-	bool random, long maximum_count, long *count, s_permutation_choice *choices)
+void model_variant_region_get_choices(s_variant_region_choices const *region, long permutation_index,
+	long damage_state, long state_flags, bool random, long maximum_count, long *count, s_permutation_choice *choices)
 {
 	long passes = 1;
 
@@ -265,10 +262,10 @@ void model_variant_region_get_choices(s_variant_region_choices const *region, lo
 				long choice_damage_state = damage_state;
 				byte choice_state_flags = (byte)state_flags;
 				long choice_permutation_index;
-				long effect_marker_name = 0;
+				long effect_marker_name = _string_id_none;
 				long effect_tag_index = NONE;
 
-				// By chance, or the base permutation, or the alternative with this damage state and these flags
+				// Give each alternative a slice of the unit interval. The base gets the rest.
 				if (random && permutation->alternative_count > 0)
 				{
 					real random_value = random_next_real(&g_random_seeds->deterministic_seed, NULL, 0);
@@ -293,12 +290,13 @@ void model_variant_region_get_choices(s_variant_region_choices const *region, lo
 					}
 					choice_permutation_index = permutation->permutation_index;
 				}
-				else if (!damage_state && !state_flags)
+				else if (damage_state == k_region_damage_default && state_flags == k_region_no_state_flags)
 				{
 					choice_permutation_index = permutation->permutation_index;
 				}
 				else
 				{
+					// A state change needs an exact match within the current permutation.
 					long j;
 
 					for (j = 0; j < permutation->alternative_count; j++)
@@ -316,10 +314,11 @@ void model_variant_region_get_choices(s_variant_region_choices const *region, lo
 					continue;
 				}
 found:
+				// The parent weight decides which permutation wins the final draw.
 				if (*count < maximum_count)
 				{
 					choices[*count].permutation_index = choice_permutation_index;
-					choices[*count].index = i;
+					choices[*count].variant_permutation_index = i;
 					choices[*count].damage_state = choice_damage_state;
 					choices[*count].state_flags = choice_state_flags;
 					choices[*count].effect_tag_index = effect_tag_index;
@@ -329,94 +328,53 @@ found:
 				}
 			}
 		}
-		/* If the list is still empty, retry with zero flags and the same damage state. */
+		// If no permutation matched, try the same damage state without flags.
 		if (*count == 0 && state_flags)
 		{
 			passes++;
-			state_flags = 0;
+			state_flags = k_region_no_state_flags;
 		}
 	}
 	while (passes);
 }
 
-enum
-{
-	k_permutation_choice_limit = 32,
-	/* Leaves a permutation out of the choice by chance where the variant offers nothing. If all are left out, the
-	   first one is taken. */
-	k_permutation_is_not_random_flag = 1,
-};
-
-struct s_render_model_permutation
-{
-	long name;
-	byte flags;
-	byte unknown05[3];
-};
-
-struct s_render_model_region
-{
-	byte unknown00[8];
-	long permutation_count;
-	s_render_model_permutation *permutations;
-};
-
-/* The parts of a model that the choice of permutations reads. */
-struct s_model_variant_regions_view
-{
-	byte unknown00[0x54];
-	s_model_variant *variants;
-	byte unknown58[0x70 - 0x58];
-	long region_count;
-	s_render_model_region *regions;
-};
-
-/* What an object keeps of the choice for one of its regions: the place of the permutation in the variant's
-   region, the damage state, the state flags and the effect that runs for them. */
-struct s_region_permutation_choice
-{
-	char permutation_index;
-	byte damage_state;
-	byte state_flags;
-	byte unknown03;
-	long effect_index;
-};
-
 static inline void permutation_choice_add_default(s_permutation_choice *choice, long permutation_index)
 {
 	choice->permutation_index = permutation_index;
-	choice->index = NONE;
-	choice->damage_state = 0;
-	choice->state_flags = 0;
+	choice->variant_permutation_index = NONE;
+	choice->damage_state = k_region_damage_default;
+	choice->state_flags = k_region_no_state_flags;
 	choice->effect_tag_index = NONE;
-	choice->effect_marker_name = 0;
+	choice->effect_marker_name = _string_id_none;
 	choice->weight = 1.0f;
 }
 
-/* Picks the permutations of a new object by chance, from its variant or, where that has nothing for a
-   region, from all permutations of the region. A region without any that may be chosen takes its first
-   one. Regions with their bit in fixed_region_mask stay at NONE. */
+// Choose a look for each region of a new object. If none of the permutations
+// allow random selection and the variant offers no choices, use the first one.
 // @retail 0x16d280
 void render_model_choose_permutations(long model_index, long variant_index, char *permutation_indices,
 	s_region_permutation_choice *region_choices, dword fixed_region_mask)
 {
-	s_model_variant_regions_view *definition = (s_model_variant_regions_view *)g_tag_instances[model_index & 0xffff].bytes;
+	s_model_tag_view *definition = (s_model_tag_view *)g_tag_instances[model_index & k_model_tag_index_mask].bytes;
 	long region_index;
 
+	// Clear both the visible selection and the state used for later changes.
 	for (region_index = 0; region_index < definition->region_count; region_index++)
 	{
 		permutation_indices[region_index] = NONE;
 		region_choices[region_index].permutation_index = NONE;
-		region_choices[region_index].damage_state = 0;
-		region_choices[region_index].state_flags = 0;
+		region_choices[region_index].damage_state = k_region_damage_default;
+		region_choices[region_index].state_flags = k_region_no_state_flags;
 		region_choices[region_index].effect_index = NONE;
 	}
+
 	for (region_index = 0; region_index < definition->region_count; region_index++)
 	{
-		s_render_model_region *region = &definition->regions[region_index];
+		s_model_region_mapping *region = &definition->region_mappings[region_index];
 		s_permutation_choice choices[k_permutation_choice_limit];
 		long count = 0;
 
+		// Start with the choices offered by the object variant.
 		if (variant_index != NONE)
 		{
 			s_model_variant *variant = &definition->variants[variant_index];
@@ -424,15 +382,18 @@ void render_model_choose_permutations(long model_index, long variant_index, char
 
 			if (model_index != NONE && variant_index != NONE && region_index != NONE)
 			{
-				variant_region_index = ((s_model_variant_regions_view *)g_tag_instances[model_index & 0xffff].bytes)->
+				// Keep the separate tag read for the original load order.
+				variant_region_index = ((s_model_tag_view *)g_tag_instances[model_index & k_model_tag_index_mask].bytes)->
 					variants[variant_index].region_indices[region_index];
 			}
 			if (variant_region_index != NONE)
 			{
-				model_variant_region_get_choices(&variant->regions[variant_region_index], NONE, 0, 0, true,
-					NUMBEROF(choices), &count, choices);
+				model_variant_region_get_choices(&variant->regions[variant_region_index], NONE,
+					k_region_damage_default, k_region_no_state_flags, true, NUMBEROF(choices), &count, choices);
 			}
 		}
+
+		// Without variant choices, give every eligible model permutation equal weight.
 		if (count == 0)
 		{
 			long permutation_index;
@@ -442,11 +403,11 @@ void render_model_choose_permutations(long model_index, long variant_index, char
 				if (!(region->permutations[permutation_index].flags & k_permutation_is_not_random_flag))
 				{
 					choices[count].permutation_index = permutation_index;
-					choices[count].index = NONE;
-					choices[count].damage_state = 0;
-					choices[count].state_flags = 0;
+					choices[count].variant_permutation_index = NONE;
+					choices[count].damage_state = k_region_damage_default;
+					choices[count].state_flags = k_region_no_state_flags;
 					choices[count].effect_tag_index = NONE;
-					choices[count].effect_marker_name = 0;
+					choices[count].effect_marker_name = _string_id_none;
 					choices[count].weight = 1.0f;
 					count++;
 				}
@@ -457,6 +418,8 @@ void render_model_choose_permutations(long model_index, long variant_index, char
 				count = 1;
 			}
 		}
+
+		// Fixed regions keep the empty selection.
 		if (!(fixed_region_mask & (1 << region_index)))
 		{
 			long choice_index = permutation_choice_pick_weighted(count, choices);
@@ -466,7 +429,7 @@ void render_model_choose_permutations(long model_index, long variant_index, char
 				s_permutation_choice *choice = &choices[choice_index];
 
 				permutation_indices[region_index] = (char)choice->permutation_index;
-				region_choices[region_index].permutation_index = (char)choice->index;
+				region_choices[region_index].permutation_index = (char)choice->variant_permutation_index;
 				region_choices[region_index].state_flags = (byte)choice->state_flags;
 				region_choices[region_index].damage_state = (byte)choice->damage_state;
 			}
@@ -476,14 +439,14 @@ void render_model_choose_permutations(long model_index, long variant_index, char
 
 __declspec(noinline) void effect_parameters_initialize(s_effect_parameters *parameters);
 
-/* Returns true if a variant choice matches in the selected region or any region for region_filter
-   of NONE. A damage state of NONE keeps the current damage state. Only force allows a lower state.
-   Each region's bit in bit_mask supplies the requested value of state flag bit_index, if specified. */
+// Return whether any selected region matched. A region filter of NONE selects all
+// regions. A damage state of NONE keeps each region at its current damage level.
 // @retail 0x16d660
 bool object_change_region_permutations(long object_index, long model_index, long variant_index, long region_filter,
-	long damage_state, bool force, long bit_index, short bit_mask, char *permutation_indices, s_region_permutation_choice *region_choices)
+	long damage_state, bool force, long bit_index, short bit_mask, char *permutation_indices,
+	s_region_permutation_choice *region_choices)
 {
-	s_model_variant_regions_view *definition = (s_model_variant_regions_view *)g_tag_instances[model_index & 0xffff].bytes;
+	s_model_tag_view *definition = (s_model_tag_view *)g_tag_instances[model_index & k_model_tag_index_mask].bytes;
 	bool result = false;
 	long region_index;
 
@@ -501,7 +464,8 @@ bool object_change_region_permutations(long object_index, long model_index, long
 		{
 			wanted_damage_state = damage_state;
 		}
-		// The state flags that the region keeps, with one of them set anew
+
+		// This region's bit in the mask supplies the new value of one flag.
 		wanted_state_flags = region_choice->state_flags;
 		if (bit_index != NONE)
 		{
@@ -514,9 +478,12 @@ bool object_change_region_permutations(long object_index, long model_index, long
 				wanted_state_flags &= ~(1 << bit_index);
 			}
 		}
-		if ((wanted_damage_state >= (char)region_choice->damage_state || force) && (region_filter == NONE || region_filter == region_index))
+
+		// Only forced changes can reverse damage.
+		if ((wanted_damage_state >= (char)region_choice->damage_state || force) &&
+			(region_filter == NONE || region_filter == region_index))
 		{
-			// What the variant offers for that
+			// Look for an alternative of the current variant permutation.
 			s_permutation_choice choices[k_permutation_choice_limit];
 			long variant_region_index = NONE;
 			long count;
@@ -524,23 +491,27 @@ bool object_change_region_permutations(long object_index, long model_index, long
 
 			if (model_index != NONE && variant_index != NONE && region_index != NONE)
 			{
-				variant_region_index = ((s_model_variant_regions_view *)g_tag_instances[model_index & 0xffff].bytes)->
+				// Keep the separate tag read for the original load order.
+				variant_region_index = ((s_model_tag_view *)g_tag_instances[model_index & k_model_tag_index_mask].bytes)->
 					variants[variant_index].region_indices[region_index];
 			}
 			count = 0;
 			if (variant_region_index != NONE)
 			{
 				model_variant_region_get_choices(&definition->variants[variant_index].regions[variant_region_index],
-					region_choice->permutation_index, wanted_damage_state, wanted_state_flags, false, NUMBEROF(choices), &count, choices);
+					region_choice->permutation_index, wanted_damage_state, wanted_state_flags, false,
+					NUMBEROF(choices), &count, choices);
 			}
+
+			// Keep the old selection if the variant offers no match.
 			choice_index = permutation_choice_pick_weighted(count, choices);
 			if (choice_index != NONE)
 			{
 				s_permutation_choice *choice = &choices[choice_index];
 
 				permutation_indices[region_index] = (char)choice->permutation_index;
-				region_choice->permutation_index = (char)choice->index;
-				/* Only a change of damage state stops the old effect and starts any new one. */
+				region_choice->permutation_index = (char)choice->variant_permutation_index;
+				// Flag changes alone leave the damage effect running.
 				if ((char)region_choice->damage_state != choice->damage_state)
 				{
 					if (region_choice->effect_index != NONE)

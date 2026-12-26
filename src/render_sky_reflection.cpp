@@ -1,6 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* The reflection of the sky on the water plane: the sky drawn a second time, as a horizontal mirror shows
-   it. */
+// Water reflects a second view of the sky across a horizontal plane.
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -15,27 +14,27 @@
 #include "matrix4x3.h"
 #include "render_lights_shadows_sky.h"
 
-/* The projection block of the frame, which starts with the view transform and its inverse. */
+// Keep both transforms together with the rest of the frame projection.
 struct s_reflection_projection
 {
-	transform4x3f transform;
-	transform4x3f inverse;
-	byte unknown68[0xc0 - 0x68];
+	transform4x3f world_to_camera;
+	transform4x3f camera_to_world;
+	byte projection_parameters[sizeof(g_frame_storage.projection) - 2 * sizeof(transform4x3f)];
 };
+CHECK_SIZE(s_reflection_projection, sizeof(g_frame_storage.projection));
 
-/* The size of the target in pixels */
+// Target dimensions in pixels.
 enum
 {
 	k_sky_reflection_width = 512,
 	k_sky_reflection_height = 256,
 };
 
-/* Clears the sky reflection target to the given color and draws the sky into it with the view reflected in the plane
-   z = height. Then the camera, the projection and the render target are set back. */
+// Clear the reflection texture to the supplied color before drawing the mirrored sky.
 // @retail 0x3bd00
 bool __stdcall render_sky_reflection(real height, dword color)
 {
-	long target = g_render_main_target_index;
+	long saved_target = g_render_main_target_index;
 	g_render_shader_state_dirty = true;
 	shader_state_reset((s_render_reset_state *)g_reset_storage.data);
 	s_reflection_projection saved_projection = *(s_reflection_projection const *)g_frame_storage.projection;
@@ -44,25 +43,31 @@ bool __stdcall render_sky_reflection(real height, dword color)
 	s_frame_camera camera = saved_camera;
 	g_render_main_target_index = _render_target_sky_reflection;
 	surface_select_with_viewport(_render_target_sky_reflection, 0, false);
-	if (g_frame_storage.scaled && !g_render_main_target_index)
+	// The scaled frame buffer check remains even when drawing to the reflection texture.
+	if (g_frame_storage.scaled && g_render_main_target_index == _render_target_frame_buffer)
 		render_target_clear_full_screen();
 	D3DDevice_Clear(0, NULL, k_device_clear_color, color, 1.0f, 0);
-	/* The view fills the whole target. */
+
+	// Use the whole reflection texture, even for a split-screen view.
 	camera.left = 0;
 	camera.right = k_sky_reflection_width;
 	camera.top = 0;
 	camera.bottom = k_sky_reflection_height;
-	projection.transform.up.i = 0.0f - projection.transform.up.i;
-	projection.transform.up.j = 0.0f - projection.transform.up.j;
-	projection.transform.up.k = 0.0f - projection.transform.up.k;
-	projection.transform.position.z = height * 2.0f - projection.transform.position.z;
-	matrix4x3_invert(&projection.transform, &projection.inverse);
+
+	// Reflect the vertical axis and the height of the view about the water plane.
+	projection.world_to_camera.up.i = 0.0f - projection.world_to_camera.up.i;
+	projection.world_to_camera.up.j = 0.0f - projection.world_to_camera.up.j;
+	projection.world_to_camera.up.k = 0.0f - projection.world_to_camera.up.k;
+	projection.world_to_camera.position.z = height * 2.0f - projection.world_to_camera.position.z;
+	matrix4x3_invert(&projection.world_to_camera, &projection.camera_to_world);
 	render_view_set_constants(false, (byte const *)&camera, (real const *)&projection, _render_target_sky_reflection);
 	sky_model_render();
-	surface_select_with_viewport((short)target, 0, true);
+
+	// Restore the main view and its shader constants.
+	surface_select_with_viewport((short)saved_target, 0, true);
 	g_frame_storage.camera = saved_camera;
 	memcpy(g_frame_storage.projection, &saved_projection, sizeof(saved_projection));
-	g_render_main_target_index = target;
-	render_view_set_constants(false, (byte const *)&saved_camera, (real const *)&saved_projection, target);
+	g_render_main_target_index = saved_target;
+	render_view_set_constants(false, (byte const *)&saved_camera, (real const *)&saved_projection, saved_target);
 	return true;
 }

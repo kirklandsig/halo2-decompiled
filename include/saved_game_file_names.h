@@ -10,7 +10,7 @@
 bool __stdcall saved_game_find_free_name(long type, byte *buffer);
 
 /* Treats any failure to open the formatted save name on the hard disk as evidence that it is free. */
-bool __fastcall saved_game_name_is_available(word *string, long type);
+bool __fastcall saved_game_name_is_available(word *display_name, long type);
 
 long __fastcall saved_game_type_size_bytes(long type);
 

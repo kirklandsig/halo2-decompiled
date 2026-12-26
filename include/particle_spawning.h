@@ -16,7 +16,7 @@ struct s_particle_emitter_datum;
 
 /* Creates the location's first emitter if needed and emits one particle from it. */
 void __fastcall particle_location_emit_particle(
-	s_particle_location_datum *location, s_particle_input_cache *values,
+	s_particle_location_datum *location, s_particle_input_cache *inputs,
 	s_particle_system_datum *system, point3f const *position, vector3f const *velocity);
 
 /* Makes a particle from the shape of an emitter, unless the system's effect is hidden. step_fraction is

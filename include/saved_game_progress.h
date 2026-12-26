@@ -22,7 +22,7 @@ struct s_storage_request
 {
 	bool done;
 	byte unknown01;
-	bool cancelled;
+	bool succeeded;
 	byte unknown03;
 	/* e_saved_game_error */
 	long result;
@@ -34,6 +34,7 @@ struct s_storage_request
 	dword started;
 	byte data[0x1e0];
 };
+CHECK_OFFSET(s_storage_request, succeeded, 2);
 CHECK_OFFSET(s_storage_request, controller, 0x10c);
 CHECK_OFFSET(s_storage_request, data, 0x114);
 CHECK_SIZE(s_storage_request, 0x2f4);
@@ -46,7 +47,7 @@ void __fastcall saved_game_show_progress(long controller, s_storage_request *req
 
 /* Only a running game loop can allocate a request. The display delay starts at allocation. A new request
    starts marked complete so a batch can release it even if no write starts. */
-s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_group *slots, byte option);
+s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_group *slots, byte kind);
 
 /* The batch message changes after one second. The same display delay applies to single saves. */
 long __stdcall saved_game_batch_on_poll(

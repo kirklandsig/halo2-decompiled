@@ -2,11 +2,15 @@
 // Local cameras blend between commands and use their positions to predict which resources to load.
 // Cluster visibility and tag references guide requests for geometry, lighting, textures and sounds.
 
-#include "projection_storage.h"
-#include "first_person_storage.h"
-
 #include "base_definitions.h"
+#include "bitmap_sequences.h"
+#include "first_person_storage.h"
 #include "geometry_materials.h"
+#include "lightmap_object_lookup.h"
+#include "render_model_tag.h"
+#include "sound_animation_data.h"
+#include "sound_permutation_timing.h"
+#include "tag_links.h"
 #include "globals.h"
 #include "object_queries.h"
 #include "real_math_types.h"
@@ -38,69 +42,28 @@
 #include "character_physics_walking.h"
 #include "camera_modes.h"
 #include "camera_effects.h"
-#include "network_session_records.h"
 #include "orthonormal_vectors.h"
 #include "polygon_clip_and_projection.h"
-#include "game_loop.h"
 #include <stddef.h>
 #include "structure_geometry.h"
 #include "fog_records.h"
 
-struct s_lightmap_color_block
-{
-	byte unknown00[0xc];
-	s_geometry_block_info block;
-	byte unknown_end[0x38 - 0xc - sizeof(s_geometry_block_info)];
-};
+#define k_tag_index_mask 0xffff
 
-struct s_lightmap_color_reference
-{
-	word unknown0;
-	word cluster_index;
-	byte unknown4[8];
-};
+enum { k_geometry_block_touch_only = 0 };
 
-/* Each structure lightmap bitmap reference occupies four bytes. */
-struct s_lightmap_bitmap_reference
-{
-	short bitmap_index;
-	byte unknown2[2];
-};
-
-struct s_lightmap_resources_view
-{
-	byte unknown00[4];
-	long checksum;
-	byte unknown08[0x1c - 0x8];
-	long bitmap_tag_index;
-	byte unknown20[0x2c - 0x20];
-	s_lightmap_bitmap_reference *cluster_bitmaps;
-	byte unknown30[0x40 - 0x30];
-	long cluster_count;
-	s_lightmap_color_block *clusters;
-	byte unknown48[4];
-	s_lightmap_bitmap_reference *instance_bitmaps;
-	byte unknown50[4];
-	s_lightmap_color_reference *instance_color_references;
-	byte unknown58[0x64 - 0x58];
-	s_lightmap_color_reference *object_color_references;
-};
-
-struct s_structure_bsp_checksum_view
-{
-	byte unknown0[8];
-	long checksum;
-};
-
-/* The geometry block begins at offset 0x28 and its section data at offset 0x50. */
+// The caller passes a structure section and reads the geometry address as a signed long.
 struct s_structure_geometry_resource
 {
-	byte unknown00[0x28];
+	s_geometry_part_summary info;
 	s_geometry_block_info block;
-	byte unknown_pad[0x50 - 0x28 - sizeof(s_geometry_block_info)];
-	long value;
+	byte unknown4c[4];
+	long geometry_address;
 };
+CHECK_SIZE(s_structure_geometry_resource, sizeof(s_structure_section));
+CHECK_OFFSET(s_structure_geometry_resource, geometry_address, offsetof(s_structure_section, geometry));
 
+// Keep this cache check out of line in the surface lighting code.
 __declspec(noinline) long structure_geometry_get_sections(s_structure_geometry_resource *resource);
 
 // Returns the sections directly when the geometry cache is absent. With a cache, returns zero
@@ -110,95 +73,74 @@ long structure_geometry_get_sections(s_structure_geometry_resource *resource)
 {
 	long result = 0;
 
-	if (!g_geometry_cache_memory || geometry_cache_block_acquire(&resource->block, 0))
+	if (!g_geometry_cache_memory || geometry_cache_block_acquire(&resource->block, k_geometry_block_touch_only))
 	{
-		result = resource->value;
+		result = resource->geometry_address;
 	}
 	return result;
 }
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-struct s_instance_geometry_definition_view
-{
-	byte unknown00[0x28];
-	s_geometry_block_info block;
-	byte unknown_pad[0xc8 - 0x28 - sizeof(s_geometry_block_info)];
-};
-
-struct s_structure_instance_view
-{
-	byte unknown00[0x34];
-	short definition_index;
-	byte unknown36[0x58 - 0x36];
-};
-
-struct s_structure_instance_lists_view
-{
-	byte unknown000[0x13c];
-	s_instance_geometry_definition_view *definitions;
-	byte unknown140[4];
-	s_structure_instance_view *instances;
-};
-
 // Requests the instance's geometry and returns true if it was already linked to a cache block.
 // @retail 0x16e770
 bool structure_bsp_request_instance_geometry(long structure_tag_index, long instance_index)
 {
-	s_structure_instance_lists_view *structure = (s_structure_instance_lists_view *)g_tag_instances[structure_tag_index & 0xffff].bytes;
-	s_instance_geometry_definition_view *definition = &structure->definitions[structure->instances[instance_index].definition_index];
+	s_structure_bsp_tag *structure =
+		(s_structure_bsp_tag *)g_tag_instances[structure_tag_index & k_tag_index_mask].bytes;
+	s_structure_instance_definition *definition =
+		&structure->instance_definitions[structure->instances[instance_index].definition_index];
 
-	return geometry_block_touch_or_request(&definition->block);
+	return geometry_block_touch_or_request(&definition->section.block);
 }
 
 // Requests the object's vertex colors. Missing or mismatched lightmaps count as ready.
 // @retail 0x16e890
-bool lightmap_request_object_colors(long index)
+bool lightmap_request_object_colors(long object_index)
 {
 	bool result = true;
 
 	if (g_level_baked_lighting && g_level_baked_lighting->count > 0 && g_loaded_level_section)
 	{
-		s_lightmap_resources_view *bsp = g_level_baked_lighting->bsp;
+		s_level_lightmap *lightmap = g_level_baked_lighting->lighting;
 
-		if (bsp->bitmap_tag_index != NONE && bsp->checksum == ((s_structure_bsp_checksum_view *)g_loaded_level_section)->checksum)
+		if (lightmap->bitmap_tag_index != NONE && lightmap->checksum == g_loaded_level_section->checksum)
 		{
-			s_lightmap_color_block *cluster = &bsp->clusters[bsp->object_color_references[index].cluster_index];
+			s_lightmap_vertex_resource *resource =
+				&lightmap->resources[lightmap->object_runs[object_index].resource_index];
 
-			result = geometry_block_touch_or_request(&cluster->block);
+			result = geometry_block_touch_or_request(&resource->block);
 		}
 	}
 	return result;
 }
 
-// Requests the instance's vertex colors from the cluster named by its lightmap reference.
+// Requests the instance's vertex colors from the resource named by its vertex run.
 // @retail 0x16e8f0
-bool lightmap_request_instance_colors(long index)
+bool lightmap_request_instance_colors(long instance_index)
 {
 	bool result = true;
 
 	if (g_level_baked_lighting && g_level_baked_lighting->count > 0 && g_loaded_level_section)
 	{
-		s_lightmap_resources_view *bsp = g_level_baked_lighting->bsp;
+		s_level_lightmap *lightmap = g_level_baked_lighting->lighting;
 
-		if (bsp->bitmap_tag_index != NONE && bsp->checksum == ((s_structure_bsp_checksum_view *)g_loaded_level_section)->checksum)
+		if (lightmap->bitmap_tag_index != NONE && lightmap->checksum == g_loaded_level_section->checksum)
 		{
-			s_lightmap_color_block *cluster = &bsp->clusters[bsp->instance_color_references[index].cluster_index];
+			s_lightmap_vertex_resource *resource =
+				&lightmap->resources[lightmap->instance_runs[instance_index].resource_index];
 
-			result = geometry_block_touch_or_request(&cluster->block);
+			result = geometry_block_touch_or_request(&resource->block);
 		}
 	}
 	return result;
 }
 
-struct s_camera_command_defaults_view
+// Both the camera and the observer reset the same command layout.
+struct s_camera_command_defaults_view : s_observer_command
 {
-	byte unknown00[0x28];
-	real scale;
-	vector3f forward;
-	vector3f up;
-	byte unknown44[0xac - 0x44];
 };
+CHECK_SIZE(s_camera_command_defaults_view, sizeof(s_observer_command));
 
 // Clears a camera command and gives it the default axes and field of view.
 // @retail 0x16f460
@@ -207,7 +149,7 @@ void camera_command_set_defaults(s_camera_command_defaults_view *state)
 	memset(state, 0, sizeof(s_camera_command_defaults_view));
 	state->forward = *g_real_math_forward3d;
 	state->up = *g_real_math_up3d;
-	state->scale = g_camera_default_fov;
+	state->field_of_view = g_camera_default_fov;
 }
 
 enum { k_resource_loading_wait_frame_count = 3 };
@@ -216,9 +158,8 @@ bool g_resource_loading_structure_wait_requested;
 extern long g_geometry_cache_wait_frame_count;
 long g_texture_cache_wait_mode;
 
-// Outside multiplayer, a request gives geometry and texture loads priority for three frames.
-// The last frame waits for the selected loads.
-// A full wait takes precedence when both requests are pending.
+// Outside multiplayer, prioritize loads for three frames and wait on the last one.
+// A full wait takes precedence over a request for the structure alone.
 // @retail 0x16f200
 void resource_loading_start_requested_waits(void)
 {
@@ -255,13 +196,14 @@ void camera_observer_cameras_enter_level_part(void)
 {
 	long user_index;
 
-	for (user_index = 0; user_index < MAXIMUM_PLAYERS_PER_MACHINE; user_index++)
+	for (user_index = 0; user_index < k_local_player_limit; user_index++)
 	{
 		if (local_player_is_active(user_index))
 		{
 			// The inline depth is set here to match the original's code.
 #pragma inline_depth(0)
-			location_find_for_position((s_location *)g_camera_observer_cameras[user_index].state.location, &g_camera_observer_cameras[user_index].state.position);
+			location_find_for_position((s_location *)g_camera_observer_cameras[user_index].state.location,
+				&g_camera_observer_cameras[user_index].state.position);
 #pragma inline_depth()
 		}
 	}
@@ -271,67 +213,57 @@ void camera_observer_cameras_enter_level_part(void)
 	}
 }
 
-struct s_camera_view_defaults
-{
-	point3f position;
-	long leaf_index;
-	short cluster_index;
-	short bsp_index;
-	vector3f velocity;
-	vector3f forward;
-	vector3f up;
-	real scale;
-	byte unknown3c[4];
-	real scale_x;
-	real scale_y;
-};
-
 // Resets a view to the origin, the default axes and the default field of view.
 // @retail 0x16f3c0
-void camera_view_set_defaults(s_camera_view_defaults *state)
+void camera_view_set_defaults(s_view_setup *state)
 {
 	state->position = *g_real_math_origin3d;
-	state->bsp_index = g_scenario_loaded_structure;
-	state->leaf_index = NONE;
-	state->cluster_index = NONE;
+	state->location.bsp_index = g_scenario_loaded_structure;
+	state->location.leaf_index = NONE;
+	state->location.cluster_index = NONE;
 	state->velocity = *g_real_math_zero_vector3d;
 	state->forward = *g_real_math_forward3d;
 	state->up = *g_real_math_up3d;
-	state->scale = g_camera_default_fov;
-	state->scale_x = 0.0f;
-	state->scale_y = 0.0f;
+	state->field_of_view = g_camera_default_fov;
+	state->screen_shift_x = 0.0f;
+	state->screen_shift_y = 0.0f;
 }
 
-/* The dwords that hold a bit for each of count things. */
-#define BIT_VECTOR_SIZE(count) (((count) + 31) >> 5)
+enum
+{
+	k_visibility_word_shift = 5,
+	k_visibility_bit_mask = 31
+};
 
-enum { k_visibility_row_maximum_size = 16 };   /* in dwords */
+#define BIT_VECTOR_SIZE(count) (((count) + k_visibility_bit_mask) >> k_visibility_word_shift)
 
 /* Each visibility row has one bit per cluster and ends on a 32-bit boundary. */
 struct s_cluster_visibility_bits_view
 {
 	byte unknown00[0x54];
-	dword size;
+	dword visibility_bytes;
 	dword *bits;
 	long portal_count;
 	s_structure_portal *portals;
 	byte unknown64[0x9c - 0x64];
-	long count;
+	long cluster_count;
 	s_level_cluster *clusters;
 };
+CHECK_OFFSET(s_cluster_visibility_bits_view, visibility_bytes, 0x54);
+CHECK_OFFSET(s_cluster_visibility_bits_view, clusters, offsetof(s_structure_bsp_tag, clusters));
 
 // Uses the second table for closed doors if present. Otherwise it returns the ordinary visibility row.
 // @retail 0x16e150
 dword *cluster_get_closed_door_visibility(s_cluster_visibility_bits_view const *table, short index)
 {
-	long row_words = BIT_VECTOR_SIZE(table->count);
-	long table_words = table->count * row_words;
+	long row_words = BIT_VECTOR_SIZE(table->cluster_count);
+	long table_words = table->cluster_count * row_words;
 
-	if ((dword)(table_words * 4) < table->size)
+	if ((dword)(table_words * (long)sizeof(dword)) < table->visibility_bytes)
 	{
 		return &table->bits[index * row_words + table_words];
 	}
-	return &table->bits[BIT_VECTOR_SIZE(table->count) * index];
+	return &table->bits[BIT_VECTOR_SIZE(table->cluster_count) * index];
 }
 
 struct s_word_bit_iterator
@@ -345,19 +277,23 @@ struct s_word_bit_iterator
 /* For a cluster with doors, starts with the doors shut and adds what is seen through the open ones.
    Repeats until no more clusters appear, and keeps only those in the starting cluster's ordinary row. */
 // @retail 0x16de20
-void cluster_get_visible_clusters(short index, s_cluster_visibility_bits_view const *table, dword *output)
+void cluster_get_visible_clusters(short start_cluster, s_cluster_visibility_bits_view const *table, dword *output)
 {
-	long count = table->count;
-	long bytes = BIT_VECTOR_SIZE(table->count) * 4;
-	dword const *base = table->bits + index * BIT_VECTOR_SIZE(table->count);
-	if (table->clusters[index].flags & k_cluster_has_doors_flag)
+	long count = table->cluster_count;
+	long bytes = BIT_VECTOR_SIZE(table->cluster_count) * (long)sizeof(dword);
+	dword const *ordinary_row = table->bits + start_cluster * BIT_VECTOR_SIZE(table->cluster_count);
+	if (table->clusters[start_cluster].flags & k_cluster_has_doors_flag)
 	{
-		dword portal_bits[k_visibility_row_maximum_size];
-		dword expanded[k_visibility_row_maximum_size];
-		dword visited[16];
-		memcpy(output, cluster_get_closed_door_visibility(table, index), bytes);
+		dword portal_bits[k_game_cluster_mask_words];
+		dword expanded[k_game_cluster_mask_words];
+		dword visited[sizeof(s_machine_portal_mask) / sizeof(dword)];
+
+		// Start with what can be seen without passing through a door.
+		memcpy(output, cluster_get_closed_door_visibility(table, start_cluster), bytes);
 		memcpy(expanded, output, bytes);
 		memset(visited, 0, BIT_VECTOR_SIZE(table->portal_count) * sizeof(dword));
+
+		// Each pass can reveal more clusters whose portals still need checking.
 		long word_count = BIT_VECTOR_SIZE(count);
 		for (;;)
 		{
@@ -373,37 +309,42 @@ void cluster_get_visible_clusters(short index, s_cluster_visibility_bits_view co
 				for (long i = 0; i < cluster->portal_count; ++i)
 				{
 					long portal_index = cluster->portal_indices[i];
-					dword bit = 1 << (portal_index & 31);
-					if (!(visited[portal_index >> 5] & bit))
+					dword bit = 1 << (portal_index & k_visibility_bit_mask);
+					if (!(visited[portal_index >> k_visibility_word_shift] & bit))
 					{
 						s_structure_portal const *portal = &table->portals[portal_index];
 						if ((portal->flags & k_portal_has_door_flag) &&
-							(((dword *)g_machine_portal_open_bits)[portal_index >> 5] & bit))
+							(((dword *)g_machine_portal_open_bits)[portal_index >> k_visibility_word_shift] & bit))
 						{
-							memcpy(portal_bits, cluster_get_closed_door_visibility(table, portal->back_cluster_index), bytes);
-							dword const *other = cluster_get_closed_door_visibility(table, portal->front_cluster_index);
+							// Combine the views on both sides, within the starting cluster's normal view.
+							memcpy(portal_bits,
+								cluster_get_closed_door_visibility(table, portal->back_cluster_index), bytes);
+							dword const *other =
+								cluster_get_closed_door_visibility(table, portal->front_cluster_index);
 							long j;
 							for (j = word_count - 1; j >= 0; --j)
 								portal_bits[j] |= other[j];
 							for (j = word_count - 1; j >= 0; --j)
-								portal_bits[j] &= base[j];
+								portal_bits[j] &= ordinary_row[j];
 							for (j = word_count - 1; j >= 0; --j)
 								expanded[j] |= portal_bits[j];
 						}
-						visited[portal_index >> 5] |= bit;
+						visited[portal_index >> k_visibility_word_shift] |= bit;
 					}
 				}
 			}
+
+			// Stop as soon as another pass adds no clusters.
 			if (memcmp(expanded, output, bytes) == 0)
 				break;
 			memcpy(output, expanded, bytes);
 		}
 	}
 	else
-		memcpy(output, base, bytes);
+		memcpy(output, ordinary_row, bytes);
 }
 
-/* Bit 4 makes every valid cluster pass the fog test. */
+// The override lets every valid cluster pass the fog test.
 struct s_cluster_fog_flags
 {
 	dword unknown0 : 4;
@@ -413,39 +354,26 @@ struct s_cluster_fog_flags
 
 s_cluster_fog_flags g_fog_cluster_flags;
 
-struct s_structure_fog_planes_view
-{
-	byte unknown00[0x68];
-	s_bsp_fog_plane *fog_planes;
-	byte unknown6c[0xa0 - 0x6c];
-	s_level_cluster *clusters;
-};
-
-struct s_cluster_fog_palette_view
-{
-	byte unknown000[0x34c];
-	s_planar_fog_entry *planar_fogs;
-};
-
-__forceinline s_level_cluster *prediction_cluster_get(s_structure_fog_planes_view *match, long index)
+__forceinline s_level_cluster *prediction_cluster_get(s_structure_bsp_tag *structure, long index)
 {
 	s_level_cluster *result = NULL;
 	if (index != NONE)
 	{
-		result = &match->clusters[index];
+		result = &structure->clusters[index];
 	}
 	return result;
 }
 
-// Tells whether a cluster has the fog of a tag, or any fog for NONE.
+// Tells whether a cluster has the fog of a tag, or any fog for NONE. A reference can name the palette entry directly or
+// through a plane.
 // @retail 0x16e210
 bool cluster_contains_fog(long cluster_index, long fog_tag_index)
 {
-	s_structure_fog_planes_view *match = (s_structure_fog_planes_view *)g_loaded_level_section;
-	s_cluster_fog_palette_view *globals = (s_cluster_fog_palette_view *)g_scenario;
+	s_structure_bsp_tag *structure = g_loaded_level_section;
+	s_loaded_scenario *scenario = g_scenario;
 	bool result = false;
 
-	if (globals && match && cluster_index != NONE)
+	if (scenario && structure && cluster_index != NONE)
 	{
 		if (TEST_FIELD_BIT(g_fog_cluster_flags.all_clusters))
 		{
@@ -453,7 +381,7 @@ bool cluster_contains_fog(long cluster_index, long fog_tag_index)
 		}
 		else
 		{
-			long reference = prediction_cluster_get(match, cluster_index)->fog_reference;
+			long reference = prediction_cluster_get(structure, cluster_index)->fog_reference;
 
 			if ((char)reference != NONE)
 			{
@@ -463,17 +391,18 @@ bool cluster_contains_fog(long cluster_index, long fog_tag_index)
 				}
 				else
 				{
-					long index;
+					long palette_index;
 
 					if (reference & k_fog_reference_plane_flag)
 					{
-						index = match->fog_planes[reference & k_fog_reference_index_mask].planar_fog_index;
+						palette_index = ((s_bsp_fog_plane *)structure->fog_planes)[
+							reference & k_fog_reference_index_mask].planar_fog_index;
 					}
 					else
 					{
-						index = reference & k_fog_reference_index_mask;
+						palette_index = reference & k_fog_reference_index_mask;
 					}
-					if (index != NONE && globals->planar_fogs[index].tag_index == fog_tag_index)
+					if (palette_index != NONE && scenario->planar_fogs[palette_index].tag_index == fog_tag_index)
 					{
 						result = true;
 					}
@@ -486,80 +415,100 @@ bool cluster_contains_fog(long cluster_index, long fog_tag_index)
 
 #define k_camera_observer_signature 'rad!'
 
-struct s_observer_command;
+// A curve uses ten scalar components followed by a rotation vector.
+// The camera state stores the same orientation as two axes.
+enum
+{
+	k_camera_curve_rotation = 10,
+	k_camera_curve_value_count = 13
+};
 
-/* The camera of one local player. The channels of the camera's state are blended towards the command. */
 struct s_camera_observer
 {
 	dword signature;
 	s_observer_command *command;
-	s_camera_command_defaults_view view;        /* a copy of the command */
-	byte is_awaiting_command;
+	s_camera_command_defaults_view target;
+	bool is_awaiting_command;
 	bool has_received_command;
 	bool is_following_object;
 	byte unknown0b7;
-	s_camera_view_defaults state;               /* what the camera shows */
-	byte unknown100[0x10c - 0x100];
-	/* the blended values, in the system of the followed object if there is one */
+	s_view_setup state;  /* the view shown to the player */
+
+	// The blended channels are relative to the followed object when there is one.
 	point3f position;
-	byte unknown118[0x130 - 0x118];
-	real scale;
+	vector3f offset;
+	real screen_shift_x;
+	real screen_shift_y;
+	real distance;
+	real field_of_view;
 	vector3f forward;
 	vector3f up;
 	transform4x3f object_matrix;
-	byte unknown180[0x354 - 0x180];
+
+	// The curves run in time remaining, so the first derivative is the negative of velocity.
+	real first_derivative[k_camera_curve_value_count];
+	real second_derivative[k_camera_curve_value_count];
+	real fifth[k_camera_curve_value_count];
+	real fourth[k_camera_curve_value_count];
+	real third[k_camera_curve_value_count];
+	real second[k_camera_curve_value_count];
+	real first[k_camera_curve_value_count];
+	real constant[k_camera_curve_value_count];
+	real delta[k_camera_curve_value_count];
 	dword end_signature;
 };
+CHECK_SIZE(s_camera_observer, sizeof(s_camera_observer_state_view));
+CHECK_OFFSET(s_camera_observer, target, 8);
+CHECK_OFFSET(s_camera_observer, is_following_object, 0xb6);
+CHECK_OFFSET(s_camera_observer, state, 0xb8);
+CHECK_OFFSET(s_camera_observer, position, 0x10c);
+CHECK_OFFSET(s_camera_observer, object_matrix, 0x14c);
+CHECK_OFFSET(s_camera_observer, first_derivative, 0x180);
+CHECK_OFFSET(s_camera_observer, end_signature, 0x354);
 
 // Resets the camera of one local player to the default view with no command yet.
 // @retail 0x16f4b0
-void __stdcall camera_observer_reset(void *player_)
+void __stdcall camera_observer_reset(void *observer_memory)
 {
-	s_camera_observer *player = (s_camera_observer *)player_;
+	s_camera_observer *observer = (s_camera_observer *)observer_memory;
 
-	player->forward = *g_real_math_forward3d;
-	player->up = *g_real_math_up3d;
-	player->scale = g_camera_default_fov;
-	camera_view_set_defaults(&player->state);
-	camera_command_set_defaults(&player->view);
-	player->end_signature = k_camera_observer_signature;
-	player->signature = k_camera_observer_signature;
-	player->is_awaiting_command = true;
-	player->has_received_command = false;
-	player->is_following_object = false;
+	observer->forward = *g_real_math_forward3d;
+	observer->up = *g_real_math_up3d;
+	observer->field_of_view = g_camera_default_fov;
+	camera_view_set_defaults(&observer->state);
+	camera_command_set_defaults(&observer->target);
+	observer->end_signature = k_camera_observer_signature;
+	observer->signature = k_camera_observer_signature;
+	observer->is_awaiting_command = true;
+	observer->has_received_command = false;
+	observer->is_following_object = false;
 }
 
-enum { k_bitmap_data_size = 0x74 };    /* of a bitmap record in a tag */
-struct s_bitmap_data;
-
-struct s_bitmap_tag_bitmaps_view
+static inline s_bitmap_data *bitmap_group_bitmap(s_bitmap_tag *group, long bitmap_index)
 {
-	byte unknown00[0x48];
-	byte *bitmaps;
-};
-
-static inline s_bitmap_data *bitmap_group_bitmap(s_bitmap_tag_bitmaps_view *group, long bitmap_index)
-{
-	return (s_bitmap_data *)(group->bitmaps + bitmap_index * k_bitmap_data_size);
+	return (s_bitmap_data *)&group->bitmaps[bitmap_index];
 }
 
 // Requests the cluster bitmap. An absent bitmap reference or a mismatched lightmap counts as ready.
 // @retail 0x16e7b0
-bool lightmap_request_cluster_bitmap(long index)
+bool lightmap_request_cluster_bitmap(long cluster_index)
 {
 	bool result = true;
 
 	if (g_level_baked_lighting && g_level_baked_lighting->count > 0 && g_loaded_level_section)
 	{
-		s_lightmap_resources_view *bsp = g_level_baked_lighting->bsp;
+		s_level_lightmap *lightmap = g_level_baked_lighting->lighting;
 
-		if (*(volatile long *)&bsp->bitmap_tag_index != NONE && bsp->checksum == ((s_structure_bsp_checksum_view *)g_loaded_level_section)->checksum)
+		// Keep the validity check and the later tag lookup as separate reads.
+		if (*(volatile long *)&lightmap->bitmap_tag_index != NONE &&
+			lightmap->checksum == g_loaded_level_section->checksum)
 		{
-			long bitmap_index = bsp->cluster_bitmaps[index].bitmap_index;
+			long bitmap_index = lightmap->cluster_bitmaps[cluster_index].bitmap_index;
 
 			if (bitmap_index != NONE)
 			{
-				s_bitmap_tag_bitmaps_view *group = (s_bitmap_tag_bitmaps_view *)g_tag_instances[bsp->bitmap_tag_index & 0xffff].bytes;
+				s_bitmap_tag *group =
+					(s_bitmap_tag *)g_tag_instances[lightmap->bitmap_tag_index & k_tag_index_mask].bytes;
 
 				result = texture_cache_bitmap_request(bitmap_group_bitmap(group, bitmap_index));
 			}
@@ -570,21 +519,24 @@ bool lightmap_request_cluster_bitmap(long index)
 
 // Requests the instance bitmap only when the lightmap matches the current structure.
 // @retail 0x16e820
-bool lightmap_request_instance_bitmap(long index)
+bool lightmap_request_instance_bitmap(long instance_index)
 {
 	bool result = true;
 
 	if (g_level_baked_lighting && g_level_baked_lighting->count > 0 && g_loaded_level_section)
 	{
-		s_lightmap_resources_view *bsp = g_level_baked_lighting->bsp;
+		s_level_lightmap *lightmap = g_level_baked_lighting->lighting;
 
-		if (*(volatile long *)&bsp->bitmap_tag_index != NONE && bsp->checksum == ((s_structure_bsp_checksum_view *)g_loaded_level_section)->checksum)
+		// Keep the validity check and the later tag lookup as separate reads.
+		if (*(volatile long *)&lightmap->bitmap_tag_index != NONE &&
+			lightmap->checksum == g_loaded_level_section->checksum)
 		{
-			long bitmap_index = bsp->instance_bitmaps[index].bitmap_index;
+			long bitmap_index = lightmap->instance_bitmaps[instance_index].bitmap_index;
 
 			if (bitmap_index != NONE)
 			{
-				s_bitmap_tag_bitmaps_view *group = (s_bitmap_tag_bitmaps_view *)g_tag_instances[bsp->bitmap_tag_index & 0xffff].bytes;
+				s_bitmap_tag *group =
+					(s_bitmap_tag *)g_tag_instances[lightmap->bitmap_tag_index & k_tag_index_mask].bytes;
 
 				result = texture_cache_bitmap_request(bitmap_group_bitmap(group, bitmap_index));
 			}
@@ -593,41 +545,13 @@ bool lightmap_request_instance_bitmap(long index)
 	return result;
 }
 
-struct s_render_model_section_block_view
-{
-	byte unknown00[0x38];
-	s_geometry_block_info block;
-};
-
-struct s_render_model_permutation_section_view
-{
-	byte unknown00[4];
-	short section_index;
-	byte unknown06[0x10 - 6];
-};
-
-struct s_render_model_region_sections_view
-{
-	byte unknown00[8];
-	long part_count;
-	s_render_model_permutation_section_view *parts;
-};
-
-struct s_render_model_geometry_view
-{
-	byte unknown00[0x1c];
-	long group_count;
-	s_render_model_region_sections_view *groups;
-	long section_count;
-	s_render_model_section_block_view *sections;
-};
-
-// Requests the geometry of a model. mode is an e_predicted_resource_mode: without bitmaps, only the section of each
-// permutation is asked for, else every section.
+// With bitmaps disabled, request only the first detail level of each permutation.
+// Otherwise request all sections, including those used only at other detail levels.
 // @retail 0x16e950
 bool render_model_request_geometry(long tag_index, short mode)
 {
-	s_render_model_geometry_view *definition = (s_render_model_geometry_view *)g_tag_instances[tag_index & 0xffff].bytes;
+	s_render_model_tag_view *definition =
+		(s_render_model_tag_view *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 	bool result = true;
 
 	if (mode != _predicted_resources_without_bitmaps)
@@ -636,7 +560,7 @@ bool render_model_request_geometry(long tag_index, short mode)
 
 		for (section_index = 0; section_index < definition->section_count; section_index++)
 		{
-			s_render_model_section_block_view *section = &definition->sections[section_index];
+			s_model_section_record *section = &definition->sections[section_index];
 			bool loaded = geometry_block_touch_or_request(&section->block);
 
 			result = result && loaded;
@@ -644,16 +568,17 @@ bool render_model_request_geometry(long tag_index, short mode)
 	}
 	else
 	{
-		long group_index;
+		long region_index;
 
-		for (group_index = 0; group_index < definition->group_count; group_index++)
+		for (region_index = 0; region_index < definition->region_count; region_index++)
 		{
-			s_render_model_region_sections_view *group = &definition->groups[group_index];
-			long part_index;
+			s_render_model_region_sections *region = &definition->regions[region_index];
+			long permutation_index;
 
-			for (part_index = 0; part_index < group->part_count; part_index++)
+			for (permutation_index = 0; permutation_index < region->permutation_count; permutation_index++)
 			{
-				s_render_model_section_block_view *section = &definition->sections[group->parts[part_index].section_index];
+				s_model_section_record *section =
+					&definition->sections[region->permutations[permutation_index].section_indices[0]];
 				bool loaded = geometry_block_touch_or_request(&section->block);
 
 				result = result && loaded;
@@ -663,7 +588,7 @@ bool render_model_request_geometry(long tag_index, short mode)
 	return result;
 }
 
-/* A request flag that the sound cache does not know. */
+// This bit sets none of the cache's load, wait or lock flags.
 enum { k_sound_chunk_touch_only = 0x8 };
 
 // Checks whether the first chunk of every sound permutation is loaded. The call only touches the chunks in the
@@ -671,21 +596,23 @@ enum { k_sound_chunk_touch_only = 0x8 };
 // @retail 0x16ea60
 bool sound_request_first_chunks(long sound_index)
 {
-	s_sound_definition *sound = (s_sound_definition *)g_tag_instances[sound_index & 0xffff].bytes;
+	s_sound_definition *sound = (s_sound_definition *)g_tag_instances[sound_index & k_tag_index_mask].bytes;
 	bool result = true;
 	long pitch_range_index = 0;
 	long pitch_range_count = sound->pitch_range_count;
 
 	for (; pitch_range_index < pitch_range_count; pitch_range_index++)
 	{
-		s_sound_pitch_range *permutation_set = &g_sound_globals_definition->pitch_ranges[sound->pitch_range_base + pitch_range_index];
-		long permutation_count = permutation_set->permutation_count;
+		s_sound_pitch_range *range =
+			&g_sound_globals_definition->pitch_ranges[sound->pitch_range_base + pitch_range_index];
+		long permutation_count = range->permutation_count;
 		long permutation_index;
 
 		for (permutation_index = 0; permutation_index < permutation_count; permutation_index++)
 		{
 			s_sound_globals *tables = g_sound_globals_definition;
-			s_sound_chunk *chunk = &tables->chunks[tables->permutations[permutation_set->first_permutation + permutation_index].first_chunk];
+			s_sound_chunk *chunk =
+				&tables->chunks[tables->permutations[range->first_permutation + permutation_index].first_chunk];
 			dword flags = sound_cache_chunk_acquire_page(sound_index, chunk, k_sound_chunk_touch_only);
 
 			result = result && (flags & _sound_cache_in_memory_flag);
@@ -694,7 +621,8 @@ bool sound_request_first_chunks(long sound_index)
 	return result;
 }
 
-enum { k_saved_cluster_count = 5 };
+// Slot zero holds the structure index. The other slots hold one cluster per local camera.
+enum { k_saved_cluster_count = 1 + k_local_player_limit };
 
 // Resets the camera of every local player and forgets their clusters when a map starts.
 // @retail 0x16f0e0
@@ -703,7 +631,7 @@ void camera_observer_cameras_reset_all(void)
 	long i;
 
 	g_camera_observer_was_reset = true;
-	for (i = 0; i < MAXIMUM_PLAYERS_PER_MACHINE; i++)
+	for (i = 0; i < k_local_player_limit; i++)
 	{
 		camera_observer_reset(&g_camera_observer_cameras[i]);
 	}
@@ -716,7 +644,8 @@ void camera_observer_cameras_reset_all(void)
 // Reports the part that a strip index belongs to and the offset within it. A miss sets the part to NONE and leaves
 // offset alone. zero always gets 0.
 // @retail 0x16e1b0
-void geometry_part_list_find_index(long strip_index, s_geometry_part_list const *list, long *zero, long *range_index, long *offset)
+void geometry_part_list_find_index(long strip_index, s_geometry_part_list const *list,
+	long *zero, long *range_index, long *offset)
 {
 	long i;
 
@@ -755,30 +684,15 @@ enum e_predicted_resource_type
 	_predicted_resource_lightmap_instance_bitmap
 };
 
-/* Each predicted resource takes eight bytes in the tag. */
 struct s_predicted_resource
 {
 	short type;                     /* an e_predicted_resource_type */
 	short index;
 	long tag_index;
 };
+CHECK_SIZE(s_predicted_resource, 8);
 
-/* Structure clusters occupy 0xb0 bytes each. */
-struct s_structure_cluster_geometry_view
-{
-	byte unknown00[0x28];
-	s_geometry_block_info block;
-	byte unknown4c[0xb0 - 0x28 - sizeof(s_geometry_block_info)];
-};
-
-struct s_structure_bsp_geometry_view
-{
-	byte unknown00[0xa0];
-	s_structure_cluster_geometry_view *clusters;
-};
-
-// Asks for the listed resources, as an e_predicted_resource_mode says. Ordinary textures do not affect the result.
-// All other requested resources must be ready.
+// Ordinary textures can finish loading later. Check readiness for every other requested resource.
 // @retail 0x16e5e0
 bool predicted_resources_request(s_predicted_resource_block const *block, short mode)
 {
@@ -792,32 +706,39 @@ bool predicted_resources_request(s_predicted_resource_block const *block, short 
 
 		switch (resource->type)
 		{
+		// Leave the bitmap lookup inline here. Lightmap requests use bitmap_group_bitmap.
+		// A texture can be predicted, requested immediately or skipped altogether.
 		case _predicted_resource_bitmap:
 			if (mode != _predicted_resources_without_bitmaps)
 			{
 				if (mode == _predicted_resources_textures_only_predicted)
 				{
-					s_bitmap_tag_bitmaps_view *group = (s_bitmap_tag_bitmaps_view *)g_tag_instances[resource->tag_index & 0xffff].bytes;
+					s_bitmap_tag *group =
+						(s_bitmap_tag *)g_tag_instances[resource->tag_index & k_tag_index_mask].bytes;
 
-					bitmap_predict_texture((s_bitmap_data *)(group->bitmaps + resource->index * k_bitmap_data_size));
+					bitmap_predict_texture((s_bitmap_data *)&group->bitmaps[resource->index]);
 				}
 				else
 				{
-					s_bitmap_tag_bitmaps_view *group = (s_bitmap_tag_bitmaps_view *)g_tag_instances[resource->tag_index & 0xffff].bytes;
+					s_bitmap_tag *group =
+						(s_bitmap_tag *)g_tag_instances[resource->tag_index & k_tag_index_mask].bytes;
 
-					texture_cache_bitmap_request((s_bitmap_data *)(group->bitmaps + resource->index * k_bitmap_data_size));
+					texture_cache_bitmap_request((s_bitmap_data *)&group->bitmaps[resource->index]);
 				}
 			}
 			break;
+
+		// Check the first sound chunks and the geometry needed to draw the level.
 		case _predicted_resource_sound:
 			loaded = sound_request_first_chunks(resource->tag_index);
 			break;
 		case _predicted_resource_structure_cluster:
 			{
-				s_structure_bsp_geometry_view *bsp = (s_structure_bsp_geometry_view *)g_tag_instances[resource->tag_index & 0xffff].bytes;
-				s_structure_cluster_geometry_view *cluster = &bsp->clusters[resource->index];
+				s_structure_bsp_tag *bsp =
+					(s_structure_bsp_tag *)g_tag_instances[resource->tag_index & k_tag_index_mask].bytes;
+				s_level_cluster *cluster = &bsp->clusters[resource->index];
 
-				loaded = geometry_block_touch_or_request(&cluster->block);
+				loaded = geometry_block_touch_or_request(&cluster->section.block);
 			}
 			break;
 		case _predicted_resource_structure_instance:
@@ -826,6 +747,8 @@ bool predicted_resources_request(s_predicted_resource_block const *block, short 
 				loaded = structure_bsp_request_instance_geometry(resource->tag_index, resource->index);
 			}
 			break;
+
+		// Vertex lighting is needed even when the caller skips lightmap bitmaps.
 		case _predicted_resource_lightmap_cluster_bitmap:
 			if (mode != _predicted_resources_without_bitmaps)
 			{
@@ -844,6 +767,8 @@ bool predicted_resources_request(s_predicted_resource_block const *block, short 
 		case _predicted_resource_lightmap_instance_colors:
 			loaded = lightmap_request_instance_colors(resource->index);
 			break;
+
+		// Let the model choose its sections for this prediction mode.
 		case _predicted_resource_render_model:
 			loaded = render_model_request_geometry(resource->tag_index, mode);
 			break;
@@ -859,13 +784,15 @@ struct s_structure_bsp_resources_view
 	long cluster_count;
 	s_level_cluster *clusters;
 	byte unknown0a4[0x138 - 0xa4];
-	long section_count;
-	s_instance_geometry_definition_view *sections;
+	long instance_definition_count;
+	s_structure_instance_definition *instance_definitions;
 };
+CHECK_OFFSET(s_structure_bsp_resources_view, instance_definition_count, 0x138);
+CHECK_OFFSET(s_structure_bsp_resources_view, instance_definitions, offsetof(s_structure_bsp_tag, instance_definitions));
 
 // Asks for the resources of a cluster or the geometry of an instance definition of the current structure.
 // @retail 0x16e510
-void structure_bsp_request_resources(short bsp_index, long index, bool sections)
+void structure_bsp_request_resources(short bsp_index, long index, bool request_instance_definition)
 {
 	if (bsp_index == g_scenario_loaded_structure)
 	{
@@ -873,99 +800,41 @@ void structure_bsp_request_resources(short bsp_index, long index, bool sections)
 
 		if (index == NONE)
 		{
+			// NONE requests neither a cluster nor an instance definition.
 		}
-		else if (!sections)
+		else if (!request_instance_definition)
 		{
 			if (PIN(index, 0, bsp->cluster_count - 1) == index)
 			{
-				predicted_resources_request(&bsp->clusters[index].predicted_resources, _predicted_resources_without_instances);
+				predicted_resources_request(&bsp->clusters[index].predicted_resources,
+					_predicted_resources_without_instances);
 			}
 		}
 		else
 		{
-			if (PIN(index, 0, bsp->section_count - 1) == index)
+			if (PIN(index, 0, bsp->instance_definition_count - 1) == index)
 			{
-				s_instance_geometry_definition_view *section = &bsp->sections[index];
+				s_structure_instance_definition *definition = &bsp->instance_definitions[index];
 
-				geometry_block_touch_or_request(&section->block);
+				geometry_block_touch_or_request(&definition->section.block);
 			}
 		}
 	}
 }
 
-/* Each model section occupies 0x5c bytes. The 0x20-byte materials point to shaders that list
-   the bitmaps to predict. */
-struct s_requested_model_section
-{
-	byte unknown00[0x38];
-	s_geometry_block_info block;
-	byte unknown_pad[0x5c - 0x38 - sizeof(s_geometry_block_info)];
-};
-
-struct s_render_model_material_view
-{
-	byte unknown00[0xc];
-	long shader_tag_index;
-	byte unknown10[0x20 - 0x10];
-};
-
-struct s_render_model_extra_geometry
-{
-	byte unknown00[0x34];
-	s_geometry_block_info block;
-};
-
-struct s_render_model_resources_view
-{
-	byte unknown00[0x24];
-	long section_count;
-	s_requested_model_section *sections;
-	byte unknown2c[0x60 - 0x2c];
-	long material_count;
-	s_render_model_material_view *materials;
-	byte unknown68[0x74 - 0x68];
-	long extra_count;
-	s_render_model_extra_geometry *extras;
-};
-
-/* Each shader bitmap reference occupies 12 bytes. */
-struct s_shader_bitmap_reference_view
-{
-	long bitmap_tag_index;
-	byte unknown04[8];
-};
-
-struct s_shader_bitmap_list_view
-{
-	byte unknown00[4];
-	long count;
-	s_shader_bitmap_reference_view *references;
-};
-
-struct s_shader_bitmaps_view
-{
-	byte unknown00[0x24];
-	s_shader_bitmap_list_view *bitmaps;
-};
-
-struct s_bitmap_tag_request_view
-{
-	byte unknown00[0x44];
-	long bitmap_count;
-	s_bitmap_predict_view *bitmaps;
-};
-
 long g_render_model_last_requested_tag = NONE;
 
 // A section index of NONE requests all sections. Consecutive requests for the same model skip
-// the shader bitmap predictions and the extra geometry block.
+// the shader bitmaps and light transfer data.
 // @retail 0x16e330
 void render_model_request_resources(long tag_index, long section_index)
 {
 	if (tag_index != NONE)
 	{
-		s_render_model_resources_view *definition = (s_render_model_resources_view *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_render_model_tag_view *definition =
+			(s_render_model_tag_view *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 
+		// Request the geometry even if the previous call used this same model.
 		if (section_index == NONE)
 		{
 			long i;
@@ -980,6 +849,7 @@ void render_model_request_resources(long tag_index, long section_index)
 			geometry_block_touch_or_request(&definition->sections[section_index].block);
 		}
 
+		// A shader slot can refer to a sequence, so predict every image in its bitmap tag.
 		if (g_render_model_last_requested_tag != tag_index)
 		{
 			long material_index;
@@ -987,62 +857,60 @@ void render_model_request_resources(long tag_index, long section_index)
 			g_render_model_last_requested_tag = tag_index;
 			for (material_index = 0; material_index < definition->material_count; material_index++)
 			{
-				s_render_model_material_view *material = &definition->materials[material_index];
+				s_material_shader_reference *material = &definition->materials[material_index];
 
 				if (material->shader_tag_index != NONE)
 				{
-					s_shader_bitmaps_view *shader = (s_shader_bitmaps_view *)g_tag_instances[material->shader_tag_index & 0xffff].bytes;
-					s_shader_bitmap_list_view *bitmaps = shader->bitmaps;
+					s_material_shader *shader =
+						(s_material_shader *)g_tag_instances[material->shader_tag_index & k_tag_index_mask].bytes;
+					s_material_shader_data *slots = shader->data;
 					long reference_index;
 
-					for (reference_index = 0; reference_index < bitmaps->count; reference_index++)
+					for (reference_index = 0; reference_index < slots->bitmap_count; reference_index++)
 					{
-						s_shader_bitmap_reference_view *reference = &bitmaps->references[reference_index];
+						s_material_bitmap *reference = &slots->bitmaps[reference_index];
 
 						if (reference->bitmap_tag_index != NONE)
 						{
-							s_bitmap_tag_request_view *group =
-								(s_bitmap_tag_request_view *)g_tag_instances[reference->bitmap_tag_index & 0xffff].bytes;
+							s_bitmap_tag *group =
+								(s_bitmap_tag *)g_tag_instances[reference->bitmap_tag_index & k_tag_index_mask].bytes;
 							long bitmap_index;
 
 							for (bitmap_index = 0; bitmap_index < group->bitmap_count; bitmap_index++)
 							{
-								s_bitmap_predict_view *bitmap = &group->bitmaps[bitmap_index];
+								s_bitmap_predict_view *bitmap =
+									(s_bitmap_predict_view *)&group->bitmaps[bitmap_index];
 
 								if (bitmap)
 								{
-									bitmap_predict_inline(bitmap, 0xe);
+									bitmap_predict_inline(bitmap, k_bitmap_fetch_load_flag |
+										k_bitmap_fetch_full_size_flag | k_bitmap_fetch_raised_priority_flag);
 								}
 							}
 						}
 					}
 				}
 			}
-			if (definition->extra_count > 0)
+
+			// Only the first light transfer block is requested.
+			if (definition->light_transfer_count > 0)
 			{
-				geometry_block_touch_or_request(&definition->extras->block);
+				geometry_block_touch_or_request(&definition->light_transfer->block);
 			}
 		}
 	}
 }
 
-/* Each bitmap tag reference occupies eight bytes. */
-struct s_bitmap_tag_reference
-{
-	dword group_tag;
-	long bitmap_tag_index;
-};
-
 /* The lookup uses only the low 16 bits of the index and ignores the tag group. */
 static inline void *bitmap_request_get_tag(dword group_tag, long tag_index)
 {
-	return g_tag_instances[tag_index & 0xffff].bytes;
+	return g_tag_instances[tag_index & k_tag_index_mask].bytes;
 }
 
 struct s_bitmap_tag_reference_list
 {
 	long count;
-	s_bitmap_tag_reference *entries;
+	s_tag_reference *entries;
 };
 
 // Asks for the textures of every bitmap named in a list of tag references.
@@ -1053,38 +921,29 @@ void bitmap_references_request_textures(s_bitmap_tag_reference_list const *block
 
 	for (i = 0; i < block->count; i++)
 	{
-		s_bitmap_tag_reference const *entry = &block->entries[i];
+		s_tag_reference const *entry = &block->entries[i];
 
-		if (entry->bitmap_tag_index != NONE)
+		if (entry->tag_index != NONE)
 		{
-			s_bitmap_tag_request_view *group = (s_bitmap_tag_request_view *)bitmap_request_get_tag(entry->group_tag, entry->bitmap_tag_index);
+			s_bitmap_tag *group = (s_bitmap_tag *)bitmap_request_get_tag(entry->group_tag, entry->tag_index);
 			long bitmap_index;
 
 			for (bitmap_index = 0; bitmap_index < group->bitmap_count; bitmap_index++)
 			{
-				bitmap_predict_inline(&group->bitmaps[bitmap_index], 2);
+				bitmap_predict_inline((s_bitmap_predict_view *)&group->bitmaps[bitmap_index], k_bitmap_fetch_load_flag);
 			}
 		}
 	}
 }
 
-struct s_camera_observer_command_view
-{
-	byte unknown000[4];
-	s_observer_command *command;
-	byte unknown008[0xb4 - 0x8];
-	bool is_awaiting_command;
-	bool has_received_command;
-	byte unknown0b6[0x358 - 0xb6];
-};
-
+// Camera modes submit commands through this out-of-line call.
 __declspec(noinline) void camera_observer_submit_command(long user_index, s_observer_command *command);
 
 // Validates the next camera command and clears the blend times on the first command.
 // @retail 0x16f190
 void camera_observer_submit_command(long user_index, s_observer_command *command)
 {
-	s_camera_observer_command_view *observer = &((s_camera_observer_command_view *)g_camera_observer_cameras)[user_index];
+	s_camera_observer *observer = &((s_camera_observer *)g_camera_observer_cameras)[user_index];
 
 	camera_command_make_valid(command);
 	observer->command = command;
@@ -1094,70 +953,59 @@ void camera_observer_submit_command(long user_index, s_observer_command *command
 		observer->has_received_command = true;
 		command->timer = 0.0f;
 		observer->command->flags |= k_camera_command_cuts_flag;
-		memset(&observer->command->channel_timers, 0, 2 * sizeof(vector3f));
+		memset(&observer->command->channel_timers, 0, sizeof(observer->command->channel_timers));
 	}
 }
 
-/* The structure stores one 0xc8-byte collision record per instance definition. */
-struct s_instance_collision_shape_view
-{
-	byte unknown00[0x70];
-	byte shape_source[0x98 - 0x70];
-	long count;
-	byte unknown9c[0xb4 - 0x9c];
-	long shape_storage;
-	byte unknownb8[0xc8 - 0xb8];
-};
-
-struct s_structure_collision_shapes_view
-{
-	byte unknown000[0x138];
-	long entry_count;
-	s_instance_collision_shape_view *entries;
-};
-
-// Builds collision shapes for instance definitions with a positive collision count.
+// Builds collision shapes for instance definitions that have collision surfaces.
 // @retail 0x16e2c0
 void structure_bsp_build_instance_shapes(long tag_index)
 {
-	s_structure_collision_shapes_view *definition = (s_structure_collision_shapes_view *)g_tag_instances[tag_index & 0xffff].bytes;
+	s_structure_bsp_resources_view *definition =
+		(s_structure_bsp_resources_view *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 	long i;
 
-	for (i = 0; i < definition->entry_count; i++)
+	for (i = 0; i < definition->instance_definition_count; i++)
 	{
-		s_instance_collision_shape_view *entry = &definition->entries[i];
+		s_structure_instance_definition *instance = &definition->instance_definitions[i];
 
-		if (entry->count > 0)
+		if (instance->bsp.surface_count > 0)
 		{
-			collision_bsp_construct_shapes(entry->shape_storage, entry->shape_source);
+			collision_bsp_construct_shapes(instance->shape_storage, &instance->bsp);
 		}
 	}
 }
 
 real g_camera_observer_time_step;
 
+// The curve fitter walks the command velocity and timers as flat arrays.
+// Reaching them through the full command changes register allocation.
 struct s_camera_observer_curves
 {
 	byte unknown000[8];
 	dword flags;
 	byte unknown00c[0x4c - 0xc];
-	real velocity[3];
+	real command_velocity[3];
 	byte unknown058[0x9c - 0x58];
 	real times[k_camera_channel_count];
 	byte unknown0b4[2];
-	bool suppress_velocity;
+	bool is_following_object;
 	byte unknown0b7[0x180 - 0xb7];
-	real first_derivative[13];
-	real second_derivative[13];
-	real fifth[13];
-	real fourth[13];
-	real third[13];
-	real second[13];
-	real first[13];
-	real constant[13];
-	real delta[13];
+	real first_derivative[k_camera_curve_value_count];
+	real second_derivative[k_camera_curve_value_count];
+	real fifth[k_camera_curve_value_count];
+	real fourth[k_camera_curve_value_count];
+	real third[k_camera_curve_value_count];
+	real second[k_camera_curve_value_count];
+	real first[k_camera_curve_value_count];
+	real constant[k_camera_curve_value_count];
+	real delta[k_camera_curve_value_count];
 	byte unknown354[4];
 };
+CHECK_SIZE(s_camera_observer_curves, sizeof(s_camera_observer));
+CHECK_OFFSET(s_camera_observer_curves, command_velocity, 0x4c);
+CHECK_OFFSET(s_camera_observer_curves, times, 0x9c);
+CHECK_OFFSET(s_camera_observer_curves, delta, offsetof(s_camera_observer, delta));
 
 // Fits a fifth-degree curve to each camera channel with more than one time step left to blend.
 // @retail 0x16ff10
@@ -1174,11 +1022,14 @@ void camera_observer_fit_curves(long user_index)
 	real *first = state->first;
 	real *constant = state->constant;
 	real *time = state->times;
-	camera_command_make_valid((s_observer_command *)((byte *)state + offsetof(s_camera_observer, view)));
+
+	// Each channel has one timer for all its components.
+	camera_command_make_valid((s_observer_command *)((byte *)state + offsetof(s_camera_observer, target)));
 	for (short group = 0; group < k_camera_channel_count; ++time, ++group)
 	{
 		if ((state->flags & k_camera_command_sets_view_flag) && *time > g_camera_observer_time_step)
 		{
+			// Fit the remaining displacement and its first two derivatives.
 			real inverse = 1.0f / *time;
 			real inverse2 = inverse * inverse;
 			real inverse3 = inverse2 * inverse;
@@ -1186,22 +1037,27 @@ void camera_observer_fit_curves(long user_index)
 			real inverse5 = inverse4 * inverse;
 			for (short i = 0; i < g_camera_observer_curve_stride_table[group]; ++i)
 			{
-				fifth[i] = acceleration[i] * inverse3 * 0.5f - ((real)(delta[i] * inverse5 * 6.0f) + (real)(velocity[i] * inverse4 * 3.0f));
+				fifth[i] = acceleration[i] * inverse3 * 0.5f -
+					((real)(delta[i] * inverse5 * 6.0f) + (real)(velocity[i] * inverse4 * 3.0f));
 				fourth[i] = delta[i] * inverse4 * 15.0f + velocity[i] * inverse3 * 7.0f - acceleration[i] * inverse2;
 				third[i] = acceleration[i] * inverse * 0.5f - (delta[i] * inverse3 * 10.0f + velocity[i] * inverse2 * 4.0f);
 				second[i] = 0.0f;
 				first[i] = 0.0f;
 				constant[i] = delta[i];
-				if (!group && !state->suppress_velocity)
+
+				// Only a world-space position takes the velocity supplied by the camera.
+				if (group == _camera_channel_position && !state->is_following_object)
 				{
-					real value = state->velocity[i];
-					fifth[i] -= value * inverse4 * 3.0f;
-					fourth[i] += value * inverse3 * 8.0f;
-					third[i] -= value * inverse2 * 6.0f;
-					first[i] += value;
+					real target_velocity = state->command_velocity[i];
+					fifth[i] -= target_velocity * inverse4 * 3.0f;
+					fourth[i] += target_velocity * inverse3 * 8.0f;
+					third[i] -= target_velocity * inverse2 * 6.0f;
+					first[i] += target_velocity;
 				}
 			}
 		}
+
+		// Skipped channels still occupy their places in each row.
 		long count = g_camera_observer_curve_stride_table[group];
 		fifth += count;
 		fourth += count;
@@ -1218,8 +1074,7 @@ void camera_observer_fit_curves(long user_index)
 
 real g_camera_observer_time_scale = 1.0f;
 
-void __stdcall camera_observer_accept_command(long user_index);
-
+// These in-place transforms keep the original order of the products in the camera blend.
 PRIVATE inline void camera_observer_transform_vector(transform4x3f const *matrix, vector3f *vector)
 {
 	real x = vector->i;
@@ -1252,28 +1107,28 @@ PRIVATE inline void camera_observer_transform_point(transform4x3f const *matrix,
 	point->z = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x + matrix->position.z;
 }
 
-/* The rows of blended numbers in an s_camera_observer_curves, reached from the start of the camera. The first three
-   numbers are the position, and from the tenth on come the two directions. */
-#define OBSERVER_CURVE_POSITION(state, row) \
-	((vector3f *)((state) + offsetof(s_camera_observer_curves, row)))
-#define OBSERVER_CURVE_FORWARD(state, row) \
-	((vector3f *)((state) + (offsetof(s_camera_observer_curves, row) + 10 * sizeof(real))))
+// Keep byte addressing here. Direct member access changes the code for these camera updates.
+#define OBSERVER_ADDRESS(field) (observer + offsetof(s_camera_observer, field))
+#define OBSERVER_FIELD(type, field) (*(type *)OBSERVER_ADDRESS(field))
+#define OBSERVER_ROTATION(row) \
+	((vector3f *)(observer + (offsetof(s_camera_observer, row) + k_camera_curve_rotation * sizeof(real))))
 
 #define k_maximum_carried_blend_seconds 2.0f
 
-// Updates six blend times, carrying over at most k_maximum_carried_blend_seconds from an earlier blend.
-// When the camera changes which object it follows, it converts the saved motion to the new frame.
+// Carry unused blend time into the next command and keep the camera moving smoothly
+// when it starts or stops following an object, or switches to a different one.
 // @retail 0x16f570
 void __stdcall camera_observer_accept_command(long user_index)
 {
-	byte *state = (byte *)&g_camera_observer_cameras[user_index];
-	s_observer_command *command = *(s_observer_command **)(state + offsetof(s_camera_observer, command));
-	real *durations = (real *)((byte *)command + offsetof(s_observer_command, channel_timers));
-	real *times = (real *)(state + offsetof(s_camera_observer_curves, times));
-	byte *flags = (byte *)command + offsetof(s_observer_command, channel_flags);
+	byte *observer = (byte *)&g_camera_observer_cameras[user_index];
+	s_observer_command *command = OBSERVER_FIELD(s_observer_command *, command);
+	real *durations = command->channel_timers;
+	real *times = (real *)OBSERVER_ADDRESS(target.channel_timers);
+	byte *flags = command->channel_flags;
 	camera_command_make_valid(command);
-	if ((*(s_observer_command **)(state + offsetof(s_camera_observer, command)))->flags & k_camera_command_sets_view_flag)
+	if (OBSERVER_FIELD(s_observer_command *, command)->flags & k_camera_command_sets_view_flag)
 	{
+		// Each channel can override the common timer. A cut discards any time left over.
 		for (long remaining = k_camera_channel_count; remaining; --remaining, ++durations, ++times, ++flags)
 		{
 			if (*flags & k_camera_channel_has_own_timer_flag)
@@ -1283,67 +1138,70 @@ void __stdcall camera_observer_accept_command(long user_index)
 			}
 			else
 			{
-				command = *(s_observer_command **)(state + offsetof(s_camera_observer, command));
+				command = OBSERVER_FIELD(s_observer_command *, command);
 				if (*times > command->timer && !(command->flags & k_camera_command_cuts_flag))
 					*durations = *times > k_maximum_carried_blend_seconds ? k_maximum_carried_blend_seconds : *times;
 				else
 					*durations = command->timer;
 			}
 		}
-		bool previous = *(bool *)(state + offsetof(s_camera_observer, is_following_object));
-		if (previous || ((*(s_observer_command **)(state + offsetof(s_camera_observer,
-			command)))->flags & k_camera_command_uses_object_matrix_flag))
+
+		// A change of reference frame affects both the view and its motion.
+		bool was_following_object = OBSERVER_FIELD(bool, is_following_object);
+		if (was_following_object ||
+			(OBSERVER_FIELD(s_observer_command *, command)->flags & k_camera_command_uses_object_matrix_flag))
 		{
-			command = *(s_observer_command **)(state + offsetof(s_camera_observer, command));
-			if ((char)((command->flags >> _camera_command_uses_object_matrix_bit) & 1) != previous ||
-				*(long *)((byte *)command + offsetof(s_observer_command, object_index)) !=
-					*(long *)(state + (offsetof(s_camera_observer, view) + offsetof(s_observer_command, object_index))))
+			command = OBSERVER_FIELD(s_observer_command *, command);
+			if ((char)((command->flags >> _camera_command_uses_object_matrix_bit) & 1) != was_following_object ||
+				command->object_index != OBSERVER_FIELD(long, target.object_index))
 			{
+				// Map the old coordinates into the new object's space, or back into world space.
 				transform4x3f matrix;
-				if (*(byte volatile *)command & k_camera_command_uses_object_matrix_flag)
-					matrix4x3_invert((transform4x3f *)((byte *)command + offsetof(s_observer_command, object_matrix)), &matrix);
+				// Preserve the separate low-byte read of the command flags.
+				if (*(byte volatile *)&command->flags & k_camera_command_uses_object_matrix_flag)
+					matrix4x3_invert(&command->object_matrix, &matrix);
 				else
 					matrix = *g_real_math_identity_matrix4x3;
-				if (previous)
-					matrix4x3_concatenate(&matrix, (transform4x3f *)(state + offsetof(s_camera_observer,
-						object_matrix)), &matrix);
-				camera_observer_transform_point(&matrix, (point3f *)(state + offsetof(s_camera_observer, position)));
-				camera_observer_transform_vector(&matrix, (vector3f *)(state + offsetof(s_camera_observer, forward)));
-				camera_observer_transform_vector(&matrix, (vector3f *)(state + offsetof(s_camera_observer, up)));
-				camera_observer_transform_vector(&matrix, OBSERVER_CURVE_POSITION(state, first_derivative));
-				camera_observer_transform_vector(&matrix, OBSERVER_CURVE_FORWARD(state, first_derivative));
-				camera_observer_transform_vector(&matrix, OBSERVER_CURVE_POSITION(state, second_derivative));
-				camera_observer_transform_vector(&matrix, OBSERVER_CURVE_FORWARD(state, second_derivative));
-				camera_observer_transform_vector(&matrix, OBSERVER_CURVE_POSITION(state, delta));
-				camera_observer_transform_vector(&matrix, OBSERVER_CURVE_FORWARD(state, delta));
+				if (was_following_object)
+					matrix4x3_concatenate(&matrix, (transform4x3f *)OBSERVER_ADDRESS(object_matrix), &matrix);
+
+				// Only the position moves with the origin. The axes and curve vectors just turn and scale.
+				camera_observer_transform_point(&matrix, (point3f *)OBSERVER_ADDRESS(position));
+				camera_observer_transform_vector(&matrix, (vector3f *)OBSERVER_ADDRESS(forward));
+				camera_observer_transform_vector(&matrix, (vector3f *)OBSERVER_ADDRESS(up));
+				camera_observer_transform_vector(&matrix, (vector3f *)OBSERVER_ADDRESS(first_derivative));
+				camera_observer_transform_vector(&matrix, OBSERVER_ROTATION(first_derivative));
+				camera_observer_transform_vector(&matrix, (vector3f *)OBSERVER_ADDRESS(second_derivative));
+				camera_observer_transform_vector(&matrix, OBSERVER_ROTATION(second_derivative));
+				camera_observer_transform_vector(&matrix, (vector3f *)OBSERVER_ADDRESS(delta));
+				camera_observer_transform_vector(&matrix, OBSERVER_ROTATION(delta));
 			}
-			command = *(s_observer_command **)(state + offsetof(s_camera_observer, command));
-			*(bool *)(state + offsetof(s_camera_observer,
-				is_following_object)) = (bool)((command->flags >> _camera_command_uses_object_matrix_bit) & 1);
-			if (*(bool *)(state + offsetof(s_camera_observer, is_following_object)))
-				*(transform4x3f *)(state + offsetof(s_camera_observer,
-					object_matrix)) = *(transform4x3f *)((byte *)command + offsetof(s_observer_command, object_matrix));
+			command = OBSERVER_FIELD(s_observer_command *, command);
+			OBSERVER_FIELD(bool, is_following_object) =
+				(bool)((command->flags >> _camera_command_uses_object_matrix_bit) & 1);
+			if (OBSERVER_FIELD(bool, is_following_object))
+				OBSERVER_FIELD(transform4x3f, object_matrix) = command->object_matrix;
 		}
-		memcpy(state + offsetof(s_camera_observer, view), *(s_observer_command **)(state + offsetof(s_camera_observer,
-			command)), sizeof(s_camera_command_defaults_view));
+
+		// The observer counts down the timers in its own copy.
+		memcpy(OBSERVER_ADDRESS(target), OBSERVER_FIELD(s_observer_command *, command),
+			sizeof(s_camera_command_defaults_view));
 	}
 }
-
-void camera_observer_advance(long user_index);
 
 // Blends a local camera towards its command by one time step and counts down the blend times.
 // A command that holds the camera skips this and leaves the timers unchanged.
 // @retail 0x16fe90
 void camera_observer_advance(long user_index)
 {
-	s_camera_observer_command_view *observers = (s_camera_observer_command_view *)g_camera_observer_cameras;
-	byte *state = (byte *)&observers[user_index];
-	real *time = (real *)(state + offsetof(s_camera_observer_curves, times));
+	s_camera_observer *observers = (s_camera_observer *)g_camera_observer_cameras;
+	byte *observer = (byte *)&observers[user_index];
+	real *time = (real *)OBSERVER_ADDRESS(target.channel_timers);
 	if (!(observers[user_index].command->flags & k_camera_command_holds_blend_flag))
 	{
-		camera_observer_get_state_difference((real *)(state + offsetof(s_camera_observer, position)),
-			(real *)(state + (offsetof(s_camera_observer, view) + sizeof(dword))),
-				(real *)(state + offsetof(s_camera_observer_curves, delta)));
+		// Each run of channels starts at position and ends with the two axes.
+		camera_observer_get_state_difference((real *)OBSERVER_ADDRESS(position),
+			(real *)OBSERVER_ADDRESS(target.position), (real *)OBSERVER_ADDRESS(delta));
 		camera_observer_fit_curves(user_index);
 		camera_observer_step_acceleration(user_index);
 		camera_observer_step_velocity(user_index);
@@ -1351,25 +1209,16 @@ void camera_observer_advance(long user_index)
 		long remaining = k_camera_channel_count;
 		do
 		{
-			real value = *time - g_camera_observer_time_step;
-			*time++ = value > 0.0f ? value : 0.0f;
-		} while (--remaining);
+			real seconds_left = *time - g_camera_observer_time_step;
+			*time++ = seconds_left > 0.0f ? seconds_left : 0.0f;
+		}
+		while (--remaining);
 	}
 }
 
 #define k_obstructed_camera_distance_fraction 0.9f
 
-/* A local user's first person state (s_first_person_user in first_person_users.cpp), as the camera reads it. The
-   weapon can have a node whose movement moves the view too. */
-struct s_first_person_adjustment_view
-{
-	dword flags;
-	byte unknown0004[0x2094 - 0x4];
-	long adjustment_node_index;
-	transform4x3f adjustment;
-};
-
-enum { _first_person_user_adjusted_flag = 0x4 };
+enum { k_first_person_user_adjusted_flag = 1 << _first_person_user_has_adjustment_bit };
 
 // Applies first-person motion and camera shake. Unless the command disables the obstruction test, the camera
 // travels only a part of the distance to a hit.
@@ -1377,19 +1226,22 @@ enum { _first_person_user_adjusted_flag = 0x4 };
 void camera_observer_apply_effects(long user_index)
 {
 	transform4x3f adjustment = *g_real_math_identity_matrix4x3;
-	byte *state = (byte *)g_camera_observer_cameras + user_index * (long)sizeof(s_camera_observer);
+	byte *observer = (byte *)g_camera_observer_cameras + user_index * (long)sizeof(s_camera_observer);
 
 	// What moves the view: the arms and the weapon in first person, and a shake.
 	if (user_index != NONE)
 	{
+		// In first person the weapon's adjustment node can move the camera.
 		if (camera_get_view_type(user_index) == _camera_view_first_person)
 		{
-			byte *user = (byte *)g_first_person_users + user_index * (long)sizeof(s_first_person_adjustment_view);
-			if (*(long *)(user + offsetof(s_first_person_adjustment_view, adjustment_node_index)) != NONE &&
-				(*user & _first_person_user_adjusted_flag))
-				matrix4x3_concatenate(&adjustment, (transform4x3f *)(user + offsetof(s_first_person_adjustment_view,
-					adjustment)), &adjustment);
+			byte *user = (byte *)g_first_person_users + user_index * (long)sizeof(s_first_person_user);
+			if (*(long *)(user + offsetof(s_first_person_user, adjustment_node_index)) != NONE &&
+				(*(user + offsetof(s_first_person_user, flags)) & k_first_person_user_adjusted_flag))
+				matrix4x3_concatenate(&adjustment,
+					(transform4x3f *)(user + offsetof(s_first_person_user, adjustment)), &adjustment);
 		}
+
+		// Skip camera shake while the game is paused.
 		s_game_time_globals *game_time = g_game_time_globals;
 		if (!game_time->active || !game_time->is_paused)
 		{
@@ -1398,6 +1250,7 @@ void camera_observer_apply_effects(long user_index)
 			case _camera_view_first_person:
 			case _camera_view_scripted:
 				{
+					// The function pointer preserves the calling convention for the motion callback.
 					void (__stdcall *const adjust_view)(long, transform4x3f *) = camera_effects_apply_motion;
 					adjust_view(user_index, &adjustment);
 				}
@@ -1407,22 +1260,25 @@ void camera_observer_apply_effects(long user_index)
 	}
 
 	// Move the camera by it. Directions that are no longer at right angles are put right.
-	vector3f forward = *((vector3f *)(state + offsetof(s_camera_observer, state.forward)));
-	point3f *original_position = (point3f *)(state + offsetof(s_camera_observer, state.position));
-	vector3f up = *((vector3f *)(state + offsetof(s_camera_observer, state.up)));
+	vector3f forward = OBSERVER_FIELD(vector3f, state.forward);
+	point3f *original_position = (point3f *)OBSERVER_ADDRESS(state.position);
+	vector3f up = OBSERVER_FIELD(vector3f, state.up);
 	transform4x3f matrix;
 	matrix.scale = 1.0f;
 	cross3f(&up, &forward, &matrix.left);
-	matrix.forward = *((vector3f *)(state + offsetof(s_camera_observer, state.forward)));
-	matrix.up = *((vector3f *)(state + offsetof(s_camera_observer, state.up)));
+	matrix.forward = OBSERVER_FIELD(vector3f, state.forward);
+	matrix.up = OBSERVER_FIELD(vector3f, state.up);
 	matrix.position = *original_position;
 	matrix4x3_concatenate(&matrix, &adjustment, &matrix);
 	forward = matrix.forward;
 	up = matrix.up;
 	point3f point = matrix.position;
+
+	// Try normalizing the axes before falling back to the default orientation.
 	if (!vectors_are_orthonormal(&forward, &up))
 	{
 		vector3f_normalize_or_default(&forward, g_real_math_forward3d);
+		// Both axes use forward as their fallback before the pair is checked again.
 		vector3f_normalize_or_default(&up, g_real_math_forward3d);
 		if (!vectors_are_orthonormal(&forward, &up))
 		{
@@ -1431,15 +1287,15 @@ void camera_observer_apply_effects(long user_index)
 		}
 	}
 
-	// Keep it out of walls, and outside fog out of the fog as well.
-	if (!(*(dword *)(state + offsetof(s_camera_observer, view)) & k_camera_command_ignores_walls_flag))
+	// Keep it out of walls. The narrower trace, for a camera inside fog, ignores the fog planes.
+	if (!(OBSERVER_FIELD(dword, target.flags) & k_camera_command_ignores_walls_flag))
 	{
 		s_location location;
 		location_find_for_position(&location, &point);
 		bool narrow = false;
 		if (location.cluster_index != NONE)
 		{
-			s_structure_fog_planes_view *geometry = (s_structure_fog_planes_view *)g_loaded_level_section;
+			s_structure_bsp_tag *geometry = g_loaded_level_section;
 			s_level_cluster *cluster = &geometry->clusters[location.cluster_index];
 			if (cluster->fog_reference != NONE)
 			{
@@ -1452,6 +1308,8 @@ void camera_observer_apply_effects(long user_index)
 				}
 			}
 		}
+
+		// Leave a small gap between the adjusted camera and any obstruction.
 		real fraction;
 		if (camera_trace_obstruction(original_position, &point, &fraction, narrow))
 		{
@@ -1462,29 +1320,25 @@ void camera_observer_apply_effects(long user_index)
 				original_position->z * (1.0f - amount) + point.z * amount);
 		}
 	}
-	*(point3f *)(state + offsetof(s_camera_observer, state.position)) = point;
-	*((vector3f *)(state + offsetof(s_camera_observer, state.forward))) = forward;
-	*((vector3f *)(state + offsetof(s_camera_observer, state.up))) = up;
+
+	// The adjusted view also determines which resources the camera will need.
+	OBSERVER_FIELD(point3f, state.position) = point;
+	OBSERVER_FIELD(vector3f, state.forward) = forward;
+	OBSERVER_FIELD(vector3f, state.up) = up;
 }
 
-struct s_observer_bsp_leaf
-{
-	short cluster_index;
-	byte unknown02[6];
-};
+#undef OBSERVER_ROTATION
+#undef OBSERVER_FIELD
+#undef OBSERVER_ADDRESS
 
-struct s_observer_bsp_leaves_view
-{
-	byte unknown00[0x30];
-	s_observer_bsp_leaf *leaves;
-};
+enum { k_structure_root_node = 0 };
 
 static inline bool local_user_exists(long user_index)
 {
 	return g_local_player_assignments->entries[user_index] != NONE;
 }
 
-/* Like location_find_for_position, this clears all three indices if no structure is loaded. */
+// Keep this lookup inline here. Entering a level part calls location_find_for_position out of line.
 static inline void camera_observer_find_location(s_location *location, point3f *point)
 {
 	if (g_scenario_loaded_structure == NONE)
@@ -1495,9 +1349,10 @@ static inline void camera_observer_find_location(s_location *location, point3f *
 	}
 	else
 	{
-		long leaf_index = bsp3d_find_leaf(g_structure_bsp3d, 0, point);
+		long leaf_index = bsp3d_find_leaf(g_structure_bsp3d, k_structure_root_node, point);
 		location->leaf_index = leaf_index;
-		location->cluster_index = leaf_index != NONE ? ((s_observer_bsp_leaves_view *)g_loaded_level_section)->leaves[leaf_index].cluster_index : NONE;
+		location->cluster_index = leaf_index != NONE ?
+			g_loaded_level_section->leaves[leaf_index].cluster_index : NONE;
 		location->bsp_index = g_scenario_loaded_structure;
 	}
 }
@@ -1506,12 +1361,12 @@ static inline void camera_observer_find_location(s_location *location, point3f *
    the first update after a reset predicts visible clusters. Later updates request the camera's
    cluster and potentially visible neighbors of clusters seen this frame. */
 // @retail 0x16f280
-void __stdcall camera_observer_update_all(real dt)
+void __stdcall camera_observer_update_all(real elapsed_seconds)
 {
 	long user_index;
 
-	g_camera_observer_time_step = g_camera_observer_time_scale * dt;
-	for (user_index = 0; user_index < MAXIMUM_PLAYERS_PER_MACHINE; user_index++)
+	g_camera_observer_time_step = g_camera_observer_time_scale * elapsed_seconds;
+	for (user_index = 0; user_index < k_local_player_limit; user_index++)
 	{
 		bool available = false;
 
@@ -1519,9 +1374,10 @@ void __stdcall camera_observer_update_all(real dt)
 			available = local_user_exists(user_index);
 		if (available)
 		{
-			s_camera_observer_command_view *observer = &((s_camera_observer_command_view *)g_camera_observer_cameras)[user_index];
+			s_camera_observer *observer = &((s_camera_observer *)g_camera_observer_cameras)[user_index];
 			short cluster_index;
 
+			// A zero time step still lets a new command change the view.
 			observer->is_awaiting_command = true;
 			camera_observer_accept_command(user_index);
 			if (g_camera_observer_time_step != 0.0f)
@@ -1530,9 +1386,10 @@ void __stdcall camera_observer_update_all(real dt)
 			}
 			camera_observer_build_view(user_index);
 			camera_observer_apply_effects(user_index);
-			s_location location;
 
-			camera_observer_find_location(&location, (point3f *)((byte *)observer + offsetof(s_camera_observer, state.position)));
+			// Predict from the position after camera effects and obstruction checks.
+			s_location location;
+			camera_observer_find_location(&location, &observer->state.position);
 			cluster_index = location.cluster_index;
 			if (!g_cutscene_globals || !g_cutscene_globals->is_playing)
 			{

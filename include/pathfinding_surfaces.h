@@ -53,7 +53,11 @@ CHECK_OFFSET(s_pathfinding_surface, vertical_mode, 0xa);
 struct s_pathfinding_edge
 {
 	word vertices[2];
-	byte flags_and_surface_index[4];
+	union
+	{
+		byte flags_and_surface_index[4];
+		word flags;
+	};
 	word next_edges[2];
 	union
 	{
@@ -65,6 +69,9 @@ struct s_pathfinding_edge
 		word nodes[2];
 	};
 };
+
+CHECK_SIZE(s_pathfinding_edge, 0x10);
+CHECK_OFFSET(s_pathfinding_edge, flags, 0x4);
 
 struct s_pathfinding_data
 {

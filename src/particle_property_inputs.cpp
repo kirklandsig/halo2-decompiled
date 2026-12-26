@@ -10,6 +10,11 @@
 
 // @flags /O2 /arch:SSE /Gr
 
+#define k_datum_index_mask 0xffff
+#define k_particle_seed_scale (1.f / 65535.f)
+#define k_particle_location_random_scale (1.f / 255.f)
+
+// Keep the inline declaration for the original compiler at both camera projections.
 inline vector3f *vector3f_normalize_in_place(vector3f *vector);
 
 // Both functions below wrap a number of turns to the range from 0 to 1.
@@ -30,8 +35,7 @@ PRIVATE __forceinline real particle_wrap_rotation(real const *rotation)
 	return wrapped_rotation;
 }
 
-// Returns an input (e_particle_input), or zero without the particle, system or location that it comes from. The
-// scales of the effect need a system.
+// Missing sources give zero. For an effect scale the caller must supply a system.
 PRIVATE __forceinline real particle_evaluate_input(long input_index, s_particle_system_datum *system_data,
 	s_particle_location_datum const *location_data, s_particle_datum const *particle_data)
 {
@@ -42,6 +46,7 @@ PRIVATE __forceinline real particle_evaluate_input(long input_index, s_particle_
 	s_particle_location_datum const *location = location_data;
 	switch (input_index)
 	{
+	// A particle remembers the system's age at birth and has four seeds of its own.
 	case _particle_input_age:
 		if (particle)
 			result = particle->normalized_age;
@@ -56,18 +61,21 @@ PRIVATE __forceinline real particle_evaluate_input(long input_index, s_particle_
 		{
 			long seed_index = input_index - _particle_input_random_0;
 			word seed = particle->random_seeds[seed_index];
-			result = seed * (1.f / 65535.f);
+			result = seed * k_particle_seed_scale;
 		}
 		break;
+	// The last pair of seeds follows the first pair in memory, but their input numbers are separate.
 	case _particle_input_random_2:
 	case _particle_input_random_3:
 		if (particle)
 		{
 			long seed_index = input_index - (_particle_input_random_2 - 2);
 			word seed = particle->random_seeds[seed_index];
-			result = seed * (1.f / 65535.f);
+			result = seed * k_particle_seed_scale;
 		}
 		break;
+
+	// These values are shared across particles at the location.
 	case _particle_input_system_age:
 		if (system)
 			result = system->normalized_age;
@@ -91,17 +99,19 @@ PRIVATE __forceinline real particle_evaluate_input(long input_index, s_particle_
 		{
 			s_game_time_globals *time_globals = g_game_time_globals;
 			long ticks = time_globals->game_time;
-			real rate = time_globals->seconds_per_tick;
-			result = (real)ticks * rate;
+			real seconds_per_tick = time_globals->seconds_per_tick;
+			result = (real)ticks * seconds_per_tick;
 		}
 		break;
+
+	// Only systems attached to an effect can inherit its scales.
 	case _particle_input_effect_scale_a:
 		{
 			long effect_index = system->effect_index;
 			if (effect_index != NONE)
 			{
 				s_effect_datum *effects = (s_effect_datum *)g_effects->data;
-				s_effect_datum *effect = &effects[effect_index & 0xffff];
+				s_effect_datum *effect = &effects[effect_index & k_datum_index_mask];
 				result = effect->scale_a;
 			}
 			else
@@ -114,18 +124,20 @@ PRIVATE __forceinline real particle_evaluate_input(long input_index, s_particle_
 			if (effect_index != NONE)
 			{
 				s_effect_datum *effects = (s_effect_datum *)g_effects->data;
-				s_effect_datum *effect = &effects[effect_index & 0xffff];
+				s_effect_datum *effect = &effects[effect_index & k_datum_index_mask];
 				result = effect->scale_b;
 			}
 			else
 				return 0.f;
 		}
 		break;
+
+	// Use the rotation directly or scale it by the viewing direction before wrapping it.
 	case _particle_input_rotation:
 		if (particle)
 			result = particle_wrap_rotation(&particle->rotation_phase);
 		break;
-	case _particle_input_rotation_along_view: // the rotation, scaled by the cosine between the view and the particle
+	case _particle_input_rotation_along_view:
 		if (particle && location)
 		{
 			vector3f view_direction;
@@ -137,7 +149,7 @@ PRIVATE __forceinline real particle_evaluate_input(long input_index, s_particle_
 			result = particle_wrap_view_phase(dot3f(&view_direction, &g_frame_storage.camera.forward) * particle->rotation_phase);
 		}
 		break;
-	case _particle_input_rotation_across_view: // the same with the camera's left axis
+	case _particle_input_rotation_across_view:
 		if (particle && location)
 		{
 			vector3f view_direction;
@@ -148,12 +160,14 @@ PRIVATE __forceinline real particle_evaluate_input(long input_index, s_particle_
 			view_direction.k = position->z - g_frame_storage.camera.position.z;
 			cross3f(&g_frame_storage.camera.up, &g_frame_storage.camera.forward, &camera_left);
 			vector3f_normalize_in_place(&view_direction);
-			result = particle_wrap_view_phase((camera_left.k * view_direction.k + camera_left.j * view_direction.j + camera_left.i * view_direction.i) * particle->rotation_phase);
+			// Keep the dot product in k, j, i order for the original rounding.
+			result = particle_wrap_view_phase((camera_left.k * view_direction.k + camera_left.j * view_direction.j +
+				camera_left.i * view_direction.i) * particle->rotation_phase);
 		}
 		break;
 	case _particle_input_location_random: // a new location draws 0 to 254
 		if (location)
-			result = location->random * (1.f / 255.f);
+			result = location->random * k_particle_location_random_scale;
 		break;
 	}
 	return result;

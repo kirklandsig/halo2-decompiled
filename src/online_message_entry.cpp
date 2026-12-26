@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* Small helpers for online messages: copying the service's summary of a received message into the game's own
-   record, translating message properties to the service's tags, and starting an empty message to write. */
+/* Message summaries, property tags and the initial state of a new message. */
+
 #include "base_definitions.h"
 #include <string.h>
 #include "online_message_entries.h"
@@ -14,7 +14,7 @@ struct s_message_sender_xuid
 	long flags;
 };
 
-// Gets the name of the sender of a message, or an empty string if there is no message.
+// A missing message has an empty sender name.
 // @retail 0x8ebc0
 const char *online_message_get_sender(s_online_message_entry *entry)
 {
@@ -31,11 +31,14 @@ const char *online_message_get_sender(s_online_message_entry *entry)
 // @retail 0x8ebd0
 void online_message_entry_from_summary(s_online_message_service_summary *source, s_online_message_entry *entry)
 {
+	// Both records start with the sender ID and its flags. The gamertag moves beside them.
 	memset(entry, 0, sizeof(s_online_message_entry));
 	*(s_message_sender_xuid *)entry = *(s_message_sender_xuid *)source;
 	char *name = entry->name;
 	strncpy(name, source->name, sizeof(source->name));
 	name[sizeof(source->name) - 1] = 0;
+
+	// Keep the individual flag tests and stores for the original compiler.
 	if (source->low & _online_message_service_bit_0_flag)
 	{
 		entry->flags |= _online_message_service_bit_0_flag;
@@ -100,6 +103,8 @@ void online_message_entry_from_summary(s_online_message_service_summary *source,
 	{
 		entry->flags &= ~_online_message_service_bit_7_flag;
 	}
+
+	// Read the whole word for bit eight and collapse the top byte into a single flag.
 	if (source->all & _online_message_service_bit_8_flag)
 	{
 		entry->flags |= _online_message_service_bit_8_flag;
@@ -117,7 +122,7 @@ void online_message_entry_from_summary(s_online_message_service_summary *source,
 		entry->flags &= ~_online_message_high_flags_flag;
 	}
 
-	/* The type of the message. */
+	// Menus test the message kind alongside the flags from the service.
 	switch (source->type)
 	{
 	case _online_message_type_friend_request:
@@ -143,6 +148,7 @@ void online_message_entry_from_summary(s_online_message_service_summary *source,
 		break;
 	}
 
+	// Keep the identifiers and timestamp for replies and invitations.
 	entry->message_id = source->message_id;
 	entry->title_id = source->title_id;
 	entry->context_low = source->context_low;
@@ -174,7 +180,7 @@ long online_message_get_details_tag(long property)
 		return _message_property_tag_session_id;
 	case _message_property_clan_name:
 		return _message_property_tag_clan_name;
-	// What the rest are is not known: the game only asks for the seven above.
+	// The game never requests these remaining property tags.
 	case 7:
 		return 0xb81;
 	case 8:
@@ -214,12 +220,13 @@ long online_message_get_details_tag(long property)
 	}
 }
 
-// Sets up an empty message to be written: no text, no voice recording, no task.
+// An active draft has no service handle until it is ready to send.
 // @retail 0x8eeb0
 void online_message_block_initialize(s_online_message_block *block)
 {
+	// The original clears the first character twice.
 	block->message_text[0] = 0;
-	memset(block->message_text, 0, sizeof(block->message_text[0]));  /* the original clears the first character twice */
+	memset(block->message_text, 0, sizeof(block->message_text[0]));
 	block->voice_size = 0;
 	block->voice_recording = 0;
 	block->message_kind = _online_message_kind_none;

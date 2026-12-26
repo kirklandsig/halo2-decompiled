@@ -1,14 +1,16 @@
+// @flags /O2 /Gr
 // The save cache holds built-in files and the directory entries used to look up stored saves.
 
 #include "base_definitions.h"
 #include "loop_allocator.h"
 #include "saved_game_storage.h"
+#include <stddef.h>
 #include <new>
 #include "saved_game_cache_allocation.h"
-#include "record_pool.h"
 
-// @flags /O2 /Gr
+enum { k_saved_game_device_count = 1 };
 
+// The constructor in saved_game_catalog.cpp clears the directory and display names.
 class c_location_record : public s_saved_game_file_location
 {
 public:
@@ -17,28 +19,36 @@ public:
 
 struct s_location_storage_table
 {
-	__forceinline s_location_storage_table() : count(0) {}
+	__forceinline s_location_storage_table() : count(0)
+	{
+	}
+
 	long count;
 	c_location_record entries[k_saved_game_location_count];
 };
 
-/* s_saved_game_storage_cache as it is built: only the counts and the names of the locations are cleared. */
+// This view of s_saved_game_storage_cache runs a constructor for each location.
 struct s_location_storage
 {
-	__forceinline s_location_storage() : count(0) {}
-	long count;
-	byte builtin_files[offsetof(s_saved_game_storage_cache, locations) - 4];
-	/* The device selects a table. This build has one, for the hard disk; the original's code needs an array. */
-	s_location_storage_table locations[1];
-	long generation;
-	byte copy_buffer[sizeof(s_saved_game_storage_cache) - offsetof(s_saved_game_storage_cache, copy_buffer)];
-};
+	__forceinline s_location_storage() : builtin_file_count(0)
+	{
+	}
 
-// The cache takes the current generation before the counter advances. It wraps after 512 generations.
+	long builtin_file_count;
+	s_saved_game_builtin_file builtin_files[k_saved_game_builtin_file_count];
+	// Only the hard disk has a table. The original compiler needs the array here.
+	s_location_storage_table locations[k_saved_game_device_count];
+	long generation;
+	byte copy_buffer[k_saved_game_copy_chunk_size];
+};
+CHECK_SIZE(s_location_storage, sizeof(s_saved_game_storage_cache));
+CHECK_OFFSET(s_location_storage, generation, offsetof(s_saved_game_storage_cache, generation));
+
+// The cache takes its generation before the counter advances and wraps.
 // @retail 0x215880
-void saved_game_cache_allocate(void *reference)
+void saved_game_cache_allocate(void *memory_source)
 {
-	void *buffer = ((c_memory_source *)reference)->allocate(sizeof(s_location_storage));
+	void *buffer = ((c_memory_source *)memory_source)->allocate(sizeof(s_location_storage));
 	s_location_storage *storage = buffer ? new (buffer) s_location_storage : NULL;
 	storage->generation = g_saved_game_storage_globals.next_cache_generation;
 	g_saved_game_storage_cache = storage;

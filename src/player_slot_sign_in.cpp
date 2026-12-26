@@ -6,6 +6,8 @@
 #include "base_definitions.h"
 #include <string.h>
 #include "player_slot_sign_in.h"
+#include "player_slots.h"
+#include "online_tasks.h"
 #include "online_task_screen.h"
 #include "dialog_screens.h"
 
@@ -18,18 +20,14 @@
 #include "online_mutelist.h"
 #include "online_logon.h"
 #include "dialog_callbacks.h"
-#include "record_pool.h"
 #include "settings_and_options_screens.h"
 #include "friends_and_clan_lists.h"
 
 void __stdcall player_slot_set_profile(long player, s_player_profile_settings *settings, long profile_index);
 long online_logon_add_user(long player, XONLINE_USER *user);
 void __stdcall player_slot_on_logon_update(c_ui_screen *screen);
-bool online_is_logged_on();
-short player_slot_count_active(void);
 void player_slot_set_online_user(XONLINE_USER const *user, long index);
 void online_get_logon_users(XONLINE_USER *users);
-extern bool g_online_logon_message_waiting;
 bool __stdcall dialog_callback_sign_out_player(long controller_index);
 
 /* online_logon_update_qos_probe starts this connection probe. Its handle is NONE when idle. */
@@ -37,9 +35,9 @@ long g_online_logon_qos_probe = NONE;
 
 /* Gamertag comparisons are case-sensitive. */
 // @retail 0x24b5bc
-bool gamertag_is_equal(char const *a, char const *b)
+bool gamertag_is_equal(char const *first_gamertag, char const *second_gamertag)
 {
-	bool result = strcmp(a, b) == 0;
+	bool result = strcmp(first_gamertag, second_gamertag) == 0;
 
 	return result;
 }
@@ -88,20 +86,20 @@ inline bool xuid_valid(XUID const *xuid)
 // @retail 0x24b70d
 void s_player_slot_profile::set_profile(long profile_index)
 {
-	char name[16];
+	char gamertag[XONLINE_GAMERTAG_SIZE];
 
 	if (player_profile_load(profile_index, &settings))
 	{
-		name[0] = 0;
+		gamertag[0] = 0;
 		this->profile_index = profile_index;
 		if (xuid_valid(&user.xuid))
 		{
-			strncpy(name, user.szGamertag, (long)sizeof(name));
-			name[(long)sizeof(name) - 1] = 0;
+			strncpy(gamertag, user.szGamertag, (long)sizeof(gamertag));
+			gamertag[(long)sizeof(gamertag) - 1] = 0;
 		}
 		player_slot_set_profile(player, &settings, this->profile_index);
 		global_preferences_set_profile_name(player, (wchar_t const *)settings.name);
-		player_slot_remember_gamertag(player, name);
+		player_slot_remember_gamertag(player, gamertag);
 	}
 }
 
@@ -120,12 +118,12 @@ void s_player_slot_profile::sign_in(player_sign_in_callback callback)
 		}
 		else
 		{
-			char name[16] = { 0 };
+			char gamertag[XONLINE_GAMERTAG_SIZE] = { 0 };
 
 			task_type = _player_slot_task_none;
 			player_slot_set_profile(player, &settings, profile_index);
 			global_preferences_set_profile_name(player, (wchar_t const *)settings.name);
-			player_slot_remember_gamertag(player, name);
+			player_slot_remember_gamertag(player, gamertag);
 			if (callback)
 			{
 				callback(player, true);
@@ -250,12 +248,11 @@ bool __stdcall dialog_callback_sign_out_player(long controller_index)
 	return true;
 }
 
-/* When the waiting screen closes with a task still pending, fail a sign-in or finish a sign-out.
-   The screen passes the slot's s_player_slot_profile through data. */
+/* When the waiting screen closes with a task still pending, fail a sign-in or finish a sign-out. */
 // @retail 0x24bac5
-void player_slot_on_task_close(void *data)
+void player_slot_on_task_close(void *profile_argument)
 {
-	s_player_slot_profile *profile = (s_player_slot_profile *)data;
+	s_player_slot_profile *profile = (s_player_slot_profile *)profile_argument;
 
 	if (profile->task_type == _player_slot_task_sign_in)
 	{
@@ -272,8 +269,9 @@ void player_slot_on_task_close(void *data)
 // @retail 0x24b971
 void s_player_slot_profile::task_succeeded()
 {
-	XONLINE_USER users[4];
+	XONLINE_USER users[XONLINE_MAX_LOGON_USERS];
 
+	// Refresh the user list even though this slot applies its own saved user below.
 	online_get_logon_users(users);
 	if (task_type == _player_slot_task_sign_in)
 	{
@@ -303,23 +301,30 @@ void s_player_slot_profile::task_succeeded()
 	}
 }
 
-/* The first pair of strings in the screen's block describes sign-in and the second describes sign-out. */
+enum
+{
+	k_logon_text_block = 0,
+	_sign_in_title = 0,
+	_sign_in_description = 1,
+	_sign_out_title = 2,
+	_sign_out_description = 3
+};
+
 // @retail 0x24ba99
 void s_player_slot_profile::show_task_text(c_online_task_screen *screen)
 {
 	if (task_type == _player_slot_task_sign_in)
 	{
-		screen->set_title_from_block(0, 0);
-		screen->set_description_from_block(0, 1);
+		screen->set_title_from_block(k_logon_text_block, _sign_in_title);
+		screen->set_description_from_block(k_logon_text_block, _sign_in_description);
 	}
 	else
 	{
-		screen->set_title_from_block(0, 2);
-		screen->set_description_from_block(0, 3);
+		screen->set_title_from_block(k_logon_text_block, _sign_out_title);
+		screen->set_description_from_block(k_logon_text_block, _sign_out_description);
 	}
 }
 
-#include "online_tasks.h"
 #if !GAME_BUILD // The PC build reads the time from the window manager in globals.h.
 extern dword g_window_manager_time_ms;
 #endif
@@ -340,10 +345,10 @@ void __stdcall player_slot_on_logon_update(c_ui_screen *screen_base)
 		bool complete = false;
 		if (!online_logon_update_qos_probe(task, &complete) || complete)
 		{
-			/* The screen must not close the logon itself with its task. */
+			// From here on, complete means the screen must leave the logon running when it closes.
 			complete = online_task_get_type(task) == _online_task_type_logon;
 			long status = online_task_get_logon_status(task);
-			XONLINE_USER users[4];
+			XONLINE_USER users[XONLINE_MAX_LOGON_USERS];
 			online_get_logon_users(users);
 			if (status == _online_logon_connected && users[profile->player].xuid.qwUserID &&
 				users[profile->player].szGamertag[0] && users[profile->player].hr >= 0)

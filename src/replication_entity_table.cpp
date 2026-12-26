@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* The entity slots that all channels share. A handle is the identifier of an entity
-   (simulation_entity_identifier.h). */
+// A handle combines the slot index with a sequence number so a reused slot
+// can be distinguished from its previous occupant.
 
 #include "base_definitions.h"
 #include "replication_entity_channel.h"
@@ -9,6 +9,7 @@
 
 #define HANDLE_INDEX(handle) ((handle) & k_entity_index_mask)
 
+// Follow full handles from the supplied member to the tail, including that member.
 // @retail 0x89d20
 long replication_table_get_chain(s_replication_entity_table *entities, long handle, long *handles)
 {
@@ -127,6 +128,7 @@ finish_chain:
 	return result;
 }
 
+// Remove a received entity from the game before making its slot available again.
 // @retail 0x89660
 void replication_table_release(s_replication_entity_table *entities, long handle)
 {
@@ -138,6 +140,7 @@ void replication_table_release(s_replication_entity_table *entities, long handle
 	slot->flags &= (byte)~_replication_slot_used_flag;
 }
 
+// Break all links before releasing any member, then release from the tail.
 // @retail 0x89690
 void replication_table_release_chain(s_replication_entity_table *entities, long count, const long *handles)
 {
@@ -243,7 +246,7 @@ void replication_table_queue_deletion_chain(s_replication_entity_table *entities
 /* Marks fields on every channel. A known entity with no pending deletion counts as a new update
    if its old field mask is empty, even when the supplied mask is zero. */
 // @retail 0x89710
-void replication_table_mark(s_replication_entity_table *entities, long handle, dword mask)
+void replication_table_mark(s_replication_entity_table *entities, long handle, dword dirty_fields)
 {
 	for (long i = 0; i < k_replication_entity_channel_count; i++)
 	{
@@ -255,11 +258,12 @@ void replication_table_mark(s_replication_entity_table *entities, long handle, d
 			if (entry->state == _replication_entity_known && !((1 << channel->view_index) & channel->table->slots[index].deletion_views) &&
 				entry->dirty_fields == 0)
 				channel->pending_update_count++;
-			entry->dirty_fields |= mask;
+			entry->dirty_fields |= dirty_fields;
 		}
 	}
 }
 
+// The last three slots of c_simulation_entity_database follow the common owner methods.
 class c_replication_entity_database_owner : public c_replication_entity_owner
 {
 public:
@@ -282,6 +286,7 @@ void replication_table_take_ownership(s_replication_entity_table *entities)
 			{
 				long handle = (slot->sequence << k_entity_salt_shift) | i;
 				long handles[k_maximum_replication_chain_length];
+				// Collect the whole chain before a rejected member can trigger deletion.
 				long count = 0;
 				for (long current = handle; current != NONE;
 					current = entities->slots[HANDLE_INDEX(current)].next_entity_index)
@@ -305,6 +310,8 @@ void replication_table_take_ownership(s_replication_entity_table *entities)
 			}
 		}
 	}
+
+	// Keep the sequence in each surviving link in step with the slot it names.
 	for (long i = 0; i < k_entity_slot_count; i++)
 	{
 		s_replication_entity_slot *slot = &entities->slots[i];
@@ -324,10 +331,10 @@ void replication_table_take_ownership(s_replication_entity_table *entities)
 
 // Queues existing local entities and their pending fields for a new sender, skipping pending deletions.
 // @retail 0x898c0
-void replication_table_attach_sender(s_replication_entity_table *entities, long index, c_replication_entity_channel *sender)
+void replication_table_attach_sender(s_replication_entity_table *entities, long channel_index, c_replication_entity_channel *sender)
 {
-	entities->channels[index] = sender;
-	entities->channel_mask |= 1 << index;
+	entities->channels[channel_index] = sender;
+	entities->channel_mask |= 1 << channel_index;
 	for (long i = 0; i < k_entity_slot_count; i++)
 	{
 		s_replication_entity_slot *slot = &entities->slots[i];
@@ -335,17 +342,18 @@ void replication_table_attach_sender(s_replication_entity_table *entities, long 
 			!(slot->flags & _replication_slot_marked_for_deletion_flag))
 		{
 			long handle = (slot->sequence << k_entity_salt_shift) | i;
-			replication_entity_set_state(entities->channels[index], handle, _replication_entity_awaits_creation);
-			dword mask = ((c_replication_entity_database_owner *)entities->owner)->get_initial_update_mask(handle);
-			if (mask)
-				entities->channels[index]->mark_entity_changed(handle, mask);
+			replication_entity_set_state(entities->channels[channel_index], handle, _replication_entity_awaits_creation);
+			dword initial_fields = ((c_replication_entity_database_owner *)entities->owner)->get_initial_update_mask(handle);
+			if (initial_fields)
+				entities->channels[channel_index]->mark_entity_changed(handle, initial_fields);
 		}
 	}
 }
 
 /* Installs all links in the received chain before notifying the owner about individual members. */
 // @retail 0x89950
-void replication_table_add_chain(s_replication_entity_table *entities, long count, const long *handles, const long *creation_sizes, const long *update_values,
+void replication_table_add_chain(s_replication_entity_table *entities, long count, const long *handles,
+	const long *handler_indices, const long *update_masks,
 	s_replication_entity_creation *creations)
 {
 	long i;
@@ -356,6 +364,7 @@ void replication_table_add_chain(s_replication_entity_table *entities, long coun
 		slot->flags = _replication_slot_used_flag;
 		slot->sequence = (byte)((dword)handle >> k_entity_salt_shift);
 		slot->deletion_views = 0;
+		// Reload the slot after the stores to preserve the original load order.
 		slot = &entities->slots[HANDLE_INDEX(handles[i])];
 		if (i == 0)
 			slot->flags |= _replication_slot_chain_head_flag;
@@ -364,5 +373,5 @@ void replication_table_add_chain(s_replication_entity_table *entities, long coun
 		slot->next_entity_index = i + 1 < count ? handles[i + 1] : NONE;
 	}
 	for (i = 0; i < count; i++)
-		entities->owner->create(handles[i], creation_sizes[i], update_values[i], k_items_per_creation, &creations[i]);
+		entities->owner->create(handles[i], handler_indices[i], update_masks[i], k_items_per_creation, &creations[i]);
 }

@@ -4,7 +4,8 @@
 
 #include "collision_flags.h"
 #include "collision_result.h"
-#include "base_definitions.h"
+#include "actor_path_maneuvers.h"
+#include "path_point_positions.h"
 #include "real_math_types.h"
 #include "vector2f_products.h"
 #include "globals.h"
@@ -22,7 +23,7 @@
 #define k_sector_breakable_flag 2
 #define k_sector_faces_up_flag 0x10
 
-/* Edge flags tested during ground traces (s_sector_edge::flags). */
+/* Edge flags tested during ground traces (s_pathfinding_edge::flags). */
 #define k_edge_excludable_flag 0x80
 #define k_edge_jump_transition_flag 0x200
 
@@ -35,23 +36,15 @@ enum
 /* Distances and tolerances for sector traces, plane intersections and ground probes. */
 #define k_maximum_real 3.4028235e38f
 #define k_trace_initial_distance -0.1f
+#define k_trace_backward_step_limit -0.1
+#define k_trace_crossing_limit 200
 #define k_trace_minimum_direction_length 1e-5
 #define k_trace_distance_epsilon 0.0001
 #define k_trace_target_overshoot_tolerance 0.01
 #define k_plane_parallel_dot_tolerance 0.01
 #define k_minimum_vector_length 0.0001f
 #define k_ground_probe_start_height 0.5f
-
-/* An edge as the traces read it. Bits of flags: 7 a path location can leave the edge out, 9 crossing it into
-   a sector that does not face up is noted as the jump transition. sectors are those on its two sides. */
-struct s_sector_edge
-{
-	word vertices[2];
-	word flags;
-	word unknown06;
-	word next_edges[2];
-	word sectors[2];
-};
+#define k_ground_probe_displacement -4.0f
 
 struct plane2f
 {
@@ -64,28 +57,16 @@ static inline real dot_product2d(point3f const *point, vector2f const *vector)
 	return point->x * vector->i + point->y * vector->j;
 }
 
-static inline void vector2d_from_points3d(point3f const *p0, point3f const *p1, vector2f *out)
+static inline void vector2d_from_points3d(point3f const *start, point3f const *end, vector2f *difference)
 {
-	out->i = p1->x - p0->x;
-	out->j = p1->y - p0->y;
+	difference->i = end->x - start->x;
+	difference->j = end->y - start->y;
 }
 
-static inline real magnitude3d(vector3f const *v)
+static inline void point_from_line2d(point2f const *point, vector2f const *vector, real distance, point2f *result)
 {
-	return (real)sqrt(v->i * v->i + v->j * v->j + v->k * v->k);
-}
-
-static inline void point3d_add_scaled_vector(point3f const *point, vector3f const *vector, real t, point3f *result)
-{
-	result->x = vector->i * t + point->x;
-	result->y = vector->j * t + point->y;
-	result->z = vector->k * t + point->z;
-}
-
-static inline void point_from_line2d(point2f const *point, vector2f const *vector, real t, point2f *result)
-{
-	result->x = vector->i * t + point->x;
-	result->y = vector->j * t + point->y;
+	result->x = vector->i * distance + point->x;
+	result->y = vector->j * distance + point->y;
 }
 
 /* With surfaces set, the iterator visits edges from type 0 records before the sector boundary. */
@@ -118,8 +99,8 @@ inline bool path_trace_edge_crossing(s_pathfinding_data const *pathfinding, poin
 
 	if (distance1 >= 0.0f && distance0 <= 0.0f)
 	{
-		s_sector_edge const *edge = &((s_sector_edge const *)pathfinding->edges)[edge_index];
-		long next_sector = edge->sectors[!forward];
+		s_pathfinding_edge const *edge = &pathfinding->edges[edge_index];
+		long next_sector = edge->nodes[!forward];
 		vector2f edge_vector;
 		vector2f offset;
 		real denominator;
@@ -214,7 +195,7 @@ bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *or
 
 				// Record the first entry into a non-upward sector, at the start or across a jump-transition edge.
 				if (!(current_sector->flags & k_sector_faces_up_flag) && !result->has_jump_transition &&
-					(edge == NULL || (((s_sector_edge const *)edge)->flags & k_edge_jump_transition_flag)))
+					(edge == NULL || (edge->flags & k_edge_jump_transition_flag)))
 				{
 					result->has_jump_transition = true;
 					result->jump_transition_distance = last_distance;
@@ -223,6 +204,7 @@ bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *or
 				{
 					break;
 				}
+
 				// Walk the current sector's surface and boundary edges to find the exit crossing.
 				edge_iterator_new(&iterator, pathfinding, current_sector_index, true);
 				// Written this way to match the original's code.
@@ -237,6 +219,7 @@ bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *or
 
 					long previous_surface_index = iterator.previous_surface_index;
 
+					// Surface edges stand alone. Consecutive boundary edges share an endpoint.
 					if (previous_surface_index != NONE)
 					{
 						point1 = &pathfinding->vertices[iterator.vertex];
@@ -279,19 +262,22 @@ bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *or
 						point1 = &pathfinding->vertices[iterator.vertex];
 						distance1 = dot_product2d(point1, &trace_line.n) - trace_line.d;
 					}
+
+					// Skip a clear crossing back into the sector we just left.
 					crossed_edge = path_trace_edge_crossing(pathfinding, origin, forward, current_sector_index, iterator.edge_index,
 						direction, &next_sector_index, distance0, distance1, point0, point1, result);
 					if (crossed_edge)
 					{
 						if (result->blocked || next_sector_index != previous_sector_index)
 						{
-							// Stop as clear if a later crossing moves more than 0.1 units backward.
-							if (result->distance - last_distance < -0.1 && crossing_count > 0)
+							// Stop a trace that doubles back.
+							if (result->distance - last_distance < k_trace_backward_step_limit && crossing_count > 0)
 							{
 								is_blocked = false;
 								goto finish;
 							}
 							last_distance = result->distance;
+
 							// More than 0.0001 units past the limit, accept the target sector
 							// only if it starts less than 0.01 units past the limit. A miss
 							// reports distance zero but leaves the point at the requested end.
@@ -306,7 +292,7 @@ bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *or
 										result->sector_index = next_sector_index;
 										result->edge_index = (word)NONE;
 										result->distance = distance;
-										point3d_add_scaled_vector(origin, direction, distance, &result->point);
+										point_offset_along_vector(origin, direction, distance, &result->point);
 										is_blocked = false;
 										goto done;
 									}
@@ -315,7 +301,7 @@ bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *or
 										result->distance = 0.0f;
 										result->blocked = true;
 										result->edge_index = (word)NONE;
-										point3d_add_scaled_vector(origin, direction, distance, &result->point);
+										point_offset_along_vector(origin, direction, distance, &result->point);
 										is_blocked = true;
 										goto done;
 									}
@@ -325,24 +311,25 @@ bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *or
 									result->blocked = false;
 									result->edge_index = (word)NONE;
 									result->distance = distance;
-									point3d_add_scaled_vector(origin, direction, distance, &result->point);
+									point_offset_along_vector(origin, direction, distance, &result->point);
 									is_blocked = false;
 									goto done;
 								}
 							}
-							// Stop as blocked on a blocked sector or excluded edge, or as clear after 201 crossings.
+
+							// A blocked sector or excluded edge takes precedence over the crossing limit.
 							if (result->blocked)
 							{
 								is_blocked = true;
 								goto done;
 							}
-							if (location && (((s_sector_edge const *)edge)->flags & k_edge_excludable_flag) &&
+							if (location && (edge->flags & k_edge_excludable_flag) &&
 								path_location_has_blocked_edge(iterator.edge_index, location))
 							{
 								result->blocked = is_blocked = true;
 								goto done;
 							}
-							if (crossing_count > 200)
+							if (crossing_count > k_trace_crossing_limit)
 							{
 								is_blocked = false;
 								goto finish;
@@ -357,14 +344,15 @@ bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *or
 					s_edge_iterator *const &kept_iterator = iterator_pointer;
 					edge = pathfinding_edge_iterator_next(kept_iterator);
 				}
-				// No edge crossed the trace line; report the trace blocked in this sector.
+
+				// No usable exit was found, so the trace stops in this sector.
 				if (!crossed_edge)
 				{
 					result->sector_index = current_sector_index;
 					result->blocked = true;
 					result->edge_index = (word)NONE;
 					result->distance = distance;
-					point3d_add_scaled_vector(origin, direction, distance, &result->point);
+					point_offset_along_vector(origin, direction, distance, &result->point);
 					is_blocked = true;
 					goto done;
 				}
@@ -372,17 +360,17 @@ bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *or
 		}
 	}
 finish:
-	// Clear trace: report the final sector at the requested distance.
+	// A clear trace ends at the requested distance, even on an early exit.
 	result->blocked = false;
 	result->edge_index = (word)NONE;
 	result->sector_index = current_sector_index;
 	result->distance = distance;
-	point3d_add_scaled_vector(origin, direction, distance, &result->point);
+	point_offset_along_vector(origin, direction, distance, &result->point);
 done:
 	return is_blocked;
 }
 
-// Returns false if the absolute dot product with the plane normal is at most 0.01.
+// Leave distance untouched when the line is nearly parallel to the plane.
 // @retail 0x26d370
 bool line_plane_intersection_parameter(point3f const *point, vector3f const *direction, plane3f const *plane, real *distance)
 {
@@ -418,16 +406,14 @@ PRIVATE inline real trace_normalize_direction(vector3f *vector)
 	return distance;
 }
 
-struct s_path_node_position;
-
 // Traces between two path points along the ground plane, without regard to their heights or to the object
 // nodes they may be relative to. True when something is in the way.
 // @retail 0x26c4e0
 bool path_trace_horizontal_segment(s_pathfinding_data *pathfinding, s_path_node_position const *start, long sector_index,
 	s_path_node_position const *end, long target_sector_index, long location, s_path_trace_result *trace)
 {
-	point3f const *origin = (point3f const *)start;
-	point3f const *target = (point3f const *)end;
+	point3f const *origin = &start->point;
+	point3f const *target = &end->point;
 	vector3f direction;
 	direction.i = target->x - origin->x;
 	direction.j = target->y - origin->y;
@@ -455,7 +441,6 @@ bool path_is_segment_blocked(s_pathfinding_data const *pathfinding, point3f cons
 	return false;
 }
 
-struct s_obstacle_list;
 struct s_obstacle_hit
 {
 	real distance;
@@ -495,6 +480,7 @@ bool __stdcall avoidance_trace_clearance(s_pathfinding_data const *pathfinding, 
 	{
 		return true;
 	}
+
 	// stop_at_goal discounts hits in the final radius, except a blocked center trace that
 	// stops outside the requested target sector.
 	real limit = stop_at_goal ? distance - radius : distance;
@@ -511,7 +497,7 @@ bool __stdcall avoidance_trace_clearance(s_pathfinding_data const *pathfinding, 
 			return true;
 		}
 		point3f end;
-		point3d_add_scaled_vector(&start, &forward, distance, &end);
+		point_offset_along_vector(&start, &forward, distance, &end);
 		if (path_trace_sectors(pathfinding, &start, sector, target_sector, &forward, distance, location,
 			(s_path_trace_result *)&center_trace) &&
 			(center_trace.distance < limit || (target_sector != NONE && center_trace.sector_index != target_sector)))
@@ -520,6 +506,7 @@ bool __stdcall avoidance_trace_clearance(s_pathfinding_data const *pathfinding, 
 			trace->distance = center_trace.distance;
 			trace->edge = center_trace.edge_index;
 		}
+
 		// Trace the left edge of the route offset by radius.
 		vector3f lateral = {0.0f - direction->y, direction->x, 0.0f};
 		path_trace_sectors(pathfinding, &start, sector, NONE, &lateral, radius, NULL, (s_path_trace_result *)&lateral_trace);
@@ -532,6 +519,7 @@ bool __stdcall avoidance_trace_clearance(s_pathfinding_data const *pathfinding, 
 			trace->distance = side_trace.distance;
 			trace->edge = side_trace.edge_index;
 		}
+
 		// Repeat the side trace on the right edge of the route.
 		lateral.i *= -1.0f;
 		lateral.j *= -1.0f;
@@ -547,6 +535,7 @@ bool __stdcall avoidance_trace_clearance(s_pathfinding_data const *pathfinding, 
 			trace->edge = side_trace.edge_index;
 		}
 	}
+
 	// Test circular obstacles for a hit nearer than any blocking sector edge.
 	if (obstacles)
 	{
@@ -561,20 +550,13 @@ bool __stdcall avoidance_trace_clearance(s_pathfinding_data const *pathfinding, 
 			trace->group = obstacle.group;
 		}
 	}
+
 	// Resolve the ending sector along the center line at the reported distance.
 	path_trace_sectors(pathfinding, &start, sector, target_sector, &forward, trace->distance, location,
 		(s_path_trace_result *)&center_trace);
 	trace->sector = center_trace.sector_index;
 	return is_blocked;
 }
-
-/* The current structure supplies the pathfinding data for ground traces. */
-struct s_trace_structure_view
-{
-	byte unknown00[0xc4];
-	long count;
-	s_pathfinding_data *pathfinding;
-};
 
 // Whether nothing is in the way to the target along the ground plane. output_sector then gets the sector that
 // the way ends in.
@@ -589,9 +571,9 @@ bool path_find_reachable_sector(point3f const *origin, point3f const *target, lo
 	bool result;
 	if (distance > 0.0f)
 	{
-		s_trace_structure_view *structure = (s_trace_structure_view *)g_loaded_level_section;
+		s_evasion_structure *structure = (s_evasion_structure *)g_loaded_level_section;
 		s_pathfinding_data *pathfinding = NULL;
-		if (structure->count > 0)
+		if (structure->pathfinding_count > 0)
 		{
 			pathfinding = structure->pathfinding;
 		}
@@ -611,29 +593,6 @@ bool path_find_reachable_sector(point3f const *origin, point3f const *target, lo
 	return result;
 }
 
-/* The ground lookup reads the hit point and surface identifiers from this collision result. */
-struct s_path_collision
-{
-	long type;
-	real fraction;
-	point3f point;
-	byte field_14[0x3c - 0x14];
-	long structure_index;
-	long object_index;
-	long field_44;
-	long node_index;
-	long field_4c;
-	long surface_index;
-	long field_54;
-};
-
-struct s_path_node_point
-{
-	point3f point;
-	short output_index;
-	short field_e;
-};
-
 // Casts four units down from half a unit above the point along the supplied axis. Returns the contact
 // sector or NONE. The sector lookup uses the ray start. The optional third argument receives the
 // hit in object node coordinates when possible, otherwise in world space, or the original point on a miss.
@@ -646,25 +605,26 @@ long path_probe_ground_along_axis(vector3f const *up, point3f const *point, long
 	start.y = up->j * k_ground_probe_start_height + point->y;
 	start.z = up->k * k_ground_probe_start_height + point->z;
 	vector3f direction;
-	direction.i = up->i * -4.0f;
-	direction.j = up->j * -4.0f;
-	direction.k = up->k * -4.0f;
-	s_path_collision *hit = (s_path_collision *)collision;
-	s_path_node_point *output = (s_path_node_point *)point_out;
+	direction.i = up->i * k_ground_probe_displacement;
+	direction.j = up->j * k_ground_probe_displacement;
+	direction.k = up->k * k_ground_probe_displacement;
+	s_collision_test_result *hit = collision;
+	s_path_node_position *output = (s_path_node_position *)point_out;
 	if (collision_trace_line(k_collision_pathfinding_mask, &start, &direction, NONE, NONE, collision))
 	{
-		sector_index = pathfinding_find_contact_sector(hit->structure_index, hit->surface_index, hit->object_index,
-			hit->node_index, &start);
+		// The sector lookup needs the whole BSP key. Only the binding lookup takes its low byte.
+		sector_index = pathfinding_find_contact_sector(hit->geometry_instance_index,
+			hit->bsp_surface_reference[_bsp_link_to_surface], hit->struck_object_index, *(long *)&hit->bsp_key, &start);
 		if (output)
 		{
-			if (hit->object_index == NONE)
+			if (hit->struck_object_index == NONE)
 			{
 				output->point = hit->point;
 				output->output_index = NONE;
 			}
 			else
 			{
-				short node_binding_index = path_get_object_node_index(hit->object_index, hit->node_index);
+				short node_binding_index = path_get_object_node_index(hit->struck_object_index, *(long *)&hit->bsp_key);
 				if (node_binding_index == NONE)
 				{
 					output->point = hit->point;

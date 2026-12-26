@@ -3,7 +3,6 @@
    failed with. */
 
 #include "base_definitions.h"
-#include "globals.h"
 #include "online_tasks.h"
 #include <xtl.h>
 #include <xonline.h>
@@ -11,7 +10,7 @@
 #include "dialog_screens.h"
 #include "layout_checks.h"
 
-/* The dialog that tells of a failure. The results and dialogs that have a name elsewhere have it here too. */
+// A service result selects a dialog in the interface globals.
 struct s_online_error_dialog
 {
 	dword result;
@@ -19,10 +18,15 @@ struct s_online_error_dialog
 };
 CHECK_SIZE(s_online_error_dialog, 8);
 
+#define k_online_error_clan_rank_too_low 0x8015210c
+#define k_change_users_error_of_a_user 0x80151300
+#define k_online_percent_to_fraction 0.01f
+
 enum
 {
 	k_online_error_dialog_count = 40,
-	_dialog_other_online_error = 0x6f
+	_dialog_other_online_error = 0x6f,
+	_dialog_change_user_error = 0x9b
 };
 
 s_online_error_dialog g_online_error_string_table[k_online_error_dialog_count] =
@@ -38,7 +42,7 @@ s_online_error_dialog g_online_error_string_table[k_online_error_dialog_count] =
 	{ 0x80152109, 0x66 },
 	{ 0x8015210a, 0x67 },
 	{ 0x8015210b, 0x68 },
-	{ 0x8015210c, _dialog_clan_rank_too_low },
+	{ k_online_error_clan_rank_too_low, _dialog_clan_rank_too_low },
 	{ 0x8015210d, 0x69 },
 	{ 0x8015210e, 0x6a },
 	{ 0x8015210f, 0x6b },
@@ -60,13 +64,13 @@ s_online_error_dialog g_online_error_string_table[k_online_error_dialog_count] =
 	{ XONLINE_E_LOGON_CONNECTION_LOST, _dialog_online_connection_lost },
 	{ XONLINE_E_LOGON_KICKED_BY_DUPLICATE_LOGON, _dialog_signed_in_elsewhere },
 	{ XONLINE_E_LOGON_INVALID_USER, _dialog_invalid_online_account },
-	{ 0x80151101, 0x9b },
-	{ 0x001512f0, 0x28 },
+	{ 0x80151101, _dialog_change_user_error },
+	{ XONLINE_S_LOGON_USER_HAS_MESSAGE, _dialog_account_message_waiting },
 	{ XONLINE_E_LOGON_USER_ACCOUNT_REQUIRES_MANAGEMENT, _dialog_account_needs_attention },
 	{ 0x8015b004, 0x9e },
 	{ 0x8015b005, 0x9f },
 	{ 0x8015b006, 0xa0 },
-	{ 0x80151300, 0x9b },
+	{ k_change_users_error_of_a_user, _dialog_change_user_error },
 };
 
 /* Reports storage transfer progress from 0 to 1. If the task is gone or the progress cannot be read,
@@ -79,17 +83,18 @@ bool online_task_transfer_get_fraction_done(long task_index, real *progress)
 	*progress = 0.0f;
 	if (task_index != NONE)
 	{
+		// Keep the result check inside the slot and salt checks for the original compiler.
 		s_record_pool *tasks = g_online_tasks;
-		long absolute_index = task_index & 0xffff;
+		long absolute_index = task_index & k_online_task_slot_mask;
 		if (absolute_index < tasks->high_water_index)
 		{
 			s_online_operation_record *task = (s_online_operation_record *)(tasks->data + tasks->size * absolute_index);
-			if (task->salt != 0 && task->salt == (task_index >> 16))
+			if (task->salt != 0 && task->salt == (task_index >> k_online_task_salt_shift))
 			{
-				dword hundredths;
-				if (XOnlineStorageGetProgress((XONLINETASK_HANDLE)task->handle, &hundredths, NULL, NULL) >= 0)
+				dword percent;
+				if (XOnlineStorageGetProgress((XONLINETASK_HANDLE)task->handle, &percent, NULL, NULL) >= 0)
 				{
-					*progress = (real)hundredths * 0.01f;
+					*progress = (real)percent * k_online_percent_to_fraction;
 					success = true;
 				}
 			}
@@ -105,11 +110,11 @@ dword online_result_get_error_dialog(dword result)
 {
 	dword dialog = _dialog_other_online_error;
 
-	for (dword i = 0; i < k_online_error_dialog_count; i++)
+	for (dword row = 0; row < k_online_error_dialog_count; row++)
 	{
-		if (g_online_error_string_table[i].result == result)
+		if (g_online_error_string_table[row].result == result)
 		{
-			dialog = g_online_error_string_table[i].dialog;
+			dialog = g_online_error_string_table[row].dialog;
 			break;
 		}
 	}

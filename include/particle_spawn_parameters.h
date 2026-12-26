@@ -16,13 +16,13 @@ union vector3f;
    velocity from the shape of its emitter. Everything is relative to the emitter: x is forward, y left
    and z up. */
 void __fastcall particle_initialize_from_shape(
-	real const *values, s_particle_datum *particle, s_particle_emitter_definition const *definition,
+	real const *property_inputs, s_particle_datum *particle, s_particle_emitter_definition const *definition,
 	s_particle_system_datum const *system);
 
 /* Sets a new particle's lifetime (at least 0.01 seconds), rotation and position. The given velocity keeps
    its direction and takes the defined speed, but stays as it is when it is nearly zero. */
 void __fastcall particle_initialize_at_point(
 	s_particle_emitter_definition const *definition, s_particle_datum *particle,
-	point3f const *position, real const *values, vector3f const *velocity);
+	point3f const *position, real const *property_inputs, vector3f const *velocity);
 
 #endif

@@ -40,6 +40,7 @@ enum
 {
 	k_saved_game_builtin_file_count = 101,
 	k_saved_game_location_count = 0x1000,
+	k_saved_game_hard_disk = 0,
 
 	/* The cache generation has nine bits in a file index. */
 	k_saved_game_cache_generation_count = 512,

@@ -78,7 +78,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void *get_items(long *count);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_controller_reference **controller, long *reference_index);
 
 	/* the gamertag typed into the virtual keyboard */
 	word name[0x10];

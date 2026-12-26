@@ -10,6 +10,12 @@
 #include "layout_checks.h"
 #include "particle_properties.h"
 
+/* With any other coordinate system the particles move with their emitter. */
+enum
+{
+	_particle_world_space = 0
+};
+
 enum
 {
 	_particle_at_rest_bit = 3,

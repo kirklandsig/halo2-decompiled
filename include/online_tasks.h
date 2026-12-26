@@ -127,6 +127,12 @@ struct s_online_operation_record
 
 extern s_record_pool *g_online_tasks;
 
+enum
+{
+	k_online_task_slot_mask = 0xffff,
+	k_online_task_salt_shift = 16
+};
+
 /* Returns null for a missing task or a reused slot. online_task_from_index calls this lookup. */
 static inline s_online_operation_record *online_task_try_get(long task_index)
 {
@@ -135,14 +141,14 @@ static inline s_online_operation_record *online_task_try_get(long task_index)
 	if (task_index != NONE)
 	{
 		s_record_pool *data = g_online_tasks;
-		long index = task_index & 0xffff;
+		long index = task_index & k_online_task_slot_mask;
 
 		if (index < data->high_water_index)
 		{
 			byte *datum = data->data + data->size * index;
 			short salt = *(short *)datum;
 
-			if (salt != 0 && salt == (task_index >> 16))
+			if (salt != 0 && salt == (task_index >> k_online_task_salt_shift))
 			{
 				result = (s_online_operation_record *)datum;
 			}
@@ -152,10 +158,30 @@ static inline s_online_operation_record *online_task_try_get(long task_index)
 	return result;
 }
 
+/* The search and statistics calls read the salt through the task itself. Keep both reads here
+   for the original compiler. online_task_try_get above saves the salt in a local instead. */
+static inline s_online_operation_record *online_task_try_and_get(long task_index)
+{
+	s_online_operation_record *task = 0;
+	if (task_index != NONE)
+	{
+		s_record_pool *tasks = g_online_tasks;
+		long absolute_index = task_index & k_online_task_slot_mask;
+		if (absolute_index < tasks->high_water_index)
+		{
+			s_online_operation_record *candidate =
+				(s_online_operation_record *)(tasks->data + tasks->size * absolute_index);
+			if (candidate->salt != 0 && candidate->salt == (task_index >> k_online_task_salt_shift))
+				task = candidate;
+		}
+	}
+	return task;
+}
+
 /* gets a task by its index without testing that it is still the same task */
 static inline s_online_operation_record *online_task_get_unchecked(long task_index)
 {
-	return (s_online_operation_record *)g_online_tasks->data + (task_index & 0xffff);
+	return (s_online_operation_record *)g_online_tasks->data + (task_index & k_online_task_slot_mask);
 }
 
 /* How far a task is (online_task_poll). */

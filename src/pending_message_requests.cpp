@@ -6,22 +6,20 @@
 #include "base_definitions.h"
 #include "pending_messages.h"
 #include "crc.h"
-#include "physical_memory.h"
-#include <xtl.h>
-#include <d3d8.h>
+#include "layout_checks.h"
 #include "pending_message_requests.h"
 #include "online_task_results.h"
 #include "pending_message_queue.h"
-#include "texture_cache_bitmaps.h"
-#include "xbox_texture_cache_update.h"
-#include "timing_counters_and_fixups.h"
+#include "texture_cache_allocation_retry.h"
+
+#define k_pending_crc_initial 0xffffffff
 
 // Computes the checksum of a downloaded file: all of it but the first four bytes, which hold the checksum.
 // @retail 0x812a0
-dword pending_message_payload_crc(const void *data, long size)
+dword pending_message_payload_crc(const void *payload, long size)
 {
-	dword crc = 0xffffffff;
-	crc32_add_bytes(&crc, (const byte *)data + sizeof(crc), size - sizeof(crc));
+	dword crc = k_pending_crc_initial;
+	crc32_add_bytes(&crc, (const byte *)payload + sizeof(crc), size - sizeof(crc));
 	return crc;
 }
 
@@ -118,8 +116,7 @@ bool pending_message_request_receive(s_pending_request *request, long controller
 	return result;
 }
 
-/* Queues a request to send its file; the parameters are those of pending_message_request_receive. Returns
-   false when the request is busy. */
+// An upload needs an idle request and a free queue slot.
 // @retail 0x80ff0
 bool pending_message_request_send(s_pending_request *request, long controller_index, s_online_file_owner owner, long retry_flags)
 {
@@ -151,21 +148,22 @@ static __forceinline void request_flags_set_to(word *flags, word mask, bool is_s
 		*flags &= ~mask;
 }
 
-// Records the result and notifies the owner. An incomplete transfer is tried again at once. After any other
-// failure, or when the owner refuses the result, the owner may set default contents, or else the transfer is
-// tried again. The retry flags can prevent both.
+// A quick retry may already be queued when the owner accepts or rejects the result.
 // @retail 0x81050
 void pending_message_request_finish(s_pending_request *request, long result)
 {
+	// Save the outcome and free the request for another transfer.
 	request->last_operation = request->state;
-	bool completed = false;
+	bool transfer_succeeded = false;
 	request->last_result = (short)result;
 	request->state = _pending_request_state_idle;
 	request->pending_index = NONE;
+
+	// Keep the old flags in case the owner rejects the new contents.
 	dword old_flags = request->flags;
 	if (result == _pending_message_result_succeeded)
 	{
-		completed = true;
+		transfer_succeeded = true;
 		if (request->last_operation == _pending_request_state_sending)
 			request->flags &= ~(_pending_request_service_error_5_flag | _pending_request_unread_flag);
 		else if (request->last_operation == _pending_request_state_receiving)
@@ -181,7 +179,10 @@ void pending_message_request_finish(s_pending_request *request, long result)
 		else if (request->last_operation == _pending_request_state_sending)
 			pending_message_request_send(request, request->controller_index, request->owner, request->retry_flags);
 	}
-	const s_online_file_definition *definition = request->definition;
+	const
+
+	// Notify the owner even after a failure. Preserve any new service error on rejection.
+	s_online_file_definition *definition = request->definition;
 	if (definition)
 	{
 		short operation = request->last_operation;
@@ -203,20 +204,22 @@ void pending_message_request_finish(s_pending_request *request, long result)
 			goto retry;
 		}
 	}
-	if (completed)
+	if (transfer_succeeded)
 		return;
+
 retry:
+	// Give the owner a chance to supply defaults before trying again.
 	if (!(request->retry_flags & _pending_request_no_retry_flag))
 	{
 		definition = request->definition;
-		bool handled = false;
+		bool defaults_supplied = false;
 		if (definition && definition->set_defaults)
 		{
-			handled = definition->set_defaults(request);
-			request_flags_set_to(&request->flags, _pending_request_has_data_flag, handled);
-			request_flags_set_to(&request->flags, _pending_request_has_defaults_flag, handled);
+			defaults_supplied = definition->set_defaults(request);
+			request_flags_set_to(&request->flags, _pending_request_has_data_flag, defaults_supplied);
+			request_flags_set_to(&request->flags, _pending_request_has_defaults_flag, defaults_supplied);
 		}
-		if (!handled)
+		if (!defaults_supplied)
 		{
 			if (request->last_operation == _pending_request_state_receiving)
 			{
@@ -238,7 +241,7 @@ retry:
 // @retail 0x812d0
 void __stdcall pending_message_request_release_memory(void *allocation, s_pending_request *request)
 {
-	if (request->kind && request->pending_index != NONE)
+	if (request->kind != _pending_request_kind_none && request->pending_index != NONE)
 		pending_message_finish(request->pending_index, _pending_message_result_canceled);
 	if (request->data)
 	{
@@ -248,19 +251,7 @@ void __stdcall pending_message_request_release_memory(void *allocation, s_pendin
 	}
 }
 
-extern s_page_cache_allocator *g_texture_cache_physical_memory;
-
-static inline __int64 pending_read_ticks(void)
-{
-	volatile __int64 value = 0;
-	__asm rdtsc
-}
-
-#include "texture_cache_allocation_retry.h"
-
-// Borrows capacity bytes from the texture cache. The first failures update the cache before later ones check
-// the timeout, measured from the start. The request must have no
-// buffer yet and must have room for the header.
+// Borrow space for the whole file. The texture cache can reclaim it through the release callback.
 // @retail 0x80e10
 bool pending_message_request_allocate(s_pending_request *request, void **output, long *size)
 {
