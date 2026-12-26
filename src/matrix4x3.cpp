@@ -12,7 +12,7 @@
 #include <string.h>
 #include "matrix4x3.h"
 #include "vector_angle_and_perpendicular.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "character_physics_walking.h"
 #include "matrix_products.h"
 #include "vector_basis_and_quaternion.h"

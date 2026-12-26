@@ -54,7 +54,7 @@
 #include "scenario_flocks.h"
 #include "creature_object_type.h"
 #include "vector_angle_and_perpendicular.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "view_projection_and_weather.h"
 #include "object_transforms.h"
 #include "object_attachment.h"

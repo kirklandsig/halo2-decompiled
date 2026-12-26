@@ -35,7 +35,6 @@
 #include "unit_object_type.h"
 #include "actor_behavior_squad_area.h"
 #include "simulation_entity_create.h"
-#include "render_light_setup.h"
 #include "vector_angle_and_perpendicular.h"
 #include "vehicle_overturn_test.h"
 #include "actor_props.h"

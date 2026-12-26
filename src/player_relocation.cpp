@@ -26,7 +26,7 @@
 #include "object_memory_and_update.h"
 #include "object_transforms.h"
 #include "unit_object_type.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "moving_platform_velocity.h"
 #include "game_havok_world.h"
 #include "simulation_entity_create.h"

@@ -10,7 +10,6 @@
 #include "game_state_memory.h"
 #include <string.h>
 #include "game_allegiances.h"
-#include "object_baked_lighting.h"
 #include "biped_airborne.h"
 #include "actor_threat_assessment.h"
 

@@ -19,7 +19,7 @@
 #include "aim_assist_and_behavior_choice.h"
 #include "actor_props.h"
 #include "actor_object_knowledge.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "random_fraction.h"
 #include "actor_behavior_flee_projectile.h"
 #include "layout_checks.h"

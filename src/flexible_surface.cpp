@@ -28,7 +28,7 @@
 #include "render_device.h"
 #include "record_pool.h"
 #include "object_queries.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "camera_modes.h"
 #include "local_player_lookup.h"
 #include "object_widgets.h"

@@ -34,7 +34,7 @@
 #include "object_default_placement.h"
 #include "game_havok_world.h"
 #include "havok_object_deactivation.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "vector_angle_and_perpendicular.h"
 #include "unit_object_type.h"
 #include "object_attachment.h"

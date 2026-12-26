@@ -35,7 +35,7 @@
 #include "object_attachment.h"
 #include "matrix4x3.h"
 #include "matrix_products.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "object_transforms.h"
 #include "machine_object_type.h"
 #include "motion_smoothing.h"

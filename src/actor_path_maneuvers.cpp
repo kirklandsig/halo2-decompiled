@@ -42,7 +42,6 @@
 #include "collision_bsp_queries.h"
 #include "character_tag_accessors.h"
 #include "path_transitions.h"
-#include "render_light_setup.h"
 #include "unit_animation_layers.h"
 #include "unit_animation_control.h"
 #include "unit_actions.h"

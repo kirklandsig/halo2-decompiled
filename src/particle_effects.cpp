@@ -9,7 +9,7 @@
 #include "particle_effects.h"
 #include "particle_records.h"
 #include "vector_basis_and_quaternion.h"
-#include "polygon_clip_and_projection.h"
+#include "vector_magnitudes.h"
 #include "effect_instances.h"
 #include "vector3d_compression.h"
 #include "structure_location.h"

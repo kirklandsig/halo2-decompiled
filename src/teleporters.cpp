@@ -26,7 +26,7 @@
 #include "collision_shape_tests.h"
 #include "simulation_event_senders.h"
 #include "marker_accessors.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "player_control_view.h"
 
 enum

@@ -26,7 +26,7 @@
 #include "game_time_and_random.h"
 #include "object_queries.h"
 #include "curve_tables.h"
-#include "fullscreen_passes.h"
+#include "vector_magnitudes.h"
 #include "vehicles.h"
 #include "vehicle_contact_impacts.h"
 #include "layout_checks.h"

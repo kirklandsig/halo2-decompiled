@@ -37,7 +37,7 @@
 #include "game_loop.h"
 #include "cutscene_camera_motion.h"
 #include "object_queries.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "vector_angle_and_perpendicular.h"
 #include "camera_observer_motion.h"
 #include "character_physics_walking.h"

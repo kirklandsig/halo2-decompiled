@@ -66,7 +66,7 @@
 #include "object_transforms.h"
 #include "object_creation.h"
 #include "vector_angle_and_perpendicular.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "unit_eye_position.h"
 #include "simulation_event_senders.h"
 #include "object_deletion.h"

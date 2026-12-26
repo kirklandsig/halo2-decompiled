@@ -8,7 +8,7 @@
 #include "normalize3d.h"
 #include <string.h>
 #include "decal_quad_creation.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "render_visibility_lists.h"
 #include "object_surface_lighting.h"
 #include "color_interpolation.h"

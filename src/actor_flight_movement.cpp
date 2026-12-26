@@ -15,7 +15,6 @@
 #include "actor_flight_movement.h"
 #include "actor_path_maneuvers.h"
 #include "simulation_entity_create.h"
-#include "render_light_setup.h"
 #include "view_projection_and_weather.h"
 #include "actor_flight_avoidance.h"
 #include "actor_flight_turning.h"

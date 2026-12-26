@@ -31,7 +31,7 @@
 #include "string_handles.h"
 #include "havok_component_main_body.h"
 #include "simulation_entity_create.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "havok_component_constraint_body_indices.h"
 #include "matrix4x3.h"
 #include "game_time_and_random.h"
@@ -43,7 +43,6 @@
 #include "location_queries.h"
 #include "effect_instances.h"
 #include "havok_component_impacts.h"
-#include "polygon_clip_and_projection.h"
 
 // Each group has its own range of impulses that can produce a hit.
 enum e_impact_physics_type

@@ -16,7 +16,7 @@
 #include "squads.h"
 #include "simulation_entity_create.h"
 #include "ai_path_locations.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "ai.h"
 
 enum

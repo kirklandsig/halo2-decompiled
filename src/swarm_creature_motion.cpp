@@ -12,7 +12,7 @@
 #include "swarm_creature_motion.h"
 #include "simulation_entity_create.h"
 #include "projectiles.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "object_attachment.h"
 #include "vector_angle_and_perpendicular.h"
 #include "character_tag_accessors.h"

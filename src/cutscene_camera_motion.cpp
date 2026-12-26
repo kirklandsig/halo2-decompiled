@@ -22,7 +22,7 @@
 #include "matrix_products.h"
 #include "vector_angle_and_perpendicular.h"
 #include "euler_vector_conversion.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "object_queries.h"
 #include "unit_script_functions.h"
 #include "camera_scripting_view.h"

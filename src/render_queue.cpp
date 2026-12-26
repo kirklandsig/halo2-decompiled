@@ -61,6 +61,7 @@
 #include "render_lights_shadows_sky.h"
 #include "render_sky_reflection.h"
 #include "texture_creation.h"
+#include "vector_magnitudes.h"
 
 enum
 {

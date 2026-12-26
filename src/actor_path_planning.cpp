@@ -21,7 +21,7 @@
 #include "vocalization_selection.h"
 #include "character_tag_accessors.h"
 #include "path.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "vector_basis_and_quaternion.h"
 #include "unit_actions.h"
 #include "ai_path_locations.h"

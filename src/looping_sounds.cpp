@@ -39,7 +39,7 @@
 #include "looping_sounds.h"
 #include "sound_driver_channel_properties.h"
 #include "matrix_products.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 
 
 enum

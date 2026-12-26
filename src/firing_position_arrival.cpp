@@ -7,7 +7,7 @@
 #include "real_math_types.h"
 #include "path_point_positions.h"
 #include "firing_position_ownership.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "firing_position_geometry.h"
 #include "vocalization_selection.h"
 

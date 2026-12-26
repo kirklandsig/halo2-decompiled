@@ -47,11 +47,12 @@
 #include "fullscreen_passes.h"
 #include "texture_creation.h"
 #include "render_pass_states.h"
-#include "object_baked_lighting.h"
+#include "bit_vector.h"
 #include "render_queue.h"
 #include "render_lights_shadows_sky.h"
 #include "selected_source_pass.h"
 #include "cutscene_state.h"
+#include "vector_magnitudes.h"
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 

@@ -33,7 +33,6 @@
 #include "moving_platform_velocity.h"
 #include "sequence_window_and_falloff.h"
 #include "clamped_arccosine.h"
-#include "render_light_setup.h"
 #include "weapons.h"
 #include "unit_object_type.h"
 #include "game_allegiances.h"

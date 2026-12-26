@@ -13,7 +13,7 @@
 #include "vector_products.h"
 #include <string.h>
 #include "actor_behavior_path_recovery.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "vector_basis_and_quaternion.h"
 #include "actor_behavior_command_script.h"
 #include "x87_round.h"

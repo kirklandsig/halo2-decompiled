@@ -15,7 +15,7 @@
 #include <math.h>
 #include "character_animation_tracking.h"
 #include "character_motion_input.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "weapons.h"
 #include "unit_eye_position.h"
 

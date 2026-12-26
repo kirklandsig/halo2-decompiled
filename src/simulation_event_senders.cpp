@@ -28,7 +28,7 @@
 #include "weapon_objective_type.h"
 #include "object_attachment.h"
 #include "object_queries.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "unit_object_type.h"
 #include "game_loop.h"
 

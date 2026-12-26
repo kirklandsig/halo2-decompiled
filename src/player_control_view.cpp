@@ -22,7 +22,7 @@
 #include "unit_view_scaling.h"
 #include "object_baked_lighting.h"
 #include "vector_angle_and_perpendicular.h"
-#include "fullscreen_passes.h"
+#include "vector_magnitudes.h"
 
 #define k_view_pitch_limit 1.4922565f
 #define k_pitch_limit_step 0.012271847f

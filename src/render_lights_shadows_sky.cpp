@@ -122,6 +122,7 @@
 #include "visibility_object_lists.h"
 #include "object_memory_and_update.h"
 #include "collision_result.h"
+#include "vector_magnitudes.h"
 
 matrix3x3 g_camera_tumbling_axes = {
 	{ 1.0f, 0.0f, 0.0f },

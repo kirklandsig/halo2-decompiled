@@ -81,6 +81,7 @@
 #include "depth_of_field_layers.h"
 #include "vertex_inputs.h"
 #include "object_drawing_state.h"
+#include "vector_magnitudes.h"
 
 #define k_real_epsilon 0.0001f
 #define k_radians_per_degree 0.017453292f

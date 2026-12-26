@@ -4,7 +4,7 @@
 
 #include "base_definitions.h"
 #include "bitstream_vectors.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 
 #define k_direction_coordinate_bits 6
 #define k_direction_coordinate_mask 0x3f

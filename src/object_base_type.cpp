@@ -20,7 +20,7 @@
 #include "holidays.h"
 #include "object_dispatch_sse.h"
 #include "object_queries.h"
-#include "object_baked_lighting.h"
+#include "angles.h"
 #include "dynamic_lights.h"
 #include "game_engine_shared_rules.h"
 #include "object_attachment.h"

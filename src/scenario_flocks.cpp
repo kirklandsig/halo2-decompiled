@@ -20,7 +20,7 @@
 #include "simulation_entity_create.h"
 #include "object_deletion.h"
 #include "trigger_volumes.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 
 #define k_flock_definition_clamp_to_volume_flag 1
 #define k_flock_definition_spawning_disabled_flag 2

@@ -8,8 +8,7 @@
 #include "ai_visibility_probes.h"
 #include "collision_queries.h"
 #include "structure_cluster_visibility.h"
-#include "render_light_setup.h"
-#include "fullscreen_passes.h"
+#include "vector_magnitudes.h"
 #include "vector_basis_and_quaternion.h"
 #include "collision_result.h"
 

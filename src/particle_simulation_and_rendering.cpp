@@ -52,7 +52,7 @@
 #include "particle_spawning.h"
 #include "vector_basis_and_quaternion.h"
 #include "swarm_creature_steering.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "vector_angle_and_perpendicular.h"
 #include "object_render_cache.h"
 #include "frustum_set.h"

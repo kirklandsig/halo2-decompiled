@@ -18,7 +18,7 @@
 #include <string.h>
 #include "firing_position_selection.h"
 #include "firing_position_search.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "character_tag_accessors.h"
 #include "quaternion_and_segment_math.h"
 #include "ai.h"

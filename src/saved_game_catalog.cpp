@@ -14,7 +14,7 @@
 #include "saved_game_storage_blocks.h"
 #include "input_gamepads.h"
 #include "saved_game_file_reads.h"
-#include "object_baked_lighting.h"
+#include "bit_vector.h"
 #include "sound_playback.h"
 #include "async.h"
 #include "saved_game_directory_scan.h"

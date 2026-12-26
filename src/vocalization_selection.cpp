@@ -38,7 +38,6 @@
 #include "quaternion_and_segment_math.h"
 #include "ai_assault_and_references.h"
 #include "simulation_entity_create.h"
-#include "render_light_setup.h"
 #include "actor_props.h"
 #include "actor_path_following.h"
 #include "actor_path_maneuvers.h"

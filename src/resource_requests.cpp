@@ -45,7 +45,7 @@
 #include "camera_modes.h"
 #include "camera_effects.h"
 #include "orthonormal_vectors.h"
-#include "polygon_clip_and_projection.h"
+#include "vector_magnitudes.h"
 #include <stddef.h>
 #include "structure_geometry.h"
 #include "fog_records.h"

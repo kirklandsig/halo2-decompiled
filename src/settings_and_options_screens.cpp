@@ -102,7 +102,7 @@
 #include "visibility_object_lists.h"
 #include "object_memory_and_update.h"
 #include "dynamic_lights.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "render_visibility_lists.h"
 #include "visible_geometry_parts.h"
 #include "render_single_views.h"

@@ -32,7 +32,7 @@
 #include "character_tag_accessors.h"
 #include "game_allegiances.h"
 #include "actor_props.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "actor_behavior_command_script.h"
 #include "ai_path_locations.h"
 #include "unit_object_type.h"

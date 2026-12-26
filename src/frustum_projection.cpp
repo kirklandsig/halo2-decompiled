@@ -25,7 +25,7 @@
 #include "new_hud_player_icon.h"
 #include "box3f_points_and_edges.h"
 #include "matrix_products.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "collision_queries.h"
 #include "object_transforms.h"
 #include "polygon2d_geometry.h"

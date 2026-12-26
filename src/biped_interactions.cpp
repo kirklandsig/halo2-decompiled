@@ -18,7 +18,7 @@
 #include "simulation_entity_create.h"
 #include "unit_object_type.h"
 #include "creature_object_type.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 
 #define k_weapon_trade_distance 1.0f
 #define k_weapon_trade_aim_cosine 0.8f

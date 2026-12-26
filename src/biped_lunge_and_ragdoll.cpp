@@ -20,8 +20,6 @@
 #include <math.h>
 #include <string.h>
 
-#include "render_light_setup.h"
-#include "fullscreen_passes.h"
 #include "moving_platform_velocity.h"
 #include "trigger_volumes.h"
 #include "object_transforms.h"
@@ -32,7 +30,6 @@
 #include "havok_component_main_body.h"
 #include "matrix4x3.h"
 #include "matrix_products.h"
-#include "polygon_clip_and_projection.h"
 #include "impacts.h"
 #include "object_default_placement.h"
 #include "object_queries.h"

@@ -14,6 +14,7 @@
 #include "sound_permutation_timing.h"
 #include "player_datum.h"
 #include "local_cameras.h"
+#include "vector_magnitudes.h"
 
 // In first-person and follow views, world sounds from the local unit or any object attached
 // above or below it lose spatial positioning. The optional output identifies the first matching player.

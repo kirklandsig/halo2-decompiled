@@ -1,4 +1,4 @@
-/* The planar vector type, its length, and the scaling to unit length. */
+/* The lengths of vectors and their scaling to unit length, and the planar vector type. */
 
 #ifndef VECTOR_MAGNITUDES_H
 #define VECTOR_MAGNITUDES_H
@@ -46,5 +46,20 @@ inline real normalize2d_fast(vector2f *vector)
 	vector->j *= scale;
 	return magnitude;
 }
+
+/* The length of a vector in space and the squared distance between two points. */
+real __fastcall magnitude3d(vector3f const *vector);
+real __fastcall distance_sq3f(point3f const *first, point3f const *second);
+
+/* Scales the vector to length 1 and returns its old length. A vector shorter than 0.0001 is kept and gives
+   0. */
+real __fastcall vector3f_normalize_get_length(vector3f *vector);
+
+/* Turns vector, in the plane of both, until it is perpendicular to axis, and scales it to length 1. The
+   result is that of vector3f_normalize_get_length, 0 when the two are parallel. */
+real __fastcall vector3f_make_perpendicular_to_axis(vector3f const *axis, vector3f *vector);
+
+/* Returns the old length. Below 0.0001, copies fallback into vector and returns zero. */
+real __fastcall vector3f_normalize_or_default(vector3f *vector, vector3f const *fallback);
 
 #endif

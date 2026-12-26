@@ -19,6 +19,7 @@
 #include "local_player_lookup.h"
 #include "camera_modes.h"
 #include "camera_observer_view.h"
+#include "vector_magnitudes.h"
 
 /* An anchor that has no point on the screen lies here, outside every view. */
 #define k_anchor_off_screen 10000.0f

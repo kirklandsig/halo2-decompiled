@@ -26,7 +26,7 @@
 #include "game_havok_world.h"
 #include "simulation_entity_create.h"
 #include "object_memory_and_update.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "creature_object_type.h"
 #include "pathfinding_surfaces.h"
 #include "motion_smoothing.h"

@@ -20,7 +20,7 @@
 #include "animation_channel_status.h"
 #include "scenery_animation.h"
 #include "animation_frame_motion.h"
-#include "fullscreen_passes.h"
+#include "vector_magnitudes.h"
 #include "object_datum.h"
 
 // The graph's weapons are sorted by weapon type. A class other than NONE or any overrides non-dual lookups.

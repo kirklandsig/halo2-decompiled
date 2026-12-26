@@ -25,7 +25,7 @@
 #include "game_allegiances.h"
 #include "actor_props.h"
 #include "simulation_entity_create.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "actor_threat_assessment.h"
 #include "ai.h"
 #include "unit_object_type.h"

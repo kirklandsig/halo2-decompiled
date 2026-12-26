@@ -5,7 +5,7 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "vector3d_compression.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 
 #define k_compressed_vector_ij_bits 11
 #define k_compressed_vector_j_shift 11

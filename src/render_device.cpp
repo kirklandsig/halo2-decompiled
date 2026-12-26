@@ -124,6 +124,7 @@ extern byte g_first_person_rendering;
 #include "structure_geometry.h"
 #include "render_model_matrix_set.h"
 #include "floor_to_long.h"
+#include "vector_magnitudes.h"
 
 /* Where a quad over all of _render_target_small_first starts and ends, as the device counts pixels */
 #define k_first_pixel_center 0.53125f

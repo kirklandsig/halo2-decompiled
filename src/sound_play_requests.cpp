@@ -25,7 +25,7 @@
 #include "camera_modes.h"
 #include "sound_definition_bounds.h"
 #include "sound_permutation_timing.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 
 enum
 {

@@ -17,6 +17,7 @@
 #include "simulation_relevance.h"
 #include "simulation_entity_create.h"
 #include "unit_record.h"
+#include "vector_magnitudes.h"
 
 enum
 {

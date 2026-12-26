@@ -7,7 +7,6 @@
 #include <math.h>
 #include "vector_products.h"
 #include "vector_basis_and_quaternion.h"
-#include "render_light_setup.h"
 #include "vector_angle_and_perpendicular.h"
 
 #define k_real_epsilon 0.0001f

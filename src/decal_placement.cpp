@@ -37,7 +37,7 @@
 #include "decal_frame_geometry.h"
 #include "matrix4x3.h"
 #include "breakable_surface_groups.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "collision_queries.h"
 
 // Lists the instances of the level's geometry whose bounding spheres touch a sphere, leaving out one given

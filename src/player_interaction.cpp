@@ -50,7 +50,7 @@
 #include "simulation_event_senders.h"
 #include "equipment.h"
 #include "object_deletion.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "unit_object_type.h"
 #include "unit_dual_wielding.h"
 #include "unit_eye_position.h"

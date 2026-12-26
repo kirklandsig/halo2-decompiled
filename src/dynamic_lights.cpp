@@ -40,7 +40,6 @@
 #include "render_visibility_lists.h"
 #include "structure_location.h"
 #include "structure_cluster_portals.h"
-#include "render_light_setup.h"
 #include "tag_function.h"
 #include "vehicles.h"
 #include "object_list_storage.h"

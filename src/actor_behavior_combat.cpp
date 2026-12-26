@@ -23,7 +23,7 @@
 #include "object_kinds.h"
 #include "object_queries.h"
 #include "prop_tracking_samples.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "structure_cluster_portals.h"
 #include "structure_geometry.h"
 #include "structure_location.h"

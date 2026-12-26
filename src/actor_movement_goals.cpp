@@ -29,7 +29,7 @@
 #include "path_transitions.h"
 #include "path_sector_traces.h"
 #include "simulation_entity_create.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "object_queries.h"
 #include "ai_path_locations.h"
 #include "actor_threat_assessment.h"

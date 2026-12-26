@@ -7,7 +7,7 @@
 #include "real_math_types.h"
 #include "marker_search.h"
 #include <math.h>
-#include "fullscreen_passes.h"
+#include "vector_magnitudes.h"
 #include "marker_accessors.h"
 
 /* Finds scenario markers by type, team and number and returns the count of indices stored, up to maximum_count.

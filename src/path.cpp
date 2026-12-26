@@ -15,7 +15,7 @@
 #include "dot_product_jki.h"
 #include <float.h>
 #include <string.h>
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "vocalization_selection.h"
 #include "path_sector_traces.h"
 #include "path_transitions.h"

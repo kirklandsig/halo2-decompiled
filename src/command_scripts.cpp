@@ -25,7 +25,7 @@
 #include "ai.h"
 #include "hs_scheduler.h"
 #include "ai_script_commands.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "command_scripts.h"
 #include "actor_movement_goals.h"
 #include "hs_script_execution.h"

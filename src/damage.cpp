@@ -57,6 +57,7 @@
 #include "object_script_values.h"
 #include "bitstream_vectors.h"
 #include "string_handles.h"
+#include "vector_magnitudes.h"
 #if GAME_BUILD
 #include "game_notes.h"
 #endif

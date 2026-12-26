@@ -14,7 +14,6 @@
 #include "actor_forward_flight.h"
 #include "actor_path_maneuvers.h"
 #include "simulation_entity_create.h"
-#include "render_light_setup.h"
 #include "actor_flight_avoidance.h"
 #include "actor_flight_turning.h"
 #include "ai_path_locations.h"

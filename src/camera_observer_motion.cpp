@@ -20,7 +20,6 @@
 #include "matrix_transform.h"
 #include "axis_rotation.h"
 
-#include "fullscreen_passes.h"
 #include "view_limits.h"
 #include "resource_requests.h"
 #include "matrix4x3.h"

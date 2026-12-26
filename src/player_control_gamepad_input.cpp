@@ -17,7 +17,7 @@
 #include <string.h>
 #include "player_control_gamepad_input.h"
 #include "cutscene_state.h"
-#include "fullscreen_passes.h"
+#include "vector_magnitudes.h"
 #include "player_control_view.h"
 #include "unit_view_scaling.h"
 #include "havok_component_main_body.h"

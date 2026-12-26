@@ -6,7 +6,7 @@
 #include "base_definitions.h"
 #include "effects.h"
 #include "particle_location_emission.h"
-#include "fullscreen_passes.h"
+#include "vector_magnitudes.h"
 #include "cutscene_state.h"
 #include "record_pool.h"
 #include "particle_property_inputs.h"

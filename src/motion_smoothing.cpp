@@ -9,7 +9,7 @@
 #include "box_points.h"
 #include <math.h>
 #include "motion_smoothing.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "clamped_arccosine.h"
 
 // With wrapping enabled, the shorter distance around the interval sets the desired velocity.

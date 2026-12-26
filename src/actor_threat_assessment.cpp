@@ -45,7 +45,7 @@
 #include "location_queries.h"
 #include "unit_object_type.h"
 #include "path_sector_traces.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "actor_behavior.h"
 #include "unit_weapon_queries.h"
 #include "ai.h"

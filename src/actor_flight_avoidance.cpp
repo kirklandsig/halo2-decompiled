@@ -12,7 +12,7 @@
 #include "vector_products.h"
 #include "actor_flight_avoidance.h"
 #include "collision_queries.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "biped_lunge_and_ragdoll.h"
 #include "collision_result.h"
 

@@ -17,13 +17,11 @@
 #include "vocalization_selection.h"
 #include "sound_level_constants.h"
 #include "new_hud_player_icon.h"
-#include "render_light_setup.h"
 #include "simulation_entity_create.h"
 #include "object_transforms.h"
 #include "structure_location.h"
 #include "path_transitions.h"
 #include "actor_props.h"
-#include "fullscreen_passes.h"
 #include "vector_angle_and_perpendicular.h"
 
 // @flags /O2 /arch:SSE /Gr
@@ -111,11 +109,6 @@ static inline real dot_product2d(point2f const *a, point2f const *b)
 static inline real length_sq2f(point2f const *v)
 {
 	return v->x * v->x + v->y * v->y;
-}
-
-static inline bool bit_vector_test(dword const *bits, long index)
-{
-	return (bits[index >> 5] & (1 << (index & 31))) != 0;
 }
 
 static inline void bit_vector_set(dword *bits, long index)

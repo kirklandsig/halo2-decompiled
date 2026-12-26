@@ -16,7 +16,6 @@
 #include "normalize3d.h"
 #include "actor_behavior_release_creature_spawn.h"
 #include "actor_behavior_formation.h"
-#include "render_light_setup.h"
 #include "vector_angle_and_perpendicular.h"
 #include "character_tag_accessors.h"
 #include "swarm_creature_spawn.h"

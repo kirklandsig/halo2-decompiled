@@ -23,7 +23,7 @@
 #include "new_hud_player_icon.h"
 #include "vector_angle_and_perpendicular.h"
 #include "actor_behavior_formation.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "view_projection_and_weather.h"
 #include "simulation_entity_create.h"
 #include "ai_path_locations.h"

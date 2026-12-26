@@ -12,7 +12,7 @@
 #include "unit_eye_position.h"
 #include "simulation_entity_create.h"
 #include "vector_angle_and_perpendicular.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "biped_camera_pitch.h"
 #include "unit_record.h"
 #include "object_tag_definitions.h"

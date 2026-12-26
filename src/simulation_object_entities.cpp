@@ -35,7 +35,7 @@
 #include "projectiles.h"
 #include "weapons.h"
 #include "game_engine_shared_rules.h"
-#include "object_baked_lighting.h"
+#include "bit_vector.h"
 #include "item_and_device_entities.h"
 #include "bitstream_vectors.h"
 #include "flags_writer.h"

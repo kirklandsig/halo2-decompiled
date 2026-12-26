@@ -7,7 +7,7 @@
 #include "ai_projectile_events.h"
 #include "game_time_and_random.h"
 #include "game_time_conversion.h"
-#include "fullscreen_passes.h"
+#include "vector_magnitudes.h"
 #include "ai_event_dispatch.h"
 
 enum { k_projectile_event_wrap_mask = k_ai_projectile_event_count - 1 };

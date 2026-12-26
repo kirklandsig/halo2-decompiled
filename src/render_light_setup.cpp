@@ -21,6 +21,7 @@
 #include "render_light_setup.h"
 #include "projection_storage.h"
 #include "dynamic_lights.h"
+#include "vector_magnitudes.h"
 
 #define k_real_epsilon 0.0001f
 

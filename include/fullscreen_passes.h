@@ -65,10 +65,6 @@ void __fastcall render_memory_initialize(void);
 /* The low 28 bits of a render memory handle give the byte offset. A set sign bit gives NULL. */
 real *__fastcall table_entry_data(long handle);
 
-real __fastcall distance_sq3f(point3f const *first, point3f const *second);
-
-real __fastcall magnitude3d(vector3f const *vector);
-
 /* Clears the list of lit objects for this frame. For lighting that changes on a cycle, uses the
    sole sample or blends the two adjacent samples at the current phase. */
 void __fastcall light_samples_update(void);

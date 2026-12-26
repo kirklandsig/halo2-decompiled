@@ -29,7 +29,7 @@
 #include "game_state_module_callbacks.h"
 #include "havok_island_recovery.h"
 #include "object_queries.h"
-#include "object_baked_lighting.h"
+#include "bit_vector.h"
 #include "havok_component_removal.h"
 #include "havok_component_insertion.h"
 #include "simulation_objects.h"

@@ -32,7 +32,7 @@
 #include "actor_props.h"
 #include "actor_movement.h"
 #include "string_handles.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "simulation_entity_create.h"
 #include "actor_behavior_command_script.h"
 #include "view_projection_and_weather.h"

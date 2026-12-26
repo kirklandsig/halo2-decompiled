@@ -12,7 +12,7 @@
 #include "dot_product_jki.h"
 #include <float.h>
 #include "path_transitions.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "character_tag_accessors.h"
 #include "unit_animation_access.h"
 #include "matrix4x3.h"

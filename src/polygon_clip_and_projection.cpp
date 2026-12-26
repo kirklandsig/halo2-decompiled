@@ -8,7 +8,7 @@
 #include <math.h>
 #include <string.h>
 #include <xtl.h>
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 
 #define k_real_epsilon 0.0001f
 #define k_two_bone_maximum_reach_fraction 0.98f

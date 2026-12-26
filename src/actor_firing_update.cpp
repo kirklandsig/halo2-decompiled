@@ -47,7 +47,7 @@
 #include "actor_aim_and_gaze.h"
 #include "actor_burst_aim.h"
 #include "weapons.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "ai.h"
 #include "ai_visibility_probes.h"
 
