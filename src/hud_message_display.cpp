@@ -1,6 +1,6 @@
 // @flags /O1 /Ob1 /arch:SSE /Gr
-/* Each local player has an action prompt, a message queue and a timed event line. The players share
-   the tutorial, timed message and countdown.
+/* The messages on a player's HUD: their queue, their timing and their drawing. Each local player has an action prompt,
+   a message queue and a timed event line. The players share the tutorial, timed message and countdown.
    Start at hud_draw_player_messages, at the end. */
 
 #include "hud_status.h"
@@ -42,7 +42,8 @@
 /* The original uses the intrinsic form of pow. */
 #pragma intrinsic(pow)
 
-/* A message of the map. Only one of type 1 can reserve space at a time. */
+/* One entry in the HUD message tag of the map: a tutorial or, with type 1, a timed message. Only one timed message can
+   reserve space at the top of the display at a time. */
 struct s_hud_element
 {
 	byte unknown00[0x22];
@@ -54,6 +55,8 @@ CHECK_SIZE(s_hud_element, 0x40);
 
 enum { k_timed_hud_element_type = 1 };
 
+/* The HUD message tag of the map, as far as this file reads it: the flags, of which each entry names one, and the
+   entries. */
 struct s_hud_tag_data
 {
 	byte unknown00[0xc];
@@ -116,13 +119,14 @@ void hud_set_tutorial_message(short message_index)
 	if (g_hud_visibility_flags->tutorials_enabled && scenario->hud_messages_tag_index != NONE)
 	{
 		long tag_index = scenario->hud_messages_tag_index;
-		s_hud_tag_data *data = (s_hud_tag_data *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_hud_tag_data *data = (s_hud_tag_data *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 		g_hud_state->tutorial_message = data->elements + message_index;
 	}
 }
 
-// A timed element with a clear flag replaces the shared timed message. Its countdown
-// reserves the top of the display for the display and fade periods together.
+// Starts the timed message that all local players share, if the entry of the map's message tag is a timed one and its
+// flag is clear. It replaces the previous one. Its countdown reserves the top of the display for the display and fade
+// periods together.
 // @retail 0x24c878
 void hud_start_timed_message(short message_index)
 {
@@ -130,7 +134,7 @@ void hud_start_timed_message(short message_index)
 
 	if (tag_index != NONE)
 	{
-		s_hud_tag_data *data = (s_hud_tag_data *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_hud_tag_data *data = (s_hud_tag_data *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 		s_hud_element *element = data->elements + message_index;
 
 		if (element->type == k_timed_hud_element_type && data->flags[element->flag_index][0] == 0)
@@ -159,8 +163,8 @@ void hud_timer_start(short minutes, short seconds)
 	g_hud_state->timer_corner = (corner < 0) ? 0 : (corner > k_last_timer_corner) ? k_last_timer_corner : corner;
 }
 
-// Pausing subtracts elapsed ticks from timer_ticks. Resuming adds them back to keep the
-// original start time. Each call adjusts a positive count even if the pause flag is unchanged.
+// Pauses or resumes the shared countdown. Pausing subtracts elapsed ticks from timer_ticks. Resuming adds them back to
+// keep the original start time. Each call adjusts a positive count even if the pause flag is unchanged.
 // @retail 0x24c93f
 void hud_timer_set_paused(bool is_paused)
 {
@@ -189,7 +193,7 @@ void hud_timer_set_paused(bool is_paused)
 // @retail 0x24c98c
 void hud_prompt_set_visible(long local_player_index, bool is_visible)
 {
-	s_hud_player *player = (s_hud_player *)g_hud_state + local_player_index;
+	s_hud_player *player = &g_hud_state->players[local_player_index];
 
 	player->prompt_visibility_changed |= (player->is_prompt_visible != is_visible);
 	player->is_prompt_visible = is_visible;
@@ -205,9 +209,10 @@ void hud_prompt_set_visible(long local_player_index, bool is_visible)
 	player->last_prompt_visibility = is_visible;
 }
 
-static inline s_hud_player *hud_player_get(long player_index)
+/* Returns the messages of a local player. */
+static inline s_hud_player *hud_player_get(long local_player_index)
 {
-	return &g_hud_state->players[player_index];
+	return &g_hud_state->players[local_player_index];
 }
 
 // Sets the text of a local player's action prompt and makes it visible. A change of key restarts the flash.
@@ -234,6 +239,7 @@ void hud_prompt_set_text(long local_player_index, word const *text, long prompt_
 	}
 }
 
+// Sets a local player's action prompt to a localized text, even if that is empty.
 // @retail 0x24c9e9
 void hud_prompt_set_from_string(long local_player_index, long string_handle, long prompt_key, long sound_tag_index)
 {
@@ -244,8 +250,8 @@ void hud_prompt_set_from_string(long local_player_index, long string_handle, lon
 	hud_prompt_set_text(local_player_index, text, prompt_key, sound_tag_index);
 }
 
-/* Takes the first free slot or matching pickup count encountered in the scan.
-   If neither exists, the oldest message gives up its slot. */
+/* Returns the slot of a player's queue that a new message takes: the first one in the scan that is free or holds a
+   matching pickup count. If neither exists, the oldest message gives up its slot. */
 // @retail 0x24ccdb
 s_hud_message *hud_message_select_slot(s_hud_player *player, word const *text, word const *plural_text)
 {
@@ -278,7 +284,8 @@ s_hud_message *hud_message_select_slot(s_hud_player *player, word const *text, w
 	return oldest;
 }
 
-// Each pickup refreshes the message time. The accumulated total selects the singular or plural text.
+// Adds a pickup to the message that counts its kind, or queues a new message. Each pickup refreshes the message time.
+// The accumulated total selects the singular or plural text.
 // @retail 0x24caac
 void hud_message_add_count(long local_player_index, word const *text, word const *plural_text, long count)
 {
@@ -320,7 +327,8 @@ void hud_message_expire_count(long local_player_index, word const *text, word co
 	}
 }
 
-// Passing no text to the slot search keeps ordinary messages separate even if their text matches.
+// Queues a text for a local player. Passing no text to the slot search keeps ordinary messages separate even if their
+// text matches.
 // @retail 0x24cbee
 void hud_message_queue_text(long local_player_index, word const *text)
 {
@@ -339,6 +347,7 @@ void hud_message_queue_text(long local_player_index, word const *text)
 	}
 }
 
+// Queues a localized text for a local player if there is one.
 // @retail 0x24cbbf
 void hud_message_queue_string_id(long local_player_index, long string_handle)
 {
@@ -369,7 +378,7 @@ void hud_set_timed_event_text(long local_player_index, word const *text, long du
 	}
 }
 
-/* Sorts the messages for qsort: an active second message goes before an inactive first one. Otherwise the
+/* Compares two messages for qsort: an active second message goes before an inactive first one. Otherwise the
    newest message comes first, with the sequence number breaking ties within a tick. */
 // @retail 0x24cd7a
 int __cdecl hud_message_compare(void const *first, void const *second)
@@ -388,6 +397,7 @@ int __cdecl hud_message_compare(void const *first, void const *second)
 	return result;
 }
 
+// Takes the queued messages of all local players off the display. Prompts and event lines stay.
 // @retail 0x24cdaf
 void __fastcall hud_messages_clear_all(void)
 {
@@ -466,7 +476,8 @@ bool __stdcall hud_prompt_on_quad_draw(real *vertices, long flash_bits)
 	return true;
 }
 
-/* Measures from the given top left corner. Both outputs receive the first measured rectangle. */
+/* Measures the rectangle that a text takes up from the given top left corner. Both outputs receive the first measured
+   rectangle. */
 // @retail 0x24ce9d
 void hud_measure_message_text(long left, long top, short_rectangle2d *bounds, short_rectangle2d *result,
 	word const *text)
@@ -492,6 +503,7 @@ void hud_draw_player_messages(long local_player_index)
 	if (settings && local_player_index != NONE && !cutscene_is_playing() &&
 		game_engine_can_draw_hud(player_get_index(local_player_index)))
 	{
+		// The number of local players is read through s_players_globals to match the original's code.
 		bool split_screen = ((s_players_globals *)g_local_player_assignments)->user_count > 1;
 		long font = split_screen ? k_hud_split_screen_message_font : k_hud_message_font;
 		long line_height = font_table_entry_line_spacing(font);

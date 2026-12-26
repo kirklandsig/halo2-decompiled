@@ -21,8 +21,7 @@
 
 enum
 {
-	_surface_key_structure_surface = 1,
-	_damage_collision = 2
+	_surface_key_structure_surface = 1
 };
 
 #define k_surface_key_index_mask 0xffff

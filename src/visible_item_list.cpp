@@ -7,7 +7,8 @@
 #include "globals.h"
 #include <stdarg.h>
 
-// The count is not set here; the visibility query clears it before it fills the list.
+// Makes a list with room for maximum_count items: four arrays that share one index for each item. The count is not
+// set here. The visibility query clears it before it fills the list.
 // @retail 0x163c40
 c_entry_list::c_entry_list(long maximum_count)
 {

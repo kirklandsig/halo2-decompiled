@@ -13,9 +13,9 @@ void __fastcall player_marker_update(long player_index);
 /* Fades the target name in or switches names in quarter-second steps. Looking away fades it out in a second. */
 void __fastcall player_name_update_target_fade(long player_index);
 
-/* Outside distributed client mode, shows one activity for half a second and queues one more.
-   A third distinct activity brings the queued one forward unless the current one is damage.
-   State zero clears both. */
+/* Shows an activity on a player's marker for half a second or queues it behind the current one, except on
+   distributed clients. A third distinct activity brings the queued one forward unless the current one is damage, and
+   is queued itself. State zero clears both. */
 void __fastcall player_marker_set_activity(long player_index, char state);
 
 #endif

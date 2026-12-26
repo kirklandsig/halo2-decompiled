@@ -15,6 +15,7 @@
 #include <float.h>
 #include "havok_referenced_objects.h"
 #include "havok_triangle_coordinates.h"
+#include "havok_shuffle_orders.h"
 
 #define k_float_sign_mask 0x80000000
 #define k_float_magnitude_mask 0x7fffffff
@@ -45,12 +46,7 @@ enum
 {
 	k_triangle_vertex_count = 3,
 	k_penetration_max_attempts = 20,
-	k_penetration_max_projection_walk_steps = 10,
-	k_shuffle_splat_x = 0x00,
-	k_shuffle_splat_y = 0x55,
-	k_shuffle_splat_z = 0xaa,
-	k_shuffle_yzx = 0xc9,
-	k_shuffle_zxy = 0xd2
+	k_penetration_max_projection_walk_steps = 10
 };
 
 static __declspec(align(16)) const float g_havok_interpolation_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};

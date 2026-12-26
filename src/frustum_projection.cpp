@@ -59,10 +59,11 @@ enum
 #define k_frustum_plane_tolerance 0.01f
 #define k_real_epsilon 0.0001f
 
-/* The visibility search expands these initially empty bounds to include each point. */
+/* The empty bounds, which a search for bounds starts from and widens to include each point. */
 extern s_bounds3d g_math_empty_bounds;
 s_bounds3d *g_real_math_empty_bounds3d = &g_math_empty_bounds;
 
+/* Moves a point by a matrix: scales it, turns it and adds the translation. */
 static void transform_point(const transform4x3f *matrix, const point3f *point, point3f *out)
 {
 	real x = point->x;
@@ -83,11 +84,11 @@ static void transform_point(const transform4x3f *matrix, const point3f *point, p
 // 90-degree limit gives a bound of -10000 or 10000. Both bounds apply if the projected circle covers the
 // eye in that axis's plane. The depth range uses camera z, capped at -1.52588e-5.
 // @retail 0x1650a0
-bool view_project_sphere(const s_planar_camera_view *view, const point3f *point, s_bounds3d *bounds, real radius)
+bool view_project_sphere(const s_planar_camera_view *view, const point3f *center, s_bounds3d *bounds, real radius)
 {
 	bool result = true;
 	point3f camera_point;
-	transform_point(&view->matrix, point, &camera_point);
+	transform_point(&view->matrix, center, &camera_point);
 	if (camera_point.z > radius)
 		result = false;
 	else
@@ -135,9 +136,9 @@ struct s_plane
 	real d;
 };
 
-/* Projection reads s_view_volume with named bounds and s_plane normals. The sphere test
-   uses just the bounds and planes in s_sphere_frustum. The far corners run top left, bottom
-   left, top right, bottom right, followed by the eye. */
+/* The frustum that this file builds and projects: s_view_volume of visible_clusters.h, with named bounds and s_plane
+   normals. The sphere test uses just the bounds and planes in s_sphere_frustum. The far corners run top left,
+   bottom left, top right, bottom right, followed by the eye. */
 struct s_view_frustum
 {
 	long camera_index;
@@ -155,7 +156,7 @@ CHECK_SIZE(s_view_frustum, sizeof(s_view_volume));
 CHECK_OFFSET(s_view_frustum, bounds, offsetof(s_view_volume, bounds));
 CHECK_OFFSET(s_view_frustum, planes, offsetof(s_view_volume, planes));
 
-/* When building a frustum, the planar camera's matrix goes from camera to world space.
+/* The camera that a frustum is built behind. Its matrix goes from camera to world space.
    If has_plane is set, plane is the near plane. The far plane is at depth. */
 struct s_frustum_camera_view
 {
@@ -170,8 +171,10 @@ struct s_frustum_camera_view
 
 bool g_frustum_plane_error_warn_once = true;
 
-/* Rotate the normal, scale the plane distance and add the translation along the rotated normal. The order of
-   additions for the top and bottom planes differs from that for the sides to match the original's code. */
+/* Moves a plane by a matrix, here from camera to world space. Rotates the normal, scales the plane distance and adds
+   the translation along the rotated normal. This version serves the left, near and far planes. The two below do the
+   same for the others. They read the values in another way or add them in another order to match the original's
+   code. */
 PRIVATE inline void plane_transform_by_matrix(transform4x3f const *matrix, s_plane const *source, s_plane *plane)
 {
 	matrix_transform_vector(matrix, &source->normal, &plane->normal);
@@ -189,6 +192,7 @@ PRIVATE inline void plane_transform_by_matrix(transform4x3f const *matrix, s_pla
 	plane->d = distance;
 }
 
+/* This version transforms the right plane. */
 PRIVATE inline void plane_transform_by_reference(transform4x3f const *matrix, s_plane const *source, s_plane *plane)
 {
 	matrix_transform_vector(matrix, &source->normal, &plane->normal);
@@ -216,6 +220,7 @@ PRIVATE inline void plane_transform_vertical(transform4x3f const *matrix, s_plan
 	plane->d = distance;
 }
 
+/* Returns how far a point lies from a plane, on either side of it. */
 PRIVATE inline real plane_get_absolute_distance(s_plane const *plane, point3f const *point)
 {
 	return (real)fabs(plane->normal.k * point->z + plane->normal.j * point->y + plane->normal.i * point->x - plane->d);
@@ -368,10 +373,11 @@ PRIVATE inline real ray_get_plane_distance(point3f const *origin, vector3f const
 	return distance;
 }
 
-// Projects the source pyramid's eight edges. For a portal, the four rays from the eye meet the portal
-// plane at four new corners. Project the two four-sided outlines and the four edges joining them.
-// At least two segments must survive clipping and their projected bounds must overlap or touch the clip
-// rectangle. Only the x and y bounds are trimmed to that rectangle.
+// Projects a frustum onto a view and gives the bounds of its picture and, if asked for, the convex hull.
+// Usually it takes the eight edges of the source pyramid. If a portal (an opening between two rooms of the level) cuts
+// the pyramid, the four rays from the eye meet the portal's plane at four new corners, and it takes the two four-sided
+// outlines and the four edges joining them. At least two segments must survive clipping and their projected bounds must
+// overlap or touch the clip rectangle. Only the x and y bounds are trimmed to that rectangle.
 // @retail 0x1648d0
 bool frustum_project_onto_view(s_view_frustum const *source, s_planar_camera_view *view,
 	s_projection_clip_bounds const *clip, s_projected_frustum *result, bool make_hull)
@@ -441,6 +447,7 @@ bool frustum_project_onto_view(s_view_frustum const *source, s_planar_camera_vie
 		clipped.y1 = bounds.y1 > (*clip_reference)->y1 ? (*clip_reference)->y1 : bounds.y1;
 		if (!(clipped.x0 > clipped.x1 || clipped.y0 > clipped.y1))
 		{
+			// The first four numbers of the bounds, x and y, are laid out like a box2f.
 			*(box2f *)&result->bounds = clipped;
 			if (make_hull)
 				result->hull_count = (short)polygon2d_build_xy_hull(projected_count, projected, result->hull);
@@ -596,7 +603,3 @@ bool view_clip_and_project_segments(s_planar_camera_view *view, real margin, con
 		*projected_count = (short)total;
 	return !culled;
 }
-
-/* The colors of the connection widget: black behind the bars, and the bars red for a poor, yellow for a fair
-   and green for a good connection. */
-struct s_default_color_view;

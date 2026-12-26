@@ -8,6 +8,7 @@
 #include <float.h>
 #include <string.h>
 #include "havok_shape_penetration_test.h"
+#include "havok_shuffle_orders.h"
 
 #define k_float_magnitude_mask 0x7fffffff
 #define k_vector_xyz_mask 7
@@ -28,11 +29,6 @@ enum
 	k_tetrahedron_apex_face_count = 3,
 	k_tetrahedron_apex_index = 3,
 	k_no_separating_face = -1,
-	k_shuffle_splat_x = 0x00,
-	k_shuffle_splat_y = 0x55,
-	k_shuffle_splat_z = 0xaa,
-	k_shuffle_yzx = 0xc9,
-	k_shuffle_zxy = 0xd2,
 	k_shuffle_xy_pair = 0x44,
 	k_shuffle_zw_pair = 0xee,
 	k_shuffle_even_lanes = 0x88,

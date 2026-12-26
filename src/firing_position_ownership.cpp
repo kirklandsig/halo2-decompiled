@@ -1,6 +1,11 @@
 // @flags /O2 /Ob1 /Gr
-/* Which actor has claimed which firing position, and the last four positions that each actor remembers. An
-   actor claims one position at a time and a position has one owner. g_firing_position_owners finds the owner
+/* Keeps track of which actor has claimed which firing position and which four positions each actor remembers. Also
+   finds a position by its reference and tests whether one lies in the areas that a squad may use.
+   An actor is the AI's side of one character. A firing position is a place to fight from. The scenario lists such
+   places by zone, and dynamic sets hold those that the game makes around an object.
+   Start with actor_adopt_firing_position, which sends an actor to a position that it has chosen.
+   actor_claim_firing_position only changes the owner.
+   An actor claims one position at a time and a position has one owner. g_firing_position_owners finds the owner
    of a position, and claimed_firing_position in the actor is its position. */
 
 #include "base_definitions.h"
@@ -11,25 +16,16 @@
 #include "firing_position_ownership.h"
 #include "dynamic_firing_points.h"
 #include "actor_movement_goals.h"
+#include "actor_path_movement.h"
 #include "fixed_hash_table.h"
 #include "fixed_hash_table_layout.h"
 #include "squad_management.h"
 #include "scenario_squads.h"
 
-enum
-{
-	_movement_goal_firing_position = 4,
-	_movement_goal_direct_firing_position = 5,
-	_movement_goal_perch = 6
-};
-
-#define k_squad_area_default_flag 1
-#define k_squad_area_search_flag 2
-#define k_squad_area_preferred_flag 4
-
-// Claims a firing position for the actor and optionally sets it as the movement goal. Asks the supplied
-// owner to hold position first and releases the new claim if the requested goal fails. An empty reference
-// asks the actor to hold position and releases its claim without adding the old position to history.
+// Claims a firing position for the actor and optionally sets it as the movement goal. Returns the claim that the
+// actor has at the end. Asks the supplied owner to hold position first and releases the new claim if the requested
+// goal fails. An empty reference asks the actor to hold position and releases its claim without adding the old
+// position to history. scratch holds the path search that found the position, if has_valid_search_path is set.
 // @retail 0x2626b0
 s_reference actor_adopt_firing_position(long actor_index, s_reference reference, long other_actor_index,
 	byte *scratch, bool has_valid_search_path, bool set_movement_goal)
@@ -70,13 +66,13 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 		if (definition)
 		{
 			if (definition->flags & k_firing_position_perch_flag)
-				started = actor_set_firing_position_goal(actor_index, _movement_goal_perch, reference,
+				started = actor_set_firing_position_goal(actor_index, _goal_perch, reference,
 					has_valid_search_path ? scratch : NULL, false);
 			else if (!(definition->flags & k_firing_position_standing_flag))
-				started = actor_set_firing_position_goal(actor_index, _movement_goal_direct_firing_position, reference,
+				started = actor_set_firing_position_goal(actor_index, _goal_direct_firing_position, reference,
 					has_valid_search_path ? scratch : NULL, true);
 			else
-				started = actor_set_firing_position_goal(actor_index, _movement_goal_firing_position, reference,
+				started = actor_set_firing_position_goal(actor_index, _goal_firing_position, reference,
 					has_valid_search_path ? scratch : NULL, false);
 
 			if (started)
@@ -89,7 +85,7 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 	return actor->claimed_firing_position;
 }
 
-// Records a firing position in the actor's history. A new position replaces the oldest entry.
+// Records a firing position in the actor's history of four. A new position replaces the oldest entry.
 // A repeat keeps its place and can only lose its mark.
 // @retail 0x262800
 void actor_remember_firing_position(long actor_index, s_reference reference, bool is_marked)
@@ -149,6 +145,7 @@ s_firing_position_definition_view *firing_position_resolve_reference(s_reference
 	return result;
 }
 
+// Tests whether the position is one of the four that the actor remembers.
 // @retail 0x262890
 bool firing_position_is_in_history(long actor_index, s_reference reference)
 {
@@ -183,7 +180,9 @@ bool firing_position_is_in_area(short zone_index, short area_index, s_reference 
 	return result;
 }
 
-// The table stores the four bytes of the reference as the key and copies the actor index as its data.
+// Copies the actor index that the table holds for a position to owner_index and returns true. Returns false if the
+// table has no entry for the position or owner_index is NULL. A key of the table has the size of a pointer, so the
+// four bytes of the reference itself are passed as one.
 PRIVATE inline bool reference_table_find(hash_table *table, void *key, void *owner_index)
 {
 	hash_node *node = hash_table_lookup_node(table, key);
@@ -215,11 +214,11 @@ bool squad_has_firing_position(long actor_index, s_reference reference, bool exc
 	bool result = false;
 	if (actor->squad_index != NONE)
 	{
-		short area_types = k_squad_area_preferred_flag;
+		short area_types = k_area_type_preferred_flag;
 		if (!*exclude_default_areas_reference)
-			area_types = k_squad_area_preferred_flag | k_squad_area_default_flag;
+			area_types = k_area_type_preferred_flag | k_area_type_default_flag;
 		if (actor->uses_search_areas)
-			area_types |= k_squad_area_search_flag;
+			area_types |= (long)k_area_type_search_flag;
 		s_squad_area_search iterator;
 		squad_begin_area_search(&iterator, (short)actor->squad_index, area_types, actor->vehicle_index != NONE);
 		while (squad_find_next_area(&iterator) != NONE)
@@ -232,6 +231,7 @@ bool squad_has_firing_position(long actor_index, s_reference reference, bool exc
 	return result;
 }
 
+// Writes another actor index into the table's entry for a position, if there is one.
 PRIVATE inline void reference_table_replace(hash_table *table, void *key, void const *owner_index)
 {
 	hash_node *node = hash_table_lookup_node(table, key);

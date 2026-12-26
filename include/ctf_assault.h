@@ -83,7 +83,8 @@ void __fastcall ctf_award_objective_point(long player_index, long team);
    with a slot earns its planter credit even if marker_index is NONE. */
 void __fastcall assault_plant_bomb(long marker_index, long object_index, long player_index);
 
-/* Tells whether an object is the bomb of an Assault game. */
+/* Tells whether a weapon is the bomb of an Assault game. Pass a weapon or NONE, which gives false. The
+   kind of the object is not checked. */
 bool __fastcall game_engine_is_assault_bomb(long object_index);
 
 /* Returns the part of the arming time that a bomb was charged, 0 to 1, and 0 outside Assault. */

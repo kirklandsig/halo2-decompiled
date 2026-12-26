@@ -26,22 +26,6 @@ enum
 	k_holder_time_threshold_seconds = 3
 };
 
-// These reporting codes also select kill announcements and medals in game_engine_shared_rules.cpp.
-enum
-{
-	_damage_special_death = 1,
-	_damage_collision = 2,
-	_damage_melee_3 = 3,
-	_damage_sniper_medal_first = 0xd,
-	_damage_sniper_medal_second = 0xe,
-	_damage_melee_14 = 0x14,
-	_damage_sticky = 0x16,
-	_damage_melee_17 = 0x17,
-	_damage_melee_18 = 0x18,
-	_damage_unannounced_without_attacker = 0x19,
-	_damage_melee_1a = 0x1a
-};
-
 // Gets the team of a player from the final results, or -1.
 // @retail 0x196d20
 long game_results_get_player_team(long index)
@@ -119,7 +103,7 @@ long game_results_category_from_damage_type(byte damage_code)
 	case 0:
 		category = 0;
 		break;
-	case _damage_special_death:
+	case _damage_fatal_fall:
 		category = 1;
 		break;
 	case _damage_collision:

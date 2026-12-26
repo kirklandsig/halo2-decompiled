@@ -129,6 +129,32 @@ enum
 	k_ctf_default_on = 2
 };
 
+/* The weapon sets, values of map_pickup_palette. game_engine_apply_weapon_set replaces the weapons that lie on the map
+   by those of the set. _variant_map_pickups (0) keeps them. The comments tell which weapons a set leaves, by their
+   slots in the list of the multiplayer globals (_listed_weapon_* in multiplayer_starting_weapons.h). */
+enum e_weapon_set_choice
+{
+	_weapon_set_none = 1,
+	_weapon_set_rockets = 2,
+	_weapon_set_shotguns = 3,
+	_weapon_set_swords = 4,
+	_weapon_set_brute = 5,                       /* slot 12 */
+	_weapon_set_half_with_pistol = 6,            /* slots 0, 2 to 7 and 9 */
+	_weapon_set_half_with_sword = 7,             /* slots 1 and 10 to 17 */
+	_weapon_set_rockets_brute_and_slot_15 = 8,   /* slots 5, 12 and 15, and 17 where the map has it */
+	_weapon_set_pistol_group = 9,                /* slots 0, 1 and 6 to 9 */
+	_weapon_set_without_pistol_group = 10,       /* the other twelve */
+	_weapon_set_rifles = 11,                     /* slots 3 and 10, and 4, 13, 16 and 17 where the map has them */
+	_weapon_set_sniper_and_slot_13 = 12,         /* slots 4 and 13 */
+	_weapon_set_replace_sniper_and_slot_13 = 13, /* all but slots 4 and 13 */
+	_weapon_set_pistol_pair = 14,                /* slots 0 and 6 */
+	_weapon_set_plasma_pistol_and_slots_7_8 = 15,
+	_weapon_set_slots_0_to_5 = 16,
+	_weapon_set_slots_6_to_15 = 17,
+	_weapon_set_first_sixteen_to_slot_16 = 18,   /* slot 16, and 17 where the map has it */
+	k_random_weapon_set = 19                     /* one of 2 to 18, the same throughout a game */
+};
+
 /* The settings of capture the flag (engine type 1) and assault (9). Times are in seconds. */
 struct s_game_variant_flag_settings
 {

@@ -10,13 +10,13 @@
    counts until the player lives again. */
 void __fastcall game_engine_record_betrayer(long player_index, long betrayer_player_index);
 
-/* Starts a ten-second prompt when the victim is dead and the betrayer is active, still in the game
-   and on another machine. Writes the betrayer's index only while the prompt is available.
-   The timer resets when either player no longer meets these conditions. */
+/* Returns true while a dead player can choose to remove the betrayer, and only then writes the betrayer's index.
+   The first call that finds the player dead and the betrayer past the betrayal limit, still in the game and not
+   a local player starts the ten seconds of the prompt. They start anew once one of these conditions has failed. */
 bool __fastcall game_engine_has_betrayal_prompt(long player_index, long *betrayer_player_index);
 
-/* player_index identifies the betrayer. Announces the boot request with event 0x26 before looking up
-   the betrayer's machine. Only the session host can remove that machine from the game. */
+/* Asks for the removal of a betrayer, whom player_index names, from the game. Announces the request before it looks
+   up the betrayer's machine. Only the session host can remove that machine. */
 void __fastcall game_engine_boot_player(long player_index);
 
 #endif

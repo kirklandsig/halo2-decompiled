@@ -422,19 +422,6 @@ enum
 	_starting_weapon_sword = 17
 };
 
-/* Values of map_pickup_palette, by the names of the same presets. game_engine_apply_weapon_set puts these
-   weapons in place of those that lie on the map. */
-enum
-{
-	_map_pickups_rocket_launcher = 2,
-	_map_pickups_shotgun = 3,
-	_map_pickups_sword = 4,
-	_map_pickups_brute = 5,
-	_map_pickups_rifles = 11,
-	_map_pickups_sniper_rifles = 12,
-	_map_pickups_pistols = 14
-};
-
 /* The choice that leaves a vehicle out. Its value depends on how many choices a kind of placement offers. */
 enum
 {
@@ -508,7 +495,7 @@ void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
 		break;
 	case _matchmaking_preset_rifle_duel:
 		variant->score_limit = 10;
-		variant->map_pickup_palette = _map_pickups_rifles;
+		variant->map_pickup_palette = _weapon_set_rifles;
 		variant->primary_starting_weapon = _starting_weapon_rifle;
 		variant->secondary_starting_weapon = _starting_weapon_pistol;
 		variant->third_vehicle_choice = _third_to_fifth_vehicle_none;
@@ -519,7 +506,7 @@ void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
 	case _matchmaking_preset_team_rockets:
 		dword_flag_set(&variant->rule_flags, _variant_teams_bit, preset == _matchmaking_preset_team_rockets);
 		variant->round_time_limit = 360;
-		variant->map_pickup_palette = _map_pickups_rocket_launcher;
+		variant->map_pickup_palette = _weapon_set_rockets;
 		dword_flag_set(&variant->rule_flags, _variant_motion_sensor_bit, false);
 		variant->suicide_penalty_time = 0;
 		variant->primary_starting_weapon = _starting_weapon_rocket_launcher;
@@ -530,14 +517,14 @@ void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
 		variant->fourth_vehicle_choice = _third_to_fifth_vehicle_none;
 		variant->fifth_vehicle_choice = _third_to_fifth_vehicle_none;
 		variant->round_time_limit = 360;
-		variant->map_pickup_palette = _map_pickups_shotgun;
+		variant->map_pickup_palette = _weapon_set_shotguns;
 		variant->primary_starting_weapon = _starting_weapon_shotgun;
 		variant->secondary_starting_weapon = _starting_weapon_none;
 		variant->sixth_vehicle_choice = _sixth_or_seventh_vehicle_none;
 		variant->seventh_vehicle_choice = _sixth_or_seventh_vehicle_none;
 		break;
 	case _matchmaking_preset_sword_duel:
-		variant->map_pickup_palette = _map_pickups_sword;
+		variant->map_pickup_palette = _weapon_set_swords;
 		variant->score_limit = 10;
 		variant->primary_starting_weapon = _starting_weapon_sword;
 		variant->secondary_starting_weapon = _starting_weapon_none;
@@ -551,17 +538,17 @@ void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
 		variant->seventh_vehicle_choice = _sixth_or_seventh_vehicle_none;
 		break;
 	case _matchmaking_preset_pistols:
-		variant->map_pickup_palette = _map_pickups_pistols;
+		variant->map_pickup_palette = _weapon_set_pistol_pair;
 		variant->primary_starting_weapon = _starting_weapon_pistol;
 		variant->secondary_starting_weapon = _starting_weapon_none;
 		break;
 	case _matchmaking_preset_brutes:
-		variant->map_pickup_palette = _map_pickups_brute;
+		variant->map_pickup_palette = _weapon_set_brute;
 		variant->primary_starting_weapon = _starting_weapon_brute;
 		variant->secondary_starting_weapon = _starting_weapon_none;
 		break;
 	case _matchmaking_preset_snipers:
-		variant->map_pickup_palette = _map_pickups_sniper_rifles;
+		variant->map_pickup_palette = _weapon_set_sniper_and_slot_13;
 		dword_flag_set(&variant->rule_flags, _variant_motion_sensor_bit, false);
 		variant->secondary_starting_weapon = _starting_weapon_pistol;
 		variant->primary_starting_weapon = _starting_weapon_sniper_rifle;
@@ -605,7 +592,7 @@ void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
 		break;
 	case _matchmaking_preset_shotgun_flag:
 		variant->engine_flags |= (1 << _variant_touch_return_bit) | (1 << _variant_home_flag_bit);
-		variant->map_pickup_palette = _map_pickups_shotgun;
+		variant->map_pickup_palette = _weapon_set_shotguns;
 		variant->primary_starting_weapon = _starting_weapon_shotgun;
 		variant->secondary_starting_weapon = _starting_weapon_none;
 		variant->third_vehicle_choice = _third_to_fifth_vehicle_none;

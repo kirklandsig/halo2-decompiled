@@ -48,6 +48,24 @@ enum
 };
 #define k_damage_collision_modifier_bits 0xc0
 
+/* Kinds of damage in a damage report (k_damage_reporting_mask). Projectiles, weapons and melee strikes take theirs
+   from their tags. These are the ones that lead to an announcement, a medal or a statistic of their own. */
+enum e_damage_reporting_kind
+{
+	_damage_fatal_fall = 1,  /* a fall to the death or a kill volume */
+	_damage_collision = 2,
+	_damage_melee_3 = 3,
+	_damage_sniper_medal_first = 0xd,
+	_damage_sniper_medal_second = 0xe,
+	_damage_melee_14 = 0x14,
+	_damage_sticky = 0x16,
+	_damage_melee_17 = 0x17,
+	_damage_melee_18 = 0x18,
+	_damage_unannounced_without_attacker = 0x19,
+	_damage_melee_1a = 0x1a,
+	_damage_unannounced = 0x29
+};
+
 enum
 {
 	k_area_preserve_scale = 0x1,

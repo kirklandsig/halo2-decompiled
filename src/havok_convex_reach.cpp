@@ -2,12 +2,7 @@
 // A convex shape's reach along a unit direction is the projection of its support vertex plus its radius.
 
 #include "convex_shape_queries.h"
-
-enum
-{
-	k_shuffle_splat_y = 0x55,
-	k_shuffle_splat_z = 0xaa
-};
+#include "havok_shuffle_orders.h"
 
 // @retail 0x2df0b0
 float c_havok_convex_reach_view::reach(__m128 const *direction) const

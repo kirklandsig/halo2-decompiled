@@ -81,7 +81,6 @@ enum
 	k_second_alternate_style_model = 3,
 	_bomb_effect_detonation = 0,
 	_bomb_effect_return = 1,
-	_damage_unannounced_without_attacker = 0x19,
 	_marker_icon_goal = 0,
 	_scenario_marker_ctf_spawn = 0,
 	_scenario_marker_assault_spawn = 2

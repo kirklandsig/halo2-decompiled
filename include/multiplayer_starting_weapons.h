@@ -83,8 +83,13 @@ struct s_multiplayer_globals_data
 	s_map_item_constants *constants;
 	byte unknown538[0x544 - 0x538];
 	long score_layout_index;
+	/* The icon of a player on the scoreboard, and the one that a dead player gets. */
+	s_tag_reference player_icon_shader;
+	s_tag_reference player_icon_bitmap;
+	s_tag_reference dead_icon_shader;
+	s_tag_reference dead_icon_bitmap;
 };
-CHECK_SIZE(s_multiplayer_globals_data, 0x548);
+CHECK_SIZE(s_multiplayer_globals_data, 0x568);
 CHECK_OFFSET(s_multiplayer_globals_data, flag_definition_index, 4);
 CHECK_OFFSET(s_multiplayer_globals_data, held_item_definition_index, 0xc);
 CHECK_OFFSET(s_multiplayer_globals_data, bomb_definition_index, 0x3c);
@@ -94,6 +99,10 @@ CHECK_OFFSET(s_multiplayer_globals_data, radio_sound_count, 0x90);
 CHECK_OFFSET(s_multiplayer_globals_data, radio_sounds, 0x94);
 CHECK_OFFSET(s_multiplayer_globals_data, constants, 0x534);
 CHECK_OFFSET(s_multiplayer_globals_data, score_layout_index, 0x544);
+CHECK_OFFSET(s_multiplayer_globals_data, player_icon_shader.tag_index, 0x54c);
+CHECK_OFFSET(s_multiplayer_globals_data, player_icon_bitmap.tag_index, 0x554);
+CHECK_OFFSET(s_multiplayer_globals_data, dead_icon_shader.tag_index, 0x55c);
+CHECK_OFFSET(s_multiplayer_globals_data, dead_icon_bitmap.tag_index, 0x564);
 
 /* Return the chosen item's tag and optionally write its model variant. An empty collection returns NONE
    and leaves model_variant untouched. A single item needs no draw. Otherwise the draw uses the integer
