@@ -45,7 +45,7 @@ enum
 
 #define k_delayed_special_seconds 2.5f
 #define k_gunner_enemy_radius 6.0f
-#define k_one_minus_cosine_30_degrees 0.1339746117591858f
+#define k_one_minus_cosine_30_degrees 0.13397461f
 #define k_sine_30_degrees 0.5f
 #define k_scatter_height 1.5f
 #define k_scatter_half_turn k_unit_half_turn

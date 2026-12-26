@@ -111,7 +111,7 @@ void cutscene_draw_subtitle(void)
 				text_set_color(&color);
 				text_draw_string(&shadow_bounds, (word const *)text, NULL, NULL, 0, 1.0f, 0, NULL);
 				/* a light blue */
-				color.red = 0.76078433f;
+				color.red = 0.7607843f;
 				color.green = 0.92941177f;
 				color.blue = 1.0f;
 				text_set_color(&color);

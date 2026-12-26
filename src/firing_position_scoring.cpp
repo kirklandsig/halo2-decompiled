@@ -122,7 +122,7 @@ enum e_aim_origin_mode
 #define k_real_maximum 3.4028235e38f
 #define k_cosine_45_degrees 0.70710677f
 #define k_cosine_30_degrees 0.8660254f
-#define k_forward_cone_bonus_scale 7.4641008f
+#define k_forward_cone_bonus_scale 7.464101f
 #define k_sqrt_two 1.4142135f
 #define k_forward_scoring_distance_squared 900.f
 #define k_forward_moving_speed_squared 6.25f

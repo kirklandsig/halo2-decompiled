@@ -4,9 +4,9 @@
 #include "angles.h"
 #include <math.h>
 
-#define k_pi 3.1415927410125732f
-#define k_atan2_quadratic_coefficient 0.12107899785041809f
-#define k_atan2_cubic_coefficient 0.0935228168964386f
+#define k_pi 3.1415927f
+#define k_atan2_quadratic_coefficient 0.121079f
+#define k_atan2_cubic_coefficient 0.09352282f
 #define k_atan2_denominator_epsilon 1.1920928955078125e-7f
 
 // Returns the angle of (x, y) in radians from minus pi to pi. The cubic uses the smaller absolute

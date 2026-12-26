@@ -259,7 +259,7 @@ enum
 #define k_eye_trace_backstep 0.25f
 #define k_eye_trace_fraction 0.9f
 #define k_eye_clearance 0.05f
-#define k_speed_spread_step 0.0072992700f
+#define k_speed_spread_step 0.00729927f
 #define k_untargeted_lunge_distance 0.3f
 #define k_biped_random_fraction 1.5259022e-05f
 #define k_ragdoll_min_hit_distance 0.001f

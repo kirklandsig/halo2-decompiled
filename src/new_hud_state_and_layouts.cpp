@@ -61,7 +61,7 @@
 /* The timing of the warning icons, in seconds. k_warning_icon_fades_per_second is one over the fade. */
 #define k_warning_icon_flash_seconds 0.5f
 #define k_warning_icon_fade_seconds 0.66f
-#define k_warning_icon_fades_per_second 1.5151515007019043f
+#define k_warning_icon_fades_per_second 1.5151515f
 #define k_ammunition_warning_repeat_seconds 5.0f
 
 /* How many times an icon flashes for a new warning. A repeated one flashes once. */

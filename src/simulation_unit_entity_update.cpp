@@ -51,7 +51,7 @@ enum
 };
 
 #define k_camouflage_scale 62.0f
-#define k_camouflage_step 0.016129031777381897f
+#define k_camouflage_step 0.016129032f
 #define k_initial_camouflage_fade_rate 0.25f
 #define k_camouflage_end_rate 1.0f
 

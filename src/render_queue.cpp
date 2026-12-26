@@ -931,7 +931,7 @@ void water_set_vertex_constants(s_water_plane_view const *state)
 	mapped[0] = (real)((direction[0] + 1.0f) * 0.5f);
 	mapped[1] = (real)((direction[1] + 1.0f) * 0.5f);
 	mapped[2] = (real)((direction[2] + 1.0f) * 0.5f);
-	mapped[3] = 0.4970000088214874f;
+	mapped[3] = 0.497f;
 	D3DDevice_SetVertexShaderConstant(k_water_constant_direction, mapped, 1);
 	// The far distance sets the depth scale for the fade.
 	if (state->far_distance > 0.0001f && state->fade_start > 0.0001f && state->fade_end > 0.0001f &&
@@ -1144,7 +1144,7 @@ void water_update_transform(s_water_plane_view const *state)
 	real tangent = tanf(state->mesh_angle * 0.5f) * state->width_scale;
 	if (render_is_widescreen())
 		aspect *= 1.5f;
-	real half_angle = MIN(g_frame_storage.camera.angle * 0.5f, 0.7806857824325562f);
+	real half_angle = MIN(g_frame_storage.camera.angle * 0.5f, 0.7806858f);
 	real view_tangent = tanf(half_angle) * aspect;
 #if GAME_BUILD
 	/* The width above leaves out the screen's margins, which a television hid and a PC's display shows. So the mesh

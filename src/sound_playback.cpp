@@ -90,7 +90,7 @@ enum
 	_sound_speakers_from_sends = 0
 };
 
-#define k_pi 3.14159274f
+#define k_pi 3.1415927f
 #define k_sound_milliseconds_per_second 1000.0f
 #define k_sound_seconds_per_millisecond 0.001f
 #define k_minimum_sound_fade_seconds 0.001f
@@ -104,7 +104,7 @@ enum
 #define k_minimum_sound_distance 0.001f
 #define k_minimum_cone_distance_gain 0.0001f
 #define k_minimum_direction_length 0.0001f
-#define k_sound_speed 111.548553f	/* world units per second */
+#define k_sound_speed 111.54855f	/* world units per second */
 #define k_minimum_doppler_denominator 0.001f
 #define k_minimum_doppler_ratio 0.125
 #define k_maximum_doppler_ratio 4.0f

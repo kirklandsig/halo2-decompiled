@@ -57,7 +57,7 @@ enum
 #define k_unlimited_pursuit_distance k_real_max
 #define k_rear_strike_cosine -0.4f
 #define k_close_strike_distance 0.8f
-#define k_strike_facing_cosine 0.866025388f
+#define k_strike_facing_cosine 0.8660254f
 #define k_leap_retry_speed_margin 0.03f
 #define k_relative_speed_threshold 0.7f
 #define k_leap_strike_distance 0.5f

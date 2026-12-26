@@ -43,7 +43,7 @@ enum
 #define k_camera_fov_blend_seconds 0.18f
 #define k_camera_follow_blend_seconds 0.5f
 #define k_camera_look_blend_seconds 0.4f
-#define k_camera_pitch_limit 1.57079637f
+#define k_camera_pitch_limit 1.5707964f
 
 #define CAMERA_SEATS(definition) ((s_unit_seat_definition *)(definition)->unit.seats.address)
 

@@ -94,7 +94,7 @@
 #define k_minimum_arrival_radius 0.2f
 #define k_periodic_update_interval 0.5f
 #define k_airborne_delay 0.2f
-#define k_jump_gravity 6.417322635650635f
+#define k_jump_gravity 6.4173226f
 #define k_unlimited_jump_speed 100000.0f
 
 enum

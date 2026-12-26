@@ -61,7 +61,7 @@ enum
 #define k_sensor_pulse_decay_end_seconds 2.0375f
 #define k_sensor_pulse_time_offset_seconds 0.0625f
 #define k_sensor_pulse_final_scale 0.4f
-#define k_blip_pulse_radians_per_second 3.14159265f
+#define k_blip_pulse_radians_per_second 3.1415927f
 #define k_blip_pulse_amplitude 0.033333335f
 #define k_boarding_distance_squared 16.0f
 #define k_boarding_speed_limit 1.5f

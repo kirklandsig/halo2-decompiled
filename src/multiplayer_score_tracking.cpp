@@ -1107,14 +1107,14 @@ void player_hint_draw(long local_player_index)
 	if (alternate)
 	{
 		color.alpha = player_hint_get_view_alpha(g_render_view_storage.view_context.local_user);
-		color.red = 0.9647058844566345f;
-		color.green = 0.8627451062202454f;
+		color.red = 0.9647059f;
+		color.green = 0.8627451f;
 	}
 	else
 	{
 		color.alpha = player_hint_get_view_alpha(g_render_view_storage.view_context.local_user);
-		color.red = 0.7137255072593689f;
-		color.green = 0.8588235378265381f;
+		color.red = 0.7137255f;
+		color.green = 0.85882354f;
 	}
 	color.blue = 1.0f;
 	default_color.alpha = player_hint_get_view_alpha(g_render_view_storage.view_context.local_user);

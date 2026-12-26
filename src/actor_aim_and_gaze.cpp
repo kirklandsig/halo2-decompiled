@@ -98,12 +98,12 @@ enum
 #define k_idle_pitch_range 0.08726646f
 #define k_vehicle_steering_angle_scale 0.6f
 #define k_blocked_ahead_distance 1.25f
-#define k_open_direction_step 0.785398185f
+#define k_open_direction_step 0.7853982f
 #define k_open_direction_distance 5.f
 #define k_inverse_open_direction_distance 0.2f
 #define k_minimum_facing_weight 0.6f
 #define k_open_direction_cosine 0.7f
-#define k_peeking_aim_cosine 0.707106769f
+#define k_peeking_aim_cosine 0.70710677f
 #define k_perch_turn_angle 0.34906584f
 #define k_dialogue_blend_time 2.5f
 

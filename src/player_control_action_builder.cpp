@@ -42,10 +42,10 @@ enum
 
 #define k_recenter_movement_threshold 0.5f
 #define k_recenter_pitch_threshold 0.0001f
-#define k_full_yaw_turn 6.2831854820251465f
-#define k_pitch_wrap_bias 9.424777984619141f
+#define k_full_yaw_turn 6.2831855f
+#define k_pitch_wrap_bias 9.424778f
 #define k_angle_wrap_period 6.2831854820251465
-#define k_pitch_wrap_origin 3.1415927410125732f
+#define k_pitch_wrap_origin 3.1415927f
 
 CHECK_OFFSET(s_player_slot_head, settings, 0x18 + offsetof(s_player_profile, type_flags));
 CHECK_OFFSET(s_current_game, network_session_type_plus_one, 0xd);

@@ -45,7 +45,7 @@ enum
 	k_sound_44100_pitch = 0x1f5,
 	k_sound_32000_pitch = 0x95c
 };
-#define k_device_pitch_steps_per_cent 3.41333334f
+#define k_device_pitch_steps_per_cent 3.4133333f
 
 /* The flags of a voice and of the parameters for its update. */
 enum e_sound_driver_voice_flag

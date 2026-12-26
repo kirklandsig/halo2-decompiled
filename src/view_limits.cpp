@@ -4,9 +4,9 @@
 #include "base_definitions.h"
 #include "view_limits.h"
 
-#define k_camera_default_fov_radians 1.22173047f
-#define k_camera_minimum_fov_radians 0.0174532924f
-#define k_camera_maximum_fov_radians 1.91986215f
+#define k_camera_default_fov_radians 1.2217305f
+#define k_camera_minimum_fov_radians 0.017453292f
+#define k_camera_maximum_fov_radians 1.9198621f
 #define k_camera_maximum_distance 50000.0f
 
 /* The field of view defaults to 70 degrees and ranges from 1 to 110 degrees, stored in radians.
@@ -104,11 +104,11 @@ struct c_detail_distance_initializer
 		g_placement_draw_distance_table[_detail_near] = k_detail_near_distance;
 		g_placement_draw_distance_table[_detail_middle] = k_detail_middle_distance;
 		g_placement_draw_distance_table[_detail_far] = k_detail_far_distance;
-		g_placement_fade_scale_table[_detail_near] = 0.375000030f;
-		g_placement_fade_scale_table[_detail_middle] = 0.187500015f;
+		g_placement_fade_scale_table[_detail_near] = 0.37500003f;
+		g_placement_fade_scale_table[_detail_middle] = 0.18750001f;
 		g_placement_fade_scale_table[_detail_far] = 0.125f;
-		g_placement_fade_bias_table[_detail_near] = 3.00000024f;
-		g_placement_fade_bias_table[_detail_middle] = 3.00000024f;
+		g_placement_fade_bias_table[_detail_near] = 3.0000002f;
+		g_placement_fade_bias_table[_detail_middle] = 3.0000002f;
 		g_placement_fade_bias_table[_detail_far] = 3.0f;
 	}
 };

@@ -82,7 +82,7 @@ enum
 #define k_vehicle_forward_score_weight 15.0f
 #define k_extra_target_distance 10.0f
 #define k_roll_target_alignment 0.9f
-#define k_roll_destination_alignment 0.707106769f
+#define k_roll_destination_alignment 0.70710677f
 #define k_roll_left_offset 1.0f
 #define k_roll_right_offset -1.0f
 #define k_cover_search_radius 4.0f

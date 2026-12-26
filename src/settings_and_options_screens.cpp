@@ -6179,7 +6179,7 @@ void c_ui_image::update_tree()
 	previous_frame_time = now;
 }
 
-#define k_half_degree_in_radians 0.008726646192371845f
+#define k_half_degree_in_radians 0.008726646f
 #define k_least_preview_angle 1.0f
 #define k_greatest_preview_angle 359.0f
 

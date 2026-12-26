@@ -19,7 +19,7 @@
 #define k_decal_pitch_radians_per_step 0.012368475f
 #define k_level_decal_radius_scale 1.0f
 #define k_level_decal_deterministic 1
-#define k_packed_position_half_step 0.000007629510946571827f
+#define k_packed_position_half_step 0.000007629511f
 
 // Clear only the permanent decals placed by the level.
 // @retail 0x23aa70

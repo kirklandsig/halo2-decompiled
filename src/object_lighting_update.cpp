@@ -67,7 +67,7 @@ void object_render_state_update_lighting(long cache_index, long object_index, re
 		{
 			vector3f delta;
 			vector3d_from_points3d(&state->sample_position, &object->bounds_center, &delta);
-			near_last_sample = dot3f(&delta, &delta) < 0.002500000176951289f;  // 0.05 squared
+			near_last_sample = dot3f(&delta, &delta) < 0.0025000002f;  // 0.05 squared
 		}
 		if (!near_last_sample)
 		{
@@ -90,18 +90,18 @@ void object_render_state_update_lighting(long cache_index, long object_index, re
 		s_light_sample const *target = &state->target_light;
 		vector3f velocity;
 		object_root_read_velocities(object_index, &velocity, 0);
-		real blend = (magnitude3d(&velocity) - 0.15000000596046448f) * 0.03350083902478218f;
+		real blend = (magnitude3d(&velocity) - 0.15f) * 0.03350084f;
 		if (blend < 0.0f)
 			blend = 0.0f;
 		else if (blend > 1.0f)
 			blend = 1.0f;
 		// The repeated blend test matches the original's code. Machines enter this block even at zero blend.
 		if (blend > 0.0f ||
-			(distance3d(&state->sample_position, &object->bounds_center) > 0.05000000074505806f && blend > 0.0f) ||
+			(distance3d(&state->sample_position, &object->bounds_center) > 0.05f && blend > 0.0f) ||
 			object_try_get(object_index, k_object_machine_flag))
 		{
 			real color_blend = blend * 0.5f;
-			vector3d_approach_direction_and_length(&light->direction, &target->direction, blend * 0.009999999776482582f);
+			vector3d_approach_direction_and_length(&light->direction, &target->direction, blend * 0.01f);
 			packed_color_approach(&light->light_color, &target->light_color, color_blend);
 			packed_color_approach(&light->surface_color, &target->surface_color, color_blend);
 		}

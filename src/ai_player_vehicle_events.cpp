@@ -16,7 +16,7 @@ enum
 };
 
 #define k_seat_reservation_distance 3.0f
-#define k_landing_up_cosine 0.7071067690849304f
+#define k_landing_up_cosine 0.70710677f
 
 PRIVATE inline real ai_point_distance(point3f const *first_point, point3f const *second_point)
 {

@@ -84,12 +84,12 @@ enum
 #define k_loud_shot_ramp_end_seconds 20.0f
 #define k_loud_shot_ramp_per_second 0.2f
 #define k_heading_vertical_limit 0.995f
-#define k_turns_per_radian 0.15915493667125702f
-#define k_tint_seed_x 315.89312744140625f
-#define k_tint_seed_y 587.1294555664062f
-#define k_tint_seed_z 744.1241455078125f
-#define k_tint_seed_index 431.1289367675781f
-#define k_tint_blend_index 0.7121099829673767f
+#define k_turns_per_radian 0.15915494f
+#define k_tint_seed_x 315.89313f
+#define k_tint_seed_y 587.12946f
+#define k_tint_seed_z 744.12415f
+#define k_tint_seed_index 431.12894f
+#define k_tint_blend_index 0.71211f
 
 // This view of s_object_common_datum exposes the cleanup and replication flags for the base callbacks.
 #define s_base_object_view s_object

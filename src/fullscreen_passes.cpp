@@ -951,7 +951,7 @@ void light_transfer_set_shader_constants(
 	}
 
 	long vectors = (count * total) / 4;
-	real constants[4] = { 1.0f, 4.0f, 10200.5f, 0.0039254902f };
+	real constants[4] = { 1.0f, 4.0f, 10200.5f, 0.00392549f };
 
 	D3DDevice_SetVertexShaderConstant(-28, &g_light_transfer_objects[entry_index].scale, 1);
 	D3DDevice_SetVertexShaderConstant(-27, constants, 1);

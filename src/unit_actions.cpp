@@ -184,7 +184,7 @@ enum
 #define k_melee_lunge_timeout_seconds 2.0f
 #define k_airborne_strike_lead_seconds 0.22f
 #define k_ground_strike_lead_seconds 0.15f
-#define k_melee_scale_per_step 0.0039215689f
+#define k_melee_scale_per_step 0.003921569f
 #define k_flinch_fallback_fraction 0.33333334f
 #define k_flip_side_axis_pitch_threshold 0.70710677f
 #define k_interrupted_throw_min_speed 0.6f

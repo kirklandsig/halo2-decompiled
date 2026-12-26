@@ -6,7 +6,7 @@
 #include <math.h>
 
 #define k_axis_tolerance 1.0e-5f
-#define k_two_pi 6.28318548f
+#define k_two_pi 6.2831855f
 
 static __forceinline float havok_dot3(__m128 first, __m128 second)
 {

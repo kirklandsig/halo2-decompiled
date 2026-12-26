@@ -270,7 +270,7 @@ enum
 #define k_steering_radians_per_degree 0.017453292f
 #define k_heading_radians_per_degree 0.017453292384743690
 #define k_reverse_input_angle 1.9198622f
-#define k_vehicle_eighth_turn 0.78539819f
+#define k_vehicle_eighth_turn 0.7853982f
 #define k_inverse_vehicle_eighth_turn 1.2732395f
 #define k_vehicle_right_angle 1.5707964f
 #define k_inverse_vehicle_right_angle 0.63661975f
@@ -281,7 +281,7 @@ enum
 #define k_skating_tilt_input_scale 1.3962634f
 #define k_skating_level_scale 3.4906585f
 #define k_skating_brake_pitch_scale 5.2359877f
-#define k_flight_pitch_limit 0.58904862f
+#define k_flight_pitch_limit 0.5890486f
 #define k_inverse_flight_pitch_limit 1.6976527f
 #define k_flight_turn_scale 0.31830987f
 #define k_two_full_turns 12.566371f
@@ -290,7 +290,7 @@ enum
 #define k_roll_left_angle_min 0.08726646f
 #define k_roll_right_angle_max 6.195919f
 #define k_roll_lead_angle 0.19634955f
-#define k_roll_sweep_angle 6.0868359f
+#define k_roll_sweep_angle 6.086836f
 #define k_engine_wash_cone 0.2617994f
 #define k_parking_speed_squared 3.0625f
 #define k_engine_load_rate 45.454544f

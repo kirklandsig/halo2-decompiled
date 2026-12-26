@@ -75,11 +75,11 @@ enum
 };
 
 #define k_object_scale_limit 10.0f
-#define k_object_scale_factor 12.699999809265137f
+#define k_object_scale_factor 12.7f
 #define k_body_vitality_minimum -1.0f
 #define k_body_vitality_factor 127.0f
 #define k_shield_vitality_limit 3.0f
-#define k_shield_vitality_factor 84.66666412353516f
+#define k_shield_vitality_factor 84.666664f
 
 enum
 {
@@ -91,9 +91,9 @@ enum
 	k_unit_smooth_acceleration = 1 << _unit_smooth_acceleration_bit
 };
 
-#define k_position_snap_distance 0.05000000074505806f
-#define k_saved_position_weight 0.550000011920929f
-#define k_current_position_weight 0.44999998807907104f
+#define k_position_snap_distance 0.05f
+#define k_saved_position_weight 0.55f
+#define k_current_position_weight 0.45f
 #define k_orientation_snap_angle 0.0001f
 #define k_current_rotation_weight 0.35f
 #define k_saved_rotation_weight 0.65f

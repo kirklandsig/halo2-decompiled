@@ -39,10 +39,10 @@ enum
 #define k_motion_maximum_speed_squared 122500.0f
 #define k_aim_strength_scale 15.0f
 #define k_aim_half_step 0.5f
-#define k_control_yaw_limit 6.2831854820251465f
-#define k_control_pitch_limit 3.1415927410125732f
-#define k_control_yaw_scale 1303.6380615234375f
-#define k_control_pitch_scale 651.739501953125f
+#define k_control_yaw_limit 6.2831855f
+#define k_control_pitch_limit 3.1415927f
+#define k_control_yaw_scale 1303.6381f
+#define k_control_pitch_scale 651.7395f
 #define k_throttle_scale 15.0f
 #define k_angular_correction_gain 5.0f
 #define k_angular_correction_limit 1.0f

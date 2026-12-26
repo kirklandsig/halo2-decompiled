@@ -589,9 +589,9 @@ enum
 
 /* The angle from which damage comes, in radians from the player's right to the left. In the quarter ahead neither side
    lights up. */
-#define k_damage_from_front_right 0.785398185f
-#define k_damage_from_front 1.570796371f
-#define k_damage_from_front_left 2.356194496f
+#define k_damage_from_front_right 0.7853982f
+#define k_damage_from_front 1.5707964f
+#define k_damage_from_front_left 2.3561945f
 
 /* Both the flash amount and the duration in seconds must exceed this threshold. */
 #define k_least_flash_amount 0.05f

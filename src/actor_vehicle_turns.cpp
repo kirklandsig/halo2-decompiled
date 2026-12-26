@@ -41,13 +41,13 @@ enum
 	k_turn_candidate_count = k_turn_circle_count * k_tangents_per_circle * k_turns_per_tangent
 };
 
-#define k_turn_pi 3.1415927410125732f
-#define k_turn_steps_per_radian 1.2732394933700562f
+#define k_turn_pi 3.1415927f
+#define k_turn_steps_per_radian 1.2732395f
 #define k_quarter_turn_score 1.0f
 #define k_turn_initial_score 10.0f
 #define k_turn_default_speed 15.0f
 #define k_turn_speed_penalty 0.5f
-#define k_turn_distance_penalty 0.03333333507180214f
+#define k_turn_distance_penalty 0.033333335f
 #define k_turn_away_multiplier 0.8f
 #define k_turn_angle_penalty 0.2f
 #define k_turn_alignment_bias 3.0f

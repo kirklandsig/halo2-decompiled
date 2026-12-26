@@ -8,7 +8,7 @@
 #include "havok_body_drive_to_pose.h"
 #include "havok_quaternions.h"
 
-#define k_pi 3.14159274f
+#define k_pi 3.1415927f
 #define k_minimum_turn_angle_radians 0.001f
 
 // Copies the same number into all four components.

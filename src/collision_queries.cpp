@@ -94,7 +94,7 @@ enum
 #define k_breakable_surface_state_masks_offset 1
 
 #define k_real_epsilon 0.0001f
-#define k_collision_hit_point_nudge_distance 0.000244140625f
+#define k_collision_hit_point_nudge_distance 0.00024414062f
 #define k_collision_hit_point_parallel_step 0.03125f
 #define k_collision_blocked_point_clearance 0.01f
 #define k_collision_sphere_query_padding 0.0625f

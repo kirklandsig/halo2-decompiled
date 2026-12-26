@@ -61,9 +61,9 @@ enum
 #define k_cloth_passes_per_unit_speed 3.0f
 #define k_cloth_length_epsilon 0.0001f
 #define k_cloth_maximum_link_correction 2.0f
-#define k_cloth_jump_distance_squared 0.1600000113248825f
+#define k_cloth_jump_distance_squared 0.16000001f
 #define k_cloth_motion_speed_limit 1.5f
-#define k_cloth_gravity -3.2086613178253174f
+#define k_cloth_gravity -3.2086613f
 #define k_cloth_gravity_step 0.03125f
 
 #define k_wind_horizontal_epsilon 0.01f
@@ -78,7 +78,7 @@ enum
 #define k_wind_response 0.3f
 #define k_wind_strength_limit 0.1f
 #define k_wind_base_strength 0.0075f
-#define k_cloth_wind_scale 0.08000000566244125f
+#define k_cloth_wind_scale 0.080000006f
 
 // The change from previous to position supplies the vertex motion for the next step.
 struct s_surface_vertex

@@ -12,7 +12,7 @@ enum
 	k_first_steering_pass = 0
 };
 
-#define k_turn_default_gain 4.019999980926514f
+#define k_turn_default_gain 4.02f
 #define k_turn_default_full_throttle_speed 6.0f
 
 /* The driver scores candidate arcs and keeps the chosen turn in the actor.

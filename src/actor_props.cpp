@@ -120,7 +120,7 @@ enum
 #define k_unit_camouflage_threshold 0.8f
 #define k_non_enemy_player_camouflage_range 4.f
 
-#define k_surprise_facing_cosine 0.7071067690849304f
+#define k_surprise_facing_cosine 0.70710677f
 #define k_nearby_death_distance_squared 64.f
 #define k_tracking_inactive_seconds 15.0f
 #define k_prop_memory_seconds 30.f

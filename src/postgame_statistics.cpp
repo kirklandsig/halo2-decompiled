@@ -186,7 +186,7 @@ enum
 
 /* the pale tone of a team's color in which the team's row is written */
 #define k_team_text_saturation 0.20833333f
-#define k_team_text_brightness 0.79166669f
+#define k_team_text_brightness 0.7916667f
 
 /* The rows in use of g_postgame_players and of g_postgame_teams. Joining a player outside the session sets
    both to 0. */

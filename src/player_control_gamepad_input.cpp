@@ -39,9 +39,9 @@ enum
 
 #define k_diagonal_stick_threshold 0.1f
 #define k_aim_input_threshold 0.0001f
-#define k_maximum_tracking_yaw 3.1415927410125732f
+#define k_maximum_tracking_yaw 3.1415927f
 #define k_crouch_stick_limit_squared 0.25f
-#define k_zoom_stick_limit_squared 0.64000004529953f
+#define k_zoom_stick_limit_squared 0.64000005f
 #define k_input_milliseconds_per_second 1000.0f
 
 struct s_player_stun_settings

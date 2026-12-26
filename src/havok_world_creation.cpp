@@ -95,7 +95,7 @@ extern c_havok_reference_counted *g_havok_island_listener;
 extern c_havok_reference_counted *g_havok_overlap_listener;
 byte g_havok_contact_threshold_enabled = 1;
 byte g_havok_island_listener_enabled = 1;
-real g_havok_contact_penetration_limit = -0.009840000420808792f;
+real g_havok_contact_penetration_limit = -0.00984f;
 
 PRIVATE __forceinline void havok_array_reserve(s_havok_array *array, long required, long element_size)
 {

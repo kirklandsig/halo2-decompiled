@@ -10,7 +10,7 @@
 #include "recorded_animation_version_layouts.h"
 
 #define k_recorded_animation_half_turn_units 1000
-#define k_recorded_animation_angle_to_radians 0.00314159272f
+#define k_recorded_animation_angle_to_radians 0.0031415927f
 #define k_recorded_animation_event_type_shift 2
 #define k_recorded_animation_time_mode_mask 3
 #define k_recorded_animation_event_byte_turn_base 7

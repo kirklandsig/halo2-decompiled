@@ -106,7 +106,7 @@ CHECK_SIZE(s_animation_node_orientation, 1 << k_orientation_size_shift);
 #define k_creature_flight_turn_threshold 0.9f
 #define k_creature_up_acceleration_scale 2.0f
 #define k_creature_facing_dot_threshold 0.9999f
-#define k_creature_impulse_spin_radians 1.57079637f
+#define k_creature_impulse_spin_radians 1.5707964f
 #define k_creature_contact_delay_seconds 0.15f
 #define k_creature_long_contact_delay_scale 3.0f
 #define k_creature_minimum_strike_speed 0.0001f

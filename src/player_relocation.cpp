@@ -51,14 +51,14 @@ enum e_teleport_pass
 	k_teleport_pass_count
 };
 
-#define k_teleport_lift 0.03280000016093254f
+#define k_teleport_lift 0.0328f
 #define k_vehicle_minimum_radius 2.0f
 #define k_unit_minimum_radius 0.35f
 #define k_teleport_search_radius 1.0f
 #define k_biped_radii_from_target 3.0f
-#define k_diagonal_component 0.7071067690849304f
-#define k_space_diagonal_component 0.5773502588272095f
-#define k_full_yaw_turn 6.2831854820251465f
+#define k_diagonal_component 0.70710677f
+#define k_space_diagonal_component 0.57735026f
+#define k_full_yaw_turn 6.2831855f
 #define k_wake_speed_squared 0.0001f
 
 bool __stdcall player_teleport_near_target(long player_index, long target_index, point3f const *position, bool play_effect);

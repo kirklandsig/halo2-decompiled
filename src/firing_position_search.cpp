@@ -73,7 +73,7 @@ enum
 #define k_target_path_distance_limit_squared 400.0f
 #define k_claim_takeover_minimum_distance 1.0f
 #define k_claim_takeover_distance_ratio 2.0f
-#define k_flight_access_probe_height 0.10000000149011612f
+#define k_flight_access_probe_height 0.1f
 #define k_vehicle_driver_travel_score_range 80.0f
 #define k_flying_travel_score_range 30.0f
 #define k_ground_travel_score_range 15.0f

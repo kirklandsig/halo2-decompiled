@@ -51,7 +51,7 @@
 #define k_grenade_retry_speed_increment 0.01f
 #define k_grenade_tracking_height 0.2f
 #define k_sideways_rotation_scale 0.5f
-#define k_inverse_half_pi 0.6366197466850281f
+#define k_inverse_half_pi 0.63661975f
 #define k_marker_retention_bonus 0.3f
 
 enum

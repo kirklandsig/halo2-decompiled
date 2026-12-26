@@ -50,7 +50,7 @@
 #include <stddef.h>
 #include <xmmintrin.h>
 
-#define k_pi 3.14159265359f
+#define k_pi 3.1415927f
 
 #define k_camera_contained_radius 2.5f
 #define k_portal_search_minimum_radius 3.0f

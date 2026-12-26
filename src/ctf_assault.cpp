@@ -184,7 +184,7 @@ enum e_objective_marker_mode
 #define k_bomb_target_distance_squared 0.09f
 #define k_goal_trigger_distance_squared 1.0f
 #define k_objective_home_distance 0.2f
-#define k_site_ring_angle_step 0.19634954631328583f
+#define k_site_ring_angle_step 0.19634955f
 #define k_site_ring_vertex_count_real 32.f
 #define k_site_ring_height 0.4f
 #define k_site_ring_screen_size 640.f
@@ -196,8 +196,8 @@ s_slot_table *g_ctf_objective_table;
 /* Each goal marker color stores alpha, red, green and blue in that order. */
 color4f g_hud_marker_style_colors[k_hud_marker_style_limit] =
 {
-	{ 1.0f, 0.4588235318660736f, 0.729411780834198f, 1.0f },
-	{ 1.0f, 0.8078431487083435f, 0.5607843399047852f, 0.8705882430076599f },
+	{ 1.0f, 0.45882353f, 0.7294118f, 1.0f },
+	{ 1.0f, 0.80784315f, 0.56078434f, 0.87058824f },
 };
 
 /* Items and units share this view of object data. */

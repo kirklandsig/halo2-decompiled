@@ -49,14 +49,14 @@ enum
 #define k_object_ai_allows_cover_flag 4
 #define k_cover_up_alignment_minimum 0.9f
 #define k_cover_forward_alignment_minimum 0.99f
-#define k_cover_drift_distance_squared_limit 0.002500000176951289f
-#define k_rings_drift_distance_squared_limit 0.04000000283122063f
+#define k_cover_drift_distance_squared_limit 0.0025000002f
+#define k_rings_drift_distance_squared_limit 0.040000003f
 #define k_cover_marker_side_offset 0.25f
 #define k_cover_marker_back_offset 0.15f
 #define k_dynamic_attach_maximum_speed 0.1f
 #define k_dynamic_attach_maximum_distance 15.0f
 #define k_marker_cluster_probe_height 0.05f
-#define k_eighth_pi 0.39269909262657166f
+#define k_eighth_pi 0.3926991f
 #define k_inner_ring_radius_scale 1.2
 #define k_ring_ground_probe_height 0.5f
 #define k_ring_cluster_probe_height 0.1f

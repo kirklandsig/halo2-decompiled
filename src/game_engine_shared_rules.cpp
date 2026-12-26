@@ -249,7 +249,7 @@ enum
 #define k_scoreboard_open_seconds 0.25f
 #define k_scroll_axis_scale 3.0518509447574615e-05f
 #define k_scroll_pixels_per_second 240.0f
-#define k_border_phase_per_second 3.1415927410125732f
+#define k_border_phase_per_second 3.1415927f
 #define k_camouflage_fade_rate 0.25f
 #define k_camouflage_strength_cap 0.5f
 #define k_speed_recovery_per_second 0.15f

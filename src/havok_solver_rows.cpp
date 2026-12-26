@@ -550,12 +550,12 @@ void __cdecl havok_contact_build(void const *points_, long count,
 #if GAME_BUILD
 		float gap = PORT_ROUNDED(point->position.m128_f32[3] - distance);
 		float margin = PORT_ROUNDED(-property->bias - gap);
-		float shift = PORT_ROUNDED(contact_minimum(distance * -0.050000011920928955f, input->maximum_shift));
+		float shift = PORT_ROUNDED(contact_minimum(distance * -0.050000012f, input->maximum_shift));
 		float adjusted_distance = PORT_ROUNDED(distance + shift);
 #else
 		float gap = point->position.m128_f32[3] - distance;
 		float margin = -property->bias - gap;
-		float shift = contact_minimum(distance * -0.050000011920928955f, input->maximum_shift);
+		float shift = contact_minimum(distance * -0.050000012f, input->maximum_shift);
 		float adjusted_distance = distance + shift;
 #endif
 		float separation = gap - shift;
