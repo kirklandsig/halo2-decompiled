@@ -1978,17 +1978,17 @@ CHECK_OFFSET(s_lightmap_tag_view, lighting, 0x84);
 
 extern s_lightmap_tag_view *g_level_baked_lighting;
 
-/* the status message that a local user sees: its type (index), and its definition in the multiplayer
+/* the status message that a local user sees: its type, and its definition in the multiplayer
    globals or NONE */
 struct s_local_engine_player
 {
-	long index;
+	long notice_type;
 	union
 	{
 		byte unknown04[8];
 		struct
 		{
-			long value04;
+			long value04;  // Cleared whenever the notice changes.
 			long notice_definition_index;
 		};
 	};

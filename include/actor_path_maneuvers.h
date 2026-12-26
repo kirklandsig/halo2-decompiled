@@ -5,6 +5,46 @@
 #define ACTOR_PATH_MANEUVERS_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
+
+enum
+{
+	_movement_axis_forward = 0,
+	_movement_axis_backward = 1,
+	_movement_axis_right = 2,
+	_movement_axis_left = 3
+};
+
+enum
+{
+	_path_surface_jump = 1,
+	_path_surface_vertical = 2,
+	_path_step_ledge = 5,
+	_path_step_perch = 6,
+	_vertical_exit = 2
+};
+
+enum
+{
+	_obstacle_jump = 1,
+	_obstacle_vault = 3,
+	_obstacle_leap = 4,
+	_obstacle_climb = 5
+};
+
+#define k_default_jump_speed 1.5f
+#define k_transition_facing_cosine 0.99f
+
+struct s_pathfinding_data;
+// The current structure can have no pathfinding data.
+struct s_evasion_structure
+{
+	byte unknown00[0xc4];
+	long pathfinding_count;
+	s_pathfinding_data *pathfinding;
+};
+CHECK_OFFSET(s_evasion_structure, pathfinding_count, 0xc4);
+CHECK_OFFSET(s_evasion_structure, pathfinding, 0xc8);
 
 struct point2f;
 struct s_path_trace_result;

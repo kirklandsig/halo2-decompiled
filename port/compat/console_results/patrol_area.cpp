@@ -9,17 +9,17 @@
 s_record_pool *g_actors;
 s_loaded_scenario *g_scenario;
 
-/* two squads of one encounter, in turn */
-static int port_squad;
+/* two areas of one squad, in turn */
+static int port_area;
 void squad_begin_area_search(s_squad_iterator *iterator, short, short, short)
 {
 	memset(iterator, 0, sizeof(*iterator));
-	port_squad = 0;
+	port_area = 0;
 }
 short squad_find_next_area(s_squad_iterator *iterator)
 {
-	*(short *)(iterator->area_search + 2) = (short)port_squad;
-	return port_squad < 2 ? (short)port_squad++ : (short)NONE;
+	iterator->current = (short)port_area;
+	return port_area < 2 ? (short)port_area++ : (short)NONE;
 }
 bool path_node_point_to_world(short, point3f const *, point3f *) { return false; }
 

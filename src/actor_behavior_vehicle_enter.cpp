@@ -53,13 +53,8 @@
 
 enum
 {
-	_slot_trigger = 0,
-	// Handler masks use bits 0 to 9 for alertness, 10 for walking, 11 for driving and 12 for riding.
-	k_any_alert_driver_mask = 0xbff,
 	k_alert_driver_mask = 0xbfe,
-	k_alert_on_foot_mask = 0x7fe,
 	k_alert_on_foot_or_seated_mask = 0x1ffe,
-	k_vehicle_seat_capacity = 0x40,
 	k_seat_reservation_bits = 32,
 	_vehicle_fixed_gun = 6,
 	k_ignore_gun_yaw_flag = 1,

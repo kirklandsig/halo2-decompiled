@@ -330,7 +330,7 @@ struct s_vehicle_record : s_unit_record
 	byte trick;
 	byte trick_ticks;
 	byte unknown352[0x370 - 0x352];
-	real unknown370;
+	union { real traction_fraction; real lift_speed; };
 	byte unknown374[0x38e - 0x374];
 	word contact_flags; // Set for each contact that slides or misses the ground.
 	byte unknown390[0x3a0 - 0x390];
@@ -345,7 +345,7 @@ CHECK_SIZE(s_vehicle_record, 0x3ac);
 CHECK_OFFSET(s_vehicle_record, airborne_ticks, 0x34c);
 CHECK_OFFSET(s_vehicle_record, trick, 0x350);
 CHECK_OFFSET(s_vehicle_record, trick_ticks, 0x351);
-CHECK_OFFSET(s_vehicle_record, unknown370, 0x370);
+CHECK_OFFSET(s_vehicle_record, traction_fraction, 0x370);
 CHECK_OFFSET(s_vehicle_record, contact_flags, 0x38e);
 CHECK_OFFSET(s_vehicle_record, squad_index, 0x3a0);
 CHECK_OFFSET(s_vehicle_record, squad_index_low, 0x3a0);

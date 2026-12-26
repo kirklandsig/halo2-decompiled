@@ -3,16 +3,18 @@
 #ifndef HS_SCRIPT_EXECUTION_H
 #define HS_SCRIPT_EXECUTION_H
 
+#include "hs_scheduler.h"
+
 struct s_hs_external_global;
 struct s_hs_builtin_signature;
 struct s_hs_three_parameter_function;
 
 /* The AI resumes the root expression through hs_thread_run_if_due. This function returns the new thread
-   index, or NONE if the script is not type 5 or the thread pool is full. */
+   index, or NONE if the script is not a command script or the thread pool is full. */
 long __fastcall hs_thread_start_command_script(short script_index);
 
 /* Constants and globals fill the result slot immediately. A call saves the destination in the current
-   frame and sets bit 0 so hs_thread_run initializes the new frame on its first visit. */
+   frame and marks the thread so hs_thread_run initializes the new frame on its first visit. */
 void __fastcall hs_thread_evaluate_expression(long thread_index, long *result, long expression_index);
 
 /* The interpreter resumes the top frame until the thread sleeps, finishes or the scheduler stops. Outside
@@ -23,18 +25,18 @@ void __fastcall hs_thread_run(long thread_index);
    expression sleeps before writing a result. The temporary thread is always released. */
 long __fastcall hs_evaluate_expression_immediately(long expression_index);
 
-/* The scheduler starts empty on a distributed client (mode 4) or when no scenario is loaded. Otherwise one
-   thread evaluates the globals in order before scripts of types 0, 1 and 2 get threads. */
+/* The scheduler starts empty on a distributed client or when no scenario is loaded. Otherwise one
+   thread evaluates the globals in order before startup, dormant and continuous scripts get threads. */
 void __fastcall hs_scheduler_map_begin(void);
 
 /* A constant or global returns its value immediately. A call can sleep and returns NONE here even if it
-   finishes on its first run. The option flag enables verbose evaluation. */
-long __stdcall hs_start_expression_thread(long expression_index, bool option);
+   finishes on its first run. Verbose evaluation also formats supported values. */
+long __stdcall hs_start_expression_thread(long expression_index, bool verbose);
 
-/* Bit 28, set by hs_global_commit_value, tells the interpreter to check globals for the deleted object. */
+/* Check script globals only for objects marked by hs_global_commit_value. */
 void __stdcall hs_on_object_deleted(long object_index);
 
-extern s_hs_external_global *g_hs_builtin_global_lookup_table[1053];
+extern s_hs_external_global *g_hs_builtin_global_lookup_table[k_hs_engine_global_count];
 extern char const *g_hs_empty_string_default;
 extern s_hs_builtin_signature const g_hs_wake_script_signature;
 extern s_hs_builtin_signature const g_hs_script_suspend_signature;

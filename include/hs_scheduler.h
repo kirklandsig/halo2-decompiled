@@ -1,6 +1,5 @@
 /* The script scheduler and evaluator share these records. Each thread keeps its stack
-   and wake time so it can resume an unfinished expression on a later tick.
-   The interpreter in hs_script_execution.cpp uses its own views of the same records. */
+   and wake time so it can resume an unfinished expression on a later tick. */
 
 #ifndef HS_SCHEDULER_H
 #define HS_SCHEDULER_H
@@ -12,6 +11,7 @@
 
 enum
 {
+	k_hs_name_capacity = 32,
 	k_maximum_hs_threads = 0x140,
 	k_maximum_hs_expression_nodes = 0x9000,
 	k_maximum_hs_globals = 0xc00,
@@ -27,6 +27,28 @@ enum
 };
 
 CHECK_LAYOUT(k_hs_type_count == _hs_type_scenery_name + 1);
+
+// A scenario script's type determines when to start it and whether to run it again.
+enum e_level_script_kind
+{
+	_hs_script_startup = 0,
+	_hs_script_dormant = 1,
+	_hs_script_continuous = 2,
+	_hs_script_command = 5
+};
+
+enum e_hs_command_result
+{
+	_hs_command_finished = 0,
+	_hs_command_yielded = 1,
+	_hs_command_sleeping = 2
+};
+
+enum
+{
+	k_hs_word_shift = 5,
+	k_hs_word_bit_mask = 31
+};
 
 /* A positive sleep_until is an absolute game tick. Zero lets the thread run at once.
    The scheduler skips dormant threads until a wake or a timed delay changes their sleep state.
@@ -79,6 +101,7 @@ struct s_hs_frame
 	byte data[2];
 };
 CHECK_SIZE(s_hs_frame, 0x10);
+CHECK_OFFSET(s_hs_frame, data, 0xe);
 
 /* Each thread in g_hs_threads holds its own stack. New frames grow from stack into stack_bytes.
    The type and flags fields use e_hs_thread_kind and e_hs_thread_flags. */
@@ -118,12 +141,14 @@ struct s_hs_expression_node
 	long value;
 };
 CHECK_SIZE(s_hs_expression_node, 0x14);
+CHECK_OFFSET(s_hs_expression_node, next_node_index, 8);
+CHECK_OFFSET(s_hs_expression_node, value, 0x10);
 
 /* Scenario scripts and globals each name a root node to evaluate, either as a script body
    or as the initial value of a global. */
 struct s_hs_script
 {
-	char name[32];
+	char name[k_hs_name_capacity];
 	short type;
 	short return_type;
 	long root_node_index;
@@ -133,12 +158,14 @@ CHECK_OFFSET(s_hs_script, root_node_index, 0x24);
 
 struct s_hs_global
 {
-	char name[32];
+	char name[k_hs_name_capacity];
 	short type;
 	byte unknown22[2];
 	long initial_value_node_index;
 };
 CHECK_SIZE(s_hs_global, 0x28);
+CHECK_OFFSET(s_hs_global, type, 0x20);
+CHECK_OFFSET(s_hs_global, initial_value_node_index, 0x24);
 
 /* The scheduler reads these blocks from g_scenario and uses its expression nodes in place. */
 struct s_hs_scenario
@@ -163,13 +190,18 @@ extern s_record_pool *g_hs_global_values;
 extern s_record_pool *g_hs_expression_nodes;
 extern bool g_hs_scheduler_active;	/* This flag enables the per-tick thread update. */
 
-/* A call from the AI resumes a thread waiting on a command, but respects a timed sleep. The result is 0 if
-   the script finishes, 1 if it yields to the AI again, or 2 if the thread is not due or goes to sleep. */
+// The AI can resume a command wait immediately. Timed sleeps still have to expire.
+// The return value is an e_hs_command_result.
 short __fastcall hs_thread_run_if_due(long thread_index);
 
 /* The scheduler checks each wake time against the same game tick and skips command scripts, which the AI
    runs on demand. After the pass it frees object lists with a reference count of zero. */
 void __fastcall hs_scheduler_update(void);
+
+// Sleeping threads also qualify. Return NONE if the script has no thread.
+long __fastcall hs_thread_for_script(short script_index);
+
+void hs_scheduler_map_end(void);
 
 /* The search ignores case and skips threads without a script. It returns NONE if no name matches. */
 long __stdcall hs_thread_for_script_name(char const *name);

@@ -3,57 +3,24 @@
    A nested call can suspend evaluation, so the frame keeps both the results and the next argument. */
 
 #include "base_definitions.h"
-#include "globals.h"
-#include "data_array.h"
-#include "hs.h"
 #include "hs_scheduler.h"
 #include "hs_script_execution.h"
 
-/* The frame's local storage starts at byte 0x0e, immediately after the size. */
-struct s_hs_macro_frame
+static inline s_hs_thread *hs_macro_thread_get(long thread_index)
 {
-	s_hs_macro_frame *next;
-	long expression_index;
-	long *result;
-	short size;
-	byte data[2];
-};
-
-struct s_hs_macro_thread
-{
-	byte unknown00[0x10];
-	s_hs_macro_frame *frame;
-	byte unknown14[0x418 - 0x14];
-};
-
-/* Each 20-byte node in g_hs_expression_nodes links to the next argument through next_index. */
-struct s_hs_macro_expression
-{
-	short salt;
-	short value_type;
-	short type;
-	byte flags;
-	byte unknown07;
-	long next_index;
-	byte unknown0c[4];
-	long value;
-};
-
-static inline s_hs_macro_thread *hs_macro_thread_get(long thread_index)
-{
-	return (s_hs_macro_thread *)(g_hs_threads->data + (thread_index & 0xffff) * sizeof(s_hs_macro_thread));
+	return (s_hs_thread *)(g_hs_threads->data + (thread_index & 0xffff) * sizeof(s_hs_thread));
 }
 
-static inline s_hs_macro_expression *hs_macro_expression_get(long expression_index)
+static inline s_hs_expression_node *hs_macro_expression_get(long expression_index)
 {
-	return (s_hs_macro_expression *)(g_hs_expression_nodes->data + (expression_index & 0xffff) * sizeof(s_hs_macro_expression));
+	return (s_hs_expression_node *)(g_hs_expression_nodes->data + (expression_index & 0xffff) * sizeof(s_hs_expression_node));
 }
 
 /* hs_thread_run resets the frame size on each visit but leaves its data intact.
    Reserving the same blocks in the same order recovers the previous values. */
 static inline void hs_frame_reserve_bytes(long thread_index, short size, void *&block)
 {
-	s_hs_macro_frame *frame = hs_macro_thread_get(thread_index)->frame;
+	s_hs_frame *frame = hs_macro_thread_get(thread_index)->frame;
 	block = frame->data + frame->size;
 	frame->size += size;
 }
@@ -63,32 +30,32 @@ static inline void hs_frame_reserve_bytes(long thread_index, short size, void *&
 // @retail 0x209d50
 long *__stdcall hs_evaluate_frame_collect_parameters(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {
-	s_hs_macro_frame **frame = &hs_macro_thread_get(thread_index)->frame;
-	void *block;
+	s_hs_frame **frame = &hs_macro_thread_get(thread_index)->frame;
+	void *slot;
 
-	hs_frame_reserve_bytes(thread_index, parameter_count * sizeof(long), block);
-	long *result = (long *)block;
+	hs_frame_reserve_bytes(thread_index, parameter_count * sizeof(long), slot);
+	long *result = (long *)slot;
 	/* The volatile pointer matches the original's code. */
 	long *volatile arguments = result;
 
-	hs_frame_reserve_bytes(thread_index, sizeof(short), block);
-	short &argument_index = *(short *)block;
+	hs_frame_reserve_bytes(thread_index, sizeof(short), slot);
+	short &argument_index = *(short *)slot;
 
-	hs_frame_reserve_bytes(thread_index, sizeof(long), block);
-	long &expression_index = *(long *)block;
+	hs_frame_reserve_bytes(thread_index, sizeof(long), slot);
+	long &expression_index = *(long *)slot;
 
 	if (initialize)
 	{
 		argument_index = 0;
 		/* The call points to the function name, whose next node is the first argument. */
-		expression_index = hs_macro_expression_get(hs_macro_expression_get((*frame)->expression_index)->value)->next_index;
+		expression_index = hs_macro_expression_get(hs_macro_expression_get((*frame)->expression_node_index)->value)->next_node_index;
 	}
 	if (argument_index < parameter_count &&
 		hs_macro_expression_get(expression_index)->type == parameter_types[argument_index])
 	{
 		long *argument = &arguments[argument_index];
 		hs_thread_evaluate_expression(thread_index, argument, expression_index);
-		expression_index = hs_macro_expression_get(expression_index)->next_index;
+		expression_index = hs_macro_expression_get(expression_index)->next_node_index;
 		(argument_index)++;
 		result = NULL;
 	}

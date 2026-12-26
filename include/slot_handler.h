@@ -438,9 +438,13 @@ struct s_prop_state_view
 	byte unknown10[0x38 - 0x10];
 	real sight_point_z;
 	long vehicle_index;
-	byte unknown40[0x48 - 0x40];
+	long excluded_object_index;
+	long sector_index;
 	s_path_node_position location;
 };
+CHECK_OFFSET(s_prop_state_view, excluded_object_index, 0x40);
+CHECK_OFFSET(s_prop_state_view, sector_index, 0x44);
+CHECK_OFFSET(s_prop_state_view, location, 0x48);
 
 inline s_prop_view_fields *prop_view_fields_get(long index)
 {

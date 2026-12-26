@@ -10,6 +10,8 @@
 
 enum
 {
+	_slot_trigger = 0,
+	_slot_group = 1,
 	_slot_with_callbacks = 2,
 	k_initial_decision_stamp = -2
 };
@@ -19,6 +21,14 @@ enum
 	_actor_aim_requested = 2,
 	_actor_aim_while_moving = 3,
 	_actor_aim_to_fire = 4
+};
+
+// Handler masks use bits 0 to 9 for alertness, 10 for walking, 11 for driving and 12 for riding.
+enum
+{
+	k_any_alert_driver_mask = 0xbff,
+	k_alert_on_foot_mask = 0x7fe,
+	k_vehicle_seat_capacity = 0x40
 };
 
 // Indices in g_actor_behavior_handler_table.
@@ -38,6 +48,10 @@ enum
 	_behavior_lone_aggression = 0x18,
 	_behavior_threat_aggression = 0x19,
 	_behavior_joint_search = 0x1b,
+	_behavior_inspect_trigger = 0x1c,
+	_behavior_grenade_probe = 0x1f,
+	_behavior_inspect = 0x23,
+	_behavior_track_target = 0x24,
 	_behavior_cover_group = 0x2a,
 	_behavior_take_cover = 0x2b,
 	_behavior_peek = 0x2c,
@@ -54,11 +68,19 @@ enum
 	_behavior_vehicle_seek = 0x4f,
 	_behavior_vehicle_combat = 0x51,
 	_behavior_vehicle_reposition = 0x54,
+	_behavior_vehicle_collect = 0x59,
+	_behavior_vehicle_halt = 0x5a,
+	_behavior_vehicle_exit = 0x5b,
+	_behavior_vehicle_escape = 0x5c,
 	_behavior_vehicle_flip = 0x5d,
 	_behavior_vehicle_crouch = 0x5e,
 	_behavior_vehicle_patrol = 0x5f,
 	_behavior_vehicle_area = 0x60,
+	_behavior_after_combat = 0x62,
+	_behavior_after_combat_allies = 0x63,
 	_behavior_ally_body = 0x64,
+	_behavior_enemy_body = 0x65,
+	_behavior_regroup = 0x66,
 	_behavior_default = 0x68,
 	_behavior_standby = 0x6a,
 	_behavior_squad_area = 0x6b,
@@ -129,22 +151,28 @@ CHECK_OFFSET(s_retreat_slot_state, route.threat_actor_index, 0x1c);
 CHECK_OFFSET(s_retreat_slot_state, route.is_initialized, 0x20);
 CHECK_OFFSET(s_retreat_slot_state, route.dialogue_delay_ticks, 0x22);
 
-/* In behavior 0x64 the actor faces the fallen ally once it is within 2 units of the destination. */
+/* Body visits and the two postcombat groups use the same slot. A visit counts wait_ticks
+   down after arrival. The first group counts up to its callout instead. */
 struct s_visit_ally_body_slot_state
 {
 	s_slot_header header;
 	long prop_ref_index;
-	byte unknown10[6];
-	bool vocalized;         /* dialogue line 0x37 about the prop was requested */
-	bool unknown17;
+	short wait_ticks;
+	short timeout_ticks;
+	short unknown14;
+	bool vocalized;
+	bool has_move_goal;
 	bool arrived;
-	byte unknown19[3];
+	bool can_regroup;
+	byte unknown1a[2];
 	s_path_node_position destination;
-	byte unknown2c[4];
+	long sector_index;
 	real radius;            /* movement stops inside it */
 	byte unknown34[0x40 - 0x34];
 };
 CHECK_SIZE(s_visit_ally_body_slot_state, 0x40);
+CHECK_OFFSET(s_visit_ally_body_slot_state, has_move_goal, 0x17);
+CHECK_OFFSET(s_visit_ally_body_slot_state, sector_index, 0x2c);
 CHECK_OFFSET(s_visit_ally_body_slot_state, destination, 0x1c);
 CHECK_OFFSET(s_visit_ally_body_slot_state, radius, 0x30);
 

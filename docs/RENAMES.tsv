@@ -21826,6 +21826,9 @@ field	s_prop_state_position.unknown3c	vehicle_index
 field	s_prop_state_view.unknown00	observation_time
 field	s_prop_state_view.unknown38	sight_point_z
 field	s_prop_state_view.unknown3c	vehicle_index
+field	s_prop_state_view.unknown40	excluded_object_index
+field	s_visit_ally_body_slot_state.unknown17	has_move_goal
+field	s_visit_ally_body_slot_state.unknown2c	sector_index
 field	s_prop_state_view.unknown48	location
 field	s_prop_tracking_view.unknown06	visibility
 field	s_prop_tracking_view.unknown08	visible_ticks
@@ -23873,6 +23876,8 @@ field	s_vehicle_tag_view.flags1ec	flags
 field	s_vehicle_tag_view.flagsbc	unit_flags
 field	s_vehicle_tag_view.unknown1f0	movement_class
 field	s_vehicle_tilt_view.value84	up_z
+identifier	s_vehicle_turn_obstacles	s_obstacle_list
+field	s_vehicle_record.unknown370	traction_fraction
 field	s_vehicle_turn_obstacle.field_10	radius
 field	s_vehicle_turn_obstacle.field_4	object_index
 field	s_vehicle_turn_obstacle.field_8	center
@@ -28941,3 +28946,4 @@ field	s_simulation_entity.data	creation_data
 field	s_simulation_entity.data_size	creation_data_size
 field	s_update_observers.none	unsynchronized
 identifier	c_lifecycle_watcher::slot2	c_lifecycle_watcher::channel_may_send
+field	s_local_engine_player.index	notice_type

@@ -19,7 +19,7 @@ s_loaded_scenario *g_scenario = (s_loaded_scenario *)port_scenario;
 static s_hs_script port_script;
 static s_hs_builtin_signature port_definition;
 static byte port_thread_memory[sizeof(s_hs_thread)];
-static s_hs_expression port_node_memory[4];
+static s_hs_expression_node port_node_memory[4];
 static long port_values[2];
 static long port_stored;
 
@@ -50,15 +50,15 @@ static s_hs_frame *port_call(short which, short wanted, byte flags, short argume
 
 	memset(port_thread_memory, 0, sizeof(port_thread_memory));
 	memset(port_node_memory, 0, sizeof(port_node_memory));
-	port_node_memory[0].value_type = which;
+	port_node_memory[0].function_index = which;
 	port_node_memory[0].type = wanted;
 	port_node_memory[0].flags = flags;
 	port_node_memory[0].value = 1;
-	*(long *)((byte *)&port_node_memory[1] + 8) = 2;
+	port_node_memory[1].next_node_index = 2;
 	port_node_memory[2].type = argument;
 	caller->result = &port_stored;
 	frame->next = caller;
-	frame->expression_index = 0;
+	frame->expression_node_index = 0;
 	thread->frame = frame;
 	port_stored = 0x7fffffff;
 	return frame;
@@ -93,7 +93,7 @@ static void port_test(void)
 		hs_evaluate_compare_typed_values(13, 0, false);
 		wrong += port_stored != truth;
 		/* (and true TRUTH): no expression is left to work out, TRUTH came back last */
-		slots = (long *)((byte *)port_call(5, _hs_type_boolean, 0, _hs_type_boolean) + offsetof(s_hs_frame, local_values));
+		slots = (long *)((byte *)port_call(5, _hs_type_boolean, 0, _hs_type_boolean) + offsetof(s_hs_frame, data));
 		slots[0] = NONE;
 		slots[1] = truth;
 		*(bool *)&slots[2] = true;

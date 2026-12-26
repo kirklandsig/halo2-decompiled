@@ -73,12 +73,6 @@ enum
 	k_transition_memory_seconds = 5,
 	k_first_unrestricted_jump_class = 7,
 	k_lowest_jump_flag = 1,
-	_movement_axis_forward = 0,
-	_path_surface_vertical = 2,
-	_vertical_exit = 2,
-	_path_step_perch = 6,
-	_obstacle_vault = 3,
-	_obstacle_climb = 5,
 	_obstacle_follow = 7,
 	_turn_at_destination = 0,
 	_turn_at_intermediate_point = 1
@@ -103,7 +97,6 @@ enum
 };
 
 #define k_random_side_bit 0x80000000
-#define k_default_jump_speed 1.5f
 #define k_jump_retry_ratio 1.25f
 #define k_jump_retry_margin 0.03f
 #define k_pending_jump_speed_ratio 1.2f
@@ -117,7 +110,6 @@ enum
 #define k_turn_angle_scale 0.31830987334251404f
 #define k_climb_alignment 0.8660253882408142f
 #define k_vault_alignment 0.95f
-#define k_transition_facing_cosine 0.99f
 #define k_transition_reach_scale -1.3f
 #define k_turn_minimum_radii 0.11f
 #define k_turn_full_adjustment_radii 1.3f
@@ -127,16 +119,6 @@ enum
 #define k_direct_perch_distance_squared 12.25f
 #define k_direct_perch_forward_distance 1.2f
 #define k_perch_clearance_squared 0.1f
-
-// The current structure can have no pathfinding data.
-struct s_evasion_structure
-{
-	byte unknown00[0xc4];
-	long pathfinding_count;
-	s_pathfinding_data *pathfinding;
-};
-CHECK_OFFSET(s_evasion_structure, pathfinding_count, 0xc4);
-CHECK_OFFSET(s_evasion_structure, pathfinding, 0xc8);
 
 // Tests a ground actor's escape across sectors, then through open space if vertical_distance is
 // positive. A clear horizontal trace sets vertical_out even if the downward trace finds no ground
