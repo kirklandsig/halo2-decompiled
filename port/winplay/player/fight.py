@@ -20,7 +20,7 @@ from winplay.player.pushes import reads_for, toward
 from winplay.player.sight import FIGHT_WIDE
 
 FIGHT_HIT = 8.0                 # seconds after a hit in which the enemies in its whole range are fought
-FIGHT_FAR = 7.0                 # and in a stand for a squad's end, or with a shield, from this near without one
+FIGHT_FAR = LEVEL_FIGHT_RANGE   # and in a stand for a squad's end, or with a shield, without one
 FIGHT_TOLD = 3.0                # a fight goes on with one further off while a burst has told so lately
 FIGHT_MOST, FIGHT_REST = 60.0, 8.0  # a fight's seconds at most, and those before the next;
 FIGHT_LET = 25.0                # so many after one that told on nobody, and an enemy that nothing told on is let be so long,

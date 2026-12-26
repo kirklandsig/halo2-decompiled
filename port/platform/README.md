@@ -42,5 +42,5 @@ fields. Otherwise they read different words. To check a change, run this from th
     python3 port/platform/test.py
 
 The test compiles `layout_test.c` as C++ with three Clang targets and with GCC, then as C with Clang. It runs
-no game code. Look for five `ok` lines and `0 of 5 forms failed`. The file has 107 checks. The last two,
-for `xhv.h`, apply only to C++.
+no game code. Look for five `ok` lines and `0 of 5 forms failed`. Each line gives the number of checks in
+that form. The one in C has two fewer: those for `xhv.h` apply only to C++.

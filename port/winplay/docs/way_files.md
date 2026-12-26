@@ -43,8 +43,8 @@ unit's centre and direction. If a changed file cannot be read, the harness logs 
 | `avoid V X Y R` | the search and the planner keep out of this circle |
 | `hole X Y Z R` | a hole within R of a place on a floor of height Z: every push that would lead over it, in a fight, a retreat or a fetch too, is turned to pass by its rim |
 
-**Checking a file.** This command is meant to examine a file's `way` lines against the level's floors, with
-no game running. It does not work today: it calls `level` in `port/play/ways.py`, which has no such function.
+**Checking a file.** This command examines a file's `way` lines against the level's floors, with no game
+running.
 
     python3 port/winplay/plan.py --check FILE --data DATA
 

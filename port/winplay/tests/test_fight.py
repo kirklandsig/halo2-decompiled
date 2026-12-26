@@ -753,7 +753,8 @@ def level_backing():
     """An enemy with a shield, which kills with one stroke at touching distance and walks at the unit, is fired at from
     FIGHT_FAR away on, the unit walking away from it once it is nearer than KEEP_OFF: it is gone and the unit
     never touched; with neither distance kept the unit is killed. One that no burst reaches begins one such fight, not
-    one after the other."""
+    one after the other. FIGHT_FAR lies within the range that enemies are looked for in."""
+    assert common.LEVEL_FIGHT_NEAR < fight.FIGHT_FAR <= common.LEVEL_FIGHT_RANGE, fight.FIGHT_FAR
     go = lambda: fire_world_run(watcher=FightWatcher, kind=StrikeWorld, foe_until=1e9, fight=True, foe=(1.5, 8.5, 1.0),
                                 limit=200.0, hit=0.015)
     w, lv = go()

@@ -9,6 +9,7 @@ The game's own forms take the probe's flags (port/probe.py), so a flag that
 moves a field there is seen here. Exits 1 when a form fails."""
 import importlib.util
 import os
+import re
 import subprocess
 import sys
 
@@ -40,18 +41,22 @@ def forms():
     return out
 
 
+def checks_of(command):
+    """How many of layout_test.c's checks are in this form of it: each declares a type with a name of its own."""
+    p = subprocess.run([word for word in command if word != "-fsyntax-only"] + ["-E", "-P"], cwd=ROOT, capture_output=True,
+                       text=True, timeout=120)
+    return len(re.findall(r"\btypedef char (?:size|place)_line_\d+\[", p.stdout))
+
+
 def main():
     failed = 0
     for name, command in forms():
         p = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=120)
-        print("%-7s %s" % ("ok" if p.returncode == 0 else "FAILED", name))
+        print("%-7s %s: %d sizes and places" % ("ok" if p.returncode == 0 else "FAILED", name, checks_of(command)))
         if p.returncode:
             failed += 1
             print("        " + "\n        ".join((p.stdout + p.stderr).splitlines()[:20]))
-    with open(os.path.join(ROOT, SOURCE)) as f:
-        lines = f.read().splitlines()
-    print("%d sizes and places in each form; %d of %d forms failed" % (
-        sum(line.startswith(("SIZE(", "PLACE(")) for line in lines), failed, len(forms())))
+    print("%d of %d forms failed" % (failed, len(forms())))
     return 1 if failed else 0
 
 

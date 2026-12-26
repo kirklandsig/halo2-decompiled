@@ -4,7 +4,7 @@
 # purpose. Three columns with tabs between: the name; "game", "port until the game's is whole" (the rule gives the port's
 # today) or "port" (on purpose, whatever the game's calls); why.
 ?zlib_pack_buffer@@YGJPAEPAJPBEJJP6GPAXPAXJJ@ZP6GX33@Z3@Z	port until the game's is whole	packs the state of a game for a machine that joins and the report after a game. The game's calls the packing library's start 0x2cb640 and its worker 0x2cb960, which nobody has written; the port's (port/library/encode.c) writes the same container, which the game's own unpacker reads, with other bytes in it
-??_7c_network_page_allocator@@6B@	port	the allocator's table of functions: the game's file gives it one entry and the game calls through all fourteen, which only the port's has
+??_7c_network_page_allocator@@6B@	port	the allocator's table of functions: the game's file gives it one entry, and the game calls through five of its fourteen (c_allocator in include/globals.h), which only the port's has
 ?session_lobby_leave_both@@YIX_N@Z	game	leaves the network session: the port's (port/window/window_room.c) does nothing and is there for a program without the game
 ?session_party_machine_count@@YIJXZ	game	counts the machines in the session: the port's answers 0, for a program without the game
 ?g_render_globals_definition@@3PAEA	game	a pointer the port reads (port/graphics/graphics_level.c): its own is null, for a program without the game
