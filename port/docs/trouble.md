@@ -12,6 +12,9 @@ you changed, what the last two games said, and the check's answer. Names, folder
 and serial numbers are taken out of it, and nothing in it comes out of the game's files. Read it
 before you send it. Make it before you play twice more: the words of two games are kept.
 
+If you build the port yourself, `port/link/name_report.py` names the functions in which the game
+crashed, from that report and your build ([how](../link/docs/running.md#reading-a-players-report)).
+
 | What you see | What it is |
 | --- | --- |
 | nothing happens at a double click | on Linux try `sh play.sh` in a terminal in the program's folder. Run `sh check-pc.sh` there to check the 32-bit libraries. On Windows unpack the whole ZIP file and check that `halo2-port.exe` is still there |

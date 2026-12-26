@@ -97,6 +97,9 @@ press a held button again before it counts. Starting a film clears queued presse
 
 ## Maps for pads with another layout
 
+To add a pad for everybody: on Windows its row goes into `gamepad_windows_known.h`. On Linux the port reads SDL's own
+list, so the line goes to SDL. A player's own line, below, serves one PC.
+
 The kernel has drivers for the pads of a few makers. Of any other it only counts the buttons, whatever is written on
 them: from `BTN_A` on, or from `BTN_JOYSTICK` on where the pad calls itself a joystick, as many older ones do. The
 port on Linux finds out which is which, in this order:
