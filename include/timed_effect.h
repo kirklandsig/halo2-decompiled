@@ -38,8 +38,8 @@ struct s_timed_effect_globals
 	};
 
 	/* Both words clear when the single view fades out or the screen splits. */
-	word unknown00;
-	word unknown02;
+	word first_single_view_word;
+	word second_single_view_word;
 	real single_view_strength;
 	byte unknown08[8];
 	real primary_fade_strength;
@@ -54,10 +54,10 @@ struct s_timed_effect_globals
 	real color_scales[k_timed_effect_color_count];
 	real scaled_colors[k_timed_effect_color_count][k_rgb_component_count];
 	/* Copied in order from unknown160 through unknown16c each update. */
-	real unknown90;
-	real unknown94;
-	real unknown98;
-	real unknown9c;
+	real current_first_unblended_value;
+	real current_second_unblended_value;
+	real current_third_unblended_value;
+	real current_fourth_unblended_value;
 
 	byte is_capture_requested; /* set on the first active frame of a saved-screen fade */
 	byte unknowna1[3];
@@ -103,10 +103,11 @@ struct s_timed_effect_globals
 	real color_transition_end_time;
 	real base_colors[k_timed_effect_color_count][k_rgb_component_count];
 	byte uses_base_color[k_timed_effect_color_count]; /* otherwise all three components equal the scale */
-	real unknown160;
-	real unknown164;
-	real unknown168;
-	real unknown16c;
+	/* The four settings at 0x160 bypass the color transition. */
+	real first_unblended_value;
+	real second_unblended_value;
+	real third_unblended_value;
+	real fourth_unblended_value;
 
 	byte fade_start_pending; /* a script requested a fade and the capture has yet to start */
 	byte unknown171[3];

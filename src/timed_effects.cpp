@@ -174,12 +174,13 @@ s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
 
 		timed_effect_point_fallback(&globals->tint_color);
 
+		// Split screen hides the single view fade for this frame.
 		bool faded = globals->single_view_strength <= k_timed_effect_epsilon;
 		if (g_render_player_view_count > 1 || faded)
 		{
 			globals->single_view_strength = 0.0f;
-			globals->unknown02 = 0;
-			globals->unknown00 = 0;
+			globals->second_single_view_word = 0;
+			globals->first_single_view_word = 0;
 		}
 
 		if (globals->primary_fade_strength <= k_timed_effect_epsilon &&
@@ -189,6 +190,7 @@ s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
 			globals->secondary_fade_strength = 0.0f;
 		}
 
+		// Near and far blur can change at different rates.
 		bool no_positive_blur_endpoint = false;
 		if (globals->initial_near_blur > 0.0f || globals->target_near_blur > 0.0f ||
 			globals->initial_far_blur > 0.0f || globals->target_far_blur > 0.0f)
@@ -218,6 +220,7 @@ s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
 			no_positive_blur_endpoint = true;
 		}
 
+		// Clearing the blur also resets the focus distance.
 		if ((globals->target_near_blur == 0.0f && globals->target_far_blur == 0.0f &&
 			globals->near_blur_end_time <= g_frame_parameters.time &&
 			globals->far_blur_end_time <= g_frame_parameters.time) || no_positive_blur_endpoint)
@@ -259,6 +262,7 @@ s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
 		timed_effect_interpolate(globals->initial_fourth_color_scale, globals->target_fourth_color_scale,
 			color_fraction, &fourth_color_scale);
 
+		// Without a base color the scale gives a shade of gray.
 		for (long i = 0; i < k_timed_effect_color_count; i++)
 		{
 			real scale = globals->color_scales[i];
@@ -276,10 +280,10 @@ s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
 			}
 		}
 
-		globals->unknown90 = globals->unknown160;
-		globals->unknown94 = globals->unknown164;
-		globals->unknown98 = globals->unknown168;
-		globals->unknown9c = globals->unknown16c;
+		globals->current_first_unblended_value = globals->first_unblended_value;
+		globals->current_second_unblended_value = globals->second_unblended_value;
+		globals->current_third_unblended_value = globals->third_unblended_value;
+		globals->current_fourth_unblended_value = globals->fourth_unblended_value;
 
 		// Update the fade from the saved screen copy and request a capture when it starts.
 		real screen_fade_fraction = 0.0f;

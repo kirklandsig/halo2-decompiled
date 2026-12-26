@@ -241,6 +241,7 @@ void c_ui_widget::update(dword time)
 			}
 			else if (frame == animation.keyframe_count)
 			{
+				// A closing screen stops here even if its animation repeats.
 				dispose = (playback_flags & (1 << _animation_closing_bit)) && type == _ui_widget_screen;
 				if (dispose)
 				{
@@ -289,6 +290,7 @@ finished_advancing:
 			vector3f delta;
 			real t;
 
+			// A single trip back stops at the first keyframe.
 			if (next < 0)
 			{
 				switch (animation.loop_mode)
@@ -311,6 +313,7 @@ finished_advancing:
 			}
 			else if (next == animation.keyframe_count)
 			{
+				// Both reversing modes turn around at the last keyframe.
 				switch (animation.loop_mode)
 				{
 				case _animation_loop_none:
@@ -330,6 +333,7 @@ finished_advancing:
 					break;
 				}
 			}
+			// Interpolation counts at least one millisecond toward the next keyframe.
 			if (elapsed < 1)
 			{
 				elapsed = 1;
@@ -827,6 +831,7 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 		animation->direction = 1;
 		animation->kind_flags = 0;
 		animation->delay = 0;
+		// Only opening animations use the widget's intro delay.
 		if (type > _widget_animation_open_on_return)
 		{
 			/* The closing and idle masks are 2 and 4 respectively. */
@@ -847,6 +852,7 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 		animation->scale = 1.0f;
 		if (is_menu_background)
 		{
+			// Every background animation uses the same two opacity keys.
 			long cycle_time;
 			short playback_sign;
 			short frames;
@@ -875,6 +881,7 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 		{
 			s_widget_animation_definition *definition = &globals->animations[index];
 
+			// Returning to a screen plays both transitions backward.
 			switch (type)
 			{
 			case _widget_animation_open:
@@ -904,6 +911,7 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 				animation->cycle_time = definition->replacing.playback_time;
 				break;
 			case _widget_animation_idle:
+				// The idle animation has its own loop mode.
 				animation->keyframes = definition->idle_keyframes;
 				animation->keyframe_count = definition->idle_keyframe_count;
 				animation->direction = 1;

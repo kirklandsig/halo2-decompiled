@@ -223,6 +223,7 @@ void c_squad_settings_screen::update_tree()
 	long map_id;
 	bool has_map = session_lobby_get_map(&campaign_id, &map_id);
 
+	// The widget drops the previous setting's picture.
 	if (bitmap)
 	{
 		bitmap_widget_set_bitmap(bitmap, 0);
@@ -257,6 +258,7 @@ void c_squad_settings_screen::update_tree()
 		{
 			long index;
 
+			// Game type icons skip frames 2 and 5.
 			switch (variant->engine_type)
 			{
 			case _match_engine_capture_the_flag:
@@ -291,6 +293,7 @@ void c_squad_settings_screen::update_tree()
 		name = _text_squad_name_level;
 		description = _text_squad_description_level;
 		line = _text_squad_line_level;
+		// The map ID alone selects the campaign level preview.
 		if (has_map && bitmap)
 		{
 			s_campaign_level_entry *definition = level_find_campaign_definition(map_id);
@@ -313,6 +316,7 @@ void c_squad_settings_screen::update_tree()
 		{
 			long index;
 
+			// Each campaign difficulty doubles as its picture's frame number.
 			switch (difficulty)
 			{
 			case _game_difficulty_easy:
@@ -340,6 +344,7 @@ void c_squad_settings_screen::update_tree()
 		line = _text_squad_line_variant;
 		frame_index = _squad_picture_variant_rules;
 		break;
+	// The three lobby switches leave the value line empty.
 	case _squad_setting_switch_to_campaign:
 		name = _text_squad_name_campaign;
 		description = _text_squad_setting_campaign;
