@@ -510,6 +510,7 @@ void c_xbox_live_message_list::set_message(s_online_message_view *message)
 		}
 		else if (TEST_FIELD_BIT(this->message->flag_bits.is_game_invite))
 		{
+			// The menu hides Accept when the sender is in the party.
 			can_accept_game = sender_not_in_party;
 			can_decline_game = true;
 		}
@@ -529,6 +530,7 @@ void c_xbox_live_message_list::set_message(s_online_message_view *message)
 				can_reply = true;
 			}
 		}
+		// Requests and invitations offer Decline in place of Delete.
 		can_delete = !can_accept_friend && !can_decline_game && !can_accept_clan;
 		other_title = !online_title_is_this_title(this->message->title_id);
 		if (can_accept_friend)
@@ -543,6 +545,7 @@ void c_xbox_live_message_list::set_message(s_online_message_view *message)
 			list_item_add(this, _message_action_decline_clan_invite);
 		if (can_block_clan)
 			list_item_add(this, _message_action_block_clan_invite);
+		// Invitations to another game have their own menu entries.
 		if (can_accept_game)
 			list_item_add(this, other_title ? _message_action_accept_other_game_invite :
 				_message_action_accept_game_invite);
@@ -3718,6 +3721,7 @@ void c_game_engine_variant_category_list::handle_item(s_controller_reference **c
 			s_game_variant variant;
 			long file_index;
 
+			// The menu and saved files number game types differently.
 			switch (row)
 			{
 			case _game_type_row_slayer:
@@ -3742,6 +3746,7 @@ void c_game_engine_variant_category_list::handle_item(s_controller_reference **c
 				file_type = _saved_game_type_territories;
 				break;
 			}
+			// The editor starts with the defaults read back from disk.
 			g_saved_game_storage_globals.last_error = _saved_game_error_none;
 			if (saved_game_find_free_name(file_type, name) &&
 				(file_index = game_variant_create_saved_file(file_type, (*controller)->controller_index,
@@ -3768,6 +3773,7 @@ void c_game_engine_variant_category_list::handle_item(s_controller_reference **c
 			long const &controller_mask = 1 << (*controller)->controller_index;
 			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, controller_mask,
 				_window_channel_menu, k_window_channel_shared_window, 0);
+			// Only the squad's variant list opens as a submenu.
 			switch (row)
 			{
 			case _game_type_row_slayer:
@@ -4051,6 +4057,7 @@ void c_controller_settings_edit_list::bind_item_row(c_ui_widget *widget, long un
 			break;
 		}
 		break;
+	// The displayed sensitivity stays between one and ten.
 	case _controller_setting_look_sensitivity:
 	{
 		byte sensitivity = g_window_manager.profile_edit.settings.look_sensitivity;
@@ -4105,6 +4112,7 @@ void c_controller_settings_edit_list::bind_item_row(c_ui_widget *widget, long un
 		value_handle = TEST_FIELD_BIT(g_window_manager.profile_edit.settings.controller_flags.auto_level) ?
 			_text_look_setting_on : _text_look_setting_off;
 		break;
+	// The profile records whether vibration is off.
 	case _controller_setting_vibration:
 		name_handle = _text_vibration;
 		value_handle = TEST_FIELD_BIT(g_window_manager.profile_edit.settings.controller_flags.vibration_disabled) ?
@@ -4115,6 +4123,7 @@ void c_controller_settings_edit_list::bind_item_row(c_ui_widget *widget, long un
 		value_handle = _string_id_none;
 		break;
 	}
+	// Either label can appear on its own.
 	if (name)
 	{
 		name->widget_text_set_from_screen(name_handle);

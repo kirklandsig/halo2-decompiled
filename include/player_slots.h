@@ -65,6 +65,7 @@ struct s_player_slot_view
 	long session_user_index;
 	/* The session user can switch from a local ID to an online ID. */
 	XUID xuid;
+	// The game never reads these four bytes.
 	byte unknown14[4];  /* Sign-out stores NONE here. */
 	s_player_profile profile;
 	union

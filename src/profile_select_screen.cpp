@@ -384,6 +384,7 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 			s_player_profile_settings settings;
 			if (player_profile_load(datum->index, &settings))
 			{
+				// Editing opens the profile actions without signing in.
 				if (is_edit_mode)
 				{
 					s_screen_parameters actions_parameters;
@@ -411,6 +412,7 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 					{
 						if (transport_is_started())
 						{
+							// A matching gamertag can skip the account picker.
 							XONLINE_USER matched_user = {0};
 							if (online_find_automatic_signin_user((*controller)->controller_index, &matched_user,
 								(char const *)settings.gamertag))
@@ -428,6 +430,7 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 								sign_in_parameters.load(&sign_in_parameters);
 								return;
 							}
+							// Automatic sign-in still checks whether a passcode is required.
 							if (online_user_requires_passcode(&matched_user))
 							{
 								s_screen_parameters sign_in_parameters;
@@ -446,6 +449,7 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 							return;
 						}
 					}
+					// Offline and online sign-in share the same slot.
 					player_slot->sign_in(0);
 					window_manager_go_back(get_screen_channel(), get_screen_window_slot());
 				}

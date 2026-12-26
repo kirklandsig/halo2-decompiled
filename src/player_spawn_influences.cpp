@@ -296,6 +296,7 @@ void spawn_zone_get_height_limits(s_spawn_settings_view *zone, real *upper_heigh
 {
 	s_scenario_spawn_settings_view *scenario = (s_scenario_spawn_settings_view *)g_scenario;
 
+	// The lower limit sets the zone's reach below its center.
 	if (zone->lower_height == 0.0f)
 	{
 		long globals_index = g_globals_tag->index;
@@ -319,6 +320,7 @@ void spawn_zone_get_height_limits(s_spawn_settings_view *zone, real *upper_heigh
 	{
 		*lower_height = (real)fabs(zone->lower_height);
 	}
+	// The zone can inherit its upper limit independently.
 	if (zone->upper_height == 0.0f)
 	{
 		long globals_index = g_globals_tag->index;
