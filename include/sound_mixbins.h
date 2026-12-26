@@ -9,7 +9,7 @@
 #include "sound_level_constants.h"
 #include "sound_speaker_gains.h"
 #include <xtl.h>
-#include "biped_airborne.h"
+#include "clamped_inverse_lerp.h"
 
 struct s_mixbin_list;
 

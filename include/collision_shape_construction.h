@@ -60,4 +60,10 @@ void __fastcall collision_bsp_add_edge(
 	s_collision_bsp_geometry const *source, long edge_index, transform4x3f const *matrix, real height,
 	real radius, long object_index, long bsp_key, s_collision_shape_collection *collection);
 
+/* Adds a sphere at position. Positive height adds a second sphere that far below it and a joining cylinder.
+   Each part carries the same surface and object information. Parts that do not fit are skipped. */
+void __fastcall collision_add_vertical_capsule(
+	real height, real radius, s_collision_shape_collection *list, long object_index, long bsp_key, long surface_index,
+	byte surface_flags, byte breakable_index, point3f const *position, short material_index);
+
 #endif

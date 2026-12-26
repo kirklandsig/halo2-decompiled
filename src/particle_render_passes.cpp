@@ -23,7 +23,7 @@
 #include "particle_shader_inputs.h"
 #include "particle_simulation_and_rendering.h"
 #include "particle_sprite.h"
-#include "biped_airborne.h"
+#include "particle_tag_interface.h"
 #include "geometry_cache.h"
 #include "render_device.h"
 #include "particle_mesh.h"

@@ -16,6 +16,7 @@
 #include "sound_play_requests.h"
 #include "material_impact_response.h"
 #include "impacts.h"
+#include "particle_tag_interface.h"
 
 enum
 {

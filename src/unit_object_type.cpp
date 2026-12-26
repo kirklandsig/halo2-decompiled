@@ -84,7 +84,6 @@
 #include "hud_messages.h"
 #include "object_baked_lighting.h"
 #include "player_hint_state.h"
-#include "character_motion_and_contacts.h"
 #include "unit_request_dispatch.h"
 #include "collision_queries.h"
 #include "matrix_products.h"

@@ -26,6 +26,7 @@
 #include "cloth_pool.h"
 #include "flexible_surface.h"
 #include "liquids.h"
+#include "particle_tag_interface.h"
 
 void render_queue_add_surface(short group, long tag, long kind, real screen_size, t_record_fill fill,
 	dword value, t_transparent_draw_callback callback, void *context, point3f const *position);

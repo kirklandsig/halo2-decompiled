@@ -38087,3 +38087,10 @@ file	include/ai_assault_and_references.h	include/reference_lists.h
 file	include/ai_assault_and_references.h	include/ai_assault.h
 file	src/actor_behavior_flee_projectile.cpp	src/actor_behavior_smash_obstacle.cpp
 file	include/actor_behavior_flee_projectile.h	include/actor_behavior_smash_obstacle.h
+file	src/game_engine_shared_rules.cpp	src/game_subsystem_callbacks.cpp
+file	src/biped_airborne.cpp	src/particle_tag_interface.cpp
+file	src/biped_airborne.cpp	src/clamped_inverse_lerp.cpp
+file	include/biped_airborne.h	include/particle_tag_interface.h
+file	include/biped_airborne.h	include/clamped_inverse_lerp.h
+file	src/biped_interactions.cpp	src/vehicle_seat_impulse.cpp
+file	include/biped_interactions.h	include/vehicle_seat_impulse.h

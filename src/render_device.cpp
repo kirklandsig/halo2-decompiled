@@ -105,6 +105,7 @@
 #include "shader_external_vector.h"
 #include "visibility_slots.h"
 #include "font_loading.h"
+#include "particle_tag_interface.h"
 
 extern D3DPIXELSHADERDEF g_render_pixel_shader_definition;
 #if !GAME_BUILD // in the game build these are entries of g_render_state_cache (render_state_cache.h)

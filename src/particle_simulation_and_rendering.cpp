@@ -59,6 +59,7 @@
 #include "frustum_sphere_test.h"
 #include "cluster_in_sky.h"
 #include "camera_modes.h"
+#include "particle_tag_interface.h"
 
 enum
 {

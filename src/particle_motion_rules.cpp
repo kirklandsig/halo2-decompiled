@@ -30,6 +30,7 @@
 #include "effects.h"
 #include "globals.h"
 #include "structure_geometry.h"
+#include "particle_tag_interface.h"
 
 // Fills in an impact. A direction shorter than 0.0001 becomes straight down. Otherwise it is normalized.
 // @retail 0x2ba3e0

@@ -40,7 +40,7 @@
 #include "shader_cache.h"
 #include "shader_pass_records.h"
 #include "geometry_materials.h"
-#include "biped_airborne.h"
+#include "particle_tag_interface.h"
 #include "layout_checks.h"
 
 enum

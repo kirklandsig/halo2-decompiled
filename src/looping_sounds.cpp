@@ -31,7 +31,7 @@
 #include "sound_gain_curves.h"
 #include "vector3d_compression.h"
 #include "sound_permutation_selection.h"
-#include "biped_airborne.h"
+#include "clamped_inverse_lerp.h"
 #include "sound_transmission_and_effects.h"
 #include "sound_driver.h"
 #include "sound_effect_impulses.h"

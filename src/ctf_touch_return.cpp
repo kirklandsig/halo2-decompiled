@@ -1,6 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* What happens when a player touches a flag or bomb that lies on the ground, and the test whether a
-   multiplayer game turns the dynamic lights off. */
+/* What happens when a player touches a flag or bomb that lies on the ground. */
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
@@ -13,10 +12,8 @@
 #include "ctf_assault.h"
 #include "game_engine_event_responses.h"
 #include "weapons.h"
-#include "game_engine_shared_rules.h"
 
 #define k_ctf_touch_return_flag 4
-#define k_engine_at_least_seven_players_bit 1
 
 enum
 {
@@ -77,19 +74,4 @@ void c_game_engine_markers::on_player_at_objective(long player_index, long objec
 		else if (g_ctf_objective_table->flags[team] & k_ctf_slot_away_from_home_flag)
 			ctf_warn_action_blocked(player_index, false);
 	}
-}
-
-/* With respect_engine set, reject lights in multiplayer games that started with at least seven
-   players. light_prepare_for_render skips this test for lights marked always enabled.
-   This function stays here to match the original's code. */
-bool lights_engine_enabled(bool respect_engine)
-{
-	bool enabled = true;
-	if (respect_engine)
-	{
-		s_game_engine_globals *globals = (s_game_engine_globals *)g_multiplayer_match_state;
-		if (g_game_engine_table[globals->engine_index])
-			enabled = !(bool)((globals->flags >> k_engine_at_least_seven_players_bit) & 1);
-	}
-	return enabled;
 }

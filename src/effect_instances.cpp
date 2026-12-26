@@ -83,6 +83,7 @@
 #include "screen_ids.h"
 #include "object_lifecycle.h"
 #include "object_attachment.h"
+#include "particle_tag_interface.h"
 
 enum
 {

@@ -12,7 +12,6 @@
 #include "collision_bsp_queries.h"
 #include "collision_shape_construction.h"
 #include "vector_dominant_axis.h"
-#include "ctf_assault.h"
 #include "structure_geometry.h"
 #include "collision_shape_tests.h"
 
@@ -328,5 +327,71 @@ void collision_bsp_add_edge(s_collision_bsp_geometry const *source, long edge_in
 
 		collision_add_extruded_edge(start, &edge_vector, height, radius, object_index, bsp_key, forward_surface_index,
 			forward_face->flags, forward_face->breakable_index, forward_face->material_index, collection);
+	}
+}
+
+PRIVATE inline void collision_set_capsule_point(point3f *point, real position_x, real position_y, real position_z)
+{
+	point->x = position_x;
+	point->y = position_y;
+	point->z = position_z;
+}
+
+// Adds an upright capsule to the list. position is the center of its upper sphere, and the lower one is
+// height below it. Without a height the capsule is a single sphere. What does not fit in the list is left
+// out.
+// @retail 0x244ca0
+void collision_add_vertical_capsule(real height, real radius, s_collision_shape_collection *list, long object_index, long bsp_key, long surface_index, byte surface_flags, byte breakable_index, point3f const *position, short material_index)
+{
+	if (list->sphere_count < k_maximum_collision_shapes)
+	{
+		s_sphere_shape *upper_sphere = &list->spheres[list->sphere_count++];
+
+		upper_sphere->header.object_index = object_index;
+		upper_sphere->header.bsp_key = bsp_key;
+		upper_sphere->header.surface_flags = surface_flags;
+		upper_sphere->header.breakable_index = breakable_index;
+		upper_sphere->header.surface_index = surface_index;
+		upper_sphere->header.material_index = material_index;
+		upper_sphere->center = *position;
+		upper_sphere->radius = radius;
+	}
+
+	// At zero height the upper sphere covers the whole capsule.
+	if (height > 0.0f)
+	{
+		real lower_z = position->z - height;
+
+		if (list->sphere_count < k_maximum_collision_shapes)
+		{
+			s_sphere_shape *lower_sphere = &list->spheres[list->sphere_count++];
+
+			lower_sphere->header.object_index = object_index;
+			lower_sphere->header.bsp_key = bsp_key;
+			lower_sphere->header.surface_index = surface_index;
+			lower_sphere->header.surface_flags = surface_flags;
+			lower_sphere->header.breakable_index = breakable_index;
+			lower_sphere->header.material_index = material_index;
+			collision_set_capsule_point(&lower_sphere->center, position->x, position->y, lower_z);
+			lower_sphere->radius = radius;
+		}
+
+		// The cylinder can fit even when both caps were omitted.
+		if (list->cylinder_count < k_maximum_collision_shapes)
+		{
+			s_cylinder_shape *cylinder = &list->cylinders[list->cylinder_count++];
+
+			cylinder->header.object_index = object_index;
+			cylinder->header.bsp_key = bsp_key;
+			cylinder->header.surface_index = surface_index;
+			cylinder->header.surface_flags = surface_flags;
+			cylinder->header.breakable_index = breakable_index;
+			cylinder->header.material_index = material_index;
+			collision_set_capsule_point(&cylinder->origin, position->x, position->y, lower_z);
+			cylinder->vector.i = 0.0f;
+			cylinder->vector.j = 0.0f;
+			cylinder->vector.k = height;
+			cylinder->radius = radius;
+		}
 	}
 }

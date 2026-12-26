@@ -17,6 +17,7 @@
 #include "effect_sprite_drawing.h"
 #include "render_device.h"
 #include "effects.h"
+#include "particle_tag_interface.h"
 
 /* set by a new frame: the constants of the sprites' vertex shader must be sent again */
 byte g_effect_sprite_constants_stale;

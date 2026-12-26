@@ -40,7 +40,7 @@
 #include "render_device.h"
 #include "interface_quads.h"
 #include "cutscene_state.h"
-#include "biped_airborne.h"
+#include "game_allegiances.h"
 #include "render_view_records.h"
 
 // True if the weapon has nothing left to fire, so that the prompt can suggest another one.

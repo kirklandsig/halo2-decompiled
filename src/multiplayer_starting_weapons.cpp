@@ -30,6 +30,7 @@
 #include "shader_cache.h"
 #include "shader_pass_records.h"
 #include "vertex_inputs.h"
+#include "particle_tag_interface.h"
 
 // The variant numbers and the weapon list have different orders. Settings without
 // an identified weapon name the slot they select in the multiplayer globals.

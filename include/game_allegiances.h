@@ -91,4 +91,7 @@ bool __stdcall game_allegiance_apply_team_provocation(short team_a, short team_b
    to provoke team_b. */
 void __fastcall game_allegiance_restart_decay(short team_a, short team_b);
 
+/* Asks the active game engine whether two teams are enemies. False if no engine is active. */
+bool __fastcall game_engine_is_opposing_team(short team, short other_team);
+
 #endif

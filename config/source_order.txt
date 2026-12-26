@@ -401,10 +401,12 @@ havok_component_constraint_body_indices.cpp
 biped_object_callbacks.cpp
 biped_camera_pitch.cpp
 biped_airborne.cpp
+clamped_inverse_lerp.cpp
+particle_tag_interface.cpp
 biped_footstep_events.cpp
 biped_airborne_walker.cpp
 unit_firing_weapon.cpp
-biped_interactions.cpp
+vehicle_seat_impulse.cpp
 biped_death_physics.cpp
 biped_airborne_and_motion.cpp
 biped_platform_contact.cpp
@@ -555,6 +557,7 @@ bink_frame_display.cpp
 effect_beam_shader.cpp
 effect_beam_render.cpp
 game_engine_shared_rules.cpp
+game_subsystem_callbacks.cpp
 game_engine_standing_text.cpp
 game_engine_state_queries.cpp
 multiplayer_match_transitions.cpp

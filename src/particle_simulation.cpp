@@ -11,6 +11,7 @@
 #include "object_render_cache.h"
 #include "particle_records.h"
 #include "tag_function_data.h"
+#include "particle_tag_interface.h"
 
 // @flags /O2 /arch:SSE /Gr
 

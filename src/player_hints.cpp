@@ -5,7 +5,6 @@
 #include "player_hints.h"
 #include "player_hint_state.h"
 #include "player_hint_conditions.h"
-#include "character_motion_and_contacts.h"
 #include "damage.h"
 #include "game_allegiances.h"
 #include "game_loop.h"
@@ -674,4 +673,30 @@ void __stdcall player_hint_state_save_profiles(dword flush)
 			}
 		}
 	}
+}
+
+// Records the request type and result at the current tick in the oldest of four slots.
+// Ties go to the first slot with that time.
+// @retail 0x1e6980
+void player_request_history_record(s_player_request_history_entry *entries, short request_type, byte result)
+{
+	long index = 0;
+	long oldest = entries[0].time;
+	if (entries[1].time < oldest)
+	{
+		index = 1;
+		oldest = entries[1].time;
+	}
+	if (entries[2].time < oldest)
+	{
+		index = 2;
+		oldest = entries[2].time;
+	}
+	if (entries[3].time < oldest)
+	{
+		index = 3;
+	}
+	entries[index].time = g_game_time_globals->game_time;
+	entries[index].request_type = request_type;
+	entries[index].result = result;
 }

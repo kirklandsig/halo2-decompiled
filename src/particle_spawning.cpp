@@ -20,6 +20,7 @@
 #include "particle_records.h"
 #include "collision_queries.h"
 #include "collision_result.h"
+#include "particle_tag_interface.h"
 
 #define k_particle_disc_probe_height 1.f
 #define k_particle_birth_material 0

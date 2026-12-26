@@ -50,7 +50,7 @@
 #include "frustum_projection.h"
 #include "matrix4x3.h"
 #include "render_light_setup.h"
-#include "biped_airborne.h"
+#include "particle_tag_interface.h"
 #include "effects.h"
 #include "array_sort.h"
 #include "render_pass_states.h"

@@ -194,7 +194,7 @@ host's message leaves out the mark that a tick should run (`simulation_update_en
 | What | Why it is not above | Where |
 | --- | --- | --- |
 | The physics turns nobody along with a turning platform | the turn is worked out and replaced by none a few lines later. Another function turns a player's view along with the platform | `havok_component_sample_point_motion` in [havok_contact_properties.cpp](../../src/havok_contact_properties.cpp) |
-| Somebody who gets in or out pushes the vehicle down only if it hangs on another one | nothing says why the other vehicles are left out | `biped_apply_vehicle_seat_impulse` in [biped_interactions.cpp](../../src/biped_interactions.cpp) |
+| Somebody who gets in or out pushes the vehicle down only if it hangs on another one | nothing says why the other vehicles are left out | `biped_apply_vehicle_seat_impulse` in [vehicle_seat_impulse.cpp](../../src/vehicle_seat_impulse.cpp) |
 | A blow with a melee weapon finds no target in the last part of its longer reach | the allowed angle falls to zero at 1.7 of 2 units, which may be the limit that was wanted. A fast lunge finds its target in another way | `biped_melee_target_is_reachable` in [bipeds.cpp](../../src/bipeds.cpp) |
 | A character pushed off its post compares a squared distance with a plain one | nothing says which distance was wanted | `actor_behavior_hold_position_move` in [actor_behavior_hold_position.cpp](../../src/actor_behavior_hold_position.cpp) |
 | A hit on an object is looked up in the object's own space with a point of the level | what it does to the place of the hit depends on where the object stands | `collision_trace_line` in [collision_queries.cpp](../../src/collision_queries.cpp) |

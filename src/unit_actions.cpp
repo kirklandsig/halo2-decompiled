@@ -95,7 +95,7 @@
 #include "actor_behavior_vehicle_enter.h"
 #include "ai_vehicle_events.h"
 #include "player_control_view.h"
-#include "biped_interactions.h"
+#include "vehicle_seat_impulse.h"
 #include "biped_platform_contact.h"
 #include "damage.h"
 #include "game_allegiances.h"

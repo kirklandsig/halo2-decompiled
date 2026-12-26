@@ -3176,8 +3176,8 @@ va,size,owner,style,evidence,name,object,calls,source,status
 000e5040,504,game,speed,a16 pad,,,000e4d90,src/biped_footstep_events.cpp,matched
 000e5240,49,game,speed,a16 pad,,,000e4050,src/biped_airborne_walker.cpp,matched
 000e5280,127,game,speed,a16 pad,,,000cbd80,src/unit_firing_weapon.cpp,matched
-000e5300,353,game,speed,a16 pad,,,000b9dd0 001cfe70 001d0bb0 001d1160,src/biped_interactions.cpp,matched
-000e5470,502,game,speed,a16 pad,,,00030bf0 000caf60 000cb7e0 000cd7b0 00118e80,src/biped_interactions.cpp,matched
+000e5300,353,game,speed,a16 pad,,,000b9dd0 001cfe70 001d0bb0 001d1160,src/vehicle_seat_impulse.cpp,matched
+000e5470,502,game,speed,a16 pad,,,00030bf0 000caf60 000cb7e0 000cd7b0 00118e80,src/player_interaction.cpp,matched
 000e5670,29,game,speed,a16 pad,,,,src/unit_actions.cpp,matched
 000e5690,82,game,speed,a16 pad,,,000b75a0 001e54d0,src/unit_actions.cpp,matched
 000e56f0,82,game,speed,a16 pad,,,000b75a0 001e54d0,src/unit_actions.cpp,matched
@@ -4062,7 +4062,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0012af10,126,game,speed,a16 pad,,,,src/sound_playback.cpp,matched
 0012af90,43,game,speed,a16 pad,,,,src/sound_playback.cpp,matched
 0012afc0,45,game,speed,a16 pad,,,,src/sound_playback.cpp,matched
-0012aff0,125,game,speed,a16 pad,,,,src/biped_airborne.cpp,matched
+0012aff0,125,game,speed,a16 pad,,,,src/clamped_inverse_lerp.cpp,matched
 0012b070,101,game,speed,a16 pad,,,003314b0,src/main_frame_timing.cpp,matched
 0012b0e0,445,game,speed,a16 pad,,,0014a224 003314b0,src/main_frame_timing.cpp,matched
 0012b2a0,52,game,speed,a16 pad,,,00014280,src/main_frame_timing.cpp,matched
@@ -4256,7 +4256,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00137650,97,game,speed,a16 pad,,,,src/render_model_matrices.cpp,matched
 001376c0,312,game,speed,a16 pad,,,00142a60,src/render_model_matrices.cpp,matched
 00137800,963,game,speed,a16 pad ebp,,,000bd610 0012de70 001376c0 00320560,src/render_model_matrix_set.cpp,matched
-00137bd0,68,game,speed,a16 pad,,,,src/biped_airborne.cpp,matched
+00137bd0,68,game,speed,a16 pad,,,,src/particle_tag_interface.cpp,matched
 00137c20,123,game,speed,a16 pad,,,00123b30 00163ba0 003212d6,src/game_startup.cpp,matched
 00137ca0,87,game,speed,a16 pad,,,00137dd0 003212d6,src/game_map_begin.cpp,matched
 00137d00,49,game,speed,a16 pad,,,,src/game_map_end.cpp,matched
@@ -4892,7 +4892,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0015dd40,351,game,speed,a16 pad,,,000a7840 00158a50 0015b2f0 0019eb90,src/game_engine_shared_rules.cpp,matched
 0015dea0,24,game,speed,a16 pad,,,,src/game_engine_shared_rules.cpp,matched
 0015dec0,348,game,speed,a16 pad,,,0015e020 0015ff50,src/game_engine_shared_rules.cpp,matched
-0015e020,33,game,speed,a16 pad,,,,src/biped_airborne.cpp,matched
+0015e020,33,game,speed,a16 pad,,,,src/game_allegiances.cpp,matched
 0015e050,209,game,speed,a16 pad,,,000b58c0 0015e250,src/game_engine_shared_rules.cpp,matched
 0015e130,275,game,speed,a16 pad,,,000b58c0 0015e460,src/game_engine_shared_rules.cpp,matched
 0015e250,169,game,speed,a16 pad,,,,src/game_engine_shared_rules.cpp,matched
@@ -5194,7 +5194,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00175cb0,185,game,speed,a16 pad,,,0016b7a0 001774f0,src/effect_instances.cpp,matched
 00175d70,355,game,speed,a16 pad,,,000badc0 0016bc00 00173ee0 00175180 001774f0 001789f0,src/effect_instances.cpp,matched
 00175ee0,84,game,speed,a16 pad,,,,src/effect_instances.cpp,matched
-00175f40,1,game,speed,a16 pad,,,,src/game_engine_shared_rules.cpp,matched
+00175f40,1,game,speed,a16 pad,,,,src/game_subsystem_callbacks.cpp,matched
 00175f50,68,game,speed,a16 pad,,,000badc0,src/effect_instances.cpp,matched
 00175fa0,622,game,speed,a16 pad,,,000badc0 00163080 00166244 00166283 0016bae0 00175f50 00176210 00177310 00178120 00178240 00178360 001789f0 00179850 0017b5d0 0017b750,src/effect_instances.cpp,matched
 00176210,276,game,speed,a16 pad,,,0016f3a0,src/effect_instances.cpp,matched
@@ -7044,7 +7044,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 001e67f0,81,game,speed,a16 pad,,,,src/character_motion_and_contacts.cpp,matched
 001e6850,73,game,speed,a16 pad,,,,src/character_motion_and_contacts.cpp,matched
 001e68a0,215,game,speed,a16 pad,,,,src/character_motion_and_contacts.cpp,matched
-001e6980,80,game,speed,a16 pad,,,,src/character_motion_and_contacts.cpp,matched
+001e6980,80,game,speed,a16 pad,,,,src/player_hints.cpp,matched
 001e69d0,48,game,unknown,a16,,,,src/player_hints.cpp,matched
 001e6a00,59,game,unknown,a16,,,,src/player_hints.cpp,matched
 001e6a40,64,game,speed,a16 pad,,,00163ba0,src/player_hint_state.cpp,matched
@@ -8738,12 +8738,12 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00244630,77,game,speed,a16 pad,,,00041490,src/ctf_assault.cpp,matched
 00244680,360,game,speed,a16 pad,,,000b9dd0 00158990 00161e10,src/ctf_assault.cpp,matched
 002447f0,305,game,speed,a16 pad,,,000b58c0 000b9dd0 0015e410 002421d0 002423f0,src/ctf_assault.cpp,matched
-00244930,73,game,speed,a16 pad,,,002d7240,src/ctf_assault.cpp,matched
+00244930,73,game,speed,a16 pad,,,002d7240,src/collision_instance_markers.cpp,matched
 00244980,554,game,speed,a16 pad ebp,,,002d7240 002df680 002df720 002df760,src/collision_cluster_trace.cpp,matched
-00244bb0,48,game,speed,a16 pad,,,,src/ctf_assault.cpp,matched
+00244bb0,48,game,speed,a16 pad,,,,src/collision_instance_markers.cpp,matched
 00244be0,44,game,unknown,a16 ebp,,,,src/collision_instance_markers.cpp,matched
 00244c10,142,game,speed,a16 pad,,,001691a0,src/collision_cluster_trace.cpp,matched
-00244ca0,308,game,speed,a16 pad,,,,src/ctf_assault.cpp,matched
+00244ca0,308,game,speed,a16 pad,,,,src/collision_shape_construction.cpp,matched
 00244de0,1153,game,speed,a16 pad,,,00120850,src/collision_shape_construction.cpp,matched
 00245270,390,game,speed,a16 pad,,,00120850,src/collision_shape_construction.cpp,matched
 00245400,305,game,speed,a16 pad,,,00244ca0,src/collision_shape_construction.cpp,matched

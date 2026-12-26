@@ -55,4 +55,8 @@ void __fastcall player_hint_update(long player_index);
    A nonzero flush also saves changes left pending by an earlier update. */
 void __stdcall player_hint_state_save_profiles(dword flush);
 
+/* Records the request type and result at the current tick in the oldest of four slots. Ties go to
+   the first slot with that time. */
+void __fastcall player_request_history_record(s_player_request_history_entry *entries, short request_type, byte result);
+
 #endif

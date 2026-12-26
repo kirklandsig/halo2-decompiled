@@ -38,7 +38,7 @@
 #include "actor_unit_management.h"
 #include "game_allegiances.h"
 #include "player_hint_state.h"
-#include "character_motion_and_contacts.h"
+#include "player_hints.h"
 #include "simulation_entity_create.h"
 #include "unit_seat_filters.h"
 #include "unit_request_ticks.h"

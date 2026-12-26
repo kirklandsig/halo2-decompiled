@@ -16,7 +16,6 @@ struct c_animation_in_graph;
 union point3f;
 struct s_character_physics_contact_input;
 struct s_character_motion_header;
-struct s_player_request_history_entry;
 union vector3f;
 
 /* Resets the selected mode even if it was already active. Rebuilds the body on a change into
@@ -63,10 +62,6 @@ void __fastcall character_physics_initialize_contact_input(
 	long settings_address, long component_index, long platform_index, bool at_rest, bool is_airborne,
 	bool preserve_ground, bool recently_jumped, bool jumped,
 	point3f *body_position, point3f *facing_point, point3f *control_point);
-
-/* Records the request type and result at the current tick in the oldest of four slots. Ties go to
-   the first slot with that time. */
-void __fastcall player_request_history_record(s_player_request_history_entry *entries, short request_type, byte result);
 
 /* Scales flight speed and acceleration by crouch fraction, boost and speed scale. Bank is in radians.
    Animation can replace motion along the clip's direction. */
