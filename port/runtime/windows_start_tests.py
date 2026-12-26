@@ -915,10 +915,11 @@ class StartProgram:
             self.record("%s, %s" % (where, what), problems)
 
     def record(self, what, problems):
+        name = "the start-up, %s, %s" % (self.stem, what)
         self.part.runs += 1
-        self.part.wrong_runs += bool(problems)
+        self.part.wrong_runs += [name] * bool(problems)
         if problems:
-            self.part.say("  FAIL the start-up, %s, %s: %s" % (self.stem, what, "; ".join(problems)), True)
+            self.part.say("  FAIL %s: %s" % (name, "; ".join(problems)), True)
 
     def start(self, command, out_path, env, presses=None, **keys):
         """(the output, the standard error, the status, how many keys were typed). presses: the line to wait for and
@@ -1019,7 +1020,7 @@ def programs(build, part):
 
 
 def summary(parts):
-    runs, wrong = sum(part.runs for part in parts), sum(part.wrong_runs for part in parts)
+    runs, wrong = sum(part.runs for part in parts), sum(len(part.wrong_runs) for part in parts)
     names = [run[0] or "checks" for run in RUNS] + ["trace", "shell"] + \
         ["started " + run[0] for run in ALONE_RUNS] + ["a second start"] + \
         ["behind play.cmd, " + run[0] for run in PLAY_RUNS if isinstance(run, tuple)] + \

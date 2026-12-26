@@ -65,6 +65,16 @@ class Results:
         return ["  FAIL %s: %s" % (call, what) for call in self.bad for state, what in self.calls[call] if state == "FAIL"]
 
 
+def run_faults(results, output, code, status=0):
+    """What is wrong with a finished run beside the checks that failed: another exit status than the one it is to have, no
+    last line (test.h's test_done), or no check at all. RESULTS has the checks that OUTPUT tells of."""
+    ended_early = "\ndone " not in "\n" + output
+    if results.bad and not ended_early:
+        return []                   # (its checks say what is wrong, and give it that status)
+    return ["exit %s, not %d" % (code, status)] * (code != status) + \
+        ["it ended before its last line"] * ended_early + ["it made no check"] * (not results.count)
+
+
 class BuildFailed(Exception):
     """something that does not compile or link: the report's words"""
 
@@ -75,22 +85,30 @@ class Part:
     def __init__(self):
         self.lines, self.log = [], []
         self.failed = False
-        self.programs, self.runs, self.wrong_runs, self.checks, self.passed = 0, 0, 0, 0, 0
+        self.programs, self.runs, self.checks, self.passed = 0, 0, 0, 0
+        self.wrong_runs = []                 # their names
         self.good, self.bad = set(), set()   # the calls
 
     def say(self, line, wrong=False):
         self.lines.append(line)
         self.failed = self.failed or wrong
 
-    def count(self, results, wrong):
+    def count(self, results, wrong, name):
         """a run with these results"""
         self.runs += 1
-        self.wrong_runs += wrong
+        self.wrong_runs += [name] * bool(wrong)
         self.checks += results.count
         self.passed += results.passed
         self.good.update(results.good)
         self.bad.update(results.bad)
         self.failed = self.failed or wrong
+
+    def judge(self, name, results, output, code, status=0):
+        """counts a finished run, and tells of what is wrong with it beside its checks (run_faults)"""
+        faults = run_faults(results, output, code, status)
+        if faults:
+            self.say("  FAIL %s: %s" % (name, "; ".join(faults)))
+        self.count(results, bool(results.bad or faults), name)
 
     def add(self, other):
         self.lines += other.lines

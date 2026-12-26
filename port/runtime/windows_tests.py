@@ -467,7 +467,7 @@ def run_namesakes(build, part, program):
                 "; failing: " + ", ".join(results.bad) if results.bad else ""))
     part.lines += results.failures() + ["  not checked: " + ", ".join(missing)] * bool(missing)
     part.programs += 1
-    part.count(results, wrong)
+    part.count(results, wrong, "the test of the names")
     shutil.rmtree(root)
 
 
@@ -520,7 +520,7 @@ class FamilyTest:
         results.add(refusals + found)
         part.say("%s under Wine: %d of %d checks pass" % (self.family, results.passed, results.count))
         part.lines += results.failures()
-        part.count(results, bool(results.bad))
+        part.count(results, bool(results.bad), self.family)
 
     def run_once(self, part, name, extra, refusals):
         mode, letters = extra.get("HALO2_PORT_TEST_MODE"), extra.get("HALO2_PORT_ROOT") == "LETTERS"
@@ -548,11 +548,10 @@ class FamilyTest:
             results.add(output_checks.ERROR_CHECKS[self.test](output, errors, mode))
         if self.test in output_checks.FILE_CHECKS:
             results.add(output_checks.FILE_CHECKS[self.test](root, output, mode))
-        # a run whose checks all pass can fail as a whole: by its status, or by ending before its last line
-        status = STATUS.get(mode, 0) & 0xff   # (Linux sees a status's lowest byte)
-        problems += ["exit %s, not %d" % (code, status)] * (code != status) + \
-            ["no line 'done ok'"] * ("\ndone ok" not in "\n" + output)
-        self.report(part, name, code, results, problems, output)
+        self.report(part, name, code, results, output)
+        if problems:
+            part.say("  FAIL %s: %s" % (name, "; ".join(problems)), True)
+        part.judge(name, results, output, code, STATUS.get(mode, 0) & 0xff)   # (Linux sees a status's lowest byte)
         for folder in filter(None, (root, small)):
             shutil.rmtree(folder)
 
@@ -598,15 +597,12 @@ class FamilyTest:
             time.sleep(output_checks.PLACES_LATE.get(mode, 0))
         return output, pathlib.Path(str(out_path) + ".err").read_text(errors="replace"), code, problems
 
-    def report(self, part, name, code, results, problems, output):
+    def report(self, part, name, code, results, output):
         notes = [line[len("NOTE "):] for line in output.splitlines() if line.startswith("NOTE ")]
         part.say("%s under Wine (exit %s): %d of %d checks pass; %d calls pass all theirs (%s)%s%s"
                  % (name, code, results.passed, results.count, len(results.good), ", ".join(results.good),
                     "; failing: " + ", ".join(results.bad) if results.bad else "", "".join("; " + note for note in notes)))
         part.lines += results.failures()
-        if problems and not results.bad:
-            part.say("  FAIL %s: %s" % (name, "; ".join(problems)))
-        part.count(results, bool(results.bad or not results.count or problems))
 
 
 # ---------------------------------------------------------------------------
@@ -649,7 +645,7 @@ class HostLayerTest:
                  % (shows, code, results.passed, results.count, len(results.good), ", ".join(results.good),
                     "; failing: " + ", ".join(results.bad) if results.bad else ""))
         part.lines += results.failures()
-        part.count(results, bool(results.bad or not results.count or code != 0 or "\ndone ok" not in "\n" + output))
+        part.judge("the host layer's C and POSIX calls" + shows, results, output, code)
         shutil.rmtree(root)
         return part
 
@@ -672,7 +668,8 @@ class HostLayerTest:
         part.say("the system's own message window under Wine, on a desktop with no display (exit %s): %d of %d checks pass"
                  % (code, results.passed, results.count))
         part.lines += results.failures()
-        part.count(results, bool(results.bad or not results.count or not output.endswith("done ok\n")))
+        # (the explorer's status is its own and says nothing of the program's)
+        part.judge("the system's own message window", results, output, 0)
         return part
 
 
@@ -747,6 +744,7 @@ def summarise(build, whole, family):
     left = [name for name in exported if name not in passing]
     whole.say("on Windows (%s.dll): %d test programs under Wine (%d runs%s), %d of %d checks pass; the runtime's Windows objects "
               "export %d calls, %d pass every check there%s"
-              % (build.library, whole.programs, whole.runs, ", %d of them wrong" % whole.wrong_runs if whole.wrong_runs else "",
+              % (build.library, whole.programs, whole.runs, ", %d of them wrong: %s" % (
+                  len(whole.wrong_runs), "; ".join(whole.wrong_runs)) if whole.wrong_runs else "",
                  whole.passed, whole.checks, len(exported), len(passing),
                  "; not passing or not run: " + ", ".join(left) if left else ""))

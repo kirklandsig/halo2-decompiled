@@ -481,7 +481,7 @@ def run_families(chosen, runtime, report, log):
         report.say("%s (%s): %d calls pass: %s%s" % (name, state, len(good), ", ".join(good),
                                                     "".join("; " + note for note in outcome.notes)))
         report.lines += outcome.results.failures()
-        report.count(outcome.results, not outcome.fine())
+        report.count(outcome.results, not outcome.fine(), name)
 
 
 def report_calls(exports, runtime, report):
