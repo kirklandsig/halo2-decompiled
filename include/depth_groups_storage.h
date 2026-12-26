@@ -1,5 +1,6 @@
-/* The renderer groups transparent surfaces as it collects visible objects. The depth and position
-   of a group determine where all its surfaces go in the draw order. */
+/* Checks where the transparent depth groups and their count sit in s_visible_geometry_list
+   (visible_geometry_list.h). The renderer groups transparent surfaces as it collects visible objects.
+   The depth and position of a group determine where all its surfaces go in the draw order. */
 
 #ifndef DEPTH_GROUPS_STORAGE_H
 #define DEPTH_GROUPS_STORAGE_H

@@ -27,13 +27,13 @@ CHECK_OFFSET(s_fog_sheet_ramp, separate, 0x14);
 /* The weather pass puts each layer's strength in green, clamped to [0, 1], then supplies the final tint. */
 struct s_weather_layer_ramp
 {
-	byte alternate_inputs;  /* Selects the shader inputs for all three layers. */
+	byte use_texture_alpha;  /* All three layers use texture alpha when set and RGB when clear. */
 	byte unknown01[3];
 	color3f layer_colors[k_weather_layer_count];
 	color3f final_color;
 };
 CHECK_SIZE(s_weather_layer_ramp, 0x34);
-CHECK_OFFSET(s_weather_layer_ramp, alternate_inputs, 0x0);
+CHECK_OFFSET(s_weather_layer_ramp, use_texture_alpha, 0x0);
 CHECK_OFFSET(s_weather_layer_ramp, layer_colors, 0x4);
 CHECK_OFFSET(s_weather_layer_ramp, final_color, 0x28);
 

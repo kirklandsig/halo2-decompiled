@@ -940,14 +940,14 @@ void c_virtual_keyboard_screen::press_key(short key)
 									_dialog_bad_gamertag;
 							}
 							else if (error == _keyboard_text_is_invalid)
-								dialog_id = _dialog_bad_name_kinds_10_and_11;
+								dialog_id = _dialog_bad_name_keyboard_types_10_and_11;
 							else if (error == _keyboard_text_is_unavailable)
-								dialog_id = _dialog_name_taken_kinds_10_and_11;
+								dialog_id = _dialog_name_taken_keyboard_types_10_and_11;
 						}
 						else if (error == _keyboard_text_is_invalid)
-							dialog_id = _dialog_bad_name_kinds_8_and_9;
+							dialog_id = _dialog_bad_name_keyboard_types_8_and_9;
 						else if (error == _keyboard_text_is_unavailable)
-							dialog_id = _dialog_name_taken_kinds_8_and_9;
+							dialog_id = _dialog_name_taken_keyboard_types_8_and_9;
 					}
 					else if (error == _keyboard_text_is_invalid)
 						dialog_id = _dialog_bad_variant_name;

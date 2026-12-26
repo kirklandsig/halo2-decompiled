@@ -6679,7 +6679,7 @@ bool __stdcall weather_layer_draw(void *context)
 	real first_layer_strength = WEATHER_VIEW_VALUES(real, view, fades)[0] * gain;
 	real second_layer_strength = WEATHER_VIEW_VALUES(real, view, fades)[1] * gain;
 	real third_layer_strength = WEATHER_VIEW_VALUES(real, view, fades)[2] * gain;
-	configuration.alternate_inputs = true;
+	configuration.use_texture_alpha = true;
 	configuration.layer_colors[0].red = 0.0f;
 	configuration.layer_colors[0].green = clamp_callback(first_layer_strength, 0.0f, 1.0f);
 	configuration.layer_colors[0].blue = 0.0f;

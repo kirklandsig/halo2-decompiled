@@ -1,5 +1,6 @@
 /* A decal leaves a mark on a surface. Copies in neighboring clusters share its vertices and follow
-   its fade one update behind. Each view draws the group once, in the layer chosen by the decal tag. */
+   its fade one update behind. Each view draws the group once, in the layer chosen by the decal tag.
+   A cluster is a region of the level that the renderer can test for visibility. */
 
 #ifndef DECAL_RECORDS_H
 #define DECAL_RECORDS_H
@@ -33,6 +34,7 @@ enum
 {
 	k_decal_chain_shares_choices_flag = 1,  /* the next decal of the chain takes the same random choices */
 	_decal_color_interpolation_bit = 1,  /* two bits, the flags of color_interpolate */
+	k_decal_color_interpolation_mask = 3,  /* after the shift */
 	k_decal_follows_direction_flag = 8,  /* turned along the direction of the hit */
 	k_decal_snaps_direction_flag = 0x20,  /* that turn is one of eight */
 	/* Height uses the bitmap height to width ratio once for a whole bitmap, twice for a sprite. */
@@ -114,7 +116,8 @@ struct s_decal_quad_vertex
 };
 CHECK_SIZE(s_decal_quad_vertex, 0x10);
 
-/* One entry in g_decals. Both permanent and protected entries keep their vertices in the cache. */
+/* One entry in g_decals. Both permanent and protected entries keep their vertices in the cache.
+   A protected temporary group can lose that protection to make room and still expires on time. */
 struct s_decal_datum
 {
 	short salt;
@@ -212,12 +215,12 @@ void decals_free_vertex_memory(void);
 /* Empties all lists and frees every decal for a new map. */
 void decals_initialize_for_new_map(void);
 
-/* Unmarks all kept and permanent decals, empties the vertex cache, which deletes them, and closes the
-   records. */
+/* Clears cache protection and permanence, then empties the vertex cache to delete all groups
+   and closes the record pool. */
 void decals_end_map(void);
 
-/* Makes a copy of a decal that belongs to the same group and links it into another cluster. The
-   caller chains the copies by next_in_group_index. Returns the copy's index or NONE if the pool is full. */
+/* Copies the group's first decal into another cluster. source_index must name the group head.
+   The caller chains the copies by next_in_group_index. Returns the copy's index or NONE if the pool is full. */
 long __stdcall decal_copy_to_cluster(long cluster_index, long source_index);
 
 /* Moves the decals of the unassigned list into the clusters that their positions lie in, when a part of
@@ -228,11 +231,14 @@ void decals_update_locations(void);
    list. */
 void decals_leave_structure_bsp(void);
 
-/* The masks are addresses, with one bit per cluster. Place level decals in newly active clusters
-   and remove permanent groups from clusters that became inactive. */
+/* Places level decals in newly visible clusters and removes permanent groups headed in clusters
+   that leave the visible set. Only clusters with level decal placements take part.
+   The two addresses point to masks with one bit per cluster. */
 void __stdcall decals_update_clusters(long previous_mask_address, long current_mask_address, long cluster_count);
 
-/* Links a decal to its layer, cluster and vertex cache block. NONE for first_index starts a group.
+/* Creates a decal in its layer and cluster and records its vertex cache block.
+   NONE for first_index starts a group. Otherwise first_index names the group head
+   and the caller must link the new member into the chain.
    Returns its index, or NONE if allocation fails or too many decals remain protected. */
 long __fastcall decal_create(
 	long vertex_block_index, long first_index, short cluster_index, short layer, bool permanent);
@@ -241,7 +247,7 @@ long __fastcall decal_create(
    opacity from before this update. */
 void __fastcall decals_frame_update(void);
 
-/* Clears the kept marks and deletes every decal group that is not permanent. */
+/* Clears cache protection on every decal and deletes every temporary group. */
 void __fastcall decals_delete_all_temporary(void);
 
 /* Deletes permanent groups whose first decal is in this cluster, or in the unassigned list for NONE. */

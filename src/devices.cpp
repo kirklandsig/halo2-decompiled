@@ -46,6 +46,8 @@
 #include "object_datum.h"
 #include "simulation_object_state.h"
 
+enum { _tag_code_device = 'devi' };
+
 enum e_device_channel
 {
 	_device_channel_position = 0,
@@ -88,7 +90,6 @@ enum
 #define k_device_power_motion_finished_flag 0x40
 #define k_device_force_update_flag 0x80
 #define k_device_definition_position_wraps_flag 1
-#define k_control_usable_from_both_sides_flag 1
 
 #define k_machine_lock_flags (k_machine_not_automatic_flag | k_machine_one_sided_flag | k_machine_one_sided_for_player_flag)
 
@@ -385,7 +386,7 @@ void device_play_effect(long object_index, long tag_index)
 		owner.object_index = device->owner_index;
 		owner.player_index = device->player_index;
 		owner.team = device->team;
-		switch (((s_tag_instance_view *)&g_tag_instances[(short)tag_index])->group_tag)
+		switch (g_tag_instances[(short)tag_index].group_tag)
 		{
 		case _tag_code_effect:
 			effect_start_at_object_position(object_index, &owner, device->position, tag_index, device->power, NULL, NULL);
@@ -425,7 +426,7 @@ bool __stdcall device_group_request_value(long group_index, real value)
 			while (device_iterator_next(&iterator))
 			{
 				s_device *device = iterator.device;
-				s_device_definition *definition = (s_device_definition *)g_tag_instances[device->definition_index & 0xffff].bytes;
+				s_device_definition *definition = (s_device_definition *)g_tag_instances[device->definition_index & k_tag_index_mask].bytes;
 
 				if (device->power_group_index == group_index)
 				{
@@ -647,15 +648,15 @@ void __stdcall device_adjust_node_orientations(long device_index, dword const *n
 	real_quaternion_transform *transforms)
 {
 	s_device *device = DEVICE_GET(device_index);
-	s_device_definition *definition = (s_device_definition *)g_tag_instances[device->definition_index & 0xffff].bytes;
+	s_device_definition *definition = (s_device_definition *)g_tag_instances[device->definition_index & k_tag_index_mask].bytes;
 
 	if (definition->model_tag_index != NONE)
 	{
-		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
+		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes;
 
 		if (model->render_model_index != NONE)
 		{
-			void const *render_model = g_tag_instances[model->render_model_index & 0xffff].bytes;
+			void const *render_model = g_tag_instances[model->render_model_index & k_tag_index_mask].bytes;
 			device_channels_sample(device_index, device, render_model, node_mask, node_count, transforms);
 		}
 	}
@@ -748,7 +749,7 @@ struct s_device_machine_view
 bool __stdcall device_export_function(long device_index, long name, real *value, bool *active)
 {
 	s_device *device = DEVICE_GET(device_index);
-	s_device_definition *definition = (s_device_definition *)g_tag_instances[device->definition_index & 0xffff].bytes;
+	s_device_definition *definition = (s_device_definition *)g_tag_instances[device->definition_index & k_tag_index_mask].bytes;
 	bool result = true;
 	real function_value = 0.0f;
 
@@ -878,7 +879,7 @@ CHECK_OFFSET(s_device_type_definition, type_hierarchy, 0x84);
 s_device_type_definition g_object_type_device =
 {
 	"device",
-	'devi',
+	_tag_code_device,
 	sizeof(s_device),
 	NONE,
 	NONE,
@@ -921,7 +922,8 @@ PRIVATE inline s_animation_state *device_get_animation_state(s_device *device)
 	return (s_animation_state *)((byte *)device + device->animation_state_offset);
 }
 
-// Try an overlay of the same name if the channel has no such animation.
+// Tries the named animation on the selected channel, then an overlay of the same name
+// if the animation fails to start. Returns true if either starts.
 PRIVATE __forceinline bool device_channel_play(long name, long device_index, short channel_index)
 {
 	bool result = false;
@@ -955,7 +957,9 @@ bool device_play_power_animation(long name, long device_index)
 	return device_channel_play(name, device_index, _device_channel_power);
 }
 
-// Puts a named animation on the power channel for a script to run, or goes back to the default one.
+// Enables scripted power and returns true if the requested animation starts.
+// Otherwise tries the default power animation and disables scripted power, returning false
+// even if the default starts. Without a device and animation state, does nothing and returns false.
 // @retail 0x108530
 bool device_change_power_animation(long device_index, long name)
 {
@@ -1132,13 +1136,13 @@ bool __stdcall device_change_position_animation(long device_index, long animatio
 		if (device)
 		{
 			// Require a render model before switching. animation_matrix_get ignores the model argument.
-			s_device_definition *definition = (s_device_definition *)g_tag_instances[device->definition_index & 0xffff].bytes;
+			s_device_definition *definition = (s_device_definition *)g_tag_instances[device->definition_index & k_tag_index_mask].bytes;
 			if (definition->model_tag_index != NONE)
 			{
-				s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
+				s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes;
 				if (model->render_model_index != NONE)
 				{
-					long render_model = (long)g_tag_instances[model->render_model_index & 0xffff].bytes;
+					long render_model = (long)g_tag_instances[model->render_model_index & k_tag_index_mask].bytes;
 					if (object_has_animation_state(device_index))
 					{
 						s_animation_state *state = device_get_animation_state(device);
@@ -1356,7 +1360,7 @@ bool device_motion_update(long device_index, s_device_motion *motion, s_animatio
 bool __stdcall device_advance_tick(long device_index)
 {
 	s_device *device = DEVICE_GET(device_index);
-	byte const *definition = g_tag_instances[device->definition_index & 0xffff].bytes;
+	byte const *definition = g_tag_instances[device->definition_index & k_tag_index_mask].bytes;
 	bool result = false;
 	s_animation_state *state = NULL;
 	if (device_has_animation_state(device_index))
@@ -1485,7 +1489,7 @@ bool __stdcall device_advance_tick(long device_index)
 	if (((device->flags & k_device_scripted_position_flag) || device->position_group_index != NONE) &&
 		(device->flags & k_device_force_update_flag))
 	{
-		if ((1 << ((s_object_header_datum *)g_object_headers->data)[device_index & 0xffff].type) & k_object_machine_flag)
+		if ((1 << ((s_object_header_datum *)g_object_headers->data)[device_index & k_record_pool_index_mask].type) & k_object_machine_flag)
 		{
 			object_refresh_nodes_and_bounds(device_index);
 			machine_keyframe_rigid_bodies(device_index, true);

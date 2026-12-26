@@ -4,6 +4,7 @@
 #define DATA_SLOT_WALK_H
 
 #include "data_array.h"
+#include "record_pool_slot.h"
 
 /* Sets the pool and slot even on failure. Returns whether index is below high_water_index and nonnegative.
    The slot may be free. Leaves datum_index alone. */
@@ -45,7 +46,8 @@ static inline byte *slot_walk_advance(s_record_pool_iterator *iterator)
 	{
 		result = data->data + data->size * index;
 		iterator->index = index;
-		iterator->datum_index = (*(short *)result << k_record_pool_salt_shift) | index;
+		// The salt distinguishes successive records in this slot.
+		iterator->datum_index = (((s_record_pool_slot *)result)->salt << k_record_pool_salt_shift) | index;
 	}
 	else
 	{
@@ -56,7 +58,8 @@ static inline byte *slot_walk_advance(s_record_pool_iterator *iterator)
 	return result;
 }
 
-/* Contrails and decals hold the bitmap and high water mark fixed for each search.
+/* Returns the first occupied slot at or after index, or NONE for a negative start or no match.
+   Contrails and decals read the bitmap pointer and upper bound once per search.
    This search is separate from slot_walk_find_used to match the original's code.
    slot_walk_find_used reads the limit again in the loop. */
 PRIVATE __forceinline long record_pool_find_used_index(s_record_pool *pool, long index)

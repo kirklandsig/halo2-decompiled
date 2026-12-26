@@ -3349,12 +3349,12 @@ bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, 
 			g_render_pixel_shader_definition.PSTextureModes = 0x8421;
 			g_render_pixel_shader_definition.PSConstant0[4] = pack_color3f(&((s_weather_layer_ramp const *)configuration)->layer_colors[0]);
 			g_render_pixel_shader_definition.PSConstant1[4] = pack_color3f(&((s_weather_layer_ramp const *)configuration)->layer_colors[1]);
-			g_render_pixel_shader_definition.PSRGBInputs[4] = PS_COMBINERINPUTS(((s_weather_layer_ramp const *)configuration)->alternate_inputs ? 0x19 : 0x09, 0x01, ((s_weather_layer_ramp const *)configuration)->alternate_inputs ? 0x1a : 0x0a, 0x02);
+			g_render_pixel_shader_definition.PSRGBInputs[4] = PS_COMBINERINPUTS(((s_weather_layer_ramp const *)configuration)->use_texture_alpha ? 0x19 : 0x09, 0x01, ((s_weather_layer_ramp const *)configuration)->use_texture_alpha ? 0x1a : 0x0a, 0x02);
 			g_render_pixel_shader_definition.PSRGBOutputs[4] = 0x3045;
 			g_render_pixel_shader_definition.PSAlphaInputs[4] = 0x1d201d00 | (exponent > 3 ? 0x20 : 0);
 			g_render_pixel_shader_definition.PSAlphaOutputs[4] = filter_output_shift(exponent, 1);
 			g_render_pixel_shader_definition.PSConstant0[5] = pack_color3f(&((s_weather_layer_ramp const *)configuration)->layer_colors[2]);
-			g_render_pixel_shader_definition.PSRGBInputs[5] = PS_COMBINERINPUTS(0x24, 0x25, ((s_weather_layer_ramp const *)configuration)->alternate_inputs ? 0x1b : 0x0b, 0x01);
+			g_render_pixel_shader_definition.PSRGBInputs[5] = PS_COMBINERINPUTS(0x24, 0x25, ((s_weather_layer_ramp const *)configuration)->use_texture_alpha ? 0x1b : 0x0b, 0x01);
 			g_render_pixel_shader_definition.PSRGBOutputs[5] = 0x1045;
 			g_render_pixel_shader_definition.PSAlphaInputs[5] = 0x1d201d00 | (exponent > 6 ? 0x20 : 0);
 			g_render_pixel_shader_definition.PSAlphaOutputs[5] = filter_output_shift(exponent, 4);

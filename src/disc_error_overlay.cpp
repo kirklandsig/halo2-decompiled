@@ -1,6 +1,8 @@
 // @flags /O2 /Gr
 /* If copying the fonts fails or a map being loaded has failed three copies, the game displays a built-in image
-   in the game's text language. This file also initializes the strings in the map cache table. */
+   in the game's text language. Near the end of this file, disc_error_update unpacks the image and
+   checks the gamepads. disc_error_set_overlay centers it on screen.
+   This file also initializes the strings in the map cache table. */
 
 #include "base_definitions.h"
 #include "languages.h"
