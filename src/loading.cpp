@@ -9,13 +9,11 @@
 #include "main_globals.h"
 #include <xtl.h>
 #include "cache_copy_globals.h"
-
 #include "cache_copy_requests.h"
 #include "cache_copy_state_machine.h"
 #include "map_transfer_status.h"
 #include "render_device.h"
 #include "player_slot_state.h"
-#include "frustum_projection.h"
 #include "movie_player.h"
 #include "user_interface_attract_mode.h"
 #include "input_gamepads.h"
@@ -32,11 +30,15 @@ struct s_map_load_request
 {
 	char const *map_name;
 	long priority;
-	bool copy_only;
+	bool only_if_missing;
 };
 
-/* the campaign's first level is the introduction */
 enum { k_introduction_map_id = 1 };
+
+#if GAME_BUILD
+// Leave time for the disk between progress pictures.
+enum { k_loading_copy_milliseconds = 12 };
+#endif
 
 char const *g_map_shared_path = g_map_shared_path_literal;
 char const *g_map_campaign_shared_path = g_map_campaign_shared_path_literal;
@@ -51,9 +53,8 @@ char const *g_loading_awaited_map_name;
 extern dword g_input_gamepad_change_grace_start_time;
 #endif
 
-// Chooses the map to copy next. The main menu and the shared map come first. In the menu or with no scenario loaded,
-// having the first level selected gives the introduction priority over the shared campaign map unless a session supplies a map.
-// If the introduction is already queued, map_load_request_update leaves its priority unchanged.
+// Pick the next background copy. A queued introduction keeps its priority until the menu
+// no longer needs it, when it can give way to another map.
 // @retail 0x163680
 bool map_load_request_get(s_map_load_request *request)
 {
@@ -62,10 +63,11 @@ bool map_load_request_get(s_map_load_request *request)
 	bool has_scenario = scenario != NULL;
 	bool is_main_menu = false;
 	bool is_campaign = false;
-	long location = map_location_get(g_map_introduction_path);
+	long intro_location = map_location_get(g_map_introduction_path);
 	c_network_game_session *session = NULL;
 	s_map_load_request result;
 
+	// A session with a map overrides the local selection of the first campaign level.
 	if (network_session_manager_get_active((s_network_session_state_view **)&session) &&
 		SESSION_STATE_IS_LIVE(session->state))
 	{
@@ -86,7 +88,8 @@ bool map_load_request_get(s_map_load_request *request)
 		is_campaign = type == _map_type_campaign;
 	}
 
-	result.copy_only = true;
+	// The menu and the shared resources take precedence over any level.
+	result.only_if_missing = true;
 	result.map_name = NULL;
 	result.priority = _map_copy_priority_next_level;
 	if (map_location_get(g_map_main_menu_path) == _map_location_none)
@@ -101,8 +104,9 @@ bool map_load_request_get(s_map_load_request *request)
 	}
 	else
 	{
+		// When the first level is selected, copy the introduction before the shared campaign map.
 		if ((is_main_menu || !has_scenario) && should_cache_intro &&
-			(location == _map_location_none || location == _map_location_queued))
+			(intro_location == _map_location_none || intro_location == _map_location_queued))
 		{
 			result.map_name = g_map_introduction_path;
 			result.priority = _map_copy_priority_introduction;
@@ -112,7 +116,7 @@ bool map_load_request_get(s_map_load_request *request)
 		{
 			// The introduction can finish at low priority once the menu no longer needs it.
 			result.map_name = g_map_introduction_path;
-			result.copy_only = should_cache_intro;
+			result.only_if_missing = should_cache_intro;
 			result.priority = _map_copy_priority_next_level;
 		}
 		else if (map_location_get(g_map_campaign_shared_path) == _map_location_none)
@@ -122,19 +126,20 @@ bool map_load_request_get(s_map_load_request *request)
 		}
 		else
 		{
-			char const *name = NULL;
+			// During play look ahead one level. In the menu use the selected level.
+			char const *level_path = NULL;
 
 			if (is_campaign)
 			{
-				name = campaign_get_next_map_path();
+				level_path = campaign_get_next_map_path();
 			}
 			else if (is_main_menu && !bink_playback_has_open_movie())
 			{
-				name = player_slots_campaign_level_path();
+				level_path = player_slots_campaign_level_path();
 			}
-			if (name)
+			if (level_path)
 			{
-				result.map_name = name;
+				result.map_name = level_path;
 				result.priority = _map_copy_priority_next_level;
 			}
 		}
@@ -151,8 +156,7 @@ bool map_load_request_get(s_map_load_request *request)
 /* The separate calls from main_loop_run_frame and map_request_and_wait match the original's code. */
 __declspec(noinline) void map_load_request_update(void);
 
-// A copy_only request applies only to a missing map. Other requests can change the priority
-// of a queued or active copy.
+// Only a priority change can affect a map already in the queue or being copied.
 // @retail 0x163820
 void map_load_request_update(void)
 {
@@ -160,7 +164,7 @@ void map_load_request_update(void)
 
 	if (map_load_request_get(&request))
 	{
-		if (request.copy_only)
+		if (request.only_if_missing)
 		{
 			if (map_location_get(request.map_name) == _map_location_none)
 			{
@@ -182,16 +186,16 @@ static bool map_copy_is_in_data(void)
 		g_cache_copy_globals.state == _cache_copy_state_piece_copied;
 }
 
-// The copy's step for one picture. A piece of data takes two steps, and a PC's disk is done with it long before
-// the next picture. So in the menus the step that ends a piece asks for the next one at once.
+// In the menus, request the next piece as soon as the last one finishes. Waiting for another
+// frame here would leave the disk idle.
 void map_copy_advance_for_picture(void)
 {
 	s_loaded_scenario *scenario = g_scenario;
 	bool in_menus = !scenario || scenario->type == _map_type_main_menu;
-	bool piece_came = g_cache_copy_globals.state == _cache_copy_state_piece_copied;
+	bool finished_piece = g_cache_copy_globals.state == _cache_copy_state_piece_copied;
 
 	cache_copy_advance();
-	if (in_menus && piece_came && map_copy_is_in_data())
+	if (in_menus && finished_piece && map_copy_is_in_data())
 	{
 		cache_copy_advance();
 	}
@@ -211,12 +215,14 @@ bool map_copy_is_idle(void)
 	return result;
 }
 
+// Keep the movie test inline in the wait loop. The background selector calls bink_playback_has_open_movie.
 static inline bool loading_bink_playing(void)
 {
 	return g_movie_player_state.movie && g_movie_player_state.initialized;
 }
 
 /* While the intro plays, the game processes network traffic and draws the interface over the movie. */
+// Keep the network and interface running while the movie plays. Packets in one batch share a timestamp.
 static __forceinline void loading_screen_idle(void)
 {
 	if (g_network_subsystems_running)
@@ -235,12 +241,11 @@ static __forceinline void loading_screen_idle(void)
 }
 
 #if GAME_BUILD
-/* A picture waits for the display, and the copy would wait with it. So most of the 16 milliseconds between two
-   pictures belong to a map's data alone. The other steps, and so a new try after a fault, keep the original's
-   pace of one a picture. */
+/* Between progress frames, let the disk thread copy several pieces of map data.
+   Other steps, including retries after a read error, still advance once per frame. */
 static void loading_progress_frame_draw_when_due(real progress, bool asked_for_piece)
 {
-	dword const milliseconds_for_data = 12;
+	dword const milliseconds_for_data = k_loading_copy_milliseconds;
 	static dword last_picture_time;
 	dword const elapsed = GetTickCount() - last_picture_time;
 
@@ -269,17 +274,18 @@ static inline long cache_copy_priority_inlined(char const *map_name)
 	return result;
 }
 
-// Asks for the copy of a map with at least the priority of the e_map_request_mode. The first two modes return at once. The
-// others show the intro or the progress of the copy until it has ended, and only _map_request_wait_required returns false
-// if three attempts have failed.
+// Background requests return immediately. While waiting for a copy, show the intro or
+// a progress screen. Only a required map reports failure after the last attempt.
 // @retail 0x163890
 bool __stdcall map_request_and_wait(char const *map_name, long mode)
 {
+	// Keep the return value in its stack slot across the wait.
 	volatile bool result = true;
 	long location = map_location_get(map_name);
 
 	if (location != _map_location_cached && location != _map_location_failed)
 	{
+		// Raise the priority if this request is more urgent than the pending one.
 		bool wait = false;
 		long priority;
 
@@ -300,8 +306,10 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 		{
 			map_copy_request(map_name, priority);
 		}
+
 		if (wait)
 		{
+			// Try the intro just once, even if its movie file is missing.
 			g_loading_awaited_map_name = map_name;
 			if (main_globals.intro_movie_pending)
 			{
@@ -318,8 +326,10 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 				}
 				main_globals.intro_movie_pending = false;
 			}
+
 			do
 			{
+				// Show progress only for the map that blocked the load.
 				real progress = 0.0f;
 				long current = map_location_get(map_name);
 
@@ -338,12 +348,15 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 				{
 					progress = 0.0f;
 				}
+
+				// Requeue the awaited map if another request displaced it.
 				map_load_request_update();
-				// A request of equal or higher priority can displace the awaited map from the queue.
 				if (map_location_get(map_name) == _map_location_none)
 				{
 					map_copy_request(map_name, priority);
 				}
+
+				// Advance the copy between frames and give the disk thread a turn.
 #if GAME_BUILD
 				bool const asked_for_piece = g_cache_copy_globals.state == _cache_copy_state_copy_piece;
 #endif
@@ -369,9 +382,9 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 			while (location == _map_location_copying || location == _map_location_queued ||
 				location == _map_location_none);
 
+			// Resume input and let the player skip the rest of the intro.
 			g_input_gamepad_change_grace_start_time = GetTickCount();
 			input_update_all();
-			// Once the wait ends, the player can skip the rest of the intro.
 			g_movie_player_state.can_skip = 1;
 			while (loading_bink_playing())
 			{
@@ -391,7 +404,7 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 	return result;
 }
 
-// Returns an e_map_copy_state.
+// A queued copy and one already reading from disc both count as pending.
 // @retail 0x163b20
 long map_location_progress_get(char const *map_name)
 {

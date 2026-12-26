@@ -24,6 +24,7 @@ enum e_looping_sound_request_flag
 /* The flags of a looping sound's definition. */
 enum e_looping_sound_definition_flag
 {
+	_looping_sound_hard_to_see_flag = 0x1,	/* poor visibility in clusters with this background sound */
 	_looping_sound_plays_once_flag = 0x2,	/* one permutation, and then the end */
 	_looping_sound_fades_others_flag = 0x4,	/* detached loops fade out when it starts */
 	_looping_sound_stays_positioned_flag = 0x8,	/* also on the local player's own unit */
@@ -77,7 +78,7 @@ void __fastcall looping_sound_update_locations(void);
 
 /* Gain and detail sounds follow the sound clock. Only a source update drops stale loops and selects new
    pitch ranges. */
-void __fastcall looping_sounds_update(bool update);
+void __fastcall looping_sounds_update(bool sources_updated);
 
 /* The sound class sets the speaker routing. A shared loop supplies its own four speaker gains. The effect
    takes the sound's age in whole seconds along with its scale and direction. */

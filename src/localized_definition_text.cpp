@@ -1,9 +1,6 @@
 // @flags /O2 /Gr
-/* The names and descriptions of levels in the current language. A definition has room for nine languages, of which the
-   last is never the current one. */
+// Portuguese and unrecognized console settings select the English level text.
 
-#include "base_definitions.h"
-#include <xtl.h>
 #include "language.h"
 #include "localized_definition_text.h"
 #include "level_definitions.h"

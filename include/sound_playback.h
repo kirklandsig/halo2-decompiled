@@ -79,7 +79,8 @@ enum e_sound_flag
 {
 	_sound_flag_common = 0x1,	/* nothing reads it */
 	_sound_flag_positional = 0x2,	/* placed in the world through a voice of the driver */
-	_sound_flag_direct_bins = 0x8	/* asks for the direct speaker bins, which the driver does not heed */
+	_sound_direct_bins_bit = 3,
+	_sound_flag_direct_bins = 1 << _sound_direct_bins_bit	/* asks for the direct speaker bins, which the driver does not heed */
 };
 
 /* What a sound is started from. gain is in decibels. pitch_range_index selects the range and permutation_index the

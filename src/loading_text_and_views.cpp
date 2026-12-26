@@ -4,10 +4,14 @@
 
 #include "allocator_storage.h"
 #include "base_definitions.h"
-#include <xtl.h>
 #include "language.h"
 #include <stdio.h>
 #include <stdarg.h>
+#include <string.h>
+#include "globals.h"
+#include "camera_storage.h"
+#include "object_queries.h"
+#include "layout_checks.h"
 #include "loading_text_and_views.h"
 #include "vector_basis_and_quaternion.h"
 #include "shader_pass_parameters.h"
@@ -15,16 +19,6 @@
 #include "view_projection_and_weather.h"
 #include "render_lights_shadows_sky.h"
 #include "render_visibility_lists.h"
-
-PRIVATE inline long ustrnlen(wchar_t const *string, long maximum_count)
-{
-	long length;
-
-	for (length = 0; length < maximum_count && string[length]; length++)
-	{
-	}
-	return length;
-}
 
 // Unlisted languages use the English label.
 // @retail 0x223320
@@ -61,6 +55,7 @@ wchar_t *ustrnzcatf(
 {
 	wchar_t *line_start = buffer;
 	unsigned long length = 0;
+	// Scan two characters at a time, stopping at either terminator.
 	while (length < k_loading_line_length)
 	{
 		if (!buffer[length])
@@ -83,29 +78,13 @@ wchar_t *ustrnzcatf(
 	return line_start;
 }
 
-#include "globals.h"
-#include <string.h>
-
 struct s_grid_pair
 {
 	short x, y;
 };
 
-struct s_view_grid_point
-{
-	short x, y;
-};
-
-#include "camera_storage.h"
-#include "game_loop.h"
-#include "object_queries.h"
-
-struct s_camera_placement;
-struct s_view_grid_size;
-struct s_view_camera_fields;
-
-/* A view for the renderer. The s_camera_storage of the view follows the one that the renderer works with; only its start
-   is written by name here. */
+/* The frame camera includes the rectangles and clipping data. Keep its starting address
+   and the copy for visibility as byte arrays for the original compiler. */
 struct s_render_view_setup
 {
 	long is_interface_view, view_index, local_player_index;
@@ -114,6 +93,8 @@ struct s_render_view_setup
 	short_rectangle2d outer_bounds, inner_bounds;
 	byte unknownc0[0x34];
 };
+CHECK_OFFSET(s_render_view_setup, camera, 0x80);
+CHECK_SIZE(s_render_view_setup, 0xf4);
 
 /* The view of a local player (s_view_setup in camera_observer_motion.h) */
 struct s_render_camera_source
@@ -124,11 +105,11 @@ struct s_render_camera_source
 	vector3f forward, up;
 	byte unknown38[0x54 - 0x38];
 };
+CHECK_SIZE(s_render_camera_source, 0x54);
 
 extern long g_geometry_cache_wait_frame_count;
 
 // A player's grid cells determine the screen bounds and the scale of the field of view.
-// Layout 0 is a single view, 1 is a standard split and 2 is a widescreen split.
 // The interface always uses the full display and its safe area.
 // @retail 0x223080
 void render_view_initialize(long for_interface, long view_number, long player_slot, s_render_view_setup *view,
@@ -136,6 +117,7 @@ void render_view_initialize(long for_interface, long view_number, long player_sl
 {
 	s_render_camera_source menu_camera;
 	s_grid_pair grid, span, grid_position;
+
 	// Player views are numbered from zero. The local player slots can have gaps.
 	view->is_interface_view = for_interface;
 	view->view_index = view_number;
@@ -154,6 +136,8 @@ void render_view_initialize(long for_interface, long view_number, long player_sl
 			menu_camera.up = *g_real_math_forward3d;
 			placement = &menu_camera;
 		}
+
+		// A view can span several cells when the grid has more cells than players.
 		split_screen_choose_grid(view_count, layout, &grid);
 		split_screen_place_view(view_number, &grid, &span, view_count, layout, &grid_position);
 		split_screen_get_view_bounds((s_view_grid_point *)&grid_position, (s_view_grid_point *)&grid,
@@ -161,6 +145,7 @@ void render_view_initialize(long for_interface, long view_number, long player_sl
 		view_camera_from_placement((s_view_camera_fields *)view->camera, (s_camera_placement *)placement,
 			(s_view_grid_size *)&span, (s_view_grid_size *)&grid);
 		render_set_split_screen_detail(view_count);
+
 		// After a profile load, the source camera's cluster determines which resources to request.
 		if (g_geometry_cache_wait_frame_count <= 0)
 			g_allocator_storage.state.was_loaded_from_profile = false;
@@ -171,8 +156,9 @@ void render_view_initialize(long for_interface, long view_number, long player_sl
 	{
 		view->outer_bounds = g_render_display_setup.screen_rectangles.display;
 		view->inner_bounds = g_render_display_setup.screen_rectangles.safe_area;
-		view_camera_from_placement((s_view_camera_fields *)view->camera, (s_camera_placement *)source, 0, 0);
+		view_camera_from_placement((s_view_camera_fields *)view->camera, (s_camera_placement *)source, NULL, NULL);
 	}
-	// The full camera includes the rectangles and clipping data that follow the camera field.
+
+	// Visibility starts with the same camera as the frame to be drawn.
 	memcpy(view->view_camera, view->camera, sizeof(view->view_camera));
 }

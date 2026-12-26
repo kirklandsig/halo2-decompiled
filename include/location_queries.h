@@ -11,7 +11,7 @@ struct s_scenario_name_table;
    if the original point was already inside the structure. */
 long __fastcall point_raise_into_structure(long object_index, point3f *point);
 
-/* Bit 0 of the cluster's environment tag marks poor visibility. If either end of a sound path has this
+/* The cluster's background sound can mark poor visibility. If either end of a sound path has this
    flag, actor_rate_audibility cuts the actor's hearing range to a quarter. */
 bool __fastcall location_is_hard_to_see_in(s_location const *location);
 

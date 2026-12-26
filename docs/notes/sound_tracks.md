@@ -7,7 +7,7 @@ fallback outside the pool.
 In `c_synchronized_sound_group`, the salt takes the first two bytes. A seven-bit reference count
 shares byte 2 with the source update flag. A seven-bit synchronization count shares byte 3 with
 the playback flag. The owner handle starts at byte 4, the generator state at 8 and the four
-listener values at `0xc`.
+Doppler shifts at `0xc`.
 
 Definition flag `0x20` synchronizes starts. A controller waits until each counted sound queues
 its first chunk or stops. The first source update of a phase sets Doppler shift for each
@@ -23,9 +23,10 @@ one track form a ring. More than one can play during a crossfade.
 Track phases 0, 1 and 2 play the normal start, loop and end. Phases 3, 4 and 6 play their
 alternates. Phase 5 leads back to the normal loop.
 
-A sound can keep its voice as it fades out. `looping_sound_track_notify` leaves it out of
-`completed_count`. A request to stop can take several updates while endings or fades play. A
-true result from `looping_sound_start_or_continue` lets the source stop updating the loop.
+`looping_sound_track_notify` increments `voice_start_count` when a sound gets a voice or keeps
+one, unless it is fading out. A request to stop can take several updates while endings or
+fades play. A true result from `looping_sound_start_or_continue` lets the source stop updating
+the loop.
 
 ## Detail sounds
 

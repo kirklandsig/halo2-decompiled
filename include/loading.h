@@ -5,8 +5,7 @@
 
 #include "map_types.h"
 
-/* A copy_only request applies only to a missing map. Other requests can change the priority of a queued or
-   active copy. */
+/* Requests the next missing map or changes the priority of the introduction. */
 void __fastcall map_load_request_update(void);
 
 #if GAME_BUILD
