@@ -18,6 +18,15 @@ struct s_deflate_state
 };
 CHECK_OFFSET(s_deflate_state, window, 0x30);
 
+/* The settings of every stream that zlib_pack_buffer makes, for the memory_level and strategy of
+   zlib_deflate_stream_initialize. */
+enum
+{
+	k_deflate_memory_level = 8,
+	k_deflate_strategy = 0
+};
+
+/* What a deflate stream is doing (s_deflate_state::status). */
 enum
 {
 	_deflate_init = 42,
@@ -45,15 +54,17 @@ struct s_deflate_stream
 };
 CHECK_SIZE(s_deflate_stream, 0x38);
 
-/* With flush 4, zlib_deflate_stream_compress tries to finish the stream and returns 1 when all
-   output has been written. */
+/* These functions of the library prepare a stream and pack its input. With flush set to _zlib_finish,
+   zlib_deflate_stream_compress tries to finish the stream and returns _zlib_stream_end when all output has
+   been written. */
 long __stdcall zlib_deflate_stream_initialize(s_deflate_stream *stream, long level, long method, long window_bits,
 	long memory_level, long strategy, char const *version, long stream_size);
 long __stdcall zlib_deflate_stream_compress(s_deflate_stream *stream, long flush);
 long zlib_deflate_stream_free(s_deflate_stream *stream);
 
 /* Packs source_size bytes of source into destination at the given level. destination_size holds the room on
-   entry and the packed size on success. Returns 0 on success, or -5 when the room is too small. */
+   entry and the packed size on success. Returns _zlib_ok on success, _zlib_buffer_error when the room is too
+   small or another negative error. */
 // @retail 0x2cb510
 long __stdcall zlib_pack_buffer(byte *destination, long *destination_size, byte const *source, long source_size,
 	long level, block_allocate allocate, block_free release, void *opaque)
@@ -69,7 +80,7 @@ long __stdcall zlib_pack_buffer(byte *destination, long *destination_size, byte 
 	stream.release = release;
 	stream.opaque = opaque;
 	result = zlib_deflate_stream_initialize(&stream, level, _zlib_deflate_method, k_zlib_max_window_bits,
-		8, 0, "1.1.4", sizeof(stream));
+		k_deflate_memory_level, k_deflate_strategy, "1.1.4", sizeof(stream));
 	if (result != _zlib_ok)
 		return result;
 

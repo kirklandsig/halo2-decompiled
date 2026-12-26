@@ -6,6 +6,7 @@
 #include "zlib_inflate_streams.h"
 #include <stdlib.h>
 
+/* The block decoder's workspace for its code tables. The entry size is in bytes. */
 enum
 {
 	k_inflate_table_entry_size = 8,
@@ -15,20 +16,21 @@ enum
 /* The checksum of the unpacked data, as a block_checksum callback. */
 dword __stdcall zlib_output_checksum_update(dword checksum, byte const *buffer, dword size);
 
-// Fall back to the C heap when the caller supplies no allocator.
+// Allocates cleared memory from the C heap, for a stream whose caller supplies no allocator.
 // @retail 0x2ce780
 void *__stdcall zlib_default_allocate(void *opaque, long count, long size)
 {
 	return calloc(count, size);
 }
 
+// Frees memory from the C heap, for a stream whose caller supplies no release callback.
 // @retail 0x2ce7a0
 void __stdcall zlib_default_release(void *opaque, void *address)
 {
 	free(address);
 }
 
-/* Returns the block decoder to the start of a block with an empty window and frees what its mode owns.
+/* Sets the block decoder back to the start of a block with an empty window and frees what its mode owns.
    checksum, if not NULL, gets the checksum of the output so far when checksumming is enabled. */
 // @retail 0x2ce8e0
 void zlib_block_decoder_reset(s_block_state *blocks, s_inflate_stream *stream, dword *checksum)
@@ -76,7 +78,7 @@ s_block_state *zlib_block_decoder_create(s_inflate_stream *stream, block_checksu
 	return blocks;
 }
 
-/* Frees a block decoder and everything it owns. Always returns 0. */
+/* Frees a block decoder and everything it owns. Always returns _zlib_ok. */
 // @retail 0x2cf480
 long zlib_block_decoder_free(s_block_state *blocks, s_inflate_stream *stream)
 {
@@ -88,7 +90,7 @@ long zlib_block_decoder_free(s_block_state *blocks, s_inflate_stream *stream)
 }
 
 /* Starts a stream over at its header, or at its blocks if it has no header. Leaves both buffer
-   pointers in place. Returns 0 on success, -2 for a stream without a state. */
+   pointers in place. Returns _zlib_ok on success, _zlib_stream_error for a stream without a state. */
 // @retail 0x2cc850
 long zlib_inflate_stream_reset(s_inflate_stream *stream)
 {
@@ -101,8 +103,8 @@ long zlib_inflate_stream_reset(s_inflate_stream *stream)
 	return _zlib_ok;
 }
 
-/* Frees a stream's state, not the stream itself. Returns 0 on success, -2 if there is no state or no release
-   callback. */
+/* Frees a stream's state, not the stream itself. Returns _zlib_ok on success, _zlib_stream_error if there is no
+   state or no release callback. */
 // @retail 0x2cc890
 long zlib_inflate_stream_free(s_inflate_stream *stream)
 {
@@ -115,9 +117,11 @@ long zlib_inflate_stream_free(s_inflate_stream *stream)
 	return _zlib_ok;
 }
 
-/* The window holds 2^abs(window_log) bytes. Values 8 to 15 select a wrapped stream and -8 to -15
-   select raw data without a header or checksum. Returns 0 on success, -2 for a missing stream or bad
-   window size, -4 for allocation failure or -6 for a missing initial '1' in version or wrong stream size. */
+/* Allocates the stream's state and block decoder and prepares the stream for decoding. The window, which holds the
+   latest output for the decoder to copy from, has 2^abs(window_log) bytes. Values 8 to 15 select a stream with a
+   header and checksum, and -8 to -15 raw data without either. Returns _zlib_ok, _zlib_stream_error for a missing
+   stream or bad window size, _zlib_memory_error if allocation fails, or _zlib_version_error if version does not begin
+   with '1' or stream_size is wrong. */
 // @retail 0x2cc8d0
 long zlib_inflate_stream_initialize(s_inflate_stream *stream, long window_log, char const *version, long stream_size)
 {
@@ -127,7 +131,7 @@ long zlib_inflate_stream_initialize(s_inflate_stream *stream, long window_log, c
 		return _zlib_stream_error;
 	stream->message = NULL;
 
-	// Install missing callbacks before allocating any part of the decoder. The default allocator clears opaque.
+	// Install missing callbacks before allocating any part of the decoder. The default allocator needs no opaque.
 	if (stream->allocate == NULL)
 	{
 		stream->allocate = zlib_default_allocate;
@@ -163,9 +167,10 @@ long zlib_inflate_stream_initialize(s_inflate_stream *stream, long window_log, c
 	return _zlib_ok;
 }
 
-/* Inflates source into destination in one pass. destination_size is the room on entry and the unpacked size
-   on return; it is unchanged if inflating fails. Returns 0 on success, 2 if the data needs a preset
-   dictionary, or a negative error; -5 means that inflating stopped before the end of the data. */
+/* Unpacks one stream from source into destination in one pass. destination_size is the room on entry and the unpacked
+   size on return; it is unchanged if unpacking fails. Returns _zlib_ok on success, _zlib_need_dictionary if the data
+   needs a preset dictionary, or a negative error. _zlib_buffer_error means that unpacking stopped before the end of
+   the data. */
 // @retail 0x2cb5b0
 long __stdcall zlib_unpack_buffer(byte *destination, long *destination_size, byte const *source, long source_size,
 	block_allocate allocate, block_free release, void *opaque)
