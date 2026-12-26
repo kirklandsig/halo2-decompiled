@@ -7,18 +7,20 @@
 /* Resets the timers without clearing the saved counters. */
 void player_betrayal_timers_initialize(void);
 
-/* With a local controller, reduces each positive counter by one when its interval has passed.
-   If the reduced score is below the threshold, clears the mark only for the first active local
-   player with a controller. */
+/* Lowers the betrayal score and the boot count with time, each by one when its interval has passed.
+   Needs an active local player with a controller. If the reduced score is below the threshold,
+   clears the mark only for the first such player. */
 void __fastcall player_betrayal_limits_update(void);
 
-/* Kills, assists and boots ignore NONE and players without a local controller.
-   A team kill adds one to the whole part of the betrayal score, restarts its timer and marks
-   the player's slot if the new score reaches the threshold. */
+/* Records that a player has killed a teammate. Adds one to the whole part of the betrayal score, restarts
+   its timer and marks the player's slot if the new score reaches the threshold.
+   Kills, assists and boots ignore NONE and players without a local controller. */
 void __fastcall player_betrayal_record_kill(long player_index);
 
-/* The score is truncated before and after adding the assist weight. The default weight of 0.5 adds no
-   points, but the assist still restarts the decay timer and checks the slot threshold. */
+/* Records that a player has helped to kill a teammate. Adds the assist weight to the betrayal score and marks
+   the player's slot if the score reaches the threshold. The score loses its fraction before and after the
+   addition. So the default weight of 0.5 adds no points, but the assist still restarts the decay timer and
+   checks the threshold. */
 void __fastcall player_betrayal_record_assist(long player_index);
 
 /* Counts a boot that a local player asks for and restarts the time until the boot count falls. */

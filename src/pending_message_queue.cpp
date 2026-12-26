@@ -1,7 +1,9 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The transfers of files to and from online storage: a table of 32 pending messages and two queues of 16
    indices into it, one for sending and one for receiving. Each message belongs to a request
-   (pending_message_requests.cpp), which is told the result. */
+   (pending_message_requests.cpp), which is told the result.
+   Start at pending_messages_start_transfers, at the end, which gives queued messages their online tasks.
+   pending_message_transfer_finished checks how a task ended and passes the result to the request. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -13,7 +15,7 @@
 #include "texture_cache_bitmaps.h"
 #include "online_storage.h"
 
-/* The original inlines crc32_begin here. */
+/* Starts a checksum. A copy of crc32_begin stands here because the original inlines it. */
 static inline void crc_new_inlined(dword *crc_reference)
 {
 	*crc_reference = 0xffffffff;
@@ -49,6 +51,7 @@ long pending_message_find_free(void)
 	return index;
 }
 
+/* Marks a message in the table as free. */
 static __forceinline void pending_message_clear(long message_index)
 {
 	s_pending_message *message = g_pending_messages + message_index;

@@ -3,12 +3,13 @@
 #ifndef PLAYER_CONFIGURATION_APPEARANCE_H
 #define PLAYER_CONFIGURATION_APPEARANCE_H
 
-struct s_player_status_values;
-struct s_player_status_source;
+/* Views of s_player_appearance (player_team_colors.h) and s_recent_player (recent_player_records.h). */
+struct s_player_appearance_output;
+struct s_recent_player_appearance_source;
 
-/* source is a view of s_recent_player. Clears the whole s_player_appearance in appearance,
-   then copies the four palette indices, model and emblem fields. */
+/* Copies a recently met player's appearance: the four palette indices of the colors, the model and the
+   emblem. Clears the whole s_player_appearance first. */
 void __fastcall player_configuration_get_appearance(
-	s_player_status_values *appearance, const s_player_status_source *source);
+	s_player_appearance_output *appearance, const s_recent_player_appearance_source *source);
 
 #endif

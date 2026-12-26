@@ -7,14 +7,15 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-/* Where a request keeps its file. Both fixed buffer kinds follow the same transfer rules. */
+/* Where a request keeps its file. Both fixed buffer kinds follow the same transfer rules. A borrowed buffer is
+   capacity bytes from the texture cache, which can reclaim them during a transfer and so cancel it. */
 enum e_pending_request_kind
 {
 	_pending_request_kind_none,
 	_pending_request_kind_buffer,          /* a fixed buffer */
 	_pending_request_kind_buffer_2,        /* a second fixed buffer kind */
 	_pending_request_kind_file,            /* on the hard disk */
-	_pending_request_kind_borrowed_buffer  /* capacity bytes from the texture cache, for as long as needed */
+	_pending_request_kind_borrowed_buffer
 };
 
 /* A request stays busy from the time its message is queued until the transfer ends. */
@@ -31,7 +32,7 @@ enum e_pending_request_flag
 	_pending_request_has_data_flag = 0x2,         /* includes defaults and can outlast a borrowed buffer */
 	_pending_request_service_error_5_flag = 0x4,  /* set on download error 5 until an accepted success */
 	_pending_request_has_defaults_flag = 0x8,     /* the owner supplied a fallback */
-	_pending_request_unread_flag = 0x10           /* cleared on success */
+	_pending_request_unread_flag = 0x10           /* a success clears it, but nothing sets it */
 };
 
 /* The two decisions are independent. An incomplete transfer can already be back in the queue
@@ -137,7 +138,8 @@ struct s_pending_message
 
 extern s_pending_message g_pending_messages[k_maximum_pending_messages];
 
-/* Both calls return a message index and require space in the table and the corresponding queue.
+/* Queues an upload of size bytes from data. This call and the next return a message index and require
+   space in the table and the corresponding queue.
    For a fixed buffer the upload replaces the first word with a checksum over all size bytes,
    computed with the first four bytes set to 0xff. */
 long pending_message_add(long size, s_pending_request *request, void *data);

@@ -3,16 +3,17 @@
 #ifndef PHYSICS_ALLOCATOR_H
 #define PHYSICS_ALLOCATOR_H
 
-/* Both allocation calls take a byte count and a tag identifying the use of the memory.
-   Pair allocate_block with release, passing the original size and tag. Memory from allocate
-   goes through deallocate in c_havok_abstract_allocator (slot 1). Slots 1 to 3 are unused here. */
+/* The allocator with the calls that the game makes. Both allocation calls take a byte count and a tag
+   identifying the use of the memory. A block from allocate_block goes back through release with its
+   original size and tag, memory from allocate through deallocate. deallocate and the two aligned calls
+   are named after c_havok_abstract_allocator in havok_memory_pools.h. Nothing calls them through this view. */
 class c_havok_allocator
 {
 public:
 	virtual void *allocate(long size, long tag) = 0;
-	virtual void slot1() = 0;
-	virtual void slot2() = 0;
-	virtual void slot3() = 0;
+	virtual void deallocate(void *address) = 0;
+	virtual void *allocate_aligned(long alignment, long size, long tag) = 0;
+	virtual void deallocate_aligned(void *address) = 0;
 	virtual void *allocate_block(long size, long tag) = 0;
 	virtual void release(void *block, long size, long tag) = 0;
 };

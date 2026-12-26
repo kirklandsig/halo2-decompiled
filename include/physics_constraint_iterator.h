@@ -7,8 +7,8 @@
 #include "base_definitions.h"
 #include "impacts.h"
 
-/* The caller sets physics to the model tag data before beginning. The adjacent type and index
-   form the key for the current joint. */
+/* A walk over all joints of a physics model. The caller sets physics to the model's tag data before
+   beginning. The adjacent type and index form the key for the current joint. */
 struct s_physics_constraint_iterator
 {
 	byte *physics;
@@ -22,8 +22,9 @@ void physics_model_constraint_iterator_begin(s_physics_constraint_iterator *iter
 /* Moves to the next joint, continuing into the next nonempty block. */
 void physics_model_constraint_iterator_advance(s_physics_constraint_iterator *iterator);
 
-/* The key type must be 0 through 5 for hinge, limited hinge, ragdoll, spring, ball and socket
-   or prismatic. Returns the block and writes its element size in bytes. The index is ignored. */
+/* Returns the block that holds the model's joints of one kind and writes its element size in bytes.
+   The key type must be 0 through 5 for hinge, limited hinge, ragdoll, spring, ball and socket
+   or prismatic, in that order. The index in the key is ignored. */
 s_impact_tag_block *physics_model_constraint_block_get(
 	byte *physics_model, s_physics_model_shape_key const *key, long *element_size);
 

@@ -7,12 +7,14 @@
 /* Empties the table and both queues without telling the requests. */
 void __fastcall pending_messages_reset(void);
 
-/* For an occupied message slot, closes its task, reports the result and removes it from both
-   queues. A request that queued another message keeps its borrowed buffer. */
+/* Ends the message at index: closes its task, tells its request the result (an e_pending_message_result)
+   and removes it from both queues. Does nothing for a free message. A request that queued another message
+   keeps its borrowed buffer. */
 void __stdcall pending_message_finish(long index, long result);
 
-/* The task must belong to a pending message. Converts its online storage status to a request
-   result. A download to memory must fit the buffer, be complete and pass validation. */
+/* Ends the message whose task has finished and tells its request the result that corresponds to the
+   storage status (an e_online_storage_status). The task must belong to a pending message. A download to
+   memory succeeds only if it fits the buffer, is complete and passes validation. */
 void __fastcall pending_message_transfer_finished(long status, long task_index);
 
 /* Starts the next queued upload and the next queued download, one of each at a time.

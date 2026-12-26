@@ -11,7 +11,7 @@
 #include "menu_screens.h"
 #include "player_slots.h"
 
-/* The next two are called when the player confirms a dialog. The main loop acts on the flags they set. */
+// Asks the main loop to quit the game. Called when a player confirms the dialog about quitting.
 // @retail 0x2323ab
 bool __stdcall pause_game_quit_confirmed(long controller_index)
 {
@@ -19,6 +19,7 @@ bool __stdcall pause_game_quit_confirmed(long controller_index)
 	return true;
 }
 
+// Asks the main loop to restart the level. Called when a player confirms the dialog about restarting.
 // @retail 0x2323b7
 bool __stdcall pause_game_restart_level_confirmed(long controller_index)
 {
@@ -61,7 +62,8 @@ void pause_game_list_choose_settings(c_ui_screen *screen, s_controller_reference
 	parameters.load(&parameters);
 }
 
-/* opens the dialog that asks whether to quit the game, and closes the screen */
+// Queues the dialog that asks whether to quit the game and starts closing the pause screen. The dialog has
+// another text if several players are active on this console.
 // @retail 0x2321fc
 void pause_game_list_choose_quit(c_ui_widget *screen, s_controller_reference **controller)
 {
@@ -76,8 +78,8 @@ void pause_game_list_choose_quit(c_ui_widget *screen, s_controller_reference **c
 	screen->start_animation(_widget_animation_close);
 }
 
-/* The low 16 bits select the item. Resume only closes the screen. Any unrecognized item opens
-   the quit dialog. */
+// Carries out the item that the player chose on the pause screen. The low 16 bits identify the item, an
+// e_pause_game_item. Resume only closes the screen. Any unrecognized item opens the quit dialog.
 // @retail 0x231fe3
 void c_pause_game_list::handle_item(s_controller_reference **controller, long *item)
 {
