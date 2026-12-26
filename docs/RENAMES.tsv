@@ -31852,3 +31852,8 @@ field	c_clan_options_list.entry_count	recipient_capacity
 field	s_vehicle_damage_region.unknown02	flags_and_effect
 field	s_session_member_identity.unknown00	ip_addresses_and_port
 field	s_session_member_identity.unknown10	online_address_data
+field	s_players_globals.unknown04[0]	every_player_is_dead
+field	s_players_globals.unknown04[1]	any_player_dead
+field	s_replication_entity_slot.flag0	is_used
+field	s_replication_entity_slot.flag3[0]	is_chain_head
+field	s_replication_entity_slot.flag3[1]	is_chain_member

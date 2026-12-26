@@ -1,14 +1,15 @@
-/* Looks up team colors and applies team or default colors to a player's appearance. */
+/* The colors, model and emblem in a player's profile, the colors shown in a team game
+   and the choice of a name that no other player is using. */
 
 #ifndef PLAYER_TEAM_COLORS_H
 #define PLAYER_TEAM_COLORS_H
 
 #include "base_definitions.h"
 #include "layout_checks.h"
+#include "player_datum.h"
 #include "real_math_types.h"
 
-// The appearance has four palette indices. Random profiles use only the first
-// sixteen colors, but the validator accepts two more.
+/* Random profiles use the first sixteen colors. The game accepts two more. */
 enum
 {
 	k_appearance_color_count = 4,
@@ -20,12 +21,20 @@ enum
 	k_invalid_emblem_flags = 0xf0
 };
 
+/* Messages use six bits for either emblem index, even though only 32 backgrounds are valid. */
+enum
+{
+	k_emblem_index_bits = 6,
+	k_emblem_flag_bits = 4
+};
+
+/* Profiles and session players keep palette indices here. Both colors and model may be NONE. */
 struct s_player_appearance
 {
 	char colors[k_appearance_color_count];
 	union
 	{
-		byte model_and_emblem[0x10 - 0x04];
+		byte model_and_emblem[s_player_datum::k_appearance_size - k_appearance_color_count];
 		struct
 		{
 			char model;
@@ -40,21 +49,20 @@ CHECK_SIZE(s_player_appearance, 0x10);
 CHECK_OFFSET(s_player_appearance, model, 0x4);
 CHECK_OFFSET(s_player_appearance, emblem_flags, 0x7);
 
-/* how many bits a message uses for the foreground and the background of an emblem, and for its flags */
-enum
-{
-	k_emblem_index_bits = 6,
-	k_emblem_flag_bits = 4
-};
+extern color3f const *g_color_rgb_pink;
 
-color3f team_get_color(short team_index);
-void player_get_appearance_colors(short team_index, bool use_default, s_player_appearance const *appearance, color3f *colors);
+/* Returns pink if the multiplayer globals tag or the team's entry is missing. */
+color3f team_get_color(short team);
 
-/* Tries the requested name first if nonempty, then random names until one is unique after truncation.
+/* Writes four colors. With use_default the first two are white. Otherwise, if team_index is not NONE,
+   the team color goes first and the player's first color goes second. The last two never change. */
+void player_get_appearance_colors(
+	short team_index, bool use_default, s_player_appearance const *appearance, color3f *colors);
+
+/* Length counts wide characters including the terminator. Tries a nonempty requested name first,
+   then random names. Compares the truncated result with each of the count names, case-sensitive.
    Returns false after 100 collisions or if a random name is needed and the list is unavailable. */
 bool __stdcall player_name_choose_unique(
 	wchar_t *name, long length, const wchar_t *requested, long count, const wchar_t **names);
-
-extern color3f const *g_color_rgb_pink;
 
 #endif

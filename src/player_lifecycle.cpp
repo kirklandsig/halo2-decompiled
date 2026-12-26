@@ -693,24 +693,24 @@ long players_first_active_local_player(void)
 }
 
 /* Kept out of line to match the original's code; local_player_next_inline in globals.h is the inline copy. */
-__declspec(noinline) long players_next_active_local_player(long index);
+__declspec(noinline) long players_next_active_local_player(long user_index);
 
 // Returns the next local user slot with a player, starting at the first for NONE, or NONE after the last.
 // @retail 0x14de10
-long players_next_active_local_player(long index)
+long players_next_active_local_player(long user_index)
 {
 	long result = NONE;
 
-	if (index == NONE)
+	if (user_index == NONE)
 	{
-		index = 0;
+		user_index = 0;
 	}
 	else
 	{
-		index++;
+		user_index++;
 	}
 
-	for (long i = index; i < k_local_player_limit; i++)
+	for (long i = user_index; i < k_local_player_limit; i++)
 	{
 		if (((s_players_globals *)g_local_player_assignments)->players_by_user[i] != NONE)
 		{
@@ -723,9 +723,9 @@ long players_next_active_local_player(long index)
 
 // Returns the full index, with its salt, of the player at a slot of the pool.
 // @retail 0x14de50
-long player_index_from_absolute_index(long index)
+long player_index_from_absolute_index(long slot_index)
 {
-	return data_datum_index(g_player_records, index);
+	return data_datum_index(g_player_records, slot_index);
 }
 
 // Returns the player that controls a unit, or NONE if there is none or the object is not a unit.
@@ -1870,9 +1870,9 @@ void player_predict_spawn_resources(long player_index)
 // Fills in the record of a new or returning player: its identity, machine and settings, and its local user
 // and controller if it plays on this machine. Creation marks the first spawn pending. Rejoining does not.
 // @retail 0x14c090
-void __stdcall player_initialize_from_record(long index, bool initial_spawn, s_session_player const *record)
+void __stdcall player_initialize_from_record(long player_index, bool initial_spawn, s_session_player const *record)
 {
-	s_player_datum *player = (s_player_datum *)player_appearance_slot_get(index);
+	s_player_datum *player = (s_player_datum *)player_appearance_slot_get(player_index);
 	long machine_index = NONE;
 
 	// Resolve the address against the current machines. Departed players have no machine.
@@ -1941,13 +1941,13 @@ void __stdcall player_initialize_from_record(long index, bool initial_spawn, s_s
 	} while (--count);
 
 	// Apply the settings before binding any local controls.
-	player_set_configuration(index, (dword const *)record->name);
+	player_set_configuration(player_index, (dword const *)record->name);
 	if (player->machine_index != NONE &&
 		player->machine_index == ((s_players_globals *)g_local_player_assignments)->local_machine_index)
 	{
-		player_set_local_user(index, record->index);
+		player_set_local_user(player_index, record->index);
 		long controller = record->controller;
-		s_player_datum *current = (s_player_datum *)player_appearance_slot_get(index);
+		s_player_datum *current = (s_player_datum *)player_appearance_slot_get(player_index);
 		long old_controller = current->controller_index;
 		if (old_controller != controller)
 		{
@@ -1960,9 +1960,9 @@ void __stdcall player_initialize_from_record(long index, bool initial_spawn, s_s
 			else
 			{
 				long none_controller = NONE;
-				player_update_controller_binding(index, none_controller);
+				player_update_controller_binding(player_index, none_controller);
 				current->controller_index = controller;
-				((s_players_globals *)g_local_player_assignments)->controller_player_indices[controller] = index;
+				((s_players_globals *)g_local_player_assignments)->controller_player_indices[controller] = player_index;
 				++((s_players_globals *)g_local_player_assignments)->bound_gamepad_count;
 			}
 		}
