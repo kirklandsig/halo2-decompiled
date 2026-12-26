@@ -42,6 +42,27 @@ static void check(int passed, const char *what)
 
 /* ---- the stand-ins for the socket library ---- */
 
+/* the library's error numbers that the stand-ins answer with. The two notices
+   tell of a datagram sent earlier, at any later call of its socket */
+enum
+{
+	NO_ACCESS = 10013,
+	WRONG_ARGUMENT = 10022,
+	NO_MORE_SOCKETS = 10024,
+	WOULD_WAIT = 10035,
+	UNKNOWN_OPTION = 10042,
+	PORT_IN_USE = 10048,
+	NETWORK_DOWN = 10050,
+	NO_WAY_THERE = 10051,
+	NOTICE_PASSED_ON = 10052,		/* it was passed on too often */
+	NOTICE_NOT_DELIVERED = 10054,
+	NO_ROOM = 10055,
+	HOST_DOWN = 10064
+};
+
+#define IPV4 2
+#define NO_SOCKET (~(test_socket)0)
+
 typedef uintptr_t test_socket;
 struct test_piece
 {
@@ -60,6 +81,8 @@ typedef int (__stdcall *control_call)(test_socket s, unsigned long code, void *i
 typedef int (__stdcall *address_call)(test_socket s, const void *address, int length);
 typedef int (__stdcall *own_call)(test_socket s, void *address, int *length);
 typedef int (__stdcall *option_call)(test_socket s, int level, int name, const char *value, int length);
+typedef test_socket (__stdcall *socket_call)(int family, int type, int protocol);
+typedef int (__stdcall *close_call)(test_socket s);
 
 static error_call real_error;
 static send_to_call real_send_to;
@@ -69,6 +92,8 @@ static control_call real_control;
 static address_call real_connect, real_bind;
 static own_call real_own;
 static option_call real_option;
+static socket_call real_socket;
+static close_call real_close;
 
 /* the next calls that fail, and with what; the calls made; and with
    strike set, every third call of any thread gets a notice instead */
@@ -100,7 +125,7 @@ static int notice(void)
 	turn = __atomic_add_fetch(&struck, 1, __ATOMIC_RELAXED);
 	if (turn % 3)
 		return 0;
-	set_error(turn % 2 ? 10054 : 10052);
+	set_error(turn % 2 ? NOTICE_NOT_DELIVERED : NOTICE_PASSED_ON);
 	return 1;
 }
 
@@ -147,11 +172,22 @@ static int __stdcall fake_send(test_socket s, const char *buffer, int length, in
 }
 
 /* the control calls: the two notices asked off, and a PC's adapters */
-#define NOTICE_RESET 0x9800000cu
-#define NOTICE_EXPIRED 0x9800000fu
+#define TELL_NOT_DELIVERED 0x9800000cu
+#define TELL_PASSED_ON 0x9800000fu
 #define INTERFACES 0x4004747fu
-#define UP 0x3 /* up, with a broadcast address */
-#define UP_TUNNEL 0x11 /* up, and one far end in its place */
+
+/* an adapter's flags */
+#define UP 0x3				/* up, with a broadcast address */
+#define UP_TUNNEL 0x11		/* up, and one far end in its place */
+#define LOOPBACK 0x4
+
+/* an entry of the library's list of adapters: the flags, then the adapter's own
+   address, its broadcast address and its mask, each with its family in front */
+#define ENTRY_SIZE 76
+#define ENTRY_OWN 4
+#define ENTRY_BROADCAST 28
+#define ENTRY_MASK 52
+#define ADDRESS_BYTES 4		/* where an address's own bytes are, behind its family and port */
 
 struct adapter
 {
@@ -168,46 +204,43 @@ static int __stdcall fake_control(test_socket s, unsigned long code, void *in, u
 	void *out, unsigned long out_size, unsigned long *returned, void *overlapped, void *routine)
 {
 	set_error(0);
-	if (code == NOTICE_RESET || code == NOTICE_EXPIRED)
+	if (code == TELL_NOT_DELIVERED || code == TELL_PASSED_ON)
 	{
 		unsigned long on = 1;
 		if (in && in_size == 4)
 			memcpy(&on, in, 4);
 		if (!on)
-			asked_off[code == NOTICE_EXPIRED]++;
+			__atomic_add_fetch(&asked_off[code == TELL_PASSED_ON], 1, __ATOMIC_RELAXED);
 		return 0;
 	}
 	if (code == INTERFACES && adapters)
 	{
-		const unsigned short family = 2;
+		const unsigned short family = IPV4;
 		unsigned char *entry = (unsigned char *)out;
 		int i;
-		if (adapter_count < 0 || out_size < (unsigned long)adapter_count * 76)
+		if (adapter_count < 0 || out_size < (unsigned long)adapter_count * ENTRY_SIZE)
 		{
-			set_error(10055);
+			set_error(NO_ROOM);
 			return -1;
 		}
-		memset(out, 0, (size_t)adapter_count * 76);
-		for (i = 0; i < adapter_count; i++, entry += 76)
+		memset(out, 0, (size_t)adapter_count * ENTRY_SIZE);
+		for (i = 0; i < adapter_count; i++, entry += ENTRY_SIZE)
 		{
 			memcpy(entry, &adapters[i].flags, 4);
-			memcpy(entry + 4, &family, 2);
-			memcpy(entry + 8, adapters[i].own, 4);
-			memcpy(entry + 28, &family, 2);
-			memset(entry + 32, 0xff, 4);
-			memcpy(entry + 52, &family, 2);
-			memcpy(entry + 56, adapters[i].mask, 4);
+			memcpy(entry + ENTRY_OWN, &family, 2);
+			memcpy(entry + ENTRY_OWN + ADDRESS_BYTES, adapters[i].own, 4);
+			memcpy(entry + ENTRY_BROADCAST, &family, 2);
+			memset(entry + ENTRY_BROADCAST + ADDRESS_BYTES, 0xff, 4);
+			memcpy(entry + ENTRY_MASK, &family, 2);
+			memcpy(entry + ENTRY_MASK + ADDRESS_BYTES, adapters[i].mask, 4);
 		}
-		*returned = (unsigned long)adapter_count * 76;
+		*returned = (unsigned long)adapter_count * ENTRY_SIZE;
 		return 0;
 	}
 	return real_control(s, code, in, in_size, out, out_size, returned, overlapped, routine);
 }
 
-typedef test_socket (__stdcall *socket_call)(int family, int type, int protocol);
-static socket_call real_socket;
-typedef int (__stdcall *close_call)(test_socket s);
-static close_call real_close;
+/* how many sockets the system still gives, and how many are open */
 static int sockets_left, sockets_open;
 
 static test_socket __stdcall fake_socket(int family, int type, int protocol)
@@ -216,11 +249,11 @@ static test_socket __stdcall fake_socket(int family, int type, int protocol)
 	if (sockets_left-- > 0)
 	{
 		test_socket s = real_socket(family, type, protocol);
-		sockets_open += s != ~(test_socket)0;
+		sockets_open += s != NO_SOCKET;
 		return s;
 	}
-	set_error(10024); /* no more sockets */
-	return ~(test_socket)0;
+	set_error(NO_MORE_SOCKETS);
+	return NO_SOCKET;
 }
 
 static int __stdcall fake_close(test_socket s)
@@ -239,44 +272,48 @@ static int __stdcall fake_connect(test_socket s, const void *address, int length
 {
 	(void)s;
 	(void)length;
-	memcpy(asked, (const char *)address + 4, 4);
+	memcpy(asked, (const char *)address + ADDRESS_BYTES, 4);
 	set_error(0);
 	if (way_out)
 		return 0;
-	set_error(10051);
+	set_error(NO_WAY_THERE);
 	return -1;
 }
 
 static int __stdcall fake_own(test_socket s, void *address, int *length)
 {
-	const unsigned short family = 2;
+	const unsigned short family = IPV4;
 	(void)s;
 	set_error(0);
 	memset(address, 0, 16);
 	memcpy(address, &family, 2);
-	memcpy((char *)address + 4, member_way && !memcmp(asked, member, 4) ? member_way : way_out, 4);
+	memcpy((char *)address + ADDRESS_BYTES, member_way && !memcmp(asked, member, 4) ? member_way : way_out, 4);
 	*length = 16;
 	return 0;
 }
 
 /* Windows's rule for one port: a second socket may have it unless the
    first, or the second, asked for it alone (Wine's sockets are its host's
-   and never share a port this way) */
-#define ALONE (~0x0004)
+   and never share a port this way). known: the sockets that asked for a port,
+   or how to have it, while fake_option and fake_bind stand in; they do so in
+   test_one_port alone, which opens five on one thread */
+#define SOCKET_LEVEL 0xffff
+#define SHARED 0x0004
+#define ALONE (~SHARED)
 static struct
 {
 	test_socket s;
 	int alone, bound;
 	unsigned char port[2];
 } known[16];
-static int known_count, alone_refused;
+static int known_count, alone_refused;		/* alone_refused: the system does not know ALONE */
 
 static int place_of(test_socket s)
 {
 	int i;
 	for (i = 0; i < known_count && known[i].s != s; i++)
 		;
-	if (i == known_count && known_count < 16)
+	if (i == known_count)
 	{
 		memset(&known[i], 0, sizeof(known[i]));
 		known[known_count++].s = s;
@@ -287,21 +324,21 @@ static int place_of(test_socket s)
 static int __stdcall fake_option(test_socket s, int level, int name, const char *value, int length)
 {
 	set_error(0);
-	if (level == 0xffff && name == ALONE && length == 4)
+	if (level == SOCKET_LEVEL && name == ALONE && length == 4)
 	{
 		int on;
 		memcpy(&on, value, 4);
 		if (alone_refused)
 		{
-			set_error(10042); /* the library does not know the option */
+			set_error(UNKNOWN_OPTION);
 			return -1;
 		}
 		known[place_of(s)].alone = on != 0;
 		return 0;
 	}
-	if (level == 0xffff && name == 0x0004 && known[place_of(s)].alone)
+	if (level == SOCKET_LEVEL && name == SHARED && known[place_of(s)].alone)
 	{
-		set_error(10022); /* the two exclude each other */
+		set_error(WRONG_ARGUMENT); /* the two exclude each other */
 		return -1;
 	}
 	return real_option(s, level, name, value, length);
@@ -319,7 +356,7 @@ static int __stdcall fake_bind(test_socket s, const void *address, int length)
 			continue;
 		if (known[i].alone || known[at].alone)
 		{
-			set_error(known[i].alone && !known[at].alone ? 10013 : 10048);
+			set_error(known[i].alone && !known[at].alone ? NO_ACCESS : PORT_IN_USE);
 			return -1;
 		}
 	}
@@ -335,6 +372,8 @@ static void stand_in(const char *name, void *call, void *was)
 
 /* ---- the sockets ---- */
 
+/* a datagram socket on a free port of the loopback interface, and its address;
+   -1 when 200 ports in a row are taken */
 static int bound_socket(struct port_net_address *address)
 {
 	static unsigned int turn;
@@ -355,6 +394,7 @@ static int bound_socket(struct port_net_address *address)
 			return s;
 		}
 	}
+	port_net_close(s);
 	return -1;
 }
 
@@ -411,7 +451,7 @@ static int arrives(const struct pair *pair, const char *text)
 /* a failure that says to try again later, in this host's number for it */
 static int would_wait(int result)
 {
-	return result == -1 && port_net_last_reason() == PORT_NET_ERROR_WOULD_BLOCK && port_net_last_detail() == 10035;
+	return result == -1 && port_net_last_reason() == PORT_NET_ERROR_WOULD_BLOCK && port_net_last_detail() == WOULD_WAIT;
 }
 
 /* a notice in place of a send's own answer */
@@ -420,7 +460,7 @@ static void test_notices_at_a_send(const struct pair *pair)
 	int i, result;
 	for (i = 0; i < 2; i++)
 	{
-		fail_with = i ? 10052 : 10054;
+		fail_with = i ? NOTICE_PASSED_ON : NOTICE_NOT_DELIVERED;
 		fail_sends = 3;
 		sends = 0;
 		result = send_there(pair, "still sent");
@@ -428,7 +468,7 @@ static void test_notices_at_a_send(const struct pair *pair)
 			: "a send that got the notice of a datagram not delivered is made again");
 		check(arrives(pair, "still sent"), "and its datagram arrives, once");
 	}
-	fail_with = 10054;
+	fail_with = NOTICE_NOT_DELIVERED;
 	fail_sends = 1000000;
 	sends = 0;
 	check(would_wait(send_there(pair, "never")) && sends > 1 && sends < 200,
@@ -439,7 +479,7 @@ static void test_notices_at_a_send(const struct pair *pair)
 static void test_notices_at_a_read(const struct pair *pair)
 {
 	int i;
-	fail_with = 10052;
+	fail_with = NOTICE_PASSED_ON;
 	send_there(pair, "after notices");
 	fail_reads = 3;
 	reads = 0;
@@ -448,7 +488,7 @@ static void test_notices_at_a_read(const struct pair *pair)
 	{
 		/* anyone can cause them, so a flood of them is no failure of the
 		   socket, whose own datagram is still there after it */
-		fail_with = i ? 10052 : 10054;
+		fail_with = i ? NOTICE_PASSED_ON : NOTICE_NOT_DELIVERED;
 		send_there(pair, "after a flood");
 		pause_ms(20);
 		fail_reads = 1000000;
@@ -475,12 +515,12 @@ static void test_failures_of_a_send(const struct pair *pair, int stream)
 		int detail, reason;
 		const char *what;
 	} rows[] = {
-		{ 10055, PORT_NET_ERROR_WOULD_BLOCK, "no room for a datagram now: a send that would wait" },
-		{ 10035, PORT_NET_ERROR_WOULD_BLOCK, "a send that would wait" },
-		{ 10050, PORT_NET_ERROR_UNREACHABLE, "the network adapter off (a cable, a sleep): no route" },
-		{ 10064, PORT_NET_ERROR_UNREACHABLE, "the far host known to be down: no route" },
-		{ 10051, PORT_NET_ERROR_UNREACHABLE, "no way to the far network: no route" },
-		{ 10013, PORT_NET_ERROR_OTHER, "a send a firewall refuses: another failure" },
+		{ NO_ROOM, PORT_NET_ERROR_WOULD_BLOCK, "no room for a datagram now: a send that would wait" },
+		{ WOULD_WAIT, PORT_NET_ERROR_WOULD_BLOCK, "a send that would wait" },
+		{ NETWORK_DOWN, PORT_NET_ERROR_UNREACHABLE, "the network adapter off (a cable, a sleep): no route" },
+		{ HOST_DOWN, PORT_NET_ERROR_UNREACHABLE, "the far host known to be down: no route" },
+		{ NO_WAY_THERE, PORT_NET_ERROR_UNREACHABLE, "no way to the far network: no route" },
+		{ NO_ACCESS, PORT_NET_ERROR_OTHER, "a send a firewall refuses: another failure" },
 	};
 	int i, result;
 	for (i = 0; i < (int)(sizeof(rows) / sizeof(rows[0])); i++)
@@ -494,7 +534,7 @@ static void test_failures_of_a_send(const struct pair *pair, int stream)
 		fail_sends = 0;
 	}
 	stand_in("send", (void *)fake_send, &real_send);
-	fail_with = 10055;
+	fail_with = NO_ROOM;
 	result = port_net_send(stream, "x", 1);
 	check(result == -1 && port_net_last_reason() == PORT_NET_ERROR_WOULD_BLOCK, "no room on a stream: a send that would wait");
 	stand_in("send", (void *)real_send, NULL);
@@ -540,9 +580,9 @@ static void test_many_sockets(void)
 	sockets_open = 0;
 	while (count < 400 && (many[count] = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM)) >= 0)
 		count++;
-	check(count == 256 && port_net_last_reason() == PORT_NET_ERROR_OTHER && port_net_last_detail() == 10024,
+	check(count == 256 && port_net_last_reason() == PORT_NET_ERROR_OTHER && port_net_last_detail() == NO_MORE_SOCKETS,
 		"256 sockets at once, and one more is refused as by a system that has no more");
-	check(sockets_open == count, "and closed again");
+	check(sockets_open == count, "and that one is closed again");
 	last = count ? many[count - 1] : -1;
 	check(!port_net_host_is_nonblocking(last) && !port_net_set_nonblocking(last, 1) && port_net_host_is_nonblocking(last),
 		"the last one's way is known, and can be changed");
@@ -602,8 +642,8 @@ static void test_threads(void)
 	int i, wrong = 0, started = 0;
 	strike = 1;
 	struck = 0;
-	for (i = 0; i < THREADS; i++)
-		started += !pthread_create(&threads[i], NULL, talk, (void *)(intptr_t)i);
+	while (started < THREADS && !pthread_create(&threads[started], NULL, talk, (void *)(intptr_t)started))
+		started++;
 	for (i = 0; i < started; i++)
 		pthread_join(threads[i], NULL);
 	strike = 0;
@@ -621,6 +661,7 @@ static void test_one_port(void)
 	char text[120];
 	int a, b, c, d;
 	stand_in("bind", (void *)fake_bind, &real_bind);
+	stand_in("setsockopt", (void *)fake_option, &real_option);
 	memset(&address, 0, sizeof(address));
 	address.family = PORT_NET_FAMILY_IPV4;
 	address.port[0] = 0x12;
@@ -630,9 +671,9 @@ static void test_one_port(void)
 	check(!port_net_bind(a, &address), "a port nobody has is bound");
 	check(port_net_bind(b, &address) == -1 && port_net_last_reason() == PORT_NET_ERROR_OTHER,
 		"a second program on the same port is refused, not given a share of its datagrams");
-	port_net_host_error_text(10048, text, sizeof(text));
+	port_net_host_error_text(PORT_IN_USE, text, sizeof(text));
 	check(strstr(text, "in use") != NULL, "in words: the address is in use");
-	port_net_host_error_text(10013, text, sizeof(text));
+	port_net_host_error_text(NO_ACCESS, text, sizeof(text));
 	check(strstr(text, "another program") != NULL && strstr(text, "10013") != NULL,
 		"and for a port another program has to itself, or the system keeps");
 	/* a port the game asks to share stays shared */
@@ -652,6 +693,7 @@ static void test_one_port(void)
 	check(!port_net_bind(b, &address), "a system that refuses the request still binds the port");
 	alone_refused = 0;
 	stand_in("bind", (void *)real_bind, NULL);
+	stand_in("setsockopt", (void *)real_option, NULL);
 	port_net_close(a);
 	port_net_close(b);
 	port_net_close(c);
@@ -663,7 +705,7 @@ static const struct adapter pc[] = {
 	{ UP, { 169, 254, 7, 9 }, { 255, 255, 0, 0 } },      /* a cable with nothing at its other end */
 	{ UP, { 172, 20, 16, 1 }, { 255, 255, 240, 0 } },    /* a virtual machine's network */
 	{ UP, { 192, 168, 1, 50 }, { 255, 255, 255, 0 } },   /* the player's */
-	{ UP | 0x4, { 127, 0, 0, 1 }, { 255, 0, 0, 0 } },
+	{ UP | LOOPBACK, { 127, 0, 0, 1 }, { 255, 0, 0, 0 } },
 };
 static const unsigned char player[4] = { 192, 168, 1, 50 }, tunnel[4] = { 10, 8, 0, 2 };
 
@@ -679,7 +721,7 @@ static void test_choice_of_address(void)
 {
 	static const struct adapter off[] = {
 		{ 0, { 192, 168, 1, 50 }, { 255, 255, 255, 0 } },
-		{ UP | 0x4, { 127, 0, 0, 1 }, { 255, 0, 0, 0 } },
+		{ UP | LOOPBACK, { 127, 0, 0, 1 }, { 255, 0, 0, 0 } },
 	};
 	static const unsigned char everybody[4] = { 192, 168, 1, 255 }, loopback[4] = { 127, 0, 0, 1 };
 	struct port_net_card cards[PORT_NET_CARDS_MAX];
@@ -767,19 +809,22 @@ static void test_adapters(void)
 #define SPOKEN "windows-test-spoken.wav"
 #define HEARD "windows-test-heard.raw"
 
-/* a sound file of a steady 1000, after 44 bytes the stand-in passes over */
-static void write_spoken(void)
+/* a sound file of a steady 1000, after 44 bytes the stand-in passes over:
+   whether it could be made */
+static int write_spoken(void)
 {
 	static const unsigned char header[44];
 	short samples[BLOCK];
 	int i;
 	FILE *file = fopen(SPOKEN, "wb");
+	if (!file)
+		return 0;
 	for (i = 0; i < BLOCK; i++)
 		samples[i] = 1000;
 	fwrite(header, 1, sizeof(header), file);
 	for (i = 0; i < 500; i++)
 		fwrite(samples, 1, sizeof(samples), file);
-	fclose(file);
+	return !fclose(file);
 }
 
 /* the blocks read until one is as wanted (1000 from the device, or not);
@@ -849,7 +894,11 @@ static void test_headset(void)
 	struct port_voice_device *device;
 	unsigned int start;
 	int took;
-	write_spoken();
+	if (!write_spoken())
+	{
+		check(0, "the sound file the microphone speaks can be written: " SPOKEN);
+		return;
+	}
 	_putenv("PORT_TEST_SERVER_SPOKEN=" SPOKEN);
 	_putenv("PORT_TEST_SERVER_HEARD=" HEARD);
 
@@ -930,8 +979,9 @@ static void test_headset_threads(void)
 	pthread_t threads[2];
 	int i, started = 0;
 	_putenv("PORT_TEST_WAVE_GONE=");
-	for (i = 0; i < 2; i++)
-		started += !pthread_create(&threads[i], NULL, headset_thread, i ? (void *)&ending : NULL);
+	/* the earpiece's first, then the microphone's, which any argument stands for */
+	while (started < 2 && !pthread_create(&threads[started], NULL, headset_thread, started ? (void *)&ending : NULL))
+		started++;
 	for (i = 0; i < (int)(sizeof(gone) / sizeof(gone[0])); i++)
 	{
 		char setting[64];
@@ -956,7 +1006,6 @@ int main(void)
 	stand_in("WSASendTo", (void *)fake_send_to, &real_send_to);
 	stand_in("WSARecvFrom", (void *)fake_receive_from, &real_receive_from);
 	stand_in("WSAIoctl", (void *)fake_control, &real_control);
-	stand_in("setsockopt", (void *)fake_option, &real_option);
 	test_sockets();
 	test_many_sockets();
 	test_threads();

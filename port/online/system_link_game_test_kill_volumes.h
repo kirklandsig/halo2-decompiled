@@ -1,36 +1,36 @@
-/* port: the system link game test: the places that kill: beside which
-   vehicles they are, and a vehicle moved to the edge of one. */
+/* port: the system link game test: the kill volumes near the vehicles. The place
+   survey says which of the places that the host may give a player lie in one,
+   and PORT_TEST_KILL_EDGE moves a vehicle to the edge of one, so that the rules
+   for places have something to refuse. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_KILL_VOLUMES_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_KILL_VOLUMES_H
 
-/* ---- the place survey: which of the places the host may
-   give stand in a kill volume, for every vehicle as it stands when the
-   seat tries begin (all the vehicles) or when the fire lists them (the
-   ones its shooters take a seat in). Most maps have no such place, so
-   the survey says on which map and beside which vehicle the rule for
-   kill volumes can be tested. The host, once a game; it puts nobody. Beside a
-   vehicle: the BESIDE_PLACE_COUNT places of the table, on the ground as
-   put_beside_vehicle finds it. In front of one: every way out the fire
-   tries (FIRE_DISTANCES distances, eight headings, three shifts) that
-   has the ground under it, with front_place's places for the players
-   the fire puts there ---- */
+/* ---- the place survey ----
+   Most maps have no kill volume near a vehicle. The survey says where there is
+   one, and so on which map and beside which vehicle the rule for kill volumes can
+   be tested. The host makes it once a game, as the first seats are asked for: of
+   all vehicles, or in the vehicle fire of the armed ones. It puts nobody. It
+   looks at the places beside a vehicle (put_beside_vehicle's table) and at the
+   ways out in front of it that have ground (find_way_out's) */
 static bool places_surveyed;
-static long survey_beside;	/* places beside a vehicle in a kill volume, in the game's survey */
-static long survey_front;	/* ways in front of a vehicle with a place in one */
 
-bool trigger_volume_get_matrix(long trigger_volume_index, transform4x3f *matrix);
+/* how long a trigger volume's box is along each of its axes. (The scenario keeps
+   0x44 bytes of each volume; s_trigger_volume in trigger_volumes.cpp has them) */
+static const real *trigger_volume_extents(long volume)
+{
+	return (const real *)(g_scenario->trigger_volumes + volume * 0x44 + 0x30);
+}
 
-/* how far a point is from a trigger volume's box (0 inside it), measured
-   in the box's own space as trigger_volume_contains_point brings a point into
-   it (the box runs from its matrix's position along its forward, left and up
-   for the volume's extents, at 0x30 of its 0x44 bytes); and the box's centre.
-   -1 when the volume has no place now (the object it names is gone) */
+/* how far a point is from a trigger volume's box, 0 inside it, and the box's
+   centre; -1 when the volume has no place now, since the object it names is gone.
+   The box runs from its matrix's position along the matrix's forward, left and
+   up */
 static real volume_distance(long volume, const real *point, real *centre)
 {
 	transform4x3f matrix;
 	if (!g_scenario || !trigger_volume_get_matrix(volume, &matrix) || matrix.scale == 0.0f)
 		return -1.0f;
-	const real *extents = (const real *)(*(byte **)((byte *)g_scenario + 0x10c) + volume * 0x44 + 0x30);
+	const real *extents = trigger_volume_extents(volume);
 	real x = point[0] - matrix.position.x, y = point[1] - matrix.position.y, z = point[2] - matrix.position.z;
 	real local[3] =
 	{
@@ -44,14 +44,15 @@ static real volume_distance(long volume, const real *point, real *centre)
 		real over = local[axis] < 0.0f ? -local[axis] : local[axis] > extents[axis] ? local[axis] - extents[axis] : 0.0f;
 		outside += over * over;
 	}
+	/* half way along all three axes */
 	centre[0] = matrix.position.x + matrix.scale * 0.5f * (matrix.forward.i * extents[0] + matrix.left.i * extents[1] + matrix.up.i * extents[2]);
 	centre[1] = matrix.position.y + matrix.scale * 0.5f * (matrix.forward.j * extents[0] + matrix.left.j * extents[1] + matrix.up.j * extents[2]);
 	centre[2] = matrix.position.z + matrix.scale * 0.5f * (matrix.forward.k * extents[0] + matrix.left.k * extents[1] + matrix.up.k * extents[2]);
 	return matrix.scale * (real)sqrt((double)outside);
 }
 
-/* the map's kill volumes (the list kill_volume_at reads), each with how
-   far the nearest of the surveyed vehicles' origins is from its box */
+/* says of each kill volume that is on where it is, and how far the nearest of
+   the vehicles is from it */
 static void survey_kill_volumes(const long *vehicles, long vehicle_count)
 {
 	if (!g_scenario || !g_kill_volume_globals)
@@ -59,14 +60,12 @@ static void survey_kill_volumes(const long *vehicles, long vehicle_count)
 		printf("%sthe place survey: no scenario or no kill volume bits\n", who);
 		return;
 	}
-	byte *scenario = (byte *)g_scenario;
-	long count = *(long *)(scenario + 0x230);
-	short *volumes = *(short **)(scenario + 0x234);
-	long trigger_volumes = *(long *)(scenario + 0x108), on = 0;
-	for (long index = 0; volumes && index < count && index < 256; index++)
+	s_kill_volume_list list = kill_volume_list();
+	long on = 0;
+	for (long index = 0; list.volumes && index < list.count && index < KILL_VOLUMES_MOST; index++)
 	{
-		short volume = volumes[index];
-		if ((g_kill_volume_globals->bits[index >> 5] & (1u << (index & 31))) || volume < 0 || volume >= trigger_volumes)
+		short volume = list.volumes[index];
+		if (!kill_volume_is_on(&list, index))
 			continue;
 		on++;
 		real centre[3] = {0.0f, 0.0f, 0.0f}, nearest = -1.0f;
@@ -83,7 +82,7 @@ static void survey_kill_volumes(const long *vehicles, long vehicle_count)
 				nearest_vehicle = vehicles[v];
 			}
 		}
-		const real *extents = (const real *)(*(byte **)(scenario + 0x10c) + volume * 0x44 + 0x30);
+		const real *extents = trigger_volume_extents(volume);
 		if (nearest < 0.0f)
 			printf("%sthe place survey: kill volume %ld (trigger volume %d) has no place now\n", who, index, volume);
 		else
@@ -91,29 +90,30 @@ static void survey_kill_volumes(const long *vehicles, long vehicle_count)
 				who, index, volume, centre[0], centre[1], centre[2], extents[0], extents[1], extents[2],
 				(unsigned long)nearest_vehicle, nearest);
 	}
-	printf("%sthe place survey: %ld kill volumes in the scenario's list, %ld of them on\n", who, count, on);
+	printf("%sthe place survey: %ld kill volumes in the scenario's list, %ld of them on\n", who, list.count, on);
 }
 
+/* the survey of all vehicles, or of the armed ones; others: how many players the
+   fire puts in front of one */
 static void survey_places(bool armed, long others)
 {
-	static const int turns[8] = {0, 1, -1, 2, -2, 3, -3, 4};
-	static const real shifts[3] = {0.0f, FIRE_APART, -FIRE_APART};
 	long vehicles[MAXIMUM_VEHICLES];
 	long count = find_vehicles(vehicles, armed);
 	if (!count)
 		return;
 	places_surveyed = true;
-	survey_beside = survey_front = 0;
-	long ways_with_ground = 0;
+	long beside_in_all = 0, front_in_all = 0, ways_in_all = 0;
 	for (long v = 0; v < count; v++)
 	{
-		byte *object = object_data(vehicles[v]);
+		const s_unit_record *object = unit_data(vehicles[v]);
 		if (!object)
 			continue;
 		point3f centre;
 		object_get_world_position(vehicles[v], &centre);
-		const real *vehicle_forward = (const real *)(object + 0x70);
-		char list[BESIDE_PLACE_COUNT * 4 + 1];
+		const real *vehicle_forward = &object->forward.i;
+
+		/* beside it: which places of the table lie in a kill volume */
+		char list[BESIDE_PLACE_COUNT * 4 + 1];	/* " 23" and the like for each */
 		long beside = 0, beside_volume = NONE;
 		list[0] = 0;
 		for (long n = 0; n < BESIDE_PLACE_COUNT; n++)
@@ -128,24 +128,27 @@ static void survey_places(bool armed, long others)
 				beside_volume = volume;
 			beside++;
 		}
+
+		/* in front of it: of the ways that have ground, how many have a place
+		   that lies in one */
 		double heading = atan2((double)vehicle_forward[1], (double)vehicle_forward[0]);
 		long ways = 0, front = 0, front_volume = NONE;
 		real first_front[3] = {0.0f, 0.0f, 0.0f};
 		for (int a = 0; a < FIRE_DISTANCES; a++)
-			for (int d = 0; d < 8; d++)
+			for (int d = 0; d < WAY_TURNS; d++)
 			{
-				double angle = heading + (double)turns[d] * 0.7853982;
+				double angle = heading + (double)way_turns[d] * EIGHTH_TURN;
 				real x = (real)cos(angle), y = (real)sin(angle);
-				for (int m = 0; m < 3; m++)
+				for (int m = 0; m < WAY_SHIFTS; m++)
 				{
-					real z = 0.0f;
-					if (!ground_at(centre.x + x * FIRE_AHEAD[a] - y * shifts[m], centre.y + y * FIRE_AHEAD[a] + x * shifts[m], centre.z, &z))
+					real z = 0.0f, shift = way_shifts[m];
+					if (!ground_at(centre.x + x * FIRE_AHEAD[a] - y * shift, centre.y + y * FIRE_AHEAD[a] + x * shift, centre.z, &z))
 						continue;
 					ways++;
 					for (long t = 0; t < others; t++)
 					{
 						real place[3];
-						front_place(&centre, x, y, FIRE_AHEAD[a], shifts[m], t, others, z, place);
+						front_place(&centre, x, y, FIRE_AHEAD[a], shift, t, others, z, place);
 						long volume = kill_volume_at(place);
 						if (volume == NONE)
 							continue;
@@ -159,12 +162,14 @@ static void survey_places(bool armed, long others)
 					}
 				}
 			}
-		survey_beside += beside;
-		survey_front += front;
-		ways_with_ground += ways;
-		long gunner_seats = 0, seats = vehicle_seats(object, &gunner_seats);
+		beside_in_all += beside;
+		front_in_all += front;
+		ways_in_all += ways;
+
+		/* the vehicle's line */
+		long gunner_seats = 0, seats = vehicle_seats((const byte *)object, &gunner_seats);
 		printf("%sthe place survey: vehicle 0x%lx (%ld seats, %ld of them a gunner's) at (%.3f %.3f %.3f), its up %.2f: %ld of %d places beside it in a kill volume%s%s",
-			who, (unsigned long)vehicles[v], seats, gunner_seats, centre.x, centre.y, centre.z, ((const real *)(object + 0x7c))[2],
+			who, (unsigned long)vehicles[v], seats, gunner_seats, centre.x, centre.y, centre.z, object->up.k,
 			beside, (int)BESIDE_PLACE_COUNT,
 			beside ? " (the table's" : "", list);
 		if (beside)
@@ -177,41 +182,36 @@ static void survey_places(bool armed, long others)
 		printf("\n");
 	}
 	printf("%sthe place survey of %ld %svehicles: %ld places beside them and %ld of %ld ways in front of them in a kill volume\n",
-		who, count, armed ? "armed " : "", survey_beside, survey_front, ways_with_ground);
+		who, count, armed ? "armed " : "", beside_in_all, front_in_all, ways_in_all);
 	survey_kill_volumes(vehicles, count);
 }
 
-/* ---- the kill volume edge (PORT_TEST_KILL_EDGE 1, with the
-   fire, PORT_TEST_ACTIONS 4). Where the maps' vehicles stand, no place beside
-   or in front of one is in a kill volume, so in a plain run the place rules
-   never have to refuse one for that. With this switch the host moves the fire's
-   first vehicle (the first armed one, which the first cycle's shooter is put
-   beside) once, at game time KILL_EDGE_TICKS, onto the ground just outside a
-   kill volume, its left towards the volume's box, so that the shooter's first
-   places beside it (on its left, 0.9 and 1.3 away) and the others' places on
-   the forward way's left stand in the volume, and the rules must pass them
-   over. The spot: along each upright side of each kill volume's box (every
-   KILL_EDGE_STEP, at heights from its top down to its bottom), the nearest to
-   the vehicle (a metre up or down counting as KILL_EDGE_CLIMB along the level,
-   so that a spot at the vehicle's own height comes first and one on a roof
-   last) that is KILL_EDGE_OUT[] outside the side, has ground under it no more
-   than KILL_EDGE_DROP below the ground under the vehicle (the box under a whole
-   map has its spots at the foot of the cliffs), stands in no kill volume
-   itself, has level ground under the vehicle (1.5 ahead and behind along the
-   side and 1.2 to its right, within KILL_EDGE_LEVEL of the spot's height and in
-   no kill volume: from a slope the vehicle would slide into the volume), and
-   puts the first place of the table (on its left, 0.9 away) in this volume.
-   When no spot keeps all that, nothing is moved and the check below is not
-   made. The game's own call moves it (0xb75a0, as the seat tries move a unit);
-   its height above the ground is kept */
-#define KILL_EDGE_TICKS 150
+/* ---- the kill volume edge (PORT_TEST_KILL_EDGE 1, with the vehicle fire) ----
+   Where the maps' vehicles stand, no place beside or in front of one lies in a
+   kill volume, so a plain run never asks the place rules to refuse one for that.
+   With this switch the host moves a vehicle, before the first cycle, to the
+   ground just outside a kill volume, its left towards it. The vehicle is the
+   first armed one, beside which the first shooter is put. Then the first places
+   on its left and some in front of it lie in the volume, and the rules must pass
+   them over (check_host_fire).
+
+   The spots looked at are along each upright side of each kill volume's box, one
+   every KILL_EDGE_STEP, at heights from the box's top to its bottom, and
+   KILL_EDGE_OUT outside it. Of these the vehicle goes to the nearest one that
+   - has ground, no more than KILL_EDGE_DROP below the vehicle's own (the box
+     under a whole map has its spots at the foot of the cliffs);
+   - is in no kill volume, and is level: from a slope the vehicle would slide
+     into the volume (kill_edge_is_level);
+   - has the first place on the vehicle's left in this volume.
+   With no such spot nothing is moved, and nothing is checked */
+#define KILL_EDGE_TICKS 150		/* the game time from which the vehicle may be moved */
 #define KILL_EDGE_STEP 2.0f
-#define KILL_EDGE_CLIMB 4.0f
-#define KILL_EDGE_LEVEL 0.3f
+#define KILL_EDGE_CLIMB 4.0f	/* a unit up or down counts as so many along: a spot at the vehicle's height comes first, one on a roof last */
+#define KILL_EDGE_LEVEL 0.3f	/* the ground around a level spot is this near its height */
 #define KILL_EDGE_DROP 8.0f
 static const real KILL_EDGE_OUT[] = {0.6f, 0.5f, 0.7f};
-static bool kill_edge_done;
-static long kill_edge_vehicle = NONE;	/* the vehicle moved, in this game */
+static bool kill_edge_done;		/* it has been tried in this game */
+static long kill_edge_vehicle = NONE;	/* the vehicle that was moved */
 
 /* the nearest spot found so far */
 struct s_kill_edge
@@ -225,10 +225,12 @@ struct s_kill_edge
 	long spots;	/* how many were the nearest when they were found */
 };
 
-/* whether a vehicle stands level on a spot, its left side towards the box */
+/* whether a vehicle stands level on a spot, its left side towards the box: the
+   ground ahead of it, behind it and on its right is as high, and outside the
+   kill volumes */
 static bool kill_edge_is_level(const real *spot, const real *out)
 {
-	static const real feet[3][2] = {{0.0f, 1.5f}, {0.0f, -1.5f}, {1.2f, 0.0f}};	/* (out, along) */
+	static const real feet[3][2] = {{0.0f, 1.5f}, {0.0f, -1.5f}, {1.2f, 0.0f}};	/* how far out from the box, and along it */
 	for (int f = 0; f < 3; f++)
 	{
 		real foot[3] =
@@ -244,9 +246,9 @@ static bool kill_edge_is_level(const real *spot, const real *out)
 	return true;
 }
 
-/* tries the spots outside one point of a box's side for a vehicle at origin,
-   whose origin is height above the ground: true when one of them is nearer
-   than the best so far, and is that now */
+/* tries the spots outside one point of a box's side (edge; out: away from the
+   box) for a vehicle at origin, whose origin is height above the ground: true
+   when one of them is nearer than the best so far, and is that now */
 static bool kill_edge_try(s_kill_edge *best, const real *edge, const real *out, long index, long volume, const point3f *origin, real height)
 {
 	for (unsigned int k = 0; k < sizeof(KILL_EDGE_OUT) / sizeof(KILL_EDGE_OUT[0]); k++)
@@ -258,6 +260,7 @@ static bool kill_edge_try(s_kill_edge *best, const real *edge, const real *out, 
 		real move = (real)sqrt((double)(dx * dx + dy * dy)) + KILL_EDGE_CLIMB * (dz < 0.0f ? -dz : dz);
 		if ((best->move >= 0.0f && move >= best->move) || kill_volume_at(spot) != NONE || !kill_edge_is_level(spot, out))
 			continue;
+		/* the first place beside the vehicle: 0.9 to its left (BESIDE_PLACES) */
 		real first[3] = {spot[0] - out[0] * 0.9f, spot[1] - out[1] * 0.9f, spot[2]};
 		if (!ground_at(first[0], first[1], spot[2] + height, &first[2]))
 			first[2] = spot[2] + height;
@@ -276,14 +279,14 @@ static bool kill_edge_try(s_kill_edge *best, const real *edge, const real *out, 
 	return false;
 }
 
-/* looks along one upright side of a kill volume's box: the one across axis a
-   (0 the matrix's forward, 1 its left), at 0 or at the box's extent. False
-   for a side that lies flat */
-static bool kill_edge_side(s_kill_edge *best, const transform4x3f *matrix, const real *extents, int a, bool far_side,
+/* looks along one upright side of a kill volume's box: the one across an axis
+   (0 the matrix's forward, 1 its left), at the box's start or at its far end.
+   False for a side that lies flat */
+static bool kill_edge_side(s_kill_edge *best, const transform4x3f *matrix, const real *extents, int axis, bool far_side,
 	long index, long volume, const point3f *origin, real height)
 {
-	const vector3f *across = a ? &matrix->left : &matrix->forward;
-	int b = 1 - a;
+	const vector3f *across = axis ? &matrix->left : &matrix->forward;
+	int other_axis = 1 - axis;
 	real sign = far_side ? 1.0f : -1.0f;
 	real out[2] = {sign * across->i, sign * across->j};
 	real length = (real)sqrt((double)(out[0] * out[0] + out[1] * out[1]));
@@ -291,15 +294,15 @@ static bool kill_edge_side(s_kill_edge *best, const transform4x3f *matrix, const
 		return false;
 	out[0] /= length;
 	out[1] /= length;
-	long steps = (long)(extents[b] / KILL_EDGE_STEP);
+	long steps = (long)(extents[other_axis] / KILL_EDGE_STEP);
 	for (long n = 0; n <= steps && n < 512; n++)
 	{
-		real along = steps ? extents[b] * (real)n / (real)steps : extents[b] * 0.5f;
+		real along = steps ? extents[other_axis] * (real)n / (real)steps : extents[other_axis] * 0.5f;
 		for (real up = extents[2]; up > -4.0f; up -= 4.0f)
 		{
 			real local[3];
-			local[a] = far_side ? extents[a] : 0.0f;
-			local[b] = along;
+			local[axis] = far_side ? extents[axis] : 0.0f;
+			local[other_axis] = along;
 			local[2] = up < 0.0f ? 0.0f : up;
 			real edge[3] =
 			{
@@ -314,8 +317,8 @@ static bool kill_edge_side(s_kill_edge *best, const transform4x3f *matrix, const
 	return true;
 }
 
-/* the vehicle to the spot, its left (the forward turned a quarter to the
-   left) towards the box */
+/* moves the vehicle to the spot, its left towards the box and as high above the
+   ground as it was; sides: how many sides were looked along */
 static void kill_edge_put(long vehicle, const s_kill_edge *edge, const point3f *origin, real height, long sides)
 {
 	point3f place;
@@ -334,9 +337,12 @@ static void kill_edge_put(long vehicle, const s_kill_edge *edge, const point3f *
 		edge->volume, g_game_time_globals ? g_game_time_globals->game_time : -1L, sides, edge->spots);
 }
 
+/* the host, once a game: finds the spot and moves the vehicle there */
 static void kill_edge_move(void)
 {
 	kill_edge_done = true;
+
+	/* the vehicle, and how high it stands above the ground */
 	long vehicles[MAXIMUM_VEHICLES];
 	if (!g_scenario || !g_kill_volume_globals || !find_vehicles(vehicles, true))
 	{
@@ -349,24 +355,23 @@ static void kill_edge_move(void)
 	real below = 0.0f, height = 0.0f;
 	if (ground_at(origin.x, origin.y, origin.z, &below))
 		height = origin.z - below;
-	byte *scenario = (byte *)g_scenario;
-	long count = *(long *)(scenario + 0x230);
-	short *volumes = *(short **)(scenario + 0x234);
-	long trigger_volumes = *(long *)(scenario + 0x108);
+
+	/* the nearest spot beside any kill volume */
+	s_kill_volume_list list = kill_volume_list();
 	s_kill_edge best;
 	memset(&best, 0, sizeof(best));
 	best.move = -1.0f;
 	best.index = best.volume = NONE;
 	long sides = 0;
-	for (long index = 0; volumes && index < count && index < 256; index++)
+	for (long index = 0; list.volumes && index < list.count && index < KILL_VOLUMES_MOST; index++)
 	{
-		short volume = volumes[index];
-		if ((g_kill_volume_globals->bits[index >> 5] & (1u << (index & 31))) || volume < 0 || volume >= trigger_volumes)
+		short volume = list.volumes[index];
+		if (!kill_volume_is_on(&list, index))
 			continue;
 		transform4x3f matrix;
 		if (!trigger_volume_get_matrix(volume, &matrix) || matrix.scale != 1.0f || matrix.up.k < 0.9f)
 			continue;	/* placed on an object, scaled or not upright */
-		const real *extents = (const real *)(*(byte **)(scenario + 0x10c) + volume * 0x44 + 0x30);
+		const real *extents = trigger_volume_extents(volume);
 		for (int side = 0; side < 4; side++)
 			sides += kill_edge_side(&best, &matrix, extents, side >> 1, (side & 1) != 0, index, volume, &origin, height);
 	}

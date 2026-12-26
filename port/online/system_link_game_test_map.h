@@ -1,34 +1,43 @@
-/* port: the system link game test in the map (system_link_game_test.cpp):
-   the walk that keeps off drops, the gamepad's hand, the frames, and what
-   each copy checks after them */
+/* port: the system link game test in the map: what this copy's gamepad does in
+   each frame (pad_frame), the frames themselves (in_the_map), and what the host
+   and a client check after them. What the gamepad does for one subject alone, as
+   the seats or the fire, is in that subject's header. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_MAP_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_MAP_H
 
-/* ---- the betrayal boot's requests: when a dead player's action has X (action flag 2) inside the
-   boot window (game_engine_has_betrayal_prompt 0x162c50), players_update_spawns_and_actions 0x14d3a0 sets
-   flag 0x200 in that player's flags word (+2) and asks to boot the
-   betrayer (game_engine_boot_player 0x162d00, or player_betrayal_record_boot's
-   request to the host). The gamepads press X only while their own player
-   is alive, so no copy should see the flag go on: each frame in the map
-   looks at the first four players' flags on every copy (the host also
-   sees each client's player there) and counts the times it does. The
-   same function sets flag 0x400 when the dead player's X is up inside
-   the window (and only an X press there clears it), so that flag's first
-   rise in a game shows the window opened for that player: counted too,
-   to show whether a run tested the gate at all */
+#include "player_datum.h"
+
+/* the gamepads walk for so many milliseconds in the map; then they do what is
+   asked of them */
+enum { WALK_TIME = 10000 };
+
+/* whether this copy is the host, by the name its lines begin with: "(host) ",
+   "(client) " and so on */
+static bool this_is_the_host(void)
+{
+	return who[1] == 'h';
+}
+
+/* ---- the betrayal boot. A player whom a teammate killed may ask, by X while it
+   is dead, that the killer's machine be thrown out. That would end a test's game,
+   so the gamepads press X only while their own player is alive, and no copy may
+   see such a request. Each copy looks at the first four players in every frame.
+   It also counts how often a player had the choice: without that a run has shown
+   nothing. The game sets both marks in players_update_spawns_and_actions
+   0x14d3a0 */
 static long boot_requests;
-static long boot_windows;
+static long boot_windows;	/* how often a dead player could have asked */
 static bool boot_flag_on[SAMPLED_PLAYERS];
 static bool boot_window_on[SAMPLED_PLAYERS];
+
 static void look_for_boot_requests(void)
 {
 	if (!g_player_records)
 		return;
 	for (long i = 0; i < SAMPLED_PLAYERS; i++)
 	{
-		byte *player = datum_get_absolute_inlined(g_player_records, i);
-		word flags = player ? *(word *)(player + 2) : 0;
-		bool on = (flags & 0x200) != 0, window = (flags & 0x400) != 0;
+		const s_player_datum *player = (const s_player_datum *)datum_get_absolute_inlined(g_player_records, i);
+		bool on = player && player->has_requested_boot, window = player && player->can_request_boot;
 		if (on && !boot_flag_on[i])
 		{
 			boot_requests++;
@@ -46,43 +55,32 @@ static void look_for_boot_requests(void)
 	}
 }
 
-/* The walk when the talk in the map is wanted. The talker must still have
-   its unit when the talk begins, and a walk straight on can take a player
-   off a ledge to its death. So in such a run the player faces the world's x axis
-   from the walk's first push on (the game's call for a local player's
-   facing, as the seat tries use it, made every frame, so a new unit
-   faces it too), which makes the stick's directions known on the map:
-   its forward the world's x, its right the world's -y. The stick is let
-   go in every frame whose step would end more than WALK_DROP below the
-   ground under the player, or over no ground; the player stands there
-   until the stick's next direction leads somewhere safe.
-   The voice turns (--voice, with no gamepad actions) need it
-   on every copy: each player talks in its turn and is placed round the
-   other talkers, and a player that died in the walk has no unit for a
-   turn or more (a turn with a unit missing is counted neither inside the
-   talker's reach nor outside it), so there every copy's walk, the
-   host's and the clients', keeps off drops this way.
-   Two more rules are for a host that begins in a nook, whose stick would
-   be let go in most of its walk's frames: the ray from 1 above the player that
-   looks for the ground ahead finds nothing when it starts inside a wall
-   or a step up, which stops the player and does it no harm, so then a
-   ray from WALK_HIGH above decides, and ground that it finds at 1 or
-   more above the player's is a wall or a step, not a drop; and when the
-   player has gone less than WALK_LEAST in all by WALK_GIVE_UP ms into
-   the walk, the safe walk lets go of it for the rest of the walk, which
-   goes on as before (a line says so), since the walk is checked too. */
-#define WALK_AHEAD 1.2f
-#define WALK_DROP 1.0f
+/* ---- the safe walk. Where the talk in the map follows the walk, each player
+   needs its unit by then, and a walk straight on can take it off a ledge to its
+   death. So the stick is let go in every frame in which the next step would end
+   over a drop, and the player stands until the stick's next direction leads
+   somewhere safe. For that the stick's directions must be known on the map:
+   whenever the stick is pushed the player is made to face the world's x axis, so
+   forward is the world's x and right its -y.
+   The ground ahead is looked for from 1 above the player. Inside a wall or a step
+   up that finds nothing, though either stops the player and does it no harm. So
+   it is looked for once more from WALK_HIGH above, and ground that is then found
+   1 or more above the player is no drop.
+   The walk is checked too. A player that begins in a nook, and by WALK_GIVE_UP
+   has gone less than WALK_LEAST, walks on without this care */
+#define WALK_AHEAD 1.2f		/* how far ahead the step is judged */
+#define WALK_DROP 1.0f		/* ground so much lower is a drop */
 #define WALK_HIGH 3.0f
 #define WALK_LEAST 2.0f
-#define WALK_GIVE_UP 7000u
-static bool safe_walk_off;	/* it let go for the rest of the walk */
+#define WALK_GIVE_UP 7000u	/* milliseconds into the walk */
+static bool safe_walk_off;	/* it has given up for the rest of the walk */
 static bool safe_walk_begun;
-static real safe_walk_last[3];	/* the player's place at the last frame */
+static real safe_walk_last[3];	/* the player's place in the frame before */
 static real safe_walk_path;	/* how far the player went in the walk */
 
 static void safe_walk(long own, long local_index, unsigned int milliseconds, s_pad_state *pad)
 {
+	/* how far the player has come */
 	real at[3], here, there;
 	long parent = NONE;
 	if (safe_walk_off || own == NONE || local_index == NONE || player_unit(own, &parent) == NONE || parent != NONE ||
@@ -101,6 +99,8 @@ static void safe_walk(long own, long local_index, unsigned int milliseconds, s_p
 			who, own, safe_walk_path, milliseconds, at[0], at[1], at[2], safe_walk_held);
 		return;
 	}
+
+	/* the ground under it, and a step ahead */
 	vector3f forward;
 	forward.i = 1.0f;
 	forward.j = 0.0f;
@@ -116,6 +116,8 @@ static void safe_walk(long own, long local_index, unsigned int milliseconds, s_p
 		return;
 	if (!found && ground_at(ax, ay, at[2] + WALK_HIGH - 1.0f, &high) && high >= at[2] + 1.0f)
 		return;	/* a wall or a step up */
+
+	/* a drop: the stick is let go, which is told once */
 	pad->left_x = 0;
 	pad->left_y = 0;
 	if (!safe_walk_told)
@@ -133,13 +135,15 @@ static void safe_walk(long own, long local_index, unsigned int milliseconds, s_p
 	safe_walk_held++;
 }
 
-/* what a frame of a seat try with X held counts as: a try, once; one that no
-   longer meets every condition; a try with no vehicle to ask; or a dead player */
+/* counts a frame of a seat try. A try is counted once: as one that met every
+   condition, taken back when it no longer does; as one with no vehicle to ask;
+   or as one with the player dead. faced: the vehicle that the player may ask, or
+   NONE */
 static void count_seat_try(long this_try, long faced, bool alive, bool seated, bool pressing)
 {
 	bool asks = faced != NONE;
 	if (seated && seat_try_last == this_try)
-		seat_try_vehicle = NONE;	/* it sat: the try stands */
+		seat_try_vehicle = NONE;	/* it sat: the try is over, and stays counted */
 	if (pressing && asks && seat_try_last != this_try)
 	{
 		seat_tries++;
@@ -152,10 +156,8 @@ static void count_seat_try(long this_try, long faced, bool alive, bool seated, b
 	else if (pressing && seat_try_last == this_try && seat_try_vehicle != NONE && !seated &&
 		(!alive || !seat_vehicle_free(seat_try_vehicle)))
 	{
-		/* the vehicle of the try's first press went to another
-		   player (or left its place, or this copy's player died)
-		   before this copy's player sat: the try no longer met
-		   every condition */
+		/* before the player sat, it died, or the vehicle went to another
+		   player or left its place */
 		seat_tries--;
 		seat_lost++;
 		seat_lost_to = vehicle_rider(seat_try_vehicle);
@@ -180,10 +182,9 @@ static void count_seat_try(long this_try, long faced, bool alive, bool seated, b
    whether this copy's player faces a vehicle and may ask for a seat */
 static bool seat_try_frame(unsigned int c, bool hosting, long own, long local_index, bool alive, bool seated)
 {
-	/* which try this is, counted from the game's start: one a
-	   VARIED_TRY */
+	/* which try this is: a number of its own for each of the game */
 	long ticks = g_game_time_globals ? g_game_time_globals->game_time : 0;
-	long window = (ticks - 300) / (VARIED_CYCLE * 30 / 1000);
+	long window = (ticks - FIRST_CYCLE_TICK) / (VARIED_CYCLE * 30 / 1000);
 	long this_try = window * 16 + (long)((c - VARIED_SEAT_FROM) / VARIED_TRY) + 1;
 	if (window != seat_window)
 	{
@@ -193,6 +194,9 @@ static bool seat_try_frame(unsigned int c, bool hosting, long own, long local_in
 	}
 	unsigned int t = (c - VARIED_SEAT_FROM) % VARIED_TRY;
 	bool pressing = t >= VARIED_TRY_PRESS && t < VARIED_TRY_LET_GO;
+
+	/* the host puts the players beside the vehicles; each copy turns its own
+	   player to one, and counts */
 	if (hosting && !places_surveyed)
 		survey_places(false, port_link_test_setting_number("PORT_TEST_MEMBERS", 2) - 1);
 	if (hosting)
@@ -208,31 +212,27 @@ static bool seat_try_frame(unsigned int c, bool hosting, long own, long local_in
 }
 
 /* this copy's gamepad for a frame that many milliseconds into the map: the
-   walk, and after ten seconds the actions when they are asked for (the
-   client's half a second behind the host's; the varied ones by the game
-   time on every copy) */
+   walk, and after WALK_TIME what is asked for (acting: PORT_TEST_ACTIONS) */
 static void pad_frame(unsigned int milliseconds, bool hosting, long acting)
 {
 	s_pad_state pad;
 	memset(&pad, 0, sizeof(pad));
 	long local_index = NONE, parent = NONE;
 	long own = own_player(&local_index);
-	/* alive: the player has a unit (a dead one has none until it comes
-	   back: players_update_spawns_and_actions takes X from such a player as its
-	   betrayal boot's request) */
+	/* a dead player has no unit until it comes back */
 	bool alive = own != NONE && player_unit(own, &parent) != NONE;
 	if (acting == 3)
 		note_vehicle_places();
-	if (acting == 3 && milliseconds >= 10000)
+	if (acting == 3 && milliseconds >= WALK_TIME)
 	{
 		unsigned int c = varied_phase();
 		bool seated = alive && parent != NONE;
 		bool asks = c >= VARIED_SEAT_FROM && c < VARIED_SEAT_TO && seat_try_frame(c, hosting, own, local_index, alive, seated);
 		pad_varied(c, seated, asks, &pad);
 	}
-	else if (acting == 4 && milliseconds >= 10000)
+	else if (acting == 4 && milliseconds >= WALK_TIME)
 		pad_fire(hosting, &pad);
-	else if (acting == 2 && milliseconds >= 10000)
+	else if (acting == 2 && milliseconds >= WALK_TIME)
 	{
 		/* one way without end: the host forward, the client to the right */
 		if (hosting)
@@ -240,9 +240,10 @@ static void pad_frame(unsigned int milliseconds, bool hosting, long acting)
 		else
 			pad.left_x = 32767;
 	}
-	else if (acting && milliseconds >= 10000)
-		pad_actions(milliseconds - 10000 + (hosting ? 0 : 15500), &pad);
-	else if ((voice_asked && milliseconds >= 10000) || (speak_map.wanted && milliseconds >= SPEAK_MAP_PLACE))
+	else if (acting && milliseconds >= WALK_TIME)
+		/* a client's cycle of 16 seconds is half a second behind the host's */
+		pad_actions(milliseconds - WALK_TIME + (hosting ? 0 : 15500), &pad);
+	else if ((voice_asked && milliseconds >= WALK_TIME) || (speak_map.wanted && milliseconds >= SPEAK_MAP_PLACE))
 		;	/* the voice turns, and the talk in the map: the players stand where the host puts them */
 	else if (hosting)
 	{
@@ -256,14 +257,15 @@ static void pad_frame(unsigned int milliseconds, bool hosting, long acting)
 		if (voice_asked && !acting)
 			safe_walk(own, local_index, milliseconds, &pad);
 	}
-	/* X only while this copy's own player is alive (a dead player's X asks for the betrayal boot) */
+	/* a dead player's X would ask for the betrayal boot */
 	if (!alive)
-		pad.analog[2] = 0;
+		pad.analog[_gamepad_button_x] = 0;
 	if (voice_radio_down)
-		pad.analog[5] = 255;	/* white */
+		pad.analog[_gamepad_button_white] = 255;
 	port_gamepad_set_state(0, pad.buttons, pad.analog, pad.left_x, pad.left_y, pad.right_x, pad.right_y);
 }
 
+/* every button and stick let go */
 static void pad_release(void)
 {
 	s_pad_state pad;
@@ -381,7 +383,6 @@ static void map_anew(long seconds, long acting)
 	beside_unplaced = front_unplaced = 0;
 	refused_volume = NONE;
 	places_surveyed = false;
-	survey_beside = survey_front = 0;
 	kill_edge_done = false;
 	kill_edge_vehicle = NONE;
 	seat_given_try = NONE;
@@ -430,10 +431,10 @@ static void check_own_seat(long own, long own_seat)
 		for (long k = 0; k < first_count; k++)
 			if (counted_at[k])
 			{
-				byte *object = object_data(first_vehicles[k]);
+				const s_unit_record *object = unit_data(first_vehicles[k]);
 				printf("%s  %ld of them at vehicle 0x%lx (first at (%.3f %.3f %.3f), ridden in %ld frames of the tries, its up now %.2f)\n",
 					who, counted_at[k], (unsigned long)first_vehicles[k], first_places[k][0], first_places[k][1],
-					first_places[k][2], vehicle_ridden[k], object ? ((const real *)(object + 0x7c))[2] : 0.0f);
+					first_places[k][2], vehicle_ridden[k], object ? object->up.k : 0.0f);
 			}
 	}
 	else if (!own_seat)
@@ -442,8 +443,7 @@ static void check_own_seat(long own, long own_seat)
 		"this copy's own player takes a seat in a vehicle with its gamepad, if it had a try that met every condition (alive and seatless beside a free low vehicle near its first place, the X button held; tries at a vehicle no player got into in that window, while another was ridden in it, set apart)");
 }
 
-/* what became of the seats, after the first seat window at the least (33 s
-   into the map) */
+/* what became of the seats, once the first cycle's tries are over */
 static void check_seats(long own, bool hosting)
 {
 	long own_seat = 0;
@@ -482,11 +482,11 @@ static void check_seats(long own, bool hosting)
 	seat_window = NONE;
 	if (unentered_tries)
 	{
-		byte *object = object_data(first_vehicles[unentered_vehicle]);
+		const s_unit_record *object = unit_data(first_vehicles[unentered_vehicle]);
 		printf("%sthe seat tries at a vehicle no player got into in that seat window, while another was ridden in it: %ld in %ld windows (the first at vehicle 0x%lx, first at (%.3f %.3f %.3f), its up now %.2f); not counted as misses\n",
 			who, unentered_tries, unentered_windows, (unsigned long)first_vehicles[unentered_vehicle],
 			first_places[unentered_vehicle][0], first_places[unentered_vehicle][1], first_places[unentered_vehicle][2],
-			object ? ((const real *)(object + 0x7c))[2] : 0.0f);
+			object ? object->up.k : 0.0f);
 	}
 	if (unentered_counted)
 		printf("%sthe seat tries at a vehicle no player got into in a seat window in which no vehicle was ridden: %ld, counted\n",
@@ -667,24 +667,23 @@ static bool write_samples(const char *directory, const char *name)
 	return port_link_test_write(file, &own_samples, samples_size(&own_samples)) == 0;
 }
 
-/* the client: the host's samples, written once its frames in the map are done
-   (30 s at most) */
-static bool read_host_samples(const char *directory)
+/* a client: the host's samples from a file of that name, for which it waits 30 s
+   at most; whether they came whole */
+static bool read_host_samples(const char *directory, const char *name)
 {
 	unsigned int wait = port_link_test_milliseconds();
-	while (!file_there(directory, numbered("host-samples")) && port_link_test_milliseconds() - wait < 30000)
+	while (!file_there(directory, numbered(name)) && port_link_test_milliseconds() - wait < 30000)
 		frames(200, NULL);
 	char file[1024];
-	path(file, directory, numbered("host-samples"));
+	path(file, directory, numbered(name));
 	int size = port_link_test_read(file, &host_samples, sizeof(host_samples));
-	bool have = size >= (int)(sizeof(host_samples) - sizeof(host_samples.samples)) &&
+	return size >= (int)(sizeof(host_samples) - sizeof(host_samples.samples)) &&
 		host_samples.count >= 0 && host_samples.count <= MAXIMUM_SAMPLES && size >= samples_size(&host_samples);
-	check(have, "the host's samples arrive (host-samples)");
-	return have;
 }
 
-/* what every copy says and checks after its frames in the map; the game time
-   before them, and the objects when the actions began and at most after */
+/* what every copy says and checks after its frames in the map. before: the game
+   time when they began. objects_before, objects_most: the map's objects when the
+   actions began, and the most after */
 static void after_the_map(long own, bool hosting, long acting, long seconds, long before, long objects_before, long objects_most)
 {
 	world_status("in the map, at the end");
@@ -698,7 +697,7 @@ static void after_the_map(long own, bool hosting, long acting, long seconds, lon
 		"no player asks for the game's betrayal boot (players_update_spawns_and_actions 0x14d3a0, flag 0x200): the gamepads press X only while their own player is alive");
 	none_hangs();
 	printf("%sthis copy's own player is %ld (g_local_player_assignments)\n", who, own);
-	if (voice_asked && seconds > 10 + 2 * VOICE_TURN / 1000)
+	if (voice_asked && seconds > (WALK_TIME + 2 * VOICE_TURN) / 1000)
 	{
 		if (!acting)
 			printf("%sthe walk before the voice turns let the stick go in %ld frames at a drop\n", who, safe_walk_held);
@@ -727,20 +726,24 @@ static void after_the_map(long own, bool hosting, long acting, long seconds, lon
 	}
 }
 
-/* both copies, once the map is loaded: frames for the seconds asked for
-   (PORT_TEST_MAP_SECONDS, 10 by default), in which the game time must
-   advance; the host walks its player on the ground, and the client must
-   see it walk there where the host has it; the client walks its own player
-   with its own stick, and the host must see that one walk too */
+/* every copy, once the map is loaded: frames for the seconds asked for, and the
+   checks after them. Each copy moves its own player with a gamepad that a script
+   holds, and notes in every frame where the players' units are. The host's moves
+   reach the clients as the state of the game, and a client's stick reaches the
+   host through the game's own networking alone; so the host checks that every
+   player walks, and a client, by the host's samples, that it has the players
+   where the host has them */
 static void in_the_map(const char *directory)
 {
-	bool hosting = who[1] == 'h';
+	bool hosting = this_is_the_host();
 	long acting = port_link_test_setting_number("PORT_TEST_ACTIONS", 0);
 	long own = own_player();
 	long objects_before = -1, objects_most = -1;
 	long seconds = port_link_test_setting_number("PORT_TEST_MAP_SECONDS", 10);
 	if (seconds < 1)
 		seconds = 1;
+
+	/* the frames */
 	port_gamepad_connect(0);
 	map_anew(seconds, acting);
 	long before = g_game_time_globals ? g_game_time_globals->game_time : -1;
@@ -758,10 +761,8 @@ static void in_the_map(const char *directory)
 		if (voice_asked)
 			voice_frame(own, hosting && !acting);
 		speak_map_frame(own, hosting, port_link_test_milliseconds() - start);
-		if (acting && g_object_headers && port_link_test_milliseconds() - start >= 10000)
+		if (acting && g_object_headers && port_link_test_milliseconds() - start >= WALK_TIME)
 		{
-			/* the objects when the actions begin, and the most at any
-			   frame after */
 			if (objects_before < 0)
 				objects_before = g_object_headers->actual_count;
 			if (g_object_headers->actual_count > objects_most)
@@ -776,6 +777,8 @@ static void in_the_map(const char *directory)
 	pad_release();
 	if (voice_asked || speak_map.wanted)
 		port_voice_talk(0, 0);
+
+	/* the checks: every copy's, the host's, and a client's */
 	after_the_map(own, hosting, acting, seconds, before, objects_before, objects_most);
 	if (hosting)
 	{
@@ -785,11 +788,12 @@ static void in_the_map(const char *directory)
 		check(write_samples(directory, "host-samples"), "the host's samples are written for the client");
 		return;
 	}
-	/* this copy's own, for a script that measures how far apart the two
-	   copies have the players (PORT_TEST_KEEP_SAMPLES, poor_network_test.py) */
+	/* for a script that measures how far apart two copies have the players */
 	if (port_link_test_setting_number("PORT_TEST_KEEP_SAMPLES", 0) != 0)
 		check(write_samples(directory, client_file("samples")), "this copy's samples are written");
-	if (!read_host_samples(directory))
+	bool have = read_host_samples(directory, "host-samples");
+	check(have, "the host's samples arrive (host-samples)");
+	if (!have)
 		return;
 	if (acting == 4 && seconds > 40)
 		check_client_fire(directory);

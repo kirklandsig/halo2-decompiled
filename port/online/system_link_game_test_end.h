@@ -1,47 +1,63 @@
-/* port: the system link game test's ends (system_link_game_test.cpp): the
-   game's end and the way back to the lobby, a machine that goes in the
-   middle of the game, and one that comes late */
+/* port: the system link game test: the end of a game and the way back to the
+   lobby, a machine that goes without a word in the middle of a game, and one that
+   joins a game that is on. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_END_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_END_H
 
-static bool back_in_the_menu;
+static bool back_in_the_menu;	/* a game has ended, and the main menu's map is loaded again */
 
-/* both copies, after a game's end (PORT_TEST_SECOND_GAME, 1 by
-   default): the host leaves the post-game state as its screen does; both
-   wait for the pre-game state, 30 s at most */
+/* the host: frames until every client has left its file of that name (what
+   happened, as client_file has it), or the milliseconds are over */
+static void wait_for_the_clients(const char *directory, const char *what, unsigned int milliseconds)
+{
+	unsigned int wait = port_link_test_milliseconds();
+	for (long k = 1; k < members_expected; k++)
+	{
+		char name[48];
+		if (k == 1)
+			sprintf(name, "client-%s", what);
+		else
+			sprintf(name, "client%ld-%s", k, what);
+		while (!file_there(directory, name) && port_link_test_milliseconds() - wait < milliseconds)
+			frames(100, NULL);
+	}
+}
+
+/* every copy, after a game's end: the host leaves the post-game state as its
+   screen does, and all wait 30 s at most for the lobby's; whether it came */
 static bool to_the_lobby(void)
 {
-	bool hosting = who[1] == 'h';
+	bool hosting = this_is_the_host();
 	if (hosting)
 	{
 		step("host: back to the lobby (session_party_return_to_lobby 0x19a942)");
 		session_party_return_to_lobby();
 	}
 	unsigned int start = port_link_test_milliseconds();
-	while (g_session_lifecycle_state.state != 1 && port_link_test_milliseconds() - start < 30000)
+	while (g_session_lifecycle_state.state != _session_manager_state_pre_game && port_link_test_milliseconds() - start < 30000)
 	{
 		frame();
 		pace();
 	}
 	session_status("in the lobby again");
 	status("in the lobby again");
-	if (g_session_lifecycle_state.state != 1)
+	if (g_session_lifecycle_state.state != _session_manager_state_pre_game)
 		printf("%sstop: the session's states do not return to the pre-game state after the post-game one (owner state %ld)\n",
 			who, g_session_lifecycle_state.state);
-	check(g_session_lifecycle_state.state == 1, "the session's states return to the lobby after the game (the pre-game state, 1)");
-	return g_session_lifecycle_state.state == 1;
+	check(g_session_lifecycle_state.state == _session_manager_state_pre_game, "the session's states return to the lobby after the game (the pre-game state, 1)");
+	return g_session_lifecycle_state.state == _session_manager_state_pre_game;
 }
 
-/* both copies, after the frames in the map (PORT_TEST_END_GAME, 1 by default):
-   the host ends the game as its pause menu does; both then run frames until the
-   session's states have left the game and the main menu's map is loaded again,
-   90 s at most */
+/* every copy, after the frames in the map: the host ends the game as its pause
+   menu does. The game then counts down 210 ticks (game_finish 0x1388e0), the
+   session's states leave it, and the main menu's map is loaded again. All run
+   frames until five seconds after that, 90 s at most */
 static void end_of_game(const char *directory)
 {
 	/* after the host has gone, the member the session made its host */
 	c_network_game_session *own_session = session();
-	bool hosting = vanish_asked == VANISH_HOST ? own_session && own_session->state == 5 : who[1] == 'h';
-	if (g_session_lifecycle_state.state != 3)
+	bool hosting = vanish_asked == VANISH_HOST ? own_session && own_session->state == _network_session_state_hosting : this_is_the_host();
+	if (g_session_lifecycle_state.state != _session_manager_state_in_game)
 		step("the game has ended by itself");
 	else if (hosting)
 	{
@@ -52,6 +68,8 @@ static void end_of_game(const char *directory)
 	}
 	else
 		step("the client waits for the game's end");
+
+	/* the frames, with a line whenever something changes and every 5 s */
 	unsigned int start = port_link_test_milliseconds(), shown = 0;
 	long last_state = -1, last_owner = -1, last_session_mode = -1, last_left = -2;
 	bool left = false, menu_again = false;
@@ -78,7 +96,7 @@ static void end_of_game(const char *directory)
 			session_status("after the game");
 			status("after the game");
 		}
-		if (g_session_lifecycle_state.state != 3)
+		if (g_session_lifecycle_state.state != _session_manager_state_in_game)
 			left = true;
 		if (left && !menu_again && menu_is_loaded())
 		{
@@ -86,10 +104,10 @@ static void end_of_game(const char *directory)
 			menu_at = port_link_test_milliseconds();
 			step("the main menu's map is loaded again");
 		}
-		/* five more seconds of frames in the lobby */
 		if (menu_again && port_link_test_milliseconds() - menu_at >= 5000)
 			break;
 	}
+
 	session_status("after the game, at the end");
 	status("after the game, at the end");
 	if (!left)
@@ -104,33 +122,32 @@ static void end_of_game(const char *directory)
 	fflush(NULL);
 }
 
-/* a machine that goes without a word in the middle of the game
-   (PORT_TEST_VANISH: 1 the last client, 2 the host): after the frames in the
-   map its program just ends, as when a console is switched off. The others run
-   frames until their game has noticed, then a while more. Their session has
-   timeouts of its own for that, and when the host is the one that went, the
-   session chooses a new host among the members left
-   (network_session_update_host_transition 0x61e00 and the states around it:
-   session state 5 is the host's, 3 a client's). */
+/* ---- a machine that goes without a word (PORT_TEST_VANISH): after the frames in
+   the map the program of the last client, or of the host, just ends, as when a
+   console is switched off. The others run frames until their session leaves it
+   out, by its own timeouts, and then for a while more. When it was the host, the
+   session makes one of the others its host
+   (network_session_update_host_transition 0x61e00). ---- */
 enum
 {
-	VANISH_LIMIT = 90000,
-	VANISH_AFTER = 8000,
-	VANISH_TICKS = 90	/* of the 240 in VANISH_AFTER: the new host's world may take seconds to join */
+	VANISH_LIMIT = 90000,	/* milliseconds, for the session to notice */
+	VANISH_AFTER = 8000,	/* and how long the others play on */
+	VANISH_TICKS = 90	/* the least the game runs in that time, of 240: the new host's world may take seconds to join */
 };
 
 /* this copy is the one that goes */
 static bool vanishing(void)
 {
 	if (vanish_asked == VANISH_HOST)
-		return who[1] == 'h';
+		return this_is_the_host();
 	return vanish_asked == VANISH_CLIENT && port_link_test_setting_number("PORT_TEST_CLIENT", 1) == members_expected - 1;
 }
 
+/* ends this copy's program, once it has told the checks it made */
 static void vanish(const char *directory)
 {
 	step("this machine goes without a word");
-	if (who[1] != 'h')
+	if (!this_is_the_host())
 		tell(directory, client_file("done"));
 	tell(directory, "vanished");
 	printf("%s%d of %d checks pass\n", who, checks - failures, checks);
@@ -138,20 +155,19 @@ static void vanish(const char *directory)
 	port_link_test_exit(failures != 0);
 }
 
-/* the others: true when the game they were in goes on, or, with only one
-   player left, when the game has ended it by itself (its finish countdown,
-   game_finish 0x1388e0, 210 ticks) */
+/* the others: true when the game they were in goes on, or, with only one player
+   left, when it has ended by itself */
 static bool after_a_vanish(const char *directory)
 {
 	unsigned int start = port_link_test_milliseconds(), gone = 0, noticed = 0, shown = 0;
 	long last_state = -1, last_owner = -1, last_count = -1, longest = 0;
 	long time_before = g_game_time_globals ? g_game_time_globals->game_time : -1, time_noticed = -1;
-	/* the ticks the clock ran after the session noticed, and how often it
-	   went back to 0: a client that joins the new host's world begins its
-	   game anew (0x18e700, called by the world's code: every system's map
-	   begin, the clock's 0x1465b0 among them), so its clock starts over
-	   while the world's block numbers go on */
+	/* the ticks the clock ran after the session noticed, and how often it went
+	   back: a client that joins the new host's world begins the map anew, and
+	   its clock with it */
 	long time_last = -1, ran_on = 0, restarts = 0;
+
+	/* the frames */
 	step("a machine goes: frames until the game notices");
 	while (port_link_test_milliseconds() - start < VANISH_LIMIT)
 	{
@@ -176,7 +192,8 @@ static bool after_a_vanish(const char *directory)
 				g_game_time_globals ? g_game_time_globals->game_time : -1L, g_current_game ? g_current_game->map_path : "");
 			world_status("after the machine went");
 		}
-		if (!noticed && gone && s && s->member_count == members_expected - 1 && (s->state == 5 || s->state == 3))
+		if (!noticed && gone && s && s->member_count == members_expected - 1 &&
+			(s->state == _network_session_state_hosting || s->state == _network_session_state_established))
 		{
 			noticed = now;
 			time_noticed = g_game_time_globals ? g_game_time_globals->game_time : -1;
@@ -191,9 +208,11 @@ static bool after_a_vanish(const char *directory)
 				ran_on += time - time_last;
 			time_last = time;
 		}
-		if ((noticed && now - noticed >= VANISH_AFTER) || (g_session_lifecycle_state.state != 3 && now - start > 1000))
+		if ((noticed && now - noticed >= VANISH_AFTER) || (g_session_lifecycle_state.state != _session_manager_state_in_game && now - start > 1000))
 			break;
 	}
+
+	/* what came of it */
 	c_network_game_session *s = session();
 	long time_after = g_game_time_globals ? g_game_time_globals->game_time : -1;
 	session_status("after the machine went, at the end");
@@ -206,14 +225,16 @@ static bool after_a_vanish(const char *directory)
 	check(noticed != 0, "the session leaves out the machine that went (one member less, this one its host or a client)");
 	bool alone = members_expected == 2;
 	if (alone)
-		printf("%sone player is left: the game %s by itself\n", who, g_session_lifecycle_state.state == 4 ? "ended" : "did not end");
-	check(g_session_lifecycle_state.state == (alone ? 4 : 3) && ran_on >= VANISH_TICKS,
+		printf("%sone player is left: the game %s by itself\n", who, g_session_lifecycle_state.state == _session_manager_state_post_game ? "ended" : "did not end");
+	check(g_session_lifecycle_state.state == (alone ? _session_manager_state_post_game : _session_manager_state_in_game) && ran_on >= VANISH_TICKS,
 		"the game goes on without it (the game time advances), and ends by itself when one player is left");
-	check(restarts == 0 || (vanish_asked == VANISH_HOST && restarts == 1 && s && s->state == 3), "the clock starts over only on a client that joins the new host's world");
-	if (s && s->state == 5 && who[1] != 'h')
+	check(restarts == 0 || (vanish_asked == VANISH_HOST && restarts == 1 && s && s->state == _network_session_state_established),
+		"the clock starts over only on a client that joins the new host's world");
+	if (s && s->state == _network_session_state_hosting && !this_is_the_host())
 		printf("%sthis machine is the session's host now\n", who);
 	members_expected--;
-	return g_session_lifecycle_state.state == 3 || (alone && g_session_lifecycle_state.state == 4);
+	return g_session_lifecycle_state.state == _session_manager_state_in_game ||
+		(alone && g_session_lifecycle_state.state == _session_manager_state_post_game);
 }
 
 /* every copy, before the first game's end: the machine that is to go goes,
@@ -227,22 +248,24 @@ static bool without_the_vanished(const char *directory)
 	return after_a_vanish(directory);
 }
 
-/* a machine that comes when the game is on (PORT_TEST_LATE):
-   the last client waits at its main menu until the others have had their
-   frames in the map. It then searches and joins as before, loads the map
-   and gets the world as it is from the host, which the game sends it whole
-   before it goes on with the blocks (0x862e0). The host walks its player
-   once more and the late one its own, and the two compare their samples as
-   after any walk, by the machine's clock. */
+/* ---- a machine that comes when the game is on (PORT_TEST_LATE): the last client
+   waits at its main menu until the others have had their frames in the map. It
+   then finds the session and joins it as any client, loads the map and gets the
+   world from the host as it is. The host walks its player once more, the late one
+   its own, and the late one compares its samples with the host's. Both go by the
+   clock that the copies share, since a late client counts its ticks from 0. ---- */
 enum
 {
-	LATE_LIMIT = 120000,
-	LATE_WALK = 10000
+	LATE_LIMIT = 120000,	/* milliseconds, for the late one to come and walk */
+	LATE_WALK = 10000,
+	LATE_HOST_WALK = 9000	/* the host's stick stops first */
 };
 
+/* whether this copy is the late one */
 static bool late_one(void)
 {
-	return late_asked && who[1] != 'h' && port_link_test_setting_number("PORT_TEST_CLIENT", 1) == port_link_test_setting_number("PORT_TEST_MEMBERS", 2) - 1;
+	return late_asked && !this_is_the_host() &&
+		port_link_test_setting_number("PORT_TEST_CLIENT", 1) == port_link_test_setting_number("PORT_TEST_MEMBERS", 2) - 1;
 }
 
 /* the players with a unit in the last sample */
@@ -255,35 +278,33 @@ static long players_with_units(void)
 	return count;
 }
 
-/* the copies that were there before */
+/* the copies that were there before: frames until the late one has walked, and
+   what they see of it */
 static void late_comer_arrives(const char *directory)
 {
-	bool hosting = who[1] == 'h', in_map = false;
+	bool hosting = this_is_the_host(), in_map = false;
 	unsigned int start = port_link_test_milliseconds(), shown = 0, walking = 0;
-	long last_count = -1, least = -1;
+	long last_count = -1;
 	long before = session() ? session()->member_count : -1;
+
+	/* it may come once every copy has counted the members it has now */
 	if (hosting)
 	{
-		/* not before every copy has counted the members it has now */
-		unsigned int wait = port_link_test_milliseconds();
-		for (long k = 1; k < members_expected; k++)
-		{
-			char name[32];
-			sprintf(name, k == 1 ? "client-late-ready" : "client%ld-late-ready", k);
-			while (!file_there(directory, name) && port_link_test_milliseconds() - wait < 30000)
-				frames(100, NULL);
-		}
+		wait_for_the_clients(directory, "late-ready", 30000);
 		step("a machine may join the game now");
 		tell(directory, "late-now");
 	}
 	else
 		tell(directory, client_file("late-ready"));
+
+	/* the frames; the samples of the walk begin when the late one is in the map */
 	samples_by_clock = true;
 	own_samples.count = 0;
 	members_expected++;
 	if (hosting)
 		port_gamepad_connect(0);
-	while (port_link_test_milliseconds() - start < LATE_LIMIT && !file_there(directory, "late-walked") && g_session_lifecycle_state.state == 3)
+	while (port_link_test_milliseconds() - start < LATE_LIMIT && !file_there(directory, "late-walked") &&
+		g_session_lifecycle_state.state == _session_manager_state_in_game)
 	{
 		unsigned int now = port_link_test_milliseconds();
 		if (!in_map && file_there(directory, "late-in-map"))
@@ -294,12 +315,10 @@ static void late_comer_arrives(const char *directory)
 			step("the late client is in the map");
 		}
 		if (in_map && hosting)
-			pad_frame(now - walking < 9000 ? now - walking : 0, true, 0);
+			pad_frame(now - walking < LATE_HOST_WALK ? now - walking : 0, true, 0);
 		frame();
 		sample_players();
 		pace();
-		if (in_map && (least < 0 || players_with_units() < least))
-			least = players_with_units();
 		if (!in_map && own_samples.count > MAXIMUM_SAMPLES / 2)
 			own_samples.count = 0;
 		c_network_game_session *s = session();
@@ -314,13 +333,15 @@ static void late_comer_arrives(const char *directory)
 	}
 	if (hosting)
 		pad_release();
+
+	/* what came of it */
 	c_network_game_session *s = session();
 	session_status("with the late client");
 	world_status("with the late client");
 	printf("%sthe late client: members %ld before and %ld now; players with a unit %ld\n", who, before, s ? s->member_count : -1L,
 		players_with_units());
 	check(s && before == members_expected - 1 && s->member_count == members_expected, "the late client joins the session while its game is on");
-	check(g_session_lifecycle_state.state == 3 && file_there(directory, "late-walked"), "the game goes on while the late client joins and walks");
+	check(g_session_lifecycle_state.state == _session_manager_state_in_game && file_there(directory, "late-walked"), "the game goes on while the late client joins and walks");
 	check(players_with_units() == members_expected, "the late client's player has a unit here, beside everyone else's");
 	if (hosting)
 	{
@@ -334,8 +355,9 @@ static void late_comer_arrives(const char *directory)
 	samples_by_clock = false;
 }
 
-/* the late client itself, from its join until its player has a unit in the map:
-   the player, or NONE. in_map: whether the map was loaded */
+/* the late client, from its join until its player has a unit in the map: the
+   player, or NONE when it gets none in the time. in_map: whether the map was
+   loaded */
 static long late_one_arrives(bool *in_map)
 {
 	unsigned int start = port_link_test_milliseconds(), shown = 0, loaded = 0;
@@ -357,15 +379,14 @@ static long late_one_arrives(bool *in_map)
 			status("joining late");
 			world_status("joining late");
 		}
-		if (g_session_lifecycle_state.state != 3 || !map_is_loaded())
+		if (g_session_lifecycle_state.state != _session_manager_state_in_game || !map_is_loaded())
 			continue;
 		if (!loaded)
 		{
 			loaded = now;
 			step("the map is loaded");
-			/* the gamepad now, as the others' when their map is loaded:
-			   a signed-in player without one gets the game's message,
-			   which then takes the gamepad's presses */
+			/* a signed-in player with no gamepad would now get the
+			   game's message, which takes the presses to come */
 			port_gamepad_connect(0);
 		}
 		real place[3];
@@ -378,6 +399,7 @@ static long late_one_arrives(bool *in_map)
 	return here ? own : NONE;
 }
 
+/* the late client walks, once it has told the others that it is there */
 static void late_one_walks(const char *directory)
 {
 	unsigned int start = port_link_test_milliseconds();
@@ -394,21 +416,8 @@ static void late_one_walks(const char *directory)
 	tell(directory, "late-walked");
 }
 
-/* the host's samples of the walks, once they are there: whether they came whole */
-static bool late_samples_arrive(const char *directory)
-{
-	unsigned int wait = port_link_test_milliseconds();
-	while (!file_there(directory, "late-samples") && port_link_test_milliseconds() - wait < 30000)
-		frames(200, NULL);
-	char file[1024];
-	path(file, directory, "late-samples");
-	int size = port_link_test_read(file, &host_samples, sizeof(host_samples));
-	int head = (int)(sizeof(host_samples) - sizeof(host_samples.samples));
-	return size >= head && host_samples.count >= 0 && host_samples.count <= MAXIMUM_SAMPLES && size >= samples_size(&host_samples);
-}
-
-/* where the late client had the players, its own among them, beside where the
-   host had them */
+/* the late client: where it had the players, its own among them, beside where the
+   host had them; have: the host's samples came */
 static void late_one_compares(long own, bool have)
 {
 	long all_common = 0, all_near = 0, together = 0;
@@ -454,7 +463,7 @@ static bool arrive_late(const char *directory)
 	if (own == NONE)
 		return in_map;
 	late_one_walks(directory);
-	bool have = late_samples_arrive(directory);
+	bool have = read_host_samples(directory, "late-samples");
 	check(have, "the host's samples arrive (late-samples)");
 	late_one_compares(own, have);
 	samples_by_clock = false;

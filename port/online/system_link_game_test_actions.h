@@ -1,13 +1,23 @@
-/* port: the system link game test: the gamepads' varied actions in the map.
+/* port: the system link game test: what the gamepads do in the varied cycle,
+   on foot and in a vehicle. With it, what the tests ask of a vehicle (its seats,
+   its weapon, its gunner), which vehicles the map has, and which places kill.
    full_house_test.cpp includes it too. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_ACTIONS_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_ACTIONS_H
 
-/* ---- the varied actions (PORT_TEST_ACTIONS 3): the gamepads
-   strafe, crouch, turn and fire on foot, then each player is put beside a
-   vehicle, if the map has one, and its gamepad asks for a seat, drives and
-   leaves again. The cycle is forty seconds and follows the game time, which
-   every copy has alike, from tick 300 on (the walk's ten seconds):
+#include "gamepad_buttons.h"
+#include "object_kinds.h"
+#include "object_tag_definitions.h"
+#include "trigger_volumes.h"
+#include "unit_record.h"
+#include "units.h"
+#include "weapons.h"
+
+/* ---- the varied cycle (PORT_TEST_ACTIONS 3): the gamepads strafe, crouch,
+   turn and fire on foot. Then each player is put beside a vehicle, if the map
+   has one, and its gamepad asks for a seat, drives and leaves again. A cycle is
+   forty seconds of game time, which every copy has alike, and the first begins
+   at FIRST_CYCLE_TICK:
 
      0 to 14 s   on foot: a strafe right with fire; a strafe left with fire
                  and a slow turn; a crouched walk forward with a turn; a
@@ -24,6 +34,7 @@
 
 enum
 {
+	FIRST_CYCLE_TICK = 300,	/* after the walk's ten seconds, at 30 ticks a second */
 	MAXIMUM_VEHICLES = 16,
 	VARIED_CYCLE = 40000,	/* milliseconds of game time */
 	VARIED_SEAT_FROM = 14000,
@@ -35,93 +46,93 @@ enum
 	VARIED_LEAVE_TO = 36000
 };
 
-/* where the varied cycle is, in milliseconds, by the game time; before
-   tick 300 it is at its start */
+/* where the varied cycle is, in milliseconds, by the game time; at its start
+   until the first cycle begins */
 static unsigned int varied_phase(void)
 {
 	long ticks = g_game_time_globals ? g_game_time_globals->game_time : 0;
-	if (ticks < 300)
+	if (ticks < FIRST_CYCLE_TICK)
 		return 0;
-	return (unsigned int)((ticks - 300) % (VARIED_CYCLE * 30 / 1000)) * 1000 / 30;
+	return (unsigned int)((ticks - FIRST_CYCLE_TICK) % (VARIED_CYCLE * 30 / 1000)) * 1000 / 30;
 }
 
-/* a vehicle's seats, the seats whose flags make their rider a gunner,
-   its first weapon and its gunner (units.cpp: the unit's tag has its seat
-   count at 0x1c8 and its seats, 0xb0 bytes each, at 0x1cc; the unit
-   object holds its weapons' objects at 0x218. vehicle_update_driver_and_gunner,
-   0xcc810, unit_object_type.cpp: a seat's flags have the driver at bit 2 and
-   the gunner at bit 3, and the vehicle keeps its driver's unit at 0x248 and its
-   gunner's at 0x24c, the one that fires its weapon) */
+/* the data of a unit: a player's body, or a vehicle; NULL when there is none */
+static const s_unit_record *unit_data(long unit_index)
+{
+	return (const s_unit_record *)object_data(unit_index);
+}
+
+/* what the game's data say of a unit's kind; NULL when it has none */
+static const s_unit_definition *unit_definition(const s_unit_record *unit)
+{
+	long index = unit->definition_index;
+	return (const s_unit_definition *)(g_tag_instances && index != NONE ? g_tag_instances[index & 0xffff].bytes : NULL);
+}
+
+/* how many seats a vehicle has, and how many of them let their rider fire its
+   weapon */
 static long vehicle_seats(const byte *object, long *gunner_seats = NULL)
 {
-	long definition_index = *(const long *)object;
-	const byte *definition = g_tag_instances && definition_index != NONE ? g_tag_instances[definition_index & 0xffff].bytes : NULL;
-	long count = definition ? *(const long *)(definition + 0x1c8) : 0;
+	const s_unit_definition *definition = unit_definition((const s_unit_record *)object);
+	long count = definition ? definition->unit.seats.count : 0;
 	if (gunner_seats)
 	{
 		*gunner_seats = 0;
-		const byte *seats = definition ? *(byte *const *)(definition + 0x1cc) : NULL;
+		const s_unit_seat_definition *seats = definition ? (const s_unit_seat_definition *)definition->unit.seats.address : NULL;
 		for (long i = 0; seats && i < count; i++)
-			if ((*(const dword *)(seats + i * 0xb0) >> 3) & 1)
+			if (seats[i].flags.controls_weapon)
 				++*gunner_seats;
 	}
 	return count;
 }
 
+/* the weapon in a vehicle's first slot, or NONE */
 static long vehicle_weapon(const byte *object)
 {
-	return *(const long *)(object + 0x218);
+	return ((const s_unit_record *)object)->weapon_object_indices[0];
 }
 
+/* the unit that fires a vehicle's weapon, or NONE */
 static long gunner_seat_occupant(long vehicle)
 {
-	const byte *object = object_data(vehicle);
-	return object ? *(const long *)(object + 0x24c) : NONE;
+	const s_unit_record *object = unit_data(vehicle);
+	return object ? object->gunner_index : NONE;
 }
 
-/* whether a vehicle's weapon has a barrel firing now (weapons.cpp: the
-   weapon object keeps its two barrels, 0x34 bytes each, from 0x1a4, a
-   barrel's state in its second byte; the barrel update, 0xfdfb0, fires
-   the barrel through 0x102fb0 while its state is 1). The object count
-   does not show such a fire: a gunner's-seat-only vehicle's projectiles
-   end in the tick that makes them */
+/* whether a vehicle's weapon has a barrel firing now. (A count of the map's
+   objects does not show it: the shots of a turret end in the tick that makes
+   them) */
 static bool vehicle_barrel_firing(long vehicle)
 {
 	const byte *object = object_data(vehicle);
-	const byte *weapon = object ? object_data(vehicle_weapon(object)) : NULL;
-	return weapon && (weapon[0x1a4 + 1] == 1 || weapon[0x1a4 + 0x34 + 1] == 1);
+	const s_weapon_firing_view *weapon = object ? (const s_weapon_firing_view *)object_data(vehicle_weapon(object)) : NULL;
+	return weapon && (weapon->barrels[0].state == _barrel_firing || weapon->barrels[1].state == _barrel_firing);
 }
 
-/* whether a unit sits in a gunner's seat (its seat's index at 0x1fc,
-   units.cpp, in its parent's seats) */
+/* whether a unit sits in a seat that fires its vehicle's weapon */
 static bool in_gunner_seat(long unit_index)
 {
-	const byte *unit = object_data(unit_index);
-	long parent = unit ? *(const long *)(unit + 0x14) : NONE;
-	const byte *vehicle = object_data(parent);
+	const s_unit_record *unit = unit_data(unit_index);
+	const s_unit_record *vehicle = unit_data(unit ? unit->parent_index : NONE);
 	if (!vehicle)
 		return false;
-	short seat = *(const short *)(unit + 0x1fc);
-	long definition_index = *(const long *)vehicle;
-	const byte *definition = g_tag_instances && definition_index != NONE ? g_tag_instances[definition_index & 0xffff].bytes : NULL;
-	if (!definition || seat < 0 || seat >= *(const long *)(definition + 0x1c8))
+	short seat = unit->parent_seat_index;
+	const s_unit_definition *definition = unit_definition(vehicle);
+	if (!definition || seat < 0 || seat >= definition->unit.seats.count)
 		return false;
-	const byte *seats = *(byte *const *)(definition + 0x1cc);
-	return seats && ((*(const dword *)(seats + seat * 0xb0) >> 3) & 1);
+	const s_unit_seat_definition *seats = (const s_unit_seat_definition *)definition->unit.seats.address;
+	return seats && seats[seat].flags.controls_weapon;
 }
 
-/* the vehicles whose gunner held the trigger through a whole fire of the
-   vehicle fire and hurt nobody, on this copy (left out of its later
-   cycles) */
+/* the vehicles whose gunner held the trigger through a whole fire and hurt
+   nobody, on this copy: its later cycles leave them out (judge_the_fire) */
 static long silent_vehicles[MAXIMUM_VEHICLES];
 static long silent_count;
 
-/* the map's vehicles on this copy: the objects of type 1 (teleporters.h:
-   units are types 0 and 1, and a biped is 0) that ride in nothing; each
-   element of the object headers starts with its salt and holds the
-   object's pointer at 8. armed (the vehicle fire) asks for those with a
-   weapon and a gunner's seat, or, if the map has none, any with a weapon,
-   less the ones whose gunner hurt nobody (silent_vehicles) */
+/* the map's vehicles on this copy that ride in nothing: how many, at most
+   MAXIMUM_VEHICLES. armed (the vehicle fire) asks for those with a weapon and a
+   gunner's seat, or, if the map has none, for any with a weapon, less the ones
+   whose gunner hurt nobody (silent_vehicles) */
 static long find_vehicles(long *vehicles, bool armed = false)
 {
 	long count = 0;
@@ -130,36 +141,41 @@ static long find_vehicles(long *vehicles, bool armed = false)
 	for (int pass = armed ? 0 : 1; pass < 2 && count == 0; pass++)
 		for (long i = 0; i < g_object_headers->maximum_count && count < MAXIMUM_VEHICLES; i++)
 		{
-			byte *header = g_object_headers->data + i * g_object_headers->size;
-			word salt = *(word *)header;
-			byte *object = salt ? *(byte **)(header + 8) : NULL;
+			/* an object's index has its header's identifier in the high half */
+			const s_object_header_datum *header = (const s_object_header_datum *)(g_object_headers->data + i * g_object_headers->size);
+			word identifier = (word)header->identifier;
+			const s_object_common_datum *object = identifier ? header->object : NULL;
 			long gunner_seats = 0;
-			if (!object || object[0xaa] != 1 || *(long *)(object + 0x14) != NONE)
+			if (!object || object->object_type != _object_kind_vehicle || object->parent_index != NONE)
 				continue;
-			if (armed && vehicle_weapon(object) == NONE)
+			if (armed && vehicle_weapon((const byte *)object) == NONE)
 				continue;
-			if (armed && pass == 0 && (vehicle_seats(object, &gunner_seats), gunner_seats == 0))
+			if (armed && pass == 0 && (vehicle_seats((const byte *)object, &gunner_seats), gunner_seats == 0))
 				continue;
 			bool silent = false;
 			for (long k = 0; armed && k < silent_count; k++)
-				silent = silent || silent_vehicles[k] == (long)(((dword)salt << 16) | (dword)i);
+				silent = silent || silent_vehicles[k] == (long)(((dword)identifier << 16) | (dword)i);
 			if (silent)
 				continue;
-			vehicles[count++] = (long)(((dword)salt << 16) | (dword)i);
+			vehicles[count++] = (long)(((dword)identifier << 16) | (dword)i);
 		}
 	return count;
 }
 
-/* what the varied cycle does with the gamepad, and when: a stick to a place, or a
-   button down (the analog ones by their number, 0 to 7; the others by their bit) */
+/* a move of the gamepad and when it is made: a stick to a place, or a button
+   down. control is one of the eight buttons that measure how hard they are
+   pressed (e_gamepad_button, value 255), a stick's axis, or BUTTON for the others
+   (value: the button's bit) */
 enum { STICK_LEFT_X = 8, STICK_LEFT_Y, STICK_RIGHT_X, STICK_RIGHT_Y, BUTTON };
+enum { LEFT_STICK_IN = 0x40, RIGHT_STICK_IN = 0x80 };	/* the sticks pressed as buttons */
 struct s_pad_move
 {
-	unsigned int from, to;
+	unsigned int from, to;	/* milliseconds into the cycle, or into the drive */
 	int control;
 	int value;
 };
 
+/* the moves that are due c milliseconds in */
 static void pad_moves(unsigned int c, const s_pad_move *moves, long count, s_pad_state *pad)
 {
 	for (long i = 0; i < count; i++)
@@ -182,31 +198,55 @@ static void pad_moves(unsigned int c, const s_pad_move *moves, long count, s_pad
 /* a player on foot, before the seat tries and after them */
 static const s_pad_move ON_FOOT[] =
 {
-	{0, 2000, STICK_LEFT_X, 32767}, {0, 4000, 7, 255},					/* to the sides, firing */
-	{2000, 4000, STICK_LEFT_X, -32767}, {2000, 4000, STICK_RIGHT_X, 12000},
-	{4000, 6000, BUTTON, 0x40}, {4000, 7000, STICK_LEFT_Y, 32767}, {4000, 6000, STICK_RIGHT_X, -16000},	/* crouched, turning */
-	{6000, 6300, 0, 255},									/* a jump */
-	{7000, 9000, STICK_LEFT_Y, -32767}, {7000, 9000, STICK_RIGHT_X, 32767}, {7000, 9000, 7, 255},	/* back, firing round about */
-	{9000, 9500, STICK_RIGHT_Y, 32767}, {9500, 9800, 6, 255}, {10000, 10500, STICK_RIGHT_Y, -32767},	/* a grenade upwards */
-	{10500, 11000, STICK_LEFT_Y, 32767}, {10500, 10800, 1, 255},				/* a blow */
-	{11000, 11300, 3, 255}, {11500, 13000, STICK_LEFT_X, 32767}, {11500, 13000, 7, 255},	/* the other weapon */
-	{12000, 12300, BUTTON, 0x80},								/* its scope */
-	{VARIED_LEAVE_TO, ~0u, STICK_LEFT_Y, 32767}, {VARIED_LEAVE_TO, ~0u, STICK_RIGHT_X, -12000}, {37000, 37300, 0, 255}
+	/* to the right and then to the left, firing; a slow turn */
+	{0, 2000, STICK_LEFT_X, 32767},
+	{0, 4000, _gamepad_button_right_trigger, 255},
+	{2000, 4000, STICK_LEFT_X, -32767},
+	{2000, 4000, STICK_RIGHT_X, 12000},
+	/* forward, crouched and turning; then upright, with a jump */
+	{4000, 6000, BUTTON, LEFT_STICK_IN},
+	{4000, 7000, STICK_LEFT_Y, 32767},
+	{4000, 6000, STICK_RIGHT_X, -16000},
+	{6000, 6300, _gamepad_button_a, 255},
+	/* back, firing round about */
+	{7000, 9000, STICK_LEFT_Y, -32767},
+	{7000, 9000, STICK_RIGHT_X, 32767},
+	{7000, 9000, _gamepad_button_right_trigger, 255},
+	/* the aim up, a grenade, the aim down */
+	{9000, 9500, STICK_RIGHT_Y, 32767},
+	{9500, 9800, _gamepad_button_left_trigger, 255},
+	{10000, 10500, STICK_RIGHT_Y, -32767},
+	/* forward with a blow */
+	{10500, 11000, STICK_LEFT_Y, 32767},
+	{10500, 10800, _gamepad_button_b, 255},
+	/* the other weapon, fired to the side, and its scope */
+	{11000, 11300, _gamepad_button_y, 255},
+	{11500, 13000, STICK_LEFT_X, 32767},
+	{11500, 13000, _gamepad_button_right_trigger, 255},
+	{12000, 12300, BUTTON, RIGHT_STICK_IN},
+	/* after the drive: forward with a turn, and a jump */
+	{VARIED_LEAVE_TO, ~0u, STICK_LEFT_Y, 32767},
+	{VARIED_LEAVE_TO, ~0u, STICK_RIGHT_X, -12000},
+	{37000, 37300, _gamepad_button_a, 255}
 };
 
-/* and the drive after the tries, from its begin: in a seat, or on foot for who got none */
+/* and the drive after the tries, from its start: in a seat, or on foot for who
+   got none */
 static const s_pad_move DRIVES[] =
 {
-	{0, ~0u, STICK_LEFT_Y, 32767}, {6000, 8000, 7, 255}, {9000, 9300, 0, 255}
+	{0, ~0u, STICK_LEFT_Y, 32767},
+	{6000, 8000, _gamepad_button_right_trigger, 255},
+	{9000, 9300, _gamepad_button_a, 255}
 };
 static const s_pad_move RUNS[] =
 {
-	{0, ~0u, STICK_RIGHT_X, 10000}, {6000, 8000, 7, 255}
+	{0, ~0u, STICK_RIGHT_X, 10000},
+	{6000, 8000, _gamepad_button_right_trigger, 255}
 };
 
-/* the gamepad in the varied cycle; seated is whether this copy's own
-   player rides in something, and asks whether it holds X in a seat try
-   (alive, seatless, beside a vehicle a try may use: face_seat_vehicle) */
+/* the gamepad c milliseconds into the varied cycle. seated: this copy's own
+   player rides in something. asks: it may hold X in a seat try, being alive,
+   seatless and beside a vehicle that a try may use (face_seat_vehicle) */
 static void pad_varied(unsigned int c, bool seated, bool asks, s_pad_state *pad)
 {
 	pad_moves(c, ON_FOOT, sizeof(ON_FOOT) / sizeof(ON_FOOT[0]), pad);
@@ -214,7 +254,7 @@ static void pad_varied(unsigned int c, bool seated, bool asks, s_pad_state *pad)
 	{
 		unsigned int t = (c - VARIED_SEAT_FROM) % VARIED_TRY;
 		if (asks && t >= VARIED_TRY_PRESS && t < VARIED_TRY_LET_GO)
-			pad->analog[2] = 255;
+			pad->analog[_gamepad_button_x] = 255;
 	}
 	else if (c >= VARIED_SEAT_TO && c < VARIED_DRIVE_TO)
 	{
@@ -229,36 +269,52 @@ static void pad_varied(unsigned int c, bool seated, bool asks, s_pad_state *pad)
 			pad_moves(d, RUNS, sizeof(RUNS) / sizeof(RUNS[0]), pad);
 			pad->left_x = (d / 1500) % 2 ? -32767 : 32767;
 			if (d % 3000 < 300)
-				pad->analog[0] = 255;
+				pad->analog[_gamepad_button_a] = 255;
 		}
 	}
-	else if (c >= VARIED_DRIVE_TO && c < VARIED_DRIVE_TO + 700 && c < VARIED_LEAVE_TO && seated)
-		pad->analog[2] = 255;					/* out of the seat */
+	else if (c >= VARIED_DRIVE_TO && c < VARIED_DRIVE_TO + 700 && seated)
+		pad->analog[_gamepad_button_x] = 255;	/* out of the seat */
 }
 
-bool trigger_volume_contains_point(long trigger_volume_index, point3f const *point);
+/* the scenario's kill volumes, each the index of a trigger volume */
+struct s_kill_volume_list
+{
+	long count;
+	const short *volumes;	/* NULL when the scenario has none */
+	long trigger_volume_count;	/* of the scenario */
+};
+enum { KILL_VOLUMES_MOST = k_kill_volume_word_count * 32 };	/* as many as the game has a switch for */
 
-/* the kill volume a unit put on the ground at a place would stand in, or
-   NONE. Level ground can lie in one, and a player put there dies on the next
-   tick. The game tests a unit's centre against the scenario's list of
-   kill volumes (kill_volume_is_object_inside 0x1ec500: the list's count at 0x230 of
-   the scenario and its trigger volume indices at 0x234; a volume whose
-   bit is set in g_kill_volume_globals is off), one volume a tick; the test asks the
-   game's own test of a point in a trigger volume (trigger_volume_contains_point
-   0x11c470) for every volume that is on, at heights up to 1 above the
-   ground */
+static s_kill_volume_list kill_volume_list(void)
+{
+	s_kill_volume_list list;
+	list.count = g_scenario->kill_volume_count;
+	list.volumes = g_scenario->kill_volume_triggers;
+	list.trigger_volume_count = *(const long *)g_scenario->trigger_volume_count;
+	return list;
+}
+
+/* whether one of them is on (a script can switch it off) and names a volume */
+static bool kill_volume_is_on(const s_kill_volume_list *list, long index)
+{
+	short volume = list->volumes[index];
+	return !(g_kill_volume_globals->bits[index >> 5] & (1u << (index & 31))) && volume >= 0 && volume < list->trigger_volume_count;
+}
+
+/* the kill volume (its trigger volume) that a unit put on the ground at a place
+   would stand in, or NONE. Level ground can lie in one, and a player put there
+   dies. The game tests a unit's centre, against one volume a tick
+   (kill_volume_is_object_inside 0x1ec500); this looks at heights up to 1 above
+   the ground, in every volume that is on */
 static long kill_volume_at(const real *ground)
 {
 	if (!g_scenario || !g_kill_volume_globals)
 		return NONE;
-	byte *scenario = (byte *)g_scenario;
-	long count = *(long *)(scenario + 0x230);
-	short *volumes = *(short **)(scenario + 0x234);
-	long trigger_volumes = *(long *)(scenario + 0x108);
-	for (long index = 0; volumes && index < count && index < 256; index++)
+	s_kill_volume_list list = kill_volume_list();
+	for (long index = 0; list.volumes && index < list.count && index < KILL_VOLUMES_MOST; index++)
 	{
-		short volume = volumes[index];
-		if ((g_kill_volume_globals->bits[index >> 5] & (1u << (index & 31))) || volume < 0 || volume >= trigger_volumes)
+		short volume = list.volumes[index];
+		if (!kill_volume_is_on(&list, index))
 			continue;
 		for (int step = 0; step < 4; step++)
 		{
