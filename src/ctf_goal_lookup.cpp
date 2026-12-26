@@ -15,7 +15,8 @@ static __forceinline long slot_find(long marker_index)
 
 	for (slot = 0; slot < k_team_designator_count; slot++)
 	{
-		if (g_ctf_objective_table->b[slot] == marker_index || g_ctf_objective_table->c[slot] == marker_index)
+		if (g_ctf_objective_table->b[slot] == marker_index ||
+			g_ctf_objective_table->second_goal_markers[slot] == marker_index)
 			break;
 	}
 

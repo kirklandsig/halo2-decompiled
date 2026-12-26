@@ -88,14 +88,14 @@ long game_results_get_player_team(long index)
 
 // Copies the model, colors and emblem of a player from the final results, or clears them.
 // @retail 0x196d50
-void game_results_get_player_appearance(long index, s_game_results_appearance *out)
+void game_results_get_player_appearance(long index, s_game_results_appearance *appearance)
 {
 	if (g_game_results.final && index != NONE && g_game_results_player_records.entries[index].active)
 	{
-		*out = g_game_results_player_records.entries[index].appearance;
+		*appearance = g_game_results_player_records.entries[index].appearance;
 		return;
 	}
-	memset(out, 0, sizeof(*out));
+	memset(appearance, 0, sizeof(*appearance));
 }
 
 // Gets the matchmaking level of a player from the final results, or -1.

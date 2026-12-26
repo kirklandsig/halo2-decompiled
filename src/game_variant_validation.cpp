@@ -90,8 +90,8 @@ bool game_variant_validate_or_reset(s_game_variant *variant)
 	variant->round_limit = PIN(variant->round_limit, 0, k_variant_max_round_limit);
 	pin_value(&variant->score_limit, 0, k_variant_max_score);
 	pin_value(&variant->round_time_limit, 0, k_variant_max_seconds);
-	pin_value(&variant->unknown58, 0, k_variant_setting_0e_limit);
-	pin_value(&variant->unknown74, 0, k_variant_setting_0f_limit);
+	pin_value(&variant->menu_setting_0e, 0, k_variant_setting_0e_limit);
+	pin_value(&variant->menu_setting_0f, 0, k_variant_setting_0f_limit);
 	pin_value(&variant->living_player_limit, 0, k_variant_player_limit);
 	pin_value(&variant->starting_lives, 0, k_variant_max_lives);
 	pin_value(&variant->respawn_time, 0, k_variant_max_seconds);
@@ -100,7 +100,7 @@ bool game_variant_validate_or_reset(s_game_variant *variant)
 	pin_value(&variant->team_scoring, 0, k_variant_max_team_scoring);
 	pin_value(&variant->team_respawn_mode, 0, k_variant_max_team_respawn_mode);
 	pin_value(&variant->betrayal_penalty_time, 0, k_variant_max_seconds);
-	variant->unknownb0 = 0;
+	variant->reserved_zero = 0;
 	variant->team_limit = PIN(variant->team_limit, 0, k_variant_team_limit);
 
 	// Vehicle placement slots offer different numbers of replacements.

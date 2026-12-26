@@ -760,9 +760,9 @@ void __stdcall simulation_watcher_collect_player_updates(s_simulation_world_owne
 // After a game state is loaded, finds the local machine among those of the state and rebuilds the players.
 // With bit 2 of the flags set the local machine becomes the only one in the game.
 // @retail 0x83370
-void __stdcall simulation_watcher_after_game_state_load(void *watcher_, dword flags)
+void __stdcall simulation_watcher_after_game_state_load(void *watcher_address, dword flags)
 {
-	s_simulation_world_owner *watcher = (s_simulation_world_owner *)watcher_;
+	s_simulation_world_owner *watcher = (s_simulation_world_owner *)watcher_address;
 	if (!(flags & k_load_local_machine_only))
 	{
 		s_players_globals *source = (s_players_globals *)g_local_player_assignments;

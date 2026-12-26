@@ -94,15 +94,15 @@ void c_game_engine_markers::update_player(long player_index)
 			return;
 		if (assault_is_in_arming_zone(team, player->unit_index))
 		{
-			if (g_ctf_objective_table->e[slot] == NONE)
+			if (g_ctf_objective_table->charge_ticks[slot] == NONE)
 			{
 				game_engine_event_initialize_inline(&event, _event_type_assault, _assault_event_arming_started);
 				game_engine_event_set_cause_player(player_index, &event);
 				game_engine_event_send(&event);
 			}
 			long limit = (short)g_current_game->bomb_arming_time * g_game_time_globals->ticks_per_second;
-			long ticks = MIN(g_ctf_objective_table->e[slot] + 1, limit);
-			g_ctf_objective_table->e[slot] = (short)ticks;
+			long ticks = MIN(g_ctf_objective_table->charge_ticks[slot] + 1, limit);
+			g_ctf_objective_table->charge_ticks[slot] = (short)ticks;
 			if ((short)ticks == limit)
 			{
 				byte_flags_set(&g_ctf_objective_table->flags[slot], k_ctf_slot_fully_charged_bit, true);
@@ -114,7 +114,8 @@ void c_game_engine_markers::update_player(long player_index)
 			}
 		}
 		else
-			g_ctf_objective_table->e[slot] = (short)MAX(g_ctf_objective_table->e[slot] - k_bomb_charge_decay_per_tick, NONE);
+			g_ctf_objective_table->charge_ticks[slot] = (short)MAX(
+				g_ctf_objective_table->charge_ticks[slot] - k_bomb_charge_decay_per_tick, NONE);
 		game_engine_globals_mark_changed(k_ctf_bomb_charge_changed);
 		return;
 	}

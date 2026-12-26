@@ -1352,7 +1352,8 @@ PRIVATE inline void contact_motion_vector(vector3f *out, hkVector4 const *value)
 // Only a hit that reaches the main body returns true and supplies the owner and both velocities.
 // @retail 0x1c4c50
 bool __stdcall havok_object_apply_impulse(long object_index, long node_index, point3f const *point,
- vector3f const *change_a, vector3f const *change_b, long *result_object, vector3f *linear, vector3f *angular)
+ vector3f const *impulse, vector3f const *linear_velocity_change,
+ long *result_object, vector3f *linear, vector3f *angular)
 {
  s_velocity_object_header *headers = (s_velocity_object_header *)g_object_headers->data;
  s_havok_object *object = headers[object_index & 0xffff].object;
@@ -1368,10 +1369,10 @@ bool __stdcall havok_object_apply_impulse(long object_index, long node_index, po
    vector3f b;
    long i;
   } changes;
-  if (change_a)
-   changes.a = *change_a;
-  if (change_b)
-   changes.b = *change_b;
+  if (impulse)
+   changes.a = *impulse;
+  if (linear_velocity_change)
+   changes.b = *linear_velocity_change;
   if (root->havok_component_index != NONE)
   {
    s_havok_component *component = havok_component_get(root->havok_component_index);
@@ -1384,13 +1385,13 @@ bool __stdcall havok_object_apply_impulse(long object_index, long node_index, po
     {
      s_object_definition const *root_definition = (s_object_definition const *)g_tag_instances[*(long *)root & 0xffff].bytes;
      real scale = root_definition->acceleration_scale / definition->acceleration_scale;
-     if (change_a)
+     if (impulse)
      {
       changes.a.i *= scale;
       changes.a.j *= scale;
       changes.a.k *= scale;
      }
-     if (change_b)
+     if (linear_velocity_change)
      {
       changes.b.i *= scale;
       changes.b.j *= scale;
@@ -1424,14 +1425,14 @@ selected:
     hkRigidBody *body = havok_component_rigid_body_get(index, component);
     if (!body->m_fixed && body->m_motion->kind_code() != 6)
     {
-     if (point && change_a && !TEST_FIELD_BIT(component->is_rotation_locked))
+     if (point && impulse && !TEST_FIELD_BIT(component->is_rotation_locked))
      {
       havok_component_rigid_body_point_impulse_apply(index, component, point, &changes.a);
      }
-     else if (change_a)
+     else if (impulse)
       component->rigid_body_linear_velocity_change(index, &changes.a);
      // A rotation lock makes the first change purely linear and suppresses the second impulse.
-     if (change_b && !TEST_FIELD_BIT(component->is_rotation_locked))
+     if (linear_velocity_change && !TEST_FIELD_BIT(component->is_rotation_locked))
       component->rigid_body_linear_velocity_add(index, &changes.b);
      if (havok_component_main_rigid_body_index_get(component) == index)
      {

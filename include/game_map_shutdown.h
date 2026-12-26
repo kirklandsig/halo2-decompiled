@@ -3,7 +3,8 @@
 #ifndef GAME_MAP_SHUTDOWN_H
 #define GAME_MAP_SHUTDOWN_H
 
-/* A simulation or map restart skips disposal of the simulation views. */
+/* Ends a running game and releases the loaded map or just the texture cache if that is all the menu owns.
+   Simulation and map restarts keep the simulation views. */
 void __fastcall main_unload_current_map(void);
 
 #endif

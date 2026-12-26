@@ -11,7 +11,10 @@
 
 enum
 {
-	k_results_slot_count = 16,
+	k_results_row_width = 4,
+	k_results_slot_count = k_results_row_width * k_results_row_width,
+	k_results_start_time_offset = 0x20,
+	k_results_end_time_offset = 0x28,
 	k_results_player_stride = 0x1b5,
 	k_results_statistic_count = 45,
 	k_results_damage_categories = 45,
@@ -32,18 +35,17 @@ struct s_counter_bits
 	long bits;
 };
 
-extern s_counter_bits g_game_results_statistic_table[k_results_range_count];
-
-/* Each entry records a team's standing and score. */
+/* The recorder keeps one slot per team. A team party can supply its identity, level and rating
+   from its first player. Otherwise the identity is zero and both matchmaking values are NONE. */
 struct s_game_results_team_entry
 {
 	byte active;
-	byte standing;
+	byte standing;  /* 0 for first, 0xff until ranked */
 	short score;
 	short matchmaking_level;
 	byte unknown06[2];
 	long matchmaking_rating;
-	byte identity[12];
+	byte identity[sizeof(g_network_empty_identifier)];
 };
 
 /* A machine has a six-byte address and five flags. Bytes 6 through 9 mark a used slot,
@@ -55,18 +57,19 @@ struct s_game_results_machine
 	byte connected;
 	byte is_host;
 	byte was_initial_host;
-	byte unknown0a;
+	byte unknown0a;  /* sent as one bit */
 };
 
 CHECK_SIZE(s_game_results_machine, 11);
 CHECK_OFFSET(s_game_results_machine, is_host, 8);
 
-/* Each snapshot occupies 0x4cc0 bytes. The game treats each 4 by 4 array as 16 consecutive slots.
-   The players and groups belong to players. The entries and counters belong to teams. */
+/* The host keeps a snapshot for comparison with the next one. Each square array is walked as 16 slots.
+   Times are in seconds. Players have groups of counters, teams have entries and counters, and each pair
+   of players has two counts. Their layout matches s_game_results_counters. */
 struct s_game_results_snapshot
 {
-	// In each player row, medals follow the ordinary statistics. A flag word precedes
-	// the seven counters of each damage category.
+	/* In each player row, medals follow the ordinary statistics. A flag word precedes
+	   the seven counters of each damage category. */
 	enum
 	{
 		k_medal_counter_offset = k_results_statistic_count,
@@ -81,16 +84,15 @@ struct s_game_results_snapshot
 	byte has_end_time;
 	byte unknown09[3];
 	dword end_time;
-	s_game_results_player_view players[4][4];
-	s_game_results_team_entry entries[4][4];
+	s_game_results_player_view players[k_results_row_width][k_results_row_width];
+	s_game_results_team_entry entries[k_results_row_width][k_results_row_width];
 	s_game_results_counter groups[k_results_slot_count][k_results_player_stride];
 	s_game_results_counter pairs[k_results_slot_count][k_results_slot_count][k_results_pair_statistics];
-	s_game_results_counter counters[k_results_slot_count][45];
-	s_game_results_machine addresses[4][4];
+	s_game_results_counter counters[k_results_slot_count][k_results_statistic_count];
+	s_game_results_machine addresses[k_results_row_width][k_results_row_width];
 };
 
-/* A partial player update carries only the active flag and the standing stored in view.standing.
-   A partial team update also carries the score. Other changes require the full record. */
+/* The host sends just active and standing unless another field changed, including the score. */
 struct s_game_results_player_update
 {
 	byte changed;
@@ -99,6 +101,7 @@ struct s_game_results_player_update
 	s_game_results_player_view view;
 };
 
+/* A partial team update carries active, standing and score. Other changes require the full entry. */
 struct s_entry_update
 {
 	byte changed;
@@ -107,6 +110,7 @@ struct s_entry_update
 	s_game_results_team_entry entry;
 };
 
+/* One team in the update. The flag indicates changes and each changed counter has its own bit. */
 struct s_counters_update
 {
 	byte flag;
@@ -132,6 +136,7 @@ struct s_counter_group_update
 	} entries[k_results_damage_categories];
 };
 
+/* The update for one ordered pair of players contains kills and deaths, in that order. */
 struct s_pair_update
 {
 	byte flag;
@@ -139,13 +144,15 @@ struct s_pair_update
 	s_game_results_counter counters[k_results_pair_statistics];
 };
 
+/* The host sends the whole machine entry when any field changes. */
 struct s_address_update
 {
 	byte flag;
 	s_game_results_machine address;
 };
 
-/* Only final results carry an end time. Applying an update leaves the snapshot's has_end_time intact. */
+/* The host sends changes since the previous snapshot. Only final results carry an end time.
+   Applying an update leaves the snapshot's has_end_time intact. */
 struct s_game_results_update
 {
 	byte has_start_time;
@@ -154,12 +161,12 @@ struct s_game_results_update
 	byte is_final;
 	byte unknown09[3];
 	dword end_time;
-	s_game_results_player_update players[4][4];
-	s_entry_update entries[4][4];
+	s_game_results_player_update players[k_results_row_width][k_results_row_width];
+	s_entry_update entries[k_results_row_width][k_results_row_width];
 	s_counter_group_update groups[k_results_slot_count];
 	s_pair_update pairs[k_results_slot_count][k_results_slot_count];
 	s_counters_update counters[k_results_slot_count];
-	s_address_update addresses[4][4];
+	s_address_update addresses[k_results_row_width][k_results_row_width];
 };
 
 /* Each flag marks a recorded start or end time in seconds. */
@@ -170,10 +177,15 @@ struct s_flagged_value
 	dword value;
 };
 
-/* Both times share the header just before the player records. */
-#define g_game_results_began_at (*(s_flagged_value *)(g_game_results_player_records.match_header + 0x20))
-#define g_game_results_ended_at (*(s_flagged_value *)(g_game_results_player_records.match_header + 0x28))
+extern s_counter_bits g_game_results_statistic_table[k_results_range_count];
 
+/* Both times share the header just before the player records. */
+#define g_game_results_began_at \
+	(*(s_flagged_value *)(g_game_results_player_records.match_header + (long)k_results_start_time_offset))
+#define g_game_results_ended_at \
+	(*(s_flagged_value *)(g_game_results_player_records.match_header + (long)k_results_end_time_offset))
+
+/* The recorder uses the team and machine entries above and supplies the player records for both times. */
 #include "game_results_object.h"
 
 #endif

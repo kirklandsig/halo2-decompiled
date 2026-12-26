@@ -340,8 +340,8 @@ void __stdcall game_variant_encode(s_bitstream *stream, void *variant_data)
 		STREAM_WRITE_RANGE(stream, variant->round_limit, k_highest_round_limit);
 		stream_write_checked(stream, variant->score_limit, k_variant_number_bits);
 		stream_write_checked(stream, variant->round_time_limit, k_variant_number_bits);
-		STREAM_WRITE_RANGE(stream, variant->unknown58, k_highest_encoded_setting_0e);
-		STREAM_WRITE_RANGE(stream, variant->unknown74, k_variant_setting_0f_limit);
+		STREAM_WRITE_RANGE(stream, variant->menu_setting_0e, k_highest_encoded_setting_0e);
+		STREAM_WRITE_RANGE(stream, variant->menu_setting_0f, k_variant_setting_0f_limit);
 		STREAM_WRITE_RANGE(stream, variant->living_player_limit, k_variant_player_limit);
 		stream_write_checked(stream, variant->starting_lives, k_variant_number_bits);
 		stream_write_checked(stream, variant->respawn_time, k_variant_number_bits);
@@ -832,8 +832,8 @@ bool game_variant_decode(s_bitstream *stream, void *variant_data)
 		SESSION_READ_RANGE(variant->round_limit, dword, k_highest_round_limit);
 		variant->score_limit = (dword)bitstream_read_number(stream, k_variant_number_bits);
 		variant->round_time_limit = (dword)bitstream_read_number(stream, k_variant_number_bits);
-		SESSION_READ_RANGE(variant->unknown58, dword, k_highest_encoded_setting_0e);
-		SESSION_READ_RANGE(variant->unknown74, dword, k_variant_setting_0f_limit);
+		SESSION_READ_RANGE(variant->menu_setting_0e, dword, k_highest_encoded_setting_0e);
+		SESSION_READ_RANGE(variant->menu_setting_0f, dword, k_variant_setting_0f_limit);
 		SESSION_READ_RANGE(variant->living_player_limit, dword, k_variant_player_limit);
 		variant->starting_lives = (dword)bitstream_read_number(stream, k_variant_number_bits);
 		variant->respawn_time = (dword)bitstream_read_number(stream, k_variant_number_bits);

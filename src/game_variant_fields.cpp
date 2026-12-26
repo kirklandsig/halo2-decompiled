@@ -219,7 +219,7 @@ void __stdcall game_variant_optional_team_field(long *type, long *offset, u_vari
 void __stdcall function_236bbe(long *type, long *offset, u_variant_field_parameter *parameter)
 {
 	*type = _variant_long;
-	*offset = offsetof(s_game_variant, unknown58);
+	*offset = offsetof(s_game_variant, menu_setting_0e);
 	parameter->scale = 1.0f;
 }
 
@@ -228,7 +228,7 @@ void __stdcall function_236bbe(long *type, long *offset, u_variant_field_paramet
 void __stdcall function_236be5(long *type, long *offset, u_variant_field_parameter *parameter)
 {
 	*type = _variant_long;
-	*offset = offsetof(s_game_variant, unknown74);
+	*offset = offsetof(s_game_variant, menu_setting_0f);
 	parameter->scale = 1.0f;
 }
 

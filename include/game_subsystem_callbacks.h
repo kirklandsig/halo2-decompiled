@@ -1,3 +1,5 @@
+/* How each subsystem starts and stops with the game, a map or a structure, and tracks active and visible clusters. */
+
 #ifndef GAME_SUBSYSTEM_CALLBACKS_H
 #define GAME_SUBSYSTEM_CALLBACKS_H
 
@@ -8,7 +10,8 @@ enum { k_game_subsystem_count = 68 };
 
 typedef void (*t_subsystem_callback)();
 typedef void (__stdcall *t_subsystem_bsp_change_callback)(short next_bsp_index);
-typedef void (__stdcall *t_subsystem_cluster_callback)(dword const *old_mask, dword const *new_mask, long cluster_count);
+typedef void (__stdcall *t_subsystem_cluster_callback)(
+	dword const *old_mask, dword const *new_mask, long cluster_count);
 
 /* Subsystems start in table order and stop in reverse order. A missing callback is
    null or callback_empty. A change to BSP index NONE leaves the current structure. */
@@ -27,6 +30,7 @@ struct s_subsystem_callbacks
 CHECK_SIZE(s_subsystem_callbacks, 0x24);
 CHECK_OFFSET(s_subsystem_callbacks, map_begin, 0x8);
 CHECK_OFFSET(s_subsystem_callbacks, map_end, 0xc);
+
 extern s_subsystem_callbacks const g_game_subsystem_callback_table[k_game_subsystem_count];
 
 /* Fills table slots that require a callback even when the subsystem has nothing to do. */

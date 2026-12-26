@@ -24,7 +24,7 @@ from runner import ROOT
 from runner.gamepads import BUTTONS
 from runner.screens import POOL_DATA
 from runner.source_numbers import source_in_numbers
-from tests.common import bit_place, check, field_places, place_read, read_file, replaced
+from tests.common import bit_place, check, field_places, hold_places, place_read, read_file, replaced
 from tests.made_up import PlayedGame, walking_sticks
 
 # the source of the rules of flags and bombs
@@ -361,24 +361,14 @@ def the_flag_and_bomb_table_is_where_the_source_keeps_it():
     """The offsets in the types' own table, under the console's layout of s_slot_table: the goals, their bounds, the
     seconds, the state and the charge; and the bits of the state."""
     text = read_file(os.path.join(ROOT, "include", "game_engine_markers.h"))
-    body = text[text.index("struct s_slot_table\n"):]
-    sizes, at, places = {"short": 2, "long": 4, "point3f": 12, "byte": 1, "bool": 1}, 0, {}
-    for line in re.sub(r"union\s*\{\s*(\w+ \w+\[\d+\];).*?\};", r"\1", body[:body.index("\n};")],
-                       flags=re.S).splitlines():
-        field = re.match(r"\s*(\w+) (\w+)((?:\[[^\]]+\])*);", line)
-        if field and field.group(1) in sizes or field and field.group(1) == "s_long_triple":
-            count = 1
-            for n in re.findall(r"\[([^\]]+)\]", field.group(3)):
-                count *= eval(n)
-            if field.group(1) == "s_long_triple":
-                sizes["s_long_triple"] = 12
-            size = sizes[field.group(1)]
-            at = -(-at // min(size, 4)) * min(size, 4)
-            places[field.group(2)] = at
-            at += size * count
-    assert (places["b"], places["c"]) == GOALS_AT and places["bounds"] == GOAL_BOUNDS, places
-    assert places["d"] == FLAG_SECONDS and places["flags"] == FLAG_STATE and places["e"] == CHARGE_AT, places
-    assert BOUNDS_APART == 9 * 12
+    hold_places(["game_engine_markers.h"], [
+        ("offsetof(s_slot_table, b)", GOALS_AT[0]),
+        ("offsetof(s_slot_table, second_goal_markers)", GOALS_AT[1]),
+        ("offsetof(s_slot_table, bounds)", GOAL_BOUNDS),
+        ("sizeof(*((s_slot_table *)0)->bounds)", BOUNDS_APART),
+        ("offsetof(s_slot_table, seconds_left)", FLAG_SECONDS),
+        ("offsetof(s_slot_table, flags)", FLAG_STATE),
+        ("offsetof(s_slot_table, charge_ticks)", CHARGE_AT)])
     bits = re.findall(r"byte (\w+) : 1;", text[text.index("struct s_slot_flags"):])
     names = "is_away_from_home", "is_planted", "is_fully_charged"
     assert [1 << bits.index(name) for name in names] == [FLAG_AWAY, PLANTED, ARMED]
@@ -455,9 +445,10 @@ def a_marker_is_found_where_its_setting_wants_one():
     assert not places or list(places.values()) == [0, 4, 0x14, 0x18, 0x1c, 0x20], places
     calls = [name for name in glob.glob(os.path.join(ROOT, "src", "*.cpp")) if "->draw_player_hud(" in read_file(name)]
     code = " ".join(read_file(calls[0]).split())
-    assert len(calls) == 1 and ("void %s(long player_index) { c_game_engine_interface *engine = game_engine_get(); "
-                                "if (engine && player_index != NONE) { engine->draw_player_hud(player_index); } }" %
-                                DRAWS_FOR) in code, calls
+    assert len(calls) == 1 and (
+        "void %s(long local_player_index) { c_game_engine_interface *engine = game_engine_get(); "
+        "if (engine && local_player_index != NONE) { engine->draw_player_hud(local_player_index); } }" %
+        DRAWS_FOR) in code, calls
 
 
 @check

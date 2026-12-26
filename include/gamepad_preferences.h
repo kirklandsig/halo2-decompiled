@@ -40,7 +40,8 @@ enum e_stick_layout
 	k_stick_layout_count
 };
 
-/* The look speeds are in degrees per second. */
+/* The input system keeps one set per controller. Look speeds are degrees per second at full stick travel.
+   Each action selects an e_gamepad_button. Several actions can share a button. */
 struct s_gamepad_preferences
 {
 	real look_sensitivity_horizontal;

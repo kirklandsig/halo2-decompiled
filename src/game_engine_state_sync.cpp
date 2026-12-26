@@ -65,14 +65,14 @@ bool game_engine_globals_write_update(c_game_engine_entity_definition const *def
 	{
 		if (flags_writer_begin(&writer, _match_teams_bit, "team-mapping-exists"))
 		{
-			stream_write_checked(stream, update->team_mapping0, k_variant_team_limit);
-			stream_write_checked(stream, update->team_mask, s_game_engine_globals::k_team_designator_count);
+			stream_write_checked(stream, update->teams_in_play, k_variant_team_limit);
+			stream_write_checked(stream, update->assigned_teams, s_game_engine_globals::k_team_designator_count);
 			stream_write_checked(stream, update->selectable_teams, k_variant_team_limit);
 			stream_write_checked(stream, update->playing_teams, k_variant_team_limit);
-			stream_write_checked(stream, update->teams_ever_present, k_variant_team_limit);
+			stream_write_checked(stream, update->participating_teams, k_variant_team_limit);
 			for (long designator = 0; designator < s_game_engine_globals::k_team_designator_count; designator++)
 			{
-				if (update->team_mask & (1 << designator))
+				if (update->assigned_teams & (1 << designator))
 					stream_write_checked(stream, update->team_indices[designator], k_team_index_bits);
 			}
 		}
@@ -109,14 +109,14 @@ bool game_engine_globals_read_update(c_game_engine_entity_definition const *defi
 	// Check that each successive set of teams fits inside the preceding one.
 	if (bitstream_read_flag(stream))
 	{
-		update->team_mapping0 = (word)bitstream_read_number(stream, k_variant_team_limit);
-		update->team_mask = (word)bitstream_read_number(stream, s_game_engine_globals::k_team_designator_count);
+		update->teams_in_play = (word)bitstream_read_number(stream, k_variant_team_limit);
+		update->assigned_teams = (word)bitstream_read_number(stream, s_game_engine_globals::k_team_designator_count);
 		update->selectable_teams = (word)bitstream_read_number(stream, k_variant_team_limit);
 		update->playing_teams = (word)bitstream_read_number(stream, k_variant_team_limit);
-		update->teams_ever_present = (word)bitstream_read_number(stream, k_variant_team_limit);
-		if (!(update->selectable_teams & ~update->team_mapping0) &&
-			!(update->teams_ever_present & ~update->selectable_teams) &&
-			!(update->playing_teams & ~update->teams_ever_present))
+		update->participating_teams = (word)bitstream_read_number(stream, k_variant_team_limit);
+		if (!(update->selectable_teams & ~update->teams_in_play) &&
+			!(update->participating_teams & ~update->selectable_teams) &&
+			!(update->playing_teams & ~update->participating_teams))
 		{
 			valid = true;
 		}
@@ -128,7 +128,7 @@ bool game_engine_globals_read_update(c_game_engine_entity_definition const *defi
 		// Only assigned bases have a team index in the packet.
 		for (long designator = 0; valid && designator < s_game_engine_globals::k_team_designator_count; designator++)
 		{
-			if (update->team_mask & (1 << designator))
+			if (update->assigned_teams & (1 << designator))
 			{
 				update->team_indices[designator] = (short)bitstream_read_number(stream, k_team_index_bits);
 				if (valid && update->team_indices[designator] >= 0 && update->team_indices[designator] < k_variant_team_limit)

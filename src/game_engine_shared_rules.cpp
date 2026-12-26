@@ -973,14 +973,14 @@ enum
 
 // The juggernaut needs its own extra-shield option. Apply the handicap after choosing the shield limit.
 // @retail 0x1588b0
-real game_engine_get_maximum_shield(long player_index, long type)
+real game_engine_get_maximum_shield(long player_index, long limit_type)
 {
 	player_index &= 0xffff;
 	long index = player_index;
 	s_engine_player *player = (s_engine_player *)g_player_records->data + index;
 	real result = 1.0f;
 
-	switch (type)
+	switch (limit_type)
 	{
 	case k_player_shield_limit:
 		if (g_current_game->engine_index == _match_engine_juggernaut && juggernaut_is((short)player_index))
@@ -1817,13 +1817,13 @@ void c_engine_equipment::release_entry(long object_index, long index)
 
 // Keep the volatile load of the index when unlinking from the live match.
 // @retail 0x15b220
-void game_engine_release_map_item(long object_index, long index)
+void game_engine_release_map_item(long object_index, long map_item_index)
 {
 	s_engine_object *object = engine_object_get(object_index);
 
 	if (g_current_game->simulation_mode != _simulation_distributed_client)
 	{
-		game_engine_multiplayer_state()->netgame_entries[*(long const volatile *)&index].index = NONE;
+		game_engine_multiplayer_state()->netgame_entries[*(long const volatile *)&map_item_index].index = NONE;
 	}
 	object->netgame_entry = NONE;
 }
@@ -2124,13 +2124,13 @@ void game_engine_render_world_for_player(void)
 }
 
 // @retail 0x15ea50
-void game_engine_render_hud_for_player(long player_index)
+void game_engine_render_hud_for_player(long local_player_index)
 {
 	c_game_engine_interface *engine = game_engine_get();
 
-	if (engine && player_index != NONE)
+	if (engine && local_player_index != NONE)
 	{
-		engine->draw_player_hud(player_index);
+		engine->draw_player_hud(local_player_index);
 	}
 }
 
@@ -4462,7 +4462,7 @@ enum
 
 // Set the next respawn, announce the death and credit the attacker. The top two damage bits modify the attack.
 // @retail 0x15ce70
-void game_engine_player_death(long attacker_index, long victim_index, bool betrayal, byte damage)
+void game_engine_player_death(long attacker_index, long victim_index, bool kill_uncredited, byte damage)
 {
 	if (!game_engine_get())
 		return;
@@ -4558,7 +4558,7 @@ void game_engine_player_death(long attacker_index, long victim_index, bool betra
 		}
 		else if (attacker_index == victim_index)
 			subtype = damage_type == _damage_special_death ? _match_event_damage_1 : _match_event_suicide;
-		else if (betrayal)
+		else if (kill_uncredited)
 			subtype = _match_event_betrayal;
 		else
 		{
@@ -4588,7 +4588,7 @@ void game_engine_player_death(long attacker_index, long victim_index, bool betra
 	}
 
 	// Let the game type replace the general announcement.
-	long override_type = game_engine_get()->get_kill_event(attacker_index, victim_index, betrayal);
+	long override_type = game_engine_get()->get_kill_event(attacker_index, victim_index, kill_uncredited);
 	if (override_type != NONE)
 		subtype = override_type;
 	if (subtype != NONE)
@@ -4603,7 +4603,7 @@ void game_engine_player_death(long attacker_index, long victim_index, bool betra
 		game_engine_event_set_effect_player_inline(&event, victim_index);
 		game_engine_event_send_inline(&event);
 	}
-	if (attacker_index != NONE && attacker_index != victim_index && !betrayal)
+	if (attacker_index != NONE && attacker_index != victim_index && !kill_uncredited)
 	{
 		long attacker_slot = attacker_index & 0xffff;
 		// Count rapid kills separately from kills in one life.
@@ -4718,7 +4718,7 @@ void game_engine_player_death(long attacker_index, long victim_index, bool betra
 			game_engine_event_send(&event);
 		}
 	}
-	game_engine_get()->on_player_kill(attacker_index, victim_index, betrayal, kill_award);
+	game_engine_get()->on_player_kill(attacker_index, victim_index, kill_uncredited, kill_award);
 }
 
 enum
@@ -5752,13 +5752,13 @@ void game_engine_remove_abandoned_objects(void)
 	}
 }
 
-__declspec(noinline) void game_engine_on_round_state_changed(long mode);
+__declspec(noinline) void game_engine_on_round_state_changed(long round_state);
 
 // Notes the start time of a round that starts, or clears the map before the next round.
 // @retail 0x15cba0
-void game_engine_on_round_state_changed(long mode)
+void game_engine_on_round_state_changed(long round_state)
 {
-	switch (mode)
+	switch (round_state)
 	{
 	case _match_round_active:
 		{

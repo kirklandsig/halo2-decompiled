@@ -8,10 +8,11 @@
 #include "layout_checks.h"
 #include "base_definitions.h"
 #include "window_channels.h"
+#include "saved_game_variant_types.h"
 
 struct s_game_variant_preset;
 
-/* A value that a setting can take, and the string that names it. */
+/* One choice in a setting tag. The menu displays name_string and stores value. */
 struct s_game_variant_setting_option
 {
 	byte unknown00[4];
@@ -20,9 +21,8 @@ struct s_game_variant_setting_option
 };
 CHECK_SIZE(s_game_variant_setting_option, 0xc);
 
-/* A setting, which is a tag of its own: the index of the variant field it edits (for
-   game_variant_read_menu_option and game_variant_set_setting), its strings and its values. Only the part of
-   the tag that the code reads is described. */
+/* Each setting tag holds the menu text and choices for one field. game_variant_read_menu_option and
+   game_variant_set_setting use setting_index to find that field. */
 struct s_game_variant_setting_definition
 {
 	long setting_index;
@@ -38,7 +38,7 @@ struct s_game_variant_setting_definition
 CHECK_SIZE(s_game_variant_setting_definition, 0x24);
 CHECK_OFFSET(s_game_variant_setting_definition, option_count, 0x1c);
 
-/* A category of settings: its id and the setting tags it lists. */
+/* One category in the menu. A reference with tag index NONE is skipped during lookup. */
 struct s_game_variant_setting_category
 {
 	long category_id;
@@ -49,7 +49,7 @@ struct s_game_variant_setting_category
 };
 CHECK_SIZE(s_game_variant_setting_category, 0x18);
 
-/* A setting's index and the value that game_variant_set_setting stores for it. */
+/* One menu value that a preset or game type supplies to game_variant_set_setting. */
 struct s_game_variant_default_setting
 {
 	long setting_index;
@@ -79,15 +79,22 @@ struct s_game_variant_settings
 	long preset_string_list_index;
 	long preset_count;
 	s_game_variant_preset *presets;
-	s_game_engine_default_settings engines[9];
+	s_game_engine_default_settings engines[
+		k_saved_game_file_last_variant_type - k_saved_game_file_first_variant_type + 1];
 };
 CHECK_OFFSET(s_game_variant_settings, num_categories, 0x18);
 CHECK_OFFSET(s_game_variant_settings, engines, 0x30);
 CHECK_SIZE(s_game_variant_settings, 0xe4);
 
+/* Returns the current menu's settings tag, or null if the shared UI globals or tag are missing. */
 s_game_variant_settings *game_variant_settings_table(void);
+
+/* Searches categories in order. Each lookup returns the first match or null. */
 s_game_variant_setting_definition *game_variant_settings_find_setting(long setting_index);
 s_game_variant_setting_category *game_variant_settings_find_category(long category_id);
-s_game_variant_setting_option *game_variant_setting_find_option(s_game_variant_setting_definition *setting, long option_value);
+
+/* Finds a choice by its stored value, which can differ from its position in the list. */
+s_game_variant_setting_option *game_variant_setting_find_option(
+	s_game_variant_setting_definition *setting, long option_value);
 
 #endif

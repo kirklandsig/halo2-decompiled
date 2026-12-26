@@ -1,4 +1,4 @@
-/* Reading the header and contents of a game state profile. */
+/* Reading and writing the game state in a player profile. Sizes are in bytes and total_size includes the header. */
 
 #ifndef GAME_STATE_PROFILE_FILE_H
 #define GAME_STATE_PROFILE_FILE_H
@@ -6,11 +6,11 @@
 struct s_saved_game_header;
 struct s_saved_game_read;
 
-/* Starts to read the header of a saved game state and does not wait; task tells when it is done. */
+/* Returns whether the header read started. Check task for completion and success. */
 bool __fastcall game_state_profile_begin_header_read(
 	long profile_index, s_saved_game_header *header, s_saved_game_read *task);
 
-/* Reads the header of a saved game state and waits for it. total_size is the size of the whole state. */
+/* Waits for the header alone and returns false if the read fails to start or complete successfully. */
 bool __fastcall game_state_profile_read_header(
 	long profile_index, void *header, long header_size, long total_size);
 

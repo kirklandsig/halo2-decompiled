@@ -86,8 +86,8 @@ long __stdcall global_preferences_get_game_variant(byte *buffer)
 		result.round_limit = _variant_single_round;
 		result.score_limit = k_variant_default_slayer_score;
 		result.round_time_limit = k_variant_default_round_seconds;
-		result.unknown58 = 0;
-		result.unknown74 = k_variant_setting_0f_limit;
+		result.menu_setting_0e = 0;
+		result.menu_setting_0f = k_variant_setting_0f_limit;
 		result.living_player_limit = k_variant_player_limit;
 		result.starting_lives = _variant_unlimited_lives;
 		result.respawn_time = k_variant_default_respawn_seconds;
@@ -96,7 +96,7 @@ long __stdcall global_preferences_get_game_variant(byte *buffer)
 		result.team_scoring = _variant_add_team_points;
 		result.team_respawn_mode = _variant_individual_respawn;
 		result.betrayal_penalty_time = k_variant_default_betrayal_seconds;
-		result.unknownb0 = 0;
+		result.reserved_zero = 0;
 		result.vehicle_respawn_rate = _variant_normal_respawn_rate;
 		result.first_vehicle_choice = _variant_map_vehicle;
 		result.second_vehicle_choice = _variant_map_vehicle;
