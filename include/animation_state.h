@@ -129,8 +129,10 @@ struct s_animation_state
 
 	/* Expand current and default names. A weapon type can override the class except for dual weapons. */
 	void names_resolve(s_animation_names *names, long mode, long weapon_class, long weapon_type, long set);
-	/* Write the resolved request to names and the match to found. Request resources on success.
-	   Accepting names allows success with result->index equal to NONE. */
+	/* Look up a clip and request its resources on success. names gets the resolved request. found gets
+	   the names that the graph tried last, even if no clip matches. k_animation_set_accepts_names_flag
+	   allows success with result->index equal to NONE if the graph has a weapon type for the names.
+	   Such a match only replaces the names in found that it took as "any". */
 	bool animation_lookup(s_animation_names *names, s_animation_names *found, long mode, long weapon_class,
 		long weapon_type, long set, long lookup_flags, c_animation_in_graph *result);
 	/* Return the slower stride and write its set to partner_set, both NONE if unavailable. */
@@ -191,7 +193,8 @@ struct s_animation_state
 	/* Drop the transition and pose blend and stop the other clips on their last frame. */
 	void channels_finish();
 
-	/* Sample the root at the given time, using the stored first frame near time zero if available. */
+	/* Sample the root at the given time, using the stored first frame near time zero if available.
+	   transform needs 16-byte alignment. Set it to the identity before sampling an overlay. */
 	void animation_transform_get(c_animation_in_graph animation_id, real seconds,
 		real_quaternion_transform *transform);
 	/* Return the same root transform as a matrix with scale 1. */
@@ -205,8 +208,9 @@ struct s_animation_state
 	/* Build skeleton matrices below root from the local node orientations. */
 	void nodes_compute(transform4x3f *matrices, rigid_transform_scaled const *orientations,
 		transform4x3f const *root);
-	/* Blend from targets toward orientations in place, for the masked nodes or all nodes if mask is NULL. */
-	void orientations_blend(s_blend_orientation const *targets, short count, dword const *mask,
+	/* Blend from the previous pose toward orientations by the weight of pose_blend and write the result
+	   back to orientations. Covers the nodes in mask, or all nodes if mask is NULL. */
+	void orientations_blend(s_blend_orientation const *previous_orientations, short count, dword const *mask,
 		s_blend_orientation *orientations);
 
 	/* Start the clip without lookup keys. Refreshing the channel will clear it. */
@@ -238,10 +242,10 @@ struct s_animation_state
 	/* Look up overlays for the current mode and weapon. A missing overlay has index NONE. */
 	c_animation_in_graph overlay_default_get();
 	c_animation_in_graph overlay_get(long set);
-	/* Test for a rider acceleration overlay on any axis. */
-	bool overlay_exists();
-	/* Find the overlay for forward, sideways or vertical acceleration. */
-	c_animation_in_graph overlay_kind_get(long axis);
+	/* Test for an acceleration overlay on any axis, for a rider or a vehicle. */
+	bool acceleration_overlay_exists();
+	/* Find the overlay for forward (0), sideways (1) or vertical (2) acceleration. */
+	c_animation_in_graph acceleration_overlay_get(long axis);
 	/* Start the overlay if found. NONE and _string_id_current select the current weapon class or type. */
 	bool overlay_play_for_class(c_animation_channel *channel, dword channel_flags, long weapon_class,
 		long weapon_type, long set);
@@ -256,10 +260,11 @@ struct s_animation_state
 	   restart a replacement or clear the channel and return false if the lookup fails. */
 	bool channel_refresh(c_animation_channel *channel, long weapon_class, long weapon_type);
 	/* Tick active channels and synchronize the strides. When the transition ends or has one tick left,
-	   release the base clip and, if allowed, start a pose blend from targets.
+	   release the base clip and, if allowed, start a pose blend. That copies the current pose into
+	   orientations as the pose to blend from.
 	   Return false if a channel has a clip but the state has no graph. */
 	bool update(animation_event_callback callback, long user, long node_count, s_blend_orientation *orientations,
-		s_blend_orientation const *targets);
+		s_blend_orientation const *current_orientations);
 	/* Resolve an overlay as for playback without starting it on any of the state's channels. */
 	c_animation_in_graph overlay_find_for_class(long weapon_class, long weapon_type, long set);
 	c_animation_in_graph overlay_find(long set, long weapon_class,
@@ -272,11 +277,11 @@ struct s_animation_state
 
 	/* Try hit variants (0 to 10) before changing sides (0 to 3). Optional outputs get the selected
 	   side and variant on a match. Soft flinches start two ticks late. */
-	bool channel_play_indexed(c_animation_channel *channel, long set, short item_index, short animation_index,
-		short *found_item_index, short *found_animation_index);
+	bool channel_play_indexed(c_animation_channel *channel, long set, short hit_side, short hit_variant,
+		short *found_hit_side, short *found_hit_variant);
 	/* Play the indexed reaction on the base channel and clear both other channels on success. */
-	__declspec(noinline) bool play_indexed(long set, short item_index, short animation_index,
-		short *found_item_index, short *found_animation_index);
+	__declspec(noinline) bool play_indexed(long set, short hit_side, short hit_variant,
+		short *found_hit_side, short *found_hit_variant);
 	/* Select the scripted set and play the given clip alone on the base channel. */
 	bool play(c_animation_in_graph animation_id, dword channel_flags);
 };

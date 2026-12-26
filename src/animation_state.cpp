@@ -1,8 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* The animation state of an object: three channels that play animations of one graph. Channel 0 plays the
-   base animation, channel 1 a second one that is blended with it by movement speed, and channel 2 the
-   transition that leads into the base animation. The functions here find animations by mode, weapon class,
-   weapon type and set, start and advance the channels, and sample the pose and the movement. */
+/* The animation state of an object or a first person weapon: three channels that play animations of one
+   graph. Channel 0 plays the base animation, channel 1 a second one that is blended with it by movement
+   speed, and channel 2 the transition that leads into the base animation. Start with animation_set, which
+   finds an animation by mode, weapon class, weapon type and set and starts it. update advances the channels
+   by a tick, and sample gives the pose. movement_rate_get and velocity_get read the movement. */
+
 #include "string_handles.h"
 #include "animation_sampling.h"
 #include "base_definitions.h"
@@ -38,16 +40,18 @@ enum
 	k_channel_no_flags = 0
 };
 
+// the axes of acceleration_overlay_get
 enum
 {
-	_ride_overlay_forward = 0,
-	_ride_overlay_sideways = 1,
-	_ride_overlay_vertical = 2
+	_acceleration_axis_forward = 0,
+	_acceleration_axis_sideways = 1,
+	_acceleration_axis_vertical = 2
 };
 
 bool g_animation_movement_blend_enabled = true;
 bool g_animation_transitions_enabled = true;
 
+// Returns true if the channel has both a graph and an animation.
 // Keep the inline test here. Some playback paths need the separate call to animation_channel_has_animation.
 inline bool channel_valid(c_animation_channel const *channel)
 {
@@ -107,7 +111,8 @@ void s_animation_state::channels_clear_partial()
 	while (i);
 }
 
-// Requires a graph. The separate node_count method checks for a null graph.
+// Returns the number of nodes in the skeleton. Requires a graph. The separate node_count method checks for a
+// null graph.
 // @retail 0x1cbd30
 short s_animation_state::node_count_get()
 {
@@ -557,8 +562,8 @@ void graph_resources_request(s_graph_tag *graph, long mode, long weapon_class, l
 	bool nonurgent);
 
 /* Looks up an animation and requests resources on success. names receives the resolved request and found
-   receives the names tried by the graph. The k_animation_set_* flags can allow a second lookup for idle
-   or a successful return with matching names but no playable animation. */
+   the names that the graph tried last, even if it has no such animation. The k_animation_set_* flags can
+   allow a second lookup for idle or a successful return with matching names but no playable animation. */
 // @retail 0x1cc3f0
 bool s_animation_state::animation_lookup(s_animation_names *names, s_animation_names *found, long mode, long weapon_class,
 	long weapon_type, long set, long lookup_flags, c_animation_in_graph *result)
@@ -736,7 +741,9 @@ PRIVATE inline long transition_event_type(long kind)
 	return type;
 }
 
-// The first search calls animation_find_next_event_frame. Keep the repeat search inline for the compiler.
+// Returns the frame of the first event in the list that has the given type and lies after the given frame,
+// or NONE. The first search calls animation_find_next_event_frame, which does the same. Keep the repeat
+// search inline for the compiler.
 PRIVATE inline short animation_event_next(s_animation const *animation, long type, long frame)
 {
 	long i;
@@ -1184,8 +1191,10 @@ void s_animation_state::orientations_blend(s_blend_orientation const *previous_o
 	animation_blend_node_orientations((s_blend_counter const *)&pose_blend, count, mask, previous_orientations, orientations);
 }
 
-/* Copies the current node orientations as the pose to blend from and starts a blend of the given seconds,
-   unless a longer one is still running. One tick or less disables blending. */
+/* Copies the current pose into orientations as the pose to blend from and starts a blend of the given
+   seconds. Returns false and leaves the blend alone without nodes, for zero seconds or less, or while a
+   running blend has more time left than requested. Otherwise it returns true, even if one tick or less
+   leaves blending disabled. */
 // @retail 0x1cb5f0
 bool animation_state_begin_pose_blend(s_animation_state *state, real seconds, long node_count, s_blend_orientation *orientations,
 	s_blend_orientation const *current_orientations)
@@ -1468,7 +1477,7 @@ c_animation_in_graph s_animation_state::animation_get(long set, long weapon_clas
 	return result;
 }
 
-// Each call returns the next marker pair for this mode and weapon class.
+// Moves the iterator to the next marker pair for the current mode and weapon class. Returns false after the last.
 // @retail 0x1cbce0
 bool s_animation_state::pairs_iterate(s_graph_pair_iterator *iterator)
 {
@@ -1505,44 +1514,45 @@ c_animation_in_graph s_animation_state::overlay_get(long set)
 	return animation_id;
 }
 
-// Tells whether the current mode and weapon have any of the three overlays of overlay_kind_get.
+// Tells whether the current mode and weapon have any of the three overlays of acceleration_overlay_get.
 // @retail 0x1cc0a0
-bool s_animation_state::overlay_exists()
+bool s_animation_state::acceleration_overlay_exists()
 {
 	s_graph_tag *graph = graph_get();
 	c_animation_in_graph animation_id = graph->overlay_get(active_stance, current_weapon_class, current_weapon_type,
-		_animation_overlay_first_kind, NULL, NULL, NULL);
+		_animation_overlay_forward_acceleration, NULL, NULL, NULL);
 
 	if (animation_id.index == NONE)
 	{
 		animation_id = graph->overlay_get(active_stance, current_weapon_class, current_weapon_type,
-			_animation_overlay_second_kind, NULL, NULL, NULL);
+			_animation_overlay_sideways_acceleration, NULL, NULL, NULL);
 		if (animation_id.index == NONE)
 		{
 			animation_id = graph->overlay_get(active_stance, current_weapon_class, current_weapon_type,
-				_animation_overlay_third_kind, NULL, NULL, NULL);
+				_animation_overlay_vertical_acceleration, NULL, NULL, NULL);
 		}
 	}
 	byte exists = animation_id.index != NONE;
 	return exists;
 }
 
-// Returns the ride overlay for the given axis of local acceleration in the current mode and weapon, or none.
+// Returns the overlay for the given axis of local acceleration in the current mode and weapon, or none. A rider
+// or a vehicle picks its frame by the strength of the acceleration.
 // @retail 0x1cc1a0
-c_animation_in_graph s_animation_state::overlay_kind_get(long axis)
+c_animation_in_graph s_animation_state::acceleration_overlay_get(long axis)
 {
 	s_graph_tag *graph = graph_get();
 	c_animation_in_graph animation_id;
 
-	if (axis == _ride_overlay_sideways)
+	if (axis == _acceleration_axis_sideways)
 		animation_id = graph->overlay_get(active_stance, current_weapon_class, current_weapon_type,
-			_animation_overlay_second_kind, NULL, NULL, NULL);
-	else if (axis == _ride_overlay_forward)
+			_animation_overlay_sideways_acceleration, NULL, NULL, NULL);
+	else if (axis == _acceleration_axis_forward)
 		animation_id = graph->overlay_get(active_stance, current_weapon_class, current_weapon_type,
-			_animation_overlay_first_kind, NULL, NULL, NULL);
-	else if (axis == _ride_overlay_vertical)
+			_animation_overlay_forward_acceleration, NULL, NULL, NULL);
+	else if (axis == _acceleration_axis_vertical)
 		animation_id = graph->overlay_get(active_stance, current_weapon_class, current_weapon_type,
-			_animation_overlay_third_kind, NULL, NULL, NULL);
+			_animation_overlay_vertical_acceleration, NULL, NULL, NULL);
 	return animation_id;
 }
 
@@ -1651,7 +1661,8 @@ bool s_animation_state::channel_refresh(c_animation_channel *channel, long weapo
 	return result;
 }
 
-// Use a temporary channel to resolve the overlay without changing playback.
+// Returns the overlay that overlay_play_for_class would start, or none. Starts it on a temporary channel so that
+// playback stays as it is.
 // @retail 0x1cb9d0
 c_animation_in_graph s_animation_state::overlay_find_for_class(long weapon_class, long weapon_type, long set)
 {
@@ -1707,73 +1718,73 @@ s_animation const *animation_find_weapon_set_entry(s_animation_state *state, lon
 
 enum
 {
-	k_indexed_animation_count = 11,
-	k_indexed_item_count = 4,
+	k_hit_variant_count = 11,
+	k_hit_side_count = 4,
 	_unit_hit_front = 0,
 	_unit_hit_positive_angle = 1,
 	_unit_hit_negative_angle = 2,
 	_unit_hit_back = 3,
 };
 
-// Each entry gives the next animation index or hit side to try. Side order follows unit_object_type.cpp.
-short g_animation_index_fallback_table[k_indexed_animation_count] =
+// Each entry gives the next hit variant or hit side to try. Side order follows unit_object_type.cpp.
+short g_animation_index_fallback_table[k_hit_variant_count] =
 {
 	2, 0, 1, 1, 3, 0, 5, 1, 7, 0, 9
 };
-short const g_animation_side_fallback_table[k_indexed_item_count] =
+short const g_animation_side_fallback_table[k_hit_side_count] =
 {
 	_unit_hit_positive_angle, _unit_hit_back, _unit_hit_front, _unit_hit_negative_angle
 };
 
-// Finds and starts a hit reaction on the channel by side and animation index. The optional outputs receive
-// the indices found after any substitutions.
+// Finds and starts a hit reaction on the channel. The set holds a list of variants for each side a hit can
+// come from. The optional outputs receive the side and the variant found after any substitutions.
 // @retail 0x1cbb50
-bool s_animation_state::channel_play_indexed(c_animation_channel *channel, long set, short item_index,
-	short animation_index, short *found_item_index, short *found_animation_index)
+bool s_animation_state::channel_play_indexed(c_animation_channel *channel, long set, short hit_side,
+	short hit_variant, short *found_hit_side, short *found_hit_variant)
 {
 	c_animation_in_graph animation_id;
 	s_graph_tag *graph = graph_get();
-	short first_item_index = item_index;
-	short first_animation_index = animation_index;
+	short first_hit_side = hit_side;
+	short first_hit_variant = hit_variant;
 	bool searching = true;
 	long sides_tried = 0;
 
-	// Restart at the requested animation index for each side. Bound both searches in case a fallback cycles.
-	while (searching && sides_tried < k_indexed_item_count)
+	// Restart at the requested variant for each side. Bound both searches in case a fallback cycles.
+	while (searching && sides_tried < k_hit_side_count)
 	{
-		long indices_tried;
+		long variants_tried;
 
 		sides_tried++;
-		animation_index = first_animation_index;
-		indices_tried = 0;
+		hit_variant = first_hit_variant;
+		variants_tried = 0;
 		do
 		{
 			long found_mode;
 			long found_weapon_class;
 			long found_weapon_type;
 
-			if (indices_tried >= k_indexed_animation_count)
+			if (variants_tried >= k_hit_variant_count)
 			{
 				break;
 			}
-			indices_tried++;
+			variants_tried++;
 			animation_id = graph->animation_find(active_stance, current_weapon_class, current_weapon_type, set,
-				item_index, animation_index,
+				hit_side, hit_variant,
 				&found_mode, &found_weapon_class, &found_weapon_type);
 			if (animation_id.index != NONE)
 			{
 				searching = false;
 				break;
 			}
-			animation_index = g_animation_index_fallback_table[animation_index];
+			hit_variant = g_animation_index_fallback_table[hit_variant];
 		}
-		while (animation_index != first_animation_index);
+		while (hit_variant != first_hit_variant);
 
 		// Exhaust the fallback chain before trying a hit from another direction.
 		if (animation_id.index == NONE)
 		{
-			item_index = g_animation_side_fallback_table[item_index];
-			if (item_index == first_item_index)
+			hit_side = g_animation_side_fallback_table[hit_side];
+			if (hit_side == first_hit_side)
 			{
 				return false;
 			}
@@ -1790,28 +1801,28 @@ bool s_animation_state::channel_play_indexed(c_animation_channel *channel, long 
 		{
 			channel_flags = k_channel_usual_flags | k_channel_starts_late_flag;
 		}
-		result = channel_start(channel, animation_id, set, (char)item_index, (char)animation_index,
+		result = channel_start(channel, animation_id, set, (char)hit_side, (char)hit_variant,
 			_channel_source_indexed, channel_flags);
-		if (found_item_index)
+		if (found_hit_side)
 		{
-			*found_item_index = item_index;
+			*found_hit_side = hit_side;
 		}
-		if (found_animation_index)
+		if (found_hit_variant)
 		{
-			*found_animation_index = animation_index;
+			*found_hit_variant = hit_variant;
 		}
 		return result;
 	}
 	return false;
 }
 
-// Plays an animation of a set by index as the base animation, alone.
+// Plays a hit reaction as the base animation, alone.
 // @retail 0x1cbcb0
-bool s_animation_state::play_indexed(long set, short item_index, short animation_index, short *found_item_index,
-	short *found_animation_index)
+bool s_animation_state::play_indexed(long set, short hit_side, short hit_variant, short *found_hit_side,
+	short *found_hit_variant)
 {
-	bool result = channel_play_indexed(&channels[_animation_channel_base], set, item_index, animation_index, found_item_index,
-		found_animation_index);
+	bool result = channel_play_indexed(&channels[_animation_channel_base], set, hit_side, hit_variant, found_hit_side,
+		found_hit_variant);
 
 	if (result)
 	{

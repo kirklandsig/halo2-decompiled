@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// Animation playback looks up clips by name or by mode, weapon and action, including clips from inherited graphs.
+// Animation playback looks up clips (single animations) by name or by mode, weapon and action, including clips from
+// inherited graphs.
 // These routines also select variants, find frame events and marker pairs, request streamed resources and build
 // skeleton node matrices. Start at s_graph_tag::animation_get near the end for a base animation.
 
@@ -1055,7 +1056,8 @@ bool animation_graph_next_weapon_pair(s_graph_tag *graph, s_graph_pair_iterator 
 	return false;
 }
 
-// Each product for the mirrored left axis puts the up component first to match the original's code.
+// Computes the mirrored node's left axis as the cross product of up and forward.
+// Each product puts the up component first to match the original's code.
 // The shared cross3f reverses the second pair of factors.
 static inline void animation_mirror_cross_product(vector3f const *up, vector3f const *forward, vector3f *result)
 {

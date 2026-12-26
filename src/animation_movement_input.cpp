@@ -16,8 +16,8 @@
 
 struct s_animation_motion_data;
 
-// For multiple frames, the average uses one fewer interval than the frame count for movement
-// and the full frame count for turn.
+// Computes the clip's average movement and turn per frame. For multiple frames, it divides the
+// total movement by the frame count minus one and the total turn by the full frame count.
 PRIVATE __forceinline void animation_get_average_motion(s_animation_motion_data *data, vector3f *movement, real *turn)
 {
 	animation_compute_average_movement(data, movement, turn);

@@ -23,7 +23,7 @@ enum e_animation_blend_method
 enum e_animation_node_kind
 {
 	_animation_nodes_own = 0,  /* those with the same indices */
-	_animation_nodes_inherited = 1,  /* through the node map of the graph that the animation comes from */
+	_animation_nodes_inherited = 1,  /* through a node map in the inheritance list of the graph that plays the clip */
 	_animation_nodes_inherited_rotations = 2,  /* the same, but translation and scale only of the root */
 };
 

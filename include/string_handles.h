@@ -113,11 +113,11 @@ enum string_handle
 	_animation_soft_flinch = 0x600008b,
 	_animation_hard_flinch = 0x600008c,
 	_animation_scripted = 0xe0000c2,  /* the name under which a given animation plays (s_animation_state::play) */
-	/* Default overlay and the three choices in overlay_kind_get. */
+	/* Default overlay and the three choices in acceleration_overlay_get. */
 	_animation_overlay_default = 0x400004c,
-	_animation_overlay_first_kind = 0xe000044,
-	_animation_overlay_second_kind = 0xe000045,
-	_animation_overlay_third_kind = 0xb000046,
+	_animation_overlay_forward_acceleration = 0xe000044,
+	_animation_overlay_sideways_acceleration = 0xe000045,
+	_animation_overlay_vertical_acceleration = 0xb000046,
 	_animation_death_airborne = 0xd000042,
 	_animation_death_grounded = 0xc000043,
 	_animation_revival_hold_0 = 0xc0005b7,

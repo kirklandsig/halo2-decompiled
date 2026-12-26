@@ -939,7 +939,7 @@ void unit_animation_find_overlays(long unit_index)
 		bool any_overlay = false;
 		for (long i = 0; i < (long)NUMBEROF(control->overlays); i++)
 		{
-			control->overlays[i] = state->overlay_kind_get(i);
+			control->overlays[i] = state->acceleration_overlay_get(i);
 			if (control->overlays[i].index != NONE)
 				any_overlay = true;
 		}
@@ -1073,7 +1073,7 @@ bool __stdcall unit_animation_base_change(long unit_index, long mode, long weapo
 		if (mode_changed)
 		{
 			unit_animation_refresh_channels(unit_index);
-			if (state->overlay_exists())
+			if (state->acceleration_overlay_exists())
 				control->has_ride_overlays = true;
 			else
 				control->has_ride_overlays = false;
