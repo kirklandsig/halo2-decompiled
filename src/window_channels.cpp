@@ -37,7 +37,7 @@ __declspec(noinline) void window_channel_blur_background(real fade);
 void window_channel_load_menu_background(c_window_channel *channel);
 void window_channel_draw_screen(c_ui_screen *screen, long window);
 
-// Round the tint channels in place with the current floating-point rounding mode.
+// Round the tint channels to integers with the current floating-point rounding mode.
 #define REAL_TO_LONG(x, result) __asm { fld x } __asm { fistp result }
 
 enum
@@ -47,7 +47,7 @@ enum
 	k_empty_focus_byte = 0xff
 };
 
-// Each window starts with the shared index until window_manager_initialize assigns its index.
+// Each window starts with the shared index. window_manager_initialize assigns the personal slots.
 // @retail 0x234e43
 c_window_channel::c_window_channel() :
 	controller_slot_index(k_window_channel_shared_window),
@@ -96,7 +96,7 @@ void c_window_channel::dispose()
 	focus = 0;
 }
 
-// Keep the old screen until its closing animation ends. Going back reverses
+// Keep the old screen while it closes unless another screen replaces it. Going back reverses
 // the animations and restores the focus saved in the request.
 // @retail 0x234ebc
 void c_window_channel::update()
@@ -655,7 +655,7 @@ void c_screen_history_channel::go_back()
 	go_back_by(1);
 }
 
-// Goes back count screens. The request is loaded as a return that does not save the screen it replaces. With no
+// Goes back count screens, treating counts below one as one. The return skips saving the screen it replaces. With no
 // history left, the current screen closes if closes_when_history_empty is set.
 // @retail 0x23553f
 void c_screen_history_channel::go_back_by(short count)
@@ -975,7 +975,7 @@ void window_channel_poll_notifications(c_online_notification_channel *channel)
 		{
 			long index = 0;
 
-			// Drain one notice per signed-in controller on each poll.
+			// Drain at most one notice per online controller on each poll, skipping guests.
 			do
 			{
 				if (TEST_FIELD_BIT(((s_player_slot_view *)g_player_slots)[index].live))

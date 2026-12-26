@@ -403,14 +403,14 @@ struct s_bsp3d;
 // For that range or a structure instance, surface_index counts from its first sector. For the structure itself,
 // the point projects along the plane's dominant axis for a search in the surface's 2D tree.
 // @retail 0x1fa3a0
-long pathfinding_find_contact_sector(long structure_index, long surface_index, long object_index,
+long pathfinding_find_contact_sector(long instance_index, long surface_index, long object_index,
 	long bsp_key, point3f const *point)
 {
 	/* The references to bsp_key and the tree root match the original's code. */
 	long const *bsp_key_reference = &bsp_key;
 	long result = NONE;
 	long type = object_index != NONE ? _contact_surface_object :
-		(structure_index != NONE ? _contact_surface_structure_instance : _contact_surface_structure);
+		(instance_index != NONE ? _contact_surface_structure_instance : _contact_surface_structure);
 	byte *globals = (byte *)g_loaded_level_section;
 	long table_count = *(long *)(globals + 0xc4);
 	s_contact_surface_table *table = NULL;
@@ -447,9 +447,9 @@ long pathfinding_find_contact_sector(long structure_index, long surface_index, l
 		}
 		break;
 		case _contact_surface_structure_instance:
-			if (structure_index >= 0 && structure_index < table->mapping_count)
+			if (instance_index >= 0 && instance_index < table->mapping_count)
 			{
-				short owner_index = table->mapping[structure_index][0];
+				short owner_index = table->mapping[instance_index][0];
 				if (owner_index >= 0 && owner_index < table->owner_count)
 				{
 					s_contact_surface_owner *owner = &table->owners[owner_index];
@@ -494,11 +494,11 @@ long pathfinding_find_contact_sector(long structure_index, long surface_index, l
 	return result;
 }
 
-// The angular velocity below which a flying character counts as at rest: 2 degrees a second, in radians.
+// The angular velocity limit for the flight rest test: 2 degrees a second, in radians.
 real g_character_physics_flight_rest_turn_rate = g_character_flight_rest_threshold;
 
 /* Turns a flying biped or creature toward the requested facing, adjusted for vertical input.
-   At near rest with negligible input, it keeps its heading if the facing dot product exceeds threshold.
+   At near rest with negligible input, it targets its current heading if the facing dot product exceeds threshold.
    Forward input banks the flyer into the requested turn. Sidestepping also banks it.
    The last parameter holds the bank angle in radians, positive to the right. Always returns true. */
 // @retail 0x1faf80

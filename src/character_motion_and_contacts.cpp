@@ -296,8 +296,8 @@ struct s_contact_dispatch_output
 	bool forced;
 };
 
-// Chooses the direction of the movement animation for the current mode. Once the turn toward the facing goal
-// is finished (bit 5 of the input's flags), the direction is idle (1) and forced.
+// Chooses the direction of the movement animation for the current mode. Snapping to the facing goal
+// (bit 5 of the input's flags) requests idle (1) and allows it to interrupt the turn.
 // @retail 0x1e5b50
 void character_physics_select_animation_direction(const byte *state, s_contact_dispatch_output *output, const byte *movement_input)
 {
@@ -366,7 +366,7 @@ void character_physics_set_tracking_input(s_character_physics_motion_input *move
 	movement_input->enabled = 1;
 }
 
-// Records the target motion and distance for a lunge.
+// Records the target motion and distance for a lunge. Copies both vectors even without a target.
 // @retail 0x1e6850
 void character_physics_set_lunge_target(s_character_physics_motion_input *movement_input, byte has_lunge_target,
 	point3f *target_position, point3f *target_velocity, real lunge_distance)
@@ -378,7 +378,7 @@ void character_physics_set_lunge_target(s_character_physics_motion_input *moveme
 	movement_input->enabled = 1;
 }
 
-// The caller marks the contact request valid after filling in the mode-specific data.
+// The caller marks the contact request valid and fills in any mode-specific data.
 // @retail 0x1e68a0
 void character_physics_initialize_contact_input(s_character_physics_contact_input *contact_input,
 	s_character_motion_header *physics_state, long settings_address, long component_index,
@@ -535,14 +535,14 @@ void character_physics_set_flight_input(s_biped_movement_input *movement_input, 
 	}
 }
 
-// Fills the shared fields of the movement input and applies animation motion unless the unit is frozen
-// at the end of its death animation. When snap_to_facing_goal and turning are set, a turn near the
+// Fills the shared fields of the movement input and applies animation motion unless the unit holds
+// a death pose. When snap_to_facing_goal and turning are set, a turn near the
 // facing goal can snap to it and set flag bit 5. The copies with memcpy match the original's code.
 // @retail 0x1e5bb0
 void character_physics_initialize_movement_input(s_biped_movement_input *state, void *physics,
 	void *animation_state, real speed_scale, long component_index, long object_index,
 	void const *definition, long collision_layer, bool is_physics_active, bool turning,
-	bool snap_to_facing_goal, bool death_animation_finished, bool at_rest, bool is_airborne,
+	bool snap_to_facing_goal, bool holds_death_pose, bool at_rest, bool is_airborne,
 	bool is_slipping, bool is_stunned, real gravity, real boost,
 	vector3f const *control, point3f const *position, vector3f const *forward, vector3f const *up,
 	vector3f const *facing_goal, vector3f const *facing, vector3f const *body_velocity, long requested_shape)
@@ -585,7 +585,7 @@ void character_physics_initialize_movement_input(s_biped_movement_input *state, 
 	state->direct_acceleration = 0.0f;
 	state->enabled = false;
 	if (animation->graph_tag_index != NONE && animation->channels[_animation_channel_base].graph_tag_index != NONE &&
-		animation->channels[_animation_channel_base].animation_id.index != NONE && !death_animation_finished)
+		animation->channels[_animation_channel_base].animation_id.index != NONE && !holds_death_pose)
 	{
 		vector3f movement;
 		real turn_rate;

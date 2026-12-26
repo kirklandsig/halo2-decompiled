@@ -146,8 +146,8 @@ bool __stdcall sound_source_update_directional(long object_index, long tag_index
 }
 
 // Places a sound at its marker on an object: position, direction, velocity, location and spatialization mode.
-// Returns false when the object is gone, hidden or outside all clusters, or when its body is depleted and the
-// class of the sound stops with its source.
+// Returns false when the object is gone, it or an ancestor is hidden or pending deletion, its root has no
+// cluster, or its body is depleted and the class of the sound stops with its source.
 // @retail 0x18c3b0
 bool __stdcall sound_source_update_object(long object_index, long tag_index, s_sound_marker const *marker, s_sound_source_location *location)
 {
@@ -270,7 +270,7 @@ long sound_cluster_find_nearest_portal(long cluster_index, point3f const *point,
 }
 
 // Requests cached animation data for a unit's sound when its class allows voice sharing on the object.
-// Request a read without waiting for it. The voice update can use the block once it is ready.
+// Request a read without asking the cache to wait. The voice update can use the block once it is ready.
 // @retail 0x18c630
 void __stdcall sound_source_on_voice_start(long object_index, long tag_index, long sound_index, long marker_address)
 {
@@ -463,7 +463,7 @@ void object_looping_sound_get_location(long looping_sound_index, s_sound_source_
 	byte *distance_mode = &location->distance_mode;
 	*distance_mode = _sound_distance_from_point;
 
-	// Ambient loops need only the cluster. Impacts and effects supply the whole position and scale.
+	// Ambient loops need only the BSP and cluster for placement. Impacts and effects supply the whole position and scale.
 	switch (sound->type_code)
 	{
 	case _object_looping_sound_ambient:

@@ -22,7 +22,7 @@ enum
 
 // Restores the actor's threat from the slot when it was cleared, and ends the retreat when both are gone.
 // @retail 0x1b56b0
-short __stdcall actor_behavior_retreat_group_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_retreat_group_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	short result = g_actor_behavior_result_continue;
 	s_actor_view *actor = actor_get(actor_index);
@@ -138,7 +138,7 @@ short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot 
 				}
 			}
 
-			// Offer ally support after inspection in the ally's search for one second.
+			// Offer ally support for one second after inspection in target search, even for a joint searcher.
 			if (nearest_ally_index != NONE)
 			{
 				s_actor_view *supporter = actor_get(nearest_ally_index);

@@ -34,10 +34,10 @@
 
 enum
 {
-	/* the longest text that is drawn, with its substitutions made */
+	/* room for the text with its substitutions made, including the final zero */
 	k_drawn_text_capacity = 0x400,
 	k_text_tab_stop_limit = 8,
-	/* the most groups of widgets that show a screen's items */
+	/* how far to look for unused groups of widgets to hide */
 	k_item_group_limit = 0x10,
 
 	/* for a text that is typed out, where the user interface globals tag does not say */
@@ -58,6 +58,7 @@ static inline void text_draw_state_set_format(long style, long justification, lo
 // Cuts the text at length before expanding substitutions and measures the result in screen coordinates.
 // cursor_bounds receives the one-pixel-wide rectangle at the end of the prefix. output runs from the
 // projected top left corner of the text box to the right and bottom edges of the measured text.
+// Without visible glyphs both edges are SHRT_MIN.
 // @retail 0x22d13d
 void widget_text_measure_prefix(c_ui_text_base *text, short_rectangle2d const *bounds,
 	real depth, short_rectangle2d const *screen, short length,
@@ -366,7 +367,7 @@ finished_advancing:
 }
 
 // Clears each child list recursively. Only heap-allocated widgets are destroyed and returned to the pool.
-// Children embedded in a screen or list remain part of their owner.
+// Children embedded in a screen or list keep their parent and sibling pointers.
 // @retail 0x22e34b
 void c_ui_widget::delete_children()
 {
@@ -453,7 +454,8 @@ c_ui_widget *c_ui_widget::find_child(long type, short index, bool recursive)
 	return result;
 }
 
-/* Gets the topmost parent, which is the screen. A widget without a parent has none, unless it is a screen. */
+/* Takes the topmost parent for a screen without checking its type.
+   A widget without a parent has none, unless it is a screen. */
 // @retail 0x22eeee
 c_ui_screen *c_ui_widget::get_screen()
 {
@@ -497,7 +499,8 @@ bool c_ui_widget::has_focus_in_subtree()
 	return result;
 }
 
-/* Focus moves to this widget or back to its parent, and each widget that loses focus receives on_focus_lost. */
+/* Requests focus for this widget or its parent. Each widget that loses focus receives on_focus_lost.
+   A rejected request for this widget still calls on_focus. */
 // @retail 0x22ecb4
 void c_ui_widget::set_focus(bool focus)
 {
@@ -557,8 +560,8 @@ void c_ui_widget::dispose()
 	}
 }
 
-// Tells whether the widget can take the focus: screens, lists, list items, buttons and tab bars can;
-// labels, models, images, emblems and groups cannot.
+// Focus navigation stops at screens, lists, list items, buttons and tab bars.
+// It skips labels, models, images, emblems and groups.
 // @retail 0x22e37f
 bool c_ui_widget::has_valid_type()
 {
@@ -630,7 +633,7 @@ s_float_rect *widget_project_bounds(c_ui_widget *widget, s_float_rect *rect, sho
 	return rect;
 }
 
-// Adds a widget as the last child and takes it away from its former parent.
+// Adds a widget as the last child. Taking it away from its former parent clears its ID.
 // @retail 0x22eb18
 void c_ui_widget::add_child(c_ui_widget *widget)
 {
@@ -814,7 +817,7 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 
 	if (globals)
 	{
-		/* The menu background and all its children fade as its window says. */
+		/* The menu background and its children with an animation index fade as its window says. */
 		bool is_menu_background = get_screen()->screen_id == _screen_menu_background;
 
 		animation->type = type;
@@ -955,7 +958,7 @@ bool c_ui_widget::can_render()
 	return is_drawable && is_visible && animation.last_step_time <= g_window_manager_time_ms;
 }
 
-/* Shows count items in the widget's groups, one item in each, and hides the rest of the groups. */
+/* Shows count items in the widget's groups, one item in each, and hides unused groups among the first 16. */
 // @retail 0x22f042
 void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long count)
 {
@@ -1455,7 +1458,7 @@ void widget_text_get_cursor_bounds(c_ui_text_base *text, short_rectangle2d const
 	widget_text_measure_prefix(text, bounds, depth, screen, length, cursor_bounds, &output);
 }
 
-// Finds the rectangle that highlights the whole text.
+// Finds the rectangle that highlights the whole text. With no visible glyphs its right and bottom are SHRT_MIN.
 // @retail 0x22d108
 void widget_text_get_selection_bounds(c_ui_text_base *text, short_rectangle2d const *bounds,
 	real depth, short_rectangle2d const *screen, short_rectangle2d *output)
@@ -1465,7 +1468,7 @@ void widget_text_get_selection_bounds(c_ui_text_base *text, short_rectangle2d co
 	widget_text_measure_prefix(text, bounds, depth, screen, length, &cursor_bounds, output);
 }
 
-// Finds the rectangle of the cursor at a character index where the widget is on the screen now.
+// Finds the rectangle of the cursor at a character index before the split screen offset is applied.
 // @retail 0x253a73
 void c_label_widget_base::widget_text_project_cursor_bounds(short_rectangle2d const *screen, long character_index,
 	short_rectangle2d *output)
@@ -1476,7 +1479,7 @@ void c_label_widget_base::widget_text_project_cursor_bounds(short_rectangle2d co
 	widget_text_get_cursor_bounds(widget_get_text_buffer(), &bounds, depth, screen, (short)character_index, output);
 }
 
-// Finds the rectangle that highlights the whole text where the widget is on the screen now.
+// Finds the rectangle that highlights the whole text before the split screen offset is applied.
 // @retail 0x253ab4
 void c_label_widget_base::widget_text_project_selection_bounds(short_rectangle2d const *screen,
 	short_rectangle2d *output)
@@ -1627,8 +1630,8 @@ void widget_text_draw(c_ui_text_base *text, short_rectangle2d const *bounds,
 	text_set_tab_stops(0, 0);
 }
 
-// Shows a string of the screen's string list if the font has all its characters ready. Until then the old
-// text stays.
+// Shows a string of the screen's string list if the font has all its characters ready or the font is unavailable.
+// Otherwise the old text stays.
 // @retail 0x253b65
 void __stdcall widget_text_set_if_ready(c_ui_widget *widget, long string_handle)
 {

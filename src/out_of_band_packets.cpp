@@ -141,9 +141,9 @@ bool __stdcall network_message_out_of_band_queue(void *gateway_object, long dest
 	return result;
 }
 
-// Passes each message of a received packet to the dispatcher, if there is one. Returns false when the
-// packet starts with 'debg' or holds a message that cannot be decoded; the messages before that one have
-// been passed on by then.
+// Passes each message of a received packet to the dispatcher, if there is one. Returns false for 'debg'
+// or a decoding failure. Earlier messages have already been passed on. A missing final zero bit can
+// go undetected.
 // @retail 0x7afd0
 bool s_network_message_gateway::read_packet(const s_network_address_and_port *address, s_bitstream *stream)
 {

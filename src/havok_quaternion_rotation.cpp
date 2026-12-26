@@ -30,6 +30,7 @@ struct s_havok_quaternion_rotated_vector
 
 // For unit quaternions, a times the conjugate of b rotates from b to a.
 // Its scalar part is the four-component dot product of a and b.
+// The destination must be separate from both inputs.
 // @retail 0x2db630
 void s_havok_quaternion::havok_quaternion_get_difference(s_havok_quaternion const &a, s_havok_quaternion const &b)
 {

@@ -254,7 +254,8 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 		case _function_spline2:
 		{
 			// The second spline type raises the input to the ratio of the first and last segment lengths.
-			// Skip the power for a tiny last segment or nearly equal lengths. A tiny first segment selects the end.
+			// Skip the power for a tiny last segment. Otherwise a tiny first segment selects the end,
+			// and nearly equal lengths skip the power.
 			real t = input;
 			if (header->type == _function_spline2)
 			{

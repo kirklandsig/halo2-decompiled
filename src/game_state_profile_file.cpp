@@ -32,7 +32,7 @@ bool game_state_profile_read_header(long profile_index, void *header, long heade
 	return succeeded;
 }
 
-// Reads a whole saved game state and waits for it. The caller is not told whether it succeeded.
+// Reads a whole saved game state and waits for it. A bad signature leaves the data in place without reporting failure.
 // @retail 0x124800
 void game_state_profile_read(long profile_index, void *state, long size)
 {

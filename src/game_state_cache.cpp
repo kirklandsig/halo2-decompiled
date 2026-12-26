@@ -30,6 +30,7 @@ bool g_game_state_cache_allocated;
 s_game_state_cache g_game_state_cache;
 
 // Allocates the game state as one block: cpu_size bytes followed by gpu_size bytes.
+// Sets the allocation flag even if allocation fails.
 // @retail 0x214f10
 void *game_state_cache_allocate(long cpu_size, long gpu_size)
 {
@@ -164,8 +165,8 @@ void game_state_cache_write(short slot)
 	}
 }
 
-// Reads the game state back from the cache file of a slot and waits for it. False when the slot holds no
-// complete copy or the read comes back short.
+// Reads the slot into the live game state and waits. False for an invalid slot or a short read.
+// A failed first seek leaves the byte count uninitialized.
 // @retail 0x2152e0
 bool game_state_cache_read(short slot)
 {

@@ -418,8 +418,8 @@ PRIVATE __forceinline bool object_body_is_depleted(s_object_common_datum *object
 }
 
 // Tells whether a prop is a body that a swarm creature can take over: a dead biped of an ally
-// that the actor perceives or has just lost sight of. A body that can neither melee nor fire
-// (from destroyed parts) is of no use.
+// that the actor perceives or has just lost sight of. A body with both melee and firing
+// restricted is of no use.
 // @retail 0x256790
 bool prop_ref_is_usable_body(long prop_ref_index)
 {

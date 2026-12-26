@@ -5,7 +5,7 @@
 #include <string.h>
 #include "simulation_view_construct.h"
 
-/* The part of c_simulation_view that is cleared here: its connection callback and its join queue. */
+/* Clears the callback fields except active, and the join queue's capacity and data pointer. */
 struct s_simulation_view_initial_fields
 {
 	byte unknown00[0x44];

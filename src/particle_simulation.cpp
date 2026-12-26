@@ -46,7 +46,7 @@ struct s_particle_system_simulation_flags
 };
 
 // Ages and moves the particles of an emitter, removes the dead ones, widens the bounds to hold the others and
-// applies the motion rules to them.
+// applies the motion rules to them. An expiry can stop simulation for the whole system.
 // @retail 0x247140
 void particle_emitter_update_particles(s_particle_emitter_datum *emitter, s_particle_system_datum *system,
 	s_particle_location_datum *location, s_effect_particle_system_definition const *definition, real dt,
@@ -140,8 +140,8 @@ void particle_emitter_update_particles(s_particle_emitter_datum *emitter, s_part
 	}
 }
 
-// Updates the particles of all emitters of a location and the sphere around them, which has room for the largest
-// particle. A location that was not visible in the last frame loses its particles, unless the system persists
+// Updates the particles of a location while the system simulates them and estimates the sphere around them.
+// A location last counted as visible before the previous frame loses its particles, unless the system persists
 // offscreen.
 // @retail 0x248750
 void s_effect_particle_system_definition::particle_location_update_particles(s_particle_system_datum *system, real dt,

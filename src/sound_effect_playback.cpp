@@ -270,8 +270,8 @@ void __cdecl sound_effect_delete(long effect_index)
 }
 #pragma inline_depth(255)
 
-// Starts a sound, with an effect if its settings have one. The effect is freed again if the sound does not
-// start. The result is the index of the sound or NONE.
+// Starts a sound, with an effect if one is available. Attaching it changes the source and marker in state.
+// If the sound fails to start, the effect is freed. Returns the sound index or NONE.
 // @retail 0x21d110
 long sound_play_with_effect(s_sound_play_state *state, long tag_index)
 {
@@ -373,7 +373,7 @@ long sound_effect_start_standalone(long platform_playback, real scale, short sou
 	return effect_index;
 }
 
-// Tells the entries of an effect to end. The next sound_effects_update deletes the effect.
+// Starts the end sounds and asks companion loops to end. The next sound_effects_update deletes the effect.
 // @retail 0x21d360
 void sound_effect_stop(long effect_index)
 {
@@ -597,7 +597,7 @@ bool __stdcall sound_effect_source_spatialize(long object_index, long tag_index,
 }
 
 // Stops the effect with its sound and remembers whether the sound was interrupted.
-// For _sound_stop_group_dropped, sound_playbacks_stop_one_shots has already deleted the effects.
+// For _sound_stop_group_dropped, the caller has already deleted the effects.
 // @retail 0x21da90
 void __stdcall sound_effect_source_stop(long object_index, long sound_index, long reason)
 {
@@ -684,7 +684,7 @@ struct s_effect_loop_snapshot
 	bool alternate;
 };
 
-// Start or end one-shot sounds and advance companion loops at the current position of the effect.
+// Start one-shot sounds at the beginning or end of the effect and advance companion loops at its current position.
 // @retail 0x21d630
 void __stdcall sound_effect_play_entries(long effect_index, long mode)
 {

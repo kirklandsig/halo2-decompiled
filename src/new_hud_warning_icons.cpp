@@ -24,8 +24,8 @@
 #define k_warning_icon_row_offset 50.0f
 
 // Draws the warning icons of a local player that flash or fade out, in a centered row below the center of the
-// view. An icon fades at full size before its space in the row closes. The timer that the shader gets runs
-// from 1 to 0 during a flash of half a second.
+// view. An icon fades at full size before its space in the row closes. The shader gets the time left in
+// half seconds. The first flash can start above or below 1.
 // @retail 0x200462
 void new_hud_warning_icons_draw(long user_index)
 {

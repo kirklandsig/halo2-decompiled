@@ -265,8 +265,8 @@ dword *cluster_get_closed_door_visibility(s_cluster_visibility_bits_view const *
 	return &table->bits[BIT_VECTOR_SIZE(table->cluster_count) * index];
 }
 
-/* For a cluster with doors, starts with the doors shut and adds what is seen through the open ones.
-   Repeats until no more clusters appear, and keeps only those in the starting cluster's ordinary row. */
+/* For a cluster with doors, starts with the doors shut if the second table is present.
+   Adds what open doors reveal within the starting cluster's ordinary row until no more clusters appear. */
 // @retail 0x16de20
 void cluster_get_visible_clusters(short start_cluster, s_cluster_visibility_bits_view const *table, dword *output)
 {
@@ -279,7 +279,7 @@ void cluster_get_visible_clusters(short start_cluster, s_cluster_visibility_bits
 		dword expanded[k_game_cluster_mask_words];
 		dword visited_portals[sizeof(s_machine_portal_mask) / sizeof(dword)];
 
-		// Start with what can be seen without passing through a door.
+		// Start with the closed-door row, or the ordinary row if there is none.
 		memcpy(output, cluster_get_closed_door_visibility(table, start_cluster), bytes);
 		memcpy(expanded, output, bytes);
 		memset(visited_portals, 0, BIT_VECTOR_SIZE(table->portal_count) * sizeof(dword));
@@ -458,7 +458,7 @@ CHECK_OFFSET(s_camera_observer, object_matrix, 0x14c);
 CHECK_OFFSET(s_camera_observer, first_derivative, 0x180);
 CHECK_OFFSET(s_camera_observer, end_signature, 0x354);
 
-// Resets the camera of one local player to the default view with no command yet.
+// Resets one local camera to the default view. Leaves the command pointer and blend derivatives intact.
 // @retail 0x16f4b0
 void __stdcall camera_observer_reset(void *observer_memory)
 {
@@ -783,7 +783,8 @@ struct s_structure_bsp_resources_view
 CHECK_OFFSET(s_structure_bsp_resources_view, instance_definition_count, 0x138);
 CHECK_OFFSET(s_structure_bsp_resources_view, instance_definitions, offsetof(s_structure_bsp_tag, instance_definitions));
 
-// Asks for the resources of a cluster or the geometry of an instance definition of the current structure.
+// Asks for a cluster's resources except instance geometry, or the geometry of an instance definition
+// of the current structure.
 // @retail 0x16e510
 void structure_bsp_request_resources(short bsp_index, long resource_index, bool request_instance_definition)
 {
@@ -932,7 +933,7 @@ void bitmap_references_request_textures(s_bitmap_tag_reference_list const *block
 // Camera modes submit commands through this out-of-line call.
 __declspec(noinline) void camera_observer_submit_command(long user_index, s_observer_command *command);
 
-// Validates the next camera command and clears the blend times on the first command.
+// Validates the next camera command in place and keeps its pointer. Clears the blend times on the first command.
 // @retail 0x16f190
 void camera_observer_submit_command(long user_index, s_observer_command *command)
 {
@@ -1221,7 +1222,7 @@ void camera_observer_apply_effects(long user_index)
 	transform4x3f adjustment = *g_real_math_identity_matrix4x3;
 	byte *observer = (byte *)g_camera_observer_cameras + user_index * (long)sizeof(s_camera_observer);
 
-	// What moves the view: the arms and the weapon in first person, and a shake.
+	// The primary weapon can move the first-person view. Camera shake can move scripted views too.
 	if (user_index != NONE)
 	{
 		// In first person the weapon's adjustment node can move the camera.
@@ -1353,8 +1354,8 @@ static inline void camera_observer_find_location(s_location *location, point3f *
 
 /* Outside cutscenes, predict from the final camera position. On the reset frame request all
    resources of potentially visible clusters. Later frames skip bitmaps and request the camera's
-   cluster and potentially visible neighbors of clusters seen this frame. A cutscene also consumes
-   the reset flag. */
+   cluster and potentially visible unseen neighbors of clusters seen in the last draw.
+   A cutscene also consumes the reset flag. */
 // @retail 0x16f280
 void __stdcall camera_observer_update_all(real elapsed_seconds)
 {

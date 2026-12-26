@@ -11,8 +11,8 @@ c_contact_query_transform_volume::c_contact_query_transform_volume(c_contact_que
 {
 }
 
-// The result is the full length of the registered name, even if the copy is shorter.
-// An unnamed volume returns zero.
+// The result is the full length of the registered name. A full buffer has no terminator.
+// An unnamed volume returns zero and leaves the buffer untouched.
 unsigned int c_contact_query_transform_volume::copy_name(char *buffer, unsigned int size)
 {
 	return ((c_havok_object_base *)this)->c_havok_object_base::copy_name(buffer, size);

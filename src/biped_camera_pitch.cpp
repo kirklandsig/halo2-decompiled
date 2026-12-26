@@ -53,7 +53,7 @@ void biped_camera_get_horizontal_axes(vector3f const *forward, vector3f const *u
 }
 
 // Downward pitch in radians controls the blend toward the saved camera offset.
-// The exclusion distance sets the minimum forward component in the root's horizontal frame.
+// The exclusion distance sets the target's minimum forward component along the horizontal aim.
 // @retail 0xdf380
 void biped_camera_apply_pitch_offset(long unit_index, point3f *position, vector3f *forward, vector3f *up)
 {
@@ -91,7 +91,7 @@ void biped_camera_apply_pitch_offset(long unit_index, point3f *position, vector3
 			point3f target;
 			vector3f delta;
 
-			// Measure the eye in the same horizontal frame as biped_camera_update_offset.
+			// Measure the eye from the root along the horizontal axes of the view.
 			biped_camera_get_horizontal_axes(forward, up, &forward2d, &left2d);
 			origin = &object_node_matrix(object_get(unit_index), 0)->position;
 			offset.i = position->x - origin->x;

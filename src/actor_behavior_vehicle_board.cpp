@@ -110,7 +110,7 @@ short __stdcall actor_behavior_vehicle_board_priority(long actor_index)
 	return result;
 }
 
-// Leave the boarding seat unless changing seats. Force an exit if the normal request fails.
+// Leave the boarding seat unless the boarding animation is playing. Force an exit if the normal request fails.
 // @retail 0x1bfc30
 void __stdcall actor_behavior_vehicle_board_stop(long actor_index, s_slot *slot)
 {
@@ -219,9 +219,9 @@ PRIVATE __forceinline word actor_behavior_vehicle_board_status(long actor_index,
 }
 
 // @retail 0x1bfd00
-short __stdcall actor_behavior_vehicle_board_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_vehicle_board_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
-	return (short)actor_behavior_vehicle_board_status(actor_index, slot, active);
+	return (short)actor_behavior_vehicle_board_status(actor_index, slot, candidate_slot);
 }
 
 long g_actor_behavior_vehicle_board_mask = k_vehicle_board_states;
@@ -273,7 +273,7 @@ bool __stdcall actor_behavior_vehicle_board_start(long actor_index, s_slot *slot
 	return result;
 }
 
-// Approach and enter the boarding seat. Once idle, request the target seat once,
+// Approach and enter the boarding seat. Once idle, request the boarding action once,
 // then strike on subsequent returns to idle if the rider is still there.
 // @retail 0x1bff80
 bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)

@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
 // The physics file writer batches writes in a 4 KB buffer.
+// A failed open still returns a writer. Check its status.
 // The buffered writer retains the file stream, so the factory drops its own reference.
 #include "havok_stdio_writer.h"
 #include "havok_stream_services.h"

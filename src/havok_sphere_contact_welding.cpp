@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
 // The sphere welder filters triangle contacts in a wrapped collection. It keeps face hits
-// and discards edge or vertex hits already covered by a closer or equally close contact.
+// and discards shallow edge or vertex hits already covered by a closer or equally close contact.
 // Other shapes report their contacts directly.
 #include "havok_triangle_contact_stack.h"
 #include "havok_shape_type_names.h"

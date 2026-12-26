@@ -17,8 +17,8 @@ void __cdecl havok_sphere_welder_reverse_proximity(s_havok_child_query_body cons
 	havok_tree_query_closest_points(sphere_body, &child, input, &collector);
 }
 
-// The cast runs in the opposite direction. Both collectors use the original direction to report hits
-// in the caller's frame.
+// The cast runs in the opposite direction. The hit collector scales the original displacement by the
+// hit fraction. The start collector uses the signed gap instead.
 // @retail 0x2fad70
 void __cdecl havok_sphere_welder_reverse_cast(void const *wrapped_body, void const *sphere_body, void const *input, void *collector, void *start_collector)
 {

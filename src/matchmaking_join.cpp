@@ -80,7 +80,7 @@ void matchmaking_follow_leader(c_session_state *context)
 				player_index++;
 			} while (player_index < MAXIMUM_PLAYERS_PER_SESSION);
 
-			// Identify the party so the host can use the places reserved by the leader.
+			// Identify this machine's party. The host finds reserved places by player ID.
 			if (local_count > 0)
 			{
 				const s_session_id *party_id = NULL;
@@ -134,7 +134,7 @@ bool __stdcall matchmaking_update_match_start(c_session_state_matchmaking *state
 #pragma inline_depth(255)
 
 // The host waits for every party player to appear in the match roster. If the match disappears or
-// the transfer times out, the host marks it as seen in any active search and resumes searching.
+// the transfer times out, the host marks the match as seen if still among the measured results and resumes searching.
 // @retail 0x712d0
 bool matchmaking_update_party_transfer(c_session_state_matchmaking *state)
 {

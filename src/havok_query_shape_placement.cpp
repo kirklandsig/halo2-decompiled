@@ -56,7 +56,7 @@ void c_havok_placed_query_shape::query_shape_set_transform(hkTransform const &tr
 	self->havok_volume_update_overlaps(&bounds);
 }
 
-// The bounds include the world's collision tolerance.
+// The shape must belong to a world. The bounds include its collision tolerance.
 // @retail 0x312760
 void c_havok_placed_query_shape::havok_query_shape_get_bounds(s_havok_query_volume_bounds *bounds_out) const
 {

@@ -44,7 +44,7 @@ void camera_reset_player_view(long local_index)
 	}
 }
 
-// Tells whether a local player watches others, without a unit of its own.
+// Tells whether a local player uses the spectator camera.
 // @retail 0x155d60
 bool camera_is_observer(long local_index)
 {
@@ -543,7 +543,7 @@ void camera_modes_update(real elapsed)
 				break;
 			}
 
-			/* Only the first assigned player runs the scripted callback. The other slots
+			/* Only the first assigned player runs the scripted callback directly. The other scripted slots
 			   submit their previous commands with the view flag cleared. */
 			s_observer_command command;
 			g_camera_modes.reset_pending = 0;

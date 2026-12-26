@@ -309,7 +309,7 @@ void online_search_update(void)
 		}
 	}
 
-	// The replies that have come since the last call. They can update a row while other hosts are still being probed.
+	// Changes in probe status can update a row while other hosts are still being probed.
 	if (g_online_search_globals.qos_handle != NONE)
 	{
 		long count = 0;
@@ -357,7 +357,7 @@ void online_search_update(void)
 }
 
 // While the search is open, later callers share the first caller's capacity, allocator and search type.
-// Only callers that successfully open the search count toward its lifetime.
+// Only successful opens count. A failed open can retain the list for the next attempt.
 // @retail 0xb3570
 bool session_search_open(long count, c_data_allocator *allocator, bool online)
 {
@@ -389,6 +389,7 @@ void session_search_close(void)
 }
 
 // The menu can stop and restart the search without changing the number of callers that have it open.
+// Stopping frees the results for all callers.
 // @retail 0xb35d0
 void session_search_set_running(bool start)
 {

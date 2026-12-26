@@ -156,7 +156,7 @@ void placeholder_textures_dispose(void)
 }
 
 /* The palette on each texture stage and the one selected last (NONE for the default palette), and the number
-   of palettes the lightmap has. */
+   of lightmap palettes loaded. */
 long g_lightmap_stage_palette_indices[k_texture_stage_count];
 long g_lightmap_active_palette_index = NONE;
 long g_lightmap_palette_count;

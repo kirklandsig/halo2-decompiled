@@ -208,7 +208,7 @@ void flock_create_for_current_bsp(void)
 	}
 }
 
-/* Test the point in volume coordinates, allowing a margin of radius beyond each face. */
+/* Test the point along the volume's axes, ignoring scale and allowing a margin of radius beyond each face. */
 // @retail 0x295490
 bool flock_point_is_in_volume(long flock_index, point3f const *point, real radius)
 {
@@ -413,7 +413,7 @@ PRIVATE __forceinline s_flock *flock_datum_walk_next(s_flock_datum_walk *walk, b
 	return flock;
 }
 
-// A nearby event replaces any current disturbance and restarts the three-second timer.
+// For active flocks, a nearby event replaces any current disturbance and restarts the three-second timer.
 // A member's death can start a disturbance only when this timer has expired.
 // @retail 0x295320
 void flock_on_nearby_event(point3f const *point)

@@ -413,6 +413,7 @@ inline real real_from_half_float(word packed)
 }
 
 // Allocates the query lists and overlap records. A zero size omits the light list or the records.
+// Clearing the query requires a light list.
 // @retail 0x134980
 void visibility_query_allocate(s_bit_vector_pool *query, s_bit_vector_pool_sizes const *sizes, s_visible_cluster_collection *context)
 {
@@ -909,7 +910,7 @@ void __stdcall visibility_gather_clusters_and_instances(s_bit_vector_pool *query
 			bool in_front;
 			visibility_get_plane_sides(query, &center, &behind, &in_front, sqrt(length_sq3f(&extent)));
 
-			// A missed cluster also excludes all of its instances.
+			// A missed cluster skips its instances here. Other clusters can still supply them.
 			if (query->filter && (query->query_flags & k_visibility_query_has_filter_flag))
 			{
 				c_entry_list *list = query->filter->lists[_visibility_list_clusters];
@@ -1022,8 +1023,8 @@ __forceinline long visibility_next(s_record_pool *pool, long *next)
 	return result;
 }
 
-// Collects objects from both cluster partitions. Only the camera collects lights, including first-person
-// lights that follow it outside all clusters. Once a cluster is found, the view's sky index can supply
+// Collects objects from both cluster partitions. Only the camera collects lights. While in a cluster,
+// it also collects first-person lights outside all clusters. Once a cluster is found, the view's sky index can supply
 // another cluster whose objects skip the frustum test.
 // @retail 0x132220
 void __stdcall visibility_gather_objects_and_lights(s_bit_vector_pool *query)
@@ -1120,7 +1121,7 @@ void __stdcall visibility_gather_objects_and_lights(s_bit_vector_pool *query)
 #define CLUSTER_FIRST_VOLUME(cluster, camera) \
 	(((short const *)(cluster))[(camera) + (long)(offsetof(s_visible_cluster_volumes, heads) / sizeof(short))])
 
-// Clip the filter's view volumes against one camera in a shared cluster.
+// Clip the filter's view volumes against one camera in a shared cluster. filter_camera must be zero.
 // Running out of records returns false even if an earlier pair overlapped.
 // @retail 0x132780
 bool visibility_volumes_clip_in_cluster(s_visible_cluster_collection const *filter_context,
@@ -1205,7 +1206,8 @@ void visibility_intersect_queries(s_bit_vector_pool *query,
 }
 
 // Finds what a camera sees, a light reaches or an object's shadow may fall on. Only the sphere search
-// tests distance from center against radius. Lights and shadows share a query. A cluster of NONE is looked
+// tests distance from center against radius. Lights and shadows share a query. The result becomes the current
+// query for drawing. A cluster of NONE is looked
 // up from center, but the search by level visibility bits uses the supplied cluster and finds nothing for NONE.
 // @retail 0x1320f0
 s_bit_vector_pool *visibility_query_run(long mode, long flags, s_planar_camera const *cameras, long camera_count,
@@ -1219,7 +1221,7 @@ s_bit_vector_pool *visibility_query_run(long mode, long flags, s_planar_camera c
 	g_material_records_storage.positions.state = query;
 	visibility_query_clear(query);
 
-	// Only a portal search produces view volumes to clip against the camera.
+	// Only a portal search clips view volumes against the camera.
 	switch (query_type)
 	{
 	case _visibility_query_through_portals:

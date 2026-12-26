@@ -302,7 +302,7 @@ inline long network_link_find_connection(c_packet_link *link, long endpoint_inde
 	return result;
 }
 
-// Adding the same connection twice succeeds. A different connection can replace one at
+// Adding the same connection twice succeeds. A different connection disposes of the old one at
 // the same address and loopback end only if its local sequence number differs.
 // @retail 0x92d10
 bool network_link_add_route(c_packet_link *link, long connection_index, long local_sequence,
@@ -378,7 +378,7 @@ void network_link_update_connections(c_packet_link *link)
 }
 
 // Connection packets start with a two-byte payload length. Voice data follows the payload.
-// Out-of-band packets carry just the payload.
+// Out-of-band packets carry just the payload. The writer ignores buffer_size.
 // @retail 0x93590
 void c_packet_link::flatten_link_packet(s_link_packet const *packet, long *size, byte *buffer, long buffer_size) const
 {
@@ -553,7 +553,7 @@ void network_link_send_out_of_band(c_packet_link *link, s_bitstream const *strea
 }
 
 // Each end of a loopback connection sends to the other end's receiving port.
-// A packet can carry voice data even when there is no game data.
+// A packet can carry voice alone. size_out receives the wire size estimate even if the send fails.
 // @retail 0x931a0
 void network_link_send_connection_packet(c_packet_link *link, long connection_index, s_bitstream const *stream,
 	long extra_size, void const *extra, long *size_out)

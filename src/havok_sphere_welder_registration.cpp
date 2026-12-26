@@ -35,7 +35,7 @@ public:
 };
 
 // @retail 0x2fb970
-c_havok_reversed_sphere_welder *__cdecl havok_reversed_sphere_welder_create(long wrapped_body, long sphere_body, long dispatcher, long contact_manager)
+c_havok_reversed_sphere_welder *__cdecl havok_reversed_sphere_welder_create(long wrapped_body, long sphere_body, long collision_input, long contact_manager)
 {
 	return new c_havok_reversed_sphere_welder(contact_manager);
 }

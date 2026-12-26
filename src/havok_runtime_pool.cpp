@@ -79,7 +79,7 @@ c_havok_page_pool_allocator::c_havok_page_pool_allocator()
     havok_allocator_set_stack_buffer((void *)(((dword)pages + 0xf) & ~0xf), 0x4000);
 }
 
-// free_size counts through current_page_end inclusive. used_fraction counts live blocks
+// free_size counts through current_page_end inclusive. used_fraction counts bytes in live blocks
 // across all 118 pages, including blocks taken from earlier pages.
 // @retail 0x22cb00
 void havok_runtime_pool_get_statistics(c_havok_abstract_allocator *memory, s_physics_pool_statistics *statistics)

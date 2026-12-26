@@ -11,7 +11,7 @@
 #include "havok_class_descriptors.h"
 
 // The reference object uses the same flags and name registry as c_havok_object_base. Bit 15 marks a registered name.
-// The name lookup returns the full length even when the buffer holds only part of the name.
+// The name lookup returns the full length. A name that fills the buffer leaves no terminator.
 unsigned int c_reference_object::copy_name(char *buffer, unsigned int size)
 {
 	return ((c_havok_object_base *)this)->c_havok_object_base::copy_name(buffer, size);

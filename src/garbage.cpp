@@ -34,7 +34,7 @@ CHECK_SIZE(s_garbage_object_view, 0x170);
 // Record an expiration tick 10 to 20 seconds ahead. The garbage list has a separate cleanup time
 // with no added delay here, and deactivation can also remove the debris.
 // @retail 0x11bb40
-bool __stdcall garbage_create(long object_index, long placement, long failed)
+bool __stdcall garbage_create(long object_index, long placement, long out_of_memory_address)
 {
 	s_garbage_object_view *garbage = (s_garbage_object_view *)OBJECT_DATUM_AT(object_index);
 	object_garbage_update(object_index, true, 0);
@@ -48,7 +48,7 @@ bool __stdcall garbage_create(long object_index, long placement, long failed)
 }
 
 // This view of s_object_type_definition groups the unused callbacks for the initializer.
-// Only the creation callback is specific to debris. Base and item callbacks run first.
+// Only the creation callback is specific to debris. The item creation callback runs first.
 struct s_garbage_type_definition_view
 {
 	char const *name;

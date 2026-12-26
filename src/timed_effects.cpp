@@ -81,7 +81,8 @@ void timed_effect_start_depth_blur(real focus_distance,
 	}
 }
 
-// Clears all timed effects and lets the screen copy they use (render target 18) be released.
+// Clears all timed effects, including the channel scales and gamma, and lets the screen copy
+// they use (render target 18) be released.
 // @retail 0x1fcd0
 void timed_effect_reset(void)
 {

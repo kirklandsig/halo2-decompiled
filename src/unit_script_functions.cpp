@@ -106,7 +106,8 @@ void object_list_set_health_limits(long list_index, real maximum_body_vitality, 
 }
 
 /* Converts absolute health and shield values to fractions of their maxima, capped at 1. A nonpositive
-   maximum gives zero. A drop from positive to zero or below marks the shield or body depleted.
+   maximum gives zero. A drop from positive to zero or below marks the meter depleted.
+   Body depletion also marks the shield depleted and can kill seated bipeds.
    Objects whose bodies are already depleted are skipped. */
 // @retail 0x11a320
 void object_set_health_and_shield(long object_index, real body_vitality, real shield_vitality)
@@ -321,7 +322,7 @@ void unit_aim_raise_weapon(long unit_index, short ticks)
 	}
 }
 
-// The actor holds fire in the lowered pose.
+// The actor holds fire in the lowered pose. One game tick or less leaves the weapon raised.
 // @retail 0x11ab10
 void unit_aim_lower_weapon(long unit_index, short ticks)
 {
@@ -696,6 +697,7 @@ struct s_unit_object_flags_view
 
 // Keep the unit active throughout playback. Relative animations start at the origin so
 // unit_adjust_root_matrix can place the unit in the attached object's frame.
+// A failed start can still end the previous scripted animation.
 // @retail 0x11b520
 bool unit_start_scripted_animation(long unit_index, long animation_graph_index, long animation_name, bool interpolate,
 	long attached_object_index, bool loop)
@@ -821,6 +823,7 @@ inline s_unit_record *scripted_unit_get(long object_index)
 }
 
 // Return to the model graph and rebuild the idle pose for the weapons in both hands.
+// Clear the always-active flag even if it predates playback.
 // @retail 0x11b710
 void unit_end_scripted_animation(long unit_index, long mode_name)
 {

@@ -53,7 +53,7 @@ short hs_thread_run_if_due(long thread_index)
 		result = _hs_command_finished;
 		if (thread->sleep_until != k_hs_thread_finished)
 		{
-			// A yield gives the AI a new order (1). Any other unfinished wait gives it sleeping (2).
+			// A yield returns control to the AI (1). Any other unfinished wait gives it sleeping (2).
 			result = (thread->sleep_until != k_hs_thread_sleep_command_script) + (long)_hs_command_yielded;
 		}
 	}

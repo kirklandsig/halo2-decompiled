@@ -61,7 +61,8 @@ void __cdecl havok_solver_begin_contact_modifier(s_havok_contact_modifier_pair c
 	output->ops = ops + 6;
 }
 
-// The callback record includes an eight-byte header. The caller fills in the returned argument space.
+// The callback record includes an eight-byte header and must fit in 255 bytes.
+// The caller fills in the returned argument space.
 // @retail 0x320290
 void *__cdecl havok_solver_append_callback(t_havok_solver_callback callback, long payload_bytes,
 	void const *input, s_havok_contact_operation_cursors *output)

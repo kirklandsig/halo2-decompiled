@@ -71,7 +71,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 	c_ui_widget *voice = item->find_child(_ui_widget_image, _row_image_voice, false);
 	s_string_buffer display_name;
 	display_name.text[0] = 0;
-	long invitations = 0;
+	long message_count = 0;
 	bool online, voice_enabled, pending, outgoing;
 	bool player_pending, player_outgoing, received, has_waiting_message, has_pending_sent_invite;
 	bool in_session, voice_available, voice_disabled, muted;
@@ -80,12 +80,12 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 	/* What the player is to the user: requests, messages, the session and the voice. */
 	if (empty)
 	{
-		s_local_clan_info request;
+		s_local_clan_info clan_info;
 		if (friends)
 		{
 			display_name.load((c_widget *)list->get_screen(), _player_text_add_friend);
 		}
-		else if (local_clan_get(&request))
+		else if (local_clan_get(&clan_info))
 		{
 			display_name.load((c_widget *)list->get_screen(), _player_text_empty_row_with_clan);
 		}
@@ -138,7 +138,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 						(!friends && !(bool)((entry_flags >> _message_flag_friend_request_bit) & 1)))
 					{
 						flags |= 1 << _friend_flag_has_message_bit;
-						++invitations;
+						++message_count;
 					}
 				}
 			}
@@ -185,7 +185,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 		{
 			text = _player_text_received_clan_invite;
 		}
-		else if (received && invitations > 0)
+		else if (received && message_count > 0)
 		{
 			XONLINE_FRIEND friend_;
 			friend_get_online_friend(datum, &friend_);
@@ -208,7 +208,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 		}
 		else if (online)
 		{
-			/* An online player: what the player does in this game, or the last title. */
+			/* An online player: what the player does in this game, or the current or last title. */
 			word title[k_ui_text_capacity];
 			s_string_buffer suffix;
 			title[0] = 0;
@@ -405,7 +405,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 		{
 			invite->is_visible = false;
 		}
-		else if (invitations >= k_first_many_messages)
+		else if (message_count >= k_first_many_messages)
 		{
 			invite->is_visible = true;
 			if (received)
@@ -417,18 +417,18 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 				bitmap_widget_set_frame((c_ui_image *)invite, _message_frame_many_messages);
 			}
 		}
-		else if (invitations > 1)
+		else if (message_count > 1)
 		{
 			invite->is_visible = true;
 			if (received)
 			{
 				bitmap_widget_set_frame((c_ui_image *)invite,
-					(short)(invitations + k_message_frame_invite_count_offset));
+					(short)(message_count + k_message_frame_invite_count_offset));
 			}
 			else
 			{
 				bitmap_widget_set_frame((c_ui_image *)invite,
-					(short)(invitations + k_message_frame_count_offset));
+					(short)(message_count + k_message_frame_count_offset));
 			}
 		}
 		else if ((player_pending && !friends) || (pending && friends))
@@ -436,7 +436,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 			invite->is_visible = true;
 			bitmap_widget_set_frame((c_ui_image *)invite, _message_frame_received_request);
 		}
-		else if (received && invitations > 0)
+		else if (received && message_count > 0)
 		{
 			invite->is_visible = true;
 			bitmap_widget_set_frame((c_ui_image *)invite, _message_frame_game_invite);
@@ -523,7 +523,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 		}
 	}
 
-	/* The player's emblem and level. */
+	/* The player's emblem and level. The lookup adds missing players to the cache. */
 	s_recent_player player;
 	s_widget_item layout;
 	dword values[4];

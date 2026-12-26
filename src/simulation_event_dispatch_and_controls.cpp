@@ -40,7 +40,7 @@ c_replication_view_storage::c_replication_view_storage()
 }
 
 // The candidate stores a control index in the event node slot. Roll back both parts
-// if the packet would have too little space for the remaining channels.
+// if the write would exceed the packet's remaining budget.
 // @retail 0x8b9e0
 void c_control_replicator::write_item(s_replication_event_node *control_slot, long entity_operation, long observers,
 	long key, s_bitstream *stream, long reserved_bits)
@@ -97,6 +97,7 @@ void simulation_aim_target_to_entity(s_object_relevance_source *source, s_aim_ta
 }
 
 // Decodes the event into a new payload item. Events without data need no item.
+// The caller supplies room for one item. maximum_count is ignored.
 // Returns 0 on success, 2 if allocation fails or 3 if the type or data is invalid.
 // @retail 0x8b110
 long c_simulation_event_dispatcher::decode_event(long event_type, long entity_references, long maximum_count,
@@ -189,8 +190,8 @@ void c_simulation_event_dispatcher::encode_event(long event_type, long data_size
 	handlers->handlers[event_type]->encode(data_size, payload, stream);
 }
 
-// Returns zero priority and size if the event does not apply to this machine or any entity handle is stale.
-// A local entity must be known to the recipient unless the event permits pending deletion.
+// Returns zero priority and size if the event does not apply to the recipient or any entity handle is stale.
+// A local entity must be known unless marked for deletion and the event permits pending deletion.
 // @retail 0x8b2a0
 void c_simulation_event_dispatcher::rate_event(s_simulation_event_header *event, s_replication_observer_set *observers,
 	real *priority, long *estimated_bits)
@@ -361,7 +362,7 @@ void c_control_replicator::apply_block(s_replication_receive_block *block)
 	}
 }
 
-// A channel ends its part of a packet with one bit.
+// The event and control channels each end their part of a packet with one bit.
 // @retail 0x9c7c0
 long c_view_replicator::get_terminator_bits()
 {
@@ -423,7 +424,7 @@ static __forceinline void release_input_block(void *block, long *size)
 	globals->count--;
 }
 
-// Reads one block per index until a zero bit or an error. Earlier blocks still count on error.
+// Reads blocks until a zero bit or an error. Indices can repeat. Earlier blocks still count on error.
 // Returns 0 on success, 2 on allocation failure or 3 for invalid data or too many blocks.
 // Each index must carry a control, a motion or both.
 // @retail 0x8bbd0

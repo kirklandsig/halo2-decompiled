@@ -88,8 +88,8 @@ extern real g_render_near_depth, g_render_far_depth;
 
 __declspec(noinline) void *visible_geometry_get_section_data(short index, bool instance, bool load);
 
-/* Appends a cached light's first-person geometry after the view's entries and queues its visible parts for
-   lighting. mode is an e_depth_layer_mode. */
+/* Clears the lighting and shadow caster queues, appends a cached light's first-person geometry after the view's
+   entries and queues its visible parts for lighting. mode is an e_depth_layer_mode. */
 // @retail 0x402b0
 void first_person_geometry_queue_lit(long cache_index, long mode)
 {
@@ -202,8 +202,8 @@ bool first_person_geometry_draw_lights(long mode)
 	return true;
 }
 
-// Queues the visible first-person geometry and draws its passes, or only its fog with single_pass set. A view
-// calls it twice, before and after the lights. mode is the depth layer, as in first_person_geometry_queue_lit.
+// Queues the visible first-person geometry and draws its passes, or only its fog with single_pass set. Each
+// depth layer calls it twice, before and after the lights. mode is the layer, as in first_person_geometry_queue_lit.
 // @retail 0x3fdf0
 bool first_person_geometry_draw(long mode, bool single_pass)
 {

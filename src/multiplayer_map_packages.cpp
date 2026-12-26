@@ -84,7 +84,7 @@ CHECK_SIZE(s_map_package, 0x2d3fc);
 // Keep the checksum call out of line in the original compiler.
 __declspec(noinline) bool map_file_checksum_valid(s_map_file_header *header);
 
-// The checksum covers the whole file, including the header with its checksum field temporarily set to zero.
+// The checksum covers the fixed-size package, including the header with its checksum field temporarily set to zero.
 // @retail 0x19bdc0
 bool map_file_checksum_valid(s_map_file_header *header)
 {
@@ -104,7 +104,7 @@ bool map_file_checksum_valid(s_map_file_header *header)
 }
 
 // A valid package of a multiplayer map replaces the entry with the same map ID or takes a free slot.
-// The slot keeps its picture tag. If the bitmap lock fails, the old preview stays and the patch succeeds.
+// The slot keeps its picture tag. If the bitmap lock returns NULL, the patch succeeds without updating the preview.
 // @retail 0x19be00
 bool __stdcall level_apply_map_package(s_content_item *item, s_map_package *package)
 {

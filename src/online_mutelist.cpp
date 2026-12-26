@@ -132,7 +132,7 @@ void online_mutelist_remove(long controller_index, const XUID *xuid)
 		online_mutelist_get(controller_index);
 }
 
-// Tells whether the user on this controller has muted a player.
+// Tells whether the user on this controller has muted a player. Compares the whole XUID, including its flags.
 // @retail 0x58cb0
 bool online_mutelist_contains(long controller_index, const XUID *xuid)
 {
@@ -152,7 +152,7 @@ bool online_mutelist_contains(long controller_index, const XUID *xuid)
 	return result;
 }
 
-// Tells whether this machine hosts the session, also while it hands the hosting over or leaves.
+// Tells whether this machine hosts the session, also while it disbands the session or changes hosts.
 // @retail 0x58d20
 inline bool c_network_game_session::is_session_host()
 {

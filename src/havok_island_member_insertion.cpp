@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// The island takes ownership of bodies, constraints and actions. Only bodies and constraints
+// The island records bodies, constraints and actions but takes a reference only to constraints. Only bodies and constraints
 // contribute to its solver storage totals. An overlap with another island can wait here
 // until this island runs its broad phase.
 #include "havok_growable_array.h"

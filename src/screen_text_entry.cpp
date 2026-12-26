@@ -140,7 +140,7 @@ public:
 	void update_string();
 	void create_team();
 
-	/* The entry type selects the keyboard rules. A variant also has a file type for name checks. */
+	/* The entry type selects the keyboard rules. A variant can also supply a file type for name checks. */
 	long type;
 	long save_type;
 	/* The keyboard saves this copy before shortening any names. Cancel restores as much
@@ -380,7 +380,7 @@ void virtual_keyboard_open(long controller, long type, word *name, long maximum_
 }
 
 /* The mode is the e_virtual_keyboard_type for a new variant, a save or a copy. The file type determines which
-   saved names can conflict with the proposed name. */
+   saved names can conflict. A copy immediately loses its last two characters if it has at least three. */
 // @retail 0x238c69
 void virtual_keyboard_open_for_variant(long controller, long mode, long type, word *name, long maximum_count)
 {
@@ -396,7 +396,7 @@ void virtual_keyboard_open_for_variant(long controller, long mode, long type, wo
 	keyboard->save_type = type;
 }
 
-/* Sets the local session name. The keyboard closes even if networking is inactive. */
+/* Sets the local session name and clears the machine name. The keyboard closes even if networking is inactive. */
 // @retail 0x238922
 bool finish_session_name(c_virtual_keyboard_screen *keyboard)
 {
@@ -1107,8 +1107,8 @@ void c_virtual_keyboard_screen::finish()
 	}
 }
 
-/* Inserts a character at the cursor and releases Shift on success. A full buffer plays the error
-   sound and leaves Shift unchanged. */
+/* Inserts a character at the cursor and releases Shift on success. A full buffer with no selection
+   plays the error sound and leaves Shift unchanged. */
 // @retail 0x238932
 bool c_virtual_keyboard_screen::insert(word character)
 {
@@ -1513,7 +1513,7 @@ bool finish_profile_create_without_editing(c_virtual_keyboard_screen *keyboard)
 }
 
 /* A built-in profile keeps its name. The name in the preferences changes only if they refer to the profile being
-   edited. */
+   edited. Saves the profile and clears the edit buffer. */
 // @retail 0x238742
 bool finish_profile_rename(c_virtual_keyboard_screen *keyboard)
 {
@@ -1560,7 +1560,7 @@ bool finish_variant_name(c_virtual_keyboard_screen *keyboard)
 	return true;
 }
 
-/* Saves the pending edits along with the name, except for built-in variants. */
+/* Saves the pending edits along with the name and clears the edit buffer, except for built-in variants. */
 // @retail 0x2387fe
 bool finish_variant_save(c_virtual_keyboard_screen *keyboard)
 {

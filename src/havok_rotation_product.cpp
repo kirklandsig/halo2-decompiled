@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
 // Havok composes two 3x3 rotations by applying the left matrix to each column of the right matrix.
+// The destination must be separate from the left matrix.
 #include <xmmintrin.h>
 
 struct hkVector4

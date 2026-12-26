@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 // The game keeps signed-in profiles accessible while the file cache is absent.
-// When the cache returns, each profile needs a file index for the new generation.
+// When the cache returns, each indexed profile needs a file index for the new generation.
 
 #include "base_definitions.h"
 #include "loop_allocator.h"
@@ -160,7 +160,7 @@ void saved_game_memory_dispose(void)
 }
 
 // The cache looks up a stored file by device and slot, without checking its type or generation.
-// Without the cache, the retained profile list requires an exact file index match.
+// Without the cache, an exact retained index can succeed even for a built-in with no saved location.
 // @retail 0x216800
 bool saved_game_file_get_location(long file_index, s_saved_game_file_location *location)
 {

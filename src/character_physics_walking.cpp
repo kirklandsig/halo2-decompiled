@@ -188,6 +188,7 @@ struct s_shape_carrier_state
 };
 
 // Samples platform velocity at the character's position and its change since the previous sample.
+// Saves the new velocity and platform transform on success.
 // havok_component_sample_point_motion returns the identity rotation on success.
 // @retail 0x1f1e50
 bool character_physics_sample_platform_motion(s_shape_carrier_state *state, s_biped_movement_input const *contact,
@@ -450,7 +451,8 @@ PRIVATE __forceinline bool contact_project_forward(s_biped_movement_input const 
 	return vector3f_normalize_get_length(forward) != 0.0f;
 }
 
-/* Turns the up vector toward the normal at up to 300 degrees a second. */
+/* Turns the up vector toward the normal at up to 300 degrees a second.
+   For opposite vectors, takes the normal immediately. */
 PRIVATE __forceinline void contact_limit_up(s_biped_movement_input const *state, vector3f const *normal,
 	vector3f *up)
 {
@@ -533,8 +535,8 @@ void character_physics_compute_walking_velocity(s_shape_state *history, vector3f
 		vector3f left;
 		contact_cross(&state->up, &state->direction, &left);
 		vector3f scaled;
-		real speed = state->scale;
-		vector3f_scale(&state->velocity, speed, &scaled);
+		real speed_scale = state->scale;
+		vector3f_scale(&state->velocity, speed_scale, &scaled);
 		vector3f_scale(&state->direction, scaled.i, &out->velocity);
 		vector3f_add_scaled(&out->velocity, &left, scaled.j, &out->velocity);
 		vector3f_add_scaled(&out->velocity, &state->up, scaled.k, &out->velocity);
@@ -546,8 +548,8 @@ void character_physics_compute_walking_velocity(s_shape_state *history, vector3f
 		point2f rotated;
 		rotated.x = state->direction.i * state->velocity.i - state->direction.j * state->velocity.j;
 		rotated.y = state->direction.j * state->velocity.i + state->direction.i * state->velocity.j;
-		real speed = state->scale;
-		planar_scale(&rotated, speed, &rotated);
+		real speed_scale = state->scale;
+		planar_scale(&rotated, speed_scale, &rotated);
 		point2f delta;
 		delta.x = rotated.x - current->i;
 		delta.y = rotated.y - current->j;
@@ -565,7 +567,8 @@ void character_physics_compute_walking_velocity(s_shape_state *history, vector3f
 	}
 	else
 	{
-		/* On the ground, project desired movement onto the ground plane and apply slope scaling. */
+		/* On the ground, project desired movement onto the ground plane and apply slope scaling
+		   unless the character follows surfaces. */
 		real magnitude = magnitude3d(&state->velocity);
 		vector3f desired;
 		if (can_follow_surfaces)
@@ -835,23 +838,23 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 	return length;
 }
 
-/* Finds up to three contacts opposing motion, first along the search direction, then along a plane
-   and then a crease. Stores their combined normal in out and the last index in surface. Returns true
-   if there is support and the slope is walkable.
+/* Finds up to three contacts opposing the search direction, first along that direction, then along a plane
+   and then a crease. Stores their combined normal in out and the last contact index in surface. Returns true
+   if there is support and the slope is walkable. walking_state points to an s_shape_state.
    request is cast at each use: with a typed local the original compiler makes other code. */
 // @retail 0x1f2250
 bool character_physics_find_walkable_support(byte const *request, vector3f const *walking_state, vector3f const *body_velocity,
-	bool moving, vector3f *out, long *surface, real *speed, long *object_index)
+	bool moving, vector3f *out, long *contact_index, real *speed, long *object_index)
 {
 	s_havok_component *component = havok_component_get(((s_biped_physics_input const *)request)->havok_component_index);
 	vector3f relative = *body_velocity;
 	*speed = 0.0f;
 	*out = *g_real_math_up3d;
-	*surface = NONE;
+	*contact_index = NONE;
 	long count = 0;
 	*object_index = NONE;
 	long indices[k_max_support_contacts];
-	/* Subtract the sampled platform velocity, or the platform's linear velocity when none is recorded. */
+	/* Subtract the sampled platform velocity, or the current carrier's linear velocity when the sample is zero. */
 	if (!moving)
 	{
 		if (((s_biped_physics_input const *)request)->carrier_object_index != NONE)
@@ -959,7 +962,7 @@ bool character_physics_find_walkable_support(byte const *request, vector3f const
 				direction = desired;
 			}
 			s_havok_component_contact *contact = &component->contacts.data[selected];
-			*surface = selected;
+			*contact_index = selected;
 			indices[count++] = selected;
 			switch (count)
 			{
@@ -1005,6 +1008,7 @@ bool character_physics_find_walkable_support(byte const *request, vector3f const
 
 /* Updates the ground normal and material after physics. In s_biped_physics_result, bit 0 means
    no ground and bit 1 marks a landing. An inactive component always clears bit 0.
+   The caller must initialize contact_index to NONE.
    The staged sums and named pointers match the original's code. */
 // @retail 0x1f19c0
 void character_physics_update_ground_contact(byte const *request, s_shape_state *history, byte *out)
@@ -1097,8 +1101,8 @@ void character_physics_update_ground_contact(byte const *request, s_shape_state 
         else
         {
             vector3f normal;
-            long surface;
-            if (character_physics_find_walkable_support(request, (vector3f *)history, velocity, moving, &normal, &surface,
+            long support_contact_index;
+            if (character_physics_find_walkable_support(request, (vector3f *)history, velocity, moving, &normal, &support_contact_index,
                 &history->landing_speed, &result->touching_object_index))
             {
                 /* Use the combined normal but take the material from the most upward-facing contact. */

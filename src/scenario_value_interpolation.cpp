@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // A scenario can vary a named value over time, feed it into another ramp or use it to scale the output.
+// Successful lookups, even reads, select the next ramp to toggle.
 
 #include "base_definitions.h"
 #include "real_math_types.h"

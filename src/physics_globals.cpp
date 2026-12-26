@@ -13,7 +13,7 @@
 
 s_physics_globals *g_physics_globals;
 
-// Air and water start at rest. Scripts can set their shared velocity in globals->medium_velocity.
+// The medium velocity used by flying vehicles starts at zero. Scripts can set it in globals->medium_velocity.
 // @retail 0x1eb550
 void physics_globals_initialize(void)
 {
@@ -27,7 +27,7 @@ void physics_globals_initialize(void)
 	globals->medium_velocity = *g_real_math_zero_vector3d;
 }
 
-// The game state owns the memory and releases it at shutdown.
+// The game state owns the memory. Shutdown clears the pointer.
 // @retail 0x1eb5e0
 void physics_globals_dispose(void)
 {

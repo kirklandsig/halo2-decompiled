@@ -79,7 +79,7 @@ bool message_of_the_day_available(void)
 	return false;
 }
 
-// Saves the text in the game language, using the console setting if the language is unset. messages is an
+// Saves the text in the game language, setting the game language from the console if unset. messages is an
 // s_daily_message_data. A failed write deletes the file.
 // @retail 0x8c900
 bool __stdcall message_of_the_day_save(const byte *messages)
@@ -198,7 +198,7 @@ s_online_file_definition g_message_of_the_day_definition =
 	message_of_the_day_skip_retry, NULL, message_of_the_day_received
 };
 
-// Unpacks the downloaded message and saves it to the file. The packed data must be an s_daily_message_data.
+// Unpacks the downloaded message and saves it to the file. The unpacked data must be an s_daily_message_data.
 // @retail 0x8c790
 bool __stdcall message_of_the_day_received(s_pending_request *request)
 {

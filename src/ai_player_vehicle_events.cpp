@@ -90,7 +90,7 @@ void ai_players_update_vehicles()
 				}
 				else
 				{
-					// A successful overturn request stays latched until the player leaves the vehicle.
+					// A successful overturn request stays latched until an update finds the player outside a vehicle.
 					AI_PLAYER_BYTE(previous_airborne_ticks) = 0;
 					AI_PLAYER_BYTE(overturn_line_requested) = 0;
 				}

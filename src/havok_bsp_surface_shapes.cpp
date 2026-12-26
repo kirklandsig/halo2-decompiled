@@ -211,6 +211,7 @@ static __forceinline real plane_ray_fraction(vector3f const *normal, vector3f co
 // Tests a ray against the polygon, without regard to the radius. A hit must lie nearer than the fraction in
 // result, and replaces it. The plane comes from the first three vertices. Whether the point lies inside the
 // polygon is tested in two dimensions, without the axis that is largest in the normal.
+// A parallel ray can hit at its start even off the plane.
 // @retail 0x1edf50
 s_ray_test_hit c_vertex_shape::ray_test(const s_shape_ray *ray, s_shape_ray_result *result)
 {
@@ -628,6 +629,7 @@ PRIVATE __forceinline void query_remap_keys(void const *owner, s_surface_key_arr
 // Finds the active children of the level that a box may touch. extent is half the size of the box. The key of
 // an instance (kind 2) is replaced by keys of its surfaces, at the end of the list. An instance with more
 // than 0x2000 surfaces stays whole, because a key has only 13 bits for the surface.
+// Filtering and replacement also affect keys already in the list.
 // @retail 0x1ee820
 void c_havok_level_tree_shape::query_box(const c_query_transform *matrix, const __m128 *extent,
  real tolerance, s_surface_key_array *keys)
@@ -661,7 +663,7 @@ void c_havok_level_tree_shape::query_box(const c_query_transform *matrix, const 
 }
 
 // Finds the children of the level that a sphere may touch. The fourth component of sphere is its radius.
-// The filter flag applies to the initial results. When expand_instances is set, instances with at most
+// Filtering and expansion also affect keys already in the list. When expand_instances is set, instances with at most
 // 0x2000 surfaces become individual surface keys. These keys always undergo the activity test.
 // @retail 0x1ee5b0
 void havok_bsp_query_sphere(c_havok_level_tree_shape *owner, const __m128 *sphere, bool expand_instances,
@@ -701,6 +703,7 @@ void havok_bsp_query_sphere(c_havok_level_tree_shape *owner, const __m128 *spher
 
 // Searches a world-axis-aligned box given by its corners. As in query_box, small enough instances are
 // searched separately in local coordinates, here with a fixed tolerance of 0.0001.
+// Filtering and replacement also affect keys already in the list.
 // @retail 0x1eea50
 void c_havok_level_tree_shape::query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys)
 {

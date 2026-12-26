@@ -284,6 +284,7 @@ bool network_observer_channel_must_wait(s_network_observer *observer, long owner
 }
 
 // A deferred message must wait for the larger share of the send window before retrying.
+// All owners share the mark for this message type.
 // @retail 0x76930
 void network_observer_mark_message(s_network_observer *observer, long owner, long channel_index, long message_type)
 {
@@ -379,8 +380,8 @@ bool network_observer_channel_is_responsive(s_network_observer *observer, long o
 	return result;
 }
 
-/* Silence closes the connection only while this machine keeps sending packets.
-   A break in sending restarts the wait for sustained traffic. */
+/* Silence closes the connection only while this machine keeps trying to send packets.
+   A break in send attempts restarts the wait for sustained traffic. */
 // @retail 0x773a0
 void network_observer_check_channel_activity(s_network_observer *observer, long channel_index)
 {
@@ -470,7 +471,7 @@ finish_stall_check:
 	return stalled;
 }
 
-// Until an owner supplies an address the transport has no connection in progress.
+// A channel without an address reports idle, even if an out-of-band send started a connection.
 // @retail 0x78580
 long network_observer_channel_connect_status(s_network_observer *observer, long channel_index)
 {
@@ -492,7 +493,8 @@ long network_observer_scaled_size(s_network_observer *observer, bool has_callbac
 		packets_per_second);
 }
 
-/* The observer closes the connection and flushes pending messages before clearing the address.
+/* The observer closes the connection and flushes pending out-of-band messages before clearing the address.
+   It also calls XNetConnect again for a secure address.
    Marking the owner excludes it from address searches until the channel clears its owner flags. */
 // @retail 0x784a0
 void network_observer_channel_forget_address(s_network_observer *observer, long channel_index, bool mark_owner, long reason)
@@ -655,7 +657,7 @@ void s_network_observer::packet_sent(long connection_index, long size, bool clie
 
 void network_observer_channel_receive_sample(s_network_observer *observer, long index, long bytes, long delay, long stream_delay);
 
-// The link reports an acknowledgement here. The size counts bytes the peer received,
+// The link reports an acknowledgement here. The size estimates bytes on the wire,
 // and the delay measures the round trip in milliseconds.
 // @retail 0x76720
 void s_network_observer::packet_acknowledged(long connection_index, long size, long delay)
@@ -890,7 +892,7 @@ void network_observer_update_connection(s_network_observer *observer, long chann
 			CHANNEL_MEMBER(__int64, channel, last_send_vblank_count) =
 				*(__int64 *)&g_main_time_last_frame_vblank_count - refresh;
 
-			// Owners use this sequence to tell a replacement connection from the old one.
+			// The observer uses this sequence to tell a replacement connection from the old one.
 			channel->flags |= _network_observer_channel_connected_flag | _network_observer_channel_was_connected_flag;
 			channel->local_sequence = connection->local_sequence;
 			for (long i = 0; i < MAXIMUM_OBSERVER_OWNERS; i++)
@@ -1233,7 +1235,7 @@ void network_observer_reset_bandwidth(s_network_observer *observer)
 }
 
 /* The first owner with session credentials supplies them for a lookup with eight probes
-   to this machine. The channel keeps the measurements and clears the pointer to reply
+   to the remote machine. The channel keeps the measurements and clears the pointer to reply
    data that belongs to the lookup. */
 // @retail 0x77480
 void network_observer_channel_probe(s_network_observer *observer, long channel_index)
@@ -1447,7 +1449,7 @@ void network_observer_channel_back_off(s_network_observer *observer, long index)
 	}
 }
 
-// Each bit tracks one packet, with the newest loss in bit zero. Reaching the loss
+// Each bit tracks one packet, with bit zero set if the newest packet was lost. Reaching the loss
 // threshold starts a backoff and clears the window.
 // @retail 0x797b0
 void network_observer_channel_record_outcome(s_network_observer *observer, long index, bool received)
@@ -1555,7 +1557,7 @@ void network_observer_channel_start_bandwidth(s_network_observer *observer, long
 		}
 	}
 
-	// Reset only the bandwidth history. The waiting message types follow it in memory.
+	// Reset the bandwidth limits and history. The waiting message types follow them in memory.
 	memset(&channel->active, 0, offsetof(s_network_observer_channel, message_mask) - offsetof(s_network_observer_channel, active));
 	channel->active = true;
 	channel->wanted = false;
@@ -1753,7 +1755,7 @@ long network_observer_channel_get_received_rate(s_network_observer *observer, lo
 	return result;
 }
 
-// The send rate counts all bits sent per second this cycle, including unacknowledged packets.
+// The send rate uses estimated packet sizes this cycle, including unacknowledged packets, in bits per second.
 // @retail 0x795b0
 long network_observer_channel_get_sent_rate(s_network_observer *observer, long index)
 {
@@ -1818,7 +1820,7 @@ bool network_observer_channel_start_probe(s_network_observer *observer, long ind
 			long budget = channel->budget;
 			long burst = channel->burst;
 
-			// Raise the first limit that held traffic back in the last cycle.
+			// Raise the first limit that holds traffic back in the current cycle.
 			if (can_raise_burst && channel->burst_limited)
 			{
 				burst = burst_limit;
@@ -1878,6 +1880,7 @@ bool network_observer_channel_start_probe(s_network_observer *observer, long ind
 }
 
 // Leaving a probe starts the waiting period before this channel can try again.
+// The saved limits remain available for rollback.
 // @retail 0x79d90
 void network_observer_channel_reset_probe(s_network_observer *observer, long index)
 {
@@ -1889,7 +1892,7 @@ void network_observer_channel_reset_probe(s_network_observer *observer, long ind
 	}
 }
 
-// Active channels report round-trip delay in milliseconds, packets per second,
+// Active channels report round-trip delay in milliseconds, the rate limit in packets per second,
 // bits delivered per second and the percentage of packets lost in the sample window.
 // @retail 0x78a10
 bool network_observer_channel_get_quality(long channel_index, s_network_observer *observer, long *delay, real *rate,
@@ -2156,7 +2159,7 @@ void network_observer_update_bandwidth_cycle(s_network_observer *observer)
 				network_observer_update_bandwidth(observer, delivery_rate, active_channels, qualifying_channels);
 		}
 
-		// After a shared cut, estimate the ceiling from what went out, including unacknowledged packets.
+		// After a cut that can affect other channels, smooth the send rate, including unacknowledged packets.
 		if (observer->should_sample_ceiling)
 		{
 			long sample_count = 0;
@@ -2253,7 +2256,7 @@ void network_observer_set_voice_restriction(s_network_observer *observer)
 		g_voice_globals.routing_restriction = restriction;
 }
 
-// The sorter moves lower priorities to the end, so the highest priority gets the first trial.
+// The sorter moves lower priorities to the end, so the highest priority gets the first chance to probe.
 // @retail 0x78a90
 bool __stdcall probe_priority_compare(long first, long second, const void *context)
 {
@@ -2362,7 +2365,7 @@ void network_observer_control_bandwidth(s_network_observer *observer)
 		}
 	}
 
-	// End a trial at once if the delay grows too much.
+	// Roll back even a successful trial if the delay grows too much.
 	i = 0;
 	flag_cursor = (byte *)observer->channels + offsetof(s_network_observer_channel, probe_pending);
 	for (; i < MAXIMUM_OBSERVER_CHANNELS; i++, flag_cursor += sizeof(s_network_observer_channel))
@@ -2522,7 +2525,7 @@ void network_observer_update_channel_budgets(s_network_observer *observer)
 		{
 			long sampled_channels = 0;
 			long congested_channels = 0;
-			// Count channels with too many late or lost packets in a recent sample window.
+			// Count channels with too many late or lost packets in a short enough sample window.
 			byte *sample_span = (byte *)&observer->channels[0] + offsetof(s_network_observer_channel, congestion_samples.elapsed);
 			for (long channels_left = MAXIMUM_OBSERVER_CHANNELS; channels_left > 0;
 				channels_left--, sample_span += sizeof(s_network_observer_channel))
@@ -2568,7 +2571,7 @@ void network_observer_update_channel_budgets(s_network_observer *observer)
 			{
 				if (observer_time_since(observer->budget_reduction_time) >= observer->configuration->budget_reduction_wait_time)
 				{
-					// After sustained congestion, lower the floor and record the rate that proved too high.
+					// After sustained congestion, lower the floor and tighten the ceiling if the rate is lower.
 					long budget = observer->budget_floor;
 					long reduced = rate - observer->configuration->congestion_reduction_step;
 					long minimum = observer->configuration->minimum_shared_budget;
@@ -2583,7 +2586,7 @@ void network_observer_update_channel_budgets(s_network_observer *observer)
 			}
 			else if (observer->clear_tick_count >= observer->configuration->uncongested_check_count)
 			{
-				// After a clear run, leave a margin below the last congested rate.
+				// After a clear run, leave a margin below the budget ceiling.
 				if (rate > observer->budget_floor)
 					observer->budget_floor = rate;
 				// If the packet rate is limited, grow from the current budget. Otherwise grow from the measured send
@@ -2690,7 +2693,7 @@ void __stdcall network_observer_dispose_connections(void *context)
 
 // Address lookup, the first handshake and reconnection have separate retry schedules
 // in milliseconds. When a schedule runs out, the channel closes until the retry delay
-// expires or an owner requests the channel again.
+// expires, an owner requests the channel again or an incoming handshake reopens it.
 // @retail 0x776a0
 void s_network_observer::channel_advance_connection(long channel_index)
 {
@@ -2949,7 +2952,7 @@ send_refusal:
 		sizeof(outcome), &outcome.refusal);
 }
 
-// The handshake starts once the address is ready and the configured delay has elapsed.
+// A request bypasses the closed channel's retry delay. The handshake still waits for the address and its own delay.
 // @retail 0x76a40
 void network_observer_request_channel(s_network_observer *observer, long channel_index)
 {
@@ -2996,8 +2999,8 @@ void network_observer_update(s_network_observer *observer)
 	network_observer_set_voice_restriction(observer);
 }
 
-// Once the connection pool is available again, each surviving channel gets a new link
-// and resumes its connection attempts with the same remote machine.
+// Once the connection pool is available again, each surviving channel tries to get a new link
+// and resume its connection attempts with the same remote machine.
 // @retail 0x78900
 void network_observer_recreate_connections(s_network_observer *observer)
 {

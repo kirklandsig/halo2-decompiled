@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// Nodes describe the pose. Each region selects one visible permutation, which can
+// Nodes describe the pose. Each region selects at most one visible permutation, which can
 // change with damage or with a state flag on the object.
 
 #include "model_tag.h"
@@ -243,7 +243,7 @@ struct s_model_variant_permutation
 CHECK_SIZE(s_model_variant_permutation, 0x20);
 
 // Append at most one choice per variant entry. NONE admits every entry. At creation, draw
-// an alternative within each entry. On a state change, look for the requested damage and flags.
+// the base or an alternative within each entry. On a state change, look for the requested damage and flags.
 // @retail 0x16dad0
 void model_variant_region_get_choices(s_variant_region_choices const *region, long permutation_index,
 	long damage_state, long state_flags, bool random, long maximum_count, long *count, s_permutation_choice *choices)
@@ -440,8 +440,8 @@ void render_model_choose_permutations(long model_index, long variant_index, char
 
 __declspec(noinline) void effect_parameters_initialize(s_effect_parameters *parameters);
 
-// Return whether any selected region matched. A region filter of NONE selects all
-// regions. A damage state of NONE keeps each region at its current damage level.
+// Return whether any selected region matched, even after dropping the requested flags.
+// A region filter of NONE selects all regions. A damage state of NONE keeps each region at its current damage level.
 // @retail 0x16d660
 bool object_change_region_permutations(long object_index, long model_index, long variant_index, long region_filter,
 	long damage_state, bool force, long bit_index, short bit_mask, char *permutation_indices,

@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// The sprites of a strip: each one covers the segment between two neighboring points of the strip.
+// In segment mode each sprite covers the segment between two neighboring points of the strip.
 
 #include "projection_storage.h"
 #include "base_definitions.h"

@@ -13,7 +13,7 @@ struct s_havok_volume_cast_request
 	float tolerance;
 };
 
-// The first 16 bytes of each cast come from the world settings.
+// The first 16 bytes come from the world settings before the cast replaces the tolerance.
 struct s_havok_world_cast_settings
 {
 	long dispatcher;

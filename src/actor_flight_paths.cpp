@@ -99,7 +99,7 @@ PRIVATE __forceinline real path_waypoint_distance(point3f const *to, point3f con
 
 // The search walks both ways from each group's linked point nearest the firing position.
 // It compares straight distances from the start to a reachable entry, then to the last linked
-// point passed and on to the firing position. The shortest detour wins.
+// point passed and on to the firing position. The shortest sum of straight distances wins.
 // @retail 0x29e0f0
 bool __stdcall path_find_firing_position_detour(point3f const *start_position, long ignored_object_index, s_reference firing_position,
 	s_flight_point_list *reachability, s_flight_path_result *route_out)
@@ -240,7 +240,7 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 						}
 					}
 
-					// Write the winning segment in flight order, from the reachable entry to the exit.
+					// Write as much of the winning segment as fits, from the reachable entry toward the exit.
 					if (best_group != NONE && best_entry_point != NONE && best_exit_point != NONE)
 					{
 						s_flight_group_descriptor *chosen_group = &group_table->groups[best_group];
@@ -292,12 +292,13 @@ struct s_actor_flight_request
 CHECK_OFFSET(s_actor_flight_request, goal_facing, 0x2c);
 
 // Aim for the start of the perch or landing animation when it can be placed.
+// A final perch approach can override the facing in request.
 // A clear segment needs no detour. If reachability is NULL, the search builds its own cache.
 // The result says whether a route exists, even if the last step does not fit.
 // @retail 0x29e730
 bool __stdcall path_build_flight_route(s_actor_flight_request *request, long actor_index, point3f const *start_position,
 	s_path_node_position const *requested_point, s_reference reference, s_flight_point_list *reachability,
-	long target_root_index, s_flight_path_result *route)
+	long ignored_target_index, s_flight_path_result *route)
 {
 	bool has_approach_point = false;
 	// Keep both actor lookups explicit for the original compiler, including the one on failure.
@@ -403,8 +404,8 @@ plan_route:
 	route->path_destination_gap = 0.0f;
 	bool is_found;
 
-	// A straight flight needs just the destination.
-	if (path_is_flight_segment_clear(start_position, &final_position, own_root_index, target_root_index))
+	// A straight flight starts with just the destination, before any perch approach is added.
+	if (path_is_flight_segment_clear(start_position, &final_position, own_root_index, ignored_target_index))
 	{
 		route->path_entries[0].type = NONE;
 		route->path_entries[0].point = final_point;

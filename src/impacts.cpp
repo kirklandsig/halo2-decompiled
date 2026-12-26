@@ -327,8 +327,8 @@ bool impact_has_sounds_or_effects(
 		impact->effect_a != NONE || impact->effect_b != NONE;
 }
 
-// Keeps the strongest pending impulse. Within 0.2 seconds of playback, a new peak must
-// exceed 130 percent of the last playback strength.
+// Keeps the strongest pending impulse. Within 0.2 seconds of a playback attempt, a new peak must
+// exceed 130 percent of the strength used for that attempt.
 // @retail 0x229430
 void impact_set_peak(
 	s_impact *impact,
@@ -829,7 +829,7 @@ void impact_orientation_get(
 		s_havok_component *component = havok_component_get(impact->component_a);
 		bool has_component_b = impact->component_b != NONE;
 
-		// Measure the patch in each body's contact plane.
+		// Measure the patch using each body's contact axes.
 		s_impact_contact_bounds bounds;
 		bounds.min_x_a = k_real_maximum;
 		bounds.max_x_a = -k_real_maximum;
@@ -1142,7 +1142,7 @@ void impact_type_update(
 		}
 	}
 
-	// Keep the strongest hit until the next sample or the end of contact.
+	// Offer the strongest hit for playback from the second sample on or when the hits stop.
 	if (impact->type == _impact_hit)
 	{
 		if (!impact->impulse_ticks)
@@ -1225,7 +1225,8 @@ void impact_release(
 	impact->reference_count--;
 }
 
-// Stops sounds and effects, unlinks the impact from its contacts and component, and frees its record.
+// Stops loops and effects, unlinks the impact from its contacts and component, and frees its record.
+// Releasing the last contact can still play a hit.
 // @retail 0x2266a0
 void impact_delete(
 	long impact_index)
@@ -1677,7 +1678,7 @@ void impact_update_sounds_and_effects(
 			}
 		}
 
-		// The next peak must clear the repeat threshold even if no tag was found.
+		// Peaks within 0.2 seconds must clear the repeat threshold even if no tag was found.
 		impact->last_impulse_time = g_game_time_globals->game_time;
 		impact->last_impulse_scale = scale;
 		impact->impulse_age_ticks = 0;
@@ -1687,7 +1688,7 @@ void impact_update_sounds_and_effects(
 	{
 		char type = impact->type;
 
-		// Hold a newly started loop for at least half a second before a quiet update stops it.
+		// Hold a newly started loop for half a second of updates before a quiet update stops it.
 		if (impact->type == _impact_quiet &&
 			impact->active_type_ticks * g_game_time_globals->seconds_per_tick > k_impact_mode_hold_seconds &&
 			impact_has_sounds_or_effects(impact))
@@ -1874,7 +1875,7 @@ void impact_update_sounds_and_effects(
 		}
 	}
 
-	// A hit blocked by the current playback mode or timer is discarded at the end of this update.
+	// Clear the pending hit. A continuing impact can submit the same peak again.
 	impact->has_pending_impulse = false;
 }
 
@@ -1990,7 +1991,7 @@ void impact_update(
 		}
 	}
 
-	// Only impacts with contacts left can produce a new response.
+	// Continue updating impacts that still have a contact or joint reference.
 	if (impact->reference_count != 0)
 	{
 		vector3f velocity;
@@ -2052,7 +2053,7 @@ void impact_update(
 		speed_squared = velocity.i * velocity.i;
 		speed_squared += velocity.k * velocity.k;
 		speed_squared += velocity.j * velocity.j;
-		// A new peak in relative speed lasts three ticks unless a higher one replaces it.
+		// A new peak in relative speed lasts three updates unless a higher one replaces it.
 		if (impact->peak_speed_age_ticks >= k_impact_peak_speed_ticks)
 		{
 			impact->peak_speed_squared = 0.0f;
@@ -2507,25 +2508,25 @@ void impact_sound_location_get(s_impact const *impact, s_impact_sound_location *
 			if (impact->component_b != NONE)
 			{
 				// Both center lookups use component A, as in the original.
-				s_havok_component *second_component = havok_component_get(impact->component_a);
+				s_havok_component *component_a_again = havok_component_get(impact->component_a);
 				point3f center_a;
-				point3f center_b;
+				point3f second_center_a;
 				bool has_a = false;
-				bool has_b = false;
+				bool has_second_center_a = false;
 
 				if (impact_component_center_get(component, &center_a))
 				{
 					source_location->spatial.position = center_a;
 					has_a = true;
 				}
-				if (impact_component_center_get(second_component, &center_b))
+				if (impact_component_center_get(component_a_again, &second_center_a))
 				{
-					source_location->spatial.position = center_b;
-					has_b = true;
+					source_location->spatial.position = second_center_a;
+					has_second_center_a = true;
 				}
-				if (has_a && has_b)
+				if (has_a && has_second_center_a)
 				{
-					point3f_midpoint(&center_a, &center_b, &source_location->spatial.position);
+					point3f_midpoint(&center_a, &second_center_a, &source_location->spatial.position);
 				}
 			}
 			else

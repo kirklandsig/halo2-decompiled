@@ -339,7 +339,7 @@ void __stdcall game_variant_betrayal_penalty_field(long *type, long *offset, u_v
 	parameter->scale = 1.0f;
 }
 
-// Identifies the flag that makes players deal 1.5 times the damage, unless the game mode overrides it.
+// Identifies the flag that makes players deal 1.5 times the damage to other players, unless the game mode overrides it.
 // @retail 0x236dc3
 void __stdcall game_variant_damage_boost_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -348,7 +348,7 @@ void __stdcall game_variant_damage_boost_field(long *type, long *offset, u_varia
 	parameter->bit = _variant_damage_boost_bit;
 }
 
-// Identifies the flag that makes players take half the damage, unless the game mode overrides it.
+// Identifies the flag that makes players take half the damage from other players, unless the game mode overrides it.
 // @retail 0x236de4
 void __stdcall game_variant_damage_resistance_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -470,7 +470,7 @@ void __stdcall game_variant_bomb_arming_field(long *type, long *offset, u_varian
 void __stdcall game_variant_bomb_fuse_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
 	*type = _variant_short;
-	// A zero fuse gives the planted bomb 10 seconds, but the HUD measures its remaining fraction against 5.
+	// A zero fuse starts the planted bomb's countdown at 10 seconds, but the HUD measures its remaining fraction against 5.
 	*offset = offsetof(s_game_variant, flag.bomb_fuse_time);
 	parameter->scale = 1.0f;
 }
@@ -707,7 +707,7 @@ void __stdcall game_variant_teams_field(long *type, long *offset, u_variant_fiel
 	parameter->bit = _variant_teams_bit;
 }
 
-// Locates the maximum number of teams in play, with zero allowing up to eight.
+// Locates the limit for filling empty team slots. Zero allows eight. Teams players chose stay in play.
 // @retail 0x237397
 void __stdcall game_variant_team_limit_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {

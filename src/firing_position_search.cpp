@@ -83,7 +83,7 @@ struct s_reference_filter_view;
 bool firing_position_is_eligible(s_reference_filter_view const *filter, long actor_index, s_actor_view *actor, s_reference reference);
 
 // Runs the filters and selection rules on this position alone. A scenario position counts as preferred
-// here regardless of the squad's area orders.
+// here regardless of the squad's area orders. Random fallback clears the actor's position history.
 // @retail 0x2613d0
 bool firing_position_is_suitable(long actor_index, s_reference reference, s_firing_position_search *search)
 {
@@ -197,8 +197,8 @@ s_reference firing_position_search_with_fallback(s_firing_position_search *searc
 	return reference;
 }
 
-// Sets up the candidate for a firing position: its world point, distances that are not known yet (FLT_MAX)
-// and no score. Returns false if the reference names no position.
+// Sets up the candidate for a firing position with its world point, path distances and clearance at FLT_MAX,
+// squared target distance at zero and no score. Returns false if the reference names no position.
 // @retail 0x2624d0
 bool firing_position_candidate_initialize(s_reference reference, s_firing_position_candidate_view *entry)
 {

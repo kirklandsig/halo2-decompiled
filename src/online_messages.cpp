@@ -138,7 +138,7 @@ long online_message_details(DWORD controller_index, const s_online_message_entry
 }
 
 // Reads an e_online_message_property of a message from its finished details task. If buffer is too small,
-// too_small is set and required_size receives the size needed.
+// too_small is set and required_size receives the size needed. Clears the buffer before trying to read.
 // @retail 0x8e9e0
 bool online_message_details_get_property(long task_index, long property, void *buffer, DWORD size, bool *too_small,
 	DWORD *required_size)
@@ -249,7 +249,7 @@ void online_message_block_set_text(s_online_message_block *block, const wchar_t 
 }
 
 // The block borrows the recording's address. The size is in bytes and the duration in milliseconds.
-// A recording that exactly fills the buffer is already too large.
+// A recording that exactly fills the buffer is already too large. Oversized recordings leave the previous one in place.
 // @retail 0x8ef60
 void online_message_block_set_voice(s_online_message_block *block, long voice_size, long voice_recording,
 	long voice_duration)
@@ -808,7 +808,8 @@ long online_message_send_to_gamertag(s_online_message_block *block, long control
 	return task_index;
 }
 
-/* A plain message needs text or a voice recording. Returns the task index and leaves the block for
+/* Friend requests and clan invitations use only the first recipient.
+   A plain message needs text or a voice recording. Returns the task index and leaves the block for
    the task screen to free. If no task starts, frees the block immediately and returns NONE. */
 // @retail 0x8eff0
 long online_message_send_to_users(s_online_message_block *block, long controller_index, const XUID *recipients,

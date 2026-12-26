@@ -116,7 +116,7 @@ static inline real direction_score(vector3f const *forward_direction, vector3f c
 	return alignment * reach;
 }
 
-// Starts up to ten seconds of wandering along the actor's horizontal heading. With ground contact and
+// Starts up to ten seconds of wandering with the actor's horizontal heading as a fallback. With ground contact and
 // a valid sector, the actor tries eight directions and favors open paths close to its forward direction.
 // If none scores above zero it keeps the initial heading.
 // @retail 0x2551f0
@@ -199,7 +199,7 @@ void __stdcall actor_behavior_flee_projectile_stop(long actor_index, s_slot *slo
 
 // Once the last projectile comes loose, let the actor run for at most another half second.
 // @retail 0x255570
-short __stdcall actor_behavior_flee_projectile_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_flee_projectile_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_flee_projectile_slot *state = (s_flee_projectile_slot *)slot;
 	short result = g_actor_behavior_flee_projectile_continue;
@@ -574,7 +574,7 @@ short __stdcall actor_behavior_smash_obstacle_trigger(long actor_index, s_slot *
 									break;
 								}
 
-								// Allow for travel before impact. Use a fixed reach if timing is unavailable.
+								// Allow for travel before impact. Use a fixed reach if the animation lookup fails.
 								short event_ticks, duration_ticks;
 								real event_distance, total_distance;
 								if (unit_animation_get_timing(actor->unit_index, _string_id_current, animation_name,

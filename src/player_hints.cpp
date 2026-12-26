@@ -49,7 +49,7 @@ enum
 	_hint_damage_other_weapon_last = 0x28
 };
 
-// Notes for one second that a player used a device, which fulfils the hint for it.
+// Notes for one second that a player tried to use a device, which fulfills the hint for it.
 // @retail 0x1e8f60
 void player_hint_on_device_use(long player_index)
 {
@@ -59,7 +59,7 @@ void player_hint_on_device_use(long player_index)
 		g_player_hint_globals->signed_in_players[index].device_use_ticks = (byte)g_game_time_globals->ticks_per_second;
 }
 
-// Notes for one second that a player picked up a grenade, so that the grenade hint can be shown.
+// Notes a grenade pickup for one second, even on a client that has yet to receive the grenade.
 // @retail 0x1e9070
 void player_hint_on_grenade_pickup(long player_index)
 {

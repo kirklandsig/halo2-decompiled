@@ -198,8 +198,8 @@ struct s_effect_overrides
 	dword component_mask;
 };
 
-/* Builds parameters for one speaker or all speakers (NONE). Each curve converts seconds to a fraction
-   of its own period. A single speaker also scales positional gain by its directional gain.
+/* Builds parameters for one speaker or the whole component (NONE). Curves convert time inputs to a fraction
+   of their own period. A single speaker also scales positional gain by its directional gain.
    Partial writes encode reals in 24-bit fixed point. Whole effects keep reals and start with a type. */
 // @retail 0x2222c0
 void sound_effect_build_component_block(s_effect_component const *component, s_effect_component_overrides const *overrides,
@@ -343,7 +343,7 @@ void sound_effect_build_dsp_buffer(s_effect_overrides const *overrides, s_effect
 			by_speaker = true;
 		}
 		speaker_count = by_speaker ? k_sound_corner_speaker_count : 0;
-		// NONE to zero makes one pass for a component shared by all speakers.
+		// NONE to zero makes one pass for a component without separate speaker settings.
 		for (speaker = by_speaker ? 0 : NONE; speaker < speaker_count; speaker++)
 		{
 			sound_effect_build_component_block(component, component_overrides, inputs, speaker,
@@ -515,7 +515,8 @@ static inline s_effect_components *sound_effect_tag_get_components(long tag_inde
 	return ((s_sound_effect_tag_view *)g_tag_instances[tag_index & 0xffff].bytes)->components;
 }
 
-/* The selected playback can override each default filter or oscillator independently. */
+/* The selected playback can override each default filter or oscillator independently.
+   If either playback enables an effect, the selected playback must supply it. */
 // @retail 0x222770
 void sound_playback_build_effects(long tag_index, long handle, s_effect_inputs const *inputs,
 	s_sound_playback_effects *effects)
@@ -610,7 +611,7 @@ void sound_platform_build_effect_buffer(long handle, s_sound_effect_buffer *buff
 // Sound through walls, portals and doors
 
 // Choose the portal whose center is nearest the listener, then measure from the source to its disk.
-// The door gain comes from the source cluster.
+// The door occlusion comes from the source cluster.
 // Without a portal, return full distance attenuation and zero door occlusion.
 // @retail 0x222150
 void sound_portal_get_attenuation(long listener_cluster_index, real const *cluster_occlusions,

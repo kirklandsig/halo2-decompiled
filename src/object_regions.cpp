@@ -62,6 +62,7 @@ void object_set_region_states(long object_index, byte const *states)
 __declspec(noinline) void object_cancel_pose_blend(long object_index);
 
 // Stops the blend from an object's last animation pose, so that the new pose shows at once.
+// Requires an animation state.
 // @retail 0xba3d0
 void object_cancel_pose_blend(long object_index)
 {
@@ -117,7 +118,7 @@ void __stdcall object_set_permutation_by_name(long object_index, long region_nam
 }
 
 // Requests a damage state for one region or, for NONE, all regions. A change needs a matching variant
-// choice and a lower state also needs force. Effects and physics are updated even if no choice matches.
+// choice and a lower state also needs force. Effect locations are checked even if no choice matches.
 // @retail 0xba6f0
 void __stdcall object_region_change_damage_state(long object_index, long region_index, long state, bool force)
 {
@@ -356,8 +357,8 @@ long object_get_root(long object_index)
 	return result;
 }
 
-// Finds the point of an object's physics shape closest to a point, and the normal there. Without such a point
-// it gives the object's center and the up direction.
+// Finds the closest point on an object's nonfixed bodies in the physics world, and the normal there.
+// Without such a point it gives the object's center and the up direction.
 // @retail 0xbaff0
 void object_find_surface_point(long object_index, point3f const *origin, point3f *point, vector3f *normal)
 {
@@ -488,7 +489,8 @@ short objects_find_in_clusters(long mask, short cluster_count, short const *clus
 }
 
 // Requests a new permutation for one region or, for NONE, all regions. Each region's bit in bit_mask
-// gives the requested value of state flag bit_index. NONE for the damage state preserves the current damage. The
+// gives the requested value of state flag bit_index. If no choice matches, it tries again with all flags clear.
+// NONE for the damage state preserves the current damage. The
 // volatile read matches the original's code.
 // @retail 0xba7f0
 void __stdcall object_set_region_state_flag(long object_index, long region_index, long bit_index, long bit_mask)

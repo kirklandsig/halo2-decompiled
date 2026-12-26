@@ -58,7 +58,7 @@ PRIVATE __forceinline real pinned_real(real const &value, real minimum, real max
 	return value;
 }
 
-// Takes the light of the sky as a sample: the sum of the directions of its lights, and their colors blended by
+// Takes the light of the sky as a sample: the normalized sum of the directions of its lights, and their colors blended by
 // their power. A 100-unit ray toward the light must hit a surface without a material, as that of the sky, or
 // the ambient color is used.
 // @retail 0xd1a30
@@ -324,7 +324,7 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 	return result;
 }
 
-// Turns the aim and the look of a unit the same way.
+// Sets the desired aim and look of a unit to the same direction.
 // @retail 0xd0930
 void unit_set_aim_and_look(long object_index, vector3f *direction)
 {
@@ -407,7 +407,7 @@ real unit_get_boost_fraction(long object_index)
 	return 0.0f;
 }
 
-// Returns how lately the unit's other hand fired: 1 right after a shot, falling to 0 in 0.3 seconds. The
+// Returns the other hand's firing blend: 1 right after a shot or a failed shot, falling to 0 in 0.3 seconds. The
 // weapon in the current slot looks at the second hand's timer, any other weapon at the first hand's. Returns
 // 1 without a unit or weapon.
 // @retail 0xd1490
@@ -857,6 +857,7 @@ extern vector3f const g_surface_lighting_default_ray = { 0.0f, 0.0f, -10.0f };
 // Try rays in order until a sample returns something other than _light_sample_without_surface.
 // Besides level geometry, the rays can hit scenery and machines. hits_objects admits other object types
 // with lightmap models too. The trace ignores object_index. Returns an e_light_sample_result.
+// A surface that skips lightmapping can count as sampled without changing the sample.
 // @retail 0xd2a50
 long __stdcall surface_lighting_trace_rays(long flags, long object_index, bool hits_objects, s_light_sample *sample,
 	long supplied_direction, point3f const *point)
@@ -905,7 +906,7 @@ long __stdcall surface_lighting_trace_rays(long flags, long object_index, bool h
 	return result;
 }
 
-// Samples the light at a collision without tracing another ray. Returns an e_light_sample_result. The extra pointer
+// Samples the light at a collision, sometimes tracing down to the level. Returns an e_light_sample_result. The extra pointer
 // to the sample matches the original's code.
 // @retail 0xd2bb0
 long surface_lighting_sample_collision(void *hit, s_light_sample *sample)
@@ -1022,7 +1023,7 @@ struct s_lighting_parameters_tag
 	s_lighting_parameters *entries;
 };
 
-/* Gives the value mapped to the function's bounds. */
+/* Gives the value mapped to the function's bounds, or unchanged for a color function. */
 real tag_function_scale_to_bounds(s_tag_data const *function, real value);
 
 #define lighting_pin(value, lower, upper) ((value) < (lower) ? (lower) : (value) > (upper) ? (upper) : (value))
@@ -1301,8 +1302,8 @@ D3DTexture *bitmap_find_full_texture(s_bitmap_data *bitmap)
 struct s_bitmap_element;
 struct s_bitmap_view;
 
-// Samples a bitmap of the lightmap. Returns an e_light_sample_result: while the bitmap is not loaded in full size,
-// that size is asked for and a smaller one used. Without baked lighting the color stays untouched. If the lightmap
+// Samples a bitmap of the lightmap. Returns an e_light_sample_result. If only a smaller texture is available,
+// it is used and the full size requested. Without baked lighting the color stays untouched. If the lightmap
 // cannot be sampled it is black.
 // @retail 0xd2f90
 long lightmap_sample_bitmap(long flags, short bitmap_index, long palette_index, real u, real v, color3f *out)
@@ -1511,7 +1512,7 @@ PRIVATE __forceinline void surface_sample_unpack(short const *source, s_sample_p
 
 // Samples the light at a point on a triangle. That of the level is baked, in the colors of its vertices or in the
 // bitmaps of the lightmap. An object has what is baked into its model and what was worked out for it this frame.
-// Returns an e_light_sample_result.
+// Returns an e_light_sample_result. Success can leave the sample untouched.
 // @retail 0xd1e10
 long __stdcall surface_lighting_sample_triangle(void const *surface, s_light_sample *sample, long flags, bool hits_objects)
 {

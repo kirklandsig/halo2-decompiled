@@ -203,6 +203,7 @@ void player_control_set_unit(long user_index, long unit_index)
 
 // Finds what a local player looks from: its own unit's camera, or its seat's when it rides. The point is the
 // eye of its unit, or the vehicle's center of mass for a driver's seat with that flag.
+// Without a unit the position is untouched.
 // @retail 0x1871e0
 void player_control_get_camera(long user_index, s_player_control_camera *camera)
 {
@@ -352,7 +353,7 @@ long player_control_find_aimed_player(long user_index)
 	return result;
 }
 
-// Returns the zoom level of a local player, or -1 when it is not zoomed or the index is -1.
+// Returns the requested zoom level of a local player, or -1 for no zoom request or an index of -1.
 // @retail 0x187a40
 short player_control_current_magnification_index(long user_index)
 {
@@ -562,7 +563,7 @@ void player_control_update_action_flags(s_player_input_sample_view *action, s_pl
 			FLAG((long)_interaction_use_released_bit);
 	}
 
-	// Confirm and cancel stay locked until their buttons come up.
+	// Any local player's sample with the button up clears the shared confirm or cancel lock.
 	if (TEST_FIELD_BIT(globals->suppression_flags.has_confirmed))
 	{
 		action->request_flags &= ~FLAG((long)_input_confirm_bit);
@@ -612,7 +613,7 @@ void player_control_update_action_flags(s_player_input_sample_view *action, s_pl
 	}
 }
 
-// Shortest signed turn from the reference heading to the requested heading.
+// Signed turn from the reference heading to the requested heading, wrapping by at most one turn.
 PRIVATE inline real control_turn_difference(real heading, real reference)
 {
 	real difference = heading - reference;

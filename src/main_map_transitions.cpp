@@ -45,7 +45,7 @@ struct s_simulation_map_start_view
 	byte unknown00[0x2f];
 	bool views_created;
 };
-/* cleared with each change of map, and read by nothing */
+/* cleared after each pending map change, and read by nothing */
 long g_main_map_change_unused;
 bool g_main_map_failure_recovery_active;
 
@@ -165,8 +165,8 @@ void main_restart_current_map(void)
 		main_recover_from_map_failure();
 }
 
-// The shared window's blocking dialogs delay both loads and unloads. Only a load has to
-// wait for outstanding saved game requests.
+// Connection error dialogs delay both loads and unloads. Only a load waits for saved game requests.
+// This also clears an unload requested during the load.
 // @retail 0x18e810
 void main_perform_pending_map_change(void)
 {

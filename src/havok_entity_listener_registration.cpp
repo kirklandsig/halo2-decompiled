@@ -36,7 +36,7 @@ void s_havok_body_observer_list::havok_body_add_contact_listener(long listener)
 	contact_listeners.append(listener);
 }
 
-// The entity applies the world object properties before copying the material kind and delay in ticks.
+// The entity applies the world object properties before copying the material kind and contact report delay.
 // @retail 0x30be80
 void c_havok_entity_configuration::havok_entity_apply_description(s_havok_entity_description const *description)
 {

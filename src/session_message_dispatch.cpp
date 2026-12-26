@@ -127,7 +127,7 @@ void __stdcall network_message_answer_search(c_session_message_dispatcher *handl
 	}
 }
 
-// Only the host processes join requests for its session.
+// Only the host processes join requests for its session. The query header must include the full join request.
 // @retail 0x94100
 void c_session_message_dispatcher::receive_session_join_request(const s_network_message_session_query *message, const s_network_address_and_port *address)
 {
@@ -204,7 +204,7 @@ void c_session_message_dispatcher::remove_leaving_member(const s_session_id *mes
 	}
 }
 
-// The departing machine waits for the host to confirm the departure before closing.
+// The departing machine closes when the host confirms the departure or the wait expires.
 // @retail 0x942d0
 void __stdcall network_message_finish_leaving(c_session_message_dispatcher *handler, const s_session_id *message,
 	const s_network_address_and_port *address)
@@ -450,25 +450,25 @@ static inline c_simulation_view *simulation_get_view_by_channel(long channel_ind
 }
 
 // @retail 0x94910
-void c_session_message_dispatcher::handle_view_establishment(const s_simulation_view_establishment *message, long channel_index)
+void c_session_message_dispatcher::handle_view_establishment(const s_simulation_view_establishment *message, long connection_index)
 {
-	c_simulation_view *view = simulation_get_view_by_channel(channel_index);
+	c_simulation_view *view = simulation_get_view_by_channel(connection_index);
 	if (view)
 		view->handle_establishment(message->state, message->id);
 }
 
 // @retail 0x94940
-void c_session_message_dispatcher::handle_player_acknowledge(const s_player_acknowledge_message *message, long channel_index)
+void c_session_message_dispatcher::handle_player_acknowledge(const s_player_acknowledge_message *message, long connection_index)
 {
-	c_simulation_view *view = simulation_get_view_by_channel(channel_index);
+	c_simulation_view *view = simulation_get_view_by_channel(connection_index);
 	if (view && ((1 << view->type) & (1 << _view_synchronous_client | 1 << _view_distributed_client)))
 		view->update_player_mask(message->player_mask, message->valid_mask, message->keys);
 }
 
 // @retail 0x94990
-void c_session_message_dispatcher::handle_synchronous_update(const s_simulation_block_data *message, long channel_index)
+void c_session_message_dispatcher::handle_synchronous_update(const s_simulation_block_data *message, long connection_index)
 {
-	c_simulation_view *view = simulation_get_view_by_channel(channel_index);
+	c_simulation_view *view = simulation_get_view_by_channel(connection_index);
 	if (view && view->type == _view_synchronous_authority)
 	{
 		c_simulation_world_state *world = view->world;
@@ -478,18 +478,18 @@ void c_session_message_dispatcher::handle_synchronous_update(const s_simulation_
 }
 
 // @retail 0x949d0
-void c_session_message_dispatcher::handle_player_update(const s_synchronous_actions_message *message, long channel_index)
+void c_session_message_dispatcher::handle_player_update(const s_synchronous_actions_message *message, long connection_index)
 {
-	c_simulation_view *view = simulation_get_view_by_channel(channel_index);
+	c_simulation_view *view = simulation_get_view_by_channel(connection_index);
 	if (view && view->type == _view_synchronous_client)
 		view->handle_player_update(message->is_out_of_sync, message->action_sequence, message->acknowledged_update,
 			message->user_mask, (s_simulation_player_state const *)message->actions);
 }
 
 // @retail 0x94a10
-void c_session_message_dispatcher::handle_join_data_begin(const s_synchronous_join_message *message, long channel_index)
+void c_session_message_dispatcher::handle_join_data_begin(const s_synchronous_join_message *message, long connection_index)
 {
-	c_simulation_view *view = simulation_get_view_by_channel(channel_index);
+	c_simulation_view *view = simulation_get_view_by_channel(connection_index);
 	if (view && view->type == _view_synchronous_authority)
 		view->join_data_begin(message->starting_update_number);
 }
@@ -497,18 +497,18 @@ void c_session_message_dispatcher::handle_join_data_begin(const s_synchronous_jo
 // Check the payload length against the size in the eight-byte header. A zero size ends the
 // transfer, with the total compressed size in offset.
 // @retail 0x94a50
-void c_session_message_dispatcher::handle_join_data(long channel_index, const s_synchronous_gamestate_message *message,
+void c_session_message_dispatcher::handle_join_data(long connection_index, const s_synchronous_gamestate_message *message,
 	long payload_size, const byte *payload)
 {
-	c_simulation_view *view = simulation_get_view_by_channel(channel_index);
+	c_simulation_view *view = simulation_get_view_by_channel(connection_index);
 	if (payload_size == message->size && view && view->type == _view_synchronous_authority)
 		view->join_data_receive(message->offset, payload, message->size);
 }
 
 // @retail 0x94aa0
-void c_session_message_dispatcher::handle_game_results(const s_network_message_game_results *message, long channel_index)
+void c_session_message_dispatcher::handle_game_results(const s_network_message_game_results *message, long connection_index)
 {
-	c_simulation_view *view = simulation_get_view_by_channel(channel_index);
+	c_simulation_view *view = simulation_get_view_by_channel(connection_index);
 	if (view && view->type == _view_distributed_authority)
 		view->baseline_update(message->id, message->sequence, (const s_game_results_update *)message->update);
 }
@@ -580,14 +580,14 @@ void network_message_handle_connect_closed(long connection_index, const s_networ
 		link_connection_close(connection, _link_connection_close_reason_closed_by_peer);
 }
 
-/* channel_index is the link connection ID. Session handlers receive it as remote_index
-   and the observer maps it to a channel of that session.
+/* Session handlers receive the sender's address or the link connection ID as remote_index.
+   The observer maps the connection ID to a channel of that session.
    Only connect-establish is handled before the connection is established. */
 // @retail 0x93aa0
 void c_session_message_dispatcher::dispatch_connection_message(
-	long channel_index, long message_type, long message_size, const void *message)
+	long connection_index, long message_type, long message_size, const void *message)
 {
-	s_link_connection *connection = CONNECTION(channel_index);
+	s_link_connection *connection = CONNECTION(connection_index);
 	s_network_address_and_port address;
 	switch (message_type)
 	{
@@ -608,15 +608,15 @@ void c_session_message_dispatcher::dispatch_connection_message(
 	// Transfer the host role and establish channels to the new host.
 	case _network_message_type_host_handoff:
 		if (connection->state == _link_connection_state_established)
-			handle_host_handoff((const s_network_message_handoff *)message, channel_index);
+			handle_host_handoff((const s_network_message_handoff *)message, connection_index);
 		return;
 	case _network_message_type_peer_handoff:
 		if (connection->state == _link_connection_state_established)
-			handle_host_handoff_acknowledge((const s_network_message_handoff *)message, channel_index);
+			handle_host_handoff_acknowledge((const s_network_message_handoff *)message, connection_index);
 		return;
 	case _network_message_type_host_transition:
 		if (connection->state == _link_connection_state_established)
-			handle_host_transition((const s_session_id *)message, channel_index);
+			handle_host_transition((const s_session_id *)message, connection_index);
 		return;
 	case _network_message_type_host_reestablish:
 		if (connection->state == _link_connection_state_established && link_connection_get_address(connection, &address))
@@ -624,15 +624,15 @@ void c_session_message_dispatcher::dispatch_connection_message(
 		return;
 	case _network_message_type_host_decline:
 		if (connection->state == _link_connection_state_established)
-			handle_host_decline((const s_session_id *)message, channel_index);
+			handle_host_decline((const s_session_id *)message, connection_index);
 		return;
 	case _network_message_type_peer_reestablish:
 		if (connection->state == _link_connection_state_established)
-			handle_peer_ready((const s_session_id *)message, channel_index);
+			handle_peer_ready((const s_session_id *)message, connection_index);
 		return;
 	case _network_message_type_peer_establish:
 		if (connection->state == _link_connection_state_established)
-			handle_peer_establish((const s_session_id *)message, channel_index);
+			handle_peer_establish((const s_session_id *)message, connection_index);
 		return;
 
 	// Peers can also elect a replacement after losing contact with the host.
@@ -647,88 +647,88 @@ void c_session_message_dispatcher::dispatch_connection_message(
 	// The members and players of the session. The host coordinates changes to the roster and the leader.
 	case _network_message_type_membership_update:
 		if (connection->state == _link_connection_state_established)
-			handle_membership_update((const s_session_id *)message, channel_index);
+			handle_membership_update((const s_session_id *)message, connection_index);
 		return;
 	case _network_message_type_peer_properties:
 		if (connection->state == _link_connection_state_established)
-			handle_peer_properties((const s_network_message_peer_properties *)message, channel_index);
+			handle_peer_properties((const s_network_message_peer_properties *)message, connection_index);
 		return;
 	case _network_message_type_delegate_leader:
 		if (connection->state == _link_connection_state_established)
-			handle_delegate_leader((const s_network_message_peer_identity *)message, channel_index);
+			handle_delegate_leader((const s_network_message_peer_identity *)message, connection_index);
 		return;
 	case _network_message_type_boot_machine:
 		if (connection->state == _link_connection_state_established)
-			handle_boot_machine((const s_network_message_peer_identity *)message, channel_index);
+			handle_boot_machine((const s_network_message_peer_identity *)message, connection_index);
 		return;
 	case _network_message_type_player_add:
 		if (connection->state == _link_connection_state_established)
-			handle_player_add((const s_session_id *)message, channel_index);
+			handle_player_add((const s_session_id *)message, connection_index);
 		return;
 	case _network_message_type_player_refuse:
 		if (connection->state == _link_connection_state_established)
-			handle_player_refuse((const s_network_message_player_refuse *)message, channel_index);
+			handle_player_refuse((const s_network_message_player_refuse *)message, connection_index);
 		return;
 	case _network_message_type_player_remove:
 		if (connection->state == _link_connection_state_established)
-			handle_player_remove((const s_network_message_player_remove *)message, channel_index);
+			handle_player_remove((const s_network_message_player_remove *)message, connection_index);
 		return;
 	case _network_message_type_player_properties:
 		if (connection->state == _link_connection_state_established)
-			handle_player_properties((const s_network_message_player_properties *)message, channel_index);
+			handle_player_properties((const s_network_message_player_properties *)message, connection_index);
 		return;
 
 	// Exchange lobby settings and countdown decisions.
 	case _network_message_type_parameters_update:
 		if (connection->state == _link_connection_state_established)
-			handle_parameters_update((const s_session_id *)message, channel_index);
+			handle_parameters_update((const s_session_id *)message, connection_index);
 		return;
 	case _network_message_type_parameters_request:
 		if (connection->state == _link_connection_state_established)
-			handle_parameters_request((const s_network_message_parameters_request *)message, channel_index);
+			handle_parameters_request((const s_network_message_parameters_request *)message, connection_index);
 		return;
 	case _network_message_type_countdown_timer:
 		if (connection->state == _link_connection_state_established)
-			handle_countdown_timer((const s_network_message_countdown_timer *)message, channel_index);
+			handle_countdown_timer((const s_network_message_countdown_timer *)message, connection_index);
 		return;
 	case _network_message_type_mode_acknowledge:
 		if (connection->state == _link_connection_state_established)
-			handle_mode_acknowledge((const s_network_message_mode_acknowledge *)message, channel_index);
+			handle_mode_acknowledge((const s_network_message_mode_acknowledge *)message, connection_index);
 		return;
 	// The simulation of the game. It identifies each remote view by its channel.
 	case _network_message_type_view_establishment:
 		if (connection->state == _link_connection_state_established)
-			handle_view_establishment((const s_simulation_view_establishment *)message, channel_index);
+			handle_view_establishment((const s_simulation_view_establishment *)message, connection_index);
 		return;
 	case _network_message_type_player_acknowledge:
 		if (connection->state == _link_connection_state_established)
-			handle_player_acknowledge((const s_player_acknowledge_message *)message, channel_index);
+			handle_player_acknowledge((const s_player_acknowledge_message *)message, connection_index);
 		return;
 	case _network_message_type_synchronous_update:
 		if (connection->state == _link_connection_state_established)
-			handle_synchronous_update((const s_simulation_block_data *)message, channel_index);
+			handle_synchronous_update((const s_simulation_block_data *)message, connection_index);
 		return;
 	case _network_message_type_synchronous_actions:
 		if (connection->state == _link_connection_state_established)
-			handle_player_update((const s_synchronous_actions_message *)message, channel_index);
+			handle_player_update((const s_synchronous_actions_message *)message, connection_index);
 		return;
 	case _network_message_type_synchronous_join:
 		if (connection->state == _link_connection_state_established)
-			handle_join_data_begin((const s_synchronous_join_message *)message, channel_index);
+			handle_join_data_begin((const s_synchronous_join_message *)message, connection_index);
 		return;
 	case _network_message_type_game_results:
 		if (connection->state == _link_connection_state_established)
-			handle_game_results((const s_network_message_game_results *)message, channel_index);
+			handle_game_results((const s_network_message_game_results *)message, connection_index);
 		return;
 	// The connection itself. The handshake can finish before the channel accepts session traffic.
 	case _network_message_type_connect_establish:
-		network_message_handle_connect_establish(channel_index, (const s_network_message_connect_establish *)message);
+		network_message_handle_connect_establish(connection_index, (const s_network_message_connect_establish *)message);
 		return;
 
 	// Separate the join fragment from its header before checking its size.
 	case _network_message_type_synchronous_gamestate:
 		if (connection->state == _link_connection_state_established)
-			handle_join_data(channel_index, (const s_synchronous_gamestate_message *)message,
+			handle_join_data(connection_index, (const s_synchronous_gamestate_message *)message,
 				message_size - offsetof(s_synchronous_gamestate_message, payload),
 				(const byte *)message + offsetof(s_synchronous_gamestate_message, payload));
 		return;

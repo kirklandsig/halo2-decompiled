@@ -147,7 +147,7 @@ void unit_get_eye_position(long unit_index, point3f *position)
 		}
 
 		/* Trace back up to 0.25 units from the raised eye, then one unit toward the pitch-adjusted
-		   origin. Keep the eye at least 0.05 units short of any obstruction along that line. */
+		   origin. Keep the eye at least 0.05 units short of a hit on the forward trace. */
 		offset.i = desired_eye.x - position->x;
 		offset.j = desired_eye.y - position->y;
 		offset.k = desired_eye.z - position->z;

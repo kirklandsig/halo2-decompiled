@@ -90,7 +90,7 @@ void flock_compute_avoidance(s_flock const *flock, s_scenario_flock const *defin
 		}
 	}
 
-	// A member's death sets the scale to 1. An explosion doubles both the radius and the force.
+	// A member's death sets the scale to 1 if no disturbance is active. An explosion doubles the radius and force.
 	if (flock->disturbance_ticks > 0)
 	{
 		vector3f disturbance_offset;

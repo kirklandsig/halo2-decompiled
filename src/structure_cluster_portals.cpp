@@ -68,7 +68,7 @@ plane3f *bsp3d_get_plane(s_bsp3d const *bsp, long plane_index, plane3f *plane)
 s_cluster_marks_storage g_cluster_marks_storage;
 
 /* The sphere must cross the portal plane and overlap the portal's bounding sphere. Dropping the
-   dominant axis of the plane normal gives a 2D edge test with the cross-section radius as a margin.
+   dominant axis of the loaded BSP's plane normal gives a 2D edge test with the cross-section radius as a margin.
    This can accept near misses at corners. The number of vertices is not checked against the limit. */
 // @retail 0x14a370
 bool cluster_portal_touches_sphere(s_structure_bsp_tag const *bsp, point3f const *point, short portal_index, real radius)
@@ -114,8 +114,8 @@ bool cluster_portal_touches_sphere(s_structure_bsp_tag const *bsp, point3f const
 	return false;
 }
 
-// Lists the clusters whose bits are set and returns how many were written. count gets the number of all set
-// bits, including those that did not fit.
+// Lists the clusters whose bits are set and returns how many were written. count gets the number of marked
+// clusters, including those that did not fit. Bits beyond the last cluster are ignored.
 // @retail 0x14a550
 short structure_clusters_from_bit_vector(dword const *bits, short *count, short maximum_count, short *clusters)
 {

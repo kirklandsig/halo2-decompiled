@@ -106,8 +106,8 @@ static __forceinline dword object_velocity_write(s_object_common_datum *object, 
 	return mask;
 }
 
-// Stores an object's linear and angular velocity, either of which may be NULL to stay as it is, and marks
-// them for sending over the network unless skip_update is set.
+// Stores an object's linear and angular velocity, either of which may be NULL to stay as it is. Unless
+// skip_update is set, the host marks them for a network update on a locally owned entity.
 // @retail 0xb7740
 void object_store_velocities(long object_index, vector3f const *linear_velocity,
 	vector3f const *angular_velocity, bool skip_update)
@@ -132,7 +132,7 @@ long objects_are_connected_to_map()
 	return 0;
 }
 
-/* In rigid_body_flags_low: the object's Havok component is in the physics world. */
+/* In rigid_body_flags_low: the object's Havok component belongs in the physics world when present. */
 enum { k_rigid_body_physics_active_flag = 1 << _object_physics_active_bit };
 
 // Takes an object's Havok component out of the physics world and clears its physics flag.
@@ -744,8 +744,8 @@ void object_sample_animation_pose(long object_index, s_render_model_default_node
 }
 
 
-// Applies an impulse through the root of the attachment chain. Only a hit on the main body causes
-// this function to wake the owner and store both velocities.
+// Applies an impulse through the root of the attachment chain. Both objects need physics components.
+// Only a hit on the main body causes this function to wake the owner and store both velocities.
 // @retail 0xb7880
 void __stdcall object_apply_impulse(long object_index, long node_index, point3f const *point,
 	vector3f const *impulse, vector3f const *spin)
@@ -963,7 +963,7 @@ bool simulation_object_get_smoothed_position(long index, vector3f *position);
 bool simulation_object_get_smoothed_orientation(long index, vector3f *forward, vector3f *up);
 
 // Builds node matrices from the pose, placement and parent. Physics supplies the matrices for nodes
-// it controls. A biped whose ragdoll has come to rest keeps all its matrices.
+// it controls. A biped whose ragdoll is frozen keeps all its matrices.
 // @retail 0xbd090
 void __stdcall object_nodes_build_from_pose(long object_index)
 {

@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// Shapes share a surface tree. The last shape to drop its reference returns the tree to the allocator.
+// Shapes share a surface tree. Dropping the last reference returns the tree to the allocator.
 
 #include "physics_allocator.h"
 

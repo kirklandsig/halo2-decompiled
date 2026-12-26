@@ -33,7 +33,8 @@ PRIVATE __forceinline void object_iterator_start_by_type(s_object_table_cursor *
 	cursor->object_index = NONE;
 }
 
-// Zero and NONE both select all types. Only NONE has the vehicle bit set before the iterator starts.
+// Zero and NONE both select all types. A mask with the vehicle bit set, including NONE,
+// first asks attached player units to exit.
 // @retail 0x29fe10
 void __stdcall hs_objects_delete_by_type(long type_mask)
 {

@@ -89,8 +89,8 @@ void input_close_all(void)
 	}
 }
 
-// Opens the gamepads that were plugged in, closes those that were pulled out and passes the changes on. Memory
-// units only leave the time of their last change.
+// Opens the gamepads that were plugged in, closes those that were pulled out and passes the changes on.
+// A gamepad change can end a movie. Memory units only leave the time of their last change.
 // @retail 0x124aa0
 void input_update_device_changes(void)
 {

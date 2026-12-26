@@ -127,7 +127,7 @@ inline void havok_island_replace_pair_records(s_havok_island_overlap_array &entr
 	}
 }
 
-// The dispatcher skips pairs present in both sorted lists and filters new pairs.
+// Both input lists are sorted in place. The dispatcher skips pairs present in both and filters new pairs.
 // The island's callbacks merge changes into the stack buffer, advancing read and write.
 // After dispatch, the unread tail of the old list passes through unchanged.
 // @retail 0x3173f0
@@ -302,7 +302,7 @@ void c_havok_island_collision_detection::havok_broad_phase_sweep_island(void con
 	g_havok_block_allocator->release_stack(handles, handles_bytes);
 	g_havok_block_allocator->release_stack(bounds, bounds_bytes);
 	havok_island_update_pairs(added.data, added.size, removed.data, removed.size);
-	// Other islands can now add overlaps with this island directly until it integrates.
+	// Other islands can now add overlaps with this island directly until it integrates or wakes again.
 	can_add_pairs_directly = true;
 	havok_broad_phase_add_timer("lt");
 }

@@ -28,7 +28,7 @@ enum
 	k_session_team_mask_bits = k_session_description_maximum_teams,
 	k_optional_data_bits = k_session_description_optional_bytes * k_stream_bits_per_byte,
 
-	k_description_name_bytes = 32          /* a name in UTF-8, always sent whole */
+	k_description_name_bytes = 32          /* a UTF-8 name field, always sent whole */
 };
 
 /* Each public or private slot count has its own limit of 16. The check does not add them together. */
@@ -119,8 +119,9 @@ bool session_description_valid(const s_session_description *description)
 }
 
 /* The second player count and team mask say what to read. The first pair says what to keep.
-   The second count must cover the first, but the masks can differ. The decoder ignores
-   the appearance check and rejects stream overflow or a failed session_description_valid check. */
+   The second count must cover the first, but the masks can differ. Scores missing from the second mask
+   stay untouched. The decoder ignores the appearance check and rejects stream overflow or a failed
+   session_description_valid check. */
 // @retail 0x7c110
 bool __stdcall session_description_decode(s_bitstream *stream, void *session)
 {

@@ -565,7 +565,7 @@ void c_game_engine_event::v6(void *queued_event, long context, long *bits)
 	*bits = result;
 }
 
-// The event descriptions include the relevance for the machine receiving the packet.
+// The projectile and weapon event descriptions include the relevance for the machine receiving the packet.
 // @retail 0xa13d0
 void c_projectile_attached_event::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
@@ -1093,7 +1093,7 @@ void c_game_engine_event::v9(long data_size, void const *payload, s_bitstream *s
 }
 
 // Turns the absolute player indices of the event into full ones and passes it on to
-// game_engine_event_dispatch. The result is false when one of the players is no longer there.
+// game_engine_event_dispatch. The result is false when a named player slot is empty or out of range.
 // @retail 0xa5650
 bool c_game_engine_event::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -1225,7 +1225,7 @@ bool c_weapon_reload_event::v11(long entity_count, long const *entities, long da
 	return result;
 }
 
-// Lets a living unit touch a device (object types 7 to 9). Always returns false.
+// Lets a living unit touch a device. Only controls respond to touch. Always returns false.
 // @retail 0xa4540
 bool c_device_touch_event::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {

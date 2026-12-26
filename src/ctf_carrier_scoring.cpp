@@ -50,9 +50,10 @@ static inline bool ctf_flag_is_home(s_slot_table *table, long team)
 	return !(table->flags[team] & k_ctf_slot_away_from_home_flag);
 }
 
-/* Outside the arming zone, an unarmed bomb loses three ticks of charge per tick. Even when it
-   finishes charging, the carrier must wait until the next tick to plant it. In multi-flag games,
-   the home-flag rule blocks scoring and warns the carrier if the team's own flag is missing or away. */
+/* Distributed clients skip this update. Outside the arming zone, an unarmed bomb loses three ticks
+   of charge per tick. Even when it finishes charging, the carrier must wait until the next tick to
+   plant it. In multi-flag games, the home-flag rule blocks scoring and warns the carrier if the
+   team's own flag is missing or away. */
 // @retail 0x2403b0
 void c_game_engine_markers::update_player(long player_index)
 {
@@ -117,7 +118,7 @@ void c_game_engine_markers::update_player(long player_index)
 	}
 
 	// Scoring or planting requires the carrier to be within one unit of a goal marker.
-	// The arming zone above uses the larger bounds computed for each goal.
+	// The arming zone above uses the bounds computed for each goal.
 	object_get_world_position(player->unit_index, &position);
 	s_ctf_goal_query point = { &position };
 	long goal_marker_index = ctf_find_nearby_goal(point, player->signed_team);

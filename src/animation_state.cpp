@@ -23,7 +23,7 @@
 #include "fullscreen_passes.h"
 #include "object_datum.h"
 
-// The graph's weapons are sorted by weapon type. Each gives the class that overrides non-dual lookups.
+// The graph's weapons are sorted by weapon type. A class other than NONE or any overrides non-dual lookups.
 struct s_graph_weapon_class_entry
 {
 	long weapon_type;
@@ -359,7 +359,7 @@ bool s_animation_state::node_map_build(long render_model_tag_index, long *node_c
 	return animation_graph_map_model_nodes(render_model_tag_index, graph_tag_get(graph_tag_index), node_count, node_map);
 }
 
-// Advances a channel unless the state is frozen. False if the channel has no animation.
+// Advances a channel unless the state is frozen. A frozen state still returns true for a valid channel and graph.
 // @retail 0x1cb5b0
 bool s_animation_state::channel_update(c_animation_channel *channel, animation_event_callback callback, long user)
 {
@@ -452,8 +452,8 @@ inline bool s_animation_state::channel_start(c_animation_channel *channel, c_ani
 	return result;
 }
 
-/* Moves the root node by the transition's offset in proportion to how far the transition has played, so
-   that it ends where the base animation starts. */
+/* Moves the root node toward the base animation's starting position by the transition's offset in
+   proportion to how far the transition has played and the pose weight. */
 // @retail 0x1ce110
 void s_animation_state::translation_apply(s_animation_node_orientation *orientation, real scale)
 {
@@ -495,7 +495,8 @@ void s_animation_state::resources_request(long mode, long weapon_class, long wea
 	}
 }
 
-/* Drops the transition and the pose blend and puts the other channels on their last frame, where they stay. */
+/* Drops the transition and the pose blend and puts the other channels on their last frame.
+   The next update can realign the slow clip with the base clip. */
 // @retail 0x1cdf50
 void s_animation_state::channels_finish()
 {
@@ -776,7 +777,7 @@ c_animation_in_graph s_animation_state::transition_find(long mode, long set, boo
 		c_animation_in_graph transition = graph_get()->transition_find(active_stance, current_weapon_class,
 			current_weapon_type, source_set, NONE, NONE, mode, set, NONE, NONE, _transition_without_event);
 
-		// Event transitions always use the base set and its current frame.
+		// Event transitions use the state's current set and the base clip's current frame.
 		c_animation_in_graph event_transition;
 		s_animation const *animation = channels[_animation_channel_base].animation_channel_get_clip();
 		bool matched_event = false;
@@ -835,8 +836,8 @@ PRIVATE inline void channel_unpause(c_animation_channel *channel)
 }
 
 /* Starts the base animation and any movement blend or transition selected by state_flags (k_animation_set_*_flag).
-   A transition holds the base animation at the start. While waiting for a transition event playback does not switch,
-   but the names can be accepted even then. */
+   A transition holds the base animation at the start. While waiting for a transition event playback does not switch.
+   Accepting names alone can return true even when the lookup fails. */
 // @retail 0x1cd070
 bool s_animation_state::animation_set(long mode, long weapon_class, long weapon_type, long set, long state_flags,
 	long channel_flags)
@@ -1069,7 +1070,7 @@ bool s_animation_state::initialize(long graph_tag_index, long model_tag_index, b
 }
 
 /* Gets the transform of the root node in an animation at a time in seconds. At time zero the graph's stored
-   first frame serves if there is one. */
+   first frame serves if there is one. Initialize the transform to identity before sampling an overlay. */
 // @retail 0x1cbec0
 void s_animation_state::animation_transform_get(c_animation_in_graph animation_id, real seconds,
 	real_quaternion_transform *transform)
@@ -1169,19 +1170,19 @@ void s_animation_state::nodes_compute(transform4x3f *matrices, rigid_transform_s
 	animation_graph_build_node_matrices(graph_get(), matrices, orientations, root);
 }
 
-// Blends from targets toward the supplied orientations and writes the result back to orientations.
+// Blends from the previous pose toward the supplied orientations and writes the result back to orientations.
 // @retail 0x1cc2b0
-void s_animation_state::orientations_blend(s_blend_orientation const *targets, short count, dword const *mask,
+void s_animation_state::orientations_blend(s_blend_orientation const *previous_orientations, short count, dword const *mask,
 	s_blend_orientation *orientations)
 {
-	animation_blend_node_orientations((s_blend_counter const *)&pose_blend, count, mask, targets, orientations);
+	animation_blend_node_orientations((s_blend_counter const *)&pose_blend, count, mask, previous_orientations, orientations);
 }
 
-/* Copies the target node orientations as the pose to blend from and starts a blend of the given seconds,
-   unless a longer one is still running. */
+/* Copies the current node orientations as the pose to blend from and starts a blend of the given seconds,
+   unless a longer one is still running. One tick or less disables blending. */
 // @retail 0x1cb5f0
 bool animation_state_begin_pose_blend(s_animation_state *state, real seconds, long node_count, s_blend_orientation *orientations,
-	s_blend_orientation const *targets)
+	s_blend_orientation const *current_orientations)
 {
 	bool result = false;
 
@@ -1195,7 +1196,7 @@ bool animation_state_begin_pose_blend(s_animation_state *state, real seconds, lo
 			counter->duration_ticks = 0;
 			counter->progress_ticks = 0;
 			counter->blend_flags = 0;
-			memcpy(orientations, targets, node_count * sizeof(s_animation_node_orientation));
+			memcpy(orientations, current_orientations, node_count * sizeof(s_animation_node_orientation));
 			animation_blend_counter_set((s_blend_counter *)counter, true, seconds);
 			result = true;
 		}
@@ -1220,7 +1221,7 @@ inline bool channel_allows_blend_out(c_animation_channel const *channel)
 // Advance the active channels. A channel with an animation but no graph on the state stops the update loop.
 // @retail 0x1cb710
 bool s_animation_state::update(animation_event_callback callback, long user, long node_count,
-	s_blend_orientation *orientations, s_blend_orientation const *targets)
+	s_blend_orientation *orientations, s_blend_orientation const *current_orientations)
 {
 	bool result = true;
 	c_animation_channel *channel = channels;
@@ -1242,7 +1243,7 @@ bool s_animation_state::update(animation_event_callback callback, long user, lon
 	{
 		if (channel_allows_blend_out(&channels[_animation_channel_transition]))
 		{
-			animation_state_begin_pose_blend(this, k_transition_end_blend_seconds, node_count, orientations, targets);
+			animation_state_begin_pose_blend(this, k_transition_end_blend_seconds, node_count, orientations, current_orientations);
 		}
 		channels[_animation_channel_transition].clear();
 		if (channel_valid(&channels[_animation_channel_base]) && (channels[_animation_channel_base].flags & k_channel_plays_flag))
@@ -1590,7 +1591,7 @@ bool s_animation_state::channel_refresh(c_animation_channel *channel, long weapo
 			weapon_type = current_weapon_type;
 		}
 
-		// Look up the saved name in its original table. Indexed clips and transitions have no refresh path.
+		// Look up named clips as animation sets. Indexed clips and transitions have no refresh path.
 		source_kind = channel->source_kind;
 		switch (source_kind)
 		{
@@ -1761,7 +1762,7 @@ bool s_animation_state::channel_play_indexed(c_animation_channel *channel, long 
 		}
 		while (animation_index != first_animation_index);
 
-		// Exhaust the animation indices before trying a hit from another direction.
+		// Exhaust the fallback chain before trying a hit from another direction.
 		if (animation_id.index == NONE)
 		{
 			item_index = g_animation_side_fallback_table[item_index];
@@ -1812,7 +1813,7 @@ bool s_animation_state::play_indexed(long set, short item_index, short animation
 	return result;
 }
 
-// Plays a given animation as the base animation, alone, under the set name for scripted animations.
+// Plays a given animation as the base animation, alone. Selects the scripted set even if playback fails.
 // @retail 0x1ccae0
 bool s_animation_state::play(c_animation_in_graph animation_id, dword channel_flags)
 {

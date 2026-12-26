@@ -73,7 +73,7 @@ static inline HANDLE cache_file_handle(long type)
 }
 
 // Queues a read from the cache file that the top two bits of the location name. category is an
-// e_async_task_purpose, and the result is the number of the task.
+// e_async_task_purpose, and the result is the number of the task. A short read also sets done.
 // @retail 0x213760
 long cache_file_queue_location_read(dword location, long size, void *buffer, dword *bytes_read, bool *done,
 	long category, long priority)
@@ -145,7 +145,7 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 
 /* Opens the cache files of all slots and deletes those of slots that the game does not have. The first size
    mismatch also deletes all later slots before resizing begins. Invalid maps lose their in-memory headers. The
-   campaign shared map must have the identifier of the one on the disc. */
+   campaign shared map must have the identifier of its source file. */
 // @retail 0x213970
 void cache_files_open_slots(void)
 {

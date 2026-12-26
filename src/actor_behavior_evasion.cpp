@@ -178,7 +178,8 @@ short __stdcall actor_behavior_rally_choose(long actor_index, short level, t_slo
 	return result;
 }
 
-// Mark a claimed position if the threat reaches the destination or crosses the route.
+// Remember a claimed position if the threat reaches the destination or crosses the route.
+// Mark it only if it is new to the history.
 // Only danger to the actor or a crossing gives avoidance high priority.
 // @retail 0x1a92b0
 short __stdcall actor_behavior_avoid_threat_priority(long actor_index)
@@ -213,7 +214,7 @@ short __stdcall actor_behavior_avoid_threat_priority(long actor_index)
 
 // Ends avoidance when the hazard is gone or sticks to the actor.
 // @retail 0x1a93c0
-short __stdcall actor_behavior_avoid_threat_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_avoid_threat_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_continue;
@@ -224,6 +225,7 @@ short __stdcall actor_behavior_avoid_threat_evaluate(long actor_index, s_slot *s
 }
 
 // Searches for a firing position away from the hazard and sends the actor there.
+// Returns true even if no position is found.
 // @retail 0x1a9400
 bool __stdcall actor_behavior_avoid_threat_move(long actor_index, s_slot *slot)
 {
@@ -329,7 +331,7 @@ bool __stdcall actor_behavior_driver_evasion_start(long actor_index, s_slot *slo
 // Ends evasion if the hazard disappears. After more than a second with neither the driver nor the
 // tested segment at risk, switches to repositioning. Destination danger alone does not reset time.
 // @retail 0x1a96b0
-short __stdcall actor_behavior_driver_evasion_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_driver_evasion_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_driver_evasion_slot *state = (s_driver_evasion_slot *)slot;
 	short result = g_actor_behavior_result_continue;

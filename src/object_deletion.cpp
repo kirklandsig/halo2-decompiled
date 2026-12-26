@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The request to delete an object. The object is only marked here and lets go of what refers to it;
-   objects_finish_tick frees it at the end of the tick. */
+/* The request to delete an object. The object is only marked here and lets go of what refers to it.
+   Unless freed sooner, objects_finish_tick frees it at the end of the tick. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"

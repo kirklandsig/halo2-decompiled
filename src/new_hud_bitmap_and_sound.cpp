@@ -86,7 +86,7 @@ void new_hud_get_widget_bitmap(long local_player_index, s_new_hud_bitmap_widget 
 	}
 }
 
-// Both HUD styles use the same triggers and gain.
+// Both HUD styles use the same triggers and playback scale.
 struct s_interface_sound_entry
 {
 	s_tag_reference sound;

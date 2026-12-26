@@ -337,7 +337,7 @@ struct s_section_damage_message : s_damage_section_response_event_data
 };
 CHECK_SIZE(s_section_damage_message, sizeof(s_damage_section_response_event_data));
 
-// Sends from the host that a permutation of a damage region is destroyed, or starts the delay before it.
+// Sends from the host that a permutation of a damage region is destroyed, or starts its delay effect.
 // @retail 0xa8360
 void simulation_event_send_section_damage(long object_index, long region_index, long permutation_index, long delay_effect_only)
 {
@@ -534,7 +534,7 @@ PRIVATE __forceinline long event_player(long unit_index)
 	return player;
 }
 
-// Sends that a unit reloads its weapon: from the host to the others, or from the client of its player.
+// Sends a request to reload both hands, from the host to the others or from the client of the unit's player.
 // @retail 0xa8dd0
 void simulation_event_send_weapon_reload(long unit_index)
 {

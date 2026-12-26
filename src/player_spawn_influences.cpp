@@ -345,7 +345,8 @@ void spawn_zone_get_height_limits(s_spawn_settings_view *zone, real *upper_heigh
 }
 
 /* In multiplayer, adds a random fraction of the weight in the globals tag to the local influences.
-   Deterministic scoring uses the caller's seed. Outside multiplayer the score is zero. */
+   Deterministic scoring advances the caller's seed. Other draws advance the global seed.
+   Outside multiplayer the score is zero. */
 // @retail 0x23ba90
 real spawn_point_score(point3f const *point, long player_index, bool deterministic,
 	s_spawn_influence_list *list, dword *seed)

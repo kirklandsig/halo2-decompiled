@@ -85,7 +85,8 @@ PRIVATE __forceinline real havok_phantom_get_axis_distance(point3f const *axis_o
 }
 
 // The force scale controls acceleration. On the first enabled tick even sleeping pairs qualify.
-// Pairs with missing objects or components leave the list. Inactive pairs stay for the next tick.
+// While enabled, pairs with missing objects or components leave the list. Inactive pairs stay for the next tick.
+// Even a zero velocity change can wake the target.
 // The index check accepts zero through the body count, inclusive.
 // @retail 0x1d24a0
 void __stdcall havok_component_apply_phantom_forces(s_havok_component *component, float force_scale)
@@ -118,8 +119,8 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
      bool scale_by_mass = (bool)((rule->flags >> 1) & 1);
      bool cancel_gravity = (bool)((rule->flags >> 2) & 1);
      hkRigidBody *source_body = havok_component_rigid_body_get(pair->phantom_body_index, component);
-     bool source_active = (!source_body->m_fixed && source_body->body_is_simulating().m_bool) || just_enabled;
-     bool pair_active = havok_component_rigid_body_get(pair->body_index, other)->body_is_simulating().m_bool || source_active;
+     bool source_active_or_just_enabled = (!source_body->m_fixed && source_body->body_is_simulating().m_bool) || just_enabled;
+     bool pair_active = havok_component_rigid_body_get(pair->body_index, other)->body_is_simulating().m_bool || source_active_or_just_enabled;
      bool force_linear = (bool)((rule->flags >> 25) & 1);
      bool force_angular = (bool)((rule->flags >> 26) & 1);
      s_object_marker marker;

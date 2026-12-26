@@ -10,7 +10,7 @@ CHECK_LAYOUT(offsetof(c_havok_collection_agent, children) + offsetof(s_havok_key
 		offsetof(c_havok_keyed_agent_owner, count) &&
 	sizeof(s_havok_keyed_child_agent) == 8);
 
-// Releases the child agents and destroys this one. The multisphere agents end through the same function.
+// Releases the child agents and destroys this one. The general multisphere agents end through the same function.
 void c_havok_collection_agent::cleanup()
 {
 	((c_havok_keyed_agent_owner *)this)->havok_collection_agent_cleanup();

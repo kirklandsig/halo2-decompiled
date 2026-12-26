@@ -40,7 +40,7 @@ CHECK_SIZE(s_ai_projectile_event_search, 0x34);
 
 // Audible impacts and explosions share one history.
 // Repeats of the same kind less than one unit away are averaged through the first second. Later repeats
-// replace the position and dispatch again. The original sound type and four-second expiry stay fixed.
+// replace the position and dispatch again. The original sound type and creation time stay fixed.
 // @retail 0x1ca690
 void __stdcall ai_report_projectile_event(long projectile_index, point3f const *event_position,
 	short event_kind, short noise_type, long unused)

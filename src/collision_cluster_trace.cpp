@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Tests a line against the instances of the level's geometry in one cluster. The physics engine casts the
-   line through the cluster's tree of instances and calls back for each one whose bounds the line meets. */
+   line through the cluster's tree of instances and calls back for each candidate it reaches. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -17,7 +17,7 @@
 #include "collision_instance_markers.h"
 #include "structure_geometry.h"
 
-// The tree skips candidates beyond the callback's current fraction of the line.
+// The tree starts with the full line and uses the callback's fraction when continuing into a far child.
 class c_collision_instance_query : public c_query_callback
 {
 public:
@@ -85,6 +85,7 @@ struct s_havok_ray_body
 };
 
 // Start with the nearest hit already recorded. Return true only if this cluster improves the result.
+// Advance current_instance_stamp once per line trace, before the first cluster.
 // @retail 0x244980
 bool collision_trace_cluster_instances(long cluster_index, point3f const *point, vector3f const *vector,
 	dword flags, dword test_flags, s_collision_test_result *result)

@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// The loading screen tracks the current copy from disc to the map cache. One more map can wait in the queue.
+// The loading screen tracks the current copy to the map cache. One more map can wait in the queue.
 
 #include "base_definitions.h"
 #include "cache_copy_globals.h"

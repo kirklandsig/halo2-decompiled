@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // A shape collection combines child bounds and projections and passes ray hits to a collector.
-// Timing marks bracket each query.
+// Timing marks bracket each query when the buffer has room.
 
 #include "havok_timer_marks.h"
 #include "havok_shape_collection.h"

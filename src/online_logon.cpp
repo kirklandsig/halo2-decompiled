@@ -358,7 +358,7 @@ extern s_pending_request g_online_daily_message_request;
 
 // With a logon task, cancels pending transfers and disposes of all online tasks. Always clears the slots'
 // online users, stops bandwidth control and runs the transport reset callbacks. Marks the daily message,
-// playlists and network configuration unavailable until the next logon downloads them.
+// playlists and network configuration unavailable until another download or fallback supplies them.
 // @retail 0x6cb60
 void online_logon_end(void)
 {
@@ -383,7 +383,7 @@ void online_logon_end(void)
 }
 
 // Turns the result code of an online file task into an e_online_storage_status and reports it to the
-// request that the task was for. storage_error in online_storage.cpp has the same codes.
+// pending request and closes the task. storage_error in online_storage.cpp has the same error codes.
 // @retail 0x6c4a0
 void online_file_task_finished(long result, long task_index)
 {
@@ -434,7 +434,7 @@ static __forceinline s_online_operation_record *online_task_lookup(long index)
 }
 
 // Closes the controller's friends and clan tasks and removes its user from the logon.
-// Returns the change-users task index, or NONE if the last user left or the task could not start.
+// Removing the last user ends the logon. Returns the change-users task index or NONE if no task starts.
 // @retail 0x6cc10
 long __stdcall online_logon_remove_user(long controller)
 {

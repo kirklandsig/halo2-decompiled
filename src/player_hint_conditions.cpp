@@ -71,7 +71,7 @@ PRIVATE __forceinline real player_hint_angle_delta(real angle, real previous)
 // Direct member access changes the generated code in both tests. Each read keeps its original width.
 #define HINT_FIELD(type, member) (*(type *)(hint_bytes + (long)offsetof(s_player_hint_state, member)))
 
-// Looking, movement and zoom need a fresh starting point whenever they become current.
+// Testing a new look, movement or zoom hint can reset the current goal's starting point.
 // @retail 0x1e7ab0
 bool player_hint_can_start(long local_index, long type)
 {
@@ -282,8 +282,8 @@ bool player_hint_can_start(long local_index, long type)
 					result = true;
 				break;
 
-			// Both start below a quarter shield. While current, _hint_low_shield needs _hint_shield_recharging
-			// complete, and _hint_shield_recharging stays eligible while the shield is still recharging.
+			// Both start below a quarter shield. At or above a quarter, the current _hint_low_shield needs
+			// _hint_shield_recharging complete, and the current _hint_shield_recharging needs the shield still recharging.
 			case _hint_low_shield:
 				if (unit->shield_vitality < k_hint_low_shield ||
 					(HINT_FIELD(long, current_hint_index) == _hint_low_shield &&
@@ -619,7 +619,7 @@ bool player_hint_has_met_goal(long local_index, long type)
 					result = true;
 				break;
 
-			// Device use must have happened recently. A vehicle entry request alone counts.
+			// A recent device use request counts even if denied. A vehicle entry request alone counts.
 			// For weapons, check the appropriate hold bit against the tracked pickup or swap.
 			case _hint_use_device:
 				if (state->device_use_ticks > 0)

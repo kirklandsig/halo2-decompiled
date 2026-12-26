@@ -138,7 +138,7 @@ long simulation_world_get_controlled_unit(void *world, long index)
 	return unit_index;
 }
 
-// Takes an event out of the queue and frees it.
+// Takes an event out of the queue and frees it. The caller releases any entity holds first.
 // @retail 0x89e70
 void replication_node_remove(s_replication_event_queue *owner, s_replication_event_node *node)
 {
@@ -226,7 +226,7 @@ bool replication_node_set_data(s_replication_event_node *node, long size, const 
 }
 
 // Queues an event about up to two entities for the established views of the machines in the mask. If its
-// type permits delivery during deletion, the entities are not deleted on the other machines while the event is in the queue.
+// type permits delivery during deletion, the queue delays sending deletions for locally owned entities.
 // @retail 0x8b4d0
 void simulation_event_send_to_machines(s_event_distribution *distribution, long type, long entity_count,
 	const long *entities, dword machine_mask, long size, const void *payload, long timeout)
@@ -241,7 +241,7 @@ void simulation_event_send_to_machines(s_event_distribution *distribution, long 
 			view_mask |= 1 << view->world_index;
 	}
 
-	// Allocate one shared event for all established views.
+	// Allocate one shared event for the selected views.
 	if (view_mask)
 	{
 		s_replication_event_node *node = replication_node_new(distribution->owner);
@@ -284,6 +284,7 @@ void simulation_event_send_to_machines(s_event_distribution *distribution, long 
 }
 
 // The first control slots belong to players. Actors follow them in each client's view.
+// Preparing controls clears the dry-fire flags it reports.
 // Keep the destination byte-based in both loops so the compiler copies the packet unaligned.
 // @retail 0x69b50
 void simulation_world_distribute_actor_controls(c_simulation_world_state *world, dword mask, const byte *input)
@@ -315,6 +316,7 @@ void simulation_world_distribute_actor_controls(c_simulation_world_state *world,
 }
 
 // Skip players without units and omit the echo to the player's own machine.
+// Preparing controls clears the dry-fire flags it reports.
 // @retail 0x69a00
 void simulation_world_distribute_player_controls(c_simulation_world_state *world, dword mask, const byte *input)
 {
@@ -352,6 +354,7 @@ void simulation_world_distribute_player_controls(c_simulation_world_state *world
 }
 
 // Local client and send-only controllers keep the original action and queue controls for the host.
+// Preparing controls clears reported dry-fire flags even without a view.
 // Only a local client also queues motion. Other modes encode and decode the action locally
 // to give it the precision of a received action.
 // @retail 0x847d0

@@ -145,7 +145,7 @@ done:
 }
 
 // Reads the key and id of a session once the task that lists it has ended, and adds this machine's address.
-// Returns false only while the task runs. Failure clears info. A missing task leaves it untouched.
+// Returns false while the task is unfinished. Failure clears info. A missing task leaves it untouched.
 // @retail 0x8fd90
 bool online_match_session_get_info(long task_index, s_online_match_session_info *info)
 {

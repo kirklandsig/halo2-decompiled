@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* These messages let machines ping one another, find System Link games and open or close
+/* These messages let machines answer pings, find System Link games and open or close
    connections. Each family registers the sizes of its records and the routines that pack
    and unpack them. */
 

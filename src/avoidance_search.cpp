@@ -61,7 +61,7 @@ struct s_avoidance_node
 	/* Each side records a node reached by skirting the goal's group from here. */
 	short children[k_avoidance_side_count];
 	byte unknown22[2];
-	/* The cost includes the path so far and the straight-line distance left. */
+	/* For detours, the cost includes the path so far and the straight-line distance left. */
 	real cost;
 	short parent;
 	/* Count branches and dead ends. Once all branches fail, this node is a dead end too. */
@@ -588,7 +588,7 @@ bool avoidance_search(s_pathfinding_data const *pathfinding, s_avoidance_search 
 	else if (search->fallback_index != NONE)
 	{
 		// With final_step, a fallback must pass a distance test before adding a straight leg
-		// to the goal. Otherwise the path stops at the fallback node itself.
+		// to the goal. Without final_step, the path stops at the fallback node itself.
 		if (final_step)
 		{
 			s_avoidance_node *node = &search->nodes[search->fallback_index];
@@ -637,7 +637,7 @@ struct s_avoidance_cache
 };
 
 /* Replaces open-ground steps with detours and copies link steps unchanged. The output holds four
-   steps in all. Truncation clears complete. A failed search signals a blocked goal if it fails
+   steps in all. Truncation clears complete but returns true. A failed search signals a blocked goal if it fails
    on the last step and an obstacle expanded by the actor's radius contains the goal. */
 // @retail 0x2c41b0
 bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state *state, short count,
@@ -837,7 +837,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 				bool found = avoidance_search(pathfinding, search, state, state->source.can_cross_broken_surfaces, obstacles,
 					radius, (point2f const *)start, start_node, (point2f const *)goal, goal_node, final_step, false);
 
-				// Normally a retry ignores moving bipeds and the attractor (ignorable_count).
+				// Normally a retry ignores flagged bipeds moving ahead and the attractor (ignorable_count).
 				// Forced avoidance instead ignores destructible objects (destructible_count) in the blocking group.
 				if (!found)
 				{
@@ -966,7 +966,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 				previous_node = step->node_index;
 			}
 
-			// Test the whole retry group for actions, including the destructible objects the retry ignored.
+			// Test as much of the retry group as fits, including destructible objects the retry ignored.
 			if (steps[step_index].type == NONE && blocking_object_out && *blocking_object_out == NONE &&
 				(blocking.count > 0 || retry_group != NONE))
 			{

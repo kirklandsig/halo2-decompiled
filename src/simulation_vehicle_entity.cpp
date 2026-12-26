@@ -96,8 +96,8 @@ void c_object_type_definition::v26(long object_index, long data_size, s_entity_s
 	}
 }
 
-// Creates the object that another machine announced and puts its physics to rest. An object that has a
-// placement in the scenario is made from that instead. Returns the object index or NONE.
+// Creates the announced object and clears the flags used for placement. Scenario placement can request
+// deletion of the old object even if creation fails. Returns the object index or NONE.
 // @retail 0xa07f0
 long c_object_type_definition::v29(long data_size, s_entity_info *info, long *flags, long state_size, long state)
 {

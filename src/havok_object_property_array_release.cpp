@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // Physics objects release their arrays of 8-byte properties unless the high bit of the capacity marks
-// the storage as externally owned.
+// the storage as externally owned. The array fields stay unchanged.
 #include "physics_allocator.h"
 #include "havok_shape_owner.h"
 

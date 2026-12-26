@@ -53,7 +53,7 @@ bool g_sound_driver_static_block_used;
 __forceinline LPVOID __stdcall XMemAlloc(SIZE_T dwSize, DWORD dwAllocAttributes);
 #endif
 
-// Both voice allocator IDs use whichever pool the voice engine currently selects.
+// Both voice allocator IDs use the currently selected voice pool and ignore the allocation attributes.
 // Every type 1 sound driver request gets the same static block. Other requests use the default allocator.
 // @retail 0x12280
 LPVOID __stdcall XMemAlloc(SIZE_T dwSize, DWORD dwAllocAttributes)
@@ -75,7 +75,7 @@ __forceinline void __stdcall XMemFree(PVOID pAddress, DWORD dwAllocAttributes);
 #endif
 
 // Freeing the static block only marks it available. Other objects from the sound driver allocator
-// use the default release.
+// use the default release. Voice allocations return to the currently selected pool.
 // @retail 0x122c0
 void __stdcall XMemFree(PVOID pAddress, DWORD dwAllocAttributes)
 {

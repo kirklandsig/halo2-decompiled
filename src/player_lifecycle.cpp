@@ -156,7 +156,7 @@ enum
 #define k_pickup_flash_seconds 2.0f
 #define k_spawn_score_floor -1000.0f
 
-/* Set while the current map restarts. The players are then kept as they are. */
+/* Set while the current map restarts. Active players rejoin in their old slots. */
 bool g_main_map_restart_in_progress;
 
 static inline void player_index_array_reset(long *indices)
@@ -364,7 +364,7 @@ void player_configuration_verify(s_player_settings_block *configuration)
 }
 
 // Gets a value of a player's appearance for a tag function, by the string id of the function's name. Without
-// a player the value is 0 and the result false.
+// a player the value is 0 and the result false. Unknown names give 0 and return true.
 // @retail 0x14cca0
 bool player_get_function_value(long player_index, long name, real *value)
 {
@@ -501,7 +501,7 @@ static inline void player_targeting_weights_clear(s_player_targeting_weights *we
 	weights->secondary_score = 0.0f;
 }
 
-// Clears an action: no input, no target and no change of weapons, grenades or zoom.
+// Clears an action: no input, no target, no change of weapons or grenades, and no zoom.
 // @retail 0x14d040
 void player_action_initialize(s_player_action *action)
 {
@@ -710,7 +710,7 @@ long players_next_active_local_player(long user_index)
 	return result;
 }
 
-// Returns the full index, with its salt, of the player at a slot of the pool.
+// Returns the full index, with its salt, of the player at a slot of the pool. Assumes the slot is occupied.
 // @retail 0x14de50
 long player_index_from_absolute_index(long slot_index)
 {
@@ -805,8 +805,9 @@ static inline s_unit_vehicle_view *player_unit_object(s_player_datum *player)
 	return (s_unit_vehicle_view *)object_get_unchecked(player->unit_index);
 }
 
-// Finds the first player unit that holds back a checkpoint because it is in the air or outside the BSP. For a
-// rider of an airborne vehicle that its riders can fall from, the index is that of the unit's parent object.
+// Finds the first player unit that holds back a checkpoint because it is in the air or its root is outside the BSP.
+// Outside the BSP, returns the unit's index. For an airborne vehicle that allows rider fall damage,
+// returns the rider's parent index.
 // @retail 0x14df40
 bool __stdcall players_find_ungrounded_unit(long *unit_index)
 {
@@ -1188,7 +1189,7 @@ bool __stdcall player_spawn_unit(long player_index)
 		}
 	}
 
-	// Clients wait for replication. The host needs both a unit tag and a place to spawn.
+	// Distributed clients wait for replication. Other machines need both a unit tag and a place to spawn.
 	if (!result)
 	{
 		if (g_current_game->simulation_mode == _simulation_distributed_client)
@@ -1215,7 +1216,7 @@ bool __stdcall player_spawn_unit(long player_index)
 				s_players_globals *globals = players_get_globals();
 				bool reused = false;
 
-				// A reserved unit keeps its equipment. Move it to the chosen start and show it again.
+				// Outside multiplayer a reserved unit keeps its equipment. Move it to the chosen start and show it again.
 				if (globals->reserved_unit_index != NONE && object_try_get(globals->reserved_unit_index, k_object_unit_mask))
 				{
 					s_loaded_scenario *scenario = g_scenario;
@@ -1241,7 +1242,7 @@ bool __stdcall player_spawn_unit(long player_index)
 					s_loaded_scenario *scenario = g_scenario;
 					s_marker_position_angle const *location = (s_marker_position_angle const *)&scenario->starting_locations[location_index];
 
-					// A new unit takes its model, emblem and colors from the player.
+					// A new unit takes its model and emblem from the player, and player colors when enabled.
 					s_object_placement_data creation;
 					real facing;
 					color3f colors[k_appearance_color_count];
@@ -1315,7 +1316,7 @@ bool __stdcall player_spawn_unit(long player_index)
 #endif
 	if (result)
 	{
-		// Clear effects and input carried over from the last life and grant one second of protection.
+		// Clear effects and input carried over from the last life and start the one-second spawn protection timer.
 		memset(&player->effect_timers, 0, sizeof(player->effect_timers));
 		player->has_requested_boot = false;
 		player->can_request_boot = false;
@@ -1419,7 +1420,7 @@ void players_set_local_machine(s_machine_address const *machine_address)
 }
 
 // Report a latched button only on the first tick. Once an interaction consumes a press,
-// suppress that hand's input until the button comes up.
+// suppress that button's interaction flags through the tick it comes up.
 // @retail 0x14f6f0
 void player_action_update_latches(long player_index, s_player_action *action)
 {
@@ -1536,7 +1537,7 @@ void player_set_unit(long player_index, long unit_index)
 	}
 }
 
-// Detaches the unit, user and controller, releases the player record and notifies the game engine.
+// Detaches the unit, user and controller, releases the player record and notifies the objects.
 // @retail 0x14c540
 void player_release_slot(long player_index)
 {
@@ -1571,7 +1572,8 @@ void player_release_slot(long player_index)
 
 bool object_change_color_store(long object_index, long index, point3f const *point);
 
-// Gives an object the emblem and colors of a player, and also the player's team if it is a biped or vehicle.
+// Gives an object the player's emblem, player colors when enabled or its own tints otherwise,
+// and the player's team if it is a biped or vehicle.
 // @retail 0x14bfc0
 void player_apply_object_appearance(long player_index, long object_index)
 {
@@ -1607,8 +1609,8 @@ static inline s_player_datum *player_get_absolute(long index)
 	return result;
 }
 
-// Swaps two slots, either of which may be empty. Match statistics follow the slot swap.
-// The game engine and AI receive each moved player's new index.
+// Swaps two slots, either of which may be empty. Match statistics follow the swap except on distributed clients.
+// The game engine in a match and the AI in campaign receive each moved player's new index.
 // @retail 0x14c320
 void players_swap_slots(long first, long second)
 {
@@ -1653,7 +1655,7 @@ void players_swap_slots(long first, long second)
 		player->identifier = (short)(second_new >> k_record_pool_salt_shift);
 	}
 
-	// Move the scores with the players and repair references to their old indices.
+	// Move the scores with the players except on distributed clients and repair references to their old indices.
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 		game_engine_swap_player_statistics(*first_reference,
 			(s_statborg_columns *)((byte *)g_multiplayer_match_state + (long)offsetof(s_multiplayer_match_state, score_view)),
@@ -1791,7 +1793,8 @@ static __forceinline void player_configuration_apply(long player_index, dword co
 }
 
 // Stores the settings of a player, both as given and corrected, and tells the game engine when the team or
-// the handicap changes. The player's unit takes on the new appearance.
+// the handicap changes. Changing teams can kill the player's unit and clear the round score.
+// A remaining unit takes on the new appearance.
 // @retail 0x14be90
 void __stdcall player_set_configuration(long player_index, dword const *configuration)
 {
@@ -1800,7 +1803,7 @@ void __stdcall player_set_configuration(long player_index, dword const *configur
 
 // Chooses the highest scoring location with room and a score above -1000, or NONE. Only deterministic
 // scoring uses the spawn counter as part of the seed. Success advances the counter unless preserve_counter
-// is set.
+// is set. A tag_index of NONE skips the room check.
 // @retail 0x14ef00
 long player_choose_spawn_location(long player_index, long tag_index, bool deterministic, bool preserve_counter)
 {
@@ -1830,8 +1833,8 @@ long player_choose_spawn_location(long player_index, long tag_index, bool determ
 extern "C" dword __stdcall GetTickCount();
 dword g_player_spawn_prediction_next_time;
 
-// Loads the resources around a likely spawn point of a local player ahead of time, at most every 250
-// milliseconds.
+// Requests resources other than bitmaps around a likely spawn point of a local player ahead of time,
+// at most every 250 milliseconds across all local players.
 // @retail 0x14f0f0
 void player_predict_spawn_resources(long player_index)
 {
@@ -2036,7 +2039,7 @@ static __forceinline long player_round_ticks(real value)
 
 // Applies one tick of input to the unit of a player: interactions, reloading, leaving a vehicle, power-ups,
 // melee attacks and grenades. Also counts the sprint of a player on foot outside multiplayer, and remembers
-// the target of a tracking weapon for five seconds after it is lost.
+// the target of a tracking weapon for five seconds after it is lost. Updates the action in place.
 // @retail 0x14f820
 void __stdcall player_apply_unit_action(long player_index, long unit_index, s_player_action *action)
 {
@@ -2141,7 +2144,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 	}
 
 	// Fire takes precedence over a melee press. A melee weapon can lunge
-	// when the aim is strong enough and the target is beyond reach.
+	// when the aim is strong enough and the target is far enough away.
 	if ((action->buttons & k_melee_button) || (action->buttons & k_fire_button))
 	{
 		long weapon_index = unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->current_weapon_index);
@@ -2179,7 +2182,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 				allowed = true;
 		}
 
-		// The attack uses the submitted melee target. Only a successful lunge starts the cooldown.
+		// A lunge favors the aimed-at unit over the submitted target. An accepted lunge request starts the cooldown.
 		if (allowed)
 		{
 			s_unit_request request;
@@ -2196,7 +2199,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 		}
 	}
 
-	// Let the weapon in the main hand veto the grenade before dispatch.
+	// Let the weapon in the main hand veto the grenade after the boarding seat's throw request.
 	if (unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->current_weapon_index) != NONE &&
 		TEST_FIELD_BIT(HELD_WEAPON_DEFINITION(object_get_unchecked(
 			unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->current_weapon_index)))->blocks_grenade_input))
@@ -2239,7 +2242,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 		s_player_control_settings *settings = g_globals_tag->player_control_settings;
 		bool moving = false;
 		long ready_ticks = game_seconds_to_ticks_round(settings->ready_seconds);
-		long rest_ticks = game_seconds_to_ticks_round(settings->rest_seconds);
+		long sprint_duration_ticks = game_seconds_to_ticks_round(settings->rest_seconds);
 		real decay = settings->rest_decay;
 		long weapon_index = unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->current_weapon_index);
 		bool weapon_blocks_sprint = false;
@@ -2265,10 +2268,10 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 			player->sprint_rest_ticks = 0;
 			player->sprint_ticks = 0;
 		}
-		else if ((real)player->sprint_ticks - idle >= (real)(rest_ticks + ready_ticks))
+		else if ((real)player->sprint_ticks - idle >= (real)(sprint_duration_ticks + ready_ticks))
 		{
 			player->sprint_rest_ticks = 0;
-			player->sprint_ticks = (short)(rest_ticks + ready_ticks);
+			player->sprint_ticks = (short)(sprint_duration_ticks + ready_ticks);
 		}
 
 		// Check all reactions and requests even when an earlier one already limits the sprint.
@@ -2457,7 +2460,7 @@ void players_update_respawn_countdown(void)
 			{
 				long index = iterator.datum_index;
 #if GAME_BUILD
-				// Initial placement already tried all teammates this tick.
+				// Leave placement beside a teammate to the initial spawn.
 				if ((player->flags_word & k_player_initial_spawn_flag) && campaign_find_unit_to_start_beside(index) != NONE)
 					continue;
 				// A player who fell still has to wait for the next countdown.
@@ -2558,7 +2561,7 @@ struct s_unit_damage_flags
 	word : 10;
 };
 
-/* Updates player timers, BSP switch requests, pickups and hints late in the tick. Outside client mode,
+/* Updates player timers, BSP switch requests, pickups and hints late in the tick. Except on distributed clients,
    more than half a second of detected time outside the world marks a unit for death. Blocking a teleporter
    builds up a warning and causes damage at three seconds unless death is already pending. */
 // @retail 0x14d8b0
@@ -2614,7 +2617,7 @@ void players_late_update(void)
 		else
 			player->outside_world_ticks = 0;
 
-		// Build up the warning while a player blocks a teleporter. Only the host applies damage.
+		// Build up the warning while a player blocks a teleporter. Distributed clients skip the damage.
 		long &ticks = player->death_warning_ticks;
 		if ((player->flags & k_blocking_teleporter) && (unit = player->unit_index) != NONE)
 		{
@@ -2732,7 +2735,7 @@ void players_late_update(void)
 __declspec(noinline) bool player_can_boot_betrayer(long);
 
 // Updates connections and spawns, rechecking multiplayer respawns in random order. Applies valid input
-// to controllable units. A local player without control can respond to a prompt to boot a betrayer.
+// to controllable units. A local player without a unit can respond to a prompt to boot a betrayer.
 // @retail 0x14d3a0
 void __stdcall players_update_spawns_and_actions(byte const *input)
 {
@@ -2763,7 +2766,7 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
 		else if (g_current_game->game_type == _game_state_campaign && g_current_game->simulation_mode != _simulation_distributed_client)
 		{
 #if GAME_BUILD
-			// A late first spawn must wait until the opening cutscene ends.
+			// A first spawn with a kept unit must wait until the cutscene ends.
 			if ((flags & k_player_initial_spawn_flag) && player->kept_unit_index != NONE && cutscene_is_playing())
 				continue;
 #endif

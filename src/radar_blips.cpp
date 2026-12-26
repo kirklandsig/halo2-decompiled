@@ -190,7 +190,7 @@ inline void s_motion_sensor_player::motion_sensor_add_other_object(long object_i
 }
 
 // Removes an entry of a sensor's list. The last entry of the same group takes its place, so the order
-// changes.
+// can change.
 // @retail 0x1a1cb5
 inline void motion_sensor_remove_object(s_motion_sensor_player *sensor, long index)
 {
@@ -484,7 +484,7 @@ void motion_sensor_draw_blip(char type, point2f const *point, real brightness, r
 	motion_sensor_draw_blip_quad(point, brightness, pulse_scale * size + offset, color, type == _sensor_blip_pulse);
 }
 
-// Clears the list and the samples of a local player and lets the next tick look up all objects again.
+// Clears the list and the samples of a local player and restarts the search for all local players next tick.
 // @retail 0x1a221d
 void motion_sensor_reset(long local_player_index)
 {
@@ -762,7 +762,7 @@ bool motion_sensor_enemy_vehicle_outside_front_cone(long local_player_index)
 						real dx = position.x - unit_position.x;
 						real dy = position.y - unit_position.y;
 						real dz = position.z - unit_position.z;
-						// Check distance and speed before testing the view angle.
+						// Check distance and speed before testing the angle from the unit's forward direction.
 						if (k_boarding_distance_squared > dz * dz + dy * dy + dx * dx)
 						{
 							vector3f velocity;

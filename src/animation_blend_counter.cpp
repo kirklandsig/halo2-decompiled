@@ -36,7 +36,8 @@ PRIVATE __forceinline real animation_blend_tick_fraction(real progress_ticks, re
 }
 #pragma optimize("", on)
 
-// Round the duration in seconds to game ticks, cap it at 127 and count the first tick as elapsed.
+// Round the duration in seconds to game ticks and cap it at 127.
+// Start a new blend one tick along or rescale the old progress.
 // One tick or less disables blending. The same stored duration and direction leave the counter alone.
 // @retail 0x1d9240
 void animation_blend_counter_set(s_blend_counter *counter, char counts_up, real duration)

@@ -27,8 +27,8 @@
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 
-// Each mode follows the five shared fields with its own presence bits.
-// Creation includes the defending team in CTF and Assault, but omits the timers, flags and planters.
+// Modes with extra fields follow the five shared fields with their own presence bits.
+// Creation can include the defending team in CTF and Assault, but omits the timers, flags and planters.
 enum
 {
 	_ctf_defending_team_bit = k_match_update_field_count,
@@ -440,7 +440,7 @@ long c_ctf_globals_entity_definition::get_state_size()
 	return sizeof(s_ctf_globals_update);
 }
 
-// Estimates the smallest requested part including 11 flag bits. The estimates for timers and item flags
+// Estimates the smallest requested part including 11 flag bits. The estimates for slot timers and item flags
 // count all nine values and omit their presence bits. With no shared part requested, the initial estimate
 // of six extra flag bits is already smaller than every candidate.
 // @retail 0x998e0
@@ -477,7 +477,7 @@ void c_ctf_globals_entity_definition::describe_update(long request, dword *pendi
 }
 
 // Writes the shared fields and then the parts of this game type, for whose flags 6 more bits stay reserved.
-// Teams and players are sent plus one, so that -1 becomes 0. written_flags gets the parts that fitted.
+// The defending team and planters are sent plus one, so that -1 becomes 0. written_flags gains the parts that fit.
 // @retail 0x999f0
 bool c_ctf_globals_entity_definition::write_update(long is_creation, long requested_flags,
 	long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
@@ -502,7 +502,7 @@ bool c_ctf_globals_entity_definition::write_update(long is_creation, long reques
 				stream_write_checked(stream, update->flag_swap_timer, k_swap_timer_bits);
 			flags_writer_end(&writer);
 
-			// Each timer and weapon flag has a presence bit to skip empty slots.
+			// Each slot has a presence bit for each timer and one for its weapon flags.
 			if (flags_writer_begin(&writer, _ctf_reset_timers_bit, "flag-reset-timers"))
 			{
 				for (slot = 0; slot < k_objective_slot_count; slot++)
@@ -581,7 +581,7 @@ bool c_ctf_globals_entity_definition::read_update(long is_creation, dword *flags
 		read |= k_ctf_swap_timer_flag;
 	}
 
-	// An absent timer means NONE. Absent weapon flags are all clear.
+	// Within a received block, an absent timer means NONE. Absent weapon flags are all clear.
 	if (bitstream_read_flag(stream))
 	{
 		for (slot = 0; slot < k_objective_slot_count; slot++)
@@ -1091,7 +1091,7 @@ bool c_game_engine_statborg_entity_definition::apply_creation(s_entity_slot *ent
 	return true;
 }
 
-// Apply each score row present in the update.
+// Apply each score row and report each new local betrayal or betrayal assist.
 // @retail 0x9bbb0
 bool c_game_engine_statborg_entity_definition::apply_update(s_entity_slot *entity, long flags,
 	long state_size, void *state)
@@ -1126,6 +1126,7 @@ static inline void stream_write_signed(s_bitstream *stream, long value, long bit
 }
 
 // Writes the requested rows, nine values of 16 bits each, as far as they fit.
+// Success need not mean any row fit.
 // @retail 0x9bbf0
 bool c_game_engine_statborg_entity_definition::write_update(long is_creation, long requested_flags,
 	long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)

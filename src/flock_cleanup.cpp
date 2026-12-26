@@ -19,7 +19,7 @@ struct s_flock_cleanup_iterator
 	long flock_index;
 };
 
-// The flock data that a creature carries, or NULL if no flock controls it.
+// The flock data that a creature carries, or NULL if it has no flock controller.
 PRIVATE __forceinline s_flock_member *flock_get_object_membership(s_flock_object *creature)
 {
 	return creature->controller_type == s_flock_object::_creature_controller_flock ?
@@ -48,7 +48,7 @@ PRIVATE __forceinline s_flock *flock_cleanup_iterator_next(s_flock_cleanup_itera
 }
 
 // Save the next link before requesting deletion. Clearing the flock index also keeps
-// flock_on_object_deleted from trying to unlink the member a second time.
+// flock_on_object_deleted from trying to unlink the member from a discarded flock.
 PRIVATE __forceinline void flock_delete_member_chain(long object_index)
 {
 	bool done = false;
@@ -73,7 +73,7 @@ PRIVATE __forceinline void flock_delete_member_chain(long object_index)
 	}
 }
 
-// Requests the deletion of all flock members and marks the flock pool as invalid, when the map is unloaded.
+// On map unload, requests deletion of all flock members if the AI is active. Always invalidates the flock pool.
 // @retail 0x292e00
 void flock_invalidate_map_storage()
 {
@@ -84,7 +84,8 @@ void flock_invalidate_map_storage()
 	g_ai_flock_pool->valid = false;
 }
 
-// Requests the deletion of all flock members and releases the flocks, when a structure bsp is left.
+// Requests the deletion of all flock members and releases the flocks when a structure BSP is left.
+// Does nothing while the AI is inactive.
 // @retail 0x292f60
 void flock_dispose_from_old_bsp()
 {

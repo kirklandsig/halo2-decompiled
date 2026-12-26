@@ -23,7 +23,8 @@ struct s_structure_bsp_reference;
 struct s_bsp3d;
 
 /* Pass NONE to leave the current BSP. The game tracks the active BSP separately from the loaded
-   geometry. game_bsp_end clears the active index, so read it again before deciding whether to begin. */
+   geometry. game_bsp_end clears the active index, so read it again before deciding whether to begin.
+   A failed load leaves no BSP loaded. */
 // @retail 0x11c1b0 standard
 bool __stdcall structure_change(short bsp_index, bool unload_previous)
 {

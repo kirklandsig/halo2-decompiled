@@ -31,6 +31,7 @@ struct s_saved_game_file_path
 
 // Keep sound running while waiting. Only a failed task updates last_error.
 // A read that fails to start leaves the previous error in place.
+// A failed signature check leaves the data in the caller's buffer.
 // @retail 0x2161d0
 bool saved_game_file_read_blocking(long file_index, void *buffer, long data_size_bytes)
 {

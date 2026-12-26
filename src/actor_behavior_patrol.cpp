@@ -209,6 +209,7 @@ bool __stdcall actor_patrol_select_destination(long actor_index, s_patrol_area_c
 
 // With a claimed position, advance to the next area on arrival or with less than 0.6 units
 // left to travel. The remaining length is also zero when the actor has no route to follow.
+// Returns true even if adopting the selected position fails.
 // @retail 0x1b3380
 bool __stdcall actor_behavior_patrol_move(long actor_index, s_slot *slot)
 {

@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The scenario supplies placements and palettes for each object type. Map loading creates persistent
+/* The scenario supplies placements and palettes for some object types. Map loading creates persistent
    objects, and BSP switches hide, restore or replace objects as sections change. */
 
 #include "saved_game_variant_types.h"
@@ -298,10 +298,10 @@ bool object_placement_is_map_spawn(s_scenario_object_placement const *record)
 			persistent = object_placement_can_persist(record->type, entry->tag_index);
 	}
 
-	bool named_or_crosses_bsps = record->name_index != NONE ||
+	bool named_or_not_origin_only = record->name_index != NONE ||
 		object_placement_get_bsp_policy(record) != _object_bsp_policy_origin_bsp;
 
-	return creatable && (persistent || named_or_crosses_bsps);
+	return creatable && (persistent || named_or_not_origin_only);
 }
 
 /* Havok passes force when rebuilding its scenery map. This bypasses the initial check for
@@ -508,8 +508,8 @@ __forceinline void object_placement_unhide(long object_index)
 		object_add_to_clusters(object_index, 0);
 }
 
-/* Hide persistent objects for later reuse. On a distributed client, objects attached to the simulation
-   are exempt from deletion. */
+/* Hide persistent objects for later reuse. Deletion includes children. On a distributed client,
+   objects attached to the simulation are exempt from deletion. */
 // @retail 0xd52b0
 void object_placement_hide_or_delete(long object_index)
 {
@@ -542,7 +542,8 @@ void object_placement_hide_or_delete(long object_index)
 	}
 }
 
-/* Unhide an object that a BSP switch hid and assign it to the loaded structure. */
+/* Unhide an object that a BSP switch hid and assign it to the loaded structure.
+   Rejoining inactive clusters can mark it for deletion. */
 // @retail 0xd4ff0
 void object_placement_restore_hidden(long object_index)
 {
@@ -580,7 +581,7 @@ void __stdcall object_placement_on_bsp_change(short bsp_index)
 			if (iteration.object->parent_object_index != NONE || iteration.object->placement_source == NONE)
 				continue;
 
-			// Only sources 0 and 1 carry a scenario placement index.
+			// Only sources 0 and 1 use the scenario placement index here.
 			s_scenario_object_placement *record =
 				((1 << iteration.object->placement_source) & k_scenario_placement_source_mask) ?
 					scenario_lookup_spawn_record(iteration.object->type, iteration.object->placement_index) : NULL;
@@ -702,7 +703,7 @@ bool object_placement_build_from_scenario(s_scenario_block *palette, long type, 
 	return result;
 }
 
-// Spawn the placements that can outlive the section where they start.
+// Spawn the map placements. Distributed clients leave replicated objects to the host.
 // @retail 0xd5560
 void object_placement_spawn_map_objects(bool skip_existing)
 {
@@ -780,7 +781,7 @@ void object_placement_spawn_missing_bsp_objects()
 	s_scenario_object_bits existing;
 	long type;
 
-	/* Assign each object type a slice of the placement bit vector. */
+	/* Assign each type with scenario placements and a palette a slice of the placement bit vector. */
 	existing.clear();
 	long bit_count = 0;
 	for (type = 0; type < k_object_type_count; type++)

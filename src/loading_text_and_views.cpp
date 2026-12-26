@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* The loading screen uses the console language for its progress label.
-   The renderer sets up a view for each local player and a full-screen view for the interface. */
+   The renderer sets up local player views, shared during cutscenes, and a full-screen view for the interface. */
 
 #include "allocator_storage.h"
 #include "base_definitions.h"
@@ -134,7 +134,7 @@ void render_view_initialize(long for_interface, long view_number, long player_sl
 			placement = &menu_camera;
 		}
 
-		// With three players the first view takes two cells of the two-by-two grid.
+		// With three player views the first takes two cells of the two-by-two grid.
 		split_screen_choose_grid(view_count, layout, &grid);
 		split_screen_place_view(view_number, &grid, &span, view_count, layout, &grid_position);
 		split_screen_get_view_bounds(&grid_position, &grid, &span, &view->viewport, &view->safe_area);

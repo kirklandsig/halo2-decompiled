@@ -65,7 +65,7 @@ enum
 	k_camera_state_value_count = 16
 };
 
-/* No point of a camera lies further out than this. */
+/* The limit on each coordinate of a camera position or offset. */
 #define k_world_limit 50000.0f
 
 /* The camera observer of a local player (s_camera_observer in resource_requests.cpp shows the parts that take a command).
@@ -148,8 +148,8 @@ void camera_observer_step_acceleration(long user_index)
 }
 
 // Computes the velocity of each channel, stored as the derivative with respect to the time left, so its sign is
-// turned. When time runs out under a command that sets a view, it is the velocity of the last step, or zero for a
-// cut. Without such a command the previous velocity stays in effect after the blend.
+// turned. When time runs out under a command that sets a view, it is the velocity of the last step, or zero if
+// either reset flag is set. Without such a command the previous velocity stays in effect after the blend.
 // @retail 0x1703f0
 void camera_observer_step_velocity(long user_index)
 {
@@ -626,7 +626,7 @@ struct s_visibility_window_pool
 	real corners[2 * k_visibility_point_limit];
 };
 
-// Adds the first window of a camera: its whole screen, for the cluster that the camera is in.
+// Adds the first window of a camera: its whole screen, for the starting cluster of the search.
 // @retail 0x172bb0
 short visibility_window_add_full_view(s_visibility_window_pool *pool, s_planar_camera const *camera,
 	short cluster_index, long camera_index)
@@ -690,8 +690,8 @@ struct s_view_frustum;
 struct s_frustum_camera_view;
 #include "array_sort.h"
 
-// Lists all clusters that may be seen from a cluster, by the visibility bits stored with the level, each with
-// the whole view volume of the camera.
+// Lists as many clusters as fit that may be seen from a cluster, by the visibility bits stored with the level,
+// each with the whole view volume of the camera.
 // @retail 0x1733e0
 void visibility_find_potential_clusters(long cluster_index, s_visible_cluster_collection *collection,
 	s_planar_camera const *camera)
@@ -1263,7 +1263,7 @@ bool __stdcall visibility_flood_through_portals(long camera_index, s_visibility_
 			s_portal_projection *polygon = portal_get_projection(portal_index, cache);
 			if (polygon)
 			{
-				/* the portal must be new to the path, open, clear from this side and in the window */
+				/* the portal must be new to the path, open and in the window. A view from both sides ignores side blocks. */
 				dword bit = 1 << (portal_index & 31);
 				long word_index = portal_index >> 5;
 				if (((dword *)entry->visited_portal_bits)[word_index] & bit)
@@ -1346,6 +1346,7 @@ bool __stdcall visibility_flood_through_portals(long camera_index, s_visibility_
 }
 
 // Finds the clusters each camera sees through portals and the view volumes they are seen through.
+// Running out of room silently leaves a partial result.
 // @retail 0x173130
 void __stdcall visibility_find_clusters_through_portals(long camera_count, s_planar_camera const *cameras,
 	long cluster_index,
@@ -1635,7 +1636,8 @@ PRIVATE __forceinline void follow_matrix_vector(transform4x3f const *matrix, vec
 
 // Builds a local player's view from the camera channels: limits them, follows the matrix that the command may
 // attach the camera to, and keeps the view clear of walls unless the command ignores them. When the view
-// enters another cluster, the resources of the clusters next to it are requested.
+// enters another cluster, it requests resources for that cluster and potentially visible unseen neighbors
+// of seen clusters.
 // @retail 0x170fd0
 void __stdcall camera_observer_build_view(long user_index)
 {
@@ -1730,7 +1732,7 @@ void __stdcall camera_observer_build_view(long user_index)
 	CAMERA_VALUE_CLAMP(observer->state.position.y, -k_world_limit, k_world_limit);
 	CAMERA_VALUE_CLAMP(observer->state.position.z, -k_world_limit, k_world_limit);
 
-	/* Where in the level the view is now. */
+	/* Where in the level the view is now. Outside the clusters the old location stays. */
 	s_location location;
 	location_find_for_position(&location, &observer->state.position);
 	if (location.cluster_index != NONE)
@@ -1747,7 +1749,7 @@ void __stdcall camera_observer_build_view(long user_index)
 	long player_index = NONE;
 	if (user_index != NONE)
 		player_index = g_local_player_assignments->entries[user_index];
-	/* A player that has spawned but has no unit now also asks for the resources around its saved cluster. */
+	/* A player that has spawned but has no unit now also asks for resources from its saved cluster and beyond. */
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
 	if (player->unit_index == NONE && !(player->flags & k_player_initial_spawn_flag) &&
 		*g_camera_observer_saved_clusters == g_scenario_loaded_structure)

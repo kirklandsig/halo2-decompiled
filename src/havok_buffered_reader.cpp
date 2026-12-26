@@ -95,6 +95,7 @@ inline int c_havok_buffered_reader::havok_buffered_reader_refill()
 }
 
 // Returns the number of bytes copied so far if a refill fails.
+// A positive mark can also leave the read loop stuck.
 // @retail 0x2d9940
 int c_havok_buffered_reader::read(void *destination, int count)
 {
@@ -121,7 +122,8 @@ int c_havok_buffered_reader::read(void *destination, int count)
 
 // Counts the remaining buffered bytes as skipped before a refill, but leaves position unchanged.
 // A failed refill can therefore count bytes that are still readable. A positive mark can leave
-// skipped bytes out of the saved data. With a valid mark at zero, skip can count the same bytes again.
+// skipped bytes out of the saved data. With a valid mark at zero, skip can count the same bytes again
+// or overwrite unread bytes during a refill.
 // @retail 0x2d99d0
 long c_havok_buffered_reader::skip(long count)
 {

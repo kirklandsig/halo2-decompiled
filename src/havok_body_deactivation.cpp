@@ -89,7 +89,8 @@ struct s_havok_deactivation_object_header
 };
 
 // A moving surface keeps the body awake only without other support. An airborne walker or a vehicle
-// with active controls also stays awake. An active biped ragdoll bypasses all these overrides.
+// with active controls that its definition says prevent sleep also stays awake. An active biped ragdoll bypasses
+// all these overrides.
 // @retail 0x1d1910
 char havok_body_has_sleep_override(c_havok_object_deactivator *deactivator)
 {

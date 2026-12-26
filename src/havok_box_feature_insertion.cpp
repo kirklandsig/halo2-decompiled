@@ -19,7 +19,7 @@ struct s_havok_box_feature_pair
 	unsigned short second;
 };
 
-// The key of a contact: the pair of box features that touch, and the contact's id (field_4).
+// The pair of box features that touch forms the key. The contact's id (field_4) is stored alongside it.
 struct s_havok_box_feature_entry
 {
 	unsigned short first;
@@ -40,7 +40,7 @@ public:
 };
 
 // Appends a feature pair and returns its index, or -1 for a duplicate or a full manifold. The two bodies are
-// not used.
+// not used. The caller updates face_contact_count for a face contact.
 // @retail 0x308200
 int c_havok_box_feature_set::havok_box_insert_feature_pair(long first_body, long second_body, const s_havok_box_feature_entry *entry)
 {

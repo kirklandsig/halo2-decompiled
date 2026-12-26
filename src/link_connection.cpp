@@ -146,8 +146,8 @@ bool link_connection_flags_valid(dword flags)
 	return valid;
 }
 
-/* Only an established connection tells the peer why it closed. One that gives
-   way to a new handshake closes in silence. */
+/* Only an established connection tells the peer why it closed. The replacement
+   close reason suppresses that notice. */
 // @retail 0x88650
 void link_connection_close(s_link_connection *connection, long reason)
 {
@@ -579,8 +579,8 @@ void link_connection_update_acknowledgement_stream(s_link_connection *connection
 	}
 }
 
-/* Clients read the packet first. Only accepted in-band packets reset the receive timer
-   and pass complete messages from the message stream to the session. */
+/* Clients read the packet first. Rejection leaves earlier acknowledgements and fragments intact.
+   Only accepted in-band packets reset the receive timer and pass complete messages to the session. */
 // @retail 0x88750
 bool link_connection_read_packet(s_link_connection *connection, s_bitstream *stream, long packet_size, bool out_of_band)
 {
@@ -657,7 +657,7 @@ bool link_connection_read_packet(s_link_connection *connection, s_bitstream *str
 				((c_network_acknowledgement_stream *)network_acknowledgement_stream_get(
 					connection->acknowledgement_stream_index))->mark_received(sequence);
 
-			// Dispatch all messages completed by the accepted fragments.
+			// Dispatch complete messages in order until a gap or decoding error.
 			if (connection->flags & _link_connection_message_stream_flag)
 			{
 				s_network_stream_header *message_stream = network_message_stream_get(connection->message_stream_index);
@@ -687,7 +687,7 @@ static inline long link_next_sequence(c_packet_link *link)
 }
 
 /* Both ends install a route and reset their streams. Only the initiator starts sending requests.
-   Without a free route the connection closes again. */
+   Installing the route can dispose another connection. If installation fails, this connection closes again. */
 // @retail 0x88220
 void link_connection_connect(s_network_address_and_port const *address, s_link_connection *connection, bool initiator)
 {

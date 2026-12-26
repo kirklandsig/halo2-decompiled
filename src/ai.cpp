@@ -202,7 +202,7 @@ void ai_globals_initialize_for_new_map(void)
 	}
 }
 
-// Returns the slot index in g_ai_player_records for player_index, or NONE.
+// Returns the slot index in g_ai_player_records for player_index, or NONE. Passing NONE finds a free slot.
 // @retail 0x1c8150
 inline short ai_player_index_get(long player_index)
 {
@@ -220,7 +220,7 @@ inline short ai_player_index_get(long player_index)
 	return index;
 }
 
-// Returns the AI record for player_index, or NULL if none exists.
+// Returns the AI record for player_index, or NULL if none exists. Passing NONE finds a free record.
 // @retail 0x1c8180
 s_ai_player *ai_player_get(long player_index)
 {
@@ -326,7 +326,8 @@ long ai_resolve_damage_source(long object_index, bool credit_gunner)
 }
 #pragma function(_ReadWriteBarrier)
 
-/* Fills a mask with one bit for each of the count clusters, set where an active actor is. */
+/* Fills a mask with one bit for each of the count clusters, set where an active actor is.
+   Always returns true, even with the AI off. */
 // @retail 0x1c9b50
 bool ai_build_actor_cluster_mask(dword *mask, short count)
 {
@@ -571,8 +572,8 @@ void ai_clear_structure_flocks(void)
 	}
 }
 
-// The AI borrows the visibility buffer for two scratch blocks. Physics must give up
-// its scratch pool until the AI returns both halves.
+// The AI borrows the visibility buffer for two scratch blocks. Physics gives up both overflow
+// pools if its scratch pool exists. Only the scratch pool is restored afterward.
 struct s_ai_scratch_buffer
 {
 	bool used;
@@ -846,7 +847,7 @@ void ai_spawn_swarm_from_effect(long character_index, long event_duration_ticks,
 	}
 }
 
-// Unlike the step in data_iterator.h, this walk tests one bitmap bit at a time.
+// Like the step in data_iterator.h, this walk tests one bitmap bit at a time.
 static inline bool data_datum_iterator_next_inlined(s_data_datum_iterator *iterator)
 {
 	s_record_pool *data = iterator->data;
@@ -989,7 +990,7 @@ long ai_find_actor_threatening_player(bool is_respawn_check)
 	return NONE;
 }
 
-// If an enemy blocks a checkpoint, writes its unit index and returns true.
+// If an enemy blocks a checkpoint, writes its unit index and returns true. A swarm can give NONE.
 // @retail 0x1ca630
 bool ai_has_checkpoint_threat(long *unit_index)
 {
@@ -1003,8 +1004,7 @@ bool ai_has_checkpoint_threat(long *unit_index)
 	return false;
 }
 
-// Tells whether an enemy threatens a player, so that the other player cannot respawn there in a cooperative
-// game.
+// Tells whether an enemy threatens any player enough to block a cooperative respawn.
 // @retail 0x1ca670
 bool ai_is_respawn_blocked(void)
 {
@@ -1014,10 +1014,10 @@ bool ai_is_respawn_blocked(void)
 #pragma optimize("gy", off)
 // Lets the firing actor track shots that fall short of its target.
 // @retail 0x1ca9f0
-void __stdcall ai_on_projectile_impact(long projectile_index, long target_index)
+void __stdcall ai_on_projectile_impact(long projectile_index, long hit_object_index)
 {
 	if (g_ai_shared_state->active)
-		actor_on_projectile_impact(projectile_index, target_index);
+		actor_on_projectile_impact(projectile_index, hit_object_index);
 }
 #pragma optimize("gy", on)
 
@@ -1100,7 +1100,7 @@ short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximu
 		}
 	}
 
-	// Add other bipeds the actor can see and associate each with its prop.
+	// Add other bipeds the actor perceives and associate each with its prop.
 	s_iterator prop_iterator;
 	s_prop_node_view *node;
 	prop_iterator.next = actor_get(actor_index)->first_prop_ref_index;
@@ -1405,8 +1405,8 @@ long __stdcall actor_create(long definition_index)
 	return result;
 }
 
-// Tells whether a shot from origin along direction (its full length) would pass all friends.
-// Skip excluded_object. If supplied, blocking_index gets the first blocker's prop reference or NONE.
+// Tells whether a shot from origin along direction (its full length) would clear the collected friendly bipeds.
+// Skip excluded_object. If supplied, blocking_index gets the first blocker in collection order's prop reference or NONE.
 // A clump member can block the shot even when blocking_index receives NONE.
 // @retail 0x1c8d20
 bool ai_firing_line_is_clear(long actor_index, long excluded_object, point3f const *origin,

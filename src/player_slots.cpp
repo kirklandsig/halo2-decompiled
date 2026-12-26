@@ -342,7 +342,7 @@ void __stdcall player_slot_set_profile(long index, s_player_profile_settings *se
 	voice_set_port_state(index, settings->voice_through_tv);
 }
 
-/* A storage update can change file indices, so each signed-in profile needs a fresh lookup. */
+/* A storage update can change file indices, so refresh signed-in profiles that have a file index. */
 // @retail 0x18f5e3
 void player_slots_refresh_profile_indices()
 {

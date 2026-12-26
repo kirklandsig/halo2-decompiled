@@ -3,7 +3,7 @@
 #include "havok_bounds_volume.h"
 #include "havok_box_volume_factory.h"
 
-// The create operation of the type descriptor g_havok_box_volume_type.
+// The create operation of the type descriptor g_havok_box_volume_type. It skips the description's properties.
 // @retail 0x3122b0
 c_contact_query_bounds_volume *__cdecl havok_box_volume_create(c_contact_query_bounds_info const *info)
 {

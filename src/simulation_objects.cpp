@@ -136,7 +136,7 @@ struct s_scenario_placement_transform
 CHECK_OFFSET(s_scenario_placement_transform, position, 8);
 CHECK_OFFSET(s_scenario_placement_transform, scale, 0x20);
 
-// Fills the state an object starts with, from its definition and its placement in the scenario. Without a
+// Fills the cleared state an object starts with, from its definition and its placement in the scenario. Without a
 // placement it stands at the origin with scale 1. False if the definition is not that of an object.
 // @retail 0xa5bd0
 bool simulation_object_build_initial_state(s_entity_info const *info, s_simulation_object_state *state, c_object_type_definition const *object_definition)
@@ -195,8 +195,8 @@ bool simulation_object_build_initial_state(s_entity_info const *info, s_simulati
 	return result;
 }
 
-/* Finds the entity that an index stands for, or null when the index is stale: the entry then holds another
-   entity. */
+/* Finds the entity that an index stands for, or null when the index is stale and the entry is empty or
+   holds another entity. */
 s_simulation_entity *simulation_entity_try_get(c_simulation_entity_database *table, long entity_index)
 {
 	s_simulation_entity *result = 0;
@@ -417,8 +417,7 @@ bool simulation_object_get_smoothed_orientation(long index, vector3f *forward, v
 	return result;
 }
 
-// Frees the simulation actor slot of a unit, so that the unit is no longer active, and marks the change for
-// sending.
+// Frees the simulation actor slot of a unit and asks to deactivate it. The host marks the change for sending.
 // @retail 0xa7bc0
 void simulation_unit_release_actor_slot(long unit_index)
 {
@@ -509,7 +508,7 @@ void simulation_object_blend_position(long index, s_object_smoothing_state *stat
 	}
 }
 
-// Prefer the unit's own player, then try the requested seat.
+// In a distributed game, prefer the unit's own player, then try the requested seat.
 // @retail 0xa7700
 bool simulation_unit_get_controlling_player(long unit_index, long fallback_seat, long *player_out)
 {
@@ -550,7 +549,7 @@ bool simulation_unit_get_controlling_player(long unit_index, long fallback_seat,
 // Declared noinline to match the original's code.
 __declspec(noinline) bool simulation_unit_is_local_on_client(long index, long fallback_seat);
 
-// Tells whether this machine is a client and one of its own players controls the unit. fallback_seat is as in
+// Tells whether this machine is a distributed client and one of its own players controls the unit. fallback_seat is as in
 // simulation_unit_get_controlling_player.
 // @retail 0xa76b0
 bool simulation_unit_is_local_on_client(long unit_or_player_index, long fallback_seat)
@@ -582,7 +581,8 @@ bool biped_is_moving_freely(long object_index)
 	return result;
 }
 
-// Discounts the incoming position correction from ride acceleration and smooths the next rider update.
+// Adjusts the vehicle's saved ride position for position changes and the riders' for velocity changes.
+// Smooths the next rider update.
 // @retail 0xaa9e0
 void vehicle_discount_correction(long vehicle_index, point3f const *incoming_position, vector3f const *velocity)
 {
@@ -647,6 +647,7 @@ bool simulation_object_can_create_here(s_object_placement_data *placement)
 }
 
 // Detach the object. Only a locally owned entity outside a chain or at its head queues deletion.
+// At the head, deletion covers the whole chain.
 // @retail 0xa7a60
 void simulation_object_release_entity(long object_index)
 {
@@ -794,7 +795,7 @@ PRIVATE inline bool object_scalar_is_finite(real value)
 }
 
 // Reads the fields in simulation_object_write_update order and sets their flags. Returns false on invalid
-// values or a short stream. The joint count comes from the stream once and is reloaded from the state for
+// values or a short stream. Earlier writes stand. The joint count comes from the stream once and is reloaded from the state for
 // each of the two joint masks to match the original's code.
 // @retail 0xa6d50
 bool simulation_object_read_update(long flags_address, long state_address, s_bitstream *stream, c_object_type_definition const *definition)
@@ -1264,7 +1265,7 @@ bool simulation_object_read_creation(s_entity_info *info, s_bitstream *stream, c
 }
 
 // Puts a player in control of a unit, whose actor slot is freed first. False if the player has left the game
-// or has a unit already.
+// or has a unit already. Success also runs the player's spawn routine.
 // @retail 0xa9440
 bool simulation_unit_set_player(long unit_index, long player_index)
 {

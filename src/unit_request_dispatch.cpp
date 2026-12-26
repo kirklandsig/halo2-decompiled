@@ -182,8 +182,8 @@ s_unit_request_definition *g_unit_request_definition_table[k_unit_request_count]
 	&g_unit_request_weapon_animation // offhand recover
 };
 
-// Wake the unit and its parents before acting. The local player's hints use both successes and failures.
-// Look up the controlling player afterwards because the action can change who controls the unit.
+// Wake the unit and its parents before acting if the unit is asleep. Local hints use both successes and failures.
+// Look up the controlling player afterwards. An immediate grenade throw returns false even on release.
 // @retail 0xe6900
 bool unit_request_dispatch(long unit_index, s_unit_request *request)
 {

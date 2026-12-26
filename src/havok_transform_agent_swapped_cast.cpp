@@ -2,6 +2,7 @@
 // When the transform shape comes second, Havok reverses the cast direction to query the child first.
 // Both collectors shift the point along the original displacement. The sweep collector scales it
 // by the hit fraction and the optional start collector by the signed separation.
+// Neither collector inherits the caller's initial limit.
 #include "havok_reversed_cast.h"
 
 struct s_havok_transform_query_side;

@@ -151,7 +151,7 @@ long sound_effect_get_mixbin(long string_handle)
 	return result;
 }
 
-// Gets the mask of the processor effects that a named sound effect uses, bit n for effect n. speaker_index selects the whole
+// Gets the mask of the processor effects that a named sound effect uses, bit n for effect n. NONE selects the whole
 // component. Only _sound_effect_component_speakers accepts a single speaker (e_sound_speaker, excluding the center).
 // @retail 0x191660
 dword sound_effect_get_dsp_mask(long string_handle, long speaker_index)
@@ -273,7 +273,7 @@ void sound_effects_reload_image(void)
 }
 
 // Loads the effects image into the sound processor and saves the settings of its four speaker effects. The
-// allocation and its padding count toward the game state checksum. False when the image cannot be loaded.
+// allocation and its padding count toward the game state checksum. A failed download returns false but keeps the allocation.
 // @retail 0x191300
 bool sound_effects_load_image(LPDIRECTSOUND direct_sound)
 {

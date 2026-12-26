@@ -322,7 +322,8 @@ void c_havok_world_stepper::havok_world_split_disconnected_islands()
 			{
 				s_havok_island_split_groups groups;
 				grouping.havok_island_export_groups(&groups);
-				// Leave group 0 in this island and create one new island per remaining group, moving its bodies and solver motion bytes.
+				// Leave group 0 in this island and create one new island per remaining group.
+				// Move its bodies and adjust both islands' solver storage totals.
 				for (int group_index = 1; group_index < groups.size; group_index++)
 				{
 					c_havok_split_island *created = (c_havok_split_island *)new c_havok_simulation_island((long)this);

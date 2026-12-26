@@ -521,8 +521,8 @@ static __forceinline void balance_team_add_party(s_balance_team *team, s_balance
 		team->flagged_count++;
 }
 
-// Matchmaking supplies each player's machine index as the party index. With use_parties, players
-// on the same machine stay together. Otherwise each player forms a party.
+// Matchmaking supplies each player's party index from the session summary. With use_parties, players
+// in the same party stay together. Otherwise each player forms a party.
 // Returns false without writing team_indices if the initial assignment exceeds maximum_team_size.
 // On success, writes each player's team after any optional swaps.
 // @retail 0x91fc0
@@ -613,6 +613,7 @@ bool balance_teams_by_count(long team_count, long maximum_team_size, bool flag_p
 }
 
 /* Tests whether the extra players fit as one new party, or individually if use_parties is false.
+   Always supply party_indices. A new party needs the next index.
    Each remaining open slot offsets one player of imbalance before the maximum_imbalance test. */
 // @retail 0x91f00
 bool balance_teams_can_add(long extra_count, long team_count, long maximum_team_size, bool flag_parties,

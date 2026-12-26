@@ -35,7 +35,8 @@ extern dword g_window_manager_time_ms;
 bool g_attract_mode_music_allowed = true;
 dword g_attract_mode_delay = 75000;
 
-/* Tells whether the movie should start. The main menu or Press Start must have the focus.
+/* Tells whether the movie should start and controls whether menu music is allowed.
+   The main menu or Press Start must have the focus.
    The delay runs from the later of the last input and the last idle timer reset. Map copying
    and open movies block playback. A party session blocks it until this machine starts leaving. */
 // @retail 0x223976
@@ -75,7 +76,7 @@ bool attract_mode_movie_path(char *path, char const *name)
 	return true;
 }
 
-/* Writes the path of the movie that an e_disc_movie names. */
+/* Writes the path of the movie that an e_disc_movie names. Returns true even if the file is missing. */
 // @retail 0x223a7d
 bool attract_mode_movie_path_by_type(long type, char *path)
 {

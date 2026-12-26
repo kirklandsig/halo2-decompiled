@@ -77,7 +77,7 @@ bool oddball_get_home_position(point3f *position, long ball_index)
 }
 
 // Counts kills of ball carriers and kills by ball carriers. The killer can earn both on one kill.
-// Betrayals and suicides do not count.
+// Uncredited kills and kills credited to the victim do not count.
 // @retail 0x2bcc10
 void c_ball_possession_engine::on_player_kill(long killer, long victim, bool kill_uncredited, long award)
 {
@@ -268,7 +268,7 @@ void __stdcall oddball_update_ball(long ball_index)
 					game_results_add_player_counter(entry->carrier_player_index, game_engine_is_team_game(),
 						_statistic_ball_time, 1);
 
-					// Announce a streak only while possession is uninterrupted.
+					// Reset the streak only when an update finds no carrier.
 					if (g_oddball_game_state->point_tallies[ball_index] % k_ball_tally_announce_interval == 0)
 					{
 						s_event event;

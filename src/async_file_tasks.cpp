@@ -187,7 +187,8 @@ long async_open_queue_task(
 }
 
 /* Seeks both files to the start, then alternates 64 KB reads and writes. The first short read ends
-   the copy after its bytes are written, even if it read zero bytes. Any old destination tail remains. */
+   the copy after the write, even if it read zero bytes. A short write can still count as success.
+   Any old destination tail remains. */
 // @retail 0x1a0c90
 long __stdcall async_copy_file_callback(s_async_task *task)
 {

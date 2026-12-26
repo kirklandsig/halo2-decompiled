@@ -90,7 +90,7 @@ struct s_session_search
 	byte unknown01[3];
 	dword start_time;
 	long state;                     /* an e_session_search_state */
-	long total_result_count;        /* of all queries */
+	long total_result_count;        /* of queries the search has advanced past */
 	long hopper_index;
 	bool is_party_limited;
 	bool matches_teams;             /* each party is a team of the match */
@@ -247,7 +247,7 @@ void session_search_start_query(s_session_search *search)
 // @retail 0x90020
 long online_match_session_delete(s_online_match_session_info const *session, bool *unavailable)
 {
-	bool service_unavailable = false;
+	bool unknown_session = false;
 	// The game checks for another deletion but starts this one regardless.
 	online_task_exists(_online_task_type_match_session_delete, k_online_task_any_controller);
 	long task_index = online_task_new_if_logged_on();
@@ -267,13 +267,13 @@ long online_match_session_delete(s_online_match_session_info const *session, boo
 			else
 			{
 				if (result == k_online_error_unknown_session)
-					service_unavailable = true;
+					unknown_session = true;
 				online_task_close(task_index);
 				task_index = NONE;
 			}
 		}
 	}
-	*unavailable = service_unavailable;
+	*unavailable = unknown_session;
 	return task_index;
 }
 
@@ -521,7 +521,7 @@ void __stdcall session_search_read_probes(s_session_search *search, long probe_k
 	}
 }
 
-// Marks as seen the result that belongs to a session, so that the search does not choose it again.
+// Marks as seen the first measured result whose reply gives this session ID, so the search skips it.
 // @retail 0x91320
 void session_search_mark_session(s_session_search *search, s_search_session const *session)
 {
@@ -542,7 +542,7 @@ void session_search_mark_session(s_session_search *search, s_search_session cons
 
 // Gets how far the search has widened, and counts all valid results and their public players, including
 // sessions already seen. An unrestricted query reports the maximum expansion as its step and one more as the
-// last step.
+// last step. An inactive search leaves all four outputs unchanged.
 // @retail 0x91380
 void session_search_get_progress(
 	s_session_search *search, long *step, long *last_step, long *session_count, long *player_count)
@@ -585,7 +585,7 @@ void session_search_get_progress(
 }
 
 /* Tells whether the first of two results belongs after the second. Higher scores come first. Ties favor shorter
-   round trips when the first has a measurement, then closer average levels and fewer open slots. */
+   round trips when the first has a measurement, then closer average levels and fewer open slots in the replies. */
 // @retail 0x90f10
 bool __stdcall session_search_result_follows(void const *first_result, void const *second_result, void const *context)
 {
@@ -651,7 +651,7 @@ bool __stdcall session_search_result_allowed(s_session_search *search, s_search_
 			return false;
 	}
 
-	// Never send the party back to its own host.
+	// Exclude the party's own host when its address is known.
 	if (g_transport_globals.initialized && g_transport_globals.started)
 		transport_title_address_update();
 	bool address_valid = g_transport_and_bandwidth_globals.has_own_address;
@@ -699,7 +699,7 @@ enum
 
 // A change anywhere in the results triggers a full rescore and sort. Scores use the level gap,
 // exact party fit, capped age in seconds, language pair and median round trip time.
-// A party meeting both bandwidth thresholds earns a bonus if the host falls below either one.
+// A party meeting both bandwidth thresholds earns a bonus if the match's best host falls below either one.
 // @retail 0x91000
 void __stdcall session_search_score_and_sort(s_session_search *search)
 {
@@ -949,7 +949,7 @@ static __forceinline long session_search_get_lowest_level(s_matchmaking_hopper *
 #pragma inline_depth(0)
 // Starts a search for a party. The first query uses the party's levels within the hopper's limits. The return
 // value is the active flag, which stays set if the query fails to start and stays unchanged if buffer allocation
-// fails.
+// fails. Both probe handles must start at NONE.
 // @retail 0x90880
 bool session_search_start(s_session_search *search, long hopper_index, long party_size, long average_level,
 	long maximum_level, long minimum_level, long downstream_bandwidth, long upstream_bandwidth,

@@ -25,7 +25,7 @@ enum
 {
 	k_portal_index_mask = 0x7fff,
 	k_portal_side_bit = 15,
-	/* portals that no sound goes through */
+	/* portals excluded from ambient sound and environment paths */
 	k_portal_blocks_sound_bit3_flag = 0x8,
 	k_portal_blocks_sound_bit5_flag = 0x20
 };
@@ -175,7 +175,8 @@ __forceinline long portal_path_gain(real distance, real range)
 // Lists each background sound once, by its shortest path. Distance is the cluster travel plus the
 // distance from the listener to the portal disk. The local sound has distance zero but records the
 // nearest exit to a different sound index, even NONE.
-// The gains, portals, clusters and count are optional. Without count, unused slots get NONE and silence.
+// The gains, portals, clusters and count are optional. Without count, unused slots up to the level's
+// sound count get NONE and silence.
 // @retail 0x18d730
 void __stdcall sound_portal_find_ambient_paths(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
@@ -294,7 +295,7 @@ void __stdcall sound_portal_find_ambient_paths(s_portal_path_bsp *bsp, long clus
 }
 
 // Does for the sound environments what sound_portal_find_ambient_paths does for the ambient loops, but lists
-// only the nearest two.
+// only the nearest two. Never writes past the level's environment count.
 // @retail 0x18dc90
 void __stdcall sound_portal_find_environment_paths(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
@@ -306,7 +307,7 @@ void __stdcall sound_portal_find_environment_paths(s_portal_path_bsp *bsp, long 
 	long nearest_clusters[k_maximum_background_sounds];
 	memset(valid, 0, sizeof(valid));
 
-	// The sound in the listener's own cluster starts at distance zero.
+	// The environment in the listener's own cluster starts at distance zero.
 	s_level_cluster *cluster = &bsp->clusters[cluster_index];
 	real nearest_distance = FLT_MAX;
 	if (cluster->environment_index != NONE)

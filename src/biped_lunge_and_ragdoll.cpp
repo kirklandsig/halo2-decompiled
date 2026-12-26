@@ -354,7 +354,7 @@ void biped_lunge_step(
 			if (vector3f_normalize_get_length(&state->direction) == 0.0f)
 				state->direction = *facing;
 		}
-		/* The biped lunges straight ahead if the direction differs from its facing by over 30 degrees. */
+		/* Use the biped's facing for the lunge direction if the two differ by over 30 degrees. */
 		if (dot3f(&state->direction, facing) < k_lunge_facing_cosine)
 			state->direction = *facing;
 	}
@@ -468,7 +468,7 @@ void biped_lunge_set_step_direction(s_biped_movement_input *input, s_biped_physi
 /* Each set bit in bits disables the corresponding kill volume. */
 s_kill_volume_globals *g_kill_volume_globals;
 
-// Reserves the state in the game state memory. It is inactive until a map starts.
+// Reserves the state in the game state memory. The containment test ignores the map's enabled flag.
 // @retail 0x1ec420
 void kill_volumes_initialize(void)
 {
@@ -621,8 +621,8 @@ bool kill_volume_is_object_inside(long object_index)
 	return result;
 }
 
-// Releases a fallen biped from its platform. If its body left the physics world for the ride, it
-// returns with the platform's velocity at the biped's position when that velocity is available.
+// Releases a fallen biped from its platform. If its body is outside the physics world, it
+// returns with the current or previous carrier's velocity at the biped's position when available.
 // @retail 0x1ed340
 void __stdcall biped_ragdoll_detach_platform(void *ragdoll, long object_index)
 {
@@ -668,6 +668,7 @@ PRIVATE inline bool direction_faces_up(vector3f const *direction)
 }
 
 // Tracks support for a fallen biped using s_biped_physics_input.
+// Attaching to a platform removes the body from physics.
 // While attached, the biped follows its stored pose relative to a platform node. It detaches if the
 // platform disappears, physics resumes, the up axis tilts at least 60 degrees from vertical or the forward axis
 // cannot be projected onto the support plane. input is cast at each use: with a typed local the original
@@ -907,6 +908,7 @@ static inline bool movement_point_sample(s_havok_component *component,
 }
 
 // Converts s_biped_movement_input into the fallen biped's velocity in s_biped_physics_move.
+// Switching to a later sphere rebuilds the physics component.
 // Ground friction, animation steering and the settling test run before the platform velocity change and the
 // reserved 40 percent of surface velocity are restored at the end. input is cast at each use: with a typed local
 // the original compiler makes other code.
@@ -956,7 +958,7 @@ inline void biped_ragdoll_update_motion(byte const *input, s_biped_ragdoll_state
 	}
 	else
 		state->previous_platform_velocity = *g_real_math_zero_vector3d;
-	// Skip friction only when both the original and adjusted velocities are rising fast enough.
+	// On the ground, skip friction only when both the original and adjusted velocities are rising fast enough.
 	if (state->grounded_ticks && (k_ground_upward_speed > ((s_biped_physics_move *)output)->velocity.k ||
 		k_ground_upward_speed > ((s_biped_movement_input const *)input)->body_velocity.k))
 	{
@@ -1002,7 +1004,7 @@ inline void biped_ragdoll_update_motion(byte const *input, s_biped_ragdoll_state
 		((s_biped_physics_move *)output)->velocity.i += delta.i;
 		((s_biped_physics_move *)output)->velocity.j += delta.j;
 	}
-	// Count consecutive ticks in each speed range.
+	// Count consecutive ticks in each speed range. A body at rest always counts as slow.
 	if (!(((s_biped_movement_input const *)input)->low_flags & k_movement_at_rest) &&
 		!(k_slow_speed_squared > length_sq3f(&((s_biped_physics_move *)output)->velocity)))
 	{

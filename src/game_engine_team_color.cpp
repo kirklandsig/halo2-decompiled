@@ -5,7 +5,8 @@
 #include "player_team_colors.h"
 #include "game_engine_team_color.h"
 
-// Uses pink if the multiplayer globals tag index is NONE or the team falls outside its color table.
+// Reads the team as a signed short. Uses pink if the multiplayer globals tag index is NONE or the resulting
+// index falls outside its color table.
 // @retail 0x15fe20
 void game_engine_get_team_color(long team_index, color3f *color)
 {

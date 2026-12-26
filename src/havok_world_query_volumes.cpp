@@ -44,8 +44,8 @@ public:
 	void remove(void *volume);
 };
 
-// A placed shape needs the world's collision tolerance to compute its bounds. The volume's
-// ID is the key used to sort its overlap pairs. The world takes a reference before notifying listeners.
+// A placed shape needs the world's collision tolerance to compute its bounds. Both object IDs
+// determine pair order. The world takes a reference after overlap callbacks and before insertion listeners run.
 // @retail 0x30e4b0
 void *c_contact_query_world::add(void *volume)
 {

@@ -5,8 +5,8 @@
 #include "effects.h"
 #include "particle_effects.h"
 
-// Starts the particle's death effect if its tag has one, clears its link to the next particle and lowers the
-// emitter's count. The caller unlinks and releases the particle.
+// Checks the particle's death effect, clears its next link and lowers the emitter's count. A shared tag
+// interface can select the parent's effect instead. The caller unlinks and releases the particle.
 // @retail 0x248340
 void particle_on_death(s_particle_system_datum *system, s_particle_datum *particle, s_particle_emitter_datum *emitter)
 {

@@ -55,7 +55,7 @@ public:
 
 // The root uses one coordinate unit per 65536 fixed-point units for the endpoints and axis-aligned
 // half extents. The three-axis reach uses the input half extents before this conversion.
-// The optional second collector receives the closest points at the start of the path.
+// The optional second collector receives starting contacts whose separation is below the query tolerance.
 // @retail 0x3028c0
 void c_havok_grid_sweep_walker::havok_grid_sweep_box(s_havok_grid_sweep_input const *input_, long hit_collector, long initial_contact_collector)
 {

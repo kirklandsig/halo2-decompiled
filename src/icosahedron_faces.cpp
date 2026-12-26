@@ -56,7 +56,7 @@ long g_icosahedron_octant_faces_table[k_icosahedron_octant_count][k_icosahedron_
 };
 
 /* Returns the face index and stores the cosine of the angle to its normal.
-   On an edge or corner, the first face in the octant's list wins a tie. */
+   On an edge or corner, the first of the tied faces in the octant's list wins. */
 // @retail 0x2bb130
 long icosahedron_nearest_face(vector3f const *direction, real *cosine)
 {

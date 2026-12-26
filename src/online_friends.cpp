@@ -84,7 +84,7 @@ done:
 	return task_index;
 }
 
-// A separate task watches each signed-in controller's friends list.
+// A separate task watches the selected controller's friends list.
 // @retail 0x8cce0
 long online_friends_enumerate(DWORD controller_index)
 {
@@ -299,7 +299,7 @@ void online_friends_answer_game_invite(DWORD controller_index, const XONLINE_FRI
 }
 
 // This path also handles invitations from players outside the friends list.
-// Here the third answer blocks future invitations from the sender.
+// Here the third answer blocks future invitations from the sender. A successful start opens a wait screen.
 // @retail 0x8d0b0
 void online_game_invite_answer(DWORD controller_index, const XONLINE_FRIEND *invite, long answer)
 {

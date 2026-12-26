@@ -110,12 +110,13 @@ hkBool c_havok_collision_group_filter::havok_mask_filter_test_bodies(void const 
 		((s_havok_filter_key_view const *)body_b)->body_key);
 }
 
-// Whole shapes use the root filter. Individual parts use the key supplied by an ancestor.
+// Whole shapes use the root filter. Individual parts use the first ancestor collection's key,
+// or zero if there is no such collection.
 // @retail 0x2dfa20
 hkBool c_havok_collision_group_filter::havok_mask_filter_test_child(s_havok_shape_kind_flags const *const *kinds, s_havok_filtered_shape_chain const *chain, long other_body, c_havok_filtered_collection const *other, long index)
 {
 	long const other_key = other->key(index);
-	long shape_key;
+	long filter_key;
 	if (chain->part == NONE)
 	{
 		s_havok_filtered_shape_chain const *root = chain;
@@ -123,13 +124,13 @@ hkBool c_havok_collision_group_filter::havok_mask_filter_test_child(s_havok_shap
 		{
 			root = root->parent;
 		}
-		shape_key = root->collision_filter;
+		filter_key = root->collision_filter;
 	}
 	else
 	{
-		shape_key = havok_mask_filter_part_key(kinds, chain);
+		filter_key = havok_mask_filter_part_key(kinds, chain);
 	}
-	return test(shape_key, other_key);
+	return test(filter_key, other_key);
 }
 
 // A ray tested against a body uses its world key.

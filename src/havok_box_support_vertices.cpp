@@ -44,7 +44,7 @@ void c_box_shape::get_bounds(void const *transform, float tolerance, s_havok_con
 }
 
 // Gives the corner farthest along the direction. The fourth component holds the bits of 0.5
-// with the three-bit corner tag in the lowest bits.
+// with the three-bit corner tag in the lowest bits. direction and out must be separate.
 // The initial store to out matches the original's code.
 // @retail 0x2fe450
 void c_box_shape::get_support(const __m128 *direction, __m128 *out) const

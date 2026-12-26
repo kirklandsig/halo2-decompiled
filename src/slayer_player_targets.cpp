@@ -51,7 +51,7 @@ void c_kill_scoring_engine::on_player_joined(long player_index)
 }
 
 // recipient_player_index selects the player who just became ready. In a distributed game the host also sends
-// the announcement to the clients for dispatch.
+// the announcement to the clients for dispatch. Distributed clients do nothing here.
 // @retail 0x2bbfa0
 void c_kill_scoring_engine::on_player_ready(long player_index)
 {

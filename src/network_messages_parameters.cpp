@@ -467,7 +467,7 @@ bool __stdcall message_parameters_update_decode(s_bitstream *stream, long size, 
 	message->has_voice_relay_update = stream_read_bit(stream);
 	if (message->has_voice_relay_update)
 		message->voice_relay_member_index = bitstream_read_number(stream, k_session_count_bits) - 1;
-	// The settings are read. Check that each one that came is a value the game knows.
+	// The settings are read. Check the update version and the ranges of the settings below.
 	valid = valid && !stream_overflowed(stream) &&
 		(message->baseline_update_count == NONE || message->baseline_update_count < message->update_count);
 	if (message->has_mode_update)
@@ -681,7 +681,7 @@ bool __stdcall message_parameters_request_decode(s_bitstream *stream, long size,
 		}
 	}
 
-	// The request is read. Check that each setting that came is a value the game knows.
+	// The request is read. Check the ranges of the settings below.
 	bool result = valid && !stream_overflowed(stream);
 	if (message->change_mode)
 		result = result && message->mode > 0 && message->mode < k_network_session_mode_count;

@@ -42,7 +42,7 @@ struct s_havok_weld_surface
 };
 
 // Culling swaps whole candidates using vector copies. The convex welder groups the first
-// five vectors as a contact and reads the agent and child geometry as pointers.
+// four vectors and two floats as a contact and reads the agent and child geometry as pointers.
 struct s_havok_weld_candidate
 {
 	s_havok_weld_vector local_normal;

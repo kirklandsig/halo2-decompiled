@@ -78,7 +78,7 @@ static inline long sound_impulse_slot_find(long tag_index)
 	return NONE;
 }
 
-// Prefer the same tag over the first free or expired slot. Return NONE if all slots are busy.
+// Reuse the same tag's slot, fading its old sound. Otherwise take the first free or expired slot, or NONE.
 // @retail 0x189ee0
 long sound_impulse_slot_acquire(long tag_index)
 {
@@ -441,7 +441,7 @@ void looping_sound_stop_tag_quickly(long tag_index)
 	looping_sounds_stop_tag(tag_index, _looping_sound_stop_fast_fade);
 }
 
-// Use the duration of the whole tag, in milliseconds, and return script frames remaining.
+// Use the duration of the whole tag, in milliseconds, and return script frames remaining. Requires a valid tag.
 // @retail 0x18a1c0
 long sound_impulse_tag_time_left(long tag_index)
 {
@@ -488,7 +488,7 @@ void __stdcall looping_sound_start_by_tag(long tag_index, long object_index, rea
 			looping_sound_set_active_instance(tag_index, datum_index);
 			if (detached && g_cutscene_globals && g_cutscene_globals->is_playing)
 			{
-				// The load callback checks this mark when deciding whether to keep cinematic music.
+				// The load callback discards marked loops unless it keeps cinematic music.
 				looping_sound_get(datum_index)->flags |= (long)k_looping_sound_detached_in_cutscene_flag;
 			}
 		}

@@ -37,6 +37,7 @@ long g_texture_cache_wait_frame_count;
 
 // The tick loop checks this before each tick. Pending game requests and frames reserved
 // for loading textures or geometry stop the remaining ticks for this frame.
+// A pending core load alone does not stop ticks.
 // @retail 0x12be90
 bool main_has_pending_request(void)
 {
@@ -70,7 +71,8 @@ void main_perform_level_restart(void)
 	}
 }
 
-/* A required map check rejects the revert if the next map is missing, queued or still copying.
+/* A required map check rejects the revert if the next map is uncached, queued or still copying.
+   No next map or a failed copy passes the check.
    An accepted request preserves revert sounds and clears the request to keep cinematic music.
    main_loop_run_frame ignores the return value and acts on revert_pending instead. */
 // @retail 0x12bad0
@@ -118,7 +120,8 @@ void main_request_map_unload(void)
 	}
 }
 
-// Before another program starts, the game cancels any active map copy and waits for storage to go idle.
+// Before another program starts, the game marks the active map copy for cleanup
+// and waits only for saved game storage to go idle.
 // @retail 0x12bf40
 void main_finish_background_work(void)
 {
@@ -137,7 +140,7 @@ struct s_hud_globals_save_view
 };
 
 // In a campaign, the save sound and the message for every local player precede the
-// checkpoint write. The next pass writes it if the game is still running.
+// checkpoint write. A map change or player revert can cancel the pending save.
 // @retail 0x12b790
 void main_request_checkpoint_save(void)
 {

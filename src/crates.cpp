@@ -114,7 +114,8 @@ bool __stdcall crate_create(long object_index, s_object_placement_data const *pl
 	return result;
 }
 
-// Run the phantom force update when enabled and record the current game tick while the crate is moving.
+// Run the phantom force update for phantoms or replacement bodies and record the current game tick
+// while the crate is not at rest.
 // Either condition keeps the crate awake for another tick.
 // @retail 0x11bce0
 bool __stdcall crate_update(long object_index)

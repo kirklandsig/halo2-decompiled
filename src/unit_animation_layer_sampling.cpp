@@ -86,8 +86,8 @@ struct s_animation_node_mark_view : s_animation_data
 	}
 };
 
-// Adds each weighted channel to the pose and marks the nodes it changes. The sound layer's weight
-// selects a point between the channel's two frames.
+// Adds each weighted channel to the pose and marks the clip's nodes even where the mask excludes them.
+// The sound layer's weight selects a point between the channel's two frames.
 // @retail 0x10ec00
 void unit_animation_channel_blend_sample(long object_index, s_animation_state *state, long render_model, dword const *node_mask,
 	long node_count, real_quaternion_transform *transforms, byte *affected_nodes)
@@ -148,7 +148,7 @@ void unit_animation_periodic_layer_sample(long object_index, s_animation_state *
 			clip.unit_animation_merge_node_flags(affected_nodes);
 		}
 
-		// Each retained sound curve selects a frame and scales its contribution to the pose.
+		// Each retained sound curve selects a frame. Negative weights leave the pose unchanged.
 		animation_id = control->periodic_layer.periodic_animation;
 		if (animation_id.index != NONE && state->channel_play(&channel, animation_id, 0))
 		{

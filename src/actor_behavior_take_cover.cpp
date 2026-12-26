@@ -487,7 +487,7 @@ void __stdcall actor_behavior_cover_face_and_take(long actor_index, s_slot *slot
 	}
 }
 
-// Being hit recently always exposes the actor. At lower levels, a perched unit is exposed
+// A recent hit from a tracked enemy exposes the actor. At lower levels, a perched unit is exposed
 // if the target is less than two units away. Other units are exposed if the target is visible.
 // @retail 0x1acd30
 bool actor_cover_is_exposed(long actor_index, s_prop_node_view *prop)
@@ -586,7 +586,7 @@ bool __stdcall actor_behavior_vehicle_reposition_start(long actor_index, s_slot 
 // Returns to combat on arrival or once the target stays beyond the preferred range
 // longer than allowed. Losing the vehicle, the target or the vehicle settings ends repositioning.
 // @retail 0x1ad5b0
-short __stdcall actor_behavior_vehicle_reposition_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_vehicle_reposition_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_none;
@@ -794,7 +794,8 @@ struct s_cover_pathfinding_view
 
 CHECK_OFFSET(s_cover_pathfinding_view, pathfinding_count, 0xc4);
 CHECK_OFFSET(s_cover_pathfinding_view, pathfinding, 0xc8);
-// Collects up to 32 markers and their types from the nearest eligible object in a four-unit search.
+// Collects up to 32 markers and their types from the nearest eligible object among the first 20 found
+// in a four-unit search.
 // An upright marker facing away from target_position lets the actor attach to the cover record.
 // That counts as success even if no marker projects onto a path. Failure clears the cover owner.
 // @retail 0x1ac610
@@ -927,7 +928,7 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 }
 
 // Sets out for the cover pose that goes with a firing position. If the position has none, the actor claims
-// the position and will face back along the last stretch of its path. Fails when there is a pose but no path
+// the position and saves a facing back along the last stretch of its path. Fails when there is a pose but no path
 // to it.
 // @retail 0x1ac9e0
 bool actor_move_to_cover_position(long actor_index, s_reference reference, s_firing_position_candidate_view const *candidate,

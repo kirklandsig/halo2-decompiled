@@ -25,6 +25,7 @@ screen_load_proc c_progress_screen::get_load_proc()
 }
 
 // The progress screen passes the same context to the poll and optional cleanup callbacks.
+// It ignores the poll's error and never displays string_handle.
 // @retail 0x2acab4
 void __stdcall progress_screen_show(long window_slot, long user_flags, long string_handle,
 	progress_screen_poll progress, progress_screen_cleanup cleanup, void *context)

@@ -80,6 +80,7 @@ void __stdcall message_join_request_encode(s_bitstream *stream, long size, s_net
 
 // Without a common group the ID becomes zero. A request that did not come from a search leaves it untouched.
 // The decoder checks for overflow and a negative player count after reading the request.
+// It does not check that the players fit in the arrays.
 // @retail 0x000acfa0
 bool __stdcall message_join_request_decode(s_bitstream *stream, long size, s_network_message_join_request *message)
 {

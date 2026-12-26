@@ -131,7 +131,7 @@ long zlib_inflate_stream_run(s_inflate_stream *stream, long flush)
 			if (result != _zlib_stream_end)
 				return result;
 			result = flush;
-			// Reset saves the output checksum before clearing the decoder for another block.
+			// Reset saves the output checksum, if enabled, before clearing the decoder for another stream.
 			zlib_block_decoder_reset(stream->state->blocks, stream, &stream->state->sub.check.computed);
 			if (stream->state->raw)
 			{

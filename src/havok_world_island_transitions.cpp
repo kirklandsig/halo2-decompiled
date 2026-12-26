@@ -153,8 +153,8 @@ public:
 	void havok_world_flush_constraint_removals();
 };
 
-// The world processes entity removals first. If the first body has already left its island,
-// the queue only needs to release its reference to the constraint.
+// The world processes entity removals first. It must be unlocked or removals keep rejoining the queue.
+// If the first body has left its island, the queue only releases its reference to the constraint.
 // @retail 0x30cda0
 void c_havok_world_constraint_removal_view::havok_world_flush_constraint_removals()
 {

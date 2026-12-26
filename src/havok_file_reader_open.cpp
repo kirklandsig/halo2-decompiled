@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
 // The physics stream factory opens files with support for marking and restoring the read position.
 // The file reader supports marks directly. The factory adds a 4 KB buffer if a reader lacks them.
+// A failed open still returns a reader. Check its status.
 #include "havok_stdio_reader.h"
 #include "havok_buffered_reader.h"
 #include "havok_stream_services.h"

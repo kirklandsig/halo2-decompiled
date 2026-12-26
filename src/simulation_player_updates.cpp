@@ -213,7 +213,7 @@ void simulation_player_collection_apply_update(s_simulation_player_collection *c
 	}
 }
 
-/* Makes the update that swaps two slots, which may be empty, and carries it out on the collection. */
+/* Makes and applies a swap of two possibly empty slots. Machine, controls and settings stay with each slot. */
 // @retail 0x84e90
 void simulation_player_collection_swap(s_simulation_player_collection *collection, long player_index,
 	s_simulation_player_update *update, long other_index)

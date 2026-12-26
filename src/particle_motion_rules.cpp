@@ -152,13 +152,13 @@ enum
 
 	_flocking_property_spacing = 0,  /* the distance to the nearest particle that it aims at */
 	_flocking_property_spacing_strength = 1,
-	_flocking_property_attraction_radius = 2,  /* the pull equals the given strength here and keeps growing beyond it */
+	_flocking_property_attraction_radius = 2,  /* the pull is about the given strength here and keeps growing beyond it */
 	_flocking_property_attraction_strength = 3,
 	_flocking_property_alignment_strength = 4,  /* how much it turns to the heading of the nearest particle */
 	_flocking_property_look_ahead_distance = 5,
 	_flocking_property_minimum_speed = 6,
 	_flocking_property_maximum_speed = 7,
-	_flocking_property_maximum_change = 8,  /* of the velocity in a step */
+	_flocking_property_maximum_change = 8,  /* of the velocity before blending and limiting the speed */
 
 	_wind_property_strength = 0,
 	_wind_property_time_offset = 1,  /* steps */
@@ -674,7 +674,7 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
 					particle->velocity.j = tangent.j * keep - perpendicular.j * values[_collision_property_bounce];
 					particle->velocity.k = tangent.k * keep - perpendicular.k * values[_collision_property_bounce];
 					particle->rotation_rate *= keep;
-					// The effect, once for each time that it lands. A system that is only seen on first person weapons has none.
+					// The effect, once until a sweep misses. A system that is only seen on first person weapons has none.
 					if (!(particle->flags & k_particle_touches_surface_flag))
 					{
 						if (system->particle_system_lookup_source_block()->location_mode != _effect_location_first_person &&

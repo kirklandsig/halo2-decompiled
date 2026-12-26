@@ -272,7 +272,7 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
 				result = actor_has_high_base_strength(unit->actor_index);
 			break;
 
-		// No other driver or gunner may occupy any of the joined vehicles.
+		// No other driver or gunner may occupy the first 64 seats listed for the joined vehicles.
 		case _dialogue_only_driver_or_gunner:
 			if (unit)
 			{

@@ -73,7 +73,7 @@ void __stdcall text_measure_add_glyph(long iterator, long font, long character, 
 }
 
 // ink_bounds encloses the visible glyphs. If none show, its left and top stay at SHRT_MAX and its
-// right and bottom at SHRT_MIN. line_bounds is the one-pixel-wide cursor at the end of the text.
+// right and bottom at SHRT_MIN. line_bounds is the one-pixel-wide cursor at the final pen position.
 // @retail 0x13ea60
 void text_measure_characters(short_rectangle2d const *bounds, short_rectangle2d *ink_bounds,
 	short_rectangle2d *line_bounds, dword const *text, real scale)
@@ -100,7 +100,7 @@ void text_measure_characters(short_rectangle2d const *bounds, short_rectangle2d 
 // For colors in the usual range, cap the darkest RGB channel and scale the others with it.
 #define k_maximum_text_brightness 0.68f
 
-// Sets the text color, darkened if all its channels are brighter than text may be.
+// Sets the text color, darkened if all three RGB channels are brighter than text may be.
 // @retail 0x13ec70
 void text_set_color(color4f const *color)
 {
@@ -261,8 +261,8 @@ static __forceinline dword alpha_rgb_to_pixel32(real alpha, real const *rgb)
 	return pixel;
 }
 
-// Starts a walk over decoded characters. The shadow is never more opaque than the text. Returns false if the
-// font is not loaded.
+// Starts a walk over decoded characters. The shadow is never more opaque than the text. Returns false if
+// font_get returns no header. A failed font load can still supply one.
 // @retail 0x13f470
 bool text_iterator_initialize(s_text_iterator *iterator, long font, short justification, dword const *string,
 	short style, color4f const *color, bool const *shadow, color4f const *shadow_color)
@@ -356,8 +356,8 @@ void text_iterator_next(s_text_iterator *iterator)
 	iterator->token = token;
 }
 
-// Requests missing glyphs and returns false if any character still needs its header or pixels. If the font itself
-// is unavailable, the loop never runs and the result stays true.
+// Requests missing glyphs and returns false if any character still needs its header or pixels. If font_get
+// returns no header, the loop never runs and the result stays true.
 // @retail 0x13eeb0
 bool text_characters_are_ready(dword const *string, long font)
 {
@@ -431,7 +431,7 @@ static __forceinline void unicode_string_to_characters(long maximum_count, word 
 	}
 }
 
-// Decodes the string and checks its characters with text_characters_are_ready.
+// Checks up to 2047 decoded characters. Returns true if font_get returns no header.
 // @retail 0x13ee20
 bool text_string_is_ready(word const *string, long font)
 {
@@ -592,8 +592,8 @@ enum
 	k_pixel_color_mask = 0xffffff
 };
 
-// Places the characters of a line from the index first up to last, clips them to the bounds and the clip
-// rectangle, and calls back for each that is still visible. position moves on to the end of the line.
+// Places the characters of a line from the index first up to last, clips their unscaled images to the bounds
+// and the clip rectangle, and calls back for each that remains. An empty intersection leaves position unchanged.
 // @retail 0x13f700
 void text_layout_line_characters(box2f const *bounds, box2f const *clip, short first,
 	text_glyph_callback callback, point2f *position, dword color, dword shadow,
@@ -789,7 +789,7 @@ void __stdcall text_layout_lines(text_glyph_callback callback, short_rectangle2d
 		}
 		iterator.index = (short)measured.resume_index;
 
-		// Tabs return to the top of the row. A newline skips the tallest column.
+		// Tabs with a stop left return to the top of the row. A newline skips the tallest column.
 		switch (iterator.token)
 		{
 		case _text_token_character:
@@ -825,7 +825,7 @@ done:
 	}
 }
 
-// Decodes the string and measures it with text_measure_characters.
+// Decodes the string and measures up to 2047 characters with text_measure_characters.
 // @retail 0x13e9c0
 void text_measure_string(word const *text, short_rectangle2d const *bounds, short_rectangle2d *ink_bounds,
 	short_rectangle2d *line_bounds, real scale)

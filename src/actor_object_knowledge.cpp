@@ -112,7 +112,7 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 			}
 			else if (state->sample_ticks < g_game_time_globals->game_time)
 			{
-				// Without a report, sample the object at most once this tick.
+				// Without a report, sample the object if the observation predates this tick.
 				s_prop_motion_sample motion;
 				s_actor_perception_origin sample;
 				prop_sample_object_motion(prop_ref->object_index, &motion);

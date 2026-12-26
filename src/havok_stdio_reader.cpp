@@ -11,6 +11,7 @@ c_havok_stdio_reader::c_havok_stdio_reader(const char *name)
 }
 
 // The mark has no read limit. Saving it returns zero on success and one on failure.
+// A failed save replaces the previous mark with -1.
 // @retail 0x2d78c0
 long c_havok_stdio_reader::set_mark(long limit)
 {

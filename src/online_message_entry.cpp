@@ -212,7 +212,7 @@ long online_message_get_details_tag(long property)
 	}
 }
 
-// An active draft has no service handle until it is ready to send.
+// A new draft has no service handle until the message is created.
 // @retail 0x8eeb0
 void online_message_block_initialize(s_online_message_block *block)
 {

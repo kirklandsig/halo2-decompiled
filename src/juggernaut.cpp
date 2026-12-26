@@ -163,8 +163,8 @@ void juggernaut_set(long player_index, bool juggernaut)
 	juggernaut_update_teams();
 }
 
-// Exclude current juggernauts and the specified player. Players whose machines are still
-// getting ready can be chosen without a unit, even if queued to respawn or out of lives.
+// Choose and appoint a juggernaut, excluding current juggernauts and the specified player.
+// Players whose machines are still getting ready can be chosen without a unit, even if queued to respawn or out of lives.
 // @retail 0x192a30
 void juggernaut_choose_random(long excluded_player_index)
 {
@@ -409,7 +409,7 @@ void c_juggernaut_engine::on_player_kill(long killer, long victim, bool, long)
 			event.effect_player_index = victim;
 			game_engine_event_send(&event);
 			juggernaut_set(victim, false);
-			// With no killer, update() draws a replacement on the next tick if the mask is empty.
+			// With no killer, the next update() tries to draw a replacement if the mask is empty.
 			if (killer != NONE)
 			{
 				juggernaut_set(killer, true);
@@ -511,7 +511,7 @@ void c_juggernaut_engine::build_mode_update(dword *flags, long, long update_addr
 	*flags = changed;
 }
 
-// The host sends only the player mask. The client rebuilds the team mask when the player mask changes.
+// The host sends shared settings and the player mask. The client rebuilds the team mask when the player mask changes.
 // @retail 0x192900
 bool c_juggernaut_engine::apply_mode_update(dword flags, long, long update_address)
 {

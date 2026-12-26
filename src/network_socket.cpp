@@ -121,6 +121,7 @@ bool transport_endpoint_set_option(s_transport_endpoint *endpoint, short option,
 }
 
 // The packet link uses this to bind each socket to a local port before sending or receiving packets.
+// A failed bind leaves the socket open.
 // @retail 0xb4ed0
 bool transport_endpoint_open_at_local_address(s_transport_endpoint *endpoint, s_network_address_and_port const *address)
 {
@@ -161,6 +162,7 @@ void transport_endpoint_close(s_transport_endpoint *endpoint)
 }
 
 // An unsupported address length leaves the socket address untouched and sets its length to zero.
+// IPv6 leaves the scope and the ipv4_address field untouched.
 // @retail 0xb5470
 bool transport_address_to_socket_address(
 	s_network_address_and_port const *address, long *sockaddr_length, s_socket_address *socket_address)
@@ -269,8 +271,8 @@ bool socket_address_to_transport_address(
 	return result;
 }
 
-// A packet read supplies the sender's address and returns the byte count.
-// Without a waiting packet it returns _transport_result_would_block.
+// A packet read returns the byte count and clears the sender's address if its length is unknown.
+// A stopped transport returns _transport_result_error. A nonblocking read with no packet returns _transport_result_would_block.
 // @retail 0xb5060
 short transport_endpoint_receive_from(
 	s_transport_endpoint *endpoint, void *buffer, short length, s_network_address_and_port *address)
@@ -338,6 +340,7 @@ long g_transport_connect_option_value;
 
 // A nonblocking connection can still be pending when this returns true.
 // The caller polls transport_endpoint_test_connection to check for completion.
+// A failed connection attempt can leave the socket open.
 // @retail 0xb51b0
 bool transport_endpoint_begin_connection(s_transport_endpoint *endpoint, s_network_address_and_port const *address)
 {

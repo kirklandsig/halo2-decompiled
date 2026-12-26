@@ -80,7 +80,7 @@ void __stdcall particle_on_sprite_draw(s_particle_datum *particle, s_particle_in
 	tint.alpha = particle_evaluate_scalar_property(&definition->alpha, inputs->values) * color->alpha;
 	if (definition->flags & k_particle_color_mask)
 	{
-		// The color is doubled, so that a middle grey changes nothing.
+		// The color is doubled, so that a middle gray changes almost nothing.
 		color3f particle_color;
 		unpack_color3f(particle->color, &particle_color);
 		tint.red = particle_color.red * tint.red * 2.0f;

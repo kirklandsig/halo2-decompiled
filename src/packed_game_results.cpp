@@ -759,7 +759,7 @@ CHECK_OFFSET(s_grs_source, events, offsetof(s_game_results, samples) - offsetof(
 CHECK_OFFSET(s_grs_source, machines, offsetof(s_game_results, addresses) - offsetof(s_game_results, valid));
 CHECK_SIZE(s_packed_grs, k_packed_grs_size);
 
-// Unwritten bytes, including spare statistic slots, retain the fill pattern.
+// Spare player and team statistic slots retain the fill pattern. Damage category copies overwrite some spare slots.
 // @retail 0x1c59a0
 void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 {

@@ -77,8 +77,9 @@ long sound_random_range(short lower, short upper)
 
 /* Requires exactly one pitch range, otherwise both indices are NONE. A single permutation always
    wins and leaves the history untouched. With several choices and no separate history the pick is
-   uniform. Otherwise all draws, including rejected ones, update the used mask.
-   all_used reports whether any pick filled the mask or there was only one choice. */
+   uniform. Otherwise each unused pick counts as used, even if rejected.
+   all_used reports whether any pick filled the mask or there was only one choice.
+   With separate history and 32 choices, every pick sets it. */
 // @retail 0x20b140
 void sound_choose_permutation(long definition_index, s_sound_permutation_choice *reference, bool *all_used)
 {
@@ -130,7 +131,7 @@ void sound_choose_permutation(long definition_index, s_sound_permutation_choice 
 				reference->permutation_index = (char)sound_choose_unused_permutation(definition, 0,
 					&used_mask, (short)previous, &g_random_seeds->seed, all_used, mirror_skip_chance);
 
-				// Remember the choice and every permutation tried along the way.
+				// Remember the choice and the used bits left after any resets.
 				for (i = 0; i < previous_bits; i++)
 				{
 					BIT_VECTOR_SET(g_sound_permutation_history, bit_index + count + i, reference->permutation_index & (1 << i));

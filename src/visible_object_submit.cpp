@@ -31,7 +31,8 @@ PRIVATE __forceinline real visible_object_get_distance(point3f const *first_poin
 
 // The two pragmas around the function match the original's code.
 #pragma inline_depth(0)
-// Walks the object list. If a light pass selects first-person models, revisit the same entry for the
+// Moves models with light transfer to the front of the object list. If a light pass selects first-person models,
+// revisit the same entry for the
 // ordinary model's shadow. The first-person models themselves cast no shadow.
 // @retail 0x133720
 void visibility_submit_objects(s_bit_vector_pool *query, bool includes_children)
@@ -57,7 +58,7 @@ void visibility_submit_objects(s_bit_vector_pool *query, bool includes_children)
 
 // Prepares one object of the query and submits it with what is attached to it. Returns whether it was prepared
 // with first-person models, even if none are submitted. Lights and shadows skip a camouflaged object.
-// group_counter counts the depth groups in use.
+// group_counter counts the depth groups allocated for overlays.
 // @retail 0x133790
 bool visibility_submit_object(s_bit_vector_pool *query, short list_index, bool only_casts_shadow,
 	long *group_counter, long group_index, bool includes_children)

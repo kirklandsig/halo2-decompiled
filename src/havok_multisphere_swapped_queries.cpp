@@ -21,8 +21,8 @@ void __cdecl havok_multisphere_query_closest_points_swapped(s_havok_child_query_
 	havok_multisphere_query_closest_points(multisphere_body, other_body, input, &flipped);
 }
 
-// The multisphere moves along the opposite path from its starting position. Both the hit collector
-// and the optional collector for initial contacts use the original path to restore the caller's frame.
+// The multisphere moves along the opposite path. The hit collector adds the original displacement
+// times the hit fraction. The optional collector for initial contacts uses signed separation instead.
 // @retail 0x2e8940
 void __cdecl havok_multisphere_query_linear_cast_swapped(s_havok_child_query_body const *other_body, s_havok_child_query_body const *multisphere_body, s_havok_linear_cast_query const *input, c_havok_collision_point_collector *collector, c_havok_collision_point_collector *start_collector)
 {

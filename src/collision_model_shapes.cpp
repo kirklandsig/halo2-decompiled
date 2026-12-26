@@ -7,7 +7,7 @@
 #include "level_collision_shape.h"
 
 #define k_bsp_shape_storage_size 0x70
-// Builds the shapes of every BSP in every region and permutation of a collision model.
+// Builds shapes for each BSP tree with surfaces in every region and permutation of a collision model.
 // @retail 0x2122b0
 void collision_model_construct_shapes(long tag_index)
 {

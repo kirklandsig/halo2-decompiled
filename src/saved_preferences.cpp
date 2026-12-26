@@ -30,7 +30,7 @@ extern HANDLE g_content_signature_handle;
 
 enum
 {
-	k_preferences_write_priority = 2,       /* nobody waits for it */
+	k_preferences_write_priority = 2,       /* a flush waits for it */
 	k_last_playlist_index = 15
 };
 

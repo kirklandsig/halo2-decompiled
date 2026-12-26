@@ -1,6 +1,6 @@
 // @flags /O1 /Ob1 /Oi /arch:SSE /Gr
 /* The wait screen that is shown while an online task runs, and the lists behind the online menus: the user's
-   friends, and the members of the user's clan together with the players who sent the user a clan invitation.
+   friends, and the members of the user's clan together with the players who sent or received a clan invitation.
    Online tasks fill the lists and keep the presence of everyone on them up to date. */
 
 #include "transport_and_player_cache.h"
@@ -63,7 +63,7 @@ enum
    from the sent game invitation (bit 8) up. */
 #define k_clan_presence_flags 0xffffff20
 
-/* An entry of the clan members list: a member of the user's clan, or a player who sent the user a clan
+/* An entry of the clan members list: a member of the user's clan, or a player who sent or received a clan
    invitation. rank is an e_clan_rank, service_flags the flags of the online service. */
 struct s_friend_player : s_friend
 {
@@ -130,7 +130,7 @@ void clan_identity_cache_clear();
 
 /* ---- the wait screen ---- */
 
-// Closes the screen's task and keeps the result it ended with for the error dialog.
+// Continues the screen's task once more, keeps that result for the error dialog and closes the task.
 // @retail 0x1a2f70
 void online_task_screen_dispose_task(c_online_task_screen *screen)
 {
@@ -189,7 +189,8 @@ void __stdcall online_task_screen_end_with_error(c_online_task_screen *screen)
 	online_task_screen_end(screen, true);
 }
 
-// Closes the wait screen after joining, making or leaving a clan, and forgets the user's old clan details.
+// Closes the wait screen after joining, making or leaving a clan, and refreshes the user's clan details
+// even if the task fails.
 // @retail 0x1a2cb7
 void __stdcall online_task_screen_end_clan_change(c_online_task_screen *screen)
 {
@@ -294,7 +295,7 @@ c_online_task_screen::c_online_task_screen(long channel, long window_slot, word 
 
 // @retail 0x1a2e63 deleting c_online_task_screen
 
-// Closes the task. If it was still changing the users that are signed in, the controller's slot counts a sign-in that
+// Closes the task. If still logged on with a change of users pending, the controller's slot counts a sign-in that
 // was pending as failed, and a sign-out as done.
 // @retail 0x1a2e7f
 c_online_task_screen::~c_online_task_screen()
@@ -731,7 +732,8 @@ void clan_rank_get_name(long rank, word *buffer)
 	ui_definition_get_string(string_handle, buffer);
 }
 
-/* Turns an entry of the friends or the clan members list back into a friend of the online service. */
+/* Turns an entry of the friends or the clan members list back into a friend of the online service.
+   A received clan invitation counts as a received friend request. */
 // @retail 0x1a3555
 void friend_get_online_friend(s_friend const *player, XONLINE_FRIEND *result)
 {
@@ -1176,7 +1178,7 @@ void friends_lists_create(long controller_index)
 	}
 	g_online_player_data.start_time = g_window_manager_time_ms;
 
-	/* the online player who was met last */
+	/* the most recent nonlocal online player with a name who is not a guest */
 	iterator = g_recent_players_file.newest_met_index;
 	while (player_configuration_cache_next_recent_player(&player, &iterator))
 	{
@@ -1471,7 +1473,8 @@ void clan_members_update()
 
 /* For a user on both lists, combine the friend's flags with k_clan_presence_flags from the clan entry,
    and copy the friend's session, title and state data to the clan entry. Each list keeps its own display name.
-   For a user on just one list, a pending request or invitation hides the online, voice, playing and joinable flags. */
+   For a user on just one list, a pending friend request or clan invitation hides the online, voice, playing and
+   joinable flags when the user's presence is found. */
 // @retail 0x1a3dfe
 void friends_lists_update_presence()
 {

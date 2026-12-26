@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* The session manager sets up and releases two online listings. The first advertises the
-   match during matchmaking and the second advertises the party in the session browser. */
+/* The session manager sets up two online listings and closes their creation and update tasks.
+   The first advertises the match during matchmaking and the second advertises the party in the session browser. */
 
 #include "session_listings.h"
 #include "online_tasks.h"

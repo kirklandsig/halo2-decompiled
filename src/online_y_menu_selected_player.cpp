@@ -210,7 +210,7 @@ void c_y_menu_player_selected_screen::update_selection()
 	}
 }
 
-// The function that opens this screen again for the same kind of player.
+// The function that opens this screen again for the same kind of player, possibly showing a message first.
 // @retail 0x2b7234
 screen_load_proc c_y_menu_player_selected_screen::get_load_proc()
 {
@@ -275,8 +275,8 @@ c_ui_screen *y_menu_player_load_mode(s_screen_parameters *parameters, long mode)
 	return screen;
 }
 
-/* Creates the screen in a mode, unless the selected player has sent the user a message of the mode's kind:
-   then the screen that shows the message opens instead. */
+/* Creates the screen unless a message from the selected player qualifies for this mode.
+   Recent players and postgame require a game invitation. A qualifying message opens the message screen instead. */
 // @retail 0x2b70a3
 c_ui_screen *y_menu_load_with_messages(s_screen_parameters *parameters, long mode)
 {
@@ -745,7 +745,7 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
 	s_friend_text message, format;
 	unsigned row = 0;
 	dword flags = online_friend_get_flags(friend_);
-	bool local = network_session_interface_has_user(&friend_->xuid);
+	bool in_active_session = network_session_interface_has_user(&friend_->xuid);
 	bool active;
 	long player;
 	if (network_session_manager_has_active_party() && session_party_has_xuid(&friend_->xuid))
@@ -782,7 +782,7 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
 		text[0]->is_visible = true;
 		text[0]->widget_text_set_from_screen(_player_text_in_your_party);
 	}
-	else if (local)
+	else if (in_active_session)
 	{
 		text[0]->is_visible = true;
 		text[0]->widget_text_set_from_screen(_player_text_in_your_session);
@@ -820,8 +820,8 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
 				first_player_index = (first_player_index + 1) % count;
 			}
 
-			/* What goes on in the session. It shows open slots when this player could join: in a public session,
-			   or a private one with an invitation from the friend. Otherwise it counts occupied slots. */
+			/* What goes on in the session. Public games and private games with an invitation from the friend
+			   show open slots. Matchmaking and matches always count occupied slots. */
 			if (state == _session_manager_state_pre_game)
 			{
 				short total;
@@ -901,7 +901,7 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
 				show_friend_detail(text, row, message.text);
 			}
 
-			/* What is set up to be played, before the game starts. */
+			/* What is set up to be played, before and after the game. */
 			state = friend_game_details.state;
 			if (state != _session_manager_state_in_match && state != _session_manager_state_in_game &&
 				friend_game_details.lobby_mode)

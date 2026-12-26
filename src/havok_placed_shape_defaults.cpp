@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// A placed query volume starts at the origin with no rotation.
+// A placed query volume description starts at the origin with no rotation.
 #include "havok_world_object_descriptions.h"
 
 inline void __cdecl havok_query_rotation_set_identity(__m128 &first, __m128 &second, __m128 &third)

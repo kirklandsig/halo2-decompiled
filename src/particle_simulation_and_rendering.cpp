@@ -205,8 +205,7 @@ void __stdcall particle_system_on_material_draw(long tag_index, long context, lo
 	}
 }
 
-// Returns whether the system was last seen as part of the sky, where emitters and particles have the sky's
-// scale.
+// Returns whether the system uses the sky's scale. A child can inherit this from its parent.
 // @retail 0x173b90
 long particle_system_is_in_sky(s_particle_system_datum *particle_system)
 {
@@ -227,7 +226,8 @@ void particle_allocate_pools(void)
 		sizeof(s_particle_location_datum), 0, g_game_state_allocator);
 }
 
-// After a change of the loaded structure, finds the cluster of each system again from its first location.
+// After a change of the loaded structure, finds the cluster from the first location of each system still
+// in the old structure. Children inherit the new location.
 // @retail 0x173ee0
 void particle_systems_update_locations(void)
 {
@@ -281,6 +281,7 @@ void particle_systems_update_locations(void)
 }
 
 // Deletes a system with its particles and child systems and gives back its slot in the effect.
+// The caller unlinks the system first.
 // @retail 0x174180
 void __stdcall particle_system_destroy_tree(long particle_system_index)
 {
@@ -480,8 +481,8 @@ void __stdcall particle_evaluate_inputs(dword mask, s_particle_system_datum *sys
 	}
 }
 
-// Calls the callback for each particle at a location, with its position and velocity in the world, its scale
-// and its color. Particles that are kept in the space of their emitter are moved to the world first.
+// Calls the callback for each particle at a location, with its position and velocity in the world and the
+// emitter's scale and color. Particles kept in the space of their emitter are moved to the world first.
 // @retail 0x175610
 void particle_location_visit_particles(s_particle_input_cache *cache, s_particle_system_datum *system,
 	s_particle_location_datum *location, t_particle_draw_callback callback, void *context)
@@ -631,7 +632,7 @@ void __stdcall particle_system_emit_particle(s_particle_system_datum *system, po
 
 // Only systems defined by an effect take an event slot, but any system with an effect needs a free slot.
 // Creation returns NONE if no slot is available, the definition is disabled or has no emitters, the particle tag is
-// missing or unsupported, or the system pool is full.
+// missing or unsupported, or the system pool is full. Looking up the tag redirects the shared particle interface.
 // @retail 0x173fd0
 long particle_system_create(s_effect_particle_system_definition *definition, long effect_index, long source_tag_index,
 	short definition_index, long event_index)
@@ -723,8 +724,8 @@ s_effect_particle_system_definition *s_particle_system_datum::particle_system_lo
 }
 
 // Emits from the location that spawn points at, or from a new one, and moves spawn on to the next location.
-// spawn->step_seconds is the length of the step and spawn->elapsed_seconds the time before it, both in seconds. for_first_person
-// says that the matrix is relative to the first person view.
+// spawn->step_seconds is the length of the step and spawn->elapsed_seconds the time before it, both in seconds.
+// for_first_person marks a first person weapon location even when the matrix is in world space.
 // @retail 0x175270
 void particle_system_emit_at_transform(s_particle_system_datum *particle_system, s_particle_system_spawn *spawn,
 	transform4x3f const *matrix, bool for_first_person)
@@ -872,7 +873,7 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 			matrix.position = particle->position;
 			matrix.scale = 1.0f;
 
-			// Recover the age at the start of the step and emit at the particle's current position.
+			// Back up one step from the particle's current age and emit at its current position.
 			dword color = particle_system->color;
 			s_particle_system_spawn spawn;
 			spawn.elapsed_seconds = particle->normalized_age / particle->inverse_lifetime - dt;
@@ -948,12 +949,12 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
 				camera.up = g_render_view_storage.camera.up;
 			}
 
-			// Draw only locations that belong to this pass.
+			// Only locations that belong to this pass can queue a draw.
 			while (index != NONE)
 			{
 				request.location = DATUM(g_particle_location_pool, s_particle_location_datum, index);
-				bool uses_view_transform = request.location->uses_view_transform != 0;
-				if (view_pass == uses_view_transform)
+				bool first_person_location = request.location->uses_view_transform != 0;
+				if (view_pass == first_person_location)
 				{
 					// Camera-relative locations bypass the visibility tests.
 					bool draw = true;
@@ -1121,7 +1122,7 @@ struct s_particle_system_tag_flags
 	byte : 5;
 };
 
-// Tells whether an emitter makes no new particles while earlier ones are still alive.
+// Tells whether an emitter accrues new particles only while its particle list is empty.
 // @retail 0x173b80
 long particle_definition_emits_only_when_empty(s_effect_particle_system_definition *definition)
 {

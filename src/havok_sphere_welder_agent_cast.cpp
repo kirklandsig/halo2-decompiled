@@ -5,8 +5,8 @@
 #include "havok_wrapped_shape_queries.h"
 #include "havok_reversed_cast.h"
 
-// Reversing the cast direction preserves the relative motion. Both the hit collector and the optional
-// start collector use the original direction to convert results back.
+// Reversing the cast direction preserves the relative motion. The hit collector scales the original
+// displacement by the hit fraction. The optional start collector uses the signed gap instead.
 // @retail 0x2fb790
 void c_havok_tree_linear_cast::havok_reversed_sphere_welder_cast(
 	void const *wrapper_body, void const *sphere_body, void const *input, void *collector, void *start_collector)

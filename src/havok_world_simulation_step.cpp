@@ -45,6 +45,7 @@ public:
 
 // An entity may already have left its island by the time the world processes its removal.
 // Each queued request still owns a reference that the world must release.
+// Unlock the world first or removals keep requeuing themselves.
 // @retail 0x30fc30
 void hkWorld::havok_world_flush_entity_removals()
 {

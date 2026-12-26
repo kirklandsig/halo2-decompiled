@@ -36,7 +36,8 @@ struct s_message_peer_properties
 CHECK_SIZE(s_message_peer_properties, 0xd0);
 
 /* The host sends a full roster when base_version is NONE. Otherwise it sends only changes
-   since that version. A member can move to a new index without a change to its properties. */
+   since that version. A member can move to a new index without a change to its properties.
+   A count of 32 changes goes out as zero. */
 // @retail 0xadef0
 void __stdcall message_membership_update_encode(s_bitstream *stream, long size, s_membership_update *message)
 {
@@ -148,7 +149,7 @@ void __stdcall message_membership_update_encode(s_bitstream *stream, long size, 
 			bitstream_write_number(stream, player_change->voice_bits, k_long_bits);
 		}
 	}
-	/* A full roster or a change of leader includes the leader's member index. */
+	/* A full roster or a change in the leader's member index includes that index. */
 	stream_write_bit(stream, TEST_FIELD_BIT(message->has_leader_byte));
 	if (message->has_leader_byte)
 		stream_write_checked(stream, message->leader_index, k_session_index_bits);
@@ -208,7 +209,7 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 			if (member_change->has_property_update_byte)
 			{
 				member_change->has_valid_properties_byte = bitstream_read_flag(stream);
-				// The properties of the machine, of which only the changed groups come.
+				// All property groups for a new machine, otherwise only the changed groups.
 				member_change->properties.has_names = bitstream_read_flag(stream);
 				if (member_change->properties.has_names)
 				{
@@ -317,7 +318,7 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 		}
 	}
 
-	// The leader, if there is a new one.
+	// The leader's index, if the roster is full or the index changes.
 	bool has_leader = stream_read_bit(stream);
 	/* The original reads the pointer back from its stack here. */
 	message = *(s_membership_update *volatile *)&message;

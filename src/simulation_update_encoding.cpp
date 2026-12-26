@@ -99,9 +99,9 @@ bool player_action_copy_if_close(s_player_action *new_action, s_player_action *a
 	return result;
 }
 
-// Every update identifies the player by slot and key. Adding or reconfiguring a player carries
+// Every update carries a player slot and key. Adding or reconfiguring a player carries
 // its configuration, adding one still in the game also carries its machine, user slot and
-// gamepad, and a swap identifies both players.
+// gamepad, and a swap identifies both slots, with a zero key for an empty slot.
 // @retail 0x87930
 void simulation_player_update_encode(s_bitstream *stream, const s_simulation_player_update *update)
 {
@@ -128,7 +128,7 @@ void simulation_player_update_encode(s_bitstream *stream, const s_simulation_pla
 }
 
 // Reads a player update from a bit stream. Returns false if a value is out of range or a player would swap
-// slots with itself.
+// slots with itself. The caller must check for stream overflow.
 // @retail 0x87ac0
 bool simulation_player_update_decode(s_bitstream *stream, s_simulation_player_update *update)
 {
@@ -196,8 +196,8 @@ static __forceinline void player_action_clear_before_decode(s_player_action *act
 }
 #pragma inline_depth(8)
 
-// Reads a player action from a bit stream and returns whether it is valid. The aimed player is sent as an
-// index, and the salt comes from this machine's own player records.
+// Reads a player action and checks its values. The caller must check for stream overflow.
+// The aimed player is sent as an index, and the salt comes from this machine's own player records.
 // @retail 0x874c0
 byte player_action_decode(s_bitstream *stream, s_player_action *action)
 {

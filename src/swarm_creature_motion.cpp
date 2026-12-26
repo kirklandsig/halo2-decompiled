@@ -33,7 +33,7 @@ enum
 #define k_cs_action_move_direction 1
 #define k_cs_action_swarm_go_to 0x40
 
-// The ballistic solver writes the minimum speed back into speed. On failure, retry at that minimum
+// On failure the ballistic solver writes the minimum speed back into speed. Retry at that minimum
 // plus 0.01 if the minimum is positive and below maximum_speed. The retry can exceed the limit.
 // @retail 0x2900b0
 bool swarm_creature_solve_launch_velocity(long object_index, point3f const *target_position, real speed, real maximum_speed,
@@ -60,7 +60,8 @@ bool swarm_creature_solve_launch_velocity(long object_index, point3f const *targ
 	return is_solved;
 }
 
-// A running script can supply a direction or a point to approach. Otherwise stop moving.
+// Requires a swarm-controlled creature. A running script can supply a direction or a point to approach.
+// Otherwise clear the movement input.
 // The volatile result matches the original's code.
 // @retail 0x28f290
 bool swarm_creature_get_script_movement(long object_index, vector3f *forward, vector3f *movement_input)
@@ -255,7 +256,7 @@ PRIVATE __forceinline void swarm_recompute_center(s_swarm *swarm)
 }
 
 // Recounts the creatures of a swarm and averages their positions. Then clears what the swarm's actor caches
-// about its place and motion and samples it anew from the first creature.
+// about its place and motion and samples it anew from the first creature. Requires a nonempty swarm.
 // @retail 0x28f8d0
 void swarm_refresh_actor_motion(long swarm_handle)
 {

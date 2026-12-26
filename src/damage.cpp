@@ -184,7 +184,7 @@ struct s_damage_table
 	s_tag_block_of<s_damage_group> damage_groups;
 };
 
-/* object_advance_timers clears all three kill requests and applies them outside client mode.
+/* object_advance_timers clears all three kill requests and applies them except on distributed clients.
    shield_is_overcharging marks a shield charging to triple strength. defers_vehicle_death delays death
    while riders remain. last_rider_died triggers it on a later tick. In damage_apply_to_body, cannot_die
    keeps body vitality at or above 0.0001. */
@@ -698,9 +698,9 @@ void object_mark_shield_depleted(long object_index)
 	}
 }
 
-/* Marks body and shield depleted. Outside client mode, this destroys flagged regions and kills seated
-   bipeds in a dying vehicle. stage_selected carries the hit's stage selection into those regions.
-   With notify_parent, the last rider's death can trigger the parent vehicle's deferred death. */
+/* Marks body and shield depleted. Except on distributed clients, this destroys flagged regions and kills seated
+   bipeds in a dying vehicle. Destroyed regions can request deletion. stage_selected carries the hit's stage selection
+   into those regions. With notify_parent, the last rider's death can trigger the parent vehicle's deferred death. */
 // @retail 0xd6800 standard
 void __stdcall object_mark_body_depleted(long object_index, s_damage_owner const *owner, bool notify_parent, bool stage_selected)
 {
@@ -727,7 +727,7 @@ void __stdcall object_mark_body_depleted(long object_index, s_damage_owner const
 	if (notified->replication_index != NONE)
 		simulation_entity_mark_changed(notified->replication_index, k_death_changed);
 
-	// The host destroys regions tied to body depletion.
+	// All but distributed clients destroy regions tied to body depletion.
 	if (g_current_game->simulation_mode != _simulation_distributed_client)
 	{
 		s_damage_info *info = (s_damage_info *)object_get_damage_info(object_index);
@@ -790,7 +790,7 @@ void __stdcall object_mark_body_depleted(long object_index, s_damage_owner const
 }
 
 // Destroys an object for good: depletes its body, destroys the regions marked for it, lets a biped spawn its
-// characters, tells the attached objects and deletes the object.
+// characters, tells the attached objects and marks the object for deletion.
 // @retail 0xd6bc0
 void __stdcall damage_destroy_object(long object_index)
 {
@@ -902,7 +902,8 @@ long damage_get_target_player(long object_index)
 }
 
 /* For creature-only damage, narrow the original target test to susceptible creatures.
-   A previous hit on this event or the campaign survival roll can spare the creature. */
+   A previous hit on this event or the survival roll can spare the creature.
+   Other damage returns false and leaves eligible unchanged. */
 // @retail 0xd73c0
 bool damage_can_instant_kill_creature(long object_index, s_damage_event const *event, bool *eligible)
 {
@@ -954,14 +955,14 @@ static inline real damage_distance_squared3d(point3f const *first, point3f const
 	return dz * dz + dy * dy + dx * dx;
 }
 
-/* Searches for up to 64 targets, including players in the wider feedback radius. Each gets a copy of
-   the event. ignore_object_index skips a target in this search. event->ignored_object_index excludes
+/* Marks the event as a blast and searches for up to 64 targets, including players in the wider feedback radius.
+   Each gets a copy. ignore_object_index skips a target in this search. event->ignored_object_index excludes
    an object from cover tests and damage passed to riders. Returns the last player unit
    tested, otherwise the first unit, the last object or NONE, even if cover blocked the blast. */
 // @retail 0xd6c80
 long __stdcall damage_apply_in_radius(s_damage_event *event, long ignore_object_index)
 {
-	// Search once for the largest radius that can affect an object.
+	// Search once for the largest radius apart from player feedback.
 	s_damage_definition *definition = (s_damage_definition *)g_tag_instances[event->definition_index & 0xffff].bytes;
 	real radius = MAX(definition->maximum_radius, MAX(definition->ai_impulse_radius, definition->shield_bypass_radius));
 	point3f const *position = &event->position;
@@ -1053,7 +1054,7 @@ long __stdcall damage_apply_in_radius(s_damage_event *event, long ignore_object_
 
 /* Scales a blast by distance to the surface and angle within the cone, then checks for cover.
    The model can pass the same event to attached objects. Child calls skip cover and visit
-   siblings. In client mode only the camera effect for player units runs. */
+   siblings. Distributed clients apply only local player feedback. */
 // @retail 0xd74e0
 void __stdcall damage_apply_area_to_object(s_damage_event *event, long object_index, bool child)
 {
@@ -1197,7 +1198,7 @@ void __stdcall damage_apply_area_to_object(s_damage_event *event, long object_in
 			if (!child && damage_path_is_blocked(object_index, &surface_point, event))
 				return;
 
-			// Clients apply local camera feedback while the host resolves the hit.
+			// Distributed clients apply local feedback while the host resolves the hit.
 			if (g_current_game->simulation_mode == _simulation_distributed_client)
 			{
 				if (((1 << object->type) & k_object_unit_mask) && event->definition_index != NONE)
@@ -1441,6 +1442,7 @@ real damage_get_rider_multiplier(long rider_index, long vehicle_index, s_damage_
 }
 
 /* Uses the default kill tag unless the body is already depleted. The owner can be null.
+   An unscored outright kill also skips notifying the parent.
    The game sets bit 11 on some unscored kills but does not test it here. */
 // @retail 0xdbfb0
 void damage_apply_default_kill(long object_index, s_damage_owner const *owner, bool suppress_reaction, bool unscored,
@@ -1480,7 +1482,8 @@ void damage_apply_default_kill(long object_index, s_damage_owner const *owner, b
 	damage_apply_to_object(&event, object_index, NONE, NONE, NONE, NULL);
 }
 
-/* Whether a unit, or with players_only a player's unit, sits in a vehicle or in a vehicle attached to it.
+/* Whether a vehicle in the attachment tree has a seated unit, or with players_only a player's unit.
+   A variant vehicle also checks riders of its parent unit and its variant units.
    walk_siblings is set in the recursion, to go on to the other objects attached to the same parent. */
 // @retail 0xdb110
 bool __stdcall damage_object_has_riders(long object_index, bool players_only, bool walk_siblings)
@@ -1543,7 +1546,7 @@ real damage_apply_body_resistance(long object_index, s_damage_region_accumulator
 }
 
 /* Tests remaining zero-threshold stages with damage 1. Equality with body_threshold passes either test.
-   A delayed stage runs in object_advance_timers. Scheduling it first completes a different pending stage.
+   object_advance_timers rechecks delayed stages. Scheduling one first completes a different pending stage.
    The region ends at damage level 255 even if no stage qualifies. */
 // @retail 0xdae60
 void __stdcall damage_destroy_region(s_damage_info *info, long object_index, s_damage_owner const *owner, long region_index,
@@ -1553,7 +1556,7 @@ void __stdcall damage_destroy_region(s_damage_info *info, long object_index, s_d
 	s_damage_info_region *region = &info->regions[region_index];
 	s_object_region_state *state = (s_object_region_state *)((byte *)object + object->region_states_offset) + region_index;
 
-	// Only stages at zero vitality can run during destruction.
+	// Only stages at zero vitality qualify for destruction here.
 	for (long i = 0; i < region->permutation_count; i++)
 	{
 		if (state->destroyed_permutations & (1 << i))
@@ -1611,8 +1614,8 @@ void __stdcall damage_destroy_region(s_damage_info *info, long object_index, s_d
 	state->damage_level = k_full_damage_level;
 }
 
-/* Whether a stage still changes the model: false when the model region it affects is already in its damage
-   state or a later one. */
+/* A stage can proceed unless its model region is already in its damage state or a later one.
+   A stage without a valid model region passes. */
 // @retail 0xd9f70
 bool damage_permutation_can_advance_state(long region_index, long permutation_index, s_damage_info *info, long object_index)
 {
@@ -1748,7 +1751,7 @@ void damage_apply_to_shield(long object_index, s_damage_effect_definition const 
 
 /* Damage fills the gap between successive vitality thresholds. At 255 the level resets and only stages
    at the next threshold are considered. Skipped or blocked stages count as destroyed. A final stage
-   held back only by riders stays available for another hit. Delayed stages run in object_advance_timers. */
+   held back only by riders stays available for another hit. object_advance_timers rechecks delayed stages. */
 // @retail 0xdaaa0
 void damage_advance_region_level(s_damage_info *info, long object_index, s_damage_owner const *owner, long region_index,
 	real damage, s_damage_region_accumulator *accumulator)
@@ -1958,7 +1961,7 @@ void damage_apply_to_body(long object_index, s_damage_effect_definition const *d
 
 		s_model_material *entry = accumulator->hit_material;
 
-		// A lethal region can bypass the ordinary roll except on player bipeds in campaign.
+		// A lethal region can zero body vitality except on player bipeds in campaign.
 		if (info && entry)
 		{
 			if (damage_region_is_lethal(info, entry->damage_region_index) && (definition->flags & k_hit_rule_lethal_regions))
@@ -1973,7 +1976,7 @@ void damage_apply_to_body(long object_index, s_damage_effect_definition const *d
 			}
 		}
 
-		// An absorbing region spares the body and leaves the damage for the next object in the chain.
+		// An absorbing region skips the ordinary body loss and leaves the damage for the next object in the chain.
 		damage = damage_route_hit_to_region(info, accumulator->hit_material, object_index, &event->owner, damage, inverse_maximum_body,
 			accumulator);
 
@@ -2063,7 +2066,7 @@ void effect_new_moving_at_markers(s_effect_owner const *owner, vector3f const *v
 void effect_markers_set_vertical(point3f const *point, s_effect_marker *markers);
 
 /* A stage effect stays attached unless at_marker is set. A detached effect starts
-   at the marker with the object's velocity. The parameter order matches the original. */
+   at the marker with the root object's velocity. The parameter order matches the original. */
 // @retail 0xd9d60
 void damage_start_permutation_effect(long object_index, long marker_name, long effect_index, s_damage_owner const *owner,
 	bool at_marker)
@@ -2516,7 +2519,7 @@ PRIVATE inline bool damage_teams_hostile(short team_a, short team_b)
 
 /* Interpolates between minimum and randomly rolled damage, then applies event, actor and game modifiers.
    In campaign, *is_campaign_enemy_attacker marks damage from a team hostile to team 1 that receives the difficulty factor.
-   The definition pointer starts at +0x10 in the damage tag. */
+   The definition pointer starts at +0x10 in the damage tag. Zero multiplayer scale clears shield bypass. */
 // @retail 0xd9b60
 real damage_calculate_base_amount(s_damage_event *event, byte const *definition_bytes, long object_index,
 	bool *is_campaign_enemy_attacker)
@@ -2586,7 +2589,7 @@ void creature_controller_on_death(long object_index, word damage_type, long atta
 
 /* The pragma is there to match the original's code. */
 #pragma inline_depth(0)
-/* When the damage has depleted a creature's body, starts the countdown to its death, a random time between
+/* When the damage has depleted a creature's body, starts the countdown to its destruction, a random time between
    the two bounds of its tag in seconds, and tells its swarm or flock. */
 // @retail 0x119280
 void creature_on_lethal_damage(long object_index, dword flags, s_damage_report const *report)
@@ -2673,7 +2676,7 @@ void damage_build_object_report(s_damage_event const *event, s_damage_region_acc
 	if (accumulator->base_damage > 0.0f)
 		report->flags |= k_damage_report_positive_base_damage;
 
-	// Units choose a reaction now. Creatures can start a delayed death.
+	// Units choose a reaction now. Dead creatures can start a destruction countdown.
 	if ((1 << object->type) & k_object_unit_mask)
 		unit_set_reaction_to_damage(object_index, accumulator->flags, event, report);
 	else if ((1 << object->type) & k_object_creature_flag)
@@ -2697,7 +2700,8 @@ void simulation_event_send_damage_aftermath(long object_index, s_damage_report c
 
 /* Records recent damage, applies impulses, scores deaths, triggers unit reactions and sends the report.
    Some melee kills drain the equipped weapon. The campaign melee recharge modifier
-   gives an armed player one shield for another kind of melee kill, up to triple strength. */
+   gives an armed player one shield for another kind of melee kill, up to triple strength.
+   Destroys the object if the report requests deletion. */
 // @retail 0xd9640
 void damage_apply_aftermath(s_damage_report const *report, long object_index)
 {
@@ -2976,7 +2980,7 @@ void __stdcall damage_distribute_across_markers(s_damage_event *event, real dama
 		}
 	}
 
-	// Each vulnerable variant child gets its own roll and report.
+	// Each vulnerable variant child gets its own report and rolls damage if any markers qualify.
 	for (long child_index = object->first_child_object_index; child_index != NONE; )
 	{
 		s_damage_object *child = DAMAGE_OBJECT(child_index);
@@ -3011,7 +3015,8 @@ enum
 
 /* Direct hits visit carriers from the root down, passing on the remaining damage. Blasts, explicit kill
    requests and hits passed to riders skip carriers. Each object gets its own damage report.
-   The hit node and model entry indices refer to the original target and may be NONE. */
+   The hit node and model entry indices refer to the original target and may be NONE.
+   Updates the event and can consume its shot identifier. */
 // @retail 0xd7b80
 void __stdcall damage_apply_to_object(s_damage_event *event, long object_index, short node_index, short hit_region_index,
 	short model_material_index,
@@ -3346,8 +3351,8 @@ void object_list_set_damage_enabled(long list_index, bool can_take_damage)
 	}
 }
 
-/* Counts the damage markers of a name that the model lists but that can no longer be found on the object,
-   which shows how many parts of it are gone. The attached objects of the model variant count too. */
+/* Counts the model targets of a name for which no visible marker of that name can be found.
+   The attached objects of the model variant count too. */
 // @retail 0xd88f0
 short __stdcall damage_count_missing_markers(long object_index, long marker_name)
 {
@@ -3395,7 +3400,8 @@ short __stdcall damage_count_missing_markers(long object_index, long marker_name
 	return missing_count;
 }
 
-/* Damages the region of a name, for scripts. damage is a share of the region's vitality. */
+/* Damages the region of a name, for scripts. damage is a share of the region's vitality.
+   A destruction stage can mark the object for deletion. */
 // @retail 0xd8a40
 void damage_apply_to_named_region(long object_index, long region_name, real damage)
 {
@@ -3616,8 +3622,8 @@ bool damage_constraint_is_loosened(long object_index, long constraint_type, long
 	return result;
 }
 
-/* Clears an object's damage flags and restores those of its regions that can be. The vitality stays as it is,
-   and a distributed client does nothing. */
+/* Clears an object's damage flags and restores those of its regions that can be. Vitality, partial region damage
+   and pending destruction stay as they are. A distributed client does nothing. */
 // @retail 0xdb5c0
 void object_restore_damage_state(long object_index)
 {
@@ -3720,15 +3726,15 @@ real game_engine_get_maximum_shield(long player_index, long mode);
 void new_hud_lower_shown_shield(long player_index, real amount);
 bool game_is_distributed_client();
 
-/* Advances delayed stages, kill requests, recharge and damage decay by one tick. Returns whether
-   updates should continue. Actor settings can override the model's recharge rates and the
-   default delays and fade times for recent and lingering damage. */
+/* Advances delayed stages, kill requests, recharge and damage decay by one tick. A delayed stage can
+   mark the object for deletion. Returns whether updates should continue. Actor settings can override
+   the model's recharge rates and the default delays and fade times for recent and lingering damage. */
 // @retail 0xd5de0
 bool object_advance_timers(long object_index)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
 	s_damage_info *info = (s_damage_info *)object_get_damage_info(object_index);
-	bool changed = false;
+	bool keep_awake = false;
 
 	// Melee recharge keeps normal player recharge stunned in campaign.
 	if (((1 << object->type) & k_object_unit_mask) && g_current_game->game_type == _game_state_campaign &&
@@ -3738,7 +3744,7 @@ bool object_advance_timers(long object_index)
 	{
 		s_character_vitality_settings *settings = NULL;
 
-		// Complete delayed destruction only if the stage can still change the model.
+		// Skip delayed destruction if the affected part has already reached or passed this damage state.
 		if (info->region_count > 0)
 		{
 			long state_count = object->region_states_size / sizeof(s_object_region_state);
@@ -3751,7 +3757,7 @@ bool object_advance_timers(long object_index)
 				if ((word)(pending >> k_pending_ticks_shift) > 0)
 				{
 					pending = (word)((((pending >> k_pending_ticks_shift) - 1) << k_pending_ticks_shift) | (pending & k_pending_stage_mask));
-					changed = true;
+					keep_awake = true;
 					state->pending = pending;
 					if (!(pending & k_pending_ticks_mask))
 					{
@@ -3827,7 +3833,7 @@ bool object_advance_timers(long object_index)
 				else
 				{
 					word_flags_set(&object->damage_flags_word, _damage_object_flag_shield_recharging_bit, true);
-					changed = true;
+					keep_awake = true;
 				}
 			}
 			else if (object->shield_vitality > maximum_shield && game_type == _game_state_multiplayer)
@@ -3851,7 +3857,7 @@ bool object_advance_timers(long object_index)
 						new_hud_lower_shown_shield(player_index, drain);
 				}
 				simulation_object_mark_changed(object_index, k_shield_changed);
-				changed = true;
+				keep_awake = true;
 			}
 			else if (maximum_shield > object->shield_vitality)
 			{
@@ -3895,7 +3901,7 @@ bool object_advance_timers(long object_index)
 					}
 					else
 					{
-						changed = true;
+						keep_awake = true;
 					}
 				}
 				else
@@ -3903,7 +3909,7 @@ bool object_advance_timers(long object_index)
 					if (!game_is_distributed_client() && stun_ticks != k_permanent_shield_stun)
 					{
 						object->shield_stun_ticks = stun_ticks - 1;
-						changed = true;
+						keep_awake = true;
 					}
 					word_flags_set(&object->damage_flags_word, _damage_object_flag_shield_recharging_bit, false);
 				}
@@ -3954,13 +3960,13 @@ bool object_advance_timers(long object_index)
 					}
 					else
 					{
-						changed = true;
+						keep_awake = true;
 					}
 				}
 				else if (stun_ticks != 0 && !game_is_distributed_client())
 				{
 					object->body_stun_ticks = stun_ticks - 1;
-					changed = true;
+					keep_awake = true;
 				}
 				simulation_object_mark_changed(object_index, k_body_changed);
 			}
@@ -4000,13 +4006,13 @@ bool object_advance_timers(long object_index)
 								states[i].damage_level = 0;
 								continue;
 							}
-							changed = true;
+							keep_awake = true;
 						}
 					}
 					else
 					{
 						states[i].damage_level_ticks--;
-						changed = true;
+						keep_awake = true;
 					}
 				}
 			}
@@ -4015,7 +4021,7 @@ bool object_advance_timers(long object_index)
 		// Recent and lingering damage keep the object active until both fade.
 		bool body_depleted = TEST_FIELD_BIT(object->damage_flags.body_depleted);
 
-		changed |= damage_decay_recent_amounts(body_depleted, &object->recent_body_damage, &object->lingering_body_damage,
+		keep_awake |= damage_decay_recent_amounts(body_depleted, &object->recent_body_damage, &object->lingering_body_damage,
 			(char *)&object->body_damage_ticks, (byte const *)settings);
 		if (TEST_FIELD_BIT(object->damage_flags.overrides_shield_damage_decay))
 		{
@@ -4025,17 +4031,17 @@ bool object_advance_timers(long object_index)
 				object->shield_damage_ticks--;
 				object->recent_shield_damage = object->lingering_shield_damage + object->recent_shield_damage;
 			}
-			changed = true;
+			keep_awake = true;
 		}
 		else
 		{
 			bool shield_depleted = TEST_FIELD_BIT(object->damage_flags.shield_depleted);
 
-			changed |= damage_decay_recent_amounts(shield_depleted, &object->recent_shield_damage,
+			keep_awake |= damage_decay_recent_amounts(shield_depleted, &object->recent_shield_damage,
 				&object->lingering_shield_damage, (char *)&object->shield_damage_ticks, (byte const *)settings);
 		}
 	}
-	return changed;
+	return keep_awake;
 }
 
 enum
@@ -4187,8 +4193,8 @@ CHECK_OFFSET(s_havok_component_rigid_body, model_body_indices, 0x48);
 CHECK_OFFSET(s_havok_component_rigid_body, model_body_count, 0x4c);
 CHECK_OFFSET(s_damage_body_nodes, count, 4);
 
-/* Chooses the model region of the lowest numbered physics node among the component's rigid bodies.
-   This region stays with the object. Returns k_no_physics_node_rank if no node is visited, or NONE for no mapping. */
+/* Chooses the model region of the lowest numbered physics node. A body without a node takes precedence.
+   This region stays with the object. Returns k_no_physics_node_rank if no model body is visited, or NONE for no mapping. */
 // @retail 0xdbb40
 long damage_find_physics_root_region(long object_index)
 {

@@ -19,6 +19,7 @@
 // A null position leaves the object in place. A null forward preserves orientation, otherwise up is required.
 // For an object without a parent, any coordinate outside [-32768, 32768] rejects only the position and
 // makes the call return false. The requested physics, node and cluster updates still run.
+// Rejoining clusters can mark the object for deletion.
 // @retail 0xb7430
 bool __stdcall object_set_placement(long object_index, point3f const *position, vector3f const *forward,
 	vector3f const *up, s_location const *location, bool update, bool physics, bool force, bool keep_partition)

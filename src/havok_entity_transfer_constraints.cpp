@@ -148,9 +148,9 @@ public:
 	void havok_entity_transfer_fixed_connections(c_havok_indexed_island_entity *entity);
 };
 
-// A queued removal returns false. Immediate detachment finishes pending island merges,
-// then removes the entity from the broad phase and its island. The world keeps its reference
-// and skips removal notifications because the body will be reinserted.
+// A queued removal returns false and uses normal world removal with notifications and reference release.
+// Immediate detachment finishes pending island merges, then removes the entity from the broad phase
+// and its island. The world keeps its reference and skips removal notifications for reinsertion.
 // @retail 0x30f8d0
 s_havok_entity_removal_result c_havok_entity_remover::havok_world_detach_entity(c_havok_indexed_island_entity *entity)
 {

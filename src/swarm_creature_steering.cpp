@@ -105,7 +105,7 @@ __forceinline void swarm_get_displacement(point3f const *to, point3f const *from
 }
 
 // Turns the order of the swarm's actor into the facing, the movement and the leaps of one creature. A
-// creature that has a parent gets order 4 instead, and one that is sent to a body order 5.
+// creature marked as attached gets order 4 instead, and otherwise one sent to a body gets order 5.
 // @retail 0x28e770
 void __stdcall swarm_creature_update_steering(long actor_index, long object_index)
 {
@@ -246,7 +246,7 @@ void __stdcall swarm_creature_update_steering(long actor_index, long object_inde
 				}
 				break;
 			case _swarm_order_attached:
-				// Detach after more than a second with the attached order, once the requested animation ends.
+				// Detach after more than a second with the attached order if no animation request is active.
 				// Try to leap one unit horizontally away from the parent.
 				if (!creature_is_playing_request(object_index) &&
 					(real)creature->movement_mode_ticks * g_game_time_globals->seconds_per_tick > k_swarm_detach_delay_seconds)

@@ -30,7 +30,7 @@ enum
 #define k_edge_corner_end_flag 0x20
 #define k_cover_corner_distance_limit 0.4f
 
-// The angles are relative to the supporting object. Straight up always means world up.
+// The angles are relative to the supporting object. The faces-up flag always gives world up.
 // @retail 0x29d6c0
 bool firing_position_get_world_facing(vector3f *facing, s_reference reference)
 {

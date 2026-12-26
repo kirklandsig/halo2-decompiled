@@ -513,7 +513,8 @@ enum e_sound_driver_new_voice_flag
 };
 
 /* Adds a submix for input_mixbin after the standard voices. Returns the index or NONE if all slots are taken
-   or the requested 3D buffer fails. Failure to create the submix alone still consumes a slot. */
+   or the requested 3D buffer fails. A failed submix alone still consumes a slot. A failed 3D buffer leaves
+   any submix playing. */
 // @retail 0x220b90
 short sound_driver_voice_new(
 	dword flags,

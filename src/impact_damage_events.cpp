@@ -120,7 +120,7 @@ bool havok_collision_build_surface_damage(long object_index, long contact_index,
 	return result;
 }
 
-/* The last impact contributes extra speed for 0.35 seconds, rounded to whole ticks. */
+/* The peak impact speed counts for up to 0.35 seconds after the last impact, rounded to whole ticks. */
 // @retail 0x1cfdf0
 bool havok_component_last_impact_is_recent(s_havok_component const *component)
 {
@@ -243,6 +243,7 @@ CHECK_OFFSET(s_collision_damage_info, collision_category, 0x10);
 
 // The contact impulse must exceed a quarter of the strongest world impulse supplied by the caller.
 // The contact point goes unused. Both position and origin keep the zeros from damage_event_initialize.
+// A vehicle that transfers damage to a biped stuns it.
 // @retail 0x1da6d0
 bool havok_collision_apply_transferred_damage(point3f const *position, long object_index, real target_speed, long striker_index,
 	real contact_impulse, real world_impulse)

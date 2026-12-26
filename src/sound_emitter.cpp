@@ -14,7 +14,7 @@ enum
 };
 
 // @retail 0x207b90
-bool __stdcall sound_emitter_create(long object_index, long placement, long failed)
+bool __stdcall sound_emitter_create(long object_index, long placement, long out_of_memory_address)
 {
 	s_sound_emitter_datum *scenery = sound_emitter_get(object_index);
 	dword *flags = &scenery->object_flags;

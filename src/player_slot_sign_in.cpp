@@ -81,7 +81,7 @@ inline bool xuid_valid(XUID const *xuid)
 	return xuid && xuid->qwUserID != 0;
 }
 
-/* Applies the profile without logging on. For an indexed, non-default profile, the slot records
+/* Signs the slot in locally without logging on. For an indexed, non-default profile, the slot records
    the online user's gamertag or clears it if there is no user ID. */
 // @retail 0x24b70d
 void s_player_slot_profile::set_profile(long profile_index)
@@ -104,7 +104,7 @@ void s_player_slot_profile::set_profile(long profile_index)
 }
 
 /* Local sign-in calls back immediately with true. A missing profile gives false.
-   With an online user the slot saves the callback and tries to start a logon. */
+   With an online user the slot saves the callback and tries to start a logon. Even success gives false. */
 // @retail 0x24b664
 void s_player_slot_profile::sign_in(player_sign_in_callback callback)
 {
@@ -182,7 +182,7 @@ void s_player_slot_profile::sign_in_failed()
 
 /* Online sign-out returns immediately if a dialog is open. If logged on with at most one signed-in
    slot, the game signs everyone out. Otherwise it clears the profile before removing the online user
-   and returns without calling back if removal yields no task. */
+   and returns without restarting voice or calling back if removal yields no task. */
 // @retail 0x24b779
 void s_player_slot_profile::sign_out()
 {

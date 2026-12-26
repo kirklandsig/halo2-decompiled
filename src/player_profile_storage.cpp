@@ -164,7 +164,8 @@ bool player_profile_fetch(long file_index, s_player_profile *profile)
 	return result;
 }
 
-/* Gets the profile saved in a file, or the guest's profile for NONE. */
+/* Gets the profile saved in a file, or the guest's profile for NONE.
+   A failed read still repairs the caller's existing settings. */
 // @retail 0x1a0540
 bool player_profile_load(long file_index, s_player_profile_settings *settings)
 {
@@ -275,7 +276,7 @@ long __stdcall player_profile_make(long controller_index, word *name)
 	return file_index;
 }
 
-/* Starts writing a profile to its saved game file. The task tells when the write is done. */
+/* Starts writing a profile to its saved game file. Keep the profile intact until the task finishes. */
 // @retail 0x1a0680
 bool player_profile_store_async(s_player_profile *profile, long file_index, s_saved_game_file_task *task)
 {

@@ -46,7 +46,7 @@ struct s_upload_buffer_header
 	long version;                              /* k_upload_buffer_version */
 };
 
-// Allocates the upload buffer for a memory stage. A campaign has a small one if the user is online, else none.
+// Allocates the upload buffer for a memory stage. Nondistributed campaigns have a small one if online, else none.
 // @retail 0xb3d30
 void __stdcall online_result_upload_memory_initialize(long stage)
 {
@@ -99,7 +99,7 @@ void online_result_upload_finish(void)
 }
 
 // Gets the total and received size of a finished download to memory, and marks the task as failed if that is
-// not possible. Always returns 0.
+// not possible. The task must still be open. Always returns 0.
 // @retail 0xb45f0
 long online_storage_get_download_sizes(long task_index, dword *total_size, dword *received_size)
 {

@@ -165,6 +165,7 @@ public:
 };
 
 // Tests penetrations with the sides exchanged and swaps each reported pair back.
+// The caller's early_out does not stop the query.
 // @retail 0x2ec880
 void c_havok_collection_agent_swapped::havok_collection_agent_penetrations(s_havok_collection_query_side const *other, s_havok_collection_query_side const *body, void const *input, s_havok_early_out_collector *collector)
 {
@@ -194,8 +195,8 @@ void c_havok_collection_agent_swapped::havok_collection_agent_collect_contacts(s
 	}
 }
 
-// Brings the child agents into line with the filter. The types of the parameters come from the base class,
-// so the collection and the other shape are cast to each other's type.
+// Brings the child agents into line with the filter. A new entry can hold a null agent.
+// The parameter types come from the base class, so the shapes are cast to each other's type.
 // @retail 0x2ec9a0
 void c_havok_collection_agent_swapped::havok_collection_agent_update_filter(s_havok_list_parent_body const *other, c_havok_child_dispatch_shape **description, s_havok_list_agent_context const *context)
 {

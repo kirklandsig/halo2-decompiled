@@ -514,9 +514,9 @@ void __stdcall collision_bsp_walk_projected_sphere(s_bsp_sphere_query *query, lo
 
 struct s_collision_surface_list;
 
-// Traces up to maximum_fraction clamped to [0, 1] and records the first hit and the leaves passed.
+// Traces up to maximum_fraction clamped to [0, 1] and records the first hit before maximum_fraction and the leaves passed.
 // On a miss the returned fraction keeps values above 1 but replaces negative values with 0.
-// The flags are those of collision_bsp_trace_node.
+// Only crossings between two leaves marked for two-sided surfaces check the intact mask.
 // @retail 0x1de630
 bool collision_bsp_trace_segment(dword test_flags, s_collision_surface_list *bsp, s_bsp_trace_result *result,
 	real maximum_fraction, long breakable_count, byte const *intact_surface_mask, point3f const *segment_start, vector3f const *segment_offset)
@@ -552,8 +552,8 @@ PRIVATE __forceinline bool collision_bsp_query_has_plane(s_bsp_sphere_query cons
 	return false;
 }
 
-// Walks the tree to every leaf that the sphere reaches, lists it and tests the leaf's surfaces on the planes
-// that the sphere cuts. With stop_at_first_leaf it only lists the first leaf.
+// Walks the tree to every leaf that the sphere reaches, lists the first 256 and tests each leaf's surfaces
+// on the planes that the sphere cuts. With stop_at_first_leaf it only lists the first leaf.
 // @retail 0x1ddea0
 void __stdcall collision_bsp_walk_sphere(s_bsp_sphere_query *query, long node_index)
 {
@@ -646,8 +646,8 @@ void __stdcall collision_bsp_walk_sphere(s_bsp_sphere_query *query, long node_in
 }
 
 // Collects the surfaces, edges and vertices of a BSP that a sphere touches and the leaves it reaches, at most
-// 256 of each. True if it touches any surface, edge or vertex. A surface is broken if its bit in the mask,
-// which holds breakable_count of them, is clear.
+// 256 of each. True if it touches any surface, edge or vertex. A clear bit in the mask marks a broken
+// surface. Pass zero for breakable_count with a null mask.
 // @retail 0x1dde10
 bool collision_bsp_sphere_gather_hits(s_bsp3d const *bsp, short breakable_count, dword const *intact_surface_mask,
 	point3f const *sphere_center, real sphere_radius, s_bsp_sphere_hits *sphere_hits)

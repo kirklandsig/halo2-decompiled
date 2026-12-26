@@ -40,7 +40,7 @@ inline void havok_triangle_swap_edge_dots(float &first, float &second)
 	second = saved;
 }
 
-// Each endpoint keeps its source so the search can swap or discard them together.
+// On the second shape, each endpoint keeps its source so the search can swap or discard them together.
 struct s_havok_search_segment
 {
 	__m128 ends[k_segment_endpoint_count];
@@ -67,7 +67,8 @@ inline __m128 havok_convex_segment_lerp(__m128 const &from, __m128 const &to, __
 }
 
 // Bits 0, 1 and 2 test the edges opposite corners 0, 1 and 2. A mask of 7 means the point projects
-// inside the triangle. If requested, save the normal and reverse an enclosing triangle whose normal
+// inside the triangle. Always replace the saved edge dots. If requested, save the normal
+// and reverse an enclosing triangle whose normal
 // points against the vector from a[0] to b[0].
 // @retail 0x303360
 int c_havok_convex_feature_reducer::havok_convex_test_triangle_edges(__m128 const *point, s_havok_oriented_triangle *triangle, int orient)
@@ -200,7 +201,7 @@ int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok
 			return _segment_triangle_result_crossing;
 		}
 	}
-	// If the second endpoint projects inside the triangle, keep only it and stop expanding its shape.
+	// If the second endpoint projects inside the triangle, keep only it and skip expanding its shape this iteration.
 	int const inside = havok_convex_test_triangle_edges(&segment->ends[1], (s_havok_oriented_triangle *)triangle, 0);
 	if (inside == k_triangle_all_edges_mask)
 	{

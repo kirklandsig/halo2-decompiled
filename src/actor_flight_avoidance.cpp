@@ -57,6 +57,7 @@ PRIVATE __forceinline void actor_flight_rotate_direction(vector3f *direction, ve
 	rotate_direction(direction, axis, sine, cosine);
 }
 
+// Requires vehicle settings for this object.
 // With uses_object_axes, the rays follow the object's facing and hits turn direction.
 // Otherwise the rays follow direction and leave it unchanged. Both modes give the push in object space.
 // Clearance below a tenth of the look-ahead distance returns false with no turn or push,

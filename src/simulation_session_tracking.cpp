@@ -141,7 +141,7 @@ long simulation_watcher_get_connection_stage(s_simulation_world_owner *watcher)
 			result = _connection_stage_local_game;
 			goto done;
 		}
-		// A failed copy, like a cached map, ends the wait for the cache.
+		// Giving up on the copy, like finding the map cached, ends the wait for the cache.
 		if (g_loading_awaited_map_name)
 		{
 			long location = map_location_get(g_loading_awaited_map_name);
@@ -151,7 +151,7 @@ long simulation_watcher_get_connection_stage(s_simulation_world_owner *watcher)
 				goto done;
 			}
 		}
-		// Only an active game or match has a connection stage to report.
+		// Only in a game or match do we check the world and session connection states.
 		if (g_session_lifecycle_state.initialized &&
 			(g_session_lifecycle_state.state == _session_manager_state_in_game ||
 				g_session_lifecycle_state.state == _session_manager_state_in_match))
@@ -236,7 +236,8 @@ done:
 	return result;
 }
 
-// Acknowledge occupied slots and distinguish players still in the game from those who left.
+// Report occupied slots and distinguish players still in the game from those who left.
+// Reading the list clears the pending acknowledgment.
 // @retail 0x83a40
 bool simulation_watcher_get_players(s_simulation_world_owner *watcher, long *machine_mask, dword *player_mask,
 	dword *in_game_mask, dword *machine_addresses, t_player_key *keys, bool force)
@@ -316,14 +317,14 @@ bool simulation_player_changed(const s_machine_address *machines, dword player_m
 
 /* A returning player can reclaim a saved record by swapping its slot into player_index. Otherwise,
    move a departed occupant to a free slot or swap with the earliest departure if all slots are full.
-   A slot of NONE skips the swap. If occupied is true, remove the occupant after any swap. */
+   A slot of NONE skips the swap. If remove_occupant is true, remove the occupant after any swap. */
 // @retail 0x83c90
 void simulation_player_collection_find_slot(const s_simulation_player_collection *collection,
-	long player_index, const t_player_key *key, long *slot, bool *occupied)
+	long player_index, const t_player_key *key, long *slot, bool *remove_occupant)
 {
 	long slot_index;
 	long returning_player_slot = NONE;
-	*occupied = (collection->player_mask & (1 << player_index)) != 0;
+	*remove_occupant = (collection->player_mask & (1 << player_index)) != 0;
 	*slot = NONE;
 
 	dword bit = 1 << player_index;
@@ -337,12 +338,12 @@ void simulation_player_collection_find_slot(const s_simulation_player_collection
 	}
 	if (returning_player_slot == player_index)
 	{
-		*occupied = false;
+		*remove_occupant = false;
 	}
 	else if (returning_player_slot != NONE)
 	{
 		*slot = returning_player_slot;
-		*occupied = false;
+		*remove_occupant = false;
 	}
 	else if ((player_mask & bit) && collection->players[player_index].has_left_game)
 	{
@@ -352,7 +353,7 @@ void simulation_player_collection_find_slot(const s_simulation_player_collection
 			if (!(collection->player_mask & (1 << i)))
 			{
 				*slot = i;
-				*occupied = false;
+				*remove_occupant = false;
 				return;
 			}
 			if (collection->players[i].has_left_game && collection->players[i].time < earliest)
@@ -376,7 +377,7 @@ static __forceinline bool watcher_machine_present(const s_simulation_world_owner
 	return false;
 }
 
-/* The caller already removed the salt. This lookup takes the slot index directly. */
+/* The caller passes a slot index directly. */
 static __forceinline s_simulation_world_player *simulation_world_player_try_get(c_simulation_world_state *world,
 	long index)
 {
@@ -477,7 +478,8 @@ void simulation_watcher_rebuild_players(s_simulation_world_owner *watcher)
 }
 #pragma auto_inline(on)
 
-/* Marks a player as changed in the world of a host, so that the player is no longer confirmed. */
+/* Marks a player as changed in the world of a host, so that the player is no longer confirmed.
+   Pass the slot index without the salt. */
 // @retail 0x83570
 void simulation_watcher_mark_player(s_simulation_world_owner *watcher, long player_index)
 {
@@ -656,8 +658,8 @@ static __forceinline void collection_remove_player(s_simulation_player_collectio
 	simulation_player_collection_apply_update(collection, update);
 }
 
-/* Puts a player of the session in the watcher's collection: moves or removes whatever is in the slot, then
-   adds the player. Each step is noted as an update of its own, up to three. */
+/* Puts a player of the session in the watcher's collection, reusing the player's saved record or moving
+   or removing another occupant. Each step is noted as an update of its own, up to three. */
 static __forceinline void watcher_player_add(s_simulation_world_owner *watcher,
 	long player_index, const s_simulation_session_player *source,
 	const s_machine_address *machine, long *count, s_simulation_player_update *updates)
@@ -987,7 +989,7 @@ done:
 }
 
 // Match the world role, machines and views to the session. A local game needs no session.
-// The host updates views only in the hosting state, a peer while the session is established.
+// The host updates views only in the hosting state, a peer while established or leaving.
 // Other nonzero session states disconnect the world and let the simulation try again.
 // @retail 0x83220
 bool simulation_watcher_update(s_simulation_world_owner *watcher)

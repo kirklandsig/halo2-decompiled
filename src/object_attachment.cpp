@@ -224,7 +224,7 @@ done:
 	return source_index;
 }
 
-// The first node supplies a fallback transform. Only the empty name counts that as a match.
+// The first node supplies a fallback transform even when count is zero. Only the empty name counts that as a match.
 // With own_markers_only, skip the search for a parent or holder that supplies the markers.
 // @retail 0xb8d30
 short object_find_markers(long object_index, long marker_name, s_object_marker *markers, short count, bool own_markers_only)
@@ -357,7 +357,7 @@ void object_blend_node_orientations(long object_index, real seconds)
 	}
 }
 
-// Changes the scale of an object, blending from the old size over the given seconds.
+// Changes the scale immediately. Stored node orientations allow a blend from the old size over the given seconds.
 // @retail 0xb7680
 void object_change_scale(long object_index, real scale, real seconds)
 {
@@ -446,7 +446,7 @@ void object_make_active(long object_index)
 }
 
 __declspec(noinline) void object_make_inactive(long object_index);
-// Makes an active object inactive, so that it is no longer updated.
+// Makes an active object inactive. An attached object still updates through its parent.
 // @retail 0xb7300
 void object_make_inactive(long object_index)
 {
@@ -519,7 +519,7 @@ void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *
 }
 
 __declspec(noinline) void __stdcall object_detach_by_type(long object_index);
-// Bipeds and vehicles are pushed off their parent when detached.
+// Seated units request immediate exit. Other bipeds and vehicles are pushed off their parent.
 // @retail 0xb9a50
 void __stdcall object_detach_by_type(long object_index)
 {
@@ -642,7 +642,7 @@ static __forceinline long next_player_index(s_record_pool *players, long index)
 }
 
 // Tests visibility for cleanup in the root's visible clusters. Zoom reduces the distance used for the
-// radius and range tests. Beyond the radius, the object must lie within 45 degrees of aim plus its
+// radius and range tests. Beyond the radius, the object must lie within 45 degrees of the aim goal plus its
 // angular radius and within 1.2 times model range (40 units for nonpositive range, zero without a model).
 // @retail 0xbba80
 bool object_is_seen_by_player(long object_index)
@@ -756,7 +756,8 @@ static __forceinline transform4x3f const *object_attachment_node_transforms(byte
 
 // Active crates can take their bounds from physics. The definition can select
 // the light sphere for cluster tests. A center shift over 0.1 units or any radius change renews cluster
-// membership and returns true. Objects outside the clusters always update and return true without joining.
+// membership and returns true. Rejoining can mark the object for deletion.
+// Objects outside the clusters always update and return true without joining.
 // @retail 0xbdef0
 bool __stdcall object_update_bounding_sphere(long object_index)
 {
@@ -852,7 +853,7 @@ bool __stdcall object_update_bounding_sphere(long object_index)
 	return false;
 }
 
-// Stops an object that was moved at once and builds its physics again at the new place.
+// Stops an object and builds its physics again at its current position.
 // @retail 0xb73b0
 void object_reset_after_teleport(long object_index)
 {
@@ -890,8 +891,8 @@ void __stdcall object_remove_from_clusters(long object_index)
 	header->flags &= ~k_object_header_in_clusters;
 }
 
-// A clear path to an object already in a cluster succeeds without moving it. Otherwise the object
-// moves to the trace position if that position has a cluster, or the function returns false.
+// A clear path to an object already in a cluster succeeds without moving it. Otherwise a trace
+// position with a cluster counts as success even if the move is rejected and deletion requested.
 // @retail 0xbc1d0
 bool __stdcall object_move_out_of_wall(long object_index, point3f const *point, long ignore_unit_index)
 {
@@ -979,6 +980,7 @@ static __forceinline void object_translation_matrix(transform4x3f *out, point3f 
 }
 
 // Moves an object to where the given matrix takes its own position and orientation.
+// A rejected position can mark the object for deletion.
 // @retail 0xb98e0
 void __stdcall object_place_relative_to_matrix(long object_index, transform4x3f const *matrix)
 {
@@ -1039,6 +1041,7 @@ void objects_leave_structure_bsp()
 
 // The partition tracks the clusters reached by the sphere unless the object spans the entire map.
 // The first valid cluster triggers physics attachment for the object and its children.
+// An inactive object can be marked for deletion.
 // @retail 0xb8600
 void __stdcall object_add_to_clusters(long object_index, long supplied_location)
 {
@@ -1071,7 +1074,7 @@ void __stdcall object_add_to_clusters(long object_index, long supplied_location)
 	else
 		object->object_flags |= k_object_outside_structure_flag;
 
-	// A full mask lets this object participate in every cluster.
+	// A full mask selects every cluster, but the partition takes only the first 256.
 	dword cluster_bits[k_game_cluster_mask_words];
 	dword *bits = 0;
 	if ((bool)((object->object_flags >> _object_all_clusters_bit) & 1))
@@ -1357,8 +1360,8 @@ long __stdcall simulation_object_create_from_scenario(s_entity_info *info)
 	return result;
 }
 
-// Copies position, orientation and velocity from the rigid body of an object, and notes whether it rests. An
-// object without active physics inherits its parent's rest flag or rests if it has no parent.
+// Copies the pose from the main rigid body and velocity from the first, and notes whether the object rests.
+// An object without active physics inherits its parent's rest flag or rests if it has no parent.
 // @retail 0xbc5e0
 void __stdcall object_copy_physics_motion(long object_index)
 {
@@ -1490,7 +1493,7 @@ void __stdcall object_link_to_parent_node(long parent_index, long child_index, s
 				object_add_to_clusters(child_index, 0);
 		}
 
-		// The parent will now supply cluster membership and physics.
+		// The parent supplies cluster membership. A machine keeps its own active physics.
 		object_make_inactive(child_index);
 		if ((bool)((object->object_flags >> _object_in_clusters_bit) & 1))
 			object_remove_from_clusters(child_index);
@@ -1526,7 +1529,7 @@ void __stdcall object_link_to_parent_node(long parent_index, long child_index, s
 		object_refresh_nodes_and_bounds(child_index);
 		header->flags |= k_object_header_attached_this_tick;
 
-		// The root must take over any pending late update from the child.
+		// An active root takes over any pending late update from the child.
 		long root = object_get_root(child_index);
 		s_object_header_view *root_header = OBJECT_HEADER_GET(root);
 		if (!(root_header->flags & k_object_header_active) && root_header->cluster_index != NONE &&
@@ -1549,7 +1552,7 @@ void __stdcall object_link_to_parent_node(long parent_index, long child_index, s
 }
 
 // Attaches an object to a parent so that its marker meets the marker of the parent. Without a name for the
-// object's own marker, its origin goes there.
+// object's own marker, its origin goes there. Even a rejected attachment moves and deactivates the child.
 // @retail 0xb8ee0
 void __stdcall object_attach_by_markers(long parent_index, long parent_marker_name, long child_index, long child_marker_name)
 {

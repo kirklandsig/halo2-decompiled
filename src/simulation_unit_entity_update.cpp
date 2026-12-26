@@ -86,7 +86,7 @@ bool c_unit_type::v16(long first_state, long second_state, long unused)
 }
 
 // Reads the object placement, player appearance and optional team.
-// Returns false if the stream ended early or a part is not valid.
+// Returns false if the stream ended early or the object or appearance check fails.
 // @retail 0x9de20
 bool c_unit_type::v13(long data_size, s_entity_info *info, s_bitstream *stream)
 {
@@ -157,7 +157,7 @@ bool c_unit_type::v19(long data_size, long info, long state_size, s_entity_data 
 
 // Creates the remote unit from its scenario placement if it has one. Otherwise the new placement
 // uses the player's colors when available. Strips the weapons so updates can supply them.
-// Returns the unit index or NONE.
+// Clears the update flags used for placement. Returns the unit index or NONE.
 // @retail 0x9d890
 long c_unit_type::v29(long data_size, s_entity_info *info, long *flags, long state_size, long state)
 {
@@ -386,7 +386,7 @@ static __forceinline void stream_append_bit(s_bitstream *stream, bool value)
 
 // Write the common object fields first, reserving 14 presence bits for the unit fields.
 // Add only the groups that fit to written_flags. Defer the seat assignment until the receiver
-// knows the vehicle entity.
+// knows the vehicle entity. Can succeed without writing any requested group.
 // @retail 0x9dfc0
 bool c_unit_type::v14(long is_creation, long requested_flags, long written_flags, long state_size,
 	long state, long observers, long output_stream, long reserved_bits)

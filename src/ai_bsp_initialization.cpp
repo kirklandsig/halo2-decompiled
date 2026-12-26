@@ -40,6 +40,7 @@ PRIVATE __forceinline s_squad_datum *ai_bsp_next_squad(s_squad_pool_iterator *it
 }
 
 // A squad can bind to the new BSP through a current member or an unassigned actor waiting to rejoin it.
+// Suspend active squads before returning unassigned actors to their squads.
 // @retail 0x1c7bb0
 void ai_reassign_squads_and_flocks()
 {

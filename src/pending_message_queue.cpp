@@ -194,7 +194,7 @@ void __stdcall pending_message_finish(long index, long result)
 	}
 }
 
-// Finds the message by task index and ends it with the result for the e_online_storage_status. A download to
+// The task must belong to a pending message. Ends it with the result for the e_online_storage_status. A download to
 // memory must also fit the buffer, be complete and pass pending_message_request_validate.
 // @retail 0x8e5e0
 void pending_message_transfer_finished(long status, long task_index)
@@ -262,8 +262,8 @@ void pending_message_transfer_finished(long status, long task_index)
 /* how many transfers of each queue may run at once */
 const long g_pending_messages_transfer_limit_table[k_pending_queue_count] = { 1, 1 };
 
-// Starts the next queued upload and the next queued download, one of each at a time. A message whose transfer
-// does not start ends with an error. After that, or when no memory can be borrowed, the
+// Starts the next queued upload and the next queued download, one of each at a time. A storage error ends
+// the message. If no memory can be borrowed, the message stays queued. In either case the
 // queue waits for the next call.
 // @retail 0x8e240
 void pending_messages_start_transfers(void)

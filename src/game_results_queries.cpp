@@ -154,7 +154,7 @@ long game_results_get_player_standing(long player)
 	return standing;
 }
 
-// An unavailable team standing reads as zero, just like first place.
+// A missing team or unfinished results give zero, like first place. An active team can still have standing NONE.
 // @retail 0x00196c60
 long game_results_get_team_standing(long team)
 {

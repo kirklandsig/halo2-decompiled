@@ -217,8 +217,8 @@ void c_havok_page_pool_allocator::release_block(void *address, long size, long m
 	}
 }
 
-/* The four results are total page bytes including overhead, bytes in use rounded to class sizes,
-   and the last two pool counters. */
+/* The four results are total page bytes including overhead, bytes counted at full class sizes
+   including failed refills, and the last two pool counters. */
 // @retail 0x22ca70
 void c_havok_page_pool_allocator::get_statistics(long statistics_out)
 {

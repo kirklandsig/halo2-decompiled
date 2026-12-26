@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
 // Physics models and level geometry share the tree shape type and its ray queries.
+// The caller sets the initial hit fraction in cast_ray's output.
 // The child collection supplies the bounds used to measure reach along a direction.
 #include "descriptor_callbacks.h"
 #include "havok_bsp_shape_owner.h"
@@ -53,7 +54,8 @@ void c_physics_model_shape_tree::collect_hits(s_havok_shape_ray const *ray, s_ha
 	((c_havok_tree_shape *)this)->havok_tree_shape_collect_hits(ray, body, callback);
 }
 
-// The name copy returns the full length even if the buffer truncates it. An unnamed shape returns zero.
+// The name copy returns the full length. A full buffer has no terminator.
+// An unnamed shape returns zero and leaves the buffer untouched.
 unsigned int c_havok_level_tree_shape::copy_name(char *buffer, unsigned int size)
 {
 	return ((c_havok_object_base *)this)->c_havok_object_base::copy_name(buffer, size);

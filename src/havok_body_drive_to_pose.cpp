@@ -98,7 +98,7 @@ static inline float havok_angle_from_cosine(float cosine)
 	return (float)acos(cosine);
 }
 
-// Sets the velocities that bring the body to the target pose in 1 / frequency seconds.
+// Sets the velocities for a step of 1 / frequency seconds toward the target pose.
 // Turns below 0.001 radians give zero angular velocity. Before setting each velocity, the body
 // requests activation if its island is asleep.
 // @retail 0x2db880

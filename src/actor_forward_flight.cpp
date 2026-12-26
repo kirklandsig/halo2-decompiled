@@ -42,6 +42,7 @@ PRIVATE inline real dot_product2d_components(vector2f const *direction, real for
 // When idle or at a waypoint, the vehicle replaces path_offset with a vector two units straight ahead.
 // It turns harder for nearby points off to the side and adjusts throttle to the path speed.
 // Pass 0 saves the previous tick's turn angles and throttle for smoothing across all passes.
+// Without vehicle settings, leave both flags unchanged.
 // @retail 0x29ab90
 void __stdcall actor_update_forward_flight(long actor_index, long object_index, vector3f *path_offset,
 	vector3f *facing_out, short *movement_axis_out, vector3f *throttle_out, bool *is_blocked_out, bool *reached_waypoint, short pass)
@@ -93,7 +94,7 @@ void __stdcall actor_update_forward_flight(long actor_index, long object_index, 
 		if (vector3f_normalize_get_length(&facing) == 0.0f)
 			facing = *current_facing;
 
-		// Use the sharper of the path turn and the avoidance turn.
+		// Use the greater of the path turn scale and the avoidance urgency.
 		real minimum_turn_scale = k_minimum_flight_turn_scale;
 		real turn_scale;
 		if (actor->turn_scale != 0.0f)

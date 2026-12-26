@@ -165,7 +165,8 @@ static inline bool session_interface_stop_countdown(c_network_game_session *sess
 	return network_session_start_countdown(session, false, 0, _countdown_delay_none, 0);
 }
 
-// The lobby leader selects the rules and the corresponding simulation mode before stopping the countdown.
+// The lobby leader selects the rules and simulation mode before stopping the countdown.
+// With a remote host, success means only a request.
 // @retail 0x64060
 bool __stdcall network_session_interface_set_variant(s_game_variant *variant)
 {
@@ -286,7 +287,7 @@ enum e_local_user_state
 	_local_user_up_to_date
 };
 
-// Online sessions drop local IDs. For an existing player, compare the request with the local settings.
+// While signed in online, drop local IDs in every session. For an existing player, compare the request with local settings.
 // @retail 0x646b0
 long network_session_interface_get_user_state(c_network_game_session *session, long user_index)
 {
@@ -513,7 +514,7 @@ static inline byte *session_get_delaying_player_id(c_network_game_session *sessi
 	return result;
 }
 
-// A delay stores a player ID. The lobby needs the matching slot in the current roster.
+// A delay by a player stores a player ID. The lobby needs the matching slot in the current roster.
 // @retail 0x64b00
 long network_session_interface_find_delaying_player(void)
 {
@@ -815,6 +816,7 @@ bool network_session_get_membership(c_network_game_session *session, long *membe
 }
 
 // Passing leadership to another machine leaves the host and roster unchanged.
+// With a remote host, success means only a request.
 // @retail 0x64310
 bool network_session_interface_delegate_leader(long player_index)
 {
@@ -838,7 +840,8 @@ bool network_session_interface_delegate_leader(long player_index)
 	return result;
 }
 
-// Only the leader may remove a machine. All players on it leave together.
+// Only the leader may request removal of a machine. All players on it leave together.
+// Success does not guarantee removal.
 // @retail 0x643f0
 bool network_session_interface_boot_player_machine(long player_index)
 {
@@ -926,7 +929,7 @@ bool network_session_interface_set_map_selection_and_stop_countdown(long campaig
 	return result;
 }
 
-// Changing the campaign difficulty cancels the countdown. NONE clears the difficulty.
+// Changing the campaign difficulty cancels the countdown. NONE selects multiplayer when the game starts.
 // @retail 0x64100
 bool network_session_interface_set_campaign_difficulty(short difficulty)
 {
@@ -991,7 +994,8 @@ bool network_session_interface_request_end(void)
 	return result;
 }
 
-// The leader starts or stops the timer. A request for a delay identifies the player who asked for it.
+// The leader starts or stops the timer. A player delay identifies the player who asked for it.
+// Success means the request was made.
 // @retail 0x64900
 bool network_session_interface_start_countdown(long user_index, bool start, long countdown, long delay)
 {
@@ -1009,7 +1013,7 @@ bool network_session_interface_start_countdown(long user_index, bool start, long
 	return result;
 }
 
-// Request timers share one network time throughout a frame. Keep the local copy for the original compiler.
+// Request timers share one network time during the network update. Keep the local copy for the original compiler.
 static inline long session_interface_time_get(void)
 {
 	long time;
@@ -1479,7 +1483,7 @@ void voice_update_local_properties(long controller_index)
 // @retail 0x65530
 void __stdcall network_session_interface_update_ratings(long user_index)
 {
-	// A missing statistic makes the highest level unknown, even after a successful lookup.
+	// A failed level lookup makes the highest level unknown, even after a successful lookup.
 	long highest_level = NONE;
 	long levels[k_matchmaking_hopper_count];
 	memset(levels, NONE, sizeof(levels));
@@ -1542,7 +1546,7 @@ void __stdcall network_session_interface_update_ratings(long user_index)
 #pragma inline_depth(0)
 
 // Return the first reason the playlist cannot take this party. Clan matches also need a common clan ID
-// and enough bandwidth to host a full game.
+// and a host whose player limit covers a full game.
 // @retail 0x66050
 long network_session_check_hopper_eligibility(c_network_game_session *session, long selected_hopper_index)
 {
@@ -1611,7 +1615,7 @@ long network_session_check_hopper_eligibility(c_network_game_session *session, l
 			}
 		}
 
-		// Check the levels assigned by the host before testing clan membership.
+		// Check the access levels before applying the clan requirement.
 		for (long player_index = 0; player_index < MAXIMUM_PLAYERS_PER_SESSION; player_index++)
 		{
 			if ((player_mask & (1 << player_index)) &&
@@ -1652,7 +1656,8 @@ long network_session_check_hopper_eligibility(c_network_game_session *session, l
 			goto return_eligibility;
 		}
 
-		// A clan match needs a host for the full roster. The call replaces the host index with its player limit.
+		// A clan match needs a host for the full roster. The call replaces the current host index with the
+		// chosen host's player limit.
 		if (hopper_type == _matchmaking_hopper_type_teams_party_of_team)
 		{
 			network_session_choose_best_host(host_index_or_capacity, membership,

@@ -1,6 +1,6 @@
 // @flags /O2 /Gr /arch:SSE
 /* Makes a new member of a flock: chooses one of the flock's spawn points, creates the creature there and
-   gives it a destination. */
+   gives it a destination if one is available. */
 
 #include "object_placement_data.h"
 #include "layout_checks.h"

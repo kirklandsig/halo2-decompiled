@@ -23,8 +23,8 @@ bool g_xbox_disc_downloader_unchecked = true;
 bool g_xbox_disc_demos_found;
 bool g_xbox_disc_downloader_found;
 
-/* Finishes the background work and keeps the picture on the screen before another program starts. The online
-   logon stays only for the dashboard's account management page. */
+/* Cancels the active map copy, waits for saved game storage and keeps the picture on the screen.
+   The online logon stays only for the dashboard's account management page. */
 // @retail 0x22376b
 void xbox_prepare_image_launch(long page)
 {
@@ -113,8 +113,8 @@ struct s_dashboard_launch_data
 	byte unused[MAX_LAUNCH_DATA_SIZE - sizeof(LD_LAUNCH_DASHBOARD)];
 };
 
-/* Starts the dashboard at a page (e_dashboard_page). The meaning of the context and the parameters depends
-   on the page. */
+/* Starts the dashboard at a page (e_dashboard_page) and never returns. The meaning of the context and
+   the parameters depends on the page. */
 // @retail 0x2238f4
 void xbox_open_system_menu(long page, dword context, dword parameter1, dword parameter2)
 {

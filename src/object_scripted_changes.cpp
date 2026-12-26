@@ -45,7 +45,7 @@ void object_attach_at_markers(long object_index, long marker_name, long other_ob
 	}
 }
 
-/* Scales an object and its children over a number of ticks, at 30 ticks a second. */
+/* Sets the scale of an object and its children immediately. The pose blend uses 30 ticks a second. */
 // @retail 0x10af80
 void __stdcall object_scale_with_children(long object_index, real scale, short ticks)
 {

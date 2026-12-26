@@ -226,8 +226,8 @@ void window_manager_online_menu_open(long user_index)
 	parameters.load(&parameters);
 }
 
-/* Y opens the online menu for a connected user who is not a guest. No screen but the menus may be open, no match may be
-   about to start, and no screen transition may be running. */
+/* Y opens the online menu for a connected user who is not a guest. Only the menus and background may be open,
+   no match may be about to start, and no screen transition may be running. */
 // @retail 0x1494af
 void window_manager_handle_main_menu_event(s_widget_event const *event)
 {
@@ -269,7 +269,7 @@ c_ui_screen *window_manager_open_menu_screen(short user_flags, long load)
 	return parameters.load(&parameters);
 }
 
-/* Resumes the join saved when the game ended, using the first signed-in controller.
+/* Resumes the join saved while the game was running, using the first signed-in controller.
    Clears the request even if there is no online connection or no signed-in controller. */
 // @retail 0x14a08f
 void window_manager_send_pending_join(void)
@@ -507,7 +507,8 @@ bool window_manager_main_menu_music_silence_done(void)
 	return main_menu_music_silence_done((s_main_menu_music *)&g_window_manager.main_menu_music);
 }
 
-/* Reports a failed logon. While the logon is in progress or connected, updates the clan lookups. */
+/* Reports a failed logon and closes both sessions. While the logon is in progress or connected,
+   updates the clan lookups. */
 // @retail 0x149570
 void window_manager_update_online(void)
 {
@@ -565,8 +566,8 @@ void window_manager_handle_campaign_event(s_widget_event const *event)
 	}
 }
 
-/* Start opens the multiplayer pause screen in the controller's own window once the simulation
-   is ready. A screen in any window blocks it. Y works as in the campaign. */
+/* Start opens the multiplayer pause screen in the controller's own window unless the simulation
+   is waiting to run. A screen in any window blocks it. Y works as in the campaign. */
 // @retail 0x1493ef
 void window_manager_handle_multiplayer_event(s_widget_event const *event)
 {

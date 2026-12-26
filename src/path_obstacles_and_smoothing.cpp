@@ -126,7 +126,7 @@ static inline void bit_vector_set(dword *bits, long index)
    either side, and how far along them the circle is touched. From inside the circle they are at right angles
    to the direction. */
 // @retail 0x2c0c40
-void tangent_directions(point2f const *direction, point2f *left, point2f *right, real distance, real radius, real *tangent_length)
+void tangent_directions(point2f const *direction, point2f *right_direction, point2f *left_direction, real distance, real radius, real *tangent_length)
 {
 	real sine = 1.0f;
 	real cosine;
@@ -142,15 +142,15 @@ void tangent_directions(point2f const *direction, point2f *left, point2f *right,
 	}
 	cosine = (real)sqrt(1.0f - sine * sine);
 	negative_sine = 0.0f - sine;
-	point2f_set(left, direction->x * cosine - negative_sine * direction->y,
+	point2f_set(right_direction, direction->x * cosine - negative_sine * direction->y,
 		direction->x * negative_sine + cosine * direction->y);
 #if GAME_BUILD
 	/* The original does not round the products of the second pair before adding them, but it does round those
 	   of the first pair. The PC version follows that. */
-	point2f_set(right, (real)((double)cosine * direction->x - (double)sine * direction->y),
+	point2f_set(left_direction, (real)((double)cosine * direction->x - (double)sine * direction->y),
 		(real)((double)direction->x * sine + (double)cosine * direction->y));
 #else
-	point2f_set(right, cosine * direction->x - sine * direction->y,
+	point2f_set(left_direction, cosine * direction->x - sine * direction->y,
 		direction->x * sine + cosine * direction->y);
 #endif
 	*tangent_length = cosine * distance;
@@ -192,7 +192,7 @@ static inline real path_normalize_planar_direction(point2f *v)
    obstacle's center they are fixed: along -y and y, with a tangent length of 0. */
 // @retail 0x2c1d90
 void obstacle_tangent_directions(point2f const *point, s_obstacle_list const *list, short index, real radius,
-	point2f *left, point2f *right, real *tangent_length)
+	point2f *right_direction, point2f *left_direction, real *tangent_length)
 {
 	s_obstacle const *obstacle = &list->obstacles[index];
 	point2f direction;
@@ -206,15 +206,15 @@ void obstacle_tangent_directions(point2f const *point, s_obstacle_list const *li
 #endif
 	if (distance > 0.0f)
 	{
-		tangent_directions(&direction, left, right, distance,
+		tangent_directions(&direction, right_direction, left_direction, distance,
 			obstacle->radius + radius + k_obstacle_tangent_clearance_margin, tangent_length);
 	}
 	else
 	{
-		left->x = 0.0f;
-		left->y = -1.0f;
-		right->x = 0.0f;
-		right->y = 1.0f;
+		right_direction->x = 0.0f;
+		right_direction->y = -1.0f;
+		left_direction->x = 0.0f;
+		left_direction->y = 1.0f;
 		*tangent_length = 0.0f;
 	}
 }
@@ -295,8 +295,8 @@ static inline s_obstacle_object_view *obstacle_object_get(long object_index)
 }
 
 /* Collects nearby collision-model obstacle spheres that pass the object, team and path filters. Objects the
-   actor can act on and friendly vehicles driving ahead go into blocking_obstacles, or are skipped if it is
-   NULL. Each list holds up to 64 circles on the ground plane. */
+   actor can act on and, when driving, friendly vehicles driving ahead go into blocking_obstacles, or are
+   skipped if it is NULL. Each list holds up to 64 circles on the ground plane. Requires non-NULL settings. */
 // @retail 0x2c0d60
 void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path_settings const *settings,
     s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles, point3f const *position, real radius,
@@ -896,7 +896,7 @@ void path_corner_build_waypoint(point2f const *points, point2f const *center, po
 }
 
 /* Finds where the tangent from the point touches the circle, on the requested side. A point inside the circle
-   gives the nearest point of the rim, and the center gives the rim's point along y. */
+   gives the nearest point of the rim, except within 0.0001 of the center, which gives the rim's point along +y. */
 // @retail 0x2c2740
 void path_corner_get_tangent_point(point2f const *point, point2f const *center, real radius, bool side, point2f *result)
 {
@@ -977,7 +977,8 @@ PRIVATE __forceinline bool path_edge_sector_is_open(s_pathfinding_data const *pa
 }
 
 /* Follows the boundary on the requested side until it turns away from the path of the given radius.
-   Type 0 surface records can lead to another edge. Fails if neither side is open, the walk loops,
+   Type 0 surface records can lead to another edge and restart the loop check. Fails if neither side is open,
+   the walk returns to its first vertex or circles a vertex,
    an edge is missing or it takes over 50 advances at one vertex. The second parameter is unused. */
 // @retail 0x2c3030
 bool path_find_boundary_corner(s_pathfinding_data const *pathfinding, byte const *unread_source_field, point2f const *origin, real radius,
@@ -1153,8 +1154,8 @@ next_edge:;
 
 __declspec(noinline) real normalize2d(point2f *v);
 
-/* Prefers left_corner if previous_point and endpoint coincide. Otherwise compares turns when both
-   corners lie on the same side of the line from previous_point to endpoint or either lies on it.
+/* Prefers left_corner if previous_point and endpoint nearly coincide. Otherwise compares turns when both
+   corners lie on the same side of the line from previous_point to endpoint or either lies near it.
    For opposite sides, compares distances from current_point through each corner to endpoint. */
 // @retail 0x2c2a70
 bool path_is_left_corner_preferred(point2f const *previous_point, point2f const *endpoint,
@@ -1272,7 +1273,8 @@ bool path_is_left_corner_preferred(point2f const *previous_point, point2f const 
 
 /* Skips intermediate walking steps where a straight path is clear and preserves special links.
    Accepts a corner waypoint if both legs trace clear. Stops at four steps or after
-   emitting a step more than 20 units from the start. */
+   emitting a step more than 20 units from the start. Requires at least one input step.
+   May clear complete. */
 // @retail 0x2c2060
 void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_actor_point_entry const *points,
 	short *result_count, s_actor_point_entry *result, bool *complete)

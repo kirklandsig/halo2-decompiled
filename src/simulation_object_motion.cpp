@@ -25,7 +25,7 @@
 void simulation_object_move_at_once(long index, point3f const *position, vector3f const *forward,
 	vector3f const *up, vector3f const *linear, vector3f const *angular);
 
-// Steering needs at least one velocity. A freely moving biped keeps its own motion.
+// Steering needs at least one velocity. A freely moving biped skips steering but can move at once.
 // @retail 0xaa260
 void simulation_object_correct_motion(long selection, long object_index, vector3f const *linear, long mode,
 	point3f const *position, vector3f const *forward, vector3f const *up, vector3f const *angular)
@@ -93,9 +93,9 @@ void simulation_object_correct_motion(long selection, long object_index, vector3
 	}
 }
 
-// Applies the supplied motion at once. All motion pointers are optional. A position correction clears
-// smoothing unless an unattached biped outside local client control moves at most one world unit.
-// Without a position, both axes and an active entity with smoothing data suffice to start smoothing a turn.
+// Applies the supplied motion at once. A supplied forward requires up. A rejected position can mark the
+// object for deletion. A position correction clears smoothing unless an unattached biped outside local
+// client control moves at most one world unit. Without a position, both axes can start smoothing a turn.
 // @retail 0xaab40
 void simulation_object_move_at_once(long object_index, point3f const *position, vector3f const *forward,
 	vector3f const *up, vector3f const *linear, vector3f const *angular)

@@ -78,8 +78,9 @@ public:
 	void *target;
 };
 
-// Casts other_body against collection_body. Both collectors use the original direction to restore hit
-// positions. The optional start_collector receives closest points at the start of the path.
+// Casts other_body against collection_body. The sweep uses the original displacement times the hit
+// fraction to restore hit positions. The optional start_collector gets points shifted by the displacement
+// times the signed separation.
 // @retail 0x2ec580
 void __cdecl havok_collection_query_linear_cast_swapped(s_havok_collection_query_side const *other_body, s_havok_collection_query_side const *collection_body, s_havok_cast_query const *query, void *collector, void *start_collector)
 {

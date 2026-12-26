@@ -162,7 +162,7 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 		}
 
 		// Zoom requires a first-person view with its transition finished. A tap keeps the new
-		// magnification. Release after a long hold restores the previous one.
+		// magnification. Release after a long hold restores the previous one unless the press zoomed out completely.
 		if (!cutscene_is_playing() && !(g_player_control_globals->look_restrictions & k_restrict_look) &&
 			(!g_game_time_globals->active || !g_game_time_globals->is_paused) &&
 			!camera_get_view_type(player_record->user_index) &&
@@ -230,11 +230,11 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 			control_state->can_recenter_pitch = false;
 
 		// The first test is always true; it stays here to match the original's code.
-		// Session kind 3 is online play, which blocks lowering.
+		// Session kind 3 is online play, which blocks the lower-weapon toggle.
 		if ((byte *)g_current_game + offsetof(s_current_game, game_type) &&
 			g_current_game->network_session_kind != k_session_kind_blocks_lowering)
 		{
-			// Toggle the lowered pose on a new press. Attacks raise the weapon again.
+			// Toggle the lowered pose on a new press. Attacks clear the toggle.
 			bool toggle = false;
 			if (request_flags & (long)k_input_lower_weapon)
 			{

@@ -79,6 +79,7 @@ void __stdcall render_interface_view(s_render_frame_view const *source)
 typedef void (__stdcall *t_aux_view_callback)(void *context);
 
 // Clears the frame to the supplied color or black before calling the optional drawing function.
+// A running screen transition forces black.
 // @retail 0x2ca00
 void render_frame_with_callback(point3f const *clear_color, t_aux_view_callback callback, void *context)
 {

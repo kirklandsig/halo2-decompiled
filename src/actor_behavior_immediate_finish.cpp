@@ -4,7 +4,7 @@
 
 // Always reports that the current behavior has finished. The rally group uses it as well.
 // @retail 0x1b2d90
-short __stdcall actor_behavior_evaluate_finish(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_evaluate_finish(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	return g_actor_behavior_result_none;
 }

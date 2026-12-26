@@ -65,7 +65,8 @@ enum
 #define DYNAMIC_FIRING_SET_GET(index) \
 	((s_dynamic_firing_set *)(g_ai_dynamic_firing_points->data + ((index) & k_record_pool_index_mask) * sizeof(s_dynamic_firing_set)))
 
-// Release the set but remember the owner for a later retry. The last user frees the set.
+// Release the set and even a scenario position claim. Remember the owner for a later retry.
+// The last user frees the set.
 // @retail 0x26dc20
 void dynamic_firing_points_detach_actor(long actor_index)
 {
@@ -293,8 +294,8 @@ void dynamic_firing_points_attach_actor(long record_index, long actor_index)
 	}
 }
 
-// Returns the firing point that a dynamic reference names, or null if its slot is not in use. The set is in
-// the low 15 bits of block_or_type.
+// Returns the firing point that a dynamic reference names, or null if its slot is inactive. The low 15 bits
+// of block_or_type must name a live set. The lookup does not check this.
 // @retail 0x26e030
 s_firing_position_definition_view *__stdcall dynamic_firing_points_get_entry(s_reference reference)
 {
@@ -415,6 +416,7 @@ done:
 }
 
 // Fill the available slots in pose order 2, 1, 3. The caller can omit the pose array.
+// Even a failed search can write the first marker slot.
 // @retail 0x26e090
 short __stdcall dynamic_firing_points_collect_markers(long object_index, s_object_marker *markers,
 	short *types, short capacity)

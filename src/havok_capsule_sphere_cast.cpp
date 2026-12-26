@@ -18,8 +18,8 @@ void __cdecl havok_capsule_sphere_closest_points(void const *capsule_body, void 
 	havok_sphere_capsule_closest_points(sphere_body, capsule_body, input, &flipped);
 }
 
-// Sweep the sphere along the reversed path. Both collectors use the original displacement to return
-// hits to the caller's frame. The optional collector receives the contact at the start of the sweep.
+// Sweep the sphere along the reversed path. Both collectors shift hits by the original displacement
+// scaled by the hit fraction for sweep hits or the signed separation for starting contacts.
 // @retail 0x2f0ca0
 void __cdecl havok_capsule_sphere_linear_cast(void const *capsule_body, void const *sphere_body, void const *input, void *collector, void *start_collector)
 {

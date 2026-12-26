@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
 /* Records what happens in a multiplayer game into its results: medals, statistics by kind of damage and
    between two players, and a list of events with their places and times. Also reads the team, appearance
-   and level of a player from the final results. */
+   and level of a player from the final results. Counter updates take player slots, not full player indices. */
 
 #include "base_definitions.h"
 #include "layout_checks.h"

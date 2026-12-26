@@ -296,7 +296,7 @@ inline void ai_script_object_list_add(long list_index, long object_index)
 }
 
 // Creates a script object list of the units and swarm creatures of the selected actors. NONE if there is no
-// AI index or no free list.
+// AI index or no free list. The count includes objects whose references fail to allocate.
 // @retail 0x272ea0
 long __stdcall ai_build_object_list(long ai_index)
 {
@@ -492,8 +492,8 @@ void ai_set_target_priority_bonus(long list_index, bool give_bonus)
 	}
 }
 
-// Allows or prevents cleanup of selected actors out of view. Only enabling cleanup flags their clumps
-// for review.
+// Allows or prevents cleanup of selected actors. Only awake actors get a visibility check.
+// Only enabling cleanup flags their clumps for review.
 // @retail 0x2738a0
 void ai_set_cleanup_eligibility(long ai_index, bool allow_cleanup)
 {
@@ -733,7 +733,7 @@ bool ai_index_has_squad(long ai_index, long squad_index)
 	return result;
 }
 
-// Transfer the selected actors and squad vehicles, including actors waiting to rejoin.
+// Transfer the selected actors and squad vehicles. Actors waiting to rejoin wait for the new squad instead.
 // @retail 0x274140
 void ai_transfer_to_squad(long ai_index, long squad_index)
 {
@@ -951,7 +951,8 @@ void ai_assign_orders(long ai_index, short order_index)
 	}
 }
 
-/* Gives a unit an actor of the squad's character and puts that actor into the squad. */
+/* Gives a unit an actor of the squad's character and puts that actor into the squad.
+   Releases the unit's previous actor. */
 // @retail 0x273040
 void ai_attach_unit_to_squad(long unit_index, long squad_index)
 {
@@ -978,7 +979,8 @@ void ai_attach_unit_to_squad(long unit_index, long squad_index)
 	}
 }
 
-/* Creates a new actor for each listed unit using the squad's character definition. */
+/* Creates a new actor for each listed unit using the squad's character definition.
+   Releases each unit's previous actor. */
 // @retail 0x2730c0
 void ai_attach_list_to_squad(long list_index, long squad_index)
 {
@@ -1059,8 +1061,8 @@ bool ai_named_trigger_is_true(char const *name, long ai_index)
 	return result;
 }
 
-// A single actor counts once in any mode. For squads the mode filters the unit
-// count only. Average vitality always weights each actor, including a swarm, once.
+// A single actor must have a unit and counts once in any mode. For squads the mode filters the unit
+// count only. Average vitality weights each squad member, including a swarm, once.
 // @retail 0x273f30
 long ai_get_population_statistics(long ai_index, short population_mode, long *actor_count, real *average_vitality)
 {
@@ -1115,8 +1117,8 @@ long ai_get_population_statistics(long ai_index, short population_mode, long *ac
 	return unit_total;
 }
 
-// Only an alliance with the player team can break, and only that team can provoke
-// a break. Difficulty controls how long it takes the other team to forgive each incident.
+// Creates or renews an alliance in campaign only. Only an alliance with the player team can break,
+// and only that team can provoke a break. Difficulty controls how long it takes to forgive each incident.
 // @retail 0x2742f0
 void ai_create_team_alliance(short team_a, short team_b)
 {
@@ -1505,7 +1507,7 @@ void ai_set_unassigned_actor_flag(long unit_index, bool enabled)
 }
 
 /* Returns the vehicle directly above the actor's unit in the attachment hierarchy, or NONE.
-   Only actor and starting location indices can name a unit here. */
+   Only actor and starting location indices can name a unit here. The actor must have a unit. */
 // @retail 0x275e20
 long ai_find_current_transport(long ai_index)
 {
@@ -1677,7 +1679,7 @@ real ai_play_sound_and_wait(long actor_index, long script_index, long label, lon
 	return seconds;
 }
 
-// Only the first selected actor speaks. Return the line length in script ticks.
+// Only the first selected actor speaks. Hold fire during the line. Return its length in script ticks.
 // @retail 0x276160
 short ai_play_vocalization(long ai_index, long line_name)
 {
@@ -1725,7 +1727,7 @@ static inline s_prop_datum *actor_prop_iterator_next(s_ai_actor_prop_iterator *i
 	return reference;
 }
 
-// The first selected actor speaks and looks at the highest rated player.
+// The first selected actor speaks, holds fire and looks at the highest rated player.
 // Favor perceived or just-lost players, then give nearby players a distance bonus.
 // @retail 0x2761d0
 short ai_speak_to_player(long ai_index, long line_name)
@@ -1880,7 +1882,7 @@ long actor_find_player_to_watch(long actor_index)
 	return nearest_unit_index;
 }
 
-// A zeroed request selects the default cover pose.
+// A zeroed request returns a peeking unit to the corresponding cover pose.
 PRIVATE inline bool unit_request_default_cover(long unit_index)
 {
 	s_unit_request request;
@@ -1889,7 +1891,7 @@ PRIVATE inline bool unit_request_default_cover(long unit_index)
 	return unit_request_dispatch(unit_index, &request);
 }
 
-// Only a single actor can accept the request.
+// Only a single actor whose unit is peeking can accept the request.
 // @retail 0x276380
 bool ai_request_cover_pose(long ai_index)
 {
@@ -1943,7 +1945,7 @@ void ai_enqueue_command_script(long ai_index, short script_index)
 		command_script_enqueue(iterator.actor_index, script_index, NONE);
 }
 
-// Put the script first so it interrupts the current order.
+// Put the script first so it interrupts the current order. The order starts over afterwards.
 // @retail 0x276480
 void ai_push_command_script(long ai_index, short script_index)
 {
@@ -1954,7 +1956,7 @@ void ai_push_command_script(long ai_index, short script_index)
 		command_script_push(iterator.actor_index, script_index, NONE);
 }
 
-// Give each selected actor a new queue containing only this script.
+// Replace each selected actor's queue. The calling actor's old scripts stay until the next queue update.
 // @retail 0x2764c0
 void ai_replace_command_scripts(long ai_index, short script_index)
 {
@@ -1965,7 +1967,8 @@ void ai_replace_command_scripts(long ai_index, short script_index)
 		command_script_replace_queue(iterator.actor_index, script_index, NONE);
 }
 
-/* Starts a command script shared by the first actors of two AI indices. False if one of them has no actor. */
+/* Starts a command script shared by the first actors of two AI indices. False if either actor is missing.
+   Can succeed even if neither actor gets the script. */
 // @retail 0x276500
 bool joint_command_script_start_pair(short script_index, long first_ai_index, long second_ai_index)
 {
@@ -1986,7 +1989,8 @@ bool joint_command_script_start_pair(short script_index, long first_ai_index, lo
 	return false;
 }
 
-/* Starts a command script shared by the first actors of three AI indices. */
+/* Starts a command script shared by the first actors of three AI indices.
+   Can succeed even if no actor gets the script. */
 // @retail 0x276560
 bool joint_command_script_start_trio(short script_index, long first_ai_index, long second_ai_index, long third_ai_index)
 {
@@ -2083,7 +2087,7 @@ CHECK_SIZE(s_ai_script_joint, 0x8c);
 CHECK_SIZE(s_ai_script_scene_role, 0x10);
 CHECK_SIZE(s_ai_script_scene, 0x18);
 
-// End the current order even if the selection finds no new actor.
+// End the current script even if the selection finds no new actor.
 // The transfer mode replaces the queue or puts the script at the front or back.
 // @retail 0x276860
 void command_script_transfer_to_actor(long ai_index, short mode)
@@ -2100,7 +2104,8 @@ void command_script_transfer_to_actor(long ai_index, short mode)
 	}
 }
 
-/* Lets the actor with the named role in the scene go on with the current joint command script. */
+/* Lets the actor with the named role in the scene lead the joint command script.
+   Ends it if that participant's script is gone. */
 // @retail 0x2768d0
 void joint_command_script_select_role(long role_name)
 {
@@ -2320,9 +2325,9 @@ inline s_path_node_position *scenario_point_get(long point_reference)
 		.points[point_reference & k_point_reference_mask].position;
 }
 
-/* Moves the current actor's unit, with everything it is attached to, to a script point and turns it towards
+/* Moves the root of the current actor's attachment hierarchy to a script point and turns it toward
    another point. Does nothing unless both points are valid. Only an actor that flies may tilt up or down.
-   Afterwards the actor holds its position. */
+   Afterwards the actor gets an order to hold position. */
 // @retail 0x2773d0
 void command_script_teleport_actor(long point_reference, long facing_point_reference)
 {
@@ -2573,7 +2578,7 @@ void __stdcall ai_erase_selection(long ai_index)
 			}
 		}
 
-		// Rebuild each squad's list from the vehicles the players still use.
+		// Rebuild each squad's list from the vehicles still tied to a player.
 		s_squad_datum *squad;
 		ai_squad_iterator_new_inline(&squad_cursor, ai_index);
 		while ((squad = ai_squad_iterator_next(&squad_cursor)) != NULL)
@@ -2676,7 +2681,7 @@ short __stdcall ai_board_squad_vehicles(long ai_index)
 		if (vehicle_seat_is_unavailable(seats[i].object_index, seats[i].seat_index, object_get(seats[i].object_index)))
 			bit_vector_set(unavailable_seats, i, true);
 
-	// Count actors without an entry order. The distance test later excludes riders.
+	// Count actors without an entry order. Exclude riders before comparing distances later.
 	ai_actor_iterator_new(ai_index, &walk.boarding_iterator);
 	while (ai_actor_iterator_next(&walk.boarding_iterator))
 		if (actor_behavior_find_level(walk.boarding_iterator.actor_index, _behavior_vehicle_enter) == NONE)

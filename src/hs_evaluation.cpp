@@ -1150,7 +1150,7 @@ void hs_thread_return_value(long thread_index, long value)
 #if GAME_BUILD
 	/* Some console evaluators leave the upper bytes untouched. The PC version uses the same byte
 	   counts as script comparisons to zero-extend bytes and sign-extend shorts consistently.
-	   Script calls and passthrough functions forward values already handled by the producing function. */
+	   Script calls and passthrough functions skip this extension. Script results can still need a cast. */
 	if (!(node->flags & _hs_expression_node_flag_script_call))
 	{
 		if (g_hs_type_size_table[returned_type] == (long)sizeof(byte))

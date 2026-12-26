@@ -219,7 +219,7 @@ static inline bool player_list_contains(long const *players, long count, long pl
 
 /* If the reported attacker is an enemy, only that player can get credit. Otherwise the game
    considers the reported player and enemies active in the last six seconds. The largest damage
-   total wins, with the reported player as the fallback. */
+   total wins, with the reported player as the fallback. The game also sets the victim's respawn delay. */
 // @retail 0x1e9fa0
 void __stdcall game_engine_score_unit_death(void *score_table, long object_index, long reported_player,
 	word reported_team, byte reported_damage_code)
@@ -370,7 +370,7 @@ void __stdcall game_engine_score_unit_death(void *score_table, long object_index
 	}
 	if (victim != NONE)
 	{
-		// Announce the end of a spree before the death clears the victim's streak.
+		// Check for a spree-ending announcement before the death clears the victim's streak.
 		game_engine_player_death(killer, victim, kill_uncredited, damage_code);
 		if (killer != NONE)
 		{
@@ -406,7 +406,8 @@ void __stdcall game_engine_score_unit_death(void *score_table, long object_index
 	}
 }
 
-// The statistic stays within the score limits. A counter of NONE skips the game results.
+// The game adds delta as a signed short and keeps the statistic within the score limits.
+// A counter of NONE skips the game results.
 // Team variants can apply the same change to the player's team.
 // @retail 0x1e9ce0
 void game_engine_add_player_statistic(long player_index, long counter, s_statborg *statistics,
@@ -813,7 +814,7 @@ real game_get_allegiance_modifier(short row, short team)
 	return game_lookup_difficulty_modifier(difficulty, (short)row);
 }
 
-// The victim's prompt names the first teammate recorded. An assist can fill that slot
+// The victim's prompt names the first player recorded as a betrayer. An assist can fill that slot
 // because the game processes assists before it records the death.
 // @retail 0x1ea880
 void game_engine_record_betrayal_assist(long victim_index, long player_index, s_statborg_columns *table)
@@ -994,7 +995,7 @@ bool __stdcall player_hint_draw_background(s_hint_screen_bounds const *bounds)
 }
 
 // Team statistics use the same limits as player statistics. The optional results counter
-// receives the team's new total after the limit is applied.
+// applies its own limits to the team's new total when results are enabled and unlocked.
 // @retail 0x1e9df0
 void game_engine_add_team_statistic(long team, s_statborg *statistics, long column, long counter, short volatile delta)
 {
@@ -1059,7 +1060,7 @@ void player_hint_draw(long local_player_index)
 		}
 	}
 
-	// A script can override the hint and its display timer.
+	// A scripted message bypasses the hint's display limit while its timer keeps running.
 	if (!show_betrayal_prompt)
 	{
 		long string_handle;

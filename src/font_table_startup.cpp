@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* The start of the fonts: they are copied to the utility drive, the font table is read, and the header of
-   each font that it names is loaded. */
+   each distinct font among the first 11 names is loaded. */
 
 #include "font_loading_storage.h"
 #include "base_definitions.h"
@@ -52,9 +52,9 @@ static inline char *string_next_token(char *string, char const *delimiters, char
 	return token;
 }
 
-/* The first 11 names fill the table slots. Unlike the copy to the utility drive, this lookup
-   compares the original spellings. Only 10 files fit in the header storage. An eleventh
-   distinct name goes past it, as in the original.
+/* The first 11 names fill the table slots. Another call clears the slots without refilling them.
+   Unlike the copy to the utility drive, this lookup compares the original spellings.
+   Only 10 files fit in the header storage. An eleventh distinct name goes past it, as in the original.
    A failed copy reports a disc error and requests a map unload. Loading still proceeds from the utility drive. */
 // @retail 0x121fc0
 void fonts_initialize(void)

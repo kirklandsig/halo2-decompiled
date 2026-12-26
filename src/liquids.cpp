@@ -37,7 +37,7 @@ enum
 s_record_pool *g_liquids;
 
 /* Effect-driven liquids use value as their opacity. Targeted liquids fade from time
-   (in game seconds) and end at point, the last position supplied by a projectile. */
+   (in game seconds) and end at point, initially the origin until a projectile supplies a position. */
 struct s_liquid_instance
 {
 	short salt;
@@ -273,7 +273,7 @@ long __stdcall liquid_create_or_retarget(long tag_index, long object_index)
 
 #include "object_markers.h"
 
-// Only pass zero queues the liquid. In first person, the weapon supplies its own marker.
+// Only pass zero queues the liquid. In first person, the weapon or arms model supplies the marker.
 // Kind 0 keeps its assigned opacity and uses time -1 to skip the age test. Other liquids fade
 // to zero over a third of a second.
 // @retail 0xc3cf0

@@ -556,7 +556,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 		return;
 	}
 
-	// Accept only sphere queries outside this component, and map the sphere key to a result slot.
+	// Accept only sphere queries, skip hits on this component and map the sphere key to a result slot.
 	s_batch_contact_pair query_pair = batch_contact_pair_new(root_component_index, query_body->shape);
 	if (query_pair.shape->type() != _havok_shape_type_sphere)
 	{
@@ -567,8 +567,8 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 		return;
 	}
 
-	// The hit shape must be numbered, but the one-based group number comes from
-	// the query sphere's parent. The sphere key selects a slot within that group of eight.
+	// For a numbered hit shape, a multisphere parent supplies the one-based group number.
+	// Otherwise the sphere key selects a slot without a group offset.
 	long result_index = query_body->key;
 	if (query_body->parent && contact_body_shape_get(query_body->parent) &&
 		contact_body_shape_get(query_body->parent)->type() == _havok_shape_type_multisphere &&
@@ -600,7 +600,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 	long hit_component_index = NONE;
 	long hit_rigid_body_index = NONE;
 
-	// For collision surfaces, verify the sphere center lies in front of the surface plane and read surface data.
+	// For collision surfaces with a nonzero surface key, verify the sphere center lies in front of the surface plane.
 	if (hit_body->shape->type() == _havok_shape_type_surface)
 	{
 		c_contact_shape_view *shape = hit_body->shape;

@@ -81,7 +81,7 @@ bool animation_cache_load_wait(s_animation_cache_load *load);
 void __stdcall animation_cache_block_delete(long block_index);
 bool __stdcall animation_cache_block_busy(long block_index);
 
-/* Allocates the cache's memory, less in a campaign than in the shared stage, and gives the allocator its
+/* Allocates the cache's memory, less in the campaign stages than in the shared stage, and gives the allocator its
    pages. */
 // @retail 0x123230
 void __stdcall animation_cache_memory_initialize(long stage)
@@ -192,7 +192,8 @@ void animation_cache_request_resource(s_cache_resource *resource, bool urgent)
 	}
 }
 
-// Take the resource out of the queue and wait for its bytes, starting the read if necessary.
+// Take the resource out of the queue and wait for the read, starting it if necessary.
+// A short read still returns the block.
 // @retail 0x1237e0
 void *animation_cache_get_resource(s_cache_resource *resource, long name)
 {
@@ -572,7 +573,7 @@ void animation_cache_process_requests(void)
 			}
 		}
 
-		// Try every remaining request, including urgent ones that could not get a block.
+		// Try remaining requests up to the load limit, including urgent ones that could not get a block.
 		remaining_requests.data = g_animation_cache_requests;
 		remaining_requests.index = NONE;
 		remaining_requests.datum_index = NONE;

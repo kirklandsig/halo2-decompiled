@@ -28,7 +28,7 @@ static __forceinline real fog_color_channel_pin(real channel)
 }
 
 // Writes the view's fog to output as an s_fog_state. Opaque flat fog hides the sky if present.
-// Without sky or plane fog, an opaque layer sets the background and far clip. With first_layer_priority
+// Without sky or plane fog, an opaque distance layer sets the background and far clip. With first_layer_priority
 // at zero, a translucent second layer over an opaque first mixes their colors and uses the farther end.
 // @retail 0x12e5e0
 void fog_state_compute_for_view(long cluster_index, byte *output, point3f const *position,

@@ -36,8 +36,8 @@ void c_havok_simulation_island::slot_1(void const *pair)
 	((c_havok_overlap_pair_merger &)handler).havok_island_add_pair((s_havok_overlap_key_pair const *)pair);
 }
 
-// The second handler ends the agent for a cached pair. If the pair is still pending,
-// it simply removes the pair from the queue.
+// The second handler marks the island for a split check and ends the agent for a cached pair.
+// If the pair is still pending, it removes the pair from the queue.
 void c_havok_simulation_island::slot_2(void const *pair)
 {
 	c_havok_broadphase_pair_listener &handler = *this;

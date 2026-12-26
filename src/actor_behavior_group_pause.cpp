@@ -140,7 +140,7 @@ bool __stdcall actor_behavior_group_pause_start(long actor_index, s_slot *slot)
 
 // Abort also ends the group behavior above the pause.
 // @retail 0x256210
-short __stdcall actor_behavior_group_pause_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_group_pause_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_group_pause_slot *state = (s_group_pause_slot *)slot;
 	short result = g_actor_behavior_group_pause_continue;

@@ -7,7 +7,7 @@
 
 #include "havok_counted_tree.h"
 
-// The factory uses the allocator on c_havok_shape_base. The constructor in havok_tree_shape_construct.cpp
+// The factory uses the allocator on c_havok_tree_shape. The constructor in havok_tree_shape_construct.cpp
 // uses c_shape_reference to retain the same child collection.
 class c_havok_tree_child_owner : public c_havok_shape_base
 {

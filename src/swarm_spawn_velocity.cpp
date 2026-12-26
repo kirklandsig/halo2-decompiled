@@ -50,7 +50,7 @@ void swarm_launch_spawned_creature(short slot_index, long object_index)
 	object_store_velocities(object_index, &velocity, NULL, false);
 	havok_object_set_velocity(object_index, &velocity, NULL, true);
 
-	// Wake the object and its parents when the launch speed exceeds 0.01.
+	// Above 0.01, wake the object and, if it was asleep, its parents.
 	real speed_squared = velocity.k * velocity.k;
 	speed_squared += velocity.j * velocity.j;
 	speed_squared += velocity.i * velocity.i;

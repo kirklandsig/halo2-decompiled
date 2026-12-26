@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // The penetration search builds a simplex from differences between support points on two shapes.
-// It starts with the offset between the shapes and searches along new directions as the simplex grows.
+// With an empty simplex it starts with the offset between the shapes, then searches along new directions.
 #include <math.h>
 #include "havok_simplex_support_vertex.h"
 #include "havok_shape_penetration_test.h"
@@ -132,7 +132,7 @@ void c_havok_simplex_support_search::havok_simplex_choose_farther_support(__m128
 }
 
 // Search from the second shape toward the first, using positive Y if the squared offset is at most 0.001.
-// Return true and fill in the result if the support points are within 0.001 units of each other.
+// Add the vertex either way. Return true and fill in the result if the support points are within 0.001 units.
 // @retail 0x3094d0
 c_havok_simplex_test_result c_havok_simplex_support_search::havok_simplex_add_first_vertex(s_havok_penetration_result *out)
 {

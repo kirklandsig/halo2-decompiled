@@ -71,7 +71,8 @@ enum
 	_text_send_record_voice = 0x14000602
 };
 
-/* Makes the screen for a message of a type and puts it in its window. to_gamertag sends to a typed name. */
+/* Makes the message screen and queues it. to_gamertag sends to a typed name.
+   A rejected window request frees the screen but still returns its address. */
 // @retail 0x2b8045
 c_ui_screen *xbox_live_message_send_screen_new(s_screen_parameters *parameters, long type, bool to_gamertag)
 {
@@ -175,8 +176,8 @@ bool c_xbox_live_message_send_screen::handle_event(s_widget_event *event)
 	return c_ui_screen::handle_event(event);
 }
 
-/* Updates the title, the text and the recording's meter, which is full at 15 seconds. After a send attempt,
-   only a task that is still at work delays the closing animation. A missing or failed task allows it to start. */
+/* Updates the title, the text and the recording's meter, which is full at 15 seconds. Once the screen is marked
+   sent, only a task that is still at work delays the closing animation. A missing or failed task allows it to start. */
 // @retail 0x2b81cb
 void c_xbox_live_message_send_screen::update_tree()
 {
@@ -458,7 +459,8 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 		}
 	}
 
-	/* The meter needs only a duration. Sending also requires a byte count and a recognizable wave header. */
+	/* The meter needs only a duration. Sending also requires a byte count and a recognizable wave header.
+	   A recording that fills the buffer is omitted. */
 	voice = false;
 	if (g_voice_message_size > 0 && g_voice_message_length > 0 &&
 		voice_data_is_wave((const long *)g_voice_message_data, g_voice_message_size))

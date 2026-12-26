@@ -56,7 +56,7 @@ bool __stdcall actor_behavior_shoot_obstacle_start(long actor_index, s_slot *slo
 
 // Continues while the obstacle has vitality left and the path planner still calls for shooting it.
 // @retail 0x1be0f0
-short __stdcall actor_behavior_shoot_obstacle_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_shoot_obstacle_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	short result = g_actor_behavior_result_none;
 
@@ -173,7 +173,7 @@ short __stdcall actor_behavior_shoot_blocker_priority(long actor_index)
 
 // Recheck both the blocker's vitality and its AI flags.
 // @retail 0x1be340
-short __stdcall actor_behavior_shoot_blocker_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_shoot_blocker_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	short result = g_actor_behavior_result_none;
 

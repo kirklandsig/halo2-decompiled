@@ -40,7 +40,7 @@ public:
 	virtual void slot_2() {}
 	virtual void slot_3() {}
 	virtual void slot_4() {}
-	// the shape type, one of those that havok_shape_type_get_name lists
+	// the shape type, including types that havok_shape_type_get_name leaves unnamed
 	virtual long kind() const { return 0; }
 	virtual void slot_6() {}
 	virtual void slot_7() {}
@@ -356,6 +356,7 @@ public:
 };
 
 // The caller supplies the collection second. Test it first and swap each reported pair back.
+// The caller's early_out does not stop the query.
 // @retail 0x2ec310
 void __cdecl havok_collection_query_penetrations_swapped(s_havok_collection_query_side const *other_body, s_havok_collection_query_side const *collection_body, s_havok_collection_query_input const *input, s_havok_early_out_collector *collector)
 {

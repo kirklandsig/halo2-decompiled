@@ -241,7 +241,7 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_relevan
 		}
 	}
 
-	// Both hands use the same target. Resolve it once after checking all the barrels.
+	// Both hands use the same target. Resolve it once after checking all the triggers.
 	if (result->send_aim_target)
 #if GAME_BUILD
 		send_shot_target(unit->controlling_player, source, &result->aim_target);
@@ -252,6 +252,7 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_relevan
 
 // The unit supplies the current weapon slots and zoom unless the player requests a change.
 // A weapon choice must match the unit's weapon set, and the two hands cannot use the same slot.
+// Reading the weapons clears their pending dry fire flags.
 // @retail 0x823d0
 void simulation_control_from_player_action(s_simulation_control_packet *output, const byte *input_data, long object_index)
 {
@@ -306,6 +307,7 @@ void simulation_control_from_player_action(s_simulation_control_packet *output, 
 
 // The actor uses the same transmitted direction for facing, aiming and looking.
 // The packet carries no vertical throttle, so the unit receives zero on that axis.
+// The actor ignores dry fire and motion sensor flags.
 // @retail 0x82740
 void simulation_control_to_actor_state(const s_simulation_control_packet *input, s_unit_control_input *state)
 {

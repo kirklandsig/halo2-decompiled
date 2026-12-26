@@ -599,6 +599,7 @@ short polygon2d_clip_with_vertex_mask(point2f *output, short count, point2f cons
 
 // Clips against each edge of the convex polygon, skipping edges shorter than 0.0001. Each call to
 // polygon2d_clip_to_line takes at most 128 input points and never returns NONE.
+// An uncut polygon is copied in full regardless of capacity.
 // @retail 0x23a2b0
 short polygon2d_clip_to_polygon(short count, point2f const *points, short clip_count,
 	point2f const *clip, short capacity, point2f *output, real epsilon)

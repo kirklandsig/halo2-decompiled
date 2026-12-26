@@ -169,7 +169,7 @@ long c_match_listing::get_probe_bandwidth()
 	return g_network_configuration.match_reply_bandwidth;
 }
 
-// Drops the pending update of the listing and unregisters the key of the listed session.
+// Drops the pending update of the listing and unregisters the listing's key.
 // @retail 0x72df0
 void session_listing_unregister(c_session_listing *listing)
 {
@@ -225,7 +225,8 @@ void session_listing_create(c_session_listing *listing)
 }
 #pragma inline_depth(255)
 
-// Closes the tasks that create and update the listing. A removal that is under way is left alone.
+// Closes the tasks that create and update the listing and marks it uninitialized.
+// A removal that is under way is left alone.
 // @retail 0x73310
 void c_session_listing::close_tasks()
 {
@@ -273,6 +274,7 @@ void session_listing_finish_create(c_session_listing *listing)
 }
 
 // Gives the session the id of its online listing, or none, when it has changed.
+// Leaves the id alone when the session should not advertise.
 // @retail 0x737b0
 void session_listing_store_id(c_session_listing *listing)
 {
@@ -626,8 +628,8 @@ long __stdcall online_round_get_status(long game_round_id_low, long game_round_i
 
 long online_round_register(bool teams_enabled, XNKID const *session_id, ULONGLONG const *round_key, long seconds);
 
-// Ends any earlier online round and registers a new one for the session. A game's results belong to the round
-// when they carry the same game_round_id.
+// Ends any earlier online round and registers a new one for the session. An earlier extension task is
+// forgotten without being closed. A game's results belong to the round when they carry the same game_round_id.
 // @retail 0x73bc0
 void online_round_begin(const s_session_id *session_id, const s_session_id *round_key,
 	__int64 game_round_id, bool teams_enabled)
@@ -663,7 +665,7 @@ void online_round_begin(const s_session_id *session_id, const s_session_id *roun
 }
 
 // Sends the first update immediately, as well as changes to the party size mask or level bounds.
-// Other changes wait for the update interval.
+// Other changes wait for the update interval. Even a failed start counts as an update.
 // @retail 0x73100
 void session_listing_update_properties(c_session_listing *listing)
 {
@@ -685,7 +687,7 @@ void session_listing_update_properties(c_session_listing *listing)
 	}
 }
 
-// Removes the listing of a session that is no longer active, and tries again after an interval. The host
+// Removes a listing that is no longer active, and tries again after an interval. The host
 // forgets the listing also if the service does not know it any more.
 // @retail 0x72f60
 void session_listing_update_delete(c_session_listing *listing)
@@ -779,7 +781,7 @@ struct s_user_hopper_statistics
 
 enum
 {
-	k_maximum_statistics_users = 5,        /* only the first four are used */
+	k_maximum_statistics_users = 5,        /* the first four are assigned to local users */
 	k_hoppers_read_per_user = 4,           /* at a time */
 	k_statistics_read_records = 80,
 	k_statistics_read_properties = 480,
@@ -1205,7 +1207,7 @@ void c_session_listing::update()
 
 #pragma inline_depth(0)
 // Builds the description of the match session, laid out as s_session_description_payload: version, language,
-// id and key, the host's address and bandwidth, the players and free slots, the hopper and the levels.
+// id and key, the host's address, the best host candidate's bandwidth, the players and free slots, the hopper and the levels.
 // @retail 0x73530
 void matchmaking_session_build_description(c_session_listing *listing, void *description)
 {
@@ -1587,7 +1589,7 @@ static __forceinline void statistics_read_put_back()
 }
 
 // Keeps the statistics of the local users up to date while signed in: reads a few hoppers at a time, along with
-// the settings of recently met players, and saves the changed settings of the local users.
+// the settings of cached players due for a refresh, and saves the changed settings of the local users.
 // @retail 0x74aa0
 void matchmaking_statistics_update(void)
 {
@@ -1927,6 +1929,7 @@ long online_round_report(XNKID const *session_id, ULONGLONG const *round_key,
 
 // Sends an empty report if results are missing, the hopper is unknown, the round ID differs or
 // this machine is absent from the results. Failure to start the report ends the round.
+// Skipping statistics still allows local rating changes.
 // @retail 0x73ca0
 void online_round_report_results(byte *results)
 {
@@ -1980,8 +1983,8 @@ void online_round_report_results(byte *results)
 long online_round_extend(XNKID const *session_id, ULONGLONG const *round_key, word seconds);
 
 /* Follows the online round while signed in: polls the register and report tasks, and extends a registered
-   round each time a third of its registration time has passed. A round that should end early is reported
-   empty. */
+   round each time a third of its registration time has passed. A registered round that should end early
+   is reported empty. */
 // @retail 0x755d0
 void online_round_update(void)
 {

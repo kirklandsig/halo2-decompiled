@@ -226,7 +226,8 @@ PRIVATE __forceinline void extent_vector_set(__m128 *out, real x, real y, real z
 	out->m128_f32[3] = 0.0f;
 }
 
-// Returns the shape radius and fills in width limits starting from the identity transform.
+// Returns the estimated radius and fills in width limits starting from the identity transform.
+// A list can return less than its largest child radius.
 // @retail 0x182aa0
 real __stdcall havok_shape_get_dimensions(c_extent_shape *shape, real *minimum, real *maximum)
 {

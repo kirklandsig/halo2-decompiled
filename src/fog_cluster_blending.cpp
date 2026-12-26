@@ -97,7 +97,7 @@ static inline s_fog_entry *entry_at_index(s_loaded_scenario *scenario, long inde
 	return entry;
 }
 
-// Blends the fogs of nearby clusters into that of the view. Each fog's weight falls from 1 at zero distance to 0
+// Blends the fogs of nearby clusters into a cleared result. Each fog's weight falls from 1 at zero distance to 0
 // at its blend distance. Only skies supply the third layer. Only scenario
 // fog entries supply the plane blend, and only the viewer's own entry supplies flags.
 // @retail 0x12efb0

@@ -31,11 +31,12 @@ struct s_fog_layer
 
 #define k_fog_fade_start_fraction 0.125f
 
-/* Without a usable fade interval the first two layers fade back in from 1023 to 1024 units above the plane. */
+/* With the fallback fade the first two layers fade back in from 1023 to 1024 units above the plane. */
 #define k_fog_fallback_fade_start 1023.0f
 #define k_fog_fallback_fade_end 1024.0f
 
 // Limits the colors, amounts and distances of the fog sheets, and clears them if they do not show.
+// Keeps the sheet tag.
 // @retail 0x130bb0
 void fog_state_validate_sheets(s_fog_state *fog)
 {
@@ -80,7 +81,7 @@ void fog_state_validate_sheets(s_fog_state *fog)
 
 // Chooses an e_fog_mode. At full depth with both distance layers faded out, the plane fog can use
 // an empty layer. An opaque plane fog can also replace a layer that starts at or beyond the greater
-// of the plane's full distance and full depth.
+// of the plane's full distance and full depth. Moving the fog clears its plane amount and viewer depth.
 // @retail 0x130de0
 long fog_state_choose_mode(s_fog_state *fog)
 {
@@ -268,13 +269,13 @@ __forceinline real fog_pin_unit(real value)
 
 // Depth blends the sheet settings and mixes plane fog with the third layer. Height above the plane
 // controls how much of the first two layers returns. A whole-cluster fog gives full depth.
-// Otherwise a cluster without this fog gives zero depth below the plane.
+// Otherwise a cluster that fails the fog test gives zero depth below the plane.
 // @retail 0x1305d0
 void fog_state_blend_by_plane_depth(point3f const *point, long cluster_index, s_fog_state *fog, bool fills_cluster)
 {
 	if (fog->plane_amount > 0.0f)
 	{
-		// Below the plane, only clusters containing this fog count toward depth.
+		// Below the plane, the fog test accepts any fog for NONE and all clusters under the override.
 		if (fills_cluster)
 		{
 			fog->plane_distance = 0.0f - fog->plane_full_depth;

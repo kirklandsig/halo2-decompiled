@@ -10,7 +10,7 @@
 #define k_camera_maximum_distance 50000.0f
 
 /* The field of view defaults to 70 degrees and ranges from 1 to 110 degrees, stored in radians.
-   The distance limit applies to the distance from the camera to what it follows. */
+   The distance limit applies to how far the camera steps back after adding the offset. */
 real g_camera_default_fov;
 real g_camera_minimum_fov;
 real g_camera_maximum_fov;

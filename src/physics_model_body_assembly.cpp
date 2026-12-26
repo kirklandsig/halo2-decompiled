@@ -34,7 +34,7 @@ struct s_physics_entry_section
 	byte unknown05[0xc - 5];
 };
 
-/* a link between two nodes of the physics model, with the constraints that make it up */
+/* a link between two nodes or a node and the world, with the constraints that make it up */
 struct s_physics_entry
 {
 	byte unknown00[4];
@@ -68,7 +68,7 @@ PRIVATE __forceinline bool havok_component_is_constraint_loosened(s_havok_compon
 	return damage_constraint_is_loosened(owning_object_index, section->key_a, section->key_b);
 }
 
-// Sets the bit of each link that holds its nodes together as one body: a link without constraints, or with at
+// Sets the bit of each link that may hold its nodes together as one body if it has no constraints or has at
 // least one flagged constraint that damage has not loosened. Clears the bits of the others.
 // @retail 0x1d6560
 void __stdcall physics_model_build_link_mask(s_havok_component *component, s_physics_model_owner *owner, dword *mask)
@@ -192,7 +192,7 @@ static __forceinline bool entry_section_open(s_havok_component *component, s_phy
 }
 
 // Collects bodies along masked links and marks visited nodes. NONE selects bodies without a node.
-// A link to NONE with an intact constraint sets anchored_to_world so the caller fixes the whole group.
+// A masked link to NONE with an intact constraint sets anchored_to_world so the caller fixes the whole group.
 // The walk passes context and other_context through unchanged and ignores parent.
 // @retail 0x1d6630
 void s_physics_component_walk::physics_model_collect_linked_bodies(s_physics_model_owner *owner, char const *motion_kinds,
@@ -365,9 +365,9 @@ PRIVATE __forceinline void physics_mass_copy(s_physics_rigid_body const *body, s
 	array->data[i].mass.inertia = body->inertia;
 }
 
-// Returns NULL for an empty group or the original shape for a single body. For several bodies,
+// Returns NULL for an empty group or a reference to the original shape for a single body. For several bodies,
 // builds a shape list and combines mass and inertia in the frame of the first body's node.
-// highest_level receives the highest body level, and has_phantom is set if any body has a phantom.
+// highest_level receives the highest body level. The caller clears has_phantom before any body with a phantom sets it.
 // @retail 0x1d5ec0
 c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_component *component,
     s_physics_model_owner *owner, char const *motion_kinds, char *body_indices, long *body_count,

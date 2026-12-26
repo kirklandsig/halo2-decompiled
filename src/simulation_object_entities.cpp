@@ -288,6 +288,7 @@ bool c_object_type_definition::v14(long is_creation, long requested_flags, long 
 }
 
 // Decode the common fields and reject a read past the end of the packet.
+// Even a failed read can change the state and flags.
 // @retail 0xa0960
 bool c_object_type_definition::v15(long is_creation, long read_flags, long state_size, long state, s_bitstream *stream)
 {
@@ -334,7 +335,7 @@ bool c_object_type_definition::v19(long data_size, long info, long state_size, s
 	return result;
 }
 
-// Replace the requested flags with the fields selected for transmission.
+// Update the saved state and replace the requested flags with the fields selected for transmission.
 // Vehicles use only the ten common object flags. Weapons can report unchanged ammunition and battery use.
 // @retail 0xa5a00
 bool c_object_type_definition::v20(s_simulation_entity *entity, long *flags, long state_size, long state)
@@ -413,7 +414,7 @@ bool c_object_type_definition::v23(s_simulation_entity *entity, long flags, long
 	return result;
 }
 
-// Deletes the object of an entity, unless v30 keeps it.
+// Requests deletion of the object of an entity, unless v30 keeps it.
 // @retail 0xa5b40
 bool c_object_type_definition::v24(s_simulation_entity *entity)
 {
@@ -446,7 +447,7 @@ bool c_object_type_definition::v25(s_simulation_entity *entity)
 	return result;
 }
 
-// The turret is described by the entity of the object it is mounted on, if this machine made that entity.
+// The turret is described by the entity of the object it is mounted on, if this machine owns that entity.
 // @retail 0xa3990
 void c_turret_entity_definition::v26(long object_index, long data_size, s_entity_state *state)
 {
@@ -698,7 +699,7 @@ long c_projectile_type::v27(long object_index, long requested_flags, long state_
 class c_replication_entity_channel;
 __declspec(noinline) bool replication_entity_is_known_to_peer(c_replication_entity_channel *self, long handle);
 
-// A projectile with a target waits until the other machine knows the entity of the target.
+// A projectile with a target entity waits until the other machine knows that entity.
 // @retail 0xa0e50
 bool c_projectile_type::v8(long entity, long observers)
 {
@@ -792,7 +793,7 @@ void c_projectile_impact_effect_event::v9(long data_size, void const *payload, s
 	bitstream_write_buffer(stream, &event->material_index, k_impact_material_bits);
 }
 
-// Append the struck node and stop flag to the world impact.
+// Append the struck node and attached effect flag to the world impact.
 // @retail 0xa1ba0
 void c_projectile_object_impact_effect_event::v9(long data_size, void const *payload, s_bitstream *stream)
 {
@@ -825,7 +826,7 @@ bool c_projectile_impact_effect_event::v10(long data_size, void *payload, s_bits
 	return true;
 }
 
-// Reads the common fields of an impact, then the node and whether the projectile has stopped.
+// Reads the common fields of an impact, then the node and whether to use the attached effect if available.
 // @retail 0xa1cc0
 bool c_projectile_object_impact_effect_event::v10(long data_size, void *payload, s_bitstream *stream)
 {
@@ -872,7 +873,7 @@ void device_apply_network_values(long index, bool immediate, bool set_position, 
 	}
 }
 
-// Ignore invalid projectile tags and out-of-range scales, but still acknowledge the event.
+// Ignore invalid projectile tags and out-of-range scales, but still return true.
 // @retail 0xa1a80
 bool c_projectile_impact_effect_event::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -898,7 +899,7 @@ long c_weapon_type::v27(long object_index, long requested_flags, long state_size
 	long result = ((c_item_type *)this)->c_item_type::v27(object_index, requested_flags & k_item_update_mask,
 		sizeof(s_simulation_item_state), state);
 	dword requested_fields = requested_flags;
-	// Read the tag again after collecting the item changes.
+	// Read the tag after collecting the item changes.
 	s_object_view *updated_object = OBJECT(object_index);
 	byte *definition = g_tag_instances[updated_object->definition_index & 0xffff].bytes;
 	if (((s_weapon_definition *)definition)->objective_type)
@@ -1255,7 +1256,8 @@ void c_projectile_type::v31(long object_index, long flags, long state_size, long
 		object_set_physics_at_rest(object_index, update->at_rest);
 }
 
-// Compares the battery use as well, which must differ by less than one step of 1/126, and clears it.
+// Battery use must also differ by less than one step of 1/126. Clears the compared fields and smoothing
+// in both states even on failure.
 // @retail 0xa27f0
 bool c_weapon_type::v16(long first_state, long second_state, long unused)
 {
@@ -1282,8 +1284,8 @@ void c_device_type::v31(long object_index, long flags, long state_size, long sta
 			(bool)(((dword)flags >> k_device_group_field) & 1), update->group_position);
 }
 
-// Compares the position and the group's value as well, which must differ by less than one step of 1/16383,
-// and clears them.
+// The position and the group's value must also differ by less than one step of 1/16383 each.
+// Clears the compared fields and smoothing in both states even on failure.
 // @retail 0xa4410
 bool c_device_type::v16(long first_state, long second_state, long unused)
 {
@@ -1420,7 +1422,7 @@ bool c_device_type::v19(long data_size, long info, long state_size, s_entity_dat
 	return result;
 }
 
-// New items start in motion unless an update puts them at rest.
+// New items start with the rest flag clear.
 // @retail 0xa02a0
 bool c_item_type::v19(long data_size, long info, long state_size, s_entity_data *state)
 {
@@ -1484,8 +1486,8 @@ void c_projectile_type::v12(long data_size, s_entity_info *info, long observers,
 	stream_write_bit(stream, creation->projectile.has_speed_override != 0);
 }
 
-// Creates an item from its placement in the scenario, or without one from the creation data and the state.
-// Clear the flags of fields consumed during creation.
+// Creates an item from its scenario placement or the creation data and state. Clear the flags of fields
+// consumed during creation. A scenario placement can lose its old replicated object even on failure.
 // @retail 0xa0350
 long c_item_type::v29(long data_size, s_entity_info *info, long *flags, long state_size, long state)
 {
@@ -1501,8 +1503,8 @@ long c_item_type::v29(long data_size, s_entity_info *info, long *flags, long sta
 	return index;
 }
 
-// Creates the device and applies any supplied position and group target immediately. Clearing their
-// flags keeps the later update from requesting the same movement again.
+// Creates the device and applies the position and group target immediately. Clear their flags to avoid
+// repeating the move. A scenario placement can lose its old replicated object even on failure.
 // @retail 0xa3eb0
 long c_device_type::v29(long data_size, s_entity_info *info, long *flags, long state_size, long state)
 {
@@ -1527,8 +1529,8 @@ long c_device_type::v29(long data_size, s_entity_info *info, long *flags, long s
 	return index;
 }
 
-// For a projectile without a scenario placement, a known firing player supplies the owner, unit and team.
-// The projectile gets a target only if the target entity has an object here.
+// Without a scenario placement, a known firing player supplies the owner, unit and team.
+// A target needs a local object. A scenario placement can lose its old replicated object even on failure.
 // @retail 0xa0c50
 long c_projectile_type::v29(long data_size, s_entity_info *info, long *flags, long state_size, long state)
 {
@@ -1590,7 +1592,7 @@ long c_projectile_type::v29(long data_size, s_entity_info *info, long *flags, lo
 	return projectile_index;
 }
 
-// The sizes passed on are those of an item's creation data and state.
+// Pass the item sizes. A scenario placement can lose its old replicated object even on failure.
 // @retail 0xa2120
 long c_weapon_type::v29(long data_size, s_entity_info *info, long *flags, long state_size, long state)
 {

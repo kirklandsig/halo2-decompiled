@@ -24,7 +24,8 @@ long replication_table_get_chain(s_replication_entity_table *entities, long hand
 	return count;
 }
 
-// Copies the whole chain containing the handle and returns its length, or zero if no chain matches.
+// Copies the whole chain containing the handle and returns its length. A miss returns zero
+// but leaves the last chain examined in handles.
 // @retail 0x89d50
 long replication_table_find_in_chains(s_replication_entity_table *entities, long *handles, long handle)
 {
@@ -186,8 +187,8 @@ void replication_table_initialize(s_replication_entity_table *entities)
 	entities->next_free = 0;
 }
 
-/* Queues deletion on every attached channel. The owner can release the slot immediately
-   if no channel needs to send the deletion. */
+/* Removes the entity from the game and queues deletion on every attached channel.
+   Frees the slot immediately if no channel needs to send the deletion. */
 // @retail 0x89500
 void replication_table_queue_deletion(s_replication_entity_table *entities, long handle)
 {
@@ -209,7 +210,8 @@ void replication_table_queue_deletion(s_replication_entity_table *entities, long
 	}
 }
 
-/* Queues deletions from tail to head. An empty head mask lets the whole chain be released at once. */
+/* Removes the chain from the game and queues deletions from tail to head.
+   An empty head mask lets the whole chain be released at once. */
 // @retail 0x89570
 void replication_table_queue_deletion_chain(s_replication_entity_table *entities, long handle)
 {
@@ -352,7 +354,7 @@ void replication_table_attach_sender(s_replication_entity_table *entities, long 
 	}
 }
 
-/* Installs all links in the received chain before notifying the owner about individual members. */
+/* Installs all links in the received chain before the owner takes over each member's payloads. */
 // @retail 0x89950
 void replication_table_add_chain(s_replication_entity_table *entities, long count, const long *handles,
 	const long *handler_indices, const long *update_masks,

@@ -262,7 +262,7 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 	s_havok_weld_input const *input = (s_havok_weld_input const *)input_;
 	c_havok_weld_agent_set *agents = (c_havok_weld_agent_set *)this;
 
-	// Update the set of container child parts overlapping the first body.
+	// Update the set of container child parts overlapping the first body's expanded bounds.
 	s_havok_child_query_body container_side((s_havok_child_query_body const *)container_body,
 		container_body->placement, (s_havok_child_shape_wrapper const *)container_body->shape);
 	((c_havok_tree_overlap_updater *)this)->havok_tree_agent_update_overlaps(
@@ -345,7 +345,7 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 		}
 	}
 
-	// Test the remaining candidates against the retained points of every part, including culled entries.
+	// Test the remaining candidates against the retained points of every welded part, including culled entries.
 	long const part_count = welded.size;
 	for (long k = 0; k < part_count; k++)
 	{

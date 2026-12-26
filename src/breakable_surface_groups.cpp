@@ -264,7 +264,7 @@ void breakable_surface_build_groups()
 		}
 	}
 
-	// Instances can occur in several clusters. Skip surfaces that already have a group.
+	// Instances can occur in several clusters. Skip surfaces whose group already has an identifier.
 	s_structure_bsp_tag *clusters_view = structure_bsp;
 	for (long cluster_index = 0; cluster_index < clusters_view->cluster_count; ++cluster_index)
 	{

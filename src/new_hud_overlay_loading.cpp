@@ -11,7 +11,7 @@
 #include "new_hud_state_and_layouts.h"
 #include "new_hud_player_style.h"
 
-/* The overlay keeps a pointer to the count and sequence array inside s_bitmap_tag. */
+/* The sequence count and the pointer to the sequence array inside s_bitmap_tag. */
 struct s_bitmap_sequence_block
 {
 	long sequence_count;

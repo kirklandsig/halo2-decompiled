@@ -144,6 +144,7 @@ char *csprintf_16(char *buffer, char const *format, ...)
 
 
 // A new upload has a default file name and content type but no data source yet.
+// Initialization leaves the request position unchanged.
 // @retail 0xb62b0
 s_http_upload *http_upload_initialize(s_http_upload *upload)
 {
@@ -327,8 +328,8 @@ bool __stdcall http_connection_on_transport_shutdown(void *context)
 void transport_register_transition_functions(transport_transition_function startup,
 	transport_transition_function shutdown, transport_transition_function reset, void *context);
 
-/* At startup g_online_result_upload_connection registers a shutdown callback so the
-   transport can close an unfinished upload. The connection starts idle. */
+/* At startup g_online_result_upload_connection registers a shutdown callback to close
+   an unfinished upload. Transport initialization clears that registration. The connection starts idle. */
 // @retail 0xb5cd0
 s_http_connection::s_http_connection()
 {
@@ -373,7 +374,7 @@ bool s_http_connection::receive(bool *complete)
 
 /* Reading a chunk advances the request position before the socket sends it. A short send
    backs up to the first unsent byte and retries in this loop. A send that would block backs
-   up to the start of the chunk and waits for the next update. */
+   up to the start of the chunk and waits for the next update. A zero-byte send retries in this loop. */
 // @retail 0xb6000
 bool s_http_connection::send()
 {

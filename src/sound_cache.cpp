@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* The sound cache: loads chunks of sound data from the map's cache file into 3 megabytes of memory, tells
-   whether they are there and keeps those in use from being replaced. */
+/* The sound cache: loads chunks of sound data from the map's cache file or its dependencies into 3 megabytes
+   of memory, tells whether they are there and keeps those in use from being replaced. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -36,7 +36,8 @@ static inline void sound_cache_page_touch(s_sound_cache_allocator *allocator, lo
 
 /* The owner is the sound's tag index. The access flags request loading, waiting and locking independently.
    Any access refreshes an existing entry's age. A lock can be taken while the read is still in progress,
-   so the result can contain both _sound_cache_locked_flag and _sound_cache_loading_flag. */
+   so the result can contain both _sound_cache_locked_flag and _sound_cache_loading_flag.
+   Even a short read sets _sound_cache_in_memory_flag on acquisition. */
 // @retail 0x218850 standard
 dword __stdcall sound_cache_chunk_acquire_page(long owner, s_sound_chunk *chunk, dword flags)
 {
@@ -94,8 +95,8 @@ dword __stdcall sound_cache_chunk_acquire_page(long owner, s_sound_chunk *chunk,
 	return result;
 }
 
-// Returns the memory of a cached chunk and counts a reference to it, up to 255. The caller gives the
-// reference back by lowering the entry's reference_count.
+// Returns the memory of a cached chunk without waiting for the read and counts a reference to it, up to 255.
+// The caller gives the reference back by lowering the entry's reference_count.
 // @retail 0x218950
 byte *sound_cache_chunk_get_data(s_sound_chunk *chunk)
 {

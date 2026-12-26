@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Background tasks read and write signed saves. A profile keeps its campaign state in "auxilary.bin".
-   A rename copies that file, if present, before writing the main save in the new directory. */
+   A rename copies that file, if it opens, before writing the main save in the new directory. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -494,7 +494,7 @@ bool saved_game_file_copy_update(s_saved_game_file *file, long *error)
 	*error = _saved_game_error_none;
 	switch (file->copy_state)
 	{
-	// Reserve the main file and install the save image before opening the auxiliary file.
+	// Reserve the main file and install the save image for variants before opening the auxiliary file.
 	case _saved_game_file_copy_create:
 		if (saved_game_file_copy_create(file))
 			file->copy_state = _saved_game_file_copy_write_image;
@@ -748,7 +748,8 @@ PRIVATE long __stdcall signed_file_read_work(s_async_task *task, void *parameter
 	return _save_work_finished;
 }
 
-// Queues a signed read. A null body pointer lets the caller keep just the verified header.
+// Queues a signed read that can create a missing file.
+// A null body pointer lets the caller keep just the verified header.
 // @retail 0x2ada70
 bool signed_file_read_begin(const char *path, void *header, dword header_size, void *body, dword body_size,
 	bool non_roamable, s_saved_game_file_task *task)
@@ -960,7 +961,8 @@ PRIVATE long __stdcall signed_file_write_work(s_async_task *task, void *paramete
 	return work_status;
 }
 
-// A null header requests space for the file. In that case the job ignores the supplied body.
+// A null header requests space for the file. The job ignores the supplied body
+// and clears the header of a short file.
 // @retail 0x2adec0
 bool signed_file_write_begin(const char *path, void *header, dword header_size, void *body, dword body_size,
 	bool non_roamable, s_saved_game_file_task *task)

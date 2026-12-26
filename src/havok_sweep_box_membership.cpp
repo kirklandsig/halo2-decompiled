@@ -180,6 +180,7 @@ __forceinline void havok_sweep_report_ended_overlaps(c_havok_axis_sweep *sweep, 
 }
 
 // Inserts the six quantized endpoints and writes the new box index back to its owner.
+// The sweep keeps the owner's address for later index changes.
 // @retail 0x2e24b0
 void c_havok_axis_sweep::havok_sweep_add_box(long *owner, s_havok_sweep_bounds const *bounds, s_havok_sweep_pair_array *pairs)
 {
@@ -221,6 +222,7 @@ __forceinline void havok_sweep_remove_box_endpoints(c_havok_axis_sweep *sweep, s
 
 // Reports the pairs that end before removing the endpoints. The last box fills the vacant slot,
 // so its owner and endpoints must all refer to its new index.
+// The departing owner's index stays unchanged.
 // @retail 0x2e29b0
 void c_havok_axis_sweep::havok_sweep_remove_box(long *owner, s_havok_sweep_pair_array *pairs)
 {

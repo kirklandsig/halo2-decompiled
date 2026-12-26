@@ -78,7 +78,7 @@ CHECK_OFFSET(s_vehicle_flip_joint, side.next_place_index, 0x94);
 
 // Traces a walkable path out from the vehicle for 80% of the character's clearance radius for it.
 // With check_sides, both points 0.5 units along the forward axis from the center must also be reachable.
-// place_index returns the center (0), or with check_sides the forward (1) or rear (2) point.
+// place_index selects the center (0), or with check_sides the forward (1) or rear (2) point.
 // @retail 0x1bd400
 bool vehicle_flip_trace_position(long object_index, long actor_index, s_path_node_position const *point,
 	long sector_index, vector3f const *direction, short place_index, bool check_sides,
@@ -293,7 +293,7 @@ done:
 
 // Ends when the vehicle is gone or upright again, or too few actors take part.
 // @retail 0x1bda60
-short __stdcall actor_behavior_vehicle_flip_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_vehicle_flip_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	short result = g_actor_behavior_result_continue;
 	s_vehicle_flip_slot *state = (s_vehicle_flip_slot *)slot;
@@ -417,7 +417,7 @@ bool __stdcall actor_behavior_vehicle_flip_move(long actor_index, s_slot *slot, 
 				long sector_index;
 				bool is_detour = false;
 				path_point_get_world_position(&movement->approach_goal, &world);
-				// A detour changes which object the path ignores. The goal stays at the push position.
+				// A detour drops the request to ignore the vehicle. The goal stays at the push position.
 				if (vehicle_find_approach_point(actor_index, movement->vehicle_index, &world,
 					&destination, &sector_index, false, &is_detour))
 				{
@@ -473,7 +473,7 @@ void __stdcall actor_behavior_vehicle_flip_control(long actor_index, s_slot *slo
 	}
 }
 
-// For a group flip, invite nearby clump members and score closer ones higher.
+// For a group flip, gather nearby clump members for invitations and score closer ones higher.
 // @retail 0x1bde80
 short __stdcall actor_behavior_vehicle_flip_invite(long actor_index, long joint_index, long unused_behavior, long unused_request)
 {

@@ -167,7 +167,7 @@ inline short sound_pack_source_angle(real angle)
 	return real_to_short(clamped * k_source_angle_units_per_radian);
 }
 
-// Returns the scale stored for a door portal, from 0 to 1, by which sound reaches the clusters behind it.
+// Returns the obstruction stored for a door portal, from 0 to 1, for sound from the clusters behind it.
 // @retail 0x18cac0
 real sound_portal_get_obstruction(long portal_reference)
 {

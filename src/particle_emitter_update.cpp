@@ -64,8 +64,8 @@ void s_particle_emitter_datum::particle_emitter_update_emission(real time_step, 
 		real step_fraction = 0.f;
 		real fraction_increment;
 
-		// A previous emission update supplies the other endpoint for interpolation, even if it
-		// produced no particles. Spread births over the step and, in world space, along the path.
+		// A previous emission update of the system allows interpolation, even if it produced no particles.
+		// Spread births over the step and, in world space, from the emitter's previous position.
 		// Without interpolation all births use the end transform and start at age zero.
 		if ((byte)particle_system_has_previous_emission(particle_system) &&
 			(byte)particle_definition_can_interpolate(particle_system->particle_system_lookup_source_block()))

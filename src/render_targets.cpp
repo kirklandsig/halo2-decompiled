@@ -41,6 +41,7 @@ enum
 bool render_target_create(long index, long kind, long width, long height, bool is_depth, bool linear, long mipmap_count, void *data);
 
 // Allocates a linear color or depth target from the top of physical memory.
+// Returns true even if the allocation fails.
 // @retail 0x1db10
 bool render_target_create_permanent(long index, long width, long height, long unused, bool is_depth)
 {
@@ -269,7 +270,7 @@ bool render_target_create(long index, long kind, long width, long height, bool i
 }
 
 // Borrows memory that the texture cache can reclaim. The unused frame modes select _texture_loan_wait_long,
-// the others _texture_loan_wait_shortly.
+// the others _texture_loan_wait_shortly. Returns true even if the loan fails.
 // @retail 0x1dc40
 bool render_target_create_temporary(long index, long width, long height)
 {
@@ -345,9 +346,10 @@ enum
 	k_reflection_bytes = 512 * 256 * 4,
 };
 
-/* Creates permanent targets until a creation call returns false. The offscreen target, the shadow map and the
-   exposure curve have memory of their own. The first two share theirs with the other targets. It is handed out
-   from its start again several times, so targets lie over each other and cannot be used at the same time. */
+/* Creates permanent targets until a creation call returns false. Allocation failures can still give true.
+   The offscreen target, the shadow map and the exposure curve have memory of their own. The first two share
+   theirs with the other targets. It is handed out from its start again several times, so targets lie over
+   each other and cannot be used at the same time. */
 // @retail 0x1d770
 bool render_targets_initialize()
 {

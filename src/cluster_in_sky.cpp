@@ -20,7 +20,7 @@ static __forceinline bool cluster_selection_matches(long cluster_index, long sky
 /* Kept out of line to match the original's code. */
 __declspec(noinline) bool cluster_is_in_current_sky(long cluster_index);
 
-// Only a view that sees a sky can select its cluster.
+// Only a view whose sky has a render model can select its cluster.
 // @retail 0x3eb20
 bool cluster_is_in_current_sky(long cluster_index)
 {

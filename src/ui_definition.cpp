@@ -84,6 +84,7 @@ s_sprite_placement *ui_definition_get_skin(short index)
 	return result;
 }
 
+// Requires shared UI globals and a playable saved game type.
 // Start with the built-in preset, then apply the map's overrides. The tag lists settings in saved
 // file order starting with Slayer. Presets use a different order. If validation changes any setting,
 // the whole variant reverts to the built-in Slayer defaults.

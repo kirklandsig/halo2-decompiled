@@ -1,4 +1,4 @@
-// A stiff spring description starts with the distance between its anchors as the default rest length.
+// A stiff spring description starts at zero rest length. Setting the anchors measures their distance.
 #include "base_definitions.h"
 #include "havok_components.h"
 // @flags /O2 /arch:SSE /Gr

@@ -61,7 +61,7 @@ bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot);
 
-// Priority 3 while the actor tracks a target that is out of sight, unless it is a swarm.
+// Priority 3 while the actor remembers the target or is reacquiring it, unless the actor is a swarm.
 // @retail 0x1b2340
 short __stdcall actor_behavior_tracking_priority(long actor_index)
 {
@@ -96,7 +96,7 @@ CHECK_SIZE(s_target_tracking_state, sizeof(s_slot) - sizeof(s_slot_header));
 
 // Ends when the place has been checked, with a call if the group allows one, or when the target is lost.
 // @retail 0x1b2630
-short __stdcall actor_behavior_tracking_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_tracking_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_target_tracking_state *state = (s_target_tracking_state *)slot->local_variables;
@@ -328,7 +328,7 @@ void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot)
 }
 
 // Requires a squad firing position near the intended destination. At the last sighting, a missing
-// sector or position fails the whole search. At an investigation point it only fails this attempt.
+// sector or position fails the whole search. At an investigation point a missing position only fails this attempt.
 // The initial duration is three seconds at the last sighting, otherwise the character's search
 // duration or eight seconds by default.
 // @retail 0x1b23c0

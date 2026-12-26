@@ -224,7 +224,7 @@ PRIVATE void __stdcall chain_draw_empty(long, long)
 {
 }
 
-// Queues an antenna for sorted drawing at the place where it is attached, in the view render group only.
+// Queues an antenna for sorted drawing at its last recorded origin, in the view render group only.
 // @retail 0x116080
 void __stdcall antenna_queue_draw(short render_group, long antenna_index)
 {

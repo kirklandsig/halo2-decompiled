@@ -57,7 +57,7 @@ void physical_memory_allocator_setup(s_page_cache_allocator *manager, const char
 		manager->limits[i] = k_page_cache_unbounded_limit;
 }
 
-// Restart the clock without making recent blocks look new. Each block ages one tick
+// Restart the clock without making recent blocks look new. Recent blocks age one tick
 // and blocks already 256 ticks old or older share timestamp zero.
 // @retail 0x13d230
 void physical_memory_reset_time(s_page_cache_allocator *physical)
@@ -236,14 +236,15 @@ static __forceinline bool check_occupied_block(s_page_cache_allocator const *phy
 }
 
 // Reserves enough pages for size bytes and returns a block handle or NONE. The scan skips busy blocks
-// and protects blocks whose age is at most minimum_age ticks. It frees blocks overlapping the chosen pages.
+// and protects blocks whose age is at most minimum_age ticks. It frees overlapping blocks and, if needed,
+// the oldest eligible block for its record.
 // @retail 0x13d370
 long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *physical, long size, long minimum_age)
 {
 	long pages = pages_for_size(physical, size);
 	long result = NONE;
 
-	// Skip requests already known to be too large this frame. Nonpositive ages bypass the limit.
+	// Skip requests at least as large as a failure this tick. Nonpositive ages bypass the limit.
 	// The clamp includes index 8, one past limits. Ages 8 and up read the adjacent blocks pointer.
 	// Only age 8 can also overwrite it on failure.
 	long limit_index = minimum_age < 0 ? 0 :
@@ -440,7 +441,7 @@ long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *physica
 			}
 		}
 
-		// Remember the smallest failed request for this age until the next frame.
+		// Remember the smallest failed request for this age until the next cache tick.
 		if (result == NONE && minimum_age == limit_index)
 			physical->limits[limit_index] = physical->limits[limit_index] > pages ? pages : physical->limits[limit_index];
 	}

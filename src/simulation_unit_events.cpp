@@ -136,12 +136,12 @@ enum
 	k_surface_position_bits = 13
 };
 
-/* The codec reads the death position as bytes, respawn_seconds as signed and the statistics
+/* The codec reads the death position as bytes, respawn_seconds as ten unsigned bits and the statistics
    one by one. The host builds s_replicated_player_state and the client applies s_player_update.
    Bit 0 covers the death marker position and its lifetime in ticks (respawn_ticks).
    Bit 1 sets the speed multiplier from 0 to 2. Bit 2 carries the three-bit waypoint action.
    Bits 3 and 4 cover teleporter blocking and connection statistics. Bit 5 gives the remaining lives
-   or -1. Bit 6 identifies the last betrayer or NONE. Bit 7 gives the displayed respawn time.
+   or -1. Bit 6 identifies the first recorded betrayer or NONE. Bit 7 gives the displayed respawn time.
    Bits 8 through 10 say whether the player cannot enter vehicles, is connected or has respawn held.
    Unlike s_replicated_player_state and s_player_update, the codec reads the countdown as a short
    and handles each connection sample separately. */
@@ -814,6 +814,7 @@ const char *c_unit_exit_vehicle_event_definition::v1()
 }
 
 // Request an exit only if the unit still occupies the vehicle and seat named by the sender.
+// Returns true even if the unit refuses the request.
 // @retail 0x9ee20
 bool c_unit_exit_vehicle_event_definition::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -915,7 +916,8 @@ bool c_unit_enter_vehicle_event_definition::v11(long entity_count, long const *e
 	return result;
 }
 
-// Move the unit to the boarding seat first. Only a unit already in that seat can start boarding.
+// Move the unit to the boarding seat first, making any other occupant leave immediately.
+// Returns true once boarding is requested, even if it fails.
 // @retail 0x9efa0
 bool c_unit_board_vehicle_event_definition::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -974,7 +976,8 @@ bool c_unit_board_vehicle_event_definition::v11(long entity_count, long const *e
 	return result;
 }
 
-// A living biped starts the throw animation. The empty branches match the original's code.
+// A living biped requests the throw animation. Returns true even if the request fails.
+// The empty branches match the original's code.
 // @retail 0x9f270
 bool c_unit_grenade_initiate_event_definition::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -1007,8 +1010,8 @@ bool c_unit_grenade_initiate_event_definition::v11(long entity_count, long const
 	return result;
 }
 
-// A living biped releases the grenade immediately from the supplied origin in the supplied direction. The empty
-// branches match the original's code.
+// Request an immediate grenade release for a living biped with the supplied origin and direction.
+// Returns true even if the request fails. The empty branches match the original's code.
 // @retail 0x9f460
 bool c_unit_grenade_release_event_definition::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -1070,7 +1073,7 @@ bool c_unit_melee_initiate_event_definition::v11(long entity_count, long const *
 	return false;
 }
 
-// Flips a vehicle over for a unit (request 0x21), if both are alive.
+// Starts righting an overturned vehicle for a unit (request 0x21), if both are alive.
 // @retail 0x9fbf0
 bool c_vehicle_flip_event_definition::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -1307,6 +1310,7 @@ void c_unit_enter_vehicle_event_definition::v8(long queued_event, long context, 
 void c_breakable_surface_damage_event_definition::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
 	// As in the original, a broken surface is reported as a damage section response.
+	// The description names the wrong event and omits relevance.
 	string_format_bounded(buffer, buffer_size, "damage section response");
 }
 
@@ -1352,6 +1356,7 @@ bool c_game_engine_player_entity_definition::v13(long data_size, void *creation,
 }
 
 // Writes the requested parts of an update, as far as they fit, and adds the flags of those written.
+// Can return true even if no requested part fits.
 // @retail 0x9b240
 bool c_game_engine_player_entity_definition::v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
@@ -1521,7 +1526,7 @@ bool c_breakable_surface_group_entity_definition::v13(long data_size, void *crea
 	return false;
 }
 
-// Each of the 32 bits marks whether one surface in the group is broken.
+// Each assigned bit marks a broken surface. Returns true even if only the presence bit fits.
 // @retail 0x9cef0
 bool c_breakable_surface_group_entity_definition::v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {

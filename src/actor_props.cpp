@@ -132,7 +132,7 @@ enum
 #define k_event_look_seconds 4.f
 
 // Each row gives the sight priority increment, sharing policy, observation kind and tracking mode.
-// Only enemies require a private tracking record.
+// Only enemies compete for private tracking records by priority.
 enum
 {
 	_prop_individual_notice = 2,
@@ -224,6 +224,7 @@ inline void prop_view_reset(s_prop_tracking_view *view)
 }
 
 // Announce a nearby change of allegiance. A recent attacker who turned hostile counts at any distance.
+// Even a failed request clears the clump's pending announcement.
 // @retail 0x25ac00
 void prop_announce_allegiance_change(long prop_ref_index, long actor_index)
 {
@@ -357,7 +358,8 @@ void actor_react_to_attacker(long actor_index, long prop_ref_index, vector3f con
 	}
 }
 
-// Calls out when the current target returns to view more than two seconds after contact was lost. In cover
+// Requires a tracked prop. Calls out when the current target returns to view more than two seconds
+// after contact was lost. In cover
 // (0x2b) or on the retreat (0x38) the target also has to face the actor. Otherwise no other actor of the
 // clump's side may have contact with it, and the line depends on how far the search had come.
 // @retail 0x25af70
@@ -886,7 +888,8 @@ short actor_forget_tracked_props(long actor_index)
 	return count;
 }
 
-/* Frees tracking records of actors inactive for over 15 seconds and outside the loaded structure BSP.
+/* Makes actors inactive for over 15 seconds and outside the loaded structure BSP forget their tracked
+   props, freeing the tracking records.
    If fewer than five records have been freed after a full pass, the next pass accepts either condition,
    then any inactive actor. Returns true if at least one record was freed. */
 // @retail 0x25db60
@@ -1131,8 +1134,8 @@ long actor_find_known_prop(long actor_index, long object_index)
 }
 
 /* Looks up an object or its swarm even if unnoticed. The actor's own objects return NONE. With create
-   set, a clump member able to update perception can add a missing reference. The new prop bypasses the
-   clump's 50-unit cutoff for 60 seconds. */
+   set, an awake actor can add a new prop for the whole clump, even if its own reference fails.
+   A successful lookup after creation bypasses the clump's 50-unit cutoff for 60 seconds. */
 // @retail 0x25d810
 long actor_resolve_object_prop(long object_index, long actor_index, bool create)
 {
@@ -1247,7 +1250,7 @@ struct s_character_dive_settings
 
 // Deaf squads hear nothing. Otherwise gunfire (event 1) and event 2 score 3. For other sounds, mounted
 // weapons (class 15) are silent and occupants use the vehicle's sound. Campaign modifier 14 gives
-// sources sound type 2, the full hearing range. The result is 0 for silence or 2 or 3 for audible sounds.
+// sources sound type 2, with no range reduction for sound type. The result is 0 for silence or 2 or 3 for audible sounds.
 // @retail 0x25cb60
 short prop_rate_audibility(long listener_index, long object_index, short event_type, void *origin, void *point, s_location const *location, short perception_mode)
 {
@@ -1329,9 +1332,9 @@ short prop_rate_visibility(long actor_index, long prop_ref_index, bool is_player
 	return result;
 }
 
-/* An attached hazard prevents a dive and prompts line 0xae. Otherwise the actor may always dive for
-   a unit (type 1), a driverless vehicle with pending damage (type 4), or a hazard from itself or an
-   ally. Other hazards use the character's chance to dive. */
+/* An attached hazard prevents a dive and prompts line 0xae. A unit hazard leaves its prop reference
+   zero, so it gets no dive. A driverless vehicle with pending damage or an unattached hazard from
+   the actor or an ally allows a dive. Other hazards use the character's chance to dive. */
 // @retail 0x25b910
 void actor_set_dive_eligibility(long actor_index, long prop_ref_index)
 {
@@ -1657,9 +1660,10 @@ void actor_on_projectile_noticed(long actor_index, long prop_ref_index)
 	}
 }
 
-// A player sighting sets squad flag bit 3. A new ally's body may prompt a visit. Enemy callouts favor
-// a powerful weapon (0xb), then a seated unit (6), the clump's first enemy (0xa), a strong enemy (7)
-// or the default (6). A tracked prop seen again can prompt a two-second look and a callout.
+// A player sighting sets squad flag bit 3. A new ally's body may prompt a visit. Seated enemies (6)
+// skip the strength and weapon checks. A strong enemy skips the weapon callout (0xb). The clump's
+// first enemy (0xa) takes precedence over strength (7) and the default (6). A tracked prop seen
+// again can prompt a two-second look and a callout.
 // @retail 0x25b120
 void __stdcall actor_on_prop_sighted(long actor_index, long prop_ref_index, bool is_new)
 {
@@ -1688,9 +1692,9 @@ void __stdcall actor_on_prop_sighted(long actor_index, long prop_ref_index, bool
 			return;
 		}
 
-		// Classify the sighting before asking the clump who should speak.
+		// Classify the sighting before asking the clump whether to speak.
 		bool is_seated = false;
-		/* From here on is_new tells whether the enemy has a powerful weapon. */
+		/* From here on is_new tells whether to try the powerful weapon callout. */
 		is_new = false;
 		bool is_strong = false;
 		if (datum->type == _prop_enemy && ((1 << object_header_get(datum->object_index)->type) & k_object_unit_mask) &&

@@ -15,6 +15,7 @@ extern byte g_fog_sheets_blend_requested, g_fog_sheets_draw_to_screen;
 
 // The build passes blend the four fog bitmaps and clip them against scene depth.
 // They can draw straight to the screen or save the coverage for a later composite after transparent objects.
+// Always resets depth clipping, even when nothing is drawn.
 // @retail 0x25dc0
 void fog_sheets_draw(bool build_sheets, bool composite_to_screen)
 {

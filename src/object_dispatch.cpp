@@ -5,7 +5,7 @@
 
 #include "object_dispatch.h"
 
-// All types hear about the destroyed parent. If any handles it, the notice stops at this generation.
+// All types with a callback hear about the destroyed parent. If any handles it, the notice stops at this generation.
 // @retail 0x108fd0
 bool object_dispatch_parent_destroyed(long object_index)
 {
@@ -122,7 +122,8 @@ void object_dispatch_sound_started(long object_index, long sound_tag_index, long
 // @retail 0x109290
 void object_dispatch_adjust_move(long object_index, long position, long forward, long up)
 {
-	// The caller passes addresses of the proposed position and axes. A type can adjust them before the move.
+	// The caller passes addresses of the proposed position and axes, or zero for omitted vectors.
+	// A type can adjust them before the move.
 	s_object_type_definition **hierarchy = OBJECT_TYPE_DEFINITION_FOR(object_index)->type_hierarchy;
 
 	for (long i = 0; hierarchy[i]; i++)

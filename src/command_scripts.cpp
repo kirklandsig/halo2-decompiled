@@ -92,7 +92,7 @@ enum
 	_script_order_failed = 2
 };
 
-/* Actor control modes read by actor_aim_and_gaze.cpp and actor_movement.cpp. */
+/* The firing override for a scripted shot and the grenade state that ends a throw. */
 enum
 {
 	_actor_firing_override_forced = 2,
@@ -315,7 +315,7 @@ CHECK_OFFSET(s_actor_cs_view, order.order_result, 0x868);
 CHECK_SIZE(s_actor_cs_view, 0x888);
 
 /* The prefix of s_vehicle_entry_slot used by _script_order_enter_vehicle. The command sets
-   both the scripted and range flags. s_vehicle_enter_slot in ai_script_commands.cpp sets them separately. */
+   both the scripted and range flags. The loader in ai_script_commands.cpp clears the range flag. */
 struct s_cs_slot_4c
 {
 	byte unknown00[0x1c];
@@ -390,7 +390,8 @@ void command_script_pools_initialize(void)
 		sizeof(s_joint_cs_datum), 0, g_game_state_allocator);
 }
 
-// Allocates a script with default settings and the thread given, or a new thread if that is NONE.
+// Allocates a script with default settings and the thread given, or requests a new thread if that is NONE.
+// The script survives a failed thread allocation.
 // @retail 0x257d80
 long command_script_allocate(long script_index, long thread_index)
 {
@@ -471,7 +472,7 @@ long joint_command_script_allocate(long script_index)
 }
 
 // Replaces the actor's queue by a new script. If one of the actor's own scripts asks for it, the old ones
-// are only marked, and command_script_update_queue removes them.
+// are only marked, and command_script_update_queue removes them. Failure still costs the actor its old queue.
 // @retail 0x257ed0
 long command_script_replace_queue(long actor_index, short script_index, long thread_index)
 {
@@ -693,7 +694,7 @@ PRIVATE __forceinline s_joint_cs_datum *joint_command_script_get(long joint_inde
 }
 
 // Lets another participant run the shared thread. If its script is gone, the joint script ends and the
-// result is false. A participant_index that is too high changes nothing.
+// result is false. participant_index must be nonnegative. An index too high changes nothing and returns true.
 // @retail 0x258340
 bool joint_command_script_set_leader(short participant_index, long joint_index)
 {
@@ -827,7 +828,7 @@ void command_script_unlink(long actor_index, long cs_index)
 	record_pool_release(g_command_scripts, cs_index);
 }
 
-// Removes every command script queued for the actor.
+// Removes every command script queued for the actor. Other participants' joint scripts are marked to end.
 // @retail 0x258600
 void command_script_clear_queue(long actor_index)
 {
@@ -859,7 +860,7 @@ long g_ai_script_context_squad;
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 // Runs the script's thread in the actor's context and repeats after a role switch if this actor still leads.
-// A yield starts a new order. A joint follower waits as if its thread were asleep.
+// On a yield the caller tries to start an order. A joint follower waits as if its thread were asleep.
 // @retail 0x258880
 short command_script_run_thread(long actor_index, long cs_index)
 {
@@ -1076,7 +1077,7 @@ long g_command_script_behavior_result;
 long g_command_script_behavior_parameters;
 
 /* Updates orders until one needs more time, the script ends or it has no thread. A waiting thread selects
-   idle. An order that starts a behavior writes its type and fills its parameters at the given slot address. */
+   idle. An order that starts a behavior writes its type and any parameters it supplies at the given slot address. */
 // @retail 0x258a00
 short command_script_step_behavior(long actor_index, long behavior_parameters, long cs_index, short *behavior_type_out)
 {
@@ -1208,7 +1209,8 @@ PRIVATE __forceinline void command_script_cross_product(vector3f const *left, ve
 	product->k -= first.j * right->i;
 }
 
-// Sets the direction from the way the object faces: forward, backward, left or right.
+// Sets the direction from the actor's heading for its unit, or the object's facing otherwise:
+// forward, backward, left or right.
 // @retail 0x25a130
 void command_script_update_facing(long actor_index, long object_index, s_cs_facing *facing)
 {
@@ -1282,7 +1284,7 @@ short __stdcall command_script_reset_participant(long actor_index, long object_i
 	return _script_order_ongoing;
 }
 
-// Cancels a pending or active follow order and clears its object, look and aim settings.
+// Cancels a pending or active follow order and disables looking and aiming even at other targets.
 // @retail 0x259e70
 void command_script_clear_follow_target(long cs_index)
 {
@@ -1393,7 +1395,7 @@ bool command_script_set_move_goal(long actor_index, long cs_index)
 	return result;
 }
 
-// Removes references to the deleted object from every queued script. Losing a follow target also
+// Clears active look, aim and follow targets that name the deleted object in every queued script. Losing a follow target also
 // disables looking and aiming even if those targets refer to something else.
 // @retail 0x25aa10
 void command_script_forget_object(long actor_index, long object_index)
@@ -1736,7 +1738,8 @@ void command_script_apply_controls(long actor_index)
 }
 
 // Starts the script's order for one participant: returns _script_order_ongoing, or _script_order_failed if it
-// cannot start. Swarms only carry out _script_order_move_to and _script_order_move_by_heading.
+// cannot start. Dialogue waits always fail to start.
+// Swarms only carry out _script_order_move_to and _script_order_move_by_heading.
 // Fields are read partly through command and partly through cs to match the original's code.
 // @retail 0x258cf0
 short __stdcall command_script_start_order(long actor_index, long object_index, s_cs_state *state, long cs_index)
@@ -1762,7 +1765,7 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 	}
 	if (allowed)
 	{
-		// Orders that move the actor or start another behavior cancel any active follow order.
+		// These orders cancel any active follow order even if they fail to start.
 		switch (command->type)
 		{
 		case _script_order_move_to:
@@ -2053,7 +2056,7 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 	return _script_order_failed;
 }
 
-// Counts down the three behavior request timers and clears each request that expires.
+// Clears the pending impulse, counts down the three behavior request timers and clears each request that expires.
 // @retail 0x25aba0
 void actor_behavior_tick_requests(long actor_index)
 {
@@ -2181,8 +2184,8 @@ short command_script_visit_participants(long actor_index, cs_iterate_proc proc, 
 	return result;
 }
 
-// Ends the order for one participant, because it is done or interrupted: stops the movement or clears its
-// flags.
+// Ends the order for one participant, because it is done or interrupted. Requests a hold or clears
+// movement or behavior flags. A start-move order leaves the actor moving.
 // @retail 0x259d90
 short __stdcall command_script_stop_order(long actor_index, long object_index, s_cs_state *state, long cs_index)
 {
@@ -2231,7 +2234,8 @@ static inline real distance_squared(point3f const *a, point3f const *b)
 	return dz * dz + dy * dy + dx * dx;
 }
 
-// Returns _script_order_done when the order finishes, or updates timers and controls and returns _script_order_ongoing.
+// Returns _script_order_done when the order finishes, including a path failure without retries.
+// Otherwise updates timers and controls and returns _script_order_ongoing.
 // For jump by angle, the actor runs forward during the run-up (0.33 seconds unless already running forward)
 // and for up to 0.5 seconds after requesting the jump, ending early once airborne.
 // @retail 0x259430

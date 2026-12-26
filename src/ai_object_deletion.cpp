@@ -31,6 +31,7 @@ struct s_ai_unit_list
 };
 
 // Units, creatures and other objects known to a clump can leave prop and dialogue references.
+// Deleting a unit also frees its actor.
 // @retail 0x1c9f30
 void __stdcall ai_on_object_deleted(long object_index)
 {
@@ -94,7 +95,7 @@ void __stdcall ai_on_object_deleted(long object_index)
 			dynamic_firing_points_on_object_deleted(object_index);
 		}
 
-		// Only projectiles without a prop skip actor and swarm notifications.
+		// Only projectiles without the prop flag skip actor and swarm notifications.
 		if (type != _object_kind_projectile || (object->ai_flags & k_object_has_prop_flag))
 		{
 			s_actor_iterator actors;

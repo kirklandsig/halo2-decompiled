@@ -150,6 +150,7 @@ void __stdcall unit_collect_seats(long object_index, s_object_seat *seats, short
 }
 
 // Finds the unit that sits in a seat of another unit, or returns NONE if the seat is empty.
+// A seat index of NONE can find an unseated child.
 // @retail 0xc8f60
 long unit_seat_find_seated_child(long unit_index, short seat_index)
 {

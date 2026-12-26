@@ -1,6 +1,6 @@
 // @flags /O1 /Oi /Gr /arch:SSE
-/* Places HUD markers over their targets. Offscreen targets get a pointer on an ellipse
-   around the view center. A blocked line of sight can change an onscreen icon. */
+/* Places HUD markers over their targets. Offscreen markers start on an ellipse around the view center.
+   Only pointers marked never_fades stay visible there. A blocked line of sight can change an onscreen icon. */
 
 #include "collision_flags.h"
 #include "base_definitions.h"
@@ -42,7 +42,7 @@ static __forceinline long marker_viewer_unit(void)
 	return unit_index;
 }
 
-/* A marker's lift above its target is at most this part of the distance from the camera. */
+/* A marker's extra lift above its base height is at most this part of the distance from the camera. */
 #define k_marker_maximum_lift_fraction 0.35
 
 /* A marker shrinks with the distance from the camera, from 24 to 16 pixels of 32 over the first ten world units.
@@ -153,9 +153,9 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 		{
 			s_marker_collision_result collision;
 			collision.material_type = NONE;
-			long unit_index = marker_viewer_unit();
+			long viewer_root_index = marker_viewer_unit();
 			if (collision_trace_between_points(k_collision_sight_line_mask, &g_render_view_storage.camera.position,
-				&point, unit_index, list->ignored_object_index, (s_collision_test_result *)&collision))
+				&point, viewer_root_index, list->ignored_object_index, (s_collision_test_result *)&collision))
 				placement.is_blocked = true;
 		}
 	}

@@ -53,7 +53,7 @@ bool __stdcall sound_marker_is_equal(void const *first_marker, void const *secon
 	return memcmp(first_marker, second_marker, sizeof(s_sound_marker)) == 0;
 }
 
-// Tells whether the same unit holds the weapons that make two sounds. The limits on how many voices one
+// Tells whether the two weapon sounds record the same holder. The limits on how many voices one
 // source may use then count them as one source.
 // @retail 0x18c980
 bool __stdcall sound_source_has_same_holder(long first_object_index, s_sound_source_state const *first,

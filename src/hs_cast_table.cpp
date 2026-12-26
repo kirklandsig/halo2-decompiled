@@ -13,6 +13,7 @@
 #include "hs_scalar_casts.h"
 
 // A name in slots 0 through 639 can refer to one live object. An invalid or unassigned name returns -1.
+// Without a free reference, an empty list reports one object.
 // @retail 0x20a130
 long __stdcall hs_cast_name_to_list(script_value object_name)
 {
@@ -31,6 +32,7 @@ long __stdcall hs_cast_name_to_list(script_value object_name)
 }
 
 // A missing object gives a list index of -1 without allocating an empty list.
+// Without a free reference, an empty list reports one object.
 // @retail 0x20a170
 long __stdcall hs_cast_create_singleton_list(long object_index)
 {

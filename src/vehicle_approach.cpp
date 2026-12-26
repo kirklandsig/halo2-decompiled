@@ -52,6 +52,7 @@ static inline real dot_product2d_j_first(vector2f const *first, vector2f const *
 }
 
 // Finds a way around the vehicle and returns false if the ground probe finds no path sector.
+// Even on failure the probe writes the approach point.
 // A vertical approach skips the probe, leaves sector_index untouched and always succeeds.
 // Both outputs sector_index and is_detour are optional. A detour is a sideways or upward offset.
 // @retail 0x1badc0

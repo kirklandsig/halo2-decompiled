@@ -12,6 +12,7 @@
 
 // Swarms return no position and leave the outputs untouched. For other actors, path_found
 // tells the caller whether scratch holds reusable path data.
+// No candidates or a random fallback clears the actor's position history.
 // @retail 0x2605d0
 s_reference actor_find_firing_position(long actor_index, s_firing_position_request *request,
 	s_firing_position_candidate_view *reported_entry, long *reported_owner, byte *scratch, bool *path_found)
@@ -24,7 +25,7 @@ s_reference actor_find_firing_position(long actor_index, s_firing_position_reque
 
 	firing_position_search_prepare(actor_index, request);
 
-	// Include the squad's search areas until a later selection outside them clears the flag.
+	// Once the search ends, a selection outside the squad's search areas clears the flag.
 	if (actor->is_searching)
 		actor->uses_search_areas = true;
 

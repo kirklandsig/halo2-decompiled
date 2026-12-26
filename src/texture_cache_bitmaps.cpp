@@ -155,7 +155,7 @@ enum
 
 enum
 {
-	k_texture_entry_is_lent_flag = 1,  /* the block holds no texture */
+	k_texture_entry_is_lent_flag = 1,  /* the block holds no cached bitmap level */
 	k_texture_entry_is_pinned_flag = 2,  /* the level stays until the map closes */
 };
 
@@ -177,7 +177,7 @@ CHECK_OFFSET(s_texture_cache_entry, read_priority, 0x08);
 CHECK_OFFSET(s_texture_cache_entry, resource, 0x14);
 CHECK_SIZE(s_texture_cache_entry, 0x28);
 
-// A prediction stays in this pool until the cache processes it or unloads the bitmap.
+// A prediction stays in this pool until the cache processes it, unloads the bitmap or empties.
 struct s_texture_cache_request
 {
 	short salt;
@@ -256,6 +256,7 @@ void texture_cache_initialize(void)
 // @retail 0x12c190
 void texture_cache_dispose(void)
 {
+	// The request pool remains allocated.
 	if (g_texture_cache_entries)
 	{
 		data_dispose(g_texture_cache_entries);
@@ -550,7 +551,7 @@ bool texture_cache_bitmap_request(s_bitmap_data *bitmap)
 	return result;
 }
 
-/* Removes a bitmap from the cache: its request and its levels. */
+/* Removes a bitmap's request and levels. Pinned levels block unloading until the map closes. */
 // @retail 0x12c770
 void texture_cache_bitmap_unload(s_bitmap_data *bitmap)
 {
@@ -1124,9 +1125,9 @@ bool texture_cache_level_begin_load(s_bitmap_data *bitmap_data, long level, bool
 	return false;
 }
 
-// Without a request, only checks for a resident level. Requests of the usual or a lower priority also take this
-// path when too many loads are under way, unless asked to wait. Sets waited
-// only on an actual wait and failed only if the allocation fails.
+// Without a request, marks an existing block as used and checks for a resident level. Requests of the usual
+// or a lower priority also take this path when the load limits apply, unless asked to wait. Sets waited
+// when a read needs waiting for and failed only if the allocation fails.
 // @retail 0x12c990
 D3DTexture *texture_cache_level_fetch_texture(s_bitmap_data *bitmap, long level, bool request, bool wait,
 	bool urgent, long priority, bool *waited, bool *failed)
@@ -1208,8 +1209,8 @@ bool texture_cache_bitmap_load_and_pin(s_bitmap_data *bitmap)
 	return result;
 }
 
-// Loads up to five requested bitmaps ahead, unless many reads are waiting. Drops each request even if the
-// texture is already available or the load cannot start.
+// Loads up to five requested bitmaps ahead, unless the asynchronous task count is high. Drops each request
+// even if the texture is already available or the load cannot start.
 // @retail 0x12c450
 void texture_cache_load_predicted_bitmaps(void)
 {

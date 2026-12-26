@@ -45,7 +45,7 @@ PRIVATE __forceinline s_swarm *swarm_datum_walk_next(s_swarm_datum_walk *walk, b
 }
 
 // Removes swarms without actors and those whose actors are asleep with a recorded deactivation time.
-// Removes those actors too. Returns the sum of the selected swarms' creature counts.
+// Removes those actors too. Returns the sum of the selected swarms' creature counts, zero while AI is inactive.
 // @retail 0x1c8560
 long __stdcall garbage_delete_swarms(long level, void *buffer, long size, bool *again, void *unused, long unused_size)
 {

@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
 // A physics shape list takes a reference to each nonnull child supplied in an array or description.
+// Null children leave slots the destructor still tries to release.
 #include "physics_shape_list.h"
 
 // @retail 0x2fc320

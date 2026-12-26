@@ -48,7 +48,7 @@ long __stdcall swarm_create_from_placement(long character_index, s_swarm_placeme
 			swarm->gather_position_valid = false;
 			swarm->spawn_slot_reference = true;
 
-			// Effect placements use the same creature count as squad starting locations.
+			// Effect placements use the same creature count field as squad starting locations.
 			if (placement->creature_count > 0)
 				wanted_count = placement->creature_count;
 			for (short i = 0; i < wanted_count; i++)

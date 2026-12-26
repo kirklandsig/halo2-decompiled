@@ -4,7 +4,8 @@
 #include "havok_axis_sweep.h"
 
 // The sweep covers the space between two corners, given by the addresses of their vectors. `count` is the
-// number of parts to divide the x axis into; it is rounded down to a power of two, and 0 counts as 1.
+// number of parts to divide the x axis into. It rounds down to a power of two, and 0 counts as 1.
+// More than 256 parts after rounding overrun the endpoint storage.
 // @retail 0x2e4f70
 c_havok_world_broadphase *__cdecl havok_axis_sweep_create(long bounds_minimum, long bounds_maximum, int count)
 {

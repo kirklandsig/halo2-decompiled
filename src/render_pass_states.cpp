@@ -107,7 +107,7 @@ PRIVATE real normalize(real value, real lower, real upper)
 
 // Stretch the projected bounds of an object's shadow marker over the full 512 by 512 shadow map.
 // Both rectangles hold x0, x1, y0, y1. The horizontal coordinate runs in reverse.
-// The fitted map selects _shadow_receiver_marked_object in light_shadow_receiver_pass_variant.
+// The fitted map enables filtering and can select _shadow_receiver_marked_object in light_shadow_receiver_pass_variant.
 // @retail 0x494b0
 void shadow_map_fit_window(real const *window, real const *bounds)
 {
@@ -220,7 +220,8 @@ void material_detail_update_scales(void)
 }
 
 // Mask 1 selects border addressing for U and V instead of wrap. Mask 2 selects point filtering instead of linear for
-// magnification, minification and mip levels. The flags are read through a pointer to match the original's code.
+// magnification, minification and mip levels. Also resets anisotropy, mip settings, color sign and alpha kill.
+// The flags are read through a pointer to match the original's code.
 // @retail 0x47ea0
 void texture_stage_set_sampler_flags(short stage, byte flags)
 {
@@ -254,8 +255,8 @@ void texture_stage_set_sampler_flags(short stage, byte flags)
 	sampler_state_write(stage, D3DTSS_ALPHAKILL, 0);
 }
 
-/* Request a flat bitmap. An empty group or a different bitmap type selects bitmap 1 of the
-   default flat bitmap tag. NONE selects round_spot at the requested index instead.
+/* Request a flat bitmap. An empty group or a ready bitmap of a different type selects bitmap 1
+   of the default flat bitmap tag. NONE selects round_spot instead. The index wraps at the bitmap count.
    A pending request returns true and leaves the sampler states alone. */
 // @retail 0x47fd0
 bool texture_stage_set_bitmap(long tag, short stage, short index, byte flags)

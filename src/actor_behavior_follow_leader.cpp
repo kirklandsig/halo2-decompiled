@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* The behavior that keeps the actors of a squad near the object that leads it. The actor takes firing
-   positions near the leader whenever it has fallen too far behind. */
+   positions near the leader to catch up when it has fallen too far behind. */
 
 #include "base_definitions.h"
 #include "game_loop.h"
@@ -29,7 +29,7 @@ enum
 #define k_follow_on_foot_distance_squared 16.0f
 #define k_fall_behind_distance_scale_squared 2.25f
 
-// Send the actor to a firing position near the leader, preferably in the leader's direction of travel. The volatile
+// Try to send the actor to a firing position near the leader. Return true even if none is found. The volatile
 // accesses are written this way to match the original's code.
 // @retail 0x1b0ab0
 bool __stdcall actor_behavior_follow_move(long actor_index, s_slot *slot)
@@ -56,7 +56,7 @@ bool __stdcall actor_behavior_follow_move(long actor_index, s_slot *slot)
 			context->preferred_direction = leader->velocity;
 			vector3f_normalize_get_length(&context->preferred_direction);
 
-			// Use the leader's path sector when available, otherwise find the ground below it.
+			// Use the leader's path location if it has an actor, otherwise find the ground below it.
 			if (leader->actor_index != NONE)
 			{
 				s_actor_view *leader_actor = actor_get(leader->actor_index);
@@ -161,7 +161,7 @@ bool __stdcall actor_behavior_start_reset_movement(long actor_index, s_slot *slo
 
 // Continues until the actor arrives or its squad has no leader to follow.
 // @retail 0x1b0a10
-short __stdcall actor_behavior_follow_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_follow_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	short result = g_actor_behavior_result_none;
 

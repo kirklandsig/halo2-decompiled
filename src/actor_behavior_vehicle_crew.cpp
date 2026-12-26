@@ -154,7 +154,7 @@ bool __stdcall actor_behavior_vehicle_halt_start(long actor_index, s_slot *slot)
 
 // Ends the halt when no player holds the actor's attention any more or the state has no prop.
 // @retail 0x1bc580
-short __stdcall actor_behavior_vehicle_halt_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_vehicle_halt_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_vehicle_halt_slot *state = (s_vehicle_halt_slot *)slot;
 	short result = g_actor_behavior_result_continue;
@@ -335,7 +335,7 @@ void __stdcall actor_behavior_vehicle_combat_tick(long actor_index, s_slot *slot
 		actor_remember_firing_position(actor_index, actor->claimed_firing_position, false);
 }
 
-// An empty search stops further path updates. A position the driver cannot adopt
+// An empty search stops further path updates this tick. A position the driver cannot adopt
 // goes into the history, but the move still succeeds.
 // @retail 0x1bcab0
 bool __stdcall actor_behavior_vehicle_combat_move(long actor_index, s_slot *slot)
@@ -475,7 +475,7 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
 		{
 			fixed_gunner = false;
 
-			// Passengers wait for the driver, including a player reserving the seat.
+			// Passengers wait for the driver. Nonhostile passengers also honor a player's reservation.
 			if (vehicle_get_steering_unit(actor->vehicle_index) != NONE)
 				goto done;
 			long seat_object_index = NONE;
@@ -533,7 +533,7 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
 			while (false);
 		}
 
-		// At alert state 3 or higher, gunners keep at least ten seconds on the exit timer.
+		// At alert state 3 or higher, gunners raise the exit timer to at least ten seconds.
 		if (actor->is_gunner)
 		{
 			if (actor->alert_state >= k_alert_fast_notice)
@@ -548,7 +548,7 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
 				allow_exit = true;
 		}
 
-		// A fixed gunner can leave immediately if the gun cannot face a current or just-lost target.
+		// A fixed gunner requests exit immediately if the gun cannot face a current or just-lost target.
 		if (fixed_gunner && actor->prop_ref_index != NONE)
 		{
 			s_prop_node_view *prop = prop_node_get(actor->prop_ref_index);

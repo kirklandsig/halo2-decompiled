@@ -2,6 +2,7 @@
 // These queries append candidate child keys from tree cells that overlap a sphere or box.
 // In a level tree, a key can identify a whole geometry instance.
 // Each query keeps its search state on the stack.
+// The key array needs a capacity word after the count.
 #include "havok_tree_shape_key_queries.h"
 
 struct s_surface_key_array

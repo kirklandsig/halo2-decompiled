@@ -30,7 +30,7 @@ static __forceinline long game_finish_next_player_slot(long player_slot)
 
 /* Check all four slots for profiles with a file index. Raise the furthest map reached
    on this difficulty and request one save for all slots. The campaign then requests
-   the next map, or the main menu if there is none. */
+   the next map, or the main menu if there is none. Nonleaders wait for the session leader's choice. */
 // @retail 0x1388e0
 void game_finish(void)
 {

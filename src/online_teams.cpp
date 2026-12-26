@@ -316,8 +316,8 @@ void online_team_members_enumerate_get_results(long task_index, DWORD *count, XU
 	*count = result_count;
 }
 
-// A failed lookup leaves the member blank. All five low privileges qualify a leader,
-// even though setting the rank grants every privilege.
+// A failed lookup leaves the member blank. On success dwPrivileges holds the clan rank.
+// All five low privileges qualify a leader, even though setting the rank grants every privilege.
 // @retail 0xac250
 void online_team_member_get_details(long task_index, XUID const *user_id, XONLINE_TEAM_MEMBER *member)
 {

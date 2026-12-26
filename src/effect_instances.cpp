@@ -120,7 +120,7 @@ s_effect_source *g_effect_current_source;
 // Scripts can enable a different set of parts for bipeds that died more than a second ago.
 bool g_effect_dead_biped_parts_enabled;
 
-// Only units supply player_index. Only bipeds supply death_time.
+// Units supply player_index and death_time. Effects check death_time only on bipeds.
 struct s_effect_object
 {
 	long definition_index;
@@ -772,7 +772,7 @@ void effect_detach_from_object(long effect_index)
 	}
 }
 
-// Stop emission. Return false only if the effect must stay until its last particle system is gone.
+// Stop emission. Return true if the effect is missing or freed immediately, false while particle systems remain.
 // @retail 0x177610
 bool effect_finish(long effect_index)
 {
@@ -945,8 +945,8 @@ void effect_start_event(long effect_index, short event_index)
 	}
 }
 
-// Uses the first nonempty list of markers and skips first person weapon markers within it.
-// Returns false if that list yields no cluster, even if later lists have markers.
+// Uses the first marker outside the first person weapon view in the first nonempty list.
+// Returns false if it yields no cluster, even if later markers would.
 // @retail 0x1789f0
 bool effect_update_location(s_effect_datum *effect)
 {
@@ -1256,6 +1256,7 @@ void effect_fill_location_indices(long *location_indices, long head_index)
 }
 
 // Return NONE if creation fails or the initial update removes the effect.
+// Save sampled lighting colors in the caller's parameters for reuse.
 // @retail 0x175fa0
 long __stdcall effect_new_from_parameters(s_effect_parameters *parameters)
 {
@@ -1437,7 +1438,7 @@ long effect_new_from_impact(
 }
 
 // Starts an effect on an object that follows the object's functions. The function names are those for the two scales,
-// tint_color_index says which of the object's tint colors to use.
+// tint_color_index says which of the object's tint colors to use. Zero skips the tint lookup.
 // @retail 0x1766b0
 long effect_new_as_object_attachment(
 	long object_index, long tag_index, long scale_a_function, long scale_b_function, short tint_color_index)
@@ -1490,8 +1491,8 @@ long effect_start_at_object_position(
 	return effect_new_from_parameters(&parameters);
 }
 
-// Starts an effect at a named object marker. The up and down markers use its world position and
-// follow node_index, which defaults to node zero.
+// Starts an effect at a named object marker or, on a miss, the object's first node.
+// The up and down markers use that position and follow node_index, which defaults to node zero.
 // @retail 0x176870
 void effect_start_at_named_marker(
 	s_effect_owner const *owner, long object_index, long marker_name, real scale_a, long tag_index,
@@ -1522,7 +1523,7 @@ void effect_start_at_named_marker(
 }
 
 // Starts an effect attached to a node of an object, at markers that the caller supplies. With follows_functions it
-// follows the object's functions.
+// ignores the supplied scales, tint and direction and leaves both function names empty.
 // @retail 0x176970
 void effect_new_on_object_node(
 	s_effect_owner const *owner, real scale_a, long tag_index, long object_index, short node_index,
@@ -1925,8 +1926,8 @@ void effect_emit_particle_system(
 	}
 }
 
-// Checks the biped and view modes, then tests only the first matching location for water placement.
-// If it passes, links the new system and emits with a zero time step.
+// Checks the biped and view modes, then tests the first matching location for water placement.
+// If it passes, links the new system and emits at each eligible marker with a zero time step.
 // @retail 0x178eb0
 s_particle_system_datum *effect_create_particle_system(long effect_index, long definition_index)
 {
@@ -2184,9 +2185,9 @@ event_done:
 
 #pragma inline_depth()
 
-// Returns true if the effect is deleted, including when its object disappears. A root in a cluster
-// supplies velocity and location. For sustained or function-driven effects, visibility and the first
-// scale function control stopping and restarting. The velocity pointer matches the original's code.
+// Returns true on deletion except when inactivity ends a sustained effect without object functions.
+// A root in a cluster supplies velocity and location. Visibility and the first scale function control
+// stopping and restarting for function-driven effects. The velocity pointer matches the original's code.
 // @retail 0x1794e0
 bool __stdcall effect_update_from_object(long effect_index)
 {
@@ -2240,7 +2241,7 @@ bool __stdcall effect_update_from_object(long effect_index)
 				active = false;
 			}
 
-			// The tag decides whether inactivity ends the effect or allows a restart.
+			// Only effects driven by object functions can pause on inactivity when the tag allows it.
 			if (!active)
 			{
 				if (!TEST_FIELD_BIT(definition->ends_when_inactive))
@@ -2534,7 +2535,7 @@ void effect_create_part(
 		break;
 	case _tag_code_damage:
 	{
-		// Center the blast on the marker and aim its cone along the marker axis.
+		// Center the blast at the part's final position and aim its cone along the part's forward axis.
 		s_effect_damage_data damage;
 
 		damage.material_index = NONE;
@@ -2905,7 +2906,7 @@ PRIVATE inline real effect_event_fraction_remaining(s_effect_datum const *effect
 	return result;
 }
 
-// Queue flares and light beams and update liquid opacity for this view.
+// Queue flares and light beams for this view and update liquid opacity on the object.
 // @retail 0x179880
 void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effect_index)
 {
@@ -3200,7 +3201,7 @@ bool effect_sustain_with_motion(
 	return result;
 }
 
-// Rebuilds marker locations after a model change for the first effect slot only. An empty slot ends
+// Rebuilds marker locations after a model change for the first effect slot only. An empty effect slot ends
 // the search even if later slots have effects.
 // @retail 0x17b1d0
 void object_update_effect_locations(long object_index)

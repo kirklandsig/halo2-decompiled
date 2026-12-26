@@ -58,8 +58,8 @@ enum
 
 struct D3DTexture;
 
-/* Copies a string from the user interface globals' string list; the buffer gets an empty string if there is
-   none. */
+/* Copies a string from the user interface globals' string list into a 256-word buffer. The buffer gets an empty
+   string if there is none. */
 // @retail 0x23620d
 void ui_definition_get_string(long string_handle, word *buffer)
 {
@@ -249,9 +249,9 @@ enum
 	k_split_screen_vertical_offset = 16
 };
 
-/* Gets how far the widgets of a split screen window move away from the edges of the whole screen: to the side and up or
-   down in a quarter of the screen, only up or down in a half, and nothing in the full screen. y grows upward, so the
-   windows at the top get a negative y. */
+/* Gets how far the widgets of a split screen window move away from the edges of the whole screen. A quarter or a
+   side-by-side half gets both offsets, a top or bottom half only the vertical offset, and the full screen neither.
+   y grows upward, so windows at the top get a negative y. */
 // @retail 0x2363d4
 void ui_get_split_screen_offset(short_rectangle2d const *bounds, short *x, short *y)
 {
@@ -534,8 +534,8 @@ struct s_texture_rect
 	real left, top, right, bottom;
 };
 
-/* Draws a part of an image in a rectangle of the screen, if the image's texture is loaded. The scales are 1,
-   so the texture coordinates are used as they are. */
+/* Draws a part of an image in a rectangle of the screen in screen view, if the image's texture is loaded.
+   The scales are 1, so the texture coordinates are used as they are. */
 // @retail 0x23675a
 void ui_draw_textured_rectangle(s_bitmap_view *bitmap, s_texture_rect const *texture, dword color, short mode,
 	s_float_rect const *bounds)

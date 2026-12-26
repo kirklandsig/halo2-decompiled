@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /GL- /GX
 // Havok writes binary files through standard I/O and closes only the files it owns.
+// Seek returns zero on success and one on failure.
 #include "havok_stdio_writer.h"
 
 // @retail 0x2d7aa0

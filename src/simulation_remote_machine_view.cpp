@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // A view's type names the remote machine. The host has a client view for each client,
-// and a client has an authority view for the host. A synchronous join sends a saved game
+// and a client has an authority view for the host. A synchronous join in progress sends a saved game
 // followed by ticks. A distributed game sends individual entities, events and controls.
 
 #include "base_definitions.h"
@@ -403,6 +403,7 @@ static __forceinline void view_send_establishment(c_simulation_view *view)
 }
 
 // The host leads the handshake. A client follows the host's state once they agree on an ID.
+// Even a failed handshake can return true.
 // @retail 0x85b20
 bool c_simulation_view::handle_establishment(long new_state, long new_id)
 {
@@ -489,6 +490,7 @@ void c_simulation_view::set_stalling(bool stalling)
 
 // Input and acknowledgements can repeat but cannot go backwards. Ignore valid input
 // while the world is not running. An acknowledgement cannot include a future tick.
+// An out-of-sync report fails the view but returns true.
 // @retail 0x85f50
 bool c_simulation_view::handle_player_update(bool is_out_of_sync, long action_sequence, long acknowledged_update,
 	dword user_mask, const s_simulation_player_state *states)
@@ -539,7 +541,7 @@ bool c_simulation_view::has_pending_entity(void)
 	return result;
 }
 
-// A distributed join waits for required entities. A synchronous join waits for the queue to drain.
+// A distributed join waits for required entities. A synchronous join counts an empty or missing queue as delivered.
 // @retail 0x85cb0
 bool c_simulation_view::join_data_is_delivered(void)
 {
@@ -663,7 +665,8 @@ void c_simulation_view::send_player_update(dword user_mask, const s_simulation_p
 }
 
 // Only count slots with matching keys. Require every confirmed player once transfer starts,
-// or after synchronization for a synchronous client.
+// or once the host reaches synchronization for a synchronous client.
+// Missing confirmed players fail the view but return true.
 // @retail 0x85d00
 bool c_simulation_view::update_player_mask(dword player_mask, dword valid_mask, const t_player_key *keys)
 {
@@ -685,7 +688,7 @@ bool c_simulation_view::update_player_mask(dword player_mask, dword valid_mask, 
 	return result;
 }
 
-// Start catching up at the first tick after the saved game. Discard older queued ticks.
+// Start catching up at the first tick after the saved game. Discard all queued ticks.
 // @retail 0x85dc0
 bool c_simulation_view::join_data_begin(long starting_update_number)
 {
@@ -716,6 +719,7 @@ bool c_simulation_view::join_data_begin(long starting_update_number)
 }
 
 // A zero-length chunk marks the end and gives the total compressed size in offset.
+// Failure to unpack the save requests a map unload.
 // @retail 0x85ed0
 bool c_simulation_view::join_data_receive(long offset, const void *compressed_bytes, long size)
 {
@@ -1024,6 +1028,7 @@ bool simulation_view_start_sending_state(c_simulation_view *view)
 }
 
 // Queue ticks behind the saved game so the client can catch up after loading it.
+// Failure can leave a header without its tick.
 // @retail 0x869a0
 bool simulation_view_queue_update(c_simulation_view *view, void *block)
 {

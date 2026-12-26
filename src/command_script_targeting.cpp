@@ -264,7 +264,7 @@ void command_script_fire_at_object(bool enable, long object_index)
 	}
 }
 
-/* Makes the script wait. The order counts in ticks. */
+/* Makes the script wait. The order counts in ticks. A negative tick count never expires. */
 // @retail 0x277250
 void command_script_wait_seconds(real seconds)
 {
@@ -324,8 +324,8 @@ void command_script_set_animation_mode(short mode_index)
 	}
 }
 
-// The formation runs between the two script points. The actor crouches and invites the actors
-// selected by ai_index. The order stores that index in the bits of primary_argument.
+// The script points set the formation's heading and destination. The actor crouches and invites others
+// of its behavior class from ai_index or, for NONE, its squad. The order stores that index in the bits of primary_argument.
 // @retail 0x277620
 void command_script_set_formation(short formation_mode, long ai_index, long start_point_index, long end_point_index)
 {
@@ -342,7 +342,7 @@ void command_script_set_formation(short formation_mode, long ai_index, long star
 	}
 }
 
-/* The driver's vehicle and the steering inputs saved for the next tick. */
+/* The driver's vehicle and the throttle saved on the first steering pass of the tick. */
 struct s_actor_vehicle_speed_view
 {
 	byte unknown000[0x266];
@@ -368,6 +368,7 @@ CHECK_OFFSET(s_actor_vehicle_speed_view, previous_arc_throttle, 0x674);
 CHECK_OFFSET(s_unit_forward_speed_view, speed, 0x354);
 
 /* Sets the vehicle's velocity along its forward axis and saves the signed speed as the script override.
+   Path steering treats zero as the default speed scale.
    For strafing and arc-steering vehicles, writes full forward or reverse throttle, or zero below 1.5
    in either direction, into the saved previous throttle. */
 // @retail 0x277680

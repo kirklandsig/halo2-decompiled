@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Tests straight flight paths for obstacles. A blocked firing position also counts as reachable
-   if the actor can reach a flight point linked to its area. */
+   if the actor can reach a cached point in a flight group linked to its area. */
 
 #include "collision_flags.h"
 #include "base_definitions.h"
@@ -183,7 +183,7 @@ PRIVATE __forceinline long firing_position_reference_value(s_reference reference
 }
 
 // Tests the direct path from origin (a point3f) to the firing position. If blocked, a valid zone
-// reference and a cache allow a second test. Reaching any linked flight point suffices, without
+// reference and a cache allow a second test. Reaching any cached point in a linked group suffices, without
 // checking the rest of the route from that point to the firing position.
 // @retail 0x29e050
 bool firing_position_has_flight_access(byte *origin, long ignored_object_index, s_firing_position_source_record *position_record,

@@ -90,7 +90,7 @@ bool weapon_get_recent_target(long object_index, long *out_object_index, byte *o
 	return result;
 }
 
-// Either the biped or its model target marker can allow homing, unconditionally or while shields remain.
+// A biped or any object's model target marker can allow homing, unconditionally or while shields remain.
 // @retail 0x106320
 bool weapon_charged_shot_can_track(s_weapon_target_reference *target)
 {

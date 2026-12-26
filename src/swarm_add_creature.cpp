@@ -70,7 +70,7 @@ void network_configuration_initialize()
 	}
 }
 
-/* Registers the message with the results of a game, which always has the same size. */
+/* Registers the game results message. Its size in memory is fixed, but its encoded size varies. */
 // @retail 0xb2cc0
 void network_message_types_register_game_results(c_network_message_type_table *collection)
 {

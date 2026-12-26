@@ -67,6 +67,7 @@ static bool vectors_closely_aligned(vector3f const *velocity, vector3f const *di
 
 // Fly forward when the actor can make the turn. Hover to aim or to approach a tight waypoint.
 // Reaching a waypoint leaves the throttle at zero for this pass.
+// Only forward flight clears is_blocked_out. Hovering leaves it unchanged.
 // @retail 0x29bab0
 void __stdcall actor_update_flight_movement(long actor_index, long object_index, vector3f const *path_offset,
 	vector3f *facing_out, short *movement_axis_out, vector3f *throttle_out, bool *is_blocked_out, bool *reached_waypoint, short pass)

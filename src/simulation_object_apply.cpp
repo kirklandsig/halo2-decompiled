@@ -99,7 +99,7 @@ void simulation_object_state_take_over(c_object_type_definition const *definitio
 	if (mask & k_object_shield_vitality_flag)
 		object_set_shield_vitality(object_index, state->shield_vitality, state->can_recharge_shield == 0);
 
-	// Region and constraint updates each require a count that matches the local model.
+	// Region and constraint updates require counts that match the object's regions and the model's joints.
 	if (mask & k_object_regions_flag)
 	{
 		long region_count;
@@ -123,7 +123,7 @@ void simulation_object_state_take_over(c_object_type_definition const *definitio
 				joint_count = model->damage_info->joint_count;
 		}
 
-		// Wake the physics bodies when a joint breaks or loosens.
+		// Wake the object when the update reports broken or loose joints.
 		if (state->joint_count == joint_count)
 		{
 			word broken = state->broken_constraint_mask;

@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
-// A tree collision agent keeps one entry per child that overlaps the other shape's search box.
+// A tree collision agent keeps one entry per candidate child returned by the tree search.
 // Each 12-byte entry pairs a child key with an agent. As the box moves, children that remain
-// in the box keep their agents across queries.
+// in the search results keep their agents across queries.
 #include "havok_shape_type_names.h"
 #include "bounded_pair_queries.h"
 #include "havok_tree_agent_filter.h"
@@ -69,7 +69,7 @@ struct s_havok_overlapping_child_keys
 	}
 };
 
-// Slot 12 finds the child keys that overlap a box. The collection resolves each key to a shape.
+// Slot 12 finds keys of children that may overlap a box. The collection resolves each key to a shape.
 struct s_havok_tree_shape_view
 {
 	virtual void slot_0() {}
@@ -143,7 +143,7 @@ __forceinline void havok_child_agents_remove(s_havok_child_agent_array *elements
 	}
 }
 
-// The array at least doubles its capacity whenever it grows.
+// Reserving more space at least doubles the array's capacity.
 __forceinline void havok_child_agents_reserve(s_havok_child_agent_array *elements, int request)
 {
 	int const capacity = elements->capacity_and_flags & k_havok_array_capacity_mask;
@@ -289,7 +289,7 @@ __forceinline void havok_child_agents_refresh_in_place(s_havok_child_agent_array
 }
 
 // A merge of the two sorted lists keeps agents for matching keys, creates agents for new keys
-// and releases agents for keys that have left the search box.
+// and releases agents for keys missing from the new search results.
 __forceinline void havok_child_agents_rebuild(c_havok_bounded_pair_agent *self, s_havok_overlapping_child_keys *keys, void const *a,
 	s_havok_tree_child_source *children, s_havok_tree_filter_context const *context, s_havok_pair_agent_factory query, long contact_manager)
 {

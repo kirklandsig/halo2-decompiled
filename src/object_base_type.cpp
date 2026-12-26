@@ -140,7 +140,7 @@ s_object_globals *g_object_globals;
 
 // Gives the function values that select an emblem's images and layers on an object: the foreground as a
 // fraction of 64, the background as a fraction of 32, and the emblem's flags. Returns false in campaign maps,
-// unless the object's export flags allow the values there.
+// unless the object's export flags allow the values there. An unknown name still succeeds with zero when exported.
 // @retail 0xbc970
 bool object_value_from(long object_index, long name, real *value_out)
 {
@@ -181,7 +181,7 @@ bool object_value_from(long object_index, long name, real *value_out)
 	return result;
 }
 
-// Returns 1 before the first loud shot and on the tick of a shot. For the next second the formula
+// Returns 1 while the shot timestamp is zero and on the tick of a shot. For the next second the formula
 // gives a negative value that object_query_function_value clamps to zero. After one second the first
 // test returns zero, so the branch for more than 20 seconds is unreachable.
 // @retail 0xbca70

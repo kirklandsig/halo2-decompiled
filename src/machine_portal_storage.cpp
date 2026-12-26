@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* The game state keeps one bit for each of up to 512 portals controlled by machines.
+/* The game state keeps one bit for each of up to 512 structure portals.
    The camera and the resource loader use these bits to tell which portals are open. */
 
 #include "game_state_memory.h"

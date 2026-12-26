@@ -14,7 +14,7 @@ long const g_unit_animation_blend_channel_names[k_unit_animation_blend_channel_c
 	0x050001ad, 0x070001ae, 0x040001af
 };
 
-// The default name and unknown names both fade out every channel.
+// Default and unknown names fade out every channel. Nonpositive seconds clear all weights and store channel 255.
 // @retail 0x10e9a0
 void unit_animation_channel_blend_set_by_name(long unit_index, long name, real weight, real seconds)
 {

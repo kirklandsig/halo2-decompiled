@@ -1,7 +1,7 @@
 // @flags /O1 /Gr
 /* The dialogs that report an error or ask a question. Each shows the title and message of its definition: one
    has an "ok" button, the other a list of two choices, "ok" and "cancel" or the definition's own. Each choice
-   can have its own callback. */
+   can have its own callback. Without a matching window, loading returns a freed screen. */
 
 #include "base_definitions.h"
 #include "screen_widgets.h"
@@ -113,7 +113,7 @@ screen_load_proc c_dialog_choice_screen::get_load_proc()
 /* Opens the "ok" dialog. user_flags has a bit for each controller that can answer. */
 // @retail 0x19b527
 void dialog_ok_show(long channel, long dialog_id, long window_slot, short user_flags, dialog_choice_callback chosen,
-	dialog_closed_callback closed)
+	dialog_closed_callback on_update)
 {
 	s_screen_parameters parameters;
 	c_dialog_ok_screen *screen;
@@ -129,7 +129,7 @@ void dialog_ok_show(long channel, long dialog_id, long window_slot, short user_f
 		ui_definition_get_dialog(&definition, dialog_id);
 		screen->set_dialog(dialog_id, false);
 		screen->chosen = chosen;
-		screen->closed = closed;
+		screen->closed = on_update;
 		screen->default_choice = definition.default_choice;
 	}
 }
@@ -146,7 +146,7 @@ void dialog_choice_show_default(long channel, long window_slot, short user_flags
    code. */
 // @retail 0x19b5af
 void dialog_choice_show(long channel, long dialog_id, long window_slot, short user_flags,
-	dialog_choice_callback first_chosen, dialog_choice_callback second_chosen, dialog_closed_callback closed)
+	dialog_choice_callback first_chosen, dialog_choice_callback second_chosen, dialog_closed_callback on_update)
 {
 	s_screen_parameters parameters;
 	c_dialog_choice_screen *screen;
@@ -163,7 +163,7 @@ void dialog_choice_show(long channel, long dialog_id, long window_slot, short us
 		screen->set_dialog(dialog_id, true);
 		screen->list.first_chosen = first_chosen;
 		screen->list.second_chosen = second_chosen;
-		screen->closed = closed;
+		screen->closed = on_update;
 		((c_dialog_screen volatile *)screen)->default_choice = definition.default_choice;
 		screen->set_screen_id(((s_dialog_definition const volatile *)&definition)->screen_id);
 	}

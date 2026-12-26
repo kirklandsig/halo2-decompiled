@@ -17,7 +17,7 @@ struct c_havok_tree_ray_cast
 	void havok_tree_collect_ray_hits(void const *shape, void const *tree, s_havok_shape_ray const *ray, s_havok_ray_body *body, c_query_callback *callback);
 };
 
-// The return value tells whether the ray hit a child. The output holds the closest hit and its key.
+// Set the output fraction to the current hit limit. A closer child hit returns true and replaces the hit and key.
 // @retail 0x2df6e0
 s_havok_tree_cast_answer c_havok_tree_shape::havok_tree_shape_cast_ray(void const *ray, void *output)
 {

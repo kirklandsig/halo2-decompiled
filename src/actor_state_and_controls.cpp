@@ -115,7 +115,7 @@ inline void actor_set_boost(long actor_index, bool enabled)
 }
 
 // Ignore requests above fast notice. The two lowest states erase remembered props.
-// The hazard state ends their searches but keeps the memories.
+// The hazard state ends their searches but keeps the memories. Every accepted request resets the decay timer.
 // @retail 0x1e4500
 void actor_set_alert_state(long actor_index, short alert_state)
 {

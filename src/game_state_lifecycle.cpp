@@ -60,8 +60,8 @@ void game_state_bsp_begin(void)
 }
 
 /* Counts revert countdowns that start less than 8 seconds of game time after the last save while both
-   saves are available. The fifth selects the older save. Starting a countdown at 8 seconds or later or
-   without both saves resets the count. */
+   slots have been selected, even if a write failed. The fifth selects the older save. Starting a countdown
+   at 8 seconds or later or without a previous save resets the count. */
 // @retail 0x123ed0
 void game_state_count_quick_reverts(void)
 {

@@ -134,7 +134,7 @@ struct s_particle_shader_pass_lookup
 	long vertex_offset;
 };
 
-// Draws the particles at a location as models. Draws nothing when the geometry cache does not have the model.
+// Draws the particles at a location as models. May wait for the geometry cache to load the model.
 // @retail 0x224db0
 void __stdcall particle_render_model_pass(s_interface_definition *definition, long system_address, long location_address,
 	long stage, long pass)

@@ -142,7 +142,7 @@ void cache_copy_forget(char const *map_name)
 	}
 }
 
-// Count the failure, reusing the least recently used record if the table is full.
+// Count the failure, reusing the record with the oldest failure if the table is full.
 // @retail 0x214100
 void __stdcall cache_copy_record_failure(char const *map_name)
 {
@@ -185,7 +185,7 @@ void __stdcall cache_copy_record_failure(char const *map_name)
 	}
 }
 
-// Tells whether the copy of a map has failed so often that it is not tried again.
+// Tells whether the map has failed too often to retry while its failure record lasts.
 // @retail 0x2141d0
 bool cache_copy_has_failed(char const *map_name)
 {

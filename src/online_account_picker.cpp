@@ -113,8 +113,9 @@ c_gamertag_select_list::c_gamertag_select_list(word user_flags) :
 // @retail 0x24aec6 deleting c_gamertag_select_list
 
 /* Acts on the entry that a controller chose. An account signs the player slot in, after its passcode if it
-   needs one. The offline entry signs in without an account, or only makes a sound when online play is
-   required. The new account entry asks first, since it leaves the game for the console's own menu. */
+   needs one. The offline entry signs in without an account if the slot is not already signed in, or only
+   makes a sound when online play is required. The new account entry asks first, since it leaves the game
+   for the console's own menu. */
 // @retail 0x24b2ea
 void c_gamertag_select_list::handle_item(s_controller_reference **controller, long *item_index)
 {
@@ -377,7 +378,7 @@ public:
 	c_gamertag_select_list list;
 };
 
-// Creates the gamertag select screen for the given controllers and puts it into its window.
+// Queues the gamertag select screen for the given controllers. Without a suitable window it returns a freed screen.
 // @retail 0x24b4a9
 c_ui_screen *__stdcall online_open_account_picker(s_screen_parameters *parameters)
 {
@@ -399,7 +400,7 @@ c_gamertag_select_screen::c_gamertag_select_screen(long channel, long window_slo
 // @retail 0x24b537 destructor c_gamertag_select_screen
 // @retail 0x24b519 deleting c_gamertag_select_screen
 
-/* Closes the screen on the back buttons, and ends the editing of a profile if one was under way. */
+/* Closes the screen on the back buttons, and saves and ends any profile editing under way. */
 // @retail 0x24b54c
 bool c_gamertag_select_screen::handle_event(s_widget_event *event)
 {
@@ -445,7 +446,7 @@ screen_load_proc c_gamertag_select_screen::get_load_proc()
 	return online_open_account_picker;
 }
 
-/* Leaves the game for the page of the console's menu where a new account is made. */
+/* Leaves the game for the page of the console's menu where a new account is made. Never returns. */
 // @retail 0x24b407
 bool __stdcall dialog_callback_dashboard_account_signup(long controller_index)
 {

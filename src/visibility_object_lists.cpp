@@ -15,7 +15,8 @@ static inline s_object_common_datum *visibility_object_get(long object_index)
 	return ((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
-/* Only the selected object can keep its shadow flag. It can receive its own shadow when receives_self_shadow is set.
+/* With a model, only the selected object can keep its shadow flag. It can receive its own shadow when
+   receives_self_shadow is set.
    Other objects can receive it if they have lightmap models or their type bit is set in type_mask.
    Clusters and geometry instances keep their lighting flags. */
 // @retail 0x165a20

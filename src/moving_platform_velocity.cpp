@@ -59,6 +59,7 @@ bool object_get_platform_velocity(long object_index, vector3f *velocity, bool re
 	return result;
 }
 
+// Even an inactive slot returns its stored linear velocity.
 // A reused slot can still hold the previous carrier's velocity, as in the original.
 // @retail 0x109fd0
 bool platform_get_velocity(long object_index, vector3f *velocity)

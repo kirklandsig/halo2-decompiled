@@ -259,7 +259,7 @@ void c_replication_entity_channel::write_item(long index, long operation, long o
 	}
 }
 
-// Ends the entity messages. Clearing the node starts a fresh record on the next packet.
+// Ends the entity messages. Clearing the pointer starts a fresh record on the next packet.
 // @retail 0x98aa0
 void c_replication_entity_channel::write_terminator(long key, s_bitstream *stream)
 {
@@ -268,7 +268,7 @@ void c_replication_entity_channel::write_terminator(long key, s_bitstream *strea
 }
 
 // Apply a received message. A creation can displace old occupants even if another
-// member of the chain prevents the new creation.
+// member of the chain prevents the new creation. Accepted creations take ownership of their payloads.
 // @retail 0x98fb0
 void c_replication_entity_channel::apply_block(s_replication_entity_block *block)
 {

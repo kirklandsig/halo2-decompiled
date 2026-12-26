@@ -82,7 +82,8 @@ void __stdcall actor_behavior_stalk_release(long actor_index, s_slot *slot, long
 		joint->target.object_or_leader_index = NONE;
 }
 
-// An invitation supplies the priority. Switching targets requires alertness below 4,
+// An invitation supplies the priority. Decline invitations that require an unavailable target
+// or a switch at alertness 4 or higher,
 // though the stalk handler's mask admits only states 7 through 9 on foot.
 // Only an actor without an invitation can propose a stalk of its own.
 // @retail 0x1b7e40
@@ -159,7 +160,7 @@ short __stdcall actor_behavior_stalk_priority(long actor_index)
 // Once the approach starts the minimum distance no longer applies. Close in until melee takes over.
 // The redundant test of node matches the original's code.
 // @retail 0x1b81c0
-short __stdcall actor_behavior_stalk_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_stalk_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_stalk_slot *state = (s_stalk_slot *)slot;
 	short result = g_actor_behavior_result_none;
@@ -230,6 +231,7 @@ PRIVATE __forceinline s_actor_view *actor_stalk_next_member(long *index, long *c
 }
 
 // Returns the number of other clump members added as candidates for a stalking invitation.
+// Checking candidates can displace existing invitations.
 // @retail 0x1b83b0
 short __stdcall actor_behavior_stalk_invite(long actor_index, long joint_index, s_slot *slot, s_joint_invitation_request *request)
 {

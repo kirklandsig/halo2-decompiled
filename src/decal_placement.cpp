@@ -85,10 +85,10 @@ long decal_find_nearby_instances(long excluded, short cluster_index, point3f con
 				real x = point->x - instance->center.x;
 				real y = point->y - instance->center.y;
 				real z = point->z - instance->center.z;
-				real distance = x * x;
-				distance += z * z;
-				distance += y * y;
-				if (distance <= total_radius * total_radius)
+				real distance_squared = x * x;
+				distance_squared += z * z;
+				distance_squared += y * y;
+				if (distance_squared <= total_radius * total_radius)
 				{
 					output[result++] = instance;
 					visited[index >> 5] |= bit;
@@ -580,7 +580,7 @@ void decal_project_onto_mesh(s_decal_mesh_view const *mesh, long tag_index,
 						}
 					}
 				}
-				// The edge of the group that is nearest to the decal's plane
+				// Choose an edge of the group by both endpoints' distances to the decal's plane
 				long selected_face = NONE;
 				real selected_minimum, selected_maximum;
 				point3f start, end;
@@ -623,7 +623,7 @@ void decal_project_onto_mesh(s_decal_mesh_view const *mesh, long tag_index,
 						edge_index = edge->next_edge_indices[reverse];
 					} while (edge_index != first_edge);
 				}
-				// The rectangle, turned about that edge into the plane of the group
+				// The rectangle, turned about that edge toward the plane of the selected face
 				vector3f axis;
 				vector3d_from_points3d(&start, &end, &axis);
 				s_decal_projection_quad quad;
@@ -712,7 +712,7 @@ enum e_decal_placement_pass
 	_decal_pass_level = 0,  /* the level that was hit */
 	_decal_pass_instance = 1,  /* the instance that was hit */
 	_decal_pass_nearby_instance = 2,
-	_decal_pass_nearby_level = 3,  /* a wall of the level close by an instance */
+	_decal_pass_nearby_level = 3,  /* a surface of the level close by an instance */
 };
 
 long g_decal_placement_pass_kind = NONE;  /* e_decal_placement_pass */
@@ -812,6 +812,7 @@ PRIVATE __forceinline void decal_remember_placement(s_decal_recent_placement *en
 // Selects the orientation, size and sprite of a decal. Returns false if there are too many like it nearby or, unless it
 // is permanent, if its texture is not loaded. A zero radius multiplier counts as 1. sequence_index selects a sequence or
 // NONE for a random one. A nonzero ignore_nearby_limit skips both checking and recording nearby placements.
+// A missing texture can still cost a place in the list.
 // @retail 0x17ef10
 bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
 	s_decal_placement const *placement, vector3f const *direction, real radius_scale,
@@ -1044,10 +1045,10 @@ struct s_decal_mesh_record
 /* The seed of the random choices of a permanent decal, together with its place */
 #define k_decal_permanent_seed 0xdeadc0de
 
-// Uses the supplied hit or traces along the vector if the hit is missing or on an object. Deterministic
-// placement makes permanent decals, seeds random choices from the point and restores the seed afterward.
-// sequence_index selects the sprite sequence (NONE for random). Supplying quad_points skips the nearby limit
-// only on the initial hit.
+// A level or instance hit needs a full s_collision_test_result. A missing or object hit starts a trace along vector.
+// Deterministic placement makes permanent decals, seeds choices from the point and restores the seed afterward.
+// sequence_index selects the sprite sequence (NONE for random). quad_points bypasses the nearby limit on the
+// initial hit. A successful instance clip transforms its four points to world space in place.
 // @retail 0x17e670
 void decal_place_at_point(point3f const *point, s_effect_source *source, long tag_index,
 	vector3f const *vector, real radius_scale, bool deterministic, long sequence_index, long quad_points)

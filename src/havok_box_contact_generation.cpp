@@ -356,6 +356,7 @@ void c_havok_box_contact_generator::havok_box_expand_contact_manifold(c_havok_bo
 
 // Tries up to eight axes in order of decreasing separation. Returns 2 for a new contact, 1 for a pair
 // already in the manifold or 0 if all attempts fail. Each failed axis gets the lowest finite float.
+// An existing edge pair leaves feature->normal unset.
 // @retail 0x307c40
 int c_havok_box_contact_generator::havok_box_select_contact_feature(c_havok_box_feature_table *table, s_havok_box_feature_key *key, s_havok_box_contact_candidate *feature)
 {

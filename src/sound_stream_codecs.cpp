@@ -255,7 +255,7 @@ PRIVATE DWORD CALLBACK wma_codec_read_callback(LPVOID context, DWORD offset, DWO
 }
 
 // Adds a chunk to a stream and locks it in the sound cache. A stream that already holds two chunks does not
-// take it. The codec is started when it has not taken a chunk yet.
+// take it, but still clears is_last_chunk. The codec is started when it has not taken a chunk yet.
 // @retail 0x2ae500
 void sound_stream_add_chunk(s_sound_stream *stream, s_sound_chunk *chunk)
 {
@@ -288,6 +288,7 @@ add_chunk:
 }
 
 // Takes the first chunk from a stream, unlocks it in the sound cache and moves the other one up.
+// The caller must pass that first chunk.
 // @retail 0x2ae590
 void sound_stream_release_chunk(s_sound_stream *stream, s_sound_chunk *chunk)
 {
@@ -364,7 +365,7 @@ void sound_stream_stop(s_sound_stream *stream)
 	}
 }
 
-// Ends a stream with a release of a quarter of a second.
+// Ends a stream with a quarter-second release. An empty stream stops immediately.
 // @retail 0x2ae750
 void sound_stream_reset(s_sound_stream *stream)
 {
@@ -429,7 +430,7 @@ void sound_stream_update(s_sound_stream *stream)
 		stream->stream->Discontinuity();
 }
 
-// Unlocks all chunks of a stream in the sound cache.
+// Unlocks all chunks of a stream in the sound cache. Leaves started_count and the stream state unchanged.
 // @retail 0x2ae8e0
 void sound_stream_release_chunks(s_sound_stream *stream)
 {
@@ -499,7 +500,7 @@ void c_pcm_codec::packet_failed(s_sound_stream *stream, XMEDIAPACKET *packet)
 	}
 }
 
-// Takes a chunk that has been played from the stream and undoes the reference that get_packet counted.
+// Takes a completed chunk from the stream, even on failure, and undoes the reference that get_packet counted.
 // @retail 0x2aeac0
 void c_pcm_codec::chunk_finished(s_sound_stream *stream, s_sound_chunk *chunk, long completion_status)
 {
@@ -646,7 +647,7 @@ void c_sound_effects::initialize(s_sound_effect_settings *settings, s_sound_effe
 	IDirectSoundBuffer_SetVolume(m_buffers->right_buffer, 0);
 	IDirectSoundBuffer_SetVolume(m_buffers->right_spatial_buffer, k_silent_volume);
 
-	// Send reverb to the spatial buffer alone.
+	// Send the spatial buffer to the reverb bin alone.
 	sound_mixbins_initialize(&mixbins);
 	sound_stream_append_mixbin(&mixbins, _mixbin_front_left, s_decibels(k_sound_silence_dword));
 	sound_stream_append_mixbin(&mixbins, _mixbin_rear_left, s_decibels(k_sound_silence_dword));
@@ -808,7 +809,7 @@ void c_sound_effects::set_i3dl2(s_sound_i3dl2_parameters *parameters, long unuse
 	IDirectSoundBuffer_SetFilter(m_buffers->right_buffer, &filter);
 }
 
-// Stereo uses two entries in the same bin, both with the gain from the mix settings.
+// Stereo uses two entries in the same bin, both with the mix settings' gain added to the requested gain.
 // @retail 0x2af800
 __forceinline void c_sound_effects::add_send(long mixbin, long mode, s_decibels gain, s_mixbin_settings *mixbins)
 {

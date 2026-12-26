@@ -29,7 +29,7 @@ public:
 	char value;
 };
 
-// The query sends the deepest contact to slot_1.
+// The query sends the first contact it finds to slot_1.
 class c_havok_box_contact_collector
 {
 public:
@@ -82,7 +82,7 @@ void c_havok_box_pair_agent::havok_box_box_agent_update(s_havok_transform_agent_
 	havok_timer_try_append("Et");
 }
 
-// Reports the deepest contact if the boxes pass the overlap test and a contact feature is found.
+// Reports the first contact found after the boxes pass the overlap test.
 // @retail 0x2ef4b0
 void c_havok_box_pair_agent::havok_box_box_agent_closest(s_havok_transform_agent_side const *first_side, s_havok_transform_agent_side const *second_side, s_havok_box_pair_input const *input, c_havok_box_contact_collector *collector)
 {

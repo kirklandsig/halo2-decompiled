@@ -104,7 +104,8 @@ CHECK_OFFSET(s_breakable_surface_bounds_view, bounds, 0x20c);
 void voice_fpu_enter(void);
 void voice_fpu_leave(void);
 
-// Test intact surfaces near a blast unless both ends of the damage range are zero.
+// Test intact surfaces near the damage origin, which can differ from the blast position,
+// unless both ends of the damage range are zero.
 // @retail 0x184250
 void __stdcall breakable_surface_apply_area_damage(s_damage_event const *damage)
 {
@@ -179,7 +180,8 @@ void __stdcall breakable_surface_apply_area_damage(s_damage_event const *damage)
 
 // For positive resistance, the usual break chance is scaled damage times the armor multiplier divided by
 // resistance. Pass the geometry instance or NONE for the structure. A break clears the bit, plays effects
-// and wakes objects in the matching bounds if found. The host also reports the break to other machines.
+// if enabled and wakes objects in the matching bounds if found. In distributed games the host also reports
+// the break to other machines.
 // @retail 0x184060
 void breakable_surface_try_shatter(long geometry_instance_index, long intact_bit, s_damage_event *damage_event, long surface_index)
 {

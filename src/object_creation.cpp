@@ -83,7 +83,7 @@ CHECK_SIZE(color3f, 0xc);
 
 #define TEST_BIT(flags, bit) ((bool)(((flags) >> (bit)) & 1))
 
-// This setter takes a bit in a single dword. The bit vector setter also selects a word.
+// This setter takes a bit in a single dword. The bit vector setter also selects a dword.
 static inline void flags_set_bit(dword *flags, long bit, bool value)
 {
 	if (value)
@@ -92,6 +92,7 @@ static inline void flags_set_bit(dword *flags, long bit, bool value)
 		*flags &= ~(1 << bit);
 }
 
+// Creation can change the placement and fill in its location.
 // A new object can return its index even if placement already marked it for deletion.
 // @retail 0xb7b40
 long __stdcall object_new_from_placement(void *creation)
@@ -123,7 +124,7 @@ long __stdcall object_new_from_placement(void *creation)
 			s_object_common_datum *object = OBJECT_DATUM_AT(result);
 			bool has_animation_state = false;
 
-			// Defer the first update until the end of the tick.
+			// Defer the first regular update until a tick ends with the object active and awake.
 			header->flags |= (long)k_object_header_deferred;
 			header->type = definition->object_type_low;
 			object->definition_index = placement->tag_index;

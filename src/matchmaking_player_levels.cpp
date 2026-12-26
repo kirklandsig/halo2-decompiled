@@ -8,7 +8,7 @@
 #include "matchmaking_player_levels.h"
 #include "network_session_membership.h"
 
-// A missing level or rating delays the search. A change to the roster or a failed map check ends it.
+// A missing level or rating for a non-guest delays the search. A roster change or a failed map check ends it.
 // The host also stops matchmaking if no player has a level once all the ratings are in.
 // @retail 0x72540
 void matchmaking_update_player_levels(c_session_state_matchmaking *state)

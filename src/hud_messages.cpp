@@ -17,7 +17,7 @@ enum { k_hud_message_flash_thirtieths = 20 };
 long const g_hud_message_string_ids[k_campaign_modifier_message_count] =
 {
 	0x100006f6, /* camouflage for players */
-	0x100006f7, /* grenade on a lethal hit */
+	0x100006f7, /* grenade on a lethal region hit */
 	0x100006f8, /* hidden enemies */
 	0x100006f9, /* force substitution */
 	0x100006fa, /* half ammunition */

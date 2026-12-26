@@ -124,7 +124,7 @@ bool ai_event_apply_message(long actor_index, long source_index, s_ai_event_payl
 	return result;
 }
 
-// Treat contact as a close sighting and turn toward the unit. A stronger event keeps its timer.
+// Treat contact as a close sighting and request a look at the unit. A stronger event keeps its timer.
 // @retail 0x1fc210
 void __stdcall ai_event_on_unit_contact(long object_index, long actor_index)
 {
@@ -315,15 +315,15 @@ void __stdcall ai_event_dispatch(long actor_index, long source_object_index, sho
 	s_ai_unit_event *event)
 {
 	s_object_header_view *headers = (s_object_header_view *)g_object_headers->data;
-	s_slot_object_view *unit = (s_slot_object_view *)headers[source_object_index & 0xffff].object;
+	s_slot_object_view *source_object = (s_slot_object_view *)headers[source_object_index & 0xffff].object;
 	short team = NONE;
 	s_actor_view *actor = NULL;
 	point3f position;
 
 	// An attached source uses its own position and the root object's cluster.
 	object_get_world_position(source_object_index, &position);
-	s_location const *location = &((s_object_common_datum *)unit)->location;
-	if (unit->parent_index != NONE)
+	s_location const *location = &((s_object_common_datum *)source_object)->location;
+	if (source_object->parent_index != NONE)
 		location = &((s_object_common_datum *)headers[object_get_root(source_object_index) & 0xffff].object)->location;
 
 	// Identify the sender and record a player shot before testing listeners.
@@ -332,15 +332,15 @@ void __stdcall ai_event_dispatch(long actor_index, long source_object_index, sho
 		actor = actor_get(actor_index);
 		team = actor->team;
 	}
-	else if (unit->type == _object_kind_biped && unit->player_index != NONE)
+	else if (source_object->type == _object_kind_biped && source_object->player_index != NONE)
 	{
-		s_player_datum *player = (s_player_datum *)(g_player_records->data + (unit->player_index & 0xffff) * sizeof(s_player_datum));
+		s_player_datum *player = (s_player_datum *)(g_player_records->data + (source_object->player_index & 0xffff) * sizeof(s_player_datum));
 		team = player->team;
 	}
 
-	if (event->stimulus_kind == _ai_stimulus_gunfire && unit->type == _object_kind_biped && unit->player_index != NONE)
+	if (event->stimulus_kind == _ai_stimulus_gunfire && source_object->type == _object_kind_biped && source_object->player_index != NONE)
 	{
-		s_ai_player *ai_player = ai_player_get(unit->player_index);
+		s_ai_player *ai_player = ai_player_get(source_object->player_index);
 		if (ai_player)
 			ai_player->last_shot_time = g_game_time_globals->game_time;
 	}
@@ -397,6 +397,6 @@ void __stdcall ai_event_dispatch(long actor_index, long source_object_index, sho
 	if (event->stimulus_kind == _ai_stimulus_detonation)
 		flock_on_nearby_event(&position);
 	else if (event->stimulus_kind == _ai_stimulus_gunfire &&
-		((1 << unit->type) & k_object_unit_mask) && unit->player_index != NONE)
+		((1 << source_object->type) & k_object_unit_mask) && source_object->player_index != NONE)
 		g_ai_shared_state->last_player_shot_time = g_game_time_globals->game_time;
 }

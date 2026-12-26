@@ -54,7 +54,7 @@ short __stdcall actor_behavior_search_priority(long actor_index)
 // Call out only on the scheduled tick. A timeout or a search finished by a child
 // can send the actor back to a firing position.
 // @retail 0x1b5aa0
-short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_none;
@@ -140,9 +140,9 @@ void __stdcall actor_behavior_search_stop(long actor_index, s_slot *slot)
 	actor->can_share_sightings = false;
 }
 
-// Go back to target search if a target calls for one again before arrival.
+// Go back to target search if a target calls for one again, even on arrival.
 // @retail 0x1b5ee0
-short __stdcall actor_behavior_after_search_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_after_search_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	short result = g_actor_behavior_result_continue;
 
@@ -185,7 +185,7 @@ bool prop_search_record_area(long prop_index)
 	return true;
 }
 
-// Check only completed areas. The current area enters the history when prop_search_record_area runs.
+// Check only recorded areas. The current area enters the history when prop_search_record_area runs.
 // The pointers match the original's code.
 // @retail 0x1b6070
 bool prop_search_has_visited_area(long prop_index, short zone_index, short area_index)
@@ -266,7 +266,7 @@ s_slot_handler_2 g_actor_behavior_after_search =
 static c_slot_mask_initializer actor_after_search_initialize_mask(g_actor_behavior_after_search.head.mask,
 	g_actor_behavior_after_search_mask);
 
-// Finds a firing position and sends the actor there, unless it already has a path.
+// Looks for a firing position unless the actor already has a path. Returns true even if the move fails.
 // @retail 0x1b5f30
 bool __stdcall actor_behavior_after_search_move(long actor_index, s_slot *slot)
 {
@@ -289,6 +289,7 @@ bool __stdcall actor_behavior_after_search_move(long actor_index, s_slot *slot)
 }
 
 // Start from the first child when the target changes or its search progress resets.
+// If no child can run, finish the search silently.
 // @retail 0x1b5e00
 short __stdcall actor_behavior_search_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {

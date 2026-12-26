@@ -231,7 +231,7 @@ struct s_hill_state_update
 };
 
 /* The rules use 0xff for no territory. s_territories_globals_update reads the same
-   player indices as signed bytes to encode NONE. */
+   territory indices as signed bytes to encode NONE. */
 struct s_territories_state_update
 {
 	s_game_engine_globals_update globals;
@@ -298,6 +298,7 @@ void hill_reset_colors()
 }
 
 // Occupants use the hill's bonus settings in place of the usual player bonuses.
+// Distributed clients use the usual bonuses.
 // @retail 0x2bd9d0
 bool c_hill_game_engine::player_has_bonus(long player_index, long bonus_type)
 {
@@ -379,7 +380,7 @@ void c_hill_game_engine::build_mode_update(dword *flags, long state_size, long u
 	*flags = result;
 }
 
-// Applies a hill update on a client. Only a new hill index requires rebuilding the boundary.
+// Applies a hill update on a client. A round start or a new hill index rebuilds the boundary.
 // @retail 0x2bdc00
 bool c_hill_game_engine::apply_mode_update(dword flags, long state_size, long update_address)
 {
@@ -610,7 +611,8 @@ void hill_build_polygon(s_hill_polygon *hill, long hill_index)
 }
 
 /* Divide the vertices among pairs of outline markers. An unpaired marker drops out.
-   Fewer than four matches leave the previous count in place. Only NONE clears it. */
+   Fewer than four matches leave the previous count in place and can rebuild the hill with mixed marker IDs.
+   Only NONE clears it. */
 // @retail 0x2bdc70
 void s_hill_polygon::hill_set(long hill_index)
 {
@@ -940,6 +942,7 @@ static inline void territory_mark_holders_changed()
 }
 
 // A flag uses the territory number as its slot in the objective list.
+// Unregister the flag and mark it for deletion.
 static inline void territory_drop_flag(long territory)
 {
 	s_game_engine_object_entry *entry = game_engine_find_objective_entry((short)territory);
@@ -974,7 +977,7 @@ bool c_territories_game_engine::prepare_round()
 	return true;
 }
 
-/* A player who changes teams loses every territory they hold. */
+/* A player who changes teams loses every territory they hold. Distributed clients leave this to the host. */
 // @retail 0x2bf4e0
 void c_territories_game_engine::on_player_team_changed(long player_index)
 {
@@ -1145,14 +1148,14 @@ void c_territories_game_engine::on_player_ready(long player_index)
 	event.effect_player_index = NONE;
 	event.effect_team = NONE;
 	event.display_count = 0;  // No count in the opening message.
-	event.recipient_player_index = player_index;  // Only the newly ready player hears it.
+	event.recipient_player_index = player_index;  // Address it only to the newly ready player.
 	event.territory_index = NONE;  // No territory selected.
 	game_engine_event_send_inline(&event);
 }
 
-/* The last matching cylinder wins where territories overlap. Outside all cylinders, a player
-   with a unit loses three ticks of progress per tick. Reentering the previous territory keeps
-   the remaining progress. Entering a different one resets both timers. */
+/* The last matching cylinder wins where territories overlap, but crossing between matches
+   resets both timers each tick. Outside all cylinders, a player with a unit loses three ticks
+   of progress per tick. Reentering the previous territory alone keeps the remaining progress. */
 // @retail 0x2bfc40
 void territories_update_players()
 {
@@ -1294,7 +1297,8 @@ inline void scenario_get_string(long string_handle, word *buffer)
 }
 
 /* Expands #territory_name in an event message using the scenario's name for territory 0 through 7.
-   Returns the number of characters written, or the space remaining if formatting fails. */
+   Returns the number of characters written, or the space remaining if formatting fails.
+   An empty name leaves the token in the message. */
 // @retail 0x2c02f0
 long c_territories_game_engine::get_event_token_text(long token, long token_length, long event_pointer,
 	long destination_pointer, long remaining)
@@ -1304,7 +1308,7 @@ long c_territories_game_engine::get_event_token_text(long token, long token_leng
 	long result = 0;
 	word text[k_localized_text_capacity];
 
-	// Capture and loss events carry the territory number in g.
+	// Capture and loss events carry the territory number in territory_index.
 	if (!wcsncmp(L"#territory_name", (const wchar_t *)token, token_length) && event && event->territory_index != NONE)
 	{
 		long string_handle;
@@ -1538,7 +1542,7 @@ void territory_set_holder(long holder, long territory, bool silent)
 	}
 }
 
-// At each whole second of an active round, a player scores one point for every territory they hold.
+// At each whole second on the game clock during an active round, a player scores one point per territory held.
 // @retail 0x2c0a90
 void territories_update_scores()
 {
@@ -1983,7 +1987,7 @@ void hill_update_scores()
 		// Award points to qualifying occupants whenever a team's timer reaches a whole second.
 		for (long team = 0; team < k_variant_team_limit; ++team)
 		{
-			long last_awarded_player = NONE;
+			long last_selected_player = NONE;
 			if ((teams & (1 << team)) &&
 				g_hill_game_state->team_timers[team] % g_game_time_globals->ticks_per_second == 0)
 			{
@@ -1996,7 +2000,7 @@ void hill_update_scores()
 					if (members.player->team == team && members.player->ticks_in_hill)
 					{
 						bool award = true;
-						// For a single award, the longest stay wins. The higher slot breaks a tie.
+						// For a single award, the highest hill timer wins. The higher slot breaks a tie.
 						if (!(g_current_game->engine_flags & k_hill_team_all_occupants_score_flag))
 						{
 							iterator.data = g_player_records;
@@ -2018,15 +2022,15 @@ void hill_update_scores()
 							long score = game_engine_get_player_score(members.datum_index);
 							game_engine_add_player_score(1, members.datum_index);
 							long updated = game_engine_get_player_score(members.datum_index);
-							last_awarded_player = members.datum_index;
+							last_selected_player = members.datum_index;
 							if (score != updated)
 								player_announce_points_to_win(members.datum_index, updated);
 						}
 					}
 				}
-				// Only the last player awarded a point restarts at one tick.
-				if (last_awarded_player != NONE)
-					player_get_unchecked(last_awarded_player)->ticks_in_hill = 1;
+				// Only the last player selected for a point on each team restarts at one tick.
+				if (last_selected_player != NONE)
+					player_get_unchecked(last_selected_player)->ticks_in_hill = 1;
 			}
 		}
 	}

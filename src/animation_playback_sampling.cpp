@@ -136,7 +136,7 @@ s_graph_tag *c_animation_channel_get_graph(c_animation_channel const *channel)
 	return graph;
 }
 
-// Gets what the codecs need to know of the channel's animation.
+// Gets what the codecs need to know of the channel's animation, waiting for its data if necessary.
 // @retail 0x1c7380
 void c_animation_channel_data_get(c_animation_channel const *channel, s_animation_data *data)
 {
@@ -331,8 +331,8 @@ void c_animation_channel::set_frame_ratio(real ratio)
 	set_frame_position(PIN(frame, 0.0f, last_frame));
 }
 
-// Runs one tick: counts the start delay down, or else advances the animation if it is playing and neither
-// paused nor ended.
+// Runs one tick: clears both event masks, counts the start delay down, or else advances the animation
+// if it is playing and neither paused nor ended.
 // @retail 0x1c68c0
 void c_animation_channel::update(s_animation_state *state, animation_event_callback callback, long user)
 {
@@ -747,8 +747,8 @@ void __stdcall c_animation_channel_advance(c_animation_channel *channel, real fr
 	}
 }
 
-// Returns the current position and the velocity per second.
-// Returns false without an animation.
+// Returns the current whole frame's position key and the velocity per second.
+// Returns true with both zero without keys, false without an animation.
 // @retail 0x1c6c00
 bool c_animation_channel::velocity_get(vector3f *position_out, vector3f *velocity) const
 {

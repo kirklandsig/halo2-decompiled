@@ -265,7 +265,7 @@ PRIVATE const byte g_game_engine_empty_ranking_criteria[] =
 	_rank_end
 };
 
-// Only the final standings use the variant option to settle ties by kills, deaths and assists.
+// Only the whole-game standings use the variant option to settle ties by kills, deaths and assists.
 PRIVATE inline const byte *score_criteria(long mode)
 {
 	const byte *criteria;
@@ -336,7 +336,7 @@ long scoreboard_get_team_rank(long mode, long team, const s_score_display *displ
 	return (tied > 0) + 2 * better;
 }
 
-// The display is sorted, so stop at the first player this one beats.
+// Stop at the first player this one beats. The display can break team ties by index, but this comparison does not.
 // @retail 0x23fc40
 long scoreboard_get_player_rank(long mode, long player, const s_score_display *display)
 {
@@ -415,7 +415,7 @@ PRIVATE inline bool score_team_present(long team)
 	return result;
 }
 
-// With fallback set, the lower team index comes first when the team scores tie.
+// With fallback set, the lower team index comes first when all earlier team criteria tie.
 // The rank calculations leave that criterion off, so tied teams still share a place.
 // @retail 0x23f3e0
 void game_engine_build_standings(s_score_display *display, long mode, bool fallback)
@@ -492,6 +492,7 @@ PRIVATE inline char score_player_rank(const s_score_display *display, long ident
 }
 
 // Compare the two sets of leaders. A missing rank in either set suppresses the announcement.
+// Distributed clients send no announcements.
 // @retail 0x23fdd0
 void __stdcall game_engine_send_lead_events(const s_score_display *previous, const s_score_display *current)
 {

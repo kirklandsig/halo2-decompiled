@@ -29,7 +29,7 @@ void __stdcall zlib_default_release(void *opaque, void *address)
 }
 
 /* Returns the block decoder to the start of a block with an empty window and frees what its mode owns.
-   checksum, if not NULL, gets the checksum of the output so far. */
+   checksum, if not NULL, gets the checksum of the output so far when checksumming is enabled. */
 // @retail 0x2ce8e0
 void zlib_block_decoder_reset(s_block_state *blocks, s_inflate_stream *stream, dword *checksum)
 {
@@ -87,8 +87,8 @@ long zlib_block_decoder_free(s_block_state *blocks, s_inflate_stream *stream)
 	return _zlib_ok;
 }
 
-/* Starts a stream over at its header, or at its blocks if it has no header. Returns 0 on success, -2
-   for a stream without a state. */
+/* Starts a stream over at its header, or at its blocks if it has no header. Leaves both buffer
+   pointers in place. Returns 0 on success, -2 for a stream without a state. */
 // @retail 0x2cc850
 long zlib_inflate_stream_reset(s_inflate_stream *stream)
 {
@@ -127,7 +127,7 @@ long zlib_inflate_stream_initialize(s_inflate_stream *stream, long window_log, c
 		return _zlib_stream_error;
 	stream->message = NULL;
 
-	// Install missing callbacks before allocating any part of the decoder.
+	// Install missing callbacks before allocating any part of the decoder. The default allocator clears opaque.
 	if (stream->allocate == NULL)
 	{
 		stream->allocate = zlib_default_allocate;

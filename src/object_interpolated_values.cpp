@@ -9,7 +9,8 @@
 
 enum { k_latest_blend_start_tick = 0x7fffffff };
 
-// Gets an object's named value at this moment and its place in the table; false when it has no entry there.
+// Gets an object's named value at this moment and its place in the table.
+// A missing entry returns false and leaves the value untouched.
 // @retail 0x10aac0
 bool object_interpolated_value_get(long object_index, long name, real *value, long *blend_index)
 {

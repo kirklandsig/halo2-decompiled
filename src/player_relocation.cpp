@@ -64,6 +64,7 @@ enum e_teleport_pass
 bool __stdcall player_teleport_near_target(long player_index, long target_index, point3f const *position, bool play_effect);
 
 // Request an immediate exit if seated. Raise the supplied position slightly for placement on foot.
+// A failed move can leave the player without a unit.
 // @retail 0x14e970
 bool player_teleport_biped(long player_index, long target_index, point3f const *position)
 {
@@ -122,7 +123,7 @@ void __stdcall player_relocate_on_bsp_switch(long player_index, long target_inde
 	}
 }
 
-/* Search behind the target first, then to either side and along the diagonals. */
+/* Search opposite the target's direction of travel first, then to either side and along the diagonals. */
 extern vector3f const g_player_teleport_offset_table[k_teleport_direction_count] =
 {
 	{1, 0, 0},
@@ -234,8 +235,8 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 		real minimum_radius = (bool)(((dword)(1 << headers[root & 0xffff].type) >> _object_kind_vehicle) & 1)
 			? k_vehicle_minimum_radius : k_unit_minimum_radius;
 
-		// Search opposite the horizontal velocity. With no horizontal motion, use the
-		// target's forward axis, or its up axis if it faces steeply upward.
+		// Search opposite the horizontal velocity. With no horizontal motion, search opposite the
+		// target's forward axis, or opposite its up axis if it faces steeply upward.
 		vector3f direction = target->linear_velocity;
 		// The arriving unit will also take its facing from this root.
 		target_index = target_root;

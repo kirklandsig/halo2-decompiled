@@ -50,7 +50,7 @@ enum
 // Tracks the map heap and its caches. The unloaded state keeps a texture cache for the interface.
 long g_main_map_state;
 
-// A load that reuses the map heap also keeps its caches in main_map_activate_caches.
+// A load can reuse the map heap. main_map_activate_caches handles cache reuse separately.
 // @retail 0x18ec20
 void main_map_enter_loading_state(bool reuse_heap)
 {

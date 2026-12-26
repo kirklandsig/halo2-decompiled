@@ -35,7 +35,7 @@ void network_shut_down_subsystems(void)
 {
 	if (g_network_subsystems_running)
 	{
-		// Cancel file transfers before closing the tasks that serve them.
+		// Close each file transfer's task before reporting cancellation.
 		for (long index = 0; index < k_maximum_pending_messages; index++)
 			pending_message_finish(index, _pending_message_result_canceled);
 		pending_messages_reset();

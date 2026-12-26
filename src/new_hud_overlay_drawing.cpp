@@ -1,6 +1,6 @@
 // @flags /O1 /arch:SSE /Gr
 /* Draws the overlay widgets of the hud: screen effects that cover the whole view and are centered on an
-   anchor. */
+   anchor moved by the layout's offset. */
 
 #include "hud_widgets.h"
 #include "base_definitions.h"
@@ -21,8 +21,9 @@ struct s_filter_vector;
 enum { k_overlay_grid_size = 3 };
 
 // Draws the screen effect of an overlay widget for the current layout size, with the image of the player's
-// hud style. The effect covers the view with a grid of three by three points; the middle one is the widget's
-// anchor. Each point is a screen position and a texture coordinate: 1 at the anchor, less towards the edges.
+// hud style. The effect covers the view with a grid of three by three points, centered on the widget's
+// anchor plus the layout's offset. Each point has a screen position and a texture coordinate, 1 at the middle
+// and less towards the edges when the middle lies inside the view.
 // @retail 0x22b8e2
 void new_hud_draw_overlay_widget(s_new_hud_overlay_widget const *widget, long local_player_index,
 	color4f const *widget_inputs)
@@ -50,7 +51,7 @@ void new_hud_draw_overlay_widget(s_new_hud_overlay_widget const *widget, long lo
 		return;
 	}
 
-	/* The image: the first of its sequence, or the second for the second hud style. */
+	/* The image: the first of its sequence, or the second for the second hud style if available. */
 	selected_bitmap = NONE;
 	long sequence_index = 0;
 	switch (layout_size)

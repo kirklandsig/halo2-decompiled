@@ -233,7 +233,7 @@ void c_4way_signin_screen::update_tree()
 			bitmap->is_visible = !signed_in;
 			if (!signed_in)
 			{
-				/* Frame 0 means disconnected, 1 alternate and 2 standard. */
+				/* Frame 0 means disconnected, 1 alternate and 2 standard or unrecognized. */
 				short frame = input_get_gamepad_type((short)controller) > _gamepad_type_standard ?
 					(short)(connected != 0) : (short)(connected ? 2 : 0);
 				bitmap_widget_set_frame((c_ui_image *)bitmap, frame);
@@ -437,7 +437,7 @@ bool signin_screen_continue_pressed(c_4way_signin_screen *screen, s_widget_event
 			if (online_is_logged_on())
 			{
 				online_message_join_invited_game(event->controller_index, NULL, 0);
-				// The next press of A or Start opens the Xbox Live menu.
+				// The next signed-in player to press A or Start opens the Xbox Live menu.
 				screen->mode = _signin_mode_xbox_live;
 			}
 			else

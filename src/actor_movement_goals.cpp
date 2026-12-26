@@ -52,7 +52,8 @@ CHECK_OFFSET(s_path_search_state, location, 0x70);
 CHECK_SIZE(s_path_location, 0x1c);
 
 // Sends the actor to the start of a cover animation (pose 1 to 3). Bit 0x8000 in block_or_type selects
-// a dynamic cover marker instead of a scenario position. A usable pose sets available_out before path
+// a dynamic cover marker instead of a scenario position. Initialize available_out to false.
+// A usable pose sets available_out before path
 // planning. Only success supplies the pose point, world direction and type and claims the position.
 // @retail 0x1f4a20
 bool actor_set_cover_pose_goal(s_firing_position_candidate_view const *pose, long actor_index, s_reference reference,
@@ -260,7 +261,7 @@ bool actor_set_point_goal(long actor_index, s_path_node_position const *point, l
 	return result;
 }
 
-// Sets a direct point goal without a path sector.
+// Sets a direct point goal without a path sector. Repeating the goal keeps the old movement options.
 // @retail 0x1f45c0
 bool actor_set_direct_point_goal(long actor_index, s_path_node_position const *point, long target_object_index, bool can_pass_through)
 {

@@ -333,7 +333,7 @@ void c_havok_overlap_listener::slot4(void *context)
 	havok_reference_remove(this);
 }
 
-// A body is back inside the world: clears the mark on its component that havok_boundary_on_overlap set.
+// A boundary volume reports a body removed: clears the mark on its component that havok_boundary_on_overlap set.
 // @retail 0x278a70
 void c_havok_overlap_listener::slot2(s_havok_overlap_removal_event *event)
 {
@@ -811,12 +811,12 @@ bool c_havok_component_listener::test(s_havok_overlap_body *first, s_havok_overl
 					long first_object = havok_component_get(first_component_index)->object_index;
 					// The repeated lookup of the first component matches the original's code. Both vehicle tests
 					// below examine the first object.
-					long second_object = havok_component_get(first_component_index)->object_index;
+					long first_object_again = havok_component_get(first_component_index)->object_index;
 					s_object_header_view *first_header = &((s_object_header_view *)g_object_headers->data)[first_object & 0xffff];
-					s_object_header_view *second_header = &((s_object_header_view *)g_object_headers->data)[second_object & 0xffff];
-					bool neither_is_vehicle = first_header->type != _object_kind_vehicle && second_header->type != _object_kind_vehicle;
-					if ((first_header->type == _object_kind_vehicle || second_header->type == _object_kind_vehicle) &&
-						first_header->type != second_header->type || neither_is_vehicle)
+					s_object_header_view *first_header_again = &((s_object_header_view *)g_object_headers->data)[first_object_again & 0xffff];
+					bool first_is_not_vehicle = first_header->type != _object_kind_vehicle && first_header_again->type != _object_kind_vehicle;
+					if ((first_header->type == _object_kind_vehicle || first_header_again->type == _object_kind_vehicle) &&
+						first_header->type != first_header_again->type || first_is_not_vehicle)
 						result = true;
 					else
 						result = false;

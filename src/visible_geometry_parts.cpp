@@ -107,7 +107,7 @@ void visible_entries_mark_parts(void)
 
 /* Queues parts of marked entries in one depth group. The entry must have nonzero opacity and a flag
    in selection_mask. Unlike visible_entries_queue_marked_parts, this tests no individual subpart bits.
-   The caller or the entry can request the replacement material. */
+   The caller or the entry can request the replacement material. Selected entries must have object shader inputs. */
 // @retail 0x44c90
 void __stdcall visible_entries_queue_parts(long group, dword selection_mask, long depth_group_index,
 	dword and_mask, dword or_mask, dword fallback_and_mask, dword fallback_or_mask, bool force_material_override)
@@ -153,7 +153,7 @@ void __stdcall visible_entries_queue_parts(long group, dword selection_mask, lon
 }
 
 /* Searches the geometry tree for subparts touching the sphere. Without a tree, tests each subpart's
-   bounding sphere in node space when node transforms are available. A missing bound counts as a hit. */
+   bounding sphere in the model's default pose when node transforms are available. A missing bound counts as a hit. */
 // @retail 0x45560
 void visible_entry_mark_parts_in_sphere(short entry_index, point3f const *center, real radius)
 {
@@ -166,7 +166,7 @@ void visible_entry_mark_parts_in_sphere(short entry_index, point3f const *center
 	{
 		if (geometry->tree_index_count > 0)
 		{
-			// leaf_indices gets the single subparts that the sphere touches, enclosed_ranges the runs that lie in it as a whole.
+			// leaf_indices gets the leaves reached by the sphere test, enclosed_ranges the runs wholly inside the sphere.
 			__declspec(align(16)) s_visibility_query_storage<k_visibility_sphere_result_capacity> leaf_indices, enclosed_ranges;
 			s_visibility_sphere_query query;
 			enclosed_ranges.list.indices = enclosed_ranges.indices;

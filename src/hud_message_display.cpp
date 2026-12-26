@@ -64,7 +64,7 @@ class c_event_delegate : public c_event_handler, public s_list_node
 {
 };
 
-/* A message of the map. Only one of type 1 can be shown for a time. */
+/* A message of the map. Only one of type 1 can reserve space at a time. */
 struct s_hud_element
 {
 	byte unknown00[0x22];
@@ -227,7 +227,7 @@ void hud_timer_set_paused(bool is_paused)
 	}
 }
 
-// Enabling a prompt clears its old text. Any change in visibility stays recorded
+// Enabling a prompt clears its old text. Changes in visibility made here stay recorded
 // until a message is added to the queue.
 // @retail 0x24c98c
 void hud_prompt_set_visible(long local_player_index, bool is_visible)
@@ -440,7 +440,7 @@ void __fastcall hud_messages_clear_all(void)
 	}
 }
 
-// Counts one tick for a local player: the age of the prompt, and the messages that have been shown and faded.
+// Ages the prompt by one tick and retires messages whose display and fade times have elapsed, even if never drawn.
 // The timed message is shared, yet each of the four slots that passes the HUD checks takes a tick off it. Even
 // a slot without a player can pass these checks.
 // @retail 0x24cdd8
@@ -523,8 +523,9 @@ void hud_measure_message_text(long left, long top, short_rectangle2d *bounds, sh
 	*result = *bounds;
 }
 
-/* Draws what a local player reads. The prompt sits above the queue, and the event line and the game's status
-   appear near the bottom. Split screen allows three queued messages, or two when the top area is in use. */
+/* Draws what a local player reads and sorts the queue in place. The prompt sits above the queue, and the event
+   line and the game's status appear near the bottom. Split screen allows three queued messages, or two when
+   the top area is in use. */
 // @retail 0x24cf66
 void hud_draw_player_messages(long local_player_index)
 {
@@ -678,7 +679,7 @@ void hud_draw_player_messages(long local_player_index)
 			shadow_color = *shadow;
 			shadow_color.alpha = new_hud_get_opacity(local_player_index);
 
-			// The message stays fully visible for display_time and fades over fade_time.
+			// The message keeps the HUD opacity for display_time and fades over fade_time.
 			if (age > settings->display_time)
 			{
 				real remaining = 1.0f - (age - settings->display_time) / settings->fade_time;

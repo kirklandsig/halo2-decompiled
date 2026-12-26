@@ -258,8 +258,8 @@ long physics_model_get_body_material(long tag_index, long body_index, short *mat
 	if (collection_kind)
 	{
 #if GAME_BUILD
-  /* On the console the buffer stays on the stack across first_key for get_child to use.
-     The PC build passes it explicitly because the stack layout can differ. */
+  /* The console build passes the buffer to get_child.
+     The PC build passes it to first_key instead. */
   shape = shape->get_child(shape->first_key(), buffer);
 #else
   shape = shape->get_child(shape->first_key(buffer));
@@ -320,8 +320,8 @@ void c_shape_contact_listener::added(s_contact_body const *phantom_body, s_conta
 }
 
 /* Builds collision shapes in tag memory and replaces body and child keys with shape pointers.
-   With restore set, constructors run again without resolving keys. They can still reset fields,
-   including the phantom listener's material index, which becomes zero. */
+   With restore set, constructors run again without resolving keys. They clear the tag element
+   pointers used for material lookup and set the phantom listener's material index to zero. */
 // @retail 0x1ea9c0
 void physics_model_construct_shapes(long tag_index, bool restore)
 {

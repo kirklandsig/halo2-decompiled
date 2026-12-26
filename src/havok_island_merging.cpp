@@ -81,8 +81,8 @@ inline long havok_collision_pair_count(s_havok_sorted_collision_pairs const &pai
 	return pairs.size;
 }
 
-// Merge the two sorted lists into the destination. A duplicate consumes only the source pair,
-// leaving the destination copy to be written on a later comparison or in the final tail.
+// Merge the two sorted lists into the destination. A duplicate releases the source pair's agent
+// and contact manager, leaving the destination copy for a later comparison or the final tail.
 // @retail 0x30ed40
 static void __cdecl havok_island_merge_pairs(s_havok_sorted_collision_pairs *destination, s_havok_sorted_collision_pairs const *source)
 {

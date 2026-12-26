@@ -167,6 +167,7 @@ public:
 
 // Adds a contact to the manifold and output list and writes its id into the key. It removes the new
 // contact if its normal differs from the preceding normal by 90 degrees or more or if it gets no id.
+// Removing it also clears the manifold's completion flag.
 // @retail 0x305f60
 void c_havok_box_contact_generator::havok_box_add_manifold_contact(c_havok_box_feature_table *table, s_havok_box_contact_candidate const *feature, s_havok_box_feature_key *key)
 {
@@ -302,7 +303,7 @@ next:;
 	}
 }
 
-// Tests the first box's corners against a face of the second using the same mask and separation limit.
+// Tests the first box's corners against a face of the second using the first box's mask and the same separation limit.
 // @retail 0x3062e0
 void c_havok_box_contact_generator::havok_box_test_first_corners(c_havok_box_feature_table *table, s_havok_box_feature_key key, unsigned short mask, float limit)
 {

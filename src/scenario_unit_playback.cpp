@@ -139,7 +139,8 @@ s_recorded_animation *recorded_animation_find(long *datum_index, long object_ind
 	return result;
 }
 
-/* Convert the remaining ticks to frames at 30 frames per second. */
+/* Convert the remaining ticks to frames at 30 frames per second.
+   Stopping playback leaves the count intact until cleanup. */
 // @retail 0x1fb4c0
 long recorded_animation_get_frames(long object_index)
 {
@@ -256,9 +257,10 @@ static inline s_object_header_datum *recorded_animation_unit_datum_try_and_get(l
 	return result;
 }
 
-/* Apply controls until the decoder signals the end. On the next tick, restore the unit's active flag,
-   re-enable crew controls, ask unit_set_active to deactivate the unit and release the record. The end
-   flags can also request deletion of a unit without a player or fix vehicle motion. */
+/* Apply controls until the decoder signals the end or a script stops playback. On the next tick,
+   restore the unit's active flag, re-enable crew controls, ask unit_set_active to deactivate the unit
+   and release the record. The end flags can also request deletion of a unit not tied to a player
+   or fix vehicle motion. */
 // @retail 0x1fb510
 void recorded_animation_update(void)
 {

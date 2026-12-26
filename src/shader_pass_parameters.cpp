@@ -264,7 +264,7 @@ void __stdcall shader_pass_apply(s_render_reset_state *shader, long tag, long gr
 			shader_state_apply_samplers(shader, &shader->variant->sampler_state_range);
 		}
 	}
-	// Bring the inputs up to date. A changed switch selects other parts of the pixel program.
+	// Bring the inputs up to date. A switch selects a block within a part of the pixel program.
 	shader_inputs_refresh(shader);
 	if (changed || (shader->changed_switches & shader->switch_mask))
 	{
@@ -598,7 +598,7 @@ real shader_function_evaluate(s_function_data const *definition, long input_inde
 }
 
 // Each texture has its own animation values for the bitmap frame, scale, offset and rotation.
-// A parameter can drive several of these values through separate curves.
+// Separate curves can drive several of these values for one texture.
 // @retail 0x17550
 void shader_animate_texture_values(s_render_reset_state *shader, word const *range)
 {
@@ -784,8 +784,8 @@ PRIVATE __forceinline real shader_curve_remap(s_function_data const *curve, real
 	return value;
 }
 
-// A color curve fills RGB. A scalar curve fills one component after the selected wave is applied.
-// The color lookup defaults to white for missing data. A time input still needs a curve header.
+// A color target fills RGB. A scalar target fills one component after the selected wave is applied.
+// The color lookup defaults to white for missing data. Scalar targets and time inputs need a curve header.
 // @retail 0x1b580
 bool shader_animated_parameter_evaluate(long unused, s_shader_animated_parameter const *parameter, long component, long wave, real *out)
 {
@@ -939,7 +939,7 @@ s_texture_stage_parameter g_shader_texture_stage_parameter_table[11] = {
 dword g_shader_color_channel_mask_table[8] = { 0x00ff0000, 0x0000ff00, 0x000000ff, 0xff000000,
 	0x00ffffff, 0x00ff0000, 0x0000ff00, 0x000000ff };
 
-/* The two halves of s_shader_value_target::channels */
+/* The two three-bit fields of s_shader_value_target::channels */
 #define SHADER_CHANNELS_COMPONENT(channels) ((channels) & 7)
 #define SHADER_CHANNELS_WAVE(channels) (((channels) >> 3) & 7)
 
@@ -1271,7 +1271,7 @@ void __stdcall shader_apply_input_render_states(s_render_reset_state *shader, s_
 	}
 }
 
-// Animated render states use the first curve in the parameter's range. A color curve replaces
+// Animated render states use the first curve in the target's range. A color curve replaces
 // only the RGB channels, leaving the current opacity in place.
 // @retail 0x17b60
 void __stdcall shader_apply_animated_render_states(s_render_reset_state *shader, s_packed_shader_range const *range)
@@ -1457,7 +1457,7 @@ void __stdcall shader_apply_animated_sampler_states(s_render_reset_state *shader
 	}
 }
 
-// Each active combiner stage gets the selected channels of the packed input color.
+// Each active target gets the selected channels of the packed input color.
 // Bit 11 maps the signed range [-1, 1] to [0, 1] before clamping.
 // @retail 0x19ca0
 void shader_load_input_pixel_colors(s_render_reset_state *shader, word const *range)
@@ -1560,7 +1560,7 @@ enum
 	k_render_state_pixel_constant1 = 18,
 };
 
-// When the pixel program stays the same, only changed constants go to the graphics device.
+// When the pixel program stays the same, only constants marked for upload go to the graphics device.
 // Each mask covers eight regular stages and uses bit 8 for the final combiner, which is sent last.
 // @retail 0x18ee0
 void __stdcall shader_submit_changed_pixel_constants(s_render_reset_state *shader)
@@ -1626,7 +1626,7 @@ void shader_pass_apply_animations(s_render_reset_state *shader, long group, long
 }
 
 // Only stale inputs used by this pass get fresh values. Other inputs stay pending for later passes.
-// Each refreshed switch tells shader_pass_apply to rebuild the pixel program.
+// Each refreshed switch tells shader_pass_apply to reload the pixel program.
 // @retail 0x1ae70
 void shader_inputs_refresh(s_render_reset_state *shader)
 {

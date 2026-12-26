@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // The sphere set describes how to step through its sphere records and uses its bounding box
-// to measure how far the shape extends in a given direction.
+// to bound how far the shape extends in a given direction.
 
 #include "sphere_set_shape.h"
 #include "shape_bounds_projection.h"

@@ -8,8 +8,8 @@
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-// Scripts can request a cluster's baked vertex colors ahead of time.
-// If the block is already in the geometry cache, the request marks it as recently used.
+// Scripts can request a cluster's baked vertex colors ahead of time. The loaded BSP must have a lightmap.
+// If the block is already linked in the geometry cache, the request marks it as recently used.
 // @retail 0x16e5a0
 void lightmap_request_vertex_colors(short bsp_index, long cluster_index)
 {

@@ -171,6 +171,7 @@ static __forceinline void session_machine_copy_from_member(s_machine_address *de
 }
 
 // The first proposal names this machine as host and puts it in slot zero of its own map.
+// Return its session member index.
 // @retail 0x62b70
 long network_session_build_peer_map(c_network_game_session *session, s_session_peer_map *map)
 {
@@ -383,8 +384,9 @@ void network_session_remove_player_and_update(c_network_game_session *session, l
 	session->membership_change_count++;
 }
 
-// A peer taking over as host starts with fresh limits
+// A peer entering hosting directly starts with fresh limits
 // and waits for every member with a channel to confirm the current mode.
+// A host finishing a transition skips both steps here.
 // @retail 0x61390
 void network_session_enter_state_hosting(c_network_game_session *session)
 {
@@ -545,20 +547,20 @@ static inline bool session_peer_map_is_connected(s_session_peer_map *map, const 
 }
 
 // Peers use changes in agreement on the proposed host to restart the election's stability timer.
-// Adding a new connection reports success even when the machine list is full and cannot record it.
+// Adding a new vote reports success even when the machine list is full and cannot record it.
 // @retail 0x62ca0
-bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_member_identity *member, bool connected)
+bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_member_identity *member, bool agrees)
 {
-	bool is_connected = session_peer_map_is_connected(map, member);
+	bool already_agrees = session_peer_map_is_connected(map, member);
 	long index;
-	if (connected)
+	if (agrees)
 	{
-		if (is_connected)
+		if (already_agrees)
 			return false;
 		session_peer_map_add_connected(map, member);
 		return true;
 	}
-	if (is_connected)
+	if (already_agrees)
 	{
 		index = session_peer_map_find_machine(map, member);
 		if (index != NONE)

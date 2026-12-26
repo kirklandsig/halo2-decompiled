@@ -194,7 +194,7 @@ void decals_update_locations(void)
 	}
 }
 
-// Deletes the decals placed by the level and moves all others from the cluster lists to the unassigned list.
+// Deletes permanent groups headed in clusters with level decal placements and moves the rest to the unassigned list.
 // @retail 0x17d440
 void decals_leave_structure_bsp(void)
 {
@@ -350,7 +350,7 @@ bool decals_reduce_kept_count(void)
 
 // Makes a decal and links it to its layer, cluster and vertex cache block. A new group (first_index is NONE) that is not
 // permanent may get protection at random. Returns NONE if there is no room, or if too many decals are protected and
-// their number cannot be reduced.
+// their number cannot be reduced to the target.
 // @retail 0x17cfa0
 long decal_create(long vertex_block_index, long first_index, short cluster_index, short layer, bool permanent)
 {
@@ -389,9 +389,9 @@ long decal_create(long vertex_block_index, long first_index, short cluster_index
 		decal->next_in_group_index = NONE;
 
 		// Keep the second lookup for the compiler. The cache's deletion callback finds the group head through this table.
-		s_decal_datum *head = DECAL(decal_index);
-		if (head->first_index == decal_index)
-			g_handles_storage.handles[head->vertex_block_index & k_record_pool_index_mask] = decal_index;
+		s_decal_datum *added_decal = DECAL(decal_index);
+		if (added_decal->first_index == decal_index)
+			g_handles_storage.handles[added_decal->vertex_block_index & k_record_pool_index_mask] = decal_index;
 
 		// As in the original, joining a protected group loses the copied flag but keeps the count.
 		// Every temporary decal consumes a roll, but only a new group can win protection.
@@ -432,7 +432,7 @@ long decal_create(long vertex_block_index, long first_index, short cluster_index
 	return decal_index;
 }
 
-// A zero lifetime never expires. Otherwise fade during the last fade_time seconds.
+// Permanent decals and those with zero lifetime never expire. Otherwise fade during the last fade_time seconds.
 // Returns true when deleting the vertex block has released the entire group.
 // @retail 0x17ccd0
 bool decal_update_lifetime(long decal_index)
@@ -507,7 +507,7 @@ void decal_group_update_fade(long decal_index)
 	}
 }
 
-// Starts a new frame of the vertex cache and ages and fades every decal group.
+// Starts a new frame of the vertex cache and ages and fades temporary decal groups.
 // @retail 0x17d690
 void decals_frame_update(void)
 {

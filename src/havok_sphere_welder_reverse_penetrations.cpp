@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
 // The sphere welder tests the sphere against the wrapped collection's child tree.
-// The collector returns each overlapping pair with the collection side first.
+// The collector returns each overlapping pair with the collection side first and ignores the caller's stop flag.
 #include "havok_agent_queries.h"
 #include "havok_reversed_collectors.h"
 #include "havok_wrapped_shape_queries.h"

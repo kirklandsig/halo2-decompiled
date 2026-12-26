@@ -323,7 +323,7 @@ void scenery_play_default_animation(long scenery_index)
 
 // Surface lookups use the placement mapping. Creation clears the flags even after starting the idle loop.
 // @retail 0x10a1b0
-bool __stdcall scenery_create(long scenery_index, void *placement, bool *failed)
+bool __stdcall scenery_create(long scenery_index, void *placement, bool *out_of_memory)
 {
 	s_scenery_object_datum *scenery = SCENERY_GET(scenery_index);
 	long mapping_index = NONE;
@@ -341,6 +341,7 @@ bool __stdcall scenery_create(long scenery_index, void *placement, bool *failed)
 	return true;
 }
 
+// Disable tree agent reuse globally, even on repeated calls.
 // Wake neighboring bodies before the surface lookup loses its reference to the object.
 // @retail 0x10a250
 void __stdcall scenery_unregister(long scenery_index)

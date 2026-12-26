@@ -198,7 +198,8 @@ struct s_havok_capsule_segment_contact;
 struct s_havok_capsule_segment_body;
 
 
-// Finds up to two contacts between capsule_body and triangle_body. Each point includes the triangle's radius.
+// Finds up to two contacts between capsule_body and triangle_body. Always supply three slots.
+// Each point includes the triangle's radius.
 // The normal points out from the triangle and negative separation means overlap.
 // With edges_as_segments, there can be three contacts when both ends lie outside the same edge.
 __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body, void const *triangle_body, void const *input, s_havok_triangle_measures const *measures, int edges_as_segments, s_havok_capsule_triangle_candidate *contacts)
@@ -539,9 +540,9 @@ struct s_havok_capsule_triangle_agent_layout
 	s_havok_triangle_measures measures;
 };
 
-// Adds the contacts within the tolerance to the results. Each of the three keeps the id that the contact
-// manager gave it as long as it is found, and gives the id back after that. A contact for which the manager
-// has no id is left out.
+// Adds the contacts within the tolerance to the results. Each slot keeps the id that the contact manager
+// gave it while its separation stays below the tolerance, and gives the id back after that. A contact for
+// which the manager has no id is left out.
 // @retail 0x2f4440
 void c_havok_capsule_triangle_update::havok_capsule_triangle_agent_update(void const *capsule_body, void const *triangle_body, void const *input, void *collector)
 {

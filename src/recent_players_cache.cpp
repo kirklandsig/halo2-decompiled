@@ -165,7 +165,7 @@ void player_configuration_cache_unlink_from_use_order(long index)
 		g_recent_players_file.oldest_used_index = entry->previous_used;
 }
 
-// Takes an entry out of the chain that orders the players by when they were last met.
+// Takes an entry out of the chain that orders the recent players list.
 // @retail 0x7fd80
 void player_configuration_cache_unlink_from_met_order(long index)
 {
@@ -272,7 +272,7 @@ void player_configuration_cache_mark_used(long index)
 	}
 }
 
-// Moves an entry to the front of the last met players.
+// Moves an entry to the front of the meeting chain without setting the met flag.
 // @retail 0x7fe40
 void player_configuration_cache_mark_met(long index)
 {
@@ -499,7 +499,7 @@ bool player_configuration_cache_load(void)
 }
 
 /* Opens and truncates the file on first use. Waits for the resize or previous write before queuing
-   the whole cache. Returns true once the write is queued, before it finishes. */
+   the whole cache. Returns true once queued. The worker reads the cache itself until the write finishes. */
 // @retail 0x7fb50
 bool player_configuration_cache_save(void)
 {
@@ -824,7 +824,7 @@ long player_configuration_cache_insert(const s_cached_player_identity *identity,
 			g_recent_players_file.oldest_met_index += index_change;
 	}
 
-	// Fill the open slot from the session properties.
+	// Fill the open slot from the supplied player properties.
 	s_player_configuration_cache_entry *entry = &RECENT_PLAYER_ENTRIES[position];
 	entry->next_used = (short)g_recent_players_file.newest_used_index;
 	entry->previous_used = NONE;
@@ -878,8 +878,8 @@ static __forceinline void player_configuration_cache_mark_shown_used(long index)
 }
 #pragma inline_depth(8)
 
-// Copies the cached player with the given identifier. A player who is not in the cache is added, to be read
-// from the statistics later.
+// Copies the cached player with the given identifier and marks the entry most recently used.
+// A player who is not in the cache is added, to be read from the statistics later.
 // @retail 0x80440
 void player_configuration_cache_get_player(const s_cached_player_identity *identity, s_recent_player *player)
 {

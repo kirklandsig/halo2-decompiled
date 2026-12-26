@@ -160,11 +160,11 @@ enum
 	k_clan_refresh_seconds = 600
 };
 
-// Events with a fixed priority skip distance scoring. NONE leaves an event without a send deadline.
+// Events with a fixed priority skip distance scoring. With NONE, an event can still expire if irrelevant.
 // @retail 0x66db0
 void network_configuration_set_event_defaults()
 {
-	// Player requests and reported actions have fixed priorities.
+	// These player requests and reported actions have fixed priorities.
 	EVENT_DEFAULTS[_simulation_event_player_boot].fixed_priority = 0.75f;
 	EVENT_DEFAULTS[_simulation_event_player_boot].send_timeout = k_boot_timeout_ms;
 	EVENT_DEFAULTS[_simulation_event_weapon_pickup].fixed_priority = 0.75f;
@@ -608,7 +608,7 @@ void network_configuration_set_observer_defaults()
 	OBSERVER_DEFAULTS.tenth_frame_rate_scale = 0.1f;
 	OBSERVER_DEFAULTS.minimum_burst_bytes = k_minimum_burst_bytes;
 
-	// Reserve space for voice according to the kind of channel.
+	// Limit the share of the packet available to voice according to the kind of channel.
 	OBSERVER_DEFAULTS.active_callback_voice_share = 0.25f;
 	OBSERVER_DEFAULTS.inactive_callback_voice_share = 0.5f;
 	OBSERVER_DEFAULTS.standalone_voice_share = 0.75f;
@@ -735,8 +735,8 @@ void network_configuration_set_defaults()
 	configuration->host_latency_scale = 0.0125f;
 	configuration->host_latency_exponent = 2.0f;
 
-	/* The bandwidth by the number of players. Up to four players the rate for each stays the same. From there to
-	   sixteen it grows, and the higher rate counts for every player after the first. */
+	/* The bandwidth threshold by player count and the host cap by machine count. Up to four the rate for each
+	   stays the same. From there to sixteen it grows, and the higher rate counts for each after the first. */
 	for (i = 0; i <= MAXIMUM_PLAYERS_PER_SESSION; i++)
 	{
 		long player_threshold;
@@ -750,21 +750,21 @@ void network_configuration_set_defaults()
 		else
 		{
 			long threshold_per_player;
-			long cap_per_player;
+			long cap_per_machine;
 
 			if (i < k_constant_rate_player_count)
 			{
 				threshold_per_player = 8192;
-				cap_per_player = 40960;
+				cap_per_machine = 40960;
 			}
 			else
 			{
 				real player_count_fraction = (i - k_constant_rate_player_count) * k_player_count_fraction_step;
 				threshold_per_player = real_to_long(player_count_fraction * 9216.0f + 8192.0f);
-				cap_per_player = real_to_long(player_count_fraction * 30720.0f + 40960.0f);
+				cap_per_machine = real_to_long(player_count_fraction * 30720.0f + 40960.0f);
 			}
 			player_threshold = (i - 1) * threshold_per_player + 15360;
-			host_cap = (i - 1) * cap_per_player + 61440;
+			host_cap = (i - 1) * cap_per_machine + 61440;
 		}
 		configuration->player_bandwidth_thresholds[i] = player_threshold;
 		configuration->host_bandwidth_caps[i] = host_cap;
@@ -936,7 +936,7 @@ void network_configuration_set_defaults()
 		}
 	}
 
-	// The last ten steps get progressively larger.
+	// The ten steps from level 39 to level 49 get progressively larger.
 	{
 		long curve_value = configuration->level_thresholds[39];
 		curve_value += 600;
@@ -1041,7 +1041,7 @@ void network_configuration_set_defaults()
 	configuration->leave_request_wait_time = k_leave_request_wait_ms;
 	configuration->leave_request_retry_time = k_leave_request_retry_ms;
 
-	// Give the host time to hand over before the peers elect a successor.
+	// Set the time limits for a host handoff or an election by the peers.
 	configuration->host_proposal_wait_time = k_host_proposal_wait_ms;
 	configuration->successor_search_time = k_host_change_wait_ms;
 	configuration->host_commit_wait_time = k_host_change_wait_ms;

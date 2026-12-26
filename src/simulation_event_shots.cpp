@@ -102,6 +102,7 @@ CHECK_SIZE(s_collision_target_event_data, 0x3c);
 
 // The host or the firing player's client reports the shot. For immediate attachment,
 // the point is relative to the target node. Other shots have no attachment target.
+// A carried weapon must occupy an inventory slot.
 // @retail 0xa7d50
 void simulation_event_send_weapon_fire(
 	long weapon_index, long barrel_index, long target_index, long node_index, point3f const *point)
@@ -224,11 +225,11 @@ void simulation_event_send_weapon_fire(
 }
 
 // The host reports impacts only for projectiles with an entity. A hit on an object with an entity
-// includes the hit node and has_stopped, which indicates whether the projectile stopped. Other hits use
+// includes the hit node and a flag for attachment or near rest before the fuse starts. Other hits use
 // the world impact event.
 // @retail 0xa85c0
 void simulation_event_send_projectile_impact(long projectile_index, vector3f const *direction,
-	s_collision_test_result const *collision, bool has_stopped, real first_effect_scale, real second_effect_scale)
+	s_collision_test_result const *collision, bool use_attached_effect, real first_effect_scale, real second_effect_scale)
 {
 	long mode = g_current_game->simulation_mode;
 	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority && event_mode_sends(mode))
@@ -255,7 +256,7 @@ void simulation_event_send_projectile_impact(long projectile_index, vector3f con
 				impact.position = collision->point;
 				impact.material_index = collision->material_type;
 				impact.node_index = collision->node_index;
-				impact.has_stopped = has_stopped;
+				impact.has_stopped = use_attached_effect;
 				simulation_event_send_excluding_player(NONE, _simulation_event_projectile_object_impact,
 					k_impact_object_count, (long)&packet.target_index, sizeof(impact), &impact,
 					g_network_configuration.simulation_event_settings[_simulation_event_projectile_object_impact].send_timeout);

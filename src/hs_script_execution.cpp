@@ -1724,6 +1724,7 @@ inline s_hs_script *hs_script_get(long script_index)
 }
 
 // The argument already holds the script index. Waking a missing or finished thread has no effect.
+// A wake can restore an earlier sleep.
 // @retail 0x208c40
 void __stdcall hs_evaluate_wake_named_script(short function_index, long thread_index, bool initialize)
 {
@@ -1742,6 +1743,7 @@ extern s_hs_builtin_signature const g_hs_wake_script_signature =
 };
 
 // The named script goes dormant even if it had finished. Without a script argument the caller sleeps.
+// The script argument must be a constant or global.
 // @retail 0x208750
 void __stdcall hs_evaluate_suspend_script_until_woken(short function_index, long thread_index, bool initialize)
 {
@@ -2559,8 +2561,9 @@ void hs_evaluate_thread_invoke_script(long thread_index, short script_index, boo
 	}
 }
 
-/* The interpreter resumes the top frame until the thread sleeps, finishes or the scheduler stops.
-   Outside a running game it ignores waits for a future tick, but still honors negative sleep states. */
+/* The interpreter clears the old sleep state and runs until the thread sleeps, finishes or the scheduler stops.
+   Outside a running game it ignores future ticks but honors negative sleep states.
+   It releases finished runtime expression threads. */
 // @retail 0x209850
 void hs_thread_run(long thread_index)
 {
@@ -2776,8 +2779,9 @@ void hs_scheduler_map_begin(void)
 	}
 }
 
-// A constant or global returns its value immediately. A call can sleep and returns NONE here
-// even if it finishes on its first run. Verbose evaluation also formats supported values.
+// A constant or global returns its value immediately. A call returns NONE even if it finishes
+// on its first run. Only verbose expressions format values. If this starts the scheduler,
+// it also stops it before returning.
 // @retail 0x2093d0
 long __stdcall hs_start_expression_thread(long expression_index, bool verbose)
 {

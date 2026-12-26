@@ -137,6 +137,7 @@ void __stdcall saved_game_request_on_cleanup(void *context)
 }
 
 // Opens a progress screen for a save request in the controller window or the shared window.
+// The screen takes ownership of the request.
 // @retail 0x2154cd
 void saved_game_show_progress(long controller, s_storage_request *request, long title)
 {
@@ -152,6 +153,7 @@ void saved_game_show_progress(long controller, s_storage_request *request, long 
 
 // Only a running game loop can allocate a request. A single save's display delay starts here.
 // Queueing work clears done. Until then it stays set so a batch can release a request that never starts.
+// A full batch leaves the new request untracked.
 // @retail 0x215454
 s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_group *slots, byte kind)
 {

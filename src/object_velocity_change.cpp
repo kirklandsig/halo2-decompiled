@@ -10,9 +10,9 @@
 #include "simulation_entity_create.h"
 #include "object_memory_and_update.h"
 
-// Sets the supplied velocities on the object and its movable physics bodies. Vehicles use only the main body.
-// The physics call activates bodies in the world even at zero speed. If either supplied vector has length
-// over 0.01 (squared length over 0.0001), the game also wakes the object and its parents for a late update.
+// Sets the supplied velocities on the object and its movable bodies. Vehicles use only the main body.
+// A rotation lock blocks angular changes to bodies. Physics activates bodies in the world even at zero speed.
+// Above 0.01 in either speed, the game wakes the object and its parents and requests a late update on the active root.
 // @retail 0xb77d0
 void __stdcall object_change_velocities_and_wake(
 	long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity)

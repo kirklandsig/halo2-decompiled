@@ -309,7 +309,8 @@ __forceinline __m128 havok_penetration_blend_triangle(__m128 const *points, floa
 
 // Return 0 for a contact, including nearly coincident initial support points. The output holds
 // the direction, point and distance. Return 1 if the hull fills up, or 2 if the simplex cannot grow
-// or the hull exhausts its retries. A full hull still supplies a contact.
+// or the hull exhausts its retries. A full hull can return a discarded face's distance.
+// A stalled simplex can leave the output untouched.
 // @retail 0x309b50
 long c_havok_convex_penetration_query::havok_convex_query_penetration(long result_address)
 {
@@ -323,7 +324,7 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 		// an earlier stage. grown_stage records the last stage that added a vertex this attempt.
 		switch (simplex->count)
 		{
-		// Start from an initial support pair along the offset between the shapes.
+		// Search from the second shape toward the first, using positive Y for a small offset.
 		case _simplex_stage_empty:
 	first:
 		if (((c_havok_simplex_support_search *)this)->havok_simplex_add_first_vertex(result).value)
@@ -434,7 +435,7 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 			((c_havok_simplex_support_search *)this)->havok_simplex_choose_farther_support(&normal, differences, &farther_support);
 			if (farther_support.distance < k_penetration_tolerance)
 			{
-				// Use the triangle normal and zero depth for a nearly flat tetrahedron.
+				// Use the triangle normal and zero depth for a tetrahedron with very small volume.
 				normal = havok_penetration_normalize(normal);
 				result->distance = 0.0f;
 				result->direction = normal;

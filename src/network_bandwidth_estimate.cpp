@@ -256,7 +256,7 @@ void bandwidth_estimate_recalculate(void)
 	}
 	if (g_transport_and_bandwidth_globals.is_estimation_enabled)
 	{
-		// Average the two hosting rates over the same measurements.
+		// Trim and average the two hosting rates separately.
 		long peak_rate = 0;
 		long smoothed_rate = 0;
 		long probe_rate = 0;

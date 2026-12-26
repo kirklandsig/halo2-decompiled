@@ -71,6 +71,7 @@ void c_havok_default_error_handler::set_enabled(long id, bool enabled)
 }
 
 // Increments the silence count for a source location, adding an entry with count 1 if absent.
+// A new entry keeps the caller's file name pointer.
 // @retail 0x2d8640
 void c_havok_default_error_handler::count_location(char const *file, long line)
 {

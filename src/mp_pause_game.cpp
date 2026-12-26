@@ -1,6 +1,7 @@
 // @flags /O1 /Oi /Gr
 /* The window manager opens the multiplayer pause menu in the window of the player who presses Start.
-   The session rules and party leadership determine which actions the menu offers. */
+   The session rules and party leadership determine which actions the menu offers.
+   Without a suitable window, mp_pause_game_open returns a freed pointer. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -97,7 +98,7 @@ bool c_mp_pause_game_screen::handle_event(s_widget_event *event)
 	return result;
 }
 
-/* Both pause screens show another text for players who are on Xbox Live and are not guests. */
+/* Both pause screens show another text for non-guests when Xbox Live is connected. */
 void c_mp_pause_game_screen::load(void *parameters)
 {
 	c_screen_with_menu::load(parameters);
@@ -137,8 +138,8 @@ void c_mp_pause_game_list::bind_item_row(c_ui_widget *item, long unused)
 	list_item_set_table_text(this, item, table, 0, k_mp_pause_game_item_count);
 }
 
-/* A non-guest starts leaving the session for this machine when playing alone locally or using
-   the only active non-guest account. Otherwise the menu requests sign-out for the selected profile. */
+/* A non-guest starts leaving the session for this machine when playing alone locally or when
+   exactly one non-guest account is online locally. Otherwise the menu requests sign-out for the selected profile. */
 // @retail 0x232c9e
 bool __stdcall mp_pause_game_quit_confirmed(long controller_index)
 {
@@ -348,7 +349,7 @@ void mp_pause_game_list_choose_squad_privacy(c_ui_screen *screen, s_controller_r
 	parameters.load(&parameters);
 }
 
-/* Only the party leader can end a game, and matchmaking never offers this choice. */
+/* Only players on the party leader's machine can end a game, and matchmaking never offers this choice. */
 // @retail 0x232c4d
 void mp_pause_game_list_choose_end_game(c_ui_screen *screen, s_controller_reference **controller)
 {
@@ -379,8 +380,8 @@ bool c_mp_pause_game_list_item::handle_event(s_widget_event *event)
 }
 
 /* Quit, Settings and Handicap always appear. The session rules can add Change Teams.
-   The leader also gets Squad Privacy in System Link and online games, and End Game
-   outside matchmaking. */
+   Players on the leader's machine also get Squad Privacy in System Link and online games,
+   and End Game outside matchmaking. */
 // @retail 0x232708
 c_mp_pause_game_list::c_mp_pause_game_list(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -444,7 +445,7 @@ void c_mp_pause_game_list::handle_item(s_controller_reference **controller, long
 	}
 }
 
-/* Each player's pause screen shows bitmap 4 when that player's messages change. */
+/* Each player's pause screen shows bitmap 4 while that player has new messages. */
 // @retail 0x23296e
 void c_mp_pause_game_screen::update_tree()
 {

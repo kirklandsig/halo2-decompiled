@@ -209,7 +209,7 @@ query:
 }
 
 // Update the pair's stored contacts using the same sweep offsets and restart rules as find_contact.
-// Both queries restore the caller's separation setting before returning.
+// Both queries restore the caller's separation setting but leave the sweep offsets on the shapes.
 // @retail 0x2db2b0
 void c_havok_swept_pair_agent::process_contacts(s_havok_convex_query_body const *first_body, s_havok_convex_query_body const *second_body, void const *input_, void *out)
 {

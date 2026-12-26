@@ -37,8 +37,8 @@ void cutscene_initialize(void)
 	memset(g_cutscene_globals, 0, sizeof(*g_cutscene_globals));
 }
 
-// Clears the cutscene state and all titles for a new map. In the campaign the letterbox is already
-// fully shown.
+// Clears the cutscene state and all titles for a new map. In the campaign the letterbox fade is already
+// at its maximum.
 // @retail 0x13bf60
 void cutscene_state_reset(void)
 {
@@ -178,7 +178,7 @@ bool cutscene_is_playing(void)
 	return result;
 }
 
-// Shows a subtitle of the scenario for the given seconds, if its string exists. The 1.5 seconds added to the
+// Shows a subtitle of the scenario for the given seconds, if its string is present and nonempty. The 1.5 seconds added to the
 // time are those in which it fades out (display_text_get_alpha).
 // @retail 0x13cb50
 void cutscene_subtitle_show(long string_handle, real seconds)
@@ -246,7 +246,7 @@ static inline s_player_slot_view *subtitle_slot_get(long index)
 
 // One signed-in player is enough. On always requests subtitles. Default requests them when the
 // game and map languages differ. The map language defaults to English.
-// get_current_language initializes g_game_language on its first call.
+// get_current_language initializes g_game_language if it is still NONE.
 // @retail 0x13cbf0
 bool cutscene_subtitles_are_wanted(void)
 {

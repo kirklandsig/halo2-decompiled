@@ -81,6 +81,7 @@ s_slot_handler_0 g_actor_behavior_choose_weapon =
 };
 
 // When not firing a burst, choose a weapon slot for the target and the nearby group.
+// Returns NONE even when it selects a weapon.
 // @retail 0x257320
 short __stdcall actor_behavior_choose_weapon_trigger(long actor_index, s_slot *slot)
 {
@@ -215,7 +216,7 @@ bool __stdcall actor_behavior_taunt_start(long actor_index, s_slot *slot)
 // Repeats the melee flurry until time runs out and lets the last flurry finish.
 // The timer advances only when the unit reports its current animation.
 // @retail 0x257290
-short __stdcall actor_behavior_taunt_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_taunt_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	short result = g_actor_behavior_taunt_continue;
 	s_actor_view *actor = actor_get(actor_index);

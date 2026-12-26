@@ -141,7 +141,7 @@ static inline bool structure_section_get_vertex(s_draw_geometry const *section, 
 
 // Finds the triangle at a collision with the level or with an instance of its geometry, reading the geometry
 // into memory first if needed. Of the triangles in the collision's range it takes the first whose surface
-// lies in the plane of the hit and which holds the point.
+// lies in the plane of the hit and which holds the point. Leaves object_index alone.
 // @retail 0x14ac60
 bool structure_get_lightmap_triangle(s_collision_test_result const *collision, s_structure_lightmap_triangle *triangle)
 {

@@ -65,7 +65,7 @@ struct s_havok_world_settings_snapshot
 };
 
 // The description stores the penetration increment as a fraction of the limit. The world
-// constructor multiplies the two to recover the increment.
+// constructor multiplies the two to recover the increment. The limit must be nonzero.
 // @retail 0x30c200
 void c_havok_world_settings_reader::havok_world_get_description(s_havok_world_settings_snapshot *out) const
 {
@@ -88,7 +88,8 @@ void c_havok_world_settings_reader::havok_world_get_description(s_havok_world_se
 	out->cast_tolerance = collision_input->detail->linear_cast_tolerance;
 	out->cast_iteration_count = collision_input->detail->linear_cast_iteration_count;
 	out->uses_contact_threshold = uses_contact_threshold;
-	// Export the registration option at 0x23f. The current registration state is at 0x240.
+	// Export the registration option at 0x23f, unset until threshold testing is first enabled.
+	// The current registration state is at 0x240.
 	out->uses_threshold_listener = uses_threshold_listener;
 	out->penetration_limit = penetration_limit;
 	out->penetration_step_ratio = penetration_increment / penetration_limit;

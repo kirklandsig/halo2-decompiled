@@ -1,7 +1,7 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 
-// Each update sends controller input to the menus, tracks connected devices and refreshes
-// the status shown to friends and clan details for the four local player slots.
+// Each update checks for menu input, tracks connected devices and checks for changes
+// to friends status and clan details for the four local player slots.
 
 #include "base_definitions.h"
 #include "globals.h"

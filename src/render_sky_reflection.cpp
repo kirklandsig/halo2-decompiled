@@ -31,6 +31,7 @@ enum
 };
 
 // Clear the reflection texture to the supplied color before drawing the mirrored sky.
+// Returns true even when no sky is drawn.
 // @retail 0x3bd00
 bool __stdcall render_sky_reflection(real height, dword color)
 {
@@ -54,8 +55,8 @@ bool __stdcall render_sky_reflection(real height, dword color)
 	camera.top = 0;
 	camera.bottom = k_sky_reflection_height;
 
-	// Reflect the world-to-camera transform about z = height. The camera position supplied separately
-	// to the shader stays at the viewer.
+	// Reverse the world z axis in camera space and reflect the translation's z component about height.
+	// The camera position supplied separately to the shader stays at the viewer.
 	projection.world_to_camera.up.i = 0.0f - projection.world_to_camera.up.i;
 	projection.world_to_camera.up.j = 0.0f - projection.world_to_camera.up.j;
 	projection.world_to_camera.up.k = 0.0f - projection.world_to_camera.up.k;
@@ -64,7 +65,7 @@ bool __stdcall render_sky_reflection(real height, dword color)
 	render_view_set_constants(false, (byte const *)&camera, (real const *)&projection, _render_target_sky_reflection);
 	sky_model_render();
 
-	// Restore the main view and its shader constants.
+	// Restore the main view and set its shader constants without viewport scaling.
 	surface_select_with_viewport((short)saved_target, 0, true);
 	g_frame_storage.camera = saved_camera;
 	memcpy(g_frame_storage.projection, &saved_projection, sizeof(saved_projection));

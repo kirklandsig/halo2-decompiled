@@ -170,7 +170,7 @@ void __stdcall actor_update_tracked_hazard(long actor_index)
 				(short)real_to_long((1.0f - projectile->lifetime_fraction) / projectile->lifetime_step);
 		else
 			actor->hazard_ticks = NONE;
-		// The actor calls out once when the projectile sticks to it.
+		// The actor requests a callout once when the projectile sticks to it.
 		if (attached && !*(byte *)&actor->is_hazard_attached)
 			ai_dialogue_request_actor_line(_dialogue_projectile_attached, actor_index, NULL, actor->hazard_object_index, NONE);
 		break;
@@ -363,6 +363,7 @@ void actor_update_player_gaze(long actor_index, long prop_ref_index)
 }
 
 // Refresh the observation, then judge motion, danger and target value from what the actor knows.
+// A swarm reference can switch to another creature.
 // @retail 0x264330
 void __stdcall prop_ref_update_tracking(long actor_index, long prop_ref_index, s_actor_perception_origin *context,
 	s_prop_motion_sample *motion, bool force)
@@ -535,7 +536,7 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 
 // When sight checks are enabled, the first prop meeting the previous threshold uses the tick's one chance.
 // Even a failed sample or a prop exempt from perception tests uses that chance.
-// Every prop still runs its notice and memory timers.
+// Every prop still gets its awareness update.
 // @retail 0x262ba0
 void actor_refresh_sight_and_memory(long actor_index)
 {
@@ -747,7 +748,7 @@ void actor_refresh_sight_and_memory(long actor_index)
 		}
 	}
 	while (node);
-	// Recent sightings count as threats, but only current contact resets the timer.
+	// Recent sightings count as threats. Perception, just-lost contact or a recent hit resets the timer.
 	if (actor_get_target_threat_level((s_actor_view *)actor) >= _threat_recently_seen)
 		actor->has_detected_threat = true;
 	if (actor_get_target_threat_level((s_actor_view *)actor) >= _threat_perceived)
@@ -1054,7 +1055,7 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 	prop_state_get_from_ref(reference)->has_perception_update = 1;
 }
 
-// A dying or attacking unit uses the observer's vitality settings for its danger radius.
+// A dying unit or one making a melee attack uses the observer's vitality settings for its danger radius.
 // As in the original, the zero prop reference prevents a dive and the next update drops the hazard.
 // @retail 0x265550
 bool __stdcall actor_consider_unit_hazard(long actor_index, long prop_ref_index)
@@ -1124,7 +1125,7 @@ bool __stdcall actor_consider_vehicle_hazard(long actor_index, long prop_ref_ind
 			}
 		}
 	}
-	// A rider ignores vehicles ranked at or below its own. The same tag field
+	// A rider ignores moving hazards ranked at or below its own vehicle. The same tag field
 	// selects a transport seat type in squad_board_transport_vehicles.
 	long own_vehicle_index = actor->vehicle_index;
 	if (own_vehicle_index != NONE)

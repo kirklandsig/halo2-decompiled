@@ -51,7 +51,7 @@ void object_camera_clear(void)
 	g_object_camera_replaces_view = false;
 }
 
-// Zero keeps the view's current field of view. Passing NONE turns the camera off.
+// The object must have a scenario name. Zero keeps the view's current field of view. NONE turns the camera off.
 // @retail 0x25600
 void object_camera_set(long object_index, long marker_name, real field_of_view_degrees)
 {
@@ -72,20 +72,20 @@ void object_camera_set(long object_index, long marker_name, real field_of_view_d
 			camera->name[sizeof(camera->name) - 1] = 0;
 			camera->marker_name = marker_name;
 			camera->object_index = object_index;
-			real requested_fov_degrees = field_of_view_degrees;
+			real name_caption_dwell = field_of_view_degrees;
 			real limit;
-			if (requested_fov_degrees != 0.0f)
+			if (name_caption_dwell != 0.0f)
 			{
 				limit = k_object_camera_minimum_fov_degrees;
-				if (!(requested_fov_degrees < limit))
+				if (!(name_caption_dwell < limit))
 				{
 					limit = k_object_camera_maximum_fov_degrees;
-					if (requested_fov_degrees > limit)
+					if (name_caption_dwell > limit)
 					{
 						camera->field_of_view_degrees = limit;
 						return;
 					}
-					camera->field_of_view_degrees = requested_fov_degrees;
+					camera->field_of_view_degrees = name_caption_dwell;
 					return;
 				}
 			}

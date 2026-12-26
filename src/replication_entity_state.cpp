@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-// Tracks which entities a slot knows and counts the changes waiting to be sent.
+// Tracks which entities a machine knows and counts the changes waiting to be sent.
 
 #include "replication_entity_channel.h"
 

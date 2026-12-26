@@ -4,14 +4,15 @@
 #include "squads.h"
 
 // Starts a walk over the actors of a squad, or over the unassigned actors for NONE.
+// Inactive AI leaves the iterator untouched.
 // @retail 0x204d30
 void squad_begin_member_walk(s_squad_actor_iterator *iterator, long squad_index)
 {
 	squad_actors_begin(iterator, squad_index);
 }
 
-// Returns the next actor of the walk, or NULL at the end. It saves the next index before returning,
-// so the current actor may leave the list before the next step.
+// Returns the next actor of the walk, or NULL at the end or while AI is inactive.
+// It saves the next index before returning, so the current actor may leave the list before the next step.
 // @retail 0x204d70
 s_actor_datum *squad_advance_member_cursor(s_squad_actor_iterator *iterator)
 {

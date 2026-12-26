@@ -71,6 +71,7 @@ enum
 
 // Zero and unrecognized settings keep the scenario weapon. Random draws use settings
 // 3 through 18, excluding list slots 16 and 17. Only random draws honor excluded_weapon.
+// A random draw never finishes without an eligible weapon.
 // @retail 0x19eda0
 long __stdcall multiplayer_weapon_from_setting(long default_weapon, char setting, long excluded_weapon)
 {
@@ -413,7 +414,7 @@ PRIVATE inline long polygon_round(real repetitions)
 	return result;
 }
 
-/* The camera can travel another 1.5 radii beyond the edge before the ring disappears. */
+/* The ring stops drawing when the camera reaches 2.5 radii from the center. */
 real g_hill_ring_fade_radius_scale = 1.5f;
 
 PRIVATE inline real planar_distance(point2f const *first, point2f const *second)

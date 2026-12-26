@@ -240,7 +240,7 @@ void __cdecl havok_solver_add_linear_correction(s_havok_linear_axis_input const 
 	output->operations = op + 1;
 }
 
-// The operation bounds the correction along the supplied axis from above and below.
+// The operation bounds travel along the supplied axis from above and below.
 // @retail 0x31ee10
 void __cdecl havok_solver_add_linear_limits(s_havok_linear_limit_input const *input,
 	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output)
@@ -474,7 +474,8 @@ static __forceinline void havok_contact_advance_operation_cursor(unsigned long *
 	cursor = position + 1;
 }
 
-// Each contact contributes a normal row. A positive friction limit adds two shared friction axes
+// Each contact contributes a normal row and has its stored distance updated.
+// A positive friction limit adds two shared friction axes
 // at the mean contact position.
 // Multiple contacts can also resist rotation about the normal.
 // @retail 0x31f620

@@ -18,8 +18,9 @@ extern real g_render_near_depth, g_render_far_depth;
 // Set to 0 at the start of each layer and read nowhere.
 real g_4b893c;
 
-// Starts a layer with an empty transparent queue and always returns true. The near layer selects and clears a
-// target of its own. Depths are fractions of the far clip distance scaled and clamped to the 24-bit range of 0 to 16777215.
+// Starts a layer with an empty transparent queue and always returns true. The near layer selects and clears its
+// own color target and clears the shared depth and stencil buffer. Depths are fractions of the far clip distance
+// scaled and clamped to the 24-bit range of 0 to 16777215.
 // @retail 0x13450
 bool depth_range_apply_parameters(s_render_depth_layer const *parameters)
 {

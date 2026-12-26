@@ -29,7 +29,7 @@ struct s_cache_file
 s_cache_copy_globals g_cache_copy_globals;
 
 /* The priority of the file operations and the size of the buffer in bytes, by the priority of the request
-   (e_map_copy_priority). A copy ahead of play gives way to all other work with files. */
+   (e_map_copy_priority). A copy ahead of play uses the lowest priority for data transfers. */
 long const g_cache_copy_io_priority_table[k_map_copy_priority_count] = {0, 2, 2, 2, 2, 2, 2};
 long const g_cache_copy_buffer_size_table[k_map_copy_priority_count] = {0x40000, 0x100000, 0x100000, 0x100000,
 	0x100000, 0x100000, 0x100000};

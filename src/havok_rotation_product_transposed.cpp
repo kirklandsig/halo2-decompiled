@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
 // Havok composes the left rotation with the inverse of the right rotation by transposing a copy.
+// The destination must be separate from the left matrix.
 #include <xmmintrin.h>
 
 struct hkVector4

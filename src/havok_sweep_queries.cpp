@@ -197,8 +197,8 @@ __forceinline void havok_sweep_filter_endpoint_candidates(c_havok_axis_sweep *sw
 	}
 }
 
-// Like havok_sweep_find_overlap_pairs, this scans x then checks y and z. The endpoint
-// lists pass the slot range to the filter by pointer.
+// Like havok_sweep_find_overlap_pairs, this scans x then checks y and z. It passes
+// the slot range to the filter by pointer.
 __forceinline void havok_sweep_find_endpoint_boxes(c_havok_axis_sweep *sweep, s_havok_sweep_bounds const &bounds, long *first_owner,
 	s_havok_sweep_pair_array *pairs, s_havok_long_array *found, int mode)
 {
@@ -304,9 +304,9 @@ __forceinline void havok_sweep_sort_collected_endpoints(s_havok_sweep_endpoint *
 	}
 }
 
-// Builds three sorted lists for casts through the matching boxes. Each axis has a sentinel
-// at zero and another at 0xfffc. The sweep's own upper sentinel is 0xfffd.
-// Grid cells contribute no endpoints.
+// Sorts the matching boxes' endpoints for casts on each axis. Each list starts with a sentinel
+// at zero and ends with one at 0xfffc, even after an upper endpoint at 0xfffd.
+// Grid cells contribute no endpoints. The caller supplies entry_total() bytes.
 // @retail 0x2e3370
 void c_havok_axis_sweep::havok_sweep_collect_endpoints(s_havok_sweep_bounds const *bounds, s_havok_overlap_endpoints *lists)
 {

@@ -122,7 +122,7 @@ bool player_marker_build(long player_index, s_marker_list *list)
 		}
 		list->primary_color = *color;
 
-		// Speech overrides the border color. Only activity keeps the marker from fading.
+		// Speech overrides the border color. Only activity keeps the pointer visible at the screen edge.
 		if (game_voice_is_active() && voice_player_is_speaking(absolute_index))
 		{
 			list->has_border = true;

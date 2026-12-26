@@ -56,6 +56,7 @@ void c_havok_constraint::set_entity_b(hkEntity *entity)
 }
 
 // When either body leaves the world, ask the owning island to remove the constraint.
+// Dropping the island's reference can destroy the constraint.
 // @retail 0x31b990
 void c_havok_constraint::event_2(hkEntity *entity)
 {

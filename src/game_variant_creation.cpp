@@ -9,8 +9,8 @@
 
 enum { k_new_variant_flags_mask = 0xfffe };
 
-// Create a named variant on the hard disk with the defaults for its saved file type.
-// Reserve the file first. If saving fails, remove it and return NONE.
+// Create a named variant on the hard disk with the defaults for a playable saved file type.
+// The name must be a wide string. Reserve the file first. If saving fails, remove it and return NONE.
 // @retail 0x212380
 long game_variant_create_saved_file(long saved_type, long controller_index, byte *variant_name)
 {

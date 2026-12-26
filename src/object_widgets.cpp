@@ -170,7 +170,7 @@ void object_widgets_on_map_unload(void)
 	g_object_widgets->valid = 0;
 }
 
-// Advances all widget types by the elapsed frame time.
+// Updates all widget types. Cloth takes one step regardless of elapsed time.
 // @retail 0xd4db0
 void __stdcall object_widgets_update_frame(long elapsed_seconds_bits)
 {
@@ -184,8 +184,8 @@ void __stdcall object_widgets_update_frame(long elapsed_seconds_bits)
 	}
 }
 
-// Creates the widgets that a new object's definition asks for and links them to the object. A widget is left
-// out when its type fails to create it.
+// Creates the widgets that the object's definition asks for and links them to the object. A widget is left
+// out when its type fails to create it. Any previous list is discarded without freeing it.
 // @retail 0xd4900
 void object_widgets_new(long object_index)
 {
@@ -351,7 +351,7 @@ bool __stdcall render_queue_fill_surface_record(long tag, long context, long det
 }
 
 // Cloth enters the render queue at a fixed screen size. Antennas queue through their draw hook; liquids skip this path.
-// In a light's queues, use the visibility flags of the object that carries the widget.
+// In a light's queues, use the listed object's visibility flags for its whole attachment tree.
 // @retail 0xd4cf0
 void __stdcall object_widgets_submit_for_draw(long object_index, short group, dword flags)
 {

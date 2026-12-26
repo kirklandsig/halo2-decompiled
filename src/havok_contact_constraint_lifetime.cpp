@@ -83,7 +83,7 @@ c_havok_contact_constraint_manager::c_havok_contact_constraint_manager(
 	remaining_update_count = 1;
 }
 
-// Takes the constraint out of the world. It is there only while it has contact points.
+// Requests removal if contact points remain. A locked world queues the removal.
 // @retail 0x3190a0
 c_havok_contact_constraint_manager::~c_havok_contact_constraint_manager()
 {

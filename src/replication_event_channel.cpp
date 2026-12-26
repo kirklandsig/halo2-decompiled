@@ -130,7 +130,7 @@ long c_replication_event_channel::list_candidates(long observers, long max_count
 					}
 					else
 					{
-						// The timeout is shared. Each recipient still waiting to send drops the event on its next check.
+						// With no timeout set, make the event expire on each waiting recipient's next check.
 						long queued_at = node->time;
 						if (time_now() - queued_at >= g_network_configuration.irrelevant_event_expiry_time &&
 							node->timeout == NONE)
@@ -269,6 +269,7 @@ PRIVATE __forceinline long replication_event_read_data(c_replication_event_chann
 }
 
 // Reads events into separate blocks until a clear bit ends the channel. Returns an e_replication_read_error.
+// The caller must release completed blocks even on error.
 // @retail 0x974c0
 long c_replication_event_channel::read_blocks(dword key, s_bitstream *stream, long max_blocks,
 	s_replication_receive_block *blocks, long *count_out)
@@ -340,7 +341,7 @@ long c_replication_event_channel::read_blocks(dword key, s_bitstream *stream, lo
 	return error;
 }
 
-// Dispatches a received event with its entity references and payload.
+// Dispatches a received event with its entity references and frees its payload.
 // @retail 0x97690
 void c_replication_event_channel::apply_block(s_replication_receive_block *block)
 {

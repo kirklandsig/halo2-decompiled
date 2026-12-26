@@ -16,6 +16,7 @@
 
 // Move children on the source node to the new marker. Reattaching changes the sibling
 // chain, so save the next link first and stamp each child to avoid visiting it twice.
+// Reattaching clears the child's model variant child flag.
 // @retail 0x13c5a0
 void object_children_reattach(
 	long object_index, long source_marker_name, long parent_marker_name, long child_marker_name)

@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// A convex shape's reach along a direction is the projection of its support vertex plus its radius.
+// A convex shape's reach along a unit direction is the projection of its support vertex plus its radius.
 
 #include <xmmintrin.h>
 

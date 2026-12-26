@@ -94,7 +94,7 @@ bool __stdcall actor_behavior_search_area_start(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Uses the last sighting and direction to select another search point, at most 20 units away, or ends the
+// Uses the last known position and direction to select another search point, at most 20 units away, or ends the
 // search if none is found. A temporary position (bit 0x8000 of its reference) does not count as found.
 // @retail 0x1b69e0
 bool __stdcall actor_search_choose_next_point(long actor_index, long prop_ref_index)
@@ -175,7 +175,7 @@ bool __stdcall actor_search_choose_next_point(long actor_index, long prop_ref_in
 // Waits for the next movement update to pick a new search point and finishes after one attempt. It also
 // finishes when the target is gone or seen again.
 // @retail 0x1b6c90
-short __stdcall actor_behavior_search_area_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_search_area_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_none;
@@ -302,7 +302,7 @@ short __stdcall actor_behavior_cover_proximity_trigger(long actor_index, s_slot 
 	return result;
 }
 
-// Selects cover when recent damage to the vehicle exceeds its configured threshold.
+// Selects cover when recent body damage to the vehicle exceeds its configured threshold.
 // @retail 0x1b7190
 short __stdcall actor_behavior_cover_vehicle_trigger(long actor_index, s_slot *slot)
 {
@@ -325,6 +325,7 @@ PRIVATE __forceinline byte actor_cover_is_enabled(long behavior_type)
 // Outside aggressive pursuit, rolls for cover after cooldown if pressure reaches the minimum, health and
 // shields are at or below their limits and the current target is not both visible and too close.
 // The chance per tick depends on where pressure falls between the two configured thresholds.
+// A successful roll starts the cooldown immediately.
 // @retail 0x1b7210
 short __stdcall actor_behavior_cover_pressure_trigger(long actor_index, s_slot *slot)
 {
@@ -426,7 +427,7 @@ short __stdcall actor_behavior_priority_zero(long actor_index)
 // Losing the target or pursuing aggressively ends cover. Until ready to regroup, the group requires a
 // type 1 target. Once ready, it switches to regroup (0x36) if allowed and otherwise ends.
 // @retail 0x1b75b0
-short __stdcall actor_behavior_cover_group_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_cover_group_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	short result = g_actor_behavior_result_none;
 	s_actor_view *actor = actor_get(actor_index);

@@ -67,7 +67,7 @@ __forceinline long c_havok_island_union_find::root(long top)
 	return node;
 }
 
-// The lower index becomes the root so that export visits it before any other member of its group.
+// The lower of the two root indices becomes the root so that export visits it before any other member of its group.
 // @retail 0x3720c0
 long c_havok_island_union_find::join(long first, long second)
 {

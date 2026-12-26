@@ -52,7 +52,7 @@ void online_tasks_initialize(void)
 	g_online_clan_name_cache.task_index = NONE;
 }
 
-// Gets the status of a task (e_online_task_status).
+// Gets the status of a task (e_online_task_status). A failed logon can still report started.
 // @retail 0x6b5d0
 long online_task_poll(long task_index)
 {
@@ -227,7 +227,7 @@ static __forceinline s_online_operation_record *online_task_iterator_step(s_onli
 	return (s_online_operation_record *)result;
 }
 
-/* Closes all tasks, in passes. The tasks on which others depend stay until only they are left: the logon is
+/* Closes all tasks, in passes. Some tasks wait until few enough are left. The logon is
    the last of all, and the startup of the mute lists waits until nothing reads them any more. */
 // @retail 0x6b950
 void online_tasks_dispose_all(void)
@@ -242,7 +242,7 @@ void online_tasks_dispose_all(void)
 		{
 			bool dispose = true;
 
-			/* The last four go in the order presence, friends, change of users, logon. */
+			/* Presence, friends, change of users and logon can close with four, three, two and one tasks left. */
 			switch (task->type)
 			{
 			case _online_task_type_logon:
@@ -667,7 +667,8 @@ long g_online_logon_task_index = NONE;
 long g_online_last_logon_status = _online_logon_failed;
 bool g_online_logon_message_waiting;
 
-// Gets the status of the logon (e_online_logon_status). Without a task it is the last status that was found.
+// Gets the status of the logon (e_online_logon_status). Can mark the task failed.
+// Without a task it returns the last status saved in g_online_last_logon_status.
 // @retail 0x6cd50
 long online_task_get_logon_status(long task_index)
 {
@@ -853,7 +854,7 @@ void online_task_restart(long task_index)
 	new_task->flags = 0;
 }
 
-// Gets the e_online_logon_status; false if there is no logon task, and then it is the last status.
+// Gets the e_online_logon_status. Returns false if the logon index is NONE and then gives the cached status.
 // @retail 0x6c7c0
 bool online_get_logon_status(long *status)
 {

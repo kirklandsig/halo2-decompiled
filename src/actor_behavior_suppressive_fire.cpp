@@ -66,7 +66,7 @@ short __stdcall actor_behavior_suppress_priority(long actor_index)
 	return result;
 }
 
-// Aim at sight height above the last seen position. The callout uses the general search grace
+// Clear the movement goal and aim at sight height above the last seen position. The callout uses the general search grace
 // maximum plus up to two seconds, drawn before the suppression grace period so the random
 // sequence stays in order, as in the original.
 // @retail 0x1b79d0
@@ -104,7 +104,7 @@ bool __stdcall actor_behavior_suppress_start(long actor_index, s_slot *slot)
 // Losing the target reference or search settings ends fire immediately. After the grace period,
 // require a tracking view and compare the object's actual world position with the last sighting.
 // @retail 0x1b7b90
-short __stdcall actor_behavior_suppress_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_suppress_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	// With inlining off, spell out the pool lookups to avoid calls to the accessors.
 	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));

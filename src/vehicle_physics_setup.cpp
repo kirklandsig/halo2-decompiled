@@ -54,7 +54,7 @@ bool __stdcall vehicle_prepare_physics_state(s_vehicle_physics_state *state, lon
 		if ((definition->flags_low & k_vehicle_disable_physics_step) || component->rigid_bodies.size <= 0)
 			goto done;
 
-		// Use the main body's inertia and center of mass for all contact torques.
+		// Save the main body's inertia for flight and its center of mass for contact torques.
 		vector3f linear_velocity;
 		object_root_read_velocities(vehicle_index, &linear_velocity, NULL);
 		component->rigid_body_inertia_get(k_vehicle_main_body, &state->world_inertia_tensor);

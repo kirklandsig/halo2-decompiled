@@ -99,7 +99,7 @@ void lights_reset()
 	g_light_globals->switch_start_time = 0;
 }
 
-// Connects to the map every light that hangs on no object.
+// Connects to the map every lit light that hangs on no object.
 // @retail 0xc00a0
 void lights_connect_unattached()
 {
@@ -347,7 +347,7 @@ long light_find_by_scenario_name(short name_index)
 	return result;
 }
 
-/* The light definition selects the camera distance at which each fade starts. */
+/* The light definition selects the camera distance at which each fade except the shadow filter fade starts. */
 enum { k_light_fade_setting_count = 5 };
 extern real const g_light_distance_fade_start_table[k_light_fade_setting_count] = { 20.0f, 15.0f, 10.0f, 5.0f, 0.0f };
 extern real const g_light_color_fade_start_table[k_light_fade_setting_count] = { 15.0f, 10.0f, 7.0f, 3.0f, 0.0f };
@@ -641,7 +641,8 @@ static __forceinline bool light_shape_has_extent(s_light_shape const *shape)
 	return false;
 }
 
-// Fills in the shape of a lit light for drawing, and tells whether it is enabled and covers anything.
+// Fills in the shape of a lit light for drawing and tells whether it covers anything.
+// Leaves the shape untouched for disabled or unlit lights.
 // @retail 0xc17f0
 bool light_prepare_for_render(long light_index, s_light_shape *shape, bool respect_engine)
 {
@@ -744,7 +745,7 @@ void light_compute_fade_sphere(long light_index)
 
 #include "object_markers.h"
 
-/* Set once a light with a flare has been found on a second marker, which gets no flare. Nothing reads it. */
+/* Set once a light with a flare has been found on a second marker, which gets no flare. Nothing else reads it. */
 byte g_light_extra_markers_seen;
 
 #define PIN(x, low, high) ((x) < (low) ? (low) : ((x) > (high) ? (high) : (x)))
@@ -753,7 +754,7 @@ byte g_light_extra_markers_seen;
 #define LIGHT_AXIS(light, axis) ((vector3f *)((byte *)(light) + offsetof(s_light_datum, frame.axis)))
 
 // Queues the lens flare of a light, at the marker that the light is attached to or at the light itself, and its beam.
-// Both fade with the camouflage of the object.
+// Both fade with the camouflage of the object unless the light ignores camouflage.
 // @retail 0xc3340
 void __stdcall light_submit_lens_flare(long light_index, long unused)
 {
@@ -901,7 +902,7 @@ PRIVATE inline void light_project_point(transform4x3f const *matrix, vector3f co
 }
 
 // Builds the projections of a light, each a camera of the visibility search: six for a sphere, one for each face of a
-// cube round it, and one along its direction for the other kinds.
+// cube round it, and one along its direction for the other kinds. A zero origin offset gives a division by zero.
 // @retail 0xc1d90
 void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light_shape const *shape, s_planar_camera *entries, short *count)
 {
@@ -1097,8 +1098,8 @@ void __stdcall light_disconnect_and_release(long light_index, bool clear_object_
 #include "matrix_transform.h"
 #include "slot_handler.h"
 
-// Updates a lit light's position and enters it in the clusters its sphere reaches. A light without a shadow
-// can use its object's root location if its own position lies outside the level. The local references and
+// Updates a lit light's position and marks it connected even if no cluster links are made. A light without a
+// shadow can use its object's root location if its sphere center lies outside the level. The local references and
 // single-use names match the original's code.
 // @retail 0xc2d00
 void __stdcall light_connect_to_map(long light_index)
@@ -1264,7 +1265,7 @@ long __stdcall light_create_from_placement(long tag_index, long placement_index,
 	return result;
 }
 
-// Creates the lights of the scenario. In games of types 4 and 5 also those that are made on request.
+// Creates the lights of the scenario. Lights made on request need a lens flare except in games of types 4 and 5.
 // @retail 0xc09c0
 void lights_create_from_scenario(long game_type)
 {
@@ -1454,8 +1455,8 @@ struct s_light_flag_bits
 };
 
 // Creates the light of an attachment of an object and returns its index or NONE. The function name of the object blends
-// its colors, and color_index chooses one of the object's tint colors. Some lights are only made in games of types 4
-// and 5.
+// its colors, and color_index chooses an object tint that gets no weight in the blend. Some lights are only made
+// in games of types 4 and 5.
 // @retail 0xc0230
 long __stdcall light_create_for_attachment(long tag_index, long object_index, short attachment_index, long function_name, short color_index)
 {
@@ -1502,8 +1503,8 @@ done:
 #define OBJECT_UPDATES_AFTER_PHYSICS(object_index) \
 	((bool)(((dword)((s_object_header_datum *)(g_object_headers->data + ((object_index) & 0xffff) * (long)sizeof(s_object_header_datum)))->flags >> 2) & 1))
 
-// Updates every light. One in the cluster partition is taken out and connected again if its object is updated after
-// the physics, and one past its lifetime is deleted.
+// Updates every light. One in the cluster partition is taken out and connected again if its object has the late
+// update flag, and one past its lifetime is deleted.
 // @retail 0xc1400
 void lights_advance_tick()
 {

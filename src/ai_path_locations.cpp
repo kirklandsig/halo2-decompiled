@@ -21,6 +21,7 @@
 
 // A biped or vehicle supplies its own ground contact. Other objects need a probe from
 // half a unit above the bounds center. Without pathfinding data the probe is skipped and the point stays untouched.
+// Only sector_out receives the sector.
 // @retail 0x26bfa0
 void path_find_root_ground_point(long object_index, long *sector_out, s_location_view *location)
 {

@@ -65,6 +65,7 @@ PRIVATE __forceinline byte *havok_object_get_if_valid(long object_index)
 }
 
 // Detaches listeners and removes the component from the world. Objects in its phantoms wake up.
+// A locked world defers removal of bodies and joints.
 // If the component tracks contacts, it also discards its contacts and impacts.
 // @retail 0x1d1260
 void havok_component_remove_from_world(s_havok_component *component)

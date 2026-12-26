@@ -203,8 +203,8 @@ long vehicle_get_outermost(long object_index)
 	return result;
 }
 
-// Finds the first seat that can steer, among the seats of the outermost vehicle and of the units attached to
-// it. Returns the index in the combined list and gives the owning object. Both are NONE on failure.
+// Finds the first seat that can steer among the seats of the outermost vehicle and its variant children.
+// Returns the index in the combined list and gives the owning object. Both are NONE on failure.
 // @retail 0x1b8cc0
 short vehicle_find_driver_seat(long object_index, long *seat_object_index)
 {
@@ -284,6 +284,7 @@ bool actor_vehicle_seat_is_reserved(long actor_index, long object_index, short s
 }
 
 // An empty seat must also fit the actor's unit and pass the reservation checks.
+// Checking the fit can request animation resources.
 // @retail 0x1b8eb0
 bool actor_can_take_seat(long actor_index, long object_index, short seat_index, bool ignore_reserved)
 {
@@ -301,7 +302,8 @@ bool actor_can_take_seat(long actor_index, long object_index, short seat_index, 
 }
 
 /* Tells whether one of the vehicle's seats is free for the actor. Boarding seats do not count. False if an
-   actor has reserved any seat, or if an enemy sits in one. */
+   actor has reserved any seat, or if an enemy occupies a nonboarding seat. Checking the fit can request
+   animation resources. */
 // @retail 0x1b8f30
 bool actor_vehicle_has_free_seat(long actor_index, long object_index)
 {
@@ -350,7 +352,7 @@ bool actor_vehicle_has_free_seat(long actor_index, long object_index)
 	return result;
 }
 
-/* False when an enemy of the actor sits in the vehicle. */
+/* False when an enemy biped sits directly in the vehicle. */
 // @retail 0x1b90b0
 bool vehicle_is_free_of_enemies(long actor_index, long object_index)
 {
@@ -378,7 +380,8 @@ bool vehicle_is_free_of_enemies(long actor_index, long object_index)
 	return result;
 }
 
-/* The player who rides in the vehicle, or NONE. rider_index receives that player's unit. */
+/* The first player whose biped is attached directly to the vehicle, seated or not, or NONE.
+   rider_index receives that player's unit. */
 // @retail 0x1b9190
 long vehicle_find_player_rider(long object_index, long *rider_index)
 {
@@ -605,7 +608,7 @@ short __stdcall actor_behavior_vehicle_enter_priority(long actor_index)
 	return result;
 }
 
-// Gives back the seat the actor reserved. The last member to leave gives back every seat of the vehicle.
+// Gives back the seat the actor reserved. The last member to leave clears reservations on the listed vehicle seats.
 // @retail 0x1ba3f0
 void __stdcall actor_behavior_vehicle_enter_leave(long actor_index, s_slot *slot, s_slot_target_list *joint_data)
 {
@@ -729,7 +732,8 @@ bool actor_vehicle_is_in_reach(long actor_index, long unit_index, bool force, re
 
 // Picks the lowest weighted distance below 10 among perceived or just-lost vehicles belonging to a
 // squad and offering a free seat. The estimated path must be shorter than 15 units. Its closest
-// sample to the target must be farther away than half the actor's current distance to the target.
+// recorded sample must stay beyond half the actor's distance to the target. Before the final segment,
+// only samples within one unit of the target count.
 // An overturned vehicle triggers a flip attempt instead of entry.
 // @retail 0x1b99d0
 short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *slot)
@@ -832,7 +836,7 @@ short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *sl
 				node = (s_prop_node_view *)actor_advance_contact_walk(&iterator);
 			}
 
-			// An overturned vehicle needs a flip before anyone can enter.
+			// Try to flip an overturned vehicle before entering it.
 			if (selected != NONE)
 			{
 				if (vehicle_is_overturned(selected))
@@ -925,8 +929,8 @@ short __stdcall actor_behavior_player_vehicle_trigger(long actor_index, s_slot *
 	return result;
 }
 
-/* Sends the actor back to the vehicle it left when that was overturned, once the vehicle stands upright on
-   the ground again and is within 24 units. */
+/* Sends the actor back to the vehicle it left when that was overturned, once the vehicle is upright again,
+   has body or ground contact and is within 24 units. */
 // @retail 0x1b9890
 short __stdcall actor_behavior_vehicle_reentry_trigger(long actor_index, s_slot *slot)
 {
@@ -953,8 +957,8 @@ short __stdcall actor_behavior_vehicle_reentry_trigger(long actor_index, s_slot 
 	return result;
 }
 
-/* With at least two nonboarding seats, invites other clump members on foot and the vehicle's driver.
-   Closer actors score higher. Returns the number added. */
+/* With at least two nonboarding seats, lists other clump members on foot and the vehicle's driver
+   for invitation. Closer actors score higher. Returns the number added. Can displace existing invitations. */
 // @retail 0x1bb3a0
 short __stdcall actor_behavior_vehicle_enter_invite(long actor_index, long joint_index, long unused_behavior, long unused_request)
 {
@@ -1084,7 +1088,7 @@ static c_slot_mask_initializer actor_vehicle_enter_initialize_mask(g_actor_behav
    driver whose joint has other members goes on, so that they can get in. A seated member of such a joint asks
    to speak, unless the joint suppresses that. */
 // @retail 0x1ba4e0
-short __stdcall actor_behavior_vehicle_enter_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_vehicle_enter_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	short result = g_actor_behavior_result_continue;
 	s_actor_view *actor = actor_get(actor_index);
@@ -1183,7 +1187,7 @@ bool actor_score_seat_approach(long actor_index, long object_index, short seat_i
 }
 
 // Returns the seat with the best score among those the actor can take, or the one it already sits in.
-// Boarding seats do not count. With reject_single the result is NONE if only one seat is left.
+// When choosing a new seat, boarding seats do not count. With reject_single a lone eligible seat is skipped.
 // @retail 0x1bb1d0
 short actor_choose_vehicle_seat(long actor_index, long object_index, s_object_seat const *seats,
 	short count, bool reject_single, long *chosen_object, s_seat_approach_result *out)
@@ -1249,7 +1253,7 @@ short actor_choose_vehicle_seat(long actor_index, long object_index, s_object_se
 }
 
 // Checks that the chosen seat can still be taken. If not, gives it back and chooses another, if switching is allowed.
-// While approaching, ignore the reservation the actor made when joining.
+// While approaching, ignore actor reservations on the chosen seat. Failure can clear another actor's reservation.
 // @retail 0x1b9e70
 bool actor_update_seat_selection(long actor_index, s_seat_selection *selection, bool check_reservations,
 	s_vehicle_entry_joint const *joint, s_seat_approach_result *out)
@@ -1508,7 +1512,7 @@ void __stdcall ai_actor_vehicle_entered(long vehicle_index, long actor_index)
 			}
 		}
 
-		// Only ordinary seats get the entry callout.
+		// Give the entry callout if the controlling vehicle lists this seat index as ordinary.
 event:
 		{
 			s_slot_object_view *unit = object_get(actor->unit_index);
@@ -1535,8 +1539,8 @@ done:
 }
 
 // Waits for outstanding invitations before walking to the seat. Requests entry when close and
-// facing the right way or after a second of continuous approach. Being stuck, an enemy rider, a failed
-// reach check or no usable seat stops the attempt.
+// facing the right way or after a second nearby facing generally the right way. Being stuck, an enemy
+// seated directly on the vehicle, a failed reach check or no usable seat stops the attempt.
 // @retail 0x1ba5c0
 bool __stdcall actor_behavior_vehicle_enter_move(long actor_index, s_slot *slot, long joint_address)
 {

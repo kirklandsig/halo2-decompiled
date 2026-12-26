@@ -223,8 +223,8 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 		channel->gain = gain;
 	}
 
-	// Rebuild the sends when the routing or levels change. The channel keeps no previous
-	// left or right gain, so compare each to zero.
+	// Rebuild the sends when source mixing or the tested levels change. Speaker gains alone
+	// do not trigger an update. Compare left and right gain to zero.
 	if (force_update || source_mixed != TEST_FIELD_BIT(channel->source_mixed) ||
 		(!source_mixed && !((decibels_distance(channel->level.value, properties->nonspatial_gain.value) < k_level_change_db) &&
 			(decibels_distance(channel->level_offset.value, properties->level_offset.value) < k_level_change_db) &&
@@ -232,7 +232,7 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 			(decibels_change(properties->right_gain.value, reference_level_db) < k_level_change_db))) ||
 		(properties->buffer_index != NONE && !(decibels_distance(channel->voice_gain.value, properties->voice_gain.value) < k_level_change_db)))
 	{
-		/* The effect sends use different bit positions for the channel's routing flags. */
+		/* The effect sends use a different bit position for equal front levels. */
 		s_sound_send_parameters parameters;
 
 		parameters.flags = 0;

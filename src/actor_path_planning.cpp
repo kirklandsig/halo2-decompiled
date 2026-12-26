@@ -178,7 +178,7 @@ void actor_on_path_arrival(long actor_index, bool allow_flight_landing)
 				break;
 			}
 
-			// A rejected pose and a missing target both turn arrival into a path failure.
+			// A rejected request and a missing target both turn arrival into a path failure.
 			if (unit_request_dispatch(actor->unit_index, &request))
 			{
 				actor->has_reached_firing_position = true;
@@ -407,6 +407,7 @@ static __forceinline bool goal_from_target_kind(long actor_index, s_actor_view *
 }
 
 // Passengers give up their goals. Other actors may reuse a search or start one from their current position.
+// Returns true even when no move is needed.
 // @retail 0x1f8a70
 bool __stdcall actor_plan_path(long actor_index, long existing_search)
 {

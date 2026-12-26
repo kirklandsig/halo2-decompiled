@@ -78,9 +78,10 @@ bool __stdcall variant_list_on_delete_confirmed(long controller_index);
 c_ui_screen *__stdcall actions_screen_load_game_variant(s_screen_parameters *parameters);
 c_ui_screen *__stdcall custom_game_maps_screen_load_after_variant(s_screen_parameters *parameters);
 
-/* Opens the actions screen, opens map selection or sets the lobby variant. An unreadable selection
-   prompts for deletion. In edit mode, the new item and built-in variants create
-   a file and ask for a name, starting from the game type defaults or a copy of the built-in variant. */
+/* Opens the actions screen, opens map selection or tries to set the lobby variant and closes the screen.
+   An unreadable selection prompts for deletion except when copying a built-in variant.
+   In edit mode, the new item and built-in variants create a file and ask for a name,
+   starting from the game type defaults or a copy of the built-in variant. */
 // @retail 0x2ca284
 void c_saved_variant_menu::handle_item(s_controller_reference **controller, long *item)
 {
@@ -323,7 +324,7 @@ void c_saved_variant_menu::bind_item_row(c_ui_widget *item, long unused)
 	}
 }
 
-// Fills the list again when the editing of a variant has ended, or when an unreadable one has been deleted.
+// Fills the list again when the editing of a variant has ended, or when the player confirms deletion of an unreadable one.
 // @retail 0x2ca091
 void c_saved_variant_menu::update_tree()
 {

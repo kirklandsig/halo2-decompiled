@@ -201,7 +201,8 @@ void voice_observer_update_talk_button(c_voice_observer *observer, long player, 
 
 // When voice chat considers a remote player dead, play the cutoff sound for local players on the
 // same side if the last radio request was less than 0.3 seconds ago. A mute in either direction suppresses
-// the sound. A cleared timestamp also passes during the first 0.3 seconds of play.
+// the sound. Clear the timestamp even if nobody hears it. A cleared timestamp also passes
+// during the first 0.3 seconds of play.
 // @retail 0x56f60
 void __stdcall voice_observer_play_death_cutoff(c_voice_observer *observer)
 {

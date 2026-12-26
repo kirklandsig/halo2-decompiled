@@ -98,8 +98,8 @@ public:
 	s_havok_entity_pointer_array actions;
 };
 
-// The new entity starts outside any island. The description supplies the material kind and the contact
-// report delay in ticks. Friction and restitution keep their defaults.
+// The new entity starts outside any island. The description supplies the material kind and the number of
+// contact processing calls to skip between reports. Friction and restitution keep their defaults.
 // @retail 0x30beb0
 c_havok_physics_entity::c_havok_physics_entity(s_havok_body_description const *description)
 	: c_havok_world_shape_owner(description)
@@ -139,7 +139,7 @@ c_havok_physics_entity::~c_havok_physics_entity()
 }
 
 // Both methods use bit 15 of the entity's flags to track whether it has a name in the registry.
-// A null name removes the entry.
+// A null name removes the entry. A truncated copy has no terminator.
 unsigned int c_havok_physics_entity::copy_name(char *buffer, unsigned int size)
 {
 	return ((c_havok_object_base *)this)->c_havok_object_base::copy_name(buffer, size);

@@ -60,7 +60,7 @@ void c_havok_temporary_capsule::collect_hit(void const *query, s_havok_hit_body_
 	temporary_capsule_as_physics_capsule(this)->c_radius_part::collect_hit(query, body, collector);
 }
 
-/* Slots 10 through 14 provide the vertex layout, storage, support point, batch lookup and first vertex. */
+/* Slots 10 through 14 provide the vertex layout, storage, support point, batch lookup and second endpoint. */
 s_havok_shape_vertex_layout c_havok_temporary_capsule::get_descriptor() const
 {
 	return temporary_capsule_as_physics_capsule(this)->c_physics_capsule_shape::get_descriptor();

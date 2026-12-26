@@ -41,7 +41,7 @@ public:
 	virtual long leaf_kind() = 0;
 };
 
-// Slot 13 resolves a leaf key to a shape using the caller's temporary buffer.
+// Slot 13 returns an existing shape or builds one in the caller's temporary buffer.
 class c_havok_sweep_collection
 {
 public:
@@ -187,6 +187,7 @@ __forceinline void havok_grid_scale_endpoint(__m128 &value, float factor)
 
 // When both children need testing, visit one recursively and continue with the other in this loop.
 // On an axis split, a closer hit can shorten the segment enough to skip the other child.
+// The walk modifies the caller's segment in place.
 // @retail 0x301a60
 void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_sweep_state *walk, char const *cells, s_havok_grid_sweep_segment const *segment)
 {

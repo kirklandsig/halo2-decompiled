@@ -140,7 +140,7 @@ struct s_ai_scene_role
 CHECK_SIZE(s_ai_scene_role, 0x10);
 CHECK_OFFSET(s_ai_scene_role, ai_argument_index, 4);
 
-// During the search only the roles before the current one have been filled.
+// During the search only the roles before the current one count toward the cast.
 struct s_ai_scene_assignment
 {
 	long actor_indices[k_scene_role_limit];
@@ -447,8 +447,8 @@ void __stdcall ai_scene_enumerate_assignments(s_ai_scene *scene, s_ai_scene_assi
 
 extern void *g_ai_scene_started_flags;
 
-// Only the first trigger group gates the scene. Start the highest scoring cast and
-// remember the scene only if its joint script starts.
+// Only the first trigger group gates the scene. Start the highest scoring of the first
+// twelve complete casts and remember the scene only if its joint script starts.
 // @retail 0x291b40
 bool ai_scene_try_start(long name, short command_script_index, long first_ai_index, long second_ai_index, long third_ai_index)
 {
@@ -574,7 +574,7 @@ bool ai_scene_try_start(long name, short command_script_index, long first_ai_ind
 					}
 
 					// The script uses each role's index as its participant index.
-					// A failed push clears that actor's entry, but the joint script can still start.
+					// A failed push clears that actor's entry. The joint script can succeed even if every push fails.
 					bool started = joint_command_script_start(scene_index, command_script_index,
 						assignment->actor_indices, (short)scene->role_count);
 					result = started;

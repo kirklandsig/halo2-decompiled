@@ -23,7 +23,7 @@ void session_search_result_initialize(s_online_match_session_info const *match, 
 }
 
 /* The lookup can return a used slot before the probe finishes.
-   network_squad_browser_rebuild_items also checks reply_received and skips the local address. */
+   network_squad_browser_rebuild_items also checks reply_received and skips the local address when known. */
 // @retail 0xb35e0
 s_session_search_result *session_search_results_get(long index)
 {

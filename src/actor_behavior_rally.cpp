@@ -166,7 +166,7 @@ short __stdcall actor_behavior_priority_high(long actor_index)
 // Once the joint is running, the initiator needs at least one other participant to signal a rally.
 // The count includes the initiator and can fall when a participant leaves.
 // @retail 0x1adce0
-short __stdcall actor_behavior_joint_rally_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_joint_rally_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_joint_behavior_state *state = (s_joint_behavior_state *)slot;
 	short result = g_actor_behavior_result_continue;
@@ -256,7 +256,7 @@ short __stdcall actor_behavior_joint_rally_invite(long actor_index, long joint_i
 // Ends the wait if the threat disappears. When the timer expires it requests a rally and bars the wait for
 // the rest of this decision.
 // @retail 0x1ade70
-short __stdcall actor_behavior_retreat_wait_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_retreat_wait_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_actor_retreat_wait_state *state = (s_actor_retreat_wait_state *)slot->local_variables;
 	short result;
@@ -466,7 +466,7 @@ short __stdcall actor_behavior_infantry_grenade_trigger(long actor_index, s_slot
 						if (throw_chance > random_draw_fraction(&g_random_seeds->deterministic_seed) &&
 							actor->clump_index != NONE)
 						{
-							// Keep tracking the target while preparing the throw.
+							// Track the target again when releasing the grenade.
 							prop_update_path_location(actor->prop_ref_index);
 							actor_plan_grenade_throw(actor_index, &prop_node_state(node)->path_position, actor->prop_ref_index, true);
 						}
@@ -488,7 +488,7 @@ static c_slot_mask_initializer actor_infantry_grenade_initialize_mask(
 	g_actor_behavior_infantry_grenade.mask, g_actor_behavior_infantry_grenade_trigger_mask);
 
 // For a vehicle, scale the chance after converting it to a per-tick probability.
-// Frequent grenades bypass the cooldown and raise the chance to one.
+// Frequent grenades bypass the cooldown and pass the chance test unless the draw is one.
 // @retail 0x1ae440
 short __stdcall actor_behavior_vehicle_grenade_trigger(long actor_index, s_slot *slot)
 {

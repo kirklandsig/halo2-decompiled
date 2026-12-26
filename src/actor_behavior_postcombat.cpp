@@ -83,7 +83,7 @@ inline void actor_request_unit_vocalization(long actor_index, short callout_type
 
 // Count down the approach timeout until arrival, then the wait. Losing the body reference ends either phase.
 // @retail 0x1b3590
-short __stdcall actor_behavior_body_visit_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_body_visit_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_postcombat_slot_state *state = (s_postcombat_slot_state *)slot;
 	short result = g_actor_behavior_result_continue;
@@ -171,9 +171,9 @@ bool __stdcall actor_behavior_enemy_body_start(long actor_index, s_slot *slot)
 
 // Checks the visit timers and restores the enemy body as the current target while the visit continues.
 // @retail 0x1b3820
-short __stdcall actor_behavior_enemy_body_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_enemy_body_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
-	short result = actor_behavior_body_visit_evaluate(actor_index, slot, active);
+	short result = actor_behavior_body_visit_evaluate(actor_index, slot, candidate_slot);
 
 	if (result == g_actor_behavior_result_continue)
 	{
@@ -334,7 +334,7 @@ short __stdcall actor_behavior_postcombat_choose(long actor_index, short level, 
 	return result;
 }
 
-// Skip actors that have already searched for a partner or been chosen by one.
+// Skip actors that have already started regrouping or been chosen by a partner.
 // @retail 0x1b3ea0
 short __stdcall actor_behavior_regroup_priority(long actor_index)
 {
@@ -363,7 +363,7 @@ bool __stdcall actor_behavior_regroup_start(long actor_index, s_slot *slot)
 
 // Ends if the search is complete without a partner or the actor arrives. On arrival it greets its partner.
 // @retail 0x1b3f60
-short __stdcall actor_behavior_regroup_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_regroup_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_regroup_slot *state = (s_regroup_slot *)slot;
 	short result = g_actor_behavior_result_continue;
@@ -401,7 +401,7 @@ bool __stdcall actor_behavior_postcombat_start(long actor_index, s_slot *slot)
 
 // Leave the enemy body phase once the actor is free to regroup.
 // @retail 0x1b4310
-short __stdcall actor_behavior_postcombat_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_postcombat_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_postcombat_slot_state *state = (s_postcombat_slot_state *)slot;
 	short result = g_actor_behavior_result_continue;
@@ -613,7 +613,7 @@ bool __stdcall actor_behavior_regroup_move(long actor_index, s_slot *slot)
 			(s_character_movement_view *)character_movement_settings_get(actor->character_index);
 		actor_update_path_location(actor_index);
 
-		// Search outward once and compare all potential partners against the same path distances.
+		// Search outward on each path update and compare all potential partners against the same path distances.
 		s_path_source source;
 		memset(&source, 0, sizeof(source));
 		source.radius = movement->radius;
@@ -681,6 +681,7 @@ bool __stdcall actor_behavior_regroup_move(long actor_index, s_slot *slot)
 }
 
 // When sight is blocked near the target, try a grenade at the last sighting. Call out only if the plan succeeds.
+// Always returns no behavior, even on success.
 // @retail 0x1b4560
 short __stdcall actor_behavior_grenade_probe_trigger(long actor_index, s_slot *slot)
 {

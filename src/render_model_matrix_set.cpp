@@ -114,6 +114,7 @@ PRIVATE __forceinline void node_matrices_build(long model_index, transform4x3f c
 }
 
 // Fill in any deferred object nodes before building matrices for the selected sections.
+// This can update the supplied node matrices in place.
 // @retail 0x137800
 void render_model_build_matrix_set(long object_index, long model_index, transform4x3f const *nodes, byte const *region_sections,
 	long detail_level, bool skip_node_completion, s_render_model_matrix_set *matrix_set)

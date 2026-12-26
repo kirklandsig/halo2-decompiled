@@ -233,7 +233,7 @@ __forceinline void havok_sweep_move_box(c_havok_axis_sweep *sweep, long *owner, 
 }
 
 // Move boxes in the supplied order. A pair can appear in both lists as the endpoints move.
-// The broad-phase dispatcher skips pairs present in both.
+// The broad-phase dispatcher skips matching pairs after the caller prepares both lists.
 // @retail 0x2e0350
 void c_havok_axis_sweep::havok_sweep_move_boxes(long *const *owners, s_havok_sweep_bounds const *bounds, long count, s_havok_sweep_pair_array *added, s_havok_sweep_pair_array *removed)
 {

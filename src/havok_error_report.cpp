@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
 // Havok sends plain error messages to the error handler installed by the game.
+// Messages are truncated to 511 bytes.
 #include "havok_text_stream.h"
 #include "havok_error_report.h"
 

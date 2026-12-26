@@ -1,5 +1,5 @@
 // @flags /O2 /Gr /arch:SSE
-// After the delay in actor_behavior_release_creature.cpp, try to release a creature and mark the actor to die.
+// After the delay in actor_behavior_release_creature.cpp, try to release a creature and mark the unit or swarm to die.
 
 #include "string_handles.h"
 #include "base_definitions.h"
@@ -62,12 +62,13 @@ struct s_creature_release_flags
 // When the delay ends, tries to spawn the creature named by the unit's tag at the marker or, if missing,
 // at the actor's head. Swarm creatures use the nearest swarm less than 5 units away. Without a selected
 // swarm the game tries to create an actor in the same squad.
+// Even on failure, request the original unit's or swarm's death.
 // @retail 0x256bd0
-short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_assault_and_release_continue;
-	// The start callback stores the countdown first in the slot.
+	// The start callback stores the countdown first in the slot's local variables.
 	short *release_ticks = (short *)slot->local_variables;
 	--*release_ticks;
 	if (*release_ticks <= 0)

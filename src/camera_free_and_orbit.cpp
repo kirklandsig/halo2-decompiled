@@ -47,7 +47,7 @@ PRIVATE __forceinline void camera_director_get_forward(s_camera_director_state c
 #define k_free_maximum_pitch 1.56765485f
 #define k_free_blend_seconds 0.3f
 
-// Orbits the player's viewpoint. While the look input is active, the player's own controls are blocked:
+// Orbits the player's eye or, for some driving seats, the vehicle's center of mass. Active look input blocks controls:
 // player_control_build_action drops all input but the confirm button.
 // @retail 0x23d790
 void __stdcall camera_orbit_on_update(void *state, void *input, void *output)
@@ -223,8 +223,8 @@ void __stdcall camera_free_on_update(void *state, void *input, void *output)
 	camera_command_make_valid(command);
 }
 
-/* Attaches the free camera to an object, or detaches it with NONE. The camera's present position is stored in
-   the space of the object, so the view stays where it is. */
+/* Attaches the free camera to an object, or detaches it with NONE. Stores user zero's camera position in
+   the object's space. Before that camera is set up, only the object index changes. */
 // @retail 0x23d030
 void camera_free_set_reference_object(long object_index)
 {

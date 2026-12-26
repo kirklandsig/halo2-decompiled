@@ -26,9 +26,9 @@
 #define BIPED_INTERACTION_HEADER_GET(index) (&((s_object_header_datum *)g_object_headers->data)[(index) & k_object_pool_index_mask])
 #define BIPED_INTERACTION_OBJECT_GET(index) ((s_unit_record *)BIPED_INTERACTION_HEADER_GET(index)->object)
 
-// During the first 0.2 seconds of entry, boarding or exit, each call applies one tick of
-// the rider's weight at its world position. Only vehicles with a parent receive the push.
-// Boarding uses the entry scale.
+// For 0.2 seconds on entry, boarding or exit, apply the rider's weight at its position each tick.
+// Only attached vehicles receive the push. Boarding uses the entry scale.
+// The body search can hang if the seat node and its parent both lack bodies.
 // @retail 0xe5300
 void biped_apply_vehicle_seat_impulse(long biped_index, long impulse_type)
 {
@@ -114,6 +114,7 @@ PRIVATE inline s_unit_record *trading_unit_get(long object_index)
 // The caller has ruled out hostile units. The two heads must be less than one world unit apart.
 // The player must stand in front of the other unit and aim within about 37 degrees of its head.
 // Each unit must be able to replace its primary weapon with the other's.
+// Even a failed trade check can request weapon animations.
 // @retail 0xe5470
 bool __stdcall player_can_trade_weapons(long player_index, long unit_index)
 {

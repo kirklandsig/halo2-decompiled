@@ -144,7 +144,7 @@ void new_hud_prepare_widget_text(s_text_widget const *widget, s_hud_player_statu
 }
 
 // Requests the characters of a text widget and reports whether all are ready. It asks for them in the font
-// that is set at the time, not in the one selected for the widget.
+// that is set at the time, not in the one selected for the widget. An unavailable font gives true.
 // @retail 0x22a9bc
 bool new_hud_text_is_ready(s_text_widget const *widget, long unused_user_index,
 	s_hud_player_status const *state, color4f const *widget_inputs)

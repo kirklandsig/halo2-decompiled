@@ -172,7 +172,7 @@ bool __stdcall message_synchronous_actions_decode(s_bitstream *stream, long size
 	return false;
 }
 
-// Require matching controller masks. Copy the eight fields checked by player_action_copy_if_close
+// Require matching local user masks. Copy the eight fields checked by player_action_copy_if_close
 // up to the first mismatching action. The sequence, acknowledgement and sync flag are ignored.
 // @retail 0xb2920
 bool __stdcall message_synchronous_actions_compare(long size, s_synchronous_actions_message *source,

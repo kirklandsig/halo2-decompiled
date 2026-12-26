@@ -142,7 +142,8 @@ enum
 	_text_lobby_level_too_low = 0x1a000207
 };
 
-// Gets the map that the party plays next, if one is selected. A multiplayer map has no campaign ID (NONE).
+// Gets the active session's selected map. A multiplayer map has no campaign ID (NONE).
+// On failure both IDs stay untouched.
 // @retail 0x19a84e
 bool session_lobby_get_map(long *campaign_id, long *map_id)
 {
@@ -150,13 +151,13 @@ bool session_lobby_get_map(long *campaign_id, long *map_id)
 	return network_session_interface_get_map_selection(campaign_id, map_id, &scenario_path);
 }
 
-// The variant table has no games in slots 5 and 6.
+// The game engine table has no games in slots 5 and 6.
 #define IS_KNOWN_ENGINE(engine_type) \
 	((engine_type) > _match_engine_inactive && ((engine_type) <= _match_engine_king_of_the_hill || \
 	(engine_type) > _match_engine_juggernaut - 1 && (engine_type) <= _match_engine_assault))
 
-// An e_lobby_mode, or NONE if the lobby cannot identify one. Without matchmaking, a selected campaign level
-// means a campaign, and a known kind of variant a custom game.
+// An e_lobby_mode, or NONE if the lobby cannot identify one. When the party sets up its own game,
+// a selected campaign level means a campaign, and otherwise a known kind of variant means a custom game.
 // @retail 0x19989d
 long session_lobby_get_mode(void)
 {
@@ -346,6 +347,7 @@ long session_party_machine_count(void)
 }
 
 // This counts unused slots out of all 16, even if the game sets a lower player limit.
+// Without a roster all 16 count as free.
 // @retail 0x199fd6
 long session_party_free_slots(void)
 {
@@ -370,7 +372,7 @@ bool session_party_can_add_player(void)
 	return false;
 }
 
-// An e_lobby_privacy. Unknown settings appear as closed.
+// An e_lobby_privacy. Unknown settings appear as closed. Without a live party the lobby appears open.
 // @retail 0x19a161
 long session_lobby_get_privacy(void)
 {
@@ -444,7 +446,8 @@ long session_lobby_get_menu_state(void)
 	return result;
 }
 
-// The host adds a second whenever the timer reaches zero before all machines have the map ready.
+// For the party's own game the host adds a second whenever the timer reaches zero
+// before all machines have the map ready.
 // @retail 0x19a8ef
 bool session_countdown_is_waiting(void)
 {
@@ -1091,6 +1094,7 @@ bool session_search_menu_has_result(long index)
 }
 
 // The browser ignores a description with an impossible number of players.
+// An online result can appear before the host replies.
 // @retail 0x199bbf
 byte *session_search_menu_get_description(long index)
 {
@@ -1139,7 +1143,8 @@ bool session_lobby_set_names(const word *machine_name, const word *session_name)
 	return result;
 }
 
-/* All local session users join the selected squad together. The status screen tracks the attempt. */
+/* All local session users join the selected squad together. The status screen tracks the attempt.
+   The attempt ends an active online round without statistics. */
 // @retail 0x199c47
 void session_search_menu_join(long index)
 {
@@ -1160,8 +1165,8 @@ void session_search_menu_join(long index)
 	session_join_status_screen_open();
 }
 
-// An invitation lets local users join a friend's private session.
-// If nobody is signed in, only the requesting controller gets the failure dialog.
+// An invitation lets local users join a friend's private session. Joining ends an online round without statistics.
+// If nobody is signed in, only the requesting controller can answer the shared failure dialog.
 // @retail 0x199c94
 void session_lobby_join_target(const void *friend_record, long controller, bool is_invited)
 {
@@ -1230,8 +1235,8 @@ long session_matchmaking_get_stage(void)
 	return result;
 }
 
-// Tells how many players have gathered, in the two stages that wait for players. The arguments are the
-// addresses of the counts.
+// Tells how many players have gathered while the match gathers or registers players.
+// Without a playlist, requesting the maximum also writes the minimum. Supply both addresses then.
 // @retail 0x199dc9
 bool session_matchmaking_get_counts(long player_count_out, long maximum_players_out, long minimum_players_out)
 {
@@ -1303,7 +1308,7 @@ void __stdcall session_join_get_progress(long *string_handle, real *progress)
 	*progress = 0.0f;
 }
 
-// The saved playlist changes only when the session accepts the selection.
+// The lobby leader saves the playlist when the request succeeds, without waiting for the host.
 // @retail 0x19a0af
 void session_lobby_set_hopper(long hopper_index)
 {
@@ -1430,8 +1435,8 @@ void session_lobby_on_state_change(long focused_menu, long session_menu, long sc
 				break;
 			}
 		}
-		// Fall through to the default return path unless this is the results screen.
-		// An unhandled lobby screen takes the same return path as the results screen.
+		// An unhandled lobby screen falls through to the default return path.
+		// The results screen has its own return path for each lobby mode.
 		case _session_menu_results:
 			if (*screen_id_reference == _screen_match_results)
 			{
@@ -1753,7 +1758,7 @@ void session_lobby_sync_menu(long screen_id, long focused_menu, long session_men
 	}
 }
 
-// Both the screen transition and the return path use the screen that had focus at the start of the frame.
+// Both the screen transition and the return path use the screen that has focus after the windows update.
 // @retail 0x199b08
 void session_lobby_update_screen(void)
 {
@@ -1765,8 +1770,8 @@ void session_lobby_update_screen(void)
 	session_lobby_on_state_change(focused_menu, session_menu, screen_id);
 }
 
-/* Choosing a variant clears the campaign difficulty and saves the variant name.
-   A null pointer clears the variant. A variant with no game type skips validation. */
+/* The lobby leader's choice stops the countdown, clears the campaign difficulty and saves the variant name.
+   A null pointer clears the variant. A variant with no game type skips validation and clears the rules. */
 // @retail 0x19a728 standard
 bool __stdcall session_lobby_set_variant(s_game_variant *variant)
 {
@@ -1784,7 +1789,8 @@ bool __stdcall session_lobby_set_variant(s_game_variant *variant)
 	return result;
 }
 
-// Choosing a campaign difficulty clears the variant. Passing NONE leaves the variant in place.
+// The lobby leader's choice of difficulty stops the countdown and clears the variant.
+// Passing NONE leaves the variant in place.
 // @retail 0x19a76d
 bool session_lobby_set_difficulty(short difficulty)
 {
@@ -1797,7 +1803,7 @@ bool session_lobby_set_difficulty(short difficulty)
 	return result;
 }
 
-/* The lobby restores the last map and variant independently. If either is unavailable,
+/* The lobby leader restores the last map and variant independently. If either is unavailable,
    the first multiplayer map or the default rules take its place. */
 // @retail 0x19a864
 void session_lobby_restore_custom_game(void)
@@ -1874,7 +1880,7 @@ long session_join_get_result(void)
 	}
 }
 
-// The screen supplies its own messages for statuses that depend on the party or game. Return zero for those.
+// Return zero for messages the screen supplies itself and for a playlist refusal over a missing account.
 // @retail 0x19a50f
 long session_lobby_status_string(long status)
 {
@@ -1952,8 +1958,8 @@ long session_lobby_status_string(long status)
 long session_lobby_hopper_status(long eligibility);
 
 /* What keeps the party from starting, an e_lobby_status. Matchmaking checks whether the playlist admits the party.
-   Other games check that all machines have the map, and the number of players or teams. If asked for, progress
-   gives how much of the map the slowest machine has loaded, from 0 to 1. */
+   Other games check reported map status and the number of players or teams. If asked for, progress
+   gives the slowest reported copy from 0 to 1. Machines without a map status do not count. */
 // @retail 0x19a2ce
 long session_lobby_get_status(real *progress)
 {
@@ -2196,7 +2202,7 @@ done:
 	return result;
 }
 
-// The clock reads zero both when the countdown ends and when it is inactive.
+// The clock reads zero when the countdown ends or the lobby no longer shows it.
 // @retail 0x19a8d0
 long session_lobby_countdown_seconds(void)
 {
@@ -2213,7 +2219,7 @@ long session_lobby_countdown_seconds(void)
 	return result;
 }
 
-// An active countdown counts as starting, as do the start and play states of a party game.
+// A countdown shown in the lobby counts as starting, as do the start and play states of a party game.
 // @retail 0x19a902
 bool session_lobby_is_starting(void)
 {
@@ -2290,7 +2296,7 @@ bool session_leader_set_editing(byte leader_edits)
 	return result;
 }
 
-// Any value but open and invite-only closes the party to new join requests.
+// Only the party leader can change privacy. Any value but open and invite-only closes the party to new join requests.
 // @retail 0x19a148
 bool session_lobby_set_privacy(long privacy)
 {
@@ -2321,7 +2327,7 @@ bool session_party_request_game_end(void)
 	return result;
 }
 
-// Changing the map stops the countdown. The lobby saves the map ID only if the session accepts its path.
+// Changing the map stops the countdown. The lobby leader saves the map ID without waiting for the host.
 // @retail 0x19a6f2
 bool session_lobby_set_map(long campaign_id, long map_id)
 {
@@ -2414,7 +2420,7 @@ long session_party_find_xuid(XUID const *xuid)
 	return result;
 }
 
-// Cancel a pending join if this machine leads it, then forget the saved roster and presence.
+// Request cancellation of a pending join if this machine leads the party or has none, then clear the roster and presence.
 // @retail 0x19987f
 void session_lobby_reset_tracking(void)
 {
@@ -2469,7 +2475,7 @@ void session_lobby_select_campaign(void)
 }
 
 // The first signed-in player names both the machine and the session.
-// Campaign and custom games also restore their map and settings.
+// The leader selects the campaign map at normal difficulty or restores the custom game.
 // @retail 0x199a03
 void session_lobby_initialize_game(long mode)
 {

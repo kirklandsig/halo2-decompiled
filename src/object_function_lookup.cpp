@@ -12,6 +12,7 @@
 #include "object_interpolated_values.h"
 #include "object_function_evaluate.h"
 
+// Requires a live object index, even for constants.
 // Gets the value of an object's named function and returns whether it is on. A value that a script blends
 // comes first, then the constants 1 and 0, the values of the object's types and the functions of its
 // definition. An object that its parent's model variant created asks the parent for a name it does not have.

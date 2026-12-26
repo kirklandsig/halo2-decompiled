@@ -38,7 +38,7 @@ enum
 #define k_decibels_per_decade 20.0f
 #define k_decades_per_decibel 0.05f
 #define k_natural_log_of_ten 2.3025851f
-#define k_farthest_ambient_loop 20.0f	/* world units, for a loop without a range */
+#define k_farthest_ambient_loop 20.0f	/* world units, used only if the sound definition is missing */
 
 extern real g_weather_fade_current;
 
@@ -245,7 +245,7 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real scale)
 }
 
 // Fades the nearest two distinct ambient loops toward distance-based gains and fades the rest out.
-// Switches the listener's detail loop and applies any override. elapsed is in seconds.
+// Switches the listener's detail loop. An override with its own loop leaves target fields unset. elapsed is in seconds.
 // @retail 0x18ae80
 void __stdcall sound_ambience_update_loops(s_loop_path_bsp *bsp, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
@@ -476,7 +476,7 @@ void __stdcall sound_ambience_update_loops(s_loop_path_bsp *bsp, long listener, 
 		}
 	}
 
-	// Each listener has one detail loop at most, that of the background sound the listener is inside of.
+	// Each listener has one detail loop slot, for the first chosen sound when the first path is local.
 	long detail = NONE;
 	if (primary_sound != NONE)
 		detail = bsp->sounds[primary_sound].detail_tag;
@@ -513,7 +513,7 @@ PRIVATE inline long sound_first_listener()
 	return first;
 }
 
-/* The sounds of an environment tag that play when it becomes or stops being the listener's current one. */
+/* The entry and exit sounds of an environment tag. Only the exit sound can play here. */
 struct s_sound_environment_cues
 {
 	byte unknown00[0x54];

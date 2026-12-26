@@ -538,7 +538,7 @@ bool __stdcall machine_tick(long machine_index)
 			{
 				if (machine->position_group_index != NONE)
 					device_group_request_value(machine->position_group_index, 1.0f);
-				// The close timer below counts this tick too. Start three ticks below zero.
+				// If the close timer runs below, it counts this tick too. Start three ticks below zero.
 				machine->door_open_ticks = MACHINE_DOOR_OPEN_TICKS_DELAY;
 			}
 		}

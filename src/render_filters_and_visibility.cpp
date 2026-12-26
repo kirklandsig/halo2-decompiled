@@ -193,8 +193,8 @@ void shader_state_load_bitmaps(s_render_reset_state *state, word const *range)
 	}
 }
 
-// Sets the stencil states of a mode and remembers the mode. The first modes write a value where something is
-// drawn, the others draw only where some bits have a value.
+// Sets the stencil states of a mode and remembers the mode. Modes 1 and 2 write a value where something is
+// drawn, modes 3 through 6 test for bits set or clear.
 // @retail 0x15370
 void render_state_set_stencil_mode(short mode)
 {
@@ -311,9 +311,9 @@ void bloom_overrides_allocate(void)
 	state->unused_script_flag = false;
 }
 
-// Marks all visibility slots as not asked for in the new frame. A slot that nobody asks for again is released
-// by visibility_slots_read_results. The unused frame modes may draw the same frame once more and read no
-// results.
+// Marks all visibility slots as not asked for in the new frame. visibility_slots_read_results releases
+// unrequested slots for the player whose results it reads. The unused frame modes may draw the same frame
+// once more and read no results.
 // @retail 0x206a0
 void visibility_slots_begin_frame(void)
 {
@@ -377,7 +377,7 @@ void visibility_slots_begin_view(long player)
 }
 
 // Reads the player's test set from two frames ago. The target is 256 times the visible pixel count
-// divided by the whole shape's pixel count, capped at 255. Water uses it directly. Flares move
+// divided by the slot's latest pixel total (at most 65535), capped at 255. Water uses it directly. Flares move
 // halfway down or 1/8 up toward it. Tag flags can increase these steps to 15/16 down or 1/2 up.
 // @retail 0x20770
 void visibility_slots_read_results(void)
@@ -610,7 +610,7 @@ void blur_shader_set(real brightness_weight, real alpha_boost)
 {
 	dword count;
 	dword outputs;
-	dword half = 0xc00;
+	dword unscaled_output = 0xc00;
 
 	memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
 	g_render_pixel_shader_definition.PSTextureModes = 0x8421;
@@ -642,7 +642,7 @@ void blur_shader_set(real brightness_weight, real alpha_boost)
 			shl v, 24
 		}
 		g_render_pixel_shader_definition.PSConstant1[2] = v;
-		outputs = blur_shader_set_alpha_stages(0x1c121d12, half);
+		outputs = blur_shader_set_alpha_stages(0x1c121d12, unscaled_output);
 	}
 	else
 		outputs = blur_shader_set_alpha_stages(0x1c201d20, 0x30c00);
@@ -665,7 +665,7 @@ void blur_shader_set(real brightness_weight, real alpha_boost)
 		g_render_pixel_shader_definition.PSRGBInputs[1] = 0xcc012020;
 		g_render_pixel_shader_definition.PSRGBOutputs[1] = outputs;
 		g_render_pixel_shader_definition.PSRGBInputs[2] = 0xc082c09;
-		g_render_pixel_shader_definition.PSRGBOutputs[2] = half;
+		g_render_pixel_shader_definition.PSRGBOutputs[2] = unscaled_output;
 		g_render_pixel_shader_definition.PSRGBInputs[3] = 0xa200b40;
 		g_render_pixel_shader_definition.PSRGBOutputs[3] = 0x20d00;
 		g_render_pixel_shader_definition.PSRGBInputs[4] = 0xcd012020;
@@ -799,7 +799,7 @@ PRIVATE __forceinline void copy_light_sample(s_structure_light_sample const *sam
 }
 
 /* Blends the nearest light sample with the nearest on the opposite side of the point, using the
-   point's projection onto their line. Each color has order * order coefficients for order bands.
+   point's projection onto their line. Each color gets order * order coefficients, except that animated lighting copies nine.
    Animated lighting and the fallback for missing samples leave direction unchanged. */
 // @retail 0x22cf0
 void __stdcall light_samples_evaluate_at_point(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
@@ -1192,7 +1192,7 @@ bool __stdcall luminance_filter_set_states(void *context)
 typedef long (__stdcall *visibility_draw_callback)(s_visibility_slot *slot, byte *data);
 
 // Calls draw for the player's selected slot kinds, using all slots if indices is null. With query set,
-// the device counts visible pixels and draw returns the whole shape's pixel count. The three test sets
+// the device counts visible pixels and draw returns the pixel count for full visibility. The three test sets
 // rotate by frame. A pending result in the set being reused skips that slot.
 // @retail 0x20bb0
 void __stdcall visibility_slots_draw(long player, dword mask, long const *indices, long count, bool query, visibility_draw_callback draw)
@@ -1257,7 +1257,8 @@ void __stdcall visibility_slots_draw(long player, dword mask, long const *indice
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
-// Save the water plane's address for a new test. Without a slot the water is hidden.
+// Save the water plane's address for a new test. The test clears stencil at visible pixels.
+// Without a slot the water is hidden.
 // With a slot, keep drawing until the set read this frame has a test bit and the valid slot's
 // stored visible fraction is zero.
 // @retail 0x3c270
@@ -1624,7 +1625,8 @@ void __stdcall render_filter_bloom(real passes, real brightness_threshold, real 
 	second_factor = PIN(second_factor, 0.0f, 1.0f);
 	if (strength > 0.0f || first_factor > 0.0f)
 	{
-		// Shrink the view to 160 by 120: the mean of four samples less the threshold, with the glow mask as alpha.
+		// Shrink the view to 160 by 120: the mean of four samples less the threshold, with the glow mask
+		// as alpha if drawn.
 		configure_filter_textures(g_render_main_target_index);
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
 		g_render_pixel_shader_definition.PSTextureModes = 0x8421;
@@ -1656,7 +1658,7 @@ void __stdcall render_filter_bloom(real passes, real brightness_threshold, real 
 		pixel_shader_apply(&g_render_pixel_shader_definition);
 		screen_quad_draw_textures(_render_target_quarter_size_first, _blend_mode_off, k_color_write_all, false, false, 1.0f, 0.5f, 1.0f, 4, false, false);
 		long filtered = render_filter_blur(_render_target_quarter_size_first, passes, 1.0f, falloff, _render_target_quarter_size_second, NONE, NONE, 1, 0, scale, second_factor);
-		// Add the blurred picture to the view.
+		// Add the blurred picture to the view or replace the view with it.
 		texture_stage_bind_render_target(0, (short)filtered);
 		texture_stage_set_sampling_mode(0, _texture_sampling_clamp_one_level);
 #pragma inline_depth(0)

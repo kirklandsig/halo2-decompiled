@@ -63,7 +63,8 @@ void saved_game_storage_update(void)
 }
 
 /* Keeps sound running while waiting for a queued write. Only a completed, unsuccessful task
-   updates last_error. A failure to queue the write leaves the previous error in place. */
+   updates last_error. A failure to queue the write leaves the previous error in place.
+   A rename deletes the old save before writing the new data. */
 // @retail 0x216240
 bool saved_game_file_write_synchronous(long file_index, void *buffer, long size, wchar_t *display_name)
 {
@@ -87,6 +88,7 @@ bool saved_game_file_write_synchronous(long file_index, void *buffer, long size,
 }
 
 // @retail 0x216440
+// An existing file also counts as success.
 bool __stdcall saved_game_storage_ensure_directory(char const *path)
 {
 	bool result = true;

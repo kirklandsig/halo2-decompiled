@@ -113,7 +113,7 @@ bool s_havok_component::havok_component_adjust_body_height(long rigid_body_index
 	real step_height, long step_count, long *settled_steps)
 {
 	bool is_adjusted = false;
-	// Floating point exceptions are masked during the tests.
+	// Floating point exceptions stay masked after the tests. The status flags are cleared.
 	_control87(k_fpu_default_control, k_fpu_exception_mask);
 	_mm_setcsr(_mm_getcsr() | k_sse_exception_mask);
 	hkTransform pose;

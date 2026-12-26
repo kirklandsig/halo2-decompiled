@@ -85,7 +85,8 @@ struct s_havok_sweep_builder
 	c_extent_shape *havok_shape_build_swept_tree(c_extent_shape *shape, void *owner_body, real width_fraction);
 };
 
-// Rebuilds lists with swept children, preserving transforms and reusing bounding volumes.
+// Rebuilds lists with swept children, preserving transforms but dropping child filters.
+// Returns a bounding volume unchanged without taking a reference.
 // The threshold speed covers half the upper width limit scaled by width_fraction, plus the
 // contact margin, in one tick.
 // @retail 0x1d7400
@@ -193,8 +194,9 @@ struct s_havok_sweep_body_view
 	c_havok_body_motion_state *movement_state;
 };
 
-// Gives a body a swept shape and marks its component as swept, if swept collision is on. Keyframed and
-// fixed bodies keep their shape. The sweep builder that callers pass is the component itself.
+// Marks the component as swept and wraps the body's shape unless it is a bounding volume.
+// Swept collision must be on. Keyframed and fixed bodies are skipped.
+// The sweep builder that callers pass is the component itself.
 // @retail 0x1d7300
 s_havok_sweep_body_view *havok_component_enable_body_sweep(s_havok_sweep_body_view *body, s_havok_sweep_builder *component, real width_fraction)
 {

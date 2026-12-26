@@ -19,7 +19,7 @@ struct s_havok_box_feature_pair
 	unsigned short second;
 };
 
-// The key of a contact: the pair of box features that touch, and the contact's id (field_4).
+// The pair of box features that touch forms the key. The contact's id (field_4) is stored alongside it.
 struct s_havok_box_feature_entry
 {
 	unsigned short first;

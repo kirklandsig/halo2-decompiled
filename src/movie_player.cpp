@@ -210,7 +210,8 @@ void bink_playback_end(void)
 	}
 }
 
-// Shutdown also clears the initialization flag, so the player must be set up again before use.
+// Shutdown also requests the main menu if flagged and clears the initialization flag.
+// The player must be set up again before use.
 // @retail 0x155ed0
 void bink_playback_shutdown(void)
 {
@@ -227,7 +228,8 @@ void bink_playback_shutdown(void)
 }
 
 /* bink_create_frame_texture requests 128-byte alignment. The texture and its padding
-   come from the top of the block, reducing the space available to the decoder. */
+   come from the top of the block, reducing the space available to the decoder.
+   The caller must make sure they fit. */
 // @retail 0x156620
 void *__stdcall bink_texture_allocate(long size, long alignment)
 {

@@ -15,7 +15,7 @@
 #include "player_datum.h"
 #include "local_cameras.h"
 
-// In first-person and follow views, sounds from the local unit or any object attached
+// In first-person and follow views, world sounds from the local unit or any object attached
 // above or below it lose spatial positioning. The optional output identifies the first matching player.
 // @retail 0x18d4f0
 void sound_adjust_local_player_spatialization(long object_index, char *spatialization, long *local_player_index)

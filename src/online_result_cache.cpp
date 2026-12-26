@@ -87,8 +87,8 @@ void online_result_cache_update(void)
 		online_result_query_finish(task);
 }
 
-// Gets the address to reach a server of the list at. Only one server is registered at a time, so another
-// index replaces the last one.
+// Gets the address to reach a server of the list at. Trying another index drops the previous registration
+// even if the new registration fails.
 // @retail 0xb3770
 bool online_result_get_address(long server_index, IN_ADDR *address)
 {

@@ -32,7 +32,7 @@ PRIVATE __forceinline real vector3d_dot_product_components(real left, real direc
 }
 
 // Moving an attached object detaches it first. Even a change of facing alone resets the object's
-// velocities and refreshes its physics.
+// velocities, refreshes its physics and can unhide it after a BSP switch.
 // @retail 0x29ffb0
 void __stdcall hs_object_apply_cutscene_flag(long object_index, short cutscene_flag_index, bool move, bool turn)
 {
@@ -121,7 +121,7 @@ void __stdcall hs_object_apply_cutscene_flag(long object_index, short cutscene_f
 			}
 		}
 
-		// Apply any position or axes still requested.
+		// Apply any position or axes still requested. A rejected position can mark the object for deletion.
 		object_set_position_and_axes(object_index, move ? &flag->position : NULL,
 			turn ? &flag_forward : NULL, turn ? &flag_up : NULL, NULL, false);
 	}

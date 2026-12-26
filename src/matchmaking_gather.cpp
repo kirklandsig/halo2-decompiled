@@ -32,7 +32,8 @@ static inline long network_session_time_since(long time)
 
 /* The host of a new match waits until its roster is complete, every machine has the map and all have
    registered for the online round. Then it assigns the teams and the match can start. A timeout or
-   failed team assignment sends the party back to the choice between hosting and searching. */
+   failed team assignment sends the party back to the choice between hosting and searching.
+   True asks the manager for another update, even on failure. */
 // @retail 0x71730
 bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 {

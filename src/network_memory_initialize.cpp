@@ -138,7 +138,7 @@ public:
 	}
 };
 
-// The simulation binds the entity table and event dispatcher to a world only when play starts.
+// The simulation binds the entity table and event dispatcher to a distributed world during map initialization.
 class c_entity_table_storage : public c_simulation_entity_database
 {
 public:

@@ -7,7 +7,7 @@
 
 // The collectors use the original direction to put hits back in the caller's frame.
 // They restore the body order and reverse the normals. The optional second collector
-// receives contacts at the starting position.
+// shifts starting contacts by the original displacement times their signed separation.
 // @retail 0x2f9f20
 void c_havok_tree_linear_cast::havok_reversed_convex_welder_cast(
 	void const *wrapper_body, void const *convex_body, void const *input, void *collector, void *start_collector)

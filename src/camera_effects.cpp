@@ -47,14 +47,14 @@ enum
 	/* g_scenario->flags: a campaign map starts out of white and not out of black */
 	k_scenario_starts_white_flag = 0x80,
 
-	/* s_damage_definition::hit_rules: only the lower indicator shows, wherever the damage came from */
+	/* s_damage_definition::hit_rules: the hit lights only the lower indicator, wherever the damage came from */
 	k_damage_shows_from_below_flag = 0x100,
 
 	/* s_camera_effects_globals::flags */
 	k_camera_shake_active_flag = 1 << 0,
 	k_camera_shake_fading_out_flag = 1 << 1,
 
-	/* A new flash shows even with zero ticks left. A new kick or shake starts at full strength. */
+	/* A new flash can show even with zero ticks left. A new kick or shake starts at full strength. */
 	k_camera_new_flash_flag = 1 << 0,
 	k_camera_new_kick_flag = 1 << 1,
 	k_camera_new_shake_flag = 1 << 2
@@ -268,6 +268,7 @@ void camera_effects_request_shake(s_camera_shake_settings *settings, s_player_ca
 
 // Warns a player who blocks a teleporter, before the damage that follows after three seconds: a white flash,
 // a shake and rumble that grow with scale, the part of that time that has passed. It is called each tick.
+// The steady rumble lasts until cleared separately.
 // @retail 0x153bd0
 void camera_effects_warn_of_damage(long local_index, real scale)
 {

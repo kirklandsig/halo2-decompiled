@@ -47,6 +47,7 @@ void interface_dispose_from_old_map(void)
 }
 
 // The asset kind selects a tag reference within the first entry of the interface block.
+// The entry and slot must exist.
 // @retail 0x13e615
 long interface_globals_tag_at(short asset_kind)
 {

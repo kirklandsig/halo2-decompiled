@@ -27,8 +27,9 @@ dword zlib_block_get_unpacked_size(void *block, dword size)
 	return result;
 }
 
-/* Packs source into destination, which has room for capacity bytes. compressed_size gets the packed size with
-   the four bytes of the header. Fails without memory for the packing or if the result does not fit. */
+/* Packs source into destination, which has room for capacity bytes. On success compressed_size includes
+   the four bytes of the header. Fails if the pool is unavailable or the result does not fit.
+   A failed packing attempt leaves the header in place and compressed_size set to the remaining capacity. */
 // @retail 0x1995a0
 bool zlib_block_compress(byte const *source, dword source_size, byte *destination, long *compressed_size,
 	dword capacity, long level)

@@ -137,7 +137,7 @@ static inline void sound_driver_channel_halt(s_sound_stream *stream)
 	sound_driver_channel_flush(stream);
 }
 
-// Encodes equalizer boosts from 0 to 0x7fff and cuts from 0xc000 to 0xdfff.
+// Encodes equalizer boosts from 0 to 0x7fff and nonzero cuts from 0xc001 to 0xdfff.
 // A cut small enough to truncate to zero gives the same coefficient as zero decibels.
 // @retail 0x21e330
 long sound_filter_eq_gain_coefficient(real decibels)
@@ -341,6 +341,7 @@ real sound_driver_channel_playback_rate(long channel_index, long sample_rate_ind
 }
 
 // Tells the game which channels and voices it can give to a sound.
+// Ignore spare bits set beyond the standard voice count.
 // @retail 0x21f360
 void __stdcall sound_driver_get_channel_usage(s_sound_driver_channel_usage *usage)
 {
@@ -688,7 +689,7 @@ void sound_driver_apply_channel_effects(long channel_index, s_sound_channel_para
 		seed = parameters->seed;
 		channel_type = stream->channel_type;
 
-		// Reuse the filter until interpolation changes enough to affect its coefficients.
+		// Reuse the filter if interpolation has barely changed since the previous update.
 		s_sound_filter_parameters const *filter = parameters->filter;
 		if (filter)
 		{
@@ -1017,7 +1018,7 @@ void sound_driver_end_frame(void)
 		}
 	}
 
-	// Restore speaker effects that no sound used this frame.
+	// Restore speaker effects used last frame but unused this frame.
 	sound_effects_restore_unused();
 }
 

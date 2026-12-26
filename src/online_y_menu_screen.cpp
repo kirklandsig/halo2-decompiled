@@ -188,7 +188,7 @@ void c_y_menu_tab_screen::update_tree()
 	}
 }
 
-/* The tabs only lay out their children. The original has this one function for all three. */
+/* The tabs initialize themselves and their children. The original has this one function for all three. */
 // @retail 0x2312b4
 void c_y_menu_friends_screen::load(void *parameters)
 {
@@ -256,7 +256,7 @@ c_y_menu_clan_screen::c_y_menu_clan_screen(long channel, long window_slot, word 
 	shows_clan_rank = true;
 }
 
-/* X opens the clan options when the user has a clan, and else only plays a sound. B, Y and back close the
+/* X opens the clan options when the user's clan is cached, and else only plays a sound. B, Y and back close the
    menu. */
 // @retail 0x2318d1
 bool c_y_menu_clan_screen::handle_event(s_widget_event *event)
@@ -272,9 +272,9 @@ bool c_y_menu_clan_screen::handle_event(s_widget_event *event)
 			return true;
 		case _gamepad_button_x:
 		{
-			s_local_clan_info request;
+			s_local_clan_info clan_info;
 
-			if (local_clan_get(&request))
+			if (local_clan_get(&clan_info))
 			{
 				s_screen_parameters parameters;
 				c_clan_options_screen *screen;
@@ -398,8 +398,7 @@ void c_online_y_menu_screen::before_load()
 	tab->before_load();
 }
 
-/* Deletes the plain messages from players who are neither friends nor members of the user's
-   clan. */
+/* Deletes the plain messages from players on neither the friends list nor the clan members list. */
 // @retail 0x231ca0
 void online_y_menu_delete_strangers_messages(s_online_message_entry *messages, long count,
 	c_online_y_menu_screen *screen)
@@ -419,7 +418,7 @@ void online_y_menu_delete_strangers_messages(s_online_message_entry *messages, l
 }
 
 /* Refreshes the lists and messages. The icon of the tab bar shows which tab is open. Once both lists are ready, the
-   menu makes one pass to delete plain messages from strangers. A user without a clan needs only the friends list. */
+   menu makes one pass to delete plain messages from strangers. Without a cached clan, only the friends list need be ready. */
 // @retail 0x231cea
 void c_online_y_menu_screen::update_tree()
 {
@@ -465,7 +464,7 @@ done:
 }
 
 /* Uses the first controller in the user flags, defaulting to controller 0. Sets up all three tabs
-   for that user, reads their messages and gives the friends list initial focus. */
+   for that user, reads their messages, clears the new message indicator and gives the friends list initial focus. */
 // @retail 0x231ae9
 void c_online_y_menu_screen::load(void *parameters)
 {

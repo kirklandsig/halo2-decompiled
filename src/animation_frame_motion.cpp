@@ -242,7 +242,7 @@ void sound_permutation_history_dispose(void)
 	g_sound_permutation_history = NULL;
 }
 
-// Forgets the permutations that were played, the last choices and the sound timers, for a new map.
+// Forgets the permutations that were tried, the last choices and the sound timers, for a new map.
 // @retail 0x20af90
 void sound_permutation_history_reset(void)
 {

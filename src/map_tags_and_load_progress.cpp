@@ -191,7 +191,8 @@ bool cache_files_load_map(char const *map_name)
 	return result;
 }
 
-// Pending reads finish before the slot becomes available again. The caller owns the map's memory stage.
+// Pending reads finish before the slot becomes available again. The caller owns the map's memory stage
+// and clears the scenario and globals pointers.
 // @retail 0x122af0
 void cache_files_dispose_map(void)
 {
@@ -262,7 +263,8 @@ static inline bool cache_tag_group_is(s_cache_tag_group const *group, long group
 }
 
 // The full tag index must match the entry in the slot selected by its low 16 bits.
-// The tag's own group and either parent group qualify. A failed lookup returns NULL.
+// The tag's own group and either parent group qualify. A group mismatch returns NULL.
+// The tag's group must exist in the group table.
 // @retail 0x122c10
 void *cache_tag_get_in_group(long group_tag, long tag_index)
 {

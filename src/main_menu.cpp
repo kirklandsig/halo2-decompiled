@@ -89,7 +89,7 @@ public:
 	long pending_live_controller_index;
 };
 
-/* The window manager shows this notice once before Press Start when online play is required. */
+/* With no players signed in, the window manager shows this notice once before Press Start if online play is required. */
 // @retail 0x14741b
 c_ui_screen *__stdcall legalese_open(s_screen_parameters *parameters)
 {
@@ -285,8 +285,8 @@ void main_menu_list_choose_campaign(s_controller_reference **controller)
 	}
 }
 
-/* An online user can go straight to the Xbox Live sign-in screen. Otherwise the account
-   picker needs a local profile, and the menu remembers which controller opened it. */
+/* An online user can go straight to the Xbox Live sign-in screen. Otherwise the menu
+   remembers which controller opened the account picker. A missing profile signs everyone out. */
 // @retail 0x2308e0
 void __stdcall main_menu_list_choose_xbox_live(c_main_menu_list *list, s_controller_reference **controller)
 {
@@ -433,7 +433,7 @@ void c_main_menu_list::handle_item(s_controller_reference **controller, long *it
 	}
 }
 
-/* Called when the sign-out dialog finishes. The players who are left get the main menu, not the Xbox Live menu. */
+/* Called when sign-out finishes. One remaining player gets the main menu. Otherwise the game shows Press Start. */
 // @retail 0x230c7d
 void __stdcall main_menu_screen_sign_out_done(long player, bool succeeded_immediately)
 {
@@ -442,8 +442,8 @@ void __stdcall main_menu_screen_sign_out_done(long player, bool succeeded_immedi
 
 short player_slot_count_active(void);
 
-/* Returning to the menu ends profile editing, resets the lobby and restores the last choice.
-   If there is no longer exactly one active player, the menu starts sign-in over. */
+/* Returning to the menu ends profile editing, updates the lobby names and restores the last choice.
+   If there is no longer exactly one active player, the menu ends the online logon and reopens the initial screen. */
 // @retail 0x230b32
 void c_main_menu_screen::on_loaded()
 {

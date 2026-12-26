@@ -67,6 +67,7 @@ bool saved_game_storage_add_location(long unit, c_location_record const *record,
 }
 
 // Removing a location shifts every later slot on the same device down by one.
+// A built-in index removes the corresponding disk slot.
 // @retail 0x2169e0
 void saved_game_storage_remove_location(long file_index)
 {
@@ -237,7 +238,7 @@ bool __stdcall saved_game_compare_file_indices(long first, long second, void con
 	return result;
 }
 
-// Lists files of a type on the hard disk and controller memory units, optionally including built-ins.
+// Lists files of a type on the hard disk, optionally including built-ins. Also probes controller memory units.
 // NONE and k_saved_game_no_controller skip memory units. The caller supplies the capacity and gets back the number listed.
 // @retail 0x215900
 void __stdcall saved_game_list_by_type(long controller, long type, word *capacity, long *indices, bool include_builtin)
@@ -349,6 +350,7 @@ bool game_variant_load(long file_index, s_game_variant *variant)
 }
 
 // Searches disk and built-in variants by name without regard to case and optionally loads the match.
+// A failed load skips other matches of the same type.
 // An empty name succeeds only if the caller supplies a variant to fill with defaults.
 // @retail 0x212c20
 bool __stdcall game_variant_find_by_name(word const *name, s_game_variant *variant, long *file_index)
@@ -418,7 +420,7 @@ enum
 	_map_pickups_pistols = 14
 };
 
-/* The choice that leaves a vehicle out. Its value depends on how many vehicles a kind of placement can have. */
+/* The choice that leaves a vehicle out. Its value depends on how many choices a kind of placement offers. */
 enum
 {
 	_first_or_second_vehicle_none = 7,
@@ -717,7 +719,7 @@ void __stdcall saved_game_file_remove_from_storage(long file_index)
 
 #include "files.h"
 
-// Creates a hard disk save, writes its image, caches its location and returns its file index or NONE.
+// Creates a hard disk save, writes an image for variants, caches its location and returns its file index or NONE.
 // @retail 0x215c00
 long saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name)
 {
@@ -823,6 +825,7 @@ bool __stdcall saved_game_auxiliary_read_begin(long file_index, void *header, lo
 }
 
 // Starts a signed write of the auxiliary file header and body in a saved game directory.
+// A NULL header reserves space and ignores the body.
 // @retail 0x217520
 bool __stdcall saved_game_auxiliary_write_begin(long file_index, void const *header, long header_size, void const *body,
 	long body_size, s_saved_game_read *task)

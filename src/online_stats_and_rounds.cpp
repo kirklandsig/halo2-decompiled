@@ -236,7 +236,7 @@ done:
 	return task_index;
 }
 
-/* Tells whether the extension of a round failed in a way after which online_round_update keeps the round and tries
+/* Advances the task and checks for the extension error after which online_round_update keeps the round and tries
    again. */
 // @retail 0x92750
 bool online_task_service_unavailable(long task_index)

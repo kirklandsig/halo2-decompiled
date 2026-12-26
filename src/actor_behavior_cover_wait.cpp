@@ -75,7 +75,7 @@ CHECK_OFFSET(s_support_ally_slot, ally_index, 0x10);
 // level 10 or higher makes the actor give up the perch and redraw both timers. Otherwise the 3 to 5 second
 // hold counts down. Expiry bars cover (0x2b) and this behavior for the rest of the decision.
 // @retail 0x1bf0f0
-short __stdcall actor_behavior_cover_wait_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_cover_wait_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	// This callback reads the state after the header. The others keep the slot base.
 	s_perch_wait_state *state = (s_perch_wait_state *)slot->local_variables;
@@ -119,6 +119,7 @@ short __stdcall actor_behavior_cover_wait_evaluate(long actor_index, s_slot *slo
 }
 
 // A perceived or just-lost target qualifies within twice the character's usual proximity distance.
+// Returns NONE rather than zero when the target does not qualify.
 // @retail 0x1bef40
 short __stdcall actor_behavior_cover_wait_priority(long actor_index)
 {
@@ -159,7 +160,8 @@ bool __stdcall actor_behavior_cover_wait_start(long actor_index, s_slot *slot)
 	return true;
 }
 
-// Choose a perch if needed and move there. Travel and target distance earn no bonus below 5 units.
+// Choose a perch if needed and move there, stopping any displaced teammate.
+// Travel and target distance earn no bonus below 5 units.
 // The travel bonus peaks at 10 units. The target distance bonus stays at its maximum from 10 units on.
 // @retail 0x1bf230
 bool __stdcall actor_behavior_cover_wait_move(long actor_index, s_slot *slot)
@@ -268,7 +270,7 @@ short __stdcall actor_behavior_support_ally_priority(long actor_index)
 	return result;
 }
 
-// Notes the ally and its behavior, has the actor answer it, and stops its movement.
+// Notes the ally and its behavior, clears the support request, has the actor answer it, and stops its movement.
 // @retail 0x1bf4e0
 bool __stdcall actor_behavior_support_ally_start(long actor_index, s_slot *slot)
 {
@@ -294,7 +296,7 @@ bool __stdcall actor_behavior_support_ally_start(long actor_index, s_slot *slot)
 
 // Goes on for as long as the ally keeps up its behavior against the same target.
 // @retail 0x1bf590
-short __stdcall actor_behavior_support_ally_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_support_ally_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_support_ally_slot *state = (s_support_ally_slot *)slot;
 	short result = g_actor_behavior_result_none;
@@ -305,7 +307,7 @@ short __stdcall actor_behavior_support_ally_evaluate(long actor_index, s_slot *s
 }
 
 // Fire directly while the target is perceived or just lost. After that,
-// aim at sight height over its last known position.
+// fire at sight height over its last seen position even without a clear view.
 // @retail 0x1bf5c0
 void __stdcall actor_behavior_support_ally_control(long actor_index, s_slot *slot)
 {

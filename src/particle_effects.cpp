@@ -19,7 +19,7 @@
 
 enum
 {
-	/* Particles use event 10 in a material effects tag. Items add their impact sound size to 10. */
+	/* Particles use event 10. Items add their impact sound size to 10, using the smaller size against another object. */
 	k_particle_material_response = 10,
 	_particle_first_material_variant = 0,
 	_effect_creation_default = 0,

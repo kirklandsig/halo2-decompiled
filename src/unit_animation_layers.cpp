@@ -210,6 +210,7 @@ static inline void sound_animation_key_read(s_sound_animation_curves const *curv
 
 // Curve n weights frame n of the periodic animation. After blending with the previous sample,
 // keep up to twelve curves with the largest absolute weights.
+// Missing or unsupported data leaves the previous weights in place.
 // The loop over curves assumes the sound has at most k_lipsync_curve_limit channels.
 // @retail 0x10de40
 void unit_animation_sound_curves_blend(s_sound_animation_curve_set *set, s_unit_animation_periodic_layer *layer,
@@ -221,7 +222,7 @@ void unit_animation_sound_curves_blend(s_sound_animation_curve_set *set, s_unit_
 		s_sound_animation_curves *curves = set->data;
 		if (curves && curves->version == SOUND_ANIMATION_CURVE_VERSION)
 		{
-			// Expand the last sample by frame number before clearing its slots.
+			// Expand the last sample by frame number. Unused slots erase frame zero's previous weight.
 			long used = 0;
 			real previous[k_lipsync_curve_limit];
 			memset(previous, 0, sizeof(previous));

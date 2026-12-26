@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 // Pack controls and aim targets separately from the motion of the player's unit or vehicle.
-// The receiver steers the object toward the reported position and orientation.
+// The receiver can steer the object, move it at once or ignore the report.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -76,7 +76,7 @@ void scenario_definition_index_encode(long definition_index, s_bitstream *stream
 struct s_player_motion_state;
 __declspec(noinline) bool motion_state_is_valid(s_player_motion_state const *state);
 
-// Validate the full motion after reading both axes and velocities.
+// Validate the full motion after reading both axes and velocities. Check stream overflow separately.
 // @retail 0xab960
 bool simulation_read_player_motion(s_bitstream *stream, s_player_object_motion *state)
 {
@@ -233,7 +233,7 @@ PRIVATE inline real read_control_axis(s_bitstream *stream, long bits, long maxim
 }
 
 // Reads the controls and optional aim target. The input check rejects invalid facing, movement,
-// flags or slot choices, including the same weapon slot selected for both hands.
+// flags or slot choices, including the same weapon slot selected for both hands. Check stream overflow separately.
 // @retail 0xab2f0
 bool simulation_read_player_control(s_bitstream *stream, s_simulation_control_packet *state)
 {

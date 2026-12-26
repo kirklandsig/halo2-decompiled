@@ -41,7 +41,7 @@ struct s_weapon_barrel_view
 CHECK_OFFSET(s_weapon_barrel_view, shots_due, 0x24);
 CHECK_SIZE(s_weapon_barrel_view, 0x34);
 
-// The timer counts ticks left in the current trigger state.
+// The timer counts down in ticks. The trigger can stay in the same state at zero.
 struct s_weapon_trigger_state_view
 {
 	signed char state;
@@ -263,8 +263,8 @@ PRIVATE inline s_object *weapon_holder_get_object(long object_index)
 	return object;
 }
 
-// Decide whether the next shot is due. Report separately whether releasing
-// the trigger may end the burst and whether it must end even with the trigger held.
+// Decide whether the next shot is due and accumulate extra shots above one per tick.
+// Report separately whether releasing the trigger may end the burst and whether it must end even with the trigger held.
 // @retail 0x102100
 bool weapon_barrel_shot_is_due(short barrel_index, long object_index, bool *can_end_burst, bool *must_end_burst)
 {
@@ -369,7 +369,7 @@ bool weapon_barrel_shot_is_due(short barrel_index, long object_index, bool *can_
 		}
 
 		// Above one shot per tick, add the full shots-per-tick rate. weapon_barrel_take_shot
-		// spends whole units on extra shots and leaves the fraction here.
+		// spends whole units on extra shots only if they fire.
 		if (shot_due && 1.0f > ticks_per_shot && ticks_per_shot > k_real_epsilon)
 			barrel->shots_due += 1.0f / ticks_per_shot;
 	}

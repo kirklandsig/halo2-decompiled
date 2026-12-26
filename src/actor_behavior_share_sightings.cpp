@@ -99,7 +99,7 @@ long __stdcall actor_behavior_share_sightings_join(long actor_index, s_slot *slo
 			s_slot_entry_iterator iterator;
 			s_joint_invitation *entry;
 
-			// Decline every invitation except the first one accepted for this object.
+			// Decline every unexpired sighting invitation except the first one accepted for this object.
 			iterator.actor_index = actor_index;
 			iterator.reference.block_or_type = _behavior_share_sightings;
 			iterator.reference.entry_index = NONE;
@@ -186,7 +186,7 @@ inline s_ai_prop *prop_get_search_callout_view(long prop_index)
 // Wait for eligible invitees. Each actor takes the newest sighting and direction
 // when it leaves. The actor that ends the exchange skips its exit delay.
 // @retail 0x1b6450
-short __stdcall actor_behavior_share_sightings_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_share_sightings_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	short result = g_actor_behavior_result_continue;
 	s_actor_view *actor = actor_get(actor_index);
@@ -282,7 +282,7 @@ short __stdcall actor_behavior_share_sightings_evaluate(long actor_index, s_slot
 }
 
 // Counts clump members added as candidates for an invitation. They must be able to share sightings
-// and be searching for the same object.
+// and be searching for the same object. Checking candidates can displace existing invitations.
 // @retail 0x1b6740
 short __stdcall actor_behavior_share_sightings_invite(long actor_index, long joint_index, long behavior_address,
 	long invitation_request_address)

@@ -103,7 +103,7 @@ screen_load_proc c_press_start_screen::get_load_proc()
 	return press_start_screen_open;
 }
 
-/* Creates the press start screen and hands it to its window. */
+/* Creates the press start screen, sets clears_history in the request and hands the screen to its window. */
 // @retail 0x22f11e
 c_ui_screen *__stdcall press_start_screen_open(s_screen_parameters *parameters)
 {
@@ -133,7 +133,7 @@ bool c_press_start_screen::handle_event(s_widget_event *event)
 	return c_ui_screen::handle_event(event);
 }
 
-// Returning to the title signs everyone out and restarts the wait for attract mode.
+// Returning to the title signs everyone out, leaves both sessions and restarts the wait for attract mode.
 // @retail 0x22f1f7
 void c_press_start_screen::load(void *parameters)
 {
@@ -206,7 +206,7 @@ void c_press_start_screen::update_tree()
 	c_ui_widget::update_tree();
 }
 
-// After confirmation, send the signed-in players through the invitation sign-in screen.
+// After confirmation, open the invitation sign-in screen even if nobody has signed in yet.
 // @retail 0x22f36f
 bool __stdcall press_start_join_invite_confirmed(void *unused)
 {
@@ -219,8 +219,8 @@ bool __stdcall press_start_join_invite_confirmed(void *unused)
 	return true;
 }
 
-/* Opens the profile screen for the user to sign in. It is also the second choice of the dialog about a full
-   drive, which goes on without making room. */
+/* Opens the profile screen or warns that required online play needs a network. It is also the second choice
+   of the full drive dialog, which goes on without making room. */
 // @retail 0x22f3a1
 bool __stdcall press_start_sign_in(long controller_index)
 {

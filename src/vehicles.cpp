@@ -577,7 +577,7 @@ void vehicle_control_apply_acceleration(real *value, s_vehicle_rates const *rate
 	}
 }
 
-// Moves a control value toward its target without overshooting and reports whether it arrived.
+// With a positive direction, moves a control value toward its target without overshooting and reports whether it arrived.
 // @retail 0x2054b0
 bool vehicle_control_approach_target(real *value, s_vehicle_rates const *rates, real direction, real dt, real target)
 {
@@ -706,7 +706,7 @@ void __stdcall vehicle_on_physics_detached(long vehicle_index)
 
 // A vehicle needs a physics model. Start it open if the graph has an opening animation.
 // @retail 0xeeb80
-bool __stdcall vehicle_create(long vehicle_index, void const *placement, long failed)
+bool __stdcall vehicle_create(long vehicle_index, void const *placement, long out_of_memory_address)
 {
 	s_vehicle *vehicle = VEHICLE_GET(vehicle_index);
 	s_vehicle_tag_definition *definition = VEHICLE_DEFINITION_GET(vehicle);
@@ -934,7 +934,8 @@ PRIVATE inline void vehicle_approach(real *value, s_vehicle_rates const *rates, 
 
 /* Updates the brake, handbrake and boost flags and applies the selected steering mode. Flight raises
    nonnegative throttle to at least g_vehicle_flight_minimum_throttle. On vehicles that can boost, a boost
-   request or trick sets full forward input except during rolls, which set full sideways input instead. */
+   request or trick sets full forward input except during rolls, which set full sideways input instead.
+   Direct steering leaves the steering output at zero. */
 // @retail 0xef4f0
 void __stdcall vehicle_update_controls(long vehicle_index, real *steering)
 {
@@ -961,7 +962,7 @@ void __stdcall vehicle_update_controls(long vehicle_index, real *steering)
 		word_flags_set((word *)&vehicle->driving_flags, _vehicle_handbrake_bit,
 			TEST_FIELD_BIT(((s_vehicle_control_bits const *)&vehicle->control_flags)->is_boost_pressed));
 
-	// A trick overrides stick input for the duration of the boost request.
+	// A boost request or trick overrides stick input on vehicles that can boost.
 	*(word *)&vehicle->driving_flags &= ~FLAG(_vehicle_boosting_bit);
 	if (TEST_FIELD_BIT(((s_vehicle_unit_definition_bits const *)&definition->unit.flags)->can_boost) &&
 		(boost_requested || vehicle->boost_time > 0.0f))
@@ -1157,8 +1158,8 @@ PRIVATE __forceinline void reset_vehicle_contact(s_friction_point *contact)
 	*compression = 0.0f;
 }
 
-// The batch distance includes the sphere radius. A hit compresses the contact by at least 0.001
-// and supplies the surface velocity used to measure slip.
+// The batch distance includes the sphere radius. A hit compresses the contact by at least 0.001.
+// Moving surfaces supply a velocity used to measure slip.
 // @retail 0x207ab0
 void vehicle_apply_contact_result(
 	s_vehicle_physics_state *state, long contact_index, s_query_batch_result const *result)
@@ -1303,7 +1304,7 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 						}
 					}
 
-					// Use the completed step for effects, suspension and time on the ground.
+					// Update effects, suspension and time on the ground even with fixed motion.
 					vehicle_update_ground_effects(vehicle_index);
 					vehicle_update_suspension(vehicle_index, true);
 					vehicle_update_contact_timers(vehicle_index, &state);
@@ -1445,7 +1446,7 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 		}
 	}
 
-	// Moving roots and unfinished animations need the late pose update.
+	// Moving roots and unfinished non-idle base animations need the late pose update.
 	bool unattached = false;
 
 	if (vehicle->parent_object_index == NONE &&
@@ -1459,7 +1460,7 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 		object_request_late_update(vehicle_index);
 	}
 
-	// Advance the action and animation channels, then invalidate the cached ground hit.
+	// Advance the action and animation channels, then clear the ground hit but keep the cached sector.
 	long names[k_vehicle_animation_name_count];
 
 	memset(names, 0, sizeof(names));
@@ -1507,7 +1508,7 @@ typedef void (__stdcall *vehicle_animation_value_callback)(long vehicle_index, s
 /* Samples one of the vehicle's value-driven animations: an aiming screen with the value as its yaw, any other
    animation at the frame that the value, 0 to 1, stands for. */
 // @retail 0xf06e0
-void __stdcall vehicle_sample_animation_value(long vehicle_index, s_graph_tag *graph, c_animation_channel *channel, real ratio,
+void __stdcall vehicle_sample_animation_value(long vehicle_index, s_graph_tag *render_model, c_animation_channel *channel, real ratio,
 	real pitch, real weight, void *user)
 {
 	s_vehicle_animation_sample *sample = (s_vehicle_animation_sample *)user;
@@ -1552,19 +1553,19 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, s_vehicle_tag_defi
 
 /* Caches overlays by animation graph. The callback receives steering, sideways speed, requested and
    actual forward speeds, then wheel spin without and with handbrake stops. Suspension compression and
-   the three axes of seat acceleration follow. */
+   the three axes of seat acceleration follow. The callback's graph argument holds the render model. */
 // @retail 0xf0760
 void __stdcall vehicle_visit_animation_values(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {
 	s_vehicle *vehicle = VEHICLE_GET(vehicle_index);
 	s_vehicle_tag_definition *definition = VEHICLE_DEFINITION_GET(vehicle);
 	// This lookup uses the render model index. The suspension lookup below uses the active graph.
-	s_graph_tag *graph = (s_graph_tag *)g_tag_instances[((s_model_tag_view const *)g_tag_instances[
+	s_graph_tag *render_model = (s_graph_tag *)g_tag_instances[((s_model_tag_view const *)g_tag_instances[
 		definition->object.model_tag_index & 0xffff].bytes)->render_model_index & 0xffff].bytes;
 	vector3f linear_velocity;
 
 	object_root_read_velocities(vehicle_index, &linear_velocity, NULL);
-	if (graph && VEHICLE_GET(vehicle_index)->animation_state_offset != NONE)
+	if (render_model && VEHICLE_GET(vehicle_index)->animation_state_offset != NONE)
 	{
 		vector3f const *forward = &vehicle->forward;
 		s_animation_state *state = vehicle_animation_state_get(vehicle);
@@ -1597,7 +1598,7 @@ void __stdcall vehicle_visit_animation_values(long vehicle_index, vehicle_animat
 		if (VEHICLE_OVERLAY(vehicle, _overlay_steering).valid() &&
 			state->channel_play(&channel, VEHICLE_OVERLAY(vehicle, _overlay_steering), 0))
 		{
-			callback(vehicle_index, graph, &channel, vehicle->steering_angle, 0.0f, 1.0f, user);
+			callback(vehicle_index, render_model, &channel, vehicle->steering_angle, 0.0f, 1.0f, user);
 		}
 		if (VEHICLE_OVERLAY(vehicle, _overlay_lateral_speed).valid() &&
 			state->channel_play(&channel, VEHICLE_OVERLAY(vehicle, _overlay_lateral_speed), 0))
@@ -1605,7 +1606,7 @@ void __stdcall vehicle_visit_animation_values(long vehicle_index, vehicle_animat
 			vector3f left;
 
 			cross3f(&vehicle->up, &vehicle->forward, &left);
-			callback(vehicle_index, graph, &channel,
+			callback(vehicle_index, render_model, &channel,
 				((left.k * linear_velocity.k + linear_velocity.j * left.j + left.i * linear_velocity.i) /
 					definition->speed.maximum + 1.0f) * 0.5f,
 				0.0f, 1.0f, user);
@@ -1613,7 +1614,7 @@ void __stdcall vehicle_visit_animation_values(long vehicle_index, vehicle_animat
 		if (VEHICLE_OVERLAY(vehicle, _overlay_requested_speed).valid() &&
 			state->channel_play(&channel, VEHICLE_OVERLAY(vehicle, _overlay_requested_speed), 0))
 		{
-			callback(vehicle_index, graph, &channel, vehicle_speed_fraction(vehicle->speed, definition), 0.0f, 1.0f,
+			callback(vehicle_index, render_model, &channel, vehicle_speed_fraction(vehicle->speed, definition), 0.0f, 1.0f,
 				user);
 		}
 		if (VEHICLE_OVERLAY(vehicle, _overlay_forward_speed).valid() &&
@@ -1624,20 +1625,20 @@ void __stdcall vehicle_visit_animation_values(long vehicle_index, vehicle_animat
 			speed += forward->j * linear_velocity.j;
 			speed += linear_velocity.i * forward->i;
 
-			callback(vehicle_index, graph, &channel, vehicle_speed_fraction(speed, definition), 0.0f, 1.0f, user);
+			callback(vehicle_index, render_model, &channel, vehicle_speed_fraction(speed, definition), 0.0f, 1.0f, user);
 		}
 
 		// Wheel drive pauses the second spin animation under the handbrake.
 		if (VEHICLE_OVERLAY(vehicle, _overlay_wheel_spin).valid() &&
 			state->channel_play(&channel, VEHICLE_OVERLAY(vehicle, _overlay_wheel_spin), 0))
 		{
-			callback(vehicle_index, graph, &channel, definition->wheel_spin_limit > 0.0f ?
+			callback(vehicle_index, render_model, &channel, definition->wheel_spin_limit > 0.0f ?
 				vehicle->wheel_spin / definition->wheel_spin_limit : 0.0f, 0.0f, 1.0f, user);
 		}
 		if (VEHICLE_OVERLAY(vehicle, _overlay_braked_wheel_spin).valid() &&
 			state->channel_play(&channel, VEHICLE_OVERLAY(vehicle, _overlay_braked_wheel_spin), 0))
 		{
-			callback(vehicle_index, graph, &channel, definition->wheel_spin_limit > 0.0f ?
+			callback(vehicle_index, render_model, &channel, definition->wheel_spin_limit > 0.0f ?
 				vehicle->braked_wheel_spin / definition->wheel_spin_limit : 0.0f, 0.0f, 1.0f, user);
 		}
 
@@ -1652,7 +1653,7 @@ void __stdcall vehicle_visit_animation_values(long vehicle_index, vehicle_animat
 				{
 					char packed = ((char *)vehicle->suspension_compression)[iterator.index];
 
-					callback(vehicle_index, graph, &function_channel,
+					callback(vehicle_index, render_model, &function_channel,
 						packed == NONE ? 1.0f : (byte)packed * (1.0f / k_suspension_byte_max), 0.0f, 1.0f, user);
 				}
 			}
@@ -1670,7 +1671,7 @@ void __stdcall vehicle_visit_animation_values(long vehicle_index, vehicle_animat
 
 				if (state->channel_play(&channel, VEHICLE_ACCELERATION_OVERLAY(vehicle, i), 0))
 				{
-					callback(vehicle_index, graph, &channel, ratio, 0.0f, 1.0f, user);
+					callback(vehicle_index, render_model, &channel, ratio, 0.0f, 1.0f, user);
 				}
 			}
 		}
@@ -2135,8 +2136,8 @@ done:
 
 bool vehicle_is_braking(long vehicle_index);
 
-/* Adjusts load by the difference between throttle and relative engine speed. Braking and shifting
-   count as zero throttle. Shifts take 0.05 seconds rounded down to whole ticks, at least one tick,
+/* Adjusts load by the difference between throttle and relative engine speed. Braking and shifts already
+   in progress count as zero throttle. Shifts take 0.05 seconds rounded down to whole ticks, at least one tick,
    except when leaving neutral or crossing between forward and nonforward gears, which is immediate. */
 // @retail 0xf1950
 void __stdcall vehicle_update_engine(long vehicle_index, real throttle_input, short new_gear)
@@ -2166,13 +2167,13 @@ void __stdcall vehicle_update_engine(long vehicle_index, real throttle_input, sh
 		}
 		engine /= definition->maximum_angular_velocity;
 
-		bool reversed = new_gear != (long)(char)k_no_pending_gear && (new_gear >= _first_forward_gear) != (vehicle->gear >= _first_forward_gear);
+		bool crosses_forward_boundary = new_gear != (long)(char)k_no_pending_gear && (new_gear >= _first_forward_gear) != (vehicle->gear >= _first_forward_gear);
 
 		vehicle->engine_load += (throttle - engine) * (g_game_time_globals->seconds_per_tick * k_engine_load_rate);
 		vehicle->engine_load = PIN(vehicle->engine_load, 0.0f, 1.0f);
 
 		// Direction changes and departures from neutral take effect immediately.
-		if (reversed || (vehicle->gear == NONE && new_gear != vehicle->gear))
+		if (crosses_forward_boundary || (vehicle->gear == NONE && new_gear != vehicle->gear))
 		{
 			vehicle->gear = (char)new_gear;
 			vehicle->pending_gear = (char)k_no_pending_gear;
@@ -2210,7 +2211,7 @@ void __stdcall vehicle_update_engine(long vehicle_index, real throttle_input, sh
 		}
 		else
 		{
-			// Other shifts cut power until their delay elapses.
+			// Other shifts keep the current gear until their delay elapses.
 			long delay = real_truncate(g_game_time_globals->ticks_per_second * k_gear_shift_seconds);
 
 			if (delay <= 1)
@@ -2485,9 +2486,9 @@ void __stdcall vehicle_apply_hover_thrust(long vehicle_index, s_vehicle_physics_
 	real lift_fraction = PIN(vehicle->lift_speed, -maximum_speed, maximum_speed) / maximum_speed;
 
 	// Weight each axis by the square of the requested speed fraction.
-	vector3f drag;
-	vector3f_assign(&drag, (speed_fraction * speed_fraction), (slide_fraction * slide_fraction), (lift_fraction * lift_fraction));
-	vector3f_scale(&drag, vehicle->driver_presence, &drag);
+	vector3f drive_force;
+	vector3f_assign(&drive_force, (speed_fraction * speed_fraction), (slide_fraction * slide_fraction), (lift_fraction * lift_fraction));
+	vector3f_scale(&drive_force, vehicle->driver_presence, &drive_force);
 	vector3f up;
 	vector3f_assign(&up, -forward->k * forward->i, -forward->k * forward->j, 1.0f - forward->k * forward->k);
 	if (normalize3d(&up) == 0.0f)
@@ -2500,13 +2501,13 @@ void __stdcall vehicle_apply_hover_thrust(long vehicle_index, s_vehicle_physics_
 	real forward_speed = dot3f(&linear_velocity, forward);
 	real lift_speed = dot3f(&linear_velocity, &up);
 	real slide_speed = dot3f(&linear_velocity, &left);
-	drag.i = (speed - forward_speed) * drag.i * traction * state->mass;
-	drag.j = (vehicle->turn - slide_speed) * drag.j * traction * state->mass;
-	drag.k = (vehicle->lift_speed - lift_speed) * drag.k * traction * state->mass;
+	drive_force.i = (speed - forward_speed) * drive_force.i * traction * state->mass;
+	drive_force.j = (vehicle->turn - slide_speed) * drive_force.j * traction * state->mass;
+	drive_force.k = (vehicle->lift_speed - lift_speed) * drive_force.k * traction * state->mass;
 	vector3f force;
-	force.i = (forward->i * drag.i + up.i * drag.k) + left.i * drag.j;
-	force.j = (forward->j * drag.i + up.j * drag.k) + left.j * drag.j;
-	force.k = (forward->k * drag.i + up.k * drag.k) + left.k * drag.j;
+	force.i = (forward->i * drive_force.i + up.i * drive_force.k) + left.i * drive_force.j;
+	force.j = (forward->j * drive_force.i + up.j * drive_force.k) + left.j * drive_force.j;
+	force.k = (forward->k * drive_force.i + up.k * drive_force.k) + left.k * drive_force.j;
 
 	// On idle axes, limit friction by the speed that remains.
 	static real brake_scale = g_game_time_globals->ticks_per_second * 0.1f;
@@ -2547,7 +2548,7 @@ void __stdcall vehicle_apply_hover_thrust(long vehicle_index, s_vehicle_physics_
 		vector3f_add(&force, &push, &force);
 	}
 
-	// Choose a bank from the turn and slide commands.
+	// Choose a bank from sideways drift and the requested forward and sideways speeds.
 	real turn_rate = definition->turn_torque_scale * 15.0f;
 	real maximum_turn = k_hover_turn_limit;
 	real maximum_bank = k_vehicle_right_angle;
@@ -2989,7 +2990,7 @@ bool vehicle_is_performing_trick(long vehicle_index)
 }
 
 // While braking without boost input, a strong input requests a trick.
-// Aim within 36 degrees of backward for a loop. The five degrees either side of forward exclude rolls.
+// Push the stick within 36 degrees of backward for a loop. The five degrees either side of forward exclude rolls.
 // @retail 0xf4360
 long vehicle_get_requested_trick(long vehicle_index)
 {
@@ -3265,7 +3266,8 @@ void vehicle_update_ground_effects(long vehicle_index)
 	}
 }
 
-/* Casts engine wash rays up to 15 degrees from each marker's forward axis. The signed ray length is
+/* Chooses directions up to 15 degrees from each marker's forward axis. Negative lengths reverse the rays.
+   The signed ray length is
    2 plus 6 times lift_speed for the first group or turn_rate_fraction for the second. The effect fades
    as the hit approaches the end of the ray. */
 // @retail 0xf6060
@@ -3370,7 +3372,7 @@ void __stdcall vehicle_emit_ground_spray(long vehicle_index)
 						&marker->matrix.position, &vector, vehicle_index, NONE,
 						&collision))
 					{
-						// Only a downward-facing marker close enough to the ground produces spray.
+						// Only a downward-facing marker close enough to hit geometry or a fog plane produces spray.
 						real strength = PIN((1.0f - collision.t) * (0.0f - marker->matrix.forward.k) * vehicle->driver_presence,
 							0.0f, 1.0f);
 
@@ -3496,7 +3498,7 @@ bool __stdcall vehicle_update_suspension(long vehicle_index, bool update)
 					length = iterator.extension_depth;
 				}
 
-				// Cast from the marker along the vehicle down axis.
+				// Cast from the offset marker position along the vehicle down axis.
 				s_vehicle_ray ray;
 
 				ray.point = marker.matrix.position;
@@ -3510,7 +3512,7 @@ bool __stdcall vehicle_update_suspension(long vehicle_index, bool update)
 				ray.vector.k = ray.vector.k * reach;
 				if (!marker.node_index)
 				{
-					// Stagger the rays by marker and reuse the last sample between casts.
+					// Stagger the rays by suspension animation and reuse the last sample between casts.
 					if (update && (g_game_time_globals->game_time + index) % (long)k_suspension_sample_period)
 					{
 						byte last_sample = ((byte *)vehicle->suspension_samples)[index];
@@ -4025,7 +4027,7 @@ bool __stdcall vehicle_find_wreck_pending_damage(long *vehicle_index)
 					if (k_checkpoint_radius_squared > dz * dz + dy * dy + dx * dx &&
 						TEST_FIELD_BIT(VEHICLE_VITALITY_FLAGS(iterator.vehicle->vitality_flags)->body_depleted))
 					{
-						// A nearby wreck blocks saving only while a delayed damage stage is pending.
+						// This check blocks saving only while a delayed damage stage is pending.
 						long region_count = (unsigned long)iterator.vehicle->region_states_size >> k_damage_region_size_shift;
 						s_object_region_state const *regions = (s_object_region_state const *)((byte *)iterator.vehicle + iterator.vehicle->region_states_offset);
 						long j;
@@ -4050,7 +4052,7 @@ bool __stdcall vehicle_find_wreck_pending_damage(long *vehicle_index)
    pulls against the vehicle's up axis, only 45 percent of the component perpendicular to that axis remains.
    While boosting in flight, gravity also scales by one minus the absolute throttle. */
 // @retail 0xf7ed0
-void vehicle_scale_impulse(long vehicle_index, vector3f *impulse)
+void vehicle_scale_impulse(long vehicle_index, vector3f *gravity_change)
 {
 	s_vehicle *vehicle = (s_vehicle *)object_try_get(vehicle_index, k_object_vehicle_flag);
 
@@ -4059,9 +4061,9 @@ void vehicle_scale_impulse(long vehicle_index, vector3f *impulse)
 		s_vehicle_tag_definition *definition = VEHICLE_DEFINITION_GET(vehicle);
 		real scale = definition->physics.lift;
 
-		impulse->i *= scale;
-		impulse->j *= scale;
-		impulse->k *= scale;
+		gravity_change->i *= scale;
+		gravity_change->j *= scale;
+		gravity_change->k *= scale;
 		switch (definition->type)
 		{
 		case _vehicle_differential_drive:
@@ -4084,7 +4086,7 @@ void vehicle_scale_impulse(long vehicle_index, vector3f *impulse)
 				if (gripping > contact_count >> 1)
 				{
 					vector3f const *up = &vehicle->up;
-					real dot = up->i * impulse->i + up->j * impulse->j + up->k * impulse->k;
+					real dot = up->i * gravity_change->i + up->j * gravity_change->j + up->k * gravity_change->k;
 
 					if (0.0f > dot)
 					{
@@ -4093,9 +4095,9 @@ void vehicle_scale_impulse(long vehicle_index, vector3f *impulse)
 						into.i = up->i * dot;
 						into.j = up->j * dot;
 						into.k = up->k * dot;
-						impulse->i = (impulse->i - into.i) * 0.45f + into.i;
-						impulse->j = (impulse->j - into.j) * 0.45f + into.j;
-						impulse->k = (impulse->k - into.k) * 0.45f + into.k;
+						gravity_change->i = (gravity_change->i - into.i) * 0.45f + into.i;
+						gravity_change->j = (gravity_change->j - into.j) * 0.45f + into.j;
+						gravity_change->k = (gravity_change->k - into.k) * 0.45f + into.k;
 					}
 				}
 			}
@@ -4106,9 +4108,9 @@ void vehicle_scale_impulse(long vehicle_index, vector3f *impulse)
 			{
 				real damping = 1.0f - (vehicle->throttle >= 0.0f ? vehicle->throttle : 0.0f - vehicle->throttle);
 
-				impulse->i *= damping;
-				impulse->j *= damping;
-				impulse->k *= damping;
+				gravity_change->i *= damping;
+				gravity_change->j *= damping;
+				gravity_change->k *= damping;
 			}
 			break;
 		}
@@ -4196,15 +4198,15 @@ void __stdcall vehicle_update_flight_physics(long vehicle_index, s_vehicle_physi
 		}
 	}
 
-	// With no forward command, stop at zero on each axis and leave lift to gravity compensation.
+	// With zero or reverse speed commanded, limit horizontal braking and leave lift to gravity compensation.
 	if (0.0f >= vehicle->controls.speed)
 	{
 		vector3f next;
 		vector3f_add(&acceleration, &linear_velocity, &next);
 		for (long axis = 0; axis < (long)NUMBEROF(acceleration.n); axis++)
 		{
-			bool slowing = 0.0f >= acceleration.n[axis];
-			acceleration.n[axis] = (next.n[axis] >= 0.0f) == slowing ? acceleration.n[axis] : 0.0f - linear_velocity.n[axis];
+			bool nonpositive_acceleration = 0.0f >= acceleration.n[axis];
+			acceleration.n[axis] = (next.n[axis] >= 0.0f) == nonpositive_acceleration ? acceleration.n[axis] : 0.0f - linear_velocity.n[axis];
 		}
 		acceleration.k = 0.0f;
 	}

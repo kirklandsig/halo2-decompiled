@@ -102,7 +102,7 @@ public:
 	c_voice_message_record_screen(long channel, long window_slot, word user_flags);
 	~c_voice_message_record_screen();
 
-	/* Restores the controller port mode when the screen closes. */
+	/* Restores the controller port mode, or selects off if the record button was not attached. */
 	virtual void dispose();
 	/* Detects the end of recording or playback. */
 	virtual void update_tree();
@@ -239,7 +239,7 @@ c_voice_message_record_screen::c_voice_message_record_screen(long channel, long 
 
 // @retail 0x2c918f deleting
 
-/* Stops any recording still in progress. */
+/* Clears the busy flag for any outstanding recording. The port mode may already prevent a stop request. */
 // @retail 0x2c91ad
 c_voice_message_record_screen::~c_voice_message_record_screen()
 {
@@ -253,7 +253,7 @@ c_voice_message_record_screen::~c_voice_message_record_screen()
 }
 
 // Builds the screen around its five buttons, focuses the first one and puts the controller port into voice
-// mail mode. If the screen could not be built it closes again.
+// mail mode. If the record button is missing, the window's opening animation replaces the requested close.
 // @retail 0x2c9285
 void c_voice_message_record_screen::load(void *parameters)
 {
@@ -414,7 +414,7 @@ bool c_voice_message_record_screen::handle_event(s_widget_event *event)
 	return result;
 }
 
-/* Only an empty message can start recording. */
+/* Only an empty message can start recording. Recording requires both output pointers. */
 // @retail 0x2c9532
 bool c_voice_message_record_screen::record(s_controller_reference *controller)
 {
@@ -440,7 +440,7 @@ bool c_voice_message_record_screen::record(s_controller_reference *controller)
 	return true;
 }
 
-/* Requests a stop and runs voice updates while the port still reports active voice mail. */
+/* Requests a stop with a headset present. The stop helper clears the busy flag before the loop. */
 // @retail 0x2c95ac
 void c_voice_message_record_screen::stop_recording(long controller_index)
 {

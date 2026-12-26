@@ -129,7 +129,7 @@ inline c_havok_collision_cache_island *havok_collidable_get_island(c_havok_pair_
 	return static_cast<c_havok_pair_entity *>(collidable)->owner->island;
 }
 
-// Save the owner before ending the agent so the notification needs no further access to the agent.
+// Save the contact manager before ending the agent so its cleanup needs no further access to the agent.
 inline void havok_cached_agent_end(c_havok_cached_pair_agent *agent)
 {
 	if (agent)
@@ -141,19 +141,19 @@ inline void havok_cached_agent_end(c_havok_cached_pair_agent *agent)
 }
 
 // Copy earlier records through to the output and skip the matching record, ending its agent.
-// If the unread records lack the pair, check both pending lists before searching the other island's agents.
+// If the unread records lack the pair, check both pending lists before searching the selected island's agents.
 // @retail 0x316110
 void c_havok_island_pair_cache::havok_island_remove_pair(s_havok_cached_pair_key const *pair)
 {
 	s_havok_pair_agent_record *record = next;
-	s_havok_pair_agent_record *const last = end;
+	s_havok_pair_agent_record *const past_end = end;
 	// This byte is the island's dirty (needs_split) flag, at offset 0x28 from the start of the island.
 	merging = true;
 	while (record < end && havok_cached_pair_is_earlier(record, pair))
 	{
 		record++;
 	}
-	if (record != last && record->first->id == pair->first->id && record->second->id == pair->second->id)
+	if (record != past_end && record->first->id == pair->first->id && record->second->id == pair->second->id)
 	{
 		while (next < record)
 		{
@@ -204,7 +204,7 @@ void c_havok_island_pair_cache::havok_island_remove_pair(s_havok_cached_pair_key
 		}
 	}
 	{
-		// Search the other island's stored records and close the gap without changing their order.
+		// Search the other island's records, or this island's if both bodies belong to it. Preserve their order.
 		c_havok_collision_cache_island *island = havok_collidable_get_island(first);
 		if (island == static_cast<c_havok_collision_cache_island *>(this))
 		{

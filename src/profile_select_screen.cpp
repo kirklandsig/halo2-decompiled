@@ -53,7 +53,7 @@ enum
 {
 	_text_new_profile = 0x12000195,
 
-	/* How many row indices refresh_cached_records sets aside. The two lists show four and six rows. */
+	/* How many file indices refresh_cached_records sets aside. The two lists show four and six rows. */
 	k_profile_row_limit = 16
 };
 
@@ -191,7 +191,8 @@ void c_profile_selection_list_base::bind_item_row(c_ui_widget *item, long unused
 	}
 }
 
-// Gets the name to show for a cached profile. With append_gamertag, its gamertag follows in parentheses if it has one.
+// Gets the name to show for a cached profile. With append_gamertag, up to 14 characters of its gamertag
+// follow in parentheses if it has one.
 // @retail 0x24a691
 word const *c_profile_selection_list_base::profile_list_get_display_name(long file_index, bool append_gamertag)
 {
@@ -308,7 +309,7 @@ c_profile_selection_list_base::c_profile_selection_list_base(word user_flags) :
 	delegate_register(&item_handlers, &selection_callback);
 }
 
-// Rebuilds the rows and clears the profile cache. Sign-in includes built-in profiles and skips those in use.
+// Rebuilds the rows and clears the profile cache. Sign-in skips profiles in use except for built-in profiles.
 // The first row offers to create a profile unless the machine is in a party it has not begun to leave.
 // @retail 0x24a190
 void profile_list_rebuild(void *profile_list)
@@ -461,7 +462,7 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 	}
 }
 
-// Focuses the profile that this controller used last, if the list has it.
+// Focuses the profile remembered by name for this controller, if found. The lookup skips memory units.
 // @retail 0x249fcc
 void profile_list_focus_preferred(c_profile_selection_list_base *profile_list)
 {

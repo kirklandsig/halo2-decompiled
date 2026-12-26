@@ -132,7 +132,7 @@ void game_engine_tick_gameplay()
 		else
 			++globals->inactive_ticks;
 
-		// Fade each view after prolonged inactivity or when an active player is due to respawn.
+		// Fade each view after prolonged inactivity or when an active player's respawn clock shows zero.
 		for (long local = players_first_active_local_player(); local != NONE; local = local_player_next_inline(local))
 		{
 			long index = player_get_index(local);
@@ -319,6 +319,7 @@ PRIVATE __forceinline s_statborg *transition_statistics(s_multiplayer_match_stat
 }
 
 // Halving each rank drops its tie bit and leaves the number of players or teams ahead.
+// Ranking adds the last round's score again to the total.
 // Players who left keep their scores but get no credit for completion or a win.
 // A tie for first counts as a win unless everyone ties. A lone free-for-all player counts as a winner.
 // @retail 0x15c6f0
@@ -395,7 +396,7 @@ void game_engine_record_final_scores()
 					game_results_set_player_score(slot, score, (short)standing);
 					if (!(player->flags & k_player_has_left_flag))
 					{
-						// Every remaining player completes the game. A tie among all players gives no wins.
+						// Every remaining player with a team completes the game. A tie among all players gives no wins.
 						game_results_set_statistic(slot, NONE, _game_statistic_games_completed, 1);
 						if (!all_tied)
 						{

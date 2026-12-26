@@ -41,7 +41,7 @@ void looping_sound_set_active_instance(long tag_index, long looping_sound_index)
 }
 
 // Request the ending given by e_looping_sound_ending. If both fade bits are set,
-// object_looping_sound_update uses the configured duration before considering the 0.01-second fade.
+// object_looping_sound_update uses the configured duration and ignores the 0.01-second fade.
 // A second search by tag clears one more active mark without stopping that loop.
 // @retail 0x18d2e0
 void looping_sound_stop_with_mode(long tag_index, long mode)

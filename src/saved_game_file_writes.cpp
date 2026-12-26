@@ -13,7 +13,8 @@ struct s_saved_game_file;
 
 // The inline depth is set here to match the original's code.
 #pragma inline_depth(1)
-// A rename holds the file lock while the copy task uses the shared buffer in the save cache.
+// A rename waits for the file lock to use the shared copy buffer.
+// The worker tries to delete the old save before writing the main data.
 // @retail 0x2173d0
 bool saved_game_file_write_async(long file_index, wchar_t const *new_name, void *buffer, dword size,
 	s_saved_game_file_task *task)

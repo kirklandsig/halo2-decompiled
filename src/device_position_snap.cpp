@@ -19,8 +19,9 @@ struct s_device_position_view
 	long position_group_index;
 };
 
-// Snaps the position group to a value clamped to [0, 1]. Only the named device gets the forced
-// update flag here. It gets the flag and wakes even if it has no position group.
+// Snaps the position group to a value clamped to [0, 1], including power on devices using it for power.
+// Only the named device gets the forced update flag here. It gets the flag and wakes even if it
+// has no position group.
 // @retail 0x107370
 void device_snap_position(long device_index, real target_position)
 {

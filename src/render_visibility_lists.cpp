@@ -127,7 +127,8 @@ c_havok_block_release_view *havok_get_memory_allocator(void)
 	return g_havok_memory_allocator;
 }
 
-// Returns the cached first-person model count, or checks for a render model on the object.
+// Returns the cached first-person model count, or checks the object's model tag for a render model.
+// The latter requires a model tag.
 // @retail 0x3d3e0
 short object_get_render_model_count(long object_index, bool uses_first_person_models)
 {
@@ -234,7 +235,8 @@ void first_person_geometry_reset(void)
 }
 
 // The view always uses its own queue. For a light, lit geometry takes precedence over shadow casters.
-// render_queue_add_visible_part queues a lit caster separately for its shadow. NONE skips the entry.
+// Except in the lit-only queue, render_queue_add_visible_part queues a lit caster separately for its shadow.
+// NONE skips the entry.
 // @retail 0x40de0
 long render_queue_choose(long group, bool is_lit, bool casts_shadow)
 {
@@ -625,7 +627,7 @@ void *visible_geometry_get_section_info(short index, bool instance)
 
 __declspec(noinline) void *visible_geometry_get_section_data(short index, bool instance, bool load);
 
-// With load set, request the geometry and return NULL if the block is still unavailable after the wait.
+// With load set, request the geometry and return NULL if still unavailable. The cache can skip the wait.
 // Otherwise return the section's s_draw_geometry pointer directly.
 // @retail 0x449e0
 void *visible_geometry_get_section_data(short index, bool instance, bool load)
@@ -768,7 +770,7 @@ void render_view_build_visibility(long local_player_index)
 		placement_octree_find_visible(tree, &g_render_view_storage.camera.position);
 }
 
-// Returns the model tag and node matrices. First-person models use at most 64 nodes.
+// Returns the render model tag and node matrices. First-person models use at most 64 nodes.
 // For other models the tag's node count replaces the count calculated from the object's storage.
 // @retail 0x3d4f0
 void object_get_render_model(bool uses_first_person_models, short cache_index, long *flags,
@@ -853,7 +855,7 @@ bool visible_geometry_part_is_visible(dword const *mask, short index, long part_
 
 // Tries the previous permutation at the same detail level if a requested section is unavailable.
 // If the previous section is also unavailable, the call fails. Without a previous permutation,
-// the region is omitted instead.
+// the region is omitted instead. Even on failure, available choices update current.
 // @retail 0x4c2b0
 bool render_model_choose_loaded_sections(long tag, byte const *wanted, signed char *current, long level,
 	bool request, signed char *sections, bool *fallback)
@@ -916,7 +918,7 @@ bool render_model_choose_loaded_sections(long tag, byte const *wanted, signed ch
 }
 
 // Prepares the shape of a light and tells whether to draw it: if it is bright enough, may be seen in this view
-// and lies in a cluster or follows the camera. A light for small views is left out of all others.
+// and lies in a cluster or follows the camera in first person. A light for small views is left out of all others.
 // @retail 0x31590
 bool light_should_draw(long index, s_light_shape *shape)
 {
@@ -953,12 +955,13 @@ bool light_should_draw(long index, s_light_shape *shape)
 #include "object_render_cache.h"
 
 /* Builds the matrix set for the selected sections, reserving extra_bytes after it.
+   The selected sections must already be loaded.
    Returns the render memory handle or NONE. The calling convention matches the original's code. */
 // @retail 0x3e380 standard
-long s_model_region_sections::build_node_matrices(long model_index, byte lod, transform4x3f const *nodes, long *node_count, long extra_bytes)
+long s_model_region_sections::build_node_matrices(long model_index, byte lod, transform4x3f const *nodes, long *matrix_count, long extra_bytes)
 {
 	long count = render_model_count_matrices(model_index, lod, (byte const *)section_indices);
-	*node_count = count;
+	*matrix_count = count;
 	long bytes = 0;
 	if (count > 0)
 		bytes = RENDER_MODEL_MATRIX_SET_SIZE(count);
@@ -1019,7 +1022,7 @@ bool object_choose_loaded_detail_level(long *region_count, long object_index, bo
 	return result;
 }
 
-/* Returns NULL if the object has no render state. */
+/* Acquires the object's render state and returns NULL if none is available. */
 PRIVATE inline s_shader_input_context *object_shader_inputs_get(long object_index)
 {
 	s_shader_input_context *inputs = NULL;
@@ -1037,7 +1040,7 @@ PRIVATE inline u_view_stamp view_stamp_get()
 	return stamp;
 }
 
-/* The controls of the local user whose view this is, if they are zoomed in, or null */
+/* The controls of the local user whose view this is, if they request zoom, or null */
 PRIVATE inline s_player_control_view *active_view_entry_get()
 {
 	if (g_render_view_storage.view_context.local_user != NONE)
@@ -1083,7 +1086,7 @@ void object_render_batch_prepare(bool ignores_first_person, long query_mode, lon
 	batch->scenery_lightmap_index = lightmap_index;
 	for (long index = 0; index < model_count; ++index)
 	{
-		// The model, the object that it belongs to and what was kept of that object from the last frame
+		// The model, the object that it belongs to and what the drawing cache keeps for that object
 		long slot = index - failed;
 		long flags;
 		transform4x3f *nodes;
@@ -1150,7 +1153,7 @@ void object_render_batch_prepare(bool ignores_first_person, long query_mode, lon
 			else
 				success = false;
 		}
-		// Its light: the baked one for each vertex, the packed tint colors and the lighting record
+		// Its light transfer for each region, the packed tint colors and the lighting record
 		if (!reuse && success)
 		{
 			if (batch->flags & k_render_batch_light_transfer_flag)

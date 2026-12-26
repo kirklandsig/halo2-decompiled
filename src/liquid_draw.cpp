@@ -202,7 +202,7 @@ struct s_noise_point
 };
 CHECK_SIZE(s_noise_point, 0x18);
 
-// This view of the trace result lets the sound inherit the hit location as an s_location.
+// This view of the trace result lets the sound inherit the trace's end location as an s_location.
 struct s_liquid_collision
 {
 	long type;
@@ -316,7 +316,7 @@ void __stdcall liquid_draw(void *payload_data)
 			point_offset_along_vector(&bases[_liquid_arc_start].position, &payload->forward, arc->length,
 				&bases[_liquid_arc_end].position);
 
-			// Place each copy around the cone, clip it to the endpoint or surface hit, and draw its strips.
+			// Place each copy around the cone, set its endpoint or clip it to a surface hit, and draw its strips.
 			for (long copy_index = 0; copy_index < copies; copy_index++)
 			{
 				vector3f const *marker_forward = &payload->forward;

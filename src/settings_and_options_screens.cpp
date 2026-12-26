@@ -412,7 +412,8 @@ s_bitmap_element *bitmap_widget_get_bitmap(c_ui_image *widget)
 	return result;
 }
 
-/* Passing null restores the image from the definition. The widget takes the size of the image it shows. */
+/* Passing null restores the image from the definition. The widget takes the position from the definition
+   and the size of the image it shows. */
 // @retail 0x2b0a7b
 void bitmap_widget_set_bitmap(c_ui_image *widget, s_bitmap_element *bitmap)
 {
@@ -436,7 +437,8 @@ void bitmap_widget_set_bitmap(c_ui_image *widget, s_bitmap_element *bitmap)
 	widget->bounds = bounds;
 }
 
-/* The first index picks a bitmap tag from the screen. The second picks an image in that tag. */
+/* The first index picks a bitmap tag from the screen. An invalid image index in that tag restores the
+   widget's own image. */
 // @retail 0x2b0ad3
 void bitmap_widget_set_screen_bitmap(long screen_bitmap_index, c_ui_image *widget, long bitmap_index)
 {
@@ -543,7 +545,7 @@ void clan_member_privileges_screen_open(s_controller_reference **controller)
 	parameters.load(&parameters);
 }
 
-// The mode tells the message screen from which list of the Y menu the sender was chosen.
+// The mode tells the message screen where the sender was chosen, in the Y menu or the postgame statistics.
 // @retail 0x2b61ce
 c_ui_screen *xbox_live_message_display_screen_open(long user_flags, long mode)
 {
@@ -675,8 +677,8 @@ c_ui_screen *__stdcall level_select_screen_load_squad(s_screen_parameters *param
 	return screen;
 }
 
-// In a solo campaign, picking a level opens the difficulty menu. The squad list closes
-// after picking a level and can proceed without reserving a save file.
+// In a solo campaign, picking a level opens the difficulty menu once a save file is reserved.
+// The squad list closes after picking a level and can proceed without reserving a save file.
 // @retail 0x2b13b3
 c_level_select_screen::c_level_select_screen(long channel, long window_slot, word user_flags, bool is_for_squad) :
 	c_screen_with_menu(_screen_level_select, channel, window_slot, user_flags, &list),
@@ -723,8 +725,8 @@ long player_slot_get_single_profile(void);
 long player_slot_get_single_profile_index(void);
 long __stdcall campaign_options_read_progress(void *context, long *description, real *fraction, long *error);
 
-/* The rows of the campaign options. A player without a recorded level gets the last two, which do the same as the
-   two before them under other texts. */
+/* The rows of the campaign options. A player without a saved campaign or a recorded level gets the last two,
+   which do the same as the two before them under other texts. */
 enum e_campaign_option
 {
 	_campaign_option_resume = 0,
@@ -1039,7 +1041,7 @@ screen_load_proc c_xbox_live_appear_offline_screen::get_load_proc()
 // @retail 0x2b2877 destructor c_xbox_live_appear_offline_screen
 
 /* The pause menu saves each voice or controller choice immediately. The profile editor
-   keeps these changes pending until the player saves the profile. */
+   defers saving, but the voice choices take effect immediately. */
 class c_voice_mask_screen : public c_screen_with_menu
 {
 public:
@@ -1457,7 +1459,7 @@ c_button_settings_screen::c_button_settings_screen(long channel, long window_slo
 	}
 }
 
-// The menu starts on the saved button layout, or the first layout for an unknown value.
+// The menu starts on the button layout in the profile being edited, or the first layout for an unknown value.
 // @retail 0x2b463d
 void c_button_settings_screen::on_loaded()
 {
@@ -1647,7 +1649,7 @@ public:
 	virtual screen_load_proc get_load_proc();
 };
 
-/* Stops the animation of the widget and of all that is in it. */
+/* Pauses keyframe advancement on the widget and all its children. Interpolation continues. */
 // @retail 0x2b730e
 void __stdcall widget_mark_animated_in(c_ui_widget *widget)
 {
@@ -1935,7 +1937,7 @@ screen_load_proc c_subtitle_setting_screen::get_load_proc()
 	return subtitle_setting_screen_load;
 }
 
-/* A row can carry a value beside its item number: a player's index or the text of a choice. */
+/* A row can carry a value beside its item number: a player's index or the string ID of a choice. */
 struct s_list_item_value
 {
 	short salt;
@@ -2542,8 +2544,8 @@ public:
 	c_ui_widget *bitmaps[k_passcode_length];
 };
 
-/* Each accepted button fills one indicator. The fourth press signs the user in on a match
-   or shows an error. Either result returns to the previous screen. */
+/* Each accepted button fills one indicator. The fourth press requests sign-in on a match
+   or shows an error. Either result closes the passcode screen. */
 // @retail 0x2ba531
 bool c_passcode_screen::handle_event(s_widget_event *event)
 {
@@ -3048,7 +3050,7 @@ enum e_playlist_listing_mode
 
 enum { _text_create_playlist = 0x130001a1 };
 
-/* The list looks up a saved playlist by file type and file index. */
+/* The list looks up a saved playlist by cache entry type and file index. */
 struct s_playlist_entry
 {
 	s_playlist_entry();
@@ -3333,6 +3335,7 @@ void c_playlist_saved_game_file_list::bind_item_row(c_ui_widget *widget, long in
 long g_playlist_unreadable_file_index;
 
 // Confirmation requests deletion using the stored file index, then clears it even if deletion fails.
+// The unreadable hopper dialog never sets this index.
 // @retail 0x2b2310
 bool __stdcall dialog_callback_delete_unreadable_playlist(long controller_index)
 {
@@ -3597,7 +3600,7 @@ void c_y_menu_player_selected_list::bind_item_row(c_ui_widget *item, long unused
 
 bool online_is_logged_on();
 
-// Only a squad on the online service can be open to invited players alone.
+// The menu offers invite-only access only while logged on to the online service.
 // @retail 0x2b51ee
 c_squad_privacy_setting_list::c_squad_privacy_setting_list(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -4084,8 +4087,8 @@ void c_handicap_settings_edit_list::handle_item(s_controller_reference **control
 	window_manager_go_back(get_screen_channel(), get_screen_window_slot());
 }
 
-/* The pause menu opens the controller setting in the player's current window.
-   Each of these screens saves the choice to the profile immediately. */
+/* The pause menu saves and ends any previous profile edit, then opens the controller setting
+   in the player's current window. Each screen saves the choice to the profile immediately. */
 // @retail 0x2b4a4d
 void c_mp_controller_settings_game_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -4555,7 +4558,7 @@ enum
 };
 
 // The lowest rank can only leave the clan. The others may invite a player by name, write to the whole clan and, in
-// an online session, invite it to the game.
+// an online session, invite it to the game. Opening the menu clears and reloads the player's clan record.
 // @retail 0x2b233d
 c_clan_options_list::c_clan_options_list(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -4645,7 +4648,7 @@ bool __stdcall dialog_callback_leave_clan(long controller_index)
 	return true;
 }
 
-/* The only leader of a clan can leave it only as its last member. */
+/* The menu blocks the last leader from leaving while other members remain if it recognizes the leader. */
 // @retail 0x2b24ff
 void c_clan_options_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -5278,7 +5281,7 @@ void y_menu_player_remove_from_clan(s_controller_reference **controller)
 		1 << (*controller)->controller_index, dialog_callback_remove_clan_member, 0, 0);
 }
 
-// The menu mutes the selected user or friend on the controller that chose the action.
+// The menu mutes the selected user or friend only after that controller's mute list has been read.
 // @retail 0x2b5fcb
 void __stdcall y_menu_player_mute(s_controller_reference **controller, bool *close)
 {
@@ -5569,6 +5572,7 @@ void model_widget_play_animation(c_ui_model_view *widget, long mode)
 }
 
 // Each named biped that has this color slot takes the new tint as both its base and current color.
+// Change colors are enabled on the shared object definition.
 // @retail 0x2b0f76
 void model_widget_set_tint_color(c_ui_model_view *widget, long color_index, point3f const *color)
 {
@@ -5597,8 +5601,9 @@ void model_widget_set_tint_color(c_ui_model_view *widget, long color_index, poin
 
 #include "online_tasks.h"
 
-// Sign-in starts the connection probe on success. The caller waits while this returns true and
-// completion is false. A finished probe sets completion and releases its handle.
+// Sign-in tries to start the connection probe on success and retries if the lookup fails.
+// The caller waits while this returns true and completion is false. A finished probe sets completion
+// and releases its handle.
 // @retail 0x2bb04e
 bool online_logon_update_qos_probe(long task_index, bool *completion)
 {
@@ -5646,8 +5651,8 @@ bool online_logon_update_qos_probe(long task_index, bool *completion)
 void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_, long controller_index, long mode);
 
 // A successful transfer interrupts the lobby countdown. When joining a friend, the game tries
-// the first remote player if the chosen successor cannot take over. It still tries to join the friend
-// if both transfers fail.
+// the first remote player if the transfer fails, but skips both attempts if the chosen slot is empty.
+// It still tries to join the friend.
 // @retail 0x2b8497
 void c_potential_squad_leader_player_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -5969,7 +5974,7 @@ void c_emblem_widget::update_tree()
 }
 
 // The campaign waits for the map, a full bar and the end of the silence after the music. A load failure or a dialog
-// in front of the screen makes it ask once to go back.
+// showing or queued on a dialog or submenu channel makes it ask once to go back.
 // @retail 0x2c542b
 void c_campaign_loading_screen::update_tree()
 {
@@ -6039,7 +6044,7 @@ void c_campaign_loading_screen::update_tree()
 	}
 }
 
-// The definition selects the bitmap to draw. The widget supplies its own bitmap index as the HUD quantity,
+// The definition selects the bitmap to draw. The widget supplies the player's range index as the HUD quantity,
 // the player's appearance for the shader colors and the animation scale for opacity.
 // @retail 0x2b11c9
 void c_emblem_widget::render(long screen_rect_address)
@@ -6146,8 +6151,8 @@ enum
 static s_visibility_object_lists *const model_visibility_lists =
 	(s_visibility_object_lists *)((byte *)g_visibility_camera_query.lists - offsetof(s_bit_vector_pool, lists));
 
-// Only the shared window draws model previews. The widget looks up the objects and the lights of the scene by
-// name.
+// Only the shared window draws model previews. The widget looks up the objects and lights by name
+// and leaves the objects set to never fade.
 // @retail 0x2b0baa
 void c_ui_model_view::render(long screen_rect_address)
 {
@@ -6215,18 +6220,18 @@ void c_ui_model_view::render(long screen_rect_address)
 		position.x = definition->camera_position.x - definition->camera_shift[0] * animation_translation.i;
 		position.y = definition->camera_position.y - definition->camera_shift[1] * animation_translation.k;
 		position.z = definition->camera_position.z - definition->camera_shift[2] * animation_translation.j;
-		vector3f up = { 0.0f, 1.0f, 0.0f };
-		vector3f forward = { 0.0f, 0.0f, 1.0f };
-		vector3f_normalize_get_length(&up);
-		vector3f_normalize_get_length(&forward);
+		vector3f camera_forward = { 0.0f, 1.0f, 0.0f };
+		vector3f camera_up = { 0.0f, 0.0f, 1.0f };
+		vector3f_normalize_get_length(&camera_forward);
+		vector3f_normalize_get_length(&camera_up);
 		g_material_records_storage.positions.state = (s_bit_vector_pool *)model_visibility_lists;
-		// draws the scene with only these lights and objects in it
+		// draws the scene with these lights and objects, including attached objects
 		visibility_object_lists_add(light_indices, light_count, model_visibility_lists, object_indices, object_count,
 			false);
 		visible_geometry_collect(true);
 		visible_entries_mark_parts();
 		render_scene_in_rectangle((short)(left + x), (short)(top + y), (short)(right + x),
-			(short)(bottom + y), &up, angle, &forward, &position);
+			(short)(bottom + y), &camera_forward, angle, &camera_up, &position);
 		if (show_label)
 		{
 			// the debug display: the widget's number and an outline

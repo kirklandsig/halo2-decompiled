@@ -277,9 +277,10 @@ static __forceinline long font_table_get_language(void)
 	return g_font_active_locale;
 }
 
-// Copies the font table and its fonts anew when the table's time or the language has changed. Clearing the saved
-// language before copying makes an interrupted copy retry at startup. Failure to read the table's time or text or to
-// open or copy a font returns false. Whether the table was written is not checked.
+// Copies the font table and its fonts anew when the table's time or the language has changed. First deletes up to
+// 11 files from the cache directory, regardless of name. Clearing the saved language makes an interrupted copy
+// retry at startup. Failure to read the table's time or text or to open or copy a font returns false.
+// Whether the table was written is not checked.
 // @retail 0x121b00
 bool fonts_copy_to_utility_drive(void)
 {
@@ -491,7 +492,7 @@ s_font_header *font_get(long file_index)
 	return result;
 }
 
-// Gets the height of a line of text in a font of the font table, or a fixed height without the font.
+// Gets the height of a line of text in a font of the font table, or a fixed height if font_get returns NULL.
 // @retail 0x122540
 long font_table_entry_line_spacing(long font_slot)
 {

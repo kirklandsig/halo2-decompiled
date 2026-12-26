@@ -146,7 +146,7 @@ real simulation_entities_get_relevance(long count, long const *entity_indices, r
 	else
 		relevance = 0.0f;
 
-	// Any passing direction test counts, but the last zoom setting examined supplies the minimum
+	// Any passing direction test counts, but the last first or second zoom level tested supplies the minimum
 	// score, even if that particular direction failed the test.
 	if (facing && !(relevance > facing_relevance))
 		relevance = facing_relevance;

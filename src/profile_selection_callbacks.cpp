@@ -39,7 +39,7 @@ long g_saved_game_request_count;
 
 // @retail 0x18f40e destructor c_profile_mode_list
 
-/* Fills the list and focuses the profile this controller used last. */
+/* Fills the list and focuses the profile remembered by name for this controller, if found. */
 // @retail 0x249fa3
 void c_profile_selection_list_base::initialize()
 {

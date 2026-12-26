@@ -146,7 +146,8 @@ static inline bool game_engine_teams_are_hostile(short team, short other_team)
 	return result;
 }
 
-// Append a ball icon if there is room. A full list still counts as success.
+// Append a ball icon if there is room and keep the whole marker from fading.
+// A full list still counts as success.
 // @retail 0x2bcf10
 bool marker_list_add_point(s_marker_list *list, s_color_bits const *color)
 {
@@ -184,7 +185,7 @@ bool marker_list_build_for_item(s_marker_list *list, s_color_bits const *color, 
 	return true;
 }
 
-// Unclaimed balls are gray. A carried ball uses its carrier's team color in team games
+// Balls without a player carrier are gray. A player-carried ball uses its carrier's team color in team games
 // and the viewer's HUD style in individual games.
 // @retail 0x2bc5c0
 void ball_marker_color(long ball_index, s_color_bits *color)
@@ -576,7 +577,7 @@ bool c_kill_scoring_engine::accepts_selector(long selector)
 }
 
 // Skip the base kill, betrayal or suicide score for a victim who left. The death penalty still applies.
-// Bonus points for an award and for killing a leader can stack.
+// Bonus points for an award and for killing a leader can stack. Distributed clients do nothing here.
 // @retail 0x2bc000
 void c_kill_scoring_engine::on_player_kill(long killer, long victim, bool kill_uncredited, long award)
 {
@@ -733,6 +734,7 @@ void c_ball_possession_engine::on_objective_dropped(long item_index, long unit_i
 }
 
 // Weakens the camouflage of a player who carries a ball, unless the rules give the player camouflage.
+// Distributed clients leave this to the host.
 // @retail 0x2bc920
 void c_ball_possession_engine::update_player(long player_index)
 {
@@ -786,7 +788,8 @@ void c_oddball_hill_engine_base::format_score_column_label(long buffer)
 }
 
 // Draws the markers of the balls and, in team games, of the teammates on the HUD of a local player. In marker
-// mode 0 a ball has a marker unless a teammate carries it, in mode 1 only while nobody does, and in the other
+// mode 0 a ball has a marker unless the viewer or a teammate carries it, in mode 1 only while no player
+// carries it, and in the other
 // modes never. Modes 0 through 2 add a ball icon to a teammate's marker if that teammate carries
 // a ball. Mode 3 hides the icon.
 // @retail 0x2bc6e0

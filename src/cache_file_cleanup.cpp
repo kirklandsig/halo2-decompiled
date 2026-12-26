@@ -10,7 +10,8 @@
 
 enum { k_cache_file_path_capacity = 0x100 };
 
-// Waits for each kind of read from the current map to end, in turn. Earlier categories are not checked again.
+// Waits for all work in each map read category in turn, including recent player writes.
+// Earlier categories are not checked again.
 // @retail 0x213890
 void cache_files_wait_for_reads(void)
 {

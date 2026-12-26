@@ -168,7 +168,7 @@ s_counter_bits g_game_results_statistic_table[k_results_range_count] =
 #define PIN(value, low, high) ((value) < (low) ? (low) : (value) > (high) ? (high) : (value))
 
 // Adds to a statistic for a player, a team or both, held within the limits of that statistic. -1
-// leaves the player or the team out.
+// leaves the player or the team out. Does nothing while recording is disabled or locked.
 // @retail 0x001967d0
 void game_results_add_statistic(long player_index, long team_index, long statistic_index, long delta)
 {
@@ -192,7 +192,7 @@ void game_results_add_statistic(long player_index, long team_index, long statist
 }
 
 // Sets a statistic for a player, a team or both, held within the limits of that statistic. -1 leaves the
-// player or the team out.
+// player or the team out. Does nothing while recording is disabled or locked.
 // @retail 0x001968b0
 void game_results_set_statistic(long player_index, long team_index, long statistic_index, long value)
 {
@@ -215,7 +215,7 @@ void game_results_set_statistic(long player_index, long team_index, long statist
 	}
 }
 
-// Unlike add, set and get, this takes the statistic before the team and returns the team's value if both are given.
+// Unlike add, set and get, this takes the statistic before the team. Like get, it favors the team if both are given.
 // @retail 0x00196960
 long game_results_peek_statistic(long player_index, long statistic_index, long team_index)
 {
@@ -263,7 +263,7 @@ void game_results_counters_encode(s_bitstream *stream, s_game_results_counter *c
 	}
 }
 
-// Reads a list of changed counters; false if a value is above the maximum of its statistic.
+// Reads changed counters. Returns false for a value above its maximum. Check for stream overflow separately.
 // @retail 0x00197590
 bool game_results_counters_decode(s_bitstream *stream, s_game_results_counter *counters, long count, s_counter_bits *ranges)
 {
@@ -833,8 +833,8 @@ bool __stdcall game_results_team_is_ranked_below(long first_team, long second_te
 	return result > 0;
 }
 
-/* Lists the players and the teams that took part, each best first. Both lists are empty until the results are
-   final. */
+/* Lists active players and teams by standing, with missing standings first. Both lists are empty until the
+   results are valid and final. */
 // @retail 0x1990b0
 void game_results_list_players_and_teams(long *player_indices, long *player_count, long *team_count, long *team_indices)
 {
@@ -917,7 +917,7 @@ long game_results_find_machine(s_address_table *table, byte const *address)
 	return result;
 }
 
-// Gets a player or team statistic once the results are final, or -1.
+// Gets a player or team statistic once the results are final, or -1. The team takes precedence if both are given.
 // @retail 0x1969a0
 long game_results_get_statistic(long player_index, long team_index, long statistic_index)
 {
@@ -1217,8 +1217,8 @@ void game_results_update(void)
 }
 
 /* Closes the results at the end of a game. In a multiplayer game they are reported for the online
-   round if it is registered; any other round in progress is made to end early. The host also
-   uploads them, unless the game was cut short. The rows of the statistics screen are built last. */
+   round if it is registered. Any other round in progress is marked to end early. The host also
+   tries to queue them for upload unless the game was cut short. The rows of the statistics screen are built last. */
 // @retail 0x196390
 void game_results_finish(void)
 {
@@ -1384,7 +1384,7 @@ static inline bool record_identifier_equal(void const *first, void const *second
 }
 
 /* When players change, matches them by identifier and moves their records and statistics to the new
-   indices. Events use the new indices or -1 for departed players. New players start with empty statistics.
+   indices. Events use the new indices or -1 for unmatched players. New players start with empty statistics.
    Vacant slots retain their old player records but lose their statistics. */
 // @retail 0x196470
 void game_results_rearrange_players(void)
@@ -1491,7 +1491,7 @@ void game_results_rearrange_players(void)
 			}
 		}
 
-		// Remap player indices in recorded events and clear departed players.
+		// Remap player indices in recorded events and clear unmatched indices.
 		for (i = 0; i < (long)k_results_event_capacity; i++, sample++)
 		{
 			char *player = sample->players;

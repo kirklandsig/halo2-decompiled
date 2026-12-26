@@ -37,7 +37,7 @@ enum
 	k_alternate_style_shield_second_color = 0x9c46c1
 };
 
-/* An image with k_hud_bitmap_extend_flag grows by this many of its widths and heights. */
+/* An image with k_hud_bitmap_extend_flag grows by this many of its widths and heights, except for shields and zones. */
 #define k_extended_image_count 10.0f
 
 PRIVATE __forceinline real new_hud_clamp_shield_fraction(real fraction)
@@ -204,7 +204,7 @@ void new_hud_draw_bitmap_widget(long local_player_index, s_hud_player_status con
 				}
 				break;
 			}
-			/* Each zone in the centered row uses its own color and progress as opacity. */
+			/* Each zone in the centered row gives the shader its own color and progress. */
 			case _hud_color_zones:
 			{
 				drawn = true;

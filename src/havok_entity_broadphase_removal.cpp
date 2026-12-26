@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // The broad phase reports which overlaps end when an entity leaves the world.
 // A movable entity sends these pairs to its island. For a fixed entity, a temporary callback
-// skips fixed partners and queues each removal on the other body's island.
+// skips fixed partners and queues body pair removals on the other body's island.
 
 #include "placed_query_shape.h"
 #include "pair_island_recorder.h"

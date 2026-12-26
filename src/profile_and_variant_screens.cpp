@@ -163,6 +163,7 @@ void bit_vector_fill_ones(long count, dword *bits)
 }
 
 // Sets the bits of the images that can be chosen for one part of the emblem: all of them.
+// Both parts need room for 64 bits.
 // @retail 0x2cb200
 void player_emblem_get_available_mask(dword *bits, long part)
 {
@@ -344,7 +345,8 @@ class c_xbox_live_message_display_screen : public c_screen_with_menu
 public:
 	c_xbox_live_message_display_screen(long channel, long window_slot, word user_flags);
 
-	/* Stops any voice mail, closes the message tasks and restores the voice port mode. */
+	/* Stops voice mail if the current message has a recording length, closes the message tasks
+	   and restores the voice port mode. */
 	virtual void dispose();
 	/* Updates the message and voice meter or returns to the previous menu. */
 	virtual void update_tree();
@@ -596,8 +598,7 @@ void message_list_ask_block_friend(c_xbox_live_message_list *list, s_controller_
 		1 << (*controller)->controller_index, message_list_block_friend_confirmed, 0, 0);
 }
 
-/* The invitation's context identifies the clan to which the window manager sends the answer. config/globals.csv has its
-   address under this name. */
+/* The invitation's context identifies the clan. The window manager keeps its ID for the answer. */
 #define g_clan_invite_sender g_window_manager.inviting_clan
 
 // @retail 0x2c7089
@@ -894,8 +895,8 @@ __forceinline void c_xbox_live_message_display_screen::read_details()
 	}
 }
 
-// Plays a complete download. If the result is missing or short, clears the recording length and format
-// and resets the duration used by the meter.
+// Plays a complete download. If a finished task gives no result or a short one, clears the recording length
+// and format and resets the duration used by the meter.
 // @retail 0x2c77fe
 void c_xbox_live_message_display_screen::update_attachment()
 {
@@ -1073,7 +1074,7 @@ void message_list_join_game(c_xbox_live_message_list *list, long controller_inde
 	online_message_join_invited_game(controller_index, list->message, screen->session_id);
 }
 
-// Joins the game of the invitation after the user agreed to leave the campaign.
+// Tries to join the game of the invitation after the user agrees to leave the campaign.
 // @retail 0x2c712a
 bool __stdcall message_list_join_game_confirmed(long controller_index)
 {
@@ -1100,7 +1101,8 @@ void message_list_accept_game_invite(c_xbox_live_message_list *list, s_controlle
 	}
 }
 
-/* declines the invitation or friend request, or deletes any other message, then shows the next one */
+/* declines the invitation or friend request, or deletes any other message, then shows the next one.
+   A clan invitation uses the clan already selected. */
 // @retail 0x2c71a0
 void message_list_dismiss_message(c_xbox_live_message_list *list, s_controller_reference **controller)
 {
@@ -1169,8 +1171,8 @@ bool c_xbox_live_message_list::handle_event(s_widget_event *event)
 
 #define k_longest_voice_mail_milliseconds 15000.0f
 
-// Moves the voice mail's meter, which is full at the longest recording. Before it reopens the menu it came from, the
-// screen waits for the same window to be free on every lower channel.
+// Moves the voice mail's meter, which is full at the longest recording. Before it opens the player actions, the
+// screen waits for the same window to be free on every lower channel. The default mode opens recent player actions.
 // @retail 0x2c7410
 void c_xbox_live_message_display_screen::update_tree()
 {
@@ -1629,8 +1631,8 @@ static __forceinline void open_game_engine_settings(long variant_engine, s_contr
 		1 << (*controller)->controller_index);
 }
 
-// Gives the setting the chosen value. A change to the session's variant is sent to the session, and the
-// category with the rules of its game type opens again.
+// Gives the setting the chosen value. Only the lobby leader can change the session's variant. The category
+// with the rules of its game type opens again even if the change fails.
 // @retail 0x2c8159
 void c_variant_parameter_setting_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -2369,7 +2371,8 @@ void c_multiplayer_settings_edit_list::handle_item(s_controller_reference **cont
 // @retail 0x2b783c destructor c_multiplayer_settings_edit_list
 
 /* ---- the settings edit lists: each item sets one of the edited profile's settings, then the list's window
-   goes back; with saves_on_selection the profile is saved at once. The voice settings also take effect at once
+   goes back. With saves_on_selection the save starts at once. Voice settings also apply to the choosing controller
+   when voice is available
    ---- */
 
 // @retail 0x2c5dca deleting c_voice_mask_list
@@ -3103,8 +3106,8 @@ void c_choose_emblem_list::handle_item(s_controller_reference **controller, long
 
 /* ---- the custom game maps list ---- */
 
-// Lists the maps and loads their pictures in advance. Downloaded maps are there only once a signed-in player has
-// reached the last level of the campaign.
+// Lists the maps and requests their pictures in advance. Downloaded maps appear when a signed-in player reaches
+// the last campaign level or the campaign lists no levels.
 // @retail 0x2c9928
 c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -3392,7 +3395,7 @@ c_ui_screen *__stdcall difficulty_screen_load_campaign(s_screen_parameters *para
 /* The squad can start with this level even if nobody has reached it, and with none before it. */
 enum { k_first_squad_level = 0x69 };
 
-/* Lists the levels up to the first that no signed-in player has reached.
+/* Lists the levels through the one after the furthest any signed-in player has finished.
    The reference to is_for_squad keeps it on the stack, as in the original. */
 // @retail 0x2c4ea0 standard
 c_campaign_level_handles_list::c_campaign_level_handles_list(word user_flags, bool is_for_squad) :
@@ -3444,7 +3447,7 @@ c_campaign_level_handles_list::c_campaign_level_handles_list(word user_flags, bo
 
 // @retail 0x2c4fd7 deleting c_campaign_level_handles_list
 
-// Focuses the level chosen last, if the list goes that far.
+// Focuses the last level chosen or started, if the list goes that far.
 // @retail 0x2c4ff5
 void c_campaign_level_handles_list::initialize()
 {
@@ -4171,7 +4174,7 @@ void c_multiplayer_settings_edit_list::bind_item_row(c_ui_widget *widget, long u
 	}
 }
 
-// If the map is still being copied, asks for it again without a wait.
+// If the map is queued or being copied, asks for it again without a wait.
 // @retail 0x2c52af
 void c_campaign_loading_screen::dispose()
 {
@@ -4185,7 +4188,7 @@ void c_campaign_loading_screen::dispose()
 	screen_transition_reset();
 }
 
-// Leaves both sessions after a load failure. If the menu cannot be reached through the window history,
+// Leaves both sessions after a load failure. If level select cannot be reached through the window history,
 // signs out all players and requests the main menu.
 // @retail 0x2c55c4
 bool __stdcall campaign_load_failed_acknowledged(long unused)

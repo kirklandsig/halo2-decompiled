@@ -59,7 +59,7 @@ long object_list_advance_reference(long *reference_index)
 	return NONE;
 }
 
-// Counts the objects in the list that are still alive, that is, whose body vitality is not used up.
+// Counts the objects in the list whose bodies have not been marked depleted.
 // @retail 0x1defb0
 short object_list_get_survivor_count(long list_index)
 {
