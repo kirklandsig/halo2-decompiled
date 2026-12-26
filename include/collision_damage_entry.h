@@ -6,7 +6,8 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
-/* The damage event starts with the object location at 0x1c and uses NONE for an uninstanced level surface. */
+/* The damage event is followed by the instance, breakable number and collision surface.
+   An uninstanced level surface uses NONE for the instance. */
 struct s_collision_damage_entry
 {
 	long definition_index;
@@ -23,7 +24,7 @@ struct s_collision_damage_entry
 	byte kind;
 	byte unknown85[3];
 	long instance_index;
-	long material_index;
+	long material_index;  /* The shatter test takes the surface's breakable_index here. */
 	long surface_index;
 };
 

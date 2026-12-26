@@ -30570,3 +30570,8 @@ identifier	command_script_set_index	command_script_set_reference
 identifier	command_script_set_index_short	command_script_set_grenade_target
 identifier	command_script_set_reals	command_script_set_jump
 identifier	command_script_set_short	command_script_set_selector
+field	s_campaign_level_table.data	levels
+field	s_campaign_path_table.data	paths
+field	s_multiplayer_level_table.data	levels
+field	s_link_packet.type	endpoint_index
+identifier	c_connection_client::v0	c_connection_client::unused_slot

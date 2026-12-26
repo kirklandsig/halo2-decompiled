@@ -1,5 +1,4 @@
 // @flags /O2 /arch:SSE /Ob1 /Gr
-/* Lets a script ask for the baked vertex colors of a cluster ahead of their use. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -9,8 +8,7 @@
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-// Asks the geometry cache for the baked vertex colors of a cluster, or marks them as just used if they are loaded.
-// Nothing happens for a part of the level that is not the loaded one, or an invalid cluster.
+// Scripts can request baked vertex colors ahead of time. Touching a loaded cluster keeps its colors in the cache.
 // @retail 0x16e5a0
 void lightmap_request_vertex_colors(short bsp_index, long cluster_index)
 {

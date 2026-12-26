@@ -2,7 +2,6 @@
 /* Reserves game state memory for the local players' HUD messages and prompts
    and the countdown they share. hud_reset_for_map clears this block. */
 
-#include "base_definitions.h"
 #include "game_state_memory.h"
 #include "hud_state_allocation.h"
 #include "hud_message_display.h"

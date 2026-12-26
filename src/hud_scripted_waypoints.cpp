@@ -2,6 +2,7 @@
 /* Scripts can mark up to four objects or cutscene flags for each local player.
    Team commands add or remove the same target for each local member of the team. */
 
+#include "layout_checks.h"
 #include "view_context_storage.h"
 #include "player_datum.h"
 #include "base_definitions.h"
@@ -15,13 +16,15 @@
 #include "object_queries.h"
 #include "object_bounds.h"
 #include "hud_nav_point_visibility.h"
+#include "map_marker_lists.h"
+
+enum
+{
+	k_waypoint_label_index = 1,
+	k_waypoint_icon_index = 0
+};
 
 s_nav_points *g_hud_player_waypoints;
-
-static inline s_player_datum *nav_point_player_get(long player_index)
-{
-	return (s_player_datum *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_player_datum));
-}
 
 // Reserves the marks of the local players in the game state.
 // @retail 0x24d6c7
@@ -34,14 +37,14 @@ void hud_nav_points_initialize()
 // Marks a target for a player. An existing target keeps its slot when its type or height changes. A new target
 // takes the last free slot and is ignored if all slots are full.
 // @retail 0x24d6d7
-void hud_nav_set_player_waypoint(long player_index, short type, short target_type, long target_index,
+void hud_nav_set_player_waypoint(long player_index, short navpoint_index, short target_type, long target_index,
 	real vertical_offset)
 {
 	if (player_index != NONE)
 	{
-		long user_index = nav_point_player_get(player_index)->user_index;
+		long user_index = PLAYER_DATUM_AT(player_index)->user_index;
 
-		if (user_index != NONE && target_index != NONE && type != NONE)
+		if (user_index != NONE && target_index != NONE && navpoint_index != NONE)
 		{
 			s_nav_points *points = &g_hud_player_waypoints[user_index];
 			short free_index = NONE;
@@ -53,7 +56,7 @@ void hud_nav_set_player_waypoint(long player_index, short type, short target_typ
 
 				if (point->target_type == target_type && point->target_index == target_index)
 				{
-					point->type = type;
+					point->type = navpoint_index;
 					point->vertical_offset = vertical_offset;
 					return;
 				}
@@ -68,7 +71,7 @@ void hud_nav_set_player_waypoint(long player_index, short type, short target_typ
 				point->vertical_offset = vertical_offset;
 				point->target_type = target_type;
 				point->target_index = target_index;
-				point->type = type;
+				point->type = navpoint_index;
 			}
 		}
 	}
@@ -76,7 +79,7 @@ void hud_nav_set_player_waypoint(long player_index, short type, short target_typ
 
 // Marks a target for each local player of a team.
 // @retail 0x24d7ac
-void __stdcall hud_set_team_waypoint(short type, short player_team, short target_type, long target_index,
+void __stdcall hud_set_team_waypoint(short navpoint_index, short player_team, short target_type, long target_index,
 	real vertical_offset)
 {
 	s_data_datum_iterator iterator;
@@ -89,7 +92,7 @@ void __stdcall hud_set_team_waypoint(short type, short player_team, short target
 		s_player_datum *player = (s_player_datum *)iterator.datum;
 
 		if (player->user_index != NONE && player_team == player->team)
-			hud_nav_set_player_waypoint(iterator.datum_index, type, target_type, target_index, vertical_offset);
+			hud_nav_set_player_waypoint(iterator.datum_index, navpoint_index, target_type, target_index, vertical_offset);
 	}
 }
 
@@ -99,7 +102,7 @@ void hud_nav_remove_player_waypoint(long player_index, short target_type, long t
 {
 	if (player_index != NONE)
 	{
-		long user_index = nav_point_player_get(player_index)->user_index;
+		long user_index = PLAYER_DATUM_AT(player_index)->user_index;
 
 		if (user_index != NONE && target_index != NONE)
 		{
@@ -144,8 +147,11 @@ struct s_nav_point_cutscene_flag
 {
 	byte unknown00[0x24];
 	point3f position;
-	byte unknown30[8];
+	real yaw;
+	real pitch;
 };
+CHECK_SIZE(s_nav_point_cutscene_flag, 0x38);
+CHECK_OFFSET(s_nav_point_cutscene_flag, position, 0x24);
 
 // While the player has a unit, checks the sight lines from its head to each target at the scripted height. A
 // missing object or one with a depleted body frees its slot.
@@ -204,14 +210,7 @@ void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index)
 	}
 }
 
-#include "map_marker_lists.h"
-
-/* The label of the HUD globals that every waypoint uses. */
-enum { k_waypoint_label_index = 1 };
-
-// Draws the waypoints of a local player. Each uses the same label and icon and the current view's HUD color.
-// hud_marker_draw_list checks visibility from the camera as needed and ignores the stored occlusion.
-// The position follows the object or flag, with the script's height offset applied.
+// The marker renderer checks visibility from the camera independently of the sight line from the unit.
 // @retail 0x24da7d
 void hud_nav_points_draw(long local_player_index)
 {
@@ -225,6 +224,8 @@ void hud_nav_points_draw(long local_player_index)
 		}
 		else
 			unit_index = NONE;
+
+		// Scripted waypoints require a tag in the HUD globals.
 		if (unit_index != NONE && g_hud_tag_settings->unknown120 != NONE)
 		{
 			s_nav_points *waypoints = &g_hud_player_waypoints[local_player_index];
@@ -233,6 +234,7 @@ void hud_nav_points_draw(long local_player_index)
 				s_nav_point *point = &waypoints->points[(short)point_index];
 				if (point->type != NONE && point->target_index != NONE && point->target_type != NONE)
 				{
+					// Follow the target even if it has moved since the last visibility check.
 					point3f target;
 					long radius_bits;
 					switch (point->target_type)
@@ -249,6 +251,8 @@ void hud_nav_points_draw(long local_player_index)
 						__assume(0);
 					}
 					target.z += point->vertical_offset;
+
+					// All scripted waypoints use the same icon, regardless of their script type.
 					s_marker_list markers;
 					markers.never_fades = true;
 					markers.has_border = true;
@@ -263,7 +267,7 @@ void hud_nav_points_draw(long local_player_index)
 					markers.alpha = 1.0f;
 					markers.fill_fraction = 1.0f;
 					markers.count = 1;
-					markers.items[0].kind = 0;
+					markers.items[0].kind = k_waypoint_icon_index;
 					markers.items[0].primary_color =
 						*player_get_marker_color(g_render_view_storage.view_context.local_user);
 					markers.items[0].secondary_color =
