@@ -5,6 +5,7 @@
 
 #include "square_root_estimate.h"
 #include "tag_groups.h"
+#include "tag_links.h"
 #include "shader_cache_block.h"
 #include "render_globals_definition.h"
 #include "unit_record.h"
@@ -105,7 +106,7 @@ struct s_surface_record
 	point3f origin;
 	real speed;
 	s_surface_vertex vertices[k_cloth_vertex_limit];
-	dword pinned[k_cloth_vertex_limit / 32];
+	dword pinned[k_cloth_vertex_limit / k_bit_vector_dword_bits];
 	s_surface_attachment attachments[k_cloth_attachment_limit];
 	short attachment_count, unknown1256;
 };
@@ -153,17 +154,17 @@ CHECK_SIZE(s_surface_link, 0x10);
 
 static inline s_surface_record *surface_record(long index)
 {
-	return (s_surface_record *)(g_cloths->data + (index & 0xffff) * (long)sizeof(s_surface_record));
+	return (s_surface_record *)(g_cloths->data + (index & k_record_pool_index_mask) * (long)sizeof(s_surface_record));
 }
 
 static inline s_surface_definition *surface_definition(s_surface_record *record)
 {
-	return (s_surface_definition *)g_tag_instances[record->tag_index & 0xffff].bytes;
+	return (s_surface_definition *)g_tag_instances[record->tag_index & k_tag_index_mask].bytes;
 }
 
 static inline s_object_header_datum *surface_object_header(long index)
 {
-	return (s_object_header_datum *)(g_object_headers->data + (index & 0xffff) * (long)sizeof(s_object_header_datum));
+	return (s_object_header_datum *)(g_object_headers->data + (index & k_record_pool_index_mask) * (long)sizeof(s_object_header_datum));
 }
 
 // Scales the horizontal part of a vector to length 1 and returns its old length, or 0 if it is almost zero.
@@ -201,7 +202,7 @@ void __stdcall cloths_update(real elapsed)
 	long index = data_datum_index(g_cloths, record_pool_get_next_used_index(g_cloths, 0));
 	while (index != NONE)
 	{
-		long slot = index & 0xffff;
+		long slot = index & k_record_pool_index_mask;
 		// Keep the reference to the pointer for the original compiler.
 		s_surface_record *const &record = surface_record(index);
 		record->unknown0c = 0.0f;
@@ -347,7 +348,7 @@ bool cloth_place_on_object(long object_index, long index)
 			vertex->position.x = source->x + origin.x;
 			vertex->position.y = source->y + origin.y;
 			vertex->position.z = source->z + origin.z;
-			record->pinned[i >> 5] &= ~(1 << (i & 31));
+			record->pinned[i >> k_bit_vector_dword_shift] &= ~(1 << (i & k_bit_vector_dword_mask));
 		}
 		for (long iteration = 0; iteration < k_cloth_settling_steps; ++iteration)
 			cloth_solve_links(index);
@@ -425,6 +426,7 @@ void __stdcall cloth_solve_links(long index)
 			vector3f_scale(&direction, length, &direction);
 
 			// A pinned endpoint leaves its partner to take the whole correction.
+			// The vector helpers treat vertex positions as offsets from the world origin.
 			if (!bit_vector_test(record->pinned, link->first_vertex))
 			{
 				vector3f_add_scaled((vector3f *)first, &direction, -1.0f, (vector3f *)first);
@@ -485,7 +487,7 @@ void cloth_follow_object(long index)
 		{
 			s_surface_attachment *attachment = &record->attachments[i];
 			record->vertices[attachment->vertex].position = markers[attachment->marker].matrix.position;
-			record->pinned[attachment->vertex >> 5] |= 1 << (attachment->vertex & 31);
+			record->pinned[attachment->vertex >> k_bit_vector_dword_shift] |= 1 << (attachment->vertex & k_bit_vector_dword_mask);
 		}
 	}
 }
@@ -613,9 +615,9 @@ void cloth_move_vertices(long index)
 				projected.k = vertex->normal.k * dot;
 				projected.j = vertex->normal.j * dot;
 				vector3f tangent;
-				vector3d_from_points3d((point3f *)&projected, (point3f *)&force, &tangent);
+				vector3d_from_points3d(&projected.xyz, &force.xyz, &tangent);
 				vector3f_scale(&tangent, definition->tangent_drag, &tangent);
-				vector3d_from_points3d((point3f *)&tangent, (point3f *)&force, &force);
+				vector3d_from_points3d(&tangent.xyz, &force.xyz, &force);
 				vector3f_add((vector3f *)&position, &force, (vector3f *)&position);
 				vertex->previous = vertex->position;
 				vertex->position = position;
@@ -654,7 +656,7 @@ byte *g_render_globals_definition;
 
 static inline byte *surface_tag(long index)
 {
-	return g_tag_instances[index & 0xffff].bytes;
+	return g_tag_instances[index & k_tag_index_mask].bytes;
 }
 
 // Draw both sides of the cloth with one material pass. Even the default material needs a valid tag for program lookup.
@@ -737,6 +739,7 @@ void __stdcall cloth_draw_pass(long tag_index, long unused, long group, long sta
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, old_cull);
 }
 
+// Draws each transparent layer with a usable material variant.
 // @retail 0x117060
 void __stdcall cloth_draw_transparent_layers(void *submission)
 {

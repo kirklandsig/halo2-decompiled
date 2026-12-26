@@ -60,11 +60,11 @@ enum
 {
 	_aim_origin_standing = 1,
 	k_alert_firing_line_minimum = 5,
-	k_maximum_firing_lines = 32,
 	_firing_line_clump_ally = 0,
 	_firing_line_friendly_player = 1
 };
 
+#define k_firing_position_zone_index_mask 0xffff
 #define k_area_vehicle_flag 1
 #define k_area_perch_bit 1
 #define k_all_area_types_mask 15
@@ -80,6 +80,7 @@ enum
 #define k_hazard_clearance_margin 3.0f
 
 bool firing_position_candidate_initialize(s_reference reference, s_firing_position_candidate_view *entry);
+// This declaration keeps the fallback evaluation out of line in the single-position test.
 __declspec(noinline) bool firing_position_evaluate_fallback(long actor_index, s_firing_position_search *search, s_firing_position_candidate_view *entry);
 struct s_reference_filter_view;
 bool firing_position_is_eligible(s_reference_filter_view const *filter, long actor_index, s_actor_view *actor, s_reference reference);
@@ -106,7 +107,8 @@ bool firing_position_is_suitable(long actor_index, s_reference reference, s_firi
 			s_firing_position_candidate_view &entry = evaluation.entry;
 			if (firing_position_candidate_initialize(reference, &entry))
 			{
-				byte *candidate = (byte *)&entry;
+				// The separate pointer for the scenario flags preserves the original compiler's access pattern.
+				s_firing_position_candidate_view *candidate = &entry;
 				if (reference.block_or_type & k_dynamic_firing_position_flag)
 					entry.cover_side = ((s_dynamic_firing_set *)(g_ai_dynamic_firing_points->data +
 						(reference.block_or_type & k_dynamic_firing_set_index_mask) * (long)sizeof(s_dynamic_firing_set)))
@@ -114,9 +116,10 @@ bool firing_position_is_suitable(long actor_index, s_reference reference, s_firi
 				else
 				{
 					dword flags = (dword)(long)(short)definition->flags;
-					candidate[(long)offsetof(s_firing_position_candidate_view, has_on_foot_bonus)] = 1;
-					candidate[(long)offsetof(s_firing_position_candidate_view, is_perch)] = (byte)((flags >> k_firing_position_perch_bit) & 1);
-					candidate[(long)offsetof(s_firing_position_candidate_view, skips_landing)] = (byte)(~(flags >> k_firing_position_standing_bit) & 1);
+					candidate->has_on_foot_bonus = true;
+					// The two bits are stored as bytes to match the original's code.
+					*(byte *)&candidate->is_perch = (byte)((flags >> k_firing_position_perch_bit) & 1);
+					*(byte *)&candidate->skips_landing = (byte)(~(flags >> k_firing_position_standing_bit) & 1);
 				}
 				byte *scratch = ai_scratch_buffer_get();
 				long reported_owner;
@@ -143,6 +146,7 @@ struct s_firing_position_fallback_view
 	point3f point;
 };
 
+// Returns squared distance with the vertical term first to match the original's order of addition.
 PRIVATE __forceinline real point_distance_squared_ordered(point3f const *from, point3f const *to)
 {
 	vector3f delta;
@@ -153,8 +157,10 @@ PRIVATE __forceinline real point_distance_squared_ordered(point3f const *from, p
 	return result;
 }
 
-// A reusable claim disables random fallback. If the search fails, the actor keeps that claim unless
-// evaluation rejects it. Evaluation requires an output entry that can be initialized.
+// Returns a firing position for the actor or g_firing_position_none if none works.
+// A reusable claim disables random fallback. If the search fails, the actor keeps that claim
+// unless evaluation rejects it. The search skips evaluation if entry is null or the claimed
+// position cannot be resolved or initialized.
 // Reusing a claim displaces no other actor and leaves the path buffer invalid.
 // @retail 0x261280
 s_reference firing_position_search_with_fallback(s_firing_position_search *search, long actor_index, s_firing_position_candidate_view *entry, long *displaced_actor_index_out, byte *buffer, bool *has_valid_search_path_out)
@@ -205,6 +211,7 @@ s_reference firing_position_search_with_fallback(s_firing_position_search *searc
 bool firing_position_candidate_initialize(s_reference reference, s_firing_position_candidate_view *entry)
 {
 	bool result = false;
+	// The definition begins with a path point. Scoring uses the same pointer for the longer record.
 	s_path_node_position *location = (s_path_node_position *)firing_position_resolve_reference(reference);
 	if (location)
 	{
@@ -267,7 +274,9 @@ struct s_reference_filter_view
 	bool allows_perches;
 };
 
+// Tests whether the actor may use the position under the movement and ownership rules.
 // Without flight, a position needs a sector and flag 0x20 (perch) or 0x40 (standing).
+// The filter can require, allow or exclude perches even for flyers.
 // Only a teammate's claim can be taken over, and only if that teammate is at least one unit from
 // the position and at least twice as far away as the actor. A null filter bypasses all checks.
 // @retail 0x2623a0
@@ -329,7 +338,7 @@ short __stdcall firing_position_add_area_candidates(long actor_index, long block
 		if (!context || !context->restricts_to_area ||
 			(block_index == context->required_zone_index && range_index == context->required_area_index))
 		{
-			s_candidate_block *block = &(g_scenario->candidate_zones)[block_index & 0xffff];
+			s_candidate_block *block = &(g_scenario->candidate_zones)[block_index & k_firing_position_zone_index_mask];
 			if (block->structure_index == g_scenario_loaded_structure)
 			{
 				s_candidate_range *range = &block->ranges[range_index];
@@ -530,96 +539,101 @@ bool squad_has_nearby_firing_position(long actor_index, s_path_node_position con
 	return result;
 }
 
-// Uses the squad's target areas, or follows its orders, which can refer to another squad.
+// Adds firing positions from the squad's target areas or orders. An order can send the search
+// to another squad, in which case the function returns that squad's result.
+// With a target, the result is true if its area count is nonnegative. An order with its
+// own area list also gives true. Neither case requires a position to qualify.
 // Without a target or orders, it tries the starting zone and returns false even if it adds positions.
 // The parameters are read through pointers to match the original's code.
 // @retail 0x261ec0
 bool __stdcall firing_position_collect_squad_candidates(long actor_index, long squad_index, s_firing_position_candidate_view *entries,
-    short *count, long maximum_count, s_firing_position_search *search)
+	short *count, long maximum_count, s_firing_position_search *search)
 {
-    bool result = false;
-    long const *actor_reference = &actor_index;
-    long const *squad_reference = &squad_index;
-    s_firing_position_candidate_view *const *entries_reference = &entries;
-    short *const *count_reference = &count;
-    long const *maximum_reference = &maximum_count;
-    s_firing_position_search *const *search_reference = &search;
-    s_squad_datum *squad = (s_squad_datum *)(g_squads->data + (*squad_reference & 0xffff) * 0x98);
-    if (squad->target_object_index != NONE)
-    {
-        if (squad->target_area_count >= 0)
-        {
-            result = true;
-            // In target_areas, entry_index is the zone and block_or_type is the area within it.
-            for (short index = 0; index < squad->target_area_count; ++index)
-                firing_position_add_area_candidates(*actor_reference, squad->target_areas[index].entry_index,
-                    squad->target_areas[index].block_or_type, *entries_reference, *count_reference,
-                    *maximum_reference, *search_reference, (int)_area_type_default);
-        }
-    }
-    else if (squad->order_index != NONE)
-    {
-        s_scenario_order *definition = (s_scenario_order *)(g_scenario->order_data + squad->order_index * 0x7c);
-        if ((definition->low_flags & k_order_use_squad_areas_flag) && definition->area_squad_index != NONE)
-        {
-            result = firing_position_collect_squad_candidates(*actor_reference, definition->area_squad_index,
-                *entries_reference, *count_reference, *maximum_reference, *search_reference);
-        }
-        else
-        {
-            s_actor_view *actor = actor_get(*actor_reference);
-            s_candidate_range_list *list = squad->uses_alternate_areas ? (s_candidate_range_list *)((byte *)definition + 0x5c) :
-                (s_candidate_range_list *)((byte *)definition + 0x54);
-            result = true;
-            // Always include preferred areas (2). Include search areas (1) while the actor uses them.
-            // Only omit default areas (0) if requested and the list contains a preferred area.
-            short area_type_mask = k_area_type_preferred_flag;
-            if (actor->uses_search_areas)
-                area_type_mask |= (long)k_area_type_search_flag;
-            if (!*search_reference || !(*search_reference)->restricts_default_areas)
-                area_type_mask |= (long)k_area_type_default_flag;
-            if ((area_type_mask & k_area_type_preferred_flag) && !(area_type_mask & k_area_type_default_flag))
-            {
-                bool found = false;
-                for (short index = 0; index < list->count; ++index)
-                {
-                    s_squad_selection *reference = !squad->uses_alternate_areas ?
-                        &definition->areas.entries[index] :
-                        &definition->alternate_areas.entries[index];
-                    if (reference->unsigned_type == (int)_area_type_preferred)
-                    {
-                        found = true;
-                        break;
-                    }
-                }
-                if (!found) area_type_mask |= (long)k_area_type_default_flag;
-            }
-            if (*search_reference)
-                (*search_reference)->area_type_mask = area_type_mask;
-            for (short index = 0; index < list->count; ++index)
-            {
-                s_squad_selection *reference = !squad->uses_alternate_areas ?
-                    &definition->areas.entries[index] :
-                    &definition->alternate_areas.entries[index];
-                word type = reference->unsigned_type;
-                if (area_type_mask & (1 << type))
-                    firing_position_add_area_candidates(*actor_reference, reference->zone_index, reference->entry_index,
-                        *entries_reference, *count_reference, *maximum_reference, *search_reference, (short)type);
-            }
-        }
-    }
-    else
-    {
-        short block_index = g_scenario->squads[*squad_reference & 0xffff].starting_zone;
-        if (block_index != NONE)
-        {
-            s_candidate_block *block = &(g_scenario->candidate_zones)[(word)block_index];
-            for (short index = 0; index < block->range_count; ++index)
-                firing_position_add_area_candidates(*actor_reference, block_index, index, *entries_reference,
-                    *count_reference, *maximum_reference, *search_reference, (int)_area_type_default);
-        }
-    }
-    return result;
+	bool result = false;
+	long const *actor_reference = &actor_index;
+	long const *squad_reference = &squad_index;
+	s_firing_position_candidate_view *const *entries_reference = &entries;
+	short *const *count_reference = &count;
+	long const *maximum_reference = &maximum_count;
+	s_firing_position_search *const *search_reference = &search;
+	s_squad_datum *squad = (s_squad_datum *)(g_squads->data +
+		(*squad_reference & k_record_pool_index_mask) * (long)sizeof(s_squad_datum));
+	if (squad->target_object_index != NONE)
+	{
+		if (squad->target_area_count >= 0)
+		{
+			result = true;
+			// In target_areas, entry_index is the zone and block_or_type is the area within it.
+			for (short index = 0; index < squad->target_area_count; ++index)
+				firing_position_add_area_candidates(*actor_reference, squad->target_areas[index].entry_index,
+					squad->target_areas[index].block_or_type, *entries_reference, *count_reference,
+					*maximum_reference, *search_reference, (int)_area_type_default);
+		}
+	}
+	else if (squad->order_index != NONE)
+	{
+		s_scenario_order *definition = (s_scenario_order *)(g_scenario->order_data +
+			squad->order_index * (long)sizeof(s_scenario_order));
+		if ((definition->low_flags & k_order_use_squad_areas_flag) && definition->area_squad_index != NONE)
+		{
+			result = firing_position_collect_squad_candidates(*actor_reference, definition->area_squad_index,
+				*entries_reference, *count_reference, *maximum_reference, *search_reference);
+		}
+		else
+		{
+			s_actor_view *actor = actor_get(*actor_reference);
+			s_candidate_range_list *list = squad->uses_alternate_areas ?
+				&definition->alternate_areas : &definition->areas;
+			result = true;
+			// Always include preferred areas (2). Include search areas (1) while the actor uses them.
+			// Only omit default areas (0) if requested and the list contains a preferred area.
+			short area_type_mask = k_area_type_preferred_flag;
+			if (actor->uses_search_areas)
+				area_type_mask |= (long)k_area_type_search_flag;
+			if (!*search_reference || !(*search_reference)->restricts_default_areas)
+				area_type_mask |= (long)k_area_type_default_flag;
+			if ((area_type_mask & k_area_type_preferred_flag) && !(area_type_mask & k_area_type_default_flag))
+			{
+				bool found = false;
+				for (short index = 0; index < list->count; ++index)
+				{
+					s_squad_selection *reference = !squad->uses_alternate_areas ?
+						&definition->areas.entries[index] :
+						&definition->alternate_areas.entries[index];
+					if (reference->unsigned_type == (int)_area_type_preferred)
+					{
+						found = true;
+						break;
+					}
+				}
+				if (!found) area_type_mask |= (long)k_area_type_default_flag;
+			}
+			if (*search_reference)
+				(*search_reference)->area_type_mask = area_type_mask;
+			for (short index = 0; index < list->count; ++index)
+			{
+				s_squad_selection *reference = !squad->uses_alternate_areas ?
+					&definition->areas.entries[index] :
+					&definition->alternate_areas.entries[index];
+				word type = reference->unsigned_type;
+				if (area_type_mask & (1 << type))
+					firing_position_add_area_candidates(*actor_reference, reference->zone_index, reference->entry_index,
+						*entries_reference, *count_reference, *maximum_reference, *search_reference, (short)type);
+			}
+		}
+	}
+	else
+	{
+		short block_index = g_scenario->squads[*squad_reference & k_record_pool_index_mask].starting_zone;
+		if (block_index != NONE)
+		{
+			s_candidate_block *block = &(g_scenario->candidate_zones)[(word)block_index];
+			for (short index = 0; index < block->range_count; ++index)
+				firing_position_add_area_candidates(*actor_reference, block_index, index, *entries_reference,
+					*count_reference, *maximum_reference, *search_reference, (int)_area_type_default);
+		}
+	}
+	return result;
 }
 
 #include "actor_firing_position_request.h"
@@ -631,6 +645,7 @@ short __stdcall firing_position_collect_candidates(long actor_index, s_firing_po
 	s_firing_position_request *request)
 {
 	s_actor_view *actor = actor_get(actor_index);
+	// The squad collector updates only the low half of this count.
 	long count = 0;
 	if (actor->squad_index != NONE)
 		firing_position_collect_squad_candidates(actor_index, actor->squad_index, entries, (short *)&count,
@@ -792,6 +807,7 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 		if (length_sq3f(direction) > k_minimum_aim_offset_squared)
 		{
 			context->has_weapon_aim_offset = 1;
+			// The whole vector is copied into the union by byte address to match the original's code.
 			*(vector3f *)((byte *)parameters + (long)offsetof(s_firing_position_search_context, aim_offset)) = *direction;
 			goto weapon_done;
 		}
@@ -813,7 +829,8 @@ weapon_done:
 	}
 
 	// A flying actor uses flight paths. A perched actor can also need them to take off.
-	((byte *)parameters)[0x56] |= actor->is_flying;
+	// The request takes all bits of the flying byte, without a conversion to bool.
+	*(byte *)&parameters->uses_flight_paths |= actor->is_flying;
 	s_path_radius_block *movement = (s_path_radius_block *)character_movement_settings_get(actor->character_index);
 	if (movement)
 	{
@@ -831,7 +848,7 @@ weapon_done:
 		{
 			s_actor_creation_definition *definition = character_general_settings_get(actor->character_index);
 			if (definition && !(definition->flags & k_character_flying_flag) && ((byte)movement->flags & k_movement_flight_flag))
-				((byte *)parameters)[0x56] = 1;
+				parameters->uses_flight_paths = true;
 		}
 	}
 	else
@@ -844,8 +861,8 @@ weapon_done:
 	context->line_count = 0;
 	context->firing_line_count = 0;
 	context->clearance_line_count = 0;
-	// At alert state 5 or higher, these searches in a clump of two or more can avoid up to 32
-	// lines of fire from friendly players and other clump members.
+	// A clump is a group of actors. At alert state 5 or higher, actors in a clump of two or more
+	// can avoid up to 32 lines of fire from friendly players and other clump members.
 	bool avoids_firing_lines = false;
 	if (actor->alert_state >= k_alert_firing_line_minimum && actor->clump_index != NONE &&
 		clump_get_by_index(actor->clump_index)->member_count > 1)
@@ -861,7 +878,8 @@ weapon_done:
 			s_iterator iterator;
 			s_prop_datum *node;
 			actor_prop_iterator_begin(actor_index, &iterator);
-			while (context->line_count < k_maximum_firing_lines && (node = actor_advance_contact_walk(&iterator)) != NULL)
+			while (context->line_count < s_firing_position_search_context::k_maximum_firing_lines &&
+				(node = actor_advance_contact_walk(&iterator)) != NULL)
 			{
 				s_actor_object_observation *state = prop_state_get_from_ref(node);
 				s_ai_prop *prop = prop_get(node->prop_index);
@@ -885,7 +903,8 @@ weapon_done:
 				s_actor_view *member;
 				members.next_index = clump_get_by_index(group_index)->first_actor_index;
 				members.index = NONE;
-				while (context->line_count < k_maximum_firing_lines && (member = clump_next_member(&members)) != NULL)
+				while (context->line_count < s_firing_position_search_context::k_maximum_firing_lines &&
+					(member = clump_next_member(&members)) != NULL)
 				{
 					vector3f direction;
 					if (member != actor && actor_get_firing_direction(members.index, &direction))

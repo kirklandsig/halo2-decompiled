@@ -187,6 +187,7 @@ long __stdcall firing_position_hash_owner_key(long key)
 	return (key & k_owner_hash_byte_mask) << k_owner_hash_shift;
 }
 
+// Tests whether two owner keys refer to the same firing position.
 // @retail 0x25dd30
 bool __stdcall firing_position_is_same_key(long first_key, long second_key)
 {
@@ -437,9 +438,10 @@ void __stdcall firing_position_apply_common_scores(
 	}
 }
 
-// The marker's up axis is the cover normal. Accept it within 45 degrees of the direction
-// from the target, then express the point and normal in the path node's frame.
-// A failed angle test clears the position's cover side.
+// Checks a dynamic cover marker and returns its point, normal and cover side on success.
+// The marker's up axis supplies the normal. It must point less than 45 degrees away from
+// the direction from the target to the position. A failed angle test clears the position's
+// cover side. The point and normal are in the path node's frame.
 static __forceinline bool firing_position_cover_side(s_firing_position_search_context *context,
 	s_firing_position_candidate *position,
 	point3f *point, vector3f *normal, char *side)
@@ -503,6 +505,7 @@ void __stdcall firing_position_score_cover_edges(
 		{
 			s_pathfinding_data *pathfinding = pathfinding_get_current_block();
 			vector3f direction;
+			// This view of the trace buffer exposes the blocking edge index.
 			s_sector_trace_result trace;
 
 			if (!pathfinding)
@@ -576,9 +579,10 @@ void __stdcall firing_position_score_cover_edges(
 	}
 }
 
-// Both the path distance from the inspection point and the approach clearance must meet the minimum.
-// Awards 20 within the preferred path distance, falling to zero over the next 20 units. A nonpositive
-// preference gives the full bonus at any qualifying distance.
+// Rewards positions near the inspection point. Both the path distance from that point and
+// the approach clearance must meet the minimum. The bonus is 20 within the preferred path
+// distance and falls to zero over the next 20 units. A nonpositive preference gives the
+// full bonus at any qualifying distance.
 // @retail 0x25e780
 void __stdcall firing_position_score_inspection_range(
 	long actor_index,
@@ -615,9 +619,10 @@ void __stdcall firing_position_score_inspection_range(
 	}
 }
 
-// When checking visited areas, treats dynamic positions as already visited and flags them too.
-// A short approach earns 5 points, or 1 when following a leader, falling to zero over the second
-// half of the travel range. A target also brings distance and direction tests.
+// Scores places to search for a lost target. A short approach earns 5 points, or 1 when
+// following a leader. The bonus falls to zero over the second half of the travel range.
+// With a target point, it scores distance and any requested match to a preferred direction.
+// The visited-area check flags positions in areas already searched and all dynamic positions.
 // @retail 0x25e800
 void __stdcall firing_position_score_search_area(
 	long actor_index,
@@ -791,6 +796,7 @@ PRIVATE __forceinline double vector3d_dot_product_double(vector3f const *first, 
 }
 
 // Weights the score by alignment of the straight bearing from the target with the preferred direction.
+// Only combat uses this rule. It requests no route from the target, so target_path_direction is straight.
 // Either parallel direction keeps the full score. A perpendicular bearing reduces it to zero.
 // @retail 0x25eb00
 void __stdcall firing_position_weight_alignment(
@@ -814,7 +820,8 @@ void __stdcall firing_position_weight_alignment(
 	}
 }
 
-// Nothing up to the smallest travel distance, 8 at twice that, and down to 0 at the greatest.
+// Scores the length of the approach. The bonus rises linearly from zero at the minimum
+// to 8 at twice that distance, then falls linearly to zero at the travel limit.
 static inline real firing_position_travel_bonus(
 	s_firing_position_search_context const *context, s_firing_position_candidate const *position)
 {
@@ -952,7 +959,9 @@ void __stdcall firing_position_score_target_proximity(
 }
 
 // Flags approaches that pass closer than 40 percent of the current distance to the threat.
-// Clearance earns the full 8 points at 80 percent of that distance or when no clearance was measured.
+// Clearance earns 8 points at 80 percent of that distance or above, including FLT_MAX.
+// A ground route with no point to avoid (repeller) reports zero and fails the 40 percent test.
+// Both tests require a target point at a positive distance.
 // @retail 0x25edd0
 void __stdcall firing_position_score_threat_clearance(
 	long actor_index,
@@ -1178,9 +1187,9 @@ void __stdcall firing_position_score_weapon_range(
 	}
 }
 
-/* Skips searches that favor forward movement. A short approach earns up to 12 points, with the
-   maximum dropping as low as 4 beyond weapon range. Also scores spacing from the leader and allies
-   and how well the position avoids lines of fire. */
+/* Rewards short approaches, proximity to the leader or allies, and positions clear of lines
+   of fire. A short approach earns up to 12 points. Beyond weapon range the maximum can drop
+   to 4. Searches that favor forward movement skip all these rules. */
 // @retail 0x25f290
 void __stdcall firing_position_score_squad_spacing(
 	long actor_index,
@@ -1863,8 +1872,10 @@ firing_position_post_evaluator g_firing_position_post_evaluator_table[] =
 
 bool (__stdcall *g_firing_position_candidate_comparator)(long, long, void *) = firing_position_is_ranked_lower;
 
-// A hit within one unit of the source counts as near only if the line itself is at least that long.
-// Actors in vehicles ignore vehicles on this trace.
+// Rates the line of sight as clear, blocked near the source or blocked elsewhere.
+// If the clusters cannot see each other, returns blocked without tracing.
+// A hit within one unit of the source counts as near only if the line itself is at least
+// that long. Actors in vehicles ignore vehicles on this trace.
 static __forceinline short target_sight_type(point3f const *origin, short origin_cluster, short target_cluster,
 	point3f const *target, bool in_vehicle)
 {
@@ -1966,7 +1977,7 @@ void __stdcall firing_position_classify_visibility(
 			weapon_offset = &context->aim_offset;
 			vector3d_from_points3d(&candidate->position,
 				&((s_firing_position_request *)context)->target_aim_origin, &target_direction);
-			if (normalize2d((point2f *)&target_direction) > 0.f)
+			if (normalize2d(&target_direction.xy) > 0.f)
 			{
 				target_direction.k = 0.f;
 				facing = &target_direction;

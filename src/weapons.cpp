@@ -2037,7 +2037,7 @@ bool __stdcall weapon_begin_stow(long weapon_index, bool immediate)
 			volatile bool is_current = weapon_index == current_weapon_index;
 		}
 		// First person timing still applies without a model animation.
-		weapon->state_ticks = first_person_weapon_animation_ticks(weapon_index, _animation_put_away, _weapon_timing_event_four_or_end);
+		weapon->state_ticks = first_person_weapon_animation_ticks(weapon_index, _animation_put_away, _weapon_timing_interrupt_or_end);
 		result = true;
 	}
 	return result;
@@ -3629,7 +3629,7 @@ bool __stdcall weapon_tick(long weapon_index)
 			// Time the recovery animation's event or end to coincide with cooling.
 			if (overheated && !(bool)((weapon->status_flags >> _weapon_started_recovery_bit) & 1))
 			{
-				short ticks = first_person_weapon_animation_ticks(weapon_index, _animation_recover, _weapon_timing_event_four_or_end);
+				short ticks = first_person_weapon_animation_ticks(weapon_index, _animation_recover, _weapon_timing_interrupt_or_end);
 				if (ticks <= 1)
 					ticks = 1;
 				if ((weapon->heat - definition->overheat_recovery_threshold) / delta <= (real)ticks)

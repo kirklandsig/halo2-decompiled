@@ -13,26 +13,18 @@
 #include "firing_position_approaches.h"
 #include "scenario_squads.h"
 #include "collision_queries.h"
+#include "collision_result.h"
+#include "firing_position_scoring.h"
 #include "vocalization_selection.h"
 
 #define k_flight_segment_end_tolerance_squared 0.1f
-#define k_firing_position_dynamic_flag 0x8000
-
-struct s_flight_path_hit
-{
-	long field_0;
-	real hit_fraction;
-	byte field_8[0x24 - 8];
-	short material_type;
-	byte field_26[0x5c - 0x26];
-};
 
 // Tests the straight line between two points for obstacles other than the two given objects. A hit less than
 // about 0.32 units before the target does not count (its squared distance is compared with 0.1).
 // @retail 0x29dd50
 bool path_is_flight_segment_clear(point3f const *origin, point3f const *target, long ignored_object_index, long second_ignored_object_index)
 {
-	s_flight_path_hit hit;
+	s_collision_test_result hit;
 	hit.material_type = NONE;
 	bool is_clear = true;
 	vector3f segment;
@@ -40,12 +32,12 @@ bool path_is_flight_segment_clear(point3f const *origin, point3f const *target, 
 	segment.j = target->y - origin->y;
 	segment.k = target->z - origin->z;
 	if (collision_trace_line(k_collision_path_clearance_mask, origin, &segment, ignored_object_index, second_ignored_object_index,
-		(s_collision_test_result *)&hit) && !(hit.hit_fraction >= 1.0f))
+		&hit) && !(hit.t >= 1.0f))
 	{
 		real offset_x = target->x - origin->x;
 		real offset_y = target->y - origin->y;
 		real offset_z = target->z - origin->z;
-		real remaining_fraction = 1.0f - hit.hit_fraction;
+		real remaining_fraction = 1.0f - hit.t;
 		if (!(k_flight_segment_end_tolerance_squared >
 			(offset_y * offset_y + (offset_x * offset_x + offset_z * offset_z)) *
 			(remaining_fraction * remaining_fraction)))
@@ -53,13 +45,6 @@ bool path_is_flight_segment_clear(point3f const *origin, point3f const *target, 
 	}
 	return is_clear;
 }
-
-struct s_pathfinding_flight_routes
-{
-	byte field_0[0x6c];
-	long group_table_count;
-	s_flight_group_directory *group_tables;
-};
 
 // Returns whether the path to a cached flight point is clear or blocked. Only the first request tests the line,
 // even if the origin or ignored object changes later. Without a flight group table it records the point as blocked.
@@ -71,14 +56,15 @@ short path_get_flight_point_access(short cached_index, point3f const *origin, s_
 	if (access == _flight_point_access_untested)
 	{
 		s_structure_bsp_tag *structure = g_loaded_level_section;
-		s_pathfinding_flight_routes *flight_routes = NULL;
+		s_firing_position_flight_tables *flight_routes = NULL;
+		// The flight directory is part of the structure's pathfinding data.
 		if (structure->pathfinding_count > 0)
-			flight_routes = (s_pathfinding_flight_routes *)structure->pathfinding;
+			flight_routes = (s_firing_position_flight_tables *)structure->pathfinding;
 		access = _flight_point_access_blocked;
-		if (flight_routes && flight_routes->group_table_count > 0)
+		if (flight_routes && flight_routes->flight_table_count > 0)
 		{
 			point3f *waypoint_position =
-				&flight_routes->group_tables->groups[cached_point->group_index].points[cached_point->point_index];
+				&flight_routes->flight_tables->groups[cached_point->group_index].points[cached_point->point_index];
 			access = path_is_flight_segment_clear(origin, waypoint_position, ignored_object_index, NONE) ?
 				_flight_point_access_clear : _flight_point_access_blocked;
 		}
@@ -126,7 +112,7 @@ bool __stdcall firing_position_has_reachable_waypoint(point3f const *origin, lon
 {
 	bool is_reachable = false;
 	short zone_index = firing_position.block_or_type;
-	if (!(zone_index & k_firing_position_dynamic_flag))
+	if (!(zone_index & k_dynamic_firing_position_flag))
 	{
 		s_firing_position_definition_view *position_definition = firing_position_resolve_reference(firing_position);
 		if (position_definition && zone_index >= 0)
@@ -161,37 +147,32 @@ bool __stdcall firing_position_has_reachable_waypoint(point3f const *origin, lon
 	return is_reachable;
 }
 
-struct s_firing_position_path_point
-{
-	point3f point;
-	short output_index;
-};
-
-struct s_firing_position_source_record;
-
 // Both halves of a reference as one number, to compare two of them at once.
 PRIVATE __forceinline long firing_position_reference_value(s_reference reference)
 {
 	return *(long *)&reference;
 }
 
-// Tests the direct path from origin (a point3f) to the firing position. If blocked, a valid zone
-// reference and a cache allow a second test. Reaching any cached point in a linked group suffices, without
-// checking the rest of the route from that point to the firing position.
+// Tests the direct path from origin (a point3f) to the firing position.
+// output_index identifies the path node used to convert the position to world coordinates.
+// NONE means the point is already in world coordinates. If conversion fails, the test uses
+// the stored point as it stands.
+// If the direct path is blocked, a valid zone reference and a cache allow a second test.
+// The scorer passes the flight point list by the address of its first four bytes.
+// Reaching any cached point in a linked group suffices. The rest of the route is not tested.
 // @retail 0x29e050
 bool firing_position_has_flight_access(byte *origin, long ignored_object_index, s_firing_position_source_record *position_record,
 	s_reference reference, long *reachability)
 {
 	bool has_access = false;
 	point3f target_position;
-	s_firing_position_path_point *path_point = (s_firing_position_path_point *)position_record;
-	if (path_point->output_index == NONE ||
-		!path_node_point_to_world(path_point->output_index, &path_point->point, &target_position))
-		target_position = path_point->point;
+	if (position_record->output_index == NONE ||
+		!path_node_point_to_world(position_record->output_index, &position_record->position, &target_position))
+		target_position = position_record->position;
 	bool is_blocked = !path_is_flight_segment_clear((point3f *)origin, &target_position, ignored_object_index, NONE);
 	if (is_blocked && reachability &&
 		firing_position_reference_value(reference) != firing_position_reference_value(g_firing_position_none) &&
-		!(reference.block_or_type & k_firing_position_dynamic_flag))
+		!(reference.block_or_type & k_dynamic_firing_position_flag))
 		is_blocked = !firing_position_has_reachable_waypoint((point3f *)origin, ignored_object_index, reference,
 			(s_flight_point_list *)reachability);
 	if (!is_blocked)
