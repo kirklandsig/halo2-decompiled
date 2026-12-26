@@ -83,22 +83,25 @@ static void port_fault_handler(int signal, siginfo_t *info, void *context)
 	uintptr_t pc = at->pc, caller = at->regs[30], sp = at->sp;
 #endif
 	const uintptr_t *stack = (const uintptr_t *)(sp & ~(sizeof(uintptr_t) - 1));
+	/* 64-bit ARM divides by zero without a fault. 32-bit ARM divides whole numbers in a function of the compiler's
+	   library, and that raises the signal itself for a zero */
+	const int divided = signal == SIGFPE && info->si_code == SI_TKILL && info->si_pid == getpid();
 	struct port_fault_line line = {{0}, 0};
 	int i, said = 0;
 	for (i = 0; i < PORT_FAULT_SIGNALS; i++)
 		if (port_fault_signals[i] == signal)
 			sigaction(signal, &port_fault_before[i], NULL);
 	/* A signal sent by another thread or process has no faulting instruction to retry. */
-	if (signal != SIGABRT && info->si_code <= 0)
+	if (signal != SIGABRT && !divided && info->si_code <= 0)
 	{
 		raise(signal);
 		return;
 	}
 	port_fault_say(&line, "port runtime: the game crashed: ");
 	port_fault_say(&line, signal == SIGSEGV ? "memory it has no access to" : signal == SIGBUS ? "an address the load cannot take" :
-		signal == SIGILL ? "an instruction the processor does not have" : signal == SIGFPE ? "an arithmetic fault" :
-		"its own abort");
-	if (signal != SIGABRT) /* there the sender's number is in its place */
+		signal == SIGILL ? "an instruction the processor does not have" : signal == SIGFPE ?
+		"an arithmetic fault, mostly a whole number divided by zero" : "its own abort");
+	if (info->si_code > 0) /* a raised signal has the sender's number in its place */
 		port_fault_hex(&line, ", address ", (uintptr_t)info->si_addr);
 	port_fault_hex(&line, ", at ", pc);
 	port_fault_hex(&line, ", called from ", caller);
@@ -115,6 +118,8 @@ static void port_fault_handler(int signal, siginfo_t *info, void *context)
 		if (etext && stack[i] >= (uintptr_t)__executable_start && stack[i] < (uintptr_t)etext)
 			port_fault_hex(&line, " ", stack[i]), said++;
 	port_fault_end_line(&line);
+	if (divided)
+		raise(signal); /* the division would go on after a return */
 }
 
 /* ---- the x86 fix-up's calls (host_faults.h): there is none here ---- */

@@ -3,7 +3,8 @@
    closed while another thread is in a call on it, a stale one, reads and
    writes at and past a file's end, waits with no time and with a little, a
    thread that ends while others wait for it, the odd forms of a path, and
-   memory in sizes about a page. It goes through the game's declarations.
+   memory in sizes about a page; on ARM also what the program says of a
+   division by zero (arm_faults.c). It goes through the game's declarations.
 
    On Linux a named pipe in the game's folder keeps a call under way: a read of
    an empty pipe and a write to a full one wait, so each case is the same in
@@ -908,6 +909,47 @@ static void memory()
 	TEST_CHECK("VirtualAlloc", "four threads at once are given no address twice", g_memory_faults == 0);
 }
 
+/* ---- a division by zero on ARM ---- */
+
+#if defined(__ELF__) && defined(__arm__)
+extern "C" int __cdecl pipe(int *ends);
+extern "C" int __cdecl dup2(int from, int to);
+extern "C" int __cdecl fork(void);
+extern "C" int __cdecl waitpid(int child, int *status, int options);
+extern "C" void __cdecl _exit(int status);
+extern "C" char *__cdecl strstr(const char *text, const char *part);
+enum { HOST_SIGFPE = 8 };
+
+/* a whole number divided by zero in a child process, and what that writes: a 32-bit program ends by the signal with a
+   report, and a 64-bit one goes on with 0 for the answer */
+static void a_division_by_zero()
+{
+	static char report[8192];
+	unsigned int length = 0;
+	int ends[2], status = -1, count;
+	volatile int zero = 0;
+	pipe(ends);
+	int child = fork();
+	if (!child)
+	{
+		dup2(ends[1], 2);
+		_exit(5 / zero);
+	}
+	close(ends[1]);
+	while (length < sizeof(report) - 1 && (count = read(ends[0], report + length, sizeof(report) - 1 - length)) > 0)
+		length += (unsigned int)count;
+	close(ends[0]);
+	waitpid(child, &status, 0);
+#ifndef PORT_ARM64_32
+	TEST_CHECK("port_host_fault_stack", "a division by zero ends the program by its signal, and the report says what it was",
+		(status & 0x7f) == HOST_SIGFPE && strstr(report, "port runtime: the game crashed: an arithmetic fault, mostly a whole "
+		"number divided by zero, at 0x") == report);
+#else
+	TEST_CHECK("port_host_fault_stack", "a division by zero is no fault, and its answer is 0", status == 0 && !length);
+#endif
+}
+#endif
+
 int main()
 {
 	test_own_root();
@@ -929,6 +971,9 @@ int main()
 #endif
 	clocks();
 	memory();
+#if defined(__ELF__) && defined(__arm__)
+	a_division_by_zero();
+#endif
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return test_failures != 0;
 }
