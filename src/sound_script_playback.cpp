@@ -24,14 +24,6 @@ enum
 	k_empty_marker_name = 0
 };
 
-struct s_sound_label_play
-{
-	long label;
-	long tag_index;
-	real scale;
-	char const *variant;
-};
-
 /* sound_play_on_marker and sound_play_nonspatial_with_label are copied inline to match the original's code. */
 static inline long sound_play_on_object_marker(long object_index, long marker_name, s_sound_label_play const *play)
 {
@@ -131,8 +123,8 @@ void sound_play_at_camera_angle(long tag_index, real angle_degrees, real scale)
 	}
 }
 
-// Starts a sound count times at once, on the object's marker with the name 0, or without a position when
-// object_index is NONE.
+// Starts count copies using the empty marker name, which falls back to the object's first node.
+// With no object the copies play without a position.
 // @retail 0x189a50
 void sound_play_multiple(long tag_index, long object_index, real scale, long count)
 {

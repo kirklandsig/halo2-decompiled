@@ -158,14 +158,6 @@ PRIVATE inline s_camera_observer_view *local_player_state(long local_index)
 	return result;
 }
 
-struct s_sound_label_play
-{
-	long label;
-	long tag_index;
-	real scale;
-	char const *variant;
-};
-
 // The impact initializer writes the flags and source as signed longs.
 // The effect system reads the same block as s_effect_parameters.
 struct s_effect_new_data

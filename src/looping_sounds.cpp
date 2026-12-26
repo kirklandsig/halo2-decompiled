@@ -1594,10 +1594,10 @@ struct s_looping_channel_properties
 {
 	struct
 	{
-		dword flags;
-		long format;
+		dword unknown00;
+		long sample_rate_index;
 		real pitch;
-		long gain_bits;
+		long gain;	/* bits of a real in decibels */
 		short sound_class;
 		short mixbin;
 		long level_offset;
@@ -1664,7 +1664,7 @@ void sound_voice_build_channel_properties(short voice_index, s_looping_track_sou
 	// Keep the byte pointer for the class store to preserve the original stack layout.
 	byte *output = (byte *)properties;
 	byte const *spatial = (byte const *)spatialization;	/* the first byte of output_flags */
-	properties->format = (char)definition->sample_rate_index;
+	properties->sample_rate_index = (char)definition->sample_rate_index;
 	*(short *)(output + offsetof(s_looping_channel_properties, sound_class)) = definition->sound_class_index;
 	properties->mixbin = sound->mixbin;
 	properties->buffer_index = voice->buffer_index;
@@ -1767,7 +1767,7 @@ void looping_sound_feed_voice(short voice_index, real gain, s_looping_channel_sp
 	// Clear the channel settings and effects separately to match the original's code.
 	s_looping_channel_properties properties = {{0}, {0}};
 	s_decibels gain_sum = *(s_decibels *)&playing->location.gain + (track_gain + *(s_decibels *)&gain);
-	properties.gain_bits = sound_definition_get_gain(playback, *(long *)&gain_sum, scale);
+	properties.gain = sound_definition_get_gain(playback, *(long *)&gain_sum, scale);
 	// Byte addressing keeps the original load order for the speaker mode.
 	properties.effects.speaker_mode = *(short *)((byte *)track_definition + offsetof(s_looping_track_definition, speaker_mode));
 	if (properties.effects.speaker_mode)
@@ -1798,7 +1798,7 @@ void looping_sound_feed_voice(short voice_index, real gain, s_looping_channel_sp
 	{
 		s_sound_permutation *permutation = &g_sound_globals_definition->permutations[
 			permutation_set->first_permutation + playing->permutation_index];
-		*(real *)&properties.gain_bits += (real)permutation->gain;
+		*(real *)&properties.gain += (real)permutation->gain;
 		sound_driver_channel_prepare(((s_looping_voice_view *)g_sound_voices)[voice_index].channel_index, &properties,
 			&properties.effects.playback_effects);
 		sound_driver_trigger_impulse(&properties.effects.impulse_parameters);
@@ -1928,7 +1928,7 @@ prepare_chunk:
 		// Apply the current permutation's gain even while waiting for more data.
 		s_sound_permutation *permutation = &g_sound_globals_definition->permutations[
 			permutation_set->first_permutation + playing->permutation_index];
-		*(real *)&properties.gain_bits += (real)permutation->gain;
+		*(real *)&properties.gain += (real)permutation->gain;
 		sound_driver_channel_update(((s_looping_voice_view *)g_sound_voices)[voice_index].channel_index, &properties,
 			&properties.effects.playback_effects, false);
 	}

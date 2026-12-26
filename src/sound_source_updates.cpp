@@ -55,7 +55,7 @@ enum
 CHECK_SIZE(s_effect_datum, 0x190);
 CHECK_OFFSET(s_effect_datum, velocity, 0x30);
 
-// The machine index selects the door in the audibility table.
+// A machine's first portal reference selects its door in the audibility table.
 struct s_sound_object_view
 {
 	byte unknown00[0x10a];
@@ -63,8 +63,9 @@ struct s_sound_object_view
 	word body_depleted : 1;
 	word unknown10a : 13;
 	byte unknown10c[0x1da - 0x10c];
-	short machine_index;
+	short first_portal_reference;
 };
+CHECK_OFFSET(s_sound_object_view, first_portal_reference, 0x1da);
 
 struct s_sound_object_header
 {
@@ -184,7 +185,7 @@ bool __stdcall sound_source_update_object(long object_index, long tag_index, s_s
 				else if (object_type == _object_kind_machine)
 				{
 					s_sound_object_view *machine = sound_object_header(object_index)->object;
-					if (machine->machine_index != NONE)
+					if (machine->first_portal_reference != NONE)
 					{
 						s_local_camera *camera = local_camera_get_first_player();
 						if (camera && camera->active)
@@ -193,16 +194,16 @@ bool __stdcall sound_source_update_object(long object_index, long tag_index, s_s
 							if (listener_cluster_index != NONE)
 							{
 								s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_loaded_level_section;
-								long audibility_index = sound_find_door_by_machine(bsp, machine->machine_index);
+								long audibility_index = sound_find_door_by_portal_reference(bsp, machine->first_portal_reference);
 								if (audibility_index != NONE)
 								{
 									long door_side = sound_door_get_cluster_side(listener_cluster_index, bsp, audibility_index);
 									if (door_side != NONE)
 									{
 										// Each portal starts with the back and front cluster indices.
-										object_location.cluster_index = bsp->sound_clusters[
+										object_location.cluster_index = bsp->portals[
 											door_side + (long)k_portal_stride_in_shorts *
-											bsp->cluster_map->indices[(word)machine->machine_index]];
+											bsp->portal_references->portal_indices[(word)machine->first_portal_reference]];
 									}
 								}
 							}

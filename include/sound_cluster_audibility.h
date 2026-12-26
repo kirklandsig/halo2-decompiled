@@ -6,6 +6,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "structure_cluster_portals.h"
 
 enum
 {
@@ -14,6 +15,9 @@ enum
 
 /* The distance between two clusters (sound_cluster_pair_distance) that stands for out of hearing. */
 #define k_sound_out_of_reach_distance 256.0f
+
+/* Lower bound on a path length or range used as a divisor. */
+#define k_minimum_sound_path_distance 0.001f
 
 /* The level's door and distance tables. Each distinct pair of clusters occurs once, in order
    of the lower cluster index and then the higher. A cluster has no entry for itself. */
@@ -30,33 +34,29 @@ struct s_structure_audibility
 	dword *cluster_pair_bits;  /* A set bit means sound cannot pass between the two clusters. */
 	byte unknown24[4];
 	byte *cluster_pair_distances;  /* 0 means zero distance, 255 means out of hearing. */
-	long door_machine_count;
-	char *door_machine_indices;  /* Portal reference for each door, or NONE. */
+	long door_portal_reference_count;
+	char *door_portal_references;  /* Portal reference for each door, or NONE. */
 };
 
 /* The part of the loaded structure BSP used for sound. */
 struct s_structure_bsp_view
 {
 	byte unknown00[0x60];
-	short *sound_clusters;  /* Portal records start with the back and front cluster indices. */
+	short *portals;  /* Portal records start with the back and front cluster indices. */
 	byte unknown64[0x9c - 0x64];
 	long cluster_count;
 	byte unknowna0[0xe8 - 0xa0];
 	byte *cluster_pair_values;  /* Packed distance and blocked bit for each pair when audibility_count is zero. */
 	byte unknownec[0x220 - 0xec];
 	/* A door sound uses the portal on the machine to find the cluster on the listener's side. */
-	struct s_structure_cluster_map
-	{
-		byte unknown00[0xc];
-		short *indices;  /* Portal index for each reference. A machine can have several references. */
-	} *cluster_map;
+	s_machine_portal_references *portal_references;
 	long audibility_count;
 	s_structure_audibility *audibility;
 };
 
-/* Pass the machine's first portal reference as machine_index. Returns the first matching door,
+/* Returns the first door matching the machine's first portal reference,
    or NONE for a missing reference, table or match. */
-long sound_find_door_by_machine(s_structure_bsp_view *bsp, long machine_index);
+long sound_find_door_by_portal_reference(s_structure_bsp_view *bsp, long first_portal_reference);
 
 /* Returns side 0 or 1, or NONE if neither side includes the cluster or there is no table. */
 long sound_door_get_cluster_side(long cluster_index, s_structure_bsp_view *bsp, long door_index);

@@ -32,6 +32,7 @@ enum e_image_effect
 	_image_effect_second_reverb,
 	_image_effect_first_reverb,
 	_image_effect_crosstalk,
+	k_first_voice_image_effect = 11,
 	k_image_effect_count = 15
 };
 

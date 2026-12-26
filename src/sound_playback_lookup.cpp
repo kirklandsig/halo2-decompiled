@@ -8,6 +8,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "sound_playback_lookup.h"
+#include "looping_sound_preload.h"
 #include "sound_definition_records.h"
 #include "sound_sources.h"
 #include "sound_permutation_timing.h"

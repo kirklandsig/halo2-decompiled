@@ -54,16 +54,6 @@ enum
 	_string_id_portuguese = 0xa000778
 };
 
-/* A sound to play. label is the name of its platform playback settings, or NONE. variant holds the pitch range and
-   the permutation, which sound_play_nonspatial_with_label ignores. */
-struct s_sound_label_play
-{
-	long label;
-	long tag_index;
-	real scale;
-	char const *variant;
-};
-
 struct D3DTexture;
 
 /* Copies a string from the user interface globals' string list; the buffer gets an empty string if there is

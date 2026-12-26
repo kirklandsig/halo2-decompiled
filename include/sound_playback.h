@@ -5,6 +5,7 @@
 #define SOUND_PLAYBACK_H
 
 #include "base_definitions.h"
+#include "sound_level_constants.h"
 #include "sound_sources.h"
 
 enum
@@ -15,11 +16,8 @@ enum
 	k_sound_listener_count = k_local_player_limit,	/* one for each local player */
 	k_sound_environment_count = 2,	/* reverbs mixed at once */
 	k_sound_fade_out_milliseconds = 300,
-	k_maximum_obstruction_tests = 72,	/* per frame in s_voice_position_batch */
 	k_sound_output_crossfade_milliseconds = 1000
 };
-
-#define k_sound_silence_decibels -64.0f
 
 /* Which optional fields playback can read from s_sound_play_state. */
 enum e_sound_play_state_flag

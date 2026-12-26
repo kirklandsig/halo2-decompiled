@@ -23,22 +23,21 @@
 #define k_decades_per_decibel 0.05f
 #define k_natural_log_of_ten 2.3025851f
 
-enum { k_minimum_volume = -10000 };	/* hundredths of a decibel */
-
-/* What the game asks of a channel in each update (sound_voice_build_channel_properties). pitch is in cents. */
+/* The driver reads the start of s_looping_channel_properties in looping_sounds.cpp.
+   It takes the gains as decibels and receives the effect playback separately. Pitch is in cents. */
 struct s_looping_channel_properties
 {
-	dword flags;
-	long format;	/* e_sound_sample_rate */
+	dword unknown00;
+	long sample_rate_index;	/* e_sound_sample_rate */
 	real pitch;
 	s_decibels gain;
 	short sound_class;
 	short mixbin;
 	s_decibels level_offset;
-	s_decibels level;
+	s_decibels nonspatial_gain;
 	s_decibels left_gain;
 	s_decibels right_gain;
-	short voice_index;
+	short buffer_index;
 	byte unknown26[2];
 	s_decibels voice_gain;
 	long controller_index;
@@ -55,6 +54,8 @@ struct s_looping_channel_properties
 	byte unknown36[2];
 	s_decibels speaker_gains[k_sound_corner_speaker_count];
 };
+CHECK_OFFSET(s_looping_channel_properties, buffer_index, 0x24);
+CHECK_OFFSET(s_looping_channel_properties, speaker_gains, 0x38);
 
 enum
 {
@@ -102,17 +103,19 @@ CHECK_OFFSET(s_sound_channel, flags, 3);
 CHECK_OFFSET(s_sound_channel, pitch, 8);
 CHECK_LAYOUT(sizeof(s_sound_channel) == sizeof(s_sound_stream));
 
-/* the levels from which the effect sends make a list of mix bins */
+/* The channel builds the flags as a word and copies all four speaker gains together.
+   The codec view in sound_stream_codecs.cpp names the bits and individual speakers. */
 struct s_sound_send_parameters
 {
 	dword flags;	/* e_sound_send_bit */
 	s_decibels level;
 	s_decibels level_offset;
-	s_decibels left_gain;
-	s_decibels right_gain;
+	s_decibels left_send_gain;
+	s_decibels right_send_gain;
 	s_decibels voice_gain;
 	s_decibels speaker_gains[k_sound_corner_speaker_count];
 };
+CHECK_OFFSET(s_sound_send_parameters, speaker_gains, 0x18);
 
 /* the effect sends (c_sound_effects in sound_stream_codecs.cpp), with the methods that a channel uses */
 class c_channel_effects_view
@@ -205,14 +208,14 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 	// Extra voices take gain through a mix bin. Other voices use stream volume.
 	if (force_update || !(decibels_change(new_gain.value, channel->gain.value) < k_level_change_db))
 	{
-		if (properties->voice_index >= SOUND_DRIVER_GLOBALS->standard_voice_count)
+		if (properties->buffer_index >= SOUND_DRIVER_GLOBALS->standard_voice_count)
 		{
 			DSVOICEPROPS voice_properties;
 			s_mixbin_settings mixbins;
 			s_sound_driver_voice const *voice;
 
 			channel->stream->GetVoiceProperties(&voice_properties);
-			voice = &SOUND_DRIVER_GLOBALS->voices[properties->voice_index];
+			voice = &SOUND_DRIVER_GLOBALS->voices[properties->buffer_index];
 			sound_mixbins_initialize(&mixbins);
 			switch (mode)
 			{
@@ -237,11 +240,11 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 	// Rebuild the sends when the routing or levels change. The channel keeps no previous
 	// left or right gain, so compare each to zero.
 	if (force_update || source_mixed != TEST_FIELD_BIT(channel->source_mixed) ||
-		(!source_mixed && !((decibels_distance(channel->level.value, properties->level.value) < k_level_change_db) &&
+		(!source_mixed && !((decibels_distance(channel->level.value, properties->nonspatial_gain.value) < k_level_change_db) &&
 			(decibels_distance(channel->level_offset.value, properties->level_offset.value) < k_level_change_db) &&
 			(decibels_change(properties->left_gain.value, reference_level_db) < k_level_change_db) &&
 			(decibels_change(properties->right_gain.value, reference_level_db) < k_level_change_db))) ||
-		(properties->voice_index != NONE && !(decibels_distance(channel->voice_gain.value, properties->voice_gain.value) < k_level_change_db)))
+		(properties->buffer_index != NONE && !(decibels_distance(channel->voice_gain.value, properties->voice_gain.value) < k_level_change_db)))
 	{
 		/* The effect sends use different bit positions for the channel's routing flags. */
 		s_sound_send_parameters parameters;
@@ -286,15 +289,15 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 
 			if (!mixed)
 			{
-				parameters.level = properties->level;
+				parameters.level = properties->nonspatial_gain;
 				parameters.level_offset = properties->level_offset;
-				parameters.left_gain = properties->left_gain;
-				parameters.right_gain = properties->right_gain;
+				parameters.left_send_gain = properties->left_gain;
+				parameters.right_send_gain = properties->right_gain;
 				parameters.flags |= 1 << _sound_send_effects_bit;
-				channel->level = properties->level;
+				channel->level = properties->nonspatial_gain;
 				channel->level_offset = properties->level_offset;
 			}
-			if (properties->voice_index != NONE)
+			if (properties->buffer_index != NONE)
 			{
 				parameters.voice_gain = properties->voice_gain;
 				parameters.flags |= 1 << _sound_send_voice_bit;
@@ -304,13 +307,13 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 
 		/* Extra voices normally take their levels on their own buffers. Separate speaker gains
 		   always go through the stream, even for an extra voice. */
-		if (properties->voice_index >= SOUND_DRIVER_GLOBALS->standard_voice_count &&
+		if (properties->buffer_index >= SOUND_DRIVER_GLOBALS->standard_voice_count &&
 			!field_bit_test(parameters.flags, _sound_send_speaker_gains_bit))
 		{
 			DWORD status;
 
 			sound_mixbins_initialize(&unused_mixbins); /* set up but never used, as in the original */
-			s_sound_driver_voice *voice = &SOUND_DRIVER_GLOBALS->voices[properties->voice_index];
+			s_sound_driver_voice *voice = &SOUND_DRIVER_GLOBALS->voices[properties->buffer_index];
 			// The device is queried for both buffers even though only the submix result is used.
 			voice->buffer->GetVoiceProperties(&buffer_properties);
 			voice->submix->GetVoiceProperties(&submix_properties);
@@ -364,7 +367,7 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 		real device_pitch_steps;
 		long pitch;
 
-		switch (properties->format)
+		switch (properties->sample_rate_index)
 		{
 		case _sound_sample_rate_22050:
 			base_pitch = -k_sound_22050_pitch;
@@ -409,10 +412,10 @@ void sound_driver_channel_prepare(long channel_index, s_looping_channel_properti
 	else
 		channel->stream->Pause(DSSTREAMPAUSE_RESUME);
 	sound_stream_set_envelope((s_sound_stream *)channel, 0.0f, k_channel_envelope_seconds);
-	if (properties->voice_index != NONE)
+	if (properties->buffer_index != NONE)
 	{
-		channel->stream->SetOutputBuffer(SOUND_DRIVER_GLOBALS->voices[properties->voice_index].buffer);
-		channel->voice_index = (byte)properties->voice_index;
+		channel->stream->SetOutputBuffer(SOUND_DRIVER_GLOBALS->voices[properties->buffer_index].buffer);
+		channel->voice_index = (byte)properties->buffer_index;
 	}
 	else
 	{

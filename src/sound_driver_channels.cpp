@@ -4,6 +4,7 @@
    the impulse buffers, which play short curves into a mix bin. */
 
 #include "base_definitions.h"
+#include "bit_vector.h"
 #include <xtl.h>
 #include <math.h>
 #include "real_math_types.h"
@@ -22,6 +23,7 @@
 #include "biped_airborne.h"
 #include "sound_random_parameters.h"
 #include "sound_effects_image.h"
+#include "sound_transmission_and_effects.h"
 #include "sound_permutation_timing.h"
 #include "layout_checks.h"
 
@@ -33,11 +35,8 @@ CHECK_OFFSET(s_sound_driver_globals, reverbs, 0x2950);
 
 enum
 {
-	k_sound_mask_bits_per_word = 32,
-	k_sound_word_bit_mask = k_sound_mask_bits_per_word - 1,
-	k_sound_mask_word_shift = 5,
-	k_sound_channel_words = (k_sound_driver_channel_count + k_sound_word_bit_mask) / k_sound_mask_bits_per_word,
-	k_sound_voice_words = (k_sound_driver_voice_count + k_sound_word_bit_mask) / k_sound_mask_bits_per_word
+	k_sound_channel_words = (k_sound_driver_channel_count + k_bit_vector_dword_mask) / k_bit_vector_dword_bits,
+	k_sound_voice_words = (k_sound_driver_voice_count + k_bit_vector_dword_mask) / k_bit_vector_dword_bits
 };
 
 /* Which channels are in which state (e_sound_stream_state), a bit for each, and which of the standard voices
@@ -75,8 +74,7 @@ enum
 	k_lfo_maximum_delta = 0x3ff,
 	k_lfo_minimum_modulation = -128,
 	k_lfo_maximum_modulation = 127,
-	k_lfo_maximum_amplitude = 128,
-	k_effect_word_shift = 2
+	k_lfo_maximum_amplitude = 128
 };
 
 #define k_eq_exponent_per_db 0.115129255f
@@ -352,19 +350,19 @@ void __stdcall sound_driver_get_channel_usage(s_sound_driver_channel_usage *usag
 	memset(usage, 0, sizeof(*usage));
 	// Start with all standard voices free. Each playing channel claims its voice below.
 	memset(usage->free_voices, 0xff,
-		((globals->standard_voice_count + k_sound_word_bit_mask) >> k_sound_mask_word_shift) * sizeof(dword));
+		((globals->standard_voice_count + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift) * sizeof(dword));
 	for (i = 0; i < globals->channel_count; i++)
 	{
 		s_sound_stream *stream = &globals->channels[i];
 		dword *by_state = usage->channels_by_state[stream->state];
 
-		by_state[i >> k_sound_mask_word_shift] |= 1 << (i & k_sound_word_bit_mask);
+		by_state[i >> k_bit_vector_dword_shift] |= 1 << (i & k_bit_vector_dword_mask);
 		if (stream->voice_index != k_sound_driver_no_voice && stream->state != _sound_stream_stopped)
 		{
 			char voice_index = stream->voice_index;
 			dword *free_voices = usage->free_voices;
 
-			free_voices[voice_index >> k_sound_mask_word_shift] &= ~(1 << (voice_index & k_sound_word_bit_mask));
+			free_voices[voice_index >> k_bit_vector_dword_shift] &= ~(1 << (voice_index & k_bit_vector_dword_mask));
 		}
 	}
 	i = 0;
@@ -549,7 +547,7 @@ struct s_bit_iterator
 
 static inline bool bit_iterator_next(s_bit_iterator *iterator)
 {
-	for (dword index = iterator->index + 1; index < k_sound_mask_bits_per_word; index++)
+	for (dword index = iterator->index + 1; index < k_bit_vector_dword_bits; index++)
 	{
 		dword bit = 1 << index;
 
@@ -623,14 +621,6 @@ void sound_driver_apply_effect_blocks(dword size, dword const *buffer)
 	}
 }
 
-struct s_sound_random_parameter
-{
-	real lower;
-	real upper;
-	real offset;
-	real variation;
-};
-
 /* Each filter takes two frequency and gain pairs. In the combined mode the first pair is for the
    low-pass filter and the second for the equalizer. */
 enum e_sound_filter_mode
@@ -696,7 +686,7 @@ void sound_driver_apply_channel_effects(long channel_index, s_sound_channel_para
 		bool pitch_set = false;
 		bool combined_set = false;
 		seed = parameters->seed;
-		channel_type = stream->channel_count;
+		channel_type = stream->channel_type;
 
 		// Reuse the filter until interpolation changes enough to affect its coefficients.
 		s_sound_filter_parameters const *filter = parameters->filter;
@@ -860,13 +850,13 @@ PRIVATE long const g_sound_driver_reverb_effect_table[] =
 };
 
 /* how much of a reverb's range of angles lies in one interval of a speaker's sector */
-PRIVATE __forceinline real sound_occlusion_sector_overlap(s_sound_driver_occlusion const *occlusion,
+PRIVATE __forceinline real sound_occlusion_sector_overlap(s_sound_portal_angles const *occlusion,
 	real const *const *ranges, long channel, long interval)
 {
 	real upper = ranges[channel][interval + 1];
-	real maximum = occlusion->maximum;
+	real maximum = occlusion->upper_azimuth;
 	real lower = ranges[channel][interval];
-	real minimum = occlusion->minimum;
+	real minimum = occlusion->lower_azimuth;
 	real overlap_end = maximum > upper ? upper : maximum;
 	real overlap_start = minimum > lower ? minimum : lower;
 	real overlap = overlap_end - overlap_start;
@@ -968,7 +958,7 @@ void sound_driver_end_frame(void)
 
 			// Weight each speaker by the fraction of its sector covered by this environment.
 			real scale = SOUND_DRIVER_GLOBALS->reverb_scales[group];
-			s_sound_driver_occlusion const *occlusion = &SOUND_DRIVER_GLOBALS->occlusions[group];
+			s_sound_portal_angles const *occlusion = &SOUND_DRIVER_GLOBALS->occlusions[group];
 			for (long channel = 0; channel < k_reverb_output_count; channel++)
 			{
 				real overlap0 = sound_occlusion_sector_overlap(occlusion, ranges, channel, k_first_interval);
@@ -1047,14 +1037,6 @@ extern const s_sound_driver_reverb g_sound_driver_default_reverb =
 	1.0f, 1.0f, k_default_hf_reference_hz
 };
 
-/* an environment that the listener hears: its reverb, the directions it comes from and how loud it is */
-struct s_sound_listener_environment
-{
-	s_sound_driver_reverb const *reverb;
-	s_sound_driver_occlusion occlusion;
-	real scale;
-};
-
 static __forceinline bool sound_real_equal(real current, real previous, real epsilon)
 {
 	return fabs(current - previous) < epsilon;
@@ -1064,7 +1046,7 @@ static __forceinline bool sound_real_equal(real current, real previous, real eps
 // and sound_driver_end_frame sends them. The position goes to the sound device only while the driver starts
 // up.
 // @retail 0x220790
-void sound_driver_set_listener(s_sound_listener const *listener)
+void sound_driver_set_listener(s_sound_driver_listener const *listener)
 {
 	s_sound_driver_globals *globals = SOUND_DRIVER_GLOBALS;
 	long environment_count;
@@ -1099,7 +1081,7 @@ void sound_driver_set_listener(s_sound_listener const *listener)
 
 	for (i = 0; i < environment_count; i++)
 	{
-		s_sound_listener_environment const *environment = &listener->environments[i];
+		s_sound_driver_environment const *environment = &listener->environments[i];
 
 		if (memcmp(environment->reverb, &SOUND_DRIVER_GLOBALS->reverbs[i], sizeof(s_sound_driver_reverb)) != 0 ||
 			!SOUND_DRIVER_GLOBALS->is_initialized)
@@ -1108,7 +1090,7 @@ void sound_driver_set_listener(s_sound_listener const *listener)
 			SOUND_DRIVER_GLOBALS->reverb_dirty[i] = true;
 		}
 		if (memcmp(&SOUND_DRIVER_GLOBALS->occlusions[i], &environment->occlusion,
-				sizeof(s_sound_driver_occlusion)) != 0 ||
+				sizeof(s_sound_portal_angles)) != 0 ||
 			!SOUND_DRIVER_GLOBALS->is_initialized)
 		{
 			SOUND_DRIVER_GLOBALS->occlusions[i] = environment->occlusion;

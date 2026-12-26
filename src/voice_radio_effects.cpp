@@ -23,18 +23,8 @@
 #include <string.h>
 #include <stddef.h>
 
-/* a sound to play with a label, which is a string handle */
-struct s_sound_label_play
-{
-	long label;
-	long tag_index;
-	real scale;
-	char const *variant;
-};
-
 enum
 {
-	k_minimum_volume = -10000, // Hundredths of a decibel
 	/* the labels of the playback settings for the headset of each controller, as string handles */
 	_platform_playback_headset_1 = 0x14000140,
 	_platform_playback_headset_2 = 0x14000141,

@@ -453,7 +453,7 @@ short __stdcall actor_behavior_priority_minimum(long)
 // @retail 0x1a8380
 bool __stdcall actor_behavior_default_start(long actor_index, s_slot *)
 {
-	ACTOR_BEHAVIOR_OWNER(actor_index)->readiness_mode = _activity_alert;
+	ACTOR_BEHAVIOR_OWNER(actor_index)->activity_mode = _activity_alert;
 	return true;
 }
 

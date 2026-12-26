@@ -41,7 +41,7 @@ struct s_sound_companion_event_group
 {
 	byte unknown00[8];
 	long count;
-	struct s_sound_effect_entry *entries;
+	struct s_sound_companion_event_entry *entries;
 };
 
 /* The flags of an entry. The first two are for a sound, the others for a looping sound. */
@@ -55,7 +55,7 @@ enum e_sound_effect_entry_flag
 };
 
 /* A sound or a looping sound that an effect plays; the gain is in decibels. */
-struct s_sound_effect_entry
+struct s_sound_companion_event_entry
 {
 	dword group;
 	long tag_index;
@@ -711,7 +711,7 @@ void __stdcall sound_effect_play_entries(long effect_index, long mode)
 	s_sound_companion_event_group *definition = effect->definition;
 	for (long i = 0; i < definition->count; i++)
 	{
-		s_sound_effect_entry *entry = &definition->entries[i];
+		s_sound_companion_event_entry *entry = &definition->entries[i];
 		long tag_index = entry->tag_index;
 		if (tag_index == NONE)
 			continue;

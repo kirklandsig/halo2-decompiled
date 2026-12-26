@@ -5,7 +5,9 @@
 #define SOUND_TRANSMISSION_AND_EFFECTS_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 #include "real_math_types.h"
+#include "sound_driver_channels.h"
 
 /* What the functions of an effect can follow. */
 enum e_effect_input
@@ -20,8 +22,13 @@ enum e_effect_input
 struct s_sound_transmission_view;
 struct s_sound_effect_request;
 struct s_sound_playback_effects;
-struct s_sound_effect_buffer;
-struct s_voice_position_batch;
+
+// The buffer starts with a component count. Its size is measured in bytes.
+struct s_sound_effect_buffer
+{
+	long data[k_sound_effect_word_count];
+	long size;
+};
 
 /* A loop or effect track supplies these values to the curves that set processor parameters. */
 struct s_effect_inputs
@@ -51,6 +58,46 @@ void __fastcall sound_playback_build_effects(
    if the settings are missing or their first effect lacks a definition tag or overrides. */
 void __fastcall sound_platform_build_effect_buffer(
 	long handle, s_sound_effect_buffer *buffer, s_effect_inputs const *inputs);
+
+enum { k_maximum_obstruction_tests = 72 };	/* per frame */
+
+/* sound_listener_test_voice_obstruction writes the two hits and three attenuation values.
+   sound_voice_update_position reads those values as a vector in the same order. */
+struct s_sound_voice_obstruction_test
+{
+	long listener_index;
+	point3f forward_hit_point;
+	point3f reverse_hit_point;
+	real forward_hit_fraction;
+	real reverse_hit_fraction;
+	point3f position;
+	union
+	{
+		vector3f result;
+		struct
+		{
+			real obstruction;
+			real portal_attenuation;
+			real occlusion;
+		};
+	};
+	long cluster_index;
+	long leaf_index;
+	bool is_non_spatial;
+	bool has_obstruction_hits;
+	bool ignores_obstruction;
+	bool skips_collision_traces;
+};
+CHECK_SIZE(s_sound_voice_obstruction_test, 0x48);
+CHECK_OFFSET(s_sound_voice_obstruction_test, result, 0x30);
+CHECK_OFFSET(s_sound_voice_obstruction_test, obstruction, 0x30);
+CHECK_OFFSET(s_sound_voice_obstruction_test, cluster_index, 0x3c);
+
+struct s_voice_position_batch
+{
+	long count;
+	s_sound_voice_obstruction_test entries[k_maximum_obstruction_tests];
+};
 
 /* For this listener's entries outside the camera's leaf, add wall obstruction and measure portal
    attenuation and door occlusion between clusters. Each far cluster gets the greatest door occlusion

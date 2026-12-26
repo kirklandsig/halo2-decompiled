@@ -231,16 +231,6 @@ long sound_play_at_position(s_sound_position const *position, real scale, long t
 	return sound_play_request(&request, tag_index);
 }
 
-/* A sound to play. label is the name of its platform playback settings, and variant, which may be NULL, its
-   pitch range and permutation. */
-struct s_sound_label_play
-{
-	long label;
-	long tag_index;
-	real scale;
-	char const *variant;
-};
-
 // Plays a sound at a fixed place in the world with the platform playback settings of a label. Ignores
 // variant.
 // @retail 0x189650

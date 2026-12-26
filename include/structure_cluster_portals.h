@@ -13,6 +13,13 @@ union vector3f;
 struct s_structure_bsp_planes_view;
 struct s_bsp3d_disk;
 
+/* Each machine controls a run of references. Each reference selects one BSP portal. */
+struct s_machine_portal_references
+{
+	byte unknown00[0xc];
+	short *portal_indices;
+};
+
 /* Start at node_index (zero for the root). Return the leaf containing point, or NONE outside the level.
    Points on a splitting plane take the front child. */
 long __fastcall bsp3d_find_leaf(s_bsp3d *bsp, long node_index, point3f *point);

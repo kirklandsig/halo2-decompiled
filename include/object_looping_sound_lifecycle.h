@@ -26,8 +26,8 @@ void __fastcall sound_classes_fade_on_finish(void);
 /* Clamps the cone angle to 0 through pi radians and packs it as an unsigned 16-bit value in a short. */
 short __fastcall sound_pack_source_angle(real angle);
 
-/* Returns the door's sound obstruction from 0 to 1. machine_index is the machine's portal reference
-   index in the structure, from 0 to 127. Zero obstruction leaves the sound unblocked. */
-real __fastcall sound_portal_get_obstruction(long machine_index);
+/* Returns the door's sound obstruction from 0 to 1. The portal reference ranges from 0 to 127.
+   Zero obstruction leaves the sound unblocked. */
+real __fastcall sound_portal_get_obstruction(long portal_reference);
 
 #endif

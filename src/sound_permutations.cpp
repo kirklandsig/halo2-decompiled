@@ -72,7 +72,7 @@ long sound_random_range(short lower, short upper)
 
 	/* The seed update from random_next is written out separately to match the original's code. */
 	*seed = *seed * k_random_multiplier + k_random_increment;
-	return (short)(lower + (((dword)(upper - lower) * (*seed >> k_random_result_shift)) >> 16));
+	return (short)(lower + (((dword)(upper - lower) * (*seed >> k_random_result_shift)) >> k_random_result_shift));
 }
 
 /* Requires exactly one pitch range, otherwise both indices are NONE. A single permutation always
@@ -153,7 +153,8 @@ void sound_choose_permutation(long definition_index, s_sound_permutation_choice 
 }
 
 // Reads the used bits for permutation indices 0 through 31 and returns the full permutation count.
-// Without exactly one pitch range it returns 0 and leaves mask alone. The caller must ensure history exists.
+// Without exactly one pitch range it returns 0 and leaves mask alone.
+// With no history, NONE is used as the first bit, as in the original.
 // @retail 0x20afb0
 short sound_permutation_history_get_mask(long definition_index, dword *mask)
 {
@@ -177,7 +178,7 @@ short sound_permutation_history_get_mask(long definition_index, dword *mask)
 }
 
 // Sets the used bits for up to the first 32 permutations. Returns false without exactly one pitch range.
-// The caller must ensure history exists.
+// With no history, NONE is used as the first bit, as in the original.
 // @retail 0x20b050
 bool sound_permutation_history_set_mask(long definition_index, dword mask)
 {

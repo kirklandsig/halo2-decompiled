@@ -8,11 +8,11 @@
 #include "pool_storage.h"
 #include "globals.h"
 #include "sound_driver.h"
+#include "sound_driver_initialization.h"
 #include "network_voice.h"
 #include "physical_memory.h"
 #include "tag_data.h"
 
-struct s_sound_driver_counts { short channels[3]; byte unused[6]; short voices; };
 struct s_looping_impulse_parameters {
     short index, mixbin;
     dword unused;
@@ -22,7 +22,6 @@ struct s_looping_impulse_parameters {
 struct s_sound_wma_codec_view;
 class c_wma_codec;
 extern c_wma_codec g_sound_stream_wma_codec;
-bool sound_driver_initialize(const s_sound_driver_counts *);
 void sound_driver_dispose();
 void sound_driver_begin_frame();
 void sound_driver_pause_impulses();

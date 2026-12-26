@@ -20,12 +20,10 @@
 enum
 {
 	k_silent_volume = -6400,	/* -64 decibels, in hundredths */
-	k_minimum_volume = -10000,
 	k_3d_buffer_mixbin_count = 5,
 	k_submix_mixbin_count = 6,
 	k_impulse_bits_per_sample = 8,
-	k_impulse_alignment_mask = 3,
-	k_default_filter_cutoff_hz = 8000
+	k_impulse_alignment_mask = 3
 };
 
 #define k_volume_units_per_decade 2000.0f
@@ -176,8 +174,7 @@ void sound_driver_create_impulse_buffer(LPDIRECTSOUNDBUFFER *buffer_reference)
 
 /* list holds the stream's current settings. If the bins match in order, send only volumes, and
    nothing if those match too. Stereo can put the same bin in the list twice. A changed duplicate
-   can force a full update. The duplicate test reads first_volume by list position even though
-   the first volume was stored by bin number. */
+   can force a full update. */
 // @retail 0x2215d0
 void s_mixbin_settings::set_on_stream(
 	s_mixbin_list *list,
@@ -220,6 +217,7 @@ void s_mixbin_settings::set_on_stream(
 				bit = 1 << mixbin;
 				if (seen_mask & bit)
 				{
+					// Stored by bin and read by list position, first_volume[i] can be unset, as in the original.
 					if (pairs[i].lVolume != first_volume[i])
 						goto set_all;
 					if (changed_mask & bit)
@@ -250,7 +248,7 @@ set_all:
 	IDirectSoundStream_SetMixBins(stream, &mixbins);
 }
 
-/* The same checks as set_on_stream, including the lookup of first_volume by list position.
+/* The same checks as set_on_stream.
    The loop sets the set_all flag instead of jumping to the final call, to match the original's code. */
 // @retail 0x2216f0
 void s_mixbin_settings::set_on_buffer(
@@ -296,6 +294,7 @@ void s_mixbin_settings::set_on_buffer(
 				bit = 1 << mixbin;
 				if (seen_mask & bit)
 				{
+					// Stored by bin and read by list position, first_volume[i] can be unset, as in the original.
 					if (pairs[i].lVolume != first_volume[i] || (changed_mask & bit))
 					{
 						set_all = true;
@@ -695,7 +694,8 @@ void sound_driver_voice_environment_set(
 	IDirectSoundBuffer_SetFilter(voice->buffer, &filter);
 }
 
-// The game scales each rate by elapsed time before passing it to the driver.
+// Playback scales each rate by elapsed time. Its view in sound_playback.cpp writes
+// reverb_gain as a real. The driver passes the same bits to the buffer as s_decibels.
 struct s_sound_driver_voice_parameters
 {
 	byte flags;	/* e_sound_driver_voice_flag */
@@ -703,7 +703,7 @@ struct s_sound_driver_voice_parameters
 	point3f position;
 	real occlusion;
 	real obstruction;
-	s_decibels decibels;
+	s_decibels reverb_gain;
 	real occlusion_rate;
 	real obstruction_rate;
 };
@@ -778,7 +778,7 @@ void sound_driver_voice_update(
 		voice->occlusion = occlusion;
 	}
 	((s_sound_voice_listener_flags *)&voice->flags)->was_submerged = submerged;
-	sound_driver_voice_environment_set(voice_index, parameters->decibels);
+	sound_driver_voice_environment_set(voice_index, parameters->reverb_gain);
 mark_updated:
 	voice->flags |= _sound_driver_voice_valid_flag;
 }

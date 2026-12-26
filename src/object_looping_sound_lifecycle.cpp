@@ -20,7 +20,6 @@ void sound_classes_fade_in_map(void);
 enum
 {
 	k_maximum_object_looping_sounds = 1024,
-	k_initial_filter_frequency = 8000,
 	k_full_portal_scale = 0xffff
 };
 
@@ -77,7 +76,7 @@ void object_looping_sounds_initialize_for_new_map(void)
 		{
 			globals->gains[k] = 1.0f;
 		}
-		globals->filter_frequency = k_initial_filter_frequency;
+		globals->filter_frequency = k_default_filter_cutoff_hz;
 		globals->filter_gain = 0.0f;
 		sound_driver_set_volumes((s_sound_driver_volumes const *)globals->gains);
 	}
@@ -170,9 +169,9 @@ inline short sound_pack_source_angle(real angle)
 
 // Returns the scale stored for a door portal, from 0 to 1, by which sound reaches the clusters behind it.
 // @retail 0x18cac0
-real sound_portal_get_obstruction(long machine_index)
+real sound_portal_get_obstruction(long portal_reference)
 {
-	long scale = g_object_looping_sound_globals->scales[machine_index];
+	long scale = g_object_looping_sound_globals->scales[portal_reference];
 
 	if (scale == 0)
 	{

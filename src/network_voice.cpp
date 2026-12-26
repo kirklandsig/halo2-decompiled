@@ -71,7 +71,6 @@ enum
 	k_voice_compressed_buffer_count = 5,
 	k_voice_out_of_sync_threshold = 32,
 	k_all_voice_port_modes = (1 << k_voice_port_mode_count) - 1,
-	k_first_voice_image_effect = 11,        /* of the sound processor's effects image */
 	k_voice_flags_shift = 16,
 	k_voice_front_mixbin_count = 3,
 	k_voice_directional_volume = -1000,

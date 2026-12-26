@@ -41,13 +41,10 @@ enum
 	_sound_description_for_unsupported_component = 10,
 	k_effect_source_function_flag = 1,
 	k_effect_source_index_shift = 1,
-	k_effect_buffer_word_count = 0x100,
-	k_effect_word_shift = 2,
 
 	k_bsp_trace_entering_solid_flag = 1,
 	k_breakable_surface_slot_count = 0x100,
 	k_breakable_surface_mask_offset = 1,
-	k_sound_mask_bits_per_word = 32,
 	k_door_side_count = 2,
 
 	_portal_distance_attenuation = 0,
@@ -55,7 +52,6 @@ enum
 	k_portal_result_count
 };
 
-#define k_minimum_sound_path_distance 0.001f
 
 /* The listener test reads the spatialization mode and leaf of the source location. */
 struct s_sound_transmission_view
@@ -478,13 +474,6 @@ void sound_effect_set_request_routing(long tag_index, s_sound_effect_request *re
 
 // Playback filters, oscillators and sound effects
 
-// The buffer starts with a component count. Its size is measured in bytes.
-struct s_sound_effect_buffer
-{
-	long data[k_effect_buffer_word_count];
-	long size;
-};
-
 // The driver uses the combined oscillator for both filter cutoff and amplitude.
 struct s_sound_playback_effects
 {
@@ -646,30 +635,6 @@ void sound_portal_get_attenuation(long listener_cluster_index, real const *clust
 	}
 }
 
-// sound_voices_gather_obstruction_tests gives each buffer or channel a pointer to the
-// three consecutive attenuation values beginning at obstruction.
-struct s_sound_voice_obstruction_test
-{
-	long listener_index;
-	point3f forward_hit_point;
-	point3f reverse_hit_point;
-	real forward_hit_fraction;
-	real reverse_hit_fraction;
-	point3f position;
-	real obstruction;
-	real portal_attenuation;
-	real occlusion;
-	long cluster_index;
-	long leaf_index;
-	bool is_non_spatial;
-	bool has_hit;
-	bool ignores_obstruction;
-	bool skips_collision_traces;
-};
-
-CHECK_OFFSET(s_sound_voice_obstruction_test, obstruction, 0x30);
-CHECK_OFFSET(s_sound_voice_obstruction_test, cluster_index, 0x3c);
-CHECK_SIZE(s_sound_voice_obstruction_test, 0x48);
 CHECK_SIZE(s_bsp_trace_result, 0x41c);
 CHECK_OFFSET(s_level_cluster, environment_path_index, 0x7a);
 
@@ -714,7 +679,7 @@ void sound_voice_test_source_transmission(s_sound_voice_obstruction_test *test, 
 					// Save the two hit points only when they bound a positive interval.
 					if (blocked_fraction > 0.0f)
 					{
-						test->has_hit = true;
+						test->has_obstruction_hits = true;
 						sound_obstruction_hit_point(&camera->position, &ray, forward_result.fraction,
 							&test->forward_hit_point);
 						test->forward_hit_fraction = forward_result.fraction;
@@ -767,12 +732,6 @@ void sound_voice_test_source_transmission(s_sound_voice_obstruction_test *test, 
 	}
 }
 
-struct s_voice_position_batch
-{
-	long count;
-	s_sound_voice_obstruction_test entries[k_maximum_obstruction_tests];
-};
-
 /* The door occlusion of each cluster for one listener. It is cleared by a member function to match the
    original's code. */
 struct s_cluster_occlusion_table
@@ -800,18 +759,18 @@ void __stdcall sound_listener_test_voice_obstruction(long listener_index, s_voic
 		{
 			// Visit only doors that can affect this listener.
 			s_structure_audibility *audibility = bsp->audibility;
-			dword door_mask[k_maximum_sound_doors / k_sound_mask_bits_per_word];
+			dword door_mask[k_maximum_sound_doors / k_bit_vector_dword_bits];
 			memset(door_mask, 0, sizeof(door_mask));
 			sound_cluster_get_door_mask(bsp, door_mask, camera->cluster_index);
 			for (long door_index = 0; door_index < audibility->door_count; door_index++)
 			{
 				if (bit_vector_test(door_mask, door_index))
 				{
-					long machine_index = bsp->audibility->door_machine_indices[door_index];
-					if (machine_index != NONE)
+					long portal_reference = bsp->audibility->door_portal_references[door_index];
+					if (portal_reference != NONE)
 					{
-						real door_occlusion = sound_portal_get_obstruction(machine_index);
-						dword side_masks[k_door_side_count][k_maximum_clusters / k_sound_mask_bits_per_word];
+						real door_occlusion = sound_portal_get_obstruction(portal_reference);
+						dword side_masks[k_door_side_count][k_maximum_clusters / k_bit_vector_dword_bits];
 						// Both masks use an empty constructor to match the original's code.
 						// sound_door_get_cluster_masks fills both sides.
 						vector_constructor_iterator(side_masks, sizeof(side_masks[0]), k_door_side_count,

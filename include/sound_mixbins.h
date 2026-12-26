@@ -5,6 +5,7 @@
 #define SOUND_MIXBINS_H
 
 #include "base_definitions.h"
+#include "sound_level_constants.h"
 #include <xtl.h>
 #include "biped_airborne.h"
 
@@ -35,11 +36,11 @@ enum e_sound_mixbin
 
 enum
 {
-	k_maximum_mixbin_pairs = 8
+	k_maximum_mixbin_pairs = 8,
+	k_minimum_volume = -10000	/* hundredths of a decibel */
 };
 
 /* The driver measures volume in hundredths of a decibel. */
-#define k_sound_silence_db -64.0f
 #define k_sound_volume_range 6400.0f
 
 /* Silence as the bits of a real. */

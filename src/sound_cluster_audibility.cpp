@@ -2,6 +2,7 @@
 // The sound system and AI use the same tables to tell what a listener can hear.
 
 #include "base_definitions.h"
+#include "bit_vector.h"
 #include <string.h>
 #include "sound_cluster_audibility.h"
 
@@ -17,18 +18,18 @@ enum
 #define k_cluster_distance_intervals 253.0f
 #define k_initial_cluster_distance 255.0f
 
-// Returns the index that a door has in the audibility tables, from the index of its machine, or NONE.
+// Finds a door in the audibility table by its machine's first portal reference, or returns NONE.
 // @retail 0x249e20
-long sound_find_door_by_machine(s_structure_bsp_view *bsp, long machine_index)
+long sound_find_door_by_portal_reference(s_structure_bsp_view *bsp, long first_portal_reference)
 {
 	long result = NONE;
 
-	if (machine_index != NONE && bsp->audibility_count > 0)
+	if (first_portal_reference != NONE && bsp->audibility_count > 0)
 	{
 		s_structure_audibility *audibility = bsp->audibility;
-		for (long i = 0; i < audibility->door_machine_count; i++)
+		for (long i = 0; i < audibility->door_portal_reference_count; i++)
 		{
-			if (audibility->door_machine_indices[i] == machine_index)
+			if (audibility->door_portal_references[i] == first_portal_reference)
 			{
 				result = i;
 				break;
@@ -49,13 +50,13 @@ long sound_door_get_cluster_side(long cluster_index, s_structure_bsp_view *bsp, 
 		s_structure_audibility *audibility = bsp->audibility;
 		long row = k_sides_per_door * door_index;
 		dword *bits = audibility->bits;
-		long stride = (bsp->cluster_count + 31) >> 5;
+		long stride = (bsp->cluster_count + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift;
 
-		if (bits[stride * row + (cluster_index >> 5)] & (1 << (cluster_index & 0x1f)))
+		if (bits[stride * row + (cluster_index >> k_bit_vector_dword_shift)] & (1 << (cluster_index & k_bit_vector_dword_mask)))
 		{
 			result = 0;
 		}
-		else if (audibility->bits[stride * (row + 1) + (cluster_index >> 5)] & (1 << (cluster_index & 0x1f)))
+		else if (audibility->bits[stride * (row + 1) + (cluster_index >> k_bit_vector_dword_shift)] & (1 << (cluster_index & k_bit_vector_dword_mask)))
 		{
 			result = 1;
 		}
@@ -125,7 +126,7 @@ bool sound_cluster_pair_is_blocked(s_structure_bsp_view *bsp, long cluster_a, lo
 			long high = cluster_maximum(cluster_a, cluster_b);
 			long index = cluster_pair_index(low, high, bsp->cluster_count);
 
-			result = (bits[index >> 5] & (1 << (index & 0x1f))) != 0;
+			result = (bits[index >> k_bit_vector_dword_shift] & (1 << (index & k_bit_vector_dword_mask))) != 0;
 		}
 		else
 		{
@@ -145,12 +146,12 @@ void sound_door_get_cluster_masks(s_structure_bsp_view *bsp, dword *bits_a, long
 	{
 		s_structure_audibility *audibility = bsp->audibility;
 		long row = k_sides_per_door * door_index;
-		long count = (bsp->cluster_count + 31) >> 5;
+		long count = (bsp->cluster_count + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift;
 		dword *source_b = audibility->bits + count * (row + 1);
 		dword *source_a = audibility->bits + count * row;
 
 		memcpy(bits_a, source_a, count * sizeof(dword));
-		memcpy(bits_b, source_b, ((bsp->cluster_count + 31) >> 5) * sizeof(dword));
+		memcpy(bits_b, source_b, ((bsp->cluster_count + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift) * sizeof(dword));
 	}
 	else
 	{
@@ -170,7 +171,7 @@ void sound_cluster_get_door_mask(s_structure_bsp_view *bsp, dword *bits, long cl
 
 		if (audibility->door_count > 0)
 		{
-			long count = (audibility->door_count + 31) >> 5;
+			long count = (audibility->door_count + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift;
 
 			memcpy(bits, audibility->door_bits + count * cluster_index, count * sizeof(dword));
 		}

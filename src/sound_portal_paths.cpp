@@ -18,7 +18,6 @@
 #include "structure_geometry.h"
 #include "array_sort.h"
 
-#define k_minimum_sound_path_distance 0.001f
 #define k_decades_per_decibel 0.05f
 #define k_natural_log_of_ten 2.3025851f
 
@@ -104,7 +103,7 @@ __forceinline real portal_path_fraction(real start, real end, real position, boo
 {
 	real fraction;
 
-	if (!(0.0001f > fabs(start - end)))
+	if (!(k_minimum_interpolation_range > fabs(start - end)))
 		fraction = (position - start) / (end - start);
 	else
 		fraction = (start > position) == increasing ? 0.0f : 1.0f;

@@ -6,13 +6,17 @@
 
 #include "base_definitions.h"
 
-enum { k_sound_effect_word_count = 0x100 };
+enum
+{
+	k_sound_effect_word_count = 0x100,
+	k_effect_word_shift = 2
+};
 
 class c_sound_driver_effects;
 struct s_sound_driver_channel_usage;
 struct s_looping_impulse_parameters;
 struct s_sound_channel_parameters;
-struct s_sound_listener;
+struct s_sound_driver_listener;
 struct s_sound_driver_reverb;
 
 extern real g_sound_driver_reverb_gain;
@@ -74,7 +78,7 @@ void __fastcall sound_driver_end_frame(void);
 /* Use the listener in sound_driver_listener.h. Send its position only at startup and both direction
    vectors whenever any component changes by at least 0.05. The driver uses its two reverb slots for the first
    two environments and silences unused slots. sound_driver_end_frame sends the changed reverb settings. */
-void __fastcall sound_driver_set_listener(s_sound_listener const *listener);
+void __fastcall sound_driver_set_listener(s_sound_driver_listener const *listener);
 
 /* Reload effects after a device reset, service the device and flush stopped streams with no chunks. */
 void __fastcall sound_driver_begin_frame(void);

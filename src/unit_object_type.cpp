@@ -523,14 +523,6 @@ void unit_update_ride_acceleration(long unit_index);
 long effect_start_at_object_position(long object_index, s_effect_owner const *owner, real scale_a, long tag_index, real scale_b,
 	point3f const *origin, vector3f const *direction);
 
-struct s_sound_label_play
-{
-	long label;
-	long tag_index;
-	real scale;
-	char const *variant;
-};
-
 /* Gives a new unit its starting weapons, requests the selected primary weapon and finds
    its driver and gunner. */
 // @retail 0xc4820

@@ -4,11 +4,11 @@
 #include "sound_emitter.h"
 #include "game_engine_defaults.h"
 #include "object_base_type.h"
+#include "object_memory_and_update.h"
 #include "tag_groups.h"
 
 enum
 {
-	k_object_shadow_disabled = 0x10000,
 	k_scenario_sound_scenery_offset = 0xd8,
 	k_scenario_sound_scenery_palette_offset = 0xe0
 };

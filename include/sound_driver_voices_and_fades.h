@@ -6,6 +6,8 @@
 
 #include "base_definitions.h"
 
+enum { k_default_filter_cutoff_hz = 8000 };
+
 struct s_sound_driver_volumes;
 struct s_sound_driver_voice_parameters;
 

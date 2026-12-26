@@ -34,6 +34,7 @@
 #include "biped_footstep_events.h"
 #include "animation_graph_lookups.h"
 #include "structure_geometry.h"
+#include "structure_cluster_portals.h"
 #include "effects.h"
 #include "vehicle_tag_definition.h"
 #include "physics_model_body_assembly.h"
@@ -210,12 +211,6 @@ struct s_machine_path_table
 };
 CHECK_SIZE(s_machine_path_object, 0x1c);
 CHECK_OFFSET(s_machine_path_table, objects, 0x34);
-
-struct s_machine_portal_references
-{
-	byte unknown00[0xc];
-	short *portal_indices;
-};
 
 struct s_machine_structure_bsp_view
 {

@@ -34,10 +34,9 @@ enum
 
 enum
 {
-	_image_effect_11 = 0xb,
-	_image_effect_12 = 0xc,
-	_image_effect_13 = 0xd,
-	_image_effect_14 = 0xe
+	_image_effect_12 = k_first_voice_image_effect + 1,
+	_image_effect_13,
+	_image_effect_14
 };
 
 enum
@@ -56,12 +55,11 @@ struct s_effect_mixbin
 	long input_index;
 };
 
-// The four entries after effect 1 start at the voice engine's first effect (k_first_voice_image_effect in
-// network_voice.cpp). Only effect 1 gets a voice, though the driver checks the second input of all five.
+// Only effect 1 gets a voice. The driver also checks the second input of all four voice engine effects.
 const s_effect_mixbin g_sound_effect_input_mixbin_table[] =
 {
 	{ _image_effect_1, k_effect_voice_input },
-	{ _image_effect_11, k_effect_voice_input },
+	{ k_first_voice_image_effect, k_effect_voice_input },
 	{ _image_effect_12, k_effect_voice_input },
 	{ _image_effect_13, k_effect_voice_input },
 	{ _image_effect_14, k_effect_voice_input },
