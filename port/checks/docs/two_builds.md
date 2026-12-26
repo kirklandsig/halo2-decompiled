@@ -86,6 +86,6 @@ No two runs agree in the tables of what is only seen and heard (lights, decals, 
 looping sounds, lines of speech): the summary names them in one line, and they never count as a difference between the
 builds. An object is summed without what only a picture makes of it: some of a biped's bones are worked out when it is
 drawn and not before. The tables of the actors, of what they follow and know (`tracking`, `prop`) and of the firing
-points hold copied places, whose last two bytes nobody sets and nothing reads. Two runs of one build can also agree by
-chance where the clock decides, and a late difference is the clock's more often than the compiler's: play the pair
-again.
+points hold copied places, whose last two bytes nobody sets and nothing reads; now and then an object has one for some
+ticks. Two runs of one build can also agree by chance where the clock decides, and a late difference is the clock's more
+often than the compiler's: play the pair again.

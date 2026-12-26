@@ -109,7 +109,8 @@ fields that `host/states.cpp` reads must all be in the game's source.
 - The Windows program under the address checker. Under the other it has played the campaign for two and for four and the
   games of four, by the tick, and 15 menu paths, and nothing was found that Linux had not found.
 - The menus draw 5 to 8 frames a second in a run: a script for these runs makes each move a tap.
-- Never played: the parts of the levels between the stretches in the table above, but for the places a test's hand put
-  the unit; `port/menus`' paths of two and three copies, most that start a game, and half of the variants' options.
+- Never played: the parts of the levels between the stretches in [the list of what was played](docs/played.md), but for
+  the places a test's hand put the unit; `port/menus`' paths of two and three copies, most that start a game, and half of
+  the variants' options.
 - On a loaded machine one check of the online part's test, that a client has the players where the host has them, fails
   in some checked runs and passes in the next. The checkers found nothing in either.

@@ -32,17 +32,30 @@ def report(windows):
     return checks.reports.report(FOLDER, sorted(FOLDER.glob("*/log.*")))
 
 
+def play(command):
+    """Runs the suite; its exit status. Asked to end, it is the suite that ends its games and writes its table, and what
+    they found is sorted all the same."""
+    suite, asked = None, []
+
+    def pass_on(number, frame):
+        if suite:
+            suite.send_signal(number)
+        else:
+            asked.append(number)
+    for number in (signal.SIGINT, signal.SIGTERM):      # (before it starts: else a suite could play on by itself)
+        signal.signal(number, pass_on)
+    suite = subprocess.Popen(command, cwd=checks.ROOT)
+    for number in asked:
+        suite.send_signal(number)
+    return suite.wait()
+
+
 def main(words):
     windows, plays = "--windows" in words, not PLAYS_NOTHING & set(words)
     if plays and "--resume" not in words:
         for old in WINDOWS.glob("*/stderr.txt") if windows else FOLDER.glob("*/log.*"):
             old.unlink()
-    command = [sys.executable, str(SUITE), "--runner", str(CHECKS / "menus_runner.py")]
-    playing = subprocess.Popen(command + words, cwd=checks.ROOT)
-    for number in (signal.SIGINT, signal.SIGTERM):
-        # (the suite ends its games and writes its table; what they found is sorted all the same)
-        signal.signal(number, lambda number, frame: playing.send_signal(number))
-    status = playing.wait()
+    status = play([sys.executable, str(SUITE), "--runner", str(CHECKS / "menus_runner.py")] + words)
     return 1 if plays and report(windows) else status
 
 
