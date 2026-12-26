@@ -601,8 +601,13 @@ void s_event_name_buffer::game_engine_event_player_name(long player_index)
 	word substituted_name[k_engine_text_capacity];
 
 	// As in the original, the copy relies on a terminator within the player's 32-character name.
+#if GAME_BUILD /* A name without a terminator would run on into the rest of the player's record. */
+	wcsncpy(text, event_player_get(player_index)->name, s_player_datum::k_name_capacity);
+	text[s_player_datum::k_name_capacity] = 0;
+#else
 	wcsncpy(text, event_player_get(player_index)->name, k_event_text_limit);
 	text[k_event_text_limit] = 0;
+#endif
 	wcsncpy(substituted_name, text, k_event_text_limit);
 	substituted_name[k_event_text_limit] = 0;
 	parse_text_substitutions(substituted_name, k_engine_text_capacity);

@@ -1,0 +1,55 @@
+// The event that somebody boards a vehicle. It names two objects, and only a biped or a vehicle can sit in a seat.
+
+#include "../../../src/simulation_unit_events.cpp"
+#include "limits.h"
+
+enum { SOMEBODY = 0, VEHICLE = 1, SEAT = 0 };
+
+s_record_pool *g_object_headers;
+s_tag_instance *g_tag_instances;
+static s_object_header_datum headers[2];
+
+/* The entities of the message are the objects of the same number. */
+long simulation_entity_get_object(long entity) { return entity; }
+bool unit_action_active(long, long) { return false; }
+static long asked;
+bool unit_request_by_type(long unit_index, long) { asked = unit_index; return true; }
+
+/* An object of this type sits in the seat already, and goes on into the vehicle. */
+static bool boards(long type)
+{
+	static long definition[16], entities[] = { SOMEBODY, VEHICLE }, seat = SEAT;
+	s_unit_record *unit = UNIT_OBJECT(SOMEBODY);
+
+	headers[SOMEBODY].type = (byte)type;
+	unit->type = (byte)type;
+	unit->parent_index = VEHICLE;
+	unit->parent_seat_index = SEAT;
+	asked = NONE;
+	return ((c_unit_board_vehicle_event_definition *)definition)->c_unit_board_vehicle_event_definition::v11(
+		2, entities, sizeof(seat), &seat) && asked == SOMEBODY;
+}
+
+static void port_test(void)
+{
+	static s_record_pool objects;
+	static s_tag_instance tag;
+	static s_unit_definition vehicle;
+	static s_unit_seat_definition seats[1];
+
+	for (long i = 0; i < 2; i++)
+		headers[i].object = (s_object_common_datum *)memory_before_a_wall(sizeof(s_unit_record));
+	objects.data = (byte *)headers;
+	g_object_headers = &objects;
+	headers[VEHICLE].type = _object_kind_vehicle;
+	UNIT_OBJECT(VEHICLE)->type = _object_kind_vehicle;
+	tag.bytes = (byte *)&vehicle;
+	g_tag_instances = &tag;
+	seats[SEAT].flags.is_boarding_seat = true;
+	vehicle.unit.seats.count = 1;
+	*(void **)&vehicle.unit.seats.address = seats;
+
+	limit_check(boards(_object_kind_biped), "a biped boards");
+	limit_check(!boards(_object_kind_weapon) && asked == NONE, "a weapon does not, and nothing is asked of it");
+	limit_check(!boards(_object_kind_projectile) && asked == NONE, "nor does a projectile");
+}
