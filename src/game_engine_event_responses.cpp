@@ -265,8 +265,8 @@ void game_engine_event_notify_player(s_event *event, long player_index)
 
 /* Copies a string into the buffer and replaces each token, a '#' with the lower-case letters and underscores
    after it, by its text for the event. size is in characters. A token without a text also takes away the
-   character after it. If the last part is cut off, the end mark is still written where the whole part would
-   have ended, which is past the buffer. */
+   character after it. A text that is too long is cut off. The console then writes the end mark where the whole
+   text would have ended, past the buffer; the port writes it at the cut. */
 // @retail 0x19e0f0
 void game_engine_event_format_text(word const *string, long size, word *buffer, s_event *event)
 {
@@ -301,8 +301,12 @@ void game_engine_event_format_text(word const *string, long size, word *buffer, 
 			destination += written;
 			remaining -= written;
 			source = end;
-			// An empty final substitution skips past the terminator, as in the original.
+			// An empty final substitution skips past the terminator on the console. In the port the text ends there.
+#if GAME_BUILD
+			if (!written && *source)
+#else
 			if (!written)
+#endif
 				source++;
 		}
 	}
@@ -310,6 +314,10 @@ void game_engine_event_format_text(word const *string, long size, word *buffer, 
 
 	{
 		long length = wcslen(source);
+#if GAME_BUILD
+		if (length > remaining)
+			length = remaining;
+#endif
 		wcsncpy(destination, source, length <= remaining ? length : remaining);
 		destination[length] = 0;
 	}
@@ -382,7 +390,11 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 		if (count < 0)
 			count = remaining;
 	}
+#if GAME_BUILD /* A status text has no event. The console reads its team all the same. */
+	else if (!wcsncmp(L"#cause_team_opponent_score", token, token_length) && event && game_engine_is_team_variant())
+#else
 	else if (!wcsncmp(L"#cause_team_opponent_score", token, token_length) && game_engine_is_team_variant())
+#endif
 	{
 		long best_score;
 		long team;

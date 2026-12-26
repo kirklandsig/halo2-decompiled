@@ -1330,6 +1330,10 @@ long c_territories_game_engine::get_event_token_text(long token, long token_leng
 		case 7:
 			string_handle = _territory_name_7;
 			break;
+#if GAME_BUILD /* A message can name a territory up to 14. One past the eighth has no name. */
+		default:
+			return 0;
+#endif
 		}
 		scenario_get_string(string_handle, text);
 		result = unicode_string_format_get_length(destination, remaining, L"%s", text);

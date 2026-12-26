@@ -78,7 +78,7 @@ simulation_item_events.cpp	c_weapon_pickup_event::v10	both slots and the kind of
 simulation_item_events.cpp	read_event_definition_index	a definition: against the scenario's list
 simulation_item_events.cpp	c_weapon_object_event::v10	the hand and the slot: here
 simulation_item_events.cpp	c_projectile_attached_event::v10	the node: v11 (hit_node.cpp)
-simulation_item_events.cpp	c_game_engine_event::v10	the group: here (event_group.cpp). The players: v11. The teams: game_engine_team_is_active
+simulation_item_events.cpp	c_game_engine_event::v10	the group: here (event_group.cpp). The players: v11. The teams: game_engine_team_is_active. The territory: c_territories_game_engine::get_event_token_text (territory_name.cpp)
 simulation_item_events.cpp	c_projectile_effect_event::v10	the material: global_material_at
 simulation_item_events.cpp	c_weapon_fire_event::v10	the slot and the barrel: here. The node, and the barrel against the weapon's: v11. The lock's marker: unit_get_lock_on_target and projectile_get_target_point (shot_target.cpp)
 simulation_message_codecs.cpp	message_view_establishment_decode	the state: here
