@@ -197,7 +197,7 @@ long snd_pcm_writei(struct stand_in_stream *s, const void *data, unsigned long f
 int snd_pcm_delay(struct stand_in_stream *s, long *frames)
 {
     (void)s;
-    *frames = (long)ahead();
+    *frames = (long)(ahead() + headset_ms() * (rate / 1000));
     return 0;
 }
 

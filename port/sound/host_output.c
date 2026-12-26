@@ -25,6 +25,9 @@ enum { hold_check_us = 10000 };
 /* A queue that stayed empty this much longer than the host's reserve lasts
    (in microseconds) has let the host run dry. */
 enum { idle_margin_us = 10000 };
+/* So many writes after the oldest frames gave way the host has long been full
+   again, and says rightly what it holds. */
+enum { catch_up_writes = 20 };
 /* Closing waits this long for the thread beyond the sound still to play
    (the wave output gives a block that does not come back 2 s itself). */
 enum { close_grace_ms = 3000 };
@@ -269,13 +272,20 @@ struct serving {
     enum silence_notice silence;     /* what was said of a time without sound */
     unsigned long streamed;          /* frames since the host's reserve last ran out */
     int holding;                     /* the host is dry: the next frames wait for the lead */
+    unsigned late;                   /* writes until catch_up looks, once the oldest frames gave way */
     struct clock_follow follow;
 };
 
+/* The new device holds nothing, so of what came meanwhile the usual lead
+   stays, and no more. */
 static int reopen_served(struct serving *now)
 {
     int open = reopen(now->output);
     now->output = host;
+    if (count > lead)
+        drop_oldest(count - lead);
+    frames_gave_way = 0;
+    now->late = 0;
     return open;
 }
 
@@ -304,6 +314,23 @@ static int wait_for_frames(struct serving *now)
     return 1;
 }
 
+/* While a host stands still the queue fills, and the oldest frames give way.
+   What waits in it once the host plays again would keep every later sound
+   that much further behind its picture, for as long as the output lives. So
+   it gives way too, but for what makes the usual lead with what the host
+   holds (under the lock). */
+static void catch_up(struct serving *now, unsigned host_has)
+{
+    if (!now->late || --now->late)
+        return;
+    unsigned keep = host_has + sound_host_period < lead ? lead - host_has : sound_host_period;
+    if (count <= keep + lead / 4)
+        return;
+    drop_oldest(count - keep);
+    frames_gave_way = 0;
+    sound_follow_restart(&now->follow);
+}
+
 /* Serve one output under the queue lock. On close, drain without waiting
    for the lead and let the device finish the frames it has taken. */
 static void serve(void)
@@ -329,6 +356,7 @@ static void serve(void)
                keeps its level: no frame was lost, and the device is only
                behind by the time it was dry) */
             frames_gave_way = 0;
+            now.late = catch_up_writes;
             sound_follow_restart(&now.follow);
         }
         unsigned frames = prepare_chunk(&now.follow, chunk);
@@ -343,9 +371,11 @@ static void serve(void)
         add(&now.streamed, frames);
         if (closing)
             continue;
-        look_behind(now.output->holding && host_has != sound_host_unknown ? host_has : now.output->reserve);
+        unsigned holds = now.output->holding && host_has != sound_host_unknown ? host_has : now.output->reserve;
+        look_behind(holds);
         if (follow_on && host_has != sound_host_unknown)
             sound_follow_look(&now.follow, lead, count, host_has, frames);
+        catch_up(&now, holds);
     }
     if (open) {
         int played = !thread_abandoned;

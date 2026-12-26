@@ -105,8 +105,8 @@ port's start-up (whole_game.py). Then:
    (port_test_wave.dll, which build_test.py --windows builds), and the
    runtime's one loader of them (port/runtime/host_wave.h) gives the two
    users of each program the same table; on a POSIX host it is the sound
-   server's simple client library, which the sound output (port/sound's
-   pulse.c) and the headset each load by the same name. Each copy's sound
+   server's client library, which the sound output (port/sound's pulse.c)
+   and the headset each load by the same name. Each copy's sound
    device plays its whole output through it (HALO2_PORT_SOUND_OUTPUT
    windows, or pulse), and each copy with a headset has its earpiece on
    the library's device too; a client with a headset records from it as
@@ -569,7 +569,7 @@ def options():
                     choices=("stand-in", "system"), default=None,
                     help="with --speak: every game copy plays its whole sound output, and its headset plays and "
                     "records, through the host's own sound calls (the wave calls on Windows, the sound server's "
-                    "simple client library on a POSIX host), all of them from one library: the headset test's "
+                    "client library on a POSIX host), all of them from one library: the headset test's "
                     "stand-in (stand-in, the default; named in both settings), whose files judge the earpiece's "
                     "and the speakers' sound, or, with --windows, the system's own (system: Wine's, on the "
                     "kernel sound library's null device; nothing judged but the devices' lines)")
@@ -683,7 +683,7 @@ def build_programs(args, work, step):
 def build_sound_library(args, step):
     """The headset test's stand-in for the host's sound calls: on Windows the wave
     calls' DLL, built by build_test.py for the same C library as the program; on a
-    POSIX host the sound server's simple client library, built with the command
+    POSIX host the sound server's client library, built with the command
     build_test.py builds it with. None when it is not built."""
     if args.windows:
         library = os.path.join(ROOT, "build", "port", args.tag + "-wave", "windows", "port_test_wave.dll")

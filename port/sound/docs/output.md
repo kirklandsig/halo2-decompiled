@@ -16,28 +16,32 @@ queue between the two: the mixer copies its frames in, and one thread hands them
 to the system in pieces of 10 ms. Windows holds ten writes, however short each
 one is, so ten full writes give it 100 ms of sound.
 
-`HALO2_PORT_SOUND_QUEUE_MS` sets the queue's capacity, 200 ms by default.
-At the start and after the card runs dry, the thread waits until the oldest
-sound is half that long past due. On overflow it keeps the newest half of
-the queue. The system's library is asked to hold 100 ms of sound itself,
-since nothing in the queue can help while the thread that feeds it is held up.
+`HALO2_PORT_SOUND_QUEUE_MS` sets the queue's capacity, 200 ms by default. At the
+start and after the card runs dry, the thread waits until the oldest sound is
+half that long past due. On overflow, as while a sound server stands still, it
+keeps the newest half of the queue. Once the card plays again, or another one
+has opened, all that is more than the usual lead goes too, so later sounds are
+as near their pictures as before. The system's library is asked to hold 100 ms
+of sound itself, since nothing in the queue can help while the thread that feeds
+it is held up.
 
 At the end of a run one line gives the dry spells and the
 frames that gave way, if any (`sound: NAME output: N underruns, M frames dropped`).
 
-**How far behind.** `sound_output_behind` estimates how many frames have been
-mixed but not yet heard. It averages the delay over about half a second, using
-the queue and the device's report of what it still has to play. On Windows the playback position can
-show a delay even after the driver has returned the blocks. A film's pictures
-follow [that count](../../library/docs/movies.md). A headset may add a delay the
-driver cannot report. Other pictures keep their own pace.
+**How far behind.** `sound_output_behind` estimates how many frames have been mixed but not yet
+heard. It averages the delay over about half a second, using the queue and the device's report of
+what it still has to play. On Windows the playback position can show a delay even after the driver
+has returned the blocks. A Linux sound server is asked at each write and its own answer is taken,
+since what its client library reckons between two answers wanders by tens of milliseconds. A film's
+pictures follow [that count](../../library/docs/movies.md). A headset may add a delay the driver
+cannot report. Other pictures keep their own pace.
 
 **The card's own clock** (`clock_follow.c`) runs a little fast or slow beside the
 PC's. The queue's level shows by how much, and the thread leaves out or repeats
 single frames, two in 10 ms at most, spread evenly. `follow_test.c` checks an
-hour of play with the card's clock 3,000 parts per million fast or slow.
-A change to a device
-with a longer delay is not taken for a slow clock.
+hour of play with the card's clock 3,000 parts per million fast or slow. What a
+short hold-up has left in the queue is worked off the same way, in about half a
+minute. A change to a device with a longer delay is not taken for a slow clock.
 
 **A host that fails.** All calls into the system's sound library are made on the
 queue's thread, so none can hold the game up for long:

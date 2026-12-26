@@ -57,8 +57,9 @@ def card(folder):
     """Check that the stand-in card disappears and returns on request.
     In a second run it must kill the process only when a new temporary save appears."""
     ask, place = folder / "card.txt", folder / "00000001"
-    command = [str(built(folder, "plays_to_the_card")), str(folder / "card.so")]
-    env = dict(os.environ, STAND_IN_CARD_ASK=str(ask), SOUND_STAND_IN_LOST="0" * 20, SOUND_STAND_IN_SPEAKERS="1,2")
+    command = [str(built(folder, "plays_to_the_card"))]
+    env = dict(os.environ, HALO2_PORT_SOUND_PULSE_LIBRARY=str(folder / "card.so"), STAND_IN_CARD_ASK=str(ask),
+               SOUND_STAND_IN_LOST="0" * 20, SOUND_STAND_IN_SPEAKERS="1,2")
     p = subprocess.run(command, capture_output=True, text=True, timeout=60, env=env)
     got = re.findall(r"\d+", p.stdout)
     bad = check(p.returncode == 0 and len(got) == 2 and int(got[0]) <= 7 and 200 <= int(got[1]) < 3000 and not ask.exists(),

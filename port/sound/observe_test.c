@@ -11,7 +11,7 @@ void *__real_dlopen(const char *name, int flags);
 /* With SOUND_TEST_HIDE_PULSE in the environment that library is not there. */
 void *__wrap_dlopen(const char *name, int flags)
 {
-    if (name && !strcmp(name, "libpulse-simple.so.0")) {
+    if (name && !strcmp(name, "libpulse.so.0")) {
         ++pulse_attempts;
         if (getenv("SOUND_TEST_HIDE_PULSE"))
             return NULL;

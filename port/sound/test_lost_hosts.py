@@ -82,7 +82,7 @@ def opens_late(s):
     s.expect("opened", [(opened, channels) for opened, _, channels in s.opens], [(True, "2")])
     s.within("the open", s.opens[0][1], HOST_PATIENCE_MS, HOST_PATIENCE_MS)
     # (the kernel library is told the channels after its open came back)
-    shape = {"alsa": r"shape 2 3 (\d) ", "pulse": r"connect .* 1 3 48000 (\d) ", "windows": r"open \d+ \d+ (\d) "}[s.kind]
+    shape = {"alsa": r"shape 2 3 (\d) ", "pulse": r"play .* 3 48000 (\d) ", "windows": r"open \d+ \d+ (\d) "}[s.kind]
     s.expect("the channels of each open", [m[1] for m in (re.match(shape, call) for call in s.run.calls) if m],
              ["2" if s.kind == "alsa" else "6", "2"])
     _, last, active = s.wrote[0]
@@ -118,7 +118,7 @@ def nothing_then_a_card(s):
 
 def answers_at_last(s):
     s.expect("said", s.said, [SERVER_SILENT, "sound: auto output: pulse", lost_line("pulse"), found_line("pulse")])
-    s.expect("the server's opens", len([call for call in s.run.calls if call.startswith("connect ")]), 1)
+    s.expect("the server's opens", len([call for call in s.run.calls if call.startswith("play ")]), 1)
     s.plays_to(s.wrote[1][1], first=s.wrote[1][0] - 48000)
     return "auto, a server that says nothing, and no card: opened once it answers, and not before"
 

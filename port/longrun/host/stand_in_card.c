@@ -21,9 +21,9 @@
 #include "../../sound/outputs_test_wave.c"
 #undef stand_in_write
 #else
-#define pa_simple_write card_write
+#define pa_stream_write card_write
 #include "../../sound/outputs_test_pulse.c"
-#undef pa_simple_write
+#undef pa_stream_write
 #endif
 
 #ifdef STAND_IN_WAVE
@@ -174,9 +174,9 @@ unsigned __stdcall stand_in_write(void *device, struct stand_in_block *block, un
 	return card_write(device, block, size);
 }
 #else
-int pa_simple_write(struct stand_in_connection *c, const void *data, size_t bytes, int *error)
+int pa_stream_write(void *stream, const void *data, size_t bytes, void (*release)(void *), int64_t offset, int seek)
 {
 	look_for_the_ask();
-	return card_write(c, data, bytes, error);
+	return card_write(stream, data, bytes, release, offset, seek);
 }
 #endif

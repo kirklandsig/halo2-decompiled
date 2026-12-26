@@ -14,6 +14,8 @@ enum { follow_most_per_write = 2 };
 struct follow_parts { double queued, held; };
 
 struct clock_follow {
+    int begun;              /* the queue's part of the level at first is known */
+    double first_queued;    /* that part, in frames */
     int settled;            /* the level to keep is known */
     double level;           /* that level, in frames */
     double queued, held;    /* this window's levels, added up */

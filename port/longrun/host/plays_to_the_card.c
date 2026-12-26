@@ -1,40 +1,14 @@
-/* Play silence through the stand_in_card.c library named by the first argument.
-   Before block 5 (counting from 0), ask the card to disappear. Report the
-   failed write's block number and how many milliseconds it takes to reopen.
-   With a second argument, print "asked" after the first successful write
-   and leave the request to the test. */
-#define _GNU_SOURCE
-#include <dlfcn.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <time.h>
+/* Play silence through the port's own sound output (port/sound/pulse.c), with
+   stand_in_card.c as the sound server's library: HALO2_PORT_SOUND_PULSE_LIBRARY
+   names it. Before block 5 (counting from 0), ask the card to disappear. Report
+   the failed write's block number and how many milliseconds it takes to reopen.
+   With an argument, print "asked" after the first successful write and leave
+   the request to the test. */
+#include "../../sound/pulse.c"
 
-/* the sound server's calls, as its documentation has them */
-struct spec
+unsigned sound_output_channels(void)
 {
-	int format;
-	unsigned rate;
-	unsigned char channels;
-};
-typedef void *(*card_new)(const char *server, const char *name, int direction, const char *device, const char *stream,
-	const struct spec *spec, const void *map, const void *attributes, int *error);
-typedef int (*card_write)(void *card, const void *data, size_t size, int *error);
-typedef void (*card_free)(void *card);
-
-static card_new open_card;
-
-static void *opened(void)
-{
-	static const struct spec spec = {3, 48000, 2};
-	int error;
-	return open_card(NULL, "x", 1, NULL, "x", &spec, NULL, NULL, &error);
-}
-
-static double now(void)
-{
-	struct timespec t;
-	clock_gettime(CLOCK_MONOTONIC, &t);
-	return t.tv_sec * 1e3 + t.tv_nsec / 1e6;
+	return 2;
 }
 
 /* the card asked to go for 0.3 seconds and to come back with two speakers */
@@ -52,13 +26,13 @@ static void ask(void)
 static int comes_back(void)
 {
 	const struct timespec pause = {0, 20000000};
-	const double lost = now();
-	while (now() < lost + 8000)
+	const uint64_t lost = port_monotonic_us();
+	while (port_monotonic_us() < lost + 8000000)
 	{
 		nanosleep(&pause, NULL);
-		if (opened())
+		if (sound_pulse_open() > 0)
 		{
-			printf("back after %.0f\n", now() - lost);
+			printf("back after %.0f\n", (double)(port_monotonic_us() - lost) / 1000);
 			return 1;
 		}
 	}
@@ -67,27 +41,23 @@ static int comes_back(void)
 
 int main(int count, char **words)
 {
-	static const char block[3840];
-	void *library = dlopen(words[1], RTLD_NOW), *card;
-	card_write write_card = (card_write)dlsym(library, "pa_simple_write");
-	card_free free_card = (card_free)dlsym(library, "pa_simple_free");
-	int i, error;
-	open_card = (card_new)dlsym(library, "pa_simple_new");
-	card = opened();
-	if (!card)
+	static const int16_t block[2 * sound_host_period];
+	int i;
+	(void)words;
+	if (sound_pulse_open() <= 0)
 		return 2;
-	for (i = 0; i < 400; i++)
+	for (i = 0; i < 800; i++)
 	{
-		if (i == 1 && count > 2)
+		if (i == 1 && count > 1)
 		{
 			printf("asked\n");
 			fflush(stdout);
 		}
-		if (i == 5 && count == 2)
+		if (i == 5 && count == 1)
 			ask();
-		if (write_card(card, block, sizeof(block), &error) < 0)
+		if (!sound_pulse_host.play(block, sound_host_period))
 		{
-			free_card(card);
+			sound_pulse_host.finish(0);
 			printf("lost at %d\n", i);
 			return comes_back() ? 0 : 3;
 		}

@@ -207,11 +207,11 @@ unsigned __stdcall stand_in_write(void *device, struct stand_in_block *block, un
    The position counts only the frames already heard. */
 unsigned __stdcall stand_in_position(void *device, uint32_t *time, unsigned size)
 {
-    const char *delay = getenv("SOUND_STAND_IN_DELAY_MS");
-    if (!delay || device != &token || size != 12 || time[0] != 2)
+    unsigned long later = headset_ms();
+    if (!later || device != &token || size != 12 || time[0] != 2)
         return answer_bad;
     pthread_mutex_lock(&lock);
-    unsigned long pending = ahead() + strtoul(delay, NULL, 10) * (rate / 1000);
+    unsigned long pending = ahead() + later * (rate / 1000);
     time[1] = taken > pending ? taken - pending : 0;
     pthread_mutex_unlock(&lock);
     return 0;

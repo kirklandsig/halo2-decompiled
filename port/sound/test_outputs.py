@@ -26,7 +26,7 @@ WHOLE_QUEUE_MS = "2000"     # for the game's capture, which brings up to 1.03 s 
 
 # The calls of a whole run: the open, and the end with the frames taken
 OPENED = {"alsa": ["open default 0 1", "wait 0", "shape 2 3 2 48000 1 100000"],
-          "pulse": ["connect -|Halo 2|-|Game sound 1 3 48000 2 - 19200"],
+          "pulse": ["play Halo 2|-|Game sound 3 48000 2 - 19200 2000"],
           "windows": ["open 4294967295 1 2 48000 192000 4 16 0 0 0 0"]}
 ENDED = {"alsa": ["drain", "close {}"], "pulse": ["drain", "free {}"], "windows": ["reset", "close {}"]}
 MISSING = {"alsa": "sound: ALSA unavailable, using silence" + INSTALL,
@@ -89,6 +89,11 @@ def short_runs(runs, kind):
     runs.judge(kind, slow_host, ["burst", "24000"], {"SOUND_STAND_IN_SLOW": "4", "HALO2_PORT_SOUND_QUEUE_MS": "50"})
     runs.judge(kind, held_host, *HELD_HOST)
     runs.judge(kind, short_hold, *SHORT_HOLD)
+    # The usual 100 ms in the queue and the device, then 400 ms to the headset.
+    run = runs.run(kind, "steps", "open", "write:3500", "behind", "close", SOUND_STAND_IN_DELAY_MS="400")
+    delay = run.number("BEHIND") / 48
+    check(f"{kind}: how far behind the sound is heard counts a wireless headset's own delay ({delay:.0f} ms)",
+          [] if 460 <= delay <= 560 else ["not 460 to 560"])
     run = runs.run(kind, "gap", SOUND_STAND_IN_FAIL_AFTER="3", SOUND_STAND_IN_APPEND="1")
     whole = run.numbers()[:3 * HOST_WRITE_FRAMES]
     check(f"{kind}: a host that fails: said once, the end does not wait for it",
@@ -202,11 +207,6 @@ def windows_outputs(bench, check):
     bench.program("outputs_test", FILES, WRAPS["windows"])
     runs = Runs(bench, check)
     long_runs(runs, "windows")
-    # The usual 100 ms in the queue and wave device, then 400 ms to the headset.
-    run = runs.run("windows", "steps", "open", "write:3500", "behind", "close", SOUND_STAND_IN_DELAY_MS="400")
-    delay = run.number("BEHIND") / 48
-    check("windows: the film clock includes the delay reported after blocks come back",
-          [] if 460 <= delay <= 560 else [f"heard {delay:.1f} ms behind"])
     for name, pace in (("mix-check.wav", []), ("game-impulse.wav", ["paced"])):
         run = runs.run("windows", "replay", f"{bench.drive}{OUT / name}", *pace)
         wanted = (OUT / name).read_bytes()[WAVE_HEADER_BYTES[2]:]

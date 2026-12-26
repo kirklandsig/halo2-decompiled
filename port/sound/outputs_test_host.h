@@ -13,7 +13,8 @@
        how long since the write before, and the most it held in hand after any
        of the last ten writes. All times are in microseconds.
    SOUND_STAND_IN_APPEND=1      each device opened adds to those files
-   SOUND_STAND_IN_DELAY_MS=N    wave position lags the returned blocks by N ms
+   SOUND_STAND_IN_DELAY_MS=N    it says that each sound is heard N ms after it
+       has played it, as a wireless headset's is
    SOUND_STAND_IN_SLOW=N        plays N times slower
    SOUND_STAND_IN_PPM=N         plays N parts in a million fast, below 0 slow
    SOUND_STAND_IN_REFUSE=alsa, pulse or wave refuses the device; six (alsa and
@@ -285,6 +286,10 @@ static void lose_setting(void)
     if (lose_read)
         return;
     lose_read = 1;
+    if (lost_before()) { /* before this library was loaded again */
+        gone = 1;
+        gone_until = lost_before();
+    }
     if (!setting || !*setting)
         return;
     lose_after = strtoul(setting, &end, 10);
@@ -295,14 +300,11 @@ static void lose_setting(void)
     lose_halfway = !strcmp(end + 1, "halfway");
     lose_shape = !strcmp(end + 1, "shape");
     lose_how = !strcmp(end + 1, "write") || lose_shape ? lose_write : !strcmp(end + 1, "stuck") ? lose_stuck : lose_absent;
-    if (lose_how == lose_absent) {
+    if (lose_how == lose_absent && !gone) {
         gone = 1;
-        gone_until = lost_before() ? lost_before() : port_monotonic_us() + (uint64_t)lose_ms * 1000;
-        if (lost_place()) /* (the Linux libraries are loaded again at each look) */
+        gone_until = port_monotonic_us() + (uint64_t)lose_ms * 1000;
+        if (lost_place())
             snprintf(lost_place(), 21, "%020llu", (unsigned long long)gone_until);
-    } else if (lost_before()) {
-        gone = 1; /* lost before this library was loaded again */
-        gone_until = lost_before();
     }
 }
 
@@ -339,6 +341,13 @@ static unsigned long ahead(void)
     if (ppm)
         return (unsigned long)(left * (rate * (1 + ppm * 1e-6)) / 1e6 / slow);
     return left / slow * (rate / 1000) / 1000;
+}
+
+/* SOUND_STAND_IN_DELAY_MS, 0 when unset. */
+static inline unsigned long headset_ms(void)
+{
+    const char *setting = getenv("SOUND_STAND_IN_DELAY_MS");
+    return setting ? strtoul(setting, NULL, 10) : 0;
 }
 
 /* How long a number of frames plays, in microseconds. */

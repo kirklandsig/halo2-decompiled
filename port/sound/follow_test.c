@@ -1,8 +1,8 @@
 /* The queue's following of the device's own clock (host_output.c), for
    test.py, counted in samples on a clock of the test's own: "follow_test
-   PPM SECONDS [on|off [A:MS:B|asleep:A]]" builds the queue in, gives it a
-   clock that only this program moves on, and a device that plays PPM parts
-   in a million fast (or slow, below 0) of that clock through a buffer of
+   PPM SECONDS [on|off [A:MS:B|asleep:A|stands:A:MS]]" builds the queue
+   in, gives it a clock that only this program moves on, and a device that plays
+   PPM parts in a million fast (or slow, below 0) of that clock through a buffer of
    the usual reserve, and brings it 480 frames every 10 ms of the clock for
    SECONDS. The clock moves on only when the queue's thread is asleep until
    a later time or waits for frames, so nothing here depends on how busy the
@@ -11,13 +11,15 @@
    second A to second B the sound goes to a device that plays all of it MS
    later (a wireless one), at the same pace. "on asleep:A" has the PC sleep
    for an hour in the first write from second A on: the clock counts it, and
-   nothing plays meanwhile. It prints FOLLOW: the frames brought, taken by
+   nothing plays meanwhile. "on stands:A:MS" has the device stand still for
+   so long from then on, as a busy PC's sound server does, while the frames
+   go on coming. It prints FOLLOW: the frames brought, taken by
    the device, left out, repeated and dropped, and the times the device ran
    dry; and BEHIND: how far the queue's answer to "how far behind the mixer
    does the host play" was from what the queue and the device really held,
    at most, in frames, but for the first SETTLE_S seconds and as many after
-   each change of devices, and the least and the most that was held in that
-   time. */
+   each change of devices and each standstill, the least and the most that was
+   held in that time, and what was held at the end. */
 #define _POSIX_C_SOURCE 200809L
 #include <math.h>
 #include <pthread.h>
@@ -84,6 +86,8 @@ static unsigned later;
 /* When the PC sleeps, once (0: never). */
 static uint64_t sleeps_from;
 enum { sleep_s = 3600 };
+/* When the device stands still, once (0: never), for how long, and until when. */
+static uint64_t stands_from, stand_us, stands_to;
 
 /* How long the queue's answer may take to be at a new delay. */
 enum { settle_s = 3 };
@@ -105,6 +109,11 @@ static int play(const int16_t *samples, unsigned frames)
         play_end += sleep_s * 1e6;
         sleeps_from = 0;
         pthread_mutex_unlock(&clock_lock);
+    }
+    if (stands_from && now_us >= stands_from) {
+        play_end += stand_us;
+        stands_to = now_us + stand_us;
+        stands_from = 0;
     }
     while (unplayed() && unplayed() + frames > sound_host_reserve)
         sleep_until(now_us + 1 + (uint64_t)((unplayed() + frames - sound_host_reserve) * frame_us));
@@ -183,7 +192,7 @@ int main(int argc, char **argv)
     if (argc == 2 && !strcmp(argv[1], "retry"))
         return retry(&device);
     if (argc < 3) {
-        printf("usage: follow_test retry | PPM SECONDS [on|off [A:MS:B|asleep:A]]\n");
+        printf("usage: follow_test retry | PPM SECONDS [on|off [A:MS:B|asleep:A|stands:A:MS]]\n");
         return 2;
     }
     frame_us = 1e6 / (sound_output_rate * (1 + atof(argv[1]) * 1e-6));
@@ -196,6 +205,10 @@ int main(int argc, char **argv)
     }
     if (argc > 4 && !strncmp(argv[4], "asleep:", 7)) {
         sleeps_from = now_us + strtoul(argv[4] + 7, NULL, 10) * 1000000ull;
+    } else if (argc > 4 && !strncmp(argv[4], "stands:", 7)) {
+        char *end;
+        stands_from = now_us + strtoul(argv[4] + 7, &end, 10) * 1000000ull;
+        stand_us = *end ? strtoul(end + 1, NULL, 10) * 1000ull : 0;
     } else if (argc > 4) {
         char *end;
         away_from = now_us + strtoul(argv[4], &end, 10) * 1000000ull;
@@ -204,12 +217,13 @@ int main(int argc, char **argv)
     }
     unsigned long passes = strtoul(argv[2], NULL, 10) * 100;
     uint64_t started = now_us;
-    double furthest = 0, least = 1e9, most = 0;
+    double furthest = 0, least = 1e9, most = 0, held = 0;
     for (unsigned long pass = 0; pass < passes; ++pass) {
         sink->write(frames, sound_host_period);
         settled();
-        if (!settling(started) && !settling(away_from) && !settling(away_to)) {
-            double held = really_behind(), wrong = fabs(sound_host_behind() - held);
+        if (now_us >= stands_to && !settling(started) && !settling(away_from) && !settling(away_to) && !settling(stands_to)) {
+            held = really_behind();
+            double wrong = fabs(sound_host_behind() - held);
             furthest = wrong > furthest ? wrong : furthest;
             least = held < least ? held : least;
             most = held > most ? held : most;
@@ -225,7 +239,7 @@ int main(int argc, char **argv)
         settled();
     }
     pthread_mutex_lock(&lock);
-    printf("BEHIND %.0f %.0f %.0f\n", furthest, least, most);
+    printf("BEHIND %.0f %.0f %.0f %.0f\n", furthest, least, most, held);
     printf("FOLLOW %lu %lu %lu %lu %lu %lu\nDONE\n", passes * sound_host_period, taken, drift_left_out, drift_repeated, dropped,
            dry);
     pthread_mutex_unlock(&lock);
