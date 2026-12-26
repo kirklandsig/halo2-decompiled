@@ -11,8 +11,8 @@ CLOSES = {"closes-menus": ("name", "title", "players", "main", "settings", "cont
 # who begins in the two starts of "gamepads"
 GAMEPADS = ("gamepad first", "keyboard first")
 PLACES = dict(CLOSES, gamepads=GAMEPADS)
-CASES = tuple(PLACES) + ("sleep-stop", "sleep-night", "card", "folder-closed", "folder-no-new",
-                         "folder-full", "killed-saving")
+CASES = tuple(PLACES) + ("sleep-stop", "sleep-night", "card", "folder-closed", "folder-marked",
+                         "folder-no-new", "folder-full", "killed-saving")
 
 # For each killed-saving run, milliseconds from the new file's appearance to termination. None means a normal exit.
 KILLS = (None, 0, 5, 40, None)

@@ -12,6 +12,7 @@ from person.hands import GaveUp
 from person.reading import Game, Memory
 
 CLOCK_NIGHT = 8 * 3600
+CACHE = ("z", "n")                      # the drives of the cache, which no case closes
 WITH_PADS = ("gamepads", "keys-")       # the cases in which the port finds the gamepads, if any, by itself
 
 
@@ -87,11 +88,25 @@ class Run:
         """The saves' folder closed as the case has it, or open again."""
         if self.case == "folder-full":
             self.fill() if closed else os.unlink(self.inside(self.drives / "filler"))
-            return
-        for top, folders, files in os.walk(self.drives, topdown=False):
-            if pathlib.Path(top).relative_to(self.drives).parts[:1] in (("z",), ("n",)):
-                continue                # (the drives of the cache)
-            for name in files if self.case != "folder-no-new" else ():
+        elif self.case == "folder-closed":
+            self.mount(closed)
+        else:
+            self.mark(closed)
+
+    def mount(self, closed):
+        """Each drive but the cache's made read-only for the program alone, by a mount over it, or as it was."""
+        words = 'mount --bind "$0" "$0" && mount -o remount,bind,ro "$0"' if closed else 'umount -l "$0"'
+        for drive in sorted(self.drives.iterdir()):
+            if drive.is_dir() and drive.name not in CACHE:
+                subprocess.run(["nsenter", "-t", str(self.game_pid()), "-U", "-m", "--preserve-credentials", "sh", "-c", words,
+                                str(drive)], check=True)
+
+    def mark(self, closed):
+        """The folders marked against writing, in folder-marked their files too, or the marks taken off."""
+        for top, _, files in os.walk(self.drives, topdown=False):
+            if pathlib.Path(top).relative_to(self.drives).parts[:1] in [(drive,) for drive in CACHE]:
+                continue
+            for name in files if self.case == "folder-marked" else ():
                 os.chmod(os.path.join(top, name), 0o444 if closed else 0o644)
             if top != str(self.drives):
                 os.chmod(top, 0o555 if closed else 0o755)
@@ -152,6 +167,8 @@ class Run:
         if self.case == "folder-full":
             command = ["unshare", "-rm", "sh", "-c", 'mount -t tmpfs -o size=%s none "$1" && shift && exec "$@"' % self.args.disk, "sh",
                        str(self.drives)] + command
+        elif self.case == "folder-closed":
+            command = ["unshare", "-rm"] + command      # (mount() needs mounts that are the program's own)
         with open(f / "stdout.txt", "wb") as out, open(f / "stderr.txt", "wb") as err:
             self.process = subprocess.Popen(command, cwd=str(f), env=self.environment(), stdin=subprocess.DEVNULL, stdout=out, stderr=err)
         self.began = time.monotonic()
