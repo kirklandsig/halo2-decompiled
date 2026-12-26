@@ -1,6 +1,5 @@
-// The network configuration controls sessions, simulation updates and bandwidth.
-// The game starts with values from network_configuration_set_defaults. It can replace them
-// with network_configuration.dat from Xbox Live title storage.
+/* The network settings govern matchmaking, sessions, simulation updates, bandwidth and voice chat.
+   The game starts with built-in defaults. Xbox Live can replace them with network_configuration.dat. */
 
 #ifndef NETWORK_CONFIGURATION_RECORDS_H
 #define NETWORK_CONFIGURATION_RECORDS_H
@@ -11,22 +10,6 @@
 #include "network_observer_configuration.h"
 #include "layout_checks.h"
 
-// Each new link connection uses the retry and timeout settings in this part of the configuration.
-struct s_connection_config
-{
-	long retry_interval;
-	long retry_count;
-	long connect_timeout;
-	long establish_timeout;
-};
-
-// The bandwidth that a machine needs to send its voice to so many others at once, 0 to 16.
-struct s_voice_bandwidth_thresholds
-{
-	long base;
-	long values[17];
-};
-
 enum
 {
 	_voice_bandwidth_passive,           /* outside a running game */
@@ -35,11 +18,49 @@ enum
 	k_voice_bandwidth_kind_count
 };
 
-/* How urgent the events of a type are. A positive fixed priority overrides the priority range based on distance. */
+enum
+{
+	k_network_bandwidth_table_size = 17, /* one entry for each count from zero through 16 */
+	k_matchmaking_latency_score_count = 10,
+	k_simulation_relevance_endpoint_count = 2,
+	k_connection_quality_measurement_count = 4,
+	k_quality_range_endpoint_count = 2
+};
+
+/* Matchmaking converts rating points to levels and awards points by the difference in levels. */
+enum
+{
+	k_maximum_rating_points = 0x3fffffff,
+	k_maximum_matchmaking_level = 127,
+
+	k_level_difference_count = 2 * k_maximum_matchmaking_level + 1
+};
+
+struct s_pending_request;
+
+/* The link uses these intervals in milliseconds while it connects and waits for acknowledgement. */
+struct s_connection_config
+{
+	long retry_interval;
+	long retry_count; /* Requests test this limit, but sending one leaves the count unchanged. */
+	long connect_timeout;
+	long establish_timeout;
+};
+
+/* The observer limits direct voice recipients by upload bandwidth in bits per second.
+   The first recipient needs no minimum. Each additional recipient adds to the base rate. */
+struct s_voice_bandwidth_thresholds
+{
+	long base;
+	long values[k_network_bandwidth_table_size];
+};
+
+/* The simulation ranks outgoing events by type. A positive fixed priority overrides the range
+   based on relevance. */
 struct s_simulation_event_settings
 {
 	real fixed_priority;
-	long send_timeout;
+	long send_timeout; /* milliseconds, or NONE for no deadline */
 	union
 	{
 		real maximum_distance;
@@ -51,14 +72,15 @@ struct s_simulation_event_settings
 
 CHECK_SIZE(s_simulation_event_settings, 0x14);
 
-// Each entity type has its own creation priority, distance limit and update priorities.
+/* The simulation has one set of creation and update priorities per entity type.
+   Distances are in world units and update intervals in milliseconds. */
 struct s_simulation_entity_settings
 {
 	real fixed_creation_priority;
 	real creation_maximum_distance;
 	real minimum_creation_priority;
 	real maximum_creation_priority;
-	byte unknown10[0x4];
+	byte fixed_update_priority_bytes[sizeof(real)]; /* s_update_weight reads this as a real. */
 	real update_maximum_distance;
 	real low_relevance_threshold;
 	real high_relevance_threshold;
@@ -75,64 +97,62 @@ struct s_simulation_entity_settings
 	real driven_vehicle_bonus;
 };
 
-/* The update settings as the code reads them. A relevance from the lower to the upper of relevance_thresholds gives an
-   interval from update_times[1] down to update_times[0], in milliseconds. Each pair of priorities is the one at
-   relevance 0 and the one at 1: early before the interval is over, due after it. */
+/* The update part of s_simulation_entity_settings. As relevance rises between the thresholds,
+   the interval falls from update_times[1] to update_times[0] milliseconds. Each priority pair
+   gives the values at relevance 0 and 1, early before the interval expires and due afterwards. */
 struct s_update_weight
 {
-	real fixed_update_priority;
+	real fixed_update_priority; /* A positive value bypasses the relevance and timing checks. */
 	real update_maximum_distance;
-	real relevance_thresholds[2];
-	long update_times[2];
-	real early_priority[2];
+	real relevance_thresholds[k_simulation_relevance_endpoint_count];
+	long update_times[k_simulation_relevance_endpoint_count];
+	real early_priority[k_simulation_relevance_endpoint_count];
 	long stale_update_time;
-	real due_priority[2];
+	real due_priority[k_simulation_relevance_endpoint_count];
 	real stale_update_priority;
 	real observer_unit_priority;
 	real death_update_priority;
 	real driven_vehicle_bonus;
 };
 
-/* The same settings as the code reads them: a fixed weight, or else the priority at relevance 0 and at 1. */
+/* The creation view of the same entity settings. A positive weight overrides the priorities
+   in relevance_bounds at relevance 0 and 1. */
 struct s_creation_weight
 {
 	real weight;
 	real maximum_distance;
-	real relevance_bounds[2];
-	byte update[sizeof(s_update_weight)];   // an s_update_weight, read through a cast to match the original's code
+	real relevance_bounds[k_simulation_relevance_endpoint_count];
+	byte update[sizeof(s_update_weight)]; /* Read as s_update_weight through a cast to match the original's code. */
 };
 
 CHECK_SIZE(s_simulation_entity_settings, 0x4c);
 CHECK_SIZE(s_creation_weight, 0x4c);
+CHECK_OFFSET(s_simulation_entity_settings, fixed_update_priority_bytes, offsetof(s_creation_weight, update));
 
-/* The limits of what matchmaking counts of a player: a rating, in points, and the level that comes of it. */
-enum
-{
-	k_maximum_rating_points = 0x3fffffff,
-	k_maximum_matchmaking_level = 127,
-
-	k_level_difference_count = 2 * k_maximum_matchmaking_level + 1
-};
-
-// The settings with a name of unused_ and their offset have a default, but nothing reads them.
+/* The online file supplies the live settings. Times are in milliseconds unless marked otherwise,
+   bandwidths in bits per second and distances in world units. Fields named unused_ receive defaults
+   but have no readers. */
 struct s_network_configuration
 {
 	byte unknown0[0x10];
-	// The bandwidth estimator takes a pointer to the first of these nine settings.
-	real sample_trim_fraction;
+
+	/* The bandwidth estimator reads the next nine settings together as s_estimate_configuration. */
+	real sample_trim_fraction; /* share discarded at each end of the sorted samples */
 	long minimum_sample_count;
 	long bandwidth_reserve;
 	long minimum_bandwidth_estimate;
 	long minimum_measurement_time;
 	real maximum_over_threshold_fraction;
-	long probe_grace_count;
+	long probe_grace_count; /* number of faster probes to ignore before raising the estimate */
 	long probe_growth_margin;
 	long estimate_growth_step;
+
+	/* Host selection, player capacity and voice routing. Both tables use the player count as index. */
 	real host_bandwidth_weight;
 	real host_latency_scale;
 	real host_latency_exponent;
-	long player_bandwidth_thresholds[17];          // by the number of players
-	long host_bandwidth_caps[17];
+	long player_bandwidth_thresholds[k_network_bandwidth_table_size];
+	long host_bandwidth_caps[k_network_bandwidth_table_size];
 	long minimum_host_player_count;
 	long minimum_host_upload;
 	long minimum_host_download;
@@ -142,6 +162,8 @@ struct s_network_configuration
 	long minimum_relay_upload;
 	long minimum_relay_download;
 	s_voice_bandwidth_thresholds voice_bandwidth_thresholds[k_voice_bandwidth_kind_count];
+
+	/* Moving parties into sessions and waiting for more players. */
 	long party_transfer_time;
 	long party_departure_time;
 	long join_reservation_time;
@@ -153,7 +175,7 @@ struct s_network_configuration
 	long base_search_time;
 	long extra_search_time;
 	long pending_request_count;
-	long admission_wait_time;
+	long admission_wait_time; /* seconds */
 	long match_departure_time;
 	bool is_strict_nat_restricted;
 	byte unknown1ad[0x3];
@@ -161,7 +183,9 @@ struct s_network_configuration
 	byte unknown1b4[0x4];
 	long maximum_search_result_count;
 	long unused_1bc;
-	long latency_scores[10];
+
+	/* Search scores interpolate between median round trips 100 ms apart, from 0 to 900 ms. */
+	long latency_scores[k_matchmaking_latency_score_count];
 	long initial_search_score;
 	long final_search_score;
 	long rewarded_level_gap;
@@ -169,7 +193,7 @@ struct s_network_configuration
 	long level_bonus_baseline;
 	long language_scores[k_language_count][k_language_count];
 	long exact_fit_bonus;
-	long maximum_scored_session_time;
+	long maximum_scored_session_time; /* seconds */
 	double session_age_weight;
 	long host_upgrade_bonus;
 	long partial_results_wait_time;
@@ -180,9 +204,13 @@ struct s_network_configuration
 	long request_wait_weight;
 	long party_team_bonus;
 	long rating_gap_penalty;
-	long round_registration_time;
+	long round_registration_time; /* seconds */
+
+	/* Index these two tables by player level minus opponent level plus k_maximum_matchmaking_level. */
 	short win_points[k_level_difference_count];
 	short loss_points[k_level_difference_count];
+
+	/* The player's own level selects the percentage and the adjustment added after scaling. */
 	long level_thresholds[k_maximum_matchmaking_level + 1];
 	byte loss_percentages[k_maximum_matchmaking_level + 1];
 	byte win_percentages[k_maximum_matchmaking_level + 1];
@@ -191,6 +219,8 @@ struct s_network_configuration
 	long statistics_reread_time;
 	long maximum_rating_change;
 	long minimum_rating_change;
+
+	/* Session membership, listings and replies to probes. */
 	long member_properties_update_time;
 	long player_add_retry_time;
 	long player_remove_retry_time;
@@ -201,6 +231,8 @@ struct s_network_configuration
 	long match_reply_bandwidth;
 	long party_reply_bandwidth;
 	long gameplay_reply_bandwidth;
+
+	/* A player's aim and distance determine how often to send control updates. */
 	real first_zoom_facing_cosine;
 	real second_zoom_facing_cosine;
 	real first_zoom_relevance;
@@ -214,8 +246,10 @@ struct s_network_configuration
 	real full_relevance_cosine;
 	real minimum_facing_cosine;
 	real nearby_relevance_radius;
+
+	/* The weakest of the four measurements sets the connection rating, from 1 to quality_level_count.
+	   Each pair runs from best to worst. Rates are packets per second and received bits per second. */
 	long quality_level_count;
-	// The connection rating compares each measurement with its best and worst values in this order.
 	union
 	{
 		struct
@@ -229,25 +263,26 @@ struct s_network_configuration
 			long best_loss_percent;
 			long worst_loss_percent;
 		};
-		long quality_ranges[4][2];
+		long quality_ranges[k_connection_quality_measurement_count][k_quality_range_endpoint_count];
 	};
+
 	long results_update_time;
-	// The last control state received for a player or actor expires after this many seconds.
-	real control_expiry_time;
+	real control_expiry_time; /* seconds */
 	long maximum_join_buffer_count;
 	long simulation_join_time;
 	long state_send_attempt_count;
 	long state_send_retry_time;
 	long maximum_failed_join_count;
 	long client_recovery_time;
-	// Event and entity settings follow the type numbers assigned by simulation_definitions_register.
+
+	/* simulation_definitions_register assigns the indices into these tables. */
 	s_simulation_event_settings simulation_event_settings[number_of_simulation_events];
 	union
 	{
 		s_simulation_entity_settings simulation_entity_settings[number_of_simulation_entity_types];
 		s_creation_weight creation_weights[number_of_simulation_entity_types];
 	};
-	// After this many milliseconds, a pending event with no timeout expires if its priority is nonpositive.
+	/* Expire events without a timeout after this interval if their priority is nonpositive. */
 	long irrelevant_event_expiry_time;
 	real motion_only_priority;
 	long control_staleness_time;
@@ -256,6 +291,8 @@ struct s_network_configuration
 	real due_control_scale;
 	real early_control_base;
 	real early_control_scale;
+
+	/* Joining, leaving, changing hosts and synchronizing clocks. */
 	long join_request_retry_time;
 	long join_channel_wait_time;
 	long join_state_wait_time;
@@ -275,6 +312,7 @@ struct s_network_configuration
 	long election_resend_time;
 	long clock_sync_refresh_time;
 	long clock_sync_retry_time;
+
 	s_network_observer_configuration observer;
 	union
 	{
@@ -287,10 +325,12 @@ struct s_network_configuration
 		};
 		s_connection_config connection;
 	};
+
+	/* Packet acknowledgements and retransmission. The shifts smooth round-trip times and deviations. */
 	long unused_16a4;
-	long sequence_clock_rate;
-	long stale_ack_tolerance;
-	long loss_sequence_gap;
+	long sequence_clock_rate; /* sequence numbers per second when choosing the initial sequence */
+	long stale_ack_tolerance; /* how far an acknowledgement can trail the send window, in packets */
+	long loss_sequence_gap; /* sequence gap that counts as loss before the timeout */
 	long extra_message_retention_time;
 	long rtt_average_shift;
 	long rtt_deviation_shift;
@@ -307,35 +347,39 @@ struct s_network_configuration
 	real late_message_rtt_multiplier;
 	long late_message_padding_time;
 	long unused_16f0;
-	real radio_silence_time;
-	real maximum_radio_talk_time;
+
+	real radio_silence_time; /* seconds */
+	real maximum_radio_talk_time; /* seconds */
 	bool can_restrict_voice_routing;
 	byte unknown16fd[0x3];
 	long unused_1700;
 	long unused_1704;
 	bool unused_1708;
 	byte unknown1709[0x3];
+
 	dword betrayal_decay_time;
 	dword boot_count_decay_time;
 	real betrayal_score_threshold;
 	long maximum_prior_boot_count;
 	real betrayal_assist_weight;
-	long distributed_heap_size;
-	long single_connection_heap_size;
-	long team_cache_expiry_time;
-	long clan_member_refresh_time;
+
+	long distributed_heap_size; /* bytes */
+	long single_connection_heap_size; /* bytes */
+	long team_cache_expiry_time; /* seconds */
+	long clan_member_refresh_time; /* seconds */
 };
 
 CHECK_OFFSET(s_network_configuration, observer, 0x14a0);
 CHECK_SIZE(s_network_configuration, 0x1730);
 
-// The download buffer of g_network_configuration_online_file is the live configuration itself.
+/* The file request receives the download directly into g_network_configuration. */
 extern s_network_configuration g_network_configuration;
-
-struct s_pending_request;
 extern s_pending_request g_network_configuration_online_file;
 
+/* If the file has a defaults callback, run it and set the data and defaults flags to its result. */
 void network_configuration_initialize();
+
+/* Clear the live configuration and fill in the built-in settings. */
 void network_configuration_set_defaults();
 
 #endif

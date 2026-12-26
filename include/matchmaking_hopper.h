@@ -70,28 +70,32 @@ struct s_matchmaking_hopper_teams
 	byte unknown605[3];
 	long party_team_minimum;
 	long party_team_maximum;
-	long party_team_spread;
+	long party_team_spread; /* largest allowed difference in players between these teams */
 };
 
-/* The user interface reads the current language's text for hopper_name and hopper_description.
-   The description path is multiplayer\matchmaking_hopper_descriptions. */
+/* One playlist in the loaded list. The game keeps these settings in memory and reads the
+   corresponding map list from disk when it needs it. */
 struct s_matchmaking_hopper
 {
-	long type;
-	long map_status;                 /* an e_hopper_map_status */
-	dword identifier; /* Identifiers range from 1 to 100 and are independent of the slot index. */
+	long type;       /* e_matchmaking_hopper_type selects players or teams below */
+	long map_status; /* e_hopper_map_status, cached on the first map check */
+	dword identifier; /* 1 to 100, independent of the slot in the list */
+
+	/* The menus read the UTF-8 text for the current language. */
 	char names[k_language_count][k_matchmaking_hopper_name_length];
 	char descriptions[k_language_count][k_matchmaking_hopper_description_length];
+
 	/* Each rating from 0 to 127 indexes the highest rating it can match. */
 	char highest_matched_rating[k_matchmaking_hopper_rating_count];
-	long gather_time_limit_milliseconds; /* The host adds extra time to this gathering limit in milliseconds. */
-	long maximum_start_delay_milliseconds; /* Built-in hoppers scale their start delays from this maximum in milliseconds. */
-	/* Entry zero is the delay in milliseconds for one player. A full game has no delay. */
+	long gather_time_limit_milliseconds; /* The host can extend the wait for more players. */
+	long maximum_start_delay_milliseconds; /* Built-in playlists scale the delays below from this value. */
+	/* Milliseconds by player count minus one. A full game starts at once.
+	   k_matchmaking_hopper_no_start marks counts outside the allowed range. */
 	long start_delays[k_matchmaking_hopper_maximum_players];
-	long required_level;
-	bool is_always_listed;
+	long required_level; /* Minimum Bungie.net user level to see this playlist in the menu. */
+	bool is_always_listed; /* Show it even below the required level. */
 	byte unknown5e9[3];
-	/* The hopper type selects the limits stored at offset 0x5ec. */
+
 	union
 	{
 		s_matchmaking_hopper_players players;
@@ -110,14 +114,20 @@ CHECK_OFFSET(s_matchmaking_hopper, required_level, 0x5e4);
 extern s_pending_request g_matchmaking_hopper_request;
 extern s_matchmaking_hopper g_matchmaking_hoppers[k_matchmaking_hopper_count];
 
+/* Return NULL if the list is unavailable, index is outside 0 to 15 or the slot fails validation. */
 s_matchmaking_hopper *matchmaking_hopper_get(long index);
+
+/* Check the common fields and the limits for this type. A missing map does not invalidate the rules. */
 bool matchmaking_hopper_is_valid(s_matchmaking_hopper *hopper);
 
+/* The file request must have data before any slot can be used. */
 static inline bool matchmaking_hoppers_available(void)
 {
-	return g_matchmaking_hopper_request.kind && (g_matchmaking_hopper_request.all_flags & _pending_request_has_data_flag);
+	return g_matchmaking_hopper_request.kind &&
+		(g_matchmaking_hopper_request.all_flags & _pending_request_has_data_flag);
 }
 
+/* Check both the slot in the loaded list and the rules stored there. */
 static inline bool matchmaking_hopper_valid(long index)
 {
 	bool result = false;
@@ -130,8 +140,8 @@ static inline bool matchmaking_hopper_valid(long index)
 }
 
 /* Rating updates, statistics and identifier searches use this inline form of matchmaking_hopper_get.
-   The player level calculation in matchmaking_session_rate_players uses it for the same lookup
-   as session_summary_get_player_value. */
+   Return NULL for an unavailable or invalid slot. The player level calculation in
+   matchmaking_session_rate_players uses it for the same lookup as session_summary_get_player_value. */
 static inline s_matchmaking_hopper *matchmaking_hopper_at(long index)
 {
 	s_matchmaking_hopper *result = NULL;
@@ -143,28 +153,31 @@ static inline s_matchmaking_hopper *matchmaking_hopper_at(long index)
 	return result;
 }
 
-/* matchmaking_hopper_is_valid runs this check before the one for the hopper type. Every rating must be
-   able to match itself, and no rating can exceed 127. */
+/* Check the type, map status and identifier. Each rating must be able to match itself and
+   its upper limit must be at most 127. */
 bool __fastcall matchmaking_hopper_verify_common(s_matchmaking_hopper *hopper);
 
-/* The same limits of 1 to 16 players apply to types 1 and 2, regardless of party size. */
+/* Types 1 and 2 require 1 <= minimum_count <= maximum_count <= 16. */
 byte __fastcall matchmaking_hopper_verify_players(s_matchmaking_hopper *hopper);
 
-/* Type 4 requires at least two players per team. Every permitted party must fit on one team, and the
-   permitted imbalance cannot exceed the difference between the team size limits. */
+/* Type 4 requires at least two teams of at least two players, with at most 16 players in all.
+   Party sizes must run from at least one to at most a full team. The allowed imbalance ranges
+   from zero through maximum_size minus minimum_size. */
 byte __fastcall matchmaking_hopper_verify_teams_party_limits(s_matchmaking_hopper *hopper);
 
-/* Type 3 allows teams of one as long as all the teams together fit in the 16 player slots. */
+/* Type 3 requires at least two teams of one or more players, with at most 16 players in all. */
 byte __fastcall matchmaking_hopper_verify_teams(s_matchmaking_hopper *hopper);
 
 /* Types 3 and 5 use the same team size check. They share one copy of this code in the original. */
 byte __fastcall matchmaking_hopper_verify_teams_party_of_team(s_matchmaking_hopper *hopper);
 
+/* Fill all 16 entries. Within the allowed counts each open slot adds an equal share of longest_delay
+   in milliseconds. Outside those counts the entry is k_matchmaking_hopper_no_start. */
 void __fastcall matchmaking_hopper_build_player_start_delays(
 	long longest_delay, long minimum_count, long maximum_count, long *start_delays);
 
-/* The delay uses the average number of players per team rounded down. With two teams, six and seven
-   players therefore have the same delay if both counts are allowed. */
+/* Fill the same table using team size limits and longest_delay in milliseconds. Round the average
+   team size down so six and seven players on two teams wait equally long if both counts are allowed. */
 void __fastcall matchmaking_hopper_build_team_start_delays(
 	long *start_delays, long team_count, long maximum_size, long minimum_size, long longest_delay);
 

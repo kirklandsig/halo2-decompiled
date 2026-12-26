@@ -1,14 +1,17 @@
+/* The game uses a console's Ethernet address to follow its players from the lobby into the game. */
+
 #ifndef MACHINE_ADDRESS_H
 #define MACHINE_ADDRESS_H
 
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-/* The hardware address of a machine, which tells it from every other. It stays the same when the machine's network
-   address changes. */
+enum { k_machine_address_bytes = 6 };
+
+/* Session members and player records keep the same address even when the console's IP address changes. */
 struct s_machine_address
 {
-	byte bytes[6];
+	byte bytes[k_machine_address_bytes];
 };
 CHECK_SIZE(s_machine_address, 0x6);
 

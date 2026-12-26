@@ -1,11 +1,19 @@
-/* Loop allocators manage blocks in the object, voice and user interface pools. */
+/* The object pool can move blocks together to make room. Voice and user interface pools
+   reuse the gaps between blocks and keep their addresses fixed. */
 
 #ifndef LOOP_ALLOCATOR_H
 #define LOOP_ALLOCATOR_H
 
 #include "base_definitions.h"
 
-/* The memory source supplies the whole pool. The loop allocator manages individual blocks. */
+enum
+{
+	k_loop_allocator_name_capacity = 0x20, /* includes the terminating zero */
+	k_loop_allocator_overhead = 0x50       /* pool header and room to align the first block to 16 bytes */
+};
+
+/* The source supplies the whole pool in one allocation of size bytes. The base implementation
+   returns NULL and ignores releases. */
 class c_memory_source
 {
 public:
@@ -18,69 +26,74 @@ public:
 class c_physical_memory_source : public c_memory_source
 {
 public:
-	/* Both g_voice_physical_memory_source and g_ui_physical_memory_source store 2 after
-	   the vtable pointer in the original's static data. */
 	c_physical_memory_source() : unknown04(2) {}
+
+	/* Round size bytes up to whole pages. Return NULL if the stage has no room or the address is zero. */
 	virtual void *allocate(long size);
 	virtual void release(void *block) {}
 
-	long unknown04;
+	long unknown04; /* Both the voice and UI sources set this to 2. */
 };
 
-/* The size includes this header and the optional debug header that precedes it.
-   When a block moves, the allocator writes the new data address through owner. */
+/* The pool links blocks by this header, immediately before the caller's data. */
 struct s_loop_block
 {
-	long size;
-	void **owner;
+	long size;     /* bytes including headers and alignment padding */
+	void **owner;  /* pointer to update when the block moves, NULL when compaction is off */
 	s_loop_block *next;
 	s_loop_block *previous;
 };
 
-/* The 'head' signature marks a record of the allocation site and time in milliseconds. */
+/* Pools with debug headers put the allocation site and time just before each regular header. */
 struct s_loop_block_debug_header
 {
-	dword signature;
+	dword signature; /* 'head' */
 	char const *file;
 	long line;
-	dword time;
+	dword time; /* milliseconds from GetTickCount */
 };
 
-/* What a pool needs besides its size: room for s_loop_allocator and for aligning the first block to 16 bytes. */
-enum { k_loop_allocator_overhead = 0x50 };
-
+/* Each pool starts with this header. Its live blocks form a list in address order. */
 struct s_loop_allocator
 {
-	dword signature;
-	char name[0x20];
-	c_memory_source *source;
-	byte *base;
-	long size;
-	long free;
+	dword signature; /* 'pool' */
+	char name[k_loop_allocator_name_capacity];
+	c_memory_source *source; /* NULL for storage supplied by the caller without a release function */
+	byte *base;              /* first usable byte, aligned to 16 bytes */
+	long size;               /* bytes available for blocks, excluding the pool header */
+	long free;               /* total unused bytes, including gaps */
 	s_loop_block *first;
 	s_loop_block *last;
 	byte disables_compaction;
 	byte reuses_gaps;
-	byte field3e;
+	byte field3e; /* Voice chat and voice mail set this to one. */
 	bool debug_headers;
 };
 
+/* Request size bytes plus overhead from source, or from virtual memory if source is NULL.
+   Return NULL if the allocation fails. */
 s_loop_allocator *loop_allocator_create(long size, c_memory_source *source, const char *name);
+
+/* Set up a pool in caller-supplied storage of at least size + k_loop_allocator_overhead bytes. */
 void loop_allocator_initialize(s_loop_allocator *loop, long size, const char *name, c_memory_source *source);
+
+/* Clear the header and return the pool to its source. Requires a non-NULL source. */
 void loop_allocator_destroy(s_loop_allocator *loop);
-/* By default, new blocks go at the end. Pools that reuse gaps try interior gaps first, then the start and
-   finally the end. If blocks can move, the caller must keep the pointer slot alive so compaction can
-   update it. */
+
+/* Allocate size bytes of data. Pools that reuse gaps try interior gaps and then the start before
+   appending. On success store the data address in *pointer. Keep that slot alive for movable blocks.
+   On failure return false and leave *pointer unchanged. Debug headers record file and line. */
 bool __fastcall loop_allocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line);
 
 /* Unlink the block without moving its neighbors or clearing the caller's pointer. */
 void __fastcall loop_free(s_loop_allocator *loop, void **pointer);
 
-/* The in-place size check starts at the regular header, even when the size includes a debug header. */
+/* Resize to size bytes in place if possible, otherwise move the data and update *pointer.
+   The fit test starts at the regular header even when size accounting includes a debug header.
+   Return false and keep the original block if there is no room. */
 bool __fastcall loop_reallocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line);
 
-/* Pack the live blocks against the start of the pool, leaving one free span at the end. Each moved block
-   carries its debug header and supplies the pointer to update. */
+/* Pack live blocks at the start and update their owners. Do nothing if compaction is disabled. */
 void __fastcall loop_compact(s_loop_allocator *loop);
 
 #endif
