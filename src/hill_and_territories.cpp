@@ -304,7 +304,7 @@ bool c_hill_game_engine::player_has_bonus(long player_index, long bonus_type)
 		(s_player_datum *)(g_player_records->data + (player_index & 0xffff) * (long)sizeof(s_player_datum));
 	bool result = false;
 
-	if (player->hill_inside_ticks > 0)
+	if (player->ticks_in_hill > 0)
 	{
 		if (bonus_type == _player_bonus_damage)
 			result = g_current_game->hill_traits.extra_damage;
@@ -324,14 +324,14 @@ bool c_hill_game_engine::player_has_bonus(long player_index, long bonus_type)
 void c_hill_game_engine::on_player_kill(long killer_index, long victim_index, bool betrayal, long)
 {
 	if (((s_player_datum *)(g_player_records->data +
-		(victim_index & 0xffff) * (long)sizeof(s_player_datum)))->hill_inside_ticks > 0 &&
+		(victim_index & 0xffff) * (long)sizeof(s_player_datum)))->ticks_in_hill > 0 &&
 		!betrayal && killer_index != NONE && killer_index != victim_index)
 	{
 		game_results_add_player_counter(killer_index, game_engine_is_team_game(), _statistic_king_occupant_kills, 1);
 	}
 	if (killer_index != NONE && !betrayal && killer_index != victim_index &&
 		((s_player_datum *)(g_player_records->data +
-			(killer_index & 0xffff) * (long)sizeof(s_player_datum)))->hill_inside_ticks > 0)
+			(killer_index & 0xffff) * (long)sizeof(s_player_datum)))->ticks_in_hill > 0)
 	{
 		game_results_add_player_counter(killer_index, game_engine_is_team_game(), _statistic_king_kills_from_hill, 1);
 	}
@@ -1016,19 +1016,33 @@ CHECK_SIZE(s_territory_spawn_settings, 0xa4);
 extern dword g_spawn_influence_definitions[sizeof(s_territory_spawn_settings) / sizeof(dword)];
 #define TERRITORY_SPAWN_SETTINGS ((s_territory_spawn_settings const *)g_spawn_influence_definitions)
 
-static __forceinline void territory_spawn_influence_add(s_spawn_influence_list *list, point3f position,
+// The same list as s_spawn_influence_list. Only with the five values as an array does add_spawn_influences keep the
+// original order of its instructions. They are the inner and outer radius, the upper and lower height and the weight.
+struct s_territory_spawn_influence
+{
+	point3f position;
+	real values[5];
+};
+
+struct s_territory_spawn_influence_list
+{
+	long count;
+	s_territory_spawn_influence items[k_maximum_spawn_influences];
+};
+
+static __forceinline void territory_spawn_influence_add(s_territory_spawn_influence_list *list, point3f position,
 	real inner_radius, real outer_radius, real upper_height, real lower_height, real weight)
 {
 	if (list->count < k_maximum_spawn_influences)
 	{
-		s_spawn_influence *item = &list->influences[list->count++];
+		s_territory_spawn_influence *item = &list->items[list->count++];
 
-		item->point = position;
-		item->inner_radius = inner_radius;
-		item->outer_radius = outer_radius;
-		item->upper_height = upper_height;
-		item->lower_height = lower_height;
-		item->weight = weight;
+		item->position = position;
+		item->values[0] = inner_radius;
+		item->values[1] = outer_radius;
+		item->values[2] = upper_height;
+		item->values[3] = lower_height;
+		item->values[4] = weight;
 	}
 }
 
@@ -1036,7 +1050,7 @@ static __forceinline void territory_spawn_influence_add(s_spawn_influence_list *
 // @retail 0x2bf740
 void c_territories_game_engine::add_spawn_influences(long player_index, long list_pointer)
 {
-	s_spawn_influence_list *list = (s_spawn_influence_list *)list_pointer;
+	s_territory_spawn_influence_list *list = (s_territory_spawn_influence_list *)list_pointer;
 	s_territories_state *state = g_territories_game_state;
 
 	for (long i = 0; i < (short)g_territories_game_state->territory_count; i++)
@@ -1934,7 +1948,7 @@ void hill_update_scores()
 	iterator.datum_index = NONE;
 	while (player_iterator_next_with_unit((long *)&iterator))
 	{
-		if (iterator.player->hill_inside_ticks)
+		if (iterator.player->ticks_in_hill)
 		{
 			players |= 1 << (byte)iterator.datum_index;
 			if (hill_is_team_game() && iterator.player->team != NONE)
@@ -1979,7 +1993,7 @@ void hill_update_scores()
 				members.datum_index = NONE;
 				while (player_iterator_next_with_unit((long *)&members))
 				{
-					if (members.player->team == team && members.player->hill_inside_ticks)
+					if (members.player->team == team && members.player->ticks_in_hill)
 					{
 						bool award = true;
 						// For a single award, the longest stay wins. The higher slot breaks a tie.
@@ -1992,9 +2006,9 @@ void hill_update_scores()
 							{
 								if (iterator.datum_index != members.datum_index &&
 									iterator.player->team == members.player->team &&
-									iterator.player->hill_inside_ticks &&
-									(iterator.player->hill_inside_ticks > members.player->hill_inside_ticks ||
-									(iterator.player->hill_inside_ticks == members.player->hill_inside_ticks &&
+									iterator.player->ticks_in_hill &&
+									(iterator.player->ticks_in_hill > members.player->ticks_in_hill ||
+									(iterator.player->ticks_in_hill == members.player->ticks_in_hill &&
 									 (members.datum_index & 0xff) < (iterator.datum_index & 0xff))))
 									award = false;
 							}
@@ -2012,7 +2026,7 @@ void hill_update_scores()
 				}
 				// Only the last player awarded a point restarts at one tick.
 				if (last_awarded_player != NONE)
-					player_get_unchecked(last_awarded_player)->hill_inside_ticks = 1;
+					player_get_unchecked(last_awarded_player)->ticks_in_hill = 1;
 			}
 		}
 	}
@@ -2025,8 +2039,8 @@ void hill_update_scores()
 		members.datum_index = NONE;
 		while (player_iterator_next_with_unit((long *)&members))
 		{
-			if (members.player->hill_inside_ticks &&
-				members.player->hill_inside_ticks % g_game_time_globals->ticks_per_second == 0)
+			if (members.player->ticks_in_hill &&
+				members.player->ticks_in_hill % g_game_time_globals->ticks_per_second == 0)
 			{
 				long score = game_engine_get_player_score(members.datum_index);
 				game_results_record_objective_holder(members.datum_index, _result_objective_hill, NONE);
