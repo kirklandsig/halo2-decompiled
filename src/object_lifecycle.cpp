@@ -43,7 +43,6 @@
 enum
 {
 	k_object_memory_bytes = 0x100000,
-	k_object_header_salt_shift = 16,
 	k_empty_index_byte = 0xff,
 	_weapon_noise_loud = 2
 };
@@ -273,7 +272,7 @@ static __forceinline s_object_header_datum *step_to_next_object_header(s_record_
 	{
 		result = (s_object_header_datum *)(pool->data + pool->size * index);
 		iterator->index = index;
-		iterator->datum_index = (result->identifier << (long)k_object_header_salt_shift) | index;
+		iterator->datum_index = (result->identifier << (long)k_record_pool_salt_shift) | index;
 	}
 	else
 	{

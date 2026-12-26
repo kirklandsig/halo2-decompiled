@@ -8,6 +8,7 @@
 #include "player_slot_state.h"
 #include "object_kinds.h"
 #include "object_datum.h"
+#include "scenario_named_objects.h"
 #include "object_tag_definitions.h"
 #include "object_function_lookup.h"
 #include "player_datum.h"

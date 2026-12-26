@@ -91,7 +91,7 @@ bool online_search_start(s_session_search_result *entries, long count)
 	if (!g_online_search_globals.active)
 	{
 		memset(&g_online_search_globals.input, 0, sizeof(g_online_search_globals.input));
-		g_online_search_globals.input.hopper_identifier = NONE;
+		g_online_search_globals.input.hopper_index = NONE;
 		g_online_search_globals.task_index = online_match_search(&g_online_search_globals.input);
 		if (g_online_search_globals.task_index != NONE)
 		{

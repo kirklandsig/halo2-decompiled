@@ -40,14 +40,15 @@ public:
 HAVOK_VOLUME_ARRAY(havok_volume_words, long);
 HAVOK_VOLUME_ARRAY(havok_volume_listeners, c_havok_volume_destruction_listener *);
 
-/* Base of the boxes and placed shapes used to find overlapping bodies in the physics world. */
+/* Boxes and placed shapes store overlap listeners as words here. The world object view
+   in c_havok_overlap_volume uses a pointer array for the same listeners. */
 class c_havok_observed_query_volume : public c_havok_world_shape_owner
 {
 public:
 	__forceinline c_havok_observed_query_volume() { collidable.owner = this; }
 
-	havok_volume_words words; /* Overlap listeners can reject an entering body and hear when one leaves. */
-	havok_volume_listeners listeners; /* Destruction listeners. */
+	havok_volume_words overlap_listeners; /* Overlap listeners can reject an entering body and hear when one leaves. */
+	havok_volume_listeners destruction_listeners;
 
 	/* Notifies listeners from last to first, skipping empty slots. */
 	virtual ~c_havok_observed_query_volume();

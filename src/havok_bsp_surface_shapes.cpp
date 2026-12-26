@@ -754,16 +754,6 @@ void c_havok_level_tree_shape::query_sphere(const __m128 *sphere, s_surface_key_
  havok_bsp_query_sphere(this, sphere, true, true, keys);
 }
 
-struct s_physics_node_matrices
-{
- byte unknown00[8];
- transform4x3f root_matrix;
- byte unknown3c[0x48 - 0x3c];
- short *physics_model_data;
- byte unknown4c[4];
- transform4x3f *bone_transforms;
-};
-
 /* Scenery uses c_query_transform to copy the axes of the placement in child_transform.h. */
 struct c_child_transform : c_havok_reference_counted
 {

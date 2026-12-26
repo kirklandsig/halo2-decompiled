@@ -49,7 +49,7 @@ struct s_physics_entry
 	byte unknown10[8];
 };
 
-/* A view of s_physics_node_matrices from object_model_transforms.cpp. The model tag is at
+/* A view of s_physics_node_matrices from object_model_transforms.h. The model tag is at
    0x44 and the physics model, called model here, is at 0x48. */
 struct s_physics_model_owner
 {

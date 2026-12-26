@@ -40,10 +40,7 @@ enum
 {
 	_placement_source_unset = 0xff,
 	_placement_mirrored_bit = 0,
-	k_placement_keep_inactive = 2,
 	_placement_at_rest_bit = 3,
-	k_placement_skip_adjustment = 0x10,
-	_placement_was_carried_bit = 5,
 
 	_object_animation_initialized_bit = 11,
 	_object_has_lightmap_models_bit = 31,
@@ -68,7 +65,7 @@ struct s_device_orientation_definition
 };
 CHECK_OFFSET(s_device_orientation_definition, flags_low, 0xbc);
 CHECK_OFFSET(s_object_definition, tint_sets.count, 0xac);
-CHECK_OFFSET(s_object_common_datum, root_node_size, 0x10c);
+CHECK_OFFSET(s_object_common_datum, previous_orientations_size, 0x10c);
 CHECK_OFFSET(s_object_common_datum, animation_state_size, 0x128);
 CHECK_SIZE(s_animation_node_orientation, 0x20);
 CHECK_SIZE(s_animation_state, 0x90);
@@ -245,7 +242,7 @@ long __stdcall object_new_from_placement(void *creation)
 			bool has_creation_capacity = object_memory_append(result, (long)offsetof(s_object_common_datum, attachments_size),
 				(word)(DEFINITION_COUNT_LOW(definition, attachments) * (long)sizeof(s_object_attachment_slot)),
 				k_object_byte_alignment_bits) &&
-				object_memory_append(result, (long)offsetof(s_object_common_datum, region_flags_size),
+				object_memory_append(result, (long)offsetof(s_object_common_datum, region_states_size),
 					damage_region_count * (long)sizeof(s_object_region_state), k_object_byte_alignment_bits) &&
 				object_memory_append(result, (long)offsetof(s_object_common_datum, change_colors_size),
 					(word)(DEFINITION_COUNT_LOW(definition, tint_sets) * (k_object_tint_array_count * (long)sizeof(color3f))),
@@ -258,7 +255,7 @@ long __stdcall object_new_from_placement(void *creation)
 					needs_orientations ? node_count * (long)sizeof(s_animation_node_orientation) : 0,
 					k_object_orientation_alignment_bits) &&
 				// Save a second pose to blend from when the animation changes.
-				object_memory_append(result, (long)offsetof(s_object_common_datum, root_node_size),
+				object_memory_append(result, (long)offsetof(s_object_common_datum, previous_orientations_size),
 					needs_orientations ? node_count * (long)sizeof(s_animation_node_orientation) : 0,
 					k_object_orientation_alignment_bits) &&
 				object_memory_append(result, (long)offsetof(s_object_common_datum, animation_state_size),
@@ -292,7 +289,7 @@ long __stdcall object_new_from_placement(void *creation)
 				{
 					// Let the object enter the clusters before enforcing the placement's deletion policy.
 					bool delete_on_deactivation = TEST_BIT(object->object_flags, _object_delete_on_deactivation_bit);
-					if ((placement->flags & k_placement_keep_inactive) || (placement->flags & k_placement_allow_no_cluster))
+					if ((placement->flags & k_placement_prevent_inactive_deletion) || (placement->flags & k_placement_allow_no_cluster))
 						flags_set_bit(&object->object_flags, _object_delete_on_deactivation_bit, false);
 
 					// Choose the appearance and vitality before computing the initial bounds.
@@ -332,7 +329,7 @@ long __stdcall object_new_from_placement(void *creation)
 					// The no-cluster exception ends as soon as the object has a cluster.
 					if (TEST_BIT(object->object_flags, _object_delete_on_deactivation_bit) &&
 						!(header->flags & k_object_header_active) && (byte)objects_are_connected_to_map() &&
-						!(placement->flags & k_placement_keep_inactive) &&
+						!(placement->flags & k_placement_prevent_inactive_deletion) &&
 						(!(placement->flags & k_placement_allow_no_cluster) || object->location.cluster_index != NONE))
 						object_request_deletion(result);
 					goto done;

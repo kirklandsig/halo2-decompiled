@@ -6,6 +6,7 @@
 #include "real_math_types.h"
 #include "globals.h"
 #include "object_regions.h"
+#include "cluster_reference_lists.h"
 #include "object_iterator.h"
 #include "model_name_lookup.h"
 #include <string.h>
@@ -79,7 +80,7 @@ void object_cancel_pose_blend(long object_index)
 void __stdcall object_set_permutation_by_name(long object_index, long region_name, long permutation_name)
 {
 	char previous[k_previous_permutation_capacity];
-	s_object_header_datum *header = (s_object_header_datum *)g_object_headers->data + (object_index & 0xffff);
+	s_object_header_datum *header = (s_object_header_datum *)g_object_headers->data + (object_index & k_object_pool_index_mask);
 	s_object_common_datum *object = header->object;
 	s_object_definition *definition =
 		(s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
@@ -103,7 +104,7 @@ void __stdcall object_set_permutation_by_name(long object_index, long region_nam
 					regions[i] = (char)permutation;
 					s_region_permutation_choice *change =
 						(s_region_permutation_choice *)(regions + count * k_region_permutation_array_count) + i;
-					change->permutation_index = k_no_permutation_choice;
+					change->variant_permutation_index = k_no_permutation_choice;
 					change->damage_state = 0;
 					change->state_flags = 0;
 					change->effect_index = NONE;
@@ -121,7 +122,7 @@ void __stdcall object_set_permutation_by_name(long object_index, long region_nam
 void __stdcall object_region_change_damage_state(long object_index, long region_index, long state, bool force)
 {
 	char previous[k_previous_permutation_capacity];
-	s_object_header_datum *header = (s_object_header_datum *)g_object_headers->data + (object_index & 0xffff);
+	s_object_header_datum *header = (s_object_header_datum *)g_object_headers->data + (object_index & k_object_pool_index_mask);
 	s_object_common_datum *object = header->object;
 	s_object_definition *definition =
 		(s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
@@ -199,7 +200,7 @@ void __stdcall object_choose_permutations(long object_index, dword fixed_region_
 		{
 			permutations[i] = 0;
 			s_region_permutation_choice *choice = &((s_region_permutation_choice *)choices)[i];
-			choice->permutation_index = k_no_permutation_choice;
+			choice->variant_permutation_index = k_no_permutation_choice;
 			choice->damage_state = 0;
 			choice->state_flags = 0;
 		}
@@ -218,7 +219,7 @@ __declspec(noinline) bool object_get_tint_color(long object_index, long tint_ind
 // @retail 0xbad50
 bool object_get_tint_color(long object_index, long tint_index, point3f *color)
 {
-	s_object *object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	s_object *object = ((s_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
 	byte *base = object->change_colors_offset + (byte *)object;
 	bool result = false;
 	long count = (long)((dword)(long)object->change_colors_size / (long)sizeof(color3f)) / k_object_tint_array_count;
@@ -239,11 +240,11 @@ s_object *object_try_get(long object_index, dword type_mask)
 
 	if (object_index != NONE)
 	{
-		long index = object_index & 0xffff;
+		long index = object_index & k_object_pool_index_mask;
 		if (index < g_object_headers->high_water_index)
 		{
 			s_object_header *candidate = OBJECT_HEADER(index);
-			if (candidate->identifier && candidate->identifier == (object_index >> 16))
+			if (candidate->identifier && candidate->identifier == (object_index >> k_record_pool_salt_shift))
 				header = candidate;
 		}
 	}
@@ -263,11 +264,11 @@ s_object *object_try_get_bounded(long object_index, dword type_mask)
 
 	if (object_index != NONE)
 	{
-		long index = object_index & 0xffff;
+		long index = object_index & k_object_pool_index_mask;
 		if (index >= 0 && index < g_object_headers->high_water_index)
 		{
 			s_object_header *candidate = OBJECT_HEADER(index);
-			if (candidate->identifier && candidate->identifier == (object_index >> 16))
+			if (candidate->identifier && candidate->identifier == (object_index >> k_record_pool_salt_shift))
 				header = candidate;
 		}
 	}
@@ -303,7 +304,7 @@ s_object *object_advance_walk(s_object_table_cursor *iterator)
 	while (index < g_object_headers->high_water_index)
 	{
 		short identifier = header->identifier;
-		long object_index = (identifier << 16) | index;
+		long object_index = (identifier << k_record_pool_salt_shift) | index;
 		index++;
 		if (identifier && (header->flags & iterator->flags) == iterator->flags && (iterator->type_mask & (1 << header->type)))
 		{
@@ -329,7 +330,7 @@ long object_get_controlling_parent(long object_index)
 	{
 		do
 		{
-			s_object *object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+			s_object *object = ((s_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
 			if (!TEST_FIELD_BIT(object->is_variant_child))
 				break;
 			object_index = object->parent_index;
@@ -350,7 +351,7 @@ long object_get_root(long object_index)
 	while (object_index != NONE)
 	{
 		result = object_index;
-		object_index = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object->parent_index;
+		object_index = ((s_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].object->parent_index;
 	}
 	return result;
 }
@@ -378,7 +379,7 @@ bool object_is_descendant_of(long ancestor_index, long object_index)
 	while (object_index != NONE && current != ancestor_index)
 	{
 		current = object_index;
-		object_index = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object->parent_index;
+		object_index = ((s_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].object->parent_index;
 	}
 	return ancestor_index != NONE && current == ancestor_index;
 }
@@ -388,7 +389,7 @@ bool object_is_descendant_of(long ancestor_index, long object_index)
 bool object_change_color_store(long object_index, long tint_index, point3f const *color)
 {
 	bool result = false;
-	s_object *object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	s_object *object = ((s_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
 	point3f *colors = (point3f *)((byte *)object + object->change_colors_offset);
 	long count = (long)((dword)(long)object->change_colors_size / (long)sizeof(color3f)) / k_object_tint_array_count;
 	if (tint_index >= 0 && tint_index < count)
@@ -401,16 +402,6 @@ bool object_change_color_store(long object_index, long tint_index, point3f const
 	return result;
 }
 
-struct s_object_cluster_link
-{
-	short identifier;
-	byte unknown02[2];
-	long object_index;
-	long next_reference_index;
-};
-CHECK_OFFSET(s_object_cluster_link, object_index, 4);
-CHECK_OFFSET(s_object_cluster_link, next_reference_index, 8);
-
 // Returns the object of a link and moves next to the following link, or returns NONE at the end of the list.
 static __forceinline long cluster_link_next_object(s_record_pool *array, long *next)
 {
@@ -419,13 +410,13 @@ static __forceinline long cluster_link_next_object(s_record_pool *array, long *n
 	{
 		long size = array->size;
 		byte *links = array->data;
-		s_object_cluster_link *link = (s_object_cluster_link *)(links + (*next & 0xffff) * size);
+		s_data_reference *link = (s_data_reference *)(links + (*next & k_record_pool_index_mask) * size);
 		long following = link->next_reference_index;
 
 		if (following != NONE)
-			_mm_prefetch((char const *)(links + (following & 0xffff) * size), _MM_HINT_T0);
+			_mm_prefetch((char const *)(links + (following & k_record_pool_index_mask) * size), _MM_HINT_T0);
 		*next = following;
-		result = link->object_index;
+		result = link->data_index;
 	}
 	else
 	{
@@ -457,7 +448,7 @@ short objects_find_in_clusters(long mask, short cluster_count, short const *clus
 			object = cluster_link_next_object((s_record_pool *)g_partition_colliding_storage.data_references, &next);
 			while (object != NONE)
 			{
-				long index = object & 0xffff;
+				long index = object & k_object_pool_index_mask;
 				if (g_object_masks_storage.marks[index] != g_object_masks_storage.stamp)
 				{
 					g_object_masks_storage.marks[index] = g_object_masks_storage.stamp;
@@ -477,7 +468,7 @@ short objects_find_in_clusters(long mask, short cluster_count, short const *clus
 			object = cluster_link_next_object((s_record_pool *)g_partition_noncolliding_storage.data_references, &next);
 			while (object != NONE)
 			{
-				long index = object & 0xffff;
+				long index = object & k_object_pool_index_mask;
 				if (g_object_masks_storage.marks[index] != g_object_masks_storage.stamp)
 				{
 					g_object_masks_storage.marks[index] = g_object_masks_storage.stamp;

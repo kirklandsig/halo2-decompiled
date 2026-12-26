@@ -6,6 +6,7 @@
 #include "globals.h"
 #include "object_tag_definitions.h"
 #include "object_regions.h"
+#include "object_datum.h"
 #include "object_function_lookup.h"
 #include "object_dispatch_sse.h"
 #include "object_interpolated_values.h"
@@ -21,8 +22,9 @@ bool __stdcall object_find_named_value(long object_index, long name, real *value
 	long blend_index;
 	*value = 0.0f;
 	s_object_header const *headers = (s_object_header const *)g_object_headers->data;
-	s_object *object = headers[object_index & 0xffff].object;
-	if ((bool)(((dword)object->physics_and_script_flags >> _object_has_interpolated_values_bit) & 1) &&
+	// As in the original, even a constant name reads the object before the NONE check.
+	s_object *object = headers[object_index & k_object_pool_index_mask].object;
+	if ((bool)(((dword)object->rigid_body_flags >> _object_has_interpolated_values_bit) & 1) &&
 		object_interpolated_value_get(object_index, name, value, &blend_index))
 		return true;
 
@@ -48,7 +50,7 @@ bool __stdcall object_find_named_value(long object_index, long name, real *value
 		found = object_dispatch_query_function_value(object_index, name, value, &enabled);
 		if (!found)
 		{
-			object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+			object = ((s_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
 			s_object_definition *definition =
 				(s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 

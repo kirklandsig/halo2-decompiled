@@ -120,7 +120,7 @@ void object_dispatch_sound_started(long object_index, long sound_tag_index, long
 }
 
 // @retail 0x109290
-void object_dispatch_moved(long object_index, long position, long forward, long up)
+void object_dispatch_adjust_move(long object_index, long position, long forward, long up)
 {
 	// The caller passes addresses of the proposed position and axes. A type can adjust them before the move.
 	s_object_type_definition **hierarchy = OBJECT_TYPE_DEFINITION_FOR(object_index)->type_hierarchy;
@@ -129,9 +129,9 @@ void object_dispatch_moved(long object_index, long position, long forward, long 
 	{
 		s_object_type_definition *type = hierarchy[i];
 
-		if (type->on_moved)
+		if (type->adjust_move)
 		{
-			type->on_moved(object_index, position, forward, up);
+			type->adjust_move(object_index, position, forward, up);
 		}
 	}
 }

@@ -11,6 +11,8 @@
 #include "object_lifecycle.h"
 #include "object_datum.h"
 #include "object_tag_definitions.h"
+#include "object_attachment.h"
+#include "biped_platform_contact.h"
 #include "base_definitions.h"
 #include "bit_vector.h"
 #include "globals.h"
@@ -31,7 +33,6 @@
 #include "matrix_products.h"
 #include "simulation_entity_create.h"
 #include "object_default_placement.h"
-#include "object_attachment.h"
 #include "object_cluster_walk.h"
 #include "havok_component_removal.h"
 #include "havok_component_insertion.h"
@@ -132,7 +133,7 @@ long objects_are_connected_to_map()
 }
 
 /* In rigid_body_flags_low: the object's Havok component is in the physics world. */
-enum { k_rigid_body_physics_active_flag = 0x40 };
+enum { k_rigid_body_physics_active_flag = 1 << _object_physics_active_bit };
 
 // Takes an object's Havok component out of the physics world and clears its physics flag.
 // @retail 0xb8840
@@ -163,14 +164,15 @@ void __stdcall object_physics_add_to_world(long object_index)
 	object->rigid_body_flags_low |= k_rigid_body_physics_active_flag;
 }
 
-/* The marker lookup reads s_object_definition::attachments with a typed pointer
-   to keep the original address calculation. */
+// The marker lookup reads s_object_definition::attachments through this short view. The full tag changes the
+// order of the pool and tag reads here.
 struct s_object_attachment_definitions
 {
-	byte unknown00[0x94];
-	long count;
-	s_attachment_definition *entries;
+	byte unknown00[offsetof(s_object_definition, attachments)];
+	long attachment_count;
+	s_attachment_definition *attachments;
 };
+CHECK_OFFSET(s_object_attachment_definitions, attachments, 0x98);
 
 // Returns the marker name of one attachment in an object's definition, or -1.
 // @retail 0xb8c40
@@ -178,19 +180,12 @@ long object_definition_attachment_marker(long object_index, short entry_index)
 {
 	long result = NONE;
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-	s_object_attachment_definitions *definition = (s_object_attachment_definitions *)g_tag_instances[object->definition_index & 0xffff].bytes;
-	if (entry_index >= 0 && entry_index < definition->count)
-		result = definition->entries[entry_index].marker_name;
+	s_object_attachment_definitions *definition =
+		(s_object_attachment_definitions *)g_tag_instances[object->definition_index & 0xffff].bytes;
+	if (entry_index >= 0 && entry_index < definition->attachment_count)
+		result = definition->attachments[entry_index].marker_name;
 	return result;
 }
-
-struct s_object_link_entry
-{
-	byte unknown00[4];
-	short cluster_index;
-	byte unknown06[2];
-	long next;
-};
 
 // Returns the next cluster of a walk over the clusters an object is in, or -1. Like the other
 // walks here, it loads the following entry into the cache ahead of time.
@@ -203,10 +198,10 @@ short object_cluster_walk_advance(s_object_link_iterator *iterator)
 	{
 		long size = references->size;
 		byte *data = references->data;
-		s_object_link_entry *entry = (s_object_link_entry *)(data + (iterator->index & 0xffff) * size);
-		long next = entry->next;
+		s_data_reference *entry = (s_data_reference *)(data + (iterator->index & k_record_pool_index_mask) * size);
+		long next = entry->next_reference_index;
 		if (next != NONE)
-			_mm_prefetch((char const *)(data + (next & 0xffff) * size), _MM_HINT_T0);
+			_mm_prefetch((char const *)(data + (next & k_record_pool_index_mask) * size), _MM_HINT_T0);
 		iterator->index = next;
 		result = entry->cluster_index;
 	}
@@ -330,7 +325,8 @@ void object_placement_set_defaults(void *placement_data, long tag_index, long ob
 	{
 		placement->object_index = object_index;
 		// A creator riding a platform gives the new object its initial was_carried_by_platform flag.
-		SET_FLAG(placement->flags, 5, (bool)((object->rigid_body_flags >> 2) & 1));
+		SET_FLAG(placement->flags, _placement_was_carried_bit,
+			(bool)((object->rigid_body_flags >> (long)_carried_by_platform_bit) & 1));
 		if ((1 << object->object_type) & k_object_unit_mask)
 		{
 			placement->player_index = object->controlling_player;
@@ -356,15 +352,6 @@ void object_placement_set_defaults(void *placement_data, long tag_index, long ob
 	placement->has_location = 0;
 }
 
-/* an object type definition: where the scenario keeps the placements of the type (offsets into g_scenario) */
-struct s_scenario_type_blocks
-{
-	byte unknown00[0xa];
-	short block_offset;
-	short palette_offset;
-	short element_size;
-};
-
 struct s_level_object_list
 {
 	long count;
@@ -374,8 +361,6 @@ struct s_level_object_list
 /* where a placement in the scenario holds its identifier */
 enum { k_scenario_object_identifier_offset = 0x28 };
 
-#define SCENARIO_TYPE_BLOCKS(type) ((s_scenario_type_blocks *)g_object_type_definition_table[type])
-
 // Finds a scenario placement and optionally writes its index. Source 0 includes the origin BSP in the key,
 // source 1 ignores it. Other sources and unmatched identifiers return NULL.
 // @retail 0xb7a40
@@ -384,13 +369,14 @@ void *__stdcall scenario_find_placed_object(s_placement_identifier const *identi
 	char source = identifier->source;
 	void *result = NULL;
 	long source_kind = source;
-	if (source_kind == 1 || source_kind == 0)
+	if (source_kind == _placement_source_without_bsp_in_key || source_kind == _placement_source_with_origin_bsp)
 	{
 		char type = identifier->type;
-		if (SCENARIO_TYPE_BLOCKS(type)->block_offset != NONE)
+		if (g_object_type_definition_table[type]->scenario_datums_offset != NONE)
 		{
-			long size = SCENARIO_TYPE_BLOCKS(type)->element_size;
-			s_level_object_list *block = (s_level_object_list *)((byte *)g_scenario + SCENARIO_TYPE_BLOCKS(type)->block_offset);
+			long size = g_object_type_definition_table[type]->scenario_datum_size;
+			s_level_object_list *block = (s_level_object_list *)((byte *)g_scenario +
+				g_object_type_definition_table[type]->scenario_datums_offset);
 			for (long i = 0; i < block->count; i++)
 			{
 				byte *element = block->elements + i * size;
@@ -750,7 +736,7 @@ void object_sample_animation_pose(long object_index, s_render_model_default_node
 		if (state->pose_blend.duration_ticks && !(state->pose_blend.blend_flags & k_animation_blend_has_finished_flag))
 		{
 			s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-			s_blend_orientation *previous_orientations = (s_blend_orientation *)((byte *)object + object->root_node_offset);
+			s_blend_orientation *previous_orientations = (s_blend_orientation *)((byte *)object + object->previous_orientations_offset);
 			animation_blend_node_orientations((s_blend_counter const *)&state->pose_blend,
 				(short)node_count, (dword const *)node_mask, previous_orientations, (s_blend_orientation *)orientations);
 		}
@@ -806,7 +792,7 @@ inline void object_set_position_and_axes(long object_index, point3f const *point
 		saved_up = *up;
 		up_copy = &saved_up;
 	}
-	object_dispatch_moved(object_index, (long)position_copy, (long)forward_copy, (long)up_copy);
+	object_dispatch_adjust_move(object_index, (long)position_copy, (long)forward_copy, (long)up_copy);
 	if (!object_set_placement(object_index, position_copy, forward_copy, up_copy, location,
 		true, true, forces_physics_update, false))
 	{
@@ -847,7 +833,7 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 				(s_render_model_tag_view *)g_tag_instances[model->render_model_index & k_model_tag_index_mask].bytes;
 			rigid_transform_scaled *object_orientations = (rigid_transform_scaled *)((byte *)object + object->orientations_offset);
 			bool sample = false;
-			dword mask[8];
+			dword mask[k_animation_node_mask_words];
 			memcpy(mask, model->deferred_node_mask, sizeof(mask));
 			transform4x3f const *final_matrices = input_matrices;
 			transform4x3f *matrices = 0;
@@ -858,9 +844,9 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 				!((bool)((header->object->object_flags >> _object_keeps_node_orientations_bit) & 1)) &&
 				(!((1 << definition->object_type) & k_object_biped_flag) || !((s_biped_record *)header->object)->ragdoll_mode))
 			{
-				for (long node = 0; !sample && node < render_model->region_count; ++node)
+				for (long region_index = 0; !sample && region_index < render_model->region_count; ++region_index)
 				{
-					byte section_index = region_sections[node];
+					byte section_index = region_sections[region_index];
 					if (section_index != k_no_render_model_section && bit_vector_has_bit(model->deferred_section_mask, section_index))
 						sample = true;
 				}
@@ -992,10 +978,10 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 		((s_biped_record *)OBJECT_DATUM_AT(object_index))->ragdoll_mode == _ragdoll_frozen)
 		return;
 	// The nodes that physics controls
-	dword mask[8];
+	dword mask[k_animation_node_mask_words];
 	memset(mask, 0, ((node_count + 31) >> 5) * sizeof(dword));
 	long component_index = object->havok_component_index;
-	if (component_index != NONE && (bool)((object->rigid_body_flags >> 6) & 1))
+	if (component_index != NONE && (bool)((object->rigid_body_flags >> (long)_object_physics_active_bit) & 1))
 	{
 		byte *component = g_havok_components->data + (component_index & 0xffff) * sizeof(s_havok_component);
 		real amount = ((1 << definition->object_type_low) & k_object_biped_flag) ? biped_ragdoll_get_node_offset(object_index) : 0.0f;

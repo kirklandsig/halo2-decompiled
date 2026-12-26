@@ -27,7 +27,8 @@ void first_person_models_request_resources(void)
 	for (long model_index = 0; model_index < g_target_cache_storage.model_count; ++model_index)
 	{
 		s_render_model_tag_view *definition =
-			(s_render_model_tag_view *)g_tag_instances[g_target_cache_storage.models[model_index].render_model_index & k_model_tag_index_mask].bytes;
+			(s_render_model_tag_view *)g_tag_instances[
+				g_target_cache_storage.models[model_index].render_model_index & k_model_tag_index_mask].bytes;
 
 		for (long section = 0; section < definition->section_count; ++section)
 		{

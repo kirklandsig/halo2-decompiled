@@ -97,6 +97,7 @@ void object_render_state_update_colors(long object_index, bool force)
 			k_object_shows_change_colors_flag)))
 	{
 		s_object_drawing_state *state = &((s_object_drawing_state *)g_object_lighting_cache_pool->data)[cache_index & 0xffff];
+		// As in the original, an evicted object's index can now select another object's tints.
 		state->inputs.tint_count = 0;
 		for (long i = 0; i < k_object_tint_limit; ++i)
 		{
@@ -143,6 +144,7 @@ void object_render_state_set_detail_level(long object_index, signed char value)
 		long cache = object_cached_state_acquire(object_index);
 		if (cache != NONE)
 			levels = OBJECT_RENDER_STATE_AT(cache)->detail_levels;
+		// As in the original, a failed acquisition would leave levels null here.
 		levels[g_render_cache_view_index] = value;
 	}
 }

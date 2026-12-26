@@ -1646,14 +1646,14 @@ void __stdcall unit_attach_weapon_to_hand(long weapon_index, long unit_index, lo
 
 	if (!secondary)
 	{
-		parent_marker_name = unit_definition->unit.right_hand_node;
+		parent_marker_name = unit_definition->unit.right_hand_marker_name;
 	}
 	else
 	{
-		parent_marker_name = unit_definition->unit.left_hand_node;
+		parent_marker_name = unit_definition->unit.left_hand_marker_name;
 	}
 	s_object_marker marker;
-	long marker_name = unit_definition->unit.preferred_gun_node;
+	long marker_name = unit_definition->unit.preferred_gun_marker_name;
 	if (marker_name == NONE || marker_name == _string_id_none ||
 		!object_find_markers(weapon_index, marker_name, &marker, 1, true))
 	{

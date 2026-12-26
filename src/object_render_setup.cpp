@@ -180,6 +180,7 @@ short object_render_batch_setup(byte *batch_storage, long object_index, real dis
 							{
 								batch->flags |= k_render_batch_overcharge_flag;
 								batch->overlays.overcharge_material = tag;
+								// As in the original, this is negative. visible_geometry_add clamps the opacity to zero.
 								batch->overlays.overcharge_strength = 1.0f - object->shield_vitality;
 							}
 						}

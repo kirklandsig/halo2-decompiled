@@ -1507,8 +1507,8 @@ bool object_has_pending_region_damage(long object_index, short *remaining_ticks_
 	short remaining_ticks = NONE;
 	if (TEST_FIELD_BIT(object->body_depleted))
 	{
-		long count = (dword)(long)object->region_flags_size / sizeof(s_object_region_state);
-		s_object_region_state *responses = (s_object_region_state *)((byte *)object + object->region_flags_offset);
+		long count = (dword)(long)object->region_states_size / sizeof(s_object_region_state);
+		s_object_region_state *responses = (s_object_region_state *)((byte *)object + object->region_states_offset);
 		remaining_ticks = k_maximum_prop_ticks;
 		for (short i = 0; i < count; i++)
 		{

@@ -57,30 +57,30 @@ void object_fade_start(long object_index, real target, real seconds)
 		s_scripted_object *object = SCRIPTED_OBJECT_GET(object_index);
 		if (target == 0.0f && seconds == 0.0f)
 		{
-			object->fading = false;
-			object->fade_value = 0.0f;
-			object->fade_rate = 0.0f;
-			object->fade_ticks = NONE;
+			object->overrides_shield_damage_decay = false;
+			object->recent_shield_damage = 0.0f;
+			object->lingering_shield_damage = 0.0f;
+			object->shield_damage_ticks = NONE;
 		}
 		else
 		{
 			long ticks = real_to_long((real)g_game_time_globals->ticks_per_second * seconds);
 			if (ticks > k_maximum_object_fade_ticks)
 				ticks = k_maximum_object_fade_ticks;
-			object->fade_ticks = (char)ticks;
-			if (object->fade_ticks == 0)
+			object->shield_damage_ticks = (char)ticks;
+			if (object->shield_damage_ticks == 0)
 			{
-				real *value = &object->fade_value;
+				real *value = &object->recent_shield_damage;
 				*value = target;
-				real *rate = &object->fade_rate;
+				real *rate = &object->lingering_shield_damage;
 				*(volatile real *)rate = 0.0f; /* Written this way to match the original's code. */
 			}
 			else
 			{
-				real *rate = &object->fade_rate;
-				*rate = (target - object->fade_value) / object->fade_ticks;
+				real *rate = &object->lingering_shield_damage;
+				*rate = (target - object->recent_shield_damage) / object->shield_damage_ticks;
 			}
-			object->fading = true;
+			object->overrides_shield_damage_decay = true;
 		}
 	}
 }

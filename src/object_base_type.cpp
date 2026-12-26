@@ -93,6 +93,7 @@ enum
 #define k_tint_seed_index 431.1289367675781f
 #define k_tint_blend_index 0.7121099829673767f
 
+// This view of s_object_common_datum exposes the cleanup and replication flags for the base callbacks.
 struct s_object
 {
 	byte unknown00[4];

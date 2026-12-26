@@ -189,7 +189,7 @@ struct s_device
 	byte unknown0cc[0xd4 - 0xcc];
 	long synchronization_index;
 	byte unknown0d8[0x10e - 0xd8];
-	short root_node_offset;
+	short previous_orientations_offset;
 	byte unknown110[2];
 	short orientations_offset;
 	byte unknown114[0x12a - 0x114];
@@ -1214,7 +1214,7 @@ bool __stdcall device_change_position_animation(long device_index, long animatio
 									real_quaternion_transform *current_root_orientation =
 										(real_quaternion_transform *)((byte *)object + object->orientations_offset);
 									real_quaternion_transform *blend_root_orientation =
-										(real_quaternion_transform *)((byte *)object + object->root_node_offset);
+										(real_quaternion_transform *)((byte *)object + object->previous_orientations_offset);
 									real_quaternion_transform orientation;
 									orientation_from_matrix4x3(&original, (rigid_transform_scaled *)&orientation);
 									// Take both roots from the old object space into world space.

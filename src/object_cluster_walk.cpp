@@ -8,19 +8,7 @@
 #include "partition_noncolliding_storage.h"
 #include <xmmintrin.h>
 #include "object_cluster_walk.h"
-
-/* One cluster that an object is in, linked to the object's next one. */
-struct s_object_cluster_link
-{
-	short salt;
-	short unknown02;
-	short cluster;
-	short unknown06;
-	long next;
-};
-
-CHECK_SIZE(s_object_cluster_link, 0xc);
-CHECK_OFFSET(s_object_cluster_link, cluster, 4);
+#include "cluster_reference_lists.h"
 
 // Starts a walk over the clusters of an object's topmost parent and returns the first cluster, or NONE. Only
 // the topmost parent is entered in the clusters, in one of two partitions: objects that collide and the
@@ -45,12 +33,13 @@ short object_cluster_walk_begin(long object_index, s_object_link_iterator *itera
 	s_record_pool *pool = iterator->owner->cluster_references;
 	if (iterator->index != NONE)
 	{
-		s_object_cluster_link *reference = (s_object_cluster_link *)(pool->data + (iterator->index & 0xffff) * pool->size);
-		long next = reference->next;
+		s_data_reference *reference = (s_data_reference *)(pool->data +
+			(iterator->index & k_record_pool_index_mask) * pool->size);
+		long next = reference->next_reference_index;
 		if (next != NONE)
-			_mm_prefetch((char *)(pool->data + (next & 0xffff) * pool->size), _MM_HINT_T0);
+			_mm_prefetch((char *)(pool->data + (next & k_record_pool_index_mask) * pool->size), _MM_HINT_T0);
 		iterator->index = next;
-		result = reference->cluster;
+		result = reference->cluster_index;
 	}
 	else
 	{

@@ -9,30 +9,6 @@
 #include "object_transforms.h"
 #include "object_model_transforms.h"
 
-// Bind the physics model to the object's current pose and region permutations.
-// A body with no node uses the root matrix. The node matrices and permutations
-// point into the live object. The crate view types physics_model_data as a body table.
-struct s_physics_node_matrices
-{
-	long object_index;
-	long havok_component_index;
-	transform4x3f root_matrix;
-	long model_index;
-	long physics_model_index;
-	s_model_tag_view *model;
-	byte *physics_model_data;
-	byte *region_permutations;
-	transform4x3f *bone_transforms;
-};
-CHECK_OFFSET(s_physics_node_matrices, root_matrix, 0x8);
-CHECK_OFFSET(s_physics_node_matrices, model_index, 0x3c);
-CHECK_OFFSET(s_physics_node_matrices, physics_model_index, 0x40);
-CHECK_OFFSET(s_physics_node_matrices, model, 0x44);
-CHECK_OFFSET(s_physics_node_matrices, physics_model_data, 0x48);
-CHECK_OFFSET(s_physics_node_matrices, region_permutations, 0x4c);
-CHECK_OFFSET(s_physics_node_matrices, bone_transforms, 0x50);
-CHECK_SIZE(s_physics_node_matrices, 0x54);
-
 // Leave the output untouched if either tag reference is missing.
 // @retail 0x20a9a0
 bool object_model_bind_transforms(s_physics_node_matrices *matrices, long object_index)

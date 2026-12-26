@@ -324,19 +324,11 @@ real vocalization_get_repeat_weight(long object_index, short type)
 }
 
 // Only the first AI properties entry participates in a dialogue type test.
-struct s_dialogue_object_properties
-{
-	byte unknown00[4];
-	long type_name;
-	byte unknown08[8];
-};
-CHECK_SIZE(s_dialogue_object_properties, 0x10);
-CHECK_OFFSET(s_dialogue_object_properties, type_name, 4);
 PRIVATE __forceinline bool audio_object_type_matches(s_object_common_datum *object, long type)
 {
 	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 	return definition->ai_properties.count > 0 &&
-		((s_dialogue_object_properties *)definition->ai_properties.address)->type_name == type;
+		((s_object_ai_properties *)definition->ai_properties.address)->dialogue_kind_name == type;
 }
 
 // Tells whether an object is of the required type. A unit also matches through the vehicle it sits in and the

@@ -352,10 +352,10 @@ bool __stdcall actor_select_target_marker(long actor_index, long object_index)
 							if (region >= 0)
 							{
 								s_object_common_datum *current = (s_object_common_datum *)object_get(object_index);
-								if (region >= (long)(current->region_flags_size / sizeof(s_object_region_state)))
+								if (region >= (long)(current->region_states_size / sizeof(s_object_region_state)))
 									continue;
 								s_object_region_state *regions =
-									(s_object_region_state *)((byte *)current + current->region_flags_offset);
+									(s_object_region_state *)((byte *)current + current->region_states_offset);
 								if (regions[region].damage_level == k_full_damage_level)
 									continue;
 							}

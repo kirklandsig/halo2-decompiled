@@ -11,6 +11,7 @@
 #include "hs_game_evaluators.h"
 #include "character_physics_walking.h"
 #include "object_datum.h"
+#include "scenario_named_objects.h"
 #include "object_queries.h"
 #include "object_nodes_access.h"
 
@@ -71,20 +72,20 @@ void object_camera_set(long object_index, long marker_name, real field_of_view_d
 			camera->name[sizeof(camera->name) - 1] = 0;
 			camera->marker_name = marker_name;
 			camera->object_index = object_index;
-			real name_caption_dwell = field_of_view_degrees;
+			real requested_fov_degrees = field_of_view_degrees;
 			real limit;
-			if (name_caption_dwell != 0.0f)
+			if (requested_fov_degrees != 0.0f)
 			{
 				limit = k_object_camera_minimum_fov_degrees;
-				if (!(name_caption_dwell < limit))
+				if (!(requested_fov_degrees < limit))
 				{
 					limit = k_object_camera_maximum_fov_degrees;
-					if (name_caption_dwell > limit)
+					if (requested_fov_degrees > limit)
 					{
 						camera->field_of_view_degrees = limit;
 						return;
 					}
-					camera->field_of_view_degrees = name_caption_dwell;
+					camera->field_of_view_degrees = requested_fov_degrees;
 					return;
 				}
 			}

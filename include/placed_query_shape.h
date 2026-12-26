@@ -153,7 +153,8 @@ struct s_havok_volume_collidable : s_havok_volume_shape_header, s_havok_volume_b
 {
 };
 
-/* The base volume stores listeners for overlaps and destruction. */
+/* This world object view uses pointers for the overlap listeners that
+   c_havok_observed_query_volume stores as words. Both share the destruction listener array. */
 class c_havok_overlap_volume : public c_havok_world_object
 {
 public:

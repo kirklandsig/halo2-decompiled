@@ -8,19 +8,7 @@
 #include "particle_properties.h"
 #include "layout_checks.h"
 #include "string_handles.h"
-
-/* The object stores one choice per region after the current and saved permutation arrays.
-   s_damage_region_choice in damage.cpp reads damage_state and state_flags as char. */
-struct s_region_permutation_choice
-{
-	char permutation_index;  /* choice within the variant, NONE if absent */
-	byte damage_state;
-	byte state_flags;  /* bit 0 for firing weapons or fast vehicle regions, bit 2 for depleted shields */
-	byte unknown03;
-	long effect_index;  /* last damage effect started for this region, or NONE */
-};
-CHECK_SIZE(s_region_permutation_choice, 8);
-CHECK_OFFSET(s_region_permutation_choice, effect_index, 4);
+#include "object_region_choices.h"
 
 /* Bytes per region across all three arrays. */
 enum
@@ -29,29 +17,33 @@ enum
 	k_region_permutation_bytes = k_region_permutation_array_count + (long)sizeof(s_region_permutation_choice)
 };
 
-/* View of the common object data used for parent, function and tint lookups. */
+/* View of s_object_common_datum for parent, function and tint lookups. It tests the variant
+   child bit directly. object_base_type.cpp and object_surface_lighting.cpp use other fields. */
 struct s_object
 {
 	long definition_index;
 	dword : 26;
 	dword is_variant_child : 1;
 	dword : 5;
-	byte unknown08[0xc];
+	byte unknown08[4];
+	long next_sibling_index;
+	long first_child_index;
 	long parent_index;  /* NONE for a root object */
 	byte unknown18[0xc0 - 0x18];
-	word physics_and_script_flags;
+	word rigid_body_flags;
 	byte unknownc2[0x124 - 0xc2];
 	short change_colors_size;  /* bytes in the base and current tint arrays together */
 	short change_colors_offset;  /* byte offset from the object, NONE without tints */
 };
 
-/* Object table slot as read by the iterator and the checked lookups. */
+/* Same slot as s_object_header_datum, pointing to the variant child view above. */
 struct s_object_header
 {
 	short identifier;  /* high half of an object index, zero for an empty slot */
 	byte flags;
 	byte type;  /* e_object_kind */
-	byte unknown04[4];
+	short cluster_index;
+	short size;
 	s_object *object;
 };
 
@@ -69,7 +61,10 @@ struct s_object_function_ab
 	long scale_name;  /* optional named multiplier */
 };
 
-CHECK_OFFSET(s_object, physics_and_script_flags, 0xc0);
+CHECK_OFFSET(s_object, rigid_body_flags, 0xc0);
+CHECK_SIZE(s_object_header, 0xc);
+CHECK_OFFSET(s_object_header, cluster_index, 4);
+CHECK_OFFSET(s_object_header, size, 6);
 CHECK_OFFSET(s_object_header, object, 8);
 CHECK_SIZE(s_object_function_ab, 0x20);
 CHECK_OFFSET(s_object_function_ab, curve, 0x14);

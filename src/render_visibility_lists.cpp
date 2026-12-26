@@ -1157,7 +1157,8 @@ void object_render_batch_prepare(bool ignores_first_person, long query_mode, lon
 					// The stamp of view_stamp_get, put together by hand to match the original's code.
 					// The high two bits identify the player view.
 					batch->shader_inputs[slot]->node_matrices_stamp.value =
-						(g_render_frame_number & 0x3fffffff) | ((dword)g_render_cache_view_index << 30);
+						(g_render_frame_number & k_view_stamp_frame_mask) |
+						((dword)g_render_cache_view_index << k_view_stamp_frame_bits);
 					batch->shader_inputs[slot]->node_matrices_index = batch->matrix_sets[slot];
 				}
 				if (is_in_sky)

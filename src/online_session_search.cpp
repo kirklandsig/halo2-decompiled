@@ -225,7 +225,7 @@ void session_search_start_query(s_session_search *search)
 	session_search_set_minimum_score(search);
 	s_range_input input;
 	memset(&input, 0, sizeof(input));
-	input.hopper_identifier = SEARCH_LONG(search, hopper_index);
+	input.hopper_index = SEARCH_LONG(search, hopper_index);
 	input.average_level = SEARCH_LONG(search, average_level);
 	input.party_size = SEARCH_LONG(search, party_size);
 	input.has_maximum_level = SEARCH_FLAG(search, has_maximum_level);

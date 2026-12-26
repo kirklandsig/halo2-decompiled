@@ -116,8 +116,8 @@ void object_looping_sounds_initialize_for_new_structure_bsp(void)
 // Volatile so sound_classes_fade_on_finish reloads and converts the gain for each ambient class.
 PRIVATE real const volatile g_sound_match_end_ambient_gain = 0.2f;
 
-// At the end of a multiplayer match, three ambient classes fade to 0.2 gain and the rest to silence.
-// Both fades take one second.
+// At the end of a multiplayer match, nature and machinery fade to 0.2 gain.
+// Other named classes fade to silence over the same second.
 // @retail 0x188cd0
 void sound_classes_fade_on_finish(void)
 {
@@ -131,6 +131,7 @@ void sound_classes_fade_on_finish(void)
 		decibels = sound_gain_to_decibels(g_sound_match_end_ambient_gain);
 		sound_classes_fade_by_name("ambient_machinery", decibels, k_match_end_fade_seconds);
 		decibels = sound_gain_to_decibels(g_sound_match_end_ambient_gain);
+		// As in the original, no sound class label matches this request.
 		sound_classes_fade_by_name("ambient_computers", decibels, k_match_end_fade_seconds);
 	}
 }
@@ -138,8 +139,7 @@ void sound_classes_fade_on_finish(void)
 // The barrier in sound_classes_fade_in_map is there to match the original's code.
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
-// On a new multiplayer map, sound fades in from silence over two seconds. Scripted player dialogue
-// returns to full gain immediately.
+// On a new multiplayer map, named classes fade in from silence over two seconds.
 // @retail 0x188d60
 void sound_classes_fade_in_map(void)
 {
@@ -152,6 +152,7 @@ void sound_classes_fade_in_map(void)
 		_ReadWriteBarrier();
 		sound_classes_fade_by_name("", decibels, k_map_fade_in_seconds);
 		decibels = sound_gain_to_decibels(g_math_real_one);
+		// As in the original, no sound class label matches this request.
 		sound_classes_fade_by_name("scripted_dialog_player", decibels, 0.0f);
 	}
 }

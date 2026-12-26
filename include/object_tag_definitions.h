@@ -19,10 +19,15 @@ enum { k_object_shows_change_colors_flag = 1 << 0 };
 struct s_object_ai_properties
 {
 	byte flags_low; /* Bit 0 allows shooting a blocker, bit 1 marks it destructible, bit 2 allows cover. */
-	byte unknown01[0xe - 1];
+	byte unknown01[3]; /* s_obstacle_ai_properties reads the first two bytes of the record as a word. */
+	long dialogue_kind_name;
+	byte unknown08[4];
+	short obstacle_priority; /* Zero uses the physics component's maximum body level. */
 	short size; /* Positive values select a jump height class. */
 };
 CHECK_SIZE(s_object_ai_properties, 0x10);
+CHECK_OFFSET(s_object_ai_properties, dialogue_kind_name, 4);
+CHECK_OFFSET(s_object_ai_properties, obstacle_priority, 0xc);
 CHECK_OFFSET(s_object_ai_properties, size, 0xe);
 
 /* Every object tag starts with the 0xbc bytes of the object definition ('obje'). */
@@ -79,6 +84,7 @@ struct s_object_definition
 	real_bounds abs_scale;                              /* 0x88 */
 	short hud_text_message_index;                       /* 0x90 */
 	byte pad_92[2];
+	/* Marker lookup keeps a flat count and pointer in s_object_attachment_definitions for the original read order. */
 	s_tag_array attachments;                            /* 0x94, s_attachment_definition */
 	s_tag_array widgets;                                /* 0x9c, tag references */
 	s_tag_array old_functions;                          /* 0xa4, 0x50-byte elements */
@@ -224,9 +230,9 @@ struct s_unit_struct_definition
 	real casual_aiming_modifier;                        /* 0x14c */
 	real looking_velocity_maximum;                      /* 0x150 */
 	real looking_acceleration_maximum;                  /* 0x154 */
-	long right_hand_node;                               /* 0x158, marker name */
-	long left_hand_node;                                /* 0x15c, marker name */
-	long preferred_gun_node;                            /* 0x160, marker name on the weapon */
+	long right_hand_marker_name;                        /* 0x158 */
+	long left_hand_marker_name;                         /* 0x15c */
+	long preferred_gun_marker_name;                     /* 0x160, on the weapon */
 	/* Zero, NONE or a missing marker selects the weapon's own hand marker. */
 	s_tag_reference melee_damage;                       /* 0x164 */
 	s_unit_boarding_melee boarding_melee;               /* 0x16c */
@@ -258,9 +264,9 @@ CHECK_OFFSET(s_unit_definition, unit.acceleration, 0xf0);
 CHECK_OFFSET(s_unit_definition, unit.soft_ping_threshold, 0x104);
 CHECK_OFFSET(s_unit_definition, unit.hard_ping_threshold, 0x10c);
 CHECK_OFFSET(s_unit_definition, unit.hard_death_threshold, 0x114);
-CHECK_OFFSET(s_unit_definition, unit.right_hand_node, 0x158);
-CHECK_OFFSET(s_unit_definition, unit.left_hand_node, 0x15c);
-CHECK_OFFSET(s_unit_definition, unit.preferred_gun_node, 0x160);
+CHECK_OFFSET(s_unit_definition, unit.right_hand_marker_name, 0x158);
+CHECK_OFFSET(s_unit_definition, unit.left_hand_marker_name, 0x15c);
+CHECK_OFFSET(s_unit_definition, unit.preferred_gun_marker_name, 0x160);
 CHECK_OFFSET(s_unit_definition, unit.melee_damage.tag_index, 0x168);
 CHECK_OFFSET(s_unit_definition, unit.boarding_melee.boarding_melee_damage.tag_index, 0x170);
 CHECK_OFFSET(s_unit_definition, unit.boarding_melee.landing_melee_damage.tag_index, 0x180);
@@ -458,9 +464,8 @@ struct s_creature_definition
 	real acceleration; /* Angular acceleration in radians per second squared. */
 	real speed_scale; /* Scales both turn limit and acceleration in scaled speed mode. */
 	byte unknownd0[4];
-	dword physics_flags;
-	byte unknownd8[0x13c - 0xd8];
-	byte settings[0x16c - 0x13c]; /* Flight steering starts here. */
+	s_biped_movement physics;
+	byte unknown168[4];
 	long effect_index;
 	byte unknown170[4];
 	long alternate_effect_index; /* Damage effect against a live shield. NONE keeps effect_index. */
@@ -475,8 +480,8 @@ CHECK_OFFSET(s_creature_definition, team, 0xc0);
 CHECK_OFFSET(s_creature_definition, max_angle, 0xc4);
 CHECK_OFFSET(s_creature_definition, acceleration, 0xc8);
 CHECK_OFFSET(s_creature_definition, speed_scale, 0xcc);
-CHECK_OFFSET(s_creature_definition, physics_flags, 0xd4);
-CHECK_OFFSET(s_creature_definition, settings, 0x13c);
+CHECK_OFFSET(s_creature_definition, physics.flags, 0xd4);
+CHECK_OFFSET(s_creature_definition, physics.flying_physics, 0x13c);
 CHECK_OFFSET(s_creature_definition, effect_index, 0x16c);
 CHECK_OFFSET(s_creature_definition, alternate_effect_index, 0x174);
 CHECK_OFFSET(s_creature_definition, minimum_death_time, 0x178);

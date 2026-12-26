@@ -57,7 +57,8 @@ struct s_object_type_definition
 	bool (__stdcall *create)(long object_index, long placement, long out_of_memory_address);
 	/* places the object from its scenario datum */
 	void (__stdcall *place)(long object_index, long scenario_datum);
-	byte unknown34[4]; /* The device table stores device_release_groups here. */
+	/* Devices release their private power and position groups here. */
+	void (__stdcall *callback_34)(long object_index); /* The device table stores device_release_groups here. */
 	/* called once the new object is fully set up */
 	void (__stdcall *finish_creation)(long object_index);
 	void (__stdcall *remove_object)(long object_index);
@@ -76,11 +77,11 @@ struct s_object_type_definition
 	/* An object or player is being removed. */
 	void (__stdcall *on_object_removed)(long object_index, long deleted_object_index);
 	void (__stdcall *on_player_removed)(long object_index, long player_index);
-	byte unknown60[4];
+	void (__stdcall *callback_60)(long, long, long);
 	/* the object's parent was destroyed by damage; true keeps the news from the object's own children */
 	bool (__stdcall *on_parent_destroyed)(long object_index);
 	/* The type can adjust the proposed position and axes before the move. Omitted vectors have address zero. */
-	void (__stdcall *on_moved)(long object_index, long position, long forward, long up);
+	void (__stdcall *adjust_move)(long object_index, long position, long forward, long up);
 	/* the animation's node orientations, the root matrix and the node matrices are ready to be adjusted */
 	void (__stdcall *adjust_node_orientations)(long object_index, long node_mask, long node_count,
 		long orientations);
@@ -90,7 +91,7 @@ struct s_object_type_definition
 	void (__stdcall *on_physics_detached)(long object_index);
 	/* a sound started playing on the object */
 	void (__stdcall *on_sound_started)(long object_index, long sound_tag_index, long sound_index);
-	byte unknown80[4];
+	void (__stdcall *callback_80)(dword);
 
 	/* base type first and this type last, followed by NULL */
 	s_object_type_definition *type_hierarchy[k_object_type_hierarchy_size];
@@ -130,6 +131,6 @@ void __fastcall object_dispatch_physics_detached(long object_index);
 void __fastcall object_dispatch_sound_started(long object_index, long sound_tag_index, long sound_index);
 
 /* Passes the addresses of the position and facing vectors to the movement callbacks. */
-void __fastcall object_dispatch_moved(long object_index, long position, long forward, long up);
+void __fastcall object_dispatch_adjust_move(long object_index, long position, long forward, long up);
 
 #endif

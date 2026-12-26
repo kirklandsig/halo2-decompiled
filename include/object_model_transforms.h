@@ -3,7 +3,35 @@
 #ifndef OBJECT_MODEL_TRANSFORMS_H
 #define OBJECT_MODEL_TRANSFORMS_H
 
-struct s_physics_node_matrices;
+#include "base_definitions.h"
+#include "real_math_types.h"
+#include "layout_checks.h"
+
+struct s_model_tag_view;
+
+// Bind the physics model to the object's current pose and region permutations.
+// A body with no node uses the root matrix. The node matrices and permutations
+// point into the live object.
+struct s_physics_node_matrices
+{
+	long object_index;
+	long havok_component_index;
+	transform4x3f root_matrix;
+	long model_index;
+	long physics_model_index;
+	s_model_tag_view *model;
+	byte *physics_model_data;
+	byte *region_permutations;
+	transform4x3f *bone_transforms;
+};
+CHECK_OFFSET(s_physics_node_matrices, root_matrix, 0x8);
+CHECK_OFFSET(s_physics_node_matrices, model_index, 0x3c);
+CHECK_OFFSET(s_physics_node_matrices, physics_model_index, 0x40);
+CHECK_OFFSET(s_physics_node_matrices, model, 0x44);
+CHECK_OFFSET(s_physics_node_matrices, physics_model_data, 0x48);
+CHECK_OFFSET(s_physics_node_matrices, region_permutations, 0x4c);
+CHECK_OFFSET(s_physics_node_matrices, bone_transforms, 0x50);
+CHECK_SIZE(s_physics_node_matrices, 0x54);
 
 /* Stores the world transform and references to the model, physics model, node matrices and permutations.
    The node matrices and permutations point into the live object and can move when it grows.

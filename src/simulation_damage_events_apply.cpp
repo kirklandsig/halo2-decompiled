@@ -85,10 +85,10 @@ bool c_damage_section_response_event_definition::v11(long entity_count, long con
 		long model_index = definition->model_tag_index;
 		if (model_index != NONE)
 		{
-			s_object_region_state *states = (s_object_region_state *)((byte *)object + object->region_flags_offset);
+			s_object_region_state *states = (s_object_region_state *)((byte *)object + object->region_states_offset);
 			s_damage_section_response_event_data const *event = (s_damage_section_response_event_data const *)event_data;
 			long region_index = event->section_index;
-			if (region_index >= 0 && region_index < (long)((dword)object->region_flags_size / (long)sizeof(s_object_region_state)))
+			if (region_index >= 0 && region_index < (long)((dword)object->region_states_size / (long)sizeof(s_object_region_state)))
 			{
 				s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
 				if (model->damage_info_count > 0)

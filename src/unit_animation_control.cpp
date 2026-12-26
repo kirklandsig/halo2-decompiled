@@ -2511,7 +2511,7 @@ bool __stdcall unit_animation_advance_channels(long unit_index, long *animation_
 		s_object_common_datum *posed_unit = (s_object_common_datum *)UNIT_ANIMATION_OBJECT(unit_index);
 		state->update(object_play_animation_event, unit_index,
 			(unsigned long)(long)posed_unit->orientations_size >> k_orientation_size_shift,
-			(s_blend_orientation *)((byte *)posed_unit + posed_unit->root_node_offset),
+			(s_blend_orientation *)((byte *)posed_unit + posed_unit->previous_orientations_offset),
 			(s_blend_orientation *)((byte *)posed_unit + posed_unit->orientations_offset));
 		long playing_mode = state->active_stance;
 		long playing_set = state->current_set;

@@ -6,6 +6,7 @@
 
 #include "collision_flags.h"
 #include "object_kinds.h"
+#include "object_region_choices.h"
 #include "object_lifecycle.h"
 #include "object_script_values.h"
 #include "string_handles.h"
@@ -2342,7 +2343,7 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 			}
 
 			// Keep the body in place at the start of the seat blend.
-			s_animation_node_orientation *root_pose = (s_animation_node_orientation *)((byte *)unit + unit->root_node_offset);
+			s_animation_node_orientation *root_pose = (s_animation_node_orientation *)((byte *)unit + unit->previous_orientations_offset);
 			quaternionf orientation;
 
 			quaternion_from_matrix3x3(&relative.rotation, &orientation);
@@ -2404,15 +2405,6 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 	return result;
 }
 
-// The seat compares the region damage state as a signed byte.
-struct s_seat_region_choice
-{
-	char permutation_index;
-	char damage_state;
-	byte unknown02[6];
-};
-CHECK_SIZE(s_seat_region_choice, 8);
-
 // Hides the rider according to the seat and its damage region, then requests closure.
 // @retail 0xea6b0
 void __stdcall unit_action_finalize_seat_occupancy(long unit_index, long request_type)
@@ -2433,7 +2425,7 @@ void __stdcall unit_action_finalize_seat_occupancy(long unit_index, long request
 
 			object_get_region_arrays(unit->parent_index, &region_count, &permutations, NULL, &region_choices);
 			if (seat->affected_part_index < region_count)
-				hidden = ((s_seat_region_choice *)region_choices)[seat->affected_part_index].damage_state <
+				hidden = ((s_damage_region_choice *)region_choices)[seat->affected_part_index].damage_state <
 					k_seat_visible_damage_state;
 			object_hide_or_show(unit_index, hidden);
 		}
@@ -3085,7 +3077,7 @@ void __stdcall unit_action_vertical_entry_finished(long unit_index, long request
 	biped_begin_vertical_movement(unit_index, &climb_start.position);
 
 	s_unit_record *current = UNIT_RECORD_AT(unit_index);
-	s_animation_node_orientation *root_pose = (s_animation_node_orientation *)((byte *)current + current->root_node_offset);
+	s_animation_node_orientation *root_pose = (s_animation_node_orientation *)((byte *)current + current->previous_orientations_offset);
 
 	object_compute_world_transform(unit_index, &object_matrix);
 	matrix4x3_invert(&object_matrix, &object_inverse);
@@ -3347,7 +3339,7 @@ void __stdcall unit_action_restore_after_pose(long unit_index, long state_name, 
 			action_name, 0.0f, false, k_animation_set_tries_default_set_flag);
 
 		{
-			s_animation_node_orientation *root_pose = (s_animation_node_orientation *)((byte *)unit + unit->root_node_offset);
+			s_animation_node_orientation *root_pose = (s_animation_node_orientation *)((byte *)unit + unit->previous_orientations_offset);
 			transform4x3f object_matrix;
 			transform4x3f object_inverse;
 			quaternionf orientation;
@@ -3962,7 +3954,7 @@ bool __stdcall unit_action_revival_hold(long unit_index, s_unit_request *request
 			object_set_position_and_axes(unit_index, NULL, &forward, &up, NULL, false);
 		}
 
-		s_animation_node_orientation *root_pose = (s_animation_node_orientation *)((byte *)unit + unit->root_node_offset);
+		s_animation_node_orientation *root_pose = (s_animation_node_orientation *)((byte *)unit + unit->previous_orientations_offset);
 		transform4x3f frame;
 		point3f world;
 		point3f local;
@@ -4480,7 +4472,7 @@ bool __stdcall unit_action_start_positioned_pose(long unit_index, long state_nam
 			if (vector3f_normalize_get_length(&flat) > 0.0f)
 				object_set_position_and_axes(unit_index, NULL, &flat, g_real_math_up3d, NULL, false);
 
-			s_animation_node_orientation *root_pose = (s_animation_node_orientation *)((byte *)unit + unit->root_node_offset);
+			s_animation_node_orientation *root_pose = (s_animation_node_orientation *)((byte *)unit + unit->previous_orientations_offset);
 			point3f world;
 
 			// Express the old root in the target frame so the body starts in the same world pose.
@@ -4532,7 +4524,7 @@ bool __stdcall unit_action_align_to_root(long unit_index, long state_name, long 
 		unit_animation_base_change(unit_index, state_name, _string_id_current, _string_id_current,
 			action_name, 0.0f, false, k_animation_set_tries_default_set_flag);
 
-	s_animation_node_orientation *root_pose = (s_animation_node_orientation *)((byte *)unit + unit->root_node_offset);
+	s_animation_node_orientation *root_pose = (s_animation_node_orientation *)((byte *)unit + unit->previous_orientations_offset);
 
 	root_pose->translation = root_position;
 	*(quaternionf *)root_pose->quaternion = root_orientation;

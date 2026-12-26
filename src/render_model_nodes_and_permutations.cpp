@@ -363,7 +363,7 @@ void render_model_choose_permutations(long model_index, long variant_index, char
 	for (region_index = 0; region_index < definition->region_count; region_index++)
 	{
 		permutation_indices[region_index] = NONE;
-		region_choices[region_index].permutation_index = NONE;
+		region_choices[region_index].variant_permutation_index = NONE;
 		region_choices[region_index].damage_state = k_region_damage_default;
 		region_choices[region_index].state_flags = k_region_no_state_flags;
 		region_choices[region_index].effect_index = NONE;
@@ -430,7 +430,7 @@ void render_model_choose_permutations(long model_index, long variant_index, char
 				s_permutation_choice *choice = &choices[choice_index];
 
 				permutation_indices[region_index] = (char)choice->permutation_index;
-				region_choices[region_index].permutation_index = (char)choice->variant_permutation_index;
+				region_choices[region_index].variant_permutation_index = (char)choice->variant_permutation_index;
 				region_choices[region_index].state_flags = (byte)choice->state_flags;
 				region_choices[region_index].damage_state = (byte)choice->damage_state;
 			}
@@ -500,7 +500,7 @@ bool object_change_region_permutations(long object_index, long model_index, long
 			if (variant_region_index != NONE)
 			{
 				model_variant_region_get_choices(&definition->variants[variant_index].regions[variant_region_index],
-					region_choice->permutation_index, wanted_damage_state, wanted_state_flags, false,
+					region_choice->variant_permutation_index, wanted_damage_state, wanted_state_flags, false,
 					NUMBEROF(choices), &count, choices);
 			}
 
@@ -511,7 +511,7 @@ bool object_change_region_permutations(long object_index, long model_index, long
 				s_permutation_choice *choice = &choices[choice_index];
 
 				permutation_indices[region_index] = (char)choice->permutation_index;
-				region_choice->permutation_index = (char)choice->variant_permutation_index;
+				region_choice->variant_permutation_index = (char)choice->variant_permutation_index;
 				// Flag changes alone leave the damage effect running.
 				if ((char)region_choice->damage_state != choice->damage_state)
 				{

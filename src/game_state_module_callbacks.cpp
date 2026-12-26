@@ -53,7 +53,6 @@
 
 enum
 {
-	_object_looping_sound_detached_in_cutscene_bit = 6,
 	k_no_sound_rate_limit = 0xff,
 	k_decal_vertex_page_count = 0x500,
 	k_decal_vertex_page_shift = 6,

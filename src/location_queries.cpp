@@ -9,6 +9,7 @@
 #include "object_queries.h"
 #include "location_zones.h"
 #include "location_queries.h"
+#include "scenario_named_objects.h"
 #include "layout_checks.h"
 #include "bit_vector.h"
 #include "looping_sounds.h"

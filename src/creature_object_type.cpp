@@ -247,9 +247,9 @@ void creature_update_facing(long object_index)
 {
 	s_creature_datum *object = CREATURE_GET(object_index);
 	s_creature_definition *definition = (s_creature_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
-	if ((bool)((definition->physics_flags >> k_creature_physics_flying_bit) & 1))
+	if ((bool)((definition->physics.flags >> k_creature_physics_flying_bit) & 1))
 	{
-		character_physics_steer_flight(object_index, definition->settings, &object->request.forward,
+		character_physics_steer_flight(object_index, &definition->physics.flying_physics, &object->request.forward,
 			&object->request.throttle, k_creature_flight_turn_threshold, &object->turn);
 	}
 	else
@@ -303,7 +303,7 @@ void creature_update_facing(long object_index)
 		vector3f *object_forward = &object->forward;
 		{
 			point3f position = object->position;
-			object_dispatch_moved(object_index, (long)&position, (long)&new_forward, (long)&up);
+			object_dispatch_adjust_move(object_index, (long)&position, (long)&new_forward, (long)&up);
 		}
 		if (dot3f(object_up, &up) < k_creature_facing_dot_threshold ||
 			dot3f(object_forward, &new_forward) < k_creature_facing_dot_threshold)
@@ -330,7 +330,7 @@ void creature_apply_impulse(long object_index, vector3f const *impulse)
 	velocity.j = impulse->j + velocity_before_impulse.j;
 	velocity.k = impulse->k + velocity_before_impulse.k;
 	if (TEST_FIELD_BIT(object->body_depleted) ||
-		(bool)((definition->physics_flags >> _creature_physics_follows_surfaces_bit) & 1) ||
+		(bool)((definition->physics.flags >> _creature_physics_follows_surfaces_bit) & 1) ||
 		object->mode == _biped_physics_flying)
 	{
 		vector3f axis;
@@ -571,7 +571,7 @@ bool creature_animation_update(long object_index, s_creature_animation_request *
 		long playing_set = animation->current_set;
 		animation->update(object_play_animation_event, object_index,
 			(unsigned long)(long)orientation_owner->orientations_size >> k_orientation_size_shift,
-			(s_blend_orientation *)((byte *)orientation_owner + orientation_owner->root_node_offset),
+			(s_blend_orientation *)((byte *)orientation_owner + orientation_owner->previous_orientations_offset),
 			(s_blend_orientation *)((byte *)orientation_owner + orientation_owner->orientations_offset));
 		if ((animation->channels[_animation_channel_base].flags & k_channel_plays_flag) &&
 			!(animation->channels[_animation_channel_base].status_flags & k_channel_stands_still_mask)
@@ -637,7 +637,7 @@ bool __stdcall creature_create(long object_index, void const *placement, bool *f
 	physics->settled_carrier_index = NONE;
 	physics->object_index = object_index;
 	physics->mode = _biped_physics_none;
-	if ((bool)((definition->physics_flags >> k_creature_physics_flying_bit) & 1))
+	if ((bool)((definition->physics.flags >> k_creature_physics_flying_bit) & 1))
 		character_physics_set_mode(physics, _biped_physics_flying);
 	else
 	{
@@ -720,7 +720,7 @@ void __stdcall creature_late_update(long object_index)
 			// Only walkers pass a supporting component to the contact solver.
 			s_biped_physics_input input;
 			s_biped_physics_result result;
-			byte *physics_definition = (byte *)&definition->physics_flags;
+			byte *physics_definition = (byte *)&definition->physics.flags;
 			byte *physics = creature->physics;
 			character_physics_initialize_contact_input((s_character_physics_contact_input *)&input,
 				(s_character_motion_header *)physics, (long)physics_definition, creature->havok_component_index,
@@ -989,7 +989,7 @@ bool __stdcall creature_update(long object_index)
 		byte *physics = creature->physics;
 		s_creature_flags object_flags = creature->flags;
 		word state_flags = creature->rigid_body_flags;
-		byte *physics_definition = (byte *)&definition->physics_flags;
+		byte *physics_definition = (byte *)&definition->physics.flags;
 		character_physics_initialize_movement_input(&move_input, physics, animation, 1.0f,
 			creature->havok_component_index, object_index, physics_definition, _havok_collision_layer_creature,
 			(bool)((state_flags >> (long)_unit_physics_active_bit) & 1), false, true, false,

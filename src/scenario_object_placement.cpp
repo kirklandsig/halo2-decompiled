@@ -34,8 +34,6 @@
 // Only source 0 includes the origin BSP when comparing placement identifiers.
 enum
 {
-	_placement_source_with_origin_bsp = 0,
-	_placement_source_without_bsp_in_key = 1,
 	k_scenario_placement_source_mask =
 		(1 << _placement_source_with_origin_bsp) | (1 << _placement_source_without_bsp_in_key)
 };

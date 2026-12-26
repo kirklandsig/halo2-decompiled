@@ -34,7 +34,7 @@ struct s_session_listing_properties
 	union
 	{
 		s_property_input properties;
-		s_long7 received_properties;
+		s_online_match_property_values received_properties;
 	};
 };
 

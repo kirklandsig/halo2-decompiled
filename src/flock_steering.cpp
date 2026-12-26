@@ -72,7 +72,7 @@ void flock_member_update_steering(long flock_index, long member_object_index)
 	object_get_world_position(member_object_index, &member_position);
 	vector3f movement = *g_real_math_zero_vector3d;
 	bool is_ground_creature = !TEST_FIELD_BIT((((s_creature_definition const *)
-		g_tag_instances[creature->tag_index & 0xffff].bytes)->physics_flags >> k_creature_physics_flying_bit) & 1);
+		g_tag_instances[creature->tag_index & 0xffff].bytes)->physics.flags >> k_creature_physics_flying_bit) & 1);
 	real half_neighbor_radius = definition->neighbor_radius * 0.5f;
 	point3f neighbor_position_sum = *g_real_math_origin3d;
 	short neighbor_count = 0;

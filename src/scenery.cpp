@@ -395,21 +395,6 @@ bool __stdcall scenery_advance_animation(long scenery_index)
 	return result;
 }
 
-// The buffer that object_model_bind_transforms fills from the current pose.
-struct s_physics_node_matrices
-{
-	long object_index;
-	long havok_component_index;
-	transform4x3f root_matrix;
-	long model_index;
-	long physics_model_index;
-	s_model_tag_view *model;
-	byte *physics_model_data;
-	byte *region_permutations;
-	transform4x3f *bone_transforms;
-};
-CHECK_SIZE(s_physics_node_matrices, 0x54);
-
 struct s_scenery_collision_permutation
 {
 	byte unknown00[0xc];

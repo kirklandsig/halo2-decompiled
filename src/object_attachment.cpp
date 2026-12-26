@@ -45,6 +45,7 @@
 #include "object_dispatch_sse.h"
 #include "object_velocity_change.h"
 #include "object_cluster_walk.h"
+#include "scenario_named_objects.h"
 #include "unit_view_scaling.h"
 #include "object_dispatch.h"
 #include "cluster_reference_lists.h"
@@ -90,7 +91,6 @@ enum
 	_object_outside_structure_bit = 18,
 	k_object_outside_structure_flag = 1 << _object_outside_structure_bit,
 	k_object_variant_child_flag = 1 << _object_variant_child_bit,
-	_object_physics_active_bit = 6,
 	k_motion_pending_collision_damage = 8,
 	k_component_normalize_axes = 0x10000,
 	k_object_deletion_callback_count = 8,
@@ -101,15 +101,6 @@ enum
 #define k_cleanup_range_scale 1.2f
 #define k_default_cleanup_range_squared 1600.0f
 #define k_cluster_move_threshold 0.1f
-
-struct s_object_name_entry
-{
-	byte name[0x20];
-	short type;
-	short placement_index;
-};
-CHECK_SIZE(s_object_name_entry, 0x24);
-CHECK_OFFSET(s_object_name_entry, placement_index, 0x22);
 
 struct s_attachment_object_view
 {
@@ -156,7 +147,7 @@ struct s_attachment_object_view
 	byte unknown0c2[0xd4 - 0xc2];
 	long replication_entity_index;
 	byte unknown0d8[0x10e - 0xd8];
-	short root_node_offset;
+	short previous_orientations_offset;
 	short orientations_size;
 	short orientations_offset;
 	short node_matrices_size;
@@ -360,7 +351,7 @@ void object_blend_node_orientations(long object_index, real seconds)
 	{
 		animation_state_begin_pose_blend((s_animation_state *)((byte *)object + object->animation_state_offset), seconds,
 			object->orientations_size / sizeof(s_animation_node_orientation),
-			(s_blend_orientation *)((byte *)object + object->root_node_offset),
+			(s_blend_orientation *)((byte *)object + object->previous_orientations_offset),
 			(s_blend_orientation *)((byte *)object + object->orientations_offset));
 		object_wake_with_parents(object_index);
 	}
@@ -382,7 +373,7 @@ void object_change_scale(long object_index, real scale, real seconds)
 			real ratio;
 
 			object_blend_node_orientations(object_index, seconds);
-			node = (s_animation_node_orientation *)((byte *)object + object->root_node_offset);
+			node = (s_animation_node_orientation *)((byte *)object + object->previous_orientations_offset);
 			ratio = old_scale / scale;
 			node->scale *= ratio;
 			node->translation.x *= ratio;
@@ -1307,7 +1298,8 @@ long __stdcall object_create_by_scenario_name(short name_index, bool force)
 	else if (existing != NONE)
 		return result;
 	s_loaded_scenario *scenario = g_scenario;
-	s_object_name_entry *name = (s_object_name_entry *)(scenario->object_names + name_index * (long)sizeof(s_object_name_entry));
+	s_scenario_object_name *name = (s_scenario_object_name *)(scenario->object_names +
+		name_index * (long)sizeof(s_scenario_object_name));
 	short placement_index = name->placement_index;
 	if (placement_index != NONE)
 	{

@@ -130,7 +130,7 @@ void c_session_listing::fill_properties(s_session_listing_properties *out)
 
 	memset(out, 0, sizeof(s_session_listing_properties));
 	out->public_filled_count = out->public_open_count = out->private_filled_count = out->private_open_count = 0;
-	out->properties.hopper_identifier = NONE;
+	out->properties.hopper_index = NONE;
 	out->properties.average_level = NONE;
 	long open_slots = MAXIMUM_PLAYERS_PER_SESSION;
 	if (SESSION_STATE_IS_LIVE(party->state))
@@ -1294,7 +1294,7 @@ void c_match_listing::fill_properties(s_session_listing_properties *out)
 	out->private_filled_count = description.private_player_count;
 	out->public_filled_count = description.public_player_count;
 	// Listings and searches use the hopper's slot index. Leaderboards use hopper->identifier.
-	out->properties.hopper_identifier = description.matchmaking_list_index;
+	out->properties.hopper_index = description.matchmaking_list_index;
 	out->properties.party_size_mask = description.signed_party_size_mask;
 	out->properties.available_slot_count = description.available_slot_count;
 	out->properties.average_level = description.average_level;

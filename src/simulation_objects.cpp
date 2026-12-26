@@ -86,9 +86,7 @@ enum
 	k_smooth_orientation = 2,
 	_unit_hit_lethal_region_bit = 27,
 	_unit_smooth_acceleration_bit = 28,
-	k_unit_smooth_acceleration = 1 << _unit_smooth_acceleration_bit,
-	k_placement_keep_inactive = 2,
-	k_placement_skip_adjustment = 0x10
+	k_unit_smooth_acceleration = 1 << _unit_smooth_acceleration_bit
 };
 
 #define k_position_snap_distance 0.05000000074505806f
@@ -743,7 +741,7 @@ bool simulation_object_fill_placement(void *placement, s_entity_info *info, long
 	if (info->placement_index == NONE)
 	{
 		object_placement_set_defaults(placement, info->definition_index, NONE, 0);
-		creation->flags |= k_placement_keep_inactive | k_placement_skip_adjustment;
+		creation->flags |= k_placement_prevent_inactive_deletion | k_placement_skip_adjustment;
 		creation->emblem_settings = info->emblem_settings;
 		if (*flags & k_object_position_flag)
 		{

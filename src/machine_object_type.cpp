@@ -225,20 +225,6 @@ struct s_machine_structure_bsp_view
 	s_machine_portal_references *portal_references;
 };
 
-/* The model gives each rigid body a node. Bodies with no node follow the root transform. */
-struct s_physics_node_matrices
-{
-	byte unknown00[8];
-	transform4x3f root_matrix;
-	byte unknown3c[0x48 - 0x3c];
-	byte *physics_model_data;
-	byte unknown4c[4];
-	transform4x3f *bone_transforms;
-};
-
-CHECK_OFFSET(s_physics_node_matrices, physics_model_data, 0x48);
-CHECK_SIZE(s_physics_node_matrices, 0x54);
-
 #define MACHINE_GET(index) ((s_machine *)OBJECT_DATUM_AT(index))
 #define OBJECT_HEADER_GET(index) (&((s_object_header_datum *)g_object_headers->data)[(index) & k_datum_index_mask])
 #define MACHINE_DEFINITION_GET(index) ((s_machine_definition *)g_tag_instances[(index) & k_datum_index_mask].bytes)

@@ -78,13 +78,13 @@ struct s_obstacle_definition_flags
 	word : 12;
 };
 
-/* Bit 1 marks a destructible object. The path settings give the priority limits for ignoring,
-   smashing or jumping over it. */
+/* Short view of s_object_ai_properties. The path search tests the destructible bit in a word.
+   Using the full record here changes the generated code. */
 struct s_obstacle_ai_properties
 {
 	word flags;
 	byte field_2[0xc - 2];
-	short priority;
+	short obstacle_priority;
 };
 
 /* An obstacle sphere in a collision model. Bits of flags: 0 counts even for a machine whose other spheres
@@ -482,7 +482,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
                 if ((motion->flags & 2) && object->body_vitality <= 0.0f)
                     enabled = false;
                 else
-                    priority = motion->priority;
+                    priority = motion->obstacle_priority;
             }
             if (priority == 0)
             {

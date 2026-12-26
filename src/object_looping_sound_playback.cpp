@@ -34,7 +34,6 @@
 
 enum
 {
-	_object_looping_sound_detached_in_cutscene_bit = 6,
 	k_looping_sound_stop_requested_flag = 1 << _object_looping_sound_stop_requested_bit,
 	k_looping_sound_detached_in_cutscene_flag = 1 << _object_looping_sound_detached_in_cutscene_bit,
 	// The range test clears only the high byte's audibility bit.

@@ -43,11 +43,11 @@ bool object_interpolated_value_get(long object_index, long name, real *value, lo
 	return result;
 }
 
-// Starting a blend sets the bit in a byte. Clearing all blends writes the containing word.
+// Start a blend through the high byte of rigid_body_flags. s_scripted_object clears the same bit through the word.
 struct s_interpolating_object_view
 {
 	byte unknown000[0xc1];
-	byte : 1;
+	byte : _object_has_interpolated_values_bit - 8;
 	byte has_interpolated_values : 1;
 	byte : 6;
 };
@@ -111,7 +111,7 @@ void object_interpolated_value_start(long object_index, long name, real target, 
 		}
 
 		s_interpolating_object_view *object = ((s_interpolating_object_header *)g_object_headers->data)[
-			object_index & 0xffff].object;
+			object_index & k_object_pool_index_mask].object;
 
 		INTERPOLATED_VALUES->object_indices[index] = object_index;
 		INTERPOLATED_VALUES->entries[index].name = name;

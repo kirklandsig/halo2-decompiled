@@ -17,6 +17,7 @@
 #include "quaternion_and_segment_math.h"
 #include "ui_drawing_and_resources.h"
 #include "record_pool.h"
+#include "data_array.h"
 #include "list_widget_navigation.h"
 #include "player_slot_online_status.h"
 #include "unicode_characters.h"
@@ -119,7 +120,7 @@ void c_gamertag_select_list::handle_item(s_controller_reference **controller, lo
 {
 	if (*item_index != NONE)
 	{
-		s_gamertag_datum *datum = &((s_gamertag_datum *)data->data)[*item_index & 0xffff];
+		s_gamertag_datum *datum = &((s_gamertag_datum *)data->data)[*item_index & k_record_pool_index_mask];
 
 		if (datum->type == _gamertag_entry_new_account)
 		{
@@ -213,7 +214,7 @@ void c_gamertag_select_list::initialize()
 	{
 		unicode_string_copy(gamertags[0], play_offline, k_gamertag_text_length);
 		datum_index = record_pool_allocate(data);
-		datum = &((s_gamertag_datum *)data->data)[datum_index & 0xffff];
+		datum = &((s_gamertag_datum *)data->data)[datum_index & k_record_pool_index_mask];
 		datum->type = _gamertag_entry_play_offline;
 		memset(&datum->user, 0, sizeof(datum->user));
 		add_child(&items[0]);
@@ -246,7 +247,7 @@ void c_gamertag_select_list::initialize()
 		if (guest_number)
 		{
 			datum_index = record_pool_allocate(data);
-			datum = &((s_gamertag_datum *)data->data)[datum_index & 0xffff];
+			datum = &((s_gamertag_datum *)data->data)[datum_index & k_record_pool_index_mask];
 			memcpy(&datum->user, user, sizeof(datum->user));
 			XONLINE_USER *guest = &datum->user;
 			if (guest_number <= k_guests_per_account)
@@ -259,7 +260,7 @@ void c_gamertag_select_list::initialize()
 		else
 		{
 			datum_index = record_pool_allocate(data);
-			datum = &((s_gamertag_datum *)data->data)[datum_index & 0xffff];
+			datum = &((s_gamertag_datum *)data->data)[datum_index & k_record_pool_index_mask];
 			datum->user = *user;
 			unicode_string_snprintf(gamertags[row_count], k_gamertag_text_length, L"%hs", gamertag);
 		}
@@ -273,7 +274,7 @@ void c_gamertag_select_list::initialize()
 	// The list offers account creation even when no accounts are stored.
 	unicode_string_copy(gamertags[row_count], create_account, k_gamertag_text_length);
 	datum_index = record_pool_allocate(data);
-	datum = &((s_gamertag_datum *)data->data)[datum_index & 0xffff];
+	datum = &((s_gamertag_datum *)data->data)[datum_index & k_record_pool_index_mask];
 	memset(&datum->user, 0, sizeof(datum->user));
 	datum->type = _gamertag_entry_new_account;
 	if ((unsigned long)row_count < k_visible_gamertag_count)

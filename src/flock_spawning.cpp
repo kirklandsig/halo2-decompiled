@@ -127,7 +127,7 @@ long __stdcall flock_spawn_member(long flock_datum_index)
 			s_flock_spawn_point *spawn_point = &flock_definition->sources[chosen_point_index];
 			long tag_absolute_index = flock_definition->creature.tag_index & k_datum_index_mask;
 			s_creature_definition *creature_definition = (s_creature_definition *)g_tag_instances[tag_absolute_index].bytes;
-			dword creature_physics_flags = creature_definition->physics_flags;
+			dword creature_physics_flags = creature_definition->physics.flags;
 			bool is_ground_creature = !((creature_physics_flags >> k_creature_physics_flying_bit) & 1);
 			object_placement_set_defaults(&placement, flock_definition->creature.tag_index, NONE, NULL);
 			placement.controller_type = s_flock_object::_creature_controller_flock;

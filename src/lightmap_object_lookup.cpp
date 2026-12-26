@@ -4,8 +4,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "lightmap_object_lookup.h"
-
-enum { _placement_source_with_origin_bsp = 0 };
+#include "placement_identifier.h"
 
 // Returns the first matching index in the lightmap's objects and object_runs arrays, or NONE.
 // The placement identifier and render model checksum must both match.

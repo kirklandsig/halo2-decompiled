@@ -35,8 +35,7 @@
 enum
 {
 	k_recent_players_list_length = 100,
-	k_no_screen_open_flags = 0,
-	k_datum_index_mask = 0xffff
+	k_no_screen_open_flags = 0
 };
 
 // @retail 0x2b2d9a
@@ -215,7 +214,7 @@ c_y_menu_recent_players_list::c_y_menu_recent_players_list(word user_flags) :
 	for (player_index = 0; player_index < k_recent_players_list_length &&
 		player_configuration_cache_next_recent_player(&player, &iterator); player_index++)
 	{
-		((s_recent_player_datum *)data->data)[record_pool_allocate(data) & k_datum_index_mask].player = player;
+		((s_recent_player_datum *)data->data)[record_pool_allocate(data) & k_record_pool_index_mask].player = player;
 	}
 	delegate_register(&item_handlers, &handler);
 }
@@ -239,7 +238,7 @@ void c_y_menu_recent_players_list::handle_item(s_controller_reference **controll
 {
 	if (*datum_index != NONE)
 	{
-		s_recent_player_datum *datum = &((s_recent_player_datum *)data->data)[*datum_index & k_datum_index_mask];
+		s_recent_player_datum *datum = &((s_recent_player_datum *)data->data)[*datum_index & k_record_pool_index_mask];
 		byte empty_prefix[offsetof(s_recent_player_datum, player.xuid_flags)] = { 0 };
 
 		if (memcmp(datum, empty_prefix, sizeof(empty_prefix)) != 0)

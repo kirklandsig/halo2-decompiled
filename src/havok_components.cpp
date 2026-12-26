@@ -3021,7 +3021,7 @@ void havok_component_build_creature_body(s_havok_component *component)
 {
 	s_creature_datum *object = (s_creature_datum *)((s_havok_setup_object_header *)g_object_headers->data)[component->object_index & 0xffff].instance;
 	havok_component_add_character_body(component,
-		&((s_creature_definition *)g_tag_instances[object->definition_index & 0xffff].bytes)->physics_flags,
+		&((s_creature_definition *)g_tag_instances[object->definition_index & 0xffff].bytes)->physics.flags,
 		object->physics, _havok_collision_layer_creature, _havok_collision_layer_creature, false,
 		object->physics[0] == _character_physics_fallen);
 }

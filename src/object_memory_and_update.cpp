@@ -3,6 +3,7 @@
    collection that keeps room for new ones, their update before and after physics, and small functions that
    read or set an object's flags, name, owner and attachments. */
 #include "object_kinds.h"
+#include "scenario_named_objects.h"
 #include "object_masks_storage.h"
 #include "unit_record.h"
 
@@ -505,13 +506,6 @@ void object_sibling_list_unlink(long *list, long object_index)
 	}
 }
 
-struct s_scenario_name_count_view
-{
-	byte unknown00[0x48];
-	long object_name_count;
-};
-CHECK_OFFSET(s_scenario_name_count_view, object_name_count, 0x48);
-
 // Takes the scenario object name away from an object.
 // @retail 0xbf090
 void object_release_scenario_name(long object_index)
@@ -519,7 +513,7 @@ void object_release_scenario_name(long object_index)
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	if (object->name_index != NONE)
 	{
-		s_scenario_name_count_view *scenario = (s_scenario_name_count_view *)g_scenario;
+		s_scenario_name_table *scenario = (s_scenario_name_table *)g_scenario;
 		object->name_index = NONE;
 		for (short i = 0; i < scenario->object_name_count; i++)
 		{
@@ -603,13 +597,13 @@ long object_find_by_identifier(long const *identifier_words)
 	return result;
 }
 
-// The loop allocator needs the address of a void pointer so it can move the object.
+// The allocator needs the object pointer in s_object_header_datum as a void * so it can move the object.
 struct s_object_allocation_header
 {
-	short salt;
+	short identifier;
 	byte flags;
 	byte type;
-	short cluster;
+	short cluster_index;
 	short size;
 	void *object;
 };

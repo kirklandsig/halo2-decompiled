@@ -1,6 +1,5 @@
 /* Matchmaking compares the party's playlist, level range and size against the games listed by hosts.
-   Both hopper_identifier fields hold the playlist's slot index. A search result carries seven
-   properties from the listing. */
+   A search result carries seven properties from the listing. */
 
 #ifndef ONLINE_ATTRIBUTES_H
 #define ONLINE_ATTRIBUTES_H
@@ -60,7 +59,7 @@ CHECK_SIZE(s_online_search_parameter, 0x10);
    highest levels and specify party size. Sizes 1 to 7 each have a flag and larger parties share one. */
 struct s_range_input
 {
-	long hopper_identifier;
+	long hopper_index;
 	long average_level;
 	bool has_minimum_level;
 	long minimum_level;
@@ -79,12 +78,13 @@ struct s_online_session_attribute
 };
 CHECK_SIZE(s_online_session_attribute, 0x10);
 
-/* A listing without a playlist sets hopper_identifier and the three levels to NONE.
+/* Named view of s_online_match_property_values. A listing without a playlist sets hopper_index
+   and the three levels to NONE.
    Bit n of party_size_mask admits a party of n + 1. The service also gets eight separate flags,
    one per bit through bit 6 and one for any higher bit. */
 struct s_property_input
 {
-	long hopper_identifier;
+	long hopper_index;
 	long average_level;
 	long available_slot_count;
 	long adjusted_minimum_level; /* Lowest player level raised to the playlist minimum for the highest player. */
@@ -94,10 +94,12 @@ struct s_property_input
 };
 
 /* The search keeps the low 32 bits of each 64-bit value as a long, in s_property_input order. */
-struct s_long7
+struct s_online_match_property_values
 {
 	long values[k_online_match_property_count];
 };
+CHECK_SIZE(s_online_match_property_values, sizeof(s_property_input));
+CHECK_OFFSET(s_property_input, party_size_mask, 0x18);
 
 /* Each property returned by the service is a 64-bit integer. */
 extern _XONLINE_ATTRIBUTE_SPEC const g_online_match_attribute_spec_table[k_online_match_property_count];

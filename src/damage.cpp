@@ -5,6 +5,7 @@
 
 #include "collision_flags.h"
 #include "object_kinds.h"
+#include "object_region_choices.h"
 #include "unit_request_dispatch.h"
 #include "base_definitions.h"
 #include "model_tag.h"
@@ -149,19 +150,6 @@ enum
 	_blast_ray_down,
 	k_blast_ray_count
 };
-
-// The last array from object_get_region_arrays is s_region_permutation_choice, the displayed choices. Damage reads both
-// state bytes as char.
-struct s_damage_region_choice
-{
-	char permutation_index;
-	char damage_state;
-	char state_flags;
-	byte unknown03;
-	long effect_index;
-};
-CHECK_SIZE(s_damage_region_choice, 8);
-CHECK_OFFSET(s_damage_region_choice, effect_index, 4);
 
 struct s_damage_vehicle
 {
@@ -4315,9 +4303,8 @@ long __stdcall object_new_from_placement(void *creation);
 void __stdcall havok_object_rebuild_component(long object_index, dword flags);
 extern s_record_pool *g_havok_components;
 
-/* The settings for a new object, which object_placement_set_defaults fills in and object_new_from_placement
-   reads. region_mask has the model regions to leave out; break_mask and loosen_mask are the constraints
-   that are broken and loosened from the start. */
+/* View of s_object_placement_data for a detached piece. The constraint masks are unsigned here
+   and the cluster and BSP are copied together. */
 struct s_damage_object_creation
 {
 	byte unknown00[0x1c];
@@ -4327,9 +4314,9 @@ struct s_damage_object_creation
 	vector3f linear_velocity;
 	vector3f angular_velocity;
 	byte unknown58[0xac - 0x58];
-	dword region_mask;
-	word break_mask;
-	word loosen_mask;
+	dword permutation_mask;
+	word broken_constraint_mask;
+	word loosened_constraint_mask;
 	byte unknownb4[4];
 	bool has_location;
 	byte unknownb9[3];
@@ -4337,9 +4324,9 @@ struct s_damage_object_creation
 	long cluster_and_bsp_indices;
 };
 CHECK_SIZE(s_damage_object_creation, 0xc4);
-CHECK_OFFSET(s_damage_object_creation, region_mask, 0xac);
-CHECK_OFFSET(s_damage_object_creation, break_mask, 0xb0);
-CHECK_OFFSET(s_damage_object_creation, loosen_mask, 0xb2);
+CHECK_OFFSET(s_damage_object_creation, permutation_mask, 0xac);
+CHECK_OFFSET(s_damage_object_creation, broken_constraint_mask, 0xb0);
+CHECK_OFFSET(s_damage_object_creation, loosened_constraint_mask, 0xb2);
 CHECK_OFFSET(s_damage_object_creation, has_location, 0xb8);
 
 /* Record broken and loosened constraints before rebuilding physics.
@@ -4396,7 +4383,7 @@ void __stdcall damage_apply_constraint_changes(long object_index, short break_ma
 						s_damage_region_choice *region = &((s_damage_region_choice *)region_records)[i];
 
 						region_states[i] = NONE;
-						region->permutation_index = NONE;
+						region->variant_permutation_index = NONE;
 						region->damage_state = 0;
 						region->state_flags = 0;
 						region->effect_index = NONE;
@@ -4435,9 +4422,9 @@ void __stdcall damage_apply_constraint_changes(long object_index, short break_ma
 					creation.up = ((s_object_common_datum *)object)->up;
 					creation.forward = ((s_object_common_datum *)object)->forward;
 					object_root_read_velocities(object_index, &creation.linear_velocity, &creation.angular_velocity);
-					creation.region_mask = ~piece_regions;
-					creation.break_mask = object->broken_constraint_mask;
-					creation.loosen_mask = object->loosened_constraint_mask;
+					creation.permutation_mask = ~piece_regions;
+					creation.broken_constraint_mask = object->broken_constraint_mask;
+					creation.loosened_constraint_mask = object->loosened_constraint_mask;
 
 					long piece_index = object_new_from_placement(&creation);
 

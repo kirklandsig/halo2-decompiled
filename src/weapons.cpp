@@ -3038,7 +3038,7 @@ struct s_weapon_type_definition_view
 	bool (__stdcall *create)(long, void *, bool *);
 	long (__stdcall *place)(long, s_scenario_weapon_view *);
 	void *before_update[(offsetof(s_object_type_definition, update) -
-		offsetof(s_object_type_definition, unknown34)) / sizeof(void *)];
+		offsetof(s_object_type_definition, callback_34)) / sizeof(void *)];
 	bool (__stdcall *update)(long);
 	void *before_export[(offsetof(s_object_type_definition, query_function_value) -
 		offsetof(s_object_type_definition, late_update)) / sizeof(void *)];

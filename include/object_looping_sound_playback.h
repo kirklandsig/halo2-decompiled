@@ -35,7 +35,8 @@ enum e_object_looping_sound_bit
 	_object_looping_sound_fast_fade_bit,
 	_object_looping_sound_alternate_bit,	/* the alternate version of its tracks */
 	_object_looping_sound_active_for_tag_bit,	/* the one that scripts mean when they name the tag */
-	_object_looping_sound_no_details_bit = 7,
+	_object_looping_sound_detached_in_cutscene_bit,
+	_object_looping_sound_no_details_bit,
 	_object_looping_sound_was_audible_bit,
 	_object_looping_sound_wanted_bit,	/* requested by the current ambient sound update */
 	k_object_looping_sound_stop_flags = (1 << _object_looping_sound_stop_requested_bit) |

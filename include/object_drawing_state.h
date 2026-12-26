@@ -16,6 +16,7 @@ enum
 	k_render_view_limit = 4,
 	k_model_region_limit = 16,
 	k_view_stamp_frame_bits = 30,
+	k_view_stamp_frame_mask = (1 << k_view_stamp_frame_bits) - 1,
 	k_view_stamp_view_bits = 2,
 	k_scripted_lighting_flag_byte = offsetof(s_object_common_datum, object_flags) +
 		(_object_uses_scripted_lighting_bit >> 3),

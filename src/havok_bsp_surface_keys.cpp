@@ -505,18 +505,6 @@ void havok_bsp_filter_surface_keys(s_surface_key_array *array, void *owner)
 	}
 }
 
-/* A view of the result of object_model_bind_transforms. The model pointer is at model_references + 8.
-   The full view in object_model_transforms.cpp also names the object and tag indices. */
-struct s_physics_node_matrices
-{
-	byte unknown00[8];
-	transform4x3f root_matrix;
-	byte model_references[0x48 - 0x3c];
-	short *physics_model_data;
-	byte unknown4c[4];
-	transform4x3f *bone_transforms;
-};
-
 PRIVATE inline bool surface_object_has_physics(long object_index)
 {
 	s_physics_node_matrices info;
@@ -546,8 +534,8 @@ long havok_scenery_next_collision_permutation(long object_index, long position)
 	{
 		s_physics_node_matrices transforms;
 		object_model_bind_transforms(&transforms, object_index);
-		s_model_tag_view *model = *(s_model_tag_view **)&transforms.model_references[8];
-		byte *physics_model = (byte *)transforms.physics_model_data;
+		s_model_tag_view *model = transforms.model;
+		byte *physics_model = transforms.physics_model_data;
 		for (; result == NONE && region_index < model->region_count; ++region_index)
 		{
 			s_model_region_mapping *region = &model->region_mappings[region_index];

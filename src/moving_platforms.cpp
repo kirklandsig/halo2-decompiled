@@ -289,7 +289,8 @@ void platform_update_motion(long object_index, long entry_index)
 		}
 	}
 
-	// The slot starts out with its previous sample, since some ticks skip the update.
+	// The slot starts out with its previous sample, since some ticks skip the update. As in the original,
+	// a reused slot can supply the previous carrier's sample.
 	bool valid;
 	if (body_index != NONE)
 	{
