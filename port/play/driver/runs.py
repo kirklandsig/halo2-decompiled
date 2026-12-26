@@ -32,7 +32,7 @@ class Runs:
             s.pop("rush")
             s.pop("rush_for", None)
             return False
-        shield, needed = (s.get("vitality") or (0, 0, 0, 0))[3], \
+        shield, needed = self.shield_now(), \
                 0.0 if goal in levels.NO_BACK else 0.95 if s.get("retreat") else 0.6
         if not there or tick - s.get("rushed", -10000) < RUN_AGAIN or shield < needed:
             return False
@@ -51,7 +51,7 @@ class Runs:
             return goal in levels.RUSH and runs
         reach, height = levels.RUSH[goal], local(pos, volume)[2]
         below, above = (5.0, 6.0) if reach >= 60.0 else (1.5, 1.5)
-        return flat(pos, centre(volume)) < reach + (3.0 if runs else 0.0) and -below <= height <= volume[4][2] + above
+        return flat(pos, centre(volume)) < reach + (3.0 if runs else 0.0) and -below <= height <= volume.extent[2] + above
 
     def off_slope_platform(self, seconds, tick, pos, goal):
         """Off the third level's platform on the slope (PLATFORM), before it goes up again with the unit on it."""
@@ -73,7 +73,7 @@ class Runs:
         """Past those whom nothing from the front harms (ARMOURED), once none of them stands in the way."""
         s = self.s
         if goal not in levels.ARMOURED or "origin" not in s or s.get("take") or tick - s.get("rushed", -10000) < 60 or \
-                (s.get("vitality") or (0, 0, 0, 0))[3] < 0.7:
+                self.shield_now() < 0.7:
             return False
         hard = [a.place for a in self.foes(pos, 9.0) if a.squad in levels.ARMOURED[goal]]
         left = [w for w in levels.WAYS.get(goal, ()) if w[0] > self.frame(pos)[0] + 1.0]
@@ -95,7 +95,7 @@ class Runs:
         s = self.s
         if goal not in levels.TURNED_BACK or s.get("turned_back", {}).get(goal, 0) < 3 or \
                 tick - s.get("rushed", -10000) < RUN_AGAIN or \
-                (s.get("vitality") or (0, 0, 0, 0))[3] < 0.6:
+                self.shield_now() < 0.6:
             return False
         s["turned_back"][goal] = 1
         self.run_for(seconds, tick, pos, "turned back three times before volume %d" % goal, RUN_FOR)

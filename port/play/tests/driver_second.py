@@ -448,7 +448,7 @@ def second_stays_behind():
 def second_goes_into_the_volume():
     """It goes into it beside the first one, not up to its back."""
     sent, stick, at = [], STILL, ORIGIN
-    volume = AHEAD, (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), LOW, SIZE
+    volume = geometry.level_box(LOW, SIZE)
     two = other_player.OtherPlayer(sent.extend, lambda text: None, 2)
     for t in range(0, 900, 4):
         del sent[:]

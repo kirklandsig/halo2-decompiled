@@ -4,7 +4,9 @@ import struct
 
 from driver import levels, watches
 from driver.enemies import Actor
+from driver.geometry import level_box
 from driver.levels import level3, level4
+from driver.watches import Vitality
 from tests.common import AHEAD, ORIGIN, box_reads, check, fighter, framed, in_world, load_drive
 
 
@@ -16,9 +18,9 @@ def retreat_along_the_trail():
     out = []
     d = drive.Driver(out.extend, lambda: "", lambda t: None, [], drive.parse_opts([]))
     for x in range(0, 11):
-        d.s["vitality"] = (1.0, 1.0, 1.0, 1.0)
+        d.s["vitality"] = Vitality(1.0, 1.0, 1.0, 1.0)
         assert not d.shield(1.0, x * 10, (float(x), 0.0, 0.0), (1.0, 0.0, 0.0))
-    d.s["vitality"] = (1.0, 1.0, 1.0, 0.3)
+    d.s["vitality"] = Vitality(1.0, 1.0, 1.0, 0.3)
     assert d.shield(2.0, 120, (10.5, 0.0, 0.0), (1.0, 0.0, 0.0))
     trail = d.s["trail"]
     assert trail[d.s["retreat_i"]][0] == 6.0 and [p[0] for p in d.s["retreat_path"]] == [9.0, 8.0, 7.0, 6.0]
@@ -31,18 +33,18 @@ def retreat_along_the_trail():
     # (what it lost on the way there counts for nothing)
     for tick, body, shield, there in ((300, 0.7, 0.1, 6.0), (304, 0.7, 0.0, 6.0), (308, 0.6, 0.0, 5.0)):
         d.s.pop("pending", None)
-        d.s["vitality"] = (1.0, 1.0, body, shield)
+        d.s["vitality"] = Vitality(1.0, 1.0, body, shield)
         assert d.shield(tick / 100.0, tick, (6.0, 0.0, 0.0), (1.0, 0.0, 0.0))
         assert trail[d.s["retreat_i"]][0] == there, (tick, d.s["retreat_i"])
     assert trail[d.s["retreat_i"]][0] == 5.0 and [p[0] for p in d.s["retreat_path"]] == [5.0], d.s["retreat_path"]
     # and once more when the shield that came back there falls again
     for tick, shield, to in ((330, 0.6, 5.0), (340, 0.4, 4.0)):
         d.s.pop("pending", None)
-        d.s["vitality"] = (1.0, 1.0, 0.6, shield)
+        d.s["vitality"] = Vitality(1.0, 1.0, 0.6, shield)
         assert d.shield(3.1, tick, (5.0, 0.0, 0.0), (1.0, 0.0, 0.0)) and trail[d.s["retreat_i"]][0] == to, (shield, to)
     # a shield full again on the way back ends the retreat there, places left or not
     d.s.pop("pending", None)
-    d.s["vitality"] = (1.0, 1.0, 1.0, 1.0)
+    d.s["vitality"] = Vitality(1.0, 1.0, 1.0, 1.0)
     assert not d.shield(3.2, 320, (5.6, 0.0, 0.0), (1.0, 0.0, 0.0)) and "retreat" not in d.s and (
         d.s["return"][0][0] > 5.6)
     # places more than 1.0 above the unit (it fell off a ledge on the way back) are left out, both ways
@@ -58,7 +60,7 @@ def low_on_shield(goal, foes, trail, **more):
     """A driver of the third level that was just hit, with these enemies about, on a trail along which its shield was
     full, and its log."""
     d, _, log = fighter(foes, hints=0)
-    d.s.update(dict({"goal": level3.GOALS.index(goal), "vitality": (30.0, 70.0, 1.0, 0.3), "hit_at": 1000, "devices": {},
+    d.s.update(dict({"goal": level3.GOALS.index(goal), "vitality": Vitality(30.0, 70.0, 1.0, 0.3), "hit_at": 1000, "devices": {},
                      "trail": list(trail), "trail_healed": [True] * len(trail)}, **more))
     return d, log
 
@@ -85,7 +87,7 @@ def retreat_away_from_enemies():
         assert d.shield(1.0, 1000, ORIGIN, AHEAD) and d.s["retreat_path"][-1] == back_to, (foe, d.s["retreat_path"])
     for foe, back in (((-4.0, 0.0, 0.25), False), ((4.0, 0.0, 0.25), True)):
         d, log = low_on_shield(40, [Actor(0, 60, 3, foe, 3)], [(-5.0, 0.0, 0.0), (-3.0, 0.0, 0.0), ORIGIN],
-                               vitality=(30.0, 70.0, 1.0, 0.4))
+                               vitality=Vitality(30.0, 70.0, 1.0, 0.4))
         assert d.shield(1.0, 1000, ORIGIN, AHEAD) == back == ("retreat" in d.s), log
 
 
@@ -100,7 +102,7 @@ def retreat_with_one_at_its_side():
     """On a retreat the fight with an enemy at the unit's side begins within 1.5 and, once on, goes on until none is
     within step_away, 2.2."""
     for away, on, fights in ((1.4, False, True), (2.1, False, False), (2.1, True, True), (2.6, True, False)):
-        d, log = low_on_shield(16, [Actor(0, 62, 3, (away, 0.0, 0.25), 1)], [], vitality=(1.0, 1.0, 1.0, 0.1))
+        d, log = low_on_shield(16, [Actor(0, 62, 3, (away, 0.0, 0.25), 1)], [], vitality=Vitality(1.0, 1.0, 1.0, 0.1))
         in_play(d, 46, retreat=900, hit_at=990, fight={"on": on, "since": 950, "bursts": 0, "pushes": 0, "blows": 0,
                                                        "steps": 0, "dodges": 0, "foes0": 0})
         calls = []
@@ -113,7 +115,7 @@ def retreat_with_one_at_its_side():
 def no_retreat_beside_the_goal():
     """Beside the goal's box the unit goes on in, whatever its shield, but not from under the box."""
     for below, shielded in ((0.0, 0), (3.0, 1)):
-        d, log = low_on_shield(16, [], [], vitality=(1.0, 1.0, 1.0, 0.1))
+        d, log = low_on_shield(16, [], [], vitality=Vitality(1.0, 1.0, 1.0, 0.1))
         in_play(d, 46)
         calls = []
         d.shield, d.fight = lambda *a: calls.append(a) or True, lambda *a, **k: False
@@ -178,10 +180,10 @@ def retreat_to_cover():
     d.s.update(trail=[at], trail_healed=[True], actors=[Actor(0, 60, 3, in_world(d, (24.7, -43.2, -4.0)), 3)])
     assert d.shield(1.0, 1000, at, AHEAD) and "out of sight at (+17.75 -43.20 z-4.00)" in " ".join(log), log
     assert [math.dist(a, b) < 0.001 for a, b in zip(d.s["retreat_path"], (by, to))] == [True, True], d.s
-    d.s.update(vitality=(30.0, 70.0, 0.6, 0.0), pending=None, trail=[ORIGIN, at], trail_healed=[True, True], retreat_i=1)
+    d.s.update(vitality=Vitality(30.0, 70.0, 0.6, 0.0), pending=None, trail=[ORIGIN, at], trail_healed=[True, True], retreat_i=1)
     assert d.shield(1.5, 1050, at, AHEAD) and "further back" not in " ".join(log), log
     assert len(d.s["retreat_path"]) == 2, d.s["retreat_path"]
-    d.s.update(vitality=(30.0, 70.0, 1.0, 1.0), pending=None)
+    d.s.update(vitality=Vitality(30.0, 70.0, 1.0, 1.0), pending=None)
     assert not d.shield(2.0, 1100, to, AHEAD) and d.s["return"] == [by, at], d.s
 
 
@@ -215,7 +217,7 @@ NEAR_ONE = [Actor(0, 60, 3, (4.2, 0.0, 0.0), 3)]
 def retreat_from_those_that_cannot_die():
     """At a retreat's end still under fire from squads that cannot die: on after 60 ticks, with no retreat for 500."""
     for goal, hit, on in ((17, 1060, True), (17, 900, False), (40, 1060, False)):
-        d, log = low_on_shield(goal, NEAR_ONE, [ORIGIN], vitality=(30.0, 70.0, 0.9, 0.0), retreat=950, hit_at=hit,
+        d, log = low_on_shield(goal, NEAR_ONE, [ORIGIN], vitality=Vitality(30.0, 70.0, 0.9, 0.0), retreat=950, hit_at=hit,
                                retreat_path=[])
         assert d.shield(1.0, 1000, ORIGIN, AHEAD) and d.shield(1.1, 1040, ORIGIN, AHEAD)
         assert d.shield(1.2, 1061, ORIGIN, AHEAD) != on == ("those that cannot die: on" in " ".join(log)), log
@@ -230,10 +232,10 @@ def retreat_that_is_no_use():
     """With the body falling at a retreat's end and the bursts doing no harm: a run along the way."""
     for body, hit, harm, on in ((0.7, 1060, 0, True), (0.9, 1060, 0, False), (0.7, 990, 0, False),
                                 (0.7, 1060, 1040, False)):
-        d, log = low_on_shield(35, NEAR_ONE, [ORIGIN], vitality=(30.0, 70.0, 0.9, 0.0), retreat=950, retreat_path=[],
+        d, log = low_on_shield(35, NEAR_ONE, [ORIGIN], vitality=Vitality(30.0, 70.0, 0.9, 0.0), retreat=950, retreat_path=[],
                                fight={"harm_at": harm})
         assert d.shield(1.0, 1000, ORIGIN, AHEAD)
-        d.s.update(vitality=(30.0, 70.0, body, 0.0), hit_at=hit)
+        d.s.update(vitality=Vitality(30.0, 70.0, body, 0.0), hit_at=hit)
         assert d.shield(1.2, 1061, ORIGIN, AHEAD) != on == ("a run for it" in " ".join(log)), (body, log)
         assert d.rush(1.3, 1400, ORIGIN, 35, None) == on and not d.rush(1.4, 1470, ORIGIN, 35, None), d.s
 
@@ -255,8 +257,8 @@ def retreat_returns():
 
 
 def ahead(off):
-    """A box so far ahead of the unit, as geometry.box gives one."""
-    return AHEAD, (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (off, 0.0, 0.0), (1.0, 1.0, 1.0)
+    """A box so far ahead of the unit."""
+    return level_box((off, 0.0, 0.0), (1.0, 1.0, 1.0))
 
 
 @check

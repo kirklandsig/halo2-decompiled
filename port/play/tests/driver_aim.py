@@ -5,6 +5,7 @@ import struct
 from driver import aim, levels, look, objects, shooting
 from driver.enemies import Actor
 from driver.levels import level7
+from driver.watches import Vitality
 from tests.common import ORIGIN, check, load_drive, walk_of
 from tests.worlds import ToyAim
 
@@ -164,7 +165,7 @@ def up_to_one_for_a_blow():
     not away from it. With rounds left they do not."""
     for rounds, up in (((0, 0), True), ((60, 0), False)):
         d, sent = on_the_move(rounds=rounds, pending=None, actors=[Actor(3, 60, 3, (1.4, 0.0, 0.0), 2, 0.7)],
-                              vitality=(30.0, 70.0, 1.0, 0.1), hit_at=95, trail=[(-3.0, 0.0, 0.0), ORIGIN])
+                              vitality=Vitality(30.0, 70.0, 1.0, 0.1), hit_at=95, trail=[(-3.0, 0.0, 0.0), ORIGIN])
         f = d.s["fight"] = dict(on=True, since=90, bursts=2, harm=0.0, dry=3, pushes=1, none=0, at_it=0, blows=0,
                                 steps=0, dodges=0)
         d.aim_and_fire(f, 100, ORIGIN, 0.0, -3.6, 1.4, d.s["actors"][0], d.s["actors"])

@@ -6,7 +6,7 @@ import struct
 from driver import watches
 from driver.geometry import box, centre
 from driver.levels import level3, level4
-from driver.watches import four, number, triple
+from driver.watches import number, triple
 
 VOLUMES_MOST = 512          # more than any level has: a count past this is not one
 
@@ -26,13 +26,14 @@ class LevelState:
         """What script n last evaluated (threads below), or None when it is not among the scripts kept."""
         return self.s.get("threads", {}).get(n)
 
-    def shield_now(self):
-        """The unit's shield, 1 when full and more when overcharged, 0 where it is not read."""
-        return (self.s.get("vitality") or (0.0,) * 4)[3]
+    def shield_now(self, unread=0.0):
+        """The unit's shield, 1 when full and more when overcharged, UNREAD where it is not read."""
+        vitality = self.s.get("vitality")
+        return vitality.shield if vitality else unread
 
     def healed(self):
         """Whether the shield is full, or nearly."""
-        return (self.s.get("vitality") or (0.0,) * 4)[3] >= 0.95
+        return self.shield_now() >= 0.95
 
     def tell_game_state(self, seconds, tick, reads, pos):
         """The game's difficulty and its last checkpoint, to the log when they change."""
@@ -84,13 +85,13 @@ class LevelState:
             pass
 
     def vitality(self, seconds, tick, reads, pos):
-        """The unit's body and shield, in s["vitality"] as (the most of each, what is left of each as a share)."""
+        """The unit's body and shield, in s["vitality"] as watches.Vitality."""
         s, seen = self.s, self.s.setdefault("told", {})
-        now, was = four(reads.get(watches.VITALITY)), seen.get("vit")
+        now, was = watches.vitality(reads.get(watches.VITALITY)), seen.get("vit")
         s["vitality"] = now
-        if now and (was is None or abs(now[2] - was[2]) > 0.005 or abs(now[3] - was[3]) > 0.02):
+        if now and (was is None or abs(now.body - was.body) > 0.005 or abs(now.shield - was.shield) > 0.02):
             self.log("%.1f s t%d: body %.2f of %.2f, shield %.2f of %.2f at %s" % (
-                seconds, tick, now[2], now[0], now[3], now[1], self.where(pos)))
+                seconds, tick, now.body, now.most_body, now.shield, now.most_shield, self.where(pos)))
             seen["vit"] = now
 
     def globals(self, seconds, tick, reads, pos):
@@ -184,7 +185,7 @@ class LevelState:
         if have and s.get("kill_said") != now:
             s["kill_said"] = now
             self.log("t%d volumes that kill: %s; on now: %s" % (
-                tick, "; ".join("%d (middle %s, %.1f by %.1f by %.1f)" % ((n, self.where(centre(b))) + tuple(b[4]))
+                tick, "; ".join("%d (middle %s, %.1f by %.1f by %.1f)" % ((n, self.where(centre(b))) + tuple(b.extent))
                                 for n, b in have),
                 ", ".join(str(n) for n, _ in on) or "none"))
         s["kill"] = on

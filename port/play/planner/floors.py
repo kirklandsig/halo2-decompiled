@@ -169,7 +169,7 @@ class Floors:
         for b in (self.boxes[i] for i in volumes):
             for n in range(8):
                 for k in range(3):
-                    at[k].append(b[3][k] + sum(b[j][k] * b[4][j] * (n >> j & 1) for j in range(3)))
+                    at[k].append(b.corner[k] + sum(b[j][k] * b.extent[j] * (n >> j & 1) for j in range(3)))
         ends = [(q[len(q) // 200], q[-1 - len(q) // 200]) for q in map(sorted, at)]
         return (ends[0][0] - MARGIN, ends[0][1] + MARGIN, ends[1][0] - MARGIN, ends[1][1] + MARGIN, ends[2][0] - UNDER,
                 ends[2][1] + OVER)

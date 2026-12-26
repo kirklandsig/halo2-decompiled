@@ -198,7 +198,7 @@ class LaterPlay:
         goal is passed by that."""
         was, self.s["at_once"] = self.s.get("at_once"), (goal, tick, pos)
         if not was or was[0] != goal or not 0 < tick - was[1] < 90 or math.dist(was[2], pos) <= 6.0 or not volume or \
-                flat(was[2], centre(volume)) >= max(volume[4][:2]):
+                flat(was[2], centre(volume)) >= max(volume.extent[:2]):
             return False
         self.passed(seconds, tick, pos, "its scene has put the unit %.0f away" % math.dist(was[2], pos))
         return True

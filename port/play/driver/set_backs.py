@@ -57,7 +57,7 @@ class SetBacks:
             return False
         vitality, since = s.get("vitality"), tick - r["tick"]
         stand = 0 if self.early() else STAND_MORE * min(1, r["n"] - 1)
-        shield = vitality[3] if vitality else 1.0
+        shield = vitality.shield if vitality else 1.0
         if vitality:
             r["best shield"] = max(r.get("best shield", 0.0), shield)
         falling = r.get("stood") and shield < min(0.7, r.get("best shield", 0.0) - SHIELD_STEP)

@@ -167,9 +167,10 @@ class LaterRides:
 
     def middle_of_actor(self, reads, a):
         """Where the middle of an actor's unit is: one that sits in something has its own place counted from there."""
-        unit, pool = reads.get(watches.actor_specs(a.record)[1]), reads.get(watches.POOL)
+        unit, pool = reads.get(watches.actor_specs(a.record).unit), reads.get(watches.POOL)
         head = self.memory(pool + 12 * (unit & 0xffff), 12) if isinstance(unit, int) and isinstance(pool, int) else None
-        raw = self.memory(struct.unpack("<HBBII", head)[4] + 0x30, 12) if head else None
+        *_, at = struct.unpack("<HBBII", head) if head else (None,)
+        raw = self.memory(at + 0x30, 12) if head else None
         got = struct.unpack("<3f", raw) if raw else None
         return got if got and all(math.isfinite(x) and abs(x) < 1e5 for x in got) else a.place
 

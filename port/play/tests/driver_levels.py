@@ -4,7 +4,9 @@ import struct
 
 from driver import levels, saves, watches
 from driver.enemies import Actor
+from driver.geometry import level_box
 from driver.levels import level3, level4, level5, level6, level7
+from driver.watches import Vitality
 from tests.common import AHEAD, ORIGIN, a_driver, check, fighter, framed, in_world, load_drive
 
 
@@ -106,7 +108,7 @@ def goals_passed_by_scripts():
         d, _, log = fighter([], hints=0)
         d.actors = d.look_round = lambda *a: None
         d.s.update(read, goal=level3.GOALS.index(goal), play=1.0, start_facing_settled=True, max_tick=1000,
-                   vitality=(1.0, 1.0, 1.0, 1.0), passed=[(before, 900)])
+                   vitality=Vitality(1.0, 1.0, 1.0, 1.0), passed=[(before, 900)])
         d.play(50.0, 1000, {}, None, ORIGIN, AHEAD)
         assert level3.GOALS[d.s["goal"]] == after, (goal, read, log)
 
@@ -159,11 +161,11 @@ def rounds_for_the_last_lift():
                                         (29, (60, 20), (20.2, -79.4, -4.0), True)):
         d, sent, logs = a_driver()
         d.s.update({"origin": (60.49, -9.18, 7.01), "start_facing": math.radians(-57.5), "goal": level3.GOALS.index(goal),
-                    "rounds": rounds, "weapon": 5, "vitality": (30.0, 70.0, 1.0, 1.0), "weapons_lying": []})
+                    "rounds": rounds, "weapon": 5, "vitality": Vitality(30.0, 70.0, 1.0, 1.0), "weapons_lying": []})
         at = d.unframe(box_at) + (box_at[2] + 7.01,)
         if goal == 31:
             # (the run to volume 31 waits for a weapon that is wanted there, not where the unit is under fire)
-            box31 = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (at[0] - 10.0, at[1], at[2] - 0.5), (1.0,) * 3)
+            box31 = level_box((at[0] - 10.0, at[1], at[2] - 0.5), (1.0,) * 3)
             if takes:
                 assert not d.rush(1.0, 1000, at, 31, box31) and "rush" not in d.s, logs
             hit = a_driver()[0]

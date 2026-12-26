@@ -9,8 +9,9 @@ import struct
 import tempfile
 
 import run
-from driver import look, options, watches
+from driver import geometry, look, options, watches
 from driver.levels import level3
+from driver.watches import Vitality
 from harness import launch, pad_script
 
 
@@ -19,9 +20,9 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 CHECKS = []
 SCRATCH = []                # the run's scratch folder, once one is made
 ORIGIN, AHEAD = (0.0, 0.0, 0.0), (1.0, 0.0, 0.0)            # where a made-up unit stands, and the way it looks
-# boxes no walk of a check comes to, as geometry.box gives them
-FAR_BOX = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (30.0, 30.0, -1.0), (2.0, 2.0, 2.0))
-FAR_BOX_2 = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (22.0, -44.0, -7.0), (3.0, 3.0, 2.0))
+# boxes no walk of a check comes to
+FAR_BOX = geometry.level_box((30.0, 30.0, -1.0), (2.0, 2.0, 2.0))
+FAR_BOX_2 = geometry.level_box((22.0, -44.0, -7.0), (3.0, 3.0, 2.0))
 # a rule for the look stick without a curve or a ramp: so far past the dead zone turns the view that
 # share of 100 degrees a second
 EVEN_LOOK = look.Look([0.0, 1.0], 2.0, ((0.0, 1.0), (0.0, 1.0)), (100.0, 100.0))
@@ -195,7 +196,7 @@ class Waits:
         d = self.d
         d.begin_level(1.0, 50, ORIGIN, goal, "a check")
         d.s.update(passed=[("before", since)], told={"structure": 0}, devices={}, globals={}, threads={}, actors=[], team=1,
-                   vitality=(1, 1, 1.0, 1.0))
+                   vitality=Vitality(1, 1, 1.0, 1.0))
         d.s.update(more)
         d.stand_at = lambda goal, place, *_: self.stood.append((goal, place))
         d.passed = lambda seconds, tick, pos, note: self.passed.append(note)

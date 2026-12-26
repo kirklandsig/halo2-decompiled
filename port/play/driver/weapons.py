@@ -36,7 +36,7 @@ class Weapons:
         s["in_hand"] = makes.get(s["weapon"])
         if s["weapon"] is not None and s["weapon"] != s.get("weapon_said"):
             slot = reads[watches.HELD] & 0xff
-            spent = number(reads.get(watches.weapon_specs(slot)[2]))
+            spent = number(reads.get(watches.weapon_specs(slot).spent))
             s["weapon_said"], s["energy"] = s["weapon"], bool(watches.charged(reads, slot))
             self.log("t%d another weapon in hand: rounds %s and %s, %s%s, of its charge spent %s" % (
                 (tick,) + s["rounds"] + (
@@ -74,7 +74,7 @@ class Weapons:
         """What each weapon is that the unit carries: {its handle: a Make, or None where that is not read}."""
         table, got = reads.get(watches.DEFINITIONS), {}
         for i in range(4) if isinstance(table, int) else ():
-            handle, kind = reads.get(watches.weapon_specs(i)[0]), reads.get(watches.magazine_specs(i)[0])
+            handle, kind = reads.get(watches.weapon_specs(i).handle), reads.get(watches.magazine_specs(i)[0])
             if isinstance(handle, int) and handle & 0xffff != 0xffff and isinstance(kind, int):
                 got[handle] = self.make_of(kind, table)
         return got

@@ -17,7 +17,7 @@ def global_place(n):
 
 def device_value(reads, n):
     """How far the device with script object number n has come, 0 to 1, or None."""
-    v = reads.get(watches.device_specs(n)[3])
+    v = reads.get(watches.device_specs(n).position)
     if isinstance(v, (bytes, bytearray)) and len(v) == 4:
         v = struct.unpack("<f", v)[0]
     return v if isinstance(v, float) and math.isfinite(v) else None

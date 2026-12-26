@@ -4,7 +4,9 @@ import struct
 
 from driver import levels, options, watches
 from driver.enemies import Actor
+from driver.geometry import level_box
 from driver.levels import level3, level4
+from driver.watches import Vitality
 from tests.common import a_driver, check
 
 START = level4.START
@@ -114,7 +116,7 @@ def waves_and_gate():
     # one that is up there
     for foe, want in (((18.0, 18.8, -1.5), "yard"), ((2.0, 5.0, 0.1), "hunt")):
         d, sent, logs = at_goal("waves4", [a + b for a, b in zip(level4.START, (6.1, 4.6, -0.33))],
-                                origin=level4.START, start_facing=0.0, vitality=(30.0, 70.0, 1.0, 1.0), team=1, actors=[
+                                origin=level4.START, start_facing=0.0, vitality=Vitality(30.0, 70.0, 1.0, 1.0), team=1, actors=[
                                     Actor(3, 19, 3, [a + b for a, b in zip(level4.START, foe)], 0, 1.0)])
         d.waves4(2.0, 9000, d.unframe((6.1, 4.6)) + (level4.START[2] - 0.33,), (0.0, 1.0, 0.0))
         assert ("to the enemy" in "\n".join(logs)) == (want == "hunt") and sent, (foe, logs)
@@ -226,7 +228,7 @@ def runs_of_the_fourth_level():
     # one in the way or the shield low; one farther off than step_away is not fought
     def by_gate(*foes, shield=1.0):
         d, sent, logs = at_goal(1016, at4(17.0, 17.6, -1.6), level=4, origin=level4.START, start_facing=0.0,
-                                vitality=(30.0, 70.0, 1.0, shield), team=1, rounds=(40, 0),
+                                vitality=Vitality(30.0, 70.0, 1.0, shield), team=1, rounds=(40, 0),
                                 actors=[Actor(n, 31, 3, at4(*q), 3, 1.0) for n, q in enumerate(foes)])
         return d, logs
     for foes, shield, runs in ((((16.0, 19.0, -1.6), (14.0, 17.0, -1.6)), 1.0, True),
@@ -236,15 +238,15 @@ def runs_of_the_fourth_level():
         assert bool(d.rush(1.0, 1000, at4(17.0, 17.6, -1.6), 1016, None)) == runs == ("rush" in d.s), \
                 (foes, shield, logs)
     # to volume 52 at a run from less than 24 off with both weapons dry, with rounds in hand at a walk
-    box52 = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), at4(19.0, 263.0, -9.0), (3.0, 3.0, 4.0))
+    box52 = level_box(at4(19.0, 263.0, -9.0), (3.0, 3.0, 4.0))
     for rounds, x, runs in (((0, 0), 40.0, True), ((60, 0), 40.0, False), ((0, 0), 60.0, False)):
         d, sent, logs = at_goal(1052, at4(x, 257.0, -8.2), origin=level4.START, start_facing=0.0, rounds=rounds,
-                                vitality=(30.0, 70.0, 1.0, 1.0))
+                                vitality=Vitality(30.0, 70.0, 1.0, 1.0))
         assert bool(d.rush(1.0, 1000, at4(x, 257.0, -8.2), 1052, box52)) == runs, (rounds, x, logs)
     # in the third structure with rounds left: a run once it was turned back three times before one goal, not before
     for turned, shield, runs in ((3, 0.8, True), (2, 0.8, False), (3, 0.4, False)):
         d, sent, logs = at_goal(1064, at4(-115.0, 927.0, -17.4), origin=level4.START, start_facing=0.0, rounds=(45, 0),
-                                vitality=(30.0, 70.0, 1.0, shield))
+                                vitality=Vitality(30.0, 70.0, 1.0, shield))
         d.s["turned_back"] = {1064: turned}
         assert bool(d.rush(1.0, 1000, at4(-115.0, 927.0, -17.4), 1064, None)) == runs, (turned, shield, logs)
 
@@ -253,8 +255,8 @@ def runs_of_the_fourth_level():
 def lines_to_the_gate():
     """On to the gate from the nook under the yard's west walkway, from up on it, and from the
     yard: each by its own line."""
-    box16 = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), at4(30.8, 10.0, -4.0), (8.0, 7.4, 6.0))
+    box16 = level_box(at4(30.8, 10.0, -4.0), (8.0, 7.4, 6.0))
     for unit, line in (((12.24, 31.3, -1.56), 1), ((9.6, 32.3, 0.13), 2), ((10.6, 15.0, -1.57), 0)):
-        d, sent, logs = at_goal(1016, at4(*unit), origin=level4.START, start_facing=0.0, vitality=(30.0, 70.0, 1.0, 1.0))
+        d, sent, logs = at_goal(1016, at4(*unit), origin=level4.START, start_facing=0.0, vitality=Vitality(30.0, 70.0, 1.0, 1.0))
         d.approach(1016, box16, at4(*unit), (1.0, 0.0, 0.0), 1000, 1.0)
         assert d.s["known_line"] == line and "from its point 1 of" in "".join(logs), (unit, d.s.get("known_line"), logs)

@@ -313,8 +313,8 @@ class OtherPlayer:
     def inside(b, at):
         """The nearest place between the sides of a volume's box, INSET from them, at the same height in the box."""
         p = list(at)
-        for way, long in zip(b[:2], b[4]):
-            v = sum((at[i] - b[3][i]) * way[i] for i in range(3))
+        for way, long in zip((b.forward, b.left), b.extent):
+            v = sum((at[i] - b.corner[i]) * way[i] for i in range(3))
             to = min(max(v, min(INSET, long / 2)), long - min(INSET, long / 2))
             p = [p[i] + (to - v) * way[i] for i in range(3)]
         return tuple(p)

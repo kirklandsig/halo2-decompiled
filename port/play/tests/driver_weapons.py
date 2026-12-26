@@ -4,11 +4,12 @@ import struct
 
 from driver import objects, watches, weapons
 from driver.levels import level3
+from driver.watches import Vitality
 from tests.common import AHEAD, ORIGIN, check, fighter, framed, in_world, load_drive
 
 HANDLES = 0xe1000003, 0xe1000004, 0xffffffff, 0xe1000005            # the unit's four weapons, the third no weapon
-CHARGE = watches.weapon_specs(1)[2]                                 # how much of the second one's charge is spent
-CALM = {"vitality": (30.0, 70.0, 1.0, 1.0), "actors": [], "weapon": 5}               # nobody near, and unhurt
+CHARGE = watches.weapon_specs(1).spent                              # how much of the second one's charge is spent
+CALM = {"vitality": Vitality(30.0, 70.0, 1.0, 1.0), "actors": [], "weapon": 5}               # nobody near, and unhurt
 
 
 def carried(held, **more):
@@ -200,7 +201,7 @@ def second_weapon_is_changed():
             d.s.update(rounds=(0, 30), weapon=7)
             assert not d.take(1082, BESIDE, AHEAD) and "a weapon taken" in log[-1], log
             assert sum("y-button" in l for l in sent) == 1, sent
-    for hurt in ({"vitality": (30.0, 70.0, 1.0, 0.4)}, {"hit_at": 900}):
+    for hurt in ({"vitality": Vitality(30.0, 70.0, 1.0, 0.4)}, {"hit_at": 900}):
         assert not near_a_weapon((30, 0), **hurt)[0].take(1000, BESIDE, AHEAD), hurt
 
 
@@ -268,10 +269,10 @@ def racks_when():
     """Checks when the driver goes to a nearby weapon rack for more rounds. It stays away if below the rack,
     just hit or short of shield. With both weapons dry, it can go with the shield half down after a quiet spell."""
     for more, at, takes in (({}, DOORWAY, True), ({"rounds": (170, 40)}, DOORWAY, False),
-                            ({"hit_at": 950}, DOORWAY, False), ({"vitality": (30.0, 70.0, 1.0, 0.5)}, DOORWAY, False),
+                            ({"hit_at": 950}, DOORWAY, False), ({"vitality": Vitality(30.0, 70.0, 1.0, 0.5)}, DOORWAY, False),
                             ({}, (28.6, -45.49, -4.0), False), ({}, (19.75, -45.49, -5.4), False),
-                            ({"rounds": (0, 0), "vitality": (30.0, 70.0, 1.0, 0.5), "hit_at": 960}, DOORWAY, False),
-                            ({"rounds": (0, 0), "vitality": (30.0, 70.0, 1.0, 0.5), "hit_at": 930}, DOORWAY, True)):
+                            ({"rounds": (0, 0), "vitality": Vitality(30.0, 70.0, 1.0, 0.5), "hit_at": 960}, DOORWAY, False),
+                            ({"rounds": (0, 0), "vitality": Vitality(30.0, 70.0, 1.0, 0.5), "hit_at": 930}, DOORWAY, True)):
         d, _, log = near_the_racks(**more)
         assert d.take(1000, in_world(d, at), AHEAD) == takes, (more, at)
         assert ("rounds left: to the weapons kept at (+18.58 -42.70" in "".join(log)) == takes, log

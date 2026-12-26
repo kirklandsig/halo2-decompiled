@@ -3,7 +3,7 @@ import math
 import struct
 
 from driver import watches
-from driver.geometry import SPEED, flat
+from driver.geometry import SPEED, Box, axes_of, flat
 from driver.levels.level5 import LEDGE
 
 # In the platform's frame, DECK gives opposite corners of the upper landing area.
@@ -37,7 +37,7 @@ class Platform:
 
     def platform(self, tick, reads, pos):
         """Tracks the platform's position, its body's frame and how long it has stood still in s["platform"].
-        "place" is the object's position and "body" its first node's (forward, left, up, origin) in world space.
+        "place" is the object's position and "body" its first node's Axes in world space.
         Volumes 84, 85, 86 and 116 use the body's frame (src/trigger_volumes.cpp)."""
         s, p = self.s, self.s.get("platform")
         if p and p["tick"] <= tick < p["tick"] + 60:
@@ -45,13 +45,13 @@ class Platform:
         place, body = self.find_platform(reads) or (None, None)
         now = s["platform"] = {"tick": tick, "place": place, "body": body, "said": p and p["said"], "still": tick}
         if body:
-            if p and p.get("body") and math.dist(p["body"][3], body[3]) < 0.3:
+            if p and p.get("body") and math.dist(p["body"].place, body.place) < 0.3:
                 now["still"] = p["still"]
-            if not now["said"] or math.dist(now["said"], body[3]) > 1.0:
-                now["said"] = body[3]
+            if not now["said"] or math.dist(now["said"], body.place) > 1.0:
+                now["said"] = body.place
                 self.log("t%d the platform's foot at %s, its body at %s, facing %.0f degrees, %.1f from the unit" % (
-                    tick, self.where(place), self.where(body[3]), math.degrees(math.atan2(body[0][1], body[0][0])),
-                    math.dist(body[3], pos)))
+                    tick, self.where(place), self.where(body.place), math.degrees(math.atan2(body.forward[1], body.forward[0])),
+                    math.dist(body.place, pos)))
 
     def find_platform(self, reads):
         """(its place, its body or None), or None where it is not in the pool."""
@@ -63,19 +63,18 @@ class Platform:
             raw = self.memory(at, 0x118) if flags & 1 and sort == 7 and at else None
             if raw and raw[:4] == kind:
                 node = self.memory(at + struct.unpack_from("<h", raw, 0x116)[0], 0x34)
-                n = struct.unpack("<13f", node) if node else None      # (a scale, three ways and a place)
-                return struct.unpack_from("<3f", raw, 0x64), n and (n[1:4], n[4:7], n[7:10], n[10:13])
+                return struct.unpack_from("<3f", raw, 0x64), axes_of(node) if node else None
         return None
 
     def body_frame(self, pos):
         """A place of the world in the platform's body's frame, or None while the body is not read."""
         body = (self.s.get("platform") or {}).get("body")
-        return body and tuple(sum((pos[k] - body[3][k]) * way[k] for k in range(3)) for way in body[:3])
+        return body and tuple(sum((pos[k] - body.place[k]) * way[k] for k in range(3)) for way in body[:3])
 
     def on_platform(self, q):
         """A place of the body's frame in the world, or None while the body is not read."""
         body = (self.s.get("platform") or {}).get("body")
-        return body and tuple(body[3][k] + sum(q[i] * body[i][k] for i in range(3)) for k in range(3))
+        return body and tuple(body.place[k] + sum(q[i] * body[i][k] for i in range(3)) for k in range(3))
 
     def platform_footing(self, to, reach):
         """Whether a step of reach that ends at a place of the world has floor there, on the platform (or its roof) once
@@ -212,7 +211,7 @@ class Platform:
     def walk_on_board(self, name, place, way, pos, fw, tick, seconds, wide=1.0):
         """approach for places of the body's frame. True once the unit is there."""
         body = self.s["platform"]["body"]
-        box = body[:3] + (self.on_platform([v - 0.5 * wide for v in place]), (wide, wide, 1.2))
+        box = Box(*body[:3], self.on_platform([v - 0.5 * wide for v in place]), (wide, wide, 1.2))
         return self.approach(name, box, pos, fw, tick, seconds, {name: [self.frame(self.on_platform(q)) for q in way]})
 
     def stand_and_look(self, place, pos, fw, tick):
@@ -243,7 +242,7 @@ class Platform:
             self.stand_and_look((-1.2, 0.0, 3.2), pos, fw, tick)
         elif not s.get("lower_visit_at"):
             body = s["platform"]["body"]
-            if self.approach("deck5", body[:3] + (self.on_platform(LOWER_FLOOR[0]), LOWER_FLOOR[1]), pos, fw,
+            if self.approach("deck5", Box(*body[:3], self.on_platform(LOWER_FLOOR[0]), LOWER_FLOOR[1]), pos, fw,
                              tick, seconds, {"deck5": [self.frame(self.on_platform(q)) for q in DECK_DOWN]}):
                 s["lower_visit_at"], s["fronts_due"], s["calls"], s["last_call_at"] = tick, s.get("fronts_due", 1) + 1, 0, None
                 self.reset_walk()
@@ -305,7 +304,7 @@ class Platform:
             s["roof5"] = None
             return False
         if r is None:
-            if (s.get("vitality") or (1.0,) * 4)[3] >= 0.45 or not 2.4 <= at[2] < 3.8 or \
+            if self.shield_now(1.0) >= 0.45 or not 2.4 <= at[2] < 3.8 or \
                     tick - s.get("hit_at", -10000) > 60 or \
                     tick - (s.get("roofed") or -10000) < 600:
                 return False
@@ -319,7 +318,7 @@ class Platform:
             s.pop("pending", None)
             self.reset_walk()
             self.log("%.1f s t%d: shield %.2f at %s: to the platform's roof by its %s side" % (
-                seconds, tick, s["vitality"][3], self.where(pos), "left" if r["side"] > 0 else "right"))
+                seconds, tick, self.shield_now(), self.where(pos), "left" if r["side"] > 0 else "right"))
         if r.get("there"):
             return False
         if tick - r["tick"] > 500:
@@ -338,7 +337,7 @@ class Platform:
                 roof["there"] = tick
                 self.reset_walk()
                 self.log("%.1f s t%d: on the platform's roof, at %s, shield %.2f, after %d ticks" % (
-                    seconds, tick, self.where(pos), (s.get("vitality") or (0,) * 4)[3], tick - roof["tick"]))
+                    seconds, tick, self.where(pos), self.shield_now(), tick - roof["tick"]))
             return True
         if not self.healed() or tick - max(roof["there"], self.fought(tick)) < 150:
             self.stand_and_look((-4.4, 0.0, 3.6), pos, fw, tick)

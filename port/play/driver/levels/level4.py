@@ -257,7 +257,7 @@ class Level4:
         leave_start_first = not s.get("hunted") and self.frame(pos)[1] < 8.0 and not any(
             math.dist(a.place, pos) <= 40.0 and self.frame(a.place)[1] < 8.0 for a in foes)
         if (s.get("hunted") or quiet >= 400 and not leave_start_first) and \
-                (s.get("vitality") or (0, 0, 0, 0))[3] >= 0.95 and \
+                self.healed() and \
                 self.hunt(seconds, tick, pos, fw, 40.0):
             return
         yard = self.unframe(YARD) + (START[2] + YARD[2],)

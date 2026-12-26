@@ -7,6 +7,7 @@ import struct
 from driver import geometry, level_changes, saves, watches
 from driver.enemies import Actor
 from driver.levels import level2, level3
+from driver.watches import Vitality
 from harness import script_copy
 from tests.common import AHEAD, HERE, ORIGIN, box_reads, check, fighter, kept_save_reads, load_drive, scratch
 from tests.worlds import ToyWorld
@@ -116,8 +117,8 @@ def watches_and_options():
     """Checks that the driver requests selected watches, requests none twice and parses its options correctly."""
     drive = load_drive()
     for spec in (watches.PLACE, watches.FACING, watches.VOLUMES, watches.DEVICE_VALUE, watches.VITALITY,
-                 watches.global_spec(37), watches.global_spec(36), watches.TEAM, watches.device_specs(445)[3],
-                 watches.device_specs(446)[3]):
+                 watches.global_spec(37), watches.global_spec(36), watches.TEAM, watches.device_specs(445).position,
+                 watches.device_specs(446).position):
         assert spec in drive.WATCHES, spec
     assert len(set(drive.WATCHES)) == len(drive.WATCHES)
     o = drive.parse_opts(["fight_near=5", "charge=2", "avoid=1,2,3/4,5,6", "hints=0"])
@@ -517,7 +518,7 @@ def set_back(n, shield, **more):
     """A driver just set back for the n-th time to one save at tick 5000, with so much of its shield, and its log."""
     drive, logs = load_drive(), []
     d = drive.Driver(lambda lines: None, lambda: "", logs.append, [], drive.parse_opts([]))
-    d.s.update(origin=ORIGIN, start_facing=0.0, facing=AHEAD, vitality=(1.0, 1.0, 1.0, shield), restored={"tick": 5000, "n": n},
+    d.s.update(origin=ORIGIN, start_facing=0.0, facing=AHEAD, vitality=Vitality(1.0, 1.0, 1.0, shield), restored={"tick": 5000, "n": n},
                **more)
     return d, logs
 
@@ -535,7 +536,7 @@ def set_back_stand():
         assert "restored" not in d.s
     d, logs = set_back(3, 1.0)
     assert d.restored(1.0, 5001, ORIGIN)
-    d.s["vitality"] = (1.0, 1.0, 1.0, 0.6)
+    d.s["vitality"] = Vitality(1.0, 1.0, 1.0, 0.6)
     assert not d.restored(1.0, 5050, ORIGIN) and "falling" in logs[-1], logs
 
 
@@ -569,7 +570,7 @@ def set_back_turns_the_view():
     for n, turns in ((1, False), (2, True)):
         logs, sent = [], []
         d = drive.Driver(sent.extend, lambda: "", logs.append, [], drive.parse_opts([]))
-        d.s.update({"origin": (0.0, 0.0, 0.0), "start_facing": 0.0, "vitality": (1.0, 1.0, 1.0, 1.0), "facing": AHEAD,
+        d.s.update({"origin": (0.0, 0.0, 0.0), "start_facing": 0.0, "vitality": Vitality(1.0, 1.0, 1.0, 1.0), "facing": AHEAD,
                      "hit_by": (0.0, 5.0, 0.0), "restored": {"tick": 5000, "n": n}})
         assert d.restored(1.0, 5400, ORIGIN) == turns, (n, sent)
         assert any("stick right -" in l for l in sent) == turns, sent
@@ -588,10 +589,10 @@ def actors_are_read():
     for i, (salt, squad, team, place) in enumerate(((0x8001, 60, 3, (4.0, 3.0, 1.0)), (0, 61, 2, (1.0, 0.0, 0.0)),
                                                     (0x8003, 61, 2, (0.0, -2.0, 0.0)))):
         sp = watches.actor_specs(i)
-        ra[sp[0]], ra[sp[2]], ra[sp[4]], ra[sp[3]] = salt, 0x40000 | squad, team, struct.pack("<3f", *place)
+        ra[sp.used], ra[sp.squad], ra[sp.team], ra[sp.place] = salt, 0x40000 | squad, team, struct.pack("<3f", *place)
     d.actors(1.0, 300, ra, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
     got = d.s["actors"]
-    assert [(a[0], a[1], a[2]) for a in got] == [(0, 60, 3), (2, 61, 2)] and d.s["team"] == 1, got
+    assert [(a.record, a.squad, a.team) for a in got] == [(0, 60, 3), (2, 61, 2)] and d.s["team"] == 1, got
     assert "2 read (own team 1; by team 2: 1, 3: 1)" in logs[-1] and "squad 61 team 2 2.0 away at -90 degrees" in \
         logs[-1] and "squad 60 team 3 5.1 away at +37 degrees, +1.0 high" in logs[-1], logs
     assert all(w in drive.WATCHES for i in range(watches.ACTORS_WATCHED) for w in watches.actor_specs(i))
@@ -599,7 +600,7 @@ def actors_are_read():
     for k, (body, shield, hit) in enumerate((
             (1.0, 0.25, False), (1.0, 0.24, True), (1.0, 0.0, True), (0.99, 0.0, True),
                                                 (0.99, 0.0, False), (1.0, 0.3, False))):
-        d.s["vitality"] = (30.0, 70.0, body, shield)
+        d.s["vitality"] = Vitality(30.0, 70.0, body, shield)
         d.actors(1.1, 400 + 10 * k, ra, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
         assert (d.s.get("hit_at") == 400 + 10 * k) == hit, k
 

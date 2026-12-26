@@ -44,18 +44,18 @@ class Search:
         for _, b in self.s.get("kill") or ():
             for cell in self.cells_round(search, b):
                 at = local(self.cell_mid(search, cell) + (pos[2],), b)
-                if all(-0.4 <= at[k] <= b[4][k] + 0.4 for k in range(3)):
+                if all(-0.4 <= at[k] <= b.extent[k] + 0.4 for k in range(3)):
                     search["avoid"].add(cell)
         return search
 
     def cells_round(self, search, b):
         """Yield the cells in a square large enough to cover the box's footprint."""
-        (cx, cy), r = self.cell_of(search, centre(b)), int((b[4][0] + b[4][1]) / self.o["cell"]) + 2
+        (cx, cy), r = self.cell_of(search, centre(b)), int((b.extent[0] + b.extent[1]) / self.o["cell"]) + 2
         return ((ix, iy) for ix in range(cx - r, cx + r + 1) for iy in range(cy - r, cy + r + 1))
 
     def goal_cells(self, search, b, z):
         """The cells whose middle is inside the box's footprint (by 0.5, or a quarter of its extent if less)."""
-        size, got = b[4], set()
+        size, got = b.extent, set()
         mx, my = min(0.5, size[0] / 4), min(0.5, size[1] / 4)
         for cell in self.cells_round(search, b):
             if max(abs(cell[0]), abs(cell[1])) <= REACH:
@@ -154,12 +154,12 @@ class Search:
         At the wrong height it rules out all goal cells on this floor. Otherwise it tries once toward
         the center before ruling out the current cell."""
         s, height = self.s, local(pos, b)[2]
-        if not 0.0 <= height <= b[4][2]:
+        if not 0.0 <= height <= b.extent[2]:
             search["notgoal"].update((g, floor) for g in goals)
             goals.clear()
             self.log("t%d under or over volume %s on floor %d (height %.2f of %.2f): its cells here are no place to "
                      "get to" % (
-                tick, goal, floor, height, b[4][2]))
+                tick, goal, floor, height, b.extent[2]))
         elif search.get("nudged") != (here, floor):
             search["nudged"] = (here, floor)
             self.push(pos, fw, centre(b), max(6, int(min(flat(pos, centre(b)), 1.5) / SPEED) + 2), tick, "nudge")

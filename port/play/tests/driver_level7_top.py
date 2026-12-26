@@ -7,11 +7,12 @@ from driver import geometry, levels, watches
 from driver.enemies import Actor
 from driver.levels import level6, level7, level7_top
 from driver.levels.level7_top import HANGS_BY, TOP_MIDDLE
+from driver.watches import Vitality
 from tests.common import AHEAD, ORIGIN, Waits, a_driver, check
 
 NORTH = (0.0, 1.0, 0.0)
 SOUTH_END, EAST_PART = (-0.6, -13.4, 93.65), (13.0, 7.3, 93.65)
-AFTER_TWO = ((0.989, 0.003, 0.150), (-0.016, 0.996, 0.086), (-0.150, -0.087, 0.985)), HANGS_BY     # how the floor hangs
+AFTER_TWO = geometry.Axes((0.989, 0.003, 0.150), (-0.016, 0.996, 0.086), (-0.150, -0.087, 0.985), HANGS_BY)     # how the floor hangs
 
 
 class Objects:
@@ -207,7 +208,7 @@ def blows_at_the_crew():
     blow at one farther off or on another level, for the blow carries the unit to its mark. A gun is changed for
     the blade first, and the blade for the gun, if more than two rounds are left, where the blow would carry the
     unit over an edge."""
-    w, at = Waits("cut7", vitality=(1, 1, 1.0, 0.5)), (0.0, 0.5, 92.1)
+    w, at = Waits("cut7", vitality=Vitality(1, 1, 1.0, 0.5)), (0.0, 0.5, 92.1)
     w.slow_look(looks=1)
     for place in ((1.5, 0.5, 94.6), (3.0, 0.5, 92.1), (1.5, 0.5, 91.3)):
         w.d.s["actors"] = [Actor(7, 68, 4, place, 3, 1.0)]
@@ -241,7 +242,7 @@ def landing_is_cleared():
     for y, sight, rounds, weapon, tick, shoots in ((9.9, 3, 60, 1, 2000, True), (9.9, 3, 60, 1, 2650, False),
                                                    (9.9, 0, 60, 1, 2000, False), (7.9, 3, 60, 1, 2000, False),
                                                    (9.9, 3, 0, 1, 2000, False), (9.9, 3, 60, 2, 2000, False)):
-        w = Waits(4050, vitality=(1, 1, 1.0, 0.5), rounds=(rounds, 0), weapon=weapon, blades=[2], landing7=1990,
+        w = Waits(4050, vitality=Vitality(1, 1, 1.0, 0.5), rounds=(rounds, 0), weapon=weapon, blades=[2], landing7=1990,
                   actors=[Actor(7, 89, 4, (0.1, y, 15.0), sight, 1.0)])
         w.slow_look(looks=0)
         assert w.d.clears_landing(tick, at, NORTH) == shoots == bool(w.presses("right-trigger")), (y, sight, tick)
@@ -254,7 +255,7 @@ def parts_come_before_all_else():
     d, calls = Waits("cut7").d, []
     for name in ("cut7", "restored", "shield", "fight"):
         setattr(d, name, lambda *_, name=name: calls.append(name) or True)
-    d.s.update(passed=[("ride7", 1900)], max_tick=2040, restored={"tick": 2030, "n": 3}, vitality=(1, 1, 1.0, 0.5))
+    d.s.update(passed=[("ride7", 1900)], max_tick=2040, restored={"tick": 2030, "n": 3}, vitality=Vitality(1, 1, 1.0, 0.5))
     d.play(9.0, 2044, {watches.VOLUMES: level7.VOLUMES}, None, (0.0, 0.5, 92.1), NORTH)
     assert calls == ["cut7"], calls
     for goal, stands in (("core8", False), (4053, True)):

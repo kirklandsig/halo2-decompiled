@@ -5,7 +5,7 @@ import math
 import struct
 
 from driver import watches
-from driver.geometry import flat
+from driver.geometry import axes_of, flat, level_box
 from driver.levels import level6, level7
 from driver.look import LET_GO
 
@@ -129,8 +129,7 @@ class Top:
                 # (the floor's second node, the one that moves)
                 node = self.memory(nodes + 0x34, 0x34)
                 if node:
-                    m = struct.unpack("<13f", node)
-                    self.s["hung7"] = (m[1:4], m[4:7], m[7:10]), m[10:]
+                    self.s["hung7"] = axes_of(node)
         return got
 
     def swung(self, p, still=False):
@@ -138,12 +137,12 @@ class Top:
         floor."""
         if "hung7" not in self.s:
             return tuple(p)
-        axes, now = self.s["hung7"]
+        axes = self.s["hung7"]
         if still:
-            d = [a - b for a, b in zip(p, now)]
+            d = [a - b for a, b in zip(p, axes.place)]
             return tuple(HANGS_BY[i] + sum(a * b for a, b in zip(axes[i], d)) for i in range(3))
         d = [a - b for a, b in zip(p, HANGS_BY)]
-        return tuple(now[i] + sum(d[k] * axes[k][i] for k in range(3)) for i in range(3))
+        return tuple(axes.place[i] + sum(d[k] * axes[k][i] for k in range(3)) for i in range(3))
 
     def web(self, pos, to):
         """The shortest way over the floor's lines (WEB) from the place of theirs nearest pos to the one nearest to."""
@@ -181,8 +180,7 @@ class Top:
             return True
         # (without heights: a ramp that has tilted would be taken for a floor under the way)
         x, y, z = place
-        box = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (x - 0.7 * near, y - 0.7 * near,
-                                                                  min(z, pos[2]) - 3.0), (1.4 * near, 1.4 * near, 8.0)
+        box = level_box((x - 0.7 * near, y - 0.7 * near, min(z, pos[2]) - 3.0), (1.4 * near, 1.4 * near, 8.0))
         self.approach("web", box, pos, fw, tick, seconds, {"web": [self.swung(p)[:2] for p in w["way"]]})
         return False
 
@@ -308,7 +306,7 @@ class Top:
         s["struck7"], s["strikes"] = tick, s.get("strikes", 0) + 1
         self.log("t%d %s (%d) at actor %d, %.1f away, its body and shield %s; the unit's shield %.2f" % (
             tick, what, s["strikes"], a.record, math.dist(a.place, pos), "%.2f" % a.left if a.left is not None else "-",
-            (s.get("vitality") or (0.0,) * 4)[3]))
+            self.shield_now()))
         self.send(["+0 press right-trigger %dt" % (24 if what == "shots" and not self.single() else 6)])
 
     def clears_landing(self, tick, pos, fw):

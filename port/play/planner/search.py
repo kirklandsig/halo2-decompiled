@@ -16,7 +16,7 @@ def within(point, boxes, margin):
     """Whether a point lies in one of the boxes, or as near to one as the margin."""
     for box in boxes:
         at = local(point, box)
-        if all(-margin <= at[k] <= box[4][k] + margin for k in range(3)):
+        if all(-margin <= at[k] <= box.extent[k] + margin for k in range(3)):
             return True
     return False
 
@@ -26,7 +26,7 @@ def within(point, boxes, margin):
 
 def off_box(box):
     """From standing in a trigger volume."""
-    size = box[4]
+    size = box.extent
     pad = [min(0.3, size[0] / 4.0), min(0.3, size[1] / 4.0)]
 
     def left(point):
@@ -79,8 +79,8 @@ class Grid(menu_fight.Ways):
 
     def floor_near(self, box, reach=4.0):
         """Whether any floor of the structure is nearer to a trigger volume than that."""
-        left, size, cell, floors = off_box(box), box[4], menu_fight.CELL, self.mesh.floors
-        ends = [[box[3][k] + box[0][k] * a * size[0] + box[1][k] * b * size[1] + box[2][k] * c * size[2] for a in (0, 1)
+        left, size, cell, floors = off_box(box), box.extent, menu_fight.CELL, self.mesh.floors
+        ends = [[box.corner[k] + box.forward[k] * a * size[0] + box.left[k] * b * size[1] + box.up[k] * c * size[2] for a in (0, 1)
                  for b in (0, 1) for c in (0, 1)]
                 for k in (0, 1)]
         xs, ys = (range(int((min(e) - reach) // cell), int((max(e) + reach) // cell) + 1) for e in ends)

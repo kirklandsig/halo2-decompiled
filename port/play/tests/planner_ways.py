@@ -10,6 +10,7 @@ import time
 
 import planner
 import menu_fight
+from driver.geometry import level_box
 from planner import client
 from planner.floors import DROP, JUMP, MARGIN, OVER, UNDER, Floors, Frame, Region, movement
 from planner.map_file import MapFile
@@ -192,7 +193,7 @@ def ways_round_shut_doors():
     the structures it stands in."""
     grid = grid_of(dict(((x, y), (0.0,)) for x in range(41) for y in range(21)))
     a, b, corner = (2, 1, 0), (38, 1, 0), grid.point((20, 0, 0))
-    door = AXES + ((corner[0], corner[1], -0.2), (0.3, 2.4, 2.0))
+    door = level_box((corner[0], corner[1], -0.2), (0.3, 2.4, 2.0))
     found, line = found_way(grid, a, b, [door])
     assert all(y > 13 for x, y, _ in found if x in (20, 21)) and len(line) > 2, (found, line)
     for p, q in zip(line, line[1:]):
@@ -267,7 +268,7 @@ def columns_and_switches():
         assert level.answer(dict(q, structure=1))["end"] == "near"
 
     def volume(x, y, z):
-        return AXES + ((x, y, z), (0.8, 0.8, 1.0))
+        return level_box((x, y, z), (0.8, 0.8, 1.0))
     level.boxes, asked, search = {1: volume(300.0, 0.0, 0.0), 2: volume(3.0, 1.0, -0.2), 3: volume(200.0, 0.0, 0.0),
                                   4: volume(3.0, 1.0, 1.5)}, [], level.search
 
@@ -328,7 +329,7 @@ def region_of_a_structure():
     structure count before that."""
     at = [(10.0 * i, 0.0, 0.0) for i in range(6)] + [(900.0 + 10.0 * i, 40.0, 700.0)
                                                      for i in range(6)] + [(20.0, 0.0, 400.0)]
-    level = by_hand(None, dict((i, AXES + (p, (2.0, 2.0, 2.0))) for i, p in enumerate(at)))
+    level = by_hand(None, dict((i, level_box(p, (2.0, 2.0, 2.0))) for i, p in enumerate(at)))
     level.memory = argparse.Namespace(carrier=lambda i: 4 if i == 12 else -1)       # (the last one hangs on an object)
     inside = (-20.0, 80.0, -9.0, 9.0, -5.0, 9.0)
 

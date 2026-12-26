@@ -6,6 +6,7 @@ from driver import geometry, levels, runs, watches
 from driver.enemies import Actor
 from driver.levels import level3, level4, level5
 from driver.levels.level5_platform import CALL_QUIET, CALLS, DECK_DOWN, DECK_FRONT, OFF_ROOF, QUIET, ROOF, SLOPE_HEAD
+from driver.watches import Vitality
 from tests.common import AHEAD, ORIGIN, a_driver, check, load_drive
 
 
@@ -33,7 +34,7 @@ def on_level5(goal, **more):
 
 def in_a_fight(at, *foes, **more):
     """A driver before the jump, or on board, that is given these enemies: its fight, if it has begun one."""
-    d = on_level5("aboard5", team=1, vitality=(1, 1, 1.0, 1.0), actors=list(foes), **more)
+    d = on_level5("aboard5", team=1, vitality=Vitality(1, 1, 1.0, 1.0), actors=list(foes), **more)
     d.fight(1.0, 9000, at, AHEAD)
     return d, d.s.get("fight") or {}
 
@@ -215,12 +216,12 @@ def shelter_of_the_fifth_level():
 def run_through_the_hall():
     """The hall before volume 29 is run with any shield, for 1,800 ticks, and there is no way back for the shield's
     sake."""
-    at, box = at4(960.0, 707.0, -18.5), (None, None, None, None, (7.0, 8.0, 2.2))
+    at, box = at4(960.0, 707.0, -18.5), geometry.level_box(None, (7.0, 8.0, 2.2))
     kept = runs.local, runs.centre
     runs.local, runs.centre = lambda p, b: (3.0, 4.0, 0.1), lambda b: at4(985.0, 712.0, -18.4)
     try:
         for goal, shield, begins in ((2029, 0.2, True), (2031, 0.2, False)):
-            d = on_level5(goal, vitality=(1, 1, 1.0, shield), actors=[])
+            d = on_level5(goal, vitality=Vitality(1, 1, 1.0, shield), actors=[])
             assert d.rush(1.0, 8000, at, goal, box) == begins, goal
             assert not begins or d.rush(1.0, 9700, at, goal, box) and not d.rush(1.0, 9801, at, goal, box)
             d.s.pop("rushed", None)
@@ -246,7 +247,7 @@ def weapon_that_bursts():
     for blast, off, sight, far, fires in ((None, 5.0, 2, 8.0, True), (7, 5.0, 2, 8.0, False), (7, 0.0, 2, 8.0, True),
                                           (7, 0.0, 0, 8.0, False), (None, 0.0, 0, 8.0, True), (7, 0.0, 2, 1.8, False)):
         d, sent, _ = a_driver()
-        d.s.update(origin=ORIGIN, start_facing=0.0, team=1, vitality=(1, 1, 1, 0.9), goal=0, passed=[], weapon=7, bursting=blast,
+        d.s.update(origin=ORIGIN, start_facing=0.0, team=1, vitality=Vitality(1, 1, 1, 0.9), goal=0, passed=[], weapon=7, bursting=blast,
                    rounds=(6, 0))
         d.look_held, d.now = [0.0, 0.0], 10.0
         d.aim = lambda f, a, pos, yaw, pitch: (0.1, 0.0, 0.05, (off, 0.0))
@@ -299,7 +300,7 @@ def platform_is_found():
     p.stands_at((1070.0, 620.0, -11.0))
     d.platform(9500, p.reads, level4.START)
     got = d.s["platform"]
-    assert math.dist(d.frame(got["place"]), p.PLACE) < 0.01 and got["body"][0][1] == 1.0, got
+    assert math.dist(d.frame(got["place"]), p.PLACE) < 0.01 and got["body"].forward[1] == 1.0, got
     d.platform(9530, {}, level4.START)
     assert "facing 90 degrees" in p.logs[-1] and d.s["platform"] is got, p.logs
     assert math.dist(d.frame(d.on_platform((2.0, 1.0, 3.0))), (1069.0, 622.0, -8.0)) < 0.01
@@ -427,7 +428,7 @@ def refuge_on_the_roof():
     front, roof = d.on_platform(FRONT), d.on_platform(ROOF[-1])
 
     def hurt(shield, tick):
-        d.s.update(vitality=(1, 1, 1.0, shield), hit_at=tick)
+        d.s.update(vitality=Vitality(1, 1, 1.0, shield), hit_at=tick)
     for shield, hit, at, goes in ((0.6, 23990, FRONT, False), (0.3, 23000, FRONT, False),
                                   (0.3, 23990, (-2.6, 0.0, 2.0), False), (0.3, 23990, FRONT, True)):
         hurt(shield, hit)

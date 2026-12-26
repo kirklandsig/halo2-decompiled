@@ -1,11 +1,16 @@
 """Distances, angles, the boxes of trigger volumes, and places along a line. A place is (x, y, z)."""
+import collections
 import math
+import struct
 
 from driver.watches import BOX_FIELDS, box_spec, triple
 
 SPEED = 0.066            # a free walk's distance in one of the game's ticks, the stick at its end
 # a drop deeper than DEEP is gone to with half a stick from so near its rim on: at a run a unit flies far past it
 DEEP, TO_THE_RIM = 1.5, 1.2
+# a box in space: its three ways, one of its corners, and how far it reaches from there along each of them
+Box = collections.namedtuple("Box", "forward left up corner extent")
+Axes = collections.namedtuple("Axes", "forward left up place")     # what a thing of the game stands by, and where
 
 
 def flat(a, b):
@@ -29,7 +34,7 @@ def half_turn(degrees):
 
 
 def box(reads, n):
-    """Trigger volume n as (forward, left, up, corner, extent), or None when unread or not a box.
+    """Trigger volume n as a Box, or None when unread or not a box.
     A box on an object is in that object's node frame."""
     got = []
     for off in BOX_FIELDS:
@@ -41,14 +46,24 @@ def box(reads, n):
     if abs(math.sqrt(sum(x * x for x in vf)) - 1.0) > 0.05:
         return None
     vl = (vu[1] * vf[2] - vu[2] * vf[1], vu[2] * vf[0] - vu[0] * vf[2], vu[0] * vf[1] - vu[1] * vf[0])
-    return vf, vl, vu, vp, ve
+    return Box(vf, vl, vu, vp, ve)
+
+
+def axes_of(node):
+    """The Axes of a node as the game keeps it, 13 floats: a scale, three ways and a place."""
+    n = struct.unpack("<13f", node)
+    return Axes(n[1:4], n[4:7], n[7:10], n[10:])
+
+
+def level_box(corner, extent):
+    """A box along the world's axes."""
+    return Box((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), corner, extent)
 
 
 def box_at(middle, wide, high=1.0):
     """A box along the world's axes that reaches so far from its middle to every side, and up and down."""
     x, y, z = middle
-    return (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (x - wide, y - wide, z - high), \
-            (2.0 * wide, 2.0 * wide, 2.0 * high)
+    return level_box((x - wide, y - wide, z - high), (2.0 * wide, 2.0 * wide, 2.0 * high))
 
 
 def local(p, b):
@@ -60,7 +75,7 @@ def local(p, b):
 
 def inside(p, b):
     loc = local(p, b)
-    return all(0.0 <= loc[k] <= b[4][k] for k in range(3))
+    return all(0.0 <= loc[k] <= b.extent[k] for k in range(3))
 
 
 def centre(b):

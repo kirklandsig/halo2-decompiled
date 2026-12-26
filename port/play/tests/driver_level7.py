@@ -5,6 +5,7 @@ import struct
 from driver import geometry, levels, watches
 from driver.enemies import Actor
 from driver.levels import level3, level4, level5, level6, level7
+from driver.watches import Vitality
 from tests.common import AHEAD, ORIGIN, Waits, a_driver, check
 
 ROOM, ON_LIFT = (0.3, 109.5, 52.0), (0.5, 83.0, 40.0)
@@ -184,7 +185,7 @@ def nothing_left_to_fire():
 def hall_under_the_ledge():
     """Wait for the shield to recover and for script 221 to signal that the south door is free.
     Restoring a save from before that signal sends the unit back to the stand until the door is free again."""
-    w, full, low = Waits("yard7"), (30.0, 70.0, 1.0, 1.0), (30.0, 70.0, 1.0, 0.4)
+    w, full, low = Waits("yard7"), Vitality(30.0, 70.0, 1.0, 1.0), Vitality(30.0, 70.0, 1.0, 0.4)
     d, at = w.d, level7.YARD
     d.s["threads"] = {208: "", 224: "f5,f21,f0"}
     assert w.stands("yard7", at, 650)
@@ -225,7 +226,7 @@ def room_between_two_doors():
                                            (900, 0.6, "f0", 1.0, False), (1010, 0.0, "", 0.6, False),
                                            (1020, 0.0, "", 1.0, True), (640, 0.0, "", 1.0, False),
                                            (660, 0.6, "", 1.0, False), (965, 0.0, "", 1.0, True)):
-        w.d.s.update(devices={356: door}, threads={233: runs}, vitality=(30.0, 70.0, 1.0, shield))
+        w.d.s.update(devices={356: door}, threads={233: runs}, vitality=Vitality(30.0, 70.0, 1.0, shield))
         assert w.passes("door7", level7.DOOR, tick) if done else w.stands("door7", level7.DOOR, tick), tick
     assert w.passes("door7", (0.1, 36.0, 20.0), 1100)
 
@@ -241,7 +242,7 @@ def core_is_won():
     for tick, who, runs, presses, done in ((2000, foe, "", 0, False), (2290, [], "", 0, False),
                                            (2310, [], "", 1, False), (2400, [], "", 1, False),
                                            (2470, [], "", 2, False), (2480, [], "f15,f21,f0", 2, True)):
-        w.d.s.update(actors=who, threads={236: runs, 252: WAITING}, vitality=(1, 1, 1.0, 0.5 if who else 1.0))
+        w.d.s.update(actors=who, threads={236: runs, 252: WAITING}, vitality=Vitality(1, 1, 1.0, 0.5 if who else 1.0))
         assert w.passes("core7", level7.CORE_DOOR, tick) if done else w.stands("core7", level7.CORE_DOOR, tick), tick
         assert w.presses("press a-button") == presses, (tick, w.lines_sent)
     assert w.d.s["trail"] == [] == w.d.s["trail_healed"]
@@ -291,7 +292,7 @@ def ramp_of_the_last_building():
                                           (5500, (110,), 1.0, 29.5, False), (6200, (110,), 1.0, 28.0, False),
                                           (4900, (), 1.0, 28.0, True)):
         w.d.s.update(actors=[Actor(i, squad, 4, (151.0, -2.0, 29.4), 0) for i, squad in enumerate(squads)],
-                     vitality=(1, 1, 1.0, shield))
+                     vitality=Vitality(1, 1, 1.0, shield))
         assert bool(w.wait(4067, (155.5, -8.0, z), tick)) == held, (tick, squads)
         assert [place[:2] for _, place in w.stood] == [level7.RAMP_LEE[:2]] * held, (tick, squads, w.stood)
         w.stood.clear()

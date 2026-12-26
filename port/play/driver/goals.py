@@ -168,7 +168,7 @@ class Goals:
         """Within 2.5 of the volume's middle at its height the unit goes on in, whatever its shield, except at volume
         17 while an enemy near sees it."""
         if volume is None or flat(pos, centre(volume)) >= 2.5 or \
-                not -1.0 <= local(pos, volume)[2] <= volume[4][2] + 1.0:
+                not -1.0 <= local(pos, volume)[2] <= volume.extent[2] + 1.0:
             return False
         return goal != 17 or not any(self.sees(a) and math.dist(a.place, pos) <= 7.0 for a in foes)
 

@@ -6,6 +6,7 @@ import types
 from driver import geometry, levels, objects, shared_campaign, watches
 from driver.enemies import Actor
 from driver.levels import level3, level4, level5, level6
+from driver.watches import Vitality
 from tests.common import AHEAD, ORIGIN, Waits, a_driver, check
 
 ON_LIFT, AT_PANEL = (122.9, 0.1, 64.5), (147.7, 5.9, 40.8)
@@ -179,7 +180,7 @@ def room_below_is_hunted_through():
     d.s.update(actors=[], devices={242: 0.3})
     at = (132.0, -4.0, 40.0)
     assert w.wait("arena6", at, 2000) and len(hunts) == 1 and not w.rested
-    d.s["vitality"] = (1, 1, 1.0, 0.5)
+    d.s["vitality"] = Vitality(1, 1, 1.0, 0.5)
     assert w.wait("arena6", at, 2010) and len(hunts) == 1 and w.rested and not w.passed
     d.s["devices"][238] = 1.0
     assert w.passes("arena6", at, 2020)
@@ -190,7 +191,7 @@ def gallery_doors_in_turn():
     """Each door of the last room's gallery is gone to in its turn, and the unit goes through the one that opens. It
     never searches for another way there."""
     w = Waits("halls6", since=5000)
-    went, w.d.approach = [], lambda goal, box, *a, **k: went.append(box[3][1] + 0.4)
+    went, w.d.approach = [], lambda goal, box, *a, **k: went.append(box.corner[1] + 0.4)
     for tick, pos, doors, y in ((5010, (127.0, 0.0, 26.5), (0.0, 0.0), 6.4),
                                 (5600, (122.5, 6.4, 28.0), (0.0, 0.0), None),
                                 (6210, (122.5, 6.4, 28.0), (0.0, 0.0), -6.4),
@@ -319,7 +320,7 @@ def siege_on_the_landing():
     w = Waits("fly6", globals={27: 0})
     at = (7.0, 139.0, 53.9)
     assert w.passes("fly6", at, 13010) == "on the landing"
-    w.d.s["vitality"] = (1, 1, 1.0, 0.5)
+    w.d.s["vitality"] = Vitality(1, 1, 1.0, 0.5)
     assert w.stands("siege6", at, 13020)
     w.d.s["globals"][27] = 1
     assert "27" in w.passes("siege6", at, 13030)

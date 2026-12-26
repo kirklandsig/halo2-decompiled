@@ -284,7 +284,7 @@ def down_the_shaft(looks):
     """A unit that has gone down the shaft at tick 200, and is so high at these ticks after it: [(tick, height)]."""
     d, _, logs = begun(4, "shaft", HOLE)
     reads = dict(box_reads({0: ((300.0, 0.0, 0.0), (1.0, 1.0, 1.0))}),
-                 **{watches.device_specs(n)[3]: 1.0 for n in (2, 6)})
+                 **{watches.device_specs(n).position: 1.0 for n in (2, 6)})
     d.scene_plays, d.later_go, d.push = lambda reads: False, lambda *a: None, lambda *a, **k: True
     d.s.update(passed=[("first", 100)], later_step={"shaft": (2, 190)})
     d.later_walk(7.0, 200, reads, (10.2, 0.0, 2.62), AHEAD, "shaft")

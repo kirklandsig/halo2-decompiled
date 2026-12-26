@@ -80,8 +80,8 @@ KEYS = {
     "pool_seen": ("objects", "(objects in use, vehicles among them)"),
     # ---- the unit's body and shield
     "vitality": ("level_state",
-        "(most body, most shield, body left, shield left), the last two as shares; None where not read"),
-    "vitality_before": ("enemies", "(body left, shield left) at the sample before"),
+        "its watches.Vitality: the most of each, and what is left as a share; None where not read"),
+    "vitality_before": ("enemies", "the same at the sample before"),
     "hit_at": ("enemies", "the tick of the last hit"),
     "hit_by": ("enemies", "the place of the enemy that the hit is taken for"),
     # ---- enemies
@@ -285,7 +285,7 @@ KEYS = {
     "boss7": ("levels.level7", "the last tick with an enemy in the last room"),
     # ---- the seventh level's top floor
     "named": ("levels.level7_top", "{tick, of, at}: the addresses of the level's own objects, by number"),
-    "hung7": ("levels.level7_top", "(axes, place) of the hanging floor now"),
+    "hung7": ("levels.level7_top", "the hanging floor's Axes now"),
     "web": ("levels.level7_top", "{name, t0, way}: the walk over that floor"),
     "crew7": ("levels.level7_top", "(name, tick): the place at which it waits for those who come"),
     "part7": ("levels.level7_top", "the number of the part to cut"),

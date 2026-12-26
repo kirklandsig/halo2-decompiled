@@ -9,7 +9,7 @@ import struct
 from driver import levels, watches
 from driver.geometry import box_at
 from driver.levels import later, level3, level4, level6, level7
-from driver.watches import four, triple
+from driver.watches import triple
 
 Actor = collections.namedtuple("Actor", "record squad team place sight left", defaults=(None, None))
 
@@ -43,10 +43,10 @@ class Enemies:
         for i in range(watches.ACTORS_WATCHED):
             used, _, squad, place, team, vitality = watches.actor_specs(i)
             place, team, squad, vitality = triple(reads.get(place)), reads.get(team), reads.get(squad), \
-                    four(reads.get(vitality))
+                    watches.vitality(reads.get(vitality))
             if reads.get(used) and sound(place) and isinstance(team, int):
                 got.append(Actor(i, squad & 0xffff if isinstance(squad, int) else None, team & 0xffff, place,
-                                 sights.get(i), vitality[2] + vitality[3] if sound(vitality) else None))
+                                 sights.get(i), vitality.body + vitality.shield if sound(vitality) else None))
         return got
 
     def sights(self, reads):
@@ -72,12 +72,12 @@ class Enemies:
     def hit(self, tick, pos):
         """A loss of more than 0.002 of shield or body since the last reading is a hit, taken for the nearest enemy's
         that sees the unit. One left alone is an enemy again by it, if near. True for a shield loss over 0.02."""
-        s, vitality = self.s, self.s.get("vitality")
-        was, now = s.get("vitality_before"), vitality and vitality[2:]
+        s, now = self.s, self.s.get("vitality")
+        was = s.get("vitality_before")
         if now is None:
             return False
         s["vitality_before"] = now
-        if was is None or not (now[1] < was[1] - 0.002 or now[0] < was[0] - 0.002):
+        if was is None or not (now.shield < was.shield - 0.002 or now.body < was.body - 0.002):
             return False
         s["hit_at"] = tick
         by = min((a for a in self.foes() if self.sees(a)), key=lambda a: (math.dist(a.place, pos), a.place), default=None)
@@ -85,7 +85,7 @@ class Enemies:
             s["hit_by"] = by.place
             if math.dist(by.place, pos) <= AT_ITS_BACK:
                 s.get("left_alone", {}).pop(by.record, None)
-        return now[1] < was[1] - 0.02
+        return now.shield < was.shield - 0.02
 
     def tell_actors(self, tick, pos, fw, much):
         """To the log: the count by team, and of the nearest six within 30 the squad, team, distance, bearing from the
@@ -153,7 +153,7 @@ class Enemies:
 
     def calm(self, tick):
         """The shield up and no hit for 150 ticks."""
-        return (self.s.get("vitality") or (0, 0, 1.0, 1.0))[3] >= 0.9 and tick - self.s.get("hit_at", -10000) > 150
+        return self.shield_now(1.0) >= 0.9 and tick - self.s.get("hit_at", -10000) > 150
 
     def ambush(self, pos):
         """Whether the unit is where it fires at enemies that do not see it too, as far as AMBUSH_REACH: in the box the

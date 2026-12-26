@@ -72,10 +72,10 @@ def tell_boxes(memory, reads, frame, asked):
             print("volume %d: not a box" % n)
             continue
         on = memory.carrier(n)
-        ends = [[b[3][k] + b[0][k] * b[4][0] * i + b[1][k] * b[4][1] * j for k in range(3)]
+        ends = [[b.corner[k] + b.forward[k] * b.extent[0] * i + b.left[k] * b.extent[1] * j for k in range(3)]
                 for i, j in ((0, 0), (1, 0), (1, 1), (0, 1))]
         print("volume %d: %s, %.2f high%s" % (n, " ".join(shown(q if on >= 0 else frame.into(q))
-                                                          for q in ends), b[4][2],
+                                                          for q in ends), b.extent[2],
                                               ", in the frame of script object %d, on which it hangs" % on
                                               if on >= 0 else ""))
 

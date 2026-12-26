@@ -64,7 +64,7 @@ def way_jump_from_a_run_up():
 def jump_is_let_end():
     """A jump that has begun is let end, whatever comes near meanwhile; then the fight."""
     row = watches.actor_specs(0)
-    enemy = {watches.TEAM: 1, row[0]: 1, row[2]: 60, row[3]: struct.pack("<3f", 3.0, 0.0, 0.0), row[4]: 3}
+    enemy = {watches.TEAM: 1, row.used: 1, row.squad: 60, row.place: struct.pack("<3f", 3.0, 0.0, 0.0), row.team: 3}
     for tick, fights in ((1010, False), (1036, False), (1051, True)):
         d, sent, log = fighter([])
         d.s.update(goal=level3.GOALS.index(39), passed=[(40, 500)], play=1.0, start_facing_settled=True, max_tick=1000,
@@ -228,12 +228,7 @@ def way_with_two_lines():
         assert all(0 <= j < len(levels.WAYS[g]) and lead for lead, j in leads), g
 
 
-def level_box(corner, extent):
-    """A volume along the world's axes, as geometry.box gives one."""
-    return AHEAD, (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), corner, extent
-
-
-BOX_17, BOX_18 = level_box((19.0, -46.0, -4.0), (4.0, 4.0, 1.4)), level_box((19.0, -68.0, -2.0), (3.0, 3.0, 1.4))
+BOX_17, BOX_18 = geometry.level_box((19.0, -46.0, -4.0), (4.0, 4.0, 1.4)), geometry.level_box((19.0, -68.0, -2.0), (3.0, 3.0, 1.4))
 
 
 def beside_the_way(goal, **more):

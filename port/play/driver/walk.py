@@ -150,7 +150,7 @@ class Walk:
             # (a box on another floor: a push that brought the unit nearer the box's height, on a stair
             # or a ramp, is made again)
             height, up = local(pos, b)[2], pos[2] - pend["from"][2]
-            if height < -0.3 and up >= 0.15 or height > b[4][2] + 0.3 and up <= -0.15:
+            if height < -0.3 and up >= 0.15 or height > b.extent[2] + 0.3 and up <= -0.15:
                 s["climb"] = ((pos[0] - pend["from"][0]) / moved, (pos[1] - pend["from"][1]) / moved)
                 self.log("t%d the push went %.2f %s toward the box's height: the same way again" % (
                     tick, abs(up), "up" if up > 0 else "down"))
