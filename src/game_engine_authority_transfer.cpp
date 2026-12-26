@@ -223,3 +223,18 @@ void __stdcall game_engine_on_authority_change(void *engine)
 		}
 	}
 }
+
+// Forgets the simulation entities of the match, its statistics and its sixteen players. This happens when
+// loading a saved copy turns a network game into a local one.
+// @retail 0x162420
+void game_engine_clear_simulation_entities(void)
+{
+	long i;
+
+	g_multiplayer_match_state->globals_entity_index = NONE;
+	g_multiplayer_match_state->statborg_entity_index = NONE;
+	for (i = 0; i < k_variant_player_limit; i++)
+	{
+		g_multiplayer_match_state->slots[i] = NONE;
+	}
+}

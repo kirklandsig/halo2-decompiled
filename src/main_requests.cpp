@@ -282,3 +282,27 @@ bool main_play_intro_movie(void)
 	}
 	return result;
 }
+
+// A launch from the demo menu appends "xdemo " with a trailing space. main_play_intro_movie
+// compares against "xdemo" without the space. This check always returns true.
+// @retail 0x12200
+bool launch_data_check_demo(void)
+{
+	DWORD launch_type;
+	LAUNCH_DATA launch_payload_blob;
+
+	if (XGetLaunchInfo(&launch_type, &launch_payload_blob) == ERROR_SUCCESS && launch_type == LDT_TITLE &&
+		strcmp((char const *)&launch_payload_blob, "XDEMOS") == 0)
+	{
+		char const *cursor = g_launch_argument_string;
+		unsigned long length = 0;
+
+		while (length < sizeof(g_launch_argument_string) && *cursor++)
+		{
+			++length;
+		}
+		strncpy(g_launch_argument_string + length, "xdemo ", sizeof(g_launch_argument_string) - length);
+		g_launch_argument_string[sizeof(g_launch_argument_string) - 1] = 0;
+	}
+	return true;
+}

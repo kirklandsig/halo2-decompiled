@@ -204,6 +204,7 @@ array_construction.cpp
 fullscreen_passes.cpp
 object_camera.cpp
 random_fraction.cpp
+vector_distance.cpp
 random_real_between.cpp
 fog_sheets.cpp
 view_projection_and_weather.cpp
@@ -454,7 +455,9 @@ trigger_volumes.cpp
 map_physics_shapes.cpp
 string_compare_ignore_case.cpp
 string_length_limited.cpp
-string_format_and_virtual_memory.cpp
+string_format.cpp
+console_language.cpp
+virtual_memory.cpp
 quaternion_and_segment_math.cpp
 static_memory_pool.cpp
 vector_angle_and_perpendicular.cpp
@@ -566,6 +569,12 @@ game_engine_team_lookup.cpp
 game_engine_player_colors.cpp
 game_engine_team_color.cpp
 game_engine_scoreboard.cpp
+array_fill.cpp
+item_abandonment_tests.cpp
+game_engine_round_clock.cpp
+voice_recent_talker.cpp
+player_betrayal_prompt.cpp
+player_marker_activity.cpp
 game_engine_statistics_access.cpp
 game_engine_authority_transfer.cpp
 player_hud_markers.cpp
@@ -683,7 +692,8 @@ marker_search.cpp
 multiplayer_starting_weapons.cpp
 localized_string_tables.cpp
 async_file_tasks.cpp
-ring_buffer_and_page_heap.cpp
+page_heap.cpp
+ring_buffer.cpp
 radar_blips.cpp
 widget_controller_index.cpp
 friends_and_clan_lists.cpp
@@ -951,7 +961,8 @@ sound_transmission_and_effects.cpp
 sound_dsp_fixed_point.cpp
 sound_effect_impulses.cpp
 gamepad_rumble.cpp
-loading_text_and_views.cpp
+render_view_setup.cpp
+loading_text.cpp
 render_frame_views.cpp
 loading_progress_text.cpp
 xbox_image_launch.cpp

@@ -53,4 +53,4 @@ alignment mask, a page-rounded byte count and zero. Its release call receives th
 game's bitmap updates the holder's page counter. The native allocator keeps individual block sizes outside the payload.
 [Construction](../../../src/network_memory_initialize.cpp), [base
 declaration](../../../include/ring_buffer_and_page_heap.h), [page
-operations](../../../src/ring_buffer_and_page_heap.cpp).
+operations](../../../src/page_heap.cpp).

@@ -15,7 +15,7 @@
 #include "online_tasks.h"
 #include "network_configuration_records.h"
 #include "network_session_codecs.h"
-#include "game_engine_scoreboard.h"
+#include "session_states.h"
 #include "game_variant_validation.h"
 #include "layout_checks.h"
 #include "network_session_host_and_peers.h"

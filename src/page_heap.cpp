@@ -1,11 +1,8 @@
-// The ring buffer holds game state waiting to go to a joining machine.
 // The network heap finds aligned runs of free pages.
 
 #include "base_definitions.h"
 #include "bit_vector.h"
 #include "ring_buffer_and_page_heap.h"
-#include "ring_buffer_record.h"
-#include <string.h>
 
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
@@ -19,46 +16,6 @@ enum
 	k_page_heap_align_32k_mask = 0x7fff,
 	k_page_heap_align_64k_mask = 0xffff
 };
-
-// Copies count bytes into the ring buffer at offset, wrapping to the start if needed.
-// @retail 0x1a1940
-void s_ring_buffer::write_wrapped(long count, long offset, const void *source)
-{
-	long first_count = size - offset > count ? count : size - offset;
-	long wrapped_count = count - first_count;
-	if (first_count > 0)
-		memcpy(data + offset, source, first_count);
-	if (wrapped_count > 0)
-		memcpy(data, (const byte *)source + first_count, wrapped_count);
-}
-
-// Copies count bytes out of the ring buffer from offset, wrapping to the start if needed.
-// @retail 0x1a19a0
-void s_ring_buffer::read_wrapped(long offset, long count, void *destination)
-{
-	long first_count = size - offset > count ? count : size - offset;
-	long wrapped_count = count - first_count;
-	if (first_count > 0)
-		memcpy(destination, data + offset, first_count);
-	if (wrapped_count > 0)
-		memcpy((byte *)destination + first_count, data, wrapped_count);
-}
-
-// Returns the starting offset of the appended block, or NONE if it does not fit.
-// @retail 0x1a1900
-long s_ring_buffer::write(long count, const void *source)
-{
-	long result = NONE;
-
-	if (used + count <= size)
-	{
-		result = (start + used) % size;
-		if (count > 0)
-			write_wrapped(count, result, source);
-		used += count;
-	}
-	return result;
-}
 
 // Marks the pages covering [address, address + size) as free and updates the used page count.
 // @retail 0x1a1a00

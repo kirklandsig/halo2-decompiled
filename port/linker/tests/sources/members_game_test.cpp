@@ -1,7 +1,7 @@
 /* The game's side of check_members (../linux_names.py), for a link with Linux names. Two
    kinds of objects need the link's help there:
    - one whose table of functions the game builds by hand from standard calls, as
-     src/string_format_and_virtual_memory.cpp does (port/link/member_tables.cpp);
+     src/string_format.cpp does (port/link/member_tables.cpp);
    - one of a class that the port's C code implements under Microsoft names, as
      port/library's page allocator is. The game has a table of its own for such a class, a
      weak and shorter one, and calls the later slots all the same.

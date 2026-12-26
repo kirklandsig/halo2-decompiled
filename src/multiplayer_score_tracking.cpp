@@ -41,7 +41,7 @@
 #include "player_betrayal_limits.h"
 #include "game_allegiances.h"
 #include "game_engine_state_queries.h"
-#include "game_engine_scoreboard.h"
+#include "player_betrayal_prompt.h"
 #include "render_queue.h"
 #include "interface_bitmap_quad.h"
 #include "player_hint_state.h"

@@ -11,7 +11,7 @@
 #include <xtl.h>
 #include <string.h>
 #include "version_compatibility.h"
-#include "string_format_and_virtual_memory.h"
+#include "string_format.h"
 #include "texture_cache_bitmaps.h"
 #include "sound_playback.h"
 

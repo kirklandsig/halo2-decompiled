@@ -26,7 +26,7 @@
 #include "simulation_update_minimum_size.h"
 #include "multiplayer_score_tracking.h"
 #include "simulation_relevance.h"
-#include "string_format_and_virtual_memory.h"
+#include "string_format.h"
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 

@@ -9,7 +9,7 @@
 #include "hs_cast_table.h"
 #include "object_base_type.h"
 #include "object_list_creation.h"
-#include "string_format_and_virtual_memory.h"
+#include "virtual_memory.h"
 #include "hs_scalar_casts.h"
 
 // Builds a list containing the object assigned to a scenario name. An invalid or unassigned name returns NONE.

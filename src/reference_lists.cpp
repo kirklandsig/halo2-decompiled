@@ -10,7 +10,7 @@
 #include "slot_handler.h"
 #include <string.h>
 #include "record_pool.h"
-#include "string_format_and_virtual_memory.h"
+#include "string_format.h"
 
 enum
 {

@@ -23,7 +23,7 @@
 #include "new_hud_state_and_layouts.h"
 #include "game_engine_state_queries.h"
 #include "unicode_characters.h"
-#include "game_engine_scoreboard.h"
+#include "voice_recent_talker.h"
 #include "game_loop.h"
 #include "local_player_lookup.h"
 #include "multiplayer_starting_weapons.h"

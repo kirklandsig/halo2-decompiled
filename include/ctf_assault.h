@@ -53,4 +53,10 @@ void __fastcall ctf_award_objective_point(long player_index, long team);
    places the bomb, records the planter, starts the fuse (default 10 seconds), announces it and clears ownership. */
 void __fastcall assault_plant_bomb(long marker_index, long object_index, long player_index);
 
+/* Tells whether an object is the bomb of an Assault game (game type 9). */
+bool __fastcall game_engine_is_assault_bomb(long object_index);
+
+/* Returns the part of the arming time that a bomb was charged, 0 to 1, and 0 outside Assault. */
+real __fastcall assault_bomb_get_arming_progress(long object_index);
+
 #endif

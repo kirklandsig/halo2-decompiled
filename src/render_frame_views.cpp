@@ -11,7 +11,7 @@
 #include "shader_pass_parameters.h"
 #include "render_single_views.h"
 #include "fullscreen_passes.h"
-#include "loading_text_and_views.h"
+#include "render_view_setup.h"
 #include "simulation_world_and_updates.h"
 #include "main_frame_timing.h"
 #include "render_device.h"

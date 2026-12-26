@@ -51,7 +51,7 @@
 #include "object_memory_and_update.h"
 #include "record_pool.h"
 #include "items.h"
-#include "game_engine_scoreboard.h"
+#include "item_abandonment_tests.h"
 #include "player_spawn_influences.h"
 #include "player_lifecycle.h"
 #include "new_hud_warning_pulses.h"
@@ -63,6 +63,7 @@
 #include "hud_status.h"
 #include "game_variant_validation.h"
 #include "effects.h"
+#include "weapon_definition.h"
 
 enum
 {
@@ -2906,4 +2907,39 @@ void c_game_engine_markers::draw_player_hud(long local_player_index)
 			}
 		}
 	}
+}
+
+enum
+{
+	k_bomb_objective = 1
+};
+
+// Tells whether a weapon is the bomb of an Assault game (game type 9).
+// @retail 0x162b10
+bool game_engine_is_assault_bomb(long object_index)
+{
+	bool result = false;
+
+	if (g_current_game->engine_index == _match_engine_assault && object_index != NONE)
+	{
+		s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
+		s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+
+		if (definition->objective_type == k_bomb_objective)
+		{
+			result = true;
+		}
+	}
+	return result;
+}
+
+// Returns the part of the arming time that a bomb was charged, 0 to 1, and 0 outside Assault.
+// @retail 0x162b70
+real assault_bomb_get_arming_progress(long object_index)
+{
+	if (g_current_game->engine_index == _match_engine_assault)
+	{
+		return assault_bomb_charge_fraction(object_index);
+	}
+	return 0.0f;
 }

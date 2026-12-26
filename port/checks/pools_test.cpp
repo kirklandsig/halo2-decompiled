@@ -98,7 +98,7 @@ public:
 	virtual void deallocate(void *block) { port_checks_test_block_free(block); }
 };
 
-/* the game's own page allocator for its pools (src/string_format_and_virtual_memory.cpp does
+/* the game's own page allocator for its pools (src/string_format.cpp does
    the same two calls), and the allocator that gives nothing, for a pool
    built in memory that is there */
 class c_pages_allocator : public c_data_allocator

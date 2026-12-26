@@ -8,7 +8,7 @@
 #include "reference_lists.h"
 #include "record_pool.h"
 #include "game_state_memory.h"
-#include "string_format_and_virtual_memory.h"
+#include "string_format.h"
 
 enum
 {
