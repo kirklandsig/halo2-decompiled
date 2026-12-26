@@ -233,33 +233,15 @@ void cutscene_letterbox_get_rectangles(short_rectangle2d *screen, short_rectangl
 	bottom_bar->bottom = (short)real_to_long((real)g_render_view_storage.camera.bottom);
 }
 
-/* A player profile (s_player_profile_settings in screen_widgets.h) with its subtitle setting */
-struct s_subtitle_profile_view
-{
-	byte unknown000[0x151];
-	byte subtitles; /* an e_subtitle_setting */
-	byte unknown152[0x1e0 - 0x152];
-};
-
-struct s_subtitle_slot_view
-{
-	dword flags0 : 4;
-	dword signed_in : 1;
-	dword : 27;
-	byte unknown004[0x18 - 0x4];
-	s_subtitle_profile_view profile;
-	byte unknown1f8[0xc70 - 0x1f8];
-};
-
 struct s_language_globals_view
 {
 	byte unknown000[0xac];
 	long language;
 };
 
-static inline s_subtitle_slot_view *subtitle_slot_get(long index)
+static inline s_player_slot_view *subtitle_slot_get(long index)
 {
-	return index != NONE ? (s_subtitle_slot_view *)&g_player_slots[index] : NULL;
+	return index != NONE ? (s_player_slot_view *)&g_player_slots[index] : NULL;
 }
 
 // One signed-in player is enough. On always requests subtitles. Default requests them when the
@@ -287,8 +269,8 @@ bool cutscene_subtitles_are_wanted(void)
 	{
 		if (TEST_FIELD_BIT(g_player_slots[slot_index].signed_in))
 		{
-			s_subtitle_slot_view *slot = subtitle_slot_get(slot_index);
-			s_subtitle_profile_view profile;
+			s_player_slot_view *slot = subtitle_slot_get(slot_index);
+			s_player_profile profile;
 
 			if (slot && (*(byte *)slot & _player_slot_flag_signed_in))
 			{

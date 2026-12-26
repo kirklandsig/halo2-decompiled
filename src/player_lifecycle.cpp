@@ -2518,15 +2518,7 @@ struct s_teleport_effect_settings
 };
 CHECK_OFFSET(s_teleport_effect_settings, teleport_effect_index, 0xb4);
 
-struct s_teleporter_damage_settings
-{
-	byte unknown00[0x28];
-	long damage_index;
-};
-CHECK_OFFSET(s_teleporter_damage_settings, damage_index, 0x28);
-
-
-// The teleporter hands this event to damage_apply_to_object.
+// The teleporter sets material_index itself where damage.cpp uses a material constructor.
 struct s_damage_event
 {
 	long definition_index;
@@ -2659,7 +2651,7 @@ void players_late_update(void)
 						{
 							s_damage_event damage;
 							damage.material_index = NONE;
-							damage_event_initialize(&damage, ((s_teleporter_damage_settings *)g_globals_tag->falling_damage)->damage_index);
+							damage_event_initialize(&damage, ((s_falling_damage_settings *)g_globals_tag->falling_damage)->fatal_fall_damage_index);
 							*(byte *)&damage.attack_category = k_teleporter_attack_category;
 							damage.flags |= (long)k_damage_kill_outright;
 							object_get_damage_owner(player->unit_index, &damage.owner);

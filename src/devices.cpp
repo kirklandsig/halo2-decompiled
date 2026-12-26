@@ -86,29 +86,17 @@ enum
 #define k_device_position_motion_finished_flag 0x20
 #define k_device_power_motion_finished_flag 0x40
 #define k_device_force_update_flag 0x80
-#define k_device_can_move_flag 0x100
 #define k_device_definition_position_wraps_flag 1
 #define k_control_usable_from_both_sides_flag 1
 
 #define k_machine_not_automatic_flag 1
 #define k_machine_one_sided_flag 4
 #define k_machine_one_sided_for_player_flag 8
-#define k_machine_lock_override_flag 0x10
 #define k_machine_lock_flags (k_machine_not_automatic_flag | k_machine_one_sided_flag | k_machine_one_sided_for_player_flag)
 
 #define k_device_open_function_threshold 0.9f
 #define k_real_epsilon 0.0001f
 #define k_device_motion_epsilon 0.000001f
-
-// Devices move toward value. A reset restores the group's initial value.
-struct s_device_group
-{
-	short identifier;
-	word flags;
-	real value;
-	real initial_value;
-};
-CHECK_SIZE(s_device_group, 0xc);
 
 struct s_scenario_device_group
 {
@@ -168,15 +156,15 @@ CHECK_OFFSET(s_device_definition, delay_seconds, 0x10c);
 CHECK_OFFSET(s_device_definition, delay_effect.tag_index, 0x114);
 
 // Scripted motion uses fractions of the animation and velocities per second.
-// Both ramp boundaries are distances from the starting position.
+// The update compares absolute travel against the two ramp boundaries.
 struct s_device_motion
 {
 	real position;
 	real velocity;
 	real start;
 	real target;
-	real acceleration_distance;
-	real deceleration_distance;
+	real acceleration_boundary;
+	real deceleration_boundary;
 	real cruise_velocity;
 	real duration;
 };
@@ -245,7 +233,6 @@ static inline bool device_iterator_next(s_device_iterator *iterator)
 }
 
 #define DEVICE_GET(index) ((s_device *)OBJECT_DATUM_AT(index))
-#define DEVICE_GROUP_GET(index) (&((s_device_group *)g_device_groups.groups->data)[(index) & 0xffff])
 
 static inline void data_make_invalid_inlined(s_record_pool *groups)
 {
@@ -288,15 +275,15 @@ void __stdcall device_release_groups(long device_index)
 	device->position_motion.start = 0.0f;
 	device->position_motion.target = 0.0f;
 	device->position_motion.cruise_velocity = 0.0f;
-	device->position_motion.acceleration_distance = 0.0f;
-	device->position_motion.deceleration_distance = 0.0f;
+	device->position_motion.acceleration_boundary = 0.0f;
+	device->position_motion.deceleration_boundary = 0.0f;
 	device->power_motion.position = 0.0f;
 	device->power_motion.velocity = 0.0f;
 	device->power_motion.start = 0.0f;
 	device->power_motion.target = 0.0f;
 	device->power_motion.cruise_velocity = 0.0f;
-	device->power_motion.acceleration_distance = 0.0f;
-	device->power_motion.deceleration_distance = 0.0f;
+	device->power_motion.acceleration_boundary = 0.0f;
+	device->power_motion.deceleration_boundary = 0.0f;
 }
 
 // Start with empty groups and channels. Placement supplies the initial values.
@@ -314,15 +301,15 @@ bool __stdcall device_reset_on_creation(long device_index, long placement, long 
 	device->position_motion.start = 0.0f;
 	device->position_motion.target = 0.0f;
 	device->position_motion.cruise_velocity = 0.0f;
-	device->position_motion.acceleration_distance = 0.0f;
-	device->position_motion.deceleration_distance = 0.0f;
+	device->position_motion.acceleration_boundary = 0.0f;
+	device->position_motion.deceleration_boundary = 0.0f;
 	device->power_motion.position = 0.0f;
 	device->power_motion.velocity = 0.0f;
 	device->power_motion.start = 0.0f;
 	device->power_motion.target = 0.0f;
 	device->power_motion.cruise_velocity = 0.0f;
-	device->power_motion.acceleration_distance = 0.0f;
-	device->power_motion.deceleration_distance = 0.0f;
+	device->power_motion.acceleration_boundary = 0.0f;
+	device->power_motion.deceleration_boundary = 0.0f;
 	return true;
 }
 
@@ -884,6 +871,7 @@ struct s_device_type_definition
 	byte unknown8c[0xc8 - 0x8c];
 };
 CHECK_SIZE(s_device_type_definition, 0xc8);
+CHECK_OFFSET(s_device_type_definition, release_groups, 0x34);
 CHECK_OFFSET(s_device_type_definition, type_hierarchy, 0x84);
 
 s_device_type_definition g_object_type_device =
@@ -983,8 +971,8 @@ bool device_change_power_animation(long device_index, long name)
 			device->power_motion.start = 0.0f;
 			device->power_motion.target = 0.0f;
 			device->power_motion.cruise_velocity = 0.0f;
-			device->power_motion.acceleration_distance = 0.0f;
-			device->power_motion.deceleration_distance = 0.0f;
+			device->power_motion.acceleration_boundary = 0.0f;
+			device->power_motion.deceleration_boundary = 0.0f;
 			result = device_play_power_animation(name, device_index);
 			if (!result)
 				device_play_power_animation(_device_string_power, device_index);
@@ -1020,8 +1008,8 @@ void device_motion_start(s_device_motion *motion, real target, real duration, re
 	motion->position = target;
 	motion->start = target;
 	motion->target = target;
-	motion->acceleration_distance = 0.0f;
-	motion->deceleration_distance = 0.0f;
+	motion->acceleration_boundary = 0.0f;
+	motion->deceleration_boundary = 0.0f;
 	motion->velocity = 0.0f;
 	motion->cruise_velocity = 0.0f;
 	motion->duration = duration;
@@ -1033,8 +1021,8 @@ void device_motion_start(s_device_motion *motion, real target, real duration, re
 			motion->position = position;
 			motion->start = position;
 			motion->target = target;
-			motion->acceleration_distance = 0.0f;
-			motion->deceleration_distance = distance;
+			motion->acceleration_boundary = 0.0f;
+			motion->deceleration_boundary = distance;
 			motion->velocity = initial_velocity;
 			motion->cruise_velocity = 0.0f;
 
@@ -1052,14 +1040,14 @@ void device_motion_start(s_device_motion *motion, real target, real duration, re
 				motion->cruise_velocity = delta / duration;
 			}
 
-			// The tick update selects the ramp by distance traveled.
+			// As in the original, decreasing motion with zero endpoint velocities skips both ramps.
 			if (ramp_up_time > 0.0f)
 			{
 				real acceleration = (motion->cruise_velocity - initial_velocity) / ramp_up_time;
 
 				if (acceleration != 0.0f)
 				{
-					motion->acceleration_distance = (motion->cruise_velocity * motion->cruise_velocity -
+					motion->acceleration_boundary = (motion->cruise_velocity * motion->cruise_velocity -
 						initial_velocity * initial_velocity) /
 						(acceleration * 2.0f);
 				}
@@ -1070,7 +1058,7 @@ void device_motion_start(s_device_motion *motion, real target, real duration, re
 
 				if (deceleration != 0.0f)
 				{
-					motion->deceleration_distance = distance - (final_velocity * final_velocity -
+					motion->deceleration_boundary = distance - (final_velocity * final_velocity -
 						motion->cruise_velocity * motion->cruise_velocity) / (deceleration * 2.0f);
 				}
 			}
@@ -1200,8 +1188,8 @@ bool __stdcall device_change_position_animation(long device_index, long animatio
 						device->position_motion.start = 0.0f;
 						device->position_motion.target = 0.0f;
 						device->position_motion.cruise_velocity = 0.0f;
-						device->position_motion.acceleration_distance = 0.0f;
-						device->position_motion.deceleration_distance = 0.0f;
+						device->position_motion.acceleration_boundary = 0.0f;
+						device->position_motion.deceleration_boundary = 0.0f;
 						device->position = 0.0f;
 						device->position_velocity = 0.0f;
 
@@ -1313,14 +1301,14 @@ bool device_motion_update(long device_index, s_device_motion *motion, s_animatio
 		if (!(absolute_remaining < k_device_motion_epsilon))
 		{
 			real step = device_tick_length();
-			if (distance < motion->acceleration_distance)
+			if (distance < motion->acceleration_boundary)
 			{
-				distance = motion->acceleration_distance - distance;
+				distance = motion->acceleration_boundary - distance;
 				if (!(fabs(distance) < k_device_motion_epsilon))
 					motion->velocity += (motion->cruise_velocity * motion->cruise_velocity -
 						motion->velocity * motion->velocity) / (2.0f * distance) * step;
 			}
-			else if (distance > motion->deceleration_distance)
+			else if (distance > motion->deceleration_boundary)
 			{
 				// Braking uses the distance still to travel. Written this way to match the original's code.
 				*(volatile dword *)&distance = *(dword *)&absolute_remaining;

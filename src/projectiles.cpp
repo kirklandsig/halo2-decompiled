@@ -1619,7 +1619,7 @@ void projectile_compute_guidance_point(long projectile_index, point3f *aim_point
 	*aim_point = aim_position;
 }
 
-// The fields of the damage event used by impacts and detonations.
+// Impacts and detonations write the category as a byte even where damage.cpp declares a bool.
 struct s_damage_event
 {
 	long definition_index;

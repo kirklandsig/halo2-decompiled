@@ -400,7 +400,7 @@ void swarm_unlink_all_creatures(void)
 // @retail 0x28ff90
 void swarm_creature_reset_orientation(long object_index)
 {
-	s_object_orientation_request request;
+	s_creature_control_request request;
 	memset(&request, 0, sizeof(request));
 	request.forward = *g_real_math_forward3d;
 	request.animation_mode = _animation_mode_default;
@@ -513,8 +513,8 @@ void swarm_creature_apply_orientation(long object_index)
 		s_object_ai_data *creature = (s_object_ai_data *)((byte *)object + object->ai_offset);
 		if (creature)
 		{
-			s_object_orientation_request request;
-			creature_control_set_defaults((s_creature_control_request *)&request);
+			s_creature_control_request request;
+			creature_control_set_defaults(&request);
 			if (creature->velocity_pending)
 				request.has_pending_velocity = true;
 			else
@@ -527,7 +527,7 @@ void swarm_creature_apply_orientation(long object_index)
 			{
 				request.animation_mode = creature->pending_animation_mode;
 				request.animation_name = creature->pending_animation_name;
-				request.enabled = true;
+				request.animation_requested = true;
 				creature->animation_pending = false;
 			}
 			swarm_object_header_get(object_index)->object->orientation = request;

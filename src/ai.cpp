@@ -847,7 +847,7 @@ void ai_spawn_swarm_from_effect(long character_index, long delay_ticks, long sou
 	}
 }
 
-// At the end leave the cursor past the last record and clear both outputs.
+// Unlike the step in data_iterator.h, this walk tests one bitmap bit at a time.
 static inline bool data_datum_iterator_next_inlined(s_data_datum_iterator *iterator)
 {
 	s_record_pool *data = iterator->data;
@@ -858,7 +858,7 @@ static inline bool data_datum_iterator_next_inlined(s_data_datum_iterator *itera
 	{
 		datum = data->data + data->size * index;
 		iterator->index = index;
-		iterator->datum_index = (*(short *)datum << 16) | index;
+		iterator->datum_index = (*(short *)datum << k_record_pool_salt_shift) | index;
 	}
 	else
 	{

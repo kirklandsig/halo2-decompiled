@@ -596,7 +596,7 @@ void visible_geometry_reset(void)
 {
 	if (g_material_records_storage.positions.state->mode == _visibility_query_camera)
 	{
-		s_visible_geometry_depth_group empty = {};
+		s_transparent_depth_group empty = {};
 		g_material_records_storage.positions.previous = 0;
 		g_material_records_storage.positions.current = 0;
 		g_material_records_storage.positions.count = 0;

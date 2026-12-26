@@ -33,7 +33,8 @@ struct s_bsp_collision_surface
 CHECK_SIZE(s_bsp_collision_surface, 8);
 
 /* An edge between two surfaces. Seen from the first it runs from endpoints[0] to endpoints[1], and from
-   reverse_surface_index the other way; next_edge_indices has the edge that follows it on each of the two. */
+   reverse_surface_index the other way; next_edge_indices has the edge that follows it on each of the two.
+   s_decal_mesh_view in decal_placement.cpp walks these edges by side. */
 struct s_collision_bsp_edge
 {
 	word endpoints[2];

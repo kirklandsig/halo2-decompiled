@@ -5,6 +5,7 @@
 
 #include "base_definitions.h"
 #include "layout_checks.h"
+#include "camera_damage_settings.h"
 
 /* In the object vitality flags. The low-shield hint also checks this bit. */
 enum { _damage_object_flag_shield_recharging_bit = 9 };
@@ -38,13 +39,14 @@ enum
 	k_damage_outside_blast = 0x2000
 };
 
-/* The high two bits in the reported damage kind describe the hit. */
+/* The high two bits of the reported damage kind select one modifier. Setting both marks a collision. */
 enum
 {
 	k_damage_reporting_mask = 0x3f,
 	k_damage_lethal_region = 0x40,
 	k_damage_from_behind_or_attachment = 0x80
 };
+#define k_damage_collision_modifier_bits 0xc0
 
 enum
 {
@@ -92,6 +94,7 @@ struct s_object_region_state
 	short damage_level_ticks; /* ticks left before damage starts to decay */
 };
 CHECK_SIZE(s_object_region_state, 8);
+CHECK_OFFSET(s_object_region_state, pending, 4);
 
 /* The globals tag supplies the default kill and fatal fall effects. Speeds are in world units per second. */
 struct s_falling_damage_settings
@@ -99,18 +102,23 @@ struct s_falling_damage_settings
 	byte unknown00[0x14];
 	long default_kill_damage_index;
 	byte unknown18[0x28 - 0x18];
-	long fatal_fall_damage_index;
-	byte unknown2c[0x5c - 0x2c];
+	long fatal_fall_damage_index; /* also used by kill volumes and blocked teleporters */
+	byte unknown2c[0x48 - 0x2c];
+	long delayed_death_damage_index;
+	byte unknown4c[0x5c - 0x4c];
 	real fatal_fall_speed; /* downward speed used by both the fall camera and the fatal descent test */
 	byte unknown60[4];
 	real jump_speed;
 };
 CHECK_OFFSET(s_falling_damage_settings, default_kill_damage_index, 0x14);
 CHECK_OFFSET(s_falling_damage_settings, fatal_fall_damage_index, 0x28);
+CHECK_OFFSET(s_falling_damage_settings, delayed_death_damage_index, 0x48);
 CHECK_OFFSET(s_falling_damage_settings, fatal_fall_speed, 0x5c);
 CHECK_OFFSET(s_falling_damage_settings, jump_speed, 0x64);
 CHECK_SIZE(s_falling_damage_settings, 0x68);
 
+/* damage.cpp defines the full event. Callers use local views to keep the material initializer
+   and the original bool or byte access to the attack category at 0x84. */
 struct s_damage_event;
 struct s_damage_owner;
 struct s_damage_report;
@@ -183,6 +191,8 @@ CHECK_OFFSET(s_damage_effect_definition, damage_upper, 0x14);
 CHECK_OFFSET(s_damage_effect_definition, impulse, 0x30);
 CHECK_SIZE(s_damage_effect_definition, 0x48);
 
+struct s_damage_screen_response;
+
 /* Blast distances use world units and angles use radians. A positive player_radius sets the range
    of screen feedback and can extend the search. Each target gets its own event copy, so the single
    creature rule only stops subsequent hits that share that copy. */
@@ -224,7 +234,11 @@ struct s_damage_definition
 	real ai_impulse_at_center;
 	real player_radius;
 	real shield_bypass_radius; /* inside this range shield absorption does not reduce body damage */
-	byte unknown6c[0xac - 0x6c];
+	long response_count;
+	s_damage_screen_response *responses; /* gamepad_rumble.cpp reads the motor curves in each response */
+	s_camera_kick_settings kick;
+	s_camera_shake_settings shake;
+	byte unknowna8[4];
 	long impact_sound_index;
 };
 CHECK_OFFSET(s_damage_definition, side_effect, 0x10);
@@ -240,6 +254,10 @@ CHECK_OFFSET(s_damage_definition, ai_impulse_at_radius, 0x5c);
 CHECK_OFFSET(s_damage_definition, ai_impulse_at_center, 0x60);
 CHECK_OFFSET(s_damage_definition, player_radius, 0x64);
 CHECK_OFFSET(s_damage_definition, shield_bypass_radius, 0x68);
+CHECK_OFFSET(s_damage_definition, response_count, 0x6c);
+CHECK_OFFSET(s_damage_definition, responses, 0x70);
+CHECK_OFFSET(s_damage_definition, kick, 0x74);
+CHECK_OFFSET(s_damage_definition, shake, 0x8c);
 CHECK_OFFSET(s_damage_definition, impact_sound_index, 0xac);
 CHECK_OFFSET(s_damage_definition, unsigned_category, 0x12);
 CHECK_OFFSET(s_damage_definition, hit_rules_low, 0x14);

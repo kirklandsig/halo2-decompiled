@@ -65,7 +65,7 @@ struct s_game_engine_globals
 {
 	enum
 	{
-		k_team_designator_count = NUMBEROF(((s_name18 *)0)->c)
+		k_team_designator_count = NUMBEROF(((s_team_designator_map *)0)->team_designators)
 	};
 
 	dword flags;  /* starting player count thresholds and score changes */
@@ -78,7 +78,7 @@ struct s_game_engine_globals
 	union
 	{
 		short team_designators[k_team_designator_count];  /* team at each base or NONE */
-		s_name18 name;
+		s_team_designator_map base_teams;
 	};
 	byte unknown22[2];
 	long globals_entity_index;

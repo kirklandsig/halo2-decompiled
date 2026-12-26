@@ -362,7 +362,7 @@ struct s_ctf_globals_update
 	short flag_arming_timers[k_objective_slot_count];
 	byte flag_weapon_flags[k_objective_slot_count];
 	byte unknown59[3];
-	long bomb_placers[k_objective_slot_count];
+	long bomb_placers[k_objective_slot_count]; // s_marker_update in ctf_assault.cpp groups them in triples.
 	byte unknown80[4];
 };
 

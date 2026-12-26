@@ -15,7 +15,8 @@ enum { k_bsp_surface_flag_bytes = 2 };
    a cluster can shorten the segment without changing the last level leaf recorded.
    A missing leaf or cluster is NONE. bsp_index still identifies the loaded structure, if any.
    Items read two indices as shorts in items.cpp. Projectiles overlay the normal and plane in projectiles.cpp.
-   s_biped_ground_collision reads the BSP key as signed and names the surface slot separately. */
+   s_biped_ground_collision reads the BSP key as signed and names the surface slot separately.
+   s_decal_placement copies t and each cluster and BSP pair as whole longs. */
 struct s_collision_test_result
 {
 	long type; /* e_collision_hit */

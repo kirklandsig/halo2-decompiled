@@ -131,7 +131,7 @@ enum
 	SWITCH_PRESS = 400,	/* holds X for so long, */
 	SWITCH_WAIT = 3000,	/* and stands there for so long more, while the group moves */
 
-	/* a group of machines in the game's table of them (s_control_group_view, device_control.cpp) */
+	/* a group of machines in the game's table of them (s_device_group, devices.h) */
 	GROUP_SIZE = 12,
 	GROUP_VALUE = 4		/* how far it is to go, 0 to 1 */
 };

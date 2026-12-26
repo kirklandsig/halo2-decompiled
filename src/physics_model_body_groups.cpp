@@ -15,26 +15,9 @@
 
 enum
 {
-	k_maximum_bodies_per_node = 0x40,
-	k_maximum_physics_nodes = 256,
 	k_region_permutation_none = 0xff,
 	k_tag_slot_mask = 0xffff,
 	k_havok_component_index_mask = 0xffff
-};
-
-// Each entry is an index into the physics model, before bodies are combined.
-struct s_physics_node_body_list
-{
-	byte body_indices[k_maximum_bodies_per_node];
-	long count;
-};
-
-// Bodies without a node share the extra list.
-struct s_physics_node_body_lists
-{
-	long count;
-	s_physics_node_body_list lists[k_maximum_physics_nodes];
-	s_physics_node_body_list unlisted;
 };
 
 // Translate the physics region and permutation to indices in the model tag. Keep the first matching

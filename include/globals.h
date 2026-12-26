@@ -11,6 +11,7 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "screen_flash.h"
+#include "camera_damage_settings.h"
 #include "network_configuration_records.h"
 #include "input_gamepads.h"
 #include "data_array.h"
@@ -367,10 +368,10 @@ struct s_machine_portal_mask
 };
 
 /* The match assigns each base a team. Read each word as a signed short for NONE. */
-struct s_name18
+struct s_team_designator_map
 {
 	enum { k_team_designator_count = 9 };
-	word c[k_team_designator_count];
+	word team_designators[k_team_designator_count];
 };
 
 /* The match starts the death marker with the player's respawn delay.
@@ -550,7 +551,7 @@ struct s_multiplayer_match_state
 	word selectable_teams;  /* Teams with a base. */
 	word playing_teams;  /* Teams with players still in the match. */
 	word participating_teams;  /* Includes teams whose last player left. */
-	s_name18 name;  /* Team assignments by base. */
+	s_team_designator_map base_teams;  /* Team assignments by base. */
 	byte unknown22[2];
 	dword globals_entity_index;  /* Match entity, or NONE. */
 	long statborg_entity_index;  /* Entity that sends score changes, or NONE. */
@@ -1521,44 +1522,6 @@ struct s_camera_observer_state_view
 	s_camera_observer_view view;
 	byte unknown158[0x358 - 0x158];
 };
-
-/* The local camera applies the kick along its direction with a random sideways offset. */
-struct s_camera_kick_settings
-{
-	real duration;	/* in seconds, in ticks while the kick runs */
-	short fade_curve;
-	byte unknown06[2];
-	real angle;  /* Radians. */
-	real distance;  /* World units along the kick. */
-	/* the bounds of the random offset to the side */
-	real smallest_offset;
-	real largest_offset;
-};
-CHECK_SIZE(s_camera_kick_settings, 0x18);
-
-/* The local camera mixes a periodic wave with random motion and fades both together. */
-struct s_camera_shake_settings
-{
-	enum { k_camera_shake_word_count = 7 };
-
-	union
-	{
-		real values[k_camera_shake_word_count];
-		struct
-		{
-			real duration;	/* in seconds */
-			short fade_curve;
-			byte unknown06[2];
-			real distance;  /* World units. */
-			real angle;  /* Radians. */
-			short wave_curve;
-			byte unknown12[2];
-			real wave_period;	/* in seconds */
-			real wave_share;	/* how much of the strength follows the wave, 0 to 1 */
-		};
-	};
-};
-CHECK_SIZE(s_camera_shake_settings, 0x1c);
 
 /* Each local camera keeps its current flash, kick and shake. The damage indicators fade in a quarter second. */
 struct s_player_camera_effects

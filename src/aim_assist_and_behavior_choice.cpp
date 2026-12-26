@@ -1533,14 +1533,6 @@ bool aim_assist_get_weapon_limits(long unit_index, short zoom_level, s_aim_assis
 #undef WEIGHT_OBJECT_HEADER
 #undef WEIGHT_MAX
 
-struct s_unit_child_iterator
-{
-	long object_index;
-	long unit_index;
-	short seat_index;
-	long next_index;
-};
-
 struct s_target_occupant_view
 {
 	long definition_index;

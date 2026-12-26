@@ -299,6 +299,7 @@ void camera_scripting_set_point(short camera_point_index, short ticks, long obje
 		}
 		camera->object_index = object_index;
 		camera_modes_update(0);
+		// A zero step accepts the command but skips camera_observer_advance.
 		camera_observer_update_all(0.0001f);
 	}
 }
@@ -427,25 +428,14 @@ void camera_scripting_frame_request_resources(long animation_graph_index, long a
 	}
 }
 
-/* The base channel at the start of the unit's s_animation_state. animation_index is the index
-   in the channel's animation_id, and frame is its frame_position. */
-struct s_camera_unit_animation
-{
-	long graph_tag_index;
-	short unknown04;
-	short animation_index;
-	byte unknown08[0x1c - 0x8];
-	real frame;
-};
-
-// Returns how many seconds a unit is into its animation, or 0 if it plays none.
-static inline real camera_unit_animation_seconds(s_camera_unit_animation const *unit_animation)
+// The base channel starts at the beginning of s_animation_state. An empty channel gives zero seconds.
+static inline real camera_unit_animation_seconds(c_animation_channel const *unit_animation)
 {
 	real result = 0.0f;
 
-	if (unit_animation->graph_tag_index != NONE && unit_animation->animation_index != NONE)
+	if (unit_animation->graph_tag_index != NONE && unit_animation->animation_id.index != NONE)
 	{
-		result = unit_animation->frame * (1.0f / k_camera_frames_per_second);
+		result = unit_animation->frame_position * (1.0f / k_camera_frames_per_second);
 	}
 	return result;
 }
@@ -475,7 +465,7 @@ bool camera_scripting_animation_matrix_get(transform4x3f *matrix, real *seconds_
 			unit_is_playing_scripted_animation(unit_index))
 		{
 			s_object_common_datum *unit = OBJECT_DATUM_AT(unit_index);
-			s_camera_unit_animation *unit_animation = (s_camera_unit_animation *)((byte *)unit + unit->animation_state_offset);
+			c_animation_channel *unit_animation = (c_animation_channel *)((byte *)unit + unit->animation_state_offset);
 
 			seconds = camera_unit_animation_seconds(unit_animation);
 		}

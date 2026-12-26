@@ -12,7 +12,7 @@ bomb's team. A neutral item accepts any team.
 An eligible player resets the count. An arrival after more than four unattended seconds can
 send an event naming that player. The game skips this proximity check for a bomb at home.
 
-Dropping an item away from home sets the countdown to `return_time`. Carrying it or bringing
+Dropping an item away from home sets the countdown to the low half of `reset_time`. Carrying it or bringing
 it home cancels the countdown. A nearby eligible player pauses it unless the bomb is fully
 charged. Planting a bomb sets the countdown to the fuse time (`scale_b`), or 10 seconds if
 that setting is zero.

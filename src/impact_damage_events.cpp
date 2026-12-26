@@ -36,7 +36,6 @@ enum
 #define k_collision_damage_epsilon 0.001f
 #define k_transferred_damage_impulse_fraction 0.25f
 #define k_transferred_damage_minimum_speed 1.5f
-#define k_damage_collision_modifier_bits 0xc0
 
 CHECK_OFFSET(s_collision_bsp_surface_view, breakable_index, 5);
 CHECK_OFFSET(s_collision_damage_entry, instance_index, 0x88);

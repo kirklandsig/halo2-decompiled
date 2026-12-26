@@ -7,11 +7,11 @@
 #include "layout_checks.h"
 #include "base_definitions.h"
 #include "index_cache_storage.h"
+#include "real_math_types.h"
 
 enum
 {
 	k_visible_entry_limit = 850,
-	k_visible_depth_group_words = 9,
 	k_replacement_material_limit = 192,
 	/* An entry with this index keeps its own materials. */
 	k_no_replacement_material = 0xff,
@@ -19,11 +19,18 @@ enum
 
 struct s_bit_vector_pool;
 
-/* One transparent group in the render queue. s_transparent_depth_group in depth_groups_storage.h
-   reads these words as depth, position, projected rectangle and type. */
-struct s_visible_geometry_depth_group
+/* The last index is k_no_depth_group, so only the preceding slots can hold groups. */
+enum { k_depth_group_limit = 1 << k_visible_entry_depth_group_bits };
+
+/* The material override supplies the depth, world position and screen rectangle.
+   A camouflage draw can take unused groups of any type whose rectangles miss all those already chosen.
+   The renderer sorts them together using their minimum depth and the center of their combined world bounds. */
+struct s_transparent_depth_group
 {
-	dword values[k_visible_depth_group_words];
+	real depth;
+	point3f position;
+	byte projected_rectangle[sizeof(box2f)];
+	long type;  /* e_depth_group_type */
 };
 
 /* The first pass ends at previous. Later passes append entries from there up to current. */
@@ -45,11 +52,11 @@ struct s_visible_geometry_globals
 		};
 	};
 	long count;  /* Replacement materials in use. */
-	s_visible_geometry_depth_group entries[1 << k_visible_entry_depth_group_bits];
+	s_transparent_depth_group entries[k_depth_group_limit];
 	long entry_count;  /* Highest depth group index in use plus one, or zero. */
 };
 
-CHECK_SIZE(s_visible_geometry_depth_group, 0x24);
+CHECK_SIZE(s_transparent_depth_group, 0x24);
 CHECK_SIZE(s_visible_geometry_globals, 0xe38);
 
 /* The first-person renderer copies cached entries starting at previous. A copy past the

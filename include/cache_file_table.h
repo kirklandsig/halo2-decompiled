@@ -19,7 +19,8 @@ struct s_cache_copy
 	long failure_count;
 };
 
-/* The loader and the copy worker share this table. The worker must leave the current file alone. */
+/* The loader and the copy worker share this table. The worker must leave the current file alone.
+   At startup s_cache_initial_state in disc_error_overlay.cpp gives the strings constructors. */
 struct s_cache_file_table
 {
 	s_cache_file files[MAXIMUM_CACHE_FILES];

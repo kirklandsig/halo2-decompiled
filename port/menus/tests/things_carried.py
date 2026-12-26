@@ -106,7 +106,8 @@ def a_flag_that_lies_about_goes_home_by_its_settings():
     seconds, setting = re.search(r"(\w+->\w+)\[slot\] = (ctf_options\(\)->\w+);", code).groups()
     assert (place_read(CARRYING, seconds, "s_slot_table") == FLAG_SECONDS
             and place_read(CARRYING, setting, "s_ctf_options") == lies_for), (seconds, setting)
-    assert "*(dword const *)((byte const *)ctf_options() + %d)" % lies_for in code
+    ceiling = re.search(r"dword return_seconds = (ctf_options\(\)->\w+);", code).group(1)
+    assert place_read(CARRYING, ceiling, "s_ctf_options") == lies_for
     assert re.search(r"->cannot_be_stowed\)\)\s*\{[^}]*if \(action->buttons & %d\)\s*"
                      r"player_drop_hand_weapon\(player_index, true\);" % 0x4010000,
                      source_in_numbers("src/player_lifecycle.cpp"))

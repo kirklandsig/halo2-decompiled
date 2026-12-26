@@ -11,7 +11,7 @@
 
 // Bind the physics model to the object's current pose and region permutations.
 // A body with no node uses the root matrix. The node matrices and permutations
-// point into the live object.
+// point into the live object. The crate view types physics_model_data as a body table.
 struct s_physics_node_matrices
 {
 	long object_index;

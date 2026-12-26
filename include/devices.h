@@ -5,6 +5,22 @@
 #define DEVICES_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
+
+#define k_device_can_move_flag 0x100
+#define k_machine_lock_override_flag 0x10
+
+// Devices move toward value. A reset restores the group's initial value.
+struct s_device_group
+{
+	short identifier;
+	word flags;
+	real value;
+	real initial_value;
+};
+CHECK_SIZE(s_device_group, 0xc);
+
+#define DEVICE_GROUP_GET(index) (&((s_device_group *)g_device_groups.groups->data)[(index) & k_record_pool_index_mask])
 
 union vector3f;
 struct s_device_type_definition;

@@ -40,11 +40,12 @@ struct s_control_object_view
 {
 	long definition_index;
 	byte unknown004[0x13c - 4];
-	long target_group_index;
+	long position_group_index;
 	byte unknown140[0x1cc - 0x140];
 	dword flags;
 	short hud_override_index;
 };
+CHECK_OFFSET(s_control_object_view, position_group_index, 0x13c);
 
 struct s_scenario_control_view
 {
@@ -68,16 +69,7 @@ struct s_control_definition_view
 	long deny_effect_index;
 };
 
-struct s_control_group_view
-{
-	short identifier;
-	word flags;
-	real value;
-	real initial_value;
-};
-
 #define CONTROL_DEFINITION_GET(index) ((s_control_definition_view *)g_tag_instances[(index) & 0xffff].bytes)
-#define CONTROL_GROUP_GET(index) (&((s_control_group_view *)g_device_groups.groups->data)[(index) & 0xffff])
 
 PRIVATE void control_activate(long control_index);
 
@@ -124,9 +116,9 @@ PRIVATE void control_activate(long control_index)
 	s_control_object_view *control = (s_control_object_view *)OBJECT_DATUM_AT(control_index);
 	s_control_definition_view *definition = CONTROL_DEFINITION_GET(control->definition_index);
 
-	if (control->target_group_index != NONE)
+	if (control->position_group_index != NONE)
 	{
-		s_control_group_view *group = CONTROL_GROUP_GET(control->target_group_index);
+		s_device_group *group = DEVICE_GROUP_GET(control->position_group_index);
 		real desired_value;
 
 		switch (definition->type)
@@ -147,7 +139,7 @@ PRIVATE void control_activate(long control_index)
 			__assume(0);
 		}
 
-		if (device_group_request_value(control->target_group_index, desired_value))
+		if (device_group_request_value(control->position_group_index, desired_value))
 			device_play_effect(control_index, desired_value > k_control_on_threshold ?
 				definition->on_effect_index : definition->off_effect_index);
 		else

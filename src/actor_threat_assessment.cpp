@@ -14,6 +14,7 @@
 #include "actor_datum.h"
 #include "unit_record.h"
 #include "globals.h"
+#include "damage.h"
 #include "slot_handler.h"
 #include "props.h"
 #include <math.h>
@@ -59,7 +60,6 @@
 #include "command_scripts.h"
 #include "ai_team_sides.h"
 #include "object_datum.h"
-#include "damage.h"
 #include "bitstream_vectors.h"
 
 enum

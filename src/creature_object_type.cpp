@@ -189,7 +189,7 @@ void creature_control_set_defaults(s_creature_control_request *request)
 // @retail 0x119500
 void creature_choose_move_animation(long object_index, long direction, s_creature_control_request *request)
 {
-	if (request->enabled)
+	if (request->uses_move_animation)
 	{
 		s_creature_datum *object = CREATURE_GET(object_index);
 		if (TEST_FIELD_BIT(object->flags.is_airborne) &&
@@ -408,7 +408,7 @@ void creature_animation_apply_request(long object_index, s_creature_control_requ
 		changed = true;
 	if (request->animation_name != state->current_set && request->animation_name != _string_id_current)
 		changed = true;
-	if (request->force || state->channels[_animation_channel_base].graph_tag_index == NONE ||
+	if (request->forces_restart || state->channels[_animation_channel_base].graph_tag_index == NONE ||
 		state->channels[_animation_channel_base].animation_id.index == NONE || changed)
 	{
 		if (!creature_animation_set_state(object_index, request->animation_mode, request->animation_name, 0.0f, 0) &&
@@ -428,7 +428,7 @@ void creature_get_head_position(long object_index, point3f *point)
 		*point = CREATURE_GET(object_index)->bounds_center;
 }
 
-// Both a strike and repeating damage while attached build an s_damage_event.
+// Strikes and bites leave the category to damage_event_initialize. This view keeps the bool from damage.cpp.
 struct s_damage_event
 {
 	long definition_index;
@@ -462,6 +462,7 @@ CHECK_OFFSET(s_damage_event, location, 0x1c);
 CHECK_OFFSET(s_damage_event, position, 0x24);
 CHECK_OFFSET(s_damage_event, origin, 0x30);
 CHECK_OFFSET(s_damage_event, material_index, 0x7c);
+CHECK_OFFSET(s_damage_event, attack_category, 0x84);
 
 // Damages the object that the creature clings to. A target whose shield is up can get a damage effect of its
 // own.
@@ -537,7 +538,7 @@ bool creature_apply_pending_velocity(long object_index)
 }
 
 // This short request has the same layout as the start of s_creature_control_request.
-// The movement selector reads uses_move_animation as enabled and playback reads forces_restart as force.
+// Its four booleans take the place of the controller flags, speed mode and restart flag.
 struct s_creature_animation_request
 {
 	long animation_mode;

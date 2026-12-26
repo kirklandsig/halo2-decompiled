@@ -253,7 +253,7 @@ static bool objective_goal(long player, real *place, bool another)
 	if (objective_kind == KIND_BOMB || objective_kind == KIND_FLAG)
 		for (long i = 0; i < TEAMS; i++)
 		{
-			long team = (short)g_multiplayer_match_state->name.c[i];
+			long team = (short)g_multiplayer_match_state->base_teams.team_designators[i];
 			if (i != own && team != NONE && (g_multiplayer_match_state->playing_teams >> team & 1) && objective_marker(g_ctf_objective_table->b[i], place))
 				return true;
 		}

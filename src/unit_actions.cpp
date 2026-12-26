@@ -2696,15 +2696,6 @@ bool __stdcall unit_action_vehicle_exit_update(long unit_index, long request_typ
 	return true;
 }
 
-// attached_unit_iterator_next also returns unseated children with seat_index set to NONE.
-struct s_unit_child_iterator
-{
-	long object_index;
-	long unit_index;
-	short seat_index;
-	long next_index;
-};
-
 /* Tells whether an actor's unit may board a seat of a vehicle: not if a friend sits in it, nor if another
    boarding seat for it holds a player or a unit that is boarding already. Other units always may. */
 // @retail 0xeaf50

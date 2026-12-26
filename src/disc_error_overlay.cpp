@@ -98,7 +98,7 @@ struct s_cache_initial_path
 	}
 };
 
-/* g_cache_file_table as the program constructs it when it starts, with every string empty.
+/* The startup view of s_cache_file_table gives each path and header string a constructor.
    cache_files_reset_and_open clears the whole table later. */
 struct s_cache_initial_state
 {

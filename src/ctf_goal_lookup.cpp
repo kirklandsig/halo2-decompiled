@@ -27,7 +27,7 @@ static __forceinline long find_goal_base(long marker_index)
 static inline long team_for_base(long slot)
 {
 	if (slot < k_team_designator_count)
-		return (short)g_multiplayer_match_state->name.c[slot];
+		return (short)g_multiplayer_match_state->base_teams.team_designators[slot];
 	return NONE;
 }
 

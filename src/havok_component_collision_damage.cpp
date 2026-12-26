@@ -12,6 +12,7 @@
 #include <float.h>
 #include "havok_component_collision_damage.h"
 #include "damage.h"
+#include "damage_report.h"
 #include "breakable_surface_destruction.h"
 #include "biped_platform_contact.h"
 #include "game_havok_world.h"

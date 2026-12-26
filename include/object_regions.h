@@ -9,7 +9,8 @@
 #include "layout_checks.h"
 #include "string_handles.h"
 
-/* The object stores one choice per region after the current and saved permutation arrays. */
+/* The object stores one choice per region after the current and saved permutation arrays.
+   s_damage_region_choice in damage.cpp reads damage_state and state_flags as char. */
 struct s_region_permutation_choice
 {
 	char permutation_index;  /* choice within the variant, NONE if absent */

@@ -46,6 +46,8 @@
 #include "x87_round.h"
 #include "game_loop.h"
 #include "physics_model_body_assembly.h"
+#include "physics_model_body_groups.h"
+#include "havok_node_states.h"
 #include "physics_constraint_iterator.h"
 #include "object_surface_lighting.h"
 #include "object_script_values.h"
@@ -157,7 +159,7 @@ CHECK_SIZE(s_damage_material, 0x18);
 CHECK_OFFSET(s_damage_material, armor_a, 0x10);
 CHECK_OFFSET(s_damage_material, armor_b, 0x14);
 
-// The last array returned by object_get_region_arrays records the displayed choices.
+// The last array from object_get_region_arrays is s_region_permutation_choice. Damage reads both state bytes as char.
 struct s_damage_region_choice
 {
 	char permutation_index;
@@ -511,6 +513,8 @@ struct s_damage_node
 CHECK_SIZE(s_damage_node, 0x10);
 
 // Model damage settings govern the object and which hits it takes for its children.
+// s_model_damage_materials_view continues past the constraints to the overcharge materials.
+// Damage needs typed region, seat and constraint arrays and a surface material index.
 struct s_damage_info
 {
 	union
@@ -545,7 +549,7 @@ struct s_damage_info
 	s_damage_info_region *regions;
 	long node_count;
 	byte *nodes;
-	c_surface_material_index shield_material;
+	c_surface_material_index shield_material_index;
 	short default_material_index;
 	real shield_recharge_rate;
 	real body_recharge_rate;
@@ -1842,7 +1846,7 @@ void damage_apply_to_shield(long object_index, s_damage_effect_definition const 
 		bool ignore_difficulty = definition->category == _damage_category_ignore_difficulty;
 		real maximum_shield = object_shield_capacity(object_index, ignore_difficulty);
 		real inverse_maximum_shield = maximum_shield > 0.0f ? 1.0f / maximum_shield : 0.0f;
-		s_damage_material *material = (s_damage_material *)global_material_get_by_index(accumulator->vitality_settings->shield_material);
+		s_damage_material *material = (s_damage_material *)global_material_get_by_index(accumulator->vitality_settings->shield_material_index);
 		real multiplier = 1.0f;
 
 		// Inside the bypass radius the body keeps its original damage.
@@ -2350,15 +2354,6 @@ void damage_destroy_permutation_children(long object_index, long parent_marker_n
 	}
 }
 
-/* This iterator visits directly attached units and gives the seat of each one. */
-struct s_unit_child_iterator
-{
-	long object_index;
-	long unit_index;
-	short seat_index;
-	long next_index;
-};
-
 void __stdcall object_set_physics_at_rest(long object_index, bool disable);
 void object_hide_or_show(long object_index, bool hide);
 void __stdcall object_region_change_damage_state(long object_index, long region_index, long state, bool force);
@@ -2366,7 +2361,7 @@ bool object_root_is_in_clusters(long object_index);
 bool weapon_barrel_disable(long weapon_index, long barrel_index);
 bool weapon_barrel_set_damaged(long weapon_index, long barrel_index);
 void item_start_detonation(long object_index);
-void __stdcall projectile_trigger_explosion(long projectile_index, bool detach_contrail, real contrail_time);
+void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_contrail, real remaining_seconds);
 
 struct s_unit_event_handler
 {
@@ -3321,7 +3316,7 @@ void __stdcall damage_apply_to_object(s_damage_event *event, long object_index, 
 
 			if (damage == 0.0f && i == 0 && object->shield_vitality > 0.0f && !unshielded_region)
 			{
-				event->material_index = info->shield_material;
+				event->material_index = info->shield_material_index;
 				event->remaining_vitality = object->shield_vitality;
 			}
 
@@ -3402,7 +3397,7 @@ void __stdcall damage_apply_to_object(s_damage_event *event, long object_index, 
 				{
 					if (accumulator.shield_damage > MAX(accumulator.body_damage, accumulator.unknown24))
 					{
-						event->material_index = accumulator.vitality_settings->shield_material;
+						event->material_index = accumulator.vitality_settings->shield_material_index;
 						event->remaining_vitality = object->shield_vitality;
 					}
 					else
@@ -4232,11 +4227,8 @@ bool object_advance_timers(long object_index)
 
 enum
 {
-	k_maximum_bodies_per_node = 64,
-	k_maximum_physics_node_lists = 256,
 	k_no_physics_node_rank = 0x7fffffff,
-	k_no_constraint_node = 0xffff,
-	k_maximum_saved_nodes = 64
+	k_no_constraint_node = 0xffff
 };
 
 // The two node indices precede the joint frames. This walk reads them as unsigned words.
@@ -4248,23 +4240,6 @@ struct s_damage_joint
 };
 CHECK_OFFSET(s_damage_joint, node_a, 4);
 CHECK_OFFSET(s_damage_joint, node_b, 6);
-
-// The final list holds the physics bodies without a node.
-struct s_physics_node_body_list
-{
-	byte body_indices[k_maximum_bodies_per_node];
-	long count;
-};
-
-struct s_physics_node_body_lists
-{
-	long count;
-	s_physics_node_body_list lists[k_maximum_physics_node_lists];
-	s_physics_node_body_list unlisted;
-};
-
-s_physics_node_body_lists *physics_model_build_node_body_lists(s_physics_node_body_lists *lists, long object_index,
-	bool include_inactive_bodies);
 
 long model_get_region_at(long model_index, long index);
 
@@ -4458,18 +4433,6 @@ long damage_find_physics_root_region(long object_index)
 	return result;
 }
 
-/* Each simulated body's first rigid body index in the physics model selects its bit in valid
-   and its saved transform and velocities. */
-struct s_havok_node_states
-{
-	dword valid[k_maximum_saved_nodes / k_bits_per_dword];
-	transform4x3f matrices[k_maximum_saved_nodes];
-	vector3f linear_velocities[k_maximum_saved_nodes];
-	vector3f angular_velocities[k_maximum_saved_nodes];
-};
-
-void havok_component_node_states_get(s_havok_component *component, s_havok_node_states *states);
-void havok_component_node_states_set(s_havok_component *component, s_havok_node_states const *states);
 void object_placement_set_defaults(void *placement, long tag_index, long object_index, s_effect_owner const *owner);
 point3f *object_get_world_position(long object_index, point3f *result);
 long __stdcall object_new_from_placement(void *creation);

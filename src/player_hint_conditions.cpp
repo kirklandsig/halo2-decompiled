@@ -58,14 +58,6 @@ PRIVATE __forceinline real player_hint_angle_delta(real angle, real previous)
 	return delta;
 }
 
-struct s_unit_child_iterator
-{
-	long object_index;
-	long unit_index;
-	short seat_index;
-	long next_index;
-};
-
 // Both lookups stay macros to preserve the original address calculations.
 #define player_hint_get_unit(object_index, headers) \
 	(*(byte **)((headers) + ((object_index) & 0xffff) * (long)sizeof(s_object_header_datum) + \

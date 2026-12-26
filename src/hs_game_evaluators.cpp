@@ -292,15 +292,6 @@ CHECK_OFFSET(s_script_device, power, 0x134);
 CHECK_OFFSET(s_script_device, position, 0x140);
 CHECK_OFFSET(s_script_device, device_flags, 0x1cc);
 
-struct s_device_group
-{
-	byte unknown00[4];
-	real value;
-	byte unknown08[4];
-};
-
-CHECK_SIZE(s_device_group, 0xc);
-
 s_record_pool *g_object_list_headers;
 
 /* Scripts can change the parameters in g_timed_effect_globals while a screen effect runs. */

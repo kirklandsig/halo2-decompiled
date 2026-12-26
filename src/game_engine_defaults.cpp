@@ -105,7 +105,7 @@ struct s_engine_settings
 	word selectable_teams;
 	word playing_teams;
 	word participating_teams;
-	s_name18 team_designators;
+	s_team_designator_map team_designators;
 	byte round_state;
 	byte is_game_finished;
 	word current_round;
@@ -434,14 +434,14 @@ void c_game_engine::build_shared_settings(byte mask, dword *changed, s_engine_se
 		if (settings->teams_in_play != match->teams_in_play || settings->assigned_teams != match->assigned_teams ||
 			settings->selectable_teams != match->selectable_teams ||
 			settings->playing_teams != match->playing_teams || settings->participating_teams != match->participating_teams ||
-			memcmp(&settings->team_designators, &match->name, sizeof(s_name18)) != 0)
+			memcmp(&settings->team_designators, &match->base_teams, sizeof(s_team_designator_map)) != 0)
 		{
 			settings->teams_in_play = match->teams_in_play;
 			settings->assigned_teams = match->assigned_teams;
 			settings->selectable_teams = match->selectable_teams;
 			settings->playing_teams = match->playing_teams;
 			settings->participating_teams = match->participating_teams;
-			settings->team_designators = match->name;
+			settings->team_designators = match->base_teams;
 			*changed |= k_match_update_teams;
 		}
 	}
@@ -491,7 +491,7 @@ bool c_game_engine::apply_shared_settings(byte mask, s_engine_settings *settings
 		match->selectable_teams = settings->selectable_teams;
 		match->playing_teams = settings->playing_teams;
 		match->participating_teams = settings->participating_teams;
-		match->name = settings->team_designators;
+		match->base_teams = settings->team_designators;
 		players_reapply_configurations();
 		game_results_mark_active_teams();
 	}

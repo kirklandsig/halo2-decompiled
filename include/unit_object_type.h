@@ -143,10 +143,47 @@ CHECK_SIZE(s_scenario_unit_placement, 0x54);
 CHECK_OFFSET(s_scenario_unit_placement, unit, 0x4c);
 CHECK_OFFSET(s_scenario_unit_placement, unit.flags, 0x50);
 
+/* a weapon of a starting profile and the rounds of its first magazine */
+struct s_unit_starting_weapon
+{
+	dword group_tag;
+	long tag_index;
+	short rounds_loaded;
+	word rounds_total;
+};
+
+enum
+{
+	k_unit_starting_weapon_count = 2
+};
+
+struct s_unit_starting_profile
+{
+	byte unknown00[0x20];
+	real body_damage;
+	real shield_damage;
+	s_unit_starting_weapon weapons[k_unit_starting_weapon_count];
+	byte grenade_counts[k_unit_grenade_type_count];
+	byte unknown42[2];
+};
+CHECK_SIZE(s_unit_starting_profile, 0x44);
+CHECK_OFFSET(s_unit_starting_profile, weapons, 0x28);
+CHECK_OFFSET(s_unit_starting_profile, grenade_counts, 0x40);
+
 struct s_object_seat;
 union point3f;
 union vector3f;
-struct s_unit_child_iterator;
+
+/* Walks directly attached units. An unseated child has seat_index set to NONE. */
+struct s_unit_child_iterator
+{
+	long object_index;
+	long unit_index;
+	short seat_index;
+	long next_index;
+};
+CHECK_SIZE(s_unit_child_iterator, 0x10);
+
 struct s_damage_object;
 struct s_unit_seat_definition;
 struct s_unit_control_input;

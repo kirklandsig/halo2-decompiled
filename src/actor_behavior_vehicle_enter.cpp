@@ -1413,15 +1413,6 @@ done:
 	return result;
 }
 
-/* Walks the units attached to an object. */
-struct s_unit_child_iterator
-{
-	long object_index;
-	long unit_index;
-	short seat_index;
-	long next_index;
-};
-
 // A passenger with no driver skips squad changes. Other actors join a friendly vehicle squad. A driver
 // can claim an unassigned or hostile vehicle. It asks hostile AI riders to leave and brings the other AI
 // riders into its squad.

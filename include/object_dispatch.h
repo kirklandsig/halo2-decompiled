@@ -55,7 +55,7 @@ struct s_object_type_definition
 	bool (__stdcall *create)(long object_index, long placement, long out_of_memory_address);
 	/* places the object from its scenario datum */
 	void (__stdcall *place)(long object_index, long scenario_datum);
-	byte unknown34[4];
+	byte unknown34[4]; /* The device table stores device_release_groups here. */
 	/* called once the new object is fully set up */
 	void (__stdcall *finish_creation)(long object_index);
 	void (__stdcall *remove_object)(long object_index);

@@ -15,11 +15,15 @@ enum
 
 #define k_ctf_slot_away_from_home_flag 1
 #define k_ctf_slot_planted_flag 2
+#define k_ctf_slot_has_eligible_player_nearby_flag 4
 #define k_ctf_slot_fully_charged_flag 8
 
 struct s_collision_shape_collection;
 union point3f;
-struct s_ctf_goal_query;
+struct s_ctf_goal_query
+{
+	point3f const *carrier_position;
+};
 
 /* Returns nonnegative charge time divided by arming time, using one second for a zero setting.
    A fully charged bomb gives 1 and a bomb without an objective slot gives 0. */

@@ -14,6 +14,7 @@
 #include "data_array.h"
 #include "havok_body_mass.h"
 #include "havok_components.h"
+#include "havok_node_states.h"
 #include <string.h>
 #include <math.h>
 #include <new>
@@ -1119,19 +1120,6 @@ void havok_component_rigid_body_point_impulse_apply(long rigid_body_index, s_hav
 	}
 }
 
-/* The places and velocities of an object's rigid bodies, which src/damage.cpp keeps while it rebuilds the
-   bodies and hands on to the pieces that come off. An entry stands for the body whose list of model bodies
-   starts with its index; valid has a bit for each entry that is filled in. */
-#define MAXIMUM_HAVOK_NODES 64
-
-struct s_havok_node_states
-{
-	dword valid[MAXIMUM_HAVOK_NODES / 32];
-	transform4x3f matrices[MAXIMUM_HAVOK_NODES];
-	vector3f linear_velocities[MAXIMUM_HAVOK_NODES];
-	vector3f angular_velocities[MAXIMUM_HAVOK_NODES];
-};
-
 // Snapshots the world matrix and velocities of each rigid body indexed by its first model body.
 // @retail 0x1d1a20
 void havok_component_node_states_get(s_havok_component *component, s_havok_node_states *states)
@@ -1145,7 +1133,7 @@ void havok_component_node_states_get(s_havok_component *component, s_havok_node_
 		{
 			long model_body_index = component->rigid_bodies.data[rigid_body_index].nodes[0];
 
-			if (model_body_index >= 0 && model_body_index < MAXIMUM_HAVOK_NODES)
+			if (model_body_index >= 0 && model_body_index < k_maximum_saved_nodes)
 			{
 				states->valid[model_body_index >> 5] |= 1 << (model_body_index & 0x1f);
 				component->rigid_body_matrix_get(rigid_body_index, &states->matrices[model_body_index]);
@@ -1171,7 +1159,7 @@ void havok_component_node_states_set(s_havok_component *component, s_havok_node_
 		{
 			long model_body_index = component->rigid_bodies.data[rigid_body_index].nodes[0];
 
-			if (model_body_index >= 0 && model_body_index < MAXIMUM_HAVOK_NODES &&
+			if (model_body_index >= 0 && model_body_index < k_maximum_saved_nodes &&
 				(states->valid[model_body_index >> 5] & (1 << (model_body_index & 0x1f))))
 			{
 				havok_component_rigid_body_matrix_set(rigid_body_index, component, &states->matrices[model_body_index]);

@@ -2889,7 +2889,7 @@ PRIVATE inline void depth_group_get(s_transparent_depth_group const *group, real
 // @retail 0x42760
 void transparent_queue_add_single_groups(long flags)
 {
-	long count = ((s_depth_groups_storage *)g_material_records_storage.positions.entries)->count;
+	long count = ((s_depth_groups_storage *)g_material_records_storage.positions.entries)->entry_count;
 	long i = 0;
 	if (count > 0)
 	{
@@ -4318,7 +4318,7 @@ byte g_4b6291; /* used nowhere */
 // @retail 0x420a0
 void transparent_queue_add_merged_groups(void)
 {
-	long count = ((s_depth_groups_storage *)g_material_records_storage.positions.entries)->count;
+	long count = ((s_depth_groups_storage *)g_material_records_storage.positions.entries)->entry_count;
 	dword used[1] = { 0 };
 	long i = 0;
 	if (count > 0)

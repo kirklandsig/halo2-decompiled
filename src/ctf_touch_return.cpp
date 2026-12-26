@@ -16,7 +16,6 @@
 #include "game_engine_shared_rules.h"
 
 #define k_ctf_touch_return_flag 4
-#define k_ctf_slot_away_from_home_flag 1
 #define k_engine_at_least_seven_players_bit 1
 
 enum

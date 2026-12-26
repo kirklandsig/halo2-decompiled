@@ -43,11 +43,6 @@ enum
 	_result_objective_flag = 1
 };
 
-struct s_ctf_goal_query
-{
-	point3f const *field_0;
-};
-
 #define MIN(a, b) (((a) > (b)) ? (b) : (a))
 #define MAX(a, b) (((a) > (b)) ? (a) : (b))
 

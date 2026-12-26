@@ -51,7 +51,7 @@ void __stdcall decal_spread_to_clusters(s_collision_test_result const *placement
 		count = k_decal_cluster_limit;
 
 	long cluster_count = count;
-	s_decal_datum *last = (s_decal_datum *)g_decals->data + (decal_index & 0xffff);
+	s_decal_datum *last = (s_decal_datum *)g_decals->data + (decal_index & k_record_pool_index_mask);
 	for (long i = 0; i < cluster_count; i++)
 	{
 		long cluster_index = clusters[i];
@@ -63,7 +63,7 @@ void __stdcall decal_spread_to_clusters(s_collision_test_result const *placement
 				break;
 			}
 			last->next_in_group_index = copy_index;
-			last = (s_decal_datum *)g_decals->data + (copy_index & 0xffff);
+			last = (s_decal_datum *)g_decals->data + (copy_index & k_record_pool_index_mask);
 		}
 	}
 }

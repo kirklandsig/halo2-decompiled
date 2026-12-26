@@ -932,14 +932,14 @@ void c_virtual_keyboard_screen::press_key(short key)
 									_dialog_bad_gamertag;
 							}
 							else if (error == _keyboard_text_has_bad_characters)
-								dialog_id = _dialog_bad_name_kind_10;
+								dialog_id = _dialog_bad_name_kinds_10_and_11;
 							else if (error == _keyboard_text_is_taken)
-								dialog_id = _dialog_name_taken_kind_10;
+								dialog_id = _dialog_name_taken_kinds_10_and_11;
 						}
 						else if (error == _keyboard_text_has_bad_characters)
-							dialog_id = _dialog_bad_name_kind_8;
+							dialog_id = _dialog_bad_name_kinds_8_and_9;
 						else if (error == _keyboard_text_is_taken)
-							dialog_id = _dialog_name_taken_kind_8;
+							dialog_id = _dialog_name_taken_kinds_8_and_9;
 					}
 					else if (error == _keyboard_text_has_bad_characters)
 						dialog_id = _dialog_bad_variant_name;

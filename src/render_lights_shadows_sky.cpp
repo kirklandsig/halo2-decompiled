@@ -3555,7 +3555,7 @@ void light_render_marked_object_shadows()
 	bool rendered = false;
 	s_bit_vector_pool *state = g_material_records_storage.positions.state;
 	c_entry_list *list = state->lists[2];
-	long first_group = ((s_depth_groups_storage *)g_material_records_storage.positions.entries)->count;
+	long first_group = ((s_depth_groups_storage *)g_material_records_storage.positions.entries)->entry_count;
 	long counter = 0;
 	for (long i = 0; i < g_object_shadow_marker_count; ++i)
 	{
@@ -3596,7 +3596,7 @@ void light_render_marked_object_shadows()
 		group.first = 0;
 		rendered = true;
 	}
-	((s_depth_groups_storage *)g_material_records_storage.positions.entries)->count = first_group;
+	((s_depth_groups_storage *)g_material_records_storage.positions.entries)->entry_count = first_group;
 	if (rendered)
 		render_queues_build(_depth_layer_none);
 }
@@ -3893,7 +3893,7 @@ void __stdcall render_view_passes(long passes, bool draw_transparent, bool show_
 				{
 					if (g_render_view_storage.view_context.draws_sheets_early)
 						fog_sheets_draw(true, true);
-					else if (((s_depth_groups_storage *)g_material_records_storage.positions.entries)->count > 0)
+					else if (((s_depth_groups_storage *)g_material_records_storage.positions.entries)->entry_count > 0)
 						fog_sheets_draw(true, false);
 					lens_flares_submit_for_view(show_lens_flares);
 				}
@@ -3911,7 +3911,7 @@ void __stdcall render_view_passes(long passes, bool draw_transparent, bool show_
 			{
 				if (layer_mode != _depth_layer_near && !g_render_view_storage.view_context.draws_sheets_early)
 				{
-					if (((s_depth_groups_storage *)g_material_records_storage.positions.entries)->count > 0)
+					if (((s_depth_groups_storage *)g_material_records_storage.positions.entries)->entry_count > 0)
 						fog_sheets_draw(false, true);
 					else
 						fog_sheets_draw(true, true);
