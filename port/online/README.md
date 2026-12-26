@@ -69,7 +69,7 @@ talker's place.
 | `test_checks.h` | How the C++ tests count their checks. |
 | `build_test.py`, `build_test_windows.py` | Build and run the three programs below; the second has the Windows part. |
 | `online_offline_test.cpp` | Every stand-in's answer, and the record of online service calls. |
-| `online_native_test.cpp`, with `online_native_test_strangers.h`, `_voice.h`, `_sound.h` | The native families on the loopback interface, called as the game's callers call them. |
+| `online_native_test.cpp`, with `online_native_test_sockets.h`, `_probes.h`, `_strangers.h`, `_voice.h`, `_sound.h`, `_lag.h` | The native families on the loopback interface, called as the game's callers call them. |
 | `online_native_test_host.c`, with `_posix.h`, `_windows.h` | That test's host side: the far end of a connection, a second process, sound files. |
 | `online_native_test_server.c`, with `_posix.h`, `_windows.h` | A library that stands in for the host's sound, so no test opens a real microphone. |
 | `online_windows_test.c` | What a real Windows PC does to the host's side and Wine does not show. |
@@ -95,13 +95,14 @@ talker's place.
 | `network_away_test.py`, `poor_network_test.py` | The same game on a network that goes away, and on a slow and lossy one. |
 | `full_house_test.py`, `.cpp` | Up to 16 players on up to 16 copies, a game of any kind to its own end. |
 | `full_house_test_objective.h`, `_world.h`, `_board.h`, `_drive.h`, `_jumps.h`, `_hits.h`, `_mouse.h`, `_voice.h`, `_mute.h`, `_voice_map.h`, `_meet.h` | Its players and what each copy writes down, by subject. |
-| `full_house_compare_test.py` | Whether the comparison of the copies finds a fault. |
+| `full_house_compare.py`, `full_house_compare_test.py` | Whether the copies of a full house agree; and whether that finds a fault. |
 | `full_house_plans_test.py`, `.cpp` | Whether its host and its drivers do what they are to, in a made-up world. |
 
 | Copies driven through the menus | |
 | --- | --- |
 | `menu_run.py` | The command line and the run. |
 | `menu_plans.py`, `menu_planner.py` | Which steps a copy takes; how they are taken. |
+| `menu_profile_steps.py`, `menu_guest_steps.py`, `menu_end_steps.py` | The planner's steps for profiles and accounts, for guests, and for a game's end. |
 | `menu_screens.py`, `menu_copies.py`, `menu_report.py` | What is read from a copy's memory; its process and files; the summary. |
 | `menu_fight.py` | A player that fights. |
 | `menu_run_test.py` | A check of the script, with a small stand-in for Wine. |

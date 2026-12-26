@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""port/online/full_house_compare_test.py: full_house_test.py's comparison
-of what the copies' games say of a ball, a flag or a hill, and of where a
-flag, a vehicle or a machine is, and of who hit whom, has to find a copy that is wrong. Made-up lists take the place of
-the copies', most with one thing wrong, and some with nothing wrong.
+"""port/online/full_house_compare_test.py: full_house_compare.py has to find a
+copy that is wrong, in what the games say of a ball, a flag or a hill, in
+where a flag, a vehicle or a machine is, and in who hit whom. Made-up lists
+take the place of the copies', most with one thing wrong, and some with
+nothing wrong.
 
     python3 port/online/full_house_compare_test.py      # needs nothing, no time
 
@@ -16,9 +17,10 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import full_house_test as house                    # noqa: E402
+import full_house_compare as compare               # noqa: E402
 
 END = 110000                                       # when every copy stopped looking, in milliseconds
+COPIES = ("host", "client", "client2")
 CARRIER, OTHER_SCORE = 24, 1                       # the numbers for who carries the first thing, and the second player's score
 
 
@@ -71,7 +73,7 @@ def judged_right(good, change):
                 for clock, key, value in sorted(its) + [(END, -1, 0)]:
                     f.write("%d %d %d %d\n" % (clock, clock // 33, key, value))
         with contextlib.redirect_stdout(said):
-            return house.same_objective(exchange, ["host", "client"], "ball") == good, said.getvalue()
+            return compare.same_objective(exchange, ["host", "client"], "ball") == good, said.getvalue()
 
 
 def lying(moved=lambda clock, place: place, begin=1000, until=END, ground=1):
@@ -111,7 +113,7 @@ def places_judged_right(good, client, ground=1):
             with open(os.path.join(exchange, name + "-lies"), "w") as f:
                 f.write(text)
         with contextlib.redirect_stdout(said):
-            return house.same_places(exchange, ["host", "client"]) == good, said.getvalue()
+            return compare.same_places(exchange, ["host", "client"]) == good, said.getvalue()
 
 
 def world(vehicle=lambda clock, place: place, wheel=lambda clock, turn: turn, vehicles=lambda clock: True, crate=lambda clock: 0.0,
@@ -182,25 +184,35 @@ def world_judged_right(good, client, host=world()):
             with open(os.path.join(exchange, name + "-world"), "w") as f:
                 f.write(text)
         with contextlib.redirect_stdout(said):
-            return house.same_world(exchange, ["host", "client"]) == good, said.getvalue()
+            return compare.same_world(exchange, ["host", "client"]) == good, said.getvalue()
 
 
 def meetings(change=lambda name, number, row: row):
     """Six meetings of the host's player 0 and the client's player 1 as both
-    copies saw them, the client 90 ms later; each row as change makes it."""
-    text = {"host": "", "client": ""}
+    copies and a third one saw them, the clients 90 ms later; each row as
+    change makes it."""
+    text = {name: "" for name in COPIES}
     for number in range(1, 7):
         fires, at = number % 2, 10000 * number
-        for name, late in (("host", 0), ("client", 90)):
-            shot = at + (90 if fires and name == "host" else 0)
+        for name, late in zip(COPIES, (0, 90, 90)):
+            shot = at + (0 if name == ("host", "client")[fires] else 90)
             row = [fires, 1 - fires, 0, at, shot, at + 150 + late, at + 1900 + late, 20, 12, 2.5, 1, 0, 0]
             row = change(name, number, row)
             text[name] += " ".join(map(str, [number] + row)) + "\n" if row else ""
     return text
 
 
+def nobody_hit(row):
+    return row[:5] + [0, 0, 20, 0] + row[9:]
+
+
 def without_a_hit(which):
-    return lambda name, number, row: row[:5] + [0, 0, 20, 0, 2.5, 1, 0, 0] if name == which and number == 3 else row
+    return lambda name, number, row: nobody_hit(row) if name == which and number == 3 else row
+
+
+def looks_on(rounds):
+    """The third copy shows so many of the 20 rounds."""
+    return meetings(lambda name, number, row: row[:7] + [rounds] + row[8:] if name == "client2" else row)
 
 
 def aimed_beside(hits, scope=0):
@@ -220,7 +232,10 @@ MEETINGS = (
     ("a hit that never counted on the host", False, meetings(without_a_hit("host"))),
     ("a death the client never saw", False, meetings(lambda name, number, row: row[:6] + [0] + row[7:] if name == "client" and number == 2 else row)),
     ("a meeting the client heard of too late", True, meetings(lambda name, number, row: None if name == "client" and number == 4 else row)),
-    ("nobody hit in any", False, meetings(lambda name, number, row: row[:5] + [0, 0, 20, 0, 2.5, 1, 0, 0])),
+    ("nobody hit in any", False, meetings(lambda name, number, row: nobody_hit(row))),
+    ("a copy that looks on and shows nine rounds of ten", True, looks_on(18)),
+    ("one that shows every other round", False, looks_on(10)),
+    ("one that shows none", False, looks_on(0)),
     ("shots beside that hit by a gamepad and miss by the mouse", True, aimed_beside(0), "beside"),
     ("one round of the mouse's that hit by the rifle's spread", True, aimed_beside(1), "beside"),
     ("the mouse's shots beside that were bent", False, aimed_beside(11), "beside"),
@@ -234,13 +249,13 @@ MEETINGS = (
 def meetings_judged_right(good, text, way="start"):
     said = io.StringIO()
     with tempfile.TemporaryDirectory() as exchange:
-        for member, name in enumerate(("host", "client")):
+        for member, name in enumerate(COPIES):
             with open(os.path.join(exchange, name + "-hits"), "w") as f:
                 f.write(text[name])
             with open(os.path.join(exchange, name + "-samples"), "wb") as f:
                 f.write((0).to_bytes(4, sys.byteorder) + (1 << member).to_bytes(4, sys.byteorder))
         with contextlib.redirect_stdout(said):
-            return house.same_hits(exchange, ["host", "client"], [], way=way) == good, said.getvalue()
+            return compare.same_hits(exchange, COPIES, [], way=way) == good, said.getvalue()
 
 
 def jumps_counted_right():
@@ -254,7 +269,7 @@ def jumps_counted_right():
             with open(os.path.join(exchange, name + "-jumps"), "w") as f:
                 f.write("%d 0 %d 9.00 0 0 0 9 0 0\n%s0 -1 3600 3600 0 0 0 0 0 0\n" % (20000 if own == 1 else 20100, own == 1, extra))
         with contextlib.redirect_stdout(said):
-            good = house.same_jumps(exchange, ["host", "client"])
+            good = compare.same_jumps(exchange, ["host", "client"])
     told = said.getvalue()
     return good and told.count(" jumped on its screen 0 times") == 3 and "client: others' players jumped on its screen 1 times" in told, told
 
@@ -272,7 +287,7 @@ def hops_counted_right():
             with open(os.path.join(exchange, name + "-jumps"), "w") as f:
                 f.write(text + "0 -1 0 0 %d %d 0 0 0 0\n" % ((0, 3600) if own == 1 else (3600, 0)))
         with contextlib.redirect_stdout(said):
-            good = house.same_jumps(exchange, ["host", "client"])
+            good = compare.same_jumps(exchange, ["host", "client"])
     told = said.getvalue()
     return good and "host: its own vehicles jumped on its screen 0 times" in told and \
         "client: others' vehicles jumped on its screen 1 times in 2 minutes of driving: 0 of less than 0.5, 1 of 0.5 to 1" in told, told
@@ -297,7 +312,7 @@ def roofs_judged_right(good, client):
             with open(os.path.join(exchange, name + "-rides"), "w") as f:
                 f.write("0 0 0 -1\n" + "".join("%d 0 107 %d\n" % note for note in notes) + "50000 0 -1 0\n")
         with contextlib.redirect_stdout(said):
-            return house.same_objective(exchange, ["host", "client"], "", "", "-rides") == good, said.getvalue()
+            return compare.same_objective(exchange, ["host", "client"], "", "", "-rides") == good, said.getvalue()
 
 
 def main():

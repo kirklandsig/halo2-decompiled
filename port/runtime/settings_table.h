@@ -87,7 +87,7 @@ ROW("Use `off` for silence. The start files use `auto`. Choose `pulse` or `alsa`
 SETTING("HALO2_PORT_SOUND_OUTPUT", "auto|pulse|alsa|windows|off", "")
 ROW("which device, for `alsa`")
 SETTING("HALO2_PORT_SOUND_ALSA_DEVICE", "*", "")
-ROW("who has a headset, `0` who plays with the keyboard, `1` the first gamepad, to `3`; its two ends, `host` for the PC's own sound, or a file. To talk, set all three")
+ROW("who has a headset: `0` who presses first at the title, `1` the next player, to `3`; its two ends, `host` for the PC's own sound, or a file. To talk, set all three")
 SETTING("PORT_ONLINE_HEADSET", "*", "")
 SETTING("PORT_ONLINE_HEADSET_MICROPHONE", "host|file", "")
 SETTING("PORT_ONLINE_HEADSET_EARPIECE", "host|file", "")

@@ -57,22 +57,10 @@ static void house_mute(long part, long host_player)
 	mute_list_read(1);
 }
 
-/* the three parts in the lobby */
-static void house_muting_in_the_lobby(const char *directory, bool hosting)
+/* when the parts begin, by the shared clock: the host says so in a file; 0 when
+   no word of it came */
+static unsigned int house_mute_from(const char *directory, bool hosting)
 {
-	static const char *const parts[HOUSE_MUTE_PARTS] = {"the first client's player mutes the host's", "its guest does", "nobody does"};
-	if (!house_mutes)
-		return;
-	step("voice: muting with guests in the lobby");
-	bool muter = !hosting && port_link_test_setting_number("PORT_TEST_CLIENT", 1) == 1;
-	/* which talker is the host's player */
-	house_find_talkers();
-	s_network_session_player *players = (s_network_session_player *)voice_get_players();
-	long host_player = NONE;
-	for (long k = 0; players && k < house_talker_count; k++)
-		if (players[house_talkers[k]].member_index == voice_get_host_member())
-			host_player = house_talkers[k];
-	/* when the first part begins, which the host tells the others */
 	char file[1024];
 	unsigned int begin = 0, waited = port_link_test_milliseconds();
 	path(file, directory, "mute-from");
@@ -88,6 +76,73 @@ static void house_muting_in_the_lobby(const char *directory, bool hosting)
 		if (port_link_test_read(file, &begin, sizeof(begin)) != sizeof(begin))
 			begin = 0;
 	}
+	return begin;
+}
+
+/* what a copy had of a part: each talker's frames before it, and the looks at
+   the speakers, in all and those that had the talker on them */
+struct s_house_mute_part
+{
+	port_voice_heard mark[PLAYERS];
+	long looks, loud[PLAYERS];
+};
+
+/* everybody talks from FROM on, by the shared clock */
+static void house_mute_talk(unsigned int from, s_house_mute_part *seen)
+{
+	memset(seen, 0, sizeof(*seen));
+	for (long k = 0; k < house_talker_count; k++)
+		house_mark(house_talkers[k], &seen->mark[house_talkers[k]]);
+	port_voice_talk(0, 1);
+	while ((int)(port_link_test_shared_milliseconds() - (from + MUTE_TALK)) < 0)
+	{
+		frame();
+		pace();
+		if ((int)(port_link_test_shared_milliseconds() - (from + MUTE_LISTEN)) < 0)
+			continue;		/* the first talk has come by now */
+		seen->looks++;
+		for (long k = 0; k < house_talker_count; k++)
+			seen->loud[house_talkers[k]] += port_voice_speakers_on((unsigned int)house_talkers[k]) != 0;
+	}
+	port_voice_talk(0, 0);
+	house_frames_until(from + MUTE_TALK + MUTE_LISTEN);
+}
+
+/* whether a talker was played where the game's rule wants it (in nine of ten
+   frames, or looks) and nowhere else (not once) */
+static bool house_mute_is_right(long part, const char *words, long talker, const s_house_mute_part *seen)
+{
+	const unsigned int most = MUTE_TALK / PORT_VOICE_FRAME_MILLISECONDS;
+	const port_voice_heard *then = &seen->mark[talker];
+	bool headset = mute_headset_plays(talker), speakers = mute_speakers_play(talker);
+	port_voice_heard now;
+	memset(&now, 0, sizeof(now));
+	port_voice_heard_from((unsigned int)talker, &now);
+	unsigned int came = now.frames - then->frames, played = came - (now.off[0] - then->off[0]);
+	bool good = (headset ? (played + house_frames_lost) * 10 > most * 9 : played == 0) &&
+		(speakers ? seen->loud[talker] * 10 > seen->looks * 9 : seen->loud[talker] == 0);
+	printf("%smuting with guests, part %ld, %s: player %ld: %u frames came of %u, the headset played %u (%s), the speakers had it in %ld of %ld "
+		"looks (%s)%s\n", who, part, words, talker, came, most, played, headset ? "is to" : "is not to", seen->loud[talker], seen->looks,
+		speakers ? "are to" : "are not to", good ? "" : " - NOT as it should be");
+	return good;
+}
+
+/* the three parts in the lobby */
+static void house_muting_in_the_lobby(const char *directory, bool hosting)
+{
+	static const char *const parts[HOUSE_MUTE_PARTS] = {"the first client's player mutes the host's", "its guest does", "nobody does"};
+	if (!house_mutes)
+		return;
+	step("voice: muting with guests in the lobby");
+	bool muter = !hosting && port_link_test_setting_number("PORT_TEST_CLIENT", 1) == 1;
+	/* which talker is the host's player */
+	house_find_talkers();
+	s_network_session_player *players = (s_network_session_player *)voice_get_players();
+	long host_player = NONE;
+	for (long k = 0; players && k < house_talker_count; k++)
+		if (players[house_talkers[k]].member_index == voice_get_host_member())
+			host_player = house_talkers[k];
+	unsigned int begin = house_mute_from(directory, hosting);
 	check(begin != 0 && host_player != NONE, "mute: every copy knows when, and which player is the host's");
 	if (!begin || host_player == NONE)
 		return;
@@ -98,44 +153,17 @@ static void house_muting_in_the_lobby(const char *directory, bool hosting)
 		if (muter)
 			house_mute(part, host_player);
 		house_frames_until(from + MUTE_SETTLE);
-		/* everybody talks: count, the frames looked at; loud, in how many of
-		   them the game had each talker on the speakers */
-		port_voice_heard mark[PLAYERS];
-		long loud[PLAYERS] = {0}, count = 0, right = 0, others = 0, silent = 0;
-		for (long k = 0; k < house_talker_count; k++)
-			house_mark(house_talkers[k], &mark[house_talkers[k]]);
-		port_voice_talk(0, 1);
-		while ((int)(port_link_test_shared_milliseconds() - (from + MUTE_SETTLE + MUTE_TALK)) < 0)
-		{
-			frame();
-			pace();
-			if ((int)(port_link_test_shared_milliseconds() - (from + MUTE_SETTLE + MUTE_LISTEN)) < 0)
-				continue;		/* the first talk has come by now */
-			count++;
-			for (long k = 0; k < house_talker_count; k++)
-				loud[house_talkers[k]] += port_voice_speakers_on((unsigned int)house_talkers[k]) != 0;
-		}
-		port_voice_talk(0, 0);
-		house_frames_until(from + MUTE_SETTLE + MUTE_TALK + MUTE_LISTEN);
-		/* each talker against the rule, nine in ten for a yes and nothing at all for a no */
+		s_house_mute_part seen;
+		house_mute_talk(from + MUTE_SETTLE, &seen);
+		long right = 0, others = 0, silent = 0;
 		for (long k = 0; k < house_talker_count; k++)
 		{
 			long talker = house_talkers[k];
 			if (talker == house_own_talker)
 				continue;
-			port_voice_heard now;
-			memset(&now, 0, sizeof(now));
-			port_voice_heard_from((unsigned int)talker, &now);
-			bool headset = mute_headset_plays(talker), speakers = mute_speakers_play(talker);
-			unsigned int came = now.frames - mark[talker].frames, played = came - (now.off[0] - mark[talker].off[0]);
-			unsigned int most = MUTE_TALK / PORT_VOICE_FRAME_MILLISECONDS;
-			bool good = (headset ? (played + house_frames_lost) * 10 > most * 9 : played == 0) && (speakers ? loud[talker] * 10 > count * 9 : loud[talker] == 0);
-			printf("%smuting with guests, part %ld, %s: player %ld: %u frames came of %u, the headset played %u (%s), the speakers had it in %ld of %ld "
-				"looks (%s)%s\n", who, part, parts[part], talker, came, most, played, headset ? "is to" : "is not to", loud[talker], count,
-				speakers ? "are to" : "are not to", good ? "" : " - NOT as it should be");
 			others++;
-			right += good;
-			silent += !headset || !speakers;
+			right += house_mute_is_right(part, parts[part], talker, &seen);
+			silent += !mute_headset_plays(talker) || !mute_speakers_play(talker);
 		}
 		check(others == house_talker_count - 1 && right == others, "mute: with guests, the headset and the speakers play each talker by the game's rule");
 		/* a guest has no headset to talk with, so its mute takes nobody's voice from the host */

@@ -548,6 +548,13 @@ SESSION_POST_GAME = 4
 SESSION_PRE_GAME = 1
 
 
+def session_state(seen):
+    """The session's owner state among what a copy shows (HISTORY's marks), or
+    None when it was not read."""
+    marks = [name for name in seen if name.startswith("=state ")]
+    return int(marks[0].split()[1]) if marks else None
+
+
 class Session:
     def __init__(self, image):
         self.address = self.slots = self.options = None

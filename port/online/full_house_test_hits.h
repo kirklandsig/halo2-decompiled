@@ -18,7 +18,8 @@
    it saw the first shot, the first loss of shield or body, and the death, by
    the clock that all copies share, how many rounds went and how many times the
    other was hurt, how far apart the two were as it began, with a clear line or
-   not, and whether its own player aimed with the mouse and through a scope.
+   not, and whether its own player aimed with the mouse and through a scope. A
+   copy that only looks on has to show the rounds too.
 
    PORT_TEST_WAY (PORT_TEST_WAY2 for the second game, ...) says with what: 0
    the weapon the kind of game gives, 3 to 18 the one that number of the
@@ -90,11 +91,11 @@ struct s_hits_seen
 	long rounds;
 	long hurts;
 	real shield, body;		/* the last look at the victim */
-	long loaded;			/* and at the shooter's weapon */
 	long victim_unit;
 	int pressing;			/* a blow or the like: since when this copy's player presses, after the plan's time, */
 	bool pressed;			/* and whether it does now */
-	bool fired;			/* a weapon without rounds fired at the last look */
+	long weapon;			/* the shooter's at the last look, and its barrels' counts of their shots then */
+	byte counts[2];
 	bool by_mouse;			/* the shooter is this copy's and aims with the mouse, */
 	bool by_scope;			/* and looked through the scope as it fired */
 };
@@ -146,12 +147,23 @@ static long hits_loaded(long player)
 	return weapon ? *(short *)(weapon + 0x22c) : NONE;
 }
 
-/* whether a barrel of it fires now (its barrels are at 0x1a4, as
-   vehicle_barrel_firing has it), and no round is counted for it */
-static bool hits_fires_uncounted(long player)
+/* the shots of the shooter's weapon since the last look. Its two barrels, 0x34
+   bytes each from 0x1a4, count them (weapons.cpp's s_weapon_barrel,
+   marker_counter): on the copy whose player shoots, and on one that is told of
+   the shot and fires it again (c_weapon_fire_event, 0xa2ba0) */
+static long hits_shots(s_hits_seen *seen)
 {
-	byte *weapon = object_data(hits_weapon(player));
-	return weapon && *(short *)(weapon + 0x22c) <= 0 && (weapon[0x1a4 + 1] == 1 || weapon[0x1a4 + 0x34 + 1] == 1);
+	long index = hits_weapon(seen->plan.shooter), shots = 0;
+	const byte *weapon = object_data(index);
+	for (int i = 0; weapon && i < 2; i++)
+	{
+		byte count = weapon[0x1a4 + i * 0x34 + 0x2e];
+		if (index == seen->weapon)
+			shots += (byte)(count - seen->counts[i]);
+		seen->counts[i] = count;
+	}
+	seen->weapon = index;
+	return shots;
 }
 
 static long hits_way;		/* the meetings' way of this game */
@@ -354,17 +366,13 @@ static void hits_host_frame(void)
 static void hits_look(s_hits_seen *seen, unsigned int now)
 {
 	bool begun = (int)(now - seen->from) >= 0;
-	long loaded = hits_loaded(seen->plan.shooter), unit = player_unit(seen->plan.victim, NULL);
-	bool fires = hits_fires_uncounted(seen->plan.shooter);
-	long rounds = loaded != NONE && loaded < seen->loaded ? seen->loaded - loaded : fires && !seen->fired;
-	if (begun && rounds && !hits_manner().is_a_press)
+	long loaded = hits_loaded(seen->plan.shooter), unit = player_unit(seen->plan.victim, NULL), shots = hits_shots(seen);
+	if (begun && shots && !hits_manner().is_a_press)
 	{
-		seen->rounds += rounds;
+		seen->rounds += shots;
 		if (!seen->shot)
 			seen->shot = now;
 	}
-	seen->fired = fires;
-	seen->loaded = loaded;
 	if (loaded > hits_full)
 		hits_full = loaded;
 	real shield = 0.0f, body = 0.0f;
@@ -423,7 +431,7 @@ static void hits_frame(void)
 				hits_seen[hits_count].number = plan.number * 10 + k;
 				hits_seen[hits_count].from = plan.from;
 				hits_seen[hits_count].plan = plan.pairs[k];
-				hits_seen[hits_count].loaded = NONE;
+				hits_seen[hits_count].weapon = NONE;
 				hits_seen[hits_count++].victim_unit = NONE;
 			}
 		}

@@ -57,7 +57,7 @@ the results.
 | `--scene WHO` | Who leaves, or whose PC sleeps, and when; `joins` counts the joins that hold. |
 | `--voice`, `--mute` | Everybody talks, in a game of teams by radio too; players with guests mute each other. |
 | `--switch`, `--board`, `--drive` | A player presses the map's switch; players throw each other out of vehicles; they drive at each other at full speed and fire. |
-| `--hits WAY,WAY` | Players of two copies meet and one fires at the other: when a hit counts. A game for each way: a weapon by its number in the game's own setting (3 to 18), `blow`, `grenade`, and `beside`, `scope`, `needles` and `charged`, which with `--mouse COPY` tell a mouse's shots from a gamepad's. |
+| `--hits WAY,WAY` | Players of two copies meet and one fires at the other: when a hit counts, and whether the other copies show the shots. A game for each way: a weapon by its number in the game's own setting (3 to 18), `blow`, `grenade`, and `beside`, `scope`, `needles` and `charged`, which with `--mouse COPY` tell a mouse's shots from a gamepad's. |
 | `--delay MS`, `--spread MS`, `--loss PERCENT`, `--swap PERCENT` | A worse network, with `--far COPY` for that copy alone. |
 | `--slow COPY:MS` | Each of that copy's frames takes so much longer. |
 | `--vpn`, `--one-pc`, `--houses N` | Each PC in a home of its own, joined one by one; up to four copies on one PC; so many sessions on one network. |
