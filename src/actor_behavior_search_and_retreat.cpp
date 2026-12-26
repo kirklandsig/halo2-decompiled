@@ -4,7 +4,6 @@
 
 #include "base_definitions.h"
 #include "actor_datum.h"
-#include "object_script_values.h"
 #include "actor_behavior.h"
 #include "actor_behavior_retreat.h"
 #include "actor_threat_assessment.h"
@@ -26,13 +25,13 @@
 
 enum
 {
-	k_joint_search_priority = 3,
 	k_joint_search_minimum = 1,
-	k_joint_search_states = 0x7fc,
-	k_joint_search_handler = 1,
-	k_overheat_retreat_states = 0x780,
-	k_retreat_trigger_states = 0xff0,
+	k_joint_search_states = 0x7fc, // Alert states 2 through 9 on foot.
+	k_overheat_retreat_states = 0x780, // Combat on foot.
+	k_retreat_trigger_states = 0xff0, // Alert states 4 through 9 on foot or driving.
 	k_weapon_overheated_flag = 1,
+	k_behavior_type_byte_shift = 3,
+	k_behavior_type_byte_bit_mask = 7,
 	k_repeated_loss_seconds = 2,
 	_grenade_probe_timer = 7,
 	_dialogue_search_start = 0x2a,
@@ -55,19 +54,19 @@ struct s_joint_search_slot
 	byte unknown0d[3];
 	long joint_index;
 	byte unknown14[0x1c - 0x14];
-	real search_start_time;
+	real search_start_time; // The slot stores the tick as a real. The joint stores a long.
 	short callout_delay_ticks;
 	byte unknown22[0x24 - 0x22];
 	long saved_prop_ref_index;
 	short distance_grace_ticks;
 	short search_limit_ticks;
-	byte unknown2c[0x40 - 0x2c];
+	byte unknown2c[sizeof(s_slot) - 0x2c];
 };
 
 CHECK_SIZE(s_joint_search_slot, sizeof(s_slot));
 CHECK_OFFSET(s_joint_search_slot, search_start_time, 0x1c);
 
-/* the start of a character's search settings, with times in seconds */
+// The grace period postpones the distance check. Both durations are in seconds.
 struct s_character_search_settings
 {
 	byte unknown00[4];
@@ -76,7 +75,12 @@ struct s_character_search_settings
 	real minimum_search_time;
 	real maximum_search_time;
 	real maximum_target_displacement;
+	byte unknown18[4];
+	real minimum_suppression_grace_time;
+	real maximum_suppression_grace_time;
 };
+CHECK_SIZE(s_character_search_settings, 0x24);
+CHECK_OFFSET(s_character_search_settings, maximum_target_displacement, 0x14);
 
 // The group keeps the prop reference of the member with the newest sighting.
 struct s_joint_search
@@ -91,7 +95,7 @@ struct s_joint_search
 	short search_limit_ticks;
 	long prop_ref_index;
 	bool has_requested_closing_line;
-	byte unknown8d[0xbc - 0x8d];
+	byte unknown8d[sizeof(joint_state) - 0x8d];
 };
 CHECK_SIZE(s_joint_search, sizeof(joint_state));
 CHECK_OFFSET(s_joint_search, prop_ref_index, 0x88);
@@ -101,45 +105,29 @@ void __stdcall actor_behavior_joint_search_leave(long actor_index, s_slot *slot,
 short __stdcall actor_behavior_retreat_outmatched_trigger(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_retreat_grenade_trigger(long actor_index, s_slot *slot);
 
-// The character sets thresholds for direct threats and chances for losses in the clump.
-struct s_character_retreat_settings
-{
-	byte unknown00[4];
-	real shield_threshold;
-	real strength_gap_threshold;
-	real threat_threshold;
-	real proximity_threshold;
-	byte unknown14[0x2c - 0x14];
-	real leader_loss_chance;
-	real peer_loss_chance;
-	real repeated_loss_chance;
-	byte unknown38[0x40 - 0x38];
-	real grenade_throw_chance;
-};
-CHECK_OFFSET(s_character_retreat_settings, grenade_throw_chance, 0x40);
-
 /* Inlining is off here to match the original's code. */
+// Write out the pool lookups so they need no calls.
 #pragma inline_depth(0)
 // An actor can start searching for a recently seen target or join a search for the same object.
 // Pursuit and close approach take precedence.
 // @retail 0x1b4680
 short __stdcall actor_behavior_joint_search_priority(long actor_index)
 {
-	short result = 0;
+	short result = k_actor_priority_none;
 	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
 
 	if (actor->is_pursuing_aggressively || actor->is_close_approach_enabled)
-		result = 0;
+		result = k_actor_priority_none;
 	else if (actor->prop_ref_index != NONE)
 	{
 		s_prop_node_view *node = (s_prop_node_view *)(g_prop_references->data + (actor->prop_ref_index & 0xffff) * sizeof(s_prop_node_view));
 		s_prop_view_fields *view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_node *)node);
-		bool found = false;
+		bool can_search = false;
 
 		if (view && !view->is_joint_search_finished && actor_get_character_search_settings(actor_index))
 		{
 			if (view->threat_level == _threat_recently_seen)
-				found = true;
+				can_search = true;
 			else
 			{
 				s_slot_entry_iterator iterator;
@@ -150,19 +138,21 @@ short __stdcall actor_behavior_joint_search_priority(long actor_index)
 				iterator.reference.entry_index = NONE;
 				for (entry = joint_next_unexpired_invitation(&iterator); entry; entry = joint_next_unexpired_invitation(&iterator))
 				{
-					s_actor_joint_state *joint = (s_actor_joint_state *)(g_joint_states->data + (entry->joint_index & 0xffff) * sizeof(s_actor_joint_state));
+					s_actor_joint_state *joint = (s_actor_joint_state *)(g_joint_states->data +
+						(entry->joint_index & 0xffff) * sizeof(s_actor_joint_state));
 
 					if (joint->target.prop_ref_index != NONE &&
-						((s_prop_node_view *)(g_prop_references->data + (joint->target.prop_ref_index & 0xffff) * sizeof(s_prop_node_view)))->object_index == node->object_index)
+						((s_prop_node_view *)(g_prop_references->data +
+							(joint->target.prop_ref_index & 0xffff) * sizeof(s_prop_node_view)))->object_index == node->object_index)
 					{
-						found = true;
+						can_search = true;
 						break;
 					}
 				}
 			}
 		}
-		if (found)
-			result = k_joint_search_priority;
+		if (can_search)
+			result = k_actor_priority_high;
 	}
 	return result;
 }
@@ -217,12 +207,14 @@ long __stdcall actor_behavior_joint_search_join(long actor_index, s_slot *slot)
 		{
 			s_joint_search *joint = (s_joint_search *)joint_state_get(joint_index);
 
-			// The initiator draws both durations once for the whole group.
+			// The initiator draws both durations once. New arrivals inherit the original deadline.
 			if (state->is_initiator)
 			{
 #pragma inline_depth(0)
-				real grace_seconds = random_real_between(&g_random_seeds->deterministic_seed, NULL, 0, character->minimum_grace_time, character->maximum_grace_time);
-				real search_seconds = random_real_between(&g_random_seeds->deterministic_seed, NULL, 0, character->minimum_search_time, character->maximum_search_time);
+				real grace_seconds = random_real_between(&g_random_seeds->deterministic_seed, NULL, 0,
+					character->minimum_grace_time, character->maximum_grace_time);
+				real search_seconds = random_real_between(&g_random_seeds->deterministic_seed, NULL, 0,
+					character->minimum_search_time, character->maximum_search_time);
 #pragma inline_depth()
 
 				state->search_start_time = (real)g_game_time_globals->game_time;
@@ -244,17 +236,18 @@ long __stdcall actor_behavior_joint_search_join(long actor_index, s_slot *slot)
 #pragma inline_depth(0)
 				s_prop_view_fields *view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_node *)node);
 #pragma inline_depth()
-				long target_index = joint->prop_ref_index;
+				long shared_prop_ref_index = joint->prop_ref_index;
 
 				// Take a newer sighting from the group. An equal timestamp needs no exchange.
-				if (target_index != NONE)
+				if (shared_prop_ref_index != NONE)
 				{
-					s_prop_node_view *target = prop_node_get(target_index);
+					s_prop_node_view *target = prop_node_get(shared_prop_ref_index);
 					s_prop_state_view *target_state = prop_node_state(target);
 
 					if (target_state->observation_time > node_state->observation_time)
 					{
-						actor_update_object_knowledge(actor_index, node->object_index, NONE, actor->prop_ref_index, target->actor_index, target_index);
+						actor_update_object_knowledge(actor_index, node->object_index, NONE, actor->prop_ref_index,
+							target->actor_index, shared_prop_ref_index);
 						if (view)
 						{
 							s_prop_view_fields *target_view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_node *)target);
@@ -269,11 +262,11 @@ long __stdcall actor_behavior_joint_search_join(long actor_index, s_slot *slot)
 				}
 
 				// Share the newer observation with everyone who accepted.
-				for (short i = 0; i < k_maximum_joint_participants; i++)
+				for (short member = 0; member < k_maximum_joint_participants; member++)
 				{
-					long other_index = joint->participants[i].actor_index;
+					long other_index = joint->participants[member].actor_index;
 
-					if (other_index != NONE && joint->participants[i].status == _participant_accepted)
+					if (other_index != NONE && joint->participants[member].status == _participant_accepted)
 					{
 						long other_prop = actor_resolve_object_prop(node->object_index, other_index, false);
 
@@ -294,8 +287,8 @@ long __stdcall actor_behavior_joint_search_join(long actor_index, s_slot *slot)
 			}
 done:
 			// Stagger the callouts even when actors join on the same tick.
-			real seconds = (slot_random() + 1.0f) * k_search_callout_seconds;
-			state->callout_delay_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * seconds);
+			real callout_seconds = (slot_random() + 1.0f) * k_search_callout_seconds;
+			state->callout_delay_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * callout_seconds);
 			state->saved_prop_ref_index = actor->prop_ref_index;
 		}
 	}
@@ -310,17 +303,17 @@ short __stdcall actor_behavior_joint_search_evaluate(long actor_index, s_slot *s
 {
 	s_joint_search_slot *state = (s_joint_search_slot *)slot;
 	short result = g_actor_behavior_result_continue;
-	real elapsed = (real)g_game_time_globals->game_time - state->search_start_time;
+	real elapsed_ticks = (real)g_game_time_globals->game_time - state->search_start_time;
 	s_actor_view *actor = actor_get(actor_index);
 	s_character_search_settings *character = (s_character_search_settings *)actor_get_character_search_settings(actor_index);
 	long prop_ref_index = actor->prop_ref_index;
 
 	bool end_search = true;
 
-	if (prop_ref_index != NONE && character && !(elapsed > (real)state->search_limit_ticks))
+	if (prop_ref_index != NONE && character && !(elapsed_ticks > (real)state->search_limit_ticks))
 	{
 		end_search = false;
-		if (elapsed > (real)state->distance_grace_ticks)
+		if (elapsed_ticks > (real)state->distance_grace_ticks)
 		{
 			s_prop_node_view *node = prop_node_get(prop_ref_index);
 			point3f position;
@@ -348,8 +341,7 @@ short __stdcall actor_behavior_joint_search_evaluate(long actor_index, s_slot *s
 
 /* Inlining is off here to match the original's code. */
 #pragma inline_depth(0)
-// Picks the next search action in order and starts again from the first when the view of the target asks for
-// it.
+// Try the next search action in order unless the target view calls for a restart.
 // @retail 0x1b4d10
 short __stdcall actor_behavior_joint_search_choose(long actor_index, short level, long candidate_slot, long joint_address)
 {
@@ -373,6 +365,7 @@ short __stdcall actor_behavior_joint_search_choose(long actor_index, short level
 }
 #pragma inline_depth()
 
+// Keep the two indices separate here. clump_next_member takes an iterator record.
 static inline s_actor_view *actor_search_next_clump_member(long &next, long &current)
 {
 	s_actor_view *member = NULL;
@@ -394,13 +387,13 @@ short __stdcall actor_behavior_joint_search_invite(long actor_index, long joint_
 
 	if (actor->clump_index != NONE)
 	{
-		long index = clump_get_by_index(actor->clump_index)->first_actor_index;
+		long next_index = clump_get_by_index(actor->clump_index)->first_actor_index;
 
 		s_actor_view *other;
 		long other_index;
-		while ((other = actor_search_next_clump_member(index, other_index)) != NULL)
+		while ((other = actor_search_next_clump_member(next_index, other_index)) != NULL)
 		{
-			if (actor != other && joint_add_candidate(joint_index, other_index, k_joint_search_priority, 1.0f))
+			if (actor != other && joint_add_candidate(joint_index, other_index, k_joint_invitation_priority, 1.0f))
 				count++;
 		}
 	}
@@ -409,17 +402,17 @@ short __stdcall actor_behavior_joint_search_invite(long actor_index, long joint_
 
 // Clears a matching target reference from the actor's search slot and the joint.
 // @retail 0x1b4f10
-void __stdcall actor_behavior_joint_search_release(long actor_index, s_slot *slot, long index)
+void __stdcall actor_behavior_joint_search_release(long actor_index, s_slot *slot, long prop_ref_index)
 {
 	s_joint_search_slot *state = (s_joint_search_slot *)slot;
 
-	if (state->saved_prop_ref_index == index)
+	if (state->saved_prop_ref_index == prop_ref_index)
 		state->saved_prop_ref_index = NONE;
 	if (state->joint_index != NONE)
 	{
 		s_actor_joint_state *group = joint_state_get(state->joint_index);
 
-		if (group->target.prop_ref_index == index)
+		if (group->target.prop_ref_index == prop_ref_index)
 			group->target.prop_ref_index = NONE;
 	}
 }
@@ -454,8 +447,8 @@ short __stdcall actor_behavior_retreat_surprise_trigger(long actor_index, s_slot
 	return result;
 }
 
-// Requests a retreat from the target when the smoothed threat reaches the character's limit, unless the
-// retreat group may not run now.
+// The pressure and strength checks read permissions one byte at a time.
+// Keep these tests inline because slot_type_enabled reads a whole word.
 PRIVATE __forceinline word actor_retreat_check_pressure(s_slot *slot, long actor_index)
 {
 	short result = g_actor_behavior_result_none;
@@ -466,8 +459,10 @@ PRIVATE __forceinline word actor_retreat_check_pressure(s_slot *slot, long actor
 	{
 		s_slot_handler *handler = g_actor_behavior_handler_table[_behavior_retreat_group];
 
-		if (handler->disabled_decision_stamp == g_actor_behavior_decision_stamp || (handler->mask & g_actor_behavior_state_mask) != g_actor_behavior_state_mask ||
-			(((byte *)g_actor_behavior_allowed_types)[(long)_behavior_retreat_group >> 3] & (1 << ((long)_behavior_retreat_group & 7))) == 0)
+		if (handler->disabled_decision_stamp == g_actor_behavior_decision_stamp ||
+			(handler->mask & g_actor_behavior_state_mask) != g_actor_behavior_state_mask ||
+			(((byte *)g_actor_behavior_allowed_types)[(long)_behavior_retreat_group >> (long)k_behavior_type_byte_shift] &
+				(1 << ((long)_behavior_retreat_group & k_behavior_type_byte_bit_mask))) == 0)
 		{
 			return result;
 		}
@@ -482,6 +477,7 @@ PRIVATE __forceinline word actor_retreat_check_pressure(s_slot *slot, long actor
 	return result;
 }
 
+// Retreat at the character's smoothed threat threshold if the group can run.
 // @retail 0x1b50e0
 short __stdcall actor_behavior_retreat_pressure_trigger(long actor_index, s_slot *slot)
 {
@@ -544,8 +540,8 @@ PRIVATE __forceinline real actor_retreat_random_fraction(void)
 {
 	s_random_globals *random_globals = g_random_seeds;
 	dword *seed = &random_globals->deterministic_seed;
-	*seed = 1664525 * *seed + 1013904223;
-	return (real)(*seed >> 16) * (1.f / 65535.f);
+	*seed = k_random_multiplier * *seed + k_random_increment;
+	return (real)(*seed >> k_random_result_shift) * (1.f / 65535.f);
 }
 
 // After a nearby leader dies, actor_on_ally_death queues this check. If no leader of that type remains
@@ -554,15 +550,15 @@ PRIVATE __forceinline real actor_retreat_random_fraction(void)
 short __stdcall actor_behavior_retreat_leader_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_actor_kind_definition *type = g_actor_types_table[actor->behavior_class];
+	s_actor_kind_definition *kind = g_actor_types_table[actor->behavior_class];
 	short result = _behavior_retreat_group;
-	long index = clump_get_by_index(actor->clump_index)->first_actor_index;
+	long next_index = clump_get_by_index(actor->clump_index)->first_actor_index;
 
 	s_actor_view *other;
 	long other_index;
-	while ((other = actor_search_next_clump_member(index, other_index)) != NULL)
+	while ((other = actor_search_next_clump_member(next_index, other_index)) != NULL)
 	{
-		if (other->behavior_class == type->leader_type)
+		if (other->behavior_class == kind->leader_type)
 		{
 			result = g_actor_behavior_result_none;
 			goto done;
@@ -619,8 +615,8 @@ short __stdcall actor_behavior_retreat_casualty_trigger(long actor_index, s_slot
 	return result;
 }
 
-// Requests a rally when the actor needs to get away but its retreat has just failed. The retreat
-// group is then blocked until the actor starts to search for its target (actor_behavior_search_start).
+// Rally if retreat still has high priority but is disabled for this decision.
+// Starting a target search clears the block on further retreats.
 // @retail 0x1b5470
 short __stdcall actor_behavior_retreat_rally_trigger(long actor_index, s_slot *slot)
 {
@@ -635,7 +631,7 @@ short __stdcall actor_behavior_retreat_rally_trigger(long actor_index, s_slot *s
 	return result;
 }
 
-/* the children of the joint search, in the order in which they are tried */
+// Try these actions in order. Only the first tick offers the leap.
 s_slot_child g_actor_behavior_joint_search_child_table[] =
 {
 	{_behavior_blocker_leap, 0, _group_start_timer, {0}, -1.0f, 0, 0},
@@ -654,14 +650,16 @@ s_slot_handler_1x g_actor_behavior_joint_search =
 		{
 			_behavior_joint_search, _slot_group, 0, k_initial_decision_stamp, 0,
 			actor_behavior_joint_search_priority, actor_behavior_joint_search_evaluate, joint_initiate_b, joint_leave, NONE, {0},
-			0, actor_behavior_joint_search_release, 0, 0, 0, 0, k_joint_search_handler
+			0, actor_behavior_joint_search_release, 0, 0, 0, 0, k_behavior_is_joint
 		},
 		joint_choose_behavior, (long)NUMBEROF(g_actor_behavior_joint_search_child_table), g_actor_behavior_joint_search_child_table
 	},
-	(t_slot_proc)actor_behavior_joint_search_join, (t_slot_release)actor_behavior_joint_search_leave, (t_slot_proc4)actor_behavior_joint_search_choose, (t_slot_proc4)actor_behavior_joint_search_invite,
+	(t_slot_proc)actor_behavior_joint_search_join, (t_slot_release)actor_behavior_joint_search_leave,
+	(t_slot_proc4)actor_behavior_joint_search_choose, (t_slot_proc4)actor_behavior_joint_search_invite,
 	k_joint_search_minimum, k_maximum_joint_participants, k_search_invitation_seconds
 };
-static c_slot_mask_initializer actor_joint_search_initialize_mask(g_actor_behavior_joint_search.base.head.mask, g_actor_behavior_joint_search_mask);
+static c_slot_mask_initializer actor_joint_search_initialize_mask(
+	g_actor_behavior_joint_search.base.head.mask, g_actor_behavior_joint_search_mask);
 
 long g_actor_behavior_retreat_overheat_trigger_mask = k_overheat_retreat_states;
 
@@ -669,7 +667,8 @@ s_slot_handler_0 g_actor_behavior_retreat_overheat =
 {
 	_behavior_retreat_overheat, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_retreat_overheat_trigger
 };
-static c_slot_mask_initializer actor_retreat_overheat_initialize_mask(g_actor_behavior_retreat_overheat.mask, g_actor_behavior_retreat_overheat_trigger_mask);
+static c_slot_mask_initializer actor_retreat_overheat_initialize_mask(
+	g_actor_behavior_retreat_overheat.mask, g_actor_behavior_retreat_overheat_trigger_mask);
 
 s_slot_handler_0 g_actor_behavior_retreat_surprise =
 {
@@ -682,7 +681,8 @@ s_slot_handler_0 g_actor_behavior_retreat_outmatched =
 {
 	_behavior_retreat_outmatched, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_retreat_outmatched_trigger
 };
-static c_slot_mask_initializer actor_retreat_outmatched_initialize_mask(g_actor_behavior_retreat_outmatched.mask, g_actor_behavior_retreat_outmatched_trigger_mask);
+static c_slot_mask_initializer actor_retreat_outmatched_initialize_mask(
+	g_actor_behavior_retreat_outmatched.mask, g_actor_behavior_retreat_outmatched_trigger_mask);
 
 long g_actor_behavior_retreat_pressure_trigger_mask = k_retreat_trigger_states;
 
@@ -690,7 +690,8 @@ s_slot_handler_0 g_actor_behavior_retreat_pressure =
 {
 	_behavior_retreat_pressure, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_retreat_pressure_trigger
 };
-static c_slot_mask_initializer actor_retreat_pressure_initialize_mask(g_actor_behavior_retreat_pressure.mask, g_actor_behavior_retreat_pressure_trigger_mask);
+static c_slot_mask_initializer actor_retreat_pressure_initialize_mask(
+	g_actor_behavior_retreat_pressure.mask, g_actor_behavior_retreat_pressure_trigger_mask);
 
 long g_actor_behavior_retreat_shield_trigger_mask = k_retreat_trigger_states;
 
@@ -698,7 +699,8 @@ s_slot_handler_0 g_actor_behavior_retreat_shield =
 {
 	_behavior_retreat_shield, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_retreat_shield_trigger
 };
-static c_slot_mask_initializer actor_retreat_shield_initialize_mask(g_actor_behavior_retreat_shield.mask, g_actor_behavior_retreat_shield_trigger_mask);
+static c_slot_mask_initializer actor_retreat_shield_initialize_mask(
+	g_actor_behavior_retreat_shield.mask, g_actor_behavior_retreat_shield_trigger_mask);
 
 long g_actor_behavior_retreat_proximity_trigger_mask = k_retreat_trigger_states;
 
@@ -706,7 +708,8 @@ s_slot_handler_0 g_actor_behavior_retreat_proximity =
 {
 	_behavior_retreat_proximity, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_retreat_proximity_trigger
 };
-static c_slot_mask_initializer actor_retreat_proximity_initialize_mask(g_actor_behavior_retreat_proximity.mask, g_actor_behavior_retreat_proximity_trigger_mask);
+static c_slot_mask_initializer actor_retreat_proximity_initialize_mask(
+	g_actor_behavior_retreat_proximity.mask, g_actor_behavior_retreat_proximity_trigger_mask);
 
 s_slot_handler_0 g_actor_behavior_retreat_leader =
 {
@@ -724,7 +727,8 @@ s_slot_handler_0 g_actor_behavior_retreat_rally =
 {
 	_behavior_retreat_rally, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_retreat_rally_trigger
 };
-static c_slot_mask_initializer actor_retreat_rally_initialize_mask(g_actor_behavior_retreat_rally.mask, g_actor_behavior_retreat_rally_trigger_mask);
+static c_slot_mask_initializer actor_retreat_rally_initialize_mask(
+	g_actor_behavior_retreat_rally.mask, g_actor_behavior_retreat_rally_trigger_mask);
 
 s_slot_handler_0 g_actor_behavior_retreat_grenade =
 {
@@ -775,12 +779,15 @@ short __stdcall actor_behavior_retreat_outmatched_trigger(long actor_index, s_sl
 		{
 			s_character_retreat_settings *character = (s_character_retreat_settings *)actor_get_character_retreat_settings(actor_index);
 
-			if (character && character->strength_gap_threshold > 0.0f && view->strength_advantage >= character->strength_gap_threshold && view->enemy_attention >= k_outmatched_attention)
+			if (character && character->strength_gap_threshold > 0.0f &&
+				view->strength_advantage >= character->strength_gap_threshold && view->enemy_attention >= k_outmatched_attention)
 			{
 				s_slot_handler *handler = g_actor_behavior_handler_table[_behavior_retreat_group];
 
-				if (handler->disabled_decision_stamp != g_actor_behavior_decision_stamp && (handler->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
-					(((byte *)g_actor_behavior_allowed_types)[(long)_behavior_retreat_group >> 3] & (1 << ((long)_behavior_retreat_group & 7))) != 0)
+				if (handler->disabled_decision_stamp != g_actor_behavior_decision_stamp &&
+					(handler->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
+					(((byte *)g_actor_behavior_allowed_types)[(long)_behavior_retreat_group >> (long)k_behavior_type_byte_shift] &
+						(1 << ((long)_behavior_retreat_group & k_behavior_type_byte_bit_mask))) != 0)
 				{
 					s_retreat_group_slot *state = (s_retreat_group_slot *)slot;
 
@@ -796,37 +803,37 @@ short __stdcall actor_behavior_retreat_outmatched_trigger(long actor_index, s_sl
 	return result;
 }
 
-// May plan a grenade throw if the threat is beyond minimum range and the cooldown has elapsed. The
-// character sets the chance. The aim point is halfway to the recorded threat position or at minimum range,
-// whichever is farther. The trigger itself never starts a behavior.
+// A retreating actor may plan a grenade throw without switching behaviors.
+// Aim halfway to the recorded threat or at minimum range, whichever is farther.
 // @retail 0x1b54d0
 short __stdcall actor_behavior_retreat_grenade_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	if (actor->threat_prop_ref_index != NONE)
 	{
-		s_character_grenade_settings *entry = (s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
+		s_character_grenade_settings *grenade = (s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
 		s_prop_node_view *node = prop_node_get(actor->threat_prop_ref_index);
+
 		// Check visual detection as a signed byte before spending a random draw.
-		if (g_ai_shared_state->grenades_enabled && entry && entry->throw_setting != NONE &&
-			*(signed char *)&node->visibility >= _detection_faint && node->distance > entry->minimum_distance &&
+		if (g_ai_shared_state->grenades_enabled && grenade && grenade->throw_setting != NONE &&
+			*(signed char *)&node->visibility >= _detection_faint && node->distance > grenade->minimum_distance &&
 			actor->grenade_attempt_ticks <= 0 &&
 			(actor->last_throw_time == NONE ||
-			 (g_game_time_globals->game_time - actor->last_throw_time) * g_game_time_globals->seconds_per_tick >= entry->throw_cooldown_time))
+			 (g_game_time_globals->game_time - actor->last_throw_time) * g_game_time_globals->seconds_per_tick >= grenade->throw_cooldown_time))
 		{
 			s_character_retreat_settings *character = (s_character_retreat_settings *)actor_get_character_retreat_settings(actor_index);
 			if (random_draw_fraction(&g_random_seeds->deterministic_seed) < character->grenade_throw_chance && actor->clump_index != NONE)
 			{
-				s_prop_state_view *state = (s_prop_state_view *)prop_state_get_from_ref((s_prop_datum *)node);
+				s_prop_state_view *threat = (s_prop_state_view *)prop_state_get_from_ref((s_prop_datum *)node);
 				vector3f direction;
-				vector3d_from_points3d(&actor->position, &state->position, &direction);
+				vector3d_from_points3d(&actor->position, &threat->position, &direction);
 				real distance = vector3f_normalize_get_length(&direction);
 				if (distance > 0.0f)
 				{
-					if (distance > entry->minimum_distance * 2.0f)
+					if (distance > grenade->minimum_distance * 2.0f)
 						distance *= 0.5f;
 					else
-						distance = entry->minimum_distance;
+						distance = grenade->minimum_distance;
 					s_path_node_position point;
 					point.point.x = actor->position.x + direction.i * distance;
 					point.point.y = actor->position.y + direction.j * distance;

@@ -15,6 +15,7 @@
 #include "firing_position_ownership.h"
 #include "actor_shared_records.h"
 #include "actor_path_settings.h"
+#include "actor_threat_assessment.h"
 #include <math.h>
 #include "vocalization_selection.h"
 #include "character_tag_accessors.h"
@@ -35,8 +36,8 @@ enum
 	_route_direct_perch = 2,
 	_unit_variant_0 = 0,
 	k_firing_position_standing_flag = 0x40,
-	k_link_penalty_alertness = 3,
-	k_link_penalty_threat = 3
+	k_default_path_search_flags = 0,
+	k_no_biped_physics = 0
 };
 
 #define k_firing_position_arrival_margin 0.2
@@ -110,7 +111,7 @@ void actor_record_path_failure(long actor_index)
 void actor_on_path_arrival(long actor_index, bool allow_flight_landing)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
-	long physics_mode = 0;
+	long physics_mode = k_no_biped_physics;
 
 	actor->has_valid_path = true;
 	actor->route_status = k_route_arrived;
@@ -165,7 +166,8 @@ void actor_on_path_arrival(long actor_index, bool allow_flight_landing)
 					break;
 				}
 				request.type = _unit_request_land;
-				if (!firing_position_get_landing_target(actor->firing_position_reference, &request.positioned_pose.point, &request.positioned_pose.facing))
+				if (!firing_position_get_landing_target(actor->firing_position_reference,
+					&request.positioned_pose.point, &request.positioned_pose.facing))
 					goto request_failed;
 				// Keep the actor's heading on landing even if the target supplied a different facing.
 				request.positioned_pose.facing = actor->forward;
@@ -175,6 +177,7 @@ void actor_on_path_arrival(long actor_index, bool allow_flight_landing)
 				break;
 			}
 
+			// A rejected pose and a missing target both turn arrival into a path failure.
 			if (unit_request_dispatch(actor->unit_index, &request))
 			{
 				actor->has_reached_firing_position = true;
@@ -204,6 +207,7 @@ real actor_get_remaining_path_length(long actor_index)
 
 	if (actor->has_valid_path && actor->route_status == k_route_following)
 	{
+		// Accumulate world distances even when adjacent points use different frames.
 		real total = 0.0f;
 		point3f previous = actor_moving_get(actor_index)->position;
 		short step = actor->path_index;
@@ -247,9 +251,8 @@ static inline void path_source_set_point(s_path_source *source, s_path_node_posi
 	source->start_node_index = start_sector_index;
 }
 
-/* Sets the search origin and clearance radius. Drivers use the vehicle and its radius if positive.
-   Links of types 1, 2, 5 and 6 add a penalty of 5. It drops to 1 when alert state and threat level
-   are both at least 3. */
+// Drivers use the vehicle as the path source and take its clearance radius when set.
+// Under threat, an alert actor pays less for jumps, climbs and perches.
 // @retail 0x1f90f0
 void actor_initialize_path_source(long actor_index, s_path_source *source)
 {
@@ -268,12 +271,14 @@ void actor_initialize_path_source(long actor_index, s_path_source *source)
 			radius = vehicle_settings->clearance_radius;
 	}
 
-	if (actor->alert_state >= k_link_penalty_alertness && actor->threat_level >= k_link_penalty_threat)
+	if (actor->alert_state >= k_alert_fast_notice && actor->threat_level >= _threat_position_checked)
 		link_penalty = k_threatened_link_penalty;
 	else
 		link_penalty = k_normal_link_penalty;
 
 	path_source_initialize(source, radius, actor->can_cross_broken_surfaces, object_index, link_penalty);
+
+	// Flyers start at their world position. Ground routes start in a sector.
 	if (actor->is_flying)
 	{
 		s_path_node_position point;
@@ -422,10 +427,12 @@ bool __stdcall actor_plan_path(long actor_index, long existing_search)
 	else
 	{
 		s_actor_view *actor = actor_get(actor_index);
+
 		// Stopping and confirming an earlier arrival need no new path.
 		if (actor->stop_moving_flag)
 			result = true;
-		else if (actor->route_status == k_route_arrived && actor_has_reached_destination(actor_index, actor_get_arrival_radius(actor_index) * k_arrival_recheck_scale))
+		else if (actor->route_status == k_route_arrived &&
+			actor_has_reached_destination(actor_index, actor_get_arrival_radius(actor_index) * k_arrival_recheck_scale))
 		{
 			actor_on_path_arrival(actor_index, false);
 			result = true;
@@ -438,6 +445,8 @@ bool __stdcall actor_plan_path(long actor_index, long existing_search)
 		else
 		{
 			bool route_found;
+
+			// The flight flag selects between sector and flight routes.
 			short route_mode = actor->is_flying != 0;
 			{
 				/* A perched unit that can take off switches to flight. */
@@ -459,7 +468,7 @@ bool __stdcall actor_plan_path(long actor_index, long existing_search)
 			}
 			actor->route_status = k_route_none;
 			actor->has_reached_waypoint = false;
-			s_path_search_state *path = (s_path_search_state *)existing_search;
+			s_path_search_state *search = (s_path_search_state *)existing_search;
 			bool direct = false;
 			if (!goal_from_target_kind(actor_index, actor, &route_mode, &direct))
 			{
@@ -471,34 +480,39 @@ bool __stdcall actor_plan_path(long actor_index, long existing_search)
 				if (direct)
 					route_mode = _route_flight;
 				long route = route_mode;
-				bool valid;
+				bool can_build_route;
 				if (route != _route_sectors)
-					valid = route > _route_sectors && route <= _route_direct_perch;
+					can_build_route = route > _route_sectors && route <= _route_direct_perch;
 				else if (actor->destination_radius != 0.0f)
-					valid = true;
+					can_build_route = true;
 				else
-					valid = actor->destination_node != NONE;
-				if (!valid)
+					can_build_route = actor->destination_node != NONE;
+				if (!can_build_route)
 				{
 					route_found = false;
 				}
 				else
 				{
+					// All three builders write the route starting at has_valid_path.
 					switch (route)
 					{
 					case _route_direct_perch:
 						// A clear approach needs only the final perch step.
-						route_found = actor_build_direct_perch_path(actor_index, actor->firing_position_reference, (s_actor_move_request *)&actor->has_valid_path);
+						route_found = actor_build_direct_perch_path(actor_index, actor->firing_position_reference,
+							(s_actor_move_request *)&actor->has_valid_path);
 						break;
 					case _route_flight:
 					{
 						// Pass the firing position or target root to the flight search.
 						s_reference reference = g_firing_position_none;
 						long root_index = NONE;
-						if (actor->goal_type == _goal_firing_position || actor->goal_type == _goal_direct_firing_position || actor->goal_type == _goal_perch)
+						if (actor->goal_type == _goal_firing_position || actor->goal_type == _goal_direct_firing_position ||
+							actor->goal_type == _goal_perch)
 							reference = actor->firing_position_reference;
 						else if (actor->goal_type == _goal_prop)
 							root_index = object_get_root(prop_node_get(actor->goal_prop_ref_index)->object_index);
+
+						// An explicit target takes precedence over the tracked object.
 						if (actor->target_object_index != NONE)
 							root_index = actor->target_object_index;
 						point3f position;
@@ -506,17 +520,19 @@ bool __stdcall actor_plan_path(long actor_index, long existing_search)
 							ai_object_get_position(actor->vehicle_index, &position);
 						else
 							ai_object_get_position(actor->unit_index, &position);
-						s_flight_reachability_cache *context = path ? (s_flight_reachability_cache *)path->flight_points : NULL;
-						route_found = path_build_flight_route((s_actor_flight_request *)&actor->goal_type, actor_index, &position, &actor->destination,
-							reference, context, root_index, (s_flight_path_result *)&actor->has_valid_path);
+						s_flight_reachability_cache *cache = search ?
+							(s_flight_reachability_cache *)search->flight_points : NULL;
+						route_found = path_build_flight_route((s_actor_flight_request *)&actor->goal_type, actor_index,
+							&position, &actor->destination, reference, cache, root_index,
+							(s_flight_path_result *)&actor->has_valid_path);
 						break;
 					}
 					case _route_sectors:
 						// An existing sector search only needs the destination and final route.
-						if (path)
+						if (search)
 						{
-							path_set_destination(path, &actor->destination, actor->destination_node, actor->destination_radius);
-							route_found = path_finalize_actor_route(actor_index, path, (s_path_result_view *)&actor->has_valid_path);
+							path_set_destination(search, &actor->destination, actor->destination_node, actor->destination_radius);
+							route_found = path_finalize_actor_route(actor_index, search, (s_path_result_view *)&actor->has_valid_path);
 						}
 						else
 						{
@@ -524,18 +540,23 @@ bool __stdcall actor_plan_path(long actor_index, long existing_search)
 							s_path_settings settings;
 							route_found = false;
 							actor_initialize_path_source(actor_index, &source);
-							/* Ignore the target object and avoid unattached hazards. */
+
+							// Ignore the target object and steer around unattached hazards.
 							if (actor->target_object_index != NONE)
 								source.ignored_object_index = actor->target_object_index;
 							if (actor->hazard_type > _hazard_none && !actor->is_hazard_attached)
-								path_source_configure_influence(&source, &actor->hazard_position, actor->hazard_radius, actor->hazard_object_index, k_hazard_avoidance_weight, true);
+								path_source_configure_influence(&source, &actor->hazard_position, actor->hazard_radius,
+									actor->hazard_object_index, k_hazard_avoidance_weight, true);
 
 							// Run a fresh search and retain its link exclusions on failure.
 							actor_build_path_settings(actor_index, &settings);
 							byte *buffer = ai_scratch_buffer_get();
 							s_path_search_state *state = (s_path_search_state *)buffer;
-							path_search_initialize(state, (s_path_location *)&actor->path_exclusion_mask, &settings, &source, 0);
+							path_search_initialize(state, (s_path_location *)&actor->path_exclusion_mask,
+								&settings, &source, k_default_path_search_flags);
 							path_set_destination(state, &actor->destination, actor->destination_node, actor->destination_radius);
+
+							// Remember an obstructed firing position even if the search found a route.
 							if (path_search_run(buffer))
 							{
 								route_found = path_finalize_actor_route(actor_index, state, (s_path_result_view *)&actor->has_valid_path);

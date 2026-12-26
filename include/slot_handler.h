@@ -399,7 +399,7 @@ struct s_prop_node_view
 	byte unknown1a[6];
 	long object_index;
 	short state;
-	char perception_priority;
+	char detection_level;
 	char visibility;
 	real distance;
 	long next_index;

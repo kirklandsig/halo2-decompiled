@@ -350,6 +350,32 @@ void *__fastcall actor_get_character_tracking_settings(long actor_index);
 /* the settings for searching (block 8) */
 void *__fastcall actor_get_character_search_settings(long actor_index);
 
+// Retreat triggers use the threat thresholds and loss chances. On foot the actor
+// can weave as it withdraws and switch weapons for the retreat animation.
+struct s_character_retreat_settings
+{
+	byte unknown00[4];
+	real shield_threshold;
+	real strength_gap_threshold;
+	real threat_threshold;
+	real proximity_threshold;
+	byte unknown14[0x2c - 0x14]; // Rally settings in actor_behavior_rally.cpp.
+	real leader_loss_chance;
+	real peer_loss_chance;
+	real repeated_loss_chance;
+	real weave_angle;
+	real weave_period_seconds;
+	real grenade_throw_chance;
+	byte unknown44[4];
+	long weapon_tag_index;
+};
+CHECK_SIZE(s_character_retreat_settings, 0x4c);
+CHECK_OFFSET(s_character_retreat_settings, leader_loss_chance, 0x2c);
+CHECK_OFFSET(s_character_retreat_settings, weave_angle, 0x38);
+CHECK_OFFSET(s_character_retreat_settings, weave_period_seconds, 0x3c);
+CHECK_OFFSET(s_character_retreat_settings, grenade_throw_chance, 0x40);
+CHECK_OFFSET(s_character_retreat_settings, weapon_tag_index, 0x48);
+
 /* the settings for retreat (block 6) */
 void *__fastcall actor_get_character_retreat_settings(long actor_index);
 

@@ -15,7 +15,6 @@
 enum
 {
 	_behavior_shoot_obstacle = 9,
-	k_shoot_object_priority = 3,
 	k_object_shoot_blocker_flag = 1
 };
 
@@ -23,7 +22,7 @@ enum
 struct s_shoot_obstacle_state
 {
 	bool has_clear_shot;
-	byte unknown01[0x34 - 1];
+	byte unknown01[sizeof(s_slot) - sizeof(s_slot_header) - 1];
 };
 
 struct s_shoot_obstacle_slot
@@ -37,15 +36,16 @@ CHECK_OFFSET(s_shoot_obstacle_slot, obstacle, 0xc);
 // @retail 0x1be040
 short __stdcall actor_behavior_shoot_obstacle_priority(long actor_index)
 {
-	short result = 0;
+	short result = k_actor_priority_none;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->blocking_object_index != NONE && actor->obstacle_action == _obstacle_shoot && object_get(actor->blocking_object_index)->body_vitality > 0.0f)
-		result = k_shoot_object_priority;
+	if (actor->blocking_object_index != NONE && actor->obstacle_action == _obstacle_shoot &&
+		object_get(actor->blocking_object_index)->body_vitality > 0.0f)
+		result = k_actor_priority_high;
 	return result;
 }
 
-// Gives up the firing position that the actor claimed.
+// Release the firing position while the actor clears its route.
 // @retail 0x1be0b0
 bool __stdcall actor_behavior_shoot_obstacle_start(long actor_index, s_slot *slot)
 {
@@ -85,7 +85,8 @@ bool __stdcall actor_behavior_shoot_obstacle_move(long actor_index, s_slot *slot
 			s_actor_perception_origin origin;
 			object_get_world_position(object_index, &position);
 			state->has_clear_shot = false;
-			// Trace from the sight point at the start of the sample, above the center on a biped.
+
+			// A swarm tests from the creature nearest the obstacle. The sample starts at the sight point.
 			if (actor_get_perception_origin(actor_index, &origin, &position) &&
 				ai_rate_line_of_sight(origin.location.cluster_index, (point3f const *)&origin, &position,
 					((s_object_common_datum *)object)->location.cluster_index, actor->blocking_object_index,
@@ -129,7 +130,7 @@ void __stdcall actor_behavior_shoot_obstacle_control(long actor_index, s_slot *s
 	}
 }
 
-// Stops the actor and has it fire at the object that hides its target.
+// Ask a moving actor to hold position and fire at the blocker. In forward flight the hold is a pass-through goal.
 // @retail 0x1be370
 void __stdcall actor_behavior_shoot_blocker_control(long actor_index, s_slot *slot)
 {
@@ -153,7 +154,7 @@ void __stdcall actor_behavior_shoot_blocker_control(long actor_index, s_slot *sl
 // @retail 0x1be2b0
 short __stdcall actor_behavior_shoot_blocker_priority(long actor_index)
 {
-	short result = 0;
+	short result = k_actor_priority_none;
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (actor->prop_ref_index != NONE && actor->sight_blocker_index != NONE)
@@ -162,19 +163,20 @@ short __stdcall actor_behavior_shoot_blocker_priority(long actor_index)
 		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->tag_index & 0xffff].bytes;
 
 		if (definition->ai_properties.count > 0 &&
-			(*(byte *)definition->ai_properties.address & k_object_shoot_blocker_flag) && object->body_vitality > 0.0f)
-			result = k_shoot_object_priority;
+			(((s_object_ai_properties *)definition->ai_properties.address)->flags_low & k_object_shoot_blocker_flag) &&
+			object->body_vitality > 0.0f)
+			result = k_actor_priority_high;
 	}
 	return result;
 }
 
-// Goes on for as long as such an object hides the target.
+// Recheck both the blocker's vitality and its AI flags.
 // @retail 0x1be340
 short __stdcall actor_behavior_shoot_blocker_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	short result = g_actor_behavior_result_none;
 
-	if (actor_behavior_shoot_blocker_priority(actor_index) > 0)
+	if (actor_behavior_shoot_blocker_priority(actor_index) > k_actor_priority_none)
 		result = g_actor_behavior_result_continue;
 	return result;
 }
@@ -186,14 +188,16 @@ s_slot_handler_2 g_actor_behavior_shoot_obstacle =
 {
 	{
 		_behavior_shoot_obstacle, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
-		actor_behavior_shoot_obstacle_priority, actor_behavior_shoot_obstacle_evaluate, actor_behavior_shoot_obstacle_start, 0, NONE, {0},
+		actor_behavior_shoot_obstacle_priority, actor_behavior_shoot_obstacle_evaluate,
+		actor_behavior_shoot_obstacle_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
 	(t_slot_proc)actor_behavior_shoot_obstacle_move, slot_proc_nothing, actor_behavior_shoot_obstacle_control
 };
-static c_slot_mask_initializer actor_shoot_obstacle_initialize_mask(g_actor_behavior_shoot_obstacle.head.mask, g_actor_behavior_shoot_obstacle_mask);
+static c_slot_mask_initializer actor_shoot_obstacle_initialize_mask(
+	g_actor_behavior_shoot_obstacle.head.mask, g_actor_behavior_shoot_obstacle_mask);
 
-long g_actor_behavior_shoot_blocker_mask = 0x1ff8;
+long g_actor_behavior_shoot_blocker_mask = k_behavior_alert_states;
 
 s_slot_handler_2 g_actor_behavior_shoot_blocker =
 {
@@ -204,4 +208,5 @@ s_slot_handler_2 g_actor_behavior_shoot_blocker =
 	},
 	(t_slot_proc)slot_start_true, slot_proc_nothing, actor_behavior_shoot_blocker_control
 };
-static c_slot_mask_initializer actor_shoot_blocker_initialize_mask(g_actor_behavior_shoot_blocker.head.mask, g_actor_behavior_shoot_blocker_mask);
+static c_slot_mask_initializer actor_shoot_blocker_initialize_mask(
+	g_actor_behavior_shoot_blocker.head.mask, g_actor_behavior_shoot_blocker_mask);

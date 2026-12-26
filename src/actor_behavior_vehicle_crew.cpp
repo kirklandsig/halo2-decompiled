@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Behaviors of actors in vehicles: getting out on their own (triggers 0x5b and 0x5c), halting for a friendly
-   player (0x5a), fetching an ally on foot (0x59) and driving in combat (0x51). */
+// Drivers stop for players, pick up gunners and seek firing positions.
+// Crew members decide when to leave an idle or threatened vehicle.
 
 #include "unit_request_dispatch.h"
 #include "base_definitions.h"
@@ -13,7 +13,7 @@
 #include "actor_movement_goals.h"
 #include "units.h"
 #include "data_array.h"
-#include "object_surface_lighting.h"
+#include "actor_movement.h"
 #include "actor_firing_position_request.h"
 #include "actor_shared_records.h"
 
@@ -35,11 +35,7 @@
 
 enum
 {
-	k_vehicle_behavior_priority = 3,
-	k_vehicle_combat_perception = 2,
 	_firing_position_search_combat = 0,
-	_steering_mode_forward_flight = 4,
-	_steering_mode_arc = 5,
 	k_alert_passenger_mask = 0x13fe,
 	k_alert_driver_or_passenger_mask = 0x1bfe,
 	k_combat_driver_mask = 0xb80
@@ -53,12 +49,16 @@ enum
 #define k_nearby_player_delay_seconds 3.0f
 #define k_alert_gunner_delay_seconds 10.0f
 
+CHECK_OFFSET(s_prop_node_view, detection_level, offsetof(s_prop_datum, detection_level));
+
 struct s_vehicle_halt_slot
 {
 	s_slot_header header;
 	long prop_ref_index;
-	byte unknown10[0x40 - 0x10];
+	byte unknown10[sizeof(s_slot) - 0x10];
 };
+CHECK_SIZE(s_vehicle_halt_slot, sizeof(s_slot));
+CHECK_OFFSET(s_vehicle_halt_slot, prop_ref_index, 0xc);
 
 short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *slot);
 
@@ -80,7 +80,8 @@ short __stdcall actor_behavior_vehicle_escape_trigger(long actor_index, s_slot *
 		s_slot_object_view *vehicle = object_get(vehicle_index);
 		if (((s_unit_record *)vehicle)->driver_index == NONE && vehicle->actor_index == NONE)
 		{
-			if ((actor->hazard_type == _hazard_projectile || actor->hazard_type == _hazard_damaged_vehicle) && prop_node_get(actor->hazard_prop_ref_index)->state >= _prop_perceived)
+			if ((actor->hazard_type == _hazard_projectile || actor->hazard_type == _hazard_damaged_vehicle) &&
+				prop_node_get(actor->hazard_prop_ref_index)->state >= _prop_perceived)
 			{
 				vector3f direction;
 				point3f const *end = &actor->predicted_hazard_position;
@@ -118,12 +119,11 @@ inline real distance3d_fast(point3f const *from, point3f const *to)
 	return (real)sqrt(dy * dy + (dx * dx + dz * dz));
 }
 
-// Priority 3 if the actor is not hostile to team 1 and has paid attention to a player for
-// more than two seconds.
+// A friendly driver stops after watching a player for more than two seconds.
 // @retail 0x1bc420
 short __stdcall actor_behavior_vehicle_halt_priority(long actor_index)
 {
-	short result = 0;
+	short result = k_actor_priority_none;
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (actor->team == k_ai_player_team || !team_is_enemy(actor->team, k_ai_player_team))
@@ -131,13 +131,13 @@ short __stdcall actor_behavior_vehicle_halt_priority(long actor_index)
 		if (actor->attention_player_index != NONE)
 		{
 			if (actor->player_attention_ticks > real_to_long(g_game_time_globals->ticks_per_second * k_halt_attention_seconds))
-				result = k_vehicle_behavior_priority;
+				result = k_actor_priority_high;
 		}
 	}
 	return result;
 }
 
-// Stops the actor. Fails when its team is an enemy of the players' team (1).
+// Recheck the alliance before abandoning the driver's route.
 // @retail 0x1bc4f0
 bool __stdcall actor_behavior_vehicle_halt_start(long actor_index, s_slot *slot)
 {
@@ -164,7 +164,7 @@ short __stdcall actor_behavior_vehicle_halt_evaluate(long actor_index, s_slot *s
 	return result;
 }
 
-// Finds the nearest actor of the actor's group that is not in a vehicle, except ignore_index, or NONE.
+// Skip the driver and the previous pickup target when choosing a clump member.
 // @retail 0x1bc5d0
 long actor_find_nearest_ally_afoot(long actor_index, long ignore_index)
 {
@@ -196,15 +196,16 @@ long actor_find_nearest_ally_afoot(long actor_index, long ignore_index)
 	return result;
 }
 
-// Fetch a gunner only if no weapon seat is occupied and one is available to a clump member.
+// Consider a pickup only if the clump has another member and an unreserved weapon seat is free.
+// An occupied weapon seat rules it out. Boarding seats never count.
 // @retail 0x1bc6d0
 short __stdcall actor_behavior_vehicle_collect_priority(long actor_index)
 {
-	short result = 0;
+	short result = k_actor_priority_none;
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (actor->clump_index == NONE)
-		return 0;
+		return k_actor_priority_none;
 
 	if (clump_get_by_index(actor->clump_index)->member_count > 1)
 	{
@@ -231,14 +232,15 @@ short __stdcall actor_behavior_vehicle_collect_priority(long actor_index)
 					if (controls_weapon)
 						occupied_weapon_seats++;
 				}
-				else if (!actor_vehicle_seat_is_reserved(actor_index, seats[seat_index].object_index, seats[seat_index].seat_index, false) && controls_weapon)
+				else if (!actor_vehicle_seat_is_reserved(actor_index, seats[seat_index].object_index,
+					seats[seat_index].seat_index, false) && controls_weapon)
 				{
 					free_weapon_seats++;
 				}
 			}
 		}
 		if (occupied_weapon_seats == 0 && free_weapon_seats > 0)
-			result = k_vehicle_behavior_priority;
+			result = k_actor_priority_high;
 	}
 	return result;
 }
@@ -308,19 +310,19 @@ void __stdcall actor_behavior_vehicle_collect_control(long actor_index, s_slot *
 	}
 }
 
-// Priority 3 when the target has a perception priority of 2 or more.
+// Sound or a recent event can count as clear detection even without a sighting.
 // @retail 0x1bca60
 short __stdcall actor_behavior_vehicle_combat_priority(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = 0;
+	short result = k_actor_priority_none;
 
-	if (actor->prop_ref_index != NONE && prop_node_get(actor->prop_ref_index)->perception_priority >= k_vehicle_combat_perception)
-		result = k_vehicle_behavior_priority;
+	if (actor->prop_ref_index != NONE && prop_node_get(actor->prop_ref_index)->detection_level >= _detection_clear)
+		result = k_actor_priority_high;
 	return result;
 }
 
-// On arrival, adds the actor's position to its recent ones.
+// On arrival, remember the claimed firing position.
 // @retail 0x1bcc10
 void __stdcall actor_behavior_vehicle_combat_tick(long actor_index, s_slot *slot)
 {
@@ -331,9 +333,8 @@ void __stdcall actor_behavior_vehicle_combat_tick(long actor_index, s_slot *slot
 		actor_remember_firing_position(actor_index, actor->claimed_firing_position, false);
 }
 
-// Chooses a combat position for the driver. Records the claimed position as recent if the actor
-// has no path to follow or has less than twice the arrival radius left to travel. Otherwise the
-// request includes the current claim. A position the driver cannot adopt also goes into the history.
+// An empty search stops further path updates. A position the driver cannot adopt
+// goes into the history, but the move still succeeds.
 // @retail 0x1bcab0
 bool __stdcall actor_behavior_vehicle_combat_move(long actor_index, s_slot *slot)
 {
@@ -341,13 +342,17 @@ bool __stdcall actor_behavior_vehicle_combat_move(long actor_index, s_slot *slot
 	s_actor_view *actor = actor_get(actor_index);
 	if (actor->can_update_path)
 	{
+		// Favor positions ahead of vehicles that steer by turning into the path.
 		s_firing_position_request request;
 		memset(&request, 0, sizeof(request));
 		request.type = _firing_position_search_combat;
-		if (actor->steering_mode == _steering_mode_forward_flight || actor->steering_mode == _steering_mode_arc)
+		if (actor->steering_mode == _actor_steer_forward_flight || actor->steering_mode == _actor_steer_by_arc)
 			request.prefers_forward_positions = true;
+
+		// Keep a claim as a preference while following a path with room left to travel.
 		if (!REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none) &&
-			(!actor_is_following_path(actor_index) || actor_get_remaining_path_length(actor_index) < actor_get_arrival_radius(actor_index) * k_combat_approach_radii))
+			(!actor_is_following_path(actor_index) ||
+			 actor_get_remaining_path_length(actor_index) < actor_get_arrival_radius(actor_index) * k_combat_approach_radii))
 		{
 			actor_remember_firing_position(actor_index, actor->claimed_firing_position, false);
 		}
@@ -356,20 +361,23 @@ bool __stdcall actor_behavior_vehicle_combat_move(long actor_index, s_slot *slot
 			request.has_preferred_position = true;
 			request.preferred_reference = actor->claimed_firing_position;
 		}
+
+		// Reuse any path the search found when adopting the position.
 		byte *scratch = ai_scratch_buffer_get();
 		long owner_index;
 		bool has_search_path;
-		s_reference reference = firing_position_search_with_fallback((s_firing_position_search *)&request, actor_index, NULL, &owner_index, scratch, &has_search_path);
+		s_reference reference = firing_position_search_with_fallback((s_firing_position_search *)&request, actor_index,
+			NULL, &owner_index, scratch, &has_search_path);
 		if (REFERENCE_EQUAL(reference, g_firing_position_none))
 		{
 			result = false;
 		}
 		else
 		{
-			s_reference found = reference;
-			reference = actor_adopt_firing_position(actor_index, found, owner_index, scratch, has_search_path, true);
+			s_reference candidate = reference;
+			reference = actor_adopt_firing_position(actor_index, candidate, owner_index, scratch, has_search_path, true);
 			if (REFERENCE_EQUAL(reference, g_firing_position_none))
-				actor_remember_firing_position(actor_index, found, false);
+				actor_remember_firing_position(actor_index, candidate, false);
 		}
 		if (!result)
 			actor_get(actor_index)->can_update_path = false;
@@ -397,7 +405,8 @@ s_slot_handler_0 g_actor_behavior_vehicle_exit =
 {
 	_behavior_vehicle_exit, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_vehicle_exit_trigger
 };
-static c_slot_mask_initializer actor_vehicle_exit_initialize_mask(g_actor_behavior_vehicle_exit.mask, g_actor_behavior_vehicle_exit_trigger_mask);
+static c_slot_mask_initializer actor_vehicle_exit_initialize_mask(
+	g_actor_behavior_vehicle_exit.mask, g_actor_behavior_vehicle_exit_trigger_mask);
 
 // Alert states 1 to 9, driving or riding along.
 long g_actor_behavior_vehicle_escape_trigger_mask = k_alert_driver_or_passenger_mask;
@@ -406,13 +415,15 @@ s_slot_handler_0 g_actor_behavior_vehicle_escape =
 {
 	_behavior_vehicle_escape, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_vehicle_escape_trigger
 };
-static c_slot_mask_initializer actor_vehicle_escape_initialize_mask(g_actor_behavior_vehicle_escape.mask, g_actor_behavior_vehicle_escape_trigger_mask);
+static c_slot_mask_initializer actor_vehicle_escape_initialize_mask(
+	g_actor_behavior_vehicle_escape.mask, g_actor_behavior_vehicle_escape_trigger_mask);
 
 s_slot_handler_2 g_actor_behavior_vehicle_halt =
 {
 	{
 		_behavior_vehicle_halt, _slot_with_callbacks, k_any_alert_driver_mask, k_initial_decision_stamp, 0,
-		actor_behavior_vehicle_halt_priority, actor_behavior_vehicle_halt_evaluate, actor_behavior_vehicle_halt_start, slot_proc_nothing, NONE, {0},
+		actor_behavior_vehicle_halt_priority, actor_behavior_vehicle_halt_evaluate,
+		actor_behavior_vehicle_halt_start, slot_proc_nothing, NONE, {0},
 		0, actor_behavior_release_prop, 0, 0, 0, 0, 0
 	},
 	(t_slot_proc)slot_start_true, 0, slot_proc_nothing
@@ -422,7 +433,8 @@ s_slot_handler_2 g_actor_behavior_vehicle_collect =
 {
 	{
 		_behavior_vehicle_collect, _slot_with_callbacks, k_any_alert_driver_mask, k_initial_decision_stamp, 0,
-		actor_behavior_vehicle_collect_priority, (t_slot_evaluate)actor_behavior_vehicle_collect_evaluate, actor_behavior_vehicle_collect_start, 0, NONE, {0},
+		actor_behavior_vehicle_collect_priority, (t_slot_evaluate)actor_behavior_vehicle_collect_evaluate,
+		actor_behavior_vehicle_collect_start, 0, NONE, {0},
 		actor_behavior_clear_matching_slot_index, 0, 0, 0, 0, 0, 0
 	},
 	(t_slot_proc)actor_behavior_vehicle_collect_move, 0, actor_behavior_vehicle_collect_control
@@ -440,11 +452,11 @@ s_slot_handler_2 g_actor_behavior_vehicle_combat =
 	},
 	(t_slot_proc)actor_behavior_vehicle_combat_move, actor_behavior_vehicle_combat_tick, actor_behavior_vehicle_combat_control
 };
-static c_slot_mask_initializer actor_vehicle_combat_initialize_mask(g_actor_behavior_vehicle_combat.head.mask, g_actor_behavior_vehicle_combat_mask);
+static c_slot_mask_initializer actor_vehicle_combat_initialize_mask(
+	g_actor_behavior_vehicle_combat.head.mask, g_actor_behavior_vehicle_combat_mask);
 
-// Passengers wait for the driver to leave and the exit delay to expire. A friendly player's driver seat
-// reservation or attention from the actor blocks exit. A friendly player within 2.5 units keeps
-// at least three seconds on the timer. Fixed gunners skip these driver and player checks.
+// Passengers wait for the driver to leave and the exit delay to expire.
+// Gunners in vehicles without driver controls skip the driver and player checks.
 // @retail 0x1bbf40
 short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *slot)
 {
@@ -460,14 +472,16 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
 		else
 		{
 			fixed_gunner = false;
+
 			// Passengers wait for the driver, including a player reserving the seat.
 			if (vehicle_get_steering_unit(actor->vehicle_index) != NONE)
 				goto done;
-			long seat_object = NONE;
-			short seat = vehicle_find_driver_seat(actor->vehicle_index, &seat_object);
+			long seat_object_index = NONE;
+			short driver_seat = vehicle_find_driver_seat(actor->vehicle_index, &seat_object_index);
 			allow_exit = true;
 			if (!team_is_enemy(actor->team, k_ai_player_team))
 			{
+				// A reservation or the passenger's attention gives the player time to board.
 				s_data_datum_iterator iterator;
 				iterator.data = g_player_records;
 				iterator.index = NONE;
@@ -480,13 +494,14 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
 					short player_index = ai_player_index_get(iterator.datum_index);
 					if (player)
 					{
-						if (player->unit_index == seat_object && player->reserved_seat_index == seat &&
+						if (player->unit_index == seat_object_index && player->reserved_seat_index == driver_seat &&
 							player->seat_reservation_ticks > 0)
 							goto done;
 						if (actor->attention_player_index == player_index)
 							goto done;
 					}
-					// Give a nearby player time to board even without a reservation.
+
+					// Even without a reservation, a nearby player keeps the exit timer running.
 					long unit_index = ((s_player_datum *)iterator.datum)->unit_index;
 					if (unit_index != NONE)
 					{
@@ -494,10 +509,10 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
 						point3f unit_point;
 						object_get_world_position(actor->vehicle_index, &vehicle_point);
 						object_get_world_position(unit_index, &unit_point);
-						real x = unit_point.x - vehicle_point.x;
-						real y = unit_point.y - vehicle_point.y;
-						real z = unit_point.z - vehicle_point.z;
-						if (x * x + y * y + z * z < k_player_proximity_squared)
+						real dx = unit_point.x - vehicle_point.x;
+						real dy = unit_point.y - vehicle_point.y;
+						real dz = unit_point.z - vehicle_point.z;
+						if (dx * dx + dy * dy + dz * dz < k_player_proximity_squared)
 						{
 							short minimum_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second * k_nearby_player_delay_seconds);
 							if (actor->vehicle_exit_delay_ticks < minimum_ticks)
@@ -508,9 +523,13 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
 				}
 			}
 			/* This empty statement is here to match the original's code. */
-			do {} while (false);
+			do
+			{
+			}
+			while (false);
 		}
-		// At alert state 3 or higher, gunners keep at least ten seconds on the exit timer.
+
+		// An alert gunner keeps at least ten seconds on the exit timer.
 		if (actor->is_gunner)
 		{
 			if (actor->alert_state >= k_alert_fast_notice)
@@ -523,11 +542,13 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
 			else
 				allow_exit = true;
 		}
+
 		// A fixed gunner can leave immediately if the gun cannot face a current or just-lost target.
 		if (fixed_gunner && actor->prop_ref_index != NONE)
 		{
 			s_prop_node_view *prop = prop_node_get(actor->prop_ref_index);
-			if (prop->state >= _prop_perceived && prop->state <= _prop_just_lost && !vehicle_gun_can_face_prop(actor->vehicle_index, actor->prop_ref_index))
+			if (prop->state >= _prop_perceived && prop->state <= _prop_just_lost &&
+				!vehicle_gun_can_face_prop(actor->vehicle_index, actor->prop_ref_index))
 			{
 				actor->vehicle_exit_delay_ticks = 0;
 				allow_exit = true;
