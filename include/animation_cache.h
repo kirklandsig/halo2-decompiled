@@ -46,7 +46,16 @@ struct s_animation_cache_request
 };
 CHECK_SIZE(s_animation_cache_request, 0xc);
 
-/* Priorities 0, 1 and 2 cover immediate, urgent and predicted reads. The cache dates the new block's
+/* How soon a resource is needed: an index into g_animation_cache_priorities */
+enum e_animation_cache_priority
+{
+	_animation_priority_now = 0,  /* the game waits for it */
+	_animation_priority_urgent = 1,
+	_animation_priority_predicted = 2,
+	k_animation_priority_count = 3,
+};
+
+/* What a read costs others at each priority. The cache dates the new block's
    last use back by age ticks. The physical_memory_allocator_reserve function protects existing blocks
    whose age is at most allocation_limit ticks. */
 struct s_animation_cache_priority

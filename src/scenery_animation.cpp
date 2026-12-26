@@ -10,6 +10,7 @@
 #include "object_attachment.h"
 #include "object_memory_and_update.h"
 #include "model_tag.h"
+#include "scenery.h"
 
 enum
 {
@@ -18,8 +19,6 @@ enum
 };
 
 #define k_animation_channel_loop_flag 2
-#define k_animation_frames_per_second 30.0f
-#define k_scenery_default_animation_playing_flag 1
 
 /* The starting frame uses 30 frames per second. When following another object, detach the scenery and
    reset its transform before refreshing the model nodes. */

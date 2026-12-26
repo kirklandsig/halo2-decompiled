@@ -10,18 +10,14 @@
 #include "bitmap_texture_fetch.h"
 #include "first_person_model_request.h"
 #include "render_model_tag.h"
+#include "structure_geometry.h"
 
 enum
 {
-	k_geometry_cache_read_flag = 1 << 1,
-	k_geometry_cache_background_read_flag = 1 << 3,
-	k_first_person_geometry_background_read = k_geometry_cache_read_flag | k_geometry_cache_background_read_flag,
+	k_first_person_geometry_background_read = k_geometry_block_read_flag | k_geometry_block_in_background_flag,
 
-	k_bitmap_request_load_flag = 1 << 1,
-	k_bitmap_full_size_flag = 1 << 2,
-	k_bitmap_raised_priority_flag = 1 << 3,
 	k_first_person_bitmap_full_size_high_priority =
-		k_bitmap_request_load_flag | k_bitmap_full_size_flag | k_bitmap_raised_priority_flag
+		k_bitmap_fetch_load_flag | k_bitmap_fetch_full_size_flag | k_bitmap_fetch_raised_priority_flag
 };
 
 // Queue the models collected by first_person_render_models_update without waiting for them to load.
@@ -35,7 +31,7 @@ void first_person_models_request_resources(void)
 
 		for (long section = 0; section < definition->section_count; ++section)
 		{
-			s_render_model_section_request *sections = definition->sections;
+			s_model_section_record *sections = definition->sections;
 			geometry_cache_block_acquire(&sections[section].block, k_first_person_geometry_background_read);
 		}
 

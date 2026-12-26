@@ -9,6 +9,8 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
+enum { k_timed_effect_value_count = 32 };
+
 /* The first part holds the present values, which timed_effect_update works out for each frame. From
    is_enabled on come the settings: most pairs of an initial and a target value have a start and an end
    time, in seconds on the clock of g_frame_parameters.time. A clip distance of 0 leaves the renderer's
@@ -92,16 +94,30 @@ struct s_timed_effect_globals
 	byte unknown1b4[0x1f8 - 0x1b4];
 	/* For each script index, timed_effect_get_value interpolates between the two values over the
 	   interval in times and clamps the result to the range 0 to 1. */
-	real values[32][2];
-	real times[32][2];
+	real values[k_timed_effect_value_count][2];
+	real times[k_timed_effect_value_count][2];
 	real screen_gamma;
+};
+
+/* What a frame shows. Nothing in the program sets the modes from 4 to 7, for which the renderer draws without
+   stippling and reads no visibility tests, and from 5 on without screen effects. */
+enum e_frame_mode
+{
+	_frame_mode_interface = 1,
+	_frame_mode_callback = 2,  /* what a function draws, such as the scene of a loading screen */
+	_frame_mode_game = 3,
+	k_first_unused_frame_mode = 4,
+	k_first_frame_mode_without_screen_effects = 5,
+	_frame_mode_without_lens_flares = 6,
+	_frame_mode_without_bloom = 7,
+	k_last_unused_frame_mode = 7,
 };
 
 /* The parameters of the frame being drawn; frame_apply_parameters copies them in one piece. time is in
    seconds. */
 struct s_render_frame_parameters
 {
-    long mode;
+    long mode;  /* e_frame_mode */
     dword identifier;
     double time;
     dword unknown10, unknown14;

@@ -116,6 +116,8 @@
 #include "x87_round.h"
 #include "physics_part_tables.h"
 #include "bitstream_vectors.h"
+#include "object_datum.h"
+#include "physics_model_body_assembly.h"
 #include <stddef.h>
 
 enum
@@ -139,9 +141,6 @@ enum
 enum
 {
 	_biped_physics_unset = 0,
-	_ragdoll_inactive = 0,
-	_ragdoll_active = 1,
-	_ragdoll_frozen = 2,
 	_landing_soft = 0,
 	_landing_hard = 1,
 	_movement_idle_or_turn = 0,
@@ -159,7 +158,6 @@ enum
 	_effect_takeoff = 4,
 	_effect_touchdown = 5,
 	k_movement_contact_point = 2,
-	k_biped_collision_layer = 9,
 	k_max_biped_counter = 0x7f,
 	k_max_stun_ticks = 0xff,
 	k_max_long_fall_ticks = 0xfe,
@@ -170,7 +168,6 @@ enum
 
 enum
 {
-	_animation_scripted_base = 0xe0000c2,
 	_animation_suppress_fall_dialogue = 0xe0000c3,
 	_animation_on_dead_biped = 0x700003d,
 	_animation_on_live_biped = 0x1000003c,
@@ -244,8 +241,6 @@ enum
 	_component_ignores_surface_velocity_bit = 18,
 	_object_outside_structure_bit = 18,
 	_object_supports_ground_query_bit = 22,
-	_object_preserve_pose_bit = 29,
-	k_object_preserve_pose = 1 << _object_preserve_pose_bit,
 	_unit_fall_immune_bit = 9,
 	_unit_suppress_idle_turn_bit = 11,
 	_unit_crouching_bit = 23,
@@ -277,7 +272,6 @@ enum
 	k_move_slipping = 1,
 	_move_can_stand_bit = 1,
 	k_move_end_mode = 4,
-	k_animation_ending_or_ended = 0xa,
 	k_death_animation_flags = 0x210,
 	k_biped_motion_changed = 4
 };
@@ -1593,7 +1587,7 @@ void __stdcall biped_build_movement_input(long biped_object_index, s_biped_movem
 	short state_offset = ((s_object_common_datum *)biped)->animation_state_offset;
 	s_animation_state *state = (s_animation_state *)((byte *)biped + state_offset);
 	long animation_id = state->current_set;
-	bool scripted_animation = animation_id == _animation_scripted_base;
+	bool scripted_animation = animation_id == _animation_scripted;
 	long standing_shape = 0;
 	real boost;
 	point3f position;
@@ -1695,7 +1689,7 @@ void __stdcall biped_build_movement_input(long biped_object_index, s_biped_movem
 
 	character_physics_initialize_movement_input(movement_input, physics, state, speed_scale, biped->havok_component_index,
 		biped_object_index,
-		&biped_record->physics, k_biped_collision_layer, field_bit_test(biped->havok_state_flags, _unit_physics_active_bit),
+		&biped_record->physics, _collision_layer_biped, field_bit_test(biped->havok_state_flags, _unit_physics_active_bit),
 			turning, TEST_FIELD_BIT((biped->control_flags >> _control_tight_turn_bit) & 1),
 		field_bit_test(*animation_flags, _animation_control_motion_bit), field_bit_test(biped->havok_state_flags,
 			_havok_at_rest_bit), biped_is_airborne(biped_object_index),
@@ -2447,7 +2441,7 @@ void biped_restore_height_after_lunge(long biped_object_index)
 		rigid_body = havok_component_main_rigid_body_index_get(component);
 	}
 	if (rigid_body != NONE &&
-		component->havok_component_adjust_body_height(rigid_body, k_biped_collision_layer,
+		component->havok_component_adjust_body_height(rigid_body, _collision_layer_biped,
 			(long)definition->biped.physics.pill_shapes.address + (long)offsetof(s_physics_capsule_element, c),
 			biped_tick_length() * k_lunge_height_speed, biped->lunge_height_steps, &settled))
 	{
@@ -2606,15 +2600,15 @@ static inline void biped_orientation_flag_set(long biped_object_index, bool pres
 	{
 		if (preserve)
 		{
-			biped->object_flags |= k_object_preserve_pose;
+			biped->object_flags |= k_object_keeps_node_orientations;
 		}
 		else
 		{
-			if (TEST_FIELD_BIT((biped->object_flags >> _object_preserve_pose_bit) & 1))
+			if (TEST_FIELD_BIT((biped->object_flags >> _object_keeps_node_orientations_bit) & 1))
 			{
 				object_orientations_from_matrices(biped_object_index, 0);
 			}
-			biped->object_flags &= ~k_object_preserve_pose;
+			biped->object_flags &= ~k_object_keeps_node_orientations;
 		}
 	}
 }
@@ -2687,7 +2681,7 @@ bool __stdcall biped_activate_ragdoll(long biped_object_index, bool fallen)
 
 			if (((s_object_common_datum *)object)->orientations_offset != NONE)
 			{
-				object->object_flags |= k_object_preserve_pose;
+				object->object_flags |= k_object_keeps_node_orientations;
 			}
 		}
 	}
@@ -2703,7 +2697,7 @@ void __stdcall biped_exit_ragdoll(long biped_object_index, bool place)
 	s_biped *biped = BIPED_GET(biped_object_index);
 	byte *ragdoll_state = &biped->ragdoll_mode;
 	bool fallen = *ragdoll_state == _ragdoll_active;
-	bool preserve_pose = (biped->object_flags >> _object_preserve_pose_bit) & 1;
+	bool preserve_pose = (biped->object_flags >> _object_keeps_node_orientations_bit) & 1;
 
 	if (preserve_pose)
 	{
@@ -3437,11 +3431,11 @@ bool __stdcall biped_update_stun_recovery(long biped_object_index)
 
 			if (current->orientations.offset != NONE)
 			{
-				if (TEST_FIELD_BIT((current->object_flags >> _object_preserve_pose_bit) & 1))
+				if (TEST_FIELD_BIT((current->object_flags >> _object_keeps_node_orientations_bit) & 1))
 				{
 					object_orientations_from_matrices(biped_object_index, 0);
 				}
-				current->object_flags &= ~k_object_preserve_pose;
+				current->object_flags &= ~k_object_keeps_node_orientations;
 			}
 		}
 		if (biped->physics_mode == _biped_physics_flying)
@@ -3948,7 +3942,7 @@ bool __stdcall biped_update_ragdoll_animation(long biped_object_index, long *nam
 
 	// A stored pose allows a smooth transition into the airborne animation.
 	if (biped_is_airborne(biped_object_index) && !(((s_object_common_datum *)biped)->motion_state_flags & k_biped_at_rest) &&
-		TEST_FIELD_BIT((BIPED_GET(biped_object_index)->object_flags >> _object_preserve_pose_bit) & 1))
+		TEST_FIELD_BIT((BIPED_GET(biped_object_index)->object_flags >> _object_keeps_node_orientations_bit) & 1))
 	{
 		real blend = k_ragdoll_blend_seconds;
 
@@ -3959,8 +3953,8 @@ bool __stdcall biped_update_ragdoll_animation(long biped_object_index, long *nam
 		result = true;
 	}
 	else if ((state->channels[0].graph_tag_index == NONE || state->channels[0].animation_id.index == NONE ||
-		(state->channels[0].status_flags & k_animation_ending_or_ended)) &&
-		!(TEST_FIELD_BIT((BIPED_GET(biped_object_index)->object_flags >> _object_preserve_pose_bit) & 1)) &&
+		(state->channels[0].status_flags & k_channel_is_at_end_mask)) &&
+		!(TEST_FIELD_BIT((BIPED_GET(biped_object_index)->object_flags >> _object_keeps_node_orientations_bit) & 1)) &&
 			state->current_set != _animation_death_airborne)
 	{
 		biped_orientation_flag_set(biped_object_index, true);
@@ -3985,9 +3979,9 @@ bool __stdcall biped_update_ragdoll_animation(long biped_object_index, long *nam
 			{
 				biped_update_tumble_rotation(biped_object_index);
 			}
-			if (TEST_FIELD_BIT(state->flags & k_unit_animation_frozen))
+			if (TEST_FIELD_BIT(state->flags & k_animation_state_is_frozen_flag))
 			{
-				state->flags &= ~k_unit_animation_frozen;
+				state->flags &= ~k_animation_state_is_frozen_flag;
 			}
 			names[1] = _animation_death_airborne;
 			result = true;
@@ -4315,7 +4309,7 @@ void __stdcall biped_on_death(long biped_object_index, long hit_node_index, poin
 		unit_animation_base_change(biped_object_index, _string_id_current, _string_id_current, _string_id_current,
 			_animation_death_grounded, 0.0f, false, k_death_animation_flags);
 		state->channels_finish();
-		*(byte *)&((s_animation_state *)state)->flags |= (long)k_unit_animation_frozen;
+		*(byte *)&((s_animation_state *)state)->flags |= (long)k_animation_state_is_frozen_flag;
 		((s_animation_state *)state)->pose_blend.duration_ticks = 0;
 		((s_animation_state *)state)->pose_blend.progress_ticks = 0;
 		((s_animation_state *)state)->pose_blend.blend_flags = 0;
@@ -4498,7 +4492,7 @@ bool __stdcall biped_apply_physics_movement(long biped_object_index, long *names
 	}
 	if (!((((s_object_common_datum *)biped)->motion_state_flags & k_biped_at_rest) &&
 		TEST_FIELD_BIT(((s_object_flags_10a *)biped)->body_depleted) &&
-		((state->flags & k_unit_animation_frozen) || (field_bit_test(*animation_flags, _animation_control_motion_bit)))))
+		((state->flags & k_animation_state_is_frozen_flag) || (field_bit_test(*animation_flags, _animation_control_motion_bit)))))
 	{
 		character_physics_compute_move(&move, &biped->physics_mode, movement_input);
 		biped->forward = move.forward;
@@ -4538,7 +4532,7 @@ bool __stdcall biped_apply_physics_movement(long biped_object_index, long *names
 
 		// Drive the animation blend from motion relative to the ground or from the controls.
 		if (state->has_graph() && state->channels[0].graph_tag_index != NONE &&
-			state->channels[0].animation_id.index != NONE && state->current_set != _animation_scripted_base &&
+			state->channels[0].animation_id.index != NONE && state->current_set != _animation_scripted &&
 			(biped_object_index == NONE || !(((s_object_common_datum *)BIPED_GET(biped_object_index))->awake_ticks > 0)))
 		{
 			if (bit_vector_test(&definition->biped.physics.flags, _biped_speed_based_movement_bit))

@@ -5,6 +5,18 @@
 
 #include "base_definitions.h"
 
+/* What g_ctf_objective_table->flags says of a flag or bomb. The flags are macros to match the original's code. */
+enum
+{
+	k_ctf_slot_away_from_home_bit = 0,
+	k_ctf_slot_planted_bit = 1,
+	k_ctf_slot_fully_charged_bit = 3
+};
+
+#define k_ctf_slot_away_from_home_flag 1
+#define k_ctf_slot_planted_flag 2
+#define k_ctf_slot_fully_charged_flag 8
+
 struct s_line_list;
 union point3f;
 struct s_ctf_goal_query;

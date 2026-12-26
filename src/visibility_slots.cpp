@@ -7,8 +7,7 @@
 #include <string.h>
 #include "visibility_slots.h"
 
-// Clears a slot and its bits in the sets of the three frames. The clear slot has no linked slot, for which
-// the value is 0x1ff.
+// Clears a slot and its bits in the sets of the three frames.
 // @retail 0x20e50
 void visibility_slot_release(long index)
 {
@@ -20,30 +19,31 @@ void visibility_slot_release(long index)
 		g_visibility_test_storage.visibility.bitsets[i][index >> 5] &= ~(1 << (index & 0x1f));
 		i++;
 	}
-	while (i < 3);
+	while (i < k_visibility_test_frame_count);
 
 	memset(slot, 0, sizeof(s_visibility_slot));
-	((dword *)slot)[1] |= 0xff80;
+	((dword *)slot)[1] |= k_no_visibility_slot << 7;  // linked_slot_index
 }
 
-// Object creation releases slots with a matching owner index. The original tests bit 0x10, which selects
-// light and sky flares (kinds 2 and 3) and leaves object flares (kind 0) alone.
+// Releases the slots that an earlier object with this index had, when a new object is created. The mask in the
+// original tests the wrong bit of kind: it selects the flares of lights and of the sky and leaves those of objects
+// alone.
 // @retail 0x2e1e0
 void visibility_slots_release_object(long object_index)
 {
-    if (object_index != NONE)
-    {
-        long index = object_index & 0xffff;
-        for (long i = 0; i < g_visibility_test_storage.visibility.count; ++i)
-        {
-            s_visibility_slot *slot = &g_visibility_test_storage.visibility.slots[i];
-            if (((dword *)slot)[0] & 0x10)
-            {
-                if (index == NONE || index == slot->owner_index)
-                    visibility_slot_release(i);
-            }
-        }
-    }
+	if (object_index != NONE)
+	{
+		long index = object_index & 0xffff;
+		for (long i = 0; i < g_visibility_test_storage.visibility.count; ++i)
+		{
+			s_visibility_slot *slot = &g_visibility_test_storage.visibility.slots[i];
+			if (((dword *)slot)[0] & 0x10)
+			{
+				if (index == NONE || index == slot->owner_index)
+					visibility_slot_release(i);
+			}
+		}
+	}
 }
 
 s_visibility_test_storage g_visibility_test_storage;

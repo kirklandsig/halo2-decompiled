@@ -587,24 +587,23 @@ extern s_multiplayer_match_state *g_multiplayer_match_state;
 class c_game_engine_interface;
 extern c_game_engine_interface *g_game_engine_table[k_match_engine_table_size];
 
-/* The player that each of the four local users has, or NONE. The header holds the start of
-   s_players_globals (player_lifecycle.cpp). */
+/* the most players on one machine, each with a view and a camera of its own */
+enum { k_local_player_limit = 4 };
+
+/* The player that each of the four local users has, or NONE. It is the start of s_players_globals
+   (player_lifecycle.h). */
 struct s_index_table
 {
-	union
-	{
-		byte local_player_header[0xc];
-		struct
-		{
-			byte unknown00[6];
-			byte allow_actor_control;
-			byte unknown07[5];
-		};
-	};
-	long entries[4];
+	byte unknown00[6];
+	byte control_disabled;  /* by a script or a cutscene; characters can control the players' units then */
+	byte allows_look_only;
+	short user_count;
+	byte unknown0a[2];
+	long entries[k_local_player_limit];
 };
 
-CHECK_OFFSET(s_index_table, allow_actor_control, 0x6);
+CHECK_OFFSET(s_index_table, control_disabled, 6);
+CHECK_OFFSET(s_index_table, user_count, 8);
 extern s_index_table *g_local_player_assignments;
 
 /* Gets the next local user that has a player, starting with the first for NONE, or NONE after the last. It
@@ -753,7 +752,6 @@ extern s_firing_position_owner_table *g_firing_position_owners;
 struct s_bitmap_tag;
 struct s_sound_history_class_table;
 struct s_sound_tag_data;
-struct s_palette_tag_data;
 struct s_tag_flags;
 struct s_tag_instance
 {
@@ -763,7 +761,6 @@ struct s_tag_instance
 		s_tag_flags *flags;
 		s_sound_history_class_table *data;
 		s_bitmap_tag *group;
-		s_palette_tag_data *palette;
 		s_sound_tag_data *sound;
 		byte *bytes;
 	};
@@ -999,8 +996,6 @@ extern s_record_pool *g_actors;
 /* the clumps: groups of actors that share what they know */
 extern s_record_pool *g_clumps;
 
-struct s_palette_source;
-
 /* A marker of the scenario, such as the place of a flag or one end of a teleporter. key_a is its type, and
    all three keys are what marker_find_matching looks for. The flags tell in which kinds of flag game it is
    used: bit 0 with an item for each team, 1 with a single defending team, 2 with a neutral item. */
@@ -1015,8 +1010,11 @@ struct s_marker_entry
 	byte unknown18[8];
 };
 
-/* The scenario lists a trigger volume for each kill volume. sources has one element per
-   structure BSP, and g_scenario_loaded_structure selects the loaded one. */
+struct s_light_placement;
+struct s_placed_light_kind;
+
+/* The scenario tag of the loaded map. It lists a trigger volume for each kill volume. structure_references has an
+   element for each structure bsp, and g_scenario_loaded_structure is the index of the loaded one. */
 struct s_scenario_trigger_volume;
 struct s_scenario_netgame_equipment;
 struct s_squad_tree_group_definition;
@@ -1028,14 +1026,19 @@ struct s_candidate_positions_block;
 struct s_hs_script;
 struct s_hs_global;
 struct s_cutscene_title_definition;
-struct s_palette_source;
+struct s_structure_bsp_reference;
 struct s_scenario_order;
 struct s_tag_reference;
 struct s_weapon_rule;
 
+struct s_fog_entry;
+struct s_planar_fog_entry;
+
 struct s_loaded_scenario
 {
-	byte unknown00[0x10 - 0x0];
+	byte unknown00[8];
+	long sky_count;
+	s_tag_reference *skies;
 	short type;
 	byte flags;
 	byte unknown13[0x1c - 0x13];
@@ -1047,7 +1050,11 @@ struct s_loaded_scenario
 	byte unknown80[0x98 - 0x80];
 	long weapon_palette_count;
 	byte *weapon_palette;
-	byte unknowna0[0xf8 - 0xa0];
+	byte unknowna0[0xe8 - 0xa0];
+	long light_placement_count;
+	s_light_placement *light_placements;
+	long light_palette_count;
+	s_placed_light_kind *light_palette;
 	long starting_profile_count;
 	byte *starting_profiles;
 	byte unknown100[0x10c - 0x100];
@@ -1093,19 +1100,27 @@ struct s_loaded_scenario
 	long title_strings_index;
 	byte unknown208[0x210 - 0x208];
 	long structure_count;
-	union { s_palette_source *sources; byte *structures; };
+	union { s_structure_bsp_reference *structure_references; byte *structures; };
 	byte unknown218[0x230 - 0x218];
 	long kill_volume_count;
 	short *kill_volume_triggers;
 	byte unknown238[0x240 - 0x238];
 	long order_count;
 	union { byte *order_data; s_scenario_order *orders; };
-	byte unknown248[0x35c - 0x248];
+	byte unknown248[0x33c - 0x248];
+	long lighting_parameters_index;  /* or NONE, for those of the globals tag */
+	long fog_entry_count;
+	s_fog_entry *fog_entries;
+	long planar_fog_count;
+	s_planar_fog_entry *planar_fogs;
+	byte unknown350[0x35c - 0x350];
 	long subtitle_strings_index;
 	byte unknown360[0x378 - 0x360];
 	long reference_count;
 	union { s_tag_reference const *references; long *reference_words; };
-	byte unknown380[0x3d0 - 0x380];
+	byte unknown380[0x3c0 - 0x380];
+	long interpolator_count;  /* of the values that change over time (scenario_value_interpolation.h) */
+	byte unknown3c4[0x3d0 - 0x3c4];
 	long filter_count;
 	byte *filters;
 };
@@ -1114,6 +1129,7 @@ CHECK_OFFSET(s_loaded_scenario, weapon_rule_count, 0x128);
 CHECK_OFFSET(s_loaded_scenario, weapon_rules, 0x12c);
 CHECK_OFFSET(s_loaded_scenario, kill_volume_count, 0x230);
 CHECK_OFFSET(s_loaded_scenario, kill_volume_triggers, 0x234);
+CHECK_OFFSET(s_loaded_scenario, sky_count, 0x8);
 CHECK_OFFSET(s_loaded_scenario, type, 0x10);
 CHECK_OFFSET(s_loaded_scenario, flags, 0x12);
 CHECK_OFFSET(s_loaded_scenario, north_angle, 0x1c);
@@ -1121,6 +1137,7 @@ CHECK_OFFSET(s_loaded_scenario, object_names, 0x4c);
 CHECK_OFFSET(s_loaded_scenario, vehicle_palette, 0x7c);
 CHECK_OFFSET(s_loaded_scenario, weapon_palette_count, 0x98);
 CHECK_OFFSET(s_loaded_scenario, weapon_palette, 0x9c);
+CHECK_OFFSET(s_loaded_scenario, light_placement_count, 0xe8);
 CHECK_OFFSET(s_loaded_scenario, starting_profile_count, 0xf8);
 CHECK_OFFSET(s_loaded_scenario, starting_profiles, 0xfc);
 CHECK_OFFSET(s_loaded_scenario, trigger_volume_entries, 0x10c);
@@ -1161,11 +1178,12 @@ CHECK_OFFSET(s_loaded_scenario, cutscene_flags, 0x1e4);
 CHECK_OFFSET(s_loaded_scenario, cutscene_titles, 0x1f4);
 CHECK_OFFSET(s_loaded_scenario, title_strings_index, 0x204);
 CHECK_OFFSET(s_loaded_scenario, structure_count, 0x210);
-CHECK_OFFSET(s_loaded_scenario, sources, 0x214);
+CHECK_OFFSET(s_loaded_scenario, structure_references, 0x214);
 CHECK_OFFSET(s_loaded_scenario, structures, 0x214);
 CHECK_OFFSET(s_loaded_scenario, order_count, 0x240);
 CHECK_OFFSET(s_loaded_scenario, order_data, 0x244);
 CHECK_OFFSET(s_loaded_scenario, orders, 0x244);
+CHECK_OFFSET(s_loaded_scenario, lighting_parameters_index, 0x33c);
 CHECK_OFFSET(s_loaded_scenario, subtitle_strings_index, 0x35c);
 CHECK_OFFSET(s_loaded_scenario, reference_count, 0x378);
 CHECK_OFFSET(s_loaded_scenario, references, 0x37c);
@@ -1177,14 +1195,15 @@ CHECK_OFFSET(s_loaded_scenario, filters, 0x3d4);
 extern s_loaded_scenario *g_scenario;
 
 /* A surface material, given as an index into the materials of the globals tag. The index lies at one place
-   in the structure bsp and at another in the other tags (havok_surface_get_material_index). */
+   in the structure bsp and at another in the other tags (havok_surface_get_material_index). In the structure bsp
+   the entry also names the shader of the surface and the axes along which that scrolls, or NONE. */
 struct s_tag_block_entry
 {
 	byte unknown00[8];
 	short bsp_material_index;
-	byte unknown0a[6];
-	short tag_material_index;
-	byte unknown12[2];
+	short scroll_axes_index;
+	byte unknown0c[4];
+	union { short tag_material_index; long shader_tag_index; };
 };
 
 /* The baked lighting of a placed object, which object_match_baked_lighting finds by the object's placement.
@@ -1195,25 +1214,78 @@ struct s_match_entry
 	short subkey;
 	byte object_type;
 	byte placement_source;
-	byte unknown08[0x54];
+	byte lighting[0x54];  /* an s_lighting_record */
 };
 
-/* The tag of the structure bsp that is loaded now, or null: the materials of its surfaces, the number of
-   its clusters and the baked lighting of its objects. */
+struct s_water_plane_view;
+struct s_level_cluster;
+struct s_material_shader_reference;
+struct s_structure_instance_definition;
+struct s_structure_geometry_instance;
+struct s_structure_leaf;
+struct s_structure_portal;
+struct s_structure_triangle_reference;
+struct s_surface_scroll_axes;
+struct s_bsp3d;
+
+/* The tag of the structure bsp that is loaded now, or null: the bsp and its clusters, portals, surfaces, instances and
+   water, and the baked lighting of its objects. */
 struct s_structure_bsp_tag
 {
 	byte unknown00[8];
 	long checksum;
 	byte unknown0c[4];
 	s_tag_block_entry *entries;
-	byte unknown14[0x9c - 0x14];
-	long list_count;
-	byte unknowna0[0x22c - 0xa0];
+	byte unknown14[4];
+	s_bsp3d *bsp;
+	byte unknown1c[0x2c - 0x1c];
+	long leaf_count;
+	s_structure_leaf *leaves;
+	byte unknown34[0x50 - 0x34];
+	s_structure_triangle_reference *triangle_references;
+	byte unknown54[0x58 - 0x54];
+	/* For each cluster a row of words with a bit for every cluster that may be seen from it */
+	dword *cluster_visibility;
+	long portal_count;
+	s_structure_portal *portals;
+	byte unknown64[4];
+	byte *fog_planes;  /* s_bsp_fog_plane (structure_geometry.h) */
+	byte unknown6c[0x9c - 0x6c];
+	long cluster_count;
+	s_level_cluster *clusters;
+	byte unknowna4[4];
+	s_material_shader_reference *materials;
+	long sky_cluster_count;
+	short *sky_clusters;  /* for each sky the cluster that its objects are in */
+	long scroll_axes_count;
+	s_surface_scroll_axes *scroll_axes;
+	byte unknownbc[0x13c - 0xbc];
+	s_structure_instance_definition *instance_definitions;
+	long instance_count;
+	s_structure_geometry_instance *instances;
+	byte unknown148[0x214 - 0x148];
+	long water_plane_count;
+	s_water_plane_view *water_planes;
+	byte unknown21c[0x22c - 0x21c];
 	long count;
 	s_match_entry *match_entries;
 };
 
 CHECK_SIZE(s_structure_bsp_tag, 0x234);
+CHECK_OFFSET(s_structure_bsp_tag, bsp, 0x18);
+CHECK_OFFSET(s_structure_bsp_tag, leaf_count, 0x2c);
+CHECK_OFFSET(s_structure_bsp_tag, leaves, 0x30);
+CHECK_OFFSET(s_structure_bsp_tag, triangle_references, 0x50);
+CHECK_OFFSET(s_structure_bsp_tag, cluster_visibility, 0x58);
+CHECK_OFFSET(s_structure_bsp_tag, scroll_axes_count, 0xb4);
+CHECK_OFFSET(s_structure_bsp_tag, portal_count, 0x5c);
+CHECK_OFFSET(s_structure_bsp_tag, portals, 0x60);
+CHECK_OFFSET(s_structure_bsp_tag, clusters, 0xa0);
+CHECK_OFFSET(s_structure_bsp_tag, materials, 0xa8);
+CHECK_OFFSET(s_structure_bsp_tag, sky_clusters, 0xb0);
+CHECK_OFFSET(s_structure_bsp_tag, instance_definitions, 0x13c);
+CHECK_OFFSET(s_structure_bsp_tag, instances, 0x144);
+CHECK_OFFSET(s_structure_bsp_tag, water_plane_count, 0x214);
 CHECK_OFFSET(s_structure_bsp_tag, checksum, 8);
 
 extern s_structure_bsp_tag *g_loaded_level_section;
@@ -1460,7 +1532,8 @@ struct s_random_globals
 extern s_random_globals *g_random_seeds;
 
 /* the unit vectors that random_unit_vector chooses from */
-extern vector3f g_random_unit_vector_table[1026];
+enum { k_random_unit_vector_count = 1026 };
+extern vector3f g_random_unit_vector_table[k_random_unit_vector_count];
 
 /* one bit for each of up to 512 portals that machines control, set while the portal is open */
 struct s_machine_portal_mask
@@ -1885,9 +1958,9 @@ struct s_player_control_view
 		s_view_angles angles;
 	};
 	byte unknown18[0x2e - 0x18];
-	short index;
+	short desired_zoom_level;  /* or NONE */
 	byte unknown30[0x89 - 0x30];
-	bool flag;
+	bool is_zoom_held;
 	byte unknown8a[0x94 - 0x8a];
 };
 
@@ -1971,11 +2044,9 @@ struct s_draw_string_globals
 
 extern s_draw_string_globals g_text_draw_state;
 
-/* The lightmap tag of the loaded structure bsp, or null when it has none. Each file reads the elements of
-   its array through a type of its own. */
-struct s_bsp_locations;
+/* The lightmap tag of the loaded structure bsp, or null when it has none. */
 struct s_lightmap_resources_view;
-struct s_surface_colour_group;
+struct s_level_lightmap;
 struct s_lightmap_tag_view
 {
 	byte unknown00[0x34];
@@ -1984,9 +2055,8 @@ struct s_lightmap_tag_view
 	long count;
 	union
 	{
-		s_bsp_locations *locations;
 		s_lightmap_resources_view *bsp;
-		s_surface_colour_group *lighting;
+		s_level_lightmap *lighting;
 	};
 };
 

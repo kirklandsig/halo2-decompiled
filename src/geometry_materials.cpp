@@ -6,16 +6,16 @@
 #include "globals.h"
 #include "geometry_materials.h"
 
-static inline bool geometry_part_type_is_not_4_or_5(long type)
+static inline bool geometry_part_type_takes_lightmap(long type)
 {
 	switch (type)
 	{
-	case 1:
-	case 2:
-	case 3:
+	case _geometry_part_lightmapped_first:
+	case _geometry_part_lightmapped_second:
+	case _geometry_part_lightmapped_third:
 		return true;
-	case 4:
-	case 5:
+	case _geometry_part_without_lightmap:
+	case _geometry_part_not_drawn_without_lightmap:
 		return false;
 	}
 	return true;
@@ -27,7 +27,7 @@ static inline bool geometry_part_type_is_not_4_or_5(long type)
 // @retail 0x13d9f0
 bool geometry_part_skips_lightmap(long type)
 {
-	return !geometry_part_type_is_not_4_or_5(type);
+	return !geometry_part_type_takes_lightmap(type);
 }
 
 /* Finds the bitmap tag that the first bitmap index of the material's shader picks, or NONE. */

@@ -9,6 +9,20 @@ struct s_biped_movement;
 struct s_animation_state;
 class c_z_shape_view;
 
+/* s_character_physics_contact_input::flags. These and the next are macros to match the original's code. */
+#define k_contact_input_at_rest_flag 1
+#define k_contact_input_airborne_flag 2
+#define k_contact_input_preserve_ground_flag 4
+#define k_contact_input_recently_jumped_flag 8
+#define k_contact_input_jumped_flag 16
+
+/* s_biped_movement_input::flags */
+#define k_movement_input_physics_active_flag 1
+#define k_movement_input_airborne_flag 4
+#define k_movement_input_slipping_flag 8
+#define k_movement_input_facing_goal_reached_flag 0x20
+#define k_movement_input_rotation_unlocked_flag 64
+
 /* the input for a contact test of the biped (character_physics_update_contacts), with the fields that are set
    here; character_physics_initialize_contact_input fills the others */
 struct s_character_physics_contact_input
@@ -80,8 +94,8 @@ CHECK_OFFSET(s_biped_physics_result, low_flags, 0x4);
 CHECK_OFFSET(s_biped_physics_result, contact_index, 0x8);
 CHECK_OFFSET(s_biped_physics_result, supporting_object_index, 0xc);
 
-/* biped_build_movement_input fills this for character_physics_compute_move. Flag bit 2 means the
-   character is airborne, bit 4 that the biped is stunned and bit 5 that it has reached its facing goal. */
+/* biped_build_movement_input fills this for character_physics_compute_move. Flag bit 4 means that the biped is
+   stunned; the other flags are above. */
 struct s_biped_movement_input
 {
 	long mode;

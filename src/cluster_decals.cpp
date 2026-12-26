@@ -9,15 +9,7 @@
 #include "cluster_decals.h"
 #include "decal_records.h"
 #include "decal_placement.h"
-
-/* a cluster of the structure as this file reads it: its range of decal placements */
-struct s_cluster_decal_range
-{
-	byte unknown00[0x7c];
-	short start_entry_index;
-	word decal_count;
-	byte unknown80[0xb0 - 0x80];
-};
+#include "structure_geometry.h"
 
 struct s_cluster_decal_placement;
 
@@ -25,7 +17,7 @@ struct s_structure_decal_tables
 {
 	byte unknown00[0x9c];
 	long cluster_count;
-	s_cluster_decal_range *clusters;
+	s_level_cluster *clusters;
 	byte unknowna4[0xf4 - 0xa4];
 	long entry_count;
 	s_cluster_decal_placement *entries;
@@ -41,9 +33,9 @@ void decals_clear_structure_clusters(void)
 	{
 		for (short i = 0; i < structure->cluster_count; i++)
 		{
-			s_cluster_decal_range *cluster = &structure->clusters[i];
+			s_level_cluster *cluster = &structure->clusters[i];
 
-			if (cluster->start_entry_index != NONE && cluster->decal_count > 0)
+			if (cluster->first_decal != NONE && cluster->decal_count > 0)
 			{
 				decals_delete_permanent_in_cluster(i);
 			}
@@ -86,8 +78,8 @@ void __stdcall decals_update_active_clusters(long previous_address, long current
 	{
 		for (short i = 0; i < count; i++)
 		{
-			s_cluster_decal_range *cluster = &structure->clusters[i];
-			if (cluster->start_entry_index != NONE && cluster->decal_count > 0)
+			s_level_cluster *cluster = &structure->clusters[i];
+			if (cluster->first_decal != NONE && cluster->decal_count > 0)
 			{
 				dword const *previous_mask = (dword const *)previous_address;
 				dword const *current_mask = (dword const *)current_address;
@@ -99,7 +91,7 @@ void __stdcall decals_update_active_clusters(long previous_address, long current
 				{
 					for (long j = 0; j < cluster->decal_count; j++)
 					{
-						s_cluster_decal_placement *entry = &structure->entries[cluster->start_entry_index + j];
+						s_cluster_decal_placement *entry = &structure->entries[cluster->first_decal + j];
 						long tag_index = ((s_decal_types_view *)g_scenario)->types[entry->palette_index].tag_index;
 						real yaw = entry->yaw * 0.02473695f;
 						real pitch = entry->pitch * 0.012368475f;

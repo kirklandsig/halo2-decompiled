@@ -11,6 +11,9 @@
 #include "physics_point_motion.h"
 #include <string.h>
 #include "contrail_points.h"
+#include "bitmap_sequences.h"
+#include "object_datum.h"
+#include "structure_geometry.h"
 #include "structure_location.h"
 #include "structure_cluster_portals.h"
 #include "object_function_lookup.h"
@@ -23,42 +26,11 @@ s_record_pool *g_contrails;
 void contrail_emit_at_markers(long contrail_index, short count, bool force);
 void __stdcall contrail_age_and_move_points(long contrail_index, real dt);
 
-struct s_contrail_bitmap_sequence
-{
-	byte unknown00[0x22];
-	short frame_count;
-	byte unknown24[0x3c - 0x24];
-};
-
-struct s_contrail_bitmap
-{
-	byte unknown00[0x3c];
-	long sequence_count;
-	s_contrail_bitmap_sequence *sequences;
-};
-
+/* An object in a tag, as far as its attachments */
 struct s_contrail_object_definition
 {
 	byte unknown00[0x98];
 	s_contrail_object_marker *markers;
-};
-
-struct s_contrail_object_header
-{
-	byte unknown00[8];
-	long *object;
-};
-
-struct s_contrail_structure_leaf
-{
-	short cluster_index;
-	byte unknown02[6];
-};
-
-struct s_contrail_structure_bsp
-{
-	byte unknown00[0x30];
-	s_contrail_structure_leaf *leaves;
 };
 
 /* Finds the point's leaf and cluster in the loaded structure BSP. */
@@ -76,7 +48,7 @@ static inline void contrail_location_from_point(s_location *location, point3f *p
 		long leaf_index = bsp3d_find_leaf(g_structure_bsp3d, 0, point);
 
 		location->leaf_index = leaf_index;
-		cluster_index = leaf_index != NONE ? ((s_contrail_structure_bsp *)g_loaded_level_section)->leaves[leaf_index].cluster_index : NONE;
+		cluster_index = leaf_index != NONE ? g_loaded_level_section->leaves[leaf_index].cluster_index : NONE;
 	}
 	location->cluster_index = (short)cluster_index;
 	location->bsp_index = g_scenario_loaded_structure;
@@ -96,12 +68,12 @@ static inline void contrails_make_valid(s_record_pool *data)
 	record_pool_release_all(data);
 }
 
-// Allocates the pools: 256 contrails and 1024 points.
+// Allocates the pools of the contrails and of their points.
 // @retail 0x17b7b0
 void contrails_pools_allocate(void)
 {
-	g_contrails = data_new_inlined("contrail", 0x100, sizeof(s_contrail_datum), 0, g_game_state_allocator);
-	g_contrail_points = data_new_inlined("contrail point", 0x400, sizeof(s_contrail_point_datum), 0, g_game_state_allocator);
+	g_contrails = data_new_inlined("contrail", k_contrail_limit, sizeof(s_contrail_datum), 0, g_game_state_allocator);
+	g_contrail_points = data_new_inlined("contrail point", k_contrail_point_limit, sizeof(s_contrail_point_datum), 0, g_game_state_allocator);
 	if (!g_contrails || !g_contrail_points)
 		contrails_pools_forget();
 }
@@ -136,6 +108,7 @@ void contrails_pools_make_invalid(void)
 	g_contrails->valid = false;
 }
 
+// Returns the first used slot of the pool at or after the index, or NONE.
 PRIVATE __forceinline long contrail_pool_find_used_slot(s_record_pool *data, long index)
 {
 	if (index >= 0)
@@ -208,7 +181,7 @@ void contrails_update_locations(void)
 	{
 		s_contrail_datum *contrail = CONTRAIL(contrail_index);
 
-		for (long i = 0; i < 4; i++)
+		for (long i = 0; i < k_contrail_ribbon_limit; i++)
 		{
 			for (long point_index = contrail->point_indices[i]; point_index != NONE; )
 			{
@@ -226,7 +199,7 @@ void contrails_update_locations(void)
 						long leaf_index = bsp3d_find_leaf(g_structure_bsp3d, 0, &point->position);
 
 						point->location.leaf_index = leaf_index;
-						point->location.cluster_index = leaf_index != NONE ? ((s_contrail_structure_bsp *)g_loaded_level_section)->leaves[leaf_index].cluster_index : NONE;
+						point->location.cluster_index = leaf_index != NONE ? g_loaded_level_section->leaves[leaf_index].cluster_index : NONE;
 					}
 					point->location.bsp_index = g_scenario_loaded_structure;
 				}
@@ -249,8 +222,9 @@ long contrail_create_for_attachment(long object_index, short marker_index, long 
 		if (contrail_index != NONE)
 		{
 			s_contrail_datum *contrail = CONTRAIL(contrail_index);
-			long *object = ((s_contrail_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-			s_contrail_object_marker *marker = &((s_contrail_object_definition *)g_tag_instances[*object & 0xffff].bytes)->markers[marker_index];
+			s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
+			s_contrail_object_marker *marker =
+				&((s_contrail_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes)->markers[marker_index];
 
 			contrail->flags = 0;
 			contrail->tag_index = tag_index;
@@ -261,7 +235,7 @@ long contrail_create_for_attachment(long object_index, short marker_index, long 
 			contrail_advance_bitmap_frame(contrail);
 			contrail->u = 0.0f;
 			contrail->v = 0.0f;
-			for (long i = 0; i < 4; i++)
+			for (long i = 0; i < k_contrail_ribbon_limit; i++)
 			{
 				contrail->point_count[i] = 0;
 				contrail->point_indices[i] = NONE;
@@ -313,6 +287,7 @@ void contrails_advance_frame(real dt)
 		contrail->attachment_update_time = 0.0f;
 		if (contrail->object_index != NONE)
 		{
+			// New points while the object's function is on
 			bool active = object_find_named_value(contrail->object_index, contrail->scale_function_name, &contrail->scale);
 
 			if (active != contrail->is_emitting)
@@ -340,7 +315,7 @@ void contrails_advance_frame(real dt)
 			if (definition->frame_rate > 0.0f)
 			{
 				rate = definition->frame_rate;
-				if (definition->scale_flags & 0x20)
+				if (definition->scale_flags & k_contrail_scales_frame_rate_flag)
 					rate = contrail->scale * rate;
 			}
 			else
@@ -361,25 +336,27 @@ void contrails_advance_frame(real dt)
 				remaining -= step;
 			}
 
-			real a = definition->u_scroll_rate;
-			if (definition->scroll_scale_flags & 1)
-				a = contrail->scale * a;
-			contrail->u -= a * elapsed;
+			// The scrolling
+			real u_scroll_rate = definition->u_scroll_rate;
+			if (definition->scroll_scale_flags & k_contrail_scales_u_scroll_flag)
+				u_scroll_rate = contrail->scale * u_scroll_rate;
+			contrail->u -= u_scroll_rate * elapsed;
 
-			real b = definition->v_scroll_rate;
-			if (definition->scroll_scale_flags & 2)
-				b = contrail->scale * b;
-			contrail->v += b * elapsed;
+			real v_scroll_rate = definition->v_scroll_rate;
+			if (definition->scroll_scale_flags & k_contrail_scales_v_scroll_flag)
+				v_scroll_rate = contrail->scale * v_scroll_rate;
+			contrail->v += v_scroll_rate * elapsed;
 		}
 		contrail_age_and_move_points(contrail_index, dt);
 
+		// Without an object and without points it is over.
 		short i;
-		for (i = 0; i < 4; i++)
+		for (i = 0; i < k_contrail_ribbon_limit; i++)
 		{
 			if (contrail->point_indices[i] != NONE)
 				break;
 		}
-		if (i == 4 && contrail->object_index == NONE)
+		if (i == k_contrail_ribbon_limit && contrail->object_index == NONE)
 		{
 			contrail_delete_points(contrail_index);
 			record_pool_release(g_contrails, contrail_index);
@@ -414,14 +391,14 @@ void contrail_advance_bitmap_frame(s_contrail_datum *contrail)
 	contrail->frame_time = 0.0f;
 	if (definition->bitmap_index != NONE)
 	{
-		s_contrail_bitmap *bitmap = (s_contrail_bitmap *)g_tag_instances[definition->bitmap_index & 0xffff].bytes;
+		s_bitmap_tag *bitmap = (s_bitmap_tag *)g_tag_instances[definition->bitmap_index & 0xffff].bytes;
 		short sequence_index;
 		short frame_index;
 
 		contrail->frame_index++;
 		sequence_index = contrail->sequence_index;
 		frame_index = contrail->frame_index;
-		if (sequence_index < 0 || sequence_index >= bitmap->sequence_count || frame_index < 0 || frame_index >= bitmap->sequences[sequence_index].frame_count)
+		if (sequence_index < 0 || sequence_index >= bitmap->sequence_count || frame_index < 0 || frame_index >= bitmap->sequences[sequence_index].bitmap_count)
 		{
 			short first = definition->sequence_first;
 			short last = first + definition->sequence_count;
@@ -446,7 +423,7 @@ short contrail_count_due_points(long contrail_index, real dt)
 	real rate = definition->point_rate;
 	short count = 0;
 
-	if (definition->scale_flags & 1)
+	if (definition->scale_flags & k_contrail_scales_point_rate_flag)
 		rate = contrail->scale * rate;
 
 	real interval = 1.0f / rate;
@@ -485,15 +462,18 @@ void contrail_emit_at_markers(long contrail_index, short count, bool force)
 
 	if (count)
 	{
-		s_object_marker markers[4];
-		long marker_name = ((s_contrail_object_definition *)g_tag_instances[*((s_contrail_object_header *)g_object_headers->data)[contrail->object_index & 0xffff].object & 0xffff].bytes)->markers[contrail->marker_index].marker_name;
-		short marker_count = object_find_markers(contrail->object_index, marker_name, markers, 4, false);
+		s_object_marker markers[k_contrail_ribbon_limit];
+		long marker_name = ((s_contrail_object_definition *)g_tag_instances[
+			OBJECT_DATUM_AT(contrail->object_index)->definition_index & 0xffff].bytes)->markers[contrail->marker_index].marker_name;
+		short marker_count = object_find_markers(contrail->object_index, marker_name, markers, k_contrail_ribbon_limit, false);
 
 		if (marker_count > 0)
 		{
-			real speed = contrail_random_value_scaled(definition->flags, contrail->scale, definition->velocity_lower, definition->velocity_upper, 1);
-			real cone_angle = contrail_scale_if_enabled(definition->flags, 8, contrail->scale, definition->cone_angle);
-			real inherited_velocity = contrail_scale_if_enabled(definition->flags, 0x10, contrail->scale, definition->inherited_velocity);
+			real speed = contrail_random_value_scaled(definition->flags, contrail->scale, definition->velocity_lower, definition->velocity_upper,
+				_contrail_scales_velocity_bit);
+			real cone_angle = contrail_scale_if_enabled(definition->flags, k_contrail_scales_cone_flag, contrail->scale, definition->cone_angle);
+			real inherited_velocity = contrail_scale_if_enabled(definition->flags, k_contrail_scales_inherited_velocity_flag,
+				contrail->scale, definition->inherited_velocity);
 
 			for (short i = 0; i < marker_count; i++)
 			{
@@ -501,6 +481,7 @@ void contrail_emit_at_markers(long contrail_index, short count, bool force)
 				s_contrail_point_datum *previous;
 				short point_count;
 
+				// The newest point of the ribbon, from which the new ones are spread to the marker
 				if (contrail->point_indices[i] != NONE)
 				{
 					previous = CONTRAIL_POINT(contrail->point_indices[i]);
@@ -524,7 +505,8 @@ void contrail_emit_at_markers(long contrail_index, short count, bool force)
 						vector3f direction;
 						vector3f velocity;
 
-						point->flags = 3;
+						// As if it were made at the marker now
+						point->flags = k_contrail_point_is_new_flag | k_contrail_point_changes_state_flag;
 						point->state_index = NONE;
 						point->state_time = 0.0f;
 						point->state_rate = 0.0f;
@@ -536,6 +518,7 @@ void contrail_emit_at_markers(long contrail_index, short count, bool force)
 						point->velocity.i = inherited_velocity * velocity.i + direction.i * speed;
 						point->velocity.j = inherited_velocity * velocity.j + direction.j * speed;
 						point->velocity.k = inherited_velocity * velocity.k + direction.k * speed;
+						// All but the last one lie in between.
 						if (j < point_count)
 						{
 							real t = (real)j / (real)point_count;
@@ -553,6 +536,7 @@ void contrail_emit_at_markers(long contrail_index, short count, bool force)
 							/* The weights are written out again to match the original's code. */
 							point->velocity.k = previous->velocity.k * (1.0f - t) + point->velocity.k * ((real)j / (real)point_count);
 						}
+						// It becomes the head of the ribbon.
 						point->next_index = contrail->point_indices[i];
 						contrail->point_count[i]++;
 						contrail->point_indices[i] = point_index;
@@ -570,34 +554,37 @@ void __stdcall contrail_age_and_move_points(long contrail_index, real dt)
 {
 	s_contrail_datum *contrail = CONTRAIL(contrail_index);
 	s_contrail_definition *definition = CONTRAIL_DEFINITION(contrail->tag_index);
-	long point_list[1024];
+	long point_list[k_contrail_point_limit];
 
-	for (short i = 0; i < 4; i++)
+	for (short i = 0; i < k_contrail_ribbon_limit; i++)
 	{
 		long point_index = contrail->point_indices[i];
 		short count = 0;
 
+		// The state and the motion of each point, from the newest to the oldest
 		while (point_index != NONE)
 		{
 			s_contrail_point_datum *point = CONTRAIL_POINT(point_index);
 
-			if (!(point->flags & 4))
+			// It stays in a state for a while, changes over to the next one, and so on to the last.
+			if (!(point->flags & k_contrail_point_is_over_flag))
 			{
 				point->state_time += point->state_rate * dt;
 				while (point->state_rate == 0.0f || point->state_time > 1.0f)
 				{
-					if (point->flags & 2)
+					if (point->flags & k_contrail_point_changes_state_flag)
 					{
 						s_contrail_point_state *state = &definition->states[point->state_index + 1];
 
 						point->state_index++;
 						point->state_time = 0.0f;
-						real duration = contrail_random_value_scaled(state->flags, point->scale, state->duration_lower, state->duration_upper, 0);
+						real duration = contrail_random_value_scaled(state->flags, point->scale, state->duration_lower, state->duration_upper,
+							_contrail_state_scales_duration_bit);
 
 						point->state_rate = duration;
 						if (duration != 0.0f)
 							point->state_rate = 1.0f / duration;
-						point->flags &= ~2;
+						point->flags &= ~k_contrail_point_changes_state_flag;
 					}
 					else
 					{
@@ -605,27 +592,28 @@ void __stdcall contrail_age_and_move_points(long contrail_index, real dt)
 
 						if (state_index + 1 >= definition->state_count)
 						{
-							point->flags |= 4;
+							point->flags |= k_contrail_point_is_over_flag;
 							break;
 						}
 
 						s_contrail_point_state *state = &definition->states[state_index];
 
 						point->state_time = 0.0f;
-						real duration = contrail_random_value_scaled(state->flags, point->scale, state->transition_lower, state->transition_upper, 2);
+						real duration = contrail_random_value_scaled(state->flags, point->scale, state->transition_lower, state->transition_upper,
+							_contrail_state_scales_transition_bit);
 
 						point->state_rate = duration;
 						if (duration != 0.0f)
 							point->state_rate = 1.0f / duration;
-						point->flags |= 2;
+						point->flags |= k_contrail_point_changes_state_flag;
 					}
 				}
 			}
-			if (point->flags & 1)
+			if (point->flags & k_contrail_point_is_new_flag)
 			{
-				point->flags &= ~1;
+				point->flags &= ~k_contrail_point_is_new_flag;
 			}
-			else if (!(point->flags & 4))
+			else if (!(point->flags & k_contrail_point_is_over_flag))
 			{
 				s_contrail_point_state *state = &definition->states[point->state_index];
 
@@ -635,6 +623,7 @@ void __stdcall contrail_age_and_move_points(long contrail_index, real dt)
 			point_list[count++] = point_index;
 			point_index = point->next_index;
 		}
+		// The points at the end that are no longer needed
 		while (count > 1)
 		{
 			count--;
@@ -643,13 +632,13 @@ void __stdcall contrail_age_and_move_points(long contrail_index, real dt)
 			s_contrail_point_datum *last = CONTRAIL_POINT(last_index);
 			s_contrail_point_datum *previous = CONTRAIL_POINT(point_list[count - 1]);
 
-			if (!(last->flags & 4) || !(previous->flags & 4) || last->next_index != NONE)
+			if (!(last->flags & k_contrail_point_is_over_flag) || !(previous->flags & k_contrail_point_is_over_flag) || last->next_index != NONE)
 				break;
 			previous->next_index = NONE;
 			contrail->point_count[i]--;
 			record_pool_release(g_contrail_points, last_index);
 		}
-		if (contrail->point_count[i] == 1 && (CONTRAIL_POINT(contrail->point_indices[i])->flags & 4))
+		if (contrail->point_count[i] == 1 && (CONTRAIL_POINT(contrail->point_indices[i])->flags & k_contrail_point_is_over_flag))
 		{
 			record_pool_release(g_contrail_points, contrail->point_indices[i]);
 			contrail->point_indices[i] = NONE;
@@ -664,7 +653,7 @@ void contrail_delete_points(long contrail_index)
 	s_contrail_datum *contrail = CONTRAIL(contrail_index);
 	s_record_pool *points = g_contrail_points;
 
-	for (long i = 0; i < 4; i++)
+	for (long i = 0; i < k_contrail_ribbon_limit; i++)
 	{
 		long point_index = contrail->point_indices[i];
 

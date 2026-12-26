@@ -121,8 +121,6 @@ enum
 	_impulse_blend_long = 2,
 	k_animation_no_lookup_flags = 0,
 	k_pose_start_lookup_flags = 3,
-	k_channel_paused = 1,
-	k_channel_ended = 8,
 	k_melee_event = 1
 };
 
@@ -1730,25 +1728,25 @@ PRIVATE __forceinline bool unit_action_pause(long unit_index, s_unit_request *re
 		{
 			s_animation_state *state = unit_action_state_get(unit_index);
 
-			if (unit_action_channel_valid(&state->channels[_unit_channel_transition]) && TEST_FIELD_BIT(state->channels[_unit_channel_transition].is_playing))
-				state->channels[_unit_channel_transition].status_flags |= k_channel_paused;
-			if (unit_action_channel_valid(&state->channels[_unit_channel_base]) && TEST_FIELD_BIT(state->channels[_unit_channel_base].is_playing))
-				state->channels[_unit_channel_base].status_flags |= k_channel_paused;
-			if (unit_action_channel_valid(&state->channels[_unit_channel_movement]) && TEST_FIELD_BIT(state->channels[_unit_channel_movement].is_playing))
-				state->channels[_unit_channel_movement].status_flags |= k_channel_paused;
+			if (unit_action_channel_valid(&state->channels[_animation_channel_transition]) && TEST_FIELD_BIT(state->channels[_animation_channel_transition].is_playing))
+				state->channels[_animation_channel_transition].status_flags |= k_channel_is_paused_flag;
+			if (unit_action_channel_valid(&state->channels[_animation_channel_base]) && TEST_FIELD_BIT(state->channels[_animation_channel_base].is_playing))
+				state->channels[_animation_channel_base].status_flags |= k_channel_is_paused_flag;
+			if (unit_action_channel_valid(&state->channels[_animation_channel_slow_movement]) && TEST_FIELD_BIT(state->channels[_animation_channel_slow_movement].is_playing))
+				state->channels[_animation_channel_slow_movement].status_flags |= k_channel_is_paused_flag;
 		}
 		else
 		{
 			s_animation_state *state = unit_action_state_get(unit_index);
 
-			if (unit_action_channel_valid(&state->channels[_unit_channel_transition]) && TEST_FIELD_BIT(state->channels[_unit_channel_transition].is_playing))
-				state->channels[_unit_channel_transition].status_flags &= ~k_channel_paused;
-			if (!unit_action_channel_valid(&state->channels[_unit_channel_transition]))
+			if (unit_action_channel_valid(&state->channels[_animation_channel_transition]) && TEST_FIELD_BIT(state->channels[_animation_channel_transition].is_playing))
+				state->channels[_animation_channel_transition].status_flags &= ~k_channel_is_paused_flag;
+			if (!unit_action_channel_valid(&state->channels[_animation_channel_transition]))
 			{
-				if (unit_action_channel_valid(&state->channels[_unit_channel_base]) && TEST_FIELD_BIT(state->channels[_unit_channel_base].is_playing))
-					state->channels[_unit_channel_base].status_flags &= ~k_channel_paused;
-				if (unit_action_channel_valid(&state->channels[_unit_channel_movement]) && TEST_FIELD_BIT(state->channels[_unit_channel_movement].is_playing))
-					state->channels[_unit_channel_movement].status_flags &= ~k_channel_paused;
+				if (unit_action_channel_valid(&state->channels[_animation_channel_base]) && TEST_FIELD_BIT(state->channels[_animation_channel_base].is_playing))
+					state->channels[_animation_channel_base].status_flags &= ~k_channel_is_paused_flag;
+				if (unit_action_channel_valid(&state->channels[_animation_channel_slow_movement]) && TEST_FIELD_BIT(state->channels[_animation_channel_slow_movement].is_playing))
+					state->channels[_animation_channel_slow_movement].status_flags &= ~k_channel_is_paused_flag;
 			}
 		}
 	}
@@ -1896,7 +1894,7 @@ bool __stdcall unit_action_melee(long unit_index, s_unit_request *request)
 			{
 				if (TEST_FIELD_BIT((definition->unit.flags >> _unit_melee_grounded_death_bit) & 1))
 					unit_animation_base_change(unit_index, _string_id_current, _string_id_current, _string_id_current,
-						_animation_death_grounded, 0.0f, false, k_animation_try_default_set);
+						_animation_death_grounded, 0.0f, false, k_animation_set_tries_default_set_flag);
 				actions->active[0] |= k_unit_request_melee_flag;
 				result = true;
 			}
@@ -2355,7 +2353,7 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 				long seat_name = seat->label;
 
 				unit_animation_base_change(unit_index, seat_name, _string_id_current, _string_id_current,
-					entry_animation == NONE ? _animation_idle : entry_animation, 0.0f, false, k_animation_try_default_set);
+					entry_animation == NONE ? _animation_idle : entry_animation, 0.0f, false, k_animation_set_tries_default_set_flag);
 			}
 
 			// Keep the body in place at the start of the seat blend.
@@ -2583,7 +2581,7 @@ bool unit_action_start_dismount(long unit_index)
 		else
 		{
 			if (!unit_animation_base_change(unit_index, _string_id_current, _string_id_current, _string_id_current,
-				_animation_exit, 0.0f, false, k_animation_try_default_set))
+				_animation_exit, 0.0f, false, k_animation_set_tries_default_set_flag))
 				goto done;
 			object_hide_or_show(unit_index, false);
 			simulation_event_send_vehicle_exit(unit_index);
@@ -2638,10 +2636,10 @@ void __stdcall unit_action_exit_with_velocity(long unit_index, bool hurried, boo
 	vector3f velocity;
 	transform4x3f matrix_storage;
 
-	c_animation_in_graph animation_id = state->channels[_unit_channel_base].animation_id;
+	c_animation_in_graph animation_id = state->channels[_animation_channel_base].animation_id;
 
-	state->animation_velocity_get(animation_id, state->channels[_unit_channel_base].frame_position * k_animation_frame_seconds,
-		state->channels[_unit_channel_base].rate, (long)render_model, &velocity);
+	state->animation_velocity_get(animation_id, state->channels[_animation_channel_base].frame_position * k_animation_frame_seconds,
+		state->channels[_animation_channel_base].rate, (long)render_model, &velocity);
 
 	// Rotate the velocity into world space while the rider is still attached.
 	transform4x3f *matrix = object_compute_world_transform(unit_index, &matrix_storage);
@@ -2913,7 +2911,7 @@ bool __stdcall unit_action_vehicle_ejection(long unit_index, s_unit_request *req
 			result = true;
 		}
 		else if (unit_animation_base_change(unit_index, _string_id_current, _string_id_current, _string_id_current,
-			_animation_eject, 0.0f, false, k_animation_try_default_set))
+			_animation_eject, 0.0f, false, k_animation_set_tries_default_set_flag))
 		{
 			if (request->vehicle_ejection.request_death)
 				actions->flags |= k_ejection_request_death;
@@ -3366,7 +3364,7 @@ void __stdcall unit_action_restore_after_pose(long unit_index, long state_name, 
 		}
 		biped_restore_default_physics(unit_index);
 		unit_animation_base_change(unit_index, state_name, _string_id_current, _string_id_current,
-			action_name, 0.0f, false, k_animation_try_default_set);
+			action_name, 0.0f, false, k_animation_set_tries_default_set_flag);
 
 		{
 			s_animation_node_orientation *root_pose = (s_animation_node_orientation *)((byte *)unit + unit->root_node_offset);
@@ -4096,8 +4094,8 @@ bool __stdcall unit_action_squad_spawn_update(long unit_index, long request_type
 	bool result = true;
 
 	unit_animation_get_current_names(unit_index, &mode_name, &action_name);
-	if (action_name != _animation_open || (*(byte *)&state->flags & k_unit_animation_frozen) || !TEST_FIELD_BIT(state->channels[_unit_channel_base].is_playing) ||
-		(state->channels[_unit_channel_base].status_flags & k_channel_paused) || (state->channels[_unit_channel_base].status_flags & k_channel_ended))
+	if (action_name != _animation_open || (*(byte *)&state->flags & k_animation_state_is_frozen_flag) || !TEST_FIELD_BIT(state->channels[_animation_channel_base].is_playing) ||
+		(state->channels[_animation_channel_base].status_flags & k_channel_is_paused_flag) || (state->channels[_animation_channel_base].status_flags & k_channel_has_ended_flag))
 	{
 		if (action_name != _animation_squad_spawn && actions->squad_spawn_ticks <= 0)
 		{
@@ -4130,7 +4128,7 @@ bool __stdcall unit_action_start_flinch(long unit_index, s_unit_request *request
 			_animation_flinch, k_long_blend_seconds, false, k_animation_no_lookup_flags))
 	{
 		s_animation_state *state = (s_animation_state *)((byte *)unit + unit->animation_state_offset);
-		real event_time = state->channels[_unit_channel_base].get_event_time();
+		real event_time = state->channels[_animation_channel_base].get_event_time();
 
 		if (event_time >= 0.0f)
 		{
@@ -4138,7 +4136,7 @@ bool __stdcall unit_action_start_flinch(long unit_index, s_unit_request *request
 		}
 		else
 		{
-			real fallback_time = state->channels[_unit_channel_base].get_duration() * k_flinch_fallback_fraction;
+			real fallback_time = state->channels[_animation_channel_base].get_duration() * k_flinch_fallback_fraction;
 			actions->flinch_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second * fallback_time);
 		}
 	}
@@ -4540,7 +4538,7 @@ bool __stdcall unit_action_align_to_root(long unit_index, long state_name, long 
 	object_set_position_and_axes(unit_index, &position, &forward, g_real_math_up3d, NULL, false);
 	if (state_name != NONE && action_name != NONE)
 		unit_animation_base_change(unit_index, state_name, _string_id_current, _string_id_current,
-			action_name, 0.0f, false, k_animation_try_default_set);
+			action_name, 0.0f, false, k_animation_set_tries_default_set_flag);
 
 	s_animation_node_orientation *root_pose = (s_animation_node_orientation *)((byte *)unit + unit->root_node_offset);
 

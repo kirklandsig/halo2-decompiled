@@ -5,16 +5,11 @@
 #include "globals.h"
 #include "local_cameras.h"
 
-enum
-{
-	k_local_player_count = 4
-};
-
 static inline long local_player_first_index(void)
 {
 	long result = NONE;
 
-	for (long i = 0; i < k_local_player_count; i++)
+	for (long i = 0; i < k_local_player_limit; i++)
 	{
 		if (g_local_player_assignments->entries[i] != NONE)
 		{

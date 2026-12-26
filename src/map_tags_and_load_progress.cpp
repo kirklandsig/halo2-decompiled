@@ -33,17 +33,6 @@ struct s_cache_tag_group
 	long parent_group_tags[2];
 };
 
-struct s_structure_bsp_reference
-{
-	dword offset;
-	long size;
-	s_structure_bsp_header *address;
-	byte unknown0c[8];
-	long bsp_tag_index;
-	byte unknown18[4];
-	long lightmap_tag_index;
-};
-
 struct s_tag_iterator
 {
 	long unknown00;
@@ -90,7 +79,6 @@ extern long g_loaded_scenario_datum;
 
 enum
 {
-	k_cache_file_sector_size = 0x200,
 	k_physical_page_size = 0x1000
 };
 

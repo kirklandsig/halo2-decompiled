@@ -25,7 +25,6 @@ enum
 	_http_upload_kind_none = 0,
 	_http_upload_kind_memory = 1,
 	_http_upload_kind_file = 2,
-	_transport_error_would_block = -2,
 	_http_connection_idle = 0,
 	_http_connection_connecting,
 	_http_connection_sending,
@@ -401,7 +400,7 @@ bool s_http_connection::receive(bool *complete)
 		else if (response_length < k_http_response_max_length)
 			result = true;
 	}
-	else if (received == _transport_error_would_block)
+	else if (received == _transport_result_would_block)
 		result = true;
 	return result;
 }
@@ -429,7 +428,7 @@ bool s_http_connection::send()
 			sent = transport_endpoint_send(endpoint, buffer, (short)written);
 		if (sent < 0)
 		{
-			if (sent != _transport_error_would_block)
+			if (sent != _transport_result_would_block)
 				goto return_exit;
 			break;
 		}

@@ -3,16 +3,15 @@
    and its position gives the weight with which the nodes of two poses are mixed. */
 
 #include "base_definitions.h"
-#include "slot_handler.h"
 #include "globals.h"
 #include "real_math_types.h"
 #include "animation_blend_counter.h"
+#include "animation_state.h"
 #include "x87_round.h"
 #include "unit_animation_layers.h"
 
-/* Each tick moves progress_ticks by one toward duration_ticks or zero. Bit 0 of blend_flags selects the upward direction and
-   bit 1 marks completion. A zero count disables blending. The curve_type field determines how
-   animation_blend_get_weight converts the counter position to a weight. */
+/* The same counter as s_animation_blend_counter (animation_state.h) with signed fields. Each tick moves
+   progress_ticks by one toward duration_ticks or zero. A duration of zero disables blending. */
 struct s_blend_counter
 {
 	char progress_ticks;
@@ -21,96 +20,99 @@ struct s_blend_counter
 	byte blend_flags;
 };
 
+enum { k_blend_tick_limit = 0x7f };
+
 /* Written this way to match the original's code. */
 #pragma optimize("p", on)
 PRIVATE __forceinline real animation_blend_tick_fraction(real value, real count)
 {
- return value / count;
+	return value / count;
 }
 #pragma optimize("", on)
 
-// Starts a blend of x seconds, upward if flag is set. The count is one less than the duration in ticks,
-// capped at 126. One tick or less disables blending. An unchanged direction and count preserve progress.
+// Starts a blend of duration seconds, upward if counts_up is set. The count is one less than the duration in ticks,
+// which is limited. One tick or less disables blending. An unchanged direction and count preserve progress.
 // Otherwise an existing blend scales its old fraction by the new count minus one and truncates it.
 // @retail 0x1d9240
-void animation_blend_counter_set(s_blend_counter *p, char flag, real x)
+void animation_blend_counter_set(s_blend_counter *counter, char counts_up, real duration)
 {
-	long value;
-	long n;
-	long q;
+	long progress_after;
+	long tick_count;
+	long whole_ticks;
 
-	x = g_game_time_globals->ticks_per_second * x;
-	q = real_to_long(x);
-	n = q;
+	duration = g_game_time_globals->ticks_per_second * duration;
+	whole_ticks = real_to_long(duration);
+	tick_count = whole_ticks;
 
-	if (n < 1)
-		n = 1;
-	else if (n > 0x7f)
-		n = 0x7f;
-	n--;
+	if (tick_count < 1)
+		tick_count = 1;
+	else if (tick_count > k_blend_tick_limit)
+		tick_count = k_blend_tick_limit;
+	tick_count--;
 
-	if (n > 0)
+	if (tick_count > 0)
 	{
-		if (p->duration_ticks)
+		if (counter->duration_ticks)
 		{
 			long forward;
 
-			if (p->blend_flags & 1)
+			if (counter->blend_flags & k_animation_blend_counts_up_flag)
 				forward = 1;
 			else
 				forward = 0;
-			if (flag == (char)forward && n == p->duration_ticks)
+			if (counts_up == (char)forward && tick_count == counter->duration_ticks)
 				return;
 		}
 
-		if (p->duration_ticks)
+		if (counter->duration_ticks)
 		{
-			real denominator = (real)p->duration_ticks;
+			real denominator = (real)counter->duration_ticks;
 
 			if (!(denominator > 1.0f))
 				denominator = 1.0f;
-			x = animation_blend_tick_fraction((real)p->progress_ticks, denominator) * (real)(n - 1);
-			value = real_truncate(x);
+			// The parameter takes the new progress, to match the original's code.
+			duration = animation_blend_tick_fraction((real)counter->progress_ticks, denominator) * (real)(tick_count - 1);
+			progress_after = real_truncate(duration);
 		}
 		else
-			value = flag ? 1 : n - 1;
+			progress_after = counts_up ? 1 : tick_count - 1;
 
-		p->duration_ticks = (char)n;
-		p->progress_ticks = (char)value;
-		p->blend_flags = flag != 0;
+		counter->duration_ticks = (char)tick_count;
+		counter->progress_ticks = (char)progress_after;
+		counter->blend_flags = counts_up != 0; /* k_animation_blend_counts_up_flag */
 	}
 	else
 	{
-		p->duration_ticks = 0;
-		p->progress_ticks = 0;
-		p->blend_flags = 0;
+		counter->duration_ticks = 0;
+		counter->progress_ticks = 0;
+		counter->blend_flags = 0;
 	}
 }
 
 /* Moves the counter one tick toward its end; false if there is no blend or it has finished before. */
 // @retail 0x1d9320
-bool animation_blend_counter_advance(s_blend_counter *p)
+bool animation_blend_counter_advance(s_blend_counter *counter)
 {
 	bool result = false;
 
-	if (p->duration_ticks && !(p->blend_flags & 2))
+	if (counter->duration_ticks && !(counter->blend_flags & k_animation_blend_has_finished_flag))
 	{
-		if (p->blend_flags & 1)
+		if (counter->blend_flags & k_animation_blend_counts_up_flag)
 		{
-			p->progress_ticks++;
-			if (p->progress_ticks >= p->duration_ticks)
+			counter->progress_ticks++;
+			if (counter->progress_ticks >= counter->duration_ticks)
 			{
-				p->blend_flags |= 2;
-				p->progress_ticks = p->duration_ticks;
+				counter->blend_flags |= k_animation_blend_has_finished_flag;
+				counter->progress_ticks = counter->duration_ticks;
 			}
 		}
 		else
 		{
-			p->progress_ticks--;
-			if (p->progress_ticks <= 0)
+			counter->progress_ticks--;
+			if (counter->progress_ticks <= 0)
 			{
-				p->blend_flags |= 2;
-				p->progress_ticks = 0;
+				counter->blend_flags |= k_animation_blend_has_finished_flag;
+				counter->progress_ticks = 0;
 			}
 		}
 		result = true;
@@ -118,21 +120,22 @@ bool animation_blend_counter_advance(s_blend_counter *p)
 	return result;
 }
 
+// Returns how long the blend still runs, or 0 without one.
 // @retail 0x1d9430
-real animation_blend_seconds_remaining(s_blend_counter const *p)
+real animation_blend_seconds_remaining(s_blend_counter const *counter)
 {
 	long remaining_ticks = 0;
 	real result = 0.0f;
 
-	if (p->duration_ticks)
+	if (counter->duration_ticks)
 	{
-		if (p->blend_flags & 1)
+		if (counter->blend_flags & k_animation_blend_counts_up_flag)
 		{
-			remaining_ticks = p->duration_ticks - p->progress_ticks;
+			remaining_ticks = counter->duration_ticks - counter->progress_ticks;
 		}
 		else
 		{
-			remaining_ticks = p->progress_ticks;
+			remaining_ticks = counter->progress_ticks;
 		}
 		result = (real)remaining_ticks * g_game_time_globals->seconds_per_tick;
 	}
@@ -154,34 +157,33 @@ inline real animation_blend_quintic_curve(real t)
 	return PIN(result, 0.0f, 1.0f);
 }
 
-/* The weight of the blend: value / count shaped by curve_type and clamped to [0, 1]. The types 1 and 2 ease
-   in and out (cubic and quintic), 3 and 4 only out (quadratic and cubic); any other is linear. */
+/* The weight of the blend: value / count shaped by curve_type (e_animation_blend_curve) and clamped to [0, 1]. */
 // @retail 0x1d9370
-real animation_blend_get_weight(s_blend_counter const *p)
+real animation_blend_get_weight(s_blend_counter const *counter)
 {
 	real result = 0.0f;
-	if (p->duration_ticks)
+	if (counter->duration_ticks)
 	{
-		real count = (real)p->duration_ticks;
+		real count = (real)counter->duration_ticks;
 
 		if (!(count > 1.0f))
 		{
 			count = 1.0f;
 		}
-		result = (real)p->progress_ticks / count;
-		switch (p->curve_type)
+		result = (real)counter->progress_ticks / count;
+		switch (counter->curve_type)
 		{
-		case 1:
+		case _animation_blend_smoothstep:
 			result = smoothstep(result);
 			break;
-		case 2:
+		case _animation_blend_quintic:
 			result = animation_blend_quintic_curve(result);
 			break;
-		case 3:
+		case _animation_blend_quadratic_out:
 			result -= 1.0f;
 			result = 1.0f - result * result;
 			break;
-		case 4:
+		case _animation_blend_cubic_out:
 		{
 			result = 1.0f - (1.0f - result) * (1.0f - result) * (1.0f - result);
 			break;
@@ -205,11 +207,11 @@ struct s_blend_orientation
 /* Blends the nodes in the mask, or all of them without one, from previous_orientations toward orientations by the counter's
    weight. The result replaces orientations, with its quaternions normalized again. */
 // @retail 0x1d9470
-void animation_blend_node_orientations(s_blend_counter const *p, long count, dword const *mask, s_blend_orientation const *previous_orientations, s_blend_orientation *orientations)
+void animation_blend_node_orientations(s_blend_counter const *counter, long count, dword const *mask, s_blend_orientation const *previous_orientations, s_blend_orientation *orientations)
 {
-	if (p->duration_ticks)
+	if (counter->duration_ticks)
 	{
-		real t = animation_blend_get_weight(p);
+		real t = animation_blend_get_weight(counter);
 		short i;
 
 		for (i = 0; i < count; previous_orientations++, orientations++, i++)

@@ -478,8 +478,8 @@ void objects_system_create()
 	memset(&g_object_masks_storage, 0, sizeof(g_object_masks_storage));
 	g_object_globals = state;
 	g_object_indices_by_name = (long *)game_state_reserve_block(NULL, NULL, k_scenario_object_name_count * (long)sizeof(long));
-	cluster_partition_initialize(&g_partition_colliding_storage, "collideable object", (long)sizeof(s_object_partition_record_ab));
-	cluster_partition_initialize(&g_partition_noncolliding_storage, "noncollideable object", (long)sizeof(s_object_partition_record_ab));
+	cluster_partition_initialize(&g_partition_colliding_storage, "collideable object", (long)sizeof(s_object_cluster_record));
+	cluster_partition_initialize(&g_partition_noncolliding_storage, "noncollideable object", (long)sizeof(s_object_cluster_record));
 }
 
 s_partition_noncolliding_storage g_partition_noncolliding_storage;

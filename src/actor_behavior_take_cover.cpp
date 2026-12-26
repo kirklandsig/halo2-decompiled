@@ -63,7 +63,6 @@ enum
 	k_cover_object_capacity = 20,
 	k_marker_word_shift = 5,
 	k_marker_bit_mask = 31,
-	k_search_collidable_objects = 1,
 	k_object_has_cover_flag = 4,
 	_dynamic_firing_points_cover = 1
 };
@@ -870,7 +869,7 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 		point3f unit_position;
 		object_get_world_position(actor->unit_index, &unit_position);
 		long object_indices[k_cover_object_capacity];
-		short object_count = objects_search_by_radius(k_search_collidable_objects,
+		short object_count = objects_search_by_radius(k_search_collidable_objects_flag,
 			k_object_units_scenery_machines_crates_mask, unit_location, &unit_position, k_cover_search_radius,
 			object_indices, k_cover_object_capacity);
 		if (object_count > 0)

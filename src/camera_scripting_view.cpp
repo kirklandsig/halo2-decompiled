@@ -70,12 +70,6 @@ struct s_field_of_view_transition
 	real target;
 };
 
-struct s_cutscene_active_view
-{
-	byte unknown0[5];
-	bool active;
-};
-
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
 static inline bool real_is_finite(real value)
@@ -88,7 +82,7 @@ static inline bool real_is_finite(real value)
 __forceinline real field_of_view_current(s_field_of_view_transition *state)
 {
 	real current = g_camera_default_fov;
-	if (g_cutscene_globals && ((s_cutscene_active_view *)g_cutscene_globals)->active && state->target != 0.0f)
+	if (g_cutscene_globals && g_cutscene_globals->is_playing && state->target != 0.0f)
 	{
 		if (state->time >= state->duration)
 		{

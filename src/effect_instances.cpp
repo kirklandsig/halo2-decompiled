@@ -68,6 +68,26 @@
 #include "render_device.h"
 #include "curve_tables.h"
 
+#include "object_tag_definitions.h"
+#include "player_datum.h"
+#include "structure_geometry.h"
+#include "lens_flares.h"
+#include "light_beams.h"
+#include "screen_widgets.h"
+#include "object_lifecycle.h"
+#include "object_attachment.h"
+
+enum
+{
+	k_effect_step_limit = 8,  /* delays and durations that an effect goes through in one update */
+	k_effect_flare_limit = 64,  /* lens flares of one effect */
+	k_seconds_per_minute = 60,
+	k_location_flags_per_word = 16,
+};
+
+/* The light that effect_choose_colors starts from, a dark gray */
+#define k_effect_default_light 0xff404040
+
 s_record_pool *g_particle_location_pool;
 s_record_pool *g_particle_emitter_pool;
 s_record_pool *g_particle_pool;
@@ -83,7 +103,6 @@ s_effect_source *g_effect_current_source;
 /* lets effects on bipeds that are long dead use their other set of parts; scripts can set it */
 bool g_effect_dead_biped_parts_enabled;
 
-/* the parts of an object and its header that the effects read; bit 0 of the header's flags: active */
 struct s_effect_object_header
 {
 	short identifier;
@@ -93,38 +112,32 @@ struct s_effect_object_header
 	byte *object;
 };
 
-struct s_effect_attachment
-{
-	byte type;
-	byte unknown01[3];
-	long index;
-};
-
+/* s_object_common_datum, and further on a biped, with the flags that the effects read as fields */
 struct s_effect_object
 {
-	long tag_index;
+	long definition_index;
 	dword : 8;
 	dword is_in_clusters : 1;
 	dword : 23;
 	byte unknown08[0x28 - 8];
 	s_location location;
-	point3f bounding_center;
+	point3f bounds_center;
 	real bounds_radius;
 	byte unknown40[0x64 - 0x40];
 	point3f position;
 	byte unknown70[0x88 - 0x70];
-	vector3f velocity;
+	vector3f linear_velocity;
 	byte unknown94[0xc2 - 0x94];
-	/* set to the owner of an effect whose acceleration pushes the object: team, player and object */
-	short owner_unknown8;
-	long owner_unknown0;
-	long owner_unknown4;
+	/* set to the owner of an effect whose acceleration pushes the object */
+	short owner_team;
+	long credited_player_index;
+	long owner_object_index;
 	byte unknowncc[0x10a - 0xcc];
 	word unknown10a_0 : 2;
 	word body_depleted : 1;
 	word : 13;
 	byte unknown10c[0x116 - 0x10c];
-	short nodes_offset;
+	short node_matrices_offset;
 	byte unknown118[4];
 	short attachments_size;
 	short attachments_offset;
@@ -132,26 +145,6 @@ struct s_effect_object
 	long player_index;
 	byte unknown140[0x2e0 - 0x140];
 	long death_time;
-};
-
-struct s_effect_object_definition
-{
-	byte unknown00[2];
-	word flag0 : 1;
-	word flag1 : 1;
-	word flag2 : 1;
-	word flag3 : 1;
-	word flag4 : 1;
-	word flag5 : 1;
-	word flag6 : 1;
-	word flag7 : 1;
-	word flag8 : 1;
-	word flag9 : 1;
-	word flag10 : 1;
-	word flag11 : 1;
-	word flag12 : 1;
-	word suppresses_object_parts : 1;
-	word : 2;
 };
 
 /* a marker of an object, as object_find_markers gives it: relative to its node and in the world */
@@ -167,41 +160,6 @@ struct s_effect_object_marker
 /* a marker of a first person weapon has the same layout as s_effect_object_marker */
 struct s_first_person_marker;
 
-/* The zones of the structure. The low 7 bits of a cluster's zone byte select its zone, 0xff is none. With the
-   top bit set only the part of the cluster below the zone's plane belongs to the zone. */
-struct s_effect_zone_cluster
-{
-	byte unknown00[0x70];
-	byte zone;
-	byte unknown71[0xb0 - 0x71];
-};
-
-struct s_effect_zone
-{
-	byte unknown00[2];
-	short index;
-	plane3f plane;
-	byte unknown14[4];
-};
-
-struct s_effect_zone_bsp
-{
-	byte unknown00[0x68];
-	s_effect_zone *zones;
-	byte unknown6c[0xa0 - 0x6c];
-	s_effect_zone_cluster *clusters;
-};
-
-/* A surface lighting query supplies a normal and receives two colors. */
-struct s_effect_color_query
-{
-	real normal_x;
-	real normal_y;
-	real normal_z;
-	dword color_a;
-	dword color_b;
-};
-
 __declspec(noinline) bool location_is_locally_visible(s_location const *location);
 __declspec(noinline) bool location_is_visible_to_players(s_location const *location);
 __declspec(noinline) bool game_engine_is_large_match(void);
@@ -211,14 +169,14 @@ void effect_apply_accelerations(s_effect_datum *effect);
 void __stdcall effect_create_event_parts(s_effect_datum *effect);
 
 #define OBJECT_GET(index) ((s_effect_object *)((s_effect_object_header *)g_object_headers->data)[(index) & 0xffff].object)
-/* a location's node index without its top bit, which marks a node of a first person weapon; NONE stays */
-#define EFFECT_NODE_INDEX(node_index) ((node_index) == NONE ? NONE : (node_index) & 0x7fff)
+/* a location's node index without the flag for a node of a first person weapon; NONE stays */
+#define EFFECT_NODE_INDEX(node_index) ((node_index) == NONE ? NONE : (node_index) & k_effect_node_index_mask)
 
 static inline transform4x3f *effect_object_node_matrix(long object_index, short node_index)
 {
 	s_effect_object *object = OBJECT_GET(object_index);
 
-	return (transform4x3f *)((byte *)object + object->nodes_offset) + node_index;
+	return (transform4x3f *)((byte *)object + object->node_matrices_offset) + node_index;
 }
 
 /* a looping sound (g_object_looping_sounds, 0x18 bytes) */
@@ -231,18 +189,6 @@ struct s_effect_looping_sound
 	word : 14;
 	byte unknown06[0x18 - 6];
 };
-
-/* a player (g_player_records, 0x21c bytes) */
-struct s_effect_player
-{
-	byte unknown00[0x28];
-	short user_index;
-	byte unknown2a[2];
-	long unit_index;
-	byte unknown30[0x21c - 0x30];
-};
-
-struct s_effect_looping_sound;
 
 /* the effect of an index, or null if the effect is gone; the high 16 bits must equal its salt */
 static inline s_effect_datum *effect_try_and_get(long effect_index)
@@ -265,18 +211,6 @@ static inline s_effect_datum *effect_try_and_get(long effect_index)
 	return result;
 }
 
-struct s_effect_structure_leaf
-{
-	short cluster_index;
-	byte unknown02[6];
-};
-
-struct s_effect_structure_bsp
-{
-	byte unknown00[0x30];
-	s_effect_structure_leaf *leaves;
-};
-
 /* the leaf and cluster of the structure bsp a point is in */
 static inline void effect_location_from_point(s_location *location, point3f *point)
 {
@@ -290,7 +224,7 @@ static inline void effect_location_from_point(s_location *location, point3f *poi
 		long leaf_index = bsp3d_find_leaf(g_structure_bsp3d, 0, point);
 
 		location->leaf_index = leaf_index;
-		long cluster_index = leaf_index != NONE ? ((s_effect_structure_bsp *)g_loaded_level_section)->leaves[leaf_index].cluster_index : NONE;
+		long cluster_index = leaf_index != NONE ? g_loaded_level_section->leaves[leaf_index].cluster_index : NONE;
 		location->cluster_index = (short)cluster_index;
 	}
 	location->bsp_index = g_scenario_loaded_structure;
@@ -327,8 +261,8 @@ static inline void effect_parameters_initialize_inline(s_effect_parameters *para
 	parameters->scale_b = 1.0f;
 	parameters->tint_color_index = 0;
 	parameters->marker_name = 0;
-	parameters->color_a = 0xff808080;
-	parameters->color_b = 0xff808080;
+	parameters->color_a = k_default_effect_color;
+	parameters->color_b = k_default_effect_color;
 	parameters->source = 0;
 }
 
@@ -341,7 +275,7 @@ long effect_add_location(s_effect_object_marker const *marker, s_effect_datum *e
 transform4x3f *effect_location_get_matrix(s_effect_location_datum *location, s_effect_datum *effect, transform4x3f *matrix, bool keeps_view_coordinates);
 void effect_emit_particle_system(real elapsed_seconds, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real step_seconds, bool uses_local_coordinates);
 bool effect_can_create_in_environment(short placement, point3f const *point, s_location const *location);
-__declspec(noinline) bool effect_particle_system_is_allowed(s_effect_datum *effect, short const *values, long mode);
+__declspec(noinline) bool effect_particle_system_is_allowed(s_effect_datum *effect, short const *values, long in_first_person);
 void effect_node_matrix_for_drawing(bool keeps_view_coordinates, short node_index, s_effect_datum *effect, transform4x3f *matrix);
 __declspec(noinline) bool effect_object_is_shown(long object_index, long other_object_index);
 void effect_emit_event_particles(long effect_index, real elapsed_seconds, real step_seconds);
@@ -352,7 +286,7 @@ bool effect_hide_or_end_unseen(long effect_index);
 bool effect_delete_if_finished(long effect_index);
 bool biped_is_long_dead(long object_index);
 void effect_fill_location_indices(long *values, long value);
-void effect_create_locations(long effect_index, long object_index, long unknown58, s_effect_marker *markers, long marker_count, long unknown18);
+void effect_create_locations(long effect_index, long object_index, long user_index, s_effect_marker *markers, long marker_count, long node_index);
 bool effect_update_location(s_effect_datum *effect);
 void effect_choose_colors(s_effect_datum *effect, long object_index, s_effect_parameters *parameters, bool search);
 void effect_start(long effect_index);
@@ -368,13 +302,6 @@ void effect_start_event(long effect_index, short event_index);
 void effect_switch_particle_systems(s_effect_datum *effect);
 __declspec(noinline) s_effect_location_datum *__stdcall effect_location_next(s_effect_datum *effect, long *location_index, short mode);
 void effect_markers_set_vertical(point3f const *point, s_effect_marker *markers);
-
-/* the object tags (only the field the effects read) */
-struct s_effect_object_tag
-{
-	byte unknown00[0x14];
-	real acceleration_scale;
-};
 
 /* the damage event that a 'jpt!' part fills in (damage_event_initialize in damage.cpp) */
 struct s_effect_damage_data
@@ -395,22 +322,12 @@ struct s_effect_damage_data
 	byte unknown7e[0xc4 - 0x7e];
 };
 
-/* the placement that an 'obje' part fills in (object_placement_set_defaults) */
 /* The first unrecognized part type sets this flag. Later encounters leave it set. */
 bool g_effect_unknown_part_type_seen;
 
 void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effect_index);
 void __stdcall effect_submit_beams(s_effect_datum *effect);
 long __stdcall effect_move_particle_system(long particle_system_index, long effect_index);
-
-/* turns a vector by the axes of a matrix, without its scale and position; not used */
-static inline vector3f *effect_matrix_transform_normal(transform4x3f const *matrix, vector3f const *vector, vector3f *out)
-{
-	out->i = matrix->up.i * vector->k + matrix->left.i * vector->j + matrix->forward.i * vector->i;
-	out->j = matrix->up.j * vector->k + matrix->left.j * vector->j + matrix->forward.j * vector->i;
-	out->k = matrix->up.k * vector->k + matrix->left.k * vector->j + matrix->forward.k * vector->i;
-	return out;
-}
 
 /* turns a direction by the axes of a matrix; out may be the same vector */
 static inline vector3f *effect_direction_to_world(transform4x3f const *matrix, vector3f const *vector, vector3f *out)
@@ -525,26 +442,17 @@ void effects_delete_all(void)
 	particle_pools_reset();
 }
 
-struct s_effect_owner_object_header
-{
-	short identifier;
-	byte flags;
-	byte type;
-	byte unknown04[4];
-	s_object *object;
-};
-
 /* This copy of object_try_get stays out of line to match the original's code. */
 PRIVATE __declspec(noinline) s_object *effect_try_get_object(long object_index, dword type_mask)
 {
-	s_effect_owner_object_header *header = 0;
+	s_effect_object_header *header = 0;
 
 	if (object_index != NONE)
 	{
 		long index = object_index & 0xffff;
 		if (index < g_object_headers->high_water_index)
 		{
-			s_effect_owner_object_header *h = (s_effect_owner_object_header *)(g_object_headers->data + g_object_headers->size * index);
+			s_effect_object_header *h = (s_effect_object_header *)(g_object_headers->data + g_object_headers->size * index);
 			if (h->identifier && h->identifier == (object_index >> 16))
 				header = h;
 		}
@@ -552,7 +460,7 @@ PRIVATE __declspec(noinline) s_object *effect_try_get_object(long object_index, 
 
 	s_object *result = 0;
 	if (header && (type_mask & (1 << header->type)))
-		result = header->object;
+		result = (s_object *)header->object;
 	return result;
 }
 
@@ -629,43 +537,57 @@ void effect_markers_set_vertical(point3f const *point, s_effect_marker *markers)
 {
 	markers[0].forward = *g_real_math_down3d;
 	markers[0].position = *point;
-	markers[0].name = 0x70000c0;
+	markers[0].name = _marker_effect_down;
 	markers[1].forward = *g_real_math_up3d;
 	markers[1].position = *point;
-	markers[1].name = 0x20000ca;
+	markers[1].name = _marker_effect_up;
 }
 
-// Fills in six markers at a hit: along the normal, the direction, its reverse, its reflection, down and up.
+/* The markers of effect_markers_from_impact: k_impact_marker_count of them, in this order */
+enum
+{
+	_impact_marker_normal = 0,
+	_impact_marker_direction,
+	_impact_marker_reverse,
+	_impact_marker_reflection,
+	_impact_marker_down,
+	_impact_marker_up,
+};
+
+/* those of effect_markers_set_vertical */
+enum { k_vertical_marker_count = 2 };
+
+// Fills in the markers of an effect at a hit.
 // @retail 0x1763a0
 void effect_markers_from_impact(point3f const *point, vector3f const *direction, s_effect_marker *markers, vector3f const *normal)
 {
-	markers[0].position = *point;
-	markers[0].name = 0x60000b8;
-	markers[1].position = *point;
-	markers[1].name = 0x700054c;
-	markers[2].position = *point;
-	markers[2].name = 0x8000550;
-	markers[3].position = *point;
-	markers[3].name = 0xa0000bf;
-	markers[4].position = *point;
-	markers[4].name = 0x70000c0;
-	markers[5].position = *point;
-	markers[5].name = 0x20000ca;
+	markers[_impact_marker_normal].position = *point;
+	markers[_impact_marker_normal].name = _marker_effect_normal;
+	markers[_impact_marker_direction].position = *point;
+	markers[_impact_marker_direction].name = _marker_effect_direction;
+	markers[_impact_marker_reverse].position = *point;
+	markers[_impact_marker_reverse].name = _marker_effect_reverse;
+	markers[_impact_marker_reflection].position = *point;
+	markers[_impact_marker_reflection].name = _marker_effect_reflection;
+	markers[_impact_marker_down].position = *point;
+	markers[_impact_marker_down].name = _marker_effect_down;
+	markers[_impact_marker_up].position = *point;
+	markers[_impact_marker_up].name = _marker_effect_up;
 
-	vector3f *surface = &markers[0].forward;
-	vector3f *incident = &markers[1].forward;
+	vector3f *surface = &markers[_impact_marker_normal].forward;
+	vector3f *incident = &markers[_impact_marker_direction].forward;
 
 	*surface = *normal;
 	*incident = *direction;
-	markers[2].forward.i = direction->i * -1.0f;
-	markers[2].forward.j = direction->j * -1.0f;
-	markers[2].forward.k = direction->k * -1.0f;
+	markers[_impact_marker_reverse].forward.i = direction->i * -1.0f;
+	markers[_impact_marker_reverse].forward.j = direction->j * -1.0f;
+	markers[_impact_marker_reverse].forward.k = direction->k * -1.0f;
 
-	/* marker 3 bounces the incoming direction off the surface; only then marker 1 gets unit length */
-	vector3f const *incoming = &markers[1].forward;
-	vector3f *unit_direction = &markers[1].forward;
-	vector3f *bounce = &markers[3].forward;
-	vector3f const *surface_normal = &markers[0].forward;
+	/* The reflection is that of the direction as it was given. Only then the direction gets unit length. */
+	vector3f const *incoming = &markers[_impact_marker_direction].forward;
+	vector3f *unit_direction = &markers[_impact_marker_direction].forward;
+	vector3f *bounce = &markers[_impact_marker_reflection].forward;
+	vector3f const *surface_normal = &markers[_impact_marker_normal].forward;
 	real twice = (incoming->i * surface_normal->i +
 		(incoming->j * surface_normal->j + incoming->k * surface_normal->k)) * 2.0f;
 
@@ -674,12 +596,12 @@ void effect_markers_from_impact(point3f const *point, vector3f const *direction,
 	bounce->k = incoming->k - surface_normal->k * twice;
 
 	normalize3d(unit_direction);
-	markers[0].forward = *normal;
-	markers[4].forward = *g_real_math_down3d;
-	markers[5].forward = *g_real_math_up3d;
+	markers[_impact_marker_normal].forward = *normal;
+	markers[_impact_marker_down].forward = *g_real_math_down3d;
+	markers[_impact_marker_up].forward = *g_real_math_up3d;
 }
 
-// Resets the data for a new effect, then sets its tag and markers. Mode 1 sets forces_creation.
+// Resets the data for a new effect, then sets its tag and markers. A mode of 1 sets forces_creation.
 // @retail 0x176a50
 void effect_parameters_set_markers(s_effect_parameters *parameters, long tag_index, long marker_count, s_effect_marker *markers, long mode)
 {
@@ -689,16 +611,17 @@ void effect_parameters_set_markers(s_effect_parameters *parameters, long tag_ind
 	parameters->marker_count = marker_count;
 	parameters->markers = markers;
 	if (mode == 1)
-		parameters->flags = 4;
+		parameters->flags = k_force_effect_creation;
 }
 
 // Stops an effect. One driven by object functions stays and starts again when they are active again, or, with
-// flag set, ends at that point. Any other effect ends now. The pointer to flag matches the original's code.
+// finishes_on_resume set, ends at that point. Any other effect ends now. The pointer to that parameter matches the
+// original's code.
 // @retail 0x177260
-void effect_pause_or_finish(long effect_index, bool flag)
+void effect_pause_or_finish(long effect_index, bool finishes_on_resume)
 {
-	bool const *flag_reference = &flag;
-	flag = *flag_reference;
+	bool const *finishes_reference = &finishes_on_resume;
+	finishes_on_resume = *finishes_reference;
 	s_effect_datum *effect = effect_try_and_get(effect_index);
 
 	if (effect)
@@ -709,11 +632,11 @@ void effect_pause_or_finish(long effect_index, bool flag)
 		{
 			word *flags = &effect->flags;
 
-			if (flag)
-				*flags |= 0x10;
+			if (finishes_on_resume)
+				*flags |= k_effect_finishes_on_resume_flag;
 			else
-				*flags &= ~0x10;
-			*flags |= 4;
+				*flags &= ~k_effect_finishes_on_resume_flag;
+			*flags |= k_effect_is_stopped_flag;
 		}
 		else
 		{
@@ -758,7 +681,7 @@ void effect_start(long effect_index)
 	{
 		long location_index = effect->location_indices[definition->looping_sound_location];
 
-		if (effect_location_next(effect, &location_index, 3))
+		if (effect_location_next(effect, &location_index, _effect_location_any))
 			effect->looping_sound_index = looping_sound_attach_to_effect(definition->looping_sound_tag_index, effect_index);
 	}
 }
@@ -838,13 +761,12 @@ void effect_detach_from_object(long effect_index)
 
 		if (object)
 		{
-			long count = (long)((dword)(long)object->attachments_size / sizeof(s_effect_attachment));
-			s_effect_attachment *attachments = (s_effect_attachment *)((byte *)object + object->attachments_offset);
+			long count = (long)((dword)(long)object->attachments_size / sizeof(s_object_attachment_slot));
+			s_object_attachment_slot *attachments = (s_object_attachment_slot *)((byte *)object + object->attachments_offset);
 
 			for (long i = 0; i < count; i++)
 			{
-				/* attachments of type 2 are effects */
-			if (attachments[i].index == effect_index && attachments[i].type == 2)
+				if (attachments[i].index == effect_index && attachments[i].kind == _attachment_effect)
 				{
 					attachments[i].index = NONE;
 					return;
@@ -962,8 +884,8 @@ long effect_create_empty(long tag_index, s_effect_owner const *owner, bool force
 				effect->flags = 0;
 				effect->first_particle_system_index = NONE;
 				effect->last_particle_system_index = NONE;
-				effect->color_a = 0xff808080;
-				effect->color_b = 0xff808080;
+				effect->color_a = k_default_effect_color;
+				effect->color_b = k_default_effect_color;
 				effect->previous_event_index = NONE;
 				real *values = &effect->spawn_half_width;
 				values[0] = 0.0f;
@@ -1010,7 +932,7 @@ void effect_start_event(long effect_index, short event_index)
 			s_effect_event *event = &definition->events[event_index];
 			word *flags = &effect->flags;
 
-			*flags &= ~1;
+			*flags &= ~k_effect_event_is_active_flag;
 			effect->event_index = event_index;
 			effect->event_elapsed_time = 0.0f;
 			if (event->delay_lower == event->delay_upper)
@@ -1036,7 +958,7 @@ bool effect_update_location(s_effect_datum *effect)
 
 		if (location_index != NONE)
 		{
-			location = effect_location_next(effect, &location_index, 0);
+			location = effect_location_next(effect, &location_index, _effect_location_third_person);
 			break;
 		}
 	}
@@ -1053,13 +975,13 @@ bool effect_update_location(s_effect_datum *effect)
 	return effect->location.cluster_index != NONE;
 }
 
-// Clears the 16 slots that pair particle systems with their definitions.
+// Clears the slots that pair particle systems with their definitions.
 // @retail 0x178ad0
 void effect_clear_event_slots(s_effect_datum *effect)
 {
 	s_effect_event_slot *slot = effect->event_slots;
 
-	for (long i = 16; i; i--, slot++)
+	for (long i = k_effect_event_slot_limit; i; i--, slot++)
 	{
 		slot->source_block = 0;
 		slot->particle_system_index = NONE;
@@ -1073,7 +995,7 @@ bool effect_has_free_event_slot(long effect_index)
 	s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
 	bool result = false;
 
-	for (dword i = 0; i < 16; i++)
+	for (dword i = 0; i < k_effect_event_slot_limit; i++)
 	{
 		if (effect->event_slots[i].particle_system_index == NONE && effect->event_slots[i].source_block == 0)
 		{
@@ -1084,37 +1006,37 @@ bool effect_has_free_event_slot(long effect_index)
 	return result;
 }
 
-// Enters a particle system in the first free entry of the effect's table. unknown0 is the address of its
-// definition, unknown4 the index of the particle system.
+// Enters a particle system in the first free entry of the effect's table. source_block is the address of its
+// definition.
 // @retail 0x178b30
-void effect_add_event_slot(long effect_index, long unknown0, long unknown4)
+void effect_add_event_slot(long effect_index, long source_block, long particle_system_index)
 {
 	s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
 
-	for (dword i = 0; i < 16; i++)
+	for (dword i = 0; i < k_effect_event_slot_limit; i++)
 	{
 		s_effect_event_slot *slot = &effect->event_slots[i];
 
 		if (slot->particle_system_index == NONE && slot->source_block == 0)
 		{
-			slot->particle_system_index = unknown4;
-			slot->source_block = unknown0;
+			slot->particle_system_index = particle_system_index;
+			slot->source_block = source_block;
 			return;
 		}
 	}
 }
 
-// Frees the entry of a particle system, whose index is value, in the effect's table.
+// Frees the entry of a particle system in the effect's table.
 // @retail 0x178b80
-void effect_remove_event_slot(long effect_index, long value)
+void effect_remove_event_slot(long effect_index, long particle_system_index)
 {
 	s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
 
-	for (dword i = 0; i < 16; i++)
+	for (dword i = 0; i < k_effect_event_slot_limit; i++)
 	{
 		s_effect_event_slot *slot = &effect->event_slots[i];
 
-		if (slot->particle_system_index == value)
+		if (slot->particle_system_index == particle_system_index)
 		{
 			slot->particle_system_index = NONE;
 			slot->source_block = 0;
@@ -1130,7 +1052,7 @@ bool effect_object_is_shown(long object_index, long other_object_index)
 {
 	bool result = false;
 
-	if (((s_effect_object_header *)g_object_headers->data)[object_index & 0xffff].flags & 1)
+	if (((s_effect_object_header *)g_object_headers->data)[object_index & 0xffff].flags & k_object_header_active)
 	{
 		if (!object_or_parent_hidden(other_object_index))
 			result = true;
@@ -1169,8 +1091,8 @@ void effect_switch_particle_systems(s_effect_datum *effect)
 }
 
 // Steps through a list of locations: returns the next one that fits the mode, or null, and moves
-// location_index past it. Mode 1 takes only locations on a first person weapon, mode 3 all, any other mode
-// only the others.
+// location_index past it. The mode (e_effect_location_mode) can ask for locations on a first person weapon, for all, or
+// for the others.
 // @retail 0x17ae50
 s_effect_location_datum *__stdcall effect_location_next(s_effect_datum *effect, long *location_index, short mode)
 {
@@ -1180,15 +1102,15 @@ s_effect_location_datum *__stdcall effect_location_next(s_effect_datum *effect, 
 	{
 		location = DATUM(g_effect_locations, s_effect_location_datum, *location_index);
 		*location_index = location->next_index;
-		bool on_first_person = location->node_index != NONE && (location->node_index & 0x8000);
+		bool on_first_person = location->node_index != NONE && (location->node_index & k_effect_node_is_first_person_flag);
 		bool wanted = false;
 
 		switch (mode)
 		{
-		case 1:
+		case _effect_location_first_person:
 			wanted = true;
 			break;
-		case 3:
+		case _effect_location_any:
 			goto done;
 		}
 		if (on_first_person != wanted)
@@ -1207,15 +1129,15 @@ static __forceinline s_effect_location_datum *effect_location_next_inline(s_effe
 	{
 		location = DATUM(g_effect_locations, s_effect_location_datum, *location_index);
 		*location_index = location->next_index;
-		bool on_first_person = location->node_index != NONE && (location->node_index & 0x8000);
+		bool on_first_person = location->node_index != NONE && (location->node_index & k_effect_node_is_first_person_flag);
 		bool wanted = false;
 
 		switch (mode)
 		{
-		case 1:
+		case _effect_location_first_person:
 			wanted = true;
 			break;
-		case 3:
+		case _effect_location_any:
 			goto done;
 		}
 		if (on_first_person != wanted)
@@ -1231,25 +1153,25 @@ __declspec(noinline) void effect_node_to_world(short node_index, s_effect_datum 
 // @retail 0x17aec0
 void effect_node_to_world(short node_index, s_effect_datum *effect, transform4x3f *matrix)
 {
-    if (node_index != NONE && (node_index & 0x8000) && effect->weapon_view_index != NONE)
-    {
-        first_person_node_matrix_to_world(effect->weapon_view_index, effect->object_index, EFFECT_NODE_INDEX(node_index), matrix);
-    }
-    else
-    {
-        short index = EFFECT_NODE_INDEX(node_index);
-        s_effect_object *object = OBJECT_GET(effect->object_index);
-        transform4x3f const *nodes = (transform4x3f const *)((byte *)object + object->nodes_offset);
+	if (node_index != NONE && (node_index & k_effect_node_is_first_person_flag) && effect->weapon_view_index != NONE)
+	{
+		first_person_node_matrix_to_world(effect->weapon_view_index, effect->object_index, EFFECT_NODE_INDEX(node_index), matrix);
+	}
+	else
+	{
+		short index = EFFECT_NODE_INDEX(node_index);
+		s_effect_object *object = OBJECT_GET(effect->object_index);
+		transform4x3f const *nodes = (transform4x3f const *)((byte *)object + object->node_matrices_offset);
 
-        *matrix = nodes[index];
-    }
+		*matrix = nodes[index];
+	}
 }
 
 // Gets a node's matrix. With keeps_view_coordinates set, that of a first person weapon stays relative to the view.
 // @retail 0x17af30
 void effect_node_matrix_for_drawing(bool keeps_view_coordinates, short node_index, s_effect_datum *effect, transform4x3f *matrix)
 {
-	if (keeps_view_coordinates && node_index != NONE && (node_index & 0x8000) && effect->weapon_view_index != NONE)
+	if (keeps_view_coordinates && node_index != NONE && (node_index & k_effect_node_is_first_person_flag) && effect->weapon_view_index != NONE)
 		*matrix = *first_person_node_matrix_pointer(effect->weapon_view_index, effect->object_index, EFFECT_NODE_INDEX(node_index));
 	else
 		effect_node_to_world(node_index, effect, matrix);
@@ -1270,51 +1192,51 @@ void effect_remove_particle_system(long effect_index, long particle_system_index
 
 // Tells whether the effect is on the unit of the player with the given user index.
 // @retail 0x17afd0
-bool effect_is_on_user_unit(long effect_index, long value)
+bool effect_is_on_user_unit(long effect_index, long user_index)
 {
 	bool result = false;
-	s_effect_object *object = (s_effect_object *)object_try_get(DATUM(g_effects, s_effect_datum, effect_index)->object_index, 3);
+	s_effect_object *object = (s_effect_object *)object_try_get(DATUM(g_effects, s_effect_datum, effect_index)->object_index, k_object_biped_flag | k_object_vehicle_flag);
 
 	if (object)
 	{
 		long player_index = object->player_index;
 
 		if (player_index != NONE)
-			result = DATUM(g_player_records, s_effect_player, player_index)->user_index == value;
+			result = DATUM(g_player_records, s_player_datum, player_index)->user_index == user_index;
 	}
 	return result;
 }
 
-/* Mode 1 excludes effects using parts for long dead bipeds. Mode 2 requires those parts.
-   Other modes allow either set of parts. */
-PRIVATE __forceinline byte effect_particle_mode_is_allowed(s_effect_datum const *effect, short placement)
+/* Tells whether something with this e_effect_biped_mode belongs to the set of parts that the effect uses. */
+PRIVATE __forceinline byte effect_particle_mode_is_allowed(s_effect_datum const *effect, short biped_mode)
 {
 	if (TEST_FIELD_BIT(effect->uses_dead_biped_parts))
-		return placement != 1;
-	return placement != 2;
+		return biped_mode != _effect_not_on_dead_biped;
+	return biped_mode != _effect_only_on_dead_biped;
 }
 
-// In the definition read as shorts, values[8] selects the biped mode and values[9] the location mode.
-// With one local player, location mode 1 requires a first person weapon view (mode 1) and location
-// mode 2 requires any other view (mode 0).
+// Tells whether an effect may have a particle system, whose definition values is, read as shorts to match the
+// original's code. With one local player its location mode can also require that the player looks through the first
+// person view (in_first_person 1) or that they do not (0).
 // @retail 0x17b270
-bool effect_particle_system_is_allowed(s_effect_datum *effect, short const *values, long mode)
+bool effect_particle_system_is_allowed(s_effect_datum *effect, short const *values, long in_first_person)
 {
-	bool result = effect_particle_mode_is_allowed(effect, values[8]) != 0;
-	if (*(short *)&g_local_player_assignments->local_player_header[8] == 1)
+	bool result = effect_particle_mode_is_allowed(effect, values[offsetof(s_effect_particle_system_definition, create_in_mode) / sizeof(short)]) != 0;
+	if (g_local_player_assignments->user_count == 1)
 	{
-		if (result && (values[9] != 2 || mode == 0) && (values[9] != 1 || mode == 1))
+		if (result && (values[offsetof(s_effect_particle_system_definition, location_mode) / sizeof(short)] != _effect_location_third_person_only || in_first_person == 0) &&
+			(values[offsetof(s_effect_particle_system_definition, location_mode) / sizeof(short)] != _effect_location_first_person || in_first_person == 1))
 			return true;
 		return false;
 	}
 	return result;
 }
 
-// Sets all 32 entries of an effect's location list heads to one value.
+// Sets all of an effect's location list heads to one value.
 // @retail 0x17b750
 void effect_fill_location_indices(long *values, long value)
 {
-	for (long i = 0; i < 32; i++)
+	for (long i = 0; i < k_effect_location_limit; i++)
 		values[i] = value;
 }
 
@@ -1337,15 +1259,17 @@ long __stdcall effect_new_from_parameters(s_effect_parameters *parameters)
 			s_effect_definition *definition = TAG_GET(s_effect_definition, effect->tag_index);
 
 			effect->marker_name = parameters->marker_name;
+			// Large matches save the objects that the effects of some tags create.
 			if (g_current_game->game_type == 2 && game_engine_is_large_match() && parameters->object_index != NONE)
 			{
 				s_effect_object *object = OBJECT_GET(parameters->object_index);
 
-				if (TEST_FIELD_BIT(TAG_GET(s_effect_object_definition, object->tag_index)->suppresses_object_parts))
+				if (TEST_FIELD_BIT(TAG_GET(s_object_definition, object->definition_index)->suppresses_effect_objects))
 					effect->suppresses_object_parts = true;
 				else
 					effect->suppresses_object_parts = false;
 			}
+			// On its object, or in the world with a velocity of its own
 			if (TEST_FIELD_BIT(parameters->attached))
 			{
 				long object_index = parameters->object_index;
@@ -1362,6 +1286,7 @@ long __stdcall effect_new_from_parameters(s_effect_parameters *parameters)
 				effect->object_index = NONE;
 				effect->velocity = parameters->velocity;
 			}
+			// Its scales and color, from the object's functions or as given
 			if (TEST_FIELD_BIT(parameters->uses_object_functions))
 			{
 				effect->uses_object_functions = true;
@@ -1377,11 +1302,12 @@ long __stdcall effect_new_from_parameters(s_effect_parameters *parameters)
 			}
 			if (effect->object_index != NONE && g_effect_dead_biped_parts_enabled && biped_is_long_dead(effect->object_index))
 				effect->uses_dead_biped_parts = true;
+			// Its places, and the light there for its colors
 			effect_fill_location_indices(effect->location_indices, NONE);
 			effect_create_locations(effect_index, effect->object_index, effect->weapon_view_index, parameters->markers, parameters->marker_count, parameters->node_index);
 			if (!TEST_FIELD_BIT(parameters->attached))
 				effect_update_location(effect);
-			if (TEST_FIELD_BIT(definition->flag3) || TEST_FIELD_BIT(definition->flag4))
+			if (TEST_FIELD_BIT(definition->takes_light_color_first) || TEST_FIELD_BIT(definition->takes_light_color_second))
 				effect_choose_colors(effect, parameters->object_index, parameters, true);
 			long const *scales = parameters->spawn_extents;
 			if (scales)
@@ -1389,6 +1315,7 @@ long __stdcall effect_new_from_parameters(s_effect_parameters *parameters)
 				*(long *)&effect->spawn_half_width = scales[0];
 				*(long *)&effect->spawn_half_height = scales[1];
 			}
+			// The first event, and with advances_on_creation a second of it at once
 			effect_start(effect_index);
 			g_effect_current_source = parameters->source;
 			if (TEST_FIELD_BIT(definition->advances_on_creation) && !TEST_FIELD_BIT(effect->uses_object_functions) && !TEST_FIELD_BIT(effect->is_sustained))
@@ -1414,7 +1341,7 @@ bool effect_source_is_in_range(s_effect_parameters *parameters)
 	{
 		s_effect_source *source = parameters->source;
 
-		if (source && source->index != NONE && !(g_cutscene_globals && ((byte *)g_cutscene_globals)[5]))
+		if (source && source->index != NONE && !(g_cutscene_globals && g_cutscene_globals->is_playing))
 		{
 			s_effect_definition *definition = TAG_GET(s_effect_definition, parameters->tag_index);
 			real lower = definition->distance_lower;
@@ -1422,9 +1349,9 @@ bool effect_source_is_in_range(s_effect_parameters *parameters)
 
 			if (lower != 0.0f && upper != 0.0f)
 			{
-				real minimum = 3.4028235e38f;
+				real minimum = k_real_max;
 
-				for (long i = 0; i < 4; i++)
+				for (long i = 0; i < k_local_player_limit; i++)
 				{
 					s_camera_observer_view *player = camera_observer_player_get_view_state(i);
 
@@ -1462,17 +1389,17 @@ long effect_new_from_impact(point3f const *point, vector3f const *direction, vec
 {
 	if (tag_index != NONE && point)
 	{
-		s_effect_marker markers[7];
+		s_effect_marker markers[k_impact_marker_count + 1];
 		s_effect_parameters parameters;
-		long marker_count = 6;
+		long marker_count = k_impact_marker_count;
 
 		effect_markers_from_impact(point, direction, markers, normal);
 		if (mode == 1)
 		{
-			markers[6].position = *point;
-			markers[6].forward = *direction;
-			markers[6].name = _string_id_any;
-			marker_count = 7;
+			markers[k_impact_marker_count].position = *point;
+			markers[k_impact_marker_count].forward = *direction;
+			markers[k_impact_marker_count].name = _string_id_any;
+			marker_count = k_impact_marker_count + 1;
 		}
 		parameters.flags = 0;
 		effect_parameters_set_markers(&parameters, tag_index, marker_count, markers, deterministic);
@@ -1481,14 +1408,14 @@ long effect_new_from_impact(point3f const *point, vector3f const *direction, vec
 	return NONE;
 }
 
-// Starts an effect on an object that follows the object's functions. unknown34 and unknown38 name the
-// functions for the two scales, unknown3c is the index of the object's tint color to use.
+// Starts an effect on an object that follows the object's functions. The function names are those for the two scales,
+// tint_color_index says which of the object's tint colors to use.
 // @retail 0x1766b0
-long effect_new_as_object_attachment(long object_index, long tag_index, long unknown34, long unknown38, short unknown3c)
+long effect_new_as_object_attachment(long object_index, long tag_index, long scale_a_function, long scale_b_function, short tint_color_index)
 {
 	s_effect_parameters parameters;
 	point3f point;
-	s_effect_marker markers[2];
+	s_effect_marker markers[k_vertical_marker_count];
 
 	effect_parameters_initialize_inline(&parameters);
 	parameters.tag_index = tag_index;
@@ -1496,13 +1423,13 @@ long effect_new_as_object_attachment(long object_index, long tag_index, long unk
 	parameters.attached = true;
 	parameters.uses_object_functions = true;
 	parameters.forces_creation = true;
-	parameters.scale_a_function = unknown34;
-	parameters.scale_b_function = unknown38;
-	parameters.tint_color_index = unknown3c;
+	parameters.scale_a_function = scale_a_function;
+	parameters.scale_b_function = scale_b_function;
+	parameters.tint_color_index = tint_color_index;
 	object_get_world_position(object_index, &point);
 	effect_markers_set_vertical(&point, markers);
 	parameters.markers = markers;
-	parameters.marker_count = 2;
+	parameters.marker_count = k_vertical_marker_count;
 	return effect_new_from_parameters(&parameters);
 }
 
@@ -1512,7 +1439,7 @@ long effect_start_at_object_position(long tag_index, s_effect_owner const *owner
 {
 	s_effect_parameters parameters;
 	point3f point;
-	s_effect_marker markers[2];
+	s_effect_marker markers[k_vertical_marker_count];
 
 	effect_parameters_initialize_inline(&parameters);
 	parameters.tag_index = tag_index;
@@ -1526,19 +1453,19 @@ long effect_start_at_object_position(long tag_index, s_effect_owner const *owner
 	object_get_world_position(object_index, &point);
 	effect_markers_set_vertical(&point, markers);
 	parameters.markers = markers;
-	parameters.marker_count = 2;
+	parameters.marker_count = k_vertical_marker_count;
 	if (owner)
 		parameters.owner = *owner;
 	return effect_new_from_parameters(&parameters);
 }
 
 // Starts an effect at a named object marker. The up and down markers use its world position and
-// follow node unknown18, which defaults to node zero.
+// follow node_index, which defaults to node zero.
 // @retail 0x176870
-void effect_start_at_named_marker(s_effect_owner const *owner, long object_index, long marker_name, real scale_a, long tag_index, short unknown18, real scale_b, point3f const *tint_color, vector3f const *direction)
+void effect_start_at_named_marker(s_effect_owner const *owner, long object_index, long marker_name, real scale_a, long tag_index, short node_index, real scale_b, point3f const *tint_color, vector3f const *direction)
 {
 	s_effect_parameters parameters;
-	s_effect_marker markers[2];
+	s_effect_marker markers[k_vertical_marker_count];
 	s_effect_object_marker object_markers[1];
 
 	effect_parameters_initialize_inline(&parameters);
@@ -1548,7 +1475,7 @@ void effect_start_at_named_marker(s_effect_owner const *owner, long object_index
 	if (owner)
 		parameters.owner = *owner;
 	parameters.object_index = object_index;
-	parameters.node_index = unknown18;
+	parameters.node_index = node_index;
 	parameters.marker_name = marker_name;
 	parameters.scale_a = scale_a;
 	parameters.scale_b = scale_b;
@@ -1557,39 +1484,39 @@ void effect_start_at_named_marker(s_effect_owner const *owner, long object_index
 	object_find_markers(object_index, marker_name, (s_object_marker *)object_markers, 1, false);
 	effect_markers_set_vertical(&object_markers[0].world_matrix.position, markers);
 	parameters.markers = markers;
-	parameters.marker_count = 2;
+	parameters.marker_count = k_vertical_marker_count;
 	effect_new_from_parameters(&parameters);
 }
 
-// Starts an effect attached to a node of an object (unknown18), at markers that the caller supplies. flag1
-// makes it follow the object's functions.
+// Starts an effect attached to a node of an object, at markers that the caller supplies. With follows_functions it
+// follows the object's functions.
 // @retail 0x176970
-void effect_new_on_object_node(s_effect_owner const *owner, real scale_a, long tag_index, long object_index, short unknown18, short marker_count, s_effect_marker *markers, real scale_b, point3f const *tint_color, vector3f const *direction, bool flag1)
+void effect_new_on_object_node(s_effect_owner const *owner, real scale_a, long tag_index, long object_index, short node_index, short marker_count, s_effect_marker *markers, real scale_b, point3f const *tint_color, vector3f const *direction, bool follows_functions)
 {
 	s_effect_parameters parameters;
 
 	effect_parameters_initialize_inline(&parameters);
-	parameters.flags = 5;
+	parameters.flags = k_attach_effect | k_force_effect_creation;
 	parameters.tag_index = tag_index;
 	if (owner)
 		parameters.owner = *owner;
 	parameters.object_index = object_index;
-	parameters.node_index = unknown18;
+	parameters.node_index = node_index;
 	parameters.tint_color = tint_color;
 	parameters.direction = direction;
 	parameters.marker_count = marker_count;
 	parameters.scale_a = scale_a;
 	parameters.scale_b = scale_b;
 	parameters.markers = markers;
-	if (flag1)
-		parameters.flags = 7;
+	if (follows_functions)
+		parameters.flags = k_attach_effect | k_effect_uses_object_functions_flag | k_force_effect_creation;
 	effect_new_from_parameters(&parameters);
 }
 
-// Starts an effect in the world at given markers, with an owner, a velocity and scales. unknown30 is the
-// marker name that the name 0x700054e in the effect's tag stands for.
+// Starts an effect in the world at given markers, with an owner, a velocity and scales. marker_name is what
+// _marker_effect_given_at_start in the effect's tag stands for.
 // @retail 0x176ad0
-void effect_new_moving_at_markers(s_effect_owner const *owner, vector3f const *velocity, long marker_count, s_effect_marker *markers, long tag_index, long unknown30, real scale_a, real scale_b, point3f const *tint_color, vector3f const *direction, long mode)
+void effect_new_moving_at_markers(s_effect_owner const *owner, vector3f const *velocity, long marker_count, s_effect_marker *markers, long tag_index, long marker_name, real scale_a, real scale_b, point3f const *tint_color, vector3f const *direction, long mode)
 {
 	s_effect_parameters parameters;
 
@@ -1603,7 +1530,7 @@ void effect_new_moving_at_markers(s_effect_owner const *owner, vector3f const *v
 	parameters.scale_a = scale_a;
 	parameters.scale_b = scale_b;
 	parameters.direction = direction;
-	parameters.marker_name = unknown30;
+	parameters.marker_name = marker_name;
 	effect_new_from_parameters(&parameters);
 }
 
@@ -1620,23 +1547,23 @@ void effect_new_at_markers(s_effect_owner const *owner, long marker_count, s_eff
 	effect_new_from_parameters(&parameters);
 }
 
-// Tells whether a point suits a setting: 0 anywhere, 1 only above water, 2 only under water, 3 nowhere.
+// Tells whether a point suits a setting for where something may appear (e_effect_placement).
 // @retail 0x178020
 bool effect_can_create_in_environment(short placement, point3f const *point, s_location const *location)
 {
 	bool result;
 	switch (placement)
 	{
-	case 0:
+	case _effect_placement_anywhere:
 		result = true;
 		break;
-	case 1:
+	case _effect_placement_above_water:
 		result = !location_point_is_submerged(location, point, 0);
 		break;
-	case 2:
+	case _effect_placement_under_water:
 		result = location_point_is_submerged(location, point, 0);
 		break;
-	case 3:
+	case _effect_placement_nowhere:
 		result = false;
 		break;
 	default:
@@ -1669,24 +1596,24 @@ static inline long effect_marker_find(s_effect_marker const *markers, long marke
 	return result;
 }
 
-// Rebuilds each list from a supplied marker, otherwise up to 16 object and first person weapon markers
-// for user unknown58, otherwise supplied marker 0x30000d9. Supplied markers use object node unknown18
-// or node zero by default. Name 0x700054e takes the marker name passed at startup.
+// Rebuilds the list of each marker name of the tag: from a supplied marker of that name, otherwise from the markers of
+// the object and of the first person weapon of a user, otherwise from the supplied marker _string_id_any. Supplied
+// markers go with a node of the object, node zero by default.
 // @retail 0x178360
-void effect_create_locations(long effect_index, long object_index, long unknown58, s_effect_marker *markers, long marker_count, long unknown18)
+void effect_create_locations(long effect_index, long object_index, long user_index, s_effect_marker *markers, long marker_count, long node_index)
 {
 	s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
 	long default_marker_index = effect_marker_find(markers, marker_count, _string_id_any);
 	s_effect_definition *definition = TAG_GET(s_effect_definition, effect->tag_index);
 	s_effect_marker_source source;
-	s_effect_object_marker object_markers[16];
+	s_effect_object_marker object_markers[k_effect_markers_per_location_limit];
 
 	effect_delete_locations(effect_index);
 	source.marker_count = marker_count;
 	source.markers = markers;
 	if (object_index != NONE)
 	{
-		source.node_index = unknown18 == NONE ? 0 : unknown18;
+		source.node_index = node_index == NONE ? 0 : node_index;
 		source.node_matrix = effect_object_node_matrix(object_index, source.node_index);
 	}
 	else
@@ -1700,12 +1627,13 @@ void effect_create_locations(long effect_index, long object_index, long unknown5
 		dword name = definition->locations[location_index];
 		long count = 0;
 
-		if (name == 0x700054e)
+		if (name == _marker_effect_given_at_start)
 			name = effect->marker_name;
 		if (name)
 		{
 			long marker_index = NONE;
 
+			// A supplied marker, else those of the object and of the weapon, else the marker for any name
 			if (marker_count > 0)
 				marker_index = effect_marker_find(markers, marker_count, name);
 			if (marker_index != NONE)
@@ -1717,13 +1645,13 @@ void effect_create_locations(long effect_index, long object_index, long unknown5
 			{
 				if (object_index != NONE)
 				{
-					count = object_find_markers(object_index, name, (s_object_marker *)object_markers, 16, false);
+					count = object_find_markers(object_index, name, (s_object_marker *)object_markers, k_effect_markers_per_location_limit, false);
 					/* For this name, keep the node zero fallback that object_find_markers writes on a miss. */
-					if (count == 0 && name == 0x400054f)
+					if (count == 0 && name == _marker_effect_node_zero_fallback)
 						count = 1;
-					if (unknown58 != NONE)
+					if (user_index != NONE)
 					{
-						long first_person_count = first_person_weapon_get_markers_internal(object_index, name, (s_first_person_marker *)&object_markers[count], (short)(16 - count));
+						long first_person_count = first_person_weapon_get_markers_internal(object_index, name, (s_first_person_marker *)&object_markers[count], (short)(k_effect_markers_per_location_limit - count));
 
 						for (long i = 0; i < first_person_count; i++)
 							first_person_mask |= 1 << (i + count);
@@ -1745,7 +1673,7 @@ void effect_create_locations(long effect_index, long object_index, long unknown5
 	}
 }
 
-/* The pool records a failed location allocation at most once per minute of game time. */
+/* When a location could last not be allocated, noted at most once per minute of game time; nothing else reads it. */
 long g_effect_location_exhausted_time = -1000;
 
 // Allocates a location for a marker and puts it at the head of the effect's list for that marker name.
@@ -1761,7 +1689,7 @@ long effect_add_location(s_effect_object_marker const *marker, s_effect_datum *e
 		s_effect_location_datum *location = DATUM(locations, s_effect_location_datum, index);
 		short node_index = marker->node_index;
 
-		location->node_index = node_index == NONE ? NONE : ((node_index & 0x7fff) | (for_first_person ? 0x8000 : 0));
+		location->node_index = node_index == NONE ? NONE : ((node_index & k_effect_node_index_mask) | (for_first_person ? k_effect_node_is_first_person_flag : 0));
 		location->matrix = marker->matrix;
 		if (cluster_is_in_current_sky(effect->location.cluster_index) && effect->object_index != NONE)
 		{
@@ -1781,7 +1709,7 @@ long effect_add_location(s_effect_object_marker const *marker, s_effect_datum *e
 	{
 		long game_time = g_game_time_globals->game_time;
 
-		if (game_time - g_effect_location_exhausted_time > g_game_time_globals->ticks_per_second * 60)
+		if (game_time - g_effect_location_exhausted_time > g_game_time_globals->ticks_per_second * k_seconds_per_minute)
 			g_effect_location_exhausted_time = game_time;
 	}
 	return index;
@@ -1875,31 +1803,6 @@ transform4x3f *effect_location_get_matrix(s_effect_location_datum *location, s_e
 	return &location->matrix;
 }
 
-/* whether a point is inside the zone of a cluster; not used */
-static inline bool effect_location_in_zone(s_location const *location, point3f const *point)
-{
-	bool result = false;
-	short cluster_index = location->cluster_index;
-
-	if (cluster_index != NONE)
-	{
-		s_effect_zone_bsp *bsp = (s_effect_zone_bsp *)g_loaded_level_section;
-		byte zone = bsp->clusters[cluster_index].zone;
-
-		if (zone != 0xff)
-		{
-			s_effect_zone *entry = &bsp->zones[zone & 0x7f];
-
-			if (entry->index != NONE)
-			{
-				if (!(zone & 0x80) || 0.0f > entry->plane.k * point->z + entry->plane.j * point->y + entry->plane.i * point->x - entry->plane.d)
-					result = true;
-			}
-		}
-	}
-	return result;
-}
-
 static inline s_effect_location_datum *effect_particle_system_location_next(s_effect_datum *effect, long *location_index, s_effect_particle_system_definition const *definition);
 
 // Passes the effect's cluster and colors to a particle system and emits from it at each location that suits
@@ -1934,16 +1837,16 @@ void effect_emit_particle_system(real elapsed_seconds, s_effect_datum *effect, s
 
 		switch (definition->placement)
 		{
-		case 0:
+		case _effect_placement_anywhere:
 			spawn_here = true;
 			break;
-		case 1:
+		case _effect_placement_above_water:
 			spawn_here = !location_point_in_zone_inline(&effect->location, position, 0);
 			break;
-		case 2:
+		case _effect_placement_under_water:
 			spawn_here = location_point_in_zone_inline(&effect->location, position, 0);
 			break;
-		case 3:
+		case _effect_placement_nowhere:
 			spawn_here = false;
 			break;
 		default:
@@ -1954,7 +1857,7 @@ void effect_emit_particle_system(real elapsed_seconds, s_effect_datum *effect, s
 			transform4x3f matrix;
 			transform4x3f *location_matrix = effect_location_get_matrix(location, effect, &matrix, uses_local_coordinates);
 
-			particle_system_emit_at_transform(particle_system, &spawn, location_matrix, location->node_index != NONE && (location->node_index & 0x8000));
+			particle_system_emit_at_transform(particle_system, &spawn, location_matrix, location->node_index != NONE && (location->node_index & k_effect_node_is_first_person_flag));
 		}
 	}
 }
@@ -2015,7 +1918,7 @@ PRIVATE inline s_particle_system_datum *effect_event_slot_particle_system(s_effe
 {
 	s_particle_system_datum *particle_system = 0;
 
-	for (dword j = 0; j < 16; j++)
+	for (dword j = 0; j < k_effect_event_slot_limit; j++)
 	{
 		s_effect_event_slot *slot = &effect->event_slots[j];
 
@@ -2032,9 +1935,10 @@ PRIVATE inline s_particle_system_datum *effect_event_slot_particle_system(s_effe
 PRIVATE __forceinline bool effect_event_placement_allowed(s_effect_particle_system_definition const *definition, s_effect_datum *effect, long const *mode)
 {
 	bool result = effect_particle_mode_is_allowed(effect, definition->create_in_mode) != 0;
-	if (*(short *)&g_local_player_assignments->local_player_header[8] == 1)
+	if (g_local_player_assignments->user_count == 1)
 	{
-		if (result && (definition->location_mode != 2 || *mode == 0) && (definition->location_mode != 1 || *mode == 1))
+		if (result && (definition->location_mode != _effect_location_third_person_only || *mode == 0) &&
+			(definition->location_mode != _effect_location_first_person || *mode == 1))
 			return true;
 		return false;
 	}
@@ -2107,7 +2011,7 @@ long effect_choose_next_event(s_effect_datum *effect)
 // Nothing is inlined into the next function, to match the original's code.
 #pragma inline_depth(0)
 
-// Advances up to eight steps per call. An event's delay and active duration each take a step, even
+// Advances a limited number of steps per call. An event's delay and active duration each take a step, even
 // when zero. Clears the sustain flag after stepping so the caller must renew it for the next update.
 // Returns true if the effect was deleted.
 // @retail 0x1792b0
@@ -2122,7 +2026,7 @@ bool effect_advance_events(long effect_index, real dt)
 
 		while (dt >= 0.0f)
 		{
-			if (TEST_FIELD_BIT(effect->is_stopped) || iterations >= 8)
+			if (TEST_FIELD_BIT(effect->is_stopped) || iterations >= k_effect_step_limit)
 				break;
 			real remaining = effect->event_delay - effect->event_elapsed_time;
 			real start = effect->event_elapsed_time;
@@ -2169,7 +2073,7 @@ bool effect_advance_events(long effect_index, real dt)
 
 				word *flags = &effect->flags;
 
-				*flags |= 1;
+				*flags |= k_effect_event_is_active_flag;
 				effect->event_elapsed_time = 0.0f;
 				effect->unknown68 = -1.0f;
 				if (event->duration_lower == event->duration_upper)
@@ -2207,6 +2111,7 @@ bool __stdcall effect_update_from_object(long effect_index)
 	}
 	if (effect && effect->object_index != NONE)
 	{
+		// The velocity and the place of the object that carries it all
 		long root_index = object_get_root(effect->object_index);
 		s_effect_object *root = OBJECT_GET(root_index);
 
@@ -2214,7 +2119,7 @@ bool __stdcall effect_update_from_object(long effect_index)
 		{
 			vector3f *velocity = &effect->velocity;
 
-			*velocity = root->velocity;
+			*velocity = root->linear_velocity;
 			effect->location = root->location;
 		}
 		else
@@ -2223,6 +2128,7 @@ bool __stdcall effect_update_from_object(long effect_index)
 			effect->location.cluster_index = NONE;
 			effect->location.bsp_index = g_scenario_loaded_structure;
 		}
+		// The scales and the tint from the functions of the object. It stops and starts with the first of them.
 		if (TEST_FIELD_BIT(effect->uses_object_functions) || TEST_FIELD_BIT(effect->is_sustained))
 		{
 			bool visible;
@@ -2263,8 +2169,8 @@ bool __stdcall effect_update_from_object(long effect_index)
 					effect_start(effect_index);
 			}
 		}
-		/* These flags also let the root object's cached lighting supply the two effect colors. */
-		if (effect && (TEST_FIELD_BIT(definition->flag3) || TEST_FIELD_BIT(definition->flag4)))
+		/* The light on the root object gives the two effect colors. */
+		if (effect && (TEST_FIELD_BIT(definition->takes_light_color_first) || TEST_FIELD_BIT(definition->takes_light_color_second)))
 		{
 			long object_index = effect->object_index;
 
@@ -2274,12 +2180,12 @@ bool __stdcall effect_update_from_object(long effect_index)
 
 				if (index != NONE)
 				{
-					byte *datum = g_object_lighting_cache_pool->data + (index & 0xffff) * 0x100;
+					s_object_drawing_state *state = OBJECT_RENDER_STATE_AT(index);
 
-					if (datum[2])
+					if (state->has_light)
 					{
-						effect->color_a = *(dword *)(datum + 0x2c);
-						effect->color_b = *(dword *)(datum + 0x28);
+						effect->color_a = state->light.light_color;
+						effect->color_b = state->light.surface_color;
 					}
 				}
 			}
@@ -2305,21 +2211,21 @@ bool effect_hide_or_end_unseen(long effect_index)
 
 	if (effect->location.cluster_index != NONE)
 	{
-		if (effect_is_attached_in_sky(effect) || (g_cutscene_globals && ((byte *)g_cutscene_globals)[5]))
+		if (effect_is_attached_in_sky(effect) || (g_cutscene_globals && g_cutscene_globals->is_playing))
 			hidden = false;
 		else if (TEST_FIELD_BIT(definition->is_deterministic))
 			hidden = !location_is_visible_to_players(&effect->location);
 		else
 			hidden = !location_is_locally_visible(&effect->location);
 	}
-	if (hidden != (((byte)effect->flags >> 3) & 1))
+	if (hidden != (((byte)effect->flags >> _effect_is_hidden_bit) & 1))
 	{
 		word *flags = &effect->flags;
 
 		if (hidden)
-			*flags |= 8;
+			*flags |= k_effect_is_hidden_flag;
 		else
-			*flags &= ~8;
+			*flags &= ~k_effect_is_hidden_flag;
 		if (hidden && !TEST_FIELD_BIT(effect->uses_object_functions) && !TEST_FIELD_BIT(effect->is_sustained) && effect_finish(effect_index))
 			effect = 0;
 	}
@@ -2357,8 +2263,8 @@ static __forceinline s_effect_location_datum *effect_next_acceleration_location(
 	{
 		location = DATUM(g_effect_locations, s_effect_location_datum, *location_index);
 		*location_index = location->next_index;
-		if (location->node_index != NONE && (location->node_index & 0x8000))
-			location = effect_location_next(effect, location_index, 0);
+		if (location->node_index != NONE && (location->node_index & k_effect_node_is_first_person_flag))
+			location = effect_location_next(effect, location_index, _effect_location_third_person);
 	}
 	return location;
 }
@@ -2372,7 +2278,7 @@ void effect_apply_accelerations(s_effect_datum *effect)
 
 	if (effect->object_index != NONE)
 	{
-		s_effect_object_tag *object_definition = TAG_GET(s_effect_object_tag, OBJECT_GET(effect->object_index)->tag_index);
+		s_object_definition *object_definition = TAG_GET(s_object_definition, OBJECT_GET(effect->object_index)->definition_index);
 
 		for (long i = 0; i < event->acceleration_count; i++)
 		{
@@ -2409,9 +2315,9 @@ void effect_apply_accelerations(s_effect_datum *effect)
 
 					s_effect_object *object = OBJECT_GET(effect->object_index);
 
-					object->owner_unknown4 = effect->owner.object_index;
-					object->owner_unknown0 = effect->owner.player_index;
-					object->owner_unknown8 = effect->owner.team;
+					object->owner_object_index = effect->owner.object_index;
+					object->credited_player_index = effect->owner.player_index;
+					object->owner_team = effect->owner.team;
 					object_apply_impulse(effect->object_index, NONE, &point, &impulse, NULL);
 				}
 			}
@@ -2440,17 +2346,17 @@ real effect_random_value_scaled(dword *seed, real lower, real upper, dword a_sca
 	return base + range * ((real)_random(seed, __FILE__, __LINE__) * (1.f / 65535.f));
 }
 
-// Draws a random speed and a random direction within a cone. Bits 0 and 1 of a_scales and b_scales let the
-// effect's scales change the speed, bit 2 the angle of the cone.
+// Draws a random speed and a random direction within a cone. a_scales and b_scales say which of these the effect's
+// scales change (_effect_scales_*_bit).
 // @retail 0x177d10
 void effect_part_scatter_direction(s_effect_datum *effect, dword *seed, vector3f const *forward, vector3f *direction, vector3f *velocity, real lower, real upper, real cone_angle, dword a_scales, dword b_scales)
 {
-	real speed = effect_random_value_scaled(seed, lower, upper, a_scales, b_scales, effect, 0);
+	real speed = effect_random_value_scaled(seed, lower, upper, a_scales, b_scales, effect, _effect_scales_velocity_lower_bit);
 	real angle = cone_angle;
 
-	if (a_scales & 4)
+	if (a_scales & k_effect_scales_cone_angle_flag)
 		angle = effect->scale_a * angle;
-	if (b_scales & 4)
+	if (b_scales & k_effect_scales_cone_angle_flag)
 		angle = effect->scale_b * angle;
 	angle = angle * ((real)_random(seed, __FILE__, __LINE__) * (1.f / 65535.f));
 	*direction = *forward;
@@ -2458,7 +2364,7 @@ void effect_part_scatter_direction(s_effect_datum *effect, dword *seed, vector3f
 	{
 		real s = (real)sin(angle);
 		real c = (real)cos(angle);
-		vector3f axis = g_random_unit_vector_table[random_index(seed, 0x402)];
+		vector3f axis = g_random_unit_vector_table[random_index(seed, k_random_unit_vector_count)];
 		real axis_k = axis.k;
 		real t = (direction->i * axis.i + direction->j * axis.j + direction->k * axis_k) * (1.0f - c);
 		real cross_j = direction->k * axis.i - direction->i * axis_k;
@@ -2474,16 +2380,15 @@ void effect_part_scatter_direction(s_effect_datum *effect, dword *seed, vector3f
 	velocity->k = direction->k * speed;
 }
 
-// Draws a random axis and spin, or gives zero. Bits 3 and 4 of a_scales and b_scales let the effect's scales
-// change the spin.
+// Draws a random axis and spin, or gives zero. a_scales and b_scales say whether the effect's scales change the spin.
 // @retail 0x177f60
 void effect_part_draw_spin(s_effect_datum *effect, dword a_scales, dword b_scales, dword *seed, vector3f *vector, real lower, real upper)
 {
-	real magnitude = effect_random_value_scaled(seed, lower, upper, a_scales, b_scales, effect, 3);
+	real magnitude = effect_random_value_scaled(seed, lower, upper, a_scales, b_scales, effect, _effect_scales_spin_lower_bit);
 
 	if (magnitude != 0.0f)
 	{
-		*vector = g_random_unit_vector_table[random_index(seed, 0x402)];
+		*vector = g_random_unit_vector_table[random_index(seed, k_random_unit_vector_count)];
 		vector->i *= magnitude;
 		vector->j *= magnitude;
 		vector->k *= magnitude;
@@ -2494,16 +2399,20 @@ void effect_part_draw_spin(s_effect_datum *effect, dword a_scales, dword b_scale
 	}
 }
 
+/* Nearer to a camera than this every decal of an effect is placed, and farther away this part of them. */
+#define k_decal_always_distance 20.0f
+#define k_distant_decal_chance 0.25f
+
 // Creates a swarm, damage, decal, object, light or sound. Unless always_places_decal is set, decals
-// at least 20 units from every local camera after zoom adjustment have a 25% chance of placement.
+// far from every local camera after zoom adjustment have a chance of placement.
 // 'coln' only draws a random number. effect_submit_flares_and_lights updates flares, light beams and liquids.
 // @retail 0x17a8a0
 void effect_create_part(s_effect_location_datum *location, bool detached, s_effect_datum *effect, vector3f const *up, s_effect_part *part, point3f const *point, vector3f const *forward, real scale)
 {
 	switch (part->base_group_tag)
 	{
-	case 'char':
-		if (part->tag_index != NONE && !(location->node_index != NONE && (location->node_index & 0x8000)))
+	case _tag_code_character:  // a swarm, but not at a first person model
+		if (part->tag_index != NONE && !(location->node_index != NONE && (location->node_index & k_effect_node_is_first_person_flag)))
 		{
 			long node_index = EFFECT_NODE_INDEX(location->node_index);
 
@@ -2529,11 +2438,11 @@ void effect_create_part(s_effect_location_datum *location, bool detached, s_effe
 		damage_apply_in_radius((s_damage_event *)&data, NONE);
 		break;
 	}
-	case 'deca':
+	case _tag_code_decal:  // on the surface that lies in the scattered direction
 	{
 		s_random_globals *random = g_random_seeds;
 
-		if (TEST_FIELD_BIT(part->always_places_decal) || camera_observer_is_near_point(1, point, 20.0f) || random_draw_fraction(&random->seed) < 0.25f)
+		if (TEST_FIELD_BIT(part->always_places_decal) || camera_observer_is_near_point(1, point, k_decal_always_distance) || random_draw_fraction(&random->seed) < k_distant_decal_chance)
 		{
 			vector3f direction;
 			vector3f velocity;
@@ -2543,7 +2452,7 @@ void effect_create_part(s_effect_location_datum *location, bool detached, s_effe
 		}
 		break;
 	}
-	case _tag_code_object:
+	case _tag_code_object:  // flies off with the velocity of the effect added to its own
 	{
 		s_object_placement_data data;
 
@@ -2572,7 +2481,7 @@ void effect_create_part(s_effect_location_datum *location, bool detached, s_effe
 		}
 		break;
 	}
-	case _tag_code_light:
+	case _tag_code_light:  // at the node of the object, or where the effect is
 		if (effect->object_index != NONE && !detached)
 		{
 			long node_index = EFFECT_NODE_INDEX(location->node_index);
@@ -2584,7 +2493,7 @@ void effect_create_part(s_effect_location_datum *location, bool detached, s_effe
 			light_create_for_effect(part->tag_index, NONE, NONE, point, forward, up, scale);
 		}
 		break;
-	case _tag_code_sound:
+	case _tag_code_sound:  // likewise
 		if (effect->object_index != NONE && !detached)
 		{
 			short node_index = EFFECT_NODE_INDEX(location->node_index);
@@ -2625,8 +2534,7 @@ static inline vector3f *effect_part_rotate_axis(transform4x3f const *matrix, vec
 }
 
 // Creates parts that pass the biped and water tests, skipping first person weapon markers. A part may
-// face down or seek free space near its marker. Bit 5 of a_scales or b_scales applies the corresponding
-// effect scale.
+// face down or seek free space near its marker.
 // @retail 0x17a380
 void __stdcall effect_create_event_parts(s_effect_datum *effect)
 {
@@ -2642,14 +2550,14 @@ void __stdcall effect_create_event_parts(s_effect_datum *effect)
 			continue;
 		bool reversed = TEST_FIELD_BIT(effect->uses_dead_biped_parts);
 		short mode = part->create_in_mode;
-		bool in_mode = reversed ? mode != 1 : mode != 2;
+		bool in_mode = reversed ? mode != _effect_not_on_dead_biped : mode != _effect_only_on_dead_biped;
 		if (!in_mode)
 			continue;
 
 		long next_index = effect->location_indices[location_index];
 		s_effect_location_datum *location;
 
-		while ((location = effect_location_next(effect, &next_index, 0)) != 0)
+		while ((location = effect_location_next(effect, &next_index, _effect_location_third_person)) != 0)
 		{
 			bool detached = TEST_FIELD_BIT(part->is_detached);
 			point3f point;
@@ -2699,9 +2607,9 @@ void __stdcall effect_create_event_parts(s_effect_datum *effect)
 			{
 				real scale = 1.0f;
 
-				if (part->a_scales & 0x20)
+				if (part->a_scales & k_effect_scales_part_flag)
 					scale = effect->scale_a;
-				if (part->b_scales & 0x20)
+				if (part->b_scales & k_effect_scales_part_flag)
 					scale = effect->scale_b * scale;
 				if (!TEST_FIELD_BIT(effect->suppresses_object_parts) || part->base_group_tag != _tag_code_object)
 					effect_create_part(location, detached, effect, &up, part, &point, &forward, scale);
@@ -2749,7 +2657,7 @@ long __stdcall effect_move_particle_system(long particle_system_index, long effe
 		{
 			transform4x3f matrix;
 			transform4x3f *location_matrix = effect_location_get_matrix(location, effect, &matrix, true);
-			bool for_first_person = location->node_index != NONE && (location->node_index & 0x8000);
+			bool for_first_person = location->node_index != NONE && (location->node_index & k_effect_node_is_first_person_flag);
 
 			if (spawn.location_index != NONE)
 			{
@@ -2806,7 +2714,7 @@ bool effects_any_near_player(void)
 				if (next == NONE)
 					break;
 
-				s_effect_player *player = (s_effect_player *)(g_player_records->data + g_player_records->size * next);
+				s_player_datum *player = (s_player_datum *)(g_player_records->data + g_player_records->size * next);
 
 				player_index = next;
 				if (!player)
@@ -2817,7 +2725,7 @@ bool effects_any_near_player(void)
 					long location_index = effect->location_indices[0];
 					s_effect_location_datum *location;
 
-					while ((location = effect_location_next_inline(effect, &location_index, 0)) != 0)
+					while ((location = effect_location_next_inline(effect, &location_index, _effect_location_third_person)) != 0)
 					{
 						point3f point;
 						vector3f delta;
@@ -2833,7 +2741,7 @@ bool effects_any_near_player(void)
 						{
 							point = location->matrix.position;
 						}
-						vector3d_from_points3d(&unit->bounding_center, &point, &delta);
+						vector3d_from_points3d(&unit->bounds_center, &point, &delta);
 
 						real radius = unit->bounds_radius + definition->danger_radius;
 
@@ -2863,7 +2771,7 @@ PRIVATE inline real effect_event_fraction_remaining(s_effect_datum const *effect
 	return result;
 }
 
-// Queues the lens flares (at most 64) and light beams of the current event for drawing and fades its liquids.
+// Queues the lens flares and light beams of the current event for drawing and fades its liquids.
 // In the first person view of the user of its weapon only the locations on that weapon count, elsewhere only
 // the others.
 // @retail 0x179880
@@ -2881,20 +2789,21 @@ void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effe
 			long index = effect->location_indices[part->location];
 			short mode;
 			if (effect->weapon_view_index != NONE && g_render_view_storage.view_context.local_user == effect->weapon_view_index && !camera_get_view_type(effect->weapon_view_index))
-				mode = 1;
+				mode = _effect_location_first_person;
 			else
-				mode = 2;
+				mode = _effect_location_third_person_only;
 			s_effect_location_datum *location;
 			while ((location = effect_location_next(effect, &index, mode)) != 0)
 			{
+				// Its place in the world and its scale
 				point3f position = location->matrix.position;
 				vector3f forward = location->matrix.forward;
 				vector3f up = location->matrix.up;
 				real scale = 1.0f;
 				color3f color = *(color3f *)&g_color_argb_white->red;
-				if (part->a_scales & 0x20)
+				if (part->a_scales & k_effect_scales_part_flag)
 					scale = effect->scale_a;
-				if (part->b_scales & 0x20)
+				if (part->b_scales & k_effect_scales_part_flag)
 					scale = effect->scale_b * scale;
 				if (location->node_index != NONE)
 				{
@@ -2907,13 +2816,13 @@ void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effe
 				}
 				if (part->group_tag == _tag_code_lens_flare)
 				{
-					if (flare_index < 64)
+					if (flare_index < k_effect_flare_limit)
 					{
 						if (effect->event_delay != 0.0f)
 						{
-							byte *tag = TAG_GET(byte, part->tag_index);
+							s_lens_flare_definition *flare = TAG_GET(s_lens_flare_definition, part->tag_index);
 							real remaining = effect_event_fraction_remaining(effect);
-							scale *= 1.0f - curve_evaluate_transition(1.0f - remaining, *(short *)(tag + 0x3c));
+							scale *= 1.0f - curve_evaluate_transition(1.0f - remaining, flare->transition);
 						}
 						lens_flare_queue_for_view(part->tag_index, object_is_in_first_person_view(effect->object_index), 1, effect_index & 0xffff, flare_index, &position, &forward, (color3f const *)&effect->tint_color, 1.0f, scale, 1.0f);
 						++flare_index;
@@ -2923,8 +2832,8 @@ void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effe
 				{
 					if (effect->event_delay != 0.0f)
 					{
-						byte *tag = TAG_GET(byte, part->tag_index);
-						if (*(long *)(tag + 8) > 0 && !(**(byte **)(tag + 0xc) & 0x10))
+						s_light_beam_definition_view *light_beam = TAG_GET(s_light_beam_definition_view, part->tag_index);
+						if (light_beam->groups.count > 0 && !(*(byte *)light_beam->groups.address & k_light_beam_keeps_color_flag))
 						{
 							real remaining = effect_event_fraction_remaining(effect);
 							color.red *= remaining;
@@ -2961,7 +2870,7 @@ void __stdcall effect_submit_beams(s_effect_datum *effect)
 		long location_index = effect->location_indices[beam->location];
 		s_effect_location_datum *location;
 
-		while ((location = effect_location_next_inline(effect, &location_index, 3)) != 0)
+		while ((location = effect_location_next_inline(effect, &location_index, _effect_location_any)) != 0)
 		{
 			if (location->node_index != NONE)
 			{
@@ -3011,7 +2920,8 @@ void effects_advance_tick(void)
 		if (!effect_update_from_object(effect_index) && !effect_hide_or_end_unseen(effect_index))
 		{
 			bool const &deleted = effect_delete_if_finished(effect_index);
-			if (!deleted) effect_advance_events(effect_index, dt);
+			if (!deleted)
+				effect_advance_events(effect_index, dt);
 		}
 		effect_index = data_datum_index(g_effects, data_find_index(g_effects, effect_index == NONE ? 0 : (effect_index & 0xffff) + 1));
 	}
@@ -3040,10 +2950,10 @@ void effects_advance_frame(real dt)
 	particle_systems_advance_roots(dt);
 }
 
-// Rebuilds attached effects' locations when user unknown58 equips the weapon. On removal, deletes only
+// Rebuilds attached effects' locations when a user equips the weapon. On removal, deletes only
 // that user's first person weapon locations.
 // @retail 0x1776e0
-void effects_set_first_person_weapon(long unknown58, long object_index, bool attach)
+void effects_set_first_person_weapon(long user_index, long object_index, bool attach)
 {
 	long effect_index = data_datum_index(g_effects, record_pool_get_next_used_index(g_effects, 0));
 
@@ -3055,11 +2965,11 @@ void effects_set_first_person_weapon(long unknown58, long object_index, bool att
 		{
 			if (effect->object_index == object_index && TEST_FIELD_BIT(effect->is_attached))
 			{
-				effect->weapon_view_index = unknown58;
-				effect_create_locations(effect_index, effect->object_index, unknown58, 0, 0, NONE);
+				effect->weapon_view_index = user_index;
+				effect_create_locations(effect_index, effect->object_index, user_index, 0, 0, NONE);
 			}
 		}
-		else if (effect->weapon_view_index == unknown58 && effect->object_index == object_index)
+		else if (effect->weapon_view_index == user_index && effect->object_index == object_index)
 		{
 			s_effect_definition *definition = TAG_GET(s_effect_definition, effect->tag_index);
 
@@ -3071,7 +2981,7 @@ void effects_set_first_person_weapon(long unknown58, long object_index, bool att
 				{
 					s_effect_location_datum *location = DATUM(g_effect_locations, s_effect_location_datum, *location_index);
 
-					if (location->node_index != NONE && (location->node_index & 0x8000))
+					if (location->node_index != NONE && (location->node_index & k_effect_node_is_first_person_flag))
 					{
 						long next_index = location->next_index;
 
@@ -3100,37 +3010,37 @@ bool effect_sustain_with_motion(long effect_index, vector3f const *velocity, rea
 
 	if (effect)
 	{
-	s_effect_definition *definition = TAG_GET(s_effect_definition, effect->tag_index);
+		s_effect_definition *definition = TAG_GET(s_effect_definition, effect->tag_index);
 
-	effect->is_sustained = true;
-	if (velocity)
-		effect->velocity = *velocity;
-	if (values)
-	{
-		effect->spawn_half_width = values[0];
-		effect->spawn_half_height = values[1];
-	}
-	effect->scale_a = scale_a;
-	effect->scale_b = scale_b;
-	if (matrix)
-	{
-		for (long i = 0; i < definition->location_count; i++)
+		effect->is_sustained = true;
+		if (velocity)
+			effect->velocity = *velocity;
+		if (values)
 		{
-			long location_index = effect->location_indices[i];
-
-			while (location_index != NONE)
+			effect->spawn_half_width = values[0];
+			effect->spawn_half_height = values[1];
+		}
+		effect->scale_a = scale_a;
+		effect->scale_b = scale_b;
+		if (matrix)
+		{
+			for (long i = 0; i < definition->location_count; i++)
 			{
-				s_effect_location_datum *location = DATUM(g_effect_locations, s_effect_location_datum, location_index);
+				long location_index = effect->location_indices[i];
 
-				transform4x3f *location_matrix = &location->matrix;
+				while (location_index != NONE)
+				{
+					s_effect_location_datum *location = DATUM(g_effect_locations, s_effect_location_datum, location_index);
 
-				location_index = location->next_index;
-				*location_matrix = *matrix;
-				location_matrix->scale = 1.0f;
+					transform4x3f *location_matrix = &location->matrix;
+
+					location_index = location->next_index;
+					*location_matrix = *matrix;
+					location_matrix->scale = 1.0f;
+				}
 			}
 		}
-	}
-	result = true;
+		result = true;
 	}
 	return result;
 }
@@ -3141,12 +3051,12 @@ bool effect_sustain_with_motion(long effect_index, vector3f const *velocity, rea
 void object_update_effect_locations(long object_index)
 {
 	s_effect_object *object = OBJECT_GET(object_index);
-	long count = object->attachments_size / sizeof(s_effect_attachment);
-	s_effect_attachment *attachments = (s_effect_attachment *)((byte *)object + object->attachments_offset);
+	long count = object->attachments_size / sizeof(s_object_attachment_slot);
+	s_object_attachment_slot *attachments = (s_object_attachment_slot *)((byte *)object + object->attachments_offset);
 
 	for (long i = 0; i < count; i++)
 	{
-		if (attachments[i].type == 2)
+		if (attachments[i].kind == _attachment_effect)
 		{
 			long effect_index = attachments[i].index;
 			s_effect_datum *effect = (s_effect_datum *)record_pool_lookup_checked(g_effects, effect_index);
@@ -3170,7 +3080,7 @@ bool effect_get_looping_sound_position(long effect_index, point3f *point, vector
 	{
 		s_effect_definition *definition = TAG_GET(s_effect_definition, effect->tag_index);
 		long location_index = effect->location_indices[definition->looping_sound_location];
-		s_effect_location_datum *location = effect_location_next(effect, &location_index, 3);
+		s_effect_location_datum *location = effect_location_next(effect, &location_index, _effect_location_any);
 
 		if (location)
 		{
@@ -3204,8 +3114,8 @@ static __forceinline s_effect_location_datum *effect_detach_location_next(s_effe
 		return 0;
 	location = DATUM(g_effect_locations, s_effect_location_datum, *location_index);
 	*location_index = location->next_index;
-	if (location->node_index != NONE && (location->node_index & 0x8000))
-		location = effect_location_next(effect, location_index, 0);
+	if (location->node_index != NONE && (location->node_index & k_effect_node_is_first_person_flag))
+		location = effect_location_next(effect, location_index, _effect_location_third_person);
 	return location;
 }
 
@@ -3224,7 +3134,9 @@ bool effect_leave_object(long effect_index)
 		for (long i = 0; i < definition->location_count; i++)
 		{
 			long location_index = effect->location_indices[i];
-			bool detaches_to_world_space = i < 16 ? (definition->location_flags_low & (1 << i)) != 0 : (definition->location_flags_high & (1 << (i - 16))) != 0;
+			bool detaches_to_world_space = i < k_location_flags_per_word ?
+				(definition->location_flags_low & (1 << i)) != 0 :
+				(definition->location_flags_high & (1 << (i - k_location_flags_per_word))) != 0;
 
 			if (detaches_to_world_space)
 			{
@@ -3301,29 +3213,29 @@ void effect_choose_colors(s_effect_datum *effect, long object_index, s_effect_pa
 
 		if (index != NONE)
 		{
-			byte *datum = g_object_lighting_cache_pool->data + (index & 0xffff) * 0x100;
+			s_object_drawing_state *state = OBJECT_RENDER_STATE_AT(index);
 
-			if (datum[2])
+			if (state->has_light)
 			{
-				effect->color_a = *(dword *)(datum + 0x2c);
-				effect->color_b = *(dword *)(datum + 0x28);
+				effect->color_a = state->light.light_color;
+				effect->color_b = state->light.surface_color;
 				found = true;
 			}
 		}
 	}
 	if (search && !found)
 	{
-		s_effect_color_query query;
+		s_light_sample sample;
 		long location_index = effect->location_indices[0];
 
-		query.normal_x = 0.0f;
-		query.normal_y = 0.0f;
-		query.color_a = 0xff404040;
-		query.color_b = 0xff404040;
-		query.normal_z = -1.0f;
-		if (!parameters || !parameters->source || surface_lighting_sample_collision(parameters->source, &query))
+		sample.direction.i = 0.0f;
+		sample.direction.j = 0.0f;
+		sample.surface_color = k_effect_default_light;
+		sample.light_color = k_effect_default_light;
+		sample.direction.k = -1.0f;
+		if (!parameters || !parameters->source || surface_lighting_sample_collision(parameters->source, &sample))
 		{
-			s_effect_location_datum *location = effect_location_next(effect, &location_index, 3);
+			s_effect_location_datum *location = effect_location_next(effect, &location_index, _effect_location_any);
 
 			if (!location)
 				goto done;
@@ -3331,13 +3243,13 @@ void effect_choose_colors(s_effect_datum *effect, long object_index, s_effect_pa
 				transform4x3f matrix;
 				transform4x3f *location_matrix = effect_location_get_matrix(location, effect, &matrix, false);
 
-				if (surface_lighting_trace_rays(0, NONE, 0, &query, 0, &location_matrix->position))
+				if (surface_lighting_trace_rays(0, NONE, 0, &sample, 0, &location_matrix->position))
 					goto done;
 			}
 		}
 		found = true;
-		effect->color_a = query.color_b;
-		effect->color_b = query.color_a;
+		effect->color_a = sample.light_color;
+		effect->color_b = sample.surface_color;
 	}
 done:
 	if (parameters && !TEST_FIELD_BIT(parameters->colors_set) && found)
@@ -3350,19 +3262,20 @@ done:
 
 #include "window_channels.h"
 #include "screen_ids.h"
+#include "window_manager.h"
 
 /* a screen of the menu; the focused one leads to the others through child */
 struct s_effect_menu_screen
 {
-    byte unknown00[4];
-    s_effect_menu_screen *parent;
-    byte unknown08[8];
-    s_effect_menu_screen *child;
-    byte unknown14[0x70 - 0x14];
-    long screen_id;
+	byte unknown00[4];
+	s_effect_menu_screen *parent;
+	byte unknown08[8];
+	s_effect_menu_screen *child;
+	byte unknown14[0x70 - 0x14];
+	long screen_id;
 };
-CHECK_LAYOUT(offsetof(c_window_manager, windows_5) + 4 * sizeof(c_menu_window_channel)
-     + offsetof(c_window_channel, focus) == 0x1c8);
+CHECK_LAYOUT(offsetof(c_window_manager, windows_5) + k_window_channel_shared_window * sizeof(c_menu_window_channel)
+	 + offsetof(c_window_channel, focus) == 0x1c8);
 
 PRIVATE __forceinline long effect_pool_datum_index(s_record_pool *array, long index)
 {
@@ -3377,15 +3290,15 @@ PRIVATE __forceinline long effect_pool_datum_index(s_record_pool *array, long in
 // @retail 0x176cb0
 void effects_submit_for_menu(void)
 {
-	if (g_current_game && g_current_game->is_running && g_current_game->game_type == 3 && ((s_effect_menu_screen *)g_window_manager.windows_5[4].focus))
+	if (g_current_game && g_current_game->is_running && g_current_game->game_type == 3 && ((s_effect_menu_screen *)g_window_manager.windows_5[k_window_channel_shared_window].focus))
 	{
-		s_effect_menu_screen *screen = ((s_effect_menu_screen *)g_window_manager.windows_5[4].focus)->child;
+		s_effect_menu_screen *screen = ((s_effect_menu_screen *)g_window_manager.windows_5[k_window_channel_shared_window].focus)->child;
 		for (;;)
 		{
 			if (!screen)
 			{
-				if (!((s_effect_menu_screen *)g_window_manager.windows_5[4].focus)->parent)
-					screen = ((s_effect_menu_screen *)g_window_manager.windows_5[4].focus);
+				if (!((s_effect_menu_screen *)g_window_manager.windows_5[k_window_channel_shared_window].focus)->parent)
+					screen = ((s_effect_menu_screen *)g_window_manager.windows_5[k_window_channel_shared_window].focus);
 				break;
 			}
 			if (!screen->child)

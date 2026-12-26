@@ -8,14 +8,7 @@
 #include "animation_state.h"
 #include "biped_footstep_events.h"
 #include "bipeds.h"
-
-enum e_footstep_event
-{
-	_step_first_foot = 2,
-	_step_second_foot = 3,
-	_step_other_9 = 9,
-	_step_other_10 = 10
-};
+#include "animation_graph_lookups.h"
 
 enum e_footstep_effect
 {
@@ -31,7 +24,6 @@ enum
 	_first_foot_marker = 0,
 	_second_foot_marker = 1,
 	_shared_footstep_marker = 2,
-	_movement_blend_channel = 1,
 	_biped_sprint_bit = 4,
 	k_maximum_footstep_scale = 0x7f
 };
@@ -75,8 +67,8 @@ void __stdcall biped_on_footstep_event(long biped_index, s_animation_frame_event
 		long effect;
 		long saved_strength;
 
-		if (state->channels[_movement_blend_channel].graph_tag_index != NONE &&
-			state->channels[_movement_blend_channel].animation_id.index != NONE)
+		if (state->channels[_animation_channel_slow_movement].graph_tag_index != NONE &&
+			state->channels[_animation_channel_slow_movement].animation_id.index != NONE)
 		{
 			scale = 1.0f - footstep_blend_fraction(state->movement_blend);
 			scale = PIN(scale, 0.0f, 1.0f);
@@ -102,16 +94,16 @@ void __stdcall biped_on_footstep_event(long biped_index, s_animation_frame_event
 		// The two additional events use fixed effects at the same contact point.
 		switch (event->type)
 		{
-		case _step_first_foot:
+		case _animation_event_first_foot:
 			biped_play_footstep_effect(biped_index, effect, scale, _first_foot_marker);
 			break;
-		case _step_second_foot:
+		case _animation_event_second_foot:
 			biped_play_footstep_effect(biped_index, effect, scale, _second_foot_marker);
 			break;
-		case _step_other_9:
+		case _animation_event_other_step_9:
 			biped_play_footstep_effect(biped_index, _footstep_effect_for_event_9, scale, _shared_footstep_marker);
 			break;
-		case _step_other_10:
+		case _animation_event_other_step_10:
 			biped_play_footstep_effect(biped_index, _footstep_effect_for_event_10, scale, _shared_footstep_marker);
 			break;
 		}

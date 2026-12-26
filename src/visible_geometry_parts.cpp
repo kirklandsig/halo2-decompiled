@@ -2,24 +2,18 @@
 /* Marks which parts of the entries in the visible geometry list can be seen, or reached by a light, and puts
    these parts in the render queues. */
 
-#include "cluster_mask_storage.h"
 #include "material_records_storage.h"
 #include "target_cache_storage.h"
-#include "shader_storage.h"
 #include "projection_storage.h"
-#include "view_context_storage.h"
 #include "base_definitions.h"
 #include "visibility_storage.h"
 #include "camera_storage.h"
 #include "frame_storage.h"
-#include "reset_storage.h"
 #include "globals.h"
 #include "visible_geometry_frustums.h"
 #include "index_cache_storage.h"
-#include "physical_memory.h"
 #include <string.h>
 #include <xtl.h>
-#include "render_view_records.h"
 #include "visible_geometry_parts.h"
 #include "render_device.h"
 #include "render_queue.h"
@@ -27,6 +21,7 @@
 #include "matrix_products.h"
 #include "havok_tree_visibility.h"
 #include "render_visibility_lists.h"
+#include "shader_external_vector.h"
 
 struct s_word_bit_iterator
 {
@@ -38,121 +33,125 @@ struct s_word_bit_iterator
 
 template<long N> struct s_visibility_query_storage
 {
-    s_visibility_query_list list;
-    dword indices[N];
+	s_visibility_query_list list;
+	dword indices[N];
 };
 
 struct s_visibility_sphere_query
 {
-    point3f center;
-    real radius;
+	point3f center;
+	real radius;
 };
 
 void visible_entry_mark_parts_in_sphere(short entry_index, point3f const *center, real radius);
 
-// Tests entries with flag 0x40 and no visible bit (1). The camera tests its own entries and each light
+// Tests the entries that ask for it and have no visible part yet. The camera tests its own entries and each light
 // or shadow tests only the entries it added. A sphere query transforms the center but keeps the radius.
 // @retail 0x44720
 void visible_entries_mark_parts(void)
 {
-    s_visible_geometry_pass *state = g_material_records_storage.positions.state;
-    long end = g_material_records_storage.positions.previous;
-    if (state->active) end = g_material_records_storage.positions.current;
-    end = (word)end;
-    word index = (word)(state->active ? g_material_records_storage.positions.previous : 0);
-    while (index < end)
-    {
-        dword entry_flags = g_material_records_storage.visible_geometry_entries[(short)index].render_flags;
-        if (!(entry_flags & 1) && (entry_flags & 0x40))
-        {
-            s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[(short)index];
-            if (*(long *)((byte *)state + 0x2a7c) == 1)
-            {
-                point3f center = *(point3f *)((byte *)state + 0x2a68);
-                transform4x3f const *transform = *(transform4x3f **)(entry->draw_context + 0xc);
-                if (transform)
-                {
-                    if (transform->scale != 0.0f)
-                    {
-                        point3f local;
-                        local.x = center.x - transform->position.x;
-                        local.y = center.y - transform->position.y;
-                        local.z = center.z - transform->position.z;
-                        if (transform->scale != 1.0f)
-                        {
-                            real inverse = 1.0f / transform->scale;
-                            local.x *= inverse; local.y *= inverse; local.z *= inverse;
-                        }
-                        center.x = transform->forward.k * local.z + transform->forward.j * local.y + transform->forward.i * local.x;
-                        center.y = transform->left.k * local.z + transform->left.j * local.y + transform->left.i * local.x;
-                        center.z = transform->up.k * local.z + transform->up.j * local.y + transform->up.i * local.x;
-                    }
-                    else
-                    {
-                        center.x = 0.0f;
-                        center.y = 0.0f;
-                        center.z = 0.0f;
-                    }
-                }
-                visible_entry_mark_parts_in_sphere((short)index, &center, *(real *)((byte *)state + 0x2a74));
-            }
-            else if (entry_flags & 8)
-            {
-                // Objects and instances use flag 8 to test every cluster in their mask.
-                long section = *(short *)(entry->draw_context + 8);
-                dword const *words = (dword const *)((byte *)g_material_records_storage.positions.state + (section + 0xa6) * 16);
-                s_word_bit_iterator iterator = { 4, 0, words[0], words };
-                long visible;
-                while (word_bit_iterator_next(&iterator, &visible))
-                    visible_entry_mark_parts_in_frustums((short)index, (short)visible);
-            }
-            else
-                visible_entry_mark_parts_in_frustums((short)index, *(short *)(entry->draw_context + 8));
-        }
-        ++index;
-    }
+	s_bit_vector_pool *state = g_material_records_storage.positions.state;
+	long end = g_material_records_storage.positions.previous;
+	if (state->mode != _visibility_query_camera)
+		end = g_material_records_storage.positions.current;
+	end = (word)end;
+	word index = (word)(state->mode != _visibility_query_camera ? g_material_records_storage.positions.previous : 0);
+	while (index < end)
+	{
+		dword entry_flags = g_material_records_storage.visible_geometry_entries[(short)index].render_flags;
+		if (!(entry_flags & VISIBLE_ENTRY_FLAG(_visible_entry_is_marked_bit)) && (entry_flags & VISIBLE_ENTRY_FLAG(_visible_entry_tests_parts_bit)))
+		{
+			s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[(short)index];
+			if (state->query_type == _visibility_query_in_sphere)
+			{
+				point3f center = state->center;
+				transform4x3f const *transform = VISIBLE_ENTRY_TRANSFORM(entry);
+				if (transform)
+				{
+					if (transform->scale != 0.0f)
+					{
+						point3f local;
+						local.x = center.x - transform->position.x;
+						local.y = center.y - transform->position.y;
+						local.z = center.z - transform->position.z;
+						if (transform->scale != 1.0f)
+						{
+							real inverse = 1.0f / transform->scale;
+							local.x *= inverse;
+							local.y *= inverse;
+							local.z *= inverse;
+						}
+						center.x = transform->forward.k * local.z + transform->forward.j * local.y + transform->forward.i * local.x;
+						center.y = transform->left.k * local.z + transform->left.j * local.y + transform->left.i * local.x;
+						center.z = transform->up.k * local.z + transform->up.j * local.y + transform->up.i * local.x;
+					}
+					else
+					{
+						center.x = 0.0f;
+						center.y = 0.0f;
+						center.z = 0.0f;
+					}
+				}
+				visible_entry_mark_parts_in_sphere((short)index, &center, state->radius);
+			}
+			else if (entry_flags & VISIBLE_ENTRY_FLAG(_visible_entry_has_cluster_mask_bit))
+			{
+				// Objects and instances test every cluster in their mask.
+				long mask_index = VISIBLE_ENTRY_CLUSTER_MASK(entry);
+				dword const *words = g_material_records_storage.positions.state->entries[mask_index];
+				s_word_bit_iterator iterator = { 4, 0, words[0], words };
+				long visible;
+				while (word_bit_iterator_next(&iterator, &visible))
+					visible_entry_mark_parts_in_frustums((short)index, (short)visible);
+			}
+			else
+				visible_entry_mark_parts_in_frustums((short)index, VISIBLE_ENTRY_CLUSTER_MASK(entry));
+		}
+		++index;
+	}
 }
 
-/* Queues visible parts for the camera (group 0) or the later pass. Entries must have nonzero opacity,
-   match selection_mask in the low 21 bits and belong to depth group level (31 for no group).
-   force or flag 0x8000 selects the replacement material when one is available. */
+/* Queues visible parts for the camera or, in the other groups, for the light or shadow that is drawn. Entries
+   must have nonzero opacity, one of the flags of selection_mask and the depth group level. force or the flag
+   of the entry selects the replacement material when one is available. */
 // @retail 0x44c90
 void __stdcall visible_entries_queue_parts(long group, dword selection_mask, long level,
-    dword and_mask, dword or_mask, dword fallback_and_mask, dword fallback_or_mask, bool force)
+	dword and_mask, dword or_mask, dword fallback_and_mask, dword fallback_or_mask, bool force)
 {
-    long end = (word)(!group ? g_material_records_storage.positions.previous : g_material_records_storage.positions.current);
-    long begin = !group ? 0 : (word)g_material_records_storage.positions.previous;
-    for (long index = begin; index < end; ++index)
-    {
-        dword entry_flags = g_material_records_storage.visible_geometry_entries[(short)index].render_flags;
-        s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[(short)index];
-        if (!((entry_flags & selection_mask) & 0x1fffff) ||
-            ((entry->flags >> 4) & 0x1f) != level || !(entry_flags & 1) || entry->draw_context[0xa] <= 0) continue;
-        byte weight = g_material_records_storage.positions.weights[index];
-        long transform_index = entry->flags & 0xf;
-        byte material_index = g_material_records_storage.positions.material_indices[(short)index];
-        long material = NONE;
-        if (material_index != 0xff)
-            material = g_material_records_storage.positions.materials[material_index];
-        byte *geometry = visible_entry_geometry(&g_material_records_storage.visible_geometry_entries[(short)index], entry_flags);
-        if (!geometry) continue;
-        // Full camouflage switches the draw stage masks for this and all subsequent entries in the call.
-        if ((*(byte **)(entry->draw_context))[0x76] == 0xff)
-        {
-            and_mask = fallback_and_mask;
-            or_mask = fallback_or_mask;
-        }
-        for (long part = 0; part < *(long *)geometry; ++part)
-        {
-            byte context[0x2c];
-            if (visible_part_get_sort_info((short)index, context, (short)part, (short)transform_index))
-            {
-                long selected = force || (entry->render_flags & 0x8000) ? material : NONE;
-                render_queue_add_visible_part(index, part, group, weight, (s_visible_part_sort_context *)context,
-                    selected, level != 31, and_mask, or_mask);
-            }
-        }
-    }
+	long end = (word)(!group ? g_material_records_storage.positions.previous : g_material_records_storage.positions.current);
+	long begin = !group ? 0 : (word)g_material_records_storage.positions.previous;
+	for (long index = begin; index < end; ++index)
+	{
+		dword entry_flags = g_material_records_storage.visible_geometry_entries[(short)index].render_flags;
+		s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[(short)index];
+		if (!((entry_flags & selection_mask) & k_visible_entry_flags_mask) ||
+			VISIBLE_ENTRY_DEPTH_GROUP(entry->flags) != level || !(entry_flags & VISIBLE_ENTRY_FLAG(_visible_entry_is_marked_bit)) || VISIBLE_ENTRY_OPACITY(entry) <= 0) continue;
+		byte weight = g_material_records_storage.positions.weights[index];
+		long transform_index = VISIBLE_ENTRY_REGION(entry->flags);
+		byte material_index = g_material_records_storage.positions.material_indices[(short)index];
+		long material = NONE;
+		if (material_index != k_no_replacement_material)
+			material = g_material_records_storage.positions.materials[material_index];
+		s_draw_geometry *geometry = visible_entry_geometry(&g_material_records_storage.visible_geometry_entries[(short)index], entry_flags);
+		if (!geometry)
+			continue;
+		// Full camouflage switches the draw stage masks for this and all subsequent entries in the call.
+		if (VISIBLE_ENTRY_OBJECT(entry)->camouflage == 0xff)
+		{
+			and_mask = fallback_and_mask;
+			or_mask = fallback_or_mask;
+		}
+		for (long part = 0; part < geometry->part_count; ++part)
+		{
+			s_visible_part_sort_context context;
+			if (visible_part_get_sort_info((short)index, &context, (short)part, (short)transform_index))
+			{
+				long selected = force || (entry->render_flags & VISIBLE_ENTRY_FLAG(_visible_entry_overrides_material_bit)) ? material : NONE;
+				render_queue_add_visible_part(index, part, group, weight, &context,
+					selected, level != k_no_depth_group, and_mask, or_mask);
+			}
+		}
+	}
 }
 
 /* Searches the geometry tree for subparts touching the sphere. Without a tree, tests each subpart's
@@ -160,84 +159,86 @@ void __stdcall visible_entries_queue_parts(long group, dword selection_mask, lon
 // @retail 0x45560
 void visible_entry_mark_parts_in_sphere(short entry_index, point3f const *center, real radius)
 {
-    long index = entry_index;
-    byte *geometry = visible_entry_geometry(&g_material_records_storage.visible_geometry_entries[index], g_material_records_storage.visible_geometry_entries[index].render_flags);
-    s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[index];
-    point3f point = *center;
-    if (geometry)
-    {
-        if (*(long *)(geometry + 0x30) > 0)
-        {
-            __declspec(align(16)) s_visibility_query_storage<512> first, second;
-            s_visibility_sphere_query query;
-            second.list.indices = second.indices;
-            second.list.count = 0;
-            second.list.capacity = (long)0x80000200;
-            first.list.indices = first.indices;
-            first.list.count = 0;
-            first.list.capacity = (long)0x80000200;
-            point3f query_center;
-            query_center.x = center->x;
-            query_center.y = center->y;
-            query_center.z = center->z;
-            void *const &tree = *(byte **)(geometry + 0x2c);
-            query.center.x = query_center.x;
-            query.center.y = query_center.y;
-            query.center.z = query_center.z;
-            query.radius = radius;
-            havok_tree_collect_in_sphere(tree, &query, &first.list, &second.list);
-            visible_geometry_mark_subparts((short)index, true, (s_geometry_visibility_list *)&second.list,
-                (s_geometry_visibility_list *)&first.list);
-            release_visibility_list(&first.list);
-            release_visibility_list(&second.list);
-        }
-        else
-        {
-            dword *visible = *(dword **)(entry->draw_context + 4);
-            long cached_node = NONE;
-            for (long i = 0; i < *(long *)(geometry + 8); ++i)
-            {
-                if (!(visible[i >> 5] & (1 << (i & 31))))
-                {
-                    byte *element = *(byte **)(geometry + 0xc) + i * 8;
-                    bool intersects = true;
-                    if (*(word *)(element + 4) != 0xffff)
-                    {
-                        byte *bound = *(byte **)(geometry + 0x14) + *(word *)(element + 4) * 20;
-                        point3f position = *(point3f *)bound;
-                        long tag = entry->tag;
-                        if (tag != NONE)
-                        {
-                            long object_index = **(long **)entry->draw_context;
-                            /* The node is a byte and never NONE, so that test does nothing; the original has
-                               it. */
-                            if (object_index != NONE && bound[0x10] != NONE && bound[0x10] != cached_node)
-                            {
-                                long count = 0;
-                                transform4x3f *nodes = object_nodes_get(object_index, &count);
-                                if (count)
-                                {
-                                    transform4x3f transform;
-                                    byte *definition = g_tag_instances[tag & 0xffff].bytes;
-                                    matrix4x3_concatenate(&nodes[bound[0x10]], (transform4x3f *)(*(byte **)(definition + 0x4c) + bound[0x10] * 0x60 + 0x28), &transform);
-                                    matrix4x3_unapply_point(&transform, center, &point);
-                                    cached_node = bound[0x10];
-                                }
-                            }
-                        }
-                        real combined_radius = *(real *)(bound + 0xc) + radius;
-                        real dx = point.x - position.x;
-                        real dy = point.y - position.y;
-                        real dz = point.z - position.z;
-                        intersects = dx * dx + dy * dy + dz * dz <= combined_radius * combined_radius;
-                    }
-                    if (intersects)
-                    {
-                        entry->render_flags |= 1;
-                        visible[i >> 5] |= 1 << (i & 31);
-                    }
-                }
-            }
-        }
-    }
+	long index = entry_index;
+	s_draw_geometry *geometry = visible_entry_geometry(&g_material_records_storage.visible_geometry_entries[index], g_material_records_storage.visible_geometry_entries[index].render_flags);
+	s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[index];
+	point3f point = *center;
+	if (geometry)
+	{
+		if (geometry->tree_index_count > 0)
+		{
+			// first gets the single subparts that the sphere touches, second the runs that lie in it as a whole.
+			__declspec(align(16)) s_visibility_query_storage<512> first, second;
+			s_visibility_sphere_query query;
+			second.list.indices = second.indices;
+			second.list.count = 0;
+			second.list.capacity = (long)(512 | k_visibility_list_is_callers_flag);
+			first.list.indices = first.indices;
+			first.list.count = 0;
+			first.list.capacity = (long)(512 | k_visibility_list_is_callers_flag);
+			point3f query_center;
+			query_center.x = center->x;
+			query_center.y = center->y;
+			query_center.z = center->z;
+			void *const &tree = geometry->visibility_tree;
+			query.center.x = query_center.x;
+			query.center.y = query_center.y;
+			query.center.z = query_center.z;
+			query.radius = radius;
+			havok_tree_collect_in_sphere(tree, &query, &first.list, &second.list);
+			visible_geometry_mark_subparts((short)index, true, (s_geometry_visibility_list *)&second.list,
+				(s_geometry_visibility_list *)&first.list);
+			release_visibility_list(&first.list);
+			release_visibility_list(&second.list);
+		}
+		else
+		{
+			// Without a tree: the sphere of each subpart that is not marked yet
+			dword *visible = VISIBLE_ENTRY_SUBPARTS(entry);
+			long cached_node = NONE;
+			for (long i = 0; i < geometry->subpart_count; ++i)
+			{
+				if (!(visible[i >> 5] & (1 << (i & 31))))
+				{
+					s_draw_subpart *element = &geometry->subparts[i];
+					bool intersects = true;
+					if (element->bound_index != k_no_subpart_bound)
+					{
+						s_visibility_bound_record *bound = TABLE_ENTRY(s_visibility_bound_record, geometry->bounds, element->bound_index);
+						point3f position = bound->center;
+						long tag = entry->tag;
+						if (tag != NONE)
+						{
+							long object_index = VISIBLE_ENTRY_OBJECT(entry)->object_index;
+							/* The node is a byte and never NONE, so that test does nothing; the original has
+							   it. */
+							if (object_index != NONE && bound->transform_index != NONE && bound->transform_index != cached_node)
+							{
+								long count = 0;
+								transform4x3f *nodes = object_nodes_get(object_index, &count);
+								if (count)
+								{
+									transform4x3f transform;
+									s_render_model_tag_view *definition = (s_render_model_tag_view *)g_tag_instances[tag & 0xffff].bytes;
+									matrix4x3_concatenate(&nodes[bound->transform_index], &definition->nodes[bound->transform_index].inverse, &transform);
+									matrix4x3_unapply_point(&transform, center, &point);
+									cached_node = bound->transform_index;
+								}
+							}
+						}
+						real combined_radius = bound->radius + radius;
+						real dx = point.x - position.x;
+						real dy = point.y - position.y;
+						real dz = point.z - position.z;
+						intersects = dx * dx + dy * dy + dz * dz <= combined_radius * combined_radius;
+					}
+					if (intersects)
+					{
+						entry->render_flags |= VISIBLE_ENTRY_FLAG(_visible_entry_is_marked_bit);
+						visible[i >> 5] |= 1 << (i & 31);
+					}
+				}
+			}
+		}
+	}
 }

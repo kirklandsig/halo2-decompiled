@@ -83,7 +83,6 @@ enum
 	k_screen_starts_over_flags = k_screen_is_return_flag | k_screen_skips_history_flag | k_screen_clears_history_flag,
 	k_maximum_found_sessions = 32,
 	k_milliseconds_per_minute = 60000,
-	k_first_campaign_id = 1,
 	k_first_campaign_map_id = 0x69
 };
 
@@ -2336,7 +2335,7 @@ void session_party_return_to_lobby(void)
 // @retail 0x199a92
 void session_lobby_select_campaign(void)
 {
-	g_window_manager.campaign_id = k_first_campaign_id;
+	g_window_manager.campaign_id = k_main_campaign_id;
 	if (level_get_campaign_list())
 	{
 		long map_id = player_slots_get_campaign_level();
@@ -2344,9 +2343,9 @@ void session_lobby_select_campaign(void)
 
 		if (map_id < k_first_campaign_map_id)
 			map_id = k_first_campaign_map_id;
-		if (!level_find_campaign_scenario(k_first_campaign_id, map_id))
+		if (!level_find_campaign_scenario(k_main_campaign_id, map_id))
 			map_id = k_first_campaign_map_id;
-		level = level_find_campaign_scenario(k_first_campaign_id, map_id);
+		level = level_find_campaign_scenario(k_main_campaign_id, map_id);
 		if (level)
 		{
 			g_window_manager.campaign_map_id = level->map_id;
@@ -2354,7 +2353,7 @@ void session_lobby_select_campaign(void)
 			g_window_manager.is_campaign_resume_requested = false;
 			if (network_session_manager_is_leader())
 			{
-				session_lobby_set_map(k_first_campaign_id, level->map_id);
+				session_lobby_set_map(k_main_campaign_id, level->map_id);
 				session_lobby_set_difficulty(_game_difficulty_normal);
 			}
 		}

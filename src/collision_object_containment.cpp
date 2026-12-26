@@ -8,7 +8,6 @@
 #include "collision_object_containment.h"
 #include "structure_cluster_portals.h"
 
-#define k_bsp_key_node_mask 0xff
 
 struct s_mix_output;
 struct s_mix_source;

@@ -10,16 +10,56 @@
 
 struct D3DResource;
 
-/* One bitmap. Its flags: 1 both sides are powers of two, 2 compressed in blocks of 4 by 4 pixels, 4
-   palettized (format 17), 8 swizzled, 0x100 allocated at run time, 0x800 allocated without memory for its
-   pixels. mipmap_count does not count the full size level. */
-/* s_bitmap_element::flags */
-enum
+enum e_bitmap_type
 {
-	/* The texture is a linear one: its coordinates count pixels and do not run from 0 to 1. */
-	k_bitmap_linear_flag = 0x10
+	_bitmap_type_flat = 0,
+	_bitmap_type_volume = 1,
+	_bitmap_type_cube_map = 2,
 };
 
+/* How the pixels are stored. bitmap_decode_pixel (src/bitmap_pixels.cpp) reads them. No format has the
+   numbers left out. */
+enum e_bitmap_format
+{
+	_bitmap_format_alpha_8 = 0,
+	_bitmap_format_gray_8 = 1,
+	_bitmap_format_alpha_gray_8 = 2,  /* one value for both */
+	_bitmap_format_alpha_8_gray_8 = 3,
+	_bitmap_format_red_5_green_6_blue_5 = 6,
+	_bitmap_format_alpha_1_color_5 = 8,
+	_bitmap_format_alpha_4_color_4 = 9,
+	_bitmap_format_color_8 = 10,  /* 32 bits, without a use for the alpha */
+	_bitmap_format_alpha_8_color_8 = 11,
+	/* compressed in blocks of 4 by 4 pixels (s3tc.h) */
+	_bitmap_format_dxt1 = 14,
+	_bitmap_format_dxt3 = 15,
+	_bitmap_format_dxt5 = 16,
+	_bitmap_format_palette_normals = 17,  /* an index into a palette of normal vectors */
+	_bitmap_format_palette = 18,
+	_bitmap_format_alpha_color_floats = 19,
+	_bitmap_format_color_floats = 20,
+	_bitmap_format_color_half_floats = 21,
+	_bitmap_format_red_8_green_8 = 22,
+	_bitmap_format_green_8_blue_8 = 23,
+	k_bitmap_format_count = 24,
+};
+
+enum
+{
+	k_bitmap_is_power_of_two_flag = 1,  /* both sides are */
+	k_bitmap_is_compressed_flag = 2,
+	k_bitmap_has_palette_flag = 4,
+	k_bitmap_is_swizzled_flag = 8,
+	k_bitmap_linear_flag = 0x10,  /* its texture coordinates are pixels, not 0 to 1 */
+	k_bitmap_has_own_color_format_flag = 0x20,  /* its 32-bit colors have a device format of their own */
+	k_bitmap_waits_despite_shared_texture_flag = 0x80,  /* in texture_cache_bitmap_fetch_texture */
+	k_bitmap_is_allocated_flag = 0x100,  /* made at run time */
+	k_bitmap_is_cached_flag = 0x200,  /* the texture cache loads its pixels */
+	k_bitmap_is_requested_flag = 0x400,  /* it is in the texture cache's list of bitmaps to load ahead */
+	k_bitmap_without_pixels_flag = 0x800,  /* made without memory for its pixels */
+};
+
+/* One bitmap. mipmap_count does not count the full size level. */
 struct s_bitmap_element
 {
 	dword signature;
@@ -60,7 +100,7 @@ struct s_bitmap_sprite
 	short bitmap_index;
 	byte unknown02[6];
 	box2f bounds;
-	byte unknown18[8];
+	point2f pivot;  /* the point that stands on the place where the sprite is drawn */
 };
 CHECK_SIZE(s_bitmap_sprite, 0x20);
 CHECK_OFFSET(s_bitmap_sprite, bitmap_index, 0x0);
@@ -82,9 +122,16 @@ CHECK_OFFSET(s_bitmap_sequence, bitmap_count, 0x22);
 CHECK_OFFSET(s_bitmap_sequence, sprite_count, 0x34);
 CHECK_OFFSET(s_bitmap_sequence, sprites, 0x38);
 
+/* What a bitmap tag is for */
+enum e_bitmap_kind
+{
+	_bitmap_kind_sprites = 3,
+};
+
 struct s_bitmap_tag
 {
-	byte unknown00[0x3c];
+	short kind;
+	byte unknown02[0x3c - 2];
 	long sequence_count;
 	s_bitmap_sequence *sequences;
 	long bitmap_count;

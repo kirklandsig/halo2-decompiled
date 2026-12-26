@@ -16,6 +16,7 @@
 
 #define k_real_epsilon 0.0001f
 #include "collision_shape_tests.h"
+#include "effects.h"
 
 enum
 {
@@ -598,118 +599,68 @@ bool collision_trace_shapes(s_collision_shape_collection const *shapes, point3f 
 	return false;
 }
 
-/* The emitter adds a translation, yaw and pitch to its source transform. */
-struct s_particle_emitter_offsets
-{
-	byte unknown00[0x9c];
-	vector3f position_offset;
-	real yaw_offset;
-	real pitch_offset;
-};
-
 // Returns the emitter's offset, in the space of its source.
 // @retail 0x2470e0
-inline vector3f *particle_emitter_local_translation(s_particle_emitter_offsets *emitter_definition)
+inline vector3f *particle_emitter_local_translation(s_particle_emitter_definition *definition)
 {
-	return &emitter_definition->position_offset;
+	return &definition->offset;
 }
 
 // Returns the two angles that turn the emitter from its source: yaw, then pitch.
 // @retail 0x2470f0
-real *particle_emitter_get_angles(s_particle_emitter_offsets *emitter_definition)
+real *particle_emitter_get_angles(s_particle_emitter_definition *definition)
 {
-	return &emitter_definition->yaw_offset;
+	return &definition->yaw_offset;
 }
-
-struct s_particle_system_flags_view
-{
-	byte unknown00[0xc];
-	word flag0 : 1;
-	word flag1 : 1;
-	word flag2 : 1;
-	word flag3 : 1;
-	word flag4 : 1;
-	word flag5 : 1;
-	word flag6 : 1;
-	word flag7 : 1;
-	word flag8 : 1;
-	word was_emitting : 1;
-	word flag10 : 1;
-	word flag11 : 1;
-	word flag12 : 1;
-	word flag13 : 1;
-	word flag14 : 1;
-	word flag15 : 1;
-};
-
-struct s_particle_definition_flags_view
-{
-	byte unknown00[0x16];
-	word bit0 : 1;
-	word bit1 : 1;
-	word bit2 : 1;
-	word bit3 : 1;
-	word bit4 : 1;
-	word bit5 : 1;
-	word bit6 : 1;
-	word can_interpolate : 1;
-	word bit8 : 1;
-	word bit9 : 1;
-	word bit10 : 1;
-	word bit11 : 1;
-	word bit12 : 1;
-	word bit13 : 1;
-	word bit14 : 1;
-	word bit15 : 1;
-};
 
 // Tells whether the definition allows new particles to be spread along the way that the emitter moved.
 // @retail 0x247120
-long particle_definition_can_interpolate(s_particle_definition_flags_view const *definition)
+long particle_definition_can_interpolate(s_effect_particle_system_definition const *definition)
 {
-	return definition->can_interpolate;
+	return definition->spreads_births;
 }
+
+/* The flags of a particle system on their own, to match the original's code */
+struct s_particle_system_flags_view
+{
+	byte unknown00[0xc];
+	word : 9;
+	word has_previous_emission : 1;
+	word : 6;
+};
 
 // Tells whether the system was emitting at the last update, so that its last position can be used.
 // @retail 0x247130
-long particle_system_has_previous_emission(s_particle_system_flags_view const *system)
+long particle_system_has_previous_emission(s_particle_system_datum const *system)
 {
-	return TEST_FIELD_BIT(system->was_emitting);
+	return TEST_FIELD_BIT(((s_particle_system_flags_view const *)system)->has_previous_emission);
 }
-
-/* the part of an emitter that holds its place in the world */
-struct s_particle_emitter_frame
-{
-	byte unknown00[0x10];
-	matrix3x3 rotation;
-	point3f position;
-};
 
 // Places the emitter by the transform of its source and the offset and angles of its definition. The scale of
 // the transform is not used. Without a source the emitter stays where it is.
 // @retail 0x2477b0
 void particle_emitter_set_transform(
-	s_particle_emitter_offsets *emitter_definition,
-	s_particle_emitter_frame *frame,
+	s_particle_emitter_definition *definition,
+	s_particle_emitter_datum *emitter,
 	transform4x3f const *source)
 {
 	if (source)
 	{
-		real const *angles = particle_emitter_get_angles(emitter_definition);
-		frame->rotation.forward = source->forward;
-		frame->rotation.left = source->left;
-		frame->rotation.up = source->up;
-		frame->position = source->position;
+		real const *angles = particle_emitter_get_angles(definition);
+		emitter->rotation.forward = source->forward;
+		emitter->rotation.left = source->left;
+		emitter->rotation.up = source->up;
+		emitter->position = source->position;
 		vector3f offset;
-		matrix3x3_rotate_vector(&frame->rotation, particle_emitter_local_translation(emitter_definition), &offset);
+		matrix3x3_rotate_vector(&emitter->rotation, particle_emitter_local_translation(definition), &offset);
 		if (!(fabs(angles[1]) < k_real_epsilon) || !(fabs(angles[0]) < k_real_epsilon))
 		{
 			matrix3x3 rotation;
 			matrix3x3_from_euler_angles(angles[0], angles[1], 0.f, &rotation);
-			matrix3x3_concatenate(&frame->rotation, &rotation, &frame->rotation);
+			matrix3x3_concatenate(&emitter->rotation, &rotation, &emitter->rotation);
 		}
-		frame->position.x += offset.i;
-		frame->position.y += offset.j;
-		frame->position.z += offset.k;
+		emitter->position.x += offset.i;
+		emitter->position.y += offset.j;
+		emitter->position.z += offset.k;
 	}
 }

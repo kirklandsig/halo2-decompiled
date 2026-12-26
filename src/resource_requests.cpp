@@ -42,6 +42,8 @@
 #include "polygon_clip_and_projection.h"
 #include "game_loop.h"
 #include <stddef.h>
+#include "structure_geometry.h"
+#include "fog_records.h"
 
 struct s_lightmap_color_block
 {
@@ -209,13 +211,6 @@ void camera_command_set_defaults(s_camera_command_defaults_view *state)
 
 enum { k_resource_loading_wait_frame_count = 3 };
 
-/* What the geometry and texture caches wait for (g_geometry_cache_wait_mode, g_texture_cache_wait_mode). */
-enum e_cache_wait_mode
-{
-	_cache_wait_for_everything,
-	_cache_wait_for_structure
-};
-
 bool g_resource_loading_structure_wait_requested;
 extern long g_geometry_cache_wait_frame_count;
 long g_texture_cache_wait_mode;
@@ -252,12 +247,6 @@ void resource_loading_start_requested_waits(void)
 	}
 }
 
-struct s_cutscene_running_view
-{
-	byte unknown0[5];
-	bool active;
-};
-
 // Locates each active camera in the new structure. After play starts, a change outside a cutscene
 // also requests a short wait for geometry and textures.
 // @retail 0x16f120
@@ -275,7 +264,7 @@ void camera_observer_cameras_enter_level_part(void)
 #pragma inline_depth()
 		}
 	}
-	if ((!g_cutscene_globals || !((s_cutscene_running_view *)g_cutscene_globals)->active) && g_game_time_globals->game_time > 0)
+	if ((!g_cutscene_globals || !g_cutscene_globals->is_playing) && g_game_time_globals->game_time > 0)
 	{
 		g_resource_loading_structure_wait_requested = true;
 	}
@@ -312,31 +301,6 @@ void camera_view_set_defaults(s_camera_view_defaults *state)
 	state->scale_y = 0.0f;
 }
 
-struct s_visibility_portal_view
-{
-	short first_cluster;
-	short second_cluster;
-	byte unknown04[0x18 - 4];
-	dword flags;
-	byte unknown1c[0x24 - 0x1c];
-};
-
-struct s_visibility_cluster_view
-{
-	byte unknown00[0x80];
-	dword flags;
-	byte unknown84[8];
-	long portal_count;
-	short *portals;
-	byte unknown94[0xb0 - 0x94];
-};
-
-enum
-{
-	_visibility_cluster_has_doors_flag = 0x2,     /* what is seen from it depends on doors */
-	_visibility_portal_opens_flag = 0x4           /* a door or other machine opens and closes it */
-};
-
 /* The dwords that hold a bit for each of count things. */
 #define BIT_VECTOR_SIZE(count) (((count) + 31) >> 5)
 
@@ -349,10 +313,10 @@ struct s_cluster_visibility_bits_view
 	dword size;
 	dword *bits;
 	long portal_count;
-	s_visibility_portal_view *portals;
+	s_structure_portal *portals;
 	byte unknown64[0x9c - 0x64];
 	long count;
-	s_visibility_cluster_view *clusters;
+	s_level_cluster *clusters;
 };
 
 // Uses the second table for closed doors if present. Otherwise it returns the ordinary visibility row.
@@ -385,7 +349,7 @@ void cluster_get_visible_clusters(short index, s_cluster_visibility_bits_view co
 	long count = table->count;
 	long bytes = BIT_VECTOR_SIZE(table->count) * 4;
 	dword const *base = table->bits + index * BIT_VECTOR_SIZE(table->count);
-	if (table->clusters[index].flags & _visibility_cluster_has_doors_flag)
+	if (table->clusters[index].flags & k_cluster_has_doors_flag)
 	{
 		dword portal_bits[k_visibility_row_maximum_size];
 		dword expanded[k_visibility_row_maximum_size];
@@ -404,19 +368,19 @@ void cluster_get_visible_clusters(short index, s_cluster_visibility_bits_view co
 			long cluster_index;
 			while (word_bit_iterator_next(&iterator, &cluster_index))
 			{
-				s_visibility_cluster_view const *cluster = &table->clusters[cluster_index];
+				s_level_cluster const *cluster = &table->clusters[cluster_index];
 				for (long i = 0; i < cluster->portal_count; ++i)
 				{
-					long portal_index = cluster->portals[i];
+					long portal_index = cluster->portal_indices[i];
 					dword bit = 1 << (portal_index & 31);
 					if (!(visited[portal_index >> 5] & bit))
 					{
-						s_visibility_portal_view const *portal = &table->portals[portal_index];
-						if ((portal->flags & _visibility_portal_opens_flag) &&
+						s_structure_portal const *portal = &table->portals[portal_index];
+						if ((portal->flags & k_portal_has_door_flag) &&
 							(((dword *)g_machine_portal_open_bits)[portal_index >> 5] & bit))
 						{
-							memcpy(portal_bits, cluster_get_closed_door_visibility(table, portal->first_cluster), bytes);
-							dword const *other = cluster_get_closed_door_visibility(table, portal->second_cluster);
+							memcpy(portal_bits, cluster_get_closed_door_visibility(table, portal->back_cluster_index), bytes);
+							dword const *other = cluster_get_closed_door_visibility(table, portal->front_cluster_index);
 							long j;
 							for (j = word_count - 1; j >= 0; --j)
 								portal_bits[j] |= other[j];
@@ -448,43 +412,23 @@ struct s_cluster_fog_flags
 
 s_cluster_fog_flags g_fog_cluster_flags;
 
-struct s_cluster_fog_reference_view
-{
-	byte unknown00[0x70];
-	char cluster_reference;
-	byte unknown71[0xb0 - 0x71];
-};
-
-struct s_fog_plane_index_view
-{
-	short index;
-	byte unknown02[0x18 - 2];
-};
-
 struct s_structure_fog_planes_view
 {
 	byte unknown00[0x68];
-	s_fog_plane_index_view *references;
+	s_bsp_fog_plane *fog_planes;
 	byte unknown6c[0xa0 - 0x6c];
-	s_cluster_fog_reference_view *clusters;
-};
-
-struct s_scenario_fog_entry
-{
-	byte unknown00[8];
-	long value;
-	byte unknown0c[4];
+	s_level_cluster *clusters;
 };
 
 struct s_cluster_fog_palette_view
 {
 	byte unknown000[0x34c];
-	s_scenario_fog_entry *sources;
+	s_planar_fog_entry *planar_fogs;
 };
 
-__forceinline s_cluster_fog_reference_view *prediction_cluster_get(s_structure_fog_planes_view *match, long index)
+__forceinline s_level_cluster *prediction_cluster_get(s_structure_fog_planes_view *match, long index)
 {
-	s_cluster_fog_reference_view *result = NULL;
+	s_level_cluster *result = NULL;
 	if (index != NONE)
 	{
 		result = &match->clusters[index];
@@ -508,7 +452,7 @@ bool cluster_contains_fog(long cluster_index, long value)
 		}
 		else
 		{
-			long reference = prediction_cluster_get(match, cluster_index)->cluster_reference;
+			long reference = prediction_cluster_get(match, cluster_index)->fog_reference;
 
 			if ((char)reference != NONE)
 			{
@@ -522,13 +466,13 @@ bool cluster_contains_fog(long cluster_index, long value)
 
 					if (reference & k_fog_reference_plane_flag)
 					{
-						index = match->references[reference & k_fog_reference_index_mask].index;
+						index = match->fog_planes[reference & k_fog_reference_index_mask].planar_fog_index;
 					}
 					else
 					{
 						index = reference & k_fog_reference_index_mask;
 					}
-					if (index != NONE && globals->sources[index].value == value)
+					if (index != NONE && globals->planar_fogs[index].tag_index == value)
 					{
 						result = true;
 					}
@@ -850,12 +794,6 @@ struct s_predicted_resource
 	long tag_index;
 };
 
-struct s_predicted_resource_block
-{
-	long count;
-	s_predicted_resource *resources;
-};
-
 /* Structure clusters occupy 0xb0 bytes each. */
 struct s_structure_cluster_geometry_view
 {
@@ -946,18 +884,11 @@ bool predicted_resources_request(s_predicted_resource_block const *block, short 
 	return result;
 }
 
-struct s_structure_cluster_resources_view
-{
-	byte unknown00[0x84];
-	s_predicted_resource_block preload_requests;
-	byte unknown8c[0xb0 - 0x8c];
-};
-
 struct s_structure_bsp_resources_view
 {
 	byte unknown000[0x9c];
 	long cluster_count;
-	s_structure_cluster_resources_view *clusters;
+	s_level_cluster *clusters;
 	byte unknown0a4[0x138 - 0xa4];
 	long section_count;
 	s_instance_geometry_definition_view *sections;
@@ -978,7 +909,7 @@ void structure_bsp_request_resources(short bsp_index, long index, bool sections)
 		{
 			if (PIN(index, 0, bsp->cluster_count - 1) == index)
 			{
-				predicted_resources_request(&bsp->clusters[index].preload_requests, _predicted_resources_without_instances);
+				predicted_resources_request(&bsp->clusters[index].predicted_resources, _predicted_resources_without_instances);
 			}
 		}
 		else
@@ -1457,14 +1388,6 @@ void camera_observer_advance(long user_index)
 	}
 }
 
-struct s_camera_fog_plane_reference
-{
-	short unknown00;
-	short index;
-	plane3f plane;
-	byte unknown14[4];
-};
-
 #define k_obstructed_camera_distance_fraction 0.9f
 
 /* A local user's first person state (s_first_person_user in first_person_users.cpp), as the camera reads it. The
@@ -1542,14 +1465,14 @@ void camera_observer_apply_effects(long user_index)
 		if (location.cluster_index != NONE)
 		{
 			s_structure_fog_planes_view *geometry = (s_structure_fog_planes_view *)g_loaded_level_section;
-			s_cluster_fog_reference_view *cluster = &geometry->clusters[location.cluster_index];
-			if (cluster->cluster_reference != NONE)
+			s_level_cluster *cluster = &geometry->clusters[location.cluster_index];
+			if (cluster->fog_reference != NONE)
 			{
-				s_camera_fog_plane_reference *entry =
-					&((s_camera_fog_plane_reference *)geometry->references)[cluster->cluster_reference & k_fog_reference_index_mask];
-				if (entry->index != NONE)
+				s_bsp_fog_plane *entry =
+					&((s_bsp_fog_plane *)geometry->fog_planes)[cluster->fog_reference & k_fog_reference_index_mask];
+				if (entry->material_type != NONE)
 				{
-					narrow = !(cluster->cluster_reference & k_fog_reference_plane_flag) ||
+					narrow = !(cluster->fog_reference & k_fog_reference_plane_flag) ||
 						plane_distance_to_point(&entry->plane, &point) < 0.0f;
 				}
 			}
@@ -1579,12 +1502,6 @@ struct s_observer_bsp_leaves_view
 {
 	byte unknown00[0x30];
 	s_observer_bsp_leaf *leaves;
-};
-
-struct s_cutscene_playing_flags
-{
-	byte unknown0[5];
-	bool active;
 };
 
 static inline bool local_user_exists(long user_index)
@@ -1642,7 +1559,7 @@ void __stdcall camera_observer_update_all(real dt)
 
 			camera_observer_find_location(&location, (point3f *)((byte *)observer + offsetof(s_camera_observer, state.position)));
 			cluster_index = location.cluster_index;
-			if (!g_cutscene_globals || !((s_cutscene_playing_flags *)g_cutscene_globals)->active)
+			if (!g_cutscene_globals || !g_cutscene_globals->is_playing)
 			{
 				if (g_camera_observer_was_reset)
 				{

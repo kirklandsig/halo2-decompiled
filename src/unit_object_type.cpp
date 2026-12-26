@@ -127,6 +127,8 @@
 #include "direction_quantization.h"
 #include "game_engine_defaults.h"
 #include "unit_hit.h"
+#include "object_lifecycle.h"
+#include "physics_model_body_assembly.h"
 
 // Each hand uses a different part of the input word to build the same weapon commands.
 enum
@@ -213,8 +215,6 @@ enum
 	k_unit_placement_block_entry = 4,
 	k_object_hidden_flag = 1,
 	k_object_exempt_from_cleanup = 0x8000,
-	k_biped_collision_layer = 9,
-	k_other_object_collision_layer = 0xc,
 	_object_held_bit = 7,
 	_biped_sprinting_bit = 4,
 	_unit_uncapped_toss_bit = 1,
@@ -225,10 +225,6 @@ enum
 
 enum
 {
-	_collision_hit_level = 1,
-	_collision_hit_instance = 3,
-	_collision_hit_object = 4,
-	k_melee_breakable_surface = 8,
 	_melee_weapon_material_effect = 0xf,
 	k_melee_grid_radius = 2
 };
@@ -372,7 +368,7 @@ enum
 	k_unit_death_cleanup_seconds = 10,
 	k_dead_speaker_priority = 0xf,
 	k_item_campaign_cleanup = 0x100,
-	k_item_carried = 1,
+	k_item_carried_flag = 1,
 	k_unit_drop_both_weapons = 8,
 	k_unit_hit_lethal_region = 0x8000000,
 	k_forced_primary_fire = 1 << _unit_input_main_primary_bit,
@@ -390,8 +386,6 @@ enum
 	k_unit_blocks_facing_test = 1,
 	k_unit_creation_object_flag = 0x1000,
 	k_lethal_hit_grenade_type = 1,
-	k_header_active = 1,
-	k_header_in_clusters = 0x40,
 	_unit_first_eye_node = 0x80001a2,
 	_unit_second_eye_node = 0x90001a3
 };
@@ -845,7 +839,7 @@ inline long unit_animation_name(long unit_index)
 	s_unit_record *unit = UNIT_GET(unit_index);
 	s_animation_state *animation = UNIT_ANIMATION(unit);
 
-	if (animation->graph_tag_index != NONE && animation->channels[_unit_channel_base].graph_tag_index != NONE && animation->channels[_unit_channel_base].animation_id.index != NONE)
+	if (animation->graph_tag_index != NONE && animation->channels[_animation_channel_base].graph_tag_index != NONE && animation->channels[_animation_channel_base].animation_id.index != NONE)
 	{
 		result = animation->current_set;
 	}
@@ -1221,7 +1215,7 @@ real vehicle_get_open_fraction(long unit_index)
 		if (animation->current_set == _animation_open)
 		{
 			result = 0.0f;
-			if (animation->channels[_unit_channel_base].graph_tag_index != NONE && animation->channels[_unit_channel_base].animation_id.index != NONE)
+			if (animation->channels[_animation_channel_base].graph_tag_index != NONE && animation->channels[_animation_channel_base].animation_id.index != NONE)
 			{
 				result = ((c_animation_channel *)animation)->get_frame_ratio();
 			}
@@ -1230,7 +1224,7 @@ real vehicle_get_open_fraction(long unit_index)
 		{
 			real ratio = 0.0f;
 
-			if (animation->channels[_unit_channel_base].graph_tag_index != NONE && animation->channels[_unit_channel_base].animation_id.index != NONE)
+			if (animation->channels[_animation_channel_base].graph_tag_index != NONE && animation->channels[_animation_channel_base].animation_id.index != NONE)
 			{
 				ratio = ((c_animation_channel *)animation)->get_frame_ratio();
 			}
@@ -2398,7 +2392,7 @@ void __stdcall unit_apply_placement(long unit_index, void const *placement)
 		unit->state_flags |= k_unit_placed_dead;
 		unit_play_damage_reaction(unit_index, _unit_death_grounded, NONE, 0);
 		s_animation_state *animation = UNIT_ANIMATION(UNIT_GET(unit_index));
-		if (animation->graph_tag_index != NONE && animation->channels[_unit_channel_base].graph_tag_index != NONE && animation->channels[_unit_channel_base].animation_id.index != NONE &&
+		if (animation->graph_tag_index != NONE && animation->channels[_animation_channel_base].graph_tag_index != NONE && animation->channels[_animation_channel_base].animation_id.index != NONE &&
 			animation->current_set == _animation_death_grounded)
 		{
 			unit_animation_seek(unit_index, k_placed_dead_end_offset_seconds, true);
@@ -2483,7 +2477,7 @@ bool __stdcall units_find_attacking_or_dying(long *unit_index_out)
 		}
 		if ((name == _animation_death_grounded || name == _animation_death_airborne) &&
 			!TEST_FIELD_BIT((*(word const *)((byte *)object + object->animation_control_offset) >> _unit_death_pose_bit) & 1) &&
-			!(*((byte *)object + object->animation_state_offset + offsetof(s_animation_state, flags)) & k_unit_animation_frozen))
+			!(*((byte *)object + object->animation_state_offset + offsetof(s_animation_state, flags)) & k_animation_state_is_frozen_flag))
 		{
 			*unit_index_out = unit_index;
 			return true;
@@ -3065,7 +3059,7 @@ bool __stdcall object_root_is_outside_world(long object_index)
 	bool result = false;
 
 	if (*(short *)(header + offsetof(s_object_header_datum, cluster_index)) != NONE &&
-		(header[offsetof(s_object_header_datum, flags)] & k_header_active) && (header[offsetof(s_object_header_datum, flags)] & k_header_in_clusters) &&
+		(header[offsetof(s_object_header_datum, flags)] & k_object_header_active) && (header[offsetof(s_object_header_datum, flags)] & k_object_header_in_clusters) &&
 		TEST_FIELD_BIT((root->rigid_body_flags >> _unit_physics_active_bit) & 1) && root->havok_component_index != NONE)
 	{
 		s_havok_component *component = havok_component_get(root->havok_component_index);
@@ -4390,7 +4384,7 @@ bool __stdcall object_move_to_clear_spot(long object_index, long ignore_index, p
 				for (short attempt = 0; attempt < k_unit_clearance_attempts; attempt++)
 				{
 					if (component->havok_component_find_clear_position(&center, rigid_body_index, header[offsetof(s_object_header_datum,
-						type)] ? k_other_object_collision_layer : k_biped_collision_layer, &target, &offset, &location, minimum_radius,
+						type)] ? _collision_layer_vehicle : _collision_layer_biped, &target, &offset, &location, minimum_radius,
 						radius, allow_downward, root_point, root_index))
 					{
 						if (result)
@@ -5372,7 +5366,7 @@ bool __stdcall unit_on_creation(long unit_index, void const *creation, bool *out
 				unit->team = definition->unit.default_team;
 			}
 			unit_animation_base_change(unit_index, _string_id_default, _string_id_current, _string_id_current,
-				_string_id_default, 0.0f, false, k_animation_try_default_set);
+				_string_id_default, 0.0f, false, k_animation_set_tries_default_set_flag);
 			// Cache both eye nodes by name. Either may be missing.
 			long first_index = NONE;
 			if (definition->object.model_tag_index != NONE)
@@ -5429,7 +5423,7 @@ bool __stdcall unit_give_weapon(long unit_index, long weapon_index, short mode)
 	{
 		goto done;
 	}
-	bool already_carried = TEST_FIELD_BIT(((s_weapon_firing_view *)weapon)->item_flags & k_item_carried);
+	bool already_carried = TEST_FIELD_BIT(((s_weapon_firing_view *)weapon)->item_flags & k_item_carried_flag);
 	if (already_carried)
 	{
 		goto done;
@@ -5685,7 +5679,7 @@ bool __stdcall unit_play_damage_reaction(long unit_index, long type, short varia
 		if (!animated)
 		{
 			s_animation_state *animation = UNIT_ANIMATION(unit);
-			animation->flags |= k_unit_animation_frozen;
+			animation->flags |= k_animation_state_is_frozen_flag;
 			*state |= 1 << _unit_death_pose_bit;
 			bool dies_unanimated = TEST_FIELD_BIT((definition->unit.flags >> _unit_destroy_without_death_animation_bit) & 1);
 			if (dies_unanimated)
@@ -7079,7 +7073,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 				{
 					long phase = unit_animation_get_event_phase(driver_index, true);
 
-					if (driver->controlling_player != NONE && !g_local_player_assignments->allow_actor_control)
+					if (driver->controlling_player != NONE && !g_local_player_assignments->control_disabled)
 					{
 						copy = phase != _before_animation_event;
 					}
@@ -7128,7 +7122,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 
 					leaving = phase == _animation_event_reached || phase == _animation_event_absent;
 				}
-				if (gunner->controlling_player != NONE && !g_local_player_assignments->allow_actor_control)
+				if (gunner->controlling_player != NONE && !g_local_player_assignments->control_disabled)
 				{
 					copy_aim = !leaving;
 					copy_controls = !leaving && !entering;
@@ -7305,7 +7299,7 @@ void __stdcall unit_strike_melee(long unit_index, long animation_name, byte supp
 						if (hit_index == NONE)
 						{
 							material_index = collision.material_type;
-							if (collision.surface_flags & k_melee_breakable_surface)
+							if (collision.surface_flags & k_surface_breakable_flag)
 							{
 								shatter_bit_slot = collision.breakable_index;
 								level_instance_slot = collision.level_instance_slot;

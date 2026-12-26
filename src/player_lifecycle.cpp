@@ -2549,14 +2549,6 @@ struct s_teleporter_damage_settings
 };
 CHECK_OFFSET(s_teleporter_damage_settings, damage_index, 0x28);
 
-struct s_player_input_restrictions
-{
-	byte unknown00[6];
-	byte allow_actor_control;
-	byte keep_only_facing;
-};
-CHECK_OFFSET(s_player_input_restrictions, allow_actor_control, 6);
-CHECK_OFFSET(s_player_input_restrictions, keep_only_facing, 7);
 
 // The teleporter hands this event to damage_apply_to_object.
 struct s_damage_event
@@ -2913,11 +2905,11 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
 			}
 
 			// Actor control bypasses player input. When local input is suppressed, preserve the view.
-			s_player_input_restrictions *restrictions = (s_player_input_restrictions *)g_local_player_assignments;
-			if (!restrictions->allow_actor_control)
+			s_players_globals *restrictions = (s_players_globals *)g_local_player_assignments;
+			if (!restrictions->control_disabled)
 			{
 				s_player_action current = *action;
-				if (restrictions->keep_only_facing && player_get(index)->user_index != NONE)
+				if (restrictions->allows_look_only && player_get(index)->user_index != NONE)
 				{
 					dword yaw = *(dword *)&current.facing_yaw;
 					dword pitch = *(dword *)&current.facing_pitch;

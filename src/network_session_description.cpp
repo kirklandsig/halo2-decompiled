@@ -24,7 +24,6 @@ enum
 	k_session_kind_bits = 2,
 	k_description_lobby_mode_bits = 3,
 	k_manager_state_bits = 4,
-	k_engine_type_bits = 4,
 	k_clock_kind_bits = 2,
 	k_description_team_bits = 5,           /* a team plus one */
 	k_team_mask_bits = k_session_description_maximum_teams,

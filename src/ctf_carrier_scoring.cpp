@@ -25,8 +25,6 @@
 #include "game_engine_event_responses.h"
 #include "weapons.h"
 
-#define k_ctf_slot_away_from_home_flag 1
-#define k_ctf_slot_fully_charged_flag 8
 #define k_ctf_home_flag_to_score_flag 8
 #define k_bomb_charge_decay_per_tick 3
 
@@ -37,8 +35,6 @@ enum
 	_event_type_assault = 10,
 	_assault_event_arming_started = 14,
 	_assault_event_bomb_armed = 15,
-	k_ctf_slot_away_from_home_bit = 0,
-	k_ctf_slot_fully_charged_bit = 3,
 	k_ctf_bomb_charge_changed = 0x100,
 	k_ctf_slot_flags_changed = 0x200,
 	_variant_one_team_objective = 1,

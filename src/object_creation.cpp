@@ -47,8 +47,6 @@ enum
 	k_placement_skip_adjustment = 0x10,
 	_placement_was_carried_bit = 5,
 
-	_object_uses_colliding_partition_bit = 9,
-	_object_mirrored_bit = 10,
 	_object_animation_initialized_bit = 11,
 	_object_has_lightmap_models_bit = 31,
 	_object_was_carried_bit = 1,
@@ -132,7 +130,7 @@ long __stdcall object_new_from_placement(void *creation)
 			header->flags |= (long)k_object_header_deferred;
 			header->type = definition->object_type_low;
 			object->definition_index = placement->tag_index;
-			s_scenario_identifier_ab *identifier = (s_scenario_identifier_ab *)&object->identifier;
+			s_placement_identifier *identifier = (s_placement_identifier *)&object->identifier;
 			/* A placement without an identifier gets the next unique ID from the object globals. */
 			if (placement->source == _placement_source_unset)
 			{
@@ -161,8 +159,8 @@ long __stdcall object_new_from_placement(void *creation)
 			object->linear_velocity = placement->linear_velocity;
 			object->angular_velocity = placement->angular_velocity;
 			object->scale = placement->scale;
-			flags_set_bit(&object->object_flags, _object_mirrored_bit, TEST_BIT(placement->flags, _placement_mirrored_bit));
-			flags_set_bit(&object->object_flags, _object_uses_colliding_partition_bit,
+			flags_set_bit(&object->object_flags, _object_is_mirrored_bit, TEST_BIT(placement->flags, _placement_mirrored_bit));
+			flags_set_bit(&object->object_flags, _object_is_collidable_bit,
 				model && model->collision_model_index != NONE);
 			long render_index;
 			long animation_index;
@@ -193,7 +191,7 @@ long __stdcall object_new_from_placement(void *creation)
 			object->owner_object_index = placement->owner.object_index;
 			object->variant_index = NONE;
 			object->lighting_cache_index = NONE;
-			object->lighting_cluster_index = NONE;
+			object->baked_lighting_index = NONE;
 			object->rigid_body_flags = 0;
 			word_flags_set(&object->rigid_body_flags, _object_physics_at_rest_bit,
 				TEST_BIT(placement->flags, _placement_at_rest_bit));

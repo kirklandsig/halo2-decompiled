@@ -7,21 +7,10 @@
 #include "ai.h"
 #include "collision_queries.h"
 #include "quaternion_and_segment_math.h"
+#include "collision_result.h"
 #if GAME_BUILD
 #include "campaign_players.h"
 #endif
-
-struct s_collision_test_result
-{
- long field_0;
- real field_4;
- point3f field_8;
- byte field_14[0x24 - 0x14];
- short hit_material_index;
- byte field_26[0x40 - 0x26];
- long field_40;
- byte field_44[0x5c - 0x44];
-};
 
 // Where a projectile is after the given time. gravity is added to the height, so it is negative for a fall.
 PRIVATE __forceinline void ai_projectile_predict_position(point3f const *origin, vector3f const *velocity,
@@ -65,7 +54,7 @@ bool ai_projectile_path_is_clear(long actor_index, point3f const *origin, vector
  do
  {
   s_collision_test_result collision;
-  collision.hit_material_index = NONE;
+  collision.material_type = NONE;
   point3f next_position;
   ai_projectile_predict_position(&position, &current_velocity, step_end_time - step_start_time, gravity, &next_position);
   vector3f trace_vector;

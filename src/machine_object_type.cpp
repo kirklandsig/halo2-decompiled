@@ -31,6 +31,8 @@
 #include "object_base_type.h"
 #include "sound_play_requests.h"
 #include "biped_footstep_events.h"
+#include "animation_graph_lookups.h"
+#include "structure_geometry.h"
 
 #ifndef PIN
 #define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : ((n)>(ceiling)?(ceiling):(n)))
@@ -41,11 +43,8 @@ enum
 	k_object_has_pathfinding_bit = 22,
 	k_device_position_flag = 0x400,
 	_simulation_distributed_client = 4,
-	k_object_search_collidable_flag = 1,
 	_marker_machine_one_sided = 0x7000686,
 	_havok_motion_keyframed = 6,
-	_animation_event_sound = 1,
-	_animation_event_effect = 2
 };
 
 #define k_scenario_machine_not_automatic_flag 1
@@ -71,7 +70,6 @@ enum
 #define k_device_moved_bit 2
 #define k_device_moved_flag 4
 #define k_object_header_post_physics_update_flag 4
-#define k_animation_event_play_for_player_flag 1
 
 /* Device position runs from 0 for a closed door to 1 for a fully open door. */
 struct s_machine
@@ -175,14 +173,6 @@ struct s_scenario_machine_placement
 	} *portals;
 };
 
-/* A machine owns a range of references. Each reference selects a portal between two clusters. */
-struct s_machine_portal
-{
-	short front_cluster_index;
-	short back_cluster_index;
-	byte unknown04[0x24 - 4];
-};
-
 struct s_machine_portal_references
 {
 	byte unknown00[0xc];
@@ -192,7 +182,7 @@ struct s_machine_portal_references
 struct s_machine_structure_bsp_view
 {
 	byte unknown000[0x60];
-	s_machine_portal *portals;
+	s_structure_portal *portals;
 	byte unknown064[0x220 - 0x64];
 	s_machine_portal_references *portal_references;
 };
@@ -479,7 +469,7 @@ bool __stdcall machine_tick(long machine_index)
 			real radius = 0.0001f > definition->automatic_activation_radius ? machine->radius :
 				definition->automatic_activation_radius;
 			long object_indices[MAXIMUM_OBJECTS_OPENING_MACHINE];
-			long object_count = objects_search_by_radius(k_object_search_collidable_flag, k_object_unit_mask, &machine->location, &machine->center, radius, object_indices,
+			long object_count = objects_search_by_radius(k_search_collidable_objects_flag, k_object_unit_mask, &machine->location, &machine->center, radius, object_indices,
 				MAXIMUM_OBJECTS_OPENING_MACHINE);
 
 			for (long i = 0; i < object_count; i++)
@@ -619,10 +609,10 @@ bool __stdcall machine_test_cluster_visibility(long machine_index, dword const *
 
 		for (; i < end; i++)
 		{
-			s_machine_portal *portal = &bsp->portals[bsp->portal_references->portal_indices[(word)i]];
+			s_structure_portal *portal = &bsp->portals[bsp->portal_references->portal_indices[(word)i]];
 
-			if (cluster_bits[portal->front_cluster_index >> 5] & (1 << (portal->front_cluster_index & 0x1f)) ||
-				cluster_bits[portal->back_cluster_index >> 5] & (1 << (portal->back_cluster_index & 0x1f)))
+			if (cluster_bits[portal->back_cluster_index >> 5] & (1 << (portal->back_cluster_index & 0x1f)) ||
+				cluster_bits[portal->front_cluster_index >> 5] & (1 << (portal->front_cluster_index & 0x1f)))
 			{
 				*found = true;
 				break;
@@ -777,7 +767,7 @@ s_machine_type_definition g_object_type_machine =
 // @retail 0xbf600
 void __stdcall object_play_animation_event(long object_index, real frame, s_animation_frame_event const *event)
 {
-	if (event->category == _animation_event_sound && event->tag_index != NONE)
+	if (event->category == _animation_event_category_sound && event->tag_index != NONE)
 	{
 		s_object_header_datum *header = (s_object_header_datum *)g_object_headers->data + (object_index & 0xffff);
 		s_object_common_datum *object = header->object;
@@ -790,7 +780,7 @@ void __stdcall object_play_animation_event(long object_index, real frame, s_anim
 			if (unit)
 				player = unit->controlling_player;
 		}
-		if ((event->flags & k_animation_event_play_for_player_flag) || player == NONE)
+		if ((event->flags & k_graph_entry_plays_for_player_flag) || player == NONE)
 		{
 			// An absent or unresolved marker places the sound at the origin of node zero.
 			s_object_marker marker;
@@ -805,7 +795,7 @@ void __stdcall object_play_animation_event(long object_index, real frame, s_anim
 				1.0f, event->tag_index);
 		}
 	}
-	else if (event->category == _animation_event_effect && event->tag_index != NONE)
+	else if (event->category == _animation_event_category_effect && event->tag_index != NONE)
 		effect_start_at_object_position(object_index, NULL, 0.0f, event->tag_index, 0.0f, NULL, NULL);
 	else
 	{

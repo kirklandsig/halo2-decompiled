@@ -42,8 +42,8 @@ short __stdcall damage_count_missing_markers(long object_index, long name);
 
 /* Both lights take pitch and yaw in degrees followed by three color components.
    The game stores the reverse of the direction given by the angles. */
-void __stdcall scripted_lighting_set_primary_light(real a, real b, real c, real d, real e);
-void __stdcall scripted_lighting_set_secondary_light(real a, real b, real c, real d, real e);
+void __stdcall scripted_lighting_set_primary_light(real pitch, real yaw, real red, real green, real blue);
+void __stdcall scripted_lighting_set_secondary_light(real pitch, real yaw, real red, real green, real blue);
 
 /* The first switch applies the flag's position. The second applies its facing and turns
    the local player's view when the object is the player's unit. */

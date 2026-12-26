@@ -45,11 +45,11 @@ static void port_test(void)
 
 		port_fill_stack(left[i]);
 		render_scene_in_rectangle(0, 0, 640, 240, &up, 1.0f, &forward, &position);
-		for (int j = 0; j < (int)sizeof(port_frame.records); j++)
-			fog += port_frame.records[j] != 0;
+		for (int j = 0; j < (int)sizeof(port_frame.fog_state); j++)
+			fog += port_frame.fog_state[j] != 0;
 		printf("over %08x: fog of its own %d, bytes of it that are not 0: %d; the whole picture cleared %d\n", left[i],
-			port_frame.view_effects[0], fog, port_frame.scaled);
-		port_check(port_frame.view_effects[0] != 0 && !fog, "the view has fog of its own, and that is none");
+			port_frame.effects.sets_fog, fog, port_frame.scaled);
+		port_check(port_frame.effects.sets_fog != 0 && !fog, "the view has fog of its own, and that is none");
 		port_check(!port_frame.scaled, "and only its own part of a picture is cleared");
 	}
 	port_check(port_frames == 4 && g_render_view_stack_top == NONE, "each view was drawn once");

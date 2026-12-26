@@ -12,6 +12,7 @@
 #include "curve_tables.h"
 #include "shader_pass_parameters.h"
 #include "color_conversion.h"
+#include "tag_function_data.h"
 
 /* A block of bytes in a tag: its size and its address. */
 struct s_tag_data
@@ -20,55 +21,8 @@ struct s_tag_data
 	byte *address;
 };
 
-enum
-{
-	_function_identity = 0,
-	_function_constant,
-	_function_transition,
-	_function_periodic,
-	_function_linear,
-	_function_linear_key,
-	_function_multi_linear_key,
-	_function_spline,
-	_function_multi_spline,
-	_function_exponent,
-	_function_spline2,
-	k_number_of_function_types
-};
-
-/* The flags of a function: whether it has two ranges, and in the high four bits the kind of its output. */
-enum
-{
-	_function_has_two_ranges_flag = 0x1,
-	k_function_output_shift = 4,
-	k_function_output_mask = 0xf0
-};
-
-/* The kinds of output: a scalar within the bounds, or one to four colors. */
-enum
-{
-	_function_output_scalar = 0,
-	_function_output_color_constant,
-	_function_output_color_2,
-	_function_output_color_3,
-	_function_output_color_4
-};
-
 /* Exponents, inputs and lengths of splines below this count as zero. */
 #define k_function_epsilon 0.0001f
-
-/* The start of a function's data. function_type holds the transition or periodic curve of each range. */
-struct s_function_header
-{
-	byte type;
-	byte flags;
-	byte function_type[2];
-	union
-	{
-		real_bounds bounds;
-		dword colors[4];
-	};
-};
 
 /* A spline with its first range: the four control points, then the coefficients of the cubic, highest power
    first. */
@@ -147,7 +101,7 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 			result = input;
 			break;
 		case _function_constant:
-			if (header->flags & _function_has_two_ranges_flag)
+			if (header->flags & k_function_has_two_ranges_flag)
 			{
 				result = range;
 			}
@@ -160,7 +114,7 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 		{
 			real x = curve_evaluate_transition(input, header->function_type[0]);
 			result = (parameters[1] - parameters[0]) * x + parameters[0];
-			if (header->flags & _function_has_two_ranges_flag)
+			if (header->flags & k_function_has_two_ranges_flag)
 			{
 				parameters += 2;
 				x = curve_evaluate_transition(input, header->function_type[1]);
@@ -182,7 +136,7 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 			{
 				result = (real)((parameters[1] - parameters[0]) * pow(input, exponent) + parameters[0]);
 			}
-			if (header->flags & _function_has_two_ranges_flag)
+			if (header->flags & k_function_has_two_ranges_flag)
 			{
 				parameters += 3;
 				real high;
@@ -203,7 +157,7 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 		{
 			real x = curve_evaluate_periodic(header->function_type[0], parameters[0] * input + parameters[1]);
 			result = (parameters[3] - parameters[2]) * x + parameters[2];
-			if (header->flags & _function_has_two_ranges_flag)
+			if (header->flags & k_function_has_two_ranges_flag)
 			{
 				parameters += 4;
 				x = curve_evaluate_periodic(header->function_type[1], parameters[0] * input + parameters[1]);
@@ -215,7 +169,7 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 		case _function_linear:
 			// The parameters after the two points are the slope and the offset.
 			result = parameters[4] * input + parameters[5];
-			if (header->flags & _function_has_two_ranges_flag)
+			if (header->flags & k_function_has_two_ranges_flag)
 			{
 				parameters += 6;
 				result = interpolate_linear(result, parameters[4] * input + parameters[5], range);
@@ -234,7 +188,7 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 			value = (input - parameters[11]) * parameters[15];
 			real t2 = 0.0f > value ? 0.0f : (value > 1.0f ? 1.0f : value);
 			result = parameters[19] * t2 + parameters[18] * t1 + parameters[17] * t0 + parameters[16];
-			if (header->flags & _function_has_two_ranges_flag)
+			if (header->flags & k_function_has_two_ranges_flag)
 			{
 				parameters += 20;
 				value = (input - parameters[9]) * parameters[13];
@@ -282,7 +236,7 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 			real t2 = t * t;
 			real t3 = t2 * t;
 			result = coefficients[1] * t2 + coefficients[2] * t + coefficients[0] * t3 + coefficients[3];
-			if (header->flags & _function_has_two_ranges_flag)
+			if (header->flags & k_function_has_two_ranges_flag)
 			{
 				coefficients += 12;
 				// The second range inherits the first range's t unless it computes a new one.
@@ -330,7 +284,7 @@ done:
 real tag_function_scale_to_bounds(s_tag_data const *function, real value)
 {
 	s_function_header const *header = (s_function_header const *)function->address;
-	if (!(header->flags & k_function_output_mask))
+	if (!(header->flags & k_function_output_kind_mask))
 	{
 		real lo = header->bounds.lo;
 		real hi = header->bounds.hi;
@@ -349,7 +303,7 @@ real tag_function_evaluate(s_tag_data const *function, real input, real range)
 	{
 		real value = tag_function_evaluate_fraction(function, input, range);
 		s_function_header const *header = (s_function_header const *)function->address;
-		if (!(header->flags & k_function_output_mask))
+		if (!(header->flags & k_function_output_kind_mask))
 		{
 			real lo = header->bounds.lo;
 			real hi = header->bounds.hi;
@@ -409,8 +363,8 @@ dword tag_function_get_packed_color(s_tag_data const *function, real input)
 	if (header && function->size > 0)
 	{
 		// A constant function gives its first entry, unless it has two ranges and more than one color.
-		if (header->type == _function_constant && (!(header->flags & _function_has_two_ranges_flag) ||
-			(header->flags & k_function_output_mask) <= (_function_output_color_constant << k_function_output_shift)))
+		if (header->type == _function_constant && (!(header->flags & k_function_has_two_ranges_flag) ||
+			(header->flags & k_function_output_kind_mask) <= (_function_output_color_constant << k_function_output_shift)))
 		{
 			result = header->colors[0];
 			goto done;

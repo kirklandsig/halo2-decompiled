@@ -22,13 +22,13 @@ s_graph_tag *animation_graph_lookup_parent(s_graph_tag *graph, long graph_index)
 	return graph_inherited_get(graph, graph_index);
 }
 
-/* Bit 0x10 of internal_flags selects a resource. Request it as urgent only if it is streamed.
+/* Requests the resource that holds an animation as urgent, if it is streamed.
    The animation index must not be NONE. */
 inline void graph_animation_request(s_graph_tag *graph, long animation_index)
 {
 	s_animation *animation = graph_animation_get(graph, animation_index);
 
-	if (animation->internal_flags & 0x10)
+	if (animation->internal_flags & k_animation_is_in_resource_flag)
 	{
 		s_cache_resource *resource = &graph->resources[animation->resource_index];
 
@@ -165,14 +165,14 @@ short animation_find_next_event_frame(s_animation const *animation, long type, l
 // @retail 0x1dae20
 short animation_primary_event_frame(s_animation const *animation)
 {
-	return animation_event_frame_get(animation, 0);
+	return animation_event_frame_get(animation, _animation_event_primary);
 }
 
 // Returns the frame of the first secondary event, at which a melee attack ends, or NONE.
 // @retail 0x1dae50
 short animation_secondary_event_frame(s_animation const *animation)
 {
-	return animation_event_frame_get(animation, 1);
+	return animation_event_frame_get(animation, _animation_event_secondary);
 }
 
 // Returns the first sound event's index into the graph's sounds, or NONE without sound events.
@@ -369,7 +369,7 @@ byte *animation_graph_get_clip_bytes(s_graph_tag *graph, c_animation_in_graph an
 		graph = graph_inherited_get(graph, animation_id.graph_index);
 	}
 	animation = graph_animation_get(graph, animation_id.index);
-	if (animation->internal_flags & 0x10)
+	if (animation->internal_flags & k_animation_is_in_resource_flag)
 	{
 		s_cache_resource *resource = &graph->resources[animation->resource_index];
 
@@ -500,7 +500,7 @@ void animation_graph_request_weapon_type(s_graph_tag *graph, long mode, long wea
 	graph_type_resources_request(graph, mode, weapon_class, weapon_type, urgent, other);
 }
 
-// Requests the exact weapon type plus four fallbacks in this graph. The name "any" (0x30000d9)
+// Requests the exact weapon type plus four fallbacks in this graph. The name "any" (_string_id_any)
 // replaces the type, the class, both, or all three names. Lookups can try more combinations.
 // @retail 0x1ddc70
 void animation_graph_request_weapon_fallbacks(s_graph_tag *graph, long mode, long weapon_class, long weapon_type, bool urgent, bool other)
@@ -579,20 +579,20 @@ void animation_measure_travel_distances(s_graph_tag *graph, c_animation_in_graph
 	{
 		real *movement = (real *)(data.data + sizes->static_node_flags_size + sizes->animated_node_flags_size +
 			sizes->static_data_size + sizes->animated_data_size);
-		short event_frame = animation_event_frame_get(animation, 0);
+		short event_frame = animation_event_frame_get(animation, _animation_event_primary);
 		short frame;
 
 		for (frame = 0; frame < animation->frame_count; frame++)
 		{
 			switch (animation->frame_info_type)
 			{
-			case 1:
+			case _animation_movement_xy:
 				total += *movement++;
 				break;
-			case 2:
+			case _animation_movement_xy_turn:
 				total += *movement++;
 				break;
-			case 3:
+			case _animation_movement_xyz_turn:
 				total += *movement++;
 				break;
 			}
@@ -612,10 +612,10 @@ void animation_measure_travel_distances(s_graph_tag *graph, c_animation_in_graph
 	}
 }
 
-// Finds the transition from the animation called name to mode c and set d, or returns no animation. g is the
-// kind of frame event the transition starts at, 0 for none; the other bytes must equal those stored.
+// Finds the transition from the animation called name to a mode and a set, or returns no animation. event_kind is
+// the kind of frame event the transition starts at, 0 for none; the other bytes must equal those stored.
 // @retail 0x1db070
-c_animation_in_graph s_graph_weapon_type::find_transition(long name, char a, char b, long c, long d, char e, char f, char g)
+c_animation_in_graph s_graph_weapon_type::find_transition(long name, char byte0a, char byte0b, long destination_mode, long destination_set, char byte0e, char byte0f, char event_kind)
 {
 	c_animation_in_graph animation_id;
 	long i;
@@ -624,7 +624,7 @@ c_animation_in_graph s_graph_weapon_type::find_transition(long name, char a, cha
 	{
 		s_graph_transition_group *reference = &transition_groups[i];
 
-		if (reference->name == name && reference->unknown0a == a && reference->unknown0b == b)
+		if (reference->name == name && reference->unknown0a == byte0a && reference->unknown0b == byte0b)
 		{
 			long j;
 
@@ -632,8 +632,8 @@ c_animation_in_graph s_graph_weapon_type::find_transition(long name, char a, cha
 			{
 				s_graph_transition *transition = &reference->transitions[j];
 
-				if (transition->destination_mode == c && transition->destination_set == d && transition->unknown0e == e &&
-					transition->unknown0f == f && transition->event_kind == g)
+				if (transition->destination_mode == destination_mode && transition->destination_set == destination_set && transition->unknown0e == byte0e &&
+					transition->unknown0f == byte0f && transition->event_kind == event_kind)
 				{
 					return transition->animation_id;
 				}
@@ -734,7 +734,7 @@ c_animation_in_graph s_graph_tag::animation_by_name(long name)
 // @retail 0x1dd1c0
 void animation_graph_build_node_matrices(s_graph_tag *graph, transform4x3f *matrices, rigid_transform_scaled const *orientations, transform4x3f const *root)
 {
-	long node_indices[255];
+	long node_indices[k_animation_node_limit];
 	transform4x3f matrix;
 	long count;
 	long i = 0;
@@ -856,10 +856,10 @@ bool animation_graph_next_mode_pair(s_graph_tag *graph, s_graph_pair_iterator *i
 			switch (search_step)
 			{
 			case 0:
-				entry = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&graph->mode_count, iterator->mode, 0x14);
+				entry = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&graph->mode_count, iterator->mode, sizeof(s_graph_mode_entry));
 				break;
 			case 1:
-				entry = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&graph->mode_count, _string_id_any, 0x14);
+				entry = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&graph->mode_count, _string_id_any, sizeof(s_graph_mode_entry));
 				break;
 			}
 			if (!entry)
@@ -913,10 +913,10 @@ bool animation_graph_next_weapon_pair(s_graph_tag *graph, s_graph_pair_iterator 
 			{
 				s_graph_mode_entry *result = NULL;
 
-				mode_entry = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&graph->mode_count, iterator->mode, 0x14);
+				mode_entry = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&graph->mode_count, iterator->mode, sizeof(s_graph_mode_entry));
 				if (mode_entry)
 				{
-					result = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&mode_entry->child_count, iterator->weapon_class, 0x14);
+					result = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&mode_entry->child_count, iterator->weapon_class, sizeof(s_graph_mode_entry));
 				}
 				entry = result;
 				break;
@@ -925,10 +925,10 @@ bool animation_graph_next_weapon_pair(s_graph_tag *graph, s_graph_pair_iterator 
 			{
 				s_graph_mode_entry *result = NULL;
 
-				mode_entry = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&graph->mode_count, iterator->mode, 0x14);
+				mode_entry = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&graph->mode_count, iterator->mode, sizeof(s_graph_mode_entry));
 				if (mode_entry)
 				{
-					result = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&mode_entry->child_count, _string_id_any, 0x14);
+					result = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&mode_entry->child_count, _string_id_any, sizeof(s_graph_mode_entry));
 				}
 				entry = result;
 				break;
@@ -937,10 +937,10 @@ bool animation_graph_next_weapon_pair(s_graph_tag *graph, s_graph_pair_iterator 
 			{
 				s_graph_mode_entry *result = NULL;
 
-				mode_entry = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&graph->mode_count, _string_id_any, 0x14);
+				mode_entry = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&graph->mode_count, _string_id_any, sizeof(s_graph_mode_entry));
 				if (mode_entry)
 				{
-					result = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&mode_entry->child_count, iterator->weapon_class, 0x14);
+					result = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&mode_entry->child_count, iterator->weapon_class, sizeof(s_graph_mode_entry));
 				}
 				entry = result;
 				break;
@@ -949,10 +949,10 @@ bool animation_graph_next_weapon_pair(s_graph_tag *graph, s_graph_pair_iterator 
 			{
 				s_graph_mode_entry *result = NULL;
 
-				mode_entry = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&graph->mode_count, _string_id_any, 0x14);
+				mode_entry = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&graph->mode_count, _string_id_any, sizeof(s_graph_mode_entry));
 				if (mode_entry)
 				{
-					result = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&mode_entry->child_count, _string_id_any, 0x14);
+					result = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&mode_entry->child_count, _string_id_any, sizeof(s_graph_mode_entry));
 				}
 				entry = result;
 				break;
@@ -999,7 +999,7 @@ static inline void animation_mirror_cross_product(vector3f const *a, vector3f co
 void animation_graph_build_mirrored_pose(s_graph_tag *graph, transform4x3f *matrices, rigid_transform_scaled const *orientations,
 	transform4x3f const *root, short mirrored_node_index, short mirror_parent_index)
 {
-	long node_indices[255];
+	long node_indices[k_animation_node_limit];
 	transform4x3f matrix;
 	long count;
 	long i = 0;
@@ -1061,7 +1061,7 @@ static inline c_animation_in_graph animation_weapon_set_find_clip(s_graph_weapon
 {
 	c_animation_in_graph animation_id;
 	s_graph_set_entry *set_entry = (s_graph_set_entry *)sorted_array_find_by_key(
-		(s_sorted_array *)&weapon_type_entry->set_count, set, 0xc);
+		(s_sorted_array *)&weapon_type_entry->set_count, set, sizeof(s_graph_set_entry));
 
 	if (set_entry)
 	{
@@ -1268,11 +1268,11 @@ c_animation_in_graph s_graph_tag::overlay_get(long mode, long weapon_class, long
 	return result;
 }
 
-// Finds the transition from the animation called name to mode c and set d (find_transition), trying the "any"
+// Finds the transition from the animation called name to a mode and a set (find_transition), trying the "any"
 // names until an entry has it, and requests the urgent resources of the mode it leads to.
 // @retail 0x1dc8c0
-c_animation_in_graph s_graph_tag::transition_find(long mode, long weapon_class, long weapon_type, long name, char a, char b,
-	long c, long d, char e, char f, char g)
+c_animation_in_graph s_graph_tag::transition_find(long mode, long weapon_class, long weapon_type, long name, char byte0a, char byte0b,
+	long destination_mode, long destination_set, char byte0e, char byte0f, char event_kind)
 {
 	c_animation_in_graph result;
 
@@ -1298,11 +1298,11 @@ c_animation_in_graph s_graph_tag::transition_find(long mode, long weapon_class, 
 		bool found = false;
 		while (!found && weapon_type_entry)
 		{
-			result = weapon_type_entry->find_transition(name, a, b, c, d, e, f, g);
+			result = weapon_type_entry->find_transition(name, byte0a, byte0b, destination_mode, destination_set, byte0e, byte0f, event_kind);
 			if (result.index != NONE)
 			{
 				animation_graph_request_variants(this, result);
-				graph_resources_request(this, c, iterator_weapon_class, iterator_weapon_type, true, false);
+				graph_resources_request(this, destination_mode, iterator_weapon_class, iterator_weapon_type, true, false);
 				found = true;
 			}
 			else

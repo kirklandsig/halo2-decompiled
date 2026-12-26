@@ -54,13 +54,8 @@
 #include "new_hud_text_drawing.h"
 #include "hud_player_status.h"
 #include "player_lifecycle.h"
-
-/* A half screen is narrower or lower than this, and a quarter screen both. */
-enum
-{
-	k_full_screen_width = 640,
-	k_full_screen_height = 480
-};
+#include "object_drawing_state.h"
+#include "render_targets.h"
 
 /* The timing of the warning icons, in seconds. k_warning_icon_fades_per_second is one over the fade. */
 #define k_warning_icon_flash_seconds 0.5f
@@ -473,8 +468,8 @@ void new_hud_initialize_for_new_map(void)
    of a player for the shaders. render_context_initialize clears the count. */
 enum
 {
-	k_function_context_colors_offset = 0x64,
-	k_function_context_color_count_offset = 0x74
+	k_function_context_colors_offset = offsetof(s_shader_input_context, tints),
+	k_function_context_color_count_offset = offsetof(s_shader_input_context, tint_count)
 };
 
 // Packs the four colors of a player appearance for the HUD shaders and stores the appearance.
@@ -586,9 +581,9 @@ long new_hud_get_layout_size(long anchor)
 	short top = g_render_view_storage.camera.top;
 	short bottom = g_render_view_storage.camera.bottom;
 
-	if ((short)(g_render_view_storage.camera.right - g_render_view_storage.camera.left) < k_full_screen_width || (short)(bottom - top) < k_full_screen_height)
+	if ((short)(g_render_view_storage.camera.right - g_render_view_storage.camera.left) < k_screen_width || (short)(bottom - top) < k_screen_height)
 	{
-		if ((short)(g_render_view_storage.camera.right - g_render_view_storage.camera.left) < k_full_screen_width && (short)(bottom - top) < k_full_screen_height)
+		if ((short)(g_render_view_storage.camera.right - g_render_view_storage.camera.left) < k_screen_width && (short)(bottom - top) < k_screen_height)
 			result = _hud_layout_quarter_screen;
 		else
 		{

@@ -8,6 +8,7 @@
 #include <string.h>
 #include "scenario_fog_clusters.h"
 #include "structure_cluster_portals.h"
+#include "structure_geometry.h"
 
 enum
 {
@@ -16,32 +17,12 @@ enum
 
 #define k_fog_cluster_maximum_distance 10.0f
 
-/* Each 0x24-byte portal connects the clusters on either side of its plane. */
-struct s_fog_cluster_portal
-{
-	short front_cluster;
-	short back_cluster;
-	long plane_index;
-	point3f center;
-	real radius;
-	byte unknown18[0xc];
-};
-
-/* Each 0xb0-byte cluster lists its portals by index. */
-struct s_fog_cluster
-{
-	byte unknown00[0x8c];
-	long portal_count;
-	short *portal_indices;
-	byte unknown94[0xb0 - 0x94];
-};
-
 struct s_fog_structure_bsp
 {
 	byte unknown00[0x60];
-	s_fog_cluster_portal *portals;
+	s_structure_portal *portals;
 	byte unknown64[0xa0 - 0x64];
-	s_fog_cluster *clusters;
+	s_level_cluster *clusters;
 };
 
 struct s_structure_bsp_planes_view;
@@ -68,15 +49,15 @@ long scenario_fog_clusters_find(long cluster_index, point3f const *point, s_fog_
 	{
 		s_fog_cluster_distance *entry = &clusters[current_index];
 		current_index++;
-		s_fog_cluster *cluster = &level_section->clusters[entry->cluster_index];
+		s_level_cluster *cluster = &level_section->clusters[entry->cluster_index];
 
 		for (long portal_index = 0; portal_index < cluster->portal_count; portal_index++)
 		{
-			s_fog_cluster_portal *portal = &level_section->portals[cluster->portal_indices[portal_index]];
-			long other_cluster_index = portal->front_cluster;
+			s_structure_portal *portal = &level_section->portals[cluster->portal_indices[portal_index]];
+			long other_cluster_index = portal->back_cluster_index;
 
 			if (other_cluster_index == entry->cluster_index)
-				other_cluster_index = portal->back_cluster;
+				other_cluster_index = portal->front_cluster_index;
 			if (other_cluster_index != NONE)
 			{
 				real distance = structure_portal_distance_to_point((s_structure_bsp_planes_view const *)level_section, (s_bsp3d_disk const *)portal, point);

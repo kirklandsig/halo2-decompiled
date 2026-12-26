@@ -107,20 +107,7 @@ struct s_screen_bounds
 	short bounds[4];
 };
 
-/* The display's rectangles: the whole screen, and the safe area that a new user interface screen fills. */
 #include "camera_storage.h"
-
-struct s_screen_rectangles
-{
-	short_rectangle2d display;
-	short_rectangle2d safe_area;
-};
-
-struct s_display_setup
-{
-    byte flag;
-    s_screen_rectangles screen_rectangles;
-};
 
 // A new widget is visible and white, has no bounds, parent or children, and stands still.
 // @retail 0x22e27b abstract

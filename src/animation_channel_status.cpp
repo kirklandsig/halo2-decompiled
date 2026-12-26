@@ -4,13 +4,12 @@
 #include "base_definitions.h"
 #include "animation_playback_sampling.h"
 
-// Returns true if bit 0 of flags is clear, or if status_flags marks the channel as stopped (bit 0)
-// or the animation as ended (bit 3).
+// Returns true if the channel does not play, is paused or has reached the end of its animation.
 // @retail 0xe6800
 inline bool animation_channel_is_stopped(c_animation_channel const *channel)
 {
 	// Written this way to match the original's code.
-	long playing = ((channel->flags & 1) && !(channel->status_flags & 9)) ? 1 : 0;
+	long playing = ((channel->flags & k_channel_plays_flag) && !(channel->status_flags & k_channel_stands_still_mask)) ? 1 : 0;
 
 	return !(byte)playing;
 }

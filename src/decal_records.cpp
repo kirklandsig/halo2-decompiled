@@ -19,20 +19,9 @@
 #include "structure_location.h"
 #include "structure_cluster_portals.h"
 #include "record_pool.h"
+#include "structure_geometry.h"
 
 D3DResource *g_decal_vertex_buffer;
-
-/* The lists of decals in the game state (g_decal_globals, 0x3c2c bytes): one for each of the 7 layers and
-   each cluster, and one for the decals in no cluster. protected_count is the number of decals with
-   is_cache_protected. */
-struct s_decal_globals
-{
-	long layer_cluster_heads[7][512];
-	long unassigned_index;
-	long protected_count;
-	long permanent_count;
-	byte unknown380c[0x3c2c - 0x380c];
-};
 
 s_decal_globals *g_decal_globals;
 
@@ -40,25 +29,13 @@ __declspec(noinline) void decal_vertex_cache_new_frame(void);
 void decals_clear_kept_marks(bool permanent);
 void decal_unlink_and_release(long decal_index);
 
-struct s_decal_structure_leaf
-{
-	short cluster_index;
-	byte unknown02[6];
-};
-
-struct s_decal_structure_bsp
-{
-	byte unknown00[0x30];
-	s_decal_structure_leaf *leaves;
-};
-
 #define DECAL(index) ((s_decal_datum *)g_decals->data + ((index) & 0xffff))
 
 // Allocates the decal records and the decal lists of the game state, and sets up the vertex cache.
 // @retail 0x17d220
 void decals_allocate_pool(void)
 {
-	g_decals = data_new_inlined("decals", 0x400, sizeof(s_decal_datum), 0, g_game_state_allocator);
+	g_decals = data_new_inlined("decals", k_decal_limit, sizeof(s_decal_datum), 0, g_game_state_allocator);
 
 	long size = sizeof(s_decal_globals);
 	byte *base = game_state_globals.base_address + game_state_globals.cpu_allocation_size;
@@ -112,7 +89,7 @@ void decals_end_map(void)
 // @retail 0x17ce00
 void decal_link(short cluster_index, short layer, long decal_index)
 {
-	long *cell = &g_decal_globals->layer_cluster_heads[0][(layer << 9) + cluster_index];
+	long *cell = &g_decal_globals->layer_cluster_heads[0][layer * k_decal_cluster_limit + cluster_index];
 	long next_index = *cell;
 	s_decal_datum *decal = DECAL(decal_index);
 
@@ -175,7 +152,7 @@ void decals_update_locations(void)
 					s_location cluster_location;
 					cluster_location.leaf_index = leaf_index;
 					volatile short &cluster_index = cluster_location.cluster_index;
-					short cluster_value = ((s_decal_structure_bsp *)g_loaded_level_section)->leaves[leaf_index].cluster_index;
+					short cluster_value = g_loaded_level_section->leaves[leaf_index].cluster_index;
 					cluster_index = cluster_value;
 
 					if (cluster_value != NONE)
@@ -205,9 +182,9 @@ void decals_leave_structure_bsp(void)
 	{
 		s_decal_globals *globals = g_decal_globals;
 
-		for (long cluster_index = 0; cluster_index < 512; cluster_index++)
+		for (long cluster_index = 0; cluster_index < k_decal_cluster_limit; cluster_index++)
 		{
-			for (long layer = 0; layer < 7; layer++)
+			for (long layer = 0; layer < k_decal_layer_count; layer++)
 			{
 				long first_index = globals->layer_cluster_heads[layer][cluster_index];
 				long decal_index = first_index;
@@ -233,6 +210,7 @@ void decals_leave_structure_bsp(void)
 	}
 }
 
+// Returns the first used slot of the pool at or after the index, or NONE.
 PRIVATE __forceinline long record_pool_find_used_index(s_record_pool *data, long index)
 {
 	if (index >= 0)
@@ -309,9 +287,19 @@ PRIVATE __forceinline s_decal_datum *decal_iterator_next(s_record_pool_iterator 
 	return datum;
 }
 
-// Tries up to 100 passes to reduce the protected count to 128 or less. Each protected, nonpermanent
-// group has about a 41 percent chance per pass of losing protection, or 100 percent if its first decal
-// has no cluster. Returns false if the count is still too high.
+/* How many decals may be protected in the vertex cache, and the count that decals_reduce_kept_count aims at. The
+   chances are in percent, for a random number of 16 bits times 100. */
+enum
+{
+	k_decal_protected_limit = 256,
+	k_decal_protected_target = 128,
+	k_decal_protection_chance = 10 * 0xffff,
+	k_decal_protection_loss_chance = 41 * 0xffff,
+	k_decal_reduction_attempts = 100,
+};
+
+// Takes away the protection of decals at random until k_decal_protected_target or fewer are left. Permanent groups keep
+// it, and a group whose first decal is in no cluster always loses it. Returns false if the count is still too high.
 // @retail 0x17ce60
 bool decals_reduce_kept_count(void)
 {
@@ -323,7 +311,7 @@ bool decals_reduce_kept_count(void)
 
 	for (;;)
 	{
-		if (globals->protected_count <= 0x80)
+		if (globals->protected_count <= k_decal_protected_target)
 			return true;
 		s_decal_datum *decal = decal_iterator_next(&iterator);
 		if (!(!decal))
@@ -331,7 +319,7 @@ bool decals_reduce_kept_count(void)
 			iterator.data = g_decals;
 			iterator.index = NONE;
 			attempts++;
-			if (attempts >= 100)
+			if (attempts >= k_decal_reduction_attempts)
 				break;
 			continue;
 		}
@@ -340,7 +328,7 @@ bool decals_reduce_kept_count(void)
 		{
 			long chance = random_next(&g_random_seeds->seed) * 100;
 
-			if (chance < 41 * 0xffff || decal->cluster_index == NONE)
+			if (chance < k_decal_protection_loss_chance || decal->cluster_index == NONE)
 			{
 				decal->is_cache_protected = false;
 				globals->protected_count--;
@@ -361,9 +349,9 @@ bool decals_reduce_kept_count(void)
 	return false;
 }
 
-// Links a decal to its layer, cluster and vertex cache block. New groups
-// (first_index == NONE) have about a 10 percent chance of protection unless permanent. Above 256 protected
-// records, creation fails with NONE if the count cannot be reduced to 128 or less.
+// Makes a decal and links it to its layer, cluster and vertex cache block. A new group (first_index is NONE) that is not
+// permanent may get protection at random. Returns NONE if there is no room, or if too many decals are protected and
+// their number cannot be reduced.
 // @retail 0x17cfa0
 long decal_create(long vertex_block_index, long first_index, short cluster_index, short layer, bool permanent)
 {
@@ -404,19 +392,19 @@ long decal_create(long vertex_block_index, long first_index, short cluster_index
 			g_handles_storage.handles[head->vertex_block_index & 0xffff] = decal_index;
 		if (permanent)
 		{
-			decal->flags = 2;
+			decal->flags = k_decal_is_permanent_flag;
 			globals->permanent_count++;
 		}
-		else if ((long)(random_next(&g_random_seeds->seed) * 100) < 10 * 0xffff && first)
+		else if ((long)(random_next(&g_random_seeds->seed) * 100) < k_decal_protection_chance && first)
 		{
-			decal->flags = 1;
+			decal->flags = k_decal_is_cache_protected_flag;
 			globals->protected_count++;
 		}
 		else
 		{
 			decal->flags = 0;
 		}
-		if (globals->protected_count > 0x100 && !decals_reduce_kept_count())
+		if (globals->protected_count > k_decal_protected_limit && !decals_reduce_kept_count())
 		{
 			record_pool_release(decals, decal_index);
 			return NONE;
@@ -427,7 +415,7 @@ long decal_create(long vertex_block_index, long first_index, short cluster_index
 	{
 		long index = vertex_block_index & 0xffff;
 
-		if ((index < 0 ? 0 : (index > 0x3ff ? 0x3ff : index)) == index)
+		if ((index < 0 ? 0 : (index > k_decal_limit - 1 ? k_decal_limit - 1 : index)) == index)
 			g_handles_storage.handles[index] = NONE;
 	}
 	return decal_index;
@@ -560,7 +548,7 @@ void decals_delete_permanent_in_cluster(short cluster_index)
 {
 	if (g_decals->valid)
 	{
-		for (short i = 0; i < 7; i++)
+		for (short i = 0; i < k_decal_layer_count; i++)
 		{
 			long decal_index;
 
@@ -631,6 +619,6 @@ void decal_unlink_and_release(long decal_index)
 	else if (decal->cluster_index == NONE)
 		g_decal_globals->unassigned_index = decal->next_index;
 	else
-		g_decal_globals->layer_cluster_heads[0][(decal->layer << 9) + decal->cluster_index] = decal->next_index;
+		g_decal_globals->layer_cluster_heads[0][decal->layer * k_decal_cluster_limit + decal->cluster_index] = decal->next_index;
 	record_pool_release(g_decals, decal_index);
 }

@@ -44,7 +44,7 @@ void cutscene_end(void)
 	g_current_game->includes_camera_visibility = false;
 	s_interface_reset_flags *interface_state = (s_interface_reset_flags *)g_cutscene_globals;
 	interface_state->shows_letterbox = false;
-	players->local_player_header[6] = false;
+	players->control_disabled = false;
 	g_ai_shared_state->vocalizations_enabled = true;
 	interface_state->is_playing = false;
 	if (g_timed_effect_globals)
@@ -71,7 +71,7 @@ void cutscene_begin(void)
 	s_ai_globals *ai_state = g_ai_shared_state;
 	objects->filters_sound_curves = true;
 	objects->holds_final_pose = true;
-	g_local_player_assignments->local_player_header[6] = true;
+	g_local_player_assignments->control_disabled = true;
 	s_interface_reset_flags *interface_state = (s_interface_reset_flags *)g_cutscene_globals;
 	ai_state->vocalizations_enabled = false;
 	interface_state->shows_letterbox = true;

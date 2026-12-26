@@ -54,12 +54,6 @@ struct s_sound_system_update_flags
 	bool sources_updated;
 };
 
-struct s_sound_ambience_cutscene_view
-{
-	byte unknown00[5];
-	bool is_playing;
-};
-
 /* The pragma keeps the calls below out of line, to match the original's code. */
 #pragma inline_depth(0)
 // Runs in each frame in which game time passes; elapsed is in seconds. Selects the ambience: that of a cutscene,
@@ -79,7 +73,7 @@ void __stdcall game_looping_sounds_update(real elapsed)
 	sound_impulse_update_unit_animations();
 	/* the ambience, which makes the other sounds quieter */
 	long ambience_index = NONE;
-	if (g_cutscene_globals && ((s_sound_ambience_cutscene_view *)g_cutscene_globals)->is_playing)
+	if (g_cutscene_globals && g_cutscene_globals->is_playing)
 		ambience_index = _sound_ambience_cutscene;
 	else if (g_object_looping_sound_globals->ducking_end_time >= g_game_time_globals->game_time)
 		ambience_index = _sound_ambience_ducking;

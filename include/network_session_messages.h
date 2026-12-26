@@ -33,6 +33,7 @@ enum
 	k_lobby_mode_bits = 2,
 	k_simulation_kind_bits = 2,
 	k_language_bits = 4,
+	k_engine_type_bits = 4,                /* what a match is about */
 	k_hopper_index_bits = 5,               /* an index plus one */
 	k_lobby_status_bits = 5,
 	k_difficulty_bits = 3,                 /* a difficulty plus one */

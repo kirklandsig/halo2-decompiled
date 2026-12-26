@@ -22,6 +22,16 @@ CHECK_OFFSET(s_attachment_definition, tint_index, 0xc);
 CHECK_OFFSET(s_attachment_definition, function_name, 0x10);
 CHECK_OFFSET(s_attachment_definition, second_function_name, 0x14);
 
+/* s_object_attachment_slot.kind */
+enum e_object_attachment
+{
+	_attachment_light = 0,
+	_attachment_looping_sound = 1,
+	_attachment_effect = 2,
+	_attachment_contrail = 3,
+	_attachment_beam_flare_or_liquid = 5
+};
+
 // Each slot pairs a live attachment with its kind so it can be released with the object.
 struct s_object_attachment_slot
 {

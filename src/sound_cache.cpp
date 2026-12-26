@@ -18,7 +18,6 @@ enum
 	k_sound_cache_page_count = 192,
 	k_sound_cache_page_shift = 14,	/* 16 kilobytes */
 	k_maximum_sound_cache_entries = 512,
-	k_disc_sector_size = 512,
 	k_sound_cache_unload_wait_milliseconds = 5000
 };
 
@@ -127,9 +126,9 @@ void sound_cache_load_chunk(s_sound_chunk *chunk, long owner)
 		entry->used = 0;
 
 		dword size = SOUND_CHUNK_SIZE(chunk);
-		if (size & (k_disc_sector_size - 1))
+		if (size & (k_cache_file_sector_size - 1))
 		{
-			size = (size | (k_disc_sector_size - 1)) + 1;
+			size = (size | (k_cache_file_sector_size - 1)) + 1;
 		}
 		cache_file_queue_location_read(chunk->file_offset, size, buffer, NULL, (bool *)&entry->loaded, 5, 4);
 	}

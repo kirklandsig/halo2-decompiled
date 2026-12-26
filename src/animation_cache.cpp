@@ -15,10 +15,28 @@
 #include "record_pool.h"
 #include "game_memory_stage_callbacks.h"
 
-/* Priority 0 is needed now, 1 is urgent and 2 is predicted. */
-const s_animation_cache_priority g_animation_cache_priorities[3] =
+enum
 {
-	{ 8, 0, 0 },
+	k_animation_cache_page_bits = 11,
+	k_animation_cache_page_size = 1 << k_animation_cache_page_bits,
+	k_shared_animation_cache_size = 0x400000,
+	k_campaign_animation_cache_size = 0x300000,
+	k_animation_cache_load_limit = 0x200,
+	k_animation_cache_request_limit = 0x80,
+
+	k_animation_load_limit = 8,  /* at a time */
+	k_pending_task_limit = 25,  /* nothing is loaded ahead while more reads are waiting */
+	k_allocation_retry_count = 3,
+
+	k_animation_read_priority_now = 8,
+
+	k_requests_full_interval = 30000,  /* in milliseconds */
+	k_unnamed_load = 0x7000180,  /* the name that a load ahead gives; nothing uses the names */
+};
+
+const s_animation_cache_priority g_animation_cache_priorities[k_animation_priority_count] =
+{
+	{ k_animation_read_priority_now, 0, 0 },
 	{ 5, 10, 30 },
 	{ 2, 20, 50 },
 };
@@ -31,8 +49,8 @@ long g_animation_cache_page_count;
 /* Each load uses the index of its block. */
 s_record_pool *g_animation_cache_loads;
 s_record_pool *g_animation_cache_requests;
-/* The system time in milliseconds from which a full request array is noted again, 30 seconds after the last
-   time. Nothing else comes of it. */
+/* The system time in milliseconds from which a full request array is noted again, k_requests_full_interval after the
+   last time. Nothing else comes of it. */
 dword g_animation_cache_request_full_time;
 bool g_animation_cache_initialized;
 bool g_animation_cache_active;
@@ -45,13 +63,6 @@ void animation_cache_load_begin(s_animation_cache_load *load, long name, long pr
 bool animation_cache_load_wait(s_animation_cache_load *load);
 void __stdcall animation_cache_block_delete(long block_index);
 bool __stdcall animation_cache_block_busy(long block_index);
-
-enum
-{
-	k_animation_cache_page_size = 2048,
-	k_shared_animation_cache_size = 0x400000,
-	k_campaign_animation_cache_size = 0x300000
-};
 
 /* Allocates the cache's memory, less in a campaign than in the shared stage, and gives the allocator its
    pages. */
@@ -126,7 +137,7 @@ void animation_cache_request_resource(s_cache_resource *resource, bool urgent)
 {
 	if (g_animation_cache_active)
 	{
-		long priority = (urgent ? 0 : 1) + 1;
+		long priority = (urgent ? 0 : 1) + 1; /* _animation_priority_urgent or _animation_priority_predicted */
 
 		if (resource->block_index == NONE)
 		{
@@ -144,7 +155,7 @@ void animation_cache_request_resource(s_cache_resource *resource, bool urgent)
 				}
 				else if (GetTickCount() > g_animation_cache_request_full_time)
 				{
-					g_animation_cache_request_full_time = GetTickCount() + 30000;
+					g_animation_cache_request_full_time = GetTickCount() + k_requests_full_interval;
 				}
 			}
 		}
@@ -185,7 +196,7 @@ void *animation_cache_get_resource(s_cache_resource *resource, long name)
 		load->done = false;
 		load->resource = resource;
 		resource->block_index = block_index;
-		animation_cache_load_begin(load, name, 0);
+		animation_cache_load_begin(load, name, _animation_priority_now);
 	}
 	else
 	{
@@ -204,9 +215,10 @@ void animation_cache_initialize(void)
 	if (!g_animation_cache_initialized)
 	{
 		g_animation_cache_initialized = true;
-		g_animation_cache_loads = data_new("xbox animation", 0x200, sizeof(s_animation_cache_load), 0, g_memory_virtual_allocator);
-		g_animation_cache_requests = data_new("xbox predicted animations", 0x80, sizeof(s_animation_cache_request), 0, g_memory_virtual_allocator);
-		g_animation_cache_physical_memory = physical_memory_new("xbox animation cache", 0, 0xb, 0x200, animation_cache_block_delete, animation_cache_block_busy, 0, g_memory_virtual_allocator);
+		g_animation_cache_loads = data_new("xbox animation", k_animation_cache_load_limit, sizeof(s_animation_cache_load), 0, g_memory_virtual_allocator);
+		g_animation_cache_requests = data_new("xbox predicted animations", k_animation_cache_request_limit, sizeof(s_animation_cache_request), 0, g_memory_virtual_allocator);
+		g_animation_cache_physical_memory = physical_memory_new("xbox animation cache", 0, k_animation_cache_page_bits, k_animation_cache_load_limit,
+			animation_cache_block_delete, animation_cache_block_busy, 0, g_memory_virtual_allocator);
 		g_animation_cache_page_count = 0;
 		g_animation_cache_memory_size = 0;
 		g_animation_cache_memory = 0;
@@ -284,7 +296,7 @@ void animation_cache_update(void)
 	if (g_animation_cache_initialized && g_animation_cache_active)
 	{
 		s_page_cache_allocator *physical = g_animation_cache_physical_memory;
-		*(long volatile *)&physical->state = 0;
+		*(long volatile *)&physical->state = _page_cache_frees_oldest;
 		long time = *(long volatile *)&physical->time;
 		if (time == 0x7fffffff)
 			physical_memory_reset_time(physical);
@@ -311,7 +323,7 @@ long animation_cache_allocate_block(s_cache_resource *resource, long allocation_
 
 		g_animation_cache_physical_memory->delete_proc = animation_cache_block_delete;
 		g_animation_cache_physical_memory->busy_proc = NULL;
-		attempts = 3;
+		attempts = k_allocation_retry_count;
 		while (block_index == NONE && attempts > 0)
 		{
 			s_page_cache_allocator *physical = g_animation_cache_physical_memory;
@@ -374,9 +386,9 @@ void animation_cache_load_begin(s_animation_cache_load *load, long name, long pr
 	block = &((s_physical_block *)g_animation_cache_physical_memory->blocks->data)[resource->block_index & 0xffff];
 	buffer = (void *)(g_animation_cache_memory + (block->offset << g_animation_cache_physical_memory->page_shift));
 	size = resource->size;
-	if (size & 0x1ff)
+	if (size & (k_cache_file_sector_size - 1))
 	{
-		size = (size | 0x1ff) + 1;
+		size = (size | (k_cache_file_sector_size - 1)) + 1;
 	}
 	load->done = false;
 	struct
@@ -388,8 +400,8 @@ void animation_cache_load_begin(s_animation_cache_load *load, long name, long pr
 	dword location = resource->location;
 	name = resource->unknown00;
 	read.tag = *name_pointer;
-	load->handle = cache_file_queue_location_read(location, size, buffer, NULL, &load->done, 6, read.priority);
-	if (priority == 0)
+	load->handle = cache_file_queue_location_read(location, size, buffer, NULL, &load->done, _async_category_animations, read.priority);
+	if (priority == _animation_priority_now)
 	{
 		animation_cache_load_wait(load);
 	}
@@ -406,7 +418,7 @@ bool animation_cache_load_wait(s_animation_cache_load *load)
 	{
 		if (!load->done)
 		{
-			async_task_set_priority(load->handle, 8);
+			async_task_set_priority(load->handle, k_animation_read_priority_now);
 			async_wait_until_done(&load->done, false);
 			result = true;
 		}
@@ -441,6 +453,7 @@ void __stdcall animation_cache_block_delete(long block_index)
 	record_pool_release(g_animation_cache_loads, block_index);
 }
 
+// Counts the loads whose data is not there yet.
 // @retail 0x123970
 long animation_cache_count_pending_loads(void)
 {
@@ -484,15 +497,15 @@ static __forceinline byte *request_datum_iterator_next(s_data_datum_iterator *it
 	return result;
 }
 
-/* Skips the queue when async_globals.tasks_added exceeds 25. Urgent requests get the first pass.
-   Each request removed counts toward the limit of eight along with unfinished loads, even if its
+/* Skips the queue when many reads are waiting. Urgent requests get the first pass.
+   Each request removed counts toward k_animation_load_limit along with unfinished loads, even if its
    resource already has a block. Requests that cannot get a block stay in the queue. */
 // @retail 0x1239d0
 void animation_cache_process_requests(void)
 {
 	s_record_pool *requests = g_animation_cache_requests;
 
-	if (requests->valid && async_globals.tasks_added <= 25)
+	if (requests->valid && async_globals.tasks_added <= k_pending_task_limit)
 	{
 		long loads = animation_cache_count_pending_loads();
 		s_record_pool_iterator iterator;
@@ -502,9 +515,10 @@ void animation_cache_process_requests(void)
 		iterator.data = requests;
 		iterator.index = NONE;
 		iterator.datum_index = NONE;
-		while ((request = (s_animation_cache_request *)data_iterator_next_calling(&iterator)) != NULL && loads < 8)
+		// First what is urgent
+		while ((request = (s_animation_cache_request *)data_iterator_next_calling(&iterator)) != NULL && loads < k_animation_load_limit)
 		{
-			if (request->priority == 1)
+			if (request->priority == _animation_priority_urgent)
 			{
 				s_cache_resource *resource = request->resource;
 
@@ -514,23 +528,24 @@ void animation_cache_process_requests(void)
 				}
 				if (resource->block_index == NONE)
 				{
-					s_animation_cache_load *load = animation_cache_load_new(resource, 1);
+					s_animation_cache_load *load = animation_cache_load_new(resource, _animation_priority_urgent);
 
 					if (!load)
 					{
 						continue;
 					}
-					animation_cache_load_begin(load, 0x7000180, 1);
+					animation_cache_load_begin(load, k_unnamed_load, _animation_priority_urgent);
 				}
 				record_pool_release(g_animation_cache_requests, iterator.datum_index);
 				loads++;
 			}
 		}
 
+		// Then the rest
 		next_iterator.data = g_animation_cache_requests;
 		next_iterator.index = NONE;
 		next_iterator.datum_index = NONE;
-		while ((request = (s_animation_cache_request *)request_datum_iterator_next(&next_iterator)) != NULL && loads < 8)
+		while ((request = (s_animation_cache_request *)request_datum_iterator_next(&next_iterator)) != NULL && loads < k_animation_load_limit)
 		{
 			long priority = request->priority;
 			s_cache_resource *resource = request->resource;
@@ -545,7 +560,7 @@ void animation_cache_process_requests(void)
 					{
 						continue;
 					}
-					animation_cache_load_begin(load, 0x7000180, priority);
+					animation_cache_load_begin(load, k_unnamed_load, priority);
 				}
 				record_pool_release(g_animation_cache_requests, next_iterator.datum_index);
 				loads++;

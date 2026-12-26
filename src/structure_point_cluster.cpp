@@ -5,15 +5,8 @@
 #include "real_math_types.h"
 #include "globals.h"
 #include "structure_point_cluster.h"
+#include "structure_geometry.h"
 #include "structure_cluster_portals.h"
-
-struct s_structure_cluster_lookup_view
-{
-	byte field_0[0x18];
-	s_bsp3d *bsp_tree;
-	byte field_1c[0x14];
-	byte *bsp_leaves;
-};
 
 __forceinline point3f *point3d_offset_along_vector(point3f const *point, vector3f const *vector, real distance, point3f *result)
 {
@@ -25,15 +18,18 @@ __forceinline point3f *point3d_offset_along_vector(point3f const *point, vector3
 
 // Kept from being inlined to match the original's code.
 #pragma auto_inline(off)
-// Returns the cluster of the bsp leaf that lies 0.1 units above a point, or NONE outside the structure.
+/* How far above the point the cluster is looked for */
+#define k_cluster_probe_height 0.1f
+
+// Returns the cluster of the bsp leaf that lies a little above a point, or NONE outside the structure.
 // @retail 0x272af0
 short __stdcall structure_find_cluster_above_point(s_structure_bsp_tag *structure, point3f const *point)
 {
 	short cluster_index = NONE;
 	point3f raised_point;
-	long leaf_index = bsp3d_find_leaf(((s_structure_cluster_lookup_view *)structure)->bsp_tree, 0, point3d_offset_along_vector(point, g_real_math_up3d, 0.1f, &raised_point));
+	long leaf_index = bsp3d_find_leaf(structure->bsp, 0, point3d_offset_along_vector(point, g_real_math_up3d, k_cluster_probe_height, &raised_point));
 	if (leaf_index != NONE)
-		cluster_index = *(short *)(((s_structure_cluster_lookup_view *)structure)->bsp_leaves + leaf_index * 8);
+		cluster_index = structure->leaves[leaf_index].cluster_index;
 	return cluster_index;
 }
 #pragma auto_inline(on)

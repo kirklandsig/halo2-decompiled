@@ -2226,7 +2226,7 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
 		short zoom_level = NONE;
 
 		if (user_index != NONE)
-			zoom_level = g_player_control_globals->entries[user_index].index;
+			zoom_level = g_player_control_globals->entries[user_index].desired_zoom_level;
 
 		s_aim_assist_weapon_limits weights;
 

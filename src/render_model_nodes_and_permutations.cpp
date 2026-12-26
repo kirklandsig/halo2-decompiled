@@ -11,9 +11,10 @@
 #include "real_math_types.h"
 #include "effects.h"
 #include "matrix_products.h"
-#include "record_pool.h"
 #include "matrix4x3.h"
 #include "effect_instances.h"
+#include "string_handles.h"
+#include "object_function_lookup.h"
 
 /* A region of a model with the index that model_get_region_at looks for. It is the same block
    of the tag that s_model_variant_regions_view shows as regions. */
@@ -245,9 +246,9 @@ struct s_model_variant_permutation
 
 /* Appends choices for one variant permutation or all of them for NONE. Random selection uses the
    alternatives' weights and leaves any unused probability for the base permutation. Otherwise an
-   alternative must match damage state and flags (value) exactly. Two zeros select the base. */
+   alternative must match the damage state and the state flags exactly. Two zeros select the base. */
 // @retail 0x16dad0
-void model_variant_region_get_choices(s_variant_region_choices const *region, long permutation_index, long damage_state, long value,
+void model_variant_region_get_choices(s_variant_region_choices const *region, long permutation_index, long damage_state, long state_flags,
 	bool random, long maximum_count, long *count, s_permutation_choice *choices)
 {
 	long passes = 1;
@@ -263,11 +264,12 @@ void model_variant_region_get_choices(s_variant_region_choices const *region, lo
 			{
 				s_model_variant_permutation const *permutation = &region->permutations[i];
 				long choice_damage_state = damage_state;
-				byte choice_value = (byte)value;
+				byte choice_state_flags = (byte)state_flags;
 				long choice_permutation_index;
 				long effect_marker_name = 0;
 				long effect_tag_index = NONE;
 
+				// By chance, or the base permutation, or the alternative with this damage state and these flags
 				if (random && permutation->alternative_count > 0)
 				{
 					real random_value = random_next_real(&g_random_seeds->deterministic_seed, NULL, 0);
@@ -285,14 +287,14 @@ void model_variant_region_get_choices(s_variant_region_choices const *region, lo
 							effect_tag_index = alternative->effect_tag_index;
 							effect_marker_name = alternative->effect_marker_name;
 							choice_damage_state = alternative->damage_state;
-							choice_value = alternative->state_flags;
+							choice_state_flags = alternative->state_flags;
 							goto found;
 						}
 						sum = next_sum;
 					}
 					choice_permutation_index = permutation->permutation_index;
 				}
-				else if (!damage_state && !value)
+				else if (!damage_state && !state_flags)
 				{
 					choice_permutation_index = permutation->permutation_index;
 				}
@@ -304,7 +306,7 @@ void model_variant_region_get_choices(s_variant_region_choices const *region, lo
 					{
 						s_model_variant_alternative const *alternative = &permutation->alternatives[j];
 
-						if (alternative->damage_state == damage_state && alternative->state_flags == value)
+						if (alternative->damage_state == damage_state && alternative->state_flags == state_flags)
 						{
 							choice_permutation_index = alternative->permutation_index;
 							effect_tag_index = alternative->effect_tag_index;
@@ -320,7 +322,7 @@ found:
 					choices[*count].permutation_index = choice_permutation_index;
 					choices[*count].index = i;
 					choices[*count].damage_state = choice_damage_state;
-					choices[*count].state_flags = choice_value;
+					choices[*count].state_flags = choice_state_flags;
 					choices[*count].effect_tag_index = effect_tag_index;
 					choices[*count].effect_marker_name = effect_marker_name;
 					choices[*count].weight = permutation->weight;
@@ -329,17 +331,23 @@ found:
 			}
 		}
 		/* If the list is still empty, retry with zero flags and the same damage state. */
-		if (*count == 0 && value)
+		if (*count == 0 && state_flags)
 		{
 			passes++;
-			value = 0;
+			state_flags = 0;
 		}
 	}
 	while (passes);
 }
 
-/* Bit 0 excludes a permutation from the random pool used when the variant offers no choices.
-   If all permutations are excluded, the first still serves as the fallback. */
+enum
+{
+	k_permutation_choice_limit = 32,
+	/* Leaves a permutation out of the choice by chance where the variant offers nothing. If all are left out, the
+	   first one is taken. */
+	k_permutation_is_not_random_flag = 1,
+};
+
 struct s_render_model_permutation
 {
 	long name;
@@ -407,7 +415,7 @@ void render_model_choose_permutations(long model_index, long variant_index, char
 	for (region_index = 0; region_index < definition->region_count; region_index++)
 	{
 		s_render_model_region *region = &definition->regions[region_index];
-		s_permutation_choice choices[32];
+		s_permutation_choice choices[k_permutation_choice_limit];
 		long count = 0;
 
 		if (variant_index != NONE)
@@ -432,7 +440,7 @@ void render_model_choose_permutations(long model_index, long variant_index, char
 
 			for (permutation_index = 0; permutation_index < region->permutation_count; permutation_index++)
 			{
-				if (!(region->permutations[permutation_index].flags & 1))
+				if (!(region->permutations[permutation_index].flags & k_permutation_is_not_random_flag))
 				{
 					choices[count].permutation_index = permutation_index;
 					choices[count].index = NONE;
@@ -484,7 +492,7 @@ bool object_change_region_permutations(long object_index, long model_index, long
 	{
 		s_region_permutation_choice *region_choice = &region_choices[region_index];
 		long wanted_damage_state;
-		dword value;
+		dword wanted_state_flags;
 
 		if (damage_state == NONE)
 		{
@@ -494,21 +502,23 @@ bool object_change_region_permutations(long object_index, long model_index, long
 		{
 			wanted_damage_state = damage_state;
 		}
-		value = region_choice->state_flags;
+		// The state flags that the region keeps, with one of them set anew
+		wanted_state_flags = region_choice->state_flags;
 		if (bit_index != NONE)
 		{
 			if (bit_mask & (1 << region_index))
 			{
-				value |= 1 << bit_index;
+				wanted_state_flags |= 1 << bit_index;
 			}
 			else
 			{
-				value &= ~(1 << bit_index);
+				wanted_state_flags &= ~(1 << bit_index);
 			}
 		}
 		if ((wanted_damage_state >= (char)region_choice->damage_state || force) && (region_filter == NONE || region_filter == region_index))
 		{
-			s_permutation_choice choices[32];
+			// What the variant offers for that
+			s_permutation_choice choices[k_permutation_choice_limit];
 			long variant_region_index = NONE;
 			long count;
 			long choice_index;
@@ -522,7 +532,7 @@ bool object_change_region_permutations(long object_index, long model_index, long
 			if (variant_region_index != NONE)
 			{
 				model_variant_region_get_choices(&definition->variants[variant_index].regions[variant_region_index],
-					region_choice->permutation_index, wanted_damage_state, value, false, NUMBEROF(choices), &count, choices);
+					region_choice->permutation_index, wanted_damage_state, wanted_state_flags, false, NUMBEROF(choices), &count, choices);
 			}
 			choice_index = permutation_choice_pick_weighted(count, choices);
 			if (choice_index != NONE)
@@ -546,9 +556,9 @@ bool object_change_region_permutations(long object_index, long model_index, long
 						parameters.tag_index = choice->effect_tag_index;
 						parameters.object_index = object_index;
 						parameters.marker_name = choice->effect_marker_name;
-						parameters.scale_a_function = 0x30005a6;
-						parameters.scale_b_function = 0x30005a6;
-						parameters.flags = 3;
+						parameters.scale_a_function = _object_function_one;
+						parameters.scale_b_function = _object_function_one;
+						parameters.flags = k_attach_effect | k_effect_uses_object_functions_flag;
 						region_choice->effect_index = effect_new_from_parameters(&parameters);
 					}
 				}

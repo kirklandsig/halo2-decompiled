@@ -604,13 +604,6 @@ struct s_texture_rect
 	real left, top, right, bottom;
 };
 
-struct s_interface_draw_vertex
-{
-	point2f position;
-	point2f texture;
-	dword color;
-};
-
 /* Draws a part of an image in a rectangle of the screen, if the image's texture is loaded. The scales are 1,
    so the texture coordinates are used as they are. */
 // @retail 0x23675a
@@ -628,7 +621,7 @@ void ui_draw_textured_rectangle(s_bitmap_view *bitmap, s_texture_rect const *tex
 	corners[2].y = bounds->y0 + height;
 	corners[3].x = bounds->x0;
 	corners[3].y = bounds->y0 + height;
-	s_interface_draw_vertex vertices[4];
+	s_interface_quad_vertex vertices[4];
 	for (long i = 0; i < 4; i++)
 	{
 		vertices[i].color = color;

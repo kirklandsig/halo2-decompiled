@@ -8,12 +8,13 @@
 struct s_view_grid_point;
 struct short_rectangle2d;
 struct s_display_setup;
+struct s_render_reset_state;
 
 /* The four indices select a material group, stage, pass and variant in that order. A new material tag or a
    different pass record reloads the fixed values. A switch can change the pixel program within the same
    pass. */
 void __stdcall shader_pass_apply(
-	byte *state, long tag, long group, long stage, long pass_index, long variant, real scale);
+	s_render_reset_state *shader, long tag, long group, long stage, long pass_index, long variant, real scale);
 
 /* Grouping keys by dependency lets a change of shader, view, light, object or object lighting mark all
    affected inputs at once without walking the table again. */
@@ -32,7 +33,7 @@ void __fastcall split_screen_get_view_bounds(
 /* Applies the horizontal and vertical margins in pixels after scaling the 640 by 480 screen. */
 void __fastcall render_set_screen_bounds(real scale, long horizontal_margin, long vertical_margin);
 
-/* The active main menu (state 3) uses the standard aspect ratio even on a widescreen display. */
+/* The active main menu uses the standard aspect ratio even on a widescreen display. */
 byte __fastcall render_is_widescreen();
 
 /* Frame modes 5 through 7 skip screen effects such as depth blur. */

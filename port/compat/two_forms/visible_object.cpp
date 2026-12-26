@@ -23,12 +23,11 @@ void object_get_distance_fades(long, real distance, byte *level, byte *other)
 }
 
 /* an object with one part, that neither fades nor is hidden */
-void object_render_batch_prepare(bool, long, long, real, real, s_object_render_request *from_4, point3f const *, bool)
+void object_render_batch_prepare(bool, long, long, real, real, s_object_render_batch *batch, point3f const *, bool)
 {
-	s_object_render_request *object = (s_object_render_request *)((byte *)from_4 - 4);
-	object->model_count = 1;
-	object->uses_first_person_models = true;
-	object->batch_flags = 0;
+	batch->model_count = 1;
+	batch->uses_first_person_models = true;
+	batch->flags = 0;
 }
 
 void object_render_request_submit(s_object_render_request const *object, bool)
@@ -40,29 +39,30 @@ void object_render_request_submit(s_object_render_request const *object, bool)
 static void port_test(void)
 {
 	static s_record_pool pool;
-	static s_visible_object_header_view record;
-	static s_visible_object_view instance;
-	static s_visible_item_list_view list;
+	static s_object_header_datum record;
+	static s_object_common_datum instance;
+	static byte list_memory[sizeof(c_entry_list)];
+	c_entry_list &list = *(c_entry_list *)list_memory;
 	static short flags, markers;
 	static long objects;
 	long counter = 0;
 
-	record.instance = &instance;
+	record.object = &instance;
 	pool.data = (byte *)&record;
 	g_object_headers = &pool;
-	list.object_count = 1;
-	list.flags = &flags;
-	list.object_indices = &objects;
+	list.count = 1;
+	list.entry_flags = &flags;
+	list.item_indices = &objects;
 	list.cluster_mask_indices = &markers;
-	port_pool.lists[2] = (c_entry_list *)&list;
+	port_pool.lists[2] = &list;
 	for (unsigned int i = 0; i < sizeof(g_render_view_storage) / 4; i++)
 		((real *)&g_render_view_storage)[i] = port_between(-2.0f, 2.0f);
 	for (int i = 0; i < 20000; i++)
 	{
-		instance.center.x = port_between(-50.0f, 50.0f);
-		instance.center.y = port_between(-50.0f, 50.0f);
-		instance.center.z = port_between(-50.0f, 50.0f);
-		instance.radius = port_between(0.1f, 5.0f);
+		instance.bounds_center.x = port_between(-50.0f, 50.0f);
+		instance.bounds_center.y = port_between(-50.0f, 50.0f);
+		instance.bounds_center.z = port_between(-50.0f, 50.0f);
+		instance.bounds_radius = port_between(0.1f, 5.0f);
 		flags = (short)(port_step() >> 16);
 		markers = (short)(port_step() >> 30) - 1;
 		port_pool.mode = i % 3;
@@ -71,7 +71,7 @@ static void port_test(void)
 		visibility_submit_object(&port_pool, 0, false, &counter, i, true);
 		s_object_render_request const &o = port_object;
 		long const found[] = { port_seen, o.object_index, port_bits(o.bounds_radius), (long)o.geometry_flags, (long)o.part_visibility_flags,
-			port_bits(o.projected_diameter), *(long const *)o.camera_distance, o.distance_opacity, o.cluster_mask_index, o.depth_group_index, o.has_depth_group,
+			port_bits(o.projected_diameter), port_bits(o.camera_distance), o.distance_opacity, o.cluster_mask_index, o.depth_group_index, o.has_depth_group,
 			o.override_material_index, o.is_camouflage_pass, port_bits(o.camouflage_strength), port_bits(o.overlay_opacity), port_bits(o.group_depth) };
 		for (unsigned int j = 0; j < sizeof(found) / 4; j++)
 			port_put('a', false, 0, found[j]);

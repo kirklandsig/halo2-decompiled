@@ -23,12 +23,6 @@
 #include "simulation_objects.h"
 #include "simulation_event_dispatch_and_controls.h"
 
-enum
-{
-	k_entity_chain_head_flag = 8,
-	k_entity_chain_member_flag = 0x10
-};
-
 // On the distributed host, creates an entity and returns its identifier or NONE on failure.
 // object_index is the group number for breakable surfaces and NONE for game engine globals.
 // The two tests of the world's state match the original's code.
@@ -96,9 +90,9 @@ void simulation_entity_delete(long identifier, long object_index)
 		{
 			s_handle_peers *peers = pool->handle_table;
 			byte current_flags = peers->peers[index].flags;
-			if (current_flags & k_entity_chain_head_flag)
+			if (current_flags & _replication_slot_chain_head_flag)
 				replication_table_queue_deletion_chain(peers, identifier);
-			else if (!(current_flags & k_entity_chain_member_flag))
+			else if (!(current_flags & _replication_slot_chain_member_flag))
 				replication_table_queue_deletion(peers, identifier);
 		}
 	}

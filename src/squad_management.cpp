@@ -159,7 +159,7 @@ long squad_find_placed_vehicle(short placement_index)
 	while ((state.object = object_advance_walk(&state.iterator)) != NULL)
 	{
 		long index;
-		if (scenario_find_placed_object((s_scenario_identifier_ab const *)&((s_object_common_datum *)state.object)->identifier, &index) &&
+		if (scenario_find_placed_object((s_placement_identifier const *)&((s_object_common_datum *)state.object)->identifier, &index) &&
 			index == placement_index)
 		{
 			result = state.iterator.object_index;

@@ -25,8 +25,16 @@ struct s_geometry_block_info
 	long cache_block_index;
 };
 
-/* Returns true when the block is ready. In the flags argument, bit 0 requests a wait, bit 1 starts
-   a read if needed, bit 2 makes the block optional and bit 3 requests a background read. */
+enum
+{
+	k_geometry_block_wait_flag = 1,
+	k_geometry_block_read_flag = 2,  /* start a read if the block is not in memory */
+	k_geometry_block_optional_flag = 4,
+	k_geometry_block_in_background_flag = 8,
+	k_geometry_block_read_and_wait = k_geometry_block_read_flag | k_geometry_block_wait_flag,
+};
+
+/* Returns true when the block is ready. */
 bool geometry_cache_block_acquire(s_geometry_block_info *block, dword flags);
 
 #endif

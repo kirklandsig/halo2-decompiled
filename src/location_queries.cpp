@@ -34,11 +34,11 @@ struct s_cluster_environment_entry
 bool location_is_hard_to_see_in(s_location const *location)
 {
 	s_location_zone_bsp *bsp = (s_location_zone_bsp *)g_loaded_level_section;
-	s_location_zone_cluster *cluster = &bsp->clusters[location->cluster_index];
+	s_level_cluster *cluster = &bsp->clusters[location->cluster_index];
 	bool result = false;
-	if (cluster->entry_index != NONE && cluster->entry_index < bsp->entry_count)
+	if (cluster->sound_index != NONE && cluster->sound_index < bsp->sound_count)
 	{
-		s_cluster_environment_entry *entry = (s_cluster_environment_entry *)bsp->entries + cluster->entry_index;
+		s_cluster_environment_entry *entry = (s_cluster_environment_entry *)bsp->sounds + cluster->sound_index;
 		if (entry->tag_index != NONE)
 			result = (*g_tag_instances[entry->tag_index & 0xffff].bytes & 1) != 0;
 	}

@@ -135,7 +135,21 @@ CHECK_OFFSET(s_cache_file_globals, header, 8);
 
 extern s_cache_file_globals cache_file_globals;
 
-struct s_structure_bsp_reference;
+struct s_structure_bsp_header;
+
+/* One of the structure bsps of the scenario: where it is in the map file, where it is loaded and its tags */
+struct s_structure_bsp_reference
+{
+	dword offset;
+	long size;
+	s_structure_bsp_header *address;
+	byte unknown0c[8];
+	long bsp_tag_index;
+	byte unknown18[4];
+	long lightmap_tag_index;
+	byte unknown20[0x44 - 0x20];
+};
+
 struct s_tag_iterator;
 
 /* The cache accepts format k_cache_header_version. The loader checks the build version separately before reading tags. */

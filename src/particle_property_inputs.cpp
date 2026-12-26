@@ -6,22 +6,9 @@
 #include "effects.h"
 #include "vector_products.h"
 #include "particle_property_inputs.h"
-#include "record_pool.h"
+#include "particle_records.h"
 
 // @flags /O2 /arch:SSE /Gr
-
-// The part of a particle that the inputs read.
-struct s_particle_input_state
-{
-	byte field_00[8];
-	real normalized_age;
-	real field_0c;
-	real system_age_at_birth;
-	word random_channels[4];
-	point3f position;
-	byte field_28[0x38 - 0x28];
-	real rotation_phase;
-};
 
 inline vector3f *vector3f_normalize_in_place(vector3f *vector);
 
@@ -43,58 +30,64 @@ PRIVATE __forceinline real particle_wrap_rotation(real const *rotation)
 	return wrapped_rotation;
 }
 
-// Inputs 0 to 3, 11, 14 and 15 come from the particle, 4 to 6, 9 and 10 from the system, 7 and 16 from the
-// location and 8 from game time. Inputs 12 and 13 need both a particle and a location. Missing sources
-// give zero except that 9 and 10 require a system and 8 requires the game clock.
-/* Mask 0x107f0 selects system, location and time inputs (4 to 10 and 16), 0xf80f selects particle inputs (0 to 3 and 11 to 15) and 0x1ffff selects all 17. */
-PRIVATE __forceinline real particle_evaluate_input(long input_index, void *system_data, void *location_data, void const *particle_data)
+// Returns an input (e_particle_input), or zero without the particle, system or location that it comes from. The
+// scales of the effect need a system.
+PRIVATE __forceinline real particle_evaluate_input(long input_index, s_particle_system_datum *system_data,
+	s_particle_location_datum const *location_data, s_particle_datum const *particle_data)
 {
 	real result = 0.f;
-	s_particle_input_state const *particle = (s_particle_input_state const *)particle_data;
-	s_particle_system_datum *system = (s_particle_system_datum *)system_data;
-	s_particle_location_datum const *location = (s_particle_location_datum const *)location_data;
+	// The copies of the parameters match the original's code.
+	s_particle_datum const *particle = particle_data;
+	s_particle_system_datum *system = system_data;
+	s_particle_location_datum const *location = location_data;
 	switch (input_index)
 	{
-	case 0: // the particle's age, 0 to 1
-		if (particle) result = particle->normalized_age;
+	case _particle_input_age:
+		if (particle)
+			result = particle->normalized_age;
 		break;
-	case 1: // the system's age when the particle was made
-		if (particle) result = particle->system_age_at_birth;
+	case _particle_input_system_age_at_birth:
+		if (particle)
+			result = particle->system_age_at_birth;
 		break;
-	case 2: // four random numbers of the particle, 0 to 1: inputs 2, 3, 14 and 15
-	case 3:
+	case _particle_input_random_0:
+	case _particle_input_random_1:
 		if (particle)
 		{
-			long channel_index = input_index - 2;
-			word channel = particle->random_channels[channel_index];
-			result = channel * (1.f / 65535.f);
+			long seed_index = input_index - _particle_input_random_0;
+			word seed = particle->random_seeds[seed_index];
+			result = seed * (1.f / 65535.f);
 		}
 		break;
-	case 14:
-	case 15:
+	case _particle_input_random_2:
+	case _particle_input_random_3:
 		if (particle)
 		{
-			long channel_index = input_index - 12;
-			word channel = particle->random_channels[channel_index];
-			result = channel * (1.f / 65535.f);
+			long seed_index = input_index - (_particle_input_random_2 - 2);
+			word seed = particle->random_seeds[seed_index];
+			result = seed * (1.f / 65535.f);
 		}
 		break;
-	case 4: // the system's age, 0 to 1
-		if (system) result = system->normalized_age;
+	case _particle_input_system_age:
+		if (system)
+			result = system->normalized_age;
 		break;
-	case 5: // the system's two random numbers
-	case 6:
+	case _particle_input_system_random_0:
+	case _particle_input_system_random_1:
 		if (system)
 		{
+			/* the system read as an array of reals, to match the original's code */
 			real const *values = (real const *)system;
-			long value_index = input_index + 5;
+			long value_index = input_index + (long)(offsetof(s_particle_system_datum, random) / sizeof(real)) -
+				_particle_input_system_random_0;
 			result = values[value_index];
 		}
 		break;
-	case 7: // the location's distance fade
-		if (location) result = location->distance_fade;
+	case _particle_input_distance_fade:
+		if (location)
+			result = location->distance_fade;
 		break;
-	case 8: // the game time in seconds
+	case _particle_input_game_time:
 		{
 			s_game_time_globals *time_globals = g_game_time_globals;
 			long ticks = time_globals->game_time;
@@ -102,7 +95,7 @@ PRIVATE __forceinline real particle_evaluate_input(long input_index, void *syste
 			result = (real)ticks * rate;
 		}
 		break;
-	case 9: // the two scales of the effect: inputs 9 and 10
+	case _particle_input_effect_scale_a:
 		{
 			long effect_index = system->effect_index;
 			if (effect_index != NONE)
@@ -115,7 +108,7 @@ PRIVATE __forceinline real particle_evaluate_input(long input_index, void *syste
 				return 0.f;
 		}
 		break;
-	case 10:
+	case _particle_input_effect_scale_b:
 		{
 			long effect_index = system->effect_index;
 			if (effect_index != NONE)
@@ -128,10 +121,11 @@ PRIVATE __forceinline real particle_evaluate_input(long input_index, void *syste
 				return 0.f;
 		}
 		break;
-	case 11: // the particle's rotation, in turns
-		if (particle) result = particle_wrap_rotation(&particle->rotation_phase);
+	case _particle_input_rotation:
+		if (particle)
+			result = particle_wrap_rotation(&particle->rotation_phase);
 		break;
-	case 12: // Wrap the rotation after scaling it by the view direction's dot product with camera forward.
+	case _particle_input_rotation_along_view: // the rotation, scaled by the cosine between the view and the particle
 		if (particle && location)
 		{
 			vector3f view_direction;
@@ -143,7 +137,7 @@ PRIVATE __forceinline real particle_evaluate_input(long input_index, void *syste
 			result = particle_wrap_view_phase(dot3f(&view_direction, &g_frame_storage.camera.forward) * particle->rotation_phase);
 		}
 		break;
-	case 13: // Use the camera's left axis instead.
+	case _particle_input_rotation_across_view: // the same with the camera's left axis
 		if (particle && location)
 		{
 			vector3f view_direction;
@@ -157,16 +151,18 @@ PRIVATE __forceinline real particle_evaluate_input(long input_index, void *syste
 			result = particle_wrap_view_phase((camera_left.k * view_direction.k + camera_left.j * view_direction.j + camera_left.i * view_direction.i) * particle->rotation_phase);
 		}
 		break;
-	case 16: // A new location draws 0 to 254 and divides by 255 here.
-		if (location) result = location->random * (1.f / 255.f);
+	case _particle_input_location_random: // a new location draws 0 to 254
+		if (location)
+			result = location->random * (1.f / 255.f);
 		break;
 	}
 	return result;
 }
 
-// Returns one input of the particle properties; particle_evaluate_input above says what each one is.
+// Returns one input of the particle properties.
 // @retail 0x248df0
-real particle_get_property_input(long input_index, void *system, void *location, void const *particle)
+real particle_get_property_input(long input_index, s_particle_system_datum *system,
+	s_particle_location_datum *location, s_particle_datum const *particle)
 {
 	return particle_evaluate_input(input_index, system, location, particle);
 }

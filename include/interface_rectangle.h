@@ -58,6 +58,18 @@ CHECK_OFFSET(s_quad_blend_constants, alternate_input, 0x10);
 CHECK_OFFSET(s_quad_blend_constants, blend_color, 0x14);
 CHECK_OFFSET(s_quad_blend_constants, alpha_scale, 0x18);
 
+/* How the color so far and the next bitmap of a quad are joined. The names follow from the pixel shaders in
+   interface_quad_draw (src/render_device.cpp). */
+enum e_interface_quad_combine
+{
+	_interface_quad_combine_add = 0,
+	_interface_quad_combine_multiply = 1,
+	_interface_quad_combine_subtract = 2,
+	_interface_quad_combine_multiply_and_double = 3,
+	_interface_quad_combine_dot_product = 4,
+	_interface_quad_combine_difference = 5,  /* second stage only: works on the difference of the bitmaps */
+};
+
 /* A 0x98-byte request supplies scales, shader constants and a blend mode for up to three
    texture stages. Each stage takes one bitmap. All stages share the choice of point sampling
    or linear filtering. */
@@ -87,7 +99,7 @@ struct s_interface_quad_request
 	byte alternate_input;
 	byte unknown81[0x3];
 	real *alphas[3];
-	short second_stage_mode;
+	short second_stage_mode;  /* e_interface_quad_combine */
 	short third_stage_mode;
 	union
 	{

@@ -25,11 +25,18 @@ void __fastcall online_round_begin(
 	const s_session_id *session_id, const s_session_id *round_key, __int64 game_round_id,
 	bool teams_enabled);
 
-/* The two values that matchmaking_statistics_get_value looks up. */
+/* What the service keeps of a player or team for each hopper. The statistic has the ID that is one higher.
+   matchmaking_statistics_get_value looks up the first two. */
 enum e_hopper_statistic
 {
 	_hopper_statistic_rating,
-	_hopper_statistic_level
+	_hopper_statistic_level,
+	_hopper_statistic_highest_level,
+	_hopper_statistic_games_played,
+	_hopper_statistic_games_completed,
+	_hopper_statistic_games_won,
+
+	k_hopper_statistic_count
 };
 
 /* Only returns a value for the current user while the cached statistics are in state 3. Marking them stale

@@ -14,6 +14,7 @@
 #include "new_hud_player_style.h"
 #include "player_lifecycle.h"
 #include "fullscreen_passes.h"
+#include "object_drawing_state.h"
 
 #define k_hud_quantity_divisor 64.0f
 
@@ -74,15 +75,7 @@ real __stdcall new_hud_function_evaluate(long context, long name)
 	return result;
 }
 
-/* HUD shaders call evaluate to look up a value by name. */
-struct s_interface_function_context
-{
-	long index;
-	real (__stdcall *evaluate)(long context, long name);
-	byte unknown08[0x70];
-};
-
-s_interface_function_context g_new_hud_function_context;
+s_shader_input_context g_new_hud_function_context;
 
 /* Sets up the hud's function context, which belongs to no object and takes its values from
    new_hud_function_evaluate. */
@@ -90,6 +83,6 @@ s_interface_function_context g_new_hud_function_context;
 void new_hud_function_context_initialize(void)
 {
 	render_context_initialize(&g_new_hud_function_context);
-	g_new_hud_function_context.index = NONE;
-	g_new_hud_function_context.evaluate = new_hud_function_evaluate;
+	g_new_hud_function_context.object_index = NONE;
+	g_new_hud_function_context.read_function_value = new_hud_function_evaluate;
 }

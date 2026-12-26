@@ -11,10 +11,9 @@
 #include "language.h"
 #include "unicode_strings.h"
 #include "localized_string_tables.h"
+#include "cache_file_reads.h"
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
-
-enum { k_disk_sector_size = 0x200 };
 
 /* The first lookup replaces NONE in g_game_language with the language from the console settings. */
 static inline long current_language()
@@ -119,14 +118,14 @@ bool string_table_load(s_string_table *table)
 
 	table->references = (s_string_reference *)physical_memory_malloc_fixed(table->count * sizeof(s_string_reference), PAGE_READWRITE);
 	size = table->count * sizeof(s_string_reference);
-	if (size & (k_disk_sector_size - 1))
-		size = (size | (k_disk_sector_size - 1)) + 1;
+	if (size & (k_cache_file_sector_size - 1))
+		size = (size | (k_cache_file_sector_size - 1)) + 1;
 	cache_file_read_and_wait(cache_file_location_make(NONE, table->references_offset), size, table->references);
 
 	table->data = (char *)physical_memory_malloc_fixed(table->data_size, PAGE_READWRITE);
 	size = table->data_size;
-	if (size & (k_disk_sector_size - 1))
-		size = (size | (k_disk_sector_size - 1)) + 1;
+	if (size & (k_cache_file_sector_size - 1))
+		size = (size | (k_cache_file_sector_size - 1)) + 1;
 	cache_file_read_and_wait(cache_file_location_make(NONE, table->data_offset), size, table->data);
 
 	table->loaded = true;

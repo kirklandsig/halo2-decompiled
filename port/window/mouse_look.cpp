@@ -64,7 +64,7 @@ static real mouse_look_turn_scale(s_mouse_look_player const *player)
 		return 1.0f;
 
 	real scale = 1.0f;
-	short zoom_level = g_player_control_globals->entries[player->user_index].index;
+	short zoom_level = g_player_control_globals->entries[player->user_index].desired_zoom_level;
 	if (zoom_level != NONE)
 		scale /= unit_zoom_level_scale(player->unit_index, zoom_level);
 

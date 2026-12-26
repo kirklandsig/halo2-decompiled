@@ -5,67 +5,34 @@
 #include "globals.h"
 #include "decal_frame_geometry.h"
 #include "decal_records.h"
-
-/* One sprite: its part of the bitmap, in fractions of the bitmap's size, and the point that lies on the
-   decal's center, measured from the corner of that part. */
-struct s_decal_sprite_frame
-{
-	short bitmap_index;
-	byte unknown02[6];
-	box2f bounds;
-	point2f origin;
-};
-
-struct s_decal_sprite_sequence
-{
-	byte unknown00[0x34];
-	long frame_count;
-	s_decal_sprite_frame *frames;
-};
-
-struct s_decal_bitmap_size
-{
-	byte unknown00[4];
-	short width;
-	short height;
-	byte unknown08[0x74 - 8];
-};
-
-struct s_decal_bitmap_group
-{
-	byte unknown00[0x3c];
-	long sequence_count;
-	s_decal_sprite_sequence *sequences;
-	long bitmap_count;
-	s_decal_bitmap_size *bitmaps;
-};
+#include "bitmap_sequences.h"
 
 // Returns the frame's bitmap bounds and its rectangle around the decal center at scale / pixels_per_unit
-// per pixel. Flag 0x100 scales the height by the frame's normalized width over height times the bitmap's
-// height over width. Indices must be nonnegative. A missing bitmap group or an index past the end fails.
+// per pixel. k_decal_keeps_proportions_flag scales the height by the frame's normalized width over height times the
+// bitmap's height over width. Returns false without a bitmap tag or for an index past the end.
 // @retail 0x17cb00
 bool decal_compute_frame_rectangles(s_decal_tag_settings const *definition, short sequence_index, short frame_index,
 	real scale, box2f *texture_bounds, box2f *position_bounds)
 {
 	if (definition->bitmap_index != NONE)
 	{
-		s_decal_bitmap_group *group = (s_decal_bitmap_group *)g_tag_instances[definition->bitmap_index & 0xffff].bytes;
+		s_bitmap_tag *group = (s_bitmap_tag *)g_tag_instances[definition->bitmap_index & 0xffff].bytes;
 
 		if (sequence_index < group->sequence_count)
 		{
-			s_decal_sprite_sequence *sequence = &group->sequences[sequence_index];
+			s_bitmap_sequence *sequence = &group->sequences[sequence_index];
 
-			if (frame_index < sequence->frame_count)
+			if (frame_index < sequence->sprite_count)
 			{
-				s_decal_sprite_frame *frame = &sequence->frames[frame_index];
+				s_bitmap_sprite *frame = &sequence->sprites[frame_index];
 
 				if (frame->bitmap_index < group->bitmap_count)
 				{
-					s_decal_bitmap_size *bitmap = &group->bitmaps[frame->bitmap_index];
+					s_bitmap_element *bitmap = &group->bitmaps[frame->bitmap_index];
 					real aspect = 1.0f;
 
 					*texture_bounds = frame->bounds;
-					if (definition->flags & 0x100)
+					if (definition->flags & k_decal_keeps_proportions_flag)
 					{
 						aspect = (frame->bounds.x1 - frame->bounds.x0) / (frame->bounds.y1 - frame->bounds.y0);
 						aspect *= (real)bitmap->height / (real)bitmap->width;
@@ -75,10 +42,10 @@ bool decal_compute_frame_rectangles(s_decal_tag_settings const *definition, shor
 					real width = (real)bitmap->width * factor;
 					real height = (real)bitmap->height * factor * aspect;
 
-					position_bounds->x0 = (0.0f - frame->origin.x) * width;
-					position_bounds->x1 = (frame->bounds.x1 - frame->origin.x - frame->bounds.x0) * width;
-					position_bounds->y0 = (0.0f - frame->origin.y) * height;
-					position_bounds->y1 = (frame->bounds.y1 - frame->origin.y - frame->bounds.y0) * height;
+					position_bounds->x0 = (0.0f - frame->pivot.x) * width;
+					position_bounds->x1 = (frame->bounds.x1 - frame->pivot.x - frame->bounds.x0) * width;
+					position_bounds->y0 = (0.0f - frame->pivot.y) * height;
+					position_bounds->y1 = (frame->bounds.y1 - frame->pivot.y - frame->bounds.y0) * height;
 					return true;
 				}
 			}

@@ -7,7 +7,7 @@
 
 #include "base_definitions.h"
 
-struct s_interface_function_context;
+struct s_shader_input_context;
 struct s_render_frame_view;
 union point3f;
 union vector3f;
@@ -19,7 +19,8 @@ struct color3f;
 struct s_coefficient_layout;
 struct s_render_model_matrix_set;
 
-void __fastcall render_context_initialize(s_interface_function_context *context);
+/* Resets the context that a model is drawn with: no object, no function source, a default light from above. */
+void __fastcall render_context_initialize(s_shader_input_context *context);
 
 /* Clears the list of lit objects and rotates each light sample by its angle for this frame. */
 void __fastcall light_samples_update(void);

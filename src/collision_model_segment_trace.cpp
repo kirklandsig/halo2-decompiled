@@ -12,7 +12,6 @@
 #include "matrix4x3.h"
 #include "collision_bsp_queries.h"
 
-#define k_bsp_key_node_mask 0xff
 
 enum
 {

@@ -14,19 +14,7 @@
 
 #include "camera_storage.h"
 
-/* The part of the picture that is drawn, and the safe area inside it that every television shows */
-struct s_screen_rectangles
-{
-	short_rectangle2d display;
-	short_rectangle2d safe_area;
-};
-
 struct s_default_color_view;
-struct s_display_setup
-{
-	byte flag;
-	s_screen_rectangles screen_rectangles;
-};
 
 class c_text_string
 {

@@ -6,11 +6,11 @@
 
 union point3f;
 union vector3f;
-struct s_fog_cluster_blend_result;
+struct s_fog_state;
 
 /* Blends nearby clusters into the view. */
 void __fastcall fog_state_blend_clusters(
 	long view_cluster_index, point3f const *view_position, vector3f const *view_direction,
-	s_fog_cluster_blend_result *result);
+	s_fog_state *result);
 
 #endif

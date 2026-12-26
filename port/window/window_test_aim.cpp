@@ -49,7 +49,7 @@ void aim_test_player(long port)
 	g_test_player.gamepad_index = port;
 	g_test_pool.data = (byte *)&g_test_player;
 	memset(&g_test_control, 0, sizeof(g_test_control));
-	g_test_control.entries[0].index = NONE;
+	g_test_control.entries[0].desired_zoom_level = NONE;
 	memset(&g_test_time, 0, sizeof(g_test_time));
 	g_test_time.active = true;
 	memset(g_input_gamepad_globals, 0, sizeof(g_input_gamepad_globals));
@@ -68,7 +68,7 @@ void aim_test_update()
 
 void aim_test_zoom(real magnification)
 {
-	g_test_control.entries[0].index = 0;
+	g_test_control.entries[0].desired_zoom_level = 0;
 	g_test_magnification = magnification;
 }
 

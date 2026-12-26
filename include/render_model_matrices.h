@@ -8,9 +8,8 @@
 struct s_node_matrix;
 struct transform4x3f;
 
-/* Counts one base matrix for a model with flag 4, otherwise one per node and blended node at this detail
-   level. */
-long __fastcall render_model_count_matrices(long model_index, long lod, byte const *region_sections);
+/* Counts the matrices that a model needs with these sections shown at this detail level. */
+long __fastcall render_model_count_matrices(long model_index, long detail_level, byte const *region_sections);
 
 /* Builds the matrix of each node, relative to its default pose and with its scale multiplied in, in the
    form that vertex shaders read. Returns the number of nodes. */

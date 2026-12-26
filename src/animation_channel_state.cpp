@@ -1,4 +1,5 @@
 // @flags /O2 /Ob1 /Gr
+/* Two tests whether an animation is there to play: on a channel, and on the first channel of a state. */
 
 #include "base_definitions.h"
 #include "animation_channel_state.h"

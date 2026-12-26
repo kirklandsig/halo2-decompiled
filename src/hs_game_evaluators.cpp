@@ -59,6 +59,7 @@
 #include "looping_sound_tag_lookup.h"
 #include "sound_effect_tracks.h"
 #include "player_hint_state.h"
+#include "bloom_overrides.h"
 #if GAME_BUILD // the third and the fourth player of a campaign on one screen
 #include "campaign_players.h"
 #endif
@@ -262,17 +263,6 @@ struct s_hs_camera_state
 /* Cutscene scripts control the letterbox, object placement and whether players can revert. */
 struct s_cutscene_globals;
 
-struct s_hs_cutscene_state
-{
-	real letterbox_fade;
-	bool shows_letterbox;
-	byte unknown05;
-	bool allows_player_revert;
-	bool skips_object_placement;
-	byte unknown08[0x22 - 8];
-	bool requires_revert_check;
-};
-
 /* Scripts can change the parameters in g_timed_effect_globals while a screen effect runs. */
 struct s_timed_effect_view
 {
@@ -315,25 +305,6 @@ struct s_input_globals_view
 	bool initialized;
 	bool suppressed;
 	bool feedback_suppressed;
-};
-
-/* Scripts can override the bloom settings and request a return to the defaults. */
-struct s_bloom_overrides
-{
-	bool is_enabled;
-	bool reset_requested;
-	byte unknown02[2];
-	real blur_pass_count;
-	real brightness_threshold;
-	real strength;
-	real falloff;
-	real blur_scale;
-	bool source_blending_enabled;
-	bool discards_destination;
-	bool flag1a;
-	byte unknown1b;
-	real composite_alpha;
-	real blur_offset;
 };
 
 s_bloom_overrides *g_bloom_overrides;
@@ -7516,8 +7487,8 @@ void __stdcall hs_players_reset_zoom(short function_index, long thread_index, bo
 	for (long i = 0; i < 4; i++)
 	{
 		s_player_control_view *entry = &g_player_control_globals->entries[i];
-		entry->index = NONE;
-		entry->flag = false;
+		entry->desired_zoom_level = NONE;
+		entry->is_zoom_held = false;
 	}
 	hs_thread_return_value(thread_index, 0);
 }
@@ -7994,7 +7965,7 @@ extern s_hs_builtin_signature const g_hs_cutscene_end_signature = { _hs_type_voi
 // @retail 0x2a9780
 void __stdcall hs_cutscene_allow_revert(short function_index, long thread_index, bool initialize)
 {
-	((s_hs_cutscene_state *)g_cutscene_globals)->allows_player_revert = true;
+	g_cutscene_globals->allows_player_revert = true;
 	hs_thread_return_value(thread_index, 0);
 }
 
@@ -8003,7 +7974,7 @@ extern s_hs_builtin_signature const g_hs_cutscene_allow_revert_signature = { _hs
 // @retail 0x2a97a0
 void __stdcall hs_cutscene_block_revert(short function_index, long thread_index, bool initialize)
 {
-	((s_hs_cutscene_state *)g_cutscene_globals)->allows_player_revert = false;
+	g_cutscene_globals->allows_player_revert = false;
 	hs_thread_return_value(thread_index, 0);
 }
 
@@ -8018,7 +7989,7 @@ void __stdcall hs_cutscene_set_letterbox(short function_index, long thread_index
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		((s_hs_cutscene_state *)g_cutscene_globals)->shows_letterbox = *(bool *)&arguments[0];
+		g_cutscene_globals->shows_letterbox = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -8033,7 +8004,7 @@ void __stdcall hs_cutscene_snap_letterbox(short function_index, long thread_inde
 	if (arguments)
 	{
 		bool value = *(bool *)&arguments[0];
-		s_hs_cutscene_state *state = (s_hs_cutscene_state *)g_cutscene_globals;
+		s_cutscene_globals *state = g_cutscene_globals;
 		state->shows_letterbox = value;
 		state->letterbox_fade = value ? 1.0f : 0.0f;
 		hs_thread_return_value(thread_index, 0);
@@ -8080,7 +8051,7 @@ void __stdcall hs_cutscene_skip_object_placement(short function_index, long thre
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		((s_hs_cutscene_state *)g_cutscene_globals)->skips_object_placement = *(bool *)&arguments[0];
+		g_cutscene_globals->skips_object_placement = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -10255,7 +10226,7 @@ extern s_hs_builtin_signature const g_hs_cutscene_checkpoint_request_signature =
 // @retail 0x2ac3e0
 void __stdcall hs_cutscene_require_revert_check(short function_index, long thread_index, bool initialize)
 {
-	((s_hs_cutscene_state *)g_cutscene_globals)->requires_revert_check = true;
+	g_cutscene_globals->requires_revert_check = true;
 	hs_thread_return_value(thread_index, 0);
 }
 

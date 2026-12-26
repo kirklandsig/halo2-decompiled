@@ -10,7 +10,9 @@
 struct s_players_globals
 {
 	long player_count;
-	byte unknown04[4];
+	byte unknown04[2];
+	byte control_disabled;  /* by a script or a cutscene */
+	byte allows_look_only;
 	short user_count;
 	short bound_gamepad_count;
 	long players_by_user[4];
@@ -35,6 +37,7 @@ struct s_players_globals
 	byte unknownb0[0x130 - 0xb0];
 };
 CHECK_SIZE(s_players_globals, 0x130);
+CHECK_OFFSET(s_players_globals, control_disabled, 6);
 CHECK_OFFSET(s_players_globals, respawn_delay_ticks, 0xa0);
 CHECK_OFFSET(s_players_globals, bsp_switch_trigger_index, 0xa4);
 CHECK_OFFSET(s_players_globals, bsp_switch_ticks, 0xa6);

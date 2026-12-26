@@ -405,7 +405,7 @@ void game_engine_return_objective(point3f const *point, long object_index)
 		object_reset_after_teleport(object_index);
 		long cache_index = object_cached_state_acquire(object_index);
 		if (cache_index != NONE)
-			((s_object_lighting_cache *)g_object_lighting_cache_pool->data)[cache_index & 0xffff].valid = false;
+			((s_object_drawing_state *)g_object_lighting_cache_pool->data)[cache_index & 0xffff].has_light = false;
 		object->cleanup_start_time = NONE;
 		object->ignore_object_index = NONE;
 	}
@@ -5579,7 +5579,7 @@ void game_engine_create_map_item(s_netgame_entry_state *entries, long index)
 
 enum
 {
-	k_carried_item_flag = 1,
+	k_item_carried_flag = 1,
 	k_cleanup_period_ticks = 30,
 	k_garbage_bit = 14,
 	k_breakable_surface_state_size = 0x4201,
@@ -5742,7 +5742,7 @@ void game_engine_remove_abandoned_objects(void)
 						continue;
 					if (object_has_approaching_player(index) && has_ammunition)
 						continue;
-					if (((s_engine_object *)object)->item_flags & k_carried_item_flag)
+					if (((s_engine_object *)object)->item_flags & k_item_carried_flag)
 						continue;
 					if (g_game_engine_item_lifetime_table[lifetime_mode] > (real)(now - ((s_engine_object *)object)->cleanup_start_time) * g_game_time_globals->seconds_per_tick)
 						continue;

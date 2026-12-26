@@ -11,29 +11,8 @@
 #include "surface_resource_pairs.h"
 #include "palette_storage.h"
 #include "palette_cache_storage.h"
-
-/* the palette tag layout, as texture_creation.cpp declares it for itself */
-struct s_palette_group
-{
-	byte unknown00[8];
-	long palette_count;
-	dword palettes;
-	byte unknown10[0x58];
-};
-
-struct s_palette_tag_data
-{
-	byte unknown00[0x80];
-	long group_count;
-	s_palette_group *groups;
-};
-
-struct s_palette_source
-{
-	byte unknown00[0x1c];
-	long tag_index;
-	byte unknown20[0x24];
-};
+#include "lightmap_object_lookup.h"
+#include "map_tags_and_load_progress.h"
 
 /* the game's functions under test (texture_creation.cpp, push_buffer_reserve.cpp) */
 bool texture_create_2d(short b, byte a, long width, long height, long levels, long usage_index, D3DTexture **out);
@@ -53,8 +32,8 @@ extern long g_lightmap_palette_count;
 extern long g_lightmap_stage_palette_indices[4];
 
 /* the three globals texture_creation.cpp reads that other files define: the
-   map's palette source (g_scenario->sources[g_scenario_loaded_structure].tag_index) and the
-   tag instances (g_tag_instances[tag & 0xffff].palette) */
+   map's lightmap (g_scenario->structure_references[g_scenario_loaded_structure].lightmap_tag_index) and the
+   tag instances */
 short g_scenario_loaded_structure;
 s_loaded_scenario *g_scenario;
 s_tag_instance *g_tag_instances;
@@ -172,18 +151,18 @@ static void lightmap_palettes(void)
 	dword base = store->Data | 0x80000000;
 	for (int i = 0; i < 3 * 256; i++)
 		((dword *)base)[i] = 0x10000 * (i / 256) + (i % 256);
-	static s_palette_group group;
-	static s_palette_tag_data tag;
-	static s_palette_source sources[2];
+	static s_level_lightmap lightmap;
+	static s_lightmap_tag_view tag;
+	static s_structure_bsp_reference references[2];
 	static s_loaded_scenario globals;
 	static s_tag_instance instances[8];
-	group.palette_count = 3;
-	group.palettes = base;
-	tag.group_count = 1;
-	tag.groups = &group;
-	sources[1].tag_index = 0x10005;
-	globals.sources = sources;
-	instances[5].palette = &tag;
+	lightmap.palette_count = 3;
+	lightmap.palettes = base;
+	tag.count = 1;
+	tag.lighting = &lightmap;
+	references[1].lightmap_tag_index = 0x10005;
+	globals.structure_references = references;
+	instances[5].bytes = (byte *)&tag;
 	g_scenario_loaded_structure = 1;
 	g_scenario = &globals;
 	g_tag_instances = instances;

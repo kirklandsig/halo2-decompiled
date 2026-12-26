@@ -13,13 +13,9 @@
 #include "vocalization_selection.h"
 #include "collision_queries.h"
 #include "structure_location.h"
+#include "collision_result.h"
 
-enum
-{
-	_collision_hit_level = 1,
-	_collision_hit_fog_plane = 2,
-	k_point_motion_maximum_bounces = 3
-};
+enum { k_point_motion_maximum_bounces = 3 };
 
 #define k_point_motion_use_wind_cell_flag 1
 #define k_point_motion_in_water_bit 1
@@ -53,27 +49,6 @@ struct s_point_mover_settings
 	real water_drag;
 	real tangential_loss;
 	real restitution;
-};
-
-struct s_collision_location
-{
-	long leaf_index;
-	short cluster_index;
-	short bsp_index;
-};
-
-/* Type 3 hits a geometry instance. A hit on an instance causes a bounce but sets no hit bit in the result of physics_move_point. */
-struct s_collision_test_result
-{
-	long type;
-	real t;
-	point3f point;
-	s_collision_location start_location;
-	s_collision_location end_location;
-	short material_type;
-	byte unknown26[2];
-	plane3f plane;
-	byte unknown38[0x5c - 0x38];
 };
 
 // Mass scales with the cube of the radius and the drag coefficient with its square. Without

@@ -8,11 +8,15 @@
 #include "base_definitions.h"
 #include "index_cache_storage.h"
 
-struct s_visible_geometry_pass
+enum
 {
-	byte visibility_query_state[0x2a78];
-	long active;
+	k_visible_entry_limit = 850,
+	k_replacement_material_limit = 192,
+	/* In material_indices: the entry is drawn with its own materials */
+	k_no_replacement_material = 0xff,
 };
+
+struct s_bit_vector_pool;
 
 struct s_visible_geometry_depth_group
 {
@@ -24,7 +28,7 @@ struct s_visible_geometry_globals
 {
 	long current;
 	long previous;
-	s_visible_geometry_pass *state;
+	s_bit_vector_pool *state;  /* the query (visibility_storage.h) whose finds are listed */
 	union
 	{
 		byte weights_and_materials[0x9b0 - 0xc];
@@ -32,10 +36,9 @@ struct s_visible_geometry_globals
 		{
 			/* A weight is one quarter of the intensity, rounded down.
 			   The renderer limits it to the range 0 through 255. */
-			byte weights[850];
-			/* An index of 0xff means the entry has no slot in the materials table. */
-			byte material_indices[850];
-			long materials[192];
+			byte weights[k_visible_entry_limit];
+			byte material_indices[k_visible_entry_limit];
+			long materials[k_replacement_material_limit];
 		};
 	};
 	long count;
@@ -44,11 +47,11 @@ struct s_visible_geometry_globals
 };
 
 /* The first-person renderer copies cached entries starting at previous. A copy past the
-   850th entry would overwrite the list state that follows the array. */
+   last entry would overwrite the list state that follows the array. */
 struct s_material_records_storage
 {
-    s_visible_geometry_entry visible_geometry_entries[850];
-    s_visible_geometry_globals positions;
+	s_visible_geometry_entry visible_geometry_entries[k_visible_entry_limit];
+	s_visible_geometry_globals positions;
 };
 
 extern s_material_records_storage g_material_records_storage;

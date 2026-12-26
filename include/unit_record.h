@@ -258,6 +258,14 @@ enum e_biped_physics_mode
 	_biped_physics_lunge = 6
 };
 
+/* s_biped_record.ragdoll_mode. A frozen body stays in its pose. */
+enum
+{
+	_ragdoll_inactive = 0,
+	_ragdoll_active = 1,
+	_ragdoll_frozen = 2
+};
+
 struct s_biped_record : s_unit_record
 {
 	union { word biped_flags; byte biped_flags_low; };

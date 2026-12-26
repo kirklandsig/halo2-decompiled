@@ -19,17 +19,13 @@
 #include "structure_location.h"
 #include "vector_angle_and_perpendicular.h"
 #include "record_pool.h"
+#include "render_source_storage.h"
 
 enum
 {
 	k_antenna_maximum_count = 12,
 	k_antenna_maximum_nodes = 21,
 	k_antenna_minimum_swinging_segments = 2
-};
-
-enum e_render_group
-{
-	_render_group_view = 0
 };
 
 #define k_antenna_catch_up_step_seconds .05f
@@ -236,7 +232,7 @@ PRIVATE void __stdcall chain_draw_empty(long, long)
 // @retail 0x116080
 void __stdcall antenna_queue_draw(short render_group, long index)
 {
-	if (render_group == _render_group_view)
+	if (render_group == _render_queue_view)
 	{
 		s_chain_record *record = (s_chain_record *)(g_antennas->data + (index & 0xffff) * sizeof(s_chain_record));
 		transparent_queue_add_object_callback(record->object_index, index, &record->origin, chain_draw_empty);

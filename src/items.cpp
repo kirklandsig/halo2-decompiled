@@ -62,6 +62,7 @@
 #include "object_queries.h"
 #include "damage_report.h"
 #include "layout_checks.h"
+#include "object_lifecycle.h"
 #include <math.h>
 #include <stddef.h>
 
@@ -69,19 +70,14 @@ enum
 {
 	k_item_callback_count = 29,
 	k_item_type_count = 2,
-	k_object_header_active = 1,
 	k_object_hidden = 1,
 	k_object_removed_from_world = 0x80,
-	_object_in_clusters_bit = 8,
 	k_object_item_creation_flag = 0x1000,
 	_object_on_garbage_list_bit = 14,
-	_object_preserve_pose_bit = 29,
-	k_object_preserve_pose = 1 << _object_preserve_pose_bit,
 	_object_motion_at_rest_bit = 0,
 	k_motion_at_rest = 1 << _object_motion_at_rest_bit,
 	k_remove_attached_lights = 1,
 	k_add_attached_lights = 1,
-	_request_without_bitmaps = 1
 };
 
 enum
@@ -100,13 +96,7 @@ enum
 
 enum
 {
-	_hit_level = 1,
-	_hit_geometry_instance = 3,
-	_hit_object = 4,
 	_definition_carries_objects_bit = 6,
-	k_surface_breakable = 8,
-	_surface_scroll_bit = 5,
-	k_surface_scroll = 1 << _surface_scroll_bit,
 	k_first_material_impact_entry = 10,
 	k_slow_bounces_before_rest = 4,
 	k_maximum_slow_impact_count = 0xfe
@@ -408,7 +398,7 @@ void __stdcall item_on_structure_loaded(long item_index)
 		collision.surface_type_index = NONE;
 		if (collision_trace_line(k_collision_item_placement_mask, &item->object.position, &vector,
 			item->item.ignore_object_index, NONE, &collision) &&
-			(collision.type == _hit_level || collision.type == _hit_geometry_instance))
+			(collision.type == _collision_hit_level || collision.type == _collision_hit_instance))
 		{
 			item->item.rest.surface.bsp_index = g_scenario_loaded_structure;
 			item->item.rest.surface.instance_index = collision.instance_index;
@@ -640,7 +630,7 @@ void item_take_out_of_inventory(long object_index)
 	s_item *item = ITEM_GET(object_index);
 	if (item->object.definition_index != NONE)
 		predicted_resources_request((s_predicted_resource_block *)&((s_object_definition *)
-			g_tag_instances[item->object.definition_index & 0xffff].bytes)->preload_list, _request_without_bitmaps);
+			g_tag_instances[item->object.definition_index & 0xffff].bytes)->preload_list, _predicted_resources_without_bitmaps);
 	item->item.is_stowed = false;
 	item = ITEM_GET(object_index);
 	item->object.flags &= ~k_object_removed_from_world;
@@ -911,7 +901,7 @@ void item_play_impact_effects(long item_index, vector3f const *velocity, s_item_
 	if (effect_index != NONE)
 	{
 		long sound_size = definition->object.impact_sound_size;
-		if (impact->type == _hit_object)
+		if (impact->type == _collision_hit_object)
 		{
 			s_object_definition *other_definition = (s_object_definition *)
 				g_tag_instances[headers[impact->object_index & 0xffff].object->definition_index & 0xffff].bytes;
@@ -965,9 +955,9 @@ void item_set_owner_unit(long object_index, long owner_index)
 			item->object.node_orientations_offset != NONE)
 		{
 			// The repeated test of bit 29 matches the original's code.
-			if ((bool)((item->object.flags >> _object_preserve_pose_bit) & 1))
+			if ((bool)((item->object.flags >> _object_keeps_node_orientations_bit) & 1))
 				object_orientations_from_matrices(object_index, 0);
-			item->object.flags &= ~k_object_preserve_pose;
+			item->object.flags &= ~k_object_keeps_node_orientations;
 		}
 		// Make a hidden item visible again, including its lights.
 		item->item.is_carried = true;
@@ -1112,13 +1102,13 @@ static inline void item_node_orientations_set_valid(long object_index, bool vali
 	{
 		if (valid)
 		{
-			bit_vector_set(&item->object.flags, _object_preserve_pose_bit, true);
+			bit_vector_set(&item->object.flags, _object_keeps_node_orientations_bit, true);
 		}
 		else
 		{
-			if (bit_vector_test(&item->object.flags, _object_preserve_pose_bit))
+			if (bit_vector_test(&item->object.flags, _object_keeps_node_orientations_bit))
 				object_orientations_from_matrices(object_index, 0);
-			bit_vector_set(&item->object.flags, _object_preserve_pose_bit, false);
+			bit_vector_set(&item->object.flags, _object_keeps_node_orientations_bit, false);
 		}
 	}
 }
@@ -1142,7 +1132,7 @@ void __stdcall item_update_motion(long object_index)
 	bool is_in_clusters = bit_vector_test(&item->object.flags, _object_in_clusters_bit);
 	if (is_in_clusters)
 	{
-		bool orientations_valid = bit_vector_test(&ITEM_GET(object_index)->object.flags, _object_preserve_pose_bit);
+		bool orientations_valid = bit_vector_test(&ITEM_GET(object_index)->object.flags, _object_keeps_node_orientations_bit);
 		if (!orientations_valid)
 			item_node_orientations_set_valid(object_index, true);
 		item_stand_upright(object_index);
@@ -1183,11 +1173,11 @@ void __stdcall item_update_motion(long object_index)
 				// Level geometry always qualifies as support. Objects have their own rules.
 				switch (collision.type)
 				{
-				case _hit_level:
-				case _hit_geometry_instance:
+				case _collision_hit_level:
+				case _collision_hit_instance:
 					can_rest = true;
 					break;
-				case _hit_object:
+				case _collision_hit_object:
 					{
 						s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[collision.object_index & 0xffff];
 
@@ -1212,7 +1202,7 @@ void __stdcall item_update_motion(long object_index)
 				// bounces the next slow hit ignores slope and support.
 				// A scrolling surface keeps the item moving in either case.
 				if (((can_rest && flat && slow) || (slow && item->item.rest.slow_impact_count >= k_slow_bounces_before_rest)) &&
-					!(collision.surface_flags & k_surface_scroll))
+					!(collision.surface_flags & k_surface_moves_things_flag))
 				{
 					item->item.rest.slow_impact_count = 0;
 					end_point = collision.point;
@@ -1226,8 +1216,8 @@ void __stdcall item_update_motion(long object_index)
 					// Remember the surface to check for breakage or the node to follow as it moves.
 					switch (collision.type)
 					{
-					case _hit_level:
-					case _hit_geometry_instance:
+					case _collision_hit_level:
+					case _collision_hit_instance:
 						word_flags_set(&item->item.flags, _item_rests_on_structure_bit, true);
 						word_flags_set(&item->item.flags, _item_rests_on_object_bit, false);
 						item->item.rest.surface.bsp_index = g_scenario_loaded_structure;
@@ -1236,7 +1226,7 @@ void __stdcall item_update_motion(long object_index)
 						item->item.rest.surface.surface_flags = collision.surface_flags;
 						item->item.rest.surface.breakable_surface_index = collision.breakable_surface_index;
 						break;
-					case _hit_object:
+					case _collision_hit_object:
 						{
 							transform4x3f *matrix = object_node_transform(collision.object_index, collision.node_index);
 
@@ -1264,12 +1254,12 @@ void __stdcall item_update_motion(long object_index)
 						bounce = approach * k_normal_bounce_factor;
 					else
 						bounce = approach * k_glancing_bounce_factor;
-					if (collision.type != _hit_level && collision.type != _hit_geometry_instance)
+					if (collision.type != _collision_hit_level && collision.type != _collision_hit_instance)
 					{
 						if (bounce > k_maximum_object_bounce)
 							bounce = k_maximum_object_bounce;
 					}
-					if (field_bit_test(collision.surface_flags, _surface_scroll_bit) && collision.type == _hit_level)
+					if (field_bit_test(collision.surface_flags, _surface_moves_things_bit) && collision.type == _collision_hit_level)
 					{
 						// Texture scrolling sets the surface velocity.
 						vector3f flow;
@@ -1413,7 +1403,7 @@ bool __stdcall item_advance_tick(long object_index)
 				if (TEST_FIELD_BIT(item->item.rests_on_structure) && item->item.rest.surface.bsp_index == g_scenario_loaded_structure)
 				{
 					// A broken support releases the item with one tick of gravity.
-					if (item->item.rest.surface.surface_flags & k_surface_breakable)
+					if (item->item.rest.surface.surface_flags & k_surface_breakable_flag)
 					{
 						if (!(byte)breakable_surface_is_intact(item->item.rest.surface.instance_index, item->item.rest.surface.breakable_surface_index))
 						{

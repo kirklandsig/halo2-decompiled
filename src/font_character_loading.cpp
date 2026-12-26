@@ -65,10 +65,7 @@ enum
 	k_maximum_character_pixels_size = 0x1000,
 
 	/* somebody who waits for pixels raises their read above all others */
-	k_font_waited_pixels_priority = 7,
-
-	/* s_page_cache_allocator::state */
-	k_physical_memory_by_age_per_page = 2
+	k_font_waited_pixels_priority = 7
 };
 
 /* A character that a text needs and that is not loaded yet. font_index is an entry of g_font_index_table, not
@@ -624,7 +621,7 @@ void font_cache_pixels_initialize(void)
 	g_font_cache_pixel_allocator = physical;
 	// A full buffer gives up the spans with the greatest age per page.
 	// Written this way to match the original's code.
-	(*(s_page_cache_allocator *const *)&g_font_cache_pixel_allocator)->state = k_physical_memory_by_age_per_page;
+	(*(s_page_cache_allocator *const *)&g_font_cache_pixel_allocator)->state = _page_cache_frees_fewest_pages;
 
 	data_make_valid_inlined(g_font_cache_pixel_records);
 }

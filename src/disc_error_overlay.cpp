@@ -17,6 +17,7 @@
 #include "layout_checks.h"
 
 #include "cache_file_record.h"
+#include "render_targets.h"
 
 enum
 {
@@ -30,9 +31,6 @@ enum
 	_texture_cache_timeout_one_second = 2,
 	k_disc_error_exit_button_count = 2
 };
-
-#define k_screen_width 640
-#define k_screen_height 480
 
 s_cache_file_table g_cache_file_table;
 

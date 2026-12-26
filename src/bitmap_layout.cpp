@@ -4,20 +4,23 @@
 
 #include "base_definitions.h"
 #include "bitmap_layout.h"
+#include "bitmap_sequences.h"
 #include "bitset.h"
 
 #define MAXIMUM(a, b) ((a) > (b) ? (a) : (b))
 #define IS_POWER_OF_TWO(x) (!((x) & ((x) - 1)))
 
-// Swizzled textures store the smallest powers of two covering the width and height,
+// Packs the format word of a flat texture. Swizzled textures store the smallest powers of two covering the width and height,
 // with each exponent at least one.
 // @retail 0x1d6f0
-dword texture_pack_format(bool linear, bool is_depth, dword mipmap_count_or_format, long width, long height)
+dword texture_pack_format(bool linear, bool is_depth, dword mipmap_count, long width, long height)
 {
 	long const *width_reference = &width;
 	long const *height_reference = &height;
-	dword type = linear ? (is_depth ? 0x2e : 0x12) : (is_depth ? 0x2e : 6);
-	mipmap_count_or_format = (((mipmap_count_or_format << 8) | type) << 8) | 0x29;
+	dword type = linear ? (is_depth ? k_device_format_depth_linear : k_device_format_color_linear) :
+		(is_depth ? k_device_format_depth_linear : k_device_format_color);
+	// The parameter becomes the format word, to match the original's code.
+	mipmap_count = (((mipmap_count << 8) | type) << 8) | k_texture_format_flat_base;
 	if (!linear)
 	{
 		long width_bits = 1;
@@ -26,9 +29,9 @@ dword texture_pack_format(bool linear, bool is_depth, dword mipmap_count_or_form
 			++width_bits;
 		while ((1 << height_bits) < *height_reference)
 			++height_bits;
-		mipmap_count_or_format |= (width_bits | (height_bits << 4)) << 20;
+		mipmap_count |= (width_bits | (height_bits << 4)) << 20;
 	}
-	return mipmap_count_or_format;
+	return mipmap_count;
 }
 
 /* the six bits of a number from 0 to 63, spread over the even bits of a word */
@@ -105,7 +108,7 @@ void bitmap_get_swizzled_offsets(short width, short x, short y, short height, dw
 
 static inline bool bitmap_format_uses_block_compression(long format)
 {
-	return format >= 14 && format <= 16;
+	return format >= _bitmap_format_dxt1 && format <= _bitmap_format_dxt5;
 }
 
 /* Counts levels below full size up to maximum_levels. The largest dimension sets the count. For compressed

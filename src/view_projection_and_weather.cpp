@@ -54,7 +54,6 @@ enum
 	k_default_viewport_width = 640,
 	k_default_viewport_height = 480,
 
-	_predicted_resource_request_all = 0,
 
 	k_layered_fog_view_state_count = 5
 };
@@ -123,7 +122,7 @@ struct s_view_camera_fields
 	point3f position;
 	vector3f forward;
 	vector3f up;
-	bool flag24;
+	bool unused24;
 	byte unknown25[3];
 	real angle;
 	real scale;
@@ -159,11 +158,6 @@ struct s_render_camera_viewport
 	bool offset;
 	byte unknown69[3];
 	real offset_x, offset_y;
-};
-
-struct s_viewport_bounds
-{
-	short top, left, bottom, right;
 };
 
 // Returns true and writes left, right, bottom and top in clip space. The outer height spans -1 to 1
@@ -242,7 +236,7 @@ void view_camera_from_placement(s_view_camera_fields *view, s_camera_placement c
 		view->scale = 1.0f;
 		view->angle = (real)(2.0 * atan2((double)(tan(g_view_default_horizontal_fov * 0.5f) * k_standard_aspect_height_over_width), 1.0));
 	}
-	view->flag24 = false;
+	view->unused24 = false;
 	view->near_distance = g_render_clip_distances.lo;
 	view->far_distance = g_render_clip_distances.hi;
 	view->is_cropped = false;
@@ -265,7 +259,7 @@ struct s_projection_scalars
 // @retail 0x2fb70
 void render_camera_get_projection_terms(s_view_camera_fields const *view, box2f const *clip, s_projection_scalars *terms)
 {
-	s_viewport_bounds const *viewport = (s_viewport_bounds const *)view->viewport_rectangles;
+	short_rectangle2d const *viewport = (short_rectangle2d const *)view->viewport_rectangles;
 	terms->width = (real)(viewport->right - viewport->left);
 	terms->height = (real)(viewport->bottom - viewport->top);
 	if (!clip)
@@ -634,7 +628,7 @@ void camera_request_visible_resources(transform4x3f const *matrix)
 	view.top = view.left = 0;
 	view.right = k_default_viewport_width;
 	view.bottom = k_default_viewport_height;
-	*(s_viewport_bounds *)&view.outer_top = *(s_viewport_bounds const *)&view.top;
+	*(short_rectangle2d *)&view.outer_top = *(short_rectangle2d const *)&view.top;
 	view.outer_left = (short)(view.outer_left + k_resource_search_viewport_inset);
 	view.outer_top = (short)(view.outer_top + k_resource_search_viewport_inset);
 	view.outer_right = (short)(view.outer_right - k_resource_search_viewport_inset);
@@ -657,7 +651,7 @@ void camera_request_visible_resources(transform4x3f const *matrix)
 	{
 		short cluster = *(short *)(collection + 0xa6e + i * 0x1a);
 		byte *entry = *(byte **)(structure + 0xa0) + cluster * 0xb0;
-		predicted_resources_request((s_predicted_resource_block *)(entry + 0x84), _predicted_resource_request_all);
+		predicted_resources_request((s_predicted_resource_block *)(entry + 0x84), _predicted_resources_all);
 	}
 	g_visibility_query_buffer_borrowed = false;
 	if (restore)

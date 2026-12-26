@@ -17,7 +17,7 @@
 enum
 {
 	_simulation_distributed_client = 4,
-	_simulation_distributed_host = 5,
+	_simulation_distributed_authority = 5,
 	k_maximum_structure_bsps = 16,
 	k_structure_breakable_surface_bytes = 0x20,
 	k_maximum_instanced_geometry_instances = 0x400,
@@ -131,7 +131,7 @@ void breakable_surface_initialize_for_bsp(void)
 {
 	long mode = g_current_game->simulation_mode;
 
-	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_host)
+	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority)
 	{
 		breakable_surface_release_groups();
 		breakable_surface_build_groups();

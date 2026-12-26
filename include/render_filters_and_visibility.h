@@ -16,27 +16,43 @@ struct color4f;
 struct s_screen_point;
 struct hash_table;
 
-/* Each bit at +0x1420 selects a texture stage. */
-void __stdcall shader_state_bind_textures(byte *state);
+/* Binds the textures of the stages in texture_stage_mask. A stage binds again only for a finer level. */
+void __stdcall shader_state_bind_textures(s_render_reset_state *state);
 
 /* Writes a range of the render states of a shader pass to the device. */
 void __stdcall shader_state_apply_render_states(s_render_reset_state const *source, word const *range);
 
-/* Puts back the render states that the current shader pass changed and forgets the pass and its textures.
-   The level 3 is coarser than any real one, so the next use of a stage binds its bitmap. */
+/* Puts back the render states that the current shader pass changed and forgets the pass and its textures. */
 void __fastcall shader_state_reset(s_render_reset_state *state);
 
-/* Fills the texture slots of a shader pass from the bitmaps of the material: tag, frame and detail bias. A
+/* Fills the textures of the shader state from the bitmaps of the material: tag, frame and detail bias. A
    material without a bitmap gets the default one of the render globals. */
-void __fastcall shader_state_load_bitmaps(byte *state, word const *range);
+void __fastcall shader_state_load_bitmaps(s_render_reset_state *state, word const *range);
 
-/* Sets the stencil states for one of seven modes and remembers the mode. 0 turns the test off; 1 and 2
-   write 0 and 255 where something is drawn. 3 draws only where bit 0 is clear, 4 where it is set, 5
-   where it is clear, setting bit 1 there, and 6 where bits 0 and 1 are both clear. */
+enum e_render_stencil_mode
+{
+	_stencil_mode_off = 0,
+	_stencil_mode_write_0 = 1,
+	_stencil_mode_write_255 = 2,
+	_stencil_mode_bit_0_clear = 3,
+	_stencil_mode_bit_0_set = 4,
+	_stencil_mode_bit_0_clear_sets_bit_1 = 5,
+	_stencil_mode_bits_0_and_1_clear = 6,
+};
+
+/* Sets the stencil states of a mode and remembers the mode. The first modes write a value where something is
+   drawn, the others draw only where some bits have a value. */
 void __fastcall render_state_set_stencil_mode(short mode);
 
-/* Mode 0 turns stippling and the sample alpha state off, 1 turns only stippling on, 2 only the sample
-   alpha state. */
+/* Stippling leaves out pixels by a pattern (opacity_mask_for_value) to stand for opacity. */
+enum e_render_stipple_mode
+{
+	_stipple_mode_off = 0,
+	_stipple_mode_on = 1,
+	_stipple_mode_sample_alpha = 2,
+};
+
+/* Sets the states of a stipple mode. Each but _stipple_mode_off turns on just one of the two states. */
 void __fastcall render_state_set_stipple_mode(short mode);
 
 /* Allocates the values with which scripts override the bloom of a cutscene, in the saved game state. -1
@@ -44,7 +60,7 @@ void __fastcall render_state_set_stipple_mode(short mode);
 void __fastcall bloom_overrides_allocate(void);
 
 /* Marks all visibility slots as not asked for in the new frame. A slot that nobody asks for again is
-   released by visibility_slots_read_results. The frame modes 4 to 7 may draw the same frame once more
+   released by visibility_slots_read_results. The unused frame modes may draw the same frame once more
    and read no results. */
 void __fastcall visibility_slots_begin_frame(void);
 
@@ -95,10 +111,9 @@ void __fastcall render_mode_end(void);
 /* Ends the open primitive and leaves the immediate drawing mode. */
 void __fastcall immediate_draw_finish(void);
 
-/* Writes the sampler states of each texture stage of a shader pass to the device. The range is packed as
-   in shader_state_apply_render_states, one entry a stage; the smaller settings share a byte, 4 bits
-   each. */
-void __fastcall shader_state_apply_samplers(byte const *state, word const *range);
+/* Writes the sampler states of each texture stage of a shader pass to the device. The range has one entry
+   for each stage. */
+void __fastcall shader_state_apply_samplers(s_render_reset_state const *state, word const *range);
 
 /* Sets the pixel shader for weather particles: textured points, or plain lines when alternate is set. The
    result is always true. */
@@ -108,9 +123,9 @@ bool __fastcall weather_particles_set_shader(bool alternate);
    blue exchanged. */
 void __fastcall immediate_draw_line_strip(color4f const *color, s_screen_point const *points, short count);
 
-/* Puts the pixel shader of a pass together from the combiner blocks that its current options select, and
-   notes at +0x1520 of the state the stage each block starts at. */
-void __fastcall shader_state_build_combiners(byte *state);
+/* Puts the pixel program of a pass together from the combiner blocks that its switches select, and notes in
+   remapping the stage at which each part starts. */
+void __fastcall shader_state_build_combiners(s_render_reset_state *state);
 
 /* Sets the states and the pixel shader that turn the view into gray levels to measure its brightness: 0.30
    of the red, 0.59 of the green and 0.11 of the blue. */
@@ -122,7 +137,7 @@ bool __stdcall water_test_visibility(dword value);
 /* Loads lightmap palettes and transparent planes and resets the weather for a new structure bsp. */
 void render_bsp_begin(void);
 
-/* Draws the saved frame, render target 18, over the view. Its opacity is strength, 0 to 1, raised to
+/* Draws the saved copy of the screen over the view. Its opacity is strength, 0 to 1, raised to
    exponent. */
 void __stdcall render_filter_fade_saved_frame(real strength, real exponent);
 
@@ -138,10 +153,10 @@ long __fastcall render_filter_blur(
 	long source, real passes, real distortion, real falloff, long target, long alternate, long output,
 	long configure, long full_surface, real scale, real offset);
 
-/* Blurs the shadow of an object, render target 10, with two passes to give it soft edges. */
+/* Blurs the shadow of an object with two passes to give it soft edges. */
 void __fastcall shadow_map_blur(void);
 
-/* The near layer (target 18) uses first as its blur pass count. */
+/* first and second are the blur pass counts of the near layer and of the far layer. */
 void __stdcall render_filter_depth_of_field(real first, real second, real depth);
 
 void __stdcall render_filter_bloom(

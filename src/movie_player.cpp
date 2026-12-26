@@ -21,6 +21,8 @@
 #include "map_transfer_status.h"
 #include "bitmap_pixels.h"
 #include "interface_rectangle.h"
+#include "bitmap_sequences.h"
+#include "sound_mixbins.h"
 
 #define k_movie_flag_keep_open 1
 #define k_movie_flag_skippable 2
@@ -40,7 +42,6 @@ enum
 	k_bink_stereo_bin_count = 2,
 	k_bink_front_speaker_volume = 0x8000,
 	k_bink_rear_speaker_volume = 0x5472,
-	k_bitmap_flag_linear = 0x10
 };
 
 enum
@@ -48,24 +49,10 @@ enum
 	_main_menu_reason_default = 0
 };
 
-/* Direct speaker mix bins (sound_stream_codecs.cpp). */
-enum
-{
-	_bink_mixbin_front_left = 0,
-	_bink_mixbin_front_right = 1,
-	_bink_mixbin_rear_left = 4,
-	_bink_mixbin_rear_right = 5
-};
+/* The format of the pixels that the movie decoder writes, _bitmap_format_color_8 for the bitmap around them */
+enum { _bink_copy_format_32bit = 3 };
 
-/* 32-bit pixel formats for the movie decoder and bitmap wrapper, flat bitmap type,
-   and blend mode 7 (source factor 1, destination factor inverse source alpha). */
-enum
-{
-	_bink_copy_format_32bit = 3,
-	_bitmap_format_32bit = 10,
-	_bitmap_type_flat = 0,
-	_blend_mode_premultiplied_alpha = 7
-};
+enum { _blend_mode_premultiplied_alpha = 7 };  /* render_pass_states.h */
 
 /* The count includes empty slots left by freed buffers. */
 void *g_bink_allocations[k_maximum_bink_allocations];
@@ -523,13 +510,13 @@ void bink_playback_open_movie(char const *name, dword flags)
 				dword bins[k_bink_surround_bin_count];
 				long volumes[k_bink_surround_bin_count];
 
-				bins[0] = _bink_mixbin_front_left;
+				bins[0] = _mixbin_direct_front_left;
 				volumes[0] = k_bink_front_speaker_volume;
-				bins[1] = _bink_mixbin_front_right;
+				bins[1] = _mixbin_direct_front_right;
 				volumes[1] = k_bink_front_speaker_volume;
-				bins[2] = _bink_mixbin_rear_left;
+				bins[2] = _mixbin_direct_rear_left;
 				volumes[2] = k_bink_rear_speaker_volume;
-				bins[3] = _bink_mixbin_rear_right;
+				bins[3] = _mixbin_direct_rear_right;
 				volumes[3] = k_bink_rear_speaker_volume;
 				bink_track_set_mix_bins(g_movie_player_state.movie, 0, bins, k_bink_surround_bin_count);
 				bink_track_set_bin_volumes(g_movie_player_state.movie, 0, bins, volumes, k_bink_surround_bin_count);
@@ -539,9 +526,9 @@ void bink_playback_open_movie(char const *name, dword flags)
 				dword bins[k_bink_stereo_bin_count];
 				long volumes[k_bink_stereo_bin_count];
 
-				bins[0] = _bink_mixbin_front_left;
+				bins[0] = _mixbin_direct_front_left;
 				volumes[0] = k_bink_front_speaker_volume;
-				bins[1] = _bink_mixbin_front_right;
+				bins[1] = _mixbin_direct_front_right;
 				volumes[1] = k_bink_front_speaker_volume;
 				bink_track_set_mix_bins(g_movie_player_state.movie, 0, bins, k_bink_stereo_bin_count);
 				bink_track_set_bin_volumes(g_movie_player_state.movie, 0, bins, volumes, k_bink_stereo_bin_count);
@@ -554,7 +541,7 @@ void bink_playback_open_movie(char const *name, dword flags)
 			g_movie_player_state.width = (short)movie->width;
 			g_movie_player_state.height = (short)movie->height;
 			request.surface.copy_flags = _bink_copy_format_32bit;
-			request.surface.pixel_format = _bitmap_format_32bit;
+			request.surface.pixel_format = _bitmap_format_color_8;
 			s_bink_surface surface = request.surface;
 			g_movie_player_state.copy_flags = surface.copy_flags;
 			g_movie_player_state.texture = bink_create_frame_texture(g_movie_player_state.width, g_movie_player_state.height, (short)request.surface.pixel_format, bink_texture_allocate, &texture_size, &texture_data,
@@ -582,7 +569,7 @@ void bink_playback_open_movie(char const *name, dword flags)
 					g_bink_bitmap.texture_type = _bitmap_type_flat;
 					g_bink_bitmap.format = (short)surface.pixel_format;
 					// Linear storage lets the interface use texture coordinates in pixels.
-					g_bink_bitmap.flags = k_bitmap_flag_linear;
+					g_bink_bitmap.flags = k_bitmap_linear_flag;
 					image.pixels.size = bitmap_format_bit_count((short)request.surface.pixel_format) * g_movie_player_state.height * g_movie_player_state.width / 8;
 					image.pixels.texture = g_movie_player_state.texture;
 					s_bink_pixels pixels = image.pixels;

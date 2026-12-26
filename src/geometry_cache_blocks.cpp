@@ -40,8 +40,6 @@ enum
 	k_page_cache_unbounded_limit = 0x7fffffff,
 	_tag_code_lightmap = 'ltmp',
 	_tag_code_structure_bsp = 'sbsp',
-	_geometry_cache_wait_all = 0,
-	_geometry_cache_wait_structure = 1,
 	_geometry_read_priority_required = 2,
 	_geometry_read_priority_raised = 5,
 	_geometry_read_priority_wait = 7
@@ -177,7 +175,7 @@ bool geometry_cache_block_acquire(s_geometry_block_info *block, dword flags)
 
 		if (g_geometry_cache_wait_frame_count > 0 && load && !optional && !wait)
 		{
-			if (g_geometry_cache_wait_mode == _geometry_cache_wait_all || g_geometry_cache_wait_mode == _geometry_cache_wait_structure && structure)
+			if (g_geometry_cache_wait_mode == _cache_wait_for_everything || g_geometry_cache_wait_mode == _cache_wait_for_structure && structure)
 			{
 				urgent = true;
 			}
@@ -612,13 +610,6 @@ void __stdcall geometry_cache_block_on_freed(long block_index)
 	record_pool_release(g_geometry_cache_entries, block_index);
 }
 
-/* Recovery checks the playback flag maintained in cutscene_state.cpp. */
-struct s_scripted_scene_flags_view
-{
-	byte unknown00[5];
-	bool is_playing;
-};
-
 bool g_geometry_cache_recovery_enabled = true;
 
 /* Outside cutscenes and wait frames, an offline campaign can recover once a minute if a required
@@ -629,7 +620,7 @@ void geometry_cache_recover_from_failed_loads(void)
 {
 	if (g_geometry_cache_recovery_enabled && g_geometry_cache_load_failed)
 	{
-		if (g_geometry_cache_wait_frame_count <= 0 && (!g_cutscene_globals || !((s_scripted_scene_flags_view *)g_cutscene_globals)->is_playing) && game_loop_running() &&
+		if (g_geometry_cache_wait_frame_count <= 0 && (!g_cutscene_globals || !g_cutscene_globals->is_playing) && game_loop_running() &&
 			g_current_game->game_type == _game_state_campaign && !game_mode_uses_network())
 		{
 			dword current_time_ms = GetTickCount();
@@ -646,7 +637,7 @@ void geometry_cache_recover_from_failed_loads(void)
 						main_print_message(local_player_first_index(), 0xf0006a3);
 					}
 					geometry_cache_free_all_blocks();
-					g_geometry_cache_wait_mode = _geometry_cache_wait_all;
+					g_geometry_cache_wait_mode = _cache_wait_for_everything;
 					g_geometry_cache_wait_frame_count = k_geometry_cache_recovery_wait_frames;
 					g_geometry_cache_last_recovery_time = current_time_ms;
 				}

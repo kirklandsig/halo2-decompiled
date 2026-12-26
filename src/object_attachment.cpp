@@ -105,15 +105,6 @@ enum
 #define k_default_cleanup_range_squared 1600.0f
 #define k_cluster_move_threshold 0.1f
 
-enum
-{
-	_attachment_light = 0,
-	_attachment_looping_sound = 1,
-	_attachment_effect = 2,
-	_attachment_contrail = 3,
-	_attachment_beam_flare_or_liquid = 5
-};
-
 struct s_object_name_entry
 {
 	byte name[0x20];
@@ -1123,7 +1114,7 @@ void __stdcall object_add_to_clusters(long object_index, long supplied_location)
 		memset(cluster_bits, 0xff, word_count * sizeof(dword));
 		bits = cluster_bits;
 	}
-	s_object_partition_record_ab record;
+	s_object_cluster_record record;
 	object_build_cluster_record(object_index, &record);
 	s_cluster_partition *partition = TEST_FIELD_BIT(((s_object_view *)object)->uses_colliding_partition) ?
 		(s_cluster_partition *)&g_partition_colliding_storage :

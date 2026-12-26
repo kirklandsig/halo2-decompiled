@@ -53,6 +53,22 @@ CHECK_OFFSET(s_physics_rigid_body, center, 0x40);
 CHECK_OFFSET(s_physics_rigid_body, inertia, 0x50);
 CHECK_OFFSET(s_physics_rigid_body, phantom_flags, 0x8e);
 
+/* The layers of the physics: which bodies collide with each other */
+enum
+{
+	_collision_layer_fixed = 1,
+	_collision_layer_crate_mid_level = 3,
+	_collision_layer_crate_low_level = 4,
+	_collision_layer_crate_high_level = 5,
+	_collision_layer_machine = 6,
+	_collision_layer_machine_no_level = 7,
+	_collision_layer_machine_keyframed = 8,
+	_collision_layer_biped = 9,
+	_collision_layer_biped_depleted = 11,
+	_collision_layer_vehicle = 12,
+	_collision_layer_vehicle_no_level = 14
+};
+
 /* Fixed bodies (kind 7) use layer 12 for vehicles and 1 for all other objects. */
 long __fastcall havok_component_select_collision_layer(
 	s_havok_component *component, long kind, s_physics_model_owner *owner, long level,

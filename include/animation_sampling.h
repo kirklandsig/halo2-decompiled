@@ -19,14 +19,43 @@ struct s_graph_inheritance;
 struct s_uncompressed_codec_header;
 struct real_quaternion_transform;
 
+/* What the samplers do with the decoded transforms: s_animation_sampling_settings.blend_method */
+enum e_animation_blend_method
+{
+	_animation_blend_method_write = 0,
+	_animation_blend_method_blend = 1,  /* toward them by blend_weight */
+	_animation_blend_method_overlay = 2,  /* adds them to what is there */
+	_animation_blend_method_weighted_overlay = 3,
+	_animation_blend_method_write_corrected = 4,  /* with the corrections of the parent nodes */
+};
+
+/* Which nodes the samplers write: s_animation_sampling_settings.node_kind */
+enum e_animation_node_kind
+{
+	_animation_nodes_own = 0,  /* those with the same indices */
+	_animation_nodes_inherited = 1,  /* through the node map of the graph that the animation comes from */
+	_animation_nodes_inherited_rotations = 2,  /* the same, but translation and scale only of the root */
+};
+
+/* The part of a node's transform that a pass of the samplers handles */
+enum e_animation_component
+{
+	_animation_component_rotation = 0,
+	_animation_component_translation = 1,
+	_animation_component_scale = 2,
+};
+
+/* The most nodes that a node mask has bits for, and its words */
+enum
+{
+	k_animation_node_mask_words = 8,
+};
+
 /* animation_sample_clip_nodes fills these, and the samplers and the codecs' decoders read them */
 struct s_animation_sampling_settings
 {
-	/* 0 write, 1 blend, 2 overlay, 3 overlay by weight, 4 write with parent corrections */
-	long blend_method;
-	/* Kind 0 uses matching indices. Kinds 1 and 2 map inherited nodes. Kind 2 samples rotations
-	   for all mapped nodes but takes translation and scale only from the root. */
-	long node_kind;
+	long blend_method; /* e_animation_blend_method */
+	long node_kind; /* e_animation_node_kind */
 	bool interpolated_decompressors;
 	long node_count; /* Without inheritance the destination count limits this count. */
 	long destination_node_count;

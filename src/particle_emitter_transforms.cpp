@@ -5,34 +5,6 @@
 #include "effects.h"
 #include "particle_emitter_transforms.h"
 #include "collision_shape_tests.h"
-#include "record_pool.h"
-
-struct s_particle_emitter_offsets;
-struct s_particle_emitter_frame;
-
-/* a particle location; flags is not 0 when it belongs to a first person model */
-struct s_particle_location_frame_view
-{
-	short salt;
-	byte flags;
-	byte random;
-	long first_emitter_index;
-};
-
-/* a particle system definition, as far as its emitters (0xb8 bytes each) */
-struct s_particle_emitter_table
-{
-	byte unknown00[0x30];
-	long count;
-	byte *objects;
-};
-
-struct s_particle_emitter_link
-{
-	byte unknown00[8];
-	long next_index;
-	byte unknown0c[0x4c - 0xc];
-};
 
 /* Gives every emitter of a location its new place from the transform and from the offset and angles of its
    definition. The emitters are in the order of the definitions. for_first_person is true for a location on a first
@@ -41,16 +13,14 @@ struct s_particle_emitter_link
 void particle_location_move_emitters(s_particle_location_datum *particle_location, s_particle_system_datum *particle_system,
 	transform4x3f const *matrix, bool for_first_person)
 {
-	s_particle_location_frame_view *location = (s_particle_location_frame_view *)particle_location;
-	long emitter_index = location->first_emitter_index;
-	s_particle_emitter_table *definition = (s_particle_emitter_table *)particle_system->particle_system_lookup_source_block();
+	long emitter_index = particle_location->first_emitter_index;
+	s_effect_particle_system_definition *definition = particle_system->particle_system_lookup_source_block();
 	long index = 0;
-	location->flags = for_first_person;
-	for (; emitter_index != NONE && index < definition->count; index++)
+	particle_location->uses_view_transform = for_first_person;
+	for (; emitter_index != NONE && index < definition->emitter_count; index++)
 	{
-		s_particle_emitter_link *emitter = &((s_particle_emitter_link *)g_particle_emitter_pool->data)[emitter_index & 0xffff];
-		particle_emitter_set_transform((s_particle_emitter_offsets *)(definition->objects + index * 0xb8),
-			(s_particle_emitter_frame *)emitter, matrix);
+		s_particle_emitter_datum *emitter = &((s_particle_emitter_datum *)g_particle_emitter_pool->data)[emitter_index & 0xffff];
+		particle_emitter_set_transform(&definition->emitters[index], emitter, matrix);
 		emitter_index = emitter->next_index;
 	}
 }

@@ -11,7 +11,7 @@ union vector3f;
 
 /* Averages the movement of all frames; w gets the turn. The translation is divided by the frames less one,
    but the turn by all of them. The movement of a single frame stays as it is. */
-void __fastcall animation_compute_average_movement(s_animation_motion_data *data, vector3f *sum, real *w);
+void __fastcall animation_compute_average_movement(s_animation_motion_data *data, vector3f *sum, real *turn);
 
 /* Reads the position of a frame into a and its change to the next frame into b. The change is zero at the
    last frame, and both are zero for an animation without position keys. */

@@ -27,7 +27,6 @@
 
 enum
 {
-	k_local_player_count = 4,
 	_hud_string_checkpoint_saving = 0x120006a0,
 	_hud_string_checkpoint_saved = 0x100006a1,
 	_hud_string_bsp_switch_started = 0x110006a2,
@@ -64,16 +63,6 @@ bool main_has_pending_request(void)
 	return result;
 }
 
-/* The cutscene script sets allows_player_revert to allow a player revert.
-   Setting requires_revert_check also requires the loop to check the next map. */
-struct s_hs_cutscene_state
-{
-	byte unknown00[6];
-	bool allows_player_revert;
-	byte unknown07[0x22 - 7];
-	bool requires_revert_check;
-};
-
 __declspec(noinline) void main_perform_level_restart(void);
 
 // A restart stays pending while the game is paused or no game is running.
@@ -93,7 +82,7 @@ void main_perform_level_restart(void)
 // @retail 0x12bad0
 bool main_start_player_revert(void)
 {
-	s_hs_cutscene_state *state = (s_hs_cutscene_state *)g_cutscene_globals;
+	s_cutscene_globals *state = g_cutscene_globals;
 	bool revert = state->allows_player_revert;
 	if (revert)
 	{
@@ -163,7 +152,7 @@ void main_request_checkpoint_save(void)
 		hud_messages_clear_all();
 		if (((s_hud_globals_save_view *)g_hud_tag_settings)->save_sound != NONE)
 			sound_play_nonspatial(1.0f, ((s_hud_globals_save_view *)g_hud_tag_settings)->save_sound);
-		for (long local_player_index = 0; local_player_index < k_local_player_count; local_player_index++)
+		for (long local_player_index = 0; local_player_index < k_local_player_limit; local_player_index++)
 		{
 			if (local_player_is_active(local_player_index))
 				main_print_message(local_player_index, _hud_string_checkpoint_saving);
@@ -230,7 +219,7 @@ void main_perform_checkpoint_save(void)
 	if (g_current_game->game_type == _game_state_campaign)
 	{
 		hud_messages_clear_all();
-		for (long local_player_index = 0; local_player_index < k_local_player_count; local_player_index++)
+		for (long local_player_index = 0; local_player_index < k_local_player_limit; local_player_index++)
 		{
 			if (local_player_is_active(local_player_index))
 				main_print_message(local_player_index, _hud_string_checkpoint_saved);

@@ -1073,7 +1073,7 @@ void players_add_visible_clusters(dword *bits, bool local_only)
 		{
 			dword cluster_bits[k_game_cluster_mask_words];
 			cluster_get_visible_clusters(cluster, (s_cluster_visibility_bits_view const *)table, cluster_bits);
-			for (long word_index = ((table->list_count + (long)k_cluster_bit_mask) >> (long)k_cluster_word_shift) - 1;
+			for (long word_index = ((table->cluster_count + (long)k_cluster_bit_mask) >> (long)k_cluster_word_shift) - 1;
 				word_index >= 0; --word_index)
 				bits[word_index] |= cluster_bits[word_index];
 		}

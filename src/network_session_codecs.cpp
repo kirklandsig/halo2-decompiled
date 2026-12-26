@@ -249,7 +249,6 @@ void qos_attempts_release_all(void)
 /* How a game variant is packed. A setting that is sent in as few bits as it needs has its highest value here. */
 enum
 {
-	k_variant_engine_type_bits = 4,
 	k_variant_name_flag_bits = 1,
 	k_variant_text_index_bits = 7,                 /* an index plus one */
 	k_variant_rule_flag_bits = 15,
@@ -304,7 +303,7 @@ void __stdcall game_variant_encode(s_bitstream *stream, void *part)
 	const s_game_variant *packet = (const s_game_variant *)part;
 	long i;
 
-	stream_write_checked(stream, packet->engine_type, k_variant_engine_type_bits);
+	stream_write_checked(stream, packet->engine_type, k_engine_type_bits);
 	if (packet->engine_type)
 	{
 		stream_write_checked(stream, packet->flags, k_variant_name_flag_bits);
@@ -780,7 +779,7 @@ bool game_variant_decode(s_bitstream *stream, void *part)
 {
 	bool result = true;
 	s_game_variant *packet = (s_game_variant *)part;
-	packet->engine_type = bitstream_read_number(stream, k_variant_engine_type_bits);
+	packet->engine_type = bitstream_read_number(stream, k_engine_type_bits);
 	if (packet->engine_type)
 	{
 		packet->flags = (word)bitstream_read_number(stream, k_variant_name_flag_bits);

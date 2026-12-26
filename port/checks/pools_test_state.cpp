@@ -107,12 +107,6 @@ void __stdcall object_free(long object_index)
 }
 
 /* the level: a table of 0x300 bytes, structures of up to 0x1800, tags of 0x900 */
-struct s_structure_bsp_reference
-{
-	dword offset;
-	long size;
-	byte *address;
-};
 s_cache_file_globals cache_file_globals;
 extern "C" char *__cdecl port_checks_test_console(long *size);
 

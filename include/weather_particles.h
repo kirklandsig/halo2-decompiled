@@ -7,6 +7,8 @@
 #include "geometry_cache.h"
 #include "tag_links.h"
 
+enum { k_weather_layer_count = 3 };
+
 /* Each view tracks the positions, fades and drift of three fog layers. */
 struct s_weather_layer_motion
 {

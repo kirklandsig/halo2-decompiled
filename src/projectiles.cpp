@@ -72,6 +72,7 @@
 #include "game_loop.h"
 #include "string_handles.h"
 #include "damage_report.h"
+#include "structure_geometry.h"
 
 #ifndef NUMBEROF
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
@@ -136,11 +137,6 @@ enum e_projectile_model_function
 
 enum
 {
-	_hit_level = 1,
-	_hit_fog_plane = 2,
-	_hit_geometry_instance = 3,
-	_hit_object = 4,
-	_surface_breakable_bit = 3,
 	_vitality_body_depleted_bit = 2,
 	_object_hidden_bit = 0,
 	_object_underwater_bit = 3,
@@ -161,10 +157,8 @@ enum
 	_projectile_default_difficulty = 1,
 	_player_target_guidance_modifier = 19,
 
-	_attachment_contrail = 3,
 	k_aim_marker_capacity = 2,
 	k_detonation_marker_count = 4,
-	k_impact_marker_count = 6,
 	k_material_effect_layers = 3,
 	k_maximum_hits_per_tick = 10,
 	k_flyby_listener_count = 4,
@@ -1397,38 +1391,8 @@ struct s_projectile_attachment_definition
 CHECK_SIZE(s_projectile_attachment_definition, 0x18);
 
 // A cluster can be wholly submerged or split by the plane.
-struct s_projectile_fog_cluster
-{
-	byte unknown00[0x70];
-	byte fog_plane_reference;
-	byte unknown71[0xb0 - 0x71];
-};
-CHECK_SIZE(s_projectile_fog_cluster, 0xb0);
-CHECK_OFFSET(s_projectile_fog_cluster, fog_plane_reference, 0x70);
-
-struct s_projectile_fog_plane
-{
-	byte unknown00[2];
-	short material_type;
-	plane3f plane;
-	byte unknown14[4];
-};
-CHECK_SIZE(s_projectile_fog_plane, 0x18);
-CHECK_OFFSET(s_projectile_fog_plane, material_type, 2);
-CHECK_OFFSET(s_projectile_fog_plane, plane, 4);
-
-struct s_projectile_bsp
-{
-	byte unknown00[0x68];
-	s_projectile_fog_plane *fog_planes;
-	byte unknown6c[0xa0 - 0x6c];
-	s_projectile_fog_cluster *clusters;
-};
-CHECK_OFFSET(s_projectile_bsp, fog_planes, 0x68);
-CHECK_OFFSET(s_projectile_bsp, clusters, 0xa0);
-
 // Byte indexing keeps the two record strides and the width of the packed reference.
-#define PROJECTILE_FOG_REFERENCE(cluster) ((cluster)[offsetof(s_projectile_fog_cluster, fog_plane_reference)])
+#define PROJECTILE_FOG_REFERENCE(cluster) ((cluster)[offsetof(s_level_cluster, fog_reference)])
 
 // Launch along the placement's forward axis, keeping the velocity inherited from the shooter.
 // @retail 0xf8200
@@ -1504,19 +1468,19 @@ bool __stdcall projectile_initialize(long projectile_index, byte const *placemen
 	if (cluster_index != NONE)
 	{
 		byte *bsp = (byte *)g_loaded_level_section;
-		byte *cluster = *(byte **)(bsp + offsetof(s_projectile_bsp, clusters)) +
-			cluster_index * (long)sizeof(s_projectile_fog_cluster);
+		byte *cluster = *(byte **)(bsp + offsetof(s_structure_bsp_tag, clusters)) +
+			cluster_index * (long)sizeof(s_level_cluster);
 
 		if (PROJECTILE_FOG_REFERENCE(cluster) != k_cluster_without_fog)
 		{
-			byte *plane = *(byte **)(bsp + offsetof(s_projectile_bsp, fog_planes)) +
+			byte *plane = *(byte **)(bsp + offsetof(s_structure_bsp_tag, fog_planes)) +
 				(PROJECTILE_FOG_REFERENCE(cluster) & k_fog_reference_index_mask) *
-				(long)sizeof(s_projectile_fog_plane);
+				(long)sizeof(s_bsp_fog_plane);
 			point3f *center = &projectile->bounds_center;
 
-			if (*(short *)(plane + offsetof(s_projectile_fog_plane, material_type)) != NONE &&
+			if (*(short *)(plane + offsetof(s_bsp_fog_plane, material_type)) != NONE &&
 				(!(PROJECTILE_FOG_REFERENCE(cluster) & k_fog_reference_plane_flag) ||
-				0.0f > plane_distance_to_point((plane3f const *)(plane + offsetof(s_projectile_fog_plane, plane)), center)))
+				0.0f > plane_distance_to_point((plane3f const *)(plane + offsetof(s_bsp_fog_plane, plane)), center)))
 			{
 				under_water = true;
 			}
@@ -2416,7 +2380,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 
 	// Remember the first replicated object and node hit by a drifting shot.
 	if (mode >= _simulation_distributed_client && mode <= k_last_network_simulation_mode && collision_count == 1 &&
-		collision->type == _hit_object &&
+		collision->type == _collision_hit_object &&
 		field_bit_test(definition->projectile.flags, _projectile_drifts_bit) &&
 			!field_bit_test(projectile->projectile.flags, _projectile_stuck_target_bit) &&
 		collision->object_index != NONE && PROJECTILE_GET(collision->object_index)->simulation_index != NONE)
@@ -2427,7 +2391,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 	}
 
 	// Clients choose the shield material locally. The host obtains the material from damage.
-	if (collision->type == _hit_object && definition->projectile.damage_effect_index != NONE)
+	if (collision->type == _collision_hit_object && definition->projectile.damage_effect_index != NONE)
 	{
 		if (g_current_game->simulation_mode == _simulation_distributed_client)
 		{
@@ -2509,10 +2473,10 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 		use_alternate = use_alternate && speed >= response->potential.velocity.lower &&
 			speed <= response->potential.velocity.upper;
 	if (response->potential.flags & k_response_exclude_units)
-		use_alternate = use_alternate && !(collision->type == _hit_object &&
+		use_alternate = use_alternate && !(collision->type == _collision_hit_object &&
 			TEST_FIELD_BIT((1 << COLLIDED_OBJECT_TYPE(collision->object_index)) & k_object_unit_mask));
 	if (response->potential.flags & k_response_units_only)
-		use_alternate = use_alternate && collision->type == _hit_object &&
+		use_alternate = use_alternate && collision->type == _collision_hit_object &&
 			TEST_FIELD_BIT((1 << COLLIDED_OBJECT_TYPE(collision->object_index)) & k_object_unit_mask);
 	if (response->potential.chance_fraction < 1.0f)
 		use_alternate = use_alternate &&
@@ -2555,8 +2519,8 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 			definition, effect_slot, material_index, &sounds[0], &sounds[1], &sounds[2]);
 
 	// A breakable surface receives the impact as a separate damage event.
-	if (g_current_game->simulation_mode != _simulation_distributed_client && (collision->type == _hit_level ||
-		collision->type == _hit_geometry_instance) && field_bit_test(collision->hit_surface_flags, _surface_breakable_bit))
+	if (g_current_game->simulation_mode != _simulation_distributed_client && (collision->type == _collision_hit_level ||
+		collision->type == _collision_hit_instance) && field_bit_test(collision->hit_surface_flags, _surface_breakable_bit))
 	{
 		s_damage_event damage;
 
@@ -2585,7 +2549,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 	   the next hit. Other surfaces turn penetration into attachment with a fuse or detonation without one. */
 	if (response_type == _response_pass_through)
 	{
-		if (collision->type == _hit_fog_plane)
+		if (collision->type == _collision_hit_fog_plane)
 		{
 			if (!bit_vector_test(&projectile->object.flags, _object_underwater_bit))
 				bit_vector_set(&projectile->object.flags, _object_underwater_bit, true);
@@ -2596,7 +2560,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 			end_point->y -= collision->plane.normal.j * k_fog_plane_clearance;
 			end_point->z -= collision->plane.normal.k * k_fog_plane_clearance;
 		}
-		else if (collision->type == _hit_object)
+		else if (collision->type == _collision_hit_object)
 		{
 			vector3f_scale(velocity, 1.0f - response->penetration.initial_friction, velocity);
 			projectile->projectile.ignore_object_index = collision->object_index;
@@ -2728,7 +2692,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 							parameters.owner.team = current->object.owner_team;
 						}
 						bit_vector_set(&parameters.flags, _effect_forces_creation_bit, false);
-						if (collision->type == _hit_object)
+						if (collision->type == _collision_hit_object)
 						{
 							bit_vector_set(&parameters.flags, _effect_attached_bit, true);
 							parameters.object_index = collision->object_index;
@@ -2751,7 +2715,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 						parameters.owner.team = current->object.owner_team;
 					}
 					bit_vector_set(&parameters.flags, _effect_forces_creation_bit, true);
-					if (collision->type == _hit_object)
+					if (collision->type == _collision_hit_object)
 					{
 						bit_vector_set(&parameters.flags, _effect_attached_bit, true);
 						parameters.object_index = collision->object_index;
@@ -2799,7 +2763,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 					parameters.owner.team = current->object.owner_team;
 				}
 				bit_vector_set(&parameters.flags, _effect_forces_creation_bit, true);
-				if (collision->type == _hit_object)
+				if (collision->type == _collision_hit_object)
 				{
 					bit_vector_set(&parameters.flags, _effect_attached_bit, true);
 					parameters.object_index = collision->object_index;
@@ -2822,7 +2786,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 		break;
 	case _response_attach:
 		if (!projectile_object_predicted(projectile_index))
-			projectile_attach_at_impact(projectile_index, collision->type == _hit_object ? collision->object_index :
+			projectile_attach_at_impact(projectile_index, collision->type == _collision_hit_object ? collision->object_index :
 				NONE, collision->node_index, end_point,
 				(s_world_location const *)&collision->location);
 		break;

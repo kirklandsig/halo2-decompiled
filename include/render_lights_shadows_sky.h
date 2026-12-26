@@ -28,8 +28,8 @@ struct color3f;
 struct s_lens_flare_record;
 union point3f;
 union vector3f;
-struct s_primitive_header;
-struct s_primitive_definition;
+struct s_geometry_stream;
+struct s_level_lightmap;
 struct transform4x3f;
 struct s_visible_lists_view;
 struct s_light_shape_view;
@@ -50,14 +50,14 @@ bool __fastcall shader_get_scroll_speeds(long tag, long index, real *first, real
 void __fastcall placement_get_instance_colors(
 	s_placement_tint_settings const *settings, byte const *data, color3f *light, color3f *color);
 
-/* Unpacks only the requested parts of a flare. Flag 0x40 supplies white and strength 1 in place of stored
-   values. Without that flag the scale defaults to 1. */
+/* Unpacks only the requested parts of a flare. */
 void __fastcall lens_flare_record_unpack(
 	s_lens_flare_record const *record, long *tag, point3f *position, vector3f *direction, color3f *color,
 	real *alpha, real *amount, real *scale);
 
-/* Two to four views reduce detail and disable shadows, glow, placements and render modes 8 and 2. */
-void __fastcall render_set_split_screen_detail(long mode);
+/* Two to four views reduce detail and disable shadows, glow, placements and the two extra
+   passes around the lights. */
+void __fastcall render_set_split_screen_detail(long view_count);
 
 /* Walks up from the object to the first biped and returns its fade clamped to 0 through 1, or 0 if absent. */
 real __fastcall object_get_biped_transparency(long index);
@@ -82,10 +82,10 @@ real __fastcall sky_get_scale(void);
 /* Places a quad's corner, given as fractions b, inside its rectangle a (x0, x1, y0, y1) and turns the
    distance x into two depths from 0 to 16777215: out[2] in the depth buffer's scale, out[3] as a share
    of the far clip distance. */
-void __fastcall screen_quad_get_vertex_position(real const *a, real const *b, real *out, real x);
+void __fastcall screen_quad_get_vertex_position(real const *rectangle, real const *fractions, real *out, real distance);
 
 /* Translates the pass setting stored in a shader into the number of a render mode. */
-long __fastcall render_mode_from_shader_setting(long format);
+long __fastcall render_mode_from_shader_setting(long setting);
 
 /* Gives the vertex declaration code of an element format. */
 long __fastcall vertex_element_get_device_type(long format);
@@ -102,10 +102,10 @@ vector3f *__fastcall placement_unpack_direction(vector3f *out, dword packed);
 /* Gets the node that a section of a render model is bound to, or -1 without a model. */
 long __fastcall render_model_section_get_node(long element_index, long tag_index);
 
-/* Gets the lightmap vertex color stream for a cluster or instance if buffer flag 2 is set. Sets both size
-   and capacity to the selected count times 4 bytes for type 0x2e or 3 bytes otherwise. */
-s_primitive_header *__fastcall lightmap_get_vertex_color_stream(
-	s_primitive_definition *data, long index, bool first, long element);
+/* Finds the baked vertex colors of an instance of level geometry or, without is_instance, of a section of an
+   object, and points them at the first vertex. Returns null if the resource has none. */
+s_geometry_stream *__fastcall lightmap_get_vertex_color_stream(
+	s_level_lightmap *lightmap, long index, bool is_instance, long section_index);
 
 /* Limits each red, green and blue change to step before packing the color again. */
 void __fastcall packed_color_approach(dword *current, dword const *target, real step);
@@ -119,8 +119,8 @@ bool __fastcall lens_flare_queue_for_view(
 	long tag, bool for_first_person, long kind, long owner_index, long flare_index, point3f const *position, vector3f const *direction,
 	color3f const *color, real alpha, real amount, real scale);
 
-/* Returns object and shadow opacity in first and second, each from 0 to 255. */
-void __fastcall object_get_distance_fades(long object_index, real distance, byte *first, byte *second);
+/* Returns the opacity of an object and of its shadow, each from 0 to 255. */
+void __fastcall object_get_distance_fades(long object_index, real distance, byte *object_opacity, byte *shadow_opacity);
 
 /* Turns, scales and shifts matrices into the current sky's space, which partly follows the camera. */
 bool __stdcall sky_transform_matrices(
@@ -133,7 +133,7 @@ bool __fastcall sky_object_transform_nodes(
 /* Mode 0 gives the corner position and mode 5 gives its plain coordinates. Modes 1 to 4 shift and scale
    texture coordinates and can pull them toward the center. An unavailable coordinate returns false. */
 bool __stdcall screen_quad_get_vertex_attribute(
-	long mode, real const *rectangle, real const *coordinates, real *out, real const *parameters);
+	long attribute, real const *rectangle, real const *coordinates, real *out, real const *parameters);
 
 /* Draws elements only when the flare's combined attenuation is positive, even for flag 0x20. */
 long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const *record);
@@ -180,10 +180,21 @@ void __stdcall overlay_object_render(void *payload);
 /* Draws a batch of see-through objects that do not overlap on screen, over a copy of the scene. */
 void __stdcall transparent_objects_render(void *payload);
 
-/* Runs the view's passes from depth and lighting through weather and filters. */
+/* Which passes a view gets. Other numbers would give a world without lights and shadows, but nothing asks for
+   them. */
+enum e_view_passes
+{
+	_view_passes_world = 1,
+	/* no sky, fog layers and sheets, water, first-person models or screen effects */
+	_view_passes_interface_scene = 2,
+	_view_passes_none = 5,
+};
+
+/* Runs the view's passes from depth and lighting through weather and filters. passes is an e_view_passes, and the
+   layer modes are e_depth_layer_mode. */
 void __stdcall render_view_passes(
-	long frame_mode, bool draw_transparent, bool show_lens_flares, bool draw_bloom, long context_mode, long filter_mode,
-	real transition);
+	long passes, bool draw_transparent, bool show_lens_flares, bool draw_bloom, long queue_layer_mode, long layer_mode,
+	real split_distance);
 
 extern real g_render_detail_scale;
 extern long g_render_object_detail_level_limit;

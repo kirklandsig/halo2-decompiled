@@ -15,6 +15,7 @@
 #include "sound_gain_curves.h"
 #include "object_looping_sound_playback.h"
 #include "sound_playback.h"
+#include "structure_geometry.h"
 
 enum
 {
@@ -25,6 +26,7 @@ enum
 	_cluster_portal_flag_20 = 0x20
 };
 
+/* An s_structure_portal whose two clusters are read by an index: the one behind its plane, then the one in front */
 struct s_portal_path_portal
 {
 	short clusters[2];
@@ -34,18 +36,7 @@ struct s_portal_path_portal
 	dword flags;
 	byte unknown1c[8];
 };
-
-/* A cluster's ambient loop and environment (or NONE), and the lists of portals that lead to others. */
-struct s_portal_path_cluster
-{
-	byte unknown00[0x72];
-	short sound_index;
-	short environment_index;
-	byte unknown76[2];
-	short sound_path_index;
-	short environment_path_index;
-	byte unknown7c[0xb0 - 0x7c];
-};
+CHECK_SIZE(s_portal_path_portal, sizeof(s_structure_portal));
 
 /* An entry holds a portal (k_portal_index_mask) and which of the two clusters of the portal it leads to
    (k_portal_side_bit). */
@@ -76,7 +67,7 @@ struct s_portal_path_bsp
 	byte unknown00[0x60];
 	s_portal_path_portal *portals;
 	byte unknown64[0xa0 - 0x64];
-	s_portal_path_cluster *clusters;
+	s_level_cluster *clusters;
 	byte unknowna4[0xd4 - 0xa4];
 	long sound_count;
 	s_portal_path_sound *sounds;
@@ -209,7 +200,7 @@ void __stdcall sound_portal_find_ambient_paths(s_portal_path_bsp *bsp, long clus
 	long nearest_clusters[k_maximum_background_sounds];
 	memset(valid, 0, sizeof(valid));
 	/* what the cluster of the listener has itself */
-	s_portal_path_cluster *cluster = &bsp->clusters[cluster_index];
+	s_level_cluster *cluster = &bsp->clusters[cluster_index];
 	real nearest_distance = FLT_MAX;
 	if (cluster->sound_index != NONE)
 	{
@@ -226,7 +217,7 @@ void __stdcall sound_portal_find_ambient_paths(s_portal_path_bsp *bsp, long clus
 		short portal_index = (short)(encoded & k_portal_index_mask);
 		s_portal_path_portal *portal = &bsp->portals[portal_index];
 		long other_index = portal->clusters[((dword)encoded >> k_portal_side_bit) & 1];
-		s_portal_path_cluster *other = &bsp->clusters[other_index];
+		s_level_cluster *other = &bsp->clusters[other_index];
 		if (!(portal->flags & _cluster_portal_flag_8) && !(portal->flags & _cluster_portal_flag_20) && other->sound_index != cluster->sound_index)
 		{
 			real travel = sound_cluster_pair_distance((s_structure_bsp_view *)bsp, cluster_index, other_index);
@@ -317,7 +308,7 @@ void __stdcall sound_portal_find_environment_paths(s_portal_path_bsp *bsp, long 
 	long nearest_clusters[k_maximum_background_sounds];
 	memset(valid, 0, sizeof(valid));
 	/* what the cluster of the listener has itself */
-	s_portal_path_cluster *cluster = &bsp->clusters[cluster_index];
+	s_level_cluster *cluster = &bsp->clusters[cluster_index];
 	real nearest_distance = FLT_MAX;
 	if (cluster->environment_index != NONE)
 	{
@@ -334,7 +325,7 @@ void __stdcall sound_portal_find_environment_paths(s_portal_path_bsp *bsp, long 
 		short portal_index = (short)(encoded & k_portal_index_mask);
 		s_portal_path_portal *portal = &bsp->portals[portal_index];
 		long other_index = portal->clusters[((dword)encoded >> k_portal_side_bit) & 1];
-		s_portal_path_cluster *other = &bsp->clusters[other_index];
+		s_level_cluster *other = &bsp->clusters[other_index];
 		if (!(portal->flags & _cluster_portal_flag_8) && !(portal->flags & _cluster_portal_flag_20) && other->environment_index != cluster->environment_index)
 		{
 			real travel = sound_cluster_pair_distance((s_structure_bsp_view *)bsp, cluster_index, other_index);

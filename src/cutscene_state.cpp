@@ -24,29 +24,9 @@ enum { k_map_language_count = k_language_other + 1 };
 /* the part of the screen's height that a full letterbox bar covers */
 #define k_letterbox_maximum_bar_fraction 0.125f
 
-/* Clearing these four words sets both fields of every title slot in s_cutscene_overlay_view to NONE. */
-struct s_unknown_ids
-{
-	long values[k_cutscene_title_slot_count];
-};
-
-/* The cutscene state. letterbox_fade goes from 0, no bars, to 1, full bars. s_cutscene_overlay_view shows the
-   titles and the subtitle in the same bytes. */
-struct s_cutscene_globals
-{
-	real letterbox_fade;
-	bool shows_letterbox;
-	bool is_playing;
-	byte unknown06[2];
-	s_unknown_ids ids;
-	byte unknown18[0xa];
-	bool requires_revert_check;
-	byte unknown23;
-};
-
 s_cutscene_globals *g_cutscene_globals;
 
-PRIVATE __forceinline void ids_clear(s_unknown_ids *ids)
+PRIVATE __forceinline void ids_clear(s_cutscene_title_words *ids)
 {
 	memset(ids, 0xff, sizeof(*ids));
 }

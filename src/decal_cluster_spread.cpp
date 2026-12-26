@@ -9,6 +9,7 @@
 #include "decal_cluster_spread.h"
 #include "structure_cluster_portals.h"
 #include "decal_records.h"
+#include "collision_result.h"
 
 #define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 
@@ -28,66 +29,50 @@ static __forceinline long float_to_int_down(real value)
 	}
 }
 
-/* the place of a decal, from the collision that made it */
-struct s_cluster_query
-{
-	byte unknown00[8];
-	point3f point;
-	byte unknown14[0xc];
-	short cluster_index;
-};
-
-/* the end of a decal's record in g_decals: next is the copy of the same decal in another cluster */
-struct s_cluster_reference
-{
-	byte unknown00[0x3c];
-	long next;
-};
-
 #include "cluster_marks_storage.h"
 
-// The portal search lists up to 512 clusters including the starting cluster. Chains a copy of the decal
-// into each other cluster reached by the sphere, stopping when no more records are available.
+// Chains a copy of the decal into each other cluster that the sphere reaches from its place, as long as there are
+// records.
 // @retail 0x180b60
-void __stdcall decal_spread_to_clusters(s_cluster_query const *query, real radius_squared, long datum_index)
+void __stdcall decal_spread_to_clusters(s_collision_test_result const *placement, real radius_squared, long decal_index)
 {
-	short clusters[0x200];
+	short clusters[k_decal_cluster_limit];
 	real radius = (real)sqrt(radius_squared);
 	short count = 0;
 
-	if (query->cluster_index != NONE)
+	if (placement->end_location.cluster_index != NONE)
 	{
 		if (radius > 0.0f)
 		{
 			g_cluster_marks_storage.current_cluster_stamp++;
 			g_cluster_marks_storage.is_cluster_walk_active = true;
-			count = structure_flood_from_sphere(query->cluster_index, &query->point, radius, 0x200, clusters);
+			count = structure_flood_from_sphere(placement->end_location.cluster_index, &placement->point, radius, k_decal_cluster_limit, clusters);
 			g_cluster_marks_storage.is_cluster_walk_active = false;
 		}
 		else
 		{
 			count = 1;
-			clusters[0] = query->cluster_index;
+			clusters[0] = placement->end_location.cluster_index;
 		}
 	}
 
-	if (count > 0x200)
-		count = 0x200;
+	if (count > k_decal_cluster_limit)
+		count = k_decal_cluster_limit;
 
 	long cluster_count = count;
-	s_cluster_reference *reference = (s_cluster_reference *)g_decals->data + (datum_index & 0xffff);
+	s_decal_datum *last = (s_decal_datum *)g_decals->data + (decal_index & 0xffff);
 	for (long i = 0; i < cluster_count; i++)
 	{
 		long cluster_index = clusters[i];
-		if (cluster_index != query->cluster_index)
+		if (cluster_index != placement->end_location.cluster_index)
 		{
-			long next = decal_copy_to_cluster(cluster_index, datum_index);
+			long next = decal_copy_to_cluster(cluster_index, decal_index);
 			if (next == NONE)
 			{
 				break;
 			}
-			reference->next = next;
-			reference = (s_cluster_reference *)g_decals->data + (next & 0xffff);
+			last->next_in_group_index = next;
+			last = (s_decal_datum *)g_decals->data + (next & 0xffff);
 		}
 	}
 }

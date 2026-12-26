@@ -5,6 +5,16 @@
 #include "object_queries.h"
 #include "layout_checks.h"
 
+/* Bits of object_flags; object_lifecycle.h has more */
+enum
+{
+	_object_is_collidable_bit = 9,  /* it is among the collidable objects of its clusters */
+	_object_is_mirrored_bit = 10,
+	_object_keeps_node_orientations_bit = 29,  /* they are not animated */
+	k_object_keeps_node_orientations = 1 << _object_keeps_node_orientations_bit,
+	_object_has_deferred_nodes_bit = 30,  /* some were left out when it was last animated */
+};
+
 /* the data that every object starts with */
 struct s_object_common_datum
 {
@@ -89,7 +99,7 @@ struct s_object_common_datum
 	long credited_player_index;
 	long owner_object_index;
 	long lighting_cache_index;
-	short lighting_cluster_index;
+	short baked_lighting_index;
 	byte unknownd2[2];
 	long replication_entity_index;
 	byte smoothing_flags;
@@ -200,7 +210,7 @@ CHECK_OFFSET(s_object_common_datum, owner_team, 0xc2);
 CHECK_OFFSET(s_object_common_datum, credited_player_index, 0xc4);
 CHECK_OFFSET(s_object_common_datum, owner_object_index, 0xc8);
 CHECK_OFFSET(s_object_common_datum, lighting_cache_index, 0xcc);
-CHECK_OFFSET(s_object_common_datum, lighting_cluster_index, 0xd0);
+CHECK_OFFSET(s_object_common_datum, baked_lighting_index, 0xd0);
 CHECK_OFFSET(s_object_common_datum, replication_entity_index, 0xd4);
 CHECK_OFFSET(s_object_common_datum, smoothing_flags, 0xd8);
 CHECK_OFFSET(s_object_common_datum, broken_constraint_mask, 0xe0);
@@ -235,7 +245,7 @@ CHECK_OFFSET(s_object_common_datum, change_colors_size, 0x124);
 CHECK_OFFSET(s_object_common_datum, change_colors_offset, 0x126);
 CHECK_OFFSET(s_object_common_datum, animation_state_offset, 0x12a);
 
-/* an element of the object header data (g_object_headers) */
+/* an element of the object header data (g_object_headers); its flags have names in object_lifecycle.h */
 struct s_object_header_datum
 {
 	short identifier;

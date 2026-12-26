@@ -199,7 +199,8 @@ void __stdcall saved_game_delete_and_reindex(long index);
    the windows. */
 void __stdcall window_manager_update(real elapsed);
 
-/* Draws the windows of a controller, or the shared ones for index 4, from channel 5 up to channel 0. */
+/* Draws the windows of a controller, or with k_window_channel_shared_window (screen_widgets.h) the shared ones, from channel 5 up to channel
+   0. */
 void __fastcall window_manager_render(long index, long fallback_index, c_render_window *window);
 
 /* Sets the shell mode from the scenario's type and prepares the windows for a new map. In the main menu it

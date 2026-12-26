@@ -16,7 +16,6 @@ enum
 {
 	_biped_function_stunned = 0x70000c9,
 	_biped_function_flight_speed_fraction = 0xc0005a4,
-	_ragdoll_active = 1,
 	k_raise_spawn_by_radius = 1,
 	_biped_follows_surfaces_bit = 3,
 	_biped_flies_bit = 4

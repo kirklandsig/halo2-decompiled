@@ -18,6 +18,9 @@ struct s_collision_model_lookup
 };
 
 struct s_table;
+/* The node in the key of a bsp (s_collision_model_walk::bsp_key) */
+#define k_bsp_key_node_mask 0xff
+
 /* A negative permutation skips the region and the key packs node, BSP, permutation and region from low byte to high. */
 struct s_collision_model_walk
 {

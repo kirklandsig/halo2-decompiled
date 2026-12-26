@@ -13,6 +13,7 @@
 #include "avoidance_search.h"
 #include "render_light_setup.h"
 #include "vocalization_selection.h"
+#include "actor_path_maneuvers.h"
 
 enum
 {
@@ -22,17 +23,6 @@ enum
 	k_avoidance_side_count = 2,
 	k_maximum_avoidance_path_steps = 4,
 	k_avoidance_no_edge = 0xffff
-};
-
-enum
-{
-	_obstacle_action_jump = 1,
-	_obstacle_action_smash = 2,
-	_obstacle_action_vault = 3,
-	_obstacle_action_leap = 4,
-	_obstacle_action_climb = 5,
-	_obstacle_action_shoot = 6,
-	_obstacle_action_friendly_vehicle = 7
 };
 
 #define k_bits_per_dword_shift 5
@@ -1068,31 +1058,31 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 							*object_index = obstacle->object_index;
 							if (obstacle->flags & k_obstacle_flag_smashable)
 							{
-								*(short *)obstacle_action_out = _obstacle_action_smash;
+								*(short *)obstacle_action_out = _obstacle_smash;
 							}
 							else if (obstacle->flags & k_obstacle_flag_vaultable)
 							{
-								*(short *)obstacle_action_out = _obstacle_action_vault;
+								*(short *)obstacle_action_out = _obstacle_vault;
 							}
 							else if (obstacle->flags & k_obstacle_flag_jumpable)
 							{
-								*(short *)obstacle_action_out = _obstacle_action_jump;
+								*(short *)obstacle_action_out = _obstacle_jump;
 							}
 							else if (obstacle->flags & k_obstacle_flag_leapable)
 							{
-								*(short *)obstacle_action_out = _obstacle_action_leap;
+								*(short *)obstacle_action_out = _obstacle_leap;
 							}
 							else if (obstacle->flags & k_obstacle_flag_climbable)
 							{
-								*(short *)obstacle_action_out = _obstacle_action_climb;
+								*(short *)obstacle_action_out = _obstacle_climb;
 							}
 							else if (obstacle->flags & k_obstacle_flag_destructible)
 							{
-								*(short *)obstacle_action_out = _obstacle_action_shoot;
+								*(short *)obstacle_action_out = _obstacle_shoot;
 							}
 							else if (obstacle->flags & k_obstacle_flag_friendly_vehicle)
 							{
-								*(short *)obstacle_action_out = _obstacle_action_friendly_vehicle;
+								*(short *)obstacle_action_out = _obstacle_friendly_vehicle;
 							}
 							break;
 						}

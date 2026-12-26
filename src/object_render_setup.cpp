@@ -182,7 +182,7 @@ short object_render_batch_setup(byte *output, long object_index, real distance, 
                 else
                     result = 0;
             }
-            object_get_variant_region_values(object_index, output, result);
+            object_get_variant_sort_levels(object_index, (s_object_render_batch *)output, result);
         }
     }
     return result;

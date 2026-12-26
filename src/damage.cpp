@@ -43,6 +43,7 @@
 #include "object_script_values.h"
 #include "bitstream_vectors.h"
 #include "string_handles.h"
+#include "collision_result.h"
 
 #define DAMAGE_OBJECT(index) ((s_damage_object *)OBJECT_DATUM_AT(index))
 
@@ -3694,15 +3695,6 @@ void damage_force_object_death(long object_index)
 	}
 }
 
-struct s_collision_test_result
-{
-	byte unknown00[8];
-	point3f point;
-	byte unknown14[0x24 - 0x14];
-	short surface_type_index;
-	byte unknown26[0x5c - 0x26];
-};
-
 bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
 	long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
 vector3f *vector3f_get_any_perpendicular(vector3f const *vector, vector3f *perpendicular);
@@ -3735,7 +3727,7 @@ bool damage_path_is_blocked(long object_index, point3f const *point, s_damage_ev
 		// Trace to each offset first so a ray cannot start on the far side of cover.
 		for (long i = 0; i < k_blast_ray_count; i++)
 		{
-			collision.surface_type_index = NONE;
+			collision.material_type = NONE;
 			switch (i)
 			{
 			case _blast_ray_side:
@@ -3782,7 +3774,7 @@ bool damage_path_is_blocked(long object_index, point3f const *point, s_damage_ev
 	}
 	else
 	{
-		collision.surface_type_index = NONE;
+		collision.material_type = NONE;
 		return collision_test_points((k_collision_damage_mask | k_collision_any_hit_flag), &event->origin, point,
 			object_get_root(object_index), event->ignored_object_index,
 			&collision);

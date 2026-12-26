@@ -12,52 +12,15 @@
 #include "matrix_products.h"
 #include "polygon_clip_and_projection.h"
 #include "render_model_nodes_and_permutations.h"
+#include "render_model_tag.h"
 
 #define k_real_epsilon 0.0001f
 
-/* Each marker takes 0x24 bytes and is relative to its node. A region_index of NONE means no region. */
-struct s_render_model_marker
-{
-	char region_index;
-	char permutation_index;
-	byte node_index;
-	byte unknown03;
-	point3f translation;
-	quaternionf rotation;
-	real scale;
-};
-
-/* Each named group of markers takes 0xc bytes. */
-struct s_render_model_marker_group
-{
-	long name;
-	long marker_count;
-	s_render_model_marker *markers;
-};
-
-/* Each model node takes 0x60 bytes. */
-struct s_render_model_node_view
-{
-	long name;
-	short parent_node_index;
-	byte unknown06[0x60 - 6];
-};
-
-struct s_physics_model_node_view
-{
-	byte unknown00[0x48];
-	long node_count;
-	s_render_model_node_view *nodes;
-	byte unknown50[0x58 - 0x50];
-	long marker_group_count;
-	s_render_model_marker_group *marker_groups;
-};
-
 struct s_first_person_marker;
 
-PRIVATE inline s_physics_model_node_view *render_model_view_get(long render_model_index)
+PRIVATE inline s_render_model_tag_view *render_model_view_get(long render_model_index)
 {
-	return (s_physics_model_node_view *)g_tag_instances[render_model_index & 0xffff].bytes;
+	return (s_render_model_tag_view *)g_tag_instances[render_model_index & 0xffff].bytes;
 }
 
 /* Gets the index of the render model's marker group with the name, or NONE. */
@@ -68,7 +31,7 @@ long render_model_marker_group_index(long render_model_index, long marker_name)
 
 	if (render_model_index != NONE && marker_name != NONE && marker_name != 0)
 	{
-		s_physics_model_node_view *definition = render_model_view_get(render_model_index);
+		s_render_model_tag_view *definition = render_model_view_get(render_model_index);
 		long i;
 
 		for (i = 0; i < definition->marker_group_count; i++)
@@ -99,12 +62,12 @@ PRIVATE __forceinline bool marker_permutation_visible(byte const *region_permuta
 /* Makes a marker's matrix relative to its node, with a scale of 1. */
 PRIVATE __forceinline void render_model_build_marker_transform(transform4x3f *marker_matrix, point3f const *translation, quaternionf const *rotation)
 {
-    matrix3x3_from_quaternion((matrix3x3 *)&marker_matrix->forward, rotation);
-    marker_matrix->position.x = 0.0f;
-    marker_matrix->position.y = 0.0f;
-    marker_matrix->position.z = 0.0f;
-    marker_matrix->scale = 1.0f;
-    marker_matrix->position = *translation;
+	matrix3x3_from_quaternion((matrix3x3 *)&marker_matrix->forward, rotation);
+	marker_matrix->position.x = 0.0f;
+	marker_matrix->position.y = 0.0f;
+	marker_matrix->position.z = 0.0f;
+	marker_matrix->scale = 1.0f;
+	marker_matrix->position = *translation;
 }
 
 /* The cursor tracks the current marker by index and by byte offset within the group. */
@@ -222,7 +185,7 @@ short render_model_get_named_markers(long render_model_index, long marker_name, 
 void render_model_reach_marker_target(long render_model_index, long node_index, transform4x3f *nodes, transform4x3f const *marker_matrix,
 	transform4x3f const *target_matrix, real weight, long node_count)
 {
-	s_physics_model_node_view *definition = render_model_view_get(render_model_index);
+	s_render_model_tag_view *definition = render_model_view_get(render_model_index);
 	short parent_node_index = definition->nodes[node_index].parent_node_index;
 
 	if (parent_node_index != NONE)
@@ -246,7 +209,7 @@ void render_model_reach_marker_target(long render_model_index, long node_index, 
 			}
 			two_bone_chain_reach_target(&target, &nodes[node_index], &nodes[grandparent_node_index], &nodes[parent_node_index]);
 			matrix4x3_concatenate(&nodes[node_index], &node_inverse, &delta);
-			render_model_build_child_node_matrices((s_render_model_tag_view const *)definition, &delta, node_index, node_count,
+			render_model_build_child_node_matrices(definition, &delta, node_index, node_count,
 				nodes);
 		}
 	}

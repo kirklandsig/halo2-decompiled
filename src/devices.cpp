@@ -51,7 +51,6 @@ enum e_device_channel
 
 enum
 {
-	k_animation_channel_interpolate_flag = 0x40,
 	_marker_control_facing = 0x500008f,
 	_device_string_position = 0x8000080,
 	_device_string_power = 0x5000081,
@@ -81,7 +80,6 @@ enum
 #define k_device_definition_position_wraps_flag 1
 #define k_control_usable_from_both_sides_flag 1
 #define k_device_open_function_threshold 0.9f
-#define k_animation_frames_per_second 30.0f
 #define k_real_epsilon 0.0001f
 #define k_device_motion_epsilon 0.000001f
 
@@ -900,9 +898,9 @@ PRIVATE __forceinline bool device_channel_play(long name, long device_index, sho
 		s_animation_state *state = device_get_animation_state(device);
 		c_animation_channel *channel = &device->channels[channel_index];
 
-		result = state->channel_play_named(channel, name, k_animation_channel_interpolate_flag);
+		result = state->channel_play_named(channel, name, k_channel_interpolates_flag);
 		if (!result)
-			result = state->overlay_play_for_class(channel, k_animation_channel_interpolate_flag, _string_id_current, _string_id_current, name);
+			result = state->overlay_play_for_class(channel, k_channel_interpolates_flag, _string_id_current, _string_id_current, name);
 		object_wake_with_parents(device_index);
 	}
 	return result;

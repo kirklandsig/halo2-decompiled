@@ -45,6 +45,7 @@ void c_animation_channel::reset()
 	animation_index = NONE;
 }
 
+// Copies the animation and the state of another channel.
 // @retail 0x1c6390
 c_animation_channel *c_animation_channel::copy_from(c_animation_channel const *other)
 {
@@ -86,7 +87,7 @@ void c_animation_channel::clear()
 }
 
 // Starts an animation at frame 0 and rate 1. Without a graph or an animation it returns false and leaves the
-// channel as it was. Flag 0x8000 delays the start by two ticks.
+// channel as it was.
 // @retail 0x1c6470
 bool c_animation_channel::set(long graph_tag_index, word flags, c_animation_in_graph animation_id, long set_id,
 	char item_index, char animation_index, char source_kind)
@@ -110,7 +111,7 @@ bool c_animation_channel::set(long graph_tag_index, word flags, c_animation_in_g
 		this->frame_position = 0.0f;
 		this->rate = 1.0f;
 		this->source_kind = source_kind;
-		this->delay_ticks = (flags >> 14) & 2;
+		this->delay_ticks = (flags >> 14) & 2; /* two ticks with k_channel_starts_late_flag */
 		return true;
 	}
 	return false;
@@ -129,6 +130,7 @@ s_graph_tag *c_animation_channel_get_graph(c_animation_channel const *channel)
 	return graph;
 }
 
+// Gets what the codecs need to know of the channel's animation.
 // @retail 0x1c7380
 void c_animation_channel_data_get(c_animation_channel const *channel, s_animation_data *data)
 {
@@ -148,7 +150,7 @@ struct s_animation_motion_data
 	byte frame_info_type;
 	short frame_count;
 
-	void movement_get(vector3f *out, long index, real *w);
+	void movement_get(vector3f *out, long frame, real *turn);
 };
 
 // Decodes one node's position at a frame, cut to a whole one. node_index counts only the nodes that have an
@@ -285,7 +287,7 @@ s_animation *c_animation_channel::animation_channel_get_clip() const
 	return animation;
 }
 
-// Moves to the last frame and marks the animation as ended (status flags 2 and 8).
+// Moves to the last frame and marks the animation as ended.
 // @retail 0x1c6500
 void c_animation_channel::set_frame_last()
 {
@@ -297,27 +299,27 @@ void c_animation_channel::set_frame_last()
 		frame = 0.0f;
 	}
 	frame_position = frame;
-	status_flags |= 0xa;
+	status_flags |= k_channel_is_at_end_mask;
 	delay_ticks = 0;
 }
 
 // Clamps the frame and updates the remaining events without reporting any. For a playing channel that
-// is neither paused nor ended, status flag 2 predicts whether one more step reaches the end.
+// is neither paused nor ended, k_channel_is_ending_flag tells whether one more step reaches the end.
 // @retail 0x1c6560
 void c_animation_channel::set_frame_position(real frame)
 {
 	s_animation *animation = animation_channel_get_clip();
 
 	frame_position = PIN(frame, 0.0f, (real)animation->frame_count - 0.0001f);
-	if ((flags & 1) && !(status_flags & 9))
+	if ((flags & k_channel_plays_flag) && !(status_flags & k_channel_stands_still_mask))
 	{
-		if (g_game_time_globals->seconds_per_tick * rate * 30.0f + frame_position >= (real)animation->frame_count - 0.0001f)
+		if (g_game_time_globals->seconds_per_tick * rate * k_animation_frames_per_second + frame_position >= (real)animation->frame_count - 0.0001f)
 		{
-			status_flags |= 2;
+			status_flags |= k_channel_is_ending_flag;
 		}
 		else
 		{
-			status_flags &= ~2;
+			status_flags &= ~k_channel_is_ending_flag;
 		}
 	}
 	update_events();
@@ -345,9 +347,9 @@ void c_animation_channel::update(s_animation_state *state, animation_event_callb
 	{
 		delay_ticks--;
 	}
-	else if ((flags & 1) && !(status_flags & 9))
+	else if ((flags & k_channel_plays_flag) && !(status_flags & k_channel_stands_still_mask))
 	{
-		c_animation_channel_advance(this, g_game_time_globals->seconds_per_tick * rate * 30.0f + frame_position, state, callback, user);
+		c_animation_channel_advance(this, g_game_time_globals->seconds_per_tick * rate * k_animation_frames_per_second + frame_position, state, callback, user);
 	}
 }
 
@@ -394,12 +396,12 @@ real c_animation_channel::get_duration() const
 
 	if (animation_id.index != NONE)
 	{
-		result = (real)animation_channel_get_clip()->frame_count * (1.0f / 30.0f);
+		result = (real)animation_channel_get_clip()->frame_count * (1.0f / k_animation_frames_per_second);
 	}
 	return result;
 }
 
-// Returns the time in seconds of the animation's first event of type 0, or -1 if there is none.
+// Returns the time in seconds of the animation's first primary event, or -1 if there is none.
 // @retail 0x1c6ee0
 real c_animation_channel::get_event_time() const
 {
@@ -407,11 +409,11 @@ real c_animation_channel::get_event_time() const
 
 	if (animation_id.index != NONE)
 	{
-		long frame = animation_event_frame_get(animation_channel_get_clip(), 0);
+		long frame = animation_event_frame_get(animation_channel_get_clip(), _animation_event_primary);
 
 		if (frame != NONE)
 		{
-			result = (real)frame * (1.0f / 30.0f);
+			result = (real)frame * (1.0f / k_animation_frames_per_second);
 		}
 	}
 	return result;
@@ -447,9 +449,9 @@ bool c_animation_channel::allows_transition_offset() const
 void animation_graph_sample_frame(s_graph_tag *graph, c_animation_in_graph animation_id, long node_count, real frame, real weight,
 	s_graph_inheritance *inheritance, dword const *node_mask, real_quaternion_transform *transforms, bool interpolate);
 
-// Applies the pose within node_mask and any arm mask (0x800 left takes priority over 0x400 right).
-// Flag 0x40 requests interpolation. So does playback at a nonzero rate if rate differs from 1 or the
-// game runs at other than 30 ticks per second. Delayed clips of nonzero type only request variant data.
+// Applies the pose within node_mask and the mask of an arm that the channel is limited to. Playback at a nonzero
+// rate interpolates if the rate differs from 1 or the game runs at other than 30 ticks per second. An overlay whose
+// start is delayed only requests its data.
 // @retail 0x1c6f60
 void c_animation_channel::sample(void const *render_model, real weight, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms, long unused6, long unused7)
@@ -469,18 +471,18 @@ void c_animation_channel::sample(void const *render_model, real weight, dword co
 		return;
 	}
 	channel_flags = flags;
-	interpolate = (channel_flags >> 6) & 1;
-	if ((channel_flags & 1) && rate != 0.0f && (rate != 1.0f || g_game_time_globals->ticks_per_second != 30))
+	interpolate = (channel_flags >> 6) & 1; /* k_channel_interpolates_flag */
+	if ((channel_flags & k_channel_plays_flag) && rate != 0.0f && (rate != 1.0f || g_game_time_globals->ticks_per_second != 30))
 	{
 		interpolate = true;
 	}
 	tags = g_tag_instances;
 	graph_mask = NULL;
-	if (channel_flags & 0x800)
+	if (channel_flags & k_channel_left_arm_only_flag)
 	{
 		graph_mask = ((s_graph_tag *)tags[graph_tag_index & 0xffff].bytes)->left_arm_node_mask;
 	}
-	else if (channel_flags & 0x400)
+	else if (channel_flags & k_channel_right_arm_only_flag)
 	{
 		graph_mask = ((s_graph_tag *)tags[graph_tag_index & 0xffff].bytes)->right_arm_node_mask;
 	}
@@ -523,8 +525,8 @@ inline s_graph_entry *graph_effect_get(s_graph_tag *graph, long index)
 }
 
 // Hands the events from the lower of two frames up to, but not including, the higher one to the callback, and
-// returns the types of the frame events as bits. Channel flags 0x80, 0x100 and 0x200 leave out the frame,
-// sound and effect events. frame_a above frame_b means the animation plays backwards.
+// returns the types of the frame events as bits. flags are those of the channel. frame_a above frame_b means the
+// animation plays backwards.
 // @retail 0x1c7450
 long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword flags, real frame_a, real frame_b,
 	animation_event_callback callback, long user)
@@ -533,7 +535,8 @@ long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword
 	real lower = frame_a > frame_b ? frame_b : frame_a;
 	real upper = frame_a > frame_b ? frame_a : frame_b;
 
-	if (!(flags & 0x80))
+	// The frame events
+	if (!(flags & k_channel_without_frame_events_flag))
 	{
 		long count = animation->event_count;
 		long i;
@@ -550,7 +553,7 @@ long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword
 				{
 					s_animation_frame_event data;
 
-					data.category = 0;
+					data.category = _animation_event_category_frame;
 					data.frame = event->frame;
 					data.tag_index = NONE;
 					data.type = event->type;
@@ -562,7 +565,8 @@ long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword
 			}
 		}
 	}
-	if (!(flags & 0x100))
+	// The sounds
+	if (!(flags & k_channel_without_sounds_flag))
 	{
 		long count = animation->sound_event_count;
 		long i;
@@ -578,25 +582,23 @@ long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword
 
 				if (sound && sound->tag_index != NONE && callback)
 				{
-					/* Flag 2 needs channel flag 0x2000, and flag 4 needs 0x1000. Flag 0x10 is for playing
-					   forwards only, 0x20 for backwards only. The effects have the same flags. */
 					word sound_flags = sound->flags;
 					bool play;
 
-					if ((sound_flags & 2) && !(flags & 0x2000))
+					if ((sound_flags & k_graph_entry_plays_for_offhand_weapon_flag) && !(flags & k_channel_plays_offhand_weapon_entries_flag))
 					{
 						continue;
 					}
-					if ((sound_flags & 4) && !(flags & 0x1000))
+					if ((sound_flags & k_graph_entry_plays_for_primary_weapon_flag) && !(flags & k_channel_plays_primary_weapon_entries_flag))
 					{
 						continue;
 					}
 					play = true;
-					if ((sound_flags & 0x10) && frame_a > frame_b)
+					if ((sound_flags & k_graph_entry_plays_only_forwards_flag) && frame_a > frame_b)
 					{
 						play = false;
 					}
-					if ((sound_flags & 0x20) && frame_b > frame_a)
+					if ((sound_flags & k_graph_entry_plays_only_backwards_flag) && frame_b > frame_a)
 					{
 						continue;
 					}
@@ -604,7 +606,7 @@ long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword
 					{
 						s_animation_frame_event data;
 
-						data.category = 1;
+						data.category = _animation_event_category_sound;
 						data.tag_index = sound->tag_index;
 						data.type = NONE;
 						data.marker_name = event->marker_name;
@@ -616,7 +618,8 @@ long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword
 			}
 		}
 	}
-	if (!(flags & 0x200))
+	// The effects, by the same rules
+	if (!(flags & k_channel_without_effects_flag))
 	{
 		long count = animation->effect_event_count;
 		long i;
@@ -635,20 +638,20 @@ long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword
 					word effect_flags = effect->flags;
 					bool play;
 
-					if ((effect_flags & 2) && !(flags & 0x2000))
+					if ((effect_flags & k_graph_entry_plays_for_offhand_weapon_flag) && !(flags & k_channel_plays_offhand_weapon_entries_flag))
 					{
 						continue;
 					}
-					if ((effect_flags & 4) && !(flags & 0x1000))
+					if ((effect_flags & k_graph_entry_plays_for_primary_weapon_flag) && !(flags & k_channel_plays_primary_weapon_entries_flag))
 					{
 						continue;
 					}
 					play = true;
-					if ((effect_flags & 0x10) && frame_a > frame_b)
+					if ((effect_flags & k_graph_entry_plays_only_forwards_flag) && frame_a > frame_b)
 					{
 						play = false;
 					}
-					if ((effect_flags & 0x20) && frame_b > frame_a)
+					if ((effect_flags & k_graph_entry_plays_only_backwards_flag) && frame_b > frame_a)
 					{
 						continue;
 					}
@@ -656,7 +659,7 @@ long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword
 					{
 						s_animation_frame_event data;
 
-						data.category = 2;
+						data.category = _animation_event_category_effect;
 						data.tag_index = effect->tag_index;
 						data.type = NONE;
 						data.frame = event->frame;
@@ -671,8 +674,8 @@ long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword
 	return events;
 }
 
-// Reports events up to the requested frame. At the end, playback stops (status 8) or resumes at the
-// loop frame (status 4). Flag 0x20 picks a variant only on loops to frame zero.
+// Reports events up to the requested frame. At the end, playback stops or resumes at the loop frame, and a loop
+// to frame zero may pick another variant.
 // The callback can replace the animation, so each dispatch is followed by an id check.
 // @retail 0x1c66a0
 void __stdcall c_animation_channel_advance(c_animation_channel *channel, real frame, s_animation_state *state,
@@ -694,7 +697,7 @@ void __stdcall c_animation_channel_advance(c_animation_channel *channel, real fr
 	{
 		next_frame = 0.0f;
 	}
-	channel->status_flags &= ~0xe;
+	channel->status_flags &= ~(k_channel_is_ending_flag | k_channel_has_looped_flag | k_channel_has_ended_flag);
 	events = animation_events_dispatch(graph, animation, channel->flags, position, next_frame, callback, user);
 	if (animation_id == channel->animation_id)
 	{
@@ -708,13 +711,13 @@ void __stdcall c_animation_channel_advance(c_animation_channel *channel, real fr
 				channel->triggered_events |= events;
 				if (TEST_FIELD_BIT(channel->is_looping))
 				{
-					if ((channel->flags & 0x20) && animation->loop_frame_index == 0)
+					if ((channel->flags & k_channel_picks_variant_on_loop_flag) && animation->loop_frame_index == 0)
 					{
 						c_animation_in_graph current = channel->animation_id;
 						c_animation_in_graph variant;
 						variant = state->variant_get(current);
 						channel->animation_id = variant;
-						if (channel->flags & 8)
+						if (channel->flags & k_channel_resets_rate_flag)
 						{
 							channel->rate = 1.0f;
 						}
@@ -727,12 +730,12 @@ void __stdcall c_animation_channel_advance(c_animation_channel *channel, real fr
 					if (animation_id == channel->animation_id)
 					{
 						channel->triggered_events |= events;
-						channel->status_flags |= 4;
+						channel->status_flags |= k_channel_has_looped_flag;
 					}
 				}
 				else
 				{
-					channel->status_flags |= 8;
+					channel->status_flags |= k_channel_has_ended_flag;
 					next_frame = (real)animation->frame_count - 0.0001f;
 				}
 			}
@@ -753,7 +756,7 @@ bool c_animation_channel::velocity_get(vector3f *position_out, vector3f *velocit
 
 	if (graph_tag_index != NONE && animation_id.index != NONE)
 	{
-		real scale = rate * 30.0f;
+		real scale = rate * k_animation_frames_per_second;
 		vector3f frame_delta;
 
 		c_animation_channel_frame_sample(this, frame_position, &frame_delta, position_out);
@@ -774,7 +777,7 @@ void c_animation_channel::movement_rate_get(vector3f *vector, real *value) const
 		real movement_value;
 		vector3f movement;
 		long frame = real_truncate(frame_position);
-		real scale = rate * 30.0f;
+		real scale = rate * k_animation_frames_per_second;
 
 		c_animation_channel_movement_get(this, &movement, &movement_value, frame);
 		vector->i = movement.i * scale;
@@ -789,13 +792,13 @@ void animation_sample_aiming_screen(s_aiming_screen const *screen, s_graph_tag *
 	real yaw, real pitch, real weight, s_graph_inheritance *inheritance, dword const *node_mask,
 	real_quaternion_transform *transforms);
 
-/* the graph's mask of the left (flag 0x800) or right (0x400) arm, or NULL without either flag */
+/* the graph's mask of the arm that the channel is limited to, or NULL */
 PRIVATE __forceinline dword const *animation_channel_get_node_mask(c_animation_channel const *channel)
 {
 	dword const *graph_mask = NULL;
-	if (channel->flags & 0x800)
+	if (channel->flags & k_channel_left_arm_only_flag)
 		graph_mask = graph_tag_get(channel->graph_tag_index)->left_arm_node_mask;
-	else if (channel->flags & 0x400)
+	else if (channel->flags & k_channel_right_arm_only_flag)
 		graph_mask = graph_tag_get(channel->graph_tag_index)->right_arm_node_mask;
 	return graph_mask;
 }
@@ -842,11 +845,11 @@ void c_animation_channel::sample_ratio(real ratio, real weight, long node_count,
 	dword const *mask;
 	s_graph_inheritance *inheritance;
 
-	if (flags & 0x800)
+	if (flags & k_channel_left_arm_only_flag)
 	{
 		graph_mask = ((s_graph_tag *)tags[graph_tag_index & 0xffff].bytes)->left_arm_node_mask;
 	}
-	else if (flags & 0x400)
+	else if (flags & k_channel_right_arm_only_flag)
 	{
 		graph_mask = ((s_graph_tag *)tags[graph_tag_index & 0xffff].bytes)->right_arm_node_mask;
 	}

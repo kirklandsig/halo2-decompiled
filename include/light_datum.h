@@ -10,18 +10,27 @@
    and clip_distance is its distance from the light. */
 struct s_light_frame
 {
-    point3f position;
-    point3f endpoint;
-    real clip_distance;
-    point3f map_entry_point;
-    vector3f forward;
-    vector3f up;
-    real radius;
+	point3f position;
+	point3f endpoint;
+	real clip_distance;
+	point3f map_entry_point;
+	vector3f forward;
+	vector3f up;
+	real radius;
 };
 
-/* A light. The bits of flags: 0x1 it may be lit, 0x2 it is lit, 0x4 it is a placement of the scenario, 0x8
-   it is in the cluster partition, 0x10 it goes out after a time, 0x20 a bit copied from the placement.
-   owner_index is the object it is an attachment of, parent_index the object that an effect put it on, with a
+/* The flags of a light. Those of its definition are in render_pass_states.h. */
+enum
+{
+	k_light_datum_enabled_flag = 1,
+	k_light_datum_lit_flag = 2,  /* enabled, with a size and a color */
+	k_light_datum_placed_flag = 4,  /* by the scenario */
+	k_light_datum_connected_flag = 8,  /* in the cluster partition */
+	k_light_datum_has_lifetime_flag = 0x10,
+	_light_datum_placement_flag_bit = 5,  /* copied from the placement */
+};
+
+/* A light. owner_index is the object it is an attachment of, parent_index the object that an effect put it on, with a
    place relative to the node in the attach fields. centre and radius are the sphere it reaches, and the fade
    sphere is the one for the distance fades. stamp is that of the last visibility pass that met the light. */
 struct s_light_datum
@@ -53,8 +62,8 @@ struct s_light_datum
 	real camouflage_fade;
 	real scale;
 	real fraction;
-	union { vector3f primary_color_vector; color3f primary_color; };
-	union { vector3f secondary_color_vector; color3f secondary_color; };
+	color3f primary_color;
+	color3f secondary_color;
 	real intensity;
 	real texture_offsets[2];
 	real shadow_opacity;
@@ -65,54 +74,72 @@ struct s_light_datum
 	long unknown10c;
 };
 
-/* The sizes of a light that is not a sphere: its width at the light, its height as a part of the width, its
-   angle, and its near and far distance. */
-struct s_light_cone
+enum e_light_kind
 {
-	real values[5];
+	_light_kind_sphere = 0,
+	_light_kind_parallel = 1,  /* the sides are parallel */
+	_light_kind_widening = 2,  /* from a width of its own at the light */
+	_light_kind_cone = 3,  /* from a point */
 };
 
+/* The sizes of a light that is not a sphere */
+struct s_light_cone
+{
+	real width;  /* at the light */
+	real aspect;  /* the height as a part of the width */
+	real angle;
+	real near_distance;
+	real far_distance;
+};
+
+/* The shape of a light. light_shape_compute_extents fills in the part from ready on: origin is the point from which
+   the sides spread, origin_offset behind the light. */
 struct s_light_shape
 {
-	long kind;
+	long kind;  /* e_light_kind */
 	union
 	{
 		struct { real radius_a, radius_b; } sphere;
 		s_light_cone cone;
 	};
 	bool ready;
-    byte unknown19[3];
-    vector3f left;
-    real origin_offset;
-    point3f origin;
-    union
-    {
-        struct { real unused, radius_a, radius_b, radius; } sphere_render;
-        struct
-        {
-            real unused;
-            vector3f direction;
-            real distance;
-            real slope_x, slope_y, aspect;
-            real width, height;
-            real near_distance, far_distance;
-            real far_width, far_height;
-            point3f endpoint;
-        } cone_render;
-    };
+	byte unknown19[3];
+	vector3f left;
+	real origin_offset;
+	point3f origin;
+	union
+	{
+		struct { real unused, radius_a, radius_b, radius; } sphere_render;
+		struct
+		{
+			real unused;
+			vector3f direction;
+			real distance;
+			real slope_x, slope_y, aspect;
+			real width, height;
+			real near_distance, far_distance;
+			real far_width, far_height;
+			point3f endpoint;
+		} cone_render;
+	};
 };
+
+/* The functions that change the intensity, the color and the texture offsets of a light over time. flags is
+   k_light_animation_is_synchronized_flag or 0. */
+enum { k_light_animation_is_synchronized_flag = 1 };  /* all lights go in step */
 
 struct s_light_animation
 {
-    dword flags;
-    long intensity_count;
-    byte *intensity;
-    long color_count;
-    byte *color;
-    long texture_offset_count;
-    byte *texture_offsets;
+	dword flags;
+	long intensity_count;
+	byte *intensity;
+	long color_count;
+	byte *color;
+	long texture_offset_count;
+	byte *texture_offsets;
 };
 
+/* The definition of a light, a tag */
 struct s_light_settings
 {
 	union { dword flags; long signed_flags; byte flags_low; };
@@ -133,11 +160,11 @@ struct s_light_settings
 	real first_intensity;
 	real second_intensity;
 	byte unknown78[4];
-    long bitmap_index;
-    byte unknown80[0x94 - 0x80];
-    long lens_flare_index;
-    real minimum_radius;
-    byte unknown9c[4];
+	long bitmap_index;
+	byte unknown80[0x94 - 0x80];
+	long lens_flare_index;
+	real minimum_radius;
+	byte unknown9c[4];
 	long beam_index;
 	short game_type_restriction;
 	byte unknowna6[0xb0 - 0xa6];

@@ -17,146 +17,105 @@
 #include "matrix_products.h"
 #include "render_device.h"
 
-struct s_tag_data { long size; byte *address; };
-struct s_particle_property
-{
-	short input_index, range_index;
-	word modifier;
-	short modifier_index;
-	s_tag_data function;
-};
-
 #include "particle_property_inputs.h"
+#include "particle_records.h"
+#include "particle_tag_views.h"
+#include "angles.h"
 
-/* one mesh of the model, as a part of the index list */
-struct s_draw_index_span
-{
-	byte field_0[4];
-	word first, count;
-};
-
-/* A particle model tag. Each span is one mesh, input_mask has a bit for each particle input that the
-   properties use, and orientation is:
-   0: facing the camera, turned about its left axis
-   1: along the direction of travel, turned about its left axis
-   2: along the direction of travel, turned about its up axis
-   3: upright and following the camera's heading, turned about its left axis
-   4: upright and following the camera's heading, turned about its up axis */
-struct s_draw_mesh_definition
-{
-	long field_0;
-	long orientation;
-	byte field_8[0x20-8];
-	s_particle_property scale_x, scale_y, scale_z, angle;
-	byte field_60[0x80-0x60];
-	long span_count;
-	s_draw_index_span *spans;
-	byte field_88[0x94-0x88];
-	word *indices;
-	byte field_98[0xd8-0x98];
-	dword input_mask;
-};
-
-/* constant_index is the vertex input that takes the color, or NONE if the vertex program has none */
-struct s_draw_mesh_context { s_draw_mesh_definition const *definition; long constant_index; };
-
-/* a particle, as far as the random number that picks its mesh */
-struct s_draw_mesh_seed { byte field_0[0x1a]; word mesh_seed; };
-
-typedef char check_draw_mesh_mask[offsetof(s_draw_mesh_definition, input_mask)==0xd8?1:-1];
-
-real particle_evaluate_scalar_property(s_particle_property const *property, real const *values);
+/* The first of the three vertex inputs that take the transform of the particle */
+enum { k_model_transform_input = 12 };
 
 /* The rotation by an angle, given as its sine and cosine, about a unit axis. It gives the same matrix as
    axis_rotation_from_sine_cosine (axis_rotation_matrix.h) but multiplies in another order. */
 PRIVATE __forceinline void draw_rotation_up(vector3f const *axis, real sine, real cosine, matrix3x3 *out)
 {
 	vector3f axis_squared, axis_sine;
-	axis_squared.i=axis->i*axis->i;
-	axis_squared.j=axis->j*axis->j;
-	axis_squared.k=axis->k*axis->k;
-	vector3f_scale(axis,sine,&axis_sine);
-	out->forward.i=(1.0f-axis_squared.i)*cosine+axis_squared.i;
-	real t=1.0f-cosine;
-	real tij=(t*axis->i)*axis->j;
-	out->left.i=tij-axis_sine.k;
-	out->forward.j=tij+axis_sine.k;
-	out->left.j=(1.0f-axis_squared.j)*cosine+axis_squared.j;
-	real tk=t*axis->k;
-	real tki=tk*axis->i;
-	out->up.i=tki+axis_sine.j;
-	out->forward.k=tki-axis_sine.j;
-	out->up.k=(1.0f-axis_squared.k)*cosine+axis_squared.k;
-	real tkj=tk*axis->j;
-	out->up.j=tkj-axis_sine.i;
-	out->left.k=tkj+axis_sine.i;
+	axis_squared.i = axis->i * axis->i;
+	axis_squared.j = axis->j * axis->j;
+	axis_squared.k = axis->k * axis->k;
+	vector3f_scale(axis, sine, &axis_sine);
+	out->forward.i = (1.0f - axis_squared.i) * cosine + axis_squared.i;
+	real t = 1.0f - cosine;
+	real tij = (t * axis->i) * axis->j;
+	out->left.i = tij - axis_sine.k;
+	out->forward.j = tij + axis_sine.k;
+	out->left.j = (1.0f - axis_squared.j) * cosine + axis_squared.j;
+	real tk = t * axis->k;
+	real tki = tk * axis->i;
+	out->up.i = tki + axis_sine.j;
+	out->forward.k = tki - axis_sine.j;
+	out->up.k = (1.0f - axis_squared.k) * cosine + axis_squared.k;
+	real tkj = tk * axis->j;
+	out->up.j = tkj - axis_sine.i;
+	out->left.k = tkj + axis_sine.i;
 }
 
-// particle_location_visit_particles supplies the world velocity as direction. The particle's random
-// seed selects a mesh. The angle in turns and the three axis scales modify the chosen orientation.
-// Vertex inputs 12 to 14 hold the three rows of the transform, including the position.
+// Draws one particle: a mesh that its random seed picks, turned and scaled by the properties of the tag. The direction is
+// the velocity in the world.
 // @retail 0x224fd0
-void __stdcall particle_on_model_draw(s_draw_mesh_seed const *seed, s_particle_input_cache *values,
+void __stdcall particle_on_model_draw(s_particle_datum const *particle, s_particle_input_cache *inputs,
 	point3f const *position, vector3f const *direction, real scale, color4f const *color,
 	s_draw_mesh_context const *context)
 {
-	s_draw_mesh_definition const *definition=context->definition;
-	s_draw_index_span const *span=&definition->spans[seed->mesh_seed%definition->span_count];
-	/* 0xf80f: the inputs that belong to the particle itself; the caller has the others ready */
-	dword mask=definition->input_mask&0xf80f;
-	particle_evaluate_inputs(~values->mask&mask,values->system,values->location,values->particle,values->values);
-	values->mask|=mask;
-	real angle=particle_evaluate_scalar_property(&definition->angle,values->values)*6.2831854820251465f;
-	real sine=(real)sin(angle), cosine=(real)cos(angle);
-	real scale_i=particle_evaluate_scalar_property(&definition->scale_x,values->values)*scale;
-	real scale_j=particle_evaluate_scalar_property(&definition->scale_y,values->values)*scale;
-	real scale_k=particle_evaluate_scalar_property(&definition->scale_z,values->values)*scale;
+	s_particle_model_definition const *definition = context->definition;
+	s_particle_mesh_span const *span = &definition->spans[particle->mesh_seed % definition->span_count];
+	// The inputs of the particle. The caller has the others ready.
+	dword mask = definition->input_mask & k_particle_inputs_of_particle;
+	particle_evaluate_inputs(~inputs->mask & mask, inputs->system, inputs->location, inputs->particle, inputs->values);
+	inputs->mask |= mask;
+	real angle = particle_evaluate_scalar_property(&definition->angle, inputs->values) * k_radians_per_turn;
+	real sine = (real)sin(angle), cosine = (real)cos(angle);
+	real scale_i = particle_evaluate_scalar_property(&definition->scale_x, inputs->values) * scale;
+	real scale_j = particle_evaluate_scalar_property(&definition->scale_y, inputs->values) * scale;
+	real scale_k = particle_evaluate_scalar_property(&definition->scale_z, inputs->values) * scale;
+	// The turn and the scale, and then the axes that they are relative to
 	matrix3x3 rotation, basis;
-	switch(definition->orientation)
+	switch (definition->orientation)
 	{
-	case 0:
-	case 1:
-	case 3:
-		axis_rotation_from_sine_cosine(g_real_math_left3d,sine,cosine,&rotation);
+	case _particle_model_faces_camera:
+	case _particle_model_along_motion_left:
+	case _particle_model_upright_left:
+		axis_rotation_from_sine_cosine(g_real_math_left3d, sine, cosine, &rotation);
 		break;
-	case 2:
-	case 4:
-		draw_rotation_up(g_real_math_up3d,sine,cosine,&rotation);
+	case _particle_model_along_motion_up:
+	case _particle_model_upright_up:
+		draw_rotation_up(g_real_math_up3d, sine, cosine, &rotation);
 		break;
 	default: __assume(0);
 	}
-	vector3f_scale(&rotation.forward,scale_i,&rotation.forward);
-	vector3f_scale(&rotation.left,scale_j,&rotation.left);
-	vector3f_scale(&rotation.up,scale_k,&rotation.up);
-	switch(definition->orientation)
+	vector3f_scale(&rotation.forward, scale_i, &rotation.forward);
+	vector3f_scale(&rotation.left, scale_j, &rotation.left);
+	vector3f_scale(&rotation.up, scale_k, &rotation.up);
+	switch (definition->orientation)
 	{
-	case 0:
-		basis.up=g_frame_storage.camera.up;
-		vector3f_negate_inline(&g_frame_storage.camera.forward,&basis.forward);
-		cross3f(&basis.up,&basis.forward,&basis.left);
+	case _particle_model_faces_camera:
+		basis.up = g_frame_storage.camera.up;
+		vector3f_negate_inline(&g_frame_storage.camera.forward, &basis.forward);
+		cross3f(&basis.up, &basis.forward, &basis.left);
 		break;
-	case 1:
-	case 2:
-		basis.up=*direction;
+	case _particle_model_along_motion_left:
+	case _particle_model_along_motion_up:
+		basis.up = *direction;
 		vector3f_normalize_get_length(&basis.up);
-		vector3f_get_any_perpendicular(&basis.up,&basis.forward);
-		cross3f(&basis.up,&basis.forward,&basis.left);
+		vector3f_get_any_perpendicular(&basis.up, &basis.forward);
+		cross3f(&basis.up, &basis.forward, &basis.left);
 		break;
-	case 3:
-	case 4:
-		basis.up=*g_real_math_up3d;
-		cross3f(&basis.up,&g_frame_storage.camera.forward,&basis.left);
-		cross3f(&basis.left,&basis.up,&basis.forward);
+	case _particle_model_upright_left:
+	case _particle_model_upright_up:
+		basis.up = *g_real_math_up3d;
+		cross3f(&basis.up, &g_frame_storage.camera.forward, &basis.left);
+		cross3f(&basis.left, &basis.up, &basis.forward);
 		break;
 	}
-	matrix3x3_concatenate(&basis,&rotation,&rotation);
-	word *indices=definition->indices;
-	D3DDevice_SetVertexData4f(12,rotation.forward.i,rotation.left.i,rotation.up.i,position->x);
-	D3DDevice_SetVertexData4f(13,rotation.forward.j,rotation.left.j,rotation.up.j,position->y);
-	D3DDevice_SetVertexData4f(14,rotation.forward.k,rotation.left.k,rotation.up.k,position->z);
-	if(context->constant_index!=NONE)
-		D3DDevice::SetVertexData4f(context->constant_index,color->red,color->green,color->blue,color->alpha);
-	word count=span->count, first=span->first;
+	matrix3x3_concatenate(&basis, &rotation, &rotation);
+	// The rows of the transform with the position, the color, and the triangles
+	word *indices = definition->indices;
+	D3DDevice_SetVertexData4f(k_model_transform_input, rotation.forward.i, rotation.left.i, rotation.up.i, position->x);
+	D3DDevice_SetVertexData4f(k_model_transform_input + 1, rotation.forward.j, rotation.left.j, rotation.up.j, position->y);
+	D3DDevice_SetVertexData4f(k_model_transform_input + 2, rotation.forward.k, rotation.left.k, rotation.up.k, position->z);
+	if (context->color_input != NONE)
+		D3DDevice::SetVertexData4f(context->color_input, color->red, color->green, color->blue, color->alpha);
+	word count = span->index_count, first = span->first_index;
 	texture_stages_apply();
-	D3DDevice_DrawIndexedVertices(D3DPT_TRIANGLELIST,count,indices+first);
+	D3DDevice_DrawIndexedVertices(D3DPT_TRIANGLELIST, count, indices + first);
 }

@@ -117,18 +117,6 @@ struct s_global_material_view
 	byte unknown38[0xb4 - 0x38];
 };
 
-/* The tag sets the particle grid spacing in particle_density. A magnitude below 0.0001 gives a
-   spacing of 0.25. Each sample moves randomly by up to 0.75 cells along each grid axis. */
-struct s_breakable_tag_view
-{
-	real maximum_vitality;
-	byte unknown04[0x10 - 4];
-	long sound_tag_index;
-	long particle_effect_count;
-	s_effect_particle_system_definition *particle_effects;
-	real particle_density;
-};
-
 /* The breaking effect of a damage effect tag (at +0xb0): the speed given to the particles along the direction
    of the damage and away from its position. Each speed falls to zero at its radius. */
 struct s_damage_breaking_effect
@@ -196,7 +184,7 @@ void __stdcall breakable_surface_play_effects(long instance_index, long breakabl
 	if (material->breakable_surface_tag_index == NONE)
 		return;
 
-	s_breakable_tag_view *definition = TAG_GET(s_breakable_tag_view, material->breakable_surface_tag_index);
+	s_breakable_surface_tag *definition = TAG_GET(s_breakable_surface_tag, material->breakable_surface_tag_index);
 	short surface_cursor = 0;
 	bounds.x0 = FLT_MAX;
 	bounds.x1 = -FLT_MAX;

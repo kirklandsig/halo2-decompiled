@@ -7,17 +7,17 @@
 
 #include "layout_checks.h"
 
-struct s_scenario_identifier_ab
+struct s_placement_identifier
 {
 	long unique_id;
 	short origin_bsp;
 	char type;
 	char source;
 };
-CHECK_SIZE(s_scenario_identifier_ab, 8);
+CHECK_SIZE(s_placement_identifier, 8);
 
 /* True when the unique id, type and source agree. The origin bsp counts only for source 0. */
-static inline bool placement_identifier_equal(s_scenario_identifier_ab const *identifier, s_scenario_identifier_ab const *other)
+static inline bool placement_identifier_equal(s_placement_identifier const *identifier, s_placement_identifier const *other)
 {
 	bool match = true;
 	match &= identifier->unique_id == other->unique_id;

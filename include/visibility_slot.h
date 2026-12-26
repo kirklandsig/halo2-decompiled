@@ -7,9 +7,24 @@
 
 #include "base_definitions.h"
 
-/* The first five fields identify the test. Kinds 0 to 3 are object, effect, light and sky flares,
-   4 is a second flare test and 5 is water. A linked test multiplies the visible fraction unless
-   linked_slot_index is 0x1ff. A used slot has an owner and a valid slot holds this frame's draw data. */
+/* What a visibility test is for */
+enum e_visibility_slot_kind
+{
+	_visibility_slot_object_flare = 0,
+	_visibility_slot_effect_flare = 1,
+	_visibility_slot_light_flare = 2,
+	_visibility_slot_sky_flare = 3,
+	_visibility_slot_second_flare_test = 4,
+	_visibility_slot_water = 5,
+
+	/* masks for visibility_slots_draw */
+	k_visibility_slots_flares = 0xf,
+	k_visibility_slots_flare_tests = 0x1f,
+	k_visibility_slots_water = 1 << _visibility_slot_water,
+};
+
+/* The first five fields identify the test, kind is an e_visibility_slot_kind. A linked test multiplies the visible fraction unless
+   linked_slot_index is k_no_visibility_slot. A used slot has an owner and a valid slot holds this frame's draw data. */
 struct s_visibility_slot
 {
 	dword for_first_person : 1;
@@ -26,13 +41,20 @@ struct s_visibility_slot
 	byte data[24];
 };
 
+enum
+{
+	k_visibility_slot_count = 511,
+	k_no_visibility_slot = 0x1ff,
+	k_visibility_test_frame_count = 3,
+};
+
 /* count is one past the highest slot allocated so far. Releasing a slot leaves count unchanged.
    Three bitsets take turns marking the slots tested each frame. Results are read two frames later. */
 struct s_visibility_storage
 {
-	s_visibility_slot slots[511];
+	s_visibility_slot slots[k_visibility_slot_count];
 	long count;
-	dword bitsets[3][16];
+	dword bitsets[k_visibility_test_frame_count][16];
 };
 
 

@@ -12,7 +12,7 @@ struct s_object_placement_data
 	long tag_index;
 	union
 	{
-		s_scenario_identifier_ab identifier;
+		s_placement_identifier identifier;
 		struct
 		{
 			long unique_id;

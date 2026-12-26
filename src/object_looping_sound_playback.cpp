@@ -470,12 +470,6 @@ long sound_impulse_tag_time_left(long tag_index)
 	return real_to_long((real)ticks * g_game_time_globals->seconds_per_tick * 30.0f);
 }
 
-struct s_looping_sound_cutscene_view
-{
-	byte unknown00[5];
-	bool enabled;
-};
-
 struct s_looping_sound_tag_flags
 {
 	byte flags;
@@ -513,7 +507,7 @@ void __stdcall looping_sound_start_by_tag(long tag_index, long object_index, rea
 		if (datum_index != NONE)
 		{
 			looping_sound_set_active_instance(tag_index, datum_index);
-			if (detached && g_cutscene_globals && ((s_looping_sound_cutscene_view *)g_cutscene_globals)->enabled)
+			if (detached && g_cutscene_globals && g_cutscene_globals->is_playing)
 			{
 				looping_sound_get(datum_index)->flags |= 0x40;	/* nothing reads this flag */
 			}
@@ -615,7 +609,7 @@ void __stdcall object_looping_sound_update(long datum_index)
 			/* Start it or keep it going, or let it end. */
 			if (active)
 			{
-				bool resume = g_cutscene_globals && ((s_looping_sound_cutscene_view *)g_cutscene_globals)->enabled && sound->type == _object_looping_sound_on_object &&
+				bool resume = g_cutscene_globals && g_cutscene_globals->is_playing && sound->type == _object_looping_sound_on_object &&
 					((1 << ((s_loop_update_object_header *)g_object_headers->data)[sound->source_index & 0xffff].type) & k_object_vehicle_flag);
 				long state;
 				if (resume || ((1 << sound->playback_state) & ((1 << _object_looping_sound_started) | (1 << _object_looping_sound_playing))))

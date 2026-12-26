@@ -15,6 +15,7 @@
 #include "render_light_setup.h"
 #include "biped_lunge_and_ragdoll.h"
 #include "layout_checks.h"
+#include "collision_result.h"
 
 /* The character's vehicle settings give the maximum turn angle in degrees. */
 struct s_actor_flight_avoidance_settings
@@ -26,19 +27,6 @@ struct s_actor_flight_avoidance_settings
 	byte field_34[0x14];
 	real lookahead_distance;
 };
-
-struct s_collision_test_result
-{
-	long field_0;
-	real hit_fraction;
-	byte field_8[0x24 - 8];
-	short hit_material_index;
-	byte field_26[0x4c - 0x26];
-	long field_4c[3];
-	byte field_58[2];
-	short field_5a;
-};
-CHECK_SIZE(s_collision_test_result, 0x5c);
 
 extern real const g_real_math_highest_float;
 
@@ -122,7 +110,7 @@ bool __stdcall actor_flight_avoid_obstacles(long actor_index, long object_index,
 		real ray_lengths[4] = { ray_length, ray_length, ray_length, ray_length };
 		real hit_distances[4];
 		s_collision_test_result collision;
-		collision.hit_material_index = NONE;
+		collision.material_type = NONE;
 		real hit_distance;
 		long ray_index = 0;
 		long remaining = 4;
@@ -133,7 +121,7 @@ bool __stdcall actor_flight_avoid_obstacles(long actor_index, long object_index,
 			vector3f_scale(first_axis, ray_lengths[ray_index], &ray_vector);
 			if (collision_trace_line(k_collision_path_clearance_mask, &ray_origins[ray_index], &ray_vector, object_index, NONE, &collision))
 			{
-				hit_distance = ray_lengths[ray_index] * collision.hit_fraction - settings->clearance_radius;
+				hit_distance = ray_lengths[ray_index] * collision.t - settings->clearance_radius;
 				if (0.1f > hit_distance / lookahead)
 				{
 					hit_distance = lookahead * 0.1f;

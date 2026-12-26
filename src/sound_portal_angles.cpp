@@ -8,21 +8,12 @@
 #include "sound_portal_angles.h"
 #include "structure_cluster_portals.h"
 #include "clamped_arccosine.h"
-
-/* A portal between two clusters: a disk around the opening. */
-struct s_sound_portal
-{
-	short clusters[2];
-	long plane_index;
-	point3f center;
-	real radius;
-	byte unknown18[0xc];
-};
+#include "structure_geometry.h"
 
 struct s_sound_portal_bsp
 {
 	byte unknown00[0x60];
-	s_sound_portal *portals;
+	s_structure_portal *portals;
 };
 
 struct s_sound_listener_rotation
@@ -56,7 +47,7 @@ void sound_portal_compute_angles(s_sound_listener_rotation const *listener, s_so
 	point3f const *const *point_reference = &point;
 	if (portal_index != NONE)
 	{
-		s_sound_portal const *portal = &bsp->portals[portal_index];
+		s_structure_portal const *portal = &bsp->portals[portal_index];
 		vector3f direction;
 		direction.i = (*point_reference)->x - portal->center.x;
 		direction.j = (*point_reference)->y - portal->center.y;

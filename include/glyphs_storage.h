@@ -10,6 +10,13 @@
 
 struct s_bitmap_view;
 
+enum
+{
+    k_glyph_entry_count = 512,
+    k_glyph_entry_mask = k_glyph_entry_count - 1,
+    k_glyph_bitmap_size = 256,  /* pixels a side */
+};
+
 /* the ring entry and the column of the next character; pair is both in one value */
 union s_font_render_cursor
 {
@@ -29,7 +36,7 @@ struct s_glyphs_storage
     short y;
     short line_height;
     s_bitmap_view * bitmap;
-    s_font_render_entry entries[512];
+    s_font_render_entry entries[k_glyph_entry_count];
 };
 
 extern s_glyphs_storage g_glyphs_storage;

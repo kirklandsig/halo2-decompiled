@@ -1,6 +1,5 @@
 // @flags /O2 /arch:SSE /Gr /Ob1
-/* When a structure loads, scenery_find_lightmap_entry looks up the baked lighting for each
-   eligible scenery object by its placement and the checksum of its render model. */
+/* The search for the baked light of a scenery object, made when a part of the level is loaded. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -14,14 +13,8 @@ struct s_scenery_location
 	byte placement_source;
 };
 
-struct s_bsp_locations
-{
-	byte unknown00[0x58];
-	long count;
-	s_bsp_location_entry *entries;
-};
-
-// The search requires the same model checksum and checks the origin BSP only for placement source 0.
+// Finds the baked light of a scenery object by its placement and the checksum of its render model, or returns NONE.
+// The origin bsp counts only for placement source 0.
 // @retail 0x10a8b0
 long lightmap_find_object_entry(s_scenery_location *location, long model_checksum)
 {
@@ -29,13 +22,13 @@ long lightmap_find_object_entry(s_scenery_location *location, long model_checksu
 
 	if (g_level_baked_lighting && g_level_baked_lighting->count > 0)
 	{
-		s_bsp_locations *locations = g_level_baked_lighting->locations;
+		s_level_lightmap *lightmap = g_level_baked_lighting->lighting;
 		long i = 0;
-		long count = locations->count;
+		long count = lightmap->object_count;
 
 		for (; i < count; i++)
 		{
-			s_bsp_location_entry *entry = &locations->entries[i];
+			s_bsp_location_entry *entry = &lightmap->objects[i];
 			byte match = (entry->object_type == location->object_type) & (entry->placement_source == location->placement_source) & (entry->unique_id == location->unique_id);
 
 			// The extra mask matches the original's code.

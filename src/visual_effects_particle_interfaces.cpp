@@ -8,6 +8,7 @@
 #include "effects.h"
 #include "particle_render_passes.h"
 #include "particle_tag_views.h"
+#include "tag_function_data.h"
 #include "record_pool.h"
 
 /* Both particle types expose the same effects, attached systems, shader and lifetime flags. */
@@ -334,7 +335,7 @@ bool c_particle_interface::tinted()
 // @retail 0x224350
 real c_particle_interface::maximum_size()
 {
-	return particle()->size_curve.get_range_maximum();
+	return ((s_function_data *)&particle()->size.function)->get_range_maximum();
 }
 
 void c_particle_interface::initialize(long new_tag_index)

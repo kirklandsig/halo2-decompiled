@@ -23,7 +23,8 @@ struct s_camera
 	vector3f world_right;
 	vector3f world_up;
 	vector3f world_backward;
-	byte unknown5c[0x78 - 0x5c];
+	byte unknown5c[0x68 - 0x5c];
+	box2f rectangle;  /* what the view shows of the plane at distance 1 */
 	real projection_scale_x;
 	byte unknown7c[0x10];
 	real projection_scale_y;
@@ -48,6 +49,7 @@ CHECK_OFFSET(s_projection_storage, camera.position.z, 0x30);
 CHECK_OFFSET(s_projection_storage, camera.world_right, 0x38);
 CHECK_OFFSET(s_projection_storage, camera.world_up, 0x44);
 CHECK_OFFSET(s_projection_storage, camera.world_backward, 0x50);
+CHECK_OFFSET(s_projection_storage, camera.rectangle, 0x68);
 CHECK_OFFSET(s_projection_storage, field_a0, 0xa0);
 CHECK_OFFSET(s_projection_storage, scale, 0xb8);
 CHECK_OFFSET(s_projection_storage, scale.y, 0xbc);

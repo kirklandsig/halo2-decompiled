@@ -54,7 +54,7 @@ long path_collect_placed_objects(s_path_object_counts *counts, long *objects, lo
 	while ((state.object = object_advance_walk(&state.iterator)) != NULL)
 	{
 		long index = NONE;
-		if (scenario_find_placed_object((s_scenario_identifier_ab const *)((byte *)state.object + 0xa4), &index))
+		if (scenario_find_placed_object((s_placement_identifier const *)((byte *)state.object + 0xa4), &index))
 		{
 			short slot = (short)index;
 			if (slot >= maximum_count)
@@ -67,7 +67,7 @@ long path_collect_placed_objects(s_path_object_counts *counts, long *objects, lo
 	while ((state.object = object_advance_walk(&state.iterator)) != NULL)
 	{
 		long index = NONE;
-		if (scenario_find_placed_object((s_scenario_identifier_ab const *)((byte *)state.object + 0xa4), &index))
+		if (scenario_find_placed_object((s_placement_identifier const *)((byte *)state.object + 0xa4), &index))
 		{
 			short slot = (short)(base_counts->first_count + (short)index);
 			if (slot >= maximum_count)
@@ -577,7 +577,7 @@ void path_bind_objects_to_bsp(short bsp_index)
 	object_iterator_new(&state.iterator, k_object_scenery_flag, 0);
 	while ((state.object = (s_path_object_binding *)object_advance_walk(&state.iterator)) != NULL)
 	{
-		s_path_object_placement *placement = (s_path_object_placement *)scenario_find_placed_object((s_scenario_identifier_ab const *)((byte *)state.object + 0xa4), NULL);
+		s_path_object_placement *placement = (s_path_object_placement *)scenario_find_placed_object((s_placement_identifier const *)((byte *)state.object + 0xa4), NULL);
 		dword *flags = &state.object->flags;
 		*flags &= ~0x400000;
 		state.object->scenery_owner_index = NONE;
@@ -606,7 +606,7 @@ void path_bind_objects_to_bsp(short bsp_index)
 	object_iterator_new(&state.iterator, k_object_machine_flag, 0);
 	while ((state.object = (s_path_object_binding *)object_advance_walk(&state.iterator)) != NULL)
 	{
-		s_path_object_placement *placement = (s_path_object_placement *)scenario_find_placed_object((s_scenario_identifier_ab const *)((byte *)state.object + 0xa4), NULL);
+		s_path_object_placement *placement = (s_path_object_placement *)scenario_find_placed_object((s_placement_identifier const *)((byte *)state.object + 0xa4), NULL);
 		dword *flags = &state.object->flags;
 		*flags &= ~0x400000;
 		state.object->machine_owner_index = NONE;

@@ -11,6 +11,13 @@
 
 struct s_record_pool;
 
+enum
+{
+	k_contrail_limit = 256,
+	k_contrail_point_limit = 1024,
+	k_contrail_ribbon_limit = 4,  /* one for each marker with the attachment's name */
+};
+
 /* An element of g_contrails. scale is the value of the object's function named scale_function_name, which also
    switches the contrail on. point_indices has the newest point of each ribbon, u and v the scrolling of the
    texture, and attachment_update_time the seconds already passed to contrail_update this frame. */
@@ -39,18 +46,24 @@ struct s_contrail_datum
 	real point_delay;
 	real frame_time;
 	real attachment_update_time;
-	short point_count[4];
-	long point_indices[4];
+	short point_count[k_contrail_ribbon_limit];
+	long point_indices[k_contrail_ribbon_limit];
 };
 
-/* An element of g_contrail_points. Bits of flags: 1 the point is new and has not moved yet, 2 it is changing
-   from state_index to the next state, 4 its last state is over. state_time advances by state_rate per second.
+enum
+{
+	k_contrail_point_is_new_flag = 1,  /* and has not moved yet */
+	k_contrail_point_changes_state_flag = 2,  /* from state_index to the next one */
+	k_contrail_point_is_over_flag = 4,  /* so is its last state */
+};
+
+/* An element of g_contrail_points. state_time advances by state_rate per second.
    A state or transition ends when state_time exceeds 1 or state_rate is zero.
    next_index is the point added before this one. */
 struct s_contrail_point_datum
 {
 	short salt;
-	byte flags;
+	byte flags;  /* k_contrail_point_ */
 	char state_index;
 	real state_time;
 	real state_rate;
@@ -62,6 +75,7 @@ struct s_contrail_point_datum
 	long next_index;
 };
 
+/* An attachment of an object, as far as a contrail needs it */
 struct s_contrail_object_marker
 {
 	byte unknown00[8];
@@ -72,6 +86,23 @@ struct s_contrail_object_marker
 	byte unknown14[4];
 };
 
+enum
+{
+	k_contrail_has_bright_core_flag = 2,  /* in combiner_flags: white where the bitmap is bright */
+
+	/* in sampler_flags */
+	k_contrail_unsmoothed_flag = 1,
+	k_contrail_clamps_u_flag = 2,
+	k_contrail_clamps_v_flag = 4,
+};
+
+/* Which parts of a ribbon fade out by the angle they are seen at */
+enum
+{
+	_contrail_fades_edge_on = 1,
+	_contrail_fades_face_on = 2,
+};
+
 struct s_contrail_shader
 {
 	byte unknown00[0x24];
@@ -80,35 +111,66 @@ struct s_contrail_shader
 	byte combiner_flags;
 	byte unknown29;
 	short blend_mode;
-	short angle_fade_mode;
+	short angle_fade_mode;  /* or 0 */
 	byte sampler_flags;
 	byte unknown2f;
 };
 
-/* The contrail tag. scale_flags tells which values the contrail's scale multiplies: 1 the rate of points, 2
-   the lowest velocity, 4 the range of velocities, 8 the cone, 0x10 the inherited velocity, 0x20 the frame
-   rate, 0x40 the texture step and 0x80 the texture width. In scroll_scale_flags 1 is the scrolling along u and 2 along v. */
+enum
+{
+	k_contrail_newest_point_is_visible_flag = 1,  /* otherwise the ribbon fades out toward it */
+	k_contrail_oldest_point_is_visible_flag = 2,
+	k_contrail_bends_angle_fade_flag = 0x40,  /* along a curve */
+	k_contrail_without_object_tint_flag = 0x80,
+};
+
+/* The values that the scale of the contrail multiplies */
+enum
+{
+	_contrail_scales_velocity_bit = 1,  /* the lowest velocity, and the next bit for the range */
+
+	k_contrail_scales_point_rate_flag = 1,
+	k_contrail_scales_cone_flag = 8,
+	k_contrail_scales_inherited_velocity_flag = 0x10,
+	k_contrail_scales_frame_rate_flag = 0x20,
+	k_contrail_scales_u_step_flag = 0x40,
+	k_contrail_scales_v_width_flag = 0x80,
+
+	/* in scroll_scale_flags */
+	k_contrail_scales_u_scroll_flag = 1,
+	k_contrail_scales_v_scroll_flag = 2,
+};
+
+/* How a ribbon lies in space */
+enum e_contrail_mode
+{
+	_contrail_upright = 0,
+	_contrail_flat = 1,
+	_contrail_flat_second = 2,  /* the same */
+	_contrail_faces_camera = 4,
+};
+
+/* The contrail tag. The widths and steps of u and v are in texture coordinates. */
 struct s_contrail_definition
 {
-	/* Bits 1 and 2 preserve the newest and oldest points' alpha at the ends and 0x80 skips object tinting. */
 	word render_flags;
 	union
 	{
-		word flags;
+		word flags;  /* k_contrail_scales_ */
 		struct
 		{
 			byte scale_flags;
 			byte scroll_scale_flags;
 		};
 	};
-	real point_rate;
+	real point_rate;  /* per second */
 	real velocity_lower;
 	real velocity_upper;
 	real cone_angle;
 	real inherited_velocity;
-	short mode;
+	short mode;  /* e_contrail_mode */
 	byte unknown1a[2];
-	real u_step, v_width;
+	real u_step, v_width;  /* from point to point, and across the ribbon */
 	real u_scroll_rate;
 	real v_scroll_rate;
 	real frame_rate;
@@ -122,9 +184,18 @@ struct s_contrail_definition
 	struct s_contrail_point_state *states;
 };
 
+/* What the scale of the point changes in a state. For the two durations the next bit is for the width of the range. */
+enum
+{
+	_contrail_state_scales_duration_bit = 0,
+	_contrail_state_scales_transition_bit = 2,
+
+	k_contrail_state_scales_width_flag = 0x10,
+	k_contrail_state_scales_color_flag = 0x20,  /* from lower to upper */
+};
+
 /* A state of the points: how long it lasts and how long the change to the next one takes, in seconds, each
-   at random from a range. In flags 1 and 2 let the point's scale change the start and the width of the
-   duration's range, 4 and 8 those of the transition's, 0x10 the width and 0x20 the color blend. */
+   at random from a range. */
 struct s_contrail_point_state
 {
 	real duration_lower;
@@ -160,7 +231,7 @@ CHECK_SIZE(s_contrail_point_datum, 0x38);
 CHECK_SIZE(s_contrail_point_state, 0x40);
 CHECK_OFFSET(s_contrail_definition, states, 0xec);
 
-/* Allocates the pools: 256 contrails and 1024 points. */
+/* Allocates the pools of the contrails and of their points. */
 void contrails_pools_allocate(void);
 
 /* Forgets the pools; their memory belongs to the game state. */

@@ -3510,7 +3510,7 @@ PRIVATE inline void quaternion_transform_vector(quaternionf const *q, vector3f c
 }
 
 /* Whether a point lies in the zone of its location's cluster. This is the test of location_point_is_submerged
-   without the zone index: zone bit 0x80 means that only the points below the zone's plane are in it. The two
+   without the material: with k_fog_reference_plane_flag only the points below the plane are in the fog. The two
    places that set the result match the original's code. */
 PRIVATE __forceinline bool location_point_in_cluster_zone(s_location const *location, point3f const *point)
 {
@@ -3518,16 +3518,16 @@ PRIVATE __forceinline bool location_point_in_cluster_zone(s_location const *loca
 
 	if (location->cluster_index != NONE)
 	{
-		s_location_zone_cluster *cluster = &((s_location_zone_bsp *)g_loaded_level_section)->clusters[location->cluster_index];
+		s_level_cluster *cluster = &((s_location_zone_bsp *)g_loaded_level_section)->clusters[location->cluster_index];
 
-		if (cluster->zone != NONE)
+		if (cluster->fog_reference != NONE)
 		{
-			s_location_zone *entry = &((s_location_zone_bsp *)g_loaded_level_section)->zones[cluster->zone & 0x7f];
+			s_bsp_fog_plane *entry = &((s_location_zone_bsp *)g_loaded_level_section)->fog_planes[cluster->fog_reference & k_fog_reference_index_mask];
 			plane3f const *plane = &entry->plane;
 
-			if (entry->index != NONE)
+			if (entry->material_type != NONE)
 			{
-				if (cluster->zone & 0x80)
+				if (cluster->fog_reference & k_fog_reference_plane_flag)
 				{
 					if (0.0f > plane->k * point->z + plane->j * point->y + plane->i * point->x - plane->d)
 						result = true;

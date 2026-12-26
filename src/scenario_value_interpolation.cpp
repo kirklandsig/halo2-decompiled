@@ -9,28 +9,9 @@
 #include "visibility_query.h"
 #include "game_time_and_random.h"
 #include "tag_function.h"
+#include "tag_function_data.h"
 
-enum
-{
-	k_function_color_count = 4,
-	_function_periodic = 3
-};
-
-#define k_function_output_kind_mask 0xf0
 #define k_interpolator_toggle_seconds 2.0f
-
-/* The high four flag bits identify the output kind. The bounds share storage with the color values. */
-struct s_function_header
-{
-	byte type;
-	byte flags;
-	byte function_type[2];
-	union
-	{
-		real_bounds bounds;
-		dword colors[k_function_color_count];
-	};
-};
 
 /* Add accumulated input before evaluating the tag function. Apply any scale to the fraction before
    mapping it to scalar bounds. A scale interpolator with its own scale yields zero. */

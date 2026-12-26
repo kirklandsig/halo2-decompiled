@@ -11,19 +11,75 @@
 struct real_quaternion_transform;
 struct s_animation_state;
 
+enum e_animation_event_category
+{
+	_animation_event_category_frame = 0,
+	_animation_event_category_sound = 1,
+	_animation_event_category_effect = 2,
+};
+
 /* an event an animation passes, as animation_events_dispatch hands it to its callback (0x14 bytes) */
 struct s_animation_frame_event
 {
-	short category; /* 0 a frame event, 1 a sound, 2 an effect */
+	short category; /* e_animation_event_category */
 	short frame;
 	long tag_index; /* the sound or effect to start, NONE for a frame event */
 	long type; /* the kind of a frame event, NONE for a sound or an effect */
 	long flags; /* the flags of the graph's entry for the sound or effect, 0 for a frame event */
-	long marker_name; /* where on the object; 0x600008a stands for no marker */
+	long marker_name; /* where on the object; _marker_unspecified stands for no marker */
 };
 
 /* user is the value given to the channel's update; the objects' callbacks get the object's index in it */
 typedef void (__stdcall *animation_event_callback)(long user, real frame, s_animation_frame_event const *event);
+
+/* How a channel plays: c_animation_channel.flags. The flags from k_channel_starts_at_zero_flag to
+   k_channel_picks_variant_flag count when an animation is started (s_animation_state::channel_start). */
+enum
+{
+	k_channel_plays_flag = 1,
+	k_channel_loops_flag = 2,
+	k_channel_starts_at_zero_flag = 4,
+	k_channel_resets_rate_flag = 8,  /* to 1, also when a loop picks another variant */
+	k_channel_picks_variant_flag = 0x10,
+	k_channel_picks_variant_on_loop_flag = 0x20,  /* if the loop goes back to frame 0 */
+	k_channel_interpolates_flag = 0x40,
+	k_channel_without_frame_events_flag = 0x80,
+	k_channel_without_sounds_flag = 0x100,
+	k_channel_without_effects_flag = 0x200,
+	k_channel_right_arm_only_flag = 0x400,
+	k_channel_left_arm_only_flag = 0x800,  /* takes precedence over the right arm */
+	/* The entries of the graph for one of the two weapons (k_graph_entry_plays_for_*_weapon_flag) */
+	k_channel_plays_primary_weapon_entries_flag = 0x1000,
+	k_channel_plays_offhand_weapon_entries_flag = 0x2000,
+	k_channel_starts_late_flag = 0x8000,  /* after two ticks */
+
+	k_channel_without_events_mask = k_channel_without_frame_events_flag | k_channel_without_sounds_flag | k_channel_without_effects_flag,
+	/* how the animations of the base channel usually start */
+	k_channel_usual_flags = k_channel_plays_flag | k_channel_loops_flag | k_channel_starts_at_zero_flag |
+		k_channel_resets_rate_flag | k_channel_picks_variant_flag | k_channel_picks_variant_on_loop_flag,
+};
+
+/* The state of a channel: c_animation_channel.status_flags */
+enum
+{
+	k_channel_is_paused_flag = 1,
+	k_channel_is_ending_flag = 2,  /* the next tick reaches the end */
+	k_channel_has_looped_flag = 4,  /* on the last advance */
+	k_channel_has_ended_flag = 8,
+	k_channel_stands_still_mask = k_channel_is_paused_flag | k_channel_has_ended_flag,
+	k_channel_is_at_end_mask = k_channel_is_ending_flag | k_channel_has_ended_flag,
+};
+
+/* Where the animation of a channel was found: c_animation_channel.source_kind, or NONE */
+enum e_channel_source_kind
+{
+	_channel_source_animation = 0,  /* of a set, or a named one */
+	_channel_source_overlay = 1,
+	_channel_source_indexed = 2,  /* found by item and place in the set */
+	_channel_source_transition = 3,
+	_channel_source_suspension = 4,
+	_channel_source_function = 5,
+};
 
 class c_animation_channel
 {
@@ -62,20 +118,9 @@ public:
 	long set_id;
 	char item_index;
 	char animation_index;
-	/* 0 an animation of a set or a named one, 1 an overlay, 2 one found by item and place in the set,
-	   3 a transition, 4 a suspension animation, 5 a function animation, or NONE */
-	short source_kind;
+	short source_kind; /* e_channel_source_kind or NONE */
 	byte delay_ticks; /* the ticks left before the animation starts */
-	/* Mask 1 pauses playback. Mask 2 signals the end on the next tick or a call to set_frame_last.
-	   Mask 4 records a loop on the last advance and mask 8 marks the end. */
 	byte status_flags;
-	/* Flag 1 enables playback and 2 enables looping. At startup, 4 calls set_frame_position(0)
-	   and 8 sets the rate to 1. Flag 0x10 picks a variant at startup and 0x20 picks one on each
-	   loop to frame 0, resetting the rate to 1 if flag 8 is set. Flag 0x40 requests interpolation.
-	   Flags 0x80, 0x100 and 0x200 suppress frame, sound and effect events
-	   respectively. The left arm mask (0x800) takes precedence over the right arm mask (0x400).
-	   Sound and effect entries with flag 4 require 0x1000 and those with flag 2 require 0x2000.
-	   Flag 0x8000 delays the start by two ticks. */
 	union
 	{
 		word flags;

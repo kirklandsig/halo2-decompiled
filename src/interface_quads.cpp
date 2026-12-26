@@ -9,6 +9,7 @@
 #include <string.h>
 #include "interface_quads.h"
 #include "render_device.h"
+#include "render_targets.h"
 
 long g_render_split_screen_layout;
 extern long g_render_player_view_count;
@@ -23,8 +24,6 @@ struct s_short_rectangle_edges
 
 enum
 {
-	k_screen_width = 640,
-	k_screen_height = 480,
 	k_screen_middle_x = k_screen_width / 2,
 	k_screen_middle_y = k_screen_height / 2,
 	k_divider_half_width = 1

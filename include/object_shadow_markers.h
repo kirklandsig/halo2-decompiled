@@ -8,6 +8,8 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
+enum { k_object_shadow_marker_limit = 16 };
+
 struct s_object_shadow_marker
 {
 	long object_index;
@@ -17,7 +19,7 @@ struct s_object_shadow_marker
 
 struct s_object_shadow_marker_storage
 {
-    s_object_shadow_marker entries[16];
+    s_object_shadow_marker entries[k_object_shadow_marker_limit];
 };
 
 extern s_object_shadow_marker_storage g_object_shadow_markers;

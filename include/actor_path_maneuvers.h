@@ -24,12 +24,16 @@ enum
 	_vertical_exit = 2
 };
 
+/* What an actor does about an obstacle in its way (avoidance_search.cpp chooses) */
 enum
 {
 	_obstacle_jump = 1,
+	_obstacle_smash = 2,
 	_obstacle_vault = 3,
 	_obstacle_leap = 4,
-	_obstacle_climb = 5
+	_obstacle_climb = 5,
+	_obstacle_shoot = 6,
+	_obstacle_friendly_vehicle = 7
 };
 
 #define k_default_jump_speed 1.5f

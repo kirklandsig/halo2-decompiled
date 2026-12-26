@@ -41,6 +41,8 @@
 #include "camera_observer_motion.h"
 #include "character_physics_walking.h"
 #include "render_device.h"
+#include "render_targets.h"
+#include "bitmap_layout.h"
 
 __declspec(noinline) long bitmap_compute_total_size(short width, short height, short depth, short format, short alignment, long mipmap_count);
 
@@ -60,12 +62,8 @@ enum
 	k_movie_frame_memory_alignment = 0x80
 };
 
-/* The words of a texture header that are the same for each movie frame. The format word also has the device's format
-   in its second byte. */
 enum
 {
-	k_movie_frame_texture_common = 0x40001, /* a texture, with one reference */
-	k_movie_frame_texture_format = 0x10029, /* two dimensions and one level */
 	k_texture_address_mask = 0x0fffffff
 };
 
@@ -85,9 +83,9 @@ D3DTexture *bink_create_frame_texture(long width, long height, short format,
 		header->Lock = 0;
 		/* the length of a row in units of 64 bytes, the height and the width, each less one */
 		header->Size = (((((dword)width * 4) >> 6) - 1) << 24) | ((height - 1) << 12) | (width - 1);
-		header->Format = (texture_format << 8) | (dword)k_movie_frame_texture_format;
+		header->Format = (texture_format << 8) | (dword)k_texture_format_linear_base;
 		header->Data = (dword)buffer & (dword)k_texture_address_mask;
-		header->Common = k_movie_frame_texture_common;
+		header->Common = k_texture_header_common;
 	}
 	else
 	{
@@ -888,9 +886,6 @@ byte g_effect_sprite_immediate_format_enabled = 1;
 /* The first entry of a range in the tables of a shader, in the low nine bits of its word */
 #define SHADER_RANGE_FIRST(range) ((range) & 0x1ff)
 
-/* The programs for sprites start at this entry of a vertex shader. */
-enum { k_sprite_vertex_shader_variant = 7 };
-
 /* The scale on the screen at which a material has all of its detail */
 #define k_shader_scale_for_full_detail 10000.0f
 
@@ -935,7 +930,7 @@ bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, lon
 	texture_stages_apply();
 
 	/* the vertex shader, if it has a program for the variant */
-	long entry = variant + k_sprite_vertex_shader_variant;
+	long entry = variant + _vertex_shader_variant_quad;
 	long vertex_shader_tag = shader->program;
 	result = vertex_shader_tag != NONE &&
 		(dword)entry < ((s_shader_tag *)g_tag_instances[vertex_shader_tag & 0xffff].bytes)->entry_count &&

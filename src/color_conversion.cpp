@@ -6,6 +6,7 @@
 #include "real_math_types.h"
 #include "globals.h"
 #include "color_conversion.h"
+#include "fog_records.h"
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
@@ -26,18 +27,6 @@ enum
 	_hue_sector_cyan_to_blue,
 	_hue_sector_blue_to_magenta,
 	_hue_sector_magenta_to_red
-};
-
-/* The weighted sum of fog sheet settings: two colors, minimum and maximum amounts, start and end distances,
-   and the sum of the weights, by which the total is divided at the end. remainder is the product of one minus
-   each weight. */
-struct s_weighted_accumulator
-{
-	real a[3];
-	real b[3];
-	real c[4];
-	real weight;
-	real remainder;
 };
 
 // Adds fog sheet settings (two colors, minimum and maximum amounts, start and end distances) to the weighted

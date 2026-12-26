@@ -6163,7 +6163,7 @@ void c_ui_model_view::render(long screen_rect_address)
 		vector3f forward = { 0.0f, 0.0f, 1.0f };
 		vector3f_normalize_get_length(&up);
 		vector3f_normalize_get_length(&forward);
-		g_material_records_storage.positions.state = (s_visible_geometry_pass *)model_visibility_lists;
+		g_material_records_storage.positions.state = (s_bit_vector_pool *)model_visibility_lists;
 		// draws the scene with only these lights and objects in it
 		visibility_object_lists_add(light_indices, light_count, model_visibility_lists, object_indices, object_count, false);
 		visible_geometry_collect(true);

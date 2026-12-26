@@ -1210,13 +1210,6 @@ struct s_game_time_options_view
 	bool is_running;
 };
 
-/* the start of g_cutscene_globals; unlimited is set while a cutscene plays */
-struct s_game_tick_limit_view
-{
-	byte unknown00[5];
-	bool unlimited;
-};
-
 #include "slot_handler.h"
 
 /* the number of ticks the network allows now; synchronous tells that they wait in a queue, sent by another
@@ -1260,7 +1253,7 @@ void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 			long maximum_ticks;
 			real ticks_elapsed;
 
-			if (g_cutscene_globals && ((s_game_tick_limit_view *)g_cutscene_globals)->unlimited)
+			if (g_cutscene_globals && g_cutscene_globals->is_playing)
 			{
 				unlimited = true;
 			}

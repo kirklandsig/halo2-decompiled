@@ -34,9 +34,7 @@ enum
 	k_scenery_scenario_placements_offset = 0x50,
 	k_scenery_scenario_palette_offset = 0x58,
 	k_scenery_scenario_placement_size = 0x5c,
-	k_scenery_animation_channel_count = 3,
 	k_physics_node_matrices_size = 0x54,
-	_scenery_lightmap_policy_excluded = 2,
 	_scenery_placement_pathfinding_inherit = 0,
 	_scenery_pathfinding_bsp_owner = 1,
 	_scenery_pathfinding_default = 3,
@@ -44,20 +42,7 @@ enum
 	k_object_skip_pathfinding_obstacle_bit = 23
 };
 
-#define k_animation_frames_per_second 30.0f
 #define k_scenery_animation_frame_margin 2
-#define k_scenery_default_animation_playing_flag 1
-#define k_scenery_unregistered_flag 2
-
-struct s_scenery_definition
-{
-	byte unknown000[0x38];
-	long model_index;
-	byte unknown03c[0xbc - 0x3c];
-	short pathfinding_policy;
-	byte unknown0be[2];
-	short lightmap_policy;
-};
 
 struct s_model_definition_view
 {
@@ -135,7 +120,7 @@ struct s_animation_view
 
 struct s_scenery_animation_state
 {
-	c_animation_channel channels[k_scenery_animation_channel_count];
+	c_animation_channel channels[k_animation_state_channel_count];
 	byte unknown60[8];
 	long graph_tag_index;
 };
@@ -153,7 +138,7 @@ void scenery_find_lightmap_entry(long scenery_index)
 	s_scenery_definition *definition = TAG_DATA(s_scenery_definition, scenery->definition_index);
 	long result = NONE;
 
-	if (definition->model_index != NONE && scenery_get_lightmap_policy(scenery_index) != _scenery_lightmap_policy_excluded)
+	if (definition->model_index != NONE && scenery_get_lightmap_policy(scenery_index) != _scenery_lightmap_policy_without_entry)
 	{
 		long render_model_index = TAG_DATA(s_model_definition_view, definition->model_index)->render_model_index;
 		if (render_model_index != NONE)

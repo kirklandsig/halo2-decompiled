@@ -84,6 +84,7 @@
 #include "damage.h"
 #include "damage_report.h"
 #include "simulation_event_shots.h"
+#include "animation_playback_sampling.h"
 
 // object_regions.h declares a different view of the object header.
 void __stdcall object_set_region_state_flag(long object_index, long region_index, long bit_index, long bit_mask);
@@ -117,7 +118,6 @@ enum
 #define k_weapon_lock_seconds 0.5f
 #define k_weapon_byte_scale 255.0f
 #define k_weapon_placement_lift 0.05f
-#define k_weapon_animation_frames_per_second 30.0f
 #define k_barrel_accumulator_period 7.0f
 #define k_deflection_full_turn 6.2831854820251465f
 #define k_hit_battery_cost 0.1f
@@ -127,16 +127,11 @@ enum
 {
 	_weapon_default_marker_0 = 0xf0000db,
 	_weapon_default_marker_1 = 0x110000dc,
-	_weapon_animation_sound = 1,
 	k_weapon_animation_flags = 0x82,
 	k_weapon_idle_animation_flags = 0x96,
-	k_weapon_channel_flags = 0x3f,
 	k_weapon_playback_flags = 0x4201,
 	k_weapon_chamber_event = 1,
-	k_weapon_animation_finished = 2,
 	_weapon_animation_ended_bit = 3,
-	k_weapon_channel_active = 1,
-	k_weapon_channel_stopped = 1 | (1 << _weapon_animation_ended_bit)
 };
 
 enum
@@ -1330,7 +1325,7 @@ void weapon_barrel_begin_late_recovery(long weapon_index, short barrel_index)
 // @retail 0x105dd0
 void __stdcall weapon_animation_sound_event(long object_index, real frame, s_weapon_sound_event *event)
 {
-	if (event->type == _weapon_animation_sound && event->sound_index != NONE)
+	if (event->type == _animation_event_category_sound && event->sound_index != NONE)
 	{
 		s_object_marker marker;
 
@@ -1960,13 +1955,13 @@ bool weapon_change_state_and_animation(long weapon_index, long state, bool force
 			if (unit_index != NONE && unit_is_dual_wielding(unit_index))
 				weapon_class = _animation_dual_weapon_class;
 			if (animation->animation_set(_string_id_current, weapon_class, _string_id_default, set, state_flags,
-				k_weapon_channel_flags))
+				k_channel_usual_flags))
 			{
 				weapon->state = state;
 			}
 			else if (weapon_class == _animation_dual_weapon_class &&
 				animation->animation_set(_string_id_current, _string_id_default, _string_id_default, set, state_flags,
-					k_weapon_channel_flags))
+					k_channel_usual_flags))
 			{
 				weapon->state = state;
 			}
@@ -2179,13 +2174,13 @@ bool __stdcall weapon_begin_stow(long weapon_index, bool immediate)
 				((s_weapon_unit_header *)objects->data)[unit_index & 0xffff].unit->secondary_weapon_index != NONE)
 				weapon_class = _animation_dual_weapon_class;
 			if (animation->animation_set(_string_id_current, weapon_class, _string_id_default, _animation_put_away,
-				k_weapon_animation_flags, k_weapon_channel_flags))
+				k_weapon_animation_flags, k_channel_usual_flags))
 			{
 				current->state = _weapon_state_stowing;
 			}
 			else if (weapon_class == _animation_dual_weapon_class &&
 				animation->animation_set(_string_id_current, _string_id_default, _string_id_default, _animation_put_away,
-					k_weapon_animation_flags, k_weapon_channel_flags))
+					k_weapon_animation_flags, k_channel_usual_flags))
 			{
 				current->state = _weapon_state_stowing;
 			}
@@ -2412,9 +2407,9 @@ bool weapon_animation_update(volatile long weapon_index)
 			c_animation_channel channel;
 			if (state.channel_play(&channel, weapon->current_animation, k_weapon_playback_flags))
 			{
-				channel.set_frame_position(weapon->playback_time * k_weapon_animation_frames_per_second);
+				channel.set_frame_position(weapon->playback_time * k_animation_frames_per_second);
 				state.channel_update(&channel, (animation_event_callback)weapon_animation_sound_event, weapon_index);
-				weapon->playback_time = channel.frame_position * (1.0f / k_weapon_animation_frames_per_second);
+				weapon->playback_time = channel.frame_position * (1.0f / k_animation_frames_per_second);
 				result = !((bool)((channel.status_flags >> _weapon_animation_ended_bit) & 1));
 			}
 		}
@@ -3714,11 +3709,11 @@ bool __stdcall weapon_tick(long weapon_index)
 		long channel_status = state->channels[0].status_flags;
 		if (state->channels[0].triggered_events & k_weapon_chamber_event)
 			weapon_on_chambering_frame_event(weapon_index);
-		else if ((channel_status & k_weapon_animation_finished) || (animation && animation->frame_count == 1))
+		else if ((channel_status & k_channel_is_ending_flag) || (animation && animation->frame_count == 1))
 			weapon_on_animation_finished(weapon_index);
 		if (state->channels[0].graph_tag_index != NONE && state->channels[0].animation_id.index != NONE &&
-			(state->channels[0].flags & k_weapon_channel_active) &&
-			!(state->channels[0].status_flags & k_weapon_channel_stopped) &&
+			(state->channels[0].flags & k_channel_plays_flag) &&
+			!(state->channels[0].status_flags & k_channel_stands_still_mask) &&
 			animation->frame_count > 1)
 			result = true;
 	}

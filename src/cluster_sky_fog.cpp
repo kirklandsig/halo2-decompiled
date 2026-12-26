@@ -6,6 +6,7 @@
 #include "cluster_sky_fog.h"
 #include "vector_angle_and_perpendicular.h"
 #include "layout_checks.h"
+#include "fog_records.h"
 
 #define k_structure_has_sky_flag 1
 #define k_sky_disallow_default_flag 0x10
@@ -126,18 +127,6 @@ done:
 #include <math.h>
 #include <string.h>
 
-/* A sum of fogs, each multiplied by its weight; dividing by weight gives the average. remaining is the share
-   that the fogs added so far leave open. */
-struct s_fog_accumulator
-{
-	color3f color;
-	real intensity;
-	real distance;
-	real height;
-	real weight;
-	real remaining;
-};
-
 /* A fog that is strongest up to angle_start away from its direction and gone at angle_end. The weights are
    its shares in the three fogs of the sky. */
 struct s_fog_direction_sample
@@ -231,7 +220,7 @@ __forceinline void fog_accumulate(s_fog_accumulator *out, color3f const *color, 
 	fog_color_add_scaled(&out->color, color, weight, &out->color);
 	out->intensity += intensity * weight;
 	out->distance += distance * weight;
-	out->height += height * weight;
+	out->end_distance_or_depth += height * weight;
 	out->weight += weight;
 	out->remaining *= 1.0f - weight;
 }

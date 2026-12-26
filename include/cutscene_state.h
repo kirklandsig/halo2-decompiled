@@ -7,9 +7,34 @@
 #include "base_definitions.h"
 #include "camera_storage.h"
 #include "display_text.h"
+#include "layout_checks.h"
 
 struct short_rectangle2d;
-struct s_cutscene_globals;
+
+enum { k_cutscene_title_slot_count = 4 };
+
+/* Clearing these four words sets both fields of every title slot in s_cutscene_overlay_view to NONE. */
+struct s_cutscene_title_words
+{
+	long values[k_cutscene_title_slot_count];
+};
+
+/* The cutscene state. letterbox_fade goes from 0, no bars, to 1, full bars. s_cutscene_overlay_view shows the
+   titles and the subtitle in the same bytes. */
+struct s_cutscene_globals
+{
+	real letterbox_fade;
+	bool shows_letterbox;
+	bool is_playing;
+	bool allows_player_revert;   /* a player may go back to the last save */
+	bool skips_object_placement; /* a part of the level that opens does not get its objects */
+	s_cutscene_title_words ids;
+	byte unknown18[0xa];
+	bool requires_revert_check;  /* no way back while the next map is still to come */
+	byte unknown23;
+};
+CHECK_SIZE(s_cutscene_globals, 0x24);
+CHECK_OFFSET(s_cutscene_globals, is_playing, 5);
 
 /* Allocates the cutscene state in the game state, which is saved with the game, and clears it. */
 void cutscene_initialize(void);
@@ -46,8 +71,6 @@ struct s_title_state
 	short index;
 	short ticks;
 };
-
-enum { k_cutscene_title_slot_count = 4 };
 
 /* The cutscene state (s_cutscene_globals) with its titles and subtitle. Scripts set the switches. */
 struct s_cutscene_overlay_view

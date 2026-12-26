@@ -54,7 +54,7 @@ static void port_test(void)
 	*(s_slot_object_view **)(port_headers + 8) = &port_object;
 	port_object.first_child_index = port_object.next_object_index = NONE;
 	*(short *)((byte *)&port_object + 0x2c) = NONE;
-	port_map.list_count = 64;
+	port_map.cluster_count = 64;
 	clump->first_prop = clump->first_actor_index = NONE;
 	clump->minimum_prop_priority = 1;
 	for (int value = 0; value < 2; value++)

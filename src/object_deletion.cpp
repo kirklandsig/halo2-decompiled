@@ -17,7 +17,7 @@
 #include "simulation_objects.h"
 #include "object_value_fades.h"
 
-/* The identifier that ties an object to its placement; the same as s_scenario_identifier_ab. */
+/* The identifier that ties an object to its placement; the same as s_placement_identifier. */
 struct s_object_hide_identifier
 {
 	long unique_id;

@@ -6,7 +6,7 @@
 
 #include "base_definitions.h"
 
-struct s_interface_function_context;
+struct s_shader_input_context;
 
 /* The name's string ID selects the local user's HUD style, a draw input, a quantity in 64ths or a player
    appearance value. */
@@ -16,6 +16,6 @@ real __stdcall new_hud_function_evaluate(long context, long name);
    new_hud_function_evaluate. */
 void __fastcall new_hud_function_context_initialize(void);
 
-extern s_interface_function_context g_new_hud_function_context;
+extern s_shader_input_context g_new_hud_function_context;
 
 #endif

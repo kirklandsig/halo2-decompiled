@@ -11,6 +11,29 @@
 
 struct s_exposure_state;
 
+/* Where a view is drawn (s_frame_storage.mode). Only the first is in use: nothing in the program asks for the
+   others. */
+enum e_view_mode
+{
+	_view_mode_screen = 0,
+	_view_mode_screen_copy = 1,  /* into _render_target_screen_copy, without interface */
+	_view_mode_small = 2,  /* 128 by 128 pixels, in one pass and without interface or effects */
+	k_small_view_size = 128,
+};
+
+/* How a screen flash changes the picture. The names follow from the blend states and the pixel shader that
+   screen_flash_draw (src/render_device.cpp) sets for each. */
+enum e_screen_flash_blend
+{
+	_screen_flash_off = 0,
+	_screen_flash_alpha = 1,
+	_screen_flash_subtract = 2,
+	_screen_flash_maximum = 3,  /* the brighter of the picture and the color */
+	_screen_flash_minimum = 4,  /* the darker of the two */
+	_screen_flash_invert = 5,
+	_screen_flash_tint = 6,
+};
+
 /* The camera: s_camera_storage with only the fields that the readers of the view need. angle is the vertical
    field of view in radians. */
 struct s_frame_camera
@@ -69,7 +92,7 @@ struct s_frame_storage
                 };
             };
 
-            /* The fog of the view, 0x120 bytes: the s_view_fog_state that fog_state_compute_for_view fills
+            /* The fog of the view, 0x120 bytes: the s_fog_state that fog_state_compute_for_view fills
                in. tag_index is the tag of the fog sheets, or NONE. */
             long fog_mode;
             byte unknown150[0xc];
@@ -102,7 +125,7 @@ struct s_frame_storage
             real layers_fraction, first_layer_priority;
 
             byte unknown26c[4];
-            /* The flash has a blend mode, strength and color. Mode 0 disables it. */
+            /* The flash has a blend mode (e_screen_flash_blend), strength and color. */
             long flash_blend_mode;
             real flash_amount;
             color4f flash_color;

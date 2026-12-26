@@ -14,12 +14,11 @@
 
 enum
 {
-	k_rumble_local_player_count = 4,
 	k_rumble_effect_slot_count = 8,
 	k_rumble_motor_count = 2,
 	_rumble_motor_left = 0,
 	_rumble_motor_right = 1,
-	_simulation_connection_running = 4
+	_world_connection_running = 4
 };
 
 #define k_rumble_maximum_motor_level 65535.0f
@@ -93,7 +92,7 @@ PRIVATE inline bool simulation_is_waiting_to_run_inlined(void)
 		c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
 
 		if (world->state)
-			result = world->connection_state != _simulation_connection_running;
+			result = world->connection_state != _world_connection_running;
 	}
 	return result;
 }
@@ -124,7 +123,7 @@ void rumble_reset_player_effects(void)
 	s_rumble_globals *rumble_state = g_rumble_state;
 
 	memset(rumble_state, 0, sizeof(*rumble_state));
-	for (long local_player_index = 0; local_player_index < k_rumble_local_player_count; local_player_index++)
+	for (long local_player_index = 0; local_player_index < k_local_player_limit; local_player_index++)
 	{
 		for (long slot_index = 0; slot_index < k_rumble_effect_slot_count; slot_index++)
 		{
@@ -150,7 +149,7 @@ void rumble_clear_all(void)
 	long gamepad_index;
 
 	memset(rumble_state, 0, sizeof(*rumble_state));
-	for (long local_player_index = 0; local_player_index < k_rumble_local_player_count; local_player_index++)
+	for (long local_player_index = 0; local_player_index < k_local_player_limit; local_player_index++)
 	{
 		for (long slot_index = 0; slot_index < k_rumble_effect_slot_count; slot_index++)
 		{
@@ -276,7 +275,7 @@ void rumble_advance_gamepad_effects(
 		real *second_timer = g_rumble_state->entries[0].timers + 1;
 		long const *player_assignment = g_local_player_assignments->entries;
 
-		for (; local_player_index < k_rumble_local_player_count; local_player_index++, player_assignment++, second_timer += sizeof(s_player_rumble_state) / sizeof(real))
+		for (; local_player_index < k_local_player_limit; local_player_index++, player_assignment++, second_timer += sizeof(s_player_rumble_state) / sizeof(real))
 		{
 			s_player_rumble_state *player_state = (s_player_rumble_state *)((byte *)second_timer - k_rumble_second_timer_offset);
 			s_rumble_state state = rumble_player_evaluate(player_state);

@@ -8,16 +8,14 @@
 #include "layout_checks.h"
 
 struct s_particle_emitter_datum;
-struct matrix3x3;
-struct s_particle_frame;
-struct s_distance_fade;
+struct s_effect_particle_system_definition;
 
-/* Each location owns a chain of emitters. Its sphere includes their particles and the
-   location itself. First person locations use the view transform. */
+/* A place where a particle system emits. Its sphere (bounds_center, bounds_radius) holds the location itself and the
+   particles of its emitters. */
 struct s_particle_location_datum
 {
 	short salt;
-	byte uses_view_transform;
+	byte uses_view_transform;  /* it is on a first person model, and its emitters are relative to the camera */
 	byte random;
 	union
 	{
@@ -30,7 +28,7 @@ struct s_particle_location_datum
 		long link_indices[3];
 	};
 	point3f position;
-	real distance_fade;
+	real distance_fade;  /* 1 fully visible, 0 too near or too far */
 	point3f bounds_center;
 	real bounds_radius;
 	union { dword last_visible_frame; long signed_last_visible_frame; };
@@ -62,7 +60,7 @@ void __fastcall particle_system_link_location(
    returns pointers to the caller's rotation and position. Otherwise the pointers refer directly to the
    emitter's transform. */
 void __fastcall particle_get_draw_transform(
-	matrix3x3 *rotation, s_particle_frame const *frame, point3f *position,
+	matrix3x3 *rotation, s_particle_emitter_datum const *emitter, point3f *position,
 	matrix3x3 const **rotation_result, point3f const **position_result, bool for_first_person);
 
 /* Creates a particle location at the origin with no emitters, fully visible, and gives its index, or NONE
@@ -78,6 +76,6 @@ long __fastcall particle_location_count_particles(s_particle_location_datum *par
 
 /* How visible particles are at a distance: 0 outside the near and far distances, 1 between the two fade
    ranges. While a cutscene plays it is always 1. */
-real __fastcall particle_get_distance_fade(s_distance_fade const *fade, real distance);
+real __fastcall particle_get_distance_fade(s_effect_particle_system_definition const *definition, real distance);
 
 #endif

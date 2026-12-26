@@ -255,7 +255,7 @@ static int host(const char *directory)
 }
 
 /* the client's three sessions as a join sees them: the state, and in the
-   joining state (1) its data (s_session_state_joining_data in
+   joining state (1) its data (s_session_state_joining_view in
    src/network_session_host_and_peers.cpp, at state_payload): the join's start at
    +0x1e8, the time the channel to the host connected at +0x1ec (0 until then)
    and the join requests sent at +0x1f0; and whether the host's membership came

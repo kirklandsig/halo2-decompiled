@@ -1296,7 +1296,7 @@ bool looping_sound_prepare_detail(s_looping_detail_definition const *detail, lon
 	}
 	else if (sound->source.spatialization != _sound_spatialization_in_world)
 	{
-		long player_count = *(short *)&g_local_player_assignments->local_player_header[8];
+		long player_count = g_local_player_assignments->user_count;
 		if (player_count > 0)
 		{
 			long skip = random_index(&g_random_seeds->seed, (short)player_count);

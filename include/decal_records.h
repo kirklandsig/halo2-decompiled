@@ -8,20 +8,49 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
-/* The tag of a decal. Its flags: 1 the next decal of the chain takes the same random choices, 8 it is turned
-   along the direction of the hit, 0x20 that turn is snapped to eight directions, 0x100 it keeps the
-   proportions of its bitmap. nearby_limit is how many alike may be close together, 0 for any number. */
+enum
+{
+	k_decal_limit = 1024,
+	k_decal_cluster_limit = 512,
+	k_decal_recent_placement_count = 24,
+};
+
+/* When a decal is drawn and how it changes the picture (decal_layer_set_render_state). The first two and
+   _decal_layer_inverse_alpha cover it. */
+enum e_decal_layer
+{
+	_decal_layer_before_lights = 0,  /* so that the lights shine on it */
+	_decal_layer_after_lights = 1,
+	_decal_layer_double_multiply = 2,  /* a middle gray changes nothing */
+	_decal_layer_multiply = 3,
+	_decal_layer_maximum = 4,  /* the brighter of the two */
+	_decal_layer_inverse_alpha = 5,  /* covers where the alpha of its bitmap is low */
+	_decal_layer_test = 6,  /* plain red, in front of everything */
+	k_decal_layer_count = 7,
+};
+
+/* The flags of a decal's tag */
+enum
+{
+	k_decal_chain_shares_choices_flag = 1,  /* the next decal of the chain takes the same random choices */
+	_decal_color_interpolation_bit = 1,  /* two bits, the flags of color_interpolate */
+	k_decal_follows_direction_flag = 8,  /* turned along the direction of the hit */
+	k_decal_snaps_direction_flag = 0x20,  /* that turn is one of eight */
+	k_decal_keeps_proportions_flag = 0x100,  /* those of its bitmap */
+};
+
+/* The tag of a decal. A random value between its two limits is taken for the radius, the color and the two times. */
 struct s_decal_tag_settings
 {
 	union { word flags; byte low_flags; };
-	short wrap_mode;
-	short layer;
-	word nearby_limit;
+	short wrap_mode;  /* g_decal_wrap_settings_table */
+	short layer;  /* e_decal_layer */
+	word nearby_limit;  /* how many alike may be close together, or 0 for any number */
 	byte unknown08[4];
-	long next_tag_index;
+	long next_tag_index;  /* the next decal of the chain, placed together with this one, or NONE */
 	real minimum_radius;
 	real maximum_radius;
-	real nearby_scale;
+	real nearby_scale;  /* of the radius within which they count as close */
 	color3f color_from;
 	color3f color_to;
 	real lifetime_lower;
@@ -52,7 +81,8 @@ CHECK_OFFSET(s_decal_tag_settings, fade_time_upper, 0x40);
 CHECK_OFFSET(s_decal_tag_settings, bitmap_index, 0x8c);
 CHECK_OFFSET(s_decal_tag_settings, pixels_per_unit, 0xa4);
 
-/* The cluster draw starts at offset 0x6c in the tag. */
+/* The end of the same tag, which the drawing code reads from an address of its own */
+enum { k_decal_texture_settings_offset = 0x6c };
 struct s_decal_texture_settings
 {
 	byte unknown00[0x20];
@@ -61,7 +91,21 @@ struct s_decal_texture_settings
 CHECK_SIZE(s_decal_texture_settings, 0x24);
 CHECK_OFFSET(s_decal_texture_settings, bitmap_index, 0x20);
 
-/* A decal (g_decals, 0x40 bytes).
+/* A vertex as the vertex cache holds it, with u, v and the luminance in 32 bits (vector3d_pack) */
+struct s_decal_quad_vertex
+{
+	point3f position;
+	dword uv_and_luminance;
+};
+CHECK_SIZE(s_decal_quad_vertex, 0x10);
+
+enum
+{
+	k_decal_is_cache_protected_flag = 1,
+	k_decal_is_permanent_flag = 2,
+};
+
+/* A decal (g_decals).
    is_cache_protected, is_permanent  the vertex cache must not throw it out
    layer, cluster_index   its layer and its cluster; cluster_index is NONE in the unassigned list
    vertex_block_index its block in the vertex cache
@@ -122,7 +166,32 @@ CHECK_OFFSET(s_decal_datum, tag_index, 0x2c);
 CHECK_OFFSET(s_decal_datum, next_index, 0x34);
 CHECK_OFFSET(s_decal_datum, first_index, 0x38);
 
-struct s_decal_globals;
+/* An attempt to place a decal. The latest count toward the limit on similar decals nearby, even those that fail later.
+   expires is in game seconds, with 0 for never. */
+struct s_decal_recent_placement
+{
+	long tag_index;  /* or 0 for an empty entry */
+	point3f position;
+	real radius;
+	point3f requested_position;
+	long placement_pass_kind;  /* e_decal_placement_pass */
+	real expires;
+	dword frame;
+};
+CHECK_SIZE(s_decal_recent_placement, 0x2c);
+
+/* The decals in the game state: a list for each layer and cluster and one for the decals in no cluster.
+   protected_count is the number of decals with is_cache_protected. */
+struct s_decal_globals
+{
+	long layer_cluster_heads[k_decal_layer_count][k_decal_cluster_limit];
+	long unassigned_index;
+	long protected_count;
+	long permanent_count;
+	s_decal_recent_placement recent_placements[k_decal_recent_placement_count];
+};
+CHECK_SIZE(s_decal_globals, 0x3c2c);
+CHECK_OFFSET(s_decal_globals, recent_placements, 0x380c);
 
 /* Allocates the decal records and the decal lists of the game state, and sets up the vertex cache. */
 void decals_allocate_pool(void);

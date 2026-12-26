@@ -17,24 +17,6 @@
 #include "flexible_surface.h"
 #include "liquids.h"
 
-/* what the render queue sorts its draws by */
-struct s_sort_record
-{
-	word index;
-	word key;
-	byte material_variant;
-	byte group;
-	word subkey;
-	word vertex_shader_variant;
-	word unknown0a;
-	dword geometry_key;
-	dword shader_block;
-	dword unknown14;
-};
-
-typedef bool (__stdcall *t_record_fill)(long, void *, long, long, long, void *, s_sort_record *);
-typedef void (__stdcall *t_transparent_draw_callback)(void *);
-
 void render_queue_add_surface(short group, long tag, long kind, real screen_size, t_record_fill fill,
 	dword value, t_transparent_draw_callback callback, void *context, point3f const *position);
 
@@ -365,7 +347,7 @@ bool __stdcall render_queue_fill_surface_record(long tag, long context, long pas
 		byte *data = *(byte **)(*(byte **)(g_tag_instances[material & 0xffff].bytes + 0x20) + 4);
 		out->shader_block = (dword)data;
 		out->vertex_shader_variant = 0;
-		out->unknown14 = 0;
+		out->object = 0;
 	}
 	return result;
 }

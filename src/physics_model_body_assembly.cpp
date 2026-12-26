@@ -24,21 +24,6 @@ enum
 
 enum
 {
-	_collision_layer_fixed = 1,
-	_collision_layer_crate_mid_level = 3,
-	_collision_layer_crate_low_level = 4,
-	_collision_layer_crate_high_level = 5,
-	_collision_layer_machine = 6,
-	_collision_layer_machine_no_level = 7,
-	_collision_layer_machine_keyframed = 8,
-	_collision_layer_biped = 9,
-	_collision_layer_biped_depleted = 11,
-	_collision_layer_vehicle = 12,
-	_collision_layer_vehicle_no_level = 14
-};
-
-enum
-{
 	k_maximum_bodies_per_group = 64,
 	k_physics_unlisted_body_group = 256,
 	k_physics_body_group_count = 257

@@ -719,19 +719,6 @@ struct s_hopper_statistic
 	long value;
 };
 
-/* What the service keeps of a player or team for each hopper. The statistic has the ID that is one higher. */
-enum e_matchmaking_statistic
-{
-	_matchmaking_statistic_rating,
-	_matchmaking_statistic_level,
-	_matchmaking_statistic_highest_level,
-	_matchmaking_statistic_games_played,
-	_matchmaking_statistic_games_completed,
-	_matchmaking_statistic_games_won,
-
-	k_matchmaking_statistic_count
-};
-
 enum e_hopper_statistics_state
 {
 	_hopper_statistics_unused,
@@ -746,7 +733,7 @@ struct s_hopper_statistics
 {
 	long state;                            /* an e_hopper_statistics_state */
 	long time;                             /* when they became stale */
-	s_hopper_statistic values[k_matchmaking_statistic_count];
+	s_hopper_statistic values[k_hopper_statistic_count];
 	byte unknown38[0x98 - 0x38];
 };
 
@@ -814,7 +801,7 @@ struct s_hopper_statistics_globals
 	byte round_state[sizeof(s_online_round_state)];
 };
 s_hopper_statistics_globals g_matchmaking_statistics;
-// Gets an e_matchmaking_statistic of a local user in a hopper; false unless it is known. A statistic that is
+// Gets an e_hopper_statistic of a local user in a hopper; false unless it is known. A statistic that is
 // marked stale counts as unknown until it has been read again.
 // @retail 0x73a10
 bool matchmaking_statistics_get_value(long hopper_index, long local_user_index, long field, long *value)
@@ -841,8 +828,8 @@ bool matchmaking_statistics_get_value(long hopper_index, long local_user_index, 
 	return result;
 }
 
-/* the lowest and highest value of each e_matchmaking_statistic */
-const long g_matchmaking_statistic_bounds_table[k_matchmaking_statistic_count][2] =
+/* the lowest and highest value of each e_hopper_statistic */
+const long g_matchmaking_statistic_bounds_table[k_hopper_statistic_count][2] =
 {
 	{0, k_maximum_rating_points}, {0, k_maximum_matchmaking_level}, {0, k_maximum_matchmaking_level},
 	{0, 0x7fffffff}, {0, 0x7fffffff}, {0, 0x7fffffff}
@@ -866,7 +853,7 @@ long matchmaking_rating_get_level(long value, long previous)
 	return level;
 }
 
-// Sets an e_matchmaking_statistic, held within its limits.
+// Sets an e_hopper_statistic, held within its limits.
 // @retail 0x749b0
 void matchmaking_statistics_set_value(long local_user_index, long hopper_index, long index, long value)
 {
@@ -1023,7 +1010,7 @@ static inline void query_update_set(XONLINE_STAT_PROC *procedure, word procedure
 	procedure->Update.pStats = stats;
 }
 
-/* The ID that the service has for an e_matchmaking_statistic. */
+/* The ID that the service has for an e_hopper_statistic. */
 #define STATISTIC_ID(statistic) ((statistic) + 1)
 
 enum
@@ -1046,27 +1033,27 @@ void online_statistics_batch_add_player(long first_level, s_query_batch *batch, 
 	new_entry[0].wID = k_rating_total_statistic_id;
 	new_entry[0].type = XONLINE_STAT_LONGLONG;
 	new_entry[0].llValue = rating_change;
-	query_stat_set(&new_entry[1], STATISTIC_ID(_matchmaking_statistic_rating), rating_change);
-	query_stat_set(&new_entry[2], STATISTIC_ID(_matchmaking_statistic_games_played), games_played);
-	query_stat_set(&new_entry[3], STATISTIC_ID(_matchmaking_statistic_games_completed), games_completed);
-	query_stat_set(&new_entry[4], STATISTIC_ID(_matchmaking_statistic_games_won), games_won);
-	query_stat_set(&new_entry[5], STATISTIC_ID(_matchmaking_statistic_level), first_level);
-	query_stat_set(&new_entry[6], STATISTIC_ID(_matchmaking_statistic_highest_level), first_level);
+	query_stat_set(&new_entry[1], STATISTIC_ID(_hopper_statistic_rating), rating_change);
+	query_stat_set(&new_entry[2], STATISTIC_ID(_hopper_statistic_games_played), games_played);
+	query_stat_set(&new_entry[3], STATISTIC_ID(_hopper_statistic_games_completed), games_completed);
+	query_stat_set(&new_entry[4], STATISTIC_ID(_hopper_statistic_games_won), games_won);
+	query_stat_set(&new_entry[5], STATISTIC_ID(_hopper_statistic_level), first_level);
+	query_stat_set(&new_entry[6], STATISTIC_ID(_hopper_statistic_highest_level), first_level);
 	attribute_count += k_new_entry_statistic_count;
 	XONLINE_STAT *changes = &batch->attributes[attribute_count];
 	changes[0].wID = k_rating_total_statistic_id;
 	changes[0].type = XONLINE_STAT_LONGLONG;
 	changes[0].llValue = rating_change;
-	query_stat_set(&changes[1], STATISTIC_ID(_matchmaking_statistic_rating), rating_change);
-	query_stat_set(&changes[2], STATISTIC_ID(_matchmaking_statistic_games_played), games_played);
-	query_stat_set(&changes[3], STATISTIC_ID(_matchmaking_statistic_games_completed), games_completed);
-	query_stat_set(&changes[4], STATISTIC_ID(_matchmaking_statistic_games_won), games_won);
+	query_stat_set(&changes[1], STATISTIC_ID(_hopper_statistic_rating), rating_change);
+	query_stat_set(&changes[2], STATISTIC_ID(_hopper_statistic_games_played), games_played);
+	query_stat_set(&changes[3], STATISTIC_ID(_hopper_statistic_games_completed), games_completed);
+	query_stat_set(&changes[4], STATISTIC_ID(_hopper_statistic_games_won), games_won);
 	attribute_count += k_changed_statistic_count;
 	XONLINE_STAT *new_level = &batch->attributes[attribute_count];
-	query_stat_set(new_level, STATISTIC_ID(_matchmaking_statistic_level), level);
+	query_stat_set(new_level, STATISTIC_ID(_hopper_statistic_level), level);
 	attribute_count++;
 	XONLINE_STAT *highest_level = &batch->attributes[attribute_count];
-	query_stat_set(highest_level, STATISTIC_ID(_matchmaking_statistic_highest_level), level);
+	query_stat_set(highest_level, STATISTIC_ID(_hopper_statistic_highest_level), level);
 	attribute_count++;
 	for (long i = 0; i < leaderboard_count; i++)
 	{
@@ -1370,19 +1357,19 @@ void __stdcall online_round_build_statistics(s_match_player_rating_collection *c
 						memcmp((const byte *)&g_matchmaking_statistics.users[local_user_index] + offsetof(s_user_hopper_statistics, owner),
 							(const byte *)player + k_rated_player_user_id_offset, sizeof(XUID)) == 0)
 					{
-						matchmaking_statistics_add_value(local_user_index, hopper_index, _matchmaking_statistic_rating, change);
-						matchmaking_statistics_set_value(local_user_index, hopper_index, _matchmaking_statistic_level, level);
+						matchmaking_statistics_add_value(local_user_index, hopper_index, _hopper_statistic_rating, change);
+						matchmaking_statistics_set_value(local_user_index, hopper_index, _hopper_statistic_level, level);
 						if (games_played)
 							matchmaking_statistics_add_value(local_user_index, hopper_index,
-								_matchmaking_statistic_games_played, games_played);
+								_hopper_statistic_games_played, games_played);
 						if (games_completed)
 							matchmaking_statistics_add_value(local_user_index, hopper_index,
-								_matchmaking_statistic_games_completed, games_completed);
+								_hopper_statistic_games_completed, games_completed);
 						if (games_won)
 							matchmaking_statistics_add_value(local_user_index, hopper_index,
-								_matchmaking_statistic_games_won, games_won);
+								_hopper_statistic_games_won, games_won);
 						matchmaking_statistics_raise_value(local_user_index, hopper_index,
-							_matchmaking_statistic_highest_level, level);
+							_hopper_statistic_highest_level, level);
 						matchmaking_statistics_mark_stale(local_user_index, hopper_index);
 					}
 				}
@@ -1644,9 +1631,9 @@ void matchmaking_statistics_update(void)
 								record->xuid = identity;
 								record->board = hopper_get_identifier(hopper);
 								record->properties = &g_matchmaking_statistics.read_properties[property_count];
-								record->count = k_matchmaking_statistic_count;
+								record->count = k_hopper_statistic_count;
 								record_count++;
-								for (long i = 0; i < k_matchmaking_statistic_count; i++)
+								for (long i = 0; i < k_hopper_statistic_count; i++)
 								{
 									s_cache_property *property = &g_matchmaking_statistics.read_properties[property_count];
 									property->id = (word)STATISTIC_ID(i);
@@ -1741,7 +1728,7 @@ void matchmaking_statistics_update(void)
 											}
 										}
 									}
-									if (received == k_matchmaking_statistic_count)
+									if (received == k_hopper_statistic_count)
 										user_statistics->hoppers[hopper_index].state = _hopper_statistics_known;
 									else
 									{

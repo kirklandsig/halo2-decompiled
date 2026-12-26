@@ -29,6 +29,7 @@
 #include "geometry_materials.h"
 #include "shader_cache.h"
 #include "shader_pass_records.h"
+#include "vertex_inputs.h"
 
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
@@ -386,7 +387,6 @@ void __stdcall unit_give_starting_weapons(long unit_index, long *first_grenades,
 enum
 {
 	k_shader_range_index_mask = 0x1ff,
-	_vertex_input_uv = 3,
 	_ring_vertex_format = 59,
 	_ring_position_register = 0,
 	_ring_color_register = 11,
@@ -394,20 +394,6 @@ enum
 	k_ring_scroll_seconds = 2
 };
 
-/* The first program in the pass supplies the vertex inputs used by the ring. */
-struct s_shader_pass_programs
-{
-	byte unknown00[4];
-	s_shader_pass_program_view *programs;
-};
-
-struct s_shader_pass_tag
-{
-	byte unknown00[0x20];
-	s_shader_pass_programs *records;
-};
-CHECK_OFFSET(s_shader_pass_tag, records, 0x20);
-CHECK_OFFSET(s_shader_pass_programs, programs, 4);
 CHECK_OFFSET(s_shader_entry, input_count, 4);
 CHECK_OFFSET(s_shader_entry, inputs, 8);
 
@@ -479,14 +465,14 @@ void hill_ring_draw(long tag, long group, long stage, long pass, void *sort_reco
 		long pass_tag = ((s_shader_pass_entry *)((byte *)tables->passes +
 			(first_pass + pass) * (long)sizeof(s_shader_pass_entry)))->pass_tag;
 		s_shader_entry *program = ((s_shader_tag *)polygon_tag(
-			((s_shader_pass_tag *)polygon_tag(pass_tag))->records->programs[0].program))->entries;
+			((s_shader_pass_tag *)polygon_tag(pass_tag))->definition->variants[0].program))->entries;
 
 		// Only shaders with a texture input need scrolling coordinates.
 		long input_count = *(long *)&program->input_count;
 		long uv_register = NONE;
 		for (long i = 0; i < input_count; ++i)
 		{
-			if (((short *)program->inputs)[i] == _vertex_input_uv)
+			if (((short *)program->inputs)[i] == _vertex_input_type_texture_coordinates)
 			{
 				uv_register = i;
 				break;

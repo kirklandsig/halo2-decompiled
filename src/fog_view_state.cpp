@@ -11,60 +11,7 @@
 #include "fog_plane_lookup.h"
 #include "fog_state.h"
 #include "render_device.h"
-
-/* The fog of a view, which the renderer copies into g_frame_storage. The amounts go from 0 to 1. flat_color
-   is the color of the plane fog and the third layer together. covers_sky means that the fog is also drawn
-   over the sky. plane_viewer_depth is how deep the viewer is in the plane fog, from 0 to 1, and
-   layers_fraction the share that the first two layers keep beside it. */
-struct s_view_fog_state
-{
-	long fog_mode;
-	color3f background_color;
-	byte is_sky_visible;
-	bool covers_sky;
-	byte field_12[2];
-	real far_clip_distance;
-	bool has_far_clip;
-	byte field_19[3];
-	color3f first_layer_color;
-	real first_layer_amount;
-	real first_layer_start;
-	real first_layer_end;
-	color3f second_layer_color;
-	real second_layer_amount;
-	real second_layer_start;
-	real second_layer_end;
-	byte third_layer_color[0xc];
-	real third_layer_amount;
-	color3f flat_color;
-	real flat_amount;
-	long sheets_tag_index;
-	byte field_70[0x28];
-	bool draws_sheets_early;
-	byte field_99[3];
-	long plane_tag_index;
-	byte field_a0[0xc];
-	real plane_amount;
-	byte field_b0[0x30];
-	real gamma_weight;
-	byte field_e4[8];
-	real target_gamma;
-	byte field_f0[0x1c];
-	real plane_viewer_depth;
-	byte plane_start_distance[4];
-	bool draws_layers_with_plane;
-	byte field_115[3];
-	real layers_fraction;
-	real first_layer_priority;
-};
-
-/* Plane fog uses the first bit of its tag. Fog sheets use the second bit of theirs. */
-struct s_fog_tag_flags
-{
-	byte draws_layers_with_plane : 1;
-	byte draws_sheets_early : 1;
-	byte field_2 : 6;
-};
+#include "fog_records.h"
 
 /* Each view clears these three flags. Nothing reads them. */
 bool g_4e64b8;
@@ -74,32 +21,36 @@ point3f g_fog_view_position;
 
 static __forceinline real fog_color_channel_pin(real channel)
 {
-	if (channel < 0.0f) channel = 0.0f;
-	else if (channel > 1.0f) channel = 1.0f;
+	if (channel < 0.0f)
+		channel = 0.0f;
+	else if (channel > 1.0f)
+		channel = 1.0f;
 	return channel;
 }
 
-// Writes the view's fog to output as an s_view_fog_state. Opaque flat fog hides the sky if present.
+// Writes the view's fog to output as an s_fog_state. Opaque flat fog hides the sky if present.
 // Without sky or plane fog, an opaque layer sets the background and far clip. With first_layer_priority
 // at zero, a translucent second layer over an opaque first mixes their colors and uses the farther end.
 // @retail 0x12e5e0
 void fog_state_compute_for_view(long cluster_index, byte *output, point3f const *position, vector3f const *view_direction, byte has_sky, bool enabled)
 {
-	s_view_fog_state *fog = (s_view_fog_state *)output;
+	s_fog_state *fog = (s_fog_state *)output;
 	memset(fog, 0, sizeof(*fog));
 	fog->sheets_tag_index = NONE;
 	fog->plane_tag_index = NONE;
 	fog->is_sky_visible = has_sky;
 	if (g_loaded_level_section && g_scenario && cluster_index != NONE && enabled)
 	{
+		// The steps
 		g_fog_view_position = *position;
-		fog_state_blend_clusters(cluster_index, position, view_direction, (s_fog_cluster_blend_result *)fog);
-		bool fills_cluster = fog_state_find_plane((s_fog_state *)fog, cluster_index, position, view_direction);
-		fog_state_validate_layers((s_fog_state *)fog);
-		fog_state_blend_by_plane_depth(position, cluster_index, (s_fog_state *)fog, fills_cluster);
-		fog_state_validate_sheets((s_fog_state *)fog);
-		long mode = fog_state_choose_mode((s_fog_state *)fog);
+		fog_state_blend_clusters(cluster_index, position, view_direction, fog);
+		bool fills_cluster = fog_state_find_plane(fog, cluster_index, position, view_direction);
+		fog_state_validate_layers(fog);
+		fog_state_blend_by_plane_depth(position, cluster_index, fog, fills_cluster);
+		fog_state_validate_sheets(fog);
+		long mode = fog_state_choose_mode(fog);
 		fog->fog_mode = mode;
+		// What stands behind the fog, and how far one can see
 		if (has_sky)
 		{
 			if (fog->flat_amount < 1.0f)
@@ -145,7 +96,7 @@ void fog_state_compute_for_view(long cluster_index, byte *output, point3f const 
 				fog->has_far_clip = true;
 			}
 		}
-		if (mode == 3 && fog->plane_tag_index != NONE && fog->plane_viewer_depth == 0.0f && fog->layers_fraction == 0.0f)
+		if (mode == _fog_mode_plane && fog->plane_tag_index != NONE && fog->plane_viewer_depth == 0.0f && fog->layers_fraction == 0.0f)
 		{
 			if ((bool)((s_fog_tag_flags *)g_tag_instances[fog->plane_tag_index & 0xffff].bytes)->draws_layers_with_plane)
 				fog->draws_layers_with_plane = true;

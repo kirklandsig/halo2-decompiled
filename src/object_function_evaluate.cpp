@@ -10,10 +10,10 @@
 #include "object_interpolated_values.h"
 #include "tag_function.h"
 #include "object_function_lookup.h"
+#include "tag_function_data.h"
 
 enum
 {
-	_function_periodic = 3,
 	k_function_invert_input = 1,
 	_function_require_enabled_input_bit = 1,
 	k_function_force_enabled = 4,

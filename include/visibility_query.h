@@ -9,6 +9,8 @@
 
 struct s_visible_cluster_bits_view;
 struct s_bit_vector_pool;
+struct s_planar_camera;
+union point3f;
 
 /* Tells whether a cluster is among those that a visibility query found. */
 bool __fastcall visibility_cluster_is_visible(long index, s_visible_cluster_bits_view const *data);
@@ -16,8 +18,8 @@ bool __fastcall visibility_cluster_is_visible(long index, s_visible_cluster_bits
 /* Tells whether the first of two found clusters has the higher index, for the sort of the found clusters. */
 bool __stdcall visibility_cluster_sort_compare(long a, long b, void const *context);
 
-/* A nonpositive bit count returns NULL. If the request would fill or exceed the 512 words in the pool, the
-   result points to the start of the pool and can overlap earlier allocations. */
+/* Takes memory for a number of bits from the query, or returns NULL for a nonpositive number. Once the 512 words
+   are used up the result is the start of the pool, which others use too. */
 dword *__fastcall visibility_allocate_bit_vector(long bit_count, s_bit_vector_pool *data);
 
 /* Allocates the shared buffer and the two queries, one for the camera and one for lights and shadows. */
@@ -32,8 +34,7 @@ void __fastcall visibility_move_lit_models_first(s_bit_vector_pool *data);
 /* Maps a value from 0 to 1 onto a smooth cosine curve, with the result kept between 0 and 1. */
 real __fastcall cosine_transition_evaluate(real x);
 
-/* Turns the flags of a found item into render flags of the visible geometry: 0x1 all parts are visible,
-   0x2 lit, 0x4 casts a shadow, 0x10 behind the plane, 0x20 in front of it, 0x4000 the sky. */
+/* Turns the flags of a found item into the render flags of its visible geometry. */
 dword __fastcall visibility_get_geometry_flags(s_bit_vector_pool const *data, word flags);
 
 /* Estimates each cluster's pixel diameter from the sphere around its box. The calculation uses the
@@ -43,9 +44,11 @@ void __fastcall visibility_submit_clusters(s_bit_vector_pool const *data);
 /* Instances fade out as their projected diameter falls from 32 to 25 pixels. */
 void __stdcall visibility_submit_instances(s_bit_vector_pool *data);
 
-/* Runs the renderer's query for a camera (mode 0), light (1) or object shadow (2). */
+/* Finds what a camera sees, a light reaches or the shadow of an object may fall on, within radius units of
+   center. mode is an e_visibility_query_mode, and the flags are k_visibility_query_*_flag. filter is the query of
+   the camera or NULL. */
 s_bit_vector_pool *__fastcall visibility_query_run(
-	long mode, long flags, byte const *frusta, long count, byte const *center, real radius, void *filter,
-	bool use_plane, real plane_offset, long cluster);
+	long mode, long flags, s_planar_camera const *cameras, long camera_count, point3f const *center, real radius,
+	s_bit_vector_pool *filter, bool use_plane, real plane_offset, long cluster);
 
 #endif

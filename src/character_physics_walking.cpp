@@ -57,9 +57,7 @@ enum
 #define k_character_physics_follows_surfaces_bit 3
 
 /* s_biped_movement_input::flags and s_shape_carrier_contact::flags */
-#define k_movement_input_physics_active_flag 1
 #define k_movement_input_airborne_bit 2
-#define k_movement_input_airborne_flag 4
 #define k_movement_input_slipping_bit 3
 #define k_movement_input_stunned_bit 4
 
@@ -69,7 +67,6 @@ enum
 
 /* s_character_physics_contact_input::flags */
 #define k_contact_input_airborne_bit 1
-#define k_contact_input_airborne_flag 2
 
 #define k_real_max 3.4028234663852886e+38f
 #define k_cosine_30_degrees 0.8660253882408142f

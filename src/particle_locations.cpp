@@ -10,35 +10,13 @@
 #include "globals.h"
 #include "vector_products.h"
 #include "particle_locations.h"
+#include "particle_records.h"
+#include "effects.h"
 #include "record_pool.h"
 #include "matrix_products.h"
 #include "cutscene_state.h"
 
-extern s_record_pool *g_particle_pool;
-extern s_record_pool *g_particle_emitter_pool;
-extern s_record_pool *g_particle_location_pool;
-
-/* a particle emitter; the particles it owns (g_particle_pool) are chained from it */
-struct s_particle_emitter_datum
-{
-	short salt;
-	word particle_count;
-	long first_particle_index;
-	long next_index;
-	real unknown0c;
-	byte unknown10[0x4c - 0x10];
-};
-
 dword g_render_frame_number;
-
-/* a particle, as far as its place in the emitter's chain */
-struct s_particle_datum
-{
-	short salt;
-	word unknown02;
-	long next_index;
-	byte unknown08[0x40 - 0x08];
-};
 
 /* Releases all particles of an emitter without starting their death effects. */
 // @retail 0x2483b0
@@ -60,7 +38,8 @@ void particle_emitter_clear_particles(s_particle_emitter_datum *emitter)
 }
 
 /* Puts an emitter at the end of a list. Its index is made of the salt and its place in the pool. */
-PRIVATE __forceinline void particle_emitter_list_append(s_particle_emitter_datum *emitter, long *first_index, long *last_index, s_record_pool *pool, long salt)
+PRIVATE __forceinline void particle_emitter_list_append(s_particle_emitter_datum *emitter,
+	long *first_index, long *last_index, s_record_pool *pool, long salt)
 {
 	long const &ordinal = (emitter - (s_particle_emitter_datum *)pool->data);
 	long emitter_index = (salt << 16) | ordinal;
@@ -72,7 +51,8 @@ PRIVATE __forceinline void particle_emitter_list_append(s_particle_emitter_datum
 	*last_index = emitter_index;
 }
 
-PRIVATE __forceinline void particle_location_list_append(s_particle_location_datum *particle_location, long *first_index, long *last_index, s_record_pool *pool, long salt)
+PRIVATE __forceinline void particle_location_list_append(s_particle_location_datum *particle_location,
+	long *first_index, long *last_index, s_record_pool *pool, long salt)
 {
 	long const &ordinal = (particle_location - (s_particle_location_datum *)pool->data);
 	long location_index = (salt << 16) | ordinal;
@@ -101,14 +81,6 @@ void particle_system_link_location(s_particle_location_datum *particle_location,
 	particle_location_list_append(particle_location, first_index, last_index, g_particle_location_pool, location_salt);
 }
 
-/* a particle emitter, as far as the place it has in the world or relative to the camera */
-struct s_particle_frame
-{
-	byte unknown00[0x10];
-	matrix3x3 rotation;
-	point3f position;
-};
-
 static inline void particle_cross_product3d(vector3f const *a, vector3f const *b, vector3f *result)
 {
 	result->i = a->j * b->k - b->j * a->k;
@@ -120,14 +92,15 @@ static inline void particle_cross_product3d(vector3f const *a, vector3f const *b
    and returns pointers to the caller's rotation and position. Otherwise the pointers refer directly
    to the emitter's transform. */
 // @retail 0x248450
-void particle_get_draw_transform(matrix3x3 *rotation, s_particle_frame const *frame, point3f *position, matrix3x3 const **rotation_result, point3f const **position_result, bool for_first_person)
+void particle_get_draw_transform(matrix3x3 *rotation, s_particle_emitter_datum const *emitter, point3f *position,
+	matrix3x3 const **rotation_result, point3f const **position_result, bool for_first_person)
 {
 	if (for_first_person)
 	{
 		matrix3x3 offset;
 
-		*rotation = frame->rotation;
-		*position = frame->position;
+		*rotation = emitter->rotation;
+		*position = emitter->position;
 		offset.forward = g_frame_storage.camera.forward;
 		particle_cross_product3d(&g_frame_storage.camera.up, &g_frame_storage.camera.forward, &offset.left);
 		offset.up = g_frame_storage.camera.up;
@@ -143,8 +116,8 @@ void particle_get_draw_transform(matrix3x3 *rotation, s_particle_frame const *fr
 	}
 	else
 	{
-		*rotation_result = &frame->rotation;
-		*position_result = &frame->position;
+		*rotation_result = &emitter->rotation;
+		*position_result = &emitter->position;
 	}
 }
 
@@ -220,44 +193,24 @@ long particle_location_count_particles(s_particle_location_datum *particle_locat
 	return count;
 }
 
-/* A particle system definition, as far as its fade: in over the range after the near distance, out over the
-   range before the far distance. A scale is what the depth inside its range is multiplied by. */
-struct s_distance_fade
-{
-	byte unknown00[0x18];
-	real near_distance;
-	real near_fade_range;
-	real near_fade_scale;
-	real far_distance;
-	real far_fade_range;
-	real far_fade_scale;
-};
-
-/* the cutscene state; fade_disabled is its flag that a cutscene is playing */
-struct s_particle_fade_settings
-{
-	byte unknown00[5];
-	bool fade_disabled;
-};
-
 // How visible particles are at a distance: 0 outside the near and far distances, 1 between the two fade
 // ranges. While a cutscene plays it is always 1.
 // @retail 0x249bb0
-real particle_get_distance_fade(s_distance_fade const *fade, real distance)
+real particle_get_distance_fade(s_effect_particle_system_definition const *definition, real distance)
 {
-	s_particle_fade_settings *globals = (s_particle_fade_settings *)g_cutscene_globals;
+	s_cutscene_globals *cutscene = g_cutscene_globals;
 	real result = 0.0f;
 
-	if (globals && globals->fade_disabled)
+	if (cutscene && cutscene->is_playing)
 	{
 		result = 1.0f;
 	}
-	else if (distance > fade->near_distance && fade->far_distance > distance)
+	else if (distance > definition->near_distance && definition->far_distance > distance)
 	{
-		if (fade->near_fade_range + fade->near_distance > distance)
-			result = (distance - fade->near_distance) * fade->near_fade_scale;
-		else if (distance > fade->far_distance - fade->far_fade_range)
-			result = (fade->far_distance - distance) * fade->far_fade_scale;
+		if (definition->near_fade_range + definition->near_distance > distance)
+			result = (distance - definition->near_distance) * definition->near_fade_scale;
+		else if (distance > definition->far_distance - definition->far_fade_range)
+			result = (definition->far_distance - distance) * definition->far_fade_scale;
 		else
 			result = 1.0f;
 	}

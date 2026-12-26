@@ -21,7 +21,9 @@ struct s_animation_codec
 	char (__stdcall *unknown24)(long a, long b, long c, long d);
 };
 
-extern s_animation_codec const g_animation_codec_table[9];
+enum { k_animation_codec_count = 9 };
+
+extern s_animation_codec const g_animation_codec_table[k_animation_codec_count];
 
 /* The decoders write a node's transform (0x20 bytes) through g_animation_decode_output. */
 struct s_animation_output

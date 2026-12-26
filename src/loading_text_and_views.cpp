@@ -100,13 +100,6 @@ struct s_view_grid_point
 #include "game_loop.h"
 #include "object_queries.h"
 
-/* The part of the picture that is drawn, and the safe area inside it that every television shows */
-struct s_screen_rectangles
-{
-	short_rectangle2d display;
-	short_rectangle2d safe_area;
-};
-
 struct s_camera_placement;
 struct s_view_grid_size;
 struct s_view_camera_fields;
@@ -132,11 +125,6 @@ struct s_render_camera_source
 	byte unknown38[0x54 - 0x38];
 };
 
-struct s_display_setup
-{
-	byte flag;
-	s_screen_rectangles screen_rectangles;
-};
 extern long g_geometry_cache_wait_frame_count;
 
 // A player's grid cells determine the screen bounds and the scale of the field of view.

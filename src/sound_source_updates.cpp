@@ -36,6 +36,7 @@
 #include "looping_sounds.h"
 #include "sound_playback.h"
 #include "sound_permutation_timing.h"
+#include "structure_geometry.h"
 
 /* an object, as the sound source code reads it */
 struct s_sound_object_view
@@ -231,29 +232,12 @@ void unit_animation_smooth_sound_weight(long object_index, real target)
 	}
 }
 
-/* Each cluster lists the portals along its boundary. */
-struct s_sound_cluster_view
-{
-	byte unknown00[0x8c];
-	long portal_count;
-	short *portal_indices;
-	byte unknown94[0xb0 - 0x94];
-};
-
-/* a portal between two clusters, with its center */
-struct s_sound_environment_view
-{
-	byte unknown00[8];
-	point3f position;
-	byte unknown14[0x24 - 0x14];
-};
-
 struct s_sound_bsp_view
 {
 	byte unknown00[0x60];
-	s_sound_environment_view *portals;
+	s_structure_portal *portals;
 	byte unknown64[0xa0 - 0x64];
-	s_sound_cluster_view *clusters;
+	s_level_cluster *clusters;
 };
 
 // Finds the portal of a cluster whose center is nearest to a point. Returns its index and its distance, or
@@ -264,12 +248,12 @@ long sound_cluster_find_nearest_portal(long cluster_index, point3f const *point,
 	long result = NONE;
 	*distance = 3.4028235e38f;
 
-	s_sound_cluster_view *cluster = &((s_sound_bsp_view *)g_loaded_level_section)->clusters[cluster_index];
+	s_level_cluster *cluster = &((s_sound_bsp_view *)g_loaded_level_section)->clusters[cluster_index];
 
 	for (long i = 0; i < cluster->portal_count; i++)
 	{
 		short index = cluster->portal_indices[i];
-		point3f *position = &((s_sound_bsp_view *)g_loaded_level_section)->portals[index].position;
+		point3f *position = &((s_sound_bsp_view *)g_loaded_level_section)->portals[index].center;
 		vector3f vector;
 		vector3d_from_points3d(position, point, &vector);
 		real length = (real)sqrt(vector.j * vector.j + (vector.k * vector.k + vector.i * vector.i));

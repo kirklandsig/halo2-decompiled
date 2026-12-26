@@ -22,13 +22,13 @@ struct s_variant_region_choices
 	byte unknown00[8];
 	long permutation_count;
 	s_model_variant_permutation *permutations;
-	short region_value;
+	short transparent_sort_level;  /* 0 to 15 */
 	byte unknown12[2];
 };
 CHECK_SIZE(s_variant_region_choices, 0x14);
 CHECK_OFFSET(s_variant_region_choices, permutation_count, 0x8);
 CHECK_OFFSET(s_variant_region_choices, permutations, 0xc);
-CHECK_OFFSET(s_variant_region_choices, region_value, 0x10);
+CHECK_OFFSET(s_variant_region_choices, transparent_sort_level, 0x10);
 
 struct s_model_variant_child
 {

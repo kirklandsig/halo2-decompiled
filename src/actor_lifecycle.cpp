@@ -421,7 +421,7 @@ void actor_apply_unit_controls(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_unit_record *unit = (s_unit_record *)moving_object_get(actor->unit_index);
-	if (unit->controlling_player == NONE || g_local_player_assignments->allow_actor_control)
+	if (unit->controlling_player == NONE || g_local_player_assignments->control_disabled)
 	{
 		s_unit_control_input state;
 		unit_control_state_set_defaults(&state);

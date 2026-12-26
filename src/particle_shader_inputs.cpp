@@ -2,8 +2,8 @@
 
 #include "base_definitions.h"
 #include "effects.h"
+#include "string_handles.h"
 #include "particle_shader_inputs.h"
-#include "record_pool.h"
 
 // @flags /O2 /arch:SSE /Gr /GL-
 
@@ -17,13 +17,13 @@ real __stdcall particle_system_get_shader_input(s_particle_system_datum const *p
 
 	switch (key)
 	{
-	case 0x03000577:
+	case _shader_input_system_age:
 		result = particle_system->normalized_age;
 		break;
-	case 0x0d00069e:
+	case _shader_input_system_random_0:
 		result = particle_system->random[0];
 		break;
-	case 0x0d00069f:
+	case _shader_input_system_random_1:
 		result = particle_system->random[1];
 		break;
 	}

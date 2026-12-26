@@ -11,18 +11,7 @@
 #include "render_light_setup.h"
 #include "fullscreen_passes.h"
 #include "vector_basis_and_quaternion.h"
-
-struct s_collision_test_result
-{
- long field_0;
- real hit_fraction;
- point3f field_8;
- byte field_14[0x24 - 0x14];
- short hit_material_index;
- byte field_26[0x40 - 0x26];
- long blocking_object_index;
- byte field_44[0x5c - 0x44];
-};
+#include "collision_result.h"
 
 // Returns 0 for clear sight, 1 when probes disagree, or 4 when the clusters cannot see each other.
 // Blocked lines shorter than 1 world unit give 4. On the rest, hits less than 1 unit from the
@@ -44,7 +33,7 @@ short __stdcall ai_rate_line_of_sight(short source_cluster, point3f const *sourc
  else
  {
   s_collision_test_result collision;
-  collision.hit_material_index = NONE;
+  collision.material_type = NONE;
   // accepts_any_hit stops at the first hit instead of finding the nearest one.
   long trace_flags = accepts_any_hit ? k_collision_ai_sight_any_hit_mask : k_collision_ai_sight_mask;
   if (ignores_breakable_surfaces)
@@ -60,8 +49,8 @@ short __stdcall ai_rate_line_of_sight(short source_cluster, point3f const *sourc
    else
    {
     is_center_clear = false;
-    clear_fraction = collision.hit_fraction;
-    blocking_index = collision.blocking_object_index;
+    clear_fraction = collision.t;
+    blocking_index = collision.struck_object_index;
    }
   }
   if ((short)probe_mode != 0)
@@ -93,8 +82,8 @@ short __stdcall ai_rate_line_of_sight(short source_cluster, point3f const *sourc
       hit = collision_trace_between_points(trace_flags, &right_point, target, ignore_object_index, NONE, &collision);
      if (hit)
      {
-      blocking_index = collision.blocking_object_index;
-      clear_fraction = collision.hit_fraction;
+      blocking_index = collision.struck_object_index;
+      clear_fraction = collision.t;
      }
     }
     else
@@ -126,8 +115,8 @@ short __stdcall ai_rate_line_of_sight(short source_cluster, point3f const *sourc
      hit = collision_trace_between_points(trace_flags, &lower_point, source, ignore_object_index, NONE, &collision);
     if (hit)
     {
-     blocking_index = collision.blocking_object_index;
-     clear_fraction = collision.hit_fraction;
+     blocking_index = collision.struck_object_index;
+     clear_fraction = collision.t;
     }
    }
    else

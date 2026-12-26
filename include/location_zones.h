@@ -7,38 +7,22 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "object_queries.h"
-
-struct s_location_zone_cluster
-{
-	byte unknown00[0x70];
-	signed char zone;
-	byte unknown71;
-	short entry_index;
-	byte unknown74[0xb0 - 0x74];
-};
-
-struct s_location_zone
-{
-	byte unknown00[2];
-	short index;
-	plane3f plane;
-	byte unknown14[4];
-};
+#include "structure_geometry.h"
+#include "structure_location.h"
 
 struct s_location_zone_bsp
 {
 	byte unknown00[0x68];
-	s_location_zone *zones;
+	s_bsp_fog_plane *fog_planes;
 	byte unknown6c[0xa0 - 0x6c];
-	s_location_zone_cluster *clusters;
+	s_level_cluster *clusters;
 	byte unknowna4[0xd4 - 0xa4];
-	long entry_count;
-	byte *entries;
+	long sound_count;
+	byte *sounds;
 };
 
-/* Apart from NONE, the low seven bits select the zone. A clear high bit includes the whole
-   cluster. A set high bit includes only points strictly below the plane.
-   On success, zone_index receives the zone's material index if requested. */
+/* Tells whether a point lies in the plane fog of its cluster (s_level_cluster::fog_reference), as water is one. The fog
+   counts only if its plane has a material, which zone_index receives if requested. */
 __forceinline bool location_point_in_zone_inline(s_location const *location, point3f const *point, short *zone_index)
 {
 	bool result = false;
@@ -46,20 +30,20 @@ __forceinline bool location_point_in_zone_inline(s_location const *location, poi
 
 	if (cluster_index != NONE)
 	{
-		s_location_zone_cluster *cluster = &((s_location_zone_bsp *)g_loaded_level_section)->clusters[cluster_index];
+		s_level_cluster *cluster = &((s_location_zone_bsp *)g_loaded_level_section)->clusters[cluster_index];
 
-		if (cluster->zone != NONE)
+		if (cluster->fog_reference != NONE)
 		{
-			s_location_zone *entry = &((s_location_zone_bsp *)g_loaded_level_section)->zones[cluster->zone & 0x7f];
+			s_bsp_fog_plane *entry = &((s_location_zone_bsp *)g_loaded_level_section)->fog_planes[cluster->fog_reference & k_fog_reference_index_mask];
 			plane3f const *plane = &entry->plane;
 
-			if (entry->index != NONE)
+			if (entry->material_type != NONE)
 			{
-				if (!(cluster->zone & 0x80) || 0.0f > plane->k * point->z + plane->j * point->y + plane->i * point->x - plane->d)
+				if (!(cluster->fog_reference & k_fog_reference_plane_flag) || 0.0f > plane->k * point->z + plane->j * point->y + plane->i * point->x - plane->d)
 				{
 					result = true;
 					if (zone_index)
-						*zone_index = entry->index;
+						*zone_index = entry->material_type;
 				}
 			}
 		}

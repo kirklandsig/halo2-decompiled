@@ -466,7 +466,7 @@ bool object_definition_request_without_bitmaps(long definition_index)
 struct s_object_owner_view
 {
 	byte unknown00[0xa4];
-	s_scenario_identifier_ab identifier;
+	s_placement_identifier identifier;
 	short name_index;
 	byte unknownae[0xc2 - 0xae];
 	short team;
@@ -650,7 +650,7 @@ void __stdcall object_wake_attached_units(long object_index)
 // @retail 0xbf760
 long object_find_by_identifier(long const *unique_id)
 {
-	s_scenario_identifier_ab const *identifier = (s_scenario_identifier_ab const *)unique_id;
+	s_placement_identifier const *identifier = (s_placement_identifier const *)unique_id;
 	long result = NONE;
 	if (identifier->source != NONE)
 	{
