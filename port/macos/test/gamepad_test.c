@@ -51,7 +51,8 @@ static int SDLCALL rumble(void *data, Uint16 low, Uint16 high)
 }
 
 static DWORD inserted, removed;
-/* a few of the game's frames, long enough for the backend's search */
+
+/* Collect insertions and removals over enough frames for the backend to search for pads. */
 static void frames(void)
 {
     DWORD in, out;
@@ -131,29 +132,51 @@ static SDL_Joystick *attach(void)
     return joystick;
 }
 
-int main(int argc, char **argv)
+/* Check for unexpected insertions while the backend starts up. */
+static void check_startup_finds_no_pad(void)
 {
-    if (argc > 1 && !strcmp(argv[1], "real"))
-        return real_pad();
-    setenv("SDL_GAMECONTROLLER_IGNORE_DEVICES", "0x054c/0x0ce6", 1);
-
     port_XInitDevices(0, NULL);
     frames();
     expect(inserted == 0, "no pad at the start");
+}
+
+/* Plug in a pad after the first scan and check which port reports it. */
+static SDL_Joystick *check_new_pad_appears_on_port_one(void)
+{
     SDL_Joystick *joystick = attach();
     frames();
     expect(inserted == 1, "a pad plugged in later shows in port 1");
+    return joystick;
+}
+
+/* Open the pad through XInput and return its handle for the remaining checks. */
+static HANDLE check_port_one_opens(void)
+{
     HANDLE device = port_XInputOpen(&port_xdevice_gamepad, 0, 0, NULL);
     expect(device != NULL, "XInputOpen");
+    return device;
+}
+
+/* Check that XInput identifies the device as a gamepad. */
+static void check_device_reports_gamepad_subtype(HANDLE device)
+{
     XINPUT_CAPABILITIES capabilities;
     expect(port_XInputGetCapabilities(device, &capabilities) == ERROR_SUCCESS && capabilities.SubType == 1, "capabilities");
+}
 
+/* Check every button and stick before moving any control. */
+static void check_idle_pad_reads_zero(HANDLE device)
+{
     struct port_input_gamepad pad = read_pad(device);
     int quiet = !pad.wButtons && !pad.sThumbLX && !pad.sThumbLY && !pad.sThumbRX && !pad.sThumbRY;
     for (int i = 0; i < 8; ++i)
         quiet &= !pad.bAnalogButtons[i];
     expect(quiet, "idle pad reads as nothing held");
+}
 
+/* Check the digital bits and analog values on both press and release of each button. */
+static void check_buttons_map_to_game_controls(SDL_Joystick *joystick, HANDLE device)
+{
     static const struct { int button, digital, analog; const char *name; } map[] = {
         {SDL_CONTROLLER_BUTTON_A, 0, 0, "a"},
         {SDL_CONTROLLER_BUTTON_B, 0, 1, "b"},
@@ -174,29 +197,37 @@ int main(int argc, char **argv)
     for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); ++i) {
         for (int down = 1; down >= 0; --down) {
             SDL_JoystickSetVirtualButton(joystick, map[i].button, (Uint8)down);
-            pad = read_pad(device);
+            struct port_input_gamepad pad = read_pad(device);
             int ok = pad.wButtons == (down ? map[i].digital : 0);
             for (int j = 0; j < 8; ++j)
                 ok &= pad.bAnalogButtons[j] == (down && j == map[i].analog ? 255 : 0);
             expect(ok, map[i].name);
         }
     }
+}
 
+/* Check each trigger at full pull, halfway and at rest while the other stays released. */
+static void check_triggers_scale_independently(SDL_Joystick *joystick, HANDLE device)
+{
     for (int side = 0; side < 2; ++side) {
         static const struct { int raw, value; } trigger[] = {{32767, 255}, {0, 127}, {-32768, 0}};
         for (int i = 0; i < 3; ++i) {
             SDL_JoystickSetVirtualAxis(joystick, SDL_CONTROLLER_AXIS_TRIGGERLEFT + side, (Sint16)trigger[i].raw);
-            pad = read_pad(device);
+            struct port_input_gamepad pad = read_pad(device);
             expect(pad.bAnalogButtons[6 + side] == trigger[i].value && !pad.bAnalogButtons[7 - side], "trigger");
             printf("trigger %d: axis %d reads %d\n", side, trigger[i].raw, pad.bAnalogButtons[6 + side]);
         }
     }
+}
 
+/* Check each stick axis in isolation, including the limit when negating -32768. */
+static void check_only_vertical_stick_axes_are_inverted(SDL_Joystick *joystick, HANDLE device)
+{
     for (int axis = 0; axis < 4; ++axis) {
         static const int raw[] = {32767, -32768, 0};
         for (int i = 0; i < 3; ++i) {
             SDL_JoystickSetVirtualAxis(joystick, axis, (Sint16)raw[i]);
-            pad = read_pad(device);
+            struct port_input_gamepad pad = read_pad(device);
             const short got[4] = {pad.sThumbLX, pad.sThumbLY, pad.sThumbRX, pad.sThumbRY};
             int want = !(axis & 1) ? raw[i] : raw[i] == -32768 ? 32767 : -raw[i];
             for (int j = 0; j < 4; ++j)
@@ -204,7 +235,11 @@ int main(int argc, char **argv)
             printf("stick axis %d: %d reads %d\n", axis, raw[i], got[axis]);
         }
     }
+}
 
+/* Request different speeds so the callback can tell the two motors apart. */
+static void check_left_speed_drives_low_motor(HANDLE device)
+{
     XINPUT_FEEDBACK feedback;
     memset(&feedback, 0, sizeof(feedback));
     feedback.Rumble.wLeftMotorSpeed = 30000;
@@ -212,37 +247,108 @@ int main(int argc, char **argv)
     port_XInputSetState(device, &feedback);
     frames();
     expect(rumble_left == 30000 && rumble_right == 10000, "rumble: left is the low motor");
+}
+
+/* Check that the requested speed lasts beyond one SDL rumble interval. */
+static void check_long_rumble_continues(void)
+{
     int calls = rumble_calls;
     frames();
     frames();
     expect(rumble_left == 30000 && rumble_calls >= calls, "a long rumble goes on");
+}
+
+/* Check that both motors stop before the next frame when the player leaves. */
+static void check_going_away_stops_motors(void)
+{
     port_gamepad_away(1);
     expect(!rumble_left && !rumble_right, "away: the motors stop at once");
+}
+
+/* Check that the earlier rumble request takes effect again when the player returns. */
+static void check_returning_resumes_rumble(void)
+{
     port_gamepad_away(0);
     frames();
     expect(rumble_left == 30000, "back: the motors run again");
+}
+
+/* Check that the game's exit call silences both motors. */
+static void check_exit_stops_motors(void)
+{
     port_gamepad_stop_rumble();
     expect(!rumble_left && !rumble_right, "stop at exit");
+}
 
+/* Disconnect the virtual pad and check the removal bit for port one. */
+static void check_unplugging_reports_removal(SDL_Joystick *joystick)
+{
     SDL_JoystickClose(joystick);
     SDL_JoystickDetachVirtual(virtual_index());
     frames();
     expect(removed == 1, "unplugging shows as a removal");
+}
+
+/* Check that the old handle no longer supplies input before closing it. */
+static void check_unplugged_pad_has_no_state(HANDLE device)
+{
     XINPUT_STATE state;
     expect(port_XInputGetState(device, &state) != ERROR_SUCCESS, "no state from an unplugged pad");
     port_XInputClose(device);
+}
 
-    joystick = attach();
+/* Check that the same model gets its old port when plugged in again. */
+static void check_reconnected_pad_returns_to_port_one(void)
+{
+    attach();
     frames();
     expect(inserted == 1, "plugged in again: port 1 again");
+}
 
-    /* what the window's way out after a failed start does */
+/* Check that quitting SDL removes the pad, as when the window fails to start. */
+static void check_sdl_quit_removes_pad(void)
+{
     SDL_Quit();
     frames();
     expect(removed & 1, "the library ended: the pad is taken out");
-    joystick = attach();
+}
+
+/* Check that the backend finds a new pad after restarting SDL. */
+static void check_sdl_restart_finds_pad(void)
+{
+    attach();
     frames();
     expect(inserted & 1, "and the library starts again");
+}
+
+/* Run the virtual pad checks unless the caller asks to try a real pad. */
+int main(int argc, char **argv)
+{
+    if (argc > 1 && !strcmp(argv[1], "real"))
+        return real_pad();
+    setenv("SDL_GAMECONTROLLER_IGNORE_DEVICES", "0x054c/0x0ce6", 1);
+
+    check_startup_finds_no_pad();
+    SDL_Joystick *joystick = check_new_pad_appears_on_port_one();
+    HANDLE device = check_port_one_opens();
+    check_device_reports_gamepad_subtype(device);
+
+    check_idle_pad_reads_zero(device);
+    check_buttons_map_to_game_controls(joystick, device);
+    check_triggers_scale_independently(joystick, device);
+    check_only_vertical_stick_axes_are_inverted(joystick, device);
+
+    check_left_speed_drives_low_motor(device);
+    check_long_rumble_continues();
+    check_going_away_stops_motors();
+    check_returning_resumes_rumble();
+    check_exit_stops_motors();
+
+    check_unplugging_reports_removal(joystick);
+    check_unplugged_pad_has_no_state(device);
+    check_reconnected_pad_returns_to_port_one();
+    check_sdl_quit_removes_pad();
+    check_sdl_restart_finds_pad();
 
     printf("%s\n", failures ? "FAILED" : "passed");
     return failures != 0;
