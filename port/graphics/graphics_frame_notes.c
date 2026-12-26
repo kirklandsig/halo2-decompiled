@@ -592,6 +592,8 @@ static void port_frame_notes_visibility(struct port_notes *file)
 static void port_frame_notes_time(struct port_notes *file)
 {
 	struct port_time_totals t;
+	struct port_second_counts second;
+	unsigned long kept[2];
 	int part, any = 0;
 	port_time_totals_get(&t);
 	PORT_NOTE(file, "time: frames ended, their seconds, the mean and the slowest frame in milliseconds\t%lu, %.3f, "
@@ -601,6 +603,12 @@ static void port_frame_notes_time(struct port_notes *file)
 	for (part = 0; part < PORT_TIME_PARTS; part++)
 		PORT_NOTE(file, "%s%s %.3f", part ? ", " : "", port_time_part_name(part), (double)t.ns[part] * 1e-9);
 	PORT_NOTE(file, "\n");
+	PORT_NOTE(file, "time: of them, on the second thread beside the game\t");
+	for (part = 0; part < PORT_TIME_PARTS; part++)
+		if (t.beside_ns[part])
+			PORT_NOTE(file, "%s%s %.3f", any++ ? ", " : "", port_time_part_name(part), (double)t.beside_ns[part] * 1e-9);
+	PORT_NOTE(file, "%s\n", any ? "" : "none");
+	any = 0;
 	PORT_NOTE(file, "time: the waits for the host device by the part that asked (part waits seconds)\t");
 	for (part = 0; part < PORT_TIME_PARTS; part++)
 		if (t.waits[part])
@@ -608,6 +616,12 @@ static void port_frame_notes_time(struct port_notes *file)
 				(double)t.wait_ns[part] * 1e-9);
 	PORT_NOTE(file, "%s\n", any ? "" : "none");
 	PORT_NOTE(file, "time: parts entered on a thread not measured\t%lu\n", t.other_threads);
+	port_second_counts_get(&second);
+	port_calls_check_counts(kept);
+	PORT_NOTE(file, "time: the second thread's calls queued, waits for them all and for room, times it slept, most bytes "
+		"queued\t%lu, %lu, %lu, %lu, %lu\n", second.calls, second.waits, second.full, second.slept, second.most);
+	PORT_NOTE(file, "time: with its check, pieces of memory compared after the draws that needed them, and changed\t%lu, %lu\n",
+		kept[0], kept[1]);
 }
 
 void port_frame_notes(struct port_notes *file, struct port_target const *target)

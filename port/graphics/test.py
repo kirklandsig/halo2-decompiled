@@ -52,11 +52,13 @@ from graphics_tools import (
 from picture_tests import (
     run_combine_test, run_depth_test, run_division_test, run_merge_test, run_outside_test, run_sides_test,
     run_spread_test, run_stipple_test, run_water_test)
+from second_tests import run_race_test, run_second_test
 from shape_tests import run_levels_test, run_own_test, run_shapes_test
 from watch_tests import run_behind_test, run_frames_test, run_room_test, run_watch_test
 
-# the one setting of the caller's these tests take: the host device they run on
-KEPT_SETTINGS = ("HALO2_PORT_VULKAN_DEVICE",)
+# the settings of the caller's these tests take: the host device they run on, and the second thread for the drawing, with
+# which every part must hold as without it
+KEPT_SETTINGS = ("HALO2_PORT_VULKAN_DEVICE", "HALO2_PORT_SECOND_THREAD")
 
 CALLS_TEST = "device_test.cpp"      # every call the game makes
 RECORD_TEST = "record_test.cpp"     # the push recorder (graphics_record.c, HALO2_PORT_PUSH_RECORD)
@@ -584,7 +586,7 @@ PARTS = (run_calls_test, run_settings_screen, run_record_test, run_host_tests, r
          run_cardless_test, run_least_test, run_division_test, run_made_test, run_light_test, run_rules_test,
          run_told_test, run_water_test, run_shapes_test, run_levels_test, run_own_test, run_room_test, run_watch_test,
          run_code_test, run_outside_test, run_merge_test, run_faults_test, run_passed_test, run_frames_test,
-         run_layer_test, run_game_tests)
+         run_layer_test, run_game_tests, run_second_test, run_race_test)
 
 
 def build_all(log):

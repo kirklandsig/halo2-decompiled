@@ -103,7 +103,8 @@ def frame_times_fine(path, mode):
     """Check the HALO2_PORT_GRAPHICS_TIMES file. Return (success, report text).
 
     Rows must run from frame 1 through at least FRAME_FILE_NUMBER. Each frame's times
-    must add up to its total, allowing for rounding to whole microseconds.
+    must add up to its total, allowing for rounding to whole microseconds; with the
+    second thread on they may be more, as it works beside the game.
     Check drawing time, device waits and render passes against the selected backend."""
     try:
         lines = path.read_text().splitlines()
@@ -113,7 +114,7 @@ def frame_times_fine(path, mode):
     counted = ["waits", "draws", "triangles", "passes", "switches", "barriers", "copies", "cpu"]
     parts = header[2:-len(counted)]
     wanted = ["game", "push", "vertex", "draw", "record", "hash", "texture", "pipeline", "memory", "wait", "raster",
-              "clear", "present", "check", "file", "pace"]
+              "clear", "present", "check", "file", "pace", "second"]
     if header[:2] != ["frame", "us"] or parts != wanted or header[-len(counted):] != counted:
         return False, "FAILS (header %r)" % header
     rows = []
@@ -127,7 +128,8 @@ def frame_times_fine(path, mode):
         return False, "FAILS (frames %r)" % numbers[:10]
     column = {name: i + 2 for i, name in enumerate(parts)}
     for row in rows:
-        if abs(sum(row[2:2 + len(parts)]) - row[1]) > len(parts) + 1:
+        more = sum(row[2:2 + len(parts)]) - row[1]
+        if more < -len(parts) - 1 or (more > len(parts) + 1 and not os.environ.get("HALO2_PORT_SECOND_THREAD")):
             return False, "FAILS (frame %d: parts %d us, frame %d us)" % (row[0], sum(row[2:2 + len(parts)]), row[1])
     total = lambda name: sum(row[column[name]] for row in rows)
     waits = sum(row[-8] for row in rows)

@@ -56,7 +56,7 @@ static inline double now_ms(void)
 	return t.seconds * 1000.0 + t.nanoseconds / 1000000.0;
 }
 
-#include "graphics_test_calls.h"     /* what a test calls of the device beside the game's calls */
+#include "test_looks.h"              /* what a test calls of the device beside the game's calls */
 extern "C" int port_frame_left_out;  /* graphics_frames.h */
 
 static int test_failures;

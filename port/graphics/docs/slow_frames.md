@@ -16,6 +16,7 @@ The words tell work from waiting:
 | the game held 2 pictures back | after a return to a checkpoint, a cut or a new part of a level, the game can give textures and geometry three frames to load and show only the last. At 30 pictures a second that takes at least 100 ms |
 | waited for the display | the frame did little else: the one before it was late, or the PC was |
 | the game's thread stood still | it had no processor, or it read a file itself |
+| the game waited for the second thread, which drew | with [that thread](device.md#a-second-thread-for-the-drawing) alone: its vertices and draws took longer than the game's own work beside them |
 
 The log allows a burst of 24 lines. It earns back one line every four seconds,
 up to 24. The next line says how many were skipped. A last line sums up all

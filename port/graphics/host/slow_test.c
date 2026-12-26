@@ -391,6 +391,23 @@ int main(void)
 		port_slow_text(text, sizeof(text), &f);
 		test_check("a level that came", strstr(text, "60 ms a level's shaders were made before its first picture, and the card's "
 			"driver made 1 shader that nothing had drawn with before") != NULL);
+		/* the vertices and the drawing beside the game: 100 ms, of which the game worked 20 and waited 80 */
+		memset(&f, 0, sizeof(f));
+		f.frame_ns = 100 * MS;
+		f.ns[PORT_TIME_GAME] = f.worked_ns = 20 * MS;
+		f.ns[PORT_TIME_SECOND] = 80 * MS;
+		f.ns[PORT_TIME_VERTEX] = f.beside_ns[PORT_TIME_VERTEX] = 30 * MS;
+		f.ns[PORT_TIME_DRAW] = f.beside_ns[PORT_TIME_DRAW] = 35 * MS;
+		f.ns[PORT_TIME_PIPELINE] = f.beside_ns[PORT_TIME_PIPELINE] = 25 * MS;
+		f.draws = 412;
+		f.triangles = 31200;
+		port_slow_text(text, sizeof(text), &f);
+		test_check("a second thread: what the game waited for it, its shaders by their own words", strstr(text,
+			". 55 ms the game waited for the second thread, which drew (412 draws, 31200 triangles); 25 ms shaders were put "
+			"together; 20 ms the game worked and drew (412 draws, 31200 triangles)") != NULL);
+		f.ns[PORT_TIME_PIPELINE] = f.beside_ns[PORT_TIME_PIPELINE] = 200 * MS;
+		port_slow_text(text, sizeof(text), &f);
+		test_check("no longer than the game waited", strstr(text, ". 80 ms shaders were put together; 20 ms the game worked") != NULL);
 		memset(small, 'x', sizeof(small));
 		port_slow_text(small, sizeof(small) - 8, &f);
 		test_check("a line too long for its room is cut", strlen(small) == sizeof(small) - 9 && small[sizeof(small) - 8] == 'x');

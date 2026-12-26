@@ -1,0 +1,741 @@
+/* port/graphics/second_test.cpp: a second thread for the drawing (graphics_second.h). The console's device
+   had taken a call's words when the call returned, so the game writes over them at once, for its next
+   draw. Here each row of a picture is eight rectangles that differ in one thing alone, always given at
+   the same address; and right after its call that thing is spoiled. Every rectangle must have the colour
+   and the place it was called with, however late the second thread comes to it
+   (HALO2_PORT_SECOND_THREAD=late: when the game's thread waits for it and not before).
+
+   Two rows are what the game asks before it writes: vertices after a busy test, texels after a lock; and
+   every other call that has to find the device's work done is made once with a draw in the queue. Then the
+   states read back, a visibility test's count, a texture released while it is set, a picture rounded
+   another way, and more calls than the queue holds.
+
+   With the word "broken" the game's side writes over vertices that a queued draw still needs and does not
+   ask: HALO2_PORT_SECOND_THREAD=check has to find that.
+
+   test.py runs it with the second thread off and on; the pictures' sums must be the same. */
+#include "test_drawing.h"
+
+enum { WIDTH = 640, HEIGHT = 480, CELLS = 8, WIDE = WIDTH / CELLS, HIGH = 36, EDGE = 4, SIDE = 16, PICTURES = 3 };
+static DWORD const CLEARED = 0xff101010, WHITE = 0xffffffff;
+
+static unsigned failures;
+static D3DSurface *back, *depth;
+
+static void check(char const *what, bool good)
+{
+	failures += !good;
+	printf("%s second %s\n", good ? "PASS" : "FAIL", what);
+}
+
+/* a cell's colour, another in each picture */
+static int picture;
+static DWORD color_of(int cell)
+{
+	return 0xff000000u | (DWORD)(30 * cell + 20) << 16 | (DWORD)(255 - 25 * cell) << 8 | (DWORD)(60 * picture + cell + 40);
+}
+
+/* whatever is at an address, it is no more what it was */
+static void spoil(void *at, unsigned bytes)
+{
+	memset(at, 0x5a, bytes);
+}
+
+/* ---- a rectangle, from calls or from a vertex buffer ---- */
+
+struct corner_words
+{
+	float place[4], set[4];
+	DWORD color, other;
+};
+
+/* a cell's four corners, with its colour and one that is wrong beside it */
+static void corners(corner_words *to, int cell, int row, DWORD color, DWORD other)
+{
+	for (int i = 0; i < 4; i++)
+	{
+		int const right = i == 1 || i == 2, down = i >= 2;
+		float const x = (float)(cell * WIDE + EDGE + right * (WIDE - 2 * EDGE));
+		float const y = (float)(row * HIGH + EDGE + down * (HIGH - 2 * EDGE));
+		corner_words const made = { { (x - 320.5f) / 320.0f, (y - 240.5f) / -240.0f, 0.5f, 1.0f }, { 0.5f, 0.5f, 0.0f, 1.0f },
+			color, other };
+		to[i] = made;
+	}
+}
+
+static void given_rectangle(int cell, int row, DWORD color)
+{
+	corner_words four[4];
+	corners(four, cell, row, color, color);
+	D3DDevice_Begin(D3DPT_QUADLIST);
+	for (int i = 0; i < 4; i++)
+	{
+		D3DDevice_SetVertexDataColor(9, color);
+		D3DDevice_SetVertexData4f(2, four[i].set[0], four[i].set[1], four[i].set[2], four[i].set[3]);
+		D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, four[i].place[0], four[i].place[1], four[i].place[2], four[i].place[3]);
+	}
+	D3DDevice_End();
+}
+
+/* the vertices' layout and the stream, as the game's cache keeps them: at one place for every draw */
+static struct { int stream, offset, format; unsigned char flags[2]; short unused; } layout[16];
+static DWORD streams[1][3];
+static D3DResource header;
+enum { COLOR_AT = 32, OTHER_AT = 36 };
+
+static void use_buffer(corner_words const *vertices, int color_at)
+{
+	memset(layout, 0, sizeof(layout));
+	for (int i = 0; i < 16; i++)
+		layout[i].format = 2;
+	layout[0].format = layout[2].format = 0x42;
+	layout[2].offset = 16;
+	layout[9].format = 0x40;
+	layout[9].offset = color_at;
+	header.Common = 1;
+	header.Data = (DWORD)port_video_physical(vertices);
+	streams[0][0] = (DWORD)&header;
+	streams[0][1] = sizeof(corner_words);
+	streams[0][2] = 0;
+	D3DDevice_SetVertexShaderInputDirect((D3DVERTEXATTRIBUTEFORMAT *)layout, 1, (D3DSTREAM_INPUT *)streams);
+	spoil(streams, sizeof(streams));
+}
+
+static void indexed_rectangle(int first)
+{
+	static WORD indices[4];
+	for (int i = 0; i < 4; i++)
+		indices[i] = (WORD)(first + i);
+	D3DDevice_DrawIndexedVertices(D3DPT_QUADLIST, 4, indices);
+	spoil(indices, sizeof(indices));
+}
+
+/* ---- the rows, each with one thing that is always at the same address ---- */
+
+static corner_words *buffer;     /* four corners a cell */
+static D3DTexture *texture, *numbered;     /* one of colours, one of numbers for a palette's */
+static BYTE *texels[2];
+static D3DCOLOR *palettes[2];
+static D3DTexture *drawn[2];
+static D3DSurface *drawn_on[2];
+
+static void corner_colors(void)
+{
+	D3DPIXELSHADERDEF program;
+	show_register(&program, 0, 4);
+}
+
+static void texture_colors(void)
+{
+	D3DPIXELSHADERDEF program;
+	show_register(&program, 1, 8);
+}
+
+static void fill(BYTE *to, DWORD color)
+{
+	for (int i = 0; i < SIDE * SIDE; i++)
+		((DWORD *)to)[i] = color;
+}
+
+static void indices_row(int row)
+{
+	corner_words *const cells = buffer;
+	for (int cell = 0; cell < CELLS; cell++)
+		corners(cells + 4 * cell, cell, row, color_of(cell), CLEARED);
+	use_buffer(cells, COLOR_AT);
+	for (int cell = 0; cell < CELLS; cell++)
+		indexed_rectangle(4 * cell);
+}
+
+static void constants_row(int row)
+{
+	/* the first cell's corners each time: the constants move them */
+	static float constants[8];
+	for (int cell = 0; cell < CELLS; cell++)
+	{
+		float const now[8] = { WIDTH * 0.5f, HEIGHT * -0.5f, DEPTH_STEPS, 0.0f, WIDTH * 0.5f + 0.5f + (float)(cell * WIDE),
+			HEIGHT * 0.5f + 0.5f, 0.0f, 0.0f };
+		memcpy(constants, now, sizeof(constants));
+		D3DDevice_SetVertexShaderConstant(-86, constants, 2);
+		spoil(constants, sizeof(constants));
+		given_rectangle(0, row, color_of(cell));
+	}
+	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
+}
+
+static void pixel_program_row(int row)
+{
+	/* a program that shows its own constant */
+	static D3DPIXELSHADERDEF program;
+	for (int cell = 0; cell < CELLS; cell++)
+	{
+		memset(&program, 0, sizeof(program));
+		program.PSCombinerCount = 0x11100;
+		program.PSFinalCombinerConstant0 = color_of(cell);
+		program.PSFinalCombinerInputsABCD = 0x1;
+		program.PSFinalCombinerInputsEFG = 0x11 << 8;
+		D3DDevice_SetPixelShaderProgram(&program);
+		spoil(&program, sizeof(program));
+		given_rectangle(cell, row, WHITE);
+	}
+	corner_colors();
+}
+
+static void vertex_program_row(int row)
+{
+	/* the colour passed on is register 9's, or register 10's by turns */
+	static DWORD program[1 + 4 * 4];
+	for (int cell = 0; cell < CELLS; cell++)
+	{
+		int const from = 9 + (cell & 1);
+		program[0] = 4u << 16;
+		own_program_tail(program + 1);
+		program[2] = (1u << 21) | ((DWORD)from << 9) | 0x1bu;
+		D3DDevice_LoadVertexShaderProgram(program, 0);
+		D3DDevice_SelectVertexShaderDirect(NULL, 0);
+		spoil(program, sizeof(program));
+		D3DDevice_SetVertexDataColor(10, from == 10 ? color_of(cell) : WHITE);
+		given_rectangle(cell, row, from == 9 ? color_of(cell) : WHITE);
+	}
+	load_own_program(texture_program, 1);
+}
+
+static void layout_row(int row)
+{
+	corner_words *const cells = buffer + 4 * CELLS;
+	for (int cell = 0; cell < CELLS; cell++)
+		corners(cells + 4 * cell, cell, row, cell & 1 ? WHITE : color_of(cell), cell & 1 ? color_of(cell) : WHITE);
+	for (int cell = 0; cell < CELLS; cell++)
+	{
+		use_buffer(cells, cell & 1 ? OTHER_AT : COLOR_AT);
+		indexed_rectangle(4 * cell);
+		layout[9].offset = cell & 1 ? COLOR_AT : OTHER_AT;
+	}
+}
+
+static void buffer_header_row(int row)
+{
+	corner_words *const cells = buffer + 4 * 2 * CELLS;
+	for (int cell = 0; cell < CELLS; cell++)
+		corners(cells + 4 * cell, cell, row, color_of(cell), CLEARED);
+	for (int cell = 0; cell < CELLS; cell++)
+	{
+		use_buffer(cells + 4 * cell, COLOR_AT);
+		indexed_rectangle(0);
+		header.Data = (DWORD)port_video_physical(buffer);
+	}
+}
+
+/* (two colours by turns, as there are two textures) */
+static DWORD turns_color(int cell)
+{
+	return color_of(cell & 1);
+}
+
+static void texture_header_row(int row)
+{
+	static D3DTexture own;
+	texture_colors();
+	for (int i = 0; i < 2; i++)
+		fill(texels[i], turns_color(i));
+	for (int cell = 0; cell < CELLS; cell++)
+	{
+		own = *texture;
+		own.Data = (DWORD)port_video_physical(texels[cell & 1]);
+		D3DDevice_SetTexture(0, &own);
+		given_rectangle(cell, row, WHITE);
+		own.Data = (DWORD)port_video_physical(texels[~cell & 1]);
+	}
+	D3DDevice_SetTexture(0, NULL);
+	corner_colors();
+}
+
+static void palette_header_row(int row)
+{
+	/* a texture that is number 7 all over, and one header for two palettes by turns */
+	static D3DPalette own;
+	texture_colors();
+	for (int i = 0; i < 2; i++)
+		for (int k = 0; k < 256; k++)
+			palettes[i][k] = k == 7 ? turns_color(i) : WHITE;
+	own.Common = 0x30001;
+	D3DDevice_SetTexture(0, numbered);
+	for (int cell = 0; cell < CELLS; cell++)
+	{
+		own.Data = (DWORD)port_video_physical(palettes[cell & 1]);
+		D3DDevice_SetPalette(0, &own);
+		given_rectangle(cell, row, WHITE);
+		own.Data = (DWORD)port_video_physical(palettes[~cell & 1]);
+	}
+	D3DDevice_SetPalette(0, NULL);
+	D3DDevice_SetTexture(0, NULL);
+	corner_colors();
+}
+
+/* (nothing of a rectangle is left where the pattern is empty) */
+static DWORD stipple_color(int cell)
+{
+	return cell & 1 ? CLEARED : color_of(cell);
+}
+
+static void stipple_row(int row)
+{
+	static DWORD pattern[32];
+	D3DDevice_SetRenderState(D3DRS_STIPPLEENABLE, 1);
+	for (int cell = 0; cell < CELLS; cell++)
+	{
+		memset(pattern, cell & 1 ? 0 : 0xff, sizeof(pattern));
+		D3DDevice_SetStipple(pattern);
+		given_rectangle(cell, row, color_of(cell));
+		memset(pattern, cell & 1 ? 0xff : 0, sizeof(pattern));
+	}
+	D3DDevice_SetRenderState(D3DRS_STIPPLEENABLE, 0);
+	D3DDevice_SetStipple(NULL);
+}
+
+static void push_words_row(int row)
+{
+	/* begin; the corners in one array (their registers in order), end: written by the game itself. The
+	   first block ends within a corner, which is dropped: the next room begins one anew */
+	enum { CORNER = 9, WORDS = 1 + 4 * CORNER + 2, STRAY = 4 };
+	use_buffer(buffer, COLOR_AT);
+	D3DDevice_SelectVertexShaderDirect((D3DVERTEXATTRIBUTEFORMAT *)layout, 0);
+	for (int cell = 0; cell < CELLS; cell++)
+	{
+		corner_words four[4];
+		DWORD *const begin = D3DDevice_BeginPush(3 + STRAY);
+		begin[0] = D3DPUSH_ENCODE(D3DPUSH_SET_BEGIN_END, 1);
+		begin[1] = D3DPT_QUADLIST;
+		begin[2] = D3DPUSH_ENCODE(D3DPUSH_INLINE_ARRAY | D3DPUSH_NOINCREMENT_FLAG, STRAY);
+		memset(begin + 3, 0, STRAY * sizeof(DWORD));
+		D3DDevice_EndPush(begin + 3 + STRAY);
+		DWORD *const push = D3DDevice_BeginPush(WORDS), *word = push;
+		corners(four, cell, row, color_of(cell), CLEARED);
+		*word++ = D3DPUSH_ENCODE(D3DPUSH_INLINE_ARRAY | D3DPUSH_NOINCREMENT_FLAG, 4 * CORNER);
+		for (int i = 0; i < 4; i++, word += CORNER)
+			memcpy(word, &four[i], CORNER * sizeof(DWORD));
+		*word++ = D3DPUSH_ENCODE(D3DPUSH_SET_BEGIN_END, 1);
+		*word++ = 0;
+		D3DDevice_EndPush(word);
+		spoil(push, WORDS * sizeof(DWORD));
+	}
+	D3DDevice_SelectVertexShaderDirect(NULL, 0);
+}
+
+static void busy_row(int row)
+{
+	/* one cell's vertices, written over for the next once the busy test says that nobody needs them */
+	corner_words *const cell_of = buffer + 4 * 3 * CELLS;
+	for (int cell = 0; cell < CELLS; cell++)
+	{
+		header.Data = (DWORD)port_video_physical(cell_of);
+		while (D3DResource_IsBusy(&header))
+		{
+		}
+		corners(cell_of, cell, row, color_of(cell), CLEARED);
+		use_buffer(cell_of, COLOR_AT);
+		indexed_rectangle(0);
+	}
+	while (D3DResource_IsBusy(&header))
+	{
+	}
+	spoil(cell_of, 4 * sizeof(*cell_of));
+}
+
+static void lock_row(int row)
+{
+	D3DLOCKED_RECT locked;
+	texture_colors();
+	for (int cell = 0; cell < CELLS; cell++)
+	{
+		D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
+		fill((BYTE *)locked.pBits, color_of(cell));
+		D3DTexture_UnlockRect(texture, 0);
+		D3DDevice_SetTexture(0, texture);
+		given_rectangle(cell, row, WHITE);
+	}
+	D3DDevice_SetTexture(0, NULL);
+	corner_colors();
+}
+
+/* (what was drawn into each of the two last) */
+static DWORD target_color(int cell)
+{
+	return color_of(CELLS - 2 + (cell & 1));
+}
+
+static void target_header_row(int row)
+{
+	/* one header for two targets by turns; then what each of them has */
+	static D3DSurface own;
+	for (int cell = 0; cell < CELLS; cell++)
+	{
+		own = *drawn_on[cell & 1];
+		D3DDevice_SetRenderTarget(&own, NULL);
+		set_viewport(0, 0, SIDE, SIDE);
+		D3DDevice_Clear(0, NULL, 0xf0, color_of(cell), 1.0f, 0);
+		own = *drawn_on[~cell & 1];
+	}
+	D3DDevice_SetRenderTarget(back, depth);
+	set_viewport(0, 0, WIDTH, HEIGHT);
+	texture_colors();
+	for (int cell = 0; cell < CELLS; cell++)
+	{
+		D3DDevice_SetTexture(0, drawn[cell & 1]);
+		given_rectangle(cell, row, WHITE);
+	}
+	D3DDevice_SetTexture(0, NULL);
+	corner_colors();
+}
+
+static struct
+{
+	char const *what;
+	void (*draw)(int row);
+	DWORD (*color)(int cell);
+} const rows[] = {
+	{ "the indices", indices_row, color_of },
+	{ "the vertex constants", constants_row, color_of },
+	{ "the pixel program", pixel_program_row, color_of },
+	{ "the vertex program", vertex_program_row, color_of },
+	{ "the vertices' layout", layout_row, color_of },
+	{ "a vertex buffer's header", buffer_header_row, color_of },
+	{ "a texture's header", texture_header_row, turns_color },
+	{ "a palette's header", palette_header_row, turns_color },
+	{ "the stipple pattern", stipple_row, stipple_color },
+	{ "the push words", push_words_row, color_of },
+	{ "vertices after a busy test", busy_row, color_of },
+	{ "texels after a lock", lock_row, color_of },
+	{ "a target's header", target_header_row, target_color }
+};
+enum { ROWS = sizeof(rows) / sizeof(rows[0]) };
+
+/* every pixel of a row's cells: the colour within, the clear's around it */
+static bool row_is_right(DWORD const *pixels, int row)
+{
+	for (int y = row * HIGH; y < (row + 1) * HIGH; y++)
+		for (int x = 0; x < WIDTH; x++)
+		{
+			int const cell = x / WIDE, across = x % WIDE, down = y % HIGH;
+			bool const within = across >= EDGE && across < WIDE - EDGE && down >= EDGE && down < HIGH - EDGE;
+			if ((pixels[y * WIDTH + x] | 0xff000000u) != (within ? rows[row].color(cell) : CLEARED))
+				return false;
+		}
+	return true;
+}
+
+/* ---- a picture ---- */
+
+static void begin_picture(void)
+{
+	D3DDevice_SetRenderTarget(back, depth);
+	set_viewport(0, 0, WIDTH, HEIGHT);
+	D3DDevice_Clear(0, NULL, 0xf3, CLEARED, 1.0f, 0);
+	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
+	load_own_program(texture_program, 1);
+	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
+	stage_states(1, 1);
+	corner_colors();
+}
+
+static void rows_picture(void)
+{
+	static DWORD pixels[WIDTH * HEIGHT];
+	begin_picture();
+	for (int row = 0; row < ROWS; row++)
+		rows[row].draw(row);
+	keep(back, pixels, WIDTH, HEIGHT);
+	for (int row = 0; row < ROWS; row++)
+	{
+		char what[80];
+		sprintf(what, "%s, picture %d", rows[row].what, picture);
+		check(what, row_is_right(pixels, row));
+	}
+	printf("picture %d %08lx\n", picture, (unsigned long)checksum((unsigned char const *)pixels, sizeof(pixels)));
+	D3DDevice_Swap(0);
+}
+
+/* what the game reads back of what it set, among calls that wait */
+static void states_picture(void)
+{
+	D3DVIEWPORT8 viewport;
+	DWORD value[4];
+	begin_picture();
+	D3DDevice_SetTextureStageState(2, D3DTSS_MAGFILTER, 1);
+	given_rectangle(0, 0, WHITE);
+	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0x901);
+	D3DDevice_GetRenderState(D3DRS_CULLMODE, &value[0]);
+	D3DDevice_SetRenderState_Simple(D3DSIMPLERENDERSTATEENCODE[D3DRS_ALPHATESTENABLE], 1);
+	D3DDevice_GetRenderState(D3DRS_ALPHATESTENABLE, &value[1]);
+	D3DDevice_SetTextureStageState(2, D3DTSS_MAGFILTER, 2);
+	D3DDevice_GetTextureStageState(2, D3DTSS_MAGFILTER, &value[2]);
+	D3DDevice_GetTextureStageState(0, D3DTSS_ADDRESSU, &value[3]);
+	set_viewport(16, 24, 100, 50);
+	D3DDevice_GetViewport(&viewport);
+	check("render states read back", value[0] == 0x901 && value[1] == 1);
+	check("texture stage states read back", value[2] == 2 && value[3] == 1);
+	check("the viewport read back", viewport.X == 16 && viewport.Y == 24 && viewport.Width == 100 && viewport.Height == 50);
+	D3DDevice_Swap(0);
+}
+
+/* a visibility test's count, read two pictures later among calls that wait, and in the picture of its end */
+static UINT count_of(DWORD index)
+{
+	UINT pixels = 0;
+	ULONGLONG timestamp;
+	return D3DDevice_GetVisibilityTestResult(index, &pixels, &timestamp) == S_OK ? pixels : ~0u;
+}
+
+static void test_cells(DWORD index, int cells)
+{
+	DWORD *const push = D3DDevice_BeginPush(3);
+	push[0] = D3DPUSH_ENCODE(0x17c8, 2);
+	push[1] = push[2] = 1;
+	D3DDevice_EndPush(push + 3);
+	for (int cell = 0; cell < cells; cell++)
+		given_rectangle(cell, 3, WHITE);
+	D3DDevice_EndVisibilityTest(index);
+}
+
+static void visibility_pictures(void)
+{
+	UINT const all = (WIDE - 2 * EDGE) * (HIGH - 2 * EDGE);
+	begin_picture();
+	test_cells(6, 1);
+	D3DDevice_Swap(0);
+	begin_picture();
+	D3DDevice_Swap(0);
+	begin_picture();
+	given_rectangle(0, 0, WHITE);
+	check("a visibility test's count, two pictures later", count_of(6) == all);
+	/* the same test again, and at once its new count */
+	test_cells(6, 3);
+	check("a visibility test's count in the picture that ended it", count_of(6) == 3 * all);
+	D3DDevice_Swap(0);
+}
+
+/* every other call that has to find the device's work done, each made with a draw in the queue */
+static void __cdecl called_back(DWORD)
+{
+}
+
+static void asking_picture(void)
+{
+	static D3DCubeTexture *cube;
+	static D3DVolumeTexture *volume;
+	static D3DPalette *palette;
+	static D3DSurface *surface;
+	static D3DLOCKED_RECT locked;
+	static D3DLOCKED_BOX box;
+	static struct
+	{
+		char const *what;
+		void (*ask)(void);
+	} const asks[] = {
+		{ "D3DDevice_IsBusy", [] { D3DDevice_IsBusy(); } },
+		{ "D3DDevice_FlushVertexCache", [] { D3DDevice_FlushVertexCache(); } },
+		{ "D3DDevice_InsertCallback", [] { D3DDevice_InsertCallback(D3DCALLBACK_WRITE, called_back, 0); } },
+		{ "D3DResource_BlockUntilNotBusy", [] { D3DResource_BlockUntilNotBusy(texture); } },
+		{ "D3DSurface_LockRect", [] { D3DSurface_LockRect(back, &locked, NULL, 0); } },
+		{ "D3DSurface_UnlockRect", [] { D3DSurface_UnlockRect(back); } },
+		{ "D3DTexture_UnlockRect", [] { D3DTexture_UnlockRect(texture, 0); } },
+		{ "D3DDevice_CreateTexture2, a cube", [] { cube = (D3DCubeTexture *)D3DDevice_CreateTexture2(8, 8, 1, 1, 0, (D3DFORMAT)0x06,
+			D3DRTYPE_CUBETEXTURE); } },
+		{ "D3DCubeTexture_LockRect", [] { D3DCubeTexture_LockRect(cube, (D3DCUBEMAP_FACES)0, 0, &locked, NULL, 0); } },
+		{ "D3DCubeTexture_UnlockRect", [] { D3DCubeTexture_UnlockRect(cube, (D3DCUBEMAP_FACES)0, 0); } },
+		{ "D3DResource_Release", [] { D3DResource_Release(cube); } },
+		{ "D3DDevice_CreateTexture2, a volume", [] { volume = (D3DVolumeTexture *)D3DDevice_CreateTexture2(8, 8, 4, 1, 0,
+			(D3DFORMAT)0x06, D3DRTYPE_VOLUMETEXTURE); } },
+		{ "D3DVolumeTexture_LockBox", [] { D3DVolumeTexture_LockBox(volume, 0, &box, NULL, 0); } },
+		{ "D3DVolumeTexture_UnlockBox", [] { D3DVolumeTexture_UnlockBox(volume, 0); } },
+		{ "D3DResource_Release, a volume", [] { D3DResource_Release(volume); } },
+		{ "D3DDevice_CreatePalette2", [] { palette = D3DDevice_CreatePalette2(0); } },
+		{ "D3DPalette_Lock2", [] { D3DPalette_Lock2(palette, 0); } },
+		{ "D3DPalette_Unlock", [] { D3DPalette_Unlock(palette); } },
+		{ "D3DResource_Release, a palette", [] { D3DResource_Release(palette); } },
+		{ "D3DTexture_GetSurfaceLevel2", [] { surface = D3DTexture_GetSurfaceLevel2(texture, 0); } },
+		{ "D3DResource_Release, a surface", [] { D3DResource_Release(surface); } },
+		{ "D3DDevice_GetBackBuffer2", [] { surface = D3DDevice_GetBackBuffer2(0); } },
+		{ "D3DResource_Release, the back buffer", [] { D3DResource_Release(surface); } }
+	};
+	int late = 0;
+	begin_picture();
+	for (unsigned i = 0; i < sizeof(asks) / sizeof(asks[0]); i++)
+	{
+		given_rectangle(0, 0, WHITE);
+		asks[i].ask();
+		if (port_calls_away)
+		{
+			printf("%s came back before the draws were done\n", asks[i].what);
+			late++;
+		}
+	}
+	check("every call that asks for the device's work", !late);
+	D3DDevice_Swap(0);
+}
+
+/* how the thread rounds: 1 down, 0 as usual */
+static void round_down(bool down)
+{
+#if defined(__i386__) || defined(__x86_64__)
+	unsigned word;
+	__asm__ volatile("stmxcsr %0" : "=m"(word));
+	word = (word & ~0x6000u) | (down ? 0x2000u : 0);
+	__asm__ volatile("ldmxcsr %0" : : "m"(word));
+#else
+	unsigned long long word;
+	__asm__ volatile("mrs %0, fpcr" : "=r"(word));
+	word = (word & ~(3ull << 22)) | (down ? 2ull << 22 : 0);
+	__asm__ volatile("msr fpcr, %0" : : "r"(word));
+#endif
+}
+
+/* a slanted picture with the game's thread rounding down: the second one must too. (Its sum is held against
+   the run's without a second thread) */
+static void rounded_picture(void)
+{
+	static DWORD pixels[WIDTH * HEIGHT];
+	begin_picture();
+	round_down(true);
+	D3DDevice_SetRenderState(D3DRS_ZENABLE, 1);
+	seed = 0x51f15eedu;
+	for (int i = 0; i < 200; i++)
+	{
+		D3DDevice_Begin(D3DPT_TRIANGLELIST);
+		for (int k = 0; k < 3; k++)
+		{
+			D3DDevice_SetVertexDataColor(9, next() | 0xff000000u);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, between(-1.0f, 1.0f), between(-1.0f, 1.0f), between(0.0f, 1.0f), between(0.5f, 1.0f));
+		}
+		D3DDevice_End();
+	}
+	round_down(false);
+	keep(back, pixels, WIDTH, HEIGHT);
+	printf("picture rounded %08lx\n", (unsigned long)checksum((unsigned char const *)pixels, sizeof(pixels)));
+	D3DDevice_Swap(0);
+}
+
+/* a texture the game releases while it is set: drawn with, then gone */
+static void release_picture(void)
+{
+	size_t before, after, free_bytes;
+	DWORD pixel;
+	D3DLOCKED_RECT locked;
+	begin_picture();
+	texture_colors();
+	port_video_usage(&before, &free_bytes);
+	D3DTexture *const own = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, (D3DFORMAT)0x06, D3DRTYPE_TEXTURE);
+	D3DTexture_LockRect(own, 0, &locked, NULL, 0);
+	fill((BYTE *)locked.pBits, color_of(4));
+	D3DTexture_UnlockRect(own, 0);
+	D3DDevice_SetTexture(0, own);
+	given_rectangle(0, 0, WHITE);
+	D3DResource_Release(own);
+	given_rectangle(0, 0, WHITE);
+	D3DDevice_SetTexture(0, NULL);
+	port_video_usage(&after, &free_bytes);
+	D3DSurface_LockRect(back, &locked, NULL, 0);
+	pixel = *(DWORD const *)((BYTE const *)locked.pBits + HIGH / 2 * locked.Pitch + 4 * (WIDE / 2));
+	D3DSurface_UnlockRect(back);
+	check("a texture released while it is set", (pixel | 0xff000000u) == color_of(4) && before == after);
+	D3DDevice_Swap(0);
+}
+
+/* more calls in a picture than the queue has room for */
+static void full_picture(void)
+{
+	static float constants[96 * 4];
+	static DWORD pixels[WIDTH * HEIGHT];
+	begin_picture();
+	for (int row = 0; row < ROWS; row++)
+	{
+		for (int i = 0; i < 400; i++)
+		{
+			constants[0] = (float)i;
+			D3DDevice_SetVertexShaderConstant(0, constants, 96);
+		}
+		constants_row(row);
+	}
+	keep(back, pixels, WIDTH, HEIGHT);
+	bool good = true;
+	for (int row = 0; row < ROWS; row++)
+		good = good && (rows[row].color != color_of || row_is_right(pixels, row));
+	check("more calls than the queue holds", good);
+	D3DDevice_Swap(0);
+}
+
+/* the game's side breaks its own rule */
+static void broken_picture(void)
+{
+	begin_picture();
+	corners(buffer, 0, 0, color_of(0), CLEARED);
+	use_buffer(buffer, COLOR_AT);
+	indexed_rectangle(0);
+	corners(buffer, 1, 1, color_of(1), CLEARED);
+	D3DDevice_Swap(0);
+}
+
+int main(int argc, char **argv)
+{
+	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);
+	void *device = NULL;
+	struct port_second_counts counts;
+	unsigned long kept[2];
+	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters, (D3DDevice **)&device);
+	if (!device)
+	{
+		printf("FAIL second no device\n");
+		return 1;
+	}
+	printf("backend %s\n", port_backend_name());
+	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
+	D3DDevice_GetDepthStencilSurface(&depth);
+	buffer = (corner_words *)port_video_alloc(8 * CELLS * 4 * sizeof(corner_words), 4096);
+	texture = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, (D3DFORMAT)0x06, D3DRTYPE_TEXTURE);
+	numbered = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, (D3DFORMAT)0x0b, D3DRTYPE_TEXTURE);
+	D3DLOCKED_RECT locked;
+	D3DTexture_LockRect(numbered, 0, &locked, NULL, 0);
+	memset(locked.pBits, 7, SIDE * SIDE);
+	D3DTexture_UnlockRect(numbered, 0);
+	for (int i = 0; i < 2; i++)
+	{
+		texels[i] = (BYTE *)port_video_alloc(SIDE * SIDE * 4, 4096);
+		palettes[i] = (D3DCOLOR *)port_video_alloc(256 * sizeof(D3DCOLOR), 4096);
+		drawn[i] = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
+		drawn_on[i] = D3DTexture_GetSurfaceLevel2(drawn[i], 0);
+	}
+	if (argc > 1 && !strcmp(argv[1], "broken"))
+		broken_picture();
+	else
+	{
+		for (picture = 0; picture < PICTURES; picture++)
+			rows_picture();
+		states_picture();
+		visibility_pictures();
+		asking_picture();
+		release_picture();
+		rounded_picture();
+		full_picture();
+	}
+	port_second_counts_get(&counts);
+	port_calls_check_counts(kept);
+	printf("queued %lu waits %lu full %lu most %lu\n", counts.calls, counts.waits, counts.full, counts.most);
+	printf("kept %lu changed %lu\n", kept[0], kept[1]);
+	for (int i = 0; i < 2; i++)
+	{
+		D3DResource_Release(drawn_on[i]);
+		D3DResource_Release(drawn[i]);
+	}
+	D3DResource_Release(texture);
+	D3DResource_Release(numbered);
+	D3DResource_Release(back);
+	D3DResource_Release(depth);
+	D3DDevice_Release();
+	printf("done %u failures\n", failures);
+	test_end();
+	return failures != 0;
+}

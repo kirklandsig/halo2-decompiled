@@ -134,6 +134,8 @@ set.
 | `HALO2_PORT_GRAPHICS_TIMES`, `HALO2_PORT_RASTER_CENSUS`, `HALO2_PORT_VISIBILITY_LOG`, `HALO2_PORT_PUSH_RECORD` | files of measurements: each frame's time by parts; the processor's draws by shape; the visibility tests; the words the game writes to the graphics unit itself |  |
 | `HALO2_PORT_PASSED_OVER`, `HALO2_PORT_PASSED_OVER_EVERY` | what the game set and the device did not carry out, with the draws made under it: a file, or `1` for the standard error, written at the end of a run; and to a file anew every so many draws (`0`: at the end alone) | -, `1000000` |
 | `HALO2_PORT_GRAPHICS_CHECK` | with Vulkan, `1`: both ways draw everything and each frame is compared | `0` |
+| **A trial (`graphics/`)** | | |
+| `HALO2_PORT_SECOND_THREAD` | `1`: the vertices and the drawing for the card run on a second thread beside the game. Two tests of it: `late`, none of it before the game's thread waits for it; `check`, whether the game writes over what a waiting draw needs | `0` |
 | **The graphics card's memory (`graphics/`)** | | |
 | `HALO2_PORT_VULKAN_WAIT` | the seconds a wait for the card may take before it counts as lost (unset 20, 120 where the processor draws; `0`: no limit) |  |
 | `HALO2_PORT_VULKAN_AGAIN` | `0`: a card that was lost is not opened again; the processor draws from there on | `1` |

@@ -17,10 +17,14 @@
 #include "../compat/symbol_names.h"
 #include "graphics_test_calls.h"
 
-/* PORT_GFX_EXPORT(Name, "_Name@N"): the game's objects (Microsoft ABI)
-   call a standard-call C function by its Microsoft name; the host's
-   linker sees that spelling as an ordinary symbol, so the device's
-   function takes it as its assembler name */
+/* PORT_GFX_CALL(Name): port_<Name>, the device's function for a call of the game's. The game's own
+   calls come to it through graphics_calls.c, which has the names the game's objects call by.
+
+   PORT_GFX_EXPORT(Name, "_Name@N"): a function the game's objects call directly (the push buffer's,
+   graphics_push.c). They (Microsoft ABI) call a standard-call C function by its Microsoft name; the
+   host's linker sees that spelling as an ordinary symbol, so the function takes it as its assembler
+   name */
+#define PORT_GFX_CALL(name) __typeof__(name) port_##name
 #define PORT_GFX_EXPORT(name, symbol) __typeof__(name) port_##name PORT_SYMBOL(name, symbol)
 
 /* ---- calls the game declares itself ---- */
@@ -32,11 +36,10 @@ DWORD volatile *__stdcall port_MakeRequestedSpace(DWORD fallback_size, DWORD req
 	__asm__("?MakeRequestedSpace@D3D@@Y" PORT_CC("G") "PCKKK@Z");
 DWORD __stdcall port_SetFence(DWORD flags) __asm__("?SetFence@D3D@@Y" PORT_CC("G") "KK@Z");
 void __thiscall port_LazySetStateVB(void *device, DWORD value) __asm__("?LazySetStateVB@CDevice@D3D@@QA" PORT_CC("E") "XK@Z");
-void __stdcall port_BlockOnResource(struct D3DResource *resource)
-	__asm__("?BlockOnResource@D3D@@Y" PORT_CC("G") "XPAUD3DResource@@@Z");
+/* (these two come through graphics_calls.c) */
+void __stdcall port_BlockOnResource(struct D3DResource *resource);
 void __stdcall port_FindSurfaceWithinTexture(struct D3DPixelContainer *container, DWORD face, UINT level,
-	PORT_ADDRESS(BYTE *) *bits, DWORD *pitch, DWORD *width, DWORD *height, DWORD *slice)
-	__asm__("?FindSurfaceWithinTexture@PixelJar@D3D@@Y" PORT_CC("G") "XPAUD3DPixelContainer@@KIPAPAEPAK222@Z");
+	PORT_ADDRESS(BYTE *) *bits, DWORD *pitch, DWORD *width, DWORD *height, DWORD *slice);
 /* the push segment size the game reads (static member of D3D::CDevice) */
 extern DWORD port_push_segment_size __asm__("?m_PushSegmentSize@CDevice@D3D@@2KA");
 /* texture_creation.cpp: extern "C" VOID WINAPI XGSetPaletteHeader(D3DPALETTESIZE, IDirect3DPalette8 *, UINT) */
@@ -196,9 +199,7 @@ struct port_graphics_state
 	   (shader_submit_changed_pixel_constants) */
 	DWORD final_constants[2];
 	float vertex_constants[PORT_VERTEX_CONSTANTS][4];
-	DWORD const *vertex_program;
 	DWORD vertex_program_address;
-	void *vertex_attributes;
 	DWORD *stipple;
 	DWORD scissor_count;
 	BOOL scissor_exclusive;
@@ -228,6 +229,8 @@ static inline struct port_device_words *port_device_words(void)
 	return (struct port_device_words *)port_graphics.device;
 }
 
+/* (graphics_state.c) the render state a simple state's method word names, -1 for none */
+int port_simple_state(DWORD method);
 /* the push buffer (graphics_push.c): a pointer with room for that many words, which
    the game fills and hands back through the device's push pointer */
 DWORD *port_push_reserve(DWORD words);
@@ -239,9 +242,13 @@ void port_push_destroy(void);
    device's calls do this first whenever they get control); after a space
    request or a new buffer the reading goes on from the pointer. The
    attribute table the game passes with its vertex program (vertex_shader_build_inputs's)
-   lays out the inline vertex array. */
+   lays out the inline vertex array. With a second thread for the
+   drawing the words go into its queue (graphics_second.h), which runs
+   them by port_push_words. */
 void port_push_run(void);
+void port_push_words(DWORD const *words, DWORD count);
 void port_push_resync(void);
+void port_push_vertex_anew(void);
 void port_inline_attributes(void const *table);
 /* push words read, and those passed over (methods not run) */
 void port_push_counts(unsigned long *read, unsigned long *passed);

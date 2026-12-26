@@ -648,7 +648,7 @@ static void port_raster_held_out(void)
 	}
 }
 
-static unsigned short port_raster_x87_control(void)
+unsigned short port_raster_x87_control(void)
 {
 	unsigned short word;
 #if defined(__i386__) || defined(__x86_64__)

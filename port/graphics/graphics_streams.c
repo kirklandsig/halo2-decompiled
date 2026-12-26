@@ -924,13 +924,13 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 		count);
 }
 
-PORT_GFX_EXPORT(D3DDevice_DrawVertices, "_D3DDevice_DrawVertices@12");
+PORT_GFX_CALL(D3DDevice_DrawVertices);
 void WINAPI port_D3DDevice_DrawVertices(D3DPRIMITIVETYPE primitive, UINT start, UINT count)
 {
 	port_stream_draw(primitive, count, start, NULL);
 }
 
-PORT_GFX_EXPORT(D3DDevice_DrawIndexedVertices, "_D3DDevice_DrawIndexedVertices@12");
+PORT_GFX_CALL(D3DDevice_DrawIndexedVertices);
 void WINAPI port_D3DDevice_DrawIndexedVertices(D3DPRIMITIVETYPE primitive, UINT count, void const *indices)
 {
 	if (!indices)

@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "graphics_draw_internal.h"
+#include "graphics_second.h"
 #include "graphics_target.h"
 #include "graphics_visibility.h"
 #include "graphics_time.h"
@@ -200,7 +201,7 @@ void WINAPI port_D3DDevice_KickPushBuffer(void)
 
 /* D3DDevice_IsBusy(): called for its side effect of updating the device's
    read position (13 files); no caller reads the result, declared void. */
-PORT_GFX_EXPORT(D3DDevice_IsBusy, "_D3DDevice_IsBusy@0");
+PORT_GFX_CALL(D3DDevice_IsBusy);
 void WINAPI port_D3DDevice_IsBusy(void)
 {
 	/* the device has caught up with every queued software draw */
@@ -210,7 +211,7 @@ void WINAPI port_D3DDevice_IsBusy(void)
 
 /* D3DDevice_FlushVertexCache(): decal_vertex_cache_get_vertices calls it before it hands
    out vertex memory it will overwrite; nothing to flush. */
-PORT_GFX_EXPORT(D3DDevice_FlushVertexCache, "_D3DDevice_FlushVertexCache@0");
+PORT_GFX_CALL(D3DDevice_FlushVertexCache);
 void WINAPI port_D3DDevice_FlushVertexCache(void)
 {
 }
@@ -221,7 +222,7 @@ void WINAPI port_D3DDevice_FlushVertexCache(void)
    to run when the graphics unit reaches that point of the push buffer.
    This device has reached it at once, so the callback runs now, on the
    caller's thread, with the context it was given. */
-PORT_GFX_EXPORT(D3DDevice_InsertCallback, "_D3DDevice_InsertCallback@12");
+PORT_GFX_CALL(D3DDevice_InsertCallback);
 #ifdef PORT_APP
 struct port_insert
 {
@@ -425,30 +426,10 @@ static void port_push_method(DWORD method, DWORD value)
 	}
 }
 
-void port_push_run(void)
+/* COUNT words, run one after another */
+void port_push_words(DWORD const *word, DWORD total)
 {
-	struct port_device_words *device = port_device_words();
-	DWORD *word, *end;
-	static int running;
-	/* the window takes its waiting events within a long frame
-	   (graphics_present.c) */
-	port_target_window_answer();
-	if (!device || !port_graphics.push_start || running)
-		return;
-	end = PORT_LOAD(DWORD *, device->push);
-	word = port_push_read;
-	/* only words inside the buffer, after where the reading stopped */
-	if (!word || word < port_graphics.push_start || end > port_graphics.push_start + port_graphics.push_words ||
-		end < word)
-	{
-		port_push_read = end;
-		return;
-	}
-	/* most calls of the device come with no new word: not even a look at the
-	   clock for those */
-	if (word == end)
-		return;
-	running = 1;
+	DWORD const *const end = word + total;
 	/* the push words' own time (their draws take theirs out) */
 	port_time_enter(PORT_TIME_PUSH);
 	while (word < end)
@@ -477,15 +458,57 @@ void port_push_run(void)
 		word += count;
 	}
 	port_time_leave();
+}
+
+void port_push_run(void)
+{
+	struct port_device_words *device = port_device_words();
+	DWORD *word, *end;
+	static int running;
+	/* (the second thread is given the words, in their order) */
+	if (port_second_here())
+		return;
+	/* the window takes its waiting events within a long frame
+	   (graphics_present.c) */
+	port_target_window_answer();
+	if (!device || !port_graphics.push_start || running)
+		return;
+	end = PORT_LOAD(DWORD *, device->push);
+	word = port_push_read;
+	/* only words inside the buffer, after where the reading stopped */
+	if (!word || word < port_graphics.push_start || end > port_graphics.push_start + port_graphics.push_words ||
+		end < word)
+	{
+		port_push_read = end;
+		return;
+	}
+	/* most calls of the device come with no new word: not even a look at the
+	   clock for those */
+	if (word == end)
+		return;
+	running = 1;
+	if (port_calls_away)
+		port_calls_words(word, (DWORD)(end - word));
+	else
+		port_push_words(word, (DWORD)(end - word));
 	running = 0;
 	port_push_read = end;
+}
+
+/* the next word of an inline array begins a vertex */
+void port_push_vertex_anew(void)
+{
+	port_inline_count = 0;
 }
 
 void port_push_resync(void)
 {
 	struct port_device_words *device = port_device_words();
 	port_push_read = device ? PORT_LOAD(DWORD *, device->push) : NULL;
-	port_inline_count = 0;
+	if (port_calls_away)
+		port_calls_vertex_anew();
+	else
+		port_push_vertex_anew();
 }
 
 void port_push_counts(unsigned long *read, unsigned long *passed)

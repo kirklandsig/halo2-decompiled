@@ -30,6 +30,11 @@ struct port_vertex_out
 /* D3DDevice_LoadVertexShaderProgram's words: the program goes into the
    program memory at that address and is the one selected */
 void port_program_load(DWORD const *program, DWORD address);
+/* a program's bytes: its first word, which has their count, and its instructions */
+static inline size_t port_program_bytes(DWORD const *program)
+{
+	return (1 + 4 * (size_t)((program[0] >> 16) & 0xffu)) * sizeof(*program);
+}
 /* D3DDevice_SelectVertexShaderDirect's address */
 void port_program_select(DWORD address);
 /* whether a program is loaded where the selected one starts */

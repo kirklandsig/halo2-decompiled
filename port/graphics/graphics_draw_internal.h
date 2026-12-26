@@ -107,6 +107,9 @@ extern DWORD *port_push_read;
 static inline void port_push_catch_up(void)
 {
 	struct port_device_words const *device = port_device_words();
+	/* (with the second thread at work the game has gone on to other words: these came in their turn) */
+	if (port_calls_away)
+		return;
 	if (device && PORT_LOAD(DWORD *, device->push) != port_push_read)
 		port_push_run();
 }

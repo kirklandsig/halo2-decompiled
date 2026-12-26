@@ -278,6 +278,8 @@ int port_raster_swizzled_close(struct port_target const *swizzled, struct port_t
    first draw is queued; graphics_bands.c) */
 long port_raster_processors(void);
 void port_raster_thread_counts(unsigned long *shared, unsigned *threads);
+/* the calling thread's x87 control word: how that unit rounds (graphics_queue.c) */
+unsigned short port_raster_x87_control(void);
 
 /* ---- a pixel's colour and the backend's check (graphics_raster_plain.c) ---- */
 

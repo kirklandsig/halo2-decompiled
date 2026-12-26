@@ -61,6 +61,7 @@ The tests compare the two paths pixel for pixel.
 | `graphics_resources.c` | textures, volumes, cube maps, palettes, surfaces: made, locked, tested for busy, released; the list of them all |
 | `graphics_memory.c`, `graphics_formats.c` | the device's part of the console's memory; the sizes of formats, and where a texture's levels and faces lie |
 | `graphics_visibility.c` | the visibility tests (how many pixels of a draw were seen) |
+| `graphics_calls.c`, `graphics_calls_after.c`, `graphics_second.c`, `graphics_calls_check.c` | the game's calls, by the names it has for them: to the device at once, or through the queue of [a second thread](docs/device.md#a-second-thread-for-the-drawing); the calls that wait for that queue; the queue and its thread; its check |
 | `graphics_log.c`, `graphics_files.c` | the log's lines, each said once; the small files the device keeps, and how a new one takes an old one's place |
 | **A draw, for both paths** | |
 | `graphics_draw.c`, `graphics_streams.c` | the immediate primitives; the draws from vertex streams, with or without indices |
@@ -94,7 +95,7 @@ The tests compare the two paths pixel for pixel.
 | **Tests** | |
 | `test.py`, `*_tests.py`, `graphics_tools.py` | what builds and runs the tests, a file for each subject, and what those share ([Building and testing](#the-tests)) |
 | `*_test.cpp`, `pixel_test*.h` | the tests, written as the game calls the device; the parts of the longest one |
-| `test.h`, `test_drawing.h`, `levels_test.h` | what they share: the checks; a device, a vertex program, random numbers; made-up levels |
+| `test.h`, `test_drawing.h`, `test_looks.h`, `levels_test.h` | what they share: the checks; a device, a vertex program, random numbers; a frame's pixels read back; made-up levels |
 | `host/` | the tests that call the port's own functions, and the stand-in for the Vulkan loader ([host/README.md](host/README.md)) |
 | `port/speed` | the tests and notes on speed of the software path |
 
@@ -116,7 +117,7 @@ run `python3 port/speed/test.py` too.
 
 | Page | What it has |
 | --- | --- |
-| [The device: how its parts meet](docs/device.md) | the device object, the push buffer, video memory, formats; [A frame's way to the screen](docs/device.md#a-frames-way-to-the-screen), [What the game writes into the push buffer itself](docs/device.md#what-the-game-writes-into-the-push-buffer-itself) |
+| [The device: how its parts meet](docs/device.md) | the device object, the push buffer, video memory, formats; [A frame's way to the screen](docs/device.md#a-frames-way-to-the-screen), [A second thread for the drawing](docs/device.md#a-second-thread-for-the-drawing), [What the game writes into the push buffer itself](docs/device.md#what-the-game-writes-into-the-push-buffer-itself) |
 | [The rules of the picture](docs/picture_rules.md) | vertex programs, coverage, cuts, weighing, depth, textures; [The stipple pattern: which bit goes with which pixel](docs/picture_rules.md#the-stipple-pattern-which-bit-goes-with-which-pixel), [The visibility tests](docs/picture_rules.md#the-visibility-tests), [Choices the game's code does not settle](docs/picture_rules.md#choices-the-games-code-does-not-settle) |
 | [The Vulkan backend](docs/vulkan.md) | which card, what is asked of it, phones; [The backend's parts](docs/vulkan.md#the-backends-parts), [Passes, commands and waits](docs/vulkan.md#passes-commands-and-waits), [Textures](docs/vulkan.md#textures), [Targets that share memory](docs/vulkan.md#targets-that-share-memory), [Memory on the card](docs/vulkan.md#memory-on-the-card) |
 | [Shaders and pipelines](docs/shaders.md) | how a draw's shape becomes SPIR-V, and why it does the sums itself; [The lighter way](docs/shaders.md#the-lighter-way) |

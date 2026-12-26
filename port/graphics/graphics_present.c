@@ -10,6 +10,7 @@
 #include "graphics_present.h"
 #include "graphics_vulkan.h"
 #include "graphics_frames.h"
+#include "graphics_second.h"
 #include "graphics_time.h"
 #include "../window/window.h"
 
@@ -147,6 +148,9 @@ static unsigned long long port_window_answer_counts[2];   /* calls made, left ou
 
 void port_target_window_answer(void)
 {
+	/* (the window is the game's thread's) */
+	if (port_second_here())
+		return;
 	if (port_window_answering < 0)
 		port_window_answering = port_window_wanted();
 	port_window_answer_counts[!port_window_answering]++;

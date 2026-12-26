@@ -43,8 +43,6 @@
 #include "graphics_frames.h"
 #include "graphics_visibility.h"
 
-/* the game's indices lie below 1533: 511 slots (visibility_slot.h's s_visibility_storage) of three tests each */
-#define PORT_VISIBILITY_TESTS 2048
 /* the tests whose counts may still be out, found by their serials. An index is tested again three frames later and
    a slot at most once a frame, so the serials that can still wait for a count lie within 1533 of each other */
 #define PORT_VISIBILITY_RING 2048
@@ -125,8 +123,11 @@ static void port_visibility_late(unsigned long serial, unsigned long pixels, uns
 		{
 			test->pixels += pixels;
 			test->software += software;
-			if (test->pending && !--test->pending)
+			if (test->pending == 1)
 				port_visibility_known[port_visibility_ring[slot].index / 3] = test->pixels;
+			/* (the pixels before the word that they are all there: port_visibility_counted) */
+			if (test->pending)
+				__atomic_store_n(&test->pending, test->pending - 1, __ATOMIC_RELEASE);
 			return;
 		}
 		/* its index went to a later test: the slot's last known count alone */
@@ -261,28 +262,28 @@ void port_visibility_counts(unsigned long counts[PORT_VISIBILITY_COUNTS])
 
 /* a line of the log, with tabs between its columns; what: "end" or "read". The first line names the columns: a
    test's "pixels" are the answer so far, and "queries out" the counts not there yet */
+static FILE *port_visibility_lines;
 static void port_visibility_log(char const *what, DWORD index, struct port_visibility_test const *test)
 {
 	static int asked;
-	static FILE *file;
 	if (!asked)
 	{
 		char const *path = getenv("HALO2_PORT_VISIBILITY_LOG");
 		asked = 1;
 		if (path && *path)
 		{
-			file = fopen(path, "w");
-			if (!file)
+			port_visibility_lines = fopen(path, "w");
+			if (!port_visibility_lines)
 				port_graphics_note("graphics: the visibility tests' log could not be written");
 			else
-				fprintf(file, "what\tframe\tindex\tserial\tpixels\tsoftware\tqueries out\tdraws\ttriangles\tdrawn\n");
+				fprintf(port_visibility_lines, "what\tframe\tindex\tserial\tpixels\tsoftware\tqueries out\tdraws\ttriangles\tdrawn\n");
 		}
 	}
-	if (!file)
+	if (!port_visibility_lines)
 		return;
-	fprintf(file, "%s\t%lu\t%lu\t%lu\t%lu\t%lu\t%lu\t%lu\t%lu\t%lu\n", what, port_graphics.swaps, (unsigned long)index,
+	fprintf(port_visibility_lines, "%s\t%lu\t%lu\t%lu\t%lu\t%lu\t%lu\t%lu\t%lu\t%lu\n", what, port_graphics.swaps, (unsigned long)index,
 		test->serial, test->pixels, test->software, test->pending, test->seen, test->triangles, test->drawn);
-	fflush(file);
+	fflush(port_visibility_lines);
 }
 
 /* ---- the calls ---- */
@@ -290,7 +291,7 @@ static void port_visibility_log(char const *what, DWORD index, struct port_visib
 /* D3DDevice_EndVisibilityTest(index): the count so far becomes the test's result, counts still out go to it when they
    come, and counting stops. The game marks the test as made only where the answer is S_OK. An index past the table,
    which no caller passes, gets E_FAIL */
-PORT_GFX_EXPORT(D3DDevice_EndVisibilityTest, "_D3DDevice_EndVisibilityTest@4");
+PORT_GFX_CALL(D3DDevice_EndVisibilityTest);
 HRESULT WINAPI port_D3DDevice_EndVisibilityTest(DWORD index)
 {
 	struct port_visibility_test *test;
@@ -352,7 +353,7 @@ HRESULT WINAPI port_D3DDevice_EndVisibilityTest(DWORD index)
 /* D3DDevice_GetVisibilityTestResult(index, pixels, timestamp): S_OK with the pixels that passed, 0 for an index never
    ended. The game goes on only with S_OK, so the count is waited for here rather than answered as not ready. The
    timestamp is the frames presented when the test ended; no caller uses it */
-PORT_GFX_EXPORT(D3DDevice_GetVisibilityTestResult, "_D3DDevice_GetVisibilityTestResult@12");
+PORT_GFX_CALL(D3DDevice_GetVisibilityTestResult);
 HRESULT WINAPI port_D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels, ULONGLONG *timestamp)
 {
 	struct port_visibility_test *test;
@@ -406,4 +407,19 @@ HRESULT WINAPI port_D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels,
 	if (timestamp)
 		*timestamp = test->frame;
 	return S_OK;
+}
+
+int port_visibility_counted(DWORD index, UINT *pixels, ULONGLONG *timestamp)
+{
+	struct port_visibility_test const *test = &port_visibility_tests[index];
+	/* (the check and the log have more to say to a read than the answer) */
+	if (!test->serial || port_visibility_passed[index] || __atomic_load_n(&test->pending, __ATOMIC_ACQUIRE) ||
+		port_vulkan_checking() || port_visibility_lines)
+		return 0;
+	port_visibility_count[PORT_VIS_READ]++;
+	if (pixels)
+		*pixels = (UINT)test->pixels;
+	if (timestamp)
+		*timestamp = test->frame;
+	return 1;
 }

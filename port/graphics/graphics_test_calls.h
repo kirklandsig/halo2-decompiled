@@ -63,6 +63,25 @@ void __cdecl port_busy_counts(unsigned long long counts[4]);
    after a wait for every queued draw and those that differed */
 void __cdecl port_resource_wait_counts(unsigned long counts[3]);
 
+/* ---- the second thread (graphics_second.h) ---- */
+
+struct port_second_counts
+{
+	unsigned long calls;     /* queued */
+	unsigned long waits;     /* times the game's thread waited until all had run, */
+	unsigned long full;      /* and until there was room */
+	unsigned long slept;     /* times the second thread fell asleep */
+	unsigned long most;      /* the most bytes the queue held */
+};
+void __cdecl port_second_counts_get(struct port_second_counts *out);
+/* every queued call run: a test that reads what the device counts asks this first, as the game's calls
+   for an answer do */
+void __cdecl port_calls_finish(void);
+extern int port_calls_away;      /* queued calls may still run */
+/* with the check, the pieces of the game's memory compared after the draws that needed them, and those
+   that had changed */
+void __cdecl port_calls_check_counts(unsigned long counts[2]);
+
 /* ---- the vertex stage and the vertex streams (graphics_program.c, graphics_streams.c) ---- */
 
 /* the draws from vertex streams: drawn, vertices read, and those not

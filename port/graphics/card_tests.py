@@ -37,6 +37,7 @@ LAYER_RUNS = (("pixels", "pixel_test.cpp", [], {}),
               ("pixels-host-blend", "pixel_test.cpp", [], {"HALO2_PORT_VULKAN_HOST_BLEND": "1"}),
               ("water", "water_test.cpp", [], {}),
               ("merge", "merge_test.cpp", [], {"HALO2_PORT_VULKAN_TEXTURE_ROOM": "256"}),
+              ("second-thread", "second_test.cpp", [], {"HALO2_PORT_SECOND_THREAD": "1"}),
               ("levels", "levels_test.cpp", ["levels", 2], {"HALO2_PORT_VULKAN_OPEN_SHAPES": "0",
                                                             "HALO2_PORT_VULKAN_PIPELINES": "96,0"}))
 LAYER_MESSAGE = re.compile(r"^((?:VUID|SYNC|UNASSIGNED)-[\w-]+)", re.M)
@@ -323,10 +324,10 @@ def run_least_test(objs, log, report):
     return 1 if wrong else 0
 
 
-def build_layer_tests(log):
-    """Build the device and LAYER_RUNS tests for 64 bits under OUT/layer.
+def build_layer_tests(log, tests=tuple(sorted({test for _, test, _, _ in LAYER_RUNS})), place="layer", more=()):
+    """Build the device and these tests for 64 bits under OUT/PLACE, with MORE words for the compiler and the linker.
     Return ({test: executable}, "") on success or (None, reason) on failure."""
-    folder = OUT / "layer"
+    folder = OUT / place
     platform, objdir = folder / "platform", folder / "obj"
     for made in (platform, objdir):
         shutil.rmtree(made, ignore_errors=True)
@@ -348,7 +349,7 @@ def build_layer_tests(log):
 
     def one(src):
         obj = objdir / ("%s_%s.o" % (src.parent.name, src.stem))
-        p = run(LAYER_CC + ["-I" + str(platform), "-c", str(src.relative_to(ROOT)), "-o", str(obj)], log)
+        p = run(LAYER_CC + [*more, "-I" + str(platform), "-c", str(src.relative_to(ROOT)), "-o", str(obj)], log)
         return obj if p.returncode == 0 else None
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         objs = list(pool.map(one, sources))
@@ -370,17 +371,16 @@ def build_layer_tests(log):
         stem = pathlib.Path(test).stem
         obj, exe = folder / (stem + ".o"), folder / stem
         for words in ("words", "more"):
-            p = run(LAYER_CXX + ["-I" + str(d) for d in (folder / words, platform, GRAPHICS, OUT)] +
+            p = run(LAYER_CXX + [*more] + ["-I" + str(d) for d in (folder / words, platform, GRAPHICS, OUT)] +
                     ["-c", str((GRAPHICS / test).relative_to(ROOT)), "-o", str(obj)], log)
             if p.returncode == 0:
                 break
         if p.returncode == 0:
             p = run([rename, "--redefine-syms=" + str(folder / "names.txt"), str(obj)], log)
         if p.returncode == 0:
-            p = run(["clang", LAYER_TARGET[0], "-no-pie", str(obj)] + [str(o) for o in objs] +
+            p = run(["clang", LAYER_TARGET[0], *more, "-no-pie", str(obj)] + [str(o) for o in objs] +
                     ["-lpthread", "-ldl", "-lm", "-o", str(exe)], log)
         return exe if p.returncode == 0 else None
-    tests = sorted({test for _, test, _, _ in LAYER_RUNS})
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         programs = dict(zip(tests, pool.map(program, tests)))
     missing = [test for test, exe in programs.items() if exe is None]

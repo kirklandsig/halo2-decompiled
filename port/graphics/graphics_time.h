@@ -28,11 +28,13 @@ enum port_time_part
 	PORT_TIME_CHECK,    /* the check's comparisons at a present */
 	PORT_TIME_FILE,     /* the frame file and its notes */
 	PORT_TIME_PACE,     /* D3DDevice_Swap's wait for the presentation interval, and the game's own for a blank (blank_wait.cpp) */
+	PORT_TIME_SECOND,   /* the game's thread waiting for the second one's calls (graphics_second.h) */
 	PORT_TIME_PARTS
 };
 struct port_time_totals
 {
 	uint64_t ns[PORT_TIME_PARTS];      /* each part's own time */
+	uint64_t beside_ns[PORT_TIME_PARTS]; /* of it, on the second thread, beside the game */
 	uint64_t wait_ns[PORT_TIME_PARTS]; /* the waits for the host device, by the part that asked */
 	unsigned long waits[PORT_TIME_PARTS];
 	unsigned long frames;              /* frames ended */
@@ -59,6 +61,8 @@ void port_time_count(int what);
 void port_time_enter(int part);
 void port_time_leave(void);
 void port_time_frame(void);
+/* the second thread says that it is that one: its parts are timed too */
+void port_time_second_thread(void);
 /* the game comes to its wait for a blank, once a turn of its main loop. A
    frame with more than one held pictures back (graphics_slow.c) */
 void port_time_blank_wait(void);
@@ -75,7 +79,8 @@ char const *port_time_part_name(int part);
    The backend counts what it does in the rare and long steps of a frame,
    and says before a wait for the card what the wait is for; a frame that
    took far longer than those before it gets a line in the log. All of it
-   on the game's thread. */
+   on the thread that has the device: the game's, or the second one while the
+   game goes on beside it. */
 enum port_slow_counted
 {
 	PORT_SLOW_SHADERS,         /* shaders the card's driver made while the draw waited */
@@ -99,6 +104,7 @@ struct port_slow_frame
 {
 	uint64_t frame_ns, usual_ns;         /* the frame's time, and about what those before it took */
 	uint64_t ns[PORT_TIME_PARTS];        /* its parts' times */
+	uint64_t beside_ns[PORT_TIME_PARTS]; /* of them, on the second thread, beside the game */
 	uint64_t worked_ns;                  /* what the game's thread had a processor for outside the rare parts */
 	struct port_game_waits waits;        /* and what of that time it waited for another thread */
 	unsigned long held;                  /* pictures the game made and did not show before this one */

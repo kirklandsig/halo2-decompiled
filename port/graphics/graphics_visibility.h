@@ -11,6 +11,8 @@
 
 #define PORT_PUSH_REPORT_CLEAR 0x17c8   /* 1: the pixel count goes back to 0 */
 #define PORT_PUSH_PIXEL_COUNT 0x17cc    /* not 0: draws count their pixels */
+/* the game's indices lie below 1533: 511 slots (visibility_slot.h's s_visibility_storage) of three tests each */
+#define PORT_VISIBILITY_TESTS 2048
 /* the two methods, as graphics_push.c reads them */
 void port_visibility_clear(DWORD value);
 void port_visibility_enable(DWORD value);
@@ -33,5 +35,9 @@ void port_visibility_drawing(void);
 /* the backend made a query for the test with this serial, and later read its result */
 void port_visibility_query_made(unsigned long serial);
 void port_visibility_query_read(unsigned long serial, unsigned long pixels);
+/* for the game's thread while the second one has the device (graphics_calls.c): the answer
+   D3DDevice_GetVisibilityTestResult would give, where the test's every count is in; else 0. The test
+   must have ended before the calls now queued */
+int port_visibility_counted(DWORD index, UINT *pixels, ULONGLONG *timestamp);
 
 #endif

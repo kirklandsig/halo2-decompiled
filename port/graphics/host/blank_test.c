@@ -12,7 +12,7 @@
 #define TEST_NAME "blank"
 #include "host_test.h"
 
-PORT_GFX_EXPORT(D3DDevice_SetVerticalBlankCallback, "_D3DDevice_SetVerticalBlankCallback@4");
+PORT_GFX_CALL(D3DDevice_SetVerticalBlankCallback);
 
 static volatile long long blanks;
 

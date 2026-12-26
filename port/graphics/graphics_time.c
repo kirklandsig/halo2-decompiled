@@ -9,9 +9,12 @@
    out of the outer one's. A frame runs from the end of one D3DDevice_Swap to
    the end of the next; the first from the first part entered.
 
-   Only one thread is measured: the first to enter a part (the game's main
-   thread, which creates the device and draws every frame); another thread's
-   parts are counted, not timed. The notes (graphics_frame_notes.c) give the totals;
+   The thread measured is the first to enter a part (the game's main
+   thread, which creates the device and draws every frame). With a second
+   thread for the drawing (graphics_second.h) its parts are timed as well:
+   they join the same sums, and once more those of what ran beside the
+   game, so a frame's parts may add up to more than the frame. Another
+   thread's parts are counted, not timed. The notes (graphics_frame_notes.c) give the totals;
    with HALO2_PORT_GRAPHICS_TIMES naming a file, a row per presented frame is
    written to it (a header line first, then each frame's number, its time and
    each part's, in microseconds, its waits for the host device, its draws and
@@ -38,6 +41,7 @@
 #include <time.h>
 
 #include "graphics_target.h"
+#include "graphics_thread_id.h"
 #include "graphics_time.h"
 #ifdef PORT_ANDROID_APP
 #include "graphics_shapes.h"
@@ -47,43 +51,26 @@
 /* the parts' names in the file's header and the notes, in their order */
 static char const *const port_time_names[PORT_TIME_PARTS] = {
 	"game", "push", "vertex", "draw", "record", "hash", "texture", "pipeline", "memory", "wait", "raster", "clear",
-	"present", "check", "file", "pace"
+	"present", "check", "file", "pace", "second"
 };
 
-/* the measured thread, kept as its host thread id in a plain static
-   (no thread-local variable, which the port's Windows build
-   cannot provide). port_time_claimed is 0 until a thread has taken the
-   place, 1 while the winner writes its id, 2 once the id can be read. */
-#ifdef _WIN32
-typedef unsigned long port_time_thread;
-static port_time_thread port_time_this_thread(void)
+/* a measured thread: the parts it is in, the innermost last, and when it last looked at the clock.
+   `claimed` is 0 until a thread has taken the place, 1 while the winner writes its id, 2 once the id
+   can be read */
+#define PORT_TIME_DEPTH 16
+struct port_time_line
 {
-	return port_host_thread_id();
-}
-static int port_time_same_thread(port_time_thread a, port_time_thread b)
-{
-	return a == b;
-}
-#else
-typedef pthread_t port_time_thread;
-static port_time_thread port_time_this_thread(void)
-{
-	return pthread_self();
-}
-static int port_time_same_thread(port_time_thread a, port_time_thread b)
-{
-	return pthread_equal(a, b);
-}
-#endif
-static port_time_thread port_time_owner;
-static int volatile port_time_claimed;
+	port_thread_id thread;
+	int volatile claimed;
+	int stack[PORT_TIME_DEPTH];
+	uint64_t since[PORT_TIME_DEPTH];
+	int depth;
+	uint64_t last;
+};
+static struct port_time_line port_time_game, port_time_second;
 static unsigned long volatile port_time_other_threads;
 
-#define PORT_TIME_DEPTH 16
-static int port_time_stack[PORT_TIME_DEPTH];
-static uint64_t port_time_since[PORT_TIME_DEPTH];
-static int port_time_depth;
-static uint64_t port_time_last, port_time_frame_start;
+static uint64_t port_time_frame_start;
 /* the measured thread's processor time: at its last look, and what it had since
    the last frame outside the rare parts */
 static uint64_t port_time_last_worked, port_time_worked_outside;
@@ -134,7 +121,8 @@ static int port_slow_wanted(void)
 /* the parts that come some tens of times in a frame at most, and may be
    long */
 static unsigned const port_time_rare = 1u << PORT_TIME_TEXTURE | 1u << PORT_TIME_PIPELINE | 1u << PORT_TIME_MEMORY |
-	1u << PORT_TIME_WAIT | 1u << PORT_TIME_PRESENT | 1u << PORT_TIME_CHECK | 1u << PORT_TIME_FILE | 1u << PORT_TIME_PACE;
+	1u << PORT_TIME_WAIT | 1u << PORT_TIME_PRESENT | 1u << PORT_TIME_CHECK | 1u << PORT_TIME_FILE | 1u << PORT_TIME_PACE |
+	1u << PORT_TIME_SECOND;
 #define PORT_TIME_UNTIMED (-1)           /* on the stack: a part entered and not timed */
 
 /* the clock in nanoseconds where any times are read, else 0 */
@@ -158,20 +146,27 @@ static uint64_t port_time_worked(void)
 
 /* the part the time belongs to now: the innermost timed one, else the
    game's */
-static int port_time_part_now(void)
+static int port_time_part_now(struct port_time_line const *line)
 {
-	int i = port_time_depth < PORT_TIME_DEPTH ? port_time_depth : PORT_TIME_DEPTH;
-	while (i > 0 && port_time_stack[i - 1] == PORT_TIME_UNTIMED)
+	int i = line->depth < PORT_TIME_DEPTH ? line->depth : PORT_TIME_DEPTH;
+	while (i > 0 && line->stack[i - 1] == PORT_TIME_UNTIMED)
 		i--;
-	return i ? port_time_stack[i - 1] : PORT_TIME_GAME;
+	return i ? line->stack[i - 1] : PORT_TIME_GAME;
 }
 
-/* the time since the last look at the clock to the part it belongs to */
-static uint64_t port_time_look(void)
+/* the time since the last look at the clock to the part it belongs to. (The second thread in no part
+   runs small calls or has nothing to do: that is no part of a frame.) The two threads never add to
+   the same sum at once: the parts are the device's, which has one owner at a time */
+static uint64_t port_time_look(struct port_time_line *line)
 {
-	uint64_t const now = port_time_now();
-	port_time_all.ns[port_time_part_now()] += now - port_time_last;
-	port_time_last = now;
+	uint64_t const now = port_time_now(), took = now - line->last;
+	int const part = port_time_part_now(line);
+	line->last = now;
+	if (line == &port_time_second && part == PORT_TIME_GAME)
+		return now;
+	port_time_all.ns[part] += took;
+	if (line == &port_time_second)
+		port_time_all.beside_ns[part] += took;
 	return now;
 }
 
@@ -201,80 +196,103 @@ void port_time_blank_wait(void)
 	port_time_blank_waits++;
 }
 
-/* whether this thread is the measured one (the first to ask is; none
-   when the times are not asked for) */
+/* whether this thread is the one a place was taken by */
+static int port_time_is(struct port_time_line const *line)
+{
+	return line->claimed == 2 && port_same_thread(line->thread, port_this_thread());
+}
+
+/* whether this thread is the game's (the first to ask is; none when the
+   times are not asked for) */
 static int port_time_measured(void)
 {
 	if (!port_time_asked())
 		return 0;
-	if (port_time_claimed == 2)
-		return port_time_same_thread(port_time_owner, port_time_this_thread());
 	/* the first thread wins, whichever asks first; one that asks while
 	   the winner is still writing its id is another thread */
-	if (__sync_bool_compare_and_swap(&port_time_claimed, 0, 1))
+	if (!port_time_game.claimed && __sync_bool_compare_and_swap(&port_time_game.claimed, 0, 1))
 	{
-		port_time_owner = port_time_this_thread();
-		port_time_first = port_time_last = port_time_frame_start = port_time_now();
+		port_time_game.thread = port_this_thread();
+		port_time_first = port_time_game.last = port_time_frame_start = port_time_now();
 		port_time_last_worked = port_time_worked();
 		__sync_synchronize();
-		port_time_claimed = 2;
+		port_time_game.claimed = 2;
 		return 1;
 	}
-	return 0;
+	return port_time_is(&port_time_game);
+}
+
+void port_time_second_thread(void)
+{
+	port_time_second.claimed = 1;
+	port_time_second.thread = port_this_thread();
+	port_time_second.depth = 0;
+	__sync_synchronize();
+	port_time_second.claimed = 2;
 }
 
 void port_time_enter(int part)
 {
+	struct port_time_line *line = &port_time_game;
 	uint64_t now = 0;
 	if (!port_time_wanted)
 		return;
 	if (!port_time_measured())
 	{
-		port_time_other_threads++;
-		return;
+		if (!port_time_wanted)
+			return;
+		if (!port_time_is(&port_time_second))
+		{
+			port_time_other_threads++;
+			return;
+		}
+		line = &port_time_second;
 	}
 	if (port_time_wanted == 1 && !(port_time_rare >> part & 1))
 		part = PORT_TIME_UNTIMED;
 	else
 	{
-		now = port_time_look();
-		port_time_goes(port_time_part_now(), part);
+		now = port_time_look(line);
+		if (line == &port_time_game)
+			port_time_goes(port_time_part_now(line), part);
 	}
-	if (port_time_depth < PORT_TIME_DEPTH)
+	if (line->depth < PORT_TIME_DEPTH)
 	{
-		port_time_stack[port_time_depth] = part;
-		port_time_since[port_time_depth] = now;
+		line->stack[line->depth] = part;
+		line->since[line->depth] = now;
 	}
-	port_time_depth++;
+	line->depth++;
 }
 
 void port_time_leave(void)
 {
+	struct port_time_line *const line = port_time_is(&port_time_game) ? &port_time_game :
+		port_time_is(&port_time_second) ? &port_time_second : NULL;
 	uint64_t now;
 	int part, asker;
-	if (port_time_claimed != 2 || !port_time_same_thread(port_time_owner, port_time_this_thread())
-		|| port_time_depth <= 0)
+	if (!line || line->depth <= 0)
 		return;
-	if (port_time_depth <= PORT_TIME_DEPTH && port_time_stack[port_time_depth - 1] == PORT_TIME_UNTIMED)
+	if (line->depth <= PORT_TIME_DEPTH && line->stack[line->depth - 1] == PORT_TIME_UNTIMED)
 	{
-		port_time_depth--;
+		line->depth--;
 		return;
 	}
-	if (port_time_depth > PORT_TIME_DEPTH)
+	if (line->depth > PORT_TIME_DEPTH)
 	{
-		port_time_depth--;
+		line->depth--;
 		return;
 	}
-	now = port_time_look();
-	part = port_time_stack[--port_time_depth];
-	port_time_goes(part, port_time_part_now());
+	now = port_time_look(line);
+	part = line->stack[--line->depth];
+	if (line == &port_time_game)
+		port_time_goes(part, port_time_part_now(line));
 	/* a wait for the host device, by the part that asked for it */
 	if (part == PORT_TIME_WAIT)
 	{
-		asker = port_time_part_now();
-		port_time_all.wait_ns[asker] += now - port_time_since[port_time_depth];
+		asker = port_time_part_now(line);
+		port_time_all.wait_ns[asker] += now - line->since[line->depth];
 		port_time_all.waits[asker]++;
-		port_slow_waited(now - port_time_since[port_time_depth]);
+		port_slow_waited(now - line->since[line->depth]);
 	}
 }
 
@@ -305,7 +323,7 @@ void port_time_frame(void)
 	int i;
 	if (!port_time_measured())
 		return;
-	now = port_time_look();
+	now = port_time_look(&port_time_game);
 	frame = now - port_time_frame_start;
 	port_time_frame_start = now;
 	port_time_all.frames++;
@@ -327,6 +345,8 @@ void port_time_frame(void)
 		memset(&slow, 0, sizeof(slow));
 		slow.frame_ns = frame;
 		memcpy(slow.ns, ns, sizeof(slow.ns));
+		for (i = 0; i < PORT_TIME_PARTS; i++)
+			slow.beside_ns[i] = port_time_all.beside_ns[i] - port_time_at_frame.beside_ns[i];
 		port_time_worked_outside += worked - port_time_last_worked;
 		port_time_last_worked = worked;
 		slow.worked_ns = worked ? port_time_worked_outside : frame;

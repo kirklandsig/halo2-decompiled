@@ -272,6 +272,10 @@ SETTING("HALO2_PORT_PASSED_OVER_EVERY", "0..", "1000000")
 ROW("with Vulkan, `1`: both ways draw everything and each frame is compared")
 SETTING("HALO2_PORT_GRAPHICS_CHECK", "0|1", "0")
 
+GROUP_VARIABLES("A trial", "graphics")
+ROW("`1`: the vertices and the drawing for the card run on a second thread beside the game. Two tests of it: `late`, none of it before the game's thread waits for it; `check`, whether the game writes over what a waiting draw needs")
+SETTING("HALO2_PORT_SECOND_THREAD", "0|1|late|check", "0")
+
 GROUP_VARIABLES("The graphics card's memory", "graphics")
 ROW("the seconds a wait for the card may take before it counts as lost (unset 20, 120 where the processor draws; `0`: no limit)")
 SETTING("HALO2_PORT_VULKAN_WAIT", "0..", "")

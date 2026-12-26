@@ -16,6 +16,7 @@
 
 #include "graphics_vulkan.h"
 #include "graphics_frames.h"
+#include "graphics_second.h"
 #include "graphics_time.h"
 #include "graphics_passed.h"
 #include "../sound/waits.h"
@@ -82,6 +83,9 @@ extern __typeof__(sound_game_back) sound_game_back __attribute__((weak));
 
 void port_stop_begin(void)
 {
+	/* (the game goes on beside the second thread's calls; its own waits for them are stops) */
+	if (port_second_here())
+		return;
 	__atomic_add_fetch(&port_stop_depth, 1, __ATOMIC_RELAXED);
 	if (sound_game_waits)
 		sound_game_waits();
@@ -89,6 +93,8 @@ void port_stop_begin(void)
 
 void port_stop_end(void)
 {
+	if (port_second_here())
+		return;
 	if (sound_game_back)
 		sound_game_back();
 	__atomic_sub_fetch(&port_stop_depth, 1, __ATOMIC_RELAXED);
@@ -244,7 +250,7 @@ void port_blank_wait(long long const volatile *count, long long until)
 /* D3DDevice_SetVerticalBlankCallback(callback): main_frame_timing_reset, once at
    start-up, with main_vblank_callback (see above); the callback stays
    when the device is released and created again. */
-PORT_GFX_EXPORT(D3DDevice_SetVerticalBlankCallback, "_D3DDevice_SetVerticalBlankCallback@4");
+PORT_GFX_CALL(D3DDevice_SetVerticalBlankCallback);
 void WINAPI port_D3DDevice_SetVerticalBlankCallback(port_d3dvblankcallback callback)
 {
 	port_vblank_callback = callback;
@@ -359,7 +365,7 @@ static int port_frame_buffers_create(D3DPRESENT_PARAMETERS const *parameters)
    the device object, its push buffer and its frame buffers, the device's address in both places,
    and null in *device when any of them cannot be made. A second creation without a release gives
    the same device, its frame buffers made again. */
-PORT_GFX_EXPORT(Direct3D_CreateDevice, "_Direct3D_CreateDevice@24");
+PORT_GFX_CALL(Direct3D_CreateDevice);
 void WINAPI port_Direct3D_CreateDevice(UINT adapter, port_d3ddevtype type, void *window, DWORD flags,
 	D3DPRESENT_PARAMETERS *parameters, PORT_ADDRESS(struct D3DDevice *) *device)
 {
@@ -416,7 +422,7 @@ void WINAPI port_Direct3D_CreateDevice(UINT adapter, port_d3ddevtype type, void 
    otherwise each gets new memory in place, and the old memory is kept for
    the views that may still point at it, until a frame buffer of its size
    is made again (port_kept_frames). */
-PORT_GFX_EXPORT(D3DDevice_Reset, "_D3DDevice_Reset@4");
+PORT_GFX_CALL(D3DDevice_Reset);
 void WINAPI port_D3DDevice_Reset(D3DPRESENT_PARAMETERS *parameters)
 {
 	struct port_resource *old[3], *fresh[3];
@@ -482,9 +488,9 @@ void WINAPI port_D3DDevice_Reset(D3DPRESENT_PARAMETERS *parameters)
    go, D3D__pDevice becomes null; the vertical blank callback and the push buffer size
    stay for the next device. The stages let go of their textures and palettes too, as a
    new device has none set, and one the game had released goes with this. */
-PORT_GFX_EXPORT(D3DDevice_Release, "_D3DDevice_Release@0");
-PORT_GFX_EXPORT(D3DDevice_SetTexture, "_D3DDevice_SetTexture@8");
-PORT_GFX_EXPORT(D3DDevice_SetPalette, "_D3DDevice_SetPalette@8");
+PORT_GFX_CALL(D3DDevice_Release);
+PORT_GFX_CALL(D3DDevice_SetTexture);
+PORT_GFX_CALL(D3DDevice_SetPalette);
 void WINAPI port_D3DDevice_Release(void)
 {
 	DWORD stage;
@@ -584,7 +590,7 @@ static void port_flip(void)
    writes the frame file when one is asked for (graphics_present.c). Then the back and
    front buffers exchange their memory, as the console's flip does (port_flip above;
    before, the back buffer stayed the same memory). */
-PORT_GFX_EXPORT(D3DDevice_Swap, "_D3DDevice_Swap@4");
+PORT_GFX_CALL(D3DDevice_Swap);
 void WINAPI port_D3DDevice_Swap(DWORD flags)
 {
 	(void)flags;
@@ -616,7 +622,7 @@ void WINAPI port_D3DDevice_Swap(DWORD flags)
 	port_frames_next();
 }
 
-PORT_GFX_EXPORT(D3DDevice_PersistDisplay, "_D3DDevice_PersistDisplay@0");
+PORT_GFX_CALL(D3DDevice_PersistDisplay);
 void WINAPI port_D3DDevice_PersistDisplay(void)
 {
 	port_graphics.persist_requests++;
@@ -625,13 +631,13 @@ void WINAPI port_D3DDevice_PersistDisplay(void)
 /* D3DDevice_SetFlickerFilter(filter) and D3DDevice_SetSoftDisplayFilter (enable): back_buffer_swap
    when the settings change (g_runtime_device_configuration.quality, 0 to 5, and
    g_runtime_device_configuration.extra's byte). Kept. */
-PORT_GFX_EXPORT(D3DDevice_SetFlickerFilter, "_D3DDevice_SetFlickerFilter@4");
+PORT_GFX_CALL(D3DDevice_SetFlickerFilter);
 void WINAPI port_D3DDevice_SetFlickerFilter(DWORD filter)
 {
 	port_graphics.flicker_filter = filter;
 }
 
-PORT_GFX_EXPORT(D3DDevice_SetSoftDisplayFilter, "_D3DDevice_SetSoftDisplayFilter@4");
+PORT_GFX_CALL(D3DDevice_SetSoftDisplayFilter);
 void WINAPI port_D3DDevice_SetSoftDisplayFilter(BOOL enable)
 {
 	port_graphics.soft_display_filter = enable;
@@ -639,7 +645,7 @@ void WINAPI port_D3DDevice_SetSoftDisplayFilter(BOOL enable)
 
 /* D3DDevice_SetBackBufferScale(x, y): back_buffer_swap sets 1.0, 1.0 around
    each Swap. Kept. */
-PORT_GFX_EXPORT(D3DDevice_SetBackBufferScale, "_D3DDevice_SetBackBufferScale@8");
+PORT_GFX_CALL(D3DDevice_SetBackBufferScale);
 void WINAPI port_D3DDevice_SetBackBufferScale(float x, float y)
 {
 	port_graphics.back_buffer_scale[0] = x;
@@ -652,7 +658,7 @@ void WINAPI port_D3DDevice_SetBackBufferScale(float x, float y)
    ramp (red, green, blue, 256 steps each) on its stack and passes it with
    the immediate flag (graphics_setup.h). Copied (the caller's frame goes
    away). */
-PORT_GFX_EXPORT(D3DDevice_SetGammaRamp, "_D3DDevice_SetGammaRamp@8");
+PORT_GFX_CALL(D3DDevice_SetGammaRamp);
 void WINAPI port_D3DDevice_SetGammaRamp(DWORD flags, D3DGAMMARAMP const *ramp)
 {
 	(void)flags;
@@ -683,7 +689,7 @@ static struct port_resource *port_frame_buffer_at(int index)
    words and copies the back buffer's six words; back_buffer_swap reads the
    back buffer's description and locks it. The game releases each one it
    got (frame_buffers_release, back_buffer_swap), so each gets a reference. */
-PORT_GFX_EXPORT(D3DDevice_GetBackBuffer, "_D3DDevice_GetBackBuffer@12");
+PORT_GFX_CALL(D3DDevice_GetBackBuffer);
 void WINAPI port_D3DDevice_GetBackBuffer(int index, DWORD type, PORT_ADDRESS(struct D3DSurface *) *out)
 {
 	struct port_resource *r = port_frame_buffer_at(index);
@@ -697,7 +703,7 @@ void WINAPI port_D3DDevice_GetBackBuffer(int index, DWORD type, PORT_ADDRESS(str
 
 /* D3DDevice_GetBackBuffer2(index): screen_overlay_draw asks for 0, reads its
    description and locks it, and releases it. */
-PORT_GFX_EXPORT(D3DDevice_GetBackBuffer2, "_D3DDevice_GetBackBuffer2@4");
+PORT_GFX_CALL(D3DDevice_GetBackBuffer2);
 struct D3DSurface *WINAPI port_D3DDevice_GetBackBuffer2(int index)
 {
 	PORT_ADDRESS(struct D3DSurface *) surface = 0;
@@ -708,7 +714,7 @@ struct D3DSurface *WINAPI port_D3DDevice_GetBackBuffer2(int index)
 /* D3DDevice_GetDepthStencilSurface(out): frame_buffers_create into g_frame_buffer_depth_surface
    (tested for null, its data word copied into three views) and back_buffer_swap; both release
    it. */
-PORT_GFX_EXPORT(D3DDevice_GetDepthStencilSurface, "_D3DDevice_GetDepthStencilSurface@4");
+PORT_GFX_CALL(D3DDevice_GetDepthStencilSurface);
 void WINAPI port_D3DDevice_GetDepthStencilSurface(PORT_ADDRESS(struct D3DSurface *) *out)
 {
 	struct port_resource *r = port_graphics.exists ? port_graphics.depth_buffer : NULL;
@@ -722,7 +728,7 @@ void WINAPI port_D3DDevice_GetDepthStencilSurface(PORT_ADDRESS(struct D3DSurface
 /* D3DDevice_SetRenderTarget(target, depth) and its fast form (flags 0):
    render_target_bind_surfaces points rendering at the game's surfaces (the back buffer's copy, its own targets); nothing read back.
    Kept, without a reference: the game keeps its own. */
-PORT_GFX_EXPORT(D3DDevice_SetRenderTarget, "_D3DDevice_SetRenderTarget@8");
+PORT_GFX_CALL(D3DDevice_SetRenderTarget);
 void WINAPI port_D3DDevice_SetRenderTarget(struct D3DSurface *target, struct D3DSurface *depth)
 {
 	port_push_run();
@@ -730,7 +736,7 @@ void WINAPI port_D3DDevice_SetRenderTarget(struct D3DSurface *target, struct D3D
 	port_graphics.depth_target = depth;
 }
 
-PORT_GFX_EXPORT(D3DDevice_SetRenderTargetFast, "_D3DDevice_SetRenderTargetFast@12");
+PORT_GFX_CALL(D3DDevice_SetRenderTargetFast);
 void WINAPI port_D3DDevice_SetRenderTargetFast(struct D3DSurface *target, struct D3DSurface *depth, DWORD flags)
 {
 	(void)flags;
@@ -740,14 +746,14 @@ void WINAPI port_D3DDevice_SetRenderTargetFast(struct D3DSurface *target, struct
 /* D3DDevice_GetViewport(out) and D3DDevice_SetViewport(viewport): render_target_clear_full_screen saves
    the viewport, sets its own and sets the saved one back; surface_select_with_viewport sets one from
    the target's description. Six words each way. */
-PORT_GFX_EXPORT(D3DDevice_GetViewport, "_D3DDevice_GetViewport@4");
+PORT_GFX_CALL(D3DDevice_GetViewport);
 void WINAPI port_D3DDevice_GetViewport(D3DVIEWPORT8 *viewport)
 {
 	if (viewport)
 		*viewport = port_graphics.viewport;
 }
 
-PORT_GFX_EXPORT(D3DDevice_SetViewport, "_D3DDevice_SetViewport@4");
+PORT_GFX_CALL(D3DDevice_SetViewport);
 void WINAPI port_D3DDevice_SetViewport(D3DVIEWPORT8 const *viewport)
 {
 	port_push_run();
@@ -765,7 +771,7 @@ void WINAPI port_D3DDevice_SetViewport(D3DVIEWPORT8 const *viewport)
    render_target_clear's caller's depth and stencil) clear the same rectangle of the depth
    target (format 0x2a: a 24-bit depth above an 8-bit stencil), each part alone keeping the
    other, in its memory or on the backend's depth and stencil image. */
-PORT_GFX_EXPORT(D3DDevice_Clear, "_D3DDevice_Clear@24");
+PORT_GFX_CALL(D3DDevice_Clear);
 void WINAPI port_D3DDevice_Clear(DWORD count, void const *rectangles, DWORD flags, D3DCOLOR color, float z, DWORD stencil)
 {
 	if (count || rectangles)

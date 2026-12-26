@@ -205,7 +205,7 @@ static void start_up_states(void)
 		D3D__RenderState[D3DRS_ZENABLE] == D3DZB_USEW && D3D__RenderState[D3DRS_SPECULARENABLE] == 1);
 	D3DDevice_GetRenderState(D3DRS_SPECULARENABLE, &value);
 	TEST_CHECK("D3DDevice_GetRenderState", "the value set last", value == 1);
-	D3D__RenderState[D3DRS_ALPHATESTENABLE] = 1; /* sprite_set_default_states writes the table itself */
+	D3D__RenderState[D3DRS_ALPHATESTENABLE] = 1; /* as sprite_set_default_states does on the console */
 	D3DDevice_GetRenderState(D3DRS_ALPHATESTENABLE, &value);
 	TEST_CHECK("D3DDevice_GetRenderState", "a table entry the game wrote itself", value == 1);
 	D3DDevice_SetRenderStateNotInline(D3DRS_FRONTFACE, D3DCULL_CW);

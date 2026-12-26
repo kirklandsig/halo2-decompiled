@@ -1,0 +1,47 @@
+/* port/graphics/graphics_calls_internal.h: what the files the game's calls come through share
+   (graphics_calls.c, graphics_calls_after.c and the check's graphics_calls_check.c). */
+#ifndef PORT_GRAPHICS_CALLS_INTERNAL_H
+#define PORT_GRAPHICS_CALLS_INTERNAL_H
+
+#include "graphics_draw_internal.h"
+#include "graphics_second.h"
+
+/* PORT_CALL_NAMED(Name, "_Name@N"): port_game_<Name>, defined next, has the name the game's objects call
+   by; it goes on to the device's port_<Name> */
+#define PORT_CALL_NAMED(name, symbol) \
+	PORT_GFX_CALL(name); \
+	__typeof__(name) port_game_##name PORT_SYMBOL(name, symbol)
+
+/* what the device looks at in the game's memory when it draws, beside vertices and texels */
+struct port_looked_at
+{
+	struct D3DBaseTexture textures[PORT_TEXTURE_STAGES];
+	struct D3DPalette palettes[PORT_TEXTURE_STAGES];
+	struct D3DPixelContainer target, depth;
+	struct port_attribute_entry table[16];
+	DWORD pattern[32];
+	struct D3DResource streams[16];
+};
+/* its pieces by number */
+enum port_piece
+{
+	PORT_PIECE_TEXTURE,
+	PORT_PIECE_PALETTE = PORT_PIECE_TEXTURE + PORT_TEXTURE_STAGES,
+	PORT_PIECE_TARGET = PORT_PIECE_PALETTE + PORT_TEXTURE_STAGES,
+	PORT_PIECE_DEPTH,
+	PORT_PIECE_TABLE,
+	PORT_PIECE_PATTERN,
+	PORT_PIECE_STREAM,
+	PORT_PIECES = PORT_PIECE_STREAM + 16
+};
+/* where the game has each piece now, NULL where it set none; and the streams' three words as it gave them */
+extern void const *port_looked_of[PORT_PIECES];
+extern DWORD port_looked_streams[16][3];
+
+/* with the check, a draw is queued: the vertices it names, by START and COUNT or through INDICES (COUNT 0:
+   none), and the texels its stages read are kept */
+void port_calls_check_draw(UINT start, UINT count, WORD const *indices);
+/* and a target is set: the device writes its memory itself */
+void port_calls_check_target(struct D3DPixelContainer const *target);
+
+#endif
