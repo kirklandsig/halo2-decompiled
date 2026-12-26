@@ -26,7 +26,7 @@ from link_arm import GAME_COPY, IMAGE_PAGES, HERE, ROOT, load, tool
 FAMILIES = {
     "window": ["room"],
     "qos": ["qos"],
-    "online": ["online_offline", "online_native"],
+    "online": ["online_offline", "online_native", "network_cards"],
     "library": ["compression", "pages", "movie"],
     "graphics": ["program", "device", "game_graphics", "frame", "draw", "pixel", "depth", "stipple", "water"],
     "sound": ["startup", "frame", "buffer", "stream", "decoder", "effects", "sources", "mixer", "game", "processing"],
@@ -140,6 +140,12 @@ class FamilyTests:
                            self.runtime() + online,
                            ["sendmsg", "recvmsg", "pthread_create"] + ["port_net_" + name for name in calls],
                            ["PORT_ONLINE_ADDRESS=127.0.0.1", "PORT_ONLINE_PORT_BASE=30000"])
+        if test == "network_cards":
+            # host C alone, with a main of its own
+            host = self.own("port__online__online_host*", "port__online__voice_[!e]*", "port__runtime__arm_faults")
+            return Program([self.build("port/online/network_cards_test.c", defines)] + host + online[-1:],
+                           ["pthread_attr_init", "port_net_host_cards", "port_net_milliseconds"],
+                           ["PORT_ONLINE_PORT_BASE=30000"], [(), ("alone",)])
         made = Program([self.build("port/online/%s_test.cpp" % test, defines)] + self.runtime() + online,
                        ["pthread_create"])
         if test == "online_native":
