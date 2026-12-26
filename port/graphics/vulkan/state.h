@@ -1,6 +1,9 @@
 /* port/graphics/vulkan/state.h: what the whole backend shares: the open device, its command buffers and fences, the rings, the table of target images */
 
 static pthread_mutex_t port_vulkan_lock = PTHREAD_MUTEX_INITIALIZER;
+/* held while the window reads a frame's pixels (port_vulkan_window_frame), so that the program's end does not free them;
+   taken before the other */
+static pthread_mutex_t port_vk_window_lock = PTHREAD_MUTEX_INITIALIZER;
 static int port_vulkan_state;            /* 0 not tried yet, 1 on, -1 off */
 static int port_vulkan_check;            /* HALO2_PORT_GRAPHICS_CHECK: the memory kept alongside and compared */
 /* a copy of a size fixed when compiled, made in line where the compiler can

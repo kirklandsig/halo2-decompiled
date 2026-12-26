@@ -132,11 +132,13 @@ int port_vulkan_give(void);
    `after`: the newest before frame `now` (this present's), its commands
    waited for if need be; else this present's own if its commands were
    waited for at the present (this present's is never waited for here).
-   1 with its pixels (width * 4 bytes a row, valid until the next
-   present), size, format and number; each frame is handed once, in
-   order, and any older one left is dropped */
+   1 with its pixels (width * 4 bytes a row), size, format and number; each
+   frame is handed once, in order, and any older one left is dropped.
+   The pixels stay until port_vulkan_window_shown, which follows each 1:
+   the program's end on another thread waits for it */
 int port_vulkan_window_frame(unsigned long now, unsigned long after, unsigned char const **pixels, DWORD *width,
 	DWORD *height, DWORD *format, unsigned long *frame);
+void port_vulkan_window_shown(void);
 /* makes the draw's pixel stage into a host shader and pipeline once per
    shape (graphics_vulkan.c); 1 when the host device took it */
 int port_vulkan_pixel_shader(struct port_pixel_state const *state);

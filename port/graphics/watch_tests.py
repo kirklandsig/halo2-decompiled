@@ -134,6 +134,7 @@ WATCH_BACK_LEVELS = 2            # the levels after the menus' first time: with 
 # took at most
 ROOM_TEST = "room_test.cpp"
 ROOM_HELP = ("host/watch_bridge.c", "host/test_clock.c")
+ROOM_WINDOW = "-Wl,--wrap=port_window_wanted,--wrap=port_window_present"      # the calls to the window go to the test
 ROOM_CARD = {"WATCH_CARDS": "discrete"}
 ROOM_SLOW = dict(ROOM_CARD, WATCH_SLOW="vkCreateGraphicsPipelines:150", HALO2_PORT_LEVEL_SHAPES="0.02")
 ROOM_KINDS = {"WATCH_KINDS": "1", "WATCH_IMAGES_ANY": "1"}
@@ -194,7 +195,7 @@ ROOM_RUNS = (("ahead", "ahead", ROOM_CARD), ("ahead-software", "ahead", {}),
              # (it hangs at a submission that a framebuffer or a texture let go is waited for)
              ("goes-framebuffer", "goes 0", ROOM_GOES),
              ("goes-texture", "goes 1", dict(ROOM_GOES, HALO2_PORT_VULKAN_TEXTURE_ROOM="8")),
-             ("beside", "beside", {}))
+             ("refused", "refused", {}), ("showing", "showing", {}), ("beside", "beside", {}))
 # the runs that have room for all but WATCH_SHORT of the megabytes another took, and must draw that one's picture
 ROOM_SMALL = (("small", "small-enough"), ("hollow", "hollow-enough"), ("blocks-short", "blocks-enough"),
               ("emptied", "emptied-enough"))
@@ -231,7 +232,7 @@ def run_room_test(objs, log, report):
             ["-c", str((GRAPHICS / name).relative_to(ROOT)), "-o", obj] for name, obj in zip(ROOM_HELP, help_objs)]))
     # (the backend that asks the program's clock in the place of the other)
     parts = [clock if pathlib.Path(o).name == "graphics_vulkan.o" else o for o in objs]
-    exe = build_test(ROOM_TEST, help_objs + parts, log) if all(made) else None
+    exe = build_test(ROOM_TEST, [ROOM_WINDOW] + help_objs + parts, log) if all(made) else None
     if exe is None:
         report.append("%s: did not build" % ROOM_TEST)
         return 1

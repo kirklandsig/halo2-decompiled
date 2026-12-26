@@ -194,6 +194,7 @@ int port_vulkan_window_frame(unsigned long now, unsigned long after, unsigned ch
 {
 	struct port_vk_window_copy *before = NULL, *own = NULL, *best = NULL;
 	int k;
+	pthread_mutex_lock(&port_vk_window_lock);
 	pthread_mutex_lock(&port_vulkan_lock);
 	if (port_vulkan_state > 0)
 	{
@@ -241,5 +242,12 @@ int port_vulkan_window_frame(unsigned long now, unsigned long after, unsigned ch
 		}
 	}
 	pthread_mutex_unlock(&port_vulkan_lock);
+	if (!best)
+		pthread_mutex_unlock(&port_vk_window_lock);
 	return best != NULL;
+}
+
+void port_vulkan_window_shown(void)
+{
+	pthread_mutex_unlock(&port_vk_window_lock);
 }

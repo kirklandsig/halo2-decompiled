@@ -713,10 +713,11 @@ void port_vulkan_again(void)
 
    A closed window ends the program on a thread of its own while the game's goes on
    drawing. Without the backend's lock the program would end with threads inside the
-   driver and commands out, while the driver's own exit-time functions run. The
-   game's thread has the lock nearly always but never for long, so it is waited for,
-   two seconds at most, by the steady clock; a thread that the driver keeps, or that
-   ended with the lock, is left.
+   driver and commands out, while the driver's own exit-time functions run, and
+   without the window's it would free the picture that the window reads. The
+   game's thread has the locks nearly always but never for long, so they are waited
+   for, two seconds at most, by the steady clock; a thread that the driver keeps, or
+   that ended with a lock, is left.
 
    A driver that draws on this PC's processor gets ten seconds. On a slow or busy PC
    it compiles one draw's shaders for longer than two, it always comes back, and its
@@ -731,8 +732,13 @@ static void port_vulkan_stop(void)
 	clock_gettime(CLOCK_MONOTONIC, &until);
 	until.tv_sec += !port_vk_processor ? 2 : asked <= 0 || asked > PORT_VK_END_SECONDS ? PORT_VK_END_SECONDS :
 		asked < 2 ? 2 : asked;
-	if (pthread_mutex_clocklock(&port_vulkan_lock, CLOCK_MONOTONIC, &until) != 0)
+	if (pthread_mutex_clocklock(&port_vk_window_lock, CLOCK_MONOTONIC, &until) != 0)
 		return;
+	if (pthread_mutex_clocklock(&port_vulkan_lock, CLOCK_MONOTONIC, &until) != 0)
+	{
+		pthread_mutex_unlock(&port_vk_window_lock);
+		return;
+	}
 	while (port_vk_left_at_work.count && vkWaitForFences(port_vk_left_at_work.device, port_vk_left_at_work.count,
 		port_vk_left_at_work.fences, 1, 100000000u) == VK_TIMEOUT)
 	{
@@ -752,4 +758,5 @@ static void port_vulkan_stop(void)
 		port_vulkan_state = -1;
 	}
 	pthread_mutex_unlock(&port_vulkan_lock);
+	pthread_mutex_unlock(&port_vk_window_lock);
 }

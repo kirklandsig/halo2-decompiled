@@ -10,7 +10,8 @@ static void port_vk_image_destroy(struct port_vulkan_image *image)
 	int i;
 	if (!image->used)
 		return;
-	/* nothing recorded may still name it */
+	/* nothing recorded may still name it. (Whether the wait ended well is not asked: a card that is lost or short of
+	   memory works on nothing after it, and what a card that hangs still has is only forgotten: port_vk_leave_all) */
 	port_vk_flush(PORT_DRAIN_IMAGE);
 	/* nor a texture read from it (its views) */
 	port_vk_textures_forget(image);

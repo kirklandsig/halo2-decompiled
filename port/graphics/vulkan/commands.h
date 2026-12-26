@@ -81,39 +81,46 @@ static VkResult port_vk_wait_fence(int at)
 }
 
 /* gives these command buffers (GIVEN of them, or 0) and waits for everything
-   the card was given; *what says what failed */
+   the card was given; *what says what failed. Where the card has no memory
+   to take them, what it was given before is waited for all the same: the
+   caller lets go of what those commands use */
 static VkResult port_vk_wait_idle(uint32_t given, VkCommandBuffer const *commands, char const **what)
 {
 	VkFence fences[PORT_VULKAN_SUBMITS + 1];
 	VkSubmitInfo submit;
-	VkResult result;
+	VkResult taken, waited;
 	uint32_t count = 0;
 	int k;
 	if (port_vk_hung || !port_vk_idle_fence)
 		return port_vk_hung ? VK_TIMEOUT : VK_SUCCESS;
 	*what = "a fence could not be reset";
-	result = vkResetFences(port_vk_device, 1, &port_vk_idle_fence);
-	if (result != VK_SUCCESS)
-		return result;
-	memset(&submit, 0, sizeof(submit));
-	submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-	submit.commandBufferCount = given;
-	submit.pCommandBuffers = commands;
-	*what = "the host device did not take the commands";
-	result = vkQueueSubmit(port_vk_queue, given ? 1 : 0, given ? &submit : NULL, port_vk_idle_fence);
-	if (result != VK_SUCCESS)
-		return result;
-	if (given)
-		port_vk_submitted++;
-	*what = "the host device did not finish the commands";
-	port_vk_idle_out = 1;
-	fences[count++] = port_vk_idle_fence;
+	taken = vkResetFences(port_vk_device, 1, &port_vk_idle_fence);
+	if (taken == VK_SUCCESS)
+	{
+		memset(&submit, 0, sizeof(submit));
+		submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+		submit.commandBufferCount = given;
+		submit.pCommandBuffers = commands;
+		*what = "the host device did not take the commands";
+		taken = vkQueueSubmit(port_vk_queue, given ? 1 : 0, given ? &submit : NULL, port_vk_idle_fence);
+	}
+	if (taken == VK_SUCCESS)
+	{
+		if (given)
+			port_vk_submitted++;
+		*what = "the host device did not finish the commands";
+		port_vk_idle_out = 1;
+		fences[count++] = port_vk_idle_fence;
+	}
 	for (k = 0; k < PORT_VULKAN_SUBMITS; k++)
 		if (port_vk_pending[k])
 			fences[count++] = port_vk_fences[k];
-	result = port_vk_wait_fences(count, fences);
-	port_vk_idle_out = result != VK_SUCCESS;
-	return result;
+	if (!count || taken == VK_ERROR_DEVICE_LOST)
+		return taken;
+	waited = port_vk_wait_fences(count, fences);
+	if (taken == VK_SUCCESS)
+		port_vk_idle_out = waited != VK_SUCCESS;
+	return waited != VK_SUCCESS ? waited : taken;
 }
 
 /* A device that hangs is not touched again. Its driver may still work on

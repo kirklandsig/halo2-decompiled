@@ -59,6 +59,10 @@
      goes    the device hangs in the wait for a texture or a framebuffer
              that is let go in the middle of a frame: nothing more is made
              on it, and no commands are begun
+     refused the card has no memory for the commands that wait until an
+             image is free: what was given before is waited for all the same
+     showing the program ends on a thread of its own while the window reads
+             a frame: its pixels stay until the window has them
      beside  the program ends on a thread of its own while the window's
              question is with the driver: the device stays until it is
              answered */
@@ -70,7 +74,7 @@ extern "C" long __cdecl test_kept_waiting(void);
 extern "C" void __cdecl test_fail(char const *name, long count, int result);
 extern "C" int __cdecl port_test_clock(int which, long long out[2]);
 extern "C" void __cdecl test_slow(char const *call_and_milliseconds);
-extern "C" int __cdecl test_end_beside(void (__cdecl *end)(void));
+extern "C" int __cdecl test_end_beside(void (__cdecl *end)(void), int inside);
 extern "C" void __cdecl test_end_answers(long answers[2]);
 
 static void load_level(int level)
@@ -217,11 +221,10 @@ static void small_part(int processor)
 		(made <= 4 || processor));
 }
 
-/* a new target of SIDE by SIDE pixels, cleared: its image is made */
-static void new_target(DWORD side)
+/* a target of SIDE by SIDE pixels in this memory, cleared: its image is made */
+static void target_at(DWORD data, DWORD side)
 {
 	static D3DTexture surface;
-	DWORD const data = port_video_physical(port_video_alloc(side * side * 4, 4096));
 	memset(&surface, 0, sizeof(surface));
 	surface.Common = 0x50001;
 	surface.Data = data;
@@ -232,6 +235,11 @@ static void new_target(DWORD side)
 	D3DDevice_SetViewport(&v);
 	D3DDevice_Clear(0, NULL, 0xf0, 0xff102030, 1.0f, 0);
 	D3DDevice_SetRenderTarget(back, depth);
+}
+
+static void new_target(DWORD side)
+{
+	target_at(port_video_physical(port_video_alloc(side * side * 4, 4096)), side);
 }
 
 static void off_part(int exit_at_once)
@@ -389,7 +397,7 @@ static void leave_part(void)
 {
 	long answers[2];
 	load_level(0);
-	if (!test_end_beside(port_vulkan_end))
+	if (!test_end_beside(port_vulkan_end, 1))
 		return;
 	some_frames(0, 0, 1, 0, 1);
 	test_end_answers(answers);
@@ -831,6 +839,28 @@ static void goes_part(int textures)
 	TEST_CHECK("goes", "the device hangs in the wait for what is let go, and is given up", losses[0] == 1 && waits.drains[why] > 0);
 }
 
+/* Two targets take turns in the same memory in each frame, so the image of the first holds nothing at the frame's end.
+   It is the first to go for a new target once the table of images is full, and the card has no memory for the commands
+   that wait for the frame. The watch reports an image let go before the frame is done */
+static void refused_part(void)
+{
+	enum { TARGETS = 40 };       /* more than the table has room for (PORT_VULKAN_IMAGES) */
+	DWORD const shared = port_video_physical(port_video_alloc(64 * 64 * 4, 4096));
+	unsigned long losses[3];
+	for (int i = 0; i < TARGETS && port_vulkan_on(); i++)
+	{
+		target_at(shared, 64);
+		target_at(shared, 32);
+		clear_all(0xff203040);
+		D3DDevice_Swap(0);
+		test_fail("vkQueueSubmit", 100000, -2);
+		new_target(64);
+		test_fail("vkQueueSubmit", 0, -2);
+	}
+	port_vulkan_loss_counts(losses);
+	TEST_CHECK("refused", "a card without memory for a wait is given up for now", losses[0] == 1 && !port_vulkan_on());
+}
+
 /* the window's question while the program ends: the driver takes long for it */
 static void beside_part(void)
 {
@@ -839,13 +869,49 @@ static void beside_part(void)
 	plain_textures(1, 64);
 	plain_frame(0, 1);
 	test_slow("vkAllocateMemory:700");
-	if (!test_end_beside(port_vulkan_end))
+	if (!test_end_beside(port_vulkan_end, 1))
 		return;
 	int const fits = port_vulkan_room(FITS, 8);
 	test_end_answers(answers);
 	printf("note the end took %ld ms\n", answers[0]);
 	TEST_CHECK("beside", "the question is answered, and nobody is in the driver when the end goes on", fits == 1 && answers[1] == 0);
 	TEST_CHECK("beside", "after the end there is no device to ask", port_vulkan_room(FITS, 8) == 1 && !port_vulkan_on());
+}
+
+/* The window of the run "showing". The test is linked so that the device calls these in place of the window's own
+   (watch_tests.py) */
+static int window_there, ended_beside;
+static long memory_held;
+extern "C" int __cdecl __real_port_window_wanted(void);
+extern "C" int __cdecl __wrap_port_window_wanted(void)
+{
+	return window_there || __real_port_window_wanted();
+}
+
+/* it reads the first frame for half a second, and the program ends meanwhile */
+extern "C" int __cdecl __wrap_port_window_present(void const *, DWORD, DWORD, DWORD, DWORD)
+{
+	if (!ended_beside)
+	{
+		ended_beside = test_end_beside(port_vulkan_end, 0);
+		usleep(500000);
+		memory_held = test_ask("live");
+	}
+	return 1;
+}
+
+static void showing_part(void)
+{
+	long answers[2];
+	plain_textures(1, 64);
+	window_there = 1;
+	for (int n = 0; n < 4 && !ended_beside; n++)
+		plain_frame(0, 1);
+	window_there = 0;
+	if (ended_beside)
+		test_end_answers(answers);
+	TEST_CHECK("showing", "a frame's memory stays while the window reads it, though the program ends", memory_held > 0);
+	TEST_CHECK("showing", "and goes once the window has it", ended_beside && test_ask("live") == 0);
 }
 
 int main(int count, char **words)
@@ -910,6 +976,10 @@ int main(int count, char **words)
 		nothing_part();
 	else if (!strcmp(part, "goes"))
 		goes_part(count > 2 ? atoi(words[2]) : 0);
+	else if (!strcmp(part, "showing"))
+		showing_part();
+	else if (!strcmp(part, "refused"))
+		refused_part();
 	else if (!strcmp(part, "beside"))
 		beside_part();
 	else
