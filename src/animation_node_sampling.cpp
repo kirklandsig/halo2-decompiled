@@ -92,7 +92,7 @@ void node_mask_and(dword *mask, dword const *other);
 PRIVATE inline long animation_data_size(s_animation_data_sizes const *sizes)
 {
 	return sizes->static_node_flags_size + sizes->animated_node_flags_size + sizes->movement_data_size +
-		sizes->position_data_size + sizes->static_data_size + sizes->unknown08 + sizes->animated_data_size;
+		sizes->position_data_size + sizes->static_data_size + sizes->additional_data_size + sizes->animated_data_size;
 }
 
 PRIVATE inline void node_mask_clear(dword *mask)

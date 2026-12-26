@@ -1,5 +1,5 @@
-/* The counter that times the blend from one animation pose to the next: it runs for a number of game
-   ticks, and its position gives the weight with which the nodes of two poses are mixed. */
+/* A timed blend moves the pose from the previous animation toward the new one or back again.
+   The counter tracks game ticks and the blend curve turns progress into a weight. */
 
 #ifndef ANIMATION_BLEND_COUNTER_H
 #define ANIMATION_BLEND_COUNTER_H
@@ -9,21 +9,24 @@
 struct s_blend_counter;
 struct s_blend_orientation;
 
-// Duration is in seconds. The blend runs toward full weight when counts_up is set.
+/* Set the duration in seconds, rounded to at most 127 ticks with one tick already elapsed.
+   One tick or less disables blending. A nonzero counts_up moves toward full weight.
+   Repeating the same duration and direction leaves the counter alone. */
 void __fastcall animation_blend_counter_set(s_blend_counter *counter, char counts_up, real duration);
 
-// Returns true on the final tick and false on subsequent ticks.
+/* Return true on every advance, including the final tick. Disabled or finished counters return false. */
 bool __fastcall animation_blend_counter_advance(s_blend_counter *counter);
 
 real __fastcall animation_blend_seconds_remaining(s_blend_counter const *counter);
 
-// Apply the blend curve to the fraction of ticks and clamp the weight to [0, 1].
+/* Return the curved weight in [0, 1], or zero when disabled. */
 real __fastcall animation_blend_get_weight(s_blend_counter const *counter);
 
 /* Blends the nodes in the mask, or all of them without one, from previous_orientations toward orientations by the
-   counter's weight. The result replaces orientations, with its quaternions normalized again. */
+   counter's weight. Normalize the resulting quaternions. A disabled counter leaves orientations alone. */
 void __fastcall animation_blend_node_orientations(
-	s_blend_counter const *counter, long node_count, dword const *node_mask, s_blend_orientation const *previous_orientations,
+	s_blend_counter const *counter, long node_count, dword const *node_mask,
+	s_blend_orientation const *previous_orientations,
 	s_blend_orientation *orientations);
 
 #endif

@@ -84,13 +84,10 @@ enum
 	k_ai_location_squad_mask = 0x3fff,
 	k_ai_type_low_bits = 3,
 	k_high_word_shift = 16,
-	k_ai_index_value_mask = 0xffff,
 	k_point_reference_mask = 0xffff,
 	k_start_inactive_bit = 10,
 	k_death_protection_flag = 0x4000,
-	k_alliance_incident_limit = 5,
-	_population_all_units = 0,
-	_population_swarm_creatures = 1
+	k_alliance_incident_limit = 5
 };
 
 enum
@@ -2153,7 +2150,7 @@ void joint_command_script_select_role(long role_name)
 
 // Checks whether any selected actor is running the named command script.
 // @retail 0x2766f0
-bool ai_is_command_script_running(long ai_index, long name_index)
+bool ai_is_command_script_running(long ai_index, long script_name_index)
 {
 	bool result = false;
 	s_ai_actor_iterator iterator;
@@ -2161,7 +2158,7 @@ bool ai_is_command_script_running(long ai_index, long name_index)
 	s_actor_datum *actor = ai_actor_iterator_next(&iterator);
 	while (actor)
 	{
-		if (actor->active_command_script_index != NONE && command_script_get(actor->active_command_script_index)->script_index == name_index)
+		if (actor->active_command_script_index != NONE && command_script_get(actor->active_command_script_index)->script_index == script_name_index)
 		{
 			result = true;
 			break;
@@ -2173,7 +2170,7 @@ bool ai_is_command_script_running(long ai_index, long name_index)
 
 // An active script also counts as queued.
 // @retail 0x276770
-bool ai_has_command_script_queued(long ai_index, long name_index)
+bool ai_has_command_script_queued(long ai_index, long script_name_index)
 {
 	bool result = false;
 	s_ai_actor_iterator iterator;
@@ -2185,7 +2182,7 @@ bool ai_has_command_script_queued(long ai_index, long name_index)
 		while (script_index != NONE)
 		{
 			s_command_script *script = command_script_get(script_index);
-			if (script->script_index == name_index)
+			if (script->script_index == script_name_index)
 			{
 				result = true;
 				break;

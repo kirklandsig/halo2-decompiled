@@ -375,12 +375,12 @@ CHECK_SIZE(s_graph_pair_iterator, 0x14);
 CHECK_OFFSET(s_graph_pair_iterator, index, 0x8);
 CHECK_OFFSET(s_graph_pair_iterator, step, 0xa);
 
-// The caller supplies the mode and class. Marker a is on the unit or arms, b on the target or weapon.
+// The caller supplies the mode and class. The target marker belongs to the target object or weapon.
 // @retail 0x1dd7a0
 void animation_marker_pair_iterator_reset(long *iterator)
 {
-	((s_graph_pair_iterator *)iterator)->a = NONE;
-	((s_graph_pair_iterator *)iterator)->b = NONE;
+	((s_graph_pair_iterator *)iterator)->marker_name = NONE;
+	((s_graph_pair_iterator *)iterator)->target_marker_name = NONE;
 	((s_graph_pair_iterator *)iterator)->index = NONE;
 	((s_graph_pair_iterator *)iterator)->step = _marker_pair_exact;
 	((s_graph_pair_iterator *)iterator)->mode = NONE;
@@ -661,7 +661,7 @@ c_animation_in_graph s_graph_weapon_type::find_transition(long source_set, char 
 	{
 		s_graph_transition_group *group = &transition_groups[group_index];
 
-		if (group->name == source_set && group->unknown0a == source_key_0 && group->unknown0b == source_key_1)
+		if (group->name == source_set && group->source_key_0 == source_key_0 && group->source_key_1 == source_key_1)
 		{
 			long transition_index;
 
@@ -670,7 +670,7 @@ c_animation_in_graph s_graph_weapon_type::find_transition(long source_set, char 
 				s_graph_transition *transition = &group->transitions[transition_index];
 
 				if (transition->destination_mode == destination_mode && transition->destination_set == destination_set &&
-					transition->unknown0e == destination_key_0 && transition->unknown0f == destination_key_1 &&
+					transition->destination_key_0 == destination_key_0 && transition->destination_key_1 == destination_key_1 &&
 					transition->event_kind == event_kind)
 				{
 					return transition->animation_id;
@@ -925,8 +925,8 @@ bool animation_graph_next_mode_pair(s_graph_tag *graph, s_graph_pair_iterator *i
 		{
 			s_graph_pair *pair = &entry->pairs[index];
 
-			iterator->a = pair->a;
-			iterator->b = pair->b;
+			iterator->marker_name = pair->marker_name;
+			iterator->target_marker_name = pair->target_marker_name;
 			iterator->index = (short)index;
 			is_found = true;
 			break;
@@ -1025,8 +1025,8 @@ bool animation_graph_next_weapon_pair(s_graph_tag *graph, s_graph_pair_iterator 
 			{
 				s_graph_pair *pair = &entry->pairs[index];
 
-				iterator->a = pair->a;
-				iterator->b = pair->b;
+				iterator->marker_name = pair->marker_name;
+				iterator->target_marker_name = pair->target_marker_name;
 				iterator->index = (short)index;
 				return true;
 			}

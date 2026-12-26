@@ -126,7 +126,6 @@ enum
 	_disable_aim_bit = 4,
 	_disable_look_bit = 5,
 	k_ride_overlay_count = 3,
-	k_animation_node_mask_words = 8,
 	k_mirrored_move_count = 4,
 	k_mirror_pair_size = 2,
 	k_weapon_name_count = 2,
@@ -623,14 +622,14 @@ void __stdcall unit_animation_pull_limbs_to_object(long object_index, long targe
 				}
 				if (!found)
 					break;
-				long target_name = iterator->b;
-				if (target_name != NONE && target_name && iterator->a != NONE && iterator->a)
+				long target_name = iterator->target_marker_name;
+				if (target_name != NONE && target_name && iterator->marker_name != NONE && iterator->marker_name)
 				{
-					if (object_find_markers(object_index, iterator->a, &marker, 1, false))
+					if (object_find_markers(object_index, iterator->marker_name, &marker, 1, false))
 					{
 						if (!bit_vector_test(visited, marker.node_index))
 						{
-							target_name = iterator->b;
+							target_name = iterator->target_marker_name;
 							if (object_find_markers(target_index, target_name, &target, 1, false))
 							{
 								render_model_reach_marker_target(((s_unit_animation_model *)model)->render_model_tag_index, marker.node_index,
@@ -1345,8 +1344,8 @@ void unit_animation_hold_weapon(long unit_index, long target_index, long node_co
 		if (!(fabs(weight) < k_real_epsilon))
 		{
 			s_graph_pair_iterator iterator;
-			iterator.a = NONE;
-			iterator.b = NONE;
+			iterator.marker_name = NONE;
+			iterator.target_marker_name = NONE;
 			iterator.index = NONE;
 			iterator.step = 0;
 			iterator.mode = NONE;
@@ -1370,8 +1369,8 @@ void unit_animation_hold_parent(long unit_index, long target_index, long node_co
 		if (!(fabs(weight) < k_real_epsilon))
 		{
 			s_graph_pair_iterator iterator;
-			iterator.a = NONE;
-			iterator.b = NONE;
+			iterator.marker_name = NONE;
+			iterator.target_marker_name = NONE;
 			iterator.index = NONE;
 			iterator.step = 0;
 			iterator.mode = NONE;

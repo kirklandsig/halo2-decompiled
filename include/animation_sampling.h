@@ -1,28 +1,15 @@
-/* The settings of the current animation sampling, which the samplers (src/animation_node_sampling.cpp) and
-   the codecs' channel decoders share. */
+/* A pose sampler and the channel decoders share the current clip, frame positions, node masks
+   and destination transforms through g_sampling_settings. */
 
 #ifndef ANIMATION_SAMPLING_H
 #define ANIMATION_SAMPLING_H
 
 #include "base_definitions.h"
 
-/* the decoders of a codec for the parts of a node's transform; each decodes its channel's current node */
-struct s_animation_samplers
-{
-	void (*rotation)(void);
-	void (*translation)(void);
-	void (*scale)(void);
-};
-
-struct s_animation;
-struct s_graph_inheritance;
-struct s_animation_frame_table;
-
 /* Tolerance at the ends of a frame interval and when blending poses. */
 #define k_animation_epsilon 0.0001f
-struct real_quaternion_transform;
 
-/* What the samplers do with the decoded transforms: s_animation_sampling_settings.blend_method */
+/* The blend method selects how to apply decoded transforms. */
 enum e_animation_blend_method
 {
 	_animation_blend_method_write = 0,
@@ -32,7 +19,7 @@ enum e_animation_blend_method
 	_animation_blend_method_write_corrected = 4,  /* with the corrections of the parent nodes */
 };
 
-/* Which nodes the samplers write: s_animation_sampling_settings.node_kind */
+/* The node kind selects where the sampler writes the pose. */
 enum e_animation_node_kind
 {
 	_animation_nodes_own = 0,  /* those with the same indices */
@@ -49,18 +36,31 @@ enum e_animation_component
 	k_animation_component_count,
 };
 
-/* The most nodes that a node mask has bits for, and its words */
+/* A node mask has one bit per node, rounded up to whole words. */
 enum
 {
 	k_animation_node_mask_words = 8,
 };
 
-/* animation_sample_clip_nodes fills these, and the samplers and the codecs' decoders read them */
+/* One set of callbacks for a codec. Each writes the current node component. */
+struct s_animation_samplers
+{
+	void (*rotation)(void);
+	void (*translation)(void);
+	void (*scale)(void);
+};
+
+struct real_quaternion_transform;
+struct s_animation;
+struct s_graph_inheritance;
+struct s_animation_frame_table;
+
+/* animation_sample_clip_nodes sets up one pass for static data and another for animated data. */
 struct s_animation_sampling_settings
 {
 	long blend_method; /* e_animation_blend_method */
 	long node_kind; /* e_animation_node_kind */
-	bool interpolated_decompressors;
+	bool interpolated_decompressors; /* use the second sampler set for fractional frames */
 	long node_count; /* Without inheritance the destination count limits this count. */
 	long destination_node_count;
 	/* The fraction gives the position between frames (normally 0 to 1). The two indices can
@@ -68,13 +68,13 @@ struct s_animation_sampling_settings
 	long frame_index;
 	long next_frame_index;
 	real frame_fraction;
-	real blend_weight;
+	real blend_weight; /* contribution of the clip to the destination pose */
 	s_animation *animation;
 	s_graph_inheritance *inheritance;
 	dword const *destination_node_mask; /* the nodes to write, NULL for all */
 	s_animation_frame_table *codec_data; /* keyframe codecs read this as s_animation_keyframe_table */
 	s_animation_samplers decompressors;
-	/* one bit per node of the animation: whether the data holds that part of its transform */
+	/* One bit per source node indicates that the block stores this component. */
 	byte *rotation_bit_flags;
 	byte *translation_bit_flags;
 	byte *scale_bit_flags;
@@ -84,7 +84,7 @@ struct s_animation_sampling_settings
 	long blend_frame_index;
 	long blend_next_frame_index;
 	real blend_frame_fraction;
-	real blend_fraction;
+	real blend_fraction; /* share of the second sample, for example the upper row of an aiming screen */
 };
 
 extern s_animation_sampling_settings g_sampling_settings;

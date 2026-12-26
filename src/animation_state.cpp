@@ -34,7 +34,6 @@ struct s_graph_weapon_class_entry
 
 enum
 {
-	k_animation_graph_index_mask = 0xffff,
 	k_animation_root_node_mask = 1,
 	k_animation_root_only_count = 1,
 	k_animation_lookup_no_flags = 0,

@@ -174,7 +174,6 @@ enum
 	k_first_animation_frame = 0,
 	k_script_sound_default_label = 0,
 	k_datum_index_mask = 0xffff,
-	k_ai_index_value_mask = 0xffff,
 	k_default_campaign_level = 1,
 	k_scenario_object_name_length = 0x20,
 	k_script_marker_limit = 1,
@@ -194,13 +193,6 @@ enum
 	_weather_fade_start = 1,
 	_weather_fade_stop = 2,
 	_weather_fade_to_target = 3
-};
-
-enum
-{
-	_population_all_units = 0,
-	_population_swarm_creatures = 1,
-	_population_nonswarm_units = 2
 };
 
 // A higher stage can replace a pending checkpoint request.

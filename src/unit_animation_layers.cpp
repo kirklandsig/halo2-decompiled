@@ -499,13 +499,13 @@ byte *s_animation_data::get_animated_position_flags()
 }
 
 // @retail 0x10eea0
-bool s_animation_data::has_animated_position(short bit)
+bool s_animation_data::has_animated_position(short node_index)
 {
 	s_animation_data_sizes *layout = sizes;
 	// Keep the word index in the byte offset into the variable-length clip.
-	long position_word_offset = NODE_FLAGS_SIZE(node_count) + (bit >> 5) * (long)sizeof(dword) +
+	long position_word_offset = NODE_FLAGS_SIZE(node_count) + (node_index >> 5) * (long)sizeof(dword) +
 		layout->static_data_size + layout->animated_data_size + layout->static_node_flags_size;
-	return (*(dword *)(data + position_word_offset) & (1 << (bit & 0x1F))) != 0;
+	return (*(dword *)(data + position_word_offset) & (1 << (node_index & 0x1F))) != 0;
 }
 
 // Reset clears the seven cached poses as an array, from raised aim through look.

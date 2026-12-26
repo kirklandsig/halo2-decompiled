@@ -31109,3 +31109,15 @@ field	s_actor_moving.unknown6c0	idle_animation_allowed
 field	s_actor_combat_view.unknown266	is_driver
 field	s_actor_combat_view.unknown48a	ignores_firing_direction
 field	s_ai_event_payload.unknown10	invitation_expiration_time
+field	s_animation_codec.unknown24	noop
+field	s_graph_transition_group.unknown0a	source_key_0
+field	s_graph_transition_group.unknown0b	source_key_1
+field	s_graph_transition.unknown0e	destination_key_0
+field	s_graph_transition.unknown0f	destination_key_1
+field	s_graph_pair.a	marker_name
+field	s_graph_pair.b	target_marker_name
+field	s_graph_pair_iterator.a	marker_name
+field	s_graph_pair_iterator.b	target_marker_name
+field	s_animation_data_sizes.unknown08	additional_data_size
+field	s_flag_bits.d	words
+field	s_graph_suspension_animation.unknown00	set_id

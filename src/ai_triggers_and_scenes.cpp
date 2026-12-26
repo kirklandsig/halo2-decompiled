@@ -34,7 +34,6 @@ enum
 	k_order_dialogue_base = 0x6e,
 	k_scene_role_limit = 10,
 	k_scene_assignment_limit = 12,
-	k_ai_index_type_shift = 30,
 	k_bits_per_dword_shift = 5,
 	k_bits_per_dword_mask = 0x1f,
 	_combine_any = 0,

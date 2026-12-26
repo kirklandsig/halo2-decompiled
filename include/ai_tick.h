@@ -1,11 +1,10 @@
-/* The ai's part of a game tick. */
+/* Updates squads, clumps, actors, dialogue and flocks once per game tick. */
 
 #ifndef AI_TICK_H
 #define AI_TICK_H
 
-/* Runs the ai for one tick, but not on a network client (mode 4). The ticks for which vocalizations stay
-   silent are counted down here. After the ai has been disabled, the controls of its actors are reset
-   once. */
+/* Skip inactive AI and distributed clients. Count down the silence before speech resumes only
+   while AI is enabled. On the first disabled tick, clear actor controls once. */
 void __fastcall ai_run_tick();
 
 #endif

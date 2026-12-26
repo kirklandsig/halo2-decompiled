@@ -41,7 +41,6 @@
 
 enum
 {
-	k_behavior_type_mask_words = 5,
 	k_actor_behavior_request_limit = 3,
 	k_actor_behavior_class_count = 0x14,
 	k_behavior_child_node_pool_size = 0x898,
@@ -911,7 +910,7 @@ void actor_behavior_get_allowed_types(long owner_index, s_flag_bits *result)
 
 		if (element && element->tag_index != NONE)
 		{
-			bit_vector_intersect(result->d, ((s_type_mask_definition *)tags[element->tag_index & 0xffff].bytes)->enabled_types, result->d, k_slot_type_count);
+			bit_vector_intersect(result->words, ((s_type_mask_definition *)tags[element->tag_index & 0xffff].bytes)->enabled_types, result->words, k_slot_type_count);
 			return;
 		}
 	}
@@ -920,7 +919,7 @@ void actor_behavior_get_allowed_types(long owner_index, s_flag_bits *result)
 
 	if (*(long *)(character_definition + 0x20) != NONE)
 	{
-		bit_vector_intersect(result->d, result->d, ((s_type_mask_definition *)tags[*(long *)(character_definition + 0x20) & 0xffff].bytes)->enabled_types, k_slot_type_count);
+		bit_vector_intersect(result->words, result->words, ((s_type_mask_definition *)tags[*(long *)(character_definition + 0x20) & 0xffff].bytes)->enabled_types, k_slot_type_count);
 	}
 }
 
@@ -1161,7 +1160,7 @@ done:
 /* The choice of a group that runs its children in their order: when one ends, the best of those behind it is
    next, and after the last one the group ends. */
 // @retail 0x1a77a0
-short actor_behavior_choose_sequential(long actor_index, long argument, short level)
+short actor_behavior_choose_sequential(long actor_index, long candidate_slot, short level)
 {
 	short selected_type;
 	short score;
@@ -1170,7 +1169,7 @@ short actor_behavior_choose_sequential(long actor_index, long argument, short le
 	long saved_actor_index = actor_index;
 	s_slot *slot = actor_slot_get(saved_actor_index, level);
 	short current_child_index = slot->child_index;
-	short result = actor_behavior_evaluate_child(saved_actor_index, level, argument, &selected_type);
+	short result = actor_behavior_evaluate_child(saved_actor_index, level, candidate_slot, &selected_type);
 
 	if (result == g_actor_behavior_result_abort)
 		result = g_actor_behavior_result_none;
@@ -1180,7 +1179,7 @@ short actor_behavior_choose_sequential(long actor_index, long argument, short le
 		s_action_node **nodes = actor_behavior_get_children(saved_actor_index, slot->type, &has_requests, &count);
 
 		if (current_child_index < count - 1)
-			result = actor_behavior_choose_best_child(saved_actor_index, nodes, current_child_index == NONE ? 0 : current_child_index, count, slot, argument, NONE, has_requests, current_child_index != NONE, &score, &chosen_index);
+			result = actor_behavior_choose_best_child(saved_actor_index, nodes, current_child_index == NONE ? 0 : current_child_index, count, slot, candidate_slot, NONE, has_requests, current_child_index != NONE, &score, &chosen_index);
 		if (result != g_actor_behavior_result_none)
 			slot->child_index = chosen_index;
 	}
@@ -1190,14 +1189,14 @@ short actor_behavior_choose_sequential(long actor_index, long argument, short le
 /* The choice of a group that runs its children in turn: when one ends, the best of those behind it is next,
    or else the best of those in front of it. */
 // @retail 0x1a78a0
-short actor_behavior_choose_looping(long actor_index, long argument, short level)
+short actor_behavior_choose_looping(long actor_index, long candidate_slot, short level)
 {
 	long saved_actor_index = actor_index;
 	s_slot *slot = actor_slot_get(saved_actor_index, level);
 	short current_child_index = slot->child_index;
 	short count = 0;
 	short chosen_index = NONE;
-	short result = actor_behavior_evaluate_child(saved_actor_index, level, argument, (short *)&actor_index);
+	short result = actor_behavior_evaluate_child(saved_actor_index, level, candidate_slot, (short *)&actor_index);
 
 	if (result == g_actor_behavior_result_abort)
 		result = g_actor_behavior_result_none;
@@ -1208,9 +1207,9 @@ short actor_behavior_choose_looping(long actor_index, long argument, short level
 		s_action_node **nodes = actor_behavior_get_children(saved_actor_index, slot->type, &has_requests, &count);
 
 		if (current_child_index < count - 1)
-			result = actor_behavior_choose_best_child(saved_actor_index, nodes, current_child_index == NONE ? 0 : current_child_index, count, slot, argument, NONE, has_requests, current_child_index != NONE, &score, &chosen_index);
+			result = actor_behavior_choose_best_child(saved_actor_index, nodes, current_child_index == NONE ? 0 : current_child_index, count, slot, candidate_slot, NONE, has_requests, current_child_index != NONE, &score, &chosen_index);
 		if (result == g_actor_behavior_result_none && current_child_index > 0)
-			result = actor_behavior_choose_best_child(saved_actor_index, nodes, 0, current_child_index, slot, argument, NONE, has_requests, false, &score, &chosen_index);
+			result = actor_behavior_choose_best_child(saved_actor_index, nodes, 0, current_child_index, slot, candidate_slot, NONE, has_requests, false, &score, &chosen_index);
 		if (result != g_actor_behavior_result_none)
 			slot->child_index = chosen_index;
 	}

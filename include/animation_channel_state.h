@@ -1,3 +1,6 @@
+/* Test whether a clip is assigned to a channel or to an object's base animation.
+   Paused channels keep their clips. */
+
 #ifndef ANIMATION_CHANNEL_STATE_H
 #define ANIMATION_CHANNEL_STATE_H
 

@@ -445,7 +445,7 @@ bool c_animation_channel::allows_transition_offset() const
 // start is delayed only requests its data.
 // @retail 0x1c6f60
 void c_animation_channel::sample(void const *render_model, real weight, dword const *node_mask, long node_count,
-	real_quaternion_transform *transforms, long unused6, long unused7)
+	real_quaternion_transform *transforms, long unused, long object_index)
 {
 	s_animation *animation = animation_channel_get_clip();
 	bool interpolate;

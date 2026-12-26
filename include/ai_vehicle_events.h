@@ -1,4 +1,4 @@
-/* Seat reservations, squad membership and control of mounted units when riders change. */
+/* While AI is active, track seats, squads and turret crews as riders enter and leave vehicles. */
 
 #ifndef AI_VEHICLE_EVENTS_H
 #define AI_VEHICLE_EVENTS_H
@@ -10,11 +10,12 @@ void __fastcall ai_actor_vehicle_exit_started(long actor_index);
    request for dialogue. */
 void __fastcall ai_player_vehicle_entered(long player_index, long vehicle_index);
 
-/* Keeps the seat of a player who has got out for ten seconds, which run only while the player is away from
-   the vehicle, and makes the actors still aboard pay attention to the player for two seconds. */
+/* Reserve the seat for ten seconds away from the vehicle. Actors still aboard watch the player
+   for two seconds. */
 void __fastcall ai_player_vehicle_exited(long player_index, long vehicle_index, long seat_index);
 
-/* On exit, remember the seat and vehicle for 15 seconds. */
+/* Remember the seat and vehicle for 15 seconds and clear crouch. The actor can rejoin its old squad,
+   stay with the vehicle's squad or wait ten seconds for reassignment. */
 void __fastcall ai_actor_vehicle_exited(long actor_index, long vehicle_index, long seat_index);
 
 /* Keep the actors of mounted turrets on the driver's team. Release them when there is no driver. */

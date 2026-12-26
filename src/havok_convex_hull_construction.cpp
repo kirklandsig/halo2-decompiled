@@ -5,8 +5,6 @@
 #include "havok_point_array_bounds.h"
 
 #define k_hull_vertices_per_block 4
-#define k_hull_block_lane_mask 3
-#define k_hull_block_index_shift 2
 
 struct s_havok_hull_creation_info
 {

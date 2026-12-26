@@ -7,14 +7,6 @@
 #include "allocated_hull_shape.h"
 #include "physics_allocator.h"
 
-#define k_havok_array_unowned_flag 0x80000000
-#define k_havok_array_capacity_mask 0x7fffffff
-
-enum
-{
-	_havok_allocation_tag_array = 0x12
-};
-
 // @retail 0x316da0
 inline s_havok_hull_vertex_array::~s_havok_hull_vertex_array()
 {

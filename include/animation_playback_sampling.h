@@ -1,15 +1,11 @@
-/* The animation channel (src/animation_playback_sampling.cpp): one animation of a graph tag
-   (animation_graph_lookups.h) being played, with its current frame, rate and events. s_animation_state
-   (animation_state.h) drives three of them. */
+/* An animation channel plays one clip, applies its pose to selected nodes and reports frame events,
+   sounds and effects as it plays. Objects and first person weapons keep several channels. */
 
 #ifndef ANIMATION_PLAYBACK_SAMPLING_H
 #define ANIMATION_PLAYBACK_SAMPLING_H
 
 #include "base_definitions.h"
 #include "animation_graph_lookups.h"
-
-struct real_quaternion_transform;
-struct s_animation_state;
 
 enum e_animation_event_category
 {
@@ -18,21 +14,7 @@ enum e_animation_event_category
 	_animation_event_category_effect = 2,
 };
 
-/* an event an animation passes, as animation_events_dispatch hands it to its callback (0x14 bytes) */
-struct s_animation_frame_event
-{
-	short category; /* e_animation_event_category */
-	short frame;
-	long tag_index; /* the sound or effect to start, NONE for a frame event */
-	long type; /* the kind of a frame event, NONE for a sound or an effect */
-	long flags; /* the flags of the graph's entry for the sound or effect, 0 for a frame event */
-	long marker_name; /* where on the object; _marker_unspecified stands for no marker */
-};
-
-/* user is the value given to the channel's update; the objects' callbacks get the object's index in it */
-typedef void (__stdcall *animation_event_callback)(long user, real frame, s_animation_frame_event const *event);
-
-/* How a channel plays: c_animation_channel.flags. The flags from k_channel_starts_at_zero_flag to
+/* The playback flags in c_animation_channel.flags. The flags from k_channel_starts_at_zero_flag to
    k_channel_picks_variant_flag count when an animation is started (s_animation_state::channel_start). */
 enum
 {
@@ -56,13 +38,14 @@ enum
 	k_channel_scripted = 1 << _channel_scripted_bit,
 	k_channel_starts_late_flag = 0x8000,  /* after two ticks */
 
-	k_channel_without_events_mask = k_channel_without_frame_events_flag | k_channel_without_sounds_flag | k_channel_without_effects_flag,
+	k_channel_without_events_mask = k_channel_without_frame_events_flag |
+		k_channel_without_sounds_flag | k_channel_without_effects_flag,
 	/* how the animations of the base channel usually start */
 	k_channel_usual_flags = k_channel_plays_flag | k_channel_loops_flag | k_channel_starts_at_zero_flag |
 		k_channel_resets_rate_flag | k_channel_picks_variant_flag | k_channel_picks_variant_on_loop_flag,
 };
 
-/* The state of a channel: c_animation_channel.status_flags */
+/* Playback status in c_animation_channel.status_flags */
 enum
 {
 	k_channel_is_paused_flag = 1,
@@ -74,7 +57,7 @@ enum
 	k_channel_is_at_end_mask = k_channel_is_ending_flag | k_channel_has_ended_flag,
 };
 
-/* Where the animation of a channel was found: c_animation_channel.source_kind, or NONE */
+/* The lookup to repeat when refreshing a channel. NONE means there is no lookup. */
 enum e_channel_source_kind
 {
 	_channel_source_animation = 0,  /* of a set, or a named one */
@@ -85,40 +68,87 @@ enum e_channel_source_kind
 	_channel_source_function = 5,
 };
 
+struct real_quaternion_transform;
+struct s_animation_state;
+
+/* One event passed to the channel's callback as playback crosses its frame. */
+struct s_animation_frame_event
+{
+	short category; /* e_animation_event_category */
+	short frame;
+	long tag_index; /* the sound or effect to start, NONE for a frame event */
+	long type; /* the kind of a frame event, NONE for a sound or an effect */
+	long flags; /* the flags of the graph's entry for the sound or effect, 0 for a frame event */
+	long marker_name; /* sound marker or _marker_unspecified */
+};
+
+/* user passes through from the caller, usually as the index of the object playing the animation. */
+typedef void (__stdcall *animation_event_callback)(long user, real frame, s_animation_frame_event const *event);
+
+/* One clip and its playback position. The state keeps three channels and units add more for overlays. */
 class c_animation_channel
 {
 public:
 	c_animation_channel();
+	/* Both reset and clear empty the channel and restore frame zero and normal speed. */
 	void reset();
 	void clear();
+	/* Copy the entire playback state and return this channel. */
 	c_animation_channel *copy_from(c_animation_channel const *other);
+
+	/* Start at frame zero and rate 1, with the delay specified by flags.
+	   Return false and leave playback alone if the graph or clip index is NONE. */
 	bool set(long graph_tag_index, word flags, c_animation_in_graph animation_id, long set_id, char item_index,
 		char animation_index, char source_kind);
+	/* Request the clip data and return its definition, or NULL for an empty channel. */
 	s_animation *animation_channel_get_clip() const;
+
+	/* End the current clip on its last frame and cancel any start delay. */
 	void set_frame_last();
+	/* Clamp to the clip and refresh the upcoming events without reporting any. */
 	void set_frame_position(real frame);
+	/* Mark events beyond the current frame. A zero or negative rate looks back toward frame zero. */
 	void update_events();
-	/* Object callers look up the render model, but sample ignores render_model, unused6 and unused7. */
+
+	/* Blend the current pose into transforms within node_mask (NULL for all nodes) and any arm restriction.
+	   A delayed overlay only requests data. The render model, unused and object_index are ignored. */
 	void sample(void const *render_model, real weight, dword const *node_mask, long node_count,
-		real_quaternion_transform *transforms, long unused6, long unused7);
+		real_quaternion_transform *transforms, long unused, long object_index);
+
+	/* Seek from the first frame (0) to the last (1), clamping at either end without reporting events. */
 	void set_frame_ratio(real ratio);
+	/* Clear both event masks. Count down the delay or advance one tick if playing and neither paused nor ended. */
 	void update(s_animation_state *state, animation_event_callback callback, long user);
-	void set_frame_ratio_and_advance(real ratio, s_animation_state *state, animation_event_callback callback, long user);
+	/* Seek as in set_frame_ratio, ending the delay and reporting events crossed along the way. */
+	void set_frame_ratio_and_advance(real ratio, s_animation_state *state,
+		animation_event_callback callback, long user);
+
+	/* Divide by the full frame count, so the last whole frame falls short of 1. Zero without a clip. */
 	real get_frame_ratio() const;
+	/* Seconds at rate 1, or zero without a clip. */
 	__declspec(noinline) real get_duration() const;
+	/* Seconds to the first primary event from the start of the clip, or -1 if absent. */
 	real get_event_time() const;
+	/* An empty channel permits both blending in and transition offsets. */
 	bool allows_blend_in() const;
 	bool allows_transition_offset() const;
+
+	/* Read the current whole frame's position key and its change per second at this rate.
+	   Without a clip return false and leave both outputs alone. */
 	bool velocity_get(vector3f *position_out, vector3f *velocity) const;
+	/* Read movement and turn in units and radians per second, both zero without a clip. */
 	void movement_rate_get(vector3f *velocity, real *turn_rate) const;
+
+	/* Apply the aiming screen at yaw and pitch in radians. Do nothing without a screen. */
 	void sample_aiming(real yaw, real pitch, real weight, dword const *node_mask, long node_count,
 		real_quaternion_transform *transforms);
+	/* Sample from first to last frame (ratio 0 to 1) without moving the channel. */
 	void sample_ratio(real ratio, real weight, long node_count, real_quaternion_transform *transforms,
 		dword const *node_mask);
 
-	long graph_tag_index;
+	long graph_tag_index; /* NONE on an empty channel */
 	c_animation_in_graph animation_id;
-	/* what the animation was looked up by: its set or name, and its item and place in the set (or NONE) */
+	/* The set or name used to find the clip and, for indexed clips, the item and variant. NONE if unused. */
 	long set_id;
 	char item_index;
 	char animation_index;
@@ -137,15 +167,17 @@ public:
 	};
 	short triggered_events; /* the frame events of the last update, as bits (1 << type) */
 	short remaining_events; /* the frame events still ahead, as bits */
-	real rate; /* 1 plays 30 frames per second; a negative rate plays backwards */
-	real frame_position;
+	real rate; /* 1 plays 30 frames per second. A negative rate plays backwards. */
+	real frame_position; /* fractional frame, counted from zero */
 };
 
 /* Reports events from the lower frame up to but excluding the higher frame in either direction.
-   On reaching the end, it checks again from the old position, so callbacks can repeat. */
+   At the end it checks again from the old position, so callbacks can repeat. A loop carries the excess
+   into the next pass. If a callback replaces the clip, the new clip keeps its position. */
 void __stdcall c_animation_channel_advance(c_animation_channel *channel, real frame, s_animation_state *state,
 	animation_event_callback callback, long user);
 
+/* Fill the decoder input, waiting for the clip data if needed. An empty animation ID leaves data alone. */
 void __fastcall c_animation_channel_data_get(c_animation_channel const *channel, s_animation_data *data);
 
 /* Decodes one node's position at a frame, cut to a whole one. node_index counts only the nodes that have

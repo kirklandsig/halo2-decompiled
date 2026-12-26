@@ -1982,7 +1982,7 @@ void first_person_arms_attach_to_weapon(long user_index, s_first_person_model *a
 				animation_marker_pair_iterator_reset((long *)&iterator);
 				while (state->pairs_iterate(&iterator))
 				{
-					if (iterator.b != NONE && iterator.b != 0 && user->character_index >= 0 &&
+					if (iterator.target_marker_name != NONE && iterator.target_marker_name != 0 && user->character_index >= 0 &&
 						user->character_index < ((s_first_person_globals_view *)g_globals_tag)->representation_count)
 					{
 						long arms_render_model_index =
@@ -1998,8 +1998,8 @@ void first_person_arms_attach_to_weapon(long user_index, s_first_person_model *a
 								(s_render_model_tag_view *)g_tag_instances[arms_render_model_index & 0xffff].bytes;
 
 							// Resolve the pair against the arms and weapon models separately.
-							long arms_group_index = render_model_marker_group_index(arms_render_model_index, iterator.a);
-							long weapon_group_index = render_model_marker_group_index(weapon_render_model_index, iterator.b);
+							long arms_group_index = render_model_marker_group_index(arms_render_model_index, iterator.marker_name);
+							long weapon_group_index = render_model_marker_group_index(weapon_render_model_index, iterator.target_marker_name);
 
 							if (arms_group_index != NONE && weapon_group_index != NONE)
 							{

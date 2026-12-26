@@ -1,4 +1,4 @@
-/* Tells the ai whether a grenade it wants to throw would fly freely to its target. */
+/* Checks an intended grenade throw for obstacles and friendly bipeds. */
 
 #ifndef AI_PROJECTILE_CLEARANCE_H
 #define AI_PROJECTILE_CLEARANCE_H
@@ -6,7 +6,8 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
-/* A shot blocker extends vertically from its center, with extra clearance around the biped. */
+/* The thrower tests a capsule around each friendly biped. Its axis runs up from center by height
+   world units. Zero height makes a sphere. */
 struct s_ai_capsule_view
 {
 	byte is_sphere;
@@ -15,12 +16,15 @@ struct s_ai_capsule_view
 	real axis_x;
 	real axis_y;
 	real height;
-	long prop_ref_index;
+	long prop_ref_index; /* NONE when the thrower has no reference for this biped */
 	long object_index;
-	real radius;
+	real radius; /* collision radius plus the friendly fire margin */
 };
 
-/* Tests the first 90 percent of flight time in steps of up to 0.2 seconds. */
+/* Return true if the first 90 percent of flight clears both traces and friendly capsules.
+   Only traces honor the object and vehicle exclusions. Steps last at most 0.2 seconds.
+   Give flight_time in seconds, velocity in world units per second and signed vertical gravity
+   in world units per second squared. */
 bool __fastcall ai_projectile_path_is_clear(
 	long actor_index, point3f const *origin, vector3f const *velocity, real flight_time, real gravity,
 	long ignored_object_index, bool ignore_vehicles);
