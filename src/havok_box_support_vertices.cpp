@@ -4,16 +4,26 @@
 #include "box_shape.h"
 #include "havok_box_transformed_bounds.h"
 
-extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
+#define k_havok_box_vertex_tag_mask 7
+#define k_havok_vertex_tag_prefix 0x3f000000
+
+enum
+{
+	k_havok_box_vertex_count = 8,
+	k_havok_box_vertex_pair_count = k_havok_box_vertex_count / 2,
+	k_havok_vector_lane_count = 4
+};
+
+extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[k_havok_vector_lane_count];
 
 // Bits 0, 1 and 2 select the negative ends of the x, y and z axes respectively when set.
-static __declspec(align(16)) const float g_havok_box_tag_sign_table[8][4] = {
+static __declspec(align(16)) const float g_havok_box_tag_sign_table[k_havok_box_vertex_count][k_havok_vector_lane_count] = {
 	{1.0f, 1.0f, 1.0f, 0.0f}, {-1.0f, 1.0f, 1.0f, 0.0f}, {1.0f, -1.0f, 1.0f, 0.0f}, {-1.0f, -1.0f, 1.0f, 0.0f},
 	{1.0f, 1.0f, -1.0f, 0.0f}, {-1.0f, 1.0f, -1.0f, 0.0f}, {1.0f, -1.0f, -1.0f, 0.0f}, {-1.0f, -1.0f, -1.0f, 0.0f},
 };
 
 // A fourth component of 1 preserves the box radius when get_vertices builds all eight corners.
-static __declspec(align(16)) const float g_havok_box_vertex_sign_table[8][4] = {
+static __declspec(align(16)) const float g_havok_box_vertex_sign_table[k_havok_box_vertex_count][k_havok_vector_lane_count] = {
 	{1.0f, 1.0f, 1.0f, 1.0f}, {-1.0f, 1.0f, 1.0f, 1.0f}, {1.0f, -1.0f, 1.0f, 1.0f}, {-1.0f, -1.0f, 1.0f, 1.0f},
 	{1.0f, 1.0f, -1.0f, 1.0f}, {-1.0f, 1.0f, -1.0f, 1.0f}, {1.0f, -1.0f, -1.0f, 1.0f}, {-1.0f, -1.0f, -1.0f, 1.0f},
 };
@@ -25,15 +35,15 @@ void c_shape_first_vector::get_first_vertex(__m128 *out) const
 	*out = half_extents;
 }
 
-// Finds the bounds of the box under a transform, which is query. The box's radius is added to the tolerance.
+// Finds the bounds of the box under the transform. The box's radius is added to the tolerance.
 // @retail 0x2fe420
-void c_box_shape::get_bounds(void const *query, float tolerance, s_havok_convex_shape_bounds *out) const
+void c_box_shape::get_bounds(void const *transform, float tolerance, s_havok_convex_shape_bounds *out) const
 {
-	havok_box_compute_transformed_bounds(query, &half_extents, tolerance + *(const float *)&collision_radius, out);
+	havok_box_compute_transformed_bounds(transform, &half_extents, tolerance + radius, out);
 }
 
-// Gives the corner farthest along the direction. The fourth component starts with the bits of
-// 0.5 (0x3f000000) and carries the corner tag in the lowest three bits.
+// Gives the corner farthest along the direction. The fourth component holds the bits of 0.5
+// with the three-bit corner tag in the lowest bits.
 // The initial store to out matches the original's code.
 // @retail 0x2fe450
 void c_box_shape::get_support(const __m128 *direction, __m128 *out) const
@@ -42,7 +52,7 @@ void c_box_shape::get_support(const __m128 *direction, __m128 *out) const
 	*out = corner;
 	corner = _mm_xor_ps(corner, _mm_and_ps(*direction, *(const __m128 *)g_havok_vector_sign_mask));
 	*out = corner;
-	((unsigned long *)out)[3] = (_mm_movemask_ps(corner) & 7) | 0x3f000000;
+	((unsigned long *)out)[3] = (_mm_movemask_ps(corner) & k_havok_box_vertex_tag_mask) | k_havok_vertex_tag_prefix;
 }
 
 // Gives the corners that the tags name, with each tag in the fourth component as get_support does it.
@@ -52,7 +62,7 @@ void c_box_shape::gather(const unsigned short *tags, int count, __m128 *out) con
 	for (int i = count - 1; i >= 0; i--)
 	{
 		*out = _mm_mul_ps(half_extents, *(const __m128 *)g_havok_box_tag_sign_table[*tags]);
-		((unsigned long *)out)[3] = *tags | 0x3f000000;
+		((unsigned long *)out)[3] = *tags | k_havok_vertex_tag_prefix;
 		out++;
 		tags++;
 	}
@@ -64,14 +74,14 @@ void c_box_shape::gather(const unsigned short *tags, int count, __m128 *out) con
 __m128 *c_box_shape::get_vertices(__m128 *out) const
 {
 	__m128 extents = half_extents;
-	extents.m128_f32[3] = *(const float *)&collision_radius;
+	extents.m128_f32[3] = radius;
 	__m128 *odd = out + 1;
 	int i = 0;
-	for (int count = 4; count != 0; count--)
+	for (int pairs_remaining = k_havok_box_vertex_pair_count; pairs_remaining != 0; pairs_remaining--)
 	{
-		__m128 second = _mm_mul_ps(extents, *(const __m128 *)g_havok_box_vertex_sign_table[i + 1]);
+		__m128 odd_corner = _mm_mul_ps(extents, *(const __m128 *)g_havok_box_vertex_sign_table[i + 1]);
 		out[i] = _mm_mul_ps(extents, *(const __m128 *)g_havok_box_vertex_sign_table[i]);
-		*odd = second;
+		*odd = odd_corner;
 		i += 2;
 		odd += 2;
 	}

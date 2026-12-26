@@ -88,17 +88,17 @@ s_sprite_placement *ui_definition_get_skin(short index)
 }
 
 /* Applies the loaded shared globals' settings to the built-in defaults, then resets an invalid variant.
-   engine_type is a saved game file type (1, 2, 4, 5, 7, 8 or 9). It selects the settings at engine_type - 1,
-   while saved_game_get_variant_index maps it to the built-in preset. */
+   saved_game_type is a saved game file type (1, 2, 4, 5, 7, 8 or 9). It selects the settings at
+   saved_game_type - 1, while saved_game_get_variant_index maps it to the built-in preset. */
 // @retail 0x1489b5
-void ui_game_variant_build_default(s_game_variant *variant, long engine_type)
+void ui_game_variant_build_default(s_game_variant *variant, long saved_game_type)
 {
-	game_variant_initialize_defaults(variant, saved_game_get_variant_index(engine_type));
+	game_variant_initialize_defaults(variant, saved_game_get_variant_index(saved_game_type));
 	long settings_tag_index = ui_mode_definition_get()->game_variant_settings.tag_index;
 	if (settings_tag_index != NONE)
 	{
 		s_game_variant_settings *settings = (s_game_variant_settings *)g_tag_instances[settings_tag_index & 0xffff].bytes;
-		s_game_engine_default_settings *defaults = &settings->engines[engine_type - 1];
+		s_game_engine_default_settings *defaults = &settings->engines[saved_game_type - 1];
 		for (long i = 0; i < defaults->setting_count; i++)
 			game_variant_set_setting(defaults->settings[i].setting_index, variant, defaults->settings[i].value);
 	}

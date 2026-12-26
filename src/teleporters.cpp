@@ -30,18 +30,32 @@
 #include "render_light_setup.h"
 #include "player_control_view.h"
 
+enum
+{
+	k_teleporter_message_capacity = 0x100,
+	k_teleporter_message_length = 0xff,
+	_teleporter_marker_entrance = 7,
+	_teleporter_marker_exit = 8,
+	k_teleporter_limit = 16,
+	k_teleporter_blocking_changed = 8,
+	_match_event_group = 0,
+	_match_event_teleported = 0x16
+};
+
+#define k_teleporter_blocked_message_seconds 4
+
 /* Shows a local player the message that the exit of the teleporter is blocked. */
 // @retail 0x19ca10
 void teleporter_display_blocked_message(long player_index)
 {
 	s_teleporter_player *player;
 	s_teleporter_globals_definition *definition;
-	word text[0x100];
+	word text[k_teleporter_message_capacity];
 
 	text[0] = 0;
 	player = (s_teleporter_player *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_teleporter_player));
-	wcsncpy(text, L"", 0xff);
-	text[0xff] = 0;
+	wcsncpy(text, L"", k_teleporter_message_length);
+	text[k_teleporter_message_length] = 0;
 	definition = (s_teleporter_globals_definition *)g_tag_instances[g_globals_tag->index & 0xffff].bytes;
 	if (definition->runtime_count)
 	{
@@ -62,10 +76,10 @@ bool teleporter_find_markers(s_teleporter *teleporter, long key)
 	long marker_index;
 
 	marker_index = NONE;
-	marker_find_matching(NULL, 0.0f, 7, NONE, (short)key, 1, &marker_index, 0.0f);
+	marker_find_matching(NULL, 0.0f, _teleporter_marker_entrance, NONE, (short)key, 1, &marker_index, 0.0f);
 	teleporter->entrance_marker_index = marker_index;
 	marker_index = NONE;
-	marker_find_matching(NULL, 0.0f, 8, NONE, (short)key, 1, &marker_index, 0.0f);
+	marker_find_matching(NULL, 0.0f, _teleporter_marker_exit, NONE, (short)key, 1, &marker_index, 0.0f);
 	teleporter->exit_marker_index = marker_index;
 	teleporter->recharge_ticks = 0;
 	teleporter->blocked_message_ticks = 0;
@@ -81,7 +95,7 @@ void teleporters_initialize()
 	long key;
 
 	globals->teleporter_count = 0;
-	for (key = 0; key < 16; key++)
+	for (key = 0; key < k_teleporter_limit; key++)
 	{
 		if (teleporter_find_markers(&globals->teleporters[globals->teleporter_count], key))
 			globals->teleporter_count++;
@@ -123,8 +137,6 @@ void teleporter_mark_players_near_entrance(s_teleporter *teleporter)
 	}
 }
 
-struct s_collision_shape_collection;
-
 /* Tells whether something stands in the exit where the player's unit would appear. If it is the unit of a
    player, that player is flagged as blocking the teleporter, and the flag is sent to the clients. */
 // @retail 0x19cb90
@@ -141,31 +153,31 @@ bool teleporter_exit_blocked(s_teleporter *teleporter, long player_index)
 	real extent = height * 0.5f + radius;
 	point3f origin = destination;
 	origin.z += extent;
-	byte shapes_storage[0xb808];
+	byte shapes_storage[sizeof(s_collision_shape_collection)];
 	if (collision_gather_shapes_in_sphere(k_collision_teleporter_exit_mask, &origin, extent, height, radius, player->unit_index, NONE, (s_collision_shape_collection *)shapes_storage))
 	{
-	point3f point = destination;
-	point.z += radius;
-	s_teleporter_exit_shape shape;
-	if (collision_find_deepest_penetration((s_collision_shape_collection *)shapes_storage, &point, (s_shape_result *)&shape))
-	{
-	long object_index = shape.object_index;
-	if (object_index != NONE)
-	{
-		s_teleporter_object *object = ((s_teleporter_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-		if ((1 << object->type) & k_object_unit_mask)
+		point3f point = destination;
+		point.z += radius;
+		s_teleporter_exit_shape shape;
+		if (collision_find_deepest_penetration((s_collision_shape_collection *)shapes_storage, &point, (s_shape_result *)&shape))
 		{
-			long blocking_player_index = object->player_index;
-			if (blocking_player_index != NONE)
+			long object_index = shape.object_index;
+			if (object_index != NONE)
 			{
-				byte *blocking_player = g_player_records->data + (blocking_player_index & 0xffff) * sizeof(s_teleporter_player);
-				((s_teleporter_player *)blocking_player)->blocking_teleporter = true;
-				game_engine_player_mark_changed(object->player_index_short, 8);
+				s_teleporter_object *object = ((s_teleporter_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+				if ((1 << object->type) & k_object_unit_mask)
+				{
+					long blocking_player_index = object->player_index;
+					if (blocking_player_index != NONE)
+					{
+						byte *blocking_player = g_player_records->data + (blocking_player_index & 0xffff) * sizeof(s_teleporter_player);
+						((s_teleporter_player *)blocking_player)->blocking_teleporter = true;
+						game_engine_player_mark_changed(object->player_index_short, k_teleporter_blocking_changed);
+					}
+				}
 			}
+			blocked = true;
 		}
-	}
-	blocked = true;
-	}
 	}
 	return blocked;
 }
@@ -178,6 +190,7 @@ void __stdcall teleporter_update(s_teleporter *teleporter)
 {
 	if (!teleporter->recharge_ticks)
 	{
+		/* Find the nearest player on foot inside the entrance radius. */
 		real closest_distance = g_teleporter_entrance_radius_squared;
 		s_marker_entry const &entrance = g_scenario->marker_entries[teleporter->entrance_marker_index];
 		point3f position = entrance.position;
@@ -209,6 +222,7 @@ void __stdcall teleporter_update(s_teleporter *teleporter)
 			{
 				if (!teleporter_exit_blocked(teleporter, closest_player))
 				{
+					/* Move the player to the exit, turn their facing and start the recharge timer. */
 					s_teleporter_object *object = ((s_teleporter_object_header *)g_object_headers->data)[player->unit_index & 0xffff].object;
 					vector3f forward = object->forward;
 					point3f destination;
@@ -216,7 +230,7 @@ void __stdcall teleporter_update(s_teleporter *teleporter)
 					marker_get_position_and_angle(teleporter->exit_marker_index, &destination, &exit_angle);
 					player->has_teleported = true;
 					s_event event;
-					game_engine_event_initialize_inline(&event, 0, 0x16);
+					game_engine_event_initialize_inline(&event, _match_event_group, _match_event_teleported);
 					event.cause_player_index = closest_player;
 					event.a = closest_player;
 					game_engine_event_send(&event);
@@ -234,12 +248,13 @@ void __stdcall teleporter_update(s_teleporter *teleporter)
 				}
 				else
 				{
+					/* Exit is blocked; count down or show the blocked message. */
 					player = (s_teleporter_player *)(g_player_records->data + (closest_player & 0xffff) * sizeof(s_teleporter_player));
 					if (teleporter->blocked_message_ticks > 0)
 						teleporter->blocked_message_ticks--;
 					else
 					{
-						teleporter->blocked_message_ticks = g_game_time_globals->ticks_per_second * 4;
+						teleporter->blocked_message_ticks = g_game_time_globals->ticks_per_second * k_teleporter_blocked_message_seconds;
 						if (player->local_index != NONE)
 							teleporter_display_blocked_message(closest_player);
 						simulation_event_send_teleporter_blocked(player->unit_index);
@@ -259,9 +274,9 @@ void __stdcall teleporter_update(s_teleporter *teleporter)
 // @retail 0x19cd10
 void teleporters_update(void)
 {
-	s_record_pool *data = g_player_records;
+	s_record_pool *players = g_player_records;
 	s_teleporter_player_iterator iterator;
-	iterator.data = data;
+	iterator.data = players;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
 	while (player_iterator_next_with_unit((long *)&iterator))
@@ -269,7 +284,7 @@ void teleporters_update(void)
 	s_multiplayer_match_state *globals = g_multiplayer_match_state;
 	for (long i = 0; i < globals->teleporter_count; i++)
 		teleporter_mark_players_near_entrance(&globals->teleporters[i]);
-	iterator.data = data;
+	iterator.data = players;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
 	while (player_iterator_next_with_unit((long *)&iterator))

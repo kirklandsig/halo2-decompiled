@@ -7,6 +7,14 @@
 #include "havok_buffered_reader.h"
 #include "havok_memory_copy.h"
 
+enum e_havok_stream_result
+{
+	_havok_stream_result_ok = 0,
+	_havok_stream_result_failure = 1
+};
+
+#define k_havok_reader_block_size 512
+
 // The source returns its status in a struct to match the original's code.
 struct s_havok_reader_state_flag
 {
@@ -51,7 +59,7 @@ int c_havok_buffered_reader_view::havok_buffered_reader_refill()
 {
 	if (!source->slot_1().value)
 	{
-		return 1;
+		return _havok_stream_result_failure;
 	}
 	if (mark < 0)
 	{
@@ -68,12 +76,12 @@ int c_havok_buffered_reader_view::havok_buffered_reader_refill()
 	else if (mark > 0)
 	{
 		int kept = position - mark;
-		int partial = kept % 512;
-		int start = partial ? 512 - partial : 0;
+		int partial = kept % k_havok_reader_block_size;
+		int start = partial ? k_havok_reader_block_size - partial : 0;
 		havok_memory_move_bytes(buffer + start, buffer + mark, kept);
 		mark = start;
-		int blocks = kept / 512 + (partial != 0);
-		position = blocks * 512;
+		int blocks = kept / k_havok_reader_block_size + (partial != 0);
+		position = blocks * k_havok_reader_block_size;
 		end = position;
 	}
 	int wanted = capacity - end;
@@ -88,7 +96,7 @@ int c_havok_buffered_reader_view::havok_buffered_reader_refill()
 			return total == 0;
 		}
 	}
-	return 0;
+	return _havok_stream_result_ok;
 }
 
 inline int c_havok_buffered_reader::havok_buffered_reader_refill()

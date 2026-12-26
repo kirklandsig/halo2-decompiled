@@ -12,6 +12,14 @@
 #include "game_state_memory.h"
 #include "string_format_and_virtual_memory.h"
 
+enum
+{
+	k_cluster_partition_label_size = 256,
+	k_cluster_partition_maximum_references = 0x800
+};
+
+#define k_maximum_cluster_count 512
+
 /* a thing's link to one cluster */
 struct s_cluster_reference
 {
@@ -86,7 +94,7 @@ struct s_partition_location
 };
 
 /* in src/cluster_partition_insertion.cpp */
-void cluster_partition_add(dword const *bits, s_cluster_partition *partition, long data_index,
+void cluster_partition_add(dword const *cluster_mask, s_cluster_partition *partition, long data_index,
 	long *first_cluster_reference, point3f const *point, real radius, s_partition_location const *location,
 	long payload_size, void const *payload, bool *overflow);
 
@@ -106,7 +114,7 @@ void cluster_partition_update_payload(s_cluster_partition *partition, long refer
 /* creates a pool of links; its name is made in label, which has room for 256 characters */
 PRIVATE __forceinline s_record_pool *cluster_reference_pool_create(long payload_size, long maximum_count, char *label, char const *label_format, char const *partition_name)
 {
- return reference_list_create_pool(string_format_bounded(label, 0x100, label_format, partition_name), payload_size, maximum_count);
+	return reference_list_create_pool(string_format_bounded(label, k_cluster_partition_label_size, label_format, partition_name), payload_size, maximum_count);
 }
 
 // Reserves the heads of the lists of 512 clusters, and a pool of 2048 links for each direction.
@@ -117,8 +125,8 @@ void cluster_partition_initialize(s_cluster_partition *partition, char const *na
 	(void)&partition;
 	(void)&name;
 	(void)&payload_size;
-	char label[256];
-	partition->cluster_first_data_references = (long *)game_state_reserve_block(NULL, NULL, 0x800);
-	partition->data_references = cluster_reference_pool_create(payload_size, 0x800, label, "cluster %s", name);
-	partition->cluster_references = cluster_reference_pool_create(0, 0x800, label, "%s cluster", name);
+	char label[k_cluster_partition_label_size];
+	partition->cluster_first_data_references = (long *)game_state_reserve_block(NULL, NULL, k_maximum_cluster_count * (long)sizeof(long));
+	partition->data_references = cluster_reference_pool_create(payload_size, k_cluster_partition_maximum_references, label, "cluster %s", name);
+	partition->cluster_references = cluster_reference_pool_create(0, k_cluster_partition_maximum_references, label, "%s cluster", name);
 }

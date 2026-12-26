@@ -6,6 +6,17 @@
 #include "havok_agent_table.h"
 #include "havok_shape_type_names.h"
 
+enum
+{
+	k_havok_response_type_count = 8,
+	k_havok_agent_handler_count = 4,
+	_havok_shape_type_all = -1,
+	k_havok_first_shape_type = 1,
+	k_havok_shape_type_count = 32,
+	k_havok_override_warning_buffer_size = 1024,
+	k_havok_override_warning_limit = 1000
+};
+
 static inline void havok_contact_factory_replace_reference(c_havok_referenced_object *&slot, c_havok_referenced_object *object)
 {
 	object->reference_count++;
@@ -17,14 +28,14 @@ static inline void havok_contact_factory_replace_reference(c_havok_referenced_ob
 	slot = object;
 }
 
-// Puts an object in the whole row and the whole column of a collision response type.
+// Sets the contact factory for the whole row and column of a collision response type.
 // @retail 0x2e5a20
-void c_havok_contact_factory_table::set_contact_factory_for_response_type(c_havok_referenced_object *object, long index)
+void c_havok_contact_factory_table::set_contact_factory_for_response_type(c_havok_referenced_object *factory, long response_type)
 {
-	for (int i = 0; i < 8; i++)
+	for (int i = 0; i < k_havok_response_type_count; i++)
 	{
-		havok_contact_factory_replace_reference(entry[i][index], object);
-		havok_contact_factory_replace_reference(entry[index][i], object);
+		havok_contact_factory_replace_reference(entry[i][response_type], factory);
+		havok_contact_factory_replace_reference(entry[response_type][i], factory);
 	}
 }
 
@@ -37,7 +48,7 @@ void c_havok_contact_factory_table::set_contact_factory_for_response_type(c_havo
 void s_havok_collision_dispatcher::havok_agent_table_install_pair(s_havok_agent_callbacks const *handlers, long first_type, long second_type,
 	long registered_first_type, long registered_second_type, long level)
 {
-	has_installed_agents = 1;
+	has_installed_agents = true;
 	for (long index = 0; index < alternate_types.size; ++index)
 	{
 		s_havok_alternate_shape_type const &alternate = alternate_types.data[index];
@@ -54,33 +65,33 @@ void s_havok_collision_dispatcher::havok_agent_table_install_pair(s_havok_agent_
 	long first_end = first_type + 1;
 	long second_end = second_type + 1;
 	long registration_level = level;
-	if (first_type == -1)
+	if (first_type == _havok_shape_type_all)
 	{
-		first_begin = 1;
-		first_end = 32;
+		first_begin = k_havok_first_shape_type;
+		first_end = k_havok_shape_type_count;
 		++registration_level;
 	}
-	if (second_type == -1)
+	if (second_type == _havok_shape_type_all)
 	{
-		second_begin = 1;
-		second_end = 32;
+		second_begin = k_havok_first_shape_type;
+		second_end = k_havok_shape_type_count;
 		++registration_level;
 	}
 	for (long first = first_begin; first < first_end; ++first)
 	{
 		for (long second = second_begin; second < second_end; ++second)
 		{
-			for (long slot = 0; slot < 4; ++slot)
+			for (long slot = 0; slot < k_havok_agent_handler_count; ++slot)
 				handler_tables[slot][first][second] = handlers->handler[slot];
 			s_havok_agent_pair_record &record = pair_records[first][second];
 			if (checks_overrides && registration_level > record.level)
 			{
-				char buffer[1024];
+				char buffer[k_havok_override_warning_buffer_size];
 				char const *old_first = havok_shape_type_get_name(record.first_type);
 				char const *old_second = havok_shape_type_get_name(record.second_type);
 				char const *new_first = havok_shape_type_get_name(first_type);
 				char const *new_second = havok_shape_type_get_name(second_type);
-				havok_string_format_with_limit(buffer, 1000,
+				havok_string_format_with_limit(buffer, k_havok_override_warning_limit,
 					"Agent handling types <%s-%s> would override more specialized agent <%s-%s>\n"
 					"Maybe the order of registering your collision agent is wrong, make sure you register your alternate type agents first",
 					new_first, new_second, old_first, old_second);

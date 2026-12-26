@@ -44,6 +44,123 @@
 #include "game_engine_team_color.h"
 #include "game_results_recording.h"
 #include "multiplayer_starting_weapons.h"
+#include "game_loop.h"
+
+enum
+{
+	k_hill_minimum_markers = 4,
+	k_hill_maximum_markers = 16,
+	k_hill_maximum_segments = 8,
+	k_hill_maximum_height_markers = 8,
+	k_cubic_control_point_count = 4,
+	k_maximum_territories = 8,
+	k_territory_maximum_markers = 8,
+	k_territory_none = 0xff,
+	k_hud_marker_label_index = 1,
+	k_spawn_influence_value_count = 5,
+	k_spawn_influence_word_count = 0x29,
+	k_spawn_upper_height_word = 2,
+	k_spawn_lower_height_word = 3,
+	k_territory_spawn_inner_radius_word = 37,
+	k_territory_spawn_outer_radius_word = 38,
+	k_territory_spawn_weight_word = 39
+};
+
+enum e_player_bonus_type
+{
+	_player_bonus_camouflage = 1,
+	_player_bonus_damage = 2,
+	_player_bonus_damage_resistance = 3
+};
+
+enum e_results_statistic
+{
+	_statistic_king_kills_from_hill = 0x1b,
+	_statistic_king_occupant_kills = 0x1c,
+	_statistic_territories_taken = 0x2b,
+	_statistic_territories_lost = 0x2c
+};
+
+enum e_result_objective_type
+{
+	_result_objective_hill = 4
+};
+
+enum e_hill_marker_role
+{
+	_hill_marker_outline = 0,
+	_hill_marker_height_bound = 1
+};
+
+enum e_scenario_marker_type
+{
+	_scenario_marker_territory = 10
+};
+
+enum e_hud_marker_style
+{
+	_hud_marker_style_default = 0,
+	_hud_marker_style_alternate = 1
+};
+
+enum e_marker_player_type
+{
+	_alternate_marker_player_type = 1,
+	_other_alternate_marker_player_type = 3
+};
+
+enum e_hud_marker_icon_kind
+{
+	_hud_marker_icon_hill = 6,
+	_hud_marker_icon_territory = 7
+};
+
+enum e_weapon_objective_type
+{
+	_weapon_objective_flag_or_bomb = 1
+};
+
+enum e_territories_event_group
+{
+	_event_group_territories = 9
+};
+
+enum e_territories_event_subtype
+{
+	_territories_event_start = 0,
+	_territories_event_captured = 1,
+	_territories_event_lost = 2,
+	_territories_event_team_captured = 4,
+	_territories_event_team_lost = 5
+};
+
+enum e_render_queue_group
+{
+	_render_queue_main = 0
+};
+
+#define k_shared_update_mask 0x1f
+#define k_hill_index_update_flag 0x20
+#define k_hill_occupants_update_flag 0x40
+#define k_hill_polygon_vertex_count 32
+#define k_hill_first_marker_type 11
+#define k_hill_height_padding_below 0.1f
+#define k_hill_height_padding_above 0.8f
+#define k_objective_marker_maximum_lift 0.1f
+#define k_territory_holders_update_flag 0x20
+#define k_territory_player_update_bit_base 6
+#define k_territory_height_above_padding 0.8f
+#define k_territory_minimum_radius 1.0f
+#define k_territory_minimum_depth_below 0.1f
+#define k_territory_minimum_height_above 0.9f
+#define k_territory_decay_ticks 3
+#define k_territory_hud_progress_max 63
+#define k_all_tint_colors_mask 15
+#define k_territory_claimed_marker_height 0.4f
+#define k_hill_ring_screen_size 640.f
+#define k_hill_uncontested_scoring_flag 1
+#define k_hill_team_all_occupants_score_flag 2
+#define k_hill_ring_height 0.8f
 
 /* Each 0x21c-byte record in g_player_records holds the player's hill timer in ticks.
    Team scoring can reset it to one tick while the player is still inside. */
@@ -60,7 +177,8 @@ struct s_hill_player_unit_view
    ticks until the hill moves. The last four points hold RGB colors. */
 struct s_hill_state
 {
-	byte unknown00[0x1a0];
+	s_hill_polygon polygon;
+	long team_timers[k_variant_team_limit];
 	long hill_index;
 	long l1a4;
 	short occupant_mask;
@@ -75,15 +193,15 @@ struct s_hill_state
    Each holder is a player index, even in team games. */
 struct s_territories_state
 {
-	real radii[8];
-	real depths_below_center[8];
-	real heights_above_center[8];
+	real radii[k_maximum_territories];
+	real depths_below_center[k_maximum_territories];
+	real heights_above_center[k_maximum_territories];
 	union
 	{
-		word marker_indices[8];
-		long l60[4];
+		word marker_indices[k_maximum_territories];
+		long l60[k_maximum_territories / 2];
 	};
-	long holder_indices[8];
+	long holder_indices[k_maximum_territories];
 	/* Territory indices use 0xff for none and the HUD shows progress from 0 to 63. */
 	struct
 	{
@@ -93,7 +211,7 @@ struct s_territories_state
 		byte current_territory;
 		byte hud_progress;
 		byte unknown7;
-	} player_progress[16];
+	} player_progress[k_variant_player_limit];
 	word neutralization_ticks;
 	word capture_ticks;
 	word territory_count;
@@ -104,7 +222,7 @@ struct s_territories_state
    so both layouts reach the marker count at the same offset. */
 struct s_hill_spline
 {
-	long indices[24];
+	long indices[k_hill_maximum_markers + k_hill_maximum_segments];
 	long count;
 };
 
@@ -120,20 +238,20 @@ struct s_hill_state_update
 struct s_territories_state_update
 {
 	byte unknown00[0x24];
-	long holders[8];
-	byte a[16];
-	byte b[16];
+	long holders[k_maximum_territories];
+	byte a[k_variant_player_limit];
+	byte b[k_variant_player_limit];
 };
 
 struct s_stats_a
 {
-	long l[10];
+	long l[sizeof(s_hill_state_update) / sizeof(long)];
 };
 
 struct s_stats_b
 {
-	long l[9];
-	long b[8];
+	long l[sizeof(s_stats) / sizeof(long)];
+	long b[k_maximum_territories];
 	long unknown44[8];
 };
 
@@ -183,99 +301,97 @@ void hill_reset_colors()
 }
 
 // Occupants use the hill's bonus settings in place of the usual player bonuses.
-// Bonus 1 grants camouflage, 2 increases damage dealt and 3 reduces damage taken.
 // @retail 0x2bd9d0
-bool c_hill_game_engine::player_has_bonus(long a, long b)
+bool c_hill_game_engine::player_has_bonus(long player_index, long bonus_type)
 {
-	s_hill_player_unit_view *player = (s_hill_player_unit_view *)(g_player_records->data + (a & 0xffff) * 0x21c);
+	s_hill_player_unit_view *player = (s_hill_player_unit_view *)(g_player_records->data + (player_index & 0xffff) * (long)sizeof(s_hill_player_unit_view));
 	bool result = false;
 
 	if (player->inside_ticks > 0)
 	{
-		if (b == 2)
+		if (bonus_type == _player_bonus_damage)
 			result = g_current_game->flags22c_bits.grants_combat_trait;
-		else if (b == 3)
+		else if (bonus_type == _player_bonus_damage_resistance)
 			result = g_current_game->flags22c_bits.bit3;
-		else if (b == 1)
+		else if (bonus_type == _player_bonus_camouflage)
 			result = g_current_game->flags22c_bits.bit4;
 	}
 	else
-		result = c_game_engine::player_has_bonus(a, b);
+		result = c_game_engine::player_has_bonus(player_index, bonus_type);
 	return result;
 }
 
-// Counter 0x1c records kills of hill occupants and 0x1b records kills from inside the hill.
-// A kill can count toward both. Suicides and betrayals count toward neither.
+// Records kills of hill occupants and kills from inside the hill. A kill can count
+// toward both. Suicides and betrayals count toward neither.
 // @retail 0x2bda60
-void c_hill_game_engine::on_player_kill(long player_index, long other_player_index, bool flag, long)
+void c_hill_game_engine::on_player_kill(long killer_index, long victim_index, bool betrayal, long)
 {
-	if (((s_hill_player_unit_view *)(g_player_records->data + (other_player_index & 0xffff) * 0x21c))->inside_ticks > 0 &&
-		!flag && player_index != NONE && player_index != other_player_index)
+	if (((s_hill_player_unit_view *)(g_player_records->data + (victim_index & 0xffff) * (long)sizeof(s_hill_player_unit_view)))->inside_ticks > 0 &&
+		!betrayal && killer_index != NONE && killer_index != victim_index)
 	{
-		game_results_add_player_counter(player_index, game_engine_is_team_game(), 0x1c, 1);
+		game_results_add_player_counter(killer_index, game_engine_is_team_game(), _statistic_king_occupant_kills, 1);
 	}
-	if (player_index != NONE && !flag && player_index != other_player_index &&
-		((s_hill_player_unit_view *)(g_player_records->data + (player_index & 0xffff) * 0x21c))->inside_ticks > 0)
+	if (killer_index != NONE && !betrayal && killer_index != victim_index &&
+		((s_hill_player_unit_view *)(g_player_records->data + (killer_index & 0xffff) * (long)sizeof(s_hill_player_unit_view)))->inside_ticks > 0)
 	{
-		game_results_add_player_counter(player_index, game_engine_is_team_game(), 0x1b, 1);
+		game_results_add_player_counter(killer_index, game_engine_is_team_game(), _statistic_king_kills_from_hill, 1);
 	}
 }
 
 // Starts the replicated hill state with hill zero and an empty occupant mask.
 // @retail 0x2bdb40
-void c_hill_game_engine::initialize_mode_state(long, s_stats *stats_)
+void c_hill_game_engine::initialize_mode_state(long, s_stats *state_pointer)
 {
-	s_stats_a *stats = (s_stats_a *)stats_;
+	s_stats_a *update = (s_stats_a *)state_pointer;
 
-	memset(stats, 0, sizeof(s_stats_a));
-	((c_game_engine_interface *)this)->initialize_shared_settings((s_stats *)stats);
+	memset(update, 0, sizeof(s_stats_a));
+	((c_game_engine_interface *)this)->initialize_shared_settings((s_stats *)update);
 }
 
-// Copies requested changes into the update and returns their mask through value.
-// The low five bits cover shared settings, 0x20 selects the hill and 0x40 selects the occupants.
+// Copies requested changes into the update and returns the changed field mask through flags.
 // @retail 0x2bdb80
-void c_hill_game_engine::build_mode_update(dword *value, long, long settings_)
+void c_hill_game_engine::build_mode_update(dword *flags, long, long update_address)
 {
-	s_hill_state_update *settings = (s_hill_state_update *)settings_;
+	s_hill_state_update *update = (s_hill_state_update *)update_address;
 	long result = 0;
-	dword m = *value & 0x1f;
+	dword shared_mask = *flags & k_shared_update_mask;
 
-	if (m)
-		((c_game_engine_interface *)this)->build_shared_settings(m, &result, (long)settings);
+	if (shared_mask)
+		((c_game_engine_interface *)this)->build_shared_settings(shared_mask, &result, (long)update);
 	s_hill_state *state = g_hill_game_state;
-	if (*value & 0x20)
+	if (*flags & k_hill_index_update_flag)
 	{
-		if (settings->hill_index != state->hill_index)
+		if (update->hill_index != state->hill_index)
 		{
-			settings->hill_index = (short)state->hill_index;
-			result |= 0x20;
+			update->hill_index = (short)state->hill_index;
+			result |= k_hill_index_update_flag;
 		}
 	}
-	if (*value & 0x40)
+	if (*flags & k_hill_occupants_update_flag)
 	{
-		if (settings->occupant_mask != state->occupant_mask)
+		if (update->occupant_mask != state->occupant_mask)
 		{
-			settings->occupant_mask = state->occupant_mask;
-			result |= 0x40;
+			update->occupant_mask = state->occupant_mask;
+			result |= k_hill_occupants_update_flag;
 		}
 	}
-	*value = result;
+	*flags = result;
 }
 
 // Applies a hill update on a client. Only a new hill index requires rebuilding the boundary.
 // @retail 0x2bdc00
-bool c_hill_game_engine::apply_mode_update(dword a, long, long settings_)
+bool c_hill_game_engine::apply_mode_update(dword flags, long, long update_address)
 {
-	s_hill_state_update *settings = (s_hill_state_update *)settings_;
-	dword m = a & 0x1f;
+	s_hill_state_update *update = (s_hill_state_update *)update_address;
+	dword shared_mask = flags & k_shared_update_mask;
 	bool result = true;
 
-	if (m)
-		result = ((c_game_engine_interface *)this)->apply_shared_settings(m, (long)settings) != 0;
+	if (shared_mask)
+		result = ((c_game_engine_interface *)this)->apply_shared_settings(shared_mask, (long)update) != 0;
 	s_hill_state *state = g_hill_game_state;
-	if (a & 0x20)
+	if (flags & k_hill_index_update_flag)
 	{
-		long index = settings->hill_index;
+		long index = update->hill_index;
 
 		if (state->hill_index != index)
 		{
@@ -283,11 +399,11 @@ bool c_hill_game_engine::apply_mode_update(dword a, long, long settings_)
 			((s_hill_polygon *)state)->hill_set(index);
 		}
 	}
-	if (a & 0x40)
+	if (flags & k_hill_occupants_update_flag)
 	{
-		if (state->occupant_mask != settings->occupant_mask)
+		if (state->occupant_mask != update->occupant_mask)
 		{
-			state->occupant_mask = settings->occupant_mask;
+			state->occupant_mask = update->occupant_mask;
 		}
 	}
 	return result;
@@ -299,8 +415,8 @@ void hill_spline_get_positions(s_hill_spline *spline, point3f *points)
 {
 	for (long i = 0; i < spline->count; i++, points++)
 	{
-		s_loaded_scenario *globals = g_scenario;
-		s_marker_entry *entry = &globals->marker_entries[spline->indices[i]];
+		s_loaded_scenario *scenario = g_scenario;
+		s_marker_entry *entry = &scenario->marker_entries[spline->indices[i]];
 
 		if (points)
 			*points = entry->position;
@@ -310,12 +426,12 @@ void hill_spline_get_positions(s_hill_spline *spline, point3f *points)
 // Each pair of markers supplies the two inner control points. The endpoints are the midpoints
 // between this pair and its neighbors, wrapping around to close the spline.
 // @retail 0x2bdd70
-void hill_spline_get_controls(s_hill_spline *spline, point3f *points, long n, point3f *out)
+void hill_spline_get_controls(s_hill_spline *spline, point3f *points, long segment_index, point3f *out)
 {
-	long i = n * 2;
-	long previous = i - 1;
-	long following = i + 1;
-	long next = i + 2;
+	long first_marker = segment_index * 2;
+	long previous = first_marker - 1;
+	long following = first_marker + 1;
+	long next = first_marker + 2;
 
 	if (previous < 0)
 		previous += spline->count;
@@ -323,22 +439,22 @@ void hill_spline_get_controls(s_hill_spline *spline, point3f *points, long n, po
 		next -= spline->count;
 
 	point3f &first_output = out[0];
-	point3f *a = &points[previous];
-	point3f *b = &points[i];
-	point3f *c = &points[following];
-	point3f *d = &points[next];
-	first_output.x = b->x + a->x;
-	first_output.y = b->y + a->y;
-	first_output.z = b->z + a->z;
+	point3f *previous_point = &points[previous];
+	point3f *first_point = &points[first_marker];
+	point3f *second_point = &points[following];
+	point3f *next_point = &points[next];
+	first_output.x = first_point->x + previous_point->x;
+	first_output.y = first_point->y + previous_point->y;
+	first_output.z = first_point->z + previous_point->z;
 	first_output.x *= 0.5f;
 	first_output.y *= 0.5f;
 	first_output.z *= 0.5f;
-	out[1] = *b;
-	out[2] = *c;
+	out[1] = *first_point;
+	out[2] = *second_point;
 	point3f &last_output = out[3];
-	last_output.x = d->x + c->x;
-	last_output.y = d->y + c->y;
-	last_output.z = d->z + c->z;
+	last_output.x = next_point->x + second_point->x;
+	last_output.y = next_point->y + second_point->y;
+	last_output.z = next_point->z + second_point->z;
 	last_output.x *= 0.5f;
 	last_output.y *= 0.5f;
 	last_output.z *= 0.5f;
@@ -351,47 +467,48 @@ void hill_spline_evaluate_cubic(real t, point3f *points, point3f *out)
 	real t3 = t * t * t;
 	real t2 = t * t;
 	real t1 = t;
-	real m[4][4] =
+	real basis_matrix[k_cubic_control_point_count][k_cubic_control_point_count] =
 	{
 		{ -1.0f, 3.0f, -3.0f, 1.0f },
 		{ 3.0f, -6.0f, 3.0f, 0.0f },
 		{ -3.0f, 3.0f, 0.0f, 0.0f },
 		{ 1.0f, 0.0f, 0.0f, 0.0f }
 	};
-	real r[4];
+	real weights[k_cubic_control_point_count];
 	long i = 0;
 
 	do
 	{
-		r[i] = m[i][0] * t3 + m[i][1] * t2 + m[i][2] * t1 + m[i][3];
+		weights[i] = basis_matrix[i][0] * t3 + basis_matrix[i][1] * t2 + basis_matrix[i][2] * t1 + basis_matrix[i][3];
 		i++;
 	}
-	while (i < 4);
+	while (i < k_cubic_control_point_count);
 
 	*out = *g_real_math_origin3d;
-	out->x = points[0].x * r[0] + points[1].x * r[1] + points[2].x * r[2] + points[3].x * r[3];
-	out->y = points[0].y * r[0] + points[1].y * r[1] + points[2].y * r[2] + points[3].y * r[3];
-	out->z = points[0].z * r[0] + points[1].z * r[1] + points[2].z * r[2] + points[3].z * r[3];
+	out->x = points[0].x * weights[0] + points[1].x * weights[1] + points[2].x * weights[2] + points[3].x * weights[3];
+	out->y = points[0].y * weights[0] + points[1].y * weights[1] + points[2].y * weights[2] + points[3].y * weights[3];
+	out->z = points[0].z * weights[0] + points[1].z * weights[1] + points[2].z * weights[2] + points[3].z * weights[3];
 }
 
 /* Samples the closed spline to find the outline and its perimeter. The center is the mean of the
    markers, and the farthest marker in the horizontal plane determines the radius. */
 // @retail 0x2be050
-void hill_build_polygon(s_hill_polygon *hill, long index)
+void hill_build_polygon(s_hill_polygon *hill, long hill_index)
 {
-	long half;
+	long segment_count;
 	long vertex;
-	long marker_ids[8];
-	point3f control[4];
+	long marker_ids[k_hill_maximum_height_markers];
+	point3f control[k_cubic_control_point_count];
 	point3f point;
-	point3f points[16];
+	point3f points[k_hill_maximum_markers];
 	long i;
 	long count;
 
-	half = hill->count / 2;
+	// Sample each cubic spline segment into the polygon vertices.
+	segment_count = hill->count / 2;
 	vertex = 0;
 	hill_spline_get_positions((s_hill_spline *)hill, points);
-	for (i = 0; i < half; i++)
+	for (i = 0; i < segment_count; i++)
 	{
 		long steps = hill->steps[i];
 
@@ -404,15 +521,19 @@ void hill_build_polygon(s_hill_polygon *hill, long index)
 			vertex++;
 		}
 	}
+
+	// Sum the horizontal edge lengths around the closed outline.
 	hill->perimeter = 0.0f;
-	for (i = 0; i < 32; i++)
+	for (i = 0; i < k_hill_polygon_vertex_count; i++)
 	{
-		long previous = (i != 0) ? i - 1 : 31;
+		long previous = (i != 0) ? i - 1 : k_hill_polygon_vertex_count - 1;
 		real dx = hill->vertices[previous].x - hill->vertices[i].x;
 		real dy = hill->vertices[previous].y - hill->vertices[i].y;
 
 		hill->perimeter += (real)sqrt(dy * dy + dx * dx);
 	}
+
+	// Average the outline markers to find the hill center.
 	count = hill->count;
 	*(point3f *)&hill->center_x = *g_real_math_origin3d;
 	if (count > 0)
@@ -429,6 +550,8 @@ void hill_build_polygon(s_hill_polygon *hill, long index)
 	center->x = center->x * scale;
 	center->y = center->y * scale;
 	center->z = center->z * scale;
+
+	// Set the enclosing radius to the farthest outline marker horizontally.
 	hill->radius = 0.0f;
 	if (count > 0)
 	{
@@ -443,6 +566,8 @@ void hill_build_polygon(s_hill_polygon *hill, long index)
 		}
 	}
 	hill->radius = (real)sqrt(hill->radius);
+
+	// Bound the height from the outline markers and any height-bound markers.
 	hill->z_min = hill->center_z;
 	hill->z_max = hill->center_z;
 	count = hill->count;
@@ -460,8 +585,8 @@ void hill_build_polygon(s_hill_polygon *hill, long index)
 			}
 		}
 	}
-	/* Markers with key_c equal to 1 extend only the height range. */
-	count = marker_find_matching(0, 0.0f, (short)(index + 11), NONE, 1, 8, marker_ids, 0.0f);
+	// Height-bound markers extend only the vertical range.
+	count = marker_find_matching(0, 0.0f, (short)(hill_index + k_hill_first_marker_type), NONE, _hill_marker_height_bound, k_hill_maximum_height_markers, marker_ids, 0.0f);
 	i = 0;
 	if (count > 0)
 	{
@@ -476,35 +601,35 @@ void hill_build_polygon(s_hill_polygon *hill, long index)
 		}
 		while (i < count);
 	}
-	hill->z_min -= 0.1f;
-	hill->z_max += 0.8f;
+	hill->z_min -= k_hill_height_padding_below;
+	hill->z_max += k_hill_height_padding_above;
 }
 
 /* Divides 32 vertices among pairs of markers with key_c equal to zero. An unpaired marker drops out.
    Fewer than four matches leave the previous count in place. Only NONE clears it. */
 // @retail 0x2bdc70
-void s_hill_polygon::hill_set(long index)
+void s_hill_polygon::hill_set(long hill_index)
 {
-	if (index != NONE)
+	if (hill_index != NONE)
 	{
-		long count = marker_find_matching(0, 0.0f, (short)(index + 11), NONE, 0, 16, ids, 0.0f);
+		long count = marker_find_matching(0, 0.0f, (short)(hill_index + k_hill_first_marker_type), NONE, _hill_marker_outline, k_hill_maximum_markers, ids, 0.0f);
 
-		if (count >= 4)
+		if (count >= k_hill_minimum_markers)
 		{
-			long half;
+			long segment_count;
 
 			count -= count & 1;
 			this->count = count;
-			half = count / 2;
-			for (long i = 0; i < half; i++)
+			segment_count = count / 2;
+			for (long i = 0; i < segment_count; i++)
 			{
-				steps[i] = (i + 1) * 32 / half - i * 32 / half;
+				steps[i] = (i + 1) * k_hill_polygon_vertex_count / segment_count - i * k_hill_polygon_vertex_count / segment_count;
 			}
 		}
 		/* The separate check of the stored count matches the original's code. */
-		if (this->count >= 4 && !(this->count & 1))
+		if (this->count >= k_hill_minimum_markers && !(this->count & 1))
 		{
-			hill_build_polygon(this, index);
+			hill_build_polygon(this, hill_index);
 		}
 	}
 	else
@@ -534,7 +659,7 @@ struct s_hill_scoring_iterator
 
 static inline s_hill_scoring_player *player_get_2be(long index)
 {
-	return (s_hill_scoring_player *)(g_player_records->data + (index & 0xffff) * 0x21c);
+	return (s_hill_scoring_player *)(g_player_records->data + (index & 0xffff) * (long)sizeof(s_hill_scoring_player));
 }
 
 static inline bool game_is_team_game_2be()
@@ -551,7 +676,7 @@ static inline bool game_is_team_game_2be()
 /* Player types 1 and 3 use the second HUD marker color. A view without a player uses the first. */
 static __forceinline void local_marker_color_2be(s_color_bits *color)
 {
-	s_color_bits *marker = (s_color_bits *)&g_hud_marker_style_colors[0].red;
+	s_color_bits *marker = (s_color_bits *)&g_hud_marker_style_colors[_hud_marker_style_default].red;
 
 	if (g_render_view_storage.view_context.local_user != NONE)
 	{
@@ -559,11 +684,11 @@ static __forceinline void local_marker_color_2be(s_color_bits *color)
 
 		if (local_player_index != NONE)
 		{
-			s_hill_scoring_player *player = (s_hill_scoring_player *)(g_player_records->data + (local_player_index & 0xffff) * 0x21c);
+			s_hill_scoring_player *player = (s_hill_scoring_player *)(g_player_records->data + (local_player_index & 0xffff) * (long)sizeof(s_hill_scoring_player));
 
-			if (player->type == 1 || player->type == 3)
+			if (player->type == _alternate_marker_player_type || player->type == _other_alternate_marker_player_type)
 			{
-				marker = (s_color_bits *)&g_hud_marker_style_colors[1].red;
+				marker = (s_color_bits *)&g_hud_marker_style_colors[_hud_marker_style_alternate].red;
 			}
 		}
 	}
@@ -646,7 +771,7 @@ struct s_hill_marker_player
 // @retail 0x2be6d0
 void hill_marker(long local_player, s_hill_polygon *hill)
 {
-	if (hill->count >= 4 && !(hill->count & 1))
+	if (hill->count >= k_hill_minimum_markers && !(hill->count & 1))
 	{
 		real fade = 1.0f;
 		long player_index;
@@ -658,7 +783,7 @@ void hill_marker(long local_player, s_hill_polygon *hill)
 			player_index = g_local_player_assignments->entries[local_player];
 			if (player_index != NONE)
 			{
-				s_hill_marker_player *player = (s_hill_marker_player *)(g_player_records->data + (player_index & 0xffff) * 0x21c);
+				s_hill_marker_player *player = (s_hill_marker_player *)(g_player_records->data + (player_index & 0xffff) * (long)sizeof(s_hill_marker_player));
 
 				if (player->unit_index != NONE)
 				{
@@ -696,10 +821,10 @@ void hill_marker(long local_player, s_hill_polygon *hill)
 		hill_color(player_index, &color);
 		list.b0 = 1;
 		list.b1 = 0;
-		list.label_index = 1;
+		list.label_index = k_hud_marker_label_index;
 		list.position = *(point3f *)&hill->center_x;
 		list.base_height = 0.0f;
-		list.maximum_lift = 0.1f;
+		list.maximum_lift = k_objective_marker_maximum_lift;
 		list.screen_height_offset = 0.0f;
 		list.ignored_object_index = NONE;
 		list.primary_color = color;
@@ -707,7 +832,7 @@ void hill_marker(long local_player, s_hill_polygon *hill)
 		list.alpha = fade;
 		list.fill_fraction = 1.0f;
 		list.count = 1;
-		list.items[0].kind = 6;
+		list.items[0].kind = _hud_marker_icon_hill;
 		list.items[0].a = color;
 		list.items[0].b = color;
 		list.items[0].r = 1.0f;
@@ -829,14 +954,14 @@ static inline void territory_mark_holders_changed()
 {
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->globals_entity_index != NONE)
 	{
-		simulation_entity_mark_changed(g_multiplayer_match_state->globals_entity_index, 0x20);
+		simulation_entity_mark_changed(g_multiplayer_match_state->globals_entity_index, k_territory_holders_update_flag);
 	}
 }
 
 /* Removing a territory's flag also removes it from the engine's list of objectives. */
-static inline void territory_drop_flag(long team)
+static inline void territory_drop_flag(long territory)
 {
-	s_territory_objective_entry *entry = (s_territory_objective_entry *)game_engine_find_objective_entry((short)team);
+	s_territory_objective_entry *entry = (s_territory_objective_entry *)game_engine_find_objective_entry((short)territory);
 
 	if (entry)
 	{
@@ -868,11 +993,11 @@ bool c_territories_game_engine::prepare_round()
 	return true;
 }
 
-/* A player who changes teams loses every territory they hold. The team argument is the player index. */
+/* A player who changes teams loses every territory they hold. */
 // @retail 0x2bf4e0
 void c_territories_game_engine::on_player_team_changed(long player_index)
 {
-	if (g_current_game->simulation_mode != 4)
+	if (g_current_game->simulation_mode != _simulation_distributed_client)
 	{
 		for (long i = 0; i < (short)g_territories_game_state->territory_count; i++)
 		{
@@ -893,22 +1018,22 @@ void c_territories_game_engine::on_player_team_changed(long player_index)
 struct s_territory_spawn_influence
 {
 	point3f position;
-	real values[5];
+	real values[k_spawn_influence_value_count];
 };
 
 /* The 0x1004-byte list holds up to 128 influences for a single spawn. */
 struct s_territory_spawn_influence_list
 {
 	long count;
-	s_territory_spawn_influence items[0x80];
+	s_territory_spawn_influence items[k_maximum_spawn_influences];
 };
 
 /* spawn_influences_initialize fills these settings from the game and scenario tags. */
-extern dword g_spawn_influence_definitions[0x29];
+extern dword g_spawn_influence_definitions[k_spawn_influence_word_count];
 
 static __forceinline void territory_spawn_influence_add(s_territory_spawn_influence_list *list, point3f position, real inner_radius, real outer_radius, real upper_height, real lower_height, real weight)
 {
-	if (list->count < 0x80)
+	if (list->count < k_maximum_spawn_influences)
 	{
 		s_territory_spawn_influence *item = &list->items[list->count++];
 
@@ -936,9 +1061,13 @@ void c_territories_game_engine::add_spawn_influences(long player_index, long lis
 				(state->holder_indices[i] != NONE && datum_get_inlined(g_player_records, state->holder_indices[i]) &&
 				 player_get_2be(state->holder_indices[i])->team == player_get_2be(player_index)->team))
 			{
-				point3f const *source = &g_scenario->marker_entries[(short)state->marker_indices[i]].position;
-				territory_spawn_influence_add(list, *source,
-					*(real *)&g_spawn_influence_definitions[37], *(real *)&g_spawn_influence_definitions[38], *(real *)&g_spawn_influence_definitions[2], *(real *)&g_spawn_influence_definitions[3], *(real *)&g_spawn_influence_definitions[39]);
+				point3f const *marker_position = &g_scenario->marker_entries[(short)state->marker_indices[i]].position;
+				territory_spawn_influence_add(list, *marker_position,
+					*(real *)&g_spawn_influence_definitions[k_territory_spawn_inner_radius_word],
+					*(real *)&g_spawn_influence_definitions[k_territory_spawn_outer_radius_word],
+					*(real *)&g_spawn_influence_definitions[k_spawn_upper_height_word],
+					*(real *)&g_spawn_influence_definitions[k_spawn_lower_height_word],
+					*(real *)&g_spawn_influence_definitions[k_territory_spawn_weight_word]);
 			}
 		}
 	}
@@ -946,20 +1075,20 @@ void c_territories_game_engine::add_spawn_influences(long player_index, long lis
 
 PRIVATE __forceinline void territory_marker_extents_include(s_territories_state *state, long index, point3f const *origin, point3f const *point)
 {
-    vector3f delta;
-    vector3d_from_points3d(origin, point, &delta);
-    real square = delta.j * delta.j + delta.i * delta.i;
-    real distance = (real)sqrt(square);
-    real below = origin->z - point->z;
-    real above = point->z - origin->z + 0.8f;
-    state->radii[index] = MAX(state->radii[index], distance);
-    state->depths_below_center[index] = MAX(state->depths_below_center[index], below);
-    state->heights_above_center[index] = MAX(state->heights_above_center[index], above);
+	vector3f delta;
+	vector3d_from_points3d(origin, point, &delta);
+	real square = delta.j * delta.j + delta.i * delta.i;
+	real distance = (real)sqrt(square);
+	real below = origin->z - point->z;
+	real above = point->z - origin->z + k_territory_height_above_padding;
+	state->radii[index] = MAX(state->radii[index], distance);
+	state->depths_below_center[index] = MAX(state->depths_below_center[index], below);
+	state->heights_above_center[index] = MAX(state->heights_above_center[index], above);
 }
 
 PRIVATE __forceinline void territory_marker_position_copy(point3f *destination, point3f const *source)
 {
-    *destination = *source;
+	*destination = *source;
 }
 
 // The first type 10 marker for a territory centers its capture cylinder. Up to seven more
@@ -968,30 +1097,30 @@ PRIVATE __forceinline void territory_marker_position_copy(point3f *destination, 
 void c_territories_game_engine::on_game_started()
 {
 	s_territories_state *state = g_territories_game_state;
-	s_loaded_scenario *globals = g_scenario;
+	s_loaded_scenario *scenario = g_scenario;
 
-	for (long i = 0; i < 8; i++)
+	for (long i = 0; i < k_maximum_territories; i++)
 	{
-		short n = g_current_game->territory_count;
+		short configured_count = g_current_game->territory_count;
 
-		if (n == 0 || n > i)
+		if (configured_count == 0 || configured_count > i)
 		{
-			long ids[8];
-			long count = marker_find_matching(0, 0.0f, 10, NONE, i, 8, ids, 0.0f);
+			long ids[k_territory_maximum_markers];
+			long count = marker_find_matching(0, 0.0f, _scenario_marker_territory, NONE, i, k_territory_maximum_markers, ids, 0.0f);
 
 			if (count >= 1)
 			{
 				state->marker_indices[i] = (word)ids[0];
-				point3f p0;
-				territory_marker_position_copy(&p0, &globals->marker_entries[ids[0]].position);
-				state->radii[i] = 1.0f;
-				state->depths_below_center[i] = 0.1f;
-				state->heights_above_center[i] = 0.9f;
+				point3f center;
+				territory_marker_position_copy(&center, &scenario->marker_entries[ids[0]].position);
+				state->radii[i] = k_territory_minimum_radius;
+				state->depths_below_center[i] = k_territory_minimum_depth_below;
+				state->heights_above_center[i] = k_territory_minimum_height_above;
 				for (long j = 1; j < count; j++)
 				{
-					point3f p;
-					territory_marker_position_copy(&p, &globals->marker_entries[ids[j]].position);
-					territory_marker_extents_include(state, i, &p0, &p);
+					point3f marker_position;
+					territory_marker_position_copy(&marker_position, &scenario->marker_entries[ids[j]].position);
+					territory_marker_extents_include(state, i, &center, &marker_position);
 				}
 			}
 		}
@@ -1001,18 +1130,18 @@ void c_territories_game_engine::on_game_started()
 /* Sends the Territories opening announcement to the player whose machine just became ready.
    The individual field assignments match the original's code. */
 // @retail 0x2bf480
-void c_territories_game_engine::on_player_ready(long a)
+void c_territories_game_engine::on_player_ready(long player_index)
 {
 	s_event event;
 
-	event.type = 9;
-	event.subtype = 0;
+	event.type = _event_group_territories;
+	event.subtype = _territories_event_start;
 	event.cause_player_index = NONE;
 	event.cause_team = NONE;
 	event.effect_player_index = NONE;
 	event.effect_team = NONE;
 	event.f = 0;
-	event.a = a;
+	event.a = player_index;
 	event.g = NONE;
 	game_engine_event_send_inline(&event);
 }
@@ -1053,6 +1182,7 @@ void territories_update_players()
 			point3f position;
 			bool inside = false;
 
+			// Test the player's unit against each active territory cylinder.
 			object_get_world_position(iterator.player->unit_index, &position);
 			for (long i = 0; i < (short)state->territory_count; i++)
 			{
@@ -1080,50 +1210,53 @@ void territories_update_players()
 								state->player_progress[player].capture_ticks = 0;
 								state->player_progress[player].hud_progress = 0;
 							}
-							state->player_progress[player].previous_territory = 0xff;
-							territory_mark_globals_changed(1 << (player + 6));
+							state->player_progress[player].previous_territory = k_territory_none;
+							territory_mark_globals_changed(1 << (player + k_territory_player_update_bit_base));
 						}
 					}
 				}
 			}
+
+			// Outside every territory, record the last one occupied and decay progress.
 			if (!inside)
 			{
-				long time;
+				long remaining_ticks;
 
-				if (state->player_progress[player].current_territory != 0xff)
+				if (state->player_progress[player].current_territory != k_territory_none)
 				{
 					state->player_progress[player].previous_territory = state->player_progress[player].current_territory;
-					state->player_progress[player].current_territory = 0xff;
-					territory_mark_globals_changed(1 << (player + 6));
+					state->player_progress[player].current_territory = k_territory_none;
+					territory_mark_globals_changed(1 << (player + k_territory_player_update_bit_base));
 				}
 				if (state->player_progress[player].neutralization_ticks > 0)
 				{
-					time = MAX(state->player_progress[player].neutralization_ticks - 3, 0);
+					remaining_ticks = MAX(state->player_progress[player].neutralization_ticks - k_territory_decay_ticks, 0);
 					state->player_progress[player].capture_ticks = 0;
-					state->player_progress[player].neutralization_ticks = (short)time;
-					state->player_progress[player].hud_progress = (byte)((short)time * 63 / (short)state->neutralization_ticks);
-					territory_mark_globals_changed(1 << (player + 6));
+					state->player_progress[player].neutralization_ticks = (short)remaining_ticks;
+					state->player_progress[player].hud_progress = (byte)((short)remaining_ticks * k_territory_hud_progress_max / (short)state->neutralization_ticks);
+					territory_mark_globals_changed(1 << (player + k_territory_player_update_bit_base));
 				}
 				else if (state->player_progress[player].capture_ticks > 0)
 				{
-					time = MAX(state->player_progress[player].capture_ticks - 3, 0);
+					remaining_ticks = MAX(state->player_progress[player].capture_ticks - k_territory_decay_ticks, 0);
 					state->player_progress[player].neutralization_ticks = 0;
-					state->player_progress[player].capture_ticks = (short)time;
-					state->player_progress[player].hud_progress = (byte)((short)time * 63 / (short)state->capture_ticks);
-					territory_mark_globals_changed(1 << (player + 6));
+					state->player_progress[player].capture_ticks = (short)remaining_ticks;
+					state->player_progress[player].hud_progress = (byte)((short)remaining_ticks * k_territory_hud_progress_max / (short)state->capture_ticks);
+					territory_mark_globals_changed(1 << (player + k_territory_player_update_bit_base));
 				}
 			}
 		}
 		else
 		{
-			state->player_progress[player].previous_territory = 0xff;
-			if (state->player_progress[player].current_territory != 0xff)
+			// Players without a unit lose all territory occupancy and progress.
+			state->player_progress[player].previous_territory = k_territory_none;
+			if (state->player_progress[player].current_territory != k_territory_none)
 			{
-				state->player_progress[player].current_territory = 0xff;
+				state->player_progress[player].current_territory = k_territory_none;
 				state->player_progress[player].neutralization_ticks = 0;
 				state->player_progress[player].capture_ticks = 0;
 				state->player_progress[player].hud_progress = 0;
-				territory_mark_globals_changed(1 << (player + 6));
+				territory_mark_globals_changed(1 << (player + k_territory_player_update_bit_base));
 			}
 		}
 	}
@@ -1138,7 +1271,7 @@ bool c_territories_game_engine::can_pick_up_objective(long player_index, long ob
 
 	if ((1 << header->type) & k_object_weapon_flag)
 	{
-		if (((s_territory_weapon_definition *)g_tag_instances[*header->object & 0xffff].bytes)->objective_type == 1)
+		if (((s_territory_weapon_definition *)g_tag_instances[*header->object & 0xffff].bytes)->objective_type == _weapon_objective_flag_or_bomb)
 		{
 			result = false;
 		}
@@ -1147,9 +1280,9 @@ bool c_territories_game_engine::can_pick_up_objective(long player_index, long ob
 }
 
 // @retail 0x2c02e0
-bool c_territories_game_engine::player_has_bonus(long a, long b)
+bool c_territories_game_engine::player_has_bonus(long player_index, long bonus_type)
 {
-	return c_game_engine::player_has_bonus(a, b);
+	return c_game_engine::player_has_bonus(player_index, bonus_type);
 }
 
 struct s_territory_scenario_view
@@ -1223,28 +1356,28 @@ long c_territories_game_engine::get_event_token_text(long token, long token_leng
 
 // Initializes the replicated state with all eight holder slots set to NONE.
 // @retail 0x2c0410
-void c_territories_game_engine::initialize_mode_state(long, s_stats *stats_)
+void c_territories_game_engine::initialize_mode_state(long, s_stats *state_pointer)
 {
-	s_stats_b *stats = (s_stats_b *)stats_;
+	s_stats_b *update = (s_stats_b *)state_pointer;
 
-	memset(stats, 0, sizeof(s_stats_b));
-	memset(stats->b, 0xff, sizeof(stats->b));
-	((c_game_engine_interface *)this)->initialize_shared_settings(stats_);
+	memset(update, 0, sizeof(s_stats_b));
+	memset(update->b, 0xff, sizeof(update->b));
+	((c_game_engine_interface *)this)->initialize_shared_settings(state_pointer);
 }
 
-/* Copies requested changes into the update and returns their mask through value. Bit 5 selects
+/* Copies requested changes into the update and returns their mask through flags. Bit 5 selects
    all holders as player slots. Bits 6 through 21 each select one player's territory and progress. */
 // @retail 0x2c0450
-void c_territories_game_engine::build_mode_update(dword *value, long unused, long settings_)
+void c_territories_game_engine::build_mode_update(dword *flags, long unused, long update_address)
 {
-	s_territories_state_update *settings = (s_territories_state_update *)settings_;
+	s_territories_state_update *update = (s_territories_state_update *)update_address;
 	long result = 0;
-	dword m = *value & 0x1f;
+	dword shared_mask = *flags & k_shared_update_mask;
 
-	if (m)
-		((c_game_engine_interface *)this)->build_shared_settings(m, &result, settings_);
+	if (shared_mask)
+		((c_game_engine_interface *)this)->build_shared_settings(shared_mask, &result, update_address);
 	s_territories_state *state = g_territories_game_state;
-	if (*value & 0x20)
+	if (*flags & k_territory_holders_update_flag)
 	{
 		bool changed = false;
 
@@ -1254,33 +1387,33 @@ void c_territories_game_engine::build_mode_update(dword *value, long unused, lon
 			{
 				long holder = state->holder_indices[i] == NONE ? NONE : state->holder_indices[i] & 0xffff;
 
-				if (settings->holders[i] != holder)
+				if (update->holders[i] != holder)
 				{
-					settings->holders[i] = holder;
+					update->holders[i] = holder;
 					changed = true;
 				}
 			}
 		}
 		if (changed)
-			result |= 0x20;
+			result |= k_territory_holders_update_flag;
 		else
-			result &= ~0x20;
+			result &= ~k_territory_holders_update_flag;
 	}
-	for (long j = 0; j < 16; j++)
+	for (long j = 0; j < k_variant_player_limit; j++)
 	{
-		dword bit = 1 << (j + 6);
+		dword bit = 1 << (j + k_territory_player_update_bit_base);
 
-		if (*value & bit)
+		if (*flags & bit)
 		{
-			if (settings->a[j] != state->player_progress[j].current_territory || settings->b[j] != state->player_progress[j].hud_progress)
+			if (update->a[j] != state->player_progress[j].current_territory || update->b[j] != state->player_progress[j].hud_progress)
 			{
-				settings->a[j] = state->player_progress[j].current_territory;
-				settings->b[j] = state->player_progress[j].hud_progress;
+				update->a[j] = state->player_progress[j].current_territory;
+				update->b[j] = state->player_progress[j].hud_progress;
 				result |= bit;
 			}
 		}
 	}
-	*value = result;
+	*flags = result;
 }
 
 /* The territory item uses its holder's four appearance colors. */
@@ -1304,8 +1437,8 @@ long territory_create_item(long player_index, long territory)
 		object_placement_set_defaults(&placement, engine_object_definition(_engine_object_flag), NONE, 0);
 		territory_marker_position_copy(&placement.position, &g_scenario->marker_entries[(short)g_territories_game_state->marker_indices[territory]].position);
 		s_hill_scoring_player *player = player_get_2be(player_index);
-		placement.change_color_mask |= 15;
-		game_engine_get_player_colors((s_player_appearance const *)((byte *)player + 0x84), player->team, placement.tint_colors);
+		placement.change_color_mask |= k_all_tint_colors_mask;
+		game_engine_get_player_colors((s_player_appearance const *)((s_player_datum *)player)->appearance, player->team, placement.tint_colors);
 		placement.emblem_settings = ((s_player_datum *)player)->emblem.value;
 		result = object_new_from_placement(&placement);
 		if (result != NONE)
@@ -1323,7 +1456,7 @@ void territory_update_item_colors(long object_index)
 {
 	s_territory_item *item = (s_territory_item *)((s_territory_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 	long territory = item->territory;
-	color3f colors[4];
+	color3f colors[k_appearance_colors];
 
 	if (territory >= 0 && territory < (short)g_territories_game_state->territory_count)
 	{
@@ -1335,8 +1468,8 @@ void territory_update_item_colors(long object_index)
 
 			if (player)
 			{
-				game_engine_get_player_colors((s_player_appearance const *)((byte *)player + 0x84), player->team, colors);
-				object_choose_tint_colors(object_index, 15, colors);
+				game_engine_get_player_colors((s_player_appearance const *)((s_player_datum *)player)->appearance, player->team, colors);
+				object_choose_tint_colors(object_index, k_all_tint_colors_mask, colors);
 			}
 		}
 	}
@@ -1358,11 +1491,11 @@ void territory_set_holder(long holder, long territory, bool silent)
 		{
 			if (previous != NONE && record_pool_lookup(g_player_records, previous))
 			{
-				game_results_add_player_counter(previous, game_engine_is_team_game(), 0x2c, 1);
+				game_results_add_player_counter(previous, game_engine_is_team_game(), _statistic_territories_lost, 1);
 			}
 			if (holder != NONE && record_pool_lookup(g_player_records, holder))
 			{
-				game_results_add_player_counter(holder, game_engine_is_team_game(), 0x2b, 1);
+				game_results_add_player_counter(holder, game_engine_is_team_game(), _statistic_territories_taken, 1);
 			}
 		}
 		if (holder != NONE)
@@ -1375,7 +1508,7 @@ void territory_set_holder(long holder, long territory, bool silent)
 
 			if (previous != NONE && record_pool_lookup(g_player_records, previous))
 			{
-				game_engine_event_initialize_inline(&event, 9, game_engine_is_team_game() ? 5 : 2);
+				game_engine_event_initialize_inline(&event, _event_group_territories, game_engine_is_team_game() ? _territories_event_team_lost : _territories_event_lost);
 				event.cause_player_index = holder;
 				event.effect_player_index = previous;
 				if (game_engine_is_team_game())
@@ -1391,7 +1524,7 @@ void territory_set_holder(long holder, long territory, bool silent)
 			}
 			if (holder != NONE)
 			{
-				game_engine_event_initialize_inline(&event, 9, game_engine_is_team_game() ? 4 : 1);
+				game_engine_event_initialize_inline(&event, _event_group_territories, game_engine_is_team_game() ? _territories_event_team_captured : _territories_event_captured);
 				event.cause_player_index = holder;
 				if (game_engine_is_team_game())
 				{
@@ -1408,10 +1541,10 @@ void territory_set_holder(long holder, long territory, bool silent)
 // @retail 0x2c0a90
 void territories_update_scores()
 {
-	bool tick = g_game_time_globals->game_time % g_game_time_globals->ticks_per_second == 0;
+	bool on_whole_second = g_game_time_globals->game_time % g_game_time_globals->ticks_per_second == 0;
 
-	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->round_state == 1 &&
-		(g_current_game->simulation_mode == 4 || g_multiplayer_match_state->requested_round_state == 1) && tick)
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->round_state == _match_round_active &&
+		(g_current_game->simulation_mode == _simulation_distributed_client || g_multiplayer_match_state->requested_round_state == _match_round_active) && on_whole_second)
 	{
 		for (long i = 0; i < (short)g_territories_game_state->territory_count; i++)
 		{
@@ -1448,6 +1581,7 @@ void territories_update_holders()
 	dword changed = 0;
 	s_territory_player_iterator iterator;
 
+	// Update neutralization of enemy-held territories and capture of neutral territories.
 	iterator.data = g_player_records;
 	iterator.absolute_index = NONE;
 	iterator.index = NONE;
@@ -1463,6 +1597,7 @@ void territories_update_holders()
 
 			if (holder != NONE)
 			{
+				// Enemy-held territories neutralize only while their holder is away.
 				holder &= 0xffff;
 				if (holder != player)
 				{
@@ -1479,15 +1614,15 @@ void territories_update_holders()
 								g_territories_game_state->player_progress[player].neutralization_ticks = 0;
 								g_territories_game_state->player_progress[player].capture_ticks = 0;
 								g_territories_game_state->player_progress[player].hud_progress = 0;
-								game_engine_globals_mark_changed(1 << (player + 6));
+								game_engine_globals_mark_changed(1 << (player + k_territory_player_update_bit_base));
 							}
 							else
 							{
 								advance_territory_counter(&g_territories_game_state->player_progress[player].capture_ticks, &g_territories_game_state->player_progress[player].neutralization_ticks);
 								if (g_territories_game_state->player_progress[player].neutralization_ticks < (short)g_territories_game_state->neutralization_ticks)
 								{
-									g_territories_game_state->player_progress[player].hud_progress = (byte)(g_territories_game_state->player_progress[player].neutralization_ticks * 63 / (short)g_territories_game_state->neutralization_ticks);
-									game_engine_globals_mark_changed(1 << (player + 6));
+									g_territories_game_state->player_progress[player].hud_progress = (byte)(g_territories_game_state->player_progress[player].neutralization_ticks * k_territory_hud_progress_max / (short)g_territories_game_state->neutralization_ticks);
+									game_engine_globals_mark_changed(1 << (player + k_territory_player_update_bit_base));
 								}
 								else
 								{
@@ -1501,11 +1636,12 @@ void territories_update_holders()
 			}
 			else
 			{
+				// Neutral territories advance each occupant's own capture timer.
 				advance_territory_counter(&g_territories_game_state->player_progress[player].neutralization_ticks, &g_territories_game_state->player_progress[player].capture_ticks);
 				if (g_territories_game_state->player_progress[player].capture_ticks < (short)g_territories_game_state->capture_ticks)
 				{
-					g_territories_game_state->player_progress[player].hud_progress = (byte)(g_territories_game_state->player_progress[player].capture_ticks * 63 / (short)g_territories_game_state->capture_ticks);
-					territory_mark_globals_changed(1 << (player + 6));
+					g_territories_game_state->player_progress[player].hud_progress = (byte)(g_territories_game_state->player_progress[player].capture_ticks * k_territory_hud_progress_max / (short)g_territories_game_state->capture_ticks);
+					territory_mark_globals_changed(1 << (player + k_territory_player_update_bit_base));
 				}
 				else
 				{
@@ -1516,6 +1652,8 @@ void territories_update_holders()
 		}
 		active = player_iterator_next((long *)&iterator);
 	}
+
+	// Clear progress for every occupant in territories that changed hands.
 	iterator.data = g_player_records;
 	iterator.absolute_index = NONE;
 	iterator.index = NONE;
@@ -1529,7 +1667,7 @@ void territories_update_holders()
 			g_territories_game_state->player_progress[player].capture_ticks = 0;
 			g_territories_game_state->player_progress[player].neutralization_ticks = 0;
 			g_territories_game_state->player_progress[player].hud_progress = 0;
-			territory_mark_globals_changed(1 << (player + 6));
+			territory_mark_globals_changed(1 << (player + k_territory_player_update_bit_base));
 		}
 	}
 }
@@ -1539,7 +1677,7 @@ void territories_update_holders()
 // @retail 0x2c0230
 void c_territories_game_engine::update()
 {
-	if (g_current_game->simulation_mode != 4 && !g_current_game->finish_countdown_started)
+	if (g_current_game->simulation_mode != _simulation_distributed_client && !g_current_game->finish_countdown_started)
 	{
 		territories_update_players();
 		for (long i = 0; i < (short)g_territories_game_state->territory_count; i++)
@@ -1548,13 +1686,13 @@ void c_territories_game_engine::update()
 
 			if ((short)state->marker_indices[i] != NONE && state->holder_indices[i] != NONE)
 			{
-				byte *player = record_pool_lookup(g_player_records, state->holder_indices[i]);
+				s_player_datum *player = (s_player_datum *)record_pool_lookup(g_player_records, state->holder_indices[i]);
 
 				if (!player)
 				{
 					territory_set_holder(NONE, i, false);
 				}
-				else if (player[2] & 2)
+				else if (player->flags & k_player_has_left_flag)
 				{
 					territory_set_holder(NONE, i, false);
 				}
@@ -1571,7 +1709,7 @@ void c_hill_game_engine::add_spawn_influences(long unused, long list_pointer)
 {
 	long count = ((s_hill_polygon *)g_hill_game_state)->count;
 
-	if (count >= 4 && !(count & 1))
+	if (count >= k_hill_minimum_markers && !(count & 1))
 	{
 		point3f const *point = (point3f const *)&((s_hill_polygon *)g_hill_game_state)->center_x;
 
@@ -1631,11 +1769,11 @@ void c_territories_game_engine::draw_player_hud(long local_player)
 			s_marker_entry const &marker = g_scenario->marker_entries[(short)state->marker_indices[i]];
 			list.b0 = 0;
 			list.b1 = 0;
-			list.label_index = 1;
+			list.label_index = k_hud_marker_label_index;
 			list.position = marker.position;
 			long holder = state->holder_indices[i];
-			list.base_height = 0.4f;
-			list.maximum_lift = 0.1f;
+			list.base_height = k_territory_claimed_marker_height;
+			list.maximum_lift = k_objective_marker_maximum_lift;
 			list.screen_height_offset = 0.0f;
 			list.ignored_object_index = NONE;
 			if (!datum_get_inlined(g_player_records, holder))
@@ -1643,7 +1781,7 @@ void c_territories_game_engine::draw_player_hud(long local_player)
 			list.alpha = 1.0f;
 			list.fill_fraction = 1.0f;
 			list.count = 1;
-			list.items[0].kind = 7;
+			list.items[0].kind = _hud_marker_icon_territory;
 			list.items[0].a = color;
 			list.items[0].b = color;
 			list.items[0].r = 1.0f;
@@ -1705,24 +1843,24 @@ static inline byte *territory_player_from_slot(s_record_pool *data, long index)
 // Applies a client update. Holder slots become full player indices before the flags take
 // their colors, and each selected player gets a new territory and progress value.
 // @retail 0x2c05f0
-bool c_territories_game_engine::apply_mode_update(dword mask, long unused, long settings_)
+bool c_territories_game_engine::apply_mode_update(dword mask, long unused, long update_address)
 {
-	s_territories_state_update *settings = (s_territories_state_update *)settings_;
-	dword base_mask = mask & 0x1f;
+	s_territories_state_update *update = (s_territories_state_update *)update_address;
+	dword base_mask = mask & k_shared_update_mask;
 	bool result = true;
 
 	if (base_mask)
 	{
-		result = ((c_game_engine_interface *)this)->apply_shared_settings(base_mask, settings_) != 0;
+		result = ((c_game_engine_interface *)this)->apply_shared_settings(base_mask, update_address) != 0;
 	}
 	s_territories_state *state = g_territories_game_state;
-	if (mask & 0x20)
+	if (mask & k_territory_holders_update_flag)
 	{
 		for (long i = 0; i < (short)g_territories_game_state->territory_count; i++)
 		{
 			if ((short)state->marker_indices[i] != NONE)
 			{
-				long slot = settings->holders[i];
+				long slot = update->holders[i];
 				byte *player = territory_player_from_slot(g_player_records, slot);
 				long holder = NONE;
 
@@ -1739,12 +1877,12 @@ bool c_territories_game_engine::apply_mode_update(dword mask, long unused, long 
 			}
 		}
 	}
-	for (long j = 0; j < 16; j++)
+	for (long j = 0; j < k_variant_player_limit; j++)
 	{
-		if (mask & (1 << (j + 6)))
+		if (mask & (1 << (j + k_territory_player_update_bit_base)))
 		{
-			state->player_progress[j].current_territory = settings->a[j];
-			state->player_progress[j].hud_progress = settings->b[j];
+			state->player_progress[j].current_territory = update->a[j];
+			state->player_progress[j].hud_progress = update->b[j];
 		}
 	}
 	return result;
@@ -1754,26 +1892,27 @@ bool c_territories_game_engine::apply_mode_update(dword mask, long unused, long 
 struct s_sort_record;
 typedef bool (__stdcall *t_record_fill_2be)(long, void *, long, long, long, void *, s_sort_record *);
 void render_queue_add_surface(short group, long tag, long kind, real screen_size, t_record_fill_2be fill,
-    dword value, void (__stdcall *callback)(void *), void *context, point3f const *position);
+	dword value, void (__stdcall *callback)(void *), void *context, point3f const *position);
 void __stdcall hill_on_ring_pass(long, long, long, long, long, long, void *);
 
 // The transparent layers use the same drawing callback as the other passes of the hill material.
 // @retail 0x2be650
 void __stdcall hill_on_ring_draw(void *submission)
 {
-    material_draw_transparent_layers(submission, render_queue_fill_surface_record, hill_on_ring_pass);
+	material_draw_transparent_layers(submission, render_queue_fill_surface_record, hill_on_ring_pass);
 }
 
 // The render queue sorts the transparent ring by the depth of the hill center.
 // @retail 0x2be670
 void hill_queue_ring(s_hill_polygon *hill)
 {
-    byte *definition = g_tag_instances[g_globals_tag->index & 0xffff].bytes;
-    byte *data = *(byte **)(definition + 0xc);
-    byte *item = *(byte **)(data + 0x534);
-    render_queue_add_surface(0, *(long *)(item + 0xc4), NONE, 640.f,
-        (t_record_fill_2be)render_queue_fill_surface_record, (dword)hill_on_ring_pass,
-        hill_on_ring_draw, (void *)NONE, (point3f *)&hill->center_x);
+	s_mp_globals_tag *definition = (s_mp_globals_tag *)g_tag_instances[g_globals_tag->index & 0xffff].bytes;
+	s_mp_globals_block *runtime = definition->block;
+	s_ctf_constants *constants = runtime->constants;
+
+	render_queue_add_surface(_render_queue_main, constants->lc4, NONE, k_hill_ring_screen_size,
+		(t_record_fill_2be)render_queue_fill_surface_record, (dword)hill_on_ring_pass,
+		hill_on_ring_draw, (void *)NONE, (point3f *)&hill->center_x);
 }
 
 // Each team scores at whole seconds on its shared timer. Individuals use their own time inside.
@@ -1782,127 +1921,135 @@ void hill_queue_ring(s_hill_polygon *hill)
 // @retail 0x2beee0
 void hill_update_scores()
 {
-    long players = 0;
-    long teams = 0;
-    s_hill_scoring_iterator iterator;
-    iterator.data = g_player_records;
-    iterator.absolute_index = NONE;
-    iterator.index = NONE;
-    while (player_iterator_next_with_unit((long *)&iterator))
-    {
-        if (iterator.player->time_inside)
-        {
-            players |= 1 << (byte)iterator.index;
-            if (game_is_team_game_2be() && iterator.player->team != NONE)
-                teams |= 1 << (byte)iterator.player->team;
-        }
-    }
-    if ((g_current_game->engine_flags & 1))
-    {
-        if (game_is_team_game_2be())
-        {
-            if (!teams || ((teams - 1) & teams))
-                return;
-        }
-        else if (!players || ((players - 1) & players))
-            return;
-    }
-    if (!game_engine_is_round_active())
-        return;
-    if (game_is_team_game_2be())
-    {
-        for (long i = 0; i < 8; ++i)
-        {
-            if (teams & (1 << i))
-                ++((long *)((byte *)g_hill_game_state + 0x180))[i];
-            else
-                ((long *)((byte *)g_hill_game_state + 0x180))[i] = 0;
-        }
-        for (long team = 0; team < 8; ++team)
-        {
-            long last = NONE;
-            if ((teams & (1 << team)) &&
-                ((long *)((byte *)g_hill_game_state + 0x180))[team] % g_game_time_globals->ticks_per_second == 0)
-            {
-                s_hill_scoring_iterator members;
-                members.data = g_player_records;
-                members.absolute_index = NONE;
-                members.index = NONE;
-                while (player_iterator_next_with_unit((long *)&members))
-                {
-                    if (members.player->team == team && members.player->time_inside)
-                    {
-                        bool award = true;
-                        // Bit 1 lets every occupant on the team score. Otherwise the longest stay wins,
-                        // with ties going to the higher player slot.
-                        if (!(g_current_game->engine_flags & 2))
-                        {
-                            iterator.data = g_player_records;
-                            iterator.absolute_index = NONE;
-                            iterator.index = NONE;
-                            while (player_iterator_next_with_unit((long *)&iterator))
-                            {
-                                if (iterator.index != members.index && iterator.player->team == members.player->team &&
-                                    iterator.player->time_inside &&
-                                    (iterator.player->time_inside > members.player->time_inside ||
-                                    (iterator.player->time_inside == members.player->time_inside &&
-                                     (members.index & 0xff) < (iterator.index & 0xff))))
-                                    award = false;
-                            }
-                        }
-                        if (award)
-                        {
-                            long score = game_engine_get_player_score(members.index);
-                            game_engine_add_player_score(1, members.index);
-                            long updated = game_engine_get_player_score(members.index);
-                            last = members.index;
-                            if (score != updated)
-                                player_announce_points_to_win(members.index, updated);
-                        }
-                    }
-                }
-                // Only the last player awarded a point restarts at one tick.
-                if (last != NONE)
-                    player_get_2be(last)->time_inside = 1;
-            }
-        }
-    }
-    else
-    {
-        s_hill_scoring_iterator members;
-        members.data = g_player_records;
-        members.absolute_index = NONE;
-        members.index = NONE;
-        while (player_iterator_next_with_unit((long *)&members))
-        {
-            if (members.player->time_inside && members.player->time_inside % g_game_time_globals->ticks_per_second == 0)
-            {
-                long score = game_engine_get_player_score(members.index);
-                game_results_record_objective_holder(members.index, 4, NONE);
-                game_engine_add_player_score(1, members.index);
-                long updated = game_engine_get_player_score(members.index);
-                if (score != updated)
-                    player_announce_points_to_win(members.index, updated);
-            }
-        }
-    }
+	long players = 0;
+	long teams = 0;
+	s_hill_scoring_iterator iterator;
+
+	// Build bitmasks of all players and teams currently inside the hill.
+	iterator.data = g_player_records;
+	iterator.absolute_index = NONE;
+	iterator.index = NONE;
+	while (player_iterator_next_with_unit((long *)&iterator))
+	{
+		if (iterator.player->time_inside)
+		{
+			players |= 1 << (byte)iterator.index;
+			if (game_is_team_game_2be() && iterator.player->team != NONE)
+				teams |= 1 << (byte)iterator.player->team;
+		}
+	}
+
+	// Uncontested scoring stops when the hill is empty or shared by two or more sides.
+	if ((g_current_game->engine_flags & k_hill_uncontested_scoring_flag))
+	{
+		if (game_is_team_game_2be())
+		{
+			if (!teams || ((teams - 1) & teams))
+				return;
+		}
+		else if (!players || ((players - 1) & players))
+			return;
+	}
+	if (!game_engine_is_round_active())
+		return;
+	if (game_is_team_game_2be())
+	{
+		// Advance each occupying team's timer and reset absent teams.
+		for (long i = 0; i < k_variant_team_limit; ++i)
+		{
+			if (teams & (1 << i))
+				++g_hill_game_state->team_timers[i];
+			else
+				g_hill_game_state->team_timers[i] = 0;
+		}
+
+		// Award points to qualifying occupants whenever a team's timer reaches a whole second.
+		for (long team = 0; team < k_variant_team_limit; ++team)
+		{
+			long last = NONE;
+			if ((teams & (1 << team)) &&
+				g_hill_game_state->team_timers[team] % g_game_time_globals->ticks_per_second == 0)
+			{
+				s_hill_scoring_iterator members;
+				members.data = g_player_records;
+				members.absolute_index = NONE;
+				members.index = NONE;
+				while (player_iterator_next_with_unit((long *)&members))
+				{
+					if (members.player->team == team && members.player->time_inside)
+					{
+						bool award = true;
+						// Bit 1 lets every occupant on the team score. Otherwise the longest stay wins,
+						// with ties going to the higher player slot.
+						if (!(g_current_game->engine_flags & k_hill_team_all_occupants_score_flag))
+						{
+							iterator.data = g_player_records;
+							iterator.absolute_index = NONE;
+							iterator.index = NONE;
+							while (player_iterator_next_with_unit((long *)&iterator))
+							{
+								if (iterator.index != members.index && iterator.player->team == members.player->team &&
+									iterator.player->time_inside &&
+									(iterator.player->time_inside > members.player->time_inside ||
+									(iterator.player->time_inside == members.player->time_inside &&
+									 (members.index & 0xff) < (iterator.index & 0xff))))
+									award = false;
+							}
+						}
+						if (award)
+						{
+							long score = game_engine_get_player_score(members.index);
+							game_engine_add_player_score(1, members.index);
+							long updated = game_engine_get_player_score(members.index);
+							last = members.index;
+							if (score != updated)
+								player_announce_points_to_win(members.index, updated);
+						}
+					}
+				}
+				// Only the last player awarded a point restarts at one tick.
+				if (last != NONE)
+					player_get_2be(last)->time_inside = 1;
+			}
+		}
+	}
+	else
+	{
+		// In individual games, each occupant scores at whole seconds on their own timer.
+		s_hill_scoring_iterator members;
+		members.data = g_player_records;
+		members.absolute_index = NONE;
+		members.index = NONE;
+		while (player_iterator_next_with_unit((long *)&members))
+		{
+			if (members.player->time_inside && members.player->time_inside % g_game_time_globals->ticks_per_second == 0)
+			{
+				long score = game_engine_get_player_score(members.index);
+				game_results_record_objective_holder(members.index, _result_objective_hill, NONE);
+				game_engine_add_player_score(1, members.index);
+				long updated = game_engine_get_player_score(members.index);
+				if (score != updated)
+					player_announce_points_to_win(members.index, updated);
+			}
+		}
+	}
 }
 
 // Each material pass uses the hill color for this view. The band rises 0.8 world units from
 // the hill center regardless of the height range used for scoring.
 // @retail 0x2be5d0
 void __stdcall hill_on_ring_pass(long tag_index, long render_context, long group, long variant,
-    long pass, long surface_context, void *sort_record)
+	long pass, long surface_context, void *sort_record)
 {
-    s_hill_polygon *hill = (s_hill_polygon *)g_hill_game_state;
-    if (hill->count >= 4 && !(hill->count & 1))
-    {
-        long player = NONE;
-        s_color_bits color;
-        if (g_render_view_storage.view_context.local_user != NONE)
-            player = g_local_player_assignments->entries[g_render_view_storage.view_context.local_user];
-        hill_color(player, &color);
-        hill_ring_draw(tag_index, group, variant, pass, sort_record, hill->vertices, 32,
-            (point3f *)&hill->center_x, hill->radius, hill->perimeter, (point3f *)&color, 0.8f);
-    }
+	s_hill_polygon *hill = (s_hill_polygon *)g_hill_game_state;
+	if (hill->count >= k_hill_minimum_markers && !(hill->count & 1))
+	{
+		long player = NONE;
+		s_color_bits color;
+		if (g_render_view_storage.view_context.local_user != NONE)
+			player = g_local_player_assignments->entries[g_render_view_storage.view_context.local_user];
+		hill_color(player, &color);
+		hill_ring_draw(tag_index, group, variant, pass, sort_record, hill->vertices, k_hill_polygon_vertex_count,
+			(point3f *)&hill->center_x, hill->radius, hill->perimeter, (point3f *)&color, k_hill_ring_height);
+	}
 }

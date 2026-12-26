@@ -5,6 +5,11 @@
 #include "havok_referenced_objects.h"
 #include "havok_world_island_transitions.h"
 
+enum
+{
+	k_havok_fixed_island_index = -1
+};
+
 class c_havok_body_group
 {
 public:
@@ -60,7 +65,7 @@ public:
 
 #include "havok_constraint_entities.h"
 
-// For a body in a world, cancels pending sleep requests and wakes the island unless its index is -1.
+// For a body in a world, cancels pending sleep requests and wakes the island unless it is the fixed island.
 // A duplicate request can survive if cancellation moves it into a slot already checked.
 // @retail 0x30bc60
 void hkRigidBody::activate(void)
@@ -69,21 +74,21 @@ void hkRigidBody::activate(void)
 	{
 		((c_havok_island_deactivation_queue *)m_world)->havok_world_cancel_body_deactivation((c_havok_referenced_object *)this);
 		c_havok_body_group *island = m_simulation_island;
-		if (!island->active && island->index != -1)
+		if (!island->active && island->index != k_havok_fixed_island_index)
 		{
 			m_world->havok_world_activate_island(island);
 		}
 	}
 }
 
-// Queue the body for sleep if its world has an active island with a valid index.
+// Queues the body for sleep if it is in a world and belongs to an active non-fixed island.
 // @retail 0x30bc90
 void c_physics_body_island_view::queue_deactivation(void)
 {
 	hkWorld *world = m_world;
 	if (world)
 	{
-		if (island_active().value && m_simulation_island->index != -1)
+		if (island_active().value && m_simulation_island->index != k_havok_fixed_island_index)
 		{
 			world->havok_world_queue_body_deactivation(this);
 		}

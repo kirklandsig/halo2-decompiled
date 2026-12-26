@@ -4,12 +4,17 @@
 
 #include "havok_flip_collectors.h"
 
+enum
+{
+	k_shuffle_broadcast_x = 0
+};
+
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
 static inline __m128 havok_flip_broadcast_distance(float value)
 {
-	__m128 v = _mm_set_ss(value);
-	return _mm_shuffle_ps(v, v, 0);
+	__m128 single = _mm_set_ss(value);
+	return _mm_shuffle_ps(single, single, k_shuffle_broadcast_x);
 }
 
 // The fourth position component gives the distance along the normal to the other body's point.

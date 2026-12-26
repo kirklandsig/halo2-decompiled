@@ -41,9 +41,9 @@ long __stdcall looping_sound_find_by_tag(long tag_index)
 
 	while (datum != NONE)
 	{
-		s_looping_sound_lookup_entry *element = (s_looping_sound_lookup_entry *)(array->data + sizeof(s_looping_sound_lookup_entry) * (datum & 0xffff));
+		s_looping_sound_lookup_entry *looping_sound = (s_looping_sound_lookup_entry *)(array->data + sizeof(s_looping_sound_lookup_entry) * (datum & 0xffff));
 
-		if (element->tag_index == tag_index && TEST_FIELD_BIT(element->flags.is_active_for_tag))
+		if (looping_sound->tag_index == tag_index && TEST_FIELD_BIT(looping_sound->flags.is_active_for_tag))
 			break;
 
 		datum = data_datum_index(array, data_find_index(array, datum == NONE ? 0 : (datum & 0xffff) + 1));

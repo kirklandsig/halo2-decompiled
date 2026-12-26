@@ -6,7 +6,13 @@
 #include "havok_bsp_rigid_body.h"
 #include "havok_shape_user_value.h"
 
-extern descriptor_callback const g_havok_child_wrapper_callback_table[6];
+enum
+{
+	k_type_descriptor_callback_count = 6,
+	k_child_wrapper_description_size = 8
+};
+
+extern descriptor_callback const g_havok_child_wrapper_callback_table[k_type_descriptor_callback_count];
 
 struct s_havok_child_wrapper_descriptor
 {
@@ -14,12 +20,12 @@ struct s_havok_child_wrapper_descriptor
 };
 
 s_havok_child_wrapper_descriptor g_havok_child_wrapper_type = {
-	c_havok_type_descriptor(0, (long)&g_havok_shape_base_type, g_havok_child_wrapper_callback_table, 8, 0, 0, 0, 0)
+	c_havok_type_descriptor(0, (long)&g_havok_shape_base_type, g_havok_child_wrapper_callback_table, k_child_wrapper_description_size, 0, 0, 0, 0)
 };
 
 // Gives the type descriptor of the wrapper.
 // @retail 0x2fbfe0
 void *c_havok_child_shape_wrapper::get_type_descriptor()
 {
-    return &g_havok_child_wrapper_type;
+	return &g_havok_child_wrapper_type;
 }

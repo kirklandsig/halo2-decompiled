@@ -11,6 +11,8 @@
 
 #define LOOP_SIGNATURE 0x706f6f6c
 #define LOOP_BLOCK_SIGNATURE 0x68656164
+#define k_loop_alignment 16
+#define k_loop_alignment_mask 15
 
 // The list links point to the regular header even when a debug header comes first.
 static inline byte *loop_block_get_address(s_loop_allocator *loop, s_loop_block *block)
@@ -50,7 +52,7 @@ void loop_allocator_initialize(s_loop_allocator *loop, long size, const char *na
 	loop->signature = LOOP_SIGNATURE;
 	string_copy_bounded(loop->name, name, sizeof(loop->name));
 	loop->source = source;
-	loop->base = (byte *)(((dword)loop + sizeof(*loop) + 15) & ~15);
+	loop->base = (byte *)(((dword)loop + sizeof(*loop) + k_loop_alignment_mask) & ~k_loop_alignment_mask);
 	loop->size = size;
 	loop->free = size;
 	loop->first = NULL;
@@ -65,13 +67,12 @@ void loop_allocator_initialize(s_loop_allocator *loop, long size, const char *na
 // @retail 0x18e1f0
 s_loop_allocator *loop_allocator_create(long size, c_memory_source *source, const char *name)
 {
-
 	if (!source)
 	{
 		source = (c_memory_source *)g_memory_virtual_allocator;
 	}
 
-	long allocation_size = size + 0x50;
+	long allocation_size = size + ((long)sizeof(s_loop_allocator) + k_loop_alignment);
 	s_loop_allocator *loop = (s_loop_allocator *)source->allocate(allocation_size);
 	if (loop)
 	{
@@ -202,7 +203,7 @@ s_loop_block *loop_allocate_in_gap(s_loop_allocator *loop, long size, char const
 				if (address + size <= next_address)
 				{
 					result = loop_block_insert(loop, address, size, file, line, block, next);
-				goto finish_search;
+					goto finish_search;
 				}
 			}
 			block = next;
@@ -222,9 +223,9 @@ bool loop_allocate(s_loop_allocator *loop, void **pointer, long size, char const
 	long block_size = loop_block_header_size(loop) + size;
 	s_loop_block *block;
 
-	if (block_size & 15)
+	if (block_size & k_loop_alignment_mask)
 	{
-		block_size = (block_size | 15) + 1;
+		block_size = (block_size | k_loop_alignment_mask) + 1;
 	}
 
 	if (loop->reuses_gaps)
@@ -290,9 +291,9 @@ bool loop_reallocate(s_loop_allocator *loop, void **pointer, long size, char con
 	s_loop_block *block = (s_loop_block *)*pointer - 1;
 	long block_size = loop_block_header_size(loop) + size;
 
-	if (block_size & 15)
+	if (block_size & k_loop_alignment_mask)
 	{
-		block_size = (block_size | 15) + 1;
+		block_size = (block_size | k_loop_alignment_mask) + 1;
 	}
 
 	byte *end = (byte *)block->next;

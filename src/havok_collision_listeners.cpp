@@ -21,6 +21,29 @@
 #include "havok_contact_mass_scaling.h"
 #include "havok_contact_creation.h"
 
+enum
+{
+	_havok_memory_tag_array = 0x12,
+	_havok_collidable_kind_rigid_body = 1,
+	_havok_deactivator_kind_shared = 1,
+	_havok_deactivator_kind_individual = 2,
+	_havok_shape_kind_surface = 0x18,
+	_havok_motion_kind_keyframed = 6,
+	_havok_motion_kind_fixed = 7,
+	_havok_island_walk_active = 0,
+	_havok_island_walk_inactive = 1,
+	_havok_island_walk_all = 2
+};
+
+#define k_havok_array_unowned_flag 0x80000000
+#define k_havok_array_capacity_mask 0x7fffffff
+#define k_havok_component_tracks_contacts_flag 1
+#define k_havok_outside_world_flag 1
+#define k_havok_overlap_body_pair_offset 0x10
+#define k_havok_response_type_count 8
+#define k_havok_shape_type_count 32
+#define k_havok_face_on_min_normal_dot 0.577
+
 struct s_havok_overlap_removal_event;
 struct s_havok_overlap_body;
 struct s_havok_island_collision_view;
@@ -67,19 +90,19 @@ struct s_havok_retained_entities
 	long count;
 	long capacity;
 
-	s_havok_retained_entities() : data(NULL), count(0), capacity(0x80000000) {}
+	s_havok_retained_entities() : data(NULL), count(0), capacity(k_havok_array_unowned_flag) {}
 
 	__forceinline void append(long value)
 	{
-		if (count == (capacity & 0x7fffffff))
+		if (count == (capacity & k_havok_array_capacity_mask))
 			havok_array_double_capacity(this, sizeof(long));
 		data[count++] = value;
 	}
 
 	~s_havok_retained_entities()
 	{
-		if (!(capacity & 0x80000000))
-			g_havok_memory_allocator->release_block((long)data, (capacity & 0x7fffffff) * sizeof(long), 0x12);
+		if (!(capacity & k_havok_array_unowned_flag))
+			g_havok_memory_allocator->release_block((long)data, (capacity & k_havok_array_capacity_mask) * sizeof(long), _havok_memory_tag_array);
 	}
 };
 
@@ -138,33 +161,34 @@ struct s_havok_contact_removal_event
 	hkEntity *receiving_entity;
 };
 
-// Takes a contact that ended out of the contact list of the receiving body's component. Property 0x2001 of a
-// body is the index of its component, and the event starts with the contact's id. Only a component with flag
-// 1 keeps contacts; the flag is read as a byte to match the original's code.
+// Takes a contact that ended out of the contact list of the receiving body's component.
+// The event starts with the contact's id. The contact-tracking flag is read as a byte
+// to match the original's code.
 // @retail 0x278030
 void c_havok_component_listener::on_contact_removed(void *event)
 {
 	s_havok_contact_removal_event *removal = (s_havok_contact_removal_event *)event;
 	hkEntity *body_a = removal->entity_a;
 	hkEntity *body_b = removal->entity_b;
-	long component_index_a = havok_entity_property_get(body_a, 0x2001);
-	long component_index_b = havok_entity_property_get(body_b, 0x2001);
+	long component_index_a = havok_entity_property_get(body_a, HAVOK_PROPERTY_COMPONENT_INDEX);
+	long component_index_b = havok_entity_property_get(body_b, HAVOK_PROPERTY_COMPONENT_INDEX);
 	if (removal->receiving_entity == body_a)
 	{
 		s_havok_component *component_a = havok_component_get(component_index_a);
-		if (*(byte *)((byte *)component_a + 4) & 1)
+		if (*(byte *)((byte *)component_a + 4) & k_havok_component_tracks_contacts_flag)
 			havok_contact_remove_by_id(body_a, body_b, component_a, (short const *)removal);
 	}
 	else
 	{
 		s_havok_component *component_b = havok_component_get(component_index_b);
-		if (*(byte *)((byte *)component_b + 4) & 1)
+		if (*(byte *)((byte *)component_b + 4) & k_havok_component_tracks_contacts_flag)
 			havok_contact_remove_by_id(body_b, body_a, component_b, (short const *)removal);
 	}
 }
 
 // @retail 0x277890 deleting c_havok_component_listener
 
+// Forwards the first-contact time search filter test to the target listener.
 // @retail 0x277820
 hkBool c_havok_pair_filter_callback::test(void *first, void *second)
 {
@@ -210,13 +234,13 @@ c_havok_component_listener::c_havok_component_listener()
 // @retail 0x277990
 void c_havok_component_listener::on_entity_activated(hkEntity *entity)
 {
-	long index = havok_entity_property_get(entity, 0x2001);
-	if (index != NONE)
+	long component_index = havok_entity_property_get(entity, HAVOK_PROPERTY_COMPONENT_INDEX);
+	if (component_index != NONE)
 	{
-		s_havok_component *component = havok_component_get(index);
+		s_havok_component *component = havok_component_get(component_index);
 		component->flags &= ~8;
 		object_wake_with_parents(component->object_index);
-		impact_bind_shape_contacts(index);
+		impact_bind_shape_contacts(component_index);
 	}
 }
 
@@ -226,7 +250,7 @@ __forceinline long havok_entity_lookup_component(hkEntity const *entity)
 	long count = entity->m_property_count;
 	for (long i = 0; i < count; i++)
 	{
-		if (entity->m_properties[i].m_key == 0x2001)
+		if (entity->m_properties[i].m_key == HAVOK_PROPERTY_COMPONENT_INDEX)
 			return entity->m_properties[i].m_value.m_data;
 	}
 	return 0;
@@ -242,14 +266,14 @@ void c_havok_component_listener::on_entity_deactivated(hkEntity *entity)
 		((c_havok_reference_counted *)entity)->reference_count++;
 		buffer.append((long)entity);
 	}
-	long index = havok_entity_lookup_component(entity);
-	if (index != NONE)
+	long component_index = havok_entity_lookup_component(entity);
+	if (component_index != NONE)
 	{
-		s_havok_component *component = havok_component_get(index);
+		s_havok_component *component = havok_component_get(component_index);
 		if ((bool)component->is_in_world)
 		{
-			for (long i = 0; i < component->rigid_bodies.size; i++)
-				havok_component_rigid_body_state_update(i, component);
+			for (long rigid_body_index = 0; rigid_body_index < component->rigid_bodies.size; rigid_body_index++)
+				havok_component_rigid_body_state_update(rigid_body_index, component);
 		}
 	}
 }
@@ -276,11 +300,11 @@ struct s_havok_platform_rider_header
 // @retail 0x279670
 bool __cdecl havok_can_apply_shape_velocity(hkEntity *entity)
 {
-	long index = havok_entity_property_get(entity, 0x2001);
+	long component_index = havok_entity_property_get(entity, HAVOK_PROPERTY_COMPONENT_INDEX);
 	bool result = true;
-	if (index != NONE)
+	if (component_index != NONE)
 	{
-		long object_index = havok_component_get(index)->object_index;
+		long object_index = havok_component_get(component_index)->object_index;
 		s_havok_platform_rider *object = ((s_havok_platform_rider_header *)g_object_headers->data)[object_index & 0xffff].object;
 		if ((bool)object->was_carried_by_platform || (bool)object->is_carried_by_platform)
 		{
@@ -288,9 +312,9 @@ bool __cdecl havok_can_apply_shape_velocity(hkEntity *entity)
 			bool found = false;
 			if (platform_index != NONE)
 			{
-				for (long i = 0; i < g_object_carrier_list->object_count; i++)
+				for (long carrier_index = 0; carrier_index < g_object_carrier_list->object_count; carrier_index++)
 				{
-					if (g_object_carrier_list->object_indices[i] == platform_index)
+					if (g_object_carrier_list->object_indices[carrier_index] == platform_index)
 					{
 						found = true;
 						break;
@@ -331,16 +355,16 @@ void c_havok_overlap_listener::slot4(void *context)
 // @retail 0x278a70
 void c_havok_overlap_listener::slot2(s_havok_overlap_removal_event *event)
 {
-	if (event->body->type == 1)
+	if (event->body->type == _havok_collidable_kind_rigid_body)
 	{
 		hkEntity *entity = event->body->entity;
 		if (entity)
 		{
-			long index = havok_entity_property_get(entity, 0x2001);
-			if (index != NONE)
+			long component_index = havok_entity_property_get(entity, HAVOK_PROPERTY_COMPONENT_INDEX);
+			if (component_index != NONE)
 			{
-				s_havok_component *component = havok_component_get(index);
-				component->outside_world_flags &= ~1;
+				s_havok_component *component = havok_component_get(component_index);
+				component->outside_world_flags &= ~k_havok_outside_world_flag;
 			}
 		}
 	}
@@ -406,33 +430,33 @@ struct s_havok_island_collision_view
 // The rigid body of one side of an island's pair, null when that side is no rigid body.
 __forceinline hkRigidBody *havok_pair_get_rigid_body(byte *contact)
 {
-	s_havok_overlap_body *body = (s_havok_overlap_body *)(contact - 0x10);
-	return body->type == 1 ? (hkRigidBody *)body->entity : NULL;
+	s_havok_overlap_body *body = (s_havok_overlap_body *)(contact - k_havok_overlap_body_pair_offset);
+	return body->type == _havok_collidable_kind_rigid_body ? (hkRigidBody *)body->entity : NULL;
 }
 
 // When an island sleeps, pairs involving a fixed body lose their agents. Bodies with individual
-// deactivators (type 2) switch to the shared one (type 1). On waking, on_island_activated tries to restore the agents.
+// deactivators switch to the shared one. On waking, on_island_activated tries to restore the agents.
 // @retail 0x278da0
-void c_havok_island_listener::on_island_deactivated(s_havok_island_collision_view *group)
+void c_havok_island_listener::on_island_deactivated(s_havok_island_collision_view *island)
 {
-	for (long i = 0; i < group->count; i++)
+	for (long i = 0; i < island->count; i++)
 	{
-		if (havok_pair_get_rigid_body(group->entries[i].first)->m_fixed || havok_pair_get_rigid_body(group->entries[i].second)->m_fixed)
+		if (havok_pair_get_rigid_body(island->entries[i].first)->m_fixed || havok_pair_get_rigid_body(island->entries[i].second)->m_fixed)
 		{
-			c_havok_pair_agent *resource = group->entries[i].resource;
+			c_havok_pair_agent *resource = island->entries[i].resource;
 			if (resource)
 			{
 				c_havok_pair_agent *owner = resource->owner;
 				resource->release();
 				owner->finish();
 			}
-			group->entries[i].resource = NULL;
+			island->entries[i].resource = NULL;
 		}
 	}
-	for (long i = 0; i < group->item_count; i++)
+	for (long i = 0; i < island->item_count; i++)
 	{
-		if (group->items[i]->kind->type() == 2)
-			group->items[i]->update(1);
+		if (island->items[i]->kind->type() == _havok_deactivator_kind_individual)
+			island->items[i]->update(_havok_deactivator_kind_shared);
 	}
 }
 
@@ -467,9 +491,9 @@ typedef c_havok_pair_agent *(__cdecl *function_278b60_create)(s_havok_overlap_bo
 struct s_havok_collision_dispatch_table
 {
 	byte unknown00[0xc];
-	c_havok_contact_manager_factory *factories[64];
+	c_havok_contact_manager_factory *factories[k_havok_response_type_count * k_havok_response_type_count];
 	byte unknown10c[0x80];
-	function_278b60_create callbacks[1024];
+	function_278b60_create callbacks[k_havok_shape_type_count * k_havok_shape_type_count];
 };
 
 struct s_havok_agent_dispatcher
@@ -525,18 +549,18 @@ struct s_havok_triangle_vertices
 	__m128 points[3];
 };
 
-// Accepts a contact within about 55 degrees of either face normal of the first surface (type 0x18)
-// in the pair, or any contact without a surface. An absolute dot product below 0.577 fails the test.
+// Accepts a contact within about 55 degrees of either face normal of the first surface
+// in the pair, or any contact without a surface. An absolute dot product below the threshold fails.
 // Normalization uses one refinement of the processor's reciprocal square root estimate.
 // @retail 0x2792c0
 bool havok_contact_is_face_on(s_havok_contact_alignment_test *context)
 {
-	bool first = context->first->shape->type() == 0x18;
-	bool second = context->second->shape->type() == 0x18;
+	bool first_is_surface = context->first->shape->type() == _havok_shape_kind_surface;
+	bool second_is_surface = context->second->shape->type() == _havok_shape_kind_surface;
 	bool result = true;
-	if (first || second)
+	if (first_is_surface || second_is_surface)
 	{
-		s_havok_contact_shape *contact = first ? context->first : context->second;
+		s_havok_contact_shape *contact = first_is_surface ? context->first : context->second;
 		s_havok_triangle_vertices *vertices = (s_havok_triangle_vertices *)contact->shape;
 		__m128 edge0 = _mm_sub_ps(vertices->points[1], vertices->points[0]);
 		__m128 edge1 = _mm_sub_ps(vertices->points[2], vertices->points[0]);
@@ -546,16 +570,16 @@ bool havok_contact_is_face_on(s_havok_contact_alignment_test *context)
 		normal.value = _mm_sub_ps(left, right);
 		normal.transform(contact->transform + 0x20, &normal.value);
 		__m128 squares = _mm_mul_ps(normal.value, normal.value);
-		__m128 sum = _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares));
-		__m128 inverse = _mm_rsqrt_ss(sum);
-		__m128 correction = _mm_sub_ss(_mm_set_ss(3.0f), _mm_mul_ss(_mm_mul_ss(sum, inverse), inverse));
-		__m128 scale = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), inverse), correction);
-		normal.value = _mm_mul_ps(_mm_shuffle_ps(scale, scale, 0), normal.value);
+		__m128 length_squared = _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares));
+		__m128 inverse_length_estimate = _mm_rsqrt_ss(length_squared);
+		__m128 correction = _mm_sub_ss(_mm_set_ss(3.0f), _mm_mul_ss(_mm_mul_ss(length_squared, inverse_length_estimate), inverse_length_estimate));
+		__m128 inverse_length = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), inverse_length_estimate), correction);
+		normal.value = _mm_mul_ps(_mm_shuffle_ps(inverse_length, inverse_length, 0), normal.value);
 		__m128 product = _mm_mul_ps(normal.value, context->plane[1]);
 		__m128 dot = _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa), _mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product));
-		real value;
-		_mm_store_ss(&value, dot);
-		if (0.577 > fabs(value))
+		real normal_dot;
+		_mm_store_ss(&normal_dot, dot);
+		if (k_havok_face_on_min_normal_dot > fabs(normal_dot))
 			result = false;
 		else
 			result = true;
@@ -564,50 +588,50 @@ bool havok_contact_is_face_on(s_havok_contact_alignment_test *context)
 }
 
 // On waking, the island rebuilds missing agents for allowed pairs and replaces shared deactivators
-// (type 1) with individual ones (type 2). The pair filter can enable a first-contact time search
-// only if at least one body is neither fixed nor keyframed (motion kind 6).
+// with individual ones. The pair filter can enable a first-contact time search only if at least
+// one body is neither fixed nor keyframed.
 // @retail 0x278b60
-void c_havok_island_listener::on_island_activated(s_havok_island_collision_view *group)
+void c_havok_island_listener::on_island_activated(s_havok_island_collision_view *island)
 {
-	for (long i = 0; i < group->count; i++)
+	for (long i = 0; i < island->count; i++)
 	{
-		s_havok_collision_pair_entry *entry = &group->entries[i];
+		s_havok_collision_pair_entry *entry = &island->entries[i];
 		if (!entry->resource)
 		{
-			s_havok_overlap_body *first = (s_havok_overlap_body *)(entry->first - 0x10);
-			s_havok_overlap_body *second = (s_havok_overlap_body *)(group->entries[i].second - 0x10);
-			hkRigidBody *first_body = first->type == 1 ? (hkRigidBody *)first->entity : NULL;
-			hkRigidBody *second_body = second->type == 1 ? (hkRigidBody *)second->entity : NULL;
-			c_havok_collision_world_view *context = group->context;
+			s_havok_overlap_body *first = (s_havok_overlap_body *)(entry->first - k_havok_overlap_body_pair_offset);
+			s_havok_overlap_body *second = (s_havok_overlap_body *)(island->entries[i].second - k_havok_overlap_body_pair_offset);
+			hkRigidBody *first_body = first->type == _havok_collidable_kind_rigid_body ? (hkRigidBody *)first->entity : NULL;
+			hkRigidBody *second_body = second->type == _havok_collidable_kind_rigid_body ? (hkRigidBody *)second->entity : NULL;
+			c_havok_collision_world_view *context = island->context;
 			if (context->filter_object && !((c_havok_body_pair_filter *)context->filter_object->body_pair_filter)->test0(first, second).m_bool)
 			{
-				group->entries[i].resource = NULL;
+				island->entries[i].resource = NULL;
 				continue;
 			}
-			s_havok_agent_dispatcher *dispatch = group->context->dispatch;
-			c_havok_pair_agent *owner = dispatch->table->factories[*((char *)first_body + 0x48) * 8 + *((char *)second_body + 0x48)]->create(first, second, dispatch);
-			dispatch = group->context->dispatch;
+			s_havok_agent_dispatcher *dispatch = island->context->dispatch;
+			c_havok_pair_agent *owner = dispatch->table->factories[*((char *)first_body + 0x48) * k_havok_response_type_count + *((char *)second_body + 0x48)]->create(first, second, dispatch);
+			dispatch = island->context->dispatch;
 			s_havok_collision_dispatch_table *table = dispatch->table;
 			long first_shape = (*(c_havok_shape_type_query **)first)->type();
 			long second_shape = (*(c_havok_shape_type_query **)second)->type();
-			function_278b60_create create = table->callbacks[first_shape * 32 + second_shape];
-			s_havok_collision_pair_entry *destination = &group->entries[i];
+			function_278b60_create create = table->callbacks[first_shape * k_havok_shape_type_count + second_shape];
+			s_havok_collision_pair_entry *destination = &island->entries[i];
 			destination->resource = create(first, second, dispatch, owner);
-			c_havok_pair_agent **resource = &group->entries[i].resource;
+			c_havok_pair_agent **resource = &island->entries[i].resource;
 			if (*resource && (*resource)->owner)
 			{
-				hkRigidBody *active_first = first->type == 1 ? (hkRigidBody *)first->entity : NULL;
-				hkRigidBody *active_second = second->type == 1 ? (hkRigidBody *)second->entity : NULL;
-				if ((active_first->m_motion->kind_code() != 6 && !active_first->m_fixed) ||
-					(active_second->m_motion->kind_code() != 6 && !active_second->m_fixed))
+				hkRigidBody *active_first = first->type == _havok_collidable_kind_rigid_body ? (hkRigidBody *)first->entity : NULL;
+				hkRigidBody *active_second = second->type == _havok_collidable_kind_rigid_body ? (hkRigidBody *)second->entity : NULL;
+				if ((active_first->m_motion->kind_code() != _havok_motion_kind_keyframed && !active_first->m_fixed) ||
+					(active_second->m_motion->kind_code() != _havok_motion_kind_keyframed && !active_second->m_fixed))
 				{
-					if (group->context->filter()->test1(first, second).m_bool)
-						group->entries[i].search_step_count = 0;
+					if (island->context->filter()->test1(first, second).m_bool)
+						island->entries[i].search_step_count = 0;
 					else
-						group->entries[i].search_step_count = NONE;
+						island->entries[i].search_step_count = NONE;
 				}
 				else
-					group->entries[i].search_step_count = NONE;
+					island->entries[i].search_step_count = NONE;
 			}
 			else
 			{
@@ -616,10 +640,10 @@ void c_havok_island_listener::on_island_activated(s_havok_island_collision_view 
 			}
 		}
 	}
-	for (long i = 0; i < group->item_count; i++)
+	for (long i = 0; i < island->item_count; i++)
 	{
-		if (group->items[i]->kind->type() == 1)
-			group->items[i]->update(2);
+		if (island->items[i]->kind->type() == _havok_deactivator_kind_shared)
+			island->items[i]->update(_havok_deactivator_kind_individual);
 	}
 }
 
@@ -638,41 +662,41 @@ struct s_havok_island_overflow_state
 
 // Remembers the island whose collisions are found next and how much overflow memory is in use before that.
 // @retail 0x278e60
-void __cdecl havok_narrow_phase_track(void *context)
+void __cdecl havok_narrow_phase_track(void *island)
 {
-	g_havok_narrow_phase_island = context;
+	g_havok_narrow_phase_island = island;
 	g_havok_narrow_phase_start_overflow_bytes = havok_overflow_bytes_used();
 }
 
 // Any change in overflow memory use during collision detection, even a decrease, marks the island
 // for cleanup by havok_recover_pending_islands.
 // @retail 0x278e80
-void __cdecl havok_narrow_phase_end_tracking(s_havok_island_overflow_state *state)
+void __cdecl havok_narrow_phase_end_tracking(s_havok_island_overflow_state *island)
 {
 	g_havok_narrow_phase_island = NULL;
 	if (havok_overflow_bytes_used() - g_havok_narrow_phase_start_overflow_bytes)
 	{
-		state->changed = true;
+		island->changed = true;
 		g_havok_island_recovery_pending = true;
 	}
 }
 
-// The same for the joining of two islands. context is the first of them.
+// The same for the joining of two islands, tracking the first island.
 // @retail 0x278eb0
-void __cdecl havok_island_merge_begin_tracking(void *context)
+void __cdecl havok_island_merge_begin_tracking(void *island)
 {
-	g_havok_merging_island = context;
+	g_havok_merging_island = island;
 	g_havok_island_merge_start_overflow_bytes = havok_overflow_bytes_used();
 }
 
 // The islands are joined. A change in the use of overflow memory marks the island as above.
 // @retail 0x278ed0
-void __cdecl havok_island_merge_end_tracking(s_havok_island_overflow_state *state)
+void __cdecl havok_island_merge_end_tracking(s_havok_island_overflow_state *island)
 {
 	g_havok_merging_island = NULL;
 	if (havok_overflow_bytes_used() - g_havok_island_merge_start_overflow_bytes)
 	{
-		state->changed = true;
+		island->changed = true;
 		g_havok_island_recovery_pending = true;
 	}
 }
@@ -715,7 +739,7 @@ bool havok_island_entity_iterator_next(s_havok_island_entity_iterator *iterator)
 	{
 		iterator->group = 0;
 		iterator->index = 0;
-		if (iterator->mode == 1)
+		if (iterator->mode == _havok_island_walk_inactive)
 			iterator->visiting_inactive_islands = true;
 	}
 	else
@@ -740,7 +764,7 @@ bool havok_island_entity_iterator_next(s_havok_island_entity_iterator *iterator)
 			iterator->index = 0;
 		}
 	}
-	if (iterator->visiting_inactive_islands && (iterator->mode == 2 || iterator->mode == 1))
+	if (iterator->visiting_inactive_islands && (iterator->mode == _havok_island_walk_all || iterator->mode == _havok_island_walk_inactive))
 	{
 		s_havok_world_islands *groups = iterator->groups;
 		while (iterator->group < iterator->groups->inactive_island_count)
@@ -769,37 +793,37 @@ public:
 	virtual long type() { return 0; }
 };
 
-// Allows a first-contact time search for two rigid bodies if either is fixed or keyframed (kind 6).
-// Otherwise both need components, and only the first object's type matters. A vehicle (type 1)
+// Allows a first-contact time search for two rigid bodies if either is fixed or keyframed.
+// Otherwise both need components, and only the first object's type matters. A vehicle
 // in that position rules out the search.
 // @retail 0x278200
 bool c_havok_component_listener::test(s_havok_overlap_body *first, s_havok_overlap_body *second)
 {
-	hkRigidBody *first_body = first->type == 1 ? (hkRigidBody *)first->entity : NULL;
-	hkRigidBody *second_body = second->type == 1 ? (hkRigidBody *)second->entity : NULL;
+	hkRigidBody *first_body = first->type == _havok_collidable_kind_rigid_body ? (hkRigidBody *)first->entity : NULL;
+	hkRigidBody *second_body = second->type == _havok_collidable_kind_rigid_body ? (hkRigidBody *)second->entity : NULL;
 	bool result = false;
 	if (first_body && second_body)
 	{
 		if (first_body->m_fixed || second_body->m_fixed ||
-			((c_havok_motion_type_query *)first_body->m_motion)->type() == 6 ||
-			((c_havok_motion_type_query *)second_body->m_motion)->type() == 6)
+			((c_havok_motion_type_query *)first_body->m_motion)->type() == _havok_motion_kind_keyframed ||
+			((c_havok_motion_type_query *)second_body->m_motion)->type() == _havok_motion_kind_keyframed)
 			result = true;
 		else
 		{
-			long first_index = havok_entity_component_index_get((hkEntity *)first_body);
-			if (first_index != NONE)
+			long first_component_index = havok_entity_component_index_get((hkEntity *)first_body);
+			if (first_component_index != NONE)
 			{
-				long second_index = havok_entity_component_index_get((hkEntity *)second_body);
-				if (second_index != NONE)
+				long second_component_index = havok_entity_component_index_get((hkEntity *)second_body);
+				if (second_component_index != NONE)
 				{
-					long first_object = havok_component_get(first_index)->object_index;
+					long first_object = havok_component_get(first_component_index)->object_index;
 					// The repeated lookup of the first component matches the original's code.
-					long second_object = havok_component_get(first_index)->object_index;
+					long second_object = havok_component_get(first_component_index)->object_index;
 					s_object_header_view *first_header = &((s_object_header_view *)g_object_headers->data)[first_object & 0xffff];
 					s_object_header_view *second_header = &((s_object_header_view *)g_object_headers->data)[second_object & 0xffff];
-					bool neither = first_header->type != _object_kind_vehicle && second_header->type != _object_kind_vehicle;
+					bool neither_is_vehicle = first_header->type != _object_kind_vehicle && second_header->type != _object_kind_vehicle;
 					if ((first_header->type == _object_kind_vehicle || second_header->type == _object_kind_vehicle) &&
-						first_header->type != second_header->type || neither)
+						first_header->type != second_header->type || neither_is_vehicle)
 						result = true;
 					else
 						result = false;
@@ -840,13 +864,14 @@ void __cdecl havok_contact_set_mass_scales(void *contact_manager, hkEntity *body
 // The rigid body that a side of a contact belongs to, null when it belongs to something else.
 PRIVATE __forceinline hkEntity *havok_contact_get_root_entity(s_havok_contact_body_link *side)
 {
-	while (side->parent) side = side->parent;
-	return side->collidable_kind == 1 ? side->entity : NULL;
+	while (side->parent)
+		side = side->parent;
+	return side->collidable_kind == _havok_collidable_kind_rigid_body ? side->entity : NULL;
 }
 
 // Passes accepted rigid body contacts to the receiving component for contact and impact tracking.
 // Extreme mass ratios trigger scaling only for response type 1 on both bodies, excluding keyframed
-// and fixed motion (6 and 7).
+// and fixed motion.
 // @retail 0x277a00
 void c_havok_component_listener::on_contact_added(void *event)
 {
@@ -860,10 +885,10 @@ void c_havok_component_listener::on_contact_added(void *event)
 			real first_scale = 1.0f;
 			real other_scale = 1.0f;
 			if (*((byte *)first_body + 0x48) == 1 && *((byte *)other_body + 0x48) == 1 &&
-				((hkRigidBody *)first_body)->m_motion->kind_code() != 6 &&
-				((hkRigidBody *)first_body)->m_motion->kind_code() != 7 &&
-				((hkRigidBody *)other_body)->m_motion->kind_code() != 6 &&
-				((hkRigidBody *)other_body)->m_motion->kind_code() != 7 &&
+				((hkRigidBody *)first_body)->m_motion->kind_code() != _havok_motion_kind_keyframed &&
+				((hkRigidBody *)first_body)->m_motion->kind_code() != _havok_motion_kind_fixed &&
+				((hkRigidBody *)other_body)->m_motion->kind_code() != _havok_motion_kind_keyframed &&
+				((hkRigidBody *)other_body)->m_motion->kind_code() != _havok_motion_kind_fixed &&
 				havok_mass_ratio_is_extreme(((s_mass_owner *)first_body)->get_body_mass(),
 					((s_mass_owner *)other_body)->get_body_mass()))
 			{
@@ -885,38 +910,38 @@ void c_havok_component_listener::on_contact_added(void *event)
 // The same start as s_havok_contact_update_event, which havok_component_refresh_pair_contacts reads.
 struct s_havok_pair_update_event
 {
-    byte field_0[4];
-    s_havok_contact_body_link *body_a;
-    s_havok_contact_body_link *body_b;
-    byte field_c[4];
-    hkEntity *receiving_entity;
+	byte field_0[4];
+	s_havok_contact_body_link *body_a;
+	s_havok_contact_body_link *body_b;
+	byte field_c[4];
+	hkEntity *receiving_entity;
 };
 
-// The contacts of a pair were updated: refreshes them in the component of the receiving body, if that
-// component keeps contacts (flag 1). Property 0x2002 of a body is its place in its component.
+// The contacts of a pair were updated: refreshes them in the component of the receiving body
+// if that component tracks contacts.
 // @retail 0x278100
 void c_havok_component_listener::on_contacts_updated(void *event)
 {
-    s_havok_pair_update_event *update = (s_havok_pair_update_event *)event;
-    hkEntity *first_body = havok_contact_get_root_entity(update->body_a);
-    hkEntity *second_body = havok_contact_get_root_entity(update->body_b);
-    if (first_body && second_body)
-    {
-        long first_component_index = havok_entity_component_index_get(first_body);
-        long second_component_index = havok_entity_component_index_get(second_body);
-        long first_body_index = havok_entity_rigid_body_index_get(first_body);
-        long second_body_index = havok_entity_rigid_body_index_get(second_body);
-        if (update->receiving_entity == first_body)
-        {
-            s_havok_component *first_component = havok_component_get(first_component_index);
-            if (first_component->flags & 1)
-                havok_component_refresh_pair_contacts((s_havok_contact_update_event *)update, first_component, first_component_index, second_component_index, first_body_index, second_body_index);
-        }
-        else
-        {
-            s_havok_component *second_component = havok_component_get(second_component_index);
-            if (second_component->flags & 1)
-                havok_component_refresh_pair_contacts((s_havok_contact_update_event *)update, second_component, second_component_index, first_component_index, second_body_index, first_body_index);
-        }
-    }
+	s_havok_pair_update_event *update = (s_havok_pair_update_event *)event;
+	hkEntity *first_body = havok_contact_get_root_entity(update->body_a);
+	hkEntity *second_body = havok_contact_get_root_entity(update->body_b);
+	if (first_body && second_body)
+	{
+		long first_component_index = havok_entity_component_index_get(first_body);
+		long second_component_index = havok_entity_component_index_get(second_body);
+		long first_body_index = havok_entity_rigid_body_index_get(first_body);
+		long second_body_index = havok_entity_rigid_body_index_get(second_body);
+		if (update->receiving_entity == first_body)
+		{
+			s_havok_component *first_component = havok_component_get(first_component_index);
+			if (first_component->flags & k_havok_component_tracks_contacts_flag)
+				havok_component_refresh_pair_contacts((s_havok_contact_update_event *)update, first_component, first_component_index, second_component_index, first_body_index, second_body_index);
+		}
+		else
+		{
+			s_havok_component *second_component = havok_component_get(second_component_index);
+			if (second_component->flags & k_havok_component_tracks_contacts_flag)
+				havok_component_refresh_pair_contacts((s_havok_contact_update_event *)update, second_component, second_component_index, first_component_index, second_body_index, first_body_index);
+		}
+	}
 }

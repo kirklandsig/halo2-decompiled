@@ -6,23 +6,23 @@
 // Each listener can change the previous answer. A duplicate found by the optional check is skipped
 // even if the final answer allows it. Without the check, listeners always receive a false flag.
 // @retail 0x30b2a0
-void c_contact_query_bounds_volume::havok_bounds_volume_add_body(s_havok_bounds_volume_body *value, bool check)
+void c_contact_query_bounds_volume::havok_bounds_volume_add_body(s_havok_bounds_volume_body *body, bool check_duplicates)
 {
 	s_havok_prior_overlap_flag found;
 	found.value = false;
-	if (check)
+	if (check_duplicates)
 	{
 		for (long i = 0; i < overlapping_bodies.size; i++)
 		{
-			if (overlapping_bodies.data[i] == value)
+			if (overlapping_bodies.data[i] == body)
 			{
 				found.value = true;
 				break;
 			}
 		}
 	}
-	if (havok_volume_is_overlap_rejected((long)value, found) == 0 && !found.value)
+	if (havok_volume_is_overlap_rejected((long)body, found) == 0 && !found.value)
 	{
-		overlapping_bodies.append(value);
+		overlapping_bodies.append(body);
 	}
 }

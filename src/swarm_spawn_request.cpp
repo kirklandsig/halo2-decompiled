@@ -3,27 +3,17 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "swarm.h"
 #include "swarm_spawn_request.h"
 #include "swarm_spawn_slot_setup.h"
-
-struct s_swarm_spawn_slot;
-extern s_swarm_spawn_slot *g_swarm_spawn_slots;
-
-// The part of a spawn slot that tells whether it is in use.
-struct s_swarm_spawn_slot_count
-{
-	byte field_0[0x4c];
-	short event_delay_ticks;
-	byte field_4e[2];
-};
 
 // Returns the first of the five slots whose delay is not above 0, or NONE.
 __forceinline short swarm_find_free_spawn_slot()
 {
 	short slot_index;
-	for (slot_index = 0; slot_index < 5; slot_index++)
+	for (slot_index = 0; slot_index < k_maximum_swarm_spawn_slots; slot_index++)
 	{
-		if (((s_swarm_spawn_slot_count *)g_swarm_spawn_slots)[slot_index].event_delay_ticks <= 0)
+		if (g_swarm_spawn_slots[slot_index].count <= 0)
 			return slot_index;
 	}
 	return NONE;

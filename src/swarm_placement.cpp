@@ -9,13 +9,20 @@
 #include "swarm_creature_spawn.h"
 #include "record_pool.h"
 
+#define k_character_swarm_flag 1
+
+enum
+{
+	k_default_swarm_creature_count = 10
+};
+
 struct s_swarm_placement
 {
 	byte field_0[0x2e];
 	short creature_count;
 };
 
-// Requires flag 0x1 in the character's general settings and a creature definition.
+// Requires the swarm flag in the character's general settings and a creature definition.
 // Tries the requested number of spawns, or 10 for a nonpositive count. Keeps the swarm if even
 // one creature joins and returns NONE otherwise.
 // @retail 0x28dab0
@@ -23,13 +30,13 @@ long __stdcall swarm_create_from_placement(long character_index, s_swarm_placeme
 {
 	long swarm_handle = NONE;
 	s_character_definition *character = character_definition_get(character_index);
-	if ((*(byte *)character_general_settings_get(character_index) & 1) && character->creature_definition_index != NONE)
+	if ((*(byte *)character_general_settings_get(character_index) & k_character_swarm_flag) && character->creature_definition_index != NONE)
 	{
 		swarm_handle = record_pool_allocate(g_swarms);
 		if (swarm_handle != NONE)
 		{
 			s_swarm *swarm = swarm_get(swarm_handle);
-			short wanted_count = 10;
+			short wanted_count = k_default_swarm_creature_count;
 			long object_definition_index = character->creature_definition_index;
 			swarm->actor_index = NONE;
 			swarm->first_creature_index = NONE;

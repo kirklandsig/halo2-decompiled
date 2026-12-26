@@ -5,58 +5,64 @@
 #include "havok_components.h"
 #include "havok_contact_impact.h"
 #include "havok_collision_listeners.h"
+#include "unit_record.h"
+
+enum
+{
+	_havok_motion_kind_fixed = 7
+};
 
 struct s_havok_contact_alignment_test;
 
 /* Writes the value of an entity's property, or 0 if it has no such property. */
 static __forceinline void havok_entity_property_out(hkEntity const *entity, dword key, long *out)
 {
-    for (long i = 0; i < entity->m_property_count; i++)
-    {
-        if (entity->m_properties[i].m_key == key)
-        {
-            *out = entity->m_properties[i].m_value.m_data;
-            return;
-        }
-    }
-    *out = 0;
+	for (long i = 0; i < entity->m_property_count; i++)
+	{
+		if (entity->m_properties[i].m_key == key)
+		{
+			*out = entity->m_properties[i].m_value.m_data;
+			return;
+		}
+	}
+	*out = 0;
 }
 
-/* Looks up the moving entity's body index (property 0x2002) and the opposing entity's component index
-   (property 0x2001). Nothing reads the body index. Written this way to match the original's code. */
+/* Looks up the moving entity's body index and the opposing entity's component index.
+   Nothing reads the body index. Written this way to match the original's code. */
 struct s_contact_entity_lookup
 {
-    long *moving_body_index;
-    long opposing_component_index;
+	long *moving_body_index;
+	long opposing_component_index;
 
-    __forceinline s_contact_entity_lookup(hkEntity const *moving, hkEntity const *opposing, long *body_out)
-        : moving_body_index(body_out)
-    {
-        havok_entity_property_out(moving, 0x2002, moving_body_index);
-        opposing_component_index = havok_entity_property_get(opposing, 0x2001);
-    }
+	__forceinline s_contact_entity_lookup(hkEntity const *moving, hkEntity const *opposing, long *body_out)
+		: moving_body_index(body_out)
+	{
+		havok_entity_property_out(moving, HAVOK_PROPERTY_RIGID_BODY_INDEX, moving_body_index);
+		opposing_component_index = havok_entity_property_get(opposing, HAVOK_PROPERTY_COMPONENT_INDEX);
+	}
 };
 
 /* The length of a vector's first three components. The vector math of this file sits in these two helpers and
    not in the function below, to match the original's code. */
 static __forceinline void havok_vector_length3(hkVector4 const &vector, real *length)
 {
-    __m128 squared = _mm_mul_ps(vector.m_quad, vector.m_quad);
-    __m128 accumulated = _mm_add_ss(_mm_shuffle_ps(squared, squared, 0x55), squared);
-    accumulated = _mm_add_ss(_mm_shuffle_ps(squared, squared, 0xaa), accumulated);
-    accumulated = _mm_sqrt_ss(accumulated);
-    _mm_store_ss(length, accumulated);
+	__m128 squared = _mm_mul_ps(vector.m_quad, vector.m_quad);
+	__m128 accumulated = _mm_add_ss(_mm_shuffle_ps(squared, squared, 0x55), squared);
+	accumulated = _mm_add_ss(_mm_shuffle_ps(squared, squared, 0xaa), accumulated);
+	accumulated = _mm_sqrt_ss(accumulated);
+	_mm_store_ss(length, accumulated);
 }
 
 /* The length of the difference of two vectors, over the first three components. */
-static __forceinline void havok_vector_distance3(hkVector4 const &a, hkVector4 const &b, real *length)
+static __forceinline void havok_vector_distance3(hkVector4 const &first, hkVector4 const &second, real *length)
 {
-    __m128 difference = _mm_sub_ps(a.m_quad, b.m_quad);
-    difference = _mm_mul_ps(difference, difference);
-    __m128 sum = _mm_add_ss(_mm_shuffle_ps(difference, difference, 0x55), difference);
-    sum = _mm_add_ss(_mm_shuffle_ps(difference, difference, 0xaa), sum);
-    sum = _mm_sqrt_ss(sum);
-    _mm_store_ss(length, sum);
+	__m128 difference = _mm_sub_ps(first.m_quad, second.m_quad);
+	difference = _mm_mul_ps(difference, difference);
+	__m128 sum = _mm_add_ss(_mm_shuffle_ps(difference, difference, 0x55), difference);
+	sum = _mm_add_ss(_mm_shuffle_ps(difference, difference, 0xaa), sum);
+	sum = _mm_sqrt_ss(sum);
+	_mm_store_ss(length, sum);
 }
 
 /* The speed must exceed limit. For a nonfixed opponent, the lower of absolute and relative
@@ -64,59 +70,73 @@ static __forceinline void havok_vector_distance3(hkVector4 const &a, hkVector4 c
    impact recorder receives that speed minus reduction. */
 // @retail 0x279410
 bool __cdecl havok_contact_try_record_impact(s_component_contact_pair const *pair, hkEntity *moving,
-    hkEntity *opposing, real limit, real reduction, real approach)
+	hkEntity *opposing, real limit, real reduction, real approach)
 {
-    long slot = havok_entity_property_get(moving, 0x2001);
-    long opposite_slot;
-    {
-        long body_index;
-        s_contact_entity_lookup lookup(moving, opposing, &body_index);
-        opposite_slot = lookup.opposing_component_index;
-    }
-    s_havok_component *part = havok_component_get(slot);
-    byte *entity = (byte *)havok_object_get(part->object_index);
-    // When the opponent has a component, the original looks up the moving component again.
-    // The biped test below therefore checks the same object twice.
-    s_havok_component *other_part = opposite_slot != NONE ? havok_component_get(slot) : NULL;
-    byte *second_entity = other_part ? (byte *)havok_object_get(other_part->object_index) : NULL;
+	long component_index = havok_entity_property_get(moving, HAVOK_PROPERTY_COMPONENT_INDEX);
+	long other_component_index;
+	{
+		long body_index;
+		s_contact_entity_lookup lookup(moving, opposing, &body_index);
+		other_component_index = lookup.opposing_component_index;
+	}
+	s_havok_component *part = havok_component_get(component_index);
+	s_object_common_datum *entity = (s_object_common_datum *)havok_object_get(part->object_index);
+	// When the opponent has a component, the original looks up the moving component again.
+	// The biped test below therefore checks the same object twice.
+	s_havok_component *other_component = other_component_index != NONE ? havok_component_get(component_index) : NULL;
+	s_object_common_datum *other_object = other_component ? (s_object_common_datum *)havok_object_get(other_component->object_index) : NULL;
 
-    real absolute_speed;
-    havok_vector_length3(((hkRigidBody *)moving)->m_motion->m_linear_velocity, &absolute_speed);
-    real speed = absolute_speed;
-    if (((hkRigidBody *)opposing)->m_motion->kind_code() != 7)
-    {
-        real relative_speed;
-        havok_vector_distance3(((hkRigidBody *)moving)->m_motion->m_linear_velocity,
-            ((hkRigidBody *)opposing)->m_motion->m_linear_velocity, &relative_speed);
-        if (absolute_speed > relative_speed)
-            speed = relative_speed;
-    }
+	real absolute_speed;
+	havok_vector_length3(((hkRigidBody *)moving)->m_motion->m_linear_velocity, &absolute_speed);
+	real speed = absolute_speed;
+	if (((hkRigidBody *)opposing)->m_motion->kind_code() != _havok_motion_kind_fixed)
+	{
+		real relative_speed;
+		havok_vector_distance3(((hkRigidBody *)moving)->m_motion->m_linear_velocity,
+			((hkRigidBody *)opposing)->m_motion->m_linear_velocity, &relative_speed);
+		if (absolute_speed > relative_speed)
+		{
+			speed = relative_speed;
+		}
+	}
 
-    byte *current = NULL;
-    // A biped (type 0 at +0xaa) with the byte at +0x3dd set skips impacts against any component.
-    if (entity[0xaa] == _object_kind_biped)
-    {
-        current = (byte *)havok_object_get(part->object_index);
-        if (current[0x3dd] && second_entity && second_entity[0xaa] == _object_kind_biped)
-            return false;
-    }
-    bool result;
-    // For a biped with ragdoll_mode (+0x34b) zero, a face-on contact also requires
-    // the approach speed to exceed the limit.
-    if (current && !current[0x34b])
-    {
-        real projected = approach;
-        if (projected > speed)
-            projected = speed;
-        result = projected > limit;
-        if (!result && speed > limit && !havok_contact_is_face_on((s_havok_contact_alignment_test *)pair))
-            result = true;
-    }
-    else if (speed > limit)
-        result = true;
-    else
-        return false;
-    if (result)
-        havok_component_record_impact_speed(pair, part, speed - reduction);
-    return result;
+	s_biped_record *current = NULL;
+	// A biped skips impacts against any component during a melee lunge and for 0.3 seconds after.
+	if (entity->object_type == _object_kind_biped)
+	{
+		current = (s_biped_record *)havok_object_get(part->object_index);
+		if (current->unknown3dd[0] && other_object && other_object->object_type == _object_kind_biped)
+		{
+			return false;
+		}
+	}
+	bool result;
+	// For a biped that is not a ragdoll, a face-on contact also requires
+	// the approach speed to exceed the limit.
+	if (current && !current->ragdoll_mode)
+	{
+		real clamped_approach = approach;
+		if (clamped_approach > speed)
+		{
+			clamped_approach = speed;
+		}
+		result = clamped_approach > limit;
+		if (!result && speed > limit && !havok_contact_is_face_on((s_havok_contact_alignment_test *)pair))
+		{
+			result = true;
+		}
+	}
+	else if (speed > limit)
+	{
+		result = true;
+	}
+	else
+	{
+		return false;
+	}
+	if (result)
+	{
+		havok_component_record_impact_speed(pair, part, speed - reduction);
+	}
+	return result;
 }

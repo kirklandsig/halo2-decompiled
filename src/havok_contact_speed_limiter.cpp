@@ -13,6 +13,16 @@
 #include "havok_contact_listener_free.h"
 #include "havok_contact_impact.h"
 
+enum e_havok_shape_kind
+{
+	_havok_shape_kind_swept = 0x17
+};
+
+enum
+{
+	k_destroy_free_memory_flag = 1
+};
+
 class c_havok_world_contact_listener;
 class hkWorld;
 
@@ -71,7 +81,7 @@ public:
 	void havok_contact_slow_swept_bodies(void *contact);
 };
 
-// The world releases its reference after both listeners detach. A cached object keeps one reference.
+// Called when the world is destroyed. Detaches both listeners and releases the world's reference, keeping one reference if cached.
 // @retail 0x2da9f0
 void c_havok_contact_speed_limiter::slot4(void *world_)
 {
@@ -88,11 +98,12 @@ void c_havok_contact_speed_limiter::slot4(void *world_)
 		}
 		else
 		{
-			((c_havok_listener_deletion_view *)object)->destroy(1);
+			((c_havok_listener_deletion_view *)object)->destroy(k_destroy_free_memory_flag);
 		}
 	}
 }
 
+// Subscribes to world destruction and contact events.
 // @retail 0x2dacf0
 c_havok_contact_speed_limiter::c_havok_contact_speed_limiter(void *world_)
 {
@@ -188,8 +199,8 @@ static __forceinline float havok_velocity_length_squared(hkVector4 const &vector
 	return result;
 }
 
-// For each swept shape (type 0x17) in an allowed pair, havok_contact_try_record_impact
-// decides whether to set the speed to the shape's limit minus its margin.
+// For each swept shape in an allowed pair, havok_contact_try_record_impact decides
+// whether to set the body's speed to the shape's limit minus its margin.
 // Changing either body's speed also removes restitution from the contact.
 // @retail 0x2daae0
 void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contact_)
@@ -213,7 +224,7 @@ void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contac
 	{
 		return;
 	}
-	if (contact->first->shape->slot_5() == 0x17)
+	if (contact->first->shape->slot_5() == _havok_shape_kind_swept)
 	{
 		hkEntity *entity = first->entity;
 		c_havok_sweep_distance_shape *shape = contact->first->shape;
@@ -222,16 +233,16 @@ void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contac
 		if (havok_contact_try_record_impact((s_component_contact_pair const *)contact, entity, other,
 			shape->speed_limit, shape->speed_limit - shape->speed_margin, contact->closing_speed))
 		{
-			float const inverse = 1.0f / (float)sqrt(speed_squared);
-			float const scale = inverse * (shape->speed_limit - shape->speed_margin);
-			__m128 const single = _mm_set_ss(scale);
+			float const inverse_speed = 1.0f / (float)sqrt(speed_squared);
+			float const scale = inverse_speed * (shape->speed_limit - shape->speed_margin);
+			__m128 const scale_scalar = _mm_set_ss(scale);
 			hkVector4 velocity;
-			velocity.m_quad = _mm_mul_ps(_mm_shuffle_ps(single, single, 0), ((hkRigidBody *)entity)->m_motion->m_linear_velocity.m_quad);
+			velocity.m_quad = _mm_mul_ps(_mm_shuffle_ps(scale_scalar, scale_scalar, 0), ((hkRigidBody *)entity)->m_motion->m_linear_velocity.m_quad);
 			((s_havok_body_motion_control *)entity)->havok_body_set_linear_velocity(velocity);
 			contact->state->restitution = 0;
 		}
 	}
-	if (contact->second->shape->slot_5() == 0x17)
+	if (contact->second->shape->slot_5() == _havok_shape_kind_swept)
 	{
 		hkEntity *entity = second->entity;
 		c_havok_sweep_distance_shape *shape = contact->second->shape;
@@ -240,11 +251,11 @@ void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contac
 		if (havok_contact_try_record_impact((s_component_contact_pair const *)contact, entity, other,
 			shape->speed_limit, shape->speed_limit - shape->speed_margin, contact->closing_speed))
 		{
-			float const inverse = 1.0f / (float)sqrt(speed_squared);
-			float const scale = inverse * (shape->speed_limit - shape->speed_margin);
-			__m128 const single = _mm_set_ss(scale);
+			float const inverse_speed = 1.0f / (float)sqrt(speed_squared);
+			float const scale = inverse_speed * (shape->speed_limit - shape->speed_margin);
+			__m128 const scale_scalar = _mm_set_ss(scale);
 			hkVector4 velocity;
-			velocity.m_quad = _mm_mul_ps(_mm_shuffle_ps(single, single, 0), ((hkRigidBody *)entity)->m_motion->m_linear_velocity.m_quad);
+			velocity.m_quad = _mm_mul_ps(_mm_shuffle_ps(scale_scalar, scale_scalar, 0), ((hkRigidBody *)entity)->m_motion->m_linear_velocity.m_quad);
 			((s_havok_body_motion_control *)entity)->havok_body_set_linear_velocity(velocity);
 			contact->state->restitution = 0;
 		}

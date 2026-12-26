@@ -8,6 +8,7 @@
 #include <string.h>
 #include "layout_checks.h"
 
+// Writes the normal and friction solver rows for the contact constraint.
 // @retail 0x31bdf0
 void c_havok_default_contact_constraint::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {

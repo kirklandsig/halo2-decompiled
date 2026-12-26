@@ -21,14 +21,14 @@ public:
 	float contact_tolerance;
 	float tolerance;
 
-	c_havok_box_box_query(long a, long b, long c, long d, long e, long f, __m128 const &first_extents_in, long g, __m128 const &second_extents_in, float contact_tolerance_in);
+	c_havok_box_box_query(long first_body_in, long second_body_in, long collision_input_in, long contact_manager_in, long contact_output_in, long first_transform_in, __m128 const &first_extents_in, long second_transform_in, __m128 const &second_extents_in, float contact_tolerance_in);
 };
 
 // Takes the two bodies, the collision input, the contact manager, the contact output and each box's transform
 // with its half extents. An overlap test or a closest-point query passes 0 for the input, manager and output.
 // @retail 0x2ef260
-c_havok_box_box_query::c_havok_box_box_query(long a, long b, long c, long d, long e, long f, __m128 const &first_extents_in, long g, __m128 const &second_extents_in, float contact_tolerance_in)
-	: first_body(a), second_body(b), collision_input(c), contact_manager(d), contact_output(e), first_transform(f), second_transform(g)
+c_havok_box_box_query::c_havok_box_box_query(long first_body_in, long second_body_in, long collision_input_in, long contact_manager_in, long contact_output_in, long first_transform_in, __m128 const &first_extents_in, long second_transform_in, __m128 const &second_extents_in, float contact_tolerance_in)
+	: first_body(first_body_in), second_body(second_body_in), collision_input(collision_input_in), contact_manager(contact_manager_in), contact_output(contact_output_in), first_transform(first_transform_in), second_transform(second_transform_in)
 {
 	_mm_store_ps((float *)&first_extents, first_extents_in);
 	_mm_store_ps((float *)&second_extents, second_extents_in);

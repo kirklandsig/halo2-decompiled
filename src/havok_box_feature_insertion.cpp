@@ -2,6 +2,11 @@
 // Havok (third-party physics library): adds the key of a contact to the manifold of a pair of boxes, which
 // holds at most eight.
 
+enum
+{
+	k_havok_box_manifold_capacity = 8
+};
+
 struct s_havok_box_feature_result
 {
 	bool value;
@@ -30,7 +35,7 @@ class c_havok_box_feature_set
 {
 public:
 	char unknown0[0x20];
-	s_havok_box_feature_entry entries[8];
+	s_havok_box_feature_entry entries[k_havok_box_manifold_capacity];
 	long face_contact_count;
 	int count;
 
@@ -44,11 +49,11 @@ public:
 int c_havok_box_feature_set::havok_box_insert_feature_pair(long first_body, long second_body, const s_havok_box_feature_entry *entry)
 {
 	int index = count;
-	if (index > 8)
+	if (index > k_havok_box_manifold_capacity)
 	{
 		return -1;
 	}
-	if (!contains((const s_havok_box_feature_pair *)entry).value && index < 8)
+	if (!contains((const s_havok_box_feature_pair *)entry).value && index < k_havok_box_manifold_capacity)
 	{
 		entries[index] = *entry;
 		count++;

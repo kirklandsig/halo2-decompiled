@@ -28,7 +28,7 @@ public:
 // Sets the user value and both end points. The radius goes only into the fourth term of each end point, not
 // into the shape's own radius.
 // @retail 0x2df300
-void __cdecl havok_capsule_type_set_description(c_havok_capsule_target_view *object, s_havok_capsule_input const *description)
+void __cdecl havok_capsule_type_set_description(c_havok_capsule_target_view *capsule, s_havok_capsule_input const *description)
 {
-	object->havok_capsule_set_description(description);
+	capsule->havok_capsule_set_description(description);
 }

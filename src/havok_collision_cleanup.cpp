@@ -1,18 +1,25 @@
 // @flags /O2 /Ob1 /Gr /GL-
-// The game releases its collision filters and broad phase when the level closes.
+// Releases collision shapes, the broad phase sweep and collision filters.
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_object_base.h"
 #include "havok_collision_cleanup.h"
+#include "child_transform.h"
 
-// Frees a shape that places another shape by a transform. Its size is always 0x50.
+enum
+{
+	_havok_memory_tag_broad_phase = 0x1c,
+	_havok_memory_tag_shape = 0x22
+};
+
+// Frees a shape that places another shape by a transform.
 // @retail 0x1c2480
 void __cdecl havok_child_transform_free(void *block)
 {
-	g_havok_memory_allocator->release_block((long)block, 0x50, 0x22);
+	g_havok_memory_allocator->release_block((long)block, sizeof(c_child_transform), _havok_memory_tag_shape);
 }
 
-// Each allocation stores its size in bytes at the start of the object.
+// Each allocation stores its size in bytes after its virtual table pointer.
 struct s_havok_allocation_header
 {
 	long field_0;
@@ -23,14 +30,14 @@ struct s_havok_allocation_header
 // @retail 0x1c24d0
 void __cdecl havok_axis_sweep_free(void *block)
 {
-	g_havok_memory_allocator->release_block((long)block, ((s_havok_allocation_header *)block)->allocation_size, 0x1c);
+	g_havok_memory_allocator->release_block((long)block, ((s_havok_allocation_header *)block)->allocation_size, _havok_memory_tag_broad_phase);
 }
 
 // Frees a collision shape with the size it keeps.
 // @retail 0x1c2560
 void __cdecl havok_shape_block_free(void *block)
 {
-	g_havok_memory_allocator->release_block((long)block, ((s_havok_allocation_header *)block)->allocation_size, 0x22);
+	g_havok_memory_allocator->release_block((long)block, ((s_havok_allocation_header *)block)->allocation_size, _havok_memory_tag_shape);
 }
 
 // The two interfaces of a collision filter that have destructors: the one for the children of a shape
@@ -74,8 +81,5 @@ void havok_mask_filter_destroy(c_havok_collision_filter_base *filter)
 {
 	havok_filter_destroy_bases(filter);
 }
-
-
-#include "child_transform.h"
 
 // @retail 0x1c24a0 deleting c_child_transform

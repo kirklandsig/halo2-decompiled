@@ -27865,7 +27865,7 @@ field	s_havok_constraint_world_islands.fixed_group	fixed_island
 field	c_havok_entity_inserter.fixed_group	fixed_island
 field	c_havok_entity_remover.constraint_owner	fixed_island
 field	c_havok_world.fixed_group	fixed_island_bodies
-field	c_havok_rigid_body.kind_7	is_fixed
+field	c_havok_rigid_body.kind_7	never_moves
 field	s_havok_sorted_pair_record.collides	collision_rejected_mask
 identifier	havok_volume_compact_overlaps	havok_volume_compact_overlap_listeners
 file	src/havok_world_removal_listener_detachment.cpp	src/havok_world_destruction_listener_removal.cpp
@@ -28363,7 +28363,7 @@ identifier	get_mass	get_body_mass
 identifier	get_world_inertia	inertia_in_world_space
 identifier	HAVOK_OBJECT_NEW	HAVOK_OPERATOR_NEW
 identifier	HAVOK_OBJECT_NEW_ALLOCATE	HAVOK_OPERATOR_NEW_ALLOCATE
-identifier	is_fixed	is_immovable
+identifier	never_moves	is_immovable
 identifier	line_of_sight	sight_result
 identifier	model_definition	model_tag_data
 identifier	model_find_region_by_index	model_get_region_at

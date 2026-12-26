@@ -8,6 +8,14 @@
 #include <xmmintrin.h>
 #include "havok_capsule_capsule_queries.h"
 
+enum
+{
+	k_capsule_endpoint_count = 2
+};
+
+// Minimum squared cross-product length (2^-23) needed to use the cross product as the contact normal.
+#define k_minimum_cross_length_squared 1.192092896e-07f
+
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
 struct c_query_transform
@@ -17,12 +25,12 @@ struct c_query_transform
 };
 
 // Transforms a point from body space to world space as c_transformed_point::transform does.
-inline __m128 havok_capsule_capsule_place_point(c_query_transform const *m, __m128 const *point)
+inline __m128 havok_capsule_capsule_place_point(c_query_transform const *transform, __m128 const *point)
 {
-	__m128 p = *point;
-	__m128 z = _mm_add_ps(_mm_mul_ps(m->axes[2], _mm_shuffle_ps(p, p, 0xaa)), m->position);
-	__m128 y = _mm_mul_ps(m->axes[1], _mm_shuffle_ps(p, p, 0x55));
-	__m128 x = _mm_mul_ps(m->axes[0], _mm_shuffle_ps(p, p, 0x00));
+	__m128 local_point = *point;
+	__m128 z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(local_point, local_point, 0xaa)), transform->position);
+	__m128 y = _mm_mul_ps(transform->axes[1], _mm_shuffle_ps(local_point, local_point, 0x55));
+	__m128 x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(local_point, local_point, 0x00));
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
@@ -39,7 +47,7 @@ struct s_havok_capsule_capsule_shape
 	long field_4;
 	long field_8;
 	float radius;
-	__m128 ends[2];
+	__m128 ends[k_capsule_endpoint_count];
 };
 
 // The key identifies the part of the parent body involved in the query.
@@ -55,7 +63,7 @@ class c_havok_capsule_capsule_overlap_collector
 {
 public:
 	virtual void slot_0() {}
-	virtual void add_pair(void const *a, void const *b) {}
+	virtual void add_pair(void const *first_body, void const *second_body) {}
 };
 
 // The offset runs from the closest point on the second segment to the closest point on the first.
@@ -106,9 +114,9 @@ inline __m128 havok_capsule_capsule_cross(__m128 a, __m128 b)
 }
 
 // The first component receives the sum of x, y and z.
-inline __m128 havok_capsule_capsule_sum_xyz(__m128 const &v)
+inline __m128 havok_capsule_capsule_sum_xyz(__m128 const &vector)
 {
-	return _mm_add_ss(_mm_shuffle_ps(v, v, 0xaa), _mm_add_ss(_mm_shuffle_ps(v, v, 0x55), v));
+	return _mm_add_ss(_mm_shuffle_ps(vector, vector, 0xaa), _mm_add_ss(_mm_shuffle_ps(vector, vector, 0x55), vector));
 }
 
 // The dot product ignores the fourth component.
@@ -128,11 +136,11 @@ inline __m128 havok_capsule_capsule_splat(float value)
 // Reports a contact within tolerance on the second capsule, normally pointing toward the first.
 // For an endpoint contact the normal follows the offset. For two interior points it follows the
 // cross product. If the chosen direction is unusable, the fallback is perpendicular to the first axis.
-__forceinline void havok_capsule_capsule_report_contact(void const *a, void const *b, void const *input, void *collector)
+__forceinline void havok_capsule_capsule_report_contact(void const *first_body, void const *second_body, void const *input, void *collector)
 {
 	havok_timer_try_append("TtCapsCaps");
-	s_havok_capsule_capsule_body const *side_a = (s_havok_capsule_capsule_body const *)a;
-	s_havok_capsule_capsule_body const *side_b = (s_havok_capsule_capsule_body const *)b;
+	s_havok_capsule_capsule_body const *side_a = (s_havok_capsule_capsule_body const *)first_body;
+	s_havok_capsule_capsule_body const *side_b = (s_havok_capsule_capsule_body const *)second_body;
 	s_havok_capsule_capsule_shape const *capsule_a = side_a->shape;
 	s_havok_capsule_capsule_shape const *capsule_b = side_b->shape;
 	c_havok_capsule_capsule_collector *contacts = (c_havok_capsule_capsule_collector *)collector;
@@ -146,21 +154,23 @@ __forceinline void havok_capsule_capsule_report_contact(void const *a, void cons
 	{
 		__m128 direction_b;
 		s_havok_segment_closest_points closest;
-		__m128 ends_a[2];
-		__m128 ends_b[2];
+		__m128 ends_a[k_capsule_endpoint_count];
+		__m128 ends_b[k_capsule_endpoint_count];
 	};
 	query_head head;
 	query_tail tail;
-	__m128 (&ends_a)[2] = tail.ends_a;
-	__m128 (&ends_b)[2] = tail.ends_b;
+	__m128 (&ends_a)[k_capsule_endpoint_count] = tail.ends_a;
+	__m128 (&ends_b)[k_capsule_endpoint_count] = tail.ends_b;
 	s_havok_segment_closest_points &closest = tail.closest;
-	head.contact.a = a;
-	head.contact.b = b;
+	head.contact.a = first_body;
+	head.contact.b = second_body;
+
+	// Transform both capsules' endpoints into world space and find the closest segment points.
 	{
 		c_query_transform const *frame = &side_a->placement->transform;
 		__m128 const *end = capsule_a->ends;
 		__m128 *placed = ends_a;
-		for (int count = 2; count != 0; count--)
+		for (int count = k_capsule_endpoint_count; count != 0; count--)
 		{
 			*placed = havok_capsule_capsule_place_point(frame, end);
 			placed++;
@@ -171,7 +181,7 @@ __forceinline void havok_capsule_capsule_report_contact(void const *a, void cons
 		__m128 const *end = capsule_b->ends;
 		c_query_transform const *frame = &side_b->placement->transform;
 		__m128 *placed = ends_b;
-		for (int count = 2; count != 0; count--)
+		for (int count = k_capsule_endpoint_count; count != 0; count--)
 		{
 			*placed = havok_capsule_capsule_place_point(frame, end);
 			placed++;
@@ -181,11 +191,14 @@ __forceinline void havok_capsule_capsule_report_contact(void const *a, void cons
 	head.direction_a = _mm_sub_ps(ends_a[1], ends_a[0]);
 	tail.direction_b = _mm_sub_ps(ends_b[1], ends_b[0]);
 	int const clamped = havok_segments_find_closest_points(&ends_a[0], &head.direction_a, &ends_b[0], &tail.direction_b, &closest);
+
+	// Skip the pair if the segment distance exceeds the combined radii plus tolerance.
 	float const radius = capsule_a->radius + capsule_b->radius;
 	float const reach = radius + ((s_havok_capsule_capsule_input const *)input)->tolerance;
 	// A distance that is not a number passes this test, as in the original.
 	if (!(closest.distance_squared > reach * reach))
 	{
+		// Choose the contact normal from the endpoint offset, the axis cross product, or a vector perpendicular to the first axis.
 		float const distance = (float)sqrt(closest.distance_squared);
 		if (clamped != 0)
 		{
@@ -199,7 +212,7 @@ __forceinline void havok_capsule_capsule_report_contact(void const *a, void cons
 		{
 			__m128 across = havok_capsule_capsule_cross(head.direction_a, tail.direction_b);
 			float length_squared = havok_capsule_capsule_dot(across, across);
-			if (length_squared > 1.192092896e-07f)
+			if (length_squared > k_minimum_cross_length_squared)
 			{
 				float along = havok_capsule_capsule_dot(across, closest.offset);
 				if (along < 0.0f)
@@ -235,6 +248,7 @@ __forceinline void havok_capsule_capsule_report_contact(void const *a, void cons
 			head.contact.normal.m128_f32[third] = -head.direction_a.m128_f32[second];
 		}
 normalize:
+		// Normalize the contact normal, place the contact on the second capsule, and report it.
 		{
 			__m128 const normal = head.contact.normal;
 			__m128 const sum = havok_capsule_capsule_sum_xyz(_mm_mul_ps(normal, normal));
@@ -253,37 +267,37 @@ normalize:
 class c_havok_capsule_capsule_closest_view
 {
 public:
-	void havok_capsule_capsule_agent_closest(void const *a, void const *b, void const *input, void *collector);
+	void havok_capsule_capsule_agent_closest(void const *first_body, void const *second_body, void const *input, void *collector);
 };
 
 // The closest points query of the agent for two capsules. The agent's own state is not used.
 // @retail 0x2f3920
-void c_havok_capsule_capsule_closest_view::havok_capsule_capsule_agent_closest(void const *a, void const *b, void const *input, void *collector)
+void c_havok_capsule_capsule_closest_view::havok_capsule_capsule_agent_closest(void const *first_body, void const *second_body, void const *input, void *collector)
 {
-	havok_capsule_capsule_report_contact(a, b, input, collector);
+	havok_capsule_capsule_report_contact(first_body, second_body, input, collector);
 }
 
 // The same query without an agent.
 // @retail 0x2f3d00
-void __cdecl havok_capsule_capsule_closest_points(void const *a, void const *b, void const *input, void *collector)
+void __cdecl havok_capsule_capsule_closest_points(void const *first_body, void const *second_body, void const *input, void *collector)
 {
-	havok_capsule_capsule_report_contact(a, b, input, collector);
+	havok_capsule_capsule_report_contact(first_body, second_body, input, collector);
 }
 
 // The second capsule's world positions come first to match the original's code.
 struct s_havok_capsule_capsule_world_ends
 {
-	__m128 side_b[2];
-	__m128 side_a[2];
+	__m128 side_b[k_capsule_endpoint_count];
+	__m128 side_a[k_capsule_endpoint_count];
 };
 
 // Reports the pair to the collector when the segments are closer than the sum of the radii.
 // @retail 0x2f40e0
-void __cdecl havok_capsule_capsule_penetrations(void const *a, void const *b, void const *input, void *collector)
+void __cdecl havok_capsule_capsule_penetrations(void const *first_body, void const *second_body, void const *input, void *collector)
 {
 	havok_timer_try_append("TtCapsCaps");
-	s_havok_capsule_capsule_body const *side_a = (s_havok_capsule_capsule_body const *)a;
-	s_havok_capsule_capsule_body const *side_b = (s_havok_capsule_capsule_body const *)b;
+	s_havok_capsule_capsule_body const *side_a = (s_havok_capsule_capsule_body const *)first_body;
+	s_havok_capsule_capsule_body const *side_b = (s_havok_capsule_capsule_body const *)second_body;
 	s_havok_capsule_capsule_shape const *capsule_a = side_a->shape;
 	s_havok_capsule_capsule_shape const *capsule_b = side_b->shape;
 	s_havok_capsule_capsule_world_ends ends;
@@ -291,7 +305,7 @@ void __cdecl havok_capsule_capsule_penetrations(void const *a, void const *b, vo
 		c_query_transform const *frame = &side_a->placement->transform;
 		__m128 const *end = capsule_a->ends;
 		__m128 *placed = ends.side_a;
-		for (int count = 2; count != 0; count--)
+		for (int count = k_capsule_endpoint_count; count != 0; count--)
 		{
 			*placed = havok_capsule_capsule_place_point(frame, end);
 			placed++;
@@ -302,7 +316,7 @@ void __cdecl havok_capsule_capsule_penetrations(void const *a, void const *b, vo
 		c_query_transform const *frame = &side_b->placement->transform;
 		__m128 const *end = capsule_b->ends;
 		__m128 *placed = ends.side_b;
-		for (int count = 2; count != 0; count--)
+		for (int count = k_capsule_endpoint_count; count != 0; count--)
 		{
 			*placed = havok_capsule_capsule_place_point(frame, end);
 			placed++;
@@ -316,7 +330,7 @@ void __cdecl havok_capsule_capsule_penetrations(void const *a, void const *b, vo
 	float radius = capsule_b->radius + capsule_a->radius;
 	if (closest.distance_squared < radius * radius)
 	{
-		((c_havok_capsule_capsule_overlap_collector *)collector)->add_pair(a, b);
+		((c_havok_capsule_capsule_overlap_collector *)collector)->add_pair(first_body, second_body);
 	}
 	havok_timer_try_append("Et");
 }

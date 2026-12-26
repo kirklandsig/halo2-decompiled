@@ -32,13 +32,58 @@
 #include "color_conversion.h"
 #include "color_packing.h"
 
+enum
+{
+	k_liquid_noise_level_count = 9,
+	k_liquid_maximum_arc_points = 257,
+	k_liquid_maximum_arc_copies = 8,
+	k_material_effect_tag_pair_count = 3
+};
+
+enum e_liquid_noise_offset
+{
+	_liquid_noise_rotation_offset = 0,
+	_liquid_noise_opacity_offset = 1,
+	k_liquid_noise_offset_count
+};
+
+enum e_liquid_arc_endpoint
+{
+	_liquid_arc_start = 0,
+	_liquid_arc_end = 1,
+	k_liquid_arc_endpoint_count
+};
+
+enum e_liquid_kind
+{
+	_liquid_kind_endpoint = 1
+};
+
+enum e_material_effect_event
+{
+	_material_effect_event_detonation = 15
+};
+
+#define k_liquid_noise_base_level_count 2
+#define k_liquid_shared_noise_step_seconds (1.0f / 30.0f)
+#define k_liquid_arc_use_marker_up_flag 1
+#define k_liquid_arc_collide_flag 4
+#define k_liquid_arc_no_perspective_flag 8
+#define k_real_epsilon 0.0001f
+#define k_two_pi 6.2831855f
+#define k_liquid_copy_seed_shift 8
+#define k_opacity_byte_max 255.0f
+#define k_liquid_reduced_detail_level_drop 2
+#define k_liquid_base_segment_count 4
+#define k_liquid_noise_blend_count 3
+
 /* Each arc keeps 80 bytes of noise state. The two time offsets drive cone rotation
    and strip opacity, respectively. */
 struct s_random_draw
 {
-	dword words[9];
-	real phases[9];
-	real reals[2];
+	dword words[k_liquid_noise_level_count];
+	real phases[k_liquid_noise_level_count];
+	real reals[k_liquid_noise_offset_count];
 };
 
 static inline dword random_draw_next(dword *seed)
@@ -59,10 +104,10 @@ void liquid_noise_randomize(s_random_draw *draw)
 {
 	memset(draw, 0, sizeof(*draw));
 	dword *seed = &g_random_seeds->seed;
-	for (long i = 0; i < 9; i++)
+	for (long i = 0; i < k_liquid_noise_level_count; i++)
 		draw->words[i] = random_draw_next(seed);
-	draw->reals[0] = random_draw_real(seed);
-	draw->reals[1] = random_draw_real(seed);
+	draw->reals[_liquid_noise_rotation_offset] = random_draw_real(seed);
+	draw->reals[_liquid_noise_opacity_offset] = random_draw_real(seed);
 }
 
 struct s_random_draw_definition
@@ -72,7 +117,7 @@ struct s_random_draw_definition
 	byte unknown04[12];
 	real period;
 	byte unknown14[0x90 - 0x14];
-	real rates[9];
+	real rates[k_liquid_noise_level_count];
 };
 
 s_random_draw g_liquid_shared_noise;
@@ -89,7 +134,7 @@ static __forceinline void random_draw_advance(real *value, real elapsed)
 // @retail 0x507e0
 void __stdcall liquid_noise_advance(s_random_draw *draw, const s_random_draw_definition *definition, real elapsed)
 {
-	long count = definition->additional_word_count + 2;
+	long count = definition->additional_word_count + k_liquid_noise_base_level_count;
 	if (!draw)
 	{
 		draw = &g_liquid_shared_noise;
@@ -115,8 +160,8 @@ void __stdcall liquid_noise_advance(s_random_draw *draw, const s_random_draw_def
 			}
 		}
 		if (definition->period != 0.f)
-			draw->reals[0] += elapsed / definition->period;
-		random_draw_advance(&draw->reals[1], elapsed);
+			draw->reals[_liquid_noise_rotation_offset] += elapsed / definition->period;
+		random_draw_advance(&draw->reals[_liquid_noise_opacity_offset], elapsed);
 	}
 }
 
@@ -269,6 +314,7 @@ void __stdcall liquid_draw(void *payload_data)
 	if (definition->arc_count <= 0)
 		return;
 
+	// Fade the effect out between the near and far camera distances.
 	vector3f to_camera;
 	real fade = 1.0f;
 	vector3d_from_points3d(&payload->position, &g_render_view_storage.camera.position, &to_camera);
@@ -287,116 +333,119 @@ void __stdcall liquid_draw(void *payload_data)
 		}
 	}
 
+	// Reset render state before building and drawing the arcs.
 	g_sprite_render_state_dirty = true;
 	g_render_shader_state_dirty = true;
 	shader_state_reset((s_render_reset_state *)g_reset_storage.data);
 
-	s_noise_point points[257];
+	s_noise_point points[k_liquid_maximum_arc_points];
 	s_liquid_collision collision;
 	s_sound_position sound_position;
-	long first_values[3];
-	long second_values[3];
+	long sound_tags[k_material_effect_tag_pair_count];
+	long effect_tags[k_material_effect_tag_pair_count];
 
 	for (long i = 0; i < definition->arc_count; i++)
 	{
 		s_liquid_arc *arc = &definition->arc_list[i];
 		if (arc->strip_count > 0 && arc->copies > 0)
 		{
-			transform4x3f bases[2];
+			transform4x3f bases[k_liquid_arc_endpoint_count];
 			s_random_draw *draw;
 			if (payload->liquid_index != NONE)
 				draw = (s_random_draw *)liquid_get_arc_noise(payload->liquid_index, i);
 			else
 				draw = &g_liquid_shared_noise;
-			long copies = arc->copies > 8 ? 8 : arc->copies;
+			long copies = arc->copies > k_liquid_maximum_arc_copies ? k_liquid_maximum_arc_copies : arc->copies;
 			// Arcs without an instance advance the shared noise by 1/30 of a second.
 			if (payload->liquid_index == NONE)
-				liquid_noise_advance(NULL, (const s_random_draw_definition *)arc, 1.0f / 30.0f);
+				liquid_noise_advance(NULL, (const s_random_draw_definition *)arc, k_liquid_shared_noise_step_seconds);
 
-			bases[0].position = payload->position;
-			bases[0].scale = 1.0f;
-			vector3f *up = &bases[0].up;
-			vector3f *left = &bases[0].left;
-			vector3f *forward = &bases[0].forward;
-			if (arc->flags & 1)
+			// Build the starting frame along the marker direction and default endpoint.
+			bases[_liquid_arc_start].position = payload->position;
+			bases[_liquid_arc_start].scale = 1.0f;
+			vector3f *up = &bases[_liquid_arc_start].up;
+			vector3f *left = &bases[_liquid_arc_start].left;
+			vector3f *forward = &bases[_liquid_arc_start].forward;
+			if (arc->flags & k_liquid_arc_use_marker_up_flag)
 			{
 				*up = payload->first;
 				*left = payload->second;
-				cross3f_staged(up, left, &bases[0].forward);
+				cross3f_staged(up, left, &bases[_liquid_arc_start].forward);
 			}
 			else
 			{
 				*up = payload->first;
 				*left = *g_real_math_up3d;
-				cross3f_staged(up, left, &bases[0].forward);
-				if (vector3f_normalize_get_length(forward) < 0.0001f)
+				cross3f_staged(up, left, &bases[_liquid_arc_start].forward);
+				if (vector3f_normalize_get_length(forward) < k_real_epsilon)
 				{
 					*forward = *g_real_math_zero_vector3d;
 					*left = *g_real_math_zero_vector3d;
 				}
 			}
-			bases[1] = bases[0];
-			point_offset_along_vector(&bases[0].position, &payload->first, arc->length, &bases[1].position);
+			bases[_liquid_arc_end] = bases[_liquid_arc_start];
+			point_offset_along_vector(&bases[_liquid_arc_start].position, &payload->first, arc->length, &bases[_liquid_arc_end].position);
 
-			for (long j = 0; j < copies; j++)
+			// Place each copy around the cone, clip it to the endpoint or surface hit, and draw its strips.
+			for (long copy_index = 0; copy_index < copies; copy_index++)
 			{
-				vector3f const *first = &payload->first;
+				vector3f const *marker_forward = &payload->first;
 				real fraction = 1.0f;
 				if (arc->cone_angle != 0.0f)
 				{
 					// The angles are evenly spaced. A nonzero period rotates all copies together.
-					real angle = (real)j * 6.2831855f / (real)copies;
+					real angle = (real)copy_index * k_two_pi / (real)copies;
 					if (arc->period != 0.0f)
-						angle = draw->reals[0] * 6.2831855f + angle;
+						angle = draw->reals[_liquid_noise_rotation_offset] * k_two_pi + angle;
 					double radius = tan(arc->cone_angle) * arc->length;
 					// This order of operations matches the original's code.
-					point_offset_along_vector(&bases[0].position, first, arc->length, &bases[1].position);
-					bases[1].position.x = forward->i * (real)(cos(angle) * radius) + bases[1].position.x;
-					bases[1].position.y = forward->j * (real)(cos(angle) * radius) + bases[1].position.y;
-					bases[1].position.z = forward->k * (real)(cos(angle) * radius) + bases[1].position.z;
-					bases[1].position.x = left->i * (real)(-(sin(angle) * radius)) + bases[1].position.x;
-					bases[1].position.y = left->j * (real)(-(sin(angle) * radius)) + bases[1].position.y;
-					bases[1].position.z = bases[0].left.k * (real)(-(sin(angle) * radius)) + bases[1].position.z;
+					point_offset_along_vector(&bases[_liquid_arc_start].position, marker_forward, arc->length, &bases[_liquid_arc_end].position);
+					bases[_liquid_arc_end].position.x = forward->i * (real)(cos(angle) * radius) + bases[_liquid_arc_end].position.x;
+					bases[_liquid_arc_end].position.y = forward->j * (real)(cos(angle) * radius) + bases[_liquid_arc_end].position.y;
+					bases[_liquid_arc_end].position.z = forward->k * (real)(cos(angle) * radius) + bases[_liquid_arc_end].position.z;
+					bases[_liquid_arc_end].position.x = left->i * (real)(-(sin(angle) * radius)) + bases[_liquid_arc_end].position.x;
+					bases[_liquid_arc_end].position.y = left->j * (real)(-(sin(angle) * radius)) + bases[_liquid_arc_end].position.y;
+					bases[_liquid_arc_end].position.z = bases[_liquid_arc_start].left.k * (real)(-(sin(angle) * radius)) + bases[_liquid_arc_end].position.z;
 				}
 				// Kind 1 uses the supplied endpoint and skips the collision test.
-				if (definition->kind == 1)
+				if (definition->kind == _liquid_kind_endpoint)
 				{
-					bases[1].position = payload->endpoint;
+					bases[_liquid_arc_end].position = payload->endpoint;
 					if (arc->length > 0.0f)
 					{
 						vector3f delta;
-						vector3d_from_points3d(&bases[0].position, &bases[1].position, &delta);
+						vector3d_from_points3d(&bases[_liquid_arc_start].position, &bases[_liquid_arc_end].position, &delta);
 						fraction = magnitude3d(&delta) / arc->length;
 					}
 				}
-				else if (arc->flags & 4)
+				else if (arc->flags & k_liquid_arc_collide_flag)
 				{
 					vector3f ray;
 					collision.material = NONE;
-					vector3d_from_points3d(&bases[0].position, &bases[1].position, &ray);
-					if (collision_trace_line(k_collision_liquid_mask, &bases[0].position, &ray,
+					vector3d_from_points3d(&bases[_liquid_arc_start].position, &bases[_liquid_arc_end].position, &ray);
+					if (collision_trace_line(k_collision_liquid_mask, &bases[_liquid_arc_start].position, &ray,
 						liquid_get_object(payload->liquid_index), NONE, (s_collision_test_result *)&collision))
 					{
 						long effect_tag = arc->effect_tag_index;
 						fraction = collision.t;
-						bases[1].position = collision.point;
-						if (effect_tag != NONE && vector3f_normalize_get_length(&ray) > 0.0001f)
+						bases[_liquid_arc_end].position = collision.point;
+						if (effect_tag != NONE && vector3f_normalize_get_length(&ray) > k_real_epsilon)
 						{
 							material_effects_select_tags(effect_tag, false, &collision.point, c_surface_material_index(g_surface_material_none),
-								c_surface_material_index(collision.material), 15, 0, &first_values[0], &second_values[0],
-								&first_values[1], &second_values[1], &first_values[2], &second_values[2]);
-							for (long n = 0; n < 3; n++)
+								c_surface_material_index(collision.material), _material_effect_event_detonation, 0, &sound_tags[0], &effect_tags[0],
+								&sound_tags[1], &effect_tags[1], &sound_tags[2], &effect_tags[2]);
+							for (long n = 0; n < k_material_effect_tag_pair_count; n++)
 							{
-								if (second_values[n] != NONE)
-									effect_new_from_impact(&collision.point, &ray, &collision.plane.n, second_values[n], 0, 0);
-								if (first_values[n] != NONE)
+								if (effect_tags[n] != NONE)
+									effect_new_from_impact(&collision.point, &ray, &collision.plane.n, effect_tags[n], 0, 0);
+								if (sound_tags[n] != NONE)
 								{
 									memset(&sound_position, 0, sizeof(sound_position));
 									sound_position.position = collision.point;
 									sound_position.compressed_forward = vector3d_compress(&ray);
 									sound_position.velocity = *g_real_math_zero_vector3d;
 									sound_position.location = collision.end_location;
-									sound_play_at_position(&sound_position, 1.0f, first_values[n]);
+									sound_play_at_position(&sound_position, 1.0f, sound_tags[n]);
 								}
 							}
 						}
@@ -410,18 +459,19 @@ void __stdcall liquid_draw(void *payload_data)
 				// The length fraction controls the arc's amplitude and opacity.
 				real amplitude = tag_function_evaluate((s_tag_data const *)&arc->amplitude_curve, fraction, 0.0f);
 				real alpha_scale = tag_function_evaluate((s_tag_data const *)&arc->alpha_curve, fraction, 0.0f);
-				long count = liquid_build_noise_arc(payload->type, j << 8, (const s_noise_draw_definition *)arc,
+				long count = liquid_build_noise_arc(payload->type, copy_index << k_liquid_copy_seed_shift, (const s_noise_draw_definition *)arc,
 					draw, (const s_noise_basis *)bases, amplitude, points);
 				if (count <= 1)
 					continue;
+				// Evaluate each strip's opacity, color and size curves and submit its sprites.
 				real step = 1.0f / (real)(count - 1);
-				for (long m = 0; m < arc->strip_count; m++)
+				for (long strip_index = 0; strip_index < arc->strip_count; strip_index++)
 				{
-					s_liquid_strip *strip = &arc->strips[m];
-					real alpha = (real)payload->opacity * alpha_scale * fade * (1.0f / 255.0f);
-					alpha = tag_function_evaluate((s_tag_data const *)&strip->index_curve, (real)m + draw->reals[1], 0.0f) * alpha;
-					real facing = (real)fabs((double)g_render_view_storage.camera.forward.i * first->i + g_render_view_storage.camera.forward.j * first->j +
-						g_render_view_storage.camera.forward.k * first->k);
+					s_liquid_strip *strip = &arc->strips[strip_index];
+					real alpha = (real)payload->opacity * alpha_scale * fade * (1.0f / k_opacity_byte_max);
+					alpha = tag_function_evaluate((s_tag_data const *)&strip->index_curve, (real)strip_index + draw->reals[_liquid_noise_opacity_offset], 0.0f) * alpha;
+					real facing = (real)fabs((double)g_render_view_storage.camera.forward.i * marker_forward->i + g_render_view_storage.camera.forward.j * marker_forward->j +
+						g_render_view_storage.camera.forward.k * marker_forward->k);
 					alpha = tag_function_evaluate((s_tag_data const *)&strip->facing_curve, facing, 0.0f) * alpha;
 					for (long k = 0; k < count; k++)
 					{
@@ -435,20 +485,21 @@ void __stdcall liquid_draw(void *payload_data)
 						points[k].amount = tag_function_evaluate((s_tag_data const *)&strip->amount_curve, t, 0.0f);
 					}
 					sprite_strip_draw(arc->bitmap_tag_index, (s_sprite_strip_point const *)points, count, strip->sequence,
-						1.0f, 0.0f, true, !(arc->flags & 8), false);
+						1.0f, 0.0f, true, !(arc->flags & k_liquid_arc_no_perspective_flag), false);
 				}
 			}
 		}
 	}
 
+	// Restore sample alpha if any strip draw cleared the dirty flag.
 	if (!g_sprite_render_state_dirty)
 		device_state_write_cached(D3DRS_SAMPLEALPHA, 0);
 	g_sprite_render_state_dirty = true;
 }
 
-#define MIN_516D0(a, b) ((a) > (b) ? (b) : (a))
-#define FLOOR_516D0(a, b) ((a) < (b) ? (b) : (a))
-#define PIN_516D0(v, lo, hi) ((v) < (lo) ? (lo) : ((v) > (hi) ? (hi) : (v)))
+#define LIQUID_MIN(a, b) ((a) > (b) ? (b) : (a))
+#define LIQUID_MAX(a, b) ((a) < (b) ? (b) : (a))
+#define LIQUID_PIN(v, lo, hi) ((v) < (lo) ? (lo) : ((v) > (hi) ? (hi) : (v)))
 
 /* Each level halves the spacing between noise samples along the line between the two origins.
    The function returns the number of points in the displaced strip. Reduced detail drops
@@ -458,31 +509,34 @@ long __stdcall liquid_build_noise_arc(bool reduced, dword seed,
 	const s_noise_draw_definition *definition, const s_random_draw *draw,
 	const s_noise_basis *basis, real amplitude, s_noise_point *points)
 {
-	long exponent = reduced ? FLOOR_516D0(definition->exponent - 2, 0) : definition->exponent;
-	long count = (4 << exponent) + 1;
-	long level_count = exponent + 2;
+	// Choose the subdivision level and clear the accumulated displacement and weights.
+	long exponent = reduced ? LIQUID_MAX(definition->exponent - k_liquid_reduced_detail_level_drop, 0) : definition->exponent;
+	long count = (k_liquid_base_segment_count << exponent) + 1;
+	long level_count = exponent + k_liquid_noise_base_level_count;
 	real inverse_count = 1.0f / (real)(count - 1);
-	s_noise_pair noise[257];
-	s_noise_pair sums[257];
-	real weights[257];
+	s_noise_pair noise[k_liquid_maximum_arc_points];
+	s_noise_pair sums[k_liquid_maximum_arc_points];
+	real weights[k_liquid_maximum_arc_points];
 	memset(sums, 0, sizeof(sums));
 	memset(weights, 0, sizeof(weights));
+	// Generate, smooth and weight each active noise level.
 	for (long level = 0; level < level_count; level++)
 	{
 		if (!(definition->active_levels & (1 << level)))
 			continue;
 		real phase = draw->phases[level];
 		long stride = (count - 1) >> level;
-		dword base_seed = draw->words[level] + level * 3;
+		dword base_seed = draw->words[level] + level * k_liquid_noise_blend_count;
 		// Blending three consecutive seeds keeps the motion smooth when the phase wraps.
-		const real coeffs[3][3] = {
+		const real coeffs[k_liquid_noise_blend_count][3] = {
 			{ 0.5f, -1.0f, 0.5f },
 			{ -1.0f, 1.0f, 0.5f },
 			{ 0.5f, 0.0f, 0.0f }
 		};
-		real factors[3];
-		for (long k = 0; k < 3; k++)
+		real factors[k_liquid_noise_blend_count];
+		for (long k = 0; k < k_liquid_noise_blend_count; k++)
 			factors[k] = coeffs[k][0] * ((phase - 0.0f) * (phase - 0.0f)) + coeffs[k][1] * phase + coeffs[k][2];
+		// Sample the three blended random sequences at this level's stride.
 		dword level_seed = base_seed + seed;
 		dword state = level_seed;
 		long i;
@@ -503,6 +557,7 @@ long __stdcall liquid_build_noise_arc(bool reduced, dword seed,
 			noise[i].x += random_real_between(&state, NULL, 0, -1.0f, 1.0f) * factors[2];
 			noise[i].y += random_real_between(&state, NULL, 0, -1.0f, 1.0f) * factors[2];
 		}
+		// Fill midpoints and fit quadratic curves across the gaps between samples.
 		if (stride > 1)
 		{
 			real inverse_stride = 1.0f / (real)stride;
@@ -514,35 +569,35 @@ long __stdcall liquid_build_noise_arc(bool reduced, dword seed,
 			if (stride > 2)
 			{
 				// Each sample controls the curve between the two neighboring midpoints.
-				real wx[3];
-				real wy[3];
-				wx[0] = noise[0].x;
-				wx[1] = noise[0].x;
-				wx[2] = noise[0].x;
-				wy[0] = noise[0].y;
-				wy[1] = noise[0].y;
-				wy[2] = noise[0].y;
+				real control_x[3];
+				real control_y[3];
+				control_x[0] = noise[0].x;
+				control_x[1] = noise[0].x;
+				control_x[2] = noise[0].x;
+				control_y[0] = noise[0].y;
+				control_y[1] = noise[0].y;
+				control_y[2] = noise[0].y;
 				for (i = 0; i < count; i += stride)
 				{
-					long right_index = MIN_516D0(i + stride / 2, count - 1);
-					wx[0] = wx[2];
-					wy[0] = wy[2];
-					wx[1] = noise[i].x;
-					wy[1] = noise[i].y;
-					wx[2] = noise[right_index].x;
-					wy[2] = noise[right_index].y;
+					long right_index = LIQUID_MIN(i + stride / 2, count - 1);
+					control_x[0] = control_x[2];
+					control_y[0] = control_y[2];
+					control_x[1] = noise[i].x;
+					control_y[1] = noise[i].y;
+					control_x[2] = noise[right_index].x;
+					control_y[2] = noise[right_index].y;
 					for (long j = 0; j < stride; j++)
 					{
 						long index = i - stride / 2 + j;
-						if (PIN_516D0(index, 0, count - 1) != index)
+						if (LIQUID_PIN(index, 0, count - 1) != index)
 							continue;
 						real remaining = 1.0f - (real)j * inverse_stride;
 						real fraction = (real)j * inverse_stride;
 						real start = (1.0f - (real)j * inverse_stride) * (1.0f - (real)j * inverse_stride);
 						real middle = fraction * remaining * 2.0f;
 						real end = fraction * fraction;
-						noise[index].x = end * wx[2] + middle * wx[1] + start * wx[0];
-						noise[index].y = end * wy[2] + middle * wy[1] + start * wy[0];
+						noise[index].x = end * control_x[2] + middle * control_x[1] + start * control_x[0];
+						noise[index].y = end * control_y[2] + middle * control_y[1] + start * control_y[0];
 					}
 				}
 			}
@@ -550,13 +605,14 @@ long __stdcall liquid_build_noise_arc(bool reduced, dword seed,
 		// The weight curve controls how much the finer levels contribute at each point.
 		for (i = 0; i < count; i++)
 		{
-			real value = tag_function_evaluate((s_tag_data const *)&definition->weight_curve, (real)i * inverse_count, 0.0f);
-			real weight = (real)pow(2.0, -(double)((1.0f - value) * (real)level));
+			real weight_factor = tag_function_evaluate((s_tag_data const *)&definition->weight_curve, (real)i * inverse_count, 0.0f);
+			real weight = (real)pow(2.0, -(double)((1.0f - weight_factor) * (real)level));
 			sums[i].x += weight * noise[i].x;
 			sums[i].y += weight * noise[i].y;
 			weights[i] += weight;
 		}
 	}
+	// Normalize the accumulated noise by the total weight at each point.
 	long i;
 	for (i = 0; i < count; i++)
 	{
@@ -572,8 +628,9 @@ long __stdcall liquid_build_noise_arc(bool reduced, dword seed,
 			sums[i].y = 0.0f;
 		}
 	}
+	// Displace points along the line between the two origins using the horizontal and vertical curves.
 	vector3f delta;
-	vector3d_from_points3d((point3f const *)basis[0].origin, (point3f const *)basis[1].origin, &delta);
+	vector3d_from_points3d((point3f const *)basis[_liquid_arc_start].origin, (point3f const *)basis[_liquid_arc_end].origin, &delta);
 	for (i = 0; i < count; i++)
 	{
 		real fraction = (real)i * inverse_count;
@@ -584,12 +641,12 @@ long __stdcall liquid_build_noise_arc(bool reduced, dword seed,
 		{
 			vertical = ((definition->bias + 1.0f) * 0.5f + vertical * ((1.0f - definition->bias) * 0.25f)) * vertical + (1.0f - definition->bias) * 0.25f;
 		}
-		vector3f_add_scaled((vector3f const *)basis[0].origin, &delta, fraction, (vector3f *)points[i].position);
-		vector3f_add_scaled((vector3f const *)points[i].position, (vector3f const *)basis[0].forward,
+		vector3f_add_scaled((vector3f const *)basis[_liquid_arc_start].origin, &delta, fraction, (vector3f *)points[i].position);
+		vector3f_add_scaled((vector3f const *)points[i].position, (vector3f const *)basis[_liquid_arc_start].forward,
 			tag_function_evaluate((s_tag_data const *)&definition->horizontal_curve, fraction, 0.0f) * horizontal * amplitude,
 			(vector3f *)points[i].position);
 		real vertical_scale = tag_function_evaluate((s_tag_data const *)&definition->vertical_curve, fraction, 0.0f) * vertical * amplitude;
-		vector3f_add_scaled((vector3f const *)points[i].position, (vector3f const *)basis[0].left, vertical_scale,
+		vector3f_add_scaled((vector3f const *)points[i].position, (vector3f const *)basis[_liquid_arc_start].left, vertical_scale,
 			(vector3f *)points[i].position);
 		points[i].width = 1.0f;
 		points[i].amount = 1.0f;

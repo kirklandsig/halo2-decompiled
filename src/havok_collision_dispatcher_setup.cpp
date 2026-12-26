@@ -3,29 +3,34 @@
 // of shapes by their two types.
 #include "havok_dispatcher_views.h"
 
-// default_entry_ is the function that creates the agent of a pair for which nothing is registered. empty is
-// the contact factory of every pair of response types until another is set, and gets a reference for each of
-// the 64 pairs. Each shape type is handled only as itself at first.
+enum
+{
+	k_havok_response_type_count = 8,
+	k_havok_shape_type_count = 32
+};
+
+// Sets the fallback agent factory and installs the initial contact factory for every pair of
+// response types, adding one reference per slot. Each shape type matches only itself at first.
 // @retail 0x2e5fd0
-s_havok_collision_dispatcher::s_havok_collision_dispatcher(void *default_entry_, c_havok_referenced_object *empty)
-	: c_havok_dispatcher_base(default_entry_)
+s_havok_collision_dispatcher::s_havok_collision_dispatcher(void *default_agent_factory, c_havok_referenced_object *default_contact_factory)
+	: c_havok_dispatcher_base(default_agent_factory)
 {
 	has_installed_agents = false;
 	checks_overrides = true;
-	for (int i = 0; i < 8; i++)
+	for (int first_response_type = 0; first_response_type < k_havok_response_type_count; first_response_type++)
 	{
-		for (int j = 0; j < 8; j++)
+		for (int second_response_type = 0; second_response_type < k_havok_response_type_count; second_response_type++)
 		{
-			shared[i][j] = empty;
-			if (empty)
+			shared[first_response_type][second_response_type] = default_contact_factory;
+			if (default_contact_factory)
 			{
-				empty->reference_count++;
+				default_contact_factory->reference_count++;
 			}
 		}
 	}
-	for (int type = 0; type < 32; type++)
+	for (int shape_type = 0; shape_type < k_havok_shape_type_count; shape_type++)
 	{
-		type_mask[type] = 1 << type;
+		type_mask[shape_type] = 1 << shape_type;
 	}
 	((s_havok_agent_reset_view *)this)->reset();
 }

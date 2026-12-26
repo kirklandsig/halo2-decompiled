@@ -14,6 +14,8 @@
 #include "actor_object_knowledge.h"
 #include "actor_props.h"
 
+#define k_swarm_death_reset_seconds 2.0f
+
 __forceinline s_object_ai_data *swarm_creature_data_get(s_handler_object_view *object)
 {
 	s_object_ai_data *creature;
@@ -45,7 +47,7 @@ void __stdcall swarm_update(long actor_index)
 {
 	s_swarm_leader *actor = swarm_leader_get(actor_index);
 	s_swarm *swarm = swarm_get(actor->swarm_index);
-	if ((real)(g_game_time_globals->game_time - swarm->last_death_time) * g_game_time_globals->seconds_per_tick > 2.0f)
+	if ((real)(g_game_time_globals->game_time - swarm->last_death_time) * g_game_time_globals->seconds_per_tick > k_swarm_death_reset_seconds)
 		swarm->recent_death_count = 0;
 	s_ai_object_iterator iterator;
 	iterator.next_index = swarm_get(actor->swarm_index)->first_creature_index;
@@ -68,7 +70,7 @@ void __stdcall swarm_update(long actor_index)
 	}
 }
 
-/* Revives the dead biped (type 0) the creature rides and tries to give it an actor in the same squad.
+/* Revives the dead biped the creature rides and tries to give it an actor in the same squad.
    The new actor joins the swarm leader's clump if present and then learns of its target if known.
    The swarm loses the creature even if actor creation fails. */
 // @retail 0x28fe50
@@ -82,7 +84,7 @@ void __stdcall swarm_creature_convert_parent_unit(long object_index)
 		if (parent_index != NONE)
 		{
 			s_swarm_object_header *parent_header = swarm_object_header_get(parent_index);
-			if (parent_header->type == 0)
+			if (parent_header->type == _object_kind_biped)
 			{
 				short squad_index = NONE;
 				s_swarm_object *parent = parent_header->object;

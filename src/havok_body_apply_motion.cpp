@@ -5,6 +5,12 @@
 #include "havok_motion_description.h"
 #include "havok_components.h"
 
+enum
+{
+	_havok_motion_kind_keyframed = 6,
+	_havok_motion_kind_fixed = 7
+};
+
 // These motion slots let the body apply the settings in its description.
 class c_havok_motion_settings_target
 {
@@ -48,15 +54,15 @@ public:
 	void update(long value);
 };
 
-// The resulting motion kind determines which settings apply. Fixed bodies (7) take only friction and
-// restitution. Keyframed bodies (6) skip the mass, inertia and centre of mass. Before setting each
+// The resulting motion kind determines which settings apply. Fixed bodies take only friction and
+// restitution. Keyframed bodies skip the mass, inertia and centre of mass. Before setting each
 // velocity, the body requests activation if its island is asleep.
 // @retail 0x312150
 void c_havok_body_motion_view::havok_body_apply_motion_settings(s_havok_body_motion_description const *description)
 {
 	havok_body_set_motion_type(description->dynamics_kind);
-	c_havok_motion_settings_target *state = (c_havok_motion_settings_target *)motion;
-	if (state->slot_6() != 7)
+	c_havok_motion_settings_target *motion_state = (c_havok_motion_settings_target *)motion;
+	if (motion_state->slot_6() != _havok_motion_kind_fixed)
 	{
 		hkRigidBody *body = (hkRigidBody *)this;
 		if (!body->body_is_simulating().m_bool && group)
@@ -69,7 +75,7 @@ void c_havok_body_motion_view::havok_body_apply_motion_settings(s_havok_body_mot
 			body->activate();
 		}
 		((c_havok_motion_settings_target *)motion)->slot_21(&description->angular_velocity);
-		if (((c_havok_motion_settings_target *)motion)->slot_6() != 6)
+		if (((c_havok_motion_settings_target *)motion)->slot_6() != _havok_motion_kind_keyframed)
 		{
 			((c_havok_motion_settings_target *)motion)->slot_11(description->local_inertia_matrix);
 			((c_havok_motion_settings_target *)motion)->slot_15(&description->local_center_of_mass);
@@ -81,8 +87,8 @@ void c_havok_body_motion_view::havok_body_apply_motion_settings(s_havok_body_mot
 		// The jump is written this way to match the original's code.
 		if (query)
 		{
-			int const allowed = description->deactivator_type;
-			if (query->slot_7() == allowed)
+			int const requested_deactivator_type = description->deactivator_type;
+			if (query->slot_7() == requested_deactivator_type)
 			{
 				goto after_update;
 			}

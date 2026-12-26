@@ -6,10 +6,16 @@
 #include "simulation_objects.h"
 #include "object_deletion.h"
 
+enum e_havok_collidable_owner_kind
+{
+	_havok_collidable_owner_kind_entity = 1
+};
+
+#define k_havok_component_outside_world_flag 1
+
 struct s_havok_boundary_collidable
 {
 	byte field_0[0x18];
-	// 1 when the owner is an entity
 	long owner_kind;
 	long field_1c;
 	hkEntity *entity;
@@ -22,23 +28,25 @@ struct s_havok_boundary_overlap_event
 };
 
 // Marks the body's component as outside the world and asks for its object to be deleted. A client's copy of
-// an object that the host controls is only marked. The entity's property 0x2001 holds the component's index.
+// an object that the host controls is only marked.
 // @retail 0x2789f0
 void c_havok_overlap_listener::havok_boundary_on_overlap(s_havok_boundary_overlap_event *event)
 {
-	if (event->collidable->owner_kind == 1)
+	if (event->collidable->owner_kind == _havok_collidable_owner_kind_entity)
 	{
 		hkEntity *overlapping_entity = event->collidable->entity;
 		if (overlapping_entity)
 		{
-			long component_index = havok_entity_property_get(overlapping_entity, 0x2001);
+			long component_index = havok_entity_property_get(overlapping_entity, HAVOK_PROPERTY_COMPONENT_INDEX);
 			if (component_index != NONE)
 			{
 				s_havok_component *component = havok_component_get(component_index);
-				component->outside_world_flags |= 1;
+				component->outside_world_flags |= k_havok_component_outside_world_flag;
 				long owner_object_index = component->object_index;
 				if (!simulation_object_is_client_copy(owner_object_index))
+				{
 					object_request_deletion(owner_object_index);
+				}
 			}
 		}
 	}

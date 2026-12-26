@@ -4,6 +4,11 @@
 #include "base_definitions.h"
 #include "checksum_mmx.h"
 
+enum
+{
+	k_checksum_word_bytes = 8
+};
+
 #pragma warning(disable: 4035)
 
 /* The exclusive-or of a buffer's 8-byte words, whose two halves are then combined to 32 bits. If the number
@@ -12,7 +17,7 @@
 // @retail 0x123110
 dword __stdcall checksum_buffer_mmx(void const *buffer, dword buffer_size)
 {
-	byte seed[8];
+	byte seed[k_checksum_word_bytes];
 
 	__asm
 	{
@@ -36,6 +41,7 @@ dword __stdcall checksum_buffer_mmx(void const *buffer, dword buffer_size)
 		test ecx, ecx
 		je done
 	next:
+		// 256 bytes ahead of the word that is read next
 		prefetchnta byte ptr [ebx + ecx * 8 - 0x108]
 		pxor mm2, qword ptr [ebx + ecx * 8 - 8]
 		dec ecx

@@ -41,15 +41,30 @@ public:
 	virtual void *allocate_block(long size, long tag) = 0;
 };
 
-struct c_contact_query_world { void *add(void *volume); };
-struct s_havok_body_observer_list { void havok_body_add_contact_listener(long listener); };
-struct s_havok_body_activation_listeners { void havok_body_add_activation_listener(void *listener); };
-struct s_havok_world_constraint_view { void *havok_world_add_constraint(void *constraint); };
+struct c_contact_query_world
+{
+	void *add(void *volume);
+};
+
+struct s_havok_body_observer_list
+{
+	void havok_body_add_contact_listener(long listener);
+};
+
+struct s_havok_body_activation_listeners
+{
+	void havok_body_add_activation_listener(void *listener);
+};
+
+struct s_havok_world_constraint_view
+{
+	void *havok_world_add_constraint(void *constraint);
+};
 
 // All object bodies share this c_havok_component_listener.
 byte *g_havok_component_listener;
 
-// Registers each body for wake and sleep events. Bit 8 of the object's word at +0xc0 requests sleep
+// Registers each body for wake and sleep events. Bit 8 of rigid_body_flags requests sleep
 // on insertion. The velocity setters then wake nonfixed bodies and copy the object's velocities,
 // skipping angular velocity when rotation is locked.
 // @retail 0x1d1540

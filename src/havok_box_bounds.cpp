@@ -13,29 +13,29 @@ extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 // @retail 0x1ce210 standard
 void __cdecl havok_box_compute_bounds(const __m128 *matrix, const __m128 *extent, const __m128 *center, real expansion, __m128 *output)
 {
- const __m128 *column_2 = &matrix[2];
- __m128 *upper = &output[1];
- __m128 *lower = &output[0];
- // box_vector is the half extents here, then the center, then the transformed center.
- __m128 box_vector = *extent;
- __m128 absolute_mask = *(__m128 *)g_havok_vector_absolute_value_mask;
- __m128 z_term = *column_2;
- __m128 margin = _mm_set1_ps(expansion);
- __m128 product = _mm_shuffle_ps(box_vector, box_vector, 0xaa);
- product = _mm_mul_ps(product, z_term);
- __m128 x_term = _mm_shuffle_ps(box_vector, box_vector, 0);
- __m128 extent_y = _mm_shuffle_ps(box_vector, box_vector, 0x55);
- z_term = _mm_and_ps(product, absolute_mask);
- z_term = _mm_add_ps(z_term, margin);
- product = _mm_and_ps(_mm_mul_ps(extent_y, matrix[1]), absolute_mask);
- x_term = _mm_and_ps(_mm_mul_ps(x_term, matrix[0]), absolute_mask);
- *upper = _mm_add_ps(_mm_add_ps(x_term, product), z_term);
- *lower = _mm_xor_ps(*upper, *(__m128 *)g_havok_vector_sign_mask);
- box_vector = *center;
- z_term = _mm_add_ps(_mm_mul_ps(*column_2, _mm_shuffle_ps(box_vector, box_vector, 0xaa)), matrix[3]);
- product = _mm_mul_ps(matrix[1], _mm_shuffle_ps(box_vector, box_vector, 0x55));
- x_term = _mm_mul_ps(matrix[0], _mm_shuffle_ps(box_vector, box_vector, 0));
- box_vector = _mm_add_ps(_mm_add_ps(x_term, product), z_term);
- *upper = _mm_add_ps(*upper, box_vector);
- *lower = _mm_add_ps(*lower, box_vector);
+	const __m128 *column_2 = &matrix[2];
+	__m128 *upper = &output[1];
+	__m128 *lower = &output[0];
+	// box_vector is the half extents here, then the center, then the transformed center.
+	__m128 box_vector = *extent;
+	__m128 absolute_mask = *(__m128 *)g_havok_vector_absolute_value_mask;
+	__m128 z_term = *column_2;
+	__m128 margin = _mm_set1_ps(expansion);
+	__m128 product = _mm_shuffle_ps(box_vector, box_vector, 0xaa);
+	product = _mm_mul_ps(product, z_term);
+	__m128 x_term = _mm_shuffle_ps(box_vector, box_vector, 0);
+	__m128 extent_y = _mm_shuffle_ps(box_vector, box_vector, 0x55);
+	z_term = _mm_and_ps(product, absolute_mask);
+	z_term = _mm_add_ps(z_term, margin);
+	product = _mm_and_ps(_mm_mul_ps(extent_y, matrix[1]), absolute_mask);
+	x_term = _mm_and_ps(_mm_mul_ps(x_term, matrix[0]), absolute_mask);
+	*upper = _mm_add_ps(_mm_add_ps(x_term, product), z_term);
+	*lower = _mm_xor_ps(*upper, *(__m128 *)g_havok_vector_sign_mask);
+	box_vector = *center;
+	z_term = _mm_add_ps(_mm_mul_ps(*column_2, _mm_shuffle_ps(box_vector, box_vector, 0xaa)), matrix[3]);
+	product = _mm_mul_ps(matrix[1], _mm_shuffle_ps(box_vector, box_vector, 0x55));
+	x_term = _mm_mul_ps(matrix[0], _mm_shuffle_ps(box_vector, box_vector, 0));
+	box_vector = _mm_add_ps(_mm_add_ps(x_term, product), z_term);
+	*upper = _mm_add_ps(*upper, box_vector);
+	*lower = _mm_add_ps(*lower, box_vector);
 }

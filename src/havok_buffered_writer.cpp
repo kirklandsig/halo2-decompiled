@@ -4,6 +4,16 @@
 #include "havok_buffered_writer.h"
 #include "havok_reference.h"
 
+enum e_havok_memory_tag
+{
+	_havok_memory_tag_stream = 0x15
+};
+
+enum
+{
+	k_buffered_writer_alignment = 0x40
+};
+
 // Tries to flush once before releasing the stream and freeing any buffer the writer owns.
 // Any unwritten bytes in that buffer are lost. A stream in the cache file keeps its last reference.
 // @retail 0x2d9e40
@@ -44,7 +54,7 @@ c_havok_buffered_writer::c_havok_buffered_writer(c_havok_stream_writer *stream_,
 	{
 		stream->reference_count++;
 	}
-	buffer = (char *)g_havok_block_allocator->allocate_aligned(0x40, capacity_, 0x15);
+	buffer = (char *)g_havok_block_allocator->allocate_aligned(k_buffered_writer_alignment, capacity_, _havok_memory_tag_stream);
 	capacity = capacity_;
 	size = 0;
 }

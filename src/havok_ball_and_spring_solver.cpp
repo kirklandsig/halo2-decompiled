@@ -21,24 +21,24 @@ void c_havok_ball_socket::build(s_havok_solver_input const *input, s_havok_solve
 void c_havok_spring::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {
 	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input, (s_havok_joint_operation_cursors *)output, (long)results, 8);
-	void *second = body_b;
+	void *second_body = body_b;
 	s_havok_linear_axis_input row;
 	((c_transformed_point *)&row.point_a)->transform(havok_constraint_get_body_transform(body_a), &pivot_a);
-	((c_transformed_point *)&row.point_b)->transform(havok_constraint_get_body_transform(second), &pivot_b);
+	((c_transformed_point *)&row.point_b)->transform(havok_constraint_get_body_transform(second_body), &pivot_b);
 	__m128 delta = _mm_sub_ps(row.point_a, row.point_b);
 	__m128 squared = _mm_mul_ps(delta, delta);
 	__m128 y = _mm_shuffle_ps(squared, squared, 0x55);
 	y = _mm_add_ss(y, squared);
 	__m128 z = _mm_shuffle_ps(squared, squared, 0xaa);
-	__m128 norm = _mm_add_ss(z, y);
-	__m128 inverse = _mm_rsqrt_ss(norm);
-	__m128 correction = _mm_mul_ss(_mm_mul_ss(norm, inverse), inverse);
+	__m128 distance_squared = _mm_add_ss(z, y);
+	__m128 inverse_distance = _mm_rsqrt_ss(distance_squared);
+	__m128 correction = _mm_mul_ss(_mm_mul_ss(distance_squared, inverse_distance), inverse_distance);
 	correction = _mm_sub_ss(_mm_set_ss(3.0f), correction);
-	inverse = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), inverse), correction);
-	inverse = _mm_shuffle_ps(inverse, inverse, 0);
+	inverse_distance = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), inverse_distance), correction);
+	inverse_distance = _mm_shuffle_ps(inverse_distance, inverse_distance, 0);
 	float distance;
-	_mm_store_ss(&distance, _mm_mul_ss(norm, inverse));
-	row.axis = _mm_mul_ps(inverse, delta);
+	_mm_store_ss(&distance, _mm_mul_ss(distance_squared, inverse_distance));
+	row.axis = _mm_mul_ps(inverse_distance, delta);
 	havok_solver_add_linear_correction(&row, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
 	havok_solver_set_spring_error(length - distance, (__m128 const *)input, (s_havok_joint_operation_cursors const *)output, 1);
 }

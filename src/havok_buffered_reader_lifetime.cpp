@@ -4,6 +4,18 @@
 #include "havok_buffered_reader.h"
 #include "havok_reference.h"
 
+enum e_havok_memory_tag
+{
+	_havok_memory_tag_stream = 0x15
+};
+
+enum
+{
+	k_deleting_destructor_free_flag = 1,
+	k_buffered_reader_alignment = 0x40,
+	k_stream_skip_buffer_size = 0x200
+};
+
 // The first virtual slot destroys the source. Passing 1 also frees its memory.
 class c_havok_stream_deletion_view
 {
@@ -29,7 +41,7 @@ c_havok_buffered_reader::~c_havok_buffered_reader()
 			else
 			{
 				// This is not a plain delete, because the original's code has no test for null here.
-				((c_havok_stream_deletion_view *)object)->destroy(1);
+				((c_havok_stream_deletion_view *)object)->destroy(k_deleting_destructor_free_flag);
 			}
 		}
 	}
@@ -45,7 +57,7 @@ c_havok_buffered_reader::c_havok_buffered_reader(c_havok_stream_reader *source_,
 	: source(source_), position(0), end(0), capacity(size_), mark(-1), mark_limit(-1)
 {
 	source_->reference_count++;
-	buffer = (char *)g_havok_block_allocator->allocate_aligned(0x40, size_, 0x15);
+	buffer = (char *)g_havok_block_allocator->allocate_aligned(k_buffered_reader_alignment, size_, _havok_memory_tag_stream);
 }
 
 #include "havok_stream_reader.h"
@@ -55,11 +67,11 @@ c_havok_buffered_reader::c_havok_buffered_reader(c_havok_stream_reader *source_,
 // @retail 0x2d9c80
 long c_havok_stream_reader::skip(long count)
 {
-	char scratch[0x200];
+	char scratch[k_stream_skip_buffer_size];
 	long left = count;
 	while (left != 0)
 	{
-		long chunk = left > 0x200 ? 0x200 : left;
+		long chunk = left > k_stream_skip_buffer_size ? k_stream_skip_buffer_size : left;
 		long done = read(scratch, chunk);
 		if (done == 0)
 		{

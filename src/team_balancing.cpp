@@ -12,6 +12,9 @@
 #define MAXIMUM_PARTIES 16
 #define MAXIMUM_TEAMS 4
 
+#define k_total_spread_weight 7
+#define k_rank_spread_weight 3
+
 struct s_balance_player
 {
 	long weight;
@@ -91,8 +94,14 @@ union s_balance_team_array
 {
 	long alignment;
 	byte data[sizeof(s_balance_team) * MAXIMUM_TEAMS];
-	s_balance_team &operator[](long i) { return ((s_balance_team *)data)[i]; }
-	s_balance_team const &operator[](long i) const { return ((s_balance_team const *)data)[i]; }
+	s_balance_team &operator[](long i)
+	{
+		return ((s_balance_team *)data)[i];
+	}
+	s_balance_team const &operator[](long i) const
+	{
+		return ((s_balance_team const *)data)[i];
+	}
 };
 
 /* One way to divide the players. cost rates how uneven the weights of the teams are. */
@@ -114,7 +123,7 @@ struct s_balance_solution
 	long smallest_team() const;
 	long cost() const
 	{
-		return 7 * total_spread() + 3 * rank_spread();
+		return k_total_spread_weight * total_spread() + k_rank_spread_weight * rank_spread();
 	}
 };
 
@@ -255,7 +264,8 @@ PRIVATE __forceinline long balance_solution_largest_total(s_balance_solution con
 	for (long i = 1; i < solution->team_count; ++i)
 	{
 		long value = solution->teams[i].players.total;
-		if (result <= value) result = value;
+		if (result <= value)
+			result = value;
 	}
 	return result;
 }
@@ -266,7 +276,8 @@ PRIVATE __forceinline long balance_solution_smallest_total(s_balance_solution co
 	for (long i = 1; i < solution->team_count; ++i)
 	{
 		long value = solution->teams[i].players.total;
-		if (result > value) result = value;
+		if (result > value)
+			result = value;
 	}
 	return result;
 }
@@ -286,7 +297,8 @@ PRIVATE __forceinline long balance_solution_largest_count(s_balance_solution con
 	for (long i = 1; i < solution->team_count; ++i)
 	{
 		long value = solution->teams[i].players.count;
-		if (result <= value) result = value;
+		if (result <= value)
+			result = value;
 	}
 	return result;
 }
@@ -297,7 +309,8 @@ PRIVATE __forceinline long balance_solution_smallest_count(s_balance_solution co
 	for (long i = 1; i < solution->team_count; ++i)
 	{
 		long value = solution->teams[i].players.count;
-		if (result > value) result = value;
+		if (result > value)
+			result = value;
 	}
 	return result;
 }
@@ -472,7 +485,8 @@ bool s_balance_optimizer::optimize(s_balance_solution const *solution)
 	if (improve())
 	{
 		result = true;
-		while (improve());
+		while (improve())
+			;
 	}
 	return result;
 }
@@ -481,27 +495,27 @@ bool s_balance_optimizer::optimize(s_balance_solution const *solution)
 // match the original, which has the code in place in balance_teams.
 static __forceinline void balance_party_insert_player(s_balance_party *party, s_balance_player const *player)
 {
-    long slot = party->count;
-    while (slot > 0)
-    {
-        if (party->players[slot - 1].weight >= player->weight)
-            break;
-        party->players[slot] = party->players[slot - 1];
-        --slot;
-    }
-    party->players[slot] = *player;
-    party->count++;
-    party->total += player->weight;
+	long slot = party->count;
+	while (slot > 0)
+	{
+		if (party->players[slot - 1].weight >= player->weight)
+			break;
+		party->players[slot] = party->players[slot - 1];
+		--slot;
+	}
+	party->players[slot] = *player;
+	party->count++;
+	party->total += player->weight;
 }
 
 static __forceinline void balance_team_add_party(s_balance_team *team, s_balance_party const *party)
 {
-    team->parties[team->party_count] = *party;
-    team->party_count++;
-    for (long i = 0; party->slot_in_use(i); i++)
-        balance_party_insert_player(&team->players, &party->players[i]);
-    if (party->flagged)
-        team->flagged_count++;
+	team->parties[team->party_count] = *party;
+	team->party_count++;
+	for (long i = 0; party->slot_in_use(i); i++)
+		balance_party_insert_player(&team->players, &party->players[i]);
+	if (party->flagged)
+		team->flagged_count++;
 }
 
 // With use_parties, players sharing a party index stay together. Otherwise each player forms a party.

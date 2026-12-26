@@ -9,7 +9,16 @@
 #include "real_math_types.h"
 #include "timed_effect.h"
 #include "render_targets.h"
+#include "bitmap_sequences.h"
 #include "timed_effects.h"
+
+enum
+{
+	k_render_target_screen_copy = 18,
+	k_timed_effect_color_count = 4
+};
+
+#define k_timed_effect_epsilon 0.0001f
 
 s_timed_effect_globals *g_timed_effect_globals;
 long g_render_player_view_count;
@@ -21,13 +30,13 @@ point3f *g_color_rgb_green = (point3f *)&g_color_opaque_green.red;
 void timed_effect_initialize(void)
 {
 	long size = sizeof(s_timed_effect_globals);
-	byte *result = game_state_globals.base_address + game_state_globals.cpu_allocation_size;
+	byte *memory = game_state_globals.base_address + game_state_globals.cpu_allocation_size;
 	s_timed_effect_globals *globals;
 
 	game_state_globals.cpu_allocation_size += size;
 	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, sizeof(size));
 
-	globals = (s_timed_effect_globals *)result;
+	globals = (s_timed_effect_globals *)memory;
 	g_timed_effect_globals = globals;
 	if (globals)
 	{
@@ -77,10 +86,10 @@ void timed_effect_reset(void)
 	if (g_timed_effect_globals)
 	{
 		memset(g_timed_effect_globals, 0, sizeof(s_timed_effect_globals));
-		if (g_render_targets[18].data)
+		if (g_render_targets[k_render_target_screen_copy].data)
 		{
-			if (!g_render_targets[18].is_pending_release)
-				g_render_targets[18].is_pending_release = 1;
+			if (!g_render_targets[k_render_target_screen_copy].is_pending_release)
+				g_render_targets[k_render_target_screen_copy].is_pending_release = 1;
 		}
 	}
 }
@@ -99,9 +108,9 @@ void timed_effect_set_bitmap(long tag_index)
 {
 	if (g_timed_effect_globals && tag_index != NONE)
 	{
-		byte *tag = (byte *)g_tag_instances[tag_index & 0xffff].data;
+		s_bitmap_tag *tag = g_tag_instances[tag_index & 0xffff].group;
 
-		if (*(short *)tag == 2 && *(long *)(tag + 0x44) > 0)
+		if (*(short *)tag == 2 && tag->bitmap_count > 0)
 		{
 			g_timed_effect_globals->bitmap_enabled = 1;
 			g_timed_effect_globals->bitmap_tag_index = tag_index;
@@ -113,21 +122,21 @@ void timed_effect_set_bitmap(long tag_index)
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 #endif
 
-PRIVATE inline void timed_effect_interpolate(real a, real b, real t, real *result)
+PRIVATE inline void timed_effect_interpolate(real initial, real target, real fraction, real *result)
 {
-    *result = (1.0f - t) * a + b * t;
+	*result = (1.0f - fraction) * initial + target * fraction;
 }
 
-PRIVATE inline void timed_effect_interpolate_clamped(real a, real b, real t, real *result)
+PRIVATE inline void timed_effect_interpolate_clamped(real initial, real target, real fraction, real *result)
 {
-    *result = PIN((1.0f - t) * a + t * b, 0.0f, 1.0f);
+	*result = PIN((1.0f - fraction) * initial + fraction * target, 0.0f, 1.0f);
 }
 
 // Replaces black with green.
 PRIVATE inline void timed_effect_point_fallback(point3f *point)
 {
-    if (memcmp(point, g_color_rgb_black, sizeof(point3f)) == 0)
-        *point = *g_color_rgb_green;
+	if (memcmp(point, g_color_rgb_black, sizeof(point3f)) == 0)
+		*point = *g_color_rgb_green;
 }
 
 // Updates fades, blur and colors for this frame and returns the state, or the argument if effects are off.
@@ -136,133 +145,134 @@ PRIVATE inline void timed_effect_point_fallback(point3f *point)
 // @retail 0x1fd20
 s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
 {
-    s_timed_effect_globals *globals = g_timed_effect_globals;
+	s_timed_effect_globals *globals = g_timed_effect_globals;
 
-    if (globals && globals->is_enabled)
-    {
-        real single_view_fraction = globals->single_view_end_time != globals->single_view_start_time
-            ? (real)PIN((g_frame_parameters.time - globals->single_view_start_time) / (globals->single_view_end_time - globals->single_view_start_time), 0.0, 1.0)
-            : 1.0f;
-        real paired_fade_fraction = globals->paired_fade_end_time != globals->paired_fade_start_time
-            ? (real)PIN((g_frame_parameters.time - globals->paired_fade_start_time) / (globals->paired_fade_end_time - globals->paired_fade_start_time), 0.0, 1.0)
-            : 1.0f;
+	if (globals && globals->is_enabled)
+	{
+		real single_view_fraction = globals->single_view_end_time != globals->single_view_start_time
+			? (real)PIN((g_frame_parameters.time - globals->single_view_start_time) / (globals->single_view_end_time - globals->single_view_start_time), 0.0, 1.0)
+			: 1.0f;
+		real paired_fade_fraction = globals->paired_fade_end_time != globals->paired_fade_start_time
+			? (real)PIN((g_frame_parameters.time - globals->paired_fade_start_time) / (globals->paired_fade_end_time - globals->paired_fade_start_time), 0.0, 1.0)
+			: 1.0f;
 
-        real &single_view_strength = globals->single_view_strength;
-        timed_effect_interpolate(globals->initial_single_view_strength, globals->target_single_view_strength, single_view_fraction, &single_view_strength);
-        real &primary_fade_strength = globals->primary_fade_strength;
-        timed_effect_interpolate_clamped(globals->initial_primary_strength, globals->target_primary_strength, paired_fade_fraction, &primary_fade_strength);
-        real &secondary_fade_strength = globals->secondary_fade_strength;
-        timed_effect_interpolate_clamped(globals->initial_secondary_strength, globals->target_secondary_strength, paired_fade_fraction, &secondary_fade_strength);
+		real &single_view_strength = globals->single_view_strength;
+		timed_effect_interpolate(globals->initial_single_view_strength, globals->target_single_view_strength, single_view_fraction, &single_view_strength);
+		real &primary_fade_strength = globals->primary_fade_strength;
+		timed_effect_interpolate_clamped(globals->initial_primary_strength, globals->target_primary_strength, paired_fade_fraction, &primary_fade_strength);
+		real &secondary_fade_strength = globals->secondary_fade_strength;
+		timed_effect_interpolate_clamped(globals->initial_secondary_strength, globals->target_secondary_strength, paired_fade_fraction, &secondary_fade_strength);
 
-        timed_effect_point_fallback(&globals->tint_color);
+		timed_effect_point_fallback(&globals->tint_color);
 
-        bool faded = globals->single_view_strength <= 0.0001f;
-        if (g_render_player_view_count > 1 || faded)
-        {
-            globals->single_view_strength = 0.0f;
-            globals->unknown02 = 0;
-            globals->unknown00 = 0;
-        }
+		bool faded = globals->single_view_strength <= k_timed_effect_epsilon;
+		if (g_render_player_view_count > 1 || faded)
+		{
+			globals->single_view_strength = 0.0f;
+			globals->unknown02 = 0;
+			globals->unknown00 = 0;
+		}
 
-        if (globals->primary_fade_strength <= 0.0001f && globals->secondary_fade_strength <= 0.0001f && paired_fade_fraction >= 1.0f)
-        {
-            globals->primary_fade_strength = 0.0f;
-            globals->secondary_fade_strength = 0.0f;
-        }
+		if (globals->primary_fade_strength <= k_timed_effect_epsilon && globals->secondary_fade_strength <= k_timed_effect_epsilon && paired_fade_fraction >= 1.0f)
+		{
+			globals->primary_fade_strength = 0.0f;
+			globals->secondary_fade_strength = 0.0f;
+		}
 
-        bool finished = false;
-        if (globals->initial_near_blur > 0.0f || globals->target_near_blur > 0.0f || globals->initial_far_blur > 0.0f || globals->target_far_blur > 0.0f)
-        {
-            real near_blur_fraction = 1.0f;
-            real far_blur_fraction = 1.0f;
-            if (globals->near_blur_end_time != globals->near_blur_start_time)
-                near_blur_fraction = (real)PIN((g_frame_parameters.time - globals->near_blur_start_time) / (globals->near_blur_end_time - globals->near_blur_start_time), 0.0, 1.0);
-            if (globals->far_blur_end_time != globals->far_blur_start_time)
-                far_blur_fraction = (real)PIN((g_frame_parameters.time - globals->far_blur_start_time) / (globals->far_blur_end_time - globals->far_blur_start_time), 0.0, 1.0);
+		bool finished = false;
+		if (globals->initial_near_blur > 0.0f || globals->target_near_blur > 0.0f || globals->initial_far_blur > 0.0f || globals->target_far_blur > 0.0f)
+		{
+			real near_blur_fraction = 1.0f;
+			real far_blur_fraction = 1.0f;
+			if (globals->near_blur_end_time != globals->near_blur_start_time)
+				near_blur_fraction = (real)PIN((g_frame_parameters.time - globals->near_blur_start_time) / (globals->near_blur_end_time - globals->near_blur_start_time), 0.0, 1.0);
+			if (globals->far_blur_end_time != globals->far_blur_start_time)
+				far_blur_fraction = (real)PIN((g_frame_parameters.time - globals->far_blur_start_time) / (globals->far_blur_end_time - globals->far_blur_start_time), 0.0, 1.0);
 
-            real near_blur = (1.0f - near_blur_fraction) * globals->initial_near_blur + globals->target_near_blur * near_blur_fraction;
-            real far_blur = (1.0f - far_blur_fraction) * globals->initial_far_blur + globals->target_far_blur * far_blur_fraction;
-            if (near_blur > 0.0f || far_blur > 0.0f)
-            {
-                globals->is_depth_blur_active = 1;
-                globals->depth_split_distance = globals->requested_focus_distance;
-                globals->near_blur_strength = near_blur;
-                globals->far_blur_strength = far_blur;
-            }
-        }
-        else
-        {
-            finished = true;
-        }
+			real near_blur = (1.0f - near_blur_fraction) * globals->initial_near_blur + globals->target_near_blur * near_blur_fraction;
+			real far_blur = (1.0f - far_blur_fraction) * globals->initial_far_blur + globals->target_far_blur * far_blur_fraction;
+			if (near_blur > 0.0f || far_blur > 0.0f)
+			{
+				globals->is_depth_blur_active = 1;
+				globals->depth_split_distance = globals->requested_focus_distance;
+				globals->near_blur_strength = near_blur;
+				globals->far_blur_strength = far_blur;
+			}
+		}
+		else
+		{
+			finished = true;
+		}
 
-        if ((globals->target_near_blur == 0.0f && globals->target_far_blur == 0.0f && globals->near_blur_end_time <= g_frame_parameters.time && globals->far_blur_end_time <= g_frame_parameters.time) || finished)
-        {
-            globals->is_depth_blur_active = 0;
-            globals->depth_split_distance = 0.0f;
-            globals->near_blur_strength = 0.0f;
-            globals->far_blur_strength = 0.0f;
-            globals->requested_focus_distance = 0.0f;
-            globals->initial_near_blur = 0.0f;
-            globals->target_near_blur = 0.0f;
-            globals->near_blur_start_time = 0.0f;
-            globals->near_blur_end_time = 0.0f;
-            globals->initial_far_blur = 0.0f;
-            globals->target_far_blur = 0.0f;
-            globals->far_blur_start_time = 0.0f;
-            globals->far_blur_end_time = 0.0f;
-        }
+		if ((globals->target_near_blur == 0.0f && globals->target_far_blur == 0.0f && globals->near_blur_end_time <= g_frame_parameters.time && globals->far_blur_end_time <= g_frame_parameters.time) || finished)
+		{
+			globals->is_depth_blur_active = 0;
+			globals->depth_split_distance = 0.0f;
+			globals->near_blur_strength = 0.0f;
+			globals->far_blur_strength = 0.0f;
+			globals->requested_focus_distance = 0.0f;
+			globals->initial_near_blur = 0.0f;
+			globals->target_near_blur = 0.0f;
+			globals->near_blur_start_time = 0.0f;
+			globals->near_blur_end_time = 0.0f;
+			globals->initial_far_blur = 0.0f;
+			globals->target_far_blur = 0.0f;
+			globals->far_blur_start_time = 0.0f;
+			globals->far_blur_end_time = 0.0f;
+		}
 
-        // A zero-length color transition keeps the initial values.
-        real color_fraction = 0.0f;
-        if (globals->color_transition_end_time != globals->color_transition_start_time)
-            color_fraction = (real)PIN((g_frame_parameters.time - globals->color_transition_start_time) / (globals->color_transition_end_time - globals->color_transition_start_time), 0.0, 1.0);
-        real &color_parameter = globals->color_parameter;
-        timed_effect_interpolate(globals->initial_color_parameter, globals->target_color_parameter, color_fraction, &color_parameter);
-        real &first_color_scale = globals->color_scales[0];
-        timed_effect_interpolate(globals->initial_first_color_scale, globals->target_first_color_scale, color_fraction, &first_color_scale);
-        real &second_color_scale = globals->color_scales[1];
-        timed_effect_interpolate(globals->initial_second_color_scale, globals->target_second_color_scale, color_fraction, &second_color_scale);
-        real &third_color_scale = globals->color_scales[2];
-        timed_effect_interpolate(globals->initial_third_color_scale, globals->target_third_color_scale, color_fraction, &third_color_scale);
-        real &fourth_color_scale = globals->color_scales[3];
-        timed_effect_interpolate(globals->initial_fourth_color_scale, globals->target_fourth_color_scale, color_fraction, &fourth_color_scale);
+		// A zero-length color transition keeps the initial values.
+		real color_fraction = 0.0f;
+		if (globals->color_transition_end_time != globals->color_transition_start_time)
+			color_fraction = (real)PIN((g_frame_parameters.time - globals->color_transition_start_time) / (globals->color_transition_end_time - globals->color_transition_start_time), 0.0, 1.0);
+		real &color_parameter = globals->color_parameter;
+		timed_effect_interpolate(globals->initial_color_parameter, globals->target_color_parameter, color_fraction, &color_parameter);
+		real &first_color_scale = globals->color_scales[0];
+		timed_effect_interpolate(globals->initial_first_color_scale, globals->target_first_color_scale, color_fraction, &first_color_scale);
+		real &second_color_scale = globals->color_scales[1];
+		timed_effect_interpolate(globals->initial_second_color_scale, globals->target_second_color_scale, color_fraction, &second_color_scale);
+		real &third_color_scale = globals->color_scales[2];
+		timed_effect_interpolate(globals->initial_third_color_scale, globals->target_third_color_scale, color_fraction, &third_color_scale);
+		real &fourth_color_scale = globals->color_scales[3];
+		timed_effect_interpolate(globals->initial_fourth_color_scale, globals->target_fourth_color_scale, color_fraction, &fourth_color_scale);
 
-        for (long i = 0; i < 4; i++)
-        {
-            real value = globals->color_scales[i];
-            if (globals->uses_base_color[i])
-            {
-                globals->scaled_colors[i][0] = globals->base_colors[i][0] * value;
-                globals->scaled_colors[i][1] = globals->base_colors[i][1] * value;
-                globals->scaled_colors[i][2] = globals->base_colors[i][2] * value;
-            }
-            else
-            {
-                globals->scaled_colors[i][0] = value;
-                globals->scaled_colors[i][1] = value;
-                globals->scaled_colors[i][2] = value;
-            }
-        }
+		for (long i = 0; i < k_timed_effect_color_count; i++)
+		{
+			real scale = globals->color_scales[i];
+			if (globals->uses_base_color[i])
+			{
+				globals->scaled_colors[i][0] = globals->base_colors[i][0] * scale;
+				globals->scaled_colors[i][1] = globals->base_colors[i][1] * scale;
+				globals->scaled_colors[i][2] = globals->base_colors[i][2] * scale;
+			}
+			else
+			{
+				globals->scaled_colors[i][0] = scale;
+				globals->scaled_colors[i][1] = scale;
+				globals->scaled_colors[i][2] = scale;
+			}
+		}
 
-        globals->unknown90 = globals->unknown160;
-        globals->unknown94 = globals->unknown164;
-        globals->unknown98 = globals->unknown168;
-        globals->unknown9c = globals->unknown16c;
+		globals->unknown90 = globals->unknown160;
+		globals->unknown94 = globals->unknown164;
+		globals->unknown98 = globals->unknown168;
+		globals->unknown9c = globals->unknown16c;
 
-        real screen_fade_fraction = 0.0f;
-        if (globals->fade_end_time != globals->fade_start_time)
-        {
-            real elapsed = (real)PIN((g_frame_parameters.time - globals->fade_start_time) / (globals->fade_end_time - globals->fade_start_time), 0.0, 1.0);
-            screen_fade_fraction = PIN(1.0f - elapsed, 0.0f, 1.0f);
-            if (screen_fade_fraction > 0.0f && globals->fade_start_pending)
-            {
-                globals->is_capture_requested = 1;
-                globals->fade_start_pending = 0;
-            }
-        }
-        globals->fade_strength = screen_fade_fraction;
-        globals->current_fade_exponent = globals->fade_exponent;
-        result = globals;
-    }
-    return result;
+		// Update the fade from the saved screen copy and request a capture when it starts.
+		real screen_fade_fraction = 0.0f;
+		if (globals->fade_end_time != globals->fade_start_time)
+		{
+			real elapsed = (real)PIN((g_frame_parameters.time - globals->fade_start_time) / (globals->fade_end_time - globals->fade_start_time), 0.0, 1.0);
+			screen_fade_fraction = PIN(1.0f - elapsed, 0.0f, 1.0f);
+			if (screen_fade_fraction > 0.0f && globals->fade_start_pending)
+			{
+				globals->is_capture_requested = 1;
+				globals->fade_start_pending = 0;
+			}
+		}
+		globals->fade_strength = screen_fade_fraction;
+		globals->current_fade_exponent = globals->fade_exponent;
+		result = globals;
+	}
+	return result;
 }

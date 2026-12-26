@@ -20,6 +20,21 @@
 #include "render_light_setup.h"
 #include "matrix4x3.h"
 
+/* Search options and result buffer limit for objects_search_by_radius. */
+enum
+{
+	k_object_search_all_partitions = 0,
+	k_platform_search_maximum_objects = 1024
+};
+
+/* s_object_header_datum::flags (object_datum.h). */
+#define k_object_header_active_flag 1
+#define k_object_header_deferred_update_flag 8
+#define k_object_header_deferred_or_deleted_mask 0x18
+
+/* Marks the physics model rigid body tracked for carrier motion. */
+#define k_physics_body_carrier_motion_flag 0x10
+
 struct s_carried_object
 {
 	long definition_index;
@@ -103,7 +118,7 @@ static __forceinline bool carried_object_motion_apply(long object_index, vector3
 					s_carrier_definition *definition = (s_carrier_definition *)g_tag_instances[platform->definition_index & 0xffff].bytes;
 					long component_index = platform->component_index;
 					if (component_index != NONE &&
-						havok_component_main_body_index((s_small_index *)(g_havok_components->data + (component_index & 0xffff) * 0xa0)) != NONE)
+						havok_component_main_body_index((s_small_index *)(g_havok_components->data + (component_index & 0xffff) * (long)sizeof(s_havok_component))) != NONE)
 					{
 						transform4x3f matrix;
 						object_compute_world_transform(object_index, &matrix);
@@ -177,21 +192,21 @@ struct s_carrier_search_view
 };
 
 // The first platform to find a rider keeps it for this tick. Weapons, equipment, garbage and
-// projectiles (mask 0x3c) wait for the late update so they can use the platform's new motion.
+// projectiles wait for the late update so they can use the platform's new motion.
 // @retail 0x109580
 void platform_mark_carried_objects(long object_index)
 {
 	// Taking the address here matches the original's code.
 	(void)&object_index;
-	long objects[1024];
+	long objects[k_platform_search_maximum_objects];
 	s_record_pool *pool = g_object_headers;
 	s_carrier_search_view *object = (s_carrier_search_view *)((s_carried_object_header *)pool->data)[object_index & 0xffff].object;
-	long count = objects_search_by_radius(0, (k_object_unit_mask | k_object_item_mask | k_object_projectile_flag), object->location, &object->center, object->radius, objects, 1024);
+	long count = objects_search_by_radius(k_object_search_all_partitions, (k_object_unit_mask | k_object_item_mask | k_object_projectile_flag), object->location, &object->center, object->radius, objects, k_platform_search_maximum_objects);
 	for (long i = 0; i < count; i++)
 	{
 		long index = objects[i];
 		s_carried_object_header *header = &((s_carried_object_header *)pool->data)[index & 0xffff];
-		if ((header->flags & 1) && !(header->flags & 0x18))
+		if ((header->flags & k_object_header_active_flag) && !(header->flags & k_object_header_deferred_or_deleted_mask))
 		{
 			s_carried_object *child = header->object;
 			if (!TEST_FIELD_BIT(child->is_carried_by_platform))
@@ -203,7 +218,7 @@ void platform_mark_carried_objects(long object_index)
 				if ((1 << header->type) & (k_object_item_mask | k_object_projectile_flag))
 				{
 					object_request_late_update(index);
-					header->flags |= 8;
+					header->flags |= k_object_header_deferred_update_flag;
 				}
 			}
 		}
@@ -344,7 +359,7 @@ PRIVATE inline s_carrier_body *carrier_component_body(s_carrier_component const 
 	return (s_carrier_body *)havok_component_rigid_body_get(body_index, (s_havok_component const *)component);
 }
 
-// The first body marked with flag 0x10 takes precedence over the component's default body.
+// The first body with the carrier motion flag takes precedence over the component's default body.
 // One sample makes the entry active. Two consecutive samples give a valid change in pose.
 // @retail 0x109660
 void platform_update_motion(long object_index, long entry_index)
@@ -357,7 +372,7 @@ void platform_update_motion(long object_index, long entry_index)
 	s_carrier_component *component;
 	if (component_index != NONE)
 	{
-		component = (s_carrier_component *)(g_havok_components->data + (component_index & 0xffff) * 0xa0);
+		component = (s_carrier_component *)(g_havok_components->data + (component_index & 0xffff) * (long)sizeof(s_havok_component));
 		long model_index = ((s_object_definition const *)g_tag_instances[object->definition_index & 0xffff].bytes)->model_tag_index;
 		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
 		if (model->physics_model_index != NONE)
@@ -370,7 +385,7 @@ void platform_update_motion(long object_index, long entry_index)
 				for (long j = 0; j < component->bodies[i].count; j++)
 				{
 					char physics_body_index = component->bodies[i].indices[j];
-					if (definition->bodies[physics_body_index].flags & 0x10)
+					if (definition->bodies[physics_body_index].flags & k_physics_body_carrier_motion_flag)
 					{
 						body_index = i;
 						found = true;

@@ -2,6 +2,11 @@
 // Havok (third-party physics library): looks up a contact in the manifold of a pair of boxes by the pair of
 // box features that touch.
 
+enum
+{
+	k_havok_box_manifold_capacity = 8
+};
+
 struct s_havok_box_feature_result
 {
 	bool value;
@@ -30,7 +35,7 @@ class c_havok_box_feature_set
 {
 public:
 	char unknown0[0x20];
-	s_havok_box_feature_entry entries[8];
+	s_havok_box_feature_entry entries[k_havok_box_manifold_capacity];
 	long face_contact_count;
 	int count;
 

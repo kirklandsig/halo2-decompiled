@@ -219,8 +219,8 @@ def the_hills_points_go_to_whom_its_settings_say():
                 teams, inside, contested, each)
     source = read_file(os.path.join(ROOT, "src", "hill_and_territories.cpp"))
     rule = source[source.index("void hill_update_scores()\n{"):]
-    assert rule.index("engine_flags & 1") < rule.index("((teams - 1) & teams)") < rule.index(
-            "!(g_current_game->engine_flags & 2)")
+    assert (rule.index("engine_flags & k_hill_uncontested_scoring_flag") < rule.index("((teams - 1) & teams)") <
+            rule.index("!(g_current_game->engine_flags & k_hill_team_all_occupants_score_flag)"))
     hidden, before = {}, (feet, player_at, Level)
 
     class LevelWithHill:

@@ -15,6 +15,11 @@
 
 #include "actor_lifecycle.h"
 
+enum
+{
+	k_swarm_spawn_use_facing_flag = 4
+};
+
 // Turns a direction by the rotation of a matrix, and scales it too.
 __forceinline void swarm_transform_spawn_direction(transform4x3f const *matrix, vector3f const *direction, vector3f *result)
 {
@@ -32,7 +37,7 @@ __forceinline void swarm_transform_spawn_direction(transform4x3f const *matrix, 
 	result->k = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x;
 }
 
-// Fills the placement of a single creature that faces the forward direction of matrix (spawn_flags 4). matrix
+// Fills the placement of a single creature that faces the forward direction of matrix. matrix
 // is relative to a node of the object, or to the world if there is no object. Returns false, with the
 // placement untouched, if the object has no such node.
 // @retail 0x2907d0
@@ -67,7 +72,7 @@ bool swarm_build_spawn_placement(long source_object_index, short node_index, tra
 		placement->position = world_position;
 		placement->output_index = NONE;
 		vector3f_get_yaw_and_pitch(&placement->facing_angles, &world_direction);
-		placement->spawn_flags = 4;
+		placement->spawn_flags = k_swarm_spawn_use_facing_flag;
 		placement->creature_count = 1;
 	}
 	return result;

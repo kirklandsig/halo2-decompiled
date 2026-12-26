@@ -17,11 +17,29 @@
 #include "havok_world_body_access.h"
 #include "game_havok_world.h"
 
+enum
+{
+	k_maximum_physics_model_nodes = 256
+};
+
+enum e_physics_joint_kind
+{
+	_physics_joint_hinge = 0,
+	_physics_joint_limited_hinge = 1,
+	_physics_joint_ragdoll = 2,
+	_physics_joint_spring = 3,
+	_physics_joint_ball_and_socket = 4,
+	_physics_joint_slider = 5
+};
+
+#define k_datum_index_mask 0xffff
+#define k_havok_component_constrained_to_world_flag 0x400
+
 /* Each node maps to a body index or NONE. The unlisted entry covers bodies without a node. */
 struct s_list_rigid_bodies
 {
 	long count;
-	char lists[256];
+	char lists[k_maximum_physics_model_nodes];
 	char unlisted;
 };
 
@@ -46,7 +64,7 @@ struct s_component_frame_owner
 struct s_component_frame_map
 {
 	long unknown00;
-	char bodies[256];
+	char bodies[k_maximum_physics_model_nodes];
 	char fallback;
 };
 
@@ -186,38 +204,41 @@ static __forceinline char rigid_body_list_get(s_list_rigid_bodies const *bodies,
 static __forceinline s_havok_constraint_entities *joint_constraint_create(s_havok_component *component, s_physics_model_owner *owner,
 	s_list_rigid_bodies *bodies, s_component_joint *joint, s_physics_constraint_iterator *iterator, long type, long index)
 {
+	/* Resolve the joint frames in both bodies and look up any friction override. */
 	s_component_joint_override_group *group = &owner->physics->overrides[joint->override_index];
 	hkTransform frame_a, frame_b;
-	hkRigidBody *first_joint_body, *rigid_body_b;
+	hkRigidBody *rigid_body_a, *rigid_body_b;
 	real strength = 0.0f;
 	havok_constraint_resolve_body_frames(&frame_a, component, (s_component_frame_owner *)owner,
-		(s_component_frame_map const *)bodies, &frame_b, &first_joint_body, &rigid_body_b, &joint->frames);
-	for (long i = 0; i < group->count; i++)
+		(s_component_frame_map const *)bodies, &frame_b, &rigid_body_a, &rigid_body_b, &joint->frames);
+	for (long entry_index = 0; entry_index < group->count; entry_index++)
 	{
-		s_component_joint_override *entry = &group->entries[i];
+		s_component_joint_override *entry = &group->entries[entry_index];
 		if (entry->type == iterator->type && entry->index == iterator->index)
 		{
 			strength = entry->strength;
 			break;
 		}
 	}
+
+	/* Build the library constraint for this joint kind. */
 	s_havok_constraint_entities *constraint;
 	switch (type)
 	{
-	case 0:
+	case _physics_joint_hinge:
 		{
 			s_havok_hinge_defaults info;
-			((s_havok_hinge_frames *)&info)->havok_hinge_frames_initialize(first_joint_body, rigid_body_b,
+			((s_havok_hinge_frames *)&info)->havok_hinge_frames_initialize(rigid_body_a, rigid_body_b,
 				&frame_a.m_translation.m_quad, &frame_b.m_translation.m_quad,
 				&frame_a.m_rotation.m_col2.m_quad, &frame_b.m_rotation.m_col2.m_quad);
 			constraint = (s_havok_constraint_entities *)new c_havok_hinge(&info);
 		}
 		break;
-	case 1:
+	case _physics_joint_limited_hinge:
 		{
 			s_component_joint_hinge *hinge = &owner->physics->hinges[index];
 			s_havok_limited_hinge_defaults info;
-			((s_havok_limited_hinge_frames *)&info)->havok_limited_hinge_frames_initialize(first_joint_body, rigid_body_b,
+			((s_havok_limited_hinge_frames *)&info)->havok_limited_hinge_frames_initialize(rigid_body_a, rigid_body_b,
 				&frame_a.m_translation.m_quad, &frame_b.m_translation.m_quad,
 				&frame_a.m_rotation.m_col2.m_quad, &frame_b.m_rotation.m_col2.m_quad,
 				&frame_a.m_rotation.m_col1.m_quad, &frame_b.m_rotation.m_col1.m_quad);
@@ -231,11 +252,11 @@ static __forceinline s_havok_constraint_entities *joint_constraint_create(s_havo
 			constraint = (s_havok_constraint_entities *)new c_havok_limited_hinge(&info);
 		}
 		break;
-	case 2:
+	case _physics_joint_ragdoll:
 		{
 			s_component_joint_angles *angles = &owner->physics->angles[index];
 			s_havok_ragdoll_defaults info;
-			((s_havok_ragdoll_frames *)&info)->havok_ragdoll_frames_initialize(first_joint_body, rigid_body_b,
+			((s_havok_ragdoll_frames *)&info)->havok_ragdoll_frames_initialize(rigid_body_a, rigid_body_b,
 				&frame_a.m_translation.m_quad, &frame_b.m_translation.m_quad,
 				&frame_a.m_rotation.m_col2.m_quad, &frame_b.m_rotation.m_col2.m_quad,
 				&frame_a.m_rotation.m_col1.m_quad, &frame_b.m_rotation.m_col1.m_quad);
@@ -249,37 +270,37 @@ static __forceinline s_havok_constraint_entities *joint_constraint_create(s_havo
 			constraint = (s_havok_constraint_entities *)new c_havok_ragdoll(&info);
 		}
 		break;
-	case 3:
+	case _physics_joint_spring:
 		{
-			s_component_joint_kind3 *joint3 = &owner->physics->kind3[index];
+			s_component_joint_kind3 *spring = &owner->physics->kind3[index];
 			s_havok_spring_description info;
-			((s_havok_spring_anchors *)&info)->havok_spring_anchors_initialize(first_joint_body, rigid_body_b,
+			((s_havok_spring_anchors *)&info)->havok_spring_anchors_initialize(rigid_body_a, rigid_body_b,
 				&frame_a.m_translation.m_quad, &frame_b.m_translation.m_quad);
-			info.length = joint3->rest_length;
+			info.length = spring->rest_length;
 			constraint = (s_havok_constraint_entities *)new c_component_joint_3(&info);
 		}
 		break;
-	case 4:
+	case _physics_joint_ball_and_socket:
 		{
 			s_havok_ball_socket_description info;
-			info.body_a = first_joint_body;
+			info.body_a = rigid_body_a;
 			info.body_b = rigid_body_b;
 			info.pivot_a = frame_a.m_translation.m_quad;
 			info.pivot_b = frame_b.m_translation.m_quad;
 			constraint = (s_havok_constraint_entities *)new c_component_joint_4(&info);
 		}
 		break;
-	case 5:
+	case _physics_joint_slider:
 		{
-			s_component_joint_kind5 *joint5 = &owner->physics->kind5[index];
+			s_component_joint_kind5 *slider = &owner->physics->kind5[index];
 			s_havok_prismatic_description info;
-			((s_havok_prismatic_frames *)&info)->havok_prismatic_frames_initialize(first_joint_body, rigid_body_b,
+			((s_havok_prismatic_frames *)&info)->havok_prismatic_frames_initialize(rigid_body_a, rigid_body_b,
 				&frame_a.m_translation.m_quad, &frame_b.m_translation.m_quad,
 				&frame_a.m_rotation.m_col2.m_quad, &frame_b.m_rotation.m_col2.m_quad,
 				&frame_a.m_rotation.m_col1.m_quad, &frame_b.m_rotation.m_col1.m_quad);
-			info.maximum = joint5->maximum_travel;
-			info.minimum = joint5->minimum_travel;
-			info.friction = joint5->friction;
+			info.maximum = slider->maximum_travel;
+			info.minimum = slider->minimum_travel;
+			info.friction = slider->friction;
 			constraint = (s_havok_constraint_entities *)new c_component_joint_5(&info);
 		}
 		break;
@@ -299,7 +320,7 @@ void __stdcall havok_component_build_constraints(s_havok_component *component, s
 	havok_component_map_node_bodies(component_object_index, &bodies);
 	s_physics_constraint_iterator iterator;
 	long physics_model_index = owner->model->physics_model_index;
-	iterator.physics = g_tag_instances[physics_model_index & 0xffff].bytes;
+	iterator.physics = g_tag_instances[physics_model_index & k_datum_index_mask].bytes;
 	s_component_joint *joint;
 	long element_size;
 	for (physics_model_constraint_iterator_begin(&iterator); (joint = (s_component_joint *)physics_model_constraint_iterator_get_element(&iterator, &element_size)) != NULL;
@@ -321,21 +342,21 @@ void __stdcall havok_component_build_constraints(s_havok_component *component, s
 			}
 		}
 	}
-	// Only the first world constraint sets is_constrained_to_world (0x400) and gets checked
+	// Only the first world constraint sets is_constrained_to_world and gets checked
 	// against the main body. If it holds that body, the component clears both main indices.
-	component->flags &= ~0x400;
-	for (long i = 0; i < component->constraints.size; i++)
+	component->flags &= ~k_havok_component_constrained_to_world_flag;
+	for (long constraint_index = 0; constraint_index < component->constraints.size; constraint_index++)
 	{
-		hkEntity *entity = component->constraints.data[i].constraint->entity_b;
-		if (entity == (hkEntity *)havok_world_get_fixed_body(g_physics_simulation_world))
+		hkEntity *second_entity = component->constraints.data[constraint_index].constraint->entity_b;
+		if (second_entity == (hkEntity *)havok_world_get_fixed_body(g_physics_simulation_world))
 		{
 			if (component->main_rigid_body_index != NONE &&
-				(hkEntity *)component->rigid_bodies.data[component->main_rigid_body_index].rigid_body == component->constraints.data[i].constraint->entity_a)
+				(hkEntity *)component->rigid_bodies.data[component->main_rigid_body_index].rigid_body == component->constraints.data[constraint_index].constraint->entity_a)
 			{
 				component->main_rigid_body_index = NONE;
 				component->main_body_node_index = NONE;
 			}
-			component->flags |= 0x400;
+			component->flags |= k_havok_component_constrained_to_world_flag;
 			return;
 		}
 	}

@@ -15,6 +15,12 @@
 #include "structure_location.h"
 #include "object_transforms.h"
 
+enum
+{
+	k_object_search_all_partitions = 0,
+	k_trigger_volume_maximum_objects = 128
+};
+
 /* A trigger volume of the scenario. position is a corner of the box, and extents its size along the
    forward, left and up axes from there. object_name_index is NONE for a volume placed in the world;
    otherwise the box is placed on the node node_name of that object. radius is how far
@@ -61,7 +67,7 @@ struct s_trigger_volume_object_definition_view
 	long model_index;
 };
 
-#define OBJECT_GET_11C380(index) (((s_trigger_volume_object_header *)g_object_headers->data)[(index) & 0xffff].object)
+#define TRIGGER_VOLUME_OBJECT_GET(index) (((s_trigger_volume_object_header *)g_object_headers->data)[(index) & 0xffff].object)
 
 /* Gets the matrix from the volume's space to the world. Returns false when the object it is placed on does
    not exist or has no such node. The object is looked up twice to match the original's code. */
@@ -76,15 +82,15 @@ bool trigger_volume_get_matrix(long trigger_volume_index, transform4x3f *matrix)
 		long object_index = object_from_scenario_name(trigger_volume->object_name_index);
 		if (object_index != NONE)
 		{
-			s_trigger_volume_object_view *object = OBJECT_GET_11C380(object_index);
+			s_trigger_volume_object_view *object = TRIGGER_VOLUME_OBJECT_GET(object_index);
 			s_trigger_volume_object_definition_view *definition = (s_trigger_volume_object_definition_view *)g_tag_instances[object->definition_index & 0xffff].bytes;
 			long node_index = model_find_node_by_name(definition->model_index, trigger_volume->node_name);
 			if (node_index != NONE)
 			{
 				matrix4x3_from_position_and_axes(matrix, &trigger_volume->position, &trigger_volume->forward, &trigger_volume->up);
-				object = OBJECT_GET_11C380(object_index);
-				transform4x3f *field_50 = (transform4x3f *)((byte *)object + object->node_matrices_offset);
-				matrix4x3_concatenate(&field_50[(short)node_index], matrix, matrix);
+				object = TRIGGER_VOLUME_OBJECT_GET(object_index);
+				transform4x3f *node_matrices = (transform4x3f *)((byte *)object + object->node_matrices_offset);
+				matrix4x3_concatenate(&node_matrices[(short)node_index], matrix, matrix);
 				result = true;
 			}
 		}
@@ -145,7 +151,7 @@ bool trigger_volume_contains_point(long trigger_volume_index, point3f const *poi
 bool trigger_volume_contains_object(long object_index, long trigger_volume_index)
 {
 	bool result = false;
-	if (object_index != NONE && trigger_volume_contains_point(trigger_volume_index, &OBJECT_GET_11C380(object_index)->center))
+	if (object_index != NONE && trigger_volume_contains_point(trigger_volume_index, &TRIGGER_VOLUME_OBJECT_GET(object_index)->center))
 		result = true;
 	return result;
 }
@@ -192,13 +198,13 @@ long trigger_volume_list_objects(long trigger_volume_index, long type_mask)
 		location_find_for_position(&location, &center);
 		if (location.cluster_index != NONE)
 		{
-			long objects[128];
-			long count = objects_search_by_radius(0, type_mask, &location, &center, trigger_volume->radius, objects, 128);
+			long objects[k_trigger_volume_maximum_objects];
+			long count = objects_search_by_radius(k_object_search_all_partitions, type_mask, &location, &center, trigger_volume->radius, objects, k_trigger_volume_maximum_objects);
 			for (long i = 0; i < count; i++)
 			{
 				long object_index = objects[i];
 				if (object_index != NONE &&
-					trigger_volume_contains_point(trigger_volume_index, &OBJECT_GET_11C380(object_index)->center))
+					trigger_volume_contains_point(trigger_volume_index, &TRIGGER_VOLUME_OBJECT_GET(object_index)->center))
 				{
 					object_list_prepend(list_index, object_index);
 				}

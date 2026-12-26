@@ -3,6 +3,13 @@
 // id. The ids stay the same while the points change places, so a table gives the present index for each id.
 #include "havok_constraint_manager.h"
 
+#define k_havok_array_capacity_mask 0x7fffffff
+
+enum
+{
+	k_free_contact_point_index = 0xff
+};
+
 // @retail 0x318f10
 s_havok_stored_contact_point *c_havok_contact_constraint_manager::point(unsigned short id)
 {
@@ -21,16 +28,19 @@ void s_havok_contact_id_map::collect(s_havok_growable_array *out) const
 {
 	for (long i = 0; i < size; ++i)
 	{
-		if (data[i] != 0xff)
+		if (data[i] != k_free_contact_point_index)
 		{
-			if (out->size == (out->capacity_and_flags & 0x7fffffff))
-				havok_array_double_capacity(out,2);
+			if (out->size == (out->capacity_and_flags & k_havok_array_capacity_mask))
+			{
+				havok_array_double_capacity(out, sizeof(unsigned short));
+			}
 			((unsigned short *)out->data)[out->size] = (unsigned short)i;
 			out->size++;
 		}
 	}
 }
 
+// Appends every contact id in use to out.
 // @retail 0x318fa0
 void c_havok_contact_constraint_manager::collect(s_havok_growable_array *out) const
 {

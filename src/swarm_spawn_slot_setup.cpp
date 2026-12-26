@@ -16,11 +16,20 @@
 #include "actor_state_and_controls.h"
 #include "swarm_spawn_velocity.h"
 
-struct s_actor_spawn_placement;
+enum
+{
+	k_instant_spawn_maximum_ticks = 1,
+	k_swarm_spawn_random_throw_flag = 2,
+	k_instant_spawn_creature_count = 3
+};
+
+#define k_spawn_interval_minimum_seconds 0.1f
+#define k_spawn_interval_maximum_seconds 0.5f
+
 struct s_squad_starting_location;
 
 /* swarm_build_spawn_placement fills this 0x64-byte record as an s_actor_spawn_placement.
-   With spawn_flags set to 2, swarm_spawn_creature throws each creature in a random direction.
+   With k_swarm_spawn_random_throw_flag, swarm_spawn_creature throws each creature in a random direction.
    With 4, the creature faces the direction given by the placement. */
 struct s_swarm_effect_placement
 {
@@ -66,28 +75,9 @@ struct s_swarm_effect_spawn_slot
 	short ticks;
 };
 
-/* The swarm (0x34 bytes). swarm.h has it as s_swarm. */
-struct s_swarm_spawn_link
+static __forceinline s_actor_datum *slot_actor_get(long actor_index)
 {
-	byte unknown00[0x18];
-	long first_creature_index;
-	byte unknown1c[0x31 - 0x1c];
-	bool may_have_spawn_slot;
-	byte unknown32[2];
-};
-
-/* The actor, for its swarm (record_index). */
-struct s_swarm_spawn_actor
-{
-	byte unknown000[0x1c];
-	long record_index;
-};
-
-struct s_swarm_spawn_slot;
-
-static __forceinline s_swarm_spawn_actor *slot_actor_get(long actor_index)
-{
-	return (s_swarm_spawn_actor *)actor_datum_get(actor_index);
+	return actor_datum_get(actor_index);
 }
 
 /* Steps the seed and returns a random number between lower and upper. */
@@ -107,10 +97,10 @@ void __stdcall swarm_initialize_spawn_slot(long character_index, long delay_tick
 	s_swarm_effect_placement placement;
 	s_swarm_effect_spawn_slot *slot = &((s_swarm_effect_spawn_slot *)g_swarm_spawn_slots)[slot_index];
 	bool placed = swarm_build_spawn_placement(source_object_index, (short)node_index, matrix, (s_actor_spawn_placement *)&placement);
-	if ((short)delay_ticks <= 1)
+	if ((short)delay_ticks <= k_instant_spawn_maximum_ticks)
 	{
-		placement.spawn_flags = 2;
-		placement.creature_count = 3;
+		placement.spawn_flags = k_swarm_spawn_random_throw_flag;
+		placement.creature_count = k_instant_spawn_creature_count;
 	}
 	if (!placed)
 		return;
@@ -118,24 +108,24 @@ void __stdcall swarm_initialize_spawn_slot(long character_index, long delay_tick
 	long actor_index = actor_create_from_placement(character_index, NONE, (s_squad_starting_location const *)&placement, false);
 	if (actor_index != NONE)
 	{
-		s_swarm_spawn_actor *actor = slot_actor_get(actor_index);
+		s_actor_datum *actor = slot_actor_get(actor_index);
 		actor_change_activation(actor_index, true);
-		long record = actor->record_index;
-		if (record != NONE)
+		long swarm_handle = actor->swarm_index;
+		if (swarm_handle != NONE)
 		{
-			s_swarm_spawn_link *group = &((s_swarm_spawn_link *)g_swarms->data)[record & 0xffff];
-			group->may_have_spawn_slot = true;
+			s_swarm *swarm = &((s_swarm *)g_swarms->data)[swarm_handle & 0xffff];
+			swarm->spawn_slot_reference = true;
 			slot->transform = *matrix;
 			slot->marker_index = (short)node_index;
 			slot->object_index = source_object_index;
-			slot->record_index = record;
+			slot->record_index = swarm_handle;
 			slot->definition_index = character_index;
 			slot->minimum_launch_speed = minimum_speed;
 			slot->count = (short)delay_ticks;
 			slot->maximum_launch_speed = maximum_speed;
-			real delay = random_real_range(&g_random_seeds->deterministic_seed, 0.1f, 0.5f) * g_game_time_globals->ticks_per_second;
+			real delay = random_real_range(&g_random_seeds->deterministic_seed, k_spawn_interval_minimum_seconds, k_spawn_interval_maximum_seconds) * g_game_time_globals->ticks_per_second;
 			slot->ticks = (short)real_to_long(delay);
-			swarm_launch_spawned_creature(slot_index, group->first_creature_index);
+			swarm_launch_spawned_creature(slot_index, swarm->first_creature_index);
 		}
 	}
 }

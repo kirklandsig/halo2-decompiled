@@ -4,7 +4,6 @@
 
 #include "havok_bsp_rigid_body.h"
 
-
 class c_havok_wrapped_ray_target;
 
 // The child inherits the wrapper's key and placement. Its parent points back to the wrapper's query body.
@@ -22,10 +21,10 @@ public:
 		placement = body->range.placement;
 	}
 
-	__forceinline void set_shape(c_havok_wrapped_ray_target *value)
+	__forceinline void set_shape(c_havok_wrapped_ray_target *child_shape)
 	{
 		key = parent->range.key;
-		shape = value;
+		shape = child_shape;
 	}
 };
 
@@ -41,22 +40,23 @@ public:
 	virtual void slot5() = 0;
 	virtual void slot6() = 0;
 	virtual void slot7() = 0;
-	virtual c_havok_ray_test_result slot8(s_havok_shape_ray_input const *a, s_havok_collection_ray_hit *b) = 0;
-	virtual void slot9(void const *a, const c_havok_wrapper_ray_body *query, void *c) = 0;
+	virtual c_havok_ray_test_result slot8(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) = 0;
+	virtual void slot9(void const *ray, const c_havok_wrapper_ray_body *child_body, void *collector) = 0;
 };
 
+// Forwards the ray test to the wrapped child shape.
 // @retail 0x2fc080
-c_havok_ray_test_result c_havok_child_shape_wrapper::cast_ray(s_havok_shape_ray_input const *a, s_havok_collection_ray_hit *b) const
+c_havok_ray_test_result c_havok_child_shape_wrapper::cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const
 {
-	return target->slot8(a, b);
+	return target->slot8(ray, hit);
 }
 
 // Passes the ray on with a new side for the child, so that a hit is reported on the child as a part of the
 // wrapper.
 // @retail 0x2fc0a0
-void c_havok_child_shape_wrapper::collect_hit(void const *a, const s_shape_query_body *input, void *c) const
+void c_havok_child_shape_wrapper::collect_hit(void const *ray, const s_shape_query_body *body, void *collector) const
 {
-	c_havok_wrapper_ray_body query(input);
-	query.set_shape(target);
-	target->slot9(a, &query, c);
+	c_havok_wrapper_ray_body child_body(body);
+	child_body.set_shape(target);
+	target->slot9(ray, &child_body, collector);
 }

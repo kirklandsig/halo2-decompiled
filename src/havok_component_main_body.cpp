@@ -11,14 +11,16 @@ struct s_small_index
 	long count;
 };
 
-__declspec(noinline) short havok_component_main_body_index(const s_small_index *data);
+__declspec(noinline) short havok_component_main_body_index(const s_small_index *component);
 
 // An index outside the component's rigid body array counts as NONE.
 // @retail 0x000b67a0
-inline short havok_component_main_body_index(const s_small_index *data)
+inline short havok_component_main_body_index(const s_small_index *component)
 {
-	signed char index = data->index;
-	if (index >= 0 && index < data->count)
+	signed char index = component->index;
+	if (index >= 0 && index < component->count)
+	{
 		return index;
+	}
 	return NONE;
 }

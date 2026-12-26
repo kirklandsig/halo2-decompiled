@@ -5,18 +5,20 @@
 // and release it on a miss. The swapped queries take the bounded shape as the second body.
 #include "havok_bounding_volume_agents.h"
 
+#define k_havok_float_sign_mask 0x80000000
+
 // The first body with the bounding volume as its shape, and then, after set_shape, with the shape inside. The
 // wrapper's child is the bounding volume here. The parent is set before the placement to match the original's
 // code.
 struct s_havok_bounding_volume_child_side : s_havok_child_query_body
 {
-	s_havok_bounding_volume_child_side(s_havok_child_query_body const *p, void const *where, s_havok_child_shape_wrapper const *wrapper)
+	s_havok_bounding_volume_child_side(s_havok_child_query_body const *parent_body, void const *body_placement, s_havok_child_shape_wrapper const *wrapper)
 	{
-		parent = p;
-		placement = where;
-		void const *inner = wrapper->child;
+		parent = parent_body;
+		placement = body_placement;
+		void const *bounding_volume = wrapper->child;
 		key = parent->key;
-		shape = inner;
+		shape = bounding_volume;
 	}
 
 	void set_shape(void const *inner)
@@ -26,18 +28,20 @@ struct s_havok_bounding_volume_child_side : s_havok_child_query_body
 	}
 };
 
-static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {k_havok_float_sign_mask, k_havok_float_sign_mask, k_havok_float_sign_mask, k_havok_float_sign_mask};
 
 // The same as havok_timer_try_append. Written this way to match the original's code.
 struct s_havok_timer_room_test
 {
- bool value;
- s_havok_timer_room_test(bool available) : value(available) {}
+	bool value;
+	s_havok_timer_room_test(bool available) : value(available) {}
 };
 static __forceinline void havok_bounding_volume_mark_time(char const *label)
 {
- if (s_havok_timer_room_test(g_havok_timing_buffer_cursor < g_havok_timing_buffer_limit).value)
-  havok_timer_append_unchecked(label);
+	if (s_havok_timer_room_test(g_havok_timing_buffer_cursor < g_havok_timing_buffer_limit).value)
+	{
+		havok_timer_append_unchecked(label);
+	}
 }
 
 // The child agents' slots are 1 for penetrations, 2 for closest points, 3 for the linear cast, 4 for the
@@ -56,33 +60,33 @@ void c_havok_bounding_volume_agent::cleanup()
 
 // Makes the child agent for the bounding volume only. The one for the shape inside waits until it is needed.
 // @retail 0x2e6d70
-c_havok_bounding_volume_agent::c_havok_bounding_volume_agent(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *manager) : c_havok_agent_base(manager)
+c_havok_bounding_volume_agent::c_havok_bounding_volume_agent(s_havok_child_query_body const *bounded_body, s_havok_child_query_body const *other_body, s_havok_dispatch *const *input, void *manager) : c_havok_agent_base(manager)
 {
-	s_havok_bounding_volume_child_side child(a, a->placement, (s_havok_child_shape_wrapper const *)a->shape);
+	s_havok_bounding_volume_child_side child(bounded_body, bounded_body->placement, (s_havok_child_shape_wrapper const *)bounded_body->shape);
 	s_havok_dispatch *table = *input;
-	long first = ((c_havok_transform_type_view *)child.shape)->type();
-	long second = ((c_havok_transform_type_view *)b->shape)->type();
-	havok_create_handler_proc handler = table->create[first][second];
-	bounding_agent = handler(&child, b, input, manager);
+	long bounding_type = ((c_havok_transform_type_view *)child.shape)->type();
+	long other_type = ((c_havok_transform_type_view *)other_body->shape)->type();
+	havok_create_handler_proc handler = table->create[bounding_type][other_type];
+	bounding_agent = handler(&child, other_body, input, manager);
 	child_agent = 0;
 }
 
 // @retail 0x2e6e30
-c_havok_bounding_volume_agent *__cdecl havok_bounding_volume_agent_create(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *manager)
+c_havok_bounding_volume_agent *__cdecl havok_bounding_volume_agent_create(s_havok_child_query_body const *bounded_body, s_havok_child_query_body const *other_body, s_havok_dispatch *const *input, void *manager)
 {
-	return new c_havok_bounding_volume_agent(a, b, input, manager);
+	return new c_havok_bounding_volume_agent(bounded_body, other_body, input, manager);
 }
 
 // Adds the contacts of the shape inside while its bounding volume overlaps the other shape, which the
 // collector tells by its early_out.
 // @retail 0x2e6e90
-void c_havok_bounding_volume_agent::process_collision(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
+void c_havok_bounding_volume_agent::process_collision(s_havok_child_query_body const *bounded_body, void const *other_body, void const *input, void *collector)
 {
 	havok_bounding_volume_mark_time("LthkBvAgent");
-	s_havok_bounding_volume_shape const *shape = (s_havok_bounding_volume_shape const *)a->shape;
-	s_havok_bounding_volume_child_side child(a, a->placement, (s_havok_child_shape_wrapper const *)shape);
+	s_havok_bounding_volume_shape const *shape = (s_havok_bounding_volume_shape const *)bounded_body->shape;
+	s_havok_bounding_volume_child_side child(bounded_body, bounded_body->placement, (s_havok_child_shape_wrapper const *)shape);
 	c_havok_flag_body_pair_collector overlap;
-	bounding_agent->slot_1(&child, b, input, &overlap);
+	bounding_agent->slot_1(&child, other_body, input, &overlap);
 	if (overlap.early_out)
 	{
 		havok_timer_try_append("Stchild");
@@ -91,12 +95,12 @@ void c_havok_bounding_volume_agent::process_collision(s_havok_child_query_body c
 		{
 			void *manager = contact_manager;
 			s_havok_dispatch *table = *(s_havok_dispatch *const *)input;
-			long first = ((c_havok_transform_type_view *)child.shape)->type();
-			long second = ((c_havok_transform_type_view *)((s_havok_child_query_body const *)b)->shape)->type();
-			havok_create_handler_proc handler = table->create[first][second];
-			child_agent = handler(&child, (s_havok_child_query_body const *)b, (s_havok_dispatch *const *)input, manager);
+			long child_type = ((c_havok_transform_type_view *)child.shape)->type();
+			long other_type = ((c_havok_transform_type_view *)((s_havok_child_query_body const *)other_body)->shape)->type();
+			havok_create_handler_proc handler = table->create[child_type][other_type];
+			child_agent = handler(&child, (s_havok_child_query_body const *)other_body, (s_havok_dispatch *const *)input, manager);
 		}
-		child_agent->slot_4(&child, b, input, collector);
+		child_agent->slot_4(&child, other_body, input, collector);
 	}
 	else if (child_agent)
 	{
@@ -109,13 +113,13 @@ void c_havok_bounding_volume_agent::process_collision(s_havok_child_query_body c
 // Casts the bounding volume first. The one collector takes both the hits on the way and those at the start,
 // so a volume that already touches the other shape counts as hit.
 // @retail 0x2e7030
-void c_havok_bounding_volume_agent::linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector)
+void c_havok_bounding_volume_agent::linear_cast(s_havok_child_query_body const *bounded_body, void const *other_body, void const *input, void *collector, void *start_collector)
 {
 	havok_bounding_volume_mark_time("LthkBvAgent");
-	s_havok_bounding_volume_shape const *shape = (s_havok_bounding_volume_shape const *)a->shape;
-	s_havok_bounding_volume_child_side child(a, a->placement, (s_havok_child_shape_wrapper const *)shape);
+	s_havok_bounding_volume_shape const *shape = (s_havok_bounding_volume_shape const *)bounded_body->shape;
+	s_havok_bounding_volume_child_side child(bounded_body, bounded_body->placement, (s_havok_child_shape_wrapper const *)shape);
 	c_havok_closest_point_collector closest;
-	bounding_agent->slot_3(&child, b, input, &closest, &closest);
+	bounding_agent->slot_3(&child, other_body, input, &closest, &closest);
 	if (closest.has_hit)
 	{
 		havok_timer_try_append("Stchild");
@@ -124,12 +128,12 @@ void c_havok_bounding_volume_agent::linear_cast(s_havok_child_query_body const *
 		{
 			void *manager = contact_manager;
 			s_havok_dispatch *table = *(s_havok_dispatch *const *)input;
-			long first = ((c_havok_transform_type_view *)child.shape)->type();
-			long second = ((c_havok_transform_type_view *)((s_havok_child_query_body const *)b)->shape)->type();
-			havok_create_handler_proc handler = table->create[first][second];
-			child_agent = handler(&child, (s_havok_child_query_body const *)b, (s_havok_dispatch *const *)input, manager);
+			long child_type = ((c_havok_transform_type_view *)child.shape)->type();
+			long other_type = ((c_havok_transform_type_view *)((s_havok_child_query_body const *)other_body)->shape)->type();
+			havok_create_handler_proc handler = table->create[child_type][other_type];
+			child_agent = handler(&child, (s_havok_child_query_body const *)other_body, (s_havok_dispatch *const *)input, manager);
 		}
-		child_agent->slot_3(&child, b, input, collector, start_collector);
+		child_agent->slot_3(&child, other_body, input, collector, start_collector);
 	}
 	else if (child_agent)
 	{
@@ -141,36 +145,36 @@ void c_havok_bounding_volume_agent::linear_cast(s_havok_child_query_body const *
 
 // The same cast for a pair that has no agent.
 // @retail 0x2e71f0
-void __cdecl havok_bounding_volume_query_linear_cast(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *collector, void *start_collector)
+void __cdecl havok_bounding_volume_query_linear_cast(s_havok_child_query_body const *bounded_body, s_havok_child_query_body const *other_body, s_havok_dispatch *const *input, void *collector, void *start_collector)
 {
 	havok_bounding_volume_mark_time("LthkBvAgent");
-	s_havok_bounding_volume_shape const *shape = (s_havok_bounding_volume_shape const *)a->shape;
-	s_havok_bounding_volume_child_side child(a, a->placement, (s_havok_child_shape_wrapper const *)shape);
-	long first = ((c_havok_transform_type_view *)child.shape)->type();
-	long second = ((c_havok_transform_type_view *)b->shape)->type();
-	havok_cast_handler_proc handler = (*input)->linear_cast[first][second];
+	s_havok_bounding_volume_shape const *shape = (s_havok_bounding_volume_shape const *)bounded_body->shape;
+	s_havok_bounding_volume_child_side child(bounded_body, bounded_body->placement, (s_havok_child_shape_wrapper const *)shape);
+	long bounding_type = ((c_havok_transform_type_view *)child.shape)->type();
+	long other_type = ((c_havok_transform_type_view *)other_body->shape)->type();
+	havok_cast_handler_proc handler = (*input)->linear_cast[bounding_type][other_type];
 	c_havok_closest_point_collector closest;
-	handler(&child, b, input, &closest, &closest);
+	handler(&child, other_body, input, &closest, &closest);
 	if (closest.has_hit)
 	{
 		havok_timer_try_append("Stchild");
 		child.set_shape(shape->child);
-		long inner = ((c_havok_transform_type_view *)child.shape)->type();
-		(*input)->linear_cast[inner][second](&child, b, input, collector, start_collector);
+		long child_type = ((c_havok_transform_type_view *)child.shape)->type();
+		(*input)->linear_cast[child_type][other_type](&child, other_body, input, collector, start_collector);
 	}
 	havok_timer_try_append("lt");
 }
 
 // Finds the closest points of the shape inside, but only while its bounding volume overlaps the other shape.
 // @retail 0x2e7370
-void c_havok_bounding_volume_agent::get_closest_points(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
+void c_havok_bounding_volume_agent::get_closest_points(s_havok_child_query_body const *bounded_body, void const *other_body, void const *input, void *collector)
 {
 	havok_bounding_volume_mark_time("LthkBvAgent");
 	{
-		s_havok_bounding_volume_shape const *shape = (s_havok_bounding_volume_shape const *)a->shape;
-		s_havok_bounding_volume_child_side child(a, a->placement, (s_havok_child_shape_wrapper const *)shape);
+		s_havok_bounding_volume_shape const *shape = (s_havok_bounding_volume_shape const *)bounded_body->shape;
+		s_havok_bounding_volume_child_side child(bounded_body, bounded_body->placement, (s_havok_child_shape_wrapper const *)shape);
 		c_havok_flag_body_pair_collector overlap;
-		bounding_agent->slot_1(&child, b, input, &overlap);
+		bounding_agent->slot_1(&child, other_body, input, &overlap);
 		if (overlap.early_out)
 		{
 			havok_timer_try_append("Stchild");
@@ -179,12 +183,12 @@ void c_havok_bounding_volume_agent::get_closest_points(s_havok_child_query_body 
 			{
 				void *manager = contact_manager;
 				s_havok_dispatch *table = *(s_havok_dispatch *const *)input;
-				long first = ((c_havok_transform_type_view *)child.shape)->type();
-				long second = ((c_havok_transform_type_view *)((s_havok_child_query_body const *)b)->shape)->type();
-				havok_create_handler_proc handler = table->create[first][second];
-				child_agent = handler(&child, (s_havok_child_query_body const *)b, (s_havok_dispatch *const *)input, manager);
+				long child_type = ((c_havok_transform_type_view *)child.shape)->type();
+				long other_type = ((c_havok_transform_type_view *)((s_havok_child_query_body const *)other_body)->shape)->type();
+				havok_create_handler_proc handler = table->create[child_type][other_type];
+				child_agent = handler(&child, (s_havok_child_query_body const *)other_body, (s_havok_dispatch *const *)input, manager);
 			}
-			child_agent->slot_2(&child, b, input, collector);
+			child_agent->slot_2(&child, other_body, input, collector);
 		}
 		else if (child_agent)
 		{
@@ -197,23 +201,23 @@ void c_havok_bounding_volume_agent::get_closest_points(s_havok_child_query_body 
 
 // The same query for a pair that has no agent.
 // @retail 0x2e7510
-void __cdecl havok_bounding_volume_query_closest_points(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *collector)
+void __cdecl havok_bounding_volume_query_closest_points(s_havok_child_query_body const *bounded_body, s_havok_child_query_body const *other_body, s_havok_dispatch *const *input, void *collector)
 {
 	havok_bounding_volume_mark_time("LthkBvAgent");
 	{
-		s_havok_bounding_volume_shape const *shape = (s_havok_bounding_volume_shape const *)a->shape;
-		s_havok_bounding_volume_child_side child(a, a->placement, (s_havok_child_shape_wrapper const *)shape);
-		long first = ((c_havok_transform_type_view *)child.shape)->type();
-		long second = ((c_havok_transform_type_view *)b->shape)->type();
-		havok_query_handler_proc handler = (*input)->penetration[first][second];
+		s_havok_bounding_volume_shape const *shape = (s_havok_bounding_volume_shape const *)bounded_body->shape;
+		s_havok_bounding_volume_child_side child(bounded_body, bounded_body->placement, (s_havok_child_shape_wrapper const *)shape);
+		long bounding_type = ((c_havok_transform_type_view *)child.shape)->type();
+		long other_type = ((c_havok_transform_type_view *)other_body->shape)->type();
+		havok_query_handler_proc handler = (*input)->penetration[bounding_type][other_type];
 		c_havok_flag_body_pair_collector overlap;
-		handler(&child, b, input, &overlap);
+		handler(&child, other_body, input, &overlap);
 		if (overlap.early_out)
 		{
 			havok_timer_try_append("Stchild");
 			child.set_shape(shape->child);
-			long inner = ((c_havok_transform_type_view *)child.shape)->type();
-			(*input)->closest[inner][second](&child, b, input, collector);
+			long child_type = ((c_havok_transform_type_view *)child.shape)->type();
+			(*input)->closest[child_type][other_type](&child, other_body, input, collector);
 		}
 		havok_timer_try_append("lt");
 	}
@@ -221,39 +225,39 @@ void __cdecl havok_bounding_volume_query_closest_points(s_havok_child_query_body
 
 // Tests the bounding volume alone: a hit does not mean that the shape inside is touched.
 // @retail 0x2e7670
-void c_havok_bounding_volume_agent::get_penetrations(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
+void c_havok_bounding_volume_agent::get_penetrations(s_havok_child_query_body const *bounded_body, void const *other_body, void const *input, void *collector)
 {
 	havok_timer_try_append("TthkBvAgent");
-	s_havok_child_query_body child(a, a->placement, (s_havok_child_shape_wrapper const *)a->shape);
-	bounding_agent->slot_1(&child, b, input, collector);
+	s_havok_child_query_body child(bounded_body, bounded_body->placement, (s_havok_child_shape_wrapper const *)bounded_body->shape);
+	bounding_agent->slot_1(&child, other_body, input, collector);
 	havok_timer_try_append("Et");
 }
 
 // The same test for a pair that has no agent.
 // @retail 0x2e7710
-void __cdecl havok_bounding_volume_query_penetrations(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *collector)
+void __cdecl havok_bounding_volume_query_penetrations(s_havok_child_query_body const *bounded_body, s_havok_child_query_body const *other_body, s_havok_dispatch *const *input, void *collector)
 {
 	havok_timer_try_append("TthkBvAgent");
-	s_havok_bounding_volume_child_side child(a, a->placement, (s_havok_child_shape_wrapper const *)a->shape);
-	long first = ((c_havok_transform_type_view *)child.shape)->type();
-	long second = ((c_havok_transform_type_view *)b->shape)->type();
-	(*input)->penetration[first][second](&child, b, input, collector);
+	s_havok_bounding_volume_child_side child(bounded_body, bounded_body->placement, (s_havok_child_shape_wrapper const *)bounded_body->shape);
+	long bounding_type = ((c_havok_transform_type_view *)child.shape)->type();
+	long other_type = ((c_havok_transform_type_view *)other_body->shape)->type();
+	(*input)->penetration[bounding_type][other_type](&child, other_body, input, collector);
 	havok_timer_try_append("Et");
 }
 
 // @retail 0x2e77d0
-void c_havok_bounding_volume_agent::update_filter(s_havok_child_query_body const *a, void const *b, void const *input)
+void c_havok_bounding_volume_agent::update_filter(s_havok_child_query_body const *bounded_body, void const *other_body, void const *input)
 {
-	s_havok_bounding_volume_shape const *shape = (s_havok_bounding_volume_shape const *)a->shape;
-	s_havok_child_query_body child(a, a->placement, (s_havok_child_shape_wrapper const *)shape);
-	bounding_agent->slot_7(&child, b, input);
+	s_havok_bounding_volume_shape const *shape = (s_havok_bounding_volume_shape const *)bounded_body->shape;
+	s_havok_child_query_body child(bounded_body, bounded_body->placement, (s_havok_child_shape_wrapper const *)shape);
+	bounding_agent->slot_7(&child, other_body, input);
 	if (child_agent)
 	{
 		long key = child.parent->key;
-		void const *inner = shape->child;
+		void const *child_shape = shape->child;
 		child.key = key;
-		child.shape = inner;
-		child_agent->slot_7(&child, b, input);
+		child.shape = child_shape;
+		child_agent->slot_7(&child, other_body, input);
 	}
 }
 
@@ -264,52 +268,52 @@ void c_havok_bounding_volume_agent::is_swapped(bool *result)
 
 // Tests only the second body's bounding volume and reports overlaps in the original pair order.
 // @retail 0x2e7850
-void __cdecl havok_bounding_volume_query_penetrations_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, c_havok_collision_body_pair_collector *collector)
+void __cdecl havok_bounding_volume_query_penetrations_swapped(s_havok_child_query_body const *other_body, s_havok_child_query_body const *bounded_body, s_havok_dispatch *const *input, c_havok_collision_body_pair_collector *collector)
 {
 	c_havok_flip_body_pair_collector flipped(collector);
-	havok_bounding_volume_query_penetrations(b, a, input, &flipped);
+	havok_bounding_volume_query_penetrations(bounded_body, other_body, input, &flipped);
 }
 
 // Finds closest points with a shape inside a bounding volume as the second shape and turns the results back.
 // @retail 0x2e78b0
-void __cdecl havok_bounding_volume_query_closest_points_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, c_havok_collision_point_collector *collector)
+void __cdecl havok_bounding_volume_query_closest_points_swapped(s_havok_child_query_body const *other_body, s_havok_child_query_body const *bounded_body, s_havok_dispatch *const *input, c_havok_collision_point_collector *collector)
 {
 	c_havok_flip_point_collector flipped(collector);
-	havok_bounding_volume_query_closest_points(b, a, input, &flipped);
+	havok_bounding_volume_query_closest_points(bounded_body, other_body, input, &flipped);
 }
 
 // @retail 0x2e7910
-void c_havok_bounding_volume_agent_swapped::get_penetrations(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
+void c_havok_bounding_volume_agent_swapped::get_penetrations(s_havok_child_query_body const *other_body, void const *bounded_body, void const *input, void *collector)
 {
 	c_havok_flip_body_pair_collector flipped((c_havok_collision_body_pair_collector *)collector);
-	c_havok_bounding_volume_agent::get_penetrations((s_havok_child_query_body const *)b, a, input, &flipped);
+	c_havok_bounding_volume_agent::get_penetrations((s_havok_child_query_body const *)bounded_body, other_body, input, &flipped);
 }
 
 // @retail 0x2e7970
-void c_havok_bounding_volume_agent_swapped::get_closest_points(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
+void c_havok_bounding_volume_agent_swapped::get_closest_points(s_havok_child_query_body const *other_body, void const *bounded_body, void const *input, void *collector)
 {
 	c_havok_flip_point_collector flipped((c_havok_collision_point_collector *)collector);
-	c_havok_bounding_volume_agent::get_closest_points((s_havok_child_query_body const *)b, a, input, &flipped);
+	c_havok_bounding_volume_agent::get_closest_points((s_havok_child_query_body const *)bounded_body, other_body, input, &flipped);
 }
 
 // Turns back the normals of the contacts this call adds, and leaves those that were in the output before.
 // @retail 0x2e79d0
-void c_havok_bounding_volume_agent_swapped::process_collision(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
+void c_havok_bounding_volume_agent_swapped::process_collision(s_havok_child_query_body const *other_body, void const *bounded_body, void const *input, void *collector)
 {
 	s_havok_collision_output *output = (s_havok_collision_output *)collector;
-	long i = output->points->count;
-	c_havok_bounding_volume_agent::process_collision((s_havok_child_query_body const *)b, a, input, collector);
-	for (; i < output->points->count; ++i)
+	long contact_index = output->points->count;
+	c_havok_bounding_volume_agent::process_collision((s_havok_child_query_body const *)bounded_body, other_body, input, collector);
+	for (; contact_index < output->points->count; ++contact_index)
 	{
-		__m128 &normal = output->points->data[i].normal;
+		__m128 &normal = output->points->data[contact_index].normal;
 		normal = _mm_xor_ps(normal, *(const __m128 *)g_havok_vector_sign_mask);
 	}
 }
 
 // @retail 0x2e7a30
-void c_havok_bounding_volume_agent_swapped::update_filter(s_havok_child_query_body const *a, void const *b, void const *input)
+void c_havok_bounding_volume_agent_swapped::update_filter(s_havok_child_query_body const *other_body, void const *bounded_body, void const *input)
 {
-	c_havok_bounding_volume_agent::update_filter((s_havok_child_query_body const *)b, a, input);
+	c_havok_bounding_volume_agent::update_filter((s_havok_child_query_body const *)bounded_body, other_body, input);
 }
 
 void c_havok_bounding_volume_agent_swapped::is_swapped(bool *result)
@@ -319,7 +323,7 @@ void c_havok_bounding_volume_agent_swapped::is_swapped(bool *result)
 
 // Casts with a shape inside a bounding volume as the second shape, reversing the path and turning hits back.
 // @retail 0x2e7ab0
-void __cdecl havok_bounding_volume_query_linear_cast_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_linear_cast_query const *input, c_havok_collision_point_collector *collector, c_havok_collision_point_collector *start_collector)
+void __cdecl havok_bounding_volume_query_linear_cast_swapped(s_havok_child_query_body const *other_body, s_havok_child_query_body const *bounded_body, s_havok_linear_cast_query const *input, c_havok_collision_point_collector *collector, c_havok_collision_point_collector *start_collector)
 {
 	s_havok_linear_cast_query flipped_input;
 	flipped_input.collision = input->collision;
@@ -330,17 +334,17 @@ void __cdecl havok_bounding_volume_query_linear_cast_swapped(s_havok_child_query
 	if (start_collector)
 	{
 		c_havok_flip_cast_collector flipped_start(input->path, start_collector);
-		havok_bounding_volume_query_linear_cast(b, a, &flipped_input.collision.dispatcher, &flipped, &flipped_start);
+		havok_bounding_volume_query_linear_cast(bounded_body, other_body, &flipped_input.collision.dispatcher, &flipped, &flipped_start);
 	}
 	else
 	{
-		havok_bounding_volume_query_linear_cast(b, a, &flipped_input.collision.dispatcher, &flipped, 0);
+		havok_bounding_volume_query_linear_cast(bounded_body, other_body, &flipped_input.collision.dispatcher, &flipped, 0);
 	}
 }
 
 // The same cast through the agent.
 // @retail 0x2e7bb0
-void c_havok_bounding_volume_agent_swapped::linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector)
+void c_havok_bounding_volume_agent_swapped::linear_cast(s_havok_child_query_body const *other_body, void const *bounded_body, void const *input, void *collector, void *start_collector)
 {
 	s_havok_linear_cast_query const *cast_input = (s_havok_linear_cast_query const *)input;
 	s_havok_linear_cast_query flipped_input;
@@ -352,17 +356,17 @@ void c_havok_bounding_volume_agent_swapped::linear_cast(s_havok_child_query_body
 	if (start_collector)
 	{
 		c_havok_flip_cast_collector flipped_start(cast_input->path, (c_havok_collision_point_collector *)start_collector);
-		c_havok_bounding_volume_agent::linear_cast((s_havok_child_query_body const *)b, a, &flipped_input, &flipped, &flipped_start);
+		c_havok_bounding_volume_agent::linear_cast((s_havok_child_query_body const *)bounded_body, other_body, &flipped_input, &flipped, &flipped_start);
 	}
 	else
 	{
-		c_havok_bounding_volume_agent::linear_cast((s_havok_child_query_body const *)b, a, &flipped_input, &flipped, 0);
+		c_havok_bounding_volume_agent::linear_cast((s_havok_child_query_body const *)bounded_body, other_body, &flipped_input, &flipped, 0);
 	}
 }
 
 // Creates the agent for a shape pair with a shape inside a bounding volume as the second shape.
 // @retail 0x2e7ca0
-c_havok_bounding_volume_agent *__cdecl havok_bounding_volume_agent_create_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *manager)
+c_havok_bounding_volume_agent *__cdecl havok_bounding_volume_agent_create_swapped(s_havok_child_query_body const *other_body, s_havok_child_query_body const *bounded_body, s_havok_dispatch *const *input, void *manager)
 {
-	return new c_havok_bounding_volume_agent_swapped(a, b, input, manager);
+	return new c_havok_bounding_volume_agent_swapped(other_body, bounded_body, input, manager);
 }

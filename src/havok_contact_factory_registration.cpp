@@ -5,6 +5,15 @@
 #include "havok_null_contacts.h"
 #include "havok_reference.h"
 
+enum
+{
+	_contact_response_constraint = 1,
+	_contact_response_report_only = 2,
+	_contact_response_ignore = 3,
+	k_contact_response_type_count = 8,
+	k_deleting_destructor_free_flag = 1
+};
+
 class c_havok_releasable_contact_factory
 {
 public:
@@ -16,7 +25,7 @@ class c_havok_contact_factory_table
 {
 public:
 	char unknown0[0xc];
-	c_havok_referenced_object *entry[8][8];
+	c_havok_referenced_object *entry[k_contact_response_type_count][k_contact_response_type_count];
 
 	void set_contact_factory_for_response_type(c_havok_referenced_object *object, long index);
 };
@@ -37,7 +46,7 @@ inline void havok_contact_factory_release(c_havok_referenced_object *object)
 		else
 		{
 			// The deleting destructor is called directly, because `delete` would add a test for null.
-			((c_havok_releasable_contact_factory *)object)->destroy(1);
+			((c_havok_releasable_contact_factory *)object)->destroy(k_deleting_destructor_free_flag);
 		}
 	}
 }
@@ -57,14 +66,14 @@ public:
 // @retail 0x30c770
 void c_havok_pair_factory_setup::havok_world_register_contact_factories()
 {
-	c_havok_referenced_object *first = (c_havok_referenced_object *)new c_havok_contact_constraint_factory(this);
-	c_havok_referenced_object *second = (c_havok_referenced_object *)new c_havok_simple_contact_factory(this);
-	c_havok_null_response_factory *third = new c_havok_null_response_factory;
-	c_havok_contact_factory_table *kinds = table;
-	kinds->set_contact_factory_for_response_type(first, 1);
-	kinds->set_contact_factory_for_response_type(second, 2);
-	kinds->set_contact_factory_for_response_type(third, 3);
-	havok_contact_factory_release(first);
-	havok_contact_factory_release(second);
-	havok_contact_factory_release(third);
+	c_havok_referenced_object *constraint_factory = (c_havok_referenced_object *)new c_havok_contact_constraint_factory(this);
+	c_havok_referenced_object *simple_factory = (c_havok_referenced_object *)new c_havok_simple_contact_factory(this);
+	c_havok_null_response_factory *null_factory = new c_havok_null_response_factory;
+	c_havok_contact_factory_table *factory_table = table;
+	factory_table->set_contact_factory_for_response_type(constraint_factory, _contact_response_constraint);
+	factory_table->set_contact_factory_for_response_type(simple_factory, _contact_response_report_only);
+	factory_table->set_contact_factory_for_response_type(null_factory, _contact_response_ignore);
+	havok_contact_factory_release(constraint_factory);
+	havok_contact_factory_release(simple_factory);
+	havok_contact_factory_release(null_factory);
 }

@@ -35,8 +35,8 @@ void __cdecl havok_capsule_sphere_penetrations(s_havok_sphere_capsule_body const
 
 // Passes the closest points of the pair to the collector, as seen from the capsule's side.
 // @retail 0x2f0be0
-void c_havok_capsule_sphere_agent::get_closest_points(void const *a, void const *b, void const *input, void *collector)
+void c_havok_capsule_sphere_agent::get_closest_points(void const *capsule_body, void const *sphere_body, void const *input, void *collector)
 {
 	c_havok_reversed_point_collector flipped(collector);
-	havok_sphere_capsule_query_contact(b, a, input, &flipped);
+	havok_sphere_capsule_query_contact(sphere_body, capsule_body, input, &flipped);
 }

@@ -8,6 +8,11 @@
 #include <new>
 #include "level_collision_shape.h"
 
+enum
+{
+	k_tag_shape_reference_count = 0x80
+};
+
 typedef s_count_owner s_havok_bsp_shape_source;
 
 /* The three shapes that collision_bsp_construct_shapes builds: the collection of the BSP's surfaces, the
@@ -22,7 +27,7 @@ class c_collision_bsp_tree_wrapper : public c_havok_child_shape_wrapper
 public:
 	c_collision_bsp_tree_wrapper(c_bsp_shape_tree *child) : c_havok_child_shape_wrapper((c_havok_reference_counted *)child)
 	{
-		reference_count = 0x80;
+		reference_count = k_tag_shape_reference_count;
 	}
 };
 
@@ -37,10 +42,10 @@ void collision_bsp_construct_shapes(long shape_storage, void *block)
 
 	if (source->count > 0)
 	{
-		void *data = *(void **)(storage + 0x68);
+		void *tree_code = *(void **)(storage + 0x68);
 
 		new (storage) c_bsp_surface_collection(source);
-		new (storage + 0x50) c_bsp_shape_tree(storage, data);
+		new (storage + 0x50) c_bsp_shape_tree(storage, tree_code);
 		new (storage + 0x40) c_collision_bsp_tree_wrapper((c_bsp_shape_tree *)(storage + 0x50));
 	}
 }

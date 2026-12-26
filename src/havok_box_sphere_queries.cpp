@@ -16,32 +16,31 @@ typedef c_havok_flip_body_pair_collector c_havok_box_sphere_swap_collector;
 
 // Passes the pair to the collector when the sphere and the box overlap.
 // @retail 0x2f2500
-void c_havok_sphere_box_overlap::havok_sphere_box_agent_penetrations(s_havok_sphere_box_body const *a, s_havok_sphere_box_body const *b, void const *input, c_havok_sphere_box_overlap_collector *collector)
+void c_havok_sphere_box_overlap::havok_sphere_box_agent_penetrations(s_havok_sphere_box_body const *sphere_body, s_havok_sphere_box_body const *box_body, void const *input, c_havok_sphere_box_overlap_collector *collector)
 {
-	havok_sphere_box_penetrations(a, b, input, collector);
+	havok_sphere_box_penetrations(sphere_body, box_body, input, collector);
 }
 
-// Passes the pair to the collector when the box and the sphere overlap. value is the address of the
-// collector.
+// Passes the pair to the collector when the box and the sphere overlap.
 // @retail 0x2f2520
-void c_havok_sphere_box_overlap::havok_box_sphere_agent_penetrations(s_havok_sphere_box_body const *a, s_havok_sphere_box_body const *b, void const *input, long value)
+void c_havok_sphere_box_overlap::havok_box_sphere_agent_penetrations(s_havok_sphere_box_body const *box_body, s_havok_sphere_box_body const *sphere_body, void const *input, long collector_address)
 {
-	c_havok_box_sphere_swap_collector collector(value);
-	havok_sphere_box_penetrations(b, a, input, (c_havok_sphere_box_overlap_collector *)&collector);
+	c_havok_box_sphere_swap_collector collector(collector_address);
+	havok_sphere_box_penetrations(sphere_body, box_body, input, (c_havok_sphere_box_overlap_collector *)&collector);
 }
 
 // The same test for a pair that has no agent.
 // @retail 0x2f2580
-void __cdecl havok_box_sphere_penetrations(s_havok_sphere_box_body const *a, s_havok_sphere_box_body const *b, void const *input, long value)
+void __cdecl havok_box_sphere_penetrations(s_havok_sphere_box_body const *box_body, s_havok_sphere_box_body const *sphere_body, void const *input, long collector_address)
 {
-	c_havok_box_sphere_swap_collector collector(value);
-	havok_sphere_box_penetrations(b, a, input, (c_havok_sphere_box_overlap_collector *)&collector);
+	c_havok_box_sphere_swap_collector collector(collector_address);
+	havok_sphere_box_penetrations(sphere_body, box_body, input, (c_havok_sphere_box_overlap_collector *)&collector);
 }
 
 // Passes the contact of the box and the sphere to the collector when they are within the tolerance.
 // @retail 0x2f25e0
-void c_havok_box_sphere_agent::get_closest_points(void const *a, void const *b, void const *input, void *collector)
+void c_havok_box_sphere_agent::get_closest_points(void const *box_body, void const *sphere_body, void const *input, void *collector)
 {
 	c_havok_reversed_point_collector flipped(collector);
-	havok_sphere_box_agent_closest(b, a, input, &flipped);
+	havok_sphere_box_agent_closest(sphere_body, box_body, input, &flipped);
 }

@@ -11,16 +11,16 @@ s_havok_constraint_description::s_havok_constraint_description()
 }
 
 // @retail 0x31b970
-void c_havok_constraint::export_base(s_havok_constraint_description *d) const
+void c_havok_constraint::export_base(s_havok_constraint_description *description) const
 {
-	d->body_a = body_a;
-	d->body_b = body_b;
-	d->priority = priority;
+	description->body_a = body_a;
+	description->body_b = body_b;
+	description->priority = priority;
 }
 
 // Takes over the priority only. The constraint keeps its bodies.
 // @retail 0x31b960
-void c_havok_constraint::import_base(s_havok_constraint_description const *d)
+void c_havok_constraint::import_base(s_havok_constraint_description const *description)
 {
-	priority = d->priority;
+	priority = description->priority;
 }

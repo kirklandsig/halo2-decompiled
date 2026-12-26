@@ -4,6 +4,9 @@
 // centre.
 #include <xmmintrin.h>
 
+#define k_havok_box_second_face_axis_base 3
+#define k_havok_box_face_tie_nudge 1e-5f
+
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
 // Copies a float into all four components of a vector.
@@ -87,10 +90,10 @@ void c_havok_box_face_support::havok_box_first_face_support(s_havok_box_face_can
 	}
 	float const side_value = face->face_sign;
 	__m128 const zero = _mm_set_ss(0.0f);
-	__m128 const tiny = _mm_set_ss(1e-5f);
+	__m128 const positive_nudge = _mm_set_ss(k_havok_box_face_tie_nudge);
 	__m128 const positive = _mm_cmpgt_ps(second_frame_center_offset, havok_box_face_splat_first(zero));
-	__m128 const negative_tiny = {-1e-5f, -1e-5f, -1e-5f, 0.0f};
-	__m128 const nudge = _mm_or_ps(_mm_and_ps(positive, havok_box_face_splat_first(tiny)), _mm_andnot_ps(positive, negative_tiny));
+	__m128 const negative_nudge = {-k_havok_box_face_tie_nudge, -k_havok_box_face_tie_nudge, -k_havok_box_face_tie_nudge, 0.0f};
+	__m128 const nudge = _mm_or_ps(_mm_and_ps(positive, havok_box_face_splat_first(positive_nudge)), _mm_andnot_ps(positive, negative_nudge));
 	__m128 signs = _mm_add_ps(axis_direction, _mm_mul_ps(havok_box_face_broadcast_side(side_value), nudge));
 	__m128 &kept = signs;
 	kept = _mm_and_ps(kept, *(__m128 const *)g_havok_vector_sign_mask);
@@ -103,7 +106,7 @@ void c_havok_box_face_support::havok_box_first_face_support(s_havok_box_face_can
 // @retail 0x306d00
 void c_havok_box_face_support::havok_box_second_face_support(s_havok_box_face_candidate *face, int axis) const
 {
-	face->axis = (unsigned short)(axis + 3);
+	face->axis = (unsigned short)(axis + k_havok_box_second_face_axis_base);
 	__m128 const axis_direction = transform.axes[axis];
 	if (second_frame_center_offset.m128_f32[axis] < 0.0f)
 	{
@@ -116,30 +119,30 @@ void c_havok_box_face_support::havok_box_second_face_support(s_havok_box_face_ca
 		face->first_point = first_extents;
 	}
 	__m128 const zero = _mm_set_ss(0.0f);
-	__m128 const tiny = _mm_set_ss(-1e-5f);
+	__m128 const negative_nudge = _mm_set_ss(-k_havok_box_face_tie_nudge);
 	__m128 const positive = _mm_cmpgt_ps(first_frame_center_offset, havok_box_face_splat_first(zero));
 	__m128 const scale = _mm_set_ss(-face->face_sign);
-	__m128 const positive_tiny = {1e-5f, 1e-5f, 1e-5f, 0.0f};
-	__m128 const nudge = _mm_or_ps(_mm_and_ps(positive, havok_box_face_splat_first(tiny)), _mm_andnot_ps(positive, positive_tiny));
+	__m128 const positive_nudge = {k_havok_box_face_tie_nudge, k_havok_box_face_tie_nudge, k_havok_box_face_tie_nudge, 0.0f};
+	__m128 const nudge = _mm_or_ps(_mm_and_ps(positive, havok_box_face_splat_first(negative_nudge)), _mm_andnot_ps(positive, positive_nudge));
 	__m128 push = _mm_mul_ps(havok_box_face_splat_first(scale), nudge);
 	__m128 &push_kept = push;
 	__m128 const signs = _mm_and_ps(_mm_add_ps(axis_direction, push_kept), *(__m128 const *)g_havok_vector_sign_mask);
 	__m128 const corner = _mm_xor_ps(face->first_point, signs);
 	face->first_point = corner;
 	// The corner in the second box's frame, by the inverse of the transform.
-	__m128 const d = _mm_sub_ps(corner, transform.position);
-	__m128 const c0 = transform.axes[0];
-	__m128 const c1 = transform.axes[1];
-	__m128 const c2 = transform.axes[2];
-	__m128 const t0 = _mm_shuffle_ps(c0, c1, 0x44);
-	__m128 const t2 = _mm_shuffle_ps(c0, c1, 0xee);
-	__m128 const t1 = _mm_shuffle_ps(c2, c2, 0x44);
-	__m128 const t3 = _mm_shuffle_ps(c2, c2, 0xee);
-	__m128 const row_0 = _mm_shuffle_ps(t0, t1, 0x88);
-	__m128 const row_1 = _mm_shuffle_ps(t0, t1, 0xdd);
-	__m128 const row_2 = _mm_shuffle_ps(t2, t3, 0x88);
+	__m128 const corner_offset = _mm_sub_ps(corner, transform.position);
+	__m128 const column_0 = transform.axes[0];
+	__m128 const column_1 = transform.axes[1];
+	__m128 const column_2 = transform.axes[2];
+	__m128 const xy_01 = _mm_shuffle_ps(column_0, column_1, 0x44);
+	__m128 const zw_01 = _mm_shuffle_ps(column_0, column_1, 0xee);
+	__m128 const xy_22 = _mm_shuffle_ps(column_2, column_2, 0x44);
+	__m128 const zw_22 = _mm_shuffle_ps(column_2, column_2, 0xee);
+	__m128 const row_0 = _mm_shuffle_ps(xy_01, xy_22, 0x88);
+	__m128 const row_1 = _mm_shuffle_ps(xy_01, xy_22, 0xdd);
+	__m128 const row_2 = _mm_shuffle_ps(zw_01, zw_22, 0x88);
 	face->second_point = _mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(row_0, _mm_shuffle_ps(d, d, 0x00)),
-		_mm_mul_ps(row_1, _mm_shuffle_ps(d, d, 0x55))),
-		_mm_mul_ps(row_2, _mm_shuffle_ps(d, d, 0xaa)));
+		_mm_mul_ps(row_0, _mm_shuffle_ps(corner_offset, corner_offset, 0x00)),
+		_mm_mul_ps(row_1, _mm_shuffle_ps(corner_offset, corner_offset, 0x55))),
+		_mm_mul_ps(row_2, _mm_shuffle_ps(corner_offset, corner_offset, 0xaa)));
 }

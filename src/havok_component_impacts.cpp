@@ -12,6 +12,8 @@
 #include "impacts.h"
 
 #define MAXIMUM_IMPACTS 0x20
+#define k_datum_index_mask 0xffff
+#define k_rigid_body_can_record_impacts_flag 1
 
 /* Each record in g_impacts has a priority equal to the squared distance to the nearest local
    player's camera, capped at 25,000,000. Smaller values take precedence. */
@@ -31,7 +33,7 @@ struct s_impact_data;
 
 static inline s_havok_impact *havok_impact_get(long impact_index)
 {
-	return &((s_havok_impact *)g_impacts->data)[impact_index & 0xffff];
+	return &((s_havok_impact *)g_impacts->data)[impact_index & k_datum_index_mask];
 }
 
 static inline long havok_component_impact_count(s_havok_component const *component)
@@ -45,11 +47,11 @@ static inline long havok_component_impact_count(s_havok_component const *compone
 long havok_component_impact_find(s_havok_component *component, s_havok_impact_contact const *contact, bool check_position)
 {
 	long list_index = component->impact_list_index;
-	long i;
+	long slot_index;
 
-	for (i = 0; i < havok_impact_list_count(list_index); i++)
+	for (slot_index = 0; slot_index < havok_impact_list_count(list_index); slot_index++)
 	{
-		long impact_index = havok_impact_list_get(list_index)->impact_indices[i];
+		long impact_index = havok_impact_list_get(list_index)->impact_indices[slot_index];
 
 		if (impact_matches_data((s_impact *)havok_impact_get(impact_index), (s_impact_data const *)contact, check_position))
 		{
@@ -59,7 +61,7 @@ long havok_component_impact_find(s_havok_component *component, s_havok_impact_co
 	return NONE;
 }
 
-// Returns whether both lists have room. A specified rigid body must have flag 1. NONE skips that test.
+// Returns whether both lists have room. A specified rigid body must allow impacts. NONE skips that test.
 // A full component list drops its last entry with priority above maximum_camera_distance_squared. If only the global pool
 // is full, only the last sorted impact can be dropped, under the same condition.
 // @retail 0x1d5500
@@ -67,30 +69,30 @@ bool havok_component_impact_make_room(long rigid_body_index, s_havok_component *
 {
 	// The threshold is squared camera distance. Joint binding and impacts_assign_component_contacts
 	// multiply it by 1.1.
-	long weakest = NONE;
-	bool result = false;
+	long evict_slot_index = NONE;
+	bool has_room = false;
 
-	if (rigid_body_index == NONE || (component->rigid_bodies.data[rigid_body_index].flags & 1))
+	if (rigid_body_index == NONE || (component->rigid_bodies.data[rigid_body_index].flags & k_rigid_body_can_record_impacts_flag))
 	{
 		if (havok_component_impact_count(component) == MAXIMUM_IMPACTS_PER_COMPONENT)
 		{
-			long i;
+			long slot_index;
 
-			for (i = 0; i < havok_component_impact_count(component); i++)
+			for (slot_index = 0; slot_index < havok_component_impact_count(component); slot_index++)
 			{
-				if (havok_impact_get(havok_impact_list_get(component->impact_list_index)->impact_indices[i])->priority > maximum_camera_distance_squared)
+				if (havok_impact_get(havok_impact_list_get(component->impact_list_index)->impact_indices[slot_index])->priority > maximum_camera_distance_squared)
 				{
-					weakest = i;
+					evict_slot_index = slot_index;
 				}
 			}
 		}
-		if (havok_component_impact_count(component) >= MAXIMUM_IMPACTS_PER_COMPONENT && weakest == NONE)
+		if (havok_component_impact_count(component) >= MAXIMUM_IMPACTS_PER_COMPONENT && evict_slot_index == NONE)
 		{
 			goto done;
 		}
-		if (weakest != NONE)
+		if (evict_slot_index != NONE)
 		{
-			impact_delete(havok_impact_list_get(component->impact_list_index)->impact_indices[weakest]);
+			impact_delete(havok_impact_list_get(component->impact_list_index)->impact_indices[evict_slot_index]);
 		}
 		else if (g_impacts->actual_count == MAXIMUM_IMPACTS)
 		{
@@ -109,9 +111,9 @@ bool havok_component_impact_make_room(long rigid_body_index, s_havok_component *
 				}
 			}
 		}
-		result = g_impacts->actual_count < MAXIMUM_IMPACTS &&
+		has_room = g_impacts->actual_count < MAXIMUM_IMPACTS &&
 			havok_component_impact_count(component) < MAXIMUM_IMPACTS_PER_COMPONENT;
 	}
 done:
-	return result;
+	return has_room;
 }

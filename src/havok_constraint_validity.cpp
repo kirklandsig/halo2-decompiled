@@ -5,38 +5,76 @@
 #include "havok_constraint_types.h"
 #include <math.h>
 
-static __forceinline float havok_dot3(__m128 a, __m128 b)
+#define k_axis_tolerance 1.0e-5f
+#define k_two_pi 6.28318548f
+
+static __forceinline float havok_dot3(__m128 first, __m128 second)
 {
-	__m128 product = _mm_mul_ps(a, b);
+	__m128 product = _mm_mul_ps(first, second);
 	__m128 y = _mm_shuffle_ps(product, product, 0x55);
 	__m128 z = _mm_shuffle_ps(product, product, 0xaa);
 	y = _mm_add_ss(y, product);
 	z = _mm_add_ss(z, y);
-	float value;
-	_mm_store_ss(&value, z);
-	return value;
+	float dot;
+	_mm_store_ss(&dot, z);
+	return dot;
 }
 
+// Checks that all four axes have unit length, the cone cosine is within 1 and the limits are ordered.
 // @retail 0x312bf0
 s_havok_bool_result c_havok_ragdoll::valid() const
 {
-	if (!(fabs(havok_dot3(plane_axis_a, plane_axis_a) - 1.0f) < 1.0e-5f)) return false;
-	if (!(fabs(havok_dot3(plane_axis_b, plane_axis_b) - 1.0f) < 1.0e-5f)) return false;
-	if (!(fabs(havok_dot3(twist_axis_a, twist_axis_a) - 1.0f) < 1.0e-5f)) return false;
-	if (!(fabs(havok_dot3(twist_axis_b, twist_axis_b) - 1.0f) < 1.0e-5f)) return false;
-	if (fabs(cone_limit) > 1.0f) return false;
-	if (plane_low > plane_high) return false;
-	if (twist_low > twist_high) return false;
+	if (!(fabs(havok_dot3(plane_axis_a, plane_axis_a) - 1.0f) < k_axis_tolerance))
+	{
+		return false;
+	}
+	if (!(fabs(havok_dot3(plane_axis_b, plane_axis_b) - 1.0f) < k_axis_tolerance))
+	{
+		return false;
+	}
+	if (!(fabs(havok_dot3(twist_axis_a, twist_axis_a) - 1.0f) < k_axis_tolerance))
+	{
+		return false;
+	}
+	if (!(fabs(havok_dot3(twist_axis_b, twist_axis_b) - 1.0f) < k_axis_tolerance))
+	{
+		return false;
+	}
+	if (fabs(cone_limit) > 1.0f)
+	{
+		return false;
+	}
+	if (plane_low > plane_high)
+	{
+		return false;
+	}
+	if (twist_low > twist_high)
+	{
+		return false;
+	}
 	return true;
 }
 
+// Checks that body A's axes are perpendicular and that all three hinge axes have unit length.
 // @retail 0x313cc0
 s_havok_bool_result c_havok_hinge::valid() const
 {
-	if (!(fabs(fabs(havok_dot3(axle_a, perpendicular_a))) < 1.0e-5f)) return false;
-	if (!(fabs(havok_dot3(axle_a, axle_a) - 1.0f) < 1.0e-5f)) return false;
-	if (!(fabs(havok_dot3(perpendicular_a, perpendicular_a) - 1.0f) < 1.0e-5f)) return false;
-	if (!(fabs(havok_dot3(axle_b, axle_b) - 1.0f) < 1.0e-5f)) return false;
+	if (!(fabs(fabs(havok_dot3(axle_a, perpendicular_a))) < k_axis_tolerance))
+	{
+		return false;
+	}
+	if (!(fabs(havok_dot3(axle_a, axle_a) - 1.0f) < k_axis_tolerance))
+	{
+		return false;
+	}
+	if (!(fabs(havok_dot3(perpendicular_a, perpendicular_a) - 1.0f) < k_axis_tolerance))
+	{
+		return false;
+	}
+	if (!(fabs(havok_dot3(axle_b, axle_b) - 1.0f) < k_axis_tolerance))
+	{
+		return false;
+	}
 	return true;
 }
 
@@ -44,17 +82,42 @@ s_havok_bool_result c_havok_hinge::valid() const
 // @retail 0x3135f0
 s_havok_bool_result c_havok_limited_hinge::valid() const
 {
-	if (!(fabs(fabs(havok_dot3(perp_a, reference_a))) < 1.0e-5f)) return false;
-	if (!(fabs(fabs(havok_dot3(reference_b, axle_b))) < 1.0e-5f)) return false;
-	if (!(fabs(havok_dot3(perp_a, perp_a) - 1.0f) < 1.0e-5f)) return false;
-	if (!(fabs(havok_dot3(reference_a, reference_a) - 1.0f) < 1.0e-5f)) return false;
-	if (!(fabs(havok_dot3(axle_b, axle_b) - 1.0f) < 1.0e-5f)) return false;
-	if (!(fabs(havok_dot3(axle_a, axle_a) - 1.0f) < 1.0e-5f)) return false;
+	if (!(fabs(fabs(havok_dot3(perp_a, reference_a))) < k_axis_tolerance))
+	{
+		return false;
+	}
+	if (!(fabs(fabs(havok_dot3(reference_b, axle_b))) < k_axis_tolerance))
+	{
+		return false;
+	}
+	if (!(fabs(havok_dot3(perp_a, perp_a) - 1.0f) < k_axis_tolerance))
+	{
+		return false;
+	}
+	if (!(fabs(havok_dot3(reference_a, reference_a) - 1.0f) < k_axis_tolerance))
+	{
+		return false;
+	}
+	if (!(fabs(havok_dot3(axle_b, axle_b) - 1.0f) < k_axis_tolerance))
+	{
+		return false;
+	}
+	if (!(fabs(havok_dot3(axle_a, axle_a) - 1.0f) < k_axis_tolerance))
+	{
+		return false;
+	}
 	float range;
 	if (angle_min <= 0.0f && angle_max <= 0.0f)
+	{
 		range = (float)fabs(angle_min) + angle_max;
+	}
 	else
+	{
 		range = angle_max - angle_min;
-	if (range > 6.28318548f) return false;
+	}
+	if (range > k_two_pi)
+	{
+		return false;
+	}
 	return true;
 }

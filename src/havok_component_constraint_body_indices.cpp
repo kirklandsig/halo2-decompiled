@@ -16,9 +16,9 @@ void havok_component_constraint_body_indices_get(
 	long *body_index_a,
 	long *body_index_b)
 {
-	s_havok_component_constraint const *element = &component->constraints.data[constraint_index];
-	hkEntity *entity_a = element->constraint->entity_a;
-	hkEntity *entity_b = element->constraint->entity_b;
+	s_havok_component_constraint const *component_constraint = &component->constraints.data[constraint_index];
+	hkEntity *entity_a = component_constraint->constraint->entity_a;
+	hkEntity *entity_b = component_constraint->constraint->entity_b;
 
 	*body_index_a = havok_entity_property_get(entity_a, HAVOK_PROPERTY_RIGID_BODY_INDEX);
 	if (havok_entity_property_get(entity_b, HAVOK_PROPERTY_COMPONENT_INDEX) != NONE)
