@@ -1,12 +1,12 @@
-/* This task screen appears when the whole local machine leaves the squad. session_lobby_begin_leave asks
-   to leave the party and match before opening the screen. */
+/* The wait screen covers the return to the main menu while this machine leaves the squad. */
 
 #ifndef SESSION_LEAVE_TASK_H
 #define SESSION_LEAVE_TASK_H
 
 class c_online_task_screen;
 
-/* The task finishes immediately if networking is off or the session manager is in state zero. */
+/* Each update sets the leaving message and finishes the task if networking has stopped
+   or the session manager has returned to the state without a session. */
 void __stdcall session_leave_task_screen_begin(c_online_task_screen *screen);
 
 #endif

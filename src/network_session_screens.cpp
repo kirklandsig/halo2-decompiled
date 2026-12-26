@@ -1982,7 +1982,7 @@ void c_session_lobby_screen::show_session_state()
 /* The countdown sounds at each of its last seconds. If the game cannot start any more, the first local player of the
    session tries to stop it. */
 // @retail 0x250a8b
-void c_session_lobby_screen::update_countdown(bool signed_in_needed)
+void c_session_lobby_screen::update_countdown(bool leads_party)
 {
 	if (session_lobby_is_starting())
 	{
@@ -2002,7 +2002,7 @@ void c_session_lobby_screen::update_countdown(bool signed_in_needed)
 	{
 		countdown_stage = NONE;
 	}
-	if (signed_in_needed)
+	if (leads_party)
 	{
 		long status = session_lobby_get_status(NULL);
 

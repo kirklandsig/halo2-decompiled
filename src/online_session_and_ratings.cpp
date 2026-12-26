@@ -1306,17 +1306,17 @@ void c_match_listing::fill_properties(s_session_listing_properties *out)
 // Writes the match session's description as the data of a probe reply. Returns its size in bytes, or 0 when
 // it does not fit.
 // @retail 0x73480
-long c_match_listing::write_probe_reply(long size, void *data)
+long c_match_listing::write_probe_reply(long buffer_size, void *buffer)
 {
 	s_session_description_payload description;
 	s_bitstream stream;
-	stream.data = (byte *)data;
-	stream.size_in_bytes = size;
+	stream.data = (byte *)buffer;
+	stream.size_in_bytes = buffer_size;
 	long result = 0;
 	matchmaking_session_build_description((c_session_listing *)this, &description);
 	stream.byte_alignment = 1;
 	stream.mode = _bitstream_mode_writing;
-	memset(data, 0, size);
+	memset(buffer, 0, buffer_size);
 	stream.bit_position = 0;
 	stream.checkpoint_count = 0;
 	stream.error = false;

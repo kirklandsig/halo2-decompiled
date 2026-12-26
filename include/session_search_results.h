@@ -9,9 +9,11 @@
 #include "network_session_description.h"
 #include <xtl.h>
 #include "layout_checks.h"
-
 #include "online_attributes.h"
 
+class c_data_allocator;
+
+/* The host advertises slot counts and seven search properties. The service returns the properties in order. */
 struct s_session_listing_properties
 {
 	long public_filled_count;
@@ -25,6 +27,7 @@ struct s_session_listing_properties
 	};
 };
 
+/* The online service supplies the listing ID, key and host address used to probe a game. */
 struct s_online_match_session_info
 {
 	XNKEY key;
@@ -34,11 +37,12 @@ struct s_online_match_session_info
 };
 CHECK_SIZE(s_online_match_session_info, 0x68);
 
+/* One browser slot. Only online searches fill in the separate ID, key and address for probes. */
 struct s_session_search_result
 {
 	bool used;
 	byte unknown01[3];
-	long time_found;           /* Each system link reply refreshes this time in milliseconds. */
+	long time_found;           /* Network time in ms at discovery or the last system link reply. */
 	XNKID session_id;
 	XNKEY key;
 	XNADDR address;
@@ -61,15 +65,10 @@ CHECK_OFFSET(s_session_search_result, address, 0x20);
 CHECK_OFFSET(s_session_search_result, qos, 0x4c);
 CHECK_OFFSET(s_session_search_result, description, 0x70);
 
-void session_search_result_initialize(s_online_match_session_info const *match, s_session_search_result *entry);
-s_session_search_result *session_search_results_get(long index);
-
-class c_data_allocator;
-
 /* The first caller to open a search chooses the allocator, capacity and search type for all callers. */
 struct s_network_search_globals
 {
-	long active_count;
+	long active_count;         /* Successful opens still awaiting a close, even while stopped. */
 	bool online;
 	byte unknown05[3];
 	long session_capacity;
@@ -78,6 +77,13 @@ struct s_network_search_globals
 	s_session_search_result *sessions;
 };
 CHECK_SIZE(s_network_search_globals, 0x18);
+
 extern s_network_search_globals g_session_search_globals;
+
+/* Clears the slot and records the online host and discovery time before the first probe. */
+void session_search_result_initialize(s_online_match_session_info const *match, s_session_search_result *entry);
+
+/* Returns NULL for an invalid, empty or unlisted slot. A used slot can still be waiting for a reply. */
+s_session_search_result *session_search_results_get(long index);
 
 #endif

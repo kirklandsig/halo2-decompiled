@@ -437,7 +437,7 @@ void bitmap_widget_set_bitmap(c_ui_image *widget, s_bitmap_element *bitmap)
 
 /* The first index picks a bitmap tag from the screen. The second picks an image in that tag. */
 // @retail 0x2b0ad3
-void bitmap_widget_set_screen_bitmap(long index, c_ui_image *widget, long bitmap_index)
+void bitmap_widget_set_screen_bitmap(long screen_bitmap_index, c_ui_image *widget, long bitmap_index)
 {
 	c_ui_screen *screen = widget->get_screen();
 
@@ -445,9 +445,9 @@ void bitmap_widget_set_screen_bitmap(long index, c_ui_image *widget, long bitmap
 	{
 		s_screen_definition *definition = screen_get_definition(screen);
 
-		if (definition && index >= 0 && index < definition->bitmap_count)
+		if (definition && screen_bitmap_index >= 0 && screen_bitmap_index < definition->bitmap_count)
 		{
-			s_tag_reference *reference = &definition->bitmaps[index];
+			s_tag_reference *reference = &definition->bitmaps[screen_bitmap_index];
 
 			if (reference)
 			{
@@ -1776,19 +1776,19 @@ c_notification_screen::c_notification_screen(long channel, long window_slot, wor
 }
 
 // @retail 0x2b7460
-void c_notification_screen::set_text(const char *string)
+void c_notification_screen::set_text(const char *sender_name)
 {
-	ascii_string_to_unicode(string, text, k_notification_name_length);
+	ascii_string_to_unicode(sender_name, text, k_notification_name_length);
 }
 
 // @retail 0x2b746e
-void c_notification_screen::set_bitmap(short index)
+void c_notification_screen::set_bitmap(short frame_index)
 {
 	c_ui_image *bitmap = (c_ui_image *)find_child(_ui_widget_image, 0, false);
 
 	if (bitmap)
 	{
-		bitmap_widget_set_frame(bitmap, index);
+		bitmap_widget_set_frame(bitmap, frame_index);
 	}
 }
 

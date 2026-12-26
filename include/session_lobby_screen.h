@@ -4,33 +4,10 @@
 #ifndef SESSION_LOBBY_SCREEN_H
 #define SESSION_LOBBY_SCREEN_H
 
+#include "input_gamepads.h"
 #include "layout_checks.h"
 #include "screen_widgets.h"
 #include "lobby_text_buffer.h"
-
-/* While the selector is open, valid is true even if the player chooses to play without a team. */
-class c_session_lobby_local_team
-{
-public:
-	c_session_lobby_local_team();
-	bool valid;
-	byte unknown01;
-	short team;
-};
-CHECK_SIZE(c_session_lobby_local_team, 4);
-
-typedef void (c_ui_screen::*session_choice_method)(s_controller_reference **controller, long *item);
-
-/* Both lobby buttons send the controller and the chosen item to the same screen method. */
-class c_session_choice_handler : public c_list_item_delegate
-{
-public:
-	c_session_choice_handler(c_ui_screen *owner, session_choice_method method) :
-		owner(owner), method(method) {}
-	virtual void invoke(s_controller_reference **controller, long *item);
-	c_ui_screen *owner;
-	session_choice_method method;
-};
 
 /* c_session_lobby_screen::mode, the pane that the lobby shows. */
 enum e_lobby_pane
@@ -49,6 +26,7 @@ enum
 	_lobby_label_variant = 4,
 	k_first_lobby_setting_label = 6,
 	k_lobby_setting_count = 5,
+	k_lobby_text_buffer_count = 6,
 	_lobby_label_privacy = 12,
 	_lobby_label_privacy_in_campaign = 7,
 	_lobby_label_wait_for_leader = 45,
@@ -71,27 +49,73 @@ enum
 	_screen_text_too_many_players = 3
 };
 
-/* The lobby. */
+/* While the selector is open, valid is true even if the player chooses to play without a team. */
+class c_session_lobby_local_team
+{
+public:
+	c_session_lobby_local_team();
+	bool valid;
+	byte unknown01;
+	short team; /* NONE also serves as the choice to play without a team. */
+};
+CHECK_SIZE(c_session_lobby_local_team, 4);
+
+typedef void (c_ui_screen::*session_choice_method)(s_controller_reference **controller, long *item);
+
+/* Both lobby buttons send the controller and the chosen item to the same screen method. */
+class c_session_choice_handler : public c_list_item_delegate
+{
+public:
+	c_session_choice_handler(c_ui_screen *owner, session_choice_method method) :
+		owner(owner), method(method) {}
+	virtual void invoke(s_controller_reference **controller, long *item);
+
+	c_ui_screen *owner;
+	session_choice_method method;
+};
+
+/* The shared lobby screen keeps a team preview for each controller and a single countdown for the party. */
 class c_session_lobby_screen : public c_ui_screen
 {
 public:
 	c_session_lobby_screen(long channel, long window_slot, word user_flags);
 	virtual screen_load_proc get_load_proc();
+
+	/* Returning to the lobby skips the initial settings check and automatic countdown. */
 	virtual void load(void *parameters);
 	virtual void dispose();
 	virtual void update_tree();
+
+	/* Offline games hide the privacy label. */
 	void update_privacy_text();
+
+	/* Close profile, account and passcode screens as the game starts. */
 	void close_settings_screens();
+
+	/* Open to preview the current team. Closing sends the choice to the party. Cancel discards it separately. */
 	void set_team_choice_open(long controller, bool open);
+
+	/* Step an open selector forward or back, wrapping at the map limit and including NONE when allowed. */
 	void change_team(long controller, long delta);
+
+	/* Show why the search ended once. The leader clears the status after three seconds. */
 	void show_session_state();
-	void update_countdown(bool signed_in_needed);
+
+	/* Sound each second from three through zero. If the game cannot start, the machine leading
+	   the party tries to stop the countdown through its first controller in the session. */
+	void update_countdown(bool leads_party);
+
+	/* When team play changes, close the selectors and fit saved teams to the new limit. */
 	void reset_teams_on_game_change(byte *variant);
+
+	/* Show the privacy hint for an online party on one machine. */
 	void update_alone_hint_text();
+
+	/* Start or open Settings for the leader. Opening Settings stops the countdown. */
 	void handle_lobby_choice(s_controller_reference **controller, long *item);
 
-	/* Before the countdown, A or Start on a free controller opens sign-in in the lobby
-	   if fewer than 16 party slots are occupied. */
+	/* Back cancels a team choice first. Before the countdown, A or Start on a free controller
+	   opens sign-in if the party has room. */
 	virtual bool handle_event(s_widget_event *event);
 
 	c_menu_push_button start_button;
@@ -100,9 +124,9 @@ public:
 	bool was_start_button_focused;
 	byte was_team_game;
 	bool closed_settings_screens;
-	c_session_lobby_local_team teams[4];
-	s_lobby_text_buffer text[6];
-	long countdown_stage;	/* Each new second from three down to zero triggers a sound. */
+	c_session_lobby_local_team teams[k_maximum_gamepads];
+	s_lobby_text_buffer text[k_lobby_text_buffer_count]; /* Five settings are shown. */
+	long countdown_stage;	/* Seconds left, or NONE when idle. */
 	dword countdown_time;	/* The lobby records the time in milliseconds when three seconds remain. */
 	short mode;		/* an e_lobby_pane */
 	bool settings_invalid;	/* The selected game failed validation on entry. */
@@ -112,7 +136,7 @@ public:
 	long unused1464;
 	bool task_active;	/* The screen calls session_search_menu_close on exit if this flag is set. */
 	long unused146c;
-	dword state_shown_time;	/* The leader clears the shared status after three seconds. */
+	dword state_shown_time;	/* Window time in milliseconds, zero until a status is handled. */
 };
 CHECK_SIZE(c_session_lobby_screen, 0x1474);
 CHECK_OFFSET(c_session_lobby_screen, teams, 0x814);
@@ -122,7 +146,7 @@ inline void c_session_choice_handler::invoke(s_controller_reference **controller
 	(owner->*method)(controller, item);
 }
 
-/* An open team selector keeps the Start and Settings buttons from taking focus. */
+/* Returns 1 if any controller has a team selector open, which prevents the buttons from taking focus. */
 long __fastcall session_lobby_screen_any_team_valid(c_session_lobby_screen const *screen);
 
 #endif

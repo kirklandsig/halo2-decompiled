@@ -1,6 +1,5 @@
-/* The settings menus: their rows, the values that a row sets, and the texts that several menus share. The menus are
-   in settings_and_options_screens.cpp and their lists partly in profile_and_variant_screens.cpp. The text of a
-   handle is in the string list of the screen that shows it. */
+/* The profile and pause menus share settings and labels for controls, subtitles and voice.
+   The lobby and variant editor use separate numbers for game icons and rules pages. */
 
 #ifndef SETTINGS_MENU_ROWS_H
 #define SETTINGS_MENU_ROWS_H
@@ -27,7 +26,7 @@ enum e_button_layout
 	k_button_layout_count
 };
 
-/* The rows of the online visibility. */
+/* How the player appears to others online. */
 enum
 {
 	_visibility_row_offline = 0,
@@ -49,8 +48,7 @@ enum
 	k_setting_row_count
 };
 
-/* s_player_profile_settings::subtitles. By default a cutscene has them where the map's language is not the
-   game's. */
+/* By default cutscenes show subtitles when the map and game languages differ. */
 enum e_subtitle_setting
 {
 	_subtitle_setting_default = 0,
@@ -59,7 +57,7 @@ enum e_subtitle_setting
 	k_subtitle_setting_count
 };
 
-/* s_player_profile_settings::voice_mask */
+/* Voice disguise saved in s_player_profile_settings::voice_mask. */
 enum e_voice_disguise
 {
 	_voice_mask_none = 0,
@@ -67,6 +65,7 @@ enum e_voice_disguise
 	k_voice_mask_count
 };
 
+/* String handles for settings, game modes and the online menus. */
 enum
 {
 	_text_setting_on = 0x2000181,
@@ -74,7 +73,7 @@ enum
 	_text_look_setting_on = 0x6000308,
 	_text_look_setting_off = 0x7000309,
 
-	/* the layouts of the sticks and of the buttons; the default ones have the text _string_id_default */
+	/* the layouts of the sticks and buttons. The default layouts use _string_id_default */
 	_text_stick_layout_swapped = 0x80002f5,
 	_text_stick_layout_look_sideways_on_left = 0x60002f6,
 	_text_stick_layout_look_sideways_on_right = 0xf0002f7,
@@ -142,11 +141,10 @@ enum
 
 	_text_cooperative_campaign = 0x4000423,
 	_text_no_team = 0x90001c6,
-	_text_guest_of_account = 0x2d000231	/* a format: the number of the guest and the gamertag */
+	_text_guest_of_account = 0x2d000231	/* Format with the guest number and gamertag. */
 };
 
-/* The game types, in the order in which the menus list them and in which the bitmap of their icons has them. No menu
-   lists numbers 2 and 5. */
+/* Game type rows double as icon frames. The menus skip frames 2 and 5. */
 enum e_game_type_row
 {
 	_game_type_row_slayer = 0,
@@ -159,9 +157,8 @@ enum e_game_type_row
 	_game_type_icon_none = 10
 };
 
-/* The pages of a game variant's settings, by the number that finds one in the multiplayer globals
-   (game_variant_settings_find_category). Three of the six rows of the variant editor and the lobby's rules open
-   another page for each game type: the first number here plus the place of the type in this list. */
+/* Add the game type below to the first page of a set to find its category in multiplayer globals.
+   These offsets skip 4 and 5. The game type rows above skip different numbers. */
 enum e_variant_settings_page_type
 {
 	_variant_page_type_capture_the_flag = 0,
@@ -174,6 +171,7 @@ enum e_variant_settings_page_type
 	k_variant_page_type_count
 };
 
+/* Players, vehicles and weapons have one page each. Score, game rules, lobby and teams vary by type. */
 enum e_variant_settings_page
 {
 	k_first_variant_score_page = 0,

@@ -1,4 +1,4 @@
-/* This header gives network_session_screens.cpp the lobby controls it uses for team and game choices. */
+/* The network menus use the lobby screen to change teams, choose a game and start the countdown. */
 
 #ifndef SESSION_LOBBY_SCREEN_FORWARD_H
 #define SESSION_LOBBY_SCREEN_FORWARD_H

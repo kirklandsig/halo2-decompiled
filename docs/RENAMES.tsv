@@ -31834,3 +31834,6 @@ field	s_controller_reference.unknown00	type
 field	s_player_profile_settings.unknown120	appearance_tail
 field	s_bitmap_block.height	progress_bottom
 field	s_player_profile_settings.flags4	profile_flags
+field	s_listing_owner_view.unknown34	joining_session
+field	s_saved_game_read.unknown08	path
+field	s_shader_pass_program_view.unknownea	pixel_constant_mappings

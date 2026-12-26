@@ -15,12 +15,21 @@
 #include "render_queue.h"
 #include "render_pass_states.h"
 
-extern byte g_transparent_objects_rendering, g_first_person_rendering;
+#define k_shadow_map_clear_color 0xffffff
+
+extern byte g_transparent_objects_rendering;
+extern byte g_first_person_rendering;
 extern bool g_bloom_mask_drawn;
-extern long g_render_active_mode, g_render_mode_target, g_render_main_target_index;
-extern void *g_render_active_mode_group;
+
+extern long g_render_active_mode; /* e_render_mode, or _render_mode_none when a pass is skipped. */
+extern long g_render_mode_target;
+extern long g_render_main_target_index;
+extern void *g_render_active_mode_group; /* The source group number stored as a pointer. */
 extern s_record_sources *g_render_active_mode_sources;
-extern bool g_render_pass_before_lights_enabled, g_render_pass_after_lights_enabled, g_render_glow_pass_enabled;
+
+extern bool g_render_pass_before_lights_enabled;
+extern bool g_render_pass_after_lights_enabled;
+extern bool g_render_glow_pass_enabled;
 
 /* render_mode_begin_pass and the passes drawn inline share this setup. A false result skips
    the draw and render_mode_end, but the stencil setting still follows the requested mode. */
@@ -30,8 +39,10 @@ PRIVATE __forceinline bool render_mode_begin(long mode)
 	long group = g_render_mode_pass_table[mode].group;
 	s_render_mode_pass const *settings = &g_render_mode_pass_table[mode];
 	s_record_sources *sources = &g_render_source_storage.groups[group];
+
 	/* For each mode in the mask, at least one queued source must request that mode. */
-	if (RENDER_MODE_FLAG(mode) & k_render_modes_with_queue) enabled = (sources->flags & RENDER_MODE_FLAG(mode)) != 0;
+	if (RENDER_MODE_FLAG(mode) & k_render_modes_with_queue)
+		enabled = (sources->flags & RENDER_MODE_FLAG(mode)) != 0;
 	if (enabled)
 	{
 		switch (mode)
@@ -47,29 +58,41 @@ PRIVATE __forceinline bool render_mode_begin(long mode)
 		g_render_active_mode_group = (void *)group;
 		g_render_active_mode_sources = sources;
 		long target = settings->target;
+
 		/* NONE selects the main target, or for the shadow casters one of the two shadow maps. */
 		if (target == NONE)
-			target = mode == _render_mode_shadow_casters ? ((bool)((g_render_view_storage.flags >> _view_light_is_object_shadow_bit) & 1) && !(bool)((g_render_view_storage.flags >> _view_light_uses_full_shadow_map_bit) & 1) ? _render_target_object_shadow : _render_target_shadow_map) : g_render_main_target_index;
+			target = mode == _render_mode_shadow_casters ?
+				((bool)((g_render_view_storage.flags >> _view_light_is_object_shadow_bit) & 1) &&
+				!(bool)((g_render_view_storage.flags >> _view_light_uses_full_shadow_map_bit) & 1) ?
+					_render_target_object_shadow : _render_target_shadow_map) :
+				g_render_main_target_index;
 		g_render_mode_target = target;
 		surface_select_with_viewport((short)target, 0, true);
 		if (settings->clear_flags)
 		{
 			/* Transparent objects and first-person geometry reuse the contents of the target. */
 			if (!g_transparent_objects_rendering && !g_first_person_rendering)
-				render_target_clear(settings->clear_flags, settings->background_color, settings->clear_depth, settings->clear_stencil);
+				render_target_clear(settings->clear_flags, settings->background_color,
+					settings->clear_depth, settings->clear_stencil);
 		}
 		else if (mode == _render_mode_shadow_casters)
 		{
 			/* The small shadow map clears to white. The other map clears depth and stencil. */
-			if ((bool)((g_render_view_storage.flags >> _view_light_is_object_shadow_bit) & 1) && !(bool)((g_render_view_storage.flags >> _view_light_uses_full_shadow_map_bit) & 1))
-				render_target_clear(k_clear_color, 0xffffff, 0.0f, 0);
+			if ((bool)((g_render_view_storage.flags >> _view_light_is_object_shadow_bit) & 1) &&
+				!(bool)((g_render_view_storage.flags >> _view_light_uses_full_shadow_map_bit) & 1))
+				render_target_clear(k_clear_color, k_shadow_map_clear_color, 0.0f, 0);
 			else
 				render_target_clear(k_clear_depth | k_clear_stencil, 0, 1.0f, 0);
 		}
+
 		/* The frame modes that nothing sets suppress the pass's stipple setting. */
-		bool set_stipple_mode = g_frame_parameters.mode < k_first_unused_frame_mode || g_frame_parameters.mode > k_last_unused_frame_mode;
-		if (set_stipple_mode) render_state_set_stipple_mode(settings->stipple_mode);
-		else render_state_set_stipple_mode(_stipple_mode_off);
+		bool set_stipple_mode = g_frame_parameters.mode < k_first_unused_frame_mode ||
+			g_frame_parameters.mode > k_last_unused_frame_mode;
+		if (set_stipple_mode)
+			render_state_set_stipple_mode(settings->stipple_mode);
+		else
+			render_state_set_stipple_mode(_stipple_mode_off);
+
 		/* The repeated assignments to enabled match the original's code. */
 		switch (mode)
 		{
@@ -79,7 +102,8 @@ PRIVATE __forceinline bool render_mode_begin(long mode)
 		case _render_mode_bloom_mask: g_bloom_mask_drawn = 1; enabled = true; break;
 		}
 	}
-	else g_render_active_mode = _render_mode_none;
+	else
+		g_render_active_mode = _render_mode_none;
 	render_state_set_stencil_mode(mode == _render_mode_lightmap || mode == _render_mode_offscreen);
 	return enabled;
 }
@@ -88,7 +112,11 @@ PRIVATE __forceinline bool render_mode_begin(long mode)
    The view, lights, shadows, first-person geometry, transparent objects and overlays use this form. */
 PRIVATE __forceinline void draw_render_mode(long mode)
 {
-	if (render_mode_begin(mode)) { render_mode_draw_queue(); render_mode_end(); }
+	if (render_mode_begin(mode))
+	{
+		render_mode_draw_queue();
+		render_mode_end();
+	}
 }
 
 #endif

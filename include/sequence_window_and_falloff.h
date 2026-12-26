@@ -1,4 +1,5 @@
-/* Network streams retire old sequence numbers from a circular buffer. */
+/* Network streams retire old sequence numbers from a circular buffer.
+   Aim assist scores targets by distance and angle from the line of aim. */
 
 #ifndef SEQUENCE_WINDOW_AND_FALLOFF_H
 #define SEQUENCE_WINDOW_AND_FALLOFF_H
@@ -7,11 +8,12 @@
 
 struct s_sequence_window;
 
-/* Retires entries through sequence, inclusive. If the advance exceeds the number of entries, only the
-   lower bound moves. The buffer keeps its head and count. */
+/* Retires entries through sequence, inclusive. An already retired sequence does nothing.
+   Advancing by more than the entry count moves only the lower bound, leaving head and count intact. */
 void __fastcall sequence_window_advance_to(s_sequence_window *window, long sequence);
 
-// Weigh the angle in radians and the range independently.
+/* Returns the product of two weights, one for angle in radians and one for distance in world units.
+   Each stays at 1 through half its limit, falls linearly to 0 at the limit and stays 0 beyond it. */
 real __fastcall aim_assist_get_falloff(real angle, real maximum_angle, real distance, real maximum_distance);
 
 #endif
