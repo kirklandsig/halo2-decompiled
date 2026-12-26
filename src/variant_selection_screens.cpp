@@ -832,7 +832,7 @@ void c_saved_variant_menu::fill()
 			long clamped = value < 0 ? 0 : (value > k_last_preset_text_index ? k_last_preset_text_index : value);
 			if (clamped == value)
 			{
-				item->string_handle = string_get_text_handle(value);
+				item->string_handle = string_get_number_handle(value);
 			}
 		}
 		variants[i] = index;

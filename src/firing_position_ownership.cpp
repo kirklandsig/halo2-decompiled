@@ -220,7 +220,7 @@ bool squad_has_firing_position(long actor_index, s_reference reference, bool exc
 			area_types = k_squad_area_preferred_flag | k_squad_area_default_flag;
 		if (actor->uses_search_areas)
 			area_types |= k_squad_area_search_flag;
-		s_squad_iterator iterator;
+		s_squad_area_search iterator;
 		squad_begin_area_search(&iterator, (short)actor->squad_index, area_types, actor->vehicle_index != NONE);
 		while (squad_find_next_area(&iterator) != NONE)
 		{

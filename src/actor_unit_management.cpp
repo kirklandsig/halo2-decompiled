@@ -59,7 +59,6 @@ enum
 	k_character_variant_capacity = 64
 };
 
-#define k_squad_identifier_mask 0xffff0000
 
 /* Read the melee bit as a byte. s_weapon_definition groups it with the other flags in a dword. */
 struct s_ai_weapon_definition
@@ -707,9 +706,9 @@ long __stdcall actor_initialize_unit_controller(long character_index, long squad
 				actor_add_to_unassigned_list(actor_index);
 			else
 			{
-				// A bare slot gets its identifier from the squad.
+				// A bare slot gets its salt from the squad.
 				if (!(squad_index & k_squad_identifier_mask))
-					resolved_squad = (squad->identifier << k_record_pool_salt_shift) |
+					resolved_squad = (squad->salt << k_record_pool_salt_shift) |
 						(squad_index & k_record_pool_index_mask);
 				squad_add_actor(actor_index, (short)resolved_squad, false);
 			}
@@ -779,9 +778,9 @@ long __stdcall actor_create_with_swarm_support(long character_index, long squad_
 				actor_add_to_unassigned_list(actor_index);
 			else
 			{
-				// A bare slot gets its identifier from the squad.
+				// A bare slot gets its salt from the squad.
 				if (!(squad_index & k_squad_identifier_mask))
-					squad_index = (squad->identifier << k_record_pool_salt_shift) |
+					squad_index = (squad->salt << k_record_pool_salt_shift) |
 						(squad_index & k_record_pool_index_mask);
 				squad_add_actor(actor_index, (short)squad_index, false);
 			}

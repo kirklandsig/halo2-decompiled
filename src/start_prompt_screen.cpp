@@ -1,6 +1,7 @@
 // @flags /O1 /arch:SSE /Gr
 // The Press Start screen that comes before the main menu. Pressing Start can offer to join a game from
-// an accepted invitation or lead to profile selection.
+// an accepted invitation or lead to profile selection (handle_start). Once a player is signed in, the screen
+// opens the main menu by itself (update_tree).
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -30,13 +31,14 @@
 #include "movie_player.h"
 #include "screen_ids.h"
 
+// Requests the texture of every bitmap in a bitmap tag. A tag index of NONE does nothing.
 // The texture request loop is inlined here to match the original's code.
 // ui_preload_bitmap_group makes an out-of-line call.
 static __forceinline void bitmap_tag_load(long tag_index)
 {
 	if (tag_index != NONE)
 	{
-		s_bitmap_tag *bitmap = (s_bitmap_tag *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_bitmap_tag *bitmap = (s_bitmap_tag *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 		long count = bitmap->bitmap_count;
 
 		for (long i = 0; i < count; i++)
@@ -57,12 +59,12 @@ enum
 	k_file_time_per_second = 10000000, // FILETIME counts units of 100 nanoseconds.
 	k_title_pane_count = 1,
 	k_title_button_count = 1,
-	_title_menu_request = 0
+	k_opening_flags_none = 0 // e_screen_open_flags
 };
 
 class __single_inheritance c_press_start_screen;
 
-// Forward the button press to the screen that owns it.
+// Passes a press of the button on to a method of the screen that owns it.
 class c_press_start_handler : public c_list_item_delegate
 {
 public:
@@ -82,6 +84,7 @@ public:
 	method_t method;
 };
 
+// The screen with its one button. The handler sends the button's press to handle_start.
 class c_press_start_screen : public c_ui_screen
 {
 public:
@@ -98,13 +101,15 @@ public:
 	c_press_start_handler handler;
 };
 
+// Returns press_start_screen_open, with which the screen history can make this screen again.
 // @retail 0x22f118
 screen_load_proc c_press_start_screen::get_load_proc()
 {
 	return press_start_screen_open;
 }
 
-/* Creates the press start screen, sets clears_history in the request and hands the screen to its window. */
+/* Creates the press start screen, hands it to its window and returns it. The request gets clears_history, so there is
+   no way back from it to an earlier screen. */
 // @retail 0x22f11e
 c_ui_screen *__stdcall press_start_screen_open(s_screen_parameters *parameters)
 {
@@ -117,6 +122,7 @@ c_ui_screen *__stdcall press_start_screen_open(s_screen_parameters *parameters)
 	return screen;
 }
 
+// Its request names the channel and window to open in and the controllers that may use it, one bit each in user_flags.
 // @retail 0x22f15d
 c_press_start_screen::c_press_start_screen(long channel, long window_slot, word user_flags) :
 	c_ui_screen(_screen_title, channel, window_slot, user_flags),
@@ -128,14 +134,16 @@ c_press_start_screen::c_press_start_screen(long channel, long window_slot, word 
 // @retail 0x22f1b2 deleting c_press_start_screen
 // @retail 0x22f1ce destructor c_press_start_screen
 
+// Handles events as any screen does.
 // @retail 0x22f4c8
 bool c_press_start_screen::handle_event(s_widget_event *event)
 {
 	return c_ui_screen::handle_event(event);
 }
 
-// Builds the Press Start screen and connects its button to handle_start. It signs everyone out,
-// requests departure from both sessions and restarts the wait for attract mode.
+// Builds the screen from its tag and connects its button to handle_start. It signs everyone out,
+// requests departure from both sessions and restarts the wait for attract mode, the movies that
+// play while nobody touches a controller.
 // @retail 0x22f1f7
 void c_press_start_screen::load(void *parameters)
 {
@@ -181,12 +189,12 @@ void c_press_start_screen::update_tree()
 
 		do
 		{
-			if (TEST_FIELD_BIT(((s_player_slot_view *)&g_player_slots[user_index])->signed_in))
+			if (TEST_FIELD_BIT(g_player_slots[user_index].signed_in))
 			{
 				s_screen_parameters parameters;
 
 				parameters.unused0c = 0;
-				screen_parameters_initialize((s_screen_parameters *)&parameters, _title_menu_request, NULL, 1 << user_index,
+				screen_parameters_initialize(&parameters, k_opening_flags_none, NULL, 1 << user_index,
 					_window_channel_menu, k_window_channel_shared_window, (long)main_menu_open);
 				parameters.load(&parameters);
 				ui_play_sound(_ui_sound_skip_start_prompt);
@@ -208,21 +216,22 @@ void c_press_start_screen::update_tree()
 	c_ui_widget::update_tree();
 }
 
-// After confirmation, open the invitation sign-in screen even if nobody has signed in yet.
+// Opens the sign-in screen for joining the inviting player's game, even if nobody has signed in yet. Runs when the
+// player confirms the dialog of an accepted invitation. Always returns true.
 // @retail 0x22f36f
 bool __stdcall press_start_join_invite_confirmed(void *unused)
 {
 	s_screen_parameters parameters;
 
 	parameters.unused0c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, _title_menu_request, NULL, player_slots_signed_in_mask(),
+	screen_parameters_initialize(&parameters, k_opening_flags_none, NULL, player_slots_signed_in_mask(),
 		_window_channel_menu, k_window_channel_shared_window, (long)signin_screen_load_join_invite);
 	parameters.load(&parameters);
 	return true;
 }
 
-/* Opens the profile screen or warns that required online play needs a network. It is also the second choice
-   of the full drive dialog, which goes on without making room. */
+/* Opens the profile screen for a controller, or warns that required online play needs a network. Always returns true.
+   It is also the second choice of the full drive dialog, which goes on without making room. */
 // @retail 0x22f3a1
 bool __stdcall press_start_sign_in(long controller_index)
 {
@@ -241,6 +250,7 @@ void c_press_start_screen::handle_start(s_controller_reference **controller, lon
 	// Ignore expired invitations and acceptance times at or after the current clock reading.
 	if (online_get_accepted_game_invite(&invite))
 	{
+		// A FILETIME is read as one 64-bit number.
 		unsigned __int64 now;
 
 		GetSystemTimeAsFileTime((FILETIME *)&now);
@@ -261,11 +271,11 @@ void c_press_start_screen::handle_start(s_controller_reference **controller, lon
 		}
 	}
 
-	// Test the four slots directly here. update_tree handles players already signed in.
-	if (!TEST_FIELD_BIT(((s_player_slot_view *)&g_player_slots[0])->signed_in) &&
-		!TEST_FIELD_BIT(((s_player_slot_view *)&g_player_slots[1])->signed_in) &&
-		!TEST_FIELD_BIT(((s_player_slot_view *)&g_player_slots[2])->signed_in) &&
-		!TEST_FIELD_BIT(((s_player_slot_view *)&g_player_slots[3])->signed_in))
+	// With all four slots free, somebody has to sign in first. update_tree handles players already signed in.
+	if (!TEST_FIELD_BIT(g_player_slots[0].signed_in) &&
+		!TEST_FIELD_BIT(g_player_slots[1].signed_in) &&
+		!TEST_FIELD_BIT(g_player_slots[2].signed_in) &&
+		!TEST_FIELD_BIT(g_player_slots[3].signed_in))
 	{
 		if (saved_game_storage_has_free_blocks(minimal_storage_size_in_blocks()))
 		{

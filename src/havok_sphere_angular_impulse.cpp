@@ -12,7 +12,7 @@ void c_havok_sphere_motion::push_angular_change(const __m128 &angular_impulse)
 }
 
 // @retail 0x319bf0
-void c_motion_solver_view::add(const __m128 &applied_force)
+void c_motion_solver_view::add_force(const __m128 &applied_force)
 {
 	force = _mm_add_ps(force, applied_force);
 }

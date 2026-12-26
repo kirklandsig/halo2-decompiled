@@ -41,7 +41,7 @@ short __stdcall actor_behavior_patrol_priority(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 	short result = k_actor_priority_none;
 	short count = 0;
-	s_squad_iterator iterator;
+	s_squad_area_search iterator;
 
 	squad_begin_area_search(&iterator, (short)actor->squad_index, k_patrol_area_type_mask, actor->vehicle_index != NONE);
 	while (squad_find_next_area(&iterator) != NONE)
@@ -139,7 +139,7 @@ bool __stdcall actor_patrol_select_destination(long actor_index, s_patrol_area_c
 	best_zone_index = NONE;
 	best_ordinal = NONE;
 	best_score = k_initial_patrol_score;
-	s_squad_iterator iterator;
+	s_squad_area_search iterator;
 	squad_begin_area_search(&iterator, (short)actor->squad_index, k_patrol_area_type_mask, actor->vehicle_index != NONE);
 	// History bits follow iteration order. A zone can reuse another zone's area numbers.
 	short area_index = squad_find_next_area(&iterator);

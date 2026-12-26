@@ -470,7 +470,7 @@ bool squad_has_nearby_firing_position(long actor_index, s_path_node_position con
 			path_search_initialize((s_path_search_state *)buffer, NULL, &settings, &source, 0);
 			path_search_run(buffer);
 		}
-		s_squad_iterator iterator;
+		s_squad_area_search iterator;
 		squad_begin_area_search(&iterator, (short)actor->squad_index, k_all_area_types_mask, actor->vehicle_index != NONE);
 		while (!result && squad_find_next_area(&iterator) != NONE)
 		{

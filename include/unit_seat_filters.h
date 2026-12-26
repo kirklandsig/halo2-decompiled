@@ -21,6 +21,20 @@ enum
 	_seat_filter_empty = 2
 };
 
+/* How a squad's starting location seats an actor (vehicle_seat_mode in s_squad_starting_location). Modes 1 to 5
+   ask for one seat type of the unit tag, 3 and 4 being the types for vehicles that another vehicle carries. */
+enum
+{
+	k_actor_seat = 0, /* any type but the two for vehicles */
+	k_mode_for_seat_type_1 = 1,
+	k_mode_for_seat_type_2 = 2,
+	k_mode_for_seat_type_5 = 3,
+	k_mode_for_vehicle_seat_type_3 = 4,
+	k_mode_for_vehicle_seat_type_4 = 5,
+	k_spawn_vehicle_only = 6,
+	k_spawn_actor_only = 7
+};
+
 struct s_object_seat;
 
 /* Mode 0 skips seat types 0, 3 and 4. Modes 1 through 5 require types 1, 2, 5, 3 and 4

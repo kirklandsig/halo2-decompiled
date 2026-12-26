@@ -189,11 +189,11 @@ void c_havok_sphere_capsule_agent::process_contacts(void const *sphere_body, voi
 			_mm_mul_ps(havok_sphere_capsule_splat(capsule->radius - distance), contact->normal.value));
 		contact->position_and_distance[3] = distance - radius;
 		// Only a new contact needs an ID from the owner.
-		if (index_word == k_havok_contact_id_none)
+		if (unsigned_contact_id == k_havok_contact_id_none)
 		{
-			index_word = owner->add_contact(a, b, input, (s_havok_agent_contact_point *)contact);
+			unsigned_contact_id = owner->add_contact(a, b, input, (s_havok_agent_contact_point *)contact);
 		}
-		unsigned short held = index_word;
+		unsigned short held = unsigned_contact_id;
 		if (held != k_havok_contact_id_none)
 		{
 			contact->id = held;
@@ -206,11 +206,11 @@ void c_havok_sphere_capsule_agent::process_contacts(void const *sphere_body, voi
 	else
 	{
 		results->contacts->size--;
-		unsigned short held = index_word;
+		unsigned short held = unsigned_contact_id;
 		if (held != k_havok_contact_id_none)
 		{
 			owner->release_id(held);
-			index_word = k_havok_contact_id_none;
+			unsigned_contact_id = k_havok_contact_id_none;
 		}
 	}
 	havok_timer_try_append("Et");

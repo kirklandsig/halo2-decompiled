@@ -30,7 +30,7 @@ short __stdcall actor_behavior_squad_area_priority(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = k_actor_priority_none;
-	s_squad_iterator iterator;
+	s_squad_area_search iterator;
 
 	squad_begin_area_search(&iterator, (short)actor->squad_index, k_squad_area_types, actor->vehicle_index != NONE);
 	if (squad_find_next_area(&iterator) != NONE)

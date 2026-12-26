@@ -712,7 +712,7 @@ enum { k_shown_player_limit = 0x10 };
 // @retail 0x22dad1
 void __stdcall parse_game_player_count(long text_token, word *buffer)
 {
-	/* the numbers from 0 to 16 as texts (string_get_text_handle has more) */
+	/* the numbers from 0 to 16 as texts (string_get_number_handle has more) */
 	long names[k_shown_player_limit + 1];
 	long count;
 

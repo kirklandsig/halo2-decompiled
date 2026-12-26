@@ -10,12 +10,12 @@ s_loaded_scenario *g_scenario;
 
 /* two areas of one squad, in turn */
 static int port_area;
-void squad_begin_area_search(s_squad_iterator *iterator, short, short, short)
+void squad_begin_area_search(s_squad_area_search *iterator, short, short, short)
 {
 	memset(iterator, 0, sizeof(*iterator));
 	port_area = 0;
 }
-short squad_find_next_area(s_squad_iterator *iterator)
+short squad_find_next_area(s_squad_area_search *iterator)
 {
 	iterator->current = (short)port_area;
 	return port_area < 2 ? (short)port_area++ : (short)NONE;

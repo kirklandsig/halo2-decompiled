@@ -1,5 +1,5 @@
-/* A vehicle or physics model can use up to eight spheres as one collision shape.
-   A ray hit identifies the sphere it entered first. */
+/* One collision shape made of up to eight spheres, for vehicles and physics models: its bounds, its ray
+   tests and the layout of its spheres. A ray hit identifies the sphere it entered first. */
 
 #ifndef SPHERE_SET_SHAPE_H
 #define SPHERE_SET_SHAPE_H
@@ -24,7 +24,6 @@ struct s_havok_sphere_set_hit
 /* The model stores each local centre with the sphere radius in the fourth lane. */
 struct c_sphere_set_shape : c_model_shape
 {
-
 	long sphere_count;
 	__m128 spheres[k_havok_multisphere_capacity];
 
@@ -43,23 +42,25 @@ struct c_sphere_set_shape : c_model_shape
 	   The direction need not have unit length. */
 	virtual float reach(__m128 const &direction) const;
 
-	/* query holds the local start and end points. Supply a full hit record at out with its
-	   cutoff fraction set. A nearer entry in [0, 1) replaces the normal, sphere index and
-	   fraction and returns true. Tangencies and exits leave the record alone. */
+	/* Finds where a segment first enters a sphere. query is an s_havok_segment in the shape's frame.
+	   out is a full s_havok_collection_ray_hit whose fraction is set to the cutoff. An entry at a
+	   fraction in [0, 1) below that cutoff replaces its normal, key (the sphere index) and fraction
+	   and returns true. Tangencies and exits leave the record alone. */
 	virtual s_havok_sphere_set_hit cast_ray(void const *query, __m128 *out) const;
 
-	/* Report the nearest entry before the collector cutoff with a world normal and sphere index. */
+	/* Hand the collector the nearest entry before its cutoff, with a world normal and the sphere index. */
 	virtual void collect_hit(void const *query, s_havok_multisphere_ray_body const *body,
 		c_havok_multisphere_hit_collector *collector) const;
 
-	/* Return the sphere count and the byte stride between spheres, with valid cleared. */
+	/* Describe the sphere array to the convex shape queries: the number of spheres and the byte stride
+	   between them, with valid cleared. */
 	virtual s_havok_shape_vertex_layout get_descriptor() const;
 
-	/* Return the first sphere regardless of index. */
+	/* Return the address of the first sphere, whatever the index. */
 	virtual long *get_vertex_storage(long index);
 };
 
-/* Physics models construct these shapes in place, with an optional pointer to the owning tag element. */
+/* The sphere set of a physics model, constructed in place. owner is the tag element it was made from. */
 struct c_physics_model_sphere_set : c_sphere_set_shape
 {
 	enum { k_initial_reference_count = 0x80 };

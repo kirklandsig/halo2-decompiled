@@ -1,5 +1,6 @@
-/* Havok finds where a sphere meets a rounded box. In the box's frame the nearest point
-   gives the normal outside the box. Inside, the nearest face gives the normal. */
+/* Finds where a sphere meets a rounded box: a box whose faces, edges and corners are moved out by a
+   radius. Start at havok_sphere_box_compute_contact. It works in the box's frame. For a centre outside
+   the box the nearest point of the box gives the normal, for one inside the nearest face does. */
 
 #ifndef SPHERE_BOX_CONTACT_H
 #define SPHERE_BOX_CONTACT_H
@@ -42,7 +43,7 @@ struct s_havok_sphere_box_body
 	s_havok_query_placement const *motion;
 };
 
-/* Only the maximum gap between surfaces matters to this query. */
+/* The settings of a query. This one reads only the tolerance, the largest gap that still counts as contact. */
 struct s_havok_sphere_box_input
 {
 	long dispatcher;
@@ -76,35 +77,40 @@ static __declspec(align(16)) const unsigned long g_havok_magnitude_mask[k_havok_
 	k_havok_float_magnitude_mask, k_havok_float_magnitude_mask
 };
 
-/* Rotate the box normal into world space without translating it. */
+/* Rotate the box normal into world space without translating it. Each shuffle copies one component of
+   direction to all four lanes. */
 __forceinline __m128 havok_sphere_box_rotate_normal(c_query_transform const *transform, __m128 const &direction)
 {
-	__m128 z = _mm_mul_ps(transform->axes[2], _mm_shuffle_ps(direction, direction, 0xaa));
-	__m128 y = _mm_mul_ps(transform->axes[1], _mm_shuffle_ps(direction, direction, 0x55));
-	__m128 x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(direction, direction, 0x00));
+	__m128 z = _mm_mul_ps(transform->axes[2], _mm_shuffle_ps(direction, direction, _MM_SHUFFLE(2, 2, 2, 2)));
+	__m128 y = _mm_mul_ps(transform->axes[1], _mm_shuffle_ps(direction, direction, _MM_SHUFFLE(1, 1, 1, 1)));
+	__m128 x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(direction, direction, _MM_SHUFFLE(0, 0, 0, 0)));
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
-/* Refine the reciprocal square root of the first lane once and copy it to all four lanes. */
+/* Return one over the square root of value's first lane in all four lanes. One Newton step refines the
+   processor's estimate. */
 __forceinline __m128 havok_sphere_box_inverse_sqrt(__m128 const &value)
 {
 	__m128 const estimate = _mm_rsqrt_ss(value);
 	__m128 const product = _mm_mul_ss(_mm_mul_ss(value, estimate), estimate);
 	__m128 const refined = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), estimate),
 		_mm_sub_ss(_mm_set_ss(3.0f), product));
-	return _mm_shuffle_ps(refined, refined, 0);
+	return _mm_shuffle_ps(refined, refined, _MM_SHUFFLE(0, 0, 0, 0));
 }
 
 /* Copy the scalar to all four lanes. */
 inline __m128 havok_sphere_box_broadcast_scalar(float value)
 {
 	__m128 const single = _mm_set_ss(value);
-	return _mm_shuffle_ps(single, single, 0);
+	return _mm_shuffle_ps(single, single, _MM_SHUFFLE(0, 0, 0, 0));
 }
 
-/* Test the centre against the box before rounding. Outside, subtract both radii from the
-   distance to the nearest point. Return false and leave contact untouched if this gap exceeds
-   the tolerance. Inside or on the box, always return a contact on the nearest rounded face. */
+/* Write the contact of the sphere and the rounded box and return true, or return false and leave
+   contact untouched if the gap between their surfaces exceeds the tolerance. Each body is an
+   s_havok_sphere_box_body and query an s_havok_sphere_box_input.
+   The centre is tested against the box before rounding. Outside, the gap is the distance to the
+   nearest point less both radii. Inside or on the box there is always a contact, on the nearest
+   rounded face. */
 __forceinline bool havok_sphere_box_compute_contact(void const *sphere_body, void const *box_body,
 	void const *query, s_havok_sphere_box_contact &contact)
 {
@@ -124,8 +130,8 @@ __forceinline bool havok_sphere_box_compute_contact(void const *sphere_body, voi
 	{
 		float const radius = box->radius + sphere->radius;
 		__m128 const squares = _mm_mul_ps(outside, outside);
-		__m128 const length_squared = _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
-			_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares));
+		__m128 const length_squared = _mm_add_ss(_mm_shuffle_ps(squares, squares, _MM_SHUFFLE(2, 2, 2, 2)),
+			_mm_add_ss(_mm_shuffle_ps(squares, squares, _MM_SHUFFLE(1, 1, 1, 1)), squares));
 		__m128 const inverse = havok_sphere_box_inverse_sqrt(length_squared);
 		float length;
 		_mm_store_ss(&length, _mm_mul_ss(length_squared, inverse));
