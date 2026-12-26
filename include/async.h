@@ -25,6 +25,8 @@ enum e_async_task_purpose
    once, and lower ones for what is only likely to be needed. */
 enum { k_async_priority_waited_for = 6 };
 
+enum { k_async_node_count = 150 };
+
 /* Each list has its own mutex. The worker takes one semaphore count per callback and restores it
    if the task needs another turn. */
 struct s_async_globals
@@ -34,7 +36,7 @@ struct s_async_globals
 	HANDLE work_list_mutex;
 	HANDLE work_semaphore;
 	long task_id_counter;
-	s_job_node nodes[150];
+	s_job_node nodes[k_async_node_count];
 	s_job_node *free_list;
 	s_job_node *work_list;
 	long tasks_added;
@@ -75,8 +77,8 @@ void async_work_list_insert(s_job_node *node);
 long async_task_queue(s_job_node *node);
 bool async_category_has_tasks(long category);
 long async_task_submit(long priority, s_async_task *task, long category, async_work_callback callback, bool volatile *done);
-void async_wait_until_done(bool volatile *done, bool idle);
-unsigned long __stdcall async_thread_proc(void *parameter);
+void async_wait_until_done(bool volatile *done, bool update_sound);
+unsigned long __stdcall async_thread_proc(void *unused);
 
 /* The nonblocking file operations return a task number. */
 /* The values for opening a file are in async_file_tasks.h. */
@@ -112,6 +114,6 @@ void __fastcall async_queue_start(void);
 long __fastcall async_count_pending_tasks(void);
 
 /* Changes the priority of a queued task and moves it to its new place. False if the task is gone. */
-bool __fastcall async_task_set_priority(long job, long priority);
+bool __fastcall async_task_set_priority(long task_id, long priority);
 
 #endif

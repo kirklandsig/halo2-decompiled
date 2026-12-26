@@ -1,13 +1,20 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The asynchronous task queue: 150 task nodes on a free list and a work list sorted by priority, each list
-   guarded by a mutex, and a worker thread that runs the callbacks of the tasks one after another. */
+// A single worker runs tasks in priority order. The free list and work list have separate locks.
 
 #include "base_definitions.h"
 #include "async.h"
-#include <xtl.h>
+#include "sound_playback.h"
 #include <string.h>
 
-void sound_system_update_while_waiting(void);
+enum
+{
+	k_async_node_index_bits = 8,
+	k_async_node_index_mask = 0xff,
+	k_async_worker_stack_bytes = 0x4000,
+	k_async_worker_priority = 1,
+	_async_callback_continue = 0,
+	_async_callback_complete = 1
+};
 
 s_async_globals async_globals;
 s_job_node *g_async_current_task;
@@ -62,7 +69,8 @@ void async_work_list_insert(s_job_node *node)
 	{
 		s_job_node *next = previous->next;
 
-		if (async_task_should_run_before(&state, node->callback, &node->task, priority, next->callback, &next->task, next->priority))
+		if (async_task_should_run_before(&state, node->callback, &node->task, priority,
+			next->callback, &next->task, next->priority))
 		{
 			node->next = previous->next;
 			previous->next = node;
@@ -73,8 +81,7 @@ void async_work_list_insert(s_job_node *node)
 	node->next = NULL;
 }
 
-/* Puts a filled node into the work list, wakes the worker thread and returns the task's number: the node's
-   index in the low 8 bits and a running counter above them. */
+// Publish the task and its ID before waking the worker.
 // @retail 0x1209c0
 long async_task_queue(s_job_node *node)
 {
@@ -82,8 +89,9 @@ long async_task_queue(s_job_node *node)
 
 	WaitForSingleObject(async_globals.work_list_mutex, INFINITE);
 	async_work_list_insert(node);
+	// Store the index first, then add the counter so a reused slot gets a new ID.
 	node->state = node - async_globals.nodes;
-	node->state = (async_globals.task_id_counter << 8) | node->state;
+	node->state = (async_globals.task_id_counter << k_async_node_index_bits) | node->state;
 	async_globals.task_id_counter++;
 	task_id = node->state;
 	ReleaseMutex(async_globals.work_list_mutex);
@@ -120,29 +128,29 @@ void async_task_unlink(s_job_node *node)
 void async_queue_start(void)
 {
 	memset(async_globals.nodes, 0, sizeof(async_globals.nodes));
-	for (long i = 0; i < 150; i++)
+	for (long i = 0; i < k_async_node_count; i++)
 	{
 		async_globals.nodes[i].next = &async_globals.nodes[i + 1];
 		async_globals.nodes[i].state = NONE;
 	}
-	async_globals.nodes[149].next = NULL;
+	async_globals.nodes[k_async_node_count - 1].next = NULL;
 	async_globals.free_list = async_globals.nodes;
 	async_globals.work_list = NULL;
 	async_globals.free_list_mutex = CreateMutexA(NULL, FALSE, NULL);
 	async_globals.work_list_mutex = CreateMutexA(NULL, FALSE, NULL);
-	async_globals.work_semaphore = CreateSemaphoreA(NULL, 0, 150, NULL);
+	async_globals.work_semaphore = CreateSemaphoreA(NULL, 0, k_async_node_count, NULL);
 	g_async_scratch_buffer.owner = NULL;
 	g_async_scratch_buffer.buffer = g_async_scratch_buffer.storage;
 	g_async_scratch_buffer.size = sizeof(g_async_scratch_buffer.storage);
-	async_globals.thread = CreateThread(NULL, 0x4000, async_thread_proc, NULL, 0, NULL);
-	SetThreadPriority(async_globals.thread, 1);
+	async_globals.thread = CreateThread(NULL, k_async_worker_stack_bytes, async_thread_proc, NULL, 0, NULL);
+	SetThreadPriority(async_globals.thread, k_async_worker_priority);
 }
 
 // Tells whether a task of the category is still in the work list.
 // @retail 0x120b50
 bool async_category_has_tasks(long category)
 {
-	bool result = false;
+	bool found = false;
 	s_job_node *node;
 
 	WaitForSingleObject(async_globals.work_list_mutex, INFINITE);
@@ -150,12 +158,12 @@ bool async_category_has_tasks(long category)
 	{
 		if (node->category == category)
 		{
-			result = true;
+			found = true;
 			break;
 		}
 	}
 	ReleaseMutex(async_globals.work_list_mutex);
-	return result;
+	return found;
 }
 
 // Clears the done flag, queues a copy of the task with its callback and returns its number.
@@ -190,29 +198,28 @@ inline long async_count_pending_tasks(void)
 
 __declspec(noreturn) void async_work_loop(void);
 
-/* The worker thread: runs the callback of the first task again and again. A callback returns 0 when it has
-   more to do; its task then stays in the list, and one with a higher priority can come before the next
-   step. Any other result ends the task, and only 1 sets its done flag. */
+// A task that needs another turn stays on the list so higher priorities can
+// run first. Only the completion result signals the caller's done flag.
 // @retail 0x120c40
 void async_work_loop(void)
 {
 	for (;;)
 	{
 		s_job_node *node;
-		long result;
+		long callback_result;
 
 		WaitForSingleObject(async_globals.work_semaphore, INFINITE);
 		WaitForSingleObject(async_globals.work_list_mutex, INFINITE);
 		node = async_globals.work_list;
 		ReleaseMutex(async_globals.work_list_mutex);
 		g_async_current_task = node;
-		result = node->callback(&node->task);
-		if (result != 0)
+		callback_result = node->callback(&node->task);
+		if (callback_result != _async_callback_continue)
 		{
-			if (result == 1 && node->done)
+			if (callback_result == _async_callback_complete && node->done)
 				*node->done = true;
 #if GAME_BUILD
-			if (node->category == 1) // the loading screen may be waiting for the disk
+			if (node->category == _async_category_map_copy) // the loading screen may be waiting for the disk
 				port_copy_finished();
 #endif
 			async_task_unlink(node);
@@ -230,7 +237,7 @@ void async_work_loop(void)
 }
 
 // @retail 0x120c30
-unsigned long __stdcall async_thread_proc(void *parameter)
+unsigned long __stdcall async_thread_proc(void *unused)
 {
 	async_work_loop();
 	return 0;
@@ -238,14 +245,14 @@ unsigned long __stdcall async_thread_proc(void *parameter)
 
 // Changes the priority of a queued task and moves it to its new place. False if the task is gone.
 // @retail 0x120ce0
-bool async_task_set_priority(long job, long priority)
+bool async_task_set_priority(long task_id, long priority)
 {
-	bool result = false;
+	bool found = false;
 	s_job_node *node;
 
 	WaitForSingleObject(async_globals.work_list_mutex, INFINITE);
-	node = &async_globals.nodes[job & 0xff];
-	if (node->state == job)
+	node = &async_globals.nodes[task_id & k_async_node_index_mask];
+	if (node->state == task_id)
 	{
 		if (async_globals.work_list == node)
 		{
@@ -260,10 +267,10 @@ bool async_task_set_priority(long job, long priority)
 		}
 		node->priority = priority;
 		async_work_list_insert(node);
-		result = true;
+		found = true;
 	}
 	ReleaseMutex(async_globals.work_list_mutex);
-	return result;
+	return found;
 }
 
 static __forceinline bool async_done_flag_read(bool volatile *done)
@@ -271,16 +278,17 @@ static __forceinline bool async_done_flag_read(bool volatile *done)
 	return *done;
 }
 
-// Waits until a task's done flag is set. With idle, keeps the sound system running meanwhile.
+// While waiting for the worker, the caller can keep sound playing.
 // @retail 0x120d50
-inline void async_wait_until_done(bool volatile *done, bool idle)
+inline void async_wait_until_done(bool volatile *done, bool update_sound)
 {
+	// Keep the initial volatile read separate from the loop test.
 	if (!async_done_flag_read(done))
 	{
 		while (!*done)
 		{
 			SwitchToThread();
-			if (idle)
+			if (update_sound)
 				sound_system_update_while_waiting();
 		}
 	}

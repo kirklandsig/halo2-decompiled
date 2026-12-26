@@ -15,7 +15,10 @@ enum
 enum
 {
 	_sight_clear = 0,
-	_sight_partial = 1
+	_sight_partial = 1,
+	_sight_blocked_near_source = 2,
+	_sight_blocked_near_target = 3,
+	_sight_blocked = 4
 };
 
 short __stdcall ai_rate_line_of_sight(

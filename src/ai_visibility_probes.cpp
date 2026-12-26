@@ -13,146 +13,167 @@
 #include "vector_basis_and_quaternion.h"
 #include "collision_result.h"
 
-// Returns 0 for clear sight, 1 when probes disagree, or 4 when the clusters cannot see each other.
-// Blocked lines shorter than 1 world unit give 4. On the rest, hits less than 1 unit from the
-// source give 2, then hits less than 4 from the target give 3 in nearest-hit mode. Other hits give 4.
+#define k_source_probe_spacing 0.25f
+#define k_target_probe_spacing 0.1f
+#define k_sight_near_source_distance 1.0f
+#define k_sight_near_target_distance 4.0f
+
+// Test the center line first. A side probe that disagrees gives partial sight.
+// Otherwise classify an obstruction by its distance from each end of the line.
 // @retail 0x1c8df0
 short __stdcall ai_rate_line_of_sight(short source_cluster, point3f const *source, point3f const *target, short target_cluster,
- long ignore_object_index, long probe_mode, bool ignores_breakable_surfaces, bool ignores_vehicles, bool accepts_any_hit, long *blocker_index)
+	long ignore_object_index, long probe_mode, bool ignores_breakable_surfaces, bool ignores_vehicles, bool accepts_any_hit, long *blocker_index)
 {
- short category;
- real clear_fraction;
- long blocking_index = NONE;
- if (blocker_index)
-  *blocker_index = NONE;
- if (source_cluster != NONE && target_cluster != NONE && !(char)structure_cluster_can_see_cluster(source_cluster, target_cluster))
- {
-  category = 4;
-  clear_fraction = 0.0f;
- }
- else
- {
-  s_collision_test_result collision;
-  collision.material_type = NONE;
-  // accepts_any_hit stops at the first hit instead of finding the nearest one.
-  long trace_flags = accepts_any_hit ? k_collision_ai_sight_any_hit_mask : k_collision_ai_sight_mask;
-  if (ignores_breakable_surfaces)
-   trace_flags |= k_collision_skip_breakable_flag;
-  if (ignores_vehicles)
-   trace_flags &= ~k_collision_vehicle_flag;
-  bool is_center_clear;
-  {
-   vector3f direction;
-   vector3d_from_points3d(source, target, &direction);
-   if (!collision_trace_line(trace_flags, source, &direction, ignore_object_index, NONE, &collision))
-    is_center_clear = true;
-   else
-   {
-    is_center_clear = false;
-    clear_fraction = collision.t;
-    blocking_index = collision.struck_object_index;
-   }
-  }
-  if ((short)probe_mode != 0)
-  {
-   vector3f side;
-   side.i = source->y - target->y;
-   side.j = target->x - source->x;
-   side.k = 0.0f;
-   if (vector3f_normalize_get_length(&side) == 0.0f)
-    side = *g_real_math_forward3d;
-   // Side probes stop at the first hit. Mode 1 offsets the source by 0.25 units to either side.
-   trace_flags |= k_collision_any_hit_flag;
-   bool hit;
-   if ((short)probe_mode == 1)
-   {
-    point3f left_point;
-    point3f right_point;
-    real const spacing = 0.25f;
-    left_point.x = source->x + side.i * spacing;
-    left_point.y = source->y + side.j * spacing;
-    left_point.z = source->z + side.k * spacing;
-    right_point.x = source->x - side.i * spacing;
-    right_point.y = source->y - side.j * spacing;
-    right_point.z = source->z - side.k * spacing;
-    if (is_center_clear)
-    {
-     hit = collision_trace_between_points(trace_flags, &left_point, target, ignore_object_index, NONE, &collision);
-     if (!hit)
-      hit = collision_trace_between_points(trace_flags, &right_point, target, ignore_object_index, NONE, &collision);
-     if (hit)
-     {
-      blocking_index = collision.struck_object_index;
-      clear_fraction = collision.t;
-     }
-    }
-    else
-    {
-     hit = !collision_trace_between_points(trace_flags, &left_point, target, ignore_object_index, NONE, &collision);
-     if (!hit)
-      hit = !collision_trace_between_points(trace_flags, &right_point, target, ignore_object_index, NONE, &collision);
-    }
-   }
-   else if (is_center_clear)
-   {
-    point3f left_point;
-    point3f right_point;
-    // Other nonzero modes trace back to the source from 0.1 units beside or below the target.
-    point3f lower_point;
-    left_point.x = target->x + side.i * 0.1f;
-    left_point.y = target->y + side.j * 0.1f;
-    left_point.z = target->z + side.k * 0.1f;
-    right_point.x = target->x - side.i * 0.1f;
-    right_point.y = target->y - side.j * 0.1f;
-    right_point.z = target->z - side.k * 0.1f;
-    lower_point.x = target->x + g_real_math_down3d->i * 0.1f;
-    lower_point.y = target->y + g_real_math_down3d->j * 0.1f;
-    lower_point.z = target->z + g_real_math_down3d->k * 0.1f;
-    hit = collision_trace_between_points(trace_flags, &left_point, source, ignore_object_index, NONE, &collision);
-    if (!hit)
-     hit = collision_trace_between_points(trace_flags, &right_point, source, ignore_object_index, NONE, &collision);
-    if (!hit)
-     hit = collision_trace_between_points(trace_flags, &lower_point, source, ignore_object_index, NONE, &collision);
-    if (hit)
-    {
-     blocking_index = collision.struck_object_index;
-     clear_fraction = collision.t;
-    }
-   }
-   else
-    hit = false;
-   if (hit)
-   {
-    category = 1;
-    goto finish;
-   }
-  }
-  if (is_center_clear)
-   category = 0;
-  else
-  {
-   vector3f offset;
-   vector3d_from_points3d(source, target, &offset);
-   real distance = magnitude3d(&offset);
-   if (distance < 1.0f)
-    category = 4;
-   else if (distance * clear_fraction < 1.0f)
-    category = 2;
-   else if (!accepts_any_hit && (1.0f - clear_fraction) * distance < 4.0f)
-    category = 3;
-   else
-    category = 4;
-  }
- }
+	short category;
+	real clear_fraction;
+	long blocking_index = NONE;
+	if (blocker_index)
+		*blocker_index = NONE;
+
+	// Skip all traces if the clusters cannot see each other.
+	if (source_cluster != NONE && target_cluster != NONE && !(char)structure_cluster_can_see_cluster(source_cluster, target_cluster))
+	{
+		category = _sight_blocked;
+		clear_fraction = 0.0f;
+	}
+	else
+	{
+		s_collision_test_result collision;
+		collision.material_type = NONE;
+		// accepts_any_hit stops at the first hit instead of finding the nearest one.
+		long trace_flags = accepts_any_hit ? k_collision_ai_sight_any_hit_mask : k_collision_ai_sight_mask;
+		if (ignores_breakable_surfaces)
+			trace_flags |= k_collision_skip_breakable_flag;
+		if (ignores_vehicles)
+			trace_flags &= ~k_collision_vehicle_flag;
+
+		// Save the center hit in case a side probe finds a gap.
+		bool is_center_clear;
+		{
+			vector3f direction;
+			vector3d_from_points3d(source, target, &direction);
+			if (!collision_trace_line(trace_flags, source, &direction, ignore_object_index, NONE, &collision))
+				is_center_clear = true;
+			else
+			{
+				is_center_clear = false;
+				clear_fraction = collision.t;
+				blocking_index = collision.struck_object_index;
+			}
+		}
+
+		if ((short)probe_mode != _sight_probe_center)
+		{
+			vector3f side;
+			side.i = source->y - target->y;
+			side.j = target->x - source->x;
+			side.k = 0.0f;
+			if (vector3f_normalize_get_length(&side) == 0.0f)
+				side = *g_real_math_forward3d;
+
+			trace_flags |= k_collision_any_hit_flag;
+			bool probes_disagree;
+
+			// From either side of the source, look for the opposite result.
+			if ((short)probe_mode == _sight_probe_offset_source)
+			{
+				point3f left_point;
+				point3f right_point;
+				real const spacing = k_source_probe_spacing;
+				left_point.x = source->x + side.i * spacing;
+				left_point.y = source->y + side.j * spacing;
+				left_point.z = source->z + side.k * spacing;
+				right_point.x = source->x - side.i * spacing;
+				right_point.y = source->y - side.j * spacing;
+				right_point.z = source->z - side.k * spacing;
+				if (is_center_clear)
+				{
+					probes_disagree = collision_trace_between_points(trace_flags, &left_point, target,
+						ignore_object_index, NONE, &collision);
+					if (!probes_disagree)
+						probes_disagree = collision_trace_between_points(trace_flags, &right_point, target,
+							ignore_object_index, NONE, &collision);
+					if (probes_disagree)
+					{
+						blocking_index = collision.struck_object_index;
+						clear_fraction = collision.t;
+					}
+				}
+				else
+				{
+					probes_disagree = !collision_trace_between_points(trace_flags, &left_point, target,
+						ignore_object_index, NONE, &collision);
+					if (!probes_disagree)
+						probes_disagree = !collision_trace_between_points(trace_flags, &right_point, target,
+							ignore_object_index, NONE, &collision);
+				}
+			}
+			// Only a clear center needs the reverse probes beside and below the target.
+			else if (is_center_clear)
+			{
+				point3f left_point;
+				point3f right_point;
+				point3f lower_point;
+				left_point.x = target->x + side.i * k_target_probe_spacing;
+				left_point.y = target->y + side.j * k_target_probe_spacing;
+				left_point.z = target->z + side.k * k_target_probe_spacing;
+				right_point.x = target->x - side.i * k_target_probe_spacing;
+				right_point.y = target->y - side.j * k_target_probe_spacing;
+				right_point.z = target->z - side.k * k_target_probe_spacing;
+				lower_point.x = target->x + g_real_math_down3d->i * k_target_probe_spacing;
+				lower_point.y = target->y + g_real_math_down3d->j * k_target_probe_spacing;
+				lower_point.z = target->z + g_real_math_down3d->k * k_target_probe_spacing;
+				probes_disagree = collision_trace_between_points(trace_flags, &left_point, source,
+					ignore_object_index, NONE, &collision);
+				if (!probes_disagree)
+					probes_disagree = collision_trace_between_points(trace_flags, &right_point, source,
+						ignore_object_index, NONE, &collision);
+				if (!probes_disagree)
+					probes_disagree = collision_trace_between_points(trace_flags, &lower_point, source,
+						ignore_object_index, NONE, &collision);
+				if (probes_disagree)
+				{
+					blocking_index = collision.struck_object_index;
+					clear_fraction = collision.t;
+				}
+			}
+			else
+				probes_disagree = false;
+			if (probes_disagree)
+			{
+				category = _sight_partial;
+				goto finish;
+			}
+		}
+
+		// On short lines a hit blocks the whole view. Otherwise test the source first.
+		if (is_center_clear)
+			category = _sight_clear;
+		else
+		{
+			vector3f offset;
+			vector3d_from_points3d(source, target, &offset);
+			real distance = magnitude3d(&offset);
+			if (distance < k_sight_near_source_distance)
+				category = _sight_blocked;
+			else if (distance * clear_fraction < k_sight_near_source_distance)
+				category = _sight_blocked_near_source;
+			else if (!accepts_any_hit && (1.0f - clear_fraction) * distance < k_sight_near_target_distance)
+				category = _sight_blocked_near_target;
+			else
+				category = _sight_blocked;
+		}
+	}
+
 finish:
- // Only nearest-hit mode reports a blocker. The last saved hit fraction scales the original
- // line length, so the 4-unit test measures from the source for a reversed probe.
- if (blocker_index && !accepts_any_hit && category >= 1)
- {
-  vector3f line;
-  vector3d_from_points3d(source, target, &line);
-  if ((1.0f - clear_fraction) * magnitude3d(&line) < 4.0f)
-   *blocker_index = blocking_index;
- }
- return category;
+	// Only nearest-hit mode reports a blocker. The last saved hit fraction scales the original
+	// line length, so the 4-unit test measures from the source for a reversed probe.
+	if (blocker_index && !accepts_any_hit && category >= _sight_partial)
+	{
+		vector3f line;
+		vector3d_from_points3d(source, target, &line);
+		if ((1.0f - clear_fraction) * magnitude3d(&line) < k_sight_near_target_distance)
+			*blocker_index = blocking_index;
+	}
+	return category;
 }
