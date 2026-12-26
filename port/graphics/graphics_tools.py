@@ -60,7 +60,8 @@ PROCESSOR_SECONDS = 900
 STILL_SECONDS = 120
 
 COMPAT = "port/compat"    # the compiler layer's folder (test.py's --compat)
-_GAME_CXX = []            # the command for a game object, once it was asked for (game_cxx)
+_GAME_CXX = []            # the command for a game object, once it was asked for (game_cxx), by one thread at a time
+_GAME_CXX_LOCK = threading.Lock()
 
 
 def run(cmd, log, **kw):
@@ -113,23 +114,23 @@ def game_cxx():
     Use the probe's settings from port/link.py and replace -fsyntax-only with -O1.
     If the --compat folder lacks string.h, put an empty header last on the include
     path. <xtl.h> includes it, but the tests use nothing from it."""
-    if not _GAME_CXX:
-        sys.dont_write_bytecode = True
-        spec = importlib.util.spec_from_file_location("port_probe", ROOT / "port" / "probe.py")
-        probe = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(probe)
-        settings = argparse.Namespace(compiler="clang", cc="fastcall", std=GAME_STD, target="msvc-elf",
-                                      compat=COMPAT, platform="port/platform", host_dirs=[],
-                                      game_build=True)
-        cmd = probe.command(settings, "-", OUT)
-        cmd = [c for c in cmd[:-1] if c != "-fsyntax-only"] + [GAME_OPT]
-        if not (ROOT / COMPAT / "string.h").exists():
-            stand_in = OUT / "stand-in"
-            stand_in.mkdir(parents=True, exist_ok=True)
-            (stand_in / "string.h").write_text("/* empty stand-in: the compiler layer has no string.h yet */\n")
-            cmd.append("-I" + str(stand_in.relative_to(ROOT)))
-        # (at once: two parts may ask side by side)
-        _GAME_CXX[:] = cmd
+    with _GAME_CXX_LOCK:
+        if not _GAME_CXX:
+            sys.dont_write_bytecode = True
+            spec = importlib.util.spec_from_file_location("port_probe", ROOT / "port" / "probe.py")
+            probe = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(probe)
+            settings = argparse.Namespace(compiler="clang", cc="fastcall", std=GAME_STD, target="msvc-elf",
+                                          compat=COMPAT, platform="port/platform", host_dirs=[],
+                                          game_build=True)
+            cmd = probe.command(settings, "-", OUT)
+            cmd = [c for c in cmd[:-1] if c != "-fsyntax-only"] + [GAME_OPT]
+            if not (ROOT / COMPAT / "string.h").exists():
+                stand_in = OUT / "stand-in"
+                stand_in.mkdir(parents=True, exist_ok=True)
+                (stand_in / "string.h").write_text("/* empty stand-in: the compiler layer has no string.h yet */\n")
+                cmd.append("-I" + str(stand_in.relative_to(ROOT)))
+            _GAME_CXX.extend(cmd)
     return list(_GAME_CXX)
 
 

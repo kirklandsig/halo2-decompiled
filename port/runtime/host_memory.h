@@ -76,9 +76,11 @@ void PORT_HOST_CALL port_host_place_holder(const void *start, size_t length, cha
    4 KB, and the views must not overlap.
    - 0: the views are in place;
    - PORT_HOST_TWIN_TAKEN: something sits in the range of one, or on Windows
-     between it and the multiple of 64 KB below. Nothing is mapped. When it
-     sits in the second view's, the player is told what it is;
-   - -1 with errno set: EINVAL for the arguments, else the host's reason. */
+     between it and the multiple of 64 KB below. Nothing is mapped;
+   - -1 with errno set: EINVAL for the arguments, else the host's reason.
+   Where two views were asked for, the log has a line on why they are not
+   there: what of the host's sits in the way of either one, or the host's
+   reason. */
 int PORT_HOST_CALL port_host_map_twin(void *first, void *second, size_t length);
 
 /* Takes the views away (the same arguments as the map), and the runtime holds
