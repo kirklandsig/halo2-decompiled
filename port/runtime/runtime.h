@@ -310,6 +310,12 @@ void port_file_abort(void *object);
 void port_writing_begin(int save);
 void port_writing_end(int save);
 
+/* Takes a mark against writing off a file or a save's folder: 1, or 0 where it
+   had none or keeps it (files.c). The game's settings, its copies of the maps,
+   its saves and its log can all have one once they came back from a backup or
+   a disc, though the game wrote them itself. */
+int port_make_writable(const char *host_path);
+
 /* a file's attributes for the game: a folder's or a normal file's */
 DWORD port_attributes_of(int is_folder);
 

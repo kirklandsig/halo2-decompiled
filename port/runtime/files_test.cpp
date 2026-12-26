@@ -465,27 +465,53 @@ static void marked_files()
 }
 
 #ifndef __ELF__
+/* a program that copies the folder reads a new file, and lets nobody write to it meanwhile */
+static void *held_by_another(const char *name, const char *host_name)
+{
+	unsigned short wide[1100];
+	CloseHandle(create(name, GENERIC_WRITE, CREATE_ALWAYS, 0));
+	port_host_wide_name(host(host_name), wide, 1100);
+	return CreateFileW(wide, 0x80000000ul, 1 /* reading */, NULL, 3, 0, NULL);
+}
+
+enum { HELD_FILES = 3 };
+
 static DWORD WINAPI let_go_later(void *held)
 {
 	Sleep(1500);
-	NtClose(held);
+	for (int i = 0; i < HELD_FILES; i++)
+		NtClose(((void **)held)[i]);
 	return 0;
 }
 
-/* a program that copies the folder reads a map's copy, and lets nobody write to it meanwhile */
-static void copy_held_by_another()
+static void held_files()
 {
-	unsigned short wide[1100];
-	CloseHandle(create(g_copy, GENERIC_WRITE, CREATE_ALWAYS, 0));
-	port_host_wide_name(host("n/cache003.map"), wide, 1100);
-	void *held = CreateFileW(wide, 0x80000000ul, 1 /* reading */, NULL, 3, 0, NULL);
+	/* what the game opens once, as it starts */
+	static const char *const names[HELD_FILES] = {"z:\\preferences.dat", "n:\\savegame0.bin", g_copy};
+	void *held[HELD_FILES] = {held_by_another(names[0], "z/preferences.dat"), held_by_another(names[1], "n/savegame0.bin"),
+		held_by_another(names[2], "n/cache003.map")};
 	HANDLE thread = CreateThread(NULL, 0, let_go_later, held, 0, NULL);
-	HANDLE file = open_unbuffered(g_copy);
-	TEST_CHECK("CreateFileA", "a map's copy that another program reads just now: opened when that is done", file != INVALID_HANDLE_VALUE);
+	HANDLE files[HELD_FILES] = {create(names[0], GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, 0),
+		create(names[1], GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, 0), open_unbuffered(names[2])};
+	TEST_CHECK("CreateFileA", "the settings that another program reads just now: opened when that is done", files[0] != INVALID_HANDLE_VALUE);
+	TEST_CHECK("CreateFileA", "a level's checkpoints", files[1] != INVALID_HANDLE_VALUE);
+	TEST_CHECK("CreateFileA", "a map's copy", files[2] != INVALID_HANDLE_VALUE);
 	WaitForSingleObject(thread, INFINITE);
 	CloseHandle(thread);
-	CloseHandle(file);
-	DeleteFileA(g_copy);
+	for (int i = 0; i < HELD_FILES; i++)
+	{
+		CloseHandle(files[i]);
+		DeleteFileA(names[i]);
+	}
+
+	/* a list the game writes as it plays, on the one thread that reads its textures and sounds */
+	static const char list[] = "z:\\player_configuration_cache.dat";
+	void *reader = held_by_another(list, "z/player_configuration_cache.dat");
+	const DWORD begun = GetTickCount();
+	TEST_CHECK("CreateFileA", "a list the game writes as it plays is not waited for",
+		create(list, GENERIC_WRITE, OPEN_ALWAYS, 0) == INVALID_HANDLE_VALUE && GetTickCount() - begun < 5000);
+	NtClose(reader);
+	DeleteFileA(list);
 }
 #endif
 
@@ -1311,7 +1337,7 @@ int main()
 	copy_lengths();
 	marked_files();
 #ifndef __ELF__
-	copy_held_by_another();
+	held_files();
 #else
 	failed_listing();
 #endif

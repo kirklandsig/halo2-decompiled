@@ -145,6 +145,7 @@ static int port_player_open(const char **name)
 	struct stat status;
 	int file, turn;
 	port_make_folders(port_player_folder);
+	port_make_writable(port_player_log);
 	for (turn = 0; turn < 2; turn++)
 	{
 		file = open(port_player_log, O_RDWR | O_CREAT | O_CLOEXEC, 0666);

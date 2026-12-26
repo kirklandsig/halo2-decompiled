@@ -475,8 +475,9 @@ static int port_side_open(struct port_file *file, const char *host_path, const c
 {
 	char side[PORT_SAVE_PATH_SIZE];
 	struct stat status;
-	const int there = lstat(host_path, &status) == 0;
-	int from = -1, to;
+	int there, from = -1, to;
+	port_make_writable(host_path);
+	there = lstat(host_path, &status) == 0;
 	/* a link is not replaced: the file it names is the player's choice */
 	if (there ? !S_ISREG(status.st_mode) : errno != ENOENT || !(open_flags & O_CREAT) || strcmp(newest, host_path) != 0)
 		return -1;

@@ -181,6 +181,11 @@ class Ways:
         run.start("play", word="third").end()
         yield said("port_player_keep", "and no older one", run.lines() == lines_of_play("third") and
                    run.lines("log-before.txt") == lines_of_play("second") and run.logs() == ["log.txt", "log-before.txt"], run)
+        for name in LOGS[:2]:
+            (run.root / name).chmod(0o444)
+        run.start("play", word="fourth").end()
+        yield said("port_player_keep", "logs marked against writing, as from a backup, make way like any other",
+                   run.lines() == lines_of_play("fourth") and run.lines("log-before.txt") == lines_of_play("third"), run)
 
     def closed(self):
         run = self.new("closed").start("play", "closed").end()

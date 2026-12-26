@@ -80,7 +80,7 @@ could not use Wine. For `pc_check_test.py` check for `0 not checked`.
 | Test | What it tries |
 | --- | --- |
 | `clock_threads_test.cpp`, `times_test.cpp`, `time_stamp_test.cpp` | the clock, threads, mutexes, semaphores, waits; the file times; the processor's counter as the game reads it |
-| `files_test.cpp`, `game_files_test.cpp`, `game_async_test.cpp` | files, searches, names in another case, two handles on one file, a map's copy (its flushes, its length, one that another program holds), a mark against writing, the game's waits by their file, times to 100 ns; a user Windows names no folder for; the game's file code |
+| `files_test.cpp`, `game_files_test.cpp`, `game_async_test.cpp` | files, searches, names in another case, two handles on one file, a map's copy (its flushes, its length), files of the start that another program holds, a mark against writing, the game's waits by their file, times to 100 ns; a user Windows names no folder for; the game's file code |
 | `memory_test.cpp` | blocks, the physical memory, one block at two addresses, written code |
 | `places_test.cpp` | something put into a fixed place before the program's first instruction |
 | `console_test.cpp` | settings, saved games, two copies at one save, signatures, launching |

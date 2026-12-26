@@ -25,12 +25,6 @@ unsigned long port_copy_length(const char *path);
    check the remaining copies against their source maps. */
 void port_copies_start(void);
 
-#ifdef _WIN32
-/* Retry an open that failed with EACCES. All copies share a ten-second
-   deadline. Return the descriptor or -1. */
-int port_copy_open_held(const char *host_path, int open_flags);
-#endif
-
 /* ---- its length ---- */
 
 /* On reopening a short copy, restore the length the game sees. Leave the

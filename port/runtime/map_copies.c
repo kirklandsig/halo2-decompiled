@@ -6,7 +6,6 @@
    any other. This file has what is different about them:
 
    - as the game starts: which of the copies it may find;
-   - one that another program holds just then;
    - their length, 1.5 GB in all, which some disks would write out as zeros;
    - their way to the disk, a flush at a time beside the game. */
 
@@ -149,36 +148,6 @@ void port_copies_start(void)
 	port_menu_copy_empty();
 	port_copies_compare();
 }
-
-/* ---- one that another program holds ---- */
-
-#ifdef _WIN32
-/* The game reports a dirty disc if it cannot open a copy at startup.
-   A backup or sync program may temporarily deny write access. Retry on
-   EACCES, with one deadline for all six copies in case access stays denied. */
-#define PORT_COPIES_PATIENCE_MS 10000
-#define PORT_COPY_AGAIN_MS 20 /* between two tries */
-
-int port_copy_open_held(const char *host_path, int open_flags)
-{
-	static int64_t until; /* (the game opens them all on one thread) */
-	struct stat status;
-	int descriptor;
-	if (stat(host_path, &status) != 0)
-	{
-		errno = EACCES; /* keep the error of the failed open */
-		return -1;
-	}
-	if (!until)
-		until = port_monotonic_ms() + PORT_COPIES_PATIENCE_MS;
-	do
-	{
-		port_writing_pause(PORT_COPY_AGAIN_MS);
-		descriptor = open(host_path, open_flags, 0666);
-	} while (descriptor < 0 && errno == EACCES && port_monotonic_ms() < until);
-	return descriptor;
-}
-#endif
 
 /* ---- their length ----
 

@@ -328,6 +328,25 @@ static void save_open_elsewhere()
 }
 #endif
 
+/* a save that came back from a backup with its files and folders marked against writing: the next one takes its place */
+static void marked_save()
+{
+	char folder[1100];
+	test_copy(folder, g_campaign_host);
+	folder[test_length(folder) - test_length("/auxilary.bin")] = 0;
+	chmod(g_campaign_host, 0444);
+	bool good = save_campaign(++g_number) && campaign_is(g_number);
+	TEST_CHECK("CloseHandle", "a save marked against writing, as from a backup, takes the next one", good);
+	chmod(g_campaign_host, 0444);
+	chmod(folder, 0555);
+	other_drive();
+	list();
+	good = save_campaign(++g_number) && campaign_is(g_number);
+	TEST_CHECK("CloseHandle", "the same with its folder marked too", good);
+	chmod(folder, 0755);
+	chmod(g_campaign_host, 0644);
+}
+
 static void profile()
 {
 	DWORD own = 1;
@@ -426,6 +445,7 @@ static void steps()
 #else
 	save_open_elsewhere();
 #endif
+	marked_save();
 	profile();
 	new_name_for_a_save();
 	new_name_beside_a_hold();

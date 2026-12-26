@@ -15,6 +15,9 @@ game lists the profiles in one order on every system.
   retries for a second, then copies the file over the old one; a copy cut off is made again at the next start. A new
   file that a virus scanner holds for longer than six seconds gets its place when the game next opens the save or lists
   the saves.
+- **A mark against writing**, as on files and folders that came back from a backup or a disc. The runtime takes it off
+  a save's folder at the first call for a save and off a file when the game writes it. With the mark such a save would
+  stay as it was, and where the folder has it too no campaign could begin.
 - **A new name.** The game makes a new save, deletes the old one, and only then writes the new one's file. The runtime
   keeps the old one until that is whole: with its name put away (`savename.old-` and the new folder's number), or still
   listed where another program holds the name. After an end in between it has its name back at the next start.

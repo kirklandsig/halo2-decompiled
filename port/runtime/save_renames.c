@@ -276,6 +276,7 @@ void port_save_put_right(const char *host_root, int locked)
 		if (!port_save_folder_named(entry->d_name))
 			continue;
 		snprintf(folder, sizeof(folder), "%s/%.8s", host_root, entry->d_name);
+		port_make_writable(folder);
 		if (!port_save_find_mark(folder, mark))
 			continue;
 		if (!locked && (stat(folder, &status) != 0 || port_save_change_apart(&status) < PORT_SAVE_PAIR_MS))

@@ -231,17 +231,54 @@ static int port_open_flags(DWORD access, DWORD creation_disposition)
 	return open_flags;
 }
 
+int port_make_writable(const char *host_path)
+{
+	struct stat status;
+	return stat(host_path, &status) == 0 && !(status.st_mode & 0200) && chmod(host_path, status.st_mode | 0200) == 0;
+}
+
 int port_open_own(const char *host_path, int open_flags)
 {
 	const int descriptor = open(host_path, open_flags, 0666);
-	struct stat status;
 	if (descriptor >= 0 || errno != EACCES)
 		return descriptor;
-	if (stat(host_path, &status) == 0 && !(status.st_mode & 0200) && chmod(host_path, status.st_mode | 0200) == 0)
+	if (port_make_writable(host_path))
 		return open(host_path, open_flags, 0666);
 	errno = EACCES;
 	return -1;
 }
+
+#ifdef _WIN32
+/* Tries an open again that another program does not allow yet, such as a
+   backup or sync program that lets nobody else write to the file. The game
+   opens its settings, its copies of the maps and its two files for checkpoints
+   once, as it starts, and does without one it does not get until the next
+   start: it calls the disc dirty, or forgets the settings and copies every map
+   anew. All these files share one deadline, in case the reason is one that
+   stays. */
+#define PORT_HELD_PATIENCE_MS 10000
+#define PORT_HELD_AGAIN_MS 20 /* between two tries */
+
+static int port_open_held(const char *host_path, int open_flags)
+{
+	static int64_t until; /* (the game opens them all on one thread) */
+	struct stat status;
+	int descriptor;
+	if (stat(host_path, &status) != 0)
+	{
+		errno = EACCES; /* keep the error of the failed open */
+		return -1;
+	}
+	if (!until)
+		until = port_monotonic_ms() + PORT_HELD_PATIENCE_MS;
+	do
+	{
+		port_writing_pause(PORT_HELD_AGAIN_MS);
+		descriptor = open(host_path, open_flags, 0666);
+	} while (descriptor < 0 && errno == EACCES && port_monotonic_ms() < until);
+	return descriptor;
+}
+#endif
 
 /* the host's file, by the drive it is on */
 static int port_open_host(const struct port_file *file, const char *host_path, int open_flags)
@@ -251,8 +288,9 @@ static int port_open_host(const struct port_file *file, const char *host_path, i
 		return open(host_path, open_flags, 0666);
 	descriptor = port_open_own(host_path, open_flags);
 #ifdef _WIN32
-	if (descriptor < 0 && errno == EACCES && file->copy_length)
-		descriptor = port_copy_open_held(host_path, open_flags);
+	/* (on these drives the game opens only the files of its start for reading and writing at once) */
+	if (descriptor < 0 && errno == EACCES && (open_flags & O_RDWR))
+		descriptor = port_open_held(host_path, open_flags);
 #endif
 	return descriptor;
 }

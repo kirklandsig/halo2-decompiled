@@ -71,10 +71,8 @@ static inline int port_file_flush(int descriptor)
 	return fsync(descriptor) != 0 && errno != EINVAL && errno != EBADF ? errno : 0;
 }
 
-/* open, for a file of z: or n: that is to be written. It may have a mark
-   against writing, as from a backup. The game wrote it itself, and if it may
-   not go on it forgets its settings at each start and copies every map again,
-   so the mark is taken off (files.c) */
+/* Opens a file of z: or n: that is to be written. One with a mark against
+   writing loses it (port_make_writable). */
 int port_open_own(const char *host_path, int open_flags);
 
 /* ---- what files.c asks saves.c ---- */

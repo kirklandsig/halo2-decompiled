@@ -656,7 +656,7 @@ static int replace_with_old_ones_open(const char *folder, int times)
    system's own, so a second lock of this program is refused too) */
 static void test_folder_lock(const char *folder)
 {
-	static char missing[1100];
+	static char missing[1100], marked[1100];
 	intptr_t lock = -1, other = -1;
 	int good, held;
 	good = count_names(folder) == 0 && port_host_folder_take(folder, &lock) == 1;
@@ -666,6 +666,13 @@ static void test_folder_lock(const char *folder)
 	good = count_names(folder) == 0 && port_host_folder_take(folder, &other) == 1;
 	port_host_folder_let_go(other);
 	TEST_CHECK("port_host_folder_let_go", "lets it go, and leaves nothing in it", good && count_names(folder) == 0);
+	snprintf(marked, sizeof(marked), "%s/port~saves.lock", folder);
+	good = make_file(marked, "") && chmod(marked, 0400) == 0 && port_host_folder_take(folder, &lock) == 1;
+	if (good)
+		port_host_folder_let_go(lock);
+	chmod(marked, 0600);
+	unlink(marked);
+	TEST_CHECK("port_host_folder_take", "takes one whose lock file came back from a backup, marked against writing", good);
 	snprintf(missing, sizeof(missing), "%s/no_such_folder", folder);
 	TEST_CHECK("port_host_folder_take", "says that a folder that is not there cannot be locked",
 		port_host_folder_take(missing, &lock) == -1);

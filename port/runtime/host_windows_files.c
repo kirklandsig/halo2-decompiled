@@ -670,24 +670,33 @@ int port_host_folder_take(const char *folder, intptr_t *lock)
 	size_t length = strlen(folder);
 	unsigned long error;
 	void *file;
+	int there;
 	if (length + sizeof(name) > sizeof(path))
 		return -1;
 	memcpy(path, folder, length);
 	memcpy(path + length, name, sizeof(name));
 	if (port_host_wide_name(path, wide, PORT_HOST_WIDE_SIZE) != 0)
 		return -1;
-	file = CreateFileW(wide, PORT_ACCESS_WRITE | PORT_ACCESS_DELETE, 0, NULL, PORT_OPEN_ALWAYS,
-		PORT_FILE_HIDDEN | PORT_FILE_GOES_WITH_HANDLE, NULL);
-	if (file != PORT_INVALID_HANDLE)
+	for (;;)
 	{
-		*lock = (intptr_t)file;
-		return 1;
+		file = CreateFileW(wide, PORT_ACCESS_WRITE | PORT_ACCESS_DELETE, 0, NULL, PORT_OPEN_ALWAYS,
+			PORT_FILE_HIDDEN | PORT_FILE_GOES_WITH_HANDLE, NULL);
+		if (file != PORT_INVALID_HANDLE)
+		{
+			*lock = (intptr_t)file;
+			return 1;
+		}
+		error = port_name_error();
+		there = error == PORT_DENIED && GetFileAttributesExW(wide, 0, &data);
+		/* one of a backup made as the game ran, marked against writing: with
+		   the mark nobody could ever have the lock */
+		if (!there || !(data.attributes & PORT_FILE_READ_ONLY) ||
+			!SetFileAttributesW(wide, data.attributes & ~PORT_FILE_READ_ONLY))
+			break;
 	}
-	error = port_name_error();
 	/* denied: another program's file on its way out, or a folder this program
 	   may not write to, which has no such file */
-	return error == PORT_HELD || error == PORT_NAME_GOING ||
-		(error == PORT_DENIED && GetFileAttributesExW(wide, 0, &data)) ? 0 : -1;
+	return error == PORT_HELD || error == PORT_NAME_GOING || there ? 0 : -1;
 }
 
 void port_host_folder_let_go(intptr_t lock)
