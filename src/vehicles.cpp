@@ -458,7 +458,7 @@ struct s_vehicle
 	long suspension_compression[2];
 	long squad_index;
 	long next_squad_vehicle_index;
-	long unknown3a8;
+	long starting_location_name;
 	long unknown3ac;
 	long script_reserved_seats;
 	long actor_reserved_seats;
@@ -501,22 +501,6 @@ struct s_vehicle_header
 #define VEHICLE_OVERLAY(vehicle, index) (*(c_animation_in_graph *)&(vehicle)->driving_overlays[(index) * 2])
 #define VEHICLE_ACCELERATION_OVERLAY(vehicle, index) (*(c_animation_in_graph *)(vehicle)->acceleration_overlays[index])
 #define VEHICLE_DEFINITION_GET(vehicle) ((s_vehicle_tag_definition *)g_tag_instances[(vehicle)->definition_index & 0xffff].bytes)
-
-// The two bytes share a word for flag updates. Direct steering marks reverse input above 0.3 in magnitude.
-struct s_vehicle_driving_flags
-{
-	word has_fast_regions : 1;
-	word has_masked_fast_regions : 1;
-	word has_fixed_motion : 1;
-	word is_braking : 1;
-	word is_boosting : 1;
-	word is_handbrake_engaged : 1;
-	word is_flipping : 1;
-	word tracks_root_motion : 1;
-	word update_suspension : 1;
-	word reversing : 1;
-	word : 6;
-};
 
 // Each prevent-sleep bit lets one control keep the physics awake.
 struct s_vehicle_definition_bits
@@ -732,7 +716,7 @@ bool __stdcall vehicle_create(long vehicle_index, void const *placement, long fa
 	{
 		vehicle->squad_index = NONE;
 		vehicle->next_squad_vehicle_index = NONE;
-		vehicle->unknown3a8 = 0;
+		vehicle->starting_location_name = 0;
 		vehicle->script_reserved_seats = 0;
 		vehicle->actor_reserved_seats = 0;
 		vehicle_on_physics_detached(vehicle_index);

@@ -15,7 +15,7 @@ enum e_friend_join_mode
 };
 
 /* Opens the composer for a message, friend request, clan invite or game invite to the selected player.
-   Other e_message_send_type values open nothing. */
+   Other e_online_message_kind values open nothing. */
 void __fastcall online_message_open_composer(long controller_index, long message_type);
 
 void __fastcall live_feedback_open_for_player(long controller_index);

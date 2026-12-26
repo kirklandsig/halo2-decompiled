@@ -4,32 +4,15 @@
 
 #include "base_definitions.h"
 #include "object_tag_definitions.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "model_tag.h"
 #include "visibility_storage.h"
 #include "visibility_object_lists.h"
 
-// Object creation sets the high bit for objects with lightmap models.
-struct s_visibility_object_view
+static inline s_object_common_datum *visibility_object_get(long object_index)
 {
-	long definition_index;
-	dword : 31;
-	dword has_lightmap_models : 1;
-	byte unknown008[0xaa - 0x8];
-	byte object_type;
-};
-CHECK_OFFSET(s_visibility_object_view, object_type, 0xaa);
-
-struct s_visibility_object_header_view
-{
-	byte unknown00[8];
-	s_visibility_object_view *object;
-};
-CHECK_SIZE(s_visibility_object_header_view, 0xc);
-
-static inline s_visibility_object_view *visibility_object_get(long object_index)
-{
-	return ((s_visibility_object_header_view *)g_object_headers->data)[object_index & 0xffff].object;
+	return ((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
 /* Only the selected object can keep its shadow flag. It can receive its own shadow when receives_self_shadow is set.
@@ -41,7 +24,7 @@ void visibility_object_lists_update_flags(s_visibility_object_lists *lists, long
 {
 	if (object_index != NONE)
 	{
-		s_visibility_object_view *object = visibility_object_get(object_index);
+		s_object_common_datum *object = visibility_object_get(object_index);
 		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 
 		if (definition->model_tag_index != NONE)
@@ -76,9 +59,9 @@ void visibility_object_lists_update_flags(s_visibility_object_lists *lists, long
 				else
 				{
 					long flags = lists->objects->entry_flags[(short)i] & ~k_visible_item_casts_shadow_flag;
-					s_visibility_object_view *other = visibility_object_get(lists->objects->item_indices[(short)i]);
+					s_object_common_datum *other = visibility_object_get(lists->objects->item_indices[(short)i]);
 
-					if (!(type_mask & (1 << other->object_type)) && !TEST_FIELD_BIT(other->has_lightmap_models))
+					if (!(type_mask & (1 << other->object_type)) && !OBJECT_HAS_LIGHTMAP_MODELS(other))
 					{
 						flags &= ~k_visible_item_is_lit_flag;
 					}

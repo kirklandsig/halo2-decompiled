@@ -13,7 +13,7 @@ enum
 	k_fog_sheet_row_width = 14  /* in reals */
 };
 
-/* One sheet of fog. bitmap selects the animation frame, whose low short the blend pass reads, and
+/* One row of g_filter_kernel_storage per fog sheet. bitmap selects the animation frame, whose low short the blend pass reads, and
    fraction gives the progress through it. The first three weights go to the shader as an RGB color.
    The fourth gives the sheet's depth between the near and far bounds, from 0 to 1. */
 struct s_layered_fog_sheet

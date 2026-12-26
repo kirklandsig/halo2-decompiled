@@ -506,7 +506,7 @@ void c_ui_widget::set_focus(bool focus)
 	if (focus)
 	{
 		previous = window_manager_get_focused_widget(get_screen_channel(), get_screen_window_slot());
-		window_manager_set_focused_widget(get_screen_channel(), get_screen_window_slot(), (c_ui_screen *)this);
+		window_manager_set_focused_widget(get_screen_channel(), get_screen_window_slot(), this);
 		on_focus();
 	}
 	else
@@ -518,7 +518,7 @@ void c_ui_widget::set_focus(bool focus)
 		previous = window_manager_get_focused_widget(get_screen_channel(), get_screen_window_slot());
 		if (parent)
 		{
-			window_manager_set_focused_widget(get_screen_channel(), get_screen_window_slot(), (c_ui_screen *)parent);
+			window_manager_set_focused_widget(get_screen_channel(), get_screen_window_slot(), parent);
 		}
 		else
 		{
@@ -763,16 +763,16 @@ void c_ui_widget::set_user_flags(short flags)
 
 /* Finds a widget inside this one that has the focus in one of the windows of its channel. */
 // @retail 0x22eeb5
-c_ui_screen *c_ui_widget::find_focused_descendant()
+c_ui_widget *c_ui_widget::find_focused_descendant()
 {
-	c_ui_screen *result = 0;
+	c_ui_widget *result = 0;
 
 	for (long index = 0; index < k_windows_per_channel; index++)
 	{
-		c_ui_screen *focused_widget = window_manager_get_focused_widget(get_screen_channel(), index);
+		c_ui_widget *focused_widget = window_manager_get_focused_widget(get_screen_channel(), index);
 		if (focused_widget)
 		{
-			for (c_ui_widget *widget = ((c_ui_widget *)focused_widget)->parent; widget; widget = widget->parent)
+			for (c_ui_widget *widget = focused_widget->parent; widget; widget = widget->parent)
 			{
 				if (this == widget)
 				{
@@ -1437,11 +1437,7 @@ void c_label_widget_base::widget_text_set_from_screen(long string_handle)
 		c_ui_screen *screen = get_screen();
 		if (screen)
 		{
-			struct s_string_buffer
-			{
-				word text[k_ui_text_capacity];
-				void load(c_widget *screen, long handle) { screen->screen_get_string(handle, text); }
-			} buffer;
+			s_string_buffer buffer;
 
 			buffer.text[0] = 0;
 			buffer.load((c_widget *)screen, string_handle);

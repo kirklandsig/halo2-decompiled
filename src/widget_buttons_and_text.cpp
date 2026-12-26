@@ -26,12 +26,6 @@
 
 color4f const *g_color_argb_blue = &g_color_opaque_blue;
 
-struct s_button_bitmap_group
-{
-	byte unknown00[0x44];
-	long bitmap_count;
-};
-
 // @retail 0x253c8b
 c_menu_push_button::c_menu_push_button(short button_index, word user_flags) :
 	c_ui_widget(_ui_widget_button, user_flags),
@@ -58,11 +52,7 @@ void c_menu_push_button::widget_text_set_from_screen(long string_handle)
 
 	if (screen)
 	{
-		struct s_string_buffer
-		{
-			word text[k_ui_text_capacity];
-			void load(c_widget *screen, long handle) { screen->screen_get_string(handle, text); }
-		} buffer;
+		s_string_buffer buffer;
 
 		buffer.text[0] = 0;
 		buffer.load((c_widget *)screen, string_handle);
@@ -76,11 +66,7 @@ void c_menu_push_button::widget_text_set_from_screen(long string_handle)
 void widget_text_apply_definition(c_label_widget_base *widget, short definition_index, s_text_block const *definition)
 {
 	c_ui_screen *screen = widget->get_screen();
-	struct s_string_buffer
-	{
-		word text[k_ui_text_capacity];
-		void load(c_widget *screen, long handle) { screen->screen_get_string(handle, text); }
-	} buffer;
+	s_string_buffer buffer;
 	long justification;
 	long font;
 
@@ -228,7 +214,7 @@ void c_menu_push_button::render(long screen_rect_address)
 	{
 		c_user_interface_text_buffer_32 label;
 		word buffer[16];
-		unicode_string_snprintf(buffer, 16, (word const *)L"%d", definition_index);
+		unicode_string_snprintf(buffer, (long)NUMBEROF(buffer), (word const *)L"%d", definition_index);
 		c_ui_text_base *label_text = &label;
 		label_text->setup(buffer, 0, g_color_rgb_blue, 0, NONE, _text_justification_left, NONE);
 		widget_text_draw(label_text, &rectangle, &rectangle, depth, alpha, screen);
@@ -421,7 +407,7 @@ long c_menu_push_button::get_image_frame()
 
 	if (definition && definition->bitmap_tag_index != NONE)
 	{
-		s_button_bitmap_group *bitmaps = (s_button_bitmap_group *)g_tag_instances[definition->bitmap_tag_index & 0xffff].bytes;
+		s_bitmap_tag *bitmaps = (s_bitmap_tag *)g_tag_instances[definition->bitmap_tag_index & 0xffff].bytes;
 		long count = bitmaps->bitmap_count;
 
 		if (has_focus_in_subtree() && count > 1)

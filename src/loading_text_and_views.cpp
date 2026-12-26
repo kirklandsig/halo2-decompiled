@@ -77,11 +77,6 @@ wchar_t *ustrnzcatf(
 	return line_start;
 }
 
-struct s_grid_pair
-{
-	short x, y;
-};
-
 /* The start of s_render_frame_view up to the histogram. Keep both camera addresses
    as byte arrays for the original compiler. The frame camera extends through unknownc0. */
 struct s_render_view_setup
@@ -118,7 +113,7 @@ void render_view_initialize(long for_interface, long view_number, long player_sl
 	long view_count, long layout, s_render_camera_source const *source)
 {
 	s_render_camera_source menu_camera;
-	s_grid_pair grid, span, grid_position;
+	s_view_grid_point grid, span, grid_position;
 
 	// Player views are numbered from zero. The local player slots can have gaps.
 	view->is_interface_view = for_interface;
@@ -142,10 +137,9 @@ void render_view_initialize(long for_interface, long view_number, long player_sl
 		// With three players the first view takes two cells of the two-by-two grid.
 		split_screen_choose_grid(view_count, layout, &grid);
 		split_screen_place_view(view_number, &grid, &span, view_count, layout, &grid_position);
-		split_screen_get_view_bounds((s_view_grid_point *)&grid_position, (s_view_grid_point *)&grid,
-			(s_view_grid_point *)&span, &view->viewport, &view->safe_area);
+		split_screen_get_view_bounds(&grid_position, &grid, &span, &view->viewport, &view->safe_area);
 		view_camera_from_placement((s_view_camera_fields *)view->frame_camera, (s_camera_placement *)placement,
-			(s_view_grid_size *)&span, (s_view_grid_size *)&grid);
+			&span, &grid);
 		render_set_split_screen_detail(view_count);
 
 		// After a profile load, the source camera's cluster determines which resources to request.

@@ -33,8 +33,6 @@ enum
 };
 #define k_datum_index_mask 0xffff
 #define k_radio_cutoff_seconds 0.3f
-#define k_default_voice_range 8.f
-#define k_voice_range_margin 1.5f
 #define k_voice_attenuation_beyond_range 150.f
 
 /* the controller of a session player, or NONE */

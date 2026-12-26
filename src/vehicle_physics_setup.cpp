@@ -15,13 +15,6 @@
 #include "render_light_setup.h"
 #include "havok_vehicle_query_bounds.h"
 
-struct s_vehicle_contact_brake_flags
-{
-	word : 5;
-	word is_handbrake_engaged : 1;
-	word : 10;
-};
-
 /* Expresses the vector in local axes and removes the scale of the matrix. */
 PRIVATE inline vector3f *vehicle_vector_to_local(transform4x3f const *matrix,
 	vector3f const *vector, vector3f *result)
@@ -108,7 +101,7 @@ bool __stdcall vehicle_prepare_physics_state(s_vehicle_physics_state *state, lon
 			state->contacts[contact_index].base.matrix = *world_matrix;
 			state->contacts[contact_index].base.position = marker.matrix.position;
 			state->contacts[contact_index].braking = TEST_FIELD_BIT(contact_definition->flags.uses_handbrake) &&
-				TEST_FIELD_BIT(((s_vehicle_contact_brake_flags *)&vehicle->driving_flags)->is_handbrake_engaged);
+				TEST_FIELD_BIT(((s_vehicle_driving_flags *)&vehicle->driving_flags)->is_handbrake_engaged);
 			if (TEST_FIELD_BIT(contact_definition->flags.can_be_destroyed) && contact_definition->region_index != NONE &&
 				regions[contact_definition->region_index].damage_state >= contact_definition->damage_state_threshold)
 				state->contacts[contact_index].destroyed = true;

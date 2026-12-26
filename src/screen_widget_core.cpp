@@ -176,7 +176,7 @@ long c_ui_screen::get_definition_value(long block_index, long index)
 // @retail 0x2301c3
 void c_ui_screen::save_focus(s_screen_focus *focus)
 {
-	c_ui_screen *focused_widget = find_focused_descendant();
+	c_ui_widget *focused_widget = find_focused_descendant();
 	long focused_datum = NONE;
 	c_ui_widget *widget = child;
 	c_ui_widget *next = widget ? widget->next : 0;

@@ -733,7 +733,7 @@ public:
 	void set_user_flags(short flags);
 
 	/* Return a focused descendant from the channel's windows or NULL. The widget itself does not count. */
-	c_ui_screen *find_focused_descendant();
+	c_ui_widget *find_focused_descendant();
 
 	/* Increment the root screen's ID counter and return the new value. */
 	long new_widget_id();

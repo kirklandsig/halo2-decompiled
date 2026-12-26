@@ -58,8 +58,8 @@ enum { k_online_message_gamertag_length = 16 }; /* Includes the terminating zero
 /* The eight highest service flags. */
 #define k_online_message_service_high_flags 0xff000000
 
-/* What the user writes (s_online_message_block::message_kind). The composer uses e_message_send_type
-   values here. online_message_block_create translates them to e_online_message_type for the service. */
+/* What the user writes (s_online_message_block::message_kind). The composer stores the kind directly.
+   online_message_block_create translates them to e_online_message_type for the service. */
 enum e_online_message_kind
 {
 	_online_message_kind_none,

@@ -15,6 +15,7 @@
 #include "base_definitions.h"
 #include "fog_state.h"
 #include "visibility_storage.h"
+#include "visibility_object_lists.h"
 #include "real_math_types.h"
 #include "globals.h"
 #include "object_queries.h"
@@ -647,15 +648,6 @@ dword visibility_get_geometry_flags(s_bit_vector_pool const *query, word flags)
 
 	return result;
 }
-
-/* The highest of an object's flags */
-struct s_visibility_object_flags
-{
-	dword : 31;
-	dword has_lightmap_models : 1;
-};
-#define OBJECT_HAS_LIGHTMAP_MODELS(object) \
-	TEST_FIELD_BIT(((s_visibility_object_flags const *)&(object)->object_flags)->has_lightmap_models)
 
 // cluster_slot is the cluster's position in the query. Several clusters can share an object. Sky objects skip the
 // portal frustum test. Only objects with lightmap models that need further part tests get a cluster mask. Later

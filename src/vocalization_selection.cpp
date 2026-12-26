@@ -1005,7 +1005,6 @@ void machine_portals_assign_references(void)
 
 enum
 {
-	k_wind_direction_count = sizeof(g_random_unit_vector_table) / sizeof(g_random_unit_vector_table[0]),
 	k_wind_keep_direction_flag = 1,
 	k_wind_apply_damping_flag = 2
 };
@@ -1187,9 +1186,10 @@ void level_wind_initialize_noise(void)
 
 		do
 		{
-			*seed = *seed * 0x19660d + 0x3c6ef35f;
+			*seed = *seed * (long)k_random_multiplier + (long)k_random_increment;
 			g_level_wind.cell_field.noise[band * k_wind_rows_per_band + row_index][0] =
-				g_random_unit_vector_table[(short)(((*seed >> 16) * k_wind_direction_count) >> 16)];
+				g_random_unit_vector_table[(short)(((*seed >> (long)k_random_result_shift) * k_random_unit_vector_count)
+					>> (long)k_random_result_shift)];
 			band++;
 		}
 		while (band < k_wind_band_count);
@@ -2078,7 +2078,7 @@ short vocalization_evaluate_speaker(long source_index, s_vocalization_table *tab
 				else if (actor)
 				{
 					short current = actor_get_style_default_index(object->actor_index);
-					short required = rule->variant;
+					short required = rule->style_default_index;
 					if (required != current)
 					{
 						if (!required)
@@ -2090,7 +2090,7 @@ short vocalization_evaluate_speaker(long source_index, s_vocalization_table *tab
 						}
 					}
 				}
-				else if (rule->variant)
+				else if (rule->style_default_index)
 				{
 					type = NONE;
 					eligible = false;
@@ -2960,7 +2960,7 @@ void vocalization_queues_update(void)
 						request.post_playback_delay_ticks = record->post_playback_delay_ticks;
 						request.record_index = node_index;
 						memcpy(&request.context, &record->context, sizeof(request.context));
-						request.permutation_index = record->permutation_index;
+						request.permutation_word = record->permutation_word;
 						unit_dialogue_start(record->object_index, &request);
 						record->has_started = true;
 					}

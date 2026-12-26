@@ -155,7 +155,8 @@ struct s_unit_record : s_object_common_datum
 	real default_overlay_weight;
 	byte unknown20c[0x210 - 0x20c];
 
-	/* Each hand selects an inventory slot or NONE. A new inventory version invalidates old input. */
+	/* Each hand selects an inventory slot or NONE. A new inventory version invalidates old input.
+	   In weapon_holder.cpp, s_holder_weapon_slots places these slots over the weapon triggers. */
 	union
 	{
 		long weapon_set;
@@ -517,7 +518,7 @@ struct s_vehicle_record : s_unit_record
 	char pending_gear; /* 0xfe when no shift is pending. */
 	byte unknown38d;
 	/* The idle test in vehicles.cpp reads these bits as a signed short. */
-	word contact_flags; /* Set for each contact that slides or misses the ground. */
+	word contact_flags; /* One bit per sliding or unsupported contact. The idle test in s_vehicle reads a signed short. */
 	/* One byte per suspension animation, from 0 to 255. Compression smooths the ray samples. */
 	long suspension_samples[k_vehicle_suspension_words];
 	long suspension_compression[k_vehicle_suspension_words];

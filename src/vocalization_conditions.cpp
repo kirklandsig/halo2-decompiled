@@ -63,24 +63,6 @@ enum
 
 #define k_unspecified_object_weight 0.8f
 
-// The global dialogue tag maps fallback requests such as pain cries to line types.
-struct s_dialogue_fallback_entry
-{
-	short line_type;
-	short unknown02;
-};
-CHECK_SIZE(s_dialogue_fallback_entry, 4);
-
-struct s_dialogue_fallback_table
-{
-	byte unknown00[0x24];
-	long count;
-	s_dialogue_fallback_entry *entries;
-};
-CHECK_SIZE(s_dialogue_fallback_table, 0x2c);
-CHECK_OFFSET(s_dialogue_fallback_table, count, 0x24);
-CHECK_OFFSET(s_dialogue_fallback_table, entries, 0x28);
-
 // This flag belongs to the unit's own dialogue tag.
 struct s_dialogue_voice
 {
@@ -101,9 +83,9 @@ short unit_dialogue_get_fallback_entry(short fallback_index)
 		long definition_index = globals->ai_globals->dialogue_tag_index;
 		if (definition_index != NONE)
 		{
-			s_dialogue_fallback_table *table = (s_dialogue_fallback_table *)g_tag_instances[definition_index & 0xffff].data;
-			if (table && fallback_index >= 0 && fallback_index < table->count)
-				result = table->entries[fallback_index].line_type;
+			s_vocalization_table *table = (s_vocalization_table *)g_tag_instances[definition_index & k_dialogue_tag_index_mask].data;
+			if (table && fallback_index >= 0 && fallback_index < table->fallback_count)
+				result = table->fallback_entries[fallback_index].line_type;
 		}
 	}
 	return result;

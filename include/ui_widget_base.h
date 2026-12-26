@@ -210,6 +210,13 @@ CHECK_OFFSET(c_widget, items, 0x88);
 CHECK_OFFSET(c_widget, selection_disabled, 0x8a0);
 CHECK_SIZE(c_widget, 0x8ac);
 
+/* A screen string for a button, label or list row. */
+struct s_string_buffer
+{
+	word text[k_ui_text_capacity];
+	void load(c_widget *screen, long handle) { screen->screen_get_string(handle, text); }
+};
+
 /* The list reads this prefix of s_bitmap_element to size its arrows in pixels.
    Drawing requires the full bitmap element, including the flags beyond this prefix. */
 struct s_sprite_element

@@ -19,15 +19,6 @@ enum e_message_send_item
 	k_message_send_item_count
 };
 
-/* The composer copies this value directly to the draft's message_kind. */
-enum e_message_send_type
-{
-	_message_send_friend_request = _online_message_kind_friend_request,
-	_message_send_clan_invite = _online_message_kind_clan_invite,
-	_message_send_game_invite = _online_message_kind_game_invite,
-	_message_send_message = _online_message_kind_plain
-};
-
 /* The list that opened the composer selects the title for a game invite or plain message. */
 enum e_message_send_opener
 {
@@ -37,14 +28,15 @@ enum e_message_send_opener
 };
 
 /* The composer lends the recording screen a buffer and two counters. These fields follow
-   the screen widgets, recorder state and start and stop times. */
+   the widgets and timers in c_voice_message_record_screen. The sender writes the capacity
+   as a long and the recorder reads it as a dword. */
 struct s_voice_record_screen_view
 {
 	byte unknown000[0x61c];
-	byte *data;
-	long maximum_size; /* Buffer capacity in bytes. */
-	dword *size; /* Bytes recorded. */
-	dword *length; /* Duration in milliseconds. */
+	byte *buffer;
+	long buffer_size; /* Buffer capacity in bytes. */
+	dword *recorded_bytes; /* Bytes recorded. */
+	dword *recorded_milliseconds; /* Duration in milliseconds. */
 };
 CHECK_SIZE(s_voice_record_screen_view, 0x62c);
 
@@ -80,7 +72,7 @@ public:
 	void set_default_text();
 
 	c_ui_list_entry items[k_message_send_item_count];
-	/* An e_message_send_type. Only a plain message requires text or a valid recording. */
+	/* An e_online_message_kind. Only a plain message requires text or a valid recording. */
 	long type;
 	s_online_message_block *block;
 	word text[k_online_message_text_length]; /* Includes the terminating zero. */
@@ -120,7 +112,7 @@ CHECK_LAYOUT(offsetof(c_xbox_live_message_send_screen, list) +
 	offsetof(c_xbox_live_message_send_list, recipients) == 0xa24);
 CHECK_OFFSET(c_xbox_live_message_send_screen, opener, 0xa50);
 
-/* Queues a composer for the given e_message_send_type. A typed gamertag can address a friend request
+/* Queues a composer for the given e_online_message_kind. A typed gamertag can address a friend request
    or clan invite. Returns null if allocation fails. The caller must supply a suitable window,
    since a rejected queue request frees the screen but the function still returns its address. */
 c_ui_screen *xbox_live_message_send_screen_new(s_screen_parameters *parameters, long type, bool to_gamertag);

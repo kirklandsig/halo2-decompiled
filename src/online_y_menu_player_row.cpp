@@ -64,11 +64,6 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 	{
 		return;
 	}
-	struct s_string_buffer
-	{
-		word text[k_ui_text_capacity];
-		void load(c_widget *screen, long handle) { screen->screen_get_string(handle, text); }
-	};
 	c_ui_widget *name = item->find_child(_ui_widget_label, _row_label_name, false);
 	c_label_widget_base *status = (c_label_widget_base *)item->find_child(_ui_widget_label, _row_label_status, false);
 	c_ui_widget *invite = item->find_child(_ui_widget_image, _row_image_messages, false);

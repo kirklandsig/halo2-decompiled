@@ -10,8 +10,8 @@
    marker index (s_projectile_target). A union here would change the original's code. */
 struct s_weapon_target_reference
 {
-	long object_index;  /* NONE without a target */
-	long entry_index;  /* index in the model's target array or NONE */
+	long target_object_index;  /* NONE without a target */
+	long target_marker_index;  /* index in the model's target array or NONE */
 };
 CHECK_SIZE(s_weapon_target_reference, 8);
 

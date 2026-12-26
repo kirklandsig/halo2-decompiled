@@ -29,6 +29,7 @@
 #include "color_packing.h"
 #include "render_lights_shadows_sky.h"
 #include "render_visibility_lists.h"
+#include "view_projection_and_weather.h"
 #include "camera_storage.h"
 
 // A range of a shader table (SHADER_RANGE_FIRST in shader_pass_records.h). Some of the functions below read it
@@ -429,11 +430,6 @@ void shader_load_fixed_vertex_values(s_render_reset_state *shader, word const *r
 }
 
 const real g_render_screen_base_height = 480.0f, g_render_screen_base_width = 640.0f;
-
-struct s_view_grid_point
-{
-	short x, y;
-};
 
 /* The pixels that a view keeps free along each split of the screen */
 enum { k_split_screen_margin = 4 };

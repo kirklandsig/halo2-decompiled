@@ -9,12 +9,16 @@
 struct s_render_camera_viewport;
 struct s_view_camera_fields;
 struct s_camera_placement;
-struct s_view_grid_size;
 struct point2f;
 union point3f;
-struct s_grid_pair;
 struct box2f;
 struct transform4x3f;
+
+/* Grid positions and spans count columns along x and rows along y. */
+struct s_view_grid_point
+{
+	short x, y;
+};
 
 /* Horizontal angle in radians for a camera without a placement. */
 extern real g_view_default_horizontal_fov;
@@ -30,8 +34,8 @@ bool __fastcall render_camera_get_clip_bounds(s_render_camera_viewport const *vi
    the factor is 0.5 for twice the screen aspect ratio or 0.8 for half. Without a placement, uses
    the origin, the default horizontal field of view converted to a vertical angle and a scale of 1. */
 void __fastcall view_camera_from_placement(
-	s_view_camera_fields *view, s_camera_placement const *source, s_view_grid_size const *cell_extent,
-	s_view_grid_size const *grid_size);
+	s_view_camera_fields *view, s_camera_placement const *source, s_view_grid_point const *cell_extent,
+	s_view_grid_point const *grid_size);
 
 /* Rounds sizes below 2^24 up to a whole number. */
 long __fastcall real_ceiled_to_long(real value);
@@ -49,13 +53,13 @@ long __fastcall points_are_within_distance(point3f const *first_point, point3f c
 
 /* Writes the grid width and height in cells. For two views, the standard layout (1) stacks them.
    Other layouts put them side by side. */
-void __fastcall split_screen_choose_grid(long view_count, long layout, s_grid_pair *grid);
+void __fastcall split_screen_choose_grid(long view_count, long layout, s_view_grid_point *grid);
 
 /* Writes the starting cell and extent for a zero-based view index. With three players, view zero
    spans two columns in the standard layout or two rows in the other layouts. */
 void __fastcall split_screen_place_view(
-	long view_index, s_grid_pair const *dimensions, s_grid_pair *extent, long view_count, long layout,
-	s_grid_pair *cell);
+	long view_index, s_view_grid_point const *dimensions, s_view_grid_point *extent, long view_count, long layout,
+	s_view_grid_point *cell);
 
 /* Writes the camera transform, its inverse, frustum edges and projection into s_projection_storage.
    NULL clip uses the full rectangle. A zero near distance selects the camera's own clipping plane. */

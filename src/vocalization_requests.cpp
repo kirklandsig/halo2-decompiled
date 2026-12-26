@@ -169,7 +169,7 @@ bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_ind
 					rule.target_object_type = _vocalization_any;
 					rule.source_object_type = _vocalization_any;
 					rule.distance_test = _vocalization_any;
-					rule.variant = 0;
+					rule.style_default_index = 0;
 
 					// The original speaker becomes the subject. The listener is the source.
 					switch (reply->speaker)

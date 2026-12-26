@@ -7,6 +7,7 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 #include "real_math_types.h"
+#include <string.h>
 
 /* Only the material effect carries a material index and surface normal. */
 enum e_projectile_effect_flags
@@ -25,12 +26,16 @@ struct s_boot_request
 };
 CHECK_SIZE(s_boot_request, 8);
 
-// Each machine chooses the effect tag. s_weapon_effect_payload encodes the kind as unsigned
-// and the position as three components.
+/* The host sends the bomb's position and effect kind. Each machine selects its own effect tag.
+   The bitstream reads the same bytes as an unsigned kind and three coordinates in s_weapon_effect_payload. */
 struct s_bomb_effect_event
 {
 	long kind;
 	point3f position;
+	s_bomb_effect_event()
+	{
+		memset(&position, 0, sizeof(position));
+	}
 };
 CHECK_OFFSET(s_bomb_effect_event, position, 4);
 CHECK_SIZE(s_bomb_effect_event, 0x10);

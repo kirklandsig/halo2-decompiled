@@ -80,17 +80,6 @@ CHECK_OFFSET(s_replicated_device, position_group_index, 0x13c);
 CHECK_OFFSET(s_replicated_device, position, 0x140);
 CHECK_OFFSET(s_replicated_device, position_velocity, 0x144);
 
-// Devices move toward value. The last field is the group's initial value, used on reset.
-struct s_replicated_device_group
-{
-	short identifier;
-	word flags;
-	real value;
-	real initial_value;
-};
-CHECK_SIZE(s_replicated_device_group, 12);
-CHECK_OFFSET(s_replicated_device_group, value, 4);
-
 // The update carries the rounds of the first magazine only.
 struct s_replicated_weapon
 {
@@ -741,10 +730,10 @@ long c_device_type::v27(long object_index, long requested_flags, long state_size
 		if (group_index != NONE)
 		{
 			// Use byte addressing here to retain both reads of the group value.
-			byte *group = g_device_groups.groups->data + (group_index & 0xffff) * (int)sizeof(s_replicated_device_group);
-			if (update->group_position != *(real *)(group + offsetof(s_replicated_device_group, value)))
+			byte *group = g_device_groups.groups->data + (group_index & 0xffff) * (int)sizeof(s_device_group);
+			if (update->group_position != *(real *)(group + offsetof(s_device_group, value)))
 			{
-				update->group_position = *(real *)(group + offsetof(s_replicated_device_group, value));
+				update->group_position = *(real *)(group + offsetof(s_device_group, value));
 				result |= k_device_group_flag;
 			}
 		}
@@ -868,7 +857,7 @@ void device_apply_network_values(long index, bool immediate, bool set_position, 
 		device_mark_moved(index);
 		long group = object->position_group_index;
 		if (group != NONE)
-			((s_replicated_device_group *)g_device_groups.groups->data)[group & 0xffff].value = position;
+			((s_device_group *)g_device_groups.groups->data)[group & 0xffff].value = position;
 	}
 	if (set_group_target && !(group_target < 0.0f || group_target > 1.0f))
 	{

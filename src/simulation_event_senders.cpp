@@ -471,14 +471,6 @@ void simulation_event_request_weapon_drop(long unit_index, short hand)
 	}
 }
 
-struct s_weapon_effect_message : s_bomb_effect_event
-{
-	s_weapon_effect_message()
-	{
-		memset(&position, 0, sizeof(position));
-	}
-};
-
 // Sends the position of the Assault bomb effect from the host. A value of 0 means detonation and
 // 1 means return. Only weapons of special kind 1 qualify.
 // @retail 0xa8040
@@ -490,7 +482,7 @@ void simulation_event_send_weapon_effect(long weapon_index, long effect_kind, po
 		weapon_get_special_kind(weapon_index) == _weapon_objective_flag_or_bomb)
 	{
 		long object = weapon_index;
-		s_weapon_effect_message message;
+		s_bomb_effect_event message;
 		message.position = *position;
 		message.kind = effect_kind;
 		simulation_event_send_excluding_player(NONE, _simulation_event_weapon_effect,

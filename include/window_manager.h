@@ -28,6 +28,7 @@ enum e_menu_open_reason
 class c_window_channel;
 struct s_target_player_selection;
 class c_ui_screen;
+class c_ui_widget;
 struct s_target_clan_words;
 struct s_target_clan_member_words;
 struct s_menu_user_words;
@@ -63,7 +64,7 @@ void __fastcall dialog_show_online_logon_error(long error, bool keep_sessions);
 void __fastcall window_manager_get_target_player(s_target_player_selection *selection);
 
 /* Returns the focused widget or null. Use the shared slot for channels without personal windows. */
-c_ui_screen *__fastcall window_manager_get_focused_widget(long channel, long index);
+c_ui_widget *__fastcall window_manager_get_focused_widget(long channel, long index);
 
 /* Returns to the last menu in the history or closes the current submenu or keyboard.
    Plays the back sound even on other channels. */
@@ -129,7 +130,7 @@ void __fastcall window_manager_set_campaign_difficulty(long difficulty);
 s_campaign_path_entry *__fastcall window_manager_get_campaign_map();
 
 /* Returns the selected scenario path, or null if the map is missing or the path is empty. */
-char *__fastcall window_manager_campaign_map_name();
+char *__fastcall window_manager_campaign_map_path();
 
 /* Saves through the player slot if it still uses this profile, otherwise directly to a custom file.
    Clears the edit even if no profile is saved. */
@@ -172,7 +173,7 @@ void __fastcall window_manager_open_postgame_statistics(void);
 void __fastcall window_manager_release_previous_screens(void);
 
 /* Clears focus for null or sets it to a screen or a widget in the current or queued screen. */
-void __fastcall window_manager_set_focused_widget(long channel, long index, c_ui_screen *screen);
+void __fastcall window_manager_set_focused_widget(long channel, long index, c_ui_widget *widget);
 
 /* Checks the frontmost window ready for input in the user's own slot. If it does not accept
    this user, tries the same check in the shared slot. */

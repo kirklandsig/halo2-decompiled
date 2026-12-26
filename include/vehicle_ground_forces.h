@@ -16,6 +16,24 @@ enum
 	k_vehicle_main_body = 0
 };
 
+// The two bytes share a word for flag updates. Direct steering marks reverse input above 0.3 in magnitude.
+struct s_vehicle_driving_flags
+{
+	word has_fast_regions : 1;
+	word has_masked_fast_regions : 1;
+	word has_fixed_motion : 1;
+	word is_braking : 1;
+	word is_boosting : 1;
+	word is_handbrake_engaged : 1;
+	word is_flipping : 1;
+	word tracks_root_motion : 1;
+	word update_suspension : 1;
+	word reversing : 1;
+	word : 6;
+};
+
+CHECK_SIZE(s_vehicle_driving_flags, 2);
+
 /* One hover marker in the vehicle tag. Compression is full within radius and falls to zero over the next
    height units. Its square scales the gravity term. The vertical component of the up axis scales
    damped lift between slope_none and slope_full. */

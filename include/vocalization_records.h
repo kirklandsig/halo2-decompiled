@@ -75,7 +75,7 @@ struct s_vocalization_record
 	union
 	{
 		s_sound_permutation_choice permutation;
-		short permutation_index;
+		short permutation_word;
 	};
 	short priority;
 	s_vocalization_context context;
@@ -101,7 +101,7 @@ CHECK_OFFSET(s_vocalization_record, post_playback_delay_ticks, 0x1a);
 CHECK_OFFSET(s_vocalization_record, duration, 0x1c);
 CHECK_OFFSET(s_vocalization_record, allowed_delay_ticks, 0x1e);
 CHECK_OFFSET(s_vocalization_record, permutation, 0x20);
-CHECK_OFFSET(s_vocalization_record, permutation_index, 0x20);
+CHECK_OFFSET(s_vocalization_record, permutation_word, 0x20);
 CHECK_OFFSET(s_vocalization_record, priority, 0x22);
 CHECK_OFFSET(s_vocalization_record, context, 0x24);
 CHECK_OFFSET(s_vocalization_record, has_started, 0x40);
@@ -161,7 +161,7 @@ struct s_vocalization_rule
 	short relation;  /* required team relation, zero for any */
 	short detail;  /* event detail, zero for any */
 	short minimum_threat;  /* positive values select a threat threshold */
-	short variant;  /* speaker's style default index, zero allows other styles */
+	short style_default_index;  /* Zero allows other styles at reduced weight. */
 	byte unknown1c[0x4];
 	/* One-based behavior classes. Zero allows any class. */
 	short target_actor_type;
@@ -194,7 +194,7 @@ CHECK_OFFSET(s_vocalization_rule, subject, 0xc);
 CHECK_OFFSET(s_vocalization_rule, relation, 0x14);
 CHECK_OFFSET(s_vocalization_rule, detail, 0x16);
 CHECK_OFFSET(s_vocalization_rule, minimum_threat, 0x18);
-CHECK_OFFSET(s_vocalization_rule, variant, 0x1a);
+CHECK_OFFSET(s_vocalization_rule, style_default_index, 0x1a);
 CHECK_OFFSET(s_vocalization_rule, target_actor_type, 0x20);
 CHECK_OFFSET(s_vocalization_rule, source_actor_type, 0x22);
 CHECK_OFFSET(s_vocalization_rule, source_test, 0x24);
@@ -265,6 +265,14 @@ struct s_vocalization_rule_group
 };
 CHECK_SIZE(s_vocalization_rule_group, 4);
 
+// The global dialogue tag maps fallback requests such as pain cries to line types.
+struct s_dialogue_fallback_entry
+{
+	short line_type;
+	short unknown02;
+};
+CHECK_SIZE(s_dialogue_fallback_entry, 4);
+
 /* The dialogue tag named by the first AI globals block, shared by all speakers. */
 struct s_vocalization_table
 {
@@ -275,13 +283,17 @@ struct s_vocalization_table
 	byte unknown10[0xc];
 	long group_count;
 	short *groups;  /* pairs of shorts, one s_vocalization_rule_group per event */
+	long fallback_count;
+	s_dialogue_fallback_entry *fallback_entries;
 };
-CHECK_SIZE(s_vocalization_table, 0x24);
+CHECK_SIZE(s_vocalization_table, 0x2c);
 CHECK_OFFSET(s_vocalization_table, count, 0x0);
 CHECK_OFFSET(s_vocalization_table, entries, 0x4);
 CHECK_OFFSET(s_vocalization_table, rules, 0xc);
 CHECK_OFFSET(s_vocalization_table, group_count, 0x1c);
 CHECK_OFFSET(s_vocalization_table, groups, 0x20);
+CHECK_OFFSET(s_vocalization_table, fallback_count, 0x24);
+CHECK_OFFSET(s_vocalization_table, fallback_entries, 0x28);
 
 /* These reads need byte addressing to keep the compiler's register allocation in the speaker and reply loops. */
 #define VOCALIZATION_FIELD(line, type, member) (*(type *)((byte *)(line) + offsetof(s_vocalization_definition, member)))

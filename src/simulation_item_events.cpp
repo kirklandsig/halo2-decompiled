@@ -738,13 +738,14 @@ void c_weapon_type::v11(long entity, long pending_update, long bits)
 	*(long *)bits = result;
 }
 
-/* For an Assault bomb, kind selects the detonation effect (0) or return effect (1) from the
-   multiplayer globals. This codec view of s_bomb_effect_event reads an unsigned kind and three components. */
+/* The bitstream view of s_bomb_effect_event uses an unsigned bit for detonation (0) or return (1)
+   and passes the three coordinates as an array. This codec view of s_bomb_effect_event reads an unsigned kind and three components. */
 struct s_weapon_effect_payload
 {
 	dword kind;
 	real position[3];
 };
+CHECK_SIZE(s_weapon_effect_payload, sizeof(s_bomb_effect_event));
 
 // @retail 0xa3600
 void c_weapon_effect_event::v9(long data_size, void const *payload, s_bitstream *stream)

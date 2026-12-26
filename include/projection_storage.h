@@ -10,7 +10,8 @@
 
 /* The first transform takes world points into camera space. The second gives the camera axes and
    eye position in world space. The projection matrix starts at projection_scale_x and continues
-   past the end of this record. view_compute_projection_matrices writes all three. */
+   past the end of this record. view_compute_projection_matrices uses s_view_projection_matrices
+   to write both transforms and the full matrix as three separate fields. */
 struct s_camera
 {
 	real scale;

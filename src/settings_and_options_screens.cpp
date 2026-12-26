@@ -5267,7 +5267,7 @@ void y_menu_player_send_squad_invite(s_controller_reference **controller)
 {
 	if (online_squad_can_form((*controller)->controller_index))
 	{
-		online_message_open_composer((*controller)->controller_index, _message_send_game_invite);
+		online_message_open_composer((*controller)->controller_index, _online_message_kind_game_invite);
 	}
 }
 
@@ -5373,7 +5373,7 @@ void c_y_menu_player_selected_list::handle_item(s_controller_reference **control
 			online_friend_request_decline((*controller)->controller_index);
 			break;
 		case _player_action_send_message:
-			online_message_open_composer((*controller)->controller_index, _message_send_message);
+			online_message_open_composer((*controller)->controller_index, _online_message_kind_plain);
 			break;
 		case _player_action_join_game:
 			y_menu_player_join_game(controller);
@@ -5394,13 +5394,13 @@ void c_y_menu_player_selected_list::handle_item(s_controller_reference **control
 			online_player_send_game_invite((*controller)->controller_index);
 			break;
 		case _player_action_send_friend_request:
-			online_message_open_composer((*controller)->controller_index, _message_send_friend_request);
+			online_message_open_composer((*controller)->controller_index, _online_message_kind_friend_request);
 			break;
 		case _player_action_cancel_friend_request:
 			online_friend_request_cancel((*controller)->controller_index);
 			break;
 		case _player_action_invite_to_clan:
-			online_message_open_composer((*controller)->controller_index, _message_send_clan_invite);
+			online_message_open_composer((*controller)->controller_index, _online_message_kind_clan_invite);
 			break;
 		case _player_action_change_clan_rank:
 			clan_member_privileges_screen_open(controller);

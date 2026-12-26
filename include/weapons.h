@@ -327,8 +327,8 @@ bool __fastcall weapon_uses_battery(long weapon_index);
 /* Tells whether a magazine is in the first stage of a reload that loads rounds in several steps. */
 bool __fastcall weapon_is_starting_staged_reload(long weapon_index, short magazine_index);
 
-/* Wake both weapons. For matching tags, move the other's reserve then its loaded rounds into the
-   first weapon's reserve up to capacity. Swap battery fractions if the other weapon has more charge. */
+/* Wakes both weapons. For matching tags, fills the first weapon's reserve from the other's reserve
+   and then its loaded rounds. The first weapon keeps the battery with more charge left. */
 void __fastcall weapon_merge_ammunition(long weapon_index, long other_index);
 
 /* Set or clear a scripted trigger hold and wake the weapon. Ignore NONE and out-of-range triggers. */

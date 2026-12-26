@@ -1087,13 +1087,6 @@ void c_postgame_team_standings_list::fill_row(c_ui_widget *item, long row)
 	}
 }
 
-/* A buffer that strings of the screen's string list load into. */
-struct s_string_buffer
-{
-	word text[k_report_text_capacity];
-	void load(c_widget *screen, long handle) { screen->screen_get_string(handle, text); }
-};
-
 /* postgame_statistics_build_rows already chose the two statistics for each game type.
    Keep the separate branches. Only Slayer's average life needs formatting as minutes and seconds. */
 // @retail 0x2342e9

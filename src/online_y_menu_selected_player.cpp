@@ -406,11 +406,7 @@ struct s_friend_elapsed_time
 bool y_menu_format_elapsed_time(s_friend_elapsed_time *time, c_widget *screen, word *result_string)
 {
 	bool result = false;
-	struct s_string_buffer
-	{
-		word text[k_ui_text_capacity];
-		void load(c_widget *screen, long handle) { screen->screen_get_string(handle, text); }
-	} format;
+	s_string_buffer format;
 	long hours;
 	long minutes;
 

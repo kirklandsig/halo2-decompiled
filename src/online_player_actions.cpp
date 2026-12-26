@@ -95,16 +95,16 @@ void online_message_open_composer(long controller_index, long message_type)
 		_window_channel_submenu, k_window_channel_shared_window, 0);
 	switch (message_type)
 	{
-	case _message_send_friend_request:
+	case _online_message_kind_friend_request:
 		parameters.load = xbox_live_message_send_screen_load_friend_request;
 		break;
-	case _message_send_clan_invite:
+	case _online_message_kind_clan_invite:
 		parameters.load = xbox_live_message_send_screen_load_clan_invite;
 		break;
-	case _message_send_game_invite:
+	case _online_message_kind_game_invite:
 		parameters.load = xbox_live_message_send_screen_load_game_invite;
 		break;
-	case _message_send_message:
+	case _online_message_kind_plain:
 		parameters.load = xbox_live_message_send_screen_load_message;
 		break;
 	}

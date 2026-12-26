@@ -38,6 +38,7 @@
 #include "vector_products.h"
 
 #include "weapons.h"
+#include "weapon_status.h"
 #include "record_pool.h"
 #include "sound_play_requests.h"
 #include "weapon_magazine_busy.h"
@@ -133,7 +134,6 @@ enum
 #define k_weapon_byte_scale 255.0f
 #define k_weapon_placement_lift 0.05f
 #define k_barrel_accumulator_period 7.0f
-#define k_deflection_full_turn 6.2831854820251465f
 #define k_hit_battery_cost 0.1f
 #define k_reduced_hit_drain_scale 0.25f
 
@@ -184,8 +184,7 @@ enum
 enum
 {
 	_weapon_spread_fan = 1,
-	_unit_project_aim_origin_bit = 3,
-	_actor_firing_keep_direction = 4
+	_unit_project_aim_origin_bit = 3
 };
 
 // Model inputs returned by weapon_get_function_value.
@@ -245,6 +244,7 @@ CHECK_OFFSET(s_weapon_firing_effect, recoil_damage, 0x1c);
 CHECK_SIZE(s_weapon_firing_effect, 0x34);
 
 // The timer counts ticks between shot attempts. Recovery counts down separately in ticks.
+// The holder reads state as an unsigned byte through s_weapon_barrel_view.
 struct s_weapon_barrel
 {
 	char timer;
@@ -2486,39 +2486,6 @@ bool weapon_barrel_can_fire(long weapon_index, short barrel_index, bool ignore_m
 	return result;
 }
 
-struct s_weapon_status_magazine
-{
-	bool active;
-	bool idle;
-	short loaded_round_count;
-	short magazine_capacity;
-	short reserve_round_count;
-	short reserve_capacity;
-};
-
-CHECK_SIZE(s_weapon_status_magazine, 0xa);
-
-struct s_weapon_status
-{
-	real heat;
-	real battery_used_fraction;
-	bool is_overheated;
-	bool is_trigger_pressed;
-	byte unknown0a[2];
-	real barrel_cycle_fraction; // Barrel cycle fraction on the HUD.
-	bool is_charged;
-	bool target_available;
-	bool target_charging;
-	bool target_ready;
-	real target_fraction;
-	point3f target_position;
-	short magazine_count;
-	s_weapon_status_magazine magazines[k_weapon_magazine_slots];
-};
-
-CHECK_OFFSET(s_weapon_status, barrel_cycle_fraction, 0xc);
-CHECK_OFFSET(s_weapon_status, magazines, 0x26);
-
 // Collect ammunition, heat and targeting information for the display.
 // @retail 0x100520
 void weapon_get_status(long weapon_index, s_weapon_status *status)
@@ -4469,7 +4436,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
 				}
 				if (actor_index != NONE)
 				{
-					bool keep_direction = ((s_actor_view *)g_actors->data)[actor_index & 0xffff].firing_state == _actor_firing_keep_direction;
+					bool keep_direction = ((s_actor_view *)g_actors->data)[actor_index & 0xffff].firing_state == _actor_firing_primary_only;
 					if (keep_direction)
 						use_aim = false;
 				}
@@ -4554,7 +4521,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
 			real lower = BARREL_SETTING(real, barrel_tag, damaged_deflection_minimum) * k_radians_per_degree;
 			real upper = BARREL_SETTING(real, barrel_tag, damaged_deflection_maximum) * k_radians_per_degree;
 			real angle = random_real_between(&seed, NULL, 0, lower, upper);
-			real turn = random_real_between(&seed, NULL, 0, 0.0f, k_deflection_full_turn);
+			real turn = random_real_between(&seed, NULL, 0, 0.0f, k_radians_per_turn);
 			vector3f_rotate_about_axis(&axis, &direction, (real)sin(turn), (real)cos(turn));
 			vector3f_rotate_about_axis(&direction, &axis, (real)sin(angle), (real)cos(angle));
 		}

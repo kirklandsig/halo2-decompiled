@@ -89,8 +89,6 @@ enum
 #define k_voice_crc_seed 0xffffffff
 #define k_voice_death_grace_seconds 1.0f
 #define k_voice_distance_unavailable -1.0f
-#define k_default_voice_range 8.0f      /* world units */
-#define k_voice_range_margin 1.5f
 #define k_voice_playback_first ((XHV_PLAYBACK_PRIORITY)0)
 #define k_voice_playback_muted ((XHV_PLAYBACK_PRIORITY)-1)
 

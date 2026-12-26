@@ -303,7 +303,7 @@ void c_window_channel::reload_screen()
 	{
 		s_screen_request new_request;
 		request.type = k_screen_no_flags;
-		// build copies the new request's ID out through its second argument.
+		// build copies the new request's uninitialized focus into the old request, as in the original.
 		new_request.build(k_screen_no_flags, (dword *)&request.id, request.user_flags, request.channel, request.window_slot,
 			(long)request.load);
 		c_ui_screen *screen = request.load(&new_request);
@@ -372,18 +372,17 @@ void window_channel_release_previous_screen(c_window_channel *channel)
 	}
 }
 
-// The screen parameter can be any widget. Only a screen itself (type 0) bypasses the check
-// that it belongs to the current or next screen. NULL clears the focus.
+// A widget must belong to the current or next screen unless it is itself a screen. NULL clears focus.
 // @retail 0x23536a
-void window_channel_set_focus(c_window_channel *channel, c_ui_screen *screen)
+void window_channel_set_focus(c_window_channel *channel, c_ui_widget *widget)
 {
-	if (screen)
+	if (widget)
 	{
-		c_ui_screen *root = screen->get_screen();
-		if ((!root || root != channel->current && root != channel->next) && screen->type != _ui_widget_screen)
+		c_ui_screen *root = widget->get_screen();
+		if ((!root || root != channel->current && root != channel->next) && widget->type != _ui_widget_screen)
 			return;
 	}
-	channel->focus = screen;
+	channel->focus = widget;
 }
 
 // Starts the exit animation on the current screen unless it is already closing.

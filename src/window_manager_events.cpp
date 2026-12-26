@@ -25,6 +25,7 @@
 #include "online_player_actions.h"
 #include "record_pool.h"
 #include "online_teams.h"
+#include "online_clan_name_cache.h"
 #include "main_menu_music.h"
 #include "cutscene_state.h"
 #include "simulation_world_and_updates.h"
@@ -418,8 +419,6 @@ long window_manager_away_from_main_menu(void)
 void online_team_get_details(long task_index, XUID const *team, XONLINE_TEAM *details);
 void online_team_member_get_details(long task_index, XUID const *member_user_id, XONLINE_TEAM_MEMBER *member);
 
-enum { k_looked_up_clan_limit = 8 };
-
 /* The first results suffice to read the first clan and start listing its members.
    The clan lookup then closes even if more results could follow. */
 // @retail 0x1495aa
@@ -432,8 +431,8 @@ void window_manager_update_team_task(void)
 
 		if (status > _online_task_started && status <= _online_task_finished)
 		{
-			XUID teams[k_looked_up_clan_limit];
-			DWORD count = k_looked_up_clan_limit;
+			XUID teams[k_maximum_clans_of_a_user];
+			DWORD count = k_maximum_clans_of_a_user;
 
 			online_teams_enumerate_get_results(g_window_manager.team_task, &count, teams);
 			if ((long)count > 0)

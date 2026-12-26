@@ -459,7 +459,7 @@ void window_manager_get_target_player(s_target_player_selection *selection)
 
 /* Returns the window's focus, which can be null. The channels with only a shared window require its index. */
 // @retail 0x148d91
-c_ui_screen *window_manager_get_focused_widget(long channel, long index)
+c_ui_widget *window_manager_get_focused_widget(long channel, long index)
 {
 	c_window_channel *window;
 
@@ -821,7 +821,7 @@ s_campaign_path_entry *window_manager_get_campaign_map()
 
 // Returns the selected campaign map's file path, or null if the entry is missing or the path is empty.
 // @retail 0x148d73
-char *window_manager_campaign_map_name()
+char *window_manager_campaign_map_path()
 {
 	char *result = 0;
 	byte *entry = (byte *)window_manager_get_campaign_map();
@@ -1117,9 +1117,9 @@ static __forceinline c_window_channel *window_manager_get_window(long channel, l
 
 /* Gives a widget the focus of a window. */
 // @retail 0x148dfc
-void window_manager_set_focused_widget(long channel, long index, c_ui_screen *screen)
+void window_manager_set_focused_widget(long channel, long index, c_ui_widget *widget)
 {
-	window_channel_set_focus(window_manager_get_window(channel, index), screen);
+	window_channel_set_focus(window_manager_get_window(channel, index), widget);
 }
 
 /* Checks the first window ready for input in the controller's own windows. If its focus excludes this

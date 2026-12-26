@@ -13,6 +13,9 @@
 #include "sound_effects_image.h"
 #include "sound_speaker_gains.h"
 
+#define k_default_voice_range 8.0f      /* world units */
+#define k_voice_range_margin 1.5f
+
 enum
 {
 	k_speaker_settings_words = 2                   /* saved per speaker in the effects image */

@@ -60,6 +60,7 @@ long g_actor_behavior_default_mask = k_behavior_alert_2_to_9 | k_behavior_on_foo
 long g_actor_behavior_formation_mask = k_behavior_alert_0_to_9 | k_behavior_on_foot;
 long g_actor_behavior_share_sightings_mask = k_behavior_alert_2_to_9 | k_behavior_on_foot;
 long g_actor_behavior_wait_mask = k_behavior_alert_2_to_9 | k_behavior_on_foot | k_behavior_passenger;
+// Keep-distance behavior applies to actors on foot in alert states 7 through 9.
 long g_actor_behavior_prop_spacing_mask = k_behavior_alert_7_to_9 | k_behavior_on_foot;
 long g_actor_behavior_smash_obstacle_mask = k_behavior_alert_3_to_9 | k_behavior_on_foot;
 

@@ -562,7 +562,7 @@ void c_xbox_live_message_list::set_message(s_online_message_view *message)
 // @retail 0x2c6ea7
 void __stdcall message_list_reply(c_xbox_live_message_list *list, s_controller_reference **controller)
 {
-	online_message_open_composer((*controller)->controller_index, _message_send_message);
+	online_message_open_composer((*controller)->controller_index, _online_message_kind_plain);
 	online_message_delete((*controller)->controller_index, list->message->message_id, false);
 }
 
@@ -4177,9 +4177,9 @@ void c_campaign_loading_screen::dispose()
 {
 	if (loading_mode == _campaign_loading_chosen_map)
 	{
-		char *map_name = window_manager_campaign_map_name();
-		if (map_name && map_location_progress_get(map_name) == _map_copy_pending)
-			map_request_and_wait(map_name, _map_request_in_background);
+		char *map_path = window_manager_campaign_map_path();
+		if (map_path && map_location_progress_get(map_path) == _map_copy_pending)
+			map_request_and_wait(map_path, _map_request_in_background);
 	}
 	c_ui_widget::dispose();
 	screen_transition_reset();

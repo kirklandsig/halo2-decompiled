@@ -18,6 +18,8 @@ struct s_device_group
 	real initial_value;
 };
 CHECK_SIZE(s_device_group, 0xc);
+CHECK_OFFSET(s_device_group, value, 4);
+CHECK_OFFSET(s_device_group, initial_value, 8);
 
 #define DEVICE_GROUP_GET(index) (&((s_device_group *)g_device_groups.groups->data)[(index) & k_record_pool_index_mask])
 
