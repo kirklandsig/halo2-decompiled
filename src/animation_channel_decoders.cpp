@@ -337,6 +337,7 @@ void animation_codec_byte_keyframe_scale_interpolate()
 	dword *key;
 	s_animation_output *result;
 
+	// Find the last scale key at or before this frame.
 	while (high > low + 1)
 	{
 		long middle = (low + high) >> 1;
@@ -351,12 +352,14 @@ void animation_codec_byte_keyframe_scale_interpolate()
 		}
 	}
 
+	// Keep this scale unless another key follows.
 	_mm_prefetch((char *)(keys + low), _MM_HINT_T0);
 	key = keys + low;
 	result = g_animation_decode_output;
 	*(dword *)&result->scale = *key;
 	frames += low;
 
+	// Include the partial frame when blending toward the next scale.
 	if (low + 1 < count)
 	{
 		long key_frame = frames[0];

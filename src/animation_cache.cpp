@@ -425,7 +425,7 @@ void animation_cache_load_begin(s_animation_cache_load *load, long name, long pr
 	read.priority = g_animation_cache_priorities[priority].read_priority;
 	dword location = resource->location;
 	// The resource overwrites the caller's name. The queue never receives either value.
-	name = resource->unknown00;
+	name = resource->read_tag;
 	read.tag = *name_pointer;
 	load->handle = cache_file_queue_location_read(location, size, buffer, NULL, &load->done,
 		_async_category_animations, read.priority);

@@ -35542,3 +35542,4 @@ field	s_ai_globals.unknown24	unused_index_pair_a
 field	s_ai_globals.unknown2c	unused_index_pair_b
 field	s_ai_globals.unknown34	unused_index_pair_c
 field	s_ai_direction_sample.unknown00	unused_sample_value
+field	s_cache_resource.unknown00	read_tag
