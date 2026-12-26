@@ -264,7 +264,7 @@ PORT_VK_WIDE void port_vk_wide_edges(struct port_vk_wide *t)
 	t->over_w[2] = PORT_VK_SPLAT(t->over, 2);
 }
 
-/* a stage's planes (port_vk_planes_four's steps), straight to the record. The lanes set where one is not a number */
+/* a stage's planes (port_vk_planes_four's steps), straight to the record. The lanes set where one is NaN */
 PORT_VK_WIDE __m128 port_vk_wide_stage(struct port_vk_corners const *from, struct port_vk_wide const *t, DWORD stage,
 	float *to)
 {

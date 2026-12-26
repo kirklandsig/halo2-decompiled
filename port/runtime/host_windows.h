@@ -660,7 +660,7 @@ double __cdecl ldexp(double x, int power);
    (exact for floor, ceil, fabs and sqrt; within float's last digit for
    the others), lrint rounds in the current rounding mode (to nearest,
    ties to even, unless changed) with SSE2's conversion, and fmin and
-   fmax give the other value when one is not a number */
+   fmax give the other value when one is NaN */
 #define INFINITY (__builtin_inff())
 #define NAN (__builtin_nanf(""))
 #define isfinite(x) __builtin_isfinite(x)

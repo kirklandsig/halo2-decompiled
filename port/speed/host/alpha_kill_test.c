@@ -9,7 +9,7 @@
    A draw is a few triangles of one to four stages, one or more of which leave
    the pixel out. The textures are of every kind with an alpha, much of it 0,
    and two without; the programs read a texel's alpha or do not. Borders,
-   levels, a coordinate that is no number, an alpha test, a blend, a depth test
+   levels, a coordinate that is NaN, an alpha test, a blend, a depth test
    and the stencil come now and then.
 
    Argument 1: how many draws; 2: another row of random numbers; 3: a fault put

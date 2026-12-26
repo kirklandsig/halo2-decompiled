@@ -1,6 +1,6 @@
 /* port/graphics/host/program_test.c: the vertex stage (graphics_program.c) on random vertex programs: every way it can
-   run a program gives the same bits. The stage itself holds each vertex against the plain interpreter of the program's
-   words (HALO2_PORT_VERTEX_PLAN=check, set here). This test holds the ways against each other: a vertex alone, four at
+   run a program gives the same bits. The stage itself holds each vertex against the words' interpreter
+   (HALO2_PORT_VERTEX_PLAN=check, set here). This test holds the ways against each other: a vertex alone, four at
    once, and blocks of 1 to 16, by the loops over the plan and by the program's own code. A rule that all of them had
    wrong would not show so: for that some programs are written by hand, with the results that the public descriptions of
    vertex programs give (test_known). */
@@ -20,11 +20,11 @@
 #define TEST_ROUNDS 4                    /* the runs of each, on other vertices */
 #define TEST_TURNS 500                   /* threes of programs loaded in turn (test_turns) */
 
-/* 1 while test_value gives everyday numbers alone, -10 to 10: with the others most results soon are no number, and one
+/* 1 while test_value gives everyday numbers alone, -10 to 10: with the others most results soon are NaN, and one
    that differs would not show */
 static int test_plain;
 
-/* a random value: an everyday number ten times in sixteen, else any bits at all, an infinity, no number, or one that a
+/* a random value: an everyday number ten times in sixteen, else any bits at all, an infinity, NaN, or one that a
    rule turns on (a zero of either sign, 1, a tiny or a large one) */
 static float test_value(void)
 {
@@ -186,7 +186,7 @@ static void test_known_products(void)
 	struct test_operand const none = { 0, 0, AS_IT_IS }, v0 = { INPUT, 0, AS_IT_IS }, k = { CONSTANT, 0, AS_IT_IS },
 		r2 = { TEMPORARY, 2, AS_IT_IS }, r1 = { TEMPORARY, 1, AS_IT_IS }, v0xzxz = { INPUT, 0, XZXZ },
 		r2x = { TEMPORARY, 2, ALL_X }, v0y = { INPUT, 0, ALL_Y };
-	/* constant 20: its x is set below to an infinity, then to no number; 21: numbers below 0 */
+	/* constant 20: its x is set below to an infinity, then to NaN; 21: numbers below 0 */
 	static float const twenty[4] = { 0.0f, 0.5f, INFINITY, 2.0f }, below[4] = { -3.0f, -3.0f, -3.0f, -3.0f };
 	int kind;                                /* 0 the infinity, 1 the NaN */
 	for (kind = 0; kind < 2; kind++)

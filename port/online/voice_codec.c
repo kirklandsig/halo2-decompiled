@@ -686,7 +686,7 @@ static const float loudest = 8.0e16f;
 
 /* the sound of a half's excitation. The peaks of its spectrum are drawn out a
    little, since the coder's noise is heard between them. 0 when the sound is
-   past any speech, or no number: the decoder has to start again */
+   past any speech, or NaN: the decoder has to start again */
 static int sound_of(struct port_voice_decoder *decoder, const float *a, const float *excitation, short *samples)
 {
 	float plain[PART], drawn[PART], near_peaks[ORDER], far_peaks[ORDER], before, after, level;
@@ -704,7 +704,7 @@ static int sound_of(struct port_voice_decoder *decoder, const float *a, const fl
 	}
 	before = dot(plain, plain, PART) + 1.0f;
 	after = dot(drawn, drawn, PART) + 1.0f;
-	/* not "or more than": a sum that is no number is not below it either */
+	/* not "or more than": a sum that is NaN is not below it either */
 	if (!(before < loudest && after < loudest && dot(excitation, excitation, PART) < loudest))
 		return 0;
 	level = sqrtf(before / after);

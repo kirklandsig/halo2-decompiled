@@ -66,7 +66,7 @@ typedef unsigned PORT_W(uvec) __attribute__((vector_size(4 * PORT_WIDE_LANES)));
 #define port_w_float(v) ((wide_vec)PORT_M(cvtepi32_ps)((PORT_W_WHOLES)(v)))
 /* the lanes' top bits, a bit a lane */
 #define port_w_bits(v) PORT_M(movemask_ps)((PORT_W_FLOATS)(v))
-/* the least and the most of two: b where one of them is no number */
+/* the least and the most of two: b where one of them is NaN */
 #define port_w_least(a, b) ((wide_vec)PORT_M(min_ps)((PORT_W_FLOATS)(a), (PORT_W_FLOATS)(b)))
 #define port_w_most(a, b) ((wide_vec)PORT_M(max_ps)((PORT_W_FLOATS)(a), (PORT_W_FLOATS)(b)))
 /* the bits moved down or up, zeros after them */

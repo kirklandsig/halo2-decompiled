@@ -737,7 +737,7 @@ static void test_odd_sides_below_nought(void)
 		drawn_as_expected("odd places below 0"));
 }
 
-/* A coordinate as a colour (texture mode 4, no texture set): one that is no number, of either sign */
+/* A coordinate as a colour (texture mode 4, no texture set): one that is NaN, of either sign */
 static void test_coordinate_of_no_number(void)
 {
 	static DWORD const none[2] = { 0x7fc00000, 0xffc00000 };
@@ -1139,7 +1139,7 @@ static void test_fog(void)
 		"mixes by it gives the pixel at 1, the fog colour at 0, a quarter of the pixel at 0.25, and keeps the "
 		"factor within 0 to 1", drawn_as_expected("fog factors"));
 	/* a factor that is no finite number, the same on both paths: an infinite one is at its end of 0 to 1, one that is
-	   no number is 0; the largest finite one is 1, as 2 is */
+	   NaN is 0; the largest finite one is 1, as 2 is */
 	static DWORD const ends[5] = { 0x7f800000, 0xff800000, 0x7fc00000, 0xffc00000, 0x7f7fffff };
 	for (int i = 0; i < 5; i++)
 	{

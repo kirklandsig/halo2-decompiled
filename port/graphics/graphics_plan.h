@@ -141,7 +141,7 @@ static inline int port_address(DWORD mode, long i, DWORD size, DWORD *out)
 	return 1;
 }
 
-/* a float's whole number as a long; for one a long cannot hold (no number or
+/* a float's whole number as a long; for one a long cannot hold (NaN or
    an infinity, which a vertex program's coordinate can be) the lowest long,
    as the processor's own conversion gives it: the address mode then brings
    it into the level or to the border */
@@ -150,10 +150,10 @@ static inline __attribute__((always_inline)) long port_texel_whole(float value)
 	return value >= -2147483648.0f && value < 2147483648.0f ? (long)value : -2147483647L - 1;
 }
 
-/* below LOW gives LOW, else above HIGH gives HIGH, else the value (a
-   not-a-number stays as it is). Two steps, each a single minimum or
+/* below LOW gives LOW, else above HIGH gives HIGH, else the value (NaN
+   stays as it is). Two steps, each a single minimum or
    maximum on the host (HIGH where it is below the value, else the value;
-   then LOW where it is above that): right for every input, not-a-number
+   then LOW where it is above that): right for every input, NaN
    and either zero included, as long as LOW is at or below HIGH, as every
    caller passes it */
 static inline __attribute__((always_inline)) float port_clamp(float value, float low, float high)
@@ -522,7 +522,7 @@ struct port_plan_alphas
 
 /* a drawing thread's own (on cache lines of its own): the registers
    (with the draw's constants in their slots), the blocks' palettes and,
-   under the check, the interpreter's copy of the state and what the check
+   under the check, the plain way's copy of the state and what the check
    found */
 struct __attribute__((aligned(64))) port_plan_band
 {
@@ -536,7 +536,7 @@ struct __attribute__((aligned(64))) port_plan_band
 	   pixels (s[slot][part][pixel]), with the draw's constants in their
 	   slots; each pixel's inputs as port_pixel_plan_span_pixel left them
 	   (V0, V1, the fog register, T0 to T3: four parts each); and, under the
-	   check, each pixel's colour from the interpreter */
+	   check, each pixel's colour from the plain way */
 	port_vec s[PORT_PLAN_SLOTS][4];
 	/* the machine code's working values, right after the span's registers
 	   (the code reaches both from one address): AB, CD and the sum's four
@@ -687,7 +687,7 @@ extern int port_plan_last_told;
 extern struct port_plan_band port_plan_bands[PORT_PLAN_BANDS];
 extern struct port_plan_wait port_plan_waits[PORT_PLAN_BANDS];
 
-/* port_whole_of a value from 0 to 255 or not a number: with both units
+/* port_whole_of a value from 0 to 255 or NaN: with both units
    rounding to the nearest, the value added to 2^23 and taken off again is
    the nearest whole number, ties to even */
 static inline __attribute__((always_inline)) long port_plan_whole_of(struct port_pixel_plan const *plan, float x)

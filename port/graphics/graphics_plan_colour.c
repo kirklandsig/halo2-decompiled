@@ -10,11 +10,11 @@
    reads and how to map its value. Each stage's constants have their own slots.
    A mask says which lanes of a register each result replaces.
 
-   The arithmetic follows the interpreter (graphics_pixel_colour.c) in the
+   The arithmetic follows the plain way (graphics_pixel_colour.c) in the
    same order and gives the same bits. The input mappings use equivalent
    operations, shown below.
 
-     mapping       interpreter          plan: kept, sign, times, plus
+     mapping       the plain way        plan: kept, sign, times, plus
      0 unsigned    c                    c, -, 1, -0
      1 inverted    1 - c                c, -, -1, 1
      2 expanded    2 * c - 1            c, -, 2, -1
@@ -27,9 +27,9 @@
    (c the value clamped to 0 to 1, v the value as it is). Multiplying by 1,
    -1, 2 or -2 is exact; x - y is x + (-y) by the rules of the arithmetic,
    zeros' signs included; adding -0 leaves any value as it is; a sign
-   flipped is a sign flipped (not-a-number included, as the interpreter's
-   unary minus), and a product with a not-a-number gives that not-a-number
-   back as the interpreter's subtraction does. */
+   flipped is a sign flipped (a NaN's too, as by the plain way's unary
+   minus), and a product with a NaN gives that NaN back as the plain way's
+   subtraction does. */
 
 #include <math.h>
 #include <stdlib.h>
@@ -110,9 +110,10 @@ static struct port_plan_outputs port_plan_outputs_of(DWORD word)
 	return out;
 }
 
-/* Follow the interpreter's write order, colour before alpha. Keep only
-   the last result written to each lane, then group the surviving writes
-   by register and result. */
+/* Finds which result each register lane holds after a stage. It follows the
+   plain way's write order, colour before alpha, keeps only the last result
+   written to each lane, and groups the surviving writes by register and
+   result. */
 static void port_plan_writes_of(struct port_plan_stage *st, DWORD rgb_out, struct port_plan_outputs color,
 	struct port_plan_outputs alpha)
 {
@@ -531,7 +532,7 @@ void port_plan_combine(struct port_pixel_plan const *plan, port_vec *r, float ou
    At four pixels or the end of a row, port_pixel_plan_span_shade runs
    the combiners and returns all four colours in pixel order. Unused
    lanes repeat the first pixel. In check mode
-   each pixel's colour is compared bit for bit with the interpreter's.
+   each pixel's colour is compared bit for bit with the plain way's.
    The rasteriser then finishes the pixels in order. The live lanes cover
    distinct pixels of one triangle, so no pixel's blend, depth or stencil
    test reads a value another lane writes. */
@@ -567,7 +568,7 @@ void port_pixel_plan_span_pixel(struct port_pixel_plan *plan, unsigned band, uns
 	state->counts->shaded++;
 	if (plan->check)
 	{
-		/* the interpreter at the pixel's own level of detail and places */
+		/* the plain way at the pixel's own level of detail and places */
 		memcpy(b->shadow.lods, state->lods, sizeof(b->shadow.lods));
 		memcpy(b->shadow.point, state->point, sizeof(b->shadow.point));
 		b->shadow.point_set = state->point_set;

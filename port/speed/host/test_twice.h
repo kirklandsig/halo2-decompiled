@@ -35,7 +35,7 @@ static void test_begin_draw(void)
 	test_depth_in(&test_pixel, test_depth, TEST_WIDTH, TEST_HEIGHT);
 }
 
-/* the bands' registers hold no numbers when a draw begins: a part that its
+/* the bands' registers hold NaN when a draw begins: a part that its
    way reads and nothing filled shows in the picture */
 static void test_registers(void)
 {

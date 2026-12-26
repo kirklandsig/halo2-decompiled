@@ -4,7 +4,7 @@
 
    It puts the same numbers through every step in every rounding: random ones,
    and those where processors differ (the ends of the whole numbers' range, very
-   small numbers, infinities, no numbers, all sixteen places of a byte). It
+   small numbers, infinities, NaN, all sixteen places of a byte). It
    prints a sum of each step's answers and one of them all at the end.
    port/speed/tests/drawing_pixels.py builds it for a PC and for ARM and compares
    the last line. */
@@ -48,8 +48,8 @@ static uint32_t test_word(void)
 	return word;
 }
 
-/* SUM with one answer of a step added, BYTES long. Of FLOATS every "not a
-   number" counts as the same one: its sign differs between processors, and the
+/* SUM with one answer of a step added, BYTES long. Of FLOATS every NaN
+   counts as the same one: its sign differs between processors, and the
    drawing does not look at it */
 static uint64_t test_sum(uint64_t sum, void const *answer, size_t bytes, int floats)
 {

@@ -47,13 +47,13 @@
    (graphics_bands.c; a draw drawn at once only when no queued draw is
    left), and port_pixel_plan_band sets a band's part for the draw before
    any pixel of it: the constants, the palettes' flags and, under the
-   check, the interpreter's state. The next draw reads the masks of slots
+   check, the plain way's state. The next draw reads the masks of slots
    to clear. The checks' counts in a band's part only grow, and the totals are
    their sums, so no count is lost that a band adds for a later draw. */
 struct port_plan_band port_plan_bands[PORT_PLAN_BANDS];
 
 /* the plan of a draw drawn at once: a second such draw on another thread finds
-   it busy and is interpreted */
+   it busy and goes the plain way */
 static struct port_pixel_plan port_plan;
 struct port_pixel_plan port_plan_pool[PORT_PLAN_POOL];
 /* the draws given a plan, and those given machine code and left to the
@@ -415,7 +415,7 @@ void port_plan_report_difference(char const *what, struct port_pixel_state const
 
 /* under the plan's check, the spans whose levels of detail were worked out
    at once, and those handed back to be worked out pixel by pixel (a value
-   that was not a number: port_pixel_plan_span_lods) */
+   that was NaN: port_pixel_plan_span_lods) */
 static void port_plan_span_lods_report(char const *when)
 {
 	unsigned long spans = 0, redone = 0;

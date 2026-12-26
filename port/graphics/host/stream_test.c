@@ -95,7 +95,7 @@ static struct
 	unsigned long programs, vertices, out_different;
 } counts;
 
-/* random bytes, floats that are no number among them, with a page behind them that nothing may read; NULL without */
+/* random bytes, NaN among the floats, with a page behind them that nothing may read; NULL without */
 static BYTE *test_bytes(void)
 {
 	BYTE *bytes = mmap(NULL, TEST_BYTES + 4096u, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);

@@ -1,8 +1,8 @@
-/* port/graphics/graphics_pixel_colour.c: the register combiner interpreter.
-   port_combine decodes the game's colour program for each pixel.
-   graphics_plan_colour.c, graphics_combiners.c and graphics_combiners_eight.c
-   use a plan made once per draw. The interpreter supplies the reference
-   results for checking them.
+/* port/graphics/graphics_pixel_colour.c: the plain way for a draw's colour program
+   (the console's register combiners): port_combine decodes the program's words
+   again for each pixel. graphics_plan_colour.c, graphics_combiners.c and
+   graphics_combiners_eight.c use a plan made once per draw. The plain way
+   supplies the reference results for checking them.
 
    What the game's code shows:
    - interface_quad_set_material's words for the text (two stages:

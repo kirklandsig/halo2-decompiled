@@ -238,7 +238,7 @@ static inline float port_word_mul(float a, float b)
 	   its vertex programs give it; the host's answer to those is a NaN.
 	   The game's programs come to it: a length of 0 whose reciprocal
 	   square root is infinite, times the zeros it was made of (in the
-	   first level's opening 34 vertices had a colour that was no number,
+	   first level's opening 34 vertices had a colour that was NaN,
 	   and black triangles from it, that this makes numbers) */
 	if (product != product && (a == 0.0f || b == 0.0f))
 		return 0.0f;
@@ -379,10 +379,10 @@ static void port_registers_output(struct port_program_registers *r, int is_regis
 }
 
 /* a fog output that is no finite number. Weighed across a triangle it is
-   no number at any pixel, where the software path would draw black and the
+   NaN at every pixel, where the software path would draw black and the
    backend the fog's colour. A corner's factor is
    within 0 to 1 when it is used (the pixel stage cuts it there), so an
-   infinite one is 1 or 0 at its corner already, and one that is no number 0.
+   infinite one is 1 or 0 at its corner already, and one that is NaN 0.
    A finite one stays as it is */
 static float port_fog_end(float fog)
 {

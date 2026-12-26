@@ -14,7 +14,7 @@ For arm64-32 the calls come from ordinary 64-bit C++ code, so each is also a cal
 The summary counts the functions that gave an answer to one trial at least, and of them:
   equal            every recorded result, change count and checksum agrees with the PC's
   last places      floats differ by at most 16 steps, or double results by at most one part in a million
-  sign of no number  all that differs is the sign or the bits of a "not a number"
+  sign of no number  all that differs is the sign or the bits of a NaN
   division by zero  a PC stops with SIGFPE and ARM gives an answer
   made up          the second PC program, optimized at another level and with the files in another order, gives a different
                    answer or leaves no record of the call. The values may lead it past a table's end, to an unset variable
@@ -347,7 +347,7 @@ static inline long long whole8(const unsigned *u) { return (long long)((unsigned
 
 
 def steps(a, b):
-    """how many float steps from one to the other, or None when one is no number, zero or below the normal range"""
+    """how many float steps from one to the other, or None when one is NaN, zero or below the normal range"""
     def place(u):
         return -(u & 0x7fffffff) if u >> 31 else u
     if not all(0x00800000 <= u & 0x7fffffff <= 0x7f800000 for u in (a, b)):

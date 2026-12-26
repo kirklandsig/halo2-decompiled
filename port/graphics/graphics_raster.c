@@ -214,7 +214,7 @@ static unsigned port_raster_compare_bits(DWORD function)
 
 /* whether the stages ALIKE (a bit each: their texture is one colour,
    port_plan_alike_of) read that colour at each pixel of the triangle: a
-   coordinate that is no number would give none. The corners' coordinates
+   coordinate that is NaN would give none. The corners' coordinates
    are numbers no larger than 2^40, and their q is such at every corner and
    never near 0: weighed through 1/w the shares are 0 or more and add up to
    1 (each w above 0), else q is the same at the three corners */
@@ -538,7 +538,7 @@ static int port_raster_still_of(struct port_raster_wide const *w)
 	for (k = 0; k < w->group_count; k++)
 		if (w->groups[k] && !(w->skip >> w->groups[k] & 1))
 			return 0;
-	/* (a change that is not a number counts as a change) */
+	/* (a change that is NaN counts as a change) */
 	for (c = 0; c < 4; c++)
 	{
 		moves |= (w->reads & PORT_WIDE_READS_V0) && !(w->color_dx[c] == 0.0f && w->color_dy[c] == 0.0f);

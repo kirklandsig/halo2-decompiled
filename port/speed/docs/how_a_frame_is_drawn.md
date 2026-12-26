@@ -2,22 +2,8 @@
 
 The *software path* draws the game's pictures on the processor. Follow a draw through `port/graphics/` to see
 how each shorter way gives the same bytes as the longer one. The last section describes a setting that
-deliberately draws fewer pixels.
-
-## The words used here
-
-| Word | What it means |
-| --- | --- |
-| device's thread | the game's main thread while it is inside the port's graphics device: it turns the game's drawing calls into draws |
-| draw | a list of triangles with one state: a target, a depth buffer, up to four textures, a colour program, tests and a blend |
-| target | the memory a draw writes its colours into; it may be read as a texture later |
-| band | a set of rows: a target's rows are dealt out in blocks of 16, round and round, to at most 64 bands |
-| drawing thread | a thread that draws whichever band has work waiting |
-| plan | what is worked out once a draw, so that no pixel has to |
-| span, group | four or eight pixels worked on together, sometimes from different rows or triangles ([the forms](#a-triangle-in-a-band)) |
-| texel | one pixel of a texture |
-| level of detail | which size of a texture a pixel reads. Level 0 is the full size, the others are smaller copies |
-| swizzled | stored with the bits of the column and row numbers interleaved in the address |
+deliberately draws fewer pixels. [The words used here](../../graphics/docs/words.md), such as band, plan and
+swizzled, have a page of their own.
 
 ## From the game's call to a draw
 
@@ -32,7 +18,7 @@ out once, into the queue.
 
 The longer way writes the whole draw out first (`port_assemble`), then cuts it
 and drops what faces away (`port_cull`). It makes the draws the short way gives
-back: lines and points, a corner that is no number. It also makes those that
+back: lines and points, a corner that is NaN. It also makes those that
 are not offered to it, such as marks laid on a wall, whose depth bias depends on
 the triangle's own slope. With `HALO2_PORT_PLACES=check` a draw that the short
 way takes is made both ways, and the two lists are compared.

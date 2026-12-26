@@ -10,7 +10,7 @@
    each pixel, on a triangle weighed through 1/w (the planes' stages). So the draw's masks are
    worked out once (port_vk_record_stages_of), and a triangle's planes are made for those stages
    alone, with the steps of the software path's port_triangle_lod_planes in the same order: each
-   number is the same, bit for bit. Where one is not a number, that call makes them all.
+   number is the same, bit for bit. Where one is NaN, that call makes them all.
 
    The other stages' places in the record are not written or used for the levels. A stage that takes
    several reads along the slant has its planes on any triangle (the needs have it), and a draw with
@@ -55,7 +55,7 @@ typedef int port_vk_four_bits __attribute__((vector_size(16)));
 
 /* The planes of the stages MAKE, and the plane of 1/w (planes->q), by the steps of graphics_planes.c's
    port_lod_planes_four. through_w: the coordinates go over the corners' w (else over 1). 0 where a number made is
-   not a number */
+   NaN */
 static int port_vk_planes_four(struct port_triangle const *triangle, DWORD make, int through_w,
 	struct port_lod_planes *planes)
 {

@@ -15,7 +15,7 @@ between the port and the host's Vulkan loader. `python3 port/graphics/test.py` b
 | File | What it holds |
 | --- | --- |
 | **Tests of one subject each** | |
-| `program_test.c` | random vertex programs: every faster way of the vertex stage gives the plain interpreter's bits |
+| `program_test.c` | random vertex programs: every faster way of the vertex stage gives the bits of the words' interpreter |
 | `stream_test.c` | a vertex stream's attributes read straight into the vertex stage's rows |
 | `limits_test.c` | the device at its limits: a vertex past the end of memory, a primitive longer than the room, no memory or thread to be had, a texture released while it is set, thousands of resets |
 | `decode_test.c` | a texture's texels as bytes against the same texels as values |
@@ -80,7 +80,7 @@ Four rules are the port's own:
 - Mark each floating-point addition, subtraction, multiplication, division, vector scale and dot
   product as a separate step. The watch skips this check for shaders marked for half precision.
 - Avoid signed remainders. Drivers can disagree on negative operands.
-- Avoid `FMin`, `FMax` and `FClamp`. Drivers can disagree when an operand is not a number.
+- Avoid `FMin`, `FMax` and `FClamp`. Drivers can disagree when an operand is NaN.
 - Fill every texture slot in a set bound for drawing. Some drivers inspect them all.
 
 ## Its settings

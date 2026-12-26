@@ -104,8 +104,8 @@ extern struct port_program_blocks port_program_blocks;
 /* the scalar operation on one vertex: the four parts of its result from C's */
 void port_program_scalar(DWORD scalar_op, float const c[4], float scalar[4]);
 
-/* the whole number a vertex program's address adds to a constant's: one that a long cannot hold (an infinity, no
-   number), or any that leads out of the constants from every one of them, is one below them all */
+/* the whole number a vertex program's address adds to a constant's: one that a long cannot hold (an infinity,
+   NaN), or any that leads out of the constants from every one of them, is one below them all */
 static inline long port_address_step(float address)
 {
 	return address > -256.0f && address < 256.0f ? (long)port_floorf(address) : -256;
@@ -191,8 +191,8 @@ static inline int port_row_exponent_only(int scalar_op, unsigned parts)
 /* That step for a group of X: the numbers are X's own exponent and its other bits, so four are made at once with no call
    of the C library. The game's invisible figures have three such steps at every corner, mostly a logarithm of 0 (minus
    infinity) and two to that power (0). The library's way, port_program_scalar, makes all four parts: what is left over of
-   minus infinity is no number, and though nothing takes it, the block was run a second time for it (port_row_code_run).
-   0 is returned where a lane has to go the library's way: it is too large or small, no number, or so near below a power
+   minus infinity is NaN, and though nothing takes it, the block was run a second time for it (port_row_code_run).
+   0 is returned where a lane has to go the library's way: it is too large or small, NaN, or so near below a power
    of two that the library's logarithm rounds up to it. Everywhere else both ways are the same, bit for bit */
 static inline int port_row_exponent(int scalar_op, unsigned parts, __m128 x, __m128 result[4])
 {

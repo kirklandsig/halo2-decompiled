@@ -527,7 +527,7 @@ PORT_W_INLINE void PORT_W(combine)(struct port_pixel_plan *plan, unsigned band, 
 	/* a half after the other, in the registers for four. What the textures'
 	   parts do not hold (port_mix_make found that nothing comes of them) is
 	   0 here and not what an earlier draw left: these combiners work it out
-	   all the same, and 0 times a value that is no number would be none */
+	   all the same, and 0 times a value that is NaN would be NaN */
 	port_vec (*four)[4] = port_plan_bands[band].s, got[4], none = port_vsplat(0.0f);
 	int half, stage, slot;
 	for (half = 0; half < 2; half++)
