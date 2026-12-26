@@ -72,6 +72,7 @@
 
 enum
 {
+	_player_vehicle_timer = 0,
 	_vehicle_exit_timer = 5,
 	_vehicle_collect_timer = 6,
 	_dialogue_visit_ally_body = 0x37,
@@ -104,31 +105,31 @@ extern s_slot_handler_2 g_actor_behavior_point_circuit;
 #if GAME_BUILD
 s_slot_child g_actor_behavior_root_child_table[] =
 {
-	{_behavior_impulse_reaction, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
-	{_behavior_command_script, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
-	{_behavior_dive_trigger, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
-	{_behavior_smash_obstacle, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
-	{_behavior_retreat_group, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
-	{_behavior_retreat_overheat, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
-	{_behavior_retreat_shield, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
-	{_behavior_retreat_outmatched, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
-	{_behavior_retreat_pressure, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
-	{_behavior_retreat_proximity, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
-	{_behavior_avoid_threat, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
-	{_behavior_vehicle_escape, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
-	{_behavior_vehicle_halt, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
-	{_behavior_vehicle_crouch, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
-	{_behavior_vehicle_exit, k_reconsider_child_flag, _vehicle_exit_timer, {0}, k_vehicle_exit_delay_seconds, 0, 0},
-	{_behavior_cover_group, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
-	{_behavior_player_vehicle, k_reconsider_child_flag, 0, {0}, k_player_vehicle_delay_seconds, 0, 0},
-	{_behavior_vehicle_enter, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
-	{_behavior_vehicle_reentry, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
-	{_behavior_vehicle_flip, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
-	{_behavior_vehicle_collect, k_reconsider_child_flag, _vehicle_collect_timer, {0}, k_vehicle_collect_delay_seconds, 0, 0},
-	{_behavior_combat, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
-	{_behavior_driver_evasion, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
-	{_behavior_after_combat, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
-	{_behavior_default, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_impulse_reaction, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_command_script, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_dive_trigger, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_smash_obstacle, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_retreat_group, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_retreat_overheat, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_retreat_shield, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_retreat_outmatched, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_retreat_pressure, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_retreat_proximity, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_avoid_threat, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_vehicle_escape, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_vehicle_halt, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_vehicle_crouch, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_vehicle_exit, k_child_can_interrupt_flag, _vehicle_exit_timer, {0}, k_vehicle_exit_delay_seconds, 0, 0},
+	{_behavior_cover_group, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_player_vehicle, k_child_can_interrupt_flag, _player_vehicle_timer, {0}, k_player_vehicle_delay_seconds, 0, 0},
+	{_behavior_vehicle_enter, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_vehicle_reentry, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_vehicle_flip, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_vehicle_collect, k_child_can_interrupt_flag, _vehicle_collect_timer, {0}, k_vehicle_collect_delay_seconds, 0, 0},
+	{_behavior_combat, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_driver_evasion, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_after_combat, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_default, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
 	{_behavior_standby, 0, NONE, {0}, 0, 0, 0},
 };
 #endif
@@ -158,6 +159,7 @@ s_slot_handler_2 g_actor_behavior_idle =
 };
 
 // Behavior numbers index this table directly. Empty entries keep later handlers at their assigned indices.
+// Triggers share the handler's first five fields, so their entries cast the trigger itself to a handler.
 s_slot_handler *g_actor_behavior_handler_table[k_slot_type_count] =
 {
 	/* 0x00 */ NULL,
@@ -293,7 +295,8 @@ s_slot_handler *g_actor_behavior_handler_table[k_slot_type_count] =
 	/* 0x82 */ &g_actor_behavior_deploy_weapon.head
 };
 
-#define ACTOR_BEHAVIOR_OWNER(actor_index) ((s_slot_owner_entry *)(g_actors->data + ((actor_index) & 0xffff) * sizeof(s_slot_owner_entry)))
+#define ACTOR_BEHAVIOR_OWNER(actor_index) \
+	((s_slot_owner_entry *)(g_actors->data + ((actor_index) & k_record_pool_index_mask) * sizeof(s_slot_owner_entry)))
 
 /* Searches up from the given level and returns the level below the nearest parent or command script.
    A missing parent puts the child at level 1. A type that needs no parent goes below the given level.
@@ -424,6 +427,7 @@ bool actor_behavior_queue_request(long actor_index, short type, short duration_t
 	return result;
 }
 
+// Runs the deepest behavior's tick callback if it has one.
 // @retail 0x1a82d0
 void actor_behavior_current_tick(long actor_index)
 {
@@ -435,6 +439,7 @@ void actor_behavior_current_tick(long actor_index)
 		handler->on_behavior_tick(actor_index, slot);
 }
 
+// Lets the deepest behavior set the actor's controls.
 // @retail 0x1a8320
 void actor_behavior_current_update_controls(long actor_index)
 {
@@ -446,6 +451,7 @@ void actor_behavior_current_update_controls(long actor_index)
 		handler->on_control_update(actor_index, slot);
 }
 
+// Gives a child the lowest priority that can win a choice.
 // @retail 0x1a8370
 short __stdcall actor_behavior_priority_minimum(long)
 {
@@ -463,8 +469,10 @@ bool __stdcall actor_behavior_default_start(long actor_index, s_slot *)
 s_slot_child g_actor_behavior_default_child_table[] =
 {
 	{_behavior_vehicle_patrol, 0, NONE, {0}, 0, 0, 0},
-	{_behavior_vehicle_area, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
-	{_behavior_hold_position, 0, 0, {0}, 0, 0, 0},
+	{_behavior_vehicle_area, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
+	// Hold position shares the player vehicle timer. Even with zero delay, at least one tick
+	// must pass since either child last used the timer.
+	{_behavior_hold_position, 0, _player_vehicle_timer, {0}, 0, 0, 0},
 };
 
 s_slot_handler_1 g_actor_behavior_default =
@@ -696,9 +704,9 @@ s_slot_handler_1 g_actor_behavior_wait =
 	actor_behavior_wait_choose, 1, g_actor_behavior_wait_child_table
 };
 
-/* Draws a wait from the character's range. The wait cannot start at threat level 12 or above or if
-   the rounded duration is less than one tick. Levels 10 and 11 halve the count after that check, so
-   a one-tick draw can start with zero ticks. */
+/* Draws a wait from the character's range. A recent hit or a draw that rounds to less than one tick
+   prevents the wait. Aimed or point-blank fire halves the count after that check, so a one-tick
+   draw can start with zero ticks. */
 // @retail 0x1bd230
 bool __stdcall actor_behavior_wait_start(long actor_index, s_slot *slot)
 {
@@ -761,6 +769,7 @@ PRIVATE __forceinline void actor_fly_toward_point(long actor_index, s_path_node_
 		else
 		{
 			actor_reset_movement_goal(actor_index);
+			// The movement goal starts at goal_type in the actor record.
 			actor_move_command_clear((s_actor_movement_goal *)&actor->goal_type);
 			actor->goal_target = *destination;
 			actor->goal_type = _goal_point;
@@ -866,6 +875,7 @@ bool __stdcall actor_behavior_keep_distance_start(long actor_index, s_slot *slot
 	return true;
 }
 
+// Restore the usual targeting bonus when the approach ends.
 // @retail 0x1c1640
 void __stdcall actor_behavior_keep_distance_stop(long actor_index, s_slot *slot)
 {

@@ -30,9 +30,13 @@ short __stdcall actor_behavior_dive_trigger(long actor_index, s_slot *slot)
 {
 	// The volatile result and the overwritten first value of is_in_path match the original's code.
 	volatile short result = g_actor_behavior_result_none;
-	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
+	// Keep both pool lookups written out for the original compiler. The hazard index names
+	// the actor's own reference to the hazard, which can outlast a sighting.
+	s_actor_view *actor = (s_actor_view *)(g_actors->data +
+		(actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));
 	if (actor->hazard_type == _hazard_none ||
-		((s_prop_node_view *)g_prop_references->data)[actor->hazard_prop_ref_index & 0xffff].state < _prop_perceived ||
+		((s_prop_node_view *)g_prop_references->data)
+			[actor->hazard_prop_ref_index & k_record_pool_index_mask].state < _prop_perceived ||
 		actor->is_hazard_attached)
 		return (short)result;
 	real reaction_range = actor->hazard_bounds_radius + k_hazard_reaction_margin;

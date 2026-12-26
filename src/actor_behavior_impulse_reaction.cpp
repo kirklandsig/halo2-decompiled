@@ -36,7 +36,9 @@ short __stdcall actor_behavior_impulse_priority(long actor_index)
 	return result;
 }
 
-// Saves the impulse direction. Its strength scales the random part of the time above the lower bound.
+// Starts the reaction and saves the impulse direction. Returns false without a pending impulse
+// or if the upper time limit is zero or less. Strength scales the random part of the time
+// above the lower bound.
 // @retail 0x1b7770
 bool __stdcall actor_behavior_impulse_start(long actor_index, s_slot *slot)
 {
@@ -62,6 +64,7 @@ bool __stdcall actor_behavior_impulse_start(long actor_index, s_slot *slot)
 	return result;
 }
 
+// Count down the time left in the reaction pose.
 // @retail 0x1b7850
 void __stdcall actor_behavior_impulse_tick(long actor_index, s_slot *slot)
 {

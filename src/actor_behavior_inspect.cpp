@@ -224,8 +224,10 @@ s_slot_handler_2 g_actor_behavior_inspect =
 };
 static c_slot_mask_initializer actor_inspect_initialize_mask(g_actor_behavior_inspect.head.mask, g_actor_behavior_inspect_mask);
 
-// Picks a position that overlooks the place where the target is believed to be, or a corner to peek from, and
-// moves there. If there is none, the behavior finishes and is barred for the rest of this decision, but returns true.
+// Moves to a position overlooking the target's suspected location or to a corner to peek from.
+// Returns false only if the actor has no target reference. If the search finds no usable position
+// or the actor cannot set a destination, inspection ends and is barred for the rest of this decision.
+// The move callback still returns true in those cases.
 // @retail 0x1b85a0
 bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
 {
@@ -247,6 +249,7 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
 		{
 			s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 			s_prop_view_fields *view = prop_node_view(node);
+			// Only the first byte of the crouch settings is needed to check permission to perch.
 			crouch_flags = (byte *)actor_get_character_crouch_settings(actor_index);
 			state->has_cover_goal = false;
 			state->has_requested_pose = false;

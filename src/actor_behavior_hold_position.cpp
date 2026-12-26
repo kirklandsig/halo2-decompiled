@@ -17,6 +17,7 @@
 enum
 {
 	k_standby_child_count = 5,
+	k_standby_states = 0x1c03, /* Alert states 0 and 1 on foot or in any seat. */
 	_firing_position_search_squad_area = 4
 };
 
@@ -105,6 +106,7 @@ void __stdcall actor_behavior_hold_position_forget(long actor_index, s_slot *slo
 		waiting->hold.reference = g_firing_position_none;
 }
 
+// This standby child never proposes a behavior.
 // @retail 0x1b2300
 short __stdcall actor_behavior_never_trigger(long actor_index, s_slot *slot)
 {
@@ -136,16 +138,15 @@ s_slot_handler_0 g_actor_behavior_never_trigger =
 
 s_slot_child g_actor_behavior_standby_child_table[k_standby_child_count] =
 {
-	{_behavior_never_trigger, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
-	{_behavior_patrol_route, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
-	{_behavior_squad_area, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
-	{_behavior_hold_position, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
-	{_behavior_at_rest, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_never_trigger, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_patrol_route, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_squad_area, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_hold_position, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_at_rest, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
 };
 
-// Alert states 0 and 1 (bits 0 and 1), on foot or in any seat (bits 10 to 12). The handler gets this mask at
-// startup, as in the original.
-long g_actor_behavior_standby_mask = 0x1c03;
+// The handler gets this mask at startup, as in the original.
+long g_actor_behavior_standby_mask = k_standby_states;
 
 s_slot_handler_1 g_actor_behavior_standby =
 {
@@ -196,7 +197,7 @@ bool __stdcall actor_behavior_hold_position_move(long actor_index, s_slot *slot)
 		{
 			s_firing_position_definition_view *target = firing_position_resolve_reference(actor->claimed_firing_position);
 			// The original compares squared distance with twice the unsquared arrival radius.
-			if (target && path_point_world_distance_squared((s_path_node_position *)target, &actor->position) >
+			if (target && path_point_world_distance_squared(&target->point, &actor->position) >
 				k_hold_position_radius_scale * actor_get_arrival_radius(actor_index))
 				state->needs_new_position_flag = true;
 		}

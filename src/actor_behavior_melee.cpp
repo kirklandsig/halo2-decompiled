@@ -107,7 +107,8 @@ short __stdcall actor_behavior_melee_priority(long actor_index);
 bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot);
 
-// Enables aggressive pursuit, which favors melee attacks and keeps the actor from evading threats.
+// Enables aggressive pursuit. The actor favors melee and skips steering away from hazards.
+// It can still dive.
 // @retail 0x1a9b50
 short __stdcall actor_behavior_aggression_trigger(long actor_index, s_slot *slot)
 {
@@ -115,7 +116,7 @@ short __stdcall actor_behavior_aggression_trigger(long actor_index, s_slot *slot
 	return g_actor_behavior_result_none;
 }
 
-// Enables aggressive pursuit when no other actor of the same behavior class remains in the clump.
+// Enables aggressive pursuit for the last actor of its behavior class in the group (clump).
 // @retail 0x1a9bc0
 short __stdcall actor_behavior_lone_aggression_trigger(long actor_index, s_slot *slot)
 {
@@ -213,7 +214,8 @@ void actor_melee_update_approach(long actor_index, real distance, bool *approach
 	}
 }
 
-// For an actor that can fire and update its path, rescores targets of threat level 6 or higher.
+// Updates the current target's reachability and score at threat level _threat_perceived or higher.
+// The actor must be able to fire and update its path.
 // Marks an out-of-range target unreachable if the approach failed or if no valid route gets close enough.
 // Otherwise clears the mark. Swarms skip this check.
 // @retail 0x1a9e00
@@ -565,11 +567,12 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 				memset(&request, 0, sizeof(request));
 				request.melee_animation.animation_variant = state->strike_type;
 				request.type = _unit_request_melee;
-				*(point2f *)((byte *)&request + (long)offsetof(s_unit_request, melee_animation.facing)) =
-					*(point2f *)&strike_direction;
+				// Copy only the horizontal heading. Keep byte addressing for the local request's stack layout.
+				*(point2f *)((byte *)&request + (long)offsetof(s_unit_request, melee_animation.facing.xy)) =
+					strike_direction.xy;
 				request.melee_animation.has_melee_facing = true;
 				point2f *request_facing = (point2f *)((byte *)&request +
-					(long)offsetof(s_unit_request, melee_animation.facing));
+					(long)offsetof(s_unit_request, melee_animation.facing.xy));
 				if (normalize2d(request_facing) == 0.0f)
 				{
 					*request_facing = actor->forward.xy;
@@ -782,8 +785,9 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 					memset(&request, 0, sizeof(request));
 					request.melee_animation.animation_variant = _actor_strike_normal;
 					request.type = _unit_request_melee;
+					// As in the running strike, keep the byte offset to the local request's horizontal heading.
 					point2f *request_facing = (point2f *)((byte *)&request +
-						(long)offsetof(s_unit_request, melee_animation.facing));
+						(long)offsetof(s_unit_request, melee_animation.facing.xy));
 					*request_facing = strike_direction.xy;
 					request.melee_animation.has_melee_facing = true;
 					if (normalize2d(request_facing) == 0.0f)
@@ -834,9 +838,9 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 	return result;
 }
 
-// For an eligible target, aggressive pursuit takes precedence and gives priority 3. Otherwise an actor
-// that cannot fire or has a rear strike animation for a close target behind it gets priority 4. After cooldown,
-// a target in range outside a vehicle can also earn priority 3 by chance.
+// For an eligible target, aggressive pursuit takes precedence and gives high priority. Otherwise an actor
+// that cannot fire or has a rear strike animation for a close target behind it gets urgent priority.
+// After cooldown, a target in range outside a vehicle can also earn high priority by chance.
 // @retail 0x1a9ec0
 short __stdcall actor_behavior_melee_priority(long actor_index)
 {
@@ -903,7 +907,7 @@ bool __stdcall actor_melee_initialize_attack(long actor_index, s_slot *slot, boo
 	bool result;
 	s_actor_view *actor = actor_get(actor_index);
 	s_character_melee_settings *settings = (s_character_melee_settings *)actor_get_character_melee_settings(actor_index);
-	s_actor_melee_state *state = (s_actor_melee_state *)((byte *)slot + (long)offsetof(s_actor_melee_slot, attack));
+	s_actor_melee_state *state = &((s_actor_melee_slot *)slot)->attack;
 	s_ai_object *unit = ai_object_get(actor->unit_index);
 	result = false;
 	if (!((unit->ai_combat_flags & k_combat_restriction_restrict_melee) &&

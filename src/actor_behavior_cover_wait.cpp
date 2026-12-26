@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Two behaviors of an actor with a target: withdrawing to a perch from a target that is too close, and
-   waiting there (0xa), and supporting an ally who works against the same target (0xb). */
+/* An actor can withdraw to a perch when its target gets too close or support an ally
+   fighting the same target. */
 
 #include "unit_request_dispatch.h"
 #include "base_definitions.h"
@@ -71,9 +71,10 @@ struct s_support_ally_slot
 CHECK_SIZE(s_support_ally_slot, sizeof(s_slot));
 CHECK_OFFSET(s_support_ally_slot, ally_index, 0x10);
 
-// Arrival outside pose mode 5 ends the wait. In that pose, after a delay of up to half a second, threat
-// level 10 or higher makes the actor give up the perch and redraw both timers. Otherwise the 3 to 5 second
-// hold counts down. Expiry bars cover (0x2b) and this behavior for the rest of the decision.
+// Decides whether to keep waiting, change perches or end the wait. Arriving outside the perch
+// pose ends the wait. In that pose the actor waits up to half a second before checking for threats.
+// Aimed fire or worse makes it give up the perch and draw both timers again. Otherwise the hold counts
+// down for three to five seconds. Expiry bars take_cover and cover_wait for the rest of this decision.
 // @retail 0x1bf0f0
 short __stdcall actor_behavior_cover_wait_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {

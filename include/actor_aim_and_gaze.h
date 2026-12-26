@@ -11,11 +11,11 @@ union vector3f;
 union point3f;
 
 /* True while aiming on a request naming the target or matching its prop reference. Neither test requires
-   the actor to have a target. */
+   the actor to have a target. A prop represents an object or swarm known to the actor's group. */
 bool __fastcall actor_is_aiming_at_target(long actor_index);
 
-/* True for a gaze request naming the target or its prop. Default gaze follows the aim test from alert state 3
-   onward. */
+/* True for a gaze request naming the target or its prop. Default gaze follows the aim test at
+   k_alert_fast_notice or above. */
 bool __fastcall actor_is_looking_at_target(long actor_index);
 
 /* Rates a prop for idle glances. Motion and gunfire can draw attention even when sharing a vehicle index,

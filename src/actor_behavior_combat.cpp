@@ -45,6 +45,7 @@ enum
 #define k_start_crouch_distance 2.5f
 #define k_keep_crouch_distance 2.0f
 #define k_nearby_fighter_distance_squared 9.0f
+#define k_initial_fighter_projection -50.0f
 #define k_crouch_rear_limit -0.25f
 #define k_crouch_forward_limit 2.0f
 #define k_movement_goal_reset_seconds 0.2f
@@ -140,7 +141,9 @@ short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_sl
 			actor->should_crouch_at_rest = true;
 	}
 
-	// Only stationary fighters on foot make room for their clump.
+	// Only stationary fighters on foot make room for their clump (the group they fight with).
+	// Read actor->slots[level] as s_combat_slot. It remembers whether to crouch for nearby
+	// fighters between path updates. Keep the byte calculation to preserve the generated code.
 	bool *crouch_for_clump = &((s_combat_slot *)((byte *)actor + (long)offsetof(s_actor_view, slots) +
 		level * sizeof(s_slot)))->should_crouch;
 	if (!actor->is_moving && actor->clump_index != NONE && !actor->is_flying &&
@@ -156,7 +159,8 @@ short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_sl
 			if (vector3f_normalize_get_length(&direction) > minimum)
 			{
 				// Project each nearby fighter onto the line to the target. Negative means behind.
-				real furthest_forward = -50.0f;
+				// Start below every possible projection of a fighter within three units.
+				real furthest_forward = k_initial_fighter_projection;
 				bool has_nearby_fighter = false;
 				s_iterator iterator;
 				clump_actor_iterator_begin(actor->clump_index, &iterator);
@@ -226,6 +230,7 @@ short __stdcall actor_behavior_ranged_attack_priority(long actor_index)
 	return result;
 }
 
+// Rounds the tick count and stores it in a short timer.
 // Keep the short timer store with the x87 conversion to preserve the original instruction order.
 PRIVATE __forceinline void actor_round_timer_ticks(real tick_count, short *timer)
 {
@@ -238,8 +243,9 @@ PRIVATE __forceinline void actor_round_timer_ticks(real tick_count, short *timer
 	*timer = (short)rounded_ticks;
 }
 
-// Delays clearing the movement goal by 0.2 seconds and schedules a dialogue attempt in three to ten seconds.
-// Starts with crouching at rest suppressed if the actor is standing.
+// Starts a ranged attack and schedules a dialogue attempt in three to ten seconds.
+// When the 0.2-second timer expires, the actor clears its movement goal only if it has reached
+// a firing position and is not flying. An actor that starts standing suppresses crouching at rest.
 // @retail 0x1aefc0
 bool __stdcall actor_behavior_ranged_attack_start(long actor_index, s_slot *slot)
 {
@@ -248,7 +254,7 @@ bool __stdcall actor_behavior_ranged_attack_start(long actor_index, s_slot *slot
 	dword *seed = &g_random_seeds->deterministic_seed;
 
 	*seed = k_random_multiplier * *seed + k_random_increment;
-	real random_fraction = (real)(*seed >> k_random_result_shift) * (1.f / 65535.f);
+	real random_fraction = (real)(*seed >> k_random_result_shift) * k_slot_random_scale;
 	real callout_seconds = k_attack_callout_minimum_seconds + k_attack_callout_span_seconds * random_fraction;
 	real movement_ticks = (real)g_game_time_globals->ticks_per_second * k_movement_goal_reset_seconds;
 	actor_round_timer_ticks(movement_ticks, &state->attack.movement_goal_reset_ticks);
@@ -427,36 +433,36 @@ void __stdcall actor_behavior_ranged_attack_control(long actor_index, s_slot *sl
 // Try children in order. Only boarding has a retry delay.
 s_slot_child g_actor_behavior_combat_child_table[k_combat_child_count] =
 {
-	{_behavior_evade_trigger, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_cover_pressure, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_cover_vehicle, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_cover_rear, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_cover_passenger, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_cover_outmatched, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_cover_unreachable, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_keep_distance, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_take_vehicle, k_reconsider_child_flag, _vehicle_board_timer, {0}, k_board_retry_seconds, 0, 0},
-	{_behavior_cover_proximity, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_infantry_grenade, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_vehicle_grenade, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_stalk, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_vehicle_seek, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_leap_melee, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_melee, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_crouch_trigger, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_ranged_attack, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_driver_evasion, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_vehicle_charging, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_vehicle_combat, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_joint_search, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_target_search, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_squad_area_trigger, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_evade_trigger, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_cover_pressure, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_cover_vehicle, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_cover_rear, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_cover_passenger, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_cover_outmatched, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_cover_unreachable, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_keep_distance, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_take_vehicle, k_child_can_interrupt_flag, _vehicle_board_timer, {0}, k_board_retry_seconds, 0, 0},
+	{_behavior_cover_proximity, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_infantry_grenade, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_vehicle_grenade, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_stalk, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_vehicle_seek, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_leap_melee, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_melee, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_crouch_trigger, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_ranged_attack, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_driver_evasion, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_vehicle_charging, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_vehicle_combat, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_joint_search, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_target_search, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_squad_area_trigger, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
 	{_behavior_vehicle_patrol, 0, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_vehicle_area, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_hold_position, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_vehicle_area, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_hold_position, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
 };
 
-// Both masks allow foot soldiers and passengers. Only the group admits drivers and alert state 2.
+// Both masks allow foot soldiers and passengers. Only the group admits drivers and actors at k_alert_hazard.
 long g_actor_behavior_combat_mask = k_alert_states_2_to_9;
 
 s_slot_handler_1 g_actor_behavior_combat =
@@ -470,8 +476,9 @@ s_slot_handler_1 g_actor_behavior_combat =
 };
 static c_slot_mask_initializer actor_combat_initialize_mask(g_actor_behavior_combat.head.mask, g_actor_behavior_combat_mask);
 
-long g_actor_behavior_ranged_attack_mask = 0x17f8;
+long g_actor_behavior_ranged_attack_mask = k_ranged_attack_states;
 
+// The evaluator receives the candidate slot in place of the usual bool so it can set up a hold.
 s_slot_handler_2 g_actor_behavior_ranged_attack =
 {
 	{
@@ -500,7 +507,8 @@ short actor_rate_line_of_fire(long actor_index, long prop_ref_index, point3f con
 	s_prop_node_view *prop = prop_node_get(prop_ref_index);
 	s_actor_object_observation *observation = prop_state_get_from_ref((s_prop_datum *)prop);
 	long target_object_index = prop->object_index;
-	s_object_header_view *target_header = &((s_object_header_view *)g_object_headers->data)[target_object_index & 0xffff];
+	s_object_header_view *target_header =
+		&((s_object_header_view *)g_object_headers->data)[target_object_index & k_record_pool_index_mask];
 	s_slot_object_view *target_object = (s_slot_object_view *)target_header->object;
 	s_firing_target_motion target_motion;
 	long ignored_object_index;
@@ -512,7 +520,8 @@ short actor_rate_line_of_fire(long actor_index, long prop_ref_index, point3f con
 		// Refresh the object index and header after sampling, but use the original parent link.
 		prop_sample_object_motion(target_object_index, (s_prop_motion_sample *)&target_motion);
 		target_object_index = prop->object_index;
-		target_header = &((s_object_header_view *)g_object_headers->data)[target_object_index & 0xffff];
+		target_header =
+			&((s_object_header_view *)g_object_headers->data)[target_object_index & k_record_pool_index_mask];
 		if (target_header->type == _object_kind_biped && target_object->parent_index != NONE)
 			ignored_object_index = object_get_controlling_parent(target_object->parent_index);
 		else

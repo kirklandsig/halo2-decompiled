@@ -57,16 +57,18 @@ enum
 #define k_formation_heading_error_limit 0.05f
 #define k_formation_advance_distance 50.0f
 
-// The high word selects the set and the low word selects the point. Keep the point set in a local and force the
-// lookup inline for the original compiler.
+// Returns the scenario point named by a script reference. The high word selects the set and the low
+// word selects the point. Keep the point set in a local and force the lookup inline for the original compiler.
 __forceinline s_scenario_script_point *formation_script_point(long reference)
 {
 	s_scenario_point_set *set =
-		&((s_scenario_scripting_view *)g_scenario)->scripting_data->point_sets[(reference >> 16) & 0xffff];
+		&((s_scenario_scripting_view *)g_scenario)->scripting_data->point_sets[
+			(reference >> k_high_word_shift) & k_point_reference_mask];
 
-	return set->points + (reference & 0xffff);
+	return set->points + (reference & k_point_reference_mask);
 }
 
+// The horizontal heading uses just the first two coordinates of each script point.
 __forceinline point2f *formation_point_xy(long reference)
 {
 	return (point2f *)&formation_script_point(reference)->position;
@@ -422,9 +424,10 @@ bool actor_formation_can_fire(long actor_index, short index, short mode, vector2
 	return result;
 }
 
-// While gathering, members face the formation heading on arrival and stop requesting fire en route at alert state 7
-// or higher. During the advance they crouch and may fire from state 7 on. Followers steer toward their
-// places only while the leader moves and the direction scores at least 0.5 against its forward vector.
+// While gathering, members face the formation heading on arrival. At combat alertness or higher
+// they withhold fire on the way to their places and may fire during the advance. They advance
+// crouched. Followers steer toward their places only while the leader moves and the direction
+// scores at least 0.5 against its forward vector.
 // @retail 0x1b1a90
 void __stdcall actor_behavior_formation_steer_and_aim(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -577,8 +580,11 @@ s_slot_handler_2x g_actor_behavior_formation =
 	k_formation_minimum_participants, k_maximum_joint_participants, k_formation_invitation_seconds, 0
 };
 
-// Participants gather around the leader or the scripted origin described below. Once ready, the leader
-// heads for the script's end point or seeks a firing position within 50 units. A random fallback can be farther away.
+// Participants gather around the leader or, on a scripted route, around the route vector used
+// as a point. Once ready, the leader heads for the script's end point or seeks a firing position
+// within 50 units. A random fallback can be farther away.
+// Waiting returns true. Returns false if the leader is missing, a follower cannot find a place
+// or ground below it, or the actor cannot set a movement goal or adopt a firing position.
 // @retail 0x1b13b0
 bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot, long list_address)
 {
@@ -644,7 +650,7 @@ bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot,
 				command_script_point_is_valid(list->end_point_index))
 			{
 				s_scenario_script_point *start_point = formation_script_point(list->start_point_index);
-				s_path_node_position *end_point = (s_path_node_position *)formation_point_xy(list->end_point_index);
+				s_path_node_position *end_point = &formation_script_point(list->end_point_index)->position;
 				vector3f route_vector;
 				path_point_vector_between(&start_point->position, end_point, &route_vector);
 				heading.i = route_vector.i;
@@ -654,7 +660,7 @@ bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot,
 				/* The original does not set origin on this path. */
 #if GAME_BUILD
 				/* The original goes on with route_vector as origin, because it lies in the same memory. The
-				   PC version copies it there and gives the point no object to be relative to. */
+				   game build copies it there and gives the point no object to be relative to. */
 				origin.point = route_vector.xyz;
 				origin.output_index = NONE;
 #endif

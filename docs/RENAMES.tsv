@@ -32198,8 +32198,8 @@ identifier	k_slot_invitation_count	k_maximum_joint_invitations
 field	joint_state.unknown7e[2]	behavior_data
 field	s_slot_target_list.entry_count	participant_count
 field	s_formation_slot.leads_group	is_initiator
-field	s_formation_slot.unknown14	state
-field	s_formation_slot.unknown14[2]	timer
+field	s_formation_slot.unknown14	last_joint_state
+field	s_formation_slot.unknown14[2]	reply_ticks_left
 field	s_formation_slot.unknown14[4]	participant_index
 field	s_joint_group_definition.unknown50	leave
 field	s_dynamic_firing_point_owner.unknown02	type
@@ -36555,3 +36555,8 @@ identifier	_havok_grid_command_set_value_32_slot_3	_havok_tree_command_set_value
 identifier	e_havok_grid_command	e_havok_tree_command
 file	include/havok_grid_commands.h	include/havok_tree_commands.h
 identifier	game_state_globals	g_game_state_globals
+field	s_cover_group_slot.unknown0c	has_entered_cover_group
+identifier	_steering_mode_forward_flight	_actor_steer_forward_flight
+field	s_formation_slot.state	last_joint_state
+field	s_formation_slot.timer	reply_ticks_left
+identifier	k_reconsider_child_flag	k_child_can_interrupt_flag

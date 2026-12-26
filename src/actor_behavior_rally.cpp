@@ -400,10 +400,10 @@ static c_slot_mask_initializer actor_joint_rally_initialize_mask(
 
 s_slot_child g_actor_behavior_retreat_wait_child_table[] =
 {
-	{_behavior_rally_attention, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_rally_range, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_retreat, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_joint_rally, k_reconsider_child_flag, _rally_retry_timer, {0}, k_rally_retry_seconds, 0, 0},
+	{_behavior_rally_attention, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_rally_range, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_retreat, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_joint_rally, k_child_can_interrupt_flag, _rally_retry_timer, {0}, k_rally_retry_seconds, 0, 0},
 };
 
 long g_actor_behavior_retreat_wait_mask = k_alert_states_2_to_9;

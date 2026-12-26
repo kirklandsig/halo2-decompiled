@@ -18,8 +18,7 @@
 
 enum
 {
-	k_any_alert_on_foot_or_driving = 0xfff,
-	k_patrol_area_type_mask = 5, // Types zero and two in squad_begin_area_search.
+	k_patrol_area_type_mask = k_area_type_default_flag | k_area_type_preferred_flag,
 	k_minimum_patrol_areas = 2,
 	k_patrol_history_bits = 32,
 	_firing_position_search_squad_area = 4,
@@ -99,7 +98,7 @@ void __stdcall actor_behavior_patrol_set_pace(long actor_index, s_slot *slot)
 s_slot_handler_2 g_actor_behavior_patrol =
 {
 	{
-		_behavior_patrol_route, _slot_with_callbacks, k_any_alert_on_foot_or_driving, k_initial_decision_stamp, 0,
+		_behavior_patrol_route, _slot_with_callbacks, k_any_alert_on_foot_or_driver_mask, k_initial_decision_stamp, 0,
 		actor_behavior_patrol_priority, actor_behavior_evaluate_continue, actor_behavior_patrol_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},

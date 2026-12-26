@@ -60,7 +60,7 @@ enum
 struct s_cover_group_slot
 {
 	s_slot_header header;
-	bool unknown0c; // Entering cover sets this flag. No callback reads it.
+	bool has_entered_cover_group; // Set on entry. No callback reads it.
 	bool is_ready_to_regroup;
 	byte unknown0e[0x40 - 0xe];
 };
@@ -96,7 +96,7 @@ bool __stdcall actor_behavior_search_area_start(long actor_index, s_slot *slot)
 }
 
 // Uses the last known position and direction to select another search point, at most 20 units away, or ends the
-// search if none is found. A temporary position (bit 0x8000 of its reference) does not count as found.
+// search if none is found. A temporary position (k_dynamic_firing_position_flag) does not count as found.
 // @retail 0x1b69e0
 bool __stdcall actor_search_choose_next_point(long actor_index, long prop_ref_index)
 {
@@ -115,8 +115,8 @@ bool __stdcall actor_search_choose_next_point(long actor_index, long prop_ref_in
 		request.last_detection_time = view->last_detection_time;
 		request.allows_visible_points = false;
 
-		// search_direction lies past the end of s_prop_view_fields.
-		vector3f *direction = (vector3f *)((byte *)view + (long)offsetof(s_prop_tracking_view, search_direction));
+		// prop_node_view exposes only the start of the tracking record. The direction follows it.
+		vector3f *direction = &((s_prop_tracking_view *)view)->search_direction;
 		if (direction->i * direction->i + direction->j * direction->j + direction->k * direction->k > 0.0f)
 		{
 			request.has_preferred_direction = true;
@@ -151,6 +151,7 @@ bool __stdcall actor_search_choose_next_point(long actor_index, long prop_ref_in
 		{
 			s_firing_position_source_record const *definition = entry.definition;
 			view->search_mode = _search_investigation_point;
+			// The definition starts with the position and its path node index.
 			view->investigation_destination = *(s_path_node_position const *)definition;
 			view->investigation_cluster_index = definition->cluster_index;
 			view->investigation_sector_index = definition->sector_index;
@@ -199,6 +200,7 @@ short __stdcall actor_behavior_search_area_evaluate(long actor_index, s_slot *sl
 	return result;
 }
 
+// A group ready to regroup has no time left in cover.
 // Keep the local in the inline helper for the original compiler.
 PRIVATE __forceinline long actor_cover_finished_ticks(void)
 {
@@ -280,8 +282,8 @@ short __stdcall actor_behavior_cover_unreachable_trigger(long actor_index, s_slo
 	return result;
 }
 
-// Selects cover for a target inside the character's proximity distance in state 1 or 2 (seen or just
-// lost). Close approach and aggressive pursuit both suppress this trigger.
+// Selects cover for a target inside the character's proximity distance if the actor still perceives it
+// or has just lost it. Close approach and aggressive pursuit both suppress this trigger.
 // @retail 0x1b70f0
 short __stdcall actor_behavior_cover_proximity_trigger(long actor_index, s_slot *slot)
 {
@@ -323,8 +325,9 @@ PRIVATE __forceinline byte actor_cover_is_enabled(long behavior_type)
 	return (g_actor_behavior_allowed_types[behavior_type >> k_behavior_type_word_shift] >> (behavior_type & k_behavior_type_bit_mask)) & 1;
 }
 
-// Outside aggressive pursuit, rolls for cover after cooldown if pressure reaches the minimum, health and
-// shields are at or below their limits and the current target is not both visible and too close.
+// Outside aggressive pursuit, rolls for cover after cooldown if pressure (smoothed threat) reaches
+// the minimum and health and shields are at or below their limits. A visible target too close
+// to the actor rules out the roll.
 // The chance per tick depends on where pressure falls between the two configured thresholds.
 // A successful roll starts the cooldown immediately.
 // @retail 0x1b7210
@@ -425,8 +428,9 @@ short __stdcall actor_behavior_priority_zero(long actor_index)
 	return k_actor_priority_none;
 }
 
-// Losing the target or pursuing aggressively ends cover. Until ready to regroup, the group requires a
-// type 1 target. Once ready, it switches to regroup (0x36) if allowed and otherwise ends.
+// Losing the target or pursuing aggressively ends cover. Until ready to regroup, the group requires
+// an enemy target. Once ready, any target suffices. The actor switches to regroup if allowed
+// and ends cover otherwise.
 // @retail 0x1b75b0
 short __stdcall actor_behavior_cover_group_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
@@ -469,7 +473,7 @@ bool __stdcall actor_behavior_cover_group_start(long actor_index, s_slot *slot)
 
 		actor->is_searching = false;
 		actor->activity_mode = _activity_alert;
-		state->unknown0c = true;
+		state->has_entered_cover_group = true;
 
 		// Keep a second actor lookup for the original compiler.
 		s_actor_view *history_owner = actor_get(actor_index);
@@ -575,13 +579,13 @@ static c_slot_mask_initializer actor_cover_rear_initialize_mask(g_actor_behavior
 
 s_slot_child g_actor_behavior_cover_group_child_table[] =
 {
-	{_behavior_take_vehicle, k_reconsider_child_flag, _vehicle_board_timer, {0}, k_board_retry_seconds, 0, 0},
-	{_behavior_cover_melee, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_vehicle_grenade, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_crouch_trigger, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_driver_evasion, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_evade_trigger, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_vehicle_reposition, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_take_vehicle, k_child_can_interrupt_flag, _vehicle_board_timer, {0}, k_board_retry_seconds, 0, 0},
+	{_behavior_cover_melee, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_vehicle_grenade, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_crouch_trigger, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_driver_evasion, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_evade_trigger, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_vehicle_reposition, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
 	{_behavior_take_cover, 0, NONE, {0}, 0.0f, 0, 0},
 };
 

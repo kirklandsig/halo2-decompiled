@@ -324,9 +324,9 @@ PRIVATE bool actor_direction_is_within_cone(real cosine, vector3f const *referen
 	return result;
 }
 
-// Scores how much a prop draws the actor's attention. A body scores more in its first seven seconds. The
-// first part of the score is dropped for the actor's own vehicle and for anyone in it, but also when both are
-// on foot, since neither has a vehicle then.
+// Scores how much a prop draws the actor's attention. A prop represents an object or swarm known to the group.
+// A body scores more in its first seven seconds. The first part of the score is dropped for the actor's own
+// vehicle and for anyone in it, but also when both are on foot, since neither has a vehicle then.
 // @retail 0x296600
 real actor_score_prop_interest(long actor_index, long prop_ref_index)
 {
@@ -421,6 +421,7 @@ CHECK_SIZE(s_actor_looking_properties, 0x50);
 CHECK_OFFSET(s_actor_looking_properties, idle_looking_angle, 0x24);
 CHECK_OFFSET(s_actor_looking_properties, moving_looking_angle, 0x2c);
 
+// Returns the unit record for an object index.
 // Passing the index to a function keeps its load ahead of the object table lookup.
 static inline s_unit_record *actor_looking_object_get(long object_index)
 {
@@ -454,7 +455,8 @@ PRIVATE bool actor_get_look_limits(long actor_index, real *looking_cosine, real 
 			if (unit->parent_seat_index != NONE)
 			{
 				s_unit_record *parent = actor_looking_object_get(unit->parent_index);
-				s_unit_definition *definition = (s_unit_definition *)g_tag_instances[parent->definition_index & 0xffff].bytes;
+				s_unit_definition *definition =
+					(s_unit_definition *)g_tag_instances[parent->definition_index & k_tag_index_mask].bytes;
 				s_unit_seat_definition *seat = &((s_unit_seat_definition *)definition->unit.seats.address)[unit->parent_seat_index];
 				real negative_yaw_extent = 0.f - seat->minimum_yaw;
 				*aiming_cosine = (real)cos(negative_yaw_extent > seat->maximum_yaw ? negative_yaw_extent : seat->maximum_yaw);
@@ -475,8 +477,9 @@ PRIVATE bool actor_get_look_limits(long actor_index, real *looking_cosine, real 
 	return result;
 }
 
-// Draws the time in ticks for which an idle direction is held. The character has separate ranges for actors
-// at alert state 2 or more; extended makes the time half as long again. Without settings it is three seconds.
+// Draws the time in ticks for which an idle direction is held. At k_alert_hazard or above the actor
+// uses the character's alert ranges. With extended set, both bounds increase by half.
+// Without settings the duration is always three seconds.
 // @retail 0x297c10
 PRIVATE long actor_choose_idle_look_duration(long actor_index, bool alternate_range, bool extended)
 {
@@ -516,7 +519,7 @@ PRIVATE long actor_choose_idle_look_duration(long actor_index, bool alternate_ra
 		}
 		/* The product is rounded to a whole tick only at the end. Written this way to match the original's
 		   code. */
-		real fraction = (real)random_next(&g_random_seeds->deterministic_seed) * (1.f / 65535.f);
+		real fraction = (real)random_next(&g_random_seeds->deterministic_seed) * k_slot_random_scale;
 		real ticks = (lower + (upper - lower) * fraction) * g_game_time_globals->ticks_per_second;
 		long rounded;
 		__asm
@@ -552,6 +555,8 @@ PRIVATE bool actor_can_choose_idle_direction(long actor_index)
 	return result;
 }
 
+// Normalizes the vector in place and returns its original length. Below k_minimum_heading_length
+// it leaves the vector unchanged and returns zero.
 // This helper calls magnitude3d to match the original's code. The inline normalizer computes its own length.
 static inline real actor_looking_normalize3d(vector3f *vector)
 {
@@ -854,8 +859,9 @@ void actor_update_movement_aim(long actor_index)
 		actor->movement_aiming_valid = false;
 }
 
-// Allows yaw and pitch to exceed the character's limits by up to 0.01 radians. Skips the test when
-// can_look_freely is set, settings or a direction are missing, or either horizontal vector vanishes.
+// Tests whether a requested aim or gaze fits the character's yaw and pitch limits, allowing
+// 0.01 radians of slack. Returns true without testing if can_look_freely is set, the settings
+// or direction are missing, or either horizontal vector cannot be normalized.
 // @retail 0x297a50
 PRIVATE bool actor_is_within_look_limits(long actor_index, bool aiming, s_actor_direction_specification *specification)
 {
@@ -1142,7 +1148,8 @@ PRIVATE bool actor_update_idle_direction(long actor_index, bool looking, bool us
 
 // Chooses aim and gaze for the unit. For aim, cover, firing, an eligible override and the aiming mode take
 // precedence in that order. An out-of-cone aim normally falls back to reference_vector. While peeking,
-// the actor keeps a requested aim in modes 2 to 4 and can ask to leave the pose instead.
+// the actor keeps an aim outside the cone for requested aim, aim while moving and aim to fire.
+// It can ask to leave the pose instead.
 // @retail 0x298370
 void actor_update_looking(long actor_index)
 {
