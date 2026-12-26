@@ -18,11 +18,7 @@ enum
 {
 	k_search_vector_lanes = 4,
 	k_triangle_edge_mask_count = 8,
-	k_triangle_all_edges_mask = k_triangle_edge_mask_count - 1,
-	k_first_segment_end_flag = 1,
-	k_first_segment_start_flag = 2,
-	k_second_segment_end_flag = 4,
-	k_second_segment_start_flag = 8
+	k_triangle_all_edges_mask = k_triangle_edge_mask_count - 1
 };
 
 /* The low three bits hold the second shape's vertex count. */

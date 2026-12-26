@@ -44,7 +44,7 @@ struct s_havok_list_parent_body
 	long placement;
 };
 
-/* The agent builds a temporary body for each child, linking hits back to the parent. */
+/* Temporary s_havok_collidable_body view with the parent typed for list queries. */
 struct s_havok_list_child_body
 {
 	long shape;

@@ -9,8 +9,6 @@
 #include <xmmintrin.h>
 #include "layout_checks.h"
 
-enum { k_havok_level_tree_kind = 0x13 };
-
 struct s_surface_key_array;
 struct c_query_transform;
 struct s_query_bounds;
@@ -34,8 +32,9 @@ struct c_havok_level_tree_shape : c_havok_tree_shape
 	/* A null name removes the registered name. */
 	virtual void set_name(char const *name);
 	virtual void *get_type_descriptor() { return &g_havok_tree_shape_type; }
+	/* The pointer overload has its own virtual slot. The inherited dword slot stays in place. */
 	virtual void add_referenced_object(void *) {}
-	virtual long shape_kind() { return k_havok_level_tree_kind; }
+	virtual long shape_kind() { return k_havok_command_tree_kind; }
 
 	/* Largest projection of a corner of the local bounds onto direction. */
 	virtual float reach(__m128 const &direction) const;
@@ -58,7 +57,7 @@ struct c_havok_level_tree_shape : c_havok_tree_shape
 	virtual void query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys);
 };
 
-CHECK_LAYOUT(offsetof(c_havok_level_tree_shape, user_data) + 4 == 0xc);
+CHECK_LAYOUT(offsetof(c_havok_level_tree_shape, user_data) + k_havok_tree_user_bytes == 0xc);
 CHECK_OFFSET(c_havok_level_tree_shape, level_collection, 0x14);
 
 /* Returns the new tree shape. g_havok_bsp_shape_owner points to it until destruction

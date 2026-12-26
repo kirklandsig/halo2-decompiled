@@ -30,10 +30,10 @@ struct s_havok_shape_bounds
 void c_physics_capsule_shape::get_bounds(s_havok_shape_transform const &transform, float tolerance, s_havok_shape_bounds &out) const
 {
 	__m128 const grow = _mm_set1_ps(tolerance + radius);
-	__m128 points[2];
+	__m128 points[k_capsule_endpoint_count];
 	__m128 const *end = ends;
 	__m128 *point = points;
-	for (int i = 1; i >= 0; i--)
+	for (int i = k_capsule_endpoint_count - 1; i >= 0; i--)
 	{
 		__m128 const p = *end;
 		*point = _mm_add_ps(_mm_add_ps(

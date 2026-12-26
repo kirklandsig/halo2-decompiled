@@ -52,7 +52,8 @@ struct s_havok_owned_property_array : public c_havok_object_property_array
 	}
 };
 
-/* The sweep uses the box index, the pair sorter uses the ID and the dispatcher uses the type.
+/* The first three words match s_havok_broadphase_record. This view also includes the filter
+   that follows the handle and initializes the type directly.
    Contact callbacks read these fields on the root through s_contact_body_view in contact_shape.h. */
 struct s_havok_broadphase_filter_info
 {

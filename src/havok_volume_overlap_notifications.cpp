@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Query volumes notify listeners when bodies leave. A box volume also saves its two
 // corners along with the world object's collision settings and properties.
-#include "havok_world_object_descriptions.h"
+#include "havok_bounds_description.h"
 #include <xmmintrin.h>
 
 class c_havok_volume_overlap_list;
@@ -63,13 +63,6 @@ void c_havok_volume_overlap_list::havok_volume_notify_body_removal(long body, s_
 	}
 }
 
-struct s_havok_bounds_volume_description : s_havok_world_object_description
-{
-	char unknown18[0x20 - 0x18];
-	__m128 minimum;
-	__m128 maximum;
-};
-
 class c_havok_bounds_volume_snapshot : public c_havok_object_property_view
 {
 public:
@@ -77,15 +70,15 @@ public:
 	__m128 minimum;
 	__m128 maximum;
 
-	void havok_bounds_volume_get_description(s_havok_bounds_volume_description *description) const;
+	void havok_bounds_volume_get_description(c_contact_query_bounds_info *description) const;
 };
 
 // The description needs an empty property list because havok_world_object_get_description
 // appends the volume's properties to it.
 // @retail 0x30afc0
-void c_havok_bounds_volume_snapshot::havok_bounds_volume_get_description(s_havok_bounds_volume_description *description) const
+void c_havok_bounds_volume_snapshot::havok_bounds_volume_get_description(c_contact_query_bounds_info *description) const
 {
 	havok_world_object_get_description(description);
-	description->minimum = minimum;
-	description->maximum = maximum;
+	description->bounds.minimum = minimum;
+	description->bounds.maximum = maximum;
 }

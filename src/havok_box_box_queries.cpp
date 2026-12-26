@@ -2,6 +2,7 @@
 // Havok (third-party physics library): collision between two boxes. An agent keeps a manifold of up to eight
 // contacts for the pair; the queries can also run without one. Each query first grows the half extents of
 // both boxes by the boxes' radii.
+#include "havok_box_pair_query.h"
 #include "havok_transform_agent.h"
 #include "havok_timer_marks.h"
 #include "havok_box_manifold.h"
@@ -34,34 +35,6 @@ class c_havok_box_contact_collector
 public:
 	virtual void slot_0() {}
 	virtual void slot_1(s_havok_box_box_contact const *contact) {}
-};
-
-// The query of a box pair (src/havok_box_box_query_setup.cpp). The first seven fields are the two bodies, the
-// collision input, the contact manager, the contact output and the transforms of the two boxes.
-// from and to include each box's rounding radius. grown_from and grown_to also include the
-// contact tolerance stored in radius. The field named tolerance is the minimum cross-product
-// length used when testing an edge pair.
-class c_havok_box_box_query
-{
-public:
-	long field_0;
-	long field_4;
-	long field_8;
-	long field_c;
-	long field_10;
-	long field_14;
-	long field_18;
-	__m128 from;
-	__m128 to;
-	__m128 grown_from;
-	__m128 grown_to;
-	float radius;
-	float tolerance;
-	char unknown68[0x110 - 0x68];
-
-	c_havok_box_box_query(long first_body, long second_body, long collision_input, long contact_manager, long contact_output, long first_transform, __m128 const &first_extents, long second_transform, __m128 const &second_extents, float contact_tolerance);
-	void havok_box_update_contact_manifold(c_havok_box_contact_manifold *manifold);
-	c_havok_box_contact_found *havok_box_find_deepest_contact(c_havok_box_contact_found *found, s_havok_box_box_contact *contact);
 };
 
 // The fourth component holds the smallest half extent before the radius is added.

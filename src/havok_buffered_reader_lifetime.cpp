@@ -4,11 +4,6 @@
 #include "havok_buffered_reader.h"
 #include "havok_reference.h"
 
-enum e_havok_memory_tag
-{
-	_havok_memory_tag_stream = 0x15
-};
-
 enum
 {
 	k_deleting_destructor_free_flag = 1,
@@ -58,7 +53,7 @@ c_havok_buffered_reader::c_havok_buffered_reader(c_havok_stream_reader *source_,
 	: source(source_), position(0), end(0), capacity(size_), mark(-1), mark_limit(-1)
 {
 	source_->reference_count++;
-	buffer = (char *)g_havok_block_allocator->allocate_aligned(k_buffered_reader_alignment, size_, _havok_memory_tag_stream);
+	buffer = (char *)g_havok_block_allocator->allocate_aligned(k_buffered_reader_alignment, size_, k_havok_stream_memory_class);
 }
 
 #include "havok_stream_reader.h"

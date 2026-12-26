@@ -2,22 +2,11 @@
 // The swapped agent handles pairs with the multisphere second. It swaps the bodies for the
 // sphere tests and returns contacts in the caller's order.
 
+#include "havok_keyed_child_agent.h"
 #include "havok_multisphere_agents.h"
 #include "layout_checks.h"
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
-
-struct s_havok_collection_agent_entry;
-class c_havok_keyed_agent_owner
-{
-public:
-	virtual void slot0(int flags) = 0;
-	long field_4;
-	long field_8;
-	s_havok_collection_agent_entry *entries;
-	int count;
-	void havok_collection_agent_cleanup();
-};
 
 CHECK_LAYOUT(offsetof(c_havok_multisphere_agent, agents) == offsetof(c_havok_keyed_agent_owner, entries) &&
 	offsetof(c_havok_multisphere_agent, agents) + offsetof(s_havok_entry_storage, entry_count) ==

@@ -1,19 +1,7 @@
 // @flags /O2 /GL-
 // The contact manifold stores up to eight contacts for a pair of boxes. Removing a contact
 // leaves the others packed together so the next search can reuse the last slot.
-
-enum
-{
-	k_havok_box_manifold_capacity = 8
-};
-
-// Each entry identifies the two features that touch and stores the contact ID.
-struct s_havok_box_manifold_entry
-{
-	unsigned short first;
-	unsigned short second;
-	unsigned short contact_id;
-};
+#include "havok_box_manifold_entry.h"
 
 // The manifold caches the shared normal in the frames of both boxes. face_contact_count is the number of
 // contacts that are a corner on a face, and is_full tells that the manifold needs no more contacts.
@@ -25,6 +13,7 @@ public:
 	long face_contact_count;
 	int count;
 	bool is_full;
+	bool has_second_normal;
 
 	void remove(int index, long first_body, long second_body);
 	c_havok_box_contact_manifold();

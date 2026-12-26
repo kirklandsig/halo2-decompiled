@@ -4,6 +4,7 @@
 // The free functions compute them on each call. Each query marks its start and end when the timing
 // buffer has room.
 #include "havok_segment_closest_points.h"
+#include "havok_capsule_endpoints.h"
 #include "havok_agent_queries.h"
 #include "array_construction.h"
 #include "havok_timer_marks.h"
@@ -18,10 +19,8 @@
 
 enum
 {
-	k_capsule_endpoint_count = 2,
 	k_triangle_corner_count = 3,
 	k_triangle_edge_count = 3,
-	k_capsule_triangle_contact_count = 3,
 	k_invalid_contact_id = 0xffff
 };
 
@@ -67,14 +66,14 @@ struct s_havok_capsule_triangle_placement
 	s_havok_capsule_triangle_frame frame;
 };
 
-// a capsule or a triangle: its radius and its points (two ends or three corners)
+// Like s_havok_capsule_query_triangle, but the same view also reads a capsule's two endpoints.
 struct s_havok_capsule_triangle_shape
 {
 	void const *table;
 	long field_4;
 	long field_8;
 	float radius;
-	__m128 points[k_triangle_corner_count];
+	__m128 vertices[k_triangle_corner_count];
 };
 
 // one side of a query: a shape, the key of the part concerned, where it sits, and the side it is a part of
@@ -122,13 +121,6 @@ struct s_havok_triangle_plane_row
 struct s_havok_triangle_planes
 {
 	s_havok_triangle_plane_row rows[4];
-};
-
-// The agent stores the triangle measures after its three contact identifiers.
-struct s_havok_capsule_triangle_weights_view
-{
-	char unknown0[0x14];
-	s_havok_triangle_measures measures;
 };
 
 // the cross product of two vectors' first three terms
@@ -231,7 +223,7 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 	// Transform both shapes into world space and build the triangle's edge and face planes.
 	{
 		s_havok_capsule_triangle_frame const *frame = &((s_havok_capsule_triangle_body const *)capsule_body)->placement->frame;
-		__m128 const *end = capsule->points;
+		__m128 const *end = capsule->vertices;
 		__m128 *placed = ends;
 		for (int count = k_capsule_endpoint_count; count != 0; count--)
 		{
@@ -241,7 +233,7 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 		}
 	}
 	{
-		__m128 const *corner = triangle->points;
+		__m128 const *corner = triangle->vertices;
 		s_havok_capsule_triangle_frame const *frame = &((s_havok_capsule_triangle_body const *)triangle_body)->placement->frame;
 		__m128 *placed = corners;
 		for (int count = k_triangle_corner_count; count != 0; count--)
@@ -653,7 +645,7 @@ void c_havok_capsule_triangle_distance::havok_capsule_triangle_agent_closest(voi
 	contact.a = capsule_body;
 	contact.b = triangle_body;
 	if (havok_capsule_triangle_get_closest(capsule_body, triangle_body, input,
-		&((s_havok_capsule_triangle_weights_view const *)this)->measures, &contact))
+		&((s_havok_capsule_triangle_agent_layout const *)this)->measures, &contact))
 	{
 		((c_havok_capsule_triangle_collector *)collector)->add_contact(&contact);
 	}
@@ -666,7 +658,7 @@ void __cdecl havok_capsule_triangle_closest_points(void const *capsule_body, voi
 {
 	havok_timer_try_append("TtCapsuleTriangle");
 	s_havok_triangle_measures measures;
-	havok_triangle_get_normalization_factors(((s_havok_capsule_triangle_body const *)triangle_body)->shape->points, &measures);
+	havok_triangle_get_normalization_factors(((s_havok_capsule_triangle_body const *)triangle_body)->shape->vertices, &measures);
 	s_havok_capsule_triangle_contact contact;
 	contact.a = capsule_body;
 	contact.b = triangle_body;
@@ -694,7 +686,7 @@ void c_havok_capsule_triangle_overlap::havok_capsule_triangle_agent_penetrations
 	havok_timer_try_append("TtCapsuleTriangle");
 	s_havok_capsule_triangle_body const *capsule_side = (s_havok_capsule_triangle_body const *)capsule_body;
 	havok_capsule_triangle_report_overlap(capsule_side, triangle_body, input,
-		&((s_havok_capsule_triangle_weights_view const *)this)->measures, collector);
+		&((s_havok_capsule_triangle_agent_layout const *)this)->measures, collector);
 	havok_timer_try_append("Et");
 }
 
@@ -704,7 +696,7 @@ void __cdecl havok_capsule_triangle_penetrations(void const *capsule_body, void 
 {
 	havok_timer_try_append("TtCapsuleTriangle");
 	s_havok_triangle_measures measures;
-	havok_triangle_get_normalization_factors(((s_havok_capsule_triangle_body const *)triangle_body)->shape->points, &measures);
+	havok_triangle_get_normalization_factors(((s_havok_capsule_triangle_body const *)triangle_body)->shape->vertices, &measures);
 	s_havok_capsule_triangle_body const *capsule_side = (s_havok_capsule_triangle_body const *)capsule_body;
 	havok_capsule_triangle_report_overlap(capsule_side, triangle_body, input,
 		(s_havok_triangle_measures const *)&measures, collector);

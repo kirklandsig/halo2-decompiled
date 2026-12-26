@@ -15,7 +15,6 @@
 
 enum
 {
-	k_maximum_model_rigid_bodies = 64,
 	k_maximum_signed_long = 0x7fffffff
 };
 
@@ -26,16 +25,6 @@ struct s_physics_node_matrices;
 struct s_physics_node_body_lists;
 struct s_physics_model_owner;
 struct s_physics_body_groups;
-struct s_havok_sweep_body_view;
-
-// A body built from a physics model, and the model's bodies it stands for.
-struct s_havok_model_body_result
-{
-	s_havok_sweep_body_view *rigid_body;
-	char model_body_indices[k_maximum_model_rigid_bodies];
-	long model_body_count;
-	bool can_record_impacts;
-};
 
 // What object_model_bind_transforms gathers about the object: field_4c is the permutation of each region and
 // field_50 the matrices of the nodes.

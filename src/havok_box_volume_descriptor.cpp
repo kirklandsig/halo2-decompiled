@@ -7,16 +7,15 @@
 
 enum
 {
-	k_havok_type_callback_count = 6,
 	_havok_type_member_vector = 12,
 	k_havok_box_volume_member_count = 2
 };
 
-extern descriptor_callback const g_havok_box_volume_callback_table[k_havok_type_callback_count];
+extern descriptor_callback const g_havok_box_volume_callback_table[k_havok_descriptor_callback_count];
 
 static s_havok_type_member const bounds_members[k_havok_box_volume_member_count] = {
-	{ "min", 0, _havok_type_member_vector, 0, 0, offsetof(c_contact_query_bounds_info, lower) },
-	{ "max", 0, _havok_type_member_vector, 0, 0, offsetof(c_contact_query_bounds_info, upper) }
+	{ "min", 0, _havok_type_member_vector, 0, 0, offsetof(c_contact_query_bounds_info, bounds.minimum) },
+	{ "max", 0, _havok_type_member_vector, 0, 0, offsetof(c_contact_query_bounds_info, bounds.maximum) }
 };
 
 struct s_havok_box_volume_class

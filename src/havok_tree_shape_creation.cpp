@@ -47,7 +47,7 @@ c_havok_tree_shape *__cdecl havok_tree_type_create(s_havok_tree_shape_descriptio
 
 struct s_havok_shape_description
 {
-	long field_0;
+	long user_value;
 
 	s_havok_shape_description();
 };

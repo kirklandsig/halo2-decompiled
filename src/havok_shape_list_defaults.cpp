@@ -5,7 +5,7 @@
 
 struct s_havok_shape_description
 {
-	long field_0;
+	long user_value;
 
 	s_havok_shape_description();
 };

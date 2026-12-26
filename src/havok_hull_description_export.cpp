@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // A hull description stores the user value, radius and face planes alongside one vector per vertex.
 
+#include "havok_shape_export.h"
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 
@@ -14,21 +15,9 @@ enum
 	_havok_allocation_tag_array = 0x12
 };
 
-struct s_havok_rounded_shape_values
-{
-	long field_0;
-	long field_4;
-};
-
-class c_havok_rounded_shape_view
-{
-public:
-	void havok_shape_export_common_fields(s_havok_rounded_shape_values *out) const;
-};
-
 HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_hull_export_array, __m128);
 
-struct s_havok_convex_hull_description : s_havok_rounded_shape_values
+struct s_havok_convex_hull_description : s_havok_shape_export_values
 {
 	s_havok_hull_export_array vertices;
 	s_havok_hull_export_array planes;
@@ -105,7 +94,7 @@ public:
 // @retail 0x2fd8d0
 void c_havok_hull_description_source::havok_hull_export_description(s_havok_convex_hull_description *out) const
 {
-	((c_havok_rounded_shape_view const *)this)->havok_shape_export_common_fields(out);
+	((c_havok_shape_export_view const *)this)->havok_shape_export_common_fields(out);
 	long capacity = out->planes.capacity_and_flags & k_havok_array_capacity_mask;
 	if (capacity < planes_wanted)
 	{

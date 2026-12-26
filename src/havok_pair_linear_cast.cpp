@@ -116,7 +116,7 @@ public:
  void reset()
  {
   has_hit = false;
-  hit.position.m128_f32[3] = k_real_max;
+  hit.position.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane] = k_real_max;
   early_out = k_real_max;
  }
 };

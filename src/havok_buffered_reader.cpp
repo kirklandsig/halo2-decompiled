@@ -118,6 +118,7 @@ int c_havok_buffered_reader::read(void *destination, int count)
 		out += available;
 		left -= available;
 		position += available;
+		// As in the original, a valid mark at zero can leave a full buffer unchanged and this loop stuck.
 		if (havok_buffered_reader_refill())
 		{
 			return count - left;

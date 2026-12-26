@@ -29,7 +29,9 @@ public:
 };
 
 /* A sphere needs only the user value and radius. A box adds one vector and a capsule uses both.
-   The triangle description adds a third corner after these two vectors. */
+   The triangle description adds a third corner after these two vectors.
+   This view reads the radius as a float. s_havok_box_description and s_havok_capsule_values
+   copy its bits as a word. The box description ends before second. */
 struct s_havok_rounded_primitive_settings : s_havok_shape_description_header
 {
 	float radius;

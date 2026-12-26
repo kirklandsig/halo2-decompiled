@@ -55,7 +55,8 @@ struct c_transformed_point
 	__m128 value;
 	void transform(const void *matrix, const __m128 *point);
 };
-// This view of havok_motion_description.h uses game vectors and frees its own property list.
+// This view of havok_motion_description.h uses game vectors and float coefficients and frees its own
+// property list. The destructor measures each property with sizeof.
 struct s_havok_body_description
 {
 	long collision_filter;

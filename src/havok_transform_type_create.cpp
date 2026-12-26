@@ -13,7 +13,7 @@ c_havok_transform_shape *__cdecl havok_transform_type_create(s_havok_transform_s
 
 struct s_havok_shape_description
 {
-	long field_0;
+	long user_value;
 
 	s_havok_shape_description();
 };

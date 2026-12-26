@@ -3,6 +3,7 @@
 #ifndef COUNTED_REFERENCE_OBJECTS_H
 #define COUNTED_REFERENCE_OBJECTS_H
 
+#include "havok_capsule_endpoints.h"
 #include "havok_referenced_objects.h"
 #include <xmmintrin.h>
 
@@ -58,8 +59,7 @@ class __declspec(align(16)) c_havok_temporary_capsule : public c_valued_referenc
 public:
 	enum
 	{
-		_havok_shape_kind_capsule = 7,
-		k_capsule_endpoint_count = 2
+		_havok_shape_kind_capsule = 7
 	};
 
 	/* Copies two four-component endpoints and replaces the fourth component of each with radius. */

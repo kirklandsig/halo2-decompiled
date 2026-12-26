@@ -37,27 +37,28 @@ PRIVATE __forceinline void *contact_query_allocate(long size)
 	return block;
 }
 
-/* The box uses the lower and upper corners in world space and ignores shape.
-   For vehicle boxes, filter holds the collision layer in the low 16 bits and the object slot plus one
+/* Game view of havok_bounds_description.h with hkVector4 corners and game property storage.
+   The box ignores collision_shape.
+   For vehicle boxes, collision_filter holds the collision layer in the low 16 bits and the object slot plus one
    in the high 16 bits. */
 struct c_contact_query_bounds_info
 {
-	long filter;
-	void *shape;
+	long collision_filter;
+	void *collision_shape;
 	byte broadphase_type;
 	byte pad09[3];
-	s_havok_array properties;
+	s_havok_array pairs;
 	byte unknown18[8];
-	hkVector4 lower;
-	hkVector4 upper;
+	hkVector4 minimum;
+	hkVector4 maximum;
 
 	/* Both corners start at the origin. */
 	c_contact_query_bounds_info();
 	__forceinline ~c_contact_query_bounds_info()
 	{
-		if (!(properties.capacity_and_flags & k_havok_array_unowned_flag))
-			g_havok_memory_allocator->release_block((long)properties.data,
-				(properties.capacity_and_flags & k_havok_array_capacity_mask) * k_havok_property_size,
+		if (!(pairs.capacity_and_flags & k_havok_array_unowned_flag))
+			g_havok_memory_allocator->release_block((long)pairs.data,
+				(pairs.capacity_and_flags & k_havok_array_capacity_mask) * k_havok_property_size,
 				k_havok_array_tag);
 	}
 };

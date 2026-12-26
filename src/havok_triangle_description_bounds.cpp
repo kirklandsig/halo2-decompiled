@@ -3,22 +3,23 @@
 // while collision queries need an axis-aligned box around the transformed triangle.
 #include "triangle_shape.h"
 
-struct s_havok_rounded_shape_values
+// This view also reads the radius as a float to expand the triangle bounds.
+struct s_havok_shape_export_values
 {
-	long field_0;
-	long field_4;
+	long user_value;
+	long radius_or_child;
 };
 
-class c_havok_rounded_shape_view
+class c_havok_shape_export_view
 {
 public:
 	char field_0[0xc];
 	float radius;
 
-	void havok_shape_export_common_fields(s_havok_rounded_shape_values *out) const;
+	void havok_shape_export_common_fields(s_havok_shape_export_values *out) const;
 };
 
-struct s_havok_triangle_description : s_havok_rounded_shape_values
+struct s_havok_triangle_description : s_havok_shape_export_values
 {
 	char field_8[8];
 	__m128 corners[3];
@@ -46,7 +47,7 @@ struct s_havok_convex_shape_bounds
 	s_havok_triangle_bound_vector maximum;
 };
 
-class c_havok_triangle_description_source : public c_havok_rounded_shape_view
+class c_havok_triangle_description_source : public c_havok_shape_export_view
 {
 public:
 	__m128 corners[3];

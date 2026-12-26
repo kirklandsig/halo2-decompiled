@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): setting a capsule from its description, and finding the end of a
 // capsule's segment that lies furthest along a direction.
+#include "havok_capsule_description.h"
 #include "physics_part_tables.h"
 
 enum
@@ -20,36 +21,16 @@ struct c_havok_shape_user_value
 	void havok_shape_set_user_value(long const *value);
 };
 
-// The radius field preserves the bits of the floating-point radius when copied to each end point.
-struct s_havok_capsule_input
-{
-	long user_value;
-	long radius;
-	char field_8[8];
-	__m128 endpoint_a;
-	__m128 endpoint_b;
-};
-
-class c_havok_capsule_target_view
-{
-public:
-	char field_0[0x10];
-	__m128 endpoint_a;
-	__m128 endpoint_b;
-
-	void havok_capsule_set_description(s_havok_capsule_input const *description);
-};
-
 // Sets the user value and both end points, with the radius as the fourth term of each. The shape's own radius
 // is not set here.
 // @retail 0x2ddd00
-void c_havok_capsule_target_view::havok_capsule_set_description(s_havok_capsule_input const *description)
+void c_havok_capsule_description_view::havok_capsule_set_description(s_havok_capsule_values const *description)
 {
 	((c_havok_shape_user_value *)this)->havok_shape_set_user_value(&description->user_value);
 	endpoint_a = description->endpoint_a;
-	((long *)&endpoint_a)[3] = description->radius;
+	((long *)&endpoint_a)[3] = description->radius_or_child;
 	endpoint_b = description->endpoint_b;
-	((long *)&endpoint_b)[3] = description->radius;
+	((long *)&endpoint_b)[3] = description->radius_or_child;
 }
 
 // Gives the end of the segment furthest along the direction, the second end when both are equally far.

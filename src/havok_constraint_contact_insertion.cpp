@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): adding a new contact point to the contact constraint of two bodies,
 // with the friction and restitution of their materials, and telling the listeners about it.
+#include "havok_contact_response.h"
 #include "havok_constraint_manager.h"
 #include "havok_motion_accessors.h"
 #include <math.h>
@@ -13,9 +14,7 @@ enum
 	k_invalid_contact_id = 0xffff,
 	k_contact_property_friction_offset = 8,
 	k_contact_property_restitution_offset = 12,
-	k_contact_property_biased_separation_offset = 20,
-	_contact_event_accepted = 0,
-	_contact_event_rejected = 1
+	k_contact_property_biased_separation_offset = 20
 };
 
 struct s_havok_world_constraint_view

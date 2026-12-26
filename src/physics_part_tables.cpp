@@ -203,7 +203,7 @@ class c_havok_capsule_cast_view
 public:
 	char unknown00[sizeof(c_part)];
 	float radius;
-	__m128 vertices[k_physics_capsule_endpoint_count];
+	__m128 vertices[k_capsule_endpoint_count];
 
 	s_havok_sphere_cast_answer havok_capsule_cast_segment(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit);
 };

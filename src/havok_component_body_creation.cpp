@@ -14,21 +14,12 @@
 #include "simulation_entity_create.h"
 #include "bipeds.h"
 
+#define k_havok_component_sweep_width_fraction 0.85f
+
 struct s_physics_model_owner;
 struct s_physics_body_groups;
 struct s_havok_shape_wrapper;
 class c_havok_rigid_body;
-struct s_havok_sweep_body_view;
-
-// A body built from a physics model, and the model's bodies it stands for.
-struct s_havok_model_body_result
-{
- s_havok_sweep_body_view *rigid_body;
- char model_body_indices[64];
- long model_body_count;
- bool can_record_impacts;
-};
-
 // Combines bodies from a node and eligible linked nodes, marking visited nodes. NONE selects bodies
 // without a node. An empty group returns false. For crates the group's highest body level helps
 // select the collision layer.
@@ -37,7 +28,7 @@ bool havok_component_build_model_body(s_havok_component *component, s_physics_mo
  bool uses_sweep, long node_index, long *highest_level, dword *visited_nodes, s_physics_body_groups *body_groups, s_havok_model_body_result *result)
 {
  bool is_built = false;
- char body_indices[64];
+ char body_indices[k_maximum_model_rigid_bodies];
  long body_count = 0;
  bool is_anchored = false, records_impacts = true, has_phantom = false;
  real mass;
@@ -78,7 +69,7 @@ bool havok_component_build_model_body(s_havok_component *component, s_physics_mo
    &inertia, mass, motion_kind, &transform, collision_layer, (bool)((definition_flags >> 1) & 1),
    first_definition->linear_drag, first_definition->angular_drag);
   havok_reference_remove(shape);
-  if (uses_sweep) body = havok_component_enable_body_sweep(body, (s_havok_sweep_builder *)component, 0.85f);
+  if (uses_sweep) body = havok_component_enable_body_sweep(body, (s_havok_sweep_builder *)component, k_havok_component_sweep_width_fraction);
   result->rigid_body = body;
   memcpy(result->model_body_indices, body_indices, body_count);
   result->can_record_impacts = records_impacts;
@@ -149,9 +140,9 @@ PRIVATE __forceinline bool character_physics_is_point_tracked(long physics_mode)
 void __stdcall havok_component_add_character_body(s_havok_component *component, void *character_physics, byte *physics_state,
  long living_layer, long fallen_layer, bool is_crouched, bool is_fallen)
 {
- // Living characters ignore pushes from moving surfaces (0x40000).
- if (!is_fallen) component->flags |= 0x40000;
- else component->flags &= ~0x40000;
+ // Living characters ignore pushes from moving surfaces.
+ if (!is_fallen) component->flags |= k_havok_component_ignores_surface_velocity_flag;
+ else component->flags &= ~k_havok_component_ignores_surface_velocity_flag;
  dword physics_flags = *(dword *)character_physics;
  if ((bool)((physics_flags >> 6) & 1)) fallen_layer = living_layer = 10;
  if ((bool)((physics_flags >> 5) & 1))
@@ -239,7 +230,7 @@ void __stdcall havok_component_add_character_body(s_havok_component *component, 
  // Bodies that follow an animation point skip the sweep. The width fraction sets its speed threshold.
  if (!(bool)((component->flags >> 8) & 1))
   body = (hkRigidBody *)havok_component_enable_body_sweep(
-   (s_havok_sweep_body_view *)body, (s_havok_sweep_builder *)component, 0.85f);
+   (s_havok_sweep_body_view *)body, (s_havok_sweep_builder *)component, k_havok_component_sweep_width_fraction);
  havok_component_rigid_body_add(body, component, &no_model_body, 1, true);
  component->main_rigid_body_index = 0;
 }

@@ -114,9 +114,9 @@ void havok_component_build_vehicle_bodies(s_havok_component *component)
 				if (vehicle_get_contact_query_bounds(component, physics, bounds))
 				{
 					c_contact_query_bounds_info info;
-					info.lower.set(bounds[_bounds_min_x], bounds[_bounds_min_y], bounds[_bounds_min_z]);
-					info.upper.set(bounds[_bounds_max_x], bounds[_bounds_max_y], bounds[_bounds_max_z]);
-					info.filter = ((component->object_index + 1) << k_collision_filter_group_shift) | _collision_layer_vehicle;
+					info.minimum.set(bounds[_bounds_min_x], bounds[_bounds_min_y], bounds[_bounds_min_z]);
+					info.maximum.set(bounds[_bounds_max_x], bounds[_bounds_max_y], bounds[_bounds_max_z]);
+					info.collision_filter = ((component->object_index + 1) << k_collision_filter_group_shift) | _collision_layer_vehicle;
 					component->query_bounds_volume = (long)new c_contact_query_bounds_volume(&info);
 				}
 			}

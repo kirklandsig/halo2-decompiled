@@ -10,25 +10,26 @@
 #include "havok_pair_dispatch.h"
 #include "havok_matrix_compare.h"
 
-/* The world object keeps this handle immediately after its collision body. */
+/* Unsigned view of s_havok_broadphase_record and the first three words of
+   s_havok_broadphase_filter_info. Pair sorting compares object IDs as unsigned. */
 struct s_havok_broadphase_endpoint
 {
 	unsigned long sweep_box_index;
-	unsigned long key;  /* Object ID assigned by the world. */
-	unsigned long kind;  /* Listener table index from 0 to k_havok_broadphase_kind_count - 1. */
+	unsigned long object_id;  /* Object ID assigned by the world. */
+	unsigned long type;  /* Listener table index from 0 to k_havok_broadphase_kind_count - 1. */
 };
 
-/* Orders pairs by the key of the first end, then by the key of the second. */
+/* Orders pairs by the first object ID, then by the second. */
 struct s_havok_pair_key_order
 {
 	bool operator()(s_havok_stack_pair_entry const &left, s_havok_stack_pair_entry const &right) const
 	{
-		unsigned long first = ((s_havok_broadphase_endpoint *)left.first)->key;
-		unsigned long second = ((s_havok_broadphase_endpoint *)right.first)->key;
+		unsigned long first = ((s_havok_broadphase_endpoint *)left.first)->object_id;
+		unsigned long second = ((s_havok_broadphase_endpoint *)right.first)->object_id;
 		if (first < second) return true;
 		if (first != second) return false;
-		return ((s_havok_broadphase_endpoint *)left.second)->key <
-			((s_havok_broadphase_endpoint *)right.second)->key;
+		return ((s_havok_broadphase_endpoint *)left.second)->object_id <
+			((s_havok_broadphase_endpoint *)right.second)->object_id;
 	}
 };
 

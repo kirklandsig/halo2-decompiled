@@ -1511,19 +1511,21 @@ PRIVATE __forceinline void *contact_query_allocate(long size)
     return block;
 }
 
+// Game view of havok_bounds_description.h with hkVector4 corners and game property storage.
 struct c_contact_query_bounds_info
 {
-    long filter;
-    void *shape;
-    long unknown08;
-    s_havok_array properties;
+    long collision_filter;
+    void *collision_shape;
+    byte broadphase_type;
+    byte pad09[3];
+    s_havok_array pairs;
     byte unknown18[8];
-    hkVector4 lower, upper;
+    hkVector4 minimum, maximum;
     c_contact_query_bounds_info();
     __forceinline ~c_contact_query_bounds_info()
     {
-        if (!(properties.capacity_and_flags & 0x80000000))
-            g_havok_memory_allocator->release_block((long)properties.data, (properties.capacity_and_flags & 0x7fffffff) * 8, 0x12);
+        if (!(pairs.capacity_and_flags & 0x80000000))
+            g_havok_memory_allocator->release_block((long)pairs.data, (pairs.capacity_and_flags & 0x7fffffff) * 8, 0x12);
     }
 };
 
@@ -1610,8 +1612,8 @@ void havok_object_wake_neighbors(long object_index)
     point3f center;
     contact_query_center(object, &center);
     real radius = g_havok_contact_margin * 2.0f + object->radius;
-    info.lower.set(center.x - radius, center.y - radius, center.z - radius);
-    info.upper.set(center.x + radius, center.y + radius, center.z + radius);
+    info.minimum.set(center.x - radius, center.y - radius, center.z - radius);
+    info.maximum.set(center.x + radius, center.y + radius, center.z + radius);
     c_contact_query_bounds_volume *volume = new c_contact_query_bounds_volume(&info);
     ((c_contact_query_world *)g_physics_simulation_world)->add(volume);
     for (long i = 0; i < volume->count; ++i)

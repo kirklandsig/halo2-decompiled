@@ -1,15 +1,14 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): adds contacts to the manifold of a pair of boxes, which holds at most
 // eight. A contact pairs a corner with a face or one edge with another. Nearby corners are tried here too.
+#include "havok_box_manifold_entry.h"
+#include "havok_box_contact_candidate.h"
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 #include "havok_triangle_distance_queries.h"
 
 enum
 {
-	k_havok_box_manifold_capacity = 8,
-	k_havok_box_first_face_axis_last = 2,
-	k_havok_box_second_face_axis_last = 5,
 	k_havok_box_invalid_contact_id = 0xffff,
 	k_havok_box_corner_flip_count = 7
 };
@@ -34,20 +33,7 @@ inline __m128 havok_box_corner_to_world(s_havok_box_contact_transform const *tra
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
-// A contact that is being tried. For a corner on a face, the points are the corner seen from the first and
-// the second box. The sign in scale gives the direction from the first centre to the second along the
-// face axis. The axis number in kind is 0 to 2 on the first box or 3 to 5 on the second.
-struct s_havok_box_contact_candidate
-{
-	__m128 first_point;
-	__m128 second_point;
-	char unknown20[0x30 - 0x20];
-	float scale;
-	float distance;
-	unsigned short kind;
-};
-
-// For a face contact, index is the face axis and bit 11 of corner_or_edge records a negative scale.
+// For a face contact, index is the face axis and bit 11 of corner_or_edge records a negative face_sign.
 // Bits 4 to 6 mark the axes on which the corner is at the negative end. For an edge pair, index holds
 // the first edge with bit 14 set and corner_or_edge holds the second edge.
 struct s_havok_box_feature_key
@@ -135,7 +121,7 @@ public:
 };
 
 // The half extents already include each box's rounding radius. The query adds the contact tolerance
-// (radius here) to those extents to get the bounds for testing corners.
+// to those extents to get the bounds for testing corners.
 class c_havok_box_contact_generator
 {
 public:
@@ -151,7 +137,7 @@ public:
 	__m128 second_extents;
 	__m128 first_bounds;
 	__m128 second_bounds;
-	float radius;
+	float contact_tolerance;
 
 	void havok_box_add_manifold_contact(c_havok_box_feature_table *table, s_havok_box_contact_candidate const *feature, s_havok_box_feature_key *key);
 	void havok_box_test_second_corners(c_havok_box_feature_table *table, s_havok_box_feature_key key, unsigned short mask, float limit);
@@ -185,7 +171,6 @@ public:
 // @retail 0x305f60
 void c_havok_box_contact_generator::havok_box_add_manifold_contact(c_havok_box_feature_table *table, s_havok_box_contact_candidate const *feature, s_havok_box_feature_key *key)
 {
-	// Compare a new face contact with the output points at the indices of the saved face contacts.
 	if (key->index <= k_havok_box_second_face_axis_last)
 	{
 		__m128 point;
@@ -197,9 +182,7 @@ void c_havok_box_contact_generator::havok_box_add_manifold_contact(c_havok_box_f
 		{
 			point = havok_box_corner_to_world(first_transform, feature->first_point);
 		}
-		// The distance check uses positions from the start of the output list.
-		// The function havok_box_expand_contact_manifold counts back from the end instead.
-		// A squared distance within one float epsilon above the squared contact radius still counts as close.
+		// As in the original, starting at zero can test another pair's points. Expansion starts at size - count.
 		for (int i = 0; i < table->count; i++)
 		{
 			if (table->entries[i].first <= k_havok_box_second_face_axis_last)
@@ -209,7 +192,7 @@ void c_havok_box_contact_generator::havok_box_add_manifold_contact(c_havok_box_f
 				float distance_squared;
 				_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
 					_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
-				if (distance_squared <= radius * radius + k_havok_box_float_epsilon)
+				if (distance_squared <= contact_tolerance * contact_tolerance + k_havok_box_float_epsilon)
 				{
 					return;
 				}
@@ -311,8 +294,8 @@ void c_havok_box_contact_generator::havok_box_test_second_corners(c_havok_box_fe
 		{
 			continue;
 		}
-		feature.distance = feature.scale * feature.first_point.m128_f32[feature.kind] - first_extents.m128_f32[feature.kind];
-		if (feature.distance >= limit - k_havok_box_float_epsilon)
+		feature.separation = feature.face_sign * feature.first_point.m128_f32[feature.kind] - first_extents.m128_f32[feature.kind];
+		if (feature.separation >= limit - k_havok_box_float_epsilon)
 		{
 			havok_box_add_manifold_contact(table, &feature, &corner);
 		}
@@ -349,8 +332,8 @@ void c_havok_box_contact_generator::havok_box_test_first_corners(c_havok_box_fea
 			continue;
 		}
 		int const axis = feature.kind - k_havok_box_second_face_axis_base;
-		feature.distance = -(feature.scale * feature.second_point.m128_f32[axis]) - second_extents.m128_f32[axis];
-		if (feature.distance >= limit - k_havok_box_float_epsilon)
+		feature.separation = -(feature.face_sign * feature.second_point.m128_f32[axis]) - second_extents.m128_f32[axis];
+		if (feature.separation >= limit - k_havok_box_float_epsilon)
 		{
 			havok_box_add_manifold_contact(table, &feature, &corner);
 		}

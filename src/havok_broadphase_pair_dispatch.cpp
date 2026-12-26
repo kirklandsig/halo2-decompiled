@@ -15,7 +15,7 @@ inline bool havok_broadphase_can_add_pair(c_havok_broadphase_pair_filter *filter
 inline c_havok_broadphase_pair_listener *havok_broadphase_get_pair_listener(c_havok_overlap_dispatcher *dispatcher, s_havok_stack_pair_entry const *pair)
 {
 	return (c_havok_broadphase_pair_listener *)((c_havok_pair_dispatch_table *)dispatcher)->slots[
-		((s_havok_broadphase_endpoint *)pair->first)->kind][((s_havok_broadphase_endpoint *)pair->second)->kind];
+		((s_havok_broadphase_endpoint *)pair->first)->type][((s_havok_broadphase_endpoint *)pair->second)->type];
 }
 
 // Tells the listener of each pair that the pair has begun (slot_1) or ended (slot_2). Both lists must be in
@@ -33,8 +33,8 @@ void c_havok_overlap_dispatcher::havok_broadphase_dispatch_pair_changes(s_havok_
 	s_havok_pair_key_order less;
 	while (added_pair != added_end && removed_pair != removed_end)
 	{
-		if (((s_havok_broadphase_endpoint *)added_pair->first)->key == ((s_havok_broadphase_endpoint *)removed_pair->first)->key &&
-			((s_havok_broadphase_endpoint *)removed_pair->second)->key == ((s_havok_broadphase_endpoint *)added_pair->second)->key)
+		if (((s_havok_broadphase_endpoint *)added_pair->first)->object_id == ((s_havok_broadphase_endpoint *)removed_pair->first)->object_id &&
+			((s_havok_broadphase_endpoint *)removed_pair->second)->object_id == ((s_havok_broadphase_endpoint *)added_pair->second)->object_id)
 		{
 			++added_pair;
 			++removed_pair;
@@ -60,7 +60,7 @@ void c_havok_overlap_dispatcher::havok_broadphase_dispatch_pair_changes(s_havok_
 		havok_broadphase_get_pair_listener(this, removed_pair)->slot_2(removed_pair);
 }
 
-// Sorts the pairs from first to last, both included, by the key of the first endpoint and then of the second.
+// Sorts the pairs from first to last, both included, by the first object ID and then the second.
 // @retail 0x372a80
 void __cdecl havok_broadphase_sort_pair_range(s_havok_stack_pair_entry *pairs, long first, long last, s_havok_pair_key_order less)
 {
@@ -106,7 +106,7 @@ void __cdecl havok_broadphase_prepare_pair_list(s_havok_stack_pair_entry *pairs,
 	{
 		for (long i = 0; i < count; ++i)
 		{
-			if (((s_havok_broadphase_endpoint *)pairs[i].first)->key > ((s_havok_broadphase_endpoint *)pairs[i].second)->key)
+			if (((s_havok_broadphase_endpoint *)pairs[i].first)->object_id > ((s_havok_broadphase_endpoint *)pairs[i].second)->object_id)
 			{
 				long first_endpoint = pairs[i].first;
 				pairs[i].first = pairs[i].second;

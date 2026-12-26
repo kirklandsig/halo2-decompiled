@@ -3125,21 +3125,21 @@ bool s_havok_component::havok_component_find_clear_position(point3f *clear_posit
 		// Include the root point in the search box for rays to the offset points.
 		c_contact_query_bounds_info reach_info;
 		real half_extent = radius + k_havok_bounds_margin;
-		reach_info.lower.set(target->x - half_extent, target->y - half_extent, target->z - half_extent);
-		reach_info.upper.set(target->x + half_extent, target->y + half_extent, target->z + half_extent);
-		if (reach_info.lower(0) + k_havok_bounds_margin > root_point->x)
-			reach_info.lower(0) = root_point->x - k_havok_bounds_margin;
-		if (root_point->x > reach_info.upper(0) - k_havok_bounds_margin)
-			reach_info.upper(0) = root_point->x + k_havok_bounds_margin;
-		if (reach_info.lower(1) + k_havok_bounds_margin > root_point->y)
-			reach_info.lower(1) = root_point->y - k_havok_bounds_margin;
-		if (root_point->y > reach_info.upper(1) - k_havok_bounds_margin)
-			reach_info.upper(1) = root_point->y + k_havok_bounds_margin;
-		if (reach_info.lower(2) + k_havok_bounds_margin > root_point->z)
-			reach_info.lower(2) = root_point->z - k_havok_bounds_margin;
-		if (root_point->z > reach_info.upper(2) - k_havok_bounds_margin)
-			reach_info.upper(2) = root_point->z + k_havok_bounds_margin;
-		reach_info.filter = ((object_index + 1) << 16) | collision_layer;
+		reach_info.minimum.set(target->x - half_extent, target->y - half_extent, target->z - half_extent);
+		reach_info.maximum.set(target->x + half_extent, target->y + half_extent, target->z + half_extent);
+		if (reach_info.minimum(0) + k_havok_bounds_margin > root_point->x)
+			reach_info.minimum(0) = root_point->x - k_havok_bounds_margin;
+		if (root_point->x > reach_info.maximum(0) - k_havok_bounds_margin)
+			reach_info.maximum(0) = root_point->x + k_havok_bounds_margin;
+		if (reach_info.minimum(1) + k_havok_bounds_margin > root_point->y)
+			reach_info.minimum(1) = root_point->y - k_havok_bounds_margin;
+		if (root_point->y > reach_info.maximum(1) - k_havok_bounds_margin)
+			reach_info.maximum(1) = root_point->y + k_havok_bounds_margin;
+		if (reach_info.minimum(2) + k_havok_bounds_margin > root_point->z)
+			reach_info.minimum(2) = root_point->z - k_havok_bounds_margin;
+		if (root_point->z > reach_info.maximum(2) - k_havok_bounds_margin)
+			reach_info.maximum(2) = root_point->z + k_havok_bounds_margin;
+		reach_info.collision_filter = ((object_index + 1) << 16) | collision_layer;
 		reach_volume = new c_contact_query_bounds_volume(&reach_info);
 		((c_contact_query_world *)g_physics_simulation_world)->add(reach_volume);
 		if (root_object_index != NONE)

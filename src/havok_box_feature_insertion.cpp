@@ -1,11 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): adds the key of a contact to the manifold of a pair of boxes, which
 // holds at most eight.
-
-enum
-{
-	k_havok_box_manifold_capacity = 8
-};
+#include "havok_box_manifold_entry.h"
 
 struct s_havok_box_feature_result
 {

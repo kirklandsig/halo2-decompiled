@@ -19,6 +19,8 @@
 #include "structure_cluster_portals.h"
 #include "collision_object_containment.h"
 #include "object_model_transforms.h"
+#include "model_tag.h"
+#include "bit_vector.h"
 #include "scenery.h"
 #include "matrix4x3.h"
 #include "collision_bsp_queries.h"
@@ -34,18 +36,6 @@
 #define k_collision_bsp_key_region_shift 24
 #define k_collision_bsp_key_field_mask 0xff
 
-#define k_level_key_index_mask 0xffff
-#define k_level_key_part_shift 16
-#define k_level_key_part_bits 13
-#define k_level_key_part_mask 0x1fff
-#define k_level_key_kind_shift 29
-#define k_level_key_structure_surface_bits 0x20000000
-#define k_level_key_instance_bits 0x40000000
-
-#define k_scenery_key_region_mask 31
-#define k_scenery_key_permutation_shift 5
-#define k_scenery_key_permutation_mask 0xff
-
 #define k_collision_surface_breakable_flag 8
 #define k_collision_surface_excluded_flag 0x10
 #define k_breakable_surface_structure_dwords 8
@@ -59,15 +49,6 @@ enum e_havok_memory_tag
 enum e_havok_shape_kind
 {
 	_havok_shape_kind_empty = 0x1b
-};
-
-enum e_level_key_kind
-{
-	_level_key_kind_structure_surface = 1,
-	_level_key_kind_instance = 2,
-	_level_key_kind_physics_scenery = 3,
-	_level_key_kind_collision_scenery = 4,
-	_level_key_kind_instance_surface = 5
 };
 
 enum
@@ -278,22 +259,22 @@ bool s_collision_model_walk::advance()
 	return current_bsp != NULL;
 }
 
-/* The regions of a model (s_mix_entry) and their permutations (s_mix_item). id is the region of the collision
-   model that belongs to the region, and value the permutation there; 0xff stands for none. */
+/* Unsigned views of s_model_region_mapping and s_model_permutation_mapping.
+   The collision iterator compares each index with 0xff before treating it as signed. */
 struct s_mix_item
 {
 	byte unknown00[5];
-	byte value;
+	byte collision_index;
 	byte unknown06[2];
 };
 
 struct s_mix_entry
 {
 	byte unknown00[4];
-	byte id;
+	byte collision_index;
 	byte unknown05[3];
-	long count;
-	s_mix_item *items;
+	long permutation_count;
+	s_mix_item *permutations;
 };
 
 struct s_mix_source
@@ -352,13 +333,13 @@ void collision_model_bsp_iterator_initialize(dword collision_model, s_mix_output
 			s_mix_entry *region = &model_tag_data->entries[i];
 			long permutation_index = region_permutations[i];
 
-			if (region->id != k_model_mapping_none && permutation_index >= 0 && permutation_index < region->count)
+			if (region->collision_index != k_model_mapping_none && permutation_index >= 0 && permutation_index < region->permutation_count)
 			{
-				s_mix_item *permutation = &region->items[permutation_index];
+				s_mix_item *permutation = &region->permutations[permutation_index];
 
-				if (permutation->value != k_model_mapping_none)
+				if (permutation->collision_index != k_model_mapping_none)
 				{
-					iterator->region_permutations.values[(signed char)region->id] = permutation->value;
+					iterator->region_permutations.values[(signed char)region->collision_index] = permutation->collision_index;
 				}
 			}
 		}
@@ -453,8 +434,8 @@ bool havok_surface_key_is_active(void const *owner, dword key)
 				long bit = surface->bit;
 				if (bit != NONE &&
 					!(((dword *)(g_breakable_surface_state + 1))[
-						g_scenario_loaded_structure * k_breakable_surface_structure_dwords + (bit >> 5)] &
-						(1 << (bit & 31))))
+						g_scenario_loaded_structure * k_breakable_surface_structure_dwords + (bit >> k_bit_vector_dword_shift)] &
+						(1 << (bit & k_bit_vector_dword_mask))))
 				{
 					result = false;
 				}
@@ -529,45 +510,15 @@ void havok_bsp_filter_surface_keys(s_surface_key_array *array, void *owner)
 }
 
 /* A view of the result of object_model_bind_transforms. The model pointer is at model_references + 8.
-   Despite its name, node_indices points to the physics model's tag data. */
+   The full view in object_model_transforms.cpp also names the object and tag indices. */
 struct s_physics_node_matrices
 {
 	byte unknown00[8];
 	transform4x3f root_matrix;
 	byte model_references[0x48 - 0x3c];
-	short *node_indices;
+	short *physics_model_data;
 	byte unknown4c[4];
-	transform4x3f *field_50;
-};
-
-/* A permutation of a region of a model. second is the permutation of the collision model that belongs to it,
-   and third that of the physics model; NONE stands for none. */
-struct s_model_choice
-{
-	long field_0;
-	signed char first;
-	signed char second;
-	signed char third;
-	byte field_7;
-};
-
-/* A region of a model. first is the region of the collision model that belongs to it, and second that of the
-   physics model; NONE stands for none. */
-struct s_model_region
-{
-	long field_0;
-	signed char first;
-	signed char second;
-	short field_6;
-	long count;
-	s_model_choice *choices;
-};
-
-struct s_model_regions
-{
-	byte field_0[0x70];
-	long count;
-	s_model_region *regions;
+	transform4x3f *bone_transforms;
 };
 
 PRIVATE inline bool surface_object_has_physics(long object_index)
@@ -599,22 +550,22 @@ long havok_scenery_next_collision_permutation(long object_index, long position)
 	{
 		s_physics_node_matrices transforms;
 		object_model_bind_transforms(&transforms, object_index);
-		s_model_regions *model = *(s_model_regions **)&transforms.model_references[8];
-		byte *physics_model = (byte *)transforms.node_indices;
-		for (; result == NONE && region_index < model->count; ++region_index)
+		s_model_tag_view *model = *(s_model_tag_view **)&transforms.model_references[8];
+		byte *physics_model = (byte *)transforms.physics_model_data;
+		for (; result == NONE && region_index < model->region_count; ++region_index)
 		{
-			s_model_region *region = &model->regions[region_index];
-			if (region->second != NONE)
+			s_model_region_mapping *region = &model->region_mappings[region_index];
+			if (region->physics_index != NONE)
 			{
-				for (++choice_index; result == NONE && choice_index < region->count; ++choice_index)
+				for (++choice_index; result == NONE && choice_index < region->permutation_count; ++choice_index)
 				{
-					s_model_choice *choice = &region->choices[choice_index];
-					if (choice->third != NONE)
+					s_model_permutation_mapping *choice = &region->permutations[choice_index];
+					if (choice->physics_index != NONE)
 					{
 						// Look up the physics_model region's permutation and check its first rigid body's level.
 						byte *physics_regions = *(byte **)(physics_model + 0xc4);
-						byte *physics_permutations = *(byte **)(physics_regions + region->second * 12 + 8);
-						byte *physics_permutation = physics_permutations + choice->third * 12;
+						byte *physics_permutations = *(byte **)(physics_regions + region->physics_index * 12 + 8);
+						byte *physics_permutation = physics_permutations + choice->physics_index * 12;
 						if (*(long *)(physics_permutation + 4) > 0)
 						{
 							long body_index = **(short **)(physics_permutation + 8);
@@ -634,15 +585,15 @@ long havok_scenery_next_collision_permutation(long object_index, long position)
 	{
 		s_object_view *object = ((s_object_header_view *)g_object_headers->data)[object_index & k_datum_index_mask].object;
 		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->tag_index & k_datum_index_mask].bytes;
-		s_model_regions *model = (s_model_regions *)g_tag_instances[definition->model_tag_index & k_datum_index_mask].bytes;
-		for (; result == NONE && region_index < model->count; ++region_index)
+		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_datum_index_mask].bytes;
+		for (; result == NONE && region_index < model->region_count; ++region_index)
 		{
-			s_model_region *region = &model->regions[region_index];
-			if (region->first != NONE)
+			s_model_region_mapping *region = &model->region_mappings[region_index];
+			if (region->collision_index != NONE)
 			{
-				for (++choice_index; result == NONE && choice_index < region->count; ++choice_index)
+				for (++choice_index; result == NONE && choice_index < region->permutation_count; ++choice_index)
 				{
-					if (region->choices[choice_index].second != NONE)
+					if (region->permutations[choice_index].collision_index != NONE)
 					{
 						result = region_index | (choice_index << k_scenery_key_permutation_shift);
 						break;
@@ -665,8 +616,8 @@ long havok_scenery_count_collision_permutations(long object_index)
 	{
 		s_object_view *object = ((s_object_header_view *)g_object_headers->data)[object_index & k_datum_index_mask].object;
 		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->tag_index & k_datum_index_mask].bytes;
-		s_model_regions *model = (s_model_regions *)g_tag_instances[definition->model_tag_index & k_datum_index_mask].bytes;
-		if (model->count > 0)
+		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_datum_index_mask].bytes;
+		if (model->region_count > 0)
 		{
 			long position = havok_scenery_next_collision_permutation(object_index, NONE);
 			while (position != NONE)

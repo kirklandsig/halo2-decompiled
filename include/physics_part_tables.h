@@ -4,6 +4,7 @@
 #ifndef PHYSICS_PART_TABLES_H
 #define PHYSICS_PART_TABLES_H
 
+#include "havok_capsule_endpoints.h"
 #include "base_definitions.h"
 #include <xmmintrin.h>
 #include "layout_checks.h"
@@ -14,7 +15,6 @@
 enum
 {
 	k_part_transform_vector_count = 4,
-	k_physics_capsule_endpoint_count = 2,
 	_part_shape_sphere = 4,
 	_part_shape_capsule = 7
 };
@@ -166,7 +166,7 @@ public:
 	}
 	union
 	{
-		__m128 ends[k_physics_capsule_endpoint_count];
+		__m128 ends[k_capsule_endpoint_count];
 		struct
 		{
 			__m128 endpoint_a;
@@ -190,7 +190,7 @@ public:
 	virtual void gather(unsigned short const *offsets, int count, __m128 *out) const;
 	/* The initial vertex for a capsule is endpoint_b. */
 	virtual void get_first_vertex(__m128 *out) const;
-	virtual long vertex_limit() const { return k_physics_capsule_endpoint_count; }
+	virtual long vertex_limit() const { return k_capsule_endpoint_count; }
 };
 
 /* The first and third blocks in biped and creature physics tables pair each sphere with its transform. */

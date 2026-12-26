@@ -7,11 +7,10 @@
 #include "contact_volume_slots.h"
 #include "havok_world_object.h"
 #include "observed_query_volume.h"
-#include "havok_world_object_descriptions.h"
+#include "havok_bounds_description.h"
 #include "havok_stack_arrays.h"
 #include "layout_checks.h"
 
-#define k_query_bounds_fourth_lane 1e30f
 #define k_volume_array_external_storage_flag 0x80000000
 
 enum
@@ -19,22 +18,6 @@ enum
 	k_volume_array_capacity_mask = 0x7fffffff,
 	k_volume_array_allocation_tag = 0x12,
 	k_query_volume_allocation_tag = 0x2c
-};
-
-/* The broad phase tests this axis-aligned box in world space. */
-struct s_havok_query_volume_bounds
-{
-	__m128 minimum;
-	__m128 maximum;
-
-	/* Both corners start at the origin with 1e30 in the fourth lane. */
-	void havok_query_bounds_reset()
-	{
-		minimum = _mm_setzero_ps();
-		maximum = _mm_setzero_ps();
-		minimum.m128_f32[3] = k_query_bounds_fourth_lane;
-		maximum.m128_f32[3] = k_query_bounds_fourth_lane;
-	}
 };
 
 /* A volume keeps listeners or overlapping bodies here. The high capacity bit marks borrowed storage. */
@@ -265,14 +248,6 @@ public:
 CHECK_OFFSET(c_havok_placed_query_shape, overlap_listeners, 0x3c);
 CHECK_OFFSET(c_havok_placed_query_shape, destruction_listeners, 0x48);
 CHECK_SIZE(c_havok_placed_query_shape, 0xc0);
-
-/* The description for a box query starts with both corners at the origin. */
-struct c_contact_query_bounds_info : s_havok_query_volume_description
-{
-	c_contact_query_bounds_info();
-
-	s_havok_query_volume_bounds bounds;
-};
 
 /* The description for a shape query starts with the identity transform. */
 struct c_contact_query_transform_info : s_havok_placed_shape_description

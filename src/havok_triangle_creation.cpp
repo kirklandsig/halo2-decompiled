@@ -12,7 +12,7 @@
 
 struct s_havok_shape_description
 {
-	long field_0;
+	long user_value;
 
 	s_havok_shape_description();
 };
@@ -24,7 +24,7 @@ struct s_havok_convex_description : s_havok_shape_description
 
 struct s_havok_radius_description : s_havok_convex_description
 {
-	float field_4;
+	float radius;
 
 	s_havok_radius_description();
 };

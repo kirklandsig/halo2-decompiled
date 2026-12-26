@@ -18,20 +18,22 @@ public:
     virtual void *allocate_block(long, long) = 0;
 };
 
+// Game view of havok_bounds_description.h with hkVector4 corners and game property storage.
 struct c_contact_query_bounds_info
 {
-    long filter;
-    void *shape;
-    long unknown08;
-    s_havok_array properties;
+    long collision_filter;
+    void *collision_shape;
+    byte broadphase_type;
+    byte pad09[3];
+    s_havok_array pairs;
     byte unknown18[8];
-    hkVector4 lower, upper;
+    hkVector4 minimum, maximum;
     c_contact_query_bounds_info();
     __forceinline ~c_contact_query_bounds_info()
     {
-        if (!(properties.capacity_and_flags & 0x80000000))
-            g_havok_memory_allocator->release_block((long)properties.data,
-                (properties.capacity_and_flags & 0x7fffffff) * 8, 0x12);
+        if (!(pairs.capacity_and_flags & 0x80000000))
+            g_havok_memory_allocator->release_block((long)pairs.data,
+                (pairs.capacity_and_flags & 0x7fffffff) * 8, 0x12);
     }
 };
 
@@ -88,22 +90,22 @@ c_havok_overlap_listener::c_havok_overlap_listener(c_havok_boundary_world_view *
     c_contact_query_bounds_info bounds;
     // The world's minimum and maximum corners start at byte offsets 0x210 and 0x220.
     real *world_fields = (real *)world;
-    bounds.lower.set(world_fields[0x220 / 4], -100000000.0f, -100000000.0f);
-    bounds.upper.set(100000000.0f, 100000000.0f, 100000000.0f);
+    bounds.minimum.set(world_fields[0x220 / 4], -100000000.0f, -100000000.0f);
+    bounds.maximum.set(100000000.0f, 100000000.0f, 100000000.0f);
     havok_add_boundary_volume(owner_world, this, &bounds);
-    bounds.lower.set(-100000000.0f, -100000000.0f, -100000000.0f);
-    bounds.upper.set(world_fields[0x210 / 4], 100000000.0f, 100000000.0f);
+    bounds.minimum.set(-100000000.0f, -100000000.0f, -100000000.0f);
+    bounds.maximum.set(world_fields[0x210 / 4], 100000000.0f, 100000000.0f);
     havok_add_boundary_volume(owner_world, this, &bounds);
-    bounds.lower.set(-100000000.0f, -100000000.0f, -100000000.0f);
-    bounds.upper.set(100000000.0f, world_fields[0x214 / 4], 100000000.0f);
+    bounds.minimum.set(-100000000.0f, -100000000.0f, -100000000.0f);
+    bounds.maximum.set(100000000.0f, world_fields[0x214 / 4], 100000000.0f);
     havok_add_boundary_volume(owner_world, this, &bounds);
-    bounds.lower.set(-100000000.0f, world_fields[0x224 / 4], -100000000.0f);
-    bounds.upper.set(100000000.0f, 100000000.0f, 100000000.0f);
+    bounds.minimum.set(-100000000.0f, world_fields[0x224 / 4], -100000000.0f);
+    bounds.maximum.set(100000000.0f, 100000000.0f, 100000000.0f);
     havok_add_boundary_volume(owner_world, this, &bounds);
-    bounds.lower.set(-100000000.0f, -100000000.0f, -100000000.0f);
-    bounds.upper.set(100000000.0f, 100000000.0f, world_fields[0x218 / 4]);
+    bounds.minimum.set(-100000000.0f, -100000000.0f, -100000000.0f);
+    bounds.maximum.set(100000000.0f, 100000000.0f, world_fields[0x218 / 4]);
     havok_add_boundary_volume(owner_world, this, &bounds);
-    bounds.lower.set(-100000000.0f, -100000000.0f, world_fields[0x228 / 4]);
-    bounds.upper.set(100000000.0f, 100000000.0f, 100000000.0f);
+    bounds.minimum.set(-100000000.0f, -100000000.0f, world_fields[0x228 / 4]);
+    bounds.maximum.set(100000000.0f, 100000000.0f, 100000000.0f);
     havok_add_boundary_volume(owner_world, this, &bounds);
 }

@@ -2,15 +2,10 @@
 // Havok (third-party physics library): works out the contacts of a pair of boxes from the short keys that
 // name them. A key gives a corner of one box and a face of the other, or two edges. The manifold keeps the
 // keys and not the points, so its contacts are built again each time it is brought up to date.
+#include "havok_box_manifold_entry.h"
+#include "havok_box_contact_candidate.h"
 #include "havok_box_corners.h"
 #include <xmmintrin.h>
-
-enum
-{
-	k_havok_box_manifold_capacity = 8,
-	k_havok_box_first_face_axis_last = 2,
-	k_havok_box_second_face_axis_last = 5
-};
 
 #define k_havok_box_second_face_axis_base 3
 #define k_havok_box_xyz_mask 7
@@ -88,12 +83,12 @@ void c_havok_edge_axis_projection::havok_box_project_center_offset(__m128 *out, 
 	*out = _mm_and_ps(_mm_sub_ps(scaled_axis_0, scaled_axis_1), *(__m128 const *)absolute_value_mask);
 }
 
-// The key pairs a corner of the second box with a face of the first. The face axis is id (0 to 2).
+// The key pairs a corner of the second box with a face of the first. The face index runs from 0 to 2.
 // Bits 4 to 6 of corner select a row of the sign table. Bit 3 of flags records a negative centre
 // offset along the face axis from the first box to the second.
 struct s_havok_second_corner_key
 {
-	unsigned short id;
+	unsigned short index;
 	union
 	{
 		unsigned short word;
@@ -105,16 +100,15 @@ struct s_havok_second_corner_key
 	};
 };
 
-// A corner of the second box: world is the corner in the first box's frame, local in the second box's own.
-// tagged_one is the face's side, 1 or -1.
+// The second box's corner in both frames. face_sign is the side of the first box's face, 1 or -1.
 struct s_havok_second_box_corner
 {
-	__m128 world;
-	s_havok_box_vector local;
+	__m128 first_point;
+	s_havok_box_vector second_point;
 	char unknown20[0x10];
-	float tagged_one;
-	long field_34;
-	unsigned short id;
+	float face_sign;
+	long separation;
+	unsigned short kind;
 };
 
 class c_havok_second_corner_decoder
@@ -144,13 +138,13 @@ public:
 // @retail 0x305bf0
 void c_havok_second_corner_decoder::havok_box_decode_second_corner(s_havok_second_box_corner *out, s_havok_second_corner_key const *key) const
 {
-	out->id = key->id;
+	out->kind = key->index;
 	float face_sign = 1.0f;
 	*(long *)&face_sign |= (key->word >> k_havok_box_key_flags_shift) << k_havok_box_face_sign_to_float_shift;
-	out->tagged_one = face_sign;
-	out->local.set_product(half_extents, *(__m128 const *)((char const *)g_havok_box_contact_sign_table
+	out->face_sign = face_sign;
+	out->second_point.set_product(half_extents, *(__m128 const *)((char const *)g_havok_box_contact_sign_table
 		+ (key->corner & k_havok_box_corner_row_offset_mask)));
-	place(&out->world, &out->local.value);
+	place(&out->first_point, &out->second_point.value);
 }
 
 
@@ -218,11 +212,10 @@ void c_havok_first_face_contact::havok_box_first_face_contact(s_havok_first_face
 }
 
 
-// The key of a corner of the first box on a face of the second. id is 3 plus the face's axis; the rest is as
-// in s_havok_second_corner_key.
+// The key pairs a corner of the first box with a face of the second. The index is 3 plus the face axis.
 struct s_havok_first_corner_key
 {
-	unsigned short id;
+	unsigned short index;
 	union
 	{
 		unsigned short word;
@@ -234,16 +227,15 @@ struct s_havok_first_corner_key
 	};
 };
 
-// A corner of the first box: own is the corner in the first box's frame, other in the second box's.
-// The sign in tagged_one gives the direction from the first centre to the second along the face axis.
+// The first box's corner in both frames. face_sign gives the direction along the second box's face axis.
 struct s_havok_first_box_corner
 {
-	__m128 own;
-	__m128 other;
+	__m128 first_point;
+	__m128 second_point;
 	char unknown20[0x10];
-	float tagged_one;
-	long field_34;
-	unsigned short id;
+	float face_sign;
+	long separation;
+	unsigned short kind;
 };
 
 class c_havok_first_corner_decoder
@@ -263,19 +255,19 @@ public:
 // @retail 0x305d40
 void c_havok_first_corner_decoder::havok_box_decode_first_corner(s_havok_first_box_corner *out, s_havok_first_corner_key const *key) const
 {
-	out->id = key->id;
+	out->kind = key->index;
 	float face_sign = 1.0f;
 	*(long *)&face_sign |= (key->word >> k_havok_box_key_flags_shift) << k_havok_box_face_sign_to_float_shift;
-	out->tagged_one = face_sign;
-	out->own = _mm_mul_ps(half_extents, *(__m128 const *)((char const *)g_havok_box_contact_sign_table
+	out->face_sign = face_sign;
+	out->first_point = _mm_mul_ps(half_extents, *(__m128 const *)((char const *)g_havok_box_contact_sign_table
 		+ (key->corner & k_havok_box_corner_row_offset_mask)));
-	__m128 const offset_from_second = _mm_sub_ps(out->own, position);
+	__m128 const offset_from_second = _mm_sub_ps(out->first_point, position);
 	__m128 row0 = axes[0];
 	__m128 row1 = axes[1];
 	__m128 row2 = axes[2];
 	__m128 row3 = row2;
 	_MM_TRANSPOSE4_PS(row0, row1, row2, row3);
-	out->other = _mm_add_ps(_mm_add_ps(
+	out->second_point = _mm_add_ps(_mm_add_ps(
 		_mm_mul_ps(row0, _mm_shuffle_ps(offset_from_second, offset_from_second, 0x00)),
 		_mm_mul_ps(row1, _mm_shuffle_ps(offset_from_second, offset_from_second, 0x55))),
 		_mm_mul_ps(row2, _mm_shuffle_ps(offset_from_second, offset_from_second, 0xaa)));
@@ -348,13 +340,6 @@ void c_havok_second_face_contact::havok_box_second_face_contact(s_havok_second_f
 
 static __declspec(align(16)) const unsigned long havok_vector_absolute_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
 
-struct s_havok_box_manifold_entry
-{
-	unsigned short first;
-	unsigned short second;
-	unsigned short contact_id;
-};
-
 // A manifold of up to eight contacts. face_contact_count is the number of them that are a corner on a face.
 class c_havok_box_contact_manifold
 {
@@ -364,23 +349,9 @@ public:
 	long face_contact_count;
 	int count;
 	bool is_full;
+	bool has_second_normal;
 
 	void remove(int index, long first_body, long second_body);
-};
-
-// A contact worked out from its key. For a corner on a face, the points are the corner in the first and the
-// second box's frame. The sign in face_sign gives the direction from the first centre to the second along
-// the face axis. The axis number in kind is 0 to 2 on the first box or 3 to 5 on the second.
-// For two edges, kind and second_edge_key name the edges.
-struct s_havok_reconstructed_box_feature
-{
-	__m128 first_point;
-	__m128 second_point;
-	__m128 normal;
-	float face_sign;
-	float separation;
-	unsigned short kind;
-	unsigned short second_edge_key;
 };
 
 struct s_havok_box_feature_result
@@ -401,7 +372,6 @@ struct s_havok_second_face_feature;
 struct s_havok_world_edge_contact;
 struct s_havok_edge_contact_key;
 struct s_havok_local_edge_contact;
-struct s_havok_box_contact_candidate;
 
 class c_havok_edge_contact_builder
 {
@@ -468,7 +438,7 @@ void c_havok_box_contact_validator::havok_box_refresh_saved_contacts(c_havok_box
 		// First-box face against second-box corner.
 		if (type <= k_havok_box_first_face_axis_last)
 		{
-			s_havok_reconstructed_box_feature feature;
+			s_havok_box_contact_candidate feature;
 			((c_havok_second_corner_decoder const *)this)->havok_box_decode_second_corner(
 				(s_havok_second_box_corner *)&feature, (s_havok_second_corner_key const *)entry);
 			if ((_mm_movemask_ps(_mm_cmplt_ps(
@@ -489,7 +459,7 @@ void c_havok_box_contact_validator::havok_box_refresh_saved_contacts(c_havok_box
 		// Second-box face against first-box corner.
 		else if (type <= k_havok_box_second_face_axis_last)
 		{
-			s_havok_reconstructed_box_feature feature;
+			s_havok_box_contact_candidate feature;
 			((c_havok_first_corner_decoder const *)this)->havok_box_decode_first_corner(
 				(s_havok_first_box_corner *)&feature, (s_havok_first_corner_key const *)entry);
 			if ((_mm_movemask_ps(_mm_cmplt_ps(
@@ -510,10 +480,10 @@ void c_havok_box_contact_validator::havok_box_refresh_saved_contacts(c_havok_box
 		// Edge of first box against edge of second box.
 		else
 		{
-			s_havok_reconstructed_box_feature feature;
+			s_havok_box_contact_candidate feature;
 			feature.kind = kind;
 			feature.second_edge_key = entry->second;
-			if (((c_havok_box_contact_generator *)this)->havok_box_find_edge_contact((s_havok_box_contact_candidate *)&feature).value)
+			if (((c_havok_box_contact_generator *)this)->havok_box_find_edge_contact(&feature).value)
 			{
 				s_havok_refreshed_box_contact *contact = &results->contacts->next_slot();
 				((c_havok_edge_contact_builder const *)this)->havok_box_transform_edge_contact(

@@ -25,16 +25,17 @@ struct s_havok_broadphase_type
 	s_havok_broadphase_type(long broadphase_type) : value(broadphase_type) {}
 };
 
-/* The broad phase indexes the box by this handle. The world assigns the object ID on insertion. */
+/* The world assigns the object ID on insertion. s_havok_broadphase_endpoint reads the
+   same handle as unsigned words for sorting. Here the type wrapper sets the construction order. */
 struct s_havok_broadphase_record
 {
-	long box_index;
+	long sweep_box_index;
 	long object_id;
 	s_havok_broadphase_type type; // 1 for an entity, 2 for a query volume.
 
 	s_havok_broadphase_record(long broadphase_type) : type(broadphase_type)
 	{
-		box_index = 0;
+		sweep_box_index = 0;
 		object_id = 0;
 	}
 };

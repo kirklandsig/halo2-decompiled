@@ -7,7 +7,7 @@
 // the start of every shape's description: the user value, which the constructor sets to 0
 struct s_havok_shape_description
 {
-	long field_0;
+	long user_value;
 
 	s_havok_shape_description();
 };

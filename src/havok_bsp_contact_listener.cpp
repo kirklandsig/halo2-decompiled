@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 // The level's fixed body listens for contacts with moving surfaces of the structure BSP.
+#include "havok_contact_response.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
@@ -92,8 +93,8 @@ void c_havok_bsp_contact_listener::havok_bsp_on_contact(s_havok_bsp_contact_even
 	hkEntity *first_entity = first->havok_bsp_get_root_entity();
 	hkEntity *second_entity = event->second_body->havok_bsp_get_root_entity();
 	if (first_entity && second_entity &&
-		((c_havok_entity_configuration *)first_entity)->material_kind == 1 &&
-		((c_havok_entity_configuration *)second_entity)->material_kind == 1 &&
+		((c_havok_entity_configuration *)first_entity)->material_kind == _contact_response_constraint &&
+		((c_havok_entity_configuration *)second_entity)->material_kind == _contact_response_constraint &&
 		(first->collision_shape->havok_bsp_get_shape_type() == _havok_shape_kind_surface ||
 			event->second_body->collision_shape->havok_bsp_get_shape_type() == _havok_shape_kind_surface))
 	{

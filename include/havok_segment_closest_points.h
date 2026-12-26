@@ -5,6 +5,11 @@
 
 #include <xmmintrin.h>
 
+#define k_first_segment_end_flag 1
+#define k_first_segment_start_flag 2
+#define k_second_segment_end_flag 4
+#define k_second_segment_start_flag 8
+
 // The offset points from the second closest point to the first. Its squared length uses only x, y and z.
 struct s_havok_segment_closest_points
 {
