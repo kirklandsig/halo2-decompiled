@@ -1,33 +1,36 @@
-/* port: the port's own speech codec (voice_codec.h): 20 ms of speech at
-   8,000 samples a second in 72 bits. Plain arithmetic, no host calls but
-   the C library's mathematics.
+/* port: the port's own speech codec and the voice mask (voice_codec.h): 20 ms
+   of speech at 8,000 samples a second in 72 bits. Plain arithmetic, no host
+   calls but the C library's mathematics.
 
-   It is a linear-prediction coder with analysis by synthesis, the textbook
-   kind. Each frame carries a short-term predictor (the shape of the
-   mouth) and, for each half of the frame, an excitation made of two
-   parts: the excitation one pitch period ago, and one of a fixed set of
-   noise-like shapes. The encoder picks both by making the far end's sound
-   for each choice and keeping the one nearest the speech, with the error
-   weighted so that it hides under the loud parts of the spectrum.
+   The codec is a linear-prediction coder with analysis by synthesis, the
+   textbook kind. Each frame carries a short-term predictor (the shape of the
+   mouth) and, for each half of the frame, an excitation (the sound of the
+   throat) made of two parts: the excitation one pitch period ago, and one of a
+   fixed set of noise-like shapes. The encoder picks both by making the far
+   end's sound for each choice and keeping the one nearest the speech, with the
+   error weighted so that it hides under the loud parts of the spectrum.
 
-   The 72 bits of a frame:
+   The 72 bits of a frame, in their order:
      30  the predictor: ten reflection coefficients, each as an angle (its
          arc sine) counted from part of the last frame's
-      7  the first half's pitch period, 20 to 147 samples
-      4  the second half's, 8 less to 7 more than the first's
-      3  each half's share of the excitation a period ago, twice
-      5  the first half's shape gain, in steps of 2.4 decibels
-      4  the second half's, counted from the first's
-      8  each half's shape, 1 of 128, and its sign, twice
+         the first half:
+      7  its pitch period, 20 to 147 samples
+      3  its share of the excitation a period ago
+      5  its shape's gain, in steps of 2.4 decibels
+      8  its shape, 1 of 128, and the shape's sign
+         the second half:
+      4  its pitch period, 8 less to 7 more than the first's
+      3  its share of the excitation a period ago
+      4  its shape's gain, 8 steps less to 7 more than the first's
+      8  its shape and the shape's sign
    Any nine bytes decode to some sound, so a damaged frame does no harm.
-   Frames made to do harm can still make the excitation grow from each to
-   the next without end (a share above 1 of a period ago, over and over),
-   past what a number holds; a decoder then gives no sound ever after. So
-   one far louder than any speech starts again (sound_of's result).
+   Frames made to do harm can make the excitation grow without end (more than
+   the whole of a period ago, over and over) until no number holds it, and the
+   decoder would be silent ever after. So one that is far louder than any
+   speech starts again (sound_of).
 
-   Everything here (the steps, the ranges, the shapes) is the port's own
-   choice, set by measuring; a message coded by another codec does not
-   decode. */
+   The steps, the ranges and the shapes are the port's own, set by measuring:
+   what another codec made does not decode. */
 
 #ifdef PORT_ONLINE_NATIVE
 
@@ -100,8 +103,8 @@ static unsigned int next_random(unsigned int *state)
 	return *state >> 16;
 }
 
-/* the shape of an index: the same on every copy, made afresh each time
-   (it is short) so nothing has to be set up or shared between threads */
+/* the shape of an index: the same on every copy. It is short, so it is made
+   each time, and nothing has to be set up or shared between threads */
 static void make_shape(int index, struct shape *shape)
 {
 	unsigned int state = 0x2545f491u + (unsigned int)index * 2654435761u;
@@ -536,13 +539,14 @@ void port_voice_encode(struct port_voice_encoder *encoder, const short *samples,
 
 /* ---- the voice mask ----
    A block is taken apart as the encoder does it: the mouth's shape (the
-   predictor) and the throat's sound (what is left without it). The
-   throat's sound is read on at another pace, which changes its pitch, and
-   the mouth's shape is put back, so that the words stay clear. A reader
-   slower than the speech falls behind: it then jumps to where the sound goes
-   on alike, which is a whole number of pitch periods on. Breath is noise as loud as the
-   throat's sound. How the console's library made its masks is not in the
-   game's source; the numbers are the game's, the way is the port's own. */
+   predictor) and the throat's sound (what is left without it). The throat's
+   sound is read at another pace, which changes its pitch, and the mouth's
+   shape is put back, so that the words stay clear. A reader slower than the
+   speech falls behind, so now and then it jumps to a later place where the
+   sound goes on alike, a whole number of pitch periods away. Breath is noise
+   as loud as the throat's sound. How the console's library made its masks is
+   not in the game's source: the numbers are the game's, the way is the port's
+   own. */
 
 static float line_at(const float *line, float place)
 {
@@ -680,10 +684,9 @@ void port_voice_decoder_start(struct port_voice_decoder *decoder)
    times the loudest sample all through. Full-scale speech stays far below */
 static const float loudest = 8.0e16f;
 
-/* the sound of a half's excitation, with the peaks of its spectrum drawn
-   out a little, where the coder's noise would be heard between them; 0
-   when it is past any speech (or no number): the decoder has to start
-   again */
+/* the sound of a half's excitation. The peaks of its spectrum are drawn out a
+   little, since the coder's noise is heard between them. 0 when the sound is
+   past any speech, or no number: the decoder has to start again */
 static int sound_of(struct port_voice_decoder *decoder, const float *a, const float *excitation, short *samples)
 {
 	float plain[PART], drawn[PART], near_peaks[ORDER], far_peaks[ORDER], before, after, level;

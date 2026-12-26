@@ -1,7 +1,7 @@
 /* port: the sound headset (voice_sound.c), the one that captures and plays
-   sound, behind voice_headset.c's calls; online_host.h says which
-   settings turn it on. Host code; only voice_headset.c uses it, and the
-   file with a host's sound devices defines the last four calls. */
+   sound: what voice_headset.c calls, and below that the host's own sound
+   devices, which each kind of host has in a file of its own. online_host.h says
+   which settings turn the headset on. Host code. */
 #ifndef PORT_ONLINE_VOICE_SOUND_H
 #define PORT_ONLINE_VOICE_SOUND_H
 
@@ -28,33 +28,19 @@ void port_voice_sound_play(unsigned int ear, const unsigned char *frame);
    talk, or -1 when no talk of it is playing */
 int port_voice_sound_left(unsigned int ear);
 
-/* samples of a room in which nobody speaks, as loud as the headset takes one
-   to be at first, for a microphone that has none to give. They are never
-   sent. Silence itself would teach the headset a quieter room, and the real
-   one would count as speech when the microphone is back */
-void port_voice_quiet_room(short *samples, int count);
-
-/* tells the player what became of a device. told: how often this one's player
-   was told already; one that comes and goes all the time is not told of for
-   ever */
-enum port_voice_device_news { port_voice_device_missing, port_voice_device_lost, port_voice_device_back };
-void port_voice_device_tell(int record, enum port_voice_device_news news, int *told);
-
-/* ---- the host's own sound, for voice_sound.c: a device of 16-bit
-   samples, one channel, 8,000 a second. Each kind of host has its own:
-   the sound server of a POSIX desktop (voice_sound_posix.c), the wave
-   devices of Windows (voice_sound_windows.c) ---- */
+/* ---- the host's own sound, for voice_sound.c ----
+   A device of 16-bit samples, one channel, 8,000 a second: the sound server of a
+   POSIX desktop (voice_sound_posix.c) or the wave devices of Windows
+   (voice_sound_windows.c). One that is not there, or goes away, is asked for
+   again every two seconds while the headset is on. Until it is there a read gives
+   a quiet room and a write plays nothing, each at the device's pace. */
 
 struct port_voice_device;
 
 /* the host's default microphone (record 1) or its default output (0),
    under a name for the host's own lists; NULL only when the host has no
-   library for them. A device that is not there, or goes away, is looked for
-   every two seconds while the headset is on (port_voice_device_tell says so);
-   until it is there the read gives a quiet room (port_voice_quiet_room) and
-   the write plays nothing, each at the device's pace.
-   The setting PORT_ONLINE_HEADSET_LIBRARY names the library to reach
-   them through, in place of the host's usual one (for tests) */
+   library for them. A test may name another library in
+   PORT_ONLINE_HEADSET_LIBRARY */
 struct port_voice_device *port_voice_device_open(int record, const char *what);
 /* the next count samples of the microphone (a block: 160); waits for
    them. 0, or -1 when the device gives no more */
@@ -63,6 +49,20 @@ int port_voice_device_read(struct port_voice_device *device, short *samples, int
    about 60 ms to play. 0, or -1 when the device takes no more */
 int port_voice_device_write(struct port_voice_device *device, const short *samples, int count);
 void port_voice_device_close(struct port_voice_device *device);
+
+/* ---- and what voice_sound.c gives the devices ---- */
+
+/* samples of a room in which nobody speaks, as loud as the headset takes one
+   to be at first, for a microphone that has none to give. They are never
+   sent. Silence itself would teach the headset a quieter room, and the real
+   one would count as speech when the microphone is back */
+void port_voice_quiet_room(short *samples, int count);
+
+/* tells the player what became of a device. told: how often this one's player
+   was told already, since one that comes and goes all the time is not told of
+   for ever */
+enum port_voice_device_news { port_voice_device_missing, port_voice_device_lost, port_voice_device_back };
+void port_voice_device_tell(int record, enum port_voice_device_news news, int *told);
 
 #endif
 

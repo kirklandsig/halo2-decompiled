@@ -224,12 +224,14 @@ static void sound_of_a_talker_off_the_headset(XHVEngine *engine)
 	port_test_setenv("PORT_ONLINE_HEADSET", NULL);
 }
 
-/* voice mail with the sound headset */
+/* voice mail with the sound headset: a message recorded, and played there */
+static BYTE message[0x499a];
+static DWORD message_size;
+
 static void sound_of_voice_mail(XHVEngine *engine)
 {
 	int sounding = 0;
 	sound_settings(engine, spoken, heard);
-	static BYTE message[0x499a];
 	DWORD ready = test_voice.ready;
 	check(SUCCEEDED(engine->VoiceMailRecord(0, 15000, sizeof(message), message)), "sound: a voice message records");
 	port_voice_talk(0, 1);
@@ -241,11 +243,12 @@ static void sound_of_voice_mail(XHVEngine *engine)
 	}
 	engine->VoiceMailStop(0);
 	port_voice_talk(0, 0);
+	message_size = test_voice.mail_size;
 	check(test_voice.ready == ready + 1 && test_voice.mail_duration >= 900 && test_voice.mail_duration <= 1300,
 		"sound: it holds the first word");
 	sound_settings(engine, spoken, NULL);
 	sound_settings(engine, spoken, heard);
-	test_voice.mail_active[0] = SUCCEEDED(engine->VoiceMailPlay(0, test_voice.mail_size, message, FALSE));
+	test_voice.mail_active[0] = SUCCEEDED(engine->VoiceMailPlay(0, message_size, message, FALSE));
 	start = port_net_milliseconds();
 	while (port_net_milliseconds() - start < 1800)
 	{
@@ -257,6 +260,36 @@ static void sound_of_voice_mail(XHVEngine *engine)
 	check(!test_voice.mail_active[0] && sounding >= 800 * 8 && sounding <= 1400 * 8, "sound: and plays on the earpiece");
 	if (sounding < 800 * 8 || sounding > 1400 * 8)
 		printf("note: %d samples of sound for %lu ms of message\n", sounding, (unsigned long)test_voice.mail_duration);
+}
+
+/* that message where the one earpiece, player one's, is not to play it */
+static void sound_of_mail_elsewhere(XHVEngine *engine)
+{
+	static const struct
+	{
+		DWORD port;
+		BOOL speakers;
+		const char *what;
+	} plays[3] = {
+		{ 0, TRUE, "sound: a message forced onto the speakers is not in the earpiece as well" },
+		{ 1, TRUE, "sound: nor is another player's on the speakers" },
+		{ 1, FALSE, "sound: nor one for the headset of another player" } };
+	port_test_setenv("PORT_ONLINE_HEADSET", "0,1");
+	for (int i = 0; i < 3; i++)
+	{
+		int sounding = 0;
+		sound_settings(engine, spoken, heard);
+		unsigned int talker = PORT_VOICE_MAIL_EAR + plays[i].port;
+		unsigned int fed = port_voice_speakers_fed(talker), frames = test_ear(talker).frames;
+		bool taken = SUCCEEDED(engine->VoiceMailPlay(plays[i].port, message_size, message, plays[i].speakers));
+		mail_frames(engine, 40);
+		engine->VoiceMailStop(plays[i].port);
+		sound_settings(engine, spoken, NULL);
+		port_test_sound_size(heard, 44, &sounding);
+		check(taken && test_ear(talker).frames - frames >= 20 && (port_voice_speakers_fed(talker) != fed) == (plays[i].speakers != FALSE) &&
+			sounding == 0, plays[i].what);
+	}
+	port_test_setenv("PORT_ONLINE_HEADSET", NULL);
 }
 
 /* a file that is not such a sound file: a silent microphone */
@@ -328,6 +361,7 @@ static void voice_sound(void)
 	sound_of_the_second_controller(engine);
 	sound_of_a_talker_off_the_headset(engine);
 	sound_of_voice_mail(engine);
+	sound_of_mail_elsewhere(engine);
 	sound_from_a_wrong_file(engine);
 	sound_through_the_server(engine);
 	sound_with_no_server(engine);

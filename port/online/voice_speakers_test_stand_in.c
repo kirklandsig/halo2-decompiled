@@ -1,13 +1,9 @@
-/* port/online/voice_speakers_test_stand_in.c: the tests' stand-in for the
-   sound device's voice source (port/sound/voice_source.h), for the
-   programs that link port/online's host side without the sound device
-   (build_test.py's two tests). It records what the host side asks of the
-   speakers (voice_headset.c) for the native test to check: the
-   last route, each talker's on or off, and the samples fed to each. It
-   has no mixer, so it plays nothing: a talker holds what it was fed while
-   on, at most a second's worth as the voice source keeps.
-   Host code; the name keeps it out of port/link.py's game image, which
-   links the sound device itself. Empty without PORT_ONLINE_NATIVE. */
+/* port: a stand-in for the sound device's voice source
+   (port/sound/voice_source.h), for the tests that link this folder's host side
+   without the sound device. It keeps what voice_headset.c asks of the speakers,
+   for online_native_test.cpp to check: the last route, each talker's on or off,
+   and the samples fed to each. It plays nothing, so a talker holds all that it
+   was fed while on, up to the second that the voice source keeps. Host code. */
 
 #ifdef PORT_ONLINE_NATIVE
 
@@ -83,7 +79,7 @@ unsigned SOUND_VOICE_CALL sound_voice_held(unsigned talker)
 int SOUND_VOICE_CALL sound_voice_left(unsigned talker)
 {
 	unsigned held = sound_voice_held(talker);
-	return held ? (int)(held / 8) : -1;
+	return held ? (int)(held / (sound_voice_rate / 1000)) : -1;
 }
 
 #endif /* PORT_ONLINE_NATIVE */
