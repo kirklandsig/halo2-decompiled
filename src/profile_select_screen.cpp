@@ -204,7 +204,7 @@ word const *c_profile_selection_list_base::profile_list_get_display_name(long fi
 		{
 			if (append_gamertag && entries[i].settings.gamertag[0])
 			{
-				word suffix[16] = { 0 };
+				word suffix[k_saved_gamertag_capacity] = { 0 };
 				ascii_string_to_unicode((char const *)entries[i].settings.gamertag, suffix, NUMBEROF(suffix) - 1);
 				long maximum_length = NUMBEROF(entries[i].display_name) - 1;
 				unicode_string_copy(entries[i].display_name, entries[i].settings.name, maximum_length);

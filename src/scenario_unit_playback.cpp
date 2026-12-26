@@ -100,7 +100,7 @@ PRIVATE __forceinline byte *recorded_animation_iterator_next(s_record_pool_itera
 		record = pool->data + pool->size * slot_index;
 		iterator->index = slot_index;
 		// Read just the two-byte salt. A record pointer lets the compiler widen this load.
-		iterator->datum_index = (*(short *)(record + (long)offsetof(s_recorded_animation, salt)) << 16) | slot_index;
+		iterator->datum_index = (*(short *)(record + (long)offsetof(s_recorded_animation, salt)) << k_record_pool_salt_shift) | slot_index;
 	}
 	else
 	{
@@ -205,7 +205,7 @@ bool recorded_animation_start(long unit_index, short recording_index, long flags
 					long index = record_pool_allocate(g_unit_recording_playbacks);
 
 					if (index != NONE)
-						animation = &((s_recorded_animation *)g_unit_recording_playbacks->data)[index & 0xffff];
+						animation = &((s_recorded_animation *)g_unit_recording_playbacks->data)[index & k_record_pool_index_mask];
 				}
 
 				if (animation)
@@ -227,7 +227,7 @@ bool recorded_animation_start(long unit_index, short recording_index, long flags
 					SET_FLAG(animation->flags, _recorded_animation_saved_active_bit, unit_is_active(unit_index));
 
 					// The unit header is read again between the two flag writes to match the original's code.
-					long object_offset = (unit_index & 0xffff) * sizeof(s_object_header_datum);
+					long object_offset = (unit_index & k_record_pool_index_mask) * sizeof(s_object_header_datum);
 					dword *object_flags = &PLAYBACK_UNIT_AT_OFFSET(object_offset)->state_flags;
 					*object_flags &= ~k_unit_active_flag;
 					object_flags = &PLAYBACK_UNIT_AT_OFFSET(object_offset)->state_flags;

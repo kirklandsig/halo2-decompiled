@@ -19,6 +19,7 @@
 #include "character_tag_accessors.h"
 #include "path_transitions.h"
 #include "firing_position_approaches.h"
+#include "scenario_squads.h"
 #include "actor_path_movement.h"
 
 enum
@@ -53,7 +54,7 @@ struct s_flight_path_zone
 	short structure_index;
 	byte unknown26[0xa];
 	long area_count;
-	s_firing_area_path_links *areas;
+	s_candidate_range *areas;
 };
 
 // Flight writes the start point and output index separately. s_path_result_view writes the whole node.
@@ -142,7 +143,7 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 				if (position_definition->area_index >= 0 && position_definition->area_index < zone->area_count &&
 				zone->structure_index == g_scenario_loaded_structure)
 				{
-					s_firing_area_path_links *area_links = &zone->areas[position_definition->area_index];
+					s_candidate_range *area_links = &zone->areas[position_definition->area_index];
 					s_flight_group_directory *group_table = flight_block->flight_tables;
 					point3f marker_position;
 					path_point_get_world_position((s_path_node_position const *)position_definition, &marker_position);

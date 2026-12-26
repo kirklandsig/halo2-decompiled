@@ -11,6 +11,7 @@
 #include "globals.h"
 #include <xtl.h>
 #include <xonline.h>
+#include "local_clan_info.h"
 #include "screen_widgets.h"
 #include "dialog_screens.h"
 #include "user_interface_lists.h"
@@ -3887,8 +3888,7 @@ void c_clan_member_privileges_list::initialize()
 // @retail 0x2c6915
 void c_clan_member_privileges_list::select_current_privilege()
 {
-	/* The original gives this two bytes more than an s_local_clan_info has. */
-	byte clan[0x6a4];
+	byte clan[k_local_clan_buffer_size];
 	s_clan_membership member;
 
 	window_manager_get_target_clan((s_target_clan_words *)clan, (s_target_clan_member_words *)&member);

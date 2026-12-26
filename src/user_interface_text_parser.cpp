@@ -513,13 +513,13 @@ void __stdcall parse_qos(long string_handle, word *buffer)
 		byte unknown18[8];
 	} qos;
 	long estimated_bandwidth;
-	long maximum_machines;
+	long player_limit;
 	long nat_type;
 	long value = 0;
 	real kilobits;
 
 	if (network_session_interface_get_connection_probe((byte *)&qos, &nat_type, &estimated_bandwidth,
-		&maximum_machines))
+		&player_limit))
 	{
 		switch (string_handle)
 		{
@@ -542,7 +542,7 @@ void __stdcall parse_qos(long string_handle, word *buffer)
 			kilobits = (real)qos.bandwidth_up * k_kilobits_per_bit;
 			goto print_real;
 		case _text_token_qos_maximum_machines:
-			value = maximum_machines;
+			value = player_limit;
 			break;
 		case _text_token_qos_nat_type:
 			value = nat_type;
@@ -630,7 +630,7 @@ void __stdcall parse_live_ui_driver_gamertag(long string_handle, word *buffer)
 void __stdcall parse_live_ui_driver_clan_name(long string_handle, word *buffer)
 {
 	/* two bytes longer than an s_local_clan_info, to match the original's code */
-	byte clan[0x6a4];
+	byte clan[k_local_clan_buffer_size];
 
 	if (local_clan_get((s_local_clan_info *)clan))
 	{

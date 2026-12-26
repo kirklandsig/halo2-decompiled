@@ -2326,7 +2326,7 @@ bool player_adjust_shot_direction(long player_index, s_unit_state_tail const *ma
 
 	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority && (target->aim_flags_low & k_aim_target_has_point_flag))
 	{
-		vector3d_from_points3d(point, &target->point, direction);
+		vector3d_from_points3d(point, &target->target_point, direction);
 		vector3f_normalize_get_length(direction);
 		result = true;
 		goto done;

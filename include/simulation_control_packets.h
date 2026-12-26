@@ -6,8 +6,6 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-enum { _control_projectile_local = 1 };
-
 /* The barrel tag determines whether a fire request needs a separate shot event. */
 struct s_control_barrel_definition
 {
@@ -17,7 +15,7 @@ struct s_control_barrel_definition
 		byte flags_low;
 	};
 	byte unknown04[0x34 - 4];
-	short projectile_mode; /* _control_projectile_local lets the receiver fire from the controls */
+	short projectile_mode; /* _weapon_projectile_local lets the receiver fire from the controls */
 	byte unknown36[0xec - 0x36];
 };
 CHECK_OFFSET(s_control_barrel_definition, projectile_mode, 0x34);

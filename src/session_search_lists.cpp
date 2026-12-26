@@ -30,8 +30,6 @@ enum
 	k_system_link_reply_timeout = 2000
 };
 
-#define k_datum_index_mask 0xffff
-
 // Entries in the shared search list are addressed by byte offset to match the original's code.
 #define SEARCH_RESULT(entries, index) TABLE_ENTRY(s_session_search_result, entries, index)
 
@@ -237,7 +235,7 @@ PRIVATE __forceinline s_qos_handle *search_qos_handle(long handle)
 	if (g_transport_and_bandwidth_globals.are_qos_attempts_available && handle != NONE)
 	{
 		s_record_pool *pool = g_transport_and_bandwidth_globals.qos_attempts;
-		long index = handle & k_datum_index_mask;
+		long index = handle & k_record_pool_index_mask;
 		if (index < pool->high_water_index)
 		{
 			s_qos_handle *element = (s_qos_handle *)(pool->data + pool->size * index);

@@ -381,12 +381,12 @@ void network_session_interface_set_connection_probe(const byte *probe, long nat_
 		sizeof(g_network_session_interface_globals.connection_probe));
 	g_network_session_interface_globals.address_translation_mode = nat_type;
 	g_network_session_interface_globals.estimated_bandwidth = g_transport_and_bandwidth_globals.estimated_bandwidth;
-	g_network_session_interface_globals.maximum_machine_count = g_transport_and_bandwidth_globals.player_limit;
+	g_network_session_interface_globals.player_limit = g_transport_and_bandwidth_globals.player_limit;
 }
 
 // @retail 0x648b0
 bool network_session_interface_get_connection_probe(byte *probe, long *nat_type, long *estimated_bandwidth,
-	long *maximum_machine_count)
+	long *player_limit)
 {
 	bool result = false;
 	if (g_network_session_interface_globals.has_qos_result)
@@ -395,7 +395,7 @@ bool network_session_interface_get_connection_probe(byte *probe, long *nat_type,
 			sizeof(g_network_session_interface_globals.connection_probe));
 		*nat_type = g_network_session_interface_globals.address_translation_mode;
 		*estimated_bandwidth = g_network_session_interface_globals.estimated_bandwidth;
-		*maximum_machine_count = g_network_session_interface_globals.maximum_machine_count;
+		*player_limit = g_network_session_interface_globals.player_limit;
 		result = true;
 	}
 	return result;

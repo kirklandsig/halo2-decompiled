@@ -102,10 +102,10 @@ void __fastcall network_session_interface_set_user_properties(
 void __fastcall network_session_interface_set_connection_probe(const byte *probe, long nat_type);
 
 /* Copies the saved probe, NAT type and estimated upload rate in bits per second, or NONE for an unknown rate.
-   maximum_machine_count receives the player limit. All outputs are required on success.
+   The menu shows player_limit as the maximum number of machines. All outputs are required on success.
    Without a saved probe, returns false and leaves all outputs untouched. */
 bool __fastcall network_session_interface_get_connection_probe(
-	byte *probe, long *nat_type, long *estimated_bandwidth, long *maximum_machine_count);
+	byte *probe, long *nat_type, long *estimated_bandwidth, long *player_limit);
 
 /* Returns the active session's IDs and a pointer to its scenario path. A missing map ID or empty path
    leaves all outputs untouched and returns false. */

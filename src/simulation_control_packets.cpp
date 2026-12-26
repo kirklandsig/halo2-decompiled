@@ -224,7 +224,7 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_relevan
 						// The receiving machine fires these projectiles locally without a shot event.
 						if ((trigger_state->flags_low & k_trigger_requesting_fire) && trigger->barrel_index != NONE &&
 							((s_control_barrel_definition *)definition->barrels)[trigger->barrel_index].projectile_mode
-								== _control_projectile_local)
+								== _weapon_projectile_local)
 						{
 							result->trigger_active[hand][trigger_index] = true;
 #if GAME_BUILD

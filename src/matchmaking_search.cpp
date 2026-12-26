@@ -75,7 +75,7 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 					if (network_session_join(match, _network_session_type_online, destination.uses_local_addresses,
 						(const XNKID *)destination.session_id, (const XNKEY *)destination.session_key,
 						(const s_session_member_identity *)destination.host_address,
-						setup->player_count, setup->player_identities,
+						setup->player_count, setup->player_users,
 						setup->hopper_levels, setup->hopper_ratings,
 						true, NONE, &party_id, &details))
 						network_session_set_mode(party, _network_session_mode_matchmaking_joining);

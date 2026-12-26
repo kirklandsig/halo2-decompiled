@@ -9,7 +9,7 @@
 #include "simulation_message_codecs.h"
 #include "simulation_update_encoding.h"
 #include "layout_checks.h"
-#include "simulation_view_records.h"
+#include "simulation_message_records.h"
 #include "simulation_event_dispatch_and_controls.h"
 #include "network_connection_messages.h"
 
@@ -26,49 +26,6 @@ enum
 	k_maximum_message_size = 0xffff
 };
 
-// The two machines agree on an ID when they establish the view.
-struct s_view_establishment_message
-{
-	long state;
-	long id;
-};
-CHECK_SIZE(s_view_establishment_message, 8);
-
-// Only players known to the sender have keys. The valid mask marks those in the game.
-struct s_player_acknowledge_message
-{
-	dword player_mask;
-	dword valid_mask;
-	t_player_key keys[MAXIMUM_PLAYERS_PER_SESSION];
-};
-CHECK_SIZE(s_player_acknowledge_message, 0xc8);
-
-// The client acknowledges the last host tick it applied. Later ticks may still be in its queue.
-struct s_synchronous_actions_message
-{
-	long action_sequence;
-	long acknowledged_update;
-	bool is_out_of_sync;
-	byte unknown09[3];
-	dword controller_mask;
-	s_player_action actions[MAXIMUM_PLAYERS_PER_MACHINE];
-};
-CHECK_SIZE(s_synchronous_actions_message, 0x180);
-
-struct s_synchronous_join_message
-{
-	long starting_update_number;
-};
-CHECK_SIZE(s_synchronous_join_message, 4);
-
-// A zero size ends the transfer. The offset then gives the total compressed size.
-struct s_synchronous_gamestate_message
-{
-	long offset;
-	long size;
-	byte payload[1];
-};
-CHECK_OFFSET(s_synchronous_gamestate_message, payload, 8);
 enum { k_gamestate_header_size = (long)offsetof(s_synchronous_gamestate_message, payload) };
 
 struct s_synchronous_update_message
@@ -77,10 +34,11 @@ struct s_synchronous_update_message
 };
 CHECK_SIZE(s_synchronous_update_message, 0x4048);
 
-// The sequence counts changes to the results within one establishment of the view.
+// The sequence counts changes within one establishment of the view. The dispatcher reads
+// the two numbers as signed longs in s_network_message_game_results.
 struct s_game_results_message
 {
-	dword id;
+	dword view_id;
 	dword sequence;
 	s_game_results_update update;
 };
@@ -99,9 +57,9 @@ CHECK_SIZE(s_test_message, 8);
 void __stdcall message_view_establishment_encode(s_bitstream *stream, long size, s_view_establishment_message *message)
 {
 	stream_write_checked(stream, message->state, k_view_state_bits);
-	stream_write_bit(stream, message->id != NONE);
-	if (message->id != NONE)
-		bitstream_write_number(stream, message->id, k_long_bits);
+	stream_write_bit(stream, message->state_id != NONE);
+	if (message->state_id != NONE)
+		bitstream_write_number(stream, message->state_id, k_long_bits);
 }
 
 // @retail 0xb24e0
@@ -109,11 +67,11 @@ bool __stdcall message_view_establishment_decode(s_bitstream *stream, long size,
 {
 	message->state = bitstream_read_number(stream, k_view_state_bits);
 	if (bitstream_read_flag(stream))
-		message->id = bitstream_read_number(stream, k_long_bits);
+		message->state_id = bitstream_read_number(stream, k_long_bits);
 	else
-		message->id = NONE;
+		message->state_id = NONE;
 	if (!stream_overflowed(stream) && message->state >= _view_inactive && message->state < k_view_state_count &&
-		(message->id == NONE || message->id >= 0))
+		(message->state_id == NONE || message->state_id >= 0))
 		return true;
 	return false;
 }
@@ -300,7 +258,7 @@ void network_message_types_register_synchronous(c_network_message_type_table *co
 // @retail 0xb2c50
 void __stdcall message_game_results_encode(s_bitstream *stream, long size, s_game_results_message *message)
 {
-	bitstream_write_buffer(stream, &message->id, k_long_bits);
+	bitstream_write_buffer(stream, &message->view_id, k_long_bits);
 	bitstream_write_buffer(stream, &message->sequence, k_long_bits);
 	game_results_update_encode(stream, &message->update);
 }
@@ -308,7 +266,7 @@ void __stdcall message_game_results_encode(s_bitstream *stream, long size, s_gam
 // @retail 0xb2c80
 bool __stdcall message_game_results_decode(s_bitstream *stream, long size, s_game_results_message *message)
 {
-	bitstream_read_buffer(stream, &message->id, k_long_bits);
+	bitstream_read_buffer(stream, &message->view_id, k_long_bits);
 	bitstream_read_buffer(stream, &message->sequence, k_long_bits);
 	if (game_results_update_decode(stream, &message->update))
 		return true;

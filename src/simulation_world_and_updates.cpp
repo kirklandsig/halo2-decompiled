@@ -194,7 +194,7 @@ long simulation_get_connection_stage(void)
 }
 
 void simulation_controller_initialize(s_simulation_controller *controller, c_simulation_world_state *world,
-	long player_index, long game_player_index, long control_mode,
+	long player_slot, long player_datum_index, long control_mode,
 		const t_player_key *key, const s_machine_address *machine);
 
 // Gets the delay, packet rate, received rate and loss measured on the channel of the view, in the units of
@@ -875,7 +875,7 @@ void simulation_world_store_remote_actions(c_simulation_world_state *world, s_ma
 				(s_simulation_world_player *)simulation_world_find_player_by_controller(world, address, i);
 			if (player && player->control_mode == _control_remote_synchronous)
 			{
-				player->state = *states;
+				player->action = *states;
 				player->state_time = g_game_time_globals->game_time;
 			}
 		}

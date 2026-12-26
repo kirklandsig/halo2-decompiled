@@ -56,6 +56,7 @@ struct s_scenery_bsp_entry
 };
 CHECK_SIZE(s_scenery_bsp_entry, 4);
 
+// Scenery gives the type_specific bytes of s_scenario_object_placement their own fields.
 struct s_scenery_placement
 {
 	byte unknown00[0x4c];
@@ -398,7 +399,7 @@ bool __stdcall scenery_advance_animation(long scenery_index)
 struct s_scenery_collision_permutation
 {
 	byte unknown00[0xc];
-	long bsp_count; // Count of BSP trees at 0xc. The BSP entries have a separate count at 0x4.
+	long bsp_tree_count; // The BSP entries have a separate count at 0x4.
 	byte unknown10[4];
 };
 
@@ -455,7 +456,7 @@ bool scenery_has_collision_surfaces(long object_index)
 							{
 								char collision_index = region->permutations[j].collision_index;
 								if (collision_index != NONE &&
-									collision_region->permutations[collision_index].bsp_count == 1)
+									collision_region->permutations[collision_index].bsp_tree_count == 1)
 									mapped_count++;
 							}
 							if (region->permutation_count != mapped_count)

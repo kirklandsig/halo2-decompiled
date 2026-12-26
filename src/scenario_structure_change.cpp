@@ -5,6 +5,7 @@
 #include "game_subsystem_callbacks.h"
 #include "base_definitions.h"
 #include "globals.h"
+#include "layout_checks.h"
 #include "link_connection.h"
 #include "counters_storage.h"
 #include "scenario_structure_change.h"
@@ -16,7 +17,7 @@
 #include "map_tags_and_load_progress.h"
 #include "resource_requests.h"
 
-#define k_structure_bsp_reference_size 0x44
+#define k_structure_bsp_reference_size ((long)sizeof(s_structure_bsp_reference))
 
 struct s_structure_bsp_reference;
 struct s_bsp3d;
@@ -74,15 +75,16 @@ bool __stdcall structure_change(short bsp_index, bool unload_previous)
 			g_scenario_loaded_structure = requested_index;
 			if (cache_files_load_structure_bsp((s_structure_bsp_reference *)reference))
 			{
-				// s_structure_bsp_reference holds the BSP tag index at 0x14 and the lightmap tag index at 0x1c.
-				structure_bsp_build_instance_shapes(*(long *)(reference + 0x14));
-				long lightmap_index = *(long *)(reference + 0x1c);
+				structure_bsp_build_instance_shapes(*(long *)(reference + (long)offsetof(s_structure_bsp_reference, bsp_tag_index)));
+				long lightmap_index = *(long *)(reference + (long)offsetof(s_structure_bsp_reference, lightmap_tag_index));
 				if (lightmap_index != NONE)
 					g_level_baked_lighting = (s_lightmap_tag_view *)g_tag_instances[lightmap_index & 0xffff].bytes;
 				else
 					g_level_baked_lighting = NULL;
-				g_loaded_level_section = (s_structure_bsp_tag *)g_tag_instances[*(long *)(reference + 0x14) & 0xffff].bytes;
-				g_structure_collision_bsp = *(s_collision_surface_list **)((byte *)g_loaded_level_section + 0x18);
+				g_loaded_level_section = (s_structure_bsp_tag *)g_tag_instances[
+					*(long *)(reference + (long)offsetof(s_structure_bsp_reference, bsp_tag_index)) & 0xffff].bytes;
+				g_structure_collision_bsp = *(s_collision_surface_list **)
+					((byte *)g_loaded_level_section + (long)offsetof(s_structure_bsp_tag, bsp));
 				g_structure_bsp3d = (s_bsp3d *)g_structure_collision_bsp;
 			}
 			else

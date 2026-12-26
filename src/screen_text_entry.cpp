@@ -110,6 +110,8 @@ enum
 	_keyboard_label_prompt = 3
 };
 
+enum { k_keyboard_text_length = 0x100 };
+
 class c_virtual_keyboard_screen : public c_ui_screen
 {
 public:
@@ -143,7 +145,7 @@ public:
 	long save_type;
 	/* The keyboard saves this copy before shortening any names. Cancel restores as much
 	   as the current length limit allows. */
-	word original[0x100];
+	word original[k_keyboard_text_length];
 	/* The end pointer marks the insertion point. The length limit includes the terminator. */
 	word *string;
 	word *end;
@@ -313,12 +315,11 @@ const char g_virtual_keyboard_key_grid_table[k_keyboard_row_count][k_keyboard_co
 const wchar_t g_gamertag_allowed_letters[] = L"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 wchar_t const *const g_gamertag_allowed_digits = L"0123456789";
 
-/* The longest texts, without the terminator, and the room for the text as it was before. */
+/* Maximum lengths without the terminator. */
 enum
 {
 	k_short_name_length = 16,
-	k_long_text_length = 149,
-	k_keyboard_text_length = 0x100
+	k_long_text_length = 149
 };
 
 /* Saves the original text for cancellation and selects the whole string. For a new clan, a null buffer tells
@@ -1596,8 +1597,7 @@ bool finish_friend_request_gamertag(c_virtual_keyboard_screen *keyboard)
 // @retail 0x2388a1
 bool finish_clan_invite_gamertag(c_virtual_keyboard_screen *keyboard)
 {
-	/* a s_local_clan_info, with its size rounded up to a multiple of four */
-	byte clan_info[0x6a4];
+	byte clan_info[k_local_clan_buffer_size];
 
 	if (local_clan_get((s_local_clan_info *)clan_info))
 	{

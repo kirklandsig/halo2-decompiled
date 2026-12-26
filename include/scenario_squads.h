@@ -10,8 +10,7 @@
 #include "path_point_positions.h"
 #include "firing_position_ownership.h"
 #include "hs_scheduler.h"
-
-enum { k_squad_area_tail_words = 19 };
+#include "globals.h"
 
 /* One place the squad can spawn. NONE for a character, weapon or vehicle uses the squad's choice.
    A placed vehicle can take over the spawn and release the actor later. The scenario packs these
@@ -275,6 +274,13 @@ CHECK_OFFSET(s_scenario_order, masks, 0x70);
 CHECK_OFFSET(s_scenario_order, transition_count, 0x74);
 CHECK_OFFSET(s_scenario_order, transitions, 0x78);
 
+struct s_area_flight_link
+{
+	short group_index;
+	short point_index;
+};
+CHECK_SIZE(s_area_flight_link, 4);
+
 /* A firing area groups consecutive positions in a zone. Its cluster mask can wake a squad. */
 struct s_candidate_range
 {
@@ -284,8 +290,10 @@ struct s_candidate_range
 	real radius; /* World units. */
 	short first; /* First index in the zone's positions. */
 	short count;
-	/* The cluster mask starts here. The last two words hold the flight links in s_firing_area_path_links. */
-	dword clusters[k_squad_area_tail_words];
+	dword clusters[k_game_cluster_mask_words];
+	byte unknown7c[4];
+	long link_count;
+	s_area_flight_link *links; /* Each link contributes its entire group of flight points. */
 };
 CHECK_SIZE(s_candidate_range, 0x88);
 CHECK_OFFSET(s_candidate_range, flags, 0x20);
@@ -294,6 +302,8 @@ CHECK_OFFSET(s_candidate_range, radius, 0x34);
 CHECK_OFFSET(s_candidate_range, first, 0x38);
 CHECK_OFFSET(s_candidate_range, count, 0x3a);
 CHECK_OFFSET(s_candidate_range, clusters, 0x3c);
+CHECK_OFFSET(s_candidate_range, link_count, 0x80);
+CHECK_OFFSET(s_candidate_range, links, 0x84);
 
 /* A scenario zone owns the firing positions and areas for one structure BSP. */
 struct s_candidate_block

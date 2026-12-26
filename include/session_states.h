@@ -327,10 +327,11 @@ struct s_matchmaking_setup
 	byte unknown00[0x18];
 	long hopper_index;
 	byte hopper_definition[sizeof(s_matchmaking_hopper)];
-	/* The roster summary (s_session_summary) starts with its parties. */
-	byte summary[offsetof(s_session_summary, player_count)];
+	/* The s_session_summary starts at its parties and ends just before player_limit.
+	   The player fields stay separate to match the original's code for hosting a match. */
+	byte machines[offsetof(s_session_summary, player_count)];
 	long player_count;
-	XUID player_identities[MAXIMUM_PLAYERS_PER_SESSION];
+	XUID player_users[MAXIMUM_PLAYERS_PER_SESSION];
 	long hopper_levels[MAXIMUM_PLAYERS_PER_SESSION];
 	long hopper_ratings[MAXIMUM_PLAYERS_PER_SESSION];
 	long party_indices[MAXIMUM_PLAYERS_PER_SESSION];
@@ -347,10 +348,11 @@ struct s_matchmaking_setup
 	long average_level;
 };
 CHECK_OFFSET(s_matchmaking_setup, hopper_definition, 0x1c);
-CHECK_OFFSET(s_matchmaking_setup, summary, 0x630);
+CHECK_OFFSET(s_matchmaking_setup, machines, 0x630);
 CHECK_OFFSET(s_matchmaking_setup, player_count, 0x7b4);
 CHECK_OFFSET(s_matchmaking_setup, hopper_levels, 0x878);
 CHECK_OFFSET(s_matchmaking_setup, player_limit, 0x938);
+CHECK_LAYOUT(offsetof(s_matchmaking_setup, player_limit) - offsetof(s_matchmaking_setup, machines) == sizeof(s_session_summary));
 CHECK_OFFSET(s_matchmaking_setup, host_downstream_bandwidth, 0x94c);
 CHECK_OFFSET(s_matchmaking_setup, has_all_levels, 0x954);
 CHECK_SIZE(s_matchmaking_setup, 0x964);

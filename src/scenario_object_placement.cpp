@@ -139,12 +139,6 @@ CHECK_SIZE(s_placement_object_header, sizeof(s_object_header_datum));
 
 #define PLACEMENT_OBJECT(index) (((s_placement_object_header *)g_object_headers->data)[(index) & 0xffff].object)
 
-struct s_object_placement_globals
-{
-	short last_bsp_index;
-	short unknown2;
-};
-
 // Maximum placements per map in object kind order. Their sum is k_scenario_placement_limit.
 long g_object_placement_limit_table[k_object_type_count] =
 {

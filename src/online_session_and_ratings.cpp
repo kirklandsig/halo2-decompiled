@@ -101,7 +101,7 @@ bool c_session_listing::should_advertise()
 
 	if (is_online)
 	{
-		if (source->mode != _session_manager_state_none)
+		if (source->state != _session_manager_state_none)
 		{
 			s_listing_session_view *party = source->party_session;
 
@@ -148,7 +148,7 @@ void c_session_listing::fill_properties(s_session_listing_properties *out)
 long c_session_listing::get_probe_bandwidth()
 {
 	long result = g_network_configuration.party_reply_bandwidth;
-	long state = source->mode;
+	long state = source->state;
 
 	if (state == _session_manager_state_in_game || state == _session_manager_state_in_match)
 		result = g_network_configuration.gameplay_reply_bandwidth;
@@ -343,7 +343,7 @@ bool __stdcall matchmaking_hopper_find_by_identifier(dword identifier, long *ind
 bool c_match_listing::should_advertise()
 {
 	bool result = false;
-	if (is_online && source->mode == _session_manager_state_matchmaking)
+	if (is_online && source->state == _session_manager_state_matchmaking)
 	{
 		c_network_game_session *party = (c_network_game_session *)source->party_session;
 		if (party->is_session_host() && party->session_mode == _network_session_mode_matchmaking_gathering)

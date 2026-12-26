@@ -1281,11 +1281,9 @@ struct s_observer_bandwidth_channel
 	long connection_index;
 	byte connection_fields[offsetof(s_network_observer_channel, loss_samples) -
 		offsetof(s_network_observer_channel, connection_index) - sizeof(long)];
-	long loss_sample_count;
-	byte loss_sample_fields[offsetof(s_network_samples, total) - sizeof(long)];
-	long lost_packets;
+	s_network_samples loss_samples;
 	byte sample_and_share_fields[offsetof(s_network_observer_channel, active) -
-		offsetof(s_network_observer_channel, loss_samples.total) - sizeof(long)];
+		offsetof(s_network_observer_channel, loss_samples) - sizeof(s_network_samples)];
 	bool active;
 	bool wanted;
 	bool has_callback;
@@ -1336,8 +1334,8 @@ struct s_observer_bandwidth_channel
 	long constrained_cycles;
 	long unconstrained_cycles;
 };
-CHECK_LAYOUT(offsetof(s_observer_bandwidth_channel, loss_sample_count) == offsetof(s_network_observer_channel, loss_samples.count));
-CHECK_LAYOUT(offsetof(s_observer_bandwidth_channel, lost_packets) == offsetof(s_network_observer_channel, loss_samples.total));
+CHECK_LAYOUT(offsetof(s_observer_bandwidth_channel, loss_samples.count) == offsetof(s_network_observer_channel, loss_samples.count));
+CHECK_LAYOUT(offsetof(s_observer_bandwidth_channel, loss_samples.total) == offsetof(s_network_observer_channel, loss_samples.total));
 CHECK_LAYOUT(offsetof(s_observer_bandwidth_channel, active) == offsetof(s_network_observer_channel, active));
 CHECK_LAYOUT(offsetof(s_observer_bandwidth_channel, probe_state) == offsetof(s_network_observer_channel, probe_state));
 CHECK_LAYOUT(sizeof(s_observer_bandwidth_channel) == offsetof(s_network_observer_channel, message_mask));
@@ -1907,7 +1905,7 @@ bool network_observer_channel_get_quality(long channel_index, s_network_observer
 			*delay = channel->smoothed_delay;
 			*rate = channel->rate;
 			*received_rate = channel->measured_received_rate;
-			*loss_percent = (long)((real)channel->lost_packets / (real)channel->loss_sample_count * 100.0f);
+			*loss_percent = (long)((real)channel->loss_samples.total / (real)channel->loss_samples.count * 100.0f);
 			result = true;
 		}
 	}

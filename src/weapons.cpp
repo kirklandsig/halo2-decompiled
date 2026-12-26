@@ -184,8 +184,6 @@ enum
 enum
 {
 	_weapon_spread_fan = 1,
-	_weapon_projectile_local = 1,
-	_weapon_projectile_local_with_event = 2,
 	_unit_project_aim_origin_bit = 3,
 	_actor_firing_keep_direction = 4
 };

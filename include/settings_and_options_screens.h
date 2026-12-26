@@ -65,9 +65,9 @@ CHECK_OFFSET(s_saved_game_read, progress, 0x108);
 struct s_saved_game_header
 {
 	byte unknown000[0x148];
-	long level; /* Map ID to resume. */
+	long map_id; /* Map to resume. */
 	byte unknown14c[0x25a - 0x14c];
-	short difficulty;
+	short selected_difficulty;
 	byte unknown25c[0x1288 - 0x25c];
 };
 CHECK_SIZE(s_saved_game_header, 0x1288);

@@ -46,11 +46,11 @@ void simulation_controller_initialize(s_simulation_controller *controller, c_sim
 	long player_slot, long player_datum_index, long control_mode, const t_player_key *key, const s_machine_address *machine)
 {
 	controller->player_index = player_slot;
-	controller->game_player_index = player_datum_index;
+	controller->datum_index = player_datum_index;
 	controller->control_mode = control_mode;
 	memcpy(controller->key, *key, sizeof(controller->key));
 	controller->machine = *machine;
-	controller->has_left_game = false;
+	controller->is_invalidated = false;
 	controller->world = world;
 	controller->is_confirmed = !controller_world_is_authority(world);
 	controller->state_time = NONE;
@@ -395,9 +395,9 @@ void simulation_controller_set_action(s_simulation_controller *controller, s_pla
 		controller->action = *input;
 		s_simulation_control_packet packet;
 		simulation_control_from_player_action(&packet, (const byte *)&controller->action,
-			PLAYER_DATUM_AT(controller->game_player_index)->unit_index);
+			PLAYER_DATUM_AT(controller->datum_index)->unit_index);
 		s_player_object_motion motion;
-		bool valid = simulation_player_get_motion(controller->game_player_index, &motion);
+		bool valid = simulation_player_get_motion(controller->datum_index, &motion);
 		if (destination)
 		{
 			long index = controller->player_index;

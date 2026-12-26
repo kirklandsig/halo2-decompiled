@@ -24,6 +24,7 @@
 #include "simulation_world_and_updates.h"
 #include "game_loop_status.h"
 #include "game_loop.h"
+#include "game_variant_validation.h"
 #include "online_session_and_ratings.h"
 #include "network_session_codecs.h"
 #include "matchmaking_hopper_list.h"
@@ -1121,7 +1122,7 @@ void matchmaking_update_round_registration(c_session_state_matchmaking *state)
 				byte *rules = NULL;
 				if (session_state_is_live(match))
 					rules = match->multiplayer_rules;
-				bool teams_enabled = (rules[k_game_variant_rule_flags_offset] & 1) != 0;
+				bool teams_enabled = (rules[k_game_variant_rule_flags_offset] & k_variant_teams_flag) != 0;
 				const s_session_id *session_id = NULL;
 				if (match->state && match->has_session_key)
 					session_id = (const s_session_id *)&match->session_id_low;
@@ -1169,7 +1170,7 @@ void matchmaking_setup_search(c_session_state_matchmaking *state)
 		if (summary)
 		{
 			// The copy spans the party list in summary and the player fields through party_indices.
-			memcpy(setup->summary, summary, sizeof(party->roster_summary));
+			memcpy(setup->machines, summary, sizeof(party->roster_summary));
 			if (!setup->player_count)
 				state->status = _matchmaking_status_inactive;
 		}
@@ -1530,7 +1531,7 @@ bool matchmaking_update_hosting(c_session_state_matchmaking *state)
 					s_session_id party_id_copy = *party_id;
 					if (network_session_host(match, _network_session_type_online, 0, NULL, NULL,
 						((s_matchmaking_setup *)state)->player_count,
-						((s_matchmaking_setup *)state)->player_identities,
+						((s_matchmaking_setup *)state)->player_users,
 						((s_matchmaking_setup *)state)->hopper_levels, &party_id_copy, NONE))
 					{
 						// Where the party has to go.
@@ -1554,11 +1555,11 @@ bool matchmaking_update_hosting(c_session_state_matchmaking *state)
 						network_session_parameters_set_map_selection(match, NONE, map_id,
 							(const char *)map + k_multiplayer_level_path_offset);
 						network_session_host_set_summary(match,
-							(const s_session_summary *)((s_matchmaking_setup *)state)->summary);
+							(const s_session_summary *)((s_matchmaking_setup *)state)->machines);
 						network_session_parameters_set_simulation_kind(match, simulation_kind);
 						network_session_parameters_set_game_variant(match, (const s_session_game_variant *)game_variant);
 						s_session_id random_id;
-						transport_get_random_bytes(8, (byte *)&random_id);
+						transport_get_random_bytes((long)sizeof(random_id), (byte *)&random_id);
 						match->set_game_id(random_id.low, random_id.high);
 
 						// Go on with gathering players.
@@ -1685,7 +1686,8 @@ bool matchmaking_update_role_choice(c_session_state_matchmaking *state)
 	return result;
 }
 
-/* An s_player_properties. Its members set how the original copies it. */
+/* This view of s_player_properties uses two 64-bit fields and an unsigned team byte.
+   The field widths match the original's copy of the assigned properties. */
 struct s_match_player_properties
 {
 	word name[k_session_player_name_length];
@@ -1719,7 +1721,7 @@ void matchmaking_assign_teams(c_session_state_matchmaking *state, long hopper_in
 			long team_index = NONE;
 			for (long i = 0; i < list->player_count; i++)
 			{
-				if (!memcmp(&match->players[player].user_id, list->identities[i].words, sizeof(XUID)))
+				if (!memcmp(&match->players[player].user_id, &list->identities[i].words, sizeof(XUID)))
 				{
 					team_index = team_indices[i];
 					adjusted_level = list->adjusted_levels[i];

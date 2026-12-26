@@ -8,6 +8,7 @@
 #include "slot_handler.h"
 #include <string.h>
 #include "firing_position_approaches.h"
+#include "scenario_squads.h"
 #include "path_transitions.h"
 #include "path_sector_traces.h"
 #include "pathfinding_surfaces.h"
@@ -83,7 +84,7 @@ struct s_firing_zone_area_table
 {
 	byte unknown00[0x30];
 	long area_count;
-	s_firing_area_path_links *areas;
+	s_candidate_range *areas;
 };
 
 struct s_firing_position_flight_tables
@@ -114,7 +115,7 @@ void path_collect_area_flight_points(s_flight_point_list *list, short zone_index
 				s_flight_group_directory *directory = pathfinding->flight_tables;
 				dword marked_groups[k_flight_group_mask_words];
 				memset(marked_groups, 0, sizeof(marked_groups));
-				s_firing_area_path_links *area = &zone->areas[area_index];
+				s_candidate_range *area = &zone->areas[area_index];
 				for (short link_index = 0; link_index < area->link_count; link_index++)
 				{
 					s_area_flight_link *link = &area->links[link_index];

@@ -102,7 +102,6 @@ void c_4way_signin_screen::update_tree()
 		dword const *appearance = 0;
 		s_player_profile profile;
 		long profile_index;
-		/* Each item copies the appearance but keeps only a pointer to the profile name. */
 		if (signed_in)
 		{
 			player_slot_get_profile(controller, &profile, &profile_index);
@@ -114,6 +113,7 @@ void c_4way_signin_screen::update_tree()
 				item->appearance[word_index] = appearance[word_index];
 			}
 			item->flags |= k_widget_item_has_text_flag;
+			// The groups read this name after the local profile goes out of scope, as in the original.
 			item->display_text = (long)profile.name_words;
 		}
 		/* The widgets of this controller. Labels, models and bitmaps are each numbered on their own. */

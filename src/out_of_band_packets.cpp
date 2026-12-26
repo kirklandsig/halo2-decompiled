@@ -6,16 +6,11 @@
 
 #include "base_definitions.h"
 #include "network_lifecycle.h"
+#include "session_message_dispatch.h"
 #include <string.h>
 #include "out_of_band_packets.h"
 #include "message_type_and_size.h"
 #include "bitstream_vectors.h"
-
-class c_session_message_dispatcher
-{
-public:
-	void dispatch_message_from_address(const s_network_address_and_port *address, long message_type, const void *message);
-};
 
 #ifndef MIN
 #define MIN(a,b) ((a)>(b)?(b):(a))

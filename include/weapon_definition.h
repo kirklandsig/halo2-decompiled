@@ -56,6 +56,13 @@ enum
 	k_weapon_blocks_unit_zoom_byte_mask = 1
 };
 
+/* A barrel can fire locally from the controls alone or also send a shot event. */
+enum
+{
+	_weapon_projectile_local = 1,
+	_weapon_projectile_local_with_event = 2
+};
+
 // A character can have its own model and graph for the same weapon.
 struct s_weapon_player_animation
 {

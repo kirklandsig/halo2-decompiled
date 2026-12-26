@@ -11,6 +11,7 @@
 #include "bit_vector.h"
 #include "flight_path_reachability.h"
 #include "firing_position_approaches.h"
+#include "scenario_squads.h"
 #include "collision_queries.h"
 #include "vocalization_selection.h"
 
@@ -127,7 +128,7 @@ struct s_flight_access_zone
 {
 	byte field_0[0x30];
 	long area_count;
-	s_firing_area_path_links *areas;
+	s_candidate_range *areas;
 };
 
 struct s_scenario_flight_access
@@ -158,7 +159,7 @@ bool __stdcall firing_position_has_reachable_waypoint(point3f const *origin, lon
 				short position_area = position_definition->area_index;
 				if (position_area >= 0 && position_area < zone->area_count)
 				{
-					s_firing_area_path_links *area = &zone->areas[position_area];
+					s_candidate_range *area = &zone->areas[position_area];
 					dword tested_groups[k_flight_group_mask_words];
 					memset(tested_groups, 0, sizeof(tested_groups));
 					for (short link_index = 0; link_index < area->link_count; ++link_index)

@@ -242,7 +242,8 @@ struct s_simulation_player_state
 	dword data[sizeof(s_player_action) / sizeof(dword)];
 };
 
-/* The world's control slot for one player, also read as s_simulation_controller. */
+/* The world stores a player action as words. s_simulation_controller in simulation_controller_action.h
+   reads the same slot with a typed action, machine address and world pointer. */
 struct s_simulation_world_player
 {
 	long player_index;  /* Slot number, or NONE when vacant. */
@@ -255,7 +256,7 @@ struct s_simulation_world_player
 	bool is_confirmed;
 	byte unknown26[2];
 	long state_time;  /* Game tick of the last action, or NONE before any input. */
-	s_simulation_player_state state;
+	s_simulation_player_state action;
 };
 
 /* The world reuses an actor's last unit controls until they expire. */

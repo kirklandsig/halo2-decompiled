@@ -25,7 +25,8 @@ struct s_saved_game_read;
 
 /* The game fills in the header at map start and updates the structure index on each BSP change.
    The menu reads the level and difficulty in session_options through s_saved_game_header.
-   A saved state contains pointers, so its address and allocation checksum must match the live state. */
+   A saved state contains pointers, so its address and allocation checksum must match the live state.
+   The campaign menu uses s_saved_game_header to read two fields inside session_options. */
 struct s_arena_header
 {
 	long checksum; /* CRC of the allocation sizes in order */

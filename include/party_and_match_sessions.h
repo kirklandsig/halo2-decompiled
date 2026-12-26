@@ -11,7 +11,8 @@
 #include "network_session_description.h"
 
 /* Each state points to the manager's state field as its owner. This view starts there.
-   session_owner_update passes the saved data to the requested state when it enters. */
+   session_owner_update passes the saved data to the requested state when it enters.
+   s_listing_owner_view in session_listings.h sees only the listing fields of party_session. */
 struct s_session_owner_view
 {
 	long state;                     /* an e_session_manager_state */

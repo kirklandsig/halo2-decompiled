@@ -831,7 +831,7 @@ void c_campaign_options_list::handle_item(s_controller_reference **controller, l
 			}
 			if (SAVED_GAME_INDEX_IS_BUILTIN(player_slot_get_single_profile_index()))
 			{
-				profile_edit_prompt_new_name((*controller)->controller_index, _window_channel_submenu);
+				profile_edit_prompt_new_name((*controller)->controller_index, _virtual_keyboard_new_profile_without_editing);
 				return;
 			}
 			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0,
@@ -878,8 +878,8 @@ void c_campaign_options_list::update_tree()
 			s_screen_parameters parameters;
 			c_campaign_loading_screen *screen;
 
-			long difficulty = header.difficulty;
-			long level = header.level;
+			long difficulty = header.selected_difficulty;
+			long level = header.map_id;
 			g_window_manager.campaign_id = k_main_campaign_id;
 			g_window_manager.campaign_map_id = level;
 			window_manager_set_campaign_difficulty(difficulty);

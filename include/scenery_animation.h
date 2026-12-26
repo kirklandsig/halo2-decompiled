@@ -12,6 +12,7 @@ struct s_scenery_object_datum : s_object_common_datum
 	dword flags; /* Default animation and surface registration flags in scenery.h. */
 	short pathfinding_owner_index; /* Owner in the loaded BSP, or NONE. */
 	short pathfinding_policy; /* Resolved from the tag and placement. */
+	/* s_scenery_lightmap_view reads only the low short of this index. */
 	long lightmap_entry_index; /* NONE without a match. s_scenery_lightmap_view reads the low word. */
 	long attached_object_index; /* NONE means no reference object. */
 };

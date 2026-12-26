@@ -9,6 +9,7 @@
 #include "link_connection.h"
 #include "network_streams.h"
 #include "network_lifecycle.h"
+#include "session_message_dispatch.h"
 #include <xtl.h>
 #include <string.h>
 #include "out_of_band_packets.h"
@@ -376,12 +377,6 @@ public:
 	virtual void message_retired(long sequence, bool delivered)
 	{
 	}
-};
-
-class c_session_message_dispatcher
-{
-public:
-	void dispatch_connection_message(long channel_index, long message_type, long message_size, const void *message);
 };
 
 /* As in bitstream_begin_reading, a leading debug marker sets the error flag.
@@ -896,7 +891,7 @@ void link_connection_send_packet(bool reliable, s_link_connection *connection, s
 	long extra_size, const void *extra, long *packet_size, long *stream_size, long *sent_extra_size)
 {
 	long sequence = NONE;
-	bool wrote_data = false;
+	bool client_deferred_data = false;
 	long sent = 0;
 	long bytes = 0;
 	long extra_bytes = 0;
@@ -950,7 +945,7 @@ void link_connection_send_packet(bool reliable, s_link_connection *connection, s
 			long bits = reserved[iterator.absolute_index];
 			reserved_bits -= bits;
 			if (iterator.client->write_packet(sequence, stream, bits, reserved_bits))
-				wrote_data = true;
+				client_deferred_data = true;
 			if ((stream->size_in_bytes << k_bits_per_byte_shift) - stream->bit_position < reserved_bits)
 				goto done;
 		}
@@ -992,7 +987,7 @@ void link_connection_send_packet(bool reliable, s_link_connection *connection, s
 				(c_network_acknowledgement_stream *)network_acknowledgement_stream_get(connection->acknowledgement_stream_index),
 				sequence, sent);
 		if (connection->owner)
-			connection->owner->packet_sent(connection->id, sent, wrote_data);
+			connection->owner->packet_sent(connection->id, sent, client_deferred_data);
 	}
 done:
 	if (packet_size)

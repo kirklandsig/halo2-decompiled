@@ -55,6 +55,8 @@ struct s_async_insert_state
 #define k_async_write_flush_flag 1
 
 /* The structure matches the original's code. */
+#define k_async_write_flush_flag 1
+
 struct s_file_write_flags
 {
 	dword bits;

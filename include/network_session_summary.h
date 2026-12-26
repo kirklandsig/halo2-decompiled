@@ -11,7 +11,8 @@
 #include <xonline.h>
 
 /* The host keeps two lists without gaps in c_network_game_session::roster_summary. A party can have
-   players on several consoles. Its session ID groups them together. */
+   players on several consoles. Its session ID groups them together. s_matchmaking_setup
+   exposes the player arrays separately so the host can pass them directly when creating a match. */
 struct s_session_summary
 {
 	long party_count;

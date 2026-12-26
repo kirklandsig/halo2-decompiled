@@ -115,7 +115,7 @@ void simulation_event_send_weapon_fire(
 		s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[weapon->definition_index & 0xffff].bytes;
 		// Keep the byte stride to preserve the original stack layout.
 		byte *barrel = (byte *)definition->barrels + barrel_index * (long)sizeof(s_control_barrel_definition);
-		if (((s_control_barrel_definition *)barrel)->projectile_mode != _control_projectile_local)
+		if (((s_control_barrel_definition *)barrel)->projectile_mode != _weapon_projectile_local)
 		{
 			// Report a carried weapon by its owner and slot, and a loose weapon by its own index.
 			long owner_index = NONE;

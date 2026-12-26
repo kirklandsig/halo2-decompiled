@@ -76,7 +76,8 @@ CHECK_SIZE(s_network_observer_owner, 0x24);
 
 /* The observer keeps one channel per remote machine. Times and delays are in milliseconds.
    Budgets are in bits per second, burst limits in bytes awaiting acknowledgement and packet rates
-   in packets per second. */
+   in packets per second. s_observer_bandwidth_channel and s_channel_send_limits_view
+   address parts of this record separately to match the original's code. */
 struct s_network_observer_channel
 {
 	long state;                     /* e_network_observer_channel_state */

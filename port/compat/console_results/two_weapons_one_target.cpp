@@ -29,7 +29,7 @@ static s_object_relevance_source port_send_aim(s_aim_target_result const *aim)
 	s_aim_target_result received;
 	port_check(simulation_read_aim_target(&stream, &received), "read the shot target");
 	s_object_relevance_source target = {};
-	target.object_index = NONE;
+	target.target_object_index = NONE;
 	simulation_aim_target_to_object(&received, &target);
 	return target;
 }
@@ -61,12 +61,12 @@ static void port_test(void)
 		definitions[hand].trigger_count = definitions[hand].barrel_count = 1;
 		definitions[hand].triggers = &trigger;
 		definitions[hand].barrels = (s_weapon_barrel_definition *)&barrels[hand];
-		barrels[hand].projectile_mode = _control_projectile_local;
+		barrels[hand].projectile_mode = _weapon_projectile_local;
 	}
 	s_object_relevance_source aim = {};
-	aim.object_index = 2;
-	aim.identifier = 3;
-	aim.first = aim.second = 1.0f;
+	aim.target_object_index = 2;
+	aim.target_marker_index = 3;
+	aim.primary_aim_strength = aim.secondary_aim_strength = 1.0f;
 	s_simulation_control_packet packet;
 	simulation_control_read_weapon_triggers(0, &aim, &packet);
 	port_check(!packet.send_aim_target, "two straight shots carry no target");
@@ -75,16 +75,17 @@ static void port_test(void)
 		barrels[hand].flags_low = 1;
 		simulation_control_read_weapon_triggers(0, &aim, &packet);
 		s_object_relevance_source target = port_send_aim(&packet.aim_target);
-		port_check(target.object_index == 2 && target.identifier == 3 && target.first > 0.0f,
+		port_check(target.target_object_index == 2 && target.target_marker_index == 3 && target.primary_aim_strength > 0.0f,
 			"either hand can track the same marker");
-		port_check(target.flags & k_aim_tracking_only, "the other hand gets no help");
+		port_check(target.aim_flags & k_aim_tracking_only, "the other hand gets no help");
 		barrels[hand].flags_low = 0;
 	}
 	units[0].controlling_player = 1;
 	simulation_control_read_weapon_triggers(0, &aim, &packet);
 	s_object_relevance_source target = port_send_aim(&packet.aim_target);
-	port_check(!target.flags && target.first == 1.0f && target.second == 1.0f, "a gamepad keeps both scores");
-	aim.first = aim.second = 0.01f;
+	port_check(!target.aim_flags && target.primary_aim_strength == 1.0f && target.secondary_aim_strength == 1.0f,
+		"a gamepad keeps both scores");
+	aim.primary_aim_strength = aim.secondary_aim_strength = 0.01f;
 	simulation_control_read_weapon_triggers(0, &aim, &packet);
-	port_check(port_send_aim(&packet.aim_target).object_index == NONE, "a score that rounds to zero gives no lock");
+	port_check(port_send_aim(&packet.aim_target).target_object_index == NONE, "a score that rounds to zero gives no lock");
 }

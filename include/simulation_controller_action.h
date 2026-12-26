@@ -15,20 +15,21 @@ enum
 	_control_remote_on_client = 5
 };
 
-/* The controller's view of s_simulation_world_player. The game player index includes the datum salt.
+/* The controller's view of s_simulation_world_player. datum_index includes the player salt.
+   The controller uses a world pointer and a typed action where the world stores an address and words.
    Both indices and control_mode are NONE in a vacant slot. */
 struct s_simulation_controller
 {
 	long player_index; /* slot in the world and control channel */
-	long game_player_index;
+	long datum_index;
 	long control_mode; /* where to read this player's actions */
 	t_player_key key;
 	s_machine_address machine;
 	byte field_1e[2];
 	c_simulation_world_state *world;
-	bool has_left_game; /* The watcher invalidated this slot, preventing confirmation. */
+	bool is_invalidated; /* The watcher invalidated this slot, preventing confirmation. */
 	bool is_confirmed;
-	byte field_26[2];
+	byte unknown26[2];
 	long state_time; /* game tick of the cached action, NONE before the first */
 	s_player_action action;
 };

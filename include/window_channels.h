@@ -579,7 +579,7 @@ struct s_ui_globals_definition
 		short lower;
 		short upper;
 	} *ranges;
-	/* Screen flags select one of four fonts and the corresponding title and subtitle bounds. */
+	/* Screen flags select the title font and the bounds of both labels. The subtitle uses the default font. */
 	short title_fonts[k_screen_title_set_count];
 	color4f title_color;
 	struct

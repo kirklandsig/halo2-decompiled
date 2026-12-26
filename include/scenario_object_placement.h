@@ -27,7 +27,8 @@ CHECK_SIZE(s_scenario_block, 8);
 
 enum { k_placement_tint_color_count = 4 };
 
-// Each type supplies its own stride. Only scenery uses the multiplayer flags at the end.
+// Each type supplies its own stride. s_scenery_placement in scenery.cpp describes the tail
+// from 0x4c for scenery, the only type that uses multiplayer_flags.
 struct s_scenario_object_placement
 {
 	short palette_index;

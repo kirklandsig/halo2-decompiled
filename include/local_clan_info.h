@@ -28,6 +28,8 @@ struct s_local_clan_info
 	dword member_count;  /* The last member to leave deletes the clan. */
 };
 #pragma pack(pop)
+/* The menus round the storage for a local clan up to a whole number of dwords. */
+#define k_local_clan_buffer_size 0x6a4
 CHECK_SIZE(s_local_clan_info, 0x6a2);
 CHECK_OFFSET(s_local_clan_info, xuid, 0);
 CHECK_OFFSET(s_local_clan_info, name, 0xc);

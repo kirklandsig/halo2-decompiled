@@ -73,9 +73,9 @@ CHECK_OFFSET(c_simulation_world_state, state, 0x8);
 // @retail 0x82ac0
 void simulation_aim_target_to_entity(s_object_relevance_source *source, s_aim_target_result *result)
 {
-	if (source->first > 0.0f || source->second > 0.0f)
+	if (source->primary_aim_strength > 0.0f || source->secondary_aim_strength > 0.0f)
 	{
-		long index = source->object_index;
+		long index = source->target_object_index;
 		if (index != NONE && object_try_get(index, (dword)NONE))
 		{
 			// A client knows the target by the entity it received from the authority.
@@ -88,9 +88,9 @@ void simulation_aim_target_to_entity(s_object_relevance_source *source, s_aim_ta
 			if (mapped != NONE)
 			{
 				result->entity_identifier = mapped;
-				result->marker_index = source->identifier;
-				result->primary_strength = source->first;
-				result->secondary_strength = source->second;
+				result->marker_index = source->target_marker_index;
+				result->primary_strength = source->primary_aim_strength;
+				result->secondary_strength = source->secondary_aim_strength;
 			}
 		}
 	}
@@ -524,15 +524,15 @@ void simulation_aim_target_to_object(const s_aim_target_result *source, s_object
 			long object_index = simulation_entity_get_object(entity_index);
 			if (object_index != NONE)
 			{
-				result->object_index = object_index;
-				result->identifier = source->marker_index;
-				result->first = source->primary_strength;
-				result->second = source->secondary_strength;
+				result->target_object_index = object_index;
+				result->target_marker_index = source->marker_index;
+				result->primary_aim_strength = source->primary_strength;
+				result->secondary_aim_strength = source->secondary_strength;
 #if GAME_BUILD
-				if (!result->first && !result->second)
+				if (!result->primary_aim_strength && !result->secondary_aim_strength)
 				{
-					result->first = 1.0f;
-					result->flags |= k_aim_tracking_only;
+					result->primary_aim_strength = 1.0f;
+					result->aim_flags |= k_aim_tracking_only;
 				}
 #endif
 			}

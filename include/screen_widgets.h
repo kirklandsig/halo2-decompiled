@@ -76,7 +76,8 @@ enum e_widget_grid_order
 	_widget_grid_by_columns
 };
 
-/* The first title set flagged in this order supplies fonts and bounds. Set zero is the default. */
+/* The first flagged set supplies both rectangles and the title font. Set zero is the default.
+   The subtitle always uses the default font. */
 enum
 {
 	k_screen_title_set_3_flag = 1 << 0,
@@ -197,10 +198,10 @@ struct short_rectangle2d;
    The menus use individual appearance bytes and controller bits. The file holds these in larger blocks. */
 struct s_player_profile_settings
 {
-	dword flags;
-	dword profile_flags; /* Default profile and saved campaign flags in s_player_profile. */
+	dword unknown00;
+	dword flags; /* Default profile and saved campaign flags in s_player_profile. */
 	word name[k_profile_name_capacity];
-	byte gamertag[k_saved_gamertag_capacity];
+	byte gamertag[k_saved_gamertag_capacity]; /* Last gamertag, or an empty string. */
 	byte unknown058[0x5c - 0x58];
 	long last_campaign_level;
 	byte unknown060[0xe4 - 0x60];

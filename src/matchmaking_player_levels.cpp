@@ -28,7 +28,7 @@ void matchmaking_update_player_levels(c_session_state_matchmaking *state)
 				{
 					s_network_session_player *player = &session->players[player_index];
 					long summary_index = session_summary_find_player(
-						(s_session_summary *)setup->summary, (long)&player->user_id);
+						(s_session_summary *)setup->machines, (long)&player->user_id);
 					if (summary_index != NONE)
 					{
 						long &level = setup->hopper_levels[summary_index];

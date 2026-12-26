@@ -52,7 +52,7 @@ struct s_session_interface_globals
 	};
 	long address_translation_mode;  /* NAT type at the time of the probe. */
 	long estimated_bandwidth;       /* Upload estimate saved with the probe, in bits per second, or NONE. */
-	long maximum_machine_count;     /* Player limit saved with the probe and shown as the maximum machine count. */
+	long player_limit;              /* The menu shows this as the maximum machine count. */
 
 	long map_load_status;           /* e_map_load_status for the selected map. */
 	long map_load_percent;          /* Includes maps the selected map depends on. */
