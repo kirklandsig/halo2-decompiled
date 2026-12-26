@@ -39,15 +39,18 @@ the bit is zero. Other join types leave it untouched.
 A host that leaves, or that looks for a better one, compares the members in pairs with
 [`network_session_member_is_better_host`](../../src/network_session_host_choice.cpp): first who reaches
 more of the others, then who has fewer players, then who has the better mix of upload rate and round
-trip. If the host is gone, the machines that are left vote
-([`network_session_handle_election`](../../src/network_session_host_and_peers.cpp)): first who reaches more
-machines, then the higher upload rate, then the earlier place in the list.
-[`network_session_choose_best_host`](../../src/network_session_codecs.cpp) makes nobody the host. The game
-takes from it only the bandwidth and the number of players that the best member could carry.
+trip. A host that means to stay gives way only to a better one that reaches everybody. If the host is
+gone, the machines that are left vote
+([`network_session_handle_election`](../../src/network_session_host_and_peers.cpp)): first the newer list of
+members, then who reaches more machines, then the higher upload rate, then the earlier place in the
+list. The winner then looks for a better host in the first way.
+[`network_session_choose_best_host`](../../src/network_session_codecs.cpp) makes nobody the host. It has
+rules of its own, and the game takes from it only the bandwidth and the number of players that the best
+member could carry.
 
-`election_decode` reads the session ID, previous and proposed host addresses, membership
-version, host member index and bandwidth estimate. A five-bit count precedes up to 16
-six-byte machine addresses. The decoder rejects counts above 16.
+`election_decode` reads the session ID, the identities of the previous and the proposed host
+(288 bits each), membership version, host member index and bandwidth estimate. A five-bit
+count precedes up to 16 six-byte machine addresses. The decoder rejects counts above 16.
 
 Two 16-bit masks follow. Each bit refers to a position in the machine list. `reachable_mask`
 marks machines the proposed host can reach. `agreement_mask` marks machines that agree on

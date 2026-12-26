@@ -80,8 +80,8 @@ Some kinds of actor have extra children (`g_actor_behavior_overrides_table`). Th
 join an assault, for example.
 
 The groups for cover and for retreat give themselves no priority. Only a trigger starts them. The
-trigger may stand deep in combat, but the group then goes in right below the root (`wanted_type`), and
-combat is stopped.
+trigger may stand deep in combat, but the group then goes in right below the root, or below a command
+script that runs (`wanted_type`), and combat is stopped.
 
 ## What the functions of a behavior do
 
@@ -107,7 +107,7 @@ An event can offer a child to a group for some ticks, first in the list, last, o
 | Event | Offered behavior | Function |
 | --- | --- | --- |
 | A projectile sticks to the actor | `flee_projectile`, `threat_aggression` | `actor_update_tracked_hazard` in [prop_tracking_and_hazards.cpp](../../src/prop_tracking_and_hazards.cpp) |
-| A leader or one of its own kind dies near it | `retreat_leader`, `retreat_casualty`, `lone_aggression` | `actor_on_ally_death` in [actor_props.cpp](../../src/actor_props.cpp) |
+| A leader or one of its own kind dies | `retreat_leader`, `retreat_casualty`, `lone_aggression` | `actor_on_ally_death` in [actor_props.cpp](../../src/actor_props.cpp) |
 | It is startled, or finds a dead friend | `retreat_surprise`, `ally_body` | `actor_raise_surprise_level`, `actor_on_finding_ally_body`, same file |
 | It is alarmed from one tick to the next | `wait` | `actor_update_alert_state` in [actor_threat_assessment.cpp](../../src/actor_threat_assessment.cpp) |
 | Its route is blocked by something it can shoot | `shoot_obstacle` | `path_finalize_actor_route` in [path.cpp](../../src/path.cpp) |
@@ -133,7 +133,7 @@ Some behaviors are for several actors: `stalk`, `joint_search`, `share_sightings
    chance decides each tick. The difficulty scales the odds.
 2. `actor_plan_grenade_throw` in
    [actor_behavior_flee_projectile.cpp](../../src/actor_behavior_flee_projectile.cpp) wants an animation for the
-   throw, the point ahead of the actor and in range, and no friend near it.
+   throw, a point in range and not behind the actor, and no friend near that point.
 3. [`actor_prepare_grenade_throw`](../../src/actor_grenade_preparation.cpp) works out the arc and tests it.
 4. [`actor_update_weapon_fire`](../../src/actor_firing_update.cpp) plans again and asks the unit to throw.
 

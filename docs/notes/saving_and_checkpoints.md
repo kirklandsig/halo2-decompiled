@@ -46,7 +46,7 @@ apart (`k_checkpoint_check_interval_seconds`). One bad answer starts the count a
 An awake enemy counts as a threat within 4 units of a player. It also counts within 15 units if it
 sees the player that it is after. Some weapons raise the 15 units to their own range plus 5. An enemy
 that has lost sight of a player counts within 12 units for 3 seconds, or for 5 if it is after that
-player.
+player. Some kinds of enemy count only within the 4 units (`is_close_range_threat`).
 
 A script can ask the same question with `hs_checkpoint_can_save`, and a condition of a level's
 characters can too (`_condition_can_save` in
@@ -55,8 +55,9 @@ characters can too (`_condition_can_save` in
 ## From the request to the file
 
 1. The third good answer comes. [`checkpoint_restore_player_vitality`](../../src/checkpoint_sequence.cpp)
-   heals the body of every hurt player. The save therefore holds a healthy player, and so does the
-   game that goes on. The 10 seconds until the next checkpoint begin.
+   heals the body of every hurt player, but not the shield. The save therefore holds a healthy player,
+   and so does the game that goes on. The 10 seconds until the next checkpoint begin. A forced save
+   does all this without the answers. A save during a cutscene leaves this step out.
 2. [`main_request_checkpoint_save`](../../src/main_requests.cpp) sets `main_globals.save_map`. In a campaign
    it plays a sound and shows the message that the game is being saved.
 3. `main_has_pending_request` sees the request and stops the remaining ticks of this frame. The world
@@ -82,13 +83,15 @@ the part of the level that was loaded.
 ## The two copies
 
 There are two files, `savegame0.bin` and `savegame1.bin`. Each checkpoint goes into the one that was
-not used last. A failed write therefore never spoils the checkpoint before it.
+not used last. A failed write leaves the other copy whole, but the game does not turn to it: the next
+death starts the level again.
 
-After a death the game takes the newer copy. The older one has a single use. Each time the countdown
-after a death begins less than 8 seconds of play after the save, `game_state_count_quick_reverts` in
-[game_state_lifecycle.cpp](../../src/game_state_lifecycle.cpp) counts one. The fifth in a row gives up the
-newer copy and goes back to the older. So a checkpoint made just before certain death does not hold
-the player for good. A death after 8 seconds or more, or a new checkpoint, starts the count again.
+After a death the game takes the newer copy. The older one is there for one case. Each time the
+countdown after a death begins less than 8 seconds of play after the save,
+`game_state_count_quick_reverts` in [game_state_lifecycle.cpp](../../src/game_state_lifecycle.cpp) counts
+one. The fifth in a row gives up the newer copy, and the older one serves until the next checkpoint. So
+a checkpoint made just before certain death does not hold the player for good. A death after 8 seconds
+or more, or a new checkpoint, starts the count again.
 
 A new map forgets both copies (`game_state_map_begin`, same file).
 
@@ -106,9 +109,10 @@ some player is dead, and that every player is. In a campaign
 - At zero the game sets `main_globals.revert_pending`. The next frame goes back.
 
 [`main_perform_revert`](../../src/main_revert.cpp) calls `game_state_restore_selected_save`. That function
-waits for a write that is still going on. It checks the copy, loads the right part of the level and
-reads the block over the running game. Callbacks then rebuild what the block does not hold, such as
-the physics bodies, the sounds and the cameras. A request that waited for a safe moment is dropped.
+waits for a write that is still going on. It checks that the copy was written whole and fits, loads the
+right part of the level and reads the block over the running game. Callbacks then rebuild what the
+block does not hold, such as the physics bodies, the sounds and the cameras. A request that waited for
+a safe moment is dropped.
 
 Without a usable copy it sets `main_globals.reset_map`, and the level starts from its beginning.
 
@@ -123,9 +127,9 @@ whether this tick is the one just loaded (`hs_game_is_at_loaded_tick`) and leave
 
 A checkpoint file is good only while its map is loaded. When a player quits a solo campaign,
 [`main_perform_quit`](../../src/main_quit_and_bsp_switch.cpp) calls `game_state_save_to_profile`. It first goes
-back to the last checkpoint, so whatever came after it is lost. Then it writes the whole block to
-`auxilary.bin` (spelled that way) in the folder of the player's profile. A campaign for two is not
-kept. Its players choose a level again.
+back to the last checkpoint, so whatever came after it is lost. Without a usable checkpoint it keeps
+the game as it stands. Then it writes the whole block to `auxilary.bin` (spelled that way) in the folder
+of the player's profile. A campaign for two is not kept. Its players go back to the lobby.
 
 The profile notes that it has a saved campaign, and the campaign menu then offers to resume it
 (`c_campaign_options_list` in
@@ -141,9 +145,10 @@ the player has anything to lose.
 
 ## Profiles and game variants
 
-Each profile and each set of multiplayer rules has a folder of its own on the disk. The folder holds
-one small file, named by its kind (`saved_game_type_get_storage_name` in
-[saved_game_storage.cpp](../../src/saved_game_storage.cpp)), and a signature at the file's end.
+Each profile and each set of multiplayer rules has a folder of its own on the disk. Its data is one
+small file, named by its kind (`saved_game_type_get_storage_name` in
+[saved_game_storage.cpp](../../src/saved_game_storage.cpp)), with a signature at the end. A variant's folder
+also has a picture for the console's own menu. A profile's also has the saved campaign.
 
 - A profile (`s_player_profile`, 480 bytes) has the controls, the looks, the furthest level at each
   difficulty and the hints already shown. Finishing a level raises the furthest level and asks for a
@@ -152,8 +157,8 @@ one small file, named by its kind (`saved_game_type_get_storage_name` in
   setting must lie in its range. If one does not, `game_variant_validate_or_reset` in
   [game_variant_validation.cpp](../../src/game_variant_validation.cpp) puts the standard Slayer rules in place
   of the whole set.
-- A new name means a new folder: the worker copies, deletes the old folder and then writes the main
-  file ([saved_game_file_tasks.cpp](../../src/saved_game_file_tasks.cpp)).
+- A new name means a new folder: the worker copies the saved campaign into it, deletes the old folder
+  and only then writes the main file ([saved_game_file_tasks.cpp](../../src/saved_game_file_tasks.cpp)).
 
 ## When the disk is full or a file is broken
 
