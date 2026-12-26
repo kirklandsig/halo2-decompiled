@@ -31850,3 +31850,5 @@ field	c_friends_options_list.entry_count	recipient_capacity
 field	c_clan_options_list.entries	recipient_buffer
 field	c_clan_options_list.entry_count	recipient_capacity
 field	s_vehicle_damage_region.unknown02	flags_and_effect
+field	s_session_member_identity.unknown00	ip_addresses_and_port
+field	s_session_member_identity.unknown10	online_address_data
