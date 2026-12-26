@@ -3,7 +3,6 @@
    code. */
 
 #include "base_definitions.h"
-#include <xtl.h>
 #include "session_lobby_hosting.h"
 #include "party_and_match_sessions.h"
 #include "network_session_records.h"

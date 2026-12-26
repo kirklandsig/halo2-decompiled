@@ -17,7 +17,7 @@ struct s_network_session_player;
 long __fastcall network_session_interface_player_limit(void);
 
 /* Guests share an account ID. Comparing guest numbers distinguishes players on the same account. */
-bool __fastcall xuid_equal(XUID const *a, XUID const *b, bool compare_guest_number);
+bool __fastcall xuid_equal(XUID const *left, XUID const *right, bool compare_guest_number);
 
 bool __fastcall network_session_interface_initialize(void *session_manager);
 
@@ -38,26 +38,26 @@ long __fastcall network_session_interface_get_privacy(void);
 byte *__fastcall network_session_interface_get_leader_editing_flags(void);
 void __fastcall network_session_interface_set_local_name(
 	const wchar_t *machine_name, const wchar_t *session_name);
-void __fastcall network_session_interface_clear_user(long index);
+void __fastcall network_session_interface_clear_user(long user_index);
 
 /* The caller needs a free slot. Without an online ID, the machine address and slot index form a local ID. */
 long __stdcall network_session_interface_allocate_user(dword *xuid);
 
-bool __fastcall network_session_interface_get_user_xuid(long index, XUID *xuid);
+bool __fastcall network_session_interface_get_user_xuid(long user_index, XUID *xuid);
 
 /* For a valid slot the caller can request any combination of controller index, settings and voice flags. */
 bool __fastcall network_session_interface_get_user_properties(
-	long index, long *controller_index, byte *properties, long *voice_flags);
+	long user_index, long *controller_index, byte *properties, long *voice_flags);
 
-void __fastcall network_session_interface_set_user_xuid(long index, const XUID *xuid);
+void __fastcall network_session_interface_set_user_xuid(long user_index, const XUID *xuid);
 void __fastcall network_session_interface_set_user_properties(
-	long index, long controller_index, const byte *properties, long voice_flags);
+	long user_index, long controller_index, const byte *properties, long voice_flags);
 
 /* The connection probe and the current bandwidth estimates form one snapshot for the lobby. */
-void __fastcall network_session_interface_set_connection_probe(const byte *data, long nat_type);
+void __fastcall network_session_interface_set_connection_probe(const byte *probe, long nat_type);
 
 bool __fastcall network_session_interface_get_connection_probe(
-	byte *data, long *nat_type, long *estimated_bandwidth, long *maximum_machine_count);
+	byte *probe, long *nat_type, long *estimated_bandwidth, long *maximum_machine_count);
 
 /* A valid map supplies its campaign ID, map ID and scenario path together. */
 bool __fastcall network_session_interface_get_map_selection(long *campaign_id, long *map_id, byte **scenario_path);
@@ -96,9 +96,11 @@ struct s_sort_key
 	long team_score;
 };
 
-/* Tells whether a goes after b: higher team scores come first, then higher scores of players, then lower
-   player indices. */
-bool __stdcall sort_key_less_than(const s_sort_key *left, const s_sort_key *right, void *context);
+/* The left entry follows the right if it has a lower team score or, on a tie, a lower player score.
+   Equal scores favor the lower player index. */
+bool __stdcall sort_key_less_than(const s_sort_key *left, const s_sort_key *right, void *unused);
+
+enum { k_map_load_complete_percent = 100 };
 
 /* The lobby uses this machine's map status to distinguish a local failure from one on another machine. */
 long __fastcall network_session_interface_get_map_load_status(long *percent);
@@ -127,14 +129,14 @@ bool __fastcall network_session_interface_boot_player_machine(long player_index)
 
 /* Only the leader changes the campaign, map and scenario path. Other members of a live party report
    success without changing the selection. */
-bool __fastcall network_session_interface_set_map_selection(long campaign_id, long map_id, const char *string);
+bool __fastcall network_session_interface_set_map_selection(long campaign_id, long map_id, const char *scenario_path);
 
 /* lobby_mode is an e_party_purpose. */
 bool __fastcall network_session_interface_set_lobby_mode(long lobby_mode);
 
 /* A successful map selection by the lobby leader cancels the countdown. */
 bool __fastcall network_session_interface_set_map_selection_and_stop_countdown(
-	long campaign_id, long map_id, const char *string);
+	long campaign_id, long map_id, const char *scenario_path);
 
 /* Changing the campaign difficulty cancels the countdown. NONE clears the difficulty. */
 bool __fastcall network_session_interface_set_campaign_difficulty(short difficulty);
@@ -188,9 +190,9 @@ enum e_hopper_eligibility
 
 /* Returns an e_hopper_eligibility. A clan game also requires a common clan ID and enough host bandwidth for a
    full match. */
-long __fastcall network_session_check_hopper_eligibility(c_network_game_session *session, long variant_index);
+long __fastcall network_session_check_hopper_eligibility(c_network_game_session *session, long selected_hopper_index);
 
-/* The same for the party of this machine. */
+/* Checks the playlist for this machine's party, if it has one. */
 long __stdcall network_session_interface_check_hopper(long hopper_index);
 
 #endif
