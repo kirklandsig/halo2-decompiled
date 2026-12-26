@@ -40,6 +40,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.append(str(ROOT / "port"))
+import test_programs  # noqa: E402  (port/test_programs.py)
 import test_settings  # noqa: E402  (port/test_settings.py)
 from linker.commands import load_probe  # noqa: E402
 OUT = ROOT / "build" / "port" / "first-start-test"
@@ -538,8 +539,7 @@ class Place:
         shutil.rmtree(self.bin, ignore_errors=True)
         self.bin.mkdir()
         for name in programs or ("zenity",):
-            (self.bin / name).write_text(ZENITY)
-            (self.bin / name).chmod(0o755)
+            test_programs.write_program(self.bin / name, ZENITY)
         (self.bin / "answers").write_text("".join(a + "\n" for a in answers))
         return {"DISPLAY": ":port-test", "PATH": "%s:/usr/bin:/bin" % self.bin}
 
