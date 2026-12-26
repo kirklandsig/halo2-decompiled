@@ -4,7 +4,7 @@
 // If expansion fails, the search retries with a smaller simplex and then with small random offsets.
 
 #include <math.h>
-#include <xmmintrin.h>
+#include "havok_query_transform.h"
 #include "havok_shape_penetration_test.h"
 #include <float.h>
 #include "havok_referenced_objects.h"
@@ -53,17 +53,10 @@ static __declspec(align(16)) const float g_havok_penetration_height_tolerance[4]
 
 extern __m128 g_havok_zero_vector;
 
-// The rotation methods use the three axes as matrix columns.
-struct c_query_transform
+// This view of c_query_transform stores only the three corner offsets to match the original's code.
+struct c_query_transform_view
 {
 	__m128 axes[3];
-};
-
-struct s_havok_turned_direction
-{
-	__m128 value;
-	void rotate(const c_query_transform *matrix, const __m128 *direction);
-	void inverse_rotate(const c_query_transform *matrix, const __m128 *direction);
 };
 
 // The search keeps the second support point in both local frames so it can subtract points
@@ -504,7 +497,7 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 				s_havok_shape_pair_support support;
 				((c_havok_pair_support_query const *)this)->havok_pair_get_support_points(&face->normal, &support);
 				__m128 support_difference = _mm_sub_ps(support.first, support.second_placed);
-				c_query_transform corner_offsets;
+				c_query_transform_view corner_offsets;
 				__m128 const &corner_0_ref = *face->edges[0].vertex;
 				__m128 const corner_0 = corner_0_ref;
 				__m128 const &corner_1_ref = *face->edges[1].vertex;
@@ -517,7 +510,7 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 				// Multiplication by the transpose gives one projection onto the face normal
 				// per corner. Stop if any of the three falls below tolerance.
 				s_havok_turned_direction heights;
-				heights.inverse_rotate(&corner_offsets, &face->normal);
+				heights.inverse_rotate((c_query_transform const *)&corner_offsets, &face->normal);
 				int const below_tolerance_mask = _mm_movemask_ps(
 					_mm_cmplt_ps(heights.value, *(__m128 const *)g_havok_penetration_height_tolerance));
 				if (below_tolerance_mask & k_face_vertex_mask)

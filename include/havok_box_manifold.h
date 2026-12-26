@@ -6,22 +6,89 @@
 
 #include "havok_box_manifold_entry.h"
 #include "havok_transform_agent.h"
+#include "havok_query_transform.h"
 #include "layout_checks.h"
 
 /* The shared normal points from the second box toward the first. The agent saves it in the first
-   box's frame and can also keep it in the second's while at least two contacts remain. */
+   box's frame and can also keep it in the second's while at least two contacts remain.
+   The temporary manifold ends at the last flag without padding to match the original's code. */
+#pragma pack(push, 1)
 class c_havok_box_contact_manifold
 {
 public:
-	char cached_normals[2 * sizeof(__m128)];
+	union
+	{
+		char cached_normals[2 * sizeof(__m128)];
+		struct
+		{
+			float normal[4];
+			float local_normal[4];
+		};
+	};
 	s_havok_box_manifold_entry entries[k_havok_box_manifold_capacity];
 	long face_contact_count;  /* Corners touching faces. */
 	int count;
 	bool is_full;  /* No more contacts needed. Four face contacts suffice. Removing one clears this. */
-	bool has_second_normal;  /* local_normal in the refresh view holds the normal in the second box. */
+	bool has_second_normal;  /* local_normal holds the normal in the second box's frame. */
 
 	c_havok_box_contact_manifold();
+	void remove(int index, long first_body, long second_body);
 };
+#pragma pack(pop)
+
+CHECK_OFFSET(c_havok_box_contact_manifold, local_normal, 0x10);
+CHECK_OFFSET(c_havok_box_contact_manifold, entries, 0x20);
+CHECK_OFFSET(c_havok_box_contact_manifold, count, 0x54);
+CHECK_SIZE(c_havok_box_contact_manifold, 0x5a);
+
+/* The normal test writes one byte. The caller reserves four to match the original's code. */
+struct s_havok_normal_refresh_result
+{
+	bool value;
+	char unknown1[3];
+
+	s_havok_normal_refresh_result(bool value_)
+	{
+		value = value_;
+	}
+};
+
+CHECK_SIZE(s_havok_normal_refresh_result, 4);
+
+struct s_havok_box_normal_cache;
+
+/* The transform places the second box in the first box's frame. */
+class c_havok_box_normal_test
+{
+public:
+	char unknown0[0x70];
+	c_query_transform transform;
+
+	s_havok_normal_refresh_result havok_box_is_normal_stale(s_havok_box_normal_cache *normal_cache);
+};
+
+class c_havok_box_contact_listener;
+struct s_havok_box_contact_buffer;
+
+/* transform places the first box in the world. second_transform places the second box
+   in the first box's frame. */
+class c_havok_box_manifold_refresher
+{
+public:
+	long pair_first;
+	long pair_second;
+	char unknown8[4];
+	c_havok_box_contact_listener *listener;
+	s_havok_box_contact_buffer **points;
+	c_query_transform const *transform;
+	char unknown18[0x58];
+	c_query_transform second_transform;
+
+	void havok_box_prune_misaligned_contacts(c_havok_box_contact_manifold *contacts);
+};
+
+CHECK_OFFSET(c_havok_box_normal_test, transform, 0x70);
+CHECK_OFFSET(c_havok_box_manifold_refresher, second_transform, 0x70);
 
 /* The query supplies the largest gap that still counts as touching. */
 struct s_havok_box_pair_input
@@ -83,6 +150,7 @@ CHECK_OFFSET(c_havok_box_pair_agent, manifold, 0x10);
 CHECK_OFFSET(c_havok_box_pair_agent, manifold.entries, 0x30);
 CHECK_OFFSET(c_havok_box_pair_agent, manifold.count, 0x64);
 CHECK_OFFSET(c_havok_box_pair_agent, manifold.has_second_normal, 0x69);
+CHECK_OFFSET(c_havok_box_pair_agent, field_6c, 0x6c);
 CHECK_SIZE(c_havok_box_pair_agent, 0x70);
 
 #endif

@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): adds contacts to the manifold of a pair of boxes, which holds at most
 // eight. A contact pairs a corner with a face or one edge with another. Nearby corners are tried here too.
-#include "havok_box_manifold_entry.h"
+#include "havok_box_manifold.h"
 #include "havok_box_contact_candidate.h"
 #include <float.h>
 #include <xmmintrin.h>
@@ -75,12 +75,6 @@ class c_havok_box_feature_set
 {
 public:
 	int havok_box_insert_feature_pair(long first_body, long second_body, const s_havok_box_feature_entry *entry);
-};
-
-class c_havok_box_contact_manifold
-{
-public:
-	void remove(int index, long first_body, long second_body);
 };
 
 // The contact manager. add_contact returns the id of the new contact, or 0xffff when it refuses it.

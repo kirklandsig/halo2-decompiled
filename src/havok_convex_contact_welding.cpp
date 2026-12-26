@@ -41,35 +41,11 @@ __forceinline void havok_welder_mark_time(char const *label)
 	}
 }
 
-struct c_query_transform
-{
-	__m128 axes[3];
-	__m128 position;
-};
-
 struct s_havok_weld_placement
 {
 	__m128 field_0;
 	__m128 field_10;
 	c_query_transform transform;
-};
-
-// Inverse rotation expresses the world normal in the container's frame.
-struct s_havok_turned_direction
-{
-	__m128 value;
-
-	s_havok_turned_direction() {}
-	s_havok_turned_direction(s_havok_turned_direction const &other) : value(other.value) {}
-	void operator=(s_havok_turned_direction const &other)
-	{
-		value = other.value;
-	}
-	float &operator()(int index)
-	{
-		return value.m128_f32[index];
-	}
-	void inverse_rotate(const c_query_transform *matrix, const __m128 *direction);
 };
 
 // A wrapper stores its child in the fourth word.
@@ -115,8 +91,6 @@ struct s_havok_weld_body
 typedef s_havok_pair_test_result (__cdecl *t_havok_pair_test_callback)(s_havok_pair_create_table const *dispatcher, long first, long second);
 extern t_havok_pair_test_callback g_havok_convex_pair_test_callback;
 
-struct s_havok_weld_limits;
-
 struct s_havok_weld_input
 {
 	s_havok_pair_create_table const *dispatcher;
@@ -124,60 +98,6 @@ struct s_havok_weld_input
 	float tolerance;
 	s_havok_weld_limits const *limits;
 };
-
-// This view of s_havok_convex_contact_candidate uses the welder's vector copies
-// and inverse rotation for the test in the container's frame.
-struct s_havok_convex_part_contact
-{
-	s_havok_turned_direction local_normal;
-	s_havok_turned_direction local_point_a;
-	float distance;
-	float weight;
-	s_havok_turned_direction local_point_b;
-	s_havok_turned_direction world_normal;
-};
-
-struct s_havok_welding_surface_ray
-{
-	__m128 start;
-	__m128 direction;
-};
-
-struct s_havok_weld_surface
-{
-	s_havok_turned_direction point;
-	s_havok_turned_direction direction;
-};
-
-class c_havok_weld_part_agent;
-
-// s_havok_weld_entry_block copies these addresses and floats as words. Culling copies the
-// same contact with s_havok_weld_vector in havok_weld_contact_culling.cpp.
-// The surface uses the container's frame. Only vertex or edge contacts on the child part
-// (one or two feature vertices) are marked weldable and can be removed by the visibility test.
-struct s_havok_weld_candidate
-{
-	s_havok_convex_part_contact contact;
-	s_havok_weld_surface surface;
-	c_havok_weld_part_agent *agent;
-	c_havok_weld_shape const *child_geometry;
-	long shape_key;
-	char is_weldable;
-	char has_contact;
-};
-
-struct s_havok_weld_range
-{
-	s_havok_weld_candidate *data;
-};
-
-class c_havok_contact_welding_test
-{
-public:
-	int havok_weld_cull_hidden_contacts(s_havok_welding_surface_ray const *ray, s_havok_weld_range *entries, int first, int end, s_havok_weld_limits const *limits);
-};
-
-CHECK_SIZE(s_havok_weld_candidate, 0x80);
 
 // The caller reads the first byte of the four-byte result to tell whether the agent found a contact.
 struct s_havok_contact_found_flag
@@ -301,8 +221,8 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 				if (found.value)
 				{
 					welded.data[welded.size - 1].contact = contact;
-					s_havok_turned_direction direction;
-					direction.inverse_rotate(&part.placement->transform, &contact.world_normal.value);
+					s_havok_turned_direction_view direction;
+					((s_havok_turned_direction *)&direction)->inverse_rotate(&part.placement->transform, &contact.world_normal.value);
 					s_havok_weld_surface *surface = &welded.data[welded.size - 1].surface;
 					float const separation = contact.distance;
 					surface->point = contact.local_point_b;
@@ -357,8 +277,8 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 			s_havok_welding_surface_ray ray;
 			ray.start = point->local_point_b;
 			ray.start.m128_f32[3] = distance;
-			s_havok_turned_direction direction;
-			direction.inverse_rotate(&container_body->placement->transform, &point->normal_and_distance);
+			s_havok_turned_direction_view direction;
+			((s_havok_turned_direction *)&direction)->inverse_rotate(&container_body->placement->transform, &point->normal_and_distance);
 			ray.direction = direction.value;
 			active_count = ((c_havok_contact_welding_test *)this)->havok_weld_cull_hidden_contacts(
 				&ray, (s_havok_weld_range *)&welded, 0, active_count, input->limits);

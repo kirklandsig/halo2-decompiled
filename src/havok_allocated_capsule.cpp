@@ -1,22 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): a capsule on the heap, built from a description: two end points and
 // a radius.
-#include "havok_shape_base.h"
-
-#if GAME_BUILD
 #include "havok_allocated_capsule.h"
-#else
-class c_havok_allocated_capsule : public c_havok_rounded_shape_base
-{
-public:
-	HAVOK_REFERENCED_NEW(k_havok_shape_memory_tag)
-
-	__m128 first;
-	__m128 second;
-
-	c_havok_allocated_capsule(s_havok_rounded_primitive_settings const &info);
-};
-#endif
 
 // The fourth term of each end point also holds the radius.
 // @retail 0x2de750
@@ -32,14 +17,7 @@ c_havok_allocated_capsule::c_havok_allocated_capsule(s_havok_rounded_primitive_s
 /* The original capsule uses the virtual functions of c_physics_capsule_shape and its bases. The PC version returns
    the shape kind and vertex count directly. The other queries can use the same functions as c_physics_capsule_shape
    because the two layouts agree from the user value onward. */
-#include "layout_checks.h"
-#include "physics_part_tables.h"
 #include "havok_sphere_cast.h"
-
-CHECK_LAYOUT(offsetof(c_havok_allocated_capsule, radius) == offsetof(c_physics_capsule_shape, radius));
-CHECK_LAYOUT(offsetof(c_havok_allocated_capsule, first) == offsetof(c_physics_capsule_shape, endpoint_a));
-CHECK_LAYOUT(offsetof(c_havok_allocated_capsule, second) == offsetof(c_physics_capsule_shape, endpoint_b));
-CHECK_SIZE(c_havok_allocated_capsule, sizeof(c_physics_capsule_shape));
 
 static inline c_physics_capsule_shape *heap_capsule_segment(c_havok_allocated_capsule const *capsule)
 {

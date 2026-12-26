@@ -3,7 +3,8 @@
 // The tree queries also read command streams to find the first and last leaf offsets.
 
 #include <xmmintrin.h>
-#include "havok_growable_array.h"
+#include "havok_tree_visibility.h"
+#include "havok_query_transform.h"
 #include "havok_convex_search.h"
 #include "havok_text_stream.h"
 #include "havok_output_streams.h"
@@ -39,22 +40,10 @@ __declspec(align(16)) static const unsigned long direction_sign_mask[4] = {
 	0x80000000, 0x80000000, 0x80000000, 0x80000000
 };
 
-struct c_query_transform
-{
-	__m128 axes[3];
-	__m128 position;
-};
-
 struct c_transformed_point
 {
 	__m128 value;
 	void transform(const void *matrix, const __m128 *point);
-};
-
-struct s_havok_turned_direction
-{
-	__m128 value;
-	void inverse_rotate(const c_query_transform *matrix, const __m128 *direction);
 };
 
 // The low 16 bits of the fourth lane hold the vertex ID.
@@ -68,7 +57,8 @@ union s_havok_tagged_support_vertex
 	} vertex;
 };
 
-class c_havok_pair_support_shape
+// This view of c_havok_pair_support_shape has the support query slots to match the original's code.
+class c_havok_pair_support_shape_view
 {
 public:
 	virtual void slot_0() {}
@@ -126,28 +116,28 @@ inline __m128 havok_convex_seed_cross3(__m128 const &a, __m128 const &b)
 void s_havok_convex_search_state::start(c_havok_pair_support_shape const *first, c_havok_pair_support_shape const *second, c_query_transform const *transform)
 {
 	__m128 first_reference_vertex;
-	first->get_first_vertex(&first_reference_vertex);
+	((c_havok_pair_support_shape_view const *)first)->get_first_vertex(&first_reference_vertex);
 	__m128 second_reference_vertex;
-	second->get_first_vertex(&second_reference_vertex);
+	((c_havok_pair_support_shape_view const *)second)->get_first_vertex(&second_reference_vertex);
 	c_transformed_point second_reference_in_first;
 	second_reference_in_first.transform(transform, &second_reference_vertex);
 	__m128 direction = _mm_sub_ps(second_reference_in_first.value, first_reference_vertex);
 	s_havok_tagged_support_vertex first_vertex;
-	first->support(&direction, &first_vertex);
+	((c_havok_pair_support_shape_view const *)first)->support(&direction, &first_vertex);
 	first_id = first_vertex.vertex.id;
 	direction = _mm_sub_ps(second_reference_in_first.value, first_vertex.point);
 	s_havok_turned_direction local_direction;
 	local_direction.inverse_rotate(transform, &direction);
 	local_direction.value = _mm_xor_ps(local_direction.value, *(__m128 const *)direction_sign_mask);
 	s_havok_tagged_support_vertex second_vertex;
-	second->support(&local_direction.value, &second_vertex);
+	((c_havok_pair_support_shape_view const *)second)->support(&local_direction.value, &second_vertex);
 	second_id = second_vertex.vertex.id;
 	third_id = k_havok_unused_vertex_id;
 	fourth_id = k_havok_unused_vertex_id;
 	first_count = 1;
 	second_count = 1;
-	first_vertex_limit = first->vertex_limit();
-	second_vertex_limit = second->vertex_limit();
+	first_vertex_limit = ((c_havok_pair_support_shape_view const *)first)->vertex_limit();
+	second_vertex_limit = ((c_havok_pair_support_shape_view const *)second)->vertex_limit();
 }
 
 // Transform all three corners into the first shape's frame. Turn the triangle normal toward
@@ -172,7 +162,7 @@ void s_havok_convex_search_state::havok_convex_start_triangle_search(c_havok_pai
 	__m128 normal = havok_convex_seed_cross3(edge_01, edge_12);
 
 	__m128 first_reference_vertex;
-	first->get_first_vertex(&first_reference_vertex);
+	((c_havok_pair_support_shape_view const *)first)->get_first_vertex(&first_reference_vertex);
 	__m128 const product = _mm_mul_ps(_mm_sub_ps(first_reference_vertex, corners[0].value), normal);
 	if (_mm_movemask_ps(_mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
 		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product))) & 1)
@@ -180,23 +170,13 @@ void s_havok_convex_search_state::havok_convex_start_triangle_search(c_havok_pai
 		normal = _mm_xor_ps(normal, *(__m128 const *)direction_sign_mask);
 	}
 	s_havok_tagged_support_vertex vertex;
-	first->support(&normal, &vertex);
+	((c_havok_pair_support_shape_view const *)first)->support(&normal, &vertex);
 	first_id = vertex.vertex.id;
 	first_count = 1;
 	second_count = k_triangle_corner_count;
-	first_vertex_limit = first->vertex_limit();
+	first_vertex_limit = ((c_havok_pair_support_shape_view const *)first)->vertex_limit();
 	second_vertex_limit = k_triangle_corner_count;
 }
-
-// When a volume encloses a whole tree branch, the volume query records its first and last
-// leaf offsets. These two walks need only the beginning of the volume query's walk state.
-struct s_havok_tree_position
-{
-	long offset;
-	long values[1];
-};
-
-HAVOK_GROWABLE_ARRAY(s_havok_tree_leaf_offsets, long);
 
 // Each walk copies the position on the first write and reuses that copy so the caller's position stays unchanged.
 __forceinline s_havok_tree_position *havok_tree_get_writable_position(s_havok_tree_position const *&position, s_havok_tree_position &copy)
@@ -213,15 +193,6 @@ __forceinline s_havok_tree_position *havok_tree_get_writable_position(s_havok_tr
 #define HAVOK_LEAF_READ_TWO_BYTES(p) (((p)[0] << 8) + (p)[1])
 #define HAVOK_LEAF_READ_THREE_BYTES(p) (((((p)[0] << 8) + (p)[1]) << 8) + (p)[2])
 #define HAVOK_LEAF_READ_FOUR_BYTES(p) (((((((p)[0] << 8) + (p)[1]) << 8) + (p)[2]) << 8) + (p)[3])
-
-class c_havok_tree_node_collector
-{
-public:
-	s_havok_tree_leaf_offsets *offsets;
-
-	void havok_tree_append_last_leaf(s_havok_tree_position const *position, unsigned char const *commands);
-	void havok_tree_append_first_leaf(s_havok_tree_position const *position, unsigned char const *commands);
-};
 
 // Follow the last branch at each split. At the leaf, add its offset to the running offset
 // and append the sum to the list.

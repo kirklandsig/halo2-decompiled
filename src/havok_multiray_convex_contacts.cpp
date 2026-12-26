@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Each ray keeps its contact ID across successive hits on the convex shape.
 // A miss releases the ID so the next hit must request a new one.
+#include "havok_query_transform.h"
 #include "havok_shape_type_names.h"
 #include "havok_timer_marks.h"
 #include "havok_agent_queries.h"
@@ -10,24 +11,10 @@
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
 
-struct c_query_transform
-{
-	__m128 axes[3];
-	__m128 position;
-
-	void inverse_product(const c_query_transform *a, const c_query_transform *b);
-};
-
 struct c_transformed_point
 {
 	__m128 value;
 	void transform(const void *matrix, const __m128 *point);
-};
-
-struct s_havok_turned_direction
-{
-	__m128 value;
-	void rotate(const c_query_transform *matrix, const __m128 *direction);
 };
 
 struct s_havok_multiray_update_cast_input

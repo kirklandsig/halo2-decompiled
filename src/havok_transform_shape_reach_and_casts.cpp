@@ -1,7 +1,9 @@
 // @flags /O2 /GL-
 // A transform shape answers reach and ray queries in the child's coordinate frame.
 
+#include "havok_query_transform.h"
 #include "child_transform.h"
+#include "havok_shape_extents.h"
 #include <stddef.h>
 
 // Subtract the child's position and apply the inverse rotation to get a point in child coordinates.
@@ -24,14 +26,6 @@ static __forceinline __m128 havok_child_inverse_transform_point(s_havok_child_tr
 		_mm_mul_ps(row_2, _mm_shuffle_ps(offset, offset, 0xaa)));
 }
 
-struct c_query_transform;
-
-struct s_havok_turned_direction
-{
-	__m128 value;
-	void rotate(const c_query_transform *matrix, const __m128 *direction);
-};
-
 // The ray carries both filter values unchanged into the child query.
 struct s_havok_child_ray
 {
@@ -44,12 +38,6 @@ struct s_havok_child_ray
 // The full hit record needs a normal, key and initialized fraction.
 struct s_havok_child_ray_hit : public s_havok_turned_direction
 {
-};
-
-struct s_extent_transform
-{
-	__m128 columns[4];
-	void compose(s_extent_transform const *a, s_extent_transform const *b);
 };
 
 struct s_havok_shape_placement

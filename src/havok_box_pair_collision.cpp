@@ -2,7 +2,7 @@
 // Havok (third-party physics library): the collision query of two boxes. It finds how the boxes lie to each
 // other, tests whether any of fifteen axes separates them, and then either finds one contact or keeps the
 // manifold of the pair's contacts up to date.
-#include "havok_box_manifold_entry.h"
+#include "havok_box_manifold.h"
 #include "havok_box_contact_candidate.h"
 #include "havok_box_pair_query.h"
 #include <xmmintrin.h>
@@ -396,18 +396,6 @@ c_havok_box_overlap_result c_havok_box_box_overlap_view::havok_box_pair_is_overl
 	return c_havok_box_overlap_result(true);
 }
 
-// The contacts kept for a pair of boxes. is_full says that the manifold needs no more contacts, and has_second_normal
-// that its normal is also saved in the second box's frame, which takes two contacts or more.
-class c_havok_box_contact_manifold
-{
-public:
-	char unknown0[0x58];
-	bool is_full;
-	bool has_second_normal;
-
-	c_havok_box_contact_manifold();
-};
-
 // An index from 0 to 2 pairs a face of the first box with a corner of the second.
 // Indices 3 to 5 reverse those roles. Higher values identify pairs of edges.
 struct s_havok_box_feature_key
@@ -429,31 +417,10 @@ public:
 	void havok_box_expand_contact_manifold(c_havok_box_feature_table *table, s_havok_box_feature_key key);
 };
 
-struct s_havok_box_normal_cache;
-
-// havok_box_normal_drift.cpp returns one byte. The caller reserves four to match the original's code.
-struct s_havok_normal_refresh_result
-{
-	bool value;
-	char unknown1[3];
-};
-
-class c_havok_box_normal_test
-{
-public:
-	s_havok_normal_refresh_result havok_box_is_normal_stale(s_havok_box_normal_cache *entry);
-};
-
 class c_havok_box_contact_validator
 {
 public:
 	void havok_box_refresh_saved_contacts(c_havok_box_contact_manifold *manifold);
-};
-
-class c_havok_box_manifold_refresher
-{
-public:
-	void havok_box_prune_misaligned_contacts(c_havok_box_contact_manifold *contacts);
 };
 
 // Whether a contact is new. havok_box_set_manifold_normal takes it and does not use it.

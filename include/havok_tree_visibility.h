@@ -4,6 +4,7 @@
 #define HAVOK_TREE_VISIBILITY_H
 
 #include "real_math_types.h"
+#include "havok_growable_array.h"
 
 enum { k_havok_maximum_plane_groups = 8 };
 
@@ -29,5 +30,24 @@ void __cdecl havok_tree_collect_in_planes(void *tree_data, s_visibility_plane_qu
 void __cdecl havok_tree_collect_in_sphere(
 	void *visibility_tree, s_visibility_sphere_query const *query, s_visibility_query_list *leaf_indices,
 	s_visibility_query_list *enclosed_ranges);
+
+/* A fully enclosed branch contributes its first and last leaf offsets. The two walks use
+   only the offset and value at the start of s_havok_tree_walk_state. */
+struct s_havok_tree_position
+{
+	long offset;
+	long values[1];
+};
+
+HAVOK_GROWABLE_ARRAY(s_havok_tree_leaf_offsets, long);
+
+class c_havok_tree_node_collector
+{
+public:
+	s_havok_tree_leaf_offsets *offsets;
+
+	void havok_tree_append_last_leaf(s_havok_tree_position const *position, unsigned char const *commands);
+	void havok_tree_append_first_leaf(s_havok_tree_position const *position, unsigned char const *commands);
+};
 
 #endif

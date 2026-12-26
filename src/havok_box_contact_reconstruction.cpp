@@ -2,7 +2,7 @@
 // Havok (third-party physics library): works out the contacts of a pair of boxes from the short keys that
 // name them. A key gives a corner of one box and a face of the other, or two edges. The manifold keeps the
 // keys and not the points, so its contacts are built again each time it is brought up to date.
-#include "havok_box_manifold_entry.h"
+#include "havok_box_manifold.h"
 #include "havok_box_contact_candidate.h"
 #include "havok_box_corners.h"
 #include <xmmintrin.h>
@@ -339,20 +339,6 @@ void c_havok_second_face_contact::havok_box_second_face_contact(s_havok_second_f
 #include "havok_growable_array.h"
 
 static __declspec(align(16)) const unsigned long havok_vector_absolute_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
-
-// A manifold of up to eight contacts. face_contact_count is the number of them that are a corner on a face.
-class c_havok_box_contact_manifold
-{
-public:
-	char cached_normals[0x20];
-	s_havok_box_manifold_entry entries[k_havok_box_manifold_capacity];
-	long face_contact_count;
-	int count;
-	bool is_full;
-	bool has_second_normal;
-
-	void remove(int index, long first_body, long second_body);
-};
 
 struct s_havok_box_feature_result
 {

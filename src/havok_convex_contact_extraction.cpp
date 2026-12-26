@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // The convex contact builder turns a separating plane and the closest features into a contact.
 // It reverses the plane normal and keeps the signed distance.
-#include <xmmintrin.h>
+#include "havok_convex_pair.h"
 
 #define k_float_sign_bit_mask 0x80000000
 
@@ -14,29 +14,6 @@ struct s_havok_separating_plane
 	{
 		return ((float *)&normal)[3];
 	}
-};
-
-struct s_havok_convex_contact
-{
-	__m128 normal;
-	__m128 point;
-	float distance;
-	float weight;
-};
-
-class c_havok_convex_contact_builder
-{
-public:
-	long first_vertex_count;
-	long second_vertex_count;
-	char pad_8[0x18];
-	__m128 first_point;
-	char pad_30[0x70];
-	__m128 second_origin;
-	char pad_b0[0x80];
-	__m128 third_point;
-
-	void havok_convex_extract_contact(void *unused, s_havok_separating_plane *plane, s_havok_convex_contact *out) const;
 };
 
 // Return a point in the first shape's frame. A single vertex there takes priority.

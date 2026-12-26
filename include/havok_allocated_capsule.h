@@ -3,21 +3,25 @@
 #ifndef HAVOK_ALLOCATED_CAPSULE_H
 #define HAVOK_ALLOCATED_CAPSULE_H
 
-#if GAME_BUILD
 #include "havok_shape_base.h"
+#if GAME_BUILD
 #include "havok_shape_type_names.h"
+#include "physics_part_tables.h"
+#endif
 
 /* The factory and constructor share this virtual table. The allocated capsule has the same layout
    as c_physics_capsule_shape in tag data, so its queries can use that class's methods. */
 class c_havok_allocated_capsule : public c_havok_rounded_shape_base
 {
 public:
+#if GAME_BUILD
 	enum
 	{
 		k_havok_object_has_name_flag = 0x8000,
 		k_havok_object_size_mask = 0x7fff,
 		k_capsule_vertex_count = 2
 	};
+#endif
 
 	HAVOK_REFERENCED_NEW(k_havok_shape_memory_tag)
 
@@ -27,7 +31,8 @@ public:
 
 	c_havok_allocated_capsule(s_havok_rounded_primitive_settings const &info);
 
-	/* Remove any registered name and restore the allocation size before freeing the shape. */
+#if GAME_BUILD
+	/* The port removes any registered name and restores the allocation size before freeing the shape. */
 	virtual ~c_havok_allocated_capsule()
 	{
 		if (size_and_flags & k_havok_object_has_name_flag)
@@ -41,7 +46,7 @@ public:
 	   An unnamed capsule returns zero and leaves the buffer untouched. */
 	virtual unsigned int copy_name(char *buffer, unsigned int size);
 
-	/* The registry copies the name. Pass null to remove it. */
+	/* The registry copies the name. A null name removes it. */
 	virtual void set_name(char const *name);
 
 	virtual void *get_type_descriptor();
@@ -82,8 +87,14 @@ public:
 	/* The initial support vertex is the second endpoint. */
 	virtual void get_first_vertex(__m128 *out) const;
 	virtual long vertex_limit() const { return k_capsule_vertex_count; }
+#endif
 };
 
+#if GAME_BUILD
+CHECK_LAYOUT(offsetof(c_havok_allocated_capsule, radius) == offsetof(c_physics_capsule_shape, radius));
+CHECK_LAYOUT(offsetof(c_havok_allocated_capsule, first) == offsetof(c_physics_capsule_shape, endpoint_a));
+CHECK_LAYOUT(offsetof(c_havok_allocated_capsule, second) == offsetof(c_physics_capsule_shape, endpoint_b));
+CHECK_SIZE(c_havok_allocated_capsule, sizeof(c_physics_capsule_shape));
 #endif
 
 #endif

@@ -4,7 +4,6 @@
 // The walk reads byte commands with fixed-point coordinates. It records enclosed branches as
 // pairs of first and last leaf offsets and lists leaves reached individually in a separate array.
 #include <xmmintrin.h>
-#include "havok_growable_array.h"
 #include "havok_tree_visibility.h"
 #include "havok_text_stream.h"
 #include "havok_output_streams.h"
@@ -60,25 +59,6 @@ enum e_havok_tree_command
 	_havok_tree_command_leaf_two_bytes = 0x51,
 	_havok_tree_command_leaf_three_bytes = 0x52,
 	_havok_tree_command_leaf_four_bytes = 0x53
-};
-
-// the part of the walk's state that adding a leaf needs
-struct s_havok_tree_position
-{
-	long offset;
-	long values[1];
-};
-
-HAVOK_GROWABLE_ARRAY(s_havok_tree_leaf_offsets, long);
-
-// adds the first and the last leaf below a node to a list (src/havok_convex_search_initialization.cpp)
-class c_havok_tree_node_collector
-{
-public:
-	s_havok_tree_leaf_offsets *offsets;
-
-	void havok_tree_append_last_leaf(s_havok_tree_position const *position, unsigned char const *commands);
-	void havok_tree_append_first_leaf(s_havok_tree_position const *position, unsigned char const *commands);
 };
 
 // havok_tree_visibility.cpp initializes the root. The walk copies this state on the first change.
