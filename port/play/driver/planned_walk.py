@@ -126,11 +126,11 @@ class PlannedWalk:
         """The volumes in which the level goes over from a structure to another, the best first: near the
         unit and near what it is after, better to a structure it has not seen and away from where it went
         over before for this same goal."""
-        s, was = self.s, self.s.get("later_st")
+        s, was = self.s, self.s.get("later_structures")
         if was is None or was[-1] != structure:
             if was:
                 s["later_turns"] = [t for t in s.get("later_turns", []) if t[0] == key] + [(key, pos)]
-            s["later_st"] = was = [x for x in was or [] if x != structure] + [structure]
+            s["later_structures"] = was = [x for x in was or [] if x != structure] + [structure]
         got = []
         for n, a, b in self.later_level()["switches"]:
             if a != structure:
@@ -169,7 +169,7 @@ class PlannedWalk:
             jump = to[3] == "jump" and d < 1.7 or held >= HELD[0] and w["tried"] == 0 or held >= HELD[1] and \
                     w["tried"] == 1
             aside = held >= HELD[2] and w["tried"] in (2, 3)
-            if (jump or aside) and tick < s.get("later_look", 0) < tick + 60:
+            if (jump or aside) and tick < s.get("later_turn_ends", 0) < tick + 60:
                 self.later_stop()           # (the stick is taken from the view on: once that stands still)
             elif jump:
                 self.way_jump(tick, pos, fw, w, to, held)
@@ -266,7 +266,7 @@ class PlannedWalk:
             s.pop("turn")
             turn = max(1, min(turn, ticks))
             look = [line, "+%dt stick right 0 0" % turn]
-            s["later_turned"], s["later_look"] = s.get("later_turned", 0) + 1 if abs(side) > 25.0 else 0, \
+            s["later_turned"], s["later_turn_ends"] = s.get("later_turned", 0) + 1 if abs(side) > 25.0 else 0, \
                     tick + turn + 5
             if 1 <= s["later_turned"] <= 12:
                 stick = "+0 stick left 0 0"         # (a walk through a wide turn bends off the way)
@@ -333,8 +333,8 @@ class PlannedWalk:
         enough recent failures anywhere on this goal also count."""
         s, near, pit = self.s, w["end"] == "near", self.s.get("later_pit")
         pit = s["later_pit"] = (pit[0], pit[1] + 1) if pit and math.dist(pit[0], pos) <= 3.0 else (pos, 1)
-        s["later_late"] = [(k, t) for k, t in s.get("later_late", ()) if 0 <= tick - t < SENT_BACK_FOR] + [(key, tick)]
-        late = sum(k == key for k, _ in s["later_late"])
+        s["later_shut_ways"] = [(k, t) for k, t in s.get("later_shut_ways", ()) if 0 <= tick - t < SENT_BACK_FOR] + [(key, tick)]
+        late = sum(k == key for k, _ in s["later_shut_ways"])
         return pit[1] >= (10 if near else 6) and late >= 5 or not near and late >= 8
 
     def sent_back(self, seconds, tick, pos, key, why):

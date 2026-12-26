@@ -55,8 +55,8 @@ class LaterPlay:
             del s[k]
         i = level["goals"].index(goal) if goal in level["goals"] else 0
         s.update({"level": level["thousand"] // 1000 + 3, "later": count, "play": seconds, "max_tick": tick, "goal": i,
-                  "passed": [(g, 0) for g in level["goals"][:i]], "fixed": None, "fa_settled": True, "moved_once": True,
-                  "origin": (0.0, 0.0, 0.0), "fa": 0.0, "planner": planner})
+                  "passed": [(g, 0) for g in level["goals"][:i]], "fixed": None, "start_facing_settled": True, "moved_once": True,
+                  "origin": (0.0, 0.0, 0.0), "start_facing": 0.0, "planner": planner})
         self.send(["+0 stick left 0 0", "+0 stick right 0 0"])
         self.log("%.1f s: the %s level's play begins (tick %d) at goal %s; the unit at %s" % (
             seconds, level["name"], tick, self.goal, self.where(pos)))
@@ -99,7 +99,7 @@ class LaterPlay:
                 s.pop("planner").close()
                 self.forget(("later_way", "later_left", "later_foe", "ground", "ground_asked"))
             self.later_watch(later.LEVELS[count])
-        s["fw_seen"] = fw
+        s["facing"] = fw
         self.later_ground(tick, reads, pos)
         self.tell_devices(tick, reads)
         self.tell_scripts(tick, scripts)
@@ -107,7 +107,7 @@ class LaterPlay:
 
     def tell_devices(self, tick, reads):
         """How far the waits' devices have come, to the log: at a quarter's change and at each end."""
-        told = self.s.setdefault("later_dev", {})
+        told = self.s.setdefault("devices_told", {})
         for n in self.later_devices:
             v = device_value(reads, n)
             if v is not None and (abs(v - told.get(n, -9.0)) >= 0.25 or v in (0.0, 1.0) and told[n] != v):

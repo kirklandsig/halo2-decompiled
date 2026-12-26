@@ -32,7 +32,7 @@ class Runs:
             s.pop("rush")
             s.pop("rush_for", None)
             return False
-        shield, needed = (s.get("vit_now") or (0, 0, 0, 0))[3], \
+        shield, needed = (s.get("vitality") or (0, 0, 0, 0))[3], \
                 0.0 if goal in levels.NO_BACK else 0.95 if s.get("retreat") else 0.6
         if not there or tick - s.get("rushed", -10000) < RUN_AGAIN or shield < needed:
             return False
@@ -73,7 +73,7 @@ class Runs:
         """Past those whom nothing from the front harms (ARMOURED), once none of them stands in the way."""
         s = self.s
         if goal not in levels.ARMOURED or "origin" not in s or s.get("take") or tick - s.get("rushed", -10000) < 60 or \
-                (s.get("vit_now") or (0, 0, 0, 0))[3] < 0.7:
+                (s.get("vitality") or (0, 0, 0, 0))[3] < 0.7:
             return False
         hard = [a[3] for a in self.foes(pos, 9.0) if a[1] in levels.ARMOURED[goal]]
         left = [w for w in levels.WAYS.get(goal, ()) if w[0] > self.frame(pos)[0] + 1.0]
@@ -95,7 +95,7 @@ class Runs:
         s = self.s
         if goal not in levels.TURNED_BACK or s.get("turned_back", {}).get(goal, 0) < 3 or \
                 tick - s.get("rushed", -10000) < RUN_AGAIN or \
-                (s.get("vit_now") or (0, 0, 0, 0))[3] < 0.6:
+                (s.get("vitality") or (0, 0, 0, 0))[3] < 0.6:
             return False
         s["turned_back"][goal] = 1
         self.run_for(seconds, tick, pos, "turned back three times before volume %d" % goal, RUN_FOR)
@@ -112,6 +112,6 @@ class Runs:
             s["rush_for"] = most
         self.fight_end(tick, "a run")
         for k in ("pending", "climb", "retreat", "retreat_stood", "retreat_from", "retreat_back", "retreat_path",
-                  "return", "return_last", "return_stuck", "return_from") + (("hint_i", "hint_line") if anew else ()):
+                  "return", "return_last", "return_stuck", "return_from") + (("known_point", "known_line") if anew else ()):
             s.pop(k, None)
         self.log("%.1f s t%d: %s at %s: a run for it, no fight and no way back" % (seconds, tick, why, self.where(pos)))

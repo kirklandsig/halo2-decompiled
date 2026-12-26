@@ -267,7 +267,7 @@ def second_comes_close_when():
             (26, {"search": {"goal": 26}}, -1000, True), (22, {}, -1000, True), (13, {}, 3115, False),
             (13, {}, 3000, True), (13, {"board": {"handle": CAR}}, -1000, False))):
         # (the play of the level has begun)
-        d.s.update(lvl=1.0, play=1.0, goal=level3.GOALS.index(goal), passed=[], needs_room=needs_room,
+        d.s.update(level_seen_at=1.0, play=1.0, goal=level3.GOALS.index(goal), passed=[], needs_room=needs_room,
                    **dict({"search": None, "board": None}, **does))
         d.sample(100.0 + n, 3000 + 30 * n, {watches.VOLUMES: level3.VOLUMES,
                                             watches.PLACE: struct.pack("<3f", 60.5, -9.2, 7.0), watches.SCENE: 0,
@@ -487,5 +487,5 @@ def first_stands_for_the_second():
         waited = first_waits(d, comes)
         assert most - 16 <= waited <= most, (comes, waited)
     d.o["menus"] = "new:easy"
-    d.s.pop("both_seen")
+    d.s.pop("both_waits")
     assert first_waits(d, 0) == 0, "one player waits for nobody"

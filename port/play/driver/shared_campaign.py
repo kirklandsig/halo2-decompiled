@@ -118,7 +118,7 @@ class SharedCampaign:
         for goal in levels.FOR_BOTH:
             if goal // 1000 * 1000 != thousand:
                 continue
-            b, seen = box(reads, goal - thousand), s.setdefault("both_seen", {})
+            b, seen = box(reads, goal - thousand), s.setdefault("both_waits", {})
             w = seen.get(goal)
             if b is None or not inside(pos, b) or w and w["over"] and w["since"] <= tick:
                 continue

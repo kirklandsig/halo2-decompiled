@@ -56,7 +56,7 @@ def boarding_blows():
     for tick in range(60, 60 + 3 * boarding.BLOW_EVERY, 2):
         d.later_board(0.0, tick, {}, HERE, HERE, (137,))
     assert len(d.sent) == 3 and all(x[-1] == "+0 press b-button 4t" for x in d.sent) and "board" not in d.calls, d.sent
-    assert d.s["later_on"] == 60 and "seat 1" in d.said[-1], d.said
+    assert d.s["on_car_since"] == 60 and "seat 1" in d.said[-1], d.said
     return "a blow every %d ticks" % boarding.BLOW_EVERY
 
 

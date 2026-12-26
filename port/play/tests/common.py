@@ -144,13 +144,13 @@ def fighter(actors, **opts):
     drive, sent, log = load_drive(), [], []
     d = drive.Driver(sent.extend, lambda: "", log.append, [],
                      drive.parse_opts(["%s=%s" % option for option in opts.items()]))
-    d.s.update(origin=ORIGIN, fa=0.0, team=1, actors=actors, goal=0)
+    d.s.update(origin=ORIGIN, start_facing=0.0, team=1, actors=actors, goal=0)
     return d, sent, log
 
 
 def framed(d):
     """The driver with the third level's own start frame, turned by -57.5 degrees."""
-    d.s.update({"origin": (60.49, -9.18, 7.01), "fa": math.radians(-57.5)})
+    d.s.update({"origin": (60.49, -9.18, 7.01), "start_facing": math.radians(-57.5)})
     return d
 
 
@@ -194,8 +194,8 @@ class Waits:
         self.stood, self.passed, self.rested, self.looks, self.place = [], [], [], [], None
         d = self.d
         d.begin_level(1.0, 50, ORIGIN, goal, "a check")
-        d.s.update(passed=[("before", since)], ex={"structure": 0}, dev={}, globals={}, threads={}, actors=[], team=1,
-                   vit_now=(1, 1, 1.0, 1.0))
+        d.s.update(passed=[("before", since)], told={"structure": 0}, devices={}, globals={}, threads={}, actors=[], team=1,
+                   vitality=(1, 1, 1.0, 1.0))
         d.s.update(more)
         d.stand_at = lambda goal, place, *_: self.stood.append((goal, place))
         d.passed = lambda seconds, tick, pos, note: self.passed.append(note)

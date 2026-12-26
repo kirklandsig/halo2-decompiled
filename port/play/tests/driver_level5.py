@@ -32,7 +32,7 @@ def on_level5(goal, **more):
 
 def in_a_fight(at, *foes, **more):
     """A driver before the jump, or on board, that is given these enemies: its fight, if it has begun one."""
-    d = on_level5("aboard5", team=1, vit_now=(1, 1, 1.0, 1.0), actors=list(foes), **more)
+    d = on_level5("aboard5", team=1, vitality=(1, 1, 1.0, 1.0), actors=list(foes), **more)
     d.fight(1.0, 9000, at, AHEAD)
     return d, d.s.get("fight") or {}
 
@@ -47,7 +47,7 @@ class Aboard:
         self.sent, self.logs, self.asked, self.held = [], [], [], {}
         d = self.d = load_drive().Driver(self.sent.append, lambda: "", self.logs.append)
         d.begin_level(1.0, 9000, at4(*levels.WAYS[2066][-1]), "aboard5", "a check")
-        d.s.update(lvl=1.0, team=1)
+        d.s.update(level_seen_at=1.0, team=1)
         d.memory = lambda at, size: self.held.get(at, b"")[:size] or None
         d.hunt = lambda *_: self.asked.append("hunt")
         d.approach = self.approach
@@ -83,7 +83,7 @@ class Aboard:
         self.jump()
         self.sent.clear()
         self.d.reset_walk = lambda: None
-        self.d.s.update(actors=[], pending=None, trail=[LEDGE], trail_full=[True], fight={"ended": 0}, hit_at=0)
+        self.d.s.update(actors=[], pending=None, trail=[LEDGE], trail_healed=[True], fight={"ended": 0}, hit_at=0)
         self.d.s.update(more)
         return self.d
 
@@ -146,7 +146,7 @@ def fifth_level_begins():
     """Its play begins once its opening scene is over, whether the ticks begin again after that or go on."""
     for again in (True, False):
         d, _, logs = a_driver()
-        d.s["lvl"] = 1.0
+        d.s["level_seen_at"] = 1.0
         d.begin_level(1.0, 50000, at4(96.0, 953.0, -11.0), 1079, "a check")
         d.s.update(goal=len(level4.GOALS) - 1, passed=[(1065, 53009)])
         seconds = 4601.0
@@ -219,11 +219,11 @@ def run_through_the_hall():
     runs.local, runs.centre = lambda p, b: (3.0, 4.0, 0.1), lambda b: at4(985.0, 712.0, -18.4)
     try:
         for goal, shield, begins in ((2029, 0.2, True), (2031, 0.2, False)):
-            d = on_level5(goal, vit_now=(1, 1, 1.0, shield), actors=[])
+            d = on_level5(goal, vitality=(1, 1, 1.0, shield), actors=[])
             assert d.rush(1.0, 8000, at, goal, box) == begins, goal
             assert not begins or d.rush(1.0, 9700, at, goal, box) and not d.rush(1.0, 9801, at, goal, box)
             d.s.pop("rushed", None)
-            d.s.update(trail=[at4(940.0 + i, 707.0, -18.5) for i in range(20)], trail_full=[True] * 20)
+            d.s.update(trail=[at4(940.0 + i, 707.0, -18.5) for i in range(20)], trail_healed=[True] * 20)
             assert d.shield(1.0, 9900, at, AHEAD) != begins, goal
     finally:
         runs.local, runs.centre = kept
@@ -245,7 +245,7 @@ def weapon_that_bursts():
     for blast, off, sight, far, fires in ((None, 5.0, 2, 8.0, True), (7, 5.0, 2, 8.0, False), (7, 0.0, 2, 8.0, True),
                                           (7, 0.0, 0, 8.0, False), (None, 0.0, 0, 8.0, True), (7, 0.0, 2, 1.8, False)):
         d, sent, _ = a_driver()
-        d.s.update(origin=ORIGIN, fa=0.0, team=1, vit_now=(1, 1, 1, 0.9), goal=0, passed=[], weapon=7, blast=blast,
+        d.s.update(origin=ORIGIN, start_facing=0.0, team=1, vitality=(1, 1, 1, 0.9), goal=0, passed=[], weapon=7, bursting=blast,
                    rounds=(6, 0))
         d.look_held, d.now = [0.0, 0.0], 10.0
         d.aim = lambda f, a, pos, yaw, pitch: (0.1, 0.0, 0.05, (off, 0.0))
@@ -261,7 +261,7 @@ def weapon_that_bursts():
 @check
 def stand_before_the_platform():
     """Past the last volume: to the passage and a stand there until global 18 is set, then to the ledge."""
-    d, walked = on_level5("platform5", lvl=1.0), []
+    d, walked = on_level5("platform5", level_seen_at=1.0), []
     d.approach = lambda goal, b, *_: walked.append((goal, d.frame(geometry.centre(b))[:2]))
     d.rest = lambda *_: walked.append("rest")
     for i, (place, set_, want) in enumerate((
@@ -370,7 +370,7 @@ def stands_on_board():
     d.s["fight"]["ended"] = 12500                                       # (a fight: the stand begins again)
     assert p.put(104.1, 12100 + QUIET + 60, FRONT) and not p.asked
     assert p.put(104.2, 12500 + QUIET, FRONT) and p.goes("deck5") and p.by(DECK_DOWN), p.asked
-    assert p.put(105.0, 13500, IN_85) and d.s["in85"] == 13500
+    assert p.put(105.0, 13500, IN_85) and d.s["lower_visit_at"] == 13500
     assert p.put(105.1, 13510, IN_85) and p.goes("front5", DECK_DOWN), p.asked
     assert p.put(105.5, 13700, FRONT) and not p.asked and d.s["fronts"] == 2
     assert p.put(105.6, 13700 + QUIET - 10, FRONT) and not p.asked
@@ -389,23 +389,23 @@ def crew_called_up():
     calls and a quiet wait, go down to volume 85."""
     p = Aboard()
     below = (-3.1, 1.2, 1.2)
-    d = p.on_board(on_deck=20000, in85=None, fronts=1, due=1, front_at=20000, grenades=(2, 1))
+    d = p.on_board(on_deck=20000, lower_visit_at=None, fronts=1, fronts_due=1, front_at=20000, grenades=(2, 1))
     d.s["actors"] = [p.foe(below, 0)]
     d.look_to = lambda *_: False
     assert p.put(107.0, 20000 + CALL_QUIET - 10, FRONT) and not p.asked
     assert p.put(107.1, 20000 + CALL_QUIET, FRONT) and p.goes("call5", SLOPE_HEAD), p.asked
     p.sent.clear()
     for seconds, tick, thrown in ((107.2, 20400, 1), (107.3, 20440, 1), (107.4, 20480, 2)):
-        assert p.put(seconds, tick, HEAD) and p.pressed("left-trigger") == thrown == d.s["called"]["call_tries"], p.sent
-    assert p.put(107.5, 20500, HEAD) and d.s["called"] and p.put(107.6, 20530, HEAD) and not d.s["called"]
-    assert (d.s["due"], d.s["calls"]) == (2, 1)
+        assert p.put(seconds, tick, HEAD) and p.pressed("left-trigger") == thrown == d.s["call"]["call_tries"], p.sent
+    assert p.put(107.5, 20500, HEAD) and d.s["call"] and p.put(107.6, 20530, HEAD) and not d.s["call"]
+    assert (d.s["fronts_due"], d.s["calls"]) == (2, 1)
     assert p.put(107.7, 20540, HEAD) and p.goes("front5") and p.put(107.8, 20700, FRONT) and d.s["fronts"] == 2
     p.sent.clear()
     d.s["grenades"] = (0, 0)
     assert p.put(108.0, 21000, FRONT) and p.goes("call5") and p.put(108.1, 21100, HEAD), p.asked
     assert not p.pressed("left-trigger") and p.pressed("right-trigger"), p.sent
     d.s["actors"] = [p.foe(below)]
-    assert d.lure(21110, d.on_platform(HEAD)) and not d.s["called"] and d.s["due"] == 3
+    assert d.lure(21110, d.on_platform(HEAD)) and not d.s["call"] and d.s["fronts_due"] == 3
     assert d.lure(21200, d.on_platform(HEAD)) and p.put(108.2, 21210, FRONT) and d.s["fronts"] == 3
     d.s["fight"]["ended"] = 21300                                       # (they came: that call counts for nothing)
     assert p.put(108.3, 21600, FRONT) and p.goes("call5") and d.s["calls"] == 0, d.s["calls"]
@@ -421,12 +421,12 @@ def refuge_on_the_roof():
     """After a hit on the upper floor, a low shield sends the unit to the roof by the less crowded lane.
     Allow 500 ticks to reach the roof. Once there, wait for the shield to recover and leave by the front edge."""
     p = Aboard()
-    d = p.on_board(on_deck=20000, front_at=20000, fronts=1, due=1)
+    d = p.on_board(on_deck=20000, front_at=20000, fronts=1, fronts_due=1)
     d.s["actors"] = [p.foe((1.0, 1.5, 3.0))]
     front, roof = d.on_platform(FRONT), d.on_platform(ROOF[-1])
 
     def hurt(shield, tick):
-        d.s.update(vit_now=(1, 1, 1.0, shield), hit_at=tick)
+        d.s.update(vitality=(1, 1, 1.0, shield), hit_at=tick)
     for shield, hit, at, goes in ((0.6, 23990, FRONT, False), (0.3, 23000, FRONT, False),
                                   (0.3, 23990, (-2.6, 0.0, 2.0), False), (0.3, 23990, FRONT, True)):
         hurt(shield, hit)
@@ -449,12 +449,12 @@ def refuge_on_the_roof():
 def seen_on_the_way_down():
     """Back up to the front with no fight, 360 ticks at the most, and a stand more there."""
     p = Aboard()
-    d = p.on_board(on_deck=12000, in85=13500, fronts=2, due=2)
+    d = p.on_board(on_deck=12000, lower_visit_at=13500, fronts=2, fronts_due=2)
     down = d.on_platform((-2.6, 0.0, 2.04))
     assert not d.lure(14650, down)
     d.s["actors"] = [p.foe((-4.0, 0.5, 1.2))]
     assert not d.lure(14655, d.on_platform((2.0, 0.0, 2.96)))
-    assert d.lure(14660, down) and d.s["due"] == 3 and d.lure(14700, down)
+    assert d.lure(14660, down) and d.s["fronts_due"] == 3 and d.lure(14700, down)
     assert d.aboard(106.1, 14700, down, AHEAD) and p.goes("front5", DECK_DOWN), p.asked
     assert not d.lure(15100, down) and p.put(106.2, 15110, FRONT) and d.s["fronts"] == 3 and d.s["lured"] is None
 
@@ -511,10 +511,10 @@ def bursting_weapon_on_board():
     for on, weapon, rounds, tick, changes in ((9000, 7, (8, 144), 9100, True), (9000, 7, (8, 144), 9130, False),
                                               (9000, 7, (8, 144), 9170, True), (None, 7, (8, 144), 9300, False),
                                               (9000, 5, (144, 8), 9400, False), (9000, 7, (8, 0), 9500, False)):
-        d.s.update(on_deck=on, weapon=weapon, blast=7, rounds=rounds)
+        d.s.update(on_deck=on, weapon=weapon, bursting=7, rounds=rounds)
         assert (d.other_weapon({"at_it": 0}, tick) is not None) == changes, (on, weapon, rounds, tick)
     strong = (3, 84, 3, (3.3, 0.0, 0.0), 3, 2.0)
-    d.s.update(weapon=5, blast=7, rounds=(144, 8))
+    d.s.update(weapon=5, bursting=7, rounds=(144, 8))
     for on in (9000, None):
         d.s["on_deck"] = on
         assert bool(d.other_weapon({"at_it": 99}, 9600)) == bool(d.throw({}, 9600, ORIGIN, 3.3, strong)) == (on is None)
@@ -525,12 +525,12 @@ def those_left_alone_are_enemies_again():
     """Reconsider skipped enemies after 300 idle ticks. A gap of more than 60 ticks between checks
     restarts the count."""
     d = on_level5("aboard5")
-    d.s["spent"] = {3: (3.0, 0.0, 0.0)}
+    d.s["left_alone"] = {3: (3.0, 0.0, 0.0)}
     for tick in range(9000, 9301, 30):
-        assert "spent" in d.s, tick
+        assert "left_alone" in d.s, tick
         d.forget_spent(tick)
-    assert "spent" not in d.s
-    d.s["spent"] = {3: (3.0, 0.0, 0.0)}
+    assert "left_alone" not in d.s
+    d.s["left_alone"] = {3: (3.0, 0.0, 0.0)}
     for tick in (9400, 9460, 9600, 9700, 9760):
         d.forget_spent(tick)
-    assert "spent" in d.s
+    assert "left_alone" in d.s

@@ -13,7 +13,7 @@ class Corridor:
         self.at, self.x, self.foe = [], x, foe
         self.tick, self.stage, self.since, self.safe, self.saw, self.made = 1000, 1, 1000, 0, 1000, None
         self.goals, self.said, self.sent = (9000, "there"), [], []
-        self.s = {"later": 75, "goal": 0, "checkpoint": 0, "vit_now": (30.0, 70.0, 1.0, 1.0),
+        self.s = {"later": 75, "goal": 0, "checkpoint": 0, "vitality": (30.0, 70.0, 1.0, 1.0),
                   "trail": [(-8.0 + 0.5 * n, 0.0, 0.0) for n in range(int(2 * (x + 8.0)) + 1)]}
 
     def later_level(self):
@@ -125,7 +125,7 @@ def driven_checkpoint_not():
     """The unit does not stop on a ship, in a seat, with a low shield, on a level without the later rules, soon after a
     checkpoint, a stop or a retreat, nor in a lift as long as that carries it; and it does not turn its back on an enemy at
     arm's length, but uses the time that is left once that one is beaten."""
-    for state in ({"goal": 1, "later_step": {"there": (1, 0)}}, {"seat": {"seat": 0}}, {"vit_now": (30.0, 70.0, 1.0, 0.2)},
+    for state in ({"goal": 1, "later_step": {"there": (1, 0)}}, {"seat": {"seat": 0}}, {"vitality": (30.0, 70.0, 1.0, 0.2)},
                   {"later": None}, {"checkpoint": 950}, {"kept_at": 900}, {"retreat": 990}):
         unit = WithRule()
         unit.s.update(state)

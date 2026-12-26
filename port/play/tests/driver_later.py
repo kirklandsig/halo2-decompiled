@@ -124,11 +124,11 @@ def one_left_alone_is_gone_up_to():
                                      (9.0, False, True, False)):
         planner, there = NoPlanner(121), (far, 0.0, 0.0)
         d, _, _ = begun(121, "land8")
-        d.s.update(planner=planner, actors=[(8, 7, 3, there, 3, 1.0)], team=1, spent={8: there} if alone else {})
+        d.s.update(planner=planner, actors=[(8, 7, 3, there, 3, 1.0)], team=1, left_alone={8: there} if alone else {})
         d.look_at = lambda *more: True
         assert d.later_hunt(5.0, 200, {}, ORIGIN, AHEAD), far
         assert bool(planner.asked) == (walks and not again), (far, alone, planner.asked)
-        assert (8 in d.s["spent"]) == (alone and not again), (far, d.s["spent"])
+        assert (8 in d.s["left_alone"]) == (alone and not again), (far, d.s["left_alone"])
 
 
 @check

@@ -21,7 +21,7 @@ def door_before_volume_2():
     assert waiting(46).hold(2, 1100) is None
     for opened, device, tick, holds in ((0, 0.0, 1100, True), (0, 0.0, 2500, False), (1, 0.0, 1100, False),
                                         (0, 0.8, 1100, False)):
-        d = waiting(46, globals={36: opened}, dev={416: device})
+        d = waiting(46, globals={36: opened}, devices={416: device})
         held = d.hold(2, tick)
         assert ("global 36" in (held or "")) == holds and (d.s.get("hold_open") == 2) != holds, (opened, device, tick)
     d = waiting(46)
@@ -36,11 +36,11 @@ def doors_before_volume_17():
     """Either of its two doors open is enough, or 120 ticks; and once one was open the walk goes on though it shuts
     again. Nothing is waited for where neither is read, nor before volume 4."""
     assert waiting(46).hold(17, 1100) is None and waiting(46).hold(4, 1100) is None
-    d = waiting(46, dev={445: 0.0, 446: None})
+    d = waiting(46, devices={445: 0.0, 446: None})
     assert "445" in d.hold(17, 1100) and d.hold(17, 1119) and d.hold(17, 1120) is None
-    d = waiting(46, dev={445: 0.0, 446: 0.2})
+    d = waiting(46, devices={445: 0.0, 446: 0.2})
     assert d.hold(17, 1100) is None and d.s["hold_open"] == 17
-    d.s["dev"][446] = 0.0
+    d.s["devices"][446] = 0.0
     assert d.hold(17, 1101) is None
 
 
@@ -48,13 +48,13 @@ def doors_before_volume_17():
 def door_before_volume_21():
     """The way is walked as far as the door, a wait there while it is shut, and none once it is open or where it is not
     read."""
-    d = waiting(29, goal=level3.GOALS.index(21), dev={424: 0.0}, hint_i=3)
+    d = waiting(29, goal=level3.GOALS.index(21), devices={424: 0.0}, known_point=3)
     assert "424 shut" in d.hold(21, 1100) and d.walks_to_door(21, ORIGIN)
-    d.s["hint_i"] = len(levels.WAYS[21]) - 1
+    d.s["known_point"] = len(levels.WAYS[21]) - 1
     assert not d.walks_to_door(21, ORIGIN)
-    d.s["dev"] = {424: 1.0}
+    d.s["devices"] = {424: 1.0}
     assert d.hold(21, 1200) is None and d.s["hold_open"] == 21
-    assert waiting(29, dev={}).hold(21, 1200) is None
+    assert waiting(29, devices={}).hold(21, 1200) is None
 
 
 @check
@@ -104,8 +104,8 @@ def goals_passed_by_scripts():
                                       (41, 17, {"threads": {349: "f28,f33,f21,f0"}}, 41)):
         d, _, log = fighter([], hints=0)
         d.actors = d.look_round = lambda *a: None
-        d.s.update(read, goal=level3.GOALS.index(goal), play=1.0, fa_settled=True, max_tick=1000,
-                   vit_now=(1.0, 1.0, 1.0, 1.0), passed=[(before, 900)])
+        d.s.update(read, goal=level3.GOALS.index(goal), play=1.0, start_facing_settled=True, max_tick=1000,
+                   vitality=(1.0, 1.0, 1.0, 1.0), passed=[(before, 900)])
         d.play(50.0, 1000, {}, None, ORIGIN, AHEAD)
         assert level3.GOALS[d.s["goal"]] == after, (goal, read, log)
 
@@ -157,8 +157,8 @@ def rounds_for_the_last_lift():
                                         (29, (210, 0), (20.2, -79.4, -4.0), False),
                                         (29, (60, 20), (20.2, -79.4, -4.0), True)):
         d, sent, logs = a_driver()
-        d.s.update({"origin": (60.49, -9.18, 7.01), "fa": math.radians(-57.5), "goal": level3.GOALS.index(goal),
-                    "rounds": rounds, "weapon": 5, "vit_now": (30.0, 70.0, 1.0, 1.0), "fallen": []})
+        d.s.update({"origin": (60.49, -9.18, 7.01), "start_facing": math.radians(-57.5), "goal": level3.GOALS.index(goal),
+                    "rounds": rounds, "weapon": 5, "vitality": (30.0, 70.0, 1.0, 1.0), "weapons_lying": []})
         at = d.unframe(box_at) + (box_at[2] + 7.01,)
         if goal == 31:
             # (the run to volume 31 waits for a weapon that is wanted there, not where the unit is under fire)
@@ -205,7 +205,7 @@ def driver_shut_in():
     def stay(ticks, step=0.0, **more):
         sent, logs = [], []
         d = drive.Driver(sent.append, lambda: "", logs.append)
-        d.s.update(dict({"level": 4, "origin": level4.START, "fa": 0.0, "checkpoint": 900}, **more))
+        d.s.update(dict({"level": 4, "origin": level4.START, "start_facing": 0.0, "checkpoint": 900}, **more))
         gone = []
         for i in range(ticks // 30):
             at = (-530.0 + step * i + 3.0 * (i % 3), -460.0, -3.0)
@@ -227,7 +227,7 @@ def driver_shut_in():
     d.begin_level(1.0, 5000, [a + b for a, b in zip(level4.START, (64.0, 170.0, -5.0))], 1050, "a check")
     at = {watches.VOLUMES: level4.VOLUMES, watches.FACING: struct.pack("<3f", 1.0, 0.0, 0.0),
           watches.PLACE: struct.pack("<3f", *(a + b for a, b in zip(level4.START, (64.0, 170.0, -5.0))))}
-    d.s.update(lvl=0.5, going_back=50.0)
+    d.s.update(level_seen_at=0.5, going_back=50.0)
     sent.clear()
     for sec in (51.0, 56.0, 64.0):
         d.sample(sec, 5100, at)
@@ -240,7 +240,7 @@ def driver_shut_in():
 def run_goes_on_over_a_level_change():
     """What a new level begins without is the last one's state alone: the menus stay done with, or the way back to a
     save would be pressed twice over, and the runtime's clock stays known."""
-    run = {"menus_done": True, "clock": [0.1], "apart": 0.1, "made": {7: 1.0}}
+    run = {"menus_done": True, "clock_offsets": [0.1], "clock_offset": 0.1, "made": {7: 1.0}}
     for begin in (lambda d: d.begin_level(5.0, 40, ORIGIN, level4.GOALS[0], "the test"),
                   lambda d: d.later_begin(5.0, 40, 121, ORIGIN)):
         d = a_driver()[0]

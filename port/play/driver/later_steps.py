@@ -191,12 +191,12 @@ class LaterSteps:
 
     def stand_near(self, seconds, tick, reads, pos, fw, key, place):
         """To a place, and from there after the enemies near it, for some time without a look back at the place."""
-        s, out = self.s, self.s.get("later_out")
+        s, out = self.s, self.s.get("later_stand")
         off = flat(pos, place) > 1.0 or abs(pos[2] - place[2]) > 2.0
         if (not off or out and out[0] == key and 0 <= tick - out[1] < 900) and \
                 self.later_hunt(seconds, tick, reads, pos, fw, 25.0):
             if not off:
-                s["later_out"] = key, tick
+                s["later_stand"] = key, tick
         elif off:
             self.later_go(seconds, tick, reads, pos, fw, key[0], {"point": place, "near": 0.75})
         else:
@@ -239,7 +239,7 @@ class LaterSteps:
             return False
         far = math.dist(foe[3], pos)
         if self.left_alone(foe) and far <= self.o["step_away"]:
-            s["spent"].pop(foe[0])
+            s["left_alone"].pop(foe[0])
         if far > 5.0 or self.left_alone(foe) or not self.look_at(foe[3], pos, fw, tick, 12.0):
             self.later_go(seconds, tick, reads, pos, fw, ("foe", foe[0]),
                           {"point": s["later_foe"][2], "near": 1.2, "most_drop": HUNT_DROP})

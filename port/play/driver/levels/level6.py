@@ -201,13 +201,13 @@ class Level6:
         self.send(["+0 stick left 0 0", "+0 press x-button 30t"])
 
     def before_lock(self, seconds, tick, pos, fw):
-        if (self.device(228) or 0.0) >= 0.9 or self.s.get("vit_now") and self.frame(pos)[0] > 98.4:
+        if (self.device(228) or 0.0) >= 0.9 or self.s.get("vitality") and self.frame(pos)[0] > 98.4:
             self.passed(seconds, tick, pos, "the lock's door is open (device 228)")
         else:
             self.stand_in_tower("door6", DOOR, seconds, tick, pos, fw)
 
     def in_lock(self, seconds, tick, pos, fw):
-        structure = (self.s.get("ex") or {}).get("structure")
+        structure = (self.s.get("told") or {}).get("structure")
         if structure == 3 and ((self.device(229) or 0.0) >= 0.9 or self.frame(pos)[0] > 103.6):
             self.passed(seconds, tick, pos, "the door beyond the lock is open (device 229), structure 3")
         else:

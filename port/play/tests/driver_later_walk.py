@@ -261,7 +261,7 @@ def later_held_while_the_view_turns():
     """No jump while the view still turns: the stick would be taken from another view."""
     with made_up_level(UP):
         one, w = OneWay(pushes_only=True), on_a_way()
-        w["best"], one.d.s["later_look"], one.d.s["ground"] = (1, 6.0, 2150), 2210, ground("." * 30)
+        w["best"], one.d.s["later_turn_ends"], one.d.s["ground"] = (1, 6.0, 2150), 2210, ground("." * 30)
         for tick in range(2200, 2220, 4):
             one.follow(tick, w)
             assert len(one.pushes) == (tick >= 2210), (tick, one.pushes)

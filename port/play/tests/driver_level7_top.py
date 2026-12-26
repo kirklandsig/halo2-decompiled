@@ -138,7 +138,7 @@ def floor_that_swings():
         assert tick < 9000 and len(steps) > 15 and max(ticks for _, ticks in steps) <= 14, (swings, tick, at, steps)
         assert not any("under or over" in l for l in logs), logs
         d.reset_walk()
-        d.s.update(hint_fail=1, hint_i=1)
+        d.s.update(known_fails=1, known_point=1)
         jumps.clear()
         d.walk_web("part 378", d.swung((0.0, -14.95, 94.3)), 1.3, 1.0, tick + 100, at, NORTH)
         assert not any(jumps), jumps
@@ -155,11 +155,11 @@ def blade_is_fetched_and_a_part_is_struck():
     turn; none while the floor swings, nor while the part is proof against harm, nor once it is cut."""
     objects, mark = Objects((93, 0x100, 0), (378, 0x101, 1)), (0.0, -15.0, 94.5)
     objects.set(0, 93, mark, 0.0)
-    w = Top("cut7", objects, globals={3: 0, 30: 0, 36: 0}, dev={372: 0.5})
+    w = Top("cut7", objects, globals={3: 0, 30: 0, 36: 0}, devices={372: 0.5})
     d, reads = w.d, w.reads
     d.cut7(1.0, 600, reads, (0.0, 0.5, 60.0), NORTH)
     assert w.rested.pop() and not w.walked
-    d.s["dev"] = {372: 1.0}
+    d.s["devices"] = {372: 1.0}
     for n in range(8):
         d.cut7(1.0, 700 + 20 * n, reads, TOP_MIDDLE, NORTH)
     assert set(w.walked) == {"a blade"} and not w.lines_sent, (w.walked, w.lines_sent)
@@ -206,7 +206,7 @@ def blows_at_the_crew():
     blow at one farther off or on another level, for the blow carries the unit to its mark. A gun is changed for
     the blade first, and the blade for the gun, if more than two rounds are left, where the blow would carry the
     unit over an edge."""
-    w, at = Waits("cut7", vit_now=(1, 1, 1.0, 0.5)), (0.0, 0.5, 92.1)
+    w, at = Waits("cut7", vitality=(1, 1, 1.0, 0.5)), (0.0, 0.5, 92.1)
     w.slow_look(looks=1)
     for place in ((1.5, 0.5, 94.6), (3.0, 0.5, 92.1), (1.5, 0.5, 91.3)):
         w.d.s["actors"] = [(7, 68, 4, place, 3, 1.0)]
@@ -240,7 +240,7 @@ def landing_is_cleared():
     for y, sight, rounds, weapon, tick, shoots in ((9.9, 3, 60, 1, 2000, True), (9.9, 3, 60, 1, 2650, False),
                                                    (9.9, 0, 60, 1, 2000, False), (7.9, 3, 60, 1, 2000, False),
                                                    (9.9, 3, 0, 1, 2000, False), (9.9, 3, 60, 2, 2000, False)):
-        w = Waits(4050, vit_now=(1, 1, 1.0, 0.5), rounds=(rounds, 0), weapon=weapon, blades=[2], landing7=1990,
+        w = Waits(4050, vitality=(1, 1, 1.0, 0.5), rounds=(rounds, 0), weapon=weapon, blades=[2], landing7=1990,
                   actors=[(7, 89, 4, (0.1, y, 15.0), sight, 1.0)])
         w.slow_look(looks=0)
         assert w.d.clears_landing(tick, at, NORTH) == shoots == bool(w.presses("right-trigger")), (y, sight, tick)
@@ -253,11 +253,11 @@ def parts_come_before_all_else():
     d, calls = Waits("cut7").d, []
     for name in ("cut7", "restored", "shield", "fight"):
         setattr(d, name, lambda *_, name=name: calls.append(name) or True)
-    d.s.update(passed=[("ride7", 1900)], max_tick=2040, restored={"tick": 2030, "n": 3}, vit_now=(1, 1, 1.0, 0.5))
+    d.s.update(passed=[("ride7", 1900)], max_tick=2040, restored={"tick": 2030, "n": 3}, vitality=(1, 1, 1.0, 0.5))
     d.play(9.0, 2044, {watches.VOLUMES: level7.VOLUMES}, None, (0.0, 0.5, 92.1), NORTH)
     assert calls == ["cut7"], calls
     for goal, stands in (("core8", False), (4053, True)):
-        d = Waits(goal, restored={"tick": 3000, "n": 2}, fw_seen=NORTH).d
+        d = Waits(goal, restored={"tick": 3000, "n": 2}, facing=NORTH).d
         assert d.restored(9.0, 3010, ORIGIN) is stands and ("restored" in d.s) is stands, goal
 
 
@@ -267,7 +267,7 @@ def down_from_the_top_floor():
     The floor hangs lower after the third cut, which does not count as a descent. The unit strikes nearby enemies
     first and waits for the others at the last stand."""
     objects = Objects((93, 0x100, 0), (378, 0x101, 1), (5, 0x102, 1))
-    w = Top("down7", objects, globals={3: 1}, dev={372: 1.0})
+    w = Top("down7", objects, globals={3: 1}, devices={372: 1.0})
     plate = level7.CORE_LIFT[:2]
     w.d.down7(1.0, 1500, w.reads, (8.0, 6.0, 93.65), NORTH)
     assert w.walked[-1] == "the plate" and not w.lines_sent
@@ -340,7 +340,7 @@ def down_the_cores_ramp():
             off = off or (here if low else None)
             here = (x, y, 24.7 if low else 28.65 + (min(max(y, 6.05), 6.9) - 6.05) / 0.85 * 1.35)
         else:                                           # (the view first: turned here as the push asks)
-            i = d.s.get("hint_i", 9)
+            i = d.s.get("known_point", 9)
             to = lead[i] if i < len(lead) else level7.CORE_INSIDE
             way = geometry.heading(here, to)
             facing = (math.cos(way), math.sin(way), 0.0)
@@ -373,7 +373,7 @@ def flight_of_the_seventh_level():
     d.begin_level(1.0, 100, ORIGIN, "scene7", "a check")
     sent = []
     d.send_timed = lambda lines, *_: sent.extend(l for _, l in lines)
-    d.s.update(seat={"handle": 9, "seat": 0}, view=(0.0, 0.0), fw_seen=AHEAD, globals={})
+    d.s.update(seat={"handle": 9, "seat": 0}, view=(0.0, 0.0), facing=AHEAD, globals={})
     at = (-0.5, -18.2, 12.0)
     for k in range(400):
         d.fly(1.0, 6000 + 10 * k, at)

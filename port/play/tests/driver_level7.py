@@ -51,7 +51,7 @@ def seventh_level_begins():
     """Where its opening scene puts the unit, after the sixth level and by the level list."""
     for from_sixth in (True, False):
         d, _, logs = a_driver([] if from_sixth else ["resume=4013"])
-        d.s["lvl"], seconds = 1.0, 6000.0
+        d.s["level_seen_at"], seconds = 1.0, 6000.0
         if from_sixth:
             d.begin_level(1.0, 50000, (121.87, -1.94, 75.0), 3003, "a check")
             d.s.update(goal=len(level6.GOALS) - 1, passed=[(3121, 75922)])
@@ -98,7 +98,7 @@ def first_room_is_won():
 @check
 def enemies_of_the_first_room():
     """Pursue an enemy only if it is inside the first room and no more than 2.5 above the unit."""
-    d = Waits("hall7", spent={}).d
+    d = Waits("hall7", left_alone={}).d
     d.approach = lambda *a, **k: False
     for place, gone_to in (((3.0, 100.0, 52.0), True), ((0.0, 90.0, 52.0), False), ((3.0, 100.0, 57.0), False)):
         d.s.update(hunted=None, actors=[(5, 0, 6, place, 2, 1.0)])
@@ -187,9 +187,9 @@ def hall_under_the_ledge():
     d, at = w.d, level7.YARD
     d.s["threads"] = {208: "", 224: "f5,f21,f0"}
     assert w.stands("yard7", at, 650)
-    d.s.update(threads={208: "", 221: "f0", 224: "f6,f21,f0"}, vit_now=low)
+    d.s.update(threads={208: "", 221: "f0", 224: "f6,f21,f0"}, vitality=low)
     assert w.stands("yard7", at, 655)
-    d.s.update(threads={208: "", 221: ""}, vit_now=full)
+    d.s.update(threads={208: "", 221: ""}, vitality=full)
     assert w.passes("yard7", at, 660)
     d.s.update(goal=level7.GOALS.index(4022), passed=[("yard7", 655)])
     assert w.stands(4022, at, 400, at="yard7") and d.goal == "yard7"
@@ -224,7 +224,7 @@ def room_between_two_doors():
                                            (900, 0.6, "f0", 1.0, False), (1010, 0.0, "", 0.6, False),
                                            (1020, 0.0, "", 1.0, True), (640, 0.0, "", 1.0, False),
                                            (660, 0.6, "", 1.0, False), (965, 0.0, "", 1.0, True)):
-        w.d.s.update(dev={356: door}, threads={233: runs}, vit_now=(30.0, 70.0, 1.0, shield))
+        w.d.s.update(devices={356: door}, threads={233: runs}, vitality=(30.0, 70.0, 1.0, shield))
         assert w.passes("door7", level7.DOOR, tick) if done else w.stands("door7", level7.DOOR, tick), tick
     assert w.passes("door7", (0.1, 36.0, 20.0), 1100)
 
@@ -236,21 +236,21 @@ def room_between_two_doors():
 def core_is_won():
     """The unit waits at the core door until the script signals the end of the scene. After a spell without
     nearby enemies it presses A to skip the scene. The driver clears the trail because the scene moves the unit."""
-    w, foe = Waits("core7", spent={}, trail=[ORIGIN], trail_full=[True]), [(5, 59, 6, (8.3, 3.0, 25.0), 2, 1.0)]
+    w, foe = Waits("core7", left_alone={}, trail=[ORIGIN], trail_healed=[True]), [(5, 59, 6, (8.3, 3.0, 25.0), 2, 1.0)]
     for tick, who, runs, presses, done in ((2000, foe, "", 0, False), (2290, [], "", 0, False),
                                            (2310, [], "", 1, False), (2400, [], "", 1, False),
                                            (2470, [], "", 2, False), (2480, [], "f15,f21,f0", 2, True)):
-        w.d.s.update(actors=who, threads={236: runs, 252: WAITING}, vit_now=(1, 1, 1.0, 0.5 if who else 1.0))
+        w.d.s.update(actors=who, threads={236: runs, 252: WAITING}, vitality=(1, 1, 1.0, 0.5 if who else 1.0))
         assert w.passes("core7", level7.CORE_DOOR, tick) if done else w.stands("core7", level7.CORE_DOOR, tick), tick
         assert w.presses("press a-button") == presses, (tick, w.lines_sent)
-    assert w.d.s["trail"] == [] == w.d.s["trail_full"]
+    assert w.d.s["trail"] == [] == w.d.s["trail_healed"]
 
 
 @check
 def enemies_of_the_core():
     """Visit the stand at the door before pursuing enemies inside the core. Go around the middle on the
     target's side and keep pursuing after leaving the stand."""
-    w = Waits("core7", spent={}, threads={236: "", 252: WAITING}, actors=[(5, 59, 6, (8.3, 3.0, 25.0), 2, 1.0)])
+    w = Waits("core7", left_alone={}, threads={236: "", 252: WAITING}, actors=[(5, 59, 6, (8.3, 3.0, 25.0), 2, 1.0)])
     for x, side in ((8.3, 1), (-8.5, -1)):
         way = w.d.hunt_way((x, -0.5, 25.0), level7.CORE_DOOR)
         assert way and way[1][1] == -9.1 and all(q[0] * side >= 0 for q in way[2:]), way
@@ -270,7 +270,7 @@ def places_that_are_run_through():
     assert all(levels.DASH[goal][0] < -50 for goal in ("ride7", "core8", 4049, "fall7", 4050, 4051))
     assert {4018, 4035} <= set(levels.NO_PEN)
     for goal, i, longest in ((4067, 2, 60), (4030, 1, 14)):
-        d, pushes, way = Waits(goal, hint_i=i, hint_fail=0).d, [], levels.WAYS[goal]
+        d, pushes, way = Waits(goal, known_point=i, known_fails=0).d, [], levels.WAYS[goal]
         here, to, end = ((*d.unframe(q), q[2] + d.s["origin"][2]) for q in (way[i], way[i + 1], way[-1]))
         d.push = lambda pos, fw, target, ticks, *_, **__: pushes.append(ticks) or d.s.update(pending={}) or True
         long = geometry.flat(here, to)
@@ -290,7 +290,7 @@ def ramp_of_the_last_building():
                                           (5500, (110,), 1.0, 29.5, False), (6200, (110,), 1.0, 28.0, False),
                                           (4900, (), 1.0, 28.0, True)):
         w.d.s.update(actors=[(i, squad, 4, (151.0, -2.0, 29.4), 0) for i, squad in enumerate(squads)],
-                     vit_now=(1, 1, 1.0, shield))
+                     vitality=(1, 1, 1.0, shield))
         assert bool(w.wait(4067, (155.5, -8.0, z), tick)) == held, (tick, squads)
         assert [place[:2] for _, place in w.stood] == [level7.RAMP_LEE[:2]] * held, (tick, squads, w.stood)
         w.stood.clear()
@@ -306,7 +306,7 @@ def lift_in_the_core():
     for tick, pos, lift, place, presses in ((3000, (-0.1, 8.5, 30.0), 0.04, level7.CORE_LIFT_SIDE, 0),
                                             (3100, (-1.9, -4.3, 32.1), 0.0, at, 0), (3210, at, 0.0, None, 1),
                                             (3300, at, 0.0, None, 1), (3340, at, 0.0, None, 2)):
-        w.d.s["dev"] = {372: lift}
+        w.d.s["devices"] = {372: lift}
         assert w.wait("ride7", pos, tick) and not w.passed, tick
         assert [q[:2] for _, q in w.stood] == ([place[:2]] if place else []), (tick, w.stood)
         assert w.presses("press x-button") == presses, (tick, w.lines_sent)

@@ -87,13 +87,13 @@ class Conditions:
     def note_height(self, tick, pos):
         """Track the first tick of steady height. stands requires ten ticks because two samples can agree
         at the top of a jump."""
-        s, was = self.s, self.s.get("later_z")
-        s["later_z"] = pos[2]
-        if was is None or abs(pos[2] - was) >= 0.02 or s.get("later_stood", tick + 1) > tick:
-            s["later_stood"] = tick
+        s, was = self.s, self.s.get("later_height")
+        s["later_height"] = pos[2]
+        if was is None or abs(pos[2] - was) >= 0.02 or s.get("later_still_since", tick + 1) > tick:
+            s["later_still_since"] = tick
 
     def stands(self, at):
-        return at.tick - self.s.get("later_stood", at.tick) >= 10
+        return at.tick - self.s.get("later_still_since", at.tick) >= 10
 
     def until_above(self, at, z):
         return "above %.1f" % z if at.pos[2] > z and self.stands(at) else None

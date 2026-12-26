@@ -192,7 +192,7 @@ class Arms(Rule):
         elif w:
             tried.setdefault(w[0], tick)
         s["loose"] = w
-        s["fallen"] = [(w[1], tick)] if w and straight(self, pos, w[1]) else []
+        s["weapons_lying"] = [(w[1], tick)] if w and straight(self, pos, w[1]) else []
         if w and s.get("loose_said") != w[0]:
             s["loose_said"] = w[0]
             self.log("t%d %d rounds left, %d weapons lie about: one with %d, %.1f away at %s" % (
@@ -261,7 +261,7 @@ class Arms(Rule):
             if tick - since_when(s, "loose_way", w[0], tick) > WAY_TICKS or \
                     tick - s.get("later_left", {}).get(w[0], -GO_AGAIN) < WAY_TICKS:
                 s["loose_went"][w[0]], s["loose"] = tick, None
-            elif not s["fallen"]:
+            elif not s["weapons_lying"]:
                 self.later_go(seconds, tick, reads, pos, fw, ("foe", w[0]), {"point": tuple(w[1]), "near": 0.8})
                 return
         super().later_walk(seconds, tick, reads, pos, fw, goal)
@@ -294,7 +294,7 @@ class Arms(Rule):
 
     def shield(self, seconds, tick, pos, fw):
         if held_still(self):
-            for k in ("retreat", "return", "trail", "trail_full"):  # (on a ship the places it has walked are behind it)
+            for k in ("retreat", "return", "trail", "trail_healed"):  # (on a ship the places it has walked are behind it)
                 self.s.pop(k, None)
             return False
         return super().shield(seconds, tick, pos, fw)

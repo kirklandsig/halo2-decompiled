@@ -108,8 +108,8 @@ class Boarding(Rule):
         if step_now(self) is None or not s.get("seat"):
             super().later_board(seconds, tick, reads, pos, fw, squads)
             return
-        if not s.get("later_on") or s["later_on"] > tick:
-            s["later_on"] = tick
+        if not s.get("on_car_since") or s["on_car_since"] > tick:
+            s["on_car_since"] = tick
             self.log("%.1f s t%d: on the car, seat %d, at %s" % (seconds, tick, s["seat"]["seat"], self.where(pos)))
         if not 0 <= tick - s.get("blow_at", -1000) < BLOW_EVERY:
             s["blow_at"] = tick

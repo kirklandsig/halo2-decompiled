@@ -9,7 +9,7 @@ SLOW = 2.5                                  # usual threshold in ticks per secon
 
 
 class Pace:
-    """The run's own clock against the game's ticks: s["pace"] holds the last samples of 20 seconds as (second,
+    """The run's own clock against the game's ticks: s["pace_samples"] holds the last samples of 20 seconds as (second,
     tick)."""
 
     def sample_rate(self, tick):
@@ -20,14 +20,14 @@ class Pace:
             return
         s, now = self.s, tick or 0
         busy = (s.get("fight") or {}).get("on") or any(
-            0 <= now - s.get(k, -10000) <= long for k, long in (("hit_at", 150), ("tilt_at", 30), ("seen_at", 150)))
-        ticks, most = (FIGHT_TICKS if s.get("pace") else 0.0, FIGHT_MOST) if busy else (CALM_TICKS, CALM_MOST)
-        self.sampler.every = max(s.setdefault("every", every), min(most, ticks / self.ticks_a_second()))
+            0 <= now - s.get(k, -10000) <= long for k, long in (("hit_at", 150), ("tips_at", 30), ("seen_at", 150)))
+        ticks, most = (FIGHT_TICKS if s.get("pace_samples") else 0.0, FIGHT_MOST) if busy else (CALM_TICKS, CALM_MOST)
+        self.sampler.every = max(s.setdefault("least_interval", every), min(most, ticks / self.ticks_a_second()))
 
     def ticks_a_second(self):
         """Return the faster of the one-second and four-second tick rates so a stall soon stops affecting the
         estimate. Use 8 ticks per second if neither rate is available."""
-        kept, got = self.s.get("pace") or (), []
+        kept, got = self.s.get("pace_samples") or (), []
         for back in (4.0, 1.0):
             samples = [x for x in kept if x[0] >= kept[-1][0] - back]
             if len(samples) >= 2 and samples[-1][0] - samples[0][0] >= 0.5 and samples[-1][1] > samples[0][1]:
@@ -37,7 +37,7 @@ class Pace:
     def running_pace(self):
         """Estimate ticks per second for aiming from the last six intervals without a stall.
         Use at least 8 for that estimate. If no interval qualifies, use ticks_a_second()."""
-        samples = (self.s.get("pace") or ())[-24:]
+        samples = (self.s.get("pace_samples") or ())[-24:]
         steps = [(b[0] - a[0], b[1] - a[1]) for a, b in zip(samples, samples[1:])]
         steps = [(t, n) for t, n in steps if 0.0 < t < 1.0 and n > 3.0 * t][-6:]
         return max(8.0, sum(n for _, n in steps) / sum(t for t, _ in steps)) if steps else self.ticks_a_second()
@@ -58,7 +58,7 @@ class Pace:
         """Record the tick rate and return True if the driver turns right to leave a slow view.
         Allow one turn every 30 seconds outside fights."""
         s = self.s
-        samples = s.setdefault("pace", [])
+        samples = s.setdefault("pace_samples", [])
         if samples and tick < samples[-1][1]:
             del samples[:]                  # A restore moves the game clock back. Start a fresh estimate.
         samples.append((seconds, tick))

@@ -70,7 +70,7 @@ class Fight:
         for k in ("hit_at", "actors_at", "threw", "swapped"):
             if s.get(k, 0) > tick:
                 s.pop(k)
-        for k in ("spent", "fallen", "been_to", "take", "fresh", "turn"):
+        for k in ("left_alone", "weapons_lying", "weapons_tried", "take", "fresh", "turn"):
             s.pop(k, None)
         self.send(["+0 stick right 0 0"])
         s["fight"] = {}
@@ -80,7 +80,7 @@ class Fight:
 
     def left_alone(self, a):
         """Whether an enemy stands where the fight left it alone."""
-        return math.dist(a[3], self.s.get("spent", {}).get(a[0], (1e9, 0.0, 0.0))) <= 0.5
+        return math.dist(a[3], self.s.get("left_alone", {}).get(a[0], (1e9, 0.0, 0.0))) <= 0.5
 
     def fight_with(self, tick, pos, f):
         """The enemies a fight would be with, nearest first (those that see the unit before the others, unless one is at
@@ -155,7 +155,7 @@ class Fight:
                 return False
             self.log("t%d actor %d stood still under %d full bursts and hit nothing: left alone while it stays there" %
                      (tick, a[0], int(f["on_it"])))
-        s.setdefault("spent", {})[a[0]] = a[3]
+        s.setdefault("left_alone", {})[a[0]] = a[3]
         return True
 
     # ---- from when to when

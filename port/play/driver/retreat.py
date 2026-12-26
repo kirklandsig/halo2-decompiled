@@ -79,7 +79,7 @@ class Retreat:
 
     def shield(self, seconds, tick, pos, fw):
         """With the shield too low the unit goes back, and stands there until it is full again. True while it does."""
-        s, vitality = self.s, self.s.get("vit_now")
+        s, vitality = self.s, self.s.get("vitality")
         if not vitality:
             return False
         self.record_trail(pos, vitality[3])
@@ -90,9 +90,9 @@ class Retreat:
 
     def record_trail(self, pos, shield):
         """Every place walked, in s["trail"], so that the way back goes round what the walk went round; and in
-        s["trail_full"] whether the shield was full there. A lift or a fall ends it: there is no way back from there."""
+        s["trail_healed"] whether the shield was full there. A lift or a fall ends it: there is no way back from there."""
         s = self.s
-        trail, full = s.setdefault("trail", []), s.setdefault("trail_full", [])
+        trail, full = s.setdefault("trail", []), s.setdefault("trail_healed", [])
         if s.get("retreat"):
             return
         if trail and abs(pos[2] - trail[-1][2]) > max(OFF_TRAIL, flat(pos, trail[-1])):
@@ -146,7 +146,7 @@ class Retreat:
         way that comes little nearer to any. None where no such way passes the test and there is no cover. Without
         a full shield there, the latest far enough back or the trail's first place."""
         s = self.s
-        trail, full = s["trail"], s["trail_full"]
+        trail, full = s["trail"], s["trail_healed"]
         far = [i for i, p in enumerate(trail) if flat(pos, p) >= (FAR_BACK if s.get("later") else BACK)] or [
             i for i, p in enumerate(trail) if flat(pos, p) >= BACK]
         safe = [i for i in far if full[i]]
@@ -201,7 +201,7 @@ class Retreat:
         if left >= most - HURTS or s.get("retreat_cover"):
             return False
         s["retreat_most"] = left
-        trail, full, i = s["trail"], s["trail_full"], s.get("retreat_i", 0)
+        trail, full, i = s["trail"], s["trail_healed"], s.get("retreat_i", 0)
         older = [k for k in range(i) if flat(trail[k], trail[i]) >= 1.0 and full[k]] if i < len(trail) else ()
         if not older:
             return False
@@ -223,7 +223,7 @@ class Retreat:
             self.log("%.1f s t%d: shield %.2f, still hit at %s by those that cannot die: on" % (
                 seconds, tick, vitality[3], self.where(pos)))
             for k in ("retreat", "retreat_stood", "retreat_from", "retreat_back", "retreat_path", "return",
-                      "hint_i", "hint_line"):
+                      "known_point", "known_line"):
                 s.pop(k, None)
             s["run_on"] = tick
             return True
@@ -280,7 +280,7 @@ class Retreat:
         while path and (flat(pos, path[0]) < 0.45 or path[0][2] - pos[2] > 1.0):
             path.pop(0)
         if not path or tick - s.get("return_from", tick) > 900:
-            for k in FORGOTTEN + ("hint_i", "fetching"):
+            for k in FORGOTTEN + ("known_point", "fetching"):
                 s.pop(k, None)
             self.log("t%d forward again to %s: the walk goes on" % (tick, self.where(pos)))
             return False

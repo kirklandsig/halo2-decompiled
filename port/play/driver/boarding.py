@@ -16,7 +16,7 @@ WALKS, TRIES = 25, 6        # pushes toward one, and presses beside it, at the m
 IN_REACH, PUSHES = 1.25, 4
 ON_FOOT = ("board", "pending", "retreat", "take", "rush", "return", "hunted")                  # what a seat ends
 # what a ride ends: no way back leads past it
-WALKED = ("trail", "trail_full", "retreat", "restored", "return", "take")
+WALKED = ("trail", "trail_healed", "retreat", "restored", "return", "take")
 
 
 class Boarding:

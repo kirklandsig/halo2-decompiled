@@ -98,7 +98,7 @@ class Steps:
         back over the place it began from. What the feet do from when is kept in f["moves"], for the aim."""
         s = self.s
         home = f.setdefault("home", pos)
-        now = sum((s.get("vit_now") or (0, 0, 1.0, 1.0))[2:4])
+        now = sum((s.get("vitality") or (0, 0, 1.0, 1.0))[2:4])
         f["lost"], f["whole"] = f.get("lost", 0.0) + max(0.0, f.get("whole", now) - now), now
         if f.get("step"):
             return

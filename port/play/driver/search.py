@@ -175,8 +175,8 @@ class Search:
             search["forgot"] += 1
             search["shut"], search["fails"], search["tries"] = {}, {}, {}
             self.log("t%d no way left: what was found shut is forgotten (%d)" % (tick, search["forgot"]))
-        elif not self.s.get("stood"):
-            self.s["stood"] = True
+        elif not self.s.get("no_way_said"):
+            self.s["no_way_said"] = True
             self.log("%.1f s t%d: no way to volume %s; standing at %s" % (seconds, tick, goal, self.where(pos)))
 
     def settle_step(self, pend, pos, tick, moved, want):

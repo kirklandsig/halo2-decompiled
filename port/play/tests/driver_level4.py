@@ -30,7 +30,7 @@ def world(at, tick_globals=(), boxes=(), fw=(1.0, 0.0, 0.0), more=()):
 def at_goal(goal, at, **more):
     """The same at a goal of the level, the unit at a place of the world."""
     d, sent, logs = a_driver()
-    d.s.update({"play": 1.0, "lvl": 0.5})
+    d.s.update({"play": 1.0, "level_seen_at": 0.5})
     d.begin_level(1.0, 1000, at, goal, "a check")
     d.s["passed"] = [(g, 900) for g, _ in d.s["passed"]] or [("start", 900)]
     d.s.update(more)
@@ -66,8 +66,8 @@ def fourth_level_begins():
     """Its play begins once its opening scene is over, with none after a skipped closing scene, or from a kept save."""
     # the level after the third's end: nothing is sent in its opening scene; its play begins where the ticks go back
     d, sent, logs = a_driver()
-    d.s.update({"play": 1.0, "lvl": 0.5, "goal": level3.GOALS.index("end"), "passed": [("last", 9000)],
-                "max_tick": 60000, "origin": (60.49, -9.18, 7.01), "fa": 1.0, "arms": {(0, 0, 0): 5},
+    d.s.update({"play": 1.0, "level_seen_at": 0.5, "goal": level3.GOALS.index("end"), "passed": [("last", 9000)],
+                "max_tick": 60000, "origin": (60.49, -9.18, 7.01), "start_facing": 1.0, "arms": {(0, 0, 0): 5},
                 "fight": {"on": True}})
     d.sample(9.0, 60000, {watches.VOLUMES: 52})
     for sec, tick in ((10.0, 400), (11.0, 1500), (12.0, 2230)):
@@ -76,12 +76,12 @@ def fourth_level_begins():
     d.sample(13.0, 4, world(START))
     assert d.level == 4 and d.goals[d.s["goal"]] == level4.GOALS[0] and "fight" not in d.s, d.s
     assert "arms" not in d.s and "the fourth level's play begins (tick 4)" in logs[-1], logs
-    assert math.dist(d.s["origin"], START) < 1e-6 and d.s["fa"] == 0.0 and d.past(46) and d.past("last")
+    assert math.dist(d.s["origin"], START) < 1e-6 and d.s["start_facing"] == 0.0 and d.past(46) and d.past("last")
     # after a skipped closing scene there is no opening scene, and the tick does not go back
     for opts, begun in (((), 500), (("skip=0",), 2500)):
         d, sent, logs = a_driver(opts)
-        d.s.update({"play": 1.0, "lvl": 0.5, "goal": level3.GOALS.index("end"), "passed": [("last", 9000)],
-                    "max_tick": 9500, "origin": (60.49, -9.18, 7.01), "fa": 1.0})
+        d.s.update({"play": 1.0, "level_seen_at": 0.5, "goal": level3.GOALS.index("end"), "passed": [("last", 9000)],
+                    "max_tick": 9500, "origin": (60.49, -9.18, 7.01), "start_facing": 1.0})
         d.sample(9.0, 9500, {watches.VOLUMES: 52})
         for tick in range(0, begun + 1, 100):
             d.sample(10.0 + tick / 30.0, tick, world(START))
@@ -113,7 +113,7 @@ def waves_and_gate():
     # one that is up there
     for foe, want in (((18.0, 18.8, -1.5), "yard"), ((2.0, 5.0, 0.1), "hunt")):
         d, sent, logs = at_goal("waves4", [a + b for a, b in zip(level4.START, (6.1, 4.6, -0.33))],
-                                origin=level4.START, fa=0.0, vit_now=(30.0, 70.0, 1.0, 1.0), team=1, actors=[
+                                origin=level4.START, start_facing=0.0, vitality=(30.0, 70.0, 1.0, 1.0), team=1, actors=[
                                     (3, 19, 3, [a + b for a, b in zip(level4.START, foe)], 0, 1.0)])
         d.waves4(2.0, 9000, d.unframe((6.1, 4.6)) + (level4.START[2] - 0.33,), (0.0, 1.0, 0.0))
         assert ("to the enemy" in "\n".join(logs)) == (want == "hunt") and sent, (foe, logs)
@@ -186,7 +186,7 @@ def hunts_in_the_yard():
     """An enemy of the yard's waves that stands off higher, or behind a wall, is gone to by a planned way (HUNTS), from
     the way's place nearest the unit; one near on its own floor, or a place no way comes near, by a straight walk."""
     d, sent, logs = a_driver()
-    d.s.update({"level": 4, "origin": level4.START, "fa": 0.0})
+    d.s.update({"level": 4, "origin": level4.START, "start_facing": 0.0})
 
     for foe, unit, first, last in (((25.2, 29.8, -0.42), (22.2, 29.2, -1.46), (22.05, 29.45), (25.25, 30.45)),
                                    ((25.8, 32.6, -0.42), (22.2, 32.6, -0.78), (21.45, 30.65), (25.25, 30.45)),
@@ -213,7 +213,7 @@ def weapons_of_the_yard():
     for unit, went, want in (((13.8, 18.8, -1.57), {}, (6.85, 24.05)), ((10.4, 15.3, -1.57), {}, (6.85, 24.05)),
                              ((10.4, 15.3, -1.57), {(6.85, 24.05, -1.57): 900}, (7.85, 33.85)),
                              ((10.4, 6.0, -1.57), {}, None)):
-        d, sent, logs = at_goal("waves4", at4(*unit), origin=level4.START, fa=0.0, rounds=(0, 0), arms=dict(went))
+        d, sent, logs = at_goal("waves4", at4(*unit), origin=level4.START, start_facing=0.0, rounds=(0, 0), arms=dict(went))
         way = d.arms(1000, at4(*unit), True)
         assert (way and way[-1][:2]) == want, (unit, went, way)
 
@@ -224,8 +224,8 @@ def runs_of_the_fourth_level():
     # the gate's two strong ones (ARMOURED): with neither in the way to the next place the unit runs by them, not with
     # one in the way or the shield low; one farther off than step_away is not fought
     def by_gate(*foes, shield=1.0):
-        d, sent, logs = at_goal(1016, at4(17.0, 17.6, -1.6), level=4, origin=level4.START, fa=0.0,
-                                vit_now=(30.0, 70.0, 1.0, shield), team=1, rounds=(40, 0),
+        d, sent, logs = at_goal(1016, at4(17.0, 17.6, -1.6), level=4, origin=level4.START, start_facing=0.0,
+                                vitality=(30.0, 70.0, 1.0, shield), team=1, rounds=(40, 0),
                                 actors=[(n, 31, 3, at4(*q), 3, 1.0) for n, q in enumerate(foes)])
         return d, logs
     for foes, shield, runs in ((((16.0, 19.0, -1.6), (14.0, 17.0, -1.6)), 1.0, True),
@@ -237,13 +237,13 @@ def runs_of_the_fourth_level():
     # to volume 52 at a run from less than 24 off with both weapons dry, with rounds in hand at a walk
     box52 = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), at4(19.0, 263.0, -9.0), (3.0, 3.0, 4.0))
     for rounds, x, runs in (((0, 0), 40.0, True), ((60, 0), 40.0, False), ((0, 0), 60.0, False)):
-        d, sent, logs = at_goal(1052, at4(x, 257.0, -8.2), origin=level4.START, fa=0.0, rounds=rounds,
-                                vit_now=(30.0, 70.0, 1.0, 1.0))
+        d, sent, logs = at_goal(1052, at4(x, 257.0, -8.2), origin=level4.START, start_facing=0.0, rounds=rounds,
+                                vitality=(30.0, 70.0, 1.0, 1.0))
         assert bool(d.rush(1.0, 1000, at4(x, 257.0, -8.2), 1052, box52)) == runs, (rounds, x, logs)
     # in the third structure with rounds left: a run once it was turned back three times before one goal, not before
     for turned, shield, runs in ((3, 0.8, True), (2, 0.8, False), (3, 0.4, False)):
-        d, sent, logs = at_goal(1064, at4(-115.0, 927.0, -17.4), origin=level4.START, fa=0.0, rounds=(45, 0),
-                                vit_now=(30.0, 70.0, 1.0, shield))
+        d, sent, logs = at_goal(1064, at4(-115.0, 927.0, -17.4), origin=level4.START, start_facing=0.0, rounds=(45, 0),
+                                vitality=(30.0, 70.0, 1.0, shield))
         d.s["turned_back"] = {1064: turned}
         assert bool(d.rush(1.0, 1000, at4(-115.0, 927.0, -17.4), 1064, None)) == runs, (turned, shield, logs)
 
@@ -254,6 +254,6 @@ def lines_to_the_gate():
     yard: each by its own line."""
     box16 = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), at4(30.8, 10.0, -4.0), (8.0, 7.4, 6.0))
     for unit, line in (((12.24, 31.3, -1.56), 1), ((9.6, 32.3, 0.13), 2), ((10.6, 15.0, -1.57), 0)):
-        d, sent, logs = at_goal(1016, at4(*unit), origin=level4.START, fa=0.0, vit_now=(30.0, 70.0, 1.0, 1.0))
+        d, sent, logs = at_goal(1016, at4(*unit), origin=level4.START, start_facing=0.0, vitality=(30.0, 70.0, 1.0, 1.0))
         d.approach(1016, box16, at4(*unit), (1.0, 0.0, 0.0), 1000, 1.0)
-        assert d.s["hint_line"] == line and "from its point 1 of" in "".join(logs), (unit, d.s.get("hint_line"), logs)
+        assert d.s["known_line"] == line and "from its point 1 of" in "".join(logs), (unit, d.s.get("known_line"), logs)

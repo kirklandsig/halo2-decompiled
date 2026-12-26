@@ -60,7 +60,7 @@ def may_stop(driver, tick):
     """Whether the unit is at nothing that a stop or a step back would spoil, as a lift that carries it on."""
     s, step = driver.s, step_at(driver, goal_now(driver))
     return not 0 <= tick - s.get("carried_at", -CARRIED_TICKS) < CARRIED_TICKS and (step[0] if step else None) in STOP_STEPS and \
-        not any(s.get(k) for k in BUSY) and (s.get("vit_now") or (0, 0, 0, 1))[3] >= SHIELD_LOW
+        not any(s.get(k) for k in BUSY) and (s.get("vitality") or (0, 0, 0, 1))[3] >= SHIELD_LOW
 
 
 def in_the_way(driver, pos, tick):
@@ -113,7 +113,7 @@ class Checkpoint(Rule):
         return super().later_sample(seconds, tick, reads, scripts, pos, fw)
 
     def forget_trail(self):
-        for k in ("trail", "trail_full"):
+        for k in ("trail", "trail_healed"):
             self.s.pop(k, None)
 
     def note_carried(self, tick, pos):

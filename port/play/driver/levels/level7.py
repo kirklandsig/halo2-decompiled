@@ -439,7 +439,7 @@ class Level7:
     def drop_trail(self):
         """What the unit walked before is no way back any more."""
         self.s.pop("retreat", None)
-        self.s["trail"], self.s["trail_full"] = [], []
+        self.s["trail"], self.s["trail_healed"] = [], []
 
     def plate(self, tick, pos):
         """Whether the unit is on the shaft's lift, in s["plate7"]: the way it came by is no way back once it is, for

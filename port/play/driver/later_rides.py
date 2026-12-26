@@ -26,9 +26,9 @@ class LaterRides:
     def later_spring(self, seconds, tick, reads, pos, fw, goal, place, front, edge):
         """A jump over a wide gap: from the first place at a run toward the other, the button pressed just before the
         edge. A run that is not there in time, since somebody stands in the way, begins anew."""
-        s, r = self.s, self.s.get("later_run")
+        s, r = self.s, self.s.get("later_spring")
         if r and not 0 <= tick - r["t"] <= (IN_AIR if r["up"] else RUN_UP):
-            r = s["later_run"] = None
+            r = s["later_spring"] = None
         if r is None:
             if flat(pos, front) > 1.5 or abs(pos[2] - front[2]) > 1.0:
                 self.later_go(seconds, tick, reads, pos, fw, goal, {"point": front, "near": 0.4})
@@ -38,7 +38,7 @@ class LaterRides:
                 return
             if self.look_at(place, pos, fw, tick, 10.0):
                 return
-            r = s["later_run"] = {"t": tick, "up": False}
+            r = s["later_spring"] = {"t": tick, "up": False}
             s.pop("later_way", None)
         if r["up"]:
             return
@@ -176,14 +176,14 @@ class LaterRides:
     def later_board(self, seconds, tick, reads, pos, fw, squads):
         """Onto the car of one of these squads with the action button, beside it, and blows from there
         until it is off again."""
-        s, on = self.s, self.s.get("later_on")
+        s, on = self.s, self.s.get("on_car_since")
         if on and on > tick:
-            on = s["later_on"] = None
+            on = s["on_car_since"] = None
         if s.get("seat"):
             self.on_car(seconds, tick, reads, pos, squads, on)
             return
         if on:
-            s["later_on"] = None
+            s["on_car_since"] = None
             s.pop("later_way", None)
             self.log("%.1f s t%d: off the car after %d ticks, at %s" % (seconds, tick, tick - on, self.where(pos)))
         cars = [(a[0], self.middle_of_actor(reads, a)) for a in s.get("actors") or () if a[1] in squads]
@@ -197,7 +197,7 @@ class LaterRides:
         off it once actors are read but none of these squads is near."""
         s = self.s
         if not on:
-            on = s["later_on"] = tick
+            on = s["on_car_since"] = tick
             self.log("%.1f s t%d: on the car, seat %d, at %s" % (seconds, tick, s["seat"]["seat"], self.where(pos)))
         crew = any(a[1] in squads and math.dist(self.middle_of_actor(reads, a), pos) < 7.0
                    for a in s.get("actors") or ())
@@ -216,8 +216,8 @@ class LaterRides:
         and the button beside it."""
         s = self.s
         record, at = min(cars, key=lambda car: math.dist(car[1],
-                                                         pos) - (8.0 if car[0] == s.get("later_after") else 0.0))
-        s["later_after"] = record
+                                                         pos) - (8.0 if car[0] == s.get("later_car") else 0.0))
+        s["later_car"] = record
         if flat(pos, at) > ON_CAR or abs(pos[2] - at[2]) > 2.5:
             w = s.get("later_way")
             if w and w["key"] == ("foe", record) and w["aim"] and math.dist(w["aim"], at) > 2.5 and \

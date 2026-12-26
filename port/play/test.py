@@ -26,7 +26,7 @@ from tests import difficulty, kept, maps, pad_scripts, planner_ways, reports, ru
 from tests import driver_aim, driver_beside, driver_begins, driver_fight, driver_flights  # noqa: E402, F401
 from tests import driver_later, driver_later_walk, driver_levels, driver_menus  # noqa: E402, F401
 from tests import driver_level4, driver_level5, driver_level6, driver_level7, driver_level7_top  # noqa: E402, F401
-from tests import driver_retreat, driver_second, driver_vehicles, driver_view  # noqa: E402, F401
+from tests import driver_retreat, driver_second, driver_state, driver_vehicles, driver_view  # noqa: E402, F401
 from tests import driver_walk, driver_weapons  # noqa: E402, F401
 
 OUTCOMES = ("pass", "FAIL", "skip")         # what a check's process answers with, by its exit code

@@ -71,7 +71,7 @@ class Driving:
                 self.press_out()
             return True
         speed = math.hypot(*seat["speed"][:2])
-        yaw, pitch = s.get("view") or self.view(s["fw_seen"])
+        yaw, pitch = s.get("view") or self.view(s["facing"])
         want = self.way_on(tick, reads, r, at, road, along, speed)
         err, turn = half_turn(want - yaw), half_turn(want - bearing((0.0, 0.0), seat["forward"]))
         self.learn_gain(r, yaw)
@@ -154,7 +154,7 @@ class Driving:
         if tick - r.get("looked", -1000) >= 10:
             r["looked"], r["others"] = tick, self.others(reads, r, at, road)
         ahead = road_ahead(road, r["i"], along, max(3.5, min(9.0, 3.0 + 10.0 * speed)))
-        return bearing(at, round_bumps(at, ahead, r["bumps"] + r["others"])) + math.degrees(self.s["fa"])
+        return bearing(at, round_bumps(at, ahead, r["bumps"] + r["others"])) + math.degrees(self.s["start_facing"])
 
     def others(self, reads, r, at, road):
         """The other vehicles near, as round_bumps takes them, each with the side that the road passes it by. What is no
@@ -212,14 +212,14 @@ class Driving:
             if r["slow"] >= STANDS_FOR:
                 r.update(slow=0, held=r["held"] + 1, held_at=max(r.get("held_at", 0.0), gone))
                 r["back"], stick = tick + 30 + 10 * (r["held"] % 4), -1.0
-                self.bump(r, at, heading((0.0, 0.0), seat["forward"]) - self.s["fa"], road)
+                self.bump(r, at, heading((0.0, 0.0), seat["forward"]) - self.s["start_facing"], road)
                 self.log("t%d the vehicle stands at %s, %.1f off the road, %+.0f degrees to turn: back (%d); round "
                          "it: %s" % (
                     tick, self.where(pos), off, turn, r["held"], self.standing_by(reads, pos, r["handle"])))
             elif r["held"] and gone > r["held_at"] + 10.0:
                 r["held"] = 0               # (well past it on the road)
         if stick > level4.SLOW_STICK and any(math.hypot(at[0] - x, at[1] - y) <= far for x, y, far in level4.SLOW):
-            stick, self.s["tilt_at"] = level4.SLOW_STICK, tick
+            stick, self.s["tips_at"] = level4.SLOW_STICK, tick
         return stick
 
     @staticmethod
@@ -244,7 +244,7 @@ class Driving:
         TIP_LOST can start another tip. One that rode slowly forward onto something then backs up for 30 ticks."""
         was, r["up"] = r.get("up"), (tick, up)
         if up < 0.9:
-            self.s["tilt_at"] = tick
+            self.s["tips_at"] = tick
         if up >= 0.8:
             r.pop("tip", None)
             return False

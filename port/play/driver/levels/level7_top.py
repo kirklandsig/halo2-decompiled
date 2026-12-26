@@ -308,7 +308,7 @@ class Top:
         s["struck7"], s["strikes"] = tick, s.get("strikes", 0) + 1
         self.log("t%d %s (%d) at actor %d, %.1f away, its body and shield %s; the unit's shield %.2f" % (
             tick, what, s["strikes"], a[0], math.dist(a[3], pos), "%.2f" % a[5] if a[5] is not None else "-",
-            (s.get("vit_now") or (0.0,) * 4)[3]))
+            (s.get("vitality") or (0.0,) * 4)[3]))
         self.send(["+0 press right-trigger %dt" % (24 if what == "shots" and not self.single() else 6)])
 
     def clears_landing(self, tick, pos, fw):

@@ -66,7 +66,7 @@ class Shooting:
         """A blow at arm's length, the other weapon, a grenade, or the trigger: held while the view is on the target,
         and from the push's end on where it will be, soon ticks from now."""
         s, fire = self.s, None              # (the ticks from now the trigger is held from)
-        bursts = s.get("blast") is not None and s["blast"] == s.get("weapon")
+        bursts = s.get("bursting") is not None and s["bursting"] == s.get("weapon")
         no_shot = self.no_shot(f, pos, d, a, bursts)
         self.weigh_harm(f, a)
         if clear and on and d <= self.o["melee"] and due(f, "blow", tick, BLOW_EVERY):
@@ -172,7 +172,7 @@ class Shooting:
             self.log("t%d the weapon in hand is dry, another has %d rounds: that one" % (tick, other))
         # (nor back to one whose rounds burst)
         elif f["at_it"] >= SWAP_AFTER and not (now and other == 0) and not s.get("blades") and not (
-                s.get("on_deck") is not None and s.get("blast", -1) != -1):
+                s.get("on_deck") is not None and s.get("bursting", -1) != -1):
             f["at_it"] = 0
             self.log("t%d %d bursts at one target: the other weapon" % (tick, SWAP_AFTER))
         else:
@@ -244,8 +244,8 @@ class Shooting:
     def moving(self, tick, pos):
         """Outside a fight, once the sample's walk is decided, the view and the trigger on a near enemy that sees
         the unit, favoring the last target, while the feet go on along the push under way. What it did is kept in
-        s["going"], as a fight's is. True while it aims or fires."""
-        s, g = self.s, self.s.setdefault("going", {})
+        s["moving_fire"], as a fight's is. True while it aims or fires."""
+        s, g = self.s, self.s.setdefault("moving_fire", {})
         a = self.passing_target(tick, pos, g)
         now, other = s.get("rounds") or (None, None)
         if a and now == 0:
@@ -256,7 +256,7 @@ class Shooting:
             self.moving_over(tick, g)
             return False
         self.moving_at(tick, g, a)
-        yaw, pitch = s.get("view") or self.view(s["fw_seen"])
+        yaw, pitch = s.get("view") or self.view(s["facing"])
         if self.stood(g, tick):
             return True
         pace = self.ticks_a_second()
@@ -318,7 +318,7 @@ class Shooting:
         if g["n"] >= 5:
             self.log("t%d fired on the move for %d ticks: %.2f of body and shield taken; %s" % (
                 tick, g["last"] - g["since"], g["harm"], self.aim_held(g)))
-        self.s["going"] = {"slow": g["slow"]} if "slow" in g else {}
+        self.s["moving_fire"] = {"slow": g["slow"]} if "slow" in g else {}
 
     def walk_on(self, tick, pos, yaw):
         """The move stick for what is left of the walk's push, turned as the view turns."""

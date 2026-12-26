@@ -68,22 +68,22 @@ class Goals:
 
     def has_frame(self, seconds, tick, pos, fw):
         """Whether the start's frame is taken, in which the third level's places are written (s["origin"],
-        s["fa"]): the unit's place 1.5 s into the play, and its facing, which settles some ticks later; nothing
+        s["start_facing"]): the unit's place 1.5 s into the play, and its facing, which settles some ticks later; nothing
         turns the view until then."""
         s = self.s
         if "origin" not in s:
             if seconds < s["play"] + 1.5:
                 return False
-            s["origin"], s["fa"] = pos, math.atan2(fw[1], fw[0])
+            s["origin"], s["start_facing"] = pos, math.atan2(fw[1], fw[0])
             self.log("%.1f s tick %d: the start's frame taken (world %.2f %.2f %.2f, facing %.1f degrees)" % (
-                seconds, tick, pos[0], pos[1], pos[2], math.degrees(s["fa"])))
-        if not s.get("fa_settled") and tick >= 15:
-            s["fa_settled"] = True
+                seconds, tick, pos[0], pos[1], pos[2], math.degrees(s["start_facing"])))
+        if not s.get("start_facing_settled") and tick >= 15:
+            s["start_facing_settled"] = True
             facing = math.atan2(fw[1], fw[0])
-            if abs(facing - s["fa"]) > 0.02:
+            if abs(facing - s["start_facing"]) > 0.02:
                 self.log("t%d the start's facing settled at %.1f degrees (taken at %.1f): the frame turned" % (
-                    tick, math.degrees(facing), math.degrees(s["fa"])))
-                s["fa"] = facing
+                    tick, math.degrees(facing), math.degrees(s["start_facing"])))
+                s["start_facing"] = facing
         return True
 
     def on_moving_ground(self, seconds, tick, reads, pos):
@@ -232,10 +232,10 @@ class Goals:
     def walks_to_door(self, goal, pos):
         """Whether the walk goes on during the third level's waits, along the known way as far as before the door."""
         s, way = self.s, self.ways.get(goal)
-        if goal not in (2, 21) or not way or not self.o["hints"] or s.get("hint_off"):
+        if goal not in (2, 21) or not way or not self.o["hints"] or s.get("known_over"):
             return False
         if goal == 21:
-            return "search" not in s and s.get("hint_i", 0) < len(way) - 1
+            return "search" not in s and s.get("known_point", 0) < len(way) - 1
         # (to the foot of the ramp before it)
         return s.get("search", {}).get("goal") != goal and self.frame(pos)[2] > -5.7
 
@@ -247,7 +247,7 @@ class Goals:
             self.log("t%d the goal is now volume %s: the walk begins again at %s" % (tick, goal, self.where(pos)))
         way = (goal, tuple(self.ways.get(goal) or ()))
         if s.get("walk_way") != way:
-            if s.get("walk_way") is not None or "search" in s or "hint_i" in s:
+            if s.get("walk_way") is not None or "search" in s or "known_point" in s:
                 self.reset_walk()           # (the driver's files were changed in a run that goes on)
                 self.log("t%d the known way to volume %s is new: the walk begins again at %s" % (
                     tick, goal, self.where(pos)))
@@ -309,6 +309,6 @@ class Goals:
         self.reset_walk()
         if goal in level3.DOOR_SHUTS:
             s.pop("trail", None)
-            s.pop("trail_full", None)
+            s.pop("trail_healed", None)
         self.log("%.1f s t%d: goal %s done (%s) at %s; next %s" % (seconds, tick, goal, note,
                                                                    self.where(pos), self.goal))

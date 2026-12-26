@@ -323,7 +323,7 @@ def vehicle_slows_before_a_lip():
     w.seat, seen = 1, []
     while w.t < 60.0 and geometry.flat(w.driver.frame(w.at), ROAD[k + 1]) > 3.0:
         w.run(0.2)
-        seen.append((w.driver.frame(w.at)[:2], w.feet[1], w.driver.s.get("tilt_at", 0) > w.tick - 31))
+        seen.append((w.driver.frame(w.at)[:2], w.feet[1], w.driver.s.get("tips_at", 0) > w.tick - 31))
     x, y, far = min(level4.SLOW, key=lambda q: math.dist(q[:2], (-34.6, 802.4)))
     before = [q for q in seen if math.dist(q[0], (x, y)) < far - 2.0]           # (samples are up to 1.7 apart)
     assert before and all(abs(stick - level4.SLOW_STICK) < 0.01 and often for _, stick, often in before), before

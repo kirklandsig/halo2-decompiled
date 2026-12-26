@@ -126,7 +126,7 @@ def on_ledge(driver, pos):
 
 def window(s):
     """Whether the last opponent can be hurt now."""
-    now = s.get("ex") or {}
+    now = s.get("told") or {}
     return bool(now.get(WINDOW)) and not now.get(ENOUGH)
 
 
@@ -186,7 +186,7 @@ class LastFight(Rule):
         Return False to resume the usual walk when the opponent is absent or the fight is over."""
         s = self.s
         foes = [a[3] for a in s.get("actors") or () if a[1] == CHIEF]
-        if not foes or (s.get("ex") or {}).get(OVER):
+        if not foes or (s.get("told") or {}).get(OVER):
             return False
         foe, is_open = min(foes, key=lambda p: math.dist(p, pos)), window(s)
         d = flat(foe, pos)
@@ -228,9 +228,9 @@ class LastFight(Rule):
         """Chooses the next point on the ring toward an opening where the unit can wait, and whether to jump.
         If the opponent stays put for more than STILL ticks, the unit approaches it to draw it out.
         Returns (None, False) when the unit is close enough to its destination."""
-        still = self.s.get("stood")
+        still = self.s.get("no_way_said")
         if not still or still[0] > tick or math.dist(still[1], foe) > 1.0:
-            still = self.s["stood"] = (tick, foe)
+            still = self.s["no_way_said"] = (tick, foe)
         to = foe if tick - still[0] > STILL else post(pos, foe)
         if flat(pos, to) < 0.6:
             return None, False
@@ -284,7 +284,7 @@ class LastFight(Rule):
             return super().fight(seconds, tick, pos, fw, *more, **named)
         # Make the most of the short window. Skip the rest between fights, use SHOT as the range
         # and give the fight only the last opponent's squad so nearby friends do not hold up a shot.
-        s.pop("spent", None)
+        s.pop("left_alone", None)
         if s.get("fight"):
             s["fight"]["rest_until"] = 0
         usual, self.o, s["actors"] = self.o, dict(self.o, fight_range=SHOT, fight_near=SHOT), chiefs

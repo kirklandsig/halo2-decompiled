@@ -69,11 +69,11 @@ class Enemies:
     def hit(self, tick, pos):
         """A loss of more than 0.002 of shield or body since the last reading is a hit, taken for the nearest enemy's
         that sees the unit. One left alone is an enemy again by it, if near. True for a shield loss over 0.02."""
-        s, vitality = self.s, self.s.get("vit_now")
-        was, now = s.get("actors_vit"), vitality and vitality[2:]
+        s, vitality = self.s, self.s.get("vitality")
+        was, now = s.get("vitality_before"), vitality and vitality[2:]
         if now is None:
             return False
-        s["actors_vit"] = now
+        s["vitality_before"] = now
         if was is None or not (now[1] < was[1] - 0.002 or now[0] < was[0] - 0.002):
             return False
         s["hit_at"] = tick
@@ -81,7 +81,7 @@ class Enemies:
         if by:
             s["hit_by"] = by[3]
             if math.dist(by[3], pos) <= AT_ITS_BACK:
-                s.get("spent", {}).pop(by[0], None)
+                s.get("left_alone", {}).pop(by[0], None)
         return now[1] < was[1] - 0.02
 
     def tell_actors(self, tick, pos, fw, much):
@@ -150,7 +150,7 @@ class Enemies:
 
     def calm(self, tick):
         """The shield up and no hit for 150 ticks."""
-        return (self.s.get("vit_now") or (0, 0, 1.0, 1.0))[3] >= 0.9 and tick - self.s.get("hit_at", -10000) > 150
+        return (self.s.get("vitality") or (0, 0, 1.0, 1.0))[3] >= 0.9 and tick - self.s.get("hit_at", -10000) > 150
 
     def ambush(self, pos):
         """Whether the unit is where it fires at enemies that do not see it too, as far as AMBUSH_REACH: in the box the
@@ -166,22 +166,22 @@ class Enemies:
 
     def forget_spent(self, tick):
         """At a stand where a script waits for a group to fall and hunt finds nobody: after IDLE ticks of it those left
-        alone (their places are in s["spent"]) are enemies again."""
+        alone (their places are in s["left_alone"]) are enemies again."""
         s, idle = self.s, self.s.get("hunt_idle")
         if not idle or not 0 <= tick - idle[1] <= 60:
             idle = s["hunt_idle"] = [tick, tick]
         idle[1], waited = tick, tick - idle[0]
         if waited < IDLE:
             return
-        if not 0 <= tick - s.get("far_at", tick - 900) < 900:
-            s["far_at"] = tick
+        if not 0 <= tick - s.get("nobody_told_at", tick - 900) < 900:
+            s["nobody_told_at"] = tick
             self.log("t%d nobody to go to for %d ticks; the enemies read: %s" % (tick, waited, "; ".join(
                 "squad %d at %s" % (a[1], self.where(a[3])) for a in self.foes()) or "none"))
-        if s.get("spent"):
+        if s.get("left_alone"):
             self.log("t%d nobody to go to for %d ticks: the %d left alone are enemies again" % (
-                tick, waited, len(s["spent"])))
+                tick, waited, len(s["left_alone"])))
             s.pop("hunt_idle")
-            s.pop("spent")
+            s.pop("left_alone")
 
     def hunt_when_healed(self, seconds, tick, pos, fw, reach):
         """hunt, but with a full or nearly full shield only. True while it walks."""
@@ -216,7 +216,7 @@ class Enemies:
     def to_hunt(self, pos, reach):
         """The enemies that may be gone to: not those left alone where they stand, and in the tower's rooms only those
         on floor the unit can reach."""
-        spent, goal = self.s.get("spent", {}), self.goal
+        spent, goal = self.s.get("left_alone", {}), self.goal
         foes = [a for a in self.wanted(self.foes()) if math.dist(a[3], pos) <= reach and
                 math.dist(a[3], spent.get(a[0], (1e9, 0.0, 0.0))) > 0.5]
         room = level7.ROOMS.get(goal) if self.level == 7 else None

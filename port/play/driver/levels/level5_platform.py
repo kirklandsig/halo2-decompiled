@@ -109,10 +109,10 @@ class Platform:
         if on == (s.get("on_deck") is not None):
             return
         if on:
-            s.update(on_deck=tick, in85=None, fronts=0, due=1, lured=None, calls=0, called=None, roof5=None)
+            s.update(on_deck=tick, lower_visit_at=None, fronts=0, fronts_due=1, lured=None, calls=0, call=None, roof5=None)
             self.log("%.1f s t%d: on the platform, at (%.2f, %.2f, %.2f) of its body's frame" % ((seconds, tick) + at))
         else:
-            s["on_deck"] = s["in85"] = None
+            s["on_deck"] = s["lower_visit_at"] = None
             self.log("%.1f s t%d: off the platform again at %s" % (seconds, tick, self.where(pos)))
         self.drop_trail()
         self.reset_walk()
@@ -232,20 +232,20 @@ class Platform:
             return
         below, fought = self.crew(0.4, 2.5), max((s.get("fight") or {}).get("ended", 0), s.get("hit_at", 0))
         quiet = tick - max(s["on_deck"], s.get("front_at") or 0, self.fought(tick))
-        if s.get("called") and s["called"]["tick"] < fought <= tick:
+        if s.get("call") and s["call"]["tick"] < fought <= tick:
             # (met on the way)
-            s["called"], s["call_at"], s["due"] = None, s["called"]["tick"], s.get("fronts", 0) + 1
-        if s.get("fronts", 0) < s.get("due", 1):
+            s["call"], s["last_call_at"], s["fronts_due"] = None, s["call"]["tick"], s.get("fronts", 0) + 1
+        if s.get("fronts", 0) < s.get("fronts_due", 1):
             self.to_front(seconds, tick, pos, fw)
-        elif s.get("called") or below and s.get("calls", 0) < CALLS and quiet >= CALL_QUIET and high > 2.2:
+        elif s.get("call") or below and s.get("calls", 0) < CALLS and quiet >= CALL_QUIET and high > 2.2:
             self.call_up(seconds, tick, pos, fw)
         elif quiet < QUIET and high > 2.2:
             self.stand_and_look((-1.2, 0.0, 3.2), pos, fw, tick)
-        elif not s.get("in85"):
+        elif not s.get("lower_visit_at"):
             body = s["platform"]["body"]
             if self.approach("deck5", body[:3] + (self.on_platform(LOWER_FLOOR[0]), LOWER_FLOOR[1]), pos, fw,
                              tick, seconds, {"deck5": [self.frame(self.on_platform(q)) for q in DECK_DOWN]}):
-                s["in85"], s["due"], s["calls"], s["call_at"] = tick, s.get("due", 1) + 1, 0, None
+                s["lower_visit_at"], s["fronts_due"], s["calls"], s["last_call_at"] = tick, s.get("fronts_due", 1) + 1, 0, None
                 self.reset_walk()
         elif not self.hunt(seconds, tick, pos, fw, 14.0):
             self.forget_spent(tick)
@@ -257,7 +257,7 @@ class Platform:
         s, (x, y, z) = self.s, self.body_frame(pos)
         if flat(self.frame(pos), self.frame(self.on_platform(DECK_FRONT[-1]))) <= 0.6 and \
                 abs(z - DECK_FRONT[-1][2]) <= 0.8:
-            s["fronts"], s["front_at"], s["lured"] = s.get("due", 1), tick, None
+            s["fronts"], s["front_at"], s["lured"] = s.get("fronts_due", 1), tick, None
             self.reset_walk()
             self.log("%.1f s t%d: at the platform's front, at %s" % (seconds, tick, self.where(pos)))
             return
@@ -274,19 +274,19 @@ class Platform:
         """Those on the lower floor called up to the stand at the front: from the slope's head a grenade down to its
         foot, two the first time, or a shot with none held; then back to the front (due). A call that brought nobody up
         counts (calls), one that did does not."""
-        s, c = self.s, self.s.get("called")
+        s, c = self.s, self.s.get("call")
         if c is None:
-            if s.get("call_at") is not None and max((s.get("fight") or {}).get("ended", 0),
-                                                    s.get("hit_at", 0)) > s["call_at"]:
+            if s.get("last_call_at") is not None and max((s.get("fight") or {}).get("ended", 0),
+                                                    s.get("hit_at", 0)) > s["last_call_at"]:
                 s["calls"] = 0
             if not self.walk_on_board("call5", SLOPE_HEAD[-1], SLOPE_HEAD, pos, fw, tick, seconds, 0.7):
                 return
-            c = s["called"] = {"tick": tick, "call_tries": 0, "at": -1000}
+            c = s["call"] = {"tick": tick, "call_tries": 0, "at": -1000}
             self.reset_walk()
             self.log("%.1f s t%d: at the slope's head, %s: %d on the lower floor, grenades %s" % (
                 seconds, tick, self.where(pos), len(self.crew(0.4, 2.5)), s.get("grenades")))
         held = sum(s.get("grenades") or (0, 0))
-        most = min(c["call_tries"] + 1, 1) if not held else 1 if s.get("call_at") else 2
+        most = min(c["call_tries"] + 1, 1) if not held else 1 if s.get("last_call_at") else 2
         if tick - c["at"] >= 75 and c["call_tries"] < most and tick - c["tick"] < 400:
             if self.look_to(self.on_platform(SLOPE_FOOT), pos, fw, tick):
                 return
@@ -294,7 +294,7 @@ class Platform:
             self.send(["+0 stick left 0 0", "+0 press %s 4t" % ("left-trigger" if held else "right-trigger")])
             self.log("t%d %s down the slope from %s" % (tick, "a grenade" if held else "a shot", self.where(pos)))
         elif tick - c["at"] >= 45:
-            s["called"], s["call_at"], s["calls"], s["due"] = None, tick, s.get("calls", 0) + 1, s.get("fronts", 0) + 1
+            s["call"], s["last_call_at"], s["calls"], s["fronts_due"] = None, tick, s.get("calls", 0) + 1, s.get("fronts", 0) + 1
             self.reset_walk()
 
     def refuge(self, seconds, tick, pos):
@@ -305,7 +305,7 @@ class Platform:
             s["roof5"] = None
             return False
         if r is None:
-            if (s.get("vit_now") or (1.0,) * 4)[3] >= 0.45 or not 2.4 <= at[2] < 3.8 or \
+            if (s.get("vitality") or (1.0,) * 4)[3] >= 0.45 or not 2.4 <= at[2] < 3.8 or \
                     tick - s.get("hit_at", -10000) > 60 or \
                     tick - (s.get("roofed") or -10000) < 600:
                 return False
@@ -314,12 +314,12 @@ class Platform:
             left = sum(1 for q in near if q[1] > 0)
             r = s["roof5"] = {"tick": tick, "side": 1 if left < len(near) - left or 2 * left == len(near) and
                               at[1] >= 0 else -1}
-            s["called"], s["lured"], s["roofed"] = None, None, tick
+            s["call"], s["lured"], s["roofed"] = None, None, tick
             self.fight_end(tick, "to the roof")
             s.pop("pending", None)
             self.reset_walk()
             self.log("%.1f s t%d: shield %.2f at %s: to the platform's roof by its %s side" % (
-                seconds, tick, s["vit_now"][3], self.where(pos), "left" if r["side"] > 0 else "right"))
+                seconds, tick, s["vitality"][3], self.where(pos), "left" if r["side"] > 0 else "right"))
         if r.get("there"):
             return False
         if tick - r["tick"] > 500:
@@ -338,12 +338,12 @@ class Platform:
                 roof["there"] = tick
                 self.reset_walk()
                 self.log("%.1f s t%d: on the platform's roof, at %s, shield %.2f, after %d ticks" % (
-                    seconds, tick, self.where(pos), (s.get("vit_now") or (0,) * 4)[3], tick - roof["tick"]))
+                    seconds, tick, self.where(pos), (s.get("vitality") or (0,) * 4)[3], tick - roof["tick"]))
             return True
         if not self.healed() or tick - max(roof["there"], self.fought(tick)) < 150:
             self.stand_and_look((-4.4, 0.0, 3.6), pos, fw, tick)
             return True
-        s["roof5"], s["due"] = None, s.get("fronts", 0) + 1
+        s["roof5"], s["fronts_due"] = None, s.get("fronts", 0) + 1
         self.reset_walk()
         self.log("%.1f s t%d: off the roof again to the front" % (seconds, tick))
         return False
@@ -357,14 +357,14 @@ class Platform:
             return False
         if since is not None:
             return 0 <= tick - since <= 360
-        called = (s.get("called") or {}).get("call_tries", 0) > 0
-        if s.get("roof5") or at[2] >= 2.7 and not called or s.get("due", 1) > 40 or \
+        called = (s.get("call") or {}).get("call_tries", 0) > 0
+        if s.get("roof5") or at[2] >= 2.7 and not called or s.get("fronts_due", 1) > 40 or \
                 not any(self.sees(a) for a in self.foes(pos, 9.0)):
             return False
         self.fight_end(tick, "back up to the front")
-        s["lured"], s["due"] = tick, s.get("due", 1) + 1
+        s["lured"], s["fronts_due"] = tick, s.get("fronts_due", 1) + 1
         if called:
-            s["called"], s["call_at"], s["due"] = None, tick, s.get("fronts", 0) + 1
+            s["call"], s["last_call_at"], s["fronts_due"] = None, tick, s.get("fronts", 0) + 1
         s.pop("hunted", None)
         self.reset_walk()
         self.log("t%d seen on the way down, at %s: back up to the platform's front" % (tick, self.where(pos)))
@@ -374,7 +374,7 @@ class Platform:
         """Return True to switch away from an explosive weapon on the enclosed deck.
         The other weapon must have ammunition and the last switch must be at least 60 ticks ago."""
         s = self.s
-        if s.get("on_deck") is None or s.get("weapon") is None or s.get("blast", -1) != s["weapon"] or \
+        if s.get("on_deck") is None or s.get("weapon") is None or s.get("bursting", -1) != s["weapon"] or \
                 not (s.get("rounds") or (0, 0))[1] or tick - s.get("swapped", -1000) < 60:
             return False
         self.log("t%d on board with a weapon that bursts: the other one, %d rounds" % (tick, s["rounds"][1]))

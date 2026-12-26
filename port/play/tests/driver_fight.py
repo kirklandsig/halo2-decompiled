@@ -57,7 +57,7 @@ def fight_begins_and_ends():
     assert not d.fight(9.65, 240, ORIGIN, AHEAD) and "hit_at" not in d.s and "on" not in d.s["fight"] and \
             sent[-1] == "+0 stick right 0 0"
     # at a retreat's end, still hit: shield() says that the unit stands there, and a fight with stand set needs no rest
-    d.s.update(vit_now=(1.0, 1.0, 1.0, 0.3), retreat=250, retreat_path=[])
+    d.s.update(vitality=(1.0, 1.0, 1.0, 0.3), retreat=250, retreat_path=[])
     assert d.shield(9.66, 260, ORIGIN, AHEAD) and d.s["retreat_stood"] == 260
     d.s["hit_at"], d.s["fight"]["rest_until"] = 255, 900
     assert not d.fight(9.67, 260, ORIGIN, AHEAD) and d.fight(9.67, 260, ORIGIN, AHEAD, True)
@@ -148,7 +148,7 @@ def fight_blows():
         assert d.fight(1.0, tick, ORIGIN, AHEAD) and \
                 ("+0 press b-button 4t" in sent) == blow != fires(sent), (tick, sent)
     d, sent, log = fighter([(0, 60, 3, (3.0, 0.0, 0.25))])
-    d.s.update(vit_now=(30.0, 70.0, 1.0, 1.0), hit_at=880)
+    d.s.update(vitality=(30.0, 70.0, 1.0, 1.0), hit_at=880)
     for k in range(5):
         assert d.fight(1.0, 1000 + 16 * k, ORIGIN, AHEAD)
     assert (0.0, 1.0) in feet(sent) and "up to it" in " ".join(log), sent
@@ -157,20 +157,20 @@ def fight_blows():
     for rounds, fresh, goes in (((0, 0), None, True), ((0, 12), None, False), ((9, 0), None, False),
                                 ((0, 0), 5, False)):
         d, sent, log = fighter([(0, 60, 3, (3.0, 0.0, 0.25))])
-        d.s.update({"vit_now": (30.0, 70.0, 1.0, 1.0), "hit_at": 880, "rounds": rounds, "weapon": 5, "fresh": fresh})
+        d.s.update({"vitality": (30.0, 70.0, 1.0, 1.0), "hit_at": 880, "rounds": rounds, "weapon": 5, "fresh": fresh})
         assert d.fight(1.0, 1000, ORIGIN, AHEAD) and ("both weapons dry" in " ".join(log)) == goes == (
                 (0.0, 1.0) in feet(sent)), (rounds, sent)
     for others, rounds, goes in ((0, (90, 30), True), (1, (90, 30), True), (2, (90, 30), False), (2, (0, 0), True)):
         d, sent, log = fighter([(0, 60, 3, (4.0, 0.0, 0.25), 3, 0.7)] + [(1 + k, 61, 3, (6.0, 2.0 + k, 0.25), 3, 2.0)
                                                                          for k in range(others)])
-        d.s.update({"vit_now": (30.0, 70.0, 1.0, 0.9), "hit_at": 880, "rounds": rounds})
+        d.s.update({"vitality": (30.0, 70.0, 1.0, 0.9), "hit_at": 880, "rounds": rounds})
         assert d.fight(1.0, 1000, ORIGIN, AHEAD)
         d.s["fight"]["worked"] = 50
         d.fight(1.1, 1016, ORIGIN, AHEAD)
         assert ("up to it for a blow" in " ".join(log)) == goes, (others, rounds, log)
     # with both dry after two bursts without harm, a grenade's harm or not; and it is not left alone then
     d, sent, log = fighter([(0, 60, 3, (4.0, 0.0, 0.25), 3, 2.0)])
-    d.s.update({"vit_now": (30.0, 70.0, 1.0, 0.9), "hit_at": 880, "rounds": (0, 0)})
+    d.s.update({"vitality": (30.0, 70.0, 1.0, 0.9), "hit_at": 880, "rounds": (0, 0)})
     assert d.fight(1.0, 1000, ORIGIN, AHEAD)
     for tick, dry, charges in ((1012, 1, 0), (1024, 5, 1)):
         d.s["fight"].update(harm=0.8, dry=dry, charges=0, step=None, worked=0)
@@ -197,17 +197,17 @@ def fight_that_does_no_harm_ends():
     the fight's time limit."""
     for away, shield, ends in ((3.0, 1.0, True), (3.0, 0.7, False), (2.0, 1.0, False)):
         d, _, log = fighter([(0, 60, 3, (away, 0.0, 0.25))])
-        d.s["vit_now"], d.s["hit_at"] = (30.0, 70.0, 1.0, shield), 1000
+        d.s["vitality"], d.s["hit_at"] = (30.0, 70.0, 1.0, shield), 1000
         assert d.fight(1.0, 1000, ORIGIN, AHEAD) and d.fight(1.0, 1149, ORIGIN, AHEAD)
         assert d.fight(1.0, 1150, ORIGIN, AHEAD) != ends and ("the shield holds" in log[-1]) == ends, log[-2:]
     d, _, log = fighter([])
-    d.s["vit_now"], d.s["hit_at"] = (30.0, 70.0, 1.0, 1.0), 1000
+    d.s["vitality"], d.s["hit_at"] = (30.0, 70.0, 1.0, 1.0), 1000
     for tick, left in ((1000, 2.0), (1100, 1.8), (1200, 1.8), (1249, 1.8)):
         d.s["actors"] = [(0, 60, 3, (3.0, 0.0, 0.25), 3, left)]
         assert d.fight(1.0, tick, ORIGIN, AHEAD), (tick, log[-1])
     assert not d.fight(1.0, 1250, ORIGIN, AHEAD) and "the shield holds" in log[-1], log[-1]
     d, _, _ = fighter([(0, 60, 3, (5.5, 0.0, 0.25))])
-    d.s["vit_now"], d.s["goal"] = (30.0, 70.0, 1.0, 1.0), level3.GOALS.index(45)
+    d.s["vitality"], d.s["goal"] = (30.0, 70.0, 1.0, 1.0), level3.GOALS.index(45)
     assert all(d.fight(1.0, tick, ORIGIN, AHEAD) for tick in (1000, 1149, 1300))
     for harms in (False, True):
         d, _, log = fighter([(1, 60, 3, (4.0, 0.0, 0.25), 3, 1.0)])
@@ -282,10 +282,10 @@ def left_alone_until_it_hits():
     for far, sight, again in ((2.9, 3, True), (6.0, 3, False), (2.9, 0, False)):
         there = far, 0.0, 0.0
         d, _, _ = fighter([(7, 22, 3, there, sight, 0.07), (8, 23, 3, (8.0, 0.0, 0.0), 2, 1.0)])
-        d.s.update(spent={7: there}, vit_now=(1, 1, 1.0, 1.0))
-        assert not d.hit(100, ORIGIN) and 7 in d.s["spent"]
-        d.s["vit_now"] = (1, 1, 1.0, 0.9)
-        assert d.hit(104, ORIGIN) and (7 not in d.s["spent"]) == again, (far, sight)
+        d.s.update(left_alone={7: there}, vitality=(1, 1, 1.0, 1.0))
+        assert not d.hit(100, ORIGIN) and 7 in d.s["left_alone"]
+        d.s["vitality"] = (1, 1, 1.0, 0.9)
+        assert d.hit(104, ORIGIN) and (7 not in d.s["left_alone"]) == again, (far, sight)
 
 
 @check
@@ -301,7 +301,7 @@ def fight_leaves_one_it_does_not_lower():
             d.s["actors"] = [(0, 60, 3, (away, 0.0, 0.25), 1, 2.0 - falls * k)]
             d.fight(1.0, 1000 + 16 * k, ORIGIN, AHEAD)
         assert ("lost nothing to 4 full bursts" in " ".join(log)) != stays, (away, falls, hit, log)
-        assert (0 in d.s.get("spent", {})) != stays
+        assert (0 in d.s.get("left_alone", {})) != stays
         if falls:
             assert abs(d.s["fight"]["harm"] - 0.3) < 1e-6, d.s["fight"]
 
@@ -318,8 +318,8 @@ def fight_before_volume_42():
     """On the way to volume 42 an enemy 2.4 above is walked past, one on the same floor fought; a blow is not gone up to
     one out of reach above."""
     for goal, height, fights in ((42, 2.4, False), (42, 0.25, True), (43, 2.4, True)):
-        d, log = before_volume(goal, [(0, 62, 3, (2.4, 0.0, height))], hit_at=1000, vit_now=(30.0, 70.0, 1.0, 1.0),
-                               dev={445: 1.0})
+        d, log = before_volume(goal, [(0, 62, 3, (2.4, 0.0, height))], hit_at=1000, vitality=(30.0, 70.0, 1.0, 1.0),
+                               devices={445: 1.0})
         assert bool(d.fight(1.0, 1000, ORIGIN, AHEAD)) == fights, (goal, height)
         for k in range(1, 7):
             d.fight(1.0, 1000 + 16 * k, ORIGIN, facing(0, 42) if height > 1.0 else AHEAD)
@@ -333,7 +333,7 @@ def fight_before_volume_43():
     shut, opens = {}, {445: 0.1, 446: 0.3}
     for goal, squad, doors, fights in ((27, 60, shut, False), (43, 60, shut, True), (43, 62, shut, False),
                                        (43, 62, opens, True)):
-        d, _ = before_volume(goal, [(0, squad, 3, (5.0, 0.0, 0.25))], dev=doors)
+        d, _ = before_volume(goal, [(0, squad, 3, (5.0, 0.0, 0.25))], devices=doors)
         assert bool(d.fight(1.0, 1000, ORIGIN, AHEAD)) == fights, (goal, squad, doors)
 
 

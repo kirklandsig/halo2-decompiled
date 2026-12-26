@@ -130,7 +130,7 @@ def in_level2(phase, held=(), **more):
     """A driver at a phase of the second level, its start's frame the world's, what it sends, and its log."""
     drive, sent, logs = load_drive(), [], []
     d = drive.Driver(sent.extend, lambda: "", logs.append, list(held), drive.parse_opts([]))
-    d.s.update(origin=ORIGIN, fa=0.0, l2=dict(more, phase=phase))
+    d.s.update(origin=ORIGIN, start_facing=0.0, l2=dict(more, phase=phase))
     return d, sent, logs
 
 
@@ -273,7 +273,7 @@ def looks_over():
     d.level2(313.0, 900, {}, ORIGIN, AHEAD, running("f0", "s69", "f0"))
     assert not sent, sent
     d.level2(314.0, 909, {}, ORIGIN, (0.0, 1.0, 0.0), running("f0", "f21", "f0", "s69", "f0"))
-    assert abs(d.s["fa"] - math.pi / 2) < 1e-6 and sent == level2.look_part(tutorial())[1], sent
+    assert abs(d.s["start_facing"] - math.pi / 2) < 1e-6 and sent == level2.look_part(tutorial())[1], sent
     assert d.s["l2"]["phase"] == "wait" and d.s["l2"]["ticks"] == 177, d.s["l2"]
     n = len(sent)
     d.level2(315.0, 920, {}, (0.6, 0.0, 0.0), AHEAD, None)
@@ -302,9 +302,9 @@ def opening_scenes_skipped():
     drive = load_drive()
     for menus, count, more, presses in (
             ("new:easy", 0, {"menus_done": True}, 2), ("new:easy", 0, {}, 0), ("", 0, {"menus_done": True}, 0),
-            ("new:easy", 52, {"menus_done": True, "lvl": 300.0}, 2), ("new:easy", 7, {"menus_done": True}, 0),
-            ("new:easy", 52, {"menus_done": True, "lvl": 300.0, "play": 310.0}, 0),
-            ("new:easy", 52, {"menus_done": True, "lvl": 339.5}, 1)):
+            ("new:easy", 52, {"menus_done": True, "level_seen_at": 300.0}, 2), ("new:easy", 7, {"menus_done": True}, 0),
+            ("new:easy", 52, {"menus_done": True, "level_seen_at": 300.0, "play": 310.0}, 0),
+            ("new:easy", 52, {"menus_done": True, "level_seen_at": 339.5}, 1)):
         sent = []
         d = drive.Driver(sent.extend, tutorial, lambda text: None, [], drive.parse_opts([]))
         d.o["menus"] = menus
@@ -375,7 +375,7 @@ def third_level_ends():
     drive = load_drive()
     logs, sent = [], []
     dz = drive.Driver(sent.extend, lambda: "", logs.append, [], drive.parse_opts([]))
-    dz.s.update({"play": 1.0, "lvl": 0.5, "goal": level3.GOALS.index("end"), "passed": [("last", 9000)],
+    dz.s.update({"play": 1.0, "level_seen_at": 0.5, "goal": level3.GOALS.index("end"), "passed": [("last", 9000)],
                  "max_tick": 9000})
     for sec, tick, count in ((10.0, 9100, 52), (11.0, 9200, 52), (12.0, 30, 52), (13.0, 60, 47), (14.0, 90, 47)):
         dz.sample(sec, tick, {watches.VOLUMES: count})
@@ -385,7 +385,7 @@ def third_level_ends():
     for opts, presses in (([], 2), (["skip=0"], 0)):
         sent = []
         dz = drive.Driver(sent.extend, lambda: "", logs.append, [], drive.parse_opts(opts))
-        dz.s.update({"play": 1.0, "lvl": 0.5, "goal": level3.GOALS.index("end"), "passed": [("last", 9000)],
+        dz.s.update({"play": 1.0, "level_seen_at": 0.5, "goal": level3.GOALS.index("end"), "passed": [("last", 9000)],
                      "max_tick": 9000})
         for sec, tick, count in ((10.0, 9200, 52), (11.0, 9310, 52), (12.0, 9400, 52), (13.0, 9470, 52),
                                     (14.0, 30, 132)):
@@ -456,7 +456,7 @@ def saves_and_goes_on():
     n = len(w.sent)
     for k in range(5):
         w.d.sample(40.0 + k, None, {watches.VOLUMES: None})
-    assert w.sent[n:] == list(saves.AGAIN_LINES) and "lvl" in w.d.s and "play" in w.d.s, w.logs
+    assert w.sent[n:] == list(saves.AGAIN_LINES) and "level_seen_at" in w.d.s and "play" in w.d.s, w.logs
     for second, tick in ((90.0, 0), (91.0, 4), (92.0, 18700)):
         assert not w.look(second, tick) and w.d.s["saving"]["phase"] == "load", (second, w.sent)
     w.look(93.0, 18711)
@@ -516,7 +516,7 @@ def set_back(n, shield, **more):
     """A driver just set back for the n-th time to one save at tick 5000, with so much of its shield, and its log."""
     drive, logs = load_drive(), []
     d = drive.Driver(lambda lines: None, lambda: "", logs.append, [], drive.parse_opts([]))
-    d.s.update(origin=ORIGIN, fa=0.0, fw_seen=AHEAD, vit_now=(1.0, 1.0, 1.0, shield), restored={"tick": 5000, "n": n},
+    d.s.update(origin=ORIGIN, start_facing=0.0, facing=AHEAD, vitality=(1.0, 1.0, 1.0, shield), restored={"tick": 5000, "n": n},
                **more)
     return d, logs
 
@@ -534,7 +534,7 @@ def set_back_stand():
         assert "restored" not in d.s
     d, logs = set_back(3, 1.0)
     assert d.restored(1.0, 5001, ORIGIN)
-    d.s["vit_now"] = (1.0, 1.0, 1.0, 0.6)
+    d.s["vitality"] = (1.0, 1.0, 1.0, 0.6)
     assert not d.restored(1.0, 5050, ORIGIN) and "falling" in logs[-1], logs
 
 
@@ -553,7 +553,7 @@ def set_back_in_somebodys_view():
 @check
 def quick_lives_counted():
     """A life counts as a quick one by its length: the highest tick seen less the one it was set back to."""
-    d, _ = set_back(9, 1.0, quick=6, play=0.0, passed=[], goal=0, moved_once=True, fa_settled=True, fixed=None)
+    d, _ = set_back(9, 1.0, quick=6, play=0.0, passed=[], goal=0, moved_once=True, start_facing_settled=True, fixed=None)
     for highest, tick, quick in ((9000, 5000, 0), (5300, 5001, 1), (5250, 5000, 2), (5900, 5002, 0), (5100, 5000, 1)):
         d.s["max_tick"] = highest
         d.play(10.0, tick, {}, None, ORIGIN, AHEAD)
@@ -568,11 +568,11 @@ def set_back_turns_the_view():
     for n, turns in ((1, False), (2, True)):
         logs, sent = [], []
         d = drive.Driver(sent.extend, lambda: "", logs.append, [], drive.parse_opts([]))
-        d.s.update({"origin": (0.0, 0.0, 0.0), "fa": 0.0, "vit_now": (1.0, 1.0, 1.0, 1.0), "fw_seen": AHEAD,
+        d.s.update({"origin": (0.0, 0.0, 0.0), "start_facing": 0.0, "vitality": (1.0, 1.0, 1.0, 1.0), "facing": AHEAD,
                      "hit_by": (0.0, 5.0, 0.0), "restored": {"tick": 5000, "n": n}})
         assert d.restored(1.0, 5400, ORIGIN) == turns, (n, sent)
         assert any("stick right -" in l for l in sent) == turns, sent
-        d.s["fw_seen"] = (0.0, 1.0, 0.0)
+        d.s["facing"] = (0.0, 1.0, 0.0)
         assert d.restored(1.0, 5500, ORIGIN) is False and "restored" not in d.s, d.s
 
 
@@ -598,7 +598,7 @@ def actors_are_read():
     for k, (body, shield, hit) in enumerate((
             (1.0, 0.25, False), (1.0, 0.24, True), (1.0, 0.0, True), (0.99, 0.0, True),
                                                 (0.99, 0.0, False), (1.0, 0.3, False))):
-        d.s["vit_now"] = (30.0, 70.0, body, shield)
+        d.s["vitality"] = (30.0, 70.0, body, shield)
         d.actors(1.1, 400 + 10 * k, ra, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
         assert (d.s.get("hit_at") == 400 + 10 * k) == hit, k
 

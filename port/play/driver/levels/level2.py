@@ -75,7 +75,7 @@ class Level2:
         s = self.s
         second, ticks, plain = step_ticks(self.script())
         s["l2"] = {"phase": "wait", "rest": pos, "secs": second, "ticks": ticks, "walks": 0}
-        s["origin"], s["fa"] = pos, math.atan2(fw[1], fw[0])
+        s["origin"], s["start_facing"] = pos, math.atan2(fw[1], fw[0])
         self.log("%.1f s t%d: the second level (7 volumes); its start frame taken at world %.2f %.2f %.2f; the held "
                  "lines (%d) wait for the script's steps: %s ticks after its step at %s s%s" % (
                      (seconds, tick) + tuple(pos) + (len(self.held), ticks, second,
@@ -132,7 +132,7 @@ class Level2:
             timed = "\n".join(["0 " + l2["rest_lines"][0].split(" ", 1)[1]] + l2["rest_lines"][1:])
             l2.update(phase="wait", looked=True, secs=seconds, rest=pos, ticks=step_ticks(timed)[1])
             # (the facing had not settled at the level's first sample)
-            s["origin"], s["fa"] = pos, math.atan2(fw[1], fw[0])
+            s["origin"], s["start_facing"] = pos, math.atan2(fw[1], fw[0])
             self.log("%.1f s t%d: %s after %d look pushes: the script goes on" % (
                 seconds, tick, "no walk test in 6,000 ticks" if late else "the walk test waits", l2["looks"]))
             self.send(l2["rest_lines"])
@@ -153,7 +153,7 @@ class Level2:
             if seconds < l2["secs"] - 30:
                 # (the frame from the last sample over 30 seconds before the step, for the facing takes a while to settle)
                 l2["rest"] = pos
-                s["origin"], s["fa"] = pos, math.atan2(fw[1], fw[0])
+                s["origin"], s["start_facing"] = pos, math.atan2(fw[1], fw[0])
             elif flat(pos, l2["rest"]) >= 0.3:
                 l2["moved_at"] = tick
                 self.log("%.1f s t%d: the unit's first move from its rest (%.2f): the script's step at %s s" % (

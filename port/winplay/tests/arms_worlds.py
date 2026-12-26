@@ -24,7 +24,7 @@ class Driver(objects.Objects):
     goals, field = (), None
 
     def __init__(self):
-        self.s, self.said, self.calls = {"later": 112, "play": 0.0, "rounds": (0, 0), "fallen": [((1.0, 1.0, 0.0), 5)]}, [], []
+        self.s, self.said, self.calls = {"later": 112, "play": 0.0, "rounds": (0, 0), "weapons_lying": [((1.0, 1.0, 0.0), 5)]}, [], []
 
     def memory(self, at, size):
         return self.field.memory(at, size)
@@ -89,7 +89,7 @@ class Driver(objects.Objects):
 
     def take(self, tick, pos, fw):
         self.s["took"] = self.s.get("take")     # (what the rule has begun before it)
-        self.s["take"] = {"t0": tick, "place": self.s["fallen"].pop()[0]} if self.s["fallen"] else getattr(self, "take_own", None)
+        self.s["take"] = {"t0": tick, "place": self.s["weapons_lying"].pop()[0]} if self.s["weapons_lying"] else getattr(self, "take_own", None)
         return bool(self.s["take"])
 
     def fight(self, seconds, tick, pos, fw, stand=False):

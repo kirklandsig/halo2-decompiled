@@ -39,7 +39,7 @@ def arms_loose():
     field.lay_ten()
     d, reads = field.unit(), field.reads
     d.later_sample(0.0, 100, reads, None, HERE, HERE)
-    assert d.s["fallen"] == [((3.0, 0.0, struct.unpack("<f", struct.pack("<f", 0.1))[0]), 100)] and d.calls == ["sample"], d.s
+    assert d.s["weapons_lying"] == [((3.0, 0.0, struct.unpack("<f", struct.pack("<f", 0.1))[0]), 100)] and d.calls == ["sample"], d.s
     assert len(d.said) == 1 and "5 weapons lie about: one with 60" in d.said[0], d.said
     assert not d.fight(0.0, 101, HERE, HERE) and d.calls == ["sample"], "it fought with nothing, a weapon 3.0 away"
     assert d.take(102, HERE, HERE) and not d.fight(0.0, 103, HERE, HERE), d.s
@@ -52,7 +52,7 @@ def arms_loose():
         d.s["take"] = None
         d.later_sample(0.0, tick, reads, None, HERE, HERE)
         d.calls[:] = []
-        got.append((d.s["loose"] and round(d.s["loose"][1][0], 1), bool(d.s["fallen"]), d.fight(0.0, tick + 1, HERE, HERE)))
+        got.append((d.s["loose"] and round(d.s["loose"][1][0], 1), bool(d.s["weapons_lying"]), d.fight(0.0, tick + 1, HERE, HERE)))
         d.calls[:] = []
         # (a volume; a wait; a car that is away; and one in reach, and a step that says stand still)
         for goal, step, car in ((9001, 0, None), ("there", 0, None), ("car", 0, None), ("car", 0, 5), ("there", 1, None)):
@@ -65,14 +65,14 @@ def arms_loose():
         [2.5] * 3 + ["walk"] * 2, [6.0] * 3 + ["walk"] * 2, ["walk"] * 5], ways
     d.s["take"] = None
     d.later_sample(0.0, 102 + arms.GO_AGAIN, reads, None, HERE, HERE)
-    assert round(d.s["fallen"][0][0][0], 1) == 3.0, d.s
+    assert round(d.s["weapons_lying"][0][0][0], 1) == 3.0, d.s
     for more in ({"rounds": (40, 0)}, {"later": None}, {"take": {"t0": 1}}):
         e = field.unit(**more)
         e.later_sample(0.0, 100, reads, None, HERE, HERE)
-        assert e.s["fallen"] == [((1.0, 1.0, 0.0), 5)] and not e.said, (more, e.s)
+        assert e.s["weapons_lying"] == [((1.0, 1.0, 0.0), 5)] and not e.said, (more, e.s)
     d.s["loose"] = None
     d.later_sample(0.0, 9000, {}, None, HERE, HERE)
-    assert d.s["fallen"] == [], "a list that is not read gives none"
+    assert d.s["weapons_lying"] == [], "a list that is not read gives none"
     return "of 10 things that lie there the one with 60 left, then the full one behind a hole, then 90"
 
 
@@ -87,7 +87,7 @@ def arms_given_up():
     g, kept = field.unit(), []
     g.take_own = {"t0": 100, "place": (4.0, 0.0, 0.0), "held": None}
     for tick, x in ((100, 0.0), (180, 1.0), (260, 1.1), (280, 1.1)):
-        g.s["take"], g.s["fallen"] = g.take_own, []
+        g.s["take"], g.s["weapons_lying"] = g.take_own, []
         kept.append(g.take(tick, (x, 0.0, 0.0), HERE))
     assert kept == [True, True, True, False] and "take" not in g.s and g.calls == ["+0 stick left 0 0"], (kept, g.calls)
     g.take_own = {"t0": 300, "place": (4.0, 0.0, 0.0), "held": None}
@@ -125,7 +125,7 @@ def arms_few_rounds():
     field = Field()
     for rounds, hit, x, spare in (((7, 4), False, 1.0, True), ((4, 7), False, 1.0, False), ((7, 4), True, 1.0, True),
                                   ((7, 4), True, 4.2, None), ((7, 4), False, 4.2, True), ((40, 4), False, 1.0, None)):
-        c = field.unit(rounds=rounds, hit=hit, loose=(9, (x, 0.0, 0.0), 85), fallen=[], loose_went={})
+        c = field.unit(rounds=rounds, hit=hit, loose=(9, (x, 0.0, 0.0), 85), weapons_lying=[], loose_went={})
         fights = [bool(c.fight(0.0, 99, HERE, HERE))]
         c.take(100, HERE, HERE)
         c.s["take"] = begun = c.s.get("took")
