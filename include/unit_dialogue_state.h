@@ -86,7 +86,7 @@ struct s_unit_dialogue_state
 	short cry_count; /* three recent cries block another ordinary cry */
 	short cry_pause_ticks; /* ordinary cries wait half a second, or two after the third */
 	short severe_cry_ticks; /* a severe cry blocks all injury cries for two seconds */
-	long unknown44; /* starts at NONE, returned through previous by unit_dialogue_can_start */
+	long previous_output; /* starts at NONE, returned through previous by unit_dialogue_can_start */
 	byte started; /* set on the first update, or immediately when adopting a playing sound */
 	byte listeners_notified;
 	byte sound_finished; /* set on the first update that begins with no sound ticks left */
@@ -106,7 +106,7 @@ CHECK_OFFSET(s_unit_dialogue_state, cry_memory_ticks, 0x3c);
 CHECK_OFFSET(s_unit_dialogue_state, cry_count, 0x3e);
 CHECK_OFFSET(s_unit_dialogue_state, cry_pause_ticks, 0x40);
 CHECK_OFFSET(s_unit_dialogue_state, severe_cry_ticks, 0x42);
-CHECK_OFFSET(s_unit_dialogue_state, unknown44, 0x44);
+CHECK_OFFSET(s_unit_dialogue_state, previous_output, 0x44);
 CHECK_OFFSET(s_unit_dialogue_state, started, 0x48);
 CHECK_OFFSET(s_unit_dialogue_state, listeners_notified, 0x49);
 CHECK_OFFSET(s_unit_dialogue_state, sound_finished, 0x4a);

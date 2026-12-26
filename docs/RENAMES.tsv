@@ -35744,3 +35744,5 @@ field	s_timed_effect_globals.unknown98	current_third_unblended_value
 field	s_timed_effect_globals.unknown168	third_unblended_value
 field	s_timed_effect_globals.unknown9c	current_fourth_unblended_value
 field	s_timed_effect_globals.unknown16c	fourth_unblended_value
+field	s_unit_dialogue_state.unknown44	previous_output
+field	s_damage_owner.unknown0a	padding

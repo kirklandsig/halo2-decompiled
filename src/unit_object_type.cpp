@@ -2511,6 +2511,7 @@ void __stdcall unit_on_object_removed(long unit_index, long object_index)
 	long *slot;
 	long i;
 
+	// Either hand can lose its weapon when a slot empties.
 	for (i = 0, slot = unit->weapon_object_indices; i < k_unit_weapon_slot_count; i++, slot++)
 	{
 		if (*slot == object_index)
@@ -2534,11 +2535,13 @@ void __stdcall unit_on_object_removed(long unit_index, long object_index)
 	{
 		unit->equipment_index = NONE;
 	}
+	// Losing the parent also cancels the seat assignment from the host.
 	if (unit->replicated_parent_index == object_index)
 	{
 		unit->replicated_parent_index = NONE;
 		unit->replicated_seat_index = NONE;
 	}
+	// A pending throw or obstacle smash can still involve this object.
 	s_unit_record *updated = UNIT_GET(unit_index);
 	s_unit_actions *actions = UNIT_ACTIONS_GET(updated);
 	if (actions->grenade_projectile_index == object_index)
@@ -2650,6 +2653,7 @@ void unit_turn_motion_synchronize(s_unit_motion *yaw, s_unit_motion *pitch, real
 		real difference;
 		s_unit_motion *motion;
 
+		// Only the axis that finishes first needs to slow down.
 		if (yaw->ramp_up_duration > 0.0f && pitch_time > yaw_time)
 		{
 			difference = pitch_time - yaw_time;
@@ -2666,6 +2670,7 @@ void unit_turn_motion_synchronize(s_unit_motion *yaw, s_unit_motion *pitch, real
 		}
 		if (motion)
 		{
+			// Acceleration and braking shorten together to lower the peak speed.
 			real x = (difference + motion->coast_time) * scale;
 			real speed = (real)fabs(motion->ramp_up_duration * motion->acceleration + motion->velocity);
 			real step = ((real)sqrt(x * x - (0.0f - speed * difference) * scale * 4.0f) - x) / (scale + scale);
@@ -2679,6 +2684,7 @@ void unit_turn_motion_synchronize(s_unit_motion *yaw, s_unit_motion *pitch, real
 			}
 			if (step > 0.0f)
 			{
+				// The turn ends if too little speed remains to coast.
 				real velocity = (motion->ramp_up_duration - step) * motion->acceleration + motion->velocity;
 
 				if (k_real_epsilon > (real)fabs(velocity))
@@ -2727,6 +2733,7 @@ void unit_camouflage_update(long unit_index)
 			clamped = true;
 		}
 	}
+	// Normal camouflage requests a network update when it overshoots either limit.
 	if (clamped)
 	{
 		s_unit_record *current = UNIT_GET(unit_index);
@@ -2736,6 +2743,7 @@ void unit_camouflage_update(long unit_index)
 			simulation_entity_mark_changed(current->replication_entity_index, k_unit_update_camouflage);
 		}
 	}
+	// Extended camouflage takes three seconds to fade fully either way.
 	if (TEST_FIELD_BIT((unit->state_flags >> _unit_extended_camouflage_bit) & 1))
 	{
 		unit->extended_camouflage_fade += g_game_time_globals->seconds_per_tick * k_extended_camouflage_fade_rate;
@@ -2969,6 +2977,7 @@ void unit_update_team(long unit_index)
 	{
 		return;
 	}
+	// The player's team takes precedence over the actor's.
 	if (unit->controlling_player != NONE)
 	{
 		unit->team = *((char *)g_player_records->data + (unit->controlling_player & 0xffff) * sizeof(s_player_datum) + offsetof(s_player_datum, team));
@@ -2987,6 +2996,7 @@ void unit_update_team(long unit_index)
 	short boarding_team = NONE;
 	s_object_child_iterator iterator;
 
+	// The search needs teams for ordinary riders and boarders separately.
 	unit_rider_iterator_begin(&iterator, unit_index);
 	while (unit_rider_iterator_next(&iterator))
 	{
@@ -3011,6 +3021,7 @@ void unit_update_team(long unit_index)
 			}
 		}
 	}
+	// A boarder alone cannot claim the vehicle.
 	if (team == NONE)
 	{
 		unit->team = NONE;
@@ -3163,6 +3174,7 @@ void __stdcall unit_replace_slot_weapon(long unit_index, long slot_index, long d
 		current_definition_index = weapon->definition_index;
 		current_objective_index = ((s_weapon_firing_view *)weapon)->objective_index;
 	}
+	// The draw depends on whether the inventory starts empty.
 	if (unit->weapon_object_indices[0] != NONE)
 	{
 		occupied_slots = 1;
@@ -3179,6 +3191,7 @@ void __stdcall unit_replace_slot_weapon(long unit_index, long slot_index, long d
 	{
 		occupied_slots++;
 	}
+	// Even identical weapons can represent different objectives.
 	if (current_definition_index == definition_index && current_objective_index == objective_index)
 	{
 		return;
@@ -3188,6 +3201,7 @@ void __stdcall unit_replace_slot_weapon(long unit_index, long slot_index, long d
 		unit_drop_weapon(unit_index, weapon_index, false);
 		weapon_index = NONE;
 	}
+	// An empty slot on the host needs no replacement.
 	if (definition_index != NONE)
 	{
 		byte placement[sizeof(s_object_placement_data)];
@@ -3538,6 +3552,7 @@ bool unit_fade_rider_presence(long unit_index)
 			s_powered_seat const *power = (s_powered_seat const *)definition->unit.powered_seats.address + i;
 			bool active = false;
 
+			// The gunner's seat needs someone other than the driver.
 			switch (i)
 			{
 			case _driver_power:
@@ -3547,6 +3562,7 @@ bool unit_fade_rider_presence(long unit_index)
 				active = unit->gunner_index != NONE && unit->gunner_index != unit->driver_index;
 				break;
 			}
+			// A destroyed vehicle loses power even with riders aboard.
 			if (!(TEST_FIELD_BIT(((s_unit_vitality_bits *)&unit->vitality_flags)->body_depleted)) && active)
 			{
 				if (unit->seat_power[i] != 1.0f)
@@ -4433,6 +4449,7 @@ void __stdcall unit_get_aim_origin(long unit_index, point3f *point, vector3f *ai
 	{
 		*aim = unit->aim_direction;
 	}
+	// Projection preserves how far forward the muzzle sits.
 	if (project)
 	{
 		vector3f offset;
@@ -4440,6 +4457,7 @@ void __stdcall unit_get_aim_origin(long unit_index, point3f *point, vector3f *ai
 		vector3d_from_points3d(&center, point, &offset);
 		vector3f_add_scaled((vector3f const *)&center, aim, dot3f(aim, &offset), (vector3f *)point);
 	}
+	// The barrel offsets turn with the shooter's aim.
 	if (offsets)
 	{
 		vector3f left;
@@ -4456,6 +4474,7 @@ void __stdcall unit_get_aim_origin(long unit_index, point3f *point, vector3f *ai
 		vector3f_add_scaled((vector3f const *)point, &left, offsets[1], (vector3f *)point);
 		vector3f_add_scaled((vector3f const *)point, &up, offsets[2], (vector3f *)point);
 	}
+	// A wall can move the shot's origin back toward the eyes.
 	if (clip)
 	{
 		point3f clipped;
@@ -4466,6 +4485,7 @@ void __stdcall unit_get_aim_origin(long unit_index, point3f *point, vector3f *ai
 			*point = clipped;
 		}
 	}
+	// The outermost parent supplies the motion a shot can inherit.
 	long root_index = NONE;
 	for (long index = unit_index; index != NONE; index = UNIT_GET(index)->parent_index)
 	{
@@ -4491,6 +4511,7 @@ void unit_get_wander_direction(long unit_index, vector3f *direction)
 	{
 		*direction = *g_real_math_forward3d;
 	}
+	// Without an actor heading, the wander angle has no preferred direction.
 	real high = 1.0f;
 	real low = 1.0f;
 	if (from_actor)
@@ -4506,6 +4527,7 @@ void unit_get_wander_direction(long unit_index, vector3f *direction)
 
 	high = MIN(high, above * k_wander_turn_rate_scale);
 	low = MIN(low, below * k_wander_turn_rate_scale);
+	// The tighter limit biases the next change in turn rate.
 	real turn;
 	if (low > high)
 	{
@@ -4526,6 +4548,7 @@ void unit_get_wander_direction(long unit_index, vector3f *direction)
 	{
 		turn = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, MIN(1.0f, low) * -k_wander_turn_rate_step, k_wander_turn_rate_step);
 	}
+	// The wander angle wraps at half a turn in either direction.
 	real turn_rate = unit->wander_turn_rate + turn;
 	unit->wander_turn_rate = turn_rate;
 	unit->wander_angle += g_game_time_globals->seconds_per_tick * turn_rate;
@@ -5225,7 +5248,7 @@ bool __stdcall unit_on_creation(long unit_index, void const *creation, bool *out
 			// Select dialogue using the placement's model variant override.
 			s_unit_dialogue_state *dialogue = (s_unit_dialogue_state *)((byte *)unit + unit->dialogue_offset);
 			dialogue->tag_index = NONE;
-			dialogue->unknown44 = NONE;
+			dialogue->previous_output = NONE;
 			unit_dialogue_choose_definition(unit_index, *(long *)(placement + offsetof(s_object_placement_data, model_variant_override)));
 
 			// Face and look along the spawn direction until the first input arrives.
@@ -6164,6 +6187,7 @@ bool __stdcall unit_update_weapon_control(long unit_index)
 			}
 			else
 			{
+				// Without weapon zoom, the player's zoom settings supply the sound.
 				s_unit_player_settings *settings = (s_unit_player_settings *)g_globals_tag->player_information;
 
 				if (unit->current_zoom_level == NONE)
@@ -6193,6 +6217,7 @@ bool __stdcall unit_update_weapon_control(long unit_index)
 			}
 		}
 	}
+	// Each hand checks whether its weapon can fire this tick.
 	if (!(TEST_FIELD_BIT((definition->unit.flags >> _unit_skip_control_update_bit) & 1)))
 	{
 		for (long hand = 0; hand < k_unit_hand_count; hand++)
@@ -6967,6 +6992,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 				long animation_name = unit_animation_get_name(driver_index);
 				bool copy_driver_input;
 
+				// The seat animation decides when the driver takes or releases control.
 				if (unit_animation_is_seat_entry(driver_index))
 				{
 					long phase = unit_animation_get_event_phase(driver_index, true);
@@ -7020,6 +7046,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 
 					leaving = phase == _animation_event_reached || phase == _animation_event_absent;
 				}
+				// An AI gunner waits for the entry event to aim.
 				if (gunner->controlling_player != NONE && !g_local_player_assignments->control_disabled)
 				{
 					copy_aim = !leaving;
@@ -7043,6 +7070,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 				}
 				changed = true;
 			}
+			// Weapon input delays a rider's airborne dialogue for four seconds.
 			if (unit->input_buttons & k_weapon_buttons)
 			{
 				unit->last_weapon_input_time = g_game_time_globals->game_time;
@@ -7086,6 +7114,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 				recovery_time = definition->unit.boost.boost_fall_time;
 				cooldown = definition->unit.boost.dead_time;
 			}
+			// AI drivers get the same brief cooldown after every boost.
 			if (unit_is_controlled_by_actor(unit_index))
 			{
 				cooldown = k_actor_boost_cooldown_seconds;
@@ -7358,7 +7387,7 @@ void __stdcall unit_strike_melee(long unit_index, long animation_name, byte supp
 						owner.player_index = NONE;
 						owner.object_index = NONE;
 						owner.team = NONE;
-						owner.unknown0a = 0;
+						owner.padding = 0;
 						camera_effects_on_damage(controller, self_damage_index, &owner, &damage.direction, 0, 1.0f, 1.0f, 0);
 					}
 				}

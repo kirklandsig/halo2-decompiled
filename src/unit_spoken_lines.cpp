@@ -182,7 +182,7 @@ done:
 	if (sound_tag_index)
 		*sound_tag_index = sound;
 	if (previous)
-		*previous = state->unknown44;
+		*previous = state->previous_output;
 	return result;
 }
 

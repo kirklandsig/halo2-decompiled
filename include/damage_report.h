@@ -74,7 +74,7 @@ struct s_damage_owner
 	};
 	long object_index; /* NONE without a responsible object */
 	short team; /* NONE if unassigned */
-	short unknown0a;
+	short padding;
 };
 CHECK_SIZE(s_damage_owner, 0xc);
 CHECK_OFFSET(s_damage_owner, player_index, 0);
