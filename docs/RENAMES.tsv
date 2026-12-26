@@ -31471,3 +31471,8 @@ field	s_projectile.projectile.unknown18c	guidance_through_weapon
 field	s_projectile.unknownc2	owner_team_bytes
 field	s_prop_motion_sample.field_18	unknown18
 field	s_actor_perception_origin.field_18	forward
+field	s_sound_listener.unknown24	velocity
+field	c_session_message_dispatcher.link	gateway
+field	c_session_message_dispatcher.unknown00	initialized
+field	c_session_message_dispatcher.unknown08	messages
+identifier	s_sound_impulse_view	s_looping_impulse_parameters

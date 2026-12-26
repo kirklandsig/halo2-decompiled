@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* How a vehicle is kept the same on all machines of a network game: its entity definition, and the methods it
-   shares with other object types, which create the object, fill in its creation data and write and read them.
-   The classes are in simulation_objects.h. */
+/* Vehicles share the object creation messages. The model variant travels by name so that
+   the receiving machine can select the same variant when it creates the object. */
 
 #include "simulation_types.h"
 #include "model_tag.h"
@@ -18,6 +17,8 @@
 #include "string_format_and_virtual_memory.h"
 #include "object_creation.h"
 #include "object_attachment.h"
+
+#define k_tag_index_mask 0xffff
 
 enum
 {
@@ -40,6 +41,7 @@ long c_vehicle_type::v0()
 	return _simulation_entity_vehicle;
 }
 
+// Name shown for this entity type in simulation reports.
 // @retail 0xa09a0
 const char *c_vehicle_type::v1()
 {
@@ -64,8 +66,7 @@ void c_object_type_definition::v21(s_simulation_entity *link)
 	}
 }
 
-// Takes the creation data from an object. Its last field is the name of the variant of the model, or 0 if the
-// object has none.
+// Copies the live object's placement, appearance and model variant into the creation message.
 // @retail 0xa0700
 void c_object_type_definition::v26(long object_index, long data_size, s_entity_state *state)
 {
@@ -82,10 +83,11 @@ void c_object_type_definition::v26(long object_index, long data_size, s_entity_s
 	state->map_item_index = object->map_item_code;
 	state->emblem_settings = object->emblem_settings;
 
-	definition = (s_object_definition *)g_tag_instances[variant_source->definition_index & 0xffff].bytes;
+	definition = (s_object_definition *)g_tag_instances[variant_source->definition_index & k_tag_index_mask].bytes;
+	// Test the unsigned sentinel before using the signed variant index.
 	if (*(byte *)&variant_source->variant_index != k_no_model_variant && definition->model_tag_index != NONE)
 	{
-		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
+		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes;
 		state->variant_or_parent_index = model->variants[(char)*(byte *)&variant_source->variant_index].name;
 	}
 	else
@@ -100,22 +102,22 @@ void c_object_type_definition::v26(long object_index, long data_size, s_entity_s
 long c_object_type_definition::v29(long data_size, s_entity_info *info, long *flags, long state_size, long state)
 {
 	s_object_placement_data creation;
-	long index;
+	long object_index;
 
 	simulation_object_fill_placement(&creation, info, flags, state, this);
 	// Here identifier holds the variant name that v13 read into subtype_data.
 	creation.model_variant_override = info->identifier;
 	if (info->placement_index != NONE)
-		index = simulation_object_create_from_scenario(info);
+		object_index = simulation_object_create_from_scenario(info);
 	else
-		index = object_new_from_placement(&creation);
-	if (index != NONE)
+		object_index = object_new_from_placement(&creation);
+	if (object_index != NONE)
 	{
-		s_object_common_datum *object = OBJECT_DATUM_AT(index);
+		s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 		object->map_item_code = info->map_item_index;
-		object_set_physics_at_rest(index, true);
+		object_set_physics_at_rest(object_index, true);
 	}
-	return index;
+	return object_index;
 }
 
 // The 32-bit model variant name follows the shared creation data.
@@ -148,7 +150,8 @@ void c_vehicle_type::v10(s_creation_request *request, long observers, long size,
 	s_creation_weight *entry = &g_network_configuration.creation_weights[request->definition_index];
 
 	if (!(entry->weight > g_math_real_zero))
-		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)observers, NULL);
+		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance,
+			(s_relevance_observers const *)observers, NULL);
 	string_format_bounded(buffer, size, "vehicle creation: relevance=%5.3f", relevance);
 }
 

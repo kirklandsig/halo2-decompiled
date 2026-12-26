@@ -38,7 +38,7 @@ struct s_sound_stream
 {
 	byte voice_index;
 	char state : 3;	/* e_sound_stream_state */
-	char channel_count : 3;
+	char channel_count : 3;	/* e_sound_channel_type after decoding, mono or stereo */
 	char unknown01_6 : 2;
 	char chunk_count : 3;
 	char started_count : 3;

@@ -7,13 +7,15 @@
 #include <xtl.h>
 #include <math.h>
 #include "real_math_types.h"
-#include <stddef.h>
 #include <string.h>
 #include "sound_driver.h"
 #include "sound_stream_codecs.h"
 #include "sound_mixbins.h"
-#include "slot_handler.h"
+#include "x87_round.h"
 #include "sound_driver_channels.h"
+#include "sound_driver_listener.h"
+#include "sound_effect_impulses.h"
+#include "network_voice.h"
 #include "tag_function.h"
 #include "xmemalloc_overrides.h"
 #include "sound_gain_curves.h"
@@ -27,31 +29,72 @@ CHECK_SIZE(s_sound_driver_globals, 0x2ad8);
 CHECK_OFFSET(s_sound_driver_globals, direct_sound, 0x2ab0);
 CHECK_OFFSET(s_sound_driver_globals, reverbs, 0x2950);
 
-/* the two codecs of the streams (sound_stream_codecs.cpp), used here as c_sound_stream_codec */
-class c_wma_codec;
+enum
+{
+	k_sound_mask_bits_per_word = 32,
+	k_sound_word_bit_mask = k_sound_mask_bits_per_word - 1,
+	k_sound_mask_word_shift = 5,
+	k_sound_channel_words = (k_sound_driver_channel_count + k_sound_word_bit_mask) / k_sound_mask_bits_per_word,
+	k_sound_voice_words = (k_sound_driver_voice_count + k_sound_word_bit_mask) / k_sound_mask_bits_per_word
+};
 
 /* Which channels are in which state (e_sound_stream_state), a bit for each, and which of the standard voices
    are free. The first and last channels are those of each stream type (e_sound_channel_type). */
 struct s_sound_driver_channel_usage
 {
-	dword channels_by_state[k_sound_stream_state_count][4];
+	dword channels_by_state[k_sound_stream_state_count][k_sound_channel_words];
 	long first_channel[k_sound_channel_type_count];
 	long last_channel[k_sound_channel_type_count];
-	dword free_voices[2];
+	dword free_voices[k_sound_voice_words];
 };
 
-/* an impulse: which of the two buffers plays it, its curve, and an identifier of the curve by which the
-   driver knows whether the buffer already holds it */
-struct s_sound_impulse_view
+// A packed block holds 64 samples per channel. The WMA decoder supplies stereo PCM frames.
+enum
 {
-	short index;
-	short mixbin;
-	byte unknown04[4];
-	s_tag_data const *function;
-	long identifier;
+	k_stream_sample_rate = 44100,
+	k_packed_bits_per_sample = 4,
+	k_packed_samples_per_block = 64,
+	k_packed_bytes_per_channel = 36,
+	k_packed_blocks_per_second = k_stream_sample_rate / k_packed_samples_per_block,
+	k_pcm_channels = 2,
+	k_pcm_bits_per_sample = 16,
+	k_pcm_frame_bytes = 4,
+	k_maximum_mixbin_headroom = 7,
+	k_maximum_impulse_sample = 0xff
 };
 
-struct s_looping_impulse_parameters;
+enum
+{
+	k_eq_maximum_boost = 0x7fff,
+	k_eq_cut_base = 0xc000,
+	k_eq_maximum_cut = 0xdfff,
+	k_filter_maximum_quality = 7,
+	k_lfo_maximum_delay = 0xffff,
+	k_lfo_maximum_delta = 0x3ff,
+	k_lfo_minimum_modulation = -128,
+	k_lfo_maximum_modulation = 127,
+	k_lfo_maximum_amplitude = 128,
+	k_sound_effect_word_count = 0x100,
+	k_effect_word_shift = 2
+};
+
+#define k_eq_exponent_per_db 0.115129255f
+#define k_eq_coefficient_scale 8192.0f
+#define k_device_pitch_steps_per_octave_real 4096.0f
+#define k_pitch_log_two 0.693147182f
+#define k_impulse_curve_step 0.001f
+#define k_impulse_sample_scale 255.0f
+#define k_lfo_pitch_scale 128.0f
+#define k_lfo_cutoff_scale 16.0f
+#define k_lfo_amplitude_scale 16.0f
+#define k_filter_interpolation_threshold 0.0001f
+#define k_listener_direction_threshold 0.05f
+#define k_reverb_scale_threshold 0.0001f
+#define k_volume_units_per_decade 2000.0f
+#define k_maximum_reflections_db 10.0f
+#define k_maximum_reverb_db 20.0f
+#define k_reflections_volume_range 7400.0f
+#define k_reverb_volume_range 8400.0f
 
 enum
 {
@@ -100,29 +143,28 @@ static inline void sound_driver_channel_halt(s_sound_stream *stream)
 // @retail 0x21e330
 long sound_filter_eq_gain_coefficient(real decibels)
 {
-	long value = real_truncate((real)((exp(decibels * 0.115129255f) - 1.0f) * 8192.0f));
-	if (value >= 0)
+	long gain_delta = real_truncate((real)((exp(decibels * k_eq_exponent_per_db) - 1.0f) * k_eq_coefficient_scale));
+	if (gain_delta >= 0)
 	{
-		if (value > 0x7fff)
+		if (gain_delta > k_eq_maximum_boost)
 		{
-			return 0x7fff;
+			return k_eq_maximum_boost;
 		}
-		return value;
+		return gain_delta;
 	}
 	else
 	{
-		long negative = 0xc000 - value;
+		long cut = k_eq_cut_base - gain_delta;
 
-		if (negative < 0xc000)
+		if (cut < k_eq_cut_base)
 		{
-			return 0xc000;
+			return k_eq_cut_base;
 		}
-		return negative > 0xdfff ? 0xdfff : negative;
+		return cut > k_eq_maximum_cut ? k_eq_maximum_cut : cut;
 	}
 }
 
-// Takes new effect sends into use in place of the old ones, or sets up the same ones again, with the current
-// mix and room.
+// Apply the current mix and room settings even if the effect processor stays the same.
 // @retail 0x21e3b0
 void sound_driver_set_effects(c_sound_driver_effects *effects)
 {
@@ -148,24 +190,24 @@ void sound_driver_get_stream_format(long type, XBOXADPCMWAVEFORMAT *format, c_so
 		WORD channels;
 
 		format->wfx.wFormatTag = WAVE_FORMAT_XBOX_ADPCM;
-		format->wfx.wBitsPerSample = 4;
+		format->wfx.wBitsPerSample = k_packed_bits_per_sample;
 		channels = (WORD)(type == _sound_channel_type_stereo ? 2.0f : 1.0f);
 		format->wfx.nChannels = channels;
-		format->wfx.nSamplesPerSec = 44100;
-		format->wfx.cbSize = 2;
-		format->wSamplesPerBlock = 64;
-		format->wfx.nBlockAlign = channels * 36;
-		format->wfx.nAvgBytesPerSec = format->wfx.nBlockAlign * 689;	/* 44100 / 64 */
+		format->wfx.nSamplesPerSec = k_stream_sample_rate;
+		format->wfx.cbSize = (long)sizeof(format->wSamplesPerBlock);
+		format->wSamplesPerBlock = k_packed_samples_per_block;
+		format->wfx.nBlockAlign = channels * k_packed_bytes_per_channel;
+		format->wfx.nAvgBytesPerSec = format->wfx.nBlockAlign * k_packed_blocks_per_second;
 		*codec = (c_sound_stream_codec *)&g_sound_stream_pcm_codec;
 	}
 	else
 	{
 		format->wfx.wFormatTag = WAVE_FORMAT_PCM;
-		format->wfx.nChannels = 2;
-		format->wfx.nSamplesPerSec = 44100;
-		format->wfx.nAvgBytesPerSec = 44100 * 4;
-		format->wfx.nBlockAlign = 4;
-		format->wfx.wBitsPerSample = 16;
+		format->wfx.nChannels = k_pcm_channels;
+		format->wfx.nSamplesPerSec = k_stream_sample_rate;
+		format->wfx.nAvgBytesPerSec = k_stream_sample_rate * k_pcm_frame_bytes;
+		format->wfx.nBlockAlign = k_pcm_frame_bytes;
+		format->wfx.wBitsPerSample = k_pcm_bits_per_sample;
 		format->wfx.cbSize = 0;
 		*codec = (c_sound_stream_codec *)&g_sound_stream_wma_codec;
 	}
@@ -184,7 +226,7 @@ bool sound_driver_create_channel(long channel_index, long type)
 	sound_driver_get_stream_format(type, &format, &codec);
 	description.lpwfxFormat = (LPWAVEFORMATEX)&format;
 	description.dwFlags = 0;
-	description.dwMaxAttachedPackets = 2;
+	description.dwMaxAttachedPackets = k_maximum_stream_chunks;
 	description.lpfnCallback = sound_driver_stream_callback;
 	description.lpvContext = (LPVOID)channel_index;
 	return sound_stream_create(stream, codec, &description, (short)type);
@@ -240,7 +282,7 @@ void sound_driver_set_mixbin_headroom(long mixbin, long headroom)
 {
 	if (PIN(mixbin, 0, k_mixbin_count - 1) == mixbin)
 	{
-		IDirectSound_SetMixBinHeadroom(SOUND_DRIVER_GLOBALS->direct_sound, mixbin, PIN(headroom, 0, 7));
+		IDirectSound_SetMixBinHeadroom(SOUND_DRIVER_GLOBALS->direct_sound, mixbin, PIN(headroom, 0, k_maximum_mixbin_headroom));
 	}
 }
 
@@ -249,30 +291,31 @@ void sound_driver_set_mixbin_headroom(long mixbin, long headroom)
 void __stdcall sound_driver_synchronize_controller_streams(long controller_index)
 {
 	s_sound_driver_globals *globals = SOUND_DRIVER_GLOBALS;
-	bool paused = false;
+	bool have_streams = false;
 	long i;
 
 	for (i = 0; i < globals->channel_count; i++)
 	{
-		if (globals->channels[i].controller_index == controller_index && globals->channels[i].state)
+		if (globals->channels[i].controller_index == controller_index &&
+			globals->channels[i].state != _sound_stream_stopped)
 		{
 			IDirectSoundStream_Pause(globals->channels[i].stream, DSSTREAMPAUSE_SYNCHPLAYBACK);
 			globals = SOUND_DRIVER_GLOBALS;
-			paused = true;
+			have_streams = true;
 		}
 	}
-	if (paused)
+	if (have_streams)
 	{
 		IDirectSound_SynchPlayback(globals->direct_sound);
 	}
 }
 
-/* the factor for a change in pitch, in steps of the sound device (k_device_pitch_steps_per_octave) */
+// Divide the device steps by the octave size before converting octaves to a frequency ratio.
 static inline real sound_pitch_ratio(long steps)
 {
-	real octaves = steps / 4096.0f;
+	real octaves = steps / k_device_pitch_steps_per_octave_real;
 
-	return (real)exp(octaves * 0.693147182f);	/* the natural logarithm of 2 */
+	return (real)exp(octaves * k_pitch_log_two);
 }
 
 // Returns how fast a channel plays its sound, 1 being the normal speed. The constants take away what
@@ -306,19 +349,21 @@ void __stdcall sound_driver_get_channel_usage(s_sound_driver_channel_usage *usag
 	long i;
 
 	memset(usage, 0, sizeof(*usage));
-	memset(usage->free_voices, 0xff, ((globals->standard_voice_count + 31) >> 5) * sizeof(dword));
+	// Start with all standard voices free. Each playing channel claims its voice below.
+	memset(usage->free_voices, 0xff,
+		((globals->standard_voice_count + k_sound_word_bit_mask) >> k_sound_mask_word_shift) * sizeof(dword));
 	for (i = 0; i < globals->channel_count; i++)
 	{
 		s_sound_stream *stream = &globals->channels[i];
 		dword *by_state = usage->channels_by_state[stream->state];
 
-		by_state[i >> 5] |= 1 << (i & 31);
-		if (stream->voice_index != 0xff && stream->state)
+		by_state[i >> k_sound_mask_word_shift] |= 1 << (i & k_sound_word_bit_mask);
+		if (stream->voice_index != k_sound_driver_no_voice && stream->state != _sound_stream_stopped)
 		{
 			char voice_index = stream->voice_index;
 			dword *free_voices = usage->free_voices;
 
-			free_voices[voice_index >> 5] &= ~(1 << (voice_index & 31));
+			free_voices[voice_index >> k_sound_mask_word_shift] &= ~(1 << (voice_index & k_sound_word_bit_mask));
 		}
 	}
 	i = 0;
@@ -346,7 +391,7 @@ void sound_driver_reset_channel(long channel_index, long offset)
 	{
 		IDirectSoundStream_Pause(stream->stream, DSSTREAMPAUSE_PAUSE);
 	}
-	sound_stream_set_envelope(stream, 0.1f, 0.1f);
+	sound_stream_set_envelope(stream, k_channel_envelope_seconds, k_channel_envelope_seconds);
 }
 
 // @retail 0x21f290
@@ -366,14 +411,14 @@ void sound_driver_stop_all_channels(void)
 
 // Takes over the levels and settings of a sound mix for the effect sends (sound_mix_apply).
 // @retail 0x21f6d0
-void __stdcall sound_driver_apply_mix(dword const *levels_a, dword const *levels_b, void const *settings)
+void __stdcall sound_driver_apply_mix(dword const *direct_levels, dword const *split_levels, void const *settings)
 {
 	s_sound_driver_globals *globals = SOUND_DRIVER_GLOBALS;
 
-	globals->effect_levels_a[0] = levels_a[0];
-	globals->effect_levels_a[1] = levels_a[1];
-	globals->effect_levels_b[0] = levels_b[0];
-	globals->effect_levels_b[1] = levels_b[1];
+	globals->effect_levels_a[_front_level] = direct_levels[_front_level];
+	globals->effect_levels_a[_rear_level] = direct_levels[_rear_level];
+	globals->effect_levels_b[_front_level] = split_levels[_front_level];
+	globals->effect_levels_b[_rear_level] = split_levels[_rear_level];
 	memcpy(globals->effect_settings, settings, sizeof(globals->effect_settings));
 	sound_driver_set_effects(globals->effects);
 }
@@ -381,9 +426,10 @@ void __stdcall sound_driver_apply_mix(dword const *levels_a, dword const *levels
 // Restarts the looping buffer at full volume. A new identifier replaces its samples with values from the curve
 // at 0.001 intervals from 0 through 0.999. The buffer feeds _mixbin_impulse whatever valid bin is asked for.
 // @retail 0x21f720
-void __stdcall sound_driver_trigger_impulse(s_looping_impulse_parameters const *parameters_)
+void __stdcall sound_driver_trigger_impulse(s_looping_impulse_parameters const *impulse)
 {
-	s_sound_impulse_view const *parameters = (s_sound_impulse_view const *)parameters_;
+	// Keep a separate pointer for the device calls and the curve lookup.
+	s_looping_impulse_parameters const *parameters = impulse;
 
 	if (PIN(parameters->mixbin, 0, k_mixbin_count - 1) == parameters->mixbin &&
 		PIN(parameters->index, 0, k_sound_driver_impulse_count - 1) == parameters->index)
@@ -393,17 +439,18 @@ void __stdcall sound_driver_trigger_impulse(s_looping_impulse_parameters const *
 
 		if (parameters->identifier != SOUND_DRIVER_GLOBALS->impulse_ids[index])
 		{
-			byte *data;
+			byte *samples;
 			DWORD size;
 			dword i;
 
 			IDirectSoundBuffer_Pause(buffer, DSBPAUSE_PAUSE);
-			IDirectSoundBuffer_Lock(buffer, 0, k_sound_driver_impulse_buffer_size, (LPVOID *)&data, &size, NULL, NULL, 0);
+			IDirectSoundBuffer_Lock(buffer, 0, k_sound_driver_impulse_buffer_size, (LPVOID *)&samples, &size, NULL, NULL, 0);
 			for (i = 0; i < size; i++)
 			{
-				real value = tag_function_evaluate(parameters->function, (long)i * 0.001f, 0.0f);
-				byte level = (byte)real_to_long(value * 255.0f);
-				data[i] = level > 0xff ? 0xff : level;
+				real curve_gain = tag_function_evaluate(parameters->data, (long)i * k_impulse_curve_step, 0.0f);
+				byte level = (byte)real_to_long(curve_gain * k_impulse_sample_scale);
+				// The original narrows to a byte before the upper limit test.
+				samples[i] = level > k_maximum_impulse_sample ? k_maximum_impulse_sample : level;
 			}
 			IDirectSoundBuffer_Pause(buffer, DSBPAUSE_RESUME);
 			SOUND_DRIVER_GLOBALS->impulse_ids[index] = parameters->identifier;
@@ -420,25 +467,13 @@ public:
 	void release_decoder();
 };
 
-/* the effects image of the sound processor (network_voice.h) */
-struct s_voice_effects
-{
-	LPDSEFFECTIMAGEDESC description;
-	short indices[15];
-	word changed;
-	word previous_changed;
-	byte unknown26[2];
-	dword effects[4][2];
-};
-
-extern s_voice_effects *g_sound_effects_image;
-
-// Shuts the driver down: releases its streams, its voices, the sound device and the WMA decoder.
+// Stop playback before releasing the streams, voices, device and decoder.
 // @retail 0x21eae0
 void sound_driver_dispose(void)
 {
 	sound_driver_stop_all_channels();
 
+	// Both array tests are always true for a live driver. The original tests the addresses.
 	if (SOUND_DRIVER_GLOBALS->channels)
 	{
 		for (long i = 0; i < SOUND_DRIVER_GLOBALS->channel_count; i++)
@@ -485,8 +520,7 @@ void sound_driver_dispose(void)
 }
 
 /* A block of data for effects of the sound processor (s_effect_data_header). effect_mask has a bit for each
-   effect that gets the data. The data goes to the given offset in the state of the effect; offset and size are
-   in bytes. */
+   effect that gets the data. The offset into the effect state and the size are in bytes. */
 struct s_sound_effect_data
 {
 	dword effect_mask;
@@ -494,7 +528,15 @@ struct s_sound_effect_data
 	byte unknown05[3];
 	word offset;
 	word size;
-	byte data[4];
+	byte parameters[sizeof(dword)];	/* first word of a variable-length payload */
+};
+
+CHECK_OFFSET(s_sound_effect_data, parameters, 0xc);
+
+enum
+{
+	k_effect_block_header_bytes = offsetof(s_sound_effect_data, parameters),
+	k_effect_block_round_up = k_effect_block_header_bytes + sizeof(dword) - 1
 };
 
 /* iterates the set bits of a mask */
@@ -506,7 +548,7 @@ struct s_bit_iterator
 
 static inline bool bit_iterator_next(s_bit_iterator *iterator)
 {
-	for (dword index = iterator->index + 1; index < 32; index++)
+	for (dword index = iterator->index + 1; index < k_sound_mask_bits_per_word; index++)
 	{
 		dword bit = 1 << index;
 
@@ -525,47 +567,56 @@ static inline bool bit_iterator_next(s_bit_iterator *iterator)
 
 // The first word counts components. A component can supply four speaker blocks, so walk by size in
 // bytes instead. Each block has a 12-byte header and its data rounds up to a whole dword.
-// Enabled blocks mark their effects as used even if no data changes. Full descriptions always go
-// through, while partial writes must fit and differ from the current state.
 // @retail 0x21f960
 void sound_driver_apply_effect_blocks(dword size, dword const *buffer)
 {
 	if (buffer && size)
 	{
-		struct { s_bit_iterator effect_bit_iterator; dword parameter_byte_count; dword parameter_offset; long payload_word_count; } scan;
-		scan.payload_word_count = (size - 4) >> 2;
-
-		for (long i = 0; i < scan.payload_word_count; i += (EFFECT_DATA(i)->size + 0xf) >> 2)
+		struct
 		{
-			if (!(EFFECT_DATA(i)->flags & _sound_effect_data_skipped_flag))
-			{
+			s_bit_iterator effect_bit_iterator;
+			dword parameter_byte_count;
+			dword parameter_offset;
+			long payload_word_count;
+		} scan;
+		scan.payload_word_count = (size - (long)sizeof(*buffer)) >> k_effect_word_shift;
 
-				scan.effect_bit_iterator.mask = EFFECT_DATA(i)->effect_mask;
+		for (long word_offset = 0; word_offset < scan.payload_word_count;
+			word_offset += (EFFECT_DATA(word_offset)->size + k_effect_block_round_up) >> k_effect_word_shift)
+		{
+			if (!(EFFECT_DATA(word_offset)->flags & _sound_effect_data_skipped_flag))
+			{
+				// Several processor effects can share a single block.
+				scan.effect_bit_iterator.mask = EFFECT_DATA(word_offset)->effect_mask;
 				scan.effect_bit_iterator.index = NONE;
 				while (bit_iterator_next(&scan.effect_bit_iterator))
 				{
 					long effect_index = scan.effect_bit_iterator.index;
 
-					if (EFFECT_DATA(i)->flags & _sound_effect_data_whole_effect_flag)
+					if (EFFECT_DATA(word_offset)->flags & _sound_effect_data_whole_effect_flag)
 					{
-						XAudioSetEffectData(effect_index, (LPCDSFX_HIGH_LEVEL_EFFECT_DESCRIPTION)EFFECT_DATA(i)->data, NULL);
+						XAudioSetEffectData(effect_index,
+							(LPCDSFX_HIGH_LEVEL_EFFECT_DESCRIPTION)EFFECT_DATA(word_offset)->parameters, NULL);
 					}
 					else
 					{
-						scan.parameter_byte_count = EFFECT_DATA(i)->size;
-						scan.parameter_offset = EFFECT_DATA(i)->offset;
-						if ((dword)(EFFECT_DATA(i)->offset + EFFECT_DATA(i)->size) <=
-							g_sound_effects_image->description->aEffectMaps[effect_index].dwStateSize * 4 &&
-							memcmp(EFFECT_DATA(i)->data,
+						// A full description always goes through. Partial settings must fit and differ from the current state.
+						scan.parameter_byte_count = EFFECT_DATA(word_offset)->size;
+						scan.parameter_offset = EFFECT_DATA(word_offset)->offset;
+						if ((dword)(EFFECT_DATA(word_offset)->offset + EFFECT_DATA(word_offset)->size) <=
+							g_sound_effects_image->description->aEffectMaps[effect_index].dwStateSize * (long)sizeof(dword) &&
+							memcmp(EFFECT_DATA(word_offset)->parameters,
 								(byte *)g_sound_effects_image->description->aEffectMaps[effect_index].lpvStateSegment +
-									scan.parameter_offset, scan.parameter_byte_count) != 0)
+								scan.parameter_offset, scan.parameter_byte_count) != 0)
 						{
 							IDirectSound_SetEffectData(SOUND_DRIVER_GLOBALS->direct_sound, effect_index, scan.parameter_offset,
-								EFFECT_DATA(i)->data, scan.parameter_byte_count, DSFX_IMMEDIATE);
+								EFFECT_DATA(word_offset)->parameters, scan.parameter_byte_count, DSFX_IMMEDIATE);
 						}
 					}
 				}
-				g_sound_effects_image->changed |= (word)EFFECT_DATA(i)->effect_mask;
+
+				// Even unchanged settings keep the effect in use for this frame.
+				g_sound_effects_image->changed |= (word)EFFECT_DATA(word_offset)->effect_mask;
 			}
 		}
 	}
@@ -588,8 +639,7 @@ enum e_sound_filter_mode
 	_sound_filter_both	/* only for mono channels */
 };
 
-/* a filter for a channel; what the coefficients are depends on the mode
-   (sound_driver_apply_channel_effects) */
+// Each filter supplies two frequency and gain pairs.
 struct s_sound_filter_parameters
 {
 	long mode;	/* e_sound_filter_mode */
@@ -597,16 +647,24 @@ struct s_sound_filter_parameters
 	s_sound_random_parameter coefficients[4];
 };
 
-/* A slow oscillation of a channel's sound. The values are its delay, its frequency and how much it changes
-   the pitch, or, for the combined one, the filter cutoff and the amplitude. */
-struct s_sound_lfo_parameters
+// The pitch oscillator and the combined oscillator use the third parameter differently.
+enum e_sound_lfo_parameter
 {
-	s_sound_random_parameter values[4];
+	_lfo_delay = 0,
+	_lfo_frequency = 1,
+	_lfo_pitch_depth = 2,
+	_lfo_filter_cutoff = 2,
+	_lfo_amplitude = 3,
+	k_lfo_parameter_count
 };
 
-/* The effects of a sound on its channel. filter, pitch_lfo and combined_lfo may be NULL. interpolation
-   says where the parameters lie between their bounds, and seed gives their random parts. effect_data_size
-   is the number of bytes in effect_words. */
+struct s_sound_lfo_parameters
+{
+	s_sound_random_parameter values[k_lfo_parameter_count];
+};
+
+// The filter and both oscillators are optional. They draw from one random sequence.
+// effect_data_size counts bytes in effect_words.
 struct s_sound_channel_parameters
 {
 	dword seed;
@@ -615,7 +673,7 @@ struct s_sound_channel_parameters
 	s_sound_filter_parameters const *filter;
 	s_sound_lfo_parameters const *pitch_lfo;
 	s_sound_lfo_parameters const *combined_lfo;
-	dword effect_words[0x100];
+	dword effect_words[k_sound_effect_word_count];
 	dword effect_data_size;
 };
 
@@ -638,36 +696,39 @@ void sound_driver_apply_channel_effects(long channel_index, s_sound_channel_para
 		bool combined_set = false;
 		seed = parameters->seed;
 		channel_type = stream->channel_count;
-		/* the filter */
+
+		// Reuse the filter until interpolation changes enough to affect its coefficients.
 		s_sound_filter_parameters const *filter = parameters->filter;
 		if (filter)
 		{
-			if (!force && fabs(parameters->interpolation - *(real *)stream->last_interpolation) < 0.0001f)
+			if (!force && fabs(parameters->interpolation - *(real *)stream->last_interpolation) < k_filter_interpolation_threshold)
 				goto finished;
 			DSFILTERDESC description = {0};
-			real a = sound_evaluate_random_parameter(&filter->coefficients[0], &seed, interpolation);
-			real b = sound_evaluate_random_parameter(&filter->coefficients[1], &seed, interpolation);
-			real c = sound_evaluate_random_parameter(&filter->coefficients[2], &seed, interpolation);
-			real d = sound_evaluate_random_parameter(&filter->coefficients[3], &seed, interpolation);
+			real first_frequency = sound_evaluate_random_parameter(&filter->coefficients[0], &seed, interpolation);
+			real first_gain = sound_evaluate_random_parameter(&filter->coefficients[1], &seed, interpolation);
+			real second_frequency = sound_evaluate_random_parameter(&filter->coefficients[2], &seed, interpolation);
+			real second_gain = sound_evaluate_random_parameter(&filter->coefficients[3], &seed, interpolation);
+
+			// Only a mono stream can combine the low pass and equalizer in one filter.
 			switch (filter->mode)
 			{
 			case _sound_filter_equalizer:
 				*(volatile DWORD *)&description.dwMode = DSFILTER_MODE_PARAMEQ;
 				{
 					long quality = *(long volatile const *)&filter->quality;
-					description.dwQCoefficient = PIN(quality, 0, 7);
+					description.dwQCoefficient = PIN(quality, 0, k_filter_maximum_quality);
 				}
-				description.adwCoefficients[0] = sound_filter_frequency_coefficient(a);
-				description.adwCoefficients[1] = sound_filter_eq_gain_coefficient(b);
-				description.adwCoefficients[2] = sound_filter_frequency_coefficient(c);
-				description.adwCoefficients[3] = sound_filter_eq_gain_coefficient(d);
+				description.adwCoefficients[0] = sound_filter_frequency_coefficient(first_frequency);
+				description.adwCoefficients[1] = sound_filter_eq_gain_coefficient(first_gain);
+				description.adwCoefficients[2] = sound_filter_frequency_coefficient(second_frequency);
+				description.adwCoefficients[3] = sound_filter_eq_gain_coefficient(second_gain);
 				break;
 			case _sound_filter_low_pass:
 				description.dwMode = DSFILTER_MODE_DLS2;
-				description.adwCoefficients[0] = sound_filter_frequency_coefficient(a);
-				description.adwCoefficients[1] = sound_filter_gain_coefficient(b);
-				description.adwCoefficients[2] = sound_filter_frequency_coefficient(c);
-				description.adwCoefficients[3] = sound_filter_gain_coefficient(d);
+				description.adwCoefficients[0] = sound_filter_frequency_coefficient(first_frequency);
+				description.adwCoefficients[1] = sound_filter_gain_coefficient(first_gain);
+				description.adwCoefficients[2] = sound_filter_frequency_coefficient(second_frequency);
+				description.adwCoefficients[3] = sound_filter_gain_coefficient(second_gain);
 				break;
 			case _sound_filter_both:
 				if (channel_type != _sound_channel_type_mono)
@@ -675,12 +736,12 @@ void sound_driver_apply_channel_effects(long channel_index, s_sound_channel_para
 				*(volatile DWORD *)&description.dwMode = DSFILTER_MODE_MULTI;
 				{
 					long quality = *(long volatile const *)&filter->quality;
-					description.dwQCoefficient = PIN(quality, 0, 7);
+					description.dwQCoefficient = PIN(quality, 0, k_filter_maximum_quality);
 				}
-				description.adwCoefficients[0] = sound_filter_frequency_coefficient(a);
-				description.adwCoefficients[1] = sound_filter_gain_coefficient(b);
-				description.adwCoefficients[2] = sound_filter_frequency_coefficient(c);
-				description.adwCoefficients[3] = sound_filter_eq_gain_coefficient(d);
+				description.adwCoefficients[0] = sound_filter_frequency_coefficient(first_frequency);
+				description.adwCoefficients[1] = sound_filter_gain_coefficient(first_gain);
+				description.adwCoefficients[2] = sound_filter_frequency_coefficient(second_frequency);
+				description.adwCoefficients[3] = sound_filter_eq_gain_coefficient(second_gain);
 				break;
 			default:
 				goto filter_finished;
@@ -691,46 +752,48 @@ void sound_driver_apply_channel_effects(long channel_index, s_sound_channel_para
 	filter_finished:
 		if (force)
 		{
-			/* the oscillation of the pitch */
+			// A new sound sets the pitch oscillator once, using the same random sequence as the filter.
 			s_sound_lfo_parameters const *pitch = parameters->pitch_lfo;
 			if (pitch)
 			{
 				DSLFODESC description = {0};
 				description.dwLFO = k_pitch_oscillator;
-				real delay = sound_evaluate_random_parameter(&pitch->values[0], &seed, interpolation);
-				real frequency = sound_evaluate_random_parameter(&pitch->values[1], &seed, interpolation);
-				real amount = sound_evaluate_random_parameter(&pitch->values[2], &seed, interpolation);
-				long value = real_truncate(delay * k_lfo_delay_steps_per_second);
-				description.dwDelay = PIN(value, 0, 0xffff);
-				value = real_truncate(frequency * k_lfo_steps_per_hertz);
-				description.dwDelta = PIN(value, 0, 0x3ff);
-				value = real_truncate(amount * 128.0f);
-				description.lPitchModulation = PIN(value, -128, 127);
+				real delay = sound_evaluate_random_parameter(&pitch->values[_lfo_delay], &seed, interpolation);
+				real frequency = sound_evaluate_random_parameter(&pitch->values[_lfo_frequency], &seed, interpolation);
+				real pitch_depth = sound_evaluate_random_parameter(&pitch->values[_lfo_pitch_depth], &seed, interpolation);
+				long steps = real_truncate(delay * k_lfo_delay_steps_per_second);
+				description.dwDelay = PIN(steps, 0, k_lfo_maximum_delay);
+				steps = real_truncate(frequency * k_lfo_steps_per_hertz);
+				description.dwDelta = PIN(steps, 0, k_lfo_maximum_delta);
+				steps = real_truncate(pitch_depth * k_lfo_pitch_scale);
+				description.lPitchModulation = PIN(steps, k_lfo_minimum_modulation, k_lfo_maximum_modulation);
 				stream->stream->SetLFO(&description);
 				pitch_set = true;
 			}
-			/* that of the filter cutoff and the amplitude */
+
+			// Cutoff and amplitude share a second oscillator.
 			s_sound_lfo_parameters const *combined = parameters->combined_lfo;
 			if (combined)
 			{
 				DSLFODESC description = {0};
 				description.dwLFO = k_combined_oscillator;
-				real delay = sound_evaluate_random_parameter(&combined->values[0], &seed, interpolation);
-				real frequency = sound_evaluate_random_parameter(&combined->values[1], &seed, interpolation);
-				real cutoff = sound_evaluate_random_parameter(&combined->values[2], &seed, interpolation);
-				real amplitude = sound_evaluate_random_parameter(&combined->values[3], &seed, interpolation);
-				long value = real_truncate(delay * k_lfo_delay_steps_per_second);
-				description.dwDelay = PIN(value, 0, 0xffff);
-				value = real_truncate(frequency * k_lfo_steps_per_hertz);
-				description.dwDelta = PIN(value, 0, 0x3ff);
-				value = real_truncate(cutoff * 16.0f);
-				description.lFilterCutOffRange = PIN(value, -128, 127);
-				value = real_truncate(amplitude * 16.0f);
-				description.lAmplitudeModulation = PIN(value, -128, 128);
+				real delay = sound_evaluate_random_parameter(&combined->values[_lfo_delay], &seed, interpolation);
+				real frequency = sound_evaluate_random_parameter(&combined->values[_lfo_frequency], &seed, interpolation);
+				real cutoff = sound_evaluate_random_parameter(&combined->values[_lfo_filter_cutoff], &seed, interpolation);
+				real amplitude = sound_evaluate_random_parameter(&combined->values[_lfo_amplitude], &seed, interpolation);
+				long steps = real_truncate(delay * k_lfo_delay_steps_per_second);
+				description.dwDelay = PIN(steps, 0, k_lfo_maximum_delay);
+				steps = real_truncate(frequency * k_lfo_steps_per_hertz);
+				description.dwDelta = PIN(steps, 0, k_lfo_maximum_delta);
+				steps = real_truncate(cutoff * k_lfo_cutoff_scale);
+				description.lFilterCutOffRange = PIN(steps, k_lfo_minimum_modulation, k_lfo_maximum_modulation);
+				steps = real_truncate(amplitude * k_lfo_amplitude_scale);
+				description.lAmplitudeModulation = PIN(steps, k_lfo_minimum_modulation, k_lfo_maximum_amplitude);
 				stream->stream->SetLFO(&description);
 				combined_set = true;
 			}
-			/* Clear what the sound before had and this one has not. */
+
+			// Clear settings left over from the previous sound on this channel.
 			if (!filter_set)
 			{
 				DSFILTERDESC description;
@@ -752,7 +815,9 @@ void sound_driver_apply_channel_effects(long channel_index, s_sound_channel_para
 				stream->stream->SetLFO(&description);
 			}
 		}
+
 	finished:
+		// Processor blocks still apply when the channel filter was unchanged.
 		*(real *)stream->last_interpolation = interpolation;
 		sound_driver_apply_effect_blocks(parameters->effect_data_size, parameters->effect_words);
 	}
@@ -775,11 +840,11 @@ void sound_driver_set_reverb(long effect_index, s_sound_driver_reverb const *rev
 	description.I3DL2Reverb.flRoomRolloffFactor = reverb->room_rolloff;
 	description.I3DL2Reverb.flDecayTime = reverb->decay_time;
 	description.I3DL2Reverb.flDecayHFRatio = reverb->decay_hf_ratio;
-	description.I3DL2Reverb.lReflections = (long)(real_inverse_lerp_clamped(k_sound_silence_db, 10.0f,
-		(gain + *(s_decibels const *)&reverb->reflections).value, true) * 7400.0f - k_sound_volume_range);
+	description.I3DL2Reverb.lReflections = (long)(real_inverse_lerp_clamped(k_sound_silence_db, k_maximum_reflections_db,
+		(gain + *(s_decibels const *)&reverb->reflections).value, true) * k_reflections_volume_range - k_sound_volume_range);
 	description.I3DL2Reverb.flReflectionsDelay = reverb->reflections_delay;
-	description.I3DL2Reverb.lReverb = (long)(real_inverse_lerp_clamped(k_sound_silence_db, 20.0f,
-		(gain + *(s_decibels const *)&reverb->reverb).value, true) * 8400.0f - k_sound_volume_range);
+	description.I3DL2Reverb.lReverb = (long)(real_inverse_lerp_clamped(k_sound_silence_db, k_maximum_reverb_db,
+		(gain + *(s_decibels const *)&reverb->reverb).value, true) * k_reverb_volume_range - k_sound_volume_range);
 	description.I3DL2Reverb.flReverbDelay = reverb->reverb_delay;
 	description.I3DL2Reverb.flDiffusion = reverb->diffusion * 100.0f;
 	description.I3DL2Reverb.flDensity = reverb->density * 100.0f;
@@ -788,35 +853,14 @@ void sound_driver_set_reverb(long effect_index, s_sound_driver_reverb const *rev
 }
 
 /* the effect of the sound processor that makes each of the two reverbs */
-PRIVATE long const g_sound_driver_reverb_effect_table[] = { _image_effect_first_reverb, _image_effect_second_reverb };
-
-static __forceinline real sound_occlusion_overlap(s_sound_driver_occlusion const *occlusion, real const *range)
+PRIVATE long const g_sound_driver_reverb_effect_table[] =
 {
-	real upper = occlusion->maximum > range[1] ? range[1] : occlusion->maximum;
-	real lower = occlusion->minimum > range[0] ? occlusion->minimum : range[0];
-	real overlap = upper - lower;
-	return overlap > 0.0f ? overlap : 0.0f;
-}
-
-static inline long sound_submix_volume(real gain)
-{
-	gain = 0.0f > gain ? 0.0f : gain > 1.0f ? 1.0f : gain;
-	long volume;
-	if (gain == 0.0f)
-		volume = k_silent_volume;
-	else
-	{
-		volume = (long)(log10(gain) * 2000.0f);
-		if (volume < k_silent_volume)
-			volume = k_silent_volume;
-		else if (volume > 0)
-			volume = 0;
-	}
-	return volume;
-}
+	_image_effect_first_reverb, _image_effect_second_reverb
+};
 
 /* how much of a reverb's range of angles lies in one interval of a speaker's sector */
-PRIVATE __forceinline real sound_occlusion_sector_overlap(s_sound_driver_occlusion const *occlusion, real const *const *ranges, long channel, long interval)
+PRIVATE __forceinline real sound_occlusion_sector_overlap(s_sound_driver_occlusion const *occlusion,
+	real const *const *ranges, long channel, long interval)
 {
 	real upper = ranges[channel][interval + 1];
 	real maximum = occlusion->maximum;
@@ -843,7 +887,7 @@ PRIVATE __forceinline long sound_submix_gain_to_volume(real gain)
 		volume = k_silent_volume;
 	else
 	{
-		volume = (long)(log10(clamped_gain) * 2000.0f);
+		volume = (long)(log10(clamped_gain) * k_volume_units_per_decade);
 		if (volume < k_silent_volume)
 			volume = k_silent_volume;
 		else if (volume > 0)
@@ -852,17 +896,36 @@ PRIVATE __forceinline long sound_submix_gain_to_volume(real gain)
 	return volume;
 }
 
+// Sector endpoints in radians. Each speaker covers half a turn, repeated across the wrap.
+#define k_sector_45_degrees 0.785398185f
+#define k_sector_135_degrees 2.3561945f
+#define k_sector_225_degrees 3.92699099f
+#define k_sector_315_degrees 5.49778748f
+#define k_sector_360_degrees 6.28318548f
+#define k_inverse_sector_width 0.318309873f
+
+enum
+{
+	k_sector_endpoint_count = 6,
+	k_first_interval = 0,
+	k_second_interval = 2,
+	k_third_interval = 4
+};
+
 // Sends changed room and reverb settings, commits the frame's deferred settings, feeds the streams and restores
 // speaker effects that fell out of use. The switches over the stream state, whose cases are all alike, are written
 // this way to match the original's code.
 // @retail 0x21ee80
 void sound_driver_end_frame(void)
 {
+	// Refresh the shared effect sends before updating individual environments.
 	if (g_sound_driver_effect_parameters.dirty)
 	{
 		SOUND_DRIVER_GLOBALS->effects->set_i3dl2(&g_sound_driver_effect_parameters.direct, SOUND_DRIVER_GLOBALS->surround);
 		g_sound_driver_effect_parameters.dirty = false;
 	}
+
+	// A change in direction or fade can alter the speaker levels without changing the reverb.
 	for (long group = 0; group < k_sound_driver_reverb_count; group++)
 	{
 		if (SOUND_DRIVER_GLOBALS->reverb_dirty[group])
@@ -872,29 +935,55 @@ void sound_driver_end_frame(void)
 		}
 		if (SOUND_DRIVER_GLOBALS->occlusion_dirty[group])
 		{
-			/* The half of the circle around each speaker, as up to three intervals between minus and plus one
-			   turn: front left, front right, rear left and rear right. */
-			real sectors0[6] = { -0.785398185f, 2.3561945f, 5.49778748f, 6.28318548f, -6.28318548f, -3.92699099f };
-			real sectors1[6] = { -2.3561945f, 0.785398185f, 3.92699099f, 6.28318548f, -6.28318548f, -5.49778748f };
-			real sectors2[6] = { 0.785398185f, 3.92699099f, -5.49778748f, -2.3561945f, 0.0f, 0.0f };
-			real sectors3[6] = { 2.3561945f, 5.49778748f, -3.92699099f, -0.785398185f, 0.0f, 0.0f };
-			real const *ranges[4] = { sectors0, sectors1, sectors2, sectors3 };
+			// Each pair bounds one interval. The rear speakers need only two intervals.
+			real front_left[k_sector_endpoint_count] =
+			{
+				-k_sector_45_degrees, k_sector_135_degrees,
+				k_sector_315_degrees, k_sector_360_degrees,
+				-k_sector_360_degrees, -k_sector_225_degrees
+			};
+			real front_right[k_sector_endpoint_count] =
+			{
+				-k_sector_135_degrees, k_sector_45_degrees,
+				k_sector_225_degrees, k_sector_360_degrees,
+				-k_sector_360_degrees, -k_sector_315_degrees
+			};
+			real rear_left[k_sector_endpoint_count] =
+			{
+				k_sector_45_degrees, k_sector_225_degrees,
+				-k_sector_315_degrees, -k_sector_135_degrees,
+				0.0f, 0.0f
+			};
+			real rear_right[k_sector_endpoint_count] =
+			{
+				k_sector_135_degrees, k_sector_315_degrees,
+				-k_sector_225_degrees, -k_sector_45_degrees,
+				0.0f, 0.0f
+			};
+			real const *ranges[k_reverb_output_count] =
+			{
+				front_left, front_right, rear_left, rear_right
+			};
+
+			// Weight each speaker by the fraction of its sector covered by this environment.
 			real scale = SOUND_DRIVER_GLOBALS->reverb_scales[group];
 			s_sound_driver_occlusion const *occlusion = &SOUND_DRIVER_GLOBALS->occlusions[group];
 			for (long channel = 0; channel < k_reverb_output_count; channel++)
 			{
-				real overlap0 = sound_occlusion_sector_overlap(occlusion, ranges, channel, 0);
-				real overlap1 = sound_occlusion_sector_overlap(occlusion, ranges, channel, 2);
-				real overlap2 = sound_occlusion_sector_overlap(occlusion, ranges, channel, 4);
-				real fraction = (overlap2 + overlap1 + overlap0) * 0.318309873f;	/* 1 / pi */
+				real overlap0 = sound_occlusion_sector_overlap(occlusion, ranges, channel, k_first_interval);
+				real overlap1 = sound_occlusion_sector_overlap(occlusion, ranges, channel, k_second_interval);
+				real overlap2 = sound_occlusion_sector_overlap(occlusion, ranges, channel, k_third_interval);
+				real fraction = (overlap2 + overlap1 + overlap0) * k_inverse_sector_width;
 				real offset = occlusion->offset;
 				real gain = ((fraction - offset) * occlusion->scale + offset) * scale;
-				SOUND_DRIVER_GLOBALS->submix_buffers[group * k_reverb_output_count + channel]->SetVolume(sound_submix_gain_to_volume(gain));
+				SOUND_DRIVER_GLOBALS->submix_buffers[group * k_reverb_output_count + channel]->SetVolume(
+					sound_submix_gain_to_volume(gain));
 			}
 			SOUND_DRIVER_GLOBALS->occlusion_dirty[group] = false;
 		}
 	}
 
+	// Commit the pending device changes before submitting more samples.
 	SOUND_DRIVER_GLOBALS->direct_sound->CommitDeferredSettings();
 	for (long channel = 0; channel < SOUND_DRIVER_GLOBALS->channel_count; )
 	{
@@ -936,14 +1025,25 @@ void sound_driver_end_frame(void)
 			break;
 		}
 	}
+
+	// Restore speaker effects that no sound used this frame.
 	sound_effects_restore_unused();
 }
 
-/* the reverb where the listener has no environment */
+// With no environment, all four levels fall below the driver's silence floor.
+#define k_default_reverb_level_db -100.0f
+#define k_default_decay_seconds 1.0f
+#define k_default_hf_reference_hz 5000.0f
+
+/* The device ignores the eight bytes before the room levels. */
 extern const s_sound_driver_reverb g_sound_driver_default_reverb =
 {
 	{ 0, 0, 0, 0, 0, 0x80, 0, 0 },
-	-100.0f, -100.0f, 0.0f, 1.0f, 1.0f, -100.0f, 0.0f, -100.0f, 0.0f, 1.0f, 1.0f, 5000.0f
+	k_default_reverb_level_db, k_default_reverb_level_db, 0.0f,
+	k_default_decay_seconds, 1.0f,
+	k_default_reverb_level_db, 0.0f,
+	k_default_reverb_level_db, 0.0f,
+	1.0f, 1.0f, k_default_hf_reference_hz
 };
 
 /* an environment that the listener hears: its reverb, the directions it comes from and how loud it is */
@@ -954,20 +1054,9 @@ struct s_sound_listener_environment
 	real scale;
 };
 
-/* the listener and the environments around it; the driver uses the first two of them */
-struct s_sound_listener
+static __forceinline bool sound_real_equal(real current, real previous, real epsilon)
 {
-	point3f position;
-	vector3f forward;
-	vector3f up;
-	byte unknown24[0xc];
-	long environment_count;
-	s_sound_listener_environment const *environments;
-};
-
-static __forceinline bool sound_real_equal(real first, real second, real epsilon)
-{
-	return fabs(first - second) < epsilon;
+	return fabs(current - previous) < epsilon;
 }
 
 // Takes over the listener's direction and the environments around it. Reverb settings that differ are marked,
@@ -982,18 +1071,19 @@ void sound_driver_set_listener(s_sound_listener const *listener)
 
 	if (!globals->is_initialized)
 	{
-		/* the device's y axis points up, the game's z axis */
+		// The game uses Z for height and the device uses Y.
 		IDirectSound_SetPosition(globals->direct_sound, listener->position.x, listener->position.z, listener->position.y, DS3D_DEFERRED);
 		SOUND_DRIVER_GLOBALS->listener_position = listener->position;
 	}
 
+	// Send both axes together if any component has moved far enough.
 	globals = SOUND_DRIVER_GLOBALS;
-	if (!(sound_real_equal(listener->forward.i, globals->listener_forward.i, 0.05f) &&
-		sound_real_equal(listener->forward.j, globals->listener_forward.j, 0.05f) &&
-		sound_real_equal(listener->forward.k, globals->listener_forward.k, 0.05f) &&
-		sound_real_equal(listener->up.i, globals->listener_up.i, 0.05f) &&
-		sound_real_equal(listener->up.j, globals->listener_up.j, 0.05f) &&
-		sound_real_equal(listener->up.k, globals->listener_up.k, 0.05f)) || !globals->is_initialized)
+	if (!(sound_real_equal(listener->forward.i, globals->listener_forward.i, k_listener_direction_threshold) &&
+		sound_real_equal(listener->forward.j, globals->listener_forward.j, k_listener_direction_threshold) &&
+		sound_real_equal(listener->forward.k, globals->listener_forward.k, k_listener_direction_threshold) &&
+		sound_real_equal(listener->up.i, globals->listener_up.i, k_listener_direction_threshold) &&
+		sound_real_equal(listener->up.j, globals->listener_up.j, k_listener_direction_threshold) &&
+		sound_real_equal(listener->up.k, globals->listener_up.k, k_listener_direction_threshold)) || !globals->is_initialized)
 	{
 		IDirectSound_SetOrientation(globals->direct_sound,
 			listener->forward.i, listener->forward.k, listener->forward.j,
@@ -1003,6 +1093,7 @@ void sound_driver_set_listener(s_sound_listener const *listener)
 		globals->listener_up = listener->up;
 	}
 
+	// Track the room settings and speaker coverage independently for each environment.
 	environment_count = MIN(listener->environment_count, k_sound_driver_reverb_count);
 
 	for (i = 0; i < environment_count; i++)
@@ -1022,7 +1113,7 @@ void sound_driver_set_listener(s_sound_listener const *listener)
 			SOUND_DRIVER_GLOBALS->occlusions[i] = environment->occlusion;
 			SOUND_DRIVER_GLOBALS->occlusion_dirty[i] = true;
 		}
-		if (!sound_real_equal(SOUND_DRIVER_GLOBALS->reverb_scales[i], environment->scale, 0.0001f) ||
+		if (!sound_real_equal(SOUND_DRIVER_GLOBALS->reverb_scales[i], environment->scale, k_reverb_scale_threshold) ||
 			!SOUND_DRIVER_GLOBALS->is_initialized)
 		{
 			SOUND_DRIVER_GLOBALS->reverb_scales[i] = environment->scale;
@@ -1030,6 +1121,7 @@ void sound_driver_set_listener(s_sound_listener const *listener)
 		}
 	}
 
+	// Silence slots no longer occupied by a listener environment.
 	for (i = environment_count; i < k_sound_driver_reverb_count; i++)
 	{
 		if (memcmp(&g_sound_driver_default_reverb, &SOUND_DRIVER_GLOBALS->reverbs[i],
@@ -1039,7 +1131,8 @@ void sound_driver_set_listener(s_sound_listener const *listener)
 			SOUND_DRIVER_GLOBALS->reverbs[i] = g_sound_driver_default_reverb;
 			SOUND_DRIVER_GLOBALS->reverb_dirty[i] = true;
 		}
-		if (!(fabs(SOUND_DRIVER_GLOBALS->reverb_scales[i]) < 0.0001f) || !SOUND_DRIVER_GLOBALS->is_initialized)
+		if (!(fabs(SOUND_DRIVER_GLOBALS->reverb_scales[i]) < k_reverb_scale_threshold) ||
+			!SOUND_DRIVER_GLOBALS->is_initialized)
 		{
 			SOUND_DRIVER_GLOBALS->reverb_scales[i] = 0.0f;
 			SOUND_DRIVER_GLOBALS->occlusion_dirty[i] = true;
@@ -1073,6 +1166,7 @@ void sound_driver_begin_frame(void)
 			DWORD status;
 
 			stream->stream->GetStatus(&status);
+			// Keep the device status test in its own stack slot.
 			volatile bool stopped = !((status >> k_stream_playing_status_bit) & 1);
 			if (stopped)
 			{

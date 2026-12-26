@@ -30,11 +30,17 @@ enum
 
 enum { k_session_query_version = 2 };
 
+/* For codes this game never sends, only the effect on the handshake is known. */
 enum e_connect_refusal
 {
+	_connect_refusal_close_0 = 0,
 	_connect_refusal_invalid_request = 1,     /* from this machine itself, or with flags that do not fit */
+	_connect_refusal_close_2 = 2,
 	_connect_refusal_unknown_machine = 3,     /* no channel waits for the sender */
 	_connect_refusal_address_not_ready = 4,
+	_connect_refusal_close_5 = 5,
+	_connect_refusal_close_6 = 6,
+	_connect_refusal_keep_open_7 = 7,
 
 	k_connect_refusal_count = 8
 };

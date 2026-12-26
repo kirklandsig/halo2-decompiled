@@ -25,14 +25,16 @@
 
 enum
 {
-	/* milliseconds on the system link */
+	// System link times are in milliseconds.
 	k_system_link_query_interval = 1500,
 	k_system_link_reply_timeout = 2000
 };
 
-/* An entry of a search's list, reached by its offset in bytes as the original does. */
-#define SEARCH_RESULT(entries, index) \
-	((s_session_search_result *)((byte *)(entries) + (index) * (long)sizeof(s_session_search_result)))
+#define k_datum_index_mask 0xffff
+#define k_datum_salt_shift 16
+
+// Keep the byte stride when indexing the shared list.
+#define SEARCH_RESULT(entries, index) TABLE_ENTRY(s_session_search_result, entries, index)
 
 PRIVATE __forceinline long search_time(void)
 {
@@ -41,6 +43,7 @@ PRIVATE __forceinline long search_time(void)
 
 s_online_search_globals g_online_search_globals = { 0 };
 
+// Keep task cleanup out of line when ending a search.
 __declspec(noinline) void online_search_stop(void);
 
 // The online search closes its task and probes here. session_search_end frees the shared list.
@@ -129,9 +132,9 @@ void system_link_search_update(void)
 			s_session_search_result *entry = SEARCH_RESULT(g_network_link_globals.search_results, i);
 			if (entry->used)
 			{
-				long previous_time = entry->time_found;
+				long last_reply_time = entry->time_found;
 				long current_time = search_time();
-				if ((long)(current_time - previous_time) > k_system_link_reply_timeout)
+				if ((long)(current_time - last_reply_time) > k_system_link_reply_timeout)
 				{
 					memset(entry, 0, sizeof(*entry));
 					g_network_link_globals.system_link.has_list_changed = true;
@@ -190,7 +193,7 @@ void __stdcall system_link_search_store_reply(s_network_message_search_reply con
 	}
 }
 
-bool session_search_begin(void);
+// Keep the shared cleanup out of line for both close and restart.
 __declspec(noinline) void session_search_end(void);
 
 // If the search fails to start after allocation, the next attempt reuses the list.
@@ -234,12 +237,12 @@ PRIVATE __forceinline s_qos_handle *search_qos_handle(long handle)
 	s_qos_handle *result = NULL;
 	if (g_transport_and_bandwidth_globals.are_qos_attempts_available && handle != NONE)
 	{
-		s_record_pool *data = g_transport_and_bandwidth_globals.qos_attempts;
-		long index = handle & 0xffff;
-		if (index < data->high_water_index)
+		s_record_pool *pool = g_transport_and_bandwidth_globals.qos_attempts;
+		long index = handle & k_datum_index_mask;
+		if (index < pool->high_water_index)
 		{
-			s_qos_handle *element = (s_qos_handle *)(data->data + data->size * index);
-			if (element->salt && element->salt == (handle >> 16))
+			s_qos_handle *element = (s_qos_handle *)(pool->data + pool->size * index);
+			if (element->salt && element->salt == (handle >> k_datum_salt_shift))
 				result = element;
 		}
 	}
@@ -271,19 +274,21 @@ void online_search_update(void)
 		case _online_task_finished:
 		{
 			// The low word goes in as the slot limit and comes back as the number of results written.
-			long capacity = g_online_search_globals.capacity;
-			online_match_search_get_results(g_online_search_globals.task_index, buffer.results, (word *)&capacity);
+			long result_capacity = g_online_search_globals.capacity;
+			online_match_search_get_results(g_online_search_globals.task_index, buffer.results, (word *)&result_capacity);
 			memset(g_online_search_globals.entries, 0, g_online_search_globals.capacity * sizeof(s_session_search_result));
-			long count = (word)capacity;
+			long count = (word)result_capacity;
 			for (long i = 0; i < count; i++)
 				session_search_result_initialize((s_online_match_session_info const *)&buffer.results[i],
 					SEARCH_RESULT(g_online_search_globals.entries, i));
+
+			// Replace the previous probes with one target per new list entry.
 			if (g_online_search_globals.qos_handle != NONE)
 			{
 				qos_release(g_online_search_globals.qos_handle);
 				g_online_search_globals.qos_handle = NONE;
 			}
-			if ((word)capacity > 0)
+			if ((word)result_capacity > 0)
 			{
 				for (long i = 0; i < count; i++)
 				{
@@ -307,7 +312,7 @@ void online_search_update(void)
 		}
 	}
 
-	// The replies that have come since the last call.
+	// The replies that have come since the last call. They can update a row while other hosts are still being probed.
 	if (g_online_search_globals.qos_handle != NONE)
 	{
 		long count = 0;
@@ -341,6 +346,8 @@ void online_search_update(void)
 					entry->reply_received = true;
 			}
 		}
+
+		// Once all targets finish, release the buffers that held their replies.
 		if (qos_is_complete(g_online_search_globals.qos_handle))
 		{
 			if (g_online_search_globals.qos_handle != NONE)

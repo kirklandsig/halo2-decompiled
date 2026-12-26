@@ -40,16 +40,16 @@ void __stdcall sound_driver_get_channel_usage(s_sound_driver_channel_usage *usag
 void __fastcall sound_driver_reset_channel(long channel_index, long offset);
 
 /* Takes over the levels and settings of a sound mix for the effect sends (sound_mix_apply). */
-void __stdcall sound_driver_apply_mix(dword const *levels_a, dword const *levels_b, void const *settings);
+void __stdcall sound_driver_apply_mix(dword const *direct_levels, dword const *split_levels, void const *settings);
 
 /* Restarts the looping buffer at full volume. A new identifier replaces its 1000 samples with values from
    the curve at 0.001 intervals from 0 through 0.999. The buffer still feeds bin 14 for any valid bin. */
-void __stdcall sound_driver_trigger_impulse(s_looping_impulse_parameters const *parameters_);
+void __stdcall sound_driver_trigger_impulse(s_looping_impulse_parameters const *impulse);
 
 /* Shuts the driver down: releases its streams, its voices, the sound device and the WMA decoder. */
 void __fastcall sound_driver_dispose(void);
 
-/* Skips the first four bytes of the buffer. */
+/* Skip the component count and apply the blocks that follow it to the sound processor. */
 void __fastcall sound_driver_apply_effect_blocks(dword size, dword const *buffer);
 
 /* Sets the filter of a channel when interpolation has changed, and sends the effect data. */

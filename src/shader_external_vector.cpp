@@ -3,6 +3,8 @@
    or a HUD widget. Each vector input selects three components from one of these sources. */
 
 #include "view_context_storage.h"
+#include "interface_draw_inputs.h"
+#include "render_pass_states.h"
 #include "base_definitions.h"
 #include "frame_storage.h"
 #include "real_math_types.h"
@@ -12,34 +14,63 @@
 #include "color_conversion.h"
 #include "render_lights_shadows_sky.h"
 
+enum e_shader_external_vector
+{
+	_shader_vector_camera_forward = 0,
+	_shader_vector_tint_0 = 3,
+	_shader_vector_tint_1 = 4,
+	_shader_vector_projected_primary_color = 5,
+	_shader_vector_projected_secondary_color = 6,
+	_shader_vector_primary_direction = 14,
+	_shader_vector_primary_color = 15,
+	_shader_vector_secondary_direction = 16,
+	_shader_vector_secondary_color = 17,
+	_shader_vector_first_layer_color = 18,
+	_shader_vector_plane_color = 19,
+	_shader_vector_tint_2 = 21,
+	_shader_vector_tint_3 = 22,
+	_shader_vector_scaled_primary_color = 23,
+	_shader_vector_boosted_ambient_color = 24,
+	_shader_vector_fog_first_layer = 25,
+	_shader_vector_fog_first_layer_scaled = 26,
+	_shader_vector_fog_second_layer = 27,
+	_shader_vector_fog_second_layer_scaled = 28,
+	_shader_vector_fog_third_layer = 29,
+	_shader_vector_fog_third_layer_scaled = 30,
+	_shader_vector_fog_plane = 31,
+	_shader_vector_fog_plane_scaled = 32,
+	_shader_vector_marker_color = 33,
+	_shader_vector_secondary_marker_color = 34,
+	_shader_vector_half_scaled_primary_color = 35,
+	_shader_vector_primary_bitmap_color = 36,
+	_shader_vector_secondary_bitmap_color = 37,
+	_shader_vector_tertiary_bitmap_color = 38,
+	_shader_vector_hud_39 = 39,
+	_shader_vector_biped_transparency = 40,
+	_shader_vector_fog_sheet_direction = 41
+};
+
 struct s_default_color_view
 {
-	dword unknown0;
+	dword alpha_bits;
 	vector3f vector;
 };
 
 s_shader_input_context *g_shader_input_context;
 s_default_color_view *g_color_argb_black = (s_default_color_view *)&g_color_opaque_black;
 
-inline PRIVATE real pin_unit(real value)
+inline PRIVATE real pin_unit(real component)
 {
-	if (value < 0.0f)
+	if (component < 0.0f)
 	{
-		value = 0.0f;
+		component = 0.0f;
 	}
-	else if (value > 1.0f)
+	else if (component > 1.0f)
 	{
-		value = 1.0f;
+		component = 1.0f;
 	}
-	return value;
+	return component;
 }
-
-struct s_shader_player_values
-{
-	byte widget_inputs[0x70];
-	real user_values[4];
-};
-extern s_shader_player_values g_interface_draw_inputs;
 
 // The selector is the vector's key in the shader input table. Missing object tints default to white.
 // Without a context, the object's lighting vectors default to zero. Biped transparency needs a context.
@@ -48,24 +79,35 @@ void shader_external_vector_get(long selector, vector3f *out)
 {
 	switch (selector)
 	{
-	case 0:
+	case _shader_vector_camera_forward:
 		out->i = g_frame_storage.camera.forward.i;
 		out->j = g_frame_storage.camera.forward.j;
 		out->k = g_frame_storage.camera.forward.k;
 		break;
-	case 3:
-	case 4:
-	case 21:
-	case 22:
+
+	// The four tint slots have two pairs of selector numbers.
+	case _shader_vector_tint_0:
+	case _shader_vector_tint_1:
+	case _shader_vector_tint_2:
+	case _shader_vector_tint_3:
 	{
 		long index;
 		switch (selector)
 		{
-		case 3: index = 0; break;
-		case 4: index = 1; break;
-		case 21: index = 2; break;
-		case 22: index = 3; break;
-		default: __assume(0);
+		case _shader_vector_tint_0:
+			index = 0;
+			break;
+		case _shader_vector_tint_1:
+			index = 1;
+			break;
+		case _shader_vector_tint_2:
+			index = 2;
+			break;
+		case _shader_vector_tint_3:
+			index = 3;
+			break;
+		default:
+			__assume(0);
 		}
 		s_shader_input_context *view = g_shader_input_context;
 		if (view && index >= 0 && index < view->tint_count)
@@ -74,51 +116,55 @@ void shader_external_vector_get(long selector, vector3f *out)
 			*out = (*(vector3f *)g_color_rgb_white);
 		break;
 	}
-	/* In light_begin_rendering, light_build_projection_constants writes the primary and secondary
-	   colors at indices 24 to 26 and 28 to 30 of the 36 values in g_reset_storage.projection_constants. */
-	case 5:
-		copy_vector(out, &(*(vector3f *)&g_reset_storage.projection_constants[24]));
+
+	// The projected light supplies two RGB triples to the shader.
+	case _shader_vector_projected_primary_color:
+		copy_vector(out, (vector3f *)&((s_light_projection_constants *)g_reset_storage.projection_constants)->primary_red);
 		break;
-	case 6:
-		copy_vector(out, &(*(vector3f *)&g_reset_storage.projection_constants[28]));
+	case _shader_vector_projected_secondary_color:
+		copy_vector(out, (vector3f *)&((s_light_projection_constants *)g_reset_storage.projection_constants)->secondary_red);
 		break;
-	case 14:
+
+	// Objects without a lighting context contribute no light.
+	case _shader_vector_primary_direction:
 	{
 		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector :
 			&g_shader_input_context->lighting.primary_direction;
 		copy_vector(out, vector);
 		break;
 	}
-	case 15:
+	case _shader_vector_primary_color:
 	{
 		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector :
 			&g_shader_input_context->lighting.primary_color_vector;
 		copy_vector(out, vector);
 		break;
 	}
-	case 16:
+	case _shader_vector_secondary_direction:
 	{
 		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector :
 			&g_shader_input_context->lighting.secondary_direction;
 		copy_vector(out, vector);
 		break;
 	}
-	case 17:
+	case _shader_vector_secondary_color:
 	{
 		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector :
 			&g_shader_input_context->lighting.secondary_color_vector;
 		copy_vector(out, vector);
 		break;
 	}
-	case 18:
+
+	// These two inputs repeat the unscaled fog colors below.
+	case _shader_vector_first_layer_color:
 		copy_vector(out, &g_frame_storage.first_layer_color);
 		break;
-	case 19:
+	case _shader_vector_plane_color:
 		copy_vector(out, &g_frame_storage.plane_color);
 		break;
-	/* Each channel reads its scale from g_reset_storage again after the previous store.
-	   Selector 35 halves the primary light before clamping. Selector 24 boosts the ambient light. */
-	case 23:
+
+	// Read the scale again after each channel store and clamp the result to the color range.
+	case _shader_vector_scaled_primary_color:
 	{
 		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector :
 			&g_shader_input_context->lighting.primary_color_vector;
@@ -128,7 +174,7 @@ void shader_external_vector_get(long selector, vector3f *out)
 		out->k = pin_unit(out->k * g_reset_storage.primary_light_scale);
 		break;
 	}
-	case 35:
+	case _shader_vector_half_scaled_primary_color:
 	{
 		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector :
 			&g_shader_input_context->lighting.primary_color_vector;
@@ -138,7 +184,7 @@ void shader_external_vector_get(long selector, vector3f *out)
 		out->k = pin_unit(out->k * g_reset_storage.primary_light_scale * 0.5f);
 		break;
 	}
-	case 24:
+	case _shader_vector_boosted_ambient_color:
 	{
 		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector :
 			&g_shader_input_context->lighting.ambient_color_vector;
@@ -148,71 +194,87 @@ void shader_external_vector_get(long selector, vector3f *out)
 		out->k = pin_unit((g_reset_storage.ambient_light_boost + 1.0f) * out->k);
 		break;
 	}
-	/* Selectors 25 through 32 pair each fog color with that color multiplied by its fog amount. */
-	case 25:
+
+	// Each fog color also has an input weighted by the amount of fog.
+	case _shader_vector_fog_first_layer:
 		copy_vector(out, &g_frame_storage.first_layer_color);
 		break;
-	case 26:
+	case _shader_vector_fog_first_layer_scaled:
 		out->i = g_frame_storage.first_layer_amount * g_frame_storage.first_layer_color.i;
 		out->j = g_frame_storage.first_layer_amount * g_frame_storage.first_layer_color.j;
 		out->k = g_frame_storage.first_layer_amount * g_frame_storage.first_layer_color.k;
 		break;
-	case 27:
+	case _shader_vector_fog_second_layer:
 		copy_vector(out, &g_frame_storage.second_layer_color);
 		break;
-	case 28:
+	case _shader_vector_fog_second_layer_scaled:
 		out->i = g_frame_storage.second_layer_amount * g_frame_storage.second_layer_color.i;
 		out->j = g_frame_storage.second_layer_amount * g_frame_storage.second_layer_color.j;
 		out->k = g_frame_storage.second_layer_amount * g_frame_storage.second_layer_color.k;
 		break;
-	case 29:
+	case _shader_vector_fog_third_layer:
 		copy_vector(out, &g_frame_storage.third_layer_color);
 		break;
-	case 30:
+	case _shader_vector_fog_third_layer_scaled:
 		out->i = g_frame_storage.third_layer_amount * g_frame_storage.third_layer_color.i;
 		out->j = g_frame_storage.third_layer_amount * g_frame_storage.third_layer_color.j;
 		out->k = g_frame_storage.third_layer_amount * g_frame_storage.third_layer_color.k;
 		break;
-	case 31:
+	case _shader_vector_fog_plane:
 		copy_vector(out, &g_frame_storage.plane_color);
 		break;
-	case 32:
+	case _shader_vector_fog_plane_scaled:
 		out->i = g_frame_storage.plane_amount * g_frame_storage.plane_color.i;
 		out->j = g_frame_storage.plane_amount * g_frame_storage.plane_color.j;
 		out->k = g_frame_storage.plane_amount * g_frame_storage.plane_color.k;
 		break;
-	/* Here widget_inputs starts at the beginning of the record in interface_draw_inputs.h.
-	   33 and 34 read the two marker colors, 36 to 38 the three bitmap colors. 39 reads unknown64. */
-	case 33: copy_vector(out, (vector3f *)(g_interface_draw_inputs.widget_inputs + 0x00)); break;
-	case 34: copy_vector(out, (vector3f *)(g_interface_draw_inputs.widget_inputs + 0x0c)); break;
-	case 36: copy_vector(out, (vector3f *)(g_interface_draw_inputs.widget_inputs + 0x40)); break;
-	case 37: copy_vector(out, (vector3f *)(g_interface_draw_inputs.widget_inputs + 0x4c)); break;
-	case 38: copy_vector(out, (vector3f *)(g_interface_draw_inputs.widget_inputs + 0x58)); break;
-	case 39: copy_vector(out, (vector3f *)(g_interface_draw_inputs.widget_inputs + 0x64)); break;
-	case 40:
+
+	// HUD widgets supply their own marker and bitmap colors.
+	case _shader_vector_marker_color:
+		copy_vector(out, (vector3f *)&g_interface_draw_inputs.marker_color);
+		break;
+	case _shader_vector_secondary_marker_color:
+		copy_vector(out, (vector3f *)&g_interface_draw_inputs.secondary_marker_color);
+		break;
+	case _shader_vector_primary_bitmap_color:
+		copy_vector(out, (vector3f *)&g_interface_draw_inputs.primary_bitmap_color);
+		break;
+	case _shader_vector_secondary_bitmap_color:
+		copy_vector(out, (vector3f *)&g_interface_draw_inputs.secondary_bitmap_color);
+		break;
+	case _shader_vector_tertiary_bitmap_color:
+		copy_vector(out, (vector3f *)&g_interface_draw_inputs.tertiary_bitmap_color);
+		break;
+	case _shader_vector_hud_39:
+		copy_vector(out, &g_interface_draw_inputs.shader_vector_39);
+		break;
+
+	case _shader_vector_biped_transparency:
 	{
 		// Scalar input 37 supplies the same camouflage strength, from the first biped up the parent chain.
-		real value = object_get_biped_transparency(g_shader_input_context->object_index);
-		out->i = value;
-		out->j = value;
-		out->k = value;
+		real transparency = object_get_biped_transparency(g_shader_input_context->object_index);
+		out->i = transparency;
+		out->j = transparency;
+		out->k = transparency;
 		break;
 	}
+
 	/* The fog sheet uses this direction and the offset from scalar input 39.
 	   Both are zero unless the sheet has a positive distance range. */
-	case 41:
+	case _shader_vector_fog_sheet_direction:
 		if (g_render_view_storage.view_context.fog_sheet_index != NONE &&
 			g_render_view_storage.view_context.sheet_end_distance > g_render_view_storage.view_context.sheet_start_distance)
 		{
-			real inverse = 1.0f / (g_render_view_storage.view_context.sheet_end_distance -
+			real inverse_range = 1.0f / (g_render_view_storage.view_context.sheet_end_distance -
 				g_render_view_storage.view_context.sheet_start_distance);
-			out->i = 0.0f - g_render_view_storage.camera.forward.i * inverse;
-			out->j = 0.0f - g_render_view_storage.camera.forward.j * inverse;
-			out->k = 0.0f - g_render_view_storage.camera.forward.k * inverse;
+			out->i = 0.0f - g_render_view_storage.camera.forward.i * inverse_range;
+			out->j = 0.0f - g_render_view_storage.camera.forward.j * inverse_range;
+			out->k = 0.0f - g_render_view_storage.camera.forward.k * inverse_range;
 		}
 		else
 			*out = g_color_argb_black->vector;
 		break;
-	default: __assume(0);
+	default:
+		__assume(0);
 	}
 }
