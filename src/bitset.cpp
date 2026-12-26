@@ -75,7 +75,8 @@ static dword popcount32(dword value)
 	return (value >> 16) + (value & 0xffff);
 }
 
-/* Requires a positive bit_count. Unused high bits in the last dword do not count. */
+/* Returns the number of set bits below bit_count. Requires a positive bit_count. Unused high bits in the last
+   dword do not count. */
 // @retail 0x13e420
 long bit_vector_count_bits(const dword *bits, long bit_count)
 {

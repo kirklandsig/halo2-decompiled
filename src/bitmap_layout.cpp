@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* How bitmaps are laid out in memory: the format word of a texture header, the place of a pixel in a swizzled
-   bitmap, where the bits of its column and row are interleaved, and the number of mipmap levels. */
+   bitmap, where the bits of its column and row are interleaved, and the number of mipmap levels, the
+   smaller copies of the image. */
 
 #include "base_definitions.h"
 #include "bitmap_layout.h"
@@ -48,7 +49,7 @@ dword texture_pack_format(bool linear, bool is_depth, dword mipmap_count, long w
 	return mipmap_count;
 }
 
-// Spread six coordinate bits over the even bits of a word.
+// The entry for each number of six bits has these bits spread over the even bits of a word.
 word const g_bitmap_swizzle_bits_table[k_swizzle_table_size] =
 {
 	0x000, 0x001, 0x004, 0x005, 0x010, 0x011, 0x014, 0x015,
@@ -61,6 +62,7 @@ word const g_bitmap_swizzle_bits_table[k_swizzle_table_size] =
 	0x540, 0x541, 0x544, 0x545, 0x550, 0x551, 0x554, 0x555,
 };
 
+// Returns the base 2 logarithm of a dimension, rounded down, or 0 for 0.
 // The swizzle log2 loop is inlined to match the original's code. Mipmap counts call log2_floor in bitset.cpp.
 PRIVATE inline long swizzle_log2(dword dimension)
 {
@@ -81,8 +83,9 @@ PRIVATE inline long swizzle_log2(dword dimension)
 	return result;
 }
 
-// OR the two offsets to locate the pixel. Interleave the shared column and row bits,
-// then put the remaining bits of the longer dimension above them.
+// Gives the offsets of a column and a row in a swizzled bitmap. OR the two to locate the pixel.
+// The column and row bits that both dimensions have are interleaved, and the remaining bits of the longer
+// dimension go above them.
 /* The assignments of the coordinates inside each branch are written this way to match the original's code. */
 // @retail 0x358d0
 void bitmap_get_swizzled_offsets(short width, short column, short row, short height, dword *offsets)

@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
-/* Packs network messages into a bit stream and reads them back. Saved positions let the caller undo
-   writes. The vector codecs in bitstream_vectors.cpp use the direction and logarithmic scale routines
-   here to pack orientations and lengths. */
+/* Packs network messages into a bit stream and reads them back. Start at bitstream_write_number and
+   bitstream_read_number, near the end, which write and read a number in a given count of bits. Saved
+   positions let the caller undo writes. bitstream_vectors.cpp uses the direction and logarithmic scale
+   routines here to pack orientations and lengths. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -90,6 +91,7 @@ void bitstream_write_number_checked(s_bitstream *stream, dword value, long bits)
 	bitstream_write_number(stream, value, bits);
 }
 
+// Writes the cross product of v and axis, in that order, to out.
 // The two roll axes use this order of factors in each cross product to match the original's code.
 PRIVATE __forceinline void vector_basis_cross(vector3f const *v, vector3f const *axis, vector3f *out)
 {
@@ -243,9 +245,9 @@ bool logarithmic_reals_match(real value_a, real value_b, real lo, real hi, long 
 	return result;
 }
 
-// Tells whether two orientations agree within the precision of the bit stream. The up axes must pass
-// quantized_equal. The forward angles around the first up axis must differ by less than one roll step,
-// allowing for wraparound.
+// Tells whether two orientations are close enough for the simulation to take them as the same. The up axes
+// must pass quantized_equal, which allows about 13 degrees. The forward angles around the first up axis must
+// differ by less than one roll step, 1/254 of a turn, allowing for wraparound.
 // @retail 0x195560
 bool forward_and_up_match(vector3f const *forward_a, vector3f const *up_a,
 	vector3f const *forward_b, vector3f const *up_b)
@@ -350,13 +352,15 @@ void bitstream_write_number(s_bitstream *stream, dword value, long count)
 	stream->bit_position += count;
 }
 
-// Reads one bit as true or false. The test also lets the first bit after the end of the data through.
+// Reads one bit as true or false and moves on by one. Bits past the end of the data are false, except for the
+// first one on the console: its test lets that one through and takes it from the next byte. With GAME_BUILD it
+// is false like the others.
 // @retail 0x1957d0
 bool bitstream_read_flag(s_bitstream *stream)
 {
 	long position = stream->bit_position;
 	bool bit = false;
-#if GAME_BUILD /* The console's test lets the first bit behind the data through. It reads as 0. */
+#if GAME_BUILD /* The first bit after the end of the data is not read here and stays false. */
 	if (position < (stream->size_in_bytes << k_bits_per_byte_shift))
 #else
 	if (position <= (stream->size_in_bytes << k_bits_per_byte_shift))

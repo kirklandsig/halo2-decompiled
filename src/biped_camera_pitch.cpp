@@ -17,6 +17,8 @@
 
 #define k_camera_pitch_straight_down 1.5707964f
 
+// Scales the axis to unit length and returns the length it had. An axis shorter than k_real_epsilon stays as
+// it is and gives zero.
 // The port uses this helper name to preserve the rounding of its return value.
 static inline real normalize2d(vector2f *axis)
 {
@@ -31,6 +33,7 @@ static inline real normalize2d(vector2f *axis)
 	return 0.f;
 }
 
+// Gives the horizontal unit vectors that point forward and left in a view.
 // For a nearly vertical view, uses the horizontal part of up as forward, reversing it when looking up.
 // If both horizontal projections are shorter than 0.0001, falls back to the positive x axis.
 // @retail 0xde080
@@ -58,8 +61,9 @@ void biped_camera_get_horizontal_axes(vector3f const *forward, vector3f const *u
 void biped_camera_apply_pitch_offset(long unit_index, point3f *position, vector3f *forward, vector3f *up)
 {
 	s_biped_record *biped = (s_biped_record *)OBJECT_DATUM_AT(unit_index);
-	s_biped_definition *definition = (s_biped_definition *)g_tag_instances[biped->definition_index & 0xffff].bytes;
+	s_biped_definition *definition = (s_biped_definition *)g_tag_instances[biped->definition_index & k_tag_index_mask].bytes;
 
+	// Nothing reads the result of this check, here or at the end.
 	vectors_are_orthonormal(forward, up);
 	if (definition->biped.camera_interpolation_end > definition->biped.camera_interpolation_start)
 	{

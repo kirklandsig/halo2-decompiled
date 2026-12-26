@@ -36616,3 +36616,6 @@ identifier	k_indexed_animation_count	k_hit_variant_count
 identifier	k_indexed_item_count	k_hit_side_count
 field	c_animation_channel.flags2	other_flags
 field	s_avoidance_node.side	is_left_side
+identifier	k_ground_uncacheable	k_surface_two_sided_flag
+field	biped_on_create.failed	out_of_memory_address
+field	biped_on_death.knocked	placed_dead
