@@ -796,8 +796,8 @@ public:
 	c_ui_list_entry items[k_visible_row_count];
 	c_list_item_handler handler;
 	bool is_for_squad;
-	/* Reserving a save file unlocks solo level selection. Squad play skips this requirement. */
-	bool unlocked;
+	/* Set once a save file is reserved for the campaign. Solo play needs one, squad play goes on without. */
+	bool has_save_file_reservation;
 	/* Map ID of the last level offered. */
 	long last_map_id;
 };

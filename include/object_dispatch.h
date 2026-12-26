@@ -14,12 +14,15 @@
 
 enum { k_object_type_hierarchy_size = 16 };
 
-/* The garbage initializer groups unused slots in s_garbage_type_definition_view.
-   There is one for each concrete type and one for each base type ("object",
-   "unit", "item", "device"). Per-object callbacks take the object index first. adjust_placement runs
-   before allocation and takes the placement alone. Dispatch skips NULL callbacks
-   and visits base types first. Creation stops on failure. Visibility and function queries stop at the first answer.
-   The base object sets up these slots as a pointer array in s_object_base_type_definition. */
+/* An object type: its name, data size, place in the scenario and callbacks. There is one definition for each
+   concrete type and one for each base type ("object", "unit", "item", "device").
+   Dispatch visits base types first and skips NULL callbacks. Creation stops on failure. Visibility and
+   function queries stop at the first answer.
+   Per-object callbacks take the object index first. adjust_placement runs before allocation and takes the
+   placement alone.
+   Two files fill in this table through a layout of their own: object_base_type.cpp takes the callbacks as a
+   pointer array (s_object_base_type_definition), and garbage.cpp groups the slots that it leaves empty
+   (s_garbage_type_definition_view). */
 struct s_object_type_definition
 {
 	char const *name;  /* "object", "unit", "biped", ... */
@@ -53,8 +56,8 @@ struct s_object_type_definition
 	bool (__stdcall *create)(long object_index, long placement, long out_of_memory_address);
 	/* places the object from its scenario datum */
 	void (__stdcall *place)(long object_index, long scenario_datum);
-	/* Devices release their private power and position groups here. */
-	void (__stdcall *callback_34)(long object_index); /* The device table stores device_release_groups here. */
+	/* Devices release their private power and position groups here (device_release_groups). */
+	void (__stdcall *release_groups)(long object_index);
 	/* called once the new object is fully set up */
 	void (__stdcall *finish_creation)(long object_index);
 	void (__stdcall *remove_object)(long object_index);
@@ -73,6 +76,7 @@ struct s_object_type_definition
 	/* An object or player is being removed. */
 	void (__stdcall *on_object_removed)(long object_index, long deleted_object_index);
 	void (__stdcall *on_player_removed)(long object_index, long player_index);
+	/* Its purpose is unknown. The unit table puts a function here that ignores all three arguments. */
 	void (__stdcall *callback_60)(long, long, long);
 	/* the object's parent was destroyed by damage; true keeps the news from the object's own children */
 	bool (__stdcall *on_parent_destroyed)(long object_index);
@@ -87,6 +91,7 @@ struct s_object_type_definition
 	void (__stdcall *on_physics_detached)(long object_index);
 	/* a sound started playing on the object */
 	void (__stdcall *on_sound_started)(long object_index, long sound_tag_index, long sound_index);
+	/* Its purpose is unknown. The tables that fill it put a function here that ignores its argument. */
 	void (__stdcall *callback_80)(dword);
 
 	/* base type first and this type last, followed by NULL */
@@ -112,7 +117,7 @@ CHECK_SIZE(s_object_type_definition, 0xc8);
 
 #define OBJECT_TYPE_DEFINITION_FOR(object_index) (g_object_type_definition_table[OBJECT_DATUM_AT(object_index)->signed_object_type])
 
-/* Lets each type adjust the sampled orientations before pose blending. node_mask is the address of a
+/* Lets each type adjust the sampled node orientations before pose blending. node_mask is the address of a
    bit vector selecting nodes, or zero for all nodes. orientations is the address of the array. */
 void __fastcall object_dispatch_adjust_node_orientations(
 	long object_index, long node_mask, long node_count, long orientations);

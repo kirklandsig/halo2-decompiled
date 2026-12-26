@@ -6,11 +6,12 @@
 
 #include "base_definitions.h"
 
-/* Passes the placement address and the address of an initially false memory shortage flag to each type.
-   A false return stops creation callbacks and tells the caller to remove the object, even if the flag is clear. */
+/* Lets each of the object's types set up a new object. Passes on the address of the placement and that of an
+   initially false flag for a memory shortage. A false return stops creation callbacks and tells the caller to
+   remove the object, even if the flag is clear. */
 bool __fastcall object_dispatch_create(long object_index, long placement, long out_of_memory_address);
 
-/* Passes the address of the scenario placement to each type. */
+/* Lets each of the object's types place the object from the scenario placement at address scenario_datum. */
 void __fastcall object_dispatch_place(long object_index, long scenario_datum);
 
 /* Tells each of the object's types that the new object is fully set up. */
@@ -25,11 +26,13 @@ bool __fastcall object_dispatch_update(long object_index);
 /* Runs the second update of a tick, after the physics, in each of the object's types. */
 void __fastcall object_dispatch_late_update(long object_index);
 
-/* clusters points to a bit vector. visible must point to a bool initialized to false.
-   Returns true as soon as a type supplies an answer. Read the flag only in that case. */
+/* Asks the object's types whether it is in any of the given clusters. The return value tells only whether a
+   type gave an answer. The answer itself is the bool at visible, which must start as false.
+   clusters points to a bit vector. */
 bool __fastcall object_dispatch_test_cluster_visibility(long object_index, long clusters, long visible);
 
-/* Returns true when a type recognizes the name, even if the value is disabled. The first answer wins.
+/* Gets the object's named function value from its types. Returns true when a type recognizes the name, even if
+   the value is disabled. The first answer wins.
    An unknown name gives zero, disabled and false. */
 bool __fastcall object_dispatch_query_function_value(long object_index, long name, real *value, bool *enabled);
 

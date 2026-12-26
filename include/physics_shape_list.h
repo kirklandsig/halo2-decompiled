@@ -12,6 +12,8 @@
 #include "child_transform_sizes.h"
 #include "layout_checks.h"
 
+/* Room for the k_shape_list_inline_child_count children in the list itself. The high bit marks memory that the
+   array does not free. */
 #define k_shape_list_inline_capacity 0x80000004
 
 enum
@@ -143,16 +145,16 @@ public:
 	{
 		return list().c_havok_shape_list::make_shape(index, storage);
 	}
-	/* The same index selects a child's filter key here and the child itself in slot_15. */
+	/* The same index selects a child's filter key here and the child itself in get_child. */
 	virtual long get_child_collision_filter(long index) const
 	{
 		return list().c_havok_shape_list::get_child_collision_filter(index);
 	}
-	virtual void const *slot_15(long index) const
+	virtual void const *get_child(long index) const
 	{
 		return list().c_havok_shape_list::havok_shape_list_get_child(index);
 	}
-	virtual void slot_16(long) {}
+	virtual void slot_16(long) {} /* does nothing, and nothing in the source calls it */
 
 private:
 	c_havok_shape_list const &list() const { return *(c_havok_shape_list const *)this; }

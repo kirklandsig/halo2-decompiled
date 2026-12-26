@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
-// Each island tracks solver storage for constraints and body motion. The peak covers both
+// Each island tracks solver storage for constraints and body motion. maximum_term_bytes covers both
 // the reported maximum and the term bytes of any single addition. Removing a constraint
-// reduces the running totals but leaves the peak unchanged.
+// reduces the running totals but leaves maximum_term_bytes unchanged.
 
 #include "havok_simulation_island.h"
 
@@ -13,8 +13,8 @@ inline long havok_island_usage_maximum(long first, long second)
 // @retail 0x315f60
 void c_havok_simulation_island::add_constraint_usage(c_havok_indexed_island_constraint *constraint, const s_havok_constraint_info *amount)
 {
-	peak = havok_island_usage_maximum(peak, amount->maximum_term_bytes);
-	peak = havok_island_usage_maximum(peak, amount->term_bytes);
+	maximum_term_bytes = havok_island_usage_maximum(maximum_term_bytes, amount->maximum_term_bytes);
+	maximum_term_bytes = havok_island_usage_maximum(maximum_term_bytes, amount->term_bytes);
 	term_bytes += amount->term_bytes;
 	operation_bytes += amount->operation_bytes;
 	result_count += amount->result_count;

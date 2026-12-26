@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The parts of a path an actor does not walk. Checks the limits of jumps, climbs and vaults, chooses object
    markers for vaults, leaps and climbs, and finds where the actor's unit starts an animation.
+   A marker is a named place on an object's model. A sector is one polygon of the ground, as paths are searched.
    Start at path_build_transition_endpoints, at the end, for where each move starts and ends. */
 #include "string_handles.h"
 #include "base_definitions.h"
@@ -20,12 +21,15 @@
 #include "projectiles.h"
 #include "path_sector_traces.h"
 
-/* Counts, animation lookup flags and surface transition types. */
+/* The lookup of a start animation tries idle if the mode lacks the requested animation. The value is
+   k_animation_set_tries_default_set_flag (2) and k_animation_set_is_unused_flag (1) of animation_state.h. */
 enum
 {
 	k_animation_start_lookup_flags = 3
 };
 
+/* The types of s_pathfinding_surface that this file finds endpoints for. Type 6 is a jump onto a perch, a place
+   where an actor takes _unit_pose_perch. path.cpp and actor_path_maneuvers.h list the types they use. */
 enum
 {
 	_path_surface_jump = 1,
@@ -366,7 +370,8 @@ static __forceinline void path_scale_vector(vector3f const *vector, real scale, 
 	result->k = vector->k * scale;
 }
 
-/* Segments with squared length at most 0.0001 count as a single point at the start. */
+/* Returns the squared distance from the point to the nearest point of the segment. A segment with squared
+   length at most 0.0001 counts as a single point at its start. */
 static __forceinline real path_point_to_segment_distance_squared(point3f const *start, vector3f const *segment, point3f const *point)
 {
 	real squared_distance;
@@ -500,10 +505,10 @@ bool path_choose_vault_marker(long actor_index, long object_index, real margin, 
 	return result;
 }
 
-// The world transform a unit has at the start of an animation that is placed at a position and facing. False
-// when the unit has no such animation.
+// Finds the world transform a unit has at the start of an animation that is placed at a position and facing.
+// Tries idle if the mode lacks the requested animation. Returns false if the unit has neither.
 // @retail 0x270240
-bool path_build_animation_start_transform(long object_index, long mode, long set, point3f const *position,
+bool path_build_animation_start_transform(long unit_index, long mode, long set, point3f const *position,
 	vector3f const *forward, transform4x3f *out)
 {
 	bool result = false;
@@ -513,7 +518,7 @@ bool path_build_animation_start_transform(long object_index, long mode, long set
 		transform4x3f local;
 		transform4x3f world;
 	} matrices;
-	if (unit_animation_get_start_matrix(object_index, mode, set, k_animation_start_lookup_flags, &matrices.local, false))
+	if (unit_animation_get_start_matrix(unit_index, mode, set, k_animation_start_lookup_flags, &matrices.local, false))
 	{
 		matrix4x3_from_position_and_axes(&matrices.world, position, forward, g_real_math_up3d);
 		matrix4x3_concatenate(&matrices.world, &matrices.local, out);
@@ -523,8 +528,9 @@ bool path_build_animation_start_transform(long object_index, long mode, long set
 }
 
 // Places the second animation so the unit starts both animations at the same position and facing.
+// Idle stands in for either animation if its mode lacks it. Returns false if one lookup finds neither.
 // Optional outputs give the second placement and its ground probe. If the probe misses, location gets
-// the placement as an s_path_node_position and node_index gets NONE. Both animations must be available.
+// the placement as an s_path_node_position and node_index gets NONE.
 // @retail 0x2702a0
 bool path_align_animation_starts(long actor_index, long mode, long set, long target_mode, long target_set,
 	point3f const *position, vector3f const *forward, point3f *out_position,
@@ -576,8 +582,9 @@ bool path_align_animation_starts(long actor_index, long mode, long set, long tar
 	return result;
 }
 
-// Where the actor's unit has to stand to start an animation placed at position and forward; without an actor,
-// the position itself. The outputs are those of path_align_animation_starts.
+// Finds where the actor's unit has to stand to start an animation placed at position and forward. Without an
+// actor that is the position itself. The outputs are those of path_align_animation_starts. Returns false if
+// the actor's unit has neither the requested animation nor idle.
 // @retail 0x270400
 bool path_get_animation_start_location(long actor_index, long mode, long set, point3f const *position,
 	vector3f const *forward, point3f *out_position, long *location, vector3f *out_forward, long *node_index)
@@ -651,8 +658,8 @@ bool path_get_animation_start_location(long actor_index, long mode, long set, po
 	return result;
 }
 
-// Writes the start point and sector to entry and parent_node_index_out, and the end to out and
-// out_node_index. Vertical moves keep the parent sector at the end.
+// Finds where a jump, climb or vertical move starts and ends. The start point and sector go to entry and
+// parent_node_index_out, the end to out and out_node_index. Vertical moves keep the parent sector at the end.
 // Returns false for unsupported surface types or a jump without a parent point.
 // @retail 0x26f3f0
 bool path_build_transition_endpoints(long actor_index, s_path_node_position const *entry, s_path_search_state *state,
@@ -734,8 +741,10 @@ bool path_build_transition_endpoints(long actor_index, s_path_node_position cons
 		}
 		return result;
 	case _path_surface_climb:
-		/* A climb starts at the ground probe for the animation, or at the parent point if there is
-		   no actor or the animation is unavailable. */
+		/* A climb starts at the ground probe for the climb animation, or for idle in its place. It starts at
+		   the parent point if there is no actor or the unit has neither animation. vertices[0] is the
+		   surface's destination_sector, vertices[2] its second_vertex, the place of the animation, and
+		   vertices[3] its climb_direction_vertex. The probe takes the start point as a long pointer. */
 		{
 			point3f const *position = &pathfinding->vertices[surface->vertices[2]];
 			vector3f direction;
@@ -759,8 +768,10 @@ bool path_build_transition_endpoints(long actor_index, s_path_node_position cons
 		}
 		return result;
 	case _path_surface_vertical:
-		/* A vertical move uses the animation's ground probe. Without an actor the probe starts half a unit
-		   above the destination. A missing animation calls for a trace up to 0.2 units along the move direction. */
+		/* A vertical move starts at the ground probe for its animation, or for idle in its place. Without an
+		   actor the probe starts half a unit above the destination. If the unit has neither animation, the
+		   start comes from a trace of up to 0.2 units along the move direction. vertices[1] is the surface's
+		   first_vertex, the destination, and vertices[2] its second_vertex, the direction. */
 		{
 			point3f const *vertices = ((s_pathfinding_data *)state->pathfinding)->vertices;
 			point3f const *direction_point = &vertices[surface->vertices[2]];

@@ -7,10 +7,13 @@
 #include "network_session_records.h"
 #include "layout_checks.h"
 
+/* The size of s_hopper_statistics_globals and the place of the round in it, for the files that do not know the
+   whole record. */
 enum { k_matchmaking_statistics_size = 0x70f8 };
 #define ONLINE_ROUND_STATE_OFFSET 0x70c4
 
-/* While connected, the game requests an extension after a third of the registration time. */
+/* How far this console's round has come. While it is registered and the console is connected, the game requests an
+   extension after each third of the registration time. */
 enum e_online_round_state
 {
 	_online_round_state_none,
@@ -60,7 +63,7 @@ struct s_online_round_state
 	long task;                   /* registration or report task index, or NONE */
 	long extend_time;            /* network time in ms at registration or the last completed extension attempt */
 	long extend_task;            /* extension task index, or NONE */
-	long unknown_51053c;
+	long unknown28;              /* nothing reads or sets it */
 	s_session_id results_round_id;
 };
 
@@ -73,13 +76,15 @@ CHECK_OFFSET(s_online_round_state, session_id, 0x14);
 CHECK_OFFSET(s_online_round_state, task, 0x1c);
 CHECK_OFFSET(s_online_round_state, extend_time, 0x20);
 CHECK_OFFSET(s_online_round_state, extend_task, 0x24);
-CHECK_OFFSET(s_online_round_state, unknown_51053c, 0x28);
+CHECK_OFFSET(s_online_round_state, unknown28, 0x28);
 CHECK_OFFSET(s_online_round_state, results_round_id, 0x2c);
 
 /* Network startup and shutdown clear the statistics and the round at the end of the block together. */
 struct s_hopper_statistics_globals;
 extern s_hopper_statistics_globals g_matchmaking_statistics;
 
+/* This console's round, at the end of the statistics. Only online_session_and_ratings.cpp knows the whole record, so
+   the round is reached by its offset. That file checks it against s_hopper_statistics_globals::round_state. */
 #define ONLINE_ROUND ((s_online_round_state *)((byte *)&g_matchmaking_statistics + ONLINE_ROUND_STATE_OFFSET))
 
 #endif

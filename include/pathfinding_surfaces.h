@@ -10,8 +10,26 @@
 enum
 {
 	k_pathfinding_edge_vertex_count = 2,
-	k_pathfinding_edge_side_count = 2
+	k_pathfinding_edge_side_count = 2,
+	k_pathfinding_invalid_index = 0xffff /* no sector or no edge, in the 16-bit indices of s_pathfinding_edge */
 };
+
+/* Flags of a sector (s_pathfinding_node::flags). One of the six up directions says which way its surface faces. */
+#define k_pathfinding_sector_walkable_flag 1
+#define k_pathfinding_sector_breakable_flag 2 /* on a breakable surface, see pathfinding_sector_has_broken_surface */
+#define k_pathfinding_sector_ignores_links_flag 8 /* path_find_boundary_corner skips the sector's surface records */
+#define k_pathfinding_sector_up_positive_z_flag 0x10
+#define k_pathfinding_sector_up_negative_z_flag 0x20
+#define k_pathfinding_sector_up_positive_y_flag 0x40
+#define k_pathfinding_sector_up_negative_y_flag 0x80
+#define k_pathfinding_sector_up_positive_x_flag 0x100
+#define k_pathfinding_sector_up_negative_x_flag 0x200
+
+/* Flags of an edge (s_pathfinding_edge::flags). */
+#define k_pathfinding_edge_ends_corner_walk_flag 0x40 /* a walk of path_find_boundary_corner that starts here ends here */
+#define k_pathfinding_edge_requires_clearance_bit 7 /* the search compares its length with the actor's width */
+#define k_pathfinding_edge_requires_clearance_flag 0x80
+#define k_pathfinding_edge_jump_transition_flag 0x200 /* see s_sector_trace_result in path_sector_traces.h */
 
 struct s_contact_surface_owner;
 
@@ -30,8 +48,7 @@ struct s_contact_surface_table
 CHECK_OFFSET(s_contact_surface_table, mapping_count, 0x40);
 CHECK_OFFSET(s_contact_surface_table, mapping, 0x44);
 
-/* Each 8-byte node represents a sector. Bit 0 marks walkable sectors and bit 1 calls for a broken
-   surface check. Bits 4 to 9 select the up direction (+z, -z, +y, -y, +x, -x). A path cannot go directly
+/* Each 8-byte node represents a sector, with the k_pathfinding_sector_ flags above. A path cannot go directly
    between two sectors with bit 12 set. Without a surface record, first_surface is NONE. */
 struct s_pathfinding_node
 {

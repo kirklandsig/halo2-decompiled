@@ -29,8 +29,8 @@ struct s_particle_position_bounds
 	real maximum_z;
 };
 
-/* Two views of s_particle_system_datum::flags. The flags of a particle system, read as a byte and as a word to match
-   the original's code. */
+/* Two views of s_particle_system_datum::flags. They read the flags as a byte and as a word to match the original's
+   code. */
 struct s_particle_system_activity_flags
 {
 	byte is_emitting : 1;
@@ -58,7 +58,7 @@ void particle_emitter_update_particles(s_particle_emitter_datum *emitter, s_part
 	s_particle_system_simulation_flags const *simulation_flags =
 		(s_particle_system_simulation_flags const *)((byte const *)system + offsetof(s_particle_system_datum, flags));
 	byte *motion_rules = emitter_definition->motion_rules_index != NONE ?
-		g_tag_instances[emitter_definition->motion_rules_index & 0xffff].bytes : 0;
+		g_tag_instances[emitter_definition->motion_rules_index & k_tag_index_mask].bytes : 0;
 	c_particle_tag_interface *tag_interface = particle_get_tag_interface(definition->tag_index);
 	if (TEST_FIELD_BIT(simulation_flags->simulates_particles))
 	{
@@ -67,7 +67,7 @@ void particle_emitter_update_particles(s_particle_emitter_datum *emitter, s_part
 		bool has_expired_particle = false;
 		while (particle_index != NONE)
 		{
-			s_particle_datum *particle = &((s_particle_datum *)g_particle_pool->data)[particle_index & 0xffff];
+			s_particle_datum *particle = &((s_particle_datum *)g_particle_pool->data)[particle_index & k_record_pool_index_mask];
 			long next_particle_index = particle->next_index;
 			// Its age. At the end of its life it starts over or dies.
 			particle->normalized_age += particle->inverse_lifetime * dt;
@@ -158,7 +158,8 @@ void s_effect_particle_system_definition::particle_location_update_particles(s_p
 	long emitter_index = location->first_emitter_index;
 	while (emitter_index != NONE)
 	{
-		s_particle_emitter_datum *emitter = &((s_particle_emitter_datum *)g_particle_emitter_pool->data)[emitter_index & 0xffff];
+		s_particle_emitter_datum *emitter =
+			&((s_particle_emitter_datum *)g_particle_emitter_pool->data)[emitter_index & k_record_pool_index_mask];
 		if (emitter_definition_index < definition->emitter_count)
 		{
 			s_particle_emitter_definition *emitter_definition = &definition->emitters[emitter_definition_index];
@@ -176,13 +177,15 @@ void s_effect_particle_system_definition::particle_location_update_particles(s_p
 		for (long cleared_emitter_index = location->first_emitter_index; cleared_emitter_index != NONE; )
 		{
 			s_particle_emitter_datum *cleared_emitter =
-				&((s_particle_emitter_datum *)g_particle_emitter_pool->data)[cleared_emitter_index & 0xffff];
+				&((s_particle_emitter_datum *)g_particle_emitter_pool->data)[cleared_emitter_index & k_record_pool_index_mask];
 			particle_emitter_clear_particles(cleared_emitter);
 			cleared_emitter_index = cleared_emitter->next_index;
 		}
 	}
 
-	// Enclose the box measured before any offscreen clearing, then allow for the largest particle.
+	// The sphere encloses the box of the particles, with room for the largest one. The box was measured before the
+	// clearing above. It starts at the location and takes in each position as the particle stores it, also where that
+	// position is relative to the emitter and not in world space.
 	location->bounds_center.x = (bounds.minimum_x + bounds.maximum_x) * 0.5f;
 	location->bounds_center.y = (bounds.minimum_y + bounds.maximum_y) * 0.5f;
 	location->bounds_center.z = (bounds.minimum_z + bounds.maximum_z) * 0.5f;

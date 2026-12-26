@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The game uses structure clusters to check visibility, hearing conditions and submersion.
-   These queries also help place points inside the structure and find named scenario objects. */
+/* The structure of a level is divided into clusters. These queries use the cluster of a location to check
+   visibility, hearing conditions and submersion. Two others place points inside the structure and find named
+   scenario objects. */
 
 #include "sound_permutation_timing.h"
 #include "sound_portal_paths.h"
@@ -24,7 +25,8 @@ enum
 
 #define k_point_raise_step_z 0.05f
 
-// Raise the point in place by up to 150 steps of 0.05 world units to find a leaf.
+// Raise the point in place by up to 150 steps of 0.05 world units to find a leaf, a piece of the space inside
+// the structure.
 // The result is true only if the original point was already inside the structure.
 // @retail 0x11bf90
 long point_raise_into_structure(long object_index, point3f *point)
@@ -35,14 +37,14 @@ long point_raise_into_structure(long object_index, point3f *point)
 	return attempts == 0;
 }
 
-// Only the low byte of the looping sound flags is read here.
+// The low byte of s_looping_sound_tag::flags in looping_sounds.h. Reading only that byte matches the original's code.
 struct s_looping_sound_tag_flags
 {
 	byte flags;
 };
 
-// The cluster's background loop also marks poor visibility. At either end of a sound
-// path this cuts the hearing range in actor_rate_audibility to a quarter.
+// Returns whether the cluster's background sound loop marks poor visibility. The cluster index must be valid.
+// At either end of a sound path poor visibility cuts the hearing range in actor_rate_audibility to a quarter.
 // @retail 0x11bf30
 bool location_is_hard_to_see_in(s_location const *location)
 {
@@ -75,7 +77,8 @@ short scenario_find_object_name(char const *name, s_scenario_name_table *table)
 	return NONE;
 }
 
-// The local players' cluster mask controls visibility for nondeterministic effects.
+// Returns whether the location's cluster is visible to a local player. Effects that can differ between machines
+// use this test.
 __declspec(noinline)
 // @retail 0x11c050
 bool location_is_locally_visible(s_location const *location)
@@ -85,7 +88,8 @@ bool location_is_locally_visible(s_location const *location)
 	return bit_vector_test(g_current_game->locally_visible_clusters, cluster_index);
 }
 
-// Deterministic effects use the combined mask of clusters visible to any player in the game.
+// Returns whether the location's cluster is visible to any player in the game. Deterministic effects, which are
+// the same on every machine, use this test.
 __declspec(noinline)
 // @retail 0x11c080
 bool location_is_visible_to_players(s_location const *location)

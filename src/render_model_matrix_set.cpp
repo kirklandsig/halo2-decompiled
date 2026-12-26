@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-// Build the node and blend matrices, then give each visible region a range of them.
-// A section with a node map gets copies in the order its vertices use to index the map.
+// Builds the matrices that place a model's vertices, one for each node of its skeleton and one for each blend,
+// a weighted mix of up to four nodes. Then gives each visible region, a part of the model such as the head,
+// a range of them. The section that the region draws can have a node map. It then gets copies in the order
+// that its vertices use to index the map. Start at render_model_build_matrix_set, at the end.
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -24,7 +26,9 @@ enum
 	k_default_section_node_limit = 40,  /* cap on the model's node count when the section gives no count */
 };
 
-/* Build the full set in scratch space when only the first matrix and the section lists will be kept.
+/* Builds the node and blend matrices and records which range of them each region uses. A model with
+   k_render_model_has_region_nodes_flag keeps only the first matrix and the copies for its sections. Its full
+   set is built in scratch space, and the sections copy from there.
    This helper stays separate from render_model_build_matrix_set to match the original's code. */
 PRIVATE __forceinline void node_matrices_build(long model_index, transform4x3f const *nodes, byte const *region_sections,
 	s_render_model_matrix_set *matrix_set, s_render_model_tag_view *model, long blend_group_index)

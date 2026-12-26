@@ -24,7 +24,7 @@ struct s_local_camera
 		transform4x3f matrix;
 		struct
 		{
-			real velocity_scale;  /* Scale of the listener's world transform, set to 1 by sound_listeners_update. */
+			real transform_scale;  /* The scale of matrix, set to 1 by sound_listeners_update. */
 			vector3f forward;
 			vector3f left;
 			vector3f up;

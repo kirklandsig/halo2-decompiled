@@ -2,7 +2,9 @@
 
 /* The particle systems that effects, breakable surfaces and other particles start. A system has locations,
    a location has emitters and an emitter has particles, which can have child systems of their own.
-   Start at particle_systems_advance_roots for simulation and particle_systems_queue_for_view for drawing. */
+   Start at particle_systems_advance_roots for simulation and particle_systems_queue_for_view for drawing.
+   Around these two stand the pools of the records, the creation, linking and deletion of systems and the inputs
+   (particle_evaluate_inputs) that make the properties of particles vary. */
 
 #include "tag_groups.h"
 #include "game_time_conversion.h"
@@ -134,7 +136,8 @@ bool __stdcall particle_fill_sort_record(long tag_index, long unused, long pass,
 // The pragmas around the function match the original's code.
 #pragma optimize("p", on)
 
-// Temporarily disables planar fog for a particle location when the system's cluster lacks that fog.
+// Draws the particles of a location for a shader pass. If the system's cluster lacks the planar fog of the view,
+// that fog is off for this draw.
 // @retail 0x174f80
 void particle_system_draw_with_cluster_fog(s_particle_system_datum *system, s_particle_location_datum *location,
 	long stage, long pass)
@@ -305,7 +308,8 @@ void __stdcall particle_system_destroy_tree(long particle_system_index)
 	record_pool_release(g_particle_system_pool, particle_system_index);
 }
 
-// Keep the upper bound and bitmap local to this forced inline scan for the original compiler.
+// Returns the first slot in use at or after index, or NONE if there is none or index is negative.
+// The upper bound and the bitmap are locals of this forced inline scan to match the original's code.
 PRIVATE __forceinline long particle_system_find_used_slot(s_record_pool *system_pool, long index)
 {
 	if (index >= 0)
@@ -388,6 +392,7 @@ void particle_system_link(s_particle_system_datum *particle_system, long *first_
 	}
 }
 
+// Takes a system out of a list, given by the indices of its first and last system, and clears its own links.
 // @retail 0x175100
 void particle_system_unlink(s_particle_system_datum *particle_system, long *first_index, long *last_index)
 {
@@ -633,7 +638,7 @@ void __stdcall particle_system_emit_particle(s_particle_system_datum *system, po
 
 // Creates a particle system from its definition and returns its index, or NONE on failure.
 // Any system with an effect needs a free event slot, but only systems defined by an effect take one.
-// Looking up the particle tag redirects the shared particle interface.
+// Particle tags of one kind share one interface object, and the lookup here points it at the definition's tag.
 // @retail 0x173fd0
 long particle_system_create(s_effect_particle_system_definition *definition, long effect_index, long source_tag_index,
 	short definition_index, long event_index)
@@ -1059,7 +1064,8 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
 	}
 }
 
-// Selects the viewer's first person weapon systems for view_pass and other systems for the world pass.
+// Queues the root systems that the current view can see, with their children: those on the viewer's first person weapon
+// when view_pass is true, all others in the world pass.
 // While zoomed, draws_when_zoomed decides whether both calls queue the weapon systems or neither does.
 // Other effects on the viewer's unit are skipped in first person if their location mode asks for it.
 // @retail 0x174220

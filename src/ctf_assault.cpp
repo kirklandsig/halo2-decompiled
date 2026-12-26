@@ -76,7 +76,6 @@ enum
 	k_default_bomb_fuse_seconds = 10,
 	k_first_alternate_style_model = 1,
 	k_second_alternate_style_model = 3,
-	k_no_team_byte = 0xff,
 	_weapon_objective_flag_or_bomb = 1,
 	_bomb_effect_detonation = 0,
 	_bomb_effect_return = 1,

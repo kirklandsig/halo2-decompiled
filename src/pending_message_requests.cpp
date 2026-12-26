@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The requests for files in online storage: they queue a message to send or receive the file
    (pending_message_queue.cpp), check what arrived, tell the owner of the file, and try again after
-   a failure. */
+   a failure. pending_message_request_receive and pending_message_request_send start a transfer, and
+   pending_message_request_finish decides what follows it. */
 
 #include "base_definitions.h"
 #include "pending_messages.h"
@@ -117,8 +118,8 @@ bool pending_message_request_receive(s_pending_request *request, long controller
 	return result;
 }
 
-/* Queues a request to send its file, replacing the first four bytes of a fixed buffer with the checksum.
-   Returns false when busy. The caller must leave room in both tables. */
+/* Queues an upload of the request's file, replacing the first four bytes of a fixed buffer with the checksum.
+   Returns false when busy. An upload needs room in both the message table and the sending queue. */
 // @retail 0x80ff0
 bool pending_message_request_send(s_pending_request *request, long controller_index, s_online_file_owner owner, long retry_flags)
 {
@@ -150,8 +151,10 @@ static __forceinline void request_flags_set_to(word *flags, word mask, bool is_s
 		*flags &= ~mask;
 }
 
-// Records the result of the transfer and notifies the owner if the corresponding callback is present.
-// A quick retry may already be queued when the owner accepts or rejects the result.
+// Records the result of the transfer and calls the owner's callback for it, if there is one, even after a failure.
+// An incomplete transfer can already be back in the queue when the callback runs. The owner can reject a
+// successful transfer too. After a failure or a rejection the owner is asked for defaults, and the
+// transfer is tried again if it supplies none, unless _pending_request_no_retry_flag forbids both.
 // @retail 0x81050
 void pending_message_request_finish(s_pending_request *request, long result)
 {
@@ -255,7 +258,8 @@ void __stdcall pending_message_request_release_memory(void *allocation, s_pendin
 	}
 }
 
-// Borrow space for the whole file. The texture cache can reclaim it through the release callback.
+// Borrows request->capacity bytes from the texture cache and returns whether that worked. The cache can
+// reclaim them through the release callback above. A request that still has data gets no second block.
 // @retail 0x80e10
 bool pending_message_request_allocate(s_pending_request *request, void **output, long *size)
 {

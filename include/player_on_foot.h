@@ -1,4 +1,5 @@
-/* The movement controls turn a player on foot toward the direction of travel. */
+/* Whether a player goes on foot. The movement controls then turn the body so that it faces forward, backward
+   or sideways along the direction of travel (unit_snap_facing_to_axis). */
 
 #ifndef PLAYER_ON_FOOT_H
 #define PLAYER_ON_FOOT_H

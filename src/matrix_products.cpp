@@ -1,12 +1,14 @@
 // @flags /O2 /Gr /arch:SSE
 /* The game combines rotations and scaled transforms to place objects and their parts.
-   The same operations move groups of points and surface planes between coordinate systems. */
+   matrix4x3_concatenate is the one behind every attached part: it combines a parent's transform with that of the
+   part. The functions for plain rotations come first, and others move groups of points and surface planes between
+   coordinate systems. matrix4x3.cpp builds and inverts the transforms. */
 
 #include "base_definitions.h"
 #include "matrix_products.h"
 #include <math.h>
 
-// Transposing a rotation reverses it. The result can replace the input.
+// Transposes a matrix, which reverses a rotation. The result can replace the input.
 // @retail 0x142b80
 matrix3x3 *matrix3x3_swap_rows_and_columns(
 	matrix3x3 const *in,
@@ -40,7 +42,8 @@ matrix3x3 *matrix3x3_swap_rows_and_columns(
 	return out;
 }
 
-// The caller supplies perpendicular unit vectors. The cross product of up and forward gives left.
+// Builds a rotation from its forward and up axes. The caller supplies perpendicular unit vectors.
+// The cross product of up and forward gives left.
 // @retail 0x142d10
 matrix3x3 *matrix3x3_from_axes(
 	matrix3x3 *out,
@@ -61,7 +64,8 @@ matrix3x3 *matrix3x3_from_axes(
 	return out;
 }
 
-/* The combined rotation applies left first and right second. Either input can hold the result.
+/* Combines two rotations into one that applies left first and right second. Either input can hold the result.
+   left and right are the two factors and have nothing to do with the left axis of a matrix.
    The right argument comes first to match the original's code. */
 // @retail 0x142eb0
 matrix3x3 *matrix3x3_concatenate(
@@ -96,6 +100,7 @@ matrix3x3 *matrix3x3_concatenate(
 __declspec(noinline) vector3f *matrix3x3_apply_to_vector(
 	matrix3x3 const *matrix, vector3f const *vector, vector3f *out);
 
+// Rotates a vector. Its components are the weights of the forward, left and up axes in the sum.
 // The output can replace the input vector. The order of the sums matches the original's code.
 // @retail 0x143070
 vector3f *matrix3x3_apply_to_vector(
@@ -124,7 +129,8 @@ vector3f *matrix3x3_apply_to_vector(
 	return out;
 }
 
-// The angles are in radians. Roll turns the left and up axes around the chosen forward direction.
+// Builds a rotation from yaw, pitch and roll in radians. Yaw gives the horizontal direction of forward and pitch
+// its elevation. Roll turns the left and up axes around that forward direction.
 // @retail 0x142da0
 matrix3x3 *matrix3x3_from_euler_angles(
 	real yaw,
@@ -174,7 +180,9 @@ matrix3x3 *matrix3x3_adjugate_over_determinant(
 	}
 	source = (real const *)in;
 	inverse_determinant = 1.f / determinant;
-	// Cycle through the other two rows and columns to get each signed minor.
+	// Each entry of the inverse takes the determinant of the four entries that remain without one row and one column,
+	// divided by the determinant of the whole. Going around through the other two indices gives that small determinant
+	// the right sign. source and result use rows and columns the other way around, as the inverse needs.
 	for (column = 0; column < 3; column++)
 	{
 		for (row = 0; row < 3; row++)
@@ -191,8 +199,11 @@ matrix3x3 *matrix3x3_adjugate_over_determinant(
 	return out;
 }
 
-// The same scaled axes and translation apply to every point. The source and destination can be
-// the same array, as when transforming the four corners of a decal. Ignore the integer result.
+// Transforms an array of points. The source and destination can be the same array, as when transforming the
+// four corners of a decal. Callers ignore the integer result.
+// Each register holds x in its lowest slot and y and z in the upper two. xmm0 to xmm2 are the forward, left and up
+// axes, scaled once before the loop, and xmm3 is the translation. A point's coordinates weight the three axes.
+// eax is the distance from source to destination, so edx alone moves the read and the write to the next point.
 // @retail 0x1429d0
 int __stdcall matrix4x3_apply_to_point_array(
 	transform4x3f const *matrix,
@@ -244,8 +255,8 @@ int __stdcall matrix4x3_apply_to_point_array(
 	}
 }
 
-/* The result applies inner first, then outer. For a model node, outer is the parent's transform
-   and inner is the node's local transform. Either input can hold the result.
+/* Combines two transforms into one that applies inner first, then outer. For a model node, outer is the
+   parent's transform and inner is the node's local transform. Either input can hold the result.
    The assembly definition preserves the order of stores in callers to match the original's code. */
 // @retail 0x142a60
 int __fastcall matrix4x3_concatenate(
@@ -335,8 +346,8 @@ __declspec(naked) int __fastcall matrix4x3_concatenate(
 	}
 }
 
-// Decals and visibility tests convert a plane to local coordinates in place. Both the normal
-// and distance take the inverse scale.
+// Takes a world plane into the local frame. Decals and visibility tests do so in place.
+// Both the normal and distance take the inverse scale.
 // @retail 0x1428b0
 plane3f *matrix4x3_unapply_plane(
 	transform4x3f const *matrix,

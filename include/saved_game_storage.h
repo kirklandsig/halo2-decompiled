@@ -1,4 +1,6 @@
-/* The storage cache holds built-in files and one table of hard disk profiles, variants and playlists.
+/* Saved profiles, game variants and playlists: how a file index names one, where the game keeps the list of them
+   and how it writes them. Start with the layout of a file index below, then see s_saved_game_storage_cache.
+   The cache holds built-in files and one table of hard disk profiles, variants and playlists.
    A separate table keeps signed-in profiles available when the game releases the cache. */
 
 #ifndef SAVED_GAME_STORAGE_H
@@ -19,16 +21,16 @@ enum
 	k_saved_game_display_name_capacity = k_saved_game_name_length + 2,  /* terminator and one spare word */
 	k_saved_game_full_name_capacity = 128,  /* localized type, separator, display name and terminator */
 	k_saved_game_path_capacity = 256,
-	k_saved_game_directory_capacity = 0x14,
-	k_saved_game_copy_chunk_size = 0x20000,
+	k_saved_game_directory_capacity = 0x14,  /* a save's directory path from the drive */
+	k_saved_game_copy_chunk_size = 0x20000,  /* bytes of the auxiliary file copied at once in a rename */
 	k_drive_root_capacity = 8  /* room for the drive letter, colon, backslash and terminator */
 };
 
 enum
 {
-	k_saved_game_builtin_file_count = 101,
-	k_saved_game_location_count = 0x1000,
-	k_saved_game_hard_disk = 0,
+	k_saved_game_builtin_file_count = 101,  /* the most that the cache holds */
+	k_saved_game_location_count = 0x1000,  /* the most saves that the list of a device holds */
+	k_saved_game_hard_disk = 0,  /* a device number. 1 through 8 are memory units. */
 
 	/* The cache generation has nine bits in a file index. */
 	k_saved_game_cache_generation_count = 512,
@@ -75,6 +77,7 @@ enum e_saved_game_error
 	_saved_game_error_failed = 4
 };
 
+/* Bits of s_saved_game_storage_globals::refresh_flags. */
 enum
 {
 	k_saved_game_refresh_disk_flag = 1,
@@ -82,7 +85,8 @@ enum
 	k_saved_game_refresh_all_flags = 3
 };
 
-/* Each entry stores the directory and up to k_saved_game_name_length characters of the display name.
+/* Where a save lies on its device and how the menus show it. An entry stores the directory and up to
+   k_saved_game_name_length characters of the display name.
    The scan strips a recognized type prefix and records its language separately. */
 struct s_saved_game_file_location
 {
@@ -96,7 +100,8 @@ struct s_saved_game_file_location
 CHECK_SIZE(s_saved_game_file_location, 0x40);
 CHECK_OFFSET(s_saved_game_file_location, type, 0x38);
 
-/* The menu cache stores the default profile and built-in variants in slots large enough for either. */
+/* A built-in file, which exists only in the save cache: the default profile or a variant. The data has room for
+   either. */
 struct s_saved_game_builtin_file
 {
 	long type;  /* e_saved_game_type */
@@ -104,7 +109,7 @@ struct s_saved_game_builtin_file
 };
 CHECK_SIZE(s_saved_game_builtin_file, 0x1e4);
 
-/* The disk scan fills the cache in directory order. It uses plain entries where
+/* The saves on one device, in the order the disk scan finds their directories. The entries are plain, where
    s_location_storage_table constructs each location. */
 struct s_saved_game_location_table
 {
@@ -137,15 +142,16 @@ struct s_location_storage_table
 };
 CHECK_SIZE(s_location_storage_table, sizeof(s_saved_game_location_table));
 
-/* The iterator walks one device. The caller advances the index after copying each location. */
+/* Walks the saves of one device. The caller advances the index after copying each location. */
 struct s_saved_game_location_iterator
 {
 	s_saved_game_location_table *table;
 	long index;
 };
 
-/* Shared memory holds one cache. File indices carry its generation so signed-in players
-   can recognize an old index when the cache returns. */
+/* The save cache: every file the menus can offer, and a buffer for renames. Shared memory holds one cache. File
+   indices carry its generation, a number that changes with each new cache, so that an old index can be
+   recognized when the cache returns. */
 struct s_saved_game_storage_cache
 {
 	long builtin_file_count;
@@ -159,14 +165,14 @@ CHECK_OFFSET(s_saved_game_storage_cache, locations, 0xbef8);
 CHECK_OFFSET(s_saved_game_storage_cache, generation, 0x4befc);
 CHECK_OFFSET(s_saved_game_storage_cache, copy_buffer, 0x4bf00);
 
-/* Before releasing the cache, the game saves the directory details for signed-in profiles on disk. */
+/* A signed-in profile and its location, which the game copies here before it releases the cache. */
 struct s_saved_game_cached_profile
 {
 	void *file_index;  /* packed file index stored here as a pointer */
 	s_saved_game_file_location location;  /* directory saved when the cache is released */
 };
 
-/* Storage keeps one entry per signed-in profile. Removing one moves the last entry into its place. */
+/* The signed-in profiles that have a file, one entry each. Removing one moves the last entry into its place. */
 struct s_saved_game_profile_cache
 {
 	long count;
@@ -174,8 +180,9 @@ struct s_saved_game_profile_cache
 };
 CHECK_SIZE(s_saved_game_profile_cache, 0x114);
 
-/* During a rename only a different thread can update the locked location. The lock blocks
-   changes to other locations. The worker sets free after the copy, before writing the main save. */
+/* The lock that renames share, with the file being renamed and the thread that asked for it. While it is held,
+   only a different thread can update the location of that file, and other locations cannot change. The
+   worker sets free after the copy, before writing the main save. */
 struct s_saved_game_file_lock
 {
 	bool free;
@@ -184,10 +191,11 @@ struct s_saved_game_file_lock
 };
 CHECK_SIZE(s_saved_game_file_lock, 0xc);
 
-/* Storage keeps these settings, signed-in profile locations and the rename lock across cache changes. */
+/* The state of saved game storage that outlives the cache: settings, signed-in profile locations and the
+   rename lock. */
 struct s_saved_game_storage_globals
 {
-	byte reserved[k_saved_game_reserved_bytes];
+	byte reserved[k_saved_game_reserved_bytes];  /* cleared at startup and not used by any code here */
 	/* Shutdown waits for storage to become idle. */
 	bool is_idle;
 	bool is_initialized;
@@ -202,40 +210,46 @@ struct s_saved_game_storage_globals
 	/* The map's string list determines which type prefixes to use. NONE disables all prefixes. */
 	long type_names_index;
 	long next_cache_generation;  /* assigned at the next allocation, initially 123 */
-	s_saved_game_profile_cache table;
+	s_saved_game_profile_cache signed_in_profiles;
 	s_saved_game_file_lock file_lock;
 	/* New files use this language for their names. */
 	long language;
 };
 CHECK_SIZE(s_saved_game_storage_globals, 0x254);
-CHECK_OFFSET(s_saved_game_storage_globals, table, 0x130);
+CHECK_OFFSET(s_saved_game_storage_globals, signed_in_profiles, 0x130);
 CHECK_OFFSET(s_saved_game_storage_globals, file_lock, 0x244);
 
-/* Both startup and shutdown clear this record. Startup then sets the initialization flag. */
+/* Whether storage has been started. Both startup and shutdown clear this record. Startup then sets the flag.
+   Nothing reads the record. The game tests is_initialized in s_saved_game_storage_globals. */
 struct s_saved_game_initialization_state
 {
-	dword field_0;
+	dword unknown00;
 	bool is_initialized;
 };
 
-/* Slot allocation, file removal and checks for available names use the same formatted name. */
+/* The full name of a save, which XCreateSaveGame and XDeleteSaveGame find it by: a prefix for the type, if the
+   map has one, and the display name. */
 struct s_saved_game_name
 {
 	word text[k_saved_game_full_name_capacity];
 
-	/* Always returns true. Omits the prefix for language NONE or a missing type label. */
+	/* Builds the full name from the display name and a type prefix in the given language. Omits the prefix for
+	   language NONE or a missing type label. Always returns true. */
 	bool fill(long type, word const *display_name, long language)
 	{
 		return saved_game_format_display_name(type, text, display_name, language);
 	}
 };
 
-/* The cache is NULL outside the shared memory stage. */
+/* The s_saved_game_storage_cache, or NULL outside the shared memory stage. Some code casts it in place instead of
+   calling saved_game_storage_get_cache. Changing one form for the other can change the machine code, so both
+   stand. */
 extern void *g_saved_game_storage_cache;
 extern s_saved_game_storage_globals g_saved_game_storage_globals;
 extern s_saved_game_initialization_state g_saved_game_storage_initialization;
 
-/* The copy fails past the last entry and leaves the destination unchanged. */
+/* Copies the location that the iterator has reached and returns true. Past the last entry returns false and
+   leaves location unchanged. */
 inline bool saved_game_location_iterator_get(
 	s_saved_game_location_iterator *iterator, s_saved_game_file_location *location)
 {
@@ -249,6 +263,7 @@ inline bool saved_game_location_iterator_get(
 	return result;
 }
 
+/* Returns the save cache with its type, or NULL without one. */
 inline s_saved_game_storage_cache *saved_game_storage_get_cache(void)
 {
 	return (s_saved_game_storage_cache *)g_saved_game_storage_cache;
@@ -280,8 +295,8 @@ long saved_game_type_get_name_id(long type);
 /* Writes SaveImage.xbx in the variant's directory. Returns true without writing for other types. */
 bool saved_game_file_write_save_image(long type, s_saved_game_file_location *location);
 
-/* The built-in profile name and the type labels below use e_language. Portuguese and unrecognized
-   languages use the English text. */
+/* These functions return the built-in profile's name and the label of each save type in an e_language.
+   Portuguese and unrecognized languages use the English text. */
 wchar_t const *saved_game_storage_get_default_profile_name(long language);
 wchar_t const *saved_game_type_get_profile_name(long language);
 wchar_t const *saved_game_type_get_slayer_name(long language);

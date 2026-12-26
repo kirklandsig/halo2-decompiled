@@ -68,7 +68,8 @@ enum e_render_blend_mode
 	k_blend_mode_table_count = 12,
 };
 
-/* The detail levels of a material that the code names. The others only have a factor of their own. */
+/* The detail levels of a material that the code names. The others only have a factor of their own in
+   material_detail_update_scales. */
 enum e_material_detail_level
 {
 	_material_detail_always_best = 5,
@@ -115,7 +116,8 @@ struct s_light_cone_shape
 	real far_distance;  /* world units */
 };
 
-/* The renderer reads the start of s_light_shape. Spheres use sphere_render and all other kinds use cone_render. */
+/* The start of s_light_shape as the renderer reads it. For a sphere, the places of cone_width and aspect hold its
+   two unscaled radii. The scaled sizes at the end are sphere_render for spheres and cone_render for all other kinds. */
 struct s_light_shape_view
 {
 	union
@@ -182,9 +184,9 @@ struct s_light_projection_definition
 	real far_distance;  /* world units */
 	byte unknown34[0x48];  /* includes the color and intensity ranges in s_light_settings */
 	long bitmap_index;
-	short external_index_3;
+	short shader_switch_3;  /* values of switches 2 and 3 of the shader inputs (shader_external_index_get) */
 	byte unknown82[8];
-	short external_index_2;
+	short shader_switch_2;
 	byte unknown8c[2];
 	short projection_mode;  /* e_light_projection_mode */
 	byte unknown90[0x4c];  /* includes the flare, beam, fades and animation in s_light_settings */
@@ -213,8 +215,8 @@ CHECK_OFFSET(s_light_projection_definition, shadow_filter_mode, 0x14);
 CHECK_OFFSET(s_light_projection_definition, near_distance, 0x2c);
 CHECK_OFFSET(s_light_projection_definition, far_distance, 0x30);
 CHECK_OFFSET(s_light_projection_definition, bitmap_index, 0x7c);
-CHECK_OFFSET(s_light_projection_definition, external_index_3, 0x80);
-CHECK_OFFSET(s_light_projection_definition, external_index_2, 0x8a);
+CHECK_OFFSET(s_light_projection_definition, shader_switch_3, 0x80);
+CHECK_OFFSET(s_light_projection_definition, shader_switch_2, 0x8a);
 CHECK_OFFSET(s_light_projection_definition, projection_mode, 0x8e);
 CHECK_OFFSET(s_light_projection_definition, shader_tag, 0xdc);
 CHECK_OFFSET(s_light_projection_definition, shader_index, 0xe0);
@@ -247,10 +249,17 @@ struct s_light_projection_constants
 	real primary_red;
 	real primary_green;
 	real primary_blue;
-	real f6c;
+	real unknown6c;  /* fills up the row of four numbers */
 	real secondary_red;
 	real secondary_green;
 	real secondary_blue;
+};
+
+/* The flags of texture_stage_set_sampler_flags */
+enum
+{
+	k_sampler_border_flag = 1,  /* the border color around the bitmap instead of repeating it */
+	k_sampler_point_filter_flag = 2,  /* the nearest pixel instead of a blend of its neighbors */
 };
 
 extern dword g_render_cull_mode;
@@ -284,18 +293,19 @@ void __fastcall shadow_compare_states_begin(void);
 /* Turns the shadow comparison off again and lets all color channels be written. */
 void __fastcall shadow_compare_states_end(void);
 
-/* Converts screen size to a fraction of view height for material_choose_detail_pass. Two levels give zero,
-   _material_detail_always_best skips the comparison and _material_detail_cutscene doubles the fraction
-   during a cutscene. */
+/* Sets the factor of each detail level for the height of the current view. material_choose_detail_pass multiplies
+   a size on the screen by it to get a fraction of that height. Levels 1 and 2 have a factor of zero.
+   _material_detail_always_best skips the comparison and _material_detail_cutscene doubles the fraction during a cutscene. */
 void __fastcall material_detail_update_scales(void);
 
-/* Bit 0 selects border addressing instead of wrapping. Bit 1 selects point sampling instead of linear filtering.
-   Resets the stage's mipmap bias, anisotropy, color sign and alpha kill. */
+/* Sets how a texture stage samples its bitmap. Without k_sampler_border_flag the bitmap repeats, and without
+   k_sampler_point_filter_flag its pixels are blended. Resets the stage's mipmap bias, anisotropy, color sign
+   and alpha kill. */
 void __fastcall texture_stage_set_sampler_flags(short stage, byte flags);
 
-/* Requests a flat bitmap. The index wraps at the bitmap count. NONE selects the round spot instead.
-   An empty group or wrong type selects bitmap 1 of the default flat bitmap tag. A pending request returns
-   true and leaves the sampler alone. Otherwise sets the sampler flags and returns false. */
+/* Selects a flat (two-dimensional) bitmap for a texture stage and sets its sampler flags. Returns true, with the
+   sampler left alone, if the request yields no texture yet, otherwise false. The index wraps at the bitmap count.
+   A tag of NONE selects the round spot. An empty group or wrong type selects bitmap 1 of the default flat bitmap tag. */
 bool __fastcall texture_stage_set_bitmap(long tag, short stage, short index, byte flags);
 
 #endif

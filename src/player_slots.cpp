@@ -37,12 +37,13 @@ static inline long player_slot_next(long index)
 /* Defined in player_slot_get.cpp. Unlike indexing player_slots(), this accepts NONE and returns NULL. */
 s_player_slot_view *player_slot_get(long index);
 
-/* Only sign_in_profile runs a constructor. The other fields retain their contents. */
+/* Constructs only sign_in_profile. The other fields retain their contents. */
 // @retail 0x18f564
 s_player_slot_view::s_player_slot_view()
 {
 }
 
+// Constructs the four slots in the storage that the caller supplies.
 // @retail 0x18f548
 s_player_slot_view *__stdcall player_slots_construct(s_player_slot_view *slots)
 {
@@ -50,6 +51,7 @@ s_player_slot_view *__stdcall player_slots_construct(s_player_slot_view *slots)
 	return new (slots) s_player_slot_view[k_player_slot_count];
 }
 
+// Tells whether a gamepad is plugged in for the controller.
 // @retail 0x18f8b8
 bool controller_is_connected(short index)
 {
@@ -99,6 +101,7 @@ short player_slot_count_active(void)
 	return count;
 }
 
+/* Counts the signed-in slots, including offline players, except those whose stored online user is a guest. */
 // @retail 0x18f93a
 short player_slot_count_signed_in_non_guests(void)
 {
@@ -222,7 +225,7 @@ void player_slot_get_profile(long index, s_player_profile *profile, long *profil
 	}
 }
 
-/* Only signed-in slots count. Built-in profiles held in memory never count as in use. */
+/* Tells whether a signed-in slot uses the saved profile. Built-in profiles held in memory never count as in use. */
 // @retail 0x18fc75
 bool player_slot_profile_in_use(long profile_index)
 {
@@ -239,6 +242,7 @@ bool player_slot_profile_in_use(long profile_index)
 	return result;
 }
 
+/* Gets the slot's team, or NONE if it is unassigned. A signed-out slot gives its stored team. */
 // @retail 0x18fd7c
 long player_slot_get_team(long index)
 {
@@ -252,6 +256,7 @@ long player_slot_get_team(long index)
 	return result;
 }
 
+/* Copies the slot's stored online user, an XONLINE_USER, without checking that the slot is online. */
 // @retail 0x18ff47
 void player_slot_get_online_user(long controller_index, dword *user)
 {
@@ -259,7 +264,7 @@ void player_slot_get_online_user(long controller_index, dword *user)
 	*(XONLINE_USER *)user = slot->user;
 }
 
-/* Either a clan lookup or a member lookup keeps the slot busy. */
+/* Tells whether the slot's clan lookup or member lookup is still under way. */
 // @retail 0x18ff64
 bool player_slot_live_tasks_pending(long index)
 {
@@ -335,9 +340,9 @@ void __stdcall player_slot_set_profile(long index, s_player_profile_settings *se
 	player_slot_update_name(index);
 	if (update_profile_references && slot->profile_index != NONE)
 	{
-		g_saved_game_storage_globals.table.count++;
-		g_saved_game_storage_globals.table.entries[g_saved_game_storage_globals.table.count - 1].file_index =
-			(void *)slot->profile_index;
+		g_saved_game_storage_globals.signed_in_profiles.count++;
+		g_saved_game_storage_globals.signed_in_profiles.entries
+			[g_saved_game_storage_globals.signed_in_profiles.count - 1].file_index = (void *)slot->profile_index;
 	}
 	voice_apply_player_voice_mask(settings->voice_mask, index);
 	voice_set_port_state(index, settings->voice_output);
@@ -386,8 +391,8 @@ void player_slots_initialize()
 
 void __stdcall player_slot_store_profile(long index, s_player_profile_settings *settings, long profile_index);
 
-/* During play a signed-in slot keeps changed settings until they can be saved.
-   In the main menu or outside a game, save changed or previously unsaved settings now. */
+/* Applies changed settings to a signed-in slot. During play the slot only marks them as unsaved, to be saved
+   later. In the main menu or outside a game it requests the save at once, also for earlier unsaved changes. */
 // @retail 0x18fcc4
 void __stdcall player_slot_change_profile(long index, s_player_profile *profile, long profile_index)
 {
@@ -404,8 +409,8 @@ void __stdcall player_slot_change_profile(long index, s_player_profile *profile,
 		player_slot_store_profile(index, (s_player_profile_settings *)profile, profile_index);
 }
 
-/* Applies changed or unsaved settings to a signed-in slot. The unsaved flag clears even if
-   there is no file index to save to. */
+/* Applies changed or unsaved settings to a signed-in slot and requests a save if the profile has a file index.
+   The unsaved flag clears without waiting for the save to finish, and also if there is no file index. */
 // @retail 0x18fd20
 void __stdcall player_slot_store_profile(long index, s_player_profile_settings *settings, long profile_index)
 {

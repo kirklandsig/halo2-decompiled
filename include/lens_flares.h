@@ -15,14 +15,18 @@ enum
 	_lens_flare_element_shrinks_when_covered_bit = 2,
 	_lens_flare_element_tests_depth_bit = 3,
 	_lens_flare_element_keeps_its_color_bit = 4,  /* without the color of the flare */
-	/* Uses the slot's own visibility for opacity. A zero from the linked slot or opacity curve
-	   still hides all the images in the flare. */
+	/* A visibility slot can have a link to a second one, for a second test, whose visibility multiplies its own.
+	   With this flag the opacity uses the slot's own visibility alone. A zero from the linked slot or the
+	   opacity curve still hides all the images in the flare. */
 	_lens_flare_element_ignores_link_bit = 5,
 };
 #define LENS_FLARE_ELEMENT_FLAG(bit) (1 << (bit))
 
-/* What turns the first element of a flare. The modes that use the viewer's place turn it as the viewer moves
-   around it, the others as the viewer looks around. */
+/* What turns the first image of a flare. The word before "about" is the vector whose angle turns it: view is the
+   camera's forward axis, flare the reversed direction of the flare and sight_line the line from the camera to the
+   flare. The word after "about" gives the axes that the angle is measured against. For view these are the camera's
+   forward and right axes, for flare its reversed direction and the part of the camera's right axis perpendicular to it.
+   The sight line turns the image as the viewer moves around the flare, the others as the viewer looks around. */
 enum e_lens_flare_angle_mode
 {
 	_lens_flare_angle_none = 0,

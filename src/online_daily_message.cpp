@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The message of the day: it is downloaded at logon, unpacked, and kept in n:\message_of_the_day.dat, from
-   where the menus read it. The file holds the message and then a list of lines, both in the game language. */
+   where the menus read it. The file holds the message and then a list of lines, both in the game language.
+   A download ends in message_of_the_day_received, and the menus call message_of_the_day_read. */
 
 #include "base_definitions.h"
 #include "languages.h"
@@ -27,7 +28,7 @@ enum
 	k_daily_message_request_capacity = 0x8000
 };
 
-/* The downloaded data, unpacked. */
+/* The downloaded data, unpacked: the message and the list of lines in each language. */
 struct s_daily_message_data
 {
 	s_name_buffer messages[k_language_count];
@@ -45,6 +46,7 @@ s_pending_request g_online_daily_message_request =
 };
 char const *g_message_of_the_day_filename = "message_of_the_day.dat";
 
+/* Clears a file reference, so that it names no file yet. */
 static inline void file_ref_clear(s_file_location *reference)
 {
 	memset(reference, 0, sizeof(*reference));
@@ -52,6 +54,7 @@ static inline void file_ref_clear(s_file_location *reference)
 	reference->location = NONE;
 }
 
+/* Puts a file name at the end of the path, in place of the one that stood there. */
 static inline void file_ref_set_name(s_file_location *reference, char const *name)
 {
 	if (reference->flags & _file_reference_flag_is_file)
@@ -79,10 +82,10 @@ bool message_of_the_day_available(void)
 	return false;
 }
 
-// Saves the text in the game language, setting the game language from the console if unset. messages is an
-// s_daily_message_data. A failed write deletes the file.
+// Saves the message and the list of lines in the game language and returns whether both were written.
+// Sets the game language from the console if it is unset. A failed write deletes the file.
 // @retail 0x8c900
-bool __stdcall message_of_the_day_save(const byte *messages)
+bool __stdcall message_of_the_day_save(const s_daily_message_data *data)
 {
 	bool result = false;
 	s_file_location file;
@@ -96,11 +99,10 @@ bool __stdcall message_of_the_day_save(const byte *messages)
 			{
 				g_game_language = language_from_console_setting(XGetLanguage());
 			}
-			const byte *localized_message = messages + g_game_language * (long)sizeof(s_name_buffer);
+			const s_name_buffer *localized_message = &data->messages[g_game_language];
 			long language = g_game_language;
 			if (file_ref_write(&file, sizeof(s_name_buffer), localized_message) &&
-				file_ref_write(&file, sizeof(s_name_list), messages + (long)offsetof(s_daily_message_data,
-					lines) + language * (long)sizeof(s_name_list)))
+				file_ref_write(&file, sizeof(s_name_list), &data->lines[language]))
 				result = true;
 			if (CloseHandle(file.handle))
 			{
@@ -119,7 +121,8 @@ bool __stdcall message_of_the_day_save(const byte *messages)
 	return result;
 }
 
-/* Written this way to match the original's code. */
+/* Moves to a position in the file and returns whether that succeeded. The helper and the two pragmas around it
+   stand to match the original's code. */
 #pragma inline_depth(0)
 static __forceinline bool message_of_the_day_seek(s_file_location *file, dword position, bool silent)
 {
@@ -127,8 +130,8 @@ static __forceinline bool message_of_the_day_seek(s_file_location *file, dword p
 }
 #pragma inline_depth(8)
 
-// Reads the message, or with _daily_message_random_line one of the lines. A list with too many lines is rejected,
-// but an empty one still gives its first slot.
+// Reads the message, or with _daily_message_random_line one of the lines, into output and returns whether it could.
+// A list with too many lines is rejected, but an empty one still gives its first slot.
 // @retail 0x8ca70
 bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output)
 {
@@ -200,7 +203,8 @@ s_online_file_definition g_message_of_the_day_definition =
 	message_of_the_day_skip_retry, NULL, message_of_the_day_received
 };
 
-// Unpacks the downloaded message and saves it to the file. The unpacked data must be an s_daily_message_data.
+// Unpacks the downloaded message, saves it to the file and returns whether that succeeded. The unpacked data must
+// have the size of an s_daily_message_data.
 // @retail 0x8c790
 bool __stdcall message_of_the_day_received(s_pending_request *request)
 {
@@ -222,7 +226,7 @@ bool __stdcall message_of_the_day_received(s_pending_request *request)
 				{
 					long decompressed = 0;
 					if (zlib_block_decompress(source, size, allocation, &decompressed) &&
-						message_of_the_day_save(allocation))
+						message_of_the_day_save((const s_daily_message_data *)allocation))
 						result = true;
 					texture_cache_take_back_block((long)allocation);
 				}

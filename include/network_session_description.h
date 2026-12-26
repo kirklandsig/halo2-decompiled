@@ -91,7 +91,9 @@ struct s_session_description
 	short player_teams[k_session_description_maximum_players];  /* NONE for no team */
 	s_player_appearance player_appearances[k_session_description_maximum_players];
 	dword team_mask;         /* Each set bit selects a team score. */
-	long team_scores[k_session_description_maximum_teams];  /* an inactive team's score is NONE */
+	/* The host gives an inactive team the score NONE. The decoder stores only the scores of teams in both
+	   the kept and the sent mask and leaves the others as they were. */
+	long team_scores[k_session_description_maximum_teams];
 	bool optional_data_present;  /* the host leaves this clear */
 	byte optional_data[k_session_description_optional_bytes];  /* omitted when the flag is clear */
 };
@@ -145,7 +147,8 @@ void __stdcall session_description_encode(s_bitstream *stream, void *session);
    are stored. Reject bad counts, stream overflow or invalid settings, but ignore appearance errors. */
 bool __stdcall session_description_decode(s_bitstream *stream, void *session);
 
-/* Read size bytes from a probe reply. A missing or empty buffer returns false. */
+/* Unpacks a listing from a probe reply of at most size bytes. The listing can end before the buffer does.
+   A missing or empty buffer returns false. */
 bool session_description_decode_buffer(long size, const byte *data, void *description);
 
 #endif

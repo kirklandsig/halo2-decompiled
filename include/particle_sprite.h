@@ -23,9 +23,11 @@ struct s_draw_sprite_context
 	real aspect_ratio;  /* First image width divided by height, or 1 without a bitmap. */
 };
 
-/* Draw a quad at the world position, using the world velocity as direction. A fixed quad takes
-   its shape and texture coordinates from the tag. Otherwise a random sequence replaces
-   the sequence in s_draw_sprite_context before sampling the animation and requires a sprite bitmap with a sequence. */
+/* Draws a particle as a quad at the world position, using the world velocity as direction. A fixed quad takes its
+   shape and texture coordinates from the tag. Otherwise they follow the animation of the sequence in
+   s_draw_sprite_context, or show the whole image without one. If the tag has the random sequence flag and the bitmap
+   holds sprites, the particle's seed first selects another sequence and puts it into the context. Such a bitmap needs
+   at least one sequence. */
 void __stdcall particle_on_sprite_draw(
 	s_particle_datum *particle, s_particle_input_cache *inputs, point3f const *position, vector3f const *velocity,
 	real scale, color4f const *color, void *context);

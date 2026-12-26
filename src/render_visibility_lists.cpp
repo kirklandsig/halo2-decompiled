@@ -437,8 +437,8 @@ long shader_external_index_get(long switch_index, dword stage_mask)
 	{
 	case 0: return g_shader_input_state.color_halvings;
 	case 1: return g_shader_input_state.color_halvings;
-	case 2: return g_shader_input_state.light_definition->external_index_2;
-	case 3: return g_shader_input_state.light_definition->external_index_3;
+	case 2: return g_shader_input_state.light_definition->shader_switch_2;
+	case 3: return g_shader_input_state.light_definition->shader_switch_3;
 	case 4: return g_shader_input_state.secondary_color_mode;
 	case 5: return g_shader_input_state.material_switch;
 	case 6:

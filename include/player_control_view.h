@@ -32,7 +32,8 @@ void __fastcall player_control_point_view(long user_index, vector3f const *forwa
 void __fastcall player_control_set_unit(long user_index, long unit_index);
 
 /* Returns the unit's camera and eye position. In a seat, unit_index becomes the vehicle and the
-   camera comes from the seat. A driver's seat can use the vehicle's center of mass for the position.
+   camera comes from the seat. If the seat can steer and has a third-person camera, the position is
+   the vehicle's center of mass.
    Without a unit both indices are NONE, the camera is NULL and the position is untouched. */
 void __fastcall player_control_get_camera(long user_index, s_player_control_camera *camera);
 
@@ -43,8 +44,8 @@ real __fastcall player_control_zoomed_view_angle(long user_index);
 /* Clears the script flags and the units of all local players, and marks the control state as set up. */
 void player_control_reset_users(void);
 
-/* Interpolates at the absolute stick deflection, clamped to 1, then restores the sign.
-   Supply at least one sample, evenly spaced from center to full deflection. */
+/* Maps a stick deflection through a response curve, keeping its sign. Interpolates at the absolute
+   deflection, clamped to 1. Supply at least one sample, evenly spaced from center to full deflection. */
 real __fastcall player_control_sample_response_curve(short count, real const *samples, real deflection);
 
 /* Returns the higher of the two scores of a local player's aim target. */
@@ -60,20 +61,24 @@ short __fastcall player_control_requested_magnification_index(long user_index);
 /* Makes the local players that aim at an object which is being deleted forget it. */
 void __fastcall player_control_on_object_deleted(long datum_index);
 
-/* Records actions including Start and Back in action_mask before applying script restrictions.
-   Filters the sample in place. Confirm and cancel locks last until release. The use lock tests
-   the press bit, which the gamepad has yet to set. Suppressing use leaves its down bit intact. */
+/* Records actions including Start and Back in action_mask, where scripts look for them, then applies
+   the scripts' restrictions to the sample. Suppressing use leaves its down bit intact.
+   When suppression ends, a lock keeps a button that is still held from counting. All local players
+   share the locks. The confirm or cancel lock ends with the first sample of any of them in which that
+   button is up. The use lock tests the press bit, which the gamepad has yet to set, so it ends with
+   the first sample. */
 void __fastcall player_control_update_action_flags(
 	s_player_input_sample_view *action, s_player_menu_buttons const *menu_buttons);
 
-/* Applies turns in radians. Limits yaw relative to the seat marker and moves each pitch limit by at
-   most 1/512 turn per call. Movement can pull pitch toward the camera target or back to level. */
+/* Turns a local player's view by the given angles in radians. A seat limits yaw relative to its marker.
+   Each pitch limit moves by at most 1/512 turn per call. Movement can pull pitch toward the camera's
+   resting pitch or back to level. */
 void __stdcall player_control_apply_look_delta(long user_index, real yaw_delta, real pitch_delta);
 
 /* Returns pitch in radians above the horizontal, or zero if the first local player or their unit is absent. */
 real __fastcall player_control_get_look_pitch(void);
 
-/* Read the first local player's setting. Return false without a controller. */
+/* Tells whether the first local player inverts vertical look. Returns false without a controller. */
 bool player_control_is_look_inverted(void);
 
 #endif

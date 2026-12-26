@@ -146,9 +146,11 @@ inline void session_state_dispose(s_session_state_view *state)
 /* Register the joining state with no lookup or probe and a failed result until a join starts. */
 void session_state_joining_initialize(c_session_state_joining *joining, s_session_owner *owner);
 
-/* Write counts through the supplied long addresses only while gathering or registering players
-   in a live match. Return false when counts are unavailable. Without a playlist, requesting
-   maximum also writes the same limit to minimum, so both addresses must be valid. */
+/* Writes the number of players in the match session, its maximum and its minimum to the three longs whose addresses
+   are given, or 0 for a count that is not wanted. Returns true only while a live match session gathers or registers
+   its players. Without a playlist, a request for the maximum writes the capacity of the session to both limits, so
+   both addresses must be valid. A request for the minimum alone then leaves it as it was, although the result is
+   true. */
 bool __stdcall network_session_manager_player_counts(long players, long maximum, long minimum);
 
 /* Return true if the manager has a party session. This and the other session lookups
@@ -158,16 +160,18 @@ bool __fastcall network_session_manager_get_party(c_network_game_session **sessi
 /* Gets the match session that matchmaking joined or hosts, if there is one. */
 bool __fastcall network_session_manager_get_match(c_network_game_session **session);
 
+/* Returns whether the manager is in its joining state. */
 bool __fastcall network_session_manager_is_joining(void);
 
 /* Asks the joining state to cancel a join under way, if this machine leads the party or has none. */
-void __fastcall network_session_manager_check_joining_leader(void);
+void __fastcall network_session_manager_request_join_cancellation(void);
 
 /* Returns whether there is a party session that this machine has not begun to leave. */
 bool __fastcall network_session_manager_has_active_party(void);
 
-/* End the online round early without statistics if it belongs to this session. */
-void __fastcall network_session_check_tracking(c_network_game_session *session);
+/* Ends the online round, the match registered with the online service, early and without statistics if it belongs to
+   this session. During a round the session must be in use and have a session key. */
+void __fastcall network_session_end_round_early(c_network_game_session *session);
 
 /* When initialized, advance the current state and both listings. If the tracked session
    disappears, end the round early and keep its statistics. */
@@ -185,7 +189,8 @@ void __fastcall network_session_manager_reset(void);
 /* Returns whether the party's session is live and offline. */
 bool __fastcall network_session_manager_party_is_offline(void);
 
-/* The e_matchmaking_status of the search or, once the match has begun, of its start. */
+/* Returns the e_matchmaking_status of the search. Once the search has found a match that is starting, in play or over,
+   it returns the status of the start-match state instead, even if the party goes straight to post-match. */
 long __fastcall network_session_manager_get_matchmaking_status(void);
 
 /* Return the party's e_matchmaking_status or _matchmaking_status_inactive without a live party. */
@@ -204,9 +209,9 @@ void __fastcall network_session_manager_request_matchmaking_stop(void);
    ask for the lobby mode, and the request can succeed before the host applies it. */
 bool __fastcall network_session_manager_return_to_lobby(void);
 
-/* Uses the party through joining and the match from start-match through post-match. During matchmaking the
-   match takes precedence only if it exists and the selected hopper is valid and does not limit the
-   party. */
+/* Gets the session that the game works with at the moment: the party's through joining, the match session from
+   start-match through post-match. During matchmaking it is still the party's, unless there is a match session and the
+   selected hopper (the matchmaking settings of a playlist) sets no limit to the size of a party. */
 bool __fastcall network_session_manager_get_session(c_network_game_session **session);
 
 /* Gets the match session or, if there is none, the party's. */
@@ -237,8 +242,9 @@ bool __fastcall network_session_manager_initialize(
    wait. */
 void __fastcall network_session_manager_dispose(void);
 
-/* Look up the session in target (an XONLINE_FRIEND). Both join requests take up to four
-   local XUIDs and end any online round early without statistics, even if the join fails. */
+/* Starts to join a friend's session: looks up the session ID in target, an XONLINE_FRIEND. can_join_private lets the
+   party take private slots. Both join requests take up to four local XUIDs and end any online round early without
+   statistics, even if the join fails. */
 void __fastcall network_session_manager_join(
 	const void *target, long user_count, const void *users, bool can_join_private);
 
@@ -246,17 +252,18 @@ void __fastcall network_session_manager_join(
 void __fastcall network_session_manager_join_description(
 	const s_session_description *description, long user_count, const void *users);
 
-/* Return false if a party already exists or hosting fails. Networked sessions reuse the supplied
-   ID and key when both are present and create new ones otherwise. The two shortcuts below supply
-   the e_network_session_type and ask for fresh settings. */
+/* Hosts a new party session of the given e_network_session_type. Returns false if a party already exists or hosting
+   fails. Networked sessions reuse the supplied ID and key when both are present and create new ones otherwise. The two
+   shortcuts below supply the type and ask for fresh settings. */
 bool __stdcall network_session_manager_host_session(long network_type, const XNKID *kid, const XNKEY *key);
 
 bool __fastcall network_session_manager_host_offline(void);
 
 bool __fastcall network_session_manager_host_system_link(void);
 
-/* Checks the party session before a match and the match session from start through post-match.
-   Returns false if the session is inactive. On success writes the session to out if supplied. */
+/* Gets the session that goes with the manager's state: the party's through matchmaking and the match session from
+   start-match through post-match. Returns false if that session is not in use. On success writes it to out if
+   supplied. */
 bool __fastcall network_session_manager_get_active(s_network_session_state_view **out);
 
 #endif

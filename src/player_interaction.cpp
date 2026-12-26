@@ -1,8 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
 /* What players do with the things around them: the choice of the object to use, take, enter or turn over,
-   picking up weapons, ammunition and power-ups, and the loadout carried from one level to the next. Also
-   hands a player's action to its unit and takes players out of the game.
-   Start at player_find_interaction_target and player_touch_nearby_items, near the end. */
+   picking up weapons, ammunition and power-ups, and the loadout carried from one level to the next.
+   Start at player_find_interaction_target and player_touch_nearby_items, near the end.
+   Four other subjects are here too: turning a player's action into the controls of the unit
+   (player_apply_unit_controls), taking players out of the game (player_leave_game), counting the dead
+   (players_update_dead_flags) and matching players to users and controllers after a saved game is
+   loaded (players_rebind_to_controllers). */
 
 #include "items.h"
 #include "tag_groups.h"
@@ -128,12 +131,12 @@ CHECK_OFFSET(s_weapon_selection_globals, entries, 0x14);
 // The lookups use s_player_datum pointer arithmetic and the caller's object pool to match the original's code.
 static inline s_player_datum *interaction_player_get(long player_index)
 {
-	return (s_player_datum *)g_player_records->data + (player_index & 0xffff);
+	return (s_player_datum *)g_player_records->data + (player_index & k_player_slot_mask);
 }
 
 static inline s_object_common_datum *interaction_object_get(s_record_pool *pool, long object_index)
 {
-	return ((s_object_header_datum *)pool->data)[object_index & 0xffff].object;
+	return ((s_object_header_datum *)pool->data)[object_index & k_object_pool_index_mask].object;
 }
 
 bool player_interaction_keep_better_target(long player_index, s_target_candidate *candidate, s_target_candidate *best);
@@ -148,7 +151,7 @@ void player_interaction_consider_biped(long object_index, long player_index, s_t
 	s_target_candidate *const *best_reference = &best;
 	s_player_datum *player = interaction_player_get(*player_reference);
 	s_unit_record *biped = (s_unit_record *)interaction_object_get(g_object_headers, object_index);
-	byte player_unit_type = ((s_object_header_datum *)g_object_headers->data)[player->unit_index & 0xffff].type;
+	byte player_unit_type = ((s_object_header_datum *)g_object_headers->data)[player->unit_index & k_object_pool_index_mask].type;
 	if (((1 << player_unit_type) & k_object_biped_flag) && !TEST_FIELD_BIT(biped->body_depleted))
 	{
 		if (game_is_team_hostile((short)player->team, biped->team))
@@ -177,10 +180,10 @@ static inline long game_seconds_to_ticks_round(real seconds)
 void player_activate_powerup(long player_index, long object_index)
 {
 	s_player_datum *player = interaction_player_get(player_index);
-	s_object_header_datum *header = (s_object_header_datum *)g_object_headers->data + (object_index & 0xffff);
+	s_object_header_datum *header = (s_object_header_datum *)g_object_headers->data + (object_index & k_object_pool_index_mask);
 	s_object_common_datum *object = interaction_object_get(g_object_headers, object_index);
 	s_pickup_equipment_tag *definition =
-		(s_pickup_equipment_tag *)g_tag_instances[object->definition_index & 0xffff].bytes;
+		(s_pickup_equipment_tag *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 	long ticks = game_seconds_to_ticks_round(definition->duration_seconds);
 	bool unavailable = false;
 	if (header->flags & k_object_header_pending_deletion)
@@ -270,6 +273,8 @@ bool player_interaction_keep_better_target(long player_index, s_target_candidate
 	return replace_best;
 }
 
+// Tests a target for player_interaction_pick_up_weapon, inline to match the original's code. Other callers use
+// player_interaction_target_has_type below.
 static __forceinline bool player_candidate_has_type(s_target_candidate *candidate, dword type_mask)
 {
 	bool result = false;
@@ -277,7 +282,7 @@ static __forceinline bool player_candidate_has_type(s_target_candidate *candidat
 
 	if (object_try_get_bounded(object_index, NONE))
 	{
-		s_object_header_datum *header = (s_object_header_datum *)g_object_headers->data + (object_index & 0xffff);
+		s_object_header_datum *header = (s_object_header_datum *)g_object_headers->data + (object_index & k_object_pool_index_mask);
 
 		result = (type_mask & (1 << header->type)) != 0;
 	}
@@ -388,14 +393,15 @@ s_player_loadout *player_get_saved_loadout(long player_index)
 	return result;
 }
 
-// Save the first magazine and the remaining charge as a whole percentage.
-// The first barrel's projectile supplies the damage kind, or the barrel does if it has only a damage
+// Saves what the next level needs to give the player this weapon again: a number that identifies the weapon,
+// the rounds of the first magazine and the remaining charge as a whole percentage. The number is the kind of
+// damage that it reports. The first barrel's projectile supplies it, or the barrel does if it has only a damage
 // effect. A missing or zero kind falls back to melee damage for weapon_create_from_loadout.
 // @retail 0x152580
 void weapon_save_loadout_state(long weapon_index, s_saved_weapon_state *state)
 {
 	s_weapon_firing_view *weapon = (s_weapon_firing_view *)OBJECT_DATUM_AT(weapon_index);
-	s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[weapon->definition_index & 0xffff].bytes;
+	s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[weapon->definition_index & k_tag_index_mask].bytes;
 	long weapon_kind = k_empty_weapon_kind;
 
 	if (definition->barrel_count > 0)
@@ -405,7 +411,7 @@ void weapon_save_loadout_state(long weapon_index, s_saved_weapon_state *state)
 		if (barrel->projectile_definition_index != NONE)
 		{
 			weapon_kind = ((s_projectile_definition *)
-				g_tag_instances[barrel->projectile_definition_index & 0xffff].bytes)->damage_reporting_type;
+				g_tag_instances[barrel->projectile_definition_index & k_tag_index_mask].bytes)->damage_reporting_type;
 		}
 		else if (barrel->area_damage_index != NONE)
 		{
@@ -456,8 +462,9 @@ void vector3f_get_level_forward_and_left(vector3f const *forward, vector3f const
 	horizontal_left_set(axes->forward.i, axes->forward.j, &axes->left);
 }
 
-// For a deleted biped or vehicle, clears player references to it as a current unit, previous unit or
-// last shot target. For any object, clears local aim at it. Listed in g_object_deletion_callback_table.
+// Makes the players forget an object that is being deleted. For a biped or vehicle, clears it as a current
+// unit, previous unit or last shot target. For any object, clears local aim at it. Listed in
+// g_object_deletion_callback_table.
 // @retail 0x152cf0
 void __stdcall players_on_object_deleted(long object_index)
 {
@@ -495,8 +502,8 @@ void __stdcall players_on_object_deleted(long object_index)
 	player_control_on_object_deleted(object_index);
 }
 
-// Allows automatic pickup if no weapon can be readied in the main hand. Outside multiplayer, it also
-// allows pickup if the unit has no spare weapon and is not wielding two weapons.
+// Tells whether a touched weapon may be picked up without a button press. It may if no weapon can be readied
+// in the main hand. Outside multiplayer it also may if the unit has no spare weapon and is not wielding two.
 // @retail 0x150dd0
 bool player_can_auto_pick_up_weapon(long player_index)
 {
@@ -571,7 +578,7 @@ void player_interaction_consider_weapon(long object_index, long player_index, s_
 	s_player_datum *player = interaction_player_get(*player_reference);
 	s_unit_record *unit = (s_unit_record *)interaction_object_get(g_object_headers, player->unit_index);
 	s_weapon_firing_view *weapon = (s_weapon_firing_view *)interaction_object_get(g_object_headers, object_index);
-	s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[weapon->definition_index & 0xffff].bytes;
+	s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[weapon->definition_index & k_tag_index_mask].bytes;
 	bool objective = definition->objective_type != k_no_weapon_objective;
 	real radius = unit->bounds_radius + (objective ? k_objective_extra_reach : 0.0f) + k_item_touch_distance;
 	if (!(weapon->item_flags & k_item_carried_flag) && weapon->ignore_object_index != player->unit_index)
@@ -688,8 +695,9 @@ struct s_interaction_vehicle : s_unit_record
 };
 CHECK_SIZE(s_interaction_vehicle, 0x34c);
 
-// A charging weapon or a temporary entry ban rules out a seat. An overturned vehicle
-// can still be flipped if it has no driver and a flip is not already in progress.
+// Offers a seat in an upright vehicle, or the chance to turn an overturned one upright. A charging or charged
+// weapon in either hand or a temporary entry ban rules out a seat. An overturned vehicle can still be flipped
+// from nearby if it has no driver and no flip is in progress.
 static __forceinline void player_evaluate_vehicle_interaction(long object_index, long player_index,
 	s_target_candidate *best)
 {
@@ -751,7 +759,7 @@ static __forceinline void player_evaluate_vehicle_interaction(long object_index,
 	}
 }
 
-// Offer a seat in the vehicle or the chance to turn it upright.
+// Offers a seat in the vehicle or the chance to turn it upright. The search below calls it for each vehicle.
 // @retail 0x151430
 void player_interaction_consider_vehicle(long object_index, long player_index, s_target_candidate *best)
 {
@@ -849,6 +857,8 @@ void players_save_loadouts(s_game_options *options)
 					weapon_save_loadout_state(spare, &loadout->weapons[_loadout_spare]);
 				else
 					loadout->weapons[_loadout_spare].weapon_kind = k_empty_weapon_kind;
+
+				// The grenade counts are copied as bytes.
 				loadout->grenades[0] = ((byte *)unit->grenade_counts)[0];
 				loadout->grenades[1] = ((byte *)unit->grenade_counts)[1];
 				loadout->valid = true;
@@ -859,10 +869,11 @@ void players_save_loadouts(s_game_options *options)
 	}
 }
 
+// Returns the flags in the tag of a weapon object.
 static __forceinline dword player_weapon_flags(s_tag_instance *tags, long weapon_index)
 {
 	s_weapon_firing_view *weapon = (s_weapon_firing_view *)interaction_object_get(g_object_headers, weapon_index);
-	return ((s_weapon_definition *)tags[weapon->definition_index & 0xffff].bytes)->flags;
+	return ((s_weapon_definition *)tags[weapon->definition_index & k_tag_index_mask].bytes)->flags;
 }
 
 // Narrow the unit's choices to what the player can carry. A rider cannot take or swap a weapon.
@@ -935,6 +946,7 @@ void player_restrict_weapon_pickup_options(long player_index, long weapon_index,
 	}
 }
 
+// Asks the unit to take a weapon. mode is a _give_weapon_ value: the hand, and whether to add or replace.
 static __forceinline bool unit_pickup_request(long unit_index, long weapon_index, short mode)
 {
 	s_unit_request request;
@@ -969,7 +981,7 @@ bool player_interaction_flip_vehicle(long player_index, s_target_candidate *cand
 	return result;
 }
 
-// Drop the weapon locally or ask the host to drop it. An empty hand returns false.
+// Drops the weapon in one hand of the player's unit, or asks the host to. An empty hand returns false.
 // @retail 0x151b80
 bool player_drop_hand_weapon(long player_index, bool primary)
 {
@@ -1020,7 +1032,10 @@ void players_add_visible_clusters(dword *bits, bool local_only)
 	}
 }
 
-// Makes the player's unit put away the weapon in one hand if it may, or asks the host to.
+// Puts the weapon in one hand of the player's unit back into the inventory, or asks the host to. The pickup
+// options tell whether the inventory may keep it: this hand must be allowed to add the weapon without giving
+// up another. If not, player_perform_action_requests drops the weapon instead. Returns true if the unit puts
+// it away. A client that asks the host also returns true.
 // @retail 0x151aa0
 bool player_put_away_hand_weapon(long player_index, bool primary)
 {
@@ -1047,7 +1062,9 @@ bool player_put_away_hand_weapon(long player_index, bool primary)
 	return result;
 }
 
-// Makes the player's unit take the target weapon with the given hand, or asks the host to.
+// Takes the target weapon with one hand of the player's unit, or asks the host to. Nobody may hold the weapon.
+// The pickup options are checked again: the hand adds the weapon if it can, and otherwise swaps its own weapon
+// for it if that is allowed. Returns true if the unit takes it. A client that asks the host also returns true.
 // A failed swap can still drop the old weapon.
 // @retail 0x151940
 bool player_interaction_pick_up_weapon(long player_index, bool primary, s_target_candidate *candidate)
@@ -1127,7 +1144,7 @@ bool player_interaction_use_target(long player_index, s_target_candidate *candid
 			{
 				long target = candidate->object_index;
 				long definition = interaction_object_get(g_object_headers, target)->definition_index;
-				s_unit_definition *tag = (s_unit_definition *)g_tag_instances[definition & 0xffff].bytes;
+				s_unit_definition *tag = (s_unit_definition *)g_tag_instances[definition & k_tag_index_mask].bytes;
 				if (seat < tag->unit.seats.count)
 				{
 					long blocker = NONE;
@@ -1385,9 +1402,9 @@ void players_reapply_configurations()
 	}
 }
 
-// Uses the first weapon tag whose first barrel or melee damage matches the saved kind, then restores
-// rounds and charge. An empty slot (kind zero) returns NONE without setting failed. A missing tag or
-// failed creation sets failed and returns NONE.
+// Creates the weapon that a loadout slot describes. Uses the first weapon tag whose first barrel or melee damage
+// matches the saved kind, then restores rounds and charge. An empty slot (kind zero) returns NONE without setting
+// failed. A missing tag or failed creation sets failed and returns NONE.
 // @retail 0x152a50
 long weapon_create_from_loadout(s_saved_weapon_state const *state, long owner_index, bool *failed)
 {
@@ -1404,7 +1421,7 @@ long weapon_create_from_loadout(s_saved_weapon_state const *state, long owner_in
 		long weapon_tag_index;
 		while ((weapon_tag_index = cache_list_find_next(&iterator)) != NONE)
 		{
-			s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[weapon_tag_index & 0xffff].bytes;
+			s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[weapon_tag_index & k_tag_index_mask].bytes;
 			if (definition->barrel_count > 0)
 			{
 				s_weapon_barrel_definition *barrel = definition->barrels;
@@ -1412,7 +1429,7 @@ long weapon_create_from_loadout(s_saved_weapon_state const *state, long owner_in
 				if (projectile_index != NONE)
 				{
 					if (state->weapon_kind == (short)((s_projectile_definition *)
-						g_tag_instances[projectile_index & 0xffff].bytes)->damage_reporting_type)
+						g_tag_instances[projectile_index & k_tag_index_mask].bytes)->damage_reporting_type)
 						break;
 				}
 				else if (barrel->area_damage_index != NONE && state->weapon_kind == (short)barrel->damage_reporting_type)
@@ -1433,7 +1450,7 @@ long weapon_create_from_loadout(s_saved_weapon_state const *state, long owner_in
 				s_weapon_firing_view *weapon =
 					(s_weapon_firing_view *)interaction_object_get(g_object_headers, weapon_index);
 				s_weapon_definition *definition =
-					(s_weapon_definition *)g_tag_instances[weapon->definition_index & 0xffff].bytes;
+					(s_weapon_definition *)g_tag_instances[weapon->definition_index & k_tag_index_mask].bytes;
 				if (definition->magazine_count > 0)
 				{
 					weapon->magazines[0].rounds_loaded = state->rounds_loaded;
@@ -1553,7 +1570,7 @@ bool unit_apply_loadout(s_player_loadout const *loadout, long unit_index)
 // Unless the seat disables the transform, seated aim uses the parent unit's up axis.
 // Walking can change the facing without changing the aim.
 // @retail 0x1505f0
-void player_apply_action_to_unit(long player_index, long unit_index, s_player_action const *input)
+void player_apply_unit_controls(long player_index, long unit_index, s_player_action const *input)
 {
 	s_player_datum *player = interaction_player_get(player_index);
 
@@ -1594,6 +1611,8 @@ void player_apply_action_to_unit(long player_index, long unit_index, s_player_ac
 	control.magnification_step = input->desired_zoom_level;
 	control.stance_name = _animation_mode_default;
 	control.aiming_mode = _unit_aim_default;
+
+	// The action keeps its aim target in the layout of s_unit_state_tail.
 	memcpy(&control.tail, &input->target_object_index, sizeof(control.tail));
 
 	dword *flags = &((s_unit_record *)interaction_object_get(g_object_headers, unit_index))->state_flags;
@@ -1700,7 +1719,7 @@ void __stdcall player_touch_item(long player_index, long object_index)
 	bool on_crate_or_machine = false;
 	if (object->parent_index != NONE)
 	{
-		long parent_type = ((s_object_header_datum *)g_object_headers->data)[object->parent_index & 0xffff].type;
+		long parent_type = ((s_object_header_datum *)g_object_headers->data)[object->parent_index & k_object_pool_index_mask].type;
 		on_crate_or_machine = parent_type == _object_kind_crate || parent_type == _object_kind_machine;
 	}
 	if (object->parent_index != NONE && !on_crate_or_machine)
@@ -1739,7 +1758,7 @@ void __stdcall player_touch_item(long player_index, long object_index)
 	if (pickup)
 	{
 		s_pickup_equipment_tag *definition =
-			(s_pickup_equipment_tag *)g_tag_instances[pickup->definition_index & 0xffff].bytes;
+			(s_pickup_equipment_tag *)g_tag_instances[pickup->definition_index & k_tag_index_mask].bytes;
 		if (definition->kind == _equipment_grenade)
 		{
 			if (unit_pick_up_grenade(player->unit_index, object_index))
@@ -1751,7 +1770,7 @@ void __stdcall player_touch_item(long player_index, long object_index)
 	}
 
 	// Automatic pickup can add a primary weapon but never swaps one out.
-	byte type = ((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff].type;
+	byte type = ((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask].type;
 	if ((1 << type) & k_object_weapon_flag)
 	{
 		bool options[k_weapon_pickup_option_count];
@@ -1840,7 +1859,7 @@ bool __stdcall player_can_trade_weapons(long player_index, long unit_index)
 
 	if (trading_unit_get(unit_index)->actor_index != NONE)
 	{
-		s_player_datum *player = (s_player_datum *)g_player_records->data + (player_index & k_record_pool_index_mask);
+		s_player_datum *player = (s_player_datum *)g_player_records->data + (player_index & k_player_slot_mask);
 		long unit_weapon_index;
 		long player_weapon_index;
 

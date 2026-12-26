@@ -1,10 +1,13 @@
-/* Contact queries place a box or a shape in the physics world. Listeners can follow its lifetime. */
+/* The common base of the query volumes. A query volume is a box or a shape placed in the physics world that
+   keeps a list of the bodies overlapping it. Overlap listeners decide which bodies it admits, and destruction
+   listeners hear when it goes away. */
 
 #ifndef OBSERVED_QUERY_VOLUME_H
 #define OBSERVED_QUERY_VOLUME_H
 
 #include "havok_shape_owner.h"
 
+/* Marks the memory of query volumes for the physics allocator. */
 #define k_havok_volume_allocation_tag 0x2c
 
 /* A volume calls each registered listener before releasing its shape. */
@@ -14,7 +17,8 @@ public:
 	virtual void object_destroyed(c_reference_object *object) = 0;
 };
 
-/* The low bits give the capacity in elements. The high bit marks borrowed storage. */
+/* Declares an array that starts empty and frees the storage it owns when it goes away. In capacity_and_flags the
+   low bits give the capacity in elements and the high bit marks borrowed storage. */
 #define HAVOK_VOLUME_ARRAY(name, type) \
 	struct name \
 	{ \
@@ -37,8 +41,8 @@ public:
 HAVOK_VOLUME_ARRAY(havok_volume_words, long);
 HAVOK_VOLUME_ARRAY(havok_volume_listeners, c_havok_volume_destruction_listener *);
 
-/* Boxes and placed shapes store overlap listeners as words here. The world object view
-   in c_havok_overlap_volume uses a pointer array for the same listeners. */
+/* What boxes and placed shapes have in common. The overlap listeners stand here as plain words that hold their
+   addresses. c_havok_overlap_volume in placed_query_shape.h views the same volume with an array of pointers. */
 class c_havok_observed_query_volume : public c_havok_world_shape_owner
 {
 public:
@@ -47,8 +51,10 @@ public:
 	havok_volume_words overlap_listeners; /* Overlap listeners can reject an entering body and hear when one leaves. */
 	havok_volume_listeners destruction_listeners;
 
-	/* Notifies listeners from last to first, skipping empty slots. */
+	/* Tells the destruction listeners, from last to first, that the volume goes away. Skips empty slots. */
 	virtual ~c_havok_observed_query_volume();
+
+	/* Returns the physics library's description of this class. */
 	virtual void *get_type_descriptor();
 #if GAME_BUILD
 	/* The physics world calls boxes (kind 0) and shapes (kind 1) through these same slots. */
@@ -57,12 +63,15 @@ public:
 	/* Writes the lower and upper world corners to out[0] and out[1]. */
 	virtual void get_bounds(__m128 *out) const = 0;
 
-	/* A detected duplicate still reaches the listeners but is never added twice. */
+	/* Adds an entering body to the list unless the overlap listeners reject it. With duplicate checks on, a body
+	   that is already in the list still reaches the listeners but is never added twice. With them off, an accepted
+	   body can appear more than once. A placed shape ignores bodies without a shape here and in remove_body. */
 	virtual void add_body(void *body, bool check_duplicates) = 0;
 
+	/* Takes a leaving body off the list and tells the overlap listeners, even if the list did not have it. */
 	virtual void remove_body(void *body) = 0;
 
-	/* The base volume does nothing on this callback. */
+	/* Does nothing in any volume. What the physics world means by this call is unknown. */
 	virtual void empty_overlap_callback();
 #endif
 

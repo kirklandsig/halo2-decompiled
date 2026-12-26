@@ -1,7 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
 /* Keeps an object's placement, physics and cluster membership in step as it joins or leaves a parent,
-   moves through the map or leaves the game. Also creates scenario objects, starts their lights, sounds
-   and effects, and tests visibility for cleanup. For attachments, start at object_attach_by_markers near the end. */
+   moves through the map or leaves the game. The map is divided into clusters, regions joined by portals,
+   and an object is linked to each one that its bounding sphere reaches.
+   Also creates scenario objects, tests visibility for cleanup and sends a local player's melee hit to the host.
+   Start at object_attach_by_markers near the end for child objects, at object_add_to_clusters for the map and at
+   object_start_attachments for lights, sounds, effects and contrails. */
 
 #include "tag_groups.h"
 #include "angles.h"
@@ -85,23 +88,33 @@
 
 enum
 {
+	/* in s_object_definition::flags */
 	_definition_use_parent_markers_bit = 4,
 	_definition_use_light_sphere_bit = 12,
+
+	/* in object_flags */
 	_object_placement_hidden_bit = 7,
 	_object_outside_structure_bit = 18,
 	k_object_outside_structure_flag = 1 << _object_outside_structure_bit,
 	k_object_variant_child_flag = 1 << _object_variant_child_bit,
-	k_motion_pending_collision_damage = 8,
-	k_component_normalize_axes = 0x10000,
+
+	k_motion_pending_collision_damage = 8, /* in motion_state_flags */
+	k_component_normalize_axes = 0x10000, /* in s_havok_component::flags */
 	k_object_deletion_callback_count = 8,
 	k_melee_damage_object_count = 2,
-	_object_bsp_policy_allow_transitions = 0
+	_object_bsp_policy_allow_transitions = 0 /* a value of bsp_policy */
 };
 
+/* Cleanup leaves an object alone within 1.2 times the range at which its model is last drawn. A model that gives no
+   range counts as 40 units. */
 #define k_cleanup_range_scale 1.2f
 #define k_default_cleanup_range_squared 1600.0f
+
+/* How far the bounding sphere can move before the object's clusters are looked up anew, in world units. */
 #define k_cluster_move_threshold 0.1f
 
+// This view of s_object_common_datum names the flag bits and offsets that most functions below read. For the
+// fields that it leaves out they cast to the full record. Two fields of items follow at the end.
 struct s_attachment_object_view
 {
 	long definition_index;
@@ -164,6 +177,7 @@ CHECK_OFFSET(s_attachment_object_view, node_matrices_offset, 0x116);
 CHECK_OFFSET(s_attachment_object_view, item_flags_low, 0x12c);
 CHECK_OFFSET(s_attachment_object_view, carrier_unit_index, 0x154);
 
+// This view of s_object_header_datum points to the view above.
 struct s_attachment_object_header
 {
 	short identifier;
@@ -177,9 +191,9 @@ struct s_attachment_object_header
 CHECK_SIZE(s_attachment_object_header, 0xc);
 CHECK_OFFSET(s_attachment_object_header, object, 8);
 
-#define OBJECT_HEADER_GET(index) (&((s_attachment_object_header *)g_object_headers->data)[(index) & 0xffff])
+#define OBJECT_HEADER_GET(index) (&((s_attachment_object_header *)g_object_headers->data)[(index) & k_object_pool_index_mask])
 #define OBJECT_GET(index) (OBJECT_HEADER_GET(index)->object)
-#define TAG_DATA(type, index) ((type *)g_tag_instances[(index) & 0xffff].bytes)
+#define TAG_DATA(type, index) ((type *)g_tag_instances[(index) & k_tag_index_mask].bytes)
 
 __declspec(noinline) void object_unlink_from_parent(long object_index);
 
@@ -196,8 +210,9 @@ void object_unlink_from_parent(long object_index)
 	((s_object_common_datum *)object)->attached_node_index = NONE;
 }
 
-// Returns the object that supplies the markers for a lookup. A definition can pass the lookup up the
-// parent chain. Otherwise a hidden item held in hand uses its holder's markers, and other objects use their own.
+// Returns the object that supplies the markers (named places on a model) for a lookup. A definition can pass the
+// lookup up the parent chain. Otherwise a hidden item held in hand uses its holder's markers, and other objects
+// use their own.
 // @retail 0xb8ca0 standard
 long __stdcall object_get_marker_source(long object_index)
 {
@@ -311,7 +326,7 @@ void __stdcall object_set_physics_at_rest(long object_index, bool at_rest)
 		{
 			// Written this way to match the original's code.
 			s_havok_component *const &components = (s_havok_component *)g_havok_components->data;
-			havok_component_rigid_bodies_activate(&components[object->havok_component_index & 0xffff]);
+			havok_component_rigid_bodies_activate(&components[object->havok_component_index & k_record_pool_index_mask]);
 		}
 	}
 	else if (at_rest)
@@ -358,7 +373,7 @@ void object_blend_node_orientations(long object_index, real seconds)
 	}
 }
 
-// Changes the scale immediately. Stored node orientations allow a blend from the old size over the given seconds.
+// Changes an object's scale immediately. Stored node orientations allow a blend from the old size over the given seconds.
 // @retail 0xb7680
 void object_change_scale(long object_index, real scale, real seconds)
 {
@@ -484,6 +499,7 @@ void object_fix_orientation_vectors(long object_index, vector3f *forward, vector
 	}
 }
 
+// Turns a direction by the matrix's rotation. Position and scale have no effect.
 static __forceinline void object_rotate_direction(transform4x3f const *matrix, vector3f const *vector, vector3f *out)
 {
 	real x = vector->i;
@@ -535,6 +551,7 @@ void __stdcall object_detach_by_type(long object_index)
 	}
 }
 
+// The systems that hear of an object that goes away, each through one function.
 extern void (__stdcall *g_object_deletion_callback_table[k_object_deletion_callback_count])(long object_index);
 
 // Marks the object and its children for deletion and notifies the other systems.
@@ -609,8 +626,8 @@ void __stdcall object_free_with_children(long object_index, bool detach)
 
 void __stdcall object_place_relative_to_matrix(long object_index, transform4x3f const *matrix);
 
-// Detaches an object from its parent, keeping its world pose and giving it the parent's linear and
-// angular velocities. Restores the world pose before the child takes over its own clusters and physics.
+// Detaches an object from its parent, keeping its world pose (position and axes) and giving it the parent's
+// linear and angular velocities. Restores the world pose before the child takes over its own clusters and physics.
 // @retail 0xb9a90
 void object_detach_from_parent(long object_index)
 {
@@ -639,14 +656,16 @@ void object_detach_from_parent(long object_index)
 	((s_object_common_datum *)object)->object_flags &= ~k_object_variant_child_flag;
 }
 
+// Returns the index of the player after this one, or of the first for NONE. Returns NONE after the last.
 static __forceinline long next_player_index(s_record_pool *players, long index)
 {
-	return data_datum_index(players, record_pool_get_next_used_index(players, index == NONE ? 0 : (index & 0xffff) + 1));
+	return data_datum_index(players, record_pool_get_next_used_index(players, index == NONE ? 0 : (index & k_player_slot_mask) + 1));
 }
 
-// Tests visibility for cleanup in the root's visible clusters. Zoom reduces the distance used for the
-// radius and range tests. Beyond the radius, the object must lie within 45 degrees of the aim goal plus its
-// angular radius and within 1.2 times model range (40 units for nonpositive range, zero without a model).
+// Tells whether a player could notice that the object disappears, in which case cleanup leaves it. The root must
+// be in a visible cluster. Zoom reduces the distance used for the radius and range tests. Beyond the radius, the
+// object must lie within 45 degrees of the aim goal plus its angular radius and within 1.2 times model range
+// (40 units for nonpositive range, zero without a model).
 // @retail 0xbba80
 bool object_is_seen_by_player(long object_index)
 {
@@ -676,14 +695,14 @@ bool object_is_seen_by_player(long object_index)
 			{
 				// Allow extra range for cleanup when the model specifies a positive distance.
 				s_attachment_object_view *object = OBJECT_GET(object_index);
-				s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+				s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 				s_object_definition *const &kept_definition = definition;
 				long model_index = kept_definition->model_tag_index;
 				real radius_squared = object->bounds_radius * object->bounds_radius;
 				real range_squared;
 				if (model_index != NONE)
 				{
-					byte *model = g_tag_instances[model_index & 0xffff].bytes;
+					byte *model = g_tag_instances[model_index & k_tag_index_mask].bytes;
 					byte *const &kept_model = model;
 					real range = ((s_model_tag_view *)kept_model)->distance_settings.end_distance;
 					if (range > 0.0f)
@@ -752,6 +771,7 @@ done:
 	return result;
 }
 
+// Returns the array of an object's node matrices, in world space.
 static __forceinline transform4x3f const *object_attachment_node_transforms(byte const *object)
 {
 	return (transform4x3f const *)(object + ((s_attachment_object_view const *)object)->node_matrices_offset);
@@ -921,7 +941,8 @@ bool __stdcall object_move_out_of_wall(long object_index, point3f const *point, 
 	return result;
 }
 
-// Reports to the host, from a client, what the melee attack of a local player hit.
+// Reports to the host, from a client, what the melee attack of a local player hit. Sends nothing for a hit on an
+// object without a replication entity or on neither an object nor the map.
 // @retail 0xa9260
 void __stdcall simulation_event_request_melee_damage(long unit_index, s_unit_melee_hit const *hit, long damage_definition_index)
 {
@@ -951,6 +972,7 @@ void __stdcall simulation_event_request_melee_damage(long unit_index, s_unit_mel
 		sizeof(event), &event, g_network_configuration.simulation_event_settings[_simulation_event_melee_damage].send_timeout);
 }
 
+// Builds a matrix that only turns, from the forward and up vectors.
 static __forceinline void object_rotation_from_axes(transform4x3f *out, vector3f const *forward, vector3f const *up)
 {
 	out->scale = 1.0f;
@@ -967,6 +989,7 @@ static __forceinline void object_rotation_from_axes(transform4x3f *out, vector3f
 	out->position.z = 0.0f;
 }
 
+// Builds a matrix that only moves to the position.
 static __forceinline void object_translation_matrix(transform4x3f *out, point3f const *position)
 {
 	out->scale = 1.0f;
@@ -1043,13 +1066,15 @@ void objects_leave_structure_bsp()
 }
 
 // Links the object to up to 256 clusters selected by its sphere or by a mask covering the whole map,
-// and updates its activity. The first valid cluster triggers physics attachment for the object and its children.
-// An object outside the active clusters can be marked for deletion.
+// and updates its activity. supplied_location is the address of an s_location or zero. The first valid cluster
+// triggers physics attachment for the object and its children. An object outside the active clusters can be
+// marked for deletion.
 // @retail 0xb8600
 void __stdcall object_add_to_clusters(long object_index, long supplied_location)
 {
 	s_attachment_object_header *header = OBJECT_HEADER_GET(object_index);
 	s_object_common_datum *object = (s_object_common_datum *)header->object;
+	// One bit of object_flags, read as a bit field to match the original's code.
 	struct s_object_delete_inactive_flag
 	{
 		unsigned long : _object_delete_on_deactivation_bit;
@@ -1123,7 +1148,7 @@ void __stdcall object_add_to_clusters(long object_index, long supplied_location)
 void __stdcall object_start_attachments(long object_index)
 {
 	s_object_common_datum *object = (s_object_common_datum *)OBJECT_GET(object_index);
-	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 	if (definition->attachments.count > 0)
 	{
 		s_object_attachment_slot *attachments = (s_object_attachment_slot *)((byte *)object + object->attachments_offset);
@@ -1443,6 +1468,7 @@ void __stdcall object_copy_physics_motion(long object_index)
 		*flags &= ~k_object_physics_at_rest;
 }
 
+// Transforms a point by the matrix, with its scale, rotation and position.
 PRIVATE __forceinline void object_attachment_point(transform4x3f const *matrix, point3f const *point, point3f *result)
 {
 	real x = point->x;
@@ -1468,7 +1494,7 @@ PRIVATE __forceinline void object_attachment_point(transform4x3f const *matrix, 
 void __stdcall object_link_to_parent_node(long parent_index, long child_index, short node)
 {
 	s_record_pool *pool = g_object_headers;
-	long offset = (child_index & 0xffff) * (long)sizeof(s_object_header_datum);
+	long offset = (child_index & k_object_pool_index_mask) * (long)sizeof(s_object_header_datum);
 	s_object_common_datum *object = ((s_object_header_datum *)(pool->data + offset))->object;
 
 	// Reject an existing attachment, an item carried elsewhere or a cycle in the parent chain.
@@ -1482,13 +1508,13 @@ void __stdcall object_link_to_parent_node(long parent_index, long child_index, s
 		((s_attachment_object_view *)object)->carrier_unit_index != parent_index)
 		allowed = false;
 	for (long ancestor = parent_index; ancestor != NONE;
-		ancestor = ((s_object_header_datum *)pool->data)[ancestor & 0xffff].object->parent_index)
+		ancestor = ((s_object_header_datum *)pool->data)[ancestor & k_object_pool_index_mask].object->parent_index)
 		if (ancestor == child_index)
 			return;
 	if (allowed)
 	{
 		s_attachment_object_header *header = (s_attachment_object_header *)(pool->data + offset);
-		s_object_common_datum *parent = ((s_object_header_datum *)pool->data)[parent_index & 0xffff].object;
+		s_object_common_datum *parent = ((s_object_header_datum *)pool->data)[parent_index & k_object_pool_index_mask].object;
 		bool needs_late_update = (bool)((header->flags >> _object_header_late_update_bit) & 1);
 		// Restore a stowed or BSP-hidden child before it takes its parent's cluster links.
 		if ((bool)((object->object_flags >> _object_placement_hidden_bit) & 1))
@@ -1596,7 +1622,7 @@ void __stdcall object_create_variant_objects(long object_index)
 	signed char variant_index = (signed char)object->variant_index;
 	if (variant_index == NONE)
 		return;
-	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 	s_model_tag_view *model = TAG_DATA(s_model_tag_view, definition->model_tag_index);
 	s_model_variant *variant = (s_model_variant *)((byte *)model->variants +
 		variant_index * (long)sizeof(s_model_variant));

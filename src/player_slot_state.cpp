@@ -1,7 +1,8 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 /* Each controller has a local player slot in g_player_slots. Its profile and online account determine
    what the network session and friends see. The profile also records campaign progress and gamepad settings.
-   Start at controllers_update_menu_input for menu events and controller_reconnect_dialog_update for missing
+   Start at player_slot_get_session_record for what the session sees, player_slot_update_friends_status for what
+   friends see, controllers_update_menu_input for menu events and controller_reconnect_dialog_update for missing
    controllers. */
 
 #include "saved_preferences.h"
@@ -67,7 +68,8 @@ enum
 	k_highest_session_team = 16
 };
 
-// The controller settings start at profile.type_flags. The rumble code reads vibration_disabled separately.
+// The controller settings in the middle of a profile, from profile.type_flags on. s_player_profile_settings in
+// screen_widgets.h shows them within the whole profile. The rumble code reads vibration_disabled separately.
 struct s_controller_settings
 {
 	dword invert_look : 1;
@@ -82,6 +84,7 @@ CHECK_OFFSET(s_controller_settings, button_layout, sizeof(dword));
 CHECK_LAYOUT(offsetof(s_player_profile, type_flags) + offsetof(s_controller_settings, sensitivity) ==
 	offsetof(s_player_profile, look_sensitivity));
 
+// Gives the slot of a controller from 0 to 3.
 inline s_player_slot_view *controller_get(long index)
 {
 	return (s_player_slot_view *)&g_player_slots[index];
@@ -122,7 +125,8 @@ __forceinline long controller_dialog_id(long index)
 	return dialog_id;
 }
 
-// Guest zero is the account holder. The logon checks bit 16 for a voice restriction.
+// The parts of XUID::dwUserFlags that the slots use. Guest zero is the account holder.
+// logon_user_voice_allowed checks bit 16 for a voice restriction.
 struct s_online_user_flags
 {
 	dword guest_number : 2;
@@ -152,6 +156,7 @@ inline char const *online_user_get_gamertag(XONLINE_USER const *user)
 	return gamertag;
 }
 
+// Which way a stick or the directional pad points. Each axis runs from -0x8000 to 0x7fff, right and up positive.
 struct s_menu_direction
 {
 	short x;
@@ -159,11 +164,12 @@ struct s_menu_direction
 };
 CHECK_SIZE(s_menu_direction, sizeof(dword));
 
+// What each controller last did in the menus, to tell a new push from a held one and to time the repeats.
 struct s_controller_input_globals
 {
 	s_menu_direction last_direction[k_player_slot_count];
-	dword last_time[k_player_slot_count];
-	bool active[k_player_slot_count];
+	dword last_time[k_player_slot_count];  /* Milliseconds at the last direction event, or 0 after a return to neutral. */
+	bool active[k_player_slot_count];  /* The stick or pad has not returned to neutral yet. */
 };
 
 s_controller_input_globals g_controller_menu_directions;
@@ -249,7 +255,8 @@ void player_slot_send_session_record(long index)
 
 void __stdcall player_slot_change_profile(long controller, s_player_profile *profile, long profile_index);
 
-/* Releases the profile's file index and clears the signed-in flag without removing the session user. */
+/* Takes the profile out of the slot: clears it, releases its file index and clears the signed-in flag.
+   The session user stays. */
 // @retail 0x18fc08
 void player_slot_clear_profile(long index)
 {
@@ -355,6 +362,7 @@ void player_slot_remember_gamertag(long index, char const *name)
 	}
 }
 
+// Tells whether the slot's stored online user is a guest of another account.
 // @retail 0x1900a5
 bool player_slot_is_guest(long index)
 {
@@ -583,7 +591,8 @@ void player_slot_set_campaign_level(long index, long map_id)
 	}
 }
 
-// The global preference stores even NONE. Only indexed profiles receive a non-NONE level.
+// Remembers the campaign level chosen last, in each profile that has a file index and in the global preferences.
+// Only the preferences store NONE.
 // @retail 0x19040d
 void player_slots_set_campaign_level(long map_id)
 {
@@ -663,7 +672,7 @@ long player_slot_get_campaign_level(long index)
 	return result;
 }
 
-void player_profile_get_highest_key(s_player_profile *profile, long *best_map_id, long *best_difficulty);
+void player_profile_get_furthest_level(s_player_profile *profile, long *best_map_id, long *best_difficulty);
 
 /* Returns the furthest known campaign level and its difficulty. Without a profile index or a recognized
    level the results are NONE and the normal difficulty. */
@@ -676,7 +685,7 @@ void player_slot_get_furthest_level(long index, long *best_map_id, long *best_di
 	player_slot_get_profile(index, &profile, &profile_index);
 	if (profile_index != NONE)
 	{
-		player_profile_get_highest_key(&profile, best_map_id, best_difficulty);
+		player_profile_get_furthest_level(&profile, best_map_id, best_difficulty);
 	}
 	else
 	{
@@ -791,7 +800,8 @@ void player_slots_sign_out_all(void)
 	session_lobby_leave_both(false);
 }
 
-// System link always allows voice. Online voice requires a non-guest user ID with no voice restriction.
+// Tells whether the slot's player may use voice. System link always allows it. Online voice requires a non-guest
+// user ID with no voice restriction.
 // @retail 0x1906da
 bool player_slot_can_use_voice(long index)
 {
@@ -811,8 +821,8 @@ bool player_slot_can_use_voice(long index)
 	}
 }
 
-// Cancels both lookups and clears the clan record. Only online account holders start a new
-// lookup, whose results player_slots_update collects.
+// Looks up the slot's clan again. Cancels both lookups that are under way and clears the clan record. Only online
+// account holders start a new lookup, whose results player_slots_update collects.
 // @retail 0x190728
 void player_slot_refresh_clan(long index)
 {
@@ -1247,6 +1257,7 @@ const real g_player_slot_horizontal_sensitivity_table[k_look_sensitivity_setting
 // @retail 0x190c34
 void player_slot_apply_gamepad_settings(long index)
 {
+	// The pointer goes straight to the controller settings to match the original's code.
 	s_controller_settings *settings = (s_controller_settings *)((byte *)controller_get(index) +
 		(long)offsetof(s_player_slot_view, profile.type_flags));
 	s_gamepad_preferences preferences;
@@ -1281,7 +1292,7 @@ void player_slot_apply_gamepad_settings(long index)
 	}
 	preferences.is_look_inverted = settings->invert_look;
 	preferences.is_flight_look_inverted = settings->invert_flight_controls;
-	((s_gamepad_preferences *)g_input_gamepad_globals)[index] = preferences;
+	((s_player_gamepad_storage *)g_input_gamepad_globals)->preferences[index] = preferences;
 }
 
 // Gets the index of the window that belongs to a controller, or of the one all share.
@@ -1345,8 +1356,9 @@ void controller_flag_for_reconnect(long index)
 		((s_player_slots_storage *)g_player_slots)->reconnect[index] = false;
 }
 
-/* Rejects confirmation while a signed-in slot or window still needs a missing controller.
-   Confirmation clears the campaign pause until the next dialog update. */
+/* Decides whether the reconnect dialog closes when a player confirms it. Returns false while a signed-in slot
+   or a window still needs a missing controller. Otherwise returns true and clears the campaign pause until the
+   next dialog update. */
 // @retail 0x191135
 bool __stdcall controller_reconnect_dialog_accepted(long controller_index)
 {
@@ -1370,8 +1382,8 @@ done:
 	return result;
 }
 
-/* Retargets the dialog to the last missing controller required by a signed-in slot or a window.
-   Campaign play pauses again even if the loop finds no missing controller. */
+/* Points the open reconnect dialog at the last missing controller that a signed-in slot or a window needs.
+   Campaign play pauses again even if no controller is missing. Returns false, which leaves the dialog open. */
 // @retail 0x19119c
 bool __stdcall controller_reconnect_dialog_on_update(c_ui_screen *screen, long dialog_id)
 {
@@ -1413,8 +1425,9 @@ bool controller_reconnect_dialog_is_shown(void)
 	return false;
 }
 
-/* Only the first required missing controller can open a reconnect dialog. Requesting it pauses
-   the campaign and its sound unless game time is already paused. */
+/* Opens the dialog that asks a player to plug a required controller back in. Only the first one flagged by
+   controller_flag_for_reconnect can open it. Requesting the dialog pauses the campaign and its sound unless
+   game time is already paused. */
 // @retail 0x18f9be
 void controller_reconnect_dialog_update(void)
 {

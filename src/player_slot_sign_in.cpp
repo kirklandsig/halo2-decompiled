@@ -33,7 +33,7 @@ bool __stdcall dialog_callback_sign_out_player(long controller_index);
 /* online_logon_update_qos_probe starts this connection probe. Its handle is NONE when idle. */
 long g_online_logon_qos_probe = NONE;
 
-/* Gamertag comparisons are case-sensitive. */
+/* Tells whether two gamertags are the same, including upper and lower case. */
 // @retail 0x24b5bc
 bool gamertag_is_equal(char const *first_gamertag, char const *second_gamertag)
 {
@@ -42,6 +42,7 @@ bool gamertag_is_equal(char const *first_gamertag, char const *second_gamertag)
 	return result;
 }
 
+// Starts out with no controller, profile, online user or pending task.
 // @retail 0x24b5ed
 s_player_slot_profile::s_player_slot_profile()
 {
@@ -54,6 +55,7 @@ s_player_slot_profile::s_player_slot_profile()
 	task_type = _player_slot_task_none;
 }
 
+// Clears the pending choice and assigns this record to a controller.
 // @retail 0x24b621
 void s_player_slot_profile::initialize(long player)
 {
@@ -104,8 +106,9 @@ void s_player_slot_profile::set_profile(long profile_index)
 	}
 }
 
-/* Local sign-in calls back immediately with true. A missing profile gives false.
-   With an online user the slot saves the callback and tries to start a logon. Even success gives false. */
+/* Signs the slot in with the pending profile. Without an online user this happens at once and passes
+   true to the callback. With one, the slot saves the callback and tries to start a logon, whose result
+   passes false even on success. A missing profile also passes false. */
 // @retail 0x24b664
 void s_player_slot_profile::sign_in(player_sign_in_callback callback)
 {
@@ -147,8 +150,8 @@ void s_player_slot_profile::show_dialog(player_sign_in_callback callback, long d
 }
 
 /* Tries to start online sign-in for the slot unless an open dialog leaves the request pending.
-   Stops voice and opens a waiting screen for the logon, or reports failure to the callback if one is set
-   and the task cannot start. */
+   Stops voice and opens a waiting screen for the logon. If the task cannot start, restarts voice and passes
+   false to the callback if one is set. A successful logon also passes false, because it finishes later. */
 // @retail 0x24b824
 void s_player_slot_profile::sign_in_live()
 {
@@ -170,7 +173,7 @@ void s_player_slot_profile::sign_in_live()
 	}
 }
 
-/* A failed or cancelled logon restarts voice and passes false to the callback. */
+/* Ends a failed or cancelled logon. Restarts voice and passes false to the callback. */
 // @retail 0x24ba33
 void s_player_slot_profile::sign_in_failed()
 {
@@ -228,8 +231,8 @@ void s_player_slot_profile::sign_out()
 	}
 }
 
-/* Even if the user is absent from the logon results or the screen closes early, the slot and
-   its guests sign out. Voice restarts and the callback receives false. */
+/* Signs out the slot and its guests, even if the user is absent from the logon results or the screen
+   closed early. Voice restarts and the callback receives false. */
 // @retail 0x24ba50
 void s_player_slot_profile::signed_out()
 {
@@ -243,7 +246,7 @@ void s_player_slot_profile::signed_out()
 	}
 }
 
-/* Confirming the dialog opened by show_dialog starts sign-out. */
+/* Starts sign-out when the player confirms the dialog opened by show_dialog. Returns true to close the dialog. */
 // @retail 0x24ba7d
 bool __stdcall dialog_callback_sign_out_player(long controller_index)
 {
@@ -268,8 +271,9 @@ void player_slot_on_task_close(void *profile_argument)
 	}
 }
 
-/* Sign-in applies the profile and online user and reports any waiting message. Sign-out clears
-   the slot and its guests. Both paths pass false to the callback even on success. */
+/* Completes the pending task after the logon succeeds. Sign-in applies the profile and online user and
+   reports any waiting message. Sign-out clears the slot and its guests. Both pass false to the callback,
+   which receives true only for a change that finished at once. */
 // @retail 0x24b971
 void s_player_slot_profile::task_succeeded()
 {
@@ -336,8 +340,9 @@ extern dword g_window_manager_time_ms;
 /* Records the window manager time in milliseconds when the screen last handled a logon result. */
 dword g_player_slot_logon_finish_time;
 
-// Waits for the logon and any connection probe. Even for sign-out, success requires that the console is
-// logged on, with a user ID, a gamertag and no error for this slot. A missing task just closes the screen.
+// Updates the waiting screen until the logon and any connection probe finish, then completes or fails the
+// pending task. Even for sign-out, success requires that the console is logged on, with a user ID, a gamertag
+// and no error for this slot. A missing task just closes the screen.
 // @retail 0x24b869
 void __stdcall player_slot_on_logon_update(c_ui_screen *screen_base)
 {

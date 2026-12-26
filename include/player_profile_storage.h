@@ -109,7 +109,8 @@ bool __fastcall player_profile_find_by_name(
    NONE on failure. The controller index is not used. */
 long __stdcall player_profile_make(long controller_index, word *name);
 
-/* Returns false for NONE or if the write cannot start. On success task tracks completion. */
+/* Starts writing the profile to its saved game file and does not wait. Returns false for NONE or if the write
+   cannot start. On success task tracks completion, and both profile and task must stay valid until then. */
 bool __fastcall player_profile_store_async(
 	s_player_profile *profile, long file_index, s_saved_game_file_task *task);
 

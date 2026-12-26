@@ -24,8 +24,9 @@ bool __fastcall new_hud_text_is_ready(
 	s_text_widget const *widget, long unused_user_index, s_hud_player_status const *state,
 	color4f const *widget_inputs);
 
-/* Uses the first transform, if any. Its flags independently enable rotation in radians, movement along
-   the rotated axes and scaling of those axes, in that order. */
+/* Changes the widget's position and axes in place by the first transform of the block. An empty block
+   leaves all three unchanged. The transform's flags independently enable rotation in radians, movement
+   along the rotated axes and scaling of those axes, in that order. */
 void __fastcall new_hud_apply_widget_transform(
 	s_widget_transform_block const *block, point2f *position, point2f *axis_x, point2f *axis_y);
 

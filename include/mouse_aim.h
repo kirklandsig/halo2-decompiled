@@ -10,6 +10,7 @@
 #include "simulation_aim_target.h"
 #include "weapon_definition.h"
 
+/* A flag of s_object_relevance_source::aim_flags: the target serves only shots that track it. */
 enum { k_aim_tracking_only = 4 };
 
 #ifdef PORT_MOUSE_LOOK
@@ -23,18 +24,23 @@ inline bool port_mouse_aims(long player_index) { return false; }
 inline void port_mouse_look(long player_index, real *yaw_delta, real *pitch_delta) {}
 #endif
 
-/* On receipt, two zero strengths for a target set k_aim_tracking_only and restore the primary
-   strength to 1. A shot without a player (NONE) never uses tracking alone. */
+/* True when a player's shot can track the target but gets no correction of the aim. Either the player uses the mouse
+   on this machine, or flags, the target's aim_flags, came from another machine with k_aim_tracking_only. On receipt,
+   two zero strengths for a target set that flag and restore the primary strength to 1. A shot without a player
+   (NONE) never uses tracking alone. */
 inline bool shot_tracks_only(long player_index, word flags)
 {
 	return player_index != NONE && ((flags & k_aim_tracking_only) || port_mouse_aims(player_index));
 }
 
-/* Ordinary shots pass this test. For tracking alone, either hand needs a positive primary score
-   and a barrel that tracks the aim target. */
+/* Tells whether a shot sends its target to the other machines. Ordinary shots do. For tracking alone, either hand
+   needs a positive primary score and a barrel that tracks the aim target. barrel has no type because the two callers
+   read the weapon's barrels through partial records of their own. */
 inline bool shot_target_is_sent(long player_index, void const *barrel, s_object_relevance_source const *target)
 {
-	return !shot_tracks_only(player_index, target->aim_flags) || ((*(byte const *)barrel & (int)k_barrel_track_aim) && target->primary_aim_strength > 0.0f);
+	return !shot_tracks_only(player_index, target->aim_flags) ||
+		((((s_weapon_barrel_definition const *)barrel)->flags_low & (int)k_barrel_track_aim) &&
+			target->primary_aim_strength > 0.0f);
 }
 
 /* Send the target entity but suppress both hands' aim correction for a tracking-only shot. */

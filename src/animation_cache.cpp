@@ -321,9 +321,9 @@ void animation_cache_update(void)
 	if (g_animation_cache_initialized && g_animation_cache_active)
 	{
 		s_page_cache_allocator *physical = g_animation_cache_physical_memory;
-		// Restore the oldest-span eviction policy before advancing the clock. The state is cleared and the clock read
+		// Restore the oldest-span eviction policy before advancing the clock. The choice is cleared and the clock read
 		// through volatile to match the original's code.
-		*(long volatile *)&physical->state = _page_cache_frees_oldest;
+		*(long volatile *)&physical->choice = _page_cache_frees_oldest;
 		long time = *(long volatile *)&physical->time;
 		if (time == k_page_cache_maximum_time)
 			physical_memory_reset_time(physical);

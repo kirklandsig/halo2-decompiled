@@ -104,7 +104,7 @@ void c_havok_linear_cast_volume::havok_transform_volume_linear_cast(__m128 const
 	for (int i = body_count - 1; i >= 0; i--)
 	{
 		s_havok_volume_cast_body **other = &bodies[i];
-		long other_kind = (long)(*other)->shape->kind();
+		long other_kind = (long)(*other)->shape->shape_kind();
 		dispatcher->functions[((long)shape_kind << s_havok_linear_cast_dispatcher::k_havok_cast_row_shift) + other_kind](
 			&body.shape, *other, &input, collector, start_collector);
 	}

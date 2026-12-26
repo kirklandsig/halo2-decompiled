@@ -211,17 +211,17 @@ bool recorded_animation_start(long unit_index, short recording_index, long flags
 
 				if (animation)
 				{
-					// The one-based version selects the stream decoder. The separate control_version
+					// The one-based event_version selects the stream decoder. The separate control_version
 					// tells that decoder how to read the initial unit controls.
 					animation->object_index = unit_index;
 					animation->unconsumed_ticks = 0;
 					animation->remaining_ticks = recording->length_ticks;
 					animation->cursor = recording->control_stream;
-					animation->version = recording->version - 1;
+					animation->version = recording->event_version - 1;
 					animation->flags &= ~k_recorded_animation_finished_flag;
 					g_recorded_animation_versions_table[animation->version]->initialize(
-						(s_recorded_animation_directions *)animation->controller,
-						(playback_unit_control_view *)animation->control, &animation->cursor, recording->control_version);
+						(s_recorded_animation_directions *)animation->directions,
+						(s_playback_unit_control_view *)animation->control, &animation->cursor, recording->control_version);
 
 					// Save the active state that unit_set_active grants, then give the recording control.
 					unit_set_active(unit_index, true);
@@ -285,8 +285,8 @@ void recorded_animation_update(void)
 				// The last tick still applies controls. Cleanup waits until the next update.
 				animation->remaining_ticks--;
 				finished = !g_recorded_animation_versions_table[animation->version]->apply(
-					(s_recorded_animation_directions *)animation->controller,
-					(playback_unit_control_view *)animation->control, &animation->unconsumed_ticks, &animation->cursor);
+					(s_recorded_animation_directions *)animation->directions,
+					(s_playback_unit_control_view *)animation->control, &animation->unconsumed_ticks, &animation->cursor);
 				animation->unconsumed_ticks++;
 				unit_apply_control_state(animation->object_index, animation->control);
 				SET_FLAG(animation->flags, _recorded_animation_finished_bit, finished);

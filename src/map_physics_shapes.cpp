@@ -14,7 +14,8 @@
 #include "physics_model_shapes.h"
 #include "physics_part_tables.h"
 
-// Biped and creature tags store the same sphere and capsule tables at different offsets.
+// Walks the tags of the loaded map and constructs their collision shapes in place.
+// The physics settings of bipeds and creatures hold the same sphere and capsule tables, which s_part_table shows.
 // Collision models, physics models and vehicles each have their own shape layout.
 // @retail 0x11c840
 void map_construct_physics_shapes()
@@ -36,7 +37,7 @@ void map_construct_physics_shapes()
 			break;
 		case _tag_code_creature:
 			((s_part_table *)(g_tag_instances[tag_index & k_tag_index_mask].bytes +
-				(long)offsetof(s_creature_definition, physics.flags)))->construct_shapes();
+				(long)offsetof(s_creature_definition, physics)))->construct_shapes();
 			break;
 		case _tag_code_physics_model:
 			physics_model_construct_shapes(tag_index, false);

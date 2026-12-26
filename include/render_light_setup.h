@@ -70,7 +70,7 @@ bool __fastcall render_project_displacement(
 	vector3f const *displacement, point3f const *point, s_camera const *camera, point2f const *scale,
 	bool perspective, bool scale_and_negate, point2f *out);
 
-/* Sets or clears one of the flags that describe the light being drawn. */
+/* Sets or clears one of the flags that describe the light being drawn. bit is a _view_light_*_bit. */
 void __fastcall light_pass_flag_set(long bit, bool enabled);
 
 /* Selects the shader variant that draws geometry into the shadow map (_shadow_caster_*). First-person geometry gets
@@ -94,11 +94,13 @@ long __fastcall light_second_color_pass_variant(bool uses_secondary_color);
    NONE and rejects new objects when all 16 slots are in use. */
 void __fastcall object_shadow_marker_set(long object_index, long marker_name, bool add, real radius);
 
-/* Applies the light tag's lighting and shadow exceptions to level geometry, objects and the
-   carrier and its root. A light with k_light_has_full_shadow_flag gets full shadow opacity
+/* Marks in lists what the light illuminates and what casts shadows, with the exceptions that the light's tag
+   makes for level geometry, for objects and for its carrier. The carrier is parent_index, the object that
+   the light hangs on, together with root_index, that object's topmost parent. If either index is NONE,
+   the carrier's rules apply to all objects. A light with k_light_has_full_shadow_flag gets full shadow opacity
    when it reaches more than one cluster. The caller's nonnull casts_shadow stays unchanged. */
 void __fastcall light_mark_shadow_casters(
-	long light_index, long light_tag_index, s_visibility_object_lists *state, long parent_index, long root_index,
+	long light_index, long light_tag_index, s_visibility_object_lists *lists, long parent_index, long root_index,
 	bool is_spherical, bool *casts_shadow);
 
 #endif

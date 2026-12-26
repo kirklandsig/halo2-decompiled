@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-// Ranks entity changes for each packet, tracks them until delivery or loss and reads incoming entity messages.
-// Also clears a machine's event channel. Start at c_replication_packet_client::write_packet to see how
-// events, entities and controls share the packet.
+// Builds the packets of a network game for one other machine. Ranks entity changes for each packet, tracks them until
+// delivery or loss and reads incoming entity messages. Also clears a machine's event channel.
+// Start at c_replication_packet_client::write_packet to see how events, entities and controls share the packet.
+// An entity is a thing that all machines know, such as a unit. A chain is a set of linked entities. The salt in an
+// entity's handle tells it from earlier ones in the same slot.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -21,7 +23,8 @@ enum
 	k_replication_channel_buffer_size = 0x600  // bytes per channel
 };
 
-// Offers creations, deletions and updates that have positive priority, as s_replication_update_candidate.
+// Lists the creations, deletions and updates that this machine still needs and that have positive priority, as
+// s_replication_update_candidate in output. Returns their number, at most max_count, or 0 while sending is off.
 // Chain creation and deletion use the highest member priority, but any nonpositive member blocks them.
 // @retail 0x98150
 long c_replication_entity_channel::list_candidates(long observers, long max_count, void *output)
@@ -204,7 +207,8 @@ bool replication_entity_replace_older(c_replication_entity_channel *self, long h
 	return result;
 }
 
-// The heap is queried for the block's size before release to match the original's code. The caller discards the size.
+// Gives a block back to the network heap. The heap is queried for the block's size first to match the original's code,
+// and the size is not used.
 static inline void free_block(void *block)
 {
 	long allocation_size;
@@ -284,7 +288,8 @@ void replication_entity_queue_deletion(c_replication_entity_channel *self, long 
 	}
 }
 
-// Keeps the creation in flight until the packet is acknowledged or lost.
+// Records in the open packet that it carries this entity's creation. The entity then counts as sent until the packet
+// is acknowledged or lost.
 // @retail 0x98ac0
 void replication_entity_record_creation_sent(c_replication_entity_channel *self, long handle)
 {
@@ -303,7 +308,7 @@ void replication_entity_record_creation_sent(c_replication_entity_channel *self,
 	replication_entity_set_state(self, handle, _replication_entity_creation_sent);
 }
 
-// Keeps the deletion in flight so the slot stays occupied until delivery.
+// Records in the open packet that it carries this entity's deletion. The slot stays occupied until delivery.
 // @retail 0x98b60
 void replication_entity_record_deletion_sent(c_replication_entity_channel *self, long handle)
 {
@@ -358,6 +363,7 @@ void replication_entity_record_update_sent(long handle, c_replication_entity_cha
 		self->pending_update_count--;
 }
 
+// Frees the payload of an event. It does the same as free_block in the form that matches the original's code here.
 static __forceinline void replication_node_data_free(void *payload)
 {
 	long allocation_size;
@@ -450,8 +456,8 @@ void replication_event_channel_clear(c_replication_event_channel *self)
 	self->in_flight_event_count = 0;
 }
 
-// Address candidates from the priority word to preserve the original pointer arithmetic. The channel index is one
-// word before it.
+// A candidate as plain longs. write_packet reaches its fields from the priority on, to match the original's code.
+// The channel index lies one long before the priority.
 struct s_priority_entry_raw
 {
 	long words[sizeof(s_replication_update_candidate) / sizeof(long)];
@@ -466,7 +472,7 @@ struct s_priority_entry_raw
 #define STREAM_FIELD(stream_sizes, field) \
 	((stream_sizes)[((long)offsetof(s_bitstream, field) - (long)offsetof(s_bitstream, size_in_bytes)) / (long)sizeof(long)])
 
-// Sorts candidates in descending priority across all channels.
+// Compares two candidates for qsort so that the higher priority comes first, whichever channel offers it.
 // @retail 0x97a80
 int __cdecl replication_item_compare_priority(const void *first, const void *second)
 {
@@ -479,8 +485,8 @@ int __cdecl replication_item_compare_priority(const void *first, const void *sec
 	return 0;
 }
 
-/* Clears the channel buffer. Write mode resets the rollback counts, while read modes check
-   for the debug marker in the cleared buffer. */
+/* Opens a stream in the given mode on a buffer, which it clears. Write mode resets the rollback counts, while read
+   modes check for the debug marker in the cleared buffer. */
 static inline void stream_initialize(s_bitstream *stream, void *buffer, long size, long mode)
 {
 	stream->mode = mode;
@@ -508,7 +514,8 @@ static inline void stream_initialize(s_bitstream *stream, void *buffer, long siz
 	}
 }
 
-/* Rounds the channel buffer size up to its byte alignment. Only the written bits go into the packet. */
+/* Closes a channel's stream and appends its bits to the packet. The size of the channel buffer is rounded up to its
+   byte alignment, but only the written bits go into the packet. */
 static __forceinline void bitstream_finish_and_append(s_bitstream *channel_stream, s_bitstream *output)
 {
 	long *stream_sizes = &channel_stream->size_in_bytes;
@@ -525,9 +532,9 @@ static __forceinline void bitstream_finish_and_append(s_bitstream *channel_strea
 	output->rollback_count += STREAM_FIELD(stream_sizes, rollback_count);
 }
 
-// Writes the changes that matter most into a packet. A candidate that exceeds the remaining bit
-// budget sets the return flag but leaves room for smaller candidates. A sequence of NONE writes
-// only the channel terminators.
+// Writes the changes that matter most into a packet. Returns true if a candidate exceeded the remaining bit
+// budget, which still leaves room for smaller candidates. A sequence of NONE writes only the channel terminators.
+// reserved_bits stay free for others and client_bits is not used.
 // @retail 0x97ab0
 bool c_replication_packet_client::write_packet(long sequence, s_bitstream *out, long client_bits, long reserved_bits)
 {
@@ -612,6 +619,10 @@ bool c_replication_packet_client::write_packet(long sequence, s_bitstream *out, 
 	return budget_limited;
 }
 
+/* The slot at a place in the table counted in bytes. packet_retired works out that place once and reads the slot
+   several times through it, to match the original's code. */
+#define SLOT_AT_BYTE_OFFSET(table, offset) ((s_replication_entity_slot *)((byte *)(table)->slots + (offset)))
+
 /* Takes an update that is about to be freed out of the list of updates of its entity. */
 static inline void sent_update_unlink(s_replication_sent_packet *first, s_replication_sent_packet *stop, long handle,
 	s_replication_sent_update *update)
@@ -632,8 +643,10 @@ static inline void sent_update_unlink(s_replication_sent_packet *first, s_replic
 	}
 }
 
-// Settles the packet with this key. On loss, restores only the fields that no later packet
-// still in flight carries. On delivery, the last channel to confirm a deletion releases the entity.
+// Handles the delivery or loss of the packet with this key and frees its records. An unknown key does nothing.
+// Lost creations and deletions wait to be sent again, but a creation gives way to a deletion that waits already.
+// Of the lost fields, only those that no later packet still in flight carries are sent again.
+// On delivery, the last channel to confirm a deletion releases the entity.
 // @retail 0x992d0
 void c_replication_entity_channel::packet_retired(long key, bool is_delivered)
 {
@@ -691,8 +704,8 @@ void c_replication_entity_channel::packet_retired(long key, bool is_delivered)
 				{
 					long operation_handle = operation->handle;
 					s_replication_sent_operation *next_operation = operation->next;
-					long offset = (operation_handle & k_entity_index_mask) * sizeof(s_replication_entity_slot);
-					s_replication_entity_slot *slot = (s_replication_entity_slot *)((byte *)table->slots + offset);
+					long slot_offset = (operation_handle & k_entity_index_mask) * sizeof(s_replication_entity_slot);
+					s_replication_entity_slot *slot = SLOT_AT_BYTE_OFFSET(table, slot_offset);
 					if (operation->kind == _replication_entity_message_creation)
 					{
 						if (!is_delivered)
@@ -717,10 +730,10 @@ void c_replication_entity_channel::packet_retired(long key, bool is_delivered)
 						// Other channels may still need this slot to send their deletions.
 						slot->deletion_views &= ~(1 << view_index);
 						s_replication_entity_table *entities = table;
-						if (((s_replication_entity_slot *)((byte *)entities->slots + offset))->deletion_views == 0)
+						if (SLOT_AT_BYTE_OFFSET(entities, slot_offset)->deletion_views == 0)
 						{
 							entities->owner->free_entry(operation_handle);
-							byte *flags = &((s_replication_entity_slot *)((byte *)entities->slots + offset))->flags;
+							byte *flags = &SLOT_AT_BYTE_OFFSET(entities, slot_offset)->flags;
 							*flags &= (byte)~_replication_slot_used_flag;
 						}
 						completed_deletion_count++;
@@ -741,9 +754,9 @@ void c_replication_entity_channel::packet_retired(long key, bool is_delivered)
 	}
 }
 
-// Reads entity messages until the one that ends them, and returns an e_replication_read_error. An update must match a
-// handle already known to this channel. The caller applies the blocks only if all channels succeed
-// and must release unclaimed payloads even on error.
+// Reads entity messages into blocks until the one that ends them, and returns an e_replication_read_error.
+// An update must match a handle already known to this channel. The caller applies the blocks only if all channels
+// succeed and must release unclaimed payloads even on error.
 // @retail 0x98cf0
 long c_replication_entity_channel::read_blocks(dword key, s_bitstream *stream, long max_blocks, s_replication_entity_block *blocks, long *count_out)
 {

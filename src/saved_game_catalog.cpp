@@ -1,4 +1,6 @@
-// The catalog lists built-in and stored saves, manages game variants and handles auxiliary files.
+// The catalog lists built-in and stored saves, creates and deletes them, and loads, stores and builds game
+// variants (the rules of a multiplayer game), among them the presets of matchmaking. It also queues reads and
+// writes of the auxiliary file, which keeps the campaign's progress beside a profile.
 // Start at saved_game_list_by_type for the catalog or game_variant_find_by_name for a variant.
 // saved_game_storage.h tells how a file index is made up.
 
@@ -24,6 +26,7 @@
 
 // @flags /O2 /Ob1 /Gr
 
+// Starts a location with an empty directory and display name and leaves the other fields unset.
 // @retail 0x215b40
 c_location_record::c_location_record()
 {
@@ -31,7 +34,7 @@ c_location_record::c_location_record()
 	display_name[0] = 0;
 }
 
-// Checks whether a nonempty proposed name differs from the stored display name.
+// Returns true if a nonempty proposed name differs from the file's display name, even in case alone.
 // @retail 0x216060
 bool saved_game_has_name_change(long file_index, word const *name)
 {
@@ -47,13 +50,15 @@ bool saved_game_has_name_change(long file_index, word const *name)
 	return result;
 }
 
-// If the device list has room, appends the location and returns its slot through the output pointer.
+// Appends a location to a device's list and writes its slot to index. Returns false if the cache is absent or
+// the list is full. unit is the device number. The cache has a list only for the hard disk, number 0.
 // @retail 0x216990
 bool saved_game_storage_add_location(long unit, c_location_record const *record, long *index)
 {
 	bool result = false;
 	if (g_saved_game_storage_cache)
 	{
+		// This view of the list takes a c_location_record as a whole.
 		s_location_storage_table *table =
 			(s_location_storage_table *)&((s_saved_game_storage_cache *)g_saved_game_storage_cache)->locations + unit;
 		if (table->count != k_saved_game_location_count)
@@ -78,6 +83,7 @@ void saved_game_storage_remove_location(long file_index)
 		long index = SAVED_GAME_INDEX_SLOT(file_index);
 		s_saved_game_location_table *table = &saved_game_storage_get_cache()->locations + unit;
 		long count = table->count;
+		// A slot is in range if limiting it to the list leaves it unchanged. This file tests every range that way.
 		long bounded_index = index < 0 ? 0 : index > count - 1 ? count - 1 : index;
 		if (bounded_index == index)
 		{
@@ -91,7 +97,8 @@ void saved_game_storage_remove_location(long file_index)
 	}
 }
 
-// Decreases the slot and refreshes the generation when an earlier file on the same device was removed.
+// Returns the index a file has after another one was removed. If that one came earlier on the same device,
+// the slot goes down by one and the generation is refreshed. Otherwise the index stays as it was.
 // @retail 0x217300
 long saved_game_reindex_after_removal(long file_index, long removed_index)
 {
@@ -120,7 +127,7 @@ long saved_game_reindex_after_removal(long file_index, long removed_index)
 	return file_index;
 }
 
-// Copies a name of up to 127 characters.
+// Copies at most k_saved_game_title_length characters of a name, ends the copy with a zero and returns it.
 PRIVATE __forceinline word *copy_location_name(word *destination, word const *source)
 {
 	wcsncpy(destination, source, k_saved_game_title_length);
@@ -128,7 +135,8 @@ PRIVATE __forceinline word *copy_location_name(word *destination, word const *so
 	return destination;
 }
 
-// Copies the display name of a built-in or stored file, leaving an empty string if unavailable.
+// Copies the display name of a built-in or stored file into name and returns it. The string is empty if the
+// file is unavailable.
 // @retail 0x215b50
 word *saved_game_copy_file_title(long file_index, word *name)
 {
@@ -188,6 +196,7 @@ void saved_game_add_default_profile(void)
 		entry.type = _saved_game_type_profile;
 		name[0] = 0;
 		word const *default_name = saved_game_storage_get_default_profile_name(g_saved_game_storage_globals.language);
+		// Taking the address keeps the pointer on the stack, to match the original's code.
 		word const *const *name_reference = &default_name;
 		wcsncpy(name, *name_reference, k_default_name_length);
 		name[k_default_name_length] = 0;
@@ -204,6 +213,7 @@ void saved_game_add_default_profile(void)
 // @retail 0x217080
 void __stdcall saved_game_add_builtin_variant(s_game_variant const *variant)
 {
+	// Taking the address keeps the argument on the stack, to match the original's code.
 	s_game_variant const *const *variant_reference = &variant;
 	if (g_saved_game_storage_cache &&
 		((s_saved_game_storage_cache *)g_saved_game_storage_cache)->builtin_file_count != k_saved_game_builtin_file_count)
@@ -225,7 +235,8 @@ void __stdcall saved_game_add_builtin_variant(s_game_variant const *variant)
 
 #include "array_sort.h"
 
-// Sorts stored files before built-ins and orders each group by file index.
+// Tells the sort whether the first file belongs after the second. Stored files come before built-ins, and
+// each group runs from the lowest file index to the highest. context is unused.
 // @retail 0x2163d0
 bool __stdcall saved_game_compare_file_indices(long first, long second, void const *context)
 {
@@ -249,6 +260,7 @@ void __stdcall saved_game_list_by_type(long controller, long type, word *capacit
 	{
 		count = 0;
 		// Probe the hard disk first, then the controller's two sockets. Only the hard disk has a cache table.
+		// The input system never mounts a memory unit, so no socket gets as far as a table.
 		long units = controller == NONE || controller == k_saved_game_no_controller ? 1 : 3;
 		long unit = k_saved_game_hard_disk;
 		for (long pass = 0; pass < units && count < *capacity; pass++)
@@ -269,6 +281,7 @@ void __stdcall saved_game_list_by_type(long controller, long type, word *capacit
 					long current = iterator.index++;
 					if (location.type == type)
 					{
+						// The generation, slot, device and type go where saved_game_storage.h places them.
 						indices[count++] =
 							(((((saved_game_storage_get_cache()->generation & k_saved_game_index_generation_mask) <<
 								(k_saved_game_index_generation_shift - k_saved_game_index_slot_shift)) |
@@ -331,7 +344,8 @@ void __stdcall saved_game_list_by_type(long controller, long type, word *capacit
 	*capacity = (word)count;
 }
 
-// Reads a game variant by file index and validates a copy so the loaded settings remain unchanged.
+// Reads a game variant by file index. Returns true if the read succeeds and the settings are valid.
+// The check runs on a copy because it resets invalid settings, so variant keeps them as read.
 // @retail 0x212bc0
 bool game_variant_load(long file_index, s_game_variant *variant)
 {
@@ -429,6 +443,7 @@ enum
 	_sixth_or_seventh_vehicle_none = 6
 };
 
+/* A matchmaking preset: the variant's name and the game type whose default rules it starts from. */
 struct s_matchmaking_ruleset_entry
 {
 	word const *name;
@@ -659,7 +674,8 @@ void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
 
 #include <xtl.h>
 
-// Waits for storage to be ready and copies the directory path for a file on a device.
+// Waits for storage to be ready and copies the path of a stored file's directory. path holds
+// k_saved_game_path_capacity bytes. Returns false for a built-in or unknown file.
 // @retail 0x2160b0
 bool saved_game_get_directory(long file_index, char *path)
 {
@@ -680,7 +696,8 @@ bool saved_game_get_directory(long file_index, char *path)
 	return result;
 }
 
-// Removes the cached location even if the device is unavailable or deletion fails.
+// Waits for storage, tries to delete the save from its device and removes its location from the cache.
+// The location goes even if the device is unavailable or the deletion fails. Skips NONE and unknown files.
 // @retail 0x215e60
 void __stdcall saved_game_file_remove_from_storage(long file_index)
 {
@@ -688,6 +705,7 @@ void __stdcall saved_game_file_remove_from_storage(long file_index)
 	{
 		async_wait_until_done(&g_saved_game_storage_globals.is_idle, true);
 		long unit = SAVED_GAME_INDEX_UNIT(file_index);
+		// The location has four more bytes behind it here, as in s_saved_game_read_location.
 		struct
 		{
 			s_saved_game_file_location location;
@@ -707,6 +725,7 @@ void __stdcall saved_game_file_remove_from_storage(long file_index)
 				{
 					save_record.name.text[0] = 0;
 					long type = SAVED_GAME_INDEX_TYPE(file_index);
+					// Taking a reference keeps the type on the stack, to match the original's code.
 					long const &type_reference = type;
 					save_record.name.fill(type_reference, location.display_name, location.language);
 					XDeleteSaveGame(saved_game_storage_get_root(unit, root, k_drive_root_capacity),
@@ -761,6 +780,7 @@ long saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name)
 					strncpy(location.name, directory, sizeof(location.name));
 					location.name[sizeof(location.name) - 1] = 0;
 					saved_game_compose_file_path(location.name, path, type);
+					// An s_file_location whose handle and position are joined in state, to match the original's code.
 					struct
 					{
 						dword signature;
@@ -769,6 +789,8 @@ long saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name)
 						char path[k_saved_game_path_capacity];
 						__int64 state;
 					} file;
+					// The image writer reads only the directory, which is the first field of a location. The new
+					// directory's buffer can stand in for one.
 					if (file_ref_create((s_file_location *)&file, false, path) &&
 						file_ref_create_on_disk((s_file_location *)&file) &&
 						saved_game_file_write_save_image(type, (s_saved_game_file_location *)directory) &&
@@ -808,7 +830,9 @@ long saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name)
 
 struct s_saved_game_file_task_view;
 
-// Starts a signed read of the auxiliary file header and body in a saved game directory.
+// Queues a read of the auxiliary file's header and body in a save's directory. Returns whether it was queued.
+// The file ends in a signature computed from the data, and the task fails if the two do not match.
+// The file's name is misspelled on the disk too.
 // @retail 0x2174b0
 bool __stdcall saved_game_auxiliary_read_begin(long file_index, void *header, long header_size, void *body,
 	long body_size, s_saved_game_file_task_view *task)
@@ -825,8 +849,8 @@ bool __stdcall saved_game_auxiliary_read_begin(long file_index, void *header, lo
 	return result;
 }
 
-// Starts a signed write of the auxiliary file header and body in a saved game directory.
-// A NULL header reserves space and ignores the body.
+// Queues a write of the auxiliary file's header, body and signature in a save's directory. Returns whether it
+// was queued. A NULL header reserves space and ignores the body.
 // @retail 0x217520
 bool __stdcall saved_game_auxiliary_write_begin(long file_index, void const *header, long header_size, void const *body,
 	long body_size, s_saved_game_file_task_view *task)
@@ -843,10 +867,12 @@ bool __stdcall saved_game_auxiliary_write_begin(long file_index, void const *hea
 	return result;
 }
 
-// With no file selected, this succeeds immediately. Otherwise it validates the variant and saves a copy.
+// Validates the variant in place, saves a copy and returns whether the write succeeds.
+// With a file index of NONE, returns true immediately.
 // @retail 0x212ec0
 bool game_variant_store(s_game_variant *variant, long file_index)
 {
+	// Taking the address keeps the file index on the stack, to match the original's code.
 	long const *selected_file = &file_index;
 	bool success = true;
 	if (*selected_file != NONE)

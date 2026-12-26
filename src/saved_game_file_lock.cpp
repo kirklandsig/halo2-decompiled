@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr
-/* The shared save lock records the thread that holds it and the file being renamed.
-   Only a different thread can update that file's location while the lock is held.
-   The lock blocks location updates for every other file. */
+/* Takes the one lock that all renames of saves share. It records the file being renamed and the thread that
+   asked. While it is held, only a different thread, the worker that copies the save, can update that file's
+   location. The lock blocks location updates for every other file. */
 
 #include "base_definitions.h"
 #include "saved_game_storage.h"
@@ -9,7 +9,8 @@
 #include "saved_game_file_lock.h"
 #include "sound_playback.h"
 
-/* Sound keeps playing during the wait. The copy task sets the returned flag to true to unlock the file. */
+/* Waits until the lock is free, takes it for this thread and file and writes the address of its free flag to
+   lock_free_out. Sound keeps playing during the wait. The copy task sets the flag to true to release the lock. */
 // @retail 0x217370
 void __stdcall saved_game_file_acquire_lock(long file_index, bool **lock_free_out)
 {

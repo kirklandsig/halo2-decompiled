@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-/* The interface reports save sizes and checks free space in 16 KB blocks on the saved game drive. */
+/* Estimates how much room a save needs and checks whether the saved game drive has it, in blocks of 16 KB.
+   Also gives the save type for the match engine of a game variant. */
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
@@ -18,7 +19,8 @@ enum
 	k_saved_game_overhead_clusters = 6
 };
 
-/* The engine number in a variant differs from the file type stored in its index. */
+/* Returns the save type (e_saved_game_type) for a variant's match engine (e_match_engine). The two are numbered
+   differently. The variant must have one of the seven playable engines, or the result is undefined. */
 // @retail 0x216a50
 long saved_game_file_type_from_variant(s_game_variant *variant)
 {
@@ -43,7 +45,8 @@ long saved_game_file_type_from_variant(s_game_variant *variant)
 	}
 }
 
-/* If the drive is unavailable, the letter is zero and the function returns false. */
+/* Writes u, the letter of the saved game drive, and returns whether the drive is mounted. Without the drive the
+   letter is zero. */
 static inline bool saved_game_drive_get_letter(char *letter)
 {
 	if (g_input_globals.saved_game_drive.is_hard_disk_mounted)
@@ -57,6 +60,8 @@ static inline bool saved_game_drive_get_letter(char *letter)
 	return TEST_FIELD_BIT(g_input_globals.saved_game_drive.is_hard_disk_mounted);
 }
 
+/* Writes the root path of the saved game drive, or an empty string without the drive. maximum_count is the size
+   of root in characters. */
 static inline void saved_game_drive_root(char *root, long maximum_count)
 {
 	char letter;
@@ -71,7 +76,8 @@ static inline void saved_game_drive_root(char *root, long maximum_count)
 	}
 }
 
-/* The estimate adds six disk clusters to the file size before rounding up to whole 16 KB blocks. */
+/* Returns how many 16 KB blocks a file of size_bytes needs. The estimate adds six disk clusters of overhead
+   before it rounds up to whole blocks. */
 // @retail 0x216c70
 long saved_game_file_size_in_blocks(long size_bytes)
 {
@@ -82,7 +88,7 @@ long saved_game_file_size_in_blocks(long size_bytes)
 		k_saved_game_block_size - 1) / k_saved_game_block_size;
 }
 
-// Estimates how many disk blocks a profile, game variant or playlist needs, including storage overhead.
+// Returns how many 16 KB blocks a profile, game variant or playlist needs, including storage overhead.
 // Keep the size calculation here. The original compiler calls only the block conversion.
 // @retail 0x216c40
 long saved_game_file_type_size_in_blocks(long type)
@@ -100,7 +106,8 @@ long saved_game_file_type_size_in_blocks(long type)
 	return saved_game_file_size_in_blocks(size_bytes);
 }
 
-/* The space check fails if the drive cannot report its available bytes. */
+/* Returns true if the saved game drive has at least this many free 16 KB blocks. Returns false if the drive
+   cannot report its available bytes. */
 // @retail 0x216ce0
 bool saved_game_storage_has_free_blocks(long blocks)
 {

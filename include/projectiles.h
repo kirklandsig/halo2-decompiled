@@ -23,9 +23,9 @@ real __fastcall projectile_get_gravity(long definition_index);
 /* Returns flight time in seconds at the difficulty-adjusted launch speed, or 0 for a nonpositive speed. */
 real __fastcall projectile_get_flight_duration(long definition_index, real distance);
 
-/* Writes the unit direction and always returns true. Targets closer than 0.0001 give zero distance
-   and an upward direction. Distance, a copy of speed and flight time are optional. Speeds at or
-   below 0.0001 give zero time. */
+/* Aims straight at the target. Writes the unit direction and, if wanted, the distance, a copy of speed and
+   the flight time. Targets closer than 0.0001 give zero distance and an upward direction. Speeds at or
+   below 0.0001 give zero time. Always returns true. */
 bool __fastcall projectile_aim_straight(
 	real speed, point3f const *origin, point3f const *target, vector3f *direction, real *distance,
 	real *speed_out, real *time);
@@ -41,9 +41,11 @@ void __fastcall projectile_apply_impulse(long projectile_index, vector3f const *
 void __fastcall projectile_play_detonation_sound(
 	long definition_index, point3f const *point, vector3f const *forward);
 
-/* Combined shots use combined_detonation_effect_index even for an airburst. Other shots use the
-   airburst or ordinary detonation effect. Two markers face along and against the shot. The other
-   two point straight down and up. Owner is optional. */
+/* Starts the detonation effect of a projectile definition at point. Combined means that several shots stuck
+   to one target go off as one, airburst that no surface lies close below. Combined shots use
+   combined_detonation_effect_index even for an airburst. Other shots use the airburst or ordinary
+   detonation effect. Two markers face along and against the shot. The other two point straight down
+   and up. Owner is optional. */
 void __fastcall projectile_spawn_detonation_effect(
 	long definition_index, point3f const *point, vector3f const *forward, s_effect_owner const *owner,
 	bool combined, bool airburst);
@@ -56,7 +58,8 @@ void __fastcall projectile_attach_at_impact(
 	long projectile_index, long object_index, short node_index, point3f const *point,
 	union s_world_location const *location);
 
-/* Chooses the longer flight for high_arc. A forced speed takes precedence. Otherwise a positive
+/* Finds the launch direction for a shot under gravity to hit the target.
+   Chooses the longer flight for high_arc. A forced speed takes precedence. Otherwise a positive
    time_scale can lower speed by scaling the flight time of the minimum-speed arc.
    Only direction is required among the outputs. Distance is launch speed times flight time.
    Returns false with the minimum-speed arc if the chosen speed fails. If the launch direction
@@ -68,7 +71,8 @@ bool __fastcall projectile_solve_ballistic_arc(
 	real const *time_scale, real const *forced_speed, bool high_arc, vector3f *direction, real *speed_out,
 	real *time_out, real *distance, real *vertical_speed, real *horizontal_speed);
 
-/* Uses speed_override or the difficulty-adjusted launch speed. Returns the chosen solver's result.
+/* Finds the launch direction for a shot of the definition to hit the target, along an arc or a straight line.
+   Uses speed_override or the difficulty-adjusted launch speed. Returns the chosen solver's result.
    Only direction is required among the outputs. The gravity flag and a positive gravity_scale select
    the ballistic solver. If supplied, linear is false in that case, even if the solver falls back to
    straight aim. Otherwise linear is true and minimum_speed is untouched. */
@@ -85,9 +89,12 @@ void __fastcall projectile_play_material_effects(
 /* Plays impact effects and sounds for the hit material. The attached flag binds the effects to an object
    node. scale_a comes from damage or the angle of impact. scale_b gives the remaining shield or body
    vitality, or zero without a reading. Both range from 0 to 1. Sounds stay at point.
-   A stopped shot sets alternate to use the attached effect alone, without sounds, if it exists. */
+   With use_attached_effect the definition's attached effect plays alone, without sounds, if it has one.
+   A hit on an object asks for this when the shot sticks or comes near rest before its fuse starts.
+   Hits on the world never do. */
 void __fastcall projectile_play_impact_effects(
 	long definition_index, real scale_a, real scale_b, vector3f const *direction, point3f const *point,
-	vector3f const *normal, word material_index, bool attached, long object_index, long node_index, bool alternate);
+	vector3f const *normal, word material_index, bool attached, long object_index, long node_index,
+	bool use_attached_effect);
 
 #endif

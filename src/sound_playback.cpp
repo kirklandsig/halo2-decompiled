@@ -270,7 +270,7 @@ real sound_definition_random_pitch(s_sound_definition const *definition, dword *
 }
 
 /* Each local player has a frame in world space and a velocity in that frame.
-   The Doppler calculation reads the matrix starting at velocity_scale. */
+   The Doppler calculation reads the matrix starting at transform_scale. */
 struct s_sound_listener
 {
 	long leaf_index;
@@ -282,7 +282,7 @@ struct s_sound_listener
 		transform4x3f matrix;
 		struct
 		{
-			real velocity_scale;
+			real transform_scale;
 			vector3f forward;
 			vector3f left;
 			vector3f up;
@@ -2420,7 +2420,7 @@ real sound_listener_get_doppler_pitch(long listener_index, s_sound_position cons
 	sound_vector_normalize(&direction);
 
 	// Convert the listener velocity back to world space before comparing radial speeds.
-	transform4x3f const *matrix = (transform4x3f const *)&listener->velocity_scale;
+	transform4x3f const *matrix = (transform4x3f const *)&listener->transform_scale;
 	velocity.i = listener->velocity.i;
 	velocity.j = listener->velocity.j;
 	velocity.k = listener->velocity.k;
@@ -2638,7 +2638,7 @@ void sound_voice_update_position(short voice_index, vector3f const *attenuation)
 				if (sound->location.spatialization == _sound_spatialization_in_world)
 				{
 					sound_source_get_position((s_sound_location_source const *)&sound->location, listener_index, &position);
-					matrix4x3_unapply_point((transform4x3f const *)&listener->velocity_scale, &position, &position);
+					matrix4x3_unapply_point((transform4x3f const *)&listener->transform_scale, &position, &position);
 				}
 				else
 					position = sound->location.spatial.position;
@@ -3003,11 +3003,11 @@ void sound_voice_spatialize(short voice_index, long *gain, s_looping_channel_spa
 			{
 				sound_source_get_position((s_sound_location_source const *)&sound->location, sound->listener_index,
 					&relative_source.position);
-				matrix4x3_unapply_point((transform4x3f const *)&listener->velocity_scale, &relative_source.position,
+				matrix4x3_unapply_point((transform4x3f const *)&listener->transform_scale, &relative_source.position,
 					&relative_source.position);
 				if ((byte)sound_has_direction((s_sound_location_overrides const *)&sound->location, sound->definition_index))
 				{
-					transform4x3f const *listener_matrix = (transform4x3f const *)&listener->velocity_scale;
+					transform4x3f const *listener_matrix = (transform4x3f const *)&listener->transform_scale;
 					vector3f *world_direction = vector3d_decompress(sound->location.spatial.compressed_forward, &direction);
 					real direction_i = world_direction->i;
 					real direction_j = world_direction->j;
@@ -3019,7 +3019,7 @@ void sound_voice_spatialize(short voice_index, long *gain, s_looping_channel_spa
 					direction.k = listener_matrix->up.k * direction_k + listener_matrix->up.j * direction_j +
 						listener_matrix->up.i * direction_i;
 				}
-				matrix4x3_unapply_vector((transform4x3f const *)&listener->velocity_scale,
+				matrix4x3_unapply_vector((transform4x3f const *)&listener->transform_scale,
 					&sound->location.spatial.velocity, &relative_source.velocity);
 			}
 			else

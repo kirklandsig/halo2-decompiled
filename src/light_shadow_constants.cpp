@@ -65,14 +65,15 @@ void light_shadow_set_constants(s_light_frame_view const *light_frame, s_light_s
 	g_shadow_map_vertex_constants[k_shadow_row_light_direction + 1] = 0.0f - LIGHT_FORWARD(light_frame)->j;
 	g_shadow_map_vertex_constants[k_shadow_row_light_direction + 2] = 0.0f - LIGHT_FORWARD(light_frame)->k;
 	g_shadow_map_vertex_constants[k_shadow_row_light_direction + 3] = 0.0f;
-	// Without a queued caster (2) or with filtering in mode 0 (1) the map gets a border.
+	// Two things give the map a border. The first is that nothing in the queue casts a shadow. The second is the
+	// filter: its fade is above zero and shadow_filter_mode, a setting of the light tag with values of its own, is 0.
 	long border_mode;
 	if ((bool)((~(g_render_queues.groups[_render_queue_shadow_casters].flags >> _render_mode_shadow_casters)) & 1))
-		border_mode = 2;
+		border_mode = _shadow_border_no_caster;
 	else if (g_shader_input_state.shadow_filter_fade > 0.0f && light_definition->shadow_filter_mode == 0)
-		border_mode = 1;
+		border_mode = _shadow_border_filtered;
 	else
-		border_mode = 0;
+		border_mode = _shadow_border_none;
 	// The width at the far plane and aspect set the base size, from 128 pixels up. The pixel budget is
 	// 128 by 128 for an object shadow unless it requests the full 512 by 512 budget.
 	real extent = light_shape->cone_width;
@@ -128,7 +129,8 @@ void light_shadow_set_constants(s_light_frame_view const *light_frame, s_light_s
 	g_shadow_map_vertex_constants[k_shadow_row_window + 1] = 1.0f;
 	g_shadow_map_vertex_constants[k_shadow_row_window + 2] = 0.0f;
 	g_shadow_map_vertex_constants[k_shadow_row_window + 3] = 0.0f;
-	if (border_mode > 0)
+	// Without a border both constants are one half. A border moves them apart in proportion to the map's width.
+	if (border_mode > _shadow_border_none)
 		border = (0.75f * (real)width) / maximum;
 	g_shadow_map_vertex_constants[k_shadow_row_border] = border + 0.5f;
 	g_shadow_map_vertex_constants[k_shadow_row_border + 1] = 0.5f - border;
@@ -148,7 +150,8 @@ void light_shadow_set_constants(s_light_frame_view const *light_frame, s_light_s
 	plane->j *= 100.0f;
 	plane->k *= 100.0f;
 	plane->d *= -100.0f;
-	// The depth between the near and the far distance of the definition, from 0 to 1
+	// The depth between the near and the far distance of the definition, from 0 to 1. If far does not exceed near,
+	// the depth goes from 0 to 1 within a thousandth of a unit.
 	real scale = light_definition->far_distance > light_definition->near_distance
 		? 1.0f / (light_definition->far_distance - light_definition->near_distance)
 		: 1000.0f;

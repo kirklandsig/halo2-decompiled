@@ -1,5 +1,5 @@
-/* Save types determine the file size and the localized prefix on each save name. The game checks for unused names
-   before creating a save. */
+/* Finds free names for new saves, and adds the localized prefix of a save's type to its display name or takes it
+   off again. Also gives the file size of each save type. */
 
 #ifndef SAVED_GAME_FILE_NAMES_H
 #define SAVED_GAME_FILE_NAMES_H
@@ -7,16 +7,17 @@
 #include "base_definitions.h"
 #include <stddef.h>
 
-/* Flags passed to XCreateSaveGame when creating or opening a save. */
+/* The flags passed to XCreateSaveGame when creating or opening a save. */
 enum { k_saved_game_no_flags = 0 };
 
-/* Tries Halo0001 through Halo4096 with the type prefix on the utility drive. Writes the first name that
-   fails to open, without the prefix. Supply k_saved_game_full_name_capacity wide characters.
-   Returns false with an empty buffer if the drive is absent or all names are taken. */
+/* Finds a free name for a save on the hard disk by trying Halo0001 through Halo4096, each with the type prefix if
+   the map has one. Writes the first name that fails to open, without the prefix. buffer holds
+   k_saved_game_full_name_capacity wide characters. Returns false with an empty buffer if the drive is absent
+   or all names are taken. */
 bool __stdcall saved_game_find_free_name(long type, byte *buffer);
 
-/* Requires a nonempty name, the cache and a drive letter. Returns true on any failure to open the formatted name
-   on the hard disk. */
+/* Returns true if the hard disk seems to have no save of this type and name. Any failure to open the save counts
+   as a free name. Returns false for a null or empty name and without the cache or the drive. */
 bool __fastcall saved_game_name_is_available(word *display_name, long type);
 
 /* Returns the profile, variant or playlist size in bytes before the signature. */
@@ -28,8 +29,9 @@ long __fastcall saved_game_type_size_bytes(long type);
 bool __fastcall saved_game_format_display_name(
 	long type, wchar_t *full_name, wchar_t const *display_name, long language);
 
-/* Tries the current language first. Removes a recognized type prefix and records its language, or sets language
-   to NONE. Copies up to 16 remaining characters and a terminator. */
+/* Takes the display name out of a full save name. Removes the prefix of the given type in any language, trying the
+   storage language first, and records its language. Without a match sets language to NONE and copies from the
+   start. Either way copies up to k_saved_game_name_length characters and a terminator. */
 void __stdcall saved_game_parse_display_name(word const *full_name, long type, char *language, word *display_name);
 
 #endif

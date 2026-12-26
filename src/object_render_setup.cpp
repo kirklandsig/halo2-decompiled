@@ -106,7 +106,7 @@ short object_render_batch_setup(byte *batch_storage, long object_index, real dis
 							distance *= k_body_depleted_distance_scale;
 						real fraction;
 						*detail_level = (signed char)object_choose_detail_level(object_index, distance,
-							(real const *)(model_data + (long)offsetof(s_model_tag_view, distance_settings.end_distance)), &fraction);
+							(s_model_distance_settings const *)(model_data + (long)offsetof(s_model_tag_view, distance_settings)), &fraction);
 						long maximum = (batch->flags & k_render_batch_light_transfer_flag)
 							? k_light_transfer_detail_limit : g_render_object_detail_level_limit;
 						*detail_level = (signed char)PIN(*detail_level, 0, maximum);

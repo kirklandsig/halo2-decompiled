@@ -3178,8 +3178,8 @@ bool render_device_configure(s_render_device_settings const *settings)
 	else
 	{
 		memcpy(g_render_device_capabilities, g_render_device_default_capabilities, sizeof(g_render_device_capabilities));
-		if (g_runtime_device_configuration.quality < 0 || g_runtime_device_configuration.quality > 5)
-			g_runtime_device_configuration.quality = 3;
+		if (g_runtime_device_configuration.flicker_filter_level < 0 || g_runtime_device_configuration.flicker_filter_level > 5)
+			g_runtime_device_configuration.flicker_filter_level = 3;
 		// The next odd frame gets new frame buffers.
 		g_render_flicker_filter_level = NONE;
 		g_render_soft_display_filter_state = NONE;
@@ -3851,12 +3851,12 @@ void back_buffer_swap(long bitmap_address, long read_depth_buffer)
 	D3DDevice_SetBackBufferScale(1.0f, 1.0f);
 	D3DDevice_Swap(0);
 	D3DDevice_SetBackBufferScale(1.0f, 1.0f);
-	if (g_render_flicker_filter_level != g_runtime_device_configuration.quality || g_render_soft_display_filter_state != (byte)g_runtime_device_configuration.extra)
+	if (g_render_flicker_filter_level != g_runtime_device_configuration.flicker_filter_level || g_render_soft_display_filter_state != (byte)g_runtime_device_configuration.soft_picture_filter)
 	{
-		D3DDevice_SetFlickerFilter(g_runtime_device_configuration.quality);
-		D3DDevice_SetSoftDisplayFilter((byte)g_runtime_device_configuration.extra);
-		g_render_flicker_filter_level = g_runtime_device_configuration.quality;
-		g_render_soft_display_filter_state = (byte)g_runtime_device_configuration.extra;
+		D3DDevice_SetFlickerFilter(g_runtime_device_configuration.flicker_filter_level);
+		D3DDevice_SetSoftDisplayFilter((byte)g_runtime_device_configuration.soft_picture_filter);
+		g_render_flicker_filter_level = g_runtime_device_configuration.flicker_filter_level;
+		g_render_soft_display_filter_state = (byte)g_runtime_device_configuration.soft_picture_filter;
 	}
 	++g_render_frame_count;
 }
@@ -4601,8 +4601,8 @@ again:
 			*height = k_screen_height;
 		}
 		break;
-	case _engine_texture_globals_04:
-		texture_stage_bind_tag_bitmap(render_globals_get()->bitmap04.tag_index, 0, stage, 0.0f);
+	case _engine_texture_spherical_light:
+		texture_stage_bind_tag_bitmap(render_globals_get()->spherical_light_bitmap.tag_index, 0, stage, 0.0f);
 		break;
 	case _engine_texture_light:
 		// The light's bitmap, what its own shader drew, or the screen copy; without a light the default bitmap
@@ -4633,7 +4633,7 @@ again:
 		break;
 	case _engine_texture_light_bitmap:
 		if (!g_shader_input_state.light_kind)
-			texture_stage_bind_tag_bitmap(render_globals_get()->bitmap04.tag_index, 0, stage, 0.0f);
+			texture_stage_bind_tag_bitmap(render_globals_get()->spherical_light_bitmap.tag_index, 0, stage, 0.0f);
 		else
 			texture_stage_bind_typed_bitmap(stage, _bitmap_type_flat, g_shader_input_state.light_definition->bitmap_index, 1, 0, 0.0f);
 		break;
@@ -4645,11 +4645,11 @@ again:
 		texture_stage_bind_render_target(stage, _render_target_object_shadow);
 		texture_surface_dimensions(_render_target_object_shadow, width, height);
 		break;
-	case _engine_texture_globals_14_first:
-		texture_stage_bind_tag_bitmap(render_globals_get()->bitmap14.tag_index, 0, stage, 0.0f);
+	case _engine_texture_depth_lookup_first:
+		texture_stage_bind_tag_bitmap(render_globals_get()->depth_lookup_bitmap.tag_index, 0, stage, 0.0f);
 		break;
-	case _engine_texture_globals_14_second:
-		texture_stage_bind_tag_bitmap(render_globals_get()->bitmap14.tag_index, 1, stage, 0.0f);
+	case _engine_texture_depth_lookup_second:
+		texture_stage_bind_tag_bitmap(render_globals_get()->depth_lookup_bitmap.tag_index, 1, stage, 0.0f);
 		break;
 	case _engine_texture_interface_bitmap:
 		// Its size is only known for an index inside the tag.
@@ -5437,7 +5437,7 @@ void __stdcall placement_draw_models(long tag, long context, long group, long st
 			real fraction = PLACEMENT_SIZE(packed) * (1.0f / 15.0f);
 			real alpha = (vertex->distance - fade_start) * fade_scale;
 			color3f light, color;
-			placement_get_instance_colors((s_placement_tint_settings const *)settings, (byte const *)vertex, &light, &color);
+			placement_get_instance_colors(settings, (byte const *)vertex, &light, &color);
 			light.red *= color.red;
 			light.green *= color.green;
 			light.blue *= color.blue;
@@ -7487,7 +7487,7 @@ void render_queues_build(long layer_mode)
 		g_render_queues.groups[_render_queue_shadow_casters].first = 0;
 		g_render_queues.groups[_render_queue_shadow_casters].flags = 0;
 	}
-	visible_objects_submit_attachments((short)group, (s_visible_lists_view const *)query);
+	visible_objects_submit_attachments((short)group, (s_visibility_object_lists const *)query);
 	visible_entries_queue_marked_parts(group, mask, k_no_depth_group);
 	if (!group)
 	{

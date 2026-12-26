@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // The builders of joints and contacts give the physics solver rows, which describe the constraints, and a
 // stream of operations, which tells how to use the rows. The writers here append joint headers, contact
-// modifiers and callbacks to the stream. The term cursors let the solver revisit rows independently of it.
+// modifiers and callbacks to the stream. The row cursors let the solver walk over the rows apart from it.
 // An opcode is the first word of an operation. It packs the rows that the operation uses above bit 15, the
 // size in bytes in bits 8 through 15 and the kind in the low byte. havok_solver_rows.h has the values.
 #include "havok_solver_operation_writers.h"
@@ -22,14 +22,14 @@ CHECK_SIZE(s_havok_joint_operation_header, k_havok_operation_header_size);
 
 // Returns the angular row that lies index rows after this one.
 // @retail 0x31c520
-s_havok_angular_term_cursor *s_havok_angular_term_cursor::offset(long index)
+s_havok_angular_row_cursor *s_havok_angular_row_cursor::offset(long index)
 {
 	return this + index;
 }
 
 // Returns the linear row that lies index rows after this one.
 // @retail 0x31c530
-s_havok_solver_linear_term *s_havok_solver_linear_term::offset(long index)
+s_havok_linear_row_cursor *s_havok_linear_row_cursor::offset(long index)
 {
 	return this + index;
 }

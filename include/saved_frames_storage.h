@@ -30,27 +30,30 @@ struct s_saved_view_effects
 };
 CHECK_SIZE(s_saved_view_effects, 0x2c);
 
-/* view_stack_activate_frame copies this entire record to g_frame_storage. */
+/* One view on the stack: how it clears its target, its camera, projection, fog and effects.
+   view_stack_activate_frame copies the entire record to g_frame_storage. */
 struct s_saved_frame_view
 {
-	short index;  /* player index, or NONE for a shared view */
+	short index;  /* view number 0 to 3, or NONE for the interface over all views and for menu scenes */
 	short mode;  /* e_view_mode */
 	word unknown04;  /* World views store NONE here. No pass reads it. */
 	byte unused_view_flag;  /* Always clear and never tested. */
 	bool scaled;  /* enables viewport scaling */
 	short clears_target;  /* nonzero requests a clear when the view is activated */
 	byte unknown0a[2];
-	point3f clear_color;  /* red, green, blue. A running filter clears to black instead. */
-	byte view[sizeof(s_frame_camera)];
-	byte projection[k_frame_projection_reals * sizeof(real)];
-	byte fog_state[sizeof(s_fog_state)];
+	/* Red, green and blue. During a screen transition a clear affects only the color and uses black. */
+	point3f clear_color;
+	byte view[sizeof(s_frame_camera)];  /* the camera, an s_camera_storage */
+	byte projection[k_frame_projection_reals * sizeof(real)];  /* laid out as in s_frame_storage */
+	byte fog_state[sizeof(s_fog_state)];  /* the fog, an s_fog_state */
 	s_saved_view_effects effects;
 };
 CHECK_SIZE(s_saved_frame_view, k_frame_storage_bytes);
 CHECK_OFFSET(s_saved_frame_view, view, 0x18);
 CHECK_OFFSET(s_saved_frame_view, effects, 0x26c);
 
-/* g_render_view_stack_top indexes the active frame, or is NONE when the stack is empty. */
+/* The stack of saved views. g_render_view_stack_top is the index of the active one, or NONE when the stack is
+   empty. */
 struct s_saved_frames_storage
 {
 	s_saved_frame_view frames[k_render_view_stack_depth];

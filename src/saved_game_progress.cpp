@@ -1,5 +1,6 @@
 // @flags /O1 /Gr
-// Progress screens track a single save or a batch of up to eight requests.
+// Makes the requests of background saves and shows their progress. A progress screen tracks a single save or a
+// batch, which is a c_saved_game_request_group of up to eight requests.
 // Closing a screen waits for unfinished saves before releasing their memory.
 
 #include "base_definitions.h"
@@ -24,16 +25,18 @@ enum
 	k_batch_message_change_ms = 1000
 };
 
+/* String IDs of the messages on the progress screen. A batch changes its message after
+   k_batch_message_change_ms. */
 #define k_saving_message 0x13000159
 #define k_batch_first_message 0x15000717
 #define k_batch_later_message 0x14000718
 
 // Waits for outstanding saves and frees the request group when the progress screen closes.
 // @retail 0x215641
-void __stdcall saved_game_batch_on_cleanup(c_saved_game_request_group *slots)
+void __stdcall saved_game_batch_on_cleanup(c_saved_game_request_group *group)
 {
-	slots->~c_saved_game_request_group();
-	user_interface_memory_pool_return_block(slots);
+	group->~c_saved_game_request_group();
+	user_interface_memory_pool_return_block(group);
 }
 
 // @retail 0x21566f deleting c_saved_game_request_group
@@ -67,7 +70,8 @@ void c_saved_game_request_group::saved_game_batch_add_request(void *request)
 	}
 }
 
-// Release every completed request, including failed saves. The batch reports only whether all are done.
+// Frees every completed request, including those of failed saves, and returns 1 if no save is left to finish.
+// Nothing tells the caller which saves failed.
 // @retail 0x215561
 long c_saved_game_request_group::saved_game_batch_is_done(void)
 {
@@ -90,8 +94,8 @@ long c_saved_game_request_group::saved_game_batch_is_done(void)
 	return result;
 }
 
-// Lets the progress screen finish immediately for a quick save or after the minimum display time.
-// Both deadlines run from the start of the request or batch.
+// Returns 1 if the progress screen may close, given the time since the start of the request or batch.
+// It may close within k_quick_save_limit_ms. After that it stays until k_progress_finish_time_ms have passed.
 // @retail 0x215651
 long __stdcall saved_game_progress_can_finish(dword elapsed_ms)
 {
@@ -107,7 +111,8 @@ long __stdcall saved_game_progress_can_finish(dword elapsed_ms)
 extern dword g_window_manager_time_ms;
 #endif
 
-// Reports a single save's result to the progress screen when the display delay permits.
+// Returns 1 and the save's result to the progress screen once a single save is done and the screen may close.
+// Until then returns 0 and the message to show.
 // A successful write overrides the error code the request started with.
 // @retail 0x215593
 long __stdcall saved_game_request_on_poll(void *context, long *description, real *fraction, long *error)
@@ -153,11 +158,12 @@ void saved_game_show_progress(long controller, s_storage_request *request, long 
 		saved_game_request_on_cleanup, request);
 }
 
-// Only a running game loop can allocate a request. A single save's display delay starts here.
+// Allocates a save request, adds it to the batch if there is one with a free slot and returns it. Returns NULL
+// outside the game loop or if allocation fails. A single save's display delay starts here.
 // Queueing work clears done. Until then it stays set so a batch can release a request that never starts.
 // A full batch leaves the new request untracked.
 // @retail 0x215454
-s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_group *slots, byte kind)
+s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_group *group, byte kind)
 {
 	s_storage_request *request = NULL;
 	if (game_loop_running())
@@ -169,26 +175,26 @@ s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_gr
 			request->done = true;
 			request->succeeded = false;
 			request->error = _saved_game_error_failed;
-			request->option = kind;
+			request->kind = kind;
 			request->started = g_window_manager_time_ms;
 		}
-		if (slots && request)
-			slots->saved_game_batch_add_request(request);
+		if (group && request)
+			group->saved_game_batch_add_request(request);
 	}
 	return request;
 }
 
-// Updates the batch progress message and lets the screen finish when all saves are done and the delay permits.
+// Sets the batch's progress message and returns 1 when all saves are done and the screen may close, otherwise 0.
 // The clock starts when the group is created and uses the same closing deadlines as a single save.
 // @retail 0x2155f4
-long __stdcall saved_game_batch_on_poll(c_saved_game_request_group *slots, long *description, real *fraction,
+long __stdcall saved_game_batch_on_poll(c_saved_game_request_group *group, long *description, real *fraction,
 	long *error)
 {
 	// Keep the batch pointer in its stack slot for both reads.
-	c_saved_game_request_group *const *slots_reference = &slots;
+	c_saved_game_request_group *const *group_reference = &group;
 	long result = 0;
-	bool done = (*slots_reference)->saved_game_batch_is_done() == 1;
-	dword elapsed_ms = g_window_manager_time_ms - (*slots_reference)->start_time;
+	bool done = (*group_reference)->saved_game_batch_is_done() == 1;
+	dword elapsed_ms = g_window_manager_time_ms - (*group_reference)->start_time;
 	if (done && (byte)saved_game_progress_can_finish(elapsed_ms))
 		result = 1;
 	*description = elapsed_ms > k_batch_message_change_ms ? k_batch_later_message : k_batch_first_message;

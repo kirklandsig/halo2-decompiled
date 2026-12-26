@@ -38,6 +38,8 @@ enum
 	k_milliseconds_per_second = 1000
 };
 
+/* A kind of tag, such as weapons, with the kinds it belongs to in turn, such as items and objects.
+   All three are four-character codes (e_tag_code). NONE stands for a missing parent. */
 struct s_cache_tag_group
 {
 	long group_tag;
@@ -49,6 +51,8 @@ long binary_search_elements(const void *key, const void *base, long count, long 
 
 s_cache_file_globals cache_file_globals;
 
+/* The table of the loaded tags with the fields that the cache itself needs. s_tag_instance in globals.h gives the
+   same entries typed pointers for the readers of the tags. */
 #define CACHE_TAG_INSTANCES ((s_cache_tag_instance *)g_tag_instances)
 
 // Checks the map header's signatures, size, type, name and format version.
@@ -76,8 +80,8 @@ bool cache_header_verify(s_cache_header const *header)
 
 extern long g_loaded_scenario_datum;
 
-/* Allocations grow from the bottom of the current memory stage in pages.
-   The allocation fails with NULL if the rounded size would cross the top of the stage. */
+/* Allocates whole pages at the bottom of the current memory stage. A stage is a nested range of physical memory
+   whose allocations are all released together. Returns NULL if the rounded size would cross the top of the stage. */
 static __forceinline void *physical_memory_malloc_low(long size, dword protect)
 {
 	void *result = NULL;
@@ -101,6 +105,7 @@ static __forceinline void *physical_memory_malloc_low(long size, dword protect)
 	return result;
 }
 
+/* Rounds a byte count up to whole disk sectors. */
 static inline long cache_file_sector_align(long size)
 {
 	if (size & (k_cache_file_sector_size - 1))
@@ -108,9 +113,9 @@ static inline long cache_file_sector_align(long size)
 	return size;
 }
 
-/* The map must already have a cache slot. The loader reads the tags into physical memory and
-   locates the scenario and globals in the tag index. A failed read or an invalid tag index resets
-   the saved cache version so cache_files_reset_and_open discards the files on the next startup. */
+/* Loads the tags of a map that already has a cache slot and returns true on success. The tags go into physical
+   memory, and the tag index gives the places of the scenario and globals. A failed read or an invalid tag index
+   resets the saved cache version so cache_files_reset_and_open discards the files on the next startup. */
 // @retail 0x1228f0
 bool cache_files_load_map(char const *map_name)
 {
@@ -239,8 +244,9 @@ static bool structure_bsp_has_room(s_structure_bsp_tag const *structure)
 }
 #endif
 
-// The BSP and its optional lightmap share one read, rounded up to whole sectors.
-// Once the 'sbsp' signature checks out, their tag entries point into the new block.
+// Loads a structure BSP, one part of the level's geometry, and its optional lightmap. Returns true on success.
+// Both share one read, rounded up to whole sectors. The block must carry the 'sbsp' signature, and the PC version
+// also refuses a part that is too large for the game's tables. Only then do the tag entries point into the new block.
 // @retail 0x122b40
 bool cache_files_load_structure_bsp(s_structure_bsp_reference *bsp)
 {
@@ -267,6 +273,7 @@ bool cache_files_load_structure_bsp(s_structure_bsp_reference *bsp)
 	return result;
 }
 
+/* Releases the streamed blocks of one tag and clears its address. */
 static inline void cache_files_unload_tag(long const &tag_index)
 {
 	// A copy of the tag index selects the slot to match the original's code. The cache gets the full index.
@@ -277,6 +284,7 @@ static inline void cache_files_unload_tag(long const &tag_index)
 	instance->address = NULL;
 }
 
+// Clears the tag addresses of a structure BSP and its lightmap.
 // The geometry cache must release each tag's streamed blocks before its address is cleared.
 // @retail 0x122bc0
 void cache_files_unload_structure_bsp(s_structure_bsp_reference *bsp)
@@ -291,6 +299,7 @@ void cache_files_unload_structure_bsp(s_structure_bsp_reference *bsp)
 
 s_cache_tag_group *cache_tag_group_get(long group_tag);
 
+/* Tells whether a group is the one asked for or descends from it. */
 static inline bool cache_tag_group_is(s_cache_tag_group const *group, long group_tag)
 {
 	return group->group_tag == group_tag || group->parent_group_tags[0] == group_tag || group->parent_group_tags[1] == group_tag;
@@ -320,8 +329,8 @@ void *cache_tag_get_in_group(long group_tag, long tag_index)
 	return result;
 }
 
+// Finds the next tag of the iterator's group and returns its full index, or NONE at the end of the table.
 // A group of NONE accepts every occupied slot. A specific group also matches its descendants.
-// The iterator returns the full tag index on a match and NONE at the end of the table.
 // @retail 0x122c70
 long cache_list_find_next(s_tag_iterator *iterator)
 {
@@ -347,12 +356,14 @@ long cache_list_find_next(s_tag_iterator *iterator)
 	return tag_index;
 }
 
+// Compares two groups by group tag for the binary search in cache_tag_group_get.
 // @retail 0x122cf0
 long __stdcall cache_tag_group_compare(void const *key, void const *entry, void const *context)
 {
 	return ((s_cache_tag_group const *)key)->group_tag - ((s_cache_tag_group const *)entry)->group_tag;
 }
 
+// Finds the record of a group in the loaded map, or returns NULL if the map has no such group.
 // The cache stores groups in order by group tag so lookups can use a binary search.
 // @retail 0x122d00
 s_cache_tag_group *cache_tag_group_get(long group_tag)
@@ -370,7 +381,8 @@ s_cache_tag_group *cache_tag_group_get(long group_tag)
 	return result;
 }
 
-// The read queue uses only the offset half of the location. A short read counts as failure.
+// Reads size bytes of a map file into buffer and waits until the read ends. A short read counts as failure.
+// The read queue uses only the offset half of the location.
 // @retail 0x122d60
 bool cache_file_read_and_wait(unsigned __int64 location, long size, void *buffer)
 {
@@ -387,7 +399,8 @@ bool cache_file_read_and_wait(unsigned __int64 location, long size, void *buffer
 	return result;
 }
 
-// A cached map counts as complete. Only the current copy can contribute partial progress.
+// Gives the copied fraction of one map, from 0 to 1. A cached map counts as complete.
+// Only the current copy can contribute partial progress.
 static __forceinline void cache_map_progress(char const *name, real *fraction)
 {
 	*fraction = 0.0f;

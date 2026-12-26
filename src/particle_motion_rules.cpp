@@ -64,7 +64,7 @@ s_particle_datum *particle_find_nearest_neighbor(s_particle_datum *particle, lon
 	real closest_distance_squared = 0.0f;
 	while (index != NONE)
 	{
-		s_particle_datum *other = &((s_particle_datum *)g_particle_pool->data)[index & 0xffff];
+		s_particle_datum *other = &((s_particle_datum *)g_particle_pool->data)[index & k_record_pool_index_mask];
 		index = other->next_index;
 		if (other != particle)
 		{
@@ -88,12 +88,12 @@ s_particle_datum *particle_find_nearest_neighbor(s_particle_datum *particle, lon
 void particle_add_alignment_force(s_particle_datum const *particle, s_particle_datum const *neighbor,
 	real strength, vector3f *result)
 {
-	vector3f a = particle->velocity;
-	vector3f b = neighbor->velocity;
-	particle_vector_normalize(&a);
-	particle_direction_normalize(&b);
+	vector3f heading = particle->velocity;
+	vector3f neighbor_heading = neighbor->velocity;
+	particle_vector_normalize(&heading);
+	particle_direction_normalize(&neighbor_heading);
 	vector3f delta;
-	scaled_difference3f(a.n, b.n, strength, delta.n);
+	scaled_difference3f(heading.n, neighbor_heading.n, strength, delta.n);
 	for (long component = 0; component < 3; ++component)
 		result->n[component] += delta.n[component];
 }
@@ -106,7 +106,8 @@ PRIVATE __forceinline real particle_estimate_distance(real squared)
 	return estimate;
 }
 
-// The neighbor attracts the particle outside the radius and repels it inside, with less force as the gap closes.
+// Pulls the particle toward its neighbor outside the radius and pushes it away inside, with less force as the gap
+// closes. The force is added to result.
 // @retail 0x2b9750
 void particle_add_spacing_force(s_particle_datum const *particle, s_particle_datum const *neighbor,
 	real radius, real strength, vector3f *result)
@@ -263,7 +264,7 @@ void particle_apply_wind(s_particle_motion_rule const *definition, s_particle_sy
 	}
 	while (next != NONE)
 	{
-		s_particle_datum *particle = &((s_particle_datum *)g_particle_pool->data)[next & 0xffff];
+		s_particle_datum *particle = &((s_particle_datum *)g_particle_pool->data)[next & k_record_pool_index_mask];
 		next = particle->next_index;
 		if (!(PARTICLE_FIELD(byte, particle, flags) & (k_particle_dead_flag | k_particle_at_rest_flag)) &&
 			PARTICLE_FIELD(real, particle, normalized_age) <= 1.0f)
@@ -288,6 +289,8 @@ void particle_apply_wind(s_particle_motion_rule const *definition, s_particle_sy
 			if (cluster != NONE)
 				weather_index = g_loaded_level_section->clusters[cluster].weather_index;
 			vector3f wind;
+			// The sampler knows two flags, bits 0 and 1, and the 8 sets neither. So noise takes the place of a part of
+			// the source's direction and there is no damping.
 			level_wind_sample_cell(weather_index, particle->position.n, 8, &wind);
 			// The same gust drives both spin and drift.
 			real time = (real)game_time_clock_tick_count() * device_tick_length();
@@ -379,7 +382,7 @@ void s_particle_motion_rule::particle_apply_flocking(
 	cache.mask |= requested;
 	while (next != NONE)
 	{
-		s_particle_datum *particle = &((s_particle_datum *)g_particle_pool->data)[next & 0xffff];
+		s_particle_datum *particle = &((s_particle_datum *)g_particle_pool->data)[next & k_record_pool_index_mask];
 		if (particle != cache.particle)
 		{
 			cache.particle = particle;
@@ -461,6 +464,7 @@ void s_particle_motion_rule::particle_apply_flocking(
 	}
 }
 
+// Declared noinline, so that particle_apply_motion_rule calls it.
 PRIVATE __declspec(noinline) void particle_apply_gravity_and_drag(s_particle_motion_rule const *definition,
 	s_particle_system_datum *system, long first, real step_seconds);
 
@@ -498,7 +502,7 @@ PRIVATE void particle_apply_gravity_and_drag(s_particle_motion_rule const *defin
 	}
 	while (next != NONE)
 	{
-		s_particle_datum *particle = &((s_particle_datum *)g_particle_pool->data)[next & 0xffff];
+		s_particle_datum *particle = &((s_particle_datum *)g_particle_pool->data)[next & k_record_pool_index_mask];
 		next = particle->next_index;
 		if (!(PARTICLE_FIELD(byte, particle, flags) & (k_particle_dead_flag | k_particle_at_rest_flag)) &&
 			PARTICLE_FIELD(real, particle, normalized_age) <= 1.0f)
@@ -535,8 +539,11 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
 // The part of the sweep, one sixth, in which a hit counts as an impact now. It is set when the game starts.
 real g_particle_collision_sweep_fraction = g_particle_immediate_impact_fraction;
 
-/* The collision test looks as many steps ahead as this, from one step behind the particle. */
+/* The length of the collision test in steps. It starts one step behind the particle. */
 #define k_particle_collision_sweep_steps 12.0f
+
+/* A surface that faces up more than this counts as a floor, on which a slow particle comes to rest. */
+#define k_particle_floor_normal_minimum_z 0.8f
 
 // Tests for collisions along each moving particle's path. A hit in the first sixth of the sweep applies bounce
 // and friction and can start an impact effect or mark the particle dead. A later hit is tested again next update.
@@ -576,7 +583,7 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
 	}
 	while (next != NONE)
 	{
-		s_particle_datum *particle = &((s_particle_datum *)g_particle_pool->data)[next & 0xffff];
+		s_particle_datum *particle = &((s_particle_datum *)g_particle_pool->data)[next & k_record_pool_index_mask];
 		next = particle->next_index;
 		if ((particle->flags & (k_particle_dead_flag | k_particle_at_rest_flag)) || !(particle->normalized_age <= 1.0f))
 			continue;
@@ -676,6 +683,7 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
 					particle->position.x = normal->i * k_particle_distance_from_surface + collision.point.x;
 					particle->position.y = normal->j * k_particle_distance_from_surface + collision.point.y;
 					particle->position.z = normal->k * k_particle_distance_from_surface + collision.point.z;
+					// The cast reads the material as a c_particle_surface_material, to match the original's code.
 					particle_impact_set(&impact, &particle->position, velocity, normal,
 						*(c_particle_surface_material const *)&collision.material_type);
 					particle->velocity.i = tangent.i * keep - perpendicular.i * values[_collision_property_bounce];
@@ -705,7 +713,7 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
 						}
 						particle->flags |= k_particle_touches_surface_flag;
 					}
-					if (normal->k > 0.8f)
+					if (normal->k > k_particle_floor_normal_minimum_z)
 						particle->flags |= k_particle_on_floor_flag;
 					else
 						particle->flags &= ~k_particle_on_floor_flag;

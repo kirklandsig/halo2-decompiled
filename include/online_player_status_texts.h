@@ -105,13 +105,13 @@ enum
 	_player_text_joinable = 0xf000256,
 	_player_text_not_joinable = 0x13000257,
 
-	/* Suffix for the last title, selected by s_friend_presence_status::state. */
-	_player_text_last_state_1 = 0x1200025e,
-	_player_text_last_state_2 = 0x1600025f,
-	_player_text_last_state_3 = 0x11000260,
-	_player_text_last_state_4 = 0x1e000261,
-	_player_text_last_state_5 = 0x14000262,
-	_player_text_last_state_6 = 0x1b000263,
+	/* What the friend last did in the title, by s_friend_presence_status::state. It follows _player_text_last_title. */
+	_player_text_last_in_menus = 0x1200025e,
+	_player_text_last_unused_2 = 0x1600025f,
+	_player_text_last_unused_3 = 0x11000260,
+	_player_text_last_unused_4 = 0x1e000261,
+	_player_text_last_in_campaign = 0x14000262,
+	_player_text_last_in_multiplayer = 0x1b000263,
 
 	_player_text_recent_player = 0xd00027f,
 
@@ -142,10 +142,11 @@ enum
 	_player_text_matchmaking_used_slots = 0x1300043d,
 	_player_text_in_match_used_slots = 0x16000272,
 
+	/* What the party is for, outside a game or match. Campaign and custom game share _party_purpose_own_game. */
 	_player_text_campaign = 0xe000276,
 	_player_text_custom_game = 0x12000273,
-	_player_text_variant_3 = 0xe000274,
-	_player_text_variant_other = 0xf000275,
+	_player_text_unused_party_purpose = 0xe000274,  /* for k_unused_party_purpose, which no host sends */
+	_player_text_other_party_purpose = 0xf000275,   /* for the one purpose that remains, matchmaking */
 	_player_text_level = 0x30005f4,
 	_player_text_teams_and_game = 0x9000277,
 	_player_text_teams = 0x4000278,

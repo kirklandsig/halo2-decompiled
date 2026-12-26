@@ -24,14 +24,16 @@ class c_session_listing;
 struct s_session_id;
 struct s_match_player_rating_collection;
 
-/* When the party should advertise, copies a changed listing ID or clears it for an inactive listing. */
+/* Gives the party session the ID of its online listing, or clears it while nothing is listed. Does nothing unless the
+   party should advertise. */
 void __fastcall session_listing_store_id(c_session_listing *listing);
 
-/* Asks Xbox Live for the round_key used for registration. Returns false while disconnected or if the request fails. */
+/* Asks Xbox Live for a new round ID, which online_round_begin takes as round_key. Returns false while disconnected
+   or if the request fails. */
 bool __fastcall online_round_create_id(unsigned __int64 *created_id);
 
-/* Pass the two halves of game_round_id from online_round_begin. Returns an e_online_round_status,
-   including the final outcome after the round ends, or _online_round_status_none for a different ID. */
+/* Returns the e_online_round_status of a game's round, including the final outcome after the round ends, or
+   _online_round_status_none for a different ID. The ID is the game_round_id from online_round_begin in two halves. */
 long __stdcall online_round_get_status(long game_round_id_low, long game_round_id_high);
 
 /* Ends any earlier round and starts registration. round_key is the match's Xbox Live round ID.
@@ -40,23 +42,24 @@ void __fastcall online_round_begin(
 	const s_session_id *session_id, const s_session_id *round_key, __int64 game_round_id,
 	bool teams_enabled);
 
-/* Pass a local user index from 0 through 3 and an e_hopper_statistic. Neither index is checked.
-   Writes the value and returns true only for a valid hopper with current data owned by that user.
-   Otherwise returns false and leaves value untouched. */
+/* Gets one e_hopper_statistic of a local user in a hopper (a matchmaking playlist). Writes the value and returns true
+   only for a valid hopper with current data owned by that user. Otherwise returns false and leaves value untouched.
+   local_user_index runs from 0 through 3. Neither it nor statistic is checked. */
 bool __fastcall matchmaking_statistics_get_value(
 	long hopper_index, long local_user_index, long statistic, long *value);
 
-/* While connected, reads up to four playlists per user at a time, refreshes settings for recent players
-   and saves changes to local settings. */
+/* Keeps the local users' statistics up to date. While connected, reads up to four playlists per user at a time,
+   refreshes settings for recent players and saves changes to local settings. */
 void __fastcall matchmaking_statistics_update(void);
 
-/* Pass the results starting at g_game_results.valid, or NULL to report without statistics.
-   An unknown hopper, a different game ID or a missing local machine also gives an empty report.
-   Failure to start the report ends the round. */
+/* Starts reporting the results of a round. Both callers make sure first that it is registered. results is the part of
+   the game's results that starts at g_game_results.valid, or NULL to report without statistics. An unknown hopper, a
+   different game ID or a missing local machine also gives an empty report. Failure to start the report ends the
+   round. */
 void __fastcall online_round_report_results(s_match_player_rating_collection *results);
 
-/* While signed in, polls registration and reporting and requests an extension after each third
-   of the registration period. Reports an empty result when the round must end early. */
+/* Moves this console's online round on. While signed in, polls registration and reporting and requests an extension
+   after each third of the registration period. Reports an empty result when the round must end early. */
 void __fastcall online_round_update(void);
 
 #endif

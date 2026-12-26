@@ -1,5 +1,7 @@
-/* Lights placed in the level, attached to objects or created by effects. The light tag supplies the shape and
-   animation. Each live light keeps its own position, colors and reach. */
+/* Lights placed in the level, attached to objects or created by effects. s_light_datum is one live light, with
+   its own position, colors and reach. s_light_settings is the light tag, which supplies the shape and animation.
+   light_shape_compute_extents in dynamic_lights.cpp works out the dimensions that the renderer uses and puts
+   them in s_light_shape. */
 
 #ifndef LIGHT_DATUM_H
 #define LIGHT_DATUM_H
@@ -32,10 +34,11 @@ enum { k_light_animation_is_synchronized_flag = 1 };  /* all lights go in step *
 
 enum { k_light_texture_offset_count = 2 };
 
-/* For attachments and effects, endpoint is position plus forward. A placed light aims toward its target
-   or along its axis. When the map search succeeds, map_entry_point is the first sample inside a cluster
-   and clip_distance is its distance from the light. For rendering, s_light_frame_view starts here
-   and reaches through the containing s_light_datum to its texture_offsets. */
+/* Where a light is, which way it points and how far it reaches. For attachments and effects, endpoint is position
+   plus forward. A placed light aims toward its target or along its axis. When the map search succeeds,
+   map_entry_point is the first sample inside a cluster and clip_distance is its distance from the light. For
+   rendering, s_light_frame_view starts here and reaches through the containing s_light_datum to its
+   texture_offsets. */
 struct s_light_frame
 {
 	point3f position;
@@ -70,7 +73,7 @@ struct s_light_datum
 	point3f location_point;
 	s_location location;
 	long owner_index;
-	long name;  /* Object function that drives the attachment. */
+	long function_name;  /* Object function that blends the colors of an attachment. */
 	short attachment_index;  /* Attachment slot on the owner, or NONE. */
 	short color_index;  /* Selects the object tint. */
 	long parent_index;
@@ -111,6 +114,7 @@ struct s_light_cone
 	real far_distance;
 };
 
+/* The dimensions of a light that is not a sphere, worked out for the renderer. */
 struct s_render_cone
 {
 	real unused;
@@ -217,9 +221,9 @@ struct s_light_settings
 	real second_intensity;
 	byte unknown78[4];
 	long bitmap_index;  /* NONE leaves the cone aspect unchanged. */
-	short external_index_3;  /* Shader switch 3. */
+	short shader_switch_3;  /* Values of switches 2 and 3 of the shader inputs (shader_external_index_get). */
 	byte unknown82[8];
-	short external_index_2;  /* Shader switch 2. */
+	short shader_switch_2;
 	byte unknown8c[2];
 	short projection_mode;  /* e_light_projection_mode */
 	byte unknown90[4];
@@ -227,7 +231,9 @@ struct s_light_settings
 	real minimum_radius;
 	byte unknown9c[4];
 	long beam_index;
-	short game_type_restriction;  /* A value of 2 permits attachment lights only in game types 4 and 5. */
+	/* A value of 2 permits attachment lights only while the game_type of s_current_game is 4 or 5. Those two have
+	   no name in e_game_loop_state, whose campaign, multiplayer and main menu are 1, 2 and 3. */
+	short game_type_restriction;
 	byte unknowna6[0xb0 - 0xa6];
 	real duration;  /* Seconds. Only a positive duration gives an effect light a lifetime. */
 	byte unknownb4[2];
@@ -262,7 +268,7 @@ CHECK_OFFSET(s_light_datum, fade_centre, 0x28);
 CHECK_OFFSET(s_light_datum, fade_radius, 0x34);
 CHECK_OFFSET(s_light_datum, location.cluster_index, 0x48);
 CHECK_OFFSET(s_light_datum, owner_index, 0x4c);
-CHECK_OFFSET(s_light_datum, name, 0x50);
+CHECK_OFFSET(s_light_datum, function_name, 0x50);
 CHECK_OFFSET(s_light_datum, attachment_index, 0x54);
 CHECK_OFFSET(s_light_datum, color_index, 0x56);
 CHECK_OFFSET(s_light_datum, parent_index, 0x58);
@@ -301,8 +307,8 @@ CHECK_OFFSET(s_light_settings, first_primary_color, 0x58);
 CHECK_OFFSET(s_light_settings, second_primary_color, 0x64);
 CHECK_OFFSET(s_light_settings, first_intensity, 0x70);
 CHECK_OFFSET(s_light_settings, second_intensity, 0x74);
-CHECK_OFFSET(s_light_settings, external_index_3, 0x80);
-CHECK_OFFSET(s_light_settings, external_index_2, 0x8a);
+CHECK_OFFSET(s_light_settings, shader_switch_3, 0x80);
+CHECK_OFFSET(s_light_settings, shader_switch_2, 0x8a);
 CHECK_OFFSET(s_light_settings, projection_mode, 0x8e);
 CHECK_OFFSET(s_light_settings, lens_flare_index, 0x94);
 CHECK_OFFSET(s_light_settings, beam_index, 0xa0);

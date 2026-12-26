@@ -991,8 +991,8 @@ void window_channel_poll_notifications(c_online_notification_channel *channel)
 
 					if (online_notification_receive(index, &message))
 					{
-						if (CompareFileTime((FILETIME const *)&message.entry.sent_time_low,
-							(FILETIME const *)&channel->slots[index].message.entry.sent_time_low) == 1)
+						if (CompareFileTime((FILETIME const *)&message.entry.sent_time,
+							(FILETIME const *)&channel->slots[index].message.entry.sent_time) == 1)
 						{
 							channel->slots[index].message = message;
 						}

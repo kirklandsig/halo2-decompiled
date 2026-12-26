@@ -14,13 +14,15 @@ enum e_online_message_type
 	_online_message_type_game_invite,
 	_online_message_type_clan_invite,
 
-	/* The inbox preserves a separate type flag for each of these. */
+	/* What the service means by these three is unknown. The inbox keeps a flag for each of them. The message screen
+	   gives each a title of its own and offers no reply. */
 	_online_message_type_5,
 	_online_message_type_6,
 	_online_message_type_7
 };
 
-/* The low nine bits and the summary of the high byte precede the message type flags. */
+/* Where the flags for the message type begin in e_online_message_flag. The service's nine low bits and one flag for
+   its high byte come before them. */
 enum
 {
 	k_online_message_first_type_bit = 10,
@@ -29,7 +31,8 @@ enum
 	_message_flag_clan_invite_bit
 };
 
-/* The inbox preserves nine service bits, folds the high byte into one flag and adds a message type flag. */
+/* The flags of a message in the inbox. They are the service's nine low bits, one flag for its whole high byte and one
+   flag for the message type. */
 enum e_online_message_flag
 {
 	_online_message_service_bit_0_flag = 0x1,
@@ -114,6 +117,13 @@ struct s_message_sender_xuid
 	long flags;
 };
 
+/* the FILETIME at which a message was sent, copied in halves */
+struct s_message_sent_time
+{
+	long low;
+	long high;
+};
+
 /* One result from the inbox query. The sender's ID and flags together form an XUID. */
 struct s_online_message_service_summary
 {
@@ -122,10 +132,9 @@ struct s_online_message_service_summary
 	byte unknownd[3];
 	long context_low; /* The context holds the clan ID for a clan invitation. */
 	long context_high;
-	long sent_time_low; /* Low half of the FILETIME used to answer invitations. */
-	long sent_time_high;
+	s_message_sent_time sent_time; /* The answer to an invitation gives it back to the service. */
 	long message_id;
-	/* the service's flags */
+	/* the service's flags, of which low is the first byte */
 	union
 	{
 		byte low;
@@ -137,6 +146,7 @@ struct s_online_message_service_summary
 	char name[k_online_message_gamertag_length];
 };
 
+/* The same flags as e_online_message_flag, with a name for each type. */
 struct s_online_message_flag_bits
 {
 	dword service_flags : k_online_message_first_type_bit;
@@ -165,8 +175,7 @@ struct s_online_message_entry
 	long title_id;
 	long context_low; /* The context holds the clan ID for a clan invitation. */
 	long context_high;
-	long sent_time_low; /* Low half of the FILETIME used to answer invitations. */
-	long sent_time_high;
+	s_message_sent_time sent_time; /* The answer to an invitation gives it back to the service. */
 	/* The inbox keeps both shorts from the summary but never interprets them. */
 	short unknown38;
 	short unknown3a;

@@ -1,7 +1,9 @@
 // @flags /O2 /Ob1 /Gr
-/* The record pool: a fixed number of records of one size, which are allocated and freed one at a time. A
-   record starts with its salt, which is 0 while it is free. A datum index holds the salt in the upper half and
-   the record's index in the lower, so lookup rejects an old index when the salt changes. */
+/* A record pool holds a fixed number of records of one size, which are allocated and freed one at a time.
+   A record starts with its salt, which is 0 while it is free. A datum index holds the salt in the upper half and
+   the record's index in the lower, so lookup rejects an old index when the salt changes.
+   A new pool comes from data_new and is ready after record_pool_activate. A pool over an existing array of
+   records comes from data_array_construct and is ready after record_pool_adopt_records. */
 #include "data_array.h"
 #include "record_pool_slot.h"
 #include <string.h>
@@ -208,9 +210,9 @@ long record_pool_allocate(s_record_pool *pool)
 	return new_datum_handle;
 }
 
-// Allocates the record at the given datum index. This consumes the pool's next salt even though
-// the supplied salt replaces it. The caller must supply a nonzero salt because zero marks a free slot.
-// Returns NONE if the record is in use or outside the pool.
+// Allocates the record at the given datum index and returns that index. This consumes the pool's next
+// salt even though the supplied salt replaces it. The caller must supply a nonzero salt because zero
+// marks a free slot. Returns NONE if the record is in use or outside the pool.
 // @retail 0x16b910
 long datum_new_at_index_with_salt(s_record_pool *pool, long datum_index)
 {
@@ -241,7 +243,8 @@ long datum_new_at_index_with_salt(s_record_pool *pool, long datum_index)
 	return NONE;
 }
 
-// Claim a specific slot if it is free and in range. The pool supplies the salt.
+// Allocates the slot with the given number and returns its datum index with the pool's next salt.
+// Returns NONE if the slot is in use or outside the pool.
 // @retail 0x16b990
 long record_pool_allocate_at_index(s_record_pool *pool, long index)
 {
@@ -282,8 +285,8 @@ void record_pool_clear_new_record(s_record_pool *pool, byte *datum)
 	}
 }
 
-// Frees a record without checking its bounds, occupancy or salt. If it had the highest occupied index, high_water_index
-// drops to one past the highest remaining record, or zero for an empty pool.
+// Frees a record without checking its bounds, occupancy or salt. If it had the highest occupied index,
+// high_water_index drops to one past the highest remaining record, or zero for an empty pool.
 // @retail 0x16ba40
 void record_pool_release(s_record_pool *pool, long datum_index)
 {

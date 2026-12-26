@@ -26,9 +26,9 @@ public:
 class c_test_memory : public c_havok_allocator
 {
 	virtual void *allocate(long, long) { return NULL; }
-	virtual void slot1() {}
-	virtual void slot2() {}
-	virtual void slot3() {}
+	virtual void deallocate(void *) {}
+	virtual void *allocate_aligned(long, long, long) { return NULL; }
+	virtual void deallocate_aligned(void *) {}
 	virtual void *allocate_block(long, long) { static __m128 block[8]; return block; }
 	virtual void release(void *, long, long) {}
 };

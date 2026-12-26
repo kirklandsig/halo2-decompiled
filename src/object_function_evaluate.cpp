@@ -13,6 +13,7 @@
 #include "object_function_lookup.h"
 #include "tag_function_data.h"
 
+/* s_object_function_definition::flags */
 enum
 {
 	k_function_invert_input = 1,
@@ -21,13 +22,14 @@ enum
 	k_function_offset_by_object = 8
 };
 
-// Written this way to match the original's code.
+// The compiler expands no call inside the function below, to match the original's code.
 #pragma inline_depth(0)
 
-// Returns whether the function is on. The output is zero when off and clamped to [0, 1] when on.
+// Evaluates the function for a live object and returns whether it is on. A script blend is a value that a script
+// moves over time in place of the object's own. The output is zero when off and clamped to [0, 1] when on.
 // A script blend for the input name bypasses the curve, enable tests and clamp and returns true.
 // @retail 0xba8c0
-bool object_function_evaluate(s_object_function_ab const *function, long object_index, real *output_value)
+bool object_function_evaluate(s_object_function_definition const *function, long object_index, real *output_value)
 {
 	bool implicit_enable = !(bool)((function->flags >> _function_require_enabled_input_bit) & 1);
 	bool enabled = false;

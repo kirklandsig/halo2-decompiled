@@ -1,13 +1,17 @@
 // @flags /O2 /Gr
-// The death effect of a particle and its removal from the emitter.
+// What happens when a particle dies: its death effect starts and its emitter counts one particle fewer.
+// Nothing here deals with BSP shapes, although the name of the file mentions them.
 
 #include "base_definitions.h"
 #include "effects.h"
 #include "particle_effects.h"
 #include "particle_tag_interface.h"
 
-// Checks the particle's death effect, clears its next link and lowers the emitter's count. A shared tag
-// interface can select the parent's effect instead. The caller unlinks and releases the particle.
+// Starts the death effect that the particle's tag names, if any, clears the particle's next link and lowers the
+// emitter's count. The caller unlinks and releases the particle.
+// All particle tags of one kind (sprite or model) are read through one shared interface object. In a system that is
+// attached to a particle of another system, the second find_definition points the interface of the parent's kind at the
+// parent's tag. If both are of one kind, the test below reads the child's death effect, but the parent's effect starts.
 // @retail 0x248340
 void particle_on_death(s_particle_system_datum *system, s_particle_datum *particle, s_particle_emitter_datum *emitter)
 {

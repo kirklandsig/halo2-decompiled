@@ -19,6 +19,7 @@ enum
 	k_unused_reservation_timeout = 0
 };
 
+/* Tells whether the session is live and names a match for its members to join. */
 PRIVATE inline bool network_session_has_join_target(c_network_game_session *session)
 {
 	bool has_target = false;
@@ -99,9 +100,12 @@ void matchmaking_follow_leader(c_session_state *context)
 	}
 }
 
+// The pragma keeps the calls in the next function out of line, as in the original.
 #pragma inline_depth(0)
-// The party host must also host the match to start it. Otherwise matchmaking ends.
-// Other party members keep following the leader until the match starts.
+// Enters a match that is starting or in play, or the postgame screen if it is over. If there is nothing to enter
+// and no change of state is pending, the party host asks the match to start. This machine must host the match too,
+// or matchmaking ends. Other party members keep following the leader while they wait.
+// Returns true unless the party only waits.
 // @retail 0x71d70
 bool __stdcall matchmaking_update_match_start(c_session_state_matchmaking *state)
 {
@@ -133,8 +137,9 @@ bool __stdcall matchmaking_update_match_start(c_session_state_matchmaking *state
 }
 #pragma inline_depth(255)
 
-// The host waits for every party player to appear in the match roster. If the match disappears or
-// the transfer times out, the host marks the match as seen if still among the measured results and resumes searching.
+// Waits for every party player to appear in the match roster. Only the party host decides, and the others follow the
+// leader. If the match disappears or the transfer times out, the host marks the match as seen, if it is still among
+// the measured results, and resumes searching. Returns true when the host changes the party's mode.
 // @retail 0x712d0
 bool matchmaking_update_party_transfer(c_session_state_matchmaking *state)
 {
@@ -148,6 +153,8 @@ bool matchmaking_update_party_transfer(c_session_state_matchmaking *state)
 		{
 			if (match->state == _network_session_state_none)
 			{
+				// The search record (s_session_search) starts at is_search_active in the matchmaking state, which
+				// also holds the chosen session as bytes, hence the casts.
 				if (state->is_search_active)
 					session_search_mark_session((s_session_search *)&state->is_search_active,
 						(const s_search_session *)state->selected_session);
@@ -174,8 +181,9 @@ bool matchmaking_update_party_transfer(c_session_state_matchmaking *state)
 	return advanced;
 }
 
-// The party waits for another host to start the match. If this machine takes over the match, it sets the
-// departure mode. The party host resumes the search on departure or loss of the match.
+// Waits for another host to start the match. If this machine becomes the match host, it puts the match in departure
+// mode, which asks the members to leave it, unless the match is already departing, disbanding or changing hosts.
+// The party session survives, and the party host resumes the search on departure or loss of the match.
 // @retail 0x71390
 bool __stdcall matchmaking_update_joined_wait(c_session_state_matchmaking *state)
 {
@@ -190,7 +198,7 @@ bool __stdcall matchmaking_update_joined_wait(c_session_state_matchmaking *state
 		{
 			if (session->state == _network_session_state_none)
 			{
-				// With the match gone, only the party host can restart the search.
+				// With the match gone, only the party host can restart the search. The local stands for the party from here.
 				session = party;
 				if (session->is_session_host())
 				{

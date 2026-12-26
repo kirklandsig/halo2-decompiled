@@ -1,4 +1,5 @@
 // @flags /O1 /Oi /Gr
+// Saves a player's profile in the background, on its own or as part of a batch.
 // Each asynchronous save keeps a copy of the profile in the request until the write finishes.
 
 #include "base_definitions.h"
@@ -11,9 +12,11 @@
 
 #define k_saving_profile_title 0x15000715
 
-// If allocation fails, the game saves synchronously. A standalone save also retries
-// synchronously if the write fails to start. Otherwise its progress screen handles cleanup.
-// Grouped saves leave cleanup to the batch even when the write fails to start.
+// Saves a copy of the profile through a progress screen of its own or a batch, the c_saved_game_request_group at
+// the address in request_group. The screen or the batch frees the request.
+// If no request can be allocated, the game saves synchronously. A save on its own also does so if the write
+// fails to start. A batch keeps the request even then. A full batch leaves the request to nobody, but quitting,
+// the only user of a batch, fills at most five of its eight slots.
 // @retail 0x2153dd
 void __stdcall player_game_store_profile(long controller, long file_index, s_player_profile_settings *settings,
 	long request_group)

@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include <xtl.h>
 #include "globals.h"
+#include "device_push_words.h"
 
 namespace D3D
 {
@@ -19,7 +20,6 @@ namespace D3D
 
 enum
 {
-	_device_push_current = 0,
 	k_push_buffer_reserve_limit = 0x800
 };
 
@@ -42,7 +42,7 @@ bool push_buffer_reserve(dword **out, long count)
 		dword *const *push_pointers = (dword *const *)D3D__pDevice;
 		dword *push;
 		// The second pointer is the device's usual refill threshold. This test allows another 126 dwords.
-		if (push_pointers[_device_push_current] + count + 1 < push_pointers[1] + 0x80)
+		if (push_pointers[_device_push_current] + count + 1 < push_pointers[_device_push_limit] + 0x80)
 			push = push_pointers[_device_push_current];
 		else
 		{

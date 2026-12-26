@@ -24,9 +24,10 @@ enum
 	_collision_layer_vehicle_no_level = 14
 };
 
-/* Crates whose highest body level is at most this take the low collision layer and are no obstacle to actors.
-   Scenery needs a body above it to collide. */
-enum { k_maximum_low_body_level = 1 };
+/* The highest level among a crate's bodies chooses its collision layer. Up to the first number it is the low
+   layer and the crate is no obstacle to actors. From the second number on it is the high layer, in between
+   the middle one. Scenery needs a body above the first number to collide. */
+enum { k_maximum_low_body_level = 1, k_minimum_high_body_level = 5 };
 
 struct s_havok_component;
 struct s_physics_model_owner;
@@ -89,7 +90,8 @@ CHECK_OFFSET(s_physics_rigid_body, center, 0x40);
 CHECK_OFFSET(s_physics_rigid_body, inertia, 0x50);
 CHECK_OFFSET(s_physics_rigid_body, phantom_flags, 0x8e);
 
-/* Fixed vehicles use the vehicle layer and other fixed objects use the fixed layer.
+/* Chooses the collision layer for a group of bodies from its motion and the kind of object it belongs to.
+   Fixed vehicles use the vehicle layer and other fixed objects use the fixed layer.
    Otherwise bipeds use their body depletion state, vehicles and machines use the first body's
    flags, and keyframed machines have their own layer. Crates use the group's highest level,
    low through 1, middle from 2 through 4 and high from 5 up. */
@@ -97,8 +99,11 @@ long __fastcall havok_component_select_collision_layer(
 	s_havok_component *component, long motion_kind, s_physics_model_owner *owner, long level,
 	long rigid_body_index);
 
-/* Starts at node_index (NONE for bodies without a node), marks visited nodes and writes the
-   model body indices after any replacements. motion_kinds has one entry per model body.
+/* Builds the shape, mass and inertia of one group: the bodies of node_index (NONE for those without a node)
+   and of every node that intact links join to it. Writes their model body indices after any replacements.
+   The caller clears visited_nodes once for the model and starts each group at a node that is not in it yet.
+   The walk adds every node it reaches and follows no link to a node already there. It does not test the
+   starting node. motion_kinds has one entry per model body.
    An intact link to the world sets anchored_to_world. The group can record impacts if any member can.
    Returns a reference to the single shape or a new list. Mass, center and inertia use the first
    body's frame. An empty group returns NULL and leaves mass, center, inertia and highest_level alone.

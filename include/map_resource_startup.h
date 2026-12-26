@@ -5,9 +5,10 @@
 
 struct s_game_options;
 
-/* Waits until the map is copied to the hard disk, unless it lies there already, then loads it. Returns whether
-   it is loaded. If the copy fails, the disc error is shown and the map is unloaded. If the copied map cannot be
-   read, its memory is given back. */
+/* Loads the map named in the game options and returns true on success. It waits for the map's copy to the hard disk
+   unless the copy is already there. A failed copy turns on the disc error overlay, resets an active game or match
+   session and requests an unload, which main_perform_pending_map_change carries out later. If the copied map cannot
+   be read, the memory taken for it is released. */
 bool __fastcall main_load_from_options(s_game_options const *options);
 
 #endif

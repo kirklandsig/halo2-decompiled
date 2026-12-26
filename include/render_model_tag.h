@@ -124,8 +124,9 @@ CHECK_SIZE(s_render_model_marker_group, 0xc);
 struct s_structure_leaf;
 struct s_structure_triangle_reference;
 
-/* Each leaf of the node's collision BSP has a run of triangle references for locating a hit on the model.
-   The number of leaves must agree with the collision BSP. */
+/* The node's collision model has a tree of planes, its BSP, that divides space into regions called leaves.
+   Each leaf has a run of triangle references here, so the search for a hit tests only the triangles in the
+   leaf it reaches. The number of leaves must agree with the collision model. */
 struct s_render_model_node_triangles
 {
 	long leaf_count;

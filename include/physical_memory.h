@@ -17,16 +17,18 @@ enum
 	k_page_cache_bitmap_word_mask = 31
 };
 
-/* Which blocks physical_memory_allocator_reserve frees when it needs room. */
+/* How physical_memory_allocator_reserve compares two runs of pages that both have room for a new block.
+   The blocks in the chosen run are freed. The most recently used block in a run gives the age of the
+   whole run. Free space counts as last used at time zero. */
 enum e_page_cache_choice
 {
-	_page_cache_frees_oldest,       /* Smaller span wins ties. */
-	_page_cache_weighs_age_and_size,
-	_page_cache_frees_greatest_age_per_page  /* An older span can win with more pages. */
+	_page_cache_frees_oldest,       /* The smaller run wins ties. */
+	_page_cache_weighs_age_and_size,  /* physical_memory_candidate_is_better decides. */
+	_page_cache_frees_greatest_age_per_page  /* An older run can win with more pages. */
 };
 
-/* One run of pages in the cache's block pool. The list follows page order and ends at NONE
-   in either direction. */
+/* A block: a run of pages that holds one thing for its cache. The list of blocks follows page order and
+   ends at NONE in either direction. */
 struct s_physical_block
 {
 	short salt;
@@ -53,7 +55,7 @@ struct s_page_cache_allocator
 	physical_block_delete_proc delete_proc;
 	physical_block_busy_proc busy_proc;
 	physical_block_state_proc state_proc;
-	long state;     /* an e_page_cache_choice */
+	long choice;    /* an e_page_cache_choice */
 	long page_count;
 	long page_shift;
 	long time;
@@ -98,7 +100,7 @@ inline s_page_cache_allocator *physical_memory_new(const char *name, long page_c
 /* Counts pages in busy blocks and blocks whose age in ticks is at most age. */
 long physical_memory_used_pages(s_page_cache_allocator *physical, long age);
 
-/* Reserves enough pages for size bytes and returns the block handle or NONE. Busy blocks and blocks
+/* Reserves enough consecutive pages for size bytes and returns the block handle or NONE. Busy blocks and blocks
    at most minimum_age ticks old stay in place. If the record pool is still full after making room
    for the pages, the oldest eligible block is freed for its record. */
 long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *physical, long size, long minimum_age);

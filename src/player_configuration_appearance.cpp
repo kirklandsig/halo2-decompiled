@@ -6,8 +6,8 @@
 #include "player_team_colors.h"
 #include "recent_player_records.h"
 
-// The cached player stores all four colors in one word of 32 bits.
-struct s_player_status_source
+// The part of s_recent_player that this file reads. All four colors are copied as one long.
+struct s_recent_player_appearance_source
 {
 	byte unknown00[offsetof(s_recent_player, colors)];
 	long colors;
@@ -16,9 +16,10 @@ struct s_player_status_source
 	byte emblem_background;
 	byte emblem_flags;
 };
-CHECK_OFFSET(s_player_status_source, emblem_flags, offsetof(s_recent_player, emblem_flags));
+CHECK_OFFSET(s_recent_player_appearance_source, emblem_flags, offsetof(s_recent_player, emblem_flags));
 
-struct s_player_status_values
+// An s_player_appearance with its four colors as one long.
+struct s_player_appearance_output
 {
 	long colors;
 	byte model;
@@ -28,12 +29,13 @@ struct s_player_status_values
 	long unknown08;
 	long unknown0c;
 };
-CHECK_SIZE(s_player_status_values, sizeof(s_player_appearance));
-CHECK_OFFSET(s_player_status_values, model, offsetof(s_player_appearance, model));
-CHECK_OFFSET(s_player_status_values, emblem_flags, offsetof(s_player_appearance, emblem_flags));
+CHECK_SIZE(s_player_appearance_output, sizeof(s_player_appearance));
+CHECK_OFFSET(s_player_appearance_output, model, offsetof(s_player_appearance, model));
+CHECK_OFFSET(s_player_appearance_output, emblem_flags, offsetof(s_player_appearance, emblem_flags));
 
+// Copies the colors, model and emblem of a recently met player into an appearance and clears the rest of it.
 // @retail 0x80de0
-void player_configuration_get_appearance(s_player_status_values *appearance, const s_player_status_source *source)
+void player_configuration_get_appearance(s_player_appearance_output *appearance, const s_recent_player_appearance_source *source)
 {
 	memset(appearance, 0, sizeof(*appearance));
 	appearance->colors = source->colors;

@@ -1,8 +1,9 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 /* The statistics screen that opens after a multiplayer game, and that the lobby opens again for the last
    game. It is a tab bar over six tabs, each a screen with one list: the team standings, the player scores,
-   the kills and deaths, the kills between players, the medals and the accuracy. The rows are copied from
-   the results of the game when it ends. Start at c_postgame_statistics_screen::load, near the end. */
+   the kills and deaths, the kills between players, the medals and the accuracy.
+   Start at postgame_statistics_build_rows, which copies the rows from the results when the game ends, and at
+   c_postgame_statistics_screen::load, near the end, which puts the tabs together. */
 
 #include "base_definitions.h"
 #include "game_time_conversion.h"
@@ -109,7 +110,7 @@ enum
 	_text_medal_chain_7 = 0xf000746,
 	/* Medals for particular kinds of kills and for boarding a vehicle. Boarding requires no kill.
 	   Medal 10 has a text but is never awarded. */
-	_text_medal_damage_pair = 0xb000747,
+	_text_medal_sniper_kill = 0xb000747,
 	_text_medal_collision = 0xe000748,
 	_text_medal_melee = 0x9000749,
 	_text_medal_stealth = 0xc00074a,
@@ -574,7 +575,8 @@ void c_postgame_accuracy_tab::load(void *parameters)
 	}
 }
 
-/* The game type determines the headings for the two extra columns between place and score. */
+/* Labels the player, place, score and the two columns between them on the scores tab. The game type determines
+   the headings of those two. */
 // @retail 0x2338cf
 void c_postgame_player_scores_tab::load(void *parameters)
 {
@@ -929,7 +931,7 @@ c_postgame_statistics_list::c_postgame_statistics_list(
 
 				if (index != NONE)
 				{
-					((s_list_item_datum *)data->data)[index & 0xffff].item = (short)i;
+					((s_list_item_datum *)data->data)[index & k_record_pool_index_mask].item = (short)i;
 				}
 			}
 		}
@@ -943,7 +945,7 @@ c_postgame_statistics_list::c_postgame_statistics_list(
 // @retail 0x233319 destructor c_postgame_statistics_list
 // @retail 0x234509 deleting c_postgame_statistics_list
 
-/* No item counts as focused while the selection is disabled. */
+/* Tells whether the list's focus is on the item. While the selection is disabled the answer is always false. */
 // @retail 0x233e97
 bool c_postgame_statistics_list::focus_is_on_item(c_ui_widget *item)
 {
@@ -956,14 +958,16 @@ bool c_postgame_statistics_list::focus_is_on_item(c_ui_widget *item)
 	return result;
 }
 
+/* Makes the list with a row for each team. The rows cannot be selected. */
 // @retail 0x234169
 c_postgame_team_standings_list::c_postgame_team_standings_list(word user_flags) :
 	c_postgame_statistics_list(true, g_postgame_team_count, _postgame_row_team, user_flags)
 {
 }
 
-/* The players cannot be selected in the campaign, in an offline lobby and when the lobby opened the screen.
-   The same goes for the other lists of players, except the one of kills between players. */
+/* Makes the list with a row for each player. The rows cannot be selected in the campaign, in an offline lobby
+   and when the lobby opened the screen. The same goes for the other lists of players, except the one of kills
+   between players. */
 // @retail 0x2342ac
 c_postgame_player_scores_list::c_postgame_player_scores_list(bool selection_disabled, word user_flags) :
 	c_postgame_statistics_list(selection_disabled || session_lobby_is_campaign() || session_lobby_is_offline(),
@@ -978,7 +982,8 @@ c_postgame_combat_totals_list::c_postgame_combat_totals_list(bool selection_disa
 {
 }
 
-/* A player can always be selected here, because the selection chooses whose kills the list shows. */
+/* Makes the list of kills between players. A player can always be selected here, because the selection chooses
+   whose kills the list shows. */
 // @retail 0x23469d
 c_postgame_versus_list::c_postgame_versus_list(bool is_lobby_review, word user_flags) :
 	c_postgame_statistics_list(false, g_postgame_player_count, _postgame_row_player, user_flags),
@@ -1006,7 +1011,7 @@ c_postgame_accuracy_list::c_postgame_accuracy_list(bool selection_disabled, word
 void c_postgame_statistics_list::handle_item(s_controller_reference **controller, long *item)
 {
 	long handle = *item;
-	long index = handle & 0xffff;
+	long index = handle & k_record_pool_index_mask;
 
 	{
 		XONLINE_USER user;
@@ -1044,7 +1049,7 @@ void c_postgame_statistics_list::handle_item(s_controller_reference **controller
 	}
 }
 
-/* The online actions are not available when the lobby opened the screen. */
+/* Opens the online actions for the chosen player, except when the lobby opened the screen. */
 // @retail 0x2346c8
 void c_postgame_versus_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -1054,7 +1059,8 @@ void c_postgame_versus_list::handle_item(s_controller_reference **controller, lo
 	}
 }
 
-/* The texts take a pale gray tone of the team's color, the bitmap the color itself. */
+/* Shows the team's name, place and score. The texts take a pale gray tone of the team's color, the bitmap the
+   color itself. */
 // @retail 0x23418a
 void c_postgame_team_standings_list::fill_row(c_ui_widget *item, long row)
 {
@@ -1248,7 +1254,7 @@ void c_postgame_versus_list::fill_row(c_ui_widget *item, long row)
 	killed_by = header->find_child(_ui_widget_label, 2, false);
 	if (get_focused_datum() != NONE)
 	{
-		column = get_focused_datum() & 0xffff;
+		column = get_focused_datum() & k_record_pool_index_mask;
 	}
 	else
 	{
@@ -1314,7 +1320,7 @@ void c_postgame_medals_list::fill_row(c_ui_widget *item, long row)
 				_text_medal_chain_5,
 				_text_medal_chain_6,
 				_text_medal_chain_7,
-				_text_medal_damage_pair,
+				_text_medal_sniper_kill,
 				_text_medal_collision,
 				_text_medal_melee,
 				_text_medal_stealth,
@@ -1411,6 +1417,8 @@ void c_postgame_accuracy_list::fill_row(c_ui_widget *item, long row)
 	}
 }
 
+/* Each of the six tabs makes its own list. All but the team standings tell the list whether the lobby opened the
+   screen, in which case its rows offer no online actions. */
 // @retail 0x2337e9
 c_postgame_team_standings_tab::c_postgame_team_standings_tab(
 	long screen_id, long channel, long window_slot, word user_flags) :
@@ -1503,7 +1511,7 @@ void c_postgame_statistics_list::bind_item_row(c_ui_widget *item, long unused)
 
 	if (tab != 0 && tab == screen->tab_bar.focused)
 	{
-		long row = widget_item(item)->datum_index & 0xffff;
+		long row = widget_item(item)->datum_index & k_record_pool_index_mask;
 
 		if (row >= 0 && row < count)
 		{
@@ -1523,7 +1531,7 @@ void c_postgame_statistics_list::bind_item_row(c_ui_widget *item, long unused)
 	}
 }
 
-/* A random number from lower up to, but not including, upper; it uses the seed that is not deterministic. */
+/* Gives a random number from lower up to, but not including, upper, from the seed that is not deterministic. */
 __forceinline short postgame_random_range(short lower, short upper)
 {
 	dword *seed = &g_random_seeds->seed;
@@ -1746,6 +1754,7 @@ void c_postgame_statistics_screen::update_tree()
 	c_ui_widget::update_tree();
 }
 
+/* Leaves the party and the match once the player has confirmed it. Returns true to close the dialog. */
 // @retail 0x233786
 bool __stdcall postgame_on_leave_confirmed(long controller_index)
 {
@@ -1784,6 +1793,7 @@ bool c_postgame_statistics_screen::handle_back(s_widget_event *event)
 	return result;
 }
 
+/* Lets handle_back act on a button first, then passes every event on as for any screen. */
 // @retail 0x2336ef
 bool c_postgame_statistics_screen::handle_event(s_widget_event *event)
 {

@@ -15,6 +15,7 @@ struct color4f;
 union point3f;
 union vector3f;
 
+/* What particle_location_visit_particles calls for each particle. The position and velocity are in world space. */
 typedef void (__stdcall *t_particle_draw_callback)(
 	s_particle_datum *particle, s_particle_input_cache *inputs, point3f const *position, vector3f const *velocity,
 	real scale, color4f const *color, void *context);
@@ -23,7 +24,8 @@ typedef void (__stdcall *t_particle_draw_callback)(
    scale. */
 long __fastcall particle_system_is_in_sky(s_particle_system_datum *particle_system);
 
-/* Advance each root and its children by dt seconds. Delete finished systems. */
+/* Advance each root, a system that is attached to no particle, and its children by dt seconds. Delete finished
+   systems. */
 void __stdcall particle_systems_advance_roots(real dt);
 
 /* For each set bit n in mask, store particle input n in values[n]. Other entries stay unchanged.
@@ -45,15 +47,17 @@ void __fastcall particle_location_visit_particles(
 void __stdcall particle_system_emit_particle(
 	s_particle_system_datum *system, point3f const *position, vector3f const *velocity);
 
-/* Queue this system and its children. view_pass selects first person locations when true and world
-   locations otherwise. Independently, camera_relative transforms the sort position from camera space
-   and bypasses culling. force_visible skips cluster and frustum tests but keeps distance fading
-   outside the sky for locations in world space. */
+/* Queues this system and its children for drawing. Only the locations of the pass can queue a draw: the first person
+   locations when view_pass is true, the world locations otherwise. A transparent draw covers the location that queued
+   it. A material draw covers every location of the system, also those of the other pass.
+   Independently, camera_relative transforms the sort position from camera space and bypasses culling. force_visible
+   skips cluster and frustum tests but keeps distance fading outside the sky for locations in world space. */
 void __stdcall particle_system_queue_tree(
 	long system_index, bool view_pass, bool camera_relative, bool force_visible);
 
-/* Normally only the first person pass draws the viewer's weapon effects. When zoomed,
-   draws_when_zoomed selects both passes or neither for those effects. */
+/* Queues the roots that the current view can see, with their children. view_pass is true for the first person pass,
+   which normally is the only one to draw the effects on the viewer's weapon. While the viewer zooms, draws_when_zoomed
+   in the definition selects both passes or neither for those effects. */
 void __stdcall particle_systems_queue_for_view(bool view_pass);
 
 /* Returns the definition's recycles_particles flag. When set, an emitter accrues new particles

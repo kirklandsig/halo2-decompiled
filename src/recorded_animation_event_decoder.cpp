@@ -1,7 +1,9 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
-/* Decodes recorded animations in version 4. Timed events update the unit's initial controls.
-   A single turn can change facing, aim and look together. recorded_animation_control_fields.cpp
-   reads the individual control fields. */
+/* Decodes version 4 recordings by applying timed changes to a unit's controls.
+   Start with recorded_animation_read_initial_state and recorded_animation_apply_due_events near the end.
+   The second skips the event header and delay, then calls the handler for the event's type. A handler gets
+   the cursor at its payload and advances it. The turn handlers here can change facing, aim and look together.
+   recorded_animation_control_fields.cpp reads the individual control fields. */
 
 #include "base_definitions.h"
 #include "unit_recording_playback.h"
@@ -9,7 +11,6 @@
 #include "recorded_animation_control_fields.h"
 #include "recorded_animation_version_layouts.h"
 
-#define k_recorded_animation_half_turn_units 1000
 #define k_recorded_animation_angle_to_radians 0.0031415927f
 #define k_recorded_animation_event_type_shift 2
 #define k_recorded_animation_time_mode_mask 3
@@ -34,21 +35,22 @@ enum
 	k_recorded_animation_event_type_count = 24
 };
 
-/* Angles are in thousandths of half a turn. */
+/* The changes of yaw and pitch in a turn event with 16 bits for each. Angles are in thousandths of half a turn. */
 struct s_recorded_animation_angle_delta
 {
 	short yaw;
 	short pitch;
 };
 
+/* The yaw and pitch of one direction, in the same measure */
 struct s_recorded_animation_angles
 {
 	short yaw;
 	short pitch;
 };
 
-// Adds changes of 16 bits to a yaw and a pitch. A yaw that passes 1000 or -1000 is changed by half a turn, as
-// in recorded_animation_add_byte_angles.
+// Adds changes of 16 bits to a yaw and a pitch. A yaw that passes 1000 or -1000 moves back by half a turn,
+// as in recorded_animation_add_byte_angles.
 // @retail 0x29ed40
 PRIVATE void recorded_animation_add_short_angles(s_recorded_animation_angle_delta const *delta, s_recorded_animation_angles *angles)
 {
@@ -82,13 +84,13 @@ struct s_recorded_animation_directions
 
 /* View of s_unit_control_input. facing, aiming and looking occupy desired_heading,
    target_direction and head_direction respectively. */
-struct playback_unit_control_view
+struct s_playback_unit_control_view
 {
-	byte fields[0x28];
+	byte earlier_controls[0x28];
 	vector3f facing;
 	vector3f aiming;
 	vector3f looking;
-	byte fields4c[0x30];
+	byte later_controls[0x30];
 };
 
 /* The first byte of an event. The upper six bits are the type. The lower two tell how the delay is stored: 0
@@ -102,17 +104,17 @@ struct s_recorded_animation_event_header
 // aiming and looking in that order. The first selected direction turns and the others selected copy it.
 // Even a zero mask consumes both bytes.
 // @retail 0x29edc0
-PRIVATE void __stdcall recorded_animation_on_byte_turn(s_recorded_animation_directions *controller,
-	playback_unit_control_view *control, s_recorded_animation_event_header const *header, byte const **cursor)
+PRIVATE void __stdcall recorded_animation_on_byte_turn(s_recorded_animation_directions *directions,
+	s_playback_unit_control_view *control, s_recorded_animation_event_header const *header, byte const **cursor)
 {
 	char const *angle_deltas = (char const *)*cursor;
 	short mask = (header->type_and_time >> k_recorded_animation_event_type_shift) - k_recorded_animation_event_byte_turn_base;
 	short facing = mask & k_recorded_animation_turn_facing_flag;
 	if (mask & k_recorded_animation_turn_facing_flag)
 	{
-		recorded_animation_add_byte_angles(angle_deltas, (short *)&controller->facing);
-		real yaw = (real)controller->facing.yaw * k_recorded_animation_angle_to_radians;
-		real pitch = (real)controller->facing.pitch * k_recorded_animation_angle_to_radians;
+		recorded_animation_add_byte_angles(angle_deltas, (short *)&directions->facing);
+		real yaw = (real)directions->facing.yaw * k_recorded_animation_angle_to_radians;
+		real pitch = (real)directions->facing.pitch * k_recorded_animation_angle_to_radians;
 		control->facing.i = (real)(cos(yaw) * cos(pitch));
 		control->facing.j = (real)(sin(yaw) * cos(pitch));
 		control->facing.k = (real)sin(pitch);
@@ -122,31 +124,31 @@ PRIVATE void __stdcall recorded_animation_on_byte_turn(s_recorded_animation_dire
 	{
 		if (facing)
 		{
-			controller->aiming = controller->facing;
+			directions->aiming = directions->facing;
 			control->aiming = control->facing;
 		}
 		else
 		{
-			recorded_animation_add_byte_angles(angle_deltas, (short *)&controller->aiming);
-			recorded_animation_decode_direction(&control->aiming, &controller->aiming);
+			recorded_animation_add_byte_angles(angle_deltas, (short *)&directions->aiming);
+			recorded_animation_decode_direction(&control->aiming, &directions->aiming);
 		}
 	}
 	if (mask & k_recorded_animation_turn_looking_flag)
 	{
 		if (facing)
 		{
-			controller->looking = controller->facing;
+			directions->looking = directions->facing;
 			control->looking = control->facing;
 		}
 		else if (aiming)
 		{
-			controller->looking = controller->aiming;
+			directions->looking = directions->aiming;
 			control->looking = control->aiming;
 		}
 		else
 		{
-			recorded_animation_add_byte_angles(angle_deltas, (short *)&controller->looking);
-			recorded_animation_decode_direction(&control->looking, &controller->looking);
+			recorded_animation_add_byte_angles(angle_deltas, (short *)&directions->looking);
+			recorded_animation_decode_direction(&control->looking, &directions->looking);
 		}
 	}
 	*cursor += k_recorded_animation_byte_turn_size;
@@ -156,17 +158,17 @@ PRIVATE void __stdcall recorded_animation_on_byte_turn(s_recorded_animation_dire
 // recorded_animation_on_byte_turn select the directions that share the turn.
 // A zero mask consumes both shorts without changing any direction.
 // @retail 0x29ef20
-PRIVATE void __stdcall recorded_animation_on_short_turn(s_recorded_animation_directions *controller,
-	playback_unit_control_view *control, s_recorded_animation_event_header const *header, byte const **cursor)
+PRIVATE void __stdcall recorded_animation_on_short_turn(s_recorded_animation_directions *directions,
+	s_playback_unit_control_view *control, s_recorded_animation_event_header const *header, byte const **cursor)
 {
 	s_recorded_animation_angle_delta const *angle_delta = (s_recorded_animation_angle_delta const *)*cursor;
 	short mask = (header->type_and_time >> k_recorded_animation_event_type_shift) - k_recorded_animation_event_short_turn_base;
 	short facing = mask & k_recorded_animation_turn_facing_flag;
 	if (mask & k_recorded_animation_turn_facing_flag)
 	{
-		recorded_animation_add_short_angles(angle_delta, &controller->facing);
-		real yaw = (real)controller->facing.yaw * k_recorded_animation_angle_to_radians;
-		real pitch = (real)controller->facing.pitch * k_recorded_animation_angle_to_radians;
+		recorded_animation_add_short_angles(angle_delta, &directions->facing);
+		real yaw = (real)directions->facing.yaw * k_recorded_animation_angle_to_radians;
+		real pitch = (real)directions->facing.pitch * k_recorded_animation_angle_to_radians;
 		control->facing.i = (real)(cos(yaw) * cos(pitch));
 		control->facing.j = (real)(sin(yaw) * cos(pitch));
 		control->facing.k = (real)sin(pitch);
@@ -176,40 +178,42 @@ PRIVATE void __stdcall recorded_animation_on_short_turn(s_recorded_animation_dir
 	{
 		if (facing)
 		{
-			controller->aiming = controller->facing;
+			directions->aiming = directions->facing;
 			control->aiming = control->facing;
 		}
 		else
 		{
-			recorded_animation_add_short_angles(angle_delta, &controller->aiming);
-			recorded_animation_decode_direction(&control->aiming, &controller->aiming);
+			recorded_animation_add_short_angles(angle_delta, &directions->aiming);
+			recorded_animation_decode_direction(&control->aiming, &directions->aiming);
 		}
 	}
 	if (mask & k_recorded_animation_turn_looking_flag)
 	{
 		if (facing)
 		{
-			controller->looking = controller->facing;
+			directions->looking = directions->facing;
 			control->looking = control->facing;
 		}
 		else if (aiming)
 		{
-			controller->looking = controller->aiming;
+			directions->looking = directions->aiming;
 			control->looking = control->aiming;
 		}
 		else
 		{
-			recorded_animation_add_short_angles(angle_delta, &controller->looking);
-			recorded_animation_decode_direction(&control->looking, &controller->looking);
+			recorded_animation_add_short_angles(angle_delta, &directions->looking);
+			recorded_animation_decode_direction(&control->looking, &directions->looking);
 		}
 	}
 	*cursor += (long)sizeof(s_recorded_animation_angle_delta);
 }
 
 typedef void (__stdcall *animation_event_handler)(s_recorded_animation_directions *,
-	playback_unit_control_view *, s_recorded_animation_event_header const *, byte const **);
+	s_playback_unit_control_view *, s_recorded_animation_event_header const *, byte const **);
 
-// Type 0 consumes a header and delay only. Type 1 ends playback and stays under the cursor.
+// Indexed by event type. Type 0 consumes a header and delay only. Type 1 ends playback and stays under the
+// cursor. Types 7 to 14 and 15 to 22 are the turns. Counted from the first of its group, the type is the mask of
+// the directions that turn.
 animation_event_handler const g_recorded_animation_event_handlers_table[k_recorded_animation_event_type_count] =
 {
 	NULL,
@@ -241,11 +245,11 @@ animation_event_handler const g_recorded_animation_event_handlers_table[k_record
 // Reads the initial controls using control_version, then the facing, aiming and looking angles
 // that later turn events update.
 // @retail 0x29f080
-void __stdcall recorded_animation_read_initial_state(s_recorded_animation_directions *controller,
-	playback_unit_control_view *control, byte const **cursor, byte control_version)
+void __stdcall recorded_animation_read_initial_state(s_recorded_animation_directions *directions,
+	s_playback_unit_control_view *control, byte const **cursor, byte control_version)
 {
 	recorded_animation_read_unit_control(control, cursor, control_version);
-	*controller = *(s_recorded_animation_directions const *)*cursor;
+	*directions = *(s_recorded_animation_directions const *)*cursor;
 	*cursor += sizeof(s_recorded_animation_directions);
 }
 
@@ -253,8 +257,8 @@ void __stdcall recorded_animation_read_initial_state(s_recorded_animation_direct
 // The cursor stays on the end marker. The result is false only
 // when the remaining ticks equal the marker's delay. A larger value returns true.
 // @retail 0x29f0c0
-bool __stdcall recorded_animation_apply_due_events(s_recorded_animation_directions *controller,
-	playback_unit_control_view *control, long *unconsumed_ticks, byte const **cursor)
+bool __stdcall recorded_animation_apply_due_events(s_recorded_animation_directions *directions,
+	s_playback_unit_control_view *control, long *unconsumed_ticks, byte const **cursor)
 {
 	s_recorded_animation_event_header const *header;
 	unsigned short ticks;
@@ -291,7 +295,7 @@ bool __stdcall recorded_animation_apply_due_events(s_recorded_animation_directio
 		animation_event_handler handler =
 			g_recorded_animation_event_handlers_table[header->type_and_time >> k_recorded_animation_event_type_shift];
 		if (handler)
-			handler(controller, control, header, cursor);
+			handler(directions, control, header, cursor);
 		*unconsumed_ticks -= ticks;
 	}
 

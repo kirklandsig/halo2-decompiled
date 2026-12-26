@@ -16,13 +16,6 @@
 #define k_tree2d_node_flag 0x80000000
 #define k_tree2d_index_mask 0x7fffffff
 
-#define k_sector_up_positive_z_flag 0x10
-#define k_sector_up_negative_z_flag 0x20
-#define k_sector_up_positive_y_flag 0x40
-#define k_sector_up_negative_y_flag 0x80
-#define k_sector_up_positive_x_flag 0x100
-#define k_sector_up_negative_x_flag 0x200
-
 #define k_collision_surface_breakable_flag 8
 
 enum e_pathfinding_surface_type
@@ -108,37 +101,37 @@ long *pathfinding_get_surface_root(s_tree2d const *tree, long index, long object
 // @retail 0x1fa600
 inline void pathfinding_get_sector_up(vector3f *vector, long flags)
 {
-	if (flags & k_sector_up_positive_z_flag)
+	if (flags & k_pathfinding_sector_up_positive_z_flag)
 	{
 		vector->i = 0.0f;
 		vector->j = 0.0f;
 		vector->k = 1.0f;
 	}
-	else if (flags & k_sector_up_negative_z_flag)
+	else if (flags & k_pathfinding_sector_up_negative_z_flag)
 	{
 		vector->i = 0.0f;
 		vector->j = 0.0f;
 		vector->k = -1.0f;
 	}
-	else if (flags & k_sector_up_positive_y_flag)
+	else if (flags & k_pathfinding_sector_up_positive_y_flag)
 	{
 		vector->i = 0.0f;
 		vector->j = 1.0f;
 		vector->k = 0.0f;
 	}
-	else if (flags & k_sector_up_negative_y_flag)
+	else if (flags & k_pathfinding_sector_up_negative_y_flag)
 	{
 		vector->i = 0.0f;
 		vector->j = -1.0f;
 		vector->k = 0.0f;
 	}
-	else if (flags & k_sector_up_positive_x_flag)
+	else if (flags & k_pathfinding_sector_up_positive_x_flag)
 	{
 		vector->i = 1.0f;
 		vector->j = 0.0f;
 		vector->k = 0.0f;
 	}
-	else if (flags & k_sector_up_negative_x_flag)
+	else if (flags & k_pathfinding_sector_up_negative_x_flag)
 	{
 		vector->i = -1.0f;
 		vector->j = 0.0f;

@@ -384,7 +384,7 @@ double __stdcall real_whole_part_below(real value)
 	return floor(value);
 }
 
-/* It stays a call to match the original's code in path_is_left_corner_preferred. */
+/* It stays a call to match the original's code in path_is_right_corner_preferred. */
 __declspec(noinline) inline real normalize2d(point2f *vector);
 
 // Scales a 2D vector to length one and returns its old length. A vector shorter than 0.0001 stays as it is

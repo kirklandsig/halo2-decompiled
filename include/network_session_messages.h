@@ -1,6 +1,9 @@
 /* Machines in a party or match exchange these messages to join, change players and settings,
-   choose a new host and synchronize clocks. These records show the fields in memory. Some
-   messages carry just the session ID (s_session_id). */
+   choose a new host and synchronize clocks. The field widths in a packet come first. The messages in
+   memory begin at s_network_message_parameters_request, with the settings before the roster, joins and
+   elections. Some messages carry just the session ID (s_session_id).
+   The code that packs them is in network_messages_parameters.cpp for the settings,
+   network_messages_membership.cpp for the roster and join_and_election_messages.cpp for the rest. */
 
 #ifndef NETWORK_SESSION_MESSAGES_H
 #define NETWORK_SESSION_MESSAGES_H

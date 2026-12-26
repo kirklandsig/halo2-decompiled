@@ -95,7 +95,7 @@ enum e_link_connection_timer
 {
 	_link_connection_timer_packet_sent,
 	_link_connection_timer_reliable_sent,
-	_link_connection_timer_extra_sent,
+	_link_connection_timer_voice_sent,
 	_link_connection_timer_packet_received,
 	_link_connection_timer_acknowledged,
 	_link_connection_timer_voice_received,
@@ -137,7 +137,7 @@ public:
 /* One client registered by a connection or by the simulation view attached to it. */
 struct s_connection_handler
 {
-	dword type; /* e_connection_client_flags */
+	dword client_flags; /* e_connection_client_flags */
 	c_connection_client *client;
 };
 
@@ -189,7 +189,7 @@ struct s_link_connection
 
 	c_packet_link *packet_link;
 	void *out_of_band_gateway;
-	class c_session_message_dispatcher *handler;
+	class c_session_message_dispatcher *message_dispatcher;
 	s_connection_config const *config;
 	/* Each index is NONE until the connection acquires that stream. */
 	long acknowledgement_stream_index;
@@ -228,7 +228,7 @@ CHECK_SIZE(s_link_connection, 0xf8);
 
 /* The connection allocates both kinds of c_network_stream through this common prefix.
    Only c_network_message_stream has the codec table and outgoing window here. The number of occupied
-   fragment slots in the window is newest minus oldest. */
+   fragment slots in the window is newest minus last_retired. */
 struct s_network_stream_header
 {
 	byte vtable_bytes[sizeof(void *)];
@@ -263,13 +263,14 @@ void __stdcall message_stream_queue_message(
 long network_acknowledgement_stream_allocate(long owner);
 long network_message_stream_allocate(long owner);
 
-/* Only the low byte is valid. An unacknowledged connection cannot use an acknowledgement stream.
+/* Returns whether e_link_connection_flags can stand together. Only the low byte is valid. An unacknowledged
+   connection cannot use an acknowledgement stream.
    A message stream needs acknowledgements and the connection's own client needs both streams.
    Each pair of end flags is mutually exclusive. */
 bool link_connection_flags_valid(dword flags);
 
-/* Notify the view, remove the route and save the address. An established connection also tells
-   the peer its close reason unless a new handshake is replacing it. */
+/* Closes the connection for an e_link_connection_close_reason. Notifies the view, removes the route and saves the
+   address. An established connection also tells the peer the reason, except _link_connection_close_reason_replaced. */
 void link_connection_close(s_link_connection *connection, long reason);
 
 /* Close an open connection, free queued fragments and return its streams and slot to their pools. */
@@ -285,12 +286,12 @@ long link_connection_send_capacity(s_link_connection *connection);
 /* Close on timeout. Otherwise queue a request if the retry time has arrived and the count allows it. */
 void link_connection_update_handshake(s_link_connection *connection);
 
-/* With a message stream, queue a reply only when first_handshake is true. Without that stream,
-   answer every request through the gateway. */
+/* Sends both sequence numbers to the peer in reply to its handshake. With a message stream, the reply is queued only
+   when first_handshake is true. Without that stream, every request is answered through the gateway. */
 void link_connection_send_acknowledge(s_link_connection *connection, bool first_handshake);
 
-/* All three lookups take a pool index from zero through g_link_connection_capacity - 1.
-   They do not check the index or whether the slot is in use. */
+/* Returns the slot at a pool index from zero through g_link_connection_capacity - 1. This and the next two
+   lookups do not check the index or whether the slot is in use. */
 static inline s_link_connection *link_connection_get(long index)
 {
 	return &((s_link_connection *)g_link_connections)[index];
@@ -308,11 +309,13 @@ static inline s_network_stream_header *network_message_stream_get(long index)
 		index * k_message_stream_bytes);
 }
 
-/* The next three counts are zero unless the connection is established and tracks acknowledgements.
-   Outstanding bytes leave the total when the stream reports the packet's outcome in send order. */
+/* Returns the bytes of the packets whose outcome is still open. Bytes leave the total when the stream reports
+   the packet's delivery or loss in send order. This and the next two counts are zero unless the connection is
+   established and tracks acknowledgements. */
 long __fastcall link_connection_get_reliable_bytes(s_link_connection *connection);
 
-/* The pending count includes packets acknowledged ahead of a gap until their turn in send order. */
+/* Returns the number of packets whose outcome is still open. It includes packets acknowledged ahead of a gap until
+   their turn in send order. */
 long __fastcall link_connection_get_reliable_pending(s_link_connection *connection);
 
 /* Return 128 minus the gap between the newest send and the highest acknowledged sequence.
@@ -320,19 +323,19 @@ long __fastcall link_connection_get_reliable_pending(s_link_connection *connecti
    packets are still pending. */
 long __fastcall link_connection_get_reliable_window(s_link_connection *connection);
 
-/* On the first handshake, save the peer's sequence number and reset the timers. With a message
-   stream, wait for a packet acknowledgement before becoming established. Otherwise establish
-   at once. A repeat can still trigger an out-of-band reply. */
+/* Accepts the peer's handshake. The first one saves the peer's sequence number and resets the timers. With a
+   message stream, the connection waits for a packet acknowledgement before it counts as established. Without one it
+   is established at once. A repeat can still trigger an out-of-band reply. */
 void __fastcall link_connection_establish(s_link_connection *connection, long remote_sequence);
 
-/* Return true for an accepted packet, even if a client discards its tail. In-band reads start at
-   bit zero and report packet_size in wire bytes. Only accepted ones reset the receive timer and
-   dispatch messages. Out-of-band reads start at the current bit position. */
+/* Passes a received packet to the clients. Returns true for an accepted one, even if a client discards its tail.
+   In-band reads start at bit zero and report packet_size in wire bytes. Only accepted ones reset the receive timer
+   and dispatch messages. Out-of-band reads start at the current bit position. */
 bool __fastcall link_connection_read_packet(
 	s_link_connection *connection, s_bitstream *stream, long packet_size, bool out_of_band);
 
-/* Install a route and reset the streams. Only the initiator sends requests. At the same address
-   and receiving endpoint, a different local sequence replaces the old connection. An equal
+/* Starts a handshake with address: installs a route and resets the streams. Only the initiator sends requests. At
+   the same address and receiving endpoint, a different local sequence replaces the old connection. An equal
    sequence on another connection or a full route table closes this one with the no-route reason. */
 void __fastcall link_connection_connect(
 	s_network_address_and_port const *address, s_link_connection *connection, bool initiator);

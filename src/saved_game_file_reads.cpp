@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// Built-in saves come from the cache. Stored saves use a background task to read and verify the file.
+// Reads the data of a save by its file index. Built-in saves come from the cache. For stored saves a background
+// task reads the file and checks the signature behind the data, which shows whether anything changed it.
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -13,7 +14,8 @@
 
 struct s_saved_game_read_location : s_saved_game_file_location
 {
-	/* The local copies used to read, create and delete saves all have four bytes after the location. */
+	/* The local copies used to read, create and delete saves all have four bytes after the location, to match
+	   the original's code. */
 	byte unknown40[4];
 };
 
@@ -23,13 +25,14 @@ struct s_saved_game_file_path
 {
 	char text[k_saved_game_path_capacity];
 
+	/* Joins a save's directory and the data file's name for its type. Always returns true. */
 	bool build(const char *directory, long type)
 	{
 		return saved_game_compose_file_path(directory, text, type);
 	}
 };
 
-// Reads a saved file and keeps sound running while it waits for the result.
+// Reads a save's data, keeps sound running while it waits and returns whether the read succeeded.
 // Only a completed, unsuccessful task updates last_error.
 // A failed signature check leaves the data in the caller's buffer.
 // @retail 0x2161d0
@@ -55,8 +58,9 @@ bool saved_game_file_read_blocking(long file_index, void *buffer, long data_size
 	return succeeded;
 }
 
-// With the cache present, built-in reads finish immediately. Disk reads require a recognized
-// language in the cached or retained location.
+// Copies a built-in save from the cache or queues a read from the disk, and returns true if it did either.
+// The copy finishes at once. A queued read sets task->done at its end and reports its result in
+// task->succeeded. It requires a recognized language in the cached or retained location.
 // @retail 0x2162b0
 bool saved_game_file_read_async(long file_index, void *buffer, long data_size_bytes, s_saved_game_file_task *task)
 {
@@ -66,6 +70,7 @@ bool saved_game_file_read_async(long file_index, void *buffer, long data_size_by
 	{
 		s_saved_game_storage_cache *files = (s_saved_game_storage_cache *)g_saved_game_storage_cache;
 		long index = SAVED_GAME_INDEX_SLOT(file_index);
+		// The slot is in range if limiting it to the list leaves it unchanged.
 		long bounded_index = index < 0 ? 0 :
 			index > files->builtin_file_count - 1 ? files->builtin_file_count - 1 : index;
 		if (bounded_index == index && (dword)data_size_bytes <= sizeof(files->builtin_files[index].data))

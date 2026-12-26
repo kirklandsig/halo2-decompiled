@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// Lets scripts find a child at a marker, move children between markers and toggle an object's physics flag.
+// Lets scripts find a child at a marker, move children between markers and fix an object's rigid bodies in place.
+// A marker is a named place on a model. A child is an object attached to one of the parent's nodes.
 
 #include "object_search_marks.h"
 #include "base_definitions.h"
@@ -10,13 +11,14 @@
 #include "object_attachment.h"
 #include "game_havok_world.h"
 
-#define OBJECT_ATTACHMENT_GET(index) (((s_object_attachment_header *)g_object_headers->data)[(index) & 0xffff].object)
+#define OBJECT_ATTACHMENT_GET(index) (((s_object_attachment_header *)g_object_headers->data)[(index) & k_record_pool_index_mask].object)
 
+/* object_find_child_at_marker takes children nearer to the marker than this, in world units. */
 #define k_child_marker_distance 1.0f
 
-// Move children on the source node to the new marker. Reattaching changes the sibling
-// chain, so save the next link first and stamp each child to avoid visiting it twice.
-// Reattaching clears the child's model variant child flag.
+// Moves the children on the source marker's node to another marker of the same object. Reattaching changes the
+// sibling chain, so the loop saves the next link first and stamps each child to avoid visiting it twice.
+// Reattaching also clears the flag of a child that came with its parent's model variant.
 // @retail 0x13c5a0
 void object_children_reattach(
 	long object_index, long source_marker_name, long parent_marker_name, long child_marker_name)
@@ -31,9 +33,9 @@ void object_children_reattach(
 		{
 			s_object_attachment_view *child = OBJECT_ATTACHMENT_GET(child_index);
 			long next_index = child->next_sibling_index;
-			if (g_object_search_marks.marks[child_index & 0xffff] != g_object_search_marks.stamp)
+			if (g_object_search_marks.marks[child_index & k_record_pool_index_mask] != g_object_search_marks.stamp)
 			{
-				g_object_search_marks.marks[child_index & 0xffff] = g_object_search_marks.stamp;
+				g_object_search_marks.marks[child_index & k_record_pool_index_mask] = g_object_search_marks.stamp;
 				if (child->attached_node_index == marker.node_index)
 				{
 					object_detach_from_parent(child_index);
@@ -46,21 +48,21 @@ void object_children_reattach(
 	}
 }
 
-/* Sets or clears the physics flag of an object and rebuilds its physics component when the flag changes
-   (script function 63). */
+/* Script function 63 sets or clears the flag that keeps an object's rigid bodies from moving. A change rebuilds
+   the object's physics component, whose bodies then take or lose their fixed motion. */
 // @retail 0x10ad40
-void object_physics_flag_set(long object_index, bool enable)
+void object_set_fixed_motion(long object_index, bool fixed_motion)
 {
 	if (object_index != NONE)
 	{
 		s_object_attachment_view *object = OBJECT_ATTACHMENT_GET(object_index);
-		bool was_enabled = TEST_FIELD_BIT(object->physics_flag_byte);
+		bool was_fixed = TEST_FIELD_BIT(object->has_fixed_motion_byte);
 
-		if (enable)
-			object->physics_flag = true;
+		if (fixed_motion)
+			object->has_fixed_motion = true;
 		else
-			object->physics_flag = false;
-		if (was_enabled != enable)
+			object->has_fixed_motion = false;
+		if (was_fixed != fixed_motion)
 			havok_object_rebuild_component(object_index, 0);
 	}
 }

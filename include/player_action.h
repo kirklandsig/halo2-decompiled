@@ -67,7 +67,10 @@ CHECK_OFFSET(s_player_targeting_weights, primary_score, 0x4);
 CHECK_OFFSET(s_player_targeting_weights, secondary_score, 0x8);
 
 /* Unit commands in the action's button word. The gamepad sets several bits together for the
-   flashlight and offhand trigger. The simulation sends separate trigger states for each hand. */
+   flashlight and offhand trigger. The simulation sends separate trigger states for each hand.
+   Each switch bit flips a weapon's own switch (switch_target in weapons.h). It does not change weapons.
+   The bits have more names: _input_..._bit in player_control_gamepad_input.h follows the control that sets
+   a bit, _unit_input_..._bit in unit_object_type.h and .cpp the command that the unit gives its weapon. */
 struct s_player_action_buttons
 {
 	dword crouch_requested : 1;
@@ -88,12 +91,12 @@ struct s_player_action_buttons
 	dword secondary_fire_held : 1;
 	dword main_replicated_primary : 1;
 	dword main_replicated_secondary : 1;
-	dword light_20 : 1; /* Toggles the main weapon's switch. */
-	dword offhand_trigger_21 : 1; /* Offhand primary fire. */
-	dword : 1; /* Offhand secondary fire. */
+	dword main_switch_requested : 1;
+	dword offhand_primary_fire_held : 1;
+	dword offhand_secondary_fire_held : 1;
 	dword offhand_replicated_primary : 1;
 	dword offhand_replicated_secondary : 1;
-	dword light_25 : 1; /* Toggles the offhand weapon's switch. */
+	dword offhand_switch_requested : 1;
 	dword grenade_requested : 1;
 	dword unit_weapon_lowered : 1;
 	dword reload_requested : 1;

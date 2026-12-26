@@ -21,8 +21,9 @@ CHECK_SIZE(s_online_presence, 4);
 CHECK_OFFSET(s_online_presence, encoded.time, 2);
 CHECK_OFFSET(s_online_presence, encoded.state, 3);
 
-// ENCODE_MINUTES in online_logon.cpp uses the same intervals for activity and session times.
-// Subtracting the bias before multiplying gives the upper end of each interval.
+// The numbers that turn the time byte of a friend's presence back into minutes. ENCODE_MINUTES in online_logon.cpp
+// uses the same intervals for activity and session times. Subtracting the bias before multiplying gives the upper end
+// of each interval.
 enum
 {
 	k_presence_five_minute_bias = 47,
@@ -32,13 +33,6 @@ enum
 	k_session_time_saturated = k_presence_first_session_time + k_presence_time_saturated,
 	k_session_five_minute_bias = k_presence_first_session_time + k_presence_five_minute_bias,
 	k_session_ten_minute_bias = k_presence_first_session_time + k_presence_ten_minute_bias
-};
-
-enum
-{
-	k_presence_privacy_shift = 28,
-	k_presence_privacy_mask = 3,
-	k_presence_mode_shift = 30
 };
 
 // Starts the online task that the friends list needs, or starts it again if it has finished or
@@ -168,12 +162,14 @@ void online_friends_answer_request(DWORD controller_index, const XONLINE_FRIEND 
 
 dword online_friend_state_get_flags(DWORD state, DWORD title_id);
 
+// Gets the game's flags for a friend (e_friend_flag_bit).
 // @retail 0x8ceb0
 dword online_friend_get_flags(const XONLINE_FRIEND *friend_record)
 {
 	return online_friend_state_get_flags(friend_record->dwFriendState, friend_record->dwTitleID);
 }
 
+// Copies a friend's ID, game and session to result, with the friend's state as the game's flags.
 // @retail 0x8cec0
 void online_friend_copy(const XONLINE_FRIEND *friend_record, s_online_friend *result)
 {
@@ -247,8 +243,8 @@ DWORD online_friend_flags_get_state(dword flags)
 	return state;
 }
 
-/* Game invitations use the party session's listing ID. A session must be live and have a listing. Split in two, with
-   optimization switched off for the first part, to match the original's code. */
+/* Gives the listing ID of a session, or null unless the session is live and listed. This stands apart from the next
+   function, with optimization switched off, to match the original's code. */
 #pragma optimize("g", off)
 PRIVATE __forceinline s_session_id *friend_invite_get_session_id(c_network_game_session *session, long session_state)
 {
@@ -263,6 +259,7 @@ PRIVATE __forceinline s_session_id *friend_invite_get_session_id(c_network_game_
 }
 #pragma optimize("", on)
 
+/* Gives the listing ID of the party session, which a game invitation carries, or null. */
 PRIVATE __forceinline s_session_id *friend_invite_get_current_session_id(void)
 {
 	s_session_id *session_id = 0;
@@ -303,7 +300,7 @@ void online_friends_answer_game_invite(DWORD controller_index, const XONLINE_FRI
 		XOnlineFriendsAnswerGameInvite(controller_index, (XONLINE_FRIEND *)friend_record, answers[answer]);
 }
 
-// Answers a game invitation even from a player outside the friends list. Here _game_invite_answer_never
+// Answers a game invitation, even from a player outside the friends list. Here _game_invite_answer_never
 // asks the service to block future invitations from the sender. Opens a wait screen if the task starts.
 // @retail 0x8d0b0
 void online_game_invite_answer(DWORD controller_index, const XONLINE_FRIEND *invite, long answer)
@@ -337,13 +334,14 @@ void online_game_invite_answer(DWORD controller_index, const XONLINE_FRIEND *inv
 	}
 }
 
+// Tells whether the friend's title is this game, even if the friend is offline.
 // @retail 0x8d190
 bool online_friend_is_in_this_title(const XONLINE_FRIEND *friend_record)
 {
 	return online_title_is_this_title(friend_record->dwTitleID);
 }
 
-// Look up the game title in the console's language. Leave it blank if the friend is offline.
+// Gets the title of the friend's game in the console's language. The name stays blank if the friend is offline.
 // @retail 0x8d1a0
 void online_friend_get_title_name(const XONLINE_FRIEND *friend_record, wchar_t *name, short name_length)
 {
@@ -366,8 +364,9 @@ void online_friend_from_user(XONLINE_FRIEND *friend_record, const XONLINE_USER *
 	gamertag[XONLINE_GAMERTAG_SIZE - 1] = 0;
 }
 
-// Reads the presence (s_online_presence) of an online friend in this title while connected. A longer record with
-// the same signature still tells the time and the state, but no lobby privacy and multiplayer mode.
+// Reads what an online friend in this title is doing, and for how long, from the friend's s_online_presence. Returns
+// false and leaves status clear if there is no such record or no connection. A longer record with the same signature
+// still tells the time and the state, but no lobby privacy and multiplayer mode.
 // @retail 0x8d230
 bool online_friend_get_presence_status(const XONLINE_FRIEND *friend_record, s_friend_presence_status *status)
 {
@@ -383,6 +382,8 @@ bool online_friend_get_presence_status(const XONLINE_FRIEND *friend_record, s_fr
 		{
 			// Codes 0 to 126 describe the activity, 127 onward the session. The upper end of each
 			// interval gives the time, so even code 0 displays as one minute. The other duration stays zero.
+			// Read by its place in the friend's record, not through presence, to match the original's code. So is
+			// the state below.
 			byte time = friend_record->StateData[offsetof(s_online_presence, encoded.time)];
 			recognized = true;
 			if (time <= k_presence_five_minute_start - 1)

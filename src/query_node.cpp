@@ -2,8 +2,9 @@
 
 #include "query_node.h"
 
-// The pointer at offset 0xc leads to the parent on a hit node. On a tree shape it leads
-// to the container whose part() supplies each child in havok_tree_overlap.cpp.
+// Returns the parent of a physics hit node, or null at the root.
+// havok_tree_overlap.cpp also calls this on a tree shape, which has the container of its children
+// at the same offset, 0xc.
 // @retail 0x183d90
 s_node *s_node::get_link() const
 {

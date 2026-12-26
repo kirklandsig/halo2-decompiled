@@ -1,5 +1,5 @@
-/* A model's nodes carry its pose. Each region shows one permutation, which can change with damage or a change of
-   state. */
+/* A model's nodes carry its pose. Each region, a part such as the head, shows one permutation, a look that can
+   change with damage or a change of state. */
 
 #ifndef RENDER_MODEL_NODES_AND_PERMUTATIONS_H
 #define RENDER_MODEL_NODES_AND_PERMUTATIONS_H
@@ -30,8 +30,8 @@ long __fastcall model_find_node_by_name(long model_index, long name);
 /* Returns the referenced s_render_model_tag_view. Both the model and its render model must exist. */
 void *__fastcall model_get_render_model(long model_index);
 
-/* Uses the given position and axes as the parent transform for the root's local pose. The queue ensures
-   that each parent has its matrix before its children need it. */
+/* Builds each node's matrix from its local pose in orientations and its parent's matrix. The given position
+   and axes stand in for the parent of the root. */
 void __fastcall render_model_build_node_matrices(
 	vector3f const *forward, vector3f const *up, point3f const *position,
 	s_render_model_tag_view const *definition, transform4x3f *node_matrices,
@@ -44,9 +44,11 @@ void __fastcall render_model_choose_permutations(
 	long model_index, long variant_index, char *permutation_indices,
 	s_region_permutation_choice *region_choices, dword fixed_region_mask);
 
-/* Returns whether a variant choice matched. A filter of NONE selects all regions. A damage state of NONE keeps
-   the current damage and only force allows a decrease. Unless bit_index is NONE, each region's bit in bit_mask
-   supplies that state flag. A change of damage can replace the region's effect. */
+/* Changes the looks of the selected regions to suit the requested damage state and flags. Returns true if any
+   region found a look in the variant, also if only without the flags. A region without one keeps its look.
+   A filter of NONE selects all regions. A damage state of NONE keeps the current damage and only force allows
+   a decrease. Unless bit_index is NONE, each region's bit in bit_mask supplies that state flag. A change of
+   damage can replace the region's effect. */
 bool __fastcall object_change_region_permutations(
 	long object_index, long model_index, long variant_index, long region_filter, long damage_state,
 	bool force, long bit_index, short bit_mask, char *permutation_indices,

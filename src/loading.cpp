@@ -33,7 +33,7 @@
 struct s_map_load_request
 {
 	char const *map_name;
-	long priority;
+	long priority;                        /* e_map_copy_priority */
 	bool only_if_missing;                 /* leave a copy that is already asked for as it is */
 };
 
@@ -55,8 +55,9 @@ char const *g_loading_awaited_map_name;
 extern dword g_input_gamepad_change_grace_start_time;
 #endif
 
-// Pick the next background copy. A queued introduction keeps its priority until the menu
-// no longer needs it, when it can give way to another map.
+// Chooses the map for the next background copy and returns whether there is one. map_load_request_update decides
+// whether to ask for the copy. A queued introduction keeps its priority until the menu no longer needs it, when it
+// can give way to another map.
 // @retail 0x163680
 bool map_load_request_get(s_map_load_request *request)
 {
@@ -183,15 +184,16 @@ void map_load_request_update(void)
 }
 
 #if GAME_BUILD
-/* The two steps of cache_copy_advance that copy a map's data, a piece at a time. */
+/* Returns whether the copy is in one of the two steps of cache_copy_advance that copy a map's data, a piece at a
+   time. */
 static bool map_copy_is_in_data(void)
 {
 	return g_cache_copy_globals.state == _cache_copy_state_copy_piece ||
 		g_cache_copy_globals.state == _cache_copy_state_piece_copied;
 }
 
-// In the menus, request the next piece as soon as the last one finishes. Waiting for another
-// frame here would leave the disk idle.
+// Advances the copy once for each picture. In the menus, the next piece is requested as soon as the last one
+// finishes. Waiting for another frame here would leave the disk idle.
 void map_copy_advance_for_picture(void)
 {
 	s_loaded_scenario *scenario = g_scenario;
@@ -206,7 +208,7 @@ void map_copy_advance_for_picture(void)
 }
 #endif
 
-// A queued map keeps the copier busy even between transfers.
+// Returns whether the copier has nothing to do. A queued map keeps it busy even between transfers.
 // @retail 0x163870
 bool map_copy_is_idle(void)
 {
@@ -219,14 +221,14 @@ bool map_copy_is_idle(void)
 	return result;
 }
 
-// The wait loop tests for an open movie inline to match the original's code.
-// The background selector calls bink_playback_has_open_movie.
+// Returns whether a movie is open. The wait loop tests for one inline to match the original's code.
+// The choice of the background copy calls bink_playback_has_open_movie.
 static inline bool loading_bink_playing(void)
 {
 	return g_movie_player_state.movie && g_movie_player_state.initialized;
 }
 
-// The network and interface stay active while the movie plays. Packets in one batch share a timestamp.
+// Runs one frame of the network and the interface while the movie plays. Packets in one batch share a timestamp.
 static __forceinline void loading_screen_idle(void)
 {
 	if (g_network_subsystems_running)
@@ -245,7 +247,8 @@ static __forceinline void loading_screen_idle(void)
 }
 
 #if GAME_BUILD
-/* Between progress frames, let the disk thread copy several pieces of map data.
+/* Draws the progress screen if a picture is due. Between progress frames, the disk thread copies several pieces of
+   map data.
    Other steps, including retries after a read error, still advance once per frame. */
 static void loading_progress_frame_draw_when_due(real progress, bool asked_for_piece)
 {
@@ -266,7 +269,8 @@ static void loading_progress_frame_draw_when_due(real progress, bool asked_for_p
 }
 #endif
 
-/* Inlining cache_copy_priority only in map_request_and_wait matches the original's code. */
+/* Returns the priority of the map's copy, in progress or queued, or NONE if there is none. Inlining
+   cache_copy_priority only in map_request_and_wait matches the original's code. */
 static inline long cache_copy_priority_inlined(char const *map_name)
 {
 	long result = cache_copy_current_priority(map_name);
@@ -318,7 +322,6 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 			g_loading_awaited_map_name = map_name;
 
 			// Try the intro just once, even if its movie file is missing.
-			/* the introduction, the first time */
 			if (main_globals.intro_movie_pending)
 			{
 				char path[k_movie_path_length];
@@ -334,7 +337,7 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 				}
 				main_globals.intro_movie_pending = false;
 			}
-			/* the copy advances between pictures as disk operations finish */
+			// The copy advances between pictures as disk operations finish.
 			do
 			{
 				// Show progress only for the map that blocked the load.
@@ -442,7 +445,8 @@ long map_location_progress_get(char const *map_name)
 	return result;
 }
 
-// A missing map counts as pending even before it enters the queue. Three failed copies end the wait.
+// Returns whether the next campaign map still has to be copied. A missing map counts as pending even before it
+// enters the queue. Three failed copies end the wait.
 // @retail 0x163b60
 bool campaign_next_map_is_pending(void)
 {

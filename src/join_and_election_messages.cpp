@@ -1,6 +1,8 @@
 // @flags /O2 /Gr
 /* These messages let players join and leave a session, agree on a new host and synchronize clocks.
-   The message table pairs each message type with the functions that pack and unpack it.
+   The message table pairs each message type with the functions that pack and unpack it: an ..._encode function
+   writes the message to a bit stream, and a ..._decode function reads it back and returns false if it finds the
+   message cut short or invalid.
    Start at network_message_join_and_host_messages, at the end. */
 
 #include "base_definitions.h"
@@ -36,14 +38,17 @@
 		return false; \
 	}
 
+// Returns whether the mask has bits only for the first count machines.
 static inline bool mask_fits(dword mask, dword count)
 {
 	return count >= k_long_bits || (mask >> count) == 0;
 }
 
 // Packs a request to join a session, including the players and any reservation timeout.
-// Adding one to each player level and rating lets zero stand for NONE in the message.
-// Matchmaking also sends the party's levels, bandwidth, round-trip time, search duration and optional group ID.
+// Each player has a level and a rating in the hopper, the matchmaking playlist. Adding one to both
+// lets zero stand for NONE in the message.
+// Matchmaking also sends the average, highest and lowest level of the party, its host's bandwidth, the
+// round-trip time, the search duration and an optional group ID.
 // @retail 0x000acc20
 void __stdcall message_join_request_encode(s_bitstream *stream, long size, s_network_message_join_request *message)
 {
@@ -125,6 +130,8 @@ bool __stdcall message_join_request_decode(s_bitstream *stream, long size, s_net
 	return true;
 }
 
+// Packs the cancellation of a join request. It repeats the nonce, a random number that the machine made
+// for the request.
 // @retail 0x000ad1c0
 void __stdcall message_join_abort_encode(s_bitstream *stream, long size, s_network_message_join_abort *message)
 {
@@ -132,6 +139,7 @@ void __stdcall message_join_abort_encode(s_bitstream *stream, long size, s_netwo
 	bitstream_write_buffer(stream, &message->nonce, sizeof(message->nonce) * k_stream_bits_per_byte);
 }
 
+// Unpacks the cancellation of a join request.
 // @retail 0x000ad1e0
 bool __stdcall message_join_abort_decode(s_bitstream *stream, long size, s_network_message_join_abort *message)
 {
@@ -142,6 +150,7 @@ bool __stdcall message_join_abort_decode(s_bitstream *stream, long size, s_netwo
 	return false;
 }
 
+// Packs the host's refusal of a join request, with an e_join_refusal as the reason.
 // @retail 0x000ad230
 void __stdcall message_join_refuse_encode(s_bitstream *stream, long size, s_network_message_join_refuse *message)
 {
@@ -149,6 +158,7 @@ void __stdcall message_join_refuse_encode(s_bitstream *stream, long size, s_netw
 	stream_write_checked(stream, message->reason, k_join_refusal_bits);
 }
 
+// Unpacks the host's refusal of a join request. The reason is not checked.
 // @retail 0x000ad290
 bool __stdcall message_join_refuse_decode(s_bitstream *stream, long size, s_network_message_join_refuse *message)
 {
@@ -157,6 +167,7 @@ bool __stdcall message_join_refuse_decode(s_bitstream *stream, long size, s_netw
 	return stream_overflowed(stream) ? false : true;
 }
 
+// Unpacks a request to leave the session, which carries just the session ID.
 // @retail 0xad2e0
 bool __stdcall leave_session_decode(s_bitstream *stream, long size, s_session_id *message)
 {
@@ -165,6 +176,8 @@ bool __stdcall leave_session_decode(s_bitstream *stream, long size, s_session_id
 	return result;
 }
 
+// Packs a handoff: the roster index and the identity of the machine that is to become the host.
+// The outgoing host proposes it, and the machine confirms with the same fields.
 // @retail 0xad320
 void __stdcall handoff_encode(s_bitstream *stream, long size, s_network_message_handoff const *message)
 {
@@ -173,6 +186,7 @@ void __stdcall handoff_encode(s_bitstream *stream, long size, s_network_message_
 	bitstream_write_buffer(stream, &message->identity, k_member_identity_bits);
 }
 
+// Unpacks the proposal or confirmation of a new host.
 // @retail 0xad390
 bool __stdcall handoff_decode(s_bitstream *stream, long size, s_network_message_handoff *message)
 {
@@ -184,6 +198,7 @@ bool __stdcall handoff_decode(s_bitstream *stream, long size, s_network_message_
 	return false;
 }
 
+// Unpacks the notice that the session is disbanded, which carries just the session ID.
 // @retail 0xad3f0
 bool __stdcall session_disband_decode(s_bitstream *stream, long size, s_session_id *message)
 {
@@ -193,6 +208,9 @@ bool __stdcall session_disband_decode(s_bitstream *stream, long size, s_session_
 	return false;
 }
 
+// Packs the answer of a machine that declines to act as the host. An outgoing host also sends it to name
+// its successor. With a reason it says whether the machine knows the sender and, if it can, which host
+// the machine follows.
 // @retail 0xad430
 void __stdcall host_decline_encode(s_bitstream *stream, long size, s_network_message_host_decline const *message)
 {
@@ -207,6 +225,7 @@ void __stdcall host_decline_encode(s_bitstream *stream, long size, s_network_mes
 	}
 }
 
+// Unpacks the answer of a machine that declines to act as the host. Fields that were not sent stay untouched.
 // @retail 0xad530
 bool __stdcall host_decline_decode(s_bitstream *stream, long size, s_network_message_host_decline *message)
 {
@@ -224,12 +243,15 @@ bool __stdcall host_decline_decode(s_bitstream *stream, long size, s_network_mes
 	return false;
 }
 
+// Packs a request to leave the session, which carries just the session ID.
 // @retail 0xad5a0
 void __stdcall leave_session_encode(s_bitstream *stream, long size, s_session_id const *message)
 {
 	bitstream_write_buffer(stream, message, k_session_id_bits);
 }
 
+// Packs a machine's choice of a new host after the old one is lost, with the machines it knows.
+// One mask marks those that the proposed host can reach, the other those that agree on it.
 // @retail 0xad5c0
 void __stdcall election_encode(s_bitstream *stream, long size, s_network_message_election const *message)
 {
@@ -246,7 +268,8 @@ void __stdcall election_encode(s_bitstream *stream, long size, s_network_message
 	stream_write_checked(stream, message->map.agreement_mask, k_session_mask_bits);
 }
 
-// A proposal can list up to 16 machines. Both masks must refer only to machines in that list.
+// Unpacks a machine's choice of a new host. A proposal can list up to 16 machines, and both masks
+// must refer only to machines in that list.
 // @retail 0xad710
 bool __stdcall election_decode(s_bitstream *stream, long size, s_network_message_election *message)
 {
@@ -276,6 +299,7 @@ bool __stdcall election_decode(s_bitstream *stream, long size, s_network_message
 	return false;
 }
 
+// Packs the refusal of a proposed host, with an e_election_refusal as the reason.
 // @retail 0xad820
 void __stdcall election_refuse_encode(s_bitstream *stream, long size, s_network_message_election_refuse const *message)
 {
@@ -301,8 +325,8 @@ bool __stdcall election_refuse_decode(s_bitstream *stream, long size, s_network_
 	return false;
 }
 
-// The peer sends its local time in a request. The host echoes it in a reply
-// with its receive and send times on the session clock. All times are in milliseconds.
+// Packs one half of a clock exchange. The peer sends its local time in a request. The host echoes it
+// in a reply with its receive and send times on the session clock. All times are in milliseconds.
 // @retail 0xad940
 void __stdcall time_synchronize_encode(s_bitstream *stream, long size, s_network_message_time_synchronize const *message)
 {
@@ -329,9 +353,9 @@ void __stdcall time_synchronize_encode(s_bitstream *stream, long size, s_network
 	}
 }
 
-// The receiver supplies its own arrival time. The fourth timestamp lets the peer estimate
-// the clock offset from both directions of the exchange. The decoder checks for overflow
-// after reading the message type and does not check again after reading the timestamps.
+// Unpacks one half of a clock exchange and adds the receiver's own arrival time. With all four timestamps the peer
+// can estimate the clock offset from both directions of the exchange. The decoder checks for overflow after reading
+// the message type and does not check again after reading the timestamps.
 // @retail 0xad9e0
 bool __stdcall time_synchronize_decode(s_bitstream *stream, long size, s_network_message_time_synchronize *message)
 {
@@ -361,10 +385,12 @@ bool __stdcall time_synchronize_decode(s_bitstream *stream, long size, s_network
 	return result;
 }
 
-// The comparison callback for clock messages clears all four timestamps in the second message to NONE.
+// Clears all four timestamps in the second message to NONE and returns true. The message table
+// keeps it as the comparison callback of clock messages.
 // @retail 0xada90
 bool __stdcall time_synchronize_clear(long message_size, void *first, void *second)
 {
+	// Clearing the timestamps in two halves matches the original's code. A long of 0xff bytes is NONE.
 	memset(((s_network_message_time_synchronize *)second)->times, 0xff,
 		sizeof(((s_network_message_time_synchronize *)second)->times) / 2);
 	memset(((s_network_message_time_synchronize *)second)->times + 2, 0xff,
@@ -388,7 +414,9 @@ SESSION_CONTROL_DECODE(host_reestablish)
 SESSION_CONTROL_DECODE(peer_reestablish)
 SESSION_CONTROL_DECODE(peer_establish)
 
-// The registered sizes describe the records in memory. The number of bits sent depends on their fields.
+// Enters the messages of this file in the table of message types, each with its name, its size and
+// its two functions. The sizes describe the records in memory. The number of bits sent depends on
+// their fields.
 // @retail 0xadab0
 void network_message_join_and_host_messages(c_network_message_type_table *collection)
 {

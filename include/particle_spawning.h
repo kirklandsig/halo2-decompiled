@@ -21,10 +21,11 @@ void __fastcall particle_location_emit_particle(
 	s_particle_location_datum *location, s_particle_input_cache *inputs,
 	s_particle_system_datum *system, point3f const *position, vector3f const *velocity);
 
-/* Skip hidden effects and a full particle pool. Scale the local offset by position_scale.
-   step_fraction (0 to 1) is the fraction of step_time seconds before birth. It sets the initial
-   age in both spaces and the birth point along the emitter's path in world space. In emitter
-   space the particle moves for the remaining fraction of the step. */
+/* Makes one particle from the emitter's shape and creates the systems that are attached to it. A hidden source effect
+   or a full particle pool prevents the birth. position_scale scales the particle's offset from the emitter.
+   step_fraction (0 to 1) is the fraction of step_time seconds before birth. It sets the initial age, both in world
+   space and in emitter space, and in world space also the birth point along the emitter's path. In emitter space the
+   particle moves for the remaining fraction of the step. */
 void __fastcall particle_emitter_spawn_from_shape(
 	s_particle_system_datum *emitting_system, s_particle_emitter_definition const *spawn_definition,
 	dword packed_color, real step_fraction, real step_time, real position_scale,

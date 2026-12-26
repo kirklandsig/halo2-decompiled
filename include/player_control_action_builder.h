@@ -7,9 +7,11 @@
 
 struct s_player_action;
 
-/* acting_player_index is a player handle. Samples the gamepad even when a menu, pending request
-   or camera blocks input. Only a new confirm press survives in the sample, for cutscene reverts.
-   Updates the view and equipment choices for a controlled unit and writes the action and its targets.
+/* Builds one local player's action for this frame. Samples the gamepad, turns the view, updates the
+   equipment choices of a controlled unit and writes the action with its targets.
+   acting_player_index is a full player index, slot and salt (see data_array.h). The gamepad is sampled
+   even when a menu, pending request or camera blocks input. Then only a new confirm press survives in
+   the sample, because it can still ask for a revert during a cutscene.
    frame_seconds measures real time. elapsed_seconds follows the game speed. */
 void __stdcall player_control_build_action(
 	long acting_player_index, real frame_seconds, real elapsed_seconds, s_player_action *action);

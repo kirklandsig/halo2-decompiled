@@ -1,5 +1,6 @@
-// Routes received packet data and delivery reports to the three replication channels.
-// Each entity channel tracks the changes still owed to one machine.
+// Routes received packet data and delivery reports to the three replication channels: events, entities and controls.
+// Start at read_packet. The second half sets up and empties the entity channel, which tracks the changes still owed to
+// one machine.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -27,7 +28,9 @@ public:
 	virtual void packet_retired(long key, long is_delivered) = 0;
 };
 
-/* Read all channels before applying any changes, then release the payloads even on an error. */
+/* Reads the part of every channel from a packet and then applies them. Returns an e_replication_read_error. After an
+   error it reads no further and applies nothing. In the stream's skipping mode a good packet is not applied either.
+   Releases the payloads that nobody took over in every case. */
 // @retail 0x97d80
 long c_replication_packet_client::read_packet(dword *sequence, s_bitstream *stream)
 {
@@ -110,7 +113,8 @@ void c_replication_packet_client::message_retired(long sequence, long was_delive
 	}
 }
 
-// Assigns the channel its bit in the shared deletion mask and clears its entity slots.
+// Prepares an entity channel that knows no entity and does not send yet. view_index gives it its bit in the deletion
+// masks of the shared table.
 // @retail 0x97f60
 void replication_entity_channel_initialize(s_replication_entity_table *table, long view_index,
 	c_replication_entity_channel *self)
@@ -142,8 +146,8 @@ void replication_entity_channel_initialize(s_replication_entity_table *table, lo
 	self->is_initialized = true;
 }
 
-// Treats outstanding packets as lost and drops this channel's claim on each deleted entity.
-// The last channel waiting for a deletion releases the handle.
+// Makes the channel forget every entity. Treats outstanding packets as lost and drops this channel's claim on each
+// deleted entity. The last channel waiting for a deletion releases the handle.
 // The reset leaves both deletion counters as they stand after packet loss.
 // @retail 0x97fe0
 void c_replication_entity_channel::release_all_entities()
@@ -151,6 +155,7 @@ void c_replication_entity_channel::release_all_entities()
 	while (sent_packets != 0)
 		packet_retired(sent_packets->key, false);
 
+	/* One zero serves for _replication_entity_absent and for the flag. */
 	long cleared = 0;
 	s_replication_channel_entity *entry = entries;
 	for (long slot = 0; slot < k_entity_slot_count; slot++, entry++)
@@ -185,8 +190,8 @@ void c_replication_entity_channel::release_all_entities()
 	first_active_index = NONE;
 }
 
-// Record changed fields even before creation. Only a known entity with no dirty fields or pending deletion
-// adds to the pending update count. Even an empty mask can raise it.
+// Adds fields to those that wait to be sent for an entity, even before its creation. Only a known entity with no
+// dirty fields or pending deletion adds to the pending update count. Even an empty mask can raise it.
 // @retail 0x980d0
 void c_replication_entity_channel::mark_entity_changed(long handle, dword changed_fields)
 {
@@ -200,7 +205,7 @@ void c_replication_entity_channel::mark_entity_changed(long handle, dword change
 	entry->dirty_fields |= changed_fields;
 }
 
-// Reports pending work only while the channel can send.
+// Tells whether a creation, update or deletion waits to be sent. Always false while the channel cannot send.
 // @retail 0x98120
 bool c_replication_entity_channel::has_pending_work()
 {

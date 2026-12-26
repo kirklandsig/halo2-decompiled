@@ -19,6 +19,8 @@
 // The party host searches for a match and asks the first qualifying session to reserve places.
 // Every machine leaves the previous match before joining another. A timeout or a search that ends
 // normally with no selection sends the party back to the choice of hosting or searching.
+// Returns true to ask the session manager for another update, after a selection even if joining fails,
+// after a reported error and after a return to that choice.
 // @retail 0x70ea0
 bool matchmaking_update_search(c_session_state_matchmaking *state)
 {
@@ -48,6 +50,7 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 		}
 		if (state->is_search_active && !match->state)
 		{
+			// The matchmaking state holds the chosen session as bytes, hence the casts below.
 			s_search_session *selected = (s_search_session *)state->selected_session;
 			if (session_search_select(search, selected))
 			{

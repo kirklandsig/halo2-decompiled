@@ -19,6 +19,8 @@
 #include "player_queries.h"
 #include "game_havok_world.h"
 
+// The types not named here belong to the game types: the ball's in team_ball_scoring.cpp and the hill's in
+// hill_and_territories.cpp.
 enum e_spawn_influence_type
 {
 	_spawn_enemy = 0,
@@ -47,7 +49,8 @@ enum
 	k_spawn_types_per_batch = 6,
 	k_team_designator_count = sizeof(((s_game_engine_globals *)0)->team_designators) / sizeof(short),
 	k_match_player_count = sizeof(((s_game_engine_globals *)0)->players) / sizeof(s_game_engine_player_state),
-	_model_variant_child_bit = 26,
+	/* The layer of a living biped, _collision_layer_biped in physics_model_body_assembly.h. It is written again here
+	   because that header brings in the classes of the physics engine. */
 	k_spawn_contact_filter = 9,
 	k_capsule_shape_offset = offsetof(s_physics_capsule_element, capsule),
 	k_transformed_sphere_offset = offsetof(s_physics_transformed_sphere, placement)
@@ -57,6 +60,7 @@ enum
 #define k_spawn_shape_lift 0.0701f
 #define k_random_fraction_scale (1.f / 65535.f)
 
+// How far one type of influence reaches and how much it weighs.
 struct s_spawn_influence_type
 {
 	union
@@ -90,6 +94,7 @@ byte g_spawn_influence_types_table[k_spawn_influence_type_count * sizeof(dword)]
 	148, 7, 0, 14, 149, 7, 0, 14, 150, 7, 0, 9, 151, 7, 0, 20
 };
 
+// How much chance, vehicles and projectiles count, from the multiplayer globals tag.
 // vehicle_time and projectile_time are seconds of travel to predict from the current velocity.
 struct s_spawn_motion_settings
 {
@@ -114,6 +119,7 @@ struct s_spawn_type_defaults
 };
 CHECK_SIZE(s_spawn_type_defaults, 0x1c);
 
+// The heights, types and motion settings within the multiplayer globals tag.
 struct s_spawn_defaults
 {
 	byte unknown00[0x150];
@@ -165,7 +171,7 @@ enum
 void spawn_influences_initialize()
 {
 	s_spawn_globals_tag_view *tag =
-		(s_spawn_globals_tag_view *)g_tag_instances[g_globals_tag->index & 0xffff].bytes;
+		(s_spawn_globals_tag_view *)g_tag_instances[g_globals_tag->index & k_tag_index_mask].bytes;
 	s_spawn_defaults *definition = tag->runtime;
 	s_scenario_spawn_settings_view *scenario = (s_scenario_spawn_settings_view *)g_scenario;
 	s_spawn_influence_globals *globals = SPAWN_GLOBALS;
@@ -206,6 +212,7 @@ void spawn_influences_initialize()
 	}
 }
 
+// Appends an influence to the list unless the list is full.
 __forceinline void spawn_influence_add(s_spawn_influence_list *list, point3f const *point,
 	real inner_radius, real outer_radius, real upper_height, real lower_height, real weight)
 {
@@ -222,6 +229,7 @@ __forceinline void spawn_influence_add(s_spawn_influence_list *list, point3f con
 	}
 }
 
+// Appends an influence at point with the radii and weight of the type, unless the list is full.
 // @retail 0x23ba10
 void spawn_influence_add_by_type(long type, point3f const *point, s_spawn_influence_list *list)
 {
@@ -303,7 +311,8 @@ void spawn_zone_get_height_limits(s_spawn_settings_view *zone, real *upper_heigh
 	if (zone->lower_height == 0.0f)
 	{
 		long globals_index = g_globals_tag->index;
-		s_spawn_globals_tag_view *tag = (s_spawn_globals_tag_view *)g_tag_instances[globals_index & 0xffff].flags;
+		s_spawn_globals_tag_view *tag =
+			(s_spawn_globals_tag_view *)g_tag_instances[globals_index & k_tag_index_mask].bytes;
 		long scenario_count = scenario->count;
 		s_spawn_defaults *globals = tag->runtime;
 
@@ -327,7 +336,8 @@ void spawn_zone_get_height_limits(s_spawn_settings_view *zone, real *upper_heigh
 	if (zone->upper_height == 0.0f)
 	{
 		long globals_index = g_globals_tag->index;
-		s_spawn_globals_tag_view *tag = (s_spawn_globals_tag_view *)g_tag_instances[globals_index & 0xffff].flags;
+		s_spawn_globals_tag_view *tag =
+			(s_spawn_globals_tag_view *)g_tag_instances[globals_index & k_tag_index_mask].bytes;
 		long scenario_count = scenario->count;
 		s_spawn_defaults *globals = tag->runtime;
 
@@ -349,9 +359,9 @@ void spawn_zone_get_height_limits(s_spawn_settings_view *zone, real *upper_heigh
 	}
 }
 
-/* In multiplayer, adds a random fraction of the weight in the globals tag to the local influences.
-   Deterministic scoring advances the caller's seed. Other draws advance the global seed.
-   Outside multiplayer the score is zero. */
+/* Returns the score of a spawn point: the weights of the influences at the point plus a random share of the
+   random weight in the globals tag. Outside multiplayer the score is zero.
+   Deterministic scoring advances the caller's seed. Other draws advance the global seed. */
 // @retail 0x23ba90
 real spawn_point_score(point3f const *point, long player_index, bool deterministic,
 	s_spawn_influence_list *list, dword *seed)
@@ -366,7 +376,7 @@ real spawn_point_score(point3f const *point, long player_index, bool determinist
 	{
 		s_tag_header_globals *header = g_globals_tag;
 		s_spawn_defaults *globals =
-			((s_spawn_globals_tag_view *)g_tag_instances[header->index & 0xffff].flags)->runtime;
+			((s_spawn_globals_tag_view *)g_tag_instances[header->index & k_tag_index_mask].bytes)->runtime;
 
 		real *random_weight_pointer = &globals->constants->random_weight;
 		// The random weight pointer stays on the stack and the seed choice is read before the weight
@@ -389,7 +399,7 @@ real spawn_point_score(point3f const *point, long player_index, bool determinist
 // @retail 0x23b170
 void spawn_influences_collect_zones(long player_index, s_spawn_influence_list *list)
 {
-	s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index & 0xffff];
+	s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index & k_player_slot_mask];
 	s_scenario_spawn_settings_view *scenario = (s_scenario_spawn_settings_view *)g_scenario;
 	if (scenario->count > 0)
 	{
@@ -403,7 +413,7 @@ void spawn_influences_collect_zones(long player_index, s_spawn_influence_list *l
 		for (long i = 0; i < block->count; i++)
 		{
 			s_spawn_zone *zone = &block->zones[i];
-			// Translate the map designators to the teams playing this round.
+			// In a team game the zone counts only for the teams that the round assigns to its bases.
 			bool teams = game_engine_get() != NULL;
 			if (teams)
 				teams = TEST_FIELD_BIT(g_current_game->variant_flags.teams_enabled);
@@ -486,7 +496,7 @@ struct s_spawn_engine_globals_view
 };
 CHECK_SIZE(s_spawn_engine_globals_view, 0x6d8);
 
-// Outside multiplayer no team is hostile.
+// Tells whether the two teams are enemies in the current game type. Outside multiplayer no team is hostile.
 static inline bool spawn_is_opposing_team(short team, short other_team)
 {
 	bool result = false;
@@ -504,7 +514,7 @@ static inline bool spawn_is_opposing_team(short team, short other_team)
 // @retail 0x23b8e0
 void spawn_influences_collect_players(long player_index, s_spawn_influence_list *list)
 {
-	s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index & 0xffff];
+	s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index & k_player_slot_mask];
 	s_player_iterator iterator;
 
 	iterator.data = g_player_records;
@@ -537,7 +547,7 @@ void spawn_influences_collect_players(long player_index, s_spawn_influence_list 
 			if (!game_engine_get() || !game_engine_is_team_variant() || !spawn_is_opposing_team(player->team, other->team))
 			{
 				s_spawn_player_state_view *state =
-					&((s_spawn_engine_globals_view *)g_multiplayer_match_state)->players[other_index & 0xffff];
+					&((s_spawn_engine_globals_view *)g_multiplayer_match_state)->players[other_index & k_player_slot_mask];
 
 				if (state->has_death_marker && state->death_marker_duration_ticks)
 				{
@@ -548,6 +558,7 @@ void spawn_influences_collect_players(long player_index, s_spawn_influence_list 
 	}
 }
 
+// Gives the position after prediction_time seconds at a constant velocity.
 static inline void spawn_influence_predict_position(
 	point3f const *point, vector3f const *velocity, real prediction_time, point3f *result)
 {
@@ -563,9 +574,9 @@ static inline void spawn_influence_predict_position(
 void spawn_influences_collect_moving_objects(long player_index, s_spawn_influence_list *list)
 {
 	s_spawn_defaults *globals_tag =
-		((s_spawn_globals_tag_view *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->runtime;
+		((s_spawn_globals_tag_view *)g_tag_instances[g_globals_tag->index & k_tag_index_mask].bytes)->runtime;
 	s_spawn_motion_settings *settings = globals_tag->constants;
-	s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index & 0xffff];
+	s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index & k_player_slot_mask];
 	struct
 	{
 		s_object_common_datum *object;
@@ -583,7 +594,7 @@ void spawn_influences_collect_moving_objects(long player_index, s_spawn_influenc
 		if (type_mask & k_object_vehicle_flag)
 		{
 			// Skip destroyed vehicles and those a model variant adds to another object.
-			if (TEST_FIELD_BIT(object->body_depleted) || (bool)((object->object_flags >> _model_variant_child_bit) & 1))
+			if (TEST_FIELD_BIT(object->body_depleted) || (bool)((object->object_flags >> _object_variant_child_bit) & 1))
 				continue;
 
 			// A biped without a controlling player counts as a rider but cannot make the vehicle hostile.
@@ -598,7 +609,7 @@ void spawn_influences_collect_moving_objects(long player_index, s_spawn_influenc
 				{
 					no_biped_rider = false;
 					if (child->controlling_player != NONE &&
-						((s_player_datum *)g_player_records->data)[child->controlling_player & 0xffff].team !=
+						((s_player_datum *)g_player_records->data)[child->controlling_player & k_player_slot_mask].team !=
 						player->team)
 						no_enemy_rider = false;
 				}
@@ -628,7 +639,7 @@ void spawn_influences_collect_moving_objects(long player_index, s_spawn_influenc
 			// The projectile's arming delay and hazard radius decide whether it counts.
 			// The multiplayer settings supply both radii of its influence.
 			s_projectile_definition *definition =
-				(s_projectile_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+				(s_projectile_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 			if (definition->arming_seconds > 0.f && definition->hazard_radius > 0.f)
 			{
 				point3f predicted;
@@ -641,8 +652,8 @@ void spawn_influences_collect_moving_objects(long player_index, s_spawn_influenc
 	}
 }
 
-// Gather influences in order for the spawning player. Once the 128 places fill up,
-// later influences are discarded. Outside multiplayer the list stays empty.
+// Collects the influences for the spawning player: zones, moving objects, players, then those of the game type. Once
+// the 128 places fill up, later influences are discarded. Outside multiplayer the list stays empty.
 // @retail 0x23bc40
 void spawn_influences_collect(long player_index, s_spawn_influence_list *list)
 {
@@ -665,7 +676,7 @@ bool spawn_point_has_room(long tag_index, point3f const *position)
 	bool result = true;
 	if (tag_index != NONE)
 	{
-		s_biped_definition *definition = (s_biped_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_biped_definition *definition = (s_biped_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 		transform4x3f matrix;
 		matrix.scale = 1.f;
 		matrix.forward.i = 1.f;

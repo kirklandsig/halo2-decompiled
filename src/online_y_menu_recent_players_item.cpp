@@ -183,7 +183,7 @@ void c_y_menu_recent_players_list::bind_item_row(c_ui_widget *item, long unused)
 		{
 			dword values[k_ui_appearance_words];
 			// xuid is also the address of the whole cached player, whose colors, model and emblem follow the ID.
-			player_configuration_get_appearance((s_player_status_values *)values, (s_player_status_source const *)xuid);
+			player_configuration_get_appearance((s_player_appearance_output *)values, (s_recent_player_appearance_source const *)xuid);
 			widget_item_set_value_range(datum->player.highest_level, &layout);
 			word *name_text = datum->player.name;
 			memcpy(layout.appearance, values, sizeof(values));

@@ -12,16 +12,19 @@
 
 /* The recording must be shorter than this many bytes. */
 enum { k_voice_mail_capacity = 0x499a };
+
+/* The format number that goes with each recording. The game knows only this one. */
 enum { k_voice_mail_format = 1 };
 
 struct s_online_message_entry;
 struct s_online_message_block;
 
-/* Requires room for k_maximum_messages. Writes the number received to count, zero on failure or offline.
-   The incoming count does not limit the number copied. */
+/* Copies the summaries of the user's inbox into entries, which must have room for k_maximum_messages. Writes the
+   number copied to count, zero on failure or offline. The incoming count does not limit the number copied. */
 void __stdcall online_messages_enumerate(DWORD controller_index, s_online_message_entry *entries, long *count);
 
-/* Matches the sender's user ID. Callers pass an e_selected_player_source as mode.
+/* Tells whether the user has a message from the sender that qualifies for the selected player's menu. mode is the
+   e_selected_player_source of that menu.
    Friends excludes clan invites, Clan excludes friend requests, and Recent Players and Postgame
    require a game invite. The default excludes both friend requests and clan invites. */
 bool __fastcall online_messages_find_from(const XUID *sender, DWORD controller_index, long mode);
@@ -35,9 +38,9 @@ void __fastcall online_message_delete(DWORD controller_index, DWORD message_id, 
 /* Starts reading the message and marks it as read. Returns the task index or NONE. */
 long __fastcall online_message_details(DWORD controller_index, const s_online_message_entry *entry);
 
-/* Pass an e_online_message_property and a buffer size in bytes. Clears the buffer and both outputs
-   before reading from the details task. Returns true
-   on success. Only a short buffer sets too_small and reports the required byte count. */
+/* Reads one e_online_message_property from a finished task of online_message_details and returns true on success.
+   size is the buffer's size in bytes. Clears the buffer and both outputs before reading. Only a short buffer sets
+   too_small and reports the required byte count. */
 bool __fastcall online_message_details_get_property(
 	long task_index, long property, void *buffer, DWORD size, bool *too_small, DWORD *required_size);
 
@@ -46,11 +49,11 @@ bool __fastcall online_message_details_get_property(
 long __fastcall online_message_download_attachment(
 	long details_task_index, long property, void *buffer, DWORD size);
 
-/* Copies up to k_online_message_text_length minus one wide characters and terminates the text. */
+/* Sets the draft's text, cut to k_online_message_text_length minus one wide characters. */
 void __fastcall online_message_block_set_text(s_online_message_block *block, const wchar_t *text);
 
-/* Borrows a recording and stores its byte count and duration in milliseconds. A size at or above
-   k_voice_mail_capacity leaves the previous recording in place. */
+/* Attaches a recording to the draft without copying it. voice_recording is its address, the size is in bytes and the
+   duration in milliseconds. A size at or above k_voice_mail_capacity leaves the previous recording in place. */
 void __fastcall online_message_block_set_voice(
 	s_online_message_block *block, long voice_size, long voice_recording, long voice_duration);
 
@@ -62,9 +65,10 @@ void __fastcall online_message_block_free(s_online_message_block *block);
 long __fastcall online_message_send_to_gamertag(
 	s_online_message_block *block, long controller_index, const char *gamertag);
 
-/* Friend requests and clan invites use only the first recipient. Game invites and plain messages
-   use recipient_count. A plain message needs text or a voice recording. Returns the task index and
-   leaves the block for the task screen to free. If no task starts, frees the block and returns NONE. */
+/* Starts sending the draft to users given by their Xbox Live IDs. Friend requests and clan invites use only the
+   first recipient. Game invites and plain messages use recipient_count. A plain message needs text or a voice
+   recording. Returns the task index and leaves the block for the task screen to free. If no task starts, frees the
+   block and returns NONE. */
 long __fastcall online_message_send_to_users(
 	s_online_message_block *block, long controller_index, const XUID *recipients, long recipient_count);
 

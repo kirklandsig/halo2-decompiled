@@ -71,11 +71,12 @@ struct s_scenario_scripting_view
 	s_scenario_scripting_data *scripting_data;
 };
 
-/* Measure in the shared coordinate system if both points use the same node, otherwise in world space. */
+/* These two give the distance between two path points and its square. Points relative to the same node are measured as
+   they are stored, any others in world space. */
 real path_point_distance(s_path_node_position const *first, s_path_node_position const *second);
 real path_point_distance_squared(s_path_node_position const *first, s_path_node_position const *second);
 
-/* The second point is already in world space. */
+/* Returns the squared distance in world space between a path point and a point that is already in world space. */
 inline real path_point_world_distance_squared(s_path_node_position const *first, point3f const *second);
 
 /* Both vectors are in world space and run from the first argument to the second. */

@@ -16,6 +16,7 @@
 #define k_minimum_particle_speed 0.0001f
 #define k_degrees_per_turn 360.f
 
+/* An estimate of one over the square root, from the processor's instruction for it */
 PRIVATE __forceinline real particle_inverse_sqrt(real squared)
 {
 	real inverse;
@@ -45,7 +46,8 @@ PRIVATE __forceinline void particle_random_fraction(dword *seed, real &result)
 	result = random_next_real(seed, NULL, 0);
 }
 
-// The half width and half height of the area that the effect spawns in, or 0 for a system without an effect.
+// Points to the half width (x) and half height (y) of the area in which the system's effect spawns particles. For a
+// system without an effect it points to the origin, so both are zero.
 PRIVATE __forceinline point2f const *particle_spawn_extents(s_particle_system_datum const *system)
 {
 	if (system->effect_index != NONE)
@@ -204,7 +206,9 @@ void particle_initialize_from_shape(real const *property_inputs, s_particle_datu
 		particle->velocity.k = (real)cos(azimuth) * radial;
 		break;
 	}
-	case _particle_emitter_shape_disc:  // world space particles probe for a surface above the disc
+	// From a disc about forward, straight up. In world space particle_emitter_spawn_from_shape then looks for a surface
+	// there and puts the particle on it.
+	case _particle_emitter_shape_disc:
 	{
 		real azimuth;
 		particle_random_fraction(&g_random_seeds->seed, azimuth);

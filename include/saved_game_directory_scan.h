@@ -1,5 +1,6 @@
-/* The storage scan identifies saves by the files in each directory and collects their display names.
-   Device number memory_unit is 0 for the hard disk and 1 through 8 for controller memory units. */
+/* The storage scan identifies saves by the files in each directory and collects their display names. The helpers
+   build a device's root path and a save's file path. Device number memory_unit is 0 for the hard disk and
+   1 through 8 for controller memory units. */
 
 #ifndef SAVED_GAME_DIRECTORY_SCAN_H
 #define SAVED_GAME_DIRECTORY_SCAN_H
@@ -16,8 +17,10 @@ bool __fastcall saved_game_compose_file_path(const char *directory, char *path, 
 /* Counts all save directories on the storage device regardless of file type. */
 long __fastcall saved_game_storage_count_directories(long memory_unit);
 
-/* Visits directories in the order found. In each, tries filenames in save type order and appends
-   the first match. Stops at k_saved_game_location_count entries in all. Skips devices without a drive letter. */
+/* Appends to list an entry for each save directory on the device that holds a known file. In each directory it
+   tries the filenames in save type order and takes the first that exists. Directories come in the order found,
+   behind the entries already there. Once the list holds k_saved_game_location_count entries, the next match
+   ends the scan. A device without a drive letter adds nothing. */
 void __fastcall saved_game_storage_list_files(long memory_unit, s_saved_game_location_table *list);
 
 #endif

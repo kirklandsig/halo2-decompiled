@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-// One way the page cache allocator chooses between two spans for a new block.
+// One way the page cache allocator chooses between two spans, runs of pages that it could free for a new block.
 // It weighs the age of each span against its number of pages.
 
 #include "layout_checks.h"
@@ -15,8 +15,9 @@ enum
 
 CHECK_SIZE(s_block_candidate, 0x10);
 
-/* Caps each age at 300 ticks. If the ages differ by more than 150 ticks, the older span wins.
-   Otherwise the span with fewer pages wins. A tie keeps best. Keep this function out of line. */
+/* Returns true if candidate should replace best as the span to free. Each age is capped at 300 ticks. If the
+   ages differ by more than 150 ticks, the older span wins. Otherwise the span with fewer pages wins.
+   A tie keeps best. The pragmas keep this function out of line, as in the original. */
 #pragma auto_inline(off)
 // @retail 0x13d320
 bool physical_memory_candidate_is_better(s_page_cache_allocator const *physical,

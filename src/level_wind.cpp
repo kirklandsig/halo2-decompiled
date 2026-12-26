@@ -69,7 +69,7 @@ void level_wind_sample_cell(short cell_index, real const *position, byte flags, 
 			if (!(mode & k_wind_keep_direction_flag))
 				noise_scale = tag->noise_scale;
 			vector3f noise;
-			level_wind_sample_noise(&noise, position, tag->noise_scale * cell->interpolation, tag->noise_rate);
+			level_wind_sample_noise(&noise, position, tag->noise_scale * cell->strength, tag->noise_rate);
 			out->i = cell->direction.i * (1.0f - noise_scale) + noise.i;
 			out->j = cell->direction.j * (1.0f - noise_scale) + noise.j;
 			out->k = cell->direction.k * (1.0f - noise_scale) + noise.k;
@@ -140,14 +140,15 @@ void level_wind_update(void)
 			cell->yaw_variation += random_step();
 			cell->yaw_variation = pin_real(cell->yaw_variation, -1.0f, 1.0f);
 
-			cell->interpolation = (tag->maximum_strength - tag->minimum_strength) * cell->strength_fraction + tag->minimum_strength;
+			cell->strength = (tag->maximum_strength - tag->minimum_strength) * cell->strength_fraction +
+				tag->minimum_strength;
 
 			vector3f_get_yaw_and_pitch(&angles, &direction);
 			angles.j += tag->vertical_angle_span * cell->pitch_variation * k_wind_half_span;
 
 			direction_from_angles(&cell->direction, angles.i + cell->yaw_variation * tag->yaw_range * k_wind_half_span, angles.j);
 
-			scale = source->wind_scale * cell->interpolation;
+			scale = source->wind_scale * cell->strength;
 			cell->direction.i *= scale;
 			cell->direction.j *= scale;
 			cell->direction.k *= scale;

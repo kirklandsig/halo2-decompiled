@@ -16,11 +16,10 @@ extern "C" void __cdecl port_game_note(char const *) { told++; }
 real __fastcall tag_function_evaluate(s_tag_data const *, real, real) { return 1.0f; }
 real __fastcall random_real_between(dword *, char const *, long, real, real) { return 0.5f; }
 
-struct s_noise_draw_definition;
 struct s_noise_basis;
 struct s_noise_point;
-long __stdcall liquid_build_noise_arc(bool reduced, dword seed, const s_noise_draw_definition *definition,
-	const s_random_draw *draw, const s_noise_basis *basis, real amplitude, s_noise_point *points);
+long __stdcall liquid_build_noise_arc(bool reduced, dword seed, const s_liquid_arc *arc,
+	const s_liquid_arc_noise *arc_noise, const s_noise_basis *basis, real amplitude, s_noise_point *points);
 
 static s_liquid_arc arcs[ARCS];
 static s_liquid_definition definition;
@@ -35,7 +34,7 @@ static long moving_arcs(long count)
 	long moving = 0;
 
 	definition.arc_count = count;
-	memset(pool_data.liquid.entries, 0, sizeof(pool_data.liquid.entries));
+	memset(pool_data.liquid.arc_noise, 0, sizeof(pool_data.liquid.arc_noise));
 	for (long i = 0; i < (long)NUMBEROF(pool_data.behind); i++)
 		pool_data.behind[i] = BEHIND;
 	liquids_update(1.0f);
@@ -83,10 +82,10 @@ static void port_test(void)
 	limit_check(moving_arcs(ROOM + 1) == ROOM && told > 0, "a fourth one is left out, and the limit is told");
 	limit_check(moving_arcs(ARCS) == ROOM, "so are more of them");
 
-	arcs[0].exponent = -1;
-	*(word *)((byte *)&arcs[0] + 0xd0) = 0xffff;
+	arcs[0].subdivision_exponent = -1;
+	arcs[0].active_levels = 0xffff;
 	byte *points = memory_before_a_wall(257 * 0x18);
-	long count = liquid_build_noise_arc(false, 0, (s_noise_draw_definition const *)&arcs[0], (s_random_draw const *)noise,
+	long count = liquid_build_noise_arc(false, 0, &arcs[0], (s_liquid_arc_noise const *)noise,
 		(s_noise_basis const *)ends, 0.0f, (s_noise_point *)points);
 	limit_check(count == 5, "an arc whose segments are numbered below zero has the first four");
 }

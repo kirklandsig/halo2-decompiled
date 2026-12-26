@@ -11,15 +11,19 @@ struct s_screen_parameters;
 extern long g_postgame_player_count;
 extern long g_postgame_team_count;
 
-/* With no active game engine the previous report stays intact. Otherwise rebuilds the rows
-   from the final results, leaving both lists empty if the results are invalid or unfinished. */
+/* Builds the player and team rows of the report from the final results of the game. Both lists come out
+   empty if the results are invalid or unfinished. With no active game engine the previous report
+   stays intact. */
 void __fastcall postgame_statistics_build_rows();
 
-/* Queues and returns the end-of-game report, or returns null if allocation fails. */
+/* Creates the end-of-game report and queues it in the requested window. Returns the screen, or null if
+   allocation fails. If no window fits the request, the screen is freed at once and the pointer
+   returned is no longer valid. */
 c_ui_screen *__stdcall postgame_create_match_report(s_screen_parameters *parameters);
 
 /* Queues the last report for review in the lobby, without voice icons or online actions.
-   Returns the screen or null if allocation fails. */
+   Returns the screen, or null if allocation fails. If no window fits the request, the screen is freed
+   at once and the pointer returned is no longer valid. */
 c_ui_screen *__stdcall postgame_last_game_statistics_screen_load(s_screen_parameters *parameters);
 
 #endif

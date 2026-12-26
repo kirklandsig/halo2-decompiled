@@ -1,5 +1,7 @@
-/* Each rigid body writes its motion to the solver once per physics step.
-   The solver reads the same seven rows by index or as velocities, inertia, centre and axes. */
+/* Each rigid body writes its motion to the solver once per physics step, as an s_havok_motion_output. Its seven rows
+   can be read by index or as velocities, inertia, centre and axes. Once the solver has built its own rows for the
+   joints and contacts, sums of the linear and angular velocities take the place of the centre and the first axis.
+   s_havok_solver_motion_result is the same record as the body reads it back after that. */
 
 #ifndef MOTION_DISPATCH_H
 #define MOTION_DISPATCH_H
@@ -18,7 +20,7 @@ struct s_havok_solver_axes
 {
 	__m128 rows[k_havok_solver_axis_count];
 
-	/* Clear the rows first to get an identity matrix. */
+	/* Writes the ones of an identity matrix. The rows must be cleared before. */
 	void set_diagonal_one()
 	{
 		rows[0].m128_f32[0] = 1.0f;
@@ -27,14 +29,15 @@ struct s_havok_solver_axes
 	}
 };
 
-/* Time allowed for one motion update. */
+/* The time that one motion update covers. */
 struct s_havok_motion_step
 {
 	float delta_time;  /* seconds */
 };
 
-/* The solver leaves the final velocities in the first pair. Scale the accumulated velocities
-   to get the means for the sweep. Angular velocities use body axes for diagonal inertia. */
+/* A body's record after the solver has finished. The first pair holds the final velocities. The accumulated ones are
+   sums over the solver's iterations, and the body multiplies them by a scale to get the mean velocities for its
+   sweep through the step. Angular velocities use body axes for diagonal inertia. */
 struct s_havok_solver_motion_result
 {
 	char unknown00[0x10];
@@ -48,7 +51,8 @@ struct s_havok_solver_motion_result
 
 CHECK_SIZE(s_havok_solver_motion_result, 0x80);
 
-/* One body in the solver buffer. The fourth component of inverse_inertia holds inverse mass.
+/* One body in the solver buffer. kind tells a body's record from the end of the list. It says nothing about the kind
+   of motion: all of them write k_havok_solver_body_kind. The fourth component of inverse_inertia holds inverse mass.
    s_havok_diagonal_solver_state writes the axes as a transposed matrix. Constraint builders
    read the rows directly through s_havok_jacobian_body_input in havok_solver_rows.h. */
 struct s_havok_motion_output

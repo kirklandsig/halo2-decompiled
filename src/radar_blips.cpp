@@ -1,7 +1,8 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 /* The motion sensor keeps a list of nearby objects for each local player and draws their fading blips
    on the HUD. Player hints also use the list to check for nearby enemies and enemy vehicles with boarding seats.
-   Start at motion_sensor_sample_players, at the end. */
+   Start at motion_sensor_sample_players, at the end, which fills the lists on every tick, and at
+   motion_sensor_render, which draws them. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -31,6 +32,7 @@
 #include "unit_eye_position.h"
 #include "game_time_conversion.h"
 #include "radar_blip_rendering.h"
+#include "unit_view_scaling.h"
 
 enum
 {
@@ -43,7 +45,7 @@ enum
 	k_sensor_hostile_seat_label = 0xa000082,
 
 	// weapon_control_flags holds bits 16 through 23 of the unit's input buttons.
-	k_sensor_fire_mask = (1 << (_input_primary_fire_held_bit - 16)) | (1 << (_input_offhand_trigger_21_bit - 16))
+	k_sensor_fire_mask = (1 << (_input_primary_fire_held_bit - 16)) | (1 << (_input_offhand_primary_fire_bit - 16))
 };
 
 #define k_sensor_image_size 64.0f
@@ -66,7 +68,8 @@ enum
 #define k_boarding_speed_limit 1.5f
 #define k_boarding_cone_half_angle 0.5235987715423107
 
-/* A creature's team occupies the upper half of a unit's actor index. */
+/* The fields of a unit or a creature that the sensor reads. A creature's team occupies the upper half
+   of a unit's actor index. */
 struct s_sensor_object
 {
 	long definition_index;
@@ -113,7 +116,8 @@ struct s_sensor_object_header
 	s_sensor_object *object;
 };
 
-// Creatures and units store their blip size at different places in the tag.
+// The fields of an object's tag that the sensor reads. Creatures and units store their blip size at
+// different places in it.
 struct s_sensor_definition
 {
 	byte unknown00[0xbc];
@@ -129,16 +133,6 @@ struct s_sensor_definition
 	s_unit_seat_definition *seats;
 };
 
-struct s_sensor_tag_globals
-{
-	byte unknown00[0x134];
-	struct s_sensor_player_settings
-	{
-		byte unknown00[0x3c];
-		real reference_speed;
-	} *player_settings;
-};
-
 CHECK_OFFSET(s_sensor_object, motion_state_flags, 0xc1);
 CHECK_OFFSET(s_sensor_object, creature_team, 0x12e);
 CHECK_OFFSET(s_sensor_object, weapon_control_flags, 0x14a);
@@ -152,9 +146,9 @@ real g_motion_sensor_pulse_decay_scale = 1.1f;
 /* What the size class of a blip adds to its size. */
 real g_motion_sensor_blip_size_offset_table[k_sensor_blip_size_count] = { 0.0f, -0.75f, 1.0f };
 
-#define SENSOR_OBJECT(index) (((s_sensor_object_header *)g_object_headers->data)[(index) & 0xffff].object)
-#define SENSOR_PLAYER(index) (&((s_player_datum *)g_player_records->data)[(index) & 0xffff])
-#define SENSOR_DEFINITION(index) ((s_sensor_definition *)g_tag_instances[(index) & 0xffff].bytes)
+#define SENSOR_OBJECT(index) (((s_sensor_object_header *)g_object_headers->data)[(index) & k_object_pool_index_mask].object)
+#define SENSOR_PLAYER(index) (&((s_player_datum *)g_player_records->data)[(index) & k_record_pool_index_mask])
+#define SENSOR_DEFINITION(index) ((s_sensor_definition *)g_tag_instances[(index) & k_tag_index_mask].bytes)
 
 #define local_player_get_unit_index(local_player_index) \
 	(local_player_is_active(local_player_index) ? SENSOR_PLAYER(player_get_index(local_player_index))->unit_index : NONE)
@@ -224,6 +218,7 @@ void motion_sensor_clear_player_units(s_motion_sensor_player *sensor)
 		motion_sensor_remove_object(sensor, 0);
 }
 
+// Reserves game state for the sensors of all local players.
 // @retail 0x1a1d45
 void motion_sensor_initialize(void)
 {
@@ -250,7 +245,7 @@ bool motion_sensor_object_moving(long object_index)
 	}
 	if (((1 << object->type) & k_object_unit_mask) && object->player_index != NONE)
 	{
-		if (speed >= ((s_sensor_tag_globals *)g_globals_tag)->player_settings->reference_speed * k_sensor_player_speed_scale)
+		if (speed >= ((s_unit_player_settings *)g_globals_tag->player_information)->crouched_forward * k_sensor_player_speed_scale)
 			result = true;
 	}
 	else
@@ -340,7 +335,7 @@ char motion_sensor_object_type(long local_player_index, long object_index)
 					// Speaking changes a biped's blip only in multiplayer.
 					result = game_is_team_hostile(object->team, team) ? _sensor_blip_enemy : _sensor_blip_ally;
 					if (g_current_game->game_type == _game_state_multiplayer && object->player_index != NONE &&
-						voice_player_is_speaking(object->player_index & 0xffff))
+						voice_player_is_speaking(object->player_index & k_record_pool_index_mask))
 					{
 						if (result == _sensor_blip_enemy)
 							result += (long)k_sensor_speaking_offset;
@@ -364,22 +359,23 @@ char motion_sensor_object_type(long local_player_index, long object_index)
 	return result;
 }
 
-/* Limits a size class to 0 to 3, although g_motion_sensor_blip_size_offset_table has only three entries. */
+/* Limits a size class to 0 to 3. The original lets 3 pass, one more than the last entry of
+   g_motion_sensor_blip_size_offset_table. */
 static inline short motion_sensor_clamp_size_class(short size_class)
 {
 	if (size_class < _sensor_blip_normal)
 		size_class = _sensor_blip_normal;
-	else if (size_class > 3)
-		size_class = 3;
+	else if (size_class > k_sensor_blip_size_count)
+		size_class = k_sensor_blip_size_count;
 	return size_class;
 }
 
 /* Sets the type and size class of a blip for a local player. The size class comes from the object's tag
-   unless a speaking blip gets the large class in multiplayer. A marker without an object gets the normal class.
-   The read of the blip pointer is volatile to match the original's code. */
+   unless a speaking blip gets the large class in multiplayer. A marker without an object gets the normal class. */
 // @retail 0x1a1faf
 void motion_sensor_blip_set_type(long local_player_index, long object_index, s_motion_sensor_blip *blip)
 {
+	// The blip pointer is read through a volatile address to match the original's code.
 	s_motion_sensor_blip *volatile *blip_address = &blip;
 	char type = motion_sensor_object_type(local_player_index, object_index);
 	s_motion_sensor_blip *current = *blip_address;
@@ -410,8 +406,8 @@ void motion_sensor_blip_set_type(long local_player_index, long object_index, s_m
 	}
 }
 
-// Tells whether an object may be one of the other objects of a sensor: a unit without a player or a creature
-// that its tag does not hide, and in both cases alive.
+// Tells whether an object may go on a sensor's list of nonplayer objects: a unit without a player or a
+// creature that its tag does not hide, and in both cases alive.
 // @retail 0x1a2084
 bool motion_sensor_object_valid(long object_index)
 {
@@ -719,6 +715,7 @@ void motion_sensor_render(long local_player_index, short const *origin)
 				(g_motion_sensor_globals->sample_index + i) % k_sensor_sample_count];
 			real fraction = (real)remaining * k_sensor_sample_weight;
 			real brightness = fraction * fraction;
+			// From here on fraction holds the size of the sample's blips, from 1 for the newest to about 6.
 			fraction = pow(1.0f - fraction, k_sensor_growth_exponent) * k_sensor_growth_scale + 1.0f;
 			for (long j = 0; j < sample->count; j++)
 			{
@@ -806,7 +803,7 @@ bool motion_sensor_enemy_vehicle_outside_front_cone(long local_player_index)
 }
 
 // Checks for enemy bipeds or vehicles within horizontal sensor range, even if they have no visible blip.
-// The hint checks skip player units and creatures. Keep the volatile read of the player's unit index.
+// The hint checks skip player units and creatures.
 // @retail 0x1a2b6b
 bool motion_sensor_enemy_nearby(long local_player_index)
 {
@@ -816,6 +813,7 @@ bool motion_sensor_enemy_nearby(long local_player_index)
 	if (player_index != NONE)
 	{
 		s_player_datum *player = SENSOR_PLAYER(player_index);
+		// The volatile read of the unit index matches the original's code.
 		if (((s_player_datum volatile *)player)->unit_index != NONE)
 		{
 			real range = g_hud_tag_settings->motion_sensor_range;

@@ -1,7 +1,11 @@
 // @flags /O2 /Gr
-// All machines' channels share this table of entity slots and chains.
+// Manages the slots of the entities (the things that all machines of a network game know) and the chains that link
+// some of them. The channels of all other machines share this table.
 // A handle combines the slot index with a sequence number so a reused slot
 // can be distinguished from its previous occupant.
+// Start at replication_table_create for a local entity and at replication_table_add_chain for a received chain
+// (c_replication_entity_channel::apply_block puts a single received entity into its slot). When this machine becomes
+// the host, replication_table_take_ownership makes the received entities its own.
 
 #include "base_definitions.h"
 #include "replication_entity_channel.h"
@@ -10,7 +14,7 @@
 
 #define HANDLE_INDEX(handle) ((handle) & k_entity_index_mask)
 
-// Follow full handles from the supplied member to the tail, including that member.
+// Copies the handles of a chain from the given member through the tail and returns their number.
 // @retail 0x89d20
 long replication_table_get_chain(s_replication_entity_table *entities, long handle, long *handles)
 {
@@ -47,7 +51,8 @@ long replication_table_find_in_chains(s_replication_entity_table *entities, long
 	return 0;
 }
 
-// Searches from the slot after the last allocation and wraps once. Returns NONE when the table is full.
+// Reserves a free slot and returns its index, or NONE when the table is full. The search starts at the slot after the
+// last allocation and wraps once.
 // @retail 0x89c40
 long replication_table_allocate(s_replication_entity_table *entities)
 {
@@ -81,7 +86,8 @@ long replication_table_allocate(s_replication_entity_table *entities)
 	return result;
 }
 
-// Advances the slot sequence and queues the new local entity for creation on every attached channel.
+// Gives a reserved slot to a new local entity and returns its handle. Advances the slot's sequence and queues the
+// creation on every attached channel.
 // @retail 0x89cc0
 long replication_table_create(s_replication_entity_table *entities, long slot_index)
 {
@@ -98,8 +104,8 @@ long replication_table_create(s_replication_entity_table *entities, long slot_in
 	return handle;
 }
 
-/* Builds a chain of handles from the tail back to the head.
-   If allocation fails, the slots already reserved remain in use. */
+/* Reserves slots for a chain of local entities and links them, from the tail back to the head. Fills handles with
+   the head first. If allocation fails, returns false, and the slots already reserved remain in use. */
 // @retail 0x89470
 bool replication_table_create_chain(s_replication_entity_table *entities, long count, long *handles)
 {
@@ -130,7 +136,7 @@ finish_chain:
 	return result;
 }
 
-// Remove a received entity from the game before making its slot available again.
+// Removes a received entity from the game, frees its data and then makes its slot available again.
 // @retail 0x89660
 void replication_table_release(s_replication_entity_table *entities, long handle)
 {
@@ -142,7 +148,8 @@ void replication_table_release(s_replication_entity_table *entities, long handle
 	slot->flags &= (byte)~_replication_slot_used_flag;
 }
 
-// Break all links before releasing any member, then release from the tail.
+// Releases the members of a received chain, given from head to tail. All links are broken before the first member
+// is released, and the tail goes first.
 // @retail 0x89690
 void replication_table_release_chain(s_replication_entity_table *entities, long count, const long *handles)
 {
@@ -158,6 +165,7 @@ void replication_table_release_chain(s_replication_entity_table *entities, long 
 		replication_table_release(entities, handles[i]);
 }
 
+// Empties the table before a game starts again. Each channel releases its entities. The owner and the channels stay attached.
 // @retail 0x89430
 void replication_table_reset(s_replication_entity_table *entities)
 {
@@ -170,6 +178,7 @@ void replication_table_reset(s_replication_entity_table *entities)
 	entities->free_search_start = 0;
 }
 
+// Starts an empty table without an owner or channels.
 // @retail 0x893c0
 void replication_table_initialize(s_replication_entity_table *entities)
 {
@@ -210,7 +219,7 @@ void replication_table_queue_deletion(s_replication_entity_table *entities, long
 	}
 }
 
-/* Removes the chain from the game and queues deletions from tail to head.
+/* Removes the chain with this head from the game and queues deletions from tail to head on every attached channel.
    An empty head mask lets the whole chain be released at once. */
 // @retail 0x89570
 void replication_table_queue_deletion_chain(s_replication_entity_table *entities, long handle)
@@ -246,8 +255,8 @@ void replication_table_queue_deletion_chain(s_replication_entity_table *entities
 	}
 }
 
-/* Marks fields on every channel. A known entity with no pending deletion counts as a new update
-   if its old field mask is empty, even when the supplied mask is zero. */
+/* Marks fields of an entity as changed on every channel. A known entity with no pending deletion counts as a new
+   update if its old field mask is empty, even when the supplied mask is zero. */
 // @retail 0x89710
 void replication_table_mark(s_replication_entity_table *entities, long handle, dword dirty_fields)
 {
@@ -275,7 +284,8 @@ public:
 	virtual dword get_initial_update_mask(long handle) = 0;
 };
 
-// Takes ownership of remote entities and queues rejected entities or chains for deletion.
+// Makes the entities of the old host local when this machine becomes the host. Queues the deletion of each entity
+// that the simulation database does not accept, or of its whole chain.
 // Advances the sequences of all occupied slots and their links together.
 // @retail 0x89a20
 void replication_table_take_ownership(s_replication_entity_table *entities)
@@ -332,8 +342,8 @@ void replication_table_take_ownership(s_replication_entity_table *entities)
 	((c_replication_entity_database_owner *)entities->owner)->advance_identifiers();
 }
 
-// Queues local entities for a new sender, skipping pending deletions. The initial update covers
-// fields that differ from the state the receiver can build from the creation data.
+// Attaches a channel and queues the creation of all local entities on it, except those marked for deletion.
+// The initial update covers fields that differ from the state the receiver can build from the creation data.
 // @retail 0x898c0
 void replication_table_attach_sender(s_replication_entity_table *entities, long channel_index, c_replication_entity_channel *sender)
 {
@@ -354,7 +364,8 @@ void replication_table_attach_sender(s_replication_entity_table *entities, long 
 	}
 }
 
-/* Installs all links in the received chain before the owner takes over each member's payloads. */
+/* Puts a received chain into its slots and has the owner create its members, which takes over their payloads. All
+   links stand before the first member is created. */
 // @retail 0x89950
 void replication_table_add_chain(s_replication_entity_table *entities, long count, const long *handles,
 	const long *handler_indices, const long *update_masks,

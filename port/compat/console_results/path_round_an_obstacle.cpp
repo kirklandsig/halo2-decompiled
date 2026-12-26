@@ -64,13 +64,13 @@ static void port_test(void)
 		path_corner_get_tangent_point((point2f const *)&in[0], (point2f const *)&in[2],
 			4.0f, true, (point2f *)&out[4]);
 
-		/* Record 1 for left and 2 for right. Try five arbitrary points, then mirror the corners
-		   across the x axis. Only the left path keeps its coordinate differences unrounded. */
-		out[6] = path_is_left_corner_preferred((point2f const *)&in[0], (point2f const *)&in[2],
+		/* Record 1 for right and 2 for left. Try five arbitrary points, then mirror the corners
+		   across the x axis. Only the right path keeps its coordinate differences unrounded. */
+		out[6] = path_is_right_corner_preferred((point2f const *)&in[0], (point2f const *)&in[2],
 			(point2f const *)&in[4], (point2f const *)&in[6], (point2f const *)&in[10]) ? 1.0f : 2.0f;
 		point2f origin = { in[0], 0.0f }, endpoint = { in[1], 0.0f }, first = { in[2], in[3] };
 		point2f second = { in[2], 0.0f - in[3] }, target = { in[4], 0.0f };
-		out[7] = path_is_left_corner_preferred(&origin, &endpoint, &first, &second, &target) ? 1.0f : 2.0f;
+		out[7] = path_is_right_corner_preferred(&origin, &endpoint, &first, &second, &target) ? 1.0f : 2.0f;
 
 		/* Record both tangent directions and the tangent length for one circular obstacle. */
 		port_obstacles.count = 1;

@@ -47,13 +47,15 @@ enum
 	k_recent_player_statistic_count = 1 + k_recent_player_number_count
 };
 
-/* The online account ID precedes its flags. The low two flag bits give the guest number. */
+/* Identifies a player by the online account ID and, after it, the account's flags. The low two flag bits
+   give the guest number. */
 struct s_cached_player_identity
 {
 	dword values[sizeof(XUID) / sizeof(dword)];
 };
 
-/* The cache copies these details from session properties or a complete statistics reply. */
+/* What the game remembers of a player. The cache copies these details from session properties or a
+   complete statistics reply. */
 #pragma pack(push, 4)
 struct s_recent_player
 {
@@ -123,7 +125,8 @@ struct s_cache_property_record
 		byte identity[sizeof(s_cached_player_identity)];
 		XUID xuid;
 	};
-	long board; /* k_recent_player_statistics_board, or for the ratings the identifier of the hopper */
+	long board; /* k_recent_player_statistics_board, or for the ratings the identifier of the hopper (the
+	               settings of a matchmaking playlist) */
 	dword count;
 	s_cache_property *properties;
 };
@@ -134,22 +137,14 @@ CHECK_SIZE(s_cache_property_record, 0x18);
    Both include players without the met flag. NONE marks the ends of an empty list. */
 struct s_recent_players_file
 {
-	/* s_player_configuration_cache_entry records */
-	enum
-	{
-		k_recent_player_limit = 350,
-		k_recent_player_entry_bytes = 104
-	};
-
 	long format_version;
-	/* Holds the checksum of the cache from its entry count on */
-	long checksum;
+	long checksum; /* covers everything from entry_count on */
 	long entry_count;
 	long newest_used_index;
 	long oldest_used_index; /* a full cache evicts this entry first */
 	long newest_met_index;
 	long oldest_met_index;
-	byte entries[k_recent_player_limit * k_recent_player_entry_bytes];
+	byte entries[k_recent_player_limit * sizeof(s_player_configuration_cache_entry)]; /* see RECENT_PLAYER_ENTRIES */
 };
 
 CHECK_LAYOUT(offsetof(s_recent_players_file, entry_count) == 0x8 &&

@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* The base object type supplies all object types with function values, tint colors, attachment scales,
-   links to network entities, notices that an object or player goes away, and the garbage list.
-   For the common function values, start at object_query_function_value. */
+/* What all object types share: function values, tint colors, attachment scales, links to network entities,
+   notices that an object or player goes away, and the garbage list, from which cleanup deletes objects.
+   A function value is a number with a name that drives an object's effects, colors and sounds. For those common to
+   all types start at object_query_function_value, and for the colors at object_choose_tint_colors.
+   The callback table of the base type, g_object_type_base, stands between them. */
 
 #include "tag_groups.h"
 #include "object_kinds.h"
@@ -33,7 +35,8 @@
 
 #include <math.h>
 
-// The two constant functions with numeric suffixes both return one. Their names are distinct in tags.
+// The string handles by which tags name the functions common to all object types. The two constant functions
+// with numeric suffixes both return one. Their names are distinct in tags.
 enum
 {
 	_object_function_alive = 0x0500055b,
@@ -62,14 +65,16 @@ enum
 
 enum
 {
+	/* in export_flags of the object */
 	k_emblem_appearance_bit_0 = 1,
 	k_emblem_appearance_bit_1 = 2,
 	k_emblem_appearance_bit_2 = 4,
 	k_emblem_export_in_campaign = 8,
+
 	k_player_shield_limit = 2,
-	_definition_scale_attachments_bit = 9,
-	k_definition_update_tints = 1,
-	k_color_interpolation_hsv = 1,
+	_definition_scale_attachments_bit = 9, /* in s_object_definition::flags */
+	k_definition_update_tints = 1, /* in s_object_definition::runtime_flags */
+	k_color_interpolation_hsv = 1, /* color_interpolate blends hue, saturation and brightness */
 	k_hours_per_day = 24,
 	k_clock_face_hours = 12,
 	k_last_minute = 59,
@@ -91,7 +96,8 @@ enum
 #define k_tint_seed_index 431.12894f
 #define k_tint_blend_index 0.71211f
 
-// This view of s_object_common_datum exposes the cleanup and replication flags for the base callbacks.
+// This view of s_object_common_datum serves object_advance_walk, which returns an s_object. It names the cleanup
+// flags and the emblem fields that the functions below read. The macro gives this file's s_object a name of its own.
 #define s_base_object_view s_object
 struct s_base_object_view
 {
@@ -125,6 +131,7 @@ CHECK_OFFSET(s_object, emblem_foreground, 0x24);
 CHECK_OFFSET(s_object, replication_entity_index, 0xd4);
 CHECK_OFFSET(s_object, smoothing_flags, 0xd8);
 
+// This view of s_object_header_datum points to the view above.
 struct s_base_object_header
 {
 	short identifier;
@@ -144,13 +151,13 @@ s_object_globals *g_object_globals;
 // fraction of 64, the background as a fraction of 32, and the emblem's flags. Returns false in campaign maps,
 // unless the object's export flags allow the values there. An unknown name still succeeds with zero when exported.
 // @retail 0xbc970
-bool object_value_from(long object_index, long name, real *value_out)
+bool object_query_emblem_function_value(long object_index, long name, real *value_out)
 {
 	real value = 0.0f;
 	bool result = false;
 	if (object_index != NONE)
 	{
-		s_object *object = ((s_base_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+		s_object *object = ((s_base_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
 		s_loaded_scenario *scenario = g_scenario;
 		if ((object->export_flags & k_emblem_export_in_campaign) || !scenario || scenario->type != _map_type_campaign)
 		{
@@ -183,9 +190,9 @@ bool object_value_from(long object_index, long name, real *value_out)
 	return result;
 }
 
-// Returns 1 while the shot timestamp is zero and on the tick of a shot. For the next second the formula
-// gives a negative value that object_query_function_value clamps to zero. After one second the first
-// test returns zero, so the branch for more than 20 seconds is unreachable.
+// Gives the function value that tells of a recent loud shot. It is 1 while the shot timestamp is zero and on the
+// tick of a shot. For the next second the formula gives a negative value that object_query_function_value clamps
+// to zero. After one second the first test returns zero, so the branch for more than 20 seconds is unreachable.
 // @retail 0xbca70
 real loud_shot_get_function_value()
 {
@@ -284,7 +291,7 @@ long object_from_scenario_name(short name_index)
 // @retail 0xbb780
 void object_attach_simulation_entity(long object_index, long entity_index)
 {
-	((s_base_object_header *)g_object_headers->data)[object_index & 0xffff].object->replication_entity_index = entity_index;
+	((s_base_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].object->replication_entity_index = entity_index;
 	object_dispatch_attach_simulation_entity(object_index);
 }
 
@@ -294,7 +301,7 @@ __declspec(noinline) void object_detach_simulation_entity(long object_index);
 // @retail 0xbb7b0
 void object_detach_simulation_entity(long object_index)
 {
-	s_object *object = ((s_base_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	s_object *object = ((s_base_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
 	object_dispatch_detach_simulation_entity(object_index);
 	object->replication_entity_index = NONE;
 	object->smoothing_flags = 0;
@@ -303,7 +310,7 @@ void object_detach_simulation_entity(long object_index)
 // The same as object_detach_simulation_entity, repeated to match the original's code.
 PRIVATE __forceinline void object_detach_simulation_entity_inline(long object_index)
 {
-	s_object *object = ((s_base_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	s_object *object = ((s_base_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
 	object_dispatch_detach_simulation_entity(object_index);
 	object->replication_entity_index = NONE;
 	object->smoothing_flags = 0;
@@ -359,13 +366,13 @@ void objects_notify_player_removed(long player_index)
 	}
 }
 
-// Puts an object on the garbage list or takes it off. Adding it can postpone cleanup but never brings
-// it forward. Exempt objects get the deadline without joining the list. Only active members count
-// toward the cleanup threshold.
+// Puts an object on the garbage list, whose members cleanup may delete, or takes it off. Adding it can postpone
+// cleanup but never brings it forward. Exempt objects get the deadline without joining the list. Only active
+// members count toward the cleanup threshold.
 // @retail 0xbb950
 void object_garbage_update(long object_index, bool add, long delay_ticks)
 {
-	s_base_object_header *header = &((s_base_object_header *)g_object_headers->data)[object_index & 0xffff];
+	s_base_object_header *header = &((s_base_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask];
 	s_object *object = header->object;
 
 	if (add)
@@ -387,7 +394,7 @@ void object_garbage_update(long object_index, bool add, long delay_ticks)
 		s_object_globals *list = g_object_globals;
 		long *link = &list->first_garbage_index;
 		while (*link != object_index)
-			link = &((s_base_object_header *)g_object_headers->data)[*link & 0xffff].object->next_garbage_index;
+			link = &((s_base_object_header *)g_object_headers->data)[*link & k_object_pool_index_mask].object->next_garbage_index;
 		long &next = object->next_garbage_index;
 		*link = next;
 		next = NONE;
@@ -403,7 +410,7 @@ void object_garbage_update(long object_index, bool add, long delay_ticks)
 // @retail 0xbcc20
 bool __stdcall object_query_function_value(long object_index, long name, real *out, bool *active)
 {
-	s_unit_record *object = (s_unit_record *)((s_base_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	s_unit_record *object = (s_unit_record *)((s_base_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
 	bool forced_active = false;
 	bool recognized = true;
 	real value = 0.0f;
@@ -416,7 +423,7 @@ bool __stdcall object_query_function_value(long object_index, long name, real *o
 		value = 0.0f;
 		break;
 	case _object_function_alive:
-		value = TEST_FIELD_BIT(((s_object_vitality_flags *)object)->body_depleted) ? 0.0f : 1.0f;
+		value = TEST_FIELD_BIT(object->body_depleted) ? 0.0f : 1.0f;
 		break;
 
 	/* Heading is 0.5 along the scenario angle and 1 when the forward vector is nearly vertical. */
@@ -435,8 +442,8 @@ bool __stdcall object_query_function_value(long object_index, long name, real *o
 	/* The one-based variant number is divided by the variant count. No variant gives zero. */
 	case _object_function_variant:
 		{
-			s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
-			s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
+			s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
+			s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes;
 			if (model->variant_count > 0)
 			{
 				long variant = object->variant_index + 1;
@@ -521,7 +528,7 @@ bool __stdcall object_query_function_value(long object_index, long name, real *o
 	case _hud_function_appearance_bit_0_clear:
 	case _hud_function_appearance_bit_1_sign:
 	case _hud_function_appearance_bit_2_sign:
-		forced_active = object_value_from(object_index, name, &value);
+		forced_active = object_query_emblem_function_value(object_index, name, &value);
 		break;
 	default:
 		recognized = false;
@@ -541,16 +548,16 @@ bool __stdcall object_query_function_value(long object_index, long name, real *o
 	return recognized;
 }
 
-// Only finish_creation and query_function_value do work on the base type.
-// The final callback ignores its argument.
+/* The number of callback slots in s_object_type_definition, from initialize up to the type hierarchy. */
 enum
 {
 	k_object_type_callback_count = (offsetof(s_object_type_definition, type_hierarchy) -
 		offsetof(s_object_type_definition, initialize)) / sizeof(void *)
 };
 
-// This initializer fills the callback slots of s_object_type_definition in order, including
-// the last slot at 0x80, which has no declared signature in object_dispatch.h.
+// This layout of s_object_type_definition takes the callback slots as an array, which the initializer below fills
+// in order. Only finish_creation and query_function_value do work on the base type. The last slot, callback_80,
+// gets a function that ignores its argument.
 struct s_object_base_type_definition
 {
 	char const *name;
@@ -597,6 +604,7 @@ struct s_tint_choice
 };
 CHECK_SIZE(s_tint_choice, 0x20);
 
+/* One tint color of an object definition: the ranges it is first picked from and the functions that change it. */
 struct s_tint_set
 {
 	long count;
@@ -607,14 +615,14 @@ struct s_tint_set
 
 CHECK_SIZE(s_tint_set, 0x10);
 
-// Takes the tints selected by color_mask from colors. For the others, position and tint index
-// determine a weighted choice among ranges allowed by the model variant and a blend within that range.
-// The default is white. The clamped base colors also become the initial current colors.
+// Chooses the tint colors of an object. Takes those selected by color_mask from colors. For the others, position
+// and tint index determine a weighted choice among ranges allowed by the model variant and a blend within that
+// range. The default is white. The clamped base colors also become the initial current colors.
 // @retail 0xbe240
 void __stdcall object_choose_tint_colors(long object_index, dword color_mask, color3f const *colors)
 {
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-	s_object_definition const *definition = (s_object_definition const *)g_tag_instances[object->definition_index & 0xffff].bytes;
+	s_object_definition const *definition = (s_object_definition const *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 	color3f *output = (color3f *)((byte *)object + object->change_colors_offset);
 	long count = (long)((dword)(long)object->change_colors_size / (long)sizeof(color3f)) / k_object_tint_array_count;
 	for (long i = 0; count > i; ++i)
@@ -643,7 +651,7 @@ void __stdcall object_choose_tint_colors(long object_index, dword color_mask, co
 
 				if (variant_index != NONE && definition->model_tag_index != NONE)
 				{
-					s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
+					s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes;
 					variant_name = model->variants[variant_index].name;
 				}
 
@@ -711,7 +719,7 @@ real __stdcall object_get_function_value_or_zero(long object_index, long name)
 real object_attachment_get_scale(long object_index, long attachment_index)
 {
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 	// The attachment address uses a signed byte offset to match the original's code.
 	byte *attachment = (byte *)definition->attachments.address + attachment_index * (long)sizeof(s_attachment_definition);
 	real value = 1.0f;
@@ -737,6 +745,7 @@ struct s_tint_function
 
 CHECK_SIZE(s_tint_function, 0x28);
 
+// Computes the current tint colors of an object from its base colors and the functions of its definition.
 // For each tint, the last blend replaces the base color, then all scale factors multiply the result.
 // Returns true if at least one tint was evaluated, even if its color stayed the same.
 // @retail 0xbe8e0
@@ -744,7 +753,7 @@ bool __stdcall object_update_tint_colors(long object_index)
 {
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	s_object_definition const *definition =
-		(s_object_definition const *)g_tag_instances[object->definition_index & 0xffff].bytes;
+		(s_object_definition const *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 	bool result = false;
 	if (definition->runtime_flags & k_definition_update_tints)
 	{

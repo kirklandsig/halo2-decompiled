@@ -1,5 +1,6 @@
 /* An attached object moves with a node on its parent. Objects also carry lights, sounds and effects.
-   Placement, motion and changes of structure determine which clusters contain them. */
+   Placement, motion and changes of structure determine which clusters (regions of the map joined by portals)
+   contain them. */
 
 #ifndef OBJECT_ATTACHMENT_H
 #define OBJECT_ATTACHMENT_H
@@ -58,11 +59,13 @@ struct transform4x3f;
 struct s_scenario_object_placement;
 struct s_scenario_block;
 
-/* Waking clears the rest flag and wakes ancestors. Units, machines, crates and creatures with active
-   physics leave rest to their rigid bodies. Replicated items and projectiles report the change. */
+/* Puts an object to rest or wakes it. Waking clears the rest flag and wakes ancestors. Units, machines,
+   crates and creatures with active physics leave rest to their rigid bodies. Replicated items and
+   projectiles report the change. */
 void __stdcall object_set_physics_at_rest(long object_index, bool at_rest);
 
-/* Blends from the stored pose for the given seconds and wakes the object and its parents.
+/* Blends an object's node orientations from the stored pose over the given seconds and wakes the object and
+   its parents.
    Requires stored orientations and a model. A longer blend already in progress continues. */
 void __fastcall object_blend_node_orientations(long object_index, real seconds);
 
@@ -86,7 +89,8 @@ void __fastcall object_make_inactive(long object_index);
 /* Writes world directions, rotating through the parent node for a child. Either output may be NULL. */
 void __fastcall object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
 
-/* Detaches an object from its parent, if it has one. Bipeds and vehicles are pushed off it. */
+/* Detaches an object from its parent, if it has one. A seated unit asks to leave its seat at once instead.
+   Other bipeds and vehicles are also pushed away from the parent. */
 void __stdcall object_detach_by_type(long object_index);
 
 /* Marks an object and its children for deletion and tells the other systems about it. A distributed
@@ -97,8 +101,9 @@ void __stdcall object_prepare_for_freeing(long object_index, bool unused);
    unlinks the starting object from its parent, deactivates it and removes its cluster links. */
 void __stdcall object_free_with_children(long object_index, bool detach);
 
-/* Requires a parent. Restores the child's world pose, copies both parent velocities and clears the
-   variant child flag. The child rejoins the map if the root was in clusters. */
+/* Detaches the child from its parent, keeping its world pose and giving it the parent's two velocities.
+   Clears the variant child flag. The child rejoins the map if the root was in clusters.
+   Requires a parent. */
 void __fastcall object_detach_from_parent(long object_index);
 
 /* Tests whether a player can see the object for cleanup purposes. Checks the root's visible clusters
@@ -115,8 +120,10 @@ void __fastcall object_reset_for_teleport(long object_index);
 /* Takes an object and its lights out of the clusters of the map. */
 void __stdcall object_remove_from_clusters(long object_index);
 
-/* Traces from point to the object, ignoring it and ignore_unit_index. A clear path to a placed
-   object succeeds without moving it. Otherwise moves to the trace point if it has a cluster, or returns false. */
+/* Tries to move the object out of a wall between it and point. The trace from point ignores the object and
+   ignore_unit_index. A clear path to an object already in a cluster returns true without moving it. Otherwise
+   returns false if the end of the trace is outside all clusters. If it is inside one, returns true, even if
+   the move there fails and requests deletion. */
 bool __stdcall object_move_out_of_wall(long object_index, point3f const *point, long ignore_unit_index);
 
 /* Sends a local client's melee hit to the host. Requires a replicated target object or a BSP surface. */
@@ -126,12 +133,13 @@ void __stdcall simulation_event_request_melee_damage(
 /* Makes all objects inactive and takes them out of the clusters before the structure is unloaded. */
 void objects_leave_structure_bsp();
 
-/* Links the object by its sphere or to every cluster and updates activity. supplied_location is the
-   address of an s_location or zero to try the sphere center and then the object's position. */
+/* Links the object to up to 256 clusters and updates its activity. Its sphere selects the clusters unless
+   a flag of the object selects the whole map. supplied_location is the address of an s_location or zero to
+   try the sphere center and then the object's position. */
 void __stdcall object_add_to_clusters(long object_index, long supplied_location);
 
-/* Creates lights, loops, effects and contrails. Beams, lens flares and liquids get a slot but
-   no live instance here. */
+/* Creates the lights, looping sounds, effects and contrails that the definition attaches to the object.
+   Beams, lens flares and liquids get a slot but no live instance here. */
 void __stdcall object_start_attachments(long object_index);
 
 /* Adds parentless objects to the new structure's clusters unless their placement is hidden. Restores baked
@@ -142,24 +150,28 @@ void objects_enter_structure_bsp();
 void __fastcall object_move_by_marker(
 	long object_index, s_object_marker const *marker, transform4x3f const *target);
 
-/* Builds a placement from the palette. With check_local_creation set, a distributed client leaves
-   replicated objects to the host. start_at_rest requests rest for units, machines, crates and creatures.
+/* Creates an object from a scenario placement, whose palette entry names the tag. With check_local_creation
+   set, a distributed client leaves replicated objects to the host. start_at_rest requests rest for units,
+   machines, crates and creatures.
    Returns the object index after placement and simulation setup, or NONE for a name in use,
    rejected placement or failed creation. */
 long __fastcall object_create_from_scenario(
 	s_scenario_object_placement const *datum, long type, long placement_index, s_scenario_block *palette,
 	bool check_local_creation, bool start_at_rest);
 
-/* Reads motion from movable bodies. The first inactive tick keeps the last pose and velocities.
-   Without active physics the object inherits its parent's rest state or rests if it has no parent. */
+/* Copies the pose and velocities of the object's movable rigid bodies into the object and notes whether it
+   rests. The first inactive tick keeps the last pose and velocities. Without active physics the object
+   inherits its parent's rest state or rests if it has no parent. */
 void __stdcall object_copy_physics_motion(long object_index);
 
-/* The child's pose is stored relative to the parent node so its world pose stays the same.
-   Reject an existing parent or sibling link, an item carried by someone else, or a cycle in the parent chain. */
+/* Attaches the child to a node of the parent. The child's pose is stored relative to that node, so its world
+   pose stays the same. Does nothing if the child has a parent or sibling link, is an item carried by someone
+   else or would become its own ancestor. */
 void __stdcall object_link_to_parent_node(long parent_index, long child_index, short node);
 
 /* Attaches the child at the parent's marker. A child_marker_name of zero or NONE places the child's
-   origin there. A named marker that cannot be found falls back to the object's first node. */
+   origin there. A named marker that cannot be found falls back to the object's first node. Even a rejected
+   parent link leaves the child moved and inactive. */
 void __stdcall object_attach_by_markers(
 	long parent_index, long parent_marker_name, long child_index, long child_marker_name);
 

@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* Local players share a betrayal score (decaying_level) and a boot count (decaying_count) in saved
-   preferences. Kills and assists trigger a score check for the player's slot. Too many boot requests
-   take away the right to boot. The network configuration sets the limits and decay times. */
+/* How often the players of this console have killed teammates and asked to boot a betrayer. They share a betrayal
+   score (decaying_level) and a boot count (decaying_count) in the saved preferences. Both fall with time.
+   A kill of a teammate or an assist raises the score and marks the player's slot (each controller has one in
+   g_player_slots) when it reaches the limit. Too many boot requests take away the right to boot. The network
+   configuration sets the limits and decay times. */
 
 #include "base_definitions.h"
 #include "network_configuration_records.h"
@@ -27,7 +29,8 @@ struct s_player_betrayal_timers
 
 s_player_betrayal_timers g_player_betrayal_timers;
 
-// Only players with a controller on this console contribute to its shared counters.
+// Returns the shared timers for a player with a controller on this console, NULL for anyone else. Only such
+// players change the counters.
 PRIVATE inline s_player_betrayal_timers *player_betrayal_get_timers(long player_index)
 {
 	s_player_betrayal_timers *result = NULL;
@@ -43,6 +46,7 @@ PRIVATE inline s_player_betrayal_timers *player_betrayal_get_timers(long player_
 	return result;
 }
 
+// Resets the timers. The saved score and count stay.
 // @retail 0x225700
 void player_betrayal_timers_initialize(void)
 {
@@ -124,8 +128,10 @@ void player_betrayal_record_kill(
 	}
 }
 
-// The score is truncated before and after adding the assist weight. The default weight of 0.5
-// adds no points, but the assist still restarts the decay timer and checks the slot threshold.
+// Adds the assist weight to the betrayal score when a local player has helped to kill a teammate, and marks the
+// player's slot when the score reaches the threshold. The score loses its fraction before and after the
+// addition. So the default weight of 0.5 adds no points, but the assist still restarts the decay timer
+// and checks the threshold.
 // @retail 0x225910
 void player_betrayal_record_assist(
 	long player_index)
@@ -166,8 +172,9 @@ void player_betrayal_record_boot(
 	}
 }
 
-// A local player with a controller can request a boot with up to two prior requests by default.
-// The count includes requests whose outcome is still unknown.
+// Tells whether a player may ask to boot a betrayer: a local player with a controller, if the console's players
+// have not asked too often. By default two earlier requests are allowed. The count includes requests whose
+// outcome is still unknown.
 __declspec(noinline)
 // @retail 0x2259f0
 bool player_can_boot_betrayer(

@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-// A save write uses the existing directory unless a new display name requires a copy first.
+// Queues the write of a save by its file index. The write uses the existing directory unless a new display name
+// makes it a rename, which first makes a new directory and copies the save's auxiliary file there.
 
 #include "base_definitions.h"
 #include "saved_game_file_tasks.h"
@@ -13,13 +14,15 @@ struct s_saved_game_file;
 
 // The inline depth is set here to match the original's code.
 #pragma inline_depth(1)
-// Queues a saved file write, copying to a new directory first if the display name changes.
+// Queues a write of size bytes to a save, after a copy to a new directory if the display name changes.
+// Returns whether the write was queued.
 // A rename waits for the file lock to use the shared copy buffer.
 // The worker tries to delete the old save before writing the main data.
 // @retail 0x2173d0
 bool saved_game_file_write_async(long file_index, wchar_t const *new_name, void *buffer, dword size,
 	s_saved_game_file_task *task)
 {
+	// Taking the addresses keeps these arguments on the stack, to match the original's code.
 	(void)&buffer;
 	(void)&size;
 	(void)&task;
@@ -30,7 +33,8 @@ bool saved_game_file_write_async(long file_index, wchar_t const *new_name, void 
 	location.display_name[0] = 0;
 	if (saved_game_file_get_location(file_index, &location))
 	{
-		// Both paths store the file record in the task's path buffer.
+		// Both ways store the file record in write_task->path. The address is counted in bytes because a compiler
+		// that sees the member leaves out the tests for NULL, which the original's code has.
 		s_saved_game_file *file;
 		if (saved_game_has_name_change(file_index, (word const *)new_name))
 		{

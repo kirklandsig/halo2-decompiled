@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-/* While a match fills up, the host checks the roster against the selected hopper and publishes
-   the time left to join or start. The other members of the party follow their leader. */
+/* While a match fills up, the host checks the roster against the selected hopper (a matchmaking playlist)
+   and publishes the time left to join or start. The other members of the party follow their leader. */
 
 #include "session_property_value.h"
 #include "base_definitions.h"
@@ -24,7 +24,7 @@
 
 #define k_milliseconds_per_second 1000
 
-/* The network clock measures both waits in milliseconds. */
+/* Returns the milliseconds since a time on the network clock. */
 static inline long network_session_time_since(long time)
 {
 	return time_now() - time;
@@ -61,7 +61,7 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 			c_session_client *client = owner->client;
 			bool start_over = false;
 			bool ready = false;
-			bool valid = false;
+			bool can_keep_gathering = false;
 			s_session_property_value property;
 			s_matchmaking_ratings ratings;
 
@@ -80,6 +80,7 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 			}
 			long since_peak_ms = network_session_time_since(state->peak_player_time);
 
+			/* Gathering can go on if the roster fits the hopper. Uneven teams rule it out only in a full match. */
 			if (!hopper)
 			{
 				state->status = _matchmaking_status_not_eligible;
@@ -94,22 +95,25 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 				(ratings.imbalance <= matchmaking_hopper_get_maximum_imbalance(hopper) ||
 				summary->player_count != network_session_get_maximum_players(match)))
 			{
-				valid = true;
+				can_keep_gathering = true;
 			}
 
-			if (!valid)
+			if (!can_keep_gathering)
 			{
 				if (state->status == _matchmaking_status_running)
 					start_over = true;
 			}
 			else
 			{
-				/* Requests from other parties collect for a while, so the host can choose among them. */
+				/* Requests from other parties collect for a while, so the host can choose among them. Until then the
+				   client holds them (_session_client_mode_hold, zero). */
 				if (!client->mode && (hosting_ms > g_network_configuration.admission_wait_time * k_milliseconds_per_second ||
 					client->request_count > g_network_configuration.pending_request_count))
 					client->mode = _session_client_mode_admit;
 
-				/* The match must include the whole party and every listed player. */
+				/* From here on, ready tells whether the match can start. The whole party must be in the match.
+				   The roster summary can list players who have yet to join, so the host checks both the player
+				   count and the identity of every listed player. */
 				ready = true;
 				if (!network_session_players_match(party, match))
 					ready = false;
@@ -162,9 +166,11 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 					}
 				}
 
+				/* Once the roster, the start delay and the maps are ready, the host issues a round ID, stops admitting
+				   players and waits for every machine to register for the online round. If the match loses readiness
+				   after receiving the ID, the host starts over. */
 				if (!ready)
 				{
-					/* If the match loses readiness after receiving a round ID, the host starts over. */
 					if (session_state_is_live(match) && match->has_round_id)
 						start_over = true;
 				}
@@ -216,6 +222,7 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 						}
 						else
 						{
+							/* Without teams, each player gets an index of their own. */
 							for (long i = 0; i < ratings.player_count; i++)
 								team_indices[i] = i;
 							balanced = true;
@@ -238,6 +245,7 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 					start_over = true;
 				else
 				{
+					/* The start delay and the wait for the maps take precedence over the time left to gather. */
 					if (!property.kind)
 						session_property_value_set_gathering(&property,
 							(hopper->gather_time_limit_milliseconds + state->extra_gather_time - since_peak_ms) / k_milliseconds_per_second);

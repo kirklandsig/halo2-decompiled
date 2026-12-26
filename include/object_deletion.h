@@ -4,9 +4,9 @@
 #ifndef OBJECT_DELETION_H
 #define OBJECT_DELETION_H
 
-/* Unlinks attached lights if the object is visible and its root is in the clusters. Marks the object
-   for deletion, which hides it and its descendants. Releases its name, placement identity, map item,
-   network entity and blended values and removes it from the carrier and garbage lists. */
+/* Marks the object for deletion, which hides it and its descendants. First unlinks its attached lights if it
+   is visible and its root is in the clusters. Then releases its name, placement identity, map item, network
+   entity and blended values and removes it from the carrier and garbage lists. */
 void __stdcall object_request_deletion(long object_index);
 
 #endif

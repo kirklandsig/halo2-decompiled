@@ -12,9 +12,9 @@
 struct s_scenario_recorded_animation
 {
 	char name[k_recorded_animation_name_length];
-	byte version;
+	byte event_version; /* The format of the timed events, 1 to 4 */
 	byte unknown21;
-	byte control_version;
+	byte control_version; /* The layout of the unit's controls at the start of the stream */
 	byte unknown23;
 	short length_ticks;
 	byte unknown26[0x30 - 0x26];

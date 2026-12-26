@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 // Finds model nodes by name, supplies their default pose and builds their matrices. Chooses which permutation
-// each region of an object shows and updates the choice when damage or a state flag changes.
+// each region of an object shows and updates the choice when damage or a state flag changes. A region is a part
+// of the model, such as the head, and a permutation one of its looks. A variant of the model limits the choice
+// to some of the permutations and can name others, its alternatives, for damage and state flags.
 // Start at render_model_choose_permutations and object_change_region_permutations, at the end.
 
 #include "model_tag.h"
@@ -56,7 +58,7 @@ long model_get_region_at(long model_index, long physics_region_index)
 	return result;
 }
 
-/* Apply the same change of pose to every descendant, leaving node_index itself alone.
+/* Applies the same change of pose, delta, to the matrix of every descendant, leaving node_index itself alone.
    Each sibling list stops at the first index outside the model's node array or node_count. */
 // @retail 0x16d8d0
 void __stdcall render_model_build_child_node_matrices(s_render_model_tag_view const *definition, transform4x3f const *delta,
@@ -127,7 +129,8 @@ void *model_get_render_model(long model_index)
 	return g_tag_instances[model_get_tag(model_index)->render_model_index & k_tag_index_mask].bytes;
 }
 
-/* Uses the given position and axes as the parent transform for the root's local pose.
+/* Builds each node's matrix from its local pose in orientations and its parent's matrix. The given position
+   and axes stand in for the parent of the root.
    The queue ensures that each parent has its matrix before its children need it. */
 // @retail 0x16d9c0
 void render_model_build_node_matrices(vector3f const *forward, vector3f const *up, point3f const *position,
@@ -246,10 +249,12 @@ struct s_model_variant_permutation
 };
 CHECK_SIZE(s_model_variant_permutation, 0x20);
 
-// Append at most one choice per variant entry. NONE admits every entry. At creation, draw
-// the base or an alternative within each entry. On a state change, look for the requested damage and flags.
+// Collects the looks that a variant offers for a region, at most one for each of its entries.
+// variant_permutation_index limits this to one entry, or is NONE for all. With random set, for a new object,
+// draws the entry's own look or one of its alternatives. Otherwise takes the look for the requested damage
+// state and flags. If no entry has one, tries again without the flags.
 // @retail 0x16dad0
-void model_variant_region_get_choices(s_variant_region_choices const *region, long permutation_index,
+void model_variant_region_get_choices(s_variant_region_choices const *region, long variant_permutation_index,
 	long damage_state, long state_flags, bool random, long maximum_count, long *count, s_permutation_choice *choices)
 {
 	long passes = 1;
@@ -261,7 +266,7 @@ void model_variant_region_get_choices(s_variant_region_choices const *region, lo
 		passes--;
 		for (i = 0; i < region->permutation_count; i++)
 		{
-			if (permutation_index == NONE || permutation_index == i)
+			if (variant_permutation_index == NONE || variant_permutation_index == i)
 			{
 				s_model_variant_permutation const *permutation = &region->permutations[i];
 				long choice_damage_state = damage_state;
@@ -343,6 +348,7 @@ found:
 	while (passes);
 }
 
+/* Fills in a choice of a permutation outside the variant, without damage, flags or an effect. */
 static inline void permutation_choice_add_default(s_permutation_choice *choice, long permutation_index)
 {
 	choice->permutation_index = permutation_index;
@@ -354,8 +360,9 @@ static inline void permutation_choice_add_default(s_permutation_choice *choice, 
 	choice->weight = 1.0f;
 }
 
-// Choose a look for each region of a new object. If none of the permutations
-// allow random selection and the variant offers no choices, use the first one.
+// Chooses a look for each region of a new object, at random by weight, from what the variant offers or else from
+// the permutations that allow random selection. If there are none, uses the first one.
+// Regions in fixed_region_mask get no look.
 // @retail 0x16d280
 void render_model_choose_permutations(long model_index, long variant_index, char *permutation_indices,
 	s_region_permutation_choice *region_choices, dword fixed_region_mask)
@@ -496,7 +503,7 @@ bool object_change_region_permutations(long object_index, long model_index, long
 		if ((wanted_damage_state >= (char)region_choice->damage_state || force) &&
 			(region_filter == NONE || region_filter == region_index))
 		{
-			// A saved permutation_index of NONE lets all entries of this variant region compete.
+			// A saved variant_permutation_index of NONE lets all entries of this variant region compete.
 			s_permutation_choice choices[k_permutation_choice_limit];
 			long variant_region_index = NONE;
 			long count;

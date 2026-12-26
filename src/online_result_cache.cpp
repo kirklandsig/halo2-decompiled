@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /Gr
 /* Finds the servers that game results are uploaded to: asks the online service for a list, puts it in random
-   order and registers the key of the server to connect to. The diagnostic texts it builds are not shown. */
+   order and registers the key of the server to connect to. The diagnostic texts it builds are not shown.
+   Start at online_result_cache_start for the list and at online_result_get_address for a server. */
 #include "base_definitions.h"
 #include "globals.h"
 #include "online_tasks.h"
@@ -126,7 +127,7 @@ enum
 #define k_upload_server_key_id_attribute 0x80200002
 #define k_upload_server_key_attribute 0x80200003
 
-// Returns the task index for a query of up to k_maximum_upload_servers, or NONE on failure.
+// Starts the query for up to k_maximum_upload_servers servers. Returns the task index, or NONE on failure.
 // Each attribute id and size pair requests one field of s_online_cached_result in record order.
 // @retail 0xb37f0
 long online_result_query_start(void)
@@ -162,7 +163,8 @@ long online_result_query_start(void)
 	return index;
 }
 
-// The caller supplies a nonempty list because the unsigned loop bound subtracts one from count.
+// Puts the servers in random order. The caller supplies a nonempty list because the unsigned loop bound subtracts
+// one from count.
 // @retail 0xb38d0
 void online_result_shuffle(dword count, s_online_cached_result *records)
 {
@@ -207,8 +209,8 @@ void online_result_query_finish(s_online_operation_record *task)
 	}
 }
 
-// Returns false if registration or address conversion fails. A conversion failure undoes registration.
-// The original passes 0 for the error string in the unused diagnostic text.
+// Registers a server's key and gets the address to reach the server at. Returns false if either fails. A failed
+// address also undoes the registration. The original passes 0 for the error string in the unused diagnostic text.
 // @retail 0xb3a70
 bool online_result_register(s_online_cached_result *record, IN_ADDR *address)
 {
@@ -248,6 +250,7 @@ void online_result_registration_clear(void)
 	{
 		s_online_cached_result *record =
 			&g_online_result_cache.list.results[g_online_result_cache.list.registered_index];
+		// The original connects to the old address once more before it gives up the key.
 		if (g_online_result_cache.list.registered_address.s_addr)
 		{
 			XNetConnect(g_online_result_cache.list.registered_address);

@@ -182,10 +182,10 @@ void __stdcall network_message_end_refused_join(c_session_message_dispatcher *ha
 	c_network_game_session *session = network_session_manager_find_session(handler->session_manager, message);
 	if (session)
 	{
-		if (network_session_channel_is_host_address(session, address))
+		if (network_session_address_is_joining_host(session, address))
 		{
 			// The original asks twice.
-			if (network_session_channel_is_host_address(session, address))
+			if (network_session_address_is_joining_host(session, address))
 				network_session_close(session);
 		}
 		else if (network_session_address_is_leaving_host(session, address))
