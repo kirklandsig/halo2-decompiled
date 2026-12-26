@@ -33,6 +33,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 TRACE_ME, CONTINUE, NO_RANDOM_PLACES = 0, 7, 0x0040000
+BREAKPOINT = b"\xcc"
 LIBC = ctypes.CDLL(None, use_errno=True)
 LIBC.ptrace.argtypes = [ctypes.c_long, ctypes.c_long, ctypes.c_void_p, ctypes.c_void_p]
 
@@ -41,6 +42,27 @@ SMALL = {
     "b": "int made(); int second = made();\n",
     "c": "int made() { return 7; }\nint main() { return 0; }\n",
 }
+
+
+def start_traced(path):
+    """Starts the program with this one as its tracer, fixed addresses, no output and none of the port's settings.
+    Returns its process number; it stops at its first instruction."""
+    process = os.fork()
+    if process:
+        return process
+    LIBC.personality(NO_RANDOM_PLACES)
+    LIBC.ptrace(TRACE_ME, 0, None, None)
+    nothing = os.open(os.devnull, os.O_RDWR)
+    for stream in range(3):
+        os.dup2(nothing, stream)
+    os.execve(path, [str(path)], {name: value for name, value in os.environ.items()
+                                  if not name.startswith(("HALO2", "DISPLAY", "WAYLAND"))})
+
+
+def read_at(memory, address, size):
+    """SIZE bytes of a traced program's memory."""
+    memory.seek(address)
+    return memory.read(size)
 
 
 class Program:
@@ -82,38 +104,27 @@ class Program:
         struct.pack_into("<%dI" % len(order), data, self.at, *order)
         path.write_bytes(data)
         path.chmod(0o755)
-        process = os.fork()
-        if not process:
-            LIBC.personality(NO_RANDOM_PLACES)
-            LIBC.ptrace(TRACE_ME, 0, None, None)
-            nothing = os.open(os.devnull, os.O_RDWR)
-            for stream in range(3):
-                os.dup2(nothing, stream)
-            os.execve(path, [str(path)], {k: v for k, v in os.environ.items()
-                                          if not k.startswith(("HALO2", "DISPLAY", "WAYLAND"))})
+        process = start_traced(path)
         begun, passed = False, 0
         while True:
             _, status = os.waitpid(process, 0)
             if not os.WIFSTOPPED(status):
                 raise SystemExit("the program ended before main (status %#x)" % status)
-            if os.WSTOPSIG(status) == signal.SIGTRAP:
+            signal_number = os.WSTOPSIG(status)
+            if signal_number != signal.SIGTRAP:
+                passed = signal_number      # the program's own: it gets it
+            else:
                 with open("/proc/%d/mem" % process, "rb+", 0) as memory:
-                    memory.seek(self.main)
-                    if begun and memory.read(1) == b"\xcc":
-                        found = []
-                        for start, size in self.places:
-                            memory.seek(start)
-                            found.append((start, memory.read(size)))
+                    if begun and read_at(memory, self.main, 1) == BREAKPOINT:
+                        found = [(start, read_at(memory, start, size)) for start, size in self.places]
                         os.kill(process, signal.SIGKILL)
                         os.waitpid(process, 0)
                         return found
                     # Each exec replaces the image and removes the breakpoint.
                     # Install it again if the port restarts before main.
                     memory.seek(self.main)
-                    memory.write(b"\xcc")
+                    memory.write(BREAKPOINT)
                 begun, passed = True, 0
-            else:
-                passed = os.WSTOPSIG(status)
             LIBC.ptrace(CONTINUE, process, None, ctypes.c_void_p(passed))
 
     def differ(self, one, other):

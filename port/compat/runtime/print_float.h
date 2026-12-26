@@ -102,63 +102,69 @@ static int port_exact_digits(unsigned long long significand, int exponent, char 
 	return count;
 }
 
+/* The library's texts for a number whose exponent bits are all set. */
+static const char *port_not_finite(int negative, unsigned long long significand)
+{
+	const unsigned long long quiet = 1ULL << 51;
+	if (!significand)
+		return "1#INF";
+	if (negative && significand == quiet)
+		return "1#IND";
+	return significand & quiet ? "1#QNAN" : "1#SNAN";
+}
+
+/* Rounds count exact digits to at most 17. A carry runs through the nines
+   and can move the decimal point, so the zeros at the end go afterwards. */
+static void port_first_rounding(const char *exact, int count, struct port_float *number)
+{
+	char *digits = number->digits;
+	const int kept = count < PORT_FLOAT_DIGITS ? count : PORT_FLOAT_DIGITS;
+	int i;
+	memcpy(digits, exact, (size_t)kept);
+	digits[kept] = 0;
+	if (count > PORT_FLOAT_DIGITS && exact[PORT_FLOAT_DIGITS] >= '5') {
+		i = PORT_FLOAT_DIGITS - 1;
+		while (i >= 0 && digits[i] == '9')
+			digits[i--] = '0';
+		if (i < 0) {
+			digits[0] = '1';
+			number->point++;
+		} else {
+			digits[i]++;
+		}
+	}
+	for (i = (int)strlen(digits) - 1; i > 0 && digits[i] == '0'; i--)
+		digits[i] = 0;
+}
+
 /* Split the double before rounding so NaNs retain their sign and kind. */
 static void port_float_digits(double value, struct port_float *number)
 {
+	char exact[PORT_EXACT_DIGITS + 16];
 	unsigned long long bits, significand;
-	int exponent;
+	int exponent, count;
 	memcpy(&bits, &value, sizeof(bits));
 	number->negative = (int)(bits >> 63);
 	exponent = (int)(bits >> 52) & 0x7ff;
 	significand = bits & 0xfffffffffffffULL;
+	number->point = 1;
 	if (exponent == 0x7ff) {
-		number->point = 1;
-		if (!significand)
-			strcpy(number->digits, "1#INF");
-		else if (number->negative && significand == 0x8000000000000ULL)
-			strcpy(number->digits, "1#IND");
-		else if (significand & 0x8000000000000ULL)
-			strcpy(number->digits, "1#QNAN");
-		else
-			strcpy(number->digits, "1#SNAN");
+		strcpy(number->digits, port_not_finite(number->negative, significand));
 		return;
 	}
 	if (!exponent && !significand) {
-		/* zero: one digit before the point, so %g has an exponent of 0 */
-		number->point = 1;
+		/* one digit before the point, so %g has an exponent of 0 */
 		strcpy(number->digits, "0");
 		return;
 	}
-	{
-		char exact[PORT_EXACT_DIGITS + 16];
-		int count, kept, i;
-		/* Normal numbers have an implicit leading 1. Subnormals use
-		   the smallest normal exponent without that leading bit. */
-		if (exponent)
-			significand |= 1ULL << 52;
-		else
-			exponent = 1;
-		count = port_exact_digits(significand, exponent - (1023 + 52), exact, &number->point);
-
-		/* First rounding pass. Carry through trailing nines before
-		   trimming the zeros, since a carry can move the decimal point. */
-		kept = count < PORT_FLOAT_DIGITS ? count : PORT_FLOAT_DIGITS;
-		memcpy(number->digits, exact, (size_t)kept);
-		number->digits[kept] = 0;
-		if (count > PORT_FLOAT_DIGITS && exact[PORT_FLOAT_DIGITS] >= '5') {
-			i = PORT_FLOAT_DIGITS - 1;
-			while (i >= 0 && number->digits[i] == '9')
-				number->digits[i--] = '0';
-			if (i < 0) {
-				number->digits[0] = '1';
-				number->point++;
-			} else {
-				number->digits[i]++;
-			}
-		}
-		for (i = (int)strlen(number->digits) - 1; i > 0 && number->digits[i] == '0'; i--)
-			number->digits[i] = 0;
-	}
+	/* Normal numbers have an implicit leading 1. Subnormals use
+	   the smallest normal exponent without that leading bit. */
+	if (exponent)
+		significand |= 1ULL << 52;
+	else
+		exponent = 1;
+	count = port_exact_digits(significand, exponent - (1023 + 52), exact, &number->point);
+	port_first_rounding(exact, count, number);
 }
 
 /* Round to count significant digits, padding with zeros as needed.

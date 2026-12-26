@@ -90,7 +90,7 @@ def main():
         trial.after("another source", 1)
         trial.write("src/thing.cpp", FILES["src/thing.cpp"])
         beside = Path(folder) / "another tree"
-        (trial.tree).rename(beside)
+        trial.tree.rename(beside)
         trial.after("the same files in another place", 0, tree=beside)
         beside.rename(trial.tree)
         trial.write("second/inner.h", "#define NUMBER 9.0f\n", ago=-1)

@@ -46,6 +46,10 @@ names calls that differ in argument count, width or calling convention. Add `--l
 see every reported call. A call is reported once for each pair of call site and function.
 Look in `types.log` itself for float conversions.
 
+A program with these checks leaves out the [float rounding step](float_rounding.md), so the last digits of its
+numbers are not those of the player's program. Give it a tag of its own: a comparison with the console's results
+(`console_code_test.py`) or a network game needs a program without the checks.
+
 | Check | What it reports |
 | --- | --- |
 | `bool` (in `1`) | a bool that holds neither 0 nor 1. The console tests the whole byte; clang may test the lowest bit alone, and always does without optimisation |
