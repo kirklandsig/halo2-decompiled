@@ -160,7 +160,7 @@ struct s_projectile
 			long ignore_object_index;
 			s_projectile_target target;
 			long attachment_index;  /* First contrail slot, or NONE. */
-			byte stuck_target_bytes[sizeof(s_projectile_target)];
+			byte saved_hit_target_bytes[sizeof(s_projectile_target)];  /* projectile.saved_hit_target below. */
 			real lifetime_fraction;  /* At 1 the fuse requests detonation. */
 			real lifetime_step;  /* Fraction added per tick once the fuse starts. */
 			real arming_fraction;  /* A pending detonation waits for 1 unless arming_step is zero. */

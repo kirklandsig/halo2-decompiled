@@ -3,7 +3,8 @@
 #ifndef PROGRAM_LIFECYCLE_H
 #define PROGRAM_LIFECYCLE_H
 
-/* Starts input and sound once the renderer has a device. Returns false if no device is available.
+/* Sets up the game's memory, job queue, preferences, fonts, caches and devices. Returns true once input and
+   sound have started. If no render device is available, returns false before starting those two.
    The demo launch check always succeeds. */
 bool __fastcall program_initialize();
 

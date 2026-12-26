@@ -34,7 +34,8 @@ struct s_postgame_player
 	/* The row uses default colors when the results list no team for this player. */
 	bool has_no_team;
 	byte unknown75[3];
-	/* The matchmaking level is NONE when the hopper has no party limits. */
+	/* The player's level online. It is NONE unless the game came from a matchmaking playlist that limits
+	   who can join as a party, such as one for solo players (session_hopper_has_party_limits). */
 	long level;
 	/* The total includes every medal earned, even those omitted from the display. */
 	long medal_count;
@@ -51,7 +52,7 @@ struct s_postgame_player
 	/* The row uses the player's emblem and colors. */
 	dword appearance[sizeof(s_game_results_appearance) / sizeof(dword)];
 	word standing_text[k_postgame_text_length];
-	/* The low two bits of c in the online identity give the guest number. */
+	/* The player's online identity. The low two bits of id.xuid_flags give the guest number. */
 	s_id_triplet id;
 	/* The game type selects these columns. In Slayer they give seconds alive divided by
 	   deaths plus one, and the longest kill streak. */

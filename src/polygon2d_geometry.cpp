@@ -39,8 +39,8 @@ enum e_polygon2d_affine_dimension
 	_affine_dimension_plane = 2
 };
 
-/* Writes the intersection unless the edge's projection onto the normal has magnitude at most 0.0001
-   or the output is full. In either case it returns false without writing. */
+/* Writes the point where the edge from first to second crosses the line and returns true. If the edge's
+   projection onto the normal has magnitude at most 0.0001 or the output is full, returns false without writing. */
 PRIVATE __forceinline bool polygon2d_write_clip_intersection(plane2f const *plane,
 	point2f const *first, point2f const *second, long count, short capacity, point2f *output)
 {
@@ -59,7 +59,8 @@ PRIVATE __forceinline bool polygon2d_write_clip_intersection(plane2f const *plan
 	return false;
 }
 
-/* Clips up to 128 points in place or into another array. With no point below -epsilon, it copies all
+/* Clips a polygon to the side of the line that the normal points to and returns the number of points left.
+   Takes up to 128 points, in place or into another array. With no point below -epsilon, it copies all
    points regardless of capacity. Otherwise it returns 0 unless some distance exceeds epsilon.
    In a split polygon it keeps the positive side and the epsilon band, writing at most capacity points. */
 // @retail 0x23a430
@@ -181,7 +182,7 @@ real g_polygon2d_full_turn_radians = g_real_math_two_pi;
 long polygon2d_build_convex_hull(long count, point2f const *points, point2f *hull);
 short polygon2d_get_convex_hull_indices(short count, point2f const *points, short *indices);
 
-/* Returns NONE for no points, 0 for a single location, 1 for a line and 2 otherwise.
+/* Tells whether the points span an area: NONE for no points, 0 for a single location, 1 for a line, 2 for an area.
    Distances below 0.0001 count as zero, first from the initial point and then from the line. */
 // @retail 0x239b80
 short polygon2d_get_affine_dimension(short count, point2f const *points)
@@ -289,8 +290,9 @@ long polygon2d_build_convex_hull(long count, point2f const *points, point2f *hul
 	return hull_count;
 }
 
-/* Walks counterclockwise from the lowest point, favoring the leftmost within tolerance. Collinear
-   points give a count of zero. Each step considers points more than 1/4096 unit away and takes the
+/* Finds which points are the corners of the convex hull and returns their number, or zero for points on a line.
+   Walks counterclockwise from the lowest point, favoring the leftmost within tolerance.
+   Each step considers points more than 1/4096 unit away and takes the
    smallest left turn. Ties favor the start point, then the farther point. */
 // @retail 0x239e50
 short polygon2d_get_convex_hull_indices(short count, point2f const *points, short *indices)
@@ -441,8 +443,9 @@ bool polygon2d_is_point_within_margin(point2f const *point, real radius, short c
 	return result;
 }
 
-/* Whether the point lies on the inner side of every edge of the convex polygon. The epsilon is compared with
-   a cross product, so it is a distance times the length of the edge. */
+/* Whether the point lies inside the convex polygon. A positive epsilon also admits points a little outside an
+   edge, by up to epsilon divided by the length of that edge, because the test compares a cross product with
+   -epsilon. */
 // @retail 0x23a220
 bool polygon2d_is_point_inside(point2f const *points, short count, point2f const *point, real epsilon)
 {
@@ -597,8 +600,9 @@ short polygon2d_clip_with_vertex_mask(point2f *output, short count, point2f cons
 	return output_count;
 }
 
-// Clips against each edge of the convex polygon, skipping edges shorter than 0.0001. Each call to
-// polygon2d_clip_to_line takes at most 128 input points and never returns NONE.
+// Clips the polygon to the inside of the convex polygon clip and returns the number of points left. Goes from edge
+// to edge, skipping those shorter than 0.0001. Each call to polygon2d_clip_to_line takes at most 128 input points
+// and never returns NONE.
 // An uncut polygon is copied in full regardless of capacity.
 // @retail 0x23a2b0
 short polygon2d_clip_to_polygon(short count, point2f const *points, short clip_count,

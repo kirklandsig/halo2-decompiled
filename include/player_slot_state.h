@@ -1,5 +1,6 @@
 /* Each controller has a slot in g_player_slots. The slot connects its profile to the session,
-   remembers campaign progress and tells friends what the player is doing. */
+   remembers campaign progress and tells friends what the player is doing. The controller functions
+   send input to the menus and ask players to reconnect missing gamepads. */
 
 #ifndef PLAYER_SLOT_STATE_H
 #define PLAYER_SLOT_STATE_H
@@ -11,19 +12,22 @@ enum { k_default_campaign_level = 1 };
 
 struct s_player_properties;
 
-/* Copies the full XUID. Starts with the session's current properties or defaults, then fills in the
-   slot's settings. Either output may be NULL.
+/* Gives what the session needs to know of the slot's player: the user ID (XUID) and the player's
+   properties, such as the name, colors and team. Starts with the session's current properties or
+   defaults, then fills in the slot's settings. Either output may be NULL.
    Keeps an unassigned team as NONE and clamps other team numbers to 0 through 16. */
 void __fastcall player_slot_get_session_record(long index, dword *xuid, s_player_properties *record);
 
 /* Sends the slot's record and voice flags only if it has a session user. */
 void __fastcall player_slot_send_session_record(long index);
 
-/* Releases the profile's file index and clears the signed-in flag without removing the session user. */
+/* Takes the profile out of the slot: clears it, releases its file index and clears the signed-in flag.
+   The session user stays. */
 void __fastcall player_slot_clear_profile(long index);
 
-/* Online slots use the gamertag, numbered for guests. Other slots use the signed-in profile's name or an
-   empty string. The session receives the updated record. */
+/* Updates the slot's display name. Online slots use the gamertag, numbered for guests. Other slots use
+   the signed-in profile's name or an empty string. If the slot has a session user, the session receives
+   the updated record. */
 void __fastcall player_slot_update_name(long index);
 
 /* Marks whether the slot has an online user, and renames the slot when it no longer has one. */
@@ -32,7 +36,8 @@ void __fastcall player_slot_set_online(long index, bool active);
 /* Stores the gamertag in the profile for a signed-in, non-default profile with a file index. */
 void __fastcall player_slot_remember_gamertag(long index, char const *name);
 
-/* Tests the guest bits of the stored online user, independently of profile sign-in. */
+/* Tells whether the slot's stored online user is a guest of another account. It makes no difference
+   whether the slot is signed in with a profile. */
 bool __fastcall player_slot_is_guest(long index);
 
 /* Counts the slots with an online user that is not a guest. */
@@ -69,13 +74,14 @@ void __fastcall player_slot_set_last_playlist(long index, long playlist_index);
 void __fastcall player_slot_set_presence(
 	long index, long state, long multiplayer_mode, long lobby_privacy, short state_minutes, short session_minutes);
 
-/* The global preference stores even NONE. Only indexed profiles receive a non-NONE level. */
+/* Remembers the campaign level chosen last, in the global preferences and in each profile that has a
+   file index. Only the preferences store NONE. */
 void __fastcall player_slots_set_campaign_level(long map_id);
 
-/* Marks a campaign save only if the signed-in profile has a file index. */
+/* Notes in the slot's profile that it holds a saved campaign game, if the profile has a file index. */
 void __fastcall player_slot_mark_campaign_saved(long index);
 
-/* Returns false without a profile file index. Otherwise tests its saved campaign flag. */
+/* Tells whether the slot's profile notes a saved campaign game. Returns false without a file index. */
 bool __fastcall player_slot_has_saved_campaign(long index);
 
 /* Returns the furthest known campaign level and its difficulty. Without a profile index or a recognized
@@ -97,15 +103,17 @@ void __fastcall player_slot_sign_in_profile(long controller, long profile_index)
 /* Ends the logon, signs every slot out and leaves both network sessions. */
 void __fastcall player_slots_sign_out_all(void);
 
-/* System link always allows voice. Online voice requires a non-guest user ID with no voice restriction. */
+/* Tells whether the slot's player may use voice. System link always allows it. Online voice requires a
+   non-guest user ID with no voice restriction. */
 bool __fastcall player_slot_can_use_voice(long index);
 
-/* Cancels both lookups and clears the clan record. Only online account holders start a new lookup, whose
-   results player_slots_update collects. */
+/* Looks up the slot's clan again. Cancels both lookups that are under way and clears the clan record.
+   Only online account holders start a new lookup, whose results player_slots_update collects. */
 void __fastcall player_slot_refresh_clan(long index);
 
-/* Each controller can send a direction until the first new button press ends the scan.
-   Pass the window manager time in milliseconds. Held directions repeat after 250 milliseconds. */
+/* Sends button presses and directions from the connected controllers to the menus. The first new button
+   press ends the scan. Held directions repeat after 250 milliseconds.
+   Pass the window manager time in milliseconds. */
 void __fastcall controllers_update_menu_input(dword time);
 
 /* Closes the online tasks that look up the slot's clan and its members. */
@@ -117,7 +125,7 @@ void __fastcall player_slot_clear_online_user(long index);
 /* Clears the online user, session user, profile and name when the player signs out. */
 void __fastcall player_slot_sign_out(long index);
 
-/* Waits for each signed-in slot to save its changed profile. The unsaved flags stay set. */
+/* Saves the changed profile of each signed-in slot and waits for the writes. The unsaved flags stay set. */
 void __fastcall player_slots_save_changed_profiles(void);
 
 /* Starts saves for changed profiles in signed-in slots. request_group is the address of the
@@ -131,19 +139,20 @@ void __fastcall player_slot_apply_gamepad_settings(long index);
 /* Returns the controller index for 0 through 3 and the shared window for any other value. */
 long __fastcall controller_get_window_index(long controller);
 
-/* Uses the first signed-in profile's level, or the default level for a profile without a file.
-   With no signed-in slot or a stored level of NONE, tries the global preference, then the default. */
+/* Gets the campaign level chosen last. Uses the first signed-in profile's level, or the default level
+   for a profile without a file. With no signed-in slot or a stored level of NONE, tries the global
+   preference, then the default. */
 long __fastcall player_slots_get_campaign_level(void);
 
 /* Notes that an unplugged controller must be plugged in again, if its slot is signed in or a window needs
    it. */
 void __fastcall controller_flag_for_reconnect(long index);
 
-/* Only the first required missing controller can open a reconnect dialog. Opening it pauses the campaign
-   and its sound if game time is running. */
+/* Opens the dialog that asks a player to plug a required controller back in. Only the first one flagged
+   for it can open the dialog. Opening it pauses the campaign and its sound if game time is running. */
 void __fastcall controller_reconnect_dialog_update(void);
 
-/* Gets the scenario path of the campaign level chosen last, or an empty string. */
+/* Gets the scenario path of the level that player_slots_get_campaign_level gives, or an empty string. */
 char const *__fastcall player_slots_campaign_level_path(void);
 
 /* Sends status changes to friends for logged-on non-guests. A session is required for the playing and

@@ -8,7 +8,7 @@
 
 union point3f;
 struct point2f;
-struct plane2f;  /* vector_magnitudes.h */
+struct plane2f;  /* A line in the plane, given by its normal and distance (vector_magnitudes.h). */
 
 /* Writes the convex hull of the first 48 points in the xy plane. Returns the number of corners,
    or zero if fewer than three form a hull. */
@@ -19,8 +19,9 @@ long __fastcall polygon2d_build_xy_hull(long count, point3f const *points, point
 bool __fastcall polygon2d_is_point_within_margin(
 	point2f const *point, real radius, short count, point2f const *points);
 
-/* Whether the point lies on the inner side of every edge of the convex polygon. The epsilon is compared
-   with a cross product, so it is a distance times the length of the edge. */
+/* Whether the point lies inside the convex polygon. A positive epsilon also admits points a little outside
+   an edge, by up to epsilon divided by the length of that edge, because the test compares a cross product
+   with -epsilon. */
 bool __fastcall polygon2d_is_point_inside(
 	point2f const *points, short count, point2f const *point, real epsilon);
 
@@ -36,7 +37,8 @@ short __fastcall polygon2d_clip_with_vertex_mask(
 	point2f *output, short count, point2f const *points, plane2f const *plane, short capacity,
 	dword *point_mask, bool *clipped, real epsilon);
 
-/* Returns the count after clipping to each edge of clip, ignoring edges shorter than 0.0001.
+/* Clips the polygon to the inside of the convex polygon clip, one edge after the other, and returns the number
+   of vertices left. Ignores edges shorter than 0.0001.
    Each cut takes at most 128 input vertices and treats distances within epsilon as on the line.
    A split writes at most capacity vertices and returns the number written. An uncut polygon is
    copied in full regardless of capacity. With no clip edges, output is untouched. */

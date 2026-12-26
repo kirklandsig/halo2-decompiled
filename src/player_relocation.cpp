@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* Regroups players after a BSP switch or a respawn. A unit that cannot be placed
-   can wait out of sight for the next attempt. Start at player_relocate_on_bsp_switch and player_teleport_biped. */
+   can wait out of sight for the next attempt. Start at player_relocate_on_bsp_switch and player_teleport_biped.
+   Both lead to player_teleport_near_target, which looks for a clear spot.
+   player_relocation.h explains what a BSP and the root of an object are. */
 
 #include <math.h>
 #include "game_loop.h"
@@ -97,13 +99,13 @@ void __stdcall player_relocate_on_bsp_switch(long player_index, long target_inde
 	if (unit_index != NONE)
 	{
 		s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
-		s_object_common_datum *unit = headers[unit_index & 0xffff].object;
+		s_object_common_datum *unit = headers[unit_index & k_object_pool_index_mask].object;
 		long parent_index = unit->parent_index;
 		if (parent_index != NONE && object_get_root(parent_index) != object_get_root(target_index))
 		{
 			long root = object_get_root(unit_index);
 			bool moved = false;
-			if (alternate && (1 << headers[root & 0xffff].type) & k_object_vehicle_flag)
+			if (alternate && (1 << headers[root & k_object_pool_index_mask].type) & k_object_vehicle_flag)
 				if (vehicle_can_relocate_with_player(root))
 					moved = player_teleport_near_target(player_index, NONE, alternate, true);
 			if (moved)
@@ -123,7 +125,8 @@ void __stdcall player_relocate_on_bsp_switch(long player_index, long target_inde
 	}
 }
 
-/* Search opposite the target's direction of travel first, then to either side and along the diagonals. */
+/* The directions to try around the target's root, in order. The first axis points opposite the target's travel,
+   so the search begins behind the target, then goes to either side and along the diagonals. */
 extern vector3f const g_player_teleport_offset_table[k_teleport_direction_count] =
 {
 	{1, 0, 0},
@@ -144,13 +147,14 @@ __declspec(noinline) void matrix4x3_from_position_and_axes(transform4x3f *out, p
 // These lookups keep the byte stride so the compiler can reuse it for the type test.
 static inline s_object_header_datum *relocation_header(long index)
 {
-	return (s_object_header_datum *)(g_object_headers->data + (index & 0xffff) * (long)sizeof(s_object_header_datum));
+	return (s_object_header_datum *)(g_object_headers->data +
+		(index & k_object_pool_index_mask) * (long)sizeof(s_object_header_datum));
 }
 
 static inline s_object_common_datum *relocation_object(long index)
 {
-	return *(s_object_common_datum **)(g_object_headers->data + (index & 0xffff) * (long)sizeof(s_object_header_datum) +
-		offsetof(s_object_header_datum, object));
+	return *(s_object_common_datum **)(g_object_headers->data +
+		(index & k_object_pool_index_mask) * (long)sizeof(s_object_header_datum) + offsetof(s_object_header_datum, object));
 }
 
 // Hides and detaches a unit after a failed move. The next spawn can reuse it.
@@ -224,7 +228,8 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 	s_record_pool volatile const *objects = g_object_headers;
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
 	long unit_index = player->unit_index;
-	s_unit_record *unit = (s_unit_record *)((s_object_header_datum *)objects->data)[unit_index & 0xffff].object;
+	s_unit_record *unit =
+		(s_unit_record *)((s_object_header_datum *)objects->data)[unit_index & k_object_pool_index_mask].object;
 	real horizontal_length_squared;
 	bool result = false;
 	if (target_index != NONE && object_get_root(target_index) != target_index)
@@ -232,8 +237,9 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 		long root = object_get_root(unit_index);
 		long target_root = object_get_root(target_index);
 		s_object_header_datum *headers = (s_object_header_datum *)objects->data;
-		s_object_common_datum *target = headers[target_root & 0xffff].object;
-		real minimum_radius = (bool)(((dword)(1 << headers[root & 0xffff].type) >> _object_kind_vehicle) & 1)
+		s_object_common_datum *target = headers[target_root & k_object_pool_index_mask].object;
+		real minimum_radius =
+			(bool)(((dword)(1 << headers[root & k_object_pool_index_mask].type) >> _object_kind_vehicle) & 1)
 			? k_vehicle_minimum_radius : k_unit_minimum_radius;
 
 		// Search opposite the horizontal velocity. With no horizontal motion, search opposite the
@@ -253,7 +259,7 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 
 		// Leave room for the biped outside the target's bounding sphere.
 		s_biped_definition const *definition =
-			(s_biped_definition const *)g_tag_instances[unit->definition_index & 0xffff].bytes;
+			(s_biped_definition const *)g_tag_instances[unit->definition_index & k_tag_index_mask].bytes;
 		real biped_radius = definition->biped.physics.radius;
 		real offset_scale = biped_radius * k_biped_radii_from_target + target->bounds_radius;
 		direction.i = 0.0f - direction.i;
@@ -264,8 +270,9 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 		matrix4x3_from_position_and_axes(&frame, &target->bounds_center, &direction, g_real_math_up3d);
 
 		/* Try nine offsets around the target's root, each with up to eight random alternatives.
-		   For a player-controlled root, first require a clear path from the target's center
-		   of mass, ignoring the target itself along the ray. Then try without the ray. */
+		   If a player controls the object being moved, the first pass also requires a clear path
+		   from the center of mass of the target's root, which itself does not block the path.
+		   The second pass leaves out the path check. */
 		long pass = target_root == NONE ? _teleport_skip_path_check : _teleport_check_path_from_root;
 		while (!result && pass < k_teleport_pass_count)
 		{

@@ -40,6 +40,7 @@
 #include "game_loop.h"
 #include "gamepad_preferences.h"
 #include "screen_text_entry.h"
+#include "player_model_names.h"
 
 CHECK_SIZE(s_profile_list_cached_entry, 0x248);
 
@@ -156,7 +157,7 @@ void c_profile_selection_list_base::bind_item_row(c_ui_widget *item, long unused
 	if (datum_index != NONE)
 	{
 		c_label_widget_base *text = (c_label_widget_base *)item->find_child(_ui_widget_label, 0, false);
-		s_profile_list_datum *datum = &((s_profile_list_datum *)data->data)[datum_index & 0xffff];
+		s_profile_list_datum *datum = &((s_profile_list_datum *)data->data)[datum_index & k_record_pool_index_mask];
 		if (text)
 		{
 			s_widget_item layout;
@@ -325,7 +326,7 @@ void profile_list_rebuild(void *profile_list)
 	if (!network_session_manager_has_active_party())
 	{
 		long datum_index = record_pool_allocate(list->data);
-		((s_profile_list_datum *)list->data->data)[datum_index & 0xffff].index = NONE;
+		((s_profile_list_datum *)list->data->data)[datum_index & k_record_pool_index_mask].index = NONE;
 		if (item_count > 0)
 			list->add_child(&items[0]);
 		row_index = 1;
@@ -336,7 +337,7 @@ void profile_list_rebuild(void *profile_list)
 		if (list->is_edit_mode || !player_slot_profile_in_use(file_indices[i]))
 		{
 			long datum_index = record_pool_allocate(list->data);
-			((s_profile_list_datum *)list->data->data)[datum_index & 0xffff].index = file_indices[i];
+			((s_profile_list_datum *)list->data->data)[datum_index & k_record_pool_index_mask].index = file_indices[i];
 			if (row_index < item_count)
 				list->add_child(&items[row_index]);
 			++row_index;
@@ -485,6 +486,7 @@ void profile_list_focus_preferred(c_profile_selection_list_base *profile_list)
 	}
 }
 
+// Restores the focus of the screen, then focuses the profile remembered for the controller.
 // @retail 0x24a80d
 void c_profile_select_screen::restore_focus(s_screen_focus *focus)
 {
@@ -517,8 +519,9 @@ void c_profile_select_screen::update_tree()
 	c_ui_widget::update_tree();
 	bool is_new_entry = profile_select_is_new_entry();
 	s_profile_list_cached_entry *entry = profile_select_get_current_entry();
-	dword player_appearance[4];
-	/* The 16-byte appearance starts at the first color and includes the model and emblem. */
+	/* An s_player_appearance: the colors, model and emblem, which start at the first color. The address is worked
+	   out in bytes to match the original's code. */
+	dword player_appearance[sizeof(s_player_appearance) / sizeof(dword)];
 	memcpy(player_appearance, (byte *)entry + offsetof(s_profile_list_cached_entry, settings.colors),
 		sizeof(player_appearance));
 	s_widget_item layout;
@@ -652,8 +655,9 @@ level_text_done:
 		text->widget_text_set_from_screen(shown_id);
 	}
 	set_child_visible(_ui_widget_image, 6, is_new_entry);
-	profile_select_update_model(player_appearance, (c_ui_model_view *)find_child(_ui_widget_model, 0, false), 0,
-		is_new_entry);
-	profile_select_update_model(player_appearance, (c_ui_model_view *)find_child(_ui_widget_model, 1, false), 1,
-		is_new_entry);
+	/* One preview widget for each model */
+	profile_select_update_model(player_appearance, (c_ui_model_view *)find_child(_ui_widget_model, 0, false),
+		_profile_model_first, is_new_entry);
+	profile_select_update_model(player_appearance, (c_ui_model_view *)find_child(_ui_widget_model, 1, false),
+		_profile_model_second, is_new_entry);
 }
