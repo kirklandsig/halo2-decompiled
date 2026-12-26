@@ -1,11 +1,13 @@
-/* The lobby tracks the local map copy and refreshes each signed-in player's rating for the playlist. */
+/* The lobby tracks the local map copy. The active session's playlist selects the level shown for
+   each local player. The party's playlist selects the level and rating used for matchmaking. */
 
 #ifndef NETWORK_SESSION_MAP_STATUS_H
 #define NETWORK_SESSION_MAP_STATUS_H
 
-/* Publish the copy status and progress percentage. A missing map stays at none on the tick that
-   requests it. Three failed attempts end the wait. A running game on the selected map counts
-   as complete. Without a live session, clear the status, progress and playlist selection. */
+/* The status covers the selected map alone. Progress runs from 0 to 100 and includes its dependencies.
+   A missing map stays at none on the tick that requests it. Three failed copies give failed status.
+   A running game on this map counts as complete. Without a live session, clear the status, progress
+   and display playlist. */
 void __fastcall network_session_interface_update_map_status(void);
 
 #endif

@@ -26,8 +26,9 @@ struct s_scenario_order_style
 	byte unknown22[0x7c - 0x22];
 };
 
-/* The style tag selects character settings and a weapon range. Each nonzero choice
-   names an entry starting at one. Zero selects default_index. */
+/* The style tag selects character settings and a weapon range. Choices count from one.
+   Zero uses the zero-based default_index. The weapon range in slot 9 also treats negative
+   choices as the default. */
 struct s_ai_style
 {
 	byte unknown00[0x20];
@@ -35,6 +36,8 @@ struct s_ai_style
 	byte unknown22[2];
 	short default_index;
 	byte unknown26[0x28 - 0x26];
+	/* In order: crouch, evasion, cover, tracking, search, retreat, melee, wait, idle animation,
+	   weapon range and swarm. */
 	char block_indices[k_actor_style_choice_count];
 };
 CHECK_OFFSET(s_ai_style, minimum_alertness_index, 0x20);

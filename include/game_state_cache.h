@@ -13,7 +13,7 @@ struct s_game_state_cache
 {
 	dword memory;                /* the address of the game state */
 	long size;                   /* bytes of CPU and GPU data together */
-	long lock;                   /* the borrowed copy that is being written to a file, or 0 */
+	long lock;                   /* address of the borrowed copy being written, or 0 */
 	bool volatile write_done;    /* set by the thread that does the file work */
 	byte unknown_d[0x3];
 	dword bytes_written;
@@ -36,16 +36,16 @@ void __fastcall game_state_cache_files_open(void);
 /* Waits for each file to close before requesting the next close, yielding while it waits. */
 void __fastcall game_state_cache_files_close(void);
 
-/* The texture cache's release callback for the borrowed memory: waits until the write is done, then gives
-   it back. Also called here to finish a write before the next read or write. */
+/* Waits for the pending write, checks the byte count and returns the borrowed memory to the texture
+   cache. Uses g_game_state_cache.lock and ignores both callback arguments. Does nothing without a lock. */
 void __stdcall game_state_cache_lock_release(void *address, long user_data);
 
 /* Waits for any previous write and invalidates the destination until a complete copy is written.
    If the texture cache cannot lend space, writes directly from game memory and waits for completion. */
 void __fastcall game_state_cache_write(short slot);
 
-/* Reads the game state back from the cache file of a slot and waits for it. False when the slot holds no
-   complete copy or the read comes back short. */
+/* Waits for any pending write, then reads the selected checkpoint into the live game state.
+   Returns false if the slot holds no complete copy or the read comes back short. */
 bool __fastcall game_state_cache_read(short slot);
 
 #endif

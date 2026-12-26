@@ -17,7 +17,8 @@ enum e_selected_player_source
 	_selected_player_postgame
 };
 
-/* The actions of the list, in the order of their texts. The list holds only those that fit the player. */
+/* Action numbers index the text table. The menu lists only the actions available for the player
+   and puts feedback last when it is available. */
 enum e_selected_player_action
 {
 	_player_action_show_message = 0,
@@ -81,7 +82,9 @@ c_ui_screen *__stdcall y_menu_load_clan_actions(s_screen_parameters *parameters)
 c_ui_screen *__stdcall y_menu_load_recent_actions(s_screen_parameters *parameters);
 c_ui_screen *__stdcall y_menu_load_postgame_actions(s_screen_parameters *parameters);
 
-/* Open a message from the selected player if one matches the source list. Otherwise open actions. */
+/* Use the first controller set in user_flags. Friends ignores clan invitations and Clan ignores
+   friend requests. Recent Players and postgame require a game invitation. If no message from the
+   selected player qualifies, open the actions instead. */
 c_ui_screen *__stdcall y_menu_select_friend(s_screen_parameters *parameters);
 c_ui_screen *__stdcall y_menu_select_clan_member(s_screen_parameters *parameters);
 c_ui_screen *__stdcall y_menu_select_recent_player(s_screen_parameters *parameters);

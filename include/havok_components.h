@@ -179,7 +179,7 @@ public:
 		return 1.0f / mass_inverse;
 	}
 
-	/* The padding after the virtual table pointer brings the next field to offset 0x10. */
+	/* This view skips the motion parameters before the first aligned vector at offset 0x20. */
 	byte unknown10[0x20 - 0x10];
 	hkVector4 m_local_centre_inverse_mass; // Local center of mass in xyz, inverse mass in w
 	hkVector4 m_rotation; // Orientation quaternion
@@ -346,7 +346,7 @@ struct s_havok_component_contact
 	long surface_index; // NONE for a contact without a collision surface
 	short material_a;
 	short material_b;
-	/* This is NONE if the other body has no component. */
+	/* The other body's component property. NONE marks a body without a component. A missing property gives zero. */
 	long component_b;
 	long object_index_b;
 	point3f position;
@@ -531,7 +531,7 @@ struct s_havok_component
 	/* Phantom forces write both levels as bytes from 0 to 255. Object functions read them as fractions. */
 	bool phantom_activity;
 	bool phantom_speed_ratio;
-	signed char maximum_body_level;
+	signed char maximum_body_level; // Highest level among the model bodies. Zero bypasses the phantom level test.
 	byte unknown1d[3];
 	long impact_list_index; // NONE until the first impact allocates a list
 	byte unknown24[0x30 - 0x24];
@@ -558,7 +558,7 @@ struct s_havok_component
 		rigid_transform_scaled *orientations, long orientation_count);
 
 	bool rigid_body_keyframed(long rigid_body_index);
-	/* Writes the inertia tensor in world axes. */
+	/* Writes the inertia tensor in body axes through motion slot 9. */
 	void rigid_body_inertia_get(long rigid_body_index, struct matrix3x3 *inertia);
 	/* Returns at least one, including for bodies with zero inverse mass. */
 	real rigid_body_mass_get(long rigid_body_index);
@@ -566,7 +566,7 @@ struct s_havok_component
 	real havok_component_body_radius_get(long rigid_body_index);
 	/* Writes the world pose with the component transform applied and scale one. */
 	void rigid_body_matrix_get(long rigid_body_index, struct transform4x3f *matrix);
-	/* Applies a linear impulse equal to the requested change in velocity times the mass. */
+	/* Passes velocity times mass to motion slot 28, which accumulates torque on sphere and diagonal motions. */
 	void rigid_body_linear_velocity_add(long rigid_body_index, vector3f const *velocity);
 	/* Sets the sum of the current velocity and change. Fixed bodies stay still. */
 	void rigid_body_linear_velocity_change(long rigid_body_index, vector3f const *change);
@@ -767,9 +767,11 @@ void __fastcall havok_component_rigid_body_add(
 void __fastcall havok_component_keyframe_body(
 	long rigid_body_index, s_havok_component *component, transform4x3f const *matrix);
 
-/* Returns one tick's velocity change, bounded by the acceleration step. The target distance or angle
-   scales acceleration, optionally divided by mass. force_acceleration bypasses the stopping test.
-   Writes the magnitude of velocity / limit to ratio, or zero for a limit within 0.001 of zero. */
+/* Returns one tick's velocity change, bounded by the acceleration step. target is the current distance
+   or angle and position is the desired one. The exponent applies to the full distance or angle before
+   subtracting position. scale_by_mass divides acceleration by mass when mass exceeds 0.001.
+   force_acceleration bypasses the stopping test. Writes the magnitude of velocity / limit to ratio,
+   or zero when the magnitude of limit is at most 0.001. */
 real __fastcall havok_phantom_compute_velocity_change(
 	bool allow_reverse, bool scale_by_mass, real mass, real target, real acceleration, real velocity,
 	real limit, real position, real exponent, bool force_acceleration, real *ratio);

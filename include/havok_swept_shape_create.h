@@ -8,11 +8,13 @@ struct s_havok_swept_shape_description;
 class c_havok_swept_shape_values_view;
 struct s_havok_swept_shape_values;
 
-/* Returns a new wrapper that retains info.child and starts without an owner. */
+/* Requires a non-null info.child. Returns a new wrapper that retains the child, uses its radius
+   and starts without an owner or displacement. */
 c_havok_swept_shape *__cdecl havok_swept_shape_create_from_settings(
 	s_havok_swept_shape_description const &info);
 
-/* Copies the user value, radius, child and both speed settings to out. */
+/* Copies the user value, radius, child address and both speed settings to out.
+   Copying the child address takes no additional reference. */
 void __cdecl havok_swept_shape_export_settings(
 	c_havok_swept_shape_values_view const *object, s_havok_swept_shape_values *out);
 

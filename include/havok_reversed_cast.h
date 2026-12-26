@@ -17,13 +17,13 @@ struct s_havok_swapped_cast_header
 	long config;
 };
 
-/* The reversed query keeps the full displacement and copies both distance limits as float bits. */
+/* The reversed query negates the full displacement and copies both distance limits as float bits. */
 struct s_havok_swapped_cast_query
 {
 	s_havok_swapped_cast_header header;
 	__m128 direction;
-	long minimum_approach; /* The closing distance must exceed this value. */
-	long extra_tolerance; /* Added only for the closest point search. */
+	long minimum_approach; /* Motion along the starting normal must close the gap by more than this. */
+	long extra_tolerance; /* Volume casts add the path length to the closest point search tolerance. */
 };
 
 typedef c_havok_flip_cast_collector c_havok_reversed_cast_collector;

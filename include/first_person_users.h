@@ -68,7 +68,8 @@ struct point2f;
 extern point2f *g_real_math_zero_euler2d;
 
 /* Writes up to marker_count named markers in world space and returns the number written.
-   Uses the arms model for the arms marker. Returns zero without a first person view or node map. */
+   Uses the arms model for the arms marker. Requires a first person camera and the corresponding
+   node map, but the weapon slot can be inactive. */
 short __fastcall first_person_weapon_get_markers_internal(
 	long weapon_index, long marker_name, s_first_person_marker *markers, short marker_count);
 
@@ -76,7 +77,7 @@ short __fastcall first_person_weapon_get_markers_internal(
 short __fastcall first_person_weapon_get_markers(
 	long weapon_index, long marker_name, s_first_person_marker *markers, short marker_count);
 
-/* Maps weapon states to animation names or NONE. */
+/* Maps weapon states to animation names. Immediate removal in either hand and unknown states give NONE. */
 long __fastcall first_person_weapon_state_animation(short state);
 
 /* Changes only the active bit. Hiding a weapon keeps its object and node maps. */
@@ -110,8 +111,9 @@ void __stdcall first_person_weapons_on_object_deleted(long weapon_index);
 void __fastcall first_person_users_tick_all(void);
 
 /* Primary fire adds recoil. The standard draw and immediate removal rebuild both slots.
-   Later reload stages let the previous sound continue. With user_index NONE, asks the weapon's
-   holder to play the animation if a weapon was supplied. */
+   Later reload stages let the previous sound continue. For a local user, equipped_slot_index
+   selects the weapon (0 primary, 1 offhand) and weapon_index is ignored. With user_index NONE,
+   plays through weapon_play_holder_animation if weapon_index is supplied. */
 void __fastcall first_person_weapon_play_state(
 	long user_index, long weapon_index, long equipped_slot_index, long state);
 
@@ -120,7 +122,8 @@ void __fastcall first_person_weapon_play_state(
 void __stdcall first_person_weapon_rebuild(long user_index, long equipped_slot_index);
 
 /* Sets the view transform and returns the number of model slots used for arms, weapons and body.
-   The shared arms slot counts even when maximum_count is too small to build it. Returns zero with
+   The shared arms slot counts even at maximum_count 0 or 1, but building it requires room for
+   two models. The grip adjustment uses the first model after the arms. Returns zero with
    the no-HUD modifier or without a matching unit, valid representation and active, armed view. */
 long __stdcall first_person_weapons_get_models(
 	long user_index, long unit_index, long maximum_count, s_first_person_model *models);

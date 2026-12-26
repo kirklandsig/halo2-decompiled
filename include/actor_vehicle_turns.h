@@ -17,7 +17,7 @@ enum
 #define k_turn_default_full_throttle_speed 6.0f
 
 /* The driver scores candidate arcs and keeps the chosen turn in the actor.
-   exit_direction is the facing at the end.
+   exit_direction is the planned final facing. A clearance test can shorten the arc without changing it.
    For tangent turns, ends_moving_away compares the final travel direction with the direction
    to the waypoint from the start of the turn. Quarter turns always leave it false. */
 struct s_actor_vehicle_turn
@@ -31,7 +31,7 @@ struct s_actor_vehicle_turn
 	real previous_heading; /* Radians at the last steering update. */
 	short candidate_index;
 	byte unknown1a[2];
-	real arc_throttle; /* Forward demand before the vehicle limit, zero in reverse. */
+	real arc_throttle; /* Forward demand before the vehicle limit, with negative demand stored as zero. */
 	real previous_arc_throttle; /* Saved on the first steering pass. */
 	byte has_previous_turn;
 	byte unknown25[3];
@@ -46,9 +46,10 @@ union point3f;
 union vector3f;
 struct s_obstacle_list;
 
-/* Trace the center and both edges in steps of at most 45 degrees. A blocked edge costs score.
-   A blocked center or two blocked edges shorten the arc and return false. An obstacle overlap also
-   lowers the score and returns false. Without a starting sector the turn counts as clear. */
+/* Trace the center and both edges in steps of at most 45 degrees. Each blocked edge costs 20%
+   of the score. A blocked center or two blocked edges stop the arc at the blocked step and return
+   false. The optional obstacle list can also lower the score and block the turn, ignoring bipeds
+   controlled by hostile actors. Without a starting sector the turn counts as clear. */
 bool __fastcall actor_vehicle_is_turn_clear(
 	long actor_index, s_actor_vehicle_turn *turn, s_tag_element const *settings,
 	point3f const *position, vector3f const *facing, vector3f const *left, real turn_radius,
@@ -56,7 +57,9 @@ bool __fastcall actor_vehicle_is_turn_clear(
 
 /* Choose the highest scoring arc. A blocked arc can still win after the clearance penalty.
    Between path updates, keep the turn until the vehicle nearly faces or passes its exit.
-   Pass zero saves the previous throttle. Negative throttle drives in reverse. */
+   Pass zero saves the previous throttle. Throttle ranges from -1 to 1, negative for reverse.
+   With no positive score, set is_blocked_out and leave facing and throttle unchanged.
+   Arrival sets reached_waypoint and leaves the other outputs unchanged. */
 void __fastcall actor_vehicle_steer_by_arc(
 	long actor_index, long object_index, vector3f const *waypoint_offset, vector3f *facing_out,
 	short *movement_axis_out, real *throttle_out, bool *is_blocked_out, bool *reached_waypoint,

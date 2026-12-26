@@ -78,6 +78,7 @@ static __forceinline __m128 joint_sum_three(__m128 const &vector)
 	return _mm_add_ss(_mm_shuffle_ps(vector, vector, k_havok_splat_z), xy);
 }
 
+/* Use only x, y and z in the dot product. */
 static __forceinline float joint_dot(__m128 const &left, __m128 const &right)
 {
 	float result;

@@ -8,20 +8,20 @@
 #include "layout_checks.h"
 #include "damage_report.h"
 
-/* The beginning of the damage event. The host sends the origin and direction so clients can
-   scatter fragments from the same hit. */
+/* The start of s_damage_event in damage.cpp. The host sends the origin and normally the direction.
+   A zero or straight-up direction is omitted. The client uses straight up for either. */
 struct s_surface_shatter_event
 {
-	long definition_index; /* Damage effect tag, or NONE. */
-	dword flags;
+	long definition_index; /* Damage effect tag. NONE prevents a shatter. */
+	dword flags; /* k_damage_collision replaces the random break test with a resistance limit of 10. */
 	s_damage_owner owner;
 	long owner_object_index; /* NONE if no object is responsible. */
-	long ignored_object_index; /* Object excluded from damage, or NONE. */
+	long ignored_object_index; /* Skipped in cover tests and when passing damage to riders, or NONE. */
 	s_location location;
-	point3f position;
-	point3f origin;
-	vector3f direction;
-	vector3f node_direction;
+	point3f position; /* Center of the search for objects in a blast. */
+	point3f origin; /* Center of the search for breakable surfaces and of the outward particle motion. */
+	vector3f direction; /* Direction of the forward particle motion. */
+	vector3f node_direction; /* Direction reported for a blast hit on an object. */
 	real scale; /* Scales the part of the damage above its minimum. */
 };
 CHECK_OFFSET(s_surface_shatter_event, location, 0x1c);
@@ -56,8 +56,9 @@ struct s_breakable_surface_tag
 
 extern bool g_breakable_surface_effects_enabled;
 
-/* Starts at surface_index and follows neighbors sharing its material and breakable_index.
-   Pass NONE for the structure. Does nothing with effects disabled or without a breakable surface tag. */
+/* Starts at collision face surface_index and follows shared edges to faces with the same material
+   and breakable_index. Pass instance_index NONE for the structure. The event needs a damage effect tag.
+   Does nothing with effects disabled or without a breakable surface tag. */
 void __stdcall breakable_surface_play_effects(
 	long instance_index, long breakable_index, s_surface_shatter_event const *event, long surface_index);
 

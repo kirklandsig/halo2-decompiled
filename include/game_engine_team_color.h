@@ -5,7 +5,8 @@
 
 struct color3f;
 
-/* Uses pink if the multiplayer globals tag index is NONE or the team falls outside its color table. */
+/* Reads team_index as a signed short. Uses pink if the multiplayer globals tag index is NONE
+   or the resulting index falls outside the team color table. */
 void __fastcall game_engine_get_team_color(long team_index, color3f *color);
 
 #endif

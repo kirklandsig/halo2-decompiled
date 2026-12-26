@@ -1,4 +1,4 @@
-/* A light beam is a strip of sprites. The beam tag controls their spacing, size, color and opacity
+/* A light beam can have several strips of sprites. The beam tag controls their spacing, size, color and opacity
    along the beam and as the viewer moves around it. */
 
 #ifndef LIGHT_BEAMS_H
@@ -16,7 +16,7 @@ enum
 	k_light_beam_keeps_color_flag = 0x10,  /* it does not fade with the event of its effect */
 	k_light_beam_scales_with_marker_flag = 0x20,
 
-	/* Even spacing takes precedence. With neither flag the group supplies positions. */
+	/* Even spacing takes precedence. With neither flag, use the group's positions or zero if the count differs. */
 	k_light_beam_spacing_follows_width_flag = 1,  /* closer where the beam is narrow */
 	k_light_beam_spacing_is_even_flag = 2,
 };
@@ -66,13 +66,15 @@ struct s_light_beam_group
 {
 	dword flags;
 	byte unknown04[4];
-	long sprite_tag;
-	long point_count; /* Number of sprites. An empty strip is skipped. */
+	long sprite_tag; /* NONE selects the round spot bitmap. */
+	long point_count; /* Number of sprites, at most 256 unchecked. An empty strip is skipped. */
 	s_tag_data length;
 	s_tag_data width;
 	s_tag_data opacity;
 	s_tag_data color;
-	s_tag_data angle_to_time; /* Maps the view angle to the second input of the sprite curves. */
+	/* The input goes from 0 looking along the beam to 1 looking across it.
+	   One minus the result supplies the second input of the sprite curves. */
+	s_tag_data angle_to_time;
 	long stretch_count;
 	s_light_beam_stretch_view *stretch;
 	byte unknown40[0x5c - 0x40];

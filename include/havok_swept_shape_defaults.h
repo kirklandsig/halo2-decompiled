@@ -3,7 +3,8 @@
 #ifndef HAVOK_SWEPT_SHAPE_DEFAULTS_H
 #define HAVOK_SWEPT_SHAPE_DEFAULTS_H
 
-/* Sets the speed threshold to 20 and the speed reduction to 5 in caller-supplied storage. */
+/* Constructs the 20-byte description in memory with user value zero, the default convex radius
+   and a null child. The speed threshold is 20 world units per second and the reduction is 5. */
 void __cdecl havok_sweep_settings_construct(void *memory);
 
 #endif

@@ -36,7 +36,8 @@ enum
 	_first_person_user_has_adjustment_bit
 };
 
-/* Each weapon slot keeps graph and animation indices for its three overlays.
+/* Each weapon slot keeps graph and animation indices for aiming, sway and the ammunition display.
+   An animation index of NONE skips that overlay. Movement and charge have their own channels.
    Primary fire adds to recoil velocity. The weight returns toward zero between shots. */
 struct s_first_person_indices
 {
@@ -51,6 +52,7 @@ struct s_first_person_indices
 };
 
 /* One hand's weapon. Each model maps its nodes into the weapon's animation graph.
+   NONE leaves a node unmapped. The offhand map keeps only the arm nodes marked for that hand.
    A mirrored weapon hangs from mirrored_attachment_node_index. */
 struct s_first_person_weapon
 {
@@ -70,15 +72,16 @@ struct s_first_person_weapon
 	long arms_node_map[MAXIMUM_FIRST_PERSON_NODES];
 	short mirrored_root_node_index;
 	short mirrored_attachment_node_index;
-	long orientation_count;
-	long node_count;
+	long orientation_count; /* Animation graph nodes in the pose. */
+	long node_count; /* View-relative matrices built from the pose. Cleared when the slot is rebuilt. */
 	transform4x3f nodes[MAXIMUM_FIRST_PERSON_NODES];
 	long sound_index;
 	short sound_animation; /* Low half of the animation name that started the sound, or NONE. */
 	byte unknown100e[2];
 };
 
-/* Both weapons sway with the user's throttle and the previous tick's change in view angles. */
+/* Both weapons sway with the user's throttle and the previous tick's change in view angles.
+   forward, left, yaw and pitch are weights from -1 to 1. Turning uses yaw rate and negated pitch rate. */
 struct s_first_person_sway
 {
 	real forward;
@@ -104,7 +107,7 @@ struct s_first_person_user
 	long unit_index; /* NONE when detached */
 	long character_index; /* Player representation for the arms and body models. */
 	s_first_person_weapon weapons[MAXIMUM_FIRST_PERSON_WEAPONS];
-	s_animation_blend_counter overlay_blend;
+	s_animation_blend_counter overlay_blend; /* Shared fade for movement, charge, aiming and sway. */
 	s_first_person_sway sway;
 	transform4x3f matrix; /* From view space to world space. */
 	long adjustment_node_index; /* NONE if the graph has no adjustment node */

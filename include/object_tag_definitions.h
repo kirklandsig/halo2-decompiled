@@ -18,7 +18,7 @@ enum { k_object_shows_change_colors_flag = 1 << 0 };
 /* Actors check the first AI entry of the object tag before shooting a blocker or jumping over it. */
 struct s_object_ai_properties
 {
-	byte flags_low;
+	byte flags_low; /* Bit 0 allows shooting a blocker, bit 1 marks it destructible, bit 2 allows cover. */
 	byte unknown01[0xe - 1];
 	short size; /* Positive values select a jump height class. */
 };
@@ -174,7 +174,8 @@ struct s_unit_struct_definition
 	real looking_acceleration_maximum;                  /* 0x154 */
 	long right_hand_node;                               /* 0x158, marker name */
 	long left_hand_node;                                /* 0x15c, marker name */
-	long preferred_gun_node;                            /* 0x160 */
+	long preferred_gun_node;                            /* 0x160, marker name on the weapon */
+	/* Zero, NONE or a missing marker selects the weapon's own hand marker. */
 	s_tag_reference melee_damage;                       /* 0x164 */
 	s_unit_boarding_melee boarding_melee;               /* 0x16c */
 	short motion_sensor_blip_size;                      /* 0x194 */
@@ -317,8 +318,8 @@ struct s_biped_struct_definition
 	real standing_camera_height;                        /* 0x218 */
 	real crouching_camera_height;                       /* 0x21c */
 	real crouch_transition_time;                        /* 0x220 */
-	real camera_interpolation_start;                    /* 0x224 */
-	real camera_interpolation_end;                      /* 0x228 */
+	real camera_interpolation_start;                    /* 0x224, downward pitch in radians */
+	real camera_interpolation_end;                      /* 0x228, full camera offset here, disabled if <= start */
 	real camera_forward_movement_scale;                 /* 0x22c */
 	real camera_side_movement_scale;                    /* 0x230 */
 	real camera_vertical_movement_scale;                /* 0x234 */
@@ -400,8 +401,8 @@ struct s_creature_definition
 	dword flags;
 	short team;
 	byte unknownc2[2];
-	real max_angle; /* Turn limit. Zero with zero acceleration faces the target immediately. */
-	real acceleration;
+	real max_angle; /* Turn rate in radians per second. Zero with zero acceleration faces the target at once. */
+	real acceleration; /* Angular acceleration in radians per second squared. */
 	real speed_scale; /* Scales both turn limit and acceleration in scaled speed mode. */
 	byte unknownd0[4];
 	dword physics_flags;
@@ -409,7 +410,7 @@ struct s_creature_definition
 	byte settings[0x16c - 0x13c]; /* Flight steering starts here. */
 	long effect_index;
 	byte unknown170[4];
-	long alternate_effect_index; /* Used against shields when present, otherwise NONE. */
+	long alternate_effect_index; /* Damage effect against a live shield. NONE keeps effect_index. */
 	/* Lethal damage picks a delay in seconds between these bounds. */
 	real minimum_death_time;
 	real maximum_death_time;

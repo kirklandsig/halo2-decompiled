@@ -5,7 +5,8 @@
 
 struct s_small_index;
 
-/* An index outside the component's rigid body array counts as NONE. */
+/* s_small_index is a view of s_havok_component. Returns its main_rigid_body_index,
+   or NONE if the index falls outside the rigid body array. */
 short __fastcall havok_component_main_body_index(const s_small_index *component);
 
 #endif

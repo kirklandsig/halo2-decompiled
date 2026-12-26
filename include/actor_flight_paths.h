@@ -10,8 +10,9 @@ struct s_reference;
 struct s_flight_reachability_cache;
 struct s_flight_path_result;
 
-/* Returns true for a usable route, even if the last step must wait for another search. A perch or landing
-   can lead to the start of an animation. The direct test ignores the flying unit's root and target_root_index.
+/* Returns true for a usable route, even if the remaining steps need another search. A perch or landing
+   can lead to the animation start. A final perch approach can also set the facing in request.
+   The direct test ignores the flying unit's root and target_root_index.
    Only fixed firing positions allow a detour. Pass NULL for reachability to collect the area's points here. */
 bool __stdcall path_build_flight_route(
 	s_actor_flight_request *request, long actor_index, point3f const *start_position,

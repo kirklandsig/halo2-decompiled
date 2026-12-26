@@ -103,7 +103,7 @@ public:
 		return static_cast<s_havok_pair_collidable *>(link);
 	}
 
-	/* Queue an overlap on the other body's island, skipping other fixed bodies. */
+	/* The two callbacks queue additions and removals separately on the other body's island. */
 	void havok_recorder_queue_new_overlap(s_havok_broadphase_collision_pair const *pair);
 	void havok_island_on_pair_removed(s_havok_broadphase_collision_pair const *pair);
 };

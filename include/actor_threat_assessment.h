@@ -6,7 +6,8 @@
 
 #include "base_definitions.h"
 
-/* In increasing order of danger. Each level selects a minimum alert state and a weight for felt threat. */
+/* In increasing order of danger. Each level requests an alert state. Felt threat stays at zero
+   below _threat_facing. For a recent hit, the weight also depends on body and shield damage. */
 enum e_prop_threat_level
 {
 	_threat_none = 0,
@@ -48,8 +49,10 @@ short __fastcall actor_rate_audibility(
 	s_location const *location, short sound_type, short perception_mode);
 
 /* Rate sight from 0 (unseen) to 1 (faint), 2 (clear) or 3 (clear within 6 units).
-   Mode 1 caps the result at 1 and modes other than 0 and 1 give 0. An optional endpoint allows
-   testing along a segment. Clear out_of_range before use. Only a failed range test sets it. */
+   Mode 1 caps the result at 1 and modes other than 0 and 1 give 0. Unless the character ignores
+   posture, postures 0 and 1 use 30% and 70% of sight range. Other values use the full range.
+   A non-swarm actor can test along the segment to endpoint. Clear the optional out_of_range
+   before use. Only failure of the initial or posture-adjusted range test sets it. */
 short __fastcall actor_rate_visual_detection(
 	point3f const *origin, long actor_index, point3f const *point, point3f const *endpoint, char posture,
 	short perception_mode, bool use_facing, bool *out_of_range);
@@ -74,8 +77,9 @@ short __fastcall ai_rate_firing_line_proximity(
 	point3f const *point, vector3f const *direction, point3f const *position, real *distance,
 	vector3f *offset_to_line);
 
-/* Return whether the unit behind a prop is firing or may fire soon. For a player, count
-   recent shots or aim toward a known enemy. Swarms return false. */
+/* Return true with the firing direction if the unit is firing or may fire soon. For a player,
+   count a recent shot or aim within 60 degrees of an enemy the observer knows about.
+   A player can supply a direction even on false. Swarms return false without writing one. */
 bool __fastcall prop_get_firing_direction(long actor_index, long prop_ref_index, vector3f *direction);
 
 /* Checks whether the base strength of the character meets the global actor threshold. */
@@ -108,15 +112,16 @@ bool __fastcall object_has_pending_region_damage(long object_index, short *remai
    3 within 90 degrees and 4 facing away. */
 long __fastcall prop_classify_facing(vector3f const *direction, vector3f const *facing, real distance);
 
-/* Return the increase in notice per tick for perception levels 0 to 3. The actor notices
+/* Return the increase in notice per tick for detection levels 0 to 3. The actor notices
    the prop when progress reaches one. */
-real __fastcall actor_get_prop_notice_increment(long actor_index, long prop_ref_index, short perception_level);
+real __fastcall actor_get_prop_notice_increment(long actor_index, long prop_ref_index, short detection_level);
 
 /* Counts enemies and nearby allies, records the greatest threat and picks the highest positive target
    score independently. */
 void __fastcall actor_assess_combat_situation(long actor_index);
 
-/* Update one prop immediately. A swarm uses the creature nearest the last known position. */
+/* Update one prop immediately even without detection. A sleeping actor does nothing.
+   A swarm uses the creature nearest the last known position and skips the update if it has none. */
 void __fastcall actor_force_prop_update(long actor_index, long prop_ref_index);
 
 #endif

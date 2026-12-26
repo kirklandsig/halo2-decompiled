@@ -10,7 +10,7 @@ enum { k_havok_box_corner_flip_table_size = 7 };
 struct s_havok_triangle_measures;
 struct s_havok_triangle_planes;
 
-/* Box contact tests use these masks to visit other corners on the same face. */
+/* Box contact tests XOR these masks with a corner key. The zero mask includes the starting corner. */
 extern const unsigned short g_havok_box_corner_flip_table[k_havok_box_corner_flip_table_size];
 
 /* The closest point is the projection onto the line, clamped to the segment. The return value is 8 at the
@@ -23,8 +23,9 @@ long __cdecl havok_segment_find_closest_point(
    area. Supply a triangle of nonzero area. */
 void __cdecl havok_triangle_prepare_barycentric_terms(__m128 const *corners, float *out);
 
-/* For an offset from corner 0, the matrix gives three signed edge distances and a height.
-   Positive distances lie outside the edge. Also writes the unit face normal to normal. */
+/* For an offset from corner 0, the first three components give signed distances to the edges
+   opposite corners 0, 1 and 2. Positive means outside. The fourth gives height along the unit
+   face normal, which is also written to normal. */
 void __cdecl havok_triangle_build_plane_matrix(
 	__m128 const *corners, s_havok_triangle_measures const *measures, s_havok_triangle_planes *out,
 	__m128 *normal);

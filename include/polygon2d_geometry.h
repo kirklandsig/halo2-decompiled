@@ -24,9 +24,12 @@ bool __fastcall polygon2d_is_point_within_margin(
 bool __fastcall polygon2d_is_point_inside(
 	point2f const *points, short count, point2f const *point, real epsilon);
 
-/* Keeps the side the normal points to. Returns the vertex count, zero if no vertex is beyond epsilon
-   on that side, or NONE on overflow. Allow room for the original points even on overflow. In place,
-   the input limit is 512. Optional point_mask carries old bits forward and marks new intersections.
+/* Clips a nonempty polygon at the line, keeping the side the normal points to. In place, the input
+   limit is 512 vertices. Overflow restores the input and returns NONE. Otherwise the result is zero
+   if no vertex is beyond epsilon on the retained side. If none is beyond epsilon on the discarded
+   side, the original polygon is restored. A split leaving fewer than three vertices gives zero.
+   Allow room for the original points. Optional point_mask has 32 bits, one per vertex.
+   It carries old bits forward and marks new intersections.
    Optional clipped records a crossing even if the intersection merges with a neighbor within epsilon.
    Restoring the original vertices does not restore the mask. */
 short __fastcall polygon2d_clip_with_vertex_mask(
@@ -34,8 +37,9 @@ short __fastcall polygon2d_clip_with_vertex_mask(
 	dword *point_mask, bool *clipped, real epsilon);
 
 /* Returns the count after clipping to each edge of clip, ignoring edges shorter than 0.0001.
-   Each cut takes up to 128 vertices and treats distances within epsilon as on the line. An uncut
-   polygon is copied in full regardless of capacity. With no clip edges, output is untouched. */
+   Each cut takes at most 128 input vertices and treats distances within epsilon as on the line.
+   A split writes at most capacity vertices and returns the number written. An uncut polygon is
+   copied in full regardless of capacity. With no clip edges, output is untouched. */
 short __fastcall polygon2d_clip_to_polygon(
 	short count, point2f const *points, short clip_count, point2f const *clip, short capacity,
 	point2f *output, real epsilon);

@@ -44,7 +44,7 @@ public:
 	/* With zero set, clears all size bytes and reserves the last for a terminating zero. */
 	c_havok_text_stream(char *buffer, long size, s_havok_boolean_flag zero);
 
-	/* Writes one byte and returns this stream. */
+	/* Sends one byte and returns this stream. All text writes ignore short writes from the destination. */
 	c_havok_text_stream *append_character(char value);
 	/* String and integer writes return this stream for chaining. A null string prints as "(null)". */
 	c_havok_text_stream *havok_text_stream_write_string(char const *text);

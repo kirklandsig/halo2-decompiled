@@ -6,8 +6,8 @@
 #include "layout_checks.h"
 #include "base_definitions.h"
 
-/* The pause menu reads the session's game variant. Custom games offer Change Teams when switching
-   is allowed and teams are enabled or players can play without a team. */
+/* The pause menu reads the session's game variant. Change Teams requires a custom game that allows
+   switching. It must also enable teams or allow players to play without a team. */
 struct s_mp_pause_session_view
 {
 	byte unknown00[0x48];

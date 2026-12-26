@@ -31,12 +31,14 @@ void __fastcall collision_add_vertical_capsule(
 	real height, real radius, s_line_list *list, long object_index, long bsp_key, long surface_index,
 	byte surface_flags, byte breakable_index, point3f const *position, short material_index);
 
-/* Resets the objective timer and bomb charge, then returns the item if it has a spawn marker.
-   A planted bomb detonates first unless skips_detonation is set or the game is ending. Requires a slot. */
+/* Does nothing without an objective slot. A planted bomb detonates first unless skips_detonation is set
+   or the game is ending. A valid planter scores at a target goal. Resets the timer and bomb charge,
+   but clears the slot flags and moves the item home only if it has a spawn marker. */
 void __fastcall ctf_return_objective_home(long object_index, bool skips_detonation);
 
-/* Returns the first eligible goal marker less than one world unit from the carrier, or NONE.
-   Flags need a friendly goal. Bombs need an enemy goal, restricted to the defender in one-sided Assault. */
+/* Returns a goal marker less than one world unit from the carrier, or NONE. Takes the first match
+   per active team and keeps the last matching team's result. Flags need the carrier's own team,
+   bombs another team, restricted to the defender in one-sided Assault. */
 long __fastcall ctf_find_nearby_goal(s_ctf_goal_query query, long team);
 
 /* Warns the player of a refused score if true, a refused return otherwise. Both share a four-second delay.

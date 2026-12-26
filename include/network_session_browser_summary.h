@@ -1,4 +1,5 @@
-/* The browser shows the party leader's description, open slots and players in team and score order. */
+/* The browser takes the party name from the leader and the address from the host. Players appear
+   in order of decreasing team score, then individual score, with the lower player index first on a tie. */
 
 #ifndef NETWORK_SESSION_BROWSER_SUMMARY_H
 #define NETWORK_SESSION_BROWSER_SUMMARY_H

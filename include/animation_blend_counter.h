@@ -9,9 +9,10 @@
 struct s_blend_counter;
 struct s_blend_orientation;
 
-/* Set the duration in seconds, rounded to at most 127 ticks with one tick already elapsed.
-   One tick or less disables blending. A nonzero counts_up moves toward full weight.
-   Repeating the same duration and direction leaves the counter alone. */
+/* Round duration from seconds to at most 127 ticks and store one tick less. One tick or less
+   disables blending. Pass 1 to count toward full weight or 0 toward zero. A new blend starts
+   one tick along. Changing an existing blend rescales its progress. Repeating the same stored
+   duration and direction leaves it alone, even if finished. */
 void __fastcall animation_blend_counter_set(s_blend_counter *counter, char counts_up, real duration);
 
 /* Return true on every advance, including the final tick. Disabled or finished counters return false. */

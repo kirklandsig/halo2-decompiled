@@ -1,5 +1,5 @@
-/* The actor sets up its weapon at a marked firing position or a point supplied by a command script, then
-   takes the seat that controls it. */
+/* The actor sets up its weapon at a marked deployment point or a point supplied by a command script.
+   It tries to enter the first seat that controls the weapon if that seat is empty. */
 
 #ifndef ACTOR_BEHAVIOR_DEPLOY_WEAPON_H
 #define ACTOR_BEHAVIOR_DEPLOY_WEAPON_H
@@ -10,11 +10,12 @@ struct s_slot_handler_2;
 
 extern s_slot_handler_2 g_actor_behavior_deploy_weapon;
 
-/* Saves a valid point from the command script as the requested deployment position. */
+/* The high 16 bits of reference select a scenario point set and the low 16 select a point in it.
+   Saves that point for deployment. NONE or an invalid reference leaves the request unchanged. */
 void __fastcall actor_deployment_set_script_point(s_slot_82 *state, long reference);
 
-/* Forgets a removed actor, prop or object if its index matches the one stored at the same place as the
-   deployed weapon. */
+/* Clears the index at slot offset 0x10 to NONE if it matches index. Depending on the behavior this can
+   be an actor, a prop reference or an object such as the deployed weapon. */
 void __stdcall actor_behavior_clear_matching_slot_index(long actor_index, s_slot *slot, long index);
 
 #endif

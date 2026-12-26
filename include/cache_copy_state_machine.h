@@ -3,8 +3,9 @@
 #ifndef CACHE_COPY_STATE_MACHINE_H
 #define CACHE_COPY_STATE_MACHINE_H
 
-/* Advances one step after any queued operation finishes. Waiting for a slot or buffer still returns true.
-   A failed step records a failure, starts cleanup and returns false. Cleanup can request another attempt. */
+/* Call when g_cache_copy_globals.done is true. Advances one step and returns true even when idle
+   or waiting for a slot or buffer. A failed step records a failure, starts cleanup and returns false.
+   Cleanup requests another attempt if the map is still below the failure limit. */
 bool __fastcall cache_copy_advance(void);
 
 #endif

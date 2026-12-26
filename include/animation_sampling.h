@@ -14,8 +14,8 @@ enum e_animation_blend_method
 {
 	_animation_blend_method_write = 0,
 	_animation_blend_method_blend = 1,  /* toward them by blend_weight */
-	_animation_blend_method_overlay = 2,  /* adds them to what is there */
-	_animation_blend_method_weighted_overlay = 3,
+	_animation_blend_method_overlay = 2,  /* multiply rotations and scales, add translations */
+	_animation_blend_method_weighted_overlay = 3,  /* scale the change by blend_weight first */
 	_animation_blend_method_write_corrected = 4,  /* with the corrections of the parent nodes */
 };
 
@@ -55,14 +55,14 @@ struct s_animation;
 struct s_graph_inheritance;
 struct s_animation_frame_table;
 
-/* animation_sample_clip_nodes sets up one pass for static data and another for animated data. */
+/* animation_sample_clip_nodes samples static data only for base clips, then animated data if present. */
 struct s_animation_sampling_settings
 {
 	long blend_method; /* e_animation_blend_method */
 	long node_kind; /* e_animation_node_kind */
-	bool interpolated_decompressors; /* use the second sampler set for fractional frames */
-	long node_count; /* Without inheritance the destination count limits this count. */
-	long destination_node_count;
+	bool interpolated_decompressors; /* true if the codec's second sampler set was selected */
+	long node_count; /* source nodes to visit, limited by destination_node_count for a local clip */
+	long destination_node_count; /* number of transforms available to write */
 	/* The fraction gives the position between frames (normally 0 to 1). The two indices can
 	   coincide when sampling a single frame or at the end of the clip. */
 	long frame_index;
@@ -79,7 +79,8 @@ struct s_animation_sampling_settings
 	byte *translation_bit_flags;
 	byte *scale_bit_flags;
 	real_quaternion_transform *destination_transforms;
-	/* whether a second frame, given like the first, is mixed in by blend_fraction */
+	/* Mix a second sample into the first by blend_fraction. Only the blend and overlay methods
+	   support this correctly. See "Two frames" in animation_node_sampling.cpp. */
 	bool blend_frames;
 	long blend_frame_index;
 	long blend_next_frame_index;

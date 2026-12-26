@@ -7,8 +7,9 @@
 
 class c_havok_swept_shape;
 
-/* The settings replace the initial threshold of 10 with the requested speed threshold and set the
-   reduction to one quarter of that speed. */
+/* Returns a wrapper that retains the child at wrapped_shape and records owner as its body.
+   requested_threshold is in world units per second. It replaces the initial threshold of 10
+   and sets the reduction to one quarter of the requested speed. */
 c_havok_swept_shape *__fastcall havok_shape_create_swept_child(
 	long wrapped_shape, void *owner, real requested_threshold);
 

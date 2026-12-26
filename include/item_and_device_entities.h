@@ -16,7 +16,7 @@ struct s_projectile_creation_fields
 	long target_entity_index; /* Simulation identifier including salt, or NONE. */
 	union
 	{
-		long target_node_index; /* NONE if the target has no specific node. */
+		long target_node_index; /* Index into the model's guidance targets. NONE aims at the body marker. */
 		short target_node_index_low;
 	};
 	byte is_tracer;
@@ -36,7 +36,7 @@ struct s_projectile_state
 {
 	long placement_index; /* Scenario placement, or NONE to create from the received fields. */
 	long definition_index;
-	byte map_item_index;
+	byte map_item_index; /* Scenario equipment index, or 0xff for none. The stream carries the index plus one. */
 	long emblem_settings;
 	s_projectile_creation_fields projectile;
 };
@@ -62,10 +62,10 @@ public:
 	/* Reads the common creation fields. Returns false for invalid data or a stream overrun. */
 	virtual bool v13(long data_size, s_entity_info *info, s_bitstream *stream);
 
-	/* Machines without observers still need items. */
+	/* A joining machine must receive the item before synchronization can finish. */
 	virtual bool v28(long object_index) { return true; }
 
-	/* Keep decoded positions within the world even after creation. */
+	/* Even after creation, try nearby positions if rounding would move the object outside the world. */
 	virtual bool v33() { return true; }
 
 	/* Writes the common creation fields to the stream. */
@@ -95,7 +95,7 @@ public:
 	virtual long v3();
 	virtual long v5();
 
-	/* Writes the creation cost in bits. */
+	/* Estimates 101 bits for creation even when the writer omits the placement or emblem. */
 	virtual void v9(long entity, long observers, long *bits);
 
 	/* Fills creation data from the live object. */
@@ -112,13 +112,15 @@ public:
 class c_projectile_type : public c_item_type
 {
 public:
-	/* Skip projectiles for machines without observers. */
+	/* A joining machine can finish synchronization without receiving the projectile. */
 	virtual bool v28(long object_index) { return false; }
 
-	/* Writes the optional firing player, target and node, then tracer and speed flags. */
+	/* Writes the optional firing player and target. Only a target can have a guidance marker.
+	   The tracer and speed override flags always follow. */
 	virtual void v12(long data_size, s_entity_info *info, long observers, s_bitstream *stream);
 
-	/* Uses the firing player as owner if known and resolves the target to a local object. */
+	/* Without a scenario placement, a known firing player supplies the owner, unit and team.
+	   Sets the target only if its entity has a local object. */
 	virtual long v29(long data_size, s_entity_info *info, long *flags, long state_size, long state);
 
 	/* Projectiles apply motion before rest. */
@@ -149,7 +151,8 @@ public:
 	virtual bool v13(long data_size, s_entity_info *info, s_bitstream *stream);
 };
 
-/* The weapon entity adds multiplayer flags, an objective slot, ammunition counts and battery use. */
+/* Objective weapons also send four multiplayer flags and a slot from 0 to 8, or NONE if unregistered.
+   When ammunition is requested, v27 reports an empty weapon even if its counts and battery use are unchanged. */
 class c_weapon_type : public c_item_type
 {
 public:
@@ -199,7 +202,7 @@ public:
 		return k_object_update_field_count + k_device_extra_field_count;
 	}
 
-	/* Only creation requires the position to be inside the world. */
+	/* Only at creation does the writer try to correct rounding that moves a device outside the world. */
 	virtual bool v33() { return false; }
 
 	/* Discards smoothed motion. */

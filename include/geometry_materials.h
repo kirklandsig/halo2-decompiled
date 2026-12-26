@@ -42,13 +42,13 @@ enum e_shader_texture_value
 	_shader_texture_offset_u,
 	_shader_texture_offset_v,
 	_shader_texture_offset_w,
-	_shader_texture_rotation,
+	_shader_texture_rotation,  /* Turns about the center of the texture. */
 };
 
 /* A texture selected by a material. The shader can animate its frame. */
 struct s_material_bitmap
 {
-	long bitmap_tag_index;
+	long bitmap_tag_index;  /* NONE for an empty texture slot. */
 	union
 	{
 		short bitmap_index;
@@ -84,11 +84,12 @@ struct s_shader_animated_value_ranges
 CHECK_SIZE(s_shader_animated_value_ranges, 0xa);
 CHECK_OFFSET(s_shader_animated_value_ranges, vertex_value_range, 8);
 
-/* A shader curve takes an object input. Input 0 gives elapsed time in periods. */
+/* A shader curve takes an object input. Input 0 gives frame time divided by the period.
+   Only periodic curves keep the whole cycles. Other curves take the fractional part. */
 struct s_shader_animated_parameter
 {
 	long input_index;
-	long range_index;  /* Object input for the range of the curve. */
+	long range_index;  /* Object input that blends the two ranges of a curve that has both. */
 	real period;  /* Seconds per cycle for a time input. */
 	s_function_data function;
 };
@@ -212,7 +213,7 @@ struct s_geometry_part_range
 	word type;  /* e_geometry_part_type */
 	byte low_flags;
 	byte unknown03;
-	short material_index;
+	short material_index;  /* Index in the model or level material array, or NONE for no material. */
 	word first;  /* First index in the section. */
 	word count;  /* Number of indices. */
 	short first_subpart;

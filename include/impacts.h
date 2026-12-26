@@ -79,16 +79,17 @@ void impact_data_set(
 s_impact_tag_block *physics_model_constraint_block_get(
 	byte *physics_model, s_physics_model_shape_key const *key, long *element_size);
 
-/* Allocates the impact pool and the lists of impacts on each component. */
+/* Allocates the pools for impacts and component lists. A component gets its list with its first impact. */
 void __fastcall impacts_initialize(void);
 void __fastcall impacts_dispose(void);
 
-/* Returns the last slot as it stood on entry. If it was empty, the scan moves the cursor for the next call
-   and this call still returns NONE. */
+/* Returns the impact index in the last priority slot, or NONE if the slot or list is empty.
+   An empty slot moves the cursor past trailing holes for the next call. */
 long __fastcall impacts_last_sorted(void);
 
-/* Priority uses the squared distance to the nearest local camera. The limit is the square of 5,000 world
-   units and also applies when there are no local players. */
+/* Returns the squared distance to the nearest local camera, capped at the square of 5,000 world units.
+   With no local player it returns the cap. All four motion types (hit, quiet, rolling and sliding)
+   use the same calculation. */
 real __fastcall impact_distance_squared_to_nearest_player(point3f const *point, long type);
 
 /* A biped can contribute to an impact only while it uses its physics model. */
@@ -103,12 +104,13 @@ void __fastcall impact_set_contact(
 /* A shared sound follows the vehicle as a whole. At rest it uses the vehicle's forward direction. */
 void __fastcall impact_set_contact_from_component(s_impact *impact);
 
-/* Requires valid components, matching materials and the same sound sharing setting. Unshared contacts
-   must also match components, friction point and shape type. With check_position, accept distances under
-   half a world unit, or under four if the normals align. */
+/* Requires valid contact components, the same sound sharing setting and the same materials in either
+   order. Unshared contacts also need the same component pair in either order, friction point and shape
+   type. The shape index is ignored. With check_position, the distance must be under half a world unit,
+   or under four with a normal dot product above about 0.525. */
 bool __fastcall impact_matches_data(s_impact *impact, s_impact_data const *contact, bool check_position);
 
-/* Drops one reference. On the last one, plays a pending one-tick peak before the count falls to zero. */
+/* Drops one reference. On the last one, gives a one-tick peak a chance to play before the count reaches zero. */
 void __fastcall impact_release(long impact_index, s_impact *impact);
 
 /* Stops sounds and effects, unlinks the impact from its contacts and component, and frees its record. */

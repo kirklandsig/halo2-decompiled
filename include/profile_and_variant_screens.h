@@ -9,7 +9,8 @@
 class c_ui_screen;
 struct s_screen_parameters;
 
-/* Opens one category for the selected controllers. Lobby categories use the session variant.
+/* Opens one category (e_variant_settings_page) for the controllers in the user_flags mask.
+   Lobby categories use the session variant.
    Other categories use the variant being edited. */
 void __stdcall variant_category_screen_open(long category_id, long channel, long window_slot, word user_flags);
 

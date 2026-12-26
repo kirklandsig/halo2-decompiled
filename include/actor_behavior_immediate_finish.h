@@ -1,4 +1,4 @@
-/* A behavior that finishes as soon as it is evaluated (3). */
+/* Behavior 3 finishes as soon as it is evaluated. */
 
 #ifndef ACTOR_BEHAVIOR_IMMEDIATE_FINISH_H
 #define ACTOR_BEHAVIOR_IMMEDIATE_FINISH_H

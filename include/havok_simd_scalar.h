@@ -6,7 +6,8 @@
 #include "base_definitions.h"
 #include <xmmintrin.h>
 
-/* The cast stores its fraction in the low component and clears the other three. */
+/* The low component holds the fraction along the capsule axis used to find the side normal.
+   The other three components are zero. */
 struct s_havok_simd_scalar
 {
 	__m128 scalar;

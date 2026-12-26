@@ -6,7 +6,7 @@
 
 struct s_local_time;
 
-/* Reads the local date, hour, minute and second from the console. */
+/* Fills the six longs of s_local_time with the console's local year, month, day, hour, minute and second. */
 void __fastcall local_time_get(s_local_time *time);
 
 #endif

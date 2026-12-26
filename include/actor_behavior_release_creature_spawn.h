@@ -5,8 +5,9 @@
 
 struct s_slot;
 
-/* Counts down on every call, regardless of active. At expiry tries to spawn at the release marker or the
-   head, then marks the host or swarm to die and finishes even if spawning failed. */
+/* Counts down on every call, regardless of active. Returns k_actor_result_continue while time remains.
+   At expiry tries to spawn at the release marker or the head, then marks the host or swarm to die and
+   returns NONE even if spawning failed. */
 short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slot *slot, bool active);
 
 #endif

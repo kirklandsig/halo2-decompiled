@@ -12,12 +12,13 @@ typedef bool (__stdcall *surface_render_test)(
 typedef void (__stdcall *surface_render_draw)(
 	long tag, long context, long group, long stage, long entry, long handle, void *record);
 
-/* Calls submit only for layers that pass fill. */
+/* submission points to the material tag followed by the surface handle. Visits the transparent
+   layers of detail pass 0 in order, calling submit immediately for each that passes fill. */
 void material_draw_transparent_layers(void *submission, surface_render_test fill, surface_render_draw submit);
 
 /* Selects a variant and fills the sort record. Returns false if the stage has no usable variant. */
 bool __stdcall render_queue_fill_surface_record(
-	long tag, long context, long pass, long stage, long entry, long handle, void *record);
+	long tag, long context, long detail_pass, long stage, long stage_entry_index, long handle, void *record);
 
 /* Applies the pass and loads its vertex program. With tag NONE the pass uses the default material,
    but the program lookup still uses the supplied tag. */

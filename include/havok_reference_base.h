@@ -5,7 +5,7 @@
 
 #include "havok_sized_reference.h"
 
-/* Services start with one reference unless their owner supplies the count. */
+/* Services start with one reference by default. Passing count_untouched skips that initialization. */
 class c_havok_reference_base : public c_sized_reference_base
 {
 public:

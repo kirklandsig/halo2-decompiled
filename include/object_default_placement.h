@@ -45,9 +45,9 @@ inline s_object_default_placement_view *object_default_placement_get(long object
 		object_index & k_object_pool_index_mask].object;
 }
 
-/* Detaches the object, resets its transform and wakes it. If the map is connected, the object
-   rejoins the clusters before activation unless it is already registered. With reset_velocity set,
-   the object also loses its linear and angular velocity. */
+/* Detaches the object, removes it from active physics, resets its transform and wakes it.
+   Clears the placement hiding flag and rejoins the clusters if the map is connected and the object
+   is unregistered. Activation requires a cluster. reset_velocity clears both velocities. */
 __forceinline void object_reset_default_placement(long object_index, s_object_default_placement_view *object,
 	bool reset_velocity)
 {

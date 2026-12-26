@@ -22,11 +22,12 @@ struct s_game_variant_type_view;
 /* The HUD stays visible until the scoreboard finishes opening, a quarter of a second after it starts. */
 bool __fastcall game_engine_can_draw_hud(long player_index);
 
-/* The lobby and matchmaking use session kind 2 for game types 1 through 4 and 7 through 9. All other types
-   use kind 1. */
+/* Returns 2 for distributed simulation in game types 1 through 4 and 7 through 9.
+   Returns 1 for synchronous simulation in all other game types. */
 long __fastcall game_variant_get_session_kind(s_game_variant_type_view const *variant);
 
-/* Copies a multiplayer string. Without a string list the buffer stays as it is. */
+/* Copies a multiplayer string into a buffer of 256 wide characters. A missing string gives empty text.
+   Without the tag, its string list or a loaded language table, the buffer stays as it is. */
 void __fastcall game_engine_get_localized_text(long string_handle, word *buffer);
 
 /* Tells whether an object is the bomb of an Assault game (game type 9). */
@@ -52,8 +53,9 @@ void __fastcall player_marker_update(long player_index);
    counts until the player lives again. */
 void __fastcall game_engine_record_betrayer(long player_index, long betrayer_player_index);
 
-/* Returns the betrayer's index through betrayer_player_index for ten seconds while the victim is dead and
-   the betrayer is active, still in the game and on another machine. */
+/* Starts a ten-second prompt when the victim is dead and the betrayer is active, still in the game
+   and on another machine. Writes the betrayer's index only while the prompt is available.
+   The timer resets when either player no longer meets these conditions. */
 bool __fastcall game_engine_has_betrayal_prompt(long player_index, long *betrayer_player_index);
 
 /* Returns the player with the shortest uninterrupted run of audible speech for this local user. Only runs
@@ -75,12 +77,13 @@ bool __fastcall object_has_approaching_player(long object_index);
 /* Fades the target name in or switches names in quarter-second steps. Looking away fades it out in a second. */
 void __fastcall player_name_update_target_fade(long player_index);
 
-/* Outside client mode, shows one activity for half a second and queues one more. Damage takes priority.
+/* Outside distributed client mode, shows one activity for half a second and queues one more.
+   A third distinct activity brings the queued one forward unless the current one is damage.
    State zero clears both. */
 void __fastcall player_marker_set_activity(long player_index, char state);
 
-/* A betrayal victim can request a boot. Announce it with event 0x26 before looking up the player's
-   machine. Only the session host can carry out the boot. */
+/* player_index identifies the betrayer. Announces the boot request with event 0x26 before looking up
+   the betrayer's machine. Only the session host can remove that machine from the game. */
 void __fastcall game_engine_boot_player(long player_index);
 
 /* Tests the item's carried position against the first kill plane. A zero height disables the test. The

@@ -1,5 +1,5 @@
-/* Multiplayer games mark a player or an objective with up to two icons at one world position.
-   The HUD projects the marker onto the screen or points toward it at the edge of the view. */
+/* The HUD marks players, objectives and scripted waypoints with up to two icons at one world position.
+   It projects the marker onto the screen or places it at the edge of the view. */
 
 #ifndef MAP_MARKER_LISTS_H
 #define MAP_MARKER_LISTS_H
@@ -20,8 +20,9 @@ struct s_color_bits
 	dword v[k_marker_color_components];
 };
 
-/* One image in a HUD marker. kind selects the HUD image and timer_fraction gives the fraction of the fuse or
-   return time left. A player index of NONE omits the player emblem. */
+/* One image in a HUD marker. kind selects the HUD image. For a flag or bomb, timer_fraction gives the
+   fraction of the return time or fuse left. player_index selects the player's appearance and colors.
+   NONE clears the player selection but leaves the stored appearance and colors in place. */
 struct s_marker_icon
 {
 	long kind;
@@ -35,8 +36,8 @@ struct s_marker_icon
    ctf_marker_add_item_icon can add a flag or bomb with its return or fuse timer. */
 struct s_marker_list
 {
-	byte never_fades; /* the pointer and the border stay at full strength */
-	byte has_border;  /* around the icons */
+	byte never_fades; /* Skip the pointer and border fade. HUD opacity and alpha still apply. */
+	byte has_border;  /* Frame the icons when the marker is onscreen. */
 	byte unknown02[2];
 	long label_index;  /* Selects the pointer and border from the HUD labels. */
 	point3f position;
@@ -58,12 +59,12 @@ extern color4f g_hud_marker_style_colors[k_hud_marker_style_limit];
 /* Returns the RGB components of the viewing player's HUD color. An empty slot uses the default style. */
 __declspec(noinline) s_color_bits *player_get_marker_color(long local_player_index);
 
-/* Places the marker at the head of a live unit. Without a unit, uses a valid death position and a nonzero
-   timer. Returns false when neither is available. */
+/* Uses the unit's head marker, falling back to its first node. Without a unit, requires a death marker
+   with a nonzero duration. Returns false if neither is available, after filling part of the list. */
 bool player_marker_build(long player_index, s_marker_list *list);
 
-/* Projects the lifted world position and draws the pointer, icons and border. Targets outside the view get a
-   pointer at the screen edge. */
+/* Projects the lifted world position and draws the pointer, icons and border. At the screen edge only
+   icons with an edge sequence qualify, the pointer is visible only with never_fades and the border is omitted. */
 void __stdcall hud_marker_draw_list(s_marker_list *list);
 
 #endif

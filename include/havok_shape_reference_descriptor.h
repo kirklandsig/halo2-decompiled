@@ -1,4 +1,5 @@
-/* The shape reference descriptor links its eight-byte description to the base shape descriptor. */
+/* A tree shape's eight-byte base description holds the user value and the child collection it retains.
+   This descriptor links that description to the base shape type. */
 
 #ifndef HAVOK_SHAPE_REFERENCE_DESCRIPTOR_H
 #define HAVOK_SHAPE_REFERENCE_DESCRIPTOR_H

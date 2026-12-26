@@ -8,7 +8,8 @@
 #include "vector_magnitudes.h"
 #include "layout_checks.h"
 
-/* Distance above the surface in world units. */
+/* Offset in world units. Clipping moves surviving corners along the face normal. Quad creation can
+   also move every vertex along a common normal when the projection normals are close enough. */
 #define k_decal_surface_offset 0.00390625f
 
 enum
@@ -36,7 +37,7 @@ struct s_decal_projection_quad
 	byte unknown57;
 	point2f corners[k_decal_quad_corner_count];
 	vector2f edges[k_decal_projection_edge_count];
-	real inverse_determinant;  /* zero for a short edge, otherwise converts to texture coordinates */
+	real inverse_determinant;  /* zero if either flattened edge has squared length at most 0.0001 */
 };
 
 /* The rectangle a decal starts from. orientation_bounds holds the lowest and highest i, then j, then k of the
@@ -72,8 +73,8 @@ CHECK_OFFSET(s_decal_preparation, projection.orientation_bounds, 0x8c);
 CHECK_OFFSET(s_decal_preparation, texture_bounds, 0xec);
 CHECK_OFFSET(s_decal_preparation, bitmap_index, 0x100);
 
-/* The random choices for a decal, 0 to 1 but for the last two. With reuse set, the next decal of a chain takes the
-   same ones. */
+/* With reuse set, the next decal in the chain uses the same fractions, angle and sequence choice.
+   The four fractions run from 0 to 1, including both ends. */
 struct s_decal_chain_state
 {
 	bool reuse;
@@ -83,7 +84,7 @@ struct s_decal_chain_state
 	real lifetime_fraction;
 	real fade_time_fraction;
 	real angle;  /* radians */
-	long sequence_choice;
+	long sequence_choice; /* random sequence index. A fresh draw skips the last sequence if there is more than one. */
 };
 
 /* The mesh clipper pairs each surviving position with its texture coordinates. */

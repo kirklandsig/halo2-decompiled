@@ -21,7 +21,7 @@ enum
 {
 	k_contrail_point_is_new_flag = 1,  /* and has not moved yet */
 	k_contrail_point_changes_state_flag = 2,  /* from state_index to the next one */
-	k_contrail_point_is_over_flag = 4,  /* so is its last state */
+	k_contrail_point_is_over_flag = 4,  /* last state ended, an expired tail can still finish a segment */
 };
 
 enum
@@ -43,8 +43,8 @@ enum
 
 enum
 {
-	k_contrail_newest_point_is_visible_flag = 1,  /* otherwise the ribbon fades out toward it */
-	k_contrail_oldest_point_is_visible_flag = 2,
+	k_contrail_newest_point_is_visible_flag = 1,  /* otherwise clear its alpha on ribbons longer than two points */
+	k_contrail_oldest_point_is_visible_flag = 2,  /* otherwise clear its alpha even on a two-point ribbon */
 	k_contrail_bends_angle_fade_flag = 0x40,  /* along a curve */
 	k_contrail_without_object_tint_flag = 0x80,
 };
@@ -82,7 +82,9 @@ enum
 	_contrail_state_scales_transition_bit = 2,
 
 	k_contrail_state_scales_width_flag = 0x10,
-	k_contrail_state_scales_color_flag = 0x20,  /* from lower to upper */
+	/* With this flag the point's scale blends lower to upper. Without it the color is upper.
+	   During a transition the current state's flag controls the colors of both states. */
+	k_contrail_state_scales_color_flag = 0x20,
 };
 
 struct s_record_pool;
@@ -147,7 +149,7 @@ struct s_contrail_object_marker
 	dword group;
 	long tag_index;
 	long marker_name;
-	short tint_color_index;
+	short tint_color_index; /* selects the object's current tint, NONE or an invalid index leaves RGB unchanged */
 	byte unknown0e[2];
 	long scale_function_name;
 	long second_function_name; /* only effects use the second function */
@@ -255,8 +257,8 @@ void __fastcall contrails_delete_all(void);
 void contrails_update_locations(void);
 
 /* Returns a new contrail index and emits the first points if active. Returns NONE for a missing tag or
-   bitmap or a full pool. marker_index selects an attachment, which names the markers to follow. */
-long __fastcall contrail_create_for_attachment(long object_index, short marker_index, long tag_index);
+   bitmap or a full pool. attachment_index selects the entry that names the markers to follow. */
+long __fastcall contrail_create_for_attachment(long object_index, short attachment_index, long tag_index);
 
 /* Over dt seconds, an emitting contrail requests at least one point per marker, skipping markers that
    coincide with their newest point. Detaching stops emission and leaves the existing points to age. */

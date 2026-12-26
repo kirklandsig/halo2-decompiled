@@ -14,9 +14,9 @@ struct s_region_permutation_choice
 {
 	char permutation_index;  /* choice within the variant, NONE if absent */
 	byte damage_state;
-	byte state_flags;
+	byte state_flags;  /* bit 0 for firing weapons or fast vehicle regions, bit 2 for depleted shields */
 	byte unknown03;
-	long effect_index;  /* live effect for this choice, or NONE */
+	long effect_index;  /* last damage effect started for this region, or NONE */
 };
 CHECK_SIZE(s_region_permutation_choice, 8);
 CHECK_OFFSET(s_region_permutation_choice, effect_index, 4);
@@ -57,11 +57,13 @@ struct s_object_header
 /* One entry in the object definition maps an input to a named output through a curve. */
 struct s_object_function_ab
 {
+	/* Bits 0 through 3 invert the input, require an enabled input, force the output on
+	   and offset a periodic curve's time separately for each object. */
 	dword flags;
 	long input_name;
 	long output_name;
 	long enable_name;  /* optional gate supplied by an object type */
-	real threshold;  /* a positive threshold requires a value strictly above it unless forced on */
+	real threshold;  /* positive values require a strictly higher output unless forced on or supplied by a script */
 	s_tag_data curve;
 	long scale_name;  /* optional named multiplier */
 };
@@ -90,7 +92,8 @@ bool __fastcall object_is_descendant_of(long ancestor_index, long object_index);
 bool __fastcall object_change_color_store(long object_index, long tint_index, point3f const *color);
 
 /* Requests a permutation change for one region or all regions for NONE. Each region's bit in the
-   low 16 bits of bit_mask supplies the new value of flag bit_index. Does nothing without a model. */
+   low 16 bits of bit_mask supplies the requested value of flag bit_index. Damage stays unchanged.
+   If no choice matches, tries again with all flags clear. Does nothing without a model. */
 void __stdcall object_set_region_state_flag(
 	long object_index, long region_index, long bit_index, long bit_mask);
 

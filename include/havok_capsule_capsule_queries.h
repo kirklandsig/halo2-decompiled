@@ -7,7 +7,8 @@
 void __cdecl havok_capsule_capsule_closest_points(
 	void const *first_body, void const *second_body, void const *input, void *collector);
 
-/* Reports the pair to the collector when the segments are closer than the sum of the radii. */
+/* Reports the pair when the segments are closer than the sum of the radii. Ignores input,
+   so neither tangency nor a gap within tolerance counts. */
 void __cdecl havok_capsule_capsule_penetrations(
 	void const *first_body, void const *second_body, void const *input, void *collector);
 

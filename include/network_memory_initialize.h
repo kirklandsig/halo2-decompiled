@@ -4,8 +4,8 @@
 #ifndef NETWORK_MEMORY_INITIALIZE_H
 #define NETWORK_MEMORY_INITIALIZE_H
 
-/* Through _game_memory_stage_shared, reserve 15 connections and their replication views. The campaign
-   stages use one connection and one simulation view without replication. */
+/* Through _game_memory_stage_shared, reserve 15 connections and their replication views. Distributed
+   campaigns use this shared stage too. The other campaigns get one connection and one view without replication. */
 void __stdcall network_memory_initialize(long stage);
 
 #endif

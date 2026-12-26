@@ -13,16 +13,17 @@ enum e_campaign_modifier
 	_campaign_modifier_hidden_enemies, /* enemies of the player team wear camouflage */
 	_campaign_modifier_force_substitution, /* squads always place their substitute characters */
 	_campaign_modifier_half_ammunition,
-	_campaign_modifier_rare_sounds, /* rare variations of a sound come as often as common ones do otherwise */
+	_campaign_modifier_rare_sounds, /* a sound variation's skip chance of at least 50% becomes 100% minus that chance */
 	_campaign_modifier_no_hud, /* also hides first person weapons */
-	_campaign_modifier_no_hard_reactions, /* hits stagger nobody */
-	_campaign_modifier_shields_by_melee, /* shields do not recharge, but a melee kill gives a full one */
-	_campaign_modifier_grenades_without_pause, /* characters keep their grenades and throw them at once again */
-	_campaign_modifier_triple_impulse, /* damage throws things three times as hard */
+	_campaign_modifier_no_hard_reactions, /* nonfatal hits cause at most a soft flinch */
+	_campaign_modifier_shields_by_melee, /* player shields stop recharging. An armed player's ordinary melee
+	                                       kill adds one full shield, up to three */
+	_campaign_modifier_grenades_without_pause, /* AI keeps its grenades and skips the wait between throw attempts */
+	_campaign_modifier_triple_impulse, /* triples the lifted and thrown impulses and leaves the direct one unchanged */
 	_campaign_modifier_no_cooperative_respawn,
 	_campaign_modifier_double_vitality, /* characters start with twice the body and shield */
 	_campaign_modifier_double_enemy_fire_rate,
-	_campaign_modifier_same_noise, /* characters hear every unit as if it made noise of kind 2 */
+	_campaign_modifier_same_noise, /* use full volume (sound type 2) in place of a unit's usual sound volume */
 
 	k_campaign_modifier_message_count
 };

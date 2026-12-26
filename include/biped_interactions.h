@@ -13,7 +13,8 @@ enum
    with a parent, a positive impulse scale and a body mapped to the seat node. */
 void __fastcall biped_apply_vehicle_seat_impulse(long biped_index, long impulse_type);
 
-/* The player must aim at an actor facing them, with heads less than one unit apart and not coincident.
+/* The caller rules out enemies. The player must be in front of the actor and aim within about
+   37 degrees of its head. The heads must be less than one world unit apart and not coincident.
    Both must be able to replace their primary weapon with the other's. */
 bool __stdcall player_can_trade_weapons(long player_index, long unit_index);
 

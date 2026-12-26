@@ -1,5 +1,5 @@
-/* A decal leaves a mark on a surface. Copies in neighboring clusters share its vertices and fade
-   together. Each view draws the group once, in the layer chosen by the decal tag. */
+/* A decal leaves a mark on a surface. Copies in neighboring clusters share its vertices and follow
+   its fade one update behind. Each view draws the group once, in the layer chosen by the decal tag. */
 
 #ifndef DECAL_RECORDS_H
 #define DECAL_RECORDS_H
@@ -61,7 +61,7 @@ struct s_decal_tag_settings
 	long next_tag_index;  /* the next decal of the chain, placed together with this one, or NONE */
 	real minimum_radius;  /* radii in world units */
 	real maximum_radius;
-	real nearby_scale;  /* of the radius within which they count as close */
+	real nearby_scale;  /* multiplies maximum_radius for the nearby test. Zero counts as one. */
 	color3f color_from;
 	color3f color_to;
 	real lifetime_lower;  /* lifetime and fade time in seconds */
@@ -125,9 +125,9 @@ struct s_decal_datum
 	};
 	char layer;
 	long vertex_block_index;
-	short last_view_index;  /* NONE until drawn. The group head remembers the last world view. */
+	short last_view_index;  /* NONE when linked. Only the group head records the last world view drawn. */
 	short cluster_index;  /* NONE on the unassigned list */
-	point3f position;
+	point3f position;  /* hit point, in instance coordinates for a hit on an instance */
 	long creation_time;  /* game tick */
 	real lifetime;  /* seconds, 0 for no end */
 	real fade_time;  /* seconds at the end of the lifetime */
@@ -174,9 +174,9 @@ CHECK_OFFSET(s_decal_datum, first_index, 0x38);
 struct s_decal_recent_placement
 {
 	long tag_index;  /* or 0 for an empty entry */
-	point3f position;
-	real radius;  /* maximum tag radius times the placement scale */
-	point3f requested_position;
+	point3f position;  /* hit point in world space */
+	real radius;  /* maximum tag radius times nearby_scale. The nearby test adds the two radii. */
+	point3f requested_position;  /* original hit point, also kept for attempts on neighboring surfaces */
 	long placement_pass_kind;  /* e_decal_placement_pass */
 	real expires;
 	dword frame;  /* render frame used to replace the oldest entry */
@@ -225,7 +225,7 @@ void decals_leave_structure_bsp(void);
 
 /* The masks are addresses, with one bit per cluster. Place level decals in newly active clusters
    and remove permanent groups from clusters that became inactive. */
-void __stdcall decals_update_clusters(long old_cluster_mask, long new_cluster_mask, long cluster_count);
+void __stdcall decals_update_clusters(long previous_mask_address, long current_mask_address, long cluster_count);
 
 /* Links a decal to its layer, cluster and vertex cache block. NONE for first_index starts a group.
    Returns its index, or NONE if allocation fails or too many decals remain protected. */

@@ -12,7 +12,8 @@ struct s_havok_relative_bounds
 	__m128 maximum;
 };
 
-/* Include the start and end of the path. Each axis expands only in the direction of travel. */
+/* Rotate the full displacement from input into the reference body's frame. Extend the box on each
+   axis in the direction of travel to include both ends of the path. */
 void __cdecl havok_compute_swept_bounds(void const *first_body, void const *reference_body, void const *input,
 	s_havok_relative_bounds *bounds);
 

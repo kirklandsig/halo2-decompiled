@@ -15,11 +15,12 @@
 /* The types of the frame events of an animation */
 enum e_animation_event_type
 {
-	_animation_event_primary = 0,  /* the damage of a melee attack */
-	_animation_event_secondary = 1,  /* the end of the attack */
+	_animation_event_primary = 0,  /* for example, melee damage or chambering a weapon */
+	_animation_event_secondary = 1,  /* in melee, when another attack may start */
 	_animation_event_first_foot = 2,
 	_animation_event_second_foot = 3,
-	/* where a transition of the kinds 1 to 4 to another animation may start */
+	/* Event 4 allows some unit actions to be interrupted and also sets weapon animation timing. */
+	/* Transition kinds 1 through 4 use the following four events. */
 	_animation_event_first_transition = 5,
 	_animation_event_second_transition = 6,
 	_animation_event_third_transition = 7,
@@ -177,7 +178,7 @@ struct s_graph_inheritance
 	void *node_map;
 	long node_map_flag_count;
 	void *node_map_flags;
-	real root_z_offset; /* multiplier for the root translation along z */
+	real root_z_offset; /* multiplies the root's vertical translation when blending or overlaying a pose */
 	long flags;
 };
 
@@ -593,7 +594,8 @@ short animation_find_event_frame(s_animation const *animation, long type);
 /* Return the first matching event strictly after frame, or NONE. Pass NONE to start before frame zero. */
 short animation_find_next_event_frame(s_animation const *animation, long type, long frame);
 
-/* First melee damage frame and first end-of-attack frame respectively, or NONE if absent. */
+/* Return the first primary and secondary event frames respectively, or NONE for a missing event.
+   In melee these set the damage time and the earliest time for another attack. */
 short animation_primary_event_frame(s_animation const *animation);
 short animation_secondary_event_frame(s_animation const *animation);
 
@@ -670,7 +672,8 @@ void __fastcall animation_measure_travel_distances(
    it. Returns false after the last one. */
 bool __fastcall animation_graph_next_suspension(s_graph_suspension_iterator *iterator, s_graph_tag *graph);
 
-/* Build each bone's matrix relative to its parent. The root uses the supplied matrix. */
+/* Combine each bone's local orientation with its parent's completed matrix, starting with root
+   as the parent matrix of node zero. */
 void __fastcall animation_graph_build_node_matrices(
 	s_graph_tag *graph, transform4x3f *matrices, rigid_transform_scaled const *orientations,
 	transform4x3f const *root);

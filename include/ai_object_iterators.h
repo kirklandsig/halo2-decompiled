@@ -14,10 +14,10 @@ enum { k_swarm_datum_index_mask = 0xffff };
 struct s_swarm
 {
 	byte unknown00[4];
-	long actor_index;                 /* the actor that drives the swarm */
+	long actor_index;                 /* the actor that drives the swarm, or NONE without a leader */
 	point3f position;
 	short creature_count;
-	short initial_creature_count;
+	short initial_creature_count;     /* successful spawns at placement, used to calculate swarm health */
 	long first_creature_index;        /* NONE for an empty swarm, otherwise follow next_creature_index */
 	/* The death count resets when scattering ends or more than 2 seconds pass without a death. */
 	short recent_death_count;
@@ -43,12 +43,12 @@ struct s_handler_object_view
 	byte unknown01a[0xaa - 0x1a];
 	byte type;
 	byte unknownab[0x134 - 0xab];
-	dword unit_flags;
+	dword unit_flags; /* On a creature this is the controller type. 0 selects a swarm, 1 a flock. */
 	byte unknown138[0x13a - 0x138];
 	short ai_offset; /* byte offset from the creature to s_object_ai_data when unit_flags is zero */
 };
 
-/* For a swarm controller, swarm_index selects the swarm in g_swarms. */
+/* The actor's swarm_index selects a swarm in g_swarms, or is NONE when the actor has no swarm. */
 struct s_handler_actor_view
 {
 	byte unknown000[0x1c];

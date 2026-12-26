@@ -1,4 +1,4 @@
-/* Clears all script blends on an object, including when the object is deleted. */
+/* Clears an object's named script blends, including on deletion. The separate shield damage fade is untouched. */
 
 #ifndef OBJECT_VALUE_FADES_H
 #define OBJECT_VALUE_FADES_H

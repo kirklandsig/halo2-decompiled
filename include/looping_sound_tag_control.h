@@ -10,18 +10,19 @@ enum e_looping_sound_ending
 {
 	_looping_sound_stop_with_end_tracks,	/* with the end of its tracks */
 	_looping_sound_stop_timed_fade,	/* looping_sound_get_fade_duration */
-	_looping_sound_stop_fast_fade
+	_looping_sound_stop_fast_fade	/* ten milliseconds */
 };
 
 /* Clears the first active mark for this tag. Sets a new one only if the supplied index is not NONE and the
    replacement has the same tag. */
 void __fastcall looping_sound_set_active_instance(long tag_index, long looping_sound_index);
 
-/* Fades out the active instance of the tag of each ambient or detached sound, if a track of it calls for
-   detached playback. */
+/* For each ambient or detached loop with a music or cinematic music track, requests a timed fade for
+   the instance marked active for its tag. That can be a different instance. */
 void __fastcall looping_sound_fade_detached_sources(void);
 
-/* Returns the fade duration in seconds from the sound globals tag, or four seconds if its reference is NONE. */
+/* Requires the sound globals block. Returns the fade duration in seconds from its sound mix tag,
+   or four seconds if the sound mix reference is NONE. */
 real __fastcall looping_sound_get_fade_duration(void);
 
 #endif

@@ -6,13 +6,14 @@
 
 #include <xmmintrin.h>
 
-/* The welder keeps one entry per tested part, including misses. Check has_contact before using the
-   surface. */
+/* The welder keeps one entry per convex pair it tests. Even a miss needs an entry so the welder
+   can refresh the part's old contacts. Check has_contact before using the surface. */
 struct s_havok_weld_entry_block
 {
 	__m128 local_normal;
 	__m128 point_a;
-	/* The copy constructor preserves the bits of the floating-point separation and contact weight. */
+	/* point_a and point_b are in their respective bodies' local frames. Both scalars hold float bits.
+	   The contact weight runs from 0 at point_b to 1 at point_a after conversion to world space. */
 	long separation;
 	long fraction;
 	__m128 point_b;

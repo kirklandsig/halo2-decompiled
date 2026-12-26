@@ -8,7 +8,8 @@
 
 struct s_player_properties;
 
-/* Copies the full XUID and fills in the session properties from the slot. Either output may be NULL.
+/* Copies the full XUID. Starts with the session's current properties or defaults, then fills in the
+   slot's settings. Either output may be NULL.
    Keeps an unassigned team as NONE and clamps other team numbers to 0 through 16. */
 void __fastcall player_slot_get_session_record(long index, dword *xuid, s_player_properties *record);
 
@@ -59,8 +60,9 @@ long __fastcall player_slot_get_last_playlist(long index);
 /* Remembers the chosen matchmaking playlist only for a signed-in profile. */
 void __fastcall player_slot_set_last_playlist(long index, long playlist_index);
 
-/* For an online slot, packs the activity, game mode, privacy and times for friends.
-   Marks the update for sending only when the packed value changes. */
+/* For an online slot, packs the activity, multiplayer mode, lobby privacy and elapsed minutes for friends.
+   Privacy is zero outside a party, otherwise session_lobby_get_privacy() plus one. Positive state_minutes
+   take precedence over session_minutes. Only a change to the packed value marks it for sending. */
 void __fastcall player_slot_set_presence(
 	long index, long state, long multiplayer_mode, long lobby_privacy, short state_minutes, short session_minutes);
 
@@ -81,7 +83,8 @@ void __fastcall player_slot_get_furthest_level(long index, long *best_map_id, lo
 long __fastcall player_slots_get_furthest_level(void);
 
 /* Opens the screen where the player chooses a profile, or a dialog when online play is required and the
-   network is not running. With online set, the chosen profile is signed in online too. */
+   network is not running. With online set, choosing a saved profile starts online sign-in, which
+   may ask the player to choose an account or enter a passcode. */
 void __fastcall player_slot_open_profile_screen(long controller, bool online);
 
 /* Loads the saved profile and opens the account picker if already logged on or if the network is running
@@ -99,7 +102,7 @@ bool __fastcall player_slot_can_use_voice(long index);
 void __fastcall player_slot_refresh_clan(long index);
 
 /* Each controller can send a direction until the first new button press ends the scan.
-   The repeat timer uses milliseconds. */
+   Pass the window manager time in milliseconds. Held directions repeat after 250 milliseconds. */
 void __fastcall controllers_update_menu_input(dword time);
 
 /* Closes the online tasks that look up the slot's clan and its members. */
@@ -114,8 +117,8 @@ void __fastcall player_slot_sign_out(long index);
 /* Waits for each signed-in slot to save its changed profile. The unsaved flags stay set. */
 void __fastcall player_slots_save_changed_profiles(void);
 
-/* Starts saves for changed profiles in signed-in slots. The requests come from the c_saved_game_request_group at
-   the address, or stand alone if it is zero. */
+/* Starts saves for changed profiles in signed-in slots. request_group is the address of the
+   c_saved_game_request_group to add the requests to, or zero for separate saves. */
 void __fastcall player_slots_start_saving_profiles(long request_group);
 
 /* Sets up the gamepad as the profile wants it. A button layout other than the default changes two entries of the

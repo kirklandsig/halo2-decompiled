@@ -1,4 +1,5 @@
-/* The shared deactivator keeps bodies awake. The motion deactivator adds limits to the same empty settings. */
+/* The shared deactivator keeps bodies awake and needs no settings.
+   The motion deactivator adds a squared radius and strict and relaxed motion limits to this base. */
 
 #ifndef HAVOK_DEACTIVATOR_DESCRIPTION_H
 #define HAVOK_DEACTIVATOR_DESCRIPTION_H

@@ -17,7 +17,7 @@ struct s_widget_type
 	void (*activate)(void);
 	void (*deactivate)(void);
 	void *dispose_type;
-	long (__stdcall *create)(long tag_index, long object_index);
+	long (__stdcall *create)(long tag_index, long object_index); /* Handle in this type's pool, or NONE on failure. */
 	void (__stdcall *dispose)(long handle);
 	void (__stdcall *advance_simulation)(long elapsed_seconds_bits);
 	long catch_up; /* Antennas can catch up after a pause. */
@@ -53,8 +53,8 @@ void __fastcall object_widgets_delete(long object_index);
 /* Removes the first widget with this handle, regardless of type. A handle of NONE matches nothing. */
 void __fastcall object_widget_delete(long object_index, long handle);
 
-/* Queues cloth surfaces and draws antennas directly. The object's visibility flags decide whether
-   to submit them for lighting and shadows. */
+/* Queues cloth surfaces and, in the view group only, antennas for transparent drawing. Liquids skip
+   this path. The object's visibility flags gate the lighting and shadow queues. */
 void __stdcall object_widgets_submit_for_draw(long object_index, short group, dword flags);
 
 #endif

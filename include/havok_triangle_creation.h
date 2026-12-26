@@ -7,8 +7,8 @@
 class c_havok_allocated_triangle;
 struct s_havok_triangle_creation_info;
 
-/* The description starts in the caller's storage with all three corners at the origin, a zero user value
-   and the default convex radius of 0.05. */
+/* Initializes 64 bytes of caller-supplied storage with all three corners at the origin, a zero user value
+   and the default convex radius of 0.05 in local distance units. */
 void __cdecl havok_triangle_type_init_description(void *memory);
 
 /* Returns a new triangle with the supplied user value, radius and three corners. */

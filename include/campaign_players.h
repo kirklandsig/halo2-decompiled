@@ -21,7 +21,7 @@ inline long port_campaign_players(void)
 /* True in campaign when both the limit and the current player count exceed two. */
 bool __fastcall campaign_has_extra_players();
 
-/* The AI keeps two player records normally and four even for a three-player campaign. */
+/* Returns the number of player slots the AI searches, two normally and four with extra players. */
 long __fastcall campaign_ai_player_count();
 
 /* Returns the first teammate's unit, or NONE without extra players or an available teammate. */
@@ -30,8 +30,8 @@ long __fastcall campaign_find_unit_to_start_beside(long player_index);
 /* Tries to place the player beside each teammate. On failure reserves the unit for respawn and returns false. */
 bool __fastcall campaign_start_beside_teammate(long player_index);
 
-/* With extra players, prepends all units with the two script choices first. Otherwise returns
-   false and leaves the list alone. */
+/* With extra players, prepends the available units and returns true. Script slot 1 comes
+   before slot 0, followed by the remaining units. Otherwise returns false and leaves the list alone. */
 bool __fastcall campaign_list_player_units(long list_index);
 
 /* Returns player three's unit for player one or player four's for player two, or NONE if unpaired. */
@@ -53,10 +53,11 @@ bool __fastcall campaign_player_has_fallen(long player_index);
 /* Requests deletion of the reserved unit in campaigns configured for extra players. */
 void __fastcall campaign_release_kept_unit(long player_index);
 
-/* Requests respawn without the usual delay or safety checks. */
+/* Requests respawn without the usual delay or danger checks. Still waits for a cutscene to end. */
 void __fastcall campaign_retry_placement();
 
-/* When either script player boards, holds the others outside the script pair back for the ride. */
+/* If rider_index is either script player's unit, reserves the other units outside the script pair.
+   Players already without a unit wait too, until a teammate is on foot. */
 void __fastcall campaign_players_wait_for_rider(long rider_index);
 
 /* True when no player has an unattached unit, even if nobody has a unit. */

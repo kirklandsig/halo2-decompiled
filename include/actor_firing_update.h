@@ -70,7 +70,7 @@ struct s_actor_combat_view
 	short firing_state_ticks;
 	short firing_delay_ticks;
 	short shot_delay; /* Ticks until the next primary shot. */
-	short blocked_ticks;
+	short blocked_ticks; /* Capped at 60 seconds. A clear firing line resets the count. */
 	short special_cooldown_ticks;
 	short remaining_charge_count;
 	bool special_pending; /* Hold the primary trigger until the firing tick. */
@@ -80,7 +80,7 @@ struct s_actor_combat_view
 	real firing_pattern_blend_fraction;
 	bool has_moved_during_burst;
 	byte unknown715[3];
-	long burst_start_time; /* Game tick, or NONE between bursts. */
+	long burst_start_time; /* Start tick of the latest burst. NONE initially and during timed primary fire. */
 	real burst_distance; /* Head to initial aim point in world units, including scatter. */
 	word short_impact_count; /* Shots that fell short since the actor last moved or the count was reset. */
 	short target_type; /* No target, a prop reference or a point. */
@@ -97,7 +97,7 @@ struct s_actor_combat_view
 	bool is_target_cluster_inactive;
 	byte unknown73d;
 	short visibility;
-	bool has_valid_fire_target;
+	bool has_valid_fire_target; /* Set when starting fire passes the sight and range tests, before aim tolerance. */
 	byte unknown741[3];
 	s_path_node_position aim_position;
 	real target_distance;
@@ -110,9 +110,9 @@ struct s_actor_combat_view
 	point3f aim_point;
 	bool uses_ballistic_arc;
 	byte unknown7a9[3];
-	real projectile_speed; /* World units per second. */
+	real projectile_speed; /* World units per second. Updated only for a ballistic arc. */
 	vector3f launch_direction;
-	real projectile_error;
+	real projectile_error; /* Maximum spread angle in radians. Zero leaves spread to the weapon. */
 	real outgoing_damage_scale;
 	short grenade_attempt_ticks;
 	byte unknown7c6[0x810 - 0x7c6];
@@ -162,7 +162,7 @@ struct s_combat_weapon_entry
 	real special_chance; /* Probability per attempt. */
 	real special_delay; /* Base cooldown in seconds, before adding up to 1.5 seconds. */
 	real special_damage_scale; /* Only positive values multiply the burst damage scale. */
-	real special_projectile_error;
+	real special_projectile_error; /* Added to the firing pattern's spread angle, in radians. */
 	byte unknown8c[0x98 - 0x8c];
 	s_combat_ramp difficulty[k_firing_ramp_count];
 };

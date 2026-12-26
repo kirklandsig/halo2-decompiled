@@ -1,5 +1,5 @@
 /* The HUD gathers one local player's unit, seat and weapon readings, multiplayer scores
-   and the most recent speaker for the widgets in that view. */
+   and the audible player with the shortest current stretch of speech lasting at least four ticks. */
 
 #ifndef HUD_PLAYER_STATUS_H
 #define HUD_PLAYER_STATUS_H

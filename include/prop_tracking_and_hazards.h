@@ -3,8 +3,9 @@
 #ifndef PROP_TRACKING_AND_HAZARDS_H
 #define PROP_TRACKING_AND_HAZARDS_H
 
-/* Advances notice and memory timers for each prop. At most one gets a full sight check this tick.
-   The current target is sampled even when another prop gets the check. */
+/* Updates the tracked hazard and advances notice and memory timers for each prop. When sight checks
+   are enabled, the first prop to meet the priority threshold uses the tick's only chance, even if
+   it cannot be tested. The current target is sampled even when another prop gets the check. */
 void __fastcall actor_refresh_sight_and_memory(long actor_index);
 
 #endif

@@ -3,7 +3,8 @@
 #ifndef BIPED_PLATFORM_CONTACT_H
 #define BIPED_PLATFORM_CONTACT_H
 
-/* The two contact samples in the object rigid body flags survive a teleport onto a platform. */
+/* When teleporting to another biped with platform velocity, copy both ticks of its contact history
+   into the arriving biped's rigid body flags. */
 enum
 {
 	_was_carried_by_platform_bit = 1,

@@ -15,7 +15,7 @@ public:
 	c_havok_listener_reference() : c_havok_reference_base(count_untouched) {}
 };
 
-/* The world registers this interface to receive contact events. */
+/* When registration is requested, the world adds this interface to its contact listeners. */
 class c_havok_contact_event_interface
 {
 public:
@@ -32,7 +32,7 @@ public:
 	virtual void slot_1(void *event) {}
 	virtual void slot_2(void *event) = 0;
 
-	long rejection_state; /* cleared to zero when a contact fails the test */
+	long rejection_state; /* the contact time search sets this to 2 before a test, rejection sets it to 0 */
 	float threshold; /* minimum signed separation in physics world units */
 };
 

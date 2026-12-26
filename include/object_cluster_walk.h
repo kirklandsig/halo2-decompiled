@@ -5,9 +5,9 @@
 
 struct s_object_link_iterator;
 
-/* Starts a walk over the clusters of an object's topmost parent and returns the first cluster, or NONE.
-   Only the topmost parent is entered in the clusters, in one of two partitions: objects that collide
-   and the others. */
+/* Requires a live object index. Returns the first cluster of the topmost parent, or NONE if it has none.
+   Only that parent is registered, in the colliding or noncolliding partition. Continue with
+   object_cluster_walk_advance in object_transforms.h. */
 short __fastcall object_cluster_walk_begin(long object_index, s_object_link_iterator *iterator);
 
 #endif

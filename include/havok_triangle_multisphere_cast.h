@@ -3,15 +3,16 @@
 #ifndef HAVOK_TRIANGLE_MULTISPHERE_CAST_H
 #define HAVOK_TRIANGLE_MULTISPHERE_CAST_H
 
-/* For each sphere within tolerance, the collector moves the contact from the triangle to the sphere along
-   the normal by the signed separation, then reverses the normal. */
+/* For each sphere whose surface separation is strictly below tolerance, the collector moves the
+   contact from the triangle to the sphere along the normal by that separation, then reverses the normal. */
 void __cdecl havok_triangle_multisphere_closest_points(
 	void const *triangle_body, void const *multisphere_body, void const *input, void *collector);
 
-/* Reverses the cast and puts hits back in the caller's frame. The optional start_collector
-   receives contacts at the start of the path. */
+/* Sweep the spheres in the opposite direction. The main collector receives the hit fraction.
+   The optional start_collector receives only the nearest starting contact if its signed separation
+   is below the original tolerance. Each collector scales the triangle's displacement by its own value. */
 void __cdecl havok_triangle_multisphere_linear_cast(
 	void const *triangle_body, void const *multisphere_body, void const *input, void *collector,
-		void *start_collector);
+	void *start_collector);
 
 #endif

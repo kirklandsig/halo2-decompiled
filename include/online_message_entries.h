@@ -41,7 +41,7 @@ enum e_online_message_flag
 	_online_message_type_5_flag = 0x2000,
 	_online_message_type_6_flag = 0x4000,
 	_online_message_type_7_flag = 0x8000,
-	_online_message_plain_flag = 0x10000      /* no request and no invitation */
+	_online_message_plain_flag = 0x10000      /* set only for _online_message_type_plain */
 };
 
 /* The low nine bits and the summary of the high byte precede the message type flags. */
@@ -54,7 +54,8 @@ enum
 /* The eight highest service flags. */
 #define k_online_message_service_high_flags 0xff000000
 
-/* What the user writes (s_online_message_block::message_kind). */
+/* What the user writes (s_online_message_block::message_kind). The composer uses e_message_send_type
+   values here. online_message_block_create translates them to e_online_message_type for the service. */
 enum e_online_message_kind
 {
 	_online_message_kind_none,
@@ -159,7 +160,7 @@ struct s_online_message_entry
 /* The composer allocates a draft on the UI heap. The wait screen takes it when sending starts. */
 struct s_online_message_block
 {
-	bool active;
+	bool active;  /* Set on initialization. An active draft needs a reset before it is freed. */
 	byte unknown1[3];
 	long message_kind;  /* an e_online_message_kind */
 	long send_state;  /* an e_online_message_send_state */

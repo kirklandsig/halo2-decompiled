@@ -4,8 +4,9 @@
 #ifndef HAVOK_WORLD_STEP_H
 #define HAVOK_WORLD_STEP_H
 
-/* Do nothing without a physics world. After the step, request updates for bodies on active islands
-   and for bodies that fell asleep during the step and are still asleep. */
+/* Do nothing without a physics world. After the step, visit bodies on active islands and those that
+   fell asleep during the step and are still asleep. A body without an island counts as asleep.
+   Request a late object update only if the body's component is in the world. */
 void __fastcall havok_world_step();
 
 #endif

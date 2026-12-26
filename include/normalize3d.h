@@ -17,7 +17,8 @@ static __inline vector3f *vector3f_scale(vector3f const *vector, real scale, vec
 	return result;
 }
 
-/* Scales the vector to unit length and returns its old length. A vector shorter than 0.0001 is kept and gives 0. */
+/* Scales the vector to unit length and returns its old length. If the length is below
+   k_minimum_normalizable_length, leaves the vector unchanged and returns 0. */
 static __inline real normalize3d(vector3f *vector)
 {
 #if GAME_BUILD

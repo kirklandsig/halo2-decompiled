@@ -99,7 +99,8 @@ public:
 	static void *operator new(unsigned int size)
 	{
 		c_havok_collision_group_filter *object =
-			(c_havok_collision_group_filter *)havok_allocator()->allocate_block(size, k_havok_group_filter_tag);
+			(c_havok_collision_group_filter *)havok_allocator()->allocate_block(
+				size, k_havok_group_filter_tag);
 		object->size_and_flags = (unsigned short)size;
 		return object;
 	}
@@ -111,8 +112,9 @@ public:
 	virtual hkBool havok_mask_filter_test_bodies(void const *body_a, void const *body_b);
 	virtual hkBool havok_filter_test_ray_child(void const *ray, void const *collection, long child_index);
 	virtual hkBool havok_mask_filter_test_ray(void const *ray, void const *body);
-	/* Test the root key for a whole shape or the ancestor's key for a part against child index
-	   of the other collection. This filter ignores other_body. */
+	/* Compare the filter key of child index in other with the root key when chain->part is NONE.
+	   For a part, ask the first ancestor collection for that part's key, using zero if there is
+	   no such collection. This filter ignores other_body. */
 	virtual hkBool havok_mask_filter_test_child(s_havok_shape_kind_flags const *const *kinds,
 		s_havok_filtered_shape_chain const *chain, long other_body,
 		c_havok_filtered_collection const *other, long index);

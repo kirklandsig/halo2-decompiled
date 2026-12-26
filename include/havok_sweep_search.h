@@ -159,7 +159,8 @@ __forceinline void havok_sweep_find_overlap_pairs(c_havok_axis_sweep *sweep, s_h
 	s_havok_bounds16 box;
 	havok_sweep_quantize_box(sweep, bounds, box);
 
-	/* One bit per box records overlap with the query on x. */
+	/* One bit per box records overlap on x. Before the query, toggle both ends to find the boxes
+	   still open at its lower bound. Inside the query, keep those boxes and add any that start there. */
 	{
 		s_havok_sweep_endpoint *endpoint = sweep->axes[0].data + 1;
 		if (sweep->cells_used)
@@ -243,7 +244,7 @@ __forceinline void havok_sweep_find_overlap_pairs(c_havok_axis_sweep *sweep, s_h
 		~k_havok_sweep_alignment_mask);
 }
 
-/* Sorts endpoints by key, including both boundary indices. */
+/* Sorts endpoints by their 16-bit coordinates, including both boundary indices. */
 void __cdecl havok_sweep_sort_endpoints(s_havok_sort_entry *entries, int low, int high, s_havok_endpoint_order order);
 
 /* Sorts the new endpoints in place before merging them into an axis. */

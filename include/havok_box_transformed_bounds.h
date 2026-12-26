@@ -6,7 +6,7 @@
 #include <xmmintrin.h>
 
 /* Writes the lower and upper world corners, adding tolerance on each side. The transform gives
-   three rotation columns followed by the center. */
+   three rotation columns followed by the center. The caller includes the rounding radius in tolerance. */
 void __cdecl havok_box_compute_transformed_bounds(
 	void const *box_transform, const __m128 *half_extents, float tolerance, void *out);
 

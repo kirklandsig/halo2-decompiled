@@ -3,8 +3,9 @@
 #ifndef HAVOK_COMPONENT_COLLISION_DAMAGE_H
 #define HAVOK_COMPONENT_COLLISION_DAMAGE_H
 
-/* Uses the strongest world and movable-object impulses and any recent impact speed. Skips components
-   without contacts or active bodies, recent physics rebuilds and bipeds with stable support. */
+/* Fixed and keyframed bodies count as world contacts. Uses the strongest world and movable-object
+   impulses, adding the last impact speed for 0.35 seconds rounded to ticks. Skips components without
+   contacts or active bodies, bipeds with stable support, the tick of a full rebuild and the next three ticks. */
 void __fastcall havok_component_apply_collision_damage(long component_index);
 
 #endif

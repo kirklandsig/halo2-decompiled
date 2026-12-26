@@ -11,7 +11,7 @@
 /* Each task belongs to one category. The loader waits for whole categories to finish. */
 enum e_async_task_purpose
 {
-	_async_category_map_slots,             /* the files on the hard disk that maps are copied to */
+	_async_category_map_slots,             /* disk slots for maps, also all work queued by async_task_add_work */
 	_async_category_map_copy,
 	_async_category_map_tags,              /* also the file of recently met players */
 	_async_category_textures,
@@ -85,8 +85,9 @@ long __fastcall async_count_pending_tasks(void);
 /* Changes the priority of a queued task and moves it to its new place. False if the task is gone. */
 bool __fastcall async_task_set_priority(long task_id, long priority);
 
-/* At equal priority, positioned reads go first. Compare two reads by unsigned handle difference,
-   then byte offset difference, from the previous read. Start with state cleared. */
+/* Return true to put task before other_task. Higher priority wins, then positioned reads.
+   Start with state cleared. The first read already in the list wins a tie between reads.
+   Thereafter compare unsigned differences from the last read compared, first by handle, then by offset. */
 bool async_task_should_run_before(
 	s_async_insert_state *state,
 	async_work_callback callback,
@@ -120,15 +121,18 @@ unsigned long __stdcall async_thread_proc(void *unused);
 long async_open_queue_task(char const *path, dword access_flags, long disposition,
 	dword file_flags, long category, long priority, s_file_handle *file, bool volatile *done);
 
-/* A short read ends the task. If supplied, bytes_read receives the running total after each successful seek. */
+/* A failed seek or short read ends the task. The optional bytes_read receives the running total
+   after each read and stays untouched if the first seek fails. */
 long async_read_queue_task(s_file_handle file, void *buffer, dword size, dword offset,
 	long category, long priority, dword *bytes_read, bool volatile *done);
 
-/* A short write ends the task. The optional byte count starts at zero and is set on the last write. */
+/* A short write ends the task and counts toward the optional total in bytes_written.
+   A failed seek ends the task with that total still zero, even after earlier writes. */
 long async_write_queue_task(s_file_handle file, void const *buffer, dword size, dword offset,
 	s_file_write_flags flags, long category, long priority, dword *bytes_written, bool volatile *done);
 
-/* The buffer must hold the entire range. A short read ends the copy without writing that part. */
+/* The buffer must hold the entire range. A short read ends the copy without writing that part.
+   A short write ends it after adding the bytes written to the optional running total in bytes_copied. */
 long async_copy_position(s_file_handle source, s_file_handle destination, void *buffer, dword size,
 	dword source_offset, dword destination_offset, long category, long priority,
 	dword *bytes_copied, bool volatile *done);

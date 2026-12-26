@@ -21,7 +21,7 @@ struct s_string_table
 {
 	s_string_reference *references;
 	char *data;
-	long count;
+	long count;  /* Number of string references. */
 	long data_size;  /* Bytes of UTF-8 text. */
 	long references_offset;  /* Byte offsets in the cache file. */
 	long data_offset;
@@ -52,11 +52,12 @@ struct s_unicode_string_list
    on a miss. The caller checks that the table is loaded. */
 const char *__fastcall string_table_find(s_string_table *table, long first, long count, long string_handle);
 
-/* Checks the current language only. A tag index of NONE or an unloaded table returns false. */
+/* Checks for the handle in the current language. An empty translation counts as present.
+   A tag index of NONE or an unloaded table returns false. */
 bool __fastcall unicode_string_list_has_string(long tag_index, long string_handle);
 
-/* Copies the current translation into a buffer of k_localized_text_capacity characters. A missing handle gives an
-   empty string, but a tag index of NONE or an unloaded table leaves the buffer untouched. */
+/* Copies the current translation into k_localized_text_capacity UTF-16 code units, including the terminator.
+   A missing handle gives an empty string. A tag index of NONE or an unloaded table leaves the buffer untouched. */
 void __fastcall localized_text_copy(long tag_index, long string_handle, word *buffer);
 
 /* Reads references and text in whole cache sectors into fixed physical memory. Marks the table loaded and

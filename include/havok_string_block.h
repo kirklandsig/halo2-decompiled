@@ -10,7 +10,8 @@ public:
 	long field_0;
 	long length; // Bytes of text before the terminating zero.
 
-	/* The last reference frees the header, text and terminator together. */
+	/* Frees the header, text and terminator together. The text record calls this when decrementing
+	   the reference count takes it below zero. Zero still means one live reference. */
 	void release();
 };
 

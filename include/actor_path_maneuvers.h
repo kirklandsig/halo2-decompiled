@@ -70,13 +70,17 @@ struct s_actor_move_request;
 union vector2f;
 struct s_obstacle_list;
 
-/* Try the ground route first. A positive vertical_distance also allows a test through open space.
-   The optional vertical_out can be true even if the final downward trace finds no ground. */
+/* Flying actors return false. Try the ground route first. A positive vertical_distance allows
+   a horizontal trace through open space followed by a drop of up to that many world units.
+   FLT_MAX skips the downward trace. The optional vertical_out reports a clear horizontal trace
+   even if the drop finds no ground. */
 bool __fastcall actor_can_evade_along_direction(
 	long actor_index, point2f const *direction, real distance, real vertical_distance, bool *vertical_out,
 	s_path_trace_result *trace);
 
-/* Try the requested mode relative to heading. Only _evade_either_side retries on the opposite side.
+/* Try the requested mode relative to heading. _evade_either_side tries a random side at rest,
+   or the steering side when moving. It tries neither if the moving actor's lateral component
+   has magnitude at most 0.5. Only this mode retries on the opposite side.
    Write the chosen direction to mode on success or NONE on failure. */
 bool __fastcall actor_choose_evasion_direction(
 	point2f const *heading, long actor_index, real distance, short *mode, real vertical_distance,
@@ -114,14 +118,15 @@ bool __fastcall actor_can_play_animation(long actor_index, long name);
    aggressive pursuit and the actor's activity to choose a mode. */
 long __fastcall actor_choose_animation_mode(long actor_index);
 
-/* Writes a path of one step (type 6) straight from the actor to a perch, without a search. Returns false
-   when the reference names no position. */
+/* Writes one _path_step_perch straight from the actor to the perch without a search.
+   Returns false and leaves request untouched when the reference names no position. */
 bool __fastcall actor_build_direct_perch_path(
 	long actor_index, s_reference reference, s_actor_move_request *request);
 
-/* Check distance at the last point and progress along the incoming segment at intermediate ones.
-   Use direction_out only when direction_valid_out is true. A direct move reports a last point
-   but never reports arrival here. */
+/* point is the object's position and distance is the distance to the waypoint. Test progress along
+   the incoming segment at intermediate points. At the last point use the arrival radius or progress
+   along a pass direction. A valid direction_out gives the outgoing heading or final facing.
+   A direct move reports a last point but never reports arrival here. */
 bool __fastcall actor_has_reached_waypoint(
 	long actor_index, long object_index, point3f const *point, real distance, bool *last_out,
 	bool *direction_valid_out, vector3f *direction_out);
@@ -144,11 +149,12 @@ void __stdcall actor_update_vertical_movement(
    following. ignore_facing skips both facing and velocity adjustments. */
 real __fastcall actor_get_path_speed_scale(
 	long actor_index, long object_index, point2f const *position, vector2f const *path_direction,
-	vector2f const *facing, vector2f const *desired, vector2f const *next_direction, real distance,
-	bool ignore_facing);
+	vector2f const *requested_facing, vector2f const *current_facing, vector2f const *next_direction,
+	real waypoint_distance, bool ignore_facing);
 
 /* Turn toward a climb or vault marker, then try the move and optionally a jump.
-   True includes a turn in place to try again next tick. A marker out of reach returns false. */
+   Returns true once the actor turns in place or attempts the move, even if the move fails.
+   An unusable marker or one out of reach returns false. */
 bool __stdcall actor_try_obstacle_transition(
 	long actor_index, short obstacle_action, bool allow_jump, vector3f *direction_out, short *movement_axis_out,
 	vector3f *movement_out);

@@ -17,8 +17,8 @@ struct s_effect_beam
 	long material_tag;  /* NONE skips the beam */
 	short location;  /* index into the effect's lists of marker locations */
 	byte unknown0a[2];
-	s_tag_data color;
-	s_tag_data opacity;
+	s_tag_data color;  /* white if the curve has no data */
+	s_tag_data opacity;  /* clamped to [0, 1] */
 	s_tag_data width;  /* full width across the beam in world units */
 	s_tag_data length;  /* world units along the beam */
 	s_tag_data yaw;  /* degrees */
@@ -34,7 +34,9 @@ CHECK_OFFSET(s_effect_beam, length, 0x24);
 CHECK_OFFSET(s_effect_beam, yaw, 0x2c);
 CHECK_OFFSET(s_effect_beam, pitch, 0x34);
 
-/* A beam that is queued for the view. progress is that of its effect event, 0 to 1. The shaders can ask for it. */
+/* One beam in the current view's queue. Position and direction are in world space.
+   progress is the fraction of the event's duration elapsed, or zero for a zero duration.
+   The shader reads it as system age. */
 struct s_effect_beam_render_entry
 {
 	s_effect_beam *definition;

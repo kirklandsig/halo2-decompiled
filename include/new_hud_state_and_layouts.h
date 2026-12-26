@@ -21,10 +21,12 @@ void __fastcall new_hud_set_opacity(long user_index, real opacity);
 /* Gets the opacity of the HUD of a local player, or 1 if the index is not valid. */
 real __fastcall new_hud_get_opacity(long user_index);
 
-/* Clears the HUD status last drawn for a local player, which is drawn again while a new one still loads. */
+/* Clears the saved status for a local player and sets every layout index to NONE. This leaves
+   no saved layouts to draw while the next HUD loads. */
 void __fastcall new_hud_clear_drawn_status(long user_index);
 
-/* Clears target_flags and marks non-hostile units. Full aim also reveals model target marks and
+/* object_index names the unit doing the aiming. Clears target_flags and marks a non-hostile
+   unit under its aim. Full aim also reveals model target marks and
    whether a charged weapon with a HUD layout can track the target. */
 void __fastcall new_hud_status_set_target_flags(long object_index, s_hud_player_status *status);
 
@@ -44,8 +46,9 @@ void __fastcall new_hud_allocate_state(void);
    An unknown token or no current status gives an empty string. */
 void __fastcall new_hud_get_score_text(long text_token, s_name_buffer *buffer);
 
-/* Tells whether the HUD is drawn in the current view: it is switched on, no campaign modifier takes it away,
-   and the view is first-person, following or the observer's. */
+/* Tests whether the current view allows the HUD. It must be switched on, the no-HUD campaign
+   modifier must be off and the view must be first-person, following or the observer's.
+   The game mode can still suppress the player's HUD when the scoreboard is open. */
 bool __fastcall new_hud_is_shown();
 
 /* Gets which layout fits the viewport (e_hud_layout_size). On a wide screen, a widget at the bottom right uses
@@ -60,7 +63,7 @@ real __fastcall new_hud_icon_pulse_fraction(s_interface_pulse const *pulse, bool
 real __fastcall new_hud_icon_pulse_scale(s_interface_pulse const *pulse, bool enabled);
 
 /* Copies a localized message to a buffer of k_hud_message_text_length units.
-   Without a HUD string list the result is empty. */
+   A missing HUD string list, unloaded language table or missing string handle gives an empty string. */
 void __fastcall hud_get_message_text(long string_handle, word *buffer);
 
 /* Fills the weapon record from the first magazine, battery, heat, trigger, barrel and target lock.

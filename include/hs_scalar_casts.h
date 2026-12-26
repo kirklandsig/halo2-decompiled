@@ -25,6 +25,8 @@ script_value __stdcall hs_cast_one_based_enum_value(script_value enum_value);
 /* Both conversions from real to integer truncate toward zero. */
 script_value __stdcall hs_cast_truncate_float_to_int16(script_value number);
 int __stdcall hs_cast_truncate_float_to_int32(script_value number);
+
+/* Sign-extend the low 16 bits to a 32-bit integer. */
 int __stdcall hs_cast_sign_extend_integer(script_value integer);
 
 /* Take the low 16 bits without changing the upper half of the slot. */

@@ -1,4 +1,4 @@
-/* CRC-32 checksums for game state allocations and network data. */
+/* CRC-32 checksums for game state allocation sizes and network data. */
 
 #ifndef CRC_H
 #define CRC_H

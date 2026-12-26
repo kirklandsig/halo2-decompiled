@@ -16,7 +16,7 @@ struct s_collision_shape_collection;
    For level geometry object_index and the packed BSP key are both NONE. */
 void __fastcall collision_bsp_expand_sphere_hits(
 	s_bsp_sphere_hits const *hits, s_collision_bsp_geometry const *source,
-	transform4x3f const *matrix, real height, real thickness, long object_index, long bsp_position,
+	transform4x3f const *matrix, real height, real thickness, long object_index, long bsp_key,
 	s_collision_shape_collection *collection);
 
 #endif

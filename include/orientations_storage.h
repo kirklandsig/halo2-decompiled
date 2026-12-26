@@ -1,5 +1,6 @@
 /* A shared buffer for the pose of one object, a rotation, a position and a scale for each of up to 255 nodes.
-   object_transforms.cpp works in it when the object keeps no pose of its own or its own must not change. */
+   object_transforms.cpp uses it when the object has no stored pose and when sampling extra animation
+   layers on a copy of a unit's pose. */
 
 #ifndef ORIENTATIONS_STORAGE_H
 #define ORIENTATIONS_STORAGE_H

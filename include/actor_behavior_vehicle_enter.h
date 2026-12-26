@@ -20,15 +20,19 @@ extern s_slot_handler_2x_6c g_actor_behavior_vehicle_enter;
    vehicle. */
 long __fastcall vehicle_get_outermost(long object_index);
 
-/* Returns the first steering seat in the combined list for the outermost vehicle and its attached units. If
-   supplied, seat_object_index receives the seat owner. Both indices are NONE on failure. */
+/* Given a vehicle, returns the first steering seat's index in the combined list for the outermost vehicle
+   and its attached variant units. This index can differ from the seat's index on its owner.
+   If supplied, seat_object_index receives the owner. Both indices are NONE if no steering seat is found. */
 short __fastcall vehicle_find_driver_seat(long object_index, long *seat_object_index);
 
-/* Returns the unit in the vehicle's driver seat, or NONE. */
+/* Looks up the occupant on the steering seat's owner using the combined seat index returned above.
+   Returns NONE if no steering seat or matching occupant is found. */
 long __fastcall vehicle_get_steering_unit(long object_index);
 
-/* Checks blocked seats and the actor's own reentry delay. Only actors with a team that is not hostile to
-   the player team honor a player's temporary reservation. ignore_reserved skips only the actor reservation mask. */
+/* Returns true for a blocked or reserved seat or during the actor's delay before reentering that seat.
+   The blocked and reserved masks apply only to vehicle seats numbered 0 through 31 on their owner.
+   ignore_reserved skips only the actor reservation mask. Actors with a team friendly or neutral to the
+   player team also honor a player's temporary reservation. */
 bool __fastcall actor_vehicle_seat_is_reserved(
 	long actor_index, long object_index, short seat_index, bool ignore_reserved);
 
@@ -40,8 +44,9 @@ bool __fastcall actor_can_take_seat(
    the biped to rider_index if supplied. Both indices are NONE if no player rides there. */
 long __fastcall vehicle_find_player_rider(long object_index, long *rider_index);
 
-/* An unattached fixed gun needs a prop. Unless the gun ignores yaw, checks the last weapon seat, excluding
-   its minimum angle and including its maximum. A missing seat or undefined bearing passes. */
+/* Returns false unless the vehicle is an unattached fixed gun and prop_ref_index is not NONE.
+   Unless the gun ignores yaw, checks the last weapon seat's yaw limits, excluding the minimum and
+   including the maximum. A missing weapon seat or undefined horizontal bearing passes. */
 bool __fastcall vehicle_gun_can_face_prop(long object_index, long prop_ref_index);
 
 /* Returns false if the seat is unavailable or lacks an entry animation. On success the optional result
@@ -52,8 +57,9 @@ bool __fastcall actor_score_seat_approach(
 	long actor_index, long object_index, short seat_index, bool ignore_steering_bonus, bool ignore_reserved,
 	bool vertical, s_seat_approach_result *out);
 
-/* With AI active, updates squad membership, announces ordinary seat entry, clears the last seat and crouch
-   request and delays exit for ten seconds. A passenger without a driver skips squad changes. */
+/* Does nothing while AI is inactive. Otherwise updates squad membership, clears the last seat and crouch
+   request and sets the exit timer to ten seconds. A passenger without a driver skips squad changes.
+   A passenger ordered out of a hostile squad's vehicle skips the ordinary seat entry callout. */
 void __stdcall ai_actor_vehicle_entered(long vehicle_index, long actor_index);
 
 #endif

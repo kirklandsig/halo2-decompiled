@@ -44,7 +44,8 @@ public:
 	virtual c_havok_ray_test_result cast_ray(
 		s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *out) const;
 
-	/* Report sphere hits to the collector with the body they belong to. */
+	/* Report only the nearest sphere entry before the collector's cutoff, with the sphere index,
+	   the body and the surface normal in world space. */
 	virtual void collect_hit(void const *ray, s_shape_query_body const *body, void *collector) const;
 
 	/* The descriptor gives the sphere count and byte stride. Storage starts at the first sphere
@@ -69,9 +70,11 @@ public:
 	/* Enclose the transformed shape with the given extra tolerance. */
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;
 
-	/* Return whether the ray hits sooner than the fraction in the hit record. */
+	/* Return true for an entry at or before the incoming hit fraction. A ray starting strictly
+	   inside misses. The test uses the half extents without the rounding radius. */
 	virtual c_havok_ray_test_result cast_ray(
 		s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *out) const;
+
 	virtual s_havok_hull_vertex_layout get_descriptor() const;
 	virtual __m128 *get_vertices(__m128 *out) const;
 	virtual void get_support(__m128 const *direction, __m128 *out) const;

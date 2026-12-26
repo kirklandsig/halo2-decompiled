@@ -26,7 +26,7 @@ struct s_biped_ragdoll_state
 	byte settled_ticks; /* Excess speed pauses this count. Losing support resets it. */
 	bool is_on_static_ground;
 	bool has_surface_velocity;
-	byte sphere_shape_index; /* Starts at zero and increases as space permits. */
+	byte sphere_shape_index; /* Zero for the small shape. Expansion selects the last clear sphere. */
 	long platform_object_index; /* Both indices are NONE when detached. */
 	long platform_node_index;
 	transform4x3f platform_local_transform; /* Pose relative to the supporting node. */
@@ -58,12 +58,14 @@ void __fastcall rotate_direction(vector3f *vector, const vector3f *axis, real si
 void __fastcall biped_ragdoll_align_to_ground(
 	vector3f *forward, vector3f *up, s_direction_rotation_input *input);
 
-/* Steps the lunge relative to the moving platform supporting the biped, if there is one, and adds the
-   platform's velocity to the result. The target's own speed counts for at most 2.5 units per second. */
+/* Subtract the supporting platform's velocity from both the biped's and the target's velocities.
+   Limit the target's relative speed to 2.5 units per second, step the lunge and add the platform's
+   velocity back to the result. */
 void __fastcall biped_lunge_update_velocity(s_ease_input *input, s_ease_state *state, s_ease_output *output);
 
-/* Sets the move direction in s_biped_physics_move to forward if the s_ease_input has a lunge
-   target at least 0.1 units away. Otherwise leaves it alone. */
+/* Sets the movement animation direction in s_biped_physics_move to forward if the input has a lunge
+   target and the requested distance is at least 0.1 world units. Otherwise leaves it alone.
+   For a melee target the distance is the horizontal gap between the nearest points on the bodies. */
 void __fastcall biped_lunge_set_step_direction(s_unknown_object *input, s_unknown_output *output);
 
 /* Called when a biped enters the mode of a fallen body. The ground normal starts as straight up. */
@@ -103,7 +105,7 @@ void kill_volumes_dispose(void);
 /* Every kill volume of a new map starts switched on. */
 void kill_volumes_begin_map(void);
 
-/* Turns off all kill volume tests until the next map. */
+/* Clears the map's enabled flag. kill_volume_is_object_inside still checks the individual disable bits. */
 void kill_volumes_end_map(void);
 
 /* Enables the trigger's kill volume. Does nothing for NONE or a trigger without a kill volume. */

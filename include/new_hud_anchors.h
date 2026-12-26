@@ -5,8 +5,10 @@
 
 struct point2f;
 
-/* Writes the anchor in screen pixels. In first person the center follows the unshifted aim height.
-   Other anchors besides the corners and center go off screen if the lock target cannot be projected. */
+/* Writes the anchor in screen pixels. In first person the center follows the unshifted aim height
+   if the player's unit exists and the aim point projects onto the screen.
+   Other anchors follow the primary weapon's target while locking on or locked, and go off screen
+   without a target or if projection fails. */
 void __fastcall new_hud_get_anchor_position(long anchor, point2f *point);
 
 #endif

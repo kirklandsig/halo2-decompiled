@@ -12,7 +12,7 @@ enum
 	k_havok_motion_row_count = 7
 };
 
-/* The solver uses these axes to turn angular velocities into body coordinates. */
+/* These axes turn world vectors into body coordinates. The solver uses them for constraint axes too. */
 struct s_havok_solver_axes
 {
 	__m128 rows[k_havok_solver_axis_count];
@@ -35,10 +35,11 @@ struct s_havok_motion_step
 /* One body in the solver buffer. The fourth component of inverse_inertia holds inverse mass. */
 struct s_havok_motion_output
 {
-	unsigned char kind;
+	unsigned char kind;  /* fixed, keyframed, spherical and diagonal inertia bodies all write 2 */
 	unsigned char metadata[11];
 
-	/* Keyframed and spherical bodies set this byte when they supply identity axes. */
+	/* A set byte lets the solver use a constraint axis without rotating it. Keyframed and spherical
+	   bodies set it. Diagonal inertia bodies clear it and supply the transposed body axes. */
 	union
 	{
 		unsigned char enabled;
@@ -50,8 +51,8 @@ struct s_havok_motion_output
 		__m128 rows[k_havok_motion_row_count];
 		struct
 		{
-			__m128 linear_velocity;
-			__m128 angular_velocity;
+			__m128 linear_velocity;   /* world coordinates */
+			__m128 angular_velocity;  /* body coordinates for diagonal inertia, world coordinates for a sphere */
 			__m128 inverse_inertia;
 			__m128 centre;
 			s_havok_solver_axes axes;

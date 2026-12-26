@@ -99,15 +99,16 @@ struct s_hs_builtin_signature
 	short return_type; /* A passthrough result goes to the caller without a cast. */
 	word flags;
 	hs_evaluate_proc evaluate;
-	void const *parse; /* Usage text for signatures with k_hs_signature_with_usage. */
+	void const *parse; /* Special forms with flags set to 2 store their usage string here. */
 	short parameter_count;
 	short parameter_types[k_maximum_hs_function_parameters];
 };
 
-/* The table in hs_evaluation.cpp starts with g_hs_sequence_signature at function index zero. */
+/* The table in hs_evaluation.cpp starts with g_hs_sequence_signature at index zero.
+   Entry 3, conditional pairs, has a signature but no evaluator. */
 extern s_hs_builtin_signature *g_hs_functions_table[];
 
-/* The caller supplies a valid built-in function index. */
+/* Return the signature for a built-in function index from 0 through 910. The caller checks the index. */
 inline s_hs_builtin_signature *hs_lookup_script_function(short function_index)
 {
 	return g_hs_functions_table[function_index];

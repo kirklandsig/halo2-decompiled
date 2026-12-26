@@ -19,8 +19,9 @@ struct s_draw_mesh_context
 	long color_input;  /* the vertex input for the color, or NONE */
 };
 
-/* The particle's mesh seed selects a span. Draw it at position with the tag's turn and
-   axis scales. Direction is the world velocity for models that follow the particle's motion. */
+/* The mesh seed selects a span by remainder, so the model needs at least one span.
+   Multiply each axis scale by scale. Models that follow motion use the world velocity
+   in direction as their up axis before applying the tag's turn. */
 void __stdcall particle_on_model_draw(
 	s_particle_datum const *particle, s_particle_input_cache *inputs, point3f const *position,
 	vector3f const *direction, real scale, color4f const *color, s_draw_mesh_context const *context);

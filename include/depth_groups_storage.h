@@ -9,6 +9,7 @@
 #include "real_math_types.h"
 #include "material_records_storage.h"
 
+/* The last index is k_no_depth_group, so only the preceding slots can hold groups. */
 enum { k_depth_group_limit = 1 << k_visible_entry_depth_group_bits };
 
 /* Submitting an object and its children can start a camouflage or overlay group. */
@@ -18,8 +19,9 @@ enum e_depth_group_type
 	_depth_group_overlay = 3,  /* with an overlay from a function of the object, one by one */
 };
 
-/* The renderer sorts the group at the depth and position supplied by the material override.
-   A camouflage draw can take other groups whose screen rectangles miss all those already chosen. */
+/* The material override supplies the depth, world position and screen rectangle.
+   A camouflage draw can take unused groups of any type whose rectangles miss all those already chosen.
+   The renderer sorts them together using their minimum depth and the center of their combined world bounds. */
 struct s_transparent_depth_group
 {
 	real depth;

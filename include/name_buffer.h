@@ -11,7 +11,8 @@ struct s_name_list;
 /* A name can use up to 255 wide characters. The last slot always holds a terminator. */
 void __fastcall name_buffer_set(s_name_buffer *buffer, const wchar_t *name);
 
-/* Empties all 32 strings and leaves the list count unchanged. */
+/* The message of the day uses this list to offer a random line. Clear the first character of all
+   32 strings, leave the count unchanged and return list. */
 s_name_list *__fastcall name_list_clear(s_name_list *list);
 
 #endif

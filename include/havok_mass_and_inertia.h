@@ -1,4 +1,5 @@
-/* Havok combines the volume, mass, centre of mass and inertia of parts in a common frame. */
+/* Havok combines the volume, mass, centre of mass and inertia of parts in a common frame.
+   When the game groups rigid bodies, each part's transform takes it into the first body's node frame. */
 
 #ifndef HAVOK_MASS_AND_INERTIA_H
 #define HAVOK_MASS_AND_INERTIA_H

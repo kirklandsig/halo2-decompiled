@@ -10,7 +10,7 @@ enum { k_havok_timing_allocation_tag = 0x16 };
 /* The inline constructor resets these pointers before the first allocation. */
 extern char *g_havok_timing_buffer_start;
 extern char *g_havok_timing_buffer_cursor;
-/* The limit sits 16 bytes before the end so the last mark fits. */
+/* A mark can start only while the cursor is below this limit, 16 bytes before the end. */
 extern char *g_havok_timing_buffer_limit;
 extern char *g_havok_timing_buffer_end;
 

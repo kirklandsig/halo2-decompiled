@@ -1,5 +1,6 @@
 /* Casualties and sightings govern when actors call out an assault.
-   Pathfinding links placed objects to a BSP and keeps lists of references by key. */
+   Pathfinding links placed objects to a BSP.
+   Script object lists and cluster partitions keep references in pools, one list per key owner. */
 
 #ifndef AI_ASSAULT_AND_REFERENCES_H
 #define AI_ASSAULT_AND_REFERENCES_H
@@ -20,15 +21,15 @@ struct s_ai_assault_state
 {
 	short phase;
 	short phase_ticks; /* Time in the current phase, capped at 5000 ticks. */
-	short unseen_ticks; /* A current or just-lost target resets this for all participants. */
-	short eligible_actor_count; /* Actor creation counts characters with the assault bit set. */
-	short casualty_count;
+	short unseen_ticks; /* Ticks without a perceived or just-lost target among participants, capped at 5000. */
+	short eligible_actor_count; /* Actors still present whose character has the assault bit set. */
+	short casualty_count; /* Eligible actors removed with count_casualty set since the last reset of the count. */
 	short unknown0a;
 	long last_casualty_time; /* Game tick, or NONE before a loss or after a long gap. */
 	bool was_target_seen;
 	byte unknown11;
-	short speaker_delay_ticks[k_assault_speaker_count];
-	long speaker_actor_indices[k_assault_speaker_count]; /* NONE for an unused place in the callout order. */
+	short speaker_delay_ticks[k_assault_speaker_count]; /* Each speaker counts down independently. Zero is idle. */
+	long speaker_actor_indices[k_assault_speaker_count]; /* NONE for an unused speaker slot. */
 };
 
 CHECK_SIZE(s_ai_assault_state, 0x24);
@@ -46,14 +47,16 @@ struct s_record_pool;
    BSP instances and slots beyond the end of the buffer. */
 long __fastcall path_collect_placed_objects(s_path_object_counts *counts, long *objects, long maximum_count);
 
-/* Resets the assault at the start of a map. */
+/* Start the map in the waiting phase with no counted actors, casualties or pending calls.
+   Leave unseen_ticks and was_target_seen untouched. */
 void __fastcall ai_assault_reset(void);
 
 /* Allocate a pool for maximum_count references. record_size counts payload bytes only.
    The pool adds a header for each entry. */
 s_record_pool *__fastcall reference_list_create_pool(char const *name, long record_size, long maximum_count);
 
-/* Return the current BSP owner of placed scenery or a machine, or NONE. */
+/* Return the object's index in the current BSP's pathfinding owner table, or NONE.
+   Only scenery and machines have such an index. */
 short __fastcall path_get_object_owner_index(long object_index);
 
 /* Copy payload_size bytes to the first matching key. Leave the list alone if the key is absent. */

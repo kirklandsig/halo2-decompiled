@@ -34,24 +34,29 @@ void __stdcall simulation_watcher_after_game_state_load(void *watcher_address, d
 /* Replaces the world's player list with everyone who has not left. */
 void __stdcall simulation_world_rebuild_players(void *world_address);
 
-/* Fills space for k_game_player_limit local entries and returns the machine address and signed-in count. */
+/* Clears k_variant_player_limit s_session_player records and fills the first ones with signed-in players.
+   machine_address receives an s_machine_address and player_count receives a long. */
 void __stdcall player_slots_list_local_players(void *player_entries, void *machine_address, void *player_count);
 
-/* Matches loaded players to options, preferring local matches by identity and then by controller. */
+/* Matches loaded players to active s_session_player entries. Local players get first choice by
+   identity, then by controller, then in any order. Any player can take a remaining entry. */
 void __stdcall players_rebind_to_controllers(void *local_machine_address, void *player_options);
 
 void __stdcall bink_close_decoder(void *movie);
 void bink_release_memory(void);
 
-/* Releases the voice and chunk, reports the stop reason to the source and deletes the sound. */
+/* Frees the voice, releases the chunk lock, reports the reason (e_sound_stop_reason) to the
+   source if it has a stop callback, and deletes the sound. */
 __declspec(noinline) void __stdcall sound_playback_stop(long sound_index, long reason);
 void sound_driver_stop_all_channels(void);
 void looping_sounds_delete_all(void);
 
-/* Clears the active marker on each looping sound's tag before a load or at map end. */
+/* Clears is_active_for_tag on the active looping sound for each tag before a load or at map end.
+   The flags argument is unused. */
 void __stdcall object_looping_sounds_before_load(dword flags);
 
-/* A revert can keep music and loops with split sends. Cinematic music needs its own keep flag too. */
+/* Resets the sound clock. k_load_keep_sounds_flag keeps music and loops with split sends playing.
+   Cinematic music also needs k_load_keep_cinematic_music_flag. */
 void __stdcall sounds_after_load(dword flags);
 
 /* Restarts active sound effect tracks at the loaded time. */

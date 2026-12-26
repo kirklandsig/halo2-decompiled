@@ -11,8 +11,9 @@ void game_state_map_begin(void);
 /* Notes the loaded structure BSP in the header, so that loading the save can bring it back first. */
 void game_state_bsp_begin(void);
 
-/* With both saves available, counts consecutive reverts less than eight game seconds after the save.
-   The fifth selects the older checkpoint and retires the newer one. Other reverts reset the count. */
+/* Counts consecutive revert countdowns started less than eight game seconds after the latest save.
+   The fifth selects the older checkpoint and retires the newer one. Starting later or without both
+   checkpoints resets the count. */
 void __fastcall game_state_count_quick_reverts(void);
 
 #endif

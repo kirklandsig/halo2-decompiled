@@ -4,7 +4,8 @@
 #ifndef HAVOK_TIMER_MARKS_H
 #define HAVOK_TIMER_MARKS_H
 
-/* The recorder uses the first letter of the label to find the next mark. */
+/* The recorder expects a 12-byte mark for labels starting with E, S, T, L or l.
+   For L it reads two consecutive strings from the label address. */
 struct s_havok_timer_mark
 {
 	char const *label;
@@ -15,7 +16,8 @@ struct s_havok_timer_mark
 extern char *g_havok_timing_buffer_cursor;
 extern char *g_havok_timing_buffer_limit;
 
-/* The caller has already checked for room. Only the address of the label is stored. */
+/* The caller has already checked for room. The label must remain readable until the recorder
+   saves the marks because the buffer holds only its address. */
 __forceinline void havok_timer_append_unchecked(char const *label)
 {
 	s_havok_timer_mark *mark = (s_havok_timer_mark *)g_havok_timing_buffer_cursor;

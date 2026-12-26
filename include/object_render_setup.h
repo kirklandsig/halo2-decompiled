@@ -49,7 +49,7 @@ CHECK_OFFSET(s_object_render_overlays, camouflage_strength, 0x14);
 CHECK_OFFSET(s_object_render_overlays, overcharge_strength, 0x18);
 CHECK_OFFSET(s_object_render_overlays, function_strength, 0x1c);
 
-/* The renderer batches the object's own models or the first-person weapons and arms.
+/* The renderer batches the object's own model or the first-person arms, weapons and visible body.
    A model has the same index in every array. */
 struct s_object_render_batch
 {
@@ -91,12 +91,13 @@ struct s_object_render_request
 	long unknown1a4; /* Cleared when the visibility pass builds the request. */
 	bool is_in_sky;
 	byte unknown1a9[3];
-	/* Overlays use geometry_flags alone. Ordinary models also use part_visibility_flags. */
+	/* Function and camouflage overlays move the part flags into geometry_flags.
+	   Shield overlays keep both sets of flags. Submission combines them. */
 	dword geometry_flags;
 	dword part_visibility_flags;
 	real projected_diameter;  /* in pixels */
 	real camera_distance; /* World distance multiplied by the camera scale. */
-	byte distance_opacity; /* Zero skips submission. */
+	byte distance_opacity; /* 0 skips submission, 255 is fully opaque. */
 	byte unknown1bd;
 	short cluster_mask_index; /* NONE skips the per-part cluster test. */
 	long depth_group_index;
@@ -108,8 +109,8 @@ struct s_object_render_request
 	bool is_camouflage_pass;
 	byte unknown1d5[3];
 	real camouflage_strength;
-	real overlay_opacity;
-	real group_depth;
+	real overlay_opacity; /* Shield or function strength, negative for an overcharged shield. */
+	real group_depth; /* Distance from the query center to the bounds center along the camera's forward axis. */
 };
 CHECK_SIZE(s_object_render_request, 0x1e4);
 CHECK_OFFSET(s_object_render_request, batch, 0x4);
@@ -117,9 +118,11 @@ CHECK_OFFSET(s_object_render_request, bounds_center, 0x194);
 CHECK_OFFSET(s_object_render_request, geometry_flags, 0x1ac);
 CHECK_OFFSET(s_object_render_request, distance_opacity, 0x1bc);
 
-/* Sets the batch flags, overlays and sort levels. Returns the model count, zero for a hidden object,
-   hidden parent or missing model. Reports first-person use unless ignores_first_person forces it off.
-   For a nonempty batch, chooses detail by distance except for first-person models and objects that never fade.
+/* batch_storage points to an s_object_render_batch. Sets its flags, overlays and sort levels and
+   returns the model count, zero for a hidden object, hidden parent or missing model.
+   Supply both output pointers. ignores_first_person forces first-person use off. With models to draw,
+   detail_level gets 4 for first-person models, 5 for objects that never fade, otherwise a level from
+   0 to 5 based on the scaled camera distance. With no models, detail_level is untouched.
    Nonzero query_mode skips vertex lighting and all overlays except camouflage. */
 short __fastcall object_render_batch_setup(
 	byte *batch_storage, long object_index, real distance, long query_mode,

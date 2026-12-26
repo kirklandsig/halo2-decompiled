@@ -11,11 +11,11 @@ struct s_scenario_name_table;
    original point was inside, otherwise 0. The object index is unused. */
 long __fastcall point_raise_into_structure(long object_index, point3f *point);
 
-/* The cluster's background sound can mark poor visibility. If either end of a sound path has this
-   flag, actor_rate_audibility cuts the actor's hearing range to a quarter. */
+/* Requires a valid cluster index. Returns true if the cluster's background loop marks poor visibility.
+   At either end of a sound path this cuts the hearing range in actor_rate_audibility to a quarter. */
 bool __fastcall location_is_hard_to_see_in(s_location const *location);
 
-/* Return the first case-sensitive match in the scenario's object names, or NONE. */
+/* Returns the position of the first case-sensitive match in the scenario's object name table, or NONE. */
 short __fastcall scenario_find_object_name(char const *name, s_scenario_name_table *table);
 
 /* Tests the cluster's fog zone. On success the optional material_type receives the surface material for

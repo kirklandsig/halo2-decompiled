@@ -1,5 +1,5 @@
-/* These callbacks transfer the filter setting and all 32 group masks between a live filter and its saved
-   settings. */
+/* Copy the leading word and all 32 collision masks between a live filter and its saved settings.
+   Each mask has one bit for every group its group can collide with. */
 
 #ifndef HAVOK_MASK_FILTER_CALLBACKS_H
 #define HAVOK_MASK_FILTER_CALLBACKS_H

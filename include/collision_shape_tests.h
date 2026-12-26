@@ -16,8 +16,9 @@ enum
 	k_maximum_collision_shapes = 256
 };
 
-/* What a shape comes from, copied into the result of a test: the object, the packed key of the BSP in its
-   collision model, the surface, the surface's flags, its breakable surface number and its material. */
+/* The source of a shape, copied into the test result. Level geometry, including instances, uses
+   NONE for object_index and bsp_key. A biped's capsule has an object but no BSP or surface.
+   breakable_index selects a bit in the intact mask. The biped capsule uses 0xff. */
 struct s_shape_header
 {
 	long object_index;
@@ -80,7 +81,8 @@ struct s_collision_shape_collection
 	s_prism_shape prisms[k_maximum_collision_shapes];
 };
 
-/* The segment test copies the nearest qualifying shape and its contact plane here. */
+/* The segment test copies the nearest qualifying shape's header and gives the hit position and plane.
+   A cylinder gives its side plane even at an end. A prism gives its outer plane even at a side. */
 struct s_ray_shape_result
 {
 	s_shape_header header;
@@ -101,12 +103,14 @@ struct s_particle_emitter_datum;
 struct s_particle_system_datum;
 struct s_effect_particle_system_definition;
 
-/* Finds the shape in which a point lies deepest. Returns false and leaves the result alone if the point is
-   outside all of them. In the types, 0 is a sphere, 1 a cylinder and 2 a prism. */
+/* Writes the deepest shape's header, penetration depth and plane. Equal depths favor the first
+   shape tested, in sphere, cylinder, then prism order. Returns false and leaves the result
+   untouched if the point is outside all shapes. */
 bool __fastcall collision_find_deepest_penetration(
 	s_collision_shape_collection const *shapes, point3f const *point, s_shape_result *result);
 
-/* Returns the nearest hit whose normal opposes direction with a dot product below -0.0001.
+/* Tests from start to start + direction. Returns the nearest hit whose normal has a dot product
+   below -0.0001 with that displacement, including hits at time zero.
    A miss writes time 1 and the endpoint, leaving the header and plane untouched. */
 bool __fastcall collision_trace_shapes(
 	s_collision_shape_collection const *shapes, point3f const *start, vector3f const *direction,

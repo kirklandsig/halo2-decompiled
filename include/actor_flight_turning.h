@@ -5,7 +5,7 @@
 
 #include "base_definitions.h"
 
-/* Both types of flight increase the turn scale as horizontal distance falls. */
+/* Both forward flight routines use inverse squared horizontal distance unless the actor overrides the scale. */
 #define k_minimum_flight_turn_scale 0.05f
 #define k_minimum_flight_turn_distance_squared 0.001f
 
@@ -18,8 +18,8 @@ void __fastcall actor_flight_turn_toward(
 	long actor_index, long object_index, vector3f const *current_facing, vector3f const *desired_direction,
 	real turn_scale, vector3f *facing_out);
 
-/* Turn toward the first available heading from the movement goal, the actor's aim while moving,
-   fallback_direction (if supplied) or the actor's own facing. */
+/* Choose the goal facing, movement aim, optional fallback_direction or actor's facing, in that order.
+   Turn toward its horizontal heading. If that vanishes, use the actor's facing. */
 void __fastcall actor_flight_choose_facing(
 	long actor_index, long object_index, vector3f const *current_facing, vector3f const *fallback_direction,
 	vector3f *facing_out);

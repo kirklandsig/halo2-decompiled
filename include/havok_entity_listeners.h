@@ -4,7 +4,8 @@
 #define HAVOK_ENTITY_LISTENERS_H
 #include "havok_constraint_types.h"
 
-/* Entity code uses the constraint's second base as its listener. */
+/* The constraint's second base receives event_1 on destruction and event_2 on removal from the world.
+   A joint overrides event_2 to ask its owning island to remove the joint. */
 typedef s_havok_constraint_interface s_havok_entity_listener;
 
 #endif

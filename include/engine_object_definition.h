@@ -19,7 +19,7 @@ struct s_ctf_constants
 	byte unknown00[0xc4];
 	long ring_material_index;
 	byte unknownc8[0xd8 - 0xc8];
-	real pickup_radius;  /* world units */
+	real pickup_radius;  /* world units within which an eligible player counts as nearby, even for a planted bomb */
 };
 
 /* The runtime block of the multiplayer globals tag, as the objective games read it. */

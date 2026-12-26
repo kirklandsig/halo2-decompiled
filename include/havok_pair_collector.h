@@ -7,7 +7,7 @@
 
 typedef c_havok_collision_body_pair_collector c_havok_capsule_overlap_collector;
 
-/* The collector receives the sphere first. Touching alone does not count as penetration. */
+/* Report the sphere first on strict overlap. The test ignores input, including its tolerance. */
 void __cdecl havok_sphere_capsule_penetrations(s_havok_sphere_capsule_body const *sphere_body,
 	s_havok_sphere_capsule_body const *capsule_body, void const *input,
 	c_havok_capsule_overlap_collector *collector);

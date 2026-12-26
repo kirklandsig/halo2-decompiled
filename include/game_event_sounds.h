@@ -5,9 +5,10 @@
 
 struct s_event;
 
-/* Plays immediately or queues the sound with a delay in ticks if there is room.
-   Except for respawn cues, each recent event can play up to four distinct sounds once each.
-   Requests less than 0.9 seconds apart keep the event in the four-entry history until displaced. */
+/* Plays immediately, ignoring delay_ticks, or queues the sound with that delay if there is room.
+   Except for respawn cues, each event can request four distinct sounds once each. A full queue or
+   failed playback still uses up a request. The four-entry history matches events by hash and renews
+   a match on each request less than 0.9 seconds after the previous one. */
 void __fastcall game_event_sound_request(long sound_index, long delay_ticks, s_event *event, bool queue_sound);
 
 /* Forgets the latest events and starts the queue with an entry that has no sound but a delay of two

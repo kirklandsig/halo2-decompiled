@@ -38,10 +38,10 @@ struct s_scripted_object
 	byte unknown0c2[0xf4 - 0xc2];
 	real fade_value; /* Recent shield damage. */
 	byte unknown0f8[4]; /* Recent body damage in s_object_common_datum. */
-	real fade_rate; /* Each fade tick adds this amount. */
+	real fade_rate; /* Each fade tick adds this amount. Normally this field holds lingering shield damage. */
 	byte unknown100[8]; /* Lingering body damage and the shield and body stun timers. */
 	char fade_ticks; /* Ticks left, zero to hold the value, NONE when cleared. */
-	byte body_damage_ticks; /* Counts down independently of the shield fade. */
+	byte body_damage_ticks; /* Counts up from the last body damage to 127. Unset (0xff) after both amounts fade. */
 	word : 11;
 	word fading : 1;
 	word : 4;
@@ -64,7 +64,8 @@ struct s_scripted_object_header
 void object_interpolated_value_clear(long object_index, long name);
 
 /* Fades recent shield damage over at most 127 ticks. A time that rounds to zero sets the target at once.
-   Zero for both arguments restores normal decay and clears the value. Ignores object NONE. */
+   The target is held until another call. Zero for both target and seconds clears the value and restores
+   normal decay. Ignores object NONE. */
 void object_fade_start(long object_index, real target, real seconds);
 
 #endif

@@ -17,13 +17,14 @@ public:
 	c_havok_filter_reference_base() : reference_count(1) {}
 	virtual c_havok_default_collision_filter *havok_default_filter_destroy(unsigned int flags) = 0;
 #if GAME_BUILD
-	/* The PC game uses the shared object name registry. Copy returns the full length or zero for no name. */
+	/* The PC game uses the shared object name registry. Copy returns the full length.
+	   A name of size bytes or more leaves no terminator. No name leaves the buffer untouched and returns zero. */
 	virtual unsigned int copy_name(char *buffer, unsigned int size);
 	virtual void set_name(char const *name);
 	virtual void *get_type_descriptor();
 	virtual void add_referenced_object(dword object) {}
 #endif
-	unsigned short memory_size; /* Allocation size in bytes. */
+	unsigned short memory_size; /* Allocation size in bytes. The PC name registry uses the high bit. */
 	unsigned short reference_count;
 };
 
@@ -65,7 +66,10 @@ class c_havok_default_collision_filter : public c_havok_filter_reference_base, p
 public:
 	HAVOK_REFERENCED_NEW(k_havok_filter_tag)
 	c_havok_default_collision_filter();
+
+	/* Destroy the bases and return the original address, even if bit zero of flags released the storage. */
 	virtual c_havok_default_collision_filter *havok_default_filter_destroy(unsigned int flags);
+
 	virtual void accept_body_pair(bool *result, long first_body, long second_body);
 	virtual void accept_collection_collision(
 		bool *result, long query, long body, long collection_body, long collection, long child_key);

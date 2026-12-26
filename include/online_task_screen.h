@@ -13,7 +13,8 @@ class c_online_task_screen : public c_ui_screen
 {
 public:
 	c_online_task_screen(long channel, long window_slot, word user_flags);
-	/* Resolves pending sign-in changes for the controller before releasing the task. */
+	/* Releases the task. If still connected with a change of users pending, the controller treats
+	   a pending sign-in as failed and a pending sign-out as complete. */
 	virtual ~c_online_task_screen();
 
 	/* Calls finished on every update after refreshing the task text. Closes when finished is NULL. */

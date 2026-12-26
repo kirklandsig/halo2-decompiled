@@ -11,7 +11,7 @@ enum e_session_search_state
 	_session_search_state_running,
 	_session_search_state_stopped,
 	_session_search_state_query_failed = 4,  /* the query of the online service did not start */
-	_session_search_state_probe_failed = 5
+	_session_search_state_probe_failed = 5   /* The search tests for a zero handle. qos_lookup fails with NONE. */
 };
 
 struct s_online_match_session_info;
@@ -23,19 +23,23 @@ struct s_search_team_identity;
    properties stay zero. Returns false without changing result if no session is available. */
 bool __fastcall online_match_get_found_session(long task_index, s_online_match_session_info *result);
 
-/* The host passes its listing as session. Returns the deletion task or NONE. Sets unavailable only
-   if the service reports an unknown session, so the host can discard the listing immediately. */
+/* The host passes an s_online_match_session_info cast to s_search_session const *. The function reads
+   the ID from the listing. Returns the deletion task or NONE. Sets unavailable to true only for an
+   unknown session, so the host can discard the listing immediately. */
 long __fastcall online_match_session_delete(s_search_session const *session, bool *unavailable);
 
-/* Marks the first measured result with this ID as seen during an active search. */
+/* During an active search, drops the first measured candidate matching the session ID in the host's
+   reply. Saves its listing ID for later queries if the list of seen sessions has room. */
 void __fastcall session_search_mark_session(s_session_search *search, s_search_session const *session);
 
 /* Returns true for the first measured candidate meeting the minimum score. Waits for all candidates
    or, after the partial results delay, a quarter rounded down. A null session tests readiness only. */
 bool __fastcall session_search_select(s_session_search *search, s_search_session *session);
 
-/* Starts with the party's levels within the playlist limits. The team identity is optional. Returns
-   the active flag, which stays set on query failure and stays unchanged on allocation failure. */
+/* Requires a valid playlist slot. Starts with the party's levels within the playlist limits.
+   Both rates are the party's best host bandwidths in bits per second. language is an e_language.
+   Pass the party's shared team identity if it has one. Returns the active flag, which stays set on
+   query failure and stays unchanged on allocation failure. */
 bool __fastcall session_search_start(
 	s_session_search *search, long hopper_index, long party_size, long average_level, long maximum_level,
 	long minimum_level, long downstream_bandwidth, long upstream_bandwidth,

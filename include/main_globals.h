@@ -23,19 +23,20 @@ struct s_main_globals
 	byte intro_movie_pending;  /* Either a loading screen or the menu gets the first attempt. */
 	bool has_load_error;
 	byte exit_requests[k_main_exit_request_count];
-	byte core_load_pending;
+	byte core_load_pending;  /* Waits for a running game before loading core_file_name. */
 	char core_file_name[k_core_file_name_capacity];	/* The last byte always holds the terminator. */
 	byte reset_map;
 	byte revert_pending;
-	byte save_map;
-	byte quit_game;
+	byte save_map;  /* Write the next checkpoint. */
+	byte quit_game;  /* Save and return to the menus. The main loop keeps running. */
 	byte player_revert_pending;  /* The cutscene must allow this before it becomes revert_pending. */
 	byte switch_structure_bsp;
-	byte preserves_revert_sounds;
-	byte preserves_cinematic_music;
+	byte preserves_revert_sounds;  /* Keep music and loops with split sends across a checkpoint restore. */
+	byte preserves_cinematic_music;  /* Cinematic music needs both flags to keep playing. */
 	byte profile_save_pending;
 	byte unknown77;
-	short requested_bsp_index;  /* Destination while a switch is pending. Cleared to NONE after a switch. */
+	short requested_bsp_index;  /* Destination while pending. A switch clears it to NONE.
+	                              Cancelling by requesting the current BSP leaves that BSP's index here. */
 };
 
 extern s_main_globals main_globals;

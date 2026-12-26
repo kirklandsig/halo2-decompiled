@@ -18,16 +18,20 @@ struct s_havok_tree_shape_type;
 
 extern s_havok_tree_shape_type g_havok_tree_shape_type;
 
-/* The level tree holds an extra reference to the collection. Its volume queries discard inactive
-   keys and expand instances with at most 8192 surfaces into individual surface keys. */
+/* The level tree holds a second reference to the collection. Its volume queries append candidate
+   keys, then filter the whole list for activity. Instances with at most 8192 surfaces are replaced
+   by individual surface keys at the end of the list. */
 struct c_havok_level_tree_shape : c_havok_tree_shape
 {
 	c_havok_reference_counted *level_collection;
 	c_havok_level_tree_shape(c_havok_reference_counted *collection, long tree_code);
 	virtual ~c_havok_level_tree_shape();
 
-	/* Returns the full name length even if truncated, or zero if unnamed. A null name removes it. */
+	/* Returns the full name length. A name of size bytes or more leaves no terminator.
+	   An unnamed shape returns zero and leaves the buffer untouched. */
 	virtual unsigned int copy_name(char *buffer, unsigned int size);
+
+	/* A null name removes the registered name. */
 	virtual void set_name(char const *name);
 	virtual void *get_type_descriptor() { return &g_havok_tree_shape_type; }
 	virtual void add_referenced_object(void *) {}
@@ -36,7 +40,8 @@ struct c_havok_level_tree_shape : c_havok_tree_shape
 	/* Largest projection of a corner of the local bounds onto direction. */
 	virtual float reach(__m128 const &direction) const;
 
-	/* Returns whether a child was hit and writes the closest hit and its key. */
+	/* The caller supplies the initial hit fraction in output. Returns whether a child was hit
+	   and writes the closest hit and its key there. */
 	virtual s_havok_tree_cast_answer cast_ray(void const *ray, void *output);
 
 	/* The callback receives hits as the search visits leaves and can shorten the ray. */
@@ -56,7 +61,8 @@ struct c_havok_level_tree_shape : c_havok_tree_shape
 CHECK_LAYOUT(offsetof(c_havok_level_tree_shape, user_data) + 4 == 0xc);
 CHECK_OFFSET(c_havok_level_tree_shape, level_collection, 0x14);
 
-/* Returns the new tree shape and stores it in g_havok_bsp_shape_owner until destruction. */
+/* Returns the new tree shape. g_havok_bsp_shape_owner points to it until destruction
+   without taking another reference. */
 c_havok_level_tree_shape *__fastcall havok_bsp_create_shape_owner(c_havok_reference_counted *collection);
 
 #endif

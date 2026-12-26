@@ -15,7 +15,8 @@ enum
 	k_event_player_index_mask = 0xffff
 };
 
-/* Each group selects a block of responses in the multiplayer globals. */
+/* Each group selects a block of responses in the multiplayer globals. Groups 5 and 7 have no
+   lookup case. k_game_event_group_count includes those gaps. */
 enum e_game_event_group
 {
 	_game_event_group_general = 0,
@@ -41,8 +42,8 @@ struct s_event
 	long cause_team;
 	long effect_player_index;
 	long effect_team;
-	long display_count;  /* selects the singular or plural HUD message */
-	short territory_index;  /* NONE unless the message names a territory */
+	long display_count;  /* added to the HUD message count, which selects the plural above one */
+	short territory_index;  /* territory 0 to 7 or NONE in Territories. Other groups decode this as zero. */
 };
 
 /* The parts of s_player_datum the announcer reads from the player array. The name here covers
@@ -60,7 +61,7 @@ struct s_event_player
 	byte unknownc1[0x170 - 0xc1];
 	long respawn_seconds;
 	byte unknown174[0x1ac - 0x174];
-	short lives;
+	short lives;  /* remaining lives, or NONE for unlimited lives */
 	byte unknown1ae[0x21c - 0x1ae];
 };
 

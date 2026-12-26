@@ -158,12 +158,13 @@ public:
 	/* Pass a ray hit to the collector with the body it struck. */
 	virtual void collect_hit(void const *ray, s_shape_query_body const *body, void *collector) const;
 
-	/* The descriptor gives the vertex count and byte stride. get_vertices fills out and returns it,
-	   with the rounding radius in each fourth component. */
+	/* The descriptor gives the vertex count and byte stride. get_vertices writes that many vectors
+	   to out, puts the rounding radius in each fourth component and returns out. */
 	virtual s_havok_hull_vertex_layout get_descriptor() const = 0;
 	virtual __m128 *get_vertices(__m128 *out) const = 0;
 
-	/* Find the farthest vertex along direction. gather retrieves vertices by their indices. */
+	/* get_support finds the farthest vertex along direction. gather retrieves vertices by their
+	   indices. Both encode each vertex's index in the low bits of its fourth component. */
 	virtual void get_support(__m128 const *direction, __m128 *out) const = 0;
 	virtual void gather(unsigned short const *indices, int count, __m128 *out) const = 0;
 	virtual void get_first_vertex(s_havok_first_shape_vertex *out) const = 0;
@@ -181,17 +182,21 @@ struct c_shape_arrays : c_allocated_convex_shape
 	long point_count; /* excludes copies that fill the last block */
 	s_havok_hull_plane_array planes;
 
+	/* Copy the points and planes from s_havok_hull_creation_info in havok_convex_hull_construction.cpp.
+	   The points are 16 bytes apart. */
 	c_shape_arrays(void const *description);
 
-	/* Read xyz at each byte stride. Repeat the last vertex to fill the final block. */
-	void havok_hull_set_vertices(float const *points, long stride, long count);
+	/* Read xyz at each byte stride and repeat the last vertex to fill the final block.
+	   The bounds calculation reads the first point even when count is zero. */
+	void havok_hull_set_vertices(float const *points, long stride_bytes, long count);
 	virtual void *get_type_descriptor();
 	virtual long shape_kind() const { return _havok_shape_kind_convex_hull; }
 
 	/* Enclose the transformed shape with the given extra tolerance. */
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;
 
-	/* Return whether the ray hits sooner than the fraction in the hit record. */
+	/* Return true for an entry at or before the incoming hit fraction. A ray starting strictly
+	   inside misses. A hit writes the entry normal, fraction and key NONE. */
 	virtual c_havok_ray_test_result cast_ray(
 		s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const;
 	virtual s_havok_hull_vertex_layout get_descriptor() const;

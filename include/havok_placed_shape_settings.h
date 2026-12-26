@@ -6,11 +6,13 @@
 class c_havok_placed_query_shape;
 struct s_havok_placed_shape_description;
 
+/* Start with an empty property list. Export appends the properties and copies the filter, collision shape,
+   broad phase type and pose. */
 void __cdecl havok_placed_shape_get_description(
 	c_havok_placed_query_shape const *object, s_havok_placed_shape_description *description);
 
-/* Always apply the object properties. Update the pose and overlaps only when the transforms fail
-   the comparison with tolerance 0.0001. */
+/* Replace the filter and properties, keeping the shape and broad phase type. If any rotation or translation
+   component differs by more than 0.0001, the shape must be in a world to update its pose and overlaps. */
 void __cdecl havok_placed_shape_apply_description(
 	c_havok_placed_query_shape *object, s_havok_placed_shape_description const *description);
 

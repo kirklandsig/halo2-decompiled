@@ -40,7 +40,7 @@ CHECK_OFFSET(s_character_motion_header, object_index, 4);
 CHECK_OFFSET(s_character_motion_header, support_object_index, 8);
 CHECK_OFFSET(s_character_motion_header, carrier_object_index, 0xc);
 
-/* The common request for character_physics_update_contacts. The caller sets valid last.
+/* The common request for character_physics_update_contacts. The initializer clears valid and the caller sets it.
    The initializer passes the facing and control vectors as points. */
 struct s_character_physics_contact_input
 {
@@ -90,8 +90,8 @@ CHECK_OFFSET(s_character_physics_contact_input, is_valid, 0x14);
 CHECK_OFFSET(s_character_physics_contact_input, facing_point, 0x28);
 CHECK_OFFSET(s_character_physics_contact_input, control_point, 0x34);
 
-/* The biped adds its previous support for walking, death state for ragdolls or main body
-   position for animation tracking. */
+/* Walkers add the previous support component or NONE. For ragdolls, dead records whether
+   the ragdoll is active or frozen. Animation tracking adds the main body's world position. */
 struct s_biped_physics_input : s_character_physics_contact_input
 {
 	long support_component_index;
@@ -113,14 +113,14 @@ CHECK_OFFSET(s_biped_physics_input, offset, 0x4c);
    landed. contact_index is an index into the contacts of its havok component. */
 struct s_biped_physics_result
 {
-	long object_index;
+	long object_index; /* the support confirmed by the selected walking contact, otherwise NONE */
 	union
 	{
 		dword flags;
 		byte low_flags;
 	};
 	long contact_index; /* NONE if no contact was selected for the caller */
-	long supporting_object_index; /* NONE without an object beneath the character */
+	long supporting_object_index; /* touching object for AI bump reports, preferring bipeds, or NONE */
 };
 CHECK_SIZE(s_biped_physics_result, 0x10);
 CHECK_OFFSET(s_biped_physics_result, object_index, 0x0);
@@ -146,7 +146,7 @@ struct s_biped_movement_input
 	};
 	long component_index;
 	s_animation_state *animation;
-	real scale; /* acceleration multiplier */
+	real scale; /* multiplies movement speed and flight acceleration */
 	long collision_layer; /* used to test standing clearance */
 	real bank_angle; /* radians */
 	point3f physics_origin; /* origin for animation tracking */
@@ -176,7 +176,7 @@ struct s_biped_movement_input
 	vector3f up;
 	vector3f facing_goal;
 	vector3f facing;
-	vector3f ground_velocity;
+	vector3f ground_velocity; /* current body velocity before subtracting any support motion */
 	real gravity;
 	real boost;
 	vector3f velocity;
@@ -261,7 +261,7 @@ struct s_biped_physics_move
 		point3f placement; /* where mode 4 or 5 puts the biped when placed is set */
 		vector3f placement_vector;
 	};
-	vector3f ground_velocity;
+	vector3f ground_velocity; /* velocity of the platform, supporting body or conveyor, otherwise zero */
 };
 CHECK_SIZE(s_biped_physics_move, 0x70);
 CHECK_OFFSET(s_biped_physics_move, flags, 0x0);

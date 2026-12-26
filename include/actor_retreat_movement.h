@@ -5,8 +5,9 @@
 
 struct s_slot;
 
-/* Use the retreat route in the behavior slot. Return 0 if the threat is gone or the search has
-   given up, otherwise 1. A forced retreat can require another move even after arrival. */
+/* Return 0 if both threat references are gone or the search has given up. Reaching safety still
+   returns 1 here. The behavior ends at its next evaluation. A forced retreat skips the exposure
+   test and requires another position on arrival. */
 long __stdcall actor_behavior_retreat_move(long actor_index, s_slot *slot);
 
 #endif

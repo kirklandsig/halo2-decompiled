@@ -5,7 +5,8 @@
 
 enum { k_havok_triangle_edge_count = 3 };
 
-/* The capsule agent caches one reciprocal length per opposite corner, in corner order.
+/* The capsule agent caches the reciprocal length of the edge opposite each corner, in corner order.
+   The triangle must have nonzero area.
    The cross product length gives twice the area in squared distance units. */
 struct s_havok_triangle_measures
 {

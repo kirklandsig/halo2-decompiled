@@ -7,7 +7,7 @@ class c_havok_bounded_pair_agent;
 class c_havok_reversed_bounded_agent;
 struct s_havok_collision_dispatcher;
 
-/* Starts enabled. A change to the tree can force a fresh search for overlapping children. */
+/* Starts enabled. The game disables reuse before stepping the physics world and when removing scenery. */
 extern bool g_havok_tree_agent_reuse_enabled;
 
 /* Both factories save only the contact manager for the child agents. The ordinary order puts the tree second. */

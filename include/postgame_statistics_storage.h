@@ -26,7 +26,8 @@ struct s_postgame_player
 	long times_killed;
 	long assisted_kills;
 	long self_kills;
-	/* First place is 0. */
+	/* First place is 0. In team games this is the team's place, or NONE without an active team.
+	   The sort still uses the player's own standing. */
 	short standing;
 	/* Outside team games, team_index is always NONE. */
 	short team_index;
@@ -37,8 +38,8 @@ struct s_postgame_player
 	long level;
 	/* The total includes every medal earned, even those omitted from the display. */
 	long medal_count;
-	/* Each bit marks a kind of medal for display. For quick kills (0 to 5) and kills in a row
-	   (13 to 17), only the highest medal earned in each group has its bit set. */
+	/* For quick kills (bits 0 to 5) and kills in a row (13 to 17), only the highest medal earned
+	   in each group has its bit set. The screen shows up to eight names, scanning bits 23 down to 0. */
 	dword medals;
 	/* The next three fields total shots fired, shots that hit and headshots, respectively,
 	   across damage categories 5 through 38. */
@@ -52,8 +53,8 @@ struct s_postgame_player
 	word standing_text[k_postgame_text_length];
 	/* The low two bits of c in the online identity give the guest number. */
 	s_id_triplet id;
-	/* The game type selects these columns. In Slayer they give average life in seconds
-	   and the longest kill streak. */
+	/* The game type selects these columns. In Slayer they give seconds alive divided by
+	   deaths plus one, and the longest kill streak. */
 	long primary_mode_statistic;
 	long secondary_mode_statistic;
 };

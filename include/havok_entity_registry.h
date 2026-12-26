@@ -3,7 +3,8 @@
 #ifndef HAVOK_ENTITY_REGISTRY_H
 #define HAVOK_ENTITY_REGISTRY_H
 
-/* Copy returns the full name length, or zero without touching the buffer for an unnamed entity.
+/* Copy returns the full name length. A name of size bytes or more leaves no terminator.
+   An unnamed entity returns zero without touching the buffer.
    Setting a null name removes it. Entities ignore the request to add a referenced object. */
 #define HAVOK_ENTITY_REGISTRY \
 	virtual unsigned int copy_name(char *buffer, unsigned int size); \

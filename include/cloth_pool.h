@@ -19,7 +19,7 @@ void __stdcall cloths_dispose();
 /* Gives a cloth back to the pool. */
 void __stdcall cloth_delete(long cloth_index);
 
-/* Returns the tag index of the material that a cloth is drawn with. */
+/* Returns the cloth's material tag index. For NONE, cloth_draw_pass uses the default material. */
 long __stdcall cloth_get_material(long cloth_index);
 
 #endif

@@ -9,9 +9,9 @@
 /* Inputs to particle properties, also used as bit positions in the cache masks. */
 enum e_particle_input
 {
-	_particle_input_age = 0,  /* 0 at birth, 1 at the end */
+	_particle_input_age = 0,  /* fraction of a lifetime elapsed, including any initial age from emission */
 	_particle_input_system_age_at_birth = 1,
-	_particle_input_random_0 = 2,  /* All four random inputs belong to the particle. */
+	_particle_input_random_0 = 2,  /* random_0 through random_3 use the particle's four seeds divided by 65535. */
 	_particle_input_random_1 = 3,
 	_particle_input_system_age = 4,
 	_particle_input_system_random_0 = 5,
@@ -25,7 +25,7 @@ enum e_particle_input
 	_particle_input_rotation_across_view = 13,  /* Turns scaled by the left projection, then wrapped. */
 	_particle_input_random_2 = 14,
 	_particle_input_random_3 = 15,
-	_particle_input_location_random = 16,
+	_particle_input_location_random = 16,  /* the location's random byte divided by 255, at most 254/255 */
 	k_particle_input_count = 17,
 };
 
@@ -68,7 +68,8 @@ struct s_particle_property
 struct color3f;
 struct s_particle_emitter_definition;
 
-/* Evaluates a property that is a number. values holds all inputs that the property needs. */
+/* Map the curve fraction to its numeric bounds before applying the modifier.
+   Both input_index and range_index must index values, even for a single range. */
 real particle_evaluate_scalar_property(s_particle_property const *property, real const *values);
 
 /* Use the modified curve value to select a color. */

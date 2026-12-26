@@ -16,9 +16,10 @@ struct s_object_marker
 	real scale;  /* copied from the model marker, zero for a fallback */
 };
 
-/* Returns up to count matches. Unless own_markers_only is set, a parent or holder can supply markers.
-   Provide at least one slot. Even with no match the first slot gets the requested object's first node.
-   That fallback counts as one match only for a zero name. */
+/* Returns up to count markers visible in the current region permutations. Unless own_markers_only
+   is set, the definition can direct the search to a parent and a hidden item in hand can use its holder.
+   Provide at least one slot. With no match the first slot gets the requested object's first node.
+   That fallback counts as one match for a zero name and none for any other name, including NONE. */
 short object_find_markers(
 	long object_index, long marker_name, s_object_marker *markers, short count, bool own_markers_only);
 

@@ -1,4 +1,5 @@
-/* Camera, sound and HUD code use these lookups to find the player assigned to a local user. */
+/* Camera, sound and HUD code use these lookups to find the player assigned to a local user.
+   Both take a local user slot from 0 to 3 or NONE for a missing slot. */
 
 #ifndef LOCAL_PLAYER_LOOKUP_H
 #define LOCAL_PLAYER_LOOKUP_H

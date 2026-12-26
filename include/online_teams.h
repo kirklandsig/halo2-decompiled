@@ -8,7 +8,8 @@
 #include <xonline.h>
 #include "online_player_status_texts.h"
 
-/* The service's privilege bits that each e_clan_rank adds to those of the rank below. */
+/* The lowest rank has no privileges. The right to invite adds k_clan_member_privileges.
+   The right to change members adds the next mask too. A leader gets every bit. */
 #define k_clan_member_privileges 0x10
 #define k_clan_change_members_privileges 0xc
 #define k_clan_all_privileges 0xffffffff
@@ -28,6 +29,8 @@ long __fastcall online_team_delete(XUID const *team, long controller_index);
 /* Answers the invitation to a clan with an e_clan_invite_answer. */
 long __fastcall online_team_answer_recruit(XUID const *team, long controller_index, long answer);
 
+/* Remove a member, leave the clan by supplying the user's own ID, or cancel a pending invitation
+   by supplying the recruit's ID. */
 long __fastcall online_team_member_remove(long controller_index, XUID const *team, XUID const *member);
 
 /* Supply the capacity of teams in count. Receive the number available so far, including partial

@@ -19,9 +19,9 @@ enum
 
 enum e_light_sample_result
 {
-	_light_sample_taken = 0,
-	_light_sample_not_loaded = 1,  /* the colors of the surface are not in memory */
-	_light_sample_without_surface = 2,
+	_light_sample_taken = 0,  /* also returned for a level surface that skips lightmapping */
+	_light_sample_not_loaded = 1,  /* the lightmap, vertex colors or light transfer could not be sampled */
+	_light_sample_without_surface = 2,  /* mesh colors alone can fill the sample and still give this result */
 	_light_sample_from_small_bitmap = 3,  /* the lightmap is not loaded in full size yet */
 };
 
@@ -59,7 +59,8 @@ void __fastcall unit_set_aim_and_look(long object_index, vector3f *direction);
 /* Clears the last parent, seat, player and actor slot received in unit updates. */
 void __stdcall unit_clear_replicated_assignments(long object_index);
 
-/* Skips an empty weapon slot. Copies the fraction of battery used and clamps each round count
+/* slot is a weapon slot from 0 to 3. Skips an empty slot. Copies battery_used without clamping it
+   and clamps each round count
    to the range from zero to the first magazine's limit, if present. */
 void __fastcall unit_update_weapon_ammunition(
 	long object_index, long loaded_rounds, long reserve_rounds, real battery_used, long slot);
@@ -75,12 +76,15 @@ real __fastcall unit_get_boost_fraction(long object_index);
 real __fastcall unit_weapon_get_barrel_blend(long object_index, long weapon_index);
 
 /* Returns an e_light_sample_result. Traces 10 units down, or along the vector at supplied_direction
-   if requested. The five-ray flag overrides both. hits_objects includes objects except object_index. */
+   if requested. The five-ray flag overrides both and stops at the first result other than
+   _light_sample_without_surface. Rays ignore object_index. They can hit scenery and machines even
+   with hits_objects false. Set it to include other object types with lightmap models. */
 long __stdcall surface_lighting_trace_rays(
 	long flags, long object_index, bool hits_objects, s_light_sample *sample, long supplied_direction,
 	point3f const *point);
 
-/* Returns an e_light_sample_result for this collision, or _light_sample_without_surface without a triangle. */
+/* hit points to an s_collision_test_result. Returns an e_light_sample_result, or
+   _light_sample_without_surface if the collision supplies no triangle. */
 long __fastcall surface_lighting_sample_collision(void *hit, s_light_sample *sample);
 
 /* Samples at the bounds center. Returns one for a good sample or when there is no matching baked

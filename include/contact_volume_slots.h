@@ -14,7 +14,9 @@ class c_havok_query_volume_shape;
 void __cdecl havok_query_volume_free_block(s_havok_volume_allocation_header *object);
 
 /* placed_query_shape.h and havok_transform_query_volume.h declare the same volume over different bases.
-   Both use this virtual table order and keep the overlapping bodies at 0xc0. */
+   Both use this virtual table order and keep the overlapping bodies at 0xc0.
+   Bounds, casts and both pair queries require a world. A cast places the volume at start and
+   refreshes its overlaps for the whole path to the destination in cast. */
 #define CONTACT_VOLUME_SLOTS \
 	/* Returns the full name length even on truncation. An unnamed volume returns zero and leaves buffer alone. */ \
 	virtual unsigned int copy_name(char *buffer, unsigned int size); \

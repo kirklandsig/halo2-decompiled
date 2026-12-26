@@ -1,4 +1,4 @@
-/* The language currently in use. */
+/* The game caches the console's language setting to select the text players see. */
 
 #ifndef CACHED_LANGUAGE_H
 #define CACHED_LANGUAGE_H

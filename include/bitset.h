@@ -11,10 +11,11 @@ long __fastcall log2_floor(dword value);
 /* Bits needed for an index below count. Counts of zero or one still take one bit. */
 long __fastcall bit_count_for_index_range(dword count);
 
-/* Combines two bit vectors into one that has the set bits of both. Always writes whole dwords. */
+/* Sets each bit present in either input, including bits beyond bit_count in the last dword.
+   Either input can also be the destination. */
 void __fastcall bitset_or(const dword *first_bits, const dword *second_bits, dword *destination, long bit_count);
 
-/* Requires a positive bit_count. Unused high bits in the last dword do not count. */
+/* Returns the number of set bits below bit_count. Requires a positive bit_count. */
 long __fastcall bit_vector_count_bits(const dword *bits, long bit_count);
 
 /* Returns the highest set bit below bit_count, or NONE. Requires a positive bit_count. */

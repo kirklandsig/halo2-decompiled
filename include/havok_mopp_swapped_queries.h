@@ -4,8 +4,8 @@
 #ifndef HAVOK_MOPP_SWAPPED_QUERIES_H
 #define HAVOK_MOPP_SWAPPED_QUERIES_H
 
-/* Reverse the path and use the original direction to map hits back to the moving body. The optional second
-   collector receives contacts at the start of the cast. */
+/* Reverse the path. Move each sweep hit by the original displacement times its hit fraction.
+   The optional start collector uses the same calculation with the signed separation in place of the fraction. */
 void __cdecl havok_mopp_query_linear_cast_swapped(
 	void const *mopp_body, void const *other_body, void const *input, void *collector, void *start_collector);
 

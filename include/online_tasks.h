@@ -15,7 +15,7 @@ enum e_online_task_type
 {
 	_online_task_type_logon,                      /* lasts as long as anybody is signed in */
 	_online_task_type_change_users,               /* adds a user to the logon or takes one out */
-	_online_task_type_friends,                    /* runs beside the logon and is started again if it fails */
+	_online_task_type_friends,                    /* restarted on failure unless the service is disconnected */
 	_online_task_type_friends_enumerate,          /* the friends of one user */
 	_online_task_type_friend_request,
 	_online_task_type_friend_request_by_name,
@@ -46,7 +46,7 @@ enum e_online_task_type
 	_online_task_type_team_member_set_rank,
 	_online_task_type_team_member_remove,
 	_online_task_type_team_members_enumerate,
-	_online_task_type_presence,                   /* one for all users, while they are signed in */
+	_online_task_type_presence,                   /* watches friends and clan members for one controller */
 	_online_task_type_unused_34,
 	_online_task_type_send_message,
 	_online_task_type_send_game_invite,
@@ -67,8 +67,8 @@ enum { k_online_task_any_controller = 0xff };
 
 enum e_online_task_flag
 {
-	_online_task_started_flag = 0x1,              /* cleared at the end */
-	_online_task_has_results_flag = 0x2,          /* For sign-in this means connected. */
+	_online_task_started_flag = 0x1,              /* sign-in and change-users tasks keep this bit when finished */
+	_online_task_has_results_flag = 0x2,          /* For sign-in, the connection and its setup succeeded. */
 	_online_task_finished_flag = 0x4,
 	_online_task_closes_itself_flag = 0x8,        /* nobody waits for it. At the end it becomes the next flag. */
 	_online_task_close_next_flag = 0x10,          /* the next update closes the task */
@@ -91,7 +91,8 @@ enum e_online_logon_status
 	_online_logon_failed                   /* for any other reason, and before the first logon */
 };
 
-/* What online_task_continue returns while there is no connection to the service. */
+/* online_task_continue returns this when a request has a handle but cannot advance for lack of a
+   connection. Sign-in itself needs only the transport. */
 #define k_online_error_not_connected 0x80151000
 
 /* The error for a session that the service does not list (any more). */
@@ -150,7 +151,7 @@ struct s_online_operation_record
 		} flag_bits;
 	};
 	long type;                              /* an e_online_task_type, or NONE */
-	long controller_index;                  /* the user it is for, or NONE */
+	long controller_index;                  /* the user, NONE, or k_online_task_any_controller for friends startup */
 	void *handle; /* Service request, NULL or NONE when absent. */
 	long result; /* Logon and change-users tasks store e_online_logon_status here. */
 };

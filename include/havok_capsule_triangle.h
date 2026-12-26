@@ -11,7 +11,7 @@
 #include "havok_transform_agent.h"
 #include "havok_triangle_measures.h"
 
-/* The agent reads only the three local corners of the triangle shape. */
+/* Agent creation reads the three local corners. Contact queries also use the triangle's radius. */
 struct s_havok_capsule_query_triangle
 {
 	enum { k_triangle_corner_count = 3 };
@@ -20,10 +20,13 @@ struct s_havok_capsule_query_triangle
 	__m128 vertices[k_triangle_corner_count];
 };
 
-/* Computes inverse edge lengths, twice the area and its reciprocal from the corners. */
+/* Computes the inverse length of the edge opposite each corner, in corner order, then twice
+   the area and its reciprocal. The calculation assumes a nondegenerate triangle. */
 void __cdecl havok_triangle_get_normalization_factors(__m128 const *vertices, s_havok_triangle_measures *measures);
 
-/* The capsule comes first. The contact manager supplies IDs as contacts appear. */
+/* The capsule comes first. The overlap test reports a pair if either of two contacts has negative
+   separation. The closest point query reports the smaller separation if it is below tolerance.
+   Only the contact update can use all three slots. */
 class c_havok_capsule_triangle_agent : public c_shape_pair_queries
 {
 public:
@@ -54,6 +57,9 @@ public:
 		((c_havok_capsule_triangle_distance *)this)->havok_capsule_triangle_agent_closest(capsule_body,
 			triangle_body, input, collector);
 	}
+
+	/* Each slot keeps its ID while separation stays below tolerance and releases it otherwise.
+	   A contact that the manager refuses gets no ID and is left out of the output. */
 	virtual void process_contacts(
 		void const *capsule_body, void const *triangle_body, void const *input,
 		s_havok_collision_output *collector)
@@ -85,8 +91,8 @@ protected:
 	}
 };
 
-/* The agent of a triangle and a capsule, in that order. Its queries exchange the two sides and turn the
-   results back. */
+/* With the triangle first, the closest point query moves the point to the capsule and reverses
+   the normal. The contact update reverses only the normals of newly appended contacts. */
 class c_havok_triangle_capsule_agent : public c_havok_capsule_triangle_agent
 {
 public:

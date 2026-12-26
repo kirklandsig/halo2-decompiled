@@ -35,13 +35,14 @@ struct s_counter_bits
 	long bits;
 };
 
-/* The recorder keeps one slot per team. A team party can supply its identity, level and rating
-   from its first player. Otherwise the identity is zero and both matchmaking values are NONE. */
+/* At the start of a team game, the first player on each team supplies the party identity, hopper
+   level and rating if the hopper uses team parties and the identity is present. Otherwise these
+   starting entries have a zero identity and NONE for both matchmaking values. */
 struct s_game_results_team_entry
 {
 	byte active;
-	byte standing;  /* 0 for first, 0xff until ranked */
-	short score;
+	byte standing;  /* 0 for first, 0xff for no standing */
+	short score;    /* current round score while playing, total score at the finish */
 	short matchmaking_level;
 	byte unknown06[2];
 	long matchmaking_rating;
@@ -63,7 +64,7 @@ struct s_game_results_machine
 CHECK_SIZE(s_game_results_machine, 11);
 CHECK_OFFSET(s_game_results_machine, is_host, 8);
 
-/* The host keeps a snapshot for comparison with the next one. Each square array is walked as 16 slots.
+/* Each simulation view keeps the last snapshot sent or received. Each square array is walked as 16 slots.
    Times are in seconds. Players have groups of counters, teams have entries and counters, and each pair
    of players has two counts. Their layout matches s_game_results_counters. */
 struct s_game_results_snapshot
@@ -110,7 +111,8 @@ struct s_entry_update
 	s_game_results_team_entry entry;
 };
 
-/* One team in the update. The flag indicates changes and each changed counter has its own bit. */
+/* One team's statistics. If flag is set, the host sends a bit for every counter and the new
+   value for each counter whose bit is set. */
 struct s_counters_update
 {
 	byte flag;

@@ -6,7 +6,8 @@
 
 #include "base_definitions.h"
 
-/* The service keeps these per player or team in each playlist. Statistic IDs start at one. */
+/* Each playlist keeps these statistics per player or team. The cache uses these zero-based indices.
+   The service's statistic ID is the index plus one. */
 enum e_hopper_statistic
 {
 	_hopper_statistic_rating,
@@ -28,18 +29,19 @@ void __fastcall session_listing_store_id(c_session_listing *listing);
 /* Asks Xbox Live for a new round ID. Returns false while disconnected or if the request fails. */
 bool __fastcall online_round_create_id(unsigned __int64 *created_id);
 
-/* Returns the round status or its final outcome. An ID that differs from the stored game round gives
-   _online_round_status_none. */
+/* Pass the two halves of game_round_id from online_round_begin. Returns an e_online_round_status,
+   including the final outcome after the round ends, or _online_round_status_none for a different ID. */
 long __stdcall online_round_get_status(long round_id_low, long round_id_high);
 
-/* Ends any earlier online round and registers a new one for the session. A game's results belong to the
-   round when they carry the same game_round_id. */
+/* Ends any earlier round and starts registration. round_key is the match's Xbox Live round ID.
+   game_round_id is the game's own ID, used to match its results and look up the round's status. */
 void __fastcall online_round_begin(
 	const s_session_id *session_id, const s_session_id *round_key, __int64 game_round_id,
 	bool teams_enabled);
 
-/* Writes the requested statistic only if the hopper is valid, the data is current and the local user
-   owns the cached statistics. Returns false otherwise. */
+/* Pass a local user index from 0 through 3 and an e_hopper_statistic. Neither index is checked.
+   Writes the value and returns true only for a valid hopper with current data owned by that user.
+   Otherwise returns false and leaves value untouched. */
 bool __fastcall matchmaking_statistics_get_value(
 	long hopper_index, long local_user_index, long statistic, long *value);
 
@@ -47,8 +49,9 @@ bool __fastcall matchmaking_statistics_get_value(
    and saves changes to local settings. */
 void __fastcall matchmaking_statistics_update(void);
 
-/* Sends an empty report if results are missing, the hopper is unknown, the round ID differs or this
-   machine is absent from the results. Failure to start the report ends the round. */
+/* Pass the results starting at g_game_results.valid, or NULL to report without statistics.
+   An unknown hopper, a different game ID or a missing local machine also gives an empty report.
+   Failure to start the report ends the round. */
 void __fastcall online_round_report_results(byte *results);
 
 /* While signed in, polls registration and reporting and requests an extension after each third

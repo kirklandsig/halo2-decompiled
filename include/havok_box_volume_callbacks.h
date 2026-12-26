@@ -7,7 +7,8 @@ class c_havok_bounds_volume_snapshot;
 struct s_havok_bounds_volume_description;
 class c_havok_box_volume_writer;
 
-/* Fills the description with the properties and the two corners of the volume. */
+/* Copies the shape, broad phase type, filter and both corners. The description must start with
+   an empty property list because export appends the volume's properties. */
 void __cdecl havok_box_volume_export(
 	c_havok_bounds_volume_snapshot const *object, s_havok_bounds_volume_description *description);
 

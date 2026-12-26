@@ -23,9 +23,9 @@ struct s_attachment_definition
 	dword group;  /* tag group selects the attachment kind */
 	long tag_index;  /* NONE leaves the slot empty */
 	long marker_name;  /* string ID on the model */
-	word tint_index;  /* object tint for a light or effect */
+	word tint_index;  /* object tint for a light, effect or contrail */
 	byte unknown0e[2];
-	long function_name;  /* light or sound level, or first effect scale */
+	long function_name;  /* light color blend, sound or contrail scale, or first effect scale */
 	long second_function_name;  /* second effect scale */
 };
 CHECK_SIZE(s_attachment_definition, 0x18);
@@ -34,7 +34,8 @@ CHECK_OFFSET(s_attachment_definition, tint_index, 0xc);
 CHECK_OFFSET(s_attachment_definition, function_name, 0x10);
 CHECK_OFFSET(s_attachment_definition, second_function_name, 0x14);
 
-/* A slot in the object's attachment block. Missing tags leave both kind and index at NONE. */
+/* A slot in the object's attachment block. A missing or unrecognized tag leaves signed_kind
+   and index at NONE. The unsigned kind reads as 0xff in that case. */
 struct s_object_attachment_slot
 {
 	union
@@ -87,8 +88,8 @@ void __fastcall object_get_facing_in_world(long object_index, vector3f *forward,
 /* Detaches an object from its parent, if it has one. Bipeds and vehicles are pushed off it. */
 void __stdcall object_detach_by_type(long object_index);
 
-/* Marks an object and its children for deletion and tells the other systems about it. On a client,
-   children that the host replicates are detached instead and stay. */
+/* Marks an object and its children for deletion and tells the other systems about it. A distributed
+   client detaches children with replication entities and leaves their deletion to the host. */
 void __stdcall object_prepare_for_freeing(long object_index, bool unused);
 
 /* Releases widgets, attachments, physics and storage throughout the subtree. With detach set, first
@@ -140,12 +141,13 @@ void objects_enter_structure_bsp();
 void __fastcall object_move_by_marker(
 	long object_index, s_object_marker const *marker, transform4x3f const *target);
 
-/* Builds a placement from the palette and optionally tests it before creation. start_at_rest requests
-   rest for units, machines, crates and creatures. Returns the object index after placement and simulation
-   setup, or NONE for a name in use, rejected placement or failed creation. */
+/* Builds a placement from the palette. With check_local_creation set, a distributed client leaves
+   replicated objects to the host. start_at_rest requests rest for units, machines, crates and creatures.
+   Returns the object index after placement and simulation setup, or NONE for a name in use,
+   rejected placement or failed creation. */
 long __fastcall object_create_from_scenario(
 	s_scenario_object_placement const *datum, long type, long placement_index, s_scenario_block *palette,
-	bool test_placement, bool start_at_rest);
+	bool check_local_creation, bool start_at_rest);
 
 /* Reads motion from movable bodies. The first inactive tick keeps the last pose and velocities.
    Without active physics the object inherits its parent's rest state or rests if it has no parent. */
@@ -155,8 +157,8 @@ void __stdcall object_copy_physics_motion(long object_index);
    an item carried by someone else, or a cycle in the parent chain. */
 void __stdcall object_link_to_parent_node(long parent_index, long child_index, short node);
 
-/* Attaches an object to a parent so that its marker meets the marker of the parent. Without a name for the
-   object's own marker, its origin goes there. */
+/* Attaches the child at the parent's marker. A child_marker_name of zero or NONE places the child's
+   origin there. A named marker that cannot be found falls back to the object's first node. */
 void __stdcall object_attach_by_markers(
 	long parent_index, long parent_marker_name, long child_index, long child_marker_name);
 

@@ -10,7 +10,8 @@
 
 extern long g_game_language;
 
-/* Turns the console's language setting into an e_language. Portuguese and unknown settings give English. */
+/* Console settings 1 through 8 select game languages 0 through 7 in order.
+   Portuguese (9) and unknown settings give English. */
 long language_from_console_setting(long console_language);
 
 inline long get_current_language(void)

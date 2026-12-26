@@ -23,19 +23,22 @@ bool __fastcall firing_position_is_suitable(long actor_index, s_reference refere
 void __fastcall firing_position_measure_target_offset(
 	s_reference_candidate_view *entry, s_reference_direction_request const *request);
 
-/* Scores a single fallback without comparing it with others. A position outside the pathfinding sectors
-   fails immediately unless the search uses flight paths. */
+/* Clears the scores and flags and tests the fallback afresh. Returns whether it survives the rules,
+   even with a nonpositive score. A position outside the pathfinding sectors fails immediately unless
+   the search uses flight paths. */
 bool __fastcall firing_position_evaluate_fallback(
 	long actor_index, s_firing_position_search *search, s_firing_position_candidate_view *entry);
 
-/* Looks inside the radius in the squad's areas. A positive path_distance also limits ground routes
-   to less than that distance. Flyers instead need clear flight from 0.1 units above the point. */
+/* Looks strictly inside the radius in the squad's areas. Ground actors need a valid starting sector.
+   A positive path_distance also requires a shorter ground route. Both distances are in world units.
+   Flyers instead need clear flight from 0.1 units above the point. */
 bool __fastcall squad_has_nearby_firing_position(
 	long actor_index, s_path_node_position const *point, long sector, real radius, real path_distance);
 
-/* Fills in the request in place despite the const parameter. A zero travel limit takes the default
-   for the actor's movement. Squad area searches have no target. Otherwise an explicit point takes
-   precedence over the retreat threat or current target. */
+/* Fills in the request in place despite the const parameter. A zero travel limit becomes 80 world
+   units for a positive steering mode, otherwise 30 for a flying actor or 15 for other actors.
+   Squad area searches have no target. Otherwise an explicit point takes precedence over the retreat
+   threat or current target. */
 void __stdcall firing_position_search_prepare(long actor_index, s_firing_position_request const *request);
 
 #endif

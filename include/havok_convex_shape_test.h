@@ -5,6 +5,8 @@
 
 class hkShape;
 
+/* Returns true for the generic convex kind, spheres, triangles, boxes, capsules, convex hulls
+   and collision surfaces. */
 bool __fastcall havok_shape_is_convex(hkShape const *shape);
 
 #endif

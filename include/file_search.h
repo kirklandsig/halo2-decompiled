@@ -1,5 +1,5 @@
-/* Lists the files and directories in a directory, with its subdirectories if wanted, and holds the helpers
-   that put paths together and take them apart. */
+/* Lists files and directories, optionally searching subdirectories too.
+   The path helpers join names and extensions, split paths and resolve them against the disc root. */
 
 #ifndef FILE_SEARCH_H
 #define FILE_SEARCH_H
@@ -26,9 +26,10 @@ void __fastcall file_path_append_extension(char *path, const char *extension);
 /* Cuts at the last backslash, clearing the path if there is none. */
 void __fastcall file_path_string_cut_last_part(char *path);
 
-/* Points all four outputs into path. For a file, cuts off the name and extension at the last
-   backslash and dot. For a directory, leaves those outputs empty. directory_name points just past
-   the last backslash in the directory, or to an empty string if there is none. */
+/* Splits path in place. All four outputs point into it. The backward scan skips path[0].
+   For a file, replaces the last dot in the file name and the preceding backslash with zeros
+   when present. For a directory, name and extension point to the terminating zero.
+   directory_name points past the last backslash in the directory, or to an empty string. */
 void __fastcall file_path_string_separate_parts(char *path, char **name, char **extension,
 	char **directory, char **directory_name, bool is_file);
 
@@ -36,7 +37,8 @@ void __fastcall file_path_string_separate_parts(char *path, char **name, char **
 void __fastcall file_path_make_absolute(const char *path, char *dest);
 
 /* Returns the number of references written to files, up to maximum_count. A recursive search
-   visits each directory before its contents and skips the entries "." and "..". */
+   visits each directory before its contents. All searches skip "." and "..".
+   There is room for 16 open directories including the starting one. Recursion does not check this limit. */
 long __fastcall file_search_list_files(
 	dword flags, s_file_location *directory, long maximum_count, s_file_location *files);
 

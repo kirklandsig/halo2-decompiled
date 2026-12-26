@@ -1,4 +1,5 @@
-/* The convex welding agent filters contacts with the child shapes of the second body. */
+/* The convex welder discards edge and vertex contacts hidden by other contacts
+   on the child shapes of the second body. */
 
 #ifndef HAVOK_CONVEX_WELDER_FACTORY_H
 #define HAVOK_CONVEX_WELDER_FACTORY_H

@@ -7,7 +7,8 @@ struct s_havok_transform_query_side;
 class c_havok_typed_shape_view;
 struct s_havok_transform_cast_table;
 
-/* The two shape types select the cast handler. Pass zero for start_collector to skip initial contacts. */
+/* The child and opposing shape types select the cast handler. dispatcher points to the full cast input,
+   which begins with the dispatcher pointer. Pass zero for start_collector to skip initial contacts. */
 void __cdecl havok_transform_query_linear_cast(
 	s_havok_transform_query_side const *wrapped_body, c_havok_typed_shape_view **other_body,
 	s_havok_transform_cast_table **dispatcher, long cast_collector, long start_collector);

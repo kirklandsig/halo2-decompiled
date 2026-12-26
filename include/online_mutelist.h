@@ -32,10 +32,12 @@ void __fastcall online_mutelist_add(long controller_index, const XUID *xuid);
 /* When connected with a loaded list, unmutes the player and requests a fresh list on success. */
 void __fastcall online_mutelist_remove(long controller_index, const XUID *xuid);
 
-/* Checks the cached list. Returns false without a Live user or while the list is unavailable. */
+/* Compares the whole XUID, including its flags, against the cached list. Returns false without
+   a Live user or while the list is unavailable. */
 bool __fastcall online_mutelist_contains(long controller_index, const XUID *xuid);
 
-/* Tells whether the session is running with this machine in it, as host or as member. */
+/* True while this machine is a member or host, including while leaving, disbanding or handing over
+   the session. False during a host election. */
 bool __fastcall network_session_is_established(c_network_game_session *session);
 
 #endif

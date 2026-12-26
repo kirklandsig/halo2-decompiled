@@ -35,7 +35,7 @@ struct s_bitstream
 		byte *data;
 		dword *buffer;
 	};
-	long size_in_bytes;
+	long size_in_bytes;        /* Buffer capacity while writing, then the aligned message size. */
 	long byte_alignment;       /* the size of what is written is rounded up to a multiple of this */
 	long mode;                 /* an e_bitstream_mode */
 	long bit_position;
@@ -46,7 +46,8 @@ struct s_bitstream
 	long discarded_bit_count;  /* bits undone by the last write rollback */
 	long rollback_count;       /* the number of discards that took back written bits */
 
-	/* Pops one saved position. Discard rewinds to it and clears the remaining buffer when undoing writes. */
+	/* Pops the last saved position. If discard is true, rewinds to it and clears the rest of the
+	   buffer when undoing writes. Rewinding leaves the error flag alone. */
 	void bitstream_pop_saved_position(bool discard);
 };
 
@@ -57,7 +58,8 @@ bool bitstream_read_flag(s_bitstream *stream);
    Unaligned copies access whole dwords and can read an extra source word. */
 void bitstream_write_buffer(s_bitstream *stream, void const *source, long bits);
 
-/* Leaves bytes beyond the copied portion alone. Check for overflow before using the result. */
+/* Clears unused high bits of the last byte copied and leaves later bytes alone.
+   Check for overflow before using the result. */
 void bitstream_read_buffer(s_bitstream *stream, void *destination, long bits);
 
 /* Reads one bit (bitstream_read_flag). The test also lets the first bit after the end of the data through. */
@@ -81,7 +83,8 @@ inline void stream_write_bit(s_bitstream *stream, bool value)
 	stream->bit_position++;
 }
 
-/* Points a stream at the start of a buffer. Size is in bytes. The caller sets byte_alignment. */
+/* Points a stream at a buffer of size bytes and resets the mode, position, checkpoints and error.
+   The caller sets byte_alignment and, for writing, clears the buffer and the rollback counters. */
 inline void stream_set_buffer(s_bitstream *stream, void const *data, long size)
 {
 	stream->data = (byte *)data;
@@ -123,7 +126,7 @@ __forceinline bool stream_overflowed(s_bitstream *stream)
 }
 
 /* Like bitstream_read_wide_string, reads up to count words including the terminator. A missing
-   terminator truncates the string and fails the stream. Supply space for at least one word. */
+   terminator truncates the string and fails the stream. Supply count words and use count > 0. */
 inline void read_word_string(s_bitstream *stream, word *buffer, long count)
 {
 	long i;

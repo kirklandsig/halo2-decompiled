@@ -24,26 +24,29 @@ void __fastcall camera_effects_clear_flash(long local_index);
    the fraction of the three seconds before damage that has passed. Does nothing for NONE. */
 void __fastcall camera_effects_warn_of_damage(long local_index, real scale);
 
-/* Stops steady rumble for the given player datum. Does nothing if the player has no local controller. */
+/* Stops steady rumble for the given player datum. Does nothing if the player's user_index is NONE. */
 void __fastcall rumble_reset_motor_levels(long player_index);
 
 /* Fades from a color over the given number of thirtieths of a second. */
 void __fastcall screen_fade_from_color(real red, short duration_in_thirtieths, real green, real blue);
 
-/* A screen fade takes precedence over a local flash. NONE checks only the fade. The result's amount
+/* A screen fade hides a local flash even at zero strength. NONE checks only the fade. The result's amount
    ranges from zero to one. With neither effect, only the amount is written, as zero. */
 void __fastcall screen_fade_evaluate(long local_index, s_screen_fade_result *result);
 
-/* Converts the flash duration from seconds to ticks and multiplies the strength by scale. Does nothing for
-   type 0, or while a flash of higher priority has more time left than the new one lasts. */
+/* Copies a flash of type 1 through 6 into the local player's slot, converting seconds to ticks
+   and multiplying strength by scale. Ignores type 0 and any request shorter than the time left
+   on a flash of higher priority. */
 void __fastcall camera_effects_request_flash(
 	s_screen_flash_request *request, s_player_camera_effects *slot, real scale);
 
-/* For a local user, the first response matching the shields supplies flash, rumble and sound. Scale
-   controls the flash. Priority weights rumble, kick and shake. Direction guides the kick, and a
-   directional hit uses the owner's object for the indicators. Does nothing for user_index NONE. */
+/* The first response matching the unit's shields supplies rumble and a sound track. It requests
+   a flash only if both duration in seconds and amount exceed 0.05. scale controls the flash.
+   feedback_scale weights rumble, kick and shake. The damage tag's own sound needs no matching response.
+   direction points to a vector3f for the kick. A directional hit uses the object in the s_damage_owner
+   at owner for the indicators. Does nothing for user_index NONE. */
 void __stdcall camera_effects_on_damage(
-	long user_index, long tag_index, void *owner, void *direction, long unused, real scale, real priority,
+	long user_index, long tag_index, void *owner, void *direction, long unused, real scale, real feedback_scale,
 	bool directional);
 
 /* Applies scripted shake to the view matrix, or the player's kick and shake if no script is shaking

@@ -8,6 +8,7 @@
 struct s_marker_position_angle;
 union point3f;
 
+/* Starting locations and scenario markers both begin with a position and a facing angle. */
 void __fastcall marker_record_get_position_and_angle(
 	s_marker_position_angle const *record, point3f *position, real *angle);
 

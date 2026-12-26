@@ -25,7 +25,7 @@ struct s_path_node_position;
    Times are in seconds, angles in radians and lengths in world units. */
 struct s_combat_blend_values
 {
-	real firing_rate; /* Shots per second. Below 0.0001 the actor holds the trigger down. */
+	real firing_rate; /* Primary shots per second. An effective rate below 0.0001 selects continuous fire. */
 	real tracking_fraction; /* Fraction of target movement applied to the aim point. */
 	real lead_fraction; /* Fraction of predicted travel during the shot. */
 	real origin_radius; /* Initial miss distance before the angle limits apply. */
@@ -45,8 +45,9 @@ struct s_combat_blend_values
 
 CHECK_SIZE(s_combat_blend_values, 0x40);
 
-/* Direct and gunner attacks need a perceived threat and a prop firing target. Delayed fire needs a remembered
-   threat, no firing target and at least 2.5 seconds of low threat. */
+/* Direct and gunner attacks need a prop firing target and a threat at least as high as _threat_perceived.
+   The gunner attack also requires a gunner. Delayed fire needs no firing target, a threat at least as high
+   as _threat_remembered and at least 2.5 seconds since contact. */
 bool __fastcall actor_can_attempt_special_fire(long actor_index, short special_type);
 
 /* True only during a burst with a prop or point target. */
@@ -70,18 +71,19 @@ void __fastcall actor_resolve_aim_direction(long actor_index, vector3f *directio
    weapon or a matching pattern returns false and leaves pattern_out alone. */
 bool __fastcall actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_values *pattern_out);
 
-/* Only the gunner attack rechecks the target. Accepts a rider, or a nonplayer on foot with at least three
-   enemies within six units of the target. */
+/* Returns true for every attack except the gunner attack, which requires a target in a vehicle or a
+   nonplayer on foot with at least three enemies of the gunner within six units of the target.
+   A nearby swarm counts once per creature. */
 bool __fastcall actor_can_commit_special_fire(long actor_index, short special_type);
 
-/* Moves the target of the pending grenade throw, unless the actor has no grenade settings or an ally would
-   be in the blast. */
+/* Returns true and saves the new grenade destination unless the actor lacks grenade settings or a
+   nonhostile actor or player is inside the friendly blast radius. On failure keeps the old destination. */
 bool __fastcall actor_try_set_grenade_target(s_path_node_position const *target, long actor_index);
 
 /* A burst writes direction and spread, keeping the shot within 30 degrees of the weapon. Direct shots aim
    from origin. Ballistic shots use the launch direction and write the optional speed. Primary-only fire also
    returns true but leaves those outputs alone. Other states return false. On every call the optional object
-   receives the perceived burst target or NONE. */
+   receives the burst target's object index for a prop in state _prop_perceived or higher, otherwise NONE. */
 bool __fastcall actor_get_shot_aim(
 	long actor_index, point3f const *origin, vector3f *direction, real *out_speed, real *out_spread,
 	long *out_object);

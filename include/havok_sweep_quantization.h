@@ -20,7 +20,7 @@ enum
 
 #define k_havok_sweep_gap_mask 0x80008000
 
-/* Casts can copy the four quantized coordinates of a corner as a single word. */
+/* The four 16-bit coordinates share one 64-bit word. The first three hold x, y and z. */
 union s_havok_quantized_corner
 {
 	unsigned short words[k_havok_sweep_lane_count];
@@ -56,8 +56,9 @@ __forceinline void havok_sweep_quantize_corner(__m128 const &corner, __m128 cons
 	out.words[3] = (short)(quantized.lanes[3] >> k_havok_sweep_fraction_bits);
 }
 
-/* Rounds lower endpoints down to even values and upper endpoints up to odd values. This places the lower
-   endpoint first when both quantize to the same coordinate. */
+/* The sweep offsets the upper corner by one extra step before clamping both corners to 0 through 65532.
+   Clearing the low bit of lower endpoints and setting it on upper endpoints puts the lower end first
+   when both quantize to the same coordinate. */
 __forceinline void havok_sweep_quantize_box(c_havok_axis_sweep const *sweep,
 	s_havok_sweep_bounds const &box, s_havok_bounds16 &out)
 {
@@ -103,8 +104,8 @@ __forceinline void havok_sweep_clear_box_bit(long *bits, int id)
 	bits[word] &= ~bit;
 }
 
-/* Each subtraction compares an upper endpoint with the opposite lower endpoint on y and z. A sign bit in
-   either half of the result signals a gap on that axis. */
+/* Each subtraction compares the packed upper y and z slots with the other box's lower slots.
+   A borrow from y can affect z, so test the resulting mask as a whole. */
 __forceinline void havok_sweep_has_yz_gap(s_havok_sweep_box const &box,
 	s_havok_sweep_box const &other, unsigned long &apart)
 {
@@ -118,7 +119,7 @@ __forceinline void havok_sweep_has_yz_gap(s_havok_sweep_box const &box,
 	apart &= k_havok_sweep_gap_mask;
 }
 
-/* Returns zero for overlap, or the sign bits of the separated axes. */
+/* Returns zero for overlap on both y and z, or a nonzero mask for a gap on either axis. */
 __forceinline unsigned long havok_sweep_has_yz_gap(s_havok_sweep_box const &box, s_havok_sweep_box const &other)
 {
 	unsigned long apart;

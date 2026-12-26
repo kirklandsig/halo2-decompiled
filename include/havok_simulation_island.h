@@ -60,7 +60,8 @@ struct s_havok_island_overlap_pair
 	long second;
 };
 
-/* One cached overlap. The broad phase stores two endpoints, the agent and a rejection mask here. */
+/* One cached overlap. The four words hold two endpoint addresses, the agent and the first-contact
+   search step. Zero starts at the base tolerance. Negative steps skip the time search. */
 struct s_havok_island_agent_entry
 {
 	float terms[k_havok_agent_entry_words];
@@ -188,16 +189,19 @@ public:
 	virtual void slot_2(void const *pair);
 
 	long world;
-	long list_index; /* Index in the world list, NONE for the fixed island. */
-	s_havok_island_state_flag dirty; /* Removing a constraint requests a connectivity check. */
+	long list_index; /* Index in the world's active or inactive list, NONE for the fixed island. */
+	s_havok_island_state_flag dirty; /* Removing a body, action, constraint or overlap requests a split check. */
 	s_havok_island_state_flag is_awake;
 	char unknown2a[2];
-	s_havok_island_state_flag successful_check_count; /* Unanimous strict votes so far. The sixth permits sleep. */
+	/* The sixth unanimous strict vote permits sleep and resets the count. A failed vote leaves it intact. */
+	s_havok_island_state_flag successful_check_count;
 	char unknown2d[3];
+	/* Other islands queue new overlaps here after integration or waking, until this island finishes its sweep. */
 	s_havok_island_state_flag can_add_pairs_directly;
 	char unknown31[3];
-	long short_deactivation_time; /* Elapsed time for the strict test, read as a float by the sleep test. */
-	long long_deactivation_time; /* Elapsed time for the relaxed test, also read as a float. */
+	long short_deactivation_time; /* Seconds accumulated for the strict test, stored as float bits. */
+	long long_deactivation_time; /* Seconds accumulated for the relaxed test, stored as float bits. */
+
 	s_havok_island_body_array bodies;
 	havok_island_actions actions;
 	s_havok_ordered_island_constraints constraints;
@@ -206,10 +210,12 @@ public:
 	/* The fixed body recorder fills these two queues. */
 	island_overlap_pairs pending_pair_additions;
 	island_overlap_pairs pending_pair_removals;
-	/* During dispatch the broad phase keeps the world tolerance and the read, end and write pointers here. */
+
+	/* During dispatch these four pointers hold the world's collision input, the next and end positions
+	   in the old pair list and the next write position in the temporary list. */
 	char pair_dispatch_state[0x10];
 	long cluster_change_time; /* Game tick of the last cluster change, initially NONE. */
-	short cluster_change_flags; /* Bit 0 for entering active clusters, bit 1 for leaving. Both can be set. */
+	short cluster_change_flags; /* Changes in cluster_change_time's tick. Bit 0 for entering, bit 1 for leaving. */
 	char needs_overflow_recovery; /* Set when overflow use changes during collision detection or a merge. */
 };
 

@@ -1,4 +1,4 @@
-/* HUD images can repeat for each shield layer or zone, or mirror across the view. */
+/* HUD images can repeat for each shield layer or zone, or have mirrored copies to the right and below. */
 
 #ifndef NEW_HUD_BITMAP_DRAWING_H
 #define NEW_HUD_BITMAP_DRAWING_H

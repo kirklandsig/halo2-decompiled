@@ -12,7 +12,8 @@ struct s_tracking_target;
 struct s_tracking_output;
 struct s_tracking_state;
 
-/* Starts at the current world position with no previous clip, velocity or pending correction. */
+/* Starts at the current world position with no previous clip, velocity or pending correction.
+   Set is_vertical for mode 5 to choose the movement direction from the vertical control. */
 void __fastcall character_physics_begin_animation_tracking(
 	s_tracked_point *tracked, point3f const *point, bool is_vertical);
 
@@ -24,8 +25,10 @@ void __fastcall character_physics_end_animation_tracking(long object_index, s_tr
 void __fastcall character_physics_choose_vertical_direction(
 	s_tracking_result *result, s_tracking_source const *source, s_tracking_target const *target);
 
-/* Writes the velocity toward the next tick's predicted position. Limits the correction while the
-   same clip continues and remembers its velocity for the end of tracking. */
+/* Aims for the next tick's predicted position and remembers the clip's velocity for the end of tracking.
+   While the same clip continues, a velocity error of at least 0.5 times the tick length in seconds
+   gets a fixed correction of 0.5 world units per second. A position error over 0.1 world units
+   requests the end of tracking. A pending offset sets the move's placement once. */
 void __fastcall character_physics_track_animation_motion(
 	s_tracked_point *tracked, s_tracking_output *output, s_tracking_state const *state);
 

@@ -1,4 +1,5 @@
-/* Multiplayer rules update the players and the map each tick. The host advances rounds and settles scores. */
+/* Multiplayer rules update the players and the map before physics each tick.
+   After physics the host advances rounds and settles scores. */
 
 #ifndef MULTIPLAYER_MATCH_TRANSITIONS_H
 #define MULTIPLAYER_MATCH_TRANSITIONS_H

@@ -49,7 +49,7 @@ struct s_havok_transform_agent_placement
 struct s_havok_transform_agent_side
 {
 	s_havok_transform_wrapper_view const *shape;
-	long shape_key; // Inherited from the wrapper.
+	long shape_key; // Inherited from the wrapper. NONE for a standalone shape.
 	s_havok_transform_agent_placement const *placement;
 	s_havok_transform_agent_side const *parent;
 
@@ -66,8 +66,8 @@ struct s_havok_transform_agent_side
 typedef long (__cdecl *s_havok_transform_child_factory)(s_havok_transform_agent_side const *description,
 	c_havok_transform_type_view **other, void *dispatcher, long pair_manager);
 
-/* The dispatcher indexes a row by child type and a column by opposing type. This view declares the first
-   row. */
+/* The child type selects the row and the opposing type selects the column.
+   This view declares only the first row of the dispatcher's 32 by 32 table. */
 struct s_havok_transform_factory_table
 {
 	enum { k_shape_type_count = 32 };
@@ -155,7 +155,9 @@ public:
 	virtual void update_filter(void const *other_body, void const *wrapped_body, void *input);
 };
 
-/* Returns an agent for a wrapper in the first position and creates its child agent. */
+/* Returns an agent for a wrapper in the first position and creates its child agent.
+   other points to the opposing body, whose first word is its shape pointer.
+   dispatcher points to the collision input, whose first word is the dispatcher pointer. */
 c_havok_transform_agent *__cdecl havok_transform_agent_create(
 	s_havok_transform_agent_side const *description, c_havok_transform_type_view **other,
 	s_havok_transform_factory_table **dispatcher, long pair_manager);

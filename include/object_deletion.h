@@ -1,10 +1,12 @@
-/* Objects marked for deletion remain allocated until the end of the tick. */
+/* Requesting deletion marks an object without freeing it. objects_finish_tick normally frees marked
+   objects, but map changes and garbage collection can free them immediately. */
 
 #ifndef OBJECT_DELETION_H
 #define OBJECT_DELETION_H
 
-/* Makes the object count as hidden and releases its name, placement identity, map item, network entity
-   and blended values. Removes it from the carrier and garbage lists. */
+/* Unlinks attached lights if the object is visible and its root is in the clusters. Marks the object
+   for deletion, which hides it and its descendants. Releases its name, placement identity, map item,
+   network entity and blended values and removes it from the carrier and garbage lists. */
 void __stdcall object_request_deletion(long object_index);
 
 #endif

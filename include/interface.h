@@ -13,7 +13,8 @@ void interface_initialize_for_new_map(void);
 /* Detaches all first-person users. */
 void interface_dispose_from_old_map(void);
 
-/* Returns the tag index for an asset in the first interface block. The block and slot must exist. */
+/* asset_kind selects a tag reference within the first entry of the interface block. Returns its
+   tag index. The entry and slot must exist. */
 long __fastcall interface_globals_tag_at(short asset_kind);
 
 #endif

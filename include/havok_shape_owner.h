@@ -58,7 +58,7 @@ struct s_havok_broadphase_filter_info
 	long sweep_box_index;
 	long object_id;
 	long type;
-	long filter;
+	long filter; /* Collision key. The low five bits select a layer. Equal nonzero upper halves exclude a pair. */
 
 	__forceinline s_havok_broadphase_filter_info() : sweep_box_index(0), object_id(0),
 		type(k_havok_broadphase_volume_kind), filter(0) {}
@@ -98,7 +98,8 @@ public:
 	long world; /* Zero until the object joins a world. */
 	s_havok_world_collidable collidable;
 
-	/* Drop the shape reference before the property array releases its storage. */
+	/* Drop the shape reference before releasing the property array. If the last reference goes,
+	   shapes in the map's tag data keep a count of one. Other shapes are destroyed. */
 	virtual ~c_havok_world_shape_owner();
 	virtual void *get_type_descriptor();
 };

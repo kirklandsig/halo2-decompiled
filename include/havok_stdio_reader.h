@@ -25,7 +25,8 @@ public:
 	c_havok_stdio_reader(const char *name);
 	virtual ~c_havok_stdio_reader();
 
-	/* Opening the file sets the status. Once a read returns zero, even a successful seek leaves it false. */
+	/* Opening the file sets the status. A read of zero bytes clears it, even when count is zero.
+	   Later successful reads and seeks leave it false. */
 	virtual s_havok_stream_status status();
 
 	/* Return the number of bytes read, up to count. */
@@ -34,6 +35,7 @@ public:
 
 	/* Save the position without a read limit. Both mark operations return zero on success and one on failure. */
 	virtual long set_mark(long limit);
+	/* Seek from the start to saved_position, even if no mark has been set and the position is -1. */
 	virtual long rewind_mark();
 	virtual s_havok_stream_status seek_supported() { return true; }
 

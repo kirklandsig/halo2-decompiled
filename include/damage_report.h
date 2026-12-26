@@ -84,7 +84,8 @@ CHECK_OFFSET(s_damage_owner, team, 8);
 /* One report per target. The damage code fills it and the unit chooses its reaction before playback. */
 struct s_damage_report
 {
-	byte damage_kind; /* attack category in the low six bits, hit modifiers in the top two */
+	byte damage_kind; /* low six bits select the attack. The top two encode one modifier. */
+	/* 0 for none, 1 for a lethal region, 2 for a hit from behind or an attached projectile, 3 for a collision. */
 	byte unknown01[3];
 	union
 	{
@@ -96,17 +97,17 @@ struct s_damage_report
 	vector3f direction; /* blast direction at the node or direction of a direct hit */
 	point3f origin; /* remote playback uses the target position */
 	byte unknown30[4];
-	real scale; /* event scale times damage multiplier */
-	real feedback_scale; /* independent scale for player feedback */
+	real scale; /* event scale times damage multiplier, also used for the screen flash and player stun */
+	real feedback_scale; /* scales controller rumble, camera kick and shake */
 	union
 	{
-		long reaction_animation_index; /* NONE without a selected variant */
+		long reaction_animation_index; /* variant from the hit node, NONE if unspecified in a normal hit */
 		short reaction_animation_index_low;
 	};
-	short hit_node_index; /* NONE without a specific node */
+	short hit_node_index; /* NONE for an unspecified hit node. Forced deaths and variant child reports leave it zero. */
 	byte unknown42[2];
-	real body_damage;   /* fraction of body capacity */
-	real shield_damage; /* fraction of shield capacity */
+	real body_damage;   /* fraction of body capacity, clamped to 0 through 9 for transmission */
+	real shield_damage; /* fraction of shield capacity, clamped to 0 through 3 for transmission */
 	real distance; /* world units, zero on remote playback */
 	union
 	{

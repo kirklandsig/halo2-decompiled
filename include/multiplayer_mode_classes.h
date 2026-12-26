@@ -79,20 +79,25 @@ public:
 	   The groups cover shared settings, the whole game mode and a single player, in that order. */
 	virtual void initialize_shared_settings(s_engine_settings *settings);
 
-	/* Compare the groups selected by mask and report the changed groups through changed. */
+	/* Compare the groups selected by mask and add their changed bits to *changed. */
 	virtual void build_shared_settings(byte mask, dword *changed, s_engine_settings *settings);
+
+	/* The game finished bit in mask starts the finish countdown regardless of the value sent. */
 	virtual bool apply_shared_settings(byte mask, s_engine_settings *settings);
+
 	virtual void initialize_mode_state(long state_size, s_stats *stats) {}
 	virtual void build_mode_update(dword *flags, long state_size, long update) {}
 	virtual bool apply_mode_update(dword flags, long state_size, long update) { return false; }
+
 	virtual void initialize_player_state(long player_slot, long state_size, real *state);
 
-	/* Replace the requested mask with the fields that changed for this player slot. */
+	/* Replace the requested mask with the fields written, or zero for an empty slot.
+	   Always write a requested death marker so the client restarts its timer. */
 	virtual void build_player_update(
 		short player_slot, dword *mask, long state_size, s_replicated_player_state *state);
 
 	/* Reject the update if the player slot is empty. */
-	virtual bool apply_player_update(short player_index, dword mask, long state_size, s_player_update *update);
+	virtual bool apply_player_update(short player_slot, dword mask, long state_size, s_player_update *update);
 
 	/* Write a recognized event token and return the character count. The default returns zero. */
 	virtual long get_event_token_text(long token, long token_length, long event, long destination, long remaining);
@@ -118,12 +123,12 @@ public:
 
 	/* Keep the same target when a player changes slots. */
 	virtual void on_player_index_changed(long old_player_index, long new_player_index);
-	virtual void draw_player_hud(long local_player_index);
+	virtual void draw_player_hud(long local_user_index);
 
 	/* The kill award and the bonus for killing a leader can both score. */
 	virtual void on_player_kill(long killer, long victim, bool suicide_or_betrayal, long award);
 
-	/* Only k_kill_scoring_selector succeeds. */
+	/* Return true only for selector 1. */
 	virtual bool v4(long selector);
 };
 
@@ -141,7 +146,7 @@ public:
 	virtual long get_simulation_entity_type() { return _simulation_entity_oddball_globals; }
 	virtual bool initialize_for_map();
 	virtual void on_player_ready(long player_index);
-	virtual void draw_player_hud(long local_player);
+	virtual void draw_player_hud(long local_user_index);
 	virtual void update_player(long player_index);
 
 	/* The host updates each ball and replaces missing balls. */

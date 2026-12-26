@@ -25,7 +25,8 @@ struct s_collision_model_lookup
 	bool initialize(long object_handle);
 };
 
-/* A negative permutation skips the region and the key packs node, BSP, permutation and region from low byte to high. */
+/* The walk skips regions with a missing or out-of-range permutation or no BSPs in that permutation.
+   The key packs node, BSP, permutation and region from low byte to high. NONE also marks the start. */
 struct s_collision_model_walk
 {
 	s_table *collision_model;
@@ -51,11 +52,14 @@ struct s_table_holder;
 struct s_mix_output;
 struct s_mix_source;
 
-/* Returns the BSP selected by the region, permutation and BSP bytes of a valid key. Ignores the node. */
+/* holder is a view of s_collision_model_lookup. Returns the BSP selected by the region,
+   permutation and BSP bytes of a valid key. Ignores the node. */
 void *__fastcall collision_model_object_resolve_bsp_key(s_table_holder *holder, dword bsp_key);
 
-/* Maps model permutations to collision regions. NULL permutations select the first in every
-   region. Without model data, copies the supplied choices directly. */
+/* Initializes the first fields of s_collision_model_walk from the collision model's address.
+   Maps the object's model permutations to collision regions, skipping unmapped regions.
+   NULL permutations select the first in every region. Without model data, copies the supplied
+   choices directly. Call advance() to get the first BSP. */
 void __fastcall collision_model_bsp_iterator_initialize(
 	dword collision_model, s_mix_output *iterator, s_mix_source *model_tag_data, signed char *region_permutations);
 

@@ -1,4 +1,5 @@
-/* Before physics, moving platforms wake nearby objects and mark them as riders. */
+/* Before physics, moving platforms wake nearby objects and mark them as riders.
+   After physics, each platform records how far it moved and turned so its riders can follow it. */
 
 #ifndef MOVING_PLATFORMS_H
 #define MOVING_PLATFORMS_H
@@ -7,7 +8,8 @@ union vector3f;
 
 /* Move an unparented rider when its platform has a main body and two valid samples. Otherwise return false.
    If rotate and the platform allow turning, delta gets the platform velocity at the new position and velocity
-   gets the rotated relative velocity. Otherwise delta gets displacement per second and velocity its original value. */
+   gets the rider's rotated relative velocity. Otherwise delta gets the displacement per second and velocity
+   gets the rider's velocity before that amount is subtracted from it. */
 bool __fastcall object_move_with_platform(long object_index, vector3f *delta, bool rotate, vector3f *velocity);
 
 /* The first platform to find a rider keeps it for this tick. Weapons, equipment, garbage and projectiles

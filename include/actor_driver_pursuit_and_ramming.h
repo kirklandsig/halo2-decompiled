@@ -1,4 +1,5 @@
-/* A driver follows the target while charging, then holds a fixed heading to ram it. */
+/* A driver follows the target while charging. When the gap closes, a ground driver can commit to a
+   fixed heading to ram it. If the ram is ruled out, the driver seeks another firing position. */
 
 #ifndef ACTOR_DRIVER_PURSUIT_AND_RAMMING_H
 #define ACTOR_DRIVER_PURSUIT_AND_RAMMING_H

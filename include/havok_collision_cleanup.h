@@ -1,4 +1,4 @@
-/* Taking down the interfaces of a collision filter. */
+/* Destroying the base classes of the mask collision filter. */
 
 #ifndef HAVOK_COLLISION_CLEANUP_H
 #define HAVOK_COLLISION_CLEANUP_H

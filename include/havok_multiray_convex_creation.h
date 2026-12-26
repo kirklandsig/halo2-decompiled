@@ -1,4 +1,5 @@
-/* Create a collision agent with one inactive contact for each ray of the multiray body. */
+/* Create a collision agent with one inactive contact slot per ray. The agent keeps the contact manager.
+   Construction uses only the multiray body's ray count and ignores convex_body and dispatcher. */
 
 #ifndef HAVOK_MULTIRAY_CONVEX_CREATION_H
 #define HAVOK_MULTIRAY_CONVEX_CREATION_H

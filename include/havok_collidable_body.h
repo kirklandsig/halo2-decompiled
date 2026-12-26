@@ -9,7 +9,7 @@
 struct s_havok_collidable_body
 {
 	c_havok_referenced_object *shape;
-	long key; // NONE for a standalone shape
+	long key; // Child key in the parent collection, NONE for a standalone shape
 	long placement; // Address of the placement, with the transform at +0x20
 	long parent; // Address of the parent body, zero at the root
 

@@ -6,9 +6,10 @@
 
 struct s_juggernaut_globals;
 
+/* The round state holds a mask of juggernauts and a mask of their teams. Clients rebuild the team mask. */
 extern s_juggernaut_globals *g_juggernaut_globals;
 
-/* Tests the role bit for a player slot. The caller supplies the slot without its salt. */
+/* Returns true if the player is a juggernaut. Supply a slot from 0 to 15 without its salt. */
 bool __fastcall juggernaut_is(short player_index);
 
 #endif

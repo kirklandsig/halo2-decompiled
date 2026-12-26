@@ -16,6 +16,6 @@ void __cdecl havok_sphere_welder_reverse_proximity(
 /* Cast in the opposite direction and return hits in the original frame. The optional second collector
    receives contacts at the start of the cast. */
 void __cdecl havok_sphere_welder_reverse_cast(
-	void const *wrapped_body, void const *sphere_body, void const *input, void *collector, void *second_collector);
+	void const *wrapped_body, void const *sphere_body, void const *input, void *collector, void *start_collector);
 
 #endif

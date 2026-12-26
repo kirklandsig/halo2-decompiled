@@ -1,4 +1,4 @@
-/* Discard the sphere array only if the description owns its storage. */
+/* Pass the whole sphere set description. Release its sphere storage only if the capacity's high bit is clear. */
 
 #ifndef HAVOK_MULTISPHERE_DESCRIPTION_CLEANUP_H
 #define HAVOK_MULTISPHERE_DESCRIPTION_CLEANUP_H

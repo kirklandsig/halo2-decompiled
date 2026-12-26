@@ -19,7 +19,7 @@ struct s_havok_contact_modifier_view
 	union
 	{
 		float scale_a;
-		void const *velocity;
+		void const *velocity; // Saved by the modifier. The builder reads body A's surface velocity instead.
 	} value;
 	float scale_b; // For velocity this holds the sign, -1 for body A or +1 for B
 };
@@ -48,7 +48,8 @@ struct s_havok_accumulator_prefix
 	float inverse_mass[k_havok_contact_vector_lanes]; // Three inverse inertia terms, then inverse mass
 };
 
-/* The builder saves A's four terms followed by B's for the callback after the contact. */
+/* The builder writes two records. The callback before the contact reads the scales. The callback
+   after it reads saved, with A's four original terms followed by B's. Both use the body pointers. */
 struct s_havok_mass_restore
 {
 	float saved[2 * k_havok_contact_vector_lanes];

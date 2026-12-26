@@ -1,5 +1,5 @@
-/* Actors in a clump share a list of props, the objects they know about. Each actor also has
-   its own reference to each prop so it can track what it has noticed. */
+/* Nearby actors on the same team form a clump and share a list of props, the objects they know about.
+   Each actor tracks what it has noticed through its own prop references, as space permits. */
 
 #ifndef AI_CLUMPS_H
 #define AI_CLUMPS_H
@@ -53,7 +53,7 @@ struct s_clump
 	short minimum_prop_priority;
 	short state; /* e_clump_phase */
 	long state_time; /* Game tick when the phase began. */
-	real prop_priority_range;
+	real prop_priority_range; /* Distance scale for scoring props. At least 50 world units. */
 	union
 	{
 		byte has_seen_enemy;
@@ -61,7 +61,7 @@ struct s_clump
 	};
 	byte unknown31[3];
 	long last_enemy_sighting_time; /* Game tick, or NONE before the first sighting. */
-	long last_player_contact_time; /* Game tick used to postpone cleanup. */
+	long last_player_contact_time; /* Game tick used to postpone cleanup, or NONE before first contact. */
 	union
 	{
 		byte cleanup_pending;
@@ -133,9 +133,9 @@ long clump_find_object_prop(long clump_index, long object_index);
 /* Start at the first member. clump_advance_member_walk returns each actor in turn. */
 void clump_actor_iterator_begin(long clump_index, s_iterator *iterator);
 
-/* A search result needs a live target and no earlier announcement. Enemies of the players
-   check for another observer on their side. Other clumps wait for a second without player gunfire
-   and for members to lose contact with their targets. */
+/* Require a clump, a live target and no earlier announcement. For enemies of the players,
+   no other actor on their side may have contact with the target. Other clumps wait for a second
+   without player gunfire and for members to lose contact with their targets. */
 bool clump_can_announce_search(long prop_index, long actor_index, long clump_index);
 
 /* Active clumps drop invalid props each tick. Once a second all clumps regroup. On other tenth-second
@@ -143,8 +143,9 @@ bool clump_can_announce_search(long prop_index, long actor_index, long clump_ind
    state. */
 void __fastcall clump_update_all();
 
-/* Updates the activity and the center of each active clump, puts every active actor into the clump that
-   fits it best, then removes marked actors and empty clumps. */
+/* Refresh active clumps and assign awake actors to the best fitting clump on their team.
+   Try to create a clump if none fits. Remove empty clumps and check marked actors for cleanup.
+   An awake actor stays if a player is nearby or can see it. */
 void __fastcall clump_regroup_all();
 
 /* Count members at each threat level. Enter the highest state that qualifies.

@@ -10,8 +10,9 @@ enum { k_cache_file_sector_size = 0x200 };  /* reads from the map files are whol
 struct s_cache_header;
 
 /* The top two bits of location select the current map, main menu, shared or campaign shared map in that
-   order. The low bits are a byte offset. Queues size bytes in the given async category and returns the task
-   number. The running count in bytes_read is optional. Keep the buffer and outputs alive until done. */
+   order. The low bits are a byte offset. The caller rounds size up to whole sectors.
+   Returns the task number. Keep the buffer and outputs alive until done. A short read also sets done.
+   The optional bytes_read receives the running total and is untouched if the first seek fails. */
 long __fastcall cache_file_queue_location_read(
 	dword location, long size, void *buffer, dword *bytes_read, bool *done, long category, long priority);
 
@@ -19,7 +20,8 @@ long __fastcall cache_file_queue_location_read(
 bool __fastcall cache_file_read_map_header(char const *map_name, s_cache_header *header);
 
 /* Deletes obsolete slots and opens or resizes the rest. The first size mismatch also removes later files.
-   Invalid slots get empty headers in memory. */
+   The campaign shared map must also match the map_value in its source file. Invalid maps lose
+   their headers in memory, but their slots can stay open for another copy. */
 void __fastcall cache_files_open_slots(void);
 
 #endif

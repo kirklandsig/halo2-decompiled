@@ -42,7 +42,8 @@ struct s_online_friend
 struct s_online_game_invite;
 
 /* The player menu decodes the friend's activity, lobby and game mode using online_player_status_texts.h.
-   The time byte supplies either minutes in this activity or minutes in the session. */
+   The time byte gives the upper end of an interval, from 1 to 600 minutes, for either the activity
+   or the session. The other duration stays zero. */
 struct s_friend_presence_status
 {
 	long state;
@@ -70,7 +71,7 @@ long __fastcall online_friends_enumerate(DWORD controller_index);
 /* Copies up to MAX_FRIENDS records and returns the count. Returns zero until connected with results. */
 short __fastcall online_friends_get_latest(long task_index, XONLINE_FRIEND *friends);
 
-/* Takes a friend off the list. Of the friend's state only the flag for a received request is sent. */
+/* Removes a friend only while connected. Of the friend's state only the received request flag is sent. */
 void __fastcall online_friends_remove(DWORD controller_index, const XONLINE_FRIEND *friend_record);
 
 /* Replies while connected. Any answer other than yes or no blocks further requests. */
@@ -88,8 +89,8 @@ DWORD __fastcall online_friend_flags_get_state(dword flags);
    a null pointer that the invite dereferences. */
 void __fastcall online_friends_game_invite(DWORD controller_index, XONLINE_FRIEND *friend_record);
 
-/* Answers a game invite of a friend who is online with an e_game_invite_answer. The last one only removes the
-   invite. */
+/* Requires a connection and an online friend with a received invitation. Pass an e_game_invite_answer.
+   Here _game_invite_answer_never only removes the invitation. */
 void __fastcall online_friends_answer_game_invite(
 	DWORD controller_index, const XONLINE_FRIEND *friend_record, long answer);
 
@@ -98,9 +99,11 @@ void __fastcall online_friends_answer_game_invite(
 void __fastcall online_game_invite_answer(
 	DWORD controller_index, const s_online_game_invite *invite, long answer);
 
+/* Tests the title ID alone, even for an offline friend. */
 bool __fastcall online_friend_is_in_this_title(const XONLINE_FRIEND *friend_record);
 
-/* Looks up the game in the console language. Leaves name empty on failure or if either player is offline. */
+/* Looks up the game in the console language. name_length is the buffer capacity in wide characters.
+   Leaves name empty on failure, while disconnected or if the friend is offline. */
 void __fastcall online_friend_get_title_name(const XONLINE_FRIEND *friend_record, wchar_t *name, short name_length);
 
 /* Makes a friend record with only the identifier and the gamertag of an account. */

@@ -42,7 +42,7 @@ public:
 	/* Append contacts to the collision output. */
 	virtual void process_collision(
 		s_havok_child_query_body const *wrapped_body, void const *other_body, void const *input,
-		void *collector);
+		void *contact_output);
 
 	/* Release the child agent before deleting this pair. */
 	virtual void cleanup();
@@ -83,7 +83,7 @@ public:
 	/* Append contacts to the collision output. */
 	virtual void process_collision(
 		s_havok_child_query_body const *other_body, void const *wrapped_body, void const *input,
-		void *collector);
+		void *contact_output);
 
 	/* Write true for a reversed pair. */
 	virtual void is_swapped(bool *result);
@@ -101,9 +101,13 @@ void __cdecl havok_wrapped_child_query_penetrations(
 void __cdecl havok_wrapped_child_query_closest_points(
 	s_havok_child_query_body const *wrapped_body, s_havok_child_query_body const *other_body,
 	s_havok_dispatch *const *input, void *collector);
+
+/* input points to the dispatcher field at the start of the full linear cast query. */
 void __cdecl havok_wrapped_child_query_linear_cast(
 	s_havok_child_query_body const *wrapped_body, s_havok_child_query_body const *other_body,
 	s_havok_dispatch *const *input, void *collector, void *start_collector);
+
+/* Create a pair agent that keeps the child agent for subsequent tests. */
 c_havok_wrapper_agent *__cdecl havok_wrapped_child_agent_create(
 	s_havok_child_query_body const *wrapped_body, s_havok_child_query_body const *other_body,
 	s_havok_dispatch *const *input, void *manager);
@@ -119,6 +123,8 @@ void __cdecl havok_wrapped_child_query_linear_cast_swapped(
 	s_havok_child_query_body const *other_body, s_havok_child_query_body const *wrapped_body,
 	s_havok_linear_cast_query const *input, c_havok_collision_point_collector *collector,
 	c_havok_collision_point_collector *start_collector);
+
+/* Create the pair agent for a wrapper supplied as the second body. */
 c_havok_wrapper_agent *__cdecl havok_wrapped_child_agent_create_swapped(
 	s_havok_child_query_body const *other_body, s_havok_child_query_body const *wrapped_body,
 	s_havok_dispatch *const *input, void *manager);

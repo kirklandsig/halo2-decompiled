@@ -20,8 +20,9 @@ struct s_online_message_block;
    The incoming count does not limit the number copied. */
 void __stdcall online_messages_enumerate(DWORD controller_index, s_online_message_entry *entries, long *count);
 
-/* Matches the sender. The friend request filter excludes only clan invites, and the clan invite
-   filter excludes only friend requests. Both the plain and game invite filters require a game invite. */
+/* Matches the sender's user ID. Callers pass an e_selected_player_source as message_kind.
+   Friends excludes clan invites, Clan excludes friend requests, and Recent Players and Postgame
+   require a game invite. The default excludes both friend requests and clan invites. */
 bool __fastcall online_messages_find_from(const XUID *sender, DWORD controller_index, long message_kind);
 
 /* Tells whether the user has a friend request from the sender among the messages. */
@@ -33,7 +34,8 @@ void __fastcall online_message_delete(DWORD controller_index, DWORD message_id, 
 /* Starts reading the message and marks it as read. Returns the task index or NONE. */
 long __fastcall online_message_details(DWORD controller_index, const s_online_message_entry *entry);
 
-/* Clears the buffer and both outputs before reading a property from the details task. Returns true
+/* Pass an e_online_message_property and a buffer size in bytes. Clears the buffer and both outputs
+   before reading from the details task. Returns true
    on success. Only a short buffer sets too_small and reports the required byte count. */
 bool __fastcall online_message_details_get_property(
 	long task_index, long property, void *buffer, DWORD size, bool *too_small, DWORD *required_size);
@@ -59,8 +61,9 @@ void __fastcall online_message_block_free(s_online_message_block *block);
 long __fastcall online_message_send_to_gamertag(
 	s_online_message_block *block, long controller_index, const char *gamertag);
 
-/* A plain message needs text or a voice recording. Returns the task index and leaves the block for the
-   task screen to free. If no task starts, frees the block immediately and returns NONE. */
+/* Friend requests and clan invites use only the first recipient. Game invites and plain messages
+   use recipient_count. A plain message needs text or a voice recording. Returns the task index and
+   leaves the block for the task screen to free. If no task starts, frees the block and returns NONE. */
 long __fastcall online_message_send_to_users(
 	s_online_message_block *block, long controller_index, const XUID *recipients, long recipient_count);
 

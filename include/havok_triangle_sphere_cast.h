@@ -8,8 +8,9 @@
 void __cdecl havok_triangle_sphere_closest_points(
 	void const *triangle_body, void const *sphere_body, void const *input, void *collector);
 
-/* Reverses the cast and puts hits back in the caller's frame. The optional start_collector
-   receives contacts at the start of the path. */
+/* Sweep the sphere in the opposite direction. The main collector shifts the hit by the triangle's
+   displacement times the hit fraction. The optional start_collector receives the starting contact
+   only below the original tolerance and uses the signed separation in place of the fraction. */
 void __cdecl havok_triangle_sphere_linear_cast(
 	void const *triangle_body, void const *sphere_body, void const *input, void *collector, void *start_collector);
 

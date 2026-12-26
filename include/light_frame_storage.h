@@ -37,7 +37,7 @@ struct s_light_frame_defaults
 	real secondary_color[k_shadow_light_components];
 	real intensity;
 	byte texture_offsets[k_light_texture_offset_count * sizeof(real)];  /* U and V */
-	real shadow_opacity;
+	real shadow_opacity;  /* object_shadow_render also writes this opacity directly to g_reset_storage. */
 	/* For lights in the pool, light_begin_rendering reads the shadow resolution scale, distance fade,
 	   secondary color fade and shadow filter fade from the last four fields. */
 	real shadow_resolution_scale;

@@ -1,5 +1,5 @@
 /* Actors can hold still, pass through a point or head for cover, a firing position or a perch.
-   A new goal needs a route. Keeping the same goal succeeds without a search until a path update is due. */
+   Repeating a point or firing position goal keeps its movement options and waits for the next path update. */
 
 #ifndef ACTOR_MOVEMENT_GOALS_H
 #define ACTOR_MOVEMENT_GOALS_H
@@ -30,9 +30,9 @@ struct s_actor_movement_goal
 	short goal_type;
 	bool can_pass_through;
 	byte field_3;
-	real pass_through_speed;
-	real speed_scale;
-	s_path_node_position goal_target;
+	real pass_through_speed; /* Zero skips the slowdown for a pass-through goal. */
+	real speed_scale; /* Zero uses a scale of one. */
+	s_path_node_position goal_target; /* Shares storage with a firing position reference or prop reference index. */
 	long goal_sector_index; /* NONE for a direct point. */
 	real arrival_radius_override; /* Zero selects the usual arrival radius. */
 	real prop_radius;
@@ -57,8 +57,8 @@ bool actor_set_point_goal(
 	bool can_pass_through);
 
 /* Find the start of the cover or peek animation. Dynamic cover requires markers.
-   A usable pose sets available_out even if the route fails. Only success claims the position
-   and writes the pose point, world facing and type. */
+   Initialize available_out to false. A usable pose sets it to true before route planning.
+   Only success claims the position and writes the pose point, world facing and type. */
 bool __fastcall actor_set_cover_pose_goal(
 	s_actor_cover_pose const *pose, long actor_index, s_reference reference,
 	s_actor_cover_marker const *markers, bool peek, s_path_node_position *pose_point_out,
@@ -68,17 +68,20 @@ bool __fastcall actor_set_cover_pose_goal(
    position as a point to pass through instead. */
 bool __stdcall actor_hold_position(long actor_index);
 
-/* Sets a direct point goal without a path sector. */
+/* Uses the flight route test without a sector, even for a ground actor. A point within 0.1 units
+   of the current direct goal keeps its movement options. */
 bool __fastcall actor_set_direct_point_goal(
 	long actor_index, s_path_node_position const *point, long target_object_index, bool can_pass_through);
 
-/* Pass the search that found the position, or NULL for a new route. An update that needs
-   fresh link exclusions discards the supplied search. */
+/* Use _goal_firing_position, _goal_direct_firing_position or _goal_perch from actor_path_movement.h.
+   Pass the search that found the position, or NULL for a new route. When updating the same goal,
+   active link exclusions cause the actor to discard the supplied search. */
 bool __stdcall actor_set_firing_position_goal(
 	long actor_index, short goal_type, s_reference reference, byte *search, bool can_pass_through);
 
 /* Estimate stopping distance from forward speed and the distance to accelerate to top speed
-   and then stop, both in world units. */
+   and then stop, both in world units. Either output may be NULL. Vehicles outside the strafing
+   steering mode count as stationary. */
 void __fastcall actor_estimate_braking_travel(
 	long actor_index, real *stopping_distance, real *accelerate_and_stop_distance);
 

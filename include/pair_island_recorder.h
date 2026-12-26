@@ -60,8 +60,8 @@ struct s_havok_recorded_island_array
 class __declspec(novtable) c_havok_island_recorder_storage : public c_havok_broadphase_pair_listener
 {
 public:
-	void *body;
-	s_havok_recorded_island_array values;
+	void *body; /* The fixed body's collidable, which can be either end of a pair. */
+	s_havok_recorded_island_array values; /* Islands in order of first encounter, for additions or removals. */
 	s_havok_island_pending_additions *storage[k_inline_island_count];
 
 	virtual ~c_havok_island_recorder_storage();
@@ -79,8 +79,8 @@ public:
 		values.capacity_and_flags = k_recorded_island_initial_capacity_and_flags;
 		body = tracked_body;
 	}
-	/* slot_1 is called for each pair that is added and slot_2 for each pair that is removed. Both skip a pair
-	   whose other entity is also fixed. Fixed entities share the fixed island. */
+	/* pair_input points to an s_havok_broadphase_collision_pair. slot_1 queues an addition
+	   and slot_2 a removal on the other body's island. Both skip fixed partners. */
 	virtual void slot_1(void const *pair_input);
 	virtual void slot_2(void const *pair_input);
 };

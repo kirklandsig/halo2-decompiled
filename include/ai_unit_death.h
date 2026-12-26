@@ -1,4 +1,4 @@
-/* Death cries, reports to squadmates and incidents between allied teams. */
+/* Death cries, reports to the dead actor's clump and incidents between allied teams. */
 
 #ifndef AI_UNIT_DEATH_H
 #define AI_UNIT_DEATH_H

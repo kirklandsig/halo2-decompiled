@@ -95,8 +95,8 @@ struct s_havok_keyed_agent_array
 	}
 };
 
-/* The two sides of a query and what a query fills in. havok_collection_queries.cpp and
-   havok_collection_swapped_agent.cpp define them. */
+/* havok_collection_queries.cpp defines the query sides and penetration collector.
+   havok_collection_swapped_agent.cpp defines the contact output and cast input. */
 struct s_havok_collection_query_side;
 struct s_havok_early_out_collector;
 struct s_havok_collection_contact_output;
@@ -124,12 +124,14 @@ public:
 	}
 
 	/* Skip accepted children for which the dispatcher creates no agent. */
-	c_havok_collection_agent(s_havok_list_parent_body const *description, c_havok_child_dispatch_shape **other,
-		s_havok_list_agent_context const *context, long manager);
+	c_havok_collection_agent(s_havok_list_parent_body const *collection_body, c_havok_child_dispatch_shape **other,
+		s_havok_list_agent_context const *context, long shared_contact_manager);
 
 	/* Stop as soon as the collector signals early_out. */
 	virtual void havok_collection_agent_penetrations(s_havok_collection_query_side const *body,
 		s_havok_collection_query_side const *other, void const *input, s_havok_early_out_collector *collector);
+
+	/* Sends the closest points from every stored child agent to the same collector. */
 	virtual void havok_collection_agent_closest_points(s_havok_collection_query_side const *body,
 		s_havok_collection_query_side const *other, void const *input, void *collector);
 
@@ -138,6 +140,8 @@ public:
 	virtual void havok_collection_agent_linear_cast(s_havok_collection_query_side const *body,
 		s_havok_collection_query_side const *other, s_havok_collection_cast_query const *query,
 		void *collector, void *start_collector);
+
+	/* Appends contacts from every stored child agent to contact_output. */
 	virtual void havok_collection_agent_collect_contacts(s_havok_collection_query_side const *body,
 		s_havok_collection_query_side const *other, void const *input,
 		s_havok_collection_contact_output *contact_output);
@@ -146,8 +150,9 @@ public:
 	virtual void cleanup();
 	virtual void is_swapped(bool *result) { *result = false; }
 
-	/* Refreshes accepted agents, adds missing entries even for null results and drops rejected keys. */
-	virtual void havok_collection_agent_update_filter(s_havok_list_parent_body const *description,
+	/* Refreshes accepted agents and adds missing entries even if the factory returns null.
+	   Removing a rejected key moves the last entry into its place. */
+	virtual void havok_collection_agent_update_filter(s_havok_list_parent_body const *collection_body,
 		c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context);
 };
 

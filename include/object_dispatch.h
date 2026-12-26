@@ -15,7 +15,8 @@
 enum { k_object_type_hierarchy_size = 16 };
 
 /* An object type definition. There is one for each concrete type and one for each base type ("object",
-   "unit", "item", "device"). Event callbacks take the object index first. Dispatch skips NULL callbacks
+   "unit", "item", "device"). Per-object callbacks take the object index first. adjust_placement runs
+   before allocation and takes the placement alone. Dispatch skips NULL callbacks
    and visits base types first. Creation stops on failure. Visibility and function queries stop at the first answer. */
 struct s_object_type_definition
 {
@@ -49,9 +50,9 @@ struct s_object_type_definition
 		};
 	};
 
-	/* A false result tells the caller to undo creation. The failed argument points to a flag
-	   that can report a memory shortage. */
-	bool (__stdcall *create)(long object_index, long placement, long failed);
+	/* A false result tells the caller to undo creation. The last two arguments are the addresses
+	   of the placement and a flag the type can set to report a memory shortage. */
+	bool (__stdcall *create)(long object_index, long placement, long out_of_memory_address);
 	/* places the object from its scenario datum */
 	void (__stdcall *place)(long object_index, long scenario_datum);
 	byte unknown34[4];
@@ -62,8 +63,8 @@ struct s_object_type_definition
 	bool (__stdcall *update)(long object_index);
 	/* the second update of a tick, after the physics and after the node matrices are rebuilt */
 	void (__stdcall *late_update)(long object_index);
-	/* true when the type decides itself whether the object is in one of the clusters, a bit vector; the
-	   answer goes to *visible. Only machines are asked */
+	/* Only machines are asked. clusters points to a bit vector and visible to a bool initially false.
+	   A machine with portals returns true and sets the bool if either side of a portal is visible. */
 	bool (__stdcall *test_cluster_visibility)(long object_index, long clusters, long visible);
 	/* true when the type has the named function value; *enabled tells whether it is on */
 	bool (__stdcall *query_function_value)(long object_index, long name, real *value, bool *enabled);
@@ -76,7 +77,7 @@ struct s_object_type_definition
 	byte unknown60[4];
 	/* the object's parent was destroyed by damage; true keeps the news from the object's own children */
 	bool (__stdcall *on_parent_destroyed)(long object_index);
-	/* the object was moved to a position and orientation */
+	/* The type can adjust the proposed position and axes before the move. Omitted vectors have address zero. */
 	void (__stdcall *on_moved)(long object_index, long position, long forward, long up);
 	/* the animation's node orientations, the root matrix and the node matrices are ready to be adjusted */
 	void (__stdcall *adjust_node_orientations)(long object_index, long node_mask, long node_count,
@@ -112,7 +113,8 @@ CHECK_SIZE(s_object_type_definition, 0xc8);
 
 #define OBJECT_TYPE_DEFINITION_FOR(object_index) (g_object_type_definition_table[OBJECT_DATUM_AT(object_index)->type])
 
-/* Passes the node mask and the address of the sampled orientations to each type for adjustment. */
+/* Lets each type adjust the sampled orientations before pose blending. node_mask is the address of a
+   bit vector selecting nodes, or zero for all nodes. orientations is the address of the array. */
 void __fastcall object_dispatch_adjust_node_orientations(
 	long object_index, long node_mask, long node_count, long orientations);
 

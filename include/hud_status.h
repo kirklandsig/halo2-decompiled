@@ -174,7 +174,7 @@ struct s_hud_player_status
 	short grenade_count_0;
 	short grenade_count_1;
 	short magnification_step; /* NONE when unzoomed, zero at the first zoom step. */
-	byte zoom_without_weapon;
+	byte zoom_without_weapon; /* Zoomed while the primary weapon is present but cannot currently zoom. */
 	byte has_motion_sensor;
 	byte has_shields;
 	byte unknown41[0x3];
@@ -210,7 +210,7 @@ struct s_hud_player_status
 	real rival_score_fraction;
 	byte show_charge;
 	byte unknown21d[0x3];
-	real charge_fraction;
+	real charge_fraction; /* Bomb charge in Assault or the player's capture progress in Territories. */
 	union
 	{
 		byte has_talker;
@@ -309,8 +309,8 @@ CHECK_OFFSET(s_interface_pulse, flash_ticks, 0x0);
 CHECK_OFFSET(s_interface_pulse, fade_ticks, 0x1);
 CHECK_OFFSET(s_interface_pulse, flashes_left, 0x2);
 
-/* The HUD's state for one local player. A lost part of the shield stays in sight as shown_shield and fades out;
-   shield_fade_time is how long it has done so, in seconds. */
+/* The HUD's state for one local player. When the shield drops, shown_shield holds the old level for
+   half a second. shield_fade_time stays at zero during the hold and counts seconds afterwards. */
 struct s_new_hud_user
 {
 	real shown_shield;
@@ -342,7 +342,7 @@ struct s_new_hud_globals
 	s_new_hud_user users[k_hud_user_count];
 	long text_count; /* Quantity to insert into the current HUD message. */
 	long player_index; /* Player supplying shader colors, initially NONE. */
-	long betrayer_player_index; /* while the text of the betrayal prompt is made, else NONE */
+	long betrayer_player_index; /* Set while building the betrayal prompt and reset to NONE afterwards. */
 	union
 	{
 		s_hud_player_status *current_status; /* Cleared after drawing the HUD. */

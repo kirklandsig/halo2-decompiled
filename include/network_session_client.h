@@ -9,7 +9,7 @@ class c_session_client;
 struct s_session_request;
 class c_network_game_session;
 
-/* Unlink and free a queued request. Ignore requests outside this queue. */
+/* Pass a non-null request. Unlink and free it if it belongs to this queue. */
 void __fastcall session_client_remove_request(c_session_client *client, s_session_request *request);
 
 /* Return true once every member has the map ready or is in the game. In the optional mask, a set bit

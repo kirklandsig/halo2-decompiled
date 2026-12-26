@@ -19,7 +19,7 @@ enum
 	k_object_has_attached_light = 1 << _object_has_attached_light_bit,
 	_object_has_looping_sound_bit = 5,
 	k_object_has_looping_sound = 1 << _object_has_looping_sound_bit,
-	_object_is_collidable_bit = 9,  /* it is among the collidable objects of its clusters */
+	_object_is_collidable_bit = 9,  /* selects the colliding partition when the object enters clusters */
 	_object_is_mirrored_bit = 10,
 	_object_never_fades_bit = 19,
 	_object_collision_exclusion_bit = 20,
@@ -105,7 +105,7 @@ struct s_object_common_datum
 	vector3f angular_velocity;  /* radians per second */
 	real scale;
 
-	/* These two words form the s_placement_identifier. */
+	/* These two 32-bit fields form the s_placement_identifier. */
 	long identifier;
 	union
 	{
@@ -123,7 +123,7 @@ struct s_object_common_datum
 		};
 	};
 	short name_index;  /* scenario object name, or NONE */
-	byte bsp_index;
+	byte bsp_index;  /* departure BSP for the next map transition, 0xff if unspecified */
 	union
 	{
 		char map_item_index;  /* NONE until assigned a map item */
@@ -135,7 +135,7 @@ struct s_object_common_datum
 	byte awake_ticks;  /* initial countdown for animated objects */
 
 	long havok_component_index;  /* NONE without a physics component */
-	long platform_index;
+	long platform_index;  /* carrier object index, used with the current and previous platform contact flags */
 	long last_active_time;  /* game tick used to measure inactivity */
 	union
 	{
@@ -204,9 +204,11 @@ struct s_object_common_datum
 		long lingering_body_damage_bits;
 	};
 	short shield_stun_ticks;  /* ticks until recharge, 0x7fff for permanent stun */
-	short body_stun_ticks;
-	byte shield_damage_ticks;  /* 0xff until set */
-	byte body_damage_ticks;  /* 0xff until set */
+	short body_stun_ticks;  /* ticks until body recharge */
+	/* Damage timers count up from a hit to at most 127, with 0xff for no timer. During a scripted
+	   shield fade, shield_damage_ticks counts down and lingering_shield_damage is the change per tick. */
+	byte shield_damage_ticks;
+	byte body_damage_ticks;
 	union
 	{
 		byte vitality_flags;

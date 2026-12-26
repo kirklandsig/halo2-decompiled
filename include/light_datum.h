@@ -12,7 +12,7 @@
 enum
 {
 	k_light_datum_enabled_flag = 1,
-	k_light_datum_lit_flag = 2,  /* enabled, with a size and a color */
+	k_light_datum_lit_flag = 2,  /* enabled, with a positive radius scale and at least one nonblack color */
 	k_light_datum_placed_flag = 4,  /* by the scenario */
 	k_light_datum_connected_flag = 8,  /* in the cluster partition */
 	k_light_datum_has_lifetime_flag = 0x10,
@@ -79,8 +79,10 @@ struct s_light_datum
 	vector3f attach_up;
 	s_light_frame frame;
 	real camouflage_fade;
-	real scale;
-	real fraction;  /* Blend between the two sets of colors, intensities and radius scales. */
+	real scale;  /* Initial blend fraction for an effect, 1 for placed and attached lights. */
+	/* An attachment takes its fraction from an object function. A timed effect multiplies scale by the
+	   remaining fraction of its transition. Both blend colors and intensity. All lights blend radius scales. */
+	real fraction;
 	color3f primary_color;
 	color3f secondary_color;
 	real intensity;
@@ -138,8 +140,8 @@ struct s_light_shape
 		struct
 		{
 			real unused;
-			vector3f direction;
-			real distance;
+			vector3f direction;  /* One step advances one unit along the light's forward axis. */
+			real distance;  /* Forward distance to the frame endpoint, or 1 when using the forward axis instead. */
 			real slope_x;
 			real slope_y;
 			real aspect;
@@ -207,15 +209,15 @@ struct s_light_settings
 	real minimum_radius;
 	byte unknown9c[4];
 	long beam_index;
-	short game_type_restriction;
+	short game_type_restriction;  /* A value of 2 permits attachment lights only in game types 4 and 5. */
 	byte unknowna6[0xb0 - 0xa6];
 	real duration;  /* Seconds. Only a positive duration gives an effect light a lifetime. */
 	byte unknownb4[2];
 	short transition;
-	/* Table indices for distance, shadow and secondary color fades. */
+	/* Indices into the fade distance tables, 0 to 4. */
 	short fade_distance;
-	short fade_color;
-	short fade_range;
+	short fade_color;  /* Shadow opacity and shadow map resolution. */
+	short fade_range;  /* Secondary color. */
 	byte unknownbe[2];
 	s_light_animation animation;
 };

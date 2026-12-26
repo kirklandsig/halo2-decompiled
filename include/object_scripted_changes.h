@@ -7,14 +7,15 @@
 
 union vector3f;
 
-/* Joins the other marker to the first. Skips NONE indices, carried items and children already attached. */
+/* Attaches other_object_index to object_index. A zero or NONE other_marker_name puts the child's origin
+   at the parent marker. Skips NONE object indices and children already attached or carried. */
 void __fastcall object_attach_at_markers(
 	long object_index, long marker_name, long other_object_index, long other_marker_name);
 
 void __fastcall scripted_vector_scale(vector3f const *vector, real scale, vector3f *result);
 
 /* Sets linear velocity in world units per second along the three local axes. Ignores NONE.
-   Speeds above 0.01 wake the object and its parents. */
+   A combined speed above 0.01 wakes the object and its parents and requests a late update. */
 void __fastcall object_set_velocity_along_axes(
 	long object_index, real forward_speed, real left_speed, real up_speed);
 

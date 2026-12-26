@@ -5,8 +5,9 @@
 
 #include "base_definitions.h"
 
-/* Saves the defaults for the saved file type under a wide-character name. The controller index is unused.
-   Returns the disk file index or NONE. If writing fails, removes the new file. */
+/* Saves the built-in defaults for a playable variant file type (e_saved_game_type).
+   variant_name points to a wide string. The variant keeps at most k_variant_name_limit characters.
+   The controller index is unused. Returns the disk file index or NONE and removes a failed save. */
 long __fastcall game_variant_create_saved_file(long saved_type, long controller_index, byte *variant_name);
 
 #endif

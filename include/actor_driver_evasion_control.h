@@ -5,8 +5,9 @@
 
 struct s_slot;
 
-/* Predicts the driver's position half a second ahead, steers and aims along the escape route, and requests a
-   boost once facing that way. */
+/* Predicts the strafing driver's position half a second ahead. Steers away from slow hazards and across
+   the path of hazards moving faster than 1.5 units per second. Aims along the escape route, requests
+   boost once facing that way and requests fire if the current target is perceived. Leaves slot alone. */
 void __stdcall actor_behavior_driver_evasion_control(long actor_index, s_slot *slot);
 
 #endif

@@ -23,8 +23,8 @@ void __fastcall live_feedback_open_for_player(long controller_index);
 /* Opens the feedback dialog for the sender of the selected message. */
 void __fastcall live_feedback_open_for_message(long controller_index);
 
-/* Declines the invitation using the message and session id. If either is missing, only an online friend
-   with an invitation on record can receive a reply. */
+/* message points to an s_online_message_entry. Its title and time go with the supplied session ID.
+   With a null message or zero ID, only an online friend with an invitation on record can receive a reply. */
 void __stdcall online_message_decline_game_invite(
 	void *message, long controller_index, unsigned __int64 session_id);
 
@@ -47,8 +47,9 @@ void __stdcall online_friend_join_with_mode(long controller_index, long mode);
 /* Starts joining the selected friend with the default squad options. */
 void __stdcall online_friend_join_selected(long controller_index);
 
-/* A user selection needs both a message and a session id to accept the invitation and become a friend
-   record. An existing friend record supplies the join target if either is missing. */
+/* For a player outside the friends list, requires an s_online_message_entry and a nonzero session ID.
+   Accepts the invitation and builds a friend record for the join. For a friend, a null message or
+   zero ID leaves the existing record as the join target. */
 void __stdcall online_message_join_invited_game(
 	long controller_index, void *message, unsigned __int64 session_id);
 
@@ -62,14 +63,16 @@ void __stdcall clan_invite_block(long controller_index);
    and matches. Otherwise shows the controller a dialog explaining why. */
 bool __fastcall online_squad_can_form(long controller_index);
 
-/* Asks the user to confirm removal of the selected friend. */
+/* Asks the user to confirm removal of the selected friend. Confirmation also deletes plain messages
+   received from that player. */
 void __fastcall online_friend_prompt_removal(long controller_index);
 
 /* Checks whether the user can leave the current clan and asks first, or accepts directly without a clan. */
 void __fastcall clan_invite_begin_acceptance(long controller_index);
 
-/* NONE removes the member or cancels a pending invitation. A new rank cannot exceed the caller's rank.
-   Transferring leadership requires confirmation. */
+/* Pass an e_clan_rank or NONE to remove a member or cancel an invitation. Changing or removing a member
+   requires at least _clan_rank_may_change_members and a higher rank than the member's. Pending invitations
+   bypass those checks. The new rank cannot exceed the caller's. Leadership requires confirmation. */
 void __stdcall clan_member_change_rank(long controller_index, long rank);
 
 #endif

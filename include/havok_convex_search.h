@@ -2,6 +2,7 @@
 
 #ifndef HAVOK_CONVEX_SEARCH_H
 #define HAVOK_CONVEX_SEARCH_H
+
 #include <xmmintrin.h>
 #include "layout_checks.h"
 
@@ -11,8 +12,8 @@ class c_havok_pair_support_shape;
 struct c_query_transform;
 struct s_havok_convex_search_state;
 
-/* The first three lanes hold the unit normal. The fourth holds the signed distance before
-   subtracting either shape's radius. */
+/* The first three lanes hold the unit normal in the first shape's frame. The fourth holds
+   the signed distance in world units before subtracting either shape's radius. */
 struct s_havok_convex_search_result
 {
 	__m128 normal_and_distance;
@@ -27,13 +28,15 @@ public:
 	char unknownd[0x170 - 0xd]; /* Includes the vertices, separating normal and scratch space. */
 
 	/* Transform the second shape into the first shape's space and update the cached vertices in state.
-	   Zero gives a usable normal and distance. A skipped penetration test returns 3. */
+	   Returns 0 on success, 1 if the penetration hull filled, 2 if penetration failed or 3 if a
+	   needed penetration test was skipped. The pair accepts a closest point only on status 0. */
 	int havok_convex_find_closest_features(
 		c_havok_pair_support_shape const *first_shape, c_havok_pair_support_shape const *second_shape,
 		c_query_transform const *transform, s_havok_convex_search_state *state,
 		s_havok_convex_search_result *closest);
 
-	/* Refine the overlapping features in the workspace and return the penetration solver status. State is unused. */
+	/* Refine the overlapping features in the workspace and return the penetration solver status
+	   (0, 1 or 2 above). The state argument is unused. */
 	int havok_convex_find_penetration_features(
 		c_havok_pair_support_shape const *first_shape, c_havok_pair_support_shape const *second_shape,
 		c_query_transform const *transform, s_havok_convex_search_state *state);

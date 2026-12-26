@@ -40,11 +40,13 @@ struct s_http_connection
 	/* Start idle and register a callback to close the connection on transport shutdown. */
 	s_http_connection();
 
-	/* Supply the IPv4 address and port in network byte order. The option sets the transport's
-	   connect flag. Return true and save the path if the connection starts, even if still pending. */
+	/* Supply the IPv4 address and port in network byte order. With use_connect_option set, the
+	   transport sets the socket's connection data before connecting. Return true and save the
+	   path if the connection starts, even if still pending. */
 	bool connect(long address, word port, char const *path, bool use_connect_option);
 
-	/* Set complete only for a DONE body. Return true while waiting for more data or on success.
+	/* Expect Content-Length as the last header, followed by a blank line and the body.
+	   Set complete only for an exact DONE body. Return true while waiting for more data or on success.
 	   A different body, a full buffer without a complete reply or a closed socket fails the upload. */
 	bool receive(bool *complete);
 

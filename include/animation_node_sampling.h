@@ -1,4 +1,5 @@
-/* Node masks and sampling a frame from an animation graph. */
+/* Apply an animation's pose to selected bones. Both samplers take a valid clip and the number
+   of destination nodes. The node mask selects destination nodes, one bit per node. */
 
 #ifndef ANIMATION_NODE_SAMPLING_H
 #define ANIMATION_NODE_SAMPLING_H
@@ -19,14 +20,15 @@ extern dword g_animation_combined_node_mask[k_animation_node_mask_words];
 dword const *__fastcall node_masks_combine(dword const *mask, dword const *other);
 
 /* Samples an animation of the graph at a frame position, cut to a whole frame unless interpolate is set.
-   Write or blend into transforms for the selected nodes (NULL selects all). An inherited clip uses
-   its node map. Weights at or below k_animation_epsilon leave the pose untouched. */
+   Write, blend or overlay the pose in transforms (NULL node_mask selects all). Supply the node map
+   in inheritance to remap an inherited clip. NULL uses the same node indices in both poses.
+   Weights at or below k_animation_epsilon leave the pose untouched but still fetch the clip data. */
 void __fastcall animation_graph_sample_frame(
 	s_graph_tag *graph, c_animation_in_graph animation_id, long node_count, real frame, real weight,
 	s_graph_inheritance *inheritance, dword const *node_mask, real_quaternion_transform *transforms,
 	bool interpolate);
 
-/* Samples an animation at a fraction of its length. Clamp to the clip ends and request interpolation. */
+/* Sample from the first frame at ratio 0 to the last at 1. Clamp at either end and request interpolation. */
 void __fastcall animation_sample_by_ratio(
 	s_graph_tag *graph, c_animation_in_graph animation_id, long node_count, real ratio, real weight,
 	s_graph_inheritance *inheritance, dword const *node_mask, real_quaternion_transform *transforms);

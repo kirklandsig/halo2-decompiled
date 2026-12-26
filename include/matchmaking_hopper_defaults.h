@@ -7,12 +7,12 @@
 enum e_default_hopper
 {
 	_default_hopper_solo = 0,          /* 4 to 8 players, each alone */
-	_default_hopper_small_team,        /* two teams of 3 to 4, with limits for parties */
-	_default_hopper_duel,              /* 2 players */
-	_default_hopper_large_team,        /* two teams of 5 to 8, with limits for parties */
+	_default_hopper_small_team,        /* two teams of 3 to 4, parties of 1 to 4 */
+	_default_hopper_duel,              /* 2 players, each alone */
+	_default_hopper_large_team,        /* two teams of 5 to 8, parties of 1 to 5 */
 	_default_hopper_small_whole_team,  /* two parties of 3 to 4 */
 	_default_hopper_large_whole_team,  /* two parties of 6 to 8 */
-	_default_hopper_unrestricted_team  /* two teams of 2 to 4, with parties of any size */
+	_default_hopper_unrestricted_team  /* two teams of 2 to 4, parties of up to 8 can split across teams */
 };
 
 struct s_built_hopper;

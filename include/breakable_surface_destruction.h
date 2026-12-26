@@ -1,13 +1,14 @@
-/* Damage can shatter an intact surface, scatter fragments and wake bodies resting on it. */
+/* Damage can shatter an intact surface, scatter fragments and wake objects in the surface's bounds. */
 
 #ifndef BREAKABLE_SURFACE_DESTRUCTION_H
 #define BREAKABLE_SURFACE_DESTRUCTION_H
 
 struct s_damage_event;
 
-/* Pass the instance or NONE for the structure, its intact bit and the collision face that was hit.
-   Requires breaking enabled, a damage tag and positive resistance. A collision breaks resistance up to
-   10. Otherwise the chance is scaled damage times the armor multiplier divided by resistance. */
+/* Pass the instance or NONE for the structure, the index of its intact bit and the collision face hit.
+   The bit must still be set, breaking enabled and both damage and breakable surface tags present.
+   Collision damage breaks a surface with resistance above zero and at most 10. For other damage the
+   chance is scaled damage times the armor multiplier divided by positive resistance. */
 void __fastcall breakable_surface_try_shatter(
 	long geometry_instance_index, long intact_bit, s_damage_event *damage_event, long surface_index);
 

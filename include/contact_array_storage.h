@@ -31,7 +31,8 @@ struct c_contact_id_storage : c_contact_array_storage<unsigned char>
 	~c_contact_id_storage();
 };
 
-/* The solver stores a position and a normal per contact. */
+/* The solver stores a position and a normal per contact. The fourth component of position
+   holds the signed separation of the two surfaces. */
 struct c_contact_point_storage : c_contact_array_storage<s_havok_solver_contact_point>
 {
 	~c_contact_point_storage();

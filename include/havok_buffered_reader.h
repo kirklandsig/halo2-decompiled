@@ -19,7 +19,7 @@ public:
 	int mark;  /* -1 if there is no mark. */
 	int mark_limit;
 
-	/* Allocates size_ bytes. The first read fills the buffer. */
+	/* Allocates size_ bytes aligned to 64 bytes. The first read or skip can trigger a refill. */
 	c_havok_buffered_reader(c_havok_stream_reader *source_, long size_);
 	virtual ~c_havok_buffered_reader();
 
@@ -29,10 +29,11 @@ public:
 	/* Returns the number of bytes copied, possibly short if a refill fails. */
 	virtual int read(void *destination, int count);
 
-	/* Counts buffered bytes before refilling. On failure the count can include bytes still readable. */
+	/* Counts buffered bytes as skipped without advancing position before a refill. A failed refill
+	   can leave those bytes readable. With a valid mark at zero, skip can count them again. */
 	virtual long skip(long count);
 
-	/* Marking requires a nonzero capacity. */
+	/* Reports support for marks when capacity is nonzero. */
 	virtual c_havok_reader_mark_support mark_supported();
 
 	/* Marks the current position even if limit exceeds capacity. Returns 1 in that case, otherwise 0. */
@@ -40,6 +41,8 @@ public:
 
 	/* Returns 0 on rewind or 1 if the mark is absent. Only a refill checks the limit. */
 	virtual long rewind_mark();
+
+	/* Seeking requires a source that supports it. */
 	virtual s_havok_stream_status seek_supported();
 
 	/* Discards the buffer and mark even on failure. A relative seek starts at the source position. */
@@ -48,7 +51,8 @@ public:
 	/* Position of the next unread byte, or -1 if the source cannot tell. */
 	virtual long tell();
 
-	/* Drops a mark past its limit. Returns 1 for a failed source or an empty read, otherwise 0. */
+	/* Returns 1 if the source is unreadable or a read supplies no bytes. Drops a mark when
+	   position - mark exceeds mark_limit. Returns 0 without reading if the saved bytes fill the buffer. */
 	int havok_buffered_reader_refill();
 };
 

@@ -5,8 +5,9 @@
 
 #include "base_definitions.h"
 
-/* Ignores NONE. Snaps the position group to a value clamped to [0, 1]. Even without a group,
-   wakes the device and its parents and forces a device update. */
+/* Ignores NONE. Snaps the whole position group to a value clamped to [0, 1].
+   Only the named device gets the forced update flag. It gets the flag and wakes with its
+   parents even without a position group. */
 void __fastcall device_snap_position(long device_index, real target_position);
 
 #endif

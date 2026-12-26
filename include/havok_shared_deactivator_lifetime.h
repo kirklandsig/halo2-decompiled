@@ -6,7 +6,7 @@
 
 class c_havok_shared_deactivator;
 
-/* Return a newly allocated deactivator that always keeps its body awake. */
+/* Return a separate instance that votes against sleep in both tests. */
 c_havok_shared_deactivator *__cdecl havok_deactivator_create_no_sleep();
 
 #endif

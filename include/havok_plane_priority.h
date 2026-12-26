@@ -1,4 +1,5 @@
-/* The segment and triangle test can try the triangle's own plane before testing other directions. */
+/* The segment and triangle test computes the triangle's plane when value is true.
+   Otherwise it reuses the saved normal and the first endpoint's edge tests. */
 
 #ifndef HAVOK_PLANE_PRIORITY_H
 #define HAVOK_PLANE_PRIORITY_H

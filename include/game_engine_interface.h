@@ -27,11 +27,11 @@ public:
 	virtual void on_player_ready(long player_index) {}
 	virtual void on_player_left(long player_index) {}
 	virtual void on_player_returned(long player_index) {}
-	virtual void on_player_index_changed(long previous_index, long player_index) {}
+	virtual void on_player_index_changed(long old_player_index, long new_player_index) {}
 	virtual void on_player_team_changed(long player_index) {}
 	virtual void p11() {}
 
-	/* The simulation entities for the match now exist. */
+	/* Called after the round becomes active and the host has tried to create the match entities. */
 	virtual void on_game_started() {}
 	virtual void draw_objective_markers(long player_index) {}
 	virtual void draw_player_hud(long local_player_index) {}
@@ -56,11 +56,15 @@ public:
 	virtual bool teams_are_hostile(short team, short other_team) { return false; }
 	virtual void format_score_column_label() {}
 	virtual void on_player_hit(long attacker_index, long player_index, bool nonhostile) {}
+	/* killer can be NONE. kill_uncredited marks a kill against a nonhostile player.
+	   award is the kill bonus code (0 to 14), or NONE. */
 	virtual void on_player_kill(long killer, long victim, bool kill_uncredited, long award) {}
 	/* Returns the announcement for this kill or NONE to use the shared rules. */
 	virtual long get_kill_event(long killer, long victim, bool kill_uncredited) { return 0; }
 	virtual void add_spawn_influences() {}
 	virtual void meets_objective_conditions() {}
+	/* c_game_engine::v4 tests a selector here. Capture the Flag and Assault accept 0,
+	   Slayer and Juggernaut accept 1. */
 	virtual void p34() {}
 	/* Bonuses are camouflage (1), extra damage (2) and damage resistance (3). */
 	virtual bool player_has_bonus(long player_index, long bonus_type) { return false; }
@@ -73,7 +77,8 @@ public:
 	virtual void on_authority_transfer() {}
 
 	/* For each kind of state, initialize a baseline, collect requested changes and apply them on a client.
-	   Sizes are in bytes. A build leaves the changed bits in the output mask. */
+	   Sizes are in bytes. build_shared_settings adds bits to changed. The mode and player builds
+	   replace the requested mask at flags_address with the fields written. */
 	virtual void initialize_shared_settings(s_stats *settings) {}
 	virtual long build_shared_settings(long mask, long *changed, long settings_address) { return 0; }
 	virtual byte apply_shared_settings(long mask, long settings_address) { return 0; }

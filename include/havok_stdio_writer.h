@@ -26,14 +26,16 @@ public:
 	/* True while a file is attached. */
 	virtual s_havok_stream_status status();
 
-	/* Return bytes written or zero if closed. A zero result closes the file. A partial write keeps it open. */
+	/* Return bytes written or zero if closed. A zero write detaches the file and closes it if owned.
+	   A partial write keeps it open. */
 	virtual int write(const void *data, int count);
 
 	/* Flush only if a file is attached. */
 	virtual void flush_stream();
 	virtual void seek_supported(bool *result) { *result = true; }
 
-	/* Seek by a byte offset from the start, current position or end. Return zero on success and one on failure. */
+	/* Seek and tell require an attached file. Seek by a byte offset from the start, current position
+	   or end. Return zero on success and one on failure. */
 	virtual long seek(long offset, long origin);
 
 	/* Return the byte position or -1 on failure. */

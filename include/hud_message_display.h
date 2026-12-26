@@ -8,7 +8,8 @@
 #include "layout_checks.h"
 #include "hud_status.h"
 
-/* Split screen shows one fewer message but keeps the whole queue.
+/* Split screen keeps the whole queue but shows at most three messages, or two when the prompt,
+   tutorial or timed message occupies the top of the display.
    A macro, since hud_draw_player_messages subtracts a condition from it. */
 #define k_hud_message_count 4
 
@@ -40,7 +41,7 @@ struct s_hud_player
 {
 	s_hud_message messages[k_hud_message_count];
 
-	word prompt_text[k_hud_prompt_capacity]; /* Copy at most k_hud_prompt_length words. */
+	word prompt_text[k_hud_prompt_capacity]; /* The copy limit k_hud_prompt_length includes the terminator. */
 	long prompt_override; /* A nonzero value suppresses prompt text. The setters clear it. */
 	bool is_prompt_visible;
 	byte unknown445;
@@ -52,7 +53,7 @@ struct s_hud_player
 
 	long event_set_time; /* Game tick when the line was set. */
 	word event_text[k_hud_message_length];
-	bool is_event_active;
+	bool is_event_active; /* Set when the line is added. Drawing tests the start time and duration instead. */
 	byte event_sequence;
 	byte unknown4d4[4];
 	long event_start_time; /* First game tick of the fade. */
@@ -121,8 +122,8 @@ void __fastcall hud_timer_start(short minutes, short seconds);
    time. Each call adjusts a positive count even if the pause flag is unchanged. */
 void __fastcall hud_timer_set_paused(bool is_paused);
 
-/* Enabling a prompt clears its old text. Any change in visibility stays recorded until a message is added
-   to the queue. */
+/* Enabling a prompt clears its old text. Hiding it leaves the key and its age intact.
+   Visibility changes made here stay recorded until a message is added to the queue. */
 void __fastcall hud_prompt_set_visible(long local_player_index, bool is_visible);
 
 /* Changing the key restarts the flash. Play the sound only when the old key was NONE for over
@@ -157,8 +158,9 @@ void __fastcall hud_messages_clear_all(void);
    Each eligible local slot uses one tick of the shared timed message, even without a player. */
 void __fastcall hud_messages_update(long local_player_index);
 
-/* Draw the prompt, newest messages first, then the event and game status lines. Skip cutscenes
-   and views without an eligible HUD. Timed and tutorial messages reserve space above the queue. */
+/* Draw the prompt, sort the queue in place and draw newest messages first, then the event and
+   game status lines. Skip cutscenes and views without an eligible HUD. Timed and tutorial messages
+   reserve space above the queue, but only the prompt supplies text there. */
 void __fastcall hud_draw_player_messages(long local_player_index);
 
 #endif

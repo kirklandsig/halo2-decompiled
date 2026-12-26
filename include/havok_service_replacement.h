@@ -1,4 +1,5 @@
-/* Physics startup hands each service to Havok without adding a reference. Replacing it releases the old service.
+/* Physics startup hands each service to Havok without adding a reference. Each setter releases the old
+   service before storing the replacement, even if the two pointers are equal.
    Shutdown passes null to clear each service, releasing the allocator last. */
 
 #ifndef HAVOK_SERVICE_REPLACEMENT_H

@@ -9,7 +9,8 @@
 struct s_slot;
 struct s_slot_handler_2;
 
-/* The squad order can name the player as leader or direct the squad to follow another squad.
+/* The order can target a player or borrow another squad's areas. Both allow the actor to follow
+   the object its squad has selected as leader.
    See s_scenario_order in scenario_squads.h for the areas and transitions in the same order. */
 struct s_scenario_order_follow_view
 {
@@ -29,8 +30,9 @@ struct s_scenario_follow_orders_view
 
 extern s_slot_handler_2 g_actor_behavior_follow_leader;
 
-/* Writes squared distances to the leader. Keep 4 units away on foot or 10 if either is riding. The actor
-   falls behind at one and a half times that distance. Either output may be null. */
+/* Writes two squared distance thresholds for following the leader at object_index. The firing position
+   bonus starts falling at 4 units on foot or 10 if either is riding. The actor tries to catch up beyond
+   one and a half times that distance. Either output may be null. */
 void __fastcall actor_follow_squared_distances(
 	long actor_index, long object_index, real *distance_squared, real *maximum_distance_squared);
 

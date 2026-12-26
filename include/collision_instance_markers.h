@@ -82,7 +82,8 @@ struct c_marker_collection::c_marker_object : c_marker_base
 	virtual void reach() { unsupported_query(); }
 	virtual void cast_ray() { unsupported_query(); }
 
-	/* Reports a hit at the ray end. The callback tests the actual geometry. */
+	/* Passes context to the callback with a hit fraction of 1. The callback reads the instance
+	   index from that node and tests the actual geometry. query goes unused. */
 	virtual void collision_marker_report_hit(
 		void const *query, void const *context, c_collision_marker_callback *callback);
 };

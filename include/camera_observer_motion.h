@@ -22,8 +22,8 @@ struct s_view_setup
 	vector3f velocity; /* World units per second. */
 	vector3f forward;
 	vector3f up;
-	real field_of_view; /* Both view angles are in radians. */
-	real aspect;
+	real field_of_view; /* Horizontal angle. Both view angles are in radians. */
+	real aspect; /* Width divided by height. */
 	real screen_shift_x; /* Both shifts are fractions of half the view height. */
 	real screen_shift_y;
 	real deviation; /* how far the shift moves the point one unit ahead of the camera */
@@ -35,6 +35,8 @@ CHECK_OFFSET(s_view_setup, forward, 0x20);
 
 /* Number of curve values per channel. Orientation uses a rotation vector in place of two axes. */
 extern short g_camera_observer_curve_stride_table[k_camera_channel_count];
+
+/* The x and y bounds of the empty 3D box, used to start a portal's screen rectangle. */
 extern box2f *g_real_math_empty_bounds2d;
 
 /* Computes the acceleration of each camera channel. A channel that would accelerate too hard ends its
@@ -44,10 +46,10 @@ void __fastcall camera_observer_step_acceleration(long user_index);
 /* Stores the derivative with respect to time left, so its sign is opposite to velocity. */
 void __fastcall camera_observer_step_velocity(long user_index);
 
-/* Writes the change from the current state (second) to the target (first). Each state starts with
-   position and ends with forward and up. The output holds ten differences followed by a rotation
-   axis scaled by the angle in radians. */
-void __fastcall camera_observer_get_state_difference(real const *second, real const *first, real *out);
+/* Each state holds 16 reals in channel order, from position through forward and up.
+   Writes 13 reals, ten target-minus-current differences followed by the rotation axis
+   scaled by the angle in radians. */
+void __fastcall camera_observer_get_state_difference(real const *current, real const *target, real *out);
 
 /* Advances each channel along its curve. At the end, takes the commanded value if a view was supplied
    or continues at the stored velocity otherwise. */
@@ -56,11 +58,14 @@ void __fastcall camera_observer_step_state(long user_index);
 /* True if all three coordinates are finite and in the range -50000 to 50000 inclusive. */
 bool __fastcall point3f_is_in_world_bounds(point3f const *point);
 
-/* Repairs a camera command by limiting its parts, or resets it if that is not enough. */
+/* Leaves a command that sets no view alone. Otherwise repairs the axes and velocity and limits
+   position, offset, distance and field of view. If the command still fails validation, resets it
+   to the default axes and field of view with no view requested. */
 void __fastcall camera_command_make_valid(s_observer_command *command);
 
-/* Tests whether any local camera is strictly inside the radius. Mode 1 (_camera_distance_with_zoom) scales
-   the distance by the field of view ratio, so a zoomed-in camera counts as nearer. */
+/* Tests whether any assigned local camera is strictly inside the radius in world units.
+   A structure must be loaded if any local player is assigned. Mode 1 (_camera_distance_with_zoom)
+   scales distance by the field of view ratio, so a zoomed-in camera counts as nearer. */
 bool __fastcall camera_observer_is_near_point(long mode, point3f const *point, real radius);
 
 /* Uses the level's visibility bits to list potentially visible clusters with the full camera volume,
@@ -73,7 +78,8 @@ void __fastcall camera_view_build_from_axes(
 	s_view_setup *view, point3f const *position, vector3f const *forward, vector3f const *up);
 
 /* Follows portals from the starting cluster and collects the visible clusters and clipped view volumes
-   for each camera. A starting cluster of NONE gives an empty list. */
+   for each camera. Supply at most k_search_camera_limit cameras. A starting cluster of NONE
+   gives an empty list. */
 void __stdcall visibility_find_clusters_through_portals(
 	long camera_count, s_planar_camera const *cameras, long cluster_index,
 	s_visible_cluster_collection *collection);

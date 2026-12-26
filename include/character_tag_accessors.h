@@ -57,7 +57,8 @@ CHECK_OFFSET(s_character_movement_view, min_jump_priority, 0x10);
 CHECK_OFFSET(s_character_movement_view, max_smash_priority, 0x16);
 CHECK_OFFSET(s_character_movement_view, jump_height_class, 0x1a);
 
-/* The limits for difficulty 3 also enter the average for difficulty 2. Times are in seconds. */
+/* Legendary uses the high difficulty vitality limits and Heroic averages them with the base limits.
+   If both high difficulty limits are nonpositive, both difficulties use the base limits. Times are in seconds. */
 struct s_character_vitality_settings
 {
 	byte unknown00[4];
@@ -123,7 +124,7 @@ struct s_character_melee_range
 };
 CHECK_OFFSET(s_character_melee_range, attack_start_distance, 4);
 
-/* How long a character waits before each line when a player stares. */
+/* Both delays run from the start of the player's stare. */
 struct s_player_stare_delays
 {
 	real first_line_seconds;
@@ -161,8 +162,8 @@ struct s_character_weapon_settings
 	real aim_minimum_fraction;
 	real aim_maximum_fraction;
 	byte unknown48[0x58 - 0x48];
-	real death_fire_chance;
-	real death_fire_duration; /* seconds */
+	real death_fire_chance; /* clamped to 0.1 through 0.6 before the bonus for pursuit or a nearby target */
+	real death_fire_duration; /* seconds, clamped to 0.8 through 1.3 or drawn from that range if zero */
 	vector3f weapon_aim_offset; /* firing position search ignores a near-zero offset */
 	byte unknown6c[0x78 - 0x6c];
 	short special_mode;
@@ -171,6 +172,8 @@ struct s_character_weapon_settings
 	real special_delay; /* seconds before random variation */
 	real special_damage_scale;
 	real special_projectile_error;
+	/* Ammunition left when the actor dies. A positive bound enables each range.
+	   The round count, drawn inclusively, overrides the fraction for the first magazine. */
 	real minimum_ammunition_fraction;
 	real maximum_ammunition_fraction;
 	short minimum_rounds;
@@ -315,7 +318,7 @@ struct s_character_definition
 	   7 tracking (0x14, 3), 8 search (0x24, 4), 9 idle animations (0xc, 8). */
 	s_character_block style_blocks[k_character_style_block_count];
 	s_character_block player_stare_delays;   /* two durations in seconds */
-	s_character_block vehicle_settings;
+	s_character_block vehicle_settings;      /* boarding distances and speed limit, shared across vehicles */
 	s_character_block taunt_settings;
 	s_character_block weapons;               /* s_character_weapon_settings */
 	s_character_block weapon_extras;         /* s_character_weapon_extra */

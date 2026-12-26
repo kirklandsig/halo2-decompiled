@@ -7,8 +7,9 @@
 
 struct transform4x3f;
 
-/* Attaches the camera to a named scenario object. A zero field of view keeps the current angle,
-   otherwise the range is 10 to 160 degrees. NONE or no loaded scenario turns the camera off. */
+/* Attaches the camera to a named scenario object. Zero keeps the current vertical field of view.
+   Other angles are clamped to 10 through 160 degrees. An object index of NONE or no loaded scenario
+   turns the camera off. Outside a cutscene the renderer clears the camera after each view. */
 void __fastcall object_camera_set(long object_index, long marker_name, real field_of_view_degrees);
 
 /* Uses the first matching marker or falls back to the first node. No fallback node turns the camera off.

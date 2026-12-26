@@ -66,9 +66,9 @@ struct s_cache_header
 	long size;  /* Map file size in bytes. */
 	dword unknown0c;
 	dword tag_data_offset;  /* Byte offset of the tag index in the file. */
-	dword tag_data_size;
+	dword tag_data_size;  /* Bytes read into the low end of tag memory, starting with the tag index. */
 	dword trailing_tag_size;  /* Bytes read into the high end of tag memory. */
-	long tag_memory_size;
+	long tag_memory_size;  /* Total bytes reserved for both blocks and the space between them. */
 	char map_file_path[k_cache_map_path_capacity];  /* Filled when the map is copied to disk. */
 	char build_version[k_cache_build_version_capacity];
 	short type;                            /* an e_map_type */
@@ -78,7 +78,7 @@ struct s_cache_header
 		s_current_map current_map;
 		struct
 		{
-			dword map_value;
+			dword map_value;  /* Same identifier as current_map.map_identifier. */
 			s_cache_map_fields map_fields;
 			char name[k_cache_map_short_name_capacity];
 		};
@@ -173,7 +173,8 @@ static inline unsigned __int64 cache_file_location_make(long file_index, dword o
 bool __fastcall cache_header_verify(s_cache_header const *header);
 
 /* Reads the tags from an existing cache slot. A bad header, incompatible build, allocation failure, failed read
-   or invalid tag index releases the slot and returns false. A valid index can lack a scenario. */
+   or invalid tag index releases the slot and returns false. A failed read or invalid tag index also causes the
+   next startup to discard all cached maps. A valid index can lack a scenario. */
 bool __fastcall cache_files_load_map(char const *map_name);
 
 /* Pending reads finish before the slot becomes available again. The caller owns the map's memory stage. */
@@ -190,16 +191,18 @@ void __fastcall cache_files_unload_structure_bsp(s_structure_bsp_reference *bsp)
    either parent group qualify. A failed lookup returns NULL. */
 __declspec(noinline) void *__fastcall cache_tag_get_in_group(long group_tag, long tag_index);
 
-/* A group of NONE accepts every occupied slot. A specific group also matches its descendants. The iterator
-   returns the full tag index on a match and NONE at the end of the table. */
+/* Start with next_index at zero and group_tag set to the desired group or NONE for all occupied slots.
+   A specific group also matches its descendants. Each call advances next_index and returns the full
+   tag index of the next match, or NONE at the end of the table. */
 long __fastcall cache_list_find_next(s_tag_iterator *iterator);
 
 /* Waits for size bytes at the packed offset. Ignores the file index and returns true only for an exact byte
    count. */
 bool __fastcall cache_file_read_and_wait(unsigned __int64 location, long size, void *buffer);
 
-/* mode is an e_map_load_progress_mode and type an e_map_type. A dependency that fails three times counts as
-   complete. If the requested map fails three times, the result is zero. */
+/* mode is an e_map_load_progress_mode and type an e_map_type. The map and its dependencies count in
+   proportion to their estimated copy times. A dependency that fails three times counts as complete, as
+   does the campaign shared map for the introduction. Three failures of the requested map give zero. */
 real __stdcall map_load_get_progress(byte *map_name, long mode, long type);
 
 /* The estimate returns whole seconds in milliseconds. */

@@ -6,9 +6,9 @@
 
 #include "base_definitions.h"
 
-/* A texture's format word has 9 in its low bits, 4 for a cube, the number of dimensions from bit 4, the device's
-   format from bit 8, the number of levels from bit 16 and the logarithms of the width, the height and the depth from
-   bits 20, 24 and 28. A linear texture has its sizes in the word Size instead. */
+/* The format word starts with 9, with bit 2 also set for a cube. The dimension count starts at bit 4,
+   the device format at bit 8 and the level count at bit 16. The base 2 logarithms of width, height
+   and depth start at bits 20, 24 and 28. Linear textures store dimensions and row pitch in Size. */
 enum
 {
 	k_texture_format_base = 9,
@@ -30,11 +30,13 @@ enum
    the dimension exponents round up and start at one. */
 dword __fastcall texture_pack_format(bool linear, bool is_depth, dword mipmap_count, long width, long height);
 
-/* Writes the column and row contributions to offsets[0] and offsets[1]. Their sum is the pixel index. */
+/* Writes the column and row bits to offsets[0] and offsets[1]. OR them to get the pixel index.
+   The bits alternate until the shorter dimension runs out, then the longer one supplies the rest. */
 void __fastcall bitmap_get_swizzled_offsets(short width, short column, short row, short height, dword *offsets);
 
-/* Counts levels below full size, up to maximum_levels. Linear textures and dimensions that are not
-   powers of two give zero. Compressed widths and heights count blocks. */
+/* Pass width and height in pixels and depth in slices. Counts levels below full size, up to
+   maximum_levels. The largest dimension sets the count, using 4 by 4 blocks for compressed images.
+   Linear textures and dimensions that are not powers of two give zero. */
 short __fastcall bitmap_get_mipmap_count(
 	short width, short height, short depth, short format, bool linear, short maximum_levels);
 

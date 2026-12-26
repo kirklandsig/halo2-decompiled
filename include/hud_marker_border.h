@@ -9,7 +9,8 @@ struct s_marker_list;
 struct s_hud_marker_icon_placement;
 
 /* Frame the icons counted by hud_marker_draw_icons when has_border is set and the label has
-   a border bitmap. Skip edge markers and empty lists. The pointer height is in pixels. */
+   a pointer bitmap, a shader and a border bitmap. Skip edge markers and a count of zero.
+   The pointer height is in pixels. */
 void __fastcall hud_marker_draw_border(
 	s_marker_list const *list, s_hud_marker_icon_placement const *placement,
 	real pointer_height, long icon_count);

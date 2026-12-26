@@ -11,9 +11,9 @@
 enum e_camera_command_flags
 {
 	_camera_command_sets_view_bit = 0,
-	_camera_command_cuts_bit = 3, /* shows the view at once, without a blend */
+	_camera_command_cuts_bit = 3, /* Discard the old blend time for channels using the common timer. */
 	_camera_command_ignores_walls_bit = 4,
-	_camera_command_holds_blend_bit = 5,
+	_camera_command_holds_blend_bit = 5, /* Leave the blended view and its countdowns where they are. */
 	_camera_command_uses_object_matrix_bit = 6, /* position and axes are relative to object_matrix */
 	k_camera_command_sets_view_flag = 1 << _camera_command_sets_view_bit,
 	k_camera_command_cuts_flag = 1 << _camera_command_cuts_bit,
@@ -38,11 +38,12 @@ enum e_camera_channel
 enum
 {
 	k_camera_channel_has_own_timer_flag = 1 << 0,
-	k_camera_channel_cuts_flag = 1 << 1,
+	k_camera_channel_cuts_flag = 1 << 1, /* Discard the old blend time when using this channel's own timer. */
 	k_camera_channel_flag_bytes = 8 /* one per channel followed by two spare bytes */
 };
 
-/* The input of one local player for one update. The free and the orbit camera turn and move by it. */
+/* Input for one local camera update. camera_modes_update fills in the player index and elapsed
+   seconds and leaves the movement and look controls at zero. */
 struct s_camera_update_input
 {
 	long local_player_index;
@@ -75,7 +76,7 @@ struct s_observer_command
 	vector3f up;
 	vector3f velocity; /* World units per second. */
 	transform4x3f object_matrix;
-	long object_index; /* Object to follow, or NONE. */
+	long object_index; /* Identifies the object when uses_object_matrix is set. Ignored otherwise. */
 	real timer; /* Blend time in seconds unless the channel has its own timer. */
 	byte channel_flags[k_camera_channel_flag_bytes];
 	real channel_timers[k_camera_channel_count]; /* Seconds. */

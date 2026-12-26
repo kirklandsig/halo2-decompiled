@@ -6,9 +6,10 @@
 struct s_animation_state;
 union vector3f;
 
-/* Scale the primary clip's speed by control strength capped at one. Return true if the speed blend
-   succeeds. Zero input or failure clears the slow clip's weight. While awake_ticks is positive
-   or a transition awaits an event, leave the blend unchanged and return false. */
+/* Multiply the primary clip's average movement per frame by ticks per second and the approximate
+   length of control capped at one. Return true if animation_blend_by_speed succeeds. Zero input
+   or failure clears the slow clip's weight. While awake_ticks is positive or a transition awaits
+   an event, leave the blend unchanged and return false. An object_index of NONE skips the awake test. */
 bool __stdcall animation_blend_by_input(s_animation_state *state, long object_index, vector3f const *control);
 
 #endif

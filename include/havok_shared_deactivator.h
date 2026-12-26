@@ -1,4 +1,5 @@
-/* Entities can share a deactivator that keeps them awake. Each entity that selects it takes a reference. */
+/* When an island sleeps, each body with a motion deactivator takes a reference to the shared one.
+   On waking, the body gets a new motion deactivator. */
 
 #ifndef HAVOK_SHARED_DEACTIVATOR_H
 #define HAVOK_SHARED_DEACTIVATOR_H
@@ -33,8 +34,8 @@ public:
 
 	c_havok_shared_deactivator();
 	virtual void *get_type_descriptor();
-	virtual s_havok_deactivation_result query(void const *) const;
-	virtual s_havok_deactivation_result slot_6(void const *context) const;
+	virtual s_havok_deactivation_result query(void const *context) const; /* Strict sleep test. */
+	virtual s_havok_deactivation_result slot_6(void const *context) const; /* Relaxed sleep test. */
 	virtual long kind() const { return _havok_deactivator_kind_shared; }
 
 	static void operator delete(void *object)

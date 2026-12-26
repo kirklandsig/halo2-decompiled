@@ -65,6 +65,8 @@ public:
 
 	/* Returns bytes accepted. An exact fit leaves the buffer full until the next write or flush. */
 	virtual int write(const void *data, int count);
+
+	/* Calls flush and discards the byte count. Does not call flush_stream on the underlying stream. */
 	virtual void flush_stream();
 
 	/* Returns bytes written to the stream, zero without one. A short flush keeps the entire buffer,

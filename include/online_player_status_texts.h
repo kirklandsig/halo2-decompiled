@@ -40,7 +40,8 @@ enum
 		(1 << _friend_flag_playing_bit) | k_friend_is_joinable_flag
 };
 
-/* The service supplies the clan rank in dwPrivileges. Higher ranks keep the rights of lower ranks. */
+/* The service supplies privilege bits in dwPrivileges. online_team_member_get_details replaces them
+   with the clan rank. Higher ranks keep the rights of lower ranks. */
 enum e_clan_rank
 {
 	_clan_rank_lowest = 0,
@@ -71,7 +72,8 @@ enum
 	_friend_lobby_closed
 };
 
-/* multiplayer_mode tells whether the friend used matchmaking and whether the playlist limits party size. */
+/* The game sends zero outside multiplayer. In multiplayer the mode tells whether the friend used
+   matchmaking and whether the playlist limits party size. */
 enum
 {
 	_friend_plays_without_hopper = 1,

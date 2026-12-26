@@ -15,9 +15,9 @@ void __fastcall network_message_gateway_send_pending_messages(s_network_message_
 void __fastcall network_message_gateway_send_pending_messages_to_address(
 	s_network_message_gateway *gateway, s_network_address_and_port const *address);
 
-/* Append a message of size bytes. Destination points to an address. A change of address or a
-   full packet sends the earlier messages first. Returns false if the message cannot fit even
-   in an empty packet, which then stays pending. */
+/* destination holds a pointer to an s_network_address_and_port. size is the decoded message size
+   in bytes. A change of address or lack of room for the encoded message and final zero bit sends
+   the earlier messages first. Return false if even an empty packet is too small, leaving it pending. */
 bool __stdcall network_message_of_band_queue(
 	void *gateway_object, long destination, long type, long size, void *message);
 

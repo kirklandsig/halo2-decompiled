@@ -8,7 +8,8 @@ struct s_actor_view;
 struct s_iterator;
 struct s_prop_datum;
 
-/* Returns the next actor of the clump and keeps its index in the iterator, or returns NULL at the end. */
+/* Start with clump_actor_iterator_begin in ai_clumps.h. Return the next member and record its index,
+   or return NULL at the end. */
 s_actor_view *__fastcall clump_advance_member_walk(s_iterator *iterator);
 
 /* Starts a walk over the prop references of an actor. */
@@ -20,7 +21,8 @@ s_prop_datum *__fastcall actor_advance_contact_walk(s_iterator *iterator);
 /* A walking biped keeps its last ground location while airborne. */
 bool __fastcall biped_can_update_ground_location(long object_index);
 
-/* Return false only when the outermost parent is a walking biped or creature in the air. */
+/* Return false only when the outermost parent is a walking biped or creature in the air.
+   For creatures both root checks use the latest ground contact, before the airborne flag catches up. */
 bool __fastcall path_can_update_root_location(long object_index);
 
 /* A root biped qualifies if it has a ground surface or checked for one this tick. A root creature

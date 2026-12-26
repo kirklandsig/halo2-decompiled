@@ -82,19 +82,22 @@ struct s_havok_body_motion_description : s_havok_entity_description
 	long friction;
 	long restitution;
 
-	/* 1 selects by inertia, 2 sphere, 3 scaled sphere, 4 diagonal, 5 mean velocity, 6 keyframed, 7 fixed. */
+	/* 1 accepts any dynamic motion. Creation chooses sphere or diagonal by inertia.
+	   An update keeps the current dynamic kind or restores the saved one.
+	   2 sphere, 3 scaled sphere, 4 diagonal, 5 mean velocity, 6 keyframed, 7 fixed. */
 	char dynamics_kind;
-	char deactivator_type; /* 1 for the shared deactivator, 2 for a per-body one. */
+	char deactivator_type; /* 1 keeps the body awake, 2 tests its motion. Other values leave the choice alone. */
 };
 
 /* The rigid body owns the motion and refers to the deactivator selected by its description. */
 class c_havok_body_motion_view : public c_havok_entity_configuration
 {
 public:
-	/* Export the pose and settings. Zero inverse mass gives zero mass. A missing deactivator gives type 1. */
+	/* Start with an empty property list. Export appends the body's properties and copies its pose and settings.
+	   Zero inverse mass gives zero mass. A missing deactivator gives type 1. */
 	void havok_body_get_description(s_havok_body_motion_description *description) const;
 
-	/* Apply entity and motion settings while keeping the current pose. */
+	/* Apply entity and motion settings while keeping the current shape, broad phase type and pose. */
 	void havok_body_set_description(s_havok_body_motion_description const *description);
 
 	/* Select motion first. Fixed bodies take only friction and restitution. Keyframed bodies skip mass,

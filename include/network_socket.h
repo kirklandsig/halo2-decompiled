@@ -25,7 +25,7 @@ enum e_transport_endpoint_flags
 	_transport_endpoint_may_wait_flag = 1 << _transport_endpoint_may_wait_bit,
 	_transport_endpoint_connect_option_flag = 0x40, /* sets its option before it connects */
 
-	/* All that changes when a connection comes or ends. Nothing reads the bits besides the first. */
+	/* Connection sets bits 0 and 5. A zero-byte read clears bits 0, 2 and 5. Only bit 0 is tested. */
 	k_transport_endpoint_set_at_connection_flags = 0x20 | _transport_endpoint_has_connection_flag,
 	k_transport_endpoint_cleared_at_end_flags = 0x24 | _transport_endpoint_has_connection_flag
 };
@@ -59,13 +59,14 @@ struct s_transport_endpoint
 		{
 			word connected : 1;
 			word unknown1 : 3;
-			word blocking : 1;  /* cleared by transport_endpoint_set_nonblocking */
+			word blocking : 1;  /* set for a nonzero receive buffer, cleared on switching to nonblocking */
 		};
 	};
 	short type;                     /* an e_transport_endpoint_protocol */
 };
 
-/* Open and bind to the local port. An all-zero IPv4 address accepts traffic on any local address. */
+/* Open and bind to the local port. An all-zero IPv4 address accepts traffic on any local address.
+   If the bind fails, return false and leave the socket open. */
 bool transport_endpoint_open_at_local_address(
 	s_transport_endpoint *endpoint, s_network_address_and_port const *address);
 
@@ -80,7 +81,8 @@ void transport_endpoint_close(s_transport_endpoint *endpoint);
 short transport_endpoint_receive_from(
 	s_transport_endpoint *endpoint, void *buffer, short length, s_network_address_and_port *address);
 
-/* Send length bytes to one address. Return a byte count or an e_transport_result. */
+/* Send length bytes to one address. Return a byte count or an e_transport_result.
+   A stopped transport or an unsupported address length gives _transport_result_error. */
 short transport_endpoint_send_to(
 	s_transport_endpoint *endpoint, void const *buffer, short length, s_network_address_and_port const *address);
 

@@ -11,7 +11,8 @@ enum { k_havok_type_descriptor_tag = 0x19 };
 
 typedef void (__cdecl *descriptor_callback)();
 
-/* These eight fields describe a type without the reference count or allocation size of a live descriptor. */
+/* These eight fields describe a type without the reference count or allocation size of a live descriptor.
+   declared_items and members are array addresses. Their counts cover only this type's own declarations. */
 struct s_havok_type_descriptor_settings
 {
 	long type_name; // Address of the name, or zero.
@@ -24,7 +25,8 @@ struct s_havok_type_descriptor_settings
 	long member_count;
 };
 
-/* A member's offset counts bytes from the start of the description record. */
+/* A descriptor keeps one entry per field it describes. The offset counts bytes from the start
+   of the creation record. For an array, element_type describes each element. */
 struct s_havok_type_member
 {
 	char const *name;
@@ -43,8 +45,8 @@ struct s_havok_type_descriptor_block;
 /* Returns the block with its recorded size if construction fails. */
 void __cdecl havok_type_descriptor_free_block(s_havok_type_descriptor_block *object);
 
-/* The descriptor shares its lists with the settings record. Lookup numbers inherited entries first,
-   starting at the root, then the entries declared here. */
+/* The descriptor shares its lists with the settings record. Items and members have separate indices.
+   Each list starts with inherited entries in order from the root, followed by this type's own entries. */
 class c_havok_type_descriptor : public c_havok_typed_reference_base
 {
 public:

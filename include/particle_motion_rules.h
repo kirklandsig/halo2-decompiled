@@ -20,12 +20,15 @@ public:
 	short m_index; /* NONE when no surface material is known. */
 };
 
-/* Store the impact with a unit direction. A zero direction becomes straight down. */
+/* Store the impact with a unit direction. A direction shorter than 0.0001 becomes straight down.
+   Copy the surface normal unchanged. */
 void __fastcall particle_impact_set(
 	s_particle_impact *impact, point3f const *position, vector3f const *direction, vector3f const *normal,
 	c_particle_surface_material material);
 
-/* Apply each rule in tag order to the chain starting at first_particle_index for one step. */
+/* Apply each rule in tag order to the whole chain starting at first_particle_index.
+   Flocking uses location as its center and steers even dead or resting particles.
+   All rules leave the location out of their property inputs. */
 void __fastcall particle_apply_motion_rules(
 	s_particle_motion_rules const *rules, long first_particle_index, s_particle_system_datum *system,
 	s_particle_location_datum const *location, real step_seconds);

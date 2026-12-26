@@ -14,14 +14,16 @@ struct s_slot_handler_0;
 extern s_slot_handler_2 g_actor_behavior_flee_projectile;
 extern s_slot_handler_0 g_actor_behavior_smash_obstacle;
 
-/* Returns true for a friendly player or nonhostile clump member, including the thrower, inside the larger
-   radius. If supplied, enemy_count receives the number of hostile clump members inside enemy_radius. */
+/* Returns true for a nonhostile clump member, including the thrower, inside the larger radius. Any player
+   unit in that radius also counts if the actor is friendly to the player team. If supplied, enemy_count
+   receives the number of hostile clump members inside enemy_radius, even when a friend was found. */
 bool __fastcall actor_has_friend_near_point(
 	long actor_index, point3f const *point, real enemy_radius, real friend_radius, short *enemy_count);
 
-/* Tries to prepare a throw at target_point. The actor needs a clump, a throw animation and a safe blast area.
-   The point can be beside the actor but cannot be behind it. Use NONE for a throw without a prop.
-   tracks_target lets the aim follow the prop. */
+/* Returns true after saving a throw with a clear trajectory and starting a one-second attempt timer.
+   The actor needs a clump, a throw animation and a safe blast area. The point must be in range and
+   horizontally ahead or to either side. Use NONE for a throw without a prop. With tracks_target the
+   actor tries to update its aim from the prop's position at release. */
 bool __fastcall actor_plan_grenade_throw(
 	long actor_index, s_path_node_position const *target_point, long prop_ref_index, bool tracks_target);
 

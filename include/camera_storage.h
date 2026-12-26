@@ -16,7 +16,7 @@ struct short_rectangle2d
 	short right;
 };
 
-/* The part of the picture that is drawn, and the safe area inside it that every television shows */
+/* The full picture and the area left after allowing for the edges a television may cut off. */
 struct s_screen_rectangles
 {
 	short_rectangle2d display;
@@ -30,9 +30,10 @@ struct s_display_setup
 	s_screen_rectangles screen_rectangles;
 };
 
-/* The render view keeps the camera and its viewport. The field of view spans outer. With has_crop
-   the picture shows only a part of itself, crop_scale of its size, around a centre given from -1 to 1.
-   Without it, has_offset shifts the picture by pixels of a 640 by 480 screen. */
+/* The render view keeps the camera and its viewport. The outer rectangle sets the centre and
+   vertical span of the field of view. A crop takes crop_scale of the viewport's width and height
+   around a centre from -1 to 1 on each axis, with positive y upward. Without a crop, has_offset
+   shifts the view in pixels of a 640 by 480 screen. */
 struct s_camera_storage
 {
 	point3f position;

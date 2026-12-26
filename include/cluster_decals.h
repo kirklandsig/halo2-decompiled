@@ -8,7 +8,7 @@ struct s_mesh_vertex_source;
 struct s_vertex_position_bounds;
 union point3f;
 
-/* Removes only the permanent decals placed by the level. */
+/* Removes permanent decal groups whose first decal is in a cluster with level decal placements. */
 void __fastcall decals_clear_structure_clusters(void);
 
 /* Places the level's decals in the clusters that have become active and deletes them in those that no

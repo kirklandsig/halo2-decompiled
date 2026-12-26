@@ -86,7 +86,7 @@ struct s_actor_moving
 	byte unknown306[0x328 - 0x306];
 	short threat_level;
 	byte unknown32a[0x338 - 0x32a];
-	long prop_ref_index;
+	long prop_ref_index; /* Combat target chosen by threat assessment, or NONE. */
 	byte unknown33c[0x350 - 0x33c];
 	long low_threat_ticks;
 	byte unknown354[0x3e4 - 0x354];
@@ -118,7 +118,7 @@ struct s_actor_moving
 	bool has_valid_path;
 	byte unknown50d[0x528 - 0x50d];
 	s_path_node_position path_start;
-	bool is_path_complete; /* The last stored step reaches the destination. */
+	bool is_path_complete; /* The stored route needs no more steps. It can end short of the goal within its radius. */
 	char path_count;
 	char path_index;
 	byte unknown53b[0x548 - 0x53b];
@@ -157,7 +157,7 @@ struct s_actor_moving
 	short firing_state_ticks;
 	byte unknown702[0x722 - 0x702];
 	short target_type;
-	long target_prop_ref_index;
+	long target_prop_ref_index; /* Firing target when target_type is k_actor_target_prop. */
 	byte unknown728[0x858 - 0x728];
 	long first_command_script_index;
 	byte unknown85c[0x888 - 0x85c];
@@ -204,8 +204,9 @@ bool actor_path_advance(long actor_index);
 /* Replan a following or failed route when due. Check arrival before steering toward the next point. */
 void actor_update_path_following(long actor_index);
 
-/* Test the destination radius in world units. For a pass-through goal on foot, test whether
-   the actor crossed the end of the last segment instead. A vehicle moving away gets half a unit of leeway. */
+/* Test the destination radius in world units. For a pass-through goal on foot, require the actor
+   to cross the end of the last segment. For a pass-through goal in a vehicle, allow an extra
+   half unit of radius when the unit is moving away. */
 bool actor_has_reached_destination(long actor_index, real radius);
 
 /* Return true if the actor reached the destination or ran out of steps on a route it was following.
@@ -220,6 +221,7 @@ bool actor_start_directional_move(
 /* Write the active direction and count down one tick. Return false for an absent or finished move. */
 bool actor_get_movement_override(long actor_index, vector3f *normal);
 
+/* Requires a valid path and k_route_following. A paused actor can still be following its path. */
 bool actor_is_following_path(long actor_index);
 
 /* Clear the goal, route status, blocking object and saved link exclusions. */

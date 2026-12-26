@@ -63,15 +63,15 @@ CHECK_OFFSET(s_vehicle_collect_slot, has_started_approach, 0x17);
    the near radius while walking to the seat. Both are in world units. */
 struct s_seat_selection
 {
-	long object_index;
+	long object_index; /* Unit that owns the seat, or NONE when the choice is lost. */
 	short seat_index; /* NONE lets the actor choose a seat. */
 	byte flags;
-	byte path_failure_count;
-	short elapsed_ticks;
+	byte path_failure_count; /* Failed goal assignments. A successful assignment or failed ground probe resets it. */
+	short elapsed_ticks; /* Entry times out after ten seconds. */
 	byte unknown0a[2];
 	real near_radius;
 	real far_radius;
-	short approach_ticks; /* Consecutive ticks approaching the entry marker. */
+	short approach_ticks; /* One second near the seat facing toward it allows entry before full alignment. */
 	byte unknown16[2];
 	point3f entry_direction; /* Direction to aim while approaching the marker. */
 };
@@ -107,7 +107,7 @@ struct s_vehicle_flip_place
 	long vehicle_index;
 	union
 	{
-		word place_index;
+		word place_index; /* 0 at the center, 1 toward the front, 2 toward the rear. */
 		short signed_place_index; /* NONE until the group assigns a push position. */
 	};
 	byte unknown0a[2];

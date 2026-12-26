@@ -23,15 +23,16 @@ struct s_camera_spectator_state
 	real field_of_view;
 	real blend_seconds;  /* left of the move to a new target */
 	long player_index;   /* who watches */
-	long target_player_index; /* NONE when no player was found. */
+	long target_player_index; /* Starts with the watcher. A failed search keeps the previous index. */
 	long target_unit_index; /* A unit, scenery or NONE. */
 	real target_seconds; /* left until the next target */
-	byte fall_ticks; /* Camera updates since the biped started falling. */
+	byte fall_ticks; /* Updates since a fatal fall was detected, capped at 0.33 seconds in game ticks. */
 	char local_index;
 };
 
 /* The free camera cuts straight to the new view for this many updates. */
 extern byte g_camera_free_snap_frames_remaining;
+
 extern byte g_effect_sprite_constants_stale;
 extern byte g_particle_sprite_pass_active;
 
@@ -39,8 +40,9 @@ extern byte g_particle_sprite_pass_active;
    the scenario. */
 void __fastcall camera_director_initialize(s_camera_director_state *state, long local_user_index);
 
-/* Runs the director's camera. While a script has the camera and the player gives no input, the director copies the
-   first user's view after the script has run. */
+/* With scripting enabled and look input inactive, runs the script and remembers the observer's
+   last view for local user zero. This requires a loaded structure. Active look input takes over
+   from the remembered view with a cut. */
 void __stdcall camera_director_on_update(void *state, void *input, s_observer_command *command);
 
 /* Starts at the local camera and aims 27 to 63 degrees down, with a desired distance of 2 to 6 units. A value other
@@ -48,8 +50,9 @@ void __stdcall camera_director_on_update(void *state, void *input, s_observer_co
 void __fastcall camera_spectator_initialize(s_camera_spectator_state *spectator, long local_index,
 	long suppress_auto_advance);
 
-/* Watches the target for three seconds, or fifteen in multiplayer. A press of the A button can
-   skip ahead after the first second. A missing target prompts an immediate search. */
+/* A new target normally gets three seconds, or fifteen in multiplayer. A new press of A can skip
+   once the time left is more than a second below that duration. Pausing stops automatic changes
+   but the timer still runs. A missing target prompts an immediate search. */
 void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_command *output);
 
 /* Tells whether a button is held down on any of the four gamepads. */

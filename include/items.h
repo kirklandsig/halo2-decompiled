@@ -4,7 +4,8 @@
 #ifndef ITEMS_H
 #define ITEMS_H
 
-/* Pickup and drop change the low byte. Campaign cleanup uses the next byte. */
+/* Pickup and drop change the low byte. The campaign cleanup bit allows a player's dropped weapon to be
+   cleaned up even with ammunition left. The last two constants test the same bit in the word and high byte. */
 enum
 {
 	k_item_carried = 1,
@@ -47,12 +48,14 @@ void __fastcall item_put_in_inventory(long item_index);
    world forward if the old heading was vertical. */
 void __fastcall item_stand_upright(long object_index);
 
-/* Ignores attached, carried and nonaccelerating items. Otherwise adds velocity and spin.
+/* Ignores attached, carried and nonaccelerating items. Otherwise adds impulse directly to linear velocity
+   in world units per second and adds random spin.
    Outside multiplayer, trigger_effect also starts the countdown for items that detonate on impulse. */
 void __fastcall item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_effect);
 
 /* Pickup clears support and releases the item's simulation entity. Passing NONE for owner_index drops
-   the item and resets its age. Both changes update its scale and the holder of an objective weapon. */
+   the item, resets its age and requests a new simulation entity. Both changes update its scale and
+   the holder of an objective weapon. */
 void __fastcall item_set_owner_unit(long object_index, long owner_index);
 
 /* Bring the weapon out of inventory and join its marker to the unit's marker. A unit can hide attached

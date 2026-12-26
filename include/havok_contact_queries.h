@@ -1,5 +1,6 @@
 /* Vehicle ground forces use one result per contact sphere. The fraction field in a batch
-   holds the contact distance plus the sphere radius. A ray callback uses a fraction of the ray. */
+   holds the contact distance plus the sphere radius. A ray callback uses a fraction of the ray.
+   A separate query finds the closest points on two physics components. */
 
 #ifndef HAVOK_CONTACT_QUERIES_H
 #define HAVOK_CONTACT_QUERIES_H
@@ -17,7 +18,7 @@ class c_query_callback
 public:
 	virtual void query(s_node *node, s_query_hit const *hit) = 0;
 	virtual ~c_query_callback() {}
-	real fraction; // Starts at one. Hits at the far endpoint are excluded.
+	real fraction; // Ray cutoff. Can start at an earlier hit and fall to zero for an any-hit query.
 };
 
 /* The vehicle keeps one result per ground sphere. Check found before using the point or normal. */
@@ -39,7 +40,8 @@ struct s_query_batch_result
 
 /* Initializes count results to misses, even without a query shape. Keeps the nearest eligible contact
    per sphere whose upward normal component exceeds minimum_normal_z.
-   A closer candidate can supply material or surface motion even if it fails the slope test. */
+   A closer candidate can overwrite the material, surface motion or plane normal even if rejected.
+   An accepted candidate replaces the plane normal with the contact normal. */
 void __stdcall havok_component_query_ground_contacts(
 	long component_index, real minimum_normal_z, s_query_batch_result *results, long count);
 

@@ -87,7 +87,7 @@ struct s_stream_message
 	byte size;  /* bytes allocated for the fragment */
 	word bit_count;
 	void *data;
-	long packet_sequence;  /* NONE while waiting to be sent or sent again */
+	long packet_sequence;  /* packet carrying this fragment, or NONE before sending and after retirement */
 };
 
 /* One incoming fragment. A slot without the received flag marks a gap in the message. */
@@ -175,7 +175,8 @@ public:
 	/* Report outstanding packets or receipts without changing pending. */
 	virtual bool has_data(bool *pending);
 
-	/* Estimate the bits needed for the packet header and gaps in the receive window. */
+	/* Advance past received packets and estimate the bits for the header and gaps. The estimate omits
+	   the acknowledged sequence and, with no gaps, the bit reporting an empty peer window. */
 	virtual long reserve_bits(long capacity, long available);
 
 	/* Write the peer sequence through identifier for the other readers. Return an e_packet_read_result. */
@@ -189,14 +190,17 @@ public:
 	   Return false if the next packet is absent or still waiting. */
 	bool get_next_send(long *event_type, long *sequence, long *size, long *elapsed_time);
 
-	/* Return an e_packet_event. If the next send still waits, look for an early delivery. */
+	/* Return an e_packet_event. If the next send still waits, look for an early delivery among
+	   the packets before the newest. Return _packet_event_none if none qualify. */
 	long get_next_event(long *sequence, long *size, long *elapsed_time);
 
 	/* Record the send time in milliseconds. Return NONE on error or if the window cannot advance. */
 	long allocate_sequence(long send_time);
 
-	/* Expand the peer sequence or store NONE for an unnumbered packet. Drop gaps the peer no longer tracks.
-	   Reject a sequence below the window or a numbered packet at its lower bound. */
+	/* Expand the peer's eight-bit sequence into message_sequence, or store NONE for an unnumbered packet.
+	   distance counts packets back to the last one the peer processed in send order. Drop older gaps.
+	   Return _packet_read_rejected below the window or at its lower bound for a numbered packet,
+	   otherwise _packet_read_done. */
 	long read_acknowledgement(long *message_sequence, long sequence, bool has_sequence, long distance);
 
 	/* Mark a packet received and leave gaps for earlier packets still missing. Ignore NONE. */
@@ -205,8 +209,10 @@ public:
 	/* Smooth the round trip and its deviation on delivery. Increase the backoff on loss. Times are milliseconds. */
 	void update_round_trip(long event_type, long round_trip_time, long sequence, long now);
 
-	/* The peer received sequence. Bit 0 is set if the preceding packet is missing. Reject reports too far behind
-	   the send window. A complete report can clear the window when all sends have been processed. */
+	/* sequence gives the low eight bits of the newest packet the peer received. Bit 0 of missing_bits
+	   marks its predecessor missing. Return _packet_read_rejected for a report too far behind the send
+	   window, otherwise _packet_read_done. A complete report covering the newest send sets
+	   is_send_window_clear if all sends have been processed. */
 	long apply_acknowledgements(long sequence, long bit_count, dword const *missing_bits, bool complete);
 
 	bool m_active;

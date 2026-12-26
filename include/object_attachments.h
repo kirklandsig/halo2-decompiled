@@ -48,7 +48,8 @@ struct s_object_attachment_header
 CHECK_SIZE(s_object_attachment_header, 0xc);
 
 /* Moves each child on the source marker's node once. Aligns child_marker_name with parent_marker_name
-   on the same parent. Does nothing for NONE or an unmatched source marker. */
+   on the same parent. A zero source name selects node zero. Does nothing if object_index is NONE
+   or a named source marker is missing. A child marker name of zero or NONE places the child's origin. */
 void __fastcall object_children_reattach(
 	long object_index, long source_marker_name, long parent_marker_name, long child_marker_name);
 

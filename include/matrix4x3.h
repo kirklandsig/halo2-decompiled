@@ -31,7 +31,8 @@ void __fastcall matrix4x3_from_forward_and_up(transform4x3f *out, vector3f const
 void __fastcall matrix4x3_rotation_between_vectors(
 	transform4x3f *matrix, vector3f const *source_direction, vector3f const *target_direction);
 
-/* Applies yaw, pitch and roll in that order, in radians. */
+/* Builds a frame at the origin with unit scale. Applies yaw, pitch and roll in radians about the fixed
+   axes Z, negative Y and X, in that order. */
 void __fastcall matrix4x3_from_euler_angles(real yaw, real pitch, real roll, transform4x3f *out);
 
 /* The quaternion need not have unit length. A squared length of 0.0001 or less gives the identity. */
@@ -63,8 +64,9 @@ void __fastcall matrix4x3_on_plane(plane3f const *plane, transform4x3f *out);
    length is the angle in radians, at most half a turn. */
 vector3f *__fastcall matrix4x3_rotation_between(transform4x3f const *from, transform4x3f const *to, vector3f *out);
 
-/* Rotates one color of lighting and returns result. rotation holds the forward, left and up axes. Orders up to
-   2 use four coefficients, order 3 uses nine and higher orders use sixteen. The constant term stays unchanged. */
+/* Rotates one color of lighting and returns result. Supply separate arrays for coefficients and result.
+   rotation holds the forward, left and up axes. Orders up to 2 use four coefficients, order 3 uses nine
+   and higher orders use sixteen. The constant term stays unchanged. */
 real *__fastcall spherical_harmonics_rotate(
 	real *result, real const *rotation, real const *coefficients, unsigned long order);
 

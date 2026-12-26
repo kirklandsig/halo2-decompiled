@@ -11,8 +11,8 @@ enum
 	k_ai_side_count = 2
 };
 
-/* Returns 0 for team 1 and 1 for NONE. Other teams get 0 if allied with team 1 in campaign or
-   if they do not oppose it in multiplayer. Otherwise they get 1. */
+/* Return _ai_side_player for k_ai_player_team, its campaign allies even during a dispute, and
+   teams that do not oppose it in multiplayer. Return _ai_side_other for NONE and all other teams. */
 long __declspec(noinline) ai_team_get_side(short team);
 
 #endif

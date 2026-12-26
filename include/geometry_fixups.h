@@ -9,7 +9,7 @@
 /* Each entry in a block tells the loader where to install one array, data pointer or vertex stream. */
 struct s_fixup_entry
 {
-	byte type;
+	byte type;  /* 0 for an array, 1 for raw data, 2 for a vertex stream. */
 	byte unknown1;
 	word unknown2;
 	word target_offset;  /* Bytes from the start of the section. */
@@ -58,7 +58,9 @@ struct s_fixup_group
 	short pointer_offset;  /* Bytes from this record to the root s_fixup_pointer. */
 };
 
-/* Link the section and its resources. In all three calls base includes the block header. */
+/* Link the section and its resources. In all three calls base points to the eight-byte header
+   immediately before the section. Other entry types link as vertex streams, but only type 2
+   participates in the busy and wait checks. */
 void fixup_group_apply(s_fixup_group *group, byte *base);
 
 /* True while the device still uses any vertex buffer in the block. */

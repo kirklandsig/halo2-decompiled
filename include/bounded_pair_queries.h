@@ -50,11 +50,13 @@ public:
 			collector);
 	}
 
+	/* Releases the child agents, then deletes this agent. */
 	virtual void cleanup() { havok_tree_agent_cleanup(); }
 
 	virtual void is_swapped(bool *result) { *result = false; }
 
-	/* The parameter types follow the reversed agent. Here the tree comes second. */
+	/* The parameter types follow the reversed agent. Here the tree comes second.
+	   Keeps the child keys and replaces rejected agents with the shared empty agent. */
 	virtual void update_filter(s_havok_tree_body_view const *other_body, s_havok_tree_type_view **tree_body,
 		s_havok_tree_filter_context const *context)
 	{
@@ -80,7 +82,7 @@ public:
 
 	virtual void is_swapped(bool *result) { c_havok_pair_order_query::havok_pair_agent_is_swapped(result); }
 
-	virtual void update_filter(s_havok_tree_body_view const *description, s_havok_tree_type_view **other,
+	virtual void update_filter(s_havok_tree_body_view const *tree_body, s_havok_tree_type_view **other_body,
 		s_havok_tree_filter_context const *context);
 
 protected:
@@ -110,8 +112,8 @@ protected:
 	}
 };
 
-/* For two MOPP shapes the dispatcher searches the larger tree. This agent searches the first
-   tree when its code is at least as large as the second's. */
+/* For two MOPP shapes the agent factory chooses this agent to search the first tree when its code
+   is at least as large as the second's. Queries without an agent always search the second tree. */
 class c_havok_mopp_pair_agent_swapped : public c_havok_reversed_bounded_agent
 {
 public:

@@ -10,8 +10,8 @@ void __fastcall ai_actor_vehicle_exit_started(long actor_index);
    request for dialogue. */
 void __fastcall ai_player_vehicle_entered(long player_index, long vehicle_index);
 
-/* Reserve the seat for ten seconds away from the vehicle. Actors still aboard watch the player
-   for two seconds. */
+/* Reserve the seat for ten seconds. The timer runs only when the player's center is at least
+   three units beyond the vehicle's bounding sphere. Actors still aboard watch the player for two seconds. */
 void __fastcall ai_player_vehicle_exited(long player_index, long vehicle_index, long seat_index);
 
 /* Remember the seat and vehicle for 15 seconds and clear crouch. The actor can rejoin its old squad,

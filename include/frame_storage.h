@@ -20,7 +20,7 @@ enum e_view_mode
 {
 	_view_mode_screen = 0,
 	_view_mode_screen_copy = 1,  /* into _render_target_screen_copy, without interface */
-	_view_mode_small = 2,  /* 128 by 128 pixels, in one pass and without interface or effects */
+	_view_mode_small = 2,  /* k_small_view_size pixels square, in one pass without interface or effects */
 	k_small_view_size = 128,
 };
 
@@ -46,13 +46,13 @@ struct s_frame_camera
 	vector3f up;
 	byte unknown24[4];
 	real angle; /* Vertical field of view in radians. */
-	byte scale[4];
+	byte scale[4]; /* The camera's field of view ratio, stored as a real. */
 	short top;
 	short left;
 	short bottom;
 	short right;
 	byte outer[8]; /* Pixel rectangle spanned by the field of view. */
-	real near_distance;
+	real near_distance; /* Clip distances are in world units. Zero selects the camera's near clip plane. */
 	real far_distance;
 	byte near_clip_plane_and_crop[0x74 - 0x48]; /* Also holds the optional pixel offset. */
 };
@@ -69,11 +69,11 @@ struct s_frame_storage
 		byte data[k_frame_storage_bytes];
 		struct
 		{
-			short index; /* View number. */
+			short index; /* Player view 0 to 3, or NONE for the shared overlay and menu scenes. */
 			short mode; /* e_view_mode */
 			byte unknown04[3];
-			byte scaled;
-			byte target_clear_settings[0x10];
+			byte scaled; /* Enables viewport scaling. */
+			byte target_clear_settings[0x10]; /* clears_target through clear_color in s_saved_frame_view. */
 			union
 			{
 				s_frame_camera camera;

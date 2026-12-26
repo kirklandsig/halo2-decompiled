@@ -5,7 +5,7 @@
 
 struct s_havok_body_property_storage;
 
-/* The description frees the property array only if it owns the storage. */
+/* Free owned property storage. The array pointer, count and capacity stay unchanged. */
 void __cdecl havok_description_release_properties(s_havok_body_property_storage *description);
 
 #endif

@@ -64,8 +64,8 @@ public:
 	virtual bool v11(long entity_count, long const *entities, long data_size, void const *payload) { return false; }
 };
 
-/* A biped starts strike 1 or 2 against a biped or vehicle. Damage follows separately. Apply always returns
-   false. */
+/* A living biped starts a normal strike (1) or a lunge (2). The target can be a biped, a vehicle
+   or NONE. Damage follows separately. Apply always returns false. */
 class c_unit_melee_initiate_event_definition : public c_event_definition
 {
 public:
@@ -80,8 +80,8 @@ public:
 	virtual bool v11(long entity_count, long const *entities, long data_size, void const *payload);
 };
 
-/* Only the local user controlling the unit sees the pickup or blocked exit message. Ammunition adds a round
-   count. */
+/* Only the local user controlling the unit sees the pickup or blocked teleporter message.
+   Ammunition adds a round count. */
 class c_unit_pickup_event_definition : public c_event_definition
 {
 public:
@@ -185,7 +185,8 @@ public:
 	virtual bool v11(long entity_count, long const *entities, long data_size, void const *payload);
 };
 
-/* A living biped lands a hit. A stale breakable surface reference invalidates the hit. */
+/* A living biped hits an object or a breakable surface. A stale surface reference is discarded,
+   but the hit still counts if the target object exists. Apply always returns false. */
 class c_unit_melee_damage_event_definition : public c_event_definition
 {
 public:
@@ -402,7 +403,8 @@ public:
 	virtual void v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer);
 };
 
-/* Requests a reload for both hands. A living unit forwards the event even if a request fails. */
+/* Requests a reload for both hands of a living unit. Even if a request fails, the host or the
+   client controlling the unit can forward the event. */
 class c_weapon_reload_event : public c_event_definition
 {
 public:
@@ -413,7 +415,8 @@ public:
 	virtual void v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer);
 };
 
-/* Requests removal of the first player if both slots are occupied. Relevance is fixed. */
+/* The victim asks the host to boot the betrayer's machine. The betrayer's slot comes first.
+   Both player slots must still be occupied. Relevance is fixed at 0.8. */
 class c_game_engine_request_boot_player_event : public c_event_definition
 {
 public:

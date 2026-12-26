@@ -1,5 +1,5 @@
-/* The world supplies a factory for each pair of response types. Its managers either report contacts
-   alone or also keep the two bodies apart. */
+/* The world chooses a factory from both bodies' response types. Ignoring contacts takes precedence
+   over reporting them, and reporting alone takes precedence over keeping the bodies apart. */
 
 #ifndef HAVOK_CONTACT_FACTORIES_H
 #define HAVOK_CONTACT_FACTORIES_H

@@ -10,13 +10,15 @@
 #include <xtl.h>
 #include <xonline.h>
 
-/* The host keeps machine and player entries together without gaps in c_network_game_session::roster_summary. */
+/* The host keeps two lists without gaps in c_network_game_session::roster_summary. Each machine entry
+   represents a whole party, even when its players are on several consoles. */
 struct s_session_summary
 {
 	long machine_count;
 	s_session_id machine_ids[MAXIMUM_PLAYERS_PER_SESSION];
 	XUID machine_group_ids[MAXIMUM_PLAYERS_PER_SESSION];  /* shared clan ID or zero */
-	long machine_times[MAXIMUM_PLAYERS_PER_SESSION];  /* network time in milliseconds when added */
+	long machine_times[MAXIMUM_PLAYERS_PER_SESSION];  /* zero for the initial party, network ms when others join */
+
 	long player_count;
 	XUID player_users[MAXIMUM_PLAYERS_PER_SESSION];
 	long hopper_levels[MAXIMUM_PLAYERS_PER_SESSION];  /* playlist level or NONE */

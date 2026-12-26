@@ -49,9 +49,9 @@ struct s_session_player_identifier
 /* The host fills the parallel player lists in display order. Only player_count entries are in use. */
 struct s_session_description
 {
-	short version;           /* always k_session_description_version */
-	short unlisted;          /* The browser lists the session only when this is zero. */
-	long protocol;           /* k_network_session_protocol */
+	short version;           /* the host sends k_session_description_version, the decoder accepts any version */
+	short unlisted;          /* a nonzero value hides the listing and selects a local key when joining */
+	long protocol;           /* the decoder accepts 0 through k_network_session_protocol */
 	/* Valid build numbers on the wire decode to 1 through k_session_description_maximum_build or NONE.
 	   In memory, session_description_valid checks the upper bound only for build. */
 	long build;
@@ -68,12 +68,12 @@ struct s_session_description
 	short private_open;
 	short public_used;
 	short private_used;
-	short lobby_mode;        /* an e_party_purpose, though a reader takes more values than the host sends */
+	short lobby_mode;        /* the host sends own game or matchmaking, the decoder accepts 0 through 4 */
 	short state;             /* an e_session_manager_state */
 	long engine_type;        /* s_game_variant::engine_type */
 	long campaign_id;        /* NONE for a multiplayer game */
 	long difficulty;         /* 0 through 3, or NONE */
-	long map_id;
+	long map_id;             /* NONE if the party has no map selected */
 	union
 	{
 		bool teams;
@@ -90,7 +90,7 @@ struct s_session_description
 	short player_teams[k_session_description_maximum_players];  /* NONE for no team */
 	s_player_appearance player_appearances[k_session_description_maximum_players];
 	dword team_mask;         /* Each set bit selects a team score. */
-	long team_scores[k_session_description_maximum_teams];
+	long team_scores[k_session_description_maximum_teams];  /* an inactive team's score is NONE */
 	bool optional_data_present;  /* the host leaves this clear */
 	byte optional_data[k_session_description_optional_bytes];  /* omitted when the flag is clear */
 };
@@ -137,7 +137,8 @@ CHECK_OFFSET(s_session_description, teams_byte, 0xb0);
 /* Check settings and roster size. Each slot count has its own limit, with no check on their sum. */
 bool session_description_valid(const s_session_description *description);
 
-/* Unpack a listing. Reject bad roster counts, stream overflow or settings outside the accepted ranges. */
+/* Unpack a listing. The second player count must cover the first. Only scores in both team masks
+   are stored. Reject bad counts, stream overflow or invalid settings, but ignore appearance errors. */
 bool __stdcall session_description_decode(s_bitstream *stream, void *session);
 
 /* Read size bytes from a probe reply. A missing or empty buffer returns false. */

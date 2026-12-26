@@ -7,7 +7,8 @@ struct s_havok_child_query_body;
 struct s_havok_distance_query_input;
 
 /* The point collector address travels in a long. Move each hit to the opposite body and reverse the
-   normal. The tree uses the caller's updated distance limit for subsequent hits. */
+   normal. After each hit the collector copies back the caller's distance limit. The tree still
+   visits every candidate key that passes the filter. */
 void __cdecl havok_welder_reverse_closest_points(
 	s_havok_child_query_body const *wrapped_body, s_havok_child_query_body const *other_body,
 	s_havok_distance_query_input const *input, long point_collector);

@@ -17,7 +17,8 @@ enum
 
 typedef void (__cdecl *s_havok_dispatch_query_callback)(void);
 
-/* Reset touches only the priority in each s_havok_agent_pair_record. Lower weights mean more specific handlers. */
+/* Reset sets weight to 100 and leaves the registered types alone. An exact match has weight zero.
+   Each substitution or wildcard adds one. A higher weight can trigger a warning but never blocks replacement. */
 struct s_havok_agent_priority_cell
 {
 	char registered_types[k_dispatch_pair_size]; /* First and second shape types from the registration. */
@@ -40,7 +41,8 @@ struct s_havok_agent_reset_view
 	void reset();
 };
 
-/* The dispatcher holds one reference per response pair. Each shape mask includes the type itself. */
+/* The dispatcher holds one reference per occupied response pair.
+   Each shape mask includes the type itself and all its direct and indirect alternatives. */
 class c_havok_contact_factory_table
 {
 public:
@@ -50,10 +52,12 @@ public:
 	char unknown18c[0x4d90 - k_dispatch_handler_offset]; /* Skip the pair tables and registration flags. */
 	s_havok_substitutions alternate_types;
 
-	/* Replace the row and column for response_type, retaining the factory in each slot. */
+	/* Replace the row and column for response_type (0 through 7).
+	   Each slot retains the new factory and releases the old one. Both must be non-null. */
 	void set_contact_factory_for_response_type(c_havok_referenced_object *factory, long response_type);
 
-	/* Add the source mask to the target and recursively to types that use the target. Start at depth zero. */
+	/* Merge the source mask into the target and pass the combined mask to each type that uses the target.
+	   Start at depth zero. The recursion counts steps but never tests depth. */
 	void havok_agent_table_merge_masks(long target, long source, long depth);
 };
 

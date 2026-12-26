@@ -50,25 +50,29 @@ real direction_roll_to_up_vector(vector3f const *axis, real angle, vector3f *out
 /* Quantizes a value between positive bounds lo and hi in equal steps of its logarithm. Does not clamp. */
 void bitstream_write_logarithmic_real(s_bitstream *stream, real value, real lo, real hi, long bits);
 
-/* Reads at most count words including the terminator. Truncates an unterminated string and sets error. */
+/* Supply count words and use count > 0. The terminator counts toward the limit.
+   With no terminator, replaces the last word with zero and sets the stream error. */
 void bitstream_read_wide_string(s_bitstream *stream, word *buffer, long count);
 
 /* Decodes with the same positive bounds and bit count. The extreme codes give lo and hi exactly. */
 real bitstream_read_logarithmic_real(s_bitstream *stream, real lo, real hi, long bits);
 
-/* Reads forward first, then reconstructs up from the roll about forward. */
+/* For both reading and writing, simulation passes the object's forward first and its up second.
+   The second argument after stream supplies the encoded axis. The first is reconstructed from
+   the roll about that axis. */
 void bitstream_read_forward_and_up(s_bitstream *stream, vector3f *up, vector3f *forward);
 
 /* Tests whether the logarithms differ by less than one step. Negative inputs fail. */
 bool logarithmic_reals_match(real value_a, real value_b, real lo, real hi, long bits);
 
-/* Writes one bit if there is room, and moves the position on in any case. */
+/* Sets the bit for true if there is room. False leaves the bit alone, so start with a cleared
+   buffer. Advances one bit in either case, even on overflow. */
 void __fastcall bitstream_write_flag(s_bitstream *stream, bool value);
 
 /* Writes a vector as its direction and its length, on a logarithmic scale from lo to hi. A vector shorter
    than lo is written as a single set bit, and one longer than hi gets the length hi. */
 void __fastcall bitstream_write_direction_and_length(
-	s_bitstream *stream, vector3f const *vector, real lo, real hi, long bits);
+	s_bitstream *stream, vector3f const *vector, real lo, real hi, long length_bits);
 
 /* A set bit replaces the forward index when all components are within 0.0001 of world up.
    The eight bits of roll about the decoded forward direction follow in either case. */
@@ -78,10 +82,12 @@ void __fastcall bitstream_write_forward_and_up(
 /* Reads a vector that bitstream_write_direction_and_length wrote with the same bounds and number of bits.
    One that was too short comes back as zero. */
 void __fastcall bitstream_read_direction_and_length(
-	s_bitstream *stream, vector3f *out, real lo, real hi, long bits);
+	s_bitstream *stream, vector3f *out, real lo, real hi, long length_bits);
 
-/* Two lengths below lo match regardless of direction. Otherwise directions must agree after quantization
-   and lengths must be within one logarithmic step. A length just below lo can match one just above it. */
-bool __fastcall vectors_match_when_encoded(vector3f const *first, vector3f const *second, real lo, real hi, long bits);
+/* Two lengths below lo always match. Otherwise directions must pass quantized_equal and the lengths
+   before clamping to hi must differ by less than one logarithmic step. A length just below lo can
+   match one just above it. */
+bool __fastcall vectors_match_when_encoded(
+	vector3f const *first, vector3f const *second, real lo, real hi, long length_bits);
 
 #endif

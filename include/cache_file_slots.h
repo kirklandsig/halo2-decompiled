@@ -48,8 +48,9 @@ void __fastcall cache_file_path_from_slot(long slot_index, char *path, long path
 /* Reads the map header of a slot's file and waits for it. Returns false if the header is not valid. */
 bool __fastcall cache_file_header_read(long slot_index);
 
-/* Chooses a slot for map_type that holds at least map_size bytes, excluding the current map. Returns
-   NONE if none qualifies. Campaign maps normally replace the older of the two copies. */
+/* Pass a valid e_map_type. Chooses a slot of that type with room for map_size bytes, excluding
+   the current map. Returns NONE if none qualifies. Of two eligible campaign slots, replace the
+   one with the earlier last_used time, preferring a future timestamp over either past time. */
 long __fastcall cache_file_choose_slot(short map_type, dword map_size);
 
 #endif

@@ -13,6 +13,7 @@ enum
 struct s_bitmap_element;
 struct point2f;
 
+/* Normal vectors packed as colors. Only the last entry is transparent. */
 extern dword g_bitmap_normal_palette_table[k_bitmap_normal_palette_count];
 
 /* Ignores null. Releases the texture and also frees the pixels and bitmap for a runtime allocation. */
@@ -28,17 +29,19 @@ long __fastcall bitmap_count_bytes_all_levels(s_bitmap_element const *bitmap);
    the bytes of a block over its four rows. */
 long __fastcall bitmap_get_row_size(s_bitmap_element const *bitmap, short mipmap_index);
 
-/* Returns a flat bitmap or null if its record cannot be allocated. If pixel allocation fails or
+/* Returns a flat bitmap or null if its record cannot be allocated. mipmap_count counts the smaller
+   levels below the full image. If pixel allocation fails or
    k_bitmap_without_pixels_flag is set, base_address is null. */
 s_bitmap_element *__fastcall bitmap_allocate_at_run_time(
 	short width, short height, short mipmap_count, short format, word flags);
 
-/* Returns the address of a pixel in a mipmap level of a flat bitmap. The levels follow each other from the
-   largest on, and those of a compressed bitmap take at least 4 pixels a side. */
+/* Computes a byte address assuming consecutive rows, with level 0 first. For swizzled or compressed
+   pixels use column and row zero to find the level's start. The pixel layout is decoded separately. */
 void *__fastcall bitmap_locate_pixel(s_bitmap_element const *bitmap, short mipmap_index, short column, short row);
 
 /* Samples the nearest pixel at wrapping coordinates on the first slice or face. Detail runs from
-   0 for the smallest level to 1 for full size. Returns opaque white without pixel data. */
+   0 for the smallest level to 1 for full size, rounded to the nearest level. Returns a palette index
+   for _bitmap_format_palette, a packed color otherwise, and opaque white without pixel data. */
 dword __fastcall bitmap_sample_color(s_bitmap_element const *bitmap, point2f const *uv, real detail);
 
 #endif

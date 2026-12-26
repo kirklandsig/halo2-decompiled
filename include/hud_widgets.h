@@ -8,8 +8,8 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
-/* new_hud_get_layout_size picks one of these for the viewport. Widgets keep an offset, a font and an image
-   for each. */
+/* new_hud_get_layout_size picks a size for each widget. On a widescreen half view, widgets anchored
+   at the bottom right use the quarter-screen size. */
 enum e_hud_layout_size
 {
 	_hud_layout_full_screen = 0,
@@ -41,8 +41,8 @@ enum e_hud_widget_input
 
 	_hud_input_shield = 16,
 	_hud_input_body,
-	_hud_input_aims_at_target,
-	_hud_input_out_of_grenades,
+	_hud_input_aims_at_target, /* One at full primary aim strength, zero otherwise. */
+	_hud_input_out_of_grenades, /* Tests only the selected grenade type. */
 	_hud_input_first_grenade_count,
 	_hud_input_second_grenade_count,
 	_hud_input_seconds_while_shield_low,
@@ -58,8 +58,8 @@ enum e_hud_widget_input
 	_hud_input_is_overheated,
 	_hud_input_loaded_fraction,
 	_hud_input_seconds_while_overheated,
-	_hud_input_battery_fraction,
-	_hud_input_target_fraction,
+	_hud_input_battery_fraction, /* Fraction remaining, as for battery_percent expressed in percent. */
+	_hud_input_target_fraction, /* Lock acquisition progress. Zero again once the target is locked. */
 
 	_hud_input_score_fraction = 64,
 	_hud_input_rival_score_fraction,
@@ -137,7 +137,8 @@ enum e_hud_game_conditions
 	k_hud_game_has_talker_flag = 1 << 11
 };
 
-/* s_new_hud_bitmap_widget::flags. The two mirrored copies continue the image to the right and below. */
+/* s_new_hud_bitmap_widget::flags. Both mirror flags together add a third copy diagonally opposite.
+   Extend adds ten image widths to the left and ten heights above. Shield layers and zones skip both effects. */
 enum e_hud_bitmap_widget_flags
 {
 	k_hud_bitmap_flip_horizontal_flag = 1 << 0,
@@ -185,7 +186,8 @@ enum e_hud_transform_flags
 
 struct s_widget_transform;
 
-/* The widget uses the first transform, if present, to rotate, offset and scale its axes in that order. */
+/* The widget uses the first transform, if present. It rotates the axes, moves the origin along the
+   rotated axes and then scales the axes. */
 struct s_widget_transform_block
 {
 	long count;

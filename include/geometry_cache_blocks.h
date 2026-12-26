@@ -7,16 +7,18 @@
 enum e_cache_wait_mode
 {
 	_cache_wait_for_everything,
-	_cache_wait_for_structure  /* Level geometry and its lightmap. */
+	_cache_wait_for_structure  /* Level geometry, its lightmap and bitmaps with cache format 3. */
 };
 
 struct s_geometry_block_info;
 
 extern long g_geometry_cache_wait_mode;  /* e_cache_wait_mode */
-extern long g_geometry_cache_last_recovery_time;  /* Milliseconds, zero before the first recovery on this map. */
+/* Milliseconds at the last recovery. A new map or a requested loading wait resets it to zero. */
+extern long g_geometry_cache_last_recovery_time;
 
-/* Marks a resident block as used and returns true. For an unlinked block, queues a prediction if
-   possible and returns false, even when a profile load prompts an immediate read instead. */
+/* Returns false for a null block, a nonpositive section size or a negative resource size.
+   Marks a linked block with a cache slot as used and returns true. For an unlinked block, queues a
+   prediction if possible and returns false, even when a profile load prompts an immediate read instead. */
 bool __fastcall geometry_block_touch_or_request(s_geometry_block_info *block);
 
 /* The cache holds 512 entries and 350 pending requests. The allocator gets its 4096-byte pages when

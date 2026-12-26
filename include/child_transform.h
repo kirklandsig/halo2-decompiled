@@ -43,7 +43,8 @@ struct s_havok_child_transform
 	}
 };
 
-/* Holds a reference to the child from construction until the transform shape is destroyed. */
+/* Starts with the child at the parent's origin and aligned with its axes.
+   Holds a reference to the child until the transform shape is destroyed. */
 class c_child_transform : public c_valued_reference
 {
 public:
@@ -70,6 +71,7 @@ public:
 		return ((c_physics_transform_shape const *)this)->c_physics_transform_shape::shape_kind();
 	}
 
+	/* Applies the child's placement followed by matrix before asking the child for its bounds. */
 	virtual void get_bounds(s_extent_transform const *matrix, float tolerance, __m128 *bounds)
 	{
 		((c_physics_transform_shape *)this)->c_physics_transform_shape::get_bounds(matrix, tolerance, bounds);
@@ -85,7 +87,8 @@ public:
 		return havok_transform_shape_cast_ray(ray, hit);
 	}
 
-	virtual void collect_hit(s_havok_child_ray const *ray, s_havok_child_collidable const *body, void *collector) const
+	virtual void collect_hit(s_havok_child_ray const *ray, s_havok_child_collidable const *body,
+		void *collector) const
 	{
 		havok_transform_shape_collect_hits(ray, body, collector);
 	}

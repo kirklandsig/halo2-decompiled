@@ -45,7 +45,7 @@ class c_havok_island_union_find
 public:
 	s_havok_growable_array *parents;
 	s_havok_growable_array *scratch;
-	long group_count; /* Grouping clears this field. The exported array holds the actual count. */
+	long group_count; /* Unset until grouping sets it to zero. The exported array holds the actual count. */
 
 	c_havok_island_union_find(s_havok_growable_array *parents_, s_havok_growable_array *scratch_);
 	__declspec(noinline) ~c_havok_island_union_find();
@@ -53,11 +53,11 @@ public:
 	/* Join the groups containing two body indices and return the lower root index. */
 	long join(long first, long second);
 
-	/* Point each body and each pair directly at its final root. */
+	/* Point each nonroot body and each pair directly at its final root. Roots keep their negative sizes. */
 	void compress_paths();
 
-	/* Start with count separate bodies. Each pair contains two body indices in the range [0, count). */
-	void havok_island_group_linked_bodies(s_havok_growable_array const *pairs, long count);
+	/* Start with body_count separate bodies. Each pair contains two long indices in the range [0, body_count). */
+	void havok_island_group_linked_bodies(s_havok_growable_array const *pairs, long body_count);
 
 	/* Append groups in root order, then clear both work arrays without releasing their storage. */
 	void havok_island_export_groups(s_havok_island_split_groups *groups);

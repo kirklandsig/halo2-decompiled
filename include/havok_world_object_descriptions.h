@@ -51,13 +51,13 @@ class c_havok_object_property_view
 {
 public:
 	void const *vtable;
-	unsigned short size_and_flags;
+	unsigned short size_and_flags; /* Block size in bytes. The high bit marks a registered name. */
 	unsigned short reference_count;
 	long world; /* Zero until the object joins a world. */
 	void *collision_shape;
 	long key; /* A standalone shape has key -1 and no parent. */
-	long placement;
-	long parent;
+	long placement; /* Address of the placement record, with the transform at offset 0x20. */
+	long parent; /* Address of the parent body, zero at the root. */
 	long sweep_box_index;
 	long object_id;
 	unsigned char broadphase_type; /* Descriptions copy only the low byte of the type. */
@@ -83,8 +83,9 @@ class c_havok_deactivator_kind_query;
 /* Entity settings carried in a rigid body description. */
 struct s_havok_entity_description : s_havok_world_object_description
 {
-	/* Material kind defaults to 1 and contact delay to -1. The contact manager reads -1 as
-	   65,535 ticks and uses the shorter of the two bodies' delays. */
+	/* Material kind 1 requests a contact constraint, 2 only reports contacts and 3 ignores them.
+	   The defaults are 1 and a delay of -1. Between reports the manager skips the smaller of
+	   the two unsigned delays, so two default bodies report every 65,536 calls. */
 	s_havok_entity_description();
 
 	unsigned char material_kind;
@@ -105,7 +106,7 @@ public:
 	/* The description copies the bits of both material coefficients. */
 	long friction;
 	long restitution;
-	c_havok_deactivator_kind_query *query;
+	c_havok_deactivator_kind_query *query; /* The body's deactivator. A null pointer exports the shared type. */
 	long island_index; /* Position in the island's body list, initially NONE. */
 	short contact_delay_ticks; /* The contact manager reads this as an unsigned tick count. */
 
@@ -119,7 +120,8 @@ CHECK_OFFSET(c_havok_entity_configuration, motion, 0x3c);
 CHECK_OFFSET(c_havok_entity_configuration, material_kind, 0x48);
 CHECK_OFFSET(c_havok_entity_configuration, contact_delay_ticks, 0x5c);
 
-/* Query volumes inherit the world object defaults unchanged. */
+/* A query volume description inherits broad phase type 1. The box and placed shape constructors
+   give the volume itself type 2. */
 struct s_havok_query_volume_description : s_havok_world_object_description
 {
 	s_havok_query_volume_description();

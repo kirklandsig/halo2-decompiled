@@ -121,7 +121,7 @@ union u_actor_target
 {
 	point3f point;
 	vector3f vector;
-	long object_index;
+	long object_index; /* A prop reference for _actor_direction_prop, an object index for _actor_direction_object. */
 };
 
 /* A point the actor moves to or aims at, relative to its reference frame. */
@@ -233,7 +233,7 @@ struct s_actor_view
 	long clump_index;
 	long next_index; /* Next actor in the clump. */
 
-	/* Alertness rises with danger. The decay timer counts consecutive ticks at the same alertness. */
+	/* Alertness rises with danger. The decay timer accumulates while a drop in alertness is pending. */
 	short activity_mode;
 	union
 	{
@@ -447,7 +447,7 @@ struct s_actor_view
 	bool is_hazard_attached;
 	byte unknown35f[0x360 - 0x35f];
 	long hazard_object_index;
-	long hazard_owner_index; /* Owner or driver, or NONE. */
+	long hazard_owner_index; /* Projectile owner or vehicle driver, or NONE. Unit hazards leave both indices zero. */
 	long hazard_prop_ref_index;
 	union
 	{
@@ -829,8 +829,8 @@ struct s_actor_view
 	short firing_delay_ticks;
 	short shot_delay; /* Ticks. */
 	short blocked_ticks;
-	byte special_cooldown_bytes[sizeof(short)]; /* Ticks until special fire is available. */
-	short remaining_charge_count;
+	byte special_cooldown_bytes[sizeof(short)]; /* Ticks before another special fire attempt. */
+	short remaining_charge_count; /* A gunner attack also takes three vehicle charge starts before another attempt. */
 	byte special_fire_flags[0x710 - 0x70c]; /* Pending special fire and barrel choices. */
 	union
 	{
@@ -843,9 +843,9 @@ struct s_actor_view
 		byte moved_during_burst_flag;
 	};
 	byte unknown715[3];
-	long burst_start_time; /* Game tick, or NONE before the first burst. */
-	real burst_distance;
-	short short_impact_count;
+	long burst_start_time; /* Game tick of the last burst start. NONE initially and during primary-only fire. */
+	real burst_distance; /* Head to initial target in world units, including scatter. */
+	short short_impact_count; /* Shots falling short raise it. Hits on the target lower it. Movement resets it. */
 
 	/* The current shot can follow a prop or a point. s_actor_combat_view spells out the aim and burst fields. */
 	short target_type;

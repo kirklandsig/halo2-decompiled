@@ -8,7 +8,8 @@
 
 struct s_lookup_source;
 
-/* The material that a shape can point at. A contact_exclusion_code of 0xff stands for none. */
+/* A physics model shape points back to the tag element that supplies its material and contact
+   properties. A contact_exclusion_code of 0xff stands for no exclusion. */
 struct s_shape_material
 {
 	byte unknown00[4];
@@ -22,8 +23,8 @@ struct s_shape_material
 	byte flags; /* bit 0 excludes a convex child from contact with the fixed BSP body */
 };
 
-/* A shape carries zero, a small number (1 to 16) or a pointer to a material. Structure shapes
-   (type 0x18) pack a surface into the same word. */
+/* A collision surface (type 0x18) carries zero or a packed surface key. Other shapes carry
+   zero, a small number (1 to 16) or a pointer to their material. */
 union u_shape_user_data
 {
 	long value;
@@ -32,11 +33,12 @@ union u_shape_user_data
 	{
 		dword index : 16; /* structure surface or geometry instance */
 		dword part : 13;  /* surface within the instance */
-		dword kind : 3;
+		dword kind : 3;   /* 1 for a structure surface, 5 for a surface of a geometry instance */
 	} surface;
 };
 
-/* A shape of the physics library. type is 0x18 for the shape of the level structure. */
+/* The part of a physics shape shared by contact callbacks. Type 0x18 identifies a collision
+   polygon from a model or the level structure. */
 class c_contact_shape_view
 {
 public:
@@ -79,7 +81,8 @@ struct s_contact_body_view
 	hkEntity *entity;
 };
 
-/* Resolves a surface through its collision model or the structure BSP and returns the global material index. */
+/* Returns the global material index from the collision model, or from the structure BSP if
+   the surface has no model tag. If both the tag and material indices are NONE, returns the default. */
 static inline short contact_index_of_material(c_contact_shape_view const *shape)
 {
 	short index;

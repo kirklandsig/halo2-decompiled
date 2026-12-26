@@ -21,7 +21,8 @@ struct s_content_item
 	wchar_t display_name[k_content_display_name_capacity];
 };
 
-/* The map loader joins the directory and map file name here before copying the path into the list. */
+/* The map loader joins the content directory and the file name from patch.lvl here.
+   The shorter map_path in the list can truncate the result. */
 struct s_level_path
 {
 	char string[k_content_path_capacity];

@@ -9,7 +9,7 @@
 #include "map_marker_lists.h"
 #include "interface_draw_inputs.h"
 
-/* The size of an icon on the screen at a scale of 1, in pixels. */
+/* Space allowed for one icon at a scale of 1, in pixels. The bitmap sets the size actually drawn. */
 #define k_marker_icon_size 32.0f
 #define k_marker_icon_half_size 16.0f
 
@@ -22,16 +22,17 @@ struct s_hud_marker_icon_placement
 	point2f position; /* Pointer tip in screen pixels. */
 	real size; /* Zero inside the view, one at the edge to double the pointer width. */
 	bool is_at_edge;
-	byte is_offscreen;
+	byte is_offscreen; /* Projection sets this to 1 exactly when it sets is_at_edge. */
 	bool is_blocked; /* The camera trace hit an obstacle before the target. */
-	bool fading;
+	bool fading; /* Apply fade to icons with no edge sequence. Projection leaves this false. */
 	real fade; /* Fraction of opacity lost. Projection starts this at zero. */
 	real camera_distance; /* World units to the target before lifting the marker. */
 	real scale; /* Shrinks from 24/32 to 16/32 over the first ten world units. */
 };
 
-/* One image in the HUD globals. The normal sequence, bitmap and shader must all be present.
-   NONE in either alternate sequence hides the icon in that state. */
+/* One image in the HUD globals. The bitmap, shader and normal sequence indices must differ from NONE.
+   NONE in either alternate sequence hides the icon in that state. With no sequences, index zero
+   selects the first whole bitmap. */
 struct s_hud_marker_icon_definition
 {
 	long unknown00;

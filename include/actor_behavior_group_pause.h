@@ -1,5 +1,5 @@
-/* When more than 60 percent of the actors of one class in a group join the search, they can pause together.
-   Late arrivals share the same end time. */
+/* An actor can pause when more than 60 percent of its class in the clump are in a joint search.
+   It joins the furthest advanced pause in the clump, even across classes, for the rest of 1.5 seconds. */
 
 #ifndef ACTOR_BEHAVIOR_GROUP_PAUSE_H
 #define ACTOR_BEHAVIOR_GROUP_PAUSE_H

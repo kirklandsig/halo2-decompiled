@@ -1,4 +1,5 @@
-/* Havok reads bytes from files and buffered streams. A mark lets a reader go back without seeking. */
+/* Havok reads bytes from files and buffered streams. To return to a mark, a file reader seeks
+   and a buffered reader restores its position in the buffer. */
 
 #ifndef HAVOK_STREAM_READER_H
 #define HAVOK_STREAM_READER_H
@@ -19,22 +20,26 @@ public:
 class c_havok_stream_reader : public c_sized_reference_base
 {
 public:
-	/* A buffered reader stays readable while it has unread bytes or its source is readable. */
+	/* A buffered reader stays readable while it has unread bytes or its source is readable.
+	   A file reader stays marked unreadable after a zero-byte read, even after a successful seek. */
 	virtual s_havok_stream_status status() = 0;
 	/* Returns the number of bytes read into data. Zero stops a skip. */
 	virtual int read(void *data, int count) = 0;
-	/* Reads and discards up to count bytes in chunks of at most 512. Returns the number skipped. */
+	/* The default implementation reads and discards up to count bytes in chunks of at most 512.
+	   Returns the number skipped. A buffered reader can count bytes still readable after a failed refill. */
 	virtual long skip(long count);
 
 	virtual c_havok_reader_mark_support mark_supported() = 0;
-	/* Saves the current position. A buffered reader returns 1 if limit exceeds its capacity
-	   but still sets the mark. A file reader ignores limit. */
+	/* Saves the current position. A buffered reader drops the mark on refill if more than limit bytes
+	   have passed. It sets the mark even if limit exceeds capacity, returning 1 in that case, otherwise 0.
+	   A file reader ignores limit and returns 1 if it cannot get the position, otherwise 0. */
 	virtual long set_mark(long limit) = 0;
 	/* Returns zero on success, 1 on failure. */
 	virtual long rewind_mark() = 0;
 
 	virtual s_havok_stream_status seek_supported() = 0;
-	/* Seeks from the start, current position or end. Returns zero on success, 1 on failure. */
+	/* Seeks from the start, current position or end. Returns zero on success, 1 on failure.
+	   A buffered reader seeks relative to the source position and discards its buffer and mark even on failure. */
 	virtual long seek(long offset, long origin) = 0;
 	/* Returns the position of the next byte, or -1 if unavailable. */
 	virtual long tell() = 0;

@@ -1,4 +1,5 @@
-/* An actor retreats from a threat by seeking firing positions where the threat is out of sight. */
+/* An actor retreats from a threat by seeking firing positions farther away. Once its forced retreat time
+   runs out, it rejects positions with a clear view of the threat. */
 
 #ifndef ACTOR_BEHAVIOR_RETREAT_H
 #define ACTOR_BEHAVIOR_RETREAT_H

@@ -33,9 +33,10 @@ class c_reference_object : public c_sized_reference
 {
 public:
 	virtual ~c_reference_object();
-	/* Returns the full length even when truncated, or zero without touching buffer if unnamed. */
+	/* Copies up to size bytes and returns the full name length. A name that fills the buffer has no
+	   terminator. An unnamed object returns zero and leaves the buffer untouched. */
 	virtual unsigned int copy_name(char *buffer, unsigned int size);
-	/* A null name removes the registry entry. */
+	/* The registry keeps a copy of the name. A null name removes the entry. */
 	virtual void set_name(char const *name);
 	virtual void *get_type_descriptor();
 	/* This base has no additional references to report. */
@@ -75,6 +76,8 @@ public:
 	virtual void get_bounds(struct s_havok_shape_transform const &transform, float tolerance,
 		struct s_havok_shape_bounds &out) const;
 	virtual float reach(__m128 const *direction) const;
+	/* An entry hit writes the fraction along the segment and the outward normal.
+	   A segment starting inside the capsule misses. */
 	virtual struct s_havok_sphere_cast_answer cast_ray(
 		struct s_havok_sphere_cast_segment const *segment, struct s_havok_sphere_ray_hit *hit) const;
 	virtual void collect_hit(void const *query, struct s_havok_hit_body_view const *body,
@@ -82,7 +85,8 @@ public:
 	virtual struct s_havok_capsule_vertex_layout get_descriptor() const;
 	/* Both endpoints share one block regardless of index. */
 	virtual long *get_vertex_storage(long index);
-	/* Selects the farther endpoint and encodes its offset for gather. */
+	/* Selects the farther endpoint along direction, the second on a tie. The low 16 bits of the
+	   fourth lane give its byte offset from first_point for gather. */
 	virtual void get_support(__m128 const *direction, __m128 *out) const;
 	virtual void gather(unsigned short const *offsets, int count, __m128 *out) const;
 	/* Returns the second endpoint. */

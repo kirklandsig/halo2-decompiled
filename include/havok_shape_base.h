@@ -28,7 +28,8 @@ public:
 	}
 };
 
-/* Shape factories read the part of this description that belongs to their primitive. */
+/* A sphere needs only the user value and radius. A box adds one vector and a capsule uses both.
+   The triangle description adds a third corner after these two vectors. */
 struct s_havok_rounded_primitive_settings : s_havok_shape_description_header
 {
 	float radius;

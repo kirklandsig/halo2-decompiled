@@ -17,7 +17,8 @@ enum
 	_camera_scripting_mode_first_person
 };
 
-/* The director reads this part of g_camera_scripting_globals before the mode-specific settings. */
+/* The first 0x40 bytes of s_camera_scripting_storage in camera_lifecycle.h.
+   The point, pan or animation settings follow object_index. */
 struct s_camera_scripting_object_view
 {
 	bool is_enabled;
@@ -26,12 +27,12 @@ struct s_camera_scripting_object_view
 	real field_of_view_time; /* elapsed seconds */
 	real field_of_view_duration; /* seconds */
 	real field_of_view_start; /* radians */
-	real field_of_view_target; /* radians, zero disables the override */
+	real field_of_view_target; /* Radians. Only a playing cutscene uses a nonzero override. */
 	long ticks; /* time left in a point transition or animation */
 	point3f position;
 	vector3f forward;
 	vector3f up;
-	long object_index; /* unit in first person mode, NONE when cleared */
+	long object_index; /* Reference object for a point, animation clock unit, first-person unit or NONE. */
 };
 CHECK_OFFSET(s_camera_scripting_object_view, field_of_view_time, 0x4);
 CHECK_OFFSET(s_camera_scripting_object_view, ticks, 0x14);

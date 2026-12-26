@@ -134,7 +134,7 @@ public:
 	};
 
 	c_havok_convex_pair_agent(s_havok_transform_agent_side const *first,
-		s_havok_transform_agent_side const *second, long pair_manager);
+		s_havok_transform_agent_side const *second, long contact_owner);
 
 	/* Reports overlap for a nonzero search status or a gap below zero. The input is unused. */
 	virtual void havok_convex_cached_penetrations(s_havok_convex_query_body const *first_body,
@@ -145,11 +145,13 @@ public:
 	virtual void havok_convex_cached_closest_points(s_havok_convex_query_body const *first_body,
 		s_havok_convex_query_body const *second_body, void const *input, void *collector);
 
-	/* Sweeps the first body past the second. The optional second collector gets initial contacts. */
+	/* Sweeps the first body past the second. The first collector gets the fraction of the sweep
+	   at impact. The optional second collector gets starting contacts with their signed separations. */
 	virtual void cast_pair(void const *first_body, void const *second_body, void const *input, void *collector,
 		void *second_collector);
 
-	/* Adds the candidate before reporting surviving contacts in world space. A miss clears the pair. */
+	/* Offers the candidate to the contact manager, then reports surviving contacts in world space.
+	   Drops points at least 0.001 world units deeper than the candidate. A miss releases all saved IDs. */
 	virtual void process_contacts(s_havok_convex_query_body const *first_body,
 		s_havok_convex_query_body const *second_body, void const *input, void *out);
 
@@ -193,7 +195,8 @@ private:
 };
 
 /* A swept pair restarts the search while either side sweeps and when the last sweep stops.
-   A change of moving sides disables separation reuse for that query only. */
+   Each restart discards the cached gap. A change of moving sides also prevents saving a new gap
+   for that query only. */
 class c_havok_swept_pair_agent : public c_havok_convex_pair_agent
 {
 public:
@@ -231,7 +234,7 @@ struct s_havok_convex_contact
 	__m128 normal;
 	__m128 point;
 	float distance; // Signed gap in world units, before radius adjustment on extraction
-	float weight; // 1 for a vertex on the first shape, 0 on the second, 0.5 for two edges
+	float weight; // First shape's share of the world point. A lone vertex on the first shape wins ties.
 };
 
 /* Reads the closest features from the search workspace. */

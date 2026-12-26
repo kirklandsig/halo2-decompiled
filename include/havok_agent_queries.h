@@ -42,8 +42,9 @@ public:
 		void const *other_body, void const *tree_body, void const *input, s_havok_pair_agent_factory factory);
 };
 
-/* For a cast, extend the search box along the path. The tree supplies the shapes, but new child
-   bodies take their parent and placement from the moving body. */
+/* For a cast, extend the search box along the path. The tree supplies the child shapes.
+   Creating their agents uses the moving body as parent and takes its placement. The cast itself
+   uses the tree body as parent and takes the tree's placement. */
 class c_havok_tree_swept_updater
 {
 public:
@@ -180,7 +181,8 @@ struct s_havok_ray_contact_validity
 	}
 };
 
-/* A ray keeps its contact ID across updates while the contact stays valid. */
+/* A ray keeps its contact ID across hits. A miss releases the ID and clears valid without
+   clearing id. Read id only while valid is set. */
 struct s_havok_multiray_contact_entry
 {
 	s_havok_ray_contact_validity valid;
@@ -193,7 +195,7 @@ struct s_havok_multiray_contact_array
 {
 	s_havok_multiray_contact_entry *data;
 	long size;
-	long capacity;
+	long capacity;  /* The high bit marks storage the array does not own. */
 
 	__forceinline s_havok_multiray_contact_entry &operator[](int index)
 	{
@@ -247,7 +249,8 @@ public:
 		void const *other_body, void const *transform_body, void const *input, void *collector);
 };
 
-/* Report the nearest face for a sphere center inside the box, or a contact within tolerance outside. */
+/* Inside or on the box, report a contact with the nearest face's normal regardless of tolerance.
+   Outside, report a contact if the separation is at most the tolerance. */
 class c_havok_sphere_box_closest_view
 {
 public:
@@ -255,7 +258,7 @@ public:
 		void const *sphere_body, void const *box_body, void const *input, void *collector);
 };
 
-/* Report the closer of the two candidate contacts if it lies within tolerance. */
+/* Report the smaller separation only if it is strictly below tolerance. Ties select the second contact. */
 class c_havok_capsule_triangle_distance
 {
 public:

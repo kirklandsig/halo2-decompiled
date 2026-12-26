@@ -7,8 +7,9 @@
    failed switch queues the message before recovery tries the main menu. */
 void __fastcall main_perform_change_bsp(void);
 
-/* Starts profile saves and, in solo campaign, a checkpoint save. Pauses play behind the progress screen and
-   requests the campaign lobby for cooperative play or the main menu otherwise. */
+/* Saves changed profiles. In solo campaign, first tries to restore the last checkpoint and saves the
+   resulting game state to the profile. Pauses play behind the progress screen and requests the campaign
+   lobby for cooperative play or the main menu otherwise. */
 void __fastcall main_perform_quit(void);
 
 #endif

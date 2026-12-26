@@ -48,7 +48,7 @@ void __stdcall object_physics_add_to_world(long object_index);
 /* Returns the marker name for this attachment, or NONE for an index outside the tag array. */
 long __fastcall object_definition_attachment_marker(long object_index, short entry_index);
 
-/* Returns the next cluster containing the object, or NONE at the end. */
+/* Continues object_cluster_walk_begin over the topmost parent's clusters. Returns NONE at the end. */
 short __fastcall object_cluster_walk_advance(s_object_link_iterator *iterator);
 
 /* Fills the type, collision flags and bounding sphere kept for an object in each cluster it is in. */
@@ -70,13 +70,14 @@ long __fastcall cluster_next_collidable_object(
 void __fastcall object_placement_set_defaults(
 	void *placement_data, long tag_index, long object_index, s_effect_owner const *owner);
 
-/* Looks up a scenario placement for source 0 or 1. Writes the optional index only on success.
-   Returns NULL for any other source or no match. */
+/* Matches the unique ID, type and source of a scenario placement. Source 0 also requires the same
+   origin BSP. Source 1 ignores it. Returns NULL for any other source or no match. Writes the optional
+   index only on success. */
 void *__stdcall scenario_find_placed_object(s_placement_identifier const *identifier, long *index_out);
 
 /* Lists up to maximum_count distinct objects whose bounds touch the sphere. Returns the count written.
-   The location supplies the starting cluster. NONE finds nothing. Zero selects all partitions for mask
-   or all object types for type_mask. */
+   location must point to an s_location. A cluster_index of NONE finds nothing. mask selects partitions
+   and type_mask has one bit per object type. Zero selects all for either mask. */
 short __stdcall objects_search_by_radius(
 	long mask, dword type_mask, void const *location, point3f const *position, real radius, long *objects,
 	short maximum_count);
@@ -89,11 +90,13 @@ void __stdcall object_apply_function_animations(
 
 /* Turns an object's node matrices back into orientations relative to each node's parent, so that an
    animation can go on from where physics left the nodes. A zero node_mask selects every node. Otherwise it points
-   to the bits of the nodes to update. */
+   to the bits of the nodes to update. Does nothing without stored orientations, a model or a render model. */
 void __fastcall object_orientations_from_matrices(long object_index, long node_mask);
 
-/* Applies an impulse through the attachment root. Only a main body hit wakes the owner here and
-   stores both velocities. Either the impulse or the linear velocity change may be NULL. */
+/* Both vectors are velocity changes in world units per second. Either may be NULL. impulse acts at
+   the world point, or through the center if point is NULL or rotation is locked. A rotation lock
+   also skips linear_velocity_change. A node on the root can select one body. Otherwise all movable
+   root bodies are tried. Only a main body hit wakes the owner here and stores both velocities. */
 void __stdcall object_apply_impulse(
 	long object_index, long node_index, point3f const *point, vector3f const *impulse,
 	vector3f const *linear_velocity_change);

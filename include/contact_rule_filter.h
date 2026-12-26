@@ -12,8 +12,9 @@ class c_havok_bsp_collision_filter : public c_havok_collision_group_filter
 public:
 	virtual void *get_type_descriptor();
 
-	/* A convex child's material can forbid contact with the fixed level body. Otherwise the
-	   root bodies' collision groups decide. NONE selects the second body's own shape. */
+	/* If the first body's root is the fixed BSP body, material flag bit 0 on a convex shape
+	   of the second body forbids contact. key selects a child of container, or NONE for the
+	   second body's own shape. Otherwise the two root filter keys decide. query is unused. */
 	virtual hkBool havok_mask_filter_test_child(
 		s_havok_shape_kind_flags const *const *query, s_havok_filtered_shape_chain const *first_body,
 		long second_body_address, c_havok_filtered_collection const *container, long key);

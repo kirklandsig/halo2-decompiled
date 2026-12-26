@@ -9,7 +9,7 @@
 /* How a movie plays (bink_playback_open_movie). */
 #define k_movie_flag_keep_open 1                    /* the last frame does not end it */
 #define k_movie_flag_skippable 2
-#define k_movie_flag_measures_memory 4              /* counts the free memory once more as it opens */
+#define k_movie_flag_measures_memory 4              /* checks free memory twice more before the first frame */
 #define k_movie_flag_request_main_menu 0x20         /* when it ends */
 #define k_movie_flag_allow_during_map_copy 0x100    /* more memory, ignores gamepad changes */
 #define k_movie_flag_start_unskippable 0x200        /* until the loading screen allows it */
@@ -54,6 +54,7 @@ extern dword g_attract_mode_idle_start_time;  /* window manager time in millisec
 extern byte g_immediate_draw_interrupted;
 extern byte g_main_time_vblank_sync_override;
 
+/* True when the player is initialized and the decoder is open, even if the frame texture failed. */
 bool __fastcall bink_playback_has_open_movie(void);
 
 /* Close the movie, restart the attract mode idle timer and return to the main menu if requested. */
@@ -62,7 +63,8 @@ void __fastcall bink_playback_end(void);
 /* Shutdown also clears the initialization flag, so the player must be set up again before use. */
 void bink_playback_shutdown(void);
 
-/* Reserve size bytes from the borrowed texture memory. Return NULL if out of space or allocation slots. */
+/* Reserve size bytes from the borrowed texture memory. Allow up to 16 allocations, with up to 12 KB
+   of padding after each. Return NULL if out of space or allocation slots. */
 void *__stdcall bink_memory_allocate(unsigned long size);
 
 /* A freed buffer becomes available again only after the last buffer is free. */

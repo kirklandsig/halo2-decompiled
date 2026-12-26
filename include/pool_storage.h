@@ -24,7 +24,7 @@ struct s_pool_storage
 	dword base;
 	/* The next allocation starts at base + size before alignment. */
 	long size;
-	/* The checksum includes each allocation's size and padding in allocation order. */
+	/* The checksum covers the sequence of allocation sizes, each including its alignment padding. */
 	dword checksum;
 };
 

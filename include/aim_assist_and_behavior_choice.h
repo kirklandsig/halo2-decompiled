@@ -21,9 +21,9 @@ struct s_action_node
 	};
 	short timer_index; /* NONE skips the delay, -2 allows only the group start tick, 0 to 13 select actor timers */
 	byte unknown6[2];
-	real delay_seconds;
-	s_action_node *next;
-	short order;
+	real delay_seconds; /* more than this must have elapsed since the actor timer was last set */
+	s_action_node *next; /* first request for this child, or the next request in the chain */
+	short order; /* linked request only, 0 before the child, 1 in its place, 2 after it */
 	byte unknown12[2];
 };
 
@@ -47,7 +47,8 @@ struct s_candidate_list
 	byte unknown0a[2];
 };
 
-/* One request per group in each of the actor's request tables. */
+/* One row of g_actor_behavior_requests, rebuilt for the actor's current decision.
+   Each group can have one request in each of the three rows. */
 struct s_candidate_table
 {
 	s_candidate_entry entries[k_slot_type_count];
@@ -85,7 +86,8 @@ dword __fastcall actor_behavior_get_state_mask(long owner_index);
 void __stdcall actor_behavior_run_decision_step(long actor_index);
 
 /* Evaluate the running child at this group level, passing the candidate slot address to queries.
-   Return its decision or choose the best remaining child. The group ends if none qualifies. */
+   Return -2 to continue or a behavior type to start. An abort ends the group. Otherwise, when
+   the child stops, try later children in order. Return NONE if the group ends. */
 short __fastcall actor_behavior_choose_sequential(long actor_index, long candidate_slot, short level);
 
 /* As above, but if no later child qualifies, try those before the current one. */
@@ -93,10 +95,12 @@ short __fastcall actor_behavior_choose_looping(long actor_index, long candidate_
 
 /* Chooses the aim target of a local player in a first person or following view. turn_rates gets the yaw
    and pitch rates, in radians per second, that keep the view on the moving target, and in k how
-   strongly to apply them. Start with no target and zero rates. Mouse aiming sets k to zero. */
+   strongly to apply them. Start with no target and zero rates. A target can affect the turn rates
+   even if both weapon scores are zero and no object is returned. Mouse aiming sets k to zero. */
 void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target, vector3f *turn_rates);
 
-/* Blends the direction from point to the view ray's hit (128-unit trace) toward the target using the
+/* marker_target must point to the unit's full aim_target, including its point, flags and scores.
+   Blend the direction from the shot origin (point) to the view ray's hit (128-unit trace) toward the target using the
    primary or secondary weapon score. Return true for full strength without seat cone clipping.
    In distributed play a stored target point sets the direction directly and returns true.
    A false result can still change direction. */

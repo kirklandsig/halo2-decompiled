@@ -1,5 +1,5 @@
 /* The fixed body of the level uses one collection for all its collision surfaces.
-   A wrapper can place the whole collection under a single child shape. */
+   The body's shape is the tree that indexes the collection, optionally wrapped as a single child. */
 
 #ifndef HAVOK_BSP_RIGID_BODY_H
 #define HAVOK_BSP_RIGID_BODY_H
@@ -37,7 +37,9 @@ struct c_havok_level_surface_collection : referenced_bounds_collection
 	virtual long child_count() { unsupported_query(); }
 	virtual long first_key() const { unsupported_query(); }
 
-	/* Advances a valid key without testing activity. Returns NONE after the last scenery permutation. */
+	/* Walks structure surfaces, whole instances with surfaces, then scenery permutations.
+	   Skips the activity test and returns NONE at the end. Only the last structure surface
+	   is checked for exclusion. */
 	virtual dword next_key(dword key) const;
 
 	/* Builds the child in storage. Inactive keys give an empty shape. */
@@ -80,7 +82,8 @@ public:
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;
 	virtual c_havok_ray_test_result cast_ray(
 		s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const;
-	/* Reports the hit through a child body linked to the wrapper. */
+
+	/* The child body inherits the wrapper's key and placement and points back to it as its parent. */
 	virtual void collect_hit(void const *ray, s_shape_query_body const *body, void *collector) const;
 
 	/* size_and_flags keeps the size of the block, which is needed to give it back. */

@@ -12,8 +12,8 @@
 struct s_havok_child_query_body;
 struct s_havok_sphere_capsule_body;
 
-/* The fourth position component holds the signed separation for closest points or the path fraction
-   for a cast hit. The normal points from body B to body A. */
+/* The fourth position component holds the signed separation for closest points and initial contacts,
+   or the path fraction for a sweep hit. The normal points from body B to body A. */
 struct s_havok_collision_point
 {
 	__m128 position;
@@ -59,6 +59,7 @@ public:
 	c_havok_collision_point_collector() : early_out(FLT_MAX) {}
 	virtual ~c_havok_collision_point_collector() {}
 
+	/* Copy any hit to be kept. A flip collector passes the address of a temporary point. */
 	virtual void add(s_havok_collision_point const *hit) = 0;
 
 	float early_out; /* FLT_MAX until the collector sets a limit. */
@@ -94,7 +95,8 @@ public:
 	c_havok_collision_point_collector *collector;
 };
 
-/* Move the hit by the cast displacement times its fraction, reverse the normal and copy back the limit. */
+/* Add the original cast displacement times the fourth position component, reverse the normal
+   and copy back the limit. Even the starting contact uses this calculation with its signed separation. */
 class c_havok_flip_cast_collector : public c_havok_collision_point_collector
 {
 public:

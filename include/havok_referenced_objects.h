@@ -15,7 +15,7 @@
 #define k_havok_service_memory_class 0x13
 #define k_havok_stream_memory_class 0x15
 
-/* Lists and multispheres store up to four child entries inside the array object. */
+/* List and multisphere collision agents keep up to four child agent entries inside the array object. */
 enum { k_havok_child_agent_capacity = 4 };
 #define k_havok_child_agent_inline_storage 0x80000004
 
@@ -75,10 +75,10 @@ public:
 class c_havok_referenced_object
 {
 public:
-	/* The simple contact manager leaves the count untouched. */
+	/* The simple contact manager and collision agents use this tag to leave the count untouched. */
 	struct preserve_reference {};
 	c_havok_referenced_object(preserve_reference) {}
-	unsigned short memory_size;
+	unsigned short memory_size; /* Block size in bytes. Objects with registered names also use bit 15. */
 	unsigned short reference_count;
 
 	c_havok_referenced_object()

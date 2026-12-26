@@ -1,5 +1,5 @@
-/* The physics world notifies listeners in reverse registration order, skips cleared slots and closes the
-   gaps after each event. */
+/* The physics world reports new contacts and world destruction. It calls listeners in reverse
+   registration order, skips cleared slots and closes the gaps after each event. */
 
 #ifndef HAVOK_WORLD_CONTACT_EVENTS_H
 #define HAVOK_WORLD_CONTACT_EVENTS_H

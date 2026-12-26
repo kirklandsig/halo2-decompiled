@@ -6,7 +6,8 @@
 class c_havok_capsule_source_view;
 struct s_havok_capsule_values;
 
-/* Copies the user value, the radius and both end points of a capsule into a description. */
+/* Copies the user value, the shape's separate radius and all four components of each endpoint.
+   After havok_capsule_type_set_description the endpoint radii can differ from the shape's radius. */
 void __cdecl havok_capsule_type_get_description(
 	c_havok_capsule_source_view const *capsule, s_havok_capsule_values *description);
 

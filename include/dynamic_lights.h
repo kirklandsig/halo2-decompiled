@@ -22,7 +22,8 @@ void __fastcall lights_reset();
 /* Connects to the map every light that hangs on no object. */
 void __fastcall lights_connect_unattached();
 
-/* Deletes every light that is not an attachment of an object. */
+/* Keeps only lights created as object attachments. Deletes scenario lights and all effect lights,
+   including those that follow an object's node. */
 void __fastcall lights_delete_except_attachments();
 
 /* Deletes the lights that effects put on the nodes of an object that is being deleted. */
@@ -52,14 +53,15 @@ long __fastcall lights_collect_first_person(long player_index, long *indices, lo
 /* Works out the distance fades of every lit light for the current camera. */
 void __fastcall lights_update_distance_fades();
 
-/* Works out the origin, direction, slopes and near and far sizes of a light shape from the frame of the
-   light. The bitmap of the definition, if it has one, changes the height by its own proportions. */
+/* Scales both sphere radii by frame->radius and uses the larger one for drawing.
+   For directional lights, computes the origin, direction, slopes and near and far sizes.
+   A bitmap multiplies the height-to-width ratio by its own height-to-width ratio. */
 void __fastcall light_shape_compute_extents(
 	s_light_frame const *frame, s_light_shape *shape, s_light_settings const *definition);
 
 /* Leaves shape untouched and returns false for disabled or unlit lights. With respect_engine,
-   the multiplayer engine can also suppress lights unless marked always enabled. Otherwise fills shape
-   and returns whether it has measurable extent. */
+   a multiplayer game that started with seven or more players also suppresses lights unless marked
+   always enabled. Otherwise fills shape and returns whether it has measurable extent. */
 bool __fastcall light_prepare_for_render(long light_index, s_light_shape *shape, bool respect_engine);
 
 /* For a lit light allowed in this view, queues its flare at the first matching marker or at the
@@ -86,8 +88,8 @@ void __stdcall light_disconnect_and_release(long light_index, bool clear_object_
    reaches. */
 void __stdcall light_connect_to_map(long light_index);
 
-/* Creates lights with valid scenario placements. Values 4 and 5 of game_type force on-request lights.
-   A lens flare also allows creation even for an on-request placement. */
+/* Creates lights with valid scenario placements. An on-request placement needs a lens flare
+   unless game_type is 4 or 5. A flare-only light always needs a lens flare. */
 void __fastcall lights_create_from_scenario(long game_type);
 
 /* Creates the pool of lights, the light globals and the partition of lights by cluster. */
@@ -97,11 +99,11 @@ void __fastcall lights_pool_create();
    returns their number even when both switches are off. */
 long __stdcall lights_reconnect_on_object(long object_index, byte remove_from_partition, byte update);
 
-/* Creates the light of an attachment of an object and returns its index or NONE. The function name of the
-   object blends its colors, and color_index chooses one of the object's tint colors. Rejects a flare-only
-   light without a flare and a light restricted to other game types. */
+/* Returns the new attachment light's index or NONE. The object function named by function_name
+   blends the colors and intensity. color_index selects an object tint.
+   A flare-only light needs a lens flare. A game_type_restriction of 2 allows only game types 4 and 5. */
 long __stdcall light_create_for_attachment(
-	long tag_index, long object_index, short attachment_index, long name, short color_index);
+	long tag_index, long object_index, short attachment_index, long function_name, short color_index);
 
 /* Updates every light. One in the cluster partition is taken out and connected again if its object is
    updated after the physics, and one past its lifetime is deleted. */

@@ -33,7 +33,8 @@ struct s_havok_ball_socket_description : s_havok_rigid_constraint_description
 	s_havok_ball_socket_description();
 };
 
-/* The slider starts with an identity relative rotation, zero axes, unrestricted travel and no friction. */
+/* The slider starts with an identity relative rotation, zero axes, travel from -FLT_MAX to FLT_MAX
+   and no friction. The game uses axis_a and axis_b to build the relative rotation. */
 struct s_havok_prismatic_description : s_havok_rigid_constraint_description
 {
 	__m128 pivot_a;
@@ -90,7 +91,8 @@ public:
 	virtual void info(s_havok_constraint_info *output) const;
 };
 
-/* A slider holds orientation and corrects motion across the slide axis. Limits and friction act along it. */
+/* A slider holds the relative orientation. It corrects motion along perpendicular_b and along the
+   cross product of axis_b and perpendicular_b. Travel limits and friction act along axis_b. */
 class c_havok_prismatic : public c_havok_rigid_constraint
 {
 public:
@@ -110,7 +112,8 @@ public:
 	virtual s_havok_solver_result *runtime();
 	virtual void build(s_havok_solver_input const *input, s_havok_solver_output *output);
 	virtual long result_count() const { return k_havok_prismatic_results; }
-	/* Check the two unit axes on B for perpendicularity and require minimum <= maximum. */
+	/* Require minimum <= maximum. For axis_b and perpendicular_b, the absolute dot product and
+	   each squared length's difference from one must be below 0.00001. The check ignores axis_a. */
 	virtual s_havok_bool_result valid() const;
 	virtual long kind() const { return _havok_joint_kind_prismatic; }
 	/* Copy the slider settings and check them. The values stay in place even if validation fails. */

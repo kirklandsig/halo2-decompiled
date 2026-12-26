@@ -64,16 +64,18 @@ void render_reset_for_map(void);
 /* Marks the cached object render states as unusable when the map ends. */
 void render_close_map_states(void);
 
-/* Packs the current tint colors into an existing state. Without force, the object definition
-   must also have bit zero of runtime_flags set. */
+/* Packs the current tint colors into the slot named by the object, without checking who owns it.
+   Does nothing for a cache index of NONE. Without force, the definition must have
+   k_object_shows_change_colors_flag set in runtime_flags. */
 void __fastcall object_render_state_update_colors(long object_index, bool force);
 
 /* Returns the current player's cached permutations, or null without a player view or cache record. A new
    record starts with the object's current permutations in all four views. */
 signed char *__fastcall object_render_state_get_permutations(long object_index);
 
-/* Returns the lighting last computed for the object, or for its topmost parent if it has one, or null if
-   there is none. Objects lit by a script share one record. */
+/* Returns the shared scripted light if selected, otherwise checks the topmost parent's light.
+   Returns NULL without a computed sample. Unlike object_lighting_for_drawing, this lookup neither
+   reads baked lighting nor takes a new sample. */
 s_lighting_record *__stdcall object_render_state_get_lighting(long object_index);
 
 /* Writes one section index per region for detail_level 0 through 5, or NONE for a hidden region.

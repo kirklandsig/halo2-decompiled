@@ -19,7 +19,8 @@ enum
 struct s_hill_polygon
 {
 	/* Hill indices 0 through 7 select marker types 11 through 18. Drop an unpaired marker.
-	   Fewer than four matches leave the old count in use. NONE clears the count. */
+	   Fewer than four matches overwrite only the matching IDs and leave the old count and steps
+	   in use. A valid old count still triggers a rebuild. NONE clears the count. */
 	void hill_set(long hill_index);
 
 	/* Each pair of marker indices supplies one segment, in scenario order. */
@@ -34,7 +35,8 @@ struct s_hill_polygon
 	real center_y;
 	real center_z;
 	real radius; /* Horizontal distance to the farthest outline marker. */
-	/* Inclusive heights include the height markers and padding above and below. */
+	/* The inclusive range spans the outline and height markers, with 0.1 world units below
+	   and 0.8 above. */
 	real z_min;
 	real z_max;
 	real perimeter; /* Sum of the horizontal edge lengths in world units. */
@@ -47,8 +49,9 @@ extern s_hill_state *g_hill_game_state;
 /* Set all four hill colors to white when the map starts. */
 void __fastcall hill_reset_colors();
 
-/* The center marker fades in with horizontal distance, from invisible at one hill radius to fully visible
-   at two. A view without a unit gets full opacity. Skip invalid outlines. */
+/* local_player is a local assignment slot or NONE. The center marker fades in with horizontal distance,
+   from invisible at one hill radius to fully visible at two. A view without a unit gets full opacity.
+   Skip invalid outlines. */
 void __fastcall hill_marker(long local_player, s_hill_polygon *hill);
 
 /* Return false without a player unit or a valid outline. Within the height range and strictly inside
@@ -60,7 +63,8 @@ void __fastcall hill_queue_ring(s_hill_polygon *hill);
 
 /* During a round, score at whole seconds on each player's or team's timer. Uncontested scoring
    pauses team timers while the hill is empty or contested. A team awards all occupants or just the
-   longest stay, with the higher player slot winning ties. */
+   longest stay, with the higher player slot winning ties. Only the last player awarded a point
+   on each team has their time in the hill reset to one tick. */
 void __fastcall hill_update_scores();
 
 #endif

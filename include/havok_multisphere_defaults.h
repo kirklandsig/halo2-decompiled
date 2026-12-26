@@ -1,4 +1,5 @@
-/* Construct a sphere set description in the supplied memory with a zero user value and an empty sphere array. */
+/* Construct a sphere set description in 16 bytes of caller-supplied memory.
+   The user value starts at zero and the sphere array starts empty. */
 
 #ifndef HAVOK_MULTISPHERE_DEFAULTS_H
 #define HAVOK_MULTISPHERE_DEFAULTS_H

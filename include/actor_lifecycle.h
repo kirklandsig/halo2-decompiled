@@ -46,13 +46,13 @@ struct s_actor_spawn_placement
 	byte unknown26[2];
 	short vehicle_type_index;
 	short vehicle_seat_mode;
-	short grenade_type; /* Placement choices start at one. Zero defers to the squad. */
+	short grenade_type; /* Choices start at one. Zero inherits the squad's choice. The constructor sets NONE. */
 	short creature_count;
 	long unit_variant;
 	long vehicle_variant;
 	real initial_move_distance; /* Positive for an initial move straight ahead, in world units. */
-	short placement_index;
-	short initial_action;
+	short placement_index; /* Placed vehicle the actor comes out of, or NONE. */
+	short initial_action; /* Starting movement mode. 1 requests climbing, 2 immediate flight. */
 	byte command_script_name; /* First byte of the name in the starting location. */
 	byte unknown41[0x60 - 0x41];
 	short command_script_index;
@@ -73,17 +73,17 @@ void __fastcall actor_radius_iterator_initialize(
    using world forward for a zero vector. */
 void __fastcall actor_record_impulse(long actor_index, const vector3f *direction, real magnitude);
 
-/* Writes a unit vector along the current movement or, for an actor that stands still, toward the
-   destination of its path. Returns false for a swarm, without either of the two, or when the vector has
-   no length. */
+/* Writes a normalized vector3f to direction_out, along the steering vector while moving or toward
+   the path destination at rest. Returns false for a swarm, a stationary actor without a valid path
+   or a zero-length direction. */
 bool __fastcall actor_get_movement_direction(long actor_index, void *direction_out);
 
 /* Return true for a nonzero combat direction when the actor has a target, runs combat behavior
    and tracks a threat above the perceived level. */
 bool __fastcall actor_get_firing_direction(long actor_index, vector3f *direction);
 
-/* Returns the vertical speed for the jump height class of the character. Class 7 has no limit and gives
-   100000, and class 0 gives 0. */
+/* Returns the vertical speed used to judge a long fall, in world units per second.
+   Class 7 gives 100000 for unlimited height. Class 0 gives zero. */
 real __fastcall actor_get_jump_speed(long actor_index);
 
 /* Caches the unit's motion, body marker zone test, vehicle role, flight and airborne states, vitality,
@@ -93,7 +93,8 @@ void __fastcall actor_refresh_movement_state(long actor_index);
 
 /* Update the attacker's prop if known or newly found. Its tracking record counts one fifth
    of damage from players and all damage from others. The direction is a vector address or zero. */
-void __stdcall actor_on_damage(long actor_index, word damage_type, long attacker_index, real amount, long direction);
+void __stdcall actor_on_damage(
+	long actor_index, word damage_type, long attacker_index, real amount, long damage_direction_address);
 
 /* Chooses a response by comparing the combat strengths of the two weapons. */
 void __fastcall actor_on_weapon_trade(long actor_index, long old_weapon, long player_index, long new_weapon);

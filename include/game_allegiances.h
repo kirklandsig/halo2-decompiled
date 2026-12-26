@@ -33,7 +33,8 @@ void __fastcall game_allegiance_set(
 /* Ends a campaign alliance, so that the teams are enemies again. Returns false if they had none. */
 bool __fastcall game_allegiance_disband_team_alliance(short team_a, short team_b);
 
-/* Counts permitted acts by team_a against team_b more than 0.2 seconds apart in rounded ticks.
+/* Both teams share the incident count and last incident time. Counts a permitted act by team_a
+   against team_b only after more than 0.2 seconds, rounded to ticks, since the last counted act.
    Types 0, 1 and 2 add one, add three and subtract one. Returns true at or above an enabled
    threshold, even if the alliance was already broken. */
 bool __stdcall game_allegiance_apply_team_provocation(short team_a, short team_b, short incident_type);

@@ -17,7 +17,7 @@ struct s_effect_particle_system_definition;
 struct s_particle_location_datum
 {
 	short salt;
-	byte uses_view_transform;  /* it is on a first person model, and its emitters are relative to the camera */
+	byte uses_view_transform;  /* First person pass. Only emitter-space particles need the camera transform. */
 	byte random; /* Drawn once at creation, 0 to 254. */
 	union
 	{
@@ -33,7 +33,8 @@ struct s_particle_location_datum
 	real distance_fade;  /* 1 fully visible, 0 too near or too far */
 	point3f bounds_center;
 	real bounds_radius;
-	/* The render queue stamps this frame so simulation can discard offscreen particles. */
+	/* Last frame counted as visible, even if distance faded the location out or it belonged to
+	   the other pass. Missing a whole frame can cost the location its particles. */
 	union
 	{
 		dword last_visible_frame;
@@ -79,11 +80,11 @@ long __fastcall particle_location_create();
    its particle system's list. */
 void __stdcall particle_location_delete(long particle_location_index);
 
-/* Sums the emitters' stored counts without walking their particle lists. */
+/* Sums the emitters' stored counts. A particle marked dead still counts until it is removed. */
 long __fastcall particle_location_count_particles(s_particle_location_datum *particle_location);
 
-/* How visible particles are at a distance: 0 outside the near and far distances, 1 between the two fade
-   ranges. While a cutscene plays it is always 1. */
+/* Pass the viewing distance in world units, adjusted for zoom. Visibility is 0 at or beyond either
+   limit and 1 between the fade ranges. During a cutscene it is always 1. */
 real __fastcall particle_get_distance_fade(s_effect_particle_system_definition const *definition, real distance);
 
 #endif

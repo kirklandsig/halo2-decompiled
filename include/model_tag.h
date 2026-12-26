@@ -38,7 +38,8 @@ CHECK_OFFSET(s_variant_region_choices, permutation_count, 0x8);
 CHECK_OFFSET(s_variant_region_choices, permutations, 0xc);
 CHECK_OFFSET(s_variant_region_choices, transparent_sort_level, 0x10);
 
-/* An object the variant attaches by lining up the two named markers. */
+/* The variant attaches the child at the parent marker. A child marker name of zero or NONE uses
+   the child's origin. A child tag index of NONE skips the attachment. */
 struct s_model_variant_child
 {
 	long parent_marker_name;
@@ -51,7 +52,8 @@ CHECK_OFFSET(s_model_variant_child, parent_marker_name, 0x0);
 CHECK_OFFSET(s_model_variant_child, child_marker_name, 4);
 CHECK_OFFSET(s_model_variant_child, child_tag_index, 0xc);
 
-/* One named set of choices in the model. A region index of NONE leaves that region out of the variant. */
+/* Each model region indexes the variant's regions here. NONE leaves the choice of permutation
+   to the model and gives the region a transparent sort level of zero. */
 struct s_model_variant
 {
 	long name;
@@ -61,7 +63,7 @@ struct s_model_variant
 	long child_count;
 	s_model_variant_child *children;
 	byte unknown24[0x2c - 0x24];
-	long playback_label;  /* zero or NONE keeps the model label */
+	long playback_label;  /* zero or NONE keeps the label already chosen for the unit */
 	byte unknown30[4];
 	long dialogue_tag_index;
 };
@@ -94,7 +96,7 @@ struct s_model_damage_materials_view
 	union
 	{
 		long joint_count;
-		byte joint_count_byte;  /* the simulation sends the low byte */
+		byte joint_count_byte;  /* the simulation reads the low byte and sends the count in 5 bits */
 	};
 	byte unknowne4[8];
 	long first_person_overcharge_material;
@@ -136,6 +138,8 @@ struct s_model_target
 	real maximum_angle;  /* radians from the marker forward axis */
 	short damage_region_index;  /* NONE for no region */
 	byte unknown0e[0x14 - 0xe];
+	/* Bit 0 allows a lock. Bits 1 and 4 allow charged shots to track while shielded or always,
+	   respectively. Bits 2 and 3 select two HUD marks. */
 	dword lock_on_flags;
 	byte unknown18[4];
 };

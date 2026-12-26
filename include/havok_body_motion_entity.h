@@ -34,6 +34,7 @@ public:
 	/* Null outside a simulation island. */
 	void *group;
 	char unknown48[4];
+	/* Friction and restitution hold the bit patterns of floating-point coefficients. */
 	long friction;
 	long restitution;
 	char unknown54[0xa0 - 0x54];

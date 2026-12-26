@@ -22,8 +22,8 @@ enum
 	k_scripted_lighting_byte_mask = 1 << (_object_uses_scripted_lighting_bit & 7)
 };
 
-/* A surface sample from the level's baked lighting. Direction points toward the light.
-   Its length ranges from zero for diffuse light to one for light from a single direction. */
+/* Light sampled from a level surface, an object's model or the sky. The renderer treats direction
+   as pointing toward the light and uses its length to weight the directional lights. */
 struct s_light_sample
 {
 	vector3f direction;
@@ -75,7 +75,7 @@ union u_view_stamp
 	dword value;
 };
 
-/* Gives the value of a function by its name, a string handle. The source is the first word of the context. */
+/* Gives the value of a function by its name, a string handle. source is the context's object_index. */
 typedef real (__stdcall *t_shader_input_function)(long source, long name);
 
 /* The object that a shader pass is drawn for (shader_inputs_set_context). For the interface and the
@@ -90,7 +90,8 @@ struct s_shader_input_context
 	dword tints[k_object_tint_limit];  /* packed colors */
 	byte tint_count;
 	byte unknown75;
-	byte camouflage;  /* 0xff hides the object fully */
+	/* Material overrides multiply each strength by 256 and clamp it to [0, 255]. */
+	byte camouflage;  /* 0xff selects the full camouflage draw stages */
 	byte overlay_opacity;
 };
 CHECK_SIZE(s_shader_input_context, 0x78);

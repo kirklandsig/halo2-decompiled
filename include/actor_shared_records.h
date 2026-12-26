@@ -43,13 +43,13 @@ struct s_character_melee_settings
 	real cooldown_time;
 	real minimum_leap_distance;
 	real maximum_leap_distance;
-	real leap_probability;
+	real leap_probability; /* A negative value rules out a leap even against a flying target. */
 	real launch_speed; /* World units per second. */
 	real maximum_launch_speed;
 	byte unknown30[4];
 	real leap_cooldown_time;
 	byte unknown38[4];
-	long flinch_weapon_index;
+	long flinch_weapon_index; /* Weapon tag to replace a non-melee primary after a flinch, or NONE. */
 };
 CHECK_OFFSET(s_character_melee_settings, strike_range, 0xc);
 CHECK_OFFSET(s_character_melee_settings, maximum_pursuit_time, 0x14);
@@ -125,14 +125,15 @@ inline s_scenario_script_point *scenario_script_point_get(long reference)
    world position and ground actors start in their current sector. */
 void actor_initialize_path_source(long actor_index, s_path_source *source);
 
-/* Measure the route in the search buffer to target. The last two arguments are optional
-   addresses for the closest attractor distance and initial direction. On failure return false,
-   set distances to FLT_MAX and clear the direction. */
+/* Measure the route through node_index to target in world units. The last two arguments are optional
+   addresses of a real for the closest attractor distance and a vector3f for the initial direction.
+   Without an attractor its distance is zero. If the node is missing, return false, set distances
+   to FLT_MAX and clear the direction. */
 bool path_estimate_distance(byte *buffer, long node_index, s_actor_point_target const *target,
 	real *distance, long attractor_distance_out, long direction_out);
 
 /* Look for a firing position, falling back to a reusable claim. The fallback displaces
-   nobody and supplies no search path. Pass NULL for entry if no candidate details are needed.
+   nobody and supplies no search path. Passing NULL for entry also skips evaluation of the fallback.
    Return g_firing_position_none when neither position works. */
 s_reference firing_position_search_with_fallback(
 	s_firing_position_search *search, long actor_index, s_firing_position_candidate_view *entry,

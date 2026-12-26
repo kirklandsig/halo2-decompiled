@@ -28,12 +28,13 @@ inline byte *cluster_partition_datum(s_record_pool *pool, long index)
 	return pool->data + (index & k_cluster_reference_slot_mask) * pool->size;
 }
 
-/* Removes an item from every cluster it touches and resets its list head to NONE. */
+/* Frees each link in the item's list and its counterpart in the cluster if present.
+   Resets the item's list head to NONE. */
 void __fastcall cluster_partition_remove(
 	s_cluster_partition *partition, long data_index, long *first_cluster_reference);
 
-/* Copies an item's new payload to its link in each cluster that it touches. reference_index is the first
-   link of the item's own list, or NONE. The payload size is in bytes. */
+/* Follows the item's list from reference_index, or does nothing for NONE. In each listed cluster,
+   copies payload_size bytes to the first link for data_index if present. */
 void __fastcall cluster_partition_update_payload(
 	s_cluster_partition *partition, long reference_index, long data_index, long payload_size,
 	void const *payload);

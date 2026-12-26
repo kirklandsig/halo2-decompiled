@@ -27,6 +27,8 @@ void object_set_shadow_disabled(long object_index, bool disabled);
 
 /* Disables distance fading. This and the next two setters ignore an index of NONE. */
 void object_set_never_fades(long object_index, bool never_fades);
+
+/* Selects the shared scripted lights when true and the object's usual lighting when false. */
 void object_set_uses_scripted_lighting(long object_index, bool use_scripted_lighting);
 
 /* Applies the next time the object connects to the map. */
@@ -80,9 +82,9 @@ void __fastcall object_widgets_and_attachments_new(long object_index);
    is skipped along with its entire subtree. */
 void __stdcall object_refresh_nodes_and_bounds(long object_index);
 
-/* Reads a whole s_placement_identifier starting at unique_id. Returns the last matching object index
-   or NONE if the source is unset or no object matches. */
-long __fastcall object_find_by_identifier(long const *unique_id);
+/* identifier_words points to the first word of a whole s_placement_identifier. Only source 0 also
+   compares the origin BSP. Returns the last match in table order or NONE for an unset source or no match. */
+long __fastcall object_find_by_identifier(long const *identifier_words);
 
 /* Reserves a header and clears size bytes. Returns the object index or NONE, releasing the header on failure. */
 long __stdcall object_allocate(short size);
@@ -100,11 +102,13 @@ bool __fastcall object_memory_append(long object_index, long block_offset, short
 void __fastcall object_request_late_update(long object_index);
 
 /* Checks the object and its descendants for a player-controlled biped or vehicle or an item held by a
-   player. For ancestors, only player-controlled bipeds and vehicles count. */
+   player. For ancestors, only player-controlled bipeds and vehicles count. In GAME_BUILD a root unit
+   kept for a campaign player also counts, along with everything attached to it. */
 bool __stdcall object_is_tied_to_player(long object_index);
 
 /* Removes or adds lights, or does both in that order, for this object and its children. A nonzero
-   siblings includes following siblings. parents_visible skips ancestor tests. A hidden object ends this walk. */
+   siblings includes following siblings. parents_visible skips ancestor tests. A hidden object or one
+   pending deletion ends the walk at that level, skipping the remaining siblings too. */
 void __stdcall object_relink_attached_lights(
 	long object_index, long remove, long add, long siblings, bool parents_visible);
 
@@ -112,9 +116,9 @@ void __stdcall object_relink_attached_lights(
    movable body can take its node matrices directly from physics. */
 void __stdcall object_update_after_physics(long object_index);
 
-/* Ticks awake objects and their children. An object attached this tick skips the work and
-   returns true. A false result normally puts the object to sleep, but a pending post-physics update
-   keeps it awake. */
+/* Returns false without work for a sleeping object. An awake object attached this tick skips the work
+   and returns true. Otherwise ticks the object and its children. A true result keeps the parent awake.
+   A pending post-physics update can keep the object awake even when it returns false. */
 bool __stdcall object_tick_before_physics(long object_index);
 
 /* Releases an object's attached lights, looping sounds and effects, and cuts loose its contrails. Returns

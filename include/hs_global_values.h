@@ -41,14 +41,15 @@ struct s_hs_external_global
 CHECK_SIZE(s_hs_external_global, 8);
 CHECK_OFFSET(s_hs_external_global, address, 4);
 
-/* Return the full slot after refreshing it from the engine if bit 15 selects an external global. */
+/* Return the slot's 32-bit value. For an external global, refresh only the bytes its type uses.
+   The remaining bytes retain their previous contents. */
 long __fastcall hs_global_get_value(short global_index);
 
 /* Leave scenario globals alone. Read only the bytes used by the external type, substituting
    zero, an empty string or NONE when the engine address is null. */
 void __fastcall hs_global_refresh_external(short global_index);
 
-/* Copy the slot to its engine address if bound. For both kinds of global, mark referenced
+/* If bound, copy only the bytes the engine variable uses. For both kinds of global, mark referenced
    objects, including list members, so deletion can clear their references. */
 void __fastcall hs_global_commit_value(short global_index);
 

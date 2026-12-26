@@ -1,4 +1,5 @@
-/* Scripts can mark up to four objects or cutscene flags for each local player. */
+/* Scripts can mark up to four objects or cutscene flags for each local player.
+   Team commands apply to each local member of the team. Their declarations are in hs_game_evaluators.h. */
 
 #ifndef HUD_SCRIPTED_WAYPOINTS_H
 #define HUD_SCRIPTED_WAYPOINTS_H
@@ -44,7 +45,8 @@ extern s_nav_points *g_hud_player_waypoints;
 void __fastcall hud_nav_points_initialize();
 
 /* Use the player datum to find the local slot. Ignore nonlocal players and NONE indices.
-   Update a matching target in place or use the last free slot. Ignore new targets when full. */
+   Match by target type and target index. Update the navpoint index and height in place or
+   use the last free slot. Ignore new targets when full. */
 void __fastcall hud_nav_set_player_waypoint(
 	long player_index, short navpoint_index, short target_type, long target_index, real vertical_offset);
 
@@ -56,7 +58,8 @@ void __fastcall hud_nav_remove_player_waypoint(long player_index, short target_t
 void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index);
 
 /* Drawing requires a local unit and the waypoint tag in the HUD globals. Use the current view's
-   HUD color and let the marker renderer check camera visibility independently of stored occlusion. */
+   HUD color. The marker renderer can trace again from the camera, ignoring stored occlusion
+   and allowing the target object itself to block the trace. */
 void __fastcall hud_nav_points_draw(long local_player_index);
 
 #endif

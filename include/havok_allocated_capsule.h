@@ -6,8 +6,8 @@
 #if GAME_BUILD
 #include "havok_shape_base.h"
 
-/* The factory and constructor share this virtual table. Queries use the capsule stored in tag data
-   as a view of the allocated shape. */
+/* The factory and constructor share this virtual table. The allocated capsule has the same layout
+   as c_physics_capsule_shape in tag data, so its queries can use that class's methods. */
 class c_havok_allocated_capsule : public c_havok_rounded_shape_base
 {
 public:
@@ -38,9 +38,13 @@ public:
 		}
 	}
 
-	/* Returns the full length even if truncated, or zero without a name. Pass null to set_name to remove it. */
+	/* Returns the full name length. If it reaches size, the copy has no terminator.
+	   An unnamed capsule returns zero and leaves the buffer untouched. */
 	virtual unsigned int copy_name(char *buffer, unsigned int size);
+
+	/* The registry copies the name. Pass null to remove it. */
 	virtual void set_name(char const *name);
+
 	virtual void *get_type_descriptor();
 
 	/* The base implementation ignores the object. */
@@ -64,14 +68,16 @@ public:
 		void const *query, struct s_havok_hit_body_view const *body,
 		class c_havok_ray_hit_collector *collector) const;
 
-	/* Two endpoints one vector apart. The storage address is independent of index. */
+	/* The descriptor gives the endpoint count and byte stride. get_vertex_storage returns the
+	   address of the first endpoint for every index. */
 	virtual struct s_havok_capsule_vertex_layout get_descriptor() const;
 	virtual long *get_vertex_storage(long index);
 
 	/* Selects the farther endpoint, the second on a tie. The fourth lane encodes its byte offset. */
 	virtual void get_support(__m128 const *direction, __m128 *out) const;
 
-	/* Fetches count endpoints by byte offset from the first. */
+	/* Fetches count endpoints by byte offset from the first. Each result carries its offset
+	   in the low 16 bits of the fourth lane, as in get_support. */
 	virtual void gather(unsigned short const *offsets, int count, __m128 *out) const;
 
 	/* The initial support vertex is the second endpoint. */

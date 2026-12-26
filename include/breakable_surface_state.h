@@ -8,7 +8,7 @@
 
 enum
 {
-	k_breakable_surfaces_state_size = 0x20,
+	k_breakable_surfaces_state_size = 0x20, /* Bytes of intact bits for one structure, excluding instances. */
 	k_breakable_structure_count = 16
 };
 

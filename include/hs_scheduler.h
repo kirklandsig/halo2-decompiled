@@ -24,7 +24,7 @@ enum
 	/* The cast table has one row and one column for each value of e_hs_type. */
 	k_hs_type_count = 0x3e,
 
-	/* hs_thread_wake uses this function index to cancel a wait in hs_evaluate_wait_for_condition. */
+	/* hs_thread_wake cancels a condition wait by index alone. A call to scenario script 21 also matches. */
 	k_hs_function_sleep_until_condition = 21
 };
 
@@ -94,7 +94,8 @@ enum e_hs_expression_node_flags
 };
 
 /* A frame links to its caller through next. The caller's result pointer tells the returning
-   expression where to store its value. The size field counts bytes in use starting at data. */
+   expression where to store its value. The size field counts bytes in use starting at data.
+   Each visit resets size to zero but leaves the previous values in place. */
 struct s_hs_frame
 {
 	s_hs_frame *next;
@@ -113,7 +114,7 @@ struct s_hs_thread
 	short salt;
 	byte type;
 	byte flags;
-	long script_index;			/* Expression threads use NONE. */
+	long script_index;			/* NONE for global initialization and standalone expressions. */
 	long sleep_until; /* Absolute game tick or a negative sleep state. */
 	long saved_sleep_until; /* Restored when another script wakes an overridden sleep. */
 	s_hs_frame *frame;			/* This points to the top of the stack. */
@@ -179,7 +180,7 @@ struct s_hs_scenario
 	long global_count;
 	s_hs_global *globals;
 	byte unknown1c8[8];
-	long block_1d0_count;		/* String binding tests whether this block is empty. */
+	long block_1d0_count;		/* A positive count skips string binding only when there are no scripts. */
 	byte unknown1d4[0x238 - 0x1d4];
 	long expression_node_count;
 	s_hs_expression_node *expression_nodes;
@@ -201,7 +202,7 @@ short __fastcall hs_thread_run_if_due(long thread_index);
    The AI runs those on demand. After the pass it frees object lists with a reference count of zero. */
 void __fastcall hs_scheduler_update(void);
 
-/* Sleeping threads also qualify. Return NONE if the script has no thread. */
+/* Return the first matching thread index, including sleeping and finished threads, or NONE if absent. */
 long __fastcall hs_thread_for_script(short script_index);
 
 /* Stop scheduling, invalidate threads and release scenario globals. Keep the engine slots. */

@@ -18,7 +18,8 @@ struct s_animation_motion_data
 	byte frame_info_type; /* e_animation_movement */
 	short frame_count;
 
-	/* Read a zero-based frame. Missing translation components and turn are zero. */
+	/* Read the displacement and turn in radians for one frame. Supply a frame from 0 through
+	   frame_count - 1. Missing translation components and turn are zero. */
 	void movement_get(vector3f *out, long frame, real *turn);
 };
 
@@ -26,15 +27,16 @@ extern byte *g_sound_permutation_history;
 
 /* Averages the movement of all frames. The translation is divided by the frames less one,
    but the turn by all of them. The movement of a single frame stays as it is. */
-void __fastcall animation_compute_average_movement(s_animation_motion_data *clip, vector3f *sum, real *turn);
+void __fastcall animation_compute_average_movement(
+	s_animation_motion_data *clip, vector3f *average_movement, real *turn);
 
 /* Reads the position of a frame and its change to the next frame. The change is zero at the
    last frame, and both are zero for an animation without position keys. */
 void __fastcall animation_sample_position_key(
 	s_animation_motion_data *clip, vector3f *position_out, vector3f *delta_out, long index);
 
-/* OR the rotation, translation and scale masks into dest, preserving existing bits. Static
-   masks contribute only when the animation also contains static data. */
+/* Combine the rotation, translation and scale masks into one bit per node in dest, preserving
+   existing bits. Static masks contribute only when the animation also contains static data. */
 void __fastcall animation_merge_node_flags(s_animation_motion_data *clip, byte *dest);
 
 /* Includes the history size in the game state's allocation size and checksum and saves the address of the

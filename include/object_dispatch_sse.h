@@ -6,9 +6,9 @@
 
 #include "base_definitions.h"
 
-/* Passes the placement address and the address of a failure flag to each type. A false return stops
-   further creation callbacks and tells the caller to remove the object. The flag reports allocation failure. */
-bool __fastcall object_dispatch_create(long object_index, long placement, long failed);
+/* Passes the placement address and the address of an initially false memory shortage flag to each type.
+   A false return stops creation callbacks and tells the caller to remove the object, even if the flag is clear. */
+bool __fastcall object_dispatch_create(long object_index, long placement, long out_of_memory_address);
 
 /* Passes the address of the scenario placement to each type. */
 void __fastcall object_dispatch_place(long object_index, long scenario_datum);
@@ -25,8 +25,8 @@ bool __fastcall object_dispatch_update(long object_index);
 /* Runs the second update of a tick, after the physics, in each of the object's types. */
 void __fastcall object_dispatch_late_update(long object_index);
 
-/* Passes the cluster bit vector and the address of a visibility flag. Returns true as soon as a type
-   supplies an answer. Read the flag only in that case. */
+/* clusters points to a bit vector. visible must point to a bool initialized to false.
+   Returns true as soon as a type supplies an answer. Read the flag only in that case. */
 bool __fastcall object_dispatch_test_cluster_visibility(long object_index, long clusters, long visible);
 
 /* Returns true when a type recognizes the name, even if the value is disabled. The first answer wins.

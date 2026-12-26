@@ -29,7 +29,7 @@ public:
 
 	virtual void *get_item_data() = 0;
 	virtual long get_item_count() = 0;
-	/* Fill a visible row using the record index stored in the widget. */
+	/* Only the current tab fills its rows. Clear the row if its record cannot be found. */
 	virtual void bind_item_row(c_ui_widget *item, long unused) = 0;
 	/* Write the number of pending messages to count. */
 	virtual void *get_items(long *count) = 0;
@@ -62,7 +62,8 @@ public:
 	c_list_item_handler handler;
 };
 
-/* The clan tab resolves sorted references to members in the shared roster. */
+/* The clan tab sorts references to the shared roster. Players who invited the user come first,
+   even when the user has no clan. Players the user invited come last among the players. */
 class c_y_menu_clan_list : public c_y_menu_list
 {
 public:
@@ -101,7 +102,7 @@ public:
 	/* the original shares the code of c_y_menu_friends_list here */
 	virtual long get_item_count() { return NUMBEROF(items); }
 
-	/* Open messages or actions for a cached player with a nonzero account ID. */
+	/* For a nonzero account ID, open a pending game invitation or, failing that, the player's actions. */
 	void handle_item(s_controller_reference **controller, long *datum_index);
 
 	long controller_index;
@@ -198,7 +199,8 @@ public:
 	/* Clear the menu user and release the shared lists. */
 	virtual void dispose();
 
-	/* Refresh messages and lists. Once both lists are ready, delete plain messages from strangers. */
+	/* Refresh messages and lists. Once both lists are ready, delete plain messages from senders
+	   on neither list. Without a cached clan, only the friends list has to be ready. */
 	virtual void update_tree();
 
 	/* Prepare each tab before building the menu. */

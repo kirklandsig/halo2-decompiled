@@ -1,4 +1,4 @@
-/* The model and sprite passes draw one location at a time. System and location are the addresses
+/* The model and sprite passes draw one location at a time. Both take the addresses
    of an s_particle_system_datum and an s_particle_location_datum. */
 
 #ifndef PARTICLE_RENDER_PASSES_H
@@ -10,13 +10,14 @@ struct s_interface_definition;
 /* Select the mesh variant for this shader stage and pass. Skip drawing if the geometry
    cache cannot supply the model. */
 void __stdcall particle_render_model_pass(
-	s_interface_definition *definition, long system, long location,
+	s_interface_definition *definition, long system_address, long location_address,
 	long stage, long pass);
 
-/* Bind the particle tag's shader. A missing bitmap gives a square sprite. An empty bitmap
-   tag, a missing shader or a failed pass binding cancels the draw. */
+/* Bind the shader of the particle tag at tag_index. A missing bitmap leaves the aspect ratio
+   at 1. A fixed quad still uses the tag's geometry. A bitmap tag with no images, a missing
+   shader or a failed pass binding cancels the draw. */
 void __stdcall particle_render_sprite_pass(
-	s_interface_definition *definition, long system, long location,
+	s_interface_definition *definition, long system_address, long location_address,
 	long tag_index, long stage, long pass);
 
 #endif

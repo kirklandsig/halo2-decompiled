@@ -13,8 +13,9 @@ typedef void (__stdcall *t_subsystem_bsp_change_callback)(short next_bsp_index);
 typedef void (__stdcall *t_subsystem_cluster_callback)(
 	dword const *old_mask, dword const *new_mask, long cluster_count);
 
-/* Subsystems start in table order and stop in reverse order. A missing callback is
-   null or callback_empty. A change to BSP index NONE leaves the current structure. */
+/* Subsystems start in table order and stop in reverse order. initialize and dispose are always
+   called and use callback_empty when there is nothing to do. The other callbacks may be null.
+   A change to BSP index NONE leaves the current structure. */
 struct s_subsystem_callbacks
 {
 	t_subsystem_callback initialize;

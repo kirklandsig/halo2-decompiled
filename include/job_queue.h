@@ -32,7 +32,8 @@ struct s_create_file_task
 	bool create_path; /* Create missing directories and retry a failed open. */
 };
 
-/* The worker seeks both files to the start and copies the source one buffer at a time. */
+/* The worker seeks both files to the start and copies in 64 KB steps. It writes the last short read
+   and leaves any old data beyond the copied bytes in the destination. */
 struct s_copy_file_task
 {
 	long state; /* Next seek, read, write or completion step. */
@@ -68,7 +69,8 @@ struct s_write_position_task
 	dword flags; /* k_async_write_flush_flag requests a flush on completion. */
 };
 
-/* The worker alternates reads and writes. Both byte offsets advance. The buffer must hold the whole range. */
+/* The worker alternates reads and writes into a buffer that must hold the whole range.
+   A short read ends the copy without writing those bytes. A short write counts the bytes written and stops. */
 struct s_copy_position_task
 {
 	s_file_handle source;
@@ -162,8 +164,9 @@ struct s_job_node
 	s_job_node *next;
 };
 
-/* Copies up to 35 parameter bytes, clears done and returns the task number. Only a callback result
-   of 1 sets done. An oversized request queues no work and has an undefined return value. */
+/* Copies up to k_async_work_parameter_bytes, clears done and returns the task number. Only a callback
+   result of 1 sets done. An oversized request leaves done untouched, queues no work and returns an
+   undefined value. */
 long async_task_add_work(
 	async_task_work_function callback, long parameters_size, void *parameters, long priority, bool volatile *done);
 

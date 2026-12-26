@@ -39,7 +39,8 @@ enum
 	k_animation_state_is_frozen_flag = 1,
 	_animation_state_has_fixed_seed_bit = 1,  /* pick variants with the deterministic random seed */
 	k_animation_state_has_fixed_seed_flag = 1 << _animation_state_has_fixed_seed_bit,
-	k_animation_state_blend_forbidden_flag = 0x10,  /* by an animation of the last change */
+	/* The outgoing clip forbids blending out or the new base or transition forbids blending in. */
+	k_animation_state_blend_forbidden_flag = 0x10,
 	k_animation_state_second_leads_flag = 0x20,  /* the events come from _animation_channel_slow_movement */
 };
 
@@ -158,7 +159,8 @@ struct s_animation_state
 	long node_count();
 	s_graph_tag *graph_get();
 
-	/* Choose one movement channel to send events. Keep the previous choice between the two thresholds. */
+	/* The base stride sends events below 0.45 movement_blend, the slow stride above 0.55.
+	   Keep the previous choice in between. Without a movement blend the base stride sends them. */
 	void update_blend_flags();
 	void channels_clear();
 	/* Keep only the base channel. */
@@ -167,7 +169,7 @@ struct s_animation_state
 	c_animation_in_graph current_animation_get();
 	/* Bias movement_blend slightly toward the slow stride and clamp to [0, 1]. */
 	real blend_fraction_get();
-	/* Request the clip data. */
+	/* Request the clip and its linked variants. Does nothing without a graph or an active animation cache. */
 	void animation_touch(c_animation_in_graph animation_id);
 	/* Write the model node count and one graph index per model node. Missing nodes get NONE and fail the map. */
 	bool node_map_build(long render_model_tag_index, long *node_count, long *node_map);
@@ -215,7 +217,8 @@ struct s_animation_state
 	/* Return true if either blend advanced, including the tick that finishes it. */
 	bool blend_counters_update();
 
-	/* Blend either pose into selected nodes (NULL for all). Only the root gets the transition offset. */
+	/* Sample the transition alone if playing, otherwise the base stride mixed with the slow stride
+	   by movement_blend. A NULL node_mask allows all nodes. Only the root gets the transition offset. */
 	void sample(long render_model, real weight, dword const *node_mask, real_quaternion_transform *transforms,
 		long unused, long object_index, long node_count);
 	/* Movement and turn per second, both zero without an active clip or while awake_ticks is positive.
@@ -251,8 +254,9 @@ struct s_animation_state
 	/* Repeat the saved lookup after a mode or weapon change. Keep the frame for the same clip,
 	   restart a replacement or clear the channel and return false if the lookup fails. */
 	bool channel_refresh(c_animation_channel *channel, long weapon_class, long weapon_type);
-	/* Tick active channels and synchronize the strides. At the end of a transition release the base clip
-	   and, if allowed, blend from targets. Fail if an active channel has no graph on the state. */
+	/* Tick active channels and synchronize the strides. When the transition ends or has one tick left,
+	   release the base clip and, if allowed, start a pose blend from targets.
+	   Return false if a channel has a clip but the state has no graph. */
 	bool update(animation_event_callback callback, long user, long node_count, s_blend_orientation *orientations,
 		s_blend_orientation const *targets);
 	/* Resolve an overlay as for playback without starting it on any of the state's channels. */

@@ -29,8 +29,8 @@ enum e_gamepad_action
 	k_gamepad_action_count
 };
 
-/* What a stick layout does with the two sticks. The mixed layouts give each stick one axis of movement and one
-   of aim. */
+/* By default the left stick moves the player and the right stick aims. Swapped exchanges their roles.
+   The mixed layouts put turning and forward movement on one stick, strafing and pitch on the other. */
 enum e_stick_layout
 {
 	_stick_layout_default = 0,
@@ -49,7 +49,7 @@ struct s_gamepad_preferences
 	char button_map[k_gamepad_action_count];
 	short stick_layout;
 	bool is_look_inverted;
-	bool is_flight_look_inverted;
+	bool is_flight_look_inverted;  /* Also invert pitch when steering a hover or flight vehicle. */
 };
 CHECK_SIZE(s_gamepad_preferences, 0x1c);
 
