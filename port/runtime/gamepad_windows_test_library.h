@@ -1,7 +1,8 @@
 /* port/runtime/gamepad_windows_test_library.h: the stand-in library of the
    Windows gamepad test (gamepad_windows_test.cpp): the system's calls for
    gamepads, answered from records that the test sets. It has no C library and
-   no entry point.
+   no entry point. The line above each stand-in begins with the call of Windows
+   that it stands for; test.py exports it under that name.
 
    A report for a pad's motors or its start-up is looked at here: its number
    and its length by the kind of pad, its marks, its checksum or its count, and
@@ -10,7 +11,8 @@
 
 /* ---- the gamepad library ---- */
 
-/* the state and the motor speeds as the system's library lays them out */
+/* the state (XINPUT_STATE) and the motor speeds (XINPUT_VIBRATION) as the system's
+   library lays them out */
 struct fake_state
 {
 	unsigned long packet;
@@ -29,7 +31,7 @@ struct fake_motors
 	unsigned short right;
 };
 
-/* the system library's answer for a number with no gamepad */
+/* ERROR_DEVICE_NOT_CONNECTED: the system library's answer for a number with no gamepad */
 #define FAKE_NOT_CONNECTED 1167
 
 extern "C" {
@@ -42,6 +44,7 @@ void (__cdecl *port_fake_motor_hook)(unsigned long number, unsigned short left, 
    slot, 1 for a motor write and 2 for a read of a connected pad. */
 void (__cdecl *port_fake_slow_hook)(int call);
 
+/* XInputGetState: a gamepad's buttons and sticks */
 unsigned long __stdcall port_fake_get_state(unsigned long number, fake_state *state)
 {
 	if (number >= 4)
@@ -68,6 +71,7 @@ unsigned long __stdcall port_fake_get_state(unsigned long number, fake_state *st
 	return 0;
 }
 
+/* XInputSetState: the speeds of a gamepad's two motors */
 unsigned long __stdcall port_fake_set_motors(unsigned long number, fake_motors *motors)
 {
 	if (number >= 4 || !port_fake_gamepads[number].plugged_in)
@@ -105,9 +109,9 @@ void (__cdecl *port_fake_open_hook)(void);
 
 struct fake_device
 {
-	long part;
-	unsigned long kind, maker, model;
-	unsigned short page, use;
+	long part;                        /* the FAKE_LIST_ bit that puts it into the list */
+	unsigned long kind, maker, model; /* 0 a mouse, 2 a device that sends reports; its maker's number and its own */
+	unsigned short page, use;         /* what it is by the HID usage tables: page 1 with 4 a joystick, with 5 a gamepad */
 	const char *name;
 };
 
@@ -150,8 +154,9 @@ static const fake_device port_fake_devices[] = {
 /* ---- the joystick calls ---- */
 
 fake_joypad port_fake_joypads[16];
-long port_fake_anew; /* how often the program had the system look anew */
+long port_fake_anew; /* how often the program had the system look again */
 
+/* JOYCAPSA */
 struct fake_joy_caps
 {
 	unsigned short maker, model;
@@ -160,6 +165,7 @@ struct fake_joy_caps
 	char texts[292];
 };
 
+/* joyGetDevCapsA: what a joystick is and has. 165 is JOYERR_PARMS */
 unsigned int __stdcall port_fake_joy_caps(unsigned long id, fake_joy_caps *caps, unsigned int size)
 {
 	if (id < 16 && port_fake_joypads[id].checking)
@@ -179,6 +185,9 @@ unsigned int __stdcall port_fake_joy_caps(unsigned long id, fake_joy_caps *caps,
 	return 0;
 }
 
+/* joyGetPosEx: a joystick's axes, buttons and direction. STATE is a JOYINFOEX of 13
+   numbers: its size first, then what is asked for (0x80 is JOY_RETURNBUTTONS). 165 is
+   JOYERR_PARMS, 167 JOYERR_UNPLUGGED */
 unsigned int __stdcall port_fake_joy_state(unsigned int id, unsigned long *state)
 {
 	if (id >= 16 || state[0] != 52 || !(state[1] & 0x80))
@@ -194,18 +203,21 @@ unsigned int __stdcall port_fake_joy_state(unsigned int id, unsigned long *state
 	return 0;
 }
 
+/* joyConfigChanged: the system looks for its joysticks again */
 unsigned int __stdcall port_fake_joy_anew(unsigned long flags)
 {
 	port_fake_anew++;
 	return flags ? 165 : 0;
 }
 
+/* RAWINPUTDEVICELIST */
 struct fake_listed
 {
 	void *device;
 	unsigned long kind;
 };
 
+/* GetRawInputDeviceList: every input device, the keyboards first */
 unsigned int __stdcall port_fake_device_list(fake_listed *list, unsigned int *count, unsigned int size)
 {
 	const unsigned int all = sizeof(port_fake_devices) / sizeof(port_fake_devices[0]);
@@ -234,6 +246,8 @@ unsigned int __stdcall port_fake_device_list(fake_listed *list, unsigned int *co
 	return list ? have : 0;
 }
 
+/* GetRawInputDeviceInfoA: a device's name (0x20000007, RIDI_DEVICENAME) or what it is
+   (0x2000000b, RIDI_DEVICEINFO, in a RID_DEVICE_INFO of 32 bytes) */
 unsigned int __stdcall port_fake_device_told(void *device, unsigned int what, void *data, unsigned int *size)
 {
 	const fake_device &one = port_fake_devices[(unsigned long)device - 0x100];
@@ -526,6 +540,7 @@ static int fake_switch_read(int which, unsigned char *to, unsigned long size, un
 
 /* ---- the calls ---- */
 
+/* CreateFileW: a pad's path opened for reading (0x80000000) or for writing (0x40000000) */
 void *__stdcall port_fake_open(const unsigned short *path, unsigned long access, unsigned long share, void *, unsigned long how,
 	unsigned long flags, void *)
 {
@@ -567,7 +582,7 @@ void *__stdcall port_fake_open(const unsigned short *path, unsigned long access,
 	return (void *)-1;
 }
 
-/* (the system may take a while over it, in which the pad must be sent nothing) */
+/* CloseHandle. (The system may take a while over it, in which the pad must be sent nothing) */
 int __stdcall port_fake_close(void *file)
 {
 	for (int i = 0; i < 20; i++)
@@ -587,6 +602,7 @@ int __stdcall port_fake_close(void *file)
 	return 1;
 }
 
+/* ReadFile: waits for a pad's next report */
 int __stdcall port_fake_read(void *file, void *data, unsigned long size, unsigned long *got, void *)
 {
 	if ((unsigned long)file >= FAKE_SWITCH)
@@ -660,8 +676,8 @@ static unsigned long fake_sum(const unsigned char *report, int length)
 	return ~turned;
 }
 
-/* Accepts a cancellation request for a pending PlayStation write.
-   With busy == 1 the write is canceled. With busy == 2 it stays pending. */
+/* CancelIoEx: a request to cancel a pending PlayStation write. With busy == 1 the write
+   is canceled (0xc0000120, STATUS_CANCELLED). With busy == 2 it stays pending. */
 int __stdcall port_fake_cancel(void *file, void *record)
 {
 	fake_report_pad &pad = port_fake_report_pads[(unsigned long)file & 3];
@@ -676,6 +692,8 @@ int __stdcall port_fake_cancel(void *file, void *record)
 	return 1;
 }
 
+/* WriteFile: a report for a pad's motors or its start-up, checked. 0x103 is
+   STATUS_PENDING, 997 ERROR_IO_PENDING, 31 ERROR_GEN_FAILURE */
 int __stdcall port_fake_write(void *file, const unsigned char *data, unsigned long size, unsigned long *put, void *record)
 {
 	if ((unsigned long)file >= FAKE_SWITCH_OUT)
@@ -727,6 +745,7 @@ int __stdcall port_fake_write(void *file, const unsigned char *data, unsigned lo
 	return 1;
 }
 
+/* HidD_GetPreparsedData: the description of a pad's reports, which the HidP_ calls below read */
 unsigned char __stdcall port_fake_describe(void *file, void **told)
 {
 	*told = (void *)((unsigned long)file >= FAKE_SWITCH ? FAKE_SWITCH_TOLD + ((unsigned long)file - FAKE_SWITCH) :
@@ -734,8 +753,11 @@ unsigned char __stdcall port_fake_describe(void *file, void **told)
 	return 1;
 }
 
+/* HidD_FreePreparsedData: the description given back */
 unsigned char __stdcall port_fake_forget(void *) { return 1; }
 
+/* HidP_GetCaps: what a pad is, and the lengths of its longest reports (HIDP_CAPS: usage,
+   page, input length, output length). 0x00110000 is HIDP_STATUS_SUCCESS */
 long __stdcall port_fake_sizes(void *told, unsigned short *sizes)
 {
 	if (port_fake_open_hook)
@@ -756,9 +778,11 @@ long __stdcall port_fake_sizes(void *told, unsigned short *sizes)
 
 /* the system's answers for a report whose number the device has not told of,
    and for a call that is not made as it should be */
-#define FAKE_OTHER_REPORT ((long)0xc011000a)
-#define FAKE_WRONG ((long)0xc0110001)
+#define FAKE_OTHER_REPORT ((long)0xc011000a) /* HIDP_STATUS_INCOMPATIBLE_REPORT_ID */
+#define FAKE_WRONG ((long)0xc0110001)        /* HIDP_STATUS_INVALID_PREPARSED_DATA */
 
+/* HidP_GetUsageValue: one stick, trigger or direction out of a report. 0xc0110004 is
+   HIDP_STATUS_USAGE_NOT_FOUND */
 long __stdcall port_fake_value(int kind, unsigned short page, unsigned short group, unsigned short use, unsigned long *value,
 	void *told, const unsigned char *report, unsigned long length)
 {
@@ -779,6 +803,7 @@ long __stdcall port_fake_value(int kind, unsigned short page, unsigned short gro
 	return (long)0xc0110004;
 }
 
+/* HidP_GetUsages: the numbers of the buttons that are down in a report */
 long __stdcall port_fake_buttons(int kind, unsigned short page, unsigned short group, unsigned short *pressed, unsigned long *count,
 	void *told, const unsigned char *report, unsigned long length)
 {
