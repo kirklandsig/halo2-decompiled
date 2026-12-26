@@ -19,10 +19,11 @@ steps, and a loaded machine gives the same answer as an idle one. The cases
 that run on the machine's clock and threads (clock=host) are judged by what
 no load can change: the order, the counts, and that nothing comes too early.
 
-measure(binary, shim, out, drive, log) returns (checks passed, a line on
+measure(binary, mac, shim, out, drive, log) returns (checks passed, a line on
 them) or raises RuntimeError with the checks that failed.
 """
 import math
+import os
 from pathlib import Path
 import struct
 import subprocess
@@ -285,14 +286,14 @@ class Cases:
             self.failed.append(label)
         self.log.write("%s %s\n" % ("PASS" if good else "FAIL", label))
 
-    def play(self, path, *words, environment=None, show=True):
+    def play(self, path, *words, environment=None, show=True, binary=None):
         """the fixture's lines for one film as a record of what it said"""
         played = None
         for word in words:
             if word.startswith("played="):
                 played = Path(word[7:])
                 self.made.append(played)
-        run = subprocess.run([self.binary, str(path), *words], cwd=self.out, capture_output=True, text=True,
+        run = subprocess.run([str(binary or self.binary), str(path), *words], cwd=self.out, capture_output=True, text=True,
                              errors="replace", timeout=GUARD, env=dict(test_settings.fresh(), **(environment or {})))
         if show:
             self.log.write("$ movie_film_test %s %s\n%s%s" % (Path(path).name, " ".join(words), run.stdout, run.stderr))
@@ -374,18 +375,18 @@ def channel(path, channels, which):
     return words[which::channels]
 
 
-def measure(binary, shim, out, drive, log):
+def measure(binary, mac, shim, out, drive, log):
     cases = Cases(binary, shim, out, log)
     check, play, films = cases.check, cases.play, cases.films
     try:
-        return run_cases(cases, check, play, films, drive)
+        return run_cases(cases, check, play, films, drive, mac)
     finally:
         # no film and no sound of a run stays
         for path in cases.made:
             path.unlink(missing_ok=True)
 
 
-def run_cases(cases, check, play, films, drive):
+def run_cases(cases, check, play, films, drive, mac):
     count = 46
     length = (count - 1) * PERIOD
     plain = cases.write("plain.film", plain_film())
@@ -704,6 +705,15 @@ def run_cases(cases, check, play, films, drive):
                  "its list of pictures is out of order")
     refused_film("a list of pictures that begins inside the header", plain_film(places=lambda where: [41] + where[1:]),
                  "its list of pictures is out of order")
+    # A file just under 2 GB whose list has a single picture. The player makes room for the largest one twice, and on a
+    # 32-bit system that sum would begin again at 0. The file is one long hole and takes no room on the disk
+    longest = 0x7fffffff
+    huge = cases.write("huge.film", film([b""])[:44] + struct.pack("<II", 52, longest & ~1))
+    os.truncate(huge, longest)
+    said = play(huge, "memory=1")
+    check("a picture of 2 GB: not opened, one line",
+          said.get("open") == "no" and ends(said) and said["errors"].count("larger than any can be") == 1 and
+          said["errors"].count("\n") == 1)
     seed, noise = 12345, bytearray()
     for _ in range(4096):
         seed = (seed * 1103515245 + 12345) & 0x7fffffff
@@ -781,6 +791,10 @@ def run_cases(cases, check, play, films, drive):
           lines[1].startswith("film: with no film to show, each start has the game's loading screen ") and
           lines[0].startswith("film: the game's films are skipped: the 32-bit libavcodec is not installed. Install ") and
           said.get("device", {}).get("streams") == "0")
+    said = play(plain, environment={"LD_PRELOAD": cases.shim, "PORT_TEST_FILM_NO_LIBRARY": "1"}, binary=mac)
+    lines = [line for line in said["errors"].splitlines() if line.startswith("film: ")]
+    check("on a Mac the line says how to install the decoder there",
+          said.get("open") == "no" and said["done"] and len(lines) == 2 and lines[0].endswith(": brew install ffmpeg"))
 
     # ---- the real films, where the caller has them ----
     real = real_films(cases, drive)

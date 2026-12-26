@@ -1,12 +1,12 @@
-/* The film checks' own clock (movie_clock_test.c), to their fixture. */
+/* What the film checks' fixture asks of their clock (movie_clock_test.c). */
 #ifndef PORT_LIBRARY_MOVIE_CLOCK_TEST_H
 #define PORT_LIBRARY_MOVIE_CLOCK_TEST_H
 
-/* From here on the host's clock and threads as they are. Before any film. */
+/* The host's own clock and threads from here on. To be called before any film. */
 void film_clock_host(void);
-/* The clock is so much later at once, as after a PC that slept. */
+/* The clock jumps ahead, as after a PC that slept. */
 void film_clock_ahead(unsigned ms);
-/* A sleep by the host's clock, for what only the host does in its own time. */
+/* Sleeps by the host's clock, for what the host does in its own time. */
 void film_host_sleep(unsigned ms);
 
 #endif

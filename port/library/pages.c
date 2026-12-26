@@ -1,10 +1,13 @@
-/* The network allocator divides runs of game pages into equal slots.
-   Each span tracks the requested size of its live slots. A release
-   makes one slot reusable. Compaction returns empty spans to the heap. */
+/* The memory for the network's small records. The game has a heap of 4 KB pages
+   and asks the console's library for an allocator over it, which this is. It
+   takes runs of pages (spans) and divides each into slots of one size. A block
+   given back frees its slot; compact() gives spans without a block back to the
+   heap. The lists and the method tables have the game's layout. */
 #include <limits.h>
 #ifdef PORT_ARM64_32
-/* The allocator and both method tables have the game's layout. Keep the
-   one host mutex on the other side (low_memory.c). */
+/* For ARM this file is compiled as the game's code is, with four-byte addresses.
+   The lock lies with the host's code (compat/not_x86/low_memory.c, and for the
+   Mac macos/host/stubs.c). */
 void port_pages_lock(void);
 void port_pages_unlock(void);
 #else
@@ -18,48 +21,51 @@ void port_pages_unlock(void);
 
 struct c_page_allocator;
 struct page_methods {
-    void (__thiscall *free_pages)(struct c_page_allocator *, unsigned char *, long, long);
-    long (__thiscall *get_page_size)(struct c_page_allocator *);
-    void *(__thiscall *allocate_pages)(struct c_page_allocator *, long, long, long);
+	void (__thiscall *free_pages)(struct c_page_allocator *, unsigned char *, long, long);
+	long (__thiscall *get_page_size)(struct c_page_allocator *);
+	void *(__thiscall *allocate_pages)(struct c_page_allocator *, long, long, long);
 };
 
 struct c_page_allocator {
-    const struct page_methods *methods;
+	const struct page_methods *methods;
 };
 
-/* The game constructs the derived page heap in an existing memory range.
-   Its base has no data fields and construction immediately installs the derived table. */
+/* The base of the game's page heap has no fields, and the game puts its own
+   method table in at once: there is nothing to make here or to take down. */
 struct c_page_allocator *__thiscall page_base_construct(struct c_page_allocator *heap)
-    __asm__("??0c_page_allocator@@QA" PORT_CC("E") "@XZ");
+	__asm__("??0c_page_allocator@@QA" PORT_CC("E") "@XZ");
 struct c_page_allocator *__thiscall page_base_construct(struct c_page_allocator *heap)
 {
-    return heap;
+	return heap;
 }
 
 void __thiscall page_base_destroy(struct c_page_allocator *heap) __asm__("??1c_page_allocator@@UA" PORT_CC("E") "@XZ");
 void __thiscall page_base_destroy(struct c_page_allocator *heap)
 {
-    (void)heap;
+	(void)heap;
 }
 
-/* Each span owns a run of game pages. Sizes live outside the caller's buffers
-   so that an exact size query needs no read from the supplied pointer. */
+/* A run of pages in equal slots. The record lies in the host's memory and not
+   among the pages, so any address can be looked up without reading from it. */
 struct span {
-    struct span *next;
-    unsigned char *base;
-    long bytes, stride;
-    unsigned slots, live, search_start;
-    long sizes[];
+	struct span *next;
+	unsigned char *base;
+	long bytes, stride;    /* of the whole run, and from one slot to the next */
+	unsigned slots, live;  /* how many there are, and how many hold a block */
+	unsigned search_start; /* the slot to try first */
+	long sizes[];          /* what was asked for in each slot; -1: it is free */
 };
 
 struct allocator_methods;
+/* Lies where the game has its own allocator object, of 0x34 bytes. */
 struct c_paged_heap_allocator {
-    const struct allocator_methods *methods;
-    const unsigned long (*small)[4];
-    const unsigned long (*large)[4];
-    struct c_page_allocator *heap;
-    struct span *spans;
-    long page_size, split;
+	const struct allocator_methods *methods;
+	const unsigned long (*small)[4]; /* the game's two tables of slot sizes */
+	const unsigned long (*large)[4];
+	struct c_page_allocator *heap;
+	struct span *spans;
+	long page_size; /* 0: no heap, so no block either */
+	long split;     /* from this size on only the large table counts */
 };
 
 typedef char check_base_size[sizeof(struct c_paged_heap_allocator) <= 0x34 ? 1 : -1];
@@ -69,170 +75,177 @@ static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 #define port_pages_unlock() pthread_mutex_unlock(&lock)
 #endif
 
+/* The game's method table. It calls no method in the unused places. */
 struct allocator_methods {
-    void (__thiscall *release)(struct c_paged_heap_allocator *, void *, long);
-    bool (__thiscall *get_info)(struct c_paged_heap_allocator *, void *, void *);
-    void *unused2[3];
-    void *(__thiscall *allocate)(struct c_paged_heap_allocator *, long, long, long);
-    void *unused6[4];
-    void (__thiscall *compact)(struct c_paged_heap_allocator *, long);
-    void *unused11[2];
-    void (__thiscall *dispose)(struct c_paged_heap_allocator *, long);
+	void (__thiscall *release)(struct c_paged_heap_allocator *, void *, long);
+	bool (__thiscall *get_info)(struct c_paged_heap_allocator *, void *, void *);
+	void *unused2[3];
+	void *(__thiscall *allocate)(struct c_paged_heap_allocator *, long, long, long);
+	void *unused6[4];
+	void (__thiscall *compact)(struct c_paged_heap_allocator *, long);
+	void *unused11[2];
+	void (__thiscall *dispose)(struct c_paged_heap_allocator *, long);
 };
 
-/* The game supplies four words per size class. The first gives the
-   slot capacity and the third the preferred span size in bytes. */
+/* A row of the game's tables has four words: the first is the slot's size, the
+   third how many bytes a span of such slots had best have. A row of zeros ends it. */
 enum { slot_capacity = 0, preferred_span = 2 };
 
+/* The first row whose slots hold SIZE bytes, or NULL. */
 static const unsigned long *size_row(const unsigned long (*rows)[4], unsigned long size)
 {
-    if (rows)
-        for (; (*rows)[slot_capacity]; ++rows)
-            if (size <= (*rows)[slot_capacity])
-                return *rows;
-    return NULL;
+	if (rows)
+		for (; (*rows)[slot_capacity]; ++rows)
+			if (size <= (*rows)[slot_capacity])
+				return *rows;
+	return NULL;
 }
 
+/* Under the lock. Whole pages for slots of STRIDE bytes; NULL when the heap has none. */
 static struct span *new_span(struct c_paged_heap_allocator *self, long stride, unsigned long preferred)
 {
-    long page = self->page_size;
-    unsigned long mask = (unsigned long)page - 1;
-    if (preferred < (unsigned long)stride)
-        preferred = stride;
-    if (preferred > LONG_MAX - mask)
-        return NULL;
-    long bytes = (long)((preferred + mask) & ~mask);
-    long minimum = (long)(((unsigned long)stride + mask) & ~mask);
-    struct c_page_allocator *heap = self->heap;
-    unsigned char *base = heap->methods->allocate_pages(heap, mask, bytes, 0);
-    /* A small heap may only have enough pages for one slot of this class. */
-    if (!base && bytes > minimum) {
-        bytes = minimum;
-        base = heap->methods->allocate_pages(heap, mask, bytes, 0);
-    }
-    if (!base)
-        return NULL;
-    unsigned slots = bytes / stride;
-    struct span *span = malloc(sizeof(*span) + slots * sizeof(*span->sizes));
-    if (!span) {
-        heap->methods->free_pages(heap, base, bytes, 0);
-        return NULL;
-    }
-    span->next = self->spans;
-    span->base = base;
-    span->bytes = bytes;
-    span->stride = stride;
-    span->slots = slots;
-    span->live = 0;
-    span->search_start = 0;
-    for (unsigned i = 0; i < slots; ++i)
-        span->sizes[i] = -1;
-    self->spans = span;
-    return span;
+	long page = self->page_size;
+	unsigned long mask = (unsigned long)page - 1;
+	if (preferred < (unsigned long)stride)
+		preferred = stride;
+	if (preferred > LONG_MAX - mask)
+		return NULL;
+	long bytes = (long)((preferred + mask) & ~mask);
+	long minimum = (long)(((unsigned long)stride + mask) & ~mask);
+	struct c_page_allocator *heap = self->heap;
+	unsigned char *base = heap->methods->allocate_pages(heap, mask, bytes, 0);
+	/* A small heap may only have enough pages for one slot of this class. */
+	if (!base && bytes > minimum) {
+		bytes = minimum;
+		base = heap->methods->allocate_pages(heap, mask, bytes, 0);
+	}
+	if (!base)
+		return NULL;
+	unsigned slots = bytes / stride;
+	struct span *span = malloc(sizeof(*span) + slots * sizeof(*span->sizes));
+	if (!span) {
+		heap->methods->free_pages(heap, base, bytes, 0);
+		return NULL;
+	}
+	span->next = self->spans;
+	span->base = base;
+	span->bytes = bytes;
+	span->stride = stride;
+	span->slots = slots;
+	span->live = 0;
+	span->search_start = 0;
+	for (unsigned i = 0; i < slots; ++i)
+		span->sizes[i] = -1;
+	self->spans = span;
+	return span;
 }
 
-static void *__thiscall allocate(struct c_paged_heap_allocator *self, long size, long a, long b)
+/* The game passes 0 for both options. */
+static void *__thiscall allocate(struct c_paged_heap_allocator *self, long size, long option1, long option2)
 {
-    (void)a;
-    (void)b;
-    if (size < 0 || !self->page_size)
-        return NULL;
-    unsigned long needed = size ? (unsigned long)size : 1;
-    const unsigned long *row = NULL;
-    if (size < self->split)
-        row = size_row(self->small, needed);
-    if (!row)
-        row = size_row(self->large, needed);
-    unsigned long capacity = row ? row[slot_capacity] : needed;
-    if (capacity > LONG_MAX - 3)
-        return NULL;
-    long stride = (long)((capacity + 3) & ~3ul);
-    port_pages_lock();
-    struct span *span = self->spans;
-    while (span && (span->stride != stride || span->live == span->slots))
-        span = span->next;
-    if (!span)
-        span = new_span(self, stride, row ? row[preferred_span] : capacity);
-    void *result = NULL;
-    if (span) {
-        unsigned slot = span->search_start;
-        while (span->sizes[slot] >= 0)
-            slot = (slot + 1) % span->slots;
-        span->sizes[slot] = size;
-        ++span->live;
-        span->search_start = (slot + 1) % span->slots;
-        result = span->base + slot * (unsigned long)stride;
-    }
-    port_pages_unlock();
-    return result;
+	(void)option1;
+	(void)option2;
+	if (size < 0 || !self->page_size)
+		return NULL;
+	unsigned long needed = size ? (unsigned long)size : 1;
+	const unsigned long *row = NULL;
+	if (size < self->split)
+		row = size_row(self->small, needed);
+	if (!row)
+		row = size_row(self->large, needed);
+	unsigned long capacity = row ? row[slot_capacity] : needed;
+	if (capacity > LONG_MAX - 3)
+		return NULL;
+	long stride = (long)((capacity + 3) & ~3ul);
+	port_pages_lock();
+	struct span *span = self->spans;
+	while (span && (span->stride != stride || span->live == span->slots))
+		span = span->next;
+	if (!span)
+		span = new_span(self, stride, row ? row[preferred_span] : capacity);
+	void *result = NULL;
+	if (span) {
+		unsigned slot = span->search_start;
+		while (span->sizes[slot] >= 0)
+			slot = (slot + 1) % span->slots;
+		span->sizes[slot] = size;
+		++span->live;
+		span->search_start = (slot + 1) % span->slots;
+		result = span->base + slot * (unsigned long)stride;
+	}
+	port_pages_unlock();
+	return result;
 }
 
+/* Under the lock. The span and the slot of a block that is in use, by its first address. */
 static struct span *find_block(struct c_paged_heap_allocator *self, const void *block, unsigned *slot)
 {
-    for (struct span *span = self->spans; span; span = span->next) {
-        uintptr_t offset = (uintptr_t)block - (uintptr_t)span->base;
-        if (offset >= (unsigned long)span->bytes || offset % span->stride)
-            continue;
-        unsigned index = offset / span->stride;
-        if (index < span->slots && span->sizes[index] >= 0) {
-            *slot = index;
-            return span;
-        }
-    }
-    return NULL;
+	for (struct span *span = self->spans; span; span = span->next) {
+		uintptr_t offset = (uintptr_t)block - (uintptr_t)span->base;
+		if (offset >= (unsigned long)span->bytes || offset % span->stride)
+			continue;
+		unsigned index = offset / span->stride;
+		if (index < span->slots && span->sizes[index] >= 0) {
+			*slot = index;
+			return span;
+		}
+	}
+	return NULL;
 }
 
+/* Writes the size that was asked for, or -1 for an address that is no block. */
 static bool __thiscall get_info(struct c_paged_heap_allocator *self, void *block, void *info)
 {
-    unsigned slot;
-    port_pages_lock();
-    struct span *span = find_block(self, block, &slot);
-    long size = span ? span->sizes[slot] : -1;
-    if (info)
-        memcpy(info, &size, sizeof(size));
-    port_pages_unlock();
-    return size >= 0;
+	unsigned slot;
+	port_pages_lock();
+	struct span *span = find_block(self, block, &slot);
+	long size = span ? span->sizes[slot] : -1;
+	if (info)
+		memcpy(info, &size, sizeof(size));
+	port_pages_unlock();
+	return size >= 0;
 }
 
 static void __thiscall release(struct c_paged_heap_allocator *self, void *block, long size)
 {
-    (void)size;
-    unsigned slot;
-    port_pages_lock();
-    struct span *span = find_block(self, block, &slot);
-    if (span) {
-        span->sizes[slot] = -1;
-        --span->live;
-        span->search_start = slot;
-    }
-    port_pages_unlock();
+	(void)size;
+	unsigned slot;
+	port_pages_lock();
+	struct span *span = find_block(self, block, &slot);
+	if (span) {
+		span->sizes[slot] = -1;
+		--span->live;
+		span->search_start = slot;
+	}
+	port_pages_unlock();
 }
 
+/* Under the lock. Gives back the spans without a block, or all of them. */
 static void return_spans(struct c_paged_heap_allocator *self, bool all)
 {
-    struct span **link = &self->spans;
-    while (*link) {
-        struct span *span = *link;
-        if (all || !span->live) {
-            *link = span->next;
-            self->heap->methods->free_pages(self->heap, span->base, span->bytes, 0);
-            free(span);
-        } else {
-            link = &span->next;
-        }
-    }
+	struct span **link = &self->spans;
+	while (*link) {
+		struct span *span = *link;
+		if (all || !span->live) {
+			*link = span->next;
+			self->heap->methods->free_pages(self->heap, span->base, span->bytes, 0);
+			free(span);
+		} else {
+			link = &span->next;
+		}
+	}
 }
 
 static void __thiscall compact(struct c_paged_heap_allocator *self, long size)
 {
-    (void)size;
-    port_pages_lock();
-    return_spans(self, false);
-    port_pages_unlock();
+	(void)size;
+	port_pages_lock();
+	return_spans(self, false);
+	port_pages_unlock();
 }
 
-/* The Linux-named link defines __thiscall to select the host member call.
-   Use the scalar delete paired with the game holder's new in the same link. */
+/* The game made the object with its own `new`, so its own `delete` takes it back.
+   A link under Linux names defines __thiscall and names that one differently. */
 #ifdef __thiscall
 #define PAGE_DELETE_NAME "_ZdlPv"
 #else
@@ -240,35 +253,46 @@ static void __thiscall compact(struct c_paged_heap_allocator *self, long size)
 #endif
 extern void __cdecl port_operator_delete(void *) __asm__(PAGE_DELETE_NAME);
 
+/* Bit 0 of FLAGS: the object goes too. */
 static void __thiscall dispose(struct c_paged_heap_allocator *self, long flags)
 {
-    port_pages_lock();
-    return_spans(self, true);
-    port_pages_unlock();
-    if (flags & 1)
-        port_operator_delete(self);
+	port_pages_lock();
+	return_spans(self, true);
+	port_pages_unlock();
+	if (flags & 1)
+		port_operator_delete(self);
 }
 
-/* The derived game constructor writes this table after the base returns. A
-   strong definition supplies all slots accessed through the allocator interface. */
+/* The method table of the game's class that is derived from this one. The game's
+   constructor puts it in after the one below has returned; its own table is weak
+   and has one method, so the link takes this. */
 const struct allocator_methods c_network_page_allocator __asm__("??_7c_network_page_allocator@@6B@") = {
-    .release = release, .get_info = get_info, .allocate = allocate, .compact = compact, .dispose = dispose
+	.release = release, .get_info = get_info, .allocate = allocate, .compact = compact, .dispose = dispose
 };
 
+/* The parameters with a number for a name are not used. The number is the place,
+   and README.md, "Network pages", has what the game passes in each. */
 struct c_paged_heap_allocator *__thiscall c_paged_heap_allocator(struct c_paged_heap_allocator *, void *, void *, long, long,
-    long, long, void *, void *, long, long, long, long, long) __asm__("??0c_paged_heap_allocator@@QA" PORT_CC("E") "@PAX0JJJJ00JJJJJ@Z");
+	long, long, void *, void *, long, long, long, long, long) __asm__("??0c_paged_heap_allocator@@QA" PORT_CC("E") "@PAX0JJJJ00JJJJJ@Z");
 struct c_paged_heap_allocator *__thiscall c_paged_heap_allocator(struct c_paged_heap_allocator *self, void *small, void *large,
-    long a3, long a4, long split, long a6, void *a7, void *heap, long a9, long a10, long a11, long a12, long a13)
+	long a3, long a4, long split, long a6, void *a7, void *heap, long a9, long a10, long a11, long a12, long a13)
 {
-    (void)a3; (void)a4; (void)a6; (void)a7;
-    (void)a9; (void)a10; (void)a11; (void)a12; (void)a13;
-    self->methods = &c_network_page_allocator;
-    self->small = small;
-    self->large = large;
-    self->split = split;
-    self->spans = NULL;
-    self->heap = heap;
-    long page = heap ? self->heap->methods->get_page_size(self->heap) : 0;
-    self->page_size = page > 0 && !(page & (page - 1)) ? page : 0;
-    return self;
+	(void)a3;
+	(void)a4;
+	(void)a6;
+	(void)a7;
+	(void)a9;
+	(void)a10;
+	(void)a11;
+	(void)a12;
+	(void)a13;
+	self->methods = &c_network_page_allocator;
+	self->small = small;
+	self->large = large;
+	self->split = split;
+	self->spans = NULL;
+	self->heap = heap;
+	long page = heap ? self->heap->methods->get_page_size(self->heap) : 0;
+	self->page_size = page > 0 && !(page & (page - 1)) ? page : 0;
+	return self;
 }
