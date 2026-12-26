@@ -24,6 +24,7 @@
 #include "axis_rotation_matrix.h"
 #include "view_context_storage.h"
 #include "base_definitions.h"
+#include "split_screen_detail.h"
 #include "camera_storage.h"
 #include "frame_storage.h"
 #include "reset_storage.h"
@@ -2636,6 +2637,20 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 			if (g_light_transfer_objects[i].key == object_index)
 				found = true;
 		}
+#if GAME_BUILD
+		/* The light fits one level of detail alone. An earlier window may have shown the object at another one: it
+		   is then lit anew, and the last entry takes the place of the old one. The original leaves the object
+		   without light in this window, a flat shape. */
+		if (found && split_screen_has_full_detail())
+		{
+			s_table_entry *entry = &g_light_transfer_objects[find_table_entry(object_index)];
+			if ((short)entry->detail_level != detail_level)
+			{
+				*entry = g_light_transfer_objects[--g_light_transfer_entry_count];
+				found = false;
+			}
+		}
+#endif
 		if (found || g_light_transfer_entry_count >= k_light_transfer_object_limit)
 			goto done;
 		g_light_transfer_objects[g_light_transfer_entry_count].key = object_index;

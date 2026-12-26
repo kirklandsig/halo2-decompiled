@@ -1,0 +1,99 @@
+// port/compat/console_results/light_in_a_second_window.cpp: the light of a vehicle or a machine that two windows of a
+// split screen show at different levels of detail (light_transfer_light_object in src/fullscreen_passes.cpp). The
+// console lights an object once a picture, for the level that the first window shows; a window with another level finds
+// no light for its parts, and the object is a flat shape there. The player's setting has it lit anew for that window
+// (HALO2_PORT_SPLIT_SCREEN_DETAIL); without it the console's way has to stand.
+// @with src/spherical_harmonics.cpp src/matrix4x3.cpp src/matrix_products.cpp
+//
+// The model is made up: two levels of detail with one part each, and light numbers of their own for each level.
+
+#include "../../../src/fullscreen_passes.cpp"
+#include "check.h"
+
+s_structure_bsp_tag *g_loaded_level_section;
+s_lightmap_tag_view *g_level_baked_lighting;    // (none: the light comes from straight above)
+
+static bool full_detail;
+bool split_screen_has_full_detail() { return full_detail; }
+bool geometry_cache_block_acquire(s_geometry_block_info *, dword) { return true; }
+
+/* the finest level of detail and the next one, and the part of the model that each draws */
+enum { k_near = k_light_transfer_max_detail_level, k_far = k_near - 1, k_near_part = 0, k_far_part = 16 };
+enum { k_level_reals = 54, k_node_reals = 7 };      // (what one group with one column takes of the model, and gives)
+
+static s_light_transfer_definition model;
+
+static void make_model()
+{
+	static s_light_transfer_section near_part = { k_near_part, 5 }, far_part = { k_far_part, 5 };
+	static s_light_transfer_level levels[2] = { { 0, 1, &near_part }, { k_level_reals, 1, &far_part } };
+	static real light[2 * k_level_reals];
+	static byte stream[12];
+	for (long i = 0; i < 2 * k_level_reals; i++)
+		light[i] = port_draw();
+	s_coefficient_layout *layout = (s_coefficient_layout *)&model;
+	layout->order = k_spherical_harmonics_order;
+	layout->groups = layout->columns = 1;
+	layout->data = light;
+	model.count = 2;
+	model.groups = levels;
+	model.data = stream;
+}
+
+/* a new picture: nothing is lit */
+static void begin_picture()
+{
+	g_light_transfer_entry_count = 0;
+	g_render_memory_arena.workspace.size = 0;
+}
+
+/* A window shows an object at a level. Returns whether its part finds light to be drawn with, which goes to LIGHT. */
+static bool window_shows(long object, long level, real *light = NULL)
+{
+	static struct { long unknown; short node; word node_count; byte rest[0x3c]; real matrix[12]; } nodes =
+		{ 0, 0, 1, {}, { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0 } };
+	static byte const part = 0;
+	static point3f const center = {};
+	light_transfer_light_object((s_coefficient_layout const *)&model, level, object,
+		(s_render_model_matrix_set const *)&nodes, 1, &part, NONE, &center);
+	long entry = find_table_entry(object);
+	if (light && entry != NONE)
+		memcpy(light, table_entry_data(g_light_transfer_objects[entry].data_handle), k_node_reals * sizeof(real));
+	return light_transfer_get_vertex_stream(object, &model, level == k_near ? k_near_part : k_far_part) != NULL;
+}
+
+static void port_test(void)
+{
+	real alone_near[k_node_reals], alone_far[k_node_reals], light[k_node_reals];
+	make_model();
+	begin_picture();
+	bool is_lit = window_shows(1, k_near, alone_near);
+	begin_picture();
+	is_lit &= window_shows(1, k_far, alone_far);
+	port_check(is_lit && memcmp(alone_near, alone_far, sizeof(light)), "one window: lit at each level, by its own numbers");
+
+	begin_picture();
+	window_shows(1, k_near);
+	port_check(!window_shows(1, k_far, light) && !memcmp(light, alone_near, sizeof(light)),
+		"off: another level in the second window finds no light, as on the console");
+	port_check(window_shows(1, k_near) && g_light_transfer_entry_count == 1, "off: the first window's level finds it");
+
+	full_detail = true;
+	begin_picture();
+	window_shows(1, k_near);
+	port_check(window_shows(1, k_far, light) && !memcmp(light, alone_far, sizeof(light)),
+		"on: another level in the second window is lit as for one player");
+	port_check(window_shows(1, k_near, light) && !memcmp(light, alone_near, sizeof(light)), "on: and the first level again in a third");
+	long used = g_render_memory_arena.workspace.size;
+	window_shows(1, k_near);
+	port_check(g_render_memory_arena.workspace.size == used, "on: the same level in a fourth window is not lit anew");
+
+	begin_picture();
+	for (long object = 0; object < k_light_transfer_object_limit; object++)
+		window_shows(object, k_near);
+	bool all_lit = window_shows(0, k_far);
+	for (long object = 1; object < k_light_transfer_object_limit; object++)
+		all_lit &= window_shows(object, k_near, light) && !memcmp(light, alone_near, sizeof(light));
+	port_check(all_lit && g_light_transfer_entry_count == k_light_transfer_object_limit,
+		"on: with a full table too, and all other objects keep their light");
+}

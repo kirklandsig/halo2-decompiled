@@ -210,7 +210,8 @@ static inline float port_rounded(float x)
 /* The port answers what include/mouse_aim.h has the game's source ask
    (port/window/mouse_look.cpp). */
 #define PORT_MOUSE_LOOK
-/* and what include/campaign_players.h does (port/runtime/console.c) */
+/* and what include/campaign_players.h and split_screen_detail.h do (port/runtime/console.c) */
 #define PORT_CAMPAIGN_PLAYERS
+#define PORT_SPLIT_SCREEN_DETAIL
 
 #endif /* PORT_MSVC_H */

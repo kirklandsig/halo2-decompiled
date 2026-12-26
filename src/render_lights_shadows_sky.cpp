@@ -39,6 +39,7 @@
 #include "layout_checks.h"
 
 #include "base_definitions.h"
+#include "split_screen_detail.h"
 #include "particle_tag_views.h"
 #include "globals.h"
 #include "depth_groups_storage.h"
@@ -517,6 +518,18 @@ bool g_render_pass_before_lights_enabled, g_render_pass_after_lights_enabled, g_
 byte g_render_placements_enabled;
 real g_render_object_screen_size_scale, g_render_split_screen_share;
 
+#if GAME_BUILD
+/* the player's setting, or NONE before it is read */
+static long g_split_screen_full_detail = NONE;
+
+bool split_screen_has_full_detail()
+{
+	if (g_split_screen_full_detail == NONE)
+		g_split_screen_full_detail = port_split_screen_full_detail();
+	return g_render_split_screen_active && g_split_screen_full_detail;
+}
+#endif
+
 // Two to four views reduce detail and disable shadows, glow, placements and the two extra passes
 // around the lights.
 // @retail 0x2c490
@@ -559,6 +572,11 @@ void render_set_split_screen_detail(long view_count)
 		g_render_object_detail_level_limit = 4;
 		break;
 	}
+#if GAME_BUILD
+	/* The walls' cheaper forms are chosen by this scale: that of one view, if the player asks for it. */
+	if (split_screen_has_full_detail())
+		g_render_detail_scale = 0.85f;
+#endif
 	g_render_shadows_enabled = enabled;
 	g_render_pass_before_lights_enabled = enabled;
 	g_render_glow_pass_enabled = enabled;

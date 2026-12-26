@@ -123,6 +123,13 @@ long PORT_HOST_CALL port_campaign_players(void)
 	return players == 3 || players == 4 ? (long)players : 2;
 }
 
+/* whether every window of a split screen has one player's detail
+   (include/split_screen_detail.h). The game asks once */
+long PORT_HOST_CALL port_split_screen_full_detail(void)
+{
+	return port_setting_on("HALO2_PORT_SPLIT_SCREEN_DETAIL");
+}
+
 /* the game region: $HALO2_PORT_GAME_REGION, else North America (1) */
 PORT_EXPORT(XGetGameRegion, "_XGetGameRegion@0");
 DWORD WINAPI port_XGetGameRegion(void)

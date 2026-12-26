@@ -13,11 +13,12 @@
    card, sound device, gamepad and network, the mouse, the keys and the log. The
    port shows and plays the game as the console did, so what changes its picture,
    its sound or its play is no setting of a player's; where a test needs it, it
-   is a variable of the environment, under GROUP_VARIABLES. Three are settings
+   is a variable of the environment, under GROUP_VARIABLES. Four are settings
    all the same, each off until a player asks for it: the wide picture, which the
-   console had among its own settings, outside the game; aiming with the mouse
-   itself, as the console had no mouse; and, as an experiment, a campaign for
-   three or four on one screen.
+   console had among its own settings, outside the game; full detail in split
+   screen, where the console draws walls more cheaply and leaves some machines
+   without their light; aiming with the mouse itself, as the console had no mouse;
+   and, as an experiment, a campaign for three or four on one screen.
 
    To add one, add its line here, run settings_test.py --write, and read it in
    the code with port_setting (host_settings.h).
@@ -74,6 +75,8 @@ ROW("`1`: full screen from the start; `0`: a window. In the game F11 or Alt+Ente
 SETTING("HALO2_PORT_WINDOW_FULLSCREEN", "0|1", "0")
 ROW("`1`: the wide picture, 16:9, as on a console set to widescreen: a level shows more to the sides, its scenes have no black bars, and two players on one screen sit side by side. The menus, the letters and the films become a third wider. `0`: the normal picture, 4:3")
 SETTING("HALO2_PORT_WIDESCREEN", "0|1", "0")
+ROW("`1`: in split screen walls and surfaces are drawn in full detail far away too, and vehicles and machines have their light in every window, as with one player; costs a little speed (with three players 2 in a hundred more work for the pictures of a canyon in the campaign, and 11 where a great machine stood in all three windows). `0`: as on the console, where walls get flat and paler from some way off, and a machine can be one flat shape in the second window")
+SETTING("HALO2_PORT_SPLIT_SCREEN_DETAIL", "0|1", "0")
 ROW("what draws, `vulkan`: the graphics card, which the start files ask for; `software`: the processor, many times slower")
 SETTING("HALO2_PORT_GRAPHICS", "vulkan|software", "software")
 ROW("which graphics card, by a part of its name, where the PC has more than one")

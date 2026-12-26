@@ -291,6 +291,7 @@ before you send it. Make it before you play twice more: the words of two games a
 | "a fixed place of the program was taken" | another program, often one that draws over games, sits where the game needs its memory. The game starts again by itself and mostly gets it. Where it does not, end that program |
 | "The game's program ... is not the one of ..." | `play.cmd` or `play.sh` and the program are of two builds: one stayed from an older version, or a virus scanner took the new program away. Unpack the whole file into a new folder |
 | black bars beside the picture, and above and below a scene | no fault: a console that was told nothing else shows 4:3, and its scenes have bars. `HALO2_PORT_WIDESCREEN = 1` in `settings.txt` is the console's wide picture, without either |
+| in split screen, flat and pale patches with straight edges on rock and walls, which come and go with the distance; or a large machine that is one flat grey shape in the second window | no fault of the port: from two players on the console draws a wall in a cheaper form until it is large in its window, and lights a machine for the first window alone. `HALO2_PORT_SPLIT_SCREEN_DETAIL = 1` in `settings.txt` draws both as for one player |
 | the picture tears | an X11 desktop on Linux that shows windows as they are drawn: `HALO2_PORT_WINDOW_VSYNC=1 sh play.sh` has each picture wait for the display |
 | a setting does nothing | its line still has a `#` in front, or it cannot be used: the log says why, "port runtime: settings: ...", and after the game the text window on Windows or a message on Linux |
 | the game is gone | the last line of the log says why, in words. Where Linux ended it, mostly for want of memory, a message or `check-pc.sh` says so. Send `report.txt`, not the log itself: that has names of your folders in it |
@@ -349,6 +350,7 @@ the file with any editor, take the `#` away, put your value behind the `=` and s
 | **The window and the graphics card (`window/`, `graphics/`, `runtime/`)** | | |
 | `HALO2_PORT_WINDOW_FULLSCREEN` | `1`: full screen from the start; `0`: a window. In the game F11 or Alt+Enter switches | `0` |
 | `HALO2_PORT_WIDESCREEN` | `1`: the wide picture, 16:9, as on a console set to widescreen: a level shows more to the sides, its scenes have no black bars, and two players on one screen sit side by side. The menus, the letters and the films become a third wider. `0`: the normal picture, 4:3 | `0` |
+| `HALO2_PORT_SPLIT_SCREEN_DETAIL` | `1`: in split screen walls and surfaces are drawn in full detail far away too, and vehicles and machines have their light in every window, as with one player; costs a little speed (with three players 2 in a hundred more work for the pictures of a canyon in the campaign, and 11 where a great machine stood in all three windows). `0`: as on the console, where walls get flat and paler from some way off, and a machine can be one flat shape in the second window | `0` |
 | `HALO2_PORT_GRAPHICS` | what draws, `vulkan`: the graphics card, which the start files ask for; `software`: the processor, many times slower | `software` |
 | `HALO2_PORT_VULKAN_DEVICE` | which graphics card, by a part of its name, where the PC has more than one |  |
 | **The sound device and the headset (`sound/`, `online/`)** | | |
@@ -835,7 +837,7 @@ Wine program beside them. No test makes a Wine folder, brings one up to date or 
 | `python3 port/runtime/test.py` | the runtime on Linux, and the settings; with `--windows --wine` as Windows programs, and `--windows-library ucrtbase` with Windows's other C library |
 | `python3 port/runtime/linux/test.py` | `check-pc.sh`, `play.sh` and `make-report.sh` on made-up PCs |
 | `python3 port/runtime/pc_check_test.py` | `check-pc.exe` and `make-report.cmd`, under Wine, with faults put in |
-| `python3 port/compat/console_results_test.py` | 69 places where the game's source could give another result here than on the console, each from the game's own file; names after it (`tree_cells`, `'direction*'`) run those alone |
+| `python3 port/compat/console_results_test.py` | 71 places where the game's source could give another result here than on the console, each from the game's own file; names after it (`tree_cells`, `'direction*'`) run those alone |
 | `python3 port/compat/console_code_test.py --tag TAG` | a linked game's functions beside those of the console's program, `build/halo2.exe`, on the same made-up inputs, to the last digit |
 | `python3 port/compat/two_forms_test.py` | the functions with a part of their own for the port: that it gives the console's numbers, and is needed |
 | `python3 port/compat/same_code.py COMMIT` | no test, a comparison for a clean-up of the game's source: whether every function still makes the same code for the port as COMMIT's source does |
