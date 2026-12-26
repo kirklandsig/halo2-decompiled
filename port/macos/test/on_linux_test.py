@@ -5,9 +5,10 @@
 
 The files of port/macos/app and port/macos/host that need little of Apple's are built with clang against small stand-ins
 for Apple's headers (HEADERS and CALLS, below) and run: the copying of a disc image, the application's executable, the
-heap, the threads' stacks, the program's end, the player's language and the answers without a network. This shows the files' own work and
-nothing of Apple's side. It needs clang; no game data, no window, some seconds."""
+heap, the threads' stacks, the program's end, the player's language and the answers without a network. Of the sound the
+lists of files alone are looked at (port/macos/sound/build.py). This shows the files' own work and nothing of Apple's side. It needs clang; no game data, no window, some seconds."""
 
+import ast
 import concurrent.futures
 import os
 import pathlib
@@ -534,6 +535,41 @@ def ends():
     return bad
 
 
+def sound_lists():
+    """port/macos/sound/build.py makes four programs of port/sound's files, each from a list. What a file of a list asks of
+    port/sound must be in the same list, or in the Mac's own files."""
+    tree = ast.parse((MAC / "sound" / "build.py").read_text())
+    device = next(ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) == "DEVICE")
+    lists = {"the device": {name + ".c" for name in device}, "the device with Linux's outputs": {name + ".c" for name in device} | {
+        "alsa.c", "pulse.c"}}
+    for f in tree.body:
+        if isinstance(f, ast.FunctionDef) and f.name in ("outputs", "coreaudio"):
+            lists[f.name] = {n.value for n in ast.walk(f) if isinstance(n, ast.Constant) and str(n.value).endswith(".c")}
+    sound, objects = ROOT / "port" / "sound", OUT / "sound"
+    objects.mkdir()
+    own = "\n".join(path.read_text() for path in sorted((MAC / "sound").glob("*.c")))
+
+    def names(path):
+        """The port's names that an object has, and those that it asks for."""
+        made = objects / (path.stem + ".o")
+        done = subprocess.run(["clang", "-std=gnu99", "-O1", "-w", "-fms-extensions", "-ffunction-sections", "-I" + str(ROOT / "port" / "platform"), "-I" + str(sound),
+                               "-c", str(path), "-o", str(made)], capture_output=True, text=True)
+        if done.returncode:
+            raise SystemExit("on_linux_test.py: %s does not build:\n%s" % (path.name, done.stderr[:2000]))
+        listed = [line.split() for line in subprocess.run(["nm", str(made)], capture_output=True, text=True).stdout.splitlines()]
+        return {w[-1] for w in listed if w[-2] in "TDBRCVW"}, {w[-1] for w in listed if w[-2] == "U" and w[-1].startswith("sound_")}
+    files = {name: sound / name for name in set().union(*lists.values()) if (sound / name).exists()}
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        of = dict(zip(files, pool.map(names, files.values())))
+    bad = 0
+    for title, listed in lists.items():
+        has = set().union(*(of[name][0] for name in listed if name in of))
+        lacks = sorted({(ask, name) for name in listed if name in of for ask in of[name][1] if ask not in has and ask not in own})
+        bad += check(not lacks, "sound, %s: %d files, and all that they ask of each other" % (title, len(listed)),
+                     ", ".join("%s of %s" % one for one in lacks))
+    return bad
+
+
 def main():
     if not shutil.which("clang"):
         raise SystemExit("on_linux_test.py: clang is not there")
@@ -542,7 +578,7 @@ def main():
         path = OUT / "apple" / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("#pragma once\n" + text)
-    parts = disc_images, application, heap, threads, network, language, ends
+    parts = disc_images, application, heap, threads, network, language, ends, sound_lists
     with concurrent.futures.ThreadPoolExecutor(len(parts)) as pool:
         bad = sum(pool.map(lambda part: part(), parts))
     print("%d failed" % bad)

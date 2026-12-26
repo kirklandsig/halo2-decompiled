@@ -31,7 +31,8 @@ HOST = BASE + ["-std=c99", "-O1", "-ffp-contract=off", "-fms-extensions", "-Wall
                "-Wno-unused-parameter", "-Wno-ignored-attributes", "-I" + str(ROOT / "port" / "platform"),
                "-I" + str(SOUND), "-I" + str(HERE), "-include", str(HERE / "darwin.h")]
 DEVICE = ("buffer", "bus", "clock_follow", "common", "decoder", "device", "effects", "environment", "filter", "host_output",
-          "mixer", "modulation", "music", "music_linux", "output", "reverb", "routing", "samples", "stream", "voice_source", "waits")
+          "mixer", "modulation", "music", "music_linux", "output", "reverb", "routing", "samples", "stream", "voice_source", "waits",
+          "wave_file")
 
 sys.path.insert(0, str(SOUND))
 from test import part_checks  # noqa: E402  (port/sound/test.py and its parts)
@@ -158,8 +159,8 @@ def outputs():
     out = OUT / "queue"
     out.mkdir(parents=True, exist_ok=True)
     objects = {}
-    for source in ([SOUND / n for n in ("output.c", "host_output.c", "clock_follow.c", "pulse.c", "alsa.c", "outputs_test.c",
-                                        "follow_test.c")] + [HERE / "host_faults_darwin.c"]):
+    for source in ([SOUND / n for n in ("output.c", "wave_file.c", "host_output.c", "clock_follow.c", "pulse.c", "alsa.c",
+                                        "outputs_test.c", "follow_test.c")] + [HERE / "host_faults_darwin.c"]):
         objects[source.stem] = out / (source.stem + ".o")
         run(HOST + ["-DPORT_SOUND_LINUX_OUTPUTS", "-c", source, "-o", objects[source.stem]])
     driver, follow = out / "outputs_test", out / "follow_test"
@@ -205,8 +206,8 @@ def coreaudio():
     run(BASE + ["-std=gnu11", "-O1", "-Wall", "-dynamiclib", HERE / "coreaudio_stand_in.c", "-o", stand_in,
                 "-framework", "CoreFoundation"])
     objects = []
-    for source in (SOUND / "output.c", SOUND / "host_output.c", SOUND / "clock_follow.c", SOUND / "outputs_test.c",
-                   HERE / "coreaudio.c", HERE / "host_faults_darwin.c"):
+    for source in (SOUND / "output.c", SOUND / "wave_file.c", SOUND / "host_output.c", SOUND / "clock_follow.c",
+                   SOUND / "outputs_test.c", HERE / "coreaudio.c", HERE / "host_faults_darwin.c"):
         flags = list(HOST)
         if source.name == "coreaudio.c":
             flags[flags.index("-std=c99")] = "-std=gnu11"
