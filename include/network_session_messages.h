@@ -1,7 +1,6 @@
-/* The messages that the machines of a session send each other, as they lie in memory. The session
-   fills them in and handles them (network_session_host_and_peers.cpp), and the message table packs them
-   (network_messages_membership.cpp, network_messages_parameters.cpp and join_and_election_messages.cpp).
-   A message that holds nothing but the session's ID is an s_session_id. */
+/* Machines in a party or match exchange these messages to join, change players and settings,
+   choose a new host and synchronize clocks. These records show the fields in memory. Some
+   messages carry just the session ID (s_session_id). */
 
 #ifndef NETWORK_SESSION_MESSAGES_H
 #define NETWORK_SESSION_MESSAGES_H
@@ -10,8 +9,10 @@
 #include "layout_checks.h"
 #include "network_session_records.h"
 #include "network_connection_messages.h"
+#include "network_session_summary.h"
+#include "saved_game_variant_types.h"
 
-/* How many bits these messages use for a value, besides those of network_connection_messages.h. */
+/* Field widths in the packet. The session ID and other common widths are in network_connection_messages.h. */
 enum
 {
 	k_character_bits = 8,
@@ -33,7 +34,7 @@ enum
 	k_lobby_mode_bits = 2,
 	k_simulation_kind_bits = 2,
 	k_language_bits = 4,
-	k_engine_type_bits = 4,                /* what a match is about */
+	k_engine_type_bits = 4,                /* e_match_engine */
 	k_hopper_index_bits = 5,               /* an index plus one */
 	k_lobby_status_bits = 5,
 	k_difficulty_bits = 3,                 /* a difficulty plus one */
@@ -43,18 +44,18 @@ enum
 	k_search_step_bits = 4,
 	k_search_result_count_bits = 6,
 	k_search_player_count_bits = 10,
-	k_progress_time_bits = 10,
+	k_progress_time_bits = 10,             /* seconds left to gather players or start the match */
 
 	k_hopper_level_bits = 7,
 	k_hopper_rating_bits = 30,
 	k_map_load_status_bits = 3,
 	k_map_load_percent_bits = 7,
 	k_address_translation_bits = 2,
-	k_latency_bits = 11,
+	k_latency_bits = 11,                   /* round trip in milliseconds */
 	k_hopper_map_status_bits = 2,
 	k_online_round_status_bits = 4,
 	k_player_change_kind_bits = 2,
-	k_change_count_bits = 5,               /* up to k_membership_update_maximum_changes */
+	k_change_count_bits = 5,               /* 0 to 31, though each change list has room for 32 */
 
 	k_join_type_bits = 2,
 	k_join_level_bits = 8,                 /* a player's level plus one */
@@ -64,58 +65,107 @@ enum
 	k_time_synchronize_bits = 1
 };
 
-/* A peer asks the host to change settings. Each change has a flag of its own. The host takes most
-   changes only from the leader, but any member can ask to stop matchmaking. */
+/* Why a machine declines to take part in a host election. */
+enum e_election_refusal
+{
+	_election_refusal_no_session = 1,
+	_election_refusal_joining,             /* or canceling a join */
+	_election_refusal_leaving,
+	_election_refusal_host_responds,       /* this peer still hears from the host */
+	_election_refusal_unknown_to_host,     /* the host does not recognize the sender */
+	_election_refusal_other_host,
+	_election_refusal_other_candidate,     /* the proposed identity and roster index disagree */
+	_election_refusal_no_roster,
+	_election_refusal_unknown_sender,
+	_election_refusal_closed,
+
+	k_election_refusal_end
+};
+
+/* The peer uses its local clock and the host uses the session clock. Both count milliseconds. */
+enum e_time_synchronize_time
+{
+	_peer_send_time,
+	_peer_receive_time,
+	_host_receive_time,
+	_host_send_time,
+
+	k_time_synchronize_time_count
+};
+
+enum e_time_synchronize_type
+{
+	_time_synchronize_request,
+	_time_synchronize_reply,
+
+	k_time_synchronize_type_count
+};
+
+/* A peer sets a change flag for each setting it sends. Only the leader can change settings,
+   except that any peer can ask to stop matchmaking or withdraw that request. */
 struct s_network_message_parameters_request
 {
 	s_session_id session_id;
 	bool change_mode;
 	byte unknown09[3];
-	long mode;
+	long mode;                      /* e_network_session_mode */
 	bool change_language;
 	byte unknown11[3];
-	long language;
+	long language;                  /* The host tests for a nonzero value here, even if the flag is clear. */
 	bool change_privacy;
 	byte unknown19[3];
-	long privacy;
+	long privacy;                   /* e_network_session_privacy */
 	bool change_lobby_mode;
 	byte unknown21[3];
-	long lobby_mode;
+	long lobby_mode;                /* e_party_purpose */
 	bool change_end_request;
 	bool game_end_requested;
+
 	bool change_hopper;
 	byte unknown2b;
-	long matchmaking_list_index;
+	long matchmaking_list_index;    /* Playlist 0 through 15, or NONE to clear it. */
 	bool change_stop_request;
 	bool matchmaking_stop_requested;
 	bool change_lobby_status;
 	byte unknown33;
-	long lobby_status;
+	long lobby_status;              /* e_matchmaking_status */
+
 	bool change_summary;
-	bool has_summary;
+	bool has_summary;               /* False with change_summary clears the roster summary. */
 	byte unknown3a[2];
-	byte summary[0x308];
+	byte summary[sizeof(s_session_summary)];
+
 	bool change_map;
 	byte unknown345[3];
 	long campaign_id;
 	long map_id;
-	char scenario_path[0x80];
+	char scenario_path[k_session_scenario_path_length];
 	bool change_simulation_kind;
 	byte unknown3d1[3];
-	long simulation_kind;
+	long simulation_kind;           /* e_session_simulation_kind */
 	bool change_game_variant;
 	byte unknown3d9[3];
-	byte multiplayer_rules[0x130];
+	byte multiplayer_rules[k_game_variant_size];
+
 	bool change_name;
 	byte unknown50d;
-	union { wchar_t name[32]; word name_words[32]; };
+	union
+	{
+		wchar_t name[k_session_replicated_name_length];
+		word name_words[k_session_replicated_name_length];
+	};
 	bool change_editing_status;
-	union { byte leader_is_editing; bool leader_is_editing_flag; };
+	union
+	{
+		byte leader_is_editing;
+		bool leader_is_editing_flag;
+	};
 	bool change_difficulty;
 	byte unknown551;
-	short difficulty;
+	short difficulty;               /* Campaign difficulty 0 through 3, or NONE. */
+
 	bool change_destination;
-	bool has_destination;
+	bool has_destination;           /* False with change_destination clears the party's destination. */
 	byte unknown556[2];
 	s_session_join_destination destination;
 };
@@ -124,35 +174,35 @@ CHECK_OFFSET(s_network_message_parameters_request, summary, 0x3c);
 CHECK_OFFSET(s_network_message_parameters_request, multiplayer_rules, 0x3dc);
 CHECK_OFFSET(s_network_message_parameters_request, destination, 0x558);
 
-/* The leader starts or stops the countdown, or a player delays it. */
+/* A peer asks the host to change the countdown before play starts. */
 struct s_network_message_countdown_timer
 {
 	s_session_id session_id;
-	bool start;
+	bool start;                     /* Only the leader can start or stop the timer. */
 	byte unknown09[3];
-	long countdown;
+	long countdown;                 /* Seconds remaining. */
 	long mode;                      /* an e_countdown_delay */
-	long delaying_player_id[3];
+	long delaying_player_id[sizeof(XUID) / sizeof(long)];    /* Only for a delay by a player. */
 };
 CHECK_SIZE(s_network_message_countdown_timer, 0x20);
 
-/* A peer confirms a play mode. The count tells the host which change the peer has seen. */
+/* A peer confirms the session mode and the particular change it has seen. */
 struct s_network_message_mode_acknowledge
 {
 	s_session_id session_id;
 	long mode;
-	long mode_count;
+	long mode_count;                /* The host increments this on each mode change. */
 };
 CHECK_SIZE(s_network_message_mode_acknowledge, 0x10);
 
-/* A peer adds one of its local players. Identities are a user's online ID and flags. */
+/* A peer asks the host to add a local player. The XUID holds the user's online ID and flags. */
 struct s_network_message_player_add
 {
 	s_session_id session_id;
-	long slot;
-	dword identity[3];
-	long controller_index;
-	byte properties[0x90];
+	long slot;                      /* Local player slot on the sending machine, 0 through 3. */
+	dword identity[sizeof(XUID) / sizeof(dword)];
+	long controller_index;          /* Controller on that machine, 0 through 3. */
+	byte properties[sizeof(s_player_properties)];
 	long voice_flags;
 };
 CHECK_SIZE(s_network_message_player_add, 0xb0);
@@ -162,7 +212,7 @@ struct s_network_message_player_refuse
 {
 	s_session_id session_id;
 	long slot;
-	dword identity[3];
+	dword identity[sizeof(XUID) / sizeof(dword)];
 };
 CHECK_SIZE(s_network_message_player_refuse, 0x18);
 
@@ -174,21 +224,22 @@ struct s_network_message_player_remove
 };
 CHECK_SIZE(s_network_message_player_remove, 0xc);
 
+/* A peer updates an occupied local slot. The host keeps the requested and assigned settings separately. */
 struct s_network_message_player_properties
 {
 	s_session_id session_id;
 	long slot;
 	long controller_index;
-	byte properties[0x90];
+	byte properties[sizeof(s_player_properties)];
 	long voice_flags;
 };
 CHECK_SIZE(s_network_message_player_properties, 0xa4);
 
-/* A machine reports its map progress and connection quality (s_session_parameters). */
+/* A peer reports its name, map progress, connection quality and online status to the host. */
 struct s_network_message_peer_properties
 {
 	s_session_id session_id;
-	byte properties[0xc8];
+	byte properties[sizeof(s_session_parameters)];
 };
 CHECK_SIZE(s_network_message_peer_properties, 0xd0);
 
@@ -200,7 +251,7 @@ struct s_network_message_peer_identity
 };
 CHECK_SIZE(s_network_message_peer_identity, 0x2c);
 
-/* A machine asks to join, or to have such a request forgotten. */
+/* A machine asks to join. The version and session ID form the same header as a session query. */
 struct s_network_message_join_request
 {
 	word version;                   /* k_session_query_version */
@@ -211,13 +262,15 @@ struct s_network_message_join_request
 CHECK_SIZE(s_network_message_join_request, 0x1b8);
 CHECK_OFFSET(s_network_message_join_request, request, 0xc);
 
+/* A machine repeats the join nonce to cancel. The host uses only the address to find the member. */
 struct s_network_message_join_abort
 {
 	s_session_id session_id;
-	long nonce[2];
+	long nonce[k_join_nonce_words];
 };
 CHECK_SIZE(s_network_message_join_abort, 0x10);
 
+/* The host refuses a join or reports whether it could cancel one. */
 struct s_network_message_join_refuse
 {
 	s_session_id session_id;
@@ -225,24 +278,25 @@ struct s_network_message_join_refuse
 };
 CHECK_SIZE(s_network_message_join_refuse, 0xc);
 
-/* The host proposes a successor, and each peer sends the proposal back to confirm it. */
 #pragma pack(push, 2)
+/* The host proposes a successor. A peer confirms by echoing the index and identity together. */
 struct s_network_message_handoff
 {
 	s_session_id session_id;
 	s_session_member_identity identity;
-	short member_index;
+	short member_index;             /* Index of the proposed host in the current roster. */
 };
 #pragma pack(pop)
+CHECK_SIZE(s_network_message_handoff, 0x2e);
 CHECK_OFFSET(s_network_message_handoff, member_index, 0x2c);
 
-/* A machine that is not the host answers with the host it knows of, if any. */
+/* A peer declines a request to act as host. An outgoing host also uses this to name its successor. */
 struct s_network_message_host_decline
 {
 	s_session_id session_id;
-	bool has_reason;
-	bool recognizes_sender;
-	bool has_identity;
+	bool has_reason;                /* If clear, the message ends here. */
+	bool recognizes_sender;         /* The sender of the request has a roster entry. */
+	bool has_identity;              /* The host this machine follows, if known. */
 	byte unknown0b;
 	s_session_member_identity identity;
 };
@@ -256,7 +310,7 @@ struct s_network_message_election
 };
 CHECK_SIZE(s_network_message_election, 0xc8);
 
-/* An s_session_member_identity at any address. */
+/* The dispatcher copies the host identity directly after the refusal's flag, without alignment padding. */
 struct s_member_identity_bytes
 {
 	byte bytes[sizeof(s_session_member_identity)];
@@ -273,35 +327,8 @@ struct s_network_message_election_refuse
 };
 CHECK_SIZE(s_network_message_election_refuse, 0x34);
 
-enum e_election_refusal
-{
-	_election_refusal_no_session = 1,
-	_election_refusal_joining,             /* or canceling a join */
-	_election_refusal_leaving,
-	_election_refusal_host_responds,       /* the lost host still answers the machine that refuses */
-	_election_refusal_unknown_to_host,     /* the sender is no member of the host that refuses */
-	_election_refusal_other_host,
-	_election_refusal_other_candidate,     /* the sender proposes someone this machine does not know */
-	_election_refusal_no_roster,
-	_election_refusal_unknown_sender,
-	_election_refusal_closed,
-
-	k_election_refusal_end
-};
-
-/* When the peer sent and received the exchange, by its own clock, and when the host received and sent it,
-   by the clock of the session. */
-enum e_time_synchronize_time
-{
-	_peer_send_time,
-	_peer_receive_time,
-	_host_receive_time,
-	_host_send_time,
-
-	k_time_synchronize_time_count
-};
-
-/* A peer asks for the host's clock. */
+/* The request carries the peer's send time. The reply echoes it and adds both host times.
+   The peer records arrival locally. Times still missing from a decoded request are NONE. */
 struct s_network_message_time_synchronize
 {
 	s_session_id session_id;
@@ -310,13 +337,5 @@ struct s_network_message_time_synchronize
 	byte unknown1a[2];
 };
 CHECK_SIZE(s_network_message_time_synchronize, 0x1c);
-
-enum e_time_synchronize_type
-{
-	_time_synchronize_request,
-	_time_synchronize_reply,
-
-	k_time_synchronize_type_count
-};
 
 #endif
