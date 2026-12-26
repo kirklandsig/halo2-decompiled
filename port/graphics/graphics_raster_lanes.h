@@ -709,8 +709,8 @@ static __attribute__((noinline)) void PORT_W(carry_begin)(struct port_raster_wid
 
 /* a triangle's or a row's last pixels, too few for a span (the lanes past
    them take the first one's numbers): behind the draw's that wait, or,
-   where a level of detail is not a number or the stages go pixel by pixel
-   or use dot products, a span of their own */
+   where a level of detail is NaN or a stage looks at an earlier one's
+   texel, a span of their own */
 static __attribute__((noinline)) unsigned long PORT_W(rest)(struct port_raster_wide const *w, struct PORT_W(waiting) *p,
 	unsigned lanes)
 {
@@ -1438,7 +1438,6 @@ PORT_W_INLINE unsigned long PORT_W(rows_of)(struct port_raster_wide const *w, DW
 	struct PORT_W(left_out) left_out = { 0, 0, 0 };
 	struct port_pixel_state *pixel = w->pixel;
 	struct port_raster_carry *carry = w->carry;
-	int each_row;
 	long skipped;
 	wide_vec step, depth0, dddx, fx;
 	g.span = PORT_WIDE_LANES * apart;
@@ -1447,7 +1446,6 @@ PORT_W_INLINE unsigned long PORT_W(rows_of)(struct port_raster_wide const *w, DW
 	s.holes = holes;
 	s.tested = depth_kind || stencil;
 	s.perspective = w->perspective;
-	each_row = port_pixel_plan_rows_apart(w->plan);
 	g.row = port_raster_first_row(w->top, w->band, w->bands, &skipped);
 	step = port_w_splat((float)g.span);
 	depth0 = port_w_splat(w->depth0);
@@ -1494,11 +1492,6 @@ PORT_W_INLINE unsigned long PORT_W(rows_of)(struct port_raster_wide const *w, DW
 			g.places += step;
 			if (s.perspective || e.fits)
 				PORT_W(row_on)(&r, &e);
-		}
-		if (s.pending && each_row)
-		{
-			s.written += PORT_W(rest)(w, &s.waits, s.pending);
-			s.pending = 0;
 		}
 	}
 	if (s.pending)

@@ -3,7 +3,6 @@
    ended, one pixel goes through it, and its check counts and reports. The steps
    a plan's pixels take are in files of their own:
 
-     graphics_plan_reads.c      a pixel's texture reads
      graphics_plan_colour.c     the draw's colour program, for one pixel and
                                 for a span of four
      graphics_plan_levels.c     the levels of detail
@@ -42,13 +41,12 @@
 
 /* the bands' own parts, one for each band, shared by every plan: with a
    set a plan, a band's thread would work in other memory at every draw,
-   and each plan in the pool would cost a million bytes more. A band is
+   and each plan in the pool would cost 600,000 bytes more. A band is
    drawn by one thread at a time, a draw after the other
    (graphics_bands.c; a draw drawn at once only when no queued draw is
    left), and port_pixel_plan_band sets a band's part for the draw before
-   any pixel of it: the constants, the palettes' flags and, under the
-   check, the plain way's state. The next draw reads the masks of slots
-   to clear. The checks' counts in a band's part only grow, and the totals are
+   any pixel of it: the constants and, under the check, the plain way's
+   state. The checks' counts in a band's part only grow, and the totals are
    their sums, so no count is lost that a band adds for a later draw. */
 struct port_plan_band port_plan_bands[PORT_PLAN_BANDS];
 
@@ -106,13 +104,11 @@ int port_pixel_rounds_nearest(void)
 	float a = half, b = odd, c = big;
 	return lrintf(a) == 2 && lrintf(b) == 4 && (a + c) - c == 2.0f && (b + c) - c == 4.0f;
 }
+
 /* one level of a stage's texture as the plan reads it, its sampler copy
    made (port_plan_level_of, port_plan_face_level_of) */
 static void port_plan_level_finish(struct port_plan_level *l)
 {
-	float border[4];
-	port_word_color(l->s.border, border);
-	l->border = port_vload(border);
 	l->width = (float)l->s.width;
 	l->height = (float)l->s.height;
 	l->wrap_u = l->s.address_u == 1 && !(l->s.width & (l->s.width - 1)) ? l->s.width - 1 : ~(DWORD)0;
@@ -150,24 +146,13 @@ static void port_plan_level_finish(struct port_plan_level *l)
 			l->swizzle_extra = wbits > common ? 1 : hbits > common ? 2 : 0;
 		}
 	}
-	port_plan_readers_of(l);
-}
-
-/* a stage's odd levels keep their compressed blocks' palettes and alpha
-   values in four slots of their own (port_plan_level's slots), so the two
-   levels a pixel weighs with the linear mip filter do not put out each
-   other's blocks. A slot is worked out again whenever its block's end bytes
-   are not the kept ones */
-static unsigned port_plan_level_slots(DWORD level)
-{
-	return (level & 1) * 4;
 }
 
 void port_plan_level_of(struct port_plan_level *l, struct port_sampler const *s, DWORD level)
 {
 	port_sampler_level_of(s, level, &l->s);
 	port_plan_level_finish(l);
-	l->slots = port_plan_level_slots(level);
+	l->tile = level & 1;
 }
 
 /* one level of one face of a cube map */
@@ -176,7 +161,7 @@ static void port_plan_face_level_of(struct port_plan_level *l, struct port_sampl
 {
 	port_sampler_face_level(s, level, face_offset, &l->s);
 	port_plan_level_finish(l);
-	l->slots = port_plan_level_slots(level);
+	l->tile = level & 1;
 }
 
 /* 1 when the final combiner reads V1 + R0 as it is (not inverted, not its
@@ -209,8 +194,9 @@ static int port_pixel_signs(struct port_pixel_state const *state)
    alpha: a number that is none, of a kind (its top fraction bit 0) no sum,
    product or bound ever makes, so graphics_raster_lanes.h, which finishes the
    span, tells such a lane by its bits alone (PORT_PIXEL_LEFT_OUT). A draw goes so where each of these stages reads a flat
-   texture at its own coordinates; another, and every triangle that goes a
-   pixel at a time, goes through port_pixel_shade.
+   texture at its own coordinates, or moved from them as the water's are;
+   another, and every triangle that goes a pixel at a time, goes through
+   port_pixel_shade.
    HALO2_PORT_PIXEL_KILL: unset or 1, so; 0, every such draw a pixel at a
    time */
 static int port_pixel_kill_value = -1;
@@ -226,8 +212,8 @@ static int port_plan_kill_of(struct port_pixel_state const *state)
 	if (!port_pixel_kill_value || !state->program || !port_pixel_wide_mode())
 		return 0;
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
-		if ((state->kill >> stage & 1) && (state->texture_modes[stage] != 1 || !state->samplers[stage].on ||
-			state->samplers[stage].kind == PORT_TEXEL_DEPTH24))
+		if ((state->kill >> stage & 1) && ((state->texture_modes[stage] != 1 && state->texture_modes[stage] != 6) ||
+			!state->samplers[stage].on || state->samplers[stage].kind == PORT_TEXEL_DEPTH24))
 			return 0;
 	return 1;
 }
@@ -244,11 +230,9 @@ static void port_plan_texture_begin(struct port_pixel_plan *plan, struct port_pi
 	DWORD level, face;
 	port_stage_lod_numbers(s, t->numbers);
 	t->most = spreads ? port_sampler_spread(s) : 1;
-	if (mode == 3 || mode == 9 || mode == 11 || mode == 12 || mode == 17)
-		plan->looks_up = 1;
 	if (mode == 3 && s->on)
 		plan->cube_lods |= 1u << stage;
-	/* port_plan_textures' cases (any other mode leaves the stage's register as
+	/* port_pixel_textures' cases (any other mode leaves the stage's register as
 	   it is) */
 	if ((mode >= 1 && mode <= 4) || mode == 6 || mode == 9 || mode == 11 || mode == 12 || mode == 17)
 		plan->used[plan->used_count++] = stage;
@@ -261,17 +245,6 @@ static void port_plan_texture_begin(struct port_pixel_plan *plan, struct port_pi
 		for (face = 0; face < 6; face++)
 			for (level = 0; level < s->mip_levels && level < PORT_SAMPLER_LEVELS; level++)
 				port_plan_face_level_of(&t->faces[face][level], s, level, (size_t)face * s->face_bytes);
-}
-
-/* whether every stage that is read takes its mode 1 path through the plan's own
-   reads (port_plan_textures_flat) */
-static int port_plan_flat_of(struct port_pixel_plan const *plan, struct port_pixel_state const *state)
-{
-	DWORD u;
-	for (u = 0; u < plan->used_count; u++)
-		if (state->texture_modes[plan->used[u]] != 1 || !plan->textures[plan->used[u]].fast)
-			return 0;
-	return plan->used_count > 0;
 }
 
 /* a plan made for a draw; NULL for a draw that has to go a pixel at a time, or
@@ -291,7 +264,6 @@ static struct port_pixel_plan *port_plan_begin_in(struct port_pixel_plan *plan, 
 	plan->nearest = port_pixel_rounds_nearest();
 	plan->program = state->program;
 	plan->fog = state->fog;
-	plan->looks_up = 0;
 	plan->used_count = 0;
 	plan->cube_lods = 0;
 	plan->count = 0;
@@ -300,7 +272,6 @@ static struct port_pixel_plan *port_plan_begin_in(struct port_pixel_plan *plan, 
 		port_plan_texture_begin(plan, state, stage, spreads >> stage & 1);
 	if (state->program)
 		port_plan_program_of(plan, state);
-	plan->flat = port_plan_flat_of(plan, state);
 	plan->spans = state->program && port_pixel_span_mode();
 	/* the combiners as machine code; for eight pixels where the draw's
 	   spans go eight side by side, and for four where they do not, or both
@@ -314,7 +285,7 @@ static struct port_pixel_plan *port_plan_begin_in(struct port_pixel_plan *plan, 
 	plan->alike = 0;
 	plan->dark = 0;
 	/* (an alpha kill has no other way through the plan) */
-	if (plan->kill && plan->wide != 1 && plan->wide != 3)
+	if (plan->kill && !plan->wide)
 	{
 		__sync_lock_release(&plan->busy);
 		return NULL;
@@ -347,25 +318,6 @@ struct port_pixel_plan *port_pixel_plan_begin_at(struct port_pixel_state const *
 void port_pixel_plan_band(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state)
 {
 	struct port_plan_band *b = &port_plan_bands[band];
-	unsigned made;
-	/* the palettes are worked out again for each draw (a draw's level may
-	   be another format: DXT1's colours depend on its kind). Only the slots
-	   made valid since the band's last start are cleared: the bands' parts
-	   are static, so every flag starts at 0, and a flag is set only where
-	   its bit is. Clearing all 64 would be as many stores to as many cache
-	   lines, often in another processor's cache (a band is taken by
-	   whichever thread comes, draw by draw) */
-	for (made = b->palettes_made; made; made &= made - 1)
-	{
-		unsigned k = (unsigned)__builtin_ctz(made);
-		b->palettes[k >> 3][k & 7].valid = 0;
-	}
-	for (made = b->alphas_made; made; made &= made - 1)
-	{
-		unsigned k = (unsigned)__builtin_ctz(made);
-		b->alphas[k >> 3][k & 7].valid = 0;
-	}
-	b->palettes_made = b->alphas_made = 0;
 	port_wide_band_begin(plan, band);
 	/* the draw's constants in the band's slots, and in the span's slots,
 	   each part in every pixel's lane */
@@ -537,10 +489,7 @@ int port_pixel_plan_shade(struct port_pixel_plan *plan, unsigned band, struct po
 		r[PORT_REG_FOG] = plan->fog_color;
 		if (plan->fog)
 			r[PORT_REG_FOG][3] = port_clamp(fog, 0.0f, 1.0f);
-		if (plan->flat)
-			port_plan_textures_flat(plan, b, state, texture, r);
-		else
-			port_plan_textures(plan, b, state, texture, r);
+		port_pixel_textures(state, texture, (float (*)[4])r);
 		/* R0 starts with stage 0's alpha */
 		r[PORT_REG_R0][3] = r[PORT_REG_T0][3];
 		port_plan_combine(plan, r, out);

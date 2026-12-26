@@ -258,7 +258,6 @@ unsigned port_pixel_spreads(struct port_pixel_state const *state);
 DWORD port_pixel_plan_near(struct port_pixel_plan const *plan, struct port_lod_planes const *planes, long left, long right,
 	long top, long bottom);
 void port_pixel_plan_walk_alone(struct port_pixel_plan *plan);
-int port_pixel_plan_rows_apart(struct port_pixel_plan const *plan);
 unsigned port_pixel_plan_alike(struct port_pixel_plan const *plan);
 int port_pixel_plan_points(struct port_pixel_plan const *plan);
 /* a span's levels of detail at once: each pixel's inputs kept as it comes,

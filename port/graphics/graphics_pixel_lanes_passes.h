@@ -320,9 +320,9 @@ int PORT_W(even_begin)(struct port_pixel_plan const *plan, unsigned band, struct
 	unsigned which = 0;
 	DWORD u;
 	int k;
-	if (!port_even_on() || !(plan->wide == 1 || plan->wide == 3) || plan->kill)
+	if (!port_even_on() || !plan->wide || plan->kill)
 		return 0;
-	e->moved = plan->wide == 3;
+	e->moved = plan->wide == PORT_WIDE_FED;
 	if (e->moved && !PORT_W(even_moved)(plan, state))
 		return 0;
 	e->texels = e->stages = e->given = 0;

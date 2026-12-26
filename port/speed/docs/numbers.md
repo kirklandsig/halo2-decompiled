@@ -39,7 +39,9 @@ and many lights (330 to 390 ms) and its last scene (260 to 270 ms, half of it
 glass and fog over the whole view). In the other levels they are the places
 where many draws of glass, fog and light lie over each other (240 to 330 ms).
 No single kind of draw stands out in them: walls, and what is laid over them,
-are the work.
+are the work. Water costs about as much as walls: in a late level four frames
+that look down on the sea took 135 to 184 ms, drawn on one thread, and a frame
+without it 143 ms.
 
 **The main thread** took 16 to 20 ms a frame in the levels and 30 ms in
 the busiest tenth of their frames. More drawing threads cannot share that

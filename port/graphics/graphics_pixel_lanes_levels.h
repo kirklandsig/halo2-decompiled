@@ -266,7 +266,7 @@ read:
 	return odd;
 }
 
-/* Count minified reads and reads past level 0 as port_plan_cube_lod and port_lookup_lod_with do. */
+/* Count minified reads and reads past level 0 as port_lookup_lod does. */
 PORT_W_INLINE void PORT_W(count_lod)(struct port_pixel_state const *state, wide_vec lod, int live)
 {
 	state->counts->lookups_minified += (unsigned long)__builtin_popcount((unsigned)(live &

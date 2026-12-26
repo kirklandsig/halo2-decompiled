@@ -619,11 +619,6 @@ static __attribute__((noinline)) void port_raster_set_up(struct port_raster_wide
 		}
 		if (w->levels.stages || (w->levels.needs & ~(w->levels.needs >> PORT_LOD_NEAR_CUBES) & ((1u << PORT_TEXTURE_STAGES) - 1)))
 			w->planes = &w->levels;
-		/* (for a draw whose stages all go pixel by pixel, which reads them set
-		   out for the triangle; the others' spans set them out themselves
-		   when one has to) */
-		if (w->planes && port_pixel_plan_rows_apart(w->plan))
-			port_pixel_plan_lods_triangle(w->plan, band, w->planes);
 	}
 	w->still = port_raster_still_of(w);
 #if PORT_WIDE_EIGHT

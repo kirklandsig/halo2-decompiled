@@ -559,10 +559,7 @@ void port_pixel_plan_span_pixel(struct port_pixel_plan *plan, unsigned band, uns
 	if (plan->fog)
 		fog_register[3] = port_clamp(fog, 0.0f, 1.0f);
 	b->span_in[2][lane] = fog_register;
-	if (plan->flat)
-		port_plan_textures_flat(plan, b, state, texture, t);
-	else
-		port_plan_textures(plan, b, state, texture, t);
+	port_pixel_textures(state, texture, (float (*)[4])t);
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 		b->span_in[3 + stage][lane] = t[PORT_REG_T0 + stage];
 	state->counts->shaded++;

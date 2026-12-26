@@ -647,7 +647,7 @@ PORT_W_INLINE void PORT_W(parts_of)(wide_ivec word, wide_vec out[4])
 
 /* Read the lanes of ODD, each by itself. */
 PORT_W_INLINE void PORT_W(level_alone)(struct port_plan_level const *const levels[], struct PORT_W(spots) const *spot,
-	int odd, int linear_bits, int volume, unsigned band, DWORD stage, wide_vec out[4])
+	int odd, int linear_bits, int volume, wide_vec out[4])
 {
 	int lane, part;
 	for (lane = 0; lane < PORT_WIDE_LANES; lane++)
@@ -660,10 +660,7 @@ PORT_W_INLINE void PORT_W(level_alone)(struct port_plan_level const *const level
 			if (volume)
 				port_sample3(&own->s, u, v, spot->at[2][lane], weighs, got);
 			else
-			{
-				port_vec const read = (weighs ? own->bilinear : own->point)(own, u, v, &port_plan_bands[band], stage);
-				memcpy(got, &read, sizeof(got));
-			}
+				port_sample(&own->s, u, v, weighs, got);
 			for (part = 0; part < 4; part++)
 				out[part][lane] = got[part];
 		}
@@ -674,7 +671,8 @@ PORT_W_INLINE void PORT_W(level_alone)(struct port_plan_level const *const level
    W is a fraction of the volume's depth. LINEAR and LINEAR_BITS mark
    the same lanes, as a vector mask and a bit set. These lanes filter
    four texels, or eight across two slices for a volume. The others
-   take the nearest texel. Return a bit for each lane read separately. */
+   take the nearest texel. Return a bit for each lane whose coordinates
+   had it read separately. */
 PORT_W_INLINE int PORT_W(level)(struct port_plan_texture const *t, struct port_plan_level const *const levels[],
 	wide_vec u, wide_vec v, wide_vec w, wide_ivec linear, int linear_bits, unsigned band, DWORD stage, wide_vec out[4],
 	int volume)
@@ -696,6 +694,11 @@ PORT_W_INLINE int PORT_W(level)(struct port_plan_texture const *t, struct port_p
 	spot.at[2] = w;
 	PORT_W(in_texels)(levels, same, volume, &spot);
 	odd = PORT_W(first_texels)(t, linear, linear_bits, volume, &spot);
+	if (__builtin_expect(t->apart, 0))
+	{
+		PORT_W(level_alone)(levels, &spot, PORT_W_ALL, linear_bits, volume, out);
+		return odd;
+	}
 	/* A pixel-for-pixel copy lands on texel centers. If every weight
 	   is zero, fetch only the first texel. Test only the 32-bit rows
 	   these copies use to spare other meshes the cost. Separate reads
@@ -738,7 +741,7 @@ PORT_W_INLINE int PORT_W(level)(struct port_plan_texture const *t, struct port_p
 	}
 	/* Replace just the lanes outside the vector reader's range. */
 	if (__builtin_expect(odd, 0))
-		PORT_W(level_alone)(levels, &spot, odd, linear_bits, volume, band, stage, out);
+		PORT_W(level_alone)(levels, &spot, odd, linear_bits, volume, out);
 	return odd;
 }
 

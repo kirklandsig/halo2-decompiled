@@ -15,8 +15,8 @@
 
    Argument 2, "cubes": the stage is a cube map's, its three coordinates a
    direction. A longer direction reads the same texel, so here the changes
-   alone are scaled to the bound's edge, and the level is port_plan_cube_rho's
-   from port_pixel_lods_at's coordinates. The bound takes any part for the
+   alone are scaled to the bound's edge, and the level is the plain way's
+   (port_lodc_lookup_rho) from port_pixel_lods_at's coordinates. The bound takes any part for the
    face's own axis, whose change counts twice, so close is within two thirds
    more here, and half the cases give one part a large starting value, as a
    direction on a mesh has.
@@ -78,7 +78,7 @@ static unsigned long test_levels(struct port_lod_planes const *planes, long cons
 		if (test_cubes)
 		{
 			float const *numbers = test_plan.textures[0].numbers;
-			float rho = port_plan_cube_rho((float const (*)[4])test_pixel.point[0], numbers[0], numbers[1]);
+			float rho = port_lodc_lookup_rho(0, 3, (float const (*)[3][4])test_pixel.point, NULL, numbers[0], numbers[1]);
 			lods[0] = port_stage_lod(rho, 0.5f * port_log2(rho), numbers);
 		}
 		with += lods[0] != 0.0f;
@@ -133,7 +133,7 @@ int main(int argc, char **argv)
 		s->mag_filter = 2;
 		s->lod_bias = test_next(2) ? 0.0f : (float)((int)test_next(257) - 128) / 32.0f;
 		test_pixel.texture_modes[0] = test_cubes ? 3 : 1;
-		test_plan.wide = 1;
+		test_plan.wide = PORT_WIDE_PLAIN;
 		port_stage_lod_numbers(s, t->numbers);
 		t->any_level = 0;
 		t->near_most = port_plan_near_most(t->numbers);
