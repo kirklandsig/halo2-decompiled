@@ -1,8 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-/* How the state of a multiplayer match is kept the same on all machines: a definition class for the state of
-   each game type (Slayer, Capture the Flag together with Assault, Oddball, King of the Hill, Territories and
-   Juggernaut) and one for the scores and other statistics of the players and teams. They pack the state into
-   small updates, unpack received ones and pass them on to the match. */
+/* These definitions keep a multiplayer match in step across machines. They pack changes into
+   small updates, unpack received updates and pass them to the match.
+   The simplest example is c_slayer_globals_entity_definition. Its write_update and read_update
+   handle just the shared settings. Oddball uses the same format. Capture the Flag and Assault
+   share a definition. King of the Hill, Territories and Juggernaut each add their own fields.
+   The statistics section covers the player and team score table (statborg). The callbacks in
+   c_game_engine_entity_definition at the end connect the simulation to the active game mode. */
 
 #include "simulation_types.h"
 #include "base_definitions.h"
@@ -177,7 +180,8 @@ public:
 	}
 };
 
-/* Slayer and Oddball store only the shared match settings (s_game_engine_globals_update). */
+/* Slayer and Oddball store s_engine_settings. They send only the fields in
+   s_game_engine_globals_update, leaving out the last two bytes of the stored record. */
 class c_slayer_globals_entity_definition : public c_game_engine_entity_definition
 {
 public:
@@ -348,7 +352,7 @@ c_game_engine_statborg_entity_definition g_simulation_entity_statborg;
 struct s_king_globals_update
 {
 	s_game_engine_globals_update globals;
-	word unknown22;
+	word shared_settings_tail;
 	short hill_index;
 	word occupant_mask;
 };
@@ -359,7 +363,7 @@ struct s_king_globals_update
 struct s_territories_globals_update
 {
 	s_game_engine_globals_update globals;
-	word unknown22;
+	word shared_settings_tail;
 	long holder_slots[k_maximum_territories];
 	char current_territory[k_variant_player_limit];
 	byte hud_progress[k_variant_player_limit];
@@ -837,7 +841,7 @@ bool c_territories_globals_entity_definition::write_update(long is_creation, lon
 }
 
 // Reads the holders and each player's territory and progress when present. The result is false for
-// an empty update or invalid team data.
+// an empty update or invalid team data. GAME_BUILD also rejects out-of-range territory indices.
 // @retail 0x9a8d0
 bool c_territories_globals_entity_definition::read_update(long is_creation, dword *flags,
 	long state_size, void *state, s_bitstream *stream)
@@ -916,7 +920,8 @@ void c_juggernaut_globals_entity_definition::estimate_update_bits(long entity, d
 	*bits = result;
 }
 
-// Reserves one bit after the shared fields to tell whether the 16 player bits follow.
+// Writes the requested shared settings and set of juggernauts that fit in the update.
+// One bit after the shared fields tells whether the 16 player bits follow.
 // @retail 0x9aad0
 bool c_juggernaut_globals_entity_definition::write_update(long is_creation, long requested_flags,
 	dword *written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)

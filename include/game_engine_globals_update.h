@@ -60,11 +60,11 @@ struct s_engine_settings
 	byte game_finished;
 	word current_round;
 	word round_timer;
-	word unknown22;
+	word shared_settings_tail;
 };
 
 CHECK_SIZE(s_engine_settings, 0x24);
-CHECK_OFFSET(s_engine_settings, unknown22, sizeof(s_game_engine_globals_update));
+CHECK_OFFSET(s_engine_settings, shared_settings_tail, sizeof(s_game_engine_globals_update));
 
 enum
 {
@@ -79,7 +79,7 @@ enum
 struct s_juggernaut_globals_update
 {
 	s_game_engine_globals_update globals;
-	word unknown22;
+	word shared_settings_tail;
 	word juggernaut_bitvector;
 };
 CHECK_SIZE(s_juggernaut_globals_update, 0x26);

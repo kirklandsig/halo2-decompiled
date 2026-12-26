@@ -5,7 +5,8 @@
 #include <string.h>
 #include "game_bsp_begin.h"
 
-// Starts play in the loaded structure BSP and notifies the game subsystems in order.
+// Starts play in the newly loaded section of the level (the structure BSP).
+// Notifies the game subsystems in startup order.
 // Clears the previous cluster masks before the callbacks because each structure numbers its own clusters.
 // @retail 0x137d40
 void game_bsp_begin()

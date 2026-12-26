@@ -59,11 +59,14 @@ enum
 enum
 {
 	_scenario_marker_oddball_spawn = 4,
+	k_oddball_home_team_designator = 8,
 	_oddball_event_player_ready = 0,
 	_oddball_event_picked_up = 2,
 	_oddball_event_dropped = 3,
 	_carrier_speed_normal = 1,
 	_carrier_speed_fast = 2,
+	_ball_marker_loose_or_enemy = 0,
+	_ball_marker_loose_only = 1,
 	_ball_marker_hidden = 3,
 	k_ball_marker_icon = 5,
 	k_first_alternate_style_model = 1,
@@ -561,7 +564,8 @@ bool c_game_engine::apply_player_update(short player_slot, dword mask, long stat
 	return result;
 }
 
-// The flag and bomb modes accept zero in this same slot.
+// Slayer accepts only selector 1. Capture the Flag and Assault accept 0 in the same
+// virtual function slot (34). What the selector represents is unknown.
 // @retail 0x2bc1a0
 bool c_kill_scoring_engine::accepts_selector(long selector)
 {
@@ -623,11 +627,13 @@ bool c_ball_possession_engine::initialize_for_map()
 	s_stats *stats = &g_multiplayer_match_state->stats;
 	memset(stats, 0, sizeof(s_stats));
 	g_oddball_game_state = (s_oddball_state *)stats;
+	// The marker array starts inside the match storage used for Oddball.
 	long *home_markers = (long *)((byte *)stats + (long)offsetof(s_oddball_state, home_marker_indices));
 	home_markers[0] = NONE;
 	home_markers[1] = NONE;
 	home_markers[2] = NONE;
-	marker_find_matching(0, 0.0f, _scenario_marker_oddball_spawn, 8, NONE,
+	// Home markers require team designator 8. NONE accepts any marker number.
+	marker_find_matching(0, 0.0f, _scenario_marker_oddball_spawn, k_oddball_home_team_designator, NONE,
 		k_maximum_balls, home_markers, 0.0f);
 	return true;
 }
@@ -791,9 +797,8 @@ void c_oddball_hill_engine_base::format_score_column_label(long buffer)
 
 // Draws the markers of the balls and, in team games, of the teammates on the HUD of a local player. In marker
 // mode 0 a ball has a marker unless the viewer or a teammate carries it, in mode 1 only while no player
-// carries it, and in the other
-// modes never. Modes 0 through 2 add a ball icon to a teammate's marker if that teammate carries
-// a ball. Mode 3 hides the icon.
+// carries it, and in the other modes never. Modes 0 through 2 add a ball icon to a teammate's marker if that
+// teammate carries a ball. Mode 3 hides the icon.
 // @retail 0x2bc6e0
 void c_ball_possession_engine::draw_player_hud(long local_user_index)
 {
@@ -819,7 +824,7 @@ void c_ball_possession_engine::draw_player_hud(long local_user_index)
 		{
 			switch (marker_mode)
 			{
-			case 0:
+			case _ball_marker_loose_or_enemy:
 				// Only mode 0 also marks enemy carriers.
 				if (entry->carrier_player_index != NONE &&
 					!game_engine_teams_are_hostile(PLAYER_DATUM_AT(entry->carrier_player_index)->team, player->team))
@@ -827,7 +832,7 @@ void c_ball_possession_engine::draw_player_hud(long local_user_index)
 					continue;
 				}
 				break;
-			case 1:
+			case _ball_marker_loose_only:
 				if (entry->carrier_player_index != NONE)
 				{
 					continue;

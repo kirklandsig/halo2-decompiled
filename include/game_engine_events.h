@@ -1,5 +1,6 @@
-/* Multiplayer announcements such as a captured flag or a new leader. The game rules fill in an event
-   and send it. Each local player hears the response for their part in it. */
+/* The game rules announce events such as a captured flag or a new leader to one player
+   or to everyone. Each local recipient's part in the event determines which response the
+   game looks for. A response can include text, sound or both. */
 
 #ifndef GAME_ENGINE_EVENTS_H
 #define GAME_ENGINE_EVENTS_H

@@ -265,8 +265,8 @@ void game_engine_event_notify_player(s_event *event, long player_index)
 
 /* Copies a string into the buffer and replaces each token, a '#' with the lower-case letters and underscores
    after it, by its text for the event. size is in characters. A token without a text also takes away the
-   character after it. A text that is too long is cut off. The console then writes the end mark where the whole
-   text would have ended, past the buffer; the port writes it at the cut. */
+   character after it. If the final stretch of text is cut short, the console writes the terminator
+   where the full text would have ended, past the buffer. The port writes it at the cut. */
 // @retail 0x19e0f0
 void game_engine_event_format_text(word const *string, long size, word *buffer, s_event *event)
 {
@@ -325,7 +325,7 @@ void game_engine_event_format_text(word const *string, long size, word *buffer, 
 
 // Expands one token and returns the number of characters written. The first eligible name that starts
 // with the token wins. Local tokens use the current view. The game mode gets the last try.
-// Status text passes no event. The opponent score needs one in team games.
+// Status text passes no event. On the console the opponent score needs one in team games.
 // @retail 0x19e1c0
 long game_engine_event_expand_token(s_event *event, long token_length, word const *token, word *destination, long count)
 {
@@ -553,7 +553,7 @@ void game_engine_event_play_sound(s_event_response *response, s_event *event)
 		game_event_sound_request(sound_index, delay_ticks, event, use_queue);
 }
 
-// Shows a response to a local player, as a message and as a text with a timer, and plays its sound.
+// Presents a local player's response, which can include a message, timed text and a sound.
 // After the finish countdown starts, only the game-over response is still presented.
 // @retail 0x19e890
 void game_engine_event_present_response(long player_index, s_event_response *response, s_event *event)
@@ -612,8 +612,9 @@ void s_event_name_buffer::game_engine_event_player_name(long player_index)
 {
 	word substituted_name[k_engine_text_capacity];
 
-	// As in the original, the copy relies on a terminator within the player's 32-character name.
-#if GAME_BUILD /* A name without a terminator would run on into the rest of the player's record. */
+	// The console relies on a terminator within the player's 32-character name.
+	// The port copies at most those 32 characters and supplies a terminator.
+#if GAME_BUILD
 	wcsncpy(text, event_player_get(player_index)->name, s_player_datum::k_name_capacity);
 	text[s_player_datum::k_name_capacity] = 0;
 #else

@@ -6858,7 +6858,7 @@ void __stdcall screen_effects_draw(bool show_lens_flares, bool draw_bloom)
 	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
 	if (g_frame_storage.exposure)
 	{
-		g_frame_storage.exposure->curve.index = g_frame_storage.index;
+		g_frame_storage.exposure->curve.histogram_index = g_frame_storage.index;
 		exposure_update(g_frame_storage.exposure, g_exposure_histogram_table, 0);
 	}
 	s_exposure_state *state = g_frame_storage.exposure;

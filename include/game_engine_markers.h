@@ -89,12 +89,13 @@ CHECK_OFFSET(s_slot_table, charge_ticks, 0x1a0);
 /* Each game mode starts with the shared settings. Flags and bombs have one slot per team plus the
    neutral slot. seconds_left counts down to a return or detonation, charge_ticks holds the bomb charge
    and slot_flags uses the bits of s_slot_flags. NONE means no timer or no planter.
-   The host converts bomb planters to player slots in triples and uses a signed swap timer. The packet
-   carries all nine slots together, encoding NONE as zero for each missing planter. */
+   The host converts bomb planters to player slots in triples. The packet carries all nine slots
+   together, encoding NONE as zero for each missing planter. The flag swap timer starts at zero
+   and travels as 16 unsigned bits. The client ignores it when applying the update. */
 struct s_ctf_globals_update
 {
 	s_game_engine_globals_update globals;
-	word unknown22;
+	word shared_settings_tail;
 	long defensive_team;
 	dword flag_swap_timer;
 	short seconds_left[k_objective_slot_count];

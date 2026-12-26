@@ -95,12 +95,15 @@
 #define k_exposure_sample_height_real 48.0f
 #define k_exposure_histogram_bin_count 256
 #define k_exposure_update_frame_mask 7
+#define k_exposure_range_blend 0.16f
+#define k_exposure_curve_format 0x06610629
 #define k_crosshair_capture_size 64.0f
 #define k_object_camera_initialized_flag 1
 #define k_nibble_mask 0xf
 #define k_light_transfer_max_detail_level 5
 #define k_light_transfer_node_block_reals 160
 #define k_light_transfer_group_reals 16
+#define k_light_transfer_direction_scale 0.8f
 #define k_node_matrix_real_count 12
 
 enum
@@ -108,6 +111,9 @@ enum
 	k_nibble_table_size = 16,
 	k_light_transfer_object_limit = 24,
 	k_light_transfer_max_nodes_per_region = 2,
+	k_light_transfer_values_per_vertex = 5,
+	k_light_transfer_packed_vertex_bytes = 10,
+	k_light_transfer_float_vertex_bytes = 20,
 	k_spherical_harmonics_order = 3,
 	k_exposure_sample_height = 48,
 	k_exposure_histogram_max_bin = 255,
@@ -115,7 +121,17 @@ enum
 	k_screen_quad_max_attribute = 15,
 	k_radial_grid_columns = 20,
 	k_radial_grid_rows = 30,
+	k_transition_alternate_blend_op = 0xf006,
 };
+
+// A depth ramp maps a span of scene depths to a fade from zero to one.
+#define k_depth_ramp_units 65536.0f
+#define k_depth_ramp_near_scale 256.0f
+#define k_depth_ramp_near_inverse_scale 0.00390625f
+#define k_depth_ramp_sprite_slope_limit 512.0f
+#define k_depth_ramp_fog_slope_limit 64.0f
+#define k_depth_ramp_sheet_slope_limit 128.0f
+#define k_depth_ramp_weather_slope_limit 128.0f
 
 enum e_depth_ramp_mode
 {
@@ -193,8 +209,8 @@ CHECK_SIZE(s_render_player_view, 0x118);
 CHECK_OFFSET(s_render_player_view, exposure, 0xf4);
 
 void render_world_view(s_render_camera_viewport const *view, long cluster, long view_index,
-	byte const *camera, bool enabled, long leaf, bool invalid, vector3f const *clip_bounds,
-	long frame_mode, long local_user_index, long controller_index, byte kind, long sky_index,
+	byte const *camera, bool is_object_camera, long leaf, bool invalid, vector3f const *clip_bounds,
+	long view_mode, long local_user_index, long controller_index, byte kind, long sky_index,
 	byte const *fog_state, bool unknown1, long unknown2, byte const *exposure,
 	long unknown3, s_screen_fade_result const *screen_fade);
 extern long g_render_cache_view_index, g_render_last_cluster_indices[4], g_render_last_leaf_indices[4];
@@ -202,7 +218,7 @@ extern long g_render_cache_view_index, g_render_last_cluster_indices[4], g_rende
 // Finds the cluster, sky and fog for a player view and evaluates the local player's screen fade.
 // Fog can shorten the far distance. The world is drawn only if the vertical field of view exceeds 0.0001.
 // @retail 0x2b790
-void render_player_view(s_render_player_view *view, bool enabled)
+void render_player_view(s_render_player_view *view, bool is_object_camera)
 {
 	struct location_indices
 	{
@@ -256,13 +272,25 @@ void render_player_view(s_render_player_view *view, bool enabled)
 	double const minimum_view_angle = 0.0001;
 	if (view->vertical_field_of_view > (real)minimum_view_angle)
 		render_world_view((s_render_camera_viewport const *)&view->position, location.cluster, view->view_index,
-			view->frame_camera, enabled, location.leaf, location.invalid, &sky_and_clip_bounds.color, 0, view->local_player_index,
+			view->frame_camera, is_object_camera, location.leaf, location.invalid, &sky_and_clip_bounds.color, 0, view->local_player_index,
 			location.controller_index, kind, sky_index, fog_state, false, NONE, view->exposure, 0, &screen_fade);
 }
 
 long render_target_get_screen_copy(void);
 s_render_player_view g_render_object_camera_player_view;
 dword g_render_object_camera_view_initialized;
+
+/* The renderer sees the camera as an array of longs. These fields follow s_object_camera
+   in object_camera.cpp, where scripts set the angle in degrees. */
+struct s_object_camera_view
+{
+	long object_index;
+	byte unknown04[0x28 - 4];
+	real field_of_view_degrees;
+	byte unknown2c[4];
+};
+CHECK_SIZE(s_object_camera_view, sizeof(g_object_camera));
+CHECK_OFFSET(s_object_camera_view, field_of_view_degrees, 0x28);
 
 // Requests the object camera view and returns true if a player view has a valid object camera transform.
 // Copies the screen to an available target unless the object camera replaces the player view. Only the first valid
@@ -285,7 +313,7 @@ bool render_object_camera_view(s_render_player_view const *source)
 		g_render_object_camera_player_view.forward = matrix.forward;
 		g_render_object_camera_player_view.local_player_index = NONE;
 		g_render_object_camera_player_view.up = matrix.up;
-		real field_of_view_degrees = *(real const *)(g_object_camera + 10);
+		real field_of_view_degrees = ((s_object_camera_view const *)g_object_camera)->field_of_view_degrees;
 		if (field_of_view_degrees != 0.0f)
 			g_render_object_camera_player_view.vertical_field_of_view = field_of_view_degrees * k_radians_per_degree;
 		memcpy(g_render_object_camera_player_view.frame_camera, &g_render_object_camera_player_view.position, sizeof(g_render_object_camera_player_view.frame_camera));
@@ -300,7 +328,7 @@ bool render_object_camera_view(s_render_player_view const *source)
 	if (!g_cutscene_globals || !g_cutscene_globals->is_playing)
 	{
 		memset(g_object_camera, 0, sizeof(g_object_camera));
-		g_object_camera[0] = NONE;
+		((s_object_camera_view *)g_object_camera)->object_index = NONE;
 		g_object_camera_replaces_view = false;
 	}
 	return result;
@@ -329,39 +357,45 @@ void *object_section_get_node_position(long tag, byte const *indices, long regio
 
 byte g_interleave_nibble_expansion_table[k_nibble_table_size] = { 0, 1, 4, 5, 16, 17, 20, 21, 64, 65, 68, 69, 80, 81, 84, 85 };
 
-struct s_bucket_source
+/* Each lit object has one handle into render memory. For each model region, data_offset
+   gives the lighting offset in reals and data_count the number of nodes, at most two.
+   Only static samples replace the stored light direction. */
+struct s_light_transfer_entry
 {
-	byte unknown0[6];
-	struct
-	{
-		word value;
-		word unknown2;
-	} entries[1];
-};
-
-/* An object that is lit in this frame: its index (key) and the handle of its lighting in the render memory.
-   For each model region, data_offset gives the lighting offset in reals and data_count the
-   number of nodes, at most two. Static samples store the last sampled light direction in scale. */
-struct s_table_entry
-{
-	long key;
+	long object_index;
 	short detail_level;
 	byte unknown06[2];
 	long data_handle;
 	long data_offset[k_model_region_limit];
 	byte data_count[k_model_region_limit];
-	vector3f scale;
+	vector3f light_direction;
 };
-CHECK_OFFSET(s_table_entry, detail_level, 4);
+CHECK_OFFSET(s_light_transfer_entry, detail_level, 4);
+CHECK_OFFSET(s_light_transfer_entry, light_direction, 0x5c);
+CHECK_SIZE(s_light_transfer_entry, 0x68);
 
-struct s_surface_size
+/* The coefficient and vertex stream views share the same model data. Each group has a
+   base color and one change per column for each color channel. */
+struct s_coefficient_level
 {
-	short unknown0;
-	short width;
-	short count;
+	long offset, unknown04, unknown08;
 };
+struct s_coefficient_layout
+{
+	short order, groups, columns;
+	byte unknown06[0xe];
+	long level_count;
+	s_coefficient_level const *levels;
+	long unknown1c;
+	real const *data;
+};
+CHECK_SIZE(s_coefficient_layout, 0x24);
+CHECK_OFFSET(s_coefficient_layout, groups, 2);
+CHECK_OFFSET(s_coefficient_layout, columns, 4);
+CHECK_OFFSET(s_coefficient_layout, level_count, offsetof(s_light_transfer_definition, count));
+CHECK_OFFSET(s_coefficient_layout, levels, offsetof(s_light_transfer_definition, groups));
 
-struct s_table_entry g_light_transfer_objects[k_light_transfer_object_limit];
+struct s_light_transfer_entry g_light_transfer_objects[k_light_transfer_object_limit];
 long g_light_transfer_entry_count;
 real g_light_samples_update_time, g_light_samples_phase;
 
@@ -380,70 +414,73 @@ static inline bool structure_has_matching_samples(void)
 // @retail 0x22850
 void light_samples_update(void)
 {
-    for (long entry_index = 0; entry_index < (int)k_light_transfer_object_limit; ++entry_index)
-    {
-        s_table_entry *entry = &g_light_transfer_objects[entry_index];
-        entry->data_handle = NONE;
-        entry->detail_level = NONE;
-        entry->key = NONE;
-        memset(entry->data_offset, 0, sizeof(entry->data_offset));
-        memset(entry->data_count, 0, sizeof(entry->data_count));
-    }
-    g_light_transfer_entry_count = 0;
-    if (!structure_has_matching_samples()) return;
-    s_level_lightmap const *source = g_level_baked_lighting->lighting;
-    long count = source->samples.count;
-    if (count <= 0) return;
-    // Turn each sample's lighting around its own axis.
-    for (long i = 0; i < count; ++i)
-    {
-        s_structure_light_sample *sample = &source->samples.entries[i];
-        if (sample->angle != 0.0f)
-        {
-            matrix3x3 rotation;
-            axis_rotation_from_sine_cosine(&sample->axis, sinf(sample->angle), cosf(sample->angle), &rotation);
-            real result[k_light_sample_coefficient_count];
-            spherical_harmonics_rotate(result, (real const *)&rotation, sample->red, (int)k_spherical_harmonics_order);
-            memcpy(sample->red, result, sizeof(result));
-            spherical_harmonics_rotate(result, (real const *)&rotation, sample->green, (int)k_spherical_harmonics_order);
-            memcpy(sample->green, result, sizeof(result));
-            spherical_harmonics_rotate(result, (real const *)&rotation, sample->blue, (int)k_spherical_harmonics_order);
-            memcpy(sample->blue, result, sizeof(result));
-        }
-    }
-    // With a positive cycle length, all positions share the same lighting.
-    if (*(real const *)((byte *)g_level_baked_lighting + (long)offsetof(s_lightmap_tag_view, sample_cycle_length)) > 0.0f)
-    {
-        real previous = g_light_samples_update_time;
-        g_light_samples_update_time = (real)g_frame_parameters.time;
-        real phase = (g_light_samples_update_time - previous) / g_level_baked_lighting->sample_cycle_length + g_light_samples_phase;
-        phase -= (long)phase;
-        g_light_samples_animated = true;
-        g_light_samples_phase = phase;
-        if (g_light_samples_phase < 0.0f)
-            g_light_samples_phase = 0.0f;
-        if (count == 1)
-        {
-            s_structure_light_sample const *samples = source->samples.entries;
-            memcpy(g_animated_light_sample.red, samples->red, sizeof(g_animated_light_sample.red));
-            memcpy(g_animated_light_sample.green, samples->green, sizeof(g_animated_light_sample.green));
-            memcpy(g_animated_light_sample.blue, samples->blue, sizeof(g_animated_light_sample.blue));
-        }
-        else
-        {
-            // Blend the two samples on either side of the current phase.
-            real step = 1.0f / (count - 1);
-            long index = (long)(g_light_samples_phase / step);
-            real fraction = (g_light_samples_phase - index * step) / step;
-            s_structure_light_sample const *first = &source->samples.entries[index];
-            s_structure_light_sample const *second = &source->samples.entries[index + 1];
-            spherical_harmonics_interpolate(first->red, second->red, 3, fraction, g_animated_light_sample.red);
-            spherical_harmonics_interpolate(first->green, second->green, 3, fraction, g_animated_light_sample.green);
-            spherical_harmonics_interpolate(first->blue, second->blue, 3, fraction, g_animated_light_sample.blue);
-        }
-    }
-    else
-        g_light_samples_animated = false;
+	for (long entry_index = 0; entry_index < (int)k_light_transfer_object_limit; ++entry_index)
+	{
+		s_light_transfer_entry *entry = &g_light_transfer_objects[entry_index];
+		entry->data_handle = NONE;
+		entry->detail_level = NONE;
+		entry->object_index = NONE;
+		memset(entry->data_offset, 0, sizeof(entry->data_offset));
+		memset(entry->data_count, 0, sizeof(entry->data_count));
+	}
+	g_light_transfer_entry_count = 0;
+	if (!structure_has_matching_samples())
+		return;
+	s_level_lightmap const *source = g_level_baked_lighting->lighting;
+	long count = source->samples.count;
+	if (count <= 0)
+		return;
+	// Turn each sample's lighting around its own axis.
+	for (long i = 0; i < count; ++i)
+	{
+		s_structure_light_sample *sample = &source->samples.entries[i];
+		if (sample->angle != 0.0f)
+		{
+			matrix3x3 rotation;
+			axis_rotation_from_sine_cosine(&sample->axis, sinf(sample->angle), cosf(sample->angle), &rotation);
+			real result[k_light_sample_coefficient_count];
+			spherical_harmonics_rotate(result, (real const *)&rotation, sample->red, (int)k_spherical_harmonics_order);
+			memcpy(sample->red, result, sizeof(result));
+			spherical_harmonics_rotate(result, (real const *)&rotation, sample->green, (int)k_spherical_harmonics_order);
+			memcpy(sample->green, result, sizeof(result));
+			spherical_harmonics_rotate(result, (real const *)&rotation, sample->blue, (int)k_spherical_harmonics_order);
+			memcpy(sample->blue, result, sizeof(result));
+		}
+	}
+	// With a positive cycle length, all positions share the same lighting.
+	// The byte offset preserves the second load of the cycle length for the division below.
+	if (*(real const *)((byte *)g_level_baked_lighting + (long)offsetof(s_lightmap_tag_view, sample_cycle_length)) > 0.0f)
+	{
+		real previous = g_light_samples_update_time;
+		g_light_samples_update_time = (real)g_frame_parameters.time;
+		real phase = (g_light_samples_update_time - previous) / g_level_baked_lighting->sample_cycle_length + g_light_samples_phase;
+		phase -= (long)phase;
+		g_light_samples_animated = true;
+		g_light_samples_phase = phase;
+		if (g_light_samples_phase < 0.0f)
+			g_light_samples_phase = 0.0f;
+		if (count == 1)
+		{
+			s_structure_light_sample const *samples = source->samples.entries;
+			memcpy(g_animated_light_sample.red, samples->red, sizeof(g_animated_light_sample.red));
+			memcpy(g_animated_light_sample.green, samples->green, sizeof(g_animated_light_sample.green));
+			memcpy(g_animated_light_sample.blue, samples->blue, sizeof(g_animated_light_sample.blue));
+		}
+		else
+		{
+			// Blend the two samples on either side of the current phase.
+			real step = 1.0f / (count - 1);
+			long index = (long)(g_light_samples_phase / step);
+			real fraction = (g_light_samples_phase - index * step) / step;
+			s_structure_light_sample const *first = &source->samples.entries[index];
+			s_structure_light_sample const *second = &source->samples.entries[index + 1];
+			spherical_harmonics_interpolate(first->red, second->red, (int)k_spherical_harmonics_order, fraction, g_animated_light_sample.red);
+			spherical_harmonics_interpolate(first->green, second->green, (int)k_spherical_harmonics_order, fraction, g_animated_light_sample.green);
+			spherical_harmonics_interpolate(first->blue, second->blue, (int)k_spherical_harmonics_order, fraction, g_animated_light_sample.blue);
+		}
+	}
+	else
+		g_light_samples_animated = false;
 }
 
 s_render_memory_arena g_render_memory_arena;
@@ -468,6 +505,7 @@ void draw_all_views(long mode, long count, long players, long layout, s_render_f
 	g_render_memory_arena.unused_frame_value = 0;
 	memset(g_visible_cluster_mask.bits, 0, sizeof(g_visible_cluster_mask.bits));
 	g_render_active_frame_mode = mode;
+	// The last real of the frame state is set each frame and never read.
 	*(real *)&g_render_memory_arena.frame_state_bytes[0x1c] = 98304.0f;
 	memset(&parameters, 0, sizeof(parameters));
 	parameters.mode = mode;
@@ -476,6 +514,7 @@ void draw_all_views(long mode, long count, long players, long layout, s_render_f
 	*(long *)g_window_manager.render_window_index = NONE;
 	for (long i = 0; i < count; i++)
 	{
+		// The player camera and exposure occupy the corresponding fields of the source view.
 		s_render_player_view *view = (s_render_player_view *)source + i;
 		if (!view->is_interface_view)
 		{
@@ -517,15 +556,16 @@ void render_memory_initialize(void)
 // @retail 0x23540
 long light_transfer_set_region_offsets(
 	short count,
-	s_bucket_source const *source,
-	s_table_entry *entry,
+	s_render_model_matrix_set const *matrix_set,
+	s_light_transfer_entry *entry,
 	long multiplier)
 {
 	long total = 0;
 	for (long i = 0; i < count; i++)
 	{
 		entry->data_offset[i] = total * multiplier;
-		long node_count = source->entries[i].value;
+		// The second short holds an unsigned count, as in light_transfer_light_object.
+		long node_count = (word)matrix_set->region_matrix_ranges[i][1];
 		if (node_count > k_light_transfer_max_nodes_per_region)
 			node_count = k_light_transfer_max_nodes_per_region;
 		total += node_count;
@@ -664,9 +704,10 @@ __inline void clip_depth_terms(
 	out[3] = linear_depth;
 }
 
-// The vertex callbacks of screen_quad_draw return false for unused attributes. Mode 0 gives the position
-// and modes 1 to 4 give texture coordinates. The two components of t run from 0 to 1 within bounds
-// (left, right, top, bottom). This callback maps the view onto a 64 by 48 brightness image.
+// Maps the view onto a 64 by 48 brightness image. Both components of t run from 0 to 1
+// within bounds (left, right, top, bottom).
+// In screen_quad_draw callbacks, mode 0 asks for position and modes 1 to 4 for texture
+// coordinates. This one uses only modes 0 and 1 and returns false for unused attributes.
 // @retail 0x24860
 bool __stdcall exposure_sample_vertex(
 	long mode,
@@ -775,11 +816,20 @@ bool __stdcall fog_layers_vertex(long mode, real const *bounds, real const *t, r
 	return true;
 }
 
+// The sheet's texture transform has a row of four reals for each coordinate.
+enum
+{
+	k_fog_sheet_u_row = offsetof(s_layered_fog_sheet, coordinates) / sizeof(real),
+	k_fog_sheet_v_row = k_fog_sheet_u_row + 4
+};
+
 // Gives the half size position and the moved, scaled coordinates of the four fog sheets for a corner.
 // @retail 0x26ca0
 bool __stdcall fog_sheets_blend_vertex(long mode, real const *bounds, real const *corner, real *attribute, long unused)
 {
-	real const *matrix = g_layered_fog.rows[mode];
+	// The callback forms the row address for every attribute, but only modes 1 to 4 read it.
+	// Indexing the original real array preserves the generated code for this transform.
+	real const *row = g_layered_fog.rows[mode];
 	if (g_fullscreen_pass_depth <= 0.0f)
 		g_fullscreen_pass_depth = g_render_far_depth;
 	switch (mode)
@@ -789,10 +839,12 @@ bool __stdcall fog_sheets_blend_vertex(long mode, real const *bounds, real const
 	case _screen_quad_third_texture:
 	case _screen_quad_fourth_texture:
 		{
-			attribute[0] = (corner[0] * 2.0f - 1.0f) * matrix[6]
-				- (corner[1] * 2.0f - 1.0f) * matrix[7] * g_layered_fog.aspect + matrix[9];
-			attribute[1] = (corner[0] * 2.0f - 1.0f) * matrix[10]
-				- (corner[1] * 2.0f - 1.0f) * matrix[11] * g_layered_fog.aspect + matrix[13];
+			attribute[0] = (corner[0] * 2.0f - 1.0f) * row[k_fog_sheet_u_row]
+				- (corner[1] * 2.0f - 1.0f) * row[k_fog_sheet_u_row + 1] * g_layered_fog.aspect
+				+ row[k_fog_sheet_u_row + 3];
+			attribute[1] = (corner[0] * 2.0f - 1.0f) * row[k_fog_sheet_v_row]
+				- (corner[1] * 2.0f - 1.0f) * row[k_fog_sheet_v_row + 1] * g_layered_fog.aspect
+				+ row[k_fog_sheet_v_row + 3];
 			attribute[2] = 0.0f;
 			attribute[3] = 1.0f;
 			return true;
@@ -861,21 +913,24 @@ bool __stdcall fog_sheets_composite_vertex(
 
 /* Returns the place of an object in g_light_transfer_objects, or NONE. */
 __inline long find_table_entry(
-	long key)
+	long object_index)
 {
 	short i;
 	for (i = 0; i < g_light_transfer_entry_count; i++)
 	{
-		if (g_light_transfer_objects[i].key == key)
+		if (g_light_transfer_objects[i].object_index == object_index)
 			return i;
 	}
 	return NONE;
 }
 
+CHECK_SIZE(s_sample_point, k_light_transfer_float_vertex_bytes);
+CHECK_LAYOUT(k_light_transfer_values_per_vertex * sizeof(short) == k_light_transfer_packed_vertex_bytes);
+
 struct s_light_transfer_section
 {
-	long key;
-	long count;
+	long section_index;
+	long first_value_offset;
 };
 
 struct s_light_transfer_level
@@ -888,6 +943,8 @@ struct s_light_transfer_level
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 
 // Sets the shared vertex stream's offsets for a lit object's model section and returns the stream, or null.
+// The offset counts values. Each vertex has a group index and four weights, occupying
+// 10 bytes as packed shorts or 20 bytes as floats (s_sample_point).
 // @retail 0x24490
 void *light_transfer_get_vertex_stream(long object_index, s_light_transfer_definition *definition, long section_index)
 {
@@ -900,13 +957,14 @@ void *light_transfer_get_vertex_stream(long object_index, s_light_transfer_defin
 	for (long i = 0; i < block->count; i++)
 	{
 		s_light_transfer_section *entry = &block->entries[i];
-		if (entry->key == section_index)
+		if (entry->section_index == section_index)
 		{
-			long count = entry->count / 5;
+			long first_vertex = entry->first_value_offset / k_light_transfer_values_per_vertex;
 			if (!geometry_cache_block_acquire(&definition->block, k_geometry_block_read_and_wait))
 				return NULL;
 			s_stream_description *data = (s_stream_description *)definition->data;
-			long byte_offset = data->format == _vertex_layout_packed_light_transfer ? count * 10 : count * 20;
+			long byte_offset = data->format == _vertex_layout_packed_light_transfer ?
+				first_vertex * k_light_transfer_packed_vertex_bytes : first_vertex * k_light_transfer_float_vertex_bytes;
 			data->data_offset = byte_offset;
 			data->offset = byte_offset;
 			return data;
@@ -930,7 +988,7 @@ real *table_entry_data(
 // @retail 0x24040
 void light_transfer_set_shader_constants(
 	long object_index,
-	s_surface_size const *size,
+	s_coefficient_layout const *layout,
 	long region_index)
 {
 	long entry_index = find_table_entry(object_index);
@@ -939,7 +997,7 @@ void light_transfer_set_shader_constants(
 
 	real *data = table_entry_data(g_light_transfer_objects[entry_index].data_handle)
 		+ g_light_transfer_objects[entry_index].data_offset[region_index];
-	long total = (size->count * 3 + 4) * size->width;
+	long node_stride = (layout->columns * 3 + 4) * layout->groups;
 	byte stored = g_light_transfer_objects[entry_index].data_count[region_index];
 	long count;
 	if (stored > k_light_transfer_max_nodes_per_region)
@@ -951,10 +1009,10 @@ void light_transfer_set_shader_constants(
 			return;
 	}
 
-	long vectors = (count * total) / 4;
+	long vectors = (count * node_stride) / 4;
 	real constants[4] = { 1.0f, 4.0f, 10200.5f, 0.00392549f };
 
-	D3DDevice_SetVertexShaderConstant(-28, &g_light_transfer_objects[entry_index].scale, 1);
+	D3DDevice_SetVertexShaderConstant(-28, &g_light_transfer_objects[entry_index].light_direction, 1);
 	D3DDevice_SetVertexShaderConstant(-27, constants, 1);
 	D3DDevice_SetVertexShaderConstant(-26, data, vectors);
 }
@@ -978,10 +1036,10 @@ bool light_transfer_sample_triangle(
 	long entry_index = find_table_entry(object_index);
 	if (entry_index != NONE)
 	{
-		*direction_out = g_light_transfer_objects[entry_index].scale;
-		direction_out->i *= 0.8f;
-		direction_out->j *= 0.8f;
-		direction_out->k *= 0.8f;
+		*direction_out = g_light_transfer_objects[entry_index].light_direction;
+		direction_out->i *= k_light_transfer_direction_scale;
+		direction_out->j *= k_light_transfer_direction_scale;
+		direction_out->k *= k_light_transfer_direction_scale;
 
 		// If the node lacks lighting, use the region's first node.
 		real const *data = table_entry_data(g_light_transfer_objects[entry_index].data_handle)
@@ -1036,13 +1094,6 @@ bool light_transfer_sample_triangle(
 	return false;
 }
 
-struct s_block_layout
-{
-	short size;
-	short groups;
-	short columns;
-};
-
 /* The dot product of two rows of nine numbers. */
 PRIVATE __forceinline real block_dot_product9(real const *a, real const *b)
 {
@@ -1074,17 +1125,20 @@ PRIVATE __forceinline real block_dot_product9(real const *a, real const *b)
 	return result;
 }
 
-// Multiplies the stored transfer vectors of a model by the red, green and blue light coefficients.
+// Computes each group's base color and the changes that the vertex weights apply to it.
+// Each result is the dot product of a stored model vector and nine light coefficients for one channel.
+// The first three slots hold the base RGB color. The fourth stays untouched. The remaining slots
+// hold all the red changes, then green, then blue. light_transfer_sample_triangle reads this layout.
 // @retail 0x23ca0
 void light_transfer_apply_coefficients(
-	s_block_layout const *layout,
+	s_coefficient_layout const *layout,
 	real const *data,
 	real const *red_coefficients,
 	real const *green_coefficients,
 	real const *blue_coefficients,
 	real *out)
 {
-	long block_size = layout->size * layout->size;
+	long block_size = layout->order * layout->order;
 	long group_size = block_size * 3;
 	long stride = (layout->columns + 1) * group_size;
 	for (long i = 0; i < layout->groups; i++)
@@ -1113,9 +1167,9 @@ PRIVATE __forceinline real histogram_blend(real previous, real value)
 {
 	real result;
 	if (previous > value)
-		result = previous * (1.0f - 0.16f) + value * 0.16f;
+		result = previous * (1.0f - k_exposure_range_blend) + value * k_exposure_range_blend;
 	else
-		result = previous * (1.0f - 0.16f) + value * 0.16f;
+		result = previous * (1.0f - k_exposure_range_blend) + value * k_exposure_range_blend;
 	return result;
 }
 
@@ -1324,6 +1378,8 @@ bool __stdcall screen_transition_vertex(long mode, real const *bounds, real cons
 	return true;
 }
 
+// Each pass builds a pixel shader in this shared record. The packed input words select
+// colors and alpha for each stage. The output words select the registers that receive them.
 extern D3DPIXELSHADERDEF g_render_pixel_shader_definition;
 bool pixel_shader_apply(D3DPIXELSHADERDEF const *program);
 
@@ -1925,10 +1981,22 @@ void fog_layers_draw(void)
 
 byte g_fog_sheets_blend_requested, g_fog_sheets_draw_to_screen;
 
+/* The bitmap tag comes from s_layered_fog_definition in view_projection_and_weather.cpp.
+   Each sheet selects a frame of that bitmap. */
+struct s_layered_fog_bitmap_view
+{
+	byte unknown00[0x18];
+	long bitmap_index;
+};
+CHECK_SIZE(s_layered_fog_bitmap_view, 0x1c);
+CHECK_OFFSET(s_layered_fog_bitmap_view, bitmap_index, 0x18);
+
+// Row zero is unused. The other four rows each hold one s_layered_fog_sheet.
 struct s_filter_rows
 {
 	s_layered_fog_sheet header, first, second, third, fourth;
 };
+CHECK_SIZE(s_filter_rows, sizeof(g_layered_fog.rows));
 
 // Sets the states for blending the four moving fog bitmaps into the half size target.
 // @retail 0x26880
@@ -1936,11 +2004,12 @@ bool __stdcall fog_sheets_blend_begin(void *context)
 {
 	/* Select the half-size target and bind the four fog sheet bitmaps with wrap and linear filtering. */
 	surface_select_with_viewport(_render_target_fog_sheets, 0, false);
-	byte *definition = g_tag_instances[g_frame_storage.sheets_tag_index & 0xffff].bytes;
+	s_layered_fog_bitmap_view const *definition =
+		(s_layered_fog_bitmap_view const *)g_tag_instances[g_frame_storage.sheets_tag_index & k_tag_index_mask].bytes;
 	for (long stage = 0; stage < 4; ++stage)
 	{
 		s_layered_fog_sheet const &sheet = ((s_layered_fog_sheet const *)g_layered_fog.rows)[stage + 1];
-		texture_stage_bind_tag_bitmap(*(long *)(definition + 0x18), (short)sheet.bitmap, (short)stage, 0.0f);
+		texture_stage_bind_tag_bitmap(definition->bitmap_index, (short)sheet.bitmap, (short)stage, 0.0f);
 		sampler_state_write(stage, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
 		sampler_state_write(stage, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
 		sampler_state_write(stage, D3DTSS_ADDRESSW, D3DTADDRESS_WRAP);
@@ -1971,9 +2040,9 @@ bool __stdcall fog_sheets_blend_begin(void *context)
 		g_render_pixel_shader_definition.PSCombinerCount = 0x11004;
 		g_render_pixel_shader_definition.PSConstant0[0] = pack_color3f(&((s_filter_rows const *)&g_layered_fog.rows)->first.color);
 #pragma inline_depth(0)
-		g_render_pixel_shader_definition.PSConstant1[0] = pack_color3f((color3f const *)(g_layered_fog.rows[2] + 2));
-		g_render_pixel_shader_definition.PSConstant0[1] = pack_color3f((color3f const *)(g_layered_fog.rows[3] + 2));
-		g_render_pixel_shader_definition.PSConstant1[1] = pack_color3f((color3f const *)(g_layered_fog.rows[4] + 2));
+		g_render_pixel_shader_definition.PSConstant1[0] = pack_color3f(&((s_filter_rows const *)&g_layered_fog.rows)->second.color);
+		g_render_pixel_shader_definition.PSConstant0[1] = pack_color3f(&((s_filter_rows const *)&g_layered_fog.rows)->third.color);
+		g_render_pixel_shader_definition.PSConstant1[1] = pack_color3f(&((s_filter_rows const *)&g_layered_fog.rows)->fourth.color);
 #pragma inline_depth(255)
 		g_render_pixel_shader_definition.PSRGBInputs[2] = 0x28292a2b;
 		g_render_pixel_shader_definition.PSRGBOutputs[2] = 0xcd;
@@ -1987,9 +2056,9 @@ bool __stdcall fog_sheets_blend_begin(void *context)
 		g_render_pixel_shader_definition.PSCombinerCount = 0x11003;
 		g_render_pixel_shader_definition.PSConstant0[0] = pack_color3f(&((s_filter_rows const *)&g_layered_fog.rows)->first.color);
 #pragma inline_depth(0)
-		g_render_pixel_shader_definition.PSConstant1[0] = pack_color3f((color3f const *)(g_layered_fog.rows[2] + 2));
-		g_render_pixel_shader_definition.PSConstant0[1] = pack_color3f((color3f const *)(g_layered_fog.rows[3] + 2));
-		g_render_pixel_shader_definition.PSConstant1[1] = pack_color3f((color3f const *)(g_layered_fog.rows[4] + 2));
+		g_render_pixel_shader_definition.PSConstant1[0] = pack_color3f(&((s_filter_rows const *)&g_layered_fog.rows)->second.color);
+		g_render_pixel_shader_definition.PSConstant0[1] = pack_color3f(&((s_filter_rows const *)&g_layered_fog.rows)->third.color);
+		g_render_pixel_shader_definition.PSConstant1[1] = pack_color3f(&((s_filter_rows const *)&g_layered_fog.rows)->fourth.color);
 #pragma inline_depth(255)
 		g_render_pixel_shader_definition.PSConstant0[2] = 0xff0000;
 		g_render_pixel_shader_definition.PSConstant1[2] = 0xff00;
@@ -2030,8 +2099,8 @@ void exposure_curve_build(s_exposure_curve_state const *state, short mode)
 {
 	D3DTexture *texture = (D3DTexture *)surface_texture_get(_render_target_exposure_curve);
 	texture->Size = 0;
-	texture->Format = 0x06610629;
-	long index = state->index;
+	texture->Format = k_exposure_curve_format;
+	long index = state->histogram_index;
 	if (index < 0)
 		index = 0;
 	else if (index > 1)
@@ -2261,6 +2330,7 @@ static __forceinline void histogram_callback_insert(s_exposure_state *state)
 	D3DDevice_InsertCallback(D3DCALLBACK_WRITE, (D3DCALLBACK)exposure_histogram_read_back, (dword)state);
 }
 
+// This declaration keeps exposure_update out of line for the original compiler.
 __declspec(noinline) void exposure_update(s_exposure_state *state, real *histogram, short mode);
 // Updates the exposure curve and schedules brightness measurements. The frame renderer resets the range
 // and rebuilds the curve. Measuring modes sample every eighth frame and rebuild the curve then, except
@@ -2394,8 +2464,8 @@ void __stdcall render_target_copy_screen(long target, bool multiple)
 }
 
 void texture_stage_state_write_direct(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
-// Draws a bitmap in the screen transition with a color and strength, on the screen or one of the transition's
-// targets. Without rectangles it draws the whole bitmap in the middle of the 640 by 480 screen, moved down by
+// Draws a bitmap on the screen or a transition target. Either simple or preserve_alpha skips the tint.
+// Without rectangles it draws the whole bitmap in the middle of the 640 by 480 screen, moved down by
 // center_shift_y.
 // @retail 0x2a8d0
 void __stdcall screen_transition_draw_bitmap(long tag, long bitmap_index, real const *source,
@@ -2415,7 +2485,7 @@ void __stdcall screen_transition_draw_bitmap(long tag, long bitmap_index, real c
 	real default_source[4];
 	real default_destination[4];
 	point2f size = { 1.0f, 1.0f };
-	s_bitmap_tag *definition = tag != NONE ? g_tag_instances[tag & 0xffff].group : NULL;
+	s_bitmap_tag *definition = tag != NONE ? g_tag_instances[tag & k_tag_index_mask].group : NULL;
 	if (tag != NONE && bitmap_index >= 0 && bitmap_index < definition->bitmap_count)
 	{
 		s_bitmap_element *bitmap = &definition->bitmaps[bitmap_index];
@@ -2434,9 +2504,9 @@ void __stdcall screen_transition_draw_bitmap(long tag, long bitmap_index, real c
 		surface_select_with_viewport(g_screen_transition_drawing.state.primary_target, 0, false);
 	device_state_write_cached(D3DRS_COLORWRITEENABLE, k_color_write_rgb);
 	device_state_write_cached(D3DRS_ALPHABLENDENABLE, TRUE);
-	device_state_write_cached(D3DRS_SRCBLEND, inverse ? 0x306 : D3DBLEND_ONE);
-	device_state_write_cached(D3DRS_DESTBLEND, inverse ? 0 : D3DBLEND_INVSRCALPHA);
-	device_state_write_cached(D3DRS_BLENDOP, blend && alternate_target ? 0xf006 : D3DBLENDOP_ADD);
+	device_state_write_cached(D3DRS_SRCBLEND, inverse ? (int)k_blend_factor_target_color : D3DBLEND_ONE);
+	device_state_write_cached(D3DRS_DESTBLEND, inverse ? (int)k_blend_factor_zero : D3DBLEND_INVSRCALPHA);
+	device_state_write_cached(D3DRS_BLENDOP, blend && alternate_target ? (int)k_transition_alternate_blend_op : D3DBLENDOP_ADD);
 	device_state_write_cached(D3DRS_ALPHATESTENABLE, FALSE);
 	device_state_write_cached(D3DRS_CULLMODE, _cull_mode_none);
 	device_state_write_cached(D3DRS_STENCILENABLE, FALSE);
@@ -2539,20 +2609,6 @@ void __stdcall screen_transition_draw_bitmap(long tag, long bitmap_index, real c
 	D3DDevice_End();
 }
 
-struct s_coefficient_level
-{
-	long offset, unknown04, unknown08;
-};
-struct s_coefficient_layout
-{
-	short order, groups, columns;
-	byte unknown06[0xe];
-	long level_count;
-	s_coefficient_level const *levels;
-	long unknown1c;
-	real const *data;
-};
-
 static inline real basis_determinant(matrix3x3 const *basis)
 {
 	real determinant = basis->left.k * basis->forward.j * basis->up.i;
@@ -2578,7 +2634,7 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 		bool found = false;
 		for (short i = 0; i < g_light_transfer_entry_count; ++i)
 		{
-			if (g_light_transfer_objects[i].key == object_index)
+			if (g_light_transfer_objects[i].object_index == object_index)
 				found = true;
 		}
 #if GAME_BUILD
@@ -2587,7 +2643,7 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 		   without light in this window, a flat shape. */
 		if (found && split_screen_has_full_detail())
 		{
-			s_table_entry *entry = &g_light_transfer_objects[find_table_entry(object_index)];
+			s_light_transfer_entry *entry = &g_light_transfer_objects[find_table_entry(object_index)];
 			if (entry->detail_level != detail_level)
 			{
 				*entry = g_light_transfer_objects[--g_light_transfer_entry_count];
@@ -2597,7 +2653,7 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 #endif
 		if (found || g_light_transfer_entry_count >= k_light_transfer_object_limit)
 			goto done;
-		g_light_transfer_objects[g_light_transfer_entry_count].key = object_index;
+		g_light_transfer_objects[g_light_transfer_entry_count].object_index = object_index;
 		g_light_transfer_objects[g_light_transfer_entry_count].detail_level = (short)detail_level;
 
 		/* Prepare fallback overhead light when the structure has no matching baked samples. */
@@ -2617,13 +2673,15 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 		/* Locate the detail level's transfer coefficients and allocate frame memory for all regions. */
 		real const *coefficients = layout->data;
 		long level = MIN(k_light_transfer_max_detail_level - detail_level, layout->level_count - 1);
+		// The references keep the level pointer and its offset separate for the original compiler.
 		s_coefficient_level const *const &level_record = &layout->levels[level];
 		long level_offset = level_record->offset;
 		long const &offset = level_offset;
 		coefficients += offset;
 		long stride = layout->groups * (layout->columns * 3 + 4);
-		s_bucket_source const *buckets = (s_bucket_source const *)matrix_set;
-		long total = light_transfer_set_region_offsets(region_count, buckets,
+		// The separate pointer for counting nodes matches the original's code.
+		s_render_model_matrix_set const *region_matrices = matrix_set;
+		long total = light_transfer_set_region_offsets(region_count, region_matrices,
 			&g_light_transfer_objects[g_light_transfer_entry_count], stride);
 		long bytes = total * stride * sizeof(real);
 		if (!bytes)
@@ -2634,12 +2692,13 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 			/* Sample and rotate the light into node space for up to two nodes per region. */
 			real *output = table_entry_data(handle);
 			g_light_transfer_objects[g_light_transfer_entry_count].data_handle = handle;
-			long bucket = 0;
-			if (bucket < region_count)
-				for (; bucket < region_count; ++bucket)
+			long region_index = 0;
+			if (region_index < region_count)
+				for (; region_index < region_count; ++region_index)
 				{
-					short const *pair = matrix_set->region_matrix_ranges[bucket];
+					short const *pair = matrix_set->region_matrix_ranges[region_index];
 					long available_samples = (word)pair[1];
+					// The transform reader takes the matrix as three consecutive rows of four reals.
 					real const *source = (real const *)((byte const *)matrix_set->transforms +
 						pair[0] * (long)sizeof(s_node_matrix));
 					if (!available_samples)
@@ -2651,13 +2710,13 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 					transform_from_matrix_rows(source, &matrix);
 					if (use_samples)
 					{
-						byte *bsp = (byte *)g_level_baked_lighting->bsp;
+						s_level_lightmap const *lightmap = g_level_baked_lighting->lighting;
 						point3f const *position = (point3f const *)object_section_get_node_position(
-							render_model_index, section_indices, bucket, object_index, 0);
+							render_model_index, section_indices, region_index, object_index, 0);
 						if (position)
 						{
-							light_samples_evaluate_at_point((s_light_sample_source const *)(bsp + (long)offsetof(s_level_lightmap, samples)), red, green, blue,
-								layout->order, &g_light_transfer_objects[g_light_transfer_entry_count].scale, position);
+							light_samples_evaluate_at_point(&lightmap->samples, red, green, blue,
+								layout->order, &g_light_transfer_objects[g_light_transfer_entry_count].light_direction, position);
 						}
 					}
 					// Undo the node's rotation before applying the model's coefficients.
@@ -2666,7 +2725,7 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 					spherical_harmonics_rotate(rotated_red, (real const *)&rotation, red, k_spherical_harmonics_order);
 					spherical_harmonics_rotate(rotated_green, (real const *)&rotation, green, k_spherical_harmonics_order);
 					spherical_harmonics_rotate(rotated_blue, (real const *)&rotation, blue, k_spherical_harmonics_order);
-					light_transfer_apply_coefficients((s_block_layout const *)layout, coefficients, rotated_red, rotated_green, rotated_blue, output);
+					light_transfer_apply_coefficients(layout, coefficients, rotated_red, rotated_green, rotated_blue, output);
 					output += stride;
 					// A second node uses its own position and orientation.
 					if (available_samples > 1)
@@ -2676,19 +2735,19 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 						matrix3x3_adjugate_over_determinant(&matrix.rotation, determinant, &rotation);
 						if (use_samples)
 						{
-							byte *bsp = (byte *)g_level_baked_lighting->bsp;
+							s_level_lightmap const *lightmap = g_level_baked_lighting->lighting;
 							point3f const *position = (point3f const *)object_section_get_node_position(
-								render_model_index, section_indices, bucket, object_index, 1);
+								render_model_index, section_indices, region_index, object_index, 1);
 							if (position)
 							{
-								light_samples_evaluate_at_point((s_light_sample_source const *)(bsp + (long)offsetof(s_level_lightmap, samples)), red, green, blue,
-									layout->order, &g_light_transfer_objects[g_light_transfer_entry_count].scale, position);
+								light_samples_evaluate_at_point(&lightmap->samples, red, green, blue,
+									layout->order, &g_light_transfer_objects[g_light_transfer_entry_count].light_direction, position);
 							}
 						}
 						spherical_harmonics_rotate(rotated_red, (real const *)&rotation, red, k_spherical_harmonics_order);
 						spherical_harmonics_rotate(rotated_green, (real const *)&rotation, green, k_spherical_harmonics_order);
 						spherical_harmonics_rotate(rotated_blue, (real const *)&rotation, blue, k_spherical_harmonics_order);
-						light_transfer_apply_coefficients((s_block_layout const *)layout, coefficients, rotated_red, rotated_green, rotated_blue, output);
+						light_transfer_apply_coefficients(layout, coefficients, rotated_red, rotated_green, rotated_blue, output);
 						output += stride;
 					}
 				}
@@ -2729,7 +2788,7 @@ void __stdcall screen_transition_draw_rotating_layers(long tag, long first_bitma
 		return;
 
 	/* Look up the base bitmap size and set the target and blend states. */
-	s_bitmap_tag *definition = g_tag_instances[tag & 0xffff].group;
+	s_bitmap_tag *definition = g_tag_instances[tag & k_tag_index_mask].group;
 	real width = 1.0f, height = 1.0f;
 	if (definition->bitmap_count > 0)
 	{
@@ -2910,7 +2969,7 @@ void __stdcall screen_transition_draw_scrolling_strips(long tag, real alpha)
 		vertex_shader_apply(g_shader_cache.binding_cache);
 
 		/* Bind each strip's bitmap and draw it tiled horizontally across the screen. */
-		long definition_index = tag & 0xffff;
+		long definition_index = tag & k_tag_index_mask;
 		for (long i = 0; i < sizeof(records) / sizeof(records[0]); ++i)
 		{
 			s_bitmap_tag *definition = g_tag_instances[definition_index].group;
@@ -2950,7 +3009,7 @@ void __stdcall screen_transition_draw_scrolling_strips(long tag, real alpha)
 				long fallback = render_globals_get()->default_bitmap.tag_index;
 				if (fallback != NONE)
 				{
-					s_bitmap_tag *fallback_definition = g_tag_instances[fallback & 0xffff].group;
+					s_bitmap_tag *fallback_definition = g_tag_instances[fallback & k_tag_index_mask].group;
 					if (fallback_definition && fallback_definition->bitmap_count > 0)
 					{
 						s_bitmap_element *bitmap = fallback_definition->bitmaps;
@@ -3069,36 +3128,36 @@ bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, 
 	switch (mode)
 	{
 	case _depth_ramp_sprites:
-		maximum = 512.0f;
+		maximum = k_depth_ramp_sprite_slope_limit;
 		allow_small = true;
 		allow_negative = true;
 		break;
 	case _depth_ramp_layered_fog:
-		maximum = 64.0f;
+		maximum = k_depth_ramp_fog_slope_limit;
 		allow_small = false;
 		allow_negative = true;
 		break;
 	case _depth_ramp_fog_sheets:
-		maximum = 128.0f;
+		maximum = k_depth_ramp_sheet_slope_limit;
 		allow_small = true;
 		allow_negative = false;
 		break;
 	case _depth_ramp_weather:
-		maximum = 128.0f;
+		maximum = k_depth_ramp_weather_slope_limit;
 		allow_small = false;
 		allow_negative = false;
 		break;
 	}
 	bool result = false;
 	// Magnify short ranges near the camera before rounding the endpoints.
-	if (high * 256.0f <= 1.0f && allow_small)
+	if (high * k_depth_ramp_near_scale <= 1.0f && allow_small)
 	{
-		low *= 256.0f;
-		high *= 256.0f;
+		low *= k_depth_ramp_near_scale;
+		high *= k_depth_ramp_near_scale;
 		small = true;
 	}
-	low = (real)(long)floor(low * 65536.0f) * (1.0f / 65536.0f);
-	high = (real)(long)floor(high * 65536.0f) * (1.0f / 65536.0f);
+	low = (real)(long)floor(low * k_depth_ramp_units) * (1.0f / k_depth_ramp_units);
+	high = (real)(long)floor(high * k_depth_ramp_units) * (1.0f / k_depth_ramp_units);
 	if (high > low)
 	{
 		/* Clamp steep ramps to the mode's slope limit and fold allowed negative starts into an offset. */
@@ -3172,7 +3231,7 @@ bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, 
 		}
 
 		/* Build stages 0 through 3 to unpack scene depth and subtract the quantized start value. */
-		long fixed = (long)floor(low * 65536.0f);
+		long fixed = (long)floor(low * k_depth_ramp_units);
 		long whole = fixed >> 8;
 		long fraction = fixed & 0xff;
 		long input = small ? 5 : 4;
@@ -3378,7 +3437,7 @@ bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, 
 		{
 			real depth = g_frame_storage.camera.far_distance * low;
 			if (small)
-				depth *= 0.00390625f;
+				depth *= k_depth_ramp_near_inverse_scale;
 			if (g_frame_storage.camera.near_distance >= depth)
 			{
 				if (!skip_state)
@@ -3399,45 +3458,53 @@ failure:
 // @retail 0x25a10
 void fog_set_shader_constants(byte const *state, point3f const *position, vector3f const *direction)
 {
-    real constants[24];
-    real const *settings = (real const *)state;
-    real dot = dot3f((vector3f const *)position, direction);
-    real first_span = settings[12] - settings[11];
-    real first = 1.0f / (k_real_epsilon > first_span ? k_real_epsilon : first_span);
-    real second_span = settings[18] - settings[17];
-    real second = 1.0f / (k_real_epsilon > second_span ? k_real_epsilon : second_span);
-    // The plane fog reaches full strength settings[44] past its start along the view and settings[45] below the plane.
-    real third = 1.0f / (k_real_epsilon > settings[44] ? k_real_epsilon : settings[44]);
-    real fourth = 1.0f / (k_real_epsilon > settings[45] ? k_real_epsilon : settings[45]);
-    constants[0] = direction->i * first;
-    constants[1] = direction->j * first;
-    constants[2] = direction->k * first;
-    constants[3] = 0.0f - (settings[11] + dot) * first;
-    constants[4] = 0.0f - settings[61] * fourth;
-    constants[5] = 0.0f - settings[62] * fourth;
-    constants[6] = 0.0f - settings[63] * fourth;
-    constants[7] = settings[64] * fourth;
-    constants[8] = direction->i * third;
-    constants[9] = direction->j * third;
-    constants[10] = direction->k * third;
-    constants[11] = 0.0f - (settings[68] + dot) * third;
-    real fade = 0.0f - settings[66] * fourth;
-    constants[12] = fade < 0.0f ? 0.0f : (fade > 1.0f ? 1.0f : fade);
-    constants[13] = 0.0f;
-    constants[14] = settings[10];
-    constants[15] = settings[43];
-    constants[16] = direction->i * second;
-    constants[17] = direction->j * second;
-    constants[18] = direction->k * second;
-    constants[19] = 0.0f - (dot + settings[17]) * second;
-    constants[20] = settings[16];
-    constants[21] = 0.0f;
-    constants[22] = 0.0f;
-    constants[23] = 0.0f;
-    D3DDevice_SetVertexShaderConstant(-84, constants, 6);
-    g_render_state_cache[_render_state_fog_color] = pack_color3f((color3f const *)(state + 0x1c));
-    D3DDevice_SetRenderState(D3DRS_FOGCOLOR, g_render_state_cache[_render_state_fog_color]);
-    layered_fog_update();
+	real constants[24];
+	// The caller passes the fog record starting at the frame's fog_mode.
+	s_fog_state const *settings = (s_fog_state const *)state;
+	real dot = dot3f((vector3f const *)position, direction);
+	real first_span = settings->first_layer_end - settings->first_layer_start;
+	real first_scale = 1.0f / (k_real_epsilon > first_span ? k_real_epsilon : first_span);
+	real second_span = settings->second_layer_end - settings->second_layer_start;
+	real second_scale = 1.0f / (k_real_epsilon > second_span ? k_real_epsilon : second_span);
+
+	// Plane fog reaches full strength plane_full_distance past its start along the view
+	// and at plane_full_depth below the plane.
+	real distance_scale = 1.0f / (k_real_epsilon > settings->plane_full_distance ? k_real_epsilon : settings->plane_full_distance);
+	real depth_scale = 1.0f / (k_real_epsilon > settings->plane_full_depth ? k_real_epsilon : settings->plane_full_depth);
+
+	// Six groups of four reals go to consecutive vertex shader registers.
+	// The first three map positions to the first layer, plane depth and plane distance.
+	constants[0] = direction->i * first_scale;
+	constants[1] = direction->j * first_scale;
+	constants[2] = direction->k * first_scale;
+	constants[3] = 0.0f - (settings->first_layer_start + dot) * first_scale;
+	constants[4] = 0.0f - settings->plane.n.i * depth_scale;
+	constants[5] = 0.0f - settings->plane.n.j * depth_scale;
+	constants[6] = 0.0f - settings->plane.n.k * depth_scale;
+	constants[7] = settings->plane.d * depth_scale;
+	constants[8] = direction->i * distance_scale;
+	constants[9] = direction->j * distance_scale;
+	constants[10] = direction->k * distance_scale;
+	constants[11] = 0.0f - (settings->plane_start_distance + dot) * distance_scale;
+
+	// The last three supply the viewer's depth fraction, fog amounts and second layer mapping.
+	real fade = 0.0f - settings->plane_distance * depth_scale;
+	constants[12] = fade < 0.0f ? 0.0f : (fade > 1.0f ? 1.0f : fade);
+	constants[13] = 0.0f;
+	constants[14] = settings->first_layer_amount;
+	constants[15] = settings->plane_amount;
+	constants[16] = direction->i * second_scale;
+	constants[17] = direction->j * second_scale;
+	constants[18] = direction->k * second_scale;
+	constants[19] = 0.0f - (dot + settings->second_layer_start) * second_scale;
+	constants[20] = settings->second_layer_amount;
+	constants[21] = 0.0f;
+	constants[22] = 0.0f;
+	constants[23] = 0.0f;
+	D3DDevice_SetVertexShaderConstant(-84, constants, 6);
+	g_render_state_cache[_render_state_fog_color] = pack_color3f(&settings->first_layer_color);
+	D3DDevice_SetRenderState(D3DRS_FOGCOLOR, g_render_state_cache[_render_state_fog_color]);
+	layered_fog_update();
 }
 
 
@@ -3663,18 +3730,18 @@ bool __stdcall fog_sheets_depth_begin(void *context)
 
 	/* Clamp each sheet's relative depth and the minimum and maximum coverage limits. */
 	color4f sheet_depths, minimum_amount, maximum_amount;
-	sheet_depths.alpha = g_layered_fog.rows[1][5] < 0.0f ? 0.0f : (g_layered_fog.rows[1][5] > 1.0f ? 1.0f : g_layered_fog.rows[1][5]);
-	sheet_depths.red = g_layered_fog.rows[2][5] < 0.0f ? 0.0f : (g_layered_fog.rows[2][5] > 1.0f ? 1.0f : g_layered_fog.rows[2][5]);
-	sheet_depths.green = g_layered_fog.rows[3][5] < 0.0f ? 0.0f : (g_layered_fog.rows[3][5] > 1.0f ? 1.0f : g_layered_fog.rows[3][5]);
-	sheet_depths.blue = g_layered_fog.rows[4][5] < 0.0f ? 0.0f : (g_layered_fog.rows[4][5] > 1.0f ? 1.0f : g_layered_fog.rows[4][5]);
-	minimum_amount.alpha = g_frame_storage.minimum_sheet_amount < 0.0f ? 0.0f : (g_frame_storage.minimum_sheet_amount > 1.0f ? 1.0f : g_frame_storage.minimum_sheet_amount);
-	minimum_amount.red = g_frame_storage.minimum_sheet_amount < 0.0f ? 0.0f : (g_frame_storage.minimum_sheet_amount > 1.0f ? 1.0f : g_frame_storage.minimum_sheet_amount);
-	minimum_amount.green = g_frame_storage.minimum_sheet_amount < 0.0f ? 0.0f : (g_frame_storage.minimum_sheet_amount > 1.0f ? 1.0f : g_frame_storage.minimum_sheet_amount);
-	minimum_amount.blue = g_frame_storage.minimum_sheet_amount < 0.0f ? 0.0f : (g_frame_storage.minimum_sheet_amount > 1.0f ? 1.0f : g_frame_storage.minimum_sheet_amount);
-	maximum_amount.alpha = g_frame_storage.maximum_sheet_amount < 0.0f ? 0.0f : (g_frame_storage.maximum_sheet_amount > 1.0f ? 1.0f : g_frame_storage.maximum_sheet_amount);
-	maximum_amount.red = g_frame_storage.maximum_sheet_amount < 0.0f ? 0.0f : (g_frame_storage.maximum_sheet_amount > 1.0f ? 1.0f : g_frame_storage.maximum_sheet_amount);
-	maximum_amount.green = g_frame_storage.maximum_sheet_amount < 0.0f ? 0.0f : (g_frame_storage.maximum_sheet_amount > 1.0f ? 1.0f : g_frame_storage.maximum_sheet_amount);
-	maximum_amount.blue = g_frame_storage.maximum_sheet_amount < 0.0f ? 0.0f : (g_frame_storage.maximum_sheet_amount > 1.0f ? 1.0f : g_frame_storage.maximum_sheet_amount);
+	sheet_depths.alpha = FILTER_PIN(((s_filter_rows const *)&g_layered_fog.rows)->first.relative_depth);
+	sheet_depths.red = FILTER_PIN(((s_filter_rows const *)&g_layered_fog.rows)->second.relative_depth);
+	sheet_depths.green = FILTER_PIN(((s_filter_rows const *)&g_layered_fog.rows)->third.relative_depth);
+	sheet_depths.blue = FILTER_PIN(((s_filter_rows const *)&g_layered_fog.rows)->fourth.relative_depth);
+	minimum_amount.alpha = FILTER_PIN(g_frame_storage.minimum_sheet_amount);
+	minimum_amount.red = FILTER_PIN(g_frame_storage.minimum_sheet_amount);
+	minimum_amount.green = FILTER_PIN(g_frame_storage.minimum_sheet_amount);
+	minimum_amount.blue = FILTER_PIN(g_frame_storage.minimum_sheet_amount);
+	maximum_amount.alpha = FILTER_PIN(g_frame_storage.maximum_sheet_amount);
+	maximum_amount.red = FILTER_PIN(g_frame_storage.maximum_sheet_amount);
+	maximum_amount.green = FILTER_PIN(g_frame_storage.maximum_sheet_amount);
+	maximum_amount.blue = FILTER_PIN(g_frame_storage.maximum_sheet_amount);
 
 	/* Build the six-stage combiner program and choose either saved coverage or direct color output. */
 	memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
