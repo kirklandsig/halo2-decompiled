@@ -25,7 +25,7 @@ static int replaced;
 static int frame_late;                    /* the driver has held a frame for too long */
 static atomic_int code_late;              /* it owes the renderer an answer */
 
-void port_android_driver_answers(int answers)
+void port_android_screen_driver(int answers)
 {
 	atomic_store(&code_late, !answers);
 }

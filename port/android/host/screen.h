@@ -20,6 +20,9 @@ struct port_frame
 /* Return 1 if the frame goes to the window, 0 if it is skipped or presentation fails. */
 typedef int port_show(const struct port_frame *frame);
 port_show port_android_show;
+/* The renderer waits for the graphics driver in vain (0), or the driver has answered (1). */
+typedef void port_driver_answers(int answers);
+port_driver_answers port_android_screen_driver;
 
 /* As port_show, or -1 if the driver keeps an earlier frame longer than PORT_ANDROID_DRIVER_MS. */
 int port_surface_present(struct ANativeWindow *window, const struct port_frame *frame);

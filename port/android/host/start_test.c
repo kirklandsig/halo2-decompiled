@@ -28,6 +28,7 @@ int port_android_show(const struct port_frame *frame)
 	(void)frame;
 	return 0;
 }
+void port_android_screen_driver(int answers) { (void)answers; }
 
 /* Four writers share one unbuffered stream. Delay each callback so the
    assertion catches a second writer entering before the first leaves. */

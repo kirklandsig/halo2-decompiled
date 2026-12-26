@@ -33,6 +33,7 @@ struct port_session
 	char **settings;
 #if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
 	port_show *show;
+	port_driver_answers *driver_answers;
 	pthread_mutex_t input; /* Pads, motors and taps during films. */
 	struct port_pad_slot pads[4];
 	int film, tap;
