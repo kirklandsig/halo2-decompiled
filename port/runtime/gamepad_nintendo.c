@@ -373,51 +373,36 @@ static int port_switch_read_short(const struct port_report_pad *pad, const unsig
 	return PORT_REPORT_READ;
 }
 
-static int port_switch_read(struct port_report_pad *pad, const unsigned char *report, unsigned long got, struct port_report_state *state)
+/* a full report has come, or an answer with the front of one: what that says of
+   the start-up */
+static void port_switch_hear(struct port_report_pad *pad, const unsigned char *report, unsigned long got)
+{
+	struct port_switch_pad *begun = &pad->begun;
+	int step;
+	if (report[0] == 0x21)
+	{
+		if (got >= 15 && (report[13] & 0x80))
+			port_switch_answer(pad, report[14], report + 15, got - 15);
+		return;
+	}
+	step = __atomic_load_n(&begun->step, __ATOMIC_ACQUIRE);
+	if (step < PORT_SWITCH_FULL)
+		begun->full = 1; /* already reporting in full before we ask */
+	else if (step == PORT_SWITCH_FULL)
+		__atomic_store_n(&begun->answered, step + 1, __ATOMIC_RELEASE); /* an answer as good as the other */
+	__atomic_store_n(&begun->speaks, 1, __ATOMIC_RELEASE);
+}
+
+/* the full report as the game's state, for a whole pad or for one half */
+static void port_switch_read_full(struct port_report_pad *pad, const unsigned char *report, enum port_report_half half,
+	struct port_report_state *state)
 {
 	/* the direction pad's four keys (down, up, right, left) as a number: two
 	   that face each other are none */
 	static const unsigned char ways[16] = {8, 4, 0, 8, 2, 3, 1, 2, 6, 5, 7, 6, 8, 4, 0, 8};
 	struct port_switch_pad *begun = &pad->begun;
-	const enum port_report_half half = pad->kind->half ? pad->kind->half(pad) : PORT_REPORT_WHOLE;
-	unsigned down;
-	int i, step, pair[2];
-	if (report[0] == 0x81 && got >= 2)
-	{
-		port_switch_answer(pad, 0x8000u | report[1], NULL, 0);
-		return PORT_REPORT_NOTHING;
-	}
-	if (report[0] == 0x3f && got >= 12)
-	{
-		__atomic_store_n(&begun->speaks, 1, __ATOMIC_RELEASE);
-		return pad->kind->half ? PORT_REPORT_NOTHING : port_switch_read_short(pad, report, state);
-	}
-	if (report[0] != 0x21 && (report[0] < 0x30 || report[0] > 0x33))
-		return PORT_REPORT_UNREADABLE;
-	if (got < 13)
-		return PORT_REPORT_UNREADABLE;
-	if (report[0] == 0x21 && got >= 15 && (report[13] & 0x80))
-		port_switch_answer(pad, report[14], report + 15, got - 15);
-	else if (report[0] != 0x21)
-	{
-		step = __atomic_load_n(&begun->step, __ATOMIC_ACQUIRE);
-		if (step < PORT_SWITCH_FULL)
-			begun->full = 1; /* already reporting in full before we ask */
-		else if (step == PORT_SWITCH_FULL)
-			__atomic_store_n(&begun->answered, step + 1, __ATOMIC_RELEASE); /* an answer as good as the other */
-		__atomic_store_n(&begun->speaks, 1, __ATOMIC_RELEASE);
-	}
-
-	/* Wait for start-up to finish before using the sticks. If writes are
-	   disabled, use whatever calibration is available. */
-	if (__atomic_load_n(&begun->step, __ATOMIC_ACQUIRE) < PORT_SWITCH_OVER &&
-		__atomic_load_n(&pad->refused, __ATOMIC_RELAXED) < PORT_REPORT_REFUSED_MOST)
-		return PORT_REPORT_NOTHING;
-	if (pad->kind->half && half == PORT_REPORT_WHOLE)
-		return PORT_REPORT_NOTHING; /* what sits in the grip is not known */
-	if (!begun->ends[0][1])
-		port_switch_measure(begun);
-	down = (report[3] & 0x04 ? PORT_PLACE_SOUTH : 0) | (report[3] & 0x08 ? PORT_PLACE_EAST : 0) |
+	int i, pair[2];
+	const unsigned down = (report[3] & 0x04 ? PORT_PLACE_SOUTH : 0) | (report[3] & 0x08 ? PORT_PLACE_EAST : 0) |
 		(report[3] & 0x01 ? PORT_PLACE_WEST : 0) | (report[3] & 0x02 ? PORT_PLACE_NORTH : 0) |
 		(report[5] & 0x40 ? PORT_PLACE_LEFT_BUMPER : 0) | (report[3] & 0x40 ? PORT_PLACE_RIGHT_BUMPER : 0) |
 		(report[4] & 0x01 ? PORT_PLACE_BACK : 0) | (report[4] & 0x02 ? PORT_PLACE_START : 0) |
@@ -425,6 +410,8 @@ static int port_switch_read(struct port_report_pad *pad, const unsigned char *re
 	port_report_places(pad, down, ways[report[5] & 15], state);
 	state->analog[PORT_ANALOG_LEFT_TRIGGER] = report[5] & 0x80 ? 0xff : 0;
 	state->analog[PORT_ANALOG_RIGHT_TRIGGER] = report[3] & 0x80 ? 0xff : 0;
+	if (!begun->ends[0][1])
+		port_switch_measure(begun);
 	for (i = 0; i < 2; i++)
 	{
 		if (half == (i ? PORT_REPORT_LEFT_HALF : PORT_REPORT_RIGHT_HALF))
@@ -433,6 +420,33 @@ static int port_switch_read(struct port_report_pad *pad, const unsigned char *re
 		state->stick[2 * i] = port_switch_stick(begun->ends[2 * i], pair[0]);
 		state->stick[2 * i + 1] = port_switch_stick(begun->ends[2 * i + 1], pair[1]);
 	}
+}
+
+static int port_switch_read(struct port_report_pad *pad, const unsigned char *report, unsigned long got, struct port_report_state *state)
+{
+	const enum port_report_half half = pad->kind->half ? pad->kind->half(pad) : PORT_REPORT_WHOLE;
+	if (report[0] == 0x81 && got >= 2)
+	{
+		port_switch_answer(pad, 0x8000u | report[1], NULL, 0);
+		return PORT_REPORT_NOTHING;
+	}
+	if (report[0] == 0x3f && got >= 12)
+	{
+		__atomic_store_n(&pad->begun.speaks, 1, __ATOMIC_RELEASE);
+		return pad->kind->half ? PORT_REPORT_NOTHING : port_switch_read_short(pad, report, state);
+	}
+	if ((report[0] != 0x21 && (report[0] < 0x30 || report[0] > 0x33)) || got < 13)
+		return PORT_REPORT_UNREADABLE;
+	port_switch_hear(pad, report, got);
+
+	/* Wait for start-up to finish before using the sticks. If writes are
+	   disabled, use whatever calibration is available. */
+	if (__atomic_load_n(&pad->begun.step, __ATOMIC_ACQUIRE) < PORT_SWITCH_OVER &&
+		__atomic_load_n(&pad->refused, __ATOMIC_RELAXED) < PORT_REPORT_REFUSED_MOST)
+		return PORT_REPORT_NOTHING;
+	if (pad->kind->half && half == PORT_REPORT_WHOLE)
+		return PORT_REPORT_NOTHING; /* what sits in the grip is not known */
+	port_switch_read_full(pad, report, half, state);
 	return PORT_REPORT_READ;
 }
 

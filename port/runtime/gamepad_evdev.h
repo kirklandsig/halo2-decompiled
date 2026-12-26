@@ -158,7 +158,8 @@ struct port_evdev_pad
 	unsigned stirs;   /* how many it has had */
 	uint64_t pressed; /* the press of a program's pad that is looked at, or 0 */
 	int used;         /* a program's pad has been pressed */
-	int shares;       /* its presses in a row that a real pad shared */
+	int shares;       /* its presses in a row that one real pad shared, */
+	struct port_evdev_pad *like; /* this one */
 	long long least, most; /* the shortest and the longest time from that pad's press to its own */
 
 	/* how its keys and axes are read by the kernel's names (gamepad_evdev_layout.c) */

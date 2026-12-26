@@ -1,5 +1,5 @@
 """Reads and checks gamepad scripts for run.py and the tests.
-Counts one step per action line even where the runtime makes two (port/runtime/gamepad_script.c)."""
+Counts one step per action line even where the runtime makes two (port/runtime/gamepad_script_lines.h)."""
 import os
 import re
 

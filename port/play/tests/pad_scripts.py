@@ -321,13 +321,10 @@ def scripts_runtime_reader():
         reads = os.path.join(work, "reads.txt")
         with open(reads, "w") as f:
             f.write(READ_FORMS_GOOD)
-        paths = scripts() + [bad, reads]
-        if '"mark"' in open(src).read():
-            # Use support for mark as the test for scripts with multiple pads, ticks and levels.
-            pads = os.path.join(work, "pads.txt")
-            with open(pads, "w") as f:
-                f.write(PAD_FORMS_GOOD)
-            paths.append(pads)
+        pads = os.path.join(work, "pads.txt")
+        with open(pads, "w") as f:
+            f.write(PAD_FORMS_GOOD)
+        paths = scripts() + [bad, reads, pads]
         waits = os.path.join(work, "waits.txt")
         with open(waits, "w") as f:
             f.write(WAIT_FORMS_GOOD + WAIT_FORMS_BAD)

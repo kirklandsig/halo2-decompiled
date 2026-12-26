@@ -40,7 +40,7 @@ written against ([Windows](docs/windows.md)).
 | `map_packs.c` | the player's own [map packs](../docs/map_packs.md) |
 | `memory.c`, `memory_*.h`, `code_memory.c`, `places_*.c` | the console's memory, pages for written code, the fixed places |
 | `sse_fixup.c`, `arm_faults.c` | unaligned moves done for the game; the report of a crash on Linux |
-| `input.c`, `gamepad_*.c` | the four ports; the gamepads of each system; the scripted one |
+| `input.c`, `input_presses.h`, `gamepad_*.c`, `gamepad_script_*.h` | the four ports; which presses a read of the game's sees; the gamepads of each system; the scripted one, its file and the screens it waits for |
 | `console.c` | language, video standard, region, launch |
 | `settings_table.h`, `settings.c`, `settings.py` | [every setting](../docs/settings.md), read by the game and by Python programs |
 | `player.c`, `log_limit.c` | the log, the messages for a player |

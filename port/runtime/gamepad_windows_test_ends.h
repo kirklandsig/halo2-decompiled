@@ -14,16 +14,14 @@ typedef void (__cdecl *fake_motor_hook)(unsigned long number, unsigned short lef
    here on, or NULL when a check has failed */
 static fake_motor_hook *motors_going(void *library)
 {
-	DWORD seen_in, seen_out;
 	static XINPUT_FEEDBACK feedback;
 	fake_motor_hook *hook = (fake_motor_hook *)GetProcAddress(library, "port_fake_motor_hook");
 	TEST_CHECK("XInitDevices", "the stand-in library has its motor call's hook", hook != NULL);
 	g_fake[2].plugged_in = 1;
 	/* the runtime registers its motor stop at exit here */
 	XInitDevices(3, g_device_types);
-	wait_for_changes(1, 0, 5000, &seen_in, &seen_out);
-	TEST_CHECK("XGetDeviceChanges", "the stand-in's gamepad is in the first port", seen_in == 1 && seen_out == 0);
-	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	TEST_CHECK("XGetDeviceChanges", "the stand-in's gamepad is in the first port", changes_are(1, 0));
+	HANDLE pad = open_port(0);
 	TEST_CHECK("XInputOpen", "opens the gamepad's port", pad != NULL);
 	if (pad)
 		rumble(pad, 3000, 6000, &feedback);

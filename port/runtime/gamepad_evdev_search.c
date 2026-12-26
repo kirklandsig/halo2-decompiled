@@ -119,8 +119,7 @@ static int port_evdev_unknown_count;
 static void port_evdev_note_unknown(const struct port_evdev_description *description)
 {
 	int i;
-	if (!description->by_ids || !port_bit(description->axes, ABS_X) || !port_bit(description->axes, ABS_Y) ||
-		port_evdev_first_button(description) == BTN_DIGI)
+	if (!description->by_ids || !port_bit(description->axes, ABS_X) || !port_bit(description->axes, ABS_Y))
 		return;
 	for (i = 0; i < port_evdev_unknown_count && port_evdev_unknown[i].ids != description->ids; i++)
 		;
@@ -159,12 +158,16 @@ static void port_evdev_tell_unknown(void)
 }
 
 /* whether an open event device is a gamepad: it reports BTN_A and a stick or
-   a direction pad, has a line or is half a gamepad, and SDL's device lists do not leave it out */
+   a direction pad, has a line or is half a gamepad, and SDL's device lists do not leave it out.
+   The motion sensor and the touch pad of a gamepad are devices of their own with
+   the gamepad's numbers, so its line fits them too: they have none of a
+   gamepad's buttons */
 static int port_evdev_is_gamepad(int fd)
 {
 	struct port_evdev_description description;
 	int given;
-	if (!port_evdev_describe(fd, &description) || port_evdev_ignored_device(&description))
+	if (!port_evdev_describe(fd, &description) || port_evdev_ignored_device(&description) ||
+		port_evdev_first_button(&description) == BTN_DIGI)
 		return 0;
 	if (port_evdev_choose_map(&description, &given) != NULL || port_evdev_which_half(&description) != PORT_EVDEV_WHOLE ||
 		(port_bit(description.keys, BTN_A) && (port_bit(description.axes, ABS_X) ||

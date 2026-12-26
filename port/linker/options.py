@@ -102,7 +102,7 @@ def add_run_options(ap):
         help="a scripted gamepad presses BUTTON (start-button, a-button, dpad-down, ...) SECONDS after the game's input "
              "starts, for HOLD seconds (default 0.5); repeatable, or a comma list")
     add("--pad-script", metavar="FILE",
-        help="the scripted gamepad follows FILE instead (its form: port/runtime/gamepad_script.c)")
+        help="the scripted gamepad follows FILE instead (its form: port/runtime/docs/gamepad_script.md)")
     add("--frame", nargs="?", type=int, const=0, default=None, metavar="N",
         help="write drawn picture N (without N the newest, at most one a second) to the run's folder; run.txt has its numbers")
     add("--trace-files", help="run under strace and list the files the program opens, by console drive (files.tsv)", **ON)

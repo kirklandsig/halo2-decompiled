@@ -24,6 +24,7 @@ struct port_evdev_map
 {
 	unsigned char guid[16];
 	unsigned short check; /* its crc field: for pads with this check of their name alone; 0: none */
+	int own; /* the player's, by a setting of the port's; else a launcher's or the window library's */
 	char *line;
 };
 
@@ -68,7 +69,7 @@ static unsigned short port_evdev_line_check(const char *line)
 
 /* keeps one line if it is for this host: a GUID of 32 hex digits and a
    comma, with no platform other than Linux and every condition holding */
-static void port_evdev_maps_add_line(struct port_evdev_maps *maps, const char *line, const char *end)
+static void port_evdev_maps_add_line(struct port_evdev_maps *maps, const char *line, const char *end, int own)
 {
 	unsigned char guid[16];
 	if (port_map_line(&line, end, "Linux", guid) != PORT_MAP_GOOD)
@@ -87,37 +88,31 @@ static void port_evdev_maps_add_line(struct port_evdev_maps *maps, const char *l
 		return;
 	memcpy(maps->map[maps->count].guid, guid, sizeof(guid));
 	maps->map[maps->count].check = port_evdev_line_check(maps->map[maps->count].line);
+	maps->map[maps->count].own = own;
 	maps->count++;
 }
 
-/* every line of a text (a variable's value or a file's) */
-static void port_evdev_maps_add_text(const char *text, size_t length)
+/* Every line of a TEXT: the value of the variable NAME, or what the file has that
+   it names. Of the port's own settings the player hears when no line is right */
+static void port_evdev_maps_add_text(const char *name, const char *text)
 {
-	const char *end = text + length;
-	while (text < end)
+	const int own = strncmp(name, "HALO2_", 6) == 0;
+	const char *line = text;
+	while (*line)
 	{
-		const char *line_end = text;
-		while (line_end < end && *line_end != '\n' && *line_end != '\r')
-			line_end++;
-		port_evdev_maps_add_line(&port_evdev_given, text, line_end);
-		text = line_end + 1;
+		const char *end = line + strcspn(line, "\r\n");
+		port_evdev_maps_add_line(&port_evdev_given, line, end, own);
+		line = *end ? end + 1 : end;
 	}
-}
-
-/* whether a setting is the port's own, whose text the player hears about */
-static int port_evdev_own_setting(const char *name)
-{
-	return strncmp(name, "HALO2_", 6) == 0;
+	if (own)
+		port_map_tell(name, text, strlen(text), "Linux");
 }
 
 static void port_evdev_maps_add_variable(const char *name)
 {
 	const char *text = port_setting(name);
-	if (!text)
-		return;
-	port_evdev_maps_add_text(text, strlen(text));
-	if (port_evdev_own_setting(name))
-		port_map_tell(name, text, strlen(text), "Linux");
+	if (text)
+		port_evdev_maps_add_text(name, text);
 }
 
 /* the lines of the file a variable names (a file of up to 16 MB) */
@@ -135,11 +130,8 @@ static void port_evdev_maps_add_file(const char *name)
 		return;
 	}
 	text = port_map_file_text(file);
-	if (!text)
-		return;
-	port_evdev_maps_add_text(text, strlen(text));
-	if (port_evdev_own_setting(name))
-		port_map_tell(name, text, strlen(text), "Linux");
+	if (text)
+		port_evdev_maps_add_text(name, text);
 	free(text);
 }
 
@@ -162,7 +154,7 @@ static void port_evdev_library_line(const char *line, const char *end)
 	static const char by_places[] = "hint:!SDL_GAMECONTROLLER_USE_BUTTON_LABELS:";
 	const char *places = memmem(line, (size_t)(end - line), by_places, sizeof(by_places) - 1);
 	if (!memmem(line, (size_t)(end - line), by_letters, sizeof(by_letters) - 1))
-		port_evdev_maps_add_line(&port_evdev_known_pads, line, places ? places : end);
+		port_evdev_maps_add_line(&port_evdev_known_pads, line, places ? places : end, 0);
 }
 
 /* the lines in one loaded library, when it is SDL */
@@ -283,9 +275,12 @@ int port_evdev_ignored_device(const struct port_evdev_description *description)
 /* the line for a device, or NULL: the bus, vendor and product (or name) must
    agree, and the name's check where the line gives one other than 0. The version
    agreeing or a match by name counts 4, a nonzero check field 2, and in the GUID a check of 0 or the
-   name's 1; the best, and of equals the last read */
+   name's 1; the best, and of equals the last read. For a half of a gamepad
+   (gamepad_evdev_halves.c) the player's own lines alone count: by one of the
+   lists that launchers hand on it would play by itself, with one stick */
 static const char *port_evdev_find_map(const struct port_evdev_maps *maps, const struct port_evdev_description *description)
 {
+	const int is_half = port_evdev_which_half(description) != PORT_EVDEV_WHOLE;
 	const char *best = NULL;
 	int best_score = -1, i;
 	for (i = 0; i < maps->count; i++)
@@ -293,6 +288,8 @@ static const char *port_evdev_find_map(const struct port_evdev_maps *maps, const
 		const unsigned char *guid = maps->map[i].guid;
 		const int check = maps->map[i].check;
 		int score = check ? 2 : 0;
+		if (is_half && !maps->map[i].own)
+			continue;
 		if (memcmp(guid, description->guid, 2) != 0 || (check && check != (description->guid[2] | description->guid[3] << 8)))
 			continue;
 		if (description->by_ids)

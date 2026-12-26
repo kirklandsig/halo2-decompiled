@@ -13,7 +13,7 @@ PORT_ONLINE_LINK_BASES names the others', so a system link search reaches
 them) and its own gamepad: a plan (menu_plans.py), whose presses this
 script makes when the copy shows the screen each one is for, through
 menu_pad.c (PORT_ONLINE_MENU_PAD), or a gamepad script of fixed times
-(port/runtime/gamepad_script.c's format, HALO2_PORT_GAMEPAD_SCRIPT).
+(port/runtime/docs/gamepad_script.md, HALO2_PORT_GAMEPAD_SCRIPT).
 PORT_ONLINE_TRACE is set, so the online service calls the game makes
 write a line each (online_host.h, port_net_trace).
 

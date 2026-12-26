@@ -516,6 +516,10 @@ static __attribute__((noreturn)) void port_physical_refused(uintptr_t start, siz
 		}
 	}
 #endif
+	/* the graphics memory's first place has the end of the game's: what keeps the one out keeps out both,
+	   and has been said */
+	if (__atomic_load_n(&port_twin_lacking, __ATOMIC_ACQUIRE))
+		port_places_end();
 	port_host_place_holder((const void *)start, length, holder, sizeof(holder));
 	snprintf(line, sizeof(line), "the game's memory (0x%08lx to 0x%08lx) could not be had: %s; the game "
 		"cannot run without it. " PORT_PLACE_HELP, low, high, holder);

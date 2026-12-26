@@ -1,7 +1,7 @@
 /* port/runtime/game_screens.h: where the game's memory says which of its
    screens is in front, whether that screen takes a button yet, and which
    row of its list has the focus, for the scripted gamepad's steps that wait
-   for a screen (gamepad_script.c). Offsets in bytes, in the layout of the
+   for a screen (gamepad_script_screens.h). Offsets in bytes, in the layout of the
    console's build, which the port's clang follows; gamepad_script_test.cpp
    holds each one against the game's own headers. */
 

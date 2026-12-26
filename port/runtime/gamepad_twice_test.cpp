@@ -432,6 +432,43 @@ static void check_kept_after_another(stand_in *in_port[4])
 	send(shown, EV_KEY, BTN_A, 1, now() - 20000);
 	TEST_CHECK(g_call, "what one pad said in a port does not count for the next one there: that one makes room too",
 		played && empty && ports && told(1, 1, 3000) && a_in(0, true) && !plays(1));
+	close(kept->end);
+	close(shown->end);
+	told(0, 1, 3000);
+}
+
+/* a program's pad that plays, a friend's, and last the one that the program's is a copy of. The friend presses a few
+   times just when the player does */
+static void check_friend(void)
+{
+	stand_in *asleep = make(0x045e, 0x0b20), *copy = make(0x28de, 0x11ff), *friends = make(0x045e, 0x0b13), *pad = make(0x045e, 0x0b20);
+	bool ready = plug(asleep) == 0 && plug(copy) == WAITS && told(1, 0, 3000);
+	close(asleep->end);
+	ready = ready && told(0, 1, 3000);
+	send(copy, EV_KEY, BTN_A, 1, now() - 1000);
+	send(copy, EV_KEY, BTN_A, 0, now() - 900);
+	g_in = 0;
+	for (int i = 0; i < 300 && !g_in; i++) /* (it has a port once its press was looked at) */
+		told(0, 0, 10);
+	const DWORD first = g_in;
+	const int second = plug(friends), third = plug(pad);
+	ready = ready && first && second >= 0 && third >= 0 && told(1u << second | 1u << third, 0, 3000);
+	const long t = now() + 3000; /* (ahead, so that no pause of this test makes a press late) */
+	DWORD in = 0, out = 0;
+	for (int i = 0; i < 200 && !(in && out); i++)
+	{
+		if (i >= 9 && i < 14)
+		{
+			send(friends, EV_KEY, BTN_A, 1, t + i * 200 + 3);
+			send(friends, EV_KEY, BTN_A, 0, t + i * 200 + 83);
+		}
+		both(pad, copy, t + i * 200, 6 + i % 4);
+		told(0, 0, 8);
+		in |= g_in;
+		out |= g_out;
+	}
+	TEST_CHECK(g_call, "a friend who presses just then too keeps the port, and the player's own pad has the player's",
+		ready && in == first && out == (first | 1u << third) && plays(second));
 }
 
 int main()
@@ -449,6 +486,7 @@ int main()
 	check_kept(in_port);
 	check_full(in_port);
 	check_kept_after_another(in_port);
+	check_friend();
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return test_failures != 0;
 }

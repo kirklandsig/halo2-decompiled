@@ -150,7 +150,7 @@ struct port_packs
 /* The game's search in its list for a map's number (level_find_multiplayer_map,
    src/level_catalog.cpp): the address of the entry, or 0. While the game asks
    for the packages the list has the disc's own maps alone. By the game's name
-   and defined weakly, as its screens in gamepad_script.c: a program without
+   and defined weakly, as its screens in gamepad_script_screens.h: a program without
    the game has no list. */
 port_game_address __attribute__((fastcall)) port_map_on_disc(LONG map)
 	__asm__("?level_find_multiplayer_map@@Y" PORT_CC("I") "PAUs_multiplayer_level_entry@@J@Z") __attribute__((weak));

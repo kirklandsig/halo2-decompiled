@@ -110,9 +110,9 @@ void PORT_HOST_CALL port_gamepad_away(unsigned ports);
 /* The state of a keyboard and mouse that have PORT to themselves, as with
    port_gamepad_set_state, but lent: while every port is taken,
    port_gamepad_claim gives this one to a gamepad that comes, so a fourth
-   gamepad plays too. 0 as long as none has come. 1: one is in, this state
-   was not taken, and from now on the keyboard's state goes beside it
-   (port_gamepad_beside). */
+   gamepad plays too. 0 as long as none has come. 1: one is in, or was and
+   has gone again; this state was not taken, and from now on the keyboard's
+   state goes beside it (port_gamepad_beside). */
 int PORT_HOST_CALL port_gamepad_lend(int port, unsigned short buttons, const unsigned char analog[8],
 	short left_x, short left_y, short right_x, short right_y);
 /* Return the game's port number (0 to 3) for the claimed port.

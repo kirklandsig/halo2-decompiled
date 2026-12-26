@@ -1,7 +1,8 @@
 /* port/runtime/input.c: the game's four gamepad ports. Host input code
    plugs in gamepads, supplies their states and reads the requested motor
    speeds through port_gamepad_* (host_input.h). The game sees these through
-   its usual device calls. XInitDevices starts the host's gamepad backend
+   its usual device calls; which presses each of its reads has is in
+   input_presses.h. XInitDevices starts the host's gamepad backend
    or replays a script (gamepad_script.c, HALO2_PORT_GAMEPAD_SCRIPT).
 
    What the callers rely on (input_gamepads.cpp):
@@ -32,6 +33,7 @@
 
 #include "runtime.h"
 #include "monotonic.h"
+#include "input_presses.h"
 
 #ifdef __APPLE__
 /* port/macos/host/gamepad_mac.c: looks at the gamepads, once a frame, with
@@ -51,44 +53,6 @@ struct port_xdevice_type port_xdevice_voice_microphone = {3};
 struct port_xdevice_type port_xdevice_voice_headphone = {4};
 
 #define PORT_GAMEPAD_PORTS 4
-
-/* A button's presses, as the game is to see them (port_input_look,
-   port_input_taken). The eight analog buttons come first, then the sixteen
-   bits of the others */
-#define PORT_INPUT_BUTTONS (8 + 16)
-struct port_input_button
-{
-	BYTE down; /* as the last look had it */
-	BYTE given; /* as the game's last read had it */
-	BYTE waiting; /* presses the game has not had yet, two at most */
-	BYTE highest; /* an analog button's highest value in those presses */
-	BYTE threshold; /* an analog button is down above this */
-	BYTE held_over; /* down since the player was away: up for the game until it is let go */
-};
-
-struct port_input_presses
-{
-	struct port_input_button button[PORT_INPUT_BUTTONS];
-	uint64_t look; /* the console's last look (port_input_console_looks) */
-	uint64_t read; /* the game's last read; both in nanoseconds, 0: none yet */
-};
-
-/* the console's game reads its gamepads once a picture, and a picture lasts
-   two of the television's fields: nanoseconds at 59.94 fields a second, and
-   at the 50 of the 50 Hz standard (port_video_fifty) */
-#define PORT_INPUT_PICTURE_60 33366667ull
-#define PORT_INPUT_PICTURE_50 40000000ull
-static uint64_t port_input_picture = PORT_INPUT_PICTURE_60;
-/* a game that read nothing for longer than this was not in a long frame but
-   away (a level's loading), as the console's game is then */
-#define PORT_INPUT_AWAY 1000000000ull
-
-/* Some PC triggers rest a little above zero. At each map's start the game
-   resets its thresholds to zero, so even a resting trigger can count as a
-   pull and skip a film. input_read_gamepads raises the threshold only after
-   a pull exceeds 32. The port sets its own cutoff at about an eighth of
-   the full range and treats readings up to this value out of 255 as zero. */
-#define PORT_INPUT_TRIGGER_REST 30
 
 struct port_gamepad
 {
@@ -110,8 +74,11 @@ static struct
 	struct port_input_presses presses;
 } port_gamepad_second[PORT_GAMEPAD_PORTS];
 /* the port whose keyboard lets a gamepad in when no other port is free
-   (port_gamepad_lend), or -1; lock held */
+   (port_gamepad_lend), or -1; and the one where a gamepad has come in that the
+   keyboard's source has not been told of yet, or -1: that gamepad may be gone
+   again, and another one there. Lock held */
 static int port_gamepad_lent = -1;
+static int port_gamepad_let_in = -1;
 static DWORD port_gamepad_insertions;
 static DWORD port_gamepad_removals;
 static pthread_mutex_t port_input_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -209,6 +176,7 @@ static int port_gamepad_take(unsigned ports)
 	{
 		result = port_gamepad_lent;
 		port_gamepad_lent = -1;
+		port_gamepad_let_in = result;
 		port_gamepad_second[result].there = 1;
 		port_gamepad_second[result].state = port_gamepads[result].state.Gamepad;
 		port_gamepad_second[result].presses = port_gamepads[result].presses;
@@ -240,157 +208,6 @@ void PORT_HOST_CALL port_gamepad_device(int port)
 	pthread_mutex_lock(&port_input_lock);
 	port_gamepads[port].device = 1;
 	pthread_mutex_unlock(&port_input_lock);
-}
-
-/* Tells whether an analog button is down at its new pressure. The threshold
-   follows the pressure with the game's release and press margins, so a
-   player can release a trigger partway and pull it again. */
-static int port_input_analog_down(struct port_input_button *button, BYTE value)
-{
-	int down = value > button->threshold;
-	if (down)
-	{
-		if (value > 0x20 && value - 0x20 > button->threshold)
-			button->threshold = (BYTE)(value - 0x20);
-	}
-	else if (value + 0x40 < button->threshold)
-		button->threshold = (BYTE)(value + 0x40);
-	return down;
-}
-
-/* Samples one source and queues a press when a button goes from up to down.
-   Keeps at most two presses per button, counting a press still down at the
-   game's last read. Lock held. */
-static void port_input_look(struct port_input_presses *presses, const struct port_input_gamepad *pad)
-{
-	int i;
-	for (i = 0; i < PORT_INPUT_BUTTONS; i++)
-	{
-		struct port_input_button *button = &presses->button[i];
-		const int down = i < 8 ? port_input_analog_down(button, pad->bAnalogButtons[i]) : pad->wButtons >> (i - 8) & 1;
-		if (down && !button->down && button->waiting < (button->given ? 1 : 2))
-			button->waiting++;
-		if (!down)
-			button->held_over = 0;
-		button->down = (BYTE)down;
-		if (i < 8 && down && pad->bAnalogButtons[i] > button->highest)
-			button->highest = pad->bAnalogButtons[i];
-	}
-}
-
-/* Samples a real gamepad's unchanged state at the console's frame intervals
-   up to now. A tap between samples is lost, but presses the console would
-   have seen during a long frame wait for the game's next reads. Lock held. */
-static void port_input_console_looks(struct port_input_presses *presses,
-	const struct port_input_gamepad *pad, uint64_t now)
-{
-	if (!presses->read || now < presses->look + port_input_picture)
-		return;
-	presses->look += (now - presses->look) / port_input_picture * port_input_picture;
-	port_input_look(presses, pad); /* (nothing changed: one look is as good as several) */
-}
-
-/* Replaces the source's state. For a real gamepad it samples the old state
-   up to the time of the change (when, in monotonic nanoseconds).
-   For keys, scripts and other sources it samples every new state. Lock held. */
-static void port_input_change(struct port_input_presses *presses, int device, uint64_t when,
-	struct port_input_gamepad *pad,
-	WORD buttons, const BYTE analog[8], short left_x, short left_y, short right_x, short right_y)
-{
-	int i;
-	if (device)
-		port_input_console_looks(presses, pad, when);
-	pad->wButtons = buttons;
-	memcpy(pad->bAnalogButtons, analog, sizeof(pad->bAnalogButtons));
-	for (i = 6; i < 8; i++)
-		if (analog[i] <= PORT_INPUT_TRIGGER_REST)
-			pad->bAnalogButtons[i] = 0;
-	pad->sThumbLX = left_x;
-	pad->sThumbLY = left_y;
-	pad->sThumbRX = right_x;
-	pad->sThumbRY = right_y;
-	if (!device)
-		port_input_look(presses, pad);
-}
-
-/* Returns the source's state for this read, including queued presses. The caller holds port_input_lock.
-   Each queued press gives the game one read with the button down. If the last read was down,
-   the game gets a read up first so it can tell the presses apart. A queued press of a released
-   analog button uses the highest pressure recorded for that button.
-
-   After more than a second without a read, the function drops queued presses from real gamepads.
-   It keeps up to one per button from other sources because scripted frames can take seconds. */
-static struct port_input_gamepad port_input_taken(struct port_input_presses *presses,
-	int device, const struct port_input_gamepad *pad)
-{
-	struct port_input_gamepad taken = *pad;
-	const uint64_t now = port_monotonic_ns();
-	const int away = presses->read && now - presses->read > PORT_INPUT_AWAY;
-	int i;
-	if (device && !away)
-		port_input_console_looks(presses, pad, now);
-	if (away)
-		for (i = 0; i < PORT_INPUT_BUTTONS; i++)
-			if (presses->button[i].waiting > (device ? 0 : 1))
-				presses->button[i].waiting = device ? 0 : 1;
-	port_input_look(presses, pad); /* this read's own */
-	for (i = 0; i < PORT_INPUT_BUTTONS; i++)
-	{
-		struct port_input_button *button = &presses->button[i];
-		if (!button->waiting)
-			button->given = button->down;
-		else if (button->given)
-		{
-			button->given = 0;
-			if (i < 8)
-				taken.bAnalogButtons[i] = 0;
-			else
-				taken.wButtons &= (WORD)~(1u << (i - 8));
-		}
-		else
-		{
-			button->given = 1;
-			button->waiting--;
-			if (i >= 8)
-				taken.wButtons |= (WORD)(1u << (i - 8));
-			else if (!button->down)
-				taken.bAnalogButtons[i] = button->highest;
-		}
-		if (i < 8 && !button->waiting)
-			button->highest = button->down ? pad->bAnalogButtons[i] : 0;
-	}
-	presses->read = now;
-	presses->look = now;
-	return taken;
-}
-
-/* a gamepad's state as the game is to have it: all let go while the player
-   is away from it, and after that without the buttons still held from then.
-   Such a button was given as up, so its next press comes at once; lock held */
-static void port_input_leave_out(struct port_input_presses *presses, struct port_input_gamepad *taken, int away)
-{
-	int i;
-	if (away)
-		memset(taken, 0, sizeof(*taken));
-	for (i = 0; i < PORT_INPUT_BUTTONS; i++)
-		if (away || presses->button[i].held_over)
-		{
-			presses->button[i].given = 0;
-			if (i < 8)
-				taken->bAnalogButtons[i] = 0;
-			else
-				taken->wButtons &= (WORD)~(1u << (i - 8));
-		}
-}
-
-/* whether a press waits for the game's next reads; lock held */
-static int port_input_waiting(const struct port_input_presses *presses)
-{
-	int i;
-	for (i = 0; i < PORT_INPUT_BUTTONS; i++)
-		if (presses->button[i].waiting)
-			return 1;
-	return 0;
 }
 
 /* the presses that are over and that the game has not had: none from now on
@@ -511,7 +328,8 @@ int PORT_HOST_CALL port_gamepad_lend(int port, WORD buttons, const BYTE analog[8
 	if (port < 0 || port >= PORT_GAMEPAD_PORTS)
 		return 0;
 	pthread_mutex_lock(&port_input_lock);
-	beside = port_gamepad_second[port].there;
+	beside = port_gamepad_second[port].there || port_gamepad_let_in == port;
+	port_gamepad_let_in = -1;
 	if (!beside)
 	{
 		port_gamepad_lent = port;

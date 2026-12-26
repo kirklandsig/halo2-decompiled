@@ -198,11 +198,11 @@ static void check_keyboard_and_four()
 	TEST_CHECK("input_gamepads.cpp", "pulled out it is a removal, and its player's port is empty",
 		g_changes == 0x1 && input_current_buttons_and_sticks(0) == NULL && input_current_buttons_and_sticks(1) != NULL);
 	g_changes = 0;
-	port_gamepad_connect(0);
-	port_gamepad_lend(0, 0, key, 0, 0, 0, 0);
+	const int told = port_gamepad_lend(0, 0, key, 0, 0, 0, 0);
+	port_gamepad_beside(0, 0, key, 0, 0, 0, 0);
 	input_update_all();
 	TEST_CHECK("input_gamepads.cpp", "the next key is an insertion, and it plays there again",
-		g_changes == 0x1000 && input_current_buttons_and_sticks(0) != NULL && input_current_buttons_and_sticks(0)->analog_buttons[0] == 0xff);
+		told && g_changes == 0x1000 && input_current_buttons_and_sticks(0) != NULL && input_current_buttons_and_sticks(0)->analog_buttons[0] == 0xff);
 }
 
 int main()

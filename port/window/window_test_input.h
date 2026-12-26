@@ -861,6 +861,37 @@ static void send_pad_event(int fd, unsigned short type, unsigned short code, lon
 	host_write(fd, &event, sizeof(event));
 }
 
+/* Two more gamepads take the last ports, and the fourth shares the keyboard's. It is
+   gone again before the window has given the game anything, as one with a bad contact is
+   while a level loads: the game asks for it, and a key still answers */
+static void beside_passing()
+{
+	int fds[3][2], taken = 0;
+	DWORD insertions, removals = 0;
+	for (int i = 0; i < 3; i++)
+	{
+		host_pipe(fds[i]);
+		taken += port_evdev_attach(fds[i][0]) == (i + 2) % 4;
+	}
+	host_close(fds[2][1]);
+	for (int i = 0; i < 2000 && !(removals & 1); i++)
+	{
+		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+		Sleep(1);
+	}
+	TEST_CHECK("beside", "a fourth gamepad comes into the keyboard's port and goes", taken == 3 && (removals & 1) != 0);
+	push_key(KEY_Q, true);
+	bool answered = false;
+	for (int i = 0; i < 300 && !answered; i++)
+	{
+		present_test_frame();
+		answered = read_pad(g_pad) && analog_is(0, 255, 0, 0, 0, 0, 0, 0);
+		Sleep(10);
+	}
+	TEST_CHECK("beside", "the next key brings the keyboard back", answered);
+	push_key(KEY_Q, false);
+}
+
 static void mode_beside()
 {
 	start_input();
@@ -896,6 +927,8 @@ static void mode_beside()
 		analog_is(0, 255, 0, 0, 0, 0, 0, 0));
 	TEST_CHECK("beside", "the gamepad's port keeps its own state", read_pad(pad) && analog_is(255, 0, 0, 0, 0, 0, 0, 0));
 	push_key(KEY_Q, false);
+	read_pad(g_pad);
+	beside_passing();
 }
 
 /* four gamepads that are on before the window opens: none of the four ports is left, and

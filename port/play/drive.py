@@ -112,7 +112,7 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
     def from_now(lines):
         """The lines with a mark before them, so that their times count from now. Of the lines the runtime reads
         together only the first one's +TIME counts from that moment, the others' from the line before
-        (port/runtime/gamepad_script.c, port_script_place): without the mark a second batch would wait for the
+        (port/runtime/gamepad_script_lines.h, port_script_place): without the mark a second batch would wait for the
         last hold of the first."""
         return ["now mark"] + list(lines) if lines and lines[0].startswith("+") else lines
 

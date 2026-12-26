@@ -588,18 +588,18 @@ static void port_report_pad_off(struct port_report_pad *pad)
 	}
 }
 
-/* the pad takes nothing: 1 when that is the last time it is asked */
-static int port_report_refused(struct port_report_pad *pad)
+/* the pad has not taken a report for its motors; after so many it is asked no
+   more */
+static void port_report_refused(struct port_report_pad *pad)
 {
 	if (pad->refused + 1 < PORT_REPORT_REFUSED_MOST)
 	{
 		pad->refused++;
-		return 0;
+		return;
 	}
 	__atomic_store_n(&pad->refused, PORT_REPORT_REFUSED_MOST, __ATOMIC_RELAXED);
 	fprintf(stderr, "port runtime: gamepads: the %s (%04lx:%04lx) refuses what its motors are sent; it does "
 		"not rumble\n", pad->kind->name, pad->model >> 16, pad->model & 0xffff);
-	return 1;
 }
 
 /* the next report of a pad's start-up or for its lamps: 1 while there is one,
@@ -623,50 +623,38 @@ static int port_report_begin(struct port_report_pad *pad, int port, long long no
 	return length >= 0;
 }
 
-/* what one pad has to be sent now; the sending lock held */
-static void port_report_pad_send(struct port_report_pad *pad, long long now)
+/* what became of a pad's last report; 0 while the pad is busy with it. The
+   sending lock held */
+static int port_report_settled(struct port_report_pad *pad, int silent, long long now)
 {
-	unsigned short strong = 0, weak = 0;
-	unsigned long length;
-	int port, open, silent, speeds, taken, waited;
-	pthread_mutex_lock(&port_report_lock);
-	open = pad->open && !pad->ended;
-	pthread_mutex_unlock(&port_report_lock);
-	if (!open)
-		return;
-	if (port_gamepad_ending())
-	{
-		/* the last reports it gets from this program */
-		pad->ended = 1;
-		port_report_pad_off(pad);
-		return;
-	}
-	/* A reader in the middle of a report gets to finish first. */
-	if (pthread_mutex_trylock(&port_report_turn_lock) != 0)
-		return;
-	silent = port_report_is_silent(pad, now);
-	port = port_report_front(pad)->port;
-	pthread_mutex_unlock(&port_report_turn_lock);
-	waited = pad->waits;
+	const int waited = pad->waits;
+	int taken;
 	if (port_report_busy(pad, &taken))
 	{
 		if ((silent || now - pad->waits_since > PORT_REPORT_LONGEST_MS) && port_report_calls.cancel)
 			port_report_calls.cancel(pad->out, (void *)pad->progress);
-		return;
+		return 0;
 	}
-	if (waited && taken && pad->waits_motors)
-		pad->refused = 0;
-	if (!taken && pad->waits_motors)
+	if (pad->waits_motors && !taken)
 	{
 		/* (the speeds are what they were) */
 		__atomic_store_n(&pad->sent, pad->sent_before, __ATOMIC_RELAXED);
 		pad->sent_at = 0;
-		if (port_report_refused(pad))
-			return;
+		port_report_refused(pad);
 	}
-	if (silent || pad->refused >= PORT_REPORT_REFUSED_MOST || port_report_begin(pad, port_gamepad_seat(port), now))
-		return;
-	/* (one whose port another has now: its motors stop) */
+	else if (pad->waits_motors && waited)
+		pad->refused = 0;
+	return 1;
+}
+
+/* the motor speeds that the game wants at a port, or none for a pad whose port
+   another has now: sent when they are others than the last ones, and again while
+   they are held. The sending lock held */
+static void port_report_send_speeds(struct port_report_pad *pad, int port, long long now)
+{
+	unsigned short strong = 0, weak = 0;
+	unsigned long length;
+	int speeds;
 	if (port >= 0)
 		port_gamepad_rumble(port, &strong, &weak);
 	speeds = (strong >> 8) << 8 | weak >> 8;
@@ -687,6 +675,33 @@ static void port_report_pad_send(struct port_report_pad *pad, long long now)
 	}
 	else if (pad->out)
 		port_report_refused(pad);
+}
+
+/* what one pad has to be sent now; the sending lock held */
+static void port_report_pad_send(struct port_report_pad *pad, long long now)
+{
+	int port, open, silent;
+	pthread_mutex_lock(&port_report_lock);
+	open = pad->open && !pad->ended;
+	pthread_mutex_unlock(&port_report_lock);
+	if (!open)
+		return;
+	if (port_gamepad_ending())
+	{
+		/* the last reports it gets from this program */
+		pad->ended = 1;
+		port_report_pad_off(pad);
+		return;
+	}
+	/* A reader in the middle of a report gets to finish first. */
+	if (pthread_mutex_trylock(&port_report_turn_lock) != 0)
+		return;
+	silent = port_report_is_silent(pad, now);
+	port = port_report_front(pad)->port;
+	pthread_mutex_unlock(&port_report_turn_lock);
+	if (port_report_settled(pad, silent, now) && !silent && pad->refused < PORT_REPORT_REFUSED_MOST &&
+		!port_report_begin(pad, port_gamepad_seat(port), now))
+		port_report_send_speeds(pad, port, now);
 }
 
 void port_report_pads_send(void)
@@ -745,6 +760,21 @@ static void port_report_close(struct port_report_pad *pad)
 	pthread_mutex_unlock(&port_report_turn_lock);
 }
 
+/* a report of this number has come: the pad is within reach, and one of the steady
+   ones has to be followed by more. The turn lock held */
+static void port_report_heard(struct port_report_pad *pad, unsigned char number)
+{
+	if (number == pad->kind->steady[0] || number == pad->kind->steady[1])
+		pad->heard = (unsigned)port_report_milliseconds() | 1;
+	else if (number == pad->kind->short_report && pad->heard)
+	{
+		/* A power cycle can finish before the timeout. Short
+		   reports on their own need no timer. */
+		pad->silent = 1;
+		pad->heard = 0;
+	}
+}
+
 static void *port_report_thread(void *argument)
 {
 	struct port_report_pad *pad = argument;
@@ -764,17 +794,7 @@ static void *port_report_thread(void *argument)
 		pthread_mutex_lock(&port_report_turn_lock);
 		result = got ? pad->kind->read(pad, report, got, &state) : PORT_REPORT_UNREADABLE;
 		if (result != PORT_REPORT_UNREADABLE)
-		{
-			if (report[0] == pad->kind->steady[0] || report[0] == pad->kind->steady[1])
-				pad->heard = (unsigned)port_report_milliseconds() | 1;
-			else if (report[0] == pad->kind->short_report && pad->heard)
-			{
-				/* A power cycle can finish before the timeout. Short
-				   reports on their own need no timer. */
-				pad->silent = 1;
-				pad->heard = 0;
-			}
-		}
+			port_report_heard(pad, report[0]);
 		switch (result)
 		{
 		case PORT_REPORT_READ:

@@ -10,7 +10,7 @@ import re
 
 from winplay.paths import SCRIPTS, refuse
 
-PRESS_DEFAULT_HOLD = 0.5        # seconds of a press with no hold time of its own (port/runtime/gamepad_script.c)
+PRESS_DEFAULT_HOLD = 0.5        # seconds of a press with no hold time of its own (port/runtime/gamepad_script_lines.h)
 THEN_GAP = 10.0                 # seconds between the first script's last step and a second script's start
 THEN_ROUNDS = 2000              # the most rounds of a repeated second script
 # The answers count their pushes in the game's reads of the gamepad, one a frame. While frames come faster than so many of the

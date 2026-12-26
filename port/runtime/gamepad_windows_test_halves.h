@@ -88,7 +88,7 @@ static HANDLE check_halves_start()
 	/* Each successive port lights one more lamp. The first three masks are 1, 3 and 7. */
 	TEST_CHECK("WriteFile", "both light the lamp of that port",
 		switch_lamps_reach(FAKE_HALF_LEFT, 1) && switch_lamps_reach(FAKE_HALF_RIGHT, 1));
-	return XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	return open_port(0);
 }
 
 static void check_halves_play(HANDLE pad)
@@ -136,8 +136,8 @@ static void check_more_pairs()
 	static XINPUT_FEEDBACK feedback;
 	/* After the spare takes over, the first pair is LEFT with RIGHT_2
 	   and the second is LEFT_2 with RIGHT. */
-	HANDLE first = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL),
-		second = XInputOpen(XDEVICE_TYPE_GAMEPAD, 1, XDEVICE_NO_SLOT, NULL);
+	HANDLE first = open_port(0),
+		second = open_port(1);
 	if (!first || !second)
 	{
 		TEST_CHECK("XInputOpen", "both gamepads open", false);
@@ -171,7 +171,7 @@ static void check_silent_halves()
 {
 	static XINPUT_FEEDBACK feedback;
 	fake_switch_pad &far = g_switch_pads[FAKE_HALF_RIGHT_2], &grip = g_switch_pads[FAKE_GRIP_SIDE];
-	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	HANDLE pad = open_port(0);
 	if (pad)
 		rumble(pad, 0x8000, 0x8000, &feedback);
 	switch_keys(FAKE_HALF_RIGHT_2, 0x000004);
@@ -186,7 +186,7 @@ static void check_silent_halves()
 	far.quiet = 0;
 	TEST_CHECK("XGetDeviceChanges", "back in reach it plays in its port, without being asked anew, and its motor is stopped", changes_are(1, 0) &&
 		far.asked == 4 && switch_motors_reach(FAKE_HALF_RIGHT_2, 0, 0));
-	pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	pad = open_port(0);
 	TEST_CHECK("XInputGetState", "with each key and nothing held", pad && halves_buttons(pad, FAKE_HALF_LEFT, FAKE_HALF_RIGHT_2));
 	if (pad)
 		XInputClose(pad);
@@ -211,7 +211,7 @@ static void check_silent_halves()
 	grip.mute = 0;
 	TEST_CHECK("XGetDeviceChanges", "a half taken out of the grip goes too, and the next one there is greeted and plays", gone && changes_are(4, 0) &&
 		half_was_asked(FAKE_GRIP_SIDE, 5) && grip.greeted == 2);
-	pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 2, XDEVICE_NO_SLOT, NULL);
+	pad = open_port(2);
 	TEST_CHECK("XInputGetState", "the new half has its own stick centre", pad && read_state(pad) && sticks_are(0, 0, 0, 0));
 	if (pad)
 		XInputClose(pad);
@@ -282,7 +282,7 @@ static int run_halves_grip(const char *, void *library)
 	empty.mute = 0;
 	TEST_CHECK("XGetDeviceChanges", "a refused question about the half is asked again and the two play",
 		changes_are(1, 0) && half_was_asked(FAKE_GRIP_SIDE, 6));
-	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	HANDLE pad = open_port(0);
 	TEST_CHECK("XInputGetState", "with every key and both sticks", pad && halves_buttons(pad, FAKE_GRIP_SIDE_2, FAKE_GRIP_SIDE) &&
 		halves_sticks(pad, FAKE_GRIP_SIDE_2, FAKE_GRIP_SIDE));
 	if (pad)
@@ -340,8 +340,7 @@ static int run_halves_beside(const char *, void *library)
 	half_in(FAKE_HALF_LEFT, 1);
 	half_in(FAKE_HALF_RIGHT, 2);
 	XInitDevices(3, g_device_types);
-	wait_for_changes(0, 0, 3000, &seen_in, &seen_out);
-	TEST_CHECK("XGetDeviceChanges", "with both there from the start only the library's gamepad is in a port", seen_in == 1 && seen_out == 0);
+	TEST_CHECK("XGetDeviceChanges", "with both there from the start only the library's gamepad is in a port", just_these_come(1, 3000));
 	for (int i = 0; i < 6; i++)
 		press_halves(0, i & 1 ? 2101 : 3200);
 	TEST_CHECK("XGetDeviceChanges", "two halves whose presses it shares never get a port", nothing_changes(300));
