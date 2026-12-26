@@ -1,8 +1,6 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* The channels: the windows that show the user interface's screens, change from one screen to the next and
-   pass input to the focused widget. Besides the common base there are the main menu's background, the menu
-   windows with their history of screens, and the prompt and notices of the online service. The last part
-   draws a screen's widgets back to front. */
+// Each channel manages the screens in one window and routes input to its
+// focused widget. Menu windows also keep a history of previous screens.
 
 #include "filter_storage.h"
 #include "base_definitions.h"
@@ -18,16 +16,16 @@
 #include "window_manager.h"
 #include "ui_definition.h"
 #include "session_lobby.h"
-#include "local_players.h"
 #include "player_slot_state.h"
 #include "player_slots.h"
 #include "screen_widget_core.h"
 #include "ui_heap_release_block.h"
-#include "record_pool.h"
 #include "render_filters_and_visibility.h"
+#include "render_targets.h"
 #include "screen_ids.h"
 
-#if !GAME_BUILD // in the PC version, fields of the window manager (globals.h)
+// The port reads these fields through the window manager in globals.h.
+#if !GAME_BUILD
 char g_window_manager_shell_mode;
 extern dword g_window_manager_time_ms;
 real g_window_manager_near_depth;
@@ -36,16 +34,18 @@ real g_window_manager_far_depth;
 #endif
 
 __declspec(noinline) void window_channel_blur_background(real fade);
-void window_channel_poll_notifications(c_online_notification_channel *channel);
-void window_channel_update_notification(c_online_notification_channel *channel);
-
 void window_channel_load_menu_background(c_window_channel *channel);
 void window_channel_draw_screen(c_ui_screen *screen, long window);
 
-/* This rounds to the nearest whole number. */
+// Round the tint channels in place with the current floating-point rounding mode.
 #define REAL_TO_LONG(x, result) __asm { fld x } __asm { fistp result }
 
-/* ---- the base channel ---- */
+enum
+{
+	k_screen_no_flags = 0,
+	k_screen_no_users = 0,
+	k_empty_focus_byte = 0xff
+};
 
 // Each window starts with the shared index until window_manager_initialize assigns its index.
 // @retail 0x234e43
@@ -96,9 +96,8 @@ void c_window_channel::dispose()
 	focus = 0;
 }
 
-// Builds the next screen, makes it the current one and starts the animations of both; the old screen stays as
-// the previous one until its closing animation ends. On a return to an earlier screen (bit 0 of the request's
-// type) the animations run backward and the focus kept in the request is restored.
+// Keep the old screen until its closing animation ends. Going back reverses
+// the animations and restores the focus saved in the request.
 // @retail 0x234ebc
 void c_window_channel::update()
 {
@@ -144,38 +143,43 @@ void c_window_channel::update()
 		previous->update_tree();
 }
 
-/* Not a member of e_screen_id: no screen has this number. */
-enum { k_untinted_screen_id = 0xd4 };
+enum
+{
+	k_untinted_screen_id = 0xd4, // No entry in e_screen_id has this number.
+	k_default_tint_rgb = 0xf
+};
+#define k_color_channel_scale 255.f
+#define k_default_tint_alpha 191.25
 
-// Adds the fades of screens that pass screen_has_underlying_window and caps the tint and blur at
-// full strength. The campaign and multiplayer have no blur. If no screen passes the test there,
-// the current screen still tints the view, whatever screen it is: k_untinted_screen_id is no screen's.
+// Combine the screen fades before tinting and blurring the background.
 // @retail 0x234f8c
 void c_window_channel::render(long window)
 {
 	s_ui_globals_definition *globals = ui_definition_get();
-	bool fading = false;
+	bool blur = false;
 	real fade = 0.f;
 	short mode = g_window_manager_shell_mode;
 
+	// Include screens still opening or closing.
 	if (previous && screen_has_underlying_window(previous))
 	{
 		fade = screen_get_fade(previous);
-		fading = true;
+		blur = true;
 	}
 	if (current && screen_has_underlying_window(current))
 	{
 		fade += screen_get_fade(current);
-		fading = true;
+		blur = true;
 	}
 	if (next && screen_has_underlying_window(next))
 	{
 		fade += screen_get_fade(next);
-		fading = true;
+		blur = true;
 	}
 
+	// During play, the current screen can tint the view even on its own. Skip the blur.
 	/* The mode is widened once and read through a pointer, as the original's code does. */
-	bool tint = fading;
+	bool tint = blur;
 	long widened_mode = mode;
 	long const *mode_reference = &widened_mode;
 	if (*mode_reference >= _map_type_campaign && *mode_reference <= _map_type_multiplayer)
@@ -185,7 +189,7 @@ void c_window_channel::render(long window)
 			fade += screen_get_fade(current);
 			tint = current->screen_id != k_untinted_screen_id;
 		}
-		fading = false;
+		blur = false;
 	}
 
 	if (fade < 0.f)
@@ -193,33 +197,35 @@ void c_window_channel::render(long window)
 	else if (fade > 1.f)
 		fade = 1.f;
 
+	// Fade only the alpha channel of the interface tint.
 	dword color;
 	if (globals)
 	{
 		long alpha, red, green, blue;
-		real value;
-		value = globals->tint.alpha * fade * 255.f;
-		REAL_TO_LONG(value, alpha);
-		value = globals->tint.red * 255.f;
-		REAL_TO_LONG(value, red);
-		value = globals->tint.green * 255.f;
-		REAL_TO_LONG(value, green);
-		value = globals->tint.blue * 255.f;
-		REAL_TO_LONG(value, blue);
+		real channel_value;
+		channel_value = globals->tint.alpha * fade * k_color_channel_scale;
+		REAL_TO_LONG(channel_value, alpha);
+		channel_value = globals->tint.red * k_color_channel_scale;
+		REAL_TO_LONG(channel_value, red);
+		channel_value = globals->tint.green * k_color_channel_scale;
+		REAL_TO_LONG(channel_value, green);
+		channel_value = globals->tint.blue * k_color_channel_scale;
+		REAL_TO_LONG(channel_value, blue);
 		color = (((alpha << 8 | red) << 8 | green) << 8) | blue;
 	}
 	else
 	{
 		/* Without the interface globals, the tint is dark blue at up to 75 percent opacity. */
 		long alpha;
-		real value = (real)(fade * 191.25);
-		REAL_TO_LONG(value, alpha);
-		color = alpha << 24 | 0xf;
+		real channel_value = (real)(fade * k_default_tint_alpha);
+		REAL_TO_LONG(channel_value, alpha);
+		color = alpha << 24 | k_default_tint_rgb;
 	}
 
+	// Draw the outgoing screen behind the one taking its place.
 	if (tint)
 		((c_render_window *)window)->window_fill_background(color);
-	if (fading)
+	if (blur)
 		window_channel_blur_background(fade);
 	if (previous)
 		window_channel_draw_screen(previous, window);
@@ -294,28 +300,29 @@ void c_window_channel::reload_screen()
 	if (request.type == k_screen_reload_type)
 	{
 		s_screen_request new_request;
-		request.type = 0;
-		new_request.build(0, (dword *)&request.id, request.user_flags, request.channel, request.window_slot,
+		request.type = k_screen_no_flags;
+		// build copies the new request's ID out through its second argument.
+		new_request.build(k_screen_no_flags, (dword *)&request.id, request.user_flags, request.channel, request.window_slot,
 			(long)request.load);
 		c_ui_screen *screen = request.load(&new_request);
 		set_next(screen, &new_request);
 	}
 }
 
-/* ---- helpers the window manager calls ---- */
+// Input and focus
 
 /* Returns the first widget that accepts this user's input, starting at the widget and moving up. */
-static __forceinline c_ui_widget *widget_parent_for_user(c_ui_widget *screen, long user)
+static __forceinline c_ui_widget *widget_parent_for_user(c_ui_widget *widget, long user)
 {
-	long users = 1 << user;
+	long user_bit = 1 << user;
 	do
 	{
-		if (users & (short)screen->user_flags)
+		if (user_bit & (short)widget->user_flags)
 			break;
-		screen = screen->parent;
+		widget = widget->parent;
 	}
-	while (screen);
-	return screen;
+	while (widget);
+	return widget;
 }
 
 // Passes an event to the focused widget or its nearest ancestor that takes the user's input, and tells
@@ -325,13 +332,13 @@ bool window_channel_dispatch_event(c_window_channel *channel, s_widget_event *ev
 {
 	if (window_channel_can_accept_input(channel))
 	{
-		c_ui_widget *screen = channel->focus;
-		if (screen)
+		c_ui_widget *widget = channel->focus;
+		if (widget)
 		{
-			screen = widget_parent_for_user(screen, event->controller_index);
+			widget = widget_parent_for_user(widget, event->controller_index);
 		}
-		if (screen)
-			return screen->handle_event((s_widget_event *)event);
+		if (widget)
+			return widget->handle_event((s_widget_event *)event);
 		return false;
 	}
 	return true;
@@ -371,7 +378,7 @@ void window_channel_set_focus(c_window_channel *channel, c_ui_screen *screen)
 	if (screen)
 	{
 		c_ui_screen *root = screen->get_screen();
-		if ((!root || root != channel->current && root != channel->next) && screen->type)
+		if ((!root || root != channel->current && root != channel->next) && screen->type != _ui_widget_screen)
 			return;
 	}
 	channel->focus = screen;
@@ -386,8 +393,6 @@ void window_channel_close_current_screen(c_window_channel *channel)
 		screen->widget_start_animation(_widget_animation_close);
 }
 
-/* ---- the main menu's background ---- */
-
 // What the background does behind the screen in front (c_menu_background_channel::state).
 enum
 {
@@ -400,9 +405,7 @@ enum
 enum
 {
 	k_menu_background_transition_milliseconds = 250,
-	k_menu_background_keyframe_count = 2,
-	/* both keyframes, from transition_keys to transition_time */
-	k_menu_background_keys_size = k_menu_background_keyframe_count * 0x14
+	k_menu_background_play_forward = 1
 };
 
 // @retail 0x234c64
@@ -410,13 +413,13 @@ c_menu_background_channel::c_menu_background_channel()
 {
 	state = NONE;
 	transition_time = k_menu_background_transition_milliseconds;
-	memset(&transition_keys, 0, k_menu_background_keys_size);
+	memset(&transition_keys, 0, sizeof(transition_keys));
 }
 
 // @retail 0x234c8b
 void c_menu_background_channel::clear()
 {
-	memset(&transition_keys, 0, k_menu_background_keys_size);
+	memset(&transition_keys, 0, sizeof(transition_keys));
 	state = NONE;
 	c_window_channel::clear();
 }
@@ -432,13 +435,11 @@ void c_menu_background_channel::prepare_for_map()
 void c_menu_background_channel::dispose()
 {
 	c_window_channel::dispose();
-	memset(&transition_keys, 0, k_menu_background_keys_size);
+	memset(&transition_keys, 0, sizeof(transition_keys));
 	state = NONE;
 }
 
-// The screen with the focus sets the background's state: hidden behind the start screen, faded out behind the
-// main menu, and faded in behind the level select, the settings, the sign-in and Xbox Live. Behind all others
-// it shows at once.
+// The focused screen determines whether the menu background appears or fades away.
 // @retail 0x234ccd
 void c_menu_background_channel::update()
 {
@@ -450,9 +451,10 @@ void c_menu_background_channel::update()
 	c_ui_screen *screen = current;
 	if (screen)
 	{
+		// No focus and the title screen both hide the background.
 		long new_state;
-		long id = window_manager_focused_screen_id();
-		switch (id)
+		long focused_screen_id = window_manager_focused_screen_id();
+		switch (focused_screen_id)
 		{
 		case NONE:
 		case _screen_title:
@@ -472,53 +474,58 @@ void c_menu_background_channel::update()
 			break;
 		}
 
+		// Only restart the fade when the new screen needs a different background.
 		if (state != new_state)
 		{
-			real value;
+			real target_scale;
 			switch (new_state)
 			{
 			case _menu_background_hidden:
 				start_scale = 0.f;
-				value = 0.f;
+				target_scale = 0.f;
 				break;
 			case _menu_background_fades_out:
 				if (state >= _menu_background_fades_out)
 				{
 					start_scale = 1.f;
-					value = 0.f;
+					target_scale = 0.f;
 				}
 				else
 				{
 					start_scale = 0.f;
-					value = 0.f;
+					target_scale = 0.f;
 				}
 				break;
 			case _menu_background_fades_in:
 				if (!(state >= _menu_background_fades_in))
 				{
 					start_scale = 0.f;
-					value = 1.f;
+					target_scale = 1.f;
 				}
 				else
 				{
 					start_scale = 1.f;
-					value = 1.f;
+					target_scale = 1.f;
 				}
 				break;
 			case _menu_background_shown:
 				start_scale = 1.f;
-				value = 1.f;
+				target_scale = 1.f;
 				break;
 			default:
 				start_scale = 0.f;
-				value = 0.f;
+				target_scale = 0.f;
 				break;
 			}
-			end_scale = value;
+
+			// The idle animation interpolates between the two opacities.
+			end_scale = target_scale;
 			screen->widget_start_animation(_widget_animation_idle);
 			state = new_state;
 		}
 	}
+
+	// Advance the animation with the rest of the widget tree.
 	c_window_channel::update();
 }
 
@@ -535,8 +542,8 @@ void window_channel_load_menu_background(c_window_channel *channel)
 {
 	s_screen_request request;
 
-	request.type = 0;
-	request.user_flags = 0;
+	request.type = k_screen_no_flags;
+	request.user_flags = k_screen_no_users;
 	request.channel = _window_channel_background;
 	request.window_slot = k_window_channel_shared_window;
 	memset(&request.id, NONE, sizeof(request.id));
@@ -552,7 +559,7 @@ void window_channel_load_menu_background(c_window_channel *channel)
 	}
 }
 
-/* ---- the channels with a history of screens ---- */
+// Screen history
 
 // @retail 0x23546b
 c_screen_history_channel::c_screen_history_channel()
@@ -607,7 +614,7 @@ void window_channel_push_request(c_screen_history_channel *channel, s_screen_par
 	}
 }
 
-// Frees the screens and clears the history, unless unload_screens asked to keep it.
+// unload_screens asks to keep the history even as the screens are freed.
 // @retail 0x23548f
 void c_screen_history_channel::dispose()
 {
@@ -617,8 +624,7 @@ void c_screen_history_channel::dispose()
 	preserves_history = false;
 }
 
-// Sets the next screen and saves the current one, with its focus, in the history, unless the new request's type
-// has a flag against it.
+// Save the current screen and its focus unless the request skips or clears history.
 // @retail 0x2354aa
 void c_screen_history_channel::set_next(c_ui_screen *screen, s_screen_parameters *new_request)
 {
@@ -627,12 +633,12 @@ void c_screen_history_channel::set_next(c_ui_screen *screen, s_screen_parameters
 		c_ui_screen *active = current;
 		{
 			s_screen_request previous_request;
-			word flags = active->user_flags;
+			word users = active->user_flags;
 			screen_load_proc load = active->get_load_proc();
 			long window = active->get_window_slot();
 			long channel = active->get_channel();
 			screen_parameters_initialize((s_screen_parameters *)&previous_request, k_screen_skips_history_flag, 0,
-				flags, channel, window, (long)load);
+				users, channel, window, (long)load);
 			active->save_focus((s_screen_focus *)&previous_request.id);
 			window_channel_push_request(this, &previous_request, active->screen_id);
 		}
@@ -657,12 +663,13 @@ void c_screen_history_channel::go_back_by(short count)
 
 	if (count > 1)
 	{
-		long i = (word)(count - 1);
+		long to_skip = (word)(count - 1);
 		do
 		{
 			if (queue)
 				window_channel_pop_request(this, &request);
-		} while (--i);
+		}
+		while (--to_skip);
 	}
 	if (queue)
 	{
@@ -711,42 +718,41 @@ void c_screen_history_channel::unload_screens()
 	c_window_channel::unload_screens();
 }
 
-/* ---- the window in front, for dialogs such as the one to reconnect a controller ---- */
+// Priority dialogs, including the prompt to reconnect a controller
 
 // The original clears the same eight bytes twice.
 // @retail 0x235795
 c_priority_dialog_channel::c_priority_dialog_channel()
 {
-	memset(&unknown38, 0, 8);
-	memset(&unknown38, 0, 8);
+	memset(&unknown38, 0, sizeof(unknown38) + sizeof(unknown3c));
+	memset(&unknown38, 0, sizeof(unknown38) + sizeof(unknown3c));
 }
 
 // @retail 0x2357b6
 void c_priority_dialog_channel::update()
 {
 	if (unknown38)
-		memset(&unknown38, 0, 8);
+		memset(&unknown38, 0, sizeof(unknown38) + sizeof(unknown3c));
 	c_window_channel::update();
 }
 
-/* Gets the fade of the main menu's background as a widget animation: its two keyframes, their time together
-   in milliseconds (value) and a count whose sign is the direction to play them in. NONE gets no keyframes. */
+// Any animation index except NONE plays the two opacity keys forward.
 // @retail 0x234d9e
-void *c_menu_background_channel::get_transition(short index, long *value, short *count, short *frames)
+void *c_menu_background_channel::get_transition(short index, long *cycle_time, short *direction, short *frame_count)
 {
 	void *result = 0;
 
 	if (index == NONE)
 	{
-		*value = 0;
-		*count = 0;
-		*frames = 0;
+		*cycle_time = 0;
+		*direction = 0;
+		*frame_count = 0;
 	}
 	else
 	{
-		*value = transition_time;
-		*count = 1;
-		*frames = k_menu_background_keyframe_count;
+		*cycle_time = transition_time;
+		*direction = k_menu_background_play_forward;
+		*frame_count = (short)NUMBEROF(transition_keys);
 		result = &transition_keys;
 	}
 	return result;
@@ -757,7 +763,7 @@ c_dialog_window_channel::c_dialog_window_channel()
 {
 }
 
-/* ---- the online prompt and notices ---- */
+// Online prompt and notices
 
 enum
 {
@@ -805,7 +811,7 @@ void window_channel_clear_notifications(c_online_notification_channel *channel)
 	}
 }
 
-/* Returns NONE after the last controller slot. */
+// Returns NONE after the last controller slot. A helper of its own to match the original's code.
 static inline long channel_slot_next(long index)
 {
 	long result = NONE;
@@ -836,43 +842,43 @@ void window_channel_show_notification(c_online_notification_channel *channel, lo
 	{
 		s_screen_request request;
 
-		request.type = 0;
-		request.user_flags = 0;
+		request.type = k_screen_no_flags;
+		request.user_flags = k_screen_no_users;
 		request.channel = _window_channel_online_menu;
 		request.window_slot = k_window_channel_shared_window;
-		memset(request.id, 0xff, sizeof(request.id));
+		memset(request.id, k_empty_focus_byte, sizeof(request.id));
 		request.load = notification_screen_load;
 		channel->notification_screen = notification_screen_load(&request);
 		if (channel->notification_screen)
 		{
 			s_online_message_entry *entry = &channel->slots[index].message.entry;
-			short bitmap;
+			short icon_frame;
 
 			channel->notification_screen->start_animation(_widget_animation_open);
 			((c_notification_screen *)channel->notification_screen)->set_text(message_entry_get_name(entry));
-			bitmap = _notification_frame_message;
+			icon_frame = _notification_frame_message;
 			switch (channel->slots[index].message.type)
 			{
 			case _channel_message_friend_request:
-				bitmap = _notification_frame_friend_request;
+				icon_frame = _notification_frame_friend_request;
 				break;
 			case _channel_message_game_invite:
-				bitmap = _notification_frame_game_invite;
+				icon_frame = _notification_frame_game_invite;
 				break;
 			}
-			((c_notification_screen *)channel->notification_screen)->set_bitmap(bitmap);
+			((c_notification_screen *)channel->notification_screen)->set_bitmap(icon_frame);
 		}
 	}
 }
 
-/* Opens the first slot with a nonzero deadline, without checking for expiry until the next update.
-   The same message stays on screen until all slots' deadlines have passed. */
+// Show the first slot with a deadline. Check for expiry starting on the next
+// update and keep that message until all the deadlines have passed.
 // @retail 0x235abc
 void window_channel_update_notification(c_online_notification_channel *channel)
 {
 	if (channel->notification_screen)
 	{
-		dword time = g_window_manager_time_ms;
+		dword now = g_window_manager_time_ms;
 		long index = 0;
 
 		do
@@ -881,7 +887,7 @@ void window_channel_update_notification(c_online_notification_channel *channel)
 
 			if (slot->time)
 			{
-				if (slot->time >= time)
+				if (slot->time >= now)
 				{
 					channel->notification_screen->update_tree();
 					return;
@@ -889,7 +895,8 @@ void window_channel_update_notification(c_online_notification_channel *channel)
 				slot->time = 0;
 			}
 			index = channel_slot_next(index);
-		} while (index != NONE);
+		}
+		while (index != NONE);
 		window_channel_clear_notifications(channel);
 	}
 	else
@@ -906,7 +913,8 @@ void window_channel_update_notification(c_online_notification_channel *channel)
 				return;
 			}
 			index = channel_slot_next(index);
-		} while (index != NONE);
+		}
+		while (index != NONE);
 	}
 }
 
@@ -923,7 +931,7 @@ void c_online_notification_channel::dispose()
 void window_channel_show_online_prompt(c_online_notification_channel *channel)
 {
 	s_screen_request request;
-	screen_parameters_initialize((s_screen_parameters *)&request, 0, 0, player_slots_online_mask(),
+	screen_parameters_initialize((s_screen_parameters *)&request, k_screen_no_flags, 0, player_slots_online_mask(),
 		_window_channel_online_menu, k_window_channel_shared_window, (long)online_menu_prompt_screen_load);
 	c_ui_screen *screen = request.load(&request);
 	channel->online_prompt_screen = screen;
@@ -931,14 +939,14 @@ void window_channel_show_online_prompt(c_online_notification_channel *channel)
 		screen->widget_start_animation(_widget_animation_open);
 }
 
-// Shows the prompt for the online menu while the online service is connected, the window has no other screen,
-// no screen transition runs and no match is about to start; otherwise takes it away.
+// Hide the online prompt during transitions, when another screen occupies
+// the channel, or when a match is ready to start.
 // @retail 0x23586f
 void window_channel_update_online_prompt(c_online_notification_channel *channel)
 {
 	if (!window_channel_has_screen(channel) && online_is_logged_on() && !g_filter_storage.state.running &&
 		session_matchmaking_get_stage() != _matchmaking_stage_match_ready &&
-			session_matchmaking_get_stage() != _matchmaking_stage_starting)
+		session_matchmaking_get_stage() != _matchmaking_stage_starting)
 	{
 		if (!channel->online_prompt_screen)
 		{
@@ -959,12 +967,13 @@ void window_channel_poll_notifications(c_online_notification_channel *channel)
 {
 	if (online_is_logged_on())
 	{
-		dword time = g_window_manager_time_ms;
+		dword now = g_window_manager_time_ms;
 
-		if (time - channel->last_poll_time >= k_notification_poll_milliseconds)
+		if (now - channel->last_poll_time >= k_notification_poll_milliseconds)
 		{
 			long index = 0;
 
+			// Drain one notice per signed-in controller on each poll.
 			do
 			{
 				if (TEST_FIELD_BIT(((s_player_slot_view *)g_player_slots)[index].live))
@@ -981,6 +990,7 @@ void window_channel_poll_notifications(c_online_notification_channel *channel)
 						channel->slots[index].has_pending_message = true;
 						((s_player_slot_view *)g_player_slots)[index].has_new_messages = true;
 					}
+					// Wait for a poll with no new message before starting the display timer.
 					else if (channel->slots[index].has_pending_message && !channel->slots[index].time)
 					{
 						channel->slots[index].time = g_window_manager_time_ms + k_notification_show_milliseconds;
@@ -990,7 +1000,7 @@ void window_channel_poll_notifications(c_online_notification_channel *channel)
 				index = next_controller_index(index);
 			}
 			while (index != NONE);
-			channel->last_poll_time = time;
+			channel->last_poll_time = now;
 		}
 	}
 }
@@ -1015,66 +1025,63 @@ void c_online_notification_channel::render(long window)
 		window_channel_draw_screen(notification_screen, window);
 }
 
-/* ---- drawing the screens back to front ---- */
+// Widget drawing order
 
-/* The most widgets of a screen that are drawn. */
 enum { k_drawn_widget_limit = 256 };
 
 /* Widgets whose depths differ by no more than this lie in one plane. */
 #define k_widget_depth_tolerance 0.001f
 
-// Collects the visible widgets of the tree for drawing, children before their parent, up to
-// k_drawn_widget_limit of them.
+// Children get space in the draw list before their parent.
 // @retail 0x23566a
-void __stdcall screen_collect_visible_widgets(c_ui_widget *screen, s_screen_sort_entry *entries, long *count)
+void __stdcall screen_collect_visible_widgets(c_ui_widget *widget, s_screen_sort_entry *entries, long *count)
 {
-	if (screen->can_render())
+	if (widget->can_render())
 	{
-		for (c_ui_widget *child = screen->child; child; child = child->next)
+		for (c_ui_widget *child = widget->child; child; child = child->next)
 			screen_collect_visible_widgets(child, entries, count);
 		if (*count < k_drawn_widget_limit)
 		{
-			entries[*count].screen = screen;
-			entries[*count].depth = widget_get_depth((c_widget *)screen);
-			entries[*count].layer = screen->layer;
+			entries[*count].widget = widget;
+			entries[*count].depth = widget_get_depth((c_widget *)widget);
+			entries[*count].layer = widget->layer;
 			(*count)++;
 		}
 	}
 }
 
-// Orders widgets back to front, for qsort: the greater depth first. Between widgets in one plane
-// the lower layer goes first, and in one layer the higher widget type.
+// Draw from far to near. Within a plane, draw lower layers first and break ties by descending widget type.
 // @retail 0x2356d8
-int __cdecl screen_compare_widget_depth(void const *a, void const *b)
+int __cdecl screen_compare_widget_depth(void const *first, void const *second)
 {
-	s_screen_sort_entry const *x = (s_screen_sort_entry const *)a;
-	s_screen_sort_entry const *y = (s_screen_sort_entry const *)b;
+	s_screen_sort_entry const *left = (s_screen_sort_entry const *)first;
+	s_screen_sort_entry const *right = (s_screen_sort_entry const *)second;
 	int result;
-	real difference = x->depth - y->depth;
+	real difference = left->depth - right->depth;
 	real distance = difference >= 0.f ? difference : 0.f - difference;
 
 	if (distance <= k_widget_depth_tolerance)
 	{
-		if (x->layer > y->layer)
+		if (left->layer > right->layer)
 			result = 1;
-		else if (x->layer < y->layer)
+		else if (left->layer < right->layer)
 			result = -1;
-		else if (x->screen->type < y->screen->type)
+		else if (left->widget->type < right->widget->type)
 			result = 1;
 		else
-			result = x->screen->type > y->screen->type ? -1 : 0;
+			result = left->widget->type > right->widget->type ? -1 : 0;
 	}
-	else if (y->depth > x->depth)
+	else if (right->depth > left->depth)
 		result = 1;
-	else if (x->depth > y->depth)
+	else if (left->depth > right->depth)
 		result = -1;
 	else
 		result = 0;
 	return result;
 }
 
-// Skips drawing during a screen transition. Otherwise draws visible widgets within the window manager's
-// depth range back to front. The screen's before_render runs before the widgets are drawn and its after_render after them.
+// During transitions the filter owns the screen. Otherwise draw only widgets
+// between the window manager's near and far planes.
 // @retail 0x2353a5
 void window_channel_draw_screen(c_ui_screen *screen, long window)
 {
@@ -1093,16 +1100,25 @@ void window_channel_draw_screen(c_ui_screen *screen, long window)
 		for (long i = 0; i < count; i++)
 		{
 			if (entries[i].depth >= nearest && farthest >= entries[i].depth)
-				entries[i].screen->render(window);
+				entries[i].widget->render(window);
 		}
 		screen->after_render((void *)window);
 	}
 }
 
-// Blurs the image behind the screens, with up to 3.75 passes as the fade goes from 0 to 1.
+#define k_window_blur_passes 3.75f
+#define k_window_blur_brightness_weight 0.25f
+enum
+{
+	k_configure_blur_shader = 1,
+	k_blur_window_only = 0
+};
+
+// Alternate between the frame buffer and the offscreen target, ending in the frame buffer.
 // @retail 0x235756
 void window_channel_blur_background(real fade)
 {
-	render_filter_blur(0, fade * 3.75f, 1.f, 1.f,
-		1, NONE, 0, 1, 0, 0.25f, 0.f);
+	render_filter_blur(_render_target_frame_buffer, fade * k_window_blur_passes, 1.f, 1.f,
+		_render_target_offscreen, NONE, _render_target_frame_buffer, k_configure_blur_shader,
+		k_blur_window_only, k_window_blur_brightness_weight, 0.f);
 }

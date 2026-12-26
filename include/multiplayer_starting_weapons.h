@@ -48,12 +48,17 @@ struct s_multiplayer_globals_data
 	s_tag_reference *paired_pickups;
 	byte unknown80[4];
 	s_tag_reference *individual_pickup_references;
-	byte unknown88[0x534 - 0x88];
+	byte unknown88[0x90 - 0x88];
+	long radio_sound_count;
+	s_tag_reference *radio_sounds;
+	byte unknown98[0x534 - 0x98];
 	s_map_item_constants *constants;
 };
 CHECK_SIZE(s_multiplayer_globals_data, 0x538);
 CHECK_OFFSET(s_multiplayer_globals_data, weapon_count, 0x68);
 CHECK_OFFSET(s_multiplayer_globals_data, weapons, 0x6c);
+CHECK_OFFSET(s_multiplayer_globals_data, radio_sound_count, 0x90);
+CHECK_OFFSET(s_multiplayer_globals_data, radio_sounds, 0x94);
 CHECK_OFFSET(s_multiplayer_globals_data, constants, 0x534);
 
 /* The multiplayer globals tag points to the lists used when placing items and equipping players. */

@@ -7,7 +7,6 @@
 #include "network_voice.h"
 #include "physical_memory_stages.h"
 #include <string.h>
-#include "record_pool.h"
 #include "game_memory_stage_callbacks.h"
 
 enum { k_voice_pool_size = 0x78000 };
@@ -27,41 +26,42 @@ void *c_physical_memory_source::allocate(long size)
 // @retail 0x53310
 void __stdcall voice_memory_initialize(long stage)
 {
-	long type;
-	long size = 0;
-	long mode = _voice_pool_none;
+	long voice_type;
+	long pool_size = 0;
+	long pool_mode = _voice_pool_none;
 	c_memory_source *source = &g_voice_physical_memory_source;
 	s_loop_allocator *loop;
 
 	if (stage > _game_memory_stage_shared)
 	{
-		type = (stage <= _game_memory_stage_online_cooperative_campaign);	/* _voice_pool_mail or none */
+		// The comparison gives _voice_pool_mail or _voice_pool_none.
+		voice_type = (stage <= _game_memory_stage_online_cooperative_campaign);
 	}
 	else
 	{
-		type = _voice_pool_chat;
+		voice_type = _voice_pool_chat;
 	}
 
-	switch (type)
+	switch (voice_type)
 	{
 	case _voice_pool_mail:
-		mode = _voice_pool_mail;
+		pool_mode = _voice_pool_mail;
 		break;
 	case _voice_pool_chat:
-		size = k_voice_pool_size;
-		mode = _voice_pool_chat;
+		pool_size = k_voice_pool_size;
+		pool_mode = _voice_pool_chat;
 		break;
 	}
 
-	g_voice_globals.type = type;
-	g_voice_globals.pool_mode = mode;
+	g_voice_globals.type = voice_type;
+	g_voice_globals.pool_mode = pool_mode;
 
-	if (type == _voice_pool_chat)
+	if (voice_type == _voice_pool_chat)
 	{
-		loop = (s_loop_allocator *)source->allocate(size + k_loop_allocator_overhead);
+		loop = (s_loop_allocator *)source->allocate(pool_size + k_loop_allocator_overhead);
 		if (loop)
 		{
-			loop_allocator_initialize(loop, size, "voice pool", source);
+			loop_allocator_initialize(loop, pool_size, "voice pool", source);
 		}
 		g_voice_globals.pool = loop;
 		g_voice_globals.pool->disables_compaction = 1;
@@ -71,7 +71,7 @@ void __stdcall voice_memory_initialize(long stage)
 		if (!g_voice_xhv.initialized)
 		{
 			g_voice_xhv.engine = 0;
-			g_voice_xhv.mode = mode;
+			g_voice_xhv.mode = pool_mode;
 			voice_xhv_reset_masks(&g_voice_xhv);
 			voice_xhv_reset_port_modes(&g_voice_xhv);
 			g_voice_xhv.initialized = voice_xhv_create(&g_voice_xhv);
@@ -79,12 +79,13 @@ void __stdcall voice_memory_initialize(long stage)
 	}
 }
 
-// Clears the pool header. The physical memory source leaves the pages allocated until the stage ends.
+// Inline the work of loop_allocator_destroy here. The physical pages stay
+// allocated until the stage ends.
 PRIVATE __forceinline void voice_pool_release(s_loop_allocator *pool)
 {
- c_memory_source *memory_source = pool->source;
- memset(pool, 0, sizeof(*pool));
- memory_source->release(pool);
+	c_memory_source *memory_source = pool->source;
+	memset(pool, 0, sizeof(*pool));
+	memory_source->release(pool);
 }
 
 // Only stages with a voice pool shut down the engine here.

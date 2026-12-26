@@ -1,14 +1,11 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The registry of the session keys, eight at most. A session registers its key here, and with a registered
-   key a console's network address turns into a secure address that the game can send to. */
+// Each session registers a key so the game can translate a console's network
+// address into a secure address for that session.
 
-#include "transport_and_player_cache.h"
-#include "base_definitions.h"
 #include "network_address_checks.h"
-#include <xtl.h>
 #include "xnet_key_registry.h"
 
-/* Keeps the low four bits of kid.ab[0] when setting the key type flags in the upper bits. */
+// The upper four bits of the first byte select the key type.
 #define k_xnkid_low_bits_mask 0xf
 #define BYTE_SWAP_LONG(v) ((((v) & 0xff0000) | ((v) >> 16)) >> 8 | ((((v) << 16) | ((v) & 0xff00)) << 8))
 

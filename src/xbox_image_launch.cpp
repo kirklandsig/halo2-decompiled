@@ -14,7 +14,7 @@
 
 enum
 {
-	k_dashboard_page_count = 6
+	k_dashboard_page_count = _dashboard_page_online_menu + 1
 };
 
 /* Each disc program has a flag for its pending check and another for the result. */
@@ -36,7 +36,6 @@ void xbox_prepare_image_launch(long page)
 	D3DDevice_PersistDisplay();
 }
 
-/* Tells whether the disc has the demos. The disc is only checked once. */
 // @retail 0x223784
 bool xbox_disc_has_demos(void)
 {
@@ -53,7 +52,6 @@ bool xbox_disc_has_demos(void)
 	return g_xbox_disc_demos_found;
 }
 
-/* Starts the demos if the disc has them. If that fails, the dashboard starts instead. */
 // @retail 0x2237d4
 void xbox_start_disc_demo_menu(void)
 {
@@ -70,7 +68,6 @@ void xbox_start_disc_demo_menu(void)
 	}
 }
 
-/* Tells whether the disc has the downloader. The disc is only checked once. */
 // @retail 0x22382b
 bool xbox_disc_has_downloader(void)
 {

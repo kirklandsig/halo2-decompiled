@@ -1,14 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* The radio of the voice chat: a local player talks to the rest of the team over it after pressing a talk
-   button. This file starts and ends the talks, plays the radio sounds, finds who receives a talk, and works
-   out how loud a voice in the world is at each speaker. */
+// White or D-pad up opens the team radio. Nearby voices also play through
+// the speakers according to the talker's position relative to the listener.
 
 #include "base_definitions.h"
 #include "player_datum.h"
 #include "globals.h"
-#include <xtl.h>
-#include <xonline.h>
-#include <xhv.h>
 #include "network_voice.h"
 #include "network_configuration_records.h"
 #include "local_cameras.h"
@@ -17,12 +13,14 @@
 #include "voice_radio_effects.h"
 #include "sound_play_requests.h"
 #include "player_slot_state.h"
-#include "record_pool.h"
 #include "window_manager.h"
 #include "render_light_setup.h"
 #include "sound_speaker_gains.h"
 #include "sound_mixbins.h"
 #include "network_session_records.h"
+#include "multiplayer_starting_weapons.h"
+#include "input_gamepads.h"
+#include <string.h>
 #include <stddef.h>
 
 /* a sound to play with a label, which is a string handle */
@@ -36,17 +34,18 @@ struct s_sound_label_play
 
 enum
 {
-	/* Read White and D-pad up directly, independently of the player's button layout. */
-	k_talk_button = 5,
-	k_alternate_talk_button = 8,
-	k_local_camera_matrix_offset = 8,       /* s_local_camera_matrix_view in sound_script_playback.cpp */
+	k_minimum_volume = -10000, // Hundredths of a decibel
 	/* the labels of the playback settings for the headset of each controller, as string handles */
 	_platform_playback_headset_1 = 0x14000140,
 	_platform_playback_headset_2 = 0x14000141,
 	_platform_playback_headset_3 = 0x14000142,
 	_platform_playback_headset_4 = 0x14000143
 };
+#define k_datum_index_mask 0xffff
 #define k_radio_cutoff_seconds 0.3f
+#define k_default_voice_range 8.f
+#define k_voice_range_margin 1.5f
+#define k_voice_attenuation_beyond_range 150.f
 
 /* the controller of a session player, or NONE */
 long voice_get_player_controller_index(long index);
@@ -59,40 +58,15 @@ enum e_voice_radio_sound
 	_voice_radio_sound_cut_off      /* by the death of the talker */
 };
 
-struct s_voice_radio_effect
-{
-	long unknown00;
-	long sound_index;
-};
-
-struct s_voice_radio_effects
-{
-	byte unknown00[0x90];
-	long count;
-	s_voice_radio_effect *effects;
-};
-
-/* This is the same object as s_voice_player_settings in globals.h. Each local_masks entry marks the
-   remote recipients of one local player's radio transmission. Each recent_times entry records the last
-   tick a radio route was requested for that talker. The two talk timers record the start and the last
-   button or speech activity in game ticks. Zero means the timer is clear. */
-class c_voice_observer
+// The voice router passes its player settings to the observer. Talk times
+// are game ticks, with zero marking an idle timer.
+class c_voice_observer : public s_voice_player_settings
 {
 public:
 	void play_sound(long player_index, long tag_index);
 	void play_radio_effect(long player_index, long radio_effect_index);
-
-	byte unknown000[0x44];
-	dword local_masks[k_maximum_voice_players];
-	byte unknown084[0x148 - 0x84];
-	long recent_times[k_maximum_voice_players];
-	long distance_volume;
-	long directional_volume;
-	bool linear_gain;
-	byte unknown191[3];
-	long talk_times[k_maximum_voice_players];
-	long last_talk_times[k_maximum_voice_players];
 };
+CHECK_SIZE(c_voice_observer, sizeof(s_voice_player_settings));
 
 static inline bool voice_available(void)
 {
@@ -108,21 +82,22 @@ void c_voice_observer::play_sound(long player_index, long tag_index)
 
 	if (controller_index != NONE)
 	{
-		long state = 0;
+		long output = _voice_output_automatic;
 		if (voice_available())
-			state = g_voice_globals.port_states[controller_index];
-		long mask = 0;
+			output = g_voice_globals.port_states[controller_index];
+		long enabled_mask = 0;
 		if (voice_available())
-			mask = g_voice_globals.voice_enabled_mask;
-		if (state != _voice_output_off && player_slot_can_use_voice(controller_index))
+			enabled_mask = g_voice_globals.voice_enabled_mask;
+		if (output != _voice_output_off && player_slot_can_use_voice(controller_index))
 		{
-			if (state != _voice_output_speakers && (mask & (1 << player_index)))
+			if (output != _voice_output_speakers && (enabled_mask & (1 << player_index)))
 			{
 				long label;
-				long index = voice_get_player_controller_index(player_index);
-				if (index == NONE)
+				// Keep the second lookup separate for the original compiler.
+				long headset_port = voice_get_player_controller_index(player_index);
+				if (headset_port == NONE)
 					return;
-				switch (index)
+				switch (headset_port)
 				{
 				case 0:
 					label = _platform_playback_headset_1;
@@ -158,26 +133,27 @@ void c_voice_observer::play_sound(long player_index, long tag_index)
 // @retail 0x574e0
 void c_voice_observer::play_radio_effect(long player_index, long radio_effect_index)
 {
-	s_voice_radio_effects *effects = *(s_voice_radio_effects **)(g_tag_instances[g_globals_tag->index & 0xffff].bytes + 0xc);
+	s_multiplayer_globals_data *settings =
+		((s_multiplayer_globals_tag *)g_tag_instances[g_globals_tag->index & k_datum_index_mask].bytes)->data;
 
-	if (radio_effect_index < effects->count)
+	if (radio_effect_index < settings->radio_sound_count)
 	{
-		long sound_index = effects->effects[radio_effect_index].sound_index;
+		long sound_index = settings->radio_sounds[radio_effect_index].tag_index;
 		if (sound_index != NONE)
 			play_sound(player_index, sound_index);
 	}
 }
 
-/* The radio time limit runs from the start of the transmission and defaults to 10 seconds. */
+// Speaking extends the silence timer but never the overall time limit.
 // @retail 0x57790
 bool voice_observer_talked_recently(c_voice_observer *observer, long player_index)
 {
-	long time = observer->talk_times[player_index];
+	long start_tick = observer->talk_start_time[player_index];
 
-	if (time)
+	if (start_tick)
 	{
 		s_game_time_globals *game_time = g_game_time_globals;
-		real seconds = (real)(dword)(game_time->game_time - time) * game_time->seconds_per_tick;
+		real seconds = (real)(dword)(game_time->game_time - start_tick) * game_time->seconds_per_tick;
 		if (g_network_configuration.maximum_radio_talk_time > seconds)
 			return true;
 	}
@@ -190,6 +166,7 @@ bool voice_observer_talked_recently(c_voice_observer *observer, long player_inde
 // @retail 0x57620
 void voice_observer_update_talk_button(c_voice_observer *observer, long player, short controller)
 {
+	// Taking the address keeps the controller argument on the stack.
 	short const *controller_reference = &controller;
 	s_input_state *input = 0;
 	if (g_input_globals.gamepads[*controller_reference])
@@ -198,38 +175,39 @@ void voice_observer_update_talk_button(c_voice_observer *observer, long player, 
 	if (input)
 	{
 		bool unavailable = !voice_player_is_alive(player);
-		long start = observer->talk_times[player];
+		long start = observer->talk_start_time[player];
 		long now = g_game_time_globals->game_time;
 		bool started = start != 0;
-		bool pressed = input->values[k_talk_button] > 0 || input->values[k_alternate_talk_button] > 0;
+		// Read White and D-pad up directly, independently of the player's button layout.
+		bool pressed = input->values[_gamepad_button_white] > 0 || input->values[_gamepad_button_pad_up] > 0;
 		if (!started)
 		{
 			if (pressed && !unavailable)
 			{
 				observer->play_radio_effect(player, _voice_radio_sound_start);
-				observer->talk_times[player] = now;
-				observer->last_talk_times[player] = now;
+				observer->talk_start_time[player] = now;
+				observer->last_talk_time[player] = now;
 			}
 		}
 		else if ((real)(now - start) * g_game_time_globals->seconds_per_tick >=
 			g_network_configuration.maximum_radio_talk_time || unavailable)
 		{
-			if (observer->last_talk_times[player])
+			if (observer->last_talk_time[player])
 			{
 				observer->play_radio_effect(player, _voice_radio_sound_end);
-				observer->last_talk_times[player] = 0;
+				observer->last_talk_time[player] = 0;
 			}
 			if (!pressed)
-				observer->talk_times[player] = 0;
+				observer->talk_start_time[player] = 0;
 		}
 		else if (pressed || voice_player_is_speaking(player))
-			observer->last_talk_times[player] = now;
-		else if ((real)(now - observer->last_talk_times[player]) * g_game_time_globals->seconds_per_tick >=
+			observer->last_talk_time[player] = now;
+		else if ((real)(now - observer->last_talk_time[player]) * g_game_time_globals->seconds_per_tick >=
 			g_network_configuration.radio_silence_time)
 		{
 			observer->play_radio_effect(player, _voice_radio_sound_end);
-			observer->talk_times[player] = 0;
-			observer->last_talk_times[player] = 0;
+			observer->talk_start_time[player] = 0;
+			observer->last_talk_time[player] = 0;
 		}
 	}
 }
@@ -240,34 +218,32 @@ void voice_observer_update_talk_button(c_voice_observer *observer, long player, 
 // @retail 0x56f60
 void __stdcall voice_observer_play_death_cutoff(c_voice_observer *observer)
 {
-	dword mask = 0;
+	dword player_mask = 0;
 	if (voice_available())
 	{
-		byte *membership = (byte *)voice_get_membership();
+		s_network_session_membership *membership = (s_network_session_membership *)voice_get_membership();
 		if (membership)
-			mask = *(dword *)(membership + offsetof(s_network_session_membership, player_mask));
+			player_mask = membership->player_mask;
 	}
 	dword local_mask = voice_get_local_player_mask();
-	for (long player = 0; player < k_maximum_voice_players; player++)
+	for (long player = 0; player < MAXIMUM_PLAYERS_PER_SESSION; player++)
 	{
-		if ((mask & (1 << player)) && !(local_mask & (1 << player)) &&
+		if ((player_mask & (1 << player)) && !(local_mask & (1 << player)) &&
 			voice_player_is_in_world(player) && !voice_player_is_alive(player) &&
-			k_radio_cutoff_seconds > (g_game_time_globals->game_time - observer->recent_times[player]) *
+			k_radio_cutoff_seconds > (g_game_time_globals->game_time - observer->last_radio_time[player]) *
 				g_game_time_globals->seconds_per_tick)
 		{
-			for (long local = 0; local < k_maximum_voice_players; local++)
+			for (long local = 0; local < MAXIMUM_PLAYERS_PER_SESSION; local++)
 			{
-				if ((mask & (1 << local)) && (local_mask & (1 << local)) &&
+				if ((player_mask & (1 << local)) && (local_mask & (1 << local)) &&
 					voice_player_is_in_world(local) && voice_players_on_same_side(local, player) &&
 					!voice_player_is_muted(local, player) && !voice_player_is_muted(player, local))
 					observer->play_radio_effect(local, _voice_radio_sound_cut_off);
 			}
-			observer->recent_times[player] = 0;
+			observer->last_radio_time[player] = 0;
 		}
 	}
 }
-
-#include <string.h>
 
 // Builds each local talker's mask of remote radio listeners on the same side. While the user interface
 // has focus, leave that mask empty and skip the buttons. Nearby chat has its own mask.
@@ -275,29 +251,30 @@ void __stdcall voice_observer_play_death_cutoff(c_voice_observer *observer)
 void __stdcall voice_observer_update_local_talkers(c_voice_observer *observer)
 {
 	dword local_mask = voice_get_local_player_mask();
+	// Keep the address of the player array for the null test below.
 	byte *players = 0;
 	if (voice_available())
 	{
-		byte *membership = (byte *)voice_get_membership();
+		s_network_session_membership *membership = (s_network_session_membership *)voice_get_membership();
 		if (membership)
-			players = membership + offsetof(s_network_session_membership, players);
+			players = (byte *)membership + offsetof(s_network_session_membership, players);
 	}
-	memset(observer->local_masks, 0, sizeof(observer->local_masks));
+	memset(observer->radio_recipient_masks, 0, sizeof(observer->radio_recipient_masks));
 	if (players)
 	{
-		dword mask = 0;
+		dword player_mask = 0;
 		if (voice_available())
 		{
-			byte *membership = (byte *)voice_get_membership();
+			s_network_session_membership *membership = (s_network_session_membership *)voice_get_membership();
 			if (membership)
-				mask = *(dword *)(membership + offsetof(s_network_session_membership, player_mask));
+				player_mask = membership->player_mask;
 		}
-		dword enabled = 0;
+		dword enabled_mask = 0;
 		if (voice_available())
-			enabled = g_voice_globals.voice_enabled_mask;
-		for (long local = 0; local < k_maximum_voice_players; local++)
+			enabled_mask = g_voice_globals.voice_enabled_mask;
+		for (long local = 0; local < MAXIMUM_PLAYERS_PER_SESSION; local++)
 		{
-			if ((local_mask & (1 << local)) && (enabled & (1 << local)) && voice_player_is_in_world(local))
+			if ((local_mask & (1 << local)) && (enabled_mask & (1 << local)) && voice_player_is_in_world(local))
 			{
 				s_player_datum *player = (s_player_datum *)voice_get_world_player(local);
 				if (player)
@@ -305,20 +282,22 @@ void __stdcall voice_observer_update_local_talkers(c_voice_observer *observer)
 					long controller = player->controller_index;
 					if (controller != NONE)
 					{
-						short slot = player->user_index;
-						if (slot != NONE && !session_user_has_ui_focus(slot))
+						short user_index = player->user_index;
+						if (user_index != NONE && !session_user_has_ui_focus(user_index))
 						{
 							voice_observer_update_talk_button(observer, local, (short)controller);
+							// In games without sides, every remote player in the world qualifies.
 							if (voice_observer_talked_recently(observer, local))
 							{
-								for (long other = 0; other < k_maximum_voice_players; other++)
+								for (long other = 0; other < MAXIMUM_PLAYERS_PER_SESSION; other++)
 								{
-									if ((mask & (1 << other)) && !(local_mask & (1 << other)) && voice_player_is_in_world(other))
+									if ((player_mask & (1 << other)) && !(local_mask & (1 << other)) &&
+										voice_player_is_in_world(other))
 									{
 										if (voice_players_on_same_side(local, other))
-											observer->local_masks[local] |= 1 << other;
+											observer->radio_recipient_masks[local] |= 1 << other;
 										else
-											observer->local_masks[local] &= ~(1 << other);
+											observer->radio_recipient_masks[local] &= ~(1 << other);
 									}
 								}
 							}
@@ -334,7 +313,7 @@ void __stdcall voice_observer_update_local_talkers(c_voice_observer *observer)
 // voice_player_settings_update_proximity allows listeners another 1.5 units beyond that range.
 static __forceinline real voice_get_proximity_range(void)
 {
-	real result = 8.f;
+	real result = k_default_voice_range;
 	if (g_hud_tag_settings)
 		result = g_hud_tag_settings->motion_sensor_range;
 	return result;
@@ -354,7 +333,8 @@ static __forceinline real vector_length_from_components(real z, real y, real x)
 // Keeps the four strongest speaker gains and clamps volumes to -10000 through 0 hundredths of a decibel.
 // Without an active camera only the center speaker plays at full volume.
 // @retail 0x586f0
-void voice_observer_compute_mix_bins(long listener_index, c_voice_observer *observer, long *count, DSMIXBINVOLUMEPAIR *bins, const point3f *talker_position)
+void voice_observer_compute_mix_bins(long listener_index, c_voice_observer *observer, long *count,
+	DSMIXBINVOLUMEPAIR *bins, const point3f *talker_position)
 {
 	s_player_datum *world_player = (s_player_datum *)voice_get_world_player(listener_index);
 	if (world_player && world_player->user_index != NONE)
@@ -362,78 +342,89 @@ void voice_observer_compute_mix_bins(long listener_index, c_voice_observer *obse
 		s_local_camera *camera = local_camera_get(world_player->user_index);
 		if (camera && camera->active)
 		{
-			long smallest = 0;
-			long used = 0;
+			// Locate the talker in the listener's camera coordinates.
+			long quietest_speaker = _sound_speaker_front_left;
+			long bin_count = 0;
 			point3f local;
-			matrix4x3_unapply_point((const transform4x3f *)((const byte *)camera + k_local_camera_matrix_offset), talker_position, &local);
+			// Keep the byte address here. Taking the member address changes the generated code.
+			matrix4x3_unapply_point((const transform4x3f *)((const byte *)camera +
+				(long)offsetof(s_local_camera, matrix)), talker_position, &local);
 			point3f direction = point3f_duplicate(&local);
 			real distance = vector_length_from_components(direction.z, direction.y, direction.x);
 			real range = voice_get_proximity_range();
-			// The base volume change per unit is distance_volume / (range + 1.5).
-			// Beyond the range each extra unit also adds 150 * distance_volume / range.
+
+			// Volume falls much faster outside the motion sensor's range.
+			// Separate range reads preserve the compiler's evaluation order.
 			real attenuation;
 			if (distance > range)
 			{
-				real beyond = distance - (voice_get_proximity_range());
-				real divisor = voice_get_proximity_range();
-				real extra_divisor = voice_get_proximity_range();
-				attenuation = ((real)observer->distance_volume * distance) / (divisor + 1.5f) +
-					((real)observer->distance_volume / extra_divisor) * beyond * 150.f;
+				real beyond = distance - voice_get_proximity_range();
+				real base_range = voice_get_proximity_range();
+				real extra_range = voice_get_proximity_range();
+				attenuation = ((real)observer->distance_volume * distance) / (base_range + k_voice_range_margin) +
+					((real)observer->distance_volume / extra_range) * beyond * k_voice_attenuation_beyond_range;
 			}
 			else
-				attenuation = ((real)observer->distance_volume * distance) / ((voice_get_proximity_range()) + 1.5f);
+				attenuation = ((real)observer->distance_volume * distance) / (voice_get_proximity_range() + k_voice_range_margin);
+
+			// One of the five speakers has to drop out of the four-bin mix.
 			vector3f_normalize_get_length((vector3f *)&direction);
 			real gains[k_sound_speaker_count];
-			sound_get_five_speaker_gains(&direction, gains, observer->linear_gain);
-			real compact[k_sound_speaker_count - 1];
-			real minimum = gains[0];
+			sound_get_five_speaker_gains(&direction, gains, observer->uses_linear_gain);
+			real selected_gains[k_sound_speaker_count - 1];
+			real lowest_gain = gains[_sound_speaker_front_left];
 			for (long i = 0; i < k_sound_speaker_count; i++)
 			{
-				if (minimum > gains[i])
+				if (lowest_gain > gains[i])
 				{
-					minimum = gains[i];
-					smallest = i;
+					lowest_gain = gains[i];
+					quietest_speaker = i;
 				}
 			}
-			if (smallest != _sound_speaker_front_left)
+
+			// Keep each gain in the same order as its output bin.
+			if (quietest_speaker != _sound_speaker_front_left)
 			{
-				compact[used] = gains[_sound_speaker_front_left];
-				bins[used++].dwMixBin = _mixbin_direct_front_left;
+				selected_gains[bin_count] = gains[_sound_speaker_front_left];
+				bins[bin_count++].dwMixBin = _mixbin_direct_front_left;
 			}
-			if (smallest != _sound_speaker_front_right)
+			if (quietest_speaker != _sound_speaker_front_right)
 			{
-				compact[used] = gains[_sound_speaker_front_right];
-				bins[used++].dwMixBin = _mixbin_direct_front_right;
+				selected_gains[bin_count] = gains[_sound_speaker_front_right];
+				bins[bin_count++].dwMixBin = _mixbin_direct_front_right;
 			}
-			if (smallest != _sound_speaker_rear_left)
+			if (quietest_speaker != _sound_speaker_rear_left)
 			{
-				compact[used] = gains[_sound_speaker_rear_left];
-				bins[used++].dwMixBin = _mixbin_direct_rear_left;
+				selected_gains[bin_count] = gains[_sound_speaker_rear_left];
+				bins[bin_count++].dwMixBin = _mixbin_direct_rear_left;
 			}
-			if (smallest != _sound_speaker_rear_right)
+			if (quietest_speaker != _sound_speaker_rear_right)
 			{
-				compact[used] = gains[_sound_speaker_rear_right];
-				bins[used++].dwMixBin = _mixbin_direct_rear_right;
+				selected_gains[bin_count] = gains[_sound_speaker_rear_right];
+				bins[bin_count++].dwMixBin = _mixbin_direct_rear_right;
 			}
-			if (smallest != _sound_speaker_center)
+			if (quietest_speaker != _sound_speaker_center)
 			{
-				compact[used] = gains[_sound_speaker_center];
-				bins[used++].dwMixBin = _mixbin_center;
+				selected_gains[bin_count] = gains[_sound_speaker_center];
+				bins[bin_count++].dwMixBin = _mixbin_center;
 			}
-			for (long j = 0; j < k_sound_speaker_count - 1; j++)
+
+			// Combine the directional loss with distance and cap the result at full volume.
+			for (long j = 0; j < (long)NUMBEROF(selected_gains); j++)
 			{
-				long directional = (long)((1.f - compact[j]) * (real)observer->directional_volume);
+				long directional = (long)((1.f - selected_gains[j]) * (real)observer->directional_volume);
 				long volume = (long)((real)directional + attenuation);
-				if (volume < -10000)
-					volume = -10000;
+				if (volume < k_minimum_volume)
+					volume = k_minimum_volume;
 				else
 					volume &= (long)(volume > 0) - 1;       /* Clamp positive volumes to zero. */
 				bins[j].lVolume = volume;
 			}
-			*count = k_sound_speaker_count - 1;
+			*count = (long)NUMBEROF(selected_gains);
 			return;
 		}
 	}
+
 	bins[0].lVolume = 0;
 	bins[0].dwMixBin = _mixbin_center;
 	*count = 1;
