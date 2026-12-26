@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """port/compat/update_rate_test.py: what of the game runs once per update and what once per drawn picture, counted.
 
-    python3 port/compat/update_rate_test.py                 # the small program and the README's names, no game data
+    python3 port/compat/update_rate_test.py                 # the small program and the guides' names, no game data
     python3 port/compat/update_rate_test.py --tag TAG --data FOLDER --script FILE [--seconds N] [--list FILE]
     python3 port/compat/update_rate_test.py --tag TAG --counts FILE [--list FILE]     # a kept count, read again
 
@@ -10,7 +10,7 @@ update_rate_test_count.c counts calls between successive starts of the main loop
 
 Compare mean calls per picture for pictures with 0, 1 and 2 updates. A steady count suggests
 a function runs per picture. A count proportional to the number of updates suggests it runs
-per update. Check these classifications against ROWS, taken from port/compat/README.md.
+per update. Check these classifications against ROWS, taken from port/compat/docs/picture_and_clock.md.
 
 The program is one of port/link.py's for Linux, with a call at the start of each of the game's functions:
 
@@ -20,7 +20,7 @@ FOLDER is the one that holds the player's maps folder (only read), FILE a script
 (port/play/scripts). The run has its own scratch folder under build/, which is deleted at the end.
 
 First check the counter and classification on a small program with known call counts.
-Then check that the functions named in the README still appear in the game source.
+Then check that the functions named in that page and in picture_size.md still appear in the game source.
 
 Needs Linux, nm and clang with a 32-bit host C library.
 Exit with 0 if the checks pass, 1 if they fail, or 2 if the game program or required data path is missing."""
@@ -37,7 +37,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 COUNTER = Path(__file__).with_name("update_rate_test_count.c")
-README = Path(__file__).with_name("README.md")
+GUIDES = [Path(__file__).parent / "docs" / name for name in ("picture_size.md", "picture_and_clock.md")]
 KINDS = ("no game", "campaign", "several players", "menus")
 LEAST = 40  # pictures of a sort that make its mean worth reading
 
@@ -71,7 +71,7 @@ int main(void)
 }
 """
 
-# Expected classifications for the functions marked "counted" in the README's second table.
+# Expected classifications for the functions marked "counted" in picture_and_clock.md.
 BY_PICTURE = """main_loop_run_frame main_time_advance_frame game_time_compute_frame_ticks
     player_control_submit_local_actions player_control_build_action player_control_read_gamepad
     player_control_apply_look_delta simulation_controller_set_action simulation_world_submit_local_actions
@@ -248,8 +248,7 @@ def names_in_source():
     """Check that each function named in the tables occurs in the source.
     If a row lists source files, look for its first-column functions in those files.
     """
-    text = README.read_text()
-    part = text[text.index("## The console's picture and its clock"):text.index("## The tests")]
+    part = "\n".join(guide.read_text() for guide in GUIDES)
     source = {path.name: path.read_text(errors="replace") for path in (ROOT / "src").glob("*.cpp")}
     where = collections.defaultdict(set)
     for file, code in source.items():
@@ -266,7 +265,7 @@ def names_in_source():
             count += 1
             if not where[name] or name in own and beside and not where[name] & beside:
                 gone.append(name)
-    print("the README's tables: %d functions named%s" % (count, ", not where they say: " + ", ".join(gone) if gone else
+    print("the guides' tables: %d functions named%s" % (count, ", not where they say: " + ", ".join(gone) if gone else
                                                          ", each where they say"))
     return not gone
 

@@ -1,0 +1,105 @@
+# How the checked game works
+
+How the game gets the compiler's checkers, what this folder marks for them by hand, and what a run leaves.
+
+## How the checked game is made
+
+`port/link.py` builds it, unchanged. The compiler's driver reads added options from a setting of its own
+(`CCC_OVERRIDE_OPTIONS`), which `link.py` counts among what an object is made of; `run.py` puts the checkers there,
+so every compiler call and the link get them, and the link gets the checkers' library. Four things had to be said:
+
+- The game's files are built for another system's name, whose place for the checker's map of the memory differs from
+  the one the Linux library uses; the files are told the library's (`-asan-mapping-offset`). The map and the port's
+  fixed places (the console's memory from 0x80061000, the graphics memory and its twin) do not meet.
+- The game's globals get no padding: `link.py` joins and places some of them by their sizes. A read past a global of
+  the game's is therefore not found; one past a global of the port's own C files is.
+- The port starts every thread through a file of its own that goes round the checker; `host/thread_start.c` is that
+  file with the checker's entry put first, given to `link.py` in its place.
+- The game's files are built at the first optimisation level with no function put into its callers. Unoptimised,
+  the address checker drops the functions written in the processor's own instructions; with inlining one function
+  that exists only inline is lost.
+
+The promises are asked by the port itself. The game's source says `__assume(e)` where it promises Microsoft's compiler
+that e holds, most often `__assume(0)` in a switch's default. Where that is not so the console runs one of the cases all
+the same, and the port goes on behind the switch. With `promises` the macro in `port/compat/msvc.h` asks each one while
+the game runs, and `promises.c` writes a report beside the checkers' own for each place where one is broken, once a
+place.
+
+## The game's own memory
+
+The checker knows the host allocator's blocks, which the game's heap is made of here. Most of what the game makes
+lives in memory it cuts up itself, and this folder marks that by hand: the linker puts a function of `checks.c` or of
+one of the four files beside it in front of each game function that hands such memory out or takes it back (`run.py`
+reads their names from those files). What is given back is closed, and a use of it is reported as `use-after-poison`.
+
+- **Pools in the game state**, tables of records in 4 MB taken once. A record handed out is opened in its own
+  size, and one given back is closed. The first 8 bytes of a record stay open: they hold its mark of being free,
+  which every walk over a pool reads. The game's passes over the whole state (a save to the disk, a load, a saved
+  game, the state packed for a player who joins) open everything for as long, and the records are closed again by
+  what they hold.
+- **Pools outside it** are marked the same way where their memory can be followed to its end: a pool in a block of
+  the game's page allocator, until the block goes back, with or without a last call for the pool; and a pool over
+  the console's memory, the 49 MB the port takes once at the console's own addresses and the game hands from owner
+  to owner as it loads. Each hand-over opens the piece and forgets the pools and caches that lay in it. A pool in
+  the host allocator's memory is not marked: the checker knows that block by itself.
+- **The page caches.** Textures, geometry, animations and sounds each live in one piece of the console's memory
+  that a manager of the game's cuts into blocks of whole pages. The pages no block has are closed. Of a new entry
+  the bytes its owner asked for are opened, to the end of their last 512: the game reads an entry from the map
+  file in whole sectors, on the console as here. A read or a write further past an entry is reported, unless it
+  lands in the next entry. The manager keeps page numbers and no address, so the piece's address is read from the
+  global its owner keeps it in; what the manager throws out by itself is found by comparing its blocks before and
+  after each call. Two small caches are cut up by the same manager and marked to the end of an entry's last 8
+  bytes: the letters' pixels, and the decals' corners in the game state. The seventh and last such manager hands
+  out places in the graphics chip's program store, which is no memory.
+- **The heaps.** The menus, the voices and the objects each cut blocks of any size from one piece of their own. What
+  lies between two blocks is closed, with the rest behind the bytes a new block was asked for, and the heap's own
+  header in front of each block, but for the objects' heap and one kind of the menus' blocks, whose headers the
+  game reads in its own lines when it gives such a block back.
+- **A level's own data** is one piece: a table, a room its structures are read into one at a time, and the tags. The
+  room is closed but for the structure that is loaded, and so is what lies behind the data to the end of its last
+  page. After the level is given up the whole piece is closed until it has a new owner.
+
+## What a run leaves, and the list
+
+`build/checks/NAME/` holds the checkers' reports (`log.PID`), `findings.tsv` (one row a place), `alignment.tsv` ([values
+at odd addresses](odd_addresses.md)) and `summary.txt`. `known.tsv` lists the places that are known, one line each with
+its reason: `console` (the console does the same), `harmless` (harmless on a PC), `port` (the port's own code) or `open`
+(the port answers differently from the console and nothing is mended; every summary names these first). A row holds for
+one kind of finding in one function; there is no row for a kind or a file. A float that fits 32 bits needs no row: both
+compilers make the same of it. Anything else is new, and the command fails. Most rows are of two kinds: a table of rows
+walked as one row, and a record reached through a field declared shorter than it is.
+
+A bool that holds neither 0 nor 1 always needs its row, written from the code. The console tests the whole byte
+and copies it whole. The port's unoptimised build tests the lowest bit, and where it copies the bool it keeps that
+bit alone; an optimised build copies the byte whole. So 255 that is only tested is the same on both, 2 that is
+tested is not, and 3 that is copied arrives as 1. Such a byte is mended by its declaration: in the game build it is
+a byte, as the kind of a damage (`src/damage.cpp`), of a melee hit (`include/unit_hit.h`) and a unit's aiming mode
+(`src/bipeds.cpp`) are; `port/compat/console_results_test.py` puts every value through each.
+
+## The Windows program checked
+
+The compiler has no library of its checkers for a 32-bit Windows program. The undefined-behaviour checker has a small
+form that needs none: at a finding it calls a function named after the kind, and says nothing else. `undefined.c` has
+those functions. Each writes the place it was called from once, to the file `HALO2_PORT_CHECKS_REPORTS` names, and
+`run.py` finds the function in the program's map and sorts it against the same list.
+
+    python3 port/checks/states.py --checked --windows --play 2 --levels 900 --data DIR --xbe FILE -- --seconds 1500
+
+It looks for six of the kinds: `shift`, `overflow`, `divide`, `null`, `bounds` and `bool`. A float outside a whole
+number's range is left out, since without its value it cannot be told from the many that fit 32 bits; so are the
+promises, which Linux asks of the same source. What it adds to a run on Linux is the port's own files for Windows.
+
+There is no address checker. In its place the program has the C library look through its heap after every tick, under
+Wine with marked bytes behind each block. A `heap` finding says that something was written past a block since the tick
+before; Wine's line in `run.log` names the block. The function is not known, and a read past a block is not found.
+
+## The menus
+
+    python3 port/checks/menus.py --part menus --data DIR
+
+`port/menus/suite.py` plays a script for each way through the game's menus. `menus.py` is that command, with the same
+words behind it, on a game with both checkers and the software renderer. The exit status is 1 for a new finding and the
+set's own otherwise. `build/checks/menus/` has the reports, sorted after Ctrl+C too, and `--resume` goes on from there.
+`--windows` plays the Windows program with the small checker under Wine, on the renderer a player has, with its reports
+in `build/checks/menus-windows/`. It has no decoder for films, so the path that waits for one (`idle-film`) is called
+wrong.

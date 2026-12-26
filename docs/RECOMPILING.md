@@ -775,5 +775,5 @@ with Clang. It replaces the console's graphics, sound, input and network
 calls with code for the host. Changes the port needs in the game sit behind
 `#if GAME_BUILD`. The checker leaves it undefined.
 
-See [how the program is put together](../port/link/README.md#how-the-program-is-put-together)
-and [how to check a change](../port/link/README.md#a-change-that-must-change-nothing).
+See [how the program is put together](../port/link/docs/program.md)
+and [how to check a change](../port/link/docs/checks.md#a-change-that-must-change-nothing).

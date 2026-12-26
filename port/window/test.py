@@ -243,13 +243,13 @@ def windows_build(probe, log):
 
 
 def names_check():
-    """the names a player may write in a line of keys: README.md's two tables have each one of window_map.c and no other, and the
+    """the names a player may write in a line of keys: docs/controls.md's two tables have each one of window_map.c and no other, and the
     player's page (port/link/player_folder.py) no other"""
     code = (WINDOW / "window_map.c").read_text()
     known = {name for pair in re.findall(r'\{"([^"]+)", "([^"]+)"\}', code) for name in pair} | \
         set(re.findall(r'\{"(\w+)", PORT_WINDOW_\w+, \d+\}', code)) | set(re.findall(r'\(key\.at, key\.length, "(\w+)"\)', code))
     numbered = re.compile(r"[a-z0-9]|f\d+|kp\d|key(N|\d+)")      # (told as "a to z" and the like)
-    guide = (WINDOW / "README.md").read_text()
+    guide = (WINDOW / "docs" / "controls.md").read_text()
     guide = guide[guide.index("| Button | The game's |"):guide.index("The key for the full screen can be no button's")]
     told = {name.rstrip("~") for name in re.findall(r"`([^` :]+)`", guide) if not name.startswith("HALO2_")}      # (back:none is a pair)
     told |= {name.replace("leftstick", "rightstick") for name in told if name.startswith("leftstick")}      # ("the same with rightstick")

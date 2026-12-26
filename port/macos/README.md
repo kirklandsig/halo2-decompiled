@@ -30,10 +30,10 @@ the mapping with SDL's virtual joystick. The mapping is the one of alosec's fork
 ## Vertex programs
 
 The Xbox's vertex programs run on the processor. On Apple Silicon each one is written once as ARM64 instructions
-(`../graphics/vertex_code_arm64.h`), which give the same values bit for bit as the loops in `graphics_program_rows.c`; a block of
-vertices that meets a NaN is run again by the loops. `HALO2_PORT_VERTEX_CODE=0` runs the loops, `=check` runs both and
-compares them. The code's pages are written and then made runnable, never both at once; a signature with the hardened
-runtime (none is used) would need `MAP_JIT` there instead.
+(`../graphics/vertex_code_arm64.h`), which give the same values bit for bit as the loops in `graphics_program_rows.c`; a
+block of vertices that meets a NaN is run again by the loops. `HALO2_PORT_VERTEX_CODE=0` runs the loops, `=check` runs
+both and compares them. The code's pages are written and then made runnable, never both at once; a signature with the
+hardened runtime (none is used) would need `MAP_JIT` there instead.
 
 ## Where it comes from
 
@@ -75,16 +75,8 @@ player's.
 The Mac build neither writes nor reads the port's `settings.txt` yet (`port/runtime/memory.c`, which loads it, is
 not built): use `options.txt`.
 
-The build's own settings, beside those of [port/README.md](../README.md#settings), are for work on it:
-
-| Setting | What it does |
-| --- | --- |
-| `HALO2_PORT_MACOS_HEAP` | `0`: the older heap, which grows slower as the game runs. Unset: free lists by size, neighbours joined (`host/window.c`) |
-| `HALO2_PORT_MACOS_LIBRARIES` | the folder with FFmpeg's libraries (the application's own; else Homebrew's) |
-| `HALO2_PORT_MACOS_VULKAN` | another MoltenVK library than Homebrew's |
-| `HALO2_PORT_MACOS_INLINE_SUMS` | `0`: the shaders' sums and products stay calls in MoltenVK's Metal source; unset, they are inlined (`host/metal_source.c`) |
-| `HALO2_PORT_MACOS_INLINE_WIDE` | `0`: the shaders' long whole-number products stay calls; unset: inlined with the sums |
-| `HALO2_PORT_SOUND_COREAUDIO_LIBRARY` | one library with Apple's audio calls in place of the system's two, for the tests |
+The build's own settings, for work on it, begin with `HALO2_PORT_MACOS_` and are in
+[Settings](../docs/settings.md#variables-that-one-folder-alone-reads) with all others.
 
 **What may be shared.** The source in this repository may, under its licence (GPL-3.0; see `LEGAL.md`). The build uses
 no game files, and `dmg.sh VERSION` makes a disk image for testers from the application (strip and sign included). The

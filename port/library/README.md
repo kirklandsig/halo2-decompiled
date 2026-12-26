@@ -1,139 +1,54 @@
-<!-- Caller contracts and test evidence for the native library code. -->
 # Native library calls
 
-The host supplies the film player, the compressed blocks used by the game, and the allocator over the network page heap. Each public entry uses the spelling and calling convention emitted by a game caller. The native definitions are C99.
+The other library calls of the game: its films, the compressed blocks, the allocator over the network's page heap, and
+the start-up values of the physics. Each public entry has the spelling and the calling convention that a caller in the
+game emits. The definitions are C99.
 
-## Movies
+## The files
 
-The game's films play. `movie.c` answers the game's eleven film calls: it reads the film's file with a reader of its own (`film_file.h`), has FFmpeg's libavcodec decode the pictures and the sound (`movie_decoder.h` loads it by name while the game runs), writes each picture into the texture the game draws, and plays the sound through the game's sound device. Nothing of FFmpeg is compiled in, and of its libraries only libavcodec and libavutil are used.
-
-When the decoder is not installed, or a film's file is missing or is no film, opening it returns a null handle and one line on standard error says why. The game then releases its reservation and returns before it reads the film's size, configures a track or creates a texture, and its activity query returns false: the film after the start is passed over, the menu that was left alone starts its idle time again, and the script that asked for a film returns to its caller. Nothing else changes. [Playback setup and update](../../src/movie_player.cpp), [the film after the start](../../src/main_requests.cpp), [the idle menu](../../src/user_interface_attract_mode.cpp), [loading](../../src/loading.cpp), [menu dispatch](../../src/window_manager.cpp), [the script's call](../../src/hs_game_evaluators.cpp).
-
-| Call | Game caller | Native behavior |
-| --- | --- | --- |
-| Install memory callbacks | Lifecycle initialization at 0x155ea0 | Keep the allocation and release pointers for every film opened afterwards. Return 0. The caller ignores the return value and marks playback initialized. |
-| Select movie audio (0x3e0450) | Playback setup at 0x156090, when its sound device is present | Keep the supplied opener and device. A film opened afterwards plays its sound on that device when the opener is the call in the next row. Return void. |
-| Open movie audio (0x3e3c90) | Address passed by setup at 0x156090 | Only its address is used, as the mark of the sound the game wants. Called, it returns null. |
-| Open movie (0x3e0af0) | Setup at 0x156090 passes a name and either 0 or 0x08002000 | Open the file, check its header and its list of pictures, load the decoder, take the film's memory from the game and make its sound stream, paused. Return the film's record, or null and one line on standard error. The flag value changes nothing. |
-| Select track outputs (0x3e2630) | Setup at 0x156090 passes track zero, a bin array and a count of two or four | Give the sound stream those outputs, eight at most, each at full level. Return 1, or 0 for another track, a handle that is no open film, or a film without sound. The arrays belong to the caller. |
-| Set track gains (0x3e2680) | The same setup passes the selected bins and a parallel gain array | Set the level of each named output: 0x8000 is full level and a smaller number is that share of it (0x5472, which the game gives the back pair, is 3.6 dB lower). Return 1 or 0 as above and leave the input arrays alone. |
-| Frame wait (0x3e2330) | Update at 0x155f80 negates the result when polling and loops while it is nonzero when waiting | Return 0 when the next picture's time has come, and for a film that is over; otherwise sleep a millisecond and return 1. The first call starts the film's clock and its sound. |
-| First frame step (0x3e2870) | Frame preparation at 0x1568d0 | Decode the picture whose number the record holds. A film behind its clock goes on to the picture that is due, decoding each on the way, 30 further at most and never past the last but one. Return 1 when pictures were passed over, else 0. The caller ignores the result. |
-| Second frame step (0x3e2e50) | The next call in frame preparation at 0x1568d0 | Move the record's number past the picture the first step ended on. After the last picture the number is 1 again. Return void. |
-| Copy the frame (0x3e2830) | Frame preparation at 0x1568d0 passes locked pixels, pitch, height, offsets and flags | Write the picture decoded last as 32-bit pixels. Return 1 when a picture was written, 0 for another pixel format or when there is nothing to write. |
-| Close (0x3e2ff0) | Playback cleanup at 0x156560, its release callback at 0x1566c0, and lifecycle cleanup at 0x155f10 | Stop the sound at once, release the stream, the decoders and the file, and give the film's memory back through the release callback. Null and a handle that is no open film are left alone: lifecycle cleanup passes whatever its handle holds. Return void. Each caller clears its own handle. |
-
-The playback unit references all ten numeric calls. Lifecycle cleanup also calls close. Initialization declares the memory hook locally. [Movie calls](../../src/movie_player.cpp), [lifecycle close](../../src/game_state_module_callbacks.cpp), [shared close declaration](../../include/game_state_module_callbacks.h), [registration](../../src/bink_initialization.cpp).
-
-**The record.** The game reads seven numbers at the handle: the width, the height, the count of pictures, the number of the picture the next first step decodes (the first is 1), the number of the picture decoded last, and the rate as two numbers, `rate` pictures in `divisor` seconds. It reads no flags there. It ends a film one pass after the number has reached the count. In that pass the last picture is decoded and shown, the second step puts the number back to 1 and from then on the wait answers 0 at once, so the game closes the film without a pause. The film's start is read again only if the game asks for one more picture.
-
-**The clock.** Picture N is due N - 1 pictures' time after the first wait. The time is that of the sound a player hears: the count of sound frames the device has finished, with the host's clock running on between two packets, never behind them and never more than one packet and 10 ms ahead, less how far the host plays behind the device (`sound_output_behind`, `port/sound/output.h`: what waits in the output's queue and in the host itself, about 100 ms). A film's sound starts at once and its second picture that much later, so both are heard and seen together. When the delay grows while a film plays, as when a wireless headset takes over from the speakers, the pictures wait until the sound is there, and when it shrinks they pass over to it. A build without that call, and a run whose sound goes to a file or nowhere, takes nothing off. A PC that slept in the middle, or a program that was held for more than two seconds, goes on with the picture it had, as the sound does. A device that plays slowly holds the pictures back; a machine too slow to decode passes pictures over and the sound plays on at its own rate. With sound off, no device or no sound track, the film uses the host's clock alone. It also switches to that clock if the device finishes no packet for a second (one line says so).
-
-**The sound.** A thread of the player's decodes the film's first sound track into packets of 512 frames, 16 bits, at the track's own rate and channel count, and hands them to one stream that the game's sound device makes for the film, 128 packets ahead at most. The stream is made paused and starts with the clock. It plays to the two front outputs at full level until the game names its own outputs and levels, which it does once as it opens a film: the front pair at full level, and the back pair too, 3.6 dB lower, when its sound is set up for surround. A change while the film plays is taken as well. The game applies its volume settings to each of its own voices and gives a film none of them, so a film plays at its file's level, as the game's own code has it; what the game sets for the device as a whole acts on a film as on any other sound. A packet the decoder refuses is played as silence of its length; one that says it lasts more than two seconds is damaged, and counts as long as the one before it. A film's further tracks, if it had any, are not played.
-
-**The picture.** The low four bits of the copy's flags name the pixel format. The game asks for format 3, 32 bits a pixel, and the port writes no other: blue, green, red and a fourth byte of 255. A row of the film goes to each `pitch` bytes from the address given (a negative pitch counts upwards), with the film's corner at the column and row asked for, and nothing is written outside the surface's rows or past a row's end. Films older than the newest revision of the format keep brightness between 16 and 235, which is widened to the whole range; the newest revision already uses all of it. The colour's two parts are stored at half size and each value is used for four pixels. Before a film's first picture the copy writes black, and a film that ended early keeps its last picture.
-
-**The memory.** What the player keeps for a film comes from the game's allocation callback in two blocks, the record with the file's list of pictures and the rooms for one frame of the file, one sound packet and the sound packets ahead. Each is asked 16 bytes larger and aligned by the player, since the game promises no alignment, and goes back through the release callback at close. For the longest of the game's films that is 510,508 bytes. A refusal ends the open with one line. Without callbacks the host's memory is used. The decoder library takes its own memory from the host (about 20 MB with a system's full library, 7 MB with the small one built below): it offers no way to give it another source for one film.
-
-**The file.** The reader checks every number of the header and of the list of pictures against the file's length before anything is decoded: the signature and revision, the count of pictures, the size, the rate, the count of tracks, and that each picture's place lies after the one before. A file whose end is missing is played as far as it is whole, and one line says so when it ends; a picture or a sound packet whose own sizes do not fit its frame ends the film there. Either way the game sees the film reach its last picture and goes on. The file is opened through the port's file layer, so the game's own name for it works, and is read in place.
-
-**The decoder's files.** The player looks once per run.
-
-| System | Files | Where |
-| --- | --- | --- |
-| Android | `libavcodec.so` and `libavutil.so` | by name in the app's library namespace |
-| Linux | `libavcodec.so.N` and `libavutil.so.M` | the program's own folder, by full path; then the system loader's own search for the first name |
-| Windows | `avcodec-N.dll` and `avutil-M.dll` | the program's own folder, by full path; then the Windows system folder, by full path |
-
-N and M are tried as the pairs 63 and 61, 62 and 60, 61 and 59, 60 and 58, 59 and 57, 58 and 56, the newest first. By full path the second file is loaded first, so the first finds it loaded and searches for nothing. A pair counts only if it has every call the player uses and the three decoders the films need (the picture's and both of the sound's); a system's reduced library without them is passed over and the line on standard error names the package to install. Only the fields at the start of the library's records are declared, in the player's own words, as `port/sound` does for the music's decoder.
-
-**The Windows decoder.** Windows has no decoder for these films, so the two files have to come with the program. `sh port/library/film_decoder_build.sh windows SOURCE.tar.xz WORK OUT` builds them from FFmpeg's release archive: everything switched off, then the three decoders switched on, no program, no network, no reader of files, shared libraries only, and no GPL or nonfree switch (the script stops unless the source's own configure step reports "LGPL version 2.1 or later"). It makes `avcodec-62.dll` and `avutil-60.dll` from FFmpeg 8.1, checks that they ask for nothing but each other and Windows' own files, and puts the licence text and a note of the source and the configure line beside them, which have to travel with the two files. It needs `gcc-mingw-w64-i686` (with `binutils-mingw-w64-i686` and `mingw-w64-i686-dev`, which that package brings), `make`, `tar` and `xz-utils`; `nasm` is optional and only adds the hand-written assembly. The same script with `linux` in the place of `windows` builds the same two libraries for 32-bit Linux with `gcc -m32` (`gcc-multilib`), for a system that has no decoder. `port/window/demo.py --windows-folder DIR --film-decoder OUT` puts the four files of OUT beside the Windows program. Built here without nasm, the Linux pair gave the same pictures and the same sound, byte for byte, as Ubuntu's libavcodec 60 on one of the game's films, at the same speed, and the Windows program under Wine loaded the Windows pair from its own folder and played the film after the start with it.
-
-**The Android decoder.** The [Android build](../android/README.md#music-and-films) uses the same recipe with the NDK and adds WMA v2 for music. The library's records, pointers and allocations stay native, including the planes of a decoded picture. Addresses in records shared with the game take four bytes.
-
-**The buttons.** The game ends a film at any of ten buttons that is down at one of its reads, whoever pressed it and however soon after the start. A press that was over before the film opened, or while a film hid a map being copied, is not among them: the console's game read no gamepad then, and the port's runtime, which keeps a quick press for the next read, forgets those as the player tells it that a film begins (`port_gamepad_film`). A button that is still held then ends the film, as it does on the console.
-
-**Lines on standard error.** Each begins with `film:` and is written once for a film in a run, but for the last one, which comes each time, twenty times at most.
-
-| Line | When |
+| Files | What they do |
 | --- | --- |
-| `the game's films are skipped:` and what to install or put back | the decoder's files are not found, or have no decoder for the films |
-| the film's name and `the file is not there`, `cannot be opened`, `is not a film of a kind the port plays`, `is damaged` or `is cut off before its first picture` | the open fails on the file |
-| `with no film to show, each start has the game's loading screen for some seconds` and the rest | once, where the start's film is not there or the decoder is missing: the game copies its menu's map at each start, and the film would hide that |
-| `the game has no memory for it`, `the decoder does not take it`, `too many films are open` | the open fails later (four films can be open at once; the game opens one) |
-| `the decoder does not take its sound`, `the sound device does not take its sound`, `its sound has no thread to come from`, each with `the film is silent` | the film plays without sound, by the host's clock |
-| `the sound device takes none of its sound: the film goes on by the clock` | no packet was finished for a second |
-| `the file is cut off: the film ends early`, `the file is damaged: the film ends early` | a picture could not be read or decoded |
-| the film's name and `the game closed it at picture N of M, S s after it opened it; buttons down:` and which, each with how far | the game ended the film before its last picture: at a button, or to go on to something else |
-
-**Measured** on one PC with other work running (the load is the system's one-minute figure). The longest film, 10,375 pictures in 346 s, at its own rate against a made-up device at load 5 to 14: every picture shown, none passed over; the sound the device had finished was between 16.8 ms behind and 10.4 ms ahead of the picture's own time over the whole film, and between 16.8 ms behind and 1.9 ms ahead in its last ten seconds; a picture cost 2.1 ms to decode and 1.4 ms to write. That is the film's clock alone. In the whole game, the sound a player hears was held against each picture as it was shown: the sound card's stand-in says how much it still has to play, and the queue in front of it is counted. Below 0 the sound is late:
-
-| A film of 3,588 pictures in 119.7 s, played twice, load 72 to 102 | pictures shown | middle | nine tenths lie between | last tenth of the film |
-| --- | --- | --- | --- | --- |
-| the Linux program | 3,409 and 3,553 | 4.8 and 1.6 ms | -3.5 and 49.1, -4.3 and 23.3 ms | 1.6 and 1.7 ms |
-| the Windows program under Wine | 3,381 and 3,552 | 5.1 and 2.3 ms | -4.1 and 45.4, -4.5 and 23.4 ms | 2.2 and 3.6 ms |
-| the Linux program with nothing taken off for the host | 3,297 and 3,507 | -108.5 and -110.7 ms | -121.9 and -61.1, -125.6 and -80.1 ms | -114.8 and -108.8 ms |
-
-The pictures that came late are the ones this busy machine could not draw in time; the sound never ran dry. A picture then takes a frame or two more to reach the screen, which nobody has measured. In the game, drawn by the processor at load 18 to 33: the film after the start and the film the idle menu starts showed one picture a frame with the pictures the decoder gave, bit for bit, the sound file of the run held the film's own sound with no shift from its first second to its last (the film after the start) or to the button that ended it (the menu's), a button ended each (the first as soon as the game allows it, which is when its first level's data is ready), and the menu's film began 75 s after the menu did. With six speakers set, the film's left channel was on the front left and the rear left speaker and its right channel on the two right ones, the rear pair 3.6 dB lower as the game asks, and nothing on the other two. The Windows program under Wine at load 66 showed the first film's own pictures too, passed over about six of its 556 to stay with the sound, and its sound file held the film's sound from start to end.
-
-**Not done.** The decoder's files for Windows are not in the tree: the folder for a Windows PC has them only when it is made with `--film-decoder`. Nobody has watched or heard a film, and none was played on a Windows PC: every check compares pictures and sound by program, on Linux and under Wine. What the host says it still has to play is taken as it says it: nobody has measured the delay at real speakers, and what a television or a wireless speaker adds without telling the PC is not taken off. The rest of the game's sound is heard about 100 ms after the picture it belongs to, which only the films make up for (`port/sound/README.md`).
-
-## Compressed blocks
-
-| Call | Game caller | Native behavior |
-| --- | --- | --- |
-| Write the container (0x2cb510) | The writer at 0x1995a0 reserves four bytes for the original size and passes the remaining destination, capacity, source, byte count, level, two pool callbacks and their context | Write the RFC 1950 container. Return 0 and replace the capacity with the actual byte count on success. Return -5 for insufficient space, -4 for a failed allocation and -2 for invalid arguments. Commit the length only on success. |
-| Read blocks (0x2ce9e0) | The game stream loop at 0x2cc9d0 passes its block state, stream and current result | Consume the RFC 1951 compressed format, advance both cursors and totals, and retain partial input fields, matches and window history across calls. Return 1 at the final block, 0 on progress, the supplied result when stalled, or -3 for invalid data. Invalid stream storage returns -2. The game handles the container header, trailer and dictionary request. |
-| Update its checksum (0x2ce7b0) | Game stream setup at 0x2cc8d0 installs the callback for a wrapped stream. Block reset at 0x2ce8e0 calls it with a null buffer. The native reader calls it for emitted bytes | A null buffer yields 1. Otherwise resume the two sums from the supplied word. The low half holds the byte sum and the high half holds its running sum, both modulo 65521. A nonnull empty span preserves the seed. |
-
-The upload writer supplies level 3. The simulation view supplies level 9. Both use a 32 KiB history and fixed Huffman codes for literals and matches. The writer examines up to 16 candidate matches at level 3 and 256 at level 9. It selects stored blocks when they take fewer bytes or tie. Level 0 always stores. The native writer also accepts levels 1 through 9 and selects level 6 for -1. Its paired callbacks receive the game context and one 196,608-byte workspace. An omitted pair uses host memory. The reader handles stored, fixed and dynamic blocks and uses the window and table space the game already allocated. [Upload writer](../../src/online_storage.cpp), [simulation view](../../src/simulation_remote_machine_view.cpp), [outer writer](../../src/zlib_block_compress.cpp), [outer reader](../../src/zlib_block_decompress.cpp), [decoder setup and reset](../../src/zlib_inflate_streams.cpp), [game stream loop](../../src/zlib_inflate_loop.cpp), [RFC 1950 container](https://www.rfc-editor.org/rfc/rfc1950), [RFC 1951 compressed format](https://www.rfc-editor.org/rfc/rfc1951).
-
-Fixed codes make the output larger than the original library's, which also writes dynamic ones (the usual library below is a host copy of the same kind). On made-up data at level 9 it was 1.12 to 1.35 times the usual library's size, and up to 6.5 times on zeros alone. The one caller with a limit is the simulation view, which packs the 0x3fe000-byte game state into 0x40000 bytes less four. Round 271 read the live state every 45 s through two loads of a split screen game: about 200,000 to 216,000 bytes of it were not zero, and it packed to 111,000 to 122,000 bytes here against 87,000 to 98,000 with the usual library, less than half of the room. That view type is not the one a system link game uses, so no run has reached the call itself. A state that the usual library packs to more than about 205,000 bytes would need dynamic codes here.
-
-## Network pages
-
-The holder placement-constructs the game page heap in its reservation. It then constructs a network allocator separately. Its derived constructor writes a virtual table pointer after the library constructor returns. The game object emits a weak one-slot table for that write, while the interface in the other units calls slots up to 13. The native object supplies a strong definition of the same derived table with the five used entries. This works through ordinary game construction. [Construction and table data](../../src/network_memory_initialize.cpp), [calling interface and holder destruction](../../include/globals.h), [page provider interface](../../include/ring_buffer_and_page_heap.h).
-
-The game constructs the library base at 0x32a850 with the following arguments in order. Only one configuration appears in the source. For the fixed arguments with no observed selection or subsequent read, the port accepts the supplied value without assigning it an inferred setting.
-
-| Position | Value passed by the game | Rule used by the port |
-| ---: | --- | --- |
-| 1 | Small size table | Borrow the zero-terminated four-word rows. Select the first class large enough for the request. The first word sets slot size and the third gives the preferred span size. |
-| 2 | Large size table | Borrow rows of the same shape. Search these for larger requests and when the small table has no fit. A request above the last row gets its own page run. The second and fourth words of either table have no separate effect on this allocation path. |
-| 3 | 0x800 | Accepted as supplied. The game shows one value. |
-| 4 | 0 | Accepted as supplied. |
-| 5 | 0x400 | Use as the boundary for consulting the large table first. Its first row starts at this size. |
-| 6 | 0x100000 | Accepted as supplied. The backing heap determines available capacity. |
-| 7 | Pointer to the four values 1, 4, 16 and 64 | Borrowed input. The game's allocation requests always pass two zero options. Slots on that path use word alignment or better. |
-| 8 | Placement-constructed page heap | Use its virtual page-size, allocation and release calls. The caller owns the heap and reservation. A null provider gives an empty allocator. |
-| 9 | 1 | Accepted as supplied. |
-| 10 | 0 | Accepted as supplied. |
-| 11 | 4 | Accepted as supplied. The source passes four table values at position 7. |
-| 12 | 0x400 | Accepted as supplied. |
-| 13 | 0 | Accepted as supplied. |
-
-| Interface call | Argument and result rules | Caller evidence |
-| --- | --- | --- |
-| Allocate, slot 5 | Take the requested signed byte count. The two trailing options are both zero in the game. Return a stable address inside the supplied heap, or null when it cannot fit. A zero-byte state takes a releasable minimum slot. A negative count fails. | The shared game helper compacts and retries once on failure, then counts a successful block. Entity state creation also treats a missing state block as failure. [Allocation helper](../../src/replication_event_channel.cpp), [entity state](../../src/simulation_entity_table.cpp), [stream fragments](../../src/network_streams.cpp). |
-| Query, slot 1 | Match a live block start in this allocator. Return true and, when an output pointer is supplied, write one game word containing the requested size. On a miss return false and write -1 if asked. | Stream, simulation and session paths query before release. Several set their own fallback to -1 on a miss. [Stream cleanup](../../src/network_streams.cpp), [simulation cleanup](../../src/simulation_event_dispatch_and_controls.cpp), [session search](../../src/online_session_search.cpp). |
-| Release, slot 0 | The caller passes the original pointer and -1. Reuse its recorded slot. Null, interior, foreign and already released addresses have no live slot to release. Return void. The caller maintains its block count. | [Shared release](../../include/replication_entity_channel.h), [session client](../../src/network_session_client.cpp), [entity cleanup](../../src/simulation_entity_table.cpp). |
-| Compact, slot 10 | The argument is zero. Return wholly empty spans to the supplied heap, preserving the addresses of all live blocks. Return void. | [Allocation retry](../../src/replication_event_channel.cpp), [handle table retry](../../src/replication_entity_messages.cpp). |
-| Dispose, slot 13 | Return every span and free its bookkeeping. Bit zero of the flags requests the game's scalar delete for the allocator object. The holder passes 1. Return void. | [Holder destructor](../../include/globals.h), [network teardown](../../src/network_memory_dispose.cpp). |
-
-The backing page interface also has two library calls. Its constructor at 0x329d20 returns the placement address. The game immediately fills the derived heap header and installs its own methods. The base destructor at 0x329e10 returns void. The derived heap owns its page bitmap in the reservation. Its allocation call receives a page-size-minus-one alignment mask, a page-rounded byte count and zero. Its release call receives the same start, byte count and zero. The game's bitmap updates the holder's page counter. The native allocator keeps individual block sizes outside the payload. [Construction](../../src/network_memory_initialize.cpp), [base declaration](../../include/ring_buffer_and_page_heap.h), [page operations](../../src/ring_buffer_and_page_heap.cpp).
+| `movie.c`, `film_file.h`, `movie_decoder.h` | the film player; the reader of a film's file; the decoder, loaded by name as the game runs |
+| `blocks.c`, `checksum.c`, `encode.c`, `format.h` | the reader of compressed blocks, their checksum, the writer, and what they share |
+| `pages.c` | the allocator over the network's page heap |
+| `startup.c` | the physics' start-up values |
+| `film_decoder_build.sh` | builds the films' decoder for Windows, Linux and Android from FFmpeg's release archive |
+| `test.py`, `movie_test.py`, `startup_test.py`, `movie_*_test.*`, `checks.h` | the tests |
 
 ## Physics start-up
 
-The port loads the physics library's start-up values from the player's own executable. Set `HALO2_PORT_XBE` to select the file explicitly. Otherwise the loader opens `default.xbe` at the root of `HALO2_PORT_DRIVE_D`; the case of that name's letters does not matter, as in the runtime's names. Without the values the menus work and the game stops as the first level or match begins. So the loader keeps why it has none (no such file, one that does not open, or one it cannot read), `port_startup_values_missing()` answers it, and `port/link/data_folder.c` tells the player at the start, in a message window where nobody reads a terminal. It reads the section table at process start and applies the update after all file reads succeed. [Public executable format](https://xboxdevwiki.net/Xbe#Sections)
+The port loads the physics library's start-up values from the player's own executable. Set `HALO2_PORT_XBE` to select
+the file explicitly. Otherwise the loader opens `default.xbe` at the root of `HALO2_PORT_DRIVE_D`; the case of that
+name's letters does not matter, as in the runtime's names. Without the values the menus work and the game stops as the
+first level or match begins. So the loader keeps why it has none (no such file, one that does not open, or one it cannot
+read), `port_startup_values_missing()` answers it, and `port/link/data_folder.c` tells the player at the start, in a
+message window where nobody reads a terminal. It reads the section table at process start and applies the update after
+all file reads succeed. [Public executable format](https://xboxdevwiki.net/Xbe#Sections)
 
 ## Tests
 
-Run `port/library/test.py` with Python 3. It uses the port's clang game command for the fixtures, C99 for the host objects, and a 32-bit native link. Its default inputs come from `port/`. The `--port-base` option selects another port snapshot. Build products and the per-check log go under `build/port/library/`.
+    python3 port/library/test.py
 
-The tests compare native definitions with names emitted by the game objects. They exercise the real movie registration and cleanup with the player linked in, the game's pool callbacks and decoder at both levels, and its real derived allocator and page bitmap. Hand-built containers also test the reader independently of the writer. They cover dynamic trees, a match across the full history window, short buffers, malformed data and exact checksum values. The allocator fixture constructs the private holder in its declaring translation unit and calls the public interface from a second game object, as the game does.
+Run `port/library/test.py` with Python 3. It uses the port's clang game command for the fixtures, C99 for the host
+objects, and a 32-bit native link. Its default inputs come from `port/`. The `--port-base` option selects another port
+snapshot. Build products and the per-check log go under `build/port/library/`.
 
-The film tests write their own films: small ones of a few pictures in known colours with known tones, in the oldest and the newest revision of the format, whole, cut off at many places and damaged in their header, their list of pictures, a picture and a sound packet. A made-up sound device and made-up game memory stand in for the game's. The tests check the pictures' colours and place, the order and the rate, the sound's tones, levels and outputs, that the pictures follow a slow, a fast and a stalled device and the sound as it is heard, also when the host's delay changes in the middle, that a film can be closed at any picture including the first and the last, that fifty openings leave no file, thread or memory behind, and that a refused allocation and a missing decoder end the open with one line. `PORT_TEST_FILM_NO_LIBRARY=1` makes a stand-in for the system's loader, which the test puts in front of it, refuse the decoder's files, and the stand-in also notes each name asked for, which shows the order of the search. When `HALO2_PORT_DRIVE_D` names a copy of the game that has its films, each is also decoded to its end and its picture count, length and sound length are compared with the file's own header; the films are read in place and nothing of them is kept.
+The tests compare native definitions with names emitted by the game objects. They exercise the real movie registration
+and cleanup with the player linked in, the game's pool callbacks and decoder at both levels, and its real derived
+allocator and page bitmap. Hand-built containers also test the reader independently of the writer. They cover dynamic
+trees, a match across the full history window, short buffers, malformed data and exact checksum values. The allocator
+fixture constructs the private holder in its declaring translation unit and calls the public interface from a second
+game object, as the game does.
 
-The film tests keep their own time (`movie_clock_test.c`). The linker puts four calls in the place of the host's, the look at the clock, the sleep, and the start and the end of a thread, and leaves the player's object as the port links it. One of the player's two threads runs at a time, and the time goes on only when both sleep, to the moment the first of them wakes. So a film's pictures come at the same times to the microsecond on an idle machine and on a busy one, and each limit in `movie_test.py` is a step of the player's own: a packet of sound, 11.6 ms; the 10 ms the clock may run past it; a wait's last 2 ms. Two runs of one film must give the same times. One film at its own rate, the films closed at each of their pictures and the fifty openings run on the machine's own clock and threads instead, and are held to what no load can change: the order, the counts, and that no picture comes before its time or its sound.
+[The film tests](docs/movies.md#the-tests) write their own films and keep their own time. The start-up fixtures generate
+their own executable sections; setting `HALO2_PORT_XBE` also enables a pass-or-fail test with the player's own
+executable. No other setting of yours reaches a fixture, so a test cannot write in a player's folders.
+`port/link/library_windows_test.py` runs the same tests as Windows programs.
 
-The start-up fixtures generate their own executable sections. Setting `HALO2_PORT_XBE` also enables a pass-or-fail test with the player's own executable. No other setting of the caller's reaches a fixture, so a test cannot write in a player's folders.
+## Where the rest is
+
+| Page | What it has |
+| --- | --- |
+| [Movies](docs/movies.md) | the game's eleven film calls; [The record](docs/movies.md#the-record), [The clock](docs/movies.md#the-clock), [The sound](docs/movies.md#the-sound), [The picture](docs/movies.md#the-picture), [The memory](docs/movies.md#the-memory), [The file](docs/movies.md#the-file), [The decoder's files](docs/movies.md#the-decoders-files), [The Windows decoder](docs/movies.md#the-windows-decoder), [The Android decoder](docs/movies.md#the-android-decoder), [The buttons](docs/movies.md#the-buttons), [Lines on standard error](docs/movies.md#lines-on-standard-error), [Not done](docs/movies.md#not-done), [The tests](docs/movies.md#the-tests) |
+| [Compressed blocks](docs/compressed_blocks.md) | the three calls, what the writer supports |
+| [Network pages](docs/network_pages.md) | the allocator's arguments and its interface |

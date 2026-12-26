@@ -570,13 +570,22 @@ def run_game_tests(objs, log, report):
 
 
 def run_settings_screen(_objs, _log, report):
-    """README.md's settings are those the device's files read; returns 0 when each is in both"""
+    """port/docs/settings.md has each setting that the device's files read, and those under its groups of this folder's own are read
+    by them; returns 0 when both hold"""
     code = "".join(path.read_text() for path in sorted(GRAPHICS.glob("*.[ch]")) + sorted(GRAPHICS.glob("vulkan/*.h")))
     read = set(re.findall(r'"(HALO2_PORT_[A-Z0-9_]+)"', re.sub(r"/\*.*?\*/", "", code, flags=re.S)))
-    told = set(re.findall(r"HALO2_PORT_[A-Z0-9_]+", (GRAPHICS / "README.md").read_text()))
-    report.append("settings: %d read; not in README.md: %s; there and read by no file here: %s" % (
-        len(read), ", ".join(sorted(read - told)) or "none", ", ".join(sorted(told - read)) or "none"))
-    return 0 if read and read == told else 1
+    told, ours, own = set(), set(), False
+    for line in (GRAPHICS.parent / "docs" / "settings.md").read_text().splitlines():
+        group = re.match(r"\| \*\*.*\((`.*`)\)\*\* \|", line)
+        if group or not line.startswith("|"):
+            folders = set(re.findall(r"`(\w+)/`", group.group(1))) if group else set()
+            own = "graphics" in folders and folders <= {"graphics", "speed"}
+        names = set(re.findall(r"HALO2_PORT_[A-Z0-9_]+", line.split("|")[1])) if line.startswith("|") else set()
+        told |= names
+        ours |= names if own else set()
+    report.append("settings: %d read; not in port/docs/settings.md: %s; there as this folder's and read by no file here: %s" % (
+        len(read), ", ".join(sorted(read - told)) or "none", ", ".join(sorted(ours - read)) or "none"))
+    return 0 if read and len(ours) > 50 and read <= told and ours <= read else 1
 
 
 # every part, in the report's order: a function of the objects to link, the log and the report that returns 0 when all of

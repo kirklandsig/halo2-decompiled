@@ -1,4 +1,4 @@
-"""suite.py with a stand-in for the runner, and the README's lists of paths and screens."""
+"""suite.py with a stand-in for the runner, and docs/paths.md's lists of paths and screens."""
 import glob
 import json
 import os
@@ -253,12 +253,12 @@ def a_set_that_cannot_play_says_so():
 
 @check
 def every_path_is_in_the_readmes_table():
-    """The table of paths in README.md names each script once at least, and no script that is not there. A name that
+    """The table of paths in docs/paths.md names each script once at least, and no script that is not there. A name that
     begins with a hyphen takes the place of the last word of the name before it, and the table of the games of two and
     three copies leaves out the beginning all its names share."""
-    text = read_file(os.path.join(MENUS, "README.md"))
+    text = read_file(os.path.join(MENUS, "docs", "paths.md"))
     named, shared, before = set(), "", None
-    for line in text[text.index("\n## The paths\n"):text.index("\n## What the game does\n")].split("\n"):
+    for line in text[text.index("\n## The scripts\n"):text.index("\n## The screens no path opens\n")].split("\n"):
         m = re.match(r"\| Scripts? \(`([a-z-]+)` before each\)", line)
         shared = m.group(1) if m else "" if line.startswith("### ") else shared
         for name in re.findall(r"`([a-z0-9-]+)`", line.split("|")[1]) if line.startswith("| `") else ():
@@ -270,16 +270,16 @@ def every_path_is_in_the_readmes_table():
 
 @check
 def every_screen_is_named_or_accounted_for():
-    """Every screen the game's source names is on some script's way, or in the README's list of the screens no path
+    """Every screen the game's source names is on some script's way, or in docs/paths.md's list of the screens no path
     opens."""
-    text = read_file(os.path.join(MENUS, "README.md"))
+    text = read_file(os.path.join(MENUS, "docs", "paths.md"))
     section = text[text.index("## The screens no path opens"):].split("\n## ")[0]
     listed = set(int(x, 16) for x in re.findall(r"\b0x[0-9a-f]+\b", section))
     opened = set(expected_screen(s["note"]) for path in scripts() for s in steps_of(path))
     names = screen_names()
     assert len(names) >= 75, "the source names %d screens" % len(names)
     missing = sorted(set(names) - opened - listed)
-    assert not missing, "no path opens, and the README does not list: %s" % " ".join(
+    assert not missing, "no path opens, and docs/paths.md does not list: %s" % " ".join(
         "0x%x (%s)" % (i, names[i]) for i in missing)
     both = sorted(opened & listed)
     assert not both, "listed as not opened, and opened: %s" % " ".join("0x%x" % i for i in both)

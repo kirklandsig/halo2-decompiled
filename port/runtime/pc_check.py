@@ -6,7 +6,7 @@ Windows PC.
 
 builds port/runtime/windows/pc_check.c with its parts (pc_check_*.c) as check-pc.exe and puts it into
 FOLDER with by-hand.txt, the list of what only a person can see (the items
-under "What a person looks at" in port/README.md), make-report.cmd, which
+under "What a person looks at" in port/docs/windows_by_hand.md), make-report.cmd, which
 starts it to make the one file to send to a helper (windows/report.c), and
 version.txt. FOLDER is best a player's folder (port/link/player_folder.py, which
 has this one's files in it already): the check then looks at the game's program
@@ -45,7 +45,7 @@ MUSIC = ("port/runtime/windows/pc_check_music.c", "port/sound/music_windows.c")
 MUSIC_FLAGS = ["-Iport/runtime/windows", "-fms-extensions"]
 FLAGS = ["-DPORT_ONLINE_NATIVE", "-Iport/runtime/windows"]
 LIBRARIES = ("msvcrt", "ucrtbase")
-README, README_HEADING = "port/README.md", "### What a person looks at"
+README, README_HEADING = "port/docs/windows_by_hand.md", "## What a person looks at"
 ITEM_RE = re.compile(r"^- \*\*(\d+)\. (.+?)\.\*\* (.+)$")
 
 LIST_TEXT = """What a person looks at on this PC
@@ -65,7 +65,7 @@ def load(name, path):
 
 
 def by_hand_items():
-    """the README's list: (number, title, text) for each item"""
+    """that page's list: (number, title, text) for each item"""
     text = (ROOT / README).read_text()
     part = text[text.index("\n" + README_HEADING + "\n"):]
     end = re.search(r"\n##+ ", part[2 + len(README_HEADING):])
