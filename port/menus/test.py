@@ -14,6 +14,7 @@ import multiprocessing
 import os
 import sys
 import traceback
+from multiprocessing import connection
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -32,18 +33,40 @@ from tests import campaign, fights_and_walks, game_rules, map_packs  # noqa: E40
 from tests import profile_and_variant, things_carried, vehicles  # noqa: E402, F401
 
 
+OUTCOMES = ("ok", "FAILED", "skipped")      # what a check's process ends with, by its exit status
+
+
 def run_check(name):
-    """Return (name, status, reason). Status is "ok", "FAILED" or "skipped". Success has an empty reason."""
-    check = next(check for check in CHECKS if check.__name__ == name)
+    """Run a check, print its line and end this process with the outcome's place in OUTCOMES."""
+    outcome, why = "ok", ""
     try:
-        check()
-    except Skip as why:
-        return name, "skipped", str(why)
-    except AssertionError as why:
-        return name, "FAILED", str(why) or traceback.format_exc()
+        next(check for check in CHECKS if check.__name__ == name)()
+    except Skip as e:
+        outcome, why = "skipped", str(e)
+    except AssertionError as e:
+        outcome, why = "FAILED", str(e) or traceback.format_exc()
     except Exception:           # (a check that breaks is one check failed, not the end of the others)
-        return name, "FAILED", traceback.format_exc()
-    return name, "ok", ""
+        outcome, why = "FAILED", traceback.format_exc()
+    print("%-7s %s%s" % (outcome, name, ": " + why if why else ""), flush=True)
+    sys.exit(OUTCOMES.index(outcome))
+
+
+def side_by_side(names, most):
+    """Run the checks, MOST at a time, and return their outcomes. Each has a process of its own: what one changes of the
+    runner or the environment never reaches another. This process forks them all and has no second thread. A lock that
+    another thread holds at that moment, the output's while it prints, would stay shut in the new process for good."""
+    fork, waiting, going, outcomes = multiprocessing.get_context("fork"), list(names), [], []
+    while waiting or going:
+        while waiting and len(going) < most:
+            going.append(fork.Process(target=run_check, args=(waiting[0],), name=waiting.pop(0)))
+            going[-1].start()
+        connection.wait([p.sentinel for p in going])
+        for p in [p for p in going if p.exitcode is not None]:
+            going.remove(p)
+            if p.exitcode not in range(len(OUTCOMES)):
+                print("FAILED  %s: its process ended with %d" % (p.name, p.exitcode), flush=True)
+            outcomes.append(OUTCOMES[p.exitcode] if p.exitcode in range(len(OUTCOMES)) else "FAILED")
+    return outcomes
 
 
 def main():
@@ -53,15 +76,9 @@ def main():
     args = ap.parse_args()
     # Give programs started by the checks their own root so they leave the player's files alone.
     test_settings.own(os.path.join(ROOT, "build", "menus", "test-root"))
-    names = [check.__name__ for check in CHECKS if args.k in check.__name__]
-    counts = {"ok": 0, "FAILED": 0, "skipped": 0}
-    # a process for each check: what one changes of the runner or the environment never reaches another
-    with multiprocessing.get_context("fork").Pool(max(1, args.j), maxtasksperchild=1) as pool:
-        for name, result, why in pool.imap(run_check, names, chunksize=1):
-            counts[result] += 1
-            print("%-7s %s%s" % (result, name, ": " + why if why else ""), flush=True)
-    print("%d passed, %d failed, %d skipped" % (counts["ok"], counts["FAILED"], counts["skipped"]))
-    return 1 if counts["FAILED"] or not names else 0
+    outcomes = side_by_side([check.__name__ for check in CHECKS if args.k in check.__name__], max(1, args.j))
+    print("%d passed, %d failed, %d skipped" % tuple(map(outcomes.count, OUTCOMES)))
+    return 1 if "FAILED" in outcomes or not outcomes else 0
 
 
 if __name__ == "__main__":

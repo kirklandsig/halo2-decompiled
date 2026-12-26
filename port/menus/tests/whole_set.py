@@ -1,4 +1,4 @@
-"""suite.py with a stand-in for the runner, and docs/paths.md's lists of paths and screens."""
+"""suite.py with a stand-in for the runner, docs/paths.md's lists of paths and screens, and test.py itself."""
 import glob
 import json
 import os
@@ -286,3 +286,13 @@ def every_screen_is_named_or_accounted_for():
     counts = re.search(r"The source gives (\d+) screen ids a name; the scripts name (\d+) of them", section)
     assert [int(x) for x in counts.groups()] == [len(names), len(opened & set(names))], (
         counts.groups(), len(names), len(opened & set(names)))
+
+
+@check
+def the_checks_are_forked_by_one_thread():
+    """test.py with two checks, one after the other. Python 3.12 and later warn of a fork beside another thread, after which
+    the new process can wait for good for a lock that the thread held."""
+    p = subprocess.run([sys.executable, "-W", "always::DeprecationWarning", os.path.join(MENUS, "test.py"), "-k", "scripts_never",
+                        "-j", "1"], capture_output=True, text=True, timeout=120)
+    assert p.returncode == 0 and p.stdout.endswith("2 passed, 0 failed, 0 skipped\n"), p.stdout + p.stderr
+    assert "multi-threaded" not in p.stderr, p.stderr

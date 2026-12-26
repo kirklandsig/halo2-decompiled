@@ -2,7 +2,7 @@
 behind."""
 import argparse
 import json
-import multiprocessing
+import multiprocessing.pool
 import os
 import re
 import signal
