@@ -239,6 +239,10 @@ def main():
         if not path.exists():
             print("%s is not there: %s makes it" % (path, maker))
             return 2
+    newer = sum(source.stat().st_mtime > built.stat().st_mtime for source in Path("src").glob("*.cpp"))
+    if newer:
+        print("%s is older than %d source files. A function whose arguments have changed since is left out without a word; "
+              "tools/check.py makes the program anew" % (built, newer))
     with open("docs/RENAMES.tsv", encoding="utf-8") as f:
         rows = [line.rstrip("\n").split("\t")[:3] for line in f][1:]
     with open("config/globals.csv", encoding="utf-8") as f:

@@ -82,7 +82,8 @@ static void make_numbers(unsigned *block, float scale, int directions)
 	memcpy(block, number, sizeof(number));
 }
 
-/* the input with this number, always the same for the same shape */
+/* The input with this number, always the same for the same shape. A float that is an argument is a share of one, as most are,
+   or in every other input any number from -64 to 64, for decibels, angles in degrees and speeds. */
 static void make_input(struct function const *f, unsigned number, struct trial *t)
 {
 	int i, blocks = 0;
@@ -94,7 +95,7 @@ static void make_input(struct function const *f, unsigned number, struct trial *
 	for (i = 0; f->arguments[i]; i++)
 	{
 		const char kind = f->arguments[i];
-		const float one = (float)(next() & 0xffffff) / 16777216.0f;
+		const float share = (float)(next() & 0xffffff) / 16777216.0f, one = number & 1 ? share * 128.0f - 64.0f : share;
 		if (kind == 'P')
 			t->arguments[i] = (unsigned)block_at(blocks++);
 		else if (kind == 'f')

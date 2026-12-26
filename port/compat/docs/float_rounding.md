@@ -14,8 +14,8 @@ arithmetic that belongs on x87 to use doubles, then runs clang to make the objec
 | --- | --- |
 | may not use SSE in a file (its line of flags has no `/arch:SSE`) | every step of float arithmetic is on the float unit, over branches and loops |
 | may use SSE | x87 takes square roots, sines and the like, unrounded float returns and conversions from double or unsigned integer to float. It also takes arithmetic that starts from one of these before the next branch, or serves only one of these operations or a return |
-| has a variable that nothing but the float unit reads where it is made (`real m = a * b; ... sin(x) * m ... cos(x) * m`) | it is on the float unit too |
-| reads such a value with SSE, in a loop, or behind a call of another function | it is stored, so rounded, where it is made; a step right behind the store that begins with it still has it unrounded |
+| has a variable that nothing but the float unit reads where it is made (`real m = a * b; ... sin(x) * m ... cos(x) * m`) | it is on the float unit too, unless it starts from what SSE has worked out. Numbers in memory do not count as that: the float unit reads them from there |
+| reads such a value with SSE, in a loop, or behind a call of another function | it is stored, so rounded, where it is made; a step right behind the store that begins with it still has it unrounded, and a sum of squares (`sqrt(x * x + y * y)`) begins with the square of the value made last |
 | comes to a choice between two floats, to a step in one arm of a branch (`if (c) t *= x`), or to the truth of a comparison that is kept or is one part of a condition | that is a branch, though clang folds it: a stretch of code ends there |
 | has a variable that the arms of a branch set, in a file with SSE | it is in memory where they meet, each arm rounds what it sets |
 | reads a field behind a branch that the function itself has stored ahead of it | the float unit reads it from memory, so the arithmetic with it is the unit's; a variable would be SSE's |
@@ -48,8 +48,9 @@ first assigned later ranks higher. The third product must rank above the first t
 three products in one expression. Its rules do not reproduce every choice of the console's
 compiler. In particular the port leaves common factors in place.
 
-Two cases need help from the source under `GAME_BUILD`. Where the console stored a value
+Three cases need help from the source under `GAME_BUILD`. Where the console stored a value
 earlier than these rules predict, `PORT_ROUNDED(x)` forces the rounding of a float store.
+Where it kept a value that they round, the variable is a `double`, which holds on ARM too.
 The source also accounts for values that assembly blocks read from memory.
 
 - **To see the rounding rules at work**, take the clang++ command from the file's

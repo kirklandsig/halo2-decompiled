@@ -16,14 +16,15 @@ form, between its optimiser and its code writer, and the game's source stays as 
   without a branch; an expression that serves nothing but one of these, or a return; and a variable that nothing else reads
   in the stretch where it is made. A return ends its stretch, also where clang leads several to one place: each has its own
   value on the float unit, where a variable that is returned has one place in memory. Numbers read from memory for several
-  uses, and parts of a function's own variable that it has written, are SSE's;
+  uses, and parts of a function's own variable that it has written, are SSE's, but a variable of the float unit may start
+  from them;
 - a value waits on the float unit for its next use while nothing but the unit reads it. The unit is a stack. A value is
   stored instead, and so rounded, when a call of another function lies between, when SSE or a loop reads it, when one that
   was put there before it has to go first, used up or thrown away (of three that take turns the third is stored), or when
   two branches on its way have an arm that does without it. A variable that an arm works on in place (t *= x) lies at the
-  bottom on every way and does not count, nor does an arm that gives the variable another value. A step right behind the store that
-  begins with the value still finds it unrounded. A function defined in a class or marked inline is no call, its lines stand
-  in the caller's;
+  bottom on every way and does not count, nor does an arm that gives the variable another value. A step right behind the
+  store that begins with the value still finds it unrounded, and a sum of squares begins with the square of the value made
+  last. A function defined in a class or marked inline is no call, its lines stand in the caller's;
 - what is made of a call's result cannot wait on the unit while another call runs: it is stored;
 - in a file with SSE a variable that the arms of a branch set is in memory where they meet, so each arm rounds what it sets;
   and behind a branch the float unit reads a field that the function has stored from memory, where a variable is SSE's;
@@ -590,6 +591,13 @@ class Beside:
                     if d is not None and d in f.steps and self.arithmetic(d) and self.once(d):
                         self.settle(d, bool(m) and m.group(2) in self.kept)
 
+    def starts_in_sse(self, i):
+        """whether the expression that ends in the variable of line i starts from a value that SSE has worked out. A number that
+        was read from memory for several uses is none: the float unit reads it from there again."""
+        f, lines = self.f, self.expression(i)[0]
+        return any(d is not None and d not in lines and d not in self.shared and self.start(d, k, i) == "sse"
+                   for k in lines for d in map(f.defined.get, f.operands(k)))
+
     def variables_of_the_unit(self):
         """more variables that only the float unit uses beside them and that are worked out there"""
         f, widens = self.f, lambda u: self.f.steps.get(u, ("",))[0] == "widen"
@@ -599,7 +607,7 @@ class Beside:
         for i in variables - self.only:
             beside = [u for u in f.reads(i) if f.here(i, u)]
             if beside and all(u in self.on or widens(u) for u in beside) and (
-                    i in self.shared or "sse" not in self.expression(i)[1]):
+                    i in self.shared or not self.starts_in_sse(i)):
                 more.add(i)
         # one that the arms of a branch set, if the float unit made what one of them gives it
         for i, (kind, m) in f.steps.items():
@@ -661,6 +669,14 @@ def in_memory(function, on, stored, before):
             i = f.reads(i)[0]
         return i
 
+    def opens_sum(i, u):
+        """whether line u is the square of the value that was made last, line i, in a sum of squares: the console begins with
+        it, wherever it stands in the source"""
+        squared = u in on and f.operands(u) == [f.steps[i][1].group(1)] * 2
+        return squared and not any(f.stores[i + 1:u]) and all(
+            end(k) == end(u) and (len(set(f.operands(k))) == 1 or f.steps[k][1].group(2) == "fadd")
+            for k in range(i + 1, u) if k in f.steps)
+
     # what has to last over a branch, or beside others
     last = {i: max([u for u in f.reads(i) if f.here(i, u)] or [i]) for i in values}
     over = {i for i in values if any(not f.here(i, u) for u in f.reads(i))}
@@ -703,6 +719,7 @@ def in_memory(function, on, stored, before):
         if begins(f, i, u, on, memory) and not any(k in on or MATHS.match(f.lines[k]) or IN_DOUBLE.match(f.lines[k]) or
                                            f.lines[k].startswith("  store ") for k in range(i + 1, u)):
             direct.add((i, u))
+        direct.update((i, u) for u in near if opens_sum(i, u))
     return memory, direct
 
 

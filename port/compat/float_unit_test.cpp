@@ -174,6 +174,8 @@ T tangent_added_in_arm(float *o, float a, float b, float c) { float t = b; if (c
 T root_and_sine_of_arms(float *o, float a, float b, float c) { float t = b; if (c > 1.0f) t += (float)tan(a) * c * 2.0f; o[0] = (float)sqrt(t) * b; o[1] = (float)sin(t) + c; }
 T root_set_in_arm(float *o, float a, float b, float c) { float t = b; if (c > 1.0f) t = (float)sqrt(a); o[0] = (float)sin(c) * t; o[1] = t * b; }
 T step_in_one_arm(float *o, float a, float b, float c, float e) { float t = b - a; if (c > 1.0f) t = t * e; o[0] = t * ((float)sin(c) * a) + b; }
+T root_from_shared_numbers(float *o, float const *v) { float t = v[0] * v[1] - v[2] * v[3]; float m = (float)sqrt(t * t + v[4] * v[4]); o[1] = m; if (m > 1.0f) o[0] = t * v[0] + v[2]; }
+T length_of_two_differences(float *o, float const *v) { float x = v[0] - v[1], y = v[2] - v[3]; float m = (float)sqrt(x * x + y * y); o[2] = m; if (m > 1.0f) { o[0] = x * v[4]; o[1] = y * v[4]; } }
 T root_with_a_limit(float *o, float a, float b, float c) { float t = (float)sqrt(a); if (t > c) t = c; o[0] = (float)sin(t) * b; }
 
 /* returns of their own, and a variable that is returned */

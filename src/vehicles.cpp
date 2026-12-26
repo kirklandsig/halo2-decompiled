@@ -1954,7 +1954,12 @@ void __stdcall vehicle_compute_limited_acceleration(vector3f const *current, vec
 	length_squared = acceleration->k * acceleration->k + acceleration->j * acceleration->j + acceleration->i * acceleration->i;
 	if (length_squared > aligned_limit * aligned_limit)
 	{
+#if GAME_BUILD
+		/* The original does not round factor before it multiplies with it. */
+		double factor = aligned_limit / sqrt((double)length_squared);
+#else
 		real factor = aligned_limit / (real)sqrt(length_squared);
+#endif
 
 		acceleration->i = seconds * factor;
 		acceleration->j *= factor;

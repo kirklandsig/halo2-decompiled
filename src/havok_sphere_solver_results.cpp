@@ -8,7 +8,12 @@
 // The quaternion rotates the local centre of mass to recover the body's origin from its world centre.
 __forceinline void c_havok_sphere_motion::havok_sphere_motion_replay_velocities(float duration, float fraction)
 {
+#if GAME_BUILD
+	/* The sweep distance is worked out from the unrounded length, as in the original. */
+	double length = (double)duration * fraction;
+#else
 	float length = duration * fraction;
+#endif
 	previous_centre_and_sweep = world_centre_and_fraction;
 	havok_motion_as_vector(world_centre_and_fraction).add_mul(havok_motion_broadcast_scalar(length), saved_linear);
 	previous_centre_and_sweep.m128_f32[3] = MOTION_UNROUNDED

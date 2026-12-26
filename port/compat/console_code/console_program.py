@@ -13,6 +13,7 @@ MATHEMATICS = re.compile(r"__CI\w+|__ftol2?|_fmod")     # the C library's, as th
 STEP = re.compile(r"(?:mul|add|sub|div|sqrt)ss|f(?:mul|add|sub|div|sqrt|sin|cos|patan|imul|iadd|idiv|isub)\w*")
 INSTRUCTION = re.compile(r"\s*([0-9a-f]+):\t(\S+)\s*([^<]*)")
 SYMBOL = re.compile(r"^ *[0-9a-f]{4}:[0-9a-f]{8} +(\S+) +([0-9a-f]{8}) (f?)", re.M)
+TABLE = re.compile(r"\*4\+0x([0-9a-f]+)\]")
 ADDRESS = re.compile(r"0x([0-9a-f]{6,8})\b")
 NOT_ALONE = re.compile(r"rdtsc|int|in|out|hlt|cli|sti|wbinvd|(?:rd|wr)msr")
 
@@ -45,13 +46,22 @@ class Console:
         self.facts = {}
 
     def read_code(self, program):
-        code = collections.defaultdict(list)
+        """{function: [(instruction, operands)]}, without the tables of a switch, which lie behind its function's code"""
+        code, tables = collections.defaultdict(list), {}
         text = subprocess.run(["objdump", "-d", "-M", "intel", "--no-show-raw-insn", str(program)], capture_output=True,
                               text=True).stdout
         for line in text.splitlines():
             m = INSTRUCTION.match(line)
-            if m:
-                code[self.function_at(int(m.group(1), 16))].append((m.group(2), m.group(3).strip()))
+            if not m:
+                continue
+            address, word, operands = int(m.group(1), 16), m.group(2), m.group(3).strip()
+            function = self.function_at(address)
+            if address >= tables.get(function, address + 1):
+                continue
+            code[function].append((word, operands))
+            table = word == "jmp" and TABLE.search(operands)
+            if table and self.function_at(int(table.group(1), 16)) == function:
+                tables[function] = min(int(table.group(1), 16), tables.get(function, self.base + self.size))
         return code
 
     def function_at(self, address):

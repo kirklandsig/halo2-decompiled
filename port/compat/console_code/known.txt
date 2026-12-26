@@ -17,6 +17,8 @@ the made-up data names a kind, a curve or a side that the game does not have, an
 	particle_evaluate_scalar_property
 	particle_initialize_at_point
 	sound_permutation_duration
+	tag_function_evaluate
+	tag_function_evaluate_fraction
 	unit_rider_iterator_begin
 
 what it writes is the address of a variable, which lies elsewhere in the port
@@ -28,10 +30,14 @@ several bools of the made-up data are neither 0 nor 1, which clang takes them fo
 	network_session_get_open_slot_count
 	voice_mail_is_active
 
+a made-up length of time is almost nothing, and what is divided by it is past what a whole number can hold
+	camera_effects_apply_motion
+
 a made-up message, such as no game sends, is read to another end; where the two part has not been looked for
 	message_membership_update_decode
 
-last digits: the console adds the numbers of a sum in another order
+last digits: the console adds the numbers of a sum, or multiplies those of a product, in another order
+	actor_get_local_movement_direction
 	axes_rotate_by_vector
 	hill_build_polygon
 	hill_spline_evaluate_cubic
@@ -40,15 +46,19 @@ last digits: the console adds the numbers of a sum in another order
 	polygon_clip_to_plane
 	quaternion_from_two_directions
 	quaternion_transform_invert
+	render_project_displacement
+	spherical_harmonics_rotate
 
 last digits: the console keeps a number unrounded on the float unit, or rounds it, where the port does not
 	actor_formation_place_member
 	camera_view_update_projection
 	looping_sound_choose_offset
 	quaternion_blend_spherical
+	screen_quad_get_vertex_attribute
 	sound_evaluate_random_parameter
 	sound_get_five_speaker_gains
 	sound_get_four_speaker_gains
+	sound_listener_get_doppler_pitch
 	sound_speaker_get_gain
 	spherical_harmonics_evaluate_direction
 	view_project_sphere
@@ -58,7 +68,6 @@ a zero with the other sign
 	unit_snap_facing_to_axis
 
 last digits: the cause has not been looked for
-	actor_get_local_movement_direction
 	actor_solve_grenade_trajectory
 	actor_vehicle_generate_turns
 	animation_blend_node_orientations
@@ -67,22 +76,14 @@ last digits: the cause has not been looked for
 	biped_ragdoll_align_to_ground
 	biped_update_tumble_rotation
 	bitstream_read_direction_and_length
-	c_havok_allocated_sphere_set::cast_ray
 	c_havok_box_box_query::havok_box_find_contact
 	c_havok_box_contact_generator::havok_box_select_contact_feature
-	c_havok_diagonal_inertia_motion::havok_diagonal_motion_apply_solution
-	c_havok_motion_force_view::interpolate_sweep
-	c_havok_multisphere_ray_query::havok_multisphere_cast_ray
-	c_havok_sphere_cast_view::havok_sphere_cast_segment
-	c_havok_sphere_motion::interpolate
-	c_havok_sphere_shape::cast_ray
-	c_physics_sphere_shape::cast_ray
 	c_triangle_shape::cast_ray
 	camera_free_on_update
 	character_physics_orient_flyer
-	character_physics_set_walking_input
 	character_physics_steer_flight
 	effect_part_scatter_direction
+	frustum_project_onto_view
 	havok_parts_sum_mass_and_inertia
 	light_build_projection_constants
 	light_shape_build_projections
@@ -91,27 +92,18 @@ last digits: the cause has not been looked for
 	new_hud_apply_widget_transform
 	object_lighting_apply_parameters
 	obstacle_tangent_directions
-	polygon2d_clip_to_polygon
 	projectile_aim_straight
 	quaternion_transform_multiply
-	random_vector_in_cone
-	render_project_displacement
 	s_animation_state::orientations_blend
-	screen_quad_get_vertex_attribute
 	shader_input_get_components
 	simulation_object_blend_orientation
 	simulation_read_player_motion
 	sound_class_apply_ducking
-	sound_get_position_gain
-	sound_listener_get_doppler_pitch
 	sound_portal_compute_angles
-	spherical_harmonics_rotate
 	tangent_directions
 	unit_get_wander_direction
 	unit_turn_direction_within_limits
 	vector3d_approach_direction_and_length
 	vehicle_build_trick_orientation
-	vehicle_compute_limited_acceleration
 	vehicle_steer_toward_heading
 	view_clip_and_project_segments
-	visibility_window_clip

@@ -147,6 +147,8 @@ EXPECTED = {
     "root_and_sine_of_arms": ("36fdff65", "36fdff65"),
     "root_set_in_arm": ("82181c9c", "7d9fca62"),
     "step_in_one_arm": ("0179ff33", "ab26826b"),
+    "root_from_shared_numbers": ("2957b7fe", "8e995b68"),
+    "length_of_two_differences": ("571da1e0", "c19a0d21"),
     "root_with_a_limit": ("43041a32", "d8fbce81"),
     "two_returns": ("6c22798f", "6c22798f"),
     "sums_in_two_returns": ("1365a07d", "1365a07d"),

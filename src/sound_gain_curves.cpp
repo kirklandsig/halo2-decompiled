@@ -42,7 +42,12 @@ real sound_decibels_to_gain(real decibels)
 {
 	long pinned = decibels_pin(*(long *)&decibels);
 
+#if GAME_BUILD
+	/* The original rounds neither product. */
+	double scaled = (double)*(real *)&pinned * k_decades_per_decibel;
+#else
 	real scaled = *(real *)&pinned * k_decades_per_decibel;
+#endif
 
 	return (real)exp(scaled * k_natural_log_of_ten);
 }
