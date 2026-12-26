@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The channels of the sound driver, each a stream that plays chunks of sound data, and what the driver
    does once a frame: the filters and effects of the channels, the listener and the reverbs around it. Also
-   the impulse buffers, which play short curves into a mix bin.
+   the impulse buffers, which play short curves into a mix bin (one of the device's 32 mixing buses), and the
+   shutdown of the driver.
    Start at sound_driver_begin_frame and sound_driver_end_frame, near the end. */
 
 #include "base_definitions.h"
@@ -128,8 +129,8 @@ static inline void sound_driver_channel_flush(s_sound_stream *stream)
 	stream->flushing = 0;
 }
 
-/* The flushing flag keeps the callback from submitting more data while the channel stops.
-   The unused status read matches the original's code. */
+/* Stops a channel's stream at once from any state and releases its chunks. The flushing flag keeps the callback
+   from submitting more data meanwhile. The unused status read matches the original's code. */
 static inline void sound_driver_channel_halt(s_sound_stream *stream)
 {
 	DWORD status;
@@ -139,8 +140,8 @@ static inline void sound_driver_channel_halt(s_sound_stream *stream)
 	sound_driver_channel_flush(stream);
 }
 
-// Encodes equalizer boosts from 0 to 0x7fff and nonzero cuts from 0xc001 to 0xdfff.
-// A cut small enough to truncate to zero gives the same coefficient as zero decibels.
+// Returns the device's coefficient for an equalizer gain in decibels: 0 to 0x7fff for a boost and 0xc001 to
+// 0xdfff for a cut. A cut small enough to truncate to zero gives the same coefficient as zero decibels.
 // @retail 0x21e330
 long sound_filter_eq_gain_coefficient(real decibels)
 {
@@ -178,12 +179,12 @@ void sound_driver_set_effects(c_sound_driver_effects *effects)
 		globals = SOUND_DRIVER_GLOBALS;
 	}
 	globals->effects = effects;
-	effects->initialize(globals->effect_levels_a, globals->effect_mixbins, globals->surround);
+	effects->initialize(globals->direct_effect_levels, globals->effect_mixbins, globals->surround);
 	SOUND_DRIVER_GLOBALS->effects->set_i3dl2(&g_sound_driver_effect_parameters.direct, SOUND_DRIVER_GLOBALS->surround);
 }
 
-// Fills in the wave format and the codec of a stream type (e_sound_channel_type). The packed data of mono and
-// stereo sounds goes to the sound device as it is. WMA is stereo that the codec decodes first.
+// Fills in the wave format and the codec of a stream type (e_sound_channel_type). The packed data (ADPCM) of mono
+// and stereo sounds goes to the sound device as it is. WMA is stereo that the codec decodes first.
 // @retail 0x21e410
 void sound_driver_get_stream_format(long type, XBOXADPCMWAVEFORMAT *format, c_sound_stream_codec **codec)
 {
@@ -234,8 +235,9 @@ bool sound_driver_create_channel(long channel_index, long type)
 	return sound_stream_create(stream, codec, &description, (short)type);
 }
 
-// The device returns the completed chunk to the codec even on failure. Only a successful packet
-// prompts another update, and only if the stream is neither flushing nor marked as on its last chunk.
+// The device calls this when it is done with a packet. stream_context is the channel's index. The codec gets the
+// completed chunk back even on failure. Only a successful packet prompts another update, and only if the stream
+// is neither flushing nor marked as on its last chunk.
 // @retail 0x220730
 void __stdcall sound_driver_stream_callback(LPVOID stream_context, LPVOID completed_chunk, DWORD status)
 {
@@ -256,6 +258,7 @@ void __stdcall sound_driver_stream_callback(LPVOID stream_context, LPVOID comple
 	}
 }
 
+// Pauses both impulse buffers.
 // @retail 0x21f570
 void sound_driver_pause_impulses(void)
 {
@@ -267,6 +270,7 @@ void sound_driver_pause_impulses(void)
 	}
 }
 
+// Lets both impulse buffers go on after a pause.
 // @retail 0x21f5a0
 void sound_driver_resume_impulses(void)
 {
@@ -312,7 +316,7 @@ void __stdcall sound_driver_synchronize_controller_streams(long controller_index
 	}
 }
 
-// Divide the device steps by the octave size before converting octaves to a frequency ratio.
+// Returns the frequency ratio of a pitch in device steps, 1 for zero steps and 2 for an octave.
 static inline real sound_pitch_ratio(long steps)
 {
 	real octaves = steps / k_device_pitch_steps_per_octave_real;
@@ -343,8 +347,9 @@ real sound_driver_channel_playback_rate(long channel_index, long sample_rate_ind
 	return result;
 }
 
-// Tells the game which channels and voices it can give to a sound.
-// Ignore spare bits set beyond the standard voice count.
+// Tells the game which channels and voices it can give to a sound: the channels in each state, the range of
+// channels for each stream type and the free standard voices. The last word of free_voices can have spare bits
+// set beyond the standard voice count.
 // @retail 0x21f360
 void __stdcall sound_driver_get_channel_usage(s_sound_driver_channel_usage *usage)
 {
@@ -397,6 +402,7 @@ void sound_driver_reset_channel(long channel_index, long offset)
 	sound_stream_set_envelope(stream, k_channel_envelope_seconds, k_channel_envelope_seconds);
 }
 
+// Stops every channel at once and releases its chunks.
 // @retail 0x21f290
 void sound_driver_stop_all_channels(void)
 {
@@ -418,16 +424,17 @@ void __stdcall sound_driver_apply_mix(dword const *direct_levels, dword const *s
 {
 	s_sound_driver_globals *globals = SOUND_DRIVER_GLOBALS;
 
-	globals->effect_levels_a[_front_level] = direct_levels[_front_level];
-	globals->effect_levels_a[_rear_level] = direct_levels[_rear_level];
-	globals->effect_levels_b[_front_level] = split_levels[_front_level];
-	globals->effect_levels_b[_rear_level] = split_levels[_rear_level];
+	globals->direct_effect_levels[_front_level] = direct_levels[_front_level];
+	globals->direct_effect_levels[_rear_level] = direct_levels[_rear_level];
+	globals->split_effect_levels[_front_level] = split_levels[_front_level];
+	globals->split_effect_levels[_rear_level] = split_levels[_rear_level];
 	memcpy(globals->effect_settings, settings, sizeof(globals->effect_settings));
 	sound_driver_set_effects(globals->effects);
 }
 
-// Restarts the looping buffer at full volume. A new identifier replaces its samples with values from the curve
-// at 0.001 intervals from 0 through 0.999. The buffer feeds _mixbin_impulse whatever valid bin is asked for.
+// Plays a curve in one of the impulse buffers: restarts the looping buffer at full volume. A new identifier
+// replaces its samples with values from the curve at 0.001 intervals from 0 through 0.999. The buffer feeds
+// _mixbin_impulse whatever valid bin is asked for.
 // @retail 0x21f720
 void __stdcall sound_driver_trigger_impulse(s_looping_impulse_parameters const *impulse)
 {
@@ -552,6 +559,7 @@ struct s_bit_iterator
 	long index;
 };
 
+/* Moves to the next set bit. Returns false after the last one. */
 static inline bool bit_iterator_next(s_bit_iterator *iterator)
 {
 	for (dword index = iterator->index + 1; index < k_bit_vector_dword_bits; index++)
@@ -569,6 +577,7 @@ static inline bool bit_iterator_next(s_bit_iterator *iterator)
 	return false;
 }
 
+/* the block that starts i words after the component count at the head of the buffer */
 #define EFFECT_DATA(i) ((s_sound_effect_data const *)&buffer[(i) + 1])
 
 // Applies the enabled blocks of settings to the sound processor and marks their effects as used this frame.
@@ -678,9 +687,9 @@ struct s_sound_channel_parameters
 
 CHECK_OFFSET(s_sound_channel_parameters, effect_data_size, 0x41c);
 
-// Updates the channel's filter and sends its effect blocks. A new sound also sets both oscillators and clears
-// unused settings. Later updates skip the filter if interpolation has barely changed. The volatile accesses are there
-// to match the original's code.
+// Updates the channel's filter and sends its effect blocks. force stands for a new sound, which also sets both
+// oscillators and clears unused settings. Later updates skip the filter if interpolation has barely changed. The
+// volatile accesses are there to match the original's code.
 // @retail 0x2201f0
 void sound_driver_apply_channel_effects(long channel_index, s_sound_channel_parameters const *parameters, bool force)
 {
@@ -824,8 +833,8 @@ void sound_driver_apply_channel_effects(long channel_index, s_sound_channel_para
 /* a linear gain for all reverbs */
 real g_sound_driver_reverb_gain = 1.0f;
 
-/* Converts g_sound_driver_reverb_gain to decibels and adds it to the room, high frequency room,
-   reflection and reverb levels before sending the environment to its effect. */
+/* Sends the reverb of an environment to one of the sound processor's two reverb effects. The room, high frequency
+   room, reflection and reverb levels are changed by g_sound_driver_reverb_gain, converted to decibels. */
 // @retail 0x21ece0
 void sound_driver_set_reverb(long effect_index, s_sound_driver_reverb const *reverb)
 {
@@ -844,6 +853,7 @@ void sound_driver_set_reverb(long effect_index, s_sound_driver_reverb const *rev
 	description.I3DL2Reverb.lReverb = (long)(real_inverse_lerp_clamped(k_sound_silence_db, k_maximum_reverb_db,
 		(gain + *(s_decibels const *)&reverb->reverb).value, true) * k_reverb_volume_range - k_sound_volume_range);
 	description.I3DL2Reverb.flReverbDelay = reverb->reverb_delay;
+	// The device takes diffusion and density in percent.
 	description.I3DL2Reverb.flDiffusion = reverb->diffusion * 100.0f;
 	description.I3DL2Reverb.flDensity = reverb->density * 100.0f;
 	description.I3DL2Reverb.flHFReference = reverb->hf_reference;
@@ -857,13 +867,13 @@ PRIVATE long const g_sound_driver_reverb_effect_table[] =
 };
 
 /* how much of a reverb's range of angles lies in one interval of a speaker's sector */
-PRIVATE __forceinline real sound_occlusion_sector_overlap(s_sound_portal_angles const *occlusion,
+PRIVATE __forceinline real sound_speaker_sector_overlap(s_sound_portal_angles const *angles,
 	real const *const *ranges, long channel, long interval)
 {
 	real upper = ranges[channel][interval + 1];
-	real maximum = occlusion->upper_azimuth;
+	real maximum = angles->upper_azimuth;
 	real lower = ranges[channel][interval];
-	real minimum = occlusion->lower_azimuth;
+	real minimum = angles->lower_azimuth;
 	real overlap_end = maximum > upper ? upper : maximum;
 	real overlap_start = minimum > lower ? minimum : lower;
 	real overlap = overlap_end - overlap_start;
@@ -931,7 +941,7 @@ void sound_driver_end_frame(void)
 			sound_driver_set_reverb(g_sound_driver_reverb_effect_table[group], &SOUND_DRIVER_GLOBALS->reverbs[group]);
 			SOUND_DRIVER_GLOBALS->reverb_dirty[group] = false;
 		}
-		if (SOUND_DRIVER_GLOBALS->occlusion_dirty[group])
+		if (SOUND_DRIVER_GLOBALS->reverb_volumes_dirty[group])
 		{
 			// Each pair bounds one interval. The rear speakers need only two intervals.
 			real front_left[k_sector_endpoint_count] =
@@ -965,19 +975,19 @@ void sound_driver_end_frame(void)
 
 			// Weight each speaker by the fraction of its sector covered by this environment.
 			real scale = SOUND_DRIVER_GLOBALS->reverb_scales[group];
-			s_sound_portal_angles const *occlusion = &SOUND_DRIVER_GLOBALS->occlusions[group];
+			s_sound_portal_angles const *angles = &SOUND_DRIVER_GLOBALS->reverb_angles[group];
 			for (long channel = 0; channel < k_reverb_output_count; channel++)
 			{
-				real overlap0 = sound_occlusion_sector_overlap(occlusion, ranges, channel, k_first_interval);
-				real overlap1 = sound_occlusion_sector_overlap(occlusion, ranges, channel, k_second_interval);
-				real overlap2 = sound_occlusion_sector_overlap(occlusion, ranges, channel, k_third_interval);
+				real overlap0 = sound_speaker_sector_overlap(angles, ranges, channel, k_first_interval);
+				real overlap1 = sound_speaker_sector_overlap(angles, ranges, channel, k_second_interval);
+				real overlap2 = sound_speaker_sector_overlap(angles, ranges, channel, k_third_interval);
 				real fraction = (overlap2 + overlap1 + overlap0) * k_inverse_sector_width;
-				real offset = occlusion->offset;
-				real gain = ((fraction - offset) * occlusion->scale + offset) * scale;
+				real offset = angles->offset;
+				real gain = ((fraction - offset) * angles->scale + offset) * scale;
 				SOUND_DRIVER_GLOBALS->submix_buffers[group * k_reverb_output_count + channel]->SetVolume(
 					sound_submix_gain_to_volume(gain));
 			}
-			SOUND_DRIVER_GLOBALS->occlusion_dirty[group] = false;
+			SOUND_DRIVER_GLOBALS->reverb_volumes_dirty[group] = false;
 		}
 	}
 
@@ -1044,6 +1054,7 @@ extern const s_sound_driver_reverb g_sound_driver_default_reverb =
 	1.0f, 1.0f, k_default_hf_reference_hz
 };
 
+// Tells whether two values differ by less than epsilon.
 static __forceinline bool sound_real_equal(real current, real previous, real epsilon)
 {
 	return fabs(current - previous) < epsilon;
@@ -1096,18 +1107,18 @@ void sound_driver_set_listener(s_sound_driver_listener const *listener)
 			SOUND_DRIVER_GLOBALS->reverbs[i] = *environment->reverb;
 			SOUND_DRIVER_GLOBALS->reverb_dirty[i] = true;
 		}
-		if (memcmp(&SOUND_DRIVER_GLOBALS->occlusions[i], &environment->occlusion,
+		if (memcmp(&SOUND_DRIVER_GLOBALS->reverb_angles[i], &environment->angles,
 				sizeof(s_sound_portal_angles)) != 0 ||
 			!SOUND_DRIVER_GLOBALS->is_initialized)
 		{
-			SOUND_DRIVER_GLOBALS->occlusions[i] = environment->occlusion;
-			SOUND_DRIVER_GLOBALS->occlusion_dirty[i] = true;
+			SOUND_DRIVER_GLOBALS->reverb_angles[i] = environment->angles;
+			SOUND_DRIVER_GLOBALS->reverb_volumes_dirty[i] = true;
 		}
 		if (!sound_real_equal(SOUND_DRIVER_GLOBALS->reverb_scales[i], environment->scale, k_reverb_scale_threshold) ||
 			!SOUND_DRIVER_GLOBALS->is_initialized)
 		{
 			SOUND_DRIVER_GLOBALS->reverb_scales[i] = environment->scale;
-			SOUND_DRIVER_GLOBALS->occlusion_dirty[i] = true;
+			SOUND_DRIVER_GLOBALS->reverb_volumes_dirty[i] = true;
 		}
 	}
 
@@ -1125,7 +1136,7 @@ void sound_driver_set_listener(s_sound_driver_listener const *listener)
 			!SOUND_DRIVER_GLOBALS->is_initialized)
 		{
 			SOUND_DRIVER_GLOBALS->reverb_scales[i] = 0.0f;
-			SOUND_DRIVER_GLOBALS->occlusion_dirty[i] = true;
+			SOUND_DRIVER_GLOBALS->reverb_volumes_dirty[i] = true;
 		}
 	}
 }

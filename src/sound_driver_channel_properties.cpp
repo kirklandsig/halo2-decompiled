@@ -24,11 +24,12 @@
 #define k_decades_per_decibel 0.05f
 #define k_natural_log_of_ten 2.3025851f
 
-/* The driver reads the start of s_looping_channel_properties in looping_sounds.cpp.
-   It takes the gains as decibels and receives the effect playback separately. Pitch is in cents. */
+/* What a sound asks of its channel: gain, routing and pitch, in cents. This is the start of
+   s_looping_channel_properties in looping_sounds.cpp, with the gains as s_decibels. The effect playback that
+   follows it there comes to the driver as a parameter of its own. */
 struct s_looping_channel_properties
 {
-	dword unknown00;
+	dword unknown00;	/* the callers clear it and nothing reads it */
 	long sample_rate_index;	/* e_sound_sample_rate */
 	real pitch;
 	s_decibels gain;
@@ -111,10 +112,10 @@ public:
 	virtual void initialize(void *settings, void *buffers, bool rear) = 0;
 	virtual void dispose() = 0;
 	virtual void set_i3dl2(void *parameters, long unused) = 0;
-	virtual void add_effect_sends(s_sound_send_parameters *parameters, bool rear, long mode, s_mixbin_settings *mixbins) = 0;
-	virtual void add_send(long mixbin, long mode, s_decibels gain, s_mixbin_settings *mixbins) = 0;
-	virtual void add_source_mixbins(s_looping_channel_properties const *source, bool rear, long mode, s_mixbin_settings *mixbins) = 0;
-	virtual void add_sends(s_sound_send_parameters *parameters, bool rear, long mode, s_mixbin_settings *mixbins) = 0;
+	virtual void add_effect_sends(s_sound_send_parameters *parameters, bool rear, long channel_type, s_mixbin_settings *mixbins) = 0;
+	virtual void add_send(long mixbin, long channel_type, s_decibels gain, s_mixbin_settings *mixbins) = 0;
+	virtual void add_source_mixbins(s_looping_channel_properties const *source, bool rear, long channel_type, s_mixbin_settings *mixbins) = 0;
+	virtual void add_sends(s_sound_send_parameters *parameters, bool rear, long channel_type, s_mixbin_settings *mixbins) = 0;
 };
 
 /* Silence for a gain below the floor; a second constant beside g_sound_silence_db, to match the original's code. */
@@ -146,8 +147,8 @@ PRIVATE inline s_decibels decibels_pin(s_decibels decibels)
 	return decibels;
 }
 
-// The local gain conversions let the channel update pass each speaker level and receive the combined
-// level as s_decibels by value.
+// Converts decibels, held between silence and 0, to a linear gain. The conversions of this file pass levels as
+// s_decibels by value, as the channel update needs them for the four speakers.
 PRIVATE inline real decibels_to_gain(s_decibels decibels)
 {
 	s_decibels pinned = decibels_pin(decibels);
@@ -156,6 +157,7 @@ PRIVATE inline real decibels_to_gain(s_decibels decibels)
 	return (real)exp(scaled * k_natural_log_of_ten);
 }
 
+// Converts a linear gain from 0 to 1 to decibels. Zero and less give silence.
 PRIVATE inline s_decibels gain_to_decibels(real gain)
 {
 	real clamped = gain < 0.0f ? 0.0f : (gain > 1.0f ? 1.0f : gain);
@@ -170,7 +172,9 @@ PRIVATE inline s_decibels gain_to_decibels(real gain)
 	return decibels_pin(decibels);
 }
 
-/* Updates stream gain, routing and pitch. Extra voices take gain through their input mix bin.
+/* Passes a sound's gain, routing, pitch and effects on to its channel. Extra voices are those after the
+   standard ones, which the driver adds for the effects image (sound_driver_voice_new). A sound on an extra
+   voice takes its gain through the voice's input mix bin, any other sound through the volume of its stream.
    Unless initialization forces an update, gain changes need at least 0.1 dB and pitch changes at least
    1.5 device steps. The keep_pitch flag skips pitch updates even during initialization. */
 // @retail 0x21fa80
@@ -184,7 +188,7 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 		(s_decibels const &)g_sound_driver_channel_silence;
 	s_decibels new_gain = gain;
 	bool source_mixed = properties->source_mixed;
-	long mode = channel->channel_type;
+	long channel_type = channel->channel_type;
 	real reference_level_db = 0.0f;
 	s_mixbin_settings mixbins;
 	s_mixbin_settings unused_mixbins;
@@ -203,7 +207,7 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 			channel->stream->GetVoiceProperties(&voice_properties);
 			voice = &SOUND_DRIVER_GLOBALS->voices[properties->buffer_index];
 			sound_mixbins_initialize(&mixbins);
-			switch (mode)
+			switch (channel_type)
 			{
 			case _sound_channel_type_mono:
 				sound_mixbins_add(&mixbins, voice->input_mixbin, gain);
@@ -336,12 +340,12 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 			// Collect all active sends before replacing the stream's routing.
 			sound_mixbins_initialize(&mixbins);
 			if (field_bit_test(parameters.flags, _sound_send_effects_bit))
-				CHANNEL_EFFECTS()->add_effect_sends(&parameters, SOUND_DRIVER_GLOBALS->surround, mode, &mixbins);
+				CHANNEL_EFFECTS()->add_effect_sends(&parameters, SOUND_DRIVER_GLOBALS->surround, channel_type, &mixbins);
 			if (field_bit_test(parameters.flags, _sound_send_voice_bit))
-				CHANNEL_EFFECTS()->add_send(_mixbin_positional, mode, parameters.voice_gain, &mixbins);
+				CHANNEL_EFFECTS()->add_send(_mixbin_positional, channel_type, parameters.voice_gain, &mixbins);
 			if (field_bit_test(parameters.flags, _sound_send_speaker_gains_bit))
-				CHANNEL_EFFECTS()->add_sends(&parameters, SOUND_DRIVER_GLOBALS->surround, mode, &mixbins);
-			CHANNEL_EFFECTS()->add_source_mixbins(properties, SOUND_DRIVER_GLOBALS->surround, mode, &mixbins);
+				CHANNEL_EFFECTS()->add_sends(&parameters, SOUND_DRIVER_GLOBALS->surround, channel_type, &mixbins);
+			CHANNEL_EFFECTS()->add_source_mixbins(properties, SOUND_DRIVER_GLOBALS->surround, channel_type, &mixbins);
 			mixbins.set_on_stream(NULL, channel->stream);
 		}
 	}

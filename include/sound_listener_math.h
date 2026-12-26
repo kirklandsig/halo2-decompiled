@@ -6,7 +6,8 @@
 
 #include "vector_products.h"
 
-/* Build a unit-scale frame at the origin. The left axis is up crossed with forward. */
+/* Builds a unit-scale frame at the origin. The left axis is up crossed with forward. forward and up are copied
+   as they are. world_vector_to_listener needs them at unit length and at right angles. */
 static inline void matrix4x3_from_axes_inline(transform4x3f *out, vector3f const *forward, vector3f const *up)
 {
 	out->scale = 1.0f;
@@ -24,7 +25,9 @@ static inline void matrix4x3_from_point_and_axes_inline(
 	out->position = *position;
 }
 
-/* Undo rotation and scale without applying translation. The matrix must have nonzero scale. */
+/* Expresses a world vector along the forward, left and up axes of a frame. This undoes the frame's rotation
+   and scale and leaves its position out. The scale must not be zero, and the axes must have unit length and be
+   at right angles to each other. */
 static inline void world_vector_to_listener(transform4x3f const *matrix, vector3f const *vector, vector3f *result)
 {
 	real x = vector->i;

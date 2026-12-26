@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The part of the sound update that follows the game: listeners, ambience, sound effects and the looping
-   sounds of objects. */
+   sounds of objects. The sounds themselves go on in sound_playback.cpp, also while game time stands still. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -18,6 +18,7 @@
 #include "looping_sound_tag_lookup.h"
 #include "object_attachment.h"
 #include "record_pool.h"
+#include "bit_vector.h"
 
 struct s_sound_system_update_flags
 {
@@ -72,7 +73,7 @@ void __stdcall game_looping_sounds_update(real elapsed)
 			dword *used_bits = pool->bitmap;
 			do
 			{
-				if (used_bits[candidate_index >> 5] & (1 << (candidate_index & 0x1f)))
+				if (used_bits[candidate_index >> k_record_pool_word_shift] & (1 << (candidate_index & k_record_pool_bit_mask)))
 				{
 					found_index = candidate_index;
 					break;
@@ -85,13 +86,13 @@ void __stdcall game_looping_sounds_update(real elapsed)
 		sound = (s_looping_sound_datum *)(pool->data + pool->size * found_index);
 		iterator.datum = (byte *)sound;
 		iterator.index = found_index;
-		iterator.datum_index = (sound->salt << 16) | found_index;
+		iterator.datum_index = (sound->salt << k_record_pool_salt_shift) | found_index;
 
 		// Detached loops can end on a game tick even without an object to stop them.
 		if (sound->type == _object_looping_sound_detached && sound->end_tick != NONE &&
 			sound->end_tick <= g_game_time_globals->game_time)
 		{
-			((s_looping_sound_datum *)g_object_looping_sounds->data)[iterator.datum_index & 0xffff].flags |=
+			((s_looping_sound_datum *)g_object_looping_sounds->data)[iterator.datum_index & k_record_pool_index_mask].flags |=
 				(long)(1 << _object_looping_sound_stop_requested_bit);
 		}
 		if (sound->type != _object_looping_sound_on_object)
@@ -109,7 +110,7 @@ void __stdcall game_looping_sounds_update(real elapsed)
 				if (active_index != NONE)
 				{
 					s_looping_sound_datum *active_sound =
-						(s_looping_sound_datum *)g_object_looping_sounds->data + (active_index & 0xffff);
+						(s_looping_sound_datum *)g_object_looping_sounds->data + (active_index & k_record_pool_index_mask);
 					if (active_sound->tag_index == loop_tag)
 						active_sound->loop_flags &= ~(long)(1 << _object_looping_sound_active_for_tag_bit);
 				}
@@ -122,12 +123,16 @@ void __stdcall game_looping_sounds_update(real elapsed)
 			s_location location;
 			object_get_root_location(sound->source_index, &location);
 			if (location.cluster_index != NONE &&
-				(g_sound_audible_clusters[location.cluster_index >> 5] & (1 << (location.cluster_index & 0x1f))))
+				(g_sound_audible_clusters[location.cluster_index >> k_bit_vector_dword_shift] &
+					(1 << (location.cluster_index & k_bit_vector_dword_mask))))
 			{
 				object_looping_sound_update(iterator.datum_index);
 			}
 			else
+			{
+				// audibility_flags is the high byte of flags, so the bit's number there is lower by 8.
 				sound->audibility_flags &= ~(long)(1 << (_object_looping_sound_was_audible_bit - 8));
+			}
 		}
 	}
 

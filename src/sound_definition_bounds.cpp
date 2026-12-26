@@ -21,12 +21,13 @@ real sound_permutation_get_duration(long definition_index, long pitch_range_inde
 }
 
 #pragma inline_depth(0)
+// Returns the distance in world units from which a sound is silent. It comes from the sound's playback bounds,
+// or from its class if the sound tag selects the class maximum.
 // @retail 0x218d30
 real sound_definition_get_audible_radius(long definition_index)
 {
-	/* The tag lookup in sound_definition_get is written out here to match the original's code.
-	   The sound can select its class's distance limit instead of its own. */
-	s_sound_definition *definition = (s_sound_definition *)g_tag_instances[definition_index & 0xffff].bytes;
+	/* The tag lookup in sound_definition_get is written out here to match the original's code. */
+	s_sound_definition *definition = (s_sound_definition *)g_tag_instances[definition_index & k_tag_index_mask].bytes;
 	if (definition->flags & _sound_definition_class_maximum_distance_flag)
 	{
 		return sound_class_by_index(definition->sound_class_index)->maximum_distance;
@@ -52,6 +53,7 @@ long sound_definition_gain_lower(s_sound_definition const *definition)
 	return *(long *)&gain;
 }
 
+/* Returns a sound's upper gain limit in decibels, in the same form as sound_definition_gain_lower. */
 // @retail 0x218de0
 long sound_definition_gain_upper(s_sound_definition const *definition)
 {

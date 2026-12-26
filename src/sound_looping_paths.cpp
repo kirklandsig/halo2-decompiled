@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The sounds of the surroundings. Fades the ambient loops of the level in and out as the camera moves between
-   its clusters, and tells the sound system which sound environments the listener is in or near. */
+   its clusters, and tells the sound system which sound environments (reverbs) the listener is in or near.
+   Start at sound_listener_update_environments, at the end. It follows the camera of the first local player and
+   calls sound_ambience_update_loops for the loops. */
 
 #include "base_definitions.h"
 #include "sound_playback.h"
@@ -38,11 +40,12 @@ enum
 #define k_decibels_per_decade 20.0f
 #define k_decades_per_decibel 0.05f
 #define k_natural_log_of_ten 2.3025851f
+#define k_silent_gain_threshold 0.0001f
 #define k_farthest_ambient_loop 20.0f	/* world units, used only if the sound definition is missing */
 
 extern real g_weather_fade_current;
 
-/* A loop in range has two independent levels. decibels comes from the full path length, including
+/* One of the nearest loops. It has two independent levels. decibels comes from the full path length, including
    travel between clusters. The playback scale depends only on distance to the portal. */
 struct s_loop_path_choice
 {
@@ -121,6 +124,7 @@ struct s_loop_path_existing
 	long elements[k_maximum_background_sounds];
 };
 
+// The gain of a background sound inside its own clusters, 1 if it sets no gains.
 PRIVATE inline real sound_inside_gain(s_loop_path_sound const *sound)
 {
 	if (sound->flags & _background_sound_has_gains_flag)
@@ -128,6 +132,7 @@ PRIVATE inline real sound_inside_gain(s_loop_path_sound const *sound)
 	return 1.0f;
 }
 
+// The background sound that an ambient loop plays, or NONE for any other loop.
 PRIVATE inline long loop_path_source(s_loop_path_datum const *sound)
 {
 	return sound->type == _object_looping_sound_ambient ? (long)sound->ambient_source_index : NONE;
@@ -187,7 +192,7 @@ __forceinline s_decibels loop_path_logarithmic(real gain)
 	return loop_path_decibels(s_decibels(decibels));
 }
 
-// A nearly zero fade time selects the default fade.
+// Returns how many seconds a full fade of a background sound takes. A nearly zero time selects the default fade.
 PRIVATE inline real loop_path_fade_time(long source)
 {
 	s_loop_path_sound *definition = &g_loaded_level_section->background_sounds[source];
@@ -197,13 +202,13 @@ PRIVATE inline real loop_path_fade_time(long source)
 	return fade_time;
 }
 
-// Where position lies on the way from start to end, limited to 0 to 1. A nearly empty interval becomes a step. Keep
-// real_inverse_lerp_clamped inline for the original compiler.
+// Where position lies on the way from start to end, limited to 0 to 1. A nearly empty interval becomes a step.
+// This is real_inverse_lerp_clamped (clamped_inverse_lerp.h), written out to match the original's code.
 PRIVATE inline real loop_path_fraction(real start, real end, real position, bool increasing)
 {
 	real fraction;
 
-	if (!(fabs(start - end) < 0.0001f))
+	if (!(fabs(start - end) < k_minimum_interpolation_range))
 		fraction = (position - start) / (end - start);
 	else
 		fraction = (start > position) == increasing ? 0.0f : 1.0f;
@@ -216,7 +221,7 @@ PRIVATE inline real loop_path_fraction(real start, real end, real position, bool
 
 PRIVATE inline s_loop_path_datum *loop_path_get(s_record_pool *pool, long index)
 {
-	return &((s_loop_path_datum *)pool->data)[index & 0xffff];
+	return &((s_loop_path_datum *)pool->data)[index & k_record_pool_index_mask];
 }
 
 // Starts an ambient loop under explicit control with the supplied playback scale.
@@ -247,7 +252,8 @@ void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listen
 	long primary_sound = NONE;
 	if (cluster != NONE)
 	{
-		// The nearest background sounds with different loops, with their gains and how far their portals are.
+		// The background sounds in earshot, nearest first, with their gains, portals and clusters. Several can name
+		// the same loop.
 		long indices[k_maximum_background_sounds];
 		long path_decibel_bits[k_maximum_background_sounds];
 		long portals[k_maximum_background_sounds];
@@ -255,7 +261,7 @@ void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listen
 		long count = 0;
 		sound_portal_find_ambient_paths(bsp, cluster, point, k_farthest_ambient_loop,
 			indices, path_decibel_bits, portals, clusters, &count);
-		// The shortest path to each loop supplies its initial gains.
+		// The nearest two different loops are chosen. The shortest path to each supplies its initial gains.
 		s_loop_path_choices choices;
 		choices.count = 0;
 		for (long i = 0; i < count && choices.count != k_maximum_heard_loops; i++)
@@ -369,7 +375,7 @@ void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listen
 	// Suppress the background by the override amount and add its own loop last.
 	if (override_tag != NONE)
 	{
-		s_loop_path_override *definition = (s_loop_path_override *)g_tag_instances[override_tag & 0xffff].bytes;
+		s_loop_path_override *definition = (s_loop_path_override *)g_tag_instances[override_tag & k_tag_index_mask].bytes;
 		for (long i = 0; i < targets.count; i++)
 		{
 			s_decibels gain = loop_path_logarithmic(1.0f - definition->suppression);
@@ -433,18 +439,18 @@ void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listen
 		if (index != NONE)
 		{
 			s_loop_path_datum *sounds = (s_loop_path_datum *)g_object_looping_sounds->data;
-			real current = loop_path_linear(sounds[index & 0xffff].decibels);
+			real current = loop_path_linear(sounds[index & k_record_pool_index_mask].decibels);
 			sound_apply_limited_delta(&current, loop_path_linear(targets.elements[i].decibels) - current, targets.elements[i].step);
-			sounds[index & 0xffff].decibels = loop_path_logarithmic(current);
-			word_flags_set(&sounds[index & 0xffff].flags, _object_looping_sound_wanted_bit, true);
-			word_flags_set(&sounds[index & 0xffff].flags, _object_looping_sound_no_details_bit, !targets.elements[i].allow_details);
-			word_flags_set(&sounds[index & 0xffff].flags, _object_looping_sound_alternate_bit,
+			sounds[index & k_record_pool_index_mask].decibels = loop_path_logarithmic(current);
+			word_flags_set(&sounds[index & k_record_pool_index_mask].flags, _object_looping_sound_wanted_bit, true);
+			word_flags_set(&sounds[index & k_record_pool_index_mask].flags, _object_looping_sound_no_details_bit, !targets.elements[i].allow_details);
+			word_flags_set(&sounds[index & k_record_pool_index_mask].flags, _object_looping_sound_alternate_bit,
 				targets.elements[i].use_alternate_tracks);
-			sounds[index & 0xffff].bsp_index = (char)g_scenario_loaded_structure;
-			sounds[index & 0xffff].cluster_index = (short)targets.elements[i].cluster;
-			sound_apply_limited_delta(&sounds[index & 0xffff].scale,
-				targets.elements[i].scale - sounds[index & 0xffff].scale, targets.elements[i].step);
-			sounds[index & 0xffff].ambient_source_index = (char)targets.elements[i].source;
+			sounds[index & k_record_pool_index_mask].bsp_index = (char)g_scenario_loaded_structure;
+			sounds[index & k_record_pool_index_mask].cluster_index = (short)targets.elements[i].cluster;
+			sound_apply_limited_delta(&sounds[index & k_record_pool_index_mask].scale,
+				targets.elements[i].scale - sounds[index & k_record_pool_index_mask].scale, targets.elements[i].step);
+			sounds[index & k_record_pool_index_mask].ambient_source_index = (char)targets.elements[i].source;
 		}
 	}
 
@@ -462,7 +468,7 @@ void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listen
 			real delta = 0.0f - gain;
 			sound_apply_limited_delta(&gain, delta, step);
 			sound_apply_limited_delta(&sound->scale, 0.0f - sound->scale, step);
-			if (fabs(gain) < 0.0001f)
+			if (fabs(gain) < k_silent_gain_threshold)
 				loop_path_get(g_object_looping_sounds, iterator.datum_index)->flags |=
 					(long)(1 << _object_looping_sound_stop_requested_bit);
 			else
@@ -501,7 +507,8 @@ PRIVATE inline long sound_first_listener()
 	return first;
 }
 
-/* The entry and exit sounds of an environment tag. Only the exit sound can play here. */
+/* The part of an environment tag that names a sound for entering the environment and one for leaving it. Neither
+   ever plays, as sound_listener_update_environments stores no tag for them. */
 struct s_sound_environment_cues
 {
 	byte unknown00[0x54];
@@ -510,6 +517,7 @@ struct s_sound_environment_cues
 	long exit_cue;
 };
 
+// Plays an entry or exit sound once, without a position.
 PRIVATE __forceinline void sound_environment_play_cue(long tag)
 {
 	s_sound_request request;
@@ -532,6 +540,7 @@ PRIVATE __forceinline void sound_environment_play_cue(long tag)
 // @retail 0x18bb80
 void __stdcall sound_listener_update_environments(real elapsed)
 {
+	// The new environment tag of each listener, for the entry and exit sounds. They start as NONE and stay so.
 	long tags[k_sound_listener_count];
 	memset(tags, 0xff, sizeof(tags));
 	s_structure_bsp_tag *bsp = g_loaded_level_section;
@@ -571,7 +580,7 @@ void __stdcall sound_listener_update_environments(real elapsed)
 								}
 								count = k_sound_environment_count;
 							}
-							// If the local environment has no exit, use the second path for both arcs.
+							// Without a portal on the first path, both arcs use the one of the second path, if it has any.
 							if (portals[0] == NONE)
 								portals[0] = portals[1];
 						}
@@ -624,8 +633,8 @@ void __stdcall sound_listener_update_environments(real elapsed)
 				}
 			}
 
-			// Clear any previous cue tag. The requests above never fill tags, and the stored tags
-			// start as NONE, so neither cue ever plays.
+			// Plays the exit sound of the previous environment and the entry sound of the new one. As tags stay
+			// NONE and the stored tags start as NONE, nothing changes here and neither sound ever plays.
 			long tag = tags[listener];
 			long *current = &g_object_looping_sound_globals->indices[
 				listener * k_ambient_indices_per_listener + k_listener_environment_slot];
@@ -633,13 +642,13 @@ void __stdcall sound_listener_update_environments(real elapsed)
 			{
 				if (*current != NONE)
 				{
-					s_sound_environment_cues *definition = (s_sound_environment_cues *)g_tag_instances[*current & 0xffff].bytes;
+					s_sound_environment_cues *definition = (s_sound_environment_cues *)g_tag_instances[*current & k_tag_index_mask].bytes;
 					if (definition->exit_cue != NONE)
 						sound_environment_play_cue(definition->exit_cue);
 				}
 				if (tag != NONE)
 				{
-					s_sound_environment_cues *definition = (s_sound_environment_cues *)g_tag_instances[tag & 0xffff].bytes;
+					s_sound_environment_cues *definition = (s_sound_environment_cues *)g_tag_instances[tag & k_tag_index_mask].bytes;
 					if (definition->enter_cue != NONE)
 						sound_environment_play_cue(definition->enter_cue);
 				}

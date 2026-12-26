@@ -13,7 +13,7 @@ enum
 	k_scenario_sound_scenery_palette_offset = 0xe0
 };
 
-// The creation callback disables the object's shadow.
+// Turns off the shadow of a new sound scenery object. Creation always succeeds.
 // @retail 0x207b90
 bool __stdcall sound_emitter_create(long object_index, long placement, long out_of_memory_address)
 {
@@ -23,7 +23,7 @@ bool __stdcall sound_emitter_create(long object_index, long placement, long out_
 	return true;
 }
 
-// The placement callback copies the settings of the object's sounds from the scenario.
+// Copies the settings of the object's sounds from its place in the scenario.
 // Unless the loop is under explicit control, object_looping_sound_get_location takes the mode
 // and height, positive distances and cone angles, and a negative outer cone gain.
 // @retail 0x207bc0
@@ -39,7 +39,8 @@ void __stdcall sound_emitter_place(long object_index, s_sound_emitter_placement 
 	scenery->sound_overrides[_sound_override_outer_cone_gain] = placement->sound_overrides[_sound_override_outer_cone_gain];
 }
 
-// The sound scenery callbacks occupy the same slots as in s_object_type_definition.
+// The definition of the object type, with the callbacks in the same slots as in s_object_type_definition. It names
+// only those that sound scenery fills in. The others stay NULL.
 struct s_sound_emitter_type_definition
 {
 	char const *name;
@@ -48,13 +49,13 @@ struct s_sound_emitter_type_definition
 	short scenario_datums_offset;
 	short scenario_palette_offset;
 	short scenario_datum_size;
-	void *unknown10[7];
+	void *callbacks_before_create[7];
 	bool (__stdcall *create)(long, long, long);
 	void (__stdcall *place)(long, s_sound_emitter_placement *);
-	void *unknown34[19];
-	void (__stdcall *handler80)(dword);
+	void *callbacks_after_place[19];
+	void (__stdcall *callback_80)(dword);	/* its purpose is unknown, and the function here does nothing */
 	void *type_hierarchy[2];
-	byte unknown8c[0xc8 - 0x8c];
+	byte rest_of_hierarchy_and_next[0xc8 - 0x8c];	/* 14 empty places of type_hierarchy, then next */
 };
 
 CHECK_SIZE(s_sound_emitter_type_definition, 0xc8);

@@ -3620,7 +3620,7 @@ void sound_listeners_update(bool update_driver)
 			s_sound_environment *environment = &SOUND_SYSTEM->environments[j];
 			environments[j].reverb = environment->index == NONE ? &g_sound_driver_default_reverb :
 				(s_sound_driver_reverb *)g_tag_instances[environment->index & 0xffff].bytes;
-			environments[j].occlusion = environment->angles;
+			environments[j].angles = environment->angles;
 			environments[j].scale = environment->fade;
 		}
 		s_sound_driver_listener driver_listener;

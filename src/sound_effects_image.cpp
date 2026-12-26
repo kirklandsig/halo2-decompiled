@@ -1,6 +1,8 @@
 // @flags /O2 /Gr
-/* Loads the effects image into the sound processor and maps named effects to mix bins and processor
-   effects. Restores the saved speaker settings when sounds stop using them. */
+/* Loads the effects image, the program of the sound processor, and maps named effects to mix bins (the
+   device's 32 mixing buses) and processor effects. Restores the saved speaker settings when sounds stop using them.
+   At startup the sound driver calls sound_effects_load_image and later sound_effects_create_input_voices. At the end
+   of every frame it calls sound_effects_restore_unused. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -32,37 +34,40 @@ enum
 	k_effect_storage_alignment_mask = 3
 };
 
+/* The other three effects of the voice engine. */
 enum
 {
-	_image_effect_12 = k_first_voice_image_effect + 1,
-	_image_effect_13,
-	_image_effect_14
+	_second_voice_image_effect = k_first_voice_image_effect + 1,
+	_third_voice_image_effect,
+	_fourth_voice_image_effect
 };
 
+/* The mix bins of the components that have one of their own. */
 enum
 {
-	_mixbin_component_1 = 13,
+	_mixbin_extra_voice_component = 13,
 	_mixbin_27 = 27,
 	_mixbin_28 = 28,
 	_mixbin_29 = 29,
 	_mixbin_30 = 30
 };
 
-/* The effect index and the slot in its input_mixbins array. */
+/* Where to find an input mix bin: the effect index and the slot in its input_mixbins array. */
 struct s_effect_mixbin
 {
 	long effect;
 	long input_index;
 };
 
-// Only effect 1 gets a voice. The driver also checks the second input of all four voice engine effects.
+// The inputs that sound_effects_create_input_voices looks at. Only _image_effect_extra_voice gets a voice. The second
+// input of all four voice engine effects is looked up too, without use.
 const s_effect_mixbin g_sound_effect_input_mixbin_table[] =
 {
-	{ _image_effect_1, k_effect_voice_input },
+	{ _image_effect_extra_voice, k_effect_voice_input },
 	{ k_first_voice_image_effect, k_effect_voice_input },
-	{ _image_effect_12, k_effect_voice_input },
-	{ _image_effect_13, k_effect_voice_input },
-	{ _image_effect_14, k_effect_voice_input },
+	{ _second_voice_image_effect, k_effect_voice_input },
+	{ _third_voice_image_effect, k_effect_voice_input },
+	{ _fourth_voice_image_effect, k_effect_voice_input },
 };
 
 /* the start of an effect's state, as the sound device returns it: its memory, then the addresses of its
@@ -97,8 +102,8 @@ static inline long mixbin_from_address(dword address, dword first, dword last)
 	return result;
 }
 
-// Creates a voice that reads the input mix bin of _image_effect_1. The other effects in the table get no voice.
-// The input addresses are valid only for the expected effects image.
+// Adds a driver voice that reads the input mix bin of _image_effect_extra_voice. The other effects in the table get
+// none. The input addresses are valid only for the expected effects image.
 // @retail 0x191420
 void sound_effects_create_input_voices(LPDIRECTSOUND direct_sound)
 {
@@ -115,13 +120,13 @@ void sound_effects_create_input_voices(LPDIRECTSOUND direct_sound)
 			mixbin = mixbin_from_address(address, k_first_mixbin_address, k_last_mixbin_address);
 			if (mixbin == NONE)
 				mixbin = mixbin_from_address(address, k_first_alt_mixbin_address, k_last_alt_mixbin_address);
-			if ((1 << g_sound_effect_input_mixbin_table[i].effect) & (1 << _image_effect_1) && mixbin != NONE)
+			if ((1 << g_sound_effect_input_mixbin_table[i].effect) & (1 << _image_effect_extra_voice) && mixbin != NONE)
 				sound_driver_voice_new(0, mixbin);
 		}
 	}
 }
 
-// Gets the mix bin an effect of the given name plays into, or NONE.
+// Gets the mix bin that an effect component of the given name plays into, or NONE.
 // @retail 0x1914f0
 long sound_effect_get_mixbin(long string_handle)
 {
@@ -129,8 +134,8 @@ long sound_effect_get_mixbin(long string_handle)
 
 	switch (string_handle)
 	{
-	case _sound_effect_component_1:
-		result = _mixbin_component_1;
+	case _sound_effect_component_extra_voice:
+		result = _mixbin_extra_voice_component;
 		break;
 	case _sound_effect_component_impulse:
 		result = _mixbin_impulse;
@@ -167,8 +172,8 @@ dword sound_effect_get_dsp_mask(long string_handle, long speaker_index)
 			{
 				if (string_handle != _sound_effect_component_front_speakers)
 				{
-					if (string_handle == _sound_effect_component_1)
-						result = 1 << _image_effect_1;
+					if (string_handle == _sound_effect_component_extra_voice)
+						result = 1 << _image_effect_extra_voice;
 				}
 				else
 					result = k_front_speaker_effects_mask;

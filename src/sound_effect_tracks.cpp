@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* One track plays the sound effect for damage to a local player, the other an effect that a script starts.
-   Each track can start an impulse and change the sound processor settings for the whole mix. */
+   Each track can start an impulse and change the sound processor settings for the whole mix.
+   sound_effect_start_damage_track and sound_effect_start_script_track start them. sound_effect_tracks_update,
+   at the end of the file, runs both each frame and decides which one sets the processor. */
 
 #include "base_definitions.h"
 #include "game_state_memory.h"
@@ -27,7 +29,8 @@ enum e_sound_effect_track
 	k_sound_effect_track_count
 };
 
-// Damage selects a screen response from a tag. A script selects a playback label and a fixed scale.
+// What a track plays. Damage selects a screen response from a tag. A script selects a playback label and a fixed
+// scale.
 struct s_sound_track
 {
 	bool active;
@@ -81,7 +84,7 @@ struct s_sound_track_definition
 	s_tag_block_view entries;
 };
 
-// The damage track computes the entry's offset in bytes to match the original's code.
+// Returns the address of an element of a tag block. Its offset is computed in bytes to match the original's code.
 static inline void *tag_block_entry_address(s_tag_block_view const *block, long index, long element_size)
 {
 	return (byte *)block->address + index * element_size;
@@ -95,13 +98,14 @@ static inline s_damage_screen_response *sound_track_definition_entry(s_sound_tra
 	if (track->active)
 	{
 		entry = (s_damage_screen_response *)tag_block_entry_address(
-			&((s_sound_track_definition *)g_tag_instances[track->damage_tag_index & 0xffff].bytes)->entries,
+			&((s_sound_track_definition *)g_tag_instances[track->damage_tag_index & k_tag_index_mask].bytes)->entries,
 			track->entry_index, sizeof(s_damage_screen_response));
 	}
 	return entry;
 }
 
-/* The track index selects the impulse buffer. The playback handle supplies the curve. */
+/* Plays the impulse of a track, a short curve that the sound driver repeats. The track index selects the impulse
+   buffer. The playback handle supplies the curve. */
 static inline void sound_track_start_impulse(long index, long handle)
 {
 	if (CLAMP_TO_RANGE(index, 0, k_sound_effect_track_count - 1) == index)
@@ -181,7 +185,7 @@ static inline real sound_track_function_evaluate(s_function_data const *function
 void sound_effect_start_damage_track(long tag_index, long entry_index)
 {
 	s_damage_screen_response *entry = (s_damage_screen_response *)tag_block_entry_address(
-		&((s_sound_track_definition *)g_tag_instances[tag_index & 0xffff].bytes)->entries,
+		&((s_sound_track_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes)->entries,
 		entry_index, sizeof(s_damage_screen_response));
 	long handle = sound_platform_playback_from_label(entry->label);
 
@@ -228,7 +232,8 @@ void sound_effect_start_script_track(long label)
 	}
 }
 
-// The initial and later samples use separate helpers to match the original's code.
+// Samples the scale of a damage response at a fraction of its duration. The initial and later samples use
+// separate helpers to match the original's code.
 static inline real sound_track_function_at_time(s_function_data const *function, real input)
 {
 	real scale;
@@ -291,7 +296,7 @@ void __stdcall sound_effect_tracks_update(real elapsed)
 
 			// The companion sounds and the processor use the same scale.
 			if (track->effect_index != NONE)
-				((s_sound_effect *)((s_record_pool *)g_sound_effects)->data)[track->effect_index & 0xffff].scale = update.scale;
+				((s_sound_effect *)((s_record_pool *)g_sound_effects)->data)[track->effect_index & k_record_pool_index_mask].scale = update.scale;
 			if (sound_get_platform_playback(NONE, update.handle))
 			{
 				s_sound_effect_buffer buffer = {0};
@@ -316,7 +321,7 @@ void __stdcall sound_effect_tracks_update(real elapsed)
 					/* sound_effect_stop is written out here to match the original's code. The effect is unmanaged
 					   and stopped when its end entries play. sound_effects_update deletes it later. */
 					s_sound_effect *effect =
-						&((s_sound_effect *)((s_record_pool *)g_sound_effects)->data)[finished_effect_index & 0xffff];
+						&((s_sound_effect *)((s_record_pool *)g_sound_effects)->data)[finished_effect_index & k_record_pool_index_mask];
 					effect->source_stop_flags = k_sound_effect_source_stopped;
 					sound_effect_play_entries(finished_effect_index, _sound_effect_ends);
 					effect->flags |= (long)(1 << _sound_effect_pending_deletion_bit);

@@ -1,4 +1,5 @@
-/* Each channel plays a stream of sound data. Every frame the driver updates the streams,
+/* Each channel of the sound driver plays a stream of sound data. Two impulse buffers repeat short curves
+   beside them. sound_driver_begin_frame and sound_driver_end_frame bracket a frame's updates to the streams,
    their effects and the echoes around the listener. */
 
 #ifndef SOUND_DRIVER_CHANNELS_H
@@ -8,8 +9,8 @@
 
 enum
 {
-	k_sound_effect_word_count = 0x100,
-	k_effect_word_shift = 2
+	k_sound_effect_word_count = 0x100,	/* room for the effect blocks of one sound */
+	k_effect_word_shift = 2	/* from bytes to 32-bit words */
 };
 
 class c_sound_driver_effects;
@@ -19,8 +20,8 @@ struct s_sound_channel_parameters;
 struct s_sound_driver_listener;
 struct s_sound_driver_reverb;
 
-extern real g_sound_driver_reverb_gain;
-extern const s_sound_driver_reverb g_sound_driver_default_reverb;
+extern real g_sound_driver_reverb_gain;	/* linear, for all reverbs */
+extern const s_sound_driver_reverb g_sound_driver_default_reverb;	/* silent, for a listener without an environment */
 
 /* Dispose of the previous sends and initialize effects with the current mix and room settings.
    Passing the current effects resets them. */
@@ -29,10 +30,14 @@ void __fastcall sound_driver_set_effects(c_sound_driver_effects *effects);
 /* Create a two-packet stream of the given channel type. Return false if creation fails. */
 bool __fastcall sound_driver_create_channel(long channel_index, long type);
 
+/* Pauses both impulse buffers. */
 void __fastcall sound_driver_pause_impulses(void);
+
+/* Lets both impulse buffers go on after a pause. */
 void __fastcall sound_driver_resume_impulses(void);
 
-/* Clamp headroom to 0 through 7. Ignore mix bins outside 0 through 31. */
+/* Sets how much headroom a mix bin keeps against clipping, clamped to 0 through 7. Mix bins outside 0 through
+   31 are ignored. */
 void __fastcall sound_driver_set_mixbin_headroom(long mixbin, long headroom);
 
 /* Starts the active streams of one controller at the same moment. */
@@ -50,37 +55,45 @@ void __stdcall sound_driver_get_channel_usage(s_sound_driver_channel_usage *usag
    channel with a controller stays paused until sound_driver_synchronize_controller_streams starts it. */
 void __fastcall sound_driver_reset_channel(long channel_index, long offset);
 
-/* Copy front and rear levels for direct and split sends, in decibels stored as real bits.
-   Copy k_sound_effect_settings_bytes from settings and reinitialize the sends with the new mix. */
+/* Takes over the levels and settings of a sound mix for the effect sends and initializes the sends again. The
+   front and rear levels for direct and split sends are in decibels stored as real bits. settings supplies
+   k_sound_effect_settings_bytes. */
 void __stdcall sound_driver_apply_mix(dword const *direct_levels, dword const *split_levels, void const *settings);
 
-/* Ignore invalid mix bins or buffer indices. Restart the loop at full volume on bin 14.
-   A changed identifier resamples the curve at intervals of 0.001 from 0 through 0.999. */
+/* Plays a curve in one of the impulse buffers. The buffer's loop starts again at full volume, always on
+   _mixbin_impulse. A changed identifier resamples the curve at intervals of 0.001 from 0 through 0.999.
+   Invalid mix bins and buffer indices are ignored. */
 void __stdcall sound_driver_trigger_impulse(s_looping_impulse_parameters const *impulse);
 
-/* Release streams, voices, the sound device and the WMA decoder. */
+/* Shuts down the driver: releases streams, voices, the sound device and the WMA decoder. */
 void __fastcall sound_driver_dispose(void);
 
-/* size counts bytes including the first dword, which counts components. One component can supply
-   four speaker blocks. Walk the blocks by size, skipping those marked to be skipped.
+/* Sends blocks of settings to the sound processor and marks their effects as used this frame, even if the
+   settings are unchanged. At frame end sound_effects_restore_unused restores the speaker effects that fell
+   out of use. size counts bytes including the first dword, which counts components. One component can supply
+   four speaker blocks, so size determines where the blocks end. Blocks marked to be skipped are passed over.
    A NULL buffer or zero size does nothing. */
 void __fastcall sound_driver_apply_effect_blocks(dword size, dword const *buffer);
 
-/* Ignore NULL parameters. Send effect data even when the filter stays the same. Update the filter
-   if interpolation has changed by at least 0.0001 since the previous call with parameters.
-   With force, set the filter and oscillators and clear unused settings. Only mono accepts both filters together. */
+/* Updates a channel's filter and sends its effect blocks, even when the filter stays the same. The filter
+   changes only if interpolation has moved by at least 0.0001 since the previous call with parameters. force
+   sets the filter and oscillators and clears unused settings. Only mono accepts both filters together. NULL
+   parameters do nothing. */
 void __fastcall sound_driver_apply_channel_effects(
 	long channel_index, s_sound_channel_parameters const *parameters, bool force);
 
-/* Send changed room and reverb settings, commit deferred changes and feed the streams. */
+/* Ends a frame: sends changed room and reverb settings, commits deferred changes, feeds the streams and
+   restores speaker effects that fell out of use. */
 void __fastcall sound_driver_end_frame(void);
 
-/* Use the listener in sound_driver_listener.h. Send its position only at startup and both direction
-   vectors whenever any component changes by at least 0.05. The driver uses its two reverb slots for the first
-   two environments and silences unused slots. sound_driver_end_frame sends the changed reverb settings. */
+/* Takes over the listener's direction and the environments around it. The device gets both direction vectors
+   whenever any component changes by at least 0.05, and the position only at startup. The driver uses its two
+   reverb slots for the first two environments and silences unused slots. sound_driver_end_frame sends the
+   changed reverb settings. */
 void __fastcall sound_driver_set_listener(s_sound_driver_listener const *listener);
 
-/* Reload effects after a device reset, service the device and flush stopped streams with no chunks. */
+/* Starts a frame: reloads the effects after a device reset and lets the device do its work. A stream in the
+   no-chunks state is flushed once the device has finished playing it. */
 void __fastcall sound_driver_begin_frame(void);
 
 #endif

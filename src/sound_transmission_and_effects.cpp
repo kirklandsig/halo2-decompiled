@@ -39,7 +39,7 @@
 
 enum
 {
-	_sound_description_for_component_1 = 4,
+	_sound_description_for_extra_voice_component = 4,
 	_sound_description_for_unsupported_component = 10,
 	k_effect_source_function_flag = 1,
 	k_effect_source_index_shift = 1,
@@ -224,8 +224,8 @@ void sound_effect_build_component_block(s_effect_component const *component, s_e
 		case _sound_effect_component_unsupported:
 			effect_type = _sound_description_for_unsupported_component;
 			break;
-		case _sound_effect_component_1:
-			effect_type = _sound_description_for_component_1;
+		case _sound_effect_component_extra_voice:
+			effect_type = _sound_description_for_extra_voice_component;
 			break;
 		}
 		block->parameters[0] = effect_type;
@@ -454,9 +454,9 @@ void sound_effect_set_request_routing(long tag_index, s_sound_effect_request *re
 			{
 				s_sound_effect_routing_entry *entry = definition->entries;
 
-				if (entry->name == _sound_effect_component_1)
+				if (entry->name == _sound_effect_component_extra_voice)
 				{
-					short requested_buffer_index = g_sound_effects_image->indices[_image_effect_1];
+					short requested_buffer_index = g_sound_effects_image->indices[_image_effect_extra_voice];
 
 					if (requested_buffer_index != NONE)
 					{

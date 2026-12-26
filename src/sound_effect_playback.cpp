@@ -37,6 +37,7 @@ extern long const g_sound_effect_repeat_state_table[] =
 	_looping_sound_request_end
 };
 
+/* The companions of an effect: the sounds and loops that it plays. */
 struct s_sound_companion_event_group
 {
 	byte unknown00[8];
@@ -63,7 +64,7 @@ struct s_sound_companion_event_entry
 	dword flags;
 };
 
-/* Only the first group in the platform playback is used. */
+/* The companion groups of a platform playback. Only the first one is used. */
 struct s_sound_companion_event_block
 {
 	byte unknown00[0x2c];
@@ -93,23 +94,6 @@ enum
 	/* e_looping_sound_request_flag */
 	k_alternate_request_bit = 0,
 	k_finishes_alone_request_bit = 1
-};
-
-/* a sound's location, the same bytes as s_sound_source_location, with its distance limits */
-struct s_effect_sound_location
-{
-	word is_ambient : 1;
-	word has_no_position : 1;
-	word override_minimum_distance : 1;
-	word override_maximum_distance : 1;
-	word unknown00_4 : 4;
-	word forces_effect_audibility : 1;
-	word inverts_gain : 1;
-	word unknown00 : 6;
-	byte unknown02[0x34 - 2];
-	real minimum_distance;
-	real maximum_distance;
-	byte unknown3c[8];
 };
 
 /* a playing sound in g_sound_sources, whose marker is the one of the effect */
@@ -142,20 +126,22 @@ static inline s_record_pool *sound_effect_get_pool(void)
 
 static inline s_sound_effect *sound_effect_get(long effect_index)
 {
-	return &((s_sound_effect *)sound_effect_get_pool()->data)[effect_index & 0xffff];
+	return &((s_sound_effect *)sound_effect_get_pool()->data)[effect_index & k_record_pool_index_mask];
 }
 
 static inline s_playing_sound *playing_sound_get(long sound_index)
 {
-	return &((s_playing_sound *)g_sound_sources->data)[sound_index & 0xffff];
+	return &((s_playing_sound *)g_sound_sources->data)[sound_index & k_record_pool_index_mask];
 }
 
-// Standalone effects use their own marked index as the owner of companion loops.
+// Returns the sound or looping sound that an effect belongs to. A standalone effect gives its own index with a mark,
+// under which it owns its companion loops.
 static inline long sound_effect_get_sound_index(long effect_index, s_sound_effect *effect)
 {
 	return effect->type == _sound_effect_standalone ? (effect_index | _sound_owner_effect_mark) : effect->sound_index;
 }
 
+// Takes an effect from the pool for a group of companions. Returns NONE for an empty group or a full pool.
 static inline long sound_effect_new(s_sound_companion_event_group *definition)
 {
 	long effect_index = NONE;
@@ -175,8 +161,10 @@ static inline long sound_effect_new(s_sound_companion_event_group *definition)
 	return effect_index;
 }
 
-// Reads the first companion group from the selected playback. For NONE both lookups use the sound
-// tag's settings. The block pointer only gates the test below, which still reads playback.
+// Finds the first companion group of the selected playback and stores its address in *definition. Returns true
+// only if the group has entries. An empty group is still stored, and without a group *definition stays as it was.
+// For NONE both lookups use the sound tag's settings. The block pointer only gates the test below, which still
+// reads playback.
 // @retail 0x21dd30
 bool sound_effect_get_definition(long tag_index, long platform_playback, s_sound_companion_event_group **definition)
 {
@@ -246,12 +234,13 @@ void sound_effect_attach(long effect_index, s_sound_play_state *state)
 	}
 }
 
-/* The inline_depth lines and the two copies of the release below match the original's code. The pool walks farther
-   down expand the release in place. */
+/* Returns an effect to the pool after giving back its reference to a controller, if it has one. The inline_depth
+   lines and the two copies of this release match the original's code: sound_effect_delete calls its two helpers,
+   and the pool walks farther down expand sound_effect_release in place. */
 #pragma inline_depth(0)
 PRIVATE __forceinline void sound_effect_release_from_pool(long effect_index, s_record_pool *effects)
 {
-	s_sound_effect *effect = &((s_sound_effect *)effects->data)[effect_index & 0xffff];
+	s_sound_effect *effect = &((s_sound_effect *)effects->data)[effect_index & k_record_pool_index_mask];
 	if (effect->controller_index != NONE)
 	{
 		looping_sound_controller_release(effect->controller_index);
@@ -316,10 +305,11 @@ long sound_play_with_effect(s_sound_play_state *state, long tag_index)
 	return sound_index;
 }
 
+// The second copy of the release, for the pool walks.
 PRIVATE __forceinline void sound_effect_release(long effect_index)
 {
 	s_record_pool *effects = sound_effect_get_pool();
-	s_sound_effect *effect = &((s_sound_effect *)effects->data)[effect_index & 0xffff];
+	s_sound_effect *effect = &((s_sound_effect *)effects->data)[effect_index & k_record_pool_index_mask];
 
 	if (effect->controller_index != NONE)
 	{
@@ -329,10 +319,11 @@ PRIVATE __forceinline void sound_effect_release(long effect_index)
 	record_pool_release(effects, effect_index);
 }
 
-/* From here on the pool walks use the inline release. */
+/* From here on the pool walks use the inline release under the name of the function. */
 #define sound_effect_delete sound_effect_release
 
-// Standalone effects use an inline version of sound_effect_new with one return to match the original's code.
+// Takes an effect from the pool as sound_effect_new does. Standalone effects use this version with a single
+// return to match the original's code.
 PRIVATE __forceinline long sound_effect_allocate(s_sound_companion_event_group *effect_definition)
 {
 	long effect_index = NONE;
@@ -447,7 +438,7 @@ void sound_effects_update(void)
 	}
 }
 
-// Makes the pool of the effects in the static memory pool.
+// Makes the pool of the effects in the static memory pool. Returns false if there is no room.
 // @retail 0x21d490
 bool sound_effects_initialize(void)
 {
@@ -506,12 +497,13 @@ void sound_effect_update_location(long effect_index, s_sound_source_location *lo
 				*location = *source_location;
 				if (location->flags & (1 << _sound_location_forces_audibility_bit))
 				{
-					s_effect_sound_location *distances = (s_effect_sound_location *)location;
+					// The second pointer to the location stands to match the original's code.
+					s_sound_source_location *distances = location;
 
-					distances->minimum_distance = sound_get_minimum_distance(
+					distances->spatial_overrides.minimum_distance = sound_get_minimum_distance(
 						(s_sound_location_overrides *)source_location, sound->definition_index);
 					location->flags |= (long)_sound_location_overrides_minimum_distance_flag;
-					distances->maximum_distance = sound_get_maximum_distance(
+					distances->spatial_overrides.maximum_distance = sound_get_maximum_distance(
 						(s_sound_location_overrides *)source_location, sound->definition_index);
 					location->flags |= (long)_sound_location_overrides_maximum_distance_flag |
 						(1 << _sound_location_inverts_gain_bit);
@@ -530,8 +522,8 @@ static inline s_sound_effect_marker const *sound_effect_marker(void const *marke
 	return (s_sound_effect_marker const *)marker;
 }
 
-// Sounds started with the effect follow its location until it stops. The callback returns false
-// as soon as the effect is missing or marked for deletion.
+// Keeps a companion sound at the location of its effect until the effect stops. Returns false once the effect is
+// missing or marked for deletion.
 // @retail 0x21d970
 bool __stdcall sound_effect_only_update(long object_index, long tag_index, s_sound_marker const *marker, s_sound_source_location *location)
 {
@@ -543,8 +535,9 @@ bool __stdcall sound_effect_only_update(long object_index, long tag_index, s_sou
 	return result;
 }
 
-// This and the next five functions supply callbacks for g_sound_effect_source_callback_table.
-// The effect supplies the location and forwards most other requests to the original source.
+// Gives a sound with an effect its location, which comes from the effect. Returns false once the effect has
+// stopped. This and the next five functions are the callbacks of g_sound_effect_source_callback_table, with which
+// the effect takes the place of the sound's source. They pass most other requests on to the original source.
 // @retail 0x21d9f0
 bool __stdcall sound_effect_source_update(long object_index, long tag_index, s_sound_marker const *marker, s_sound_source_location *location)
 {
@@ -573,6 +566,7 @@ void __stdcall sound_effect_source_on_voice_start(long object_index, long tag_in
 	}
 }
 
+// Forwards the on_voice_update callback to the sound's original source if it has one.
 // @retail 0x21da50
 void __stdcall sound_effect_source_on_voice_update(long object_index, long marker_address, long tag_index,
 	long pitch_range_index, long permutation_address, long playback_time_bits)
@@ -585,16 +579,17 @@ void __stdcall sound_effect_source_on_voice_update(long object_index, long marke
 	}
 }
 
+// Lets the original source change the voice's mix. Returns false, for no change, if it has no such callback.
 // @retail 0x21da70
 bool __stdcall sound_effect_source_spatialize(long object_index, long tag_index,
 	s_sound_source_view const *source, s_sound_spatialization_view *spatialization)
 {
-	s_sound_source_callbacks const *previous = sound_effect_marker(source)->link.source;
+	s_sound_source_callbacks const *original_source = sound_effect_marker(source)->link.source;
 	bool result = false;
 
-	if (previous && previous->spatialize)
+	if (original_source && original_source->spatialize)
 	{
-		result = previous->spatialize(object_index, tag_index, source, spatialization);
+		result = original_source->spatialize(object_index, tag_index, source, spatialization);
 	}
 	return result;
 }
@@ -627,13 +622,14 @@ void __stdcall sound_effect_source_stop(long object_index, long sound_index, lon
 void __stdcall sound_effect_source_detach(long object_index, long sound_index)
 {
 	sound_effect_source_stop(object_index, sound_index, _sound_stop_detached);
-	s_playing_sound *sound = &((s_playing_sound *)g_sound_sources->data)[sound_index & 0xffff];
+	s_playing_sound *sound = &((s_playing_sound *)g_sound_sources->data)[sound_index & k_record_pool_index_mask];
 	s_sound_effect_link *link = &sound->marker.link;
 	sound->source = link->source;
 	memset(link, 0, sizeof(*link));
 }
 #pragma inline_depth(255)
 
+/* for a sound that has an effect */
 extern s_sound_source_callbacks const g_sound_effect_source_callback_table =
 {
 	sound_effect_source_update,
@@ -645,6 +641,7 @@ extern s_sound_source_callbacks const g_sound_effect_source_callback_table =
 	NULL,
 	NULL
 };
+/* for the companion sounds that an effect starts */
 extern s_sound_source_callbacks const g_sound_effect_entry_callback_table =
 {
 	sound_effect_only_update,
@@ -688,6 +685,7 @@ struct s_effect_loop_snapshot
 };
 
 // Starts one-shot sounds at the beginning or end of the effect and advances companion loops at its current position.
+// mode is an e_sound_effect_mode.
 // @retail 0x21d630
 void __stdcall sound_effect_play_entries(long effect_index, long mode)
 {
@@ -696,7 +694,7 @@ void __stdcall sound_effect_play_entries(long effect_index, long mode)
 	// Effects without a synchronization group use the fallback controller.
 	s_effect_controller_view *controller = (s_effect_controller_view *)g_sound_playback_fallback_controller;
 	if (effect->controller_index != NONE)
-		controller = &((s_effect_controller_view *)((s_record_pool *)g_looping_sound_controllers)->data)[effect->controller_index & 0xffff];
+		controller = &((s_effect_controller_view *)((s_record_pool *)g_looping_sound_controllers)->data)[effect->controller_index & k_record_pool_index_mask];
 	long controller_owner_key = controller->owner_handle;
 	s_sound_source_location location;
 	location.flags = 0;
@@ -706,7 +704,7 @@ void __stdcall sound_effect_play_entries(long effect_index, long mode)
 	// A companion loop can follow the state and track selection of the parent loop.
 	if (effect->type == _sound_effect_of_looping_sound)
 	{
-		s_effect_looping_view *looping = &((s_effect_looping_view *)g_object_looping_sounds->data)[effect->sound_index & 0xffff];
+		s_effect_looping_view *looping = &((s_effect_looping_view *)g_object_looping_sounds->data)[effect->sound_index & k_record_pool_index_mask];
 		loop_snapshot.alternate = (bool)((looping->loop_flags >> _object_looping_sound_alternate_bit) & 1);
 		loop_snapshot.repeat_state = looping->playback_state;
 	}
@@ -741,6 +739,7 @@ void __stdcall sound_effect_play_entries(long effect_index, long mode)
 					state.source_data_size = sizeof(state.source_data);
 					state.effect_marker.link.effect_index = effect_index;
 				}
+				// The gain is copied as bits.
 				*(long *)&state.gain = *(long *)&entry->gain;
 				state.flags |= _sound_play_state_has_gain_flag;
 				// Starting the companion directly avoids starting another effect.
@@ -760,7 +759,7 @@ void __stdcall sound_effect_play_entries(long effect_index, long mode)
 				/* A following entry takes both the request and the track choice from its parent loop.
 				   Other entries take the request from the effect and the track choice from their flags. */
 				dword entry_flags = entry->flags;
-				dword *tag_flags = (dword *)g_tag_instances[tag_index & 0xffff].bytes;
+				s_looping_sound_tag *looping_sound = (s_looping_sound_tag *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 				bool use_loop_state = (entry_flags & _sound_effect_entry_follows_loop_flag) &&
 					effect->type == _sound_effect_of_looping_sound;
 				long request = use_loop_state ? g_sound_effect_repeat_state_table[loop_snapshot.repeat_state] :
@@ -772,14 +771,15 @@ void __stdcall sound_effect_play_entries(long effect_index, long mode)
 
 				/* The loop's own positioning flags can clear output flags inherited from the effect. */
 				dword sound_flags = (word)effect->sound_flags;
-				if (*tag_flags & _looping_sound_stays_positioned_flag)
+				if (looping_sound->flags & _looping_sound_stays_positioned_flag)
 					sound_flags &= ~_sound_flag_common;
-				if (*tag_flags & _looping_sound_not_positional_flag)
+				if (looping_sound->flags & _looping_sound_not_positional_flag)
 					sound_flags &= ~_sound_flag_positional;
 				dword request_flags = 0;
 				SET_BIT(request_flags, k_alternate_request_bit, alternate);
 				SET_BIT(request_flags, k_finishes_alone_request_bit, mode == _sound_effect_ends);
 				s_sound_source_location source = location;
+				// The location holds its gain as the bits of a real.
 				*(real *)&source.gain += entry->gain;
 				looping_sound_start_or_continue(tag_index, sound_flags, sound_effect_get_sound_index(effect_index, effect),
 					controller_owner_key, &source, request, request_flags, 0.0f);

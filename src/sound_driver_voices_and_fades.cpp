@@ -31,7 +31,8 @@ enum
 #define k_voice_position_threshold 0.05f
 #define k_voice_attenuation_threshold 0.001f
 
-// Use natural alignment here but clear only the bytes of the packed device format.
+// The format of a buffer's samples, with the fields of the device's WAVEFORMATEX. That record is packed and this
+// one has natural alignment, so only the bytes up to the last field are cleared.
 struct s_wave_format
 {
 	word format_tag;
@@ -57,7 +58,7 @@ struct s_sound_driver_volumes
 	real direct_gain;
 	real direct_hf_gain;
 	real reverb_gain;
-	real volume_d;
+	real unused_fourth_gain;
 	long filter_cutoff;
 	real filter_gain;
 };
@@ -89,8 +90,8 @@ PRIVATE inline long sound_gain_to_volume(real gain)
 	return volume;
 }
 
-s_sound_class_fade *g_sound_class_fades;
-bool g_sound_class_fades_active;
+s_sound_class_fade *g_sound_class_fades;	/* one per sound class, in the game state */
+bool g_sound_class_fades_active;	/* while a map runs */
 
 /* the names of the sound classes; the functions that search by name skip the classes without one */
 char const *g_sound_driver_category_labels_table[k_sound_class_count] =
@@ -348,20 +349,22 @@ void sound_class_fades_begin_map(void)
 	}
 }
 
+// Marks the fades as inactive when a map ends. Their levels stay.
 // @retail 0x2218e0
 void sound_class_fades_end_map(void)
 {
 	g_sound_class_fades_active = false;
 }
 
+// Forgets the fades. Their storage belongs to the game state.
 // @retail 0x2218f0
 void sound_class_fades_dispose(void)
 {
 	g_sound_class_fades = NULL;
 }
 
-// Moves each class toward its target in decibels. For a partial step, time_left temporarily holds
-// the fraction of the remaining fade covered by delta, then the seconds still to go.
+// Moves the volume of each class toward its target, in even steps of decibels. For a partial step, time_left
+// temporarily holds the fraction of the remaining fade covered by delta, then the seconds still to go.
 // @retail 0x221900
 void sound_class_fades_update(real delta)
 {
@@ -627,7 +630,7 @@ void sound_driver_set_volumes(s_sound_driver_volumes const *volumes)
 	(globals = SOUND_DRIVER_GLOBALS)->direct_gain = CLAMP_TO_RANGE(volumes->direct_gain, 0.0f, 1.0f);
 	globals->direct_hf_gain = CLAMP_TO_RANGE(volumes->direct_hf_gain, 0.0f, 1.0f);
 	globals->reverb_gain = CLAMP_TO_RANGE(volumes->reverb_gain, 0.0f, 1.0f);
-	globals->volume_d = CLAMP_TO_RANGE(volumes->volume_d, 0.0f, 1.0f);
+	globals->unused_fourth_gain = CLAMP_TO_RANGE(volumes->unused_fourth_gain, 0.0f, 1.0f);
 	globals->filter_cutoff = volumes->filter_cutoff;
 	globals->filter_gain = volumes->filter_gain;
 
@@ -657,11 +660,12 @@ PRIVATE inline real sound_decibels_to_fraction(s_decibels decibels)
 }
 
 // Sends the direct and reverb levels, the obstruction, the occlusion and the filter of a voice to its buffer.
-// decibels lowers the reverb level. Obstruction and occlusion, from 0 to 1, take away high frequencies.
+// reverb_gain, in decibels, lowers the reverb level. Obstruction and occlusion, from 0 to 1, take away high
+// frequencies.
 // @retail 0x2211e0
 void sound_driver_voice_environment_set(
 	long voice_index,
-	s_decibels decibels)
+	s_decibels reverb_gain)
 {
 	s_sound_driver_globals *globals = SOUND_DRIVER_GLOBALS;
 	s_sound_driver_voice *voice = &globals->voices[voice_index];
@@ -676,7 +680,7 @@ void sound_driver_voice_environment_set(
 	parameters.flRoomRolloffFactor = 0.0f;
 	parameters.Obstruction.flLFRatio = 0.0f;
 	parameters.Occlusion.flLFRatio = k_occlusion_low_frequency_ratio;
-	reverb_level_fraction = sound_decibels_to_fraction(decibels);
+	reverb_level_fraction = sound_decibels_to_fraction(reverb_gain);
 	long room = sound_gain_to_volume(globals->reverb_gain) -
 		(long)(k_sound_volume_range - reverb_level_fraction * k_sound_volume_range);
 	parameters.lRoom = CLAMP_TO_RANGE(room, k_minimum_volume, 0);
@@ -695,8 +699,8 @@ void sound_driver_voice_environment_set(
 	IDirectSoundBuffer_SetFilter(voice->buffer, &filter);
 }
 
-// Playback scales each rate by elapsed time. Its view in sound_playback.cpp writes
-// reverb_gain as a real. The driver passes the same bits to the buffer as s_decibels.
+// Where a voice is and what muffles it. Playback scales each rate by elapsed time. Its view in sound_playback.cpp
+// writes reverb_gain as a real. The driver passes the same bits to the buffer as s_decibels.
 struct s_sound_driver_voice_parameters
 {
 	byte flags;	/* e_sound_driver_voice_flag */
@@ -716,15 +720,18 @@ struct s_sound_voice_listener_flags
 	byte unknown_1 : 7;
 };
 
-// rate is the largest change allowed in this frame. The occlusion clamp is inlined to match the original's code.
+// Limits a change in occlusion to rate, the largest change allowed in this frame. The occlusion clamp is inlined to
+// match the original's code.
 static __forceinline real sound_voice_limit_occlusion_change(real delta, real rate)
 {
 	return CLAMP_TO_RANGE(delta, -rate, rate);
 }
 
+// Sends a voice's position, obstruction and occlusion to the device where they have changed enough.
 // Normally a move of 0.05 world units on any axis updates position. A change of 0.001 or more in either
-// obstruction or occlusion updates both within their rates. A change in decibels alone does nothing.
-// Forced updates and changes in the listener's zone flag bypass the rates and refresh the environment.
+// obstruction or occlusion updates both within their rates. A change in reverb gain alone does nothing.
+// Forced updates and changes in the submerged flag (whether the listener is inside its cluster's fog zone) bypass
+// the rates and refresh the environment.
 // @retail 0x220e00
 void sound_driver_voice_update(
 	long voice_index,

@@ -622,9 +622,9 @@ void c_sound_effects::initialize(s_sound_effect_settings *settings, s_sound_effe
 	IDirectSoundBuffer_SetVolume(m_buffers->reverb_buffer, k_silent_volume);
 }
 
-inline s_decibels sound_effects_send_level(c_sound_effects *effects, s_sound_send_parameters *parameters, long mode)
+inline s_decibels sound_effects_send_level(c_sound_effects *effects, s_sound_send_parameters *parameters, long channel_type)
 {
-	return mode == _sound_channel_type_stereo ?
+	return channel_type == _sound_channel_type_stereo ?
 		(TEST_FIELD_BIT(parameters->use_unity_send_gain) ? g_sound_effect_send_unity_gain : effects->m_settings.stereo_send_level) :
 		effects->m_settings.mono_send_level;
 }
@@ -633,7 +633,7 @@ inline s_decibels sound_effects_send_level(c_sound_effects *effects, s_sound_sen
 // to the mix bins of the three sends, or straight to the speakers with use_alternate_mixbins. The reverb
 // comes last.
 // @retail 0x2aefe0
-void c_sound_effects::add_effect_sends_direct(s_sound_send_parameters *parameters, bool rear, long mode, s_mixbin_settings *mixbins)
+void c_sound_effects::add_effect_sends_direct(s_sound_send_parameters *parameters, bool rear, long channel_type, s_mixbin_settings *mixbins)
 {
 	// With equal front levels the center has its own gain.
 	if ((bool)((parameters->flags >> _sound_send_equal_front_levels_bit) & 1))
@@ -645,12 +645,12 @@ void c_sound_effects::add_effect_sends_direct(s_sound_send_parameters *parameter
 		s_decibels center_level = rear ? m_settings.surround_center_level : m_settings.stereo_center_level;
 		sound_stream_append_mixbin(mixbins, left, front_level + parameters->level);
 		sound_stream_append_mixbin(mixbins, right, front_level + parameters->level);
-		add_send(_mixbin_center, mode, center_level + parameters->level, mixbins);
-		add_send(_mixbin_reverb, mode, parameters->level_offset, mixbins);
+		add_send(_mixbin_center, channel_type, center_level + parameters->level, mixbins);
+		add_send(_mixbin_reverb, channel_type, parameters->level_offset, mixbins);
 	}
 	else
 	{
-		s_decibels send_level = sound_effects_send_level(this, parameters, mode);
+		s_decibels send_level = sound_effects_send_level(this, parameters, channel_type);
 		if (!TEST_FIELD_BIT(parameters->use_alternate_mixbins))
 		{
 			// Route through the three effect buffers, sharing the reverb level across channels.
@@ -662,7 +662,7 @@ void c_sound_effects::add_effect_sends_direct(s_sound_send_parameters *parameter
 			long reverb_mixbin = m_buffers->reverb_mixbin;
 			sound_stream_append_mixbin(mixbins, left_mixbin, parameters->left_send_gain + (send_level + level));
 			sound_stream_append_mixbin(mixbins, right_mixbin, parameters->right_send_gain + (send_level + level));
-			switch (mode)
+			switch (channel_type)
 			{
 			case _sound_channel_type_mono:
 				sound_mixbins_add(mixbins, reverb_mixbin, offset);
@@ -692,7 +692,7 @@ void c_sound_effects::add_effect_sends_direct(s_sound_send_parameters *parameter
 				sound_mixbins_add(mixbins, _mixbin_direct_rear_right,
 					parameters->right_send_gain + (m_settings.direct_rear_level + (send_level + level)));
 			}
-			switch (mode)
+			switch (channel_type)
 			{
 			case _sound_channel_type_mono:
 				sound_mixbins_add(mixbins, _mixbin_reverb, offset);
@@ -708,9 +708,9 @@ void c_sound_effects::add_effect_sends_direct(s_sound_send_parameters *parameter
 
 // Adds the sends of a sound straight to the speakers, at the split levels, and to the reverb.
 // @retail 0x2af450
-void c_sound_effects::add_effect_sends_split(s_sound_send_parameters *parameters, bool rear, long mode, s_mixbin_settings *mixbins)
+void c_sound_effects::add_effect_sends_split(s_sound_send_parameters *parameters, bool rear, long channel_type, s_mixbin_settings *mixbins)
 {
-	s_decibels send_level = sound_effects_send_level(this, parameters, mode);
+	s_decibels send_level = sound_effects_send_level(this, parameters, channel_type);
 	s_decibels offset = parameters->level_offset;
 	bool alternate = TEST_FIELD_BIT(parameters->use_alternate_mixbins);
 	long left = alternate ? _mixbin_direct_front_left : _mixbin_front_left;
@@ -730,7 +730,7 @@ void c_sound_effects::add_effect_sends_split(s_sound_send_parameters *parameters
 		sound_stream_append_mixbin(mixbins, rear_left, parameters->left_send_gain + (rear_level + (send_level + level)));
 		sound_stream_append_mixbin(mixbins, rear_right, parameters->right_send_gain + (rear_level + (send_level + level)));
 	}
-	switch (mode)
+	switch (channel_type)
 	{
 	case _sound_channel_type_mono:
 		sound_stream_append_mixbin(mixbins, _mixbin_reverb, offset);
@@ -744,14 +744,14 @@ void c_sound_effects::add_effect_sends_split(s_sound_send_parameters *parameters
 
 // Adds the sends of a sound to a list of mix bins, if it has any.
 // @retail 0x2af7b0
-void c_sound_effects::add_effect_sends(s_sound_send_parameters *parameters, bool rear, long mode, s_mixbin_settings *mixbins)
+void c_sound_effects::add_effect_sends(s_sound_send_parameters *parameters, bool rear, long channel_type, s_mixbin_settings *mixbins)
 {
 	if (TEST_FIELD_BIT(parameters->effect_sends))
 	{
 		if (!TEST_FIELD_BIT(parameters->use_split_sends))
-			add_effect_sends_direct(parameters, rear, mode, mixbins);
+			add_effect_sends_direct(parameters, rear, channel_type, mixbins);
 		else
-			add_effect_sends_split(parameters, rear, mode, mixbins);
+			add_effect_sends_split(parameters, rear, channel_type, mixbins);
 	}
 }
 
@@ -775,9 +775,9 @@ void c_sound_effects::set_i3dl2(s_sound_i3dl2_parameters *parameters, long unuse
 // Adds a send to one mix bin. Mono uses the requested gain. Stereo uses two entries in the same bin,
 // both with the mix settings' gain added to the requested gain.
 // @retail 0x2af800
-__forceinline void c_sound_effects::add_send(long mixbin, long mode, s_decibels gain, s_mixbin_settings *mixbins)
+__forceinline void c_sound_effects::add_send(long mixbin, long channel_type, s_decibels gain, s_mixbin_settings *mixbins)
 {
-	switch (mode)
+	switch (channel_type)
 	{
 	case _sound_channel_type_mono:
 		sound_stream_append_mixbin(mixbins, mixbin, gain);
@@ -796,7 +796,7 @@ __forceinline void c_sound_effects::add_send(long mixbin, long mode, s_decibels 
 // Without surround, rear sounds use the front pair at full gain and center sounds at half gain.
 // Only the speaker entries check the remaining space.
 // @retail 0x2afb80
-void c_sound_effects::add_source_mixbins(s_sound_mixbin_source *source, bool rear, long mode, s_mixbin_settings *mixbins)
+void c_sound_effects::add_source_mixbins(s_sound_mixbin_source *source, bool rear, long channel_type, s_mixbin_settings *mixbins)
 {
 	long remaining = k_maximum_mixbin_pairs - mixbins->mixbins.dwMixBinCount;
 	s_decibels attenuation(0ul);
@@ -859,13 +859,13 @@ void c_sound_effects::add_source_mixbins(s_sound_mixbin_source *source, bool rea
 
 	if (source->mixbin != NONE)
 	{
-		add_send(source->mixbin, mode, attenuation, mixbins);
+		add_send(source->mixbin, channel_type, attenuation, mixbins);
 	}
 }
 
 // Adds a sound at a given level for each of the four speakers, and to the reverb.
 // @retail 0x2af920
-void c_sound_effects::add_sends(s_sound_send_parameters *parameters, long unused, long mode, s_mixbin_settings *mixbins)
+void c_sound_effects::add_sends(s_sound_send_parameters *parameters, long unused, long channel_type, s_mixbin_settings *mixbins)
 {
 	bool alternate = TEST_FLAG(parameters->flags, _sound_send_direct_speaker_bins_bit) != 0;
 	s_decibels reverb_level = parameters->level_offset + parameters->level;
@@ -874,5 +874,5 @@ void c_sound_effects::add_sends(s_sound_send_parameters *parameters, long unused
 	sound_stream_append_mixbin(mixbins, alternate ? _mixbin_direct_front_right : _mixbin_front_right, parameters->speaker_gains[_sound_speaker_front_right]);
 	sound_stream_append_mixbin(mixbins, alternate ? _mixbin_direct_rear_left : _mixbin_rear_left, parameters->speaker_gains[_sound_speaker_rear_left]);
 	sound_stream_append_mixbin(mixbins, alternate ? _mixbin_direct_rear_right : _mixbin_rear_right, parameters->speaker_gains[_sound_speaker_rear_right]);
-	c_sound_effects::add_send(_mixbin_reverb, mode, reverb_level, mixbins);
+	c_sound_effects::add_send(_mixbin_reverb, channel_type, reverb_level, mixbins);
 }
