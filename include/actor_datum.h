@@ -6,6 +6,7 @@
 #include "slot_owner.h"
 #include "path_point_positions.h"
 #include "layout_checks.h"
+#include "actor_vehicle_turns.h"
 
 enum
 {
@@ -521,9 +522,10 @@ struct s_actor_view
 			real forward_throttle;
 			short travel_mode;
 		};
+		s_actor_vehicle_turn vehicle_turn;
 		struct
 		{
-			byte unknown654_turn[0x14];
+			byte pad_654[0x14];
 			real previous_heading;
 			short turn_candidate_index;
 			byte unknown66e[2];
@@ -864,6 +866,7 @@ CHECK_OFFSET(s_actor_view, forward_throttle, 0x660);
 CHECK_OFFSET(s_actor_view, flight_pitch, 0x664);
 CHECK_OFFSET(s_actor_view, travel_mode, 0x664);
 CHECK_OFFSET(s_actor_view, flight_turn_scale, 0x668);
+CHECK_OFFSET(s_actor_view, vehicle_turn, 0x654);
 CHECK_OFFSET(s_actor_view, previous_heading, 0x668);
 CHECK_OFFSET(s_actor_view, flight_throttle, 0x66c);
 CHECK_OFFSET(s_actor_view, turn_candidate_index, 0x66c);

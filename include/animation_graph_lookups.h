@@ -351,10 +351,11 @@ enum { k_animation_node_limit = 255 };
    animations. On success the optional outputs give the mode, class and type that matched. */
 struct s_graph_tag
 {
-	/* the transition from the animation called name to mode c and set d; g is its event_kind. a and b must
-	   equal the two unknown bytes of the s_graph_transition_group, e and f those of the s_graph_transition. */
-	c_animation_in_graph transition_find(long mode, long weapon_class, long weapon_type, long name, char byte0a, char byte0b,
-		long destination_mode, long destination_set, char byte0e, char byte0f, char event_kind);
+	// The source and destination keys match the extra bytes in the group and transition.
+	// The animation state passes NONE for all four keys.
+	c_animation_in_graph transition_find(long mode, long weapon_class, long weapon_type, long source_set,
+		char source_key_0, char source_key_1, long destination_mode, long destination_set, char destination_key_0,
+		char destination_key_1, char event_kind);
 	c_animation_in_graph animation_get(long mode, long weapon_class, long weapon_type, long set, long *found_mode,
 		long *found_weapon_class, long *found_weapon_type);
 	c_animation_in_graph overlay_get(long mode, long weapon_class, long weapon_type, long set, long *found_mode,
@@ -453,7 +454,8 @@ void *__stdcall sorted_array_find_by_key(s_sorted_array *array, long key, long e
    urgent ones first, then the rest */
 struct s_graph_weapon_type
 {
-	c_animation_in_graph find_transition(long name, char byte0a, char byte0b, long destination_mode, long destination_set, char byte0e, char byte0f, char event_kind);
+	c_animation_in_graph find_transition(long source_set, char source_key_0, char source_key_1,
+		long destination_mode, long destination_set, char destination_key_0, char destination_key_1, char event_kind);
 
 	long name;
 	long named_animation_count;
@@ -564,13 +566,15 @@ void *animation_graph_find_weapon_type(s_graph_tag *graph, long mode, long weapo
 long animation_graph_find_flagged_node(s_graph_tag *graph, long flags);
 bool animation_graph_map_model_nodes(long render_model_tag_index, s_graph_tag *graph, long *node_count, long *node_map);
 c_animation_in_graph *animation_graph_get_variant_root(s_graph_tag *graph, c_animation_in_graph animation_id, c_animation_in_graph *output);
-c_animation_in_graph *animation_graph_choose_variant(s_graph_tag *graph, c_animation_in_graph *result, c_animation_in_graph animation_id, bool first_seed);
+c_animation_in_graph *animation_graph_choose_variant(s_graph_tag *graph, c_animation_in_graph *result,
+	c_animation_in_graph animation_id, bool use_deterministic_seed);
 byte *animation_graph_get_clip_bytes(s_graph_tag *graph, c_animation_in_graph animation_id);
 void animation_graph_resolve_clip(s_graph_tag *graph, c_animation_in_graph animation_id, s_graph_tag **clip_graph, s_animation **animation);
 void animation_graph_request_local_resources(s_graph_tag *graph);
 void animation_graph_request_all_resources(s_graph_tag *graph);
-void animation_graph_get_codec_input(s_animation_data *data, s_graph_tag *graph, c_animation_in_graph animation_id);
-void animation_graph_request_weapon_resources(s_graph_tag *graph, long mode, long weapon_class, long weapon_type, bool urgent, bool other);
+void animation_graph_get_codec_input(s_animation_data *codec_input, s_graph_tag *graph, c_animation_in_graph animation_id);
+void animation_graph_request_weapon_resources(s_graph_tag *graph, long mode, long weapon_class, long weapon_type,
+	bool urgent, bool predicted);
 struct real_quaternion_transform;
 bool animation_graph_get_initial_transform(s_graph_tag *graph, c_animation_in_graph animation_id, real_quaternion_transform *transform);
 bool animation_graph_next_mode_pair(s_graph_tag *graph, s_graph_pair_iterator *iterator);
@@ -580,7 +584,7 @@ struct rigid_transform_scaled;
 
 /* Sets an s_graph_pair_iterator, passed as longs, before its first pair. The caller fills in the mode and
    the weapon class afterwards. */
-void __fastcall animation_marker_pair_iterator_reset(long *reference);
+void __fastcall animation_marker_pair_iterator_reset(long *iterator);
 
 /* Sums consecutive movement values through the primary event and through the end. Either output may be
    null. */

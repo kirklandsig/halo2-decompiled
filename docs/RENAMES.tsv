@@ -30485,3 +30485,4 @@ field	s_actor_path_surface.types	jump_type_mask
 field	s_actor_path_surface.unknown04	destination_sector_or_takeoff_vertex
 field	s_movement_actor.unknown628	jump_direction_y
 field	s_movement_actor.unknown630	launch_vertical_speed
+field	s_actor_view.unknown654_turn	vehicle_turn

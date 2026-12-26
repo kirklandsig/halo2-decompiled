@@ -3,8 +3,7 @@
 #ifndef ACTORS_H
 #define ACTORS_H
 
-/* Turns aggressive pursuit on or off. For an actor with a unit (not a swarm), flag 0x20 of the unit
-   mirrors it, and each change clears has_triggered_pursuit. */
-void __fastcall actor_set_aggressive_pursuit(long actor_index, bool value);
+// A change also updates the unit and resets the pursuit trigger for a non-swarm actor.
+void __fastcall actor_set_aggressive_pursuit(long actor_index, bool enabled);
 
 #endif
