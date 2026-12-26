@@ -1,6 +1,7 @@
 /* port/graphics/vulkan/lost_card.h: a card that is lost, hangs or runs out of
    memory: what was made on it goes, and a card is opened again. And the backend's
    own end, as the program ends.
+   Part of graphics_vulkan.c.
 
    Lost. A driver that is updated or started again, a PC that slept, a card that
    hung or was taken away: the driver's calls then say that the device is lost, and

@@ -1,4 +1,6 @@
-/* port/graphics/vulkan/draw_rings.h: the pixel stage's own rings: uniform slots, descriptor sets, texels on their way to an image */
+/* port/graphics/vulkan/draw_rings.h: the pixel stage's own rings: uniform slots, descriptor sets, texels
+   on their way to an image.
+   Part of graphics_vulkan.c. */
 
 /* ---- the pixel stage's draws ----
 

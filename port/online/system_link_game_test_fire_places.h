@@ -1,7 +1,8 @@
 /* port: the system link game test: where the host puts the players that a
    shooter in a vehicle fires at: on a way out from the vehicle, clear if
    possible, at places that keep the rules of system_link_game_test_places.h.
-   system_link_game_test_fire.h has the fire's plan. */
+   system_link_game_test_fire.h has the fire's plan.
+   Part of system_link_game_test.cpp. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_FIRE_PLACES_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_FIRE_PLACES_H
 

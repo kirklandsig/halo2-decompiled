@@ -1,6 +1,7 @@
 /* port/graphics/vulkan/corners.h: a triangle written into the corners' buffer one number at a time: its three
    corners and its record, 160 floats. corners_wide.h writes nearly all of a level's triangles, the same numbers in
-   registers; this is the rule it is held against, and what writes the triangles it hands back */
+   registers; this is the rule it is held against, and what writes the triangles it hands back.
+   Part of graphics_vulkan.c. */
 
 /* ---- the record's planes for the stages read ----
 

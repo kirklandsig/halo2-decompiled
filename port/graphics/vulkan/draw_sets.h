@@ -2,7 +2,8 @@
    go into a uniform slot; its descriptor set names that slot, the corners'
    buffer, the textures and the images it draws on. Beside them stand the
    framebuffer of a colour image with a depth buffer, and a corner's place on the
-   software rasteriser's step. */
+   software rasteriser's step.
+   Part of graphics_vulkan.c. */
 
 /* a colour image's framebuffer with the depth buffer's image beside it, made
    anew where the last one had another depth buffer; 1 when it is there */

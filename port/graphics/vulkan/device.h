@@ -1,6 +1,7 @@
 /* port/graphics/vulkan/device.h: opens the backend's Vulkan device, chooses its features and formats
    and creates the command buffers, fences and render passes shared by all frames.
-   Vulkan 1.0 is enough. "What it asks of the card" in ../docs/vulkan.md covers optional features and fallbacks. */
+   Vulkan 1.0 is enough. "What it asks of the card" in ../docs/vulkan.md covers optional features and fallbacks.
+   Part of graphics_vulkan.c. */
 
 #define PORT_VK_COLOUR_USES (VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | \
 	VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT)

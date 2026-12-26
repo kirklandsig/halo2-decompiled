@@ -1,6 +1,7 @@
 /* port: the system link game test: the end of a game and the way back to the
    lobby, a machine that goes without a word in the middle of a game, and one that
-   joins a game that is on. */
+   joins a game that is on.
+   Part of system_link_game_test.cpp. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_END_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_END_H
 

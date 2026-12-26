@@ -1,4 +1,5 @@
-/* port/graphics/vulkan/window_frames.h: the present, and the frame for the window */
+/* port/graphics/vulkan/window_frames.h: the present, and the frame for the window.
+   Part of graphics_vulkan.c. */
 
 /* ---- the window's frame without a wait ----
 

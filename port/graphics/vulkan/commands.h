@@ -2,7 +2,8 @@
    where submissions.h gives them. Here are the waits for the card, each with an
    end, and what is left alone once it hangs; the command buffer being recorded
    and the state it already has; the draw command held back, so that like draws
-   become one; and the render pass left open from draw to draw. */
+   become one; and the render pass left open from draw to draw.
+   Part of graphics_vulkan.c. */
 
 /* What the last draw set in the command buffer; stencil has the two masks and the reference. The next
    draw records only what differs, as a driver keeps every command, llvmpipe in memory of its own. The

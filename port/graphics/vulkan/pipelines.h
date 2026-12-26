@@ -1,7 +1,8 @@
 /* port/graphics/vulkan/pipelines.h: the table of pipelines. A draw finds the one for its shape and state here. One that is
    missing is taken from those made ahead (shapes_ahead.h) or made at the draw; while a thread makes it, the draw uses the
    pipeline of its open shape. One that the driver refused is asked for again later, and those unused for long are given
-   back. */
+   back.
+   Part of graphics_vulkan.c. */
 
 /* ---- pipelines given back ----
 

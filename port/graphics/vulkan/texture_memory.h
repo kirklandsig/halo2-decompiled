@@ -1,4 +1,5 @@
 /* port/graphics/vulkan/texture_memory.h: how many textures are kept, when one may go, and the blocks of memory they lie in.
+   Part of graphics_vulkan.c.
 
    For room in the table the texture unread for longest goes. A failed allocation can cost many textures.
    Neither takes one the draw at hand reads. Each waits for the card. Age is counted in draws (used_at: last read). */

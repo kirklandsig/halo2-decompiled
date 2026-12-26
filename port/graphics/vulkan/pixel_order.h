@@ -1,4 +1,5 @@
 /* port/graphics/vulkan/pixel_order.h: a swizzled target's pixels put in the memory's order and back, by a compute shader.
+   Part of graphics_vulkan.c.
 
    Such a target's image holds its pixels in rows. The memory has them in the order in which a column's bits and a row's
    take turns (port_swizzle), and so has the carry buffer. On some levels an image is parked and taken up again in every

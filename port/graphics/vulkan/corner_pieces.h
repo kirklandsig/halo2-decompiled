@@ -1,6 +1,7 @@
 /* port/graphics/vulkan/corner_pieces.h: use the previous drawn frame's corner bytes to size
    the next frame's submissions. With a separate ring part for each command buffer, aim for
    equal pieces when a frame exceeds one part.
+   Part of graphics_vulkan.c.
 
    A full first piece and a small second one leave the game waiting for the first buffer
    before it can start the next frame. Even pieces let the game and card work together. */

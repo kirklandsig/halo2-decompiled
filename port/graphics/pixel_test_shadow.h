@@ -1,5 +1,6 @@
 /* port/graphics/pixel_test_shadow.h: pixel_test.cpp's shadow maps: drawn as the light passes draw them, with their
-   depth states, and read through the depth compare. */
+   depth states, and read through the depth compare.
+   Part of pixel_test.cpp. */
 #ifndef PORT_GRAPHICS_PIXEL_TEST_SHADOW_H
 #define PORT_GRAPHICS_PIXEL_TEST_SHADOW_H
 

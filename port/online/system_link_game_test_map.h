@@ -1,7 +1,8 @@
 /* port: the system link game test in the map: what this copy's gamepad does in
    each frame (pad_frame), the frames themselves (in_the_map), and what the host
    and a client check after them. What the gamepad does for one subject alone, as
-   the seats or the fire, is in that subject's header. */
+   the seats or the fire, is in that subject's header.
+   Part of system_link_game_test.cpp. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_MAP_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_MAP_H
 

@@ -1,6 +1,7 @@
 /* port/graphics/vulkan/corners_wide.h: write a triangle's three corners and record to the buffer
    using SSE, 160 floats in all. host/wide_test.c checks that every float the shader uses
    matches port_vk_record_one (corners.h) bit for bit.
+   Part of graphics_vulkan.c.
 
    - Use one lane per corner for positions. Compute the area in double precision so the products
      of step differences (each difference below 2^25) and their difference are exact.

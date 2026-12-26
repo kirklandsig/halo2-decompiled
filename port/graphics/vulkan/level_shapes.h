@@ -2,6 +2,7 @@
    first frame: those of the game's own passes, and those of the level's
    materials. shapes_ahead.h has the list they go on and the threads that make
    them.
+   Part of graphics_vulkan.c.
 
    Shapes that earlier runs drew with come from the file. For each level,
    the game has loaded every material by the time it

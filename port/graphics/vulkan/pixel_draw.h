@@ -1,4 +1,5 @@
-/* port/graphics/vulkan/pixel_draw.h: a draw through the pixel stage */
+/* port/graphics/vulkan/pixel_draw.h: a draw through the pixel stage.
+   Part of graphics_vulkan.c. */
 
 /* where the count of draws starts: 0; watch_test.cpp's own build starts it
    just short of 32 bits, to go past them within its run */

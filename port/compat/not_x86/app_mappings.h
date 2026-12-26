@@ -1,6 +1,7 @@
 /* Tracks the game's mappings so the app can release them at shutdown.
    A MAP_FIXED request may replace pages only inside a listed mapping.
-   The game can also borrow unused pages from the Java heap. */
+   The game can also borrow unused pages from the Java heap.
+   Part of app_image.c. */
 static struct mapping
 {
 	void *start;

@@ -1,5 +1,6 @@
 /* port/graphics/vulkan/handed_on.h: discards Vulkan images without writing their pixels back
    when the runtime reports that the game has given their memory to a new user.
+   Part of graphics_vulkan.c.
 
    The game calls the platform's page protection right after it has handed a part
    of its physical memory on (port/runtime/host_memory.h lists the callers), and

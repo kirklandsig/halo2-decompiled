@@ -1,4 +1,6 @@
-/* port/graphics/vulkan/flat_shaders.h: a shader handed to the driver, and what filling with one colour takes (channel_clear.h): its two shaders, and the buffer all corners go through */
+/* port/graphics/vulkan/flat_shaders.h: a shader handed to the driver, and what filling
+   with one colour takes (channel_clear.h): its two shaders, and the buffer all corners go through.
+   Part of graphics_vulkan.c. */
 
 /* a shader's words (graphics_shader.h) as the driver's module, and let go; 0 without words or where the
    driver refused them */

@@ -1,7 +1,8 @@
 /* port/graphics/vulkan/memory.h: memory asked of the driver: which kind of it for
    which use, and what is let go when there is none left. Where the processor draws,
    that memory is the program's own addresses, so the window's watch over them asks
-   here too. */
+   here too.
+   Part of graphics_vulkan.c. */
 
 static int port_vk_textures_release(int all);
 static int port_vk_short;                /* the last call of port_vk_allocate failed */

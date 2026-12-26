@@ -1,6 +1,7 @@
 /* Infer the layout of input records by retrying failed calls to the port.
    First try a pointer near the fault address. Then look for counts or indices
-   that must stay small. Finally try extending the last block. */
+   that must stay small. Finally try extending the last block.
+   Part of test.c. */
 
 enum { MOST_LEARNT = 60, FAR = 0x1000 };
 

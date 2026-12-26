@@ -1,5 +1,6 @@
 /* port/graphics/vulkan/target_textures.h: a target read as a texture from its own image, so that its pixels need not come
-   to the memory. */
+   to the memory.
+   Part of graphics_vulkan.c. */
 
 /* The texture for a target that the game reads, or NULL where S is no target's texture or the card cannot read it so. It
    has to be the target's whole surface, read as raw depths for a shadow map or as colors:
