@@ -246,9 +246,11 @@ EXPORT VkResult vkCreateSampler(VkDevice d, const VkSamplerCreateInfo *i, const 
 
 EXPORT void vkDestroySampler(VkDevice d, VkSampler s, const void *a)
 {
+	pthread_mutex_lock(&watch_lock);
 	if (s && object_find(SAMPLER, s))
 		samplers_live--;
 	object_drop(SAMPLER, s);
+	pthread_mutex_unlock(&watch_lock);
 	real_vkDestroySampler(d, s, a);
 }
 
@@ -295,6 +297,8 @@ static void pool_empty(VkDescriptorPool p, char const *what)
 					report("%s while commands use its sets", what);
 				if (bound.set == o)
 					bound.set = NULL;
+				if (compute_set == o)
+					compute_set = NULL;
 				*at = o->next;
 				free(o);
 			}
@@ -380,7 +384,7 @@ EXPORT VkResult vkAllocateDescriptorSets(VkDevice d, const VkDescriptorSetAlloca
 EXPORT void vkUpdateDescriptorSets(VkDevice d, uint32_t n, const VkWriteDescriptorSet *w, uint32_t cn, const void *cp)
 {
 	uint32_t k;
-	int openings_to_refuse = 0;
+	int refused = 0;
 	pthread_mutex_lock(&watch_lock);
 	for (k = 0; k < n; k++)
 	{
@@ -389,7 +393,7 @@ EXPORT void vkUpdateDescriptorSets(VkDevice d, uint32_t n, const VkWriteDescript
 		if (!o)
 		{
 			report("a set written that is gone");
-			openings_to_refuse = 1;
+			refused = 1;
 		}
 		if (w[k].pImageInfo && (w[k].descriptorType <= 2 || w[k].descriptorType == 10))
 		{
@@ -397,7 +401,7 @@ EXPORT void vkUpdateDescriptorSets(VkDevice d, uint32_t n, const VkWriteDescript
 			if (w[k].descriptorType != 0 && (!named || !object_still(IMAGE, named->of, named->of_serial)))
 			{
 				report("a set written with %s that is gone", named ? "a view of an image" : "a view");
-				openings_to_refuse = 1;
+				refused = 1;
 			}
 			else if (w[k].descriptorType != 0)
 			{
@@ -409,7 +413,7 @@ EXPORT void vkUpdateDescriptorSets(VkDevice d, uint32_t n, const VkWriteDescript
 					report("a set written with an image to be read in a layout that is not for reading (%u)", layout);
 			}
 			if (w[k].descriptorType <= 1 && !check_there(SAMPLER, w[k].pImageInfo->sampler, "a set written"))
-				openings_to_refuse = 1;
+				refused = 1;
 		}
 		else if (w[k].pBufferInfo && w[k].descriptorType >= 6 && w[k].descriptorType <= 9)
 		{
@@ -417,19 +421,19 @@ EXPORT void vkUpdateDescriptorSets(VkDevice d, uint32_t n, const VkWriteDescript
 			if (!named)
 			{
 				report("a set written with a buffer that is gone");
-				openings_to_refuse = 1;
+				refused = 1;
 			}
 			else
 			{
 				if (!(named->usage & (w[k].descriptorType == 6 || w[k].descriptorType == 8 ? 0x10 : 0x20)))
 					report("a set written with a buffer that was not made to be read so (uses %x)", named->usage);
 				if (w[k].pBufferInfo->offset >= named->size || (w[k].pBufferInfo->range != ~(VkDeviceSize)0 &&
-					w[k].pBufferInfo->offset + w[k].pBufferInfo->range > named->size))
+					w[k].pBufferInfo->range > named->size - w[k].pBufferInfo->offset))
 					report("a set written with a part of a buffer past its end");
 			}
 		}
 	}
-	if (openings_to_refuse)
+	if (refused)
 	{
 		pthread_mutex_unlock(&watch_lock);
 		return;
@@ -511,14 +515,18 @@ EXPORT VkResult vkCreateQueryPool(VkDevice d, const VkQueryPoolCreateInfo *i, co
 	VkResult r;
 	FAIL_IF_ASKED(vkCreateQueryPool);
 	r = real_vkCreateQueryPool(d, i, a, q);
+	pthread_mutex_lock(&watch_lock);
 	if (!r)
 		object_make(QUERIES, *q)->size = i->queryCount;
+	pthread_mutex_unlock(&watch_lock);
 	return r;
 }
 
 EXPORT void vkDestroyQueryPool(VkDevice d, VkQueryPool q, const void *a)
 {
+	pthread_mutex_lock(&watch_lock);
 	object_drop(QUERIES, q);
+	pthread_mutex_unlock(&watch_lock);
 	real_vkDestroyQueryPool(d, q, a);
 }
 

@@ -46,16 +46,9 @@ unsigned port_vulkan_handed_on(DWORD physical, DWORD length)
 			dropped++;
 		}
 	}
-	/* what was carried for that memory is dropped with it, not
-	   written there (ranges outside it go to their memory first when the
-	   table has no room for a range cut in two) */
+	/* what was carried for that memory is dropped with it */
 	if (port_vulkan_state > 0 && length && port_vk_carried.count)
-	{
-		DWORD stop = end > 0xffffffffu ? 0xffffffffu : (DWORD)end;
-		if (port_vk_carried.count >= PORT_VULKAN_RANGES - 1)
-			port_vk_carry_settle(physical, stop, 1);
-		port_vk_ranges_remove(&port_vk_carried, physical, stop);
-	}
+		port_vk_carry_drop(physical, end > 0xffffffffu ? 0xffffffffu : (DWORD)end);
 	port_target_counts.memory_handed_on++;
 	port_target_counts.images_dropped += dropped;
 	pthread_mutex_unlock(&port_vulkan_lock);

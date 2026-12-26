@@ -354,15 +354,18 @@ def run_spread_test(objs, log, report):
             continue
         pictures[mode] = [line.split()[2] for line in lines if re.match(r"spread \d+ [0-9a-f]{8}$", line)]
         counts = next(([int(n) for n in re.findall(r"\d+", line)] for line in lines if line.startswith("frames checked ")),
-                      [0, 0, 0])
+                      [0, 0, 0, 0])
         frames = frames_of(mode)
         if not (len(pictures[mode]) == frames and result["status"] == 0 and result["done"]):
             status = 1
             report.append("  FAIL spread (%s): %d pictures, exit %s" % (mode, len(pictures[mode]), result["status"]))
-        if mode.startswith("vulkan-check") and (counts[0] < frames or counts[1] or not counts[2]):
+        if mode.startswith("vulkan-check") and (counts[0] < frames or counts[1]):
             status = 1
-            report.append("  FAIL spread (%s): frames compared %d, different %d, draws on the backend %d" % (
-                mode, counts[0], counts[1], counts[2]))
+            report.append("  FAIL spread (%s): frames compared %d, different %d" % (mode, counts[0], counts[1]))
+        if mode.startswith("vulkan") and (not counts[2] or counts[3]):
+            status = 1
+            report.append("  FAIL spread (%s): draws on the backend %d, left to the software path %d" % (
+                mode, counts[2], counts[3]))
         if pictures[mode] != pictures["one-read" if "one-read" in mode else "headless"][:frames]:
             status = 1
             report.append("  FAIL spread (%s): not the software path's pictures" % mode)

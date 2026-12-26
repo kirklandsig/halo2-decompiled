@@ -133,8 +133,8 @@ static DWORD port_vk_texture_divisors(struct port_sampler const *s, float diviso
 
 /* one level's face (a volume's slice) of a texture, as the software path reads
    it, written as bytes at out: each channel's k with its value k over the
-   channel's divisor. The column table in port_sampler_decode_bytes also takes a
-   swizzled volume read as flat. What neither reader takes is decoded to values
+   channel's divisor. What the reader of bytes does not take, as a volume or
+   signed parts (port_sampler_decode_bytes), is decoded to values
    (port_sampler_decode), and 0 is the answer where one is not such a k over its
    divisor, bit for bit (nothing else to be trusted then) */
 static int port_vk_texels_to_bytes(struct port_sampler const *s, DWORD level, DWORD face, size_t texels,

@@ -345,5 +345,6 @@ static struct port_vulkan_texture *port_vk_texture_room(size_t need, uint64_t dr
 		if (!slot)
 			slot = oldest;
 	}
-	return slot;
+	/* (what went was waited for, and a card may be found to hang in that wait: nothing more is asked of it) */
+	return port_vk_hung ? NULL : slot;
 }

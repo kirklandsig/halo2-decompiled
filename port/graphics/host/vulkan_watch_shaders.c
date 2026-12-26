@@ -100,7 +100,9 @@ EXPORT void vkDestroyPipelineCache(VkDevice d, VkPipelineCache c, const void *a)
 		return;
 	if (!getenv("WATCH_CODE"))
 	{
+		pthread_mutex_lock(&watch_lock);
 		object_drop(CODE, c);
+		pthread_mutex_unlock(&watch_lock);
 		real_vkDestroyPipelineCache(d, c, a);
 		return;
 	}
@@ -392,7 +394,9 @@ EXPORT VkResult vkCreateShaderModule(VkDevice d, const VkShaderModuleCreateInfo 
 
 EXPORT void vkDestroyShaderModule(VkDevice d, VkShaderModule m, const void *a)
 {
+	pthread_mutex_lock(&watch_lock);
 	object_drop(MODULE, m);
+	pthread_mutex_unlock(&watch_lock);
 	real_vkDestroyShaderModule(d, m, a);
 }
 
@@ -616,9 +620,11 @@ EXPORT VkResult vkCreateComputePipelines(VkDevice d, VkPipelineCache c, uint32_t
 	pthread_mutex_unlock(&watch_lock);
 	if (!m)
 		return -3;
+	__atomic_add_fetch(&threads_in_driver, 1, __ATOMIC_SEQ_CST);
 	began = milliseconds();
 	r = real_vkCreateComputePipelines(d, getenv("WATCH_CODE") ? VK_NULL_HANDLE : c, n, i, a, p);
 	pipeline_compiled(r, milliseconds() - began);
+	__atomic_sub_fetch(&threads_in_driver, 1, __ATOMIC_SEQ_CST);
 	if (r)
 		return r;
 	pthread_mutex_lock(&watch_lock);

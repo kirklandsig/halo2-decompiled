@@ -117,7 +117,9 @@ EXPORT VkResult vkCreateRenderPass(VkDevice d, const VkRenderPassCreateInfo *i, 
 
 EXPORT void vkDestroyRenderPass(VkDevice d, VkRenderPass p, const void *a)
 {
+	pthread_mutex_lock(&watch_lock);
 	object_drop(PASS, p);
+	pthread_mutex_unlock(&watch_lock);
 	real_vkDestroyRenderPass(d, p, a);
 }
 

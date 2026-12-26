@@ -220,14 +220,18 @@ EXPORT VkResult vkCreateFence(VkDevice d, const VkFenceCreateInfo *i, const void
 	VkResult r;
 	FAIL_IF_ASKED(vkCreateFence);
 	r = real_vkCreateFence(d, i, a, f);
+	pthread_mutex_lock(&watch_lock);
 	if (!r)
 		object_make(FENCE, *f);
+	pthread_mutex_unlock(&watch_lock);
 	return r;
 }
 
 EXPORT void vkDestroyFence(VkDevice d, VkFence f, const void *a)
 {
+	pthread_mutex_lock(&watch_lock);
 	object_drop(FENCE, f);
+	pthread_mutex_unlock(&watch_lock);
 	real_vkDestroyFence(d, f, a);
 }
 
@@ -357,8 +361,10 @@ EXPORT VkResult vkAllocateCommandBuffers(VkDevice d, const VkCommandBufferAlloca
 	uint32_t k;
 	FAIL_IF_ASKED(vkAllocateCommandBuffers);
 	r = real_vkAllocateCommandBuffers(d, i, c);
+	pthread_mutex_lock(&watch_lock);
 	for (k = 0; !r && k < i->commandBufferCount; k++)
 		object_make(COMMANDS, (uintptr_t)c[k])->pool = i->commandPool;
+	pthread_mutex_unlock(&watch_lock);
 	return r;
 }
 

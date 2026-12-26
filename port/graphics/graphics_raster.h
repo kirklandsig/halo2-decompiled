@@ -129,7 +129,7 @@ unsigned port_clip_near(struct port_triangle const *triangles, unsigned count, s
 int port_eye_cut_needed(struct port_triangle const *triangles, unsigned count);
 unsigned port_clip_eye(struct port_triangle const *triangles, unsigned count, struct port_triangle *out);
 /* at the depth range on z, the window z from 0 to largest
-   (D3DRS_DEPTHCLIPCONTROL's bit 0 with the depth test on z). The cut is made
+   (port_depth_culled with the depth test on z). The cut is made
    before the division, so every part at or behind the eye goes too. Out has
    room for four times count, between, which it goes through, for twice */
 unsigned port_clip_depth_range(struct port_triangle const *triangles, unsigned count, struct port_triangle *out,

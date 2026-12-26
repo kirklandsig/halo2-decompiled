@@ -125,10 +125,10 @@ static int port_vk_query_reserve(unsigned long serial)
 }
 
 /* the card copies the results of the queries just recorded into the counts'
-   memory, once it has drawn them: recorded last, outside a pass */
+   memory, once it has drawn them: recorded last, outside a pass and before
+   port_vk_host_reads, whose barrier lets the processor read them */
 static void port_vk_queries_copy(void)
 {
-	VkMemoryBarrier barrier;
 	if (port_vk_query_copied == port_vk_query_used)
 		return;
 	while (port_vk_query_bytes && port_vk_query_copied != port_vk_query_used)
@@ -141,15 +141,6 @@ static void port_vk_queries_copy(void)
 		port_vk_query_copied += some;
 	}
 	port_vk_query_copied = port_vk_query_used;
-	if (!port_vk_query_bytes)
-		return;
-	memset(&barrier, 0, sizeof(barrier));
-	barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
-	barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-	barrier.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
-	port_time_count(PORT_COUNT_BARRIERS);
-	vkCmdPipelineBarrier(port_vk_commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &barrier, 0,
-		NULL, 0, NULL);
 }
 
 /* each query's pixels to its test, up to the query numbered END (not a place

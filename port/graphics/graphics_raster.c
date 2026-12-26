@@ -99,7 +99,7 @@ static int port_depth_stencil_test(struct port_pixel_state const *pixel, DWORD *
 	return 1;
 }
 
-/* the check's map of close calls (graphics_pixel.h): a bit for a pixel. The
+/* the check's map of close calls (PORT_CLOSE_, graphics_raster.h): a bit for a pixel. The
    drawing threads work on rows of their own, so no two write one byte. */
 unsigned char *port_close_map;
 

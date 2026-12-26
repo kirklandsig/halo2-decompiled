@@ -79,7 +79,7 @@ void port_vulkan_forget(DWORD physical)
 	{
 		while ((image = port_vk_image_at(physical)) != NULL)
 		{
-			port_vk_ranges_remove(&port_vk_carried, image->physical, image->physical + image->pitch * image->height);
+			port_vk_carry_drop(image->physical, image->physical + image->pitch * image->height);
 			port_vk_image_destroy(image);
 		}
 		/* and the parked images over that address, with what is
@@ -90,7 +90,7 @@ void port_vulkan_forget(DWORD physical)
 			if (image->used && image->parked && physical >= image->physical &&
 				physical - image->physical < image->pitch * image->height)
 			{
-				port_vk_ranges_remove(&port_vk_carried, image->physical, image->physical + image->pitch * image->height);
+				port_vk_carry_drop(image->physical, image->physical + image->pitch * image->height);
 				port_vk_image_destroy(image);
 			}
 		}

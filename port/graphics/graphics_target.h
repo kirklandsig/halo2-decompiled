@@ -151,7 +151,7 @@ struct port_target_counts
 	/* drawing */
 	unsigned long software_draws;          /* primitives drawn in the device's memory */
 	unsigned long backend_draws;           /* drawn by the drawing backend on its image */
-	unsigned long undrawn;                 /* no program, no target the device works on, or a kind not drawn */
+	unsigned long undrawn;                 /* no program, no memory, no target the device works on, or a kind not drawn */
 	unsigned long triangles;               /* triangles drawn (either way) */
 	unsigned long pixels;                  /* pixels the software rasteriser wrote */
 	unsigned long line_draws, point_draws; /* draws of lines and of points (each line or point two triangles) */

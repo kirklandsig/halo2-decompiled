@@ -185,7 +185,7 @@ static DWORD palette_color(DWORD index)
    3), and a compressed 4 x 4 block (0x0c): red and blue ends, the thirds between */
 static void test_palette_and_block(void)
 {
-	D3DPalette *palette = D3DDevice_CreatePalette2((D3DPALETTESIZE)3);
+	D3DPalette *palette = D3DDevice_CreatePalette2(D3DPALETTE_256);
 	D3DCOLOR *colors = D3DPalette_Lock2(palette, 0);
 	for (DWORD i = 0; i < 256; i++)
 		colors[i] = palette_color(i);

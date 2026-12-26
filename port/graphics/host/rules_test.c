@@ -700,21 +700,20 @@ static void ahead_of_frame(VkBuffer buffer, VkImage image, int frame_first, int 
 	vkDeviceWaitIdle(device);
 }
 
-/* a set with a texture's place that nothing was written to, bound for drawing */
-static void empty_place(void)
+/* a set with one place, of this type, and the pipeline layout it is bound with */
+static VkDescriptorSet set_of_one(uint32_t type, VkPipelineLayout *whole)
 {
 	VkDescriptorSetLayoutBinding binding;
 	VkDescriptorSetLayoutCreateInfo layout_info;
 	VkPipelineLayoutCreateInfo whole_info;
 	VkDescriptorSetLayout layout = 0;
-	VkPipelineLayout whole = 0;
 	VkDescriptorPoolSize size;
 	VkDescriptorPoolCreateInfo pool_info;
 	VkDescriptorPool sets = 0;
 	VkDescriptorSetAllocateInfo info;
 	VkDescriptorSet set = 0;
 	memset(&binding, 0, sizeof(binding));
-	binding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+	binding.descriptorType = type;
 	binding.descriptorCount = 1;
 	binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
 	memset(&layout_info, 0, sizeof(layout_info));
@@ -737,12 +736,20 @@ static void empty_place(void)
 	info.descriptorSetCount = 1;
 	info.pSetLayouts = &layout;
 	if (vkCreateDescriptorSetLayout(device, &layout_info, NULL, &layout) != VK_SUCCESS ||
-		vkCreatePipelineLayout(device, &whole_info, NULL, &whole) != VK_SUCCESS ||
+		vkCreatePipelineLayout(device, &whole_info, NULL, whole) != VK_SUCCESS ||
 		vkCreateDescriptorPool(device, &pool_info, NULL, &sets) != VK_SUCCESS)
 		stop("no pool of sets");
 	info.descriptorPool = sets;
 	if (vkAllocateDescriptorSets(device, &info, &set) != VK_SUCCESS)
 		stop("no set");
+	return set;
+}
+
+/* a set with a texture's place that nothing was written to, bound for drawing */
+static void empty_place(void)
+{
+	VkPipelineLayout whole = 0;
+	VkDescriptorSet const set = set_of_one(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, &whole);
 	begin();
 	vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, whole, 0, 1, &set, 0, NULL);
 }
@@ -1298,6 +1305,25 @@ static void rule_empty_place(int variant)
 	empty_place();
 }
 
+/* a set written with a part of a buffer that ends 16 bytes past it; below: whose size is 16 bytes less than nothing */
+static void rule_set_past(int below)
+{
+	VkDeviceMemory memory = 0;
+	VkPipelineLayout whole = 0;
+	VkDescriptorBufferInfo part;
+	VkWriteDescriptorSet write;
+	part.buffer = whole_buffer(VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, SEEN | COHERENT, 0, &memory);
+	part.offset = 256;
+	part.range = below ? (VkDeviceSize)0 - 16 : BYTES - 256 + 16;
+	memset(&write, 0, sizeof(write));
+	write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+	write.dstSet = set_of_one(VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, &whole);
+	write.descriptorCount = 1;
+	write.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+	write.pBufferInfo = &part;
+	vkUpdateDescriptorSets(device, 1, &write, 0, NULL);
+}
+
 static void rule_unbound(int variant)
 {
 	begin();
@@ -1766,6 +1792,8 @@ static struct
 	{ "stale_askew", rule_stale_askew, 0, GIVEN_BACK },
 	{ "stale_part", rule_stale_askew, 1, GIVEN_BACK },
 	{ "empty_place", rule_empty_place, 0, GIVEN_BACK },
+	{ "set_past", rule_set_past, 0, GIVEN_BACK },
+	{ "set_below", rule_set_past, 1, GIVEN_BACK },
 	{ "unbound", rule_unbound, 0, GIVEN_BACK },
 	{ "pass_keeps_nothing", rule_pass, 0, GIVEN_BACK },
 	{ "pass_access", rule_pass, 1, GIVEN_BACK },

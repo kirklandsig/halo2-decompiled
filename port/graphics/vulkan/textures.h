@@ -74,8 +74,10 @@ static int port_vk_texture_create(struct port_vulkan_texture *texture, struct po
 		image_info.flags = VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
 	if (!port_vk_image_make(&image_info, &texture->image))
 	{
-		port_graphics_note("graphics: a texture has more layers, or is larger, than the card takes: its draws are the software "
-			"path's");
+		if (!port_vk_image_kind_fits(image_info.format, image_info.imageType, image_info.flags, image_info.usage,
+			&image_info.extent, image_info.mipLevels, image_info.arrayLayers))
+			port_graphics_note("graphics: a texture has more layers, or is larger, than the card takes: its draws are the "
+				"software path's");
 		return 0;
 	}
 	vkGetImageMemoryRequirements(port_vk_device, texture->image, &requirements);

@@ -96,6 +96,9 @@ static const char *load(void)
     }
 #ifdef __ANDROID__
     return found ? "no suitable decoder in libavcodec" : "no libavcodec in the app";
+#elif defined(__APPLE__)
+    return found ? "the libavcodec here cannot play it. Install Homebrew's: brew install ffmpeg"
+                 : "libavcodec is not here. Install it with Homebrew: brew install ffmpeg";
 #else
     return found ? "the 32-bit libavcodec here cannot play it. On Fedora install libavcodec-freeworld.i686 "
                    "from RPM Fusion, elsewhere your system's full libavcodec, the 32-bit one"

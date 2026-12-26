@@ -176,6 +176,8 @@ RULES = (
      ("pushed", {"WATCH_CARD": "red"}, "a pipeline layout of more bytes of push constants than this card takes (132)"),
      ("unbound", {}, "a dispatch with no pipeline bound"),
      ("empty_place", {}, "a set bound with a texture's place empty"),
+     ("set_past", {}, "a set written with a part of a buffer past its end"),
+     ("set_below", {}, "a set written with a part of a buffer past its end"),
      ("corners", {"WATCH_LEAST": "1"}, "a pipeline reads its corners past what this card takes (17 buffers of 16"),
      ("stale_askew", {"WATCH_STALE": "1"}, "memory flushed from a place or for a size that is no multiple of 256 bytes"),
      ("stale_part", {"WATCH_STALE": "1"}, "memory flushed to its end, which is not mapped and no multiple of 256 bytes"),

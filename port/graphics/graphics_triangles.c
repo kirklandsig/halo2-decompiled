@@ -66,8 +66,9 @@ static inline __attribute__((always_inline)) int port_cull_no_area(float x0, flo
    test is the cull's own (port_cull_drops, on the vertices' places, which
    are the triangle's corners bit for bit). Between the assembly and the
    cull the device may cut the list (graphics_target_draw.c: at the near plane
-   with the depth test on w, at the depth range on z with
-   D3DRS_DEPTHCLIPCONTROL's bit 0, at the eye's plane with no depth test)
+   with the depth test on w, at the depth range on z where
+   D3DRS_DEPTHCLIPCONTROL asks for it (port_depth_culled), at the eye's plane
+   with no depth test)
    and counts the triangles on z with a corner at or behind the eye. Each
    cut takes a triangle wholly inside its bound as it is, in its place in
    the order, so a triangle left out here is one that:
@@ -77,7 +78,7 @@ static inline __attribute__((always_inline)) int port_cull_no_area(float x0, flo
      not one of those counted on z) and, with D3DRS_ZENABLE 2, at or past
      the near plane the device will cut at (the device's plane as
      port_pixel_clip_planes reads it, 1 where it has none);
-   - with D3DRS_ZENABLE 1 and the depth clip's bit set, has every corner
+   - with D3DRS_ZENABLE 1 and that cut asked for, has every corner
      inside both bounds of the depth range (port_depth_bound_distance, the
      cut's own test).
    Such a triangle reaches the cull unchanged whichever cut comes, and the
@@ -402,10 +403,10 @@ void port_eye_counts(unsigned long counts[2])
 }
 
 /* the depth range on z. With the depth test on the window z (D3DRS_ZENABLE
-   1) and D3DRS_DEPTHCLIPCONTROL's bit 0 set, which the light passes that
-   draw the casters into the shadow map set (shadow_map_states_begin: 1, or 0x10
-   when g_render_view_storage.flags's bit 4 is set), a pixel whose depth lies before 0 or past
-   the largest is left out, not held at the end. The cut is made on the
+   1) and D3DRS_DEPTHCLIPCONTROL 0 or 1 (port_depth_culled; the light passes
+   that draw the casters into the shadow map set 1, or 0x10 when
+   g_render_view_storage.flags's bit 4 is set: shadow_map_states_begin), a pixel
+   whose depth lies before 0 or past the largest is left out, not held at the end. The cut is made on the
    triangle, before the division, as the near plane's: a corner's window z
    times its w, z w, is a sum of its place before the division (x, y, z, w)
    and so changes evenly along an edge there; the depth range is

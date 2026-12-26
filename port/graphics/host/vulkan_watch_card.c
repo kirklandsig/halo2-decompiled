@@ -736,7 +736,7 @@ EXPORT void vkDestroyDevice(VkDevice d, const void *a)
 	/* (the sets go with their pool, the command buffers with theirs) */
 	for (kind = 1; kind <= LAYOUT; kind++)
 		if (left[kind] && kind != SET && kind != COMMANDS)
-			report("left when the device goes: %lu %ss", left[kind], kind_names[kind]);
+			report("left when the device goes: %s (%lu)", kind_names[kind], left[kind]);
 	objects_forget();
 	real_vkDestroyDevice(d, a);
 }

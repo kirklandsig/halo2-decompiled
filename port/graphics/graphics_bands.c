@@ -298,7 +298,7 @@ static void port_pipe_rows_done(struct port_raster_queued const *q, unsigned ban
 	for (row = q->y0; row < q->y1; row++)
 	{
 		DWORD *pixels = (DWORD *)(t->bits + (size_t)row * t->pitch) + q->x0;
-		DWORD *copy = (DWORD *)(q->rows + (size_t)row * t->pitch);
+		DWORD *copy;
 		if (((unsigned long)row / PORT_RASTER_BAND_ROWS) % port_pipe_band_count != band)
 			continue;
 		switch (q->kind)
@@ -313,10 +313,12 @@ static void port_pipe_rows_done(struct port_raster_queued const *q, unsigned ban
 			memcpy(q->rows + (size_t)(row - q->y0) * width * 4, pixels, (size_t)width * 4);
 			break;
 		case PORT_QUEUED_UNSWIZZLE:
+			copy = (DWORD *)(q->rows + (size_t)row * t->pitch);
 			for (column = 0; column < width; column++)
 				copy[column] = ((DWORD *)t->bits)[port_swizzle(column, row, t->width, t->height)];
 			break;
 		case PORT_QUEUED_SWIZZLE:
+			copy = (DWORD *)(q->rows + (size_t)row * t->pitch);
 			for (column = 0; column < width; column++)
 				((DWORD *)t->bits)[port_swizzle(column, row, t->width, t->height)] = copy[column];
 			break;

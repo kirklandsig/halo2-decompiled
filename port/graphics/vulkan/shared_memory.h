@@ -142,6 +142,15 @@ static int port_vk_carry_access(DWORD physical, DWORD bytes)
 	return !port_vk_carried.count || port_vk_carry_settle(physical, end, 0);
 }
 
+/* what is carried from START to END is dropped, not written there. The other ranges go to their memory first where the
+   table has no place for one that is cut in two */
+static void port_vk_carry_drop(DWORD start, DWORD end)
+{
+	if (port_vk_carried.count >= PORT_VULKAN_RANGES - 1)
+		port_vk_carry_settle(start, end, 1);
+	port_vk_ranges_remove(&port_vk_carried, start, end);
+}
+
 /* an image's pixels come to the memory (a wait), counted by what asked;
    whatever was carried within its memory is older and is dropped */
 static int port_vk_copy_back(struct port_vulkan_image *image, int why)

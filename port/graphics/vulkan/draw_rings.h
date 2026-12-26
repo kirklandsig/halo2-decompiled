@@ -63,10 +63,8 @@ struct port_vulkan_texture
 	int volume;                          /* a volume: its slices as layers, depth of them at level 0 */
 	DWORD depth;
 	uint32_t layers;                     /* the image's layers: 6 a cube map, depth a volume, else 1 */
-	uint64_t hash;
 	unsigned char *kept;                 /* a copy of the bytes its image was filled from, which the
-	                                        next draw compares with the memory (port_vk_texture_spans) in place
-	                                        of the hash, */
+	                                        next draw compares with the memory (port_vk_texture_spans), */
 	size_t kept_size;                    /* and their count */
 	unsigned long compared_epoch;        /* the memory's epoch at which the kept copy was last found the
 	                                        memory's bytes (compared, or filled); 0 none */
