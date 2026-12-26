@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): making a buffered writer over another stream, and destroying buffered
-// writers of either kind.
+// writers of both kinds, over a stream and over the caller's memory. havok_memory_writer.cpp has the
+// constructor for a writer over memory.
 #include "havok_buffered_writer.h"
 #include "havok_reference.h"
 

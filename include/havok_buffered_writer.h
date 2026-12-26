@@ -62,7 +62,9 @@ public:
 	/* Reports stream status, or whether caller storage has room left. */
 	virtual s_havok_stream_status status();
 
-	/* Returns bytes accepted. An exact fit leaves the buffer full until the next write or flush. */
+	/* Returns the number of bytes accepted. An exact fit leaves the buffer full until the next write or
+	   flush. With zero writable bytes, a nonempty write loops forever. A memory buffer of one byte has
+	   none left if that byte is reserved for a trailing zero. */
 	virtual int write(const void *data, int count);
 
 	/* Calls flush and discards the byte count. Does not call flush_stream on the underlying stream. */

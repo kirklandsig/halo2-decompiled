@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// Havok compares the distance between the two finite segments with the sum of their radii. The closest points
+// Havok (third-party physics library): the closest points and the overlap test of two capsules.
+// Both compare the distance between the two finite segments with the sum of their radii. The closest points
 // query includes gaps up to the tolerance. The overlap query excludes even exact tangency.
 // Each query records start and end times when the timing buffer has room.
 
@@ -29,8 +30,8 @@ inline __m128 havok_capsule_capsule_place_point(c_query_transform const *transfo
 struct s_havok_capsule_capsule_shape
 {
 	void const *table;
-	long field_4;
-	long field_8;
+	long reference_data; // Block size, name flag and reference count.
+	long user_value;
 	float radius;
 	__m128 ends[k_capsule_endpoint_count];
 };
@@ -47,23 +48,24 @@ struct s_havok_capsule_capsule_body
 class c_havok_capsule_capsule_overlap_collector
 {
 public:
-	virtual void slot_0() {}
+	virtual void destructor_slot() {}
 	virtual void add_pair(void const *first_body, void const *second_body) {}
 };
 
-// The fourth component of the contact point holds the separation, negative for overlap.
+// The fourth component of the contact point holds the separation, negative for overlap. The collector reads the
+// record as s_havok_collision_point.
 struct s_havok_capsule_capsule_contact
 {
 	__m128 point;
 	__m128 normal;
-	void const *a;
-	void const *b;
+	void const *body_a;
+	void const *body_b;
 };
 
 class c_havok_capsule_capsule_collector
 {
 public:
-	virtual void slot_0() {}
+	virtual void destructor_slot() {}
 	virtual void add_contact(s_havok_capsule_capsule_contact const *contact) {}
 };
 
@@ -127,8 +129,8 @@ __forceinline void havok_capsule_capsule_report_contact(void const *first_body, 
 	__m128 (&ends_a)[k_capsule_endpoint_count] = tail.ends_a;
 	__m128 (&ends_b)[k_capsule_endpoint_count] = tail.ends_b;
 	s_havok_segment_closest_points &closest = tail.closest;
-	head.contact.a = first_body;
-	head.contact.b = second_body;
+	head.contact.body_a = first_body;
+	head.contact.body_b = second_body;
 
 	// Transform both capsules' endpoints into world space and find the closest segment points.
 	{

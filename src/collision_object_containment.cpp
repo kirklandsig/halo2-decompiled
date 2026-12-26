@@ -21,8 +21,8 @@ bool collision_model_is_point_inside(s_collision_model_lookup *lookup, const poi
 {
 	s_collision_model_lookup *const *lookup_reference = &lookup;
 	s_collision_model_walk iterator;
-	collision_model_bsp_iterator_initialize((dword)(*lookup_reference)->collision_model_definition, (s_mix_output *)&iterator,
-		(s_mix_source *)(*lookup_reference)->model_tag_data, (signed char *)(*lookup_reference)->region_permutations);
+	collision_model_bsp_iterator_initialize((dword)(*lookup_reference)->collision_model_definition, (s_collision_walk_start *)&iterator,
+		(s_model_collision_mappings *)(*lookup_reference)->model_tag_data, (signed char *)(*lookup_reference)->region_permutations);
 	while (iterator.advance())
 	{
 		const transform4x3f *matrix = (const transform4x3f *)(*lookup_reference)->matrices_by_node +

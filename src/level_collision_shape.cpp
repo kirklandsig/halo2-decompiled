@@ -33,21 +33,10 @@ public:
 // The original calls the constructor for each BSP out of line.
 __declspec(noinline) void collision_bsp_construct_shapes(long shape_storage, void *collision_bsp);
 
-// The tag supplies the tree code and space to construct all three shapes in place.
-struct s_bsp_shape_storage
-{
-	byte surfaces[0x40];
-	byte wrapper[sizeof(c_collision_bsp_tree_wrapper)];
-	byte tree[sizeof(c_bsp_shape_tree)];
-	byte unknown64[4];
-	void *tree_code;
-	byte unknown6c[4];
-};
+// The three shapes fit their places in the tag's storage.
 CHECK_LAYOUT(sizeof(c_bsp_surface_collection) <= sizeof(((s_bsp_shape_storage *)0)->surfaces));
-CHECK_OFFSET(s_bsp_shape_storage, wrapper, 0x40);
-CHECK_OFFSET(s_bsp_shape_storage, tree, 0x50);
-CHECK_OFFSET(s_bsp_shape_storage, tree_code, 0x68);
-CHECK_SIZE(s_bsp_shape_storage, 0x70);
+CHECK_LAYOUT(sizeof(c_collision_bsp_tree_wrapper) == sizeof(((s_bsp_shape_storage *)0)->wrapper));
+CHECK_LAYOUT(sizeof(c_bsp_shape_tree) == sizeof(((s_bsp_shape_storage *)0)->tree));
 
 // Builds the surface collection, tree and wrapper in the tag's storage if the BSP has surfaces.
 // @retail 0x246c60

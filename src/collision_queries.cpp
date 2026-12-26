@@ -1573,8 +1573,8 @@ bool __stdcall collision_model_gather_sphere_hits(s_collision_model_lookup *look
 	bool result = false;
 	s_collision_model_walk iterator;
 	// The initializer sees the region choices as a single record in s_mix_output.
-	collision_model_bsp_iterator_initialize((dword)lookup->collision_model_definition, (s_mix_output *)&iterator,
-		(s_mix_source *)lookup->model_tag_data, (signed char *)lookup->region_permutations);
+	collision_model_bsp_iterator_initialize((dword)lookup->collision_model_definition, (s_collision_walk_start *)&iterator,
+		(s_model_collision_mappings *)lookup->model_tag_data, (signed char *)lookup->region_permutations);
 	while (iterator.advance())
 	{
 		dword bsp_key = iterator.bsp_key;

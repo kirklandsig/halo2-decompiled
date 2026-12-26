@@ -48,8 +48,11 @@ struct bounded_shape_collection : c_havok_shape_collection
 
 CHECK_SIZE(bounded_shape_collection, 0x30);
 
-/* A collision BSP uses surface indices as child keys. Bit 4 of the final surface flags excludes that
-   surface from the count and the key walk. */
+/* Marks a surface that has no child shape. Only the last surface of a collision BSP is tested for it. */
+#define k_collision_surface_excluded_flag 0x10
+
+/* A collision BSP uses surface indices as child keys. k_collision_surface_excluded_flag on the last surface
+   leaves it out of the count and the key walk. */
 struct c_bsp_surface_collection : bounded_shape_collection
 {
 	enum { k_tag_shape_reference_count = 0x80 };

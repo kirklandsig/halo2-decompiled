@@ -1,6 +1,8 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): the agent for two capsules, which keeps the ids of up to three
-// contacts between them, and the search for those contacts, which also serves a capsule and a segment.
+// Havok (third-party physics library): finds up to three contacts between two capsules. Their agent, the object
+// that handles this one pair, keeps the contact IDs from one step to the next.
+// Start with havok_capsule_segment_find_contacts for the geometry. It also tests a capsule against a segment
+// with a radius, such as the edge of a triangle. havok_capsule_capsule_agent_update keeps the IDs.
 
 #include "havok_segment_closest_points.h"
 #include "havok_shape_type_names.h"
@@ -20,10 +22,11 @@ enum
 	k_capsule_contact_slot_count = 3
 };
 
-// Flags marking which segment endpoints the closest point was clamped to (after any axis reversal).
+// The endpoint flags of havok_segment_closest_points.h tell which segment ends the closest points were clamped
+// to, after any axis reversal. The two masks select both starts or both ends.
 #define k_clamp_flag_none 0
-#define k_clamp_mask_starts 0xa
-#define k_clamp_mask_ends 5
+#define k_clamp_mask_starts (k_first_segment_start_flag | k_second_segment_start_flag)
+#define k_clamp_mask_ends (k_first_segment_end_flag | k_second_segment_end_flag)
 
 // Relative determinant cutoff (2^-20) at or below which the two segments are treated as parallel.
 #define k_parallel_determinant_ratio 9.5367431640625e-07f
@@ -88,18 +91,11 @@ inline __m128 havok_capsule_segment_place_point(c_query_transform const *frame, 
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
-struct s_havok_capsule_segment_placement
-{
-	__m128 field_0;
-	__m128 field_10;
-	c_query_transform frame;
-};
-
 struct s_havok_capsule_segment_shape
 {
 	void const *table;
-	long field_4;
-	long field_8;
+	long reference_data; // Block size, name flag and reference count.
+	long user_value;
 	float radius;
 	__m128 ends[k_capsule_endpoint_count];
 };
@@ -109,17 +105,18 @@ struct s_havok_capsule_segment_body
 {
 	s_havok_capsule_segment_shape const *shape;
 	long key;
-	s_havok_capsule_segment_placement const *placement;
+	s_havok_query_placement const *placement;
 };
 
 // A contact found: its point and its normal. The fourth term of the point is the separation, negative when
 // the shapes overlap. Before the search it holds how far away a contact still counts, and it keeps that value
-// when no contact is found.
+// when no contact is found. The last 16 bytes are the ID and padding of s_havok_agent_contact_point, which
+// nothing here reads or writes.
 struct s_havok_capsule_segment_contact
 {
 	__m128 point;
 	__m128 normal;
-	__m128 field_20;
+	__m128 unused_id_and_padding;
 };
 
 // The fourth component of the saved point holds the separation.
@@ -141,7 +138,7 @@ struct s_havok_capsule_capsule_results
 class c_havok_capsule_capsule_contact_owner
 {
 public:
-	virtual void slot_0() {}
+	virtual void destructor_slot() {}
 	virtual unsigned short add_contact(void const *first_body, void const *second_body, void const *input, s_havok_capsule_segment_contact *point) { return 0; }
 	virtual void release_id(unsigned short id) {}
 };
@@ -192,7 +189,7 @@ __forceinline void havok_capsule_segment_find_contacts(s_havok_capsule_segment_b
 	s_havok_capsule_segment_shape const *capsule = body->shape;
 	__m128 ends[k_capsule_endpoint_count];
 	{
-		c_query_transform const *frame = &body->placement->frame;
+		c_query_transform const *frame = &body->placement->transform;
 		__m128 const *end = capsule->ends;
 		__m128 *placed = ends;
 		for (int count = k_capsule_endpoint_count; count != 0; count--)
@@ -459,7 +456,7 @@ void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(
 		__m128 segment[k_capsule_endpoint_count];
 		vector_constructor_iterator(segment, sizeof(__m128), k_capsule_endpoint_count, havok_noop_constructor);
 		{
-			c_query_transform const *frame = &second_body->placement->frame;
+			c_query_transform const *frame = &second_body->placement->transform;
 			__m128 const *end = capsule->ends;
 			__m128 *placed = segment;
 			for (int count = k_capsule_endpoint_count; count != 0; count--)
