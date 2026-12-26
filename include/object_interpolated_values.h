@@ -9,7 +9,7 @@
    there. */
 bool __fastcall object_interpolated_value_get(long object_index, long name, real *value, long *index);
 
-/* Starts blending an object's named value to `value` over `frames`, 30 per second. */
-void __fastcall object_interpolated_value_start(long object_index, long name, real value, real frames);
+/* Starts blending an object's named value to `target` over `frames`, 30 per second. */
+void __fastcall object_interpolated_value_start(long object_index, long name, real target, real frames);
 
 #endif

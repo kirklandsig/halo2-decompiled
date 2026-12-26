@@ -10,10 +10,7 @@
 #include "object_script_values.h"
 #include "object_value_fades.h"
 
-inline s_scripted_object *scripted_object_get(long object_index)
-{
-	return SCRIPTED_OBJECT_GET(object_index);
-}
+enum { k_maximum_object_fade_ticks = 0x7f };
 
 /* Stops blending the object's value with this name; its entry becomes free. */
 // @retail 0x10aca0
@@ -21,8 +18,8 @@ void object_interpolated_value_clear(long object_index, long name)
 {
 	if (object_index != NONE && name && name != NONE)
 	{
-		s_interpolated_values *values = (s_interpolated_values *)g_object_interpolated_values;
-		for (long index = 0; index < 32; index++)
+		s_interpolated_values *values = &g_object_interpolated_values->table;
+		for (long index = 0; index < k_object_interpolated_value_count; index++)
 		{
 			if (values->object_indices[index] == object_index && values->entries[index].name == name)
 				values->object_indices[index] = NONE;
@@ -36,11 +33,11 @@ void object_interpolated_values_clear_all(long object_index)
 {
 	if (object_index != NONE)
 	{
-		s_scripted_object *object = scripted_object_get(object_index);
+		s_scripted_object *object = SCRIPTED_OBJECT_GET(object_index);
 		if (TEST_FIELD_BIT(object->has_interpolated_values))
 		{
-			s_interpolated_values *values = (s_interpolated_values *)g_object_interpolated_values;
-			for (long index = 0; index < 32; index++)
+			s_interpolated_values *values = &g_object_interpolated_values->table;
+			for (long index = 0; index < k_object_interpolated_value_count; index++)
 			{
 				if (values->object_indices[index] == object_index)
 					values->object_indices[index] = NONE;
@@ -57,7 +54,7 @@ void object_fade_start(long object_index, real target, real seconds)
 {
 	if (object_index != NONE)
 	{
-		s_scripted_object *object = scripted_object_get(object_index);
+		s_scripted_object *object = SCRIPTED_OBJECT_GET(object_index);
 		if (target == 0.0f && seconds == 0.0f)
 		{
 			object->fading = false;
@@ -68,8 +65,8 @@ void object_fade_start(long object_index, real target, real seconds)
 		else
 		{
 			long ticks = real_to_long((real)g_game_time_globals->ticks_per_second * seconds);
-			if (ticks > 0x7f)
-				ticks = 0x7f;
+			if (ticks > k_maximum_object_fade_ticks)
+				ticks = k_maximum_object_fade_ticks;
 			object->fade_ticks = (char)ticks;
 			if (object->fade_ticks == 0)
 			{

@@ -9,49 +9,42 @@
 #include "object_camera.h"
 #include "hs_game_evaluators.h"
 #include "character_physics_walking.h"
+#include "object_datum.h"
 #include "object_queries.h"
 #include "object_nodes_access.h"
 
-/* The state of the object camera, as it lies in g_object_camera: the object, the object's name in the
-   scenario, the string id of the marker, and in `seconds` the field of view in degrees, 0 to leave it as it
-   is. The two flags note that the object has no such marker or more than one. */
-struct s_object_name_caption
+enum
+{
+	k_scenario_object_name_length = 0x20,
+	k_camera_marker_limit = 2  // A second match tells us the marker name is ambiguous.
+};
+
+#define k_object_camera_minimum_fov_degrees 10.0f
+#define k_object_camera_maximum_fov_degrees 160.0f
+
+struct s_object_camera
 {
 	long object_index;
-	char name[0x20];
-	long string_handle;
-	real seconds;
+	char name[k_scenario_object_name_length];
+	long marker_name;
+	real field_of_view_degrees;
 	bool missing_marker;
 	bool multiple_markers;
 	byte unknown2e[2];
 };
 
-/* an object name of the scenario */
+CHECK_SIZE(s_object_camera, sizeof(g_object_camera));
+CHECK_OFFSET(s_object_camera, field_of_view_degrees, 0x28);
+
 struct s_scenario_object_name
 {
-	char name[0x20];
+	char name[k_scenario_object_name_length];
 	byte unknown20[4];
 };
 
-struct s_scenario_object_names_view
-{
-	byte unknown00[0x4c];
-	s_scenario_object_name *object_names;
-};
+CHECK_SIZE(s_scenario_object_name, 0x24);
 
-struct s_object_name_view
-{
-	byte unknown00[0xac];
-	short name_index;
-};
-
-struct s_object_name_header_view
-{
-	byte unknown00[8];
-	s_object_name_view *object;
-};
-
-inline void object_name_caption_reset(void)
+inline void object_camera_reset(void)
 {
 	memset(g_object_camera, 0, sizeof(g_object_camera));
 	g_object_camera[0] = NONE;
@@ -61,55 +54,56 @@ inline void object_name_caption_reset(void)
 // @retail 0x255e0
 void object_camera_clear(void)
 {
-	object_name_caption_reset();
+	object_camera_reset();
 	g_object_camera_replaces_view = false;
 }
 
-// Attaches the object camera to a marker. The seconds parameter sets the field of view in degrees
-// from 10 to 160. Zero leaves it unchanged. Passing NONE for the object turns the camera off.
+// Zero keeps the view's current field of view. Passing NONE turns the camera off.
 // @retail 0x25600
-void object_camera_set(long object_index, long string_handle, real seconds)
+void object_camera_set(long object_index, long marker_name, real field_of_view_degrees)
 {
-	s_scenario_object_names_view *scenario = (s_scenario_object_names_view *)g_scenario;
+	s_loaded_scenario *scenario = g_scenario;
 
-	object_name_caption_reset();
+	object_camera_reset();
 	g_object_camera_replaces_view = false;
 
 	if (scenario)
 	{
 		if (object_index != NONE)
 		{
-			s_object_name_caption *caption = (s_object_name_caption *)g_object_camera;
-			s_object_name_view *object = ((s_object_name_header_view *)g_object_headers->data)[object_index & 0xffff].object;
+			s_object_camera *camera = (s_object_camera *)g_object_camera;
+			s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 
-			strncpy(caption->name, scenario->object_names[object->name_index].name, sizeof(caption->name));
-			caption->name[sizeof(caption->name) - 1] = 0;
-			caption->string_handle = string_handle;
-			caption->object_index = object_index;
-			real name_caption_dwell = seconds;
+			strncpy(camera->name, ((s_scenario_object_name *)scenario->object_names)[object->name_index].name,
+				sizeof(camera->name));
+			camera->name[sizeof(camera->name) - 1] = 0;
+			camera->marker_name = marker_name;
+			camera->object_index = object_index;
+			real name_caption_dwell = field_of_view_degrees;
 			real limit;
 			if (name_caption_dwell != 0.0f)
 			{
-				limit = 10.0f;
+				limit = k_object_camera_minimum_fov_degrees;
 				if (!(name_caption_dwell < limit))
 				{
-					limit = 160.0f;
+					limit = k_object_camera_maximum_fov_degrees;
 					if (name_caption_dwell > limit)
 					{
-						caption->seconds = limit;
+						camera->field_of_view_degrees = limit;
 						return;
 					}
-					caption->seconds = name_caption_dwell;
+					camera->field_of_view_degrees = name_caption_dwell;
 					return;
 				}
 			}
 			else
 				limit = 0.0f;
-			caption->seconds = limit;
+			camera->field_of_view_degrees = limit;
 		}
 		else
 		{
-			object_name_caption_reset();
+			// The off path repeats the reset even though the camera is already clear.
+			object_camera_reset();
 		}
 	}
 }
@@ -117,36 +111,38 @@ void object_camera_set(long object_index, long string_handle, real seconds)
 // Uses the first matching marker, falling back to the first node if the marker is absent or unnamed.
 // If that fallback has no nodes, the camera turns off. Any failure returns false and the identity matrix.
 // @retail 0x256f0
-bool object_camera_get_transform(transform4x3f *out)
+bool object_camera_get_transform(transform4x3f *transform)
 {
 	transform4x3f matrix = *g_real_math_identity_matrix4x3;
 	bool result = false;
-	s_object_name_caption *caption = (s_object_name_caption *)g_object_camera;
-	if (g_scenario && caption->object_index != NONE)
+	s_object_camera *camera = (s_object_camera *)g_object_camera;
+	if (g_scenario && camera->object_index != NONE)
 	{
-		long object_index = caption->object_index;
-		s_object_name_view *object = (s_object_name_view *)object_try_get(object_index, (dword)NONE);
+		long object_index = camera->object_index;
+		s_object_common_datum *object = (s_object_common_datum *)object_try_get(object_index, (dword)NONE);
 		if (object && object->name_index != NONE)
 		{
-			long marker_name = caption->string_handle;
+			long marker_name = camera->marker_name;
 			if (marker_name)
 			{
-				s_object_marker markers[2];
-				long count = object_find_markers(object_index, marker_name, markers, 2, false);
+				s_object_marker markers[k_camera_marker_limit];
+				long count = object_find_markers(object_index, marker_name, markers, k_camera_marker_limit, false);
 				if (count > 0)
 				{
 					matrix = markers[0].matrix;
 					result = true;
-					if (count > 1 && !caption->multiple_markers)
-						caption->multiple_markers = true;
+					if (count > 1 && !camera->multiple_markers)
+						camera->multiple_markers = true;
 					goto done;
 				}
-				marker_name = caption->string_handle;
+				marker_name = camera->marker_name;
 			}
+
+			// The root node supplies the view when no marker matched.
 			long node_count = 0;
 			transform4x3f *nodes = object_nodes_get(object_index, &node_count);
-			if (!caption->missing_marker && marker_name)
-				caption->missing_marker = true;
+			if (!camera->missing_marker && marker_name)
+				camera->missing_marker = true;
 			if (node_count > 0)
 			{
 				matrix = nodes[0];
@@ -157,7 +153,7 @@ bool object_camera_get_transform(transform4x3f *out)
 		}
 	}
 done:
-	if (out)
-		*out = matrix;
+	if (transform)
+		*transform = matrix;
 	return result;
 }

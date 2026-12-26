@@ -119,10 +119,9 @@ CHECK_OFFSET(s_object_render_request, bounds_center, 0x194);
 CHECK_OFFSET(s_object_render_request, geometry_flags, 0x1ac);
 CHECK_OFFSET(s_object_render_request, distance_opacity, 0x1bc);
 
-/* Returns the number of models to draw, or zero when hidden. force bypasses the cached first-person
-   models. */
+// A query skips vertex lighting and all overlays except camouflage. Hidden objects return zero.
 short __fastcall object_render_batch_setup(
-	byte *output, long object_index, real distance, long override, bool *cached, bool force,
-	signed char *level);
+	byte *output, long object_index, real distance, long query_mode, bool *uses_first_person_models, bool ignores_first_person,
+	signed char *detail_level);
 
 #endif

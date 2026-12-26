@@ -35,7 +35,7 @@ void online_mutelist_reset(long controller_index)
 }
 
 // Starts the mute list service through a task, once for all controllers. If that fails, the
-// original closes startup_task, which is still NONE here, so the new task stays allocated.
+// close uses startup_task, still NONE, so the new task stays allocated.
 // @retail 0x58a90
 void online_mutelist_startup(long controller_index)
 {
@@ -86,8 +86,8 @@ void online_mutelist_dispose(long controller_index)
 	}
 }
 
-// Starts a task that reads a controller's mute list, unless its last one still exists. As in online_mutelist_startup, a failure leaves the new
-// task allocated.
+// Starts a task that reads a controller's mute list, unless its last one still exists.
+// Failure closes the previous index and leaves the newly allocated task open.
 // @retail 0x58b70
 void online_mutelist_get(long controller_index)
 {
@@ -166,36 +166,36 @@ bool online_mutelist_contains(long controller_index, const XUID *xuid)
 inline bool c_network_game_session::is_session_host()
 {
 	bool result = false;
-	long current = state;
-	if (SESSION_STATE_IS_HOSTING(current))
+	long session_state = state;
+	if (SESSION_STATE_IS_HOSTING(session_state))
 	{
 		result = true;
 	}
 	else
 	{
 		/* The original stores the state here without using it. */
-		volatile long unused = current;
+		volatile long unused = session_state;
 	}
 	return result;
 }
 
 // Tells whether this machine is the leader of the established session.
 // @retail 0x58d50
-inline bool network_session_local_is_leader(c_network_game_session *s)
+inline bool network_session_local_is_leader(c_network_game_session *session)
 {
 	bool result = false;
-	if (SESSION_STATE_IS_LIVE(s->state))
+	if (SESSION_STATE_IS_LIVE(session->state))
 	{
-		result = s->local_member_index == s->leader_index;
+		result = session->local_member_index == session->leader_index;
 	}
 	return result;
 }
 
 // Tells whether the session is running with this machine in it, as host or as member.
 // @retail 0x58d70
-inline bool network_session_is_established(c_network_game_session *s)
+inline bool network_session_is_established(c_network_game_session *session)
 {
-	if (SESSION_STATE_IS_LIVE(s->state))
+	if (SESSION_STATE_IS_LIVE(session->state))
 	{
 		return true;
 	}

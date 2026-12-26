@@ -5,6 +5,9 @@
 #include "object_kinds.h"
 #include "base_definitions.h"
 #include "globals.h"
+#include "object_datum.h"
+#include "object_lifecycle.h"
+#include "placement_identifier.h"
 #include "object_queries.h"
 #include "object_deletion.h"
 #include "object_attachment.h"
@@ -17,37 +20,11 @@
 #include "simulation_objects.h"
 #include "object_value_fades.h"
 
-/* The identifier that ties an object to its placement; the same as s_placement_identifier. */
-struct s_object_hide_identifier
+static inline void object_identifier_clear(s_placement_identifier *identifier)
 {
-	long unique_id;
-	short origin_bsp;
-	byte field_6;
-	char placement_source;
-};
-
-struct s_object_hide_view
-{
-	byte unknown00[0xa4];
-	s_object_hide_identifier identifier;
-	byte unknownac[0xaf - 0xac];
-	char map_item_index;
-};
-
-struct s_object_hide_header
-{
-	byte unknown00[2];
-	byte flags;
-	byte type;
-	byte unknown04[4];
-	s_object_hide_view *object;
-};
-
-static inline void object_identifier_clear(s_object_hide_identifier *identifier)
-{
-	identifier->placement_source = -1;
-	identifier->origin_bsp = -1;
-	identifier->unique_id = -1;
+	identifier->source = NONE;
+	identifier->origin_bsp = NONE;
+	identifier->unique_id = NONE;
 }
 
 // Marks the object for deletion and hides it. Only a visible object whose root is in the clusters
@@ -56,21 +33,21 @@ static inline void object_identifier_clear(s_object_hide_identifier *identifier)
 // @retail 0xb8540
 void __stdcall object_request_deletion(long object_index)
 {
-	s_object_hide_header *header = (s_object_hide_header *)g_object_headers->data + (object_index & 0xffff);
-	s_object_hide_view *object = header->object;
+	s_object_header_datum *header = (s_object_header_datum *)g_object_headers->data + (object_index & 0xffff);
+	s_object_common_datum *object = header->object;
 
 	if (!object_or_parent_hidden(object_index) && object_root_is_in_clusters(object_index))
-		object_relink_attached_lights(object_index, 1, 0, 0, false);
-	header->flags |= 0x10;
+		object_relink_attached_lights(object_index, k_remove_attached_lights, 0, 0, false);
+	header->flags |= (long)k_object_header_pending_deletion;
 	object_refresh_cluster_record(object_index);
 	if ((1 << header->type) & k_object_scenery_flag)
 		scenery_unregister(object_index);
 	object_release_scenario_name(object_index);
-	object_identifier_clear(&object->identifier);
-	if (object->map_item_index != -1)
+	object_identifier_clear((s_placement_identifier *)&object->identifier);
+	if (object->map_item_index != NONE)
 		game_engine_release_map_item(object_index, object->map_item_index);
 	object_carrier_list_erase(object_index);
-	object_garbage_update(object_index, false, -1);
+	object_garbage_update(object_index, false, NONE);
 	simulation_object_release_entity(object_index);
 	object_interpolated_values_clear_all(object_index);
 }

@@ -4,15 +4,16 @@
 #define OBJECT_INTERPOLATED_VALUES_SETUP_H
 
 #include "base_definitions.h"
+#include "object_script_values.h"
 
-/* The entries come first (s_interpolated_values in object_interpolated_values.cpp); values holds the object
-   of each entry, NONE for a free one. flag is set while a map is loaded. */
+// A free entry has NONE in the corresponding slot of table.object_indices.
 struct s_object_interpolated_value_globals
 {
-	byte unknown000[0x280];
-	long values[32];
-	bool flag;
+	s_interpolated_values table;
+	bool map_active;
 };
+CHECK_OFFSET(s_object_interpolated_value_globals, map_active, 0x300);
+CHECK_SIZE(s_object_interpolated_value_globals, 0x304);
 
 extern s_object_interpolated_value_globals *g_object_interpolated_values;
 

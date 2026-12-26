@@ -30447,3 +30447,5 @@ identifier	c_link_connection_own_client::v6	c_link_connection_own_client::acknow
 identifier	c_link_connection_own_client::v7	c_link_connection_own_client::report_delivery
 identifier	c_replication_packet_client::v6	c_replication_packet_client::acknowledge_packet
 identifier	c_replication_packet_client::v7	c_replication_packet_client::report_delivery
+field	s_object_interpolated_value_globals.values	table.object_indices
+field	s_object_interpolated_value_globals.flag	map_active

@@ -18,10 +18,6 @@
 #include "online_friends.h"
 #include "online_feedback.h"
 
-/* the three files that a logon downloads, each starting with a request: the network configuration, the
-   matchmaking playlists and the message of the day */
-struct s_online_file;
-struct s_matchmaking_hopper_request;
 extern s_pending_message_header g_online_daily_message_request;
 
 void online_mutelists_refresh(XONLINE_USER *users);
@@ -30,10 +26,10 @@ long player_slot_find_online_user(XONLINE_USER *users);
 
 static inline void online_file_request_receive(s_pending_message_header *header, long controller)
 {
-	s_pending_message_values values;
+	s_pending_message_values owner;
 
-	memset(&values, 0, sizeof(values));
-	pending_message_request_receive(header, controller, values, 0);
+	memset(&owner, 0, sizeof(owner));
+	pending_message_request_receive(header, controller, owner, 0);
 }
 
 /* Prepares what depends on the users of a new logon or of a change of users: mute lists, presence, voice and
@@ -53,6 +49,7 @@ bool __stdcall online_logon_finish(s_online_operation_record *task)
 			long status;
 			long controller;
 
+			// A user who needs account management stops the whole sign-in.
 			if (task->type == _online_task_type_logon)
 				status = online_get_logon_users_status();
 			else
@@ -67,6 +64,8 @@ bool __stdcall online_logon_finish(s_online_operation_record *task)
 				task->result = status;
 				goto done;
 			}
+
+			// Optional services can stay offline.
 			for (long i = 0; i < NUMBEROF(g_online_logon_service_table); i++)
 			{
 				if (SUCCEEDED(XOnlineGetServiceInfo(g_online_logon_service_table[i].service_id, NULL)))
@@ -81,11 +80,15 @@ bool __stdcall online_logon_finish(s_online_operation_record *task)
 					}
 				}
 			}
+
+			// Refresh per-user state even when only the signed-in players changed.
 			online_mutelists_refresh(users);
 			online_presence_clear(users);
 			voice_start_engine();
 			controller = player_slot_find_online_user(users);
 			bungienet_user_settings_request_all();
+
+			// Start the shared downloads and friends service once per connection.
 			if (task->type == _online_task_type_logon)
 			{
 				online_file_request_receive((s_pending_message_header *)&g_network_configuration_online_file,

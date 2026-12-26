@@ -6,11 +6,14 @@
 #include "online_result_upload.h"
 #include "online_tasks.h"
 
+enum { k_upload_attempts_per_server = 3 };
+
 /* An invalid list counts as zero servers even if the previous count is still cached. */
 static __forceinline long online_result_server_count(void)
 {
 	long count = 0;
-	if (g_online_result_cache.valid) count = g_online_result_cache.list.count;
+	if (g_online_result_cache.valid)
+		count = g_online_result_cache.list.count;
 	return count;
 }
 
@@ -20,7 +23,7 @@ static __forceinline long online_result_server_count(void)
 void online_result_upload_record_failure(void)
 {
 	g_upload_storage.attempt_count++;
-	if (g_upload_storage.attempt_count >= 3 * online_result_server_count())
+	if (g_upload_storage.attempt_count >= k_upload_attempts_per_server * online_result_server_count())
 	{
 		online_result_registration_clear();
 		long task_index = g_online_result_cache.server_list_task;

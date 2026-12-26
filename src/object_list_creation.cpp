@@ -4,28 +4,10 @@
 
 #include "base_definitions.h"
 #include "globals.h"
-#include "data_array.h"
 #include "object_list_creation.h"
 #include "script_object_list.h"
 #include "object_list_storage.h"
 #include "record_pool.h"
-
-struct s_object_list
-{
-	word salt;
-	short reference_count;
-	short unknown04;
-	short count;
-	long first_reference_index;
-};
-
-struct s_object_list_reference
-{
-	word salt;
-	word unknown02;
-	long object_index;
-	long next_reference_index;
-};
 
 // Creates an empty list. When there is no room it frees lists held by no script variable and tries once more.
 // @retail 0x1ded60
@@ -42,7 +24,7 @@ long object_list_create(void)
 
 	if (list_index != NONE)
 	{
-		s_object_list *list = &((s_object_list *)lists->data)[list_index & 0xffff];
+		s_script_object_list *list = &((s_script_object_list *)lists->data)[list_index & 0xffff];
 		list->count = 0;
 		list->first_reference_index = NONE;
 	}
@@ -54,12 +36,13 @@ long object_list_create(void)
 // @retail 0x1dedb0
 void object_list_prepend(long list_index, long object_index)
 {
-	s_object_list *list = &((s_object_list *)g_object_list_headers->data)[list_index & 0xffff];
+	s_script_object_list *list = &((s_script_object_list *)g_object_list_headers->data)[list_index & 0xffff];
 	long reference_index = record_pool_allocate(g_object_list_references);
 
 	if (reference_index != NONE)
 	{
-		s_object_list_reference *reference = (s_object_list_reference *)(g_object_list_references->data + (reference_index & 0xffff) * g_object_list_references->size);
+		s_script_object_reference *reference = (s_script_object_reference *)(g_object_list_references->data +
+			(reference_index & 0xffff) * g_object_list_references->size);
 		reference->object_index = object_index;
 		reference->next_reference_index = list->first_reference_index;
 		list->first_reference_index = reference_index;

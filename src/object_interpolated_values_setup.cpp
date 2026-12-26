@@ -12,8 +12,9 @@ s_object_interpolated_value_globals *g_object_interpolated_values;
 // @retail 0x10a980
 void object_interpolated_values_initialize(void)
 {
-	g_object_interpolated_values = (s_object_interpolated_value_globals *)game_state_reserve_block("unknown", "unknown", sizeof(s_object_interpolated_value_globals));
-	g_object_interpolated_values->flag = false;
+	g_object_interpolated_values = (s_object_interpolated_value_globals *)game_state_reserve_block(
+		"unknown", "unknown", sizeof(s_object_interpolated_value_globals));
+	g_object_interpolated_values->map_active = false;
 }
 
 // @retail 0x10a9d0
@@ -26,16 +27,16 @@ void object_interpolated_values_dispose(void)
 // @retail 0x10a9e0
 void object_interpolated_values_open(void)
 {
-	for (long i = 0; i < 32; i++)
+	for (long i = 0; i < k_object_interpolated_value_count; i++)
 	{
-		g_object_interpolated_values->values[i] = NONE;
+		g_object_interpolated_values->table.object_indices[i] = NONE;
 	}
-	g_object_interpolated_values->flag = true;
+	g_object_interpolated_values->map_active = true;
 }
 
 // Marks the table of blended object values as not in use when a map ends.
 // @retail 0x10aab0
 void object_interpolated_values_close(void)
 {
-	g_object_interpolated_values->flag = false;
+	g_object_interpolated_values->map_active = false;
 }

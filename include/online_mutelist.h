@@ -18,7 +18,7 @@ void __fastcall online_mutelist_reset(long controller_index);
 void __fastcall online_mutelist_startup(long controller_index);
 
 /* Clears the cached list only if the controller has a stored read task index. Closes the shared startup
-   task when no type 12 task remains on any controller. */
+   task when no mute list read task remains on any controller. */
 void __fastcall online_mutelist_dispose(long controller_index);
 
 /* Starts a task that reads a controller's mute list, unless its last one still exists. */
@@ -34,7 +34,7 @@ void __fastcall online_mutelist_remove(long controller_index, const XUID *xuid);
 bool __fastcall online_mutelist_contains(long controller_index, const XUID *xuid);
 
 /* Tells whether the session is running with this machine in it, as host or as member. */
-bool __fastcall network_session_is_established(c_network_game_session *s);
+bool __fastcall network_session_is_established(c_network_game_session *session);
 
 extern s_online_mutelist_globals g_online_mutelist_globals;
 
