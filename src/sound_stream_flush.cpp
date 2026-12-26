@@ -11,7 +11,7 @@
 // @retail 0x2ae4b0
 void sound_stream_flush(s_sound_stream *stream)
 {
-	if (stream->state != 0)
+	if (stream->state != _sound_stream_stopped)
 	{
 		DWORD status;
 		stream->stream->GetStatus(&status);
@@ -21,6 +21,6 @@ void sound_stream_flush(s_sound_stream *stream)
 		}
 		IDirectSoundStream_FlushEx(stream->stream, 0, DSSTREAMFLUSHEX_ASYNC | DSSTREAMFLUSHEX_ENVELOPE);
 		stream->codec->stop();
-		stream->flushing = 1;
+		stream->flushing = true;
 	}
 }

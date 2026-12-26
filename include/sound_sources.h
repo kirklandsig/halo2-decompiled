@@ -12,13 +12,6 @@ struct s_object;
 
 extern s_record_pool *g_sound_sources;
 
-struct s_looping_sound_source
-{
-	byte unknown00[0xc];
-	long definition_index;
-	byte unknown10[0xbc - 0x10];
-};
-
 struct s_tag_instance_view
 {
 	dword group_tag;
@@ -233,21 +226,23 @@ struct s_sound_source_state
 };
 
 /* All callbacks are optional. update supplies the location and can reject the source. While the sound
-   has a voice, on_voice_start receives its index (a) and marker address (b). On voice updates, on_voice_update receives
-   the permutation address and the playback time in seconds as float bits in scale.
+   has a voice, on_voice_start receives the sound index and marker address. on_voice_update receives
+   the current permutation address and the playback time in seconds as float bits.
    A true result from spatialize tells the caller to keep the returned settings. stop runs when the
    sound stops and detach when it is released to fade out. compare tests markers for voice sharing.
    same_source groups objects when applying voice limits. */
 struct s_sound_source_callbacks
 {
 	bool (__stdcall *update)(long object_index, long tag_index, s_sound_marker const *marker, s_sound_source_location *location);
-	void (__stdcall *on_voice_start)(long object_index, long tag_index, long a, long b);
-	void (__stdcall *on_voice_update)(long object_index, long unused, long tag_index, long set_index, long permutation, long scale);
+	void (__stdcall *on_voice_start)(long object_index, long tag_index, long sound_index, long marker_address);
+	void (__stdcall *on_voice_update)(long object_index, long source_data, long tag_index, long pitch_range_index,
+		long permutation_address, long playback_time_bits);
 	bool (__stdcall *spatialize)(long object_index, long tag_index, s_sound_source_view const *source, s_sound_spatialization_view *spatialization);
 	void (__stdcall *stop)(long object_index, long source_index, long reason);
 	void (__stdcall *detach)(long object_index, long source_index);
-	bool (__stdcall *compare)(void const *a, void const *b);
-	bool (__stdcall *same_source)(long a, s_sound_source_state const *state_a, long b, s_sound_source_state const *state_b);
+	bool (__stdcall *compare)(void const *first_marker, void const *second_marker);
+	bool (__stdcall *same_source)(long first_object_index, s_sound_source_state const *first,
+		long second_object_index, s_sound_source_state const *second);
 };
 
 /* what a sound is started from */
@@ -263,7 +258,8 @@ struct s_sound_request
 
 bool __stdcall sound_source_update_directional(long object_index, long tag_index, s_sound_marker const *marker, s_sound_source_location *location);
 bool __stdcall sound_source_update_object(long object_index, long tag_index, s_sound_marker const *marker, s_sound_source_location *location);
-void __stdcall sound_source_on_voice_start(long object_index, long tag_index, long a, long b);
-void __stdcall sound_source_on_voice_update(long object_index, long unused, long tag_index, long set_index, long permutation, long scale);
+void __stdcall sound_source_on_voice_start(long object_index, long tag_index, long sound_index, long marker_address);
+void __stdcall sound_source_on_voice_update(long object_index, long source_data, long tag_index, long pitch_range_index,
+	long permutation_address, long playback_time_bits);
 
 #endif
