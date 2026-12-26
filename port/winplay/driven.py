@@ -36,6 +36,7 @@ from winplay.driver_rules.arms import Arms  # noqa: E402
 from winplay.driver_rules.boarding import Boarding  # noqa: E402
 from winplay.driver_rules.checkpoint import Checkpoint  # noqa: E402
 from winplay.driver_rules.last_fight import LastFight  # noqa: E402
+from winplay.driver_rules.level_view import LevelView  # noqa: E402
 from winplay.driver_rules.stretches import Stretches  # noqa: E402
 from winplay.drives import saves_folder  # noqa: E402
 from winplay.faults import TIME_STATUS, ErrorReader  # noqa: E402
@@ -54,7 +55,7 @@ RECORD = 600                    # seconds between two rows of held.tsv
 RECORD_HEAD = ("second", "resident MB", "private MB", "addresses MB", "largest free piece MB", "host file handles",
                "threads", "mapped pieces", "server file handles")
 # the later ones ask before the earlier ones
-RULES = (LastFight, Arms, Armoured, Boarding, Stretches, Checkpoint)
+RULES = (LastFight, Arms, Armoured, Boarding, Stretches, Checkpoint, LevelView)
 
 
 class View:

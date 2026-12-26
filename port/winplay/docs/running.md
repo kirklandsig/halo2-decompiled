@@ -65,9 +65,9 @@ screen lobby, plays the first player as in the campaign for one, and walks the s
 `4` adds the others, which the program allows as an experiment; `--opt resume=GOAL` begins with the level that has the
 goal.
 
-**What `driven.py` adds to the driver.** The files of `driver_rules/` have rules for the later levels, each a class
-whose methods stand before the driver's own. One is left out where the driver lacks what it goes by; the driver's log
-names those that play.
+**What `driven.py` adds to the driver.** The files of `driver_rules/` have rules, most of them for the later levels,
+each a class whose methods stand before the driver's own. One is left out where the driver lacks what it goes by; the
+driver's log names those that play.
 
 - `arms.py`, **the weapon in hand**: a blade counts as empty, and of a weapon that fires from a charge the charge alone
   counts. With nothing left in either hand no trigger is pulled.
@@ -100,6 +100,10 @@ names those that play.
   sight of whoever is in the way; for a request without an end it stops no longer than for another. A unit that walks on
   begins each of its lives before that room. On a lift or a car it stops for nothing, and what it was carried away from
   is no way back.
+- `level_view.py`, on every level: the driver takes no step before its view is level again, as after a rest, and it
+  turns the view to the nearest enemy to fire while it walks. While the view is being levelled this rule leaves out an
+  enemy under the unit or above it, or the unit would stand there. A unit that gets out of a vehicle can come down on an
+  enemy's head.
 
 **How a long run holds up.** `driven.py` writes a row into `held.tsv` every ten minutes (`--record`): the program's
 memory, resident and its own; the addresses taken below 4 GB and the largest free piece; the host's open files, threads

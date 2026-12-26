@@ -14,7 +14,7 @@ in play or a crash or hang in these runs.
 | third | whole, from start-up | whole, from start-up | its last fight, and before volume 26 |
 | fourth | whole, in the same sitting | whole, in the same sitting | the open ground past volume 53 |
 | fifth | whole, in two saved games | whole, in the same sitting | the walk in the open from 70 to 0, and the last fight |
-| sixth | whole, in five saved games | begun | over edges more than in fights: under the roof, the two shafts of the lowest floor, the platforms a vehicle lands on |
+| sixth | whole, in five saved games | whole, in the same sitting; by itself with each C library | for `run.py` over edges: under the roof, the two shafts of the lowest floor, the platforms a vehicle lands on; for the driver the ramp hall at volume 58, and the landing |
 | seventh | its start to the core's top | whole, in two parts | the lift of volume 17, which has no rail; the gaps at the core's top |
 | eighth | | whole | |
 | ninth | | whole | volume 82, the first ship, the last hall |
@@ -72,6 +72,10 @@ libraries it skipped the films and wrote one line to the log. The Wine setup use
    away and stepping aside there, not from every push that goes too far; the `hole` line turns every push, but knows
    only the holes it is given. The gallery between 71 and 74 is the level's hardest fight: enemies fire along it from
    both ends, and the shield does not fill there.
+   The driver goes down by another way, the long ramp and the lift. There it fell once, off the lane at the ramp's foot,
+   where it stood beside a weapon while its friends came by. Its worst place is the landing, which some twenty enemies
+   hold: it gets out of its vehicle among them and runs for the door, which it reaches about every second time. A unit
+   that comes down with no shield left does not.
 5. **The harness's own search** cannot find the stairs from the third level's platform.
    `ways/level-way.txt` supplies the route up.
 6. **The parts of the sixth level's way that no check without a game can judge:** the roof, whose structure is another
