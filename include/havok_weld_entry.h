@@ -90,6 +90,7 @@ CHECK_OFFSET(s_havok_weld_candidate, surface, 0x50);
 CHECK_OFFSET(s_havok_weld_candidate, agent, 0x70);
 CHECK_SIZE(s_havok_weld_candidate, 0x80);
 
+/* Culling swaps hidden candidates to the end of the welder's array. */
 struct s_havok_weld_range
 {
 	s_havok_weld_candidate *data;

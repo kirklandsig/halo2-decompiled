@@ -4,17 +4,6 @@
 #include "havok_simplex_support_vertex.h"
 #include "havok_shape_penetration_test.h"
 
-class c_havok_simplex_builder
-{
-public:
-	char unknown0[0x48];
-	s_havok_support_simplex *simplex;
-	char unknown4c[4];
-	__m128 *differences;
-
-	void add(s_havok_simplex_support_vertex const *vertex);
-};
-
 // The third vector is the second point transformed into the first shape's frame.
 // @retail 0x309200
 void c_havok_simplex_builder::add(s_havok_simplex_support_vertex const *vertex)

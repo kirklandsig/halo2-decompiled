@@ -4,11 +4,6 @@
 #include "pair_filter_class.h"
 #include "havok_collision_filter_destruction.h"
 
-enum e_havok_allocation_tag
-{
-	_havok_allocation_tag_collision = 0x22
-};
-
 #define k_destroy_release_storage_flag 1
 
 // The two collection interfaces each have a separate entry for destroying just that base object.
@@ -70,7 +65,7 @@ c_havok_default_collision_filter *c_havok_default_collision_filter::havok_defaul
 	havok_collision_filter_destroy_bases((c_havok_collision_filter_bases *)this);
 	if (flags & k_destroy_release_storage_flag)
 	{
-		g_havok_block_allocator->release_block(this, size_and_flags, _havok_allocation_tag_collision);
+		g_havok_block_allocator->release_block(this, size_and_flags, k_havok_filter_tag);
 	}
 	return this;
 }

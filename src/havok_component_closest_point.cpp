@@ -19,8 +19,6 @@ enum
 #define k_sse_exception_status_mask 0x3f
 #define k_closest_point_query_radius 0.05f
 
-struct s_batch_contact;
-
 // The first three components give the point on the second shape. The fourth is the signed
 // separation between the shapes.
 struct s_havok_distance_contact
@@ -30,25 +28,13 @@ struct s_havok_distance_contact
 	__m128 field_20;
 };
 
-// Receives the contacts that a query finds.
-class c_query_collector
-{
-public:
-	virtual ~c_query_collector() {}
-	virtual void collect(s_batch_contact const *) = 0;
-	static void operator delete(void *block)
-	{
-		g_havok_memory_allocator->release_block((long)block, sizeof(c_query_collector), 0x1a);
-	}
-	real maximum;
-};
-
-struct s_query_collector_entries
+// This view of s_query_collector_entries uses sizeof in its destructor to match the original's code.
+struct s_query_collector_entries_view
 {
 	void *data;
 	long count;
 	dword capacity_and_flags;
-	~s_query_collector_entries()
+	~s_query_collector_entries_view()
 	{
 		if (!(capacity_and_flags & k_havok_array_unowned_flag))
 		{
@@ -59,26 +45,12 @@ struct s_query_collector_entries
 	}
 };
 
-struct s_havok_found_contact;
+#define HAVOK_DISTANCE_CONTACT_ENTRIES
+#include "havok_query_collector.h"
+#undef HAVOK_DISTANCE_CONTACT_ENTRIES
 
-class c_havok_contact_array_writer
-{
-public:
-	void havok_contact_array_append(s_havok_found_contact const *source);
-};
-
-// Keeps every contact in an array.
-class c_query_array_collector : public c_query_collector
-{
-public:
-	virtual ~c_query_array_collector();
-	virtual void collect(s_batch_contact const *contact)
-	{
-		((c_havok_contact_array_writer *)this)->havok_contact_array_append((s_havok_found_contact const *)contact);
-	}
-	byte unknown08[8];
-	s_query_collector_entries entries;
-};
+CHECK_SIZE(s_havok_distance_contact, k_query_contact_entry_size);
+CHECK_SIZE(s_query_collector_entries_view, sizeof(s_query_collector_entries));
 
 class c_havok_sphere_shape : public c_havok_object_base
 {

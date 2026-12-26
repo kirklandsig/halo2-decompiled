@@ -1,0 +1,64 @@
+/* A query can report contacts one at a time or save them all in an array. */
+
+#ifndef HAVOK_QUERY_COLLECTOR_H
+#define HAVOK_QUERY_COLLECTOR_H
+
+#include "globals.h"
+#include "havok_contact_array.h"
+
+struct s_batch_contact;
+
+// The base releases eight bytes. The array collector releases its entries separately.
+class c_query_collector
+{
+public:
+	virtual ~c_query_collector() {}
+	virtual void collect(s_batch_contact const *) = 0;
+	static void operator delete(void *block)
+	{
+		g_havok_memory_allocator->release_block((long)block, sizeof(c_query_collector), 0x1a);
+	}
+	real maximum;
+};
+
+// The capacity has its high bit set while the array uses the eight slots in the caller.
+struct s_query_collector_entries
+{
+	void *data;
+	long count;
+	dword capacity_and_flags;
+	~s_query_collector_entries()
+	{
+		if (!(capacity_and_flags & k_havok_array_unowned_flag))
+		{
+			g_havok_memory_allocator->release_block((long)data,
+				(capacity_and_flags & k_havok_array_capacity_mask) * k_query_contact_entry_size,
+				k_havok_array_block_tag);
+		}
+	}
+};
+
+class c_query_array_collector : public c_query_collector
+{
+public:
+	virtual ~c_query_array_collector();
+	/* Appends each contact to the entry array.
+	   Explosion damage uses the closest point from these contacts to calculate falloff. */
+	virtual void collect(s_batch_contact const *contact)
+	{
+		((c_havok_contact_array_writer *)this)->havok_contact_array_append((s_havok_found_contact const *)contact);
+	}
+	byte unknown08[8];
+	// The closest point query has its own inline destructor for the entries.
+#ifdef HAVOK_DISTANCE_CONTACT_ENTRIES
+	s_query_collector_entries_view entries;
+#else
+	s_query_collector_entries entries;
+#endif
+};
+
+CHECK_SIZE(c_query_collector, 8);
+CHECK_SIZE(s_query_collector_entries, 0xc);
+CHECK_OFFSET(c_query_array_collector, entries, 0x10);
+
+#endif

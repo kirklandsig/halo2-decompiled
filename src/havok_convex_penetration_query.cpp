@@ -59,69 +59,15 @@ struct c_query_transform_view
 	__m128 axes[3];
 };
 
-// The search keeps the second support point in both local frames so it can subtract points
-// in the first frame and still recover the original pair.
-struct s_havok_shape_pair_support
-{
-	__m128 first;
-	__m128 second;
-	__m128 second_placed;
-};
-
-class c_havok_support_shape;
-
-class c_havok_pair_support_query
-{
-public:
-	__m128 axes[3];
-	__m128 position;
-	c_havok_support_shape *first;
-	c_havok_support_shape *second;
-
-	void havok_pair_get_support_points(__m128 const *direction, s_havok_shape_pair_support *out) const;
-};
-
-// Project the support point difference relative to the supplied origin. The search tests
-// both signs of the direction and keeps the larger projection.
-struct s_havok_projected_support_point
+// This view of s_havok_projected_support_point uses vectors without constructors to match the original's code.
+struct s_havok_projected_support_point_view
 {
 	s_havok_shape_pair_support support;
 	float distance;
 };
 
-// The caller supplies storage for the one-byte result through a hidden pointer.
-class c_havok_simplex_test_result
-{
-public:
-	c_havok_simplex_test_result() {}
-	c_havok_simplex_test_result(bool value_) : value((char)value_) {}
-
-	char value;
-};
-
-class c_havok_simplex_support_search
-{
-public:
-	__m128 axes[3];
-	__m128 position;
-	c_havok_support_shape *first;
-	c_havok_support_shape *second;
-	s_havok_support_simplex *simplex;
-	long field_4c;
-	__m128 *differences;
-
-	void havok_simplex_choose_farther_support(__m128 const *direction, __m128 const *origin, s_havok_projected_support_point *out);
-	c_havok_simplex_test_result havok_simplex_add_first_vertex(s_havok_penetration_result *out);
-	void havok_simplex_add_second_vertex();
-	void havok_simplex_add_third_vertex();
-};
-
-// Each retry component multiplies the sum of a pseudorandom fraction and low by (high - low).
-class c_havok_random_vector_generator
-{
-public:
-	void havok_penetration_generate_retry_offset(long seed, float low, float high, float *out);
-};
+CHECK_SIZE(s_havok_projected_support_point_view, sizeof(s_havok_projected_support_point));
+CHECK_OFFSET(s_havok_projected_support_point_view, distance, 0x30);
 
 struct s_havok_penetration_hull_face;
 
@@ -423,9 +369,10 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 				simplex->count--;
 				goto segment;
 			}
-			s_havok_projected_support_point farther_support;
+			s_havok_projected_support_point_view farther_support;
 			grown_stage = _simplex_stage_triangle;
-			((c_havok_simplex_support_search *)this)->havok_simplex_choose_farther_support(&normal, differences, &farther_support);
+			((c_havok_simplex_support_search *)this)->havok_simplex_choose_farther_support(
+				&normal, differences, (s_havok_projected_support_point *)&farther_support);
 			if (farther_support.distance < k_penetration_tolerance)
 			{
 				// Use the triangle normal and zero depth for a tetrahedron with very small volume.
