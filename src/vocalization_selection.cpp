@@ -65,6 +65,9 @@
 #include "command_scripts.h"
 #include "object_tag_definitions.h"
 #include "structure_geometry.h"
+#if GAME_BUILD
+#include "game_notes.h"
+#endif
 
 enum
 {
@@ -604,6 +607,16 @@ struct s_pair_table
 
 s_output_entry *g_path_node_bindings;
 
+#if GAME_BUILD
+/* The level numbers the nodes, and the console does not look whether the number has an entry. One without gets an entry
+   that has no object. */
+static s_output_entry *path_node_binding_at(short index)
+{
+	static s_output_entry nobody = { NONE };
+	return index >= 0 && index < k_path_node_binding_count ? &g_path_node_bindings[index] : &nobody;
+}
+#endif
+
 // Fills in the bindings of the nodes of a placed machine or scenery object. The result is always false.
 // @retail 0x2101d0
 bool path_bind_object_nodes(s_pair_table *table, long object_index)
@@ -635,6 +648,14 @@ bool path_bind_object_nodes(s_pair_table *table, long object_index)
 					do
 					{
 						s_path_object_node *node = &entry->nodes[i];
+#if GAME_BUILD
+						if (node->binding_index < 0 || node->binding_index >= k_path_node_binding_count)
+						{
+							port_game_note("this level has more than 100 moving parts to walk on: characters do not know the rest");
+							i++;
+							continue;
+						}
+#endif
 						s_output_entry *output = &g_path_node_bindings[node->binding_index];
 
 						output->node_index = i;
@@ -813,7 +834,11 @@ bool path_node_point_to_world(short output_index, point3f const *point, point3f 
 
 	if (output_index != NONE)
 	{
+#if GAME_BUILD
+		s_output_entry *output = path_node_binding_at(output_index);
+#else
 		s_output_entry *output = &g_path_node_bindings[output_index];
+#endif
 
 		if (output->object_index != NONE)
 		{
@@ -1343,7 +1368,11 @@ bool path_node_vector_to_world(short output_index, vector3f const *vector, vecto
 
 	if (output_index != NONE)
 	{
+#if GAME_BUILD
+		s_output_entry *output = path_node_binding_at(output_index);
+#else
 		s_output_entry *output = &g_path_node_bindings[output_index];
+#endif
 
 		if (output->object_index != NONE)
 		{
@@ -1385,7 +1414,11 @@ bool path_node_point_from_world(short output_index, point3f const *point, point3
 
 	if (output_index != NONE)
 	{
+#if GAME_BUILD
+		s_output_entry *output = path_node_binding_at(output_index);
+#else
 		s_output_entry *output = &g_path_node_bindings[output_index];
+#endif
 
 		if (output->object_index != NONE)
 		{
@@ -1427,7 +1460,11 @@ bool path_node_vector_from_world(short output_index, vector3f const *vector, vec
 
 	if (output_index != NONE)
 	{
+#if GAME_BUILD
+		s_output_entry *output = path_node_binding_at(output_index);
+#else
 		s_output_entry *output = &g_path_node_bindings[output_index];
+#endif
 
 		if (output->object_index != NONE)
 		{
@@ -1557,6 +1594,13 @@ void path_rebuild_node_bindings(void)
 	// As in the original, a larger combined placement count makes the loop below read past objects.
 	long objects[k_path_placed_object_limit];
 	long count = path_collect_placed_objects((s_path_object_counts *)g_scenario, objects, k_path_placed_object_limit);
+#if GAME_BUILD /* The count is that of the level. The console's code reads on past the end of objects. */
+	if (count > k_path_placed_object_limit)
+	{
+		port_game_note("this level has more than 2,000 placed objects: characters find no way over the rest");
+		count = k_path_placed_object_limit;
+	}
+#endif
 	s_pair_table *table = NULL;
 	s_structure_bsp_tag *structure = g_loaded_level_section;
 	if (structure->pathfinding_count > 0)

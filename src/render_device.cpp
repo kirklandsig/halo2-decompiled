@@ -7583,6 +7583,10 @@ void __stdcall font_render_cache_add_character(long character_index)
 	if (font_cache_character_render_index_get(character_index) != NONE)
 		return;
 	s_font_character_header *header = font_cache_character_get_header(character_index);
+#if GAME_BUILD /* The console's code gives the character a place first and never asks whether its pixels came. */
+	if (!font_cache_character_copy_pixels(character_index, pixels))
+		return;
+#endif
 	bool removed = false;
 	// A new line when the character does not fit behind the last one
 	if (header->width + g_glyphs_storage.cursor.fields.x > k_glyph_bitmap_size)
@@ -7633,7 +7637,9 @@ void __stdcall font_render_cache_add_character(long character_index)
 	font_render_entry_get(slot)->character_index = character_index;
 	font_render_entry_get(slot)->position.x = g_glyphs_storage.cursor.fields.x;
 	font_render_entry_get(slot)->position.y = g_glyphs_storage.y;
+#if !GAME_BUILD
 	font_cache_character_copy_pixels(character_index, pixels);
+#endif
 	// The device may still read the pixels of a character that was taken off, so wait for it in that case.
 	long wait = 0;
 	if (removed)

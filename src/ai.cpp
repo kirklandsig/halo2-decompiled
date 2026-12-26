@@ -1415,8 +1415,13 @@ bool ai_firing_line_is_clear(long actor_index, long excluded_object, point3f con
 {
 	bool result = true;
 	long blocker = NONE;
+#if GAME_BUILD
+	// The collector appends players even when the other bipeds fill the array.
+	s_ai_capsule_view capsules[k_maximum_friendly_fire_capsules + MAXIMUM_CAMPAIGN_PLAYERS];
+#else
 	// As in the original, players added after the other bipeds can run past the end of this array.
 	s_ai_capsule_view capsules[k_maximum_friendly_fire_capsules];
+#endif
 	short count = ai_collect_friendly_fire_capsules(actor_index, k_maximum_friendly_fire_capsules, capsules);
 	for (short i = 0; i < count; i++)
 	{

@@ -8,6 +8,9 @@
 #include "script_object_list.h"
 #include "object_list_storage.h"
 #include "record_pool.h"
+#if GAME_BUILD
+#include "game_notes.h"
+#endif
 
 // Creates an empty list. When there is no room it frees lists held by no script variable and tries once more.
 // @retail 0x1ded60
@@ -28,6 +31,10 @@ long object_list_create(void)
 		list->count = 0;
 		list->first_reference_index = NONE;
 	}
+#if GAME_BUILD
+	else
+		port_game_note("the scripts of this level keep more than 48 lists of objects: a new one stays empty");
+#endif
 
 	return list_index;
 }
@@ -36,6 +43,10 @@ long object_list_create(void)
 // @retail 0x1dedb0
 void object_list_prepend(long list_index, long object_index)
 {
+#if GAME_BUILD /* No list was free. The console's code writes to the place of list 65,535, far past the last. */
+	if (list_index == NONE)
+		return;
+#endif
 	s_script_object_list *list = &((s_script_object_list *)g_object_list_headers->data)[list_index & 0xffff];
 	long reference_index = record_pool_allocate(g_object_list_references);
 

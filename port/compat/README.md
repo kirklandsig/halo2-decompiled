@@ -20,7 +20,7 @@ It does four things:
 
 | File | What it gives |
 | --- | --- |
-| `msvc.h` | Microsoft's keywords for GCC, `__assume(0)`, the time stamp counter, the ARM memory barrier and `PORT_ROUNDED`. It also enables the port's answers to `include/mouse_aim.h`, `include/campaign_players.h` and `include/split_screen_detail.h` |
+| `msvc.h` | Microsoft's keywords for GCC, `__assume(0)`, the time stamp counter, the ARM memory barrier and `PORT_ROUNDED`. It also enables the port's answers to `include/mouse_aim.h`, `include/campaign_players.h`, `include/split_screen_detail.h` and `include/game_notes.h` |
 | `msvc_runtime.c` | host C calls, compiler helpers and the private headers in `runtime/`, built as one object |
 | `runtime/text.h`, `runtime/sort.h` | 16-bit strings, case comparisons and the game's sorting order |
 | `runtime/print.h`, `runtime/print_float.h` | narrow and wide printing, including Microsoft's two rounding steps for floats |
@@ -67,7 +67,8 @@ such as `work` from [First steps for work](../README.md#first-steps-for-work).
 | `python3 port/compat/x86_in_c_test.py` | C replacements for assembly and vector instructions against a million inputs each. `--every` covers every float for single-float inputs. `--arm` adds an emulated ARM run |
 | `python3 port/compat/reciprocal_test.py` | reciprocal tables against every 256th input (`all` for every input) and the routines called from assembly. `--windows` runs the Windows routines under Wine |
 | `python3 port/compat/campaign_players_test.py` | the game's rules for three and four players in a campaign (`src/campaign_players.cpp`), on a made-up game. Each rule is a file of `campaign_players/`; with their names it runs those alone |
-| `python3 port/compat/network_limits_test.py` | that the game refuses a network message whose count, size or index goes past the room there is. Each file of `network_limits/` calls one of the game's own functions with such a message and with a right one, as the port is built and without the port's part, where it has to fail; with their names it runs those alone |
+| `python3 port/compat/network_limits_test.py` | that the game refuses a network message whose count, size or index goes past the room there is. Each file of `network_limits/` calls one of the game's own functions with such a message and with a right one, as the port is built and without the port's part, where it has to fail; with their names it runs those alone. `--wine` and `--arm` run them as Windows and ARM programs. It also holds `network_limits/decoders.tsv`, which names every function that reads from a message and what bounds the numbers in it, against the source |
+| `python3 port/compat/file_limits_test.py`, `python3 port/compat/level_limits_test.py` | the same for files that cannot be read back (`file_limits/`) and for a level with more of something than the game has room for (`level_limits/`), as one that somebody made can have: the game goes on without the surplus and says so once in the log. `limits.py` is what the three share |
 | `python3 port/compat/replaced_names_test.py` | which body survives when the game and the port define the same name |
 | `python3 port/compat/msvc_runtime_test.py` | the compiler layer's runtime as a game file reaches it, and 40,000 random numbers printed through it. `--target msvc --wine` as Windows programs, `--target linux` and `--compiler gcc` with the other layouts |
 | `python3 port/compat/host_differences_test.py` | measures how the Linux C library sorts ties and rounds numbers. [Differences](docs/c_library.md#host-differences) are for inspection and do not fail the test |

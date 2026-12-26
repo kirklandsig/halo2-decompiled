@@ -531,8 +531,8 @@ inline void object_list_prepend_player_unit(long list_index, long object_index)
 long object_list_from_players(void)
 {
 	long list_index = object_list_create();
-#if GAME_BUILD
-	if (campaign_list_player_units(list_index))
+#if GAME_BUILD /* Without a free list the console writes the players far past the last one. */
+	if (list_index == NONE || campaign_list_player_units(list_index))
 		return list_index;
 #endif
 	s_record_pool *players = g_player_records;

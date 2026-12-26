@@ -219,6 +219,10 @@ void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight
 			g_sampling_settings.blend_method = _animation_blend_method_blend;
 			g_sampling_settings.blend_weight = weight;
 		}
+#if GAME_BUILD /* A direct write has no place for a second sample (see "Two frames"). A blend by 1 gives the pose. */
+		else if (blend)
+			g_sampling_settings.blend_method = _animation_blend_method_blend;
+#endif
 
 		/* The bit flags follow the animated data: one bit vector of whole dwords each for rotation,
 		   translation and scale, first those of the static data, then those of the animated data. */
