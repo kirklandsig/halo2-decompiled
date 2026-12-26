@@ -81,12 +81,13 @@ class Progress:
             was.where, was.tick, was.at if was.saved else "none yet"))
 
     def comes_back(self, was, now):
-        """Compare the first nonzero tick on return with the expected resume tick.
-        A different map or a zero expected tick counts as a new campaign."""
+        """Compare the first nonzero tick on return with the expected resume tick. Every run goes on with the campaign it
+        left, so another map is a fault. With a zero expected tick the level begins."""
         place, kept, had = self.out
         self.out = None
         if now.where != place or not kept:
-            self.tell("BEGAN", "map %s at tick %s" % (now.where, now.tick))
+            self.tell("BEGAN", "map %s at tick %s" % (now.where, now.tick),
+                      None if now.where == place else "the profile had map %s at tick %s" % (place, kept))
             return
         latest = kept + self.room(was, now) + (0 if had else 90)
         self.tell("WENT ON", "map %s at tick %s, the profile had %s" % (now.where, now.tick, kept),

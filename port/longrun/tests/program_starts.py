@@ -17,6 +17,8 @@ from types import SimpleNamespace
 from unittest import mock
 
 import trouble
+from linker.link_copies import LINK_NAME_CHARS
+from person import reading
 from rules.saves import saves
 from starts import stand_ins, wine
 from starts.linux import CLOCK_NIGHT, Run
@@ -148,6 +150,24 @@ def small_disk(folder):
     return bad
 
 
+def linux_names():
+    """Check symbol addresses from a Linux image's symbol table, for '@' and each sign that link.py can write in its place.
+    A member of a class with a global's name is another variable."""
+    names, wrong = sorted(reading.NAMES), []
+    for sign in "@" + LINK_NAME_CHARS:
+        table = "".join("%08x B %s\n" % (0x500000 + i * 4, n if n == reading.SOUND else ("?%s@@3HA" % n).replace("@", sign))
+                        for i, n in enumerate(names))
+        table = ("00400000 B ?%s@c_other@@2HA\n" % reading.TIME).replace("@", sign) + table
+        with mock.patch.object(reading.subprocess, "run", return_value=SimpleNamespace(stdout=table)):
+            try:
+                got = reading.symbols("image-run.elf", names)
+            except SystemExit as e:
+                got = e
+        if got != {n: 0x500000 + i * 4 for i, n in enumerate(names)}:
+            wrong.append("with '%s': %s" % (sign, got))
+    return check(not wrong, "the names of a Linux image from its symbol table", "; ".join(wrong))
+
+
 def windows_names(folder):
     """Check symbol addresses from a Windows map file.
     Then distinguish a process running an executable from one that only maps it for reading."""
@@ -235,7 +255,7 @@ def program_starts(folder):
     if not shutil.which("clang"):
         return check(False, "clang builds the two stand-ins")
     stand_ins.build(folder)
-    bad = clock(folder) + card(folder) + folders(folder) + small_disk(folder) + windows_names(folder) + windows_process(folder)
+    bad = clock(folder) + card(folder) + folders(folder) + small_disk(folder) + linux_names() + windows_names(folder) + windows_process(folder)
     (folder / "wine" / "drive_c").mkdir(parents=True)
     for name in ("system.reg", "user.reg", "userdef.reg", ".update-timestamp"):
         (folder / "wine" / name).write_text(name)

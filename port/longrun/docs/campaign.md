@@ -12,7 +12,7 @@ own options before the first option for `run.py`.
 
 Read `OUT/progress.tsv` for `FAULT` and the final `END` count. The script appends to this file.
 It compares samples, so a few ticks can pass before it sees a restored game. `BEGAN` marks a fresh
-start or a return on a different map.
+start. After a level was left it is a `FAULT` on any other map: the run goes on with the campaign it left.
 
 | line | the game's rule |
 | --- | --- |
@@ -32,6 +32,6 @@ give the second run a fresh report folder and choose the `resume` script.
     python3 port/longrun/campaign.py --kept OUT/kept.tsv --out OUT2 --script resume --drive \
         --seconds 500 --xbe FILE --data FOLDER --saves-from NAME
 
-Look for `WENT ON` in `OUT2/progress.tsv`. If you see `BEGAN` instead, the run did not compare the
-resume tick. See [Runs from a kept save](../../play/docs/driver.md#runs-from-a-kept-save) to have the
-driver continue towards a particular goal.
+Look for `WENT ON` in `OUT2/progress.tsv`. If you see `BEGAN` instead, the game did not go on where the
+level was left, or the level was left at tick 0. See [Runs from a kept
+save](../../play/docs/driver.md#runs-from-a-kept-save) to have the driver continue towards a particular goal.

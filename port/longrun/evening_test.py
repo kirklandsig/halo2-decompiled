@@ -10,7 +10,8 @@ The checks are in tests/, a file for each subject:
 - gamepads.py: the made-up gamepads against a small program that reads them;
 - player.py: the player itself against made-up games of a few screens (made_up.py), and the measure of the addresses;
 - campaigns.py, trouble_rules.py, key_presses.py: each rule against a run that keeps it and runs that do not;
-- program_starts.py: how a start is made, on Linux and for Windows, and what is put before the game.
+- program_starts.py: how a start is made, on Linux and for Windows, and what is put before the game;
+- counter_edges.py: how test.py ends, with made-up results.
 """
 
 import pathlib
@@ -25,6 +26,7 @@ sys.path.insert(0, str(HERE))
 sys.path.append(str(HERE.parent))
 import test_settings                                                                    # noqa: E402  (port/test_settings.py)
 from tests.campaigns import campaigns                                                   # noqa: E402
+from tests.counter_edges import counter_edges                                           # noqa: E402
 from tests.gamepads import gamepads                                                     # noqa: E402
 from tests.key_presses import key_presses                                               # noqa: E402
 from tests.places import game_places, sound_places                                      # noqa: E402
@@ -38,7 +40,7 @@ def main():
     test_settings.own(folder / "root")
     try:
         bad = game_places(folder) + sound_places(folder) + gamepads(folder) + player(folder) + campaigns() + trouble_rules(folder) + \
-            program_starts(folder) + key_presses(folder)
+            program_starts(folder) + key_presses(folder) + counter_edges()
     finally:
         shutil.rmtree(folder)
     print("%d failed" % bad)

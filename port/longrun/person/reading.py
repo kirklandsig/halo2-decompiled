@@ -6,6 +6,7 @@ evening_test.py checks offsets against the game headers and port/sound/state.h."
 
 import hashlib
 import os
+import re
 import struct
 import subprocess
 
@@ -38,6 +39,8 @@ SOUND_WINDOWS = {"buffers": 0x108, "streams": 0x10c, "gain": 0x18 + 0xa8, "playi
 BUFFER_NEXT, STREAM_NEXT = 0x0, 0x4
 MENU, CAMPAIGN, SHARED = 3, 1, 2                                          # OPTIONS_STATE
 NAMES = (MANAGER, OPTIONS, TIME, SCENE, INPUT, SLOTS, SOUND)      # (each must be in the image)
+# A global of the game in a symbol table: ?name@@type, with one of the signs that port/linker/link_copies.py writes for '@'.
+GAME_NAME = re.compile(r"\?(\w+)([@.~#])\2")
 
 
 def symbols(image, names=NAMES):
@@ -47,8 +50,9 @@ def symbols(image, names=NAMES):
     for line in subprocess.run(["nm", str(image)], capture_output=True, text=True).stdout.splitlines():
         part = line.split()
         if len(part) == 3:
-            name = part[2].lstrip("?_").replace("~~", "@@").split("@@")[0]
-            if name in want and (part[2].startswith("?") or part[2].lstrip("_") == name):
+            of_the_game = GAME_NAME.match(part[2])
+            name = of_the_game.group(1) if of_the_game else part[2].lstrip("_")
+            if name in want:
                 got.setdefault(name, int(part[0], 16))
     lacking = [name for name in names if name not in got]
     if lacking:

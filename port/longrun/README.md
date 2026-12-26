@@ -14,6 +14,7 @@ the window or the PC sleeps. The first two tests need no game data. The others r
 
 The runs need no visible window. A made-up player reads the game's memory and waits for the right screen
 before each press. `test.py`, `evening_test.py`, `trouble.py` and `keys.py` report failed checks with status 1.
+Where there is no Vulkan `test.py` leaves out half of its counters and [ends with status 3](docs/counters.md#counters-that-come-round).
 For `evening.py` look for `FAULT` in `events.tsv`. For `campaign.py` look in `progress.tsv`. A fault in
 either log need not change the exit status.
 
