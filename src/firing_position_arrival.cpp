@@ -20,11 +20,11 @@ __declspec(noinline) bool firing_position_get_perch_target(s_reference reference
 bool firing_position_get_perch_target(s_reference reference, point3f *point, vector3f *facing)
 {
 	bool result = false;
-	s_path_node_position *node = (s_path_node_position *)firing_position_resolve_reference(reference);
+	s_firing_position_definition_view *definition = firing_position_resolve_reference(reference);
 
-	if (node)
+	if (definition)
 	{
-		path_point_get_world_position(node, point);
+		path_point_get_world_position(&definition->point, point);
 		if (firing_position_get_world_facing(facing, reference))
 		{
 			facing->k = 0.0f;
@@ -42,11 +42,11 @@ bool firing_position_get_perch_target(s_reference reference, point3f *point, vec
 bool firing_position_get_landing_target(s_reference reference, point3f *point, vector3f *alignment_direction)
 {
 	bool result = false;
-	s_path_node_position *node = (s_path_node_position *)firing_position_resolve_reference(reference);
+	s_firing_position_definition_view *definition = firing_position_resolve_reference(reference);
 
-	if (node)
+	if (definition)
 	{
-		path_point_get_world_position(node, point);
+		path_point_get_world_position(&definition->point, point);
 		if (alignment_direction)
 			*alignment_direction = *g_real_math_up3d;
 		result = true;

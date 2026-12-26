@@ -43,17 +43,18 @@ void __stdcall effect_beam_draw_pass(s_effect_beam *definition, point3f const *p
 
 /* The data of a tag, by its offset to match the original's code */
 #define BEAM_TAG_BYTES(tag) \
-	(*(byte **)((byte *)g_tag_instances + ((tag) & 0xffff) * (long)sizeof(s_tag_instance) + offsetof(s_tag_instance, bytes)))
+	(*(byte **)((byte *)g_tag_instances + ((tag) & k_tag_index_mask) * (long)sizeof(s_tag_instance) + offsetof(s_tag_instance, bytes)))
 
-// The first long of s_material_shader_data holds the template index. Particles supply its address
-// through their tag interface.
+// Returns the address of the template index of a beam's material, which can be a material shader or a particle.
+// A material shader holds the index in its data. Particles and particle models give its address through their
+// tag interface.
 static __forceinline long const *effect_beam_get_material_reference(long tag)
 {
 	dword group = g_tag_instances[(short)tag].group_tag;
 	if (group == _tag_code_particle_model || group == _tag_code_particle)
 		return particle_get_tag_interface(tag)->shader_reference();
 	s_material_shader *definition = (s_material_shader *)BEAM_TAG_BYTES(tag);
-	return (long const *)definition->data;
+	return &definition->data->template_index;
 }
 
 // Draws a beam for a draw record that effect_beam_fill_material_record has made.

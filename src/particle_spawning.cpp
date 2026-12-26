@@ -51,7 +51,7 @@ void particle_emitter_spawn_at_point(s_particle_emitter_datum *emitter, s_partic
 	if (particle_index != NONE)
 	{
 		s_particle_datum *added_particle = DATUM(g_particle_pool, s_particle_datum, particle_index);
-		s_effect_particle_system_definition *system_definition = emitting_system->particle_system_lookup_source_block();
+		s_effect_particle_system_definition *system_definition = emitting_system->find_definition();
 		s_particle_emitter_definition const *spawn_definition = system_definition->emitters;
 		added_particle->next_index = emitter->first_particle_index;
 		emitter->first_particle_index = particle_index;
@@ -174,7 +174,7 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system,
 	{
 		s_particle_blend_sample blend_sample;
 		s_particle_datum *added_particle = DATUM(g_particle_pool, s_particle_datum, particle_index);
-		s_effect_particle_system_definition *system_definition = emitting_system->particle_system_lookup_source_block();
+		s_effect_particle_system_definition *system_definition = emitting_system->find_definition();
 		added_particle->next_index = emitter->first_particle_index;
 		emitter->first_particle_index = particle_index;
 		added_particle->flags &= k_particle_collision_countdown_mask | k_particle_created_flag;
@@ -335,7 +335,7 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system,
 			{
 				particle_impact_set(&birth, &added_particle->position, &added_particle->velocity,
 					g_real_math_up3d, k_particle_birth_material);
-				system_definition = emitting_system->particle_system_lookup_source_block();
+				system_definition = emitting_system->find_definition();
 				long definition_tag_index = system_definition->tag_index;
 				long birth_effect_index = tag_interface->birth_effect_index();
 				dword birth_effect_group = tag_interface->birth_effect_group();

@@ -13,7 +13,7 @@ void particle_location_move_emitters(s_particle_location_datum *particle_locatio
 	transform4x3f const *matrix, bool for_first_person)
 {
 	long emitter_index = particle_location->first_emitter_index;
-	s_effect_particle_system_definition *definition = particle_system->particle_system_lookup_source_block();
+	s_effect_particle_system_definition *definition = particle_system->find_definition();
 	long definition_index = 0;
 	particle_location->for_first_person = for_first_person;
 	for (; emitter_index != NONE && definition_index < definition->emitter_count; definition_index++)

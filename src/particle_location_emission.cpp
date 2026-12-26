@@ -20,7 +20,7 @@ void particle_location_update_emitters(s_particle_location_datum *location, bool
 	s_particle_system_datum *particle_system, real *input_values, transform4x3f const *source_transform)
 {
 	long emitter_index = location->first_emitter_index;
-	s_effect_particle_system_definition *definition = particle_system->particle_system_lookup_source_block();
+	s_effect_particle_system_definition *definition = particle_system->find_definition();
 	long emitter_count = definition->emitter_count;
 	location->position = source_transform->position;
 	location->for_first_person = for_first_person;

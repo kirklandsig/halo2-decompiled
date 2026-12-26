@@ -241,7 +241,8 @@ void file_path_append_extension(char *path, const char *extension)
 	}
 }
 
-// Cuts the last name off a path.
+// Cuts a path at its last backslash, which takes off the last name. If the path ends in a backslash, only that goes.
+// A path without one becomes empty.
 // @retail 0x1373c0
 void file_path_string_cut_last_part(char *path)
 {

@@ -20,8 +20,9 @@ enum e_equipment_kind
 	_equipment_grenade = 6
 };
 
-/* Equipment starts with s_item_definition in items.cpp. This view includes the detonation
-   settings used by grenades and continues through the pickup sound. */
+/* The equipment tag, through its pickup sound. It starts with s_item_definition (object_tag_definitions.h),
+   and its own fields begin at kind. Of the item's fields this view names the detonation settings,
+   which grenades use. */
 struct s_pickup_equipment_tag
 {
 	byte unknown00[0x110];

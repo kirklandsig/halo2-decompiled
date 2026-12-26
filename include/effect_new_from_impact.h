@@ -8,10 +8,12 @@ enum { _impact_effect_mode_with_fallback = 1 };
 union point3f;
 union vector3f;
 
-/* Always returns NONE. Skips a null point or a tag of NONE. The six markers face along the surface normal,
-   along and against the incoming direction, along the bounce off the surface, down and up. With impact_mode 1,
-   unmatched names use an extra marker with the original incoming direction. A creation_mode of 1
-   permits deterministic tags. This call supplies no collision source, so neither mode tests range. */
+/* Starts an effect at the point of an impact, unless the point is null or the tag is NONE. Returns NONE
+   even when the effect starts. The six markers face along the surface normal, along and against the incoming
+   direction, along the bounce off the surface, down and up. With _impact_effect_mode_with_fallback, unmatched
+   names use an extra marker with the original incoming direction. A creation_mode of
+   _effect_mode_force_creation (effect_instances.h) permits deterministic tags, whose random draws all machines
+   share. This call supplies no collision source, so neither mode tests range. */
 long effect_new_from_impact(
 	point3f const *point, vector3f const *direction, vector3f const *normal, long tag_index,
 	long impact_mode, long creation_mode);

@@ -13,6 +13,7 @@
 #include "path_sector_traces.h"
 #include "pathfinding_surfaces.h"
 
+// The side of its cover that an actor uses. The caller passes on e_cover_side (firing_position_scoring.cpp).
 enum
 {
 	_cover_pose_right = 1,

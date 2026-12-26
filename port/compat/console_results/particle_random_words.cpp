@@ -18,7 +18,7 @@ static c_port_definition port_no_systems;
 
 long record_pool_allocate(s_record_pool *) { return 0; }
 real random_real_between(dword *, char const *, long, real, real) { return 0.0f; }
-s_effect_particle_system_definition *s_particle_system_datum::particle_system_lookup_source_block() { return (s_effect_particle_system_definition *)port_definition; }
+s_effect_particle_system_definition *s_particle_system_datum::find_definition() { return (s_effect_particle_system_definition *)port_definition; }
 c_particle_tag_interface *particle_get_tag_interface(long) { return &port_no_systems; }
 void __stdcall particle_evaluate_inputs(dword, s_particle_system_datum *, s_particle_location_datum *, s_particle_datum const *, real *) {}
 void particle_initialize_at_point(s_particle_emitter_definition const *, s_particle_datum *, point3f const *, real const *, vector3f const *) {}

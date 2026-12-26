@@ -190,7 +190,8 @@ static inline transform4x3f *effect_object_node_matrix(long object_index, short 
 	return (transform4x3f *)((byte *)object + object->node_matrices_offset) + node_index;
 }
 
-// Keep the typed lookup here so the pool is read only after the NONE test.
+// Returns the live effect of an index, or null for NONE or an index whose slot now holds no effect or another one,
+// which the salt in its high half tells. The lookup is typed here so that the pool is read only after the NONE test.
 static inline s_effect_datum *effect_try_and_get(long effect_index)
 {
 	s_effect_datum *result = 0;
@@ -211,7 +212,8 @@ static inline s_effect_datum *effect_try_and_get(long effect_index)
 	return result;
 }
 
-// The leaf lookup is inline to match the original's code. With no structure loaded, both leaf and cluster are NONE.
+// Gives the leaf and the cluster (region of the level) that hold a point, both NONE with no structure loaded.
+// The leaf lookup is inline to match the original's code.
 static inline void effect_location_from_point(s_location *location, point3f *point)
 {
 	if (g_scenario_loaded_structure == NONE)
@@ -315,7 +317,8 @@ CHECK_SIZE(s_effect_damage_data, 0xc4);
 
 bool g_effect_unknown_part_type_seen;
 
-// Sum the up, left and forward terms in that order to preserve rounding. The output may replace the input.
+// Rotates a direction into world space, without the translation and the scale of the matrix. The output may replace
+// the input. The up, left and forward terms are summed in that order for the original's rounding.
 static inline vector3f *effect_direction_to_world(transform4x3f const *matrix, vector3f const *vector, vector3f *out)
 {
 	real x = vector->i;
@@ -395,7 +398,8 @@ PRIVATE __forceinline long effect_pool_find_used_slot(s_record_pool *pool, long 
 	return NONE;
 }
 
-// Unlike the shared iterator, leave the cursor on the last record when the search ends.
+// Moves on to the next effect in the pool and returns it, or null after the last. Unlike the shared iterator, it then
+// leaves the cursor on the last record.
 PRIVATE __forceinline s_effect_datum *effect_pool_iterator_next(s_record_pool_iterator *iterator)
 {
 	s_record_pool *pool = iterator->data;
@@ -992,7 +996,7 @@ void effect_clear_event_slots(s_effect_datum *effect)
 
 	for (long i = k_effect_event_slot_limit; i; i--, slot++)
 	{
-		slot->source_block = 0;
+		slot->definition_address = 0;
 		slot->particle_system_index = NONE;
 	}
 }
@@ -1006,7 +1010,7 @@ bool effect_has_free_event_slot(long effect_index)
 
 	for (dword i = 0; i < k_effect_event_slot_limit; i++)
 	{
-		if (effect->event_slots[i].particle_system_index == NONE && effect->event_slots[i].source_block == 0)
+		if (effect->event_slots[i].particle_system_index == NONE && effect->event_slots[i].definition_address == 0)
 		{
 			result = true;
 			break;
@@ -1017,7 +1021,7 @@ bool effect_has_free_event_slot(long effect_index)
 
 // Pair the particle system with its definition in the first free slot.
 // @retail 0x178b30
-void effect_add_event_slot(long effect_index, long source_block, long particle_system_index)
+void effect_add_event_slot(long effect_index, long definition_address, long particle_system_index)
 {
 	s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
 
@@ -1025,10 +1029,10 @@ void effect_add_event_slot(long effect_index, long source_block, long particle_s
 	{
 		s_effect_event_slot *slot = &effect->event_slots[i];
 
-		if (slot->particle_system_index == NONE && slot->source_block == 0)
+		if (slot->particle_system_index == NONE && slot->definition_address == 0)
 		{
 			slot->particle_system_index = particle_system_index;
-			slot->source_block = source_block;
+			slot->definition_address = definition_address;
 			return;
 		}
 	}
@@ -1047,7 +1051,7 @@ void effect_remove_event_slot(long effect_index, long particle_system_index)
 		if (slot->particle_system_index == particle_system_index)
 		{
 			slot->particle_system_index = NONE;
-			slot->source_block = 0;
+			slot->definition_address = 0;
 			return;
 		}
 	}
@@ -1098,8 +1102,8 @@ void effect_switch_particle_systems(s_effect_datum *effect)
 	}
 }
 
-// Advance the cursor past the next matching marker. The mode selects first person weapon
-// markers, other markers or both.
+// Returns the next matching marker of a list, or null, and moves location_index past it. The mode
+// (e_effect_location_mode) selects first person weapon markers, other markers or both.
 // @retail 0x17ae50
 s_effect_location_datum *__stdcall effect_location_next(s_effect_datum *effect, long *location_index, short location_mode)
 {
@@ -1366,9 +1370,9 @@ long __stdcall effect_new_from_parameters(s_effect_parameters *parameters)
 	return result;
 }
 
-// The nearest camera must be closer than distance_lower or within distance_upper with the source
-// cluster marked visible. Both boundaries require the visibility test. Cutscenes, an absent source
-// or source cluster, and a zero value for either limit bypass the test.
+// Tells whether an effect starts near enough to a local camera to be worth creating. The nearest camera must be
+// closer than distance_lower or within distance_upper with the source cluster marked visible. Both boundaries require
+// the visibility test. Cutscenes, an absent source or source cluster, and a zero value for either limit bypass it.
 // @retail 0x176210
 bool effect_source_is_in_range(s_effect_parameters *parameters)
 {
@@ -1894,7 +1898,7 @@ void effect_emit_particle_system(
 	spawn.step_seconds = step_seconds;
 	spawn.location_index = particle_system->location_index;
 	{
-		s_effect_particle_system_definition *owning_definition = particle_system->particle_system_lookup_source_block();
+		s_effect_particle_system_definition *owning_definition = particle_system->find_definition();
 		c_particle_tag_interface *particle_definition = particle_get_tag_interface(owning_definition->tag_index);
 
 		particle_system->particle_system_set_tint(color_a, color_b, particle_definition->multiplied(),
@@ -1996,7 +2000,7 @@ s_particle_system_datum *effect_create_particle_system(long effect_index, long d
 	return 0;
 }
 
-// Reuse a system only for the exact definition that created it.
+// Returns the particle system that the effect has already made from this very definition, or null.
 PRIVATE inline s_particle_system_datum *effect_event_slot_particle_system(
 	s_effect_datum *effect, s_effect_particle_system_definition const *definition)
 {
@@ -2006,7 +2010,7 @@ PRIVATE inline s_particle_system_datum *effect_event_slot_particle_system(
 	{
 		s_effect_event_slot *slot = &effect->event_slots[j];
 
-		if ((s_effect_particle_system_definition const *)slot->source_block == definition)
+		if ((s_effect_particle_system_definition const *)slot->definition_address == definition)
 		{
 			particle_system = DATUM(g_particle_system_pool, s_particle_system_datum, slot->particle_system_index);
 			break;
@@ -2015,8 +2019,10 @@ PRIVATE inline s_particle_system_datum *effect_event_slot_particle_system(
 	return particle_system;
 }
 
-// The event loop tests the typed fields inline to match the original's code. Creation reads the same fields as shorts.
-PRIVATE __forceinline bool effect_event_placement_allowed(
+// The same test as effect_particle_system_is_allowed: whether the biped mode and, with a single local user, the
+// camera view let the particle system emit. To match the original's code, the event loop has it inline and reads the
+// fields by name, where creation calls the function above and reads them as shorts.
+PRIVATE __forceinline bool effect_particle_system_is_allowed_inline(
 	s_effect_particle_system_definition const *definition, s_effect_datum *effect, long const *in_first_person)
 {
 	bool result = effect_particle_mode_is_allowed(effect, definition->create_in_mode) != 0;
@@ -2030,8 +2036,9 @@ PRIVATE __forceinline bool effect_event_placement_allowed(
 	return result;
 }
 
-// Creates missing systems and emits only from those allowed by the biped and view settings.
-// Each system receives the elapsed event time and the length of this step.
+// Emits the particles of the current event for one step, creating the particle systems that are missing. Those that
+// the biped and view settings do not allow are left out. Each system receives the elapsed event time and the length
+// of this step.
 // @retail 0x179020
 void effect_emit_event_particles(long effect_index, real elapsed_seconds, real step_seconds)
 {
@@ -2046,7 +2053,7 @@ void effect_emit_event_particles(long effect_index, real elapsed_seconds, real s
 		s_effect_particle_system_definition *definition = &event->particle_systems[i];
 		bool uses_local_coordinates = definition->coordinate_system != _particle_world_space;
 
-		if (effect_event_placement_allowed(definition, effect, &in_first_person))
+		if (effect_particle_system_is_allowed_inline(definition, effect, &in_first_person))
 		{
 			s_particle_system_datum *particle_system = effect_event_slot_particle_system(effect, definition);
 
@@ -2060,8 +2067,9 @@ void effect_emit_event_particles(long effect_index, real elapsed_seconds, real s
 	}
 }
 
-// Skips events according to skip_chance. Sustained effects and those driven by object functions loop
-// to the restart event or, by default, the first event. An index at or above event_count ends the effect.
+// Returns the index of the event to play next, after skipping events by their skip_chance. Sustained effects and
+// those driven by object functions loop to the restart event or, by default, the first event. An index at or above
+// event_count ends the effect.
 // The pointer to effect matches the original's code.
 // @retail 0x179190
 long effect_choose_next_event(s_effect_datum *effect)
@@ -2108,8 +2116,9 @@ long effect_choose_next_event(s_effect_datum *effect)
 // Nothing is inlined into the next function, to match the original's code.
 #pragma inline_depth(0)
 
-// Advances a limited number of steps per call. An event's delay and active duration each take a step, even
-// when zero. Clears the sustain flag after stepping so the caller must renew it for the next update.
+// Plays the events of an effect for dt seconds, in a limited number of steps. An event's delay and active duration
+// each take a step, even when zero. Clears the sustain flag after stepping so the caller must renew it for the next
+// update.
 // Returns true if the effect was deleted.
 // @retail 0x1792b0
 bool effect_advance_events(long effect_index, real dt)
@@ -2313,9 +2322,9 @@ static inline bool effect_is_attached_in_sky(s_effect_datum *effect)
 	return cluster_is_in_current_sky(effect->location.cluster_index) && effect->object_index != NONE;
 }
 
-// A cluster visible to any player counts for deterministic effects. Others use local visibility.
-// Cutscenes and sky attachments bypass this test if the effect has a cluster. Becoming hidden ends
-// effects that are neither sustained nor driven by object functions. Returns true on deletion.
+// Marks an effect as hidden while no player can see its cluster. For a deterministic effect any player counts, for
+// others only those on this machine. Cutscenes and sky attachments bypass this test if the effect has a cluster.
+// Becoming hidden ends effects that are neither sustained nor driven by object functions. Returns true on deletion.
 // @retail 0x179730
 bool effect_hide_or_end_unseen(long effect_index)
 {
@@ -2347,7 +2356,7 @@ bool effect_hide_or_end_unseen(long effect_index)
 	return effect == 0;
 }
 
-// Release a finishing effect once its last particle system is gone.
+// Deletes a finishing effect once its last particle system is gone. Returns true if it did.
 // @retail 0x179810
 bool effect_delete_if_finished(long effect_index)
 {
@@ -2371,7 +2380,8 @@ void effect_advance_single(long effect_index, real dt)
 		effect_advance_events(effect_index, dt);
 }
 
-// Check the first marker inline and let the shared iterator skip any further weapon markers.
+// Returns the next marker that is not on a first person weapon, or null. The first one is checked inline and
+// effect_location_next skips any further weapon markers.
 static __forceinline s_effect_location_datum *effect_next_acceleration_location(
 	s_effect_datum *effect, long *location_index)
 {
@@ -2529,7 +2539,8 @@ void effect_part_draw_spin(
 	}
 }
 
-// Create the parts that fire once when an event begins. The renderer updates the others each frame.
+// Creates one part of an event as the event begins. Lens flares, light beams and liquids are left to
+// effect_submit_flares_and_lights, which updates them each frame.
 // @retail 0x17a8a0
 void effect_create_part(
 	s_effect_location_datum *location, bool detached, s_effect_datum *effect, vector3f const *up,
@@ -2657,7 +2668,7 @@ void effect_create_part(
 		}
 		break;
 
-	// These parts are updated each frame by effect_submit_flares_and_lights.
+	// The parts that effect_submit_flares_and_lights updates
 	case _tag_code_lens_flare:
 	case _tag_code_sprite_beam:
 	case _tag_code_liquid:
@@ -2764,7 +2775,8 @@ void __stdcall effect_create_event_parts(s_effect_datum *effect)
 	}
 }
 
-// Read the particle system's location mode again at each step to match the original's code.
+// Returns the next marker that suits the particle system's location mode, or null. The mode is read again at each
+// step to match the original's code.
 static inline s_effect_location_datum *effect_particle_system_location_next(
 	s_effect_datum *effect, long *location_index, s_effect_particle_system_definition const *definition)
 {
@@ -2783,7 +2795,7 @@ long __stdcall effect_move_particle_system(long particle_system_index, long effe
 	s_particle_system_datum *particle_system = DATUM(g_particle_system_pool, s_particle_system_datum,
 		particle_system_index);
 	long next_index = particle_system->next_index;
-	s_effect_particle_system_definition *definition = particle_system->particle_system_lookup_source_block();
+	s_effect_particle_system_definition *definition = particle_system->find_definition();
 	long location_index = effect->location_indices[definition->location_index];
 
 	if (definition->coordinate_system != _particle_world_space)
@@ -2795,7 +2807,7 @@ long __stdcall effect_move_particle_system(long particle_system_index, long effe
 
 		spawn.location_index = particle_system->location_index;
 		{
-			s_effect_particle_system_definition *owning_definition = particle_system->particle_system_lookup_source_block();
+			s_effect_particle_system_definition *owning_definition = particle_system->find_definition();
 			c_particle_tag_interface *particle_definition = particle_get_tag_interface(owning_definition->tag_index);
 
 			particle_system->particle_system_set_tint(color_a, color_b, particle_definition->multiplied(),
@@ -2821,7 +2833,8 @@ long __stdcall effect_move_particle_system(long particle_system_index, long effe
 	return next_index;
 }
 
-// The danger test adds the left and forward terms first for x and y. Keep that rounding order.
+// Brings a marker's position from the space of its node into the world for the danger test of the checkpoints.
+// It adds the left and forward terms first for x and y, unlike matrix_transform_point, for the original's rounding.
 static inline point3f *effect_danger_point_to_world(transform4x3f const *matrix, point3f const *point, point3f *out)
 {
 	real x = point->x;
@@ -2840,8 +2853,9 @@ static inline point3f *effect_danger_point_to_world(transform4x3f const *matrix,
 	return out;
 }
 
-// A checkpoint waits if a player's bounding sphere touches or overlaps a running effect's danger sphere.
-// Only locations under the first marker name count, excluding first person weapon locations.
+// Tells whether a player's bounding sphere touches the danger sphere of a running effect, for which a checkpoint
+// waits. The danger spheres lie at the locations under the effect's first marker name, except those on a first
+// person weapon.
 // @retail 0x1778d0
 bool effects_any_near_player(void)
 {
@@ -3283,7 +3297,7 @@ bool effect_get_looping_sound_position(long effect_index, point3f *point, vector
 	return result;
 }
 
-// Skip first person markers. The reference matches the original's code.
+// Returns the next marker that is not on a first person weapon, or null. The reference matches the original's code.
 static __forceinline s_effect_location_datum *effect_detach_location_next(
 	s_effect_datum *effect, long *location_index, s_effect_location_datum *&location)
 {
@@ -3446,7 +3460,8 @@ done:
 CHECK_LAYOUT(offsetof(c_window_manager, menu_windows) + k_window_channel_shared_window * sizeof(c_menu_window_channel)
 	+ offsetof(c_window_channel, focus) == 0x1c8);
 
-// Read the salt as the first word of a record of any pool.
+// Returns the index of the record in a pool's slot: the slot number with the record's salt, its first word, in the
+// high half. NONE stays NONE.
 PRIVATE __forceinline long effect_pool_datum_index(s_record_pool *pool, long index)
 {
 	long datum_index = NONE;
@@ -3455,7 +3470,8 @@ PRIVATE __forceinline long effect_pool_datum_index(s_record_pool *pool, long ind
 	return datum_index;
 }
 
-// The title and top menu draw visible parts and queue particles even for hidden effects.
+// While the title or top menu has the focus, queues the visible parts of the running effects and the particle systems
+// of every effect, hidden ones too.
 // @retail 0x176cb0
 void effects_submit_for_menu(void)
 {
