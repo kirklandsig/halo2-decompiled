@@ -56,9 +56,9 @@ class Walking(WayWalk):
         self.plan_held = []                     # the places that held it
         self.detours = []                       # what came of each detour
         self.dash_at = None                     # when a push that keeps the stick over was judged
-        Walking.anew(self)
+        Walking.begin_again(self)
 
-    def anew(self):
+    def begin_again(self):
         """What is kept only until the level is set back."""
         self.chained = None                     # the volume a chain of ways on ended at, no wait gone for since
         self.nothing = None                     # since when there has been nothing to go for

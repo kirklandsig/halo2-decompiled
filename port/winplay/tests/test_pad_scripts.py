@@ -1,5 +1,5 @@
 """port/winplay/tests/test_pad_scripts.py: the script a run reads: when it begins, how long its presses are, what comes after
-it, and a run begun anew when its first press came too early."""
+it, and a run begun again when its first press came too early."""
 
 import math
 import os

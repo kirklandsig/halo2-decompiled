@@ -24,9 +24,9 @@ class Plans:
         self.plan_via = []                          # the places of the file's way sent with the last question about a wait
         self.plan_stale, self.stales = {}, 0        # the questions whose answer came too late; how many in all
         self.plans = []                             # each plan's note
-        Plans.anew(self)
+        Plans.begin_again(self)
 
-    def anew(self):
+    def begin_again(self):
         """What is kept only until the level is set back."""
         self.planned = None                         # the question not answered yet
         self.plan_tries = {}                        # the tries counted against a wait or an enemy, including those forfeited

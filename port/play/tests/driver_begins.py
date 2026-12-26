@@ -268,7 +268,7 @@ def look_answered_again():
 
 @check
 def looks_over():
-    """After the look tests the start's frame is taken anew, and the script's later lines are given back."""
+    """After the look tests the start's frame is taken again, and the script's later lines are given back."""
     d, sent = at_the_looks()
     d.level2(301.0, 110, {}, ORIGIN, AHEAD, BETWEEN)
     d.level2(310.0, 800, {}, ORIGIN, AHEAD, DOWN)

@@ -123,7 +123,7 @@ at groups or a strong enemy and steps from side to side under fire.
 in `src/player_control_gamepad_input.cpp`),
 and the driver does the same sums with numbers read from the running game (`look.py`): a
 dead zone, a stretch of the two axes together, a curve to a share of the look speed, and
-a speeding up while an axis is held. Each sample of a fight works out the push anew, to
+a speeding up while an axis is held. Each sample of a fight works out the push again, to
 where the target will be when the push ends. Three things have to be counted in: the
 time from a written line to the first turn, the slowing of the view near a target (the
 game's aim help), and stands of the game, during which nothing is sent. The unit also

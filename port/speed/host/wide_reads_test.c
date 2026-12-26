@@ -516,7 +516,7 @@ static void test_new_line(struct test_line *line)
 	line->lod = test_next(3) ? 0.0f : 8.0f * test_part();
 }
 
-/* the next eight pixels of the line, begun anew when FRESH; now and then in
+/* the next eight pixels of the line, begun again when FRESH; now and then in
    the middles of texels, or with one that is NaN or very far */
 TEST_STEPS static void test_line_span(struct test_line *line, struct port_sampler const *s, int fresh, TEST_W(vec) in[25],
 	TEST_W(vec) lods[PORT_TEXTURE_STAGES])

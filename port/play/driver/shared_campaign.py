@@ -10,7 +10,7 @@ from driver.other_player import OtherPlayer
 # ticks all have to be in a volume whose script waits for both players (the levels are made for two): a script may take
 # as long to look twice
 BOTH_FOR = 45
-BOTH_MOST = 1800             # and the ticks the others are waited for at the most: the script may be over
+BOTH_MOST = 1800             # and the ticks the others are waited for at most: the script may be over
 VEHICLE_WAIT = 1500          # and the ticks the wingman has to get into a flying vehicle of its own
 
 

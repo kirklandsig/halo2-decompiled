@@ -24,11 +24,11 @@ class Hunts:
 
     def fresh(self):
         self.hunt, self.hunts = None, []    # the hunt that is on; each one's note
-        Hunts.anew(self)
+        Hunts.begin_again(self)
 
-    def anew(self):
+    def begin_again(self):
         """What is kept only until the level is set back."""
-        self.hunt_left = {}                 # an enemy's index: until when it is let be
+        self.hunt_left = {}                 # an enemy's index: until when it is left alone
         self.hunt_times = {}                # and how often it was
         self.plan_hunted = {}               # when a way to each was last asked for
 
@@ -128,7 +128,7 @@ class Hunts:
 
     @staticmethod
     def hunt_vain(h, o, u):
-        """Whether the enemy O is to be let be: the pushes at it gain nothing, or lead too far from the stand."""
+        """Whether the enemy O is to be left alone: the pushes at it gain nothing, or lead too far from the stand."""
         ahead = [u[k] + (o["at"][k] - u[k]) / o["distance"] for k in (0, 1)]
         return h["blocked"] >= HUNT_BLOCKED or h["stale"] >= HUNT_STALE or \
             flat(ahead, h["at"]) > max(LEVEL_HUNT_LEASH, flat(u, h["at"]))

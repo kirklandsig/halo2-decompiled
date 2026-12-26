@@ -134,7 +134,7 @@ def lift_in_the_shaft():
 
 @check
 def no_way_back_from_below():
-    """Once the unit is on the lift, and once on the floor of the hall under the ledge, its trail begins anew; what it
+    """Once the unit is on the lift, and once on the floor of the hall under the ledge, its trail begins again; what it
     walks there is kept, a jump too."""
     d = Waits("lift7").d
     for tick, pos, key, kept, there in ((1250, (0.4, 90.8, 52.0), "plate7", True, False),

@@ -15,7 +15,7 @@ AMBUSH_REACH = 7.3
 # one this near is fought even in the rest after a fight: a blow from behind can kill at once
 CLOSE = 3.0
 CROWD = 3                   # so many that see the unit begin a fight before the first hit
-# ticks a fight lasts at the most (three times as long while it does harm), and those of the walk after it
+# ticks a fight lasts at most (three times as long while it does harm), and those of the walk after it
 MOST, REST = 450, 200
 NO_USE = 150                # ticks without harm, the shield at least 0.8, after which a fight may be left
 # ticks a target counts as seeing the unit after it last did, and ticks a new one is kept
@@ -65,7 +65,7 @@ class Fight:
         return True
 
     def fight_so_far(self, tick):
-        """The state of the fight; begun anew where it is of a later game time, the level set back since."""
+        """The state of the fight; begun again where it is of a later game time, the level set back since."""
         s, f = self.s, self.s.setdefault("fight", {})
         if f.get("since", 0) <= tick and (f.get("step") or {}).get("t0", 0) <= tick:
             return f
@@ -141,7 +141,7 @@ class Fight:
         return d, a
 
     def leave_alone(self, tick, f, d, a):
-        """Whether the target is let be while it stays where it is. Bursts take nothing from it and it is far enough
+        """Whether the target is left alone while it stays where it is. Bursts take nothing from it and it is far enough
         away, or it stood still under eight of them and nothing has hit the unit for 250 ticks."""
         s, hit = self.s, tick - self.s.get("hit_at", -10000)
         if self.o["dry"] and self.left_of(a) is not None and f.get("dry", 0) >= self.o["dry"] and \

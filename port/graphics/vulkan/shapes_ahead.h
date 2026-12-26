@@ -326,7 +326,7 @@ static int port_vk_own_rank_read(void)
 	return port_vk_processor ? 0 : 1;
 }
 
-/* an entry of the list filled anew */
+/* an entry of the list filled again */
 static void port_vk_shapes_set(int i, struct port_vk_shape_record const *record, uint32_t hash, unsigned turn, int state,
 	VkPipeline pipeline)
 {

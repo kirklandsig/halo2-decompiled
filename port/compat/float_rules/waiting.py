@@ -120,7 +120,7 @@ def carried_on(function, on, memory):
 
 
 def summed_in_field(function, on):
-    """The values that a loop adds up in a field (field += number): the console reads the field anew in each turn. clang reads it
+    """The values that a loop adds up in a field (field += number): the console reads the field again in each turn. clang reads it
     once and carries the sum along, as it does with a variable that is stored in each turn; that one began with no field."""
     f, out, turning = function, set(), function.loops(-1)
     for u, step in f.steps.items():

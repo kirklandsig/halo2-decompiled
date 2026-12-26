@@ -13,7 +13,7 @@ from driver.look import move_stick
 
 NEAR, NEAR_JUMP = 0.45, 0.15                # how near a place counts as come to, and one that a jump begins at
 SEARCH_FOR = 1200                           # ticks of a search before the known way is tried once more
-# ticks of a push at the most, and toward a place with a height, which a long one would drift off
+# ticks of a push at most, and toward a place with a height, which a long one would drift off
 PUSH, PUSH_LEVEL = 60, 14
 WALK_STATE = ("pending", "search", "inside_since", "straight_fail", "no_way_said", "climb", "known_point", "known_fails",
               "known_over", "detours")
@@ -77,7 +77,7 @@ class Walk:
         return True
 
     def reset_walk(self):
-        """The walk begins anew."""
+        """The walk begins again."""
         for k in WALK_STATE + WALK_MORE:
             self.s.pop(k, None)
 

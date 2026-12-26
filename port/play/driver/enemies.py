@@ -13,7 +13,7 @@ from driver.watches import triple
 
 Actor = collections.namedtuple("Actor", "record squad team place sight left", defaults=(None, None))
 
-HUNT_FOR = 900              # ticks one enemy is gone to at the most
+HUNT_FOR = 900              # ticks one enemy is gone to at most
 UNSEEN = 45                 # ticks an enemy must not have seen the unit before a fight passes over it
 IDLE = 300                  # ticks with nobody to go to before those left alone are enemies again
 AT_ITS_BACK = 5.0           # one so near that hits the unit is never left alone

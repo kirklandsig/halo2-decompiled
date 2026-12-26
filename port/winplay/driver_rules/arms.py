@@ -41,7 +41,7 @@ NO_NEARER = 90                  # so many ticks on a straight walk without comin
 NEARER_BY = 0.25                # this: it lies behind a rim, and is given up,
 AT_WEAPON = 1.0                 # but not from so near, where the unit reaches for it
 FIRST_NEAR = 4.0                # one so near is fetched before the fight goes on,
-FIRST_TICKS = 150               # for so long at the most, twice as long with nothing in hand
+FIRST_TICKS = 150               # for so long at most, twice as long with nothing in hand
 
 # Where the level keeps the unit
 STILL_STEPS = ("hold", "aboard")    # these steps of a level's list keep it where it is, or on what carries it,

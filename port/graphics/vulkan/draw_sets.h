@@ -6,7 +6,7 @@
    Part of graphics_vulkan.c. */
 
 /* a colour image's framebuffer with the depth buffer's image beside it, made
-   anew where the last one had another depth buffer; 1 when it is there */
+   again where the last one had another depth buffer; 1 when it is there */
 static int port_vk_both_framebuffer(struct port_vulkan_image *image, struct port_vulkan_image *depth)
 {
 	VkFramebufferCreateInfo info;

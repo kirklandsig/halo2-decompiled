@@ -36,9 +36,9 @@ class Waits:
         self.volume_scripts = {}                # a script: the game time it was first seen at a volume's wait
         self.volume_seen = {}                   # and last
         self.stands = []                        # each stand's note
-        Waits.anew(self)
+        Waits.begin_again(self)
 
-    def anew(self):
+    def begin_again(self):
         """What is kept only until the level is set back."""
         self.outs = set()                       # the waits that ask the player to be out of the volume
         self.waiting_now = {}                   # a script: "structure", "finished" or "other"

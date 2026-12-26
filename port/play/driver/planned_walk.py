@@ -56,7 +56,7 @@ class PlannedWalk:
             return
         if w["end"] == "no floor":
             self.no_floor(seconds, tick, reads, pos, w)
-        elif w.get("until") is None or not w["until"] - 80 < tick < w["until"]:         # (a jump is let end)
+        elif w.get("until") is None or not w["until"] - 80 < tick < w["until"]:         # (a jump goes on to its end)
             self.later_follow(seconds, tick, reads, pos, fw, key, w)
 
     def ask_way(self, seconds, tick, reads, pos, key, to, structure):
@@ -343,7 +343,7 @@ class PlannedWalk:
         return shut >= (10 if near else 6) and late >= 5 or not near and late >= 8
 
     def sent_back(self, seconds, tick, pos, key, why):
-        """Back to the last checkpoint by the pause screen, SENT_BACK times for a goal at the most. True when it
+        """Back to the last checkpoint by the pause screen, SENT_BACK times for a goal at most. True when it
         goes."""
         times = self.s.setdefault("sent_back", {})
         if times.get(key, 0) >= SENT_BACK:

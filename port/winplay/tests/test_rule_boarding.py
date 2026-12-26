@@ -38,7 +38,7 @@ def boarding_car_first():
     got, calls = tried(d, 100, (5.0, 0.0, 1.0), (3.0, 0.0, 0.0))
     assert got == (False,) * 4 and calls == ["end"] and "retreat" not in d.s and "restored" not in d.s, (got, calls, d.s)
     assert len(d.said) == 1 and "1.50 of body and shield, 5.0 away and +1.0 high" in d.said[0], d.said
-    assert tried(d, 110, (5.0, 0.0, 1.0), (1.0, 0.0, 0.0))[0] == (False, True, False, False), "one at arm's length is let be"
+    assert tried(d, 110, (5.0, 0.0, 1.0), (1.0, 0.0, 0.0))[0] == (False, True, False, False), "one at arm's length is left alone"
     for car in ((5.0, 0.0, 3.0), (12.0, 0.0, 0.0), (5.0, 0.0, -3.0)):
         assert tried(d, 120, car, (3.0, 0.0, 0.0))[0] == (True,) * 4, "a car out of reach at %s" % (car,)
     seen = [tried(d, 200 + k, (5.0, 0.0, 1.0))[0][1] for k in (0, boarding.TRY_TICKS, boarding.TRY_TICKS + 1,

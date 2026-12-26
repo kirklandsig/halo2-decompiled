@@ -33,9 +33,9 @@ class Choosing:
         self.distances = {}                     # each wait's box from the unit when first read, for the report
         self.hop = None                         # the note of the wait gone for now
         self.gone = 0                           # new reads of the scripts in a row in which nobody waits for it
-        Choosing.anew(self)
+        Choosing.begin_again(self)
 
-    def anew(self):
+    def begin_again(self):
         """What is kept only until the level is set back."""
         self.passed, self.left = [], set()      # the waits passed since the last set back; those left alone
 

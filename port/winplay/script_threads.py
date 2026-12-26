@@ -68,7 +68,7 @@ class ScriptReader:
         self.moved = False          # whether the sampler knows where the image is
         self.faults, self.fault = 0, None
         self.shown = {}             # the live table's threads: what was last written of each
-        self.drop(live)             # (a run started again begins its rows anew)
+        self.drop(live)             # (a run started again begins its rows again)
         self.problem = None if self.sampler.script_addrs else \
             "the image's map lacks the script runtime's globals (%s)" % ", ".join(link.SCRIPT_GLOBALS)
 

@@ -24,7 +24,7 @@ CUT_EVERY = 0.9                     # seconds between two strokes
 CUT_STROKES = 12                    # strokes that took nothing: it is stepped nearer to; three times as many: let be
 CUT_PLANS, CUT_PUSHES = 4, 14       # ways asked for, and straight pushes, to one place
 CUT_TILTS = 6                       # the tilts before a stroke at most
-CUT_REST = 20.0                     # seconds a thing is let be
+CUT_REST = 20.0                     # seconds a thing is left alone
 
 
 class Blades:
@@ -33,12 +33,12 @@ class Blades:
     def fresh(self):
         self.cuts = []                              # the note of each thing struck at
         self.cut_kinds = set()                      # the kinds of weapon that are blades
-        Blades.anew(self)
+        Blades.begin_again(self)
 
-    def anew(self):
+    def begin_again(self):
         """What is kept only until the level is set back."""
         self.cut = None                             # the one struck at now
-        self.cut_rests = {}                         # until when a thing is let be
+        self.cut_rests = {}                         # until when a thing is left alone
 
     # ---- what is read
 

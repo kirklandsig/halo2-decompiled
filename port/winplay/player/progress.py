@@ -23,9 +23,9 @@ class Progress:
         self.gain_places = []                   # the places it stood in since
         self.gain_along = {}                    # the fewest places left on each way since, by its volume
         self.stuck_tries, self.stuck_to = 0, None   # the times in a row it went back to one checkpoint, and which
-        Progress.anew(self)
+        Progress.begin_again(self)
 
-    def anew(self):
+    def begin_again(self):
         """What is kept only until the level is set back."""
         self.gain_at = None                     # when the unit last got on
         self.dropped = None                     # the fall off a way: {"second", "height", "volume", "passed"}

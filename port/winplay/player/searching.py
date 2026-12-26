@@ -33,9 +33,9 @@ class Searching:
         self.search_note, self.searches = None, []      # the search's record; every search's, for the report
         self.trail, self.fed = [], 0.0          # the places the unit was read at since it began; the newest read's second
         self.forget_search()
-        Searching.anew(self)
+        Searching.begin_again(self)
 
-    def anew(self):
+    def begin_again(self):
         """What is kept only until the level is set back."""
         self.search_joins = {}                  # how often a wait's search ended on the way file's way
 

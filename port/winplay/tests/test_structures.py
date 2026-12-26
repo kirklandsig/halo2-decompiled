@@ -134,7 +134,7 @@ class WaveWorld(StructureWorld):
 
 @check
 def level_row_back():
-    """The row of the structure table that leads back to a structure the answer left is let be while the scripts first seen
+    """The row of the structure table that leads back to a structure the answer left is left alone while the scripts first seen
     since then wait at a volume, and gone for once they wait on the index themselves. A script of the level before, read at a
     volume's wait as that level ended, does not keep it shut."""
     boxes = {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff), 20: ((6.0, 3.0, 0.8), 0.0, (1.5, 1.5, 2.0), 0xffff),

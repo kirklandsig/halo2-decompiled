@@ -164,7 +164,7 @@ static bool after_a_vanish(const char *directory)
 	long last_state = -1, last_owner = -1, last_count = -1, longest = 0;
 	long time_before = g_game_time_globals ? g_game_time_globals->game_time : -1, time_noticed = -1;
 	/* the ticks the clock ran after the session noticed, and how often it went
-	   back: a client that joins the new host's world begins the map anew, and
+	   back: a client that joins the new host's world begins the map again, and
 	   its clock with it. main_restart_current_map (0x18e700) runs the map
 	   initializers again, including game_time_globals_initialize (0x1465b0).
 	   The world's block numbers continue across the restart */

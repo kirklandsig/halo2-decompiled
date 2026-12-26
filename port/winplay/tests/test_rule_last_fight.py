@@ -91,7 +91,7 @@ def driven_crawl():
     assert pushes[-1] == ("crouched", (-3.3, 176.2, 22.5)) and math.dist(d.at[:2], (-4.85, 176.2)) < 1.6, (pushes[-3:], d.at)
     before = len(pushes)
     d.later_walk(0.0, tick, {}, tuple(d.at), (0.0, 1.0, 0.0), last_fight.GUARDS)
-    assert len(pushes) == before and "walk hall15" not in d.lines, "the jump is not let end"
+    assert len(pushes) == before and "walk hall15" not in d.lines, "the jump does not go on to its end"
     d.later_walk(0.0, tick + 300, {}, (-4.4, 173.0, 24.0), (0.0, 1.0, 0.0), last_fight.GUARDS)
     d.later_walk(0.0, tick + 300, {}, (-4.4, 173.0, 22.5), (0.0, 1.0, 0.0), 12045)
     assert d.lines[-2:] == ["walk hall15", "walk 12045"], d.lines

@@ -208,7 +208,7 @@ class LaterPlay:
     # ---- the steps of a wait
 
     def step_now(self, goal, tick):
-        """The step a wait is at, as (its index, since when). After a set back the waits begin anew, as does one
+        """The step a wait is at, as (its index, since when). After a set back the waits begin again, as does one
         whose step is past the end of its list after the files are loaded again."""
         s, at = self.s, self.s.setdefault("later_step", {})
         if s.get("step_tick", tick) > tick + 50:

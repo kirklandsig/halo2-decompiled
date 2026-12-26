@@ -7,7 +7,7 @@ from driver.levels import level4, level5
 from driver.look import LET_GO
 
 # the vehicle tips over: its upward axis under TIP and falling, or under TIP_LOST, from where one in two went on to
-# the ground; some 10 ticks later. The stick is let go for TIP_LONG ticks at the most, for a slope of the road can
+# the ground; some 10 ticks later. The stick is let go for TIP_LONG ticks at most, for a slope of the road can
 # hold the axis there all the way
 TIP, TIP_LOST, TIP_LONG = 0.7, 0.4, 45
 # a way a tick under which it stands, and for so long that something holds it
@@ -96,7 +96,7 @@ class Driving:
         return True
 
     def ride_so_far(self, seconds, tick, pos, seat):
-        """The state of the ride, begun anew in another vehicle and after a set back into this one."""
+        """The state of the ride, begun again in another vehicle and after a set back into this one."""
         s, r = self.s, self.s.get("ride")
         if r and r["tick"] <= tick and r["handle"] == seat["handle"]:
             return r

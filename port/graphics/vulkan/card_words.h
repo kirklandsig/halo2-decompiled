@@ -109,7 +109,7 @@ static int port_vk_words_ready(void)
 	return 1;
 }
 
-/* the buffer, at least bytes long (made anew, after a wait for the host
+/* the buffer, at least bytes long (made again, after a wait for the host
    device, when it is smaller), and the set naming it */
 static int port_vk_words_room(VkDeviceSize bytes)
 {

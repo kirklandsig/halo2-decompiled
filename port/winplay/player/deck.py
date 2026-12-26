@@ -89,7 +89,7 @@ class Deck:
         return {"on": got} if got else {}
 
     def bursting(self, weapon):
-        """Whether a held weapon is taken for one whose shots burst: few rounds loaded at the most, counting charge too."""
+        """Whether a held weapon is taken for one whose shots burst: few rounds loaded at most, counting charge too."""
         return weapon["index"] in self.with_rounds and 0 < self.most_loaded.get(weapon["index"], 0) <= DECK_BURSTS
 
     def crew(self):

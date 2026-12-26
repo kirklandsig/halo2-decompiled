@@ -61,8 +61,8 @@ def way_jump_from_a_run_up():
 
 
 @check
-def jump_is_let_end():
-    """A jump that has begun is let end, whatever comes near meanwhile; then the fight."""
+def jump_goes_on_to_its_end():
+    """A jump that has begun is allowed to end, whatever comes near meanwhile; then the fight."""
     row = watches.actor_specs(0)
     enemy = {watches.TEAM: 1, row.used: 1, row.squad: 60, row.place: struct.pack("<3f", 3.0, 0.0, 0.0), row.team: 3}
     for tick, fights in ((1010, False), (1036, False), (1051, True)):
@@ -122,7 +122,7 @@ def before_a_drop(y, z):
 
 @check
 def way_over_an_edge():
-    """At the edge over a place at the foot of a drop the unit walks slowly on, ten times at the most, and not back;
+    """At the edge over a place at the foot of a drop the unit walks slowly on, ten times at most, and not back;
     not from below, nor down a ramp. No push more once it falls."""
     for y, from_z, z, on in ((0.0, 0.0, 0.0, True), (0.0, -2.0, 0.0, False), (0.0, 0.0, -2.0, False),
                              (-2.0, 0.0, 0.0, False)):
@@ -267,7 +267,7 @@ def way_back_up_a_platform():
 
 @check
 def way_after_the_search():
-    """A known way given up for the search is tried again after 1,200 ticks of it, its line chosen anew; given up once
+    """A known way given up for the search is tried again after 1,200 ticks of it, its line chosen again; given up once
     more, the search goes on with what it had found."""
     at = (20.0, -42.0, -6.2)
     d, log = beside_the_way(17, known_over=True, known_point=7, detours=2, known_line=0)
@@ -282,7 +282,7 @@ def way_after_the_search():
     assert d.s["search"] is search and d.s["known_over"]
     approach(2300)
     assert "search" not in d.s and "known_over" not in d.s and "the known way again" in "".join(log), log[-3:]
-    assert d.s["known_line"] == 1, "the line is chosen anew"
+    assert d.s["known_line"] == 1, "the line is chosen again"
     d.s.update(known_over=True, straight_fail=2)
     approach(2400)
     assert d.s["search"] is search and "search_kept" not in d.s and search["steps"] >= 40

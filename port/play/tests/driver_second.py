@@ -477,7 +477,7 @@ def first_waits(d, comes):
 
 @check
 def first_stands_for_the_second():
-    """The first one stands in it until the second has been in for some ticks, once; or for so long at the most, and
+    """The first one stands in it until the second has been in for some ticks, once; or for so long at most, and
     not alone."""
     assert 6027 in levels.FOR_BOTH
     drive = load_drive()

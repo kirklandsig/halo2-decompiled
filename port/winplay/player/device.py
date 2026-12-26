@@ -86,7 +86,7 @@ class DeviceAnswer(Pushes):
     restarts = 0                    # how often it was begun again
 
     def __init__(self, cols, obj=DEVICE_OBJECT, group=DEVICE_GROUP, near_flag=DEVICE_NEAR):
-        self.init_args = (cols, obj, group, near_flag)     # restart() makes the answer anew from these
+        self.init_args = (cols, obj, group, near_flag)     # restart() makes the answer again from these
         self.cols, self.obj, self.group = cols, obj, group
         self.near_flag = near_flag  # the spiral hands over this near the flag
         self.state = "waiting"      # waiting, go, face, done, gave up, not a control

@@ -19,7 +19,7 @@ def waiting(passed, **state):
 
 @check
 def door_before_volume_2():
-    """It opens by the script's global 36, or is seen open by its device; 1,500 ticks are waited at the most, and none
+    """It opens by the script's global 36, or is seen open by its device; 1,500 ticks are waited at most, and none
     where nothing of it is read. The walk goes on meanwhile to the ramp's foot, by its known way and no search."""
     assert waiting(46).hold(2, 1100) is None
     for opened, device, tick, holds in ((0, 0.0, 1100, True), (0, 0.0, 2500, False), (1, 0.0, 1100, False),

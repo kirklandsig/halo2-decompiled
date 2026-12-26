@@ -187,7 +187,7 @@ class Weapons:
                 self.in_vain(t)
             t = s.pop("take") and None
         if t:
-            # (the known way is taken up anew after it, at the place then nearest)
+            # (the known way is taken up again after it, at the place then nearest)
             for k in ("known_point", "known_line", "known_over", "known_fails"):
                 s.pop(k, None)
             has = sum(n or 0 for n in s.get("rounds") or ())

@@ -51,7 +51,7 @@ ARM64_ROOT, ARM_ROOT = "/usr/aarch64-linux-gnu", "/usr/arm-linux-gnueabihf"
 
 
 def cross(triple, gcc="13"):
-    """clang's words for a program of another processor with Debian's and Ubuntu's cross libraries"""
+    """clang's arguments for a program of another processor with Debian's and Ubuntu's cross libraries."""
     return ["-fuse-ld=lld", "-B/usr/lib/gcc-cross/%s/%s" % (triple, gcc), "-L/usr/lib/gcc-cross/%s/%s" % (triple, gcc),
             "-L/usr/%s/lib" % triple]
 

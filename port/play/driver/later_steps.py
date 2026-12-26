@@ -8,7 +8,7 @@ from driver.look import LET_GO
 from driver.planned_walk import ARRIVED
 from driver.watches import middle_specs, triple
 
-# a control answers from 0.95 away at the most, some that are larger from farther, and most from their front only
+# a control answers from 0.95 away at most, some that are larger from farther, and most from their front only
 # (control_is_usable_from_direction)
 ANSWERS, REACH = 0.95, 1.35
 SIDES = 45.0                # degrees from one side of a control to the next that is tried

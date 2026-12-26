@@ -50,9 +50,9 @@ class Doors:
         self.door_held = {}                         # and whether it opens for nobody that comes near
         self.door_kinds, self.doors = {}, {}        # what its definition says; its note for the report
         self.leaves = {}                            # a wait: the way on into its box, out of an open door's reach
-        Doors.anew(self)
+        Doors.begin_again(self)
 
-    def anew(self):
+    def begin_again(self):
         """What is kept only until the level is set back."""
         self.shut_out = {}                          # a volume: the shut door that the way to it was left at
         self.turned = set()                         # (a wait dropped, the one gone for instead), each once

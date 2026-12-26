@@ -70,7 +70,7 @@ class OtherPlayer:
         self.forget()
 
     def forget(self):
-        """The level begins anew: whoever had fallen has a unit again, and nobody has walked anywhere."""
+        """The level begins again: whoever had fallen has a unit again, and nobody has walked anywhere."""
         self.trail, self.last, self.first, self.own, self.gone = [], None, None, None, None
         self.past, self.back, self.foot = [], None, None
         self.toward, self.nearest, self.nearest_at, self.hopped = None, 0.0, 0, -1000

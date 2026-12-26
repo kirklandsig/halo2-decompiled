@@ -323,7 +323,7 @@ def jump_onto_the_platform():
     assert any("a-button" in l for l in p.sent[0]) and "across to the platform" in p.logs[-1], (p.sent, p.logs[-1])
     x, y = (float(v) for v in p.sent[0][0].split()[3:])
     assert abs(x) < 0.45 and y > 0.0 or x > 0.9, p.sent[0]              # (the platform is to the unit's right: south)
-    assert d.aboard(101.0, 10190, LEDGE, AHEAD) and len(p.sent) == 1    # (the push is let end)
+    assert d.aboard(101.0, 10190, LEDGE, AHEAD) and len(p.sent) == 1    # (the push goes on to its end)
     assert not d.aboard(102.0, 10400, (LEDGE[0] - 30.0,) + LEDGE[1:], AHEAD)
     for aside, back, to in ((0.0, 1.45, (0.0, 0.0)), (-0.6, 0.9, (0.0, 1.1)), (0.2, 0.2, None)):
         d.s.pop("pending", None)
@@ -449,7 +449,7 @@ def refuge_on_the_roof():
 
 @check
 def seen_on_the_way_down():
-    """Back up to the front with no fight, 360 ticks at the most, and a stand more there."""
+    """Back up to the front with no fight, 360 ticks at most, and a stand more there."""
     p = Aboard()
     d = p.on_board(on_deck=12000, lower_visit_at=13500, fronts=2, fronts_due=2)
     down = d.on_platform((-2.6, 0.0, 2.04))

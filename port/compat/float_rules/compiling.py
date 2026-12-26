@@ -70,17 +70,17 @@ def rewritten(path, change):
 
 def code_writer(command):
     """The command without what only the reading of C++ needs, for a run that starts from LLVM's text form."""
-    words, skip = [command[0]], False
-    for word, after in zip(command[1:], command[2:] + [""]):
+    arguments, skip = [command[0]], False
+    for argument, after in zip(command[1:], command[2:] + [""]):
         if skip:
             skip = False
-        elif word in ("-include", "-o", "-I", "-D", "-isystem", "-idirafter", "-x") or \
-                word == "-Xclang" and after.startswith(("-fno-wchar", "-fdefault-calling-conv")):
+        elif argument in ("-include", "-o", "-I", "-D", "-isystem", "-idirafter", "-x") or \
+                argument == "-Xclang" and after.startswith(("-fno-wchar", "-fdefault-calling-conv")):
             skip = True
-        elif not word.startswith(("-I", "-D", "-std=", "-include")) and not (
-                word.endswith((".cpp", ".c", ".cc", ".ii")) and not word.startswith("-") and os.path.exists(word)):
-            words.append(word)
-    return words
+        elif not argument.startswith(("-I", "-D", "-std=", "-include")) and not (
+                argument.endswith((".cpp", ".c", ".cc", ".ii")) and not argument.startswith("-") and os.path.exists(argument)):
+            arguments.append(argument)
+    return arguments
 
 
 def compile_rounded(command, whole, rule=None):
@@ -117,11 +117,11 @@ def compile_rounded(command, whole, rule=None):
             os.unlink(middle)
 
 
-def list_one(words):
+def list_one(arguments):
     """--list: prints what the pass makes of a file in LLVM's text form."""
-    path = [w for w in words if w != "--whole"][0]
+    path = [argument for argument in arguments if argument != "--whole"][0]
     with open(path, errors="surrogateescape") as file:
-        text, count = convert(file.read(), "--whole" in words)
+        text, count = convert(file.read(), "--whole" in arguments)
     sys.stdout.write(text)
     print("%s: %d results" % (path, count), file=sys.stderr)
     return 0

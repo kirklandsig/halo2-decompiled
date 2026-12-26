@@ -2,7 +2,7 @@
 import collections
 import os
 
-# between two samples of a fight: the game's ticks, and the seconds at the most
+# between two samples of a fight: the game's ticks, and the seconds at most
 FIGHT_TICKS, FIGHT_MOST = 4.0, 0.4
 # and of a walk with no enemy near: a sample stops the game, and a walk needs few
 CALM_TICKS, CALM_MOST = 10.0, 1.0

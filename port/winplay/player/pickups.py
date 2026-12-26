@@ -19,7 +19,7 @@ NOTES_KEPT = 60                 # the walks to a weapon that the report keeps, o
 ARMS_FEW, ARMS_LEAST, ARMS_MORE, ARMS_FAR = 40, 10, 8, 6.0
 ARMS_VAIN = 4                   # so many pushes that came no nearer: a wall stands before it
 ARMS_TRIES = 2                  # so often the button is held over it
-ARMS_LET = 300.0                # then it is let be for so long
+ARMS_LET = 300.0                # then it is left alone for so long
 BRIM_NEAR = 10                  # treat a weapon within this many rounds of its estimated capacity as full
 
 # Limits for a planned fetch, in order. Total rounds held, minimum gain over the least-loaded weapon,
@@ -45,12 +45,12 @@ class Pickups:
         self.arms_barred = {}                       # a weapon no player may take: the rounds it was first read with
         self.fetches = []                           # records of planned fetches
         self.brim = {}                              # estimated capacity by weapon kind, from unsuccessful pickups
-        Pickups.anew(self)
+        Pickups.begin_again(self)
 
-    def anew(self):
+    def begin_again(self):
         """What is kept only until the level is set back."""
         self.arm = None                             # the weapon walked to
-        self.arms_left, self.arms_pushed = {}, {}   # until when one that lies about is let be; the pushes at it
+        self.arms_left, self.arms_pushed = {}, {}   # until when one that lies about is left alone; the pushes at it
         self.fetch = None                           # the weapon gone for by a planned way
         self.fetched = set()                        # those gone for since the last set back
 
@@ -233,7 +233,7 @@ class Pickups:
         return True
 
     def begin_fetch(self, second, r):
-        """The planner's answer taken, and the way to the weapon begun. With no way, or a long one, it is let be."""
+        """The planner's answer taken, and the way to the weapon begun. With no way, or a long one, it is left alone."""
         f, note = self.fetch, self.fetch["note"]
         a = self.planner.answer(f["id"])
         if a is None:

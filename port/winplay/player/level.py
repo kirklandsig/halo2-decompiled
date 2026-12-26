@@ -2,7 +2,7 @@
 
 The level's own script threads say what it waits for, mostly that the player stands in a trigger volume. LevelAnswer goes for
 these waits one after another until the level is over. What it does on the way is in the modules beside this one, a class for
-each part with that part's state: fresh() has all of it, and calls anew() for what is kept only until a set back. This one
+each part with that part's state: fresh() has all of it, and calls begin_again() for what is kept only until a set back. This one
 holds them together: what is read at each look, the order in which the parts are asked, what happens at the volume itself,
 and what a way back to a checkpoint or another level makes of it all."""
 
@@ -592,12 +592,12 @@ class LevelAnswer(*PARTS, VolumeAnswer):
             self.back_at = second
 
     def forget_moment(self, gt):
-        """Resets the parts of the player that define anew when the level goes back to game time GT.
+        """Resets the parts of the player that define begin_again() when the level goes back to game time GT.
         Forgets the waits passed or left alone but keeps the volumes passed and structures left by GT."""
         self.drop_wait()
         for part in PARTS:
-            if "anew" in vars(part):
-                part.anew(self)
+            if "begin_again" in vars(part):
+                part.begin_again(self)
         self.went = dict((v, at) for v, at in self.went.items() if at <= gt)
         self.structures_left = dict((k, at) for k, at in self.structures_left.items() if at <= gt)
         self.blocked = self.no_gain = 0

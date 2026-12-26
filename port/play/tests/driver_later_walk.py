@@ -384,7 +384,7 @@ def later_leap():
 
 @check
 def later_leap_ends():
-    """In the air the unit is neither up nor lost; standing too low the wait begins anew; and two looks alike at a
+    """In the air the unit is neither up nor lost; standing too low the wait begins again; and two looks alike at a
     jump's top are no stand."""
     with made_up_level(LEAP):
         w = AtWait("up", (1, 1200))
@@ -475,7 +475,7 @@ class Gap:
 @check
 def later_jump_with_a_run_up():
     """It comes over from the run only, with the button pressed just before the edge; somebody who stands in the way at
-    first makes it begin anew."""
+    first makes it begin again."""
     with made_up_level(Gap.WAIT):
         for blocked in (0, 260):
             w = Gap(blocked).cross()

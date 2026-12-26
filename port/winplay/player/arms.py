@@ -42,9 +42,9 @@ class Arms:
         self.mute, self.tried = set(), None         # the kinds that fire nothing; the one in hand whose charge is watched
         self.swaps = 0                              # weapon switches requested
         self.loaded = 0                             # reloads confirmed by an increase in loaded rounds
-        Arms.anew(self)
+        Arms.begin_again(self)
 
-    def anew(self):
+    def begin_again(self):
         """What is kept only until the level is set back."""
         self.swapped_at = None                      # when a weapon switch was last requested
         self.loads = {}                             # the tries to load each

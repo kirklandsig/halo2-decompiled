@@ -290,7 +290,7 @@ void port_library_device_lost(void)
 
 /* A renderer that has drawn can fail for a while and then draw again: a graphics
    card's device is lost while the screen is locked or a question of the system's
-   covers it, when the PC wakes, or when its driver is started anew. So a frame it
+   covers it, when the PC wakes, or when its driver is started again. So a frame it
    fails is left out and the next one tried with textures made again, until it has
    failed for PORT_LIBRARY_PATIENCE seconds of the window's having the focus
    (behind a locked screen it has none, however long that lasts); then it is given

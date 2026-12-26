@@ -359,7 +359,7 @@ class Level7:
                                     self.where(pos), 0 <= since < 240)
 
     def press_core_control(self, tick, words, again):
-        """The action button at the core lift's control, which is ahead and answers from 0.95 at the most: a step up to
+        """The action button at the core lift's control, which is ahead and answers from 0.95 at most: a step up to
         it first when it was pressed for nothing just now."""
         self.s["pressed7"] = tick
         self.log("t%d %s" % (tick, words % (", a step nearer" if again else "")))

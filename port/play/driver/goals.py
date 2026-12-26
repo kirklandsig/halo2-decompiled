@@ -138,7 +138,7 @@ class Goals:
                 or (s.get("ride") or s.get("seat")) and self.ride(seconds, tick, reads, pos))
 
     def in_a_jump(self, tick):
-        """A jump that has begun is let end: a fight or a retreat would drop the steps still to come, the crouch
+        """A jump that has begun is allowed to end: a fight or a retreat would drop the steps still to come, the crouch
         in the air among them."""
         jump = self.s.get("pending") or {}
         return (jump.get("up") or jump.get("jump")) and \

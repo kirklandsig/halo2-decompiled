@@ -290,7 +290,7 @@ def run_on_the_last_stretch():
 @check
 def run_over():
     """A run ends where its goal's box is farther off than the run may be; where the box is not read it goes on. Begun
-    from a retreat it ends that, and the way is taken up anew."""
+    from a retreat it ends that, and the way is taken up again."""
     d, _, log = fighter([])
     d.s.update(goal=level3.GOALS.index(4), rush=1000, known_point=3)
     assert d.rush(1.0, 1100, ORIGIN, 4, ahead(12.0)) and d.rush(1.0, 1110, ORIGIN, 4, None)
@@ -318,7 +318,7 @@ def run_off_the_platform():
 
 @check
 def run_goes_on():
-    """A run that is on goes on over the goal passed, its time begun anew, but not to one that is fought for."""
+    """A run that is on goes on over the goal passed, its time begun again, but not to one that is fought for."""
     for goal, on in ((1031, True), (1037, False)):
         d, sent, logs = fighter([], face=-1)
         d.s.update({"level": 4, "goal": level4.GOALS.index(goal), "rush": 400, "rush_for": 500,

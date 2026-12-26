@@ -39,9 +39,9 @@ class Riding:
         self.flight, self.flights = None, []        # in a vehicle; each flight's note
         self.boarding = None                        # the vehicle gone to
         self.seated = None                          # since when the unit has sat in one with nothing asked for
-        Riding.anew(self)
+        Riding.begin_again(self)
 
-    def anew(self):
+    def begin_again(self):
         """What is kept only until the level is set back."""
         self.flown = set()                          # the volumes flown to
 

@@ -34,9 +34,9 @@ class Retreat:
         self.retreat, self.retreats = None, []  # the one that is on; each one's note
         self.no_back = None                 # when one last found no place to go back to
         self.retreat_quiet = None           # no new one before this run second
-        Retreat.anew(self)
+        Retreat.begin_again(self)
 
-    def anew(self):
+    def begin_again(self):
         """What is kept only until the level is set back."""
         self.sally = None                   # the way out again from a place out of sight
 
@@ -209,7 +209,7 @@ class Retreat:
             if length >= LEVEL_RETREAT_MIN and self.track[k]["full"]:
                 return path, length, k
         if not path or length < LEVEL_RETREAT_MIN:
-            path, length = self.way_back(u)         # (the track begins anew after a wide gap or a fall)
+            path, length = self.way_back(u)         # (the track begins again after a wide gap or a fall)
         return (path, length, 0) if path and length >= LEVEL_RETREAT_MIN else None
 
     def begin_retreat(self, second, r, last, note=None):

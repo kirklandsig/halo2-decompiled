@@ -120,7 +120,7 @@ def arms_choice():
 @check
 def arms_few_rounds():
     """With a few rounds left the unit fetches a weapon too, the poorer one into its hand first: where nobody is at it, or
-    before the fight goes on where one lies close by, for so long at the most; not while it is hit, one a way off. What is
+    before the fight goes on where one lies close by, for so long at most; not while it is hit, one a way off. What is
     left is fired from close by only, and it does not stand at a checkpoint for more than its shield."""
     field = Field()
     for rounds, hit, x, spare in (((7, 4), False, 1.0, True), ((4, 7), False, 1.0, False), ((7, 4), True, 1.0, True),

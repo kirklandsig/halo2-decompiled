@@ -47,9 +47,9 @@ class Vitals:
         self.unit_was = None                    # its handle, and when it was read
         self.strike = None                      # who struck it last
         self.vehicles = {}                      # each vehicle that was near, as first read
-        Vitals.anew(self)
+        Vitals.begin_again(self)
 
-    def anew(self):
+    def begin_again(self):
         """What is kept only until the level is set back."""
         self.hit_at = None                      # when its shield or body last fell
         self.track = []                         # its places, TRACK_STEP apart: {"at", "full", "second"}

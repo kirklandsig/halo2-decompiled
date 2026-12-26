@@ -216,7 +216,7 @@ struct port_vulkan_image
 	                                        stencils (1 byte each), width a row */
 	uint32_t layout;
 	int parked;                          /* kept for its shape while another target is over its
-	                                        memory: it holds nothing, and is filled anew when its target
+	                                        memory: it holds nothing, and is filled again when its target
 	                                        comes back */
 	int image_newer;                     /* the backend drew since the memory last had the pixels */
 	int memory_newer;                    /* the game may have written since the image last had them */
@@ -232,7 +232,7 @@ struct port_vulkan_image
 	   image's view when it was made */
 	VkFramebuffer both_framebuffer;
 	VkImageView both_depth_view;
-	/* a stamp taken anew (from port_vk_change_clock) whenever the image may be
+	/* a stamp taken again (from port_vk_change_clock) whenever the image may be
 	   written: it is moved to any layout but the two that are only read
 	   (port_vk_layout), and so at its making. A copy made from the image on the
 	   host device (a shadow map's raw depths, port_vk_depth_colour) holds while

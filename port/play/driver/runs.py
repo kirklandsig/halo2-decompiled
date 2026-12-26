@@ -105,13 +105,13 @@ class Runs:
         """End any fight or retreat and start a run. For a timed run (most ticks) or a run out of retreat,
         let the walk choose the nearest waypoint again."""
         s = self.s
-        anew = most or s.get("retreat")
+        again = most or s.get("retreat")
         s["rush"] = tick
         s.pop("rush_for", None)
         if most:
             s["rush_for"] = most
         self.fight_end(tick, "a run")
         for k in ("pending", "climb", "retreat", "retreat_stood", "retreat_from", "retreat_back", "retreat_path",
-                  "return", "return_last", "return_stuck", "return_from") + (("known_point", "known_line") if anew else ()):
+                  "return", "return_last", "return_stuck", "return_from") + (("known_point", "known_line") if again else ()):
             s.pop(k, None)
         self.log("%.1f s t%d: %s at %s: a run for it, no fight and no way back" % (seconds, tick, why, self.where(pos)))

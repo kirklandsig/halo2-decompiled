@@ -15,7 +15,7 @@ from winplay.player.scripts_read import expr_calls
 # Initial delay in seconds, interval in seconds and angle per turn in degrees.
 LEVEL_STAND_LOOK, STAND_LOOK_EVERY, STAND_TURN = 75.0, 20.0, 40.0
 STAND_TURN_READS = 12           # the most reads of one such turn
-STAND_PUSHES = 6                # pushes at the most toward a stand place
+STAND_PUSHES = 6                # pushes at most toward a stand place
 STOOD_KEPT = 40                 # the stand places the report keeps
 EDGE_STAND_FAR, EDGE_STAND_READS = 9.0, 8   # maximum return distance and reads per push near an edge
 OUT_NEAR = 2.0                  # maximum distance from the box to start waiting unless the way out is complete
@@ -34,11 +34,11 @@ class Stands:
         self.stand_place, self.stood_notes = None, []   # the way file's place walked to now; each one's note
         self.looked_at = 0.0                    # when the view was last turned to look round
         self.out_since = None                   # since when the unit has stood out of a box
-        Stands.anew(self)
+        Stands.begin_again(self)
 
-    def anew(self):
+    def begin_again(self):
         """What is kept only until the level is set back."""
-        self.ambush, self.ambushed = None, {}   # the hidden enemy that is let come; how often each was
+        self.ambush, self.ambushed = None, {}   # the hidden enemy that may come up; how often each was
         self.nobody_from, self.nobody_for = None, None  # since when a stand for the living has found nobody; its script
 
     # ---- a squad's end

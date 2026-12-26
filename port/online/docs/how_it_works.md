@@ -167,7 +167,7 @@ It sends frames only while somebody speaks, with the 40 ms before a word and the
 300 ms after it. The earpiece plays all of its talkers at once, each with 120 ms
 or more in hand. The devices are the system's default ones, opened on the
 headset's own threads, so a slow one does not hold the game up. One that is not
-there yet, is pulled out or hangs, or a sound server that is started anew, is
+there yet, is pulled out or hangs, or a sound server that is started again, is
 asked for again every two seconds, with a line that says so. Until then the
 earpiece is silent, and the microphone gives a quiet room.
 

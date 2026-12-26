@@ -70,7 +70,7 @@ class View:
     # ---- up and down
 
     def tilt(self, want, fw, tick):
-        """The view up or down to about the pitch want, in five pushes at the most. True while it turns."""
+        """The view up or down to about the pitch want, in five pushes at most. True while it turns."""
         s = self.s
         yaw, pitch = self.view(fw)
         t = s.get("tilt")

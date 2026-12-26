@@ -4,13 +4,13 @@
     python3 port/compat/float_unit.py [--whole|--sse] clang++ ... -O2 -c -o FILE.o FILE.cpp   # port/probe.py's command
     python3 port/compat/float_unit.py --list FILE.ll [--whole]                                # what it makes of one file
 
-It stands before clang in the game's usual PC build. float_rules/ is a compiler pass over LLVM's text form: it says
-what the console rounds and does the work, between clang's optimiser and its code writer. This front finds out whether the command is one for it, and asks
-kept_objects.py for the object of an earlier compile first, where somebody keeps them.
+It stands before clang in the game's usual PC build. float_rules/ is a compiler pass over LLVM's text form: it says what
+the console rounds and does the work, between clang's optimiser and its code writer. This front finds out whether the
+command is one for it, and asks kept_objects.py for the object of an earlier compile first, where somebody keeps them.
 
 The command runs as it is without optimisation (-O0), for another purpose than an object, with clang's run-time checks
 (each run would put those of memory in, and the branches of the others cut the code into other basic blocks), and with
--DPORT_PLAIN_FLOATS among its words (port/link.py's --flag gives a whole game that)."""
+-DPORT_PLAIN_FLOATS among its arguments (port/link.py's --flag gives a whole game that)."""
 
 import glob
 import os
@@ -21,7 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 PLAIN_FLOATS = "-DPORT_PLAIN_FLOATS"
-# (clang takes more words from this setting of its own, each with a + in front)
+# (clang takes more arguments from this setting of its own, each with a + in front)
 OVERRIDES = os.environ.get("CCC_OVERRIDE_OPTIONS", "").split()
 CHECKED = re.compile(r"\+?-fsanitize=")
 CONSOLE_FLAGS = re.compile(r"^\s*//\s*@flags\s+(.+?)\s*$")
@@ -30,13 +30,13 @@ INCLUDED = re.compile(r'^#include "([^"]*/src/[^"/]+\.cpp)"', re.M)
 
 def game_file(command):
     """The game's source file that a command compiles: the file itself, or the one that a file of port/link.py's includes."""
-    for word in reversed(command):
-        if word.endswith(".cpp") and not word.startswith("-") and os.path.isfile(word):
-            if os.path.basename(os.path.dirname(os.path.abspath(word))) == "src":
-                return word
-            with open(word, errors="replace") as file:
+    for argument in reversed(command):
+        if argument.endswith(".cpp") and not argument.startswith("-") and os.path.isfile(argument):
+            if os.path.basename(os.path.dirname(os.path.abspath(argument))) == "src":
+                return argument
+            with open(argument, errors="replace") as file:
                 m = INCLUDED.search(file.read())
-            path = os.path.join(os.path.dirname(word), m.group(1)) if m else ""
+            path = os.path.join(os.path.dirname(argument), m.group(1)) if m else ""
             return path if os.path.isfile(path) else None
     return None
 
@@ -53,7 +53,7 @@ def without_sse(source):
 
 def is_optimised(command):
     """Whether the command asks for clang's optimiser."""
-    levels = [word for word in command if re.fullmatch(r"-O[\w]*", word)]
+    levels = [argument for argument in command if re.fullmatch(r"-O[\w]*", argument)]
     return bool(levels) and levels[-1] not in ("-O0", "-O")
 
 
@@ -98,10 +98,10 @@ def main():
         import float_rules
         return float_rules.list_one(command[1:])
     if command and command[0].startswith("-print-"):
-        os.execvp("clang++", ["clang++"] + command)     # a question to clang, asked of the command's first word
+        os.execvp("clang++", ["clang++"] + command)     # a question to clang, asked by the command's first argument
     while command and command[0].startswith("--"):
         whole = {"--whole": True, "--sse": False}.get(command.pop(0), whole)
-    if any(w.startswith("-fmacro-prefix-map") for w in command) and "-fno-file-reproducible" not in command:
+    if any(argument.startswith("-fmacro-prefix-map") for argument in command) and "-fno-file-reproducible" not in command:
         command.insert(1, "-fno-file-reproducible")     # (port/link.py asks for it where it sees clang's own name)
     source = game_file(command) if whole is None else command[-1]
     if source is None or "-c" not in command or "-o" not in command or not is_optimised(command) or \

@@ -3,7 +3,7 @@
 It begins when one comes near, or when the unit is hit, and has the unit until none is left, its time is over or the shield
 is low (retreat.py). At each step it takes one enemy, brings the view to it and fires: by the game's own rule for the look
 stick where that is read (aim.py), else a turn, a tilt and a burst at a time. A burst is judged a second later by what the
-enemy has left; one that no burst tells on is let be for a while. An enemy seen with a shield can kill with one stroke, so
+enemy has left; one that no burst tells on is left alone for a while. An enemy seen with a shield can kill with one stroke, so
 the unit walks away from it while it fires. At arm's length it strikes, with a burst after the blow if it can."""
 
 import math
@@ -23,7 +23,7 @@ FIGHT_HIT = 8.0                 # seconds after a hit in which the enemies in it
 FIGHT_FAR = LEVEL_FIGHT_RANGE   # and in a stand for a squad's end, or with a shield, without one
 FIGHT_TOLD = 3.0                # a fight goes on with one further off while a burst has told so lately
 FIGHT_MOST, FIGHT_REST = 60.0, 8.0  # a fight's usual limit in seconds, and the pause before the next;
-FIGHT_LET = 25.0                # so many after one that told on nobody, and an enemy that nothing told on is let be so long,
+FIGHT_LET = 25.0                # so many after one that told on nobody, and an enemy that nothing told on is left alone so long,
 FIGHT_DRY = 4                   # after so many bursts
 FIGHT_ALLY = 8.0                # and so long one with a unit at peace in the line of fire
 FIGHTS_KEPT = 200               # the fights the report keeps
@@ -66,9 +66,9 @@ class Fight:
         self.turn_fast = None                       # degrees a read with the look stick right over, learnt
         self.blows, self.finishes = 0, 0
         self.told = {}                              # what bursts took, by weapon and distance
-        Fight.anew(self)
+        Fight.begin_again(self)
 
-    def anew(self):
+    def begin_again(self):
         """What is kept only until the level is set back."""
         self.fight_rest = None                      # the pause after one: {"from", "until"}
         self.let_be = {}                            # a unit's index: until when it is not fought
@@ -223,7 +223,7 @@ class Fight:
     # ---- which enemy, and what the last burst did to it
 
     def judge_fire(self, foes, second):
-        """What the burst before did to its target, once that is seen; FOES, without one that is let be for it."""
+        """What the burst before did to its target, once that is seen; FOES, without one that is left alone for it."""
         f, v, fired = self.fight, self.vital, self.fight["fired"]
         if fired is None:
             return foes
@@ -253,13 +253,13 @@ class Fight:
         return foes
 
     def let_go_of(self, index, second):
-        """The enemy INDEX is let be for a while."""
+        """The enemy INDEX is left alone for a while."""
         self.let_be[index] = second + FIGHT_LET
         self.fight["note"]["let be"] += 1
         self.fight["target"] = None
 
     def clear_of_allies(self, foes, second, r):
-        """FOES without those behind a unit at peace, which are let be a little: the game breaks an alliance after a few such
+        """FOES without those behind a unit at peace, which are left alone for a little: the game breaks an alliance after a few such
         hits."""
         note, clear = self.fight["note"], []
         for o in foes:
@@ -469,7 +469,7 @@ class Fight:
                                   " and a burst" if len(steps) > 1 else "", o["distance"], o["body"], o["shield"]), notes=2)
 
     def charge(self, view, pad, now, second, r, s):
-        """With no rounds left: up to the enemy, to strike it. One that some pushes do not reach is let be."""
+        """With no rounds left: up to the enemy, to strike it. One that some pushes do not reach is left alone."""
         f, o, u = self.fight, s.enemy, r["unit centre"]
         f["charges"] += 1
         if f["charges"] > LEVEL_ARMS_PUSHES:

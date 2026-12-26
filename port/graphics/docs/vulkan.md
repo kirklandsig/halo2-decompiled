@@ -120,7 +120,7 @@ the card's filter.
   texture is the target's whole surface, also under a colour sign. A draw that
   reads the target it draws into reads a copy made on the card.
 - **A picture with levels of its own.** The light that water throws on a wall is a
-  small moving picture, drawn anew for each such light of each view, once for each of
+  small moving picture, drawn again for each such light of each view, once for each of
   its three levels; some materials have one too. Each level is a target with an image
   of its own, and the texture is made of them on the card, again when one has changed.
   Keeping the copies on the card saves a wait for each texture level and

@@ -110,7 +110,7 @@ def objects_are_found_by_number():
 @check
 def floor_that_swings():
     """The walk over it from the south to the last part in the east, as it lies at first and after two cuts: in steps of
-    14 ticks at the most, each to a place that is floor where the floor now is, and with no jump at what blocks one."""
+    14 ticks at most, each to a place that is floor where the floor now is, and with no jump at what blocks one."""
     for swings in (False, True):
         d, _, logs = a_driver()
         d.begin_level(1.0, 100, ORIGIN, "cut7", "a check")
@@ -191,7 +191,7 @@ def blade_is_fetched_and_a_part_is_struck():
 @check
 def crew_is_awaited():
     """Before the first cut the unit stays in the middle, or goes back there, while one of the crew is about; for 900
-    ticks at the most, and again after a set back or at another place."""
+    ticks at most, and again after a set back or at another place."""
     w = Top("cut7", Objects())
     for tick, x, crew, stays in ((1000, 0.0, 5.0, True), (1100, 2.5, 5.0, True), (1200, 0.0, 32.0, False),
                                  (1950, 0.0, 5.0, False), (900, 0.0, 5.0, True)):
@@ -236,7 +236,7 @@ def blows_at_the_crew():
 
 @check
 def landing_is_cleared():
-    """Under the core those near that see the unit are shot at from where it stands, 600 ticks at the most; nobody who
+    """Under the core those near that see the unit are shot at from where it stands, 600 ticks at most; nobody who
     does not, nor one farther off, nor with a blade or an empty gun in the hand."""
     at = (0.1, 12.9, 15.0)
     for y, sight, rounds, weapon, tick, shoots in ((9.9, 3, 60, 1, 2000, True), (9.9, 3, 60, 1, 2650, False),

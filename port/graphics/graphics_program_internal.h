@@ -174,7 +174,7 @@ extern struct port_row_shape port_row_shape;
 
 /* makes port_row_steps and port_row_shape the selected program's */
 void port_program_plan_rows(void);
-/* the next block looks the selected program up anew */
+/* the next block looks the selected program up again */
 void port_program_rows_forget(void);
 /* groups of four vertices through the selected program: from inputs, or with fill, which fills the inputs' rows itself
    (what is its own); returns whether the program writes the fog */
@@ -218,7 +218,7 @@ static inline int port_row_exponent(int scalar_op, unsigned parts, __m128 x, __m
 		__m128i const bits = _mm_castps_si128(size), rest = _mm_and_si128(bits, _mm_set1_epi32(0x7fffff));
 		__m128 const inside = _mm_and_ps(_mm_cmpge_ps(size, _mm_set1_ps(1.17549435e-38f)),
 			_mm_castsi128_ps(_mm_cmpgt_epi32(_mm_set1_epi32(0x7f800000), bits)));
-		/* (a 65,536th below a power of two; the logarithm rounds up from a 300,000th on at the most) */
+		/* (a 65,536th below a power of two; the logarithm rounds up from a 300,000th on at most) */
 		__m128 const clear = _mm_and_ps(inside, _mm_castsi128_ps(_mm_cmpgt_epi32(_mm_set1_epi32(0x7fff00), rest)));
 		if (_mm_movemask_ps(_mm_or_ps(clear, zero)) != 15)
 			return 0;

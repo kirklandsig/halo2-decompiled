@@ -2,7 +2,7 @@
 
 report_text() puts the sections together, one function each: the settings, how the gamepad was played, what was reached,
 where it stopped, the gamepad's steps, the threads, the frames, and what the run left behind. What the answers did is in
-player_report.py. report_again() writes a finished run's report anew."""
+player_report.py. report_again() writes a finished run's report again."""
 
 import json
 import os

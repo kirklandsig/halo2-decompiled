@@ -236,7 +236,7 @@ class Top:
 
     def awaits_crew(self, name, place, seconds, tick, pos, fw):
         """The unit stays at a wide place for those who come to it, before the first cut and after the last: on the way
-        over a neck they would push it off. For 900 ticks at the most; True while it stays."""
+        over a neck they would push it off. For 900 ticks at most; True while it stays."""
         s = self.s
         where, since = s.get("crew7") or (None, tick)
         if where != name or not 0 <= tick - since < 3000:
@@ -314,7 +314,7 @@ class Top:
 
     def clears_landing(self, tick, pos, fw):
         """On the landing under the core whoever comes up to the unit pushes it off: it stands and shoots at those near
-        it on its level that see it, for 600 ticks at the most. True while it does."""
+        it on its level that see it, for 600 ticks at most. True while it does."""
         s = self.s
         there = [a for a in self.foes(pos, 4.0, 0.6) if self.sees(a)]
         (_, blade_in_hand), (rounds, _) = self.blade_carried_and_in_hand(), s.get("rounds") or (0, 0)

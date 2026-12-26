@@ -164,7 +164,7 @@ class Platform:
             self.log("%.1f s t%d: across to the platform, %.1f away and %.1f below, from %s (%d)" % (
                 seconds, tick, far, pos[2] - to[2], self.where(pos), s["crossings"]))
             self.push(pos, fw, to, int(far / SPEED) + 6, tick, "across", jump=far > 1.5)
-            s["pending"]["jump"] = far > 1.5            # (let end before a fight, as every jump that has begun)
+            s["pending"]["jump"] = far > 1.5            # (allowed to end before a fight, as every jump that has begun)
         return True
 
     def to_rim(self, tick, pos, fw):

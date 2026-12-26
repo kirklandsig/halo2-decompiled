@@ -51,7 +51,7 @@ def level_hunt():
 
 @check
 def level_hunt_let_be():
-    """An enemy beyond the leash is let be; so is one that no push brings nearer, though every push moves the unit, and for
+    """An enemy beyond the leash is left alone; so is one that no push brings nearer, though every push moves the unit, and for
     longer each time."""
     with put_back():
         change(LEVEL_HUNT_LEASH=5.0)        # (within the usual one the fight's whole range reaches it)

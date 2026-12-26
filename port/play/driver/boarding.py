@@ -7,10 +7,10 @@ from driver.look import LET_GO
 
 # a vehicle this far off is gone to, and one that the unit was just thrown from is still its own
 NEAR, OWN_NEAR = 16.0, 3.0
-MOVES = 0.05                # its speed a second at or above which it is let come to a stop first
+MOVES = 0.05                # its speed a second at or above which it is allowed to stop first
 AGAIN = 6000                # ticks one that could not be entered is left alone, or one that was fetched
 ACTION = "+0 press x-button 35t"            # the action button, held as long as getting in or out asks
-WALKS, TRIES = 25, 6        # pushes toward one, and presses beside it, at the most
+WALKS, TRIES = 25, 6        # pushes toward one, and presses beside it, at most
 # the seat is within reach from so near; pushes made there that did not bring the unit to its place, after which it
 # presses from where it is: something wedges it in
 IN_REACH, PUSHES = 1.25, 4
@@ -252,7 +252,7 @@ class Boarding:
 
     def fetch(self, tick, reads, pos):
         """On foot on the fourth level's road with the shield up and no recent hit: back to a vehicle nobody drives,
-        RIDE_BACK of road at the most, and to one that has carried the unit before any other; each once in AGAIN ticks.
+        RIDE_BACK of road at most, and to one that has carried the unit before any other; each once in AGAIN ticks.
         True when a walk to one begins."""
         s = self.s
         if not self.o["ride"] or self.level != 4 or s["goal"] < level4.GOALS.index(level4.RIDE_FROM) or \

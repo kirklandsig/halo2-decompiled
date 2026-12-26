@@ -25,7 +25,7 @@ class LaterRides:
 
     def later_spring(self, seconds, tick, reads, pos, fw, goal, place, front, edge):
         """A jump over a wide gap: from the first place at a run toward the other, the button pressed just before the
-        edge. A run that is not there in time, since somebody stands in the way, begins anew."""
+        edge. A run that is not there in time, since somebody stands in the way, begins again."""
         s, r = self.s, self.s.get("later_spring")
         if r and not 0 <= tick - r["t"] <= (IN_AIR if r["up"] else RUN_UP):
             r = s["later_spring"] = None

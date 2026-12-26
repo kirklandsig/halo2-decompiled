@@ -346,7 +346,7 @@ def door21(driver):
 
 # Goals.hold reads each result as (open or unknown, maximum wait in ticks, log format, tick rounding interval).
 DOORS = {2: door2, 17: door17, 21: door21}
-# the stand on the ramp before volume 13, and its ticks at the most after global 21
+# the stand on the ramp before volume 13, and its ticks at most after global 21
 STAND13, STAND13_MOST = (18.8, 9.9), 3000
 DOOR_SHUTS = (2, 32)        # goals past which a door shuts behind the player: no retreat back along the trail to it
 

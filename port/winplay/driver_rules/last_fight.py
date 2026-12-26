@@ -157,7 +157,7 @@ class LastFight(Rule):
         once the jump is over."""
         s = self.s
         if 0 < s.get("climb_until", 0) - tick < 200:
-            return True                         # (the jump is let end)
+            return True                         # (the jump goes on to its end)
         for (x0, x1, y0, y1, top), places, to in CRAWLS:
             if x0 <= pos[0] <= x1 and y0 <= pos[1] <= y1 and pos[2] < top:
                 break

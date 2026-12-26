@@ -134,7 +134,7 @@ def one_left_alone_is_gone_up_to():
 
 @check
 def first_waits_at_a_hole():
-    """At the edge of a hole the first of two waits for the second, for so long at the most; one alone, and one whose
+    """At the edge of a hole the first of two waits for the second, for so long at most; one alone, and one whose
     second is near, below or without a unit, goes in at once."""
     for way, own, most in (("shared", (6.0, 0.0, 0.0), 300), ("shared", (1.0, 0.0, 0.0), 0),
                            ("shared", (1.0, 0.0, -4.0), 0), ("shared", None, 0), ("new", (6.0, 0.0, 0.0), 0)):
@@ -212,7 +212,7 @@ def control_on_its_own_floor():
 @check
 def control_that_never_answers():
     """After NO_ANSWER presses for nothing the unit goes back to the last checkpoint: something may have come to rest
-    before the control. Twice for a goal at the most; from then on it only goes on pressing."""
+    before the control. Twice for a goal at most; from then on it only goes on pressing."""
     d, sent, logs = begun(121, "bridge8")
     at, presses = [4.5, 0.0, 29.3], [0]
     d.look_to = d.step_before = lambda *a: False

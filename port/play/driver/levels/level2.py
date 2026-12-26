@@ -192,7 +192,7 @@ class Level2:
             self.push(pos, fw, to, max(2, min(40, int(flat(pos, to) / SPEED * 0.8 + 0.5))), tick, "volume 5")
 
     def forget_walk(self):
-        """The walk to a volume begins anew."""
+        """The walk to a volume begins again."""
         for k in WALK_STATE:
             self.s.pop(k, None)
 

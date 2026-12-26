@@ -262,8 +262,8 @@ def program(prefix=""):
     return PROGRAM + "\n".join(declared) + "\nstatic void *all(void *) {\n" + "\n".join(calls) + "\n\treturn 0; }\n" + MAIN
 
 
-def run(words, **options):
-    return subprocess.run([str(w) for w in words], cwd=ROOT, capture_output=True, text=True, **options)
+def run(arguments, **options):
+    return subprocess.run(list(map(str, arguments)), cwd=ROOT, capture_output=True, text=True, **options)
 
 
 def results(folder, form):
@@ -299,8 +299,8 @@ def results_on_arm(folder, kind, sse):
     source.parent.mkdir(parents=True)
     source.write_text("// @flags /O2%s\n#include \"%s\"\n" % (" /arch:SSE" * sse, HERE / "float_unit_test.cpp"))
     objects, made = source.with_suffix(".o"), folder / "run"
-    command = [word for word in probe.command(probe.settings(target=kind, cc="cdecl", as_written=True), str(source), folder)
-               if word != "-fsyntax-only"]
+    command = [argument for argument in probe.command(probe.settings(target=kind, cc="cdecl", as_written=True), str(source),
+                                                       folder) if argument != "-fsyntax-only"]
     done = probe.arm_object(command[:-1] + ["-O2", command[-1]], objects, None)
     if done.returncode:
         sys.exit("the patterns do not compile for %s:\n%s" % (kind, done.stderr[-2000:]))

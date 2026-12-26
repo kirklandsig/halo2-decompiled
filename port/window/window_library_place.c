@@ -120,7 +120,7 @@ static void port_library_place_back(void)
 static struct
 {
 	int displays; /* how many there were as full screen began */
-	int wanted;   /* the window is to be shown anew after a short wait */
+	int wanted;   /* the window is to be shown again after a short wait */
 	double at;
 } port_library_anew;
 
