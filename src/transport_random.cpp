@@ -2,7 +2,7 @@
 /* Random bytes for identifiers of games and sessions. */
 
 #include "transport_and_player_cache.h"
-#include "base_definitions.h"
+#include "globals.h"
 #include <xtl.h>
 #include <stdlib.h>
 #include <time.h>
@@ -23,8 +23,8 @@ void transport_get_random_bytes(long count, byte *buffer)
 	dword seed = rand() ^ GetTickCount() ^ now;
 	for (long i = 0; i < count; i++)
 	{
-		seed = seed * 0x19660d + 0x3c6ef35f;
+		seed = seed * k_random_multiplier + k_random_increment;
 		/* The two shifts and multiplication select the high byte of the updated seed. */
-		buffer[i] = (byte)(((seed >> 16) * 256) >> 16);
+		buffer[i] = (byte)(((seed >> k_random_result_shift) * 256) >> k_random_result_shift);
 	}
 }

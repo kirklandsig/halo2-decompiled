@@ -1,13 +1,12 @@
 // @flags /O2 /Gr /arch:SSE
-// The request of an effect to spawn the creatures of a swarm, which takes one of the five spawn slots.
+// Effects share a fixed pool of swarm spawn slots.
 
 #include "base_definitions.h"
-#include "globals.h"
 #include "swarm.h"
 #include "swarm_spawn_request.h"
 #include "swarm_spawn_slot_setup.h"
 
-// Returns the first of the five slots whose delay is not above 0, or NONE.
+// A slot is available as soon as its delay expires.
 __forceinline short swarm_find_free_spawn_slot()
 {
 	short slot_index;
@@ -27,5 +26,6 @@ void __stdcall swarm_request_effect_spawn(long character_index, long delay_ticks
 {
 	short slot_index = swarm_find_free_spawn_slot();
 	if (slot_index != NONE)
-		swarm_initialize_spawn_slot(character_index, delay_ticks, source_object_index, node_index, minimum_speed, maximum_speed, matrix, slot_index);
+		swarm_initialize_spawn_slot(character_index, delay_ticks, source_object_index, node_index,
+			minimum_speed, maximum_speed, matrix, slot_index);
 }

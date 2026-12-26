@@ -31,8 +31,6 @@ CHECK_OFFSET(s_object_carrier_list_entry, active, 0xe5);
 
 enum { k_object_carrier_capacity = 32 };
 
-enum { k_object_carrier_capacity = 32 };
-
 /* Each entry uses the same index as its carrier in object_indices. The list is locked during a map. */
 struct s_object_carrier_list_state
 {

@@ -25,7 +25,7 @@ enum
 	k_block_slot_mask = 0xffff,
 	k_block_salt_shift = 16,
 	k_block_alignment_bits = 0,
-	k_block_pool_valid = 1
+	k_block_pool_mark = 1
 };
 
 // Sets up an allocator without blocks. The data array of maximum_count blocks is built right behind manager,
@@ -39,7 +39,7 @@ void physical_memory_allocator_setup(s_page_cache_allocator *manager, const char
 
 	record_pool_initialize_in_place(block_pool, name, maximum_count, sizeof(s_physical_block),
 		k_block_alignment_bits, g_memory_noop_allocator);
-	block_pool->valid = k_block_pool_valid;
+	block_pool->valid = k_block_pool_mark;
 	record_pool_release_all(block_pool);
 
 	memset(manager, 0, sizeof(s_page_cache_allocator));

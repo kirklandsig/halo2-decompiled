@@ -5,7 +5,10 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "real_math_types.h"
-#include "object_queries.h"
+#include "object_datum.h"
+#include "object_tag_definitions.h"
+#include "normalize3d.h"
+#include "layout_checks.h"
 #include "trigger_volumes.h"
 #include "object_base_type.h"
 #include "render_model_nodes_and_permutations.h"
@@ -21,10 +24,8 @@ enum
 	k_trigger_volume_maximum_objects = 128
 };
 
-/* A trigger volume of the scenario. position is a corner of the box, and extents its size along the
-   forward, left and up axes from there. object_name_index is NONE for a volume placed in the world;
-   otherwise the box is placed on the node node_name of that object. radius is how far
-   trigger_volume_list_objects searches around the center. */
+// Extents run from the position corner along the forward, left and up axes.
+// A named object places the box relative to one of its nodes.
 struct s_trigger_volume
 {
 	byte unknown00[4];
@@ -36,45 +37,19 @@ struct s_trigger_volume
 	point3f position;
 	vector3f extents;
 	real radius;
-	byte unknown40[0x44 - 0x40];
+	short kill_volume_index;
+	byte unknown42[2];
 };
-
-struct s_trigger_volume_list_view
-{
-	byte unknown000[0x108];
-	long trigger_volume_count;
-	s_trigger_volume *trigger_volumes;
-};
-
-struct s_trigger_volume_object_view
-{
-	long definition_index;
-	byte unknown004[0x30 - 4];
-	point3f center;
-	byte unknown03c[0x116 - 0x3c];
-	short node_matrices_offset;
-};
-
-struct s_trigger_volume_object_header
-{
-	byte unknown00[8];
-	s_trigger_volume_object_view *object;
-};
-
-struct s_trigger_volume_object_definition_view
-{
-	byte unknown00[0x38];
-	long model_index;
-};
-
-#define TRIGGER_VOLUME_OBJECT_GET(index) (((s_trigger_volume_object_header *)g_object_headers->data)[(index) & 0xffff].object)
+CHECK_OFFSET(s_trigger_volume, position, 0x24);
+CHECK_OFFSET(s_trigger_volume, kill_volume_index, 0x40);
+CHECK_SIZE(s_trigger_volume, 0x44);
 
 /* Gets the matrix from the volume's space to the world. Returns false when the object it is placed on does
    not exist or has no such node. The object is looked up twice to match the original's code. */
 // @retail 0x11c380
 bool trigger_volume_get_matrix(long trigger_volume_index, transform4x3f *matrix)
 {
-	s_trigger_volume *trigger_volume = &((s_trigger_volume_list_view *)g_scenario)->trigger_volumes[trigger_volume_index];
+	s_trigger_volume *trigger_volume = &((s_trigger_volume *)g_scenario->trigger_volumes)[trigger_volume_index];
 	bool result = false;
 
 	if (trigger_volume->object_name_index != NONE)
@@ -82,13 +57,14 @@ bool trigger_volume_get_matrix(long trigger_volume_index, transform4x3f *matrix)
 		long object_index = object_from_scenario_name(trigger_volume->object_name_index);
 		if (object_index != NONE)
 		{
-			s_trigger_volume_object_view *object = TRIGGER_VOLUME_OBJECT_GET(object_index);
-			s_trigger_volume_object_definition_view *definition = (s_trigger_volume_object_definition_view *)g_tag_instances[object->definition_index & 0xffff].bytes;
-			long node_index = model_find_node_by_name(definition->model_index, trigger_volume->node_name);
+			s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
+			s_object_definition *definition =
+				(s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+			long node_index = model_find_node_by_name(definition->model.tag_index, trigger_volume->node_name);
 			if (node_index != NONE)
 			{
 				matrix4x3_from_position_and_axes(matrix, &trigger_volume->position, &trigger_volume->forward, &trigger_volume->up);
-				object = TRIGGER_VOLUME_OBJECT_GET(object_index);
+				object = OBJECT_DATUM_AT(object_index);
 				transform4x3f *node_matrices = (transform4x3f *)((byte *)object + object->node_matrices_offset);
 				matrix4x3_concatenate(&node_matrices[(short)node_index], matrix, matrix);
 				result = true;
@@ -103,16 +79,7 @@ bool trigger_volume_get_matrix(long trigger_volume_index, transform4x3f *matrix)
 	return result;
 }
 
-PRIVATE __forceinline vector3f *trigger_volume_scale_extents(real factor, vector3f const *extents, vector3f *result)
-{
-	result->i = factor * extents->i;
-	result->j = factor * extents->j;
-	result->k = factor * extents->k;
-	return result;
-}
-
-/* Tells whether a point is inside a trigger volume; a point on a face is outside. The point is brought into
-   the volume's space as matrix4x3_unapply_point does. */
+// Undo translation, scale and rotation in that order. A point on any face is outside.
 // @retail 0x11c470
 bool trigger_volume_contains_point(long trigger_volume_index, point3f const *point)
 {
@@ -121,7 +88,7 @@ bool trigger_volume_contains_point(long trigger_volume_index, point3f const *poi
 
 	if (trigger_volume_get_matrix(trigger_volume_index, &matrix))
 	{
-		s_trigger_volume *trigger_volume = &((s_trigger_volume_list_view *)g_scenario)->trigger_volumes[trigger_volume_index];
+		s_trigger_volume *trigger_volume = &((s_trigger_volume *)g_scenario->trigger_volumes)[trigger_volume_index];
 		if (matrix.scale != 0.0f)
 		{
 			real x = point->x - matrix.position.x;
@@ -151,7 +118,8 @@ bool trigger_volume_contains_point(long trigger_volume_index, point3f const *poi
 bool trigger_volume_contains_object(long object_index, long trigger_volume_index)
 {
 	bool result = false;
-	if (object_index != NONE && trigger_volume_contains_point(trigger_volume_index, &TRIGGER_VOLUME_OBJECT_GET(object_index)->center))
+	if (object_index != NONE &&
+		trigger_volume_contains_point(trigger_volume_index, &OBJECT_DATUM_AT(object_index)->bounds_center))
 		result = true;
 	return result;
 }
@@ -178,9 +146,8 @@ static inline point3f *trigger_volume_apply_point(transform4x3f const *matrix, p
 	return out;
 }
 
-/* Makes a new object list of the objects whose center is inside a trigger volume. type_mask chooses the
-   object types, NONE all of them. The radius search returns at most 128 candidates. The list stays
-   empty if the volume has no world transform or its center has no cluster. */
+// Search the sphere around the box, then test each candidate's center against the box itself.
+// Return an empty list if the volume cannot be placed or its center has no cluster.
 // @retail 0x11c5f0
 long trigger_volume_list_objects(long trigger_volume_index, long type_mask)
 {
@@ -189,22 +156,23 @@ long trigger_volume_list_objects(long trigger_volume_index, long type_mask)
 
 	if (trigger_volume_get_matrix(trigger_volume_index, &matrix))
 	{
-		s_trigger_volume *trigger_volume = &((s_trigger_volume_list_view *)g_scenario)->trigger_volumes[trigger_volume_index];
+		s_trigger_volume *trigger_volume = &((s_trigger_volume *)g_scenario->trigger_volumes)[trigger_volume_index];
 		point3f center;
 		s_location location;
 
-		trigger_volume_scale_extents(0.5f, &trigger_volume->extents, (vector3f *)&center);
+		vector3f_scale(&trigger_volume->extents, 0.5f, (vector3f *)&center);
 		trigger_volume_apply_point(&matrix, &center, &center);
 		location_find_for_position(&location, &center);
 		if (location.cluster_index != NONE)
 		{
 			long objects[k_trigger_volume_maximum_objects];
-			long count = objects_search_by_radius(k_object_search_all_partitions, type_mask, &location, &center, trigger_volume->radius, objects, k_trigger_volume_maximum_objects);
+			long count = objects_search_by_radius(k_object_search_all_partitions, type_mask, &location, &center,
+				trigger_volume->radius, objects, k_trigger_volume_maximum_objects);
 			for (long i = 0; i < count; i++)
 			{
 				long object_index = objects[i];
 				if (object_index != NONE &&
-					trigger_volume_contains_point(trigger_volume_index, &TRIGGER_VOLUME_OBJECT_GET(object_index)->center))
+					trigger_volume_contains_point(trigger_volume_index, &OBJECT_DATUM_AT(object_index)->bounds_center))
 				{
 					object_list_prepend(list_index, object_index);
 				}

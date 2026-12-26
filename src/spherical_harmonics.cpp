@@ -9,6 +9,8 @@
 
 enum
 {
+	k_linear_order = 2,
+	k_quadratic_order = 3,
 	k_spherical_harmonics_maximum_order = 4,
 	k_spherical_harmonics_maximum_coefficients =
 		k_spherical_harmonics_maximum_order * k_spherical_harmonics_maximum_order
@@ -16,8 +18,12 @@ enum
 
 #define k_spherical_harmonics_pi 3.14159265f
 
-/* Writes the values of the first order * order basis functions in a direction to result. It always writes at
-   least four values and never more than 16. The order of the steps matches the original's code. */
+#define k_directional_light_pi 3.141593f
+#define k_linear_light_normalization 0.75f
+#define k_higher_order_light_normalization 1.0625f
+
+/* Write the constant and linear terms even for a lower order. Each further band adds two more terms
+   than the previous one. The order of the steps matches the original's code. */
 // @retail 0x143360
 void spherical_harmonics_evaluate_direction(vector3f const *direction, dword order, real *result)
 {
@@ -32,14 +38,16 @@ void spherical_harmonics_evaluate_direction(vector3f const *direction, dword ord
 	result[1] = band1 * y * -0.5f;
 	result[2] = band1 * z * 0.5f;
 	result[3] = band1 * x * -0.5f;
-	if (order > 2)
+
+	// The five quadratic terms reuse products of the direction components.
+	if (order > k_linear_order)
 	{
 		real sqrt15 = sqrtf(15.0f);
 		real band2 = sqrt15 * inverse_sqrt_pi;
 		real xy = y * x;
 		real xx = x * x;
 		real yy = y * y;
-		real xx_yy = xx - yy;
+		real xx_minus_yy = xx - yy;
 		real zz = z * z;
 
 		result[4] = xy * band2 * 0.5f;
@@ -49,38 +57,38 @@ void spherical_harmonics_evaluate_direction(vector3f const *direction, dword ord
 		real quadratic_xz = z * x;
 		quadratic_xz *= band2;
 		result[7] = quadratic_xz * -0.5f;
-		result[8] = xx_yy * sqrt15 * inverse_sqrt_pi * 0.25f;
-		if (order > 3)
+		result[8] = xx_minus_yy * sqrt15 * inverse_sqrt_pi * 0.25f;
+
+		// The seven cubic terms complete the fourth order.
+		if (order > k_quadratic_order)
 		{
 			real sqrt2 = (real)sqrt(2.0);
 			real sqrt35 = (real)sqrt(35.0);
 			real band3_35 = sqrt35 * sqrt2;
-			real zz5 = zz * 5.0f;
+			real five_zz = zz * 5.0f;
 			real sqrt105 = (real)sqrt(105.0);
 			real sqrt21 = (real)sqrt(21.0);
 			real band3_21 = sqrt21 * sqrt2;
 			result[9] = (xx * 3.0f - yy) * band3_35 * inverse_sqrt_pi * y * -0.125f;
 			result[10] = xy * sqrt105 * inverse_sqrt_pi * z * 0.5f;
 			real sqrt7 = (real)sqrt(7.0);
-			result[12] = sqrt7 * (zz5 - 3.0f) * inverse_sqrt_pi * z * 0.25f;
-			real xx_3yy = xx - yy * 3.0f;
-			result[11] = (zz5 - 1.0f) * band3_21 * inverse_sqrt_pi * y * -0.125f;
+			result[12] = sqrt7 * (five_zz - 3.0f) * inverse_sqrt_pi * z * 0.25f;
+			real xx_minus_3yy = xx - yy * 3.0f;
+			result[11] = (five_zz - 1.0f) * band3_21 * inverse_sqrt_pi * y * -0.125f;
 			real cubic_x = inverse_sqrt_pi * x;
-			cubic_x *= zz5 - 1.0f;
+			cubic_x *= five_zz - 1.0f;
 			cubic_x *= band3_21;
 			result[13] = cubic_x * -0.125f;
 			real cubic_difference = inverse_sqrt_pi * z;
 			cubic_difference *= sqrt105;
-			cubic_difference *= xx_yy;
+			cubic_difference *= xx_minus_yy;
 			result[14] = cubic_difference * 0.25f;
-			result[15] = xx_3yy * band3_35 * inverse_sqrt_pi * x * -0.125f;
+			result[15] = xx_minus_3yy * band3_35 * inverse_sqrt_pi * x * -0.125f;
 		}
 	}
 }
 
-/* Gives the order * order coefficients of a directional light for each color. order is at most 4. The light
-   is scaled by pi / 0.75, or by pi / 1.0625 above order 2. green_result and blue_result may be NULL. The
-   result is always true. */
+// Scale the same directional basis for each requested color. Only the red output is required.
 // @retail 0x146020
 bool spherical_harmonics_evaluate_directional_light(vector3f const *direction, dword order, real red, real green, real blue,
 	real *red_result, real *green_result, real *blue_result)
@@ -92,13 +100,13 @@ bool spherical_harmonics_evaluate_directional_light(vector3f const *direction, d
 	dword i;
 
 	spherical_harmonics_evaluate_direction(direction, order, coefficients);
-	normalization = 0.75f;
-	if (order > 2)
+	normalization = k_linear_light_normalization;
+	if (order > k_linear_order)
 	{
-		normalization = 1.0625f;
+		normalization = k_higher_order_light_normalization;
 	}
-	/* 3.141593f differs by 1 ULP from k_spherical_harmonics_pi; kept to match the original's code. */
-	normalization = 3.141593f / normalization;
+	/* This value of pi is one ULP above k_spherical_harmonics_pi. Keep it to match the original's code. */
+	normalization = k_directional_light_pi / normalization;
 	count = order * order;
 
 	scale = normalization * red;

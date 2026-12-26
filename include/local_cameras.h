@@ -13,7 +13,7 @@ extern s_sound_system_clock_view *g_sound_system_globals;
 /* The index field identifies the listener's cluster for sound transmission. */
 struct s_local_camera
 {
-	byte leaf_index[4];
+	long leaf_index;
 	short index;
 	bool active;
 	byte unknown07[0x30 - 0x7];

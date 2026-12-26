@@ -1,12 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-/* Compatible sounds share a voice and its channel. A reference count keeps both in use until the
-   last sound releases them. */
+// Compatible sounds can share a driver voice and its positional buffer.
+// Each sound still has its own streaming channel.
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 #include "real_math_types.h"
-#include "object_queries.h"
 #include "sound_sources.h"
 #include <math.h>
 #include <string.h>
@@ -16,7 +15,19 @@
 #include "structure_location.h"
 #include "static_memory_pool.h"
 #include "sound_class_definitions.h"
-#include "record_pool.h"
+#include "sound_driver.h"
+#include "sound_permutation_timing.h"
+#include "layout_checks.h"
+
+enum
+{
+	_sound_location_ambient_bit = 0,
+	k_voice_buffer_word_shift = 5,
+	k_voice_buffers_per_word = 1 << k_voice_buffer_word_shift,
+	k_voice_buffer_bit_mask = k_voice_buffers_per_word - 1
+};
+
+#define k_voice_match_tolerance 0.0001f
 
 /* a playing sound in g_sound_sources, as the voices see it */
 struct s_voice_playing_sound
@@ -26,9 +37,12 @@ struct s_voice_playing_sound
 	long object_index;
 	s_sound_source_callbacks const *source;
 	s_sound_source_location location;
-	byte marker[0x30];
+	byte marker[sizeof(s_sound_effect_marker)];
 	byte unknown8c[0xbc - 0x8c];
 };
+
+CHECK_SIZE(s_voice_playing_sound, sizeof(s_sound_playback));
+CHECK_OFFSET(s_voice_playing_sound, marker, 0x5c);
 
 /* A shared driver voice records the last tick when its position was updated, or NONE before placement. */
 struct s_shared_driver_voice
@@ -41,10 +55,13 @@ struct s_shared_driver_voice
 	short reference_count;
 	long object_index;
 	s_sound_source_callbacks const *source;
-	byte marker[0x30];
+	byte marker[sizeof(s_sound_effect_marker)];
 	long last_update_ticks;
 	s_sound_position position;
 };
+
+CHECK_SIZE(s_shared_driver_voice, 0x6c);
+CHECK_OFFSET(s_shared_driver_voice, position, 0x48);
 
 /* the sound settings the voices are sized by */
 struct s_sound_voice_settings
@@ -53,24 +70,18 @@ struct s_sound_voice_settings
 	short maximum_voice_count;
 };
 
-struct s_sound_tag_class_view
-{
-	byte unknown00[2];
-	char sound_class_index;
-};
-
 /* the sound system's state, as the voices read it */
 struct s_sound_system_voice_view
 {
 	byte unknown00[0x70];
-	dword channel_bits[2];
+	dword voice_buffer_bits[k_sound_driver_voice_count / k_voice_buffers_per_word];
 	byte unknown78[8];
 	dword last_update_ticks;
 };
 
-struct s_sound_system_clock_view;
+CHECK_OFFSET(s_sound_system_voice_view, last_update_ticks, 0x80);
 
-/* Keeps every sound on a voice of its own. Nothing sets it. */
+// Setting this would force each sound to use a separate voice.
 bool g_sound_voice_sharing_disabled;
 
 #define TEST_BIT(flags, bit) (((flags) >> (bit)) & 1)
@@ -85,7 +96,8 @@ bool sound_voices_initialize(s_sound_voice_settings const *settings)
 {
 	bool result = false;
 
-	g_sound_voice_pool = record_pool_new_in_static_memory(settings->maximum_voice_count, "sound voices", sizeof(s_shared_driver_voice));
+	g_sound_voice_pool = record_pool_new_in_static_memory(settings->maximum_voice_count, "sound voices",
+		sizeof(s_shared_driver_voice));
 	if (g_sound_voice_pool)
 	{
 		g_sound_voice_pool->valid = true;
@@ -115,32 +127,35 @@ void sound_voices_update_locations(void)
 
 /* The pragma keeps the calls below out of line, to match the original's code. */
 #pragma inline_depth(0)
-/* Different classes can share a voice when reverb gains match and obstruction scales differ by less than 0.0001. */
+// Reverb gains must match exactly. Allow a small difference in obstruction scales.
 // @retail 0x21e1d0
 long sound_classes_match(long class_a, long class_b)
 {
 	if (class_a != class_b)
 	{
-		if (!(sound_class_by_index((short)class_a)->base_reverb_gain == sound_class_by_index((short)class_b)->base_reverb_gain &&
-			(real)fabs((double)(sound_class_by_index((short)class_a)->obstruction_attenuation_scale - sound_class_by_index((short)class_b)->obstruction_attenuation_scale)) < 0.0001f))
+		if (!(sound_class_by_index((short)class_a)->base_reverb_gain ==
+			sound_class_by_index((short)class_b)->base_reverb_gain &&
+			(real)fabs((double)(sound_class_by_index((short)class_a)->obstruction_attenuation_scale -
+				sound_class_by_index((short)class_b)->obstruction_attenuation_scale)) < k_voice_match_tolerance))
 			return false;
 	}
 	return true;
 }
 #pragma inline_depth(255)
 
-/* Sharing requires matching source callbacks, ambient flags and compatible classes. With callbacks,
-   the object must match and the marker comparison must succeed. Otherwise the cluster and leaf must
-   match and each position and velocity component must differ by less than 0.0001. */
+// A tracked sound must have the same callbacks, object and marker. For untracked sounds,
+// compare the cluster and leaf exactly and allow small differences in position and velocity.
 // @retail 0x21e0b0
 long sound_voice_matches(s_voice_playing_sound const *sound, s_shared_driver_voice const *voice)
 {
 	s_sound_source_callbacks const *source = voice->source;
 	bool matched = false;
 
+	// Keep the tag lookup here. Calling sound_definition_get changes the order of the loads.
 	if (source == sound->source &&
-		voice->ambient == TEST_BIT(sound->location.flags, 0) &&
-		(byte)sound_classes_match((char)voice->sound_class_index, ((s_sound_tag_class_view *)g_tag_instances[sound->definition_index & 0xffff].bytes)->sound_class_index))
+		voice->ambient == TEST_BIT(sound->location.flags, (long)_sound_location_ambient_bit) &&
+		(byte)sound_classes_match((char)voice->sound_class_index,
+			((s_sound_definition *)g_tag_instances[sound->definition_index & 0xffff].bytes)->sound_class_index))
 	{
 		if (source)
 		{
@@ -154,37 +169,37 @@ long sound_voice_matches(s_voice_playing_sound const *sound, s_shared_driver_voi
 		{
 			matched = sound->location.spatial.location.cluster_index == voice->position.location.cluster_index &&
 				sound->location.spatial.location.leaf_index == voice->position.location.leaf_index &&
-				fabs(sound->location.spatial.position.x - voice->position.position.x) < 0.0001f &&
-				fabs(sound->location.spatial.position.y - voice->position.position.y) < 0.0001f &&
-				fabs(sound->location.spatial.position.z - voice->position.position.z) < 0.0001f &&
-				fabs(sound->location.spatial.velocity.i - voice->position.velocity.i) < 0.0001f &&
-				fabs(sound->location.spatial.velocity.j - voice->position.velocity.j) < 0.0001f &&
-				fabs(sound->location.spatial.velocity.k - voice->position.velocity.k) < 0.0001f;
+				fabs(sound->location.spatial.position.x - voice->position.position.x) < k_voice_match_tolerance &&
+				fabs(sound->location.spatial.position.y - voice->position.position.y) < k_voice_match_tolerance &&
+				fabs(sound->location.spatial.position.z - voice->position.position.z) < k_voice_match_tolerance &&
+				fabs(sound->location.spatial.velocity.i - voice->position.velocity.i) < k_voice_match_tolerance &&
+				fabs(sound->location.spatial.velocity.j - voice->position.velocity.j) < k_voice_match_tolerance &&
+				fabs(sound->location.spatial.velocity.k - voice->position.velocity.k) < k_voice_match_tolerance;
 		}
 	}
 	return matched && !g_sound_voice_sharing_disabled;
 }
 
-// Moves a voice to where its sound is, only for the first of its sounds at each system time. Returns whether
-// it did. orphaned tells whether the voice had never been placed before.
+// Only the first sound to update the voice this tick sets its position.
+// first_placement is true if this voice has no earlier update.
 // @retail 0x21dff0
-bool sound_voice_update(s_voice_playing_sound const *sound, bool *orphaned, long voice_index)
+bool sound_voice_update(s_voice_playing_sound const *sound, bool *first_placement, long voice_index)
 {
 	bool result = false;
 	s_shared_driver_voice *voice = sound_voice_get(voice_index);
-	dword time = ((s_sound_system_voice_view *)g_sound_system_globals)->last_update_ticks;
+	dword update_ticks = ((s_sound_system_voice_view *)g_sound_system_globals)->last_update_ticks;
 
-	*orphaned = voice->last_update_ticks == NONE;
-	if (voice->last_update_ticks != time)
+	*first_placement = voice->last_update_ticks == NONE;
+	if (voice->last_update_ticks != update_ticks)
 	{
 		voice->position = sound->location.spatial;
-		voice->last_update_ticks = time;
+		voice->last_update_ticks = update_ticks;
 		result = true;
 	}
 	return result;
 }
 
-// Takes a sound off a voice. The last sound frees the voice and its channel.
+// The last sound releases the positional buffer as well as the voice.
 // @retail 0x21e050
 void sound_voice_release(long voice_index)
 {
@@ -196,23 +211,17 @@ void sound_voice_release(long voice_index)
 		{
 			if (voice->buffer_index != NONE)
 			{
-				dword *bits = ((s_sound_system_voice_view *)g_sound_system_globals)->channel_bits;
+				dword *bits = ((s_sound_system_voice_view *)g_sound_system_globals)->voice_buffer_bits;
 				long bit = voice->buffer_index;
 
-				bits[bit >> 5] &= ~(1 << (bit & 31));
+				bits[bit >> k_voice_buffer_word_shift] &= ~(1 << (bit & k_voice_buffer_bit_mask));
 			}
 			record_pool_release(g_sound_voice_pool, voice_index);
 		}
 	}
 }
 
-static inline s_sound_tag_class_view *sound_tag_get(long definition_index)
-{
-	return (s_sound_tag_class_view *)g_tag_instances[definition_index & 0xffff].bytes;
-}
-
-/* Finds the voice that a playing sound can share, or makes a new one, and counts the sound in it. Returns
-   NONE when there is no free voice or channel. */
+// Reuse a matching voice first. A new one needs both a free pool entry and a driver buffer.
 // @retail 0x21de90
 long sound_voice_find_or_create(s_voice_playing_sound const *sound)
 {
@@ -232,6 +241,7 @@ long sound_voice_find_or_create(s_voice_playing_sound const *sound)
 		}
 	}
 
+	// Reserve the buffer first and return it if the voice allocation fails.
 	if (voice_index == NONE && g_sound_voice_pool->actual_count < g_sound_voice_pool->maximum_count)
 	{
 		short buffer_index = sound_channel_allocate();
@@ -241,14 +251,14 @@ long sound_voice_find_or_create(s_voice_playing_sound const *sound)
 			voice_index = record_pool_allocate(g_sound_voice_pool);
 			if (voice_index != NONE)
 			{
-				s_sound_tag_class_view *tag;
+				s_sound_definition *tag;
 
 				voice = sound_voice_get(voice_index);
-				tag = sound_tag_get(sound->definition_index);
+				tag = sound_definition_get(sound->definition_index);
 				voice->reference_count = 0;
 				voice->last_update_ticks = NONE;
 				voice->sound_class_index = tag->sound_class_index;
-				voice->ambient = TEST_BIT(sound->location.flags, 0);
+				voice->ambient = TEST_BIT(sound->location.flags, (long)_sound_location_ambient_bit);
 				voice->position = sound->location.spatial;
 				memcpy(voice->marker, sound->marker, sizeof(voice->marker));
 				voice->object_index = sound->object_index;
@@ -262,6 +272,7 @@ long sound_voice_find_or_create(s_voice_playing_sound const *sound)
 		}
 	}
 
+	// The first sound and later sounds acquire their references here.
 	if (voice_index != NONE)
 	{
 		s_shared_driver_voice *shared = sound_voice_get(voice_index);

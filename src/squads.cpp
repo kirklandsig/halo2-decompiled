@@ -1,8 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-/* The walks over the actors of a squad and over the squads of a squad group. */
+// Squad members form a list. Squad groups form a tree, visited children first.
 
-#include "base_definitions.h"
-#include "globals.h"
 #include "squads.h"
 
 // Starts a walk over the actors of a squad, or over the unassigned actors for NONE.
@@ -20,8 +18,7 @@ s_actor_datum *squad_advance_member_cursor(s_squad_actor_iterator *iterator)
 	return squad_actors_next(iterator);
 }
 
-// Starts a walk over the squads of a group and of the groups below it, at the first group that has no groups
-// below.
+// Descend to the first leaf so that the walk visits every subgroup before its parent.
 // @retail 0x204db0
 void squad_group_begin_subtree_walk(s_squad_group_iterator *iterator, long squad_group_index)
 {
@@ -35,8 +32,7 @@ void squad_group_begin_subtree_walk(s_squad_group_iterator *iterator, long squad
 	iterator->next_squad_index = iterator->group->first_squad_index;
 }
 
-// Returns the next squad of the walk, or NULL at the end. The squads of the groups below come before the
-// group's own.
+// After the last squad in a group, descend into its next sibling or return to its parent.
 // @retail 0x204e10
 s_squad_datum *squad_group_advance_subtree_cursor(s_squad_group_iterator *iterator)
 {
@@ -49,8 +45,8 @@ s_squad_datum *squad_group_advance_subtree_cursor(s_squad_group_iterator *iterat
 				iterator->group = NULL;
 				return NULL;
 			}
-			long group_index = iterator->group->next_sibling_index;
-			if (group_index == NONE)
+			long sibling_or_child_index = iterator->group->next_sibling_index;
+			if (sibling_or_child_index == NONE)
 			{
 				iterator->group = squad_group_get(iterator->group->parent_index);
 				iterator->next_squad_index = iterator->group->first_squad_index;
@@ -59,10 +55,10 @@ s_squad_datum *squad_group_advance_subtree_cursor(s_squad_group_iterator *iterat
 			{
 				do
 				{
-					iterator->group = squad_group_get(group_index);
-					group_index = iterator->group->first_child_index;
+					iterator->group = squad_group_get(sibling_or_child_index);
+					sibling_or_child_index = iterator->group->first_child_index;
 				}
-				while (group_index != NONE);
+				while (sibling_or_child_index != NONE);
 				iterator->next_squad_index = iterator->group->first_squad_index;
 			}
 		}

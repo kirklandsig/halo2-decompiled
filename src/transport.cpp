@@ -4,7 +4,6 @@
    or are reset. */
 
 #include "transport_and_player_cache.h"
-#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
@@ -12,25 +11,35 @@
 #include "globals.h"
 #include "transport.h"
 #include "network_session_codecs.h"
-#include "record_pool.h"
+#include "layout_checks.h"
 #include "transport_title_address_forget.h"
 #include "xnet_key_registry.h"
+
+enum
+{
+	k_transport_pool_pages = 12,
+	k_ethernet_receive_queue_length = 8,
+	k_ip_fragment_packet_limit = 4,
+	k_ip_fragment_size_in_256_bytes = 8,
+	k_socket_limit = 24,
+	k_socket_buffer_kilobytes = 8,
+	k_security_registration_limit = 40,
+	k_qos_data_limit_in_dwords = 0xff
+};
 
 s_transport_globals g_transport_globals;
 
 DWORD g_transport_ethernet_link_status;
 
-/* A valid slot marks a registration that transport_shutdown must release. */
 void transport_address_cache_initialize(void);
-
 void transport_start_network_libraries(void);
 void transport_shutdown(void);
 
 /* The same as record_pool_activate, written out here to match the original's code. */
-static inline void transport_data_make_valid(s_record_pool *data)
+static inline void transport_data_make_valid(s_record_pool *pool)
 {
-	data->valid = true;
-	record_pool_release_all(data);
+	pool->valid = true;
+	record_pool_release_all(pool);
 }
 
 // Reads the state of the Ethernet link, keeps it and tells whether the link is active.
@@ -85,10 +94,11 @@ void transport_reset(void)
 	}
 }
 
-// Registers the functions of a network module, each of which may be null; all get context as their argument.
+// Registers the functions of a network module, passing context to each non-null callback.
 // There is room for eight modules, and nothing checks that limit.
 // @retail 0x8d770
-void transport_register_transition_functions(transport_transition_function startup, transport_transition_function shutdown, transport_transition_function reset, void *context)
+void transport_register_transition_functions(transport_transition_function startup, transport_transition_function shutdown,
+	transport_transition_function reset, void *context)
 {
 	g_transport_globals.initialization_callbacks[g_transport_globals.transition_function_count] = startup;
 	g_transport_globals.shutdown_functions[g_transport_globals.transition_function_count] = shutdown;
@@ -132,16 +142,18 @@ void transport_start_network_libraries(void)
 		XNetStartupParams parameters = { 0 };
 		parameters.cfgSizeOfStruct = sizeof(parameters);
 		parameters.cfgFlags = 0;
-		parameters.cfgPrivatePoolSizeInPages = 12;
-		parameters.cfgEnetReceiveQueueLength = 8;
-		parameters.cfgIpFragMaxSimultaneous = 4;
-		parameters.cfgIpFragMaxPacketDiv256 = 8;
-		parameters.cfgSockMaxSockets = 24;
-		parameters.cfgSockDefaultRecvBufsizeInK = 8;
-		parameters.cfgSockDefaultSendBufsizeInK = 8;
-		parameters.cfgKeyRegMax = 8;
-		parameters.cfgSecRegMax = 40;
-		parameters.cfgQosDataLimitDiv4 = 0xff;
+		parameters.cfgPrivatePoolSizeInPages = k_transport_pool_pages;
+		parameters.cfgEnetReceiveQueueLength = k_ethernet_receive_queue_length;
+		parameters.cfgIpFragMaxSimultaneous = k_ip_fragment_packet_limit;
+		parameters.cfgIpFragMaxPacketDiv256 = k_ip_fragment_size_in_256_bytes;
+		parameters.cfgSockMaxSockets = k_socket_limit;
+		parameters.cfgSockDefaultRecvBufsizeInK = k_socket_buffer_kilobytes;
+		parameters.cfgSockDefaultSendBufsizeInK = k_socket_buffer_kilobytes;
+		parameters.cfgKeyRegMax = k_session_key_count;
+		parameters.cfgSecRegMax = k_security_registration_limit;
+		parameters.cfgQosDataLimitDiv4 = k_qos_data_limit_in_dwords;
+
+		// Start the services in dependency order so a failure can unwind each earlier startup.
 		XNetGetEthernetLinkStatus();
 		if (XNetStartup(&parameters) == 0)
 		{
@@ -159,6 +171,8 @@ void transport_start_network_libraries(void)
 						transport_data_make_valid(g_transport_and_bandwidth_globals.qos_attempts);
 						g_transport_and_bandwidth_globals.are_qos_attempts_available = true;
 					}
+
+					// Modules can now use the local addresses and probe pool.
 					for (long i = 0; i < g_transport_globals.transition_function_count; i++)
 					{
 						if (g_transport_globals.initialization_callbacks[i])
@@ -192,7 +206,7 @@ void transport_shutdown(void)
 				g_transport_globals.shutdown_functions[i](g_transport_globals.contexts[i]);
 		}
 		qos_attempts_release_all();
-		for (long key = 0; key < 8; key++)
+		for (long key = 0; key < k_session_key_count; key++)
 		{
 			s_xnet_registry_entry *entry = SESSION_KEY_ENTRY(key);
 			if (entry->valid)
@@ -208,14 +222,15 @@ void transport_shutdown(void)
 	}
 }
 
-// Clears the first 0x144 bytes, including the cached addresses and all eight registration slots.
+// Clear the cached addresses and key slots, leaving the probe pool and bandwidth estimate alone.
 // Shutdown and reset invalidate the cached title address.
 // @retail 0x7a840
 void transport_address_cache_initialize(void)
 {
-    memset(&g_transport_and_bandwidth_globals.is_address_cache_ready, 0, 0x144);
-    transport_register_transition_functions(0,
-        (transport_transition_function)transport_title_address_forget,
-        (transport_transition_function)transport_title_address_forget, 0);
-    g_transport_and_bandwidth_globals.is_address_cache_ready = 1;
+	memset(&g_transport_and_bandwidth_globals.is_address_cache_ready, 0,
+		offsetof(s_transport_and_bandwidth_globals, are_qos_attempts_available));
+	transport_register_transition_functions(0,
+		(transport_transition_function)transport_title_address_forget,
+		(transport_transition_function)transport_title_address_forget, 0);
+	g_transport_and_bandwidth_globals.is_address_cache_ready = 1;
 }

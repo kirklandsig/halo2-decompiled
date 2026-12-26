@@ -1,14 +1,10 @@
 // @flags /O1 /Gr
-/* Finds the user interface's tags for the kind of map that is loaded (campaign, multiplayer or main menu):
-   the shared globals, the user interface globals that they name, and the skins in those. Also builds the
-   default game variant of a game type from the variant settings tag. */
+// The scenario selects the UI tags for campaign, multiplayer or the main menu.
 
 #include "base_definitions.h"
 #include "globals.h"
-#include "window_channels.h"
 #include "ui_widget_base.h"
 #include "ui_definition.h"
-#include "record_pool.h"
 #include "saved_game_variant_types.h"
 #include "game_variant_validation.h"
 #include "game_variant_fields.h"
@@ -88,9 +84,8 @@ s_sprite_placement *ui_definition_get_skin(short index)
 	return result;
 }
 
-/* Applies the loaded shared globals' settings to the built-in defaults, then resets an invalid variant.
-   saved_game_type is the e_saved_game_type of a variant. The settings of the first type are at 0, and
-   saved_game_get_variant_index maps the type to the built-in preset. */
+// Start with the built-in preset, then apply the map's overrides and validate the result.
+// The tag lists settings in saved file order starting with Slayer. Presets use a different order.
 // @retail 0x1489b5
 void ui_game_variant_build_default(s_game_variant *variant, long saved_game_type)
 {
@@ -98,11 +93,12 @@ void ui_game_variant_build_default(s_game_variant *variant, long saved_game_type
 	long settings_tag_index = ui_mode_definition_get()->game_variant_settings.tag_index;
 	if (settings_tag_index != NONE)
 	{
-		s_game_variant_settings *settings =
-			(s_game_variant_settings *)g_tag_instances[settings_tag_index & 0xffff].bytes;
-		s_game_engine_default_settings *defaults = &settings->engines[saved_game_type - 1];
-		for (long i = 0; i < defaults->setting_count; i++)
-			game_variant_set_setting(defaults->settings[i].setting_index, variant, defaults->settings[i].value);
+		s_game_variant_settings *settings = (s_game_variant_settings *)g_tag_instances[settings_tag_index & 0xffff].bytes;
+		s_game_engine_default_settings *defaults =
+			&settings->engines[saved_game_type - (long)k_saved_game_file_first_variant_type];
+		for (long setting = 0; setting < defaults->setting_count; setting++)
+			game_variant_set_setting(defaults->settings[setting].setting_index, variant,
+				defaults->settings[setting].value);
 	}
 	game_variant_validate_or_reset(variant);
 }

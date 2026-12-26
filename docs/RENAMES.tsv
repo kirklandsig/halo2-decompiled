@@ -30449,3 +30449,6 @@ identifier	c_replication_packet_client::v6	c_replication_packet_client::acknowle
 identifier	c_replication_packet_client::v7	c_replication_packet_client::report_delivery
 field	s_object_interpolated_value_globals.values	table.object_indices
 field	s_object_interpolated_value_globals.flag	map_active
+field	s_object_ai_data.target_state	body_marker_side
+field	s_object_ai_data.animation_name0	pending_animation_mode
+field	s_object_ai_data.animation_name4	pending_animation_name
