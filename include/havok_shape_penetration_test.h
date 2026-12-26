@@ -7,7 +7,14 @@
 #include <xmmintrin.h>
 #include "havok_simplex_support_vertex.h"
 
-struct s_havok_penetration_transform;
+#include "layout_checks.h"
+
+class c_havok_support_shape;
+
+struct s_havok_penetration_transform
+{
+	__m128 rows[4];
+};
 
 #define k_simplex_max_vertex_count 4
 enum { k_simplex_support_point_count = 2 * k_simplex_max_vertex_count };
@@ -111,5 +118,35 @@ class c_havok_random_vector_generator
 public:
 	void havok_penetration_generate_retry_offset(long seed, float low, float high, float *out);
 };
+
+/* The first three vectors rotate the second shape into the first shape's frame.
+   Retries shift the fourth vector, the position of the second shape. */
+class c_havok_convex_penetration_query
+{
+public:
+	union
+	{
+		s_havok_penetration_transform transform;
+		struct
+		{
+			__m128 axes[3];
+			__m128 position;
+		};
+	};
+	c_havok_support_shape *first;
+	c_havok_support_shape *second;
+	s_havok_support_simplex *simplex;
+	long attempts;
+	__m128 *differences;
+
+	long havok_convex_query_penetration(long result_address);
+};
+
+CHECK_SIZE(c_havok_convex_penetration_query, 0x60);
+CHECK_OFFSET(c_havok_convex_penetration_query, position, 0x30);
+CHECK_OFFSET(c_havok_convex_penetration_query, first, 0x40);
+CHECK_OFFSET(c_havok_convex_penetration_query, simplex, 0x48);
+CHECK_OFFSET(c_havok_convex_penetration_query, attempts, 0x4c);
+CHECK_OFFSET(c_havok_convex_penetration_query, differences, 0x50);
 
 #endif

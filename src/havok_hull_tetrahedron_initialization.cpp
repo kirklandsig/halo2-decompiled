@@ -59,17 +59,8 @@ HAVOK_EMBEDDED_ARRAY(s_havok_hull_face_array, s_havok_hull_seed_face,
 HAVOK_EMBEDDED_ARRAY(s_havok_hull_builder_vertices, s_havok_hull_seed_vertex,
 	k_havok_hull_embedded_vertex_count, k_havok_array_block_tag)
 
-class c_havok_penetration_hull
-{
-public:
-	char unknown0[8];
-	s_havok_hull_face_pointers free_records;
-	s_havok_hull_face_array faces;
-	s_havok_hull_builder_vertices vertices;
-
-	c_havok_penetration_hull(__m128 const *corner_0, __m128 const *corner_1, __m128 const *corner_2, __m128 const *corner_3);
-	void havok_hull_build_initial_tetrahedron();
-};
+#define HAVOK_HULL_CONSTRUCTION
+#include "havok_penetration_hull.h"
 
 // Each corner is the difference between a pair of support points, one from each shape.
 // @retail 0x309a50

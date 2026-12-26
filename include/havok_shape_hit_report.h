@@ -39,4 +39,25 @@ public:
 	long early_out_fraction; // Initial hit fraction, stored as float bits. Each shape decides how to use this limit.
 };
 
+/* The ray query calls slot 8 to test the shape before reporting a hit. */
+class c_havok_castable_shape
+{
+public:
+	virtual void slot_0() {}
+	virtual void slot_1() {}
+	virtual void slot_2() {}
+	virtual void slot_3() {}
+	virtual void slot_4() {}
+	virtual void slot_5() {}
+	virtual void slot_6() {}
+	virtual void slot_7() {}
+	virtual s_havok_shape_cast_answer cast_ray(void const *query, __m128 *out) const
+	{
+		s_havok_shape_cast_answer found = { false };
+		return found;
+	}
+
+	void havok_shape_report_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const;
+};
+
 #endif

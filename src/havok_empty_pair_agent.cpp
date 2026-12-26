@@ -2,17 +2,8 @@
 // The shared empty agent has no contact manager and reports no hits for any pair query.
 
 #include "empty_pair_agent.h"
+#include "havok_phantom_agent.h"
 #include "game_subsystem_callbacks.h"
-
-class c_havok_body_pair_listener;
-class c_havok_pair_query_defaults
-{
-public:
-	virtual ~c_havok_pair_query_defaults() {}
-	virtual void havok_phantom_agent_penetrations(long first_body, long second_body, long collision_input, c_havok_body_pair_listener *listener);
-	virtual void havok_phantom_agent_ignore_query(long first_body, long second_body, long collision_input, long collector);
-	virtual void havok_phantom_agent_ignore_cast(long first_body, long second_body, long collision_input, long collector, long start_collector);
-};
 
 // @retail 0x301a50
 c_havok_empty_pair_agent::c_havok_empty_pair_agent()

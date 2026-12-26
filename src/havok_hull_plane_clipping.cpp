@@ -1,14 +1,7 @@
 // @flags /O2 /GL-
 // The horizon search clips an interval using the signed distance of the new point
 // from each face plane. The first vertex of the face serves as the plane origin.
-#include <xmmintrin.h>
-
-enum
-{
-	_havok_hull_face_mark_above_low = 1,
-	_havok_hull_face_mark_not_above_low = 2,
-	_havok_hull_face_mark_empty_interval = 4
-};
+#include "havok_penetration_hull.h"
 
 enum
 {
@@ -17,16 +10,6 @@ enum
 };
 
 #define k_havok_hull_plane_margin 1e-05f
-
-class c_havok_hull_clipping_plane
-{
-public:
-	__m128 direction;
-	long field_10;
-	__m128 const *origin;
-
-	int havok_hull_clip_projection_interval(__m128 const *point, float *low, float *high) const;
-};
 
 // The horizon search follows faces above the lower bound (1) and takes boundary edges from
 // their neighbors at or below it (2). An empty interval (4) ends the search with failure.

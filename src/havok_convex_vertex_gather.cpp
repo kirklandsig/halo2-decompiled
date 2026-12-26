@@ -4,53 +4,6 @@
 #include "havok_shape_hit_report.h"
 #include "havok_vertex_id.h"
 #include "convex_shape_queries.h"
-#include "layout_checks.h"
-
-// The reach query calls slot 12 for a support vertex. The ray query calls slot 8 for a hit.
-class c_havok_convex_reach_view
-{
-public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
-	virtual void slot_6() {}
-	virtual void slot_7() {}
-	virtual void slot_8() {}
-	virtual void slot_9() {}
-	virtual void slot_10() {}
-	virtual void slot_11() {}
-	virtual void support(__m128 const *direction, __m128 *out) const {}
-
-	char unknown4[8];
-	float radius;
-
-	float reach(__m128 const *direction) const;
-};
-
-class c_havok_castable_shape
-{
-public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
-	virtual void slot_6() {}
-	virtual void slot_7() {}
-	virtual s_havok_shape_cast_answer cast_ray(void const *query, __m128 *out) const
-	{
-		s_havok_shape_cast_answer found = { false };
-		return found;
-	}
-
-	void havok_shape_report_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const;
-};
-
-CHECK_LAYOUT(offsetof(c_havok_convex_reach_view, radius) == offsetof(c_convex_shape, radius));
 
 float c_convex_shape::reach(__m128 const *direction) const
 {

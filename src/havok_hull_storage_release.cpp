@@ -74,19 +74,8 @@ struct s_havok_hull_vertex_allocation
 	}
 };
 
-class c_havok_penetration_hull_storage
-{
-public:
-	long field_0;
-	long field_4;
-	s_havok_hull_pointer_storage free_records;
-	char unknown14[0x19c];
-	s_havok_hull_face_allocation faces;
-	char unknown1bc[0x1f44];
-	s_havok_hull_vertex_allocation vertices;
-
-	~c_havok_penetration_hull_storage();
-};
+#define HAVOK_HULL_RELEASE
+#include "havok_penetration_hull.h"
 
 // The member destructors release each array independently.
 // @retail 0x309990

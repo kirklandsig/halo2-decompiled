@@ -62,16 +62,6 @@ public:
 	virtual void slot1(long a, long b) = 0;
 };
 
-// The agent uses the same empty handler for closest points and collision processing.
-class c_havok_pair_query_defaults
-{
-public:
-	virtual ~c_havok_pair_query_defaults() {}
-	virtual void havok_phantom_agent_penetrations(long a, long b, long c, c_havok_body_pair_listener *listener);
-	virtual void havok_phantom_agent_ignore_query(long a, long b, long c, long d);
-	virtual void havok_phantom_agent_ignore_cast(long a, long b, long c, long d, long e);
-};
-
 // Reports the pair to the collector without testing the shapes.
 // @retail 0x2ed7b0
 void c_havok_pair_query_defaults::havok_phantom_agent_penetrations(long a, long b, long c, c_havok_body_pair_listener *listener)

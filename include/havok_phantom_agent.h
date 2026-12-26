@@ -10,4 +10,19 @@ struct s_havok_collision_dispatcher;
    Closest point queries and linear casts report no hits. */
 void __cdecl havok_phantom_agent_register(s_havok_collision_dispatcher *table);
 
+class c_havok_body_pair_listener;
+
+/* Phantoms report the pair on overlap. Empty and multiray agents also use the handlers that ignore queries. */
+class c_havok_pair_query_defaults
+{
+public:
+	virtual ~c_havok_pair_query_defaults() {}
+	virtual void havok_phantom_agent_penetrations(long first_body, long second_body,
+		long collision_input, c_havok_body_pair_listener *listener);
+	virtual void havok_phantom_agent_ignore_query(long first_body, long second_body,
+		long collision_input, long collector);
+	virtual void havok_phantom_agent_ignore_cast(long first_body, long second_body,
+		long collision_input, long collector, long start_collector);
+};
+
 #endif
