@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* Simulation messages encode each coordinate with a fixed number of bits. World positions use the
-   level bounds and relative positions use -10 to 10 on each axis. The machine list uses a 16-bit mask
-   followed by one six-byte address per set bit. */
+/* Writes and reads positions and the list of machines in simulation messages. Each coordinate is rounded to one of the evenly
+   spaced values that its number of bits can tell apart between two bounds. One step is the distance between two of these
+   values, and a quantized position counts the steps from the lower bound on each axis. World positions use the level bounds
+   and relative positions use -10 to 10 on each axis.
+   Start at simulation_write_position. The machine list uses a 16-bit mask followed by one six-byte address per set bit. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -18,7 +20,7 @@
 enum { k_position_axis_count = 3 };
 #define k_relative_position_limit 10.0f
 
-/* the leaf of the world that a point is in, or NONE when it is outside the world */
+/* Finds the leaf of the world, a part of the space inside the level, that a point is in. NONE when it is outside the world. */
 static inline long world_leaf(real const *point)
 {
 	return bsp3d_find_leaf(g_structure_bsp3d, 0, (point3f *)point);
@@ -32,7 +34,8 @@ const real_bounds g_simulation_relative_position_bounds_table[k_position_axis_co
 	{ -k_relative_position_limit, k_relative_position_limit }
 };
 
-/* Each offset moves at most one quantization step per axis. The search tries straight up first. */
+/* The neighbours that simulation_write_position tries for a rounded position outside the world, in this order. Each offset
+   moves at most one step per axis. The search tries straight up first. */
 long g_simulation_position_nudge_table[][k_position_axis_count] =
 {
 	{ 0, 0, 1 },
@@ -63,7 +66,9 @@ static __forceinline bool quantized_step(long *candidate, long const *quantized,
 	return true;
 }
 
-/* With keep_inside, rounding an interior point outside the world triggers a search for the first
+/* Writes a world position, each coordinate as the number of steps from the lower bound of the loaded level section. A
+   coordinate outside the bounds is moved to the nearer one.
+   Rounding can move a point from inside the world to outside it. With keep_inside, that triggers a search for the first
    interior neighbour in g_simulation_position_nudge_table. If none fits, the original rounded
    position is sent. Points already outside the world skip the search. */
 // @retail 0x86d20
@@ -100,6 +105,7 @@ void simulation_write_position(s_bitstream *stream, real const *position, long b
 		bitstream_write_number(stream, quantized[i], bits);
 }
 
+/* Reads a world position that simulation_write_position wrote with the same number of bits. */
 // @retail 0x86e40
 void simulation_read_position(s_bitstream *stream, real *position, long bits)
 {
@@ -137,6 +143,7 @@ void simulation_write_relative_position(s_bitstream *stream, long bits, real con
 		bitstream_write_number(stream, quantized[i], bits);
 }
 
+/* Reads a relative position that simulation_write_relative_position wrote with the same number of bits. */
 // @retail 0x86f50
 void simulation_read_relative_position(s_bitstream *stream, long bits, real *position)
 {
@@ -158,7 +165,8 @@ void simulation_write_machines(s_bitstream *stream, s_simulation_machine_list co
 	}
 }
 
-/* Clears the addresses of absent machines and returns false if the stream runs out. */
+/* Reads the game's machine mask and puts the address of each machine in it at the slot of its bit. Clears the addresses of
+   absent machines and returns false if the stream runs out. */
 // @retail 0x87c80
 bool simulation_read_machines(s_bitstream *stream, s_simulation_machine_list *machines)
 {

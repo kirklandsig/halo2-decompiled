@@ -441,7 +441,7 @@ public:
 	virtual long payload_size() { return k_game_engine_event_bytes; }
 	virtual long entity_count() { return 0; }
 	virtual bool allows_pending_deletion() { return false; }
-	virtual bool applies_to_recipient(s_replication_event_node *queued_event, struct s_event_mask *recipient);
+	virtual bool applies_to_recipient(s_replication_event_node *queued_event, struct s_replication_observer_set *recipient);
 	virtual void estimate_bits(void *queued_event, long context, long *bits);
 	virtual real relevance(long queued_event, long context, long maximum_distance_bits);
 	virtual void describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer);

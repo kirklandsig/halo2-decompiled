@@ -283,7 +283,7 @@ void c_unit_type::estimate_creation_bits(long entity, long observers, long *bits
 void c_unit_type::describe_creation(s_creation_request *request, long observers, long buffer_size, char *buffer)
 {
 	real relevance = k_fixed_creation_relevance;
-	s_creation_weight *entry = &g_network_configuration.creation_weights[request->definition_index];
+	s_creation_weight *entry = &g_network_configuration.creation_weights[request->entity_type];
 	if (!(entry->weight > g_math_real_zero))
 		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)observers, 0);
 	string_format_bounded(buffer, buffer_size, "unit creation: relevance=%5.3f", relevance);
@@ -343,7 +343,7 @@ void c_unit_type::on_identifier_changed(s_simulation_entity *entity)
 // Fills in the unit's creation data from the object and its controlling player. The object supplies
 // emblem_settings even without a player. The player's separate appearance stays zero in that case.
 // @retail 0x9d280
-void c_unit_type::fill_creation_data(long object_index, long data_size, s_entity_state *state)
+void c_unit_type::fill_creation_data(long object_index, long data_size, s_object_creation_data *state)
 {
 	s_unit_entity_state *unit_state = (s_unit_entity_state *)state;
 	s_unit_record *unit = UNIT_OBJECT(object_index);
@@ -429,7 +429,7 @@ void c_game_engine_player_entity_definition::estimate_creation_bits(long entity,
 void c_game_engine_player_entity_definition::describe_creation(s_creation_request *request, long observers, long buffer_size, char *buffer)
 {
 	real relevance = k_fixed_creation_relevance;
-	s_creation_weight *entry = &g_network_configuration.creation_weights[request->definition_index];
+	s_creation_weight *entry = &g_network_configuration.creation_weights[request->entity_type];
 	if (!(entry->weight > g_math_real_zero))
 		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)observers, 0);
 	string_format_bounded(buffer, buffer_size, "player creation: relevance=%5.3f", relevance);
@@ -623,7 +623,7 @@ void c_breakable_surface_group_entity_definition::estimate_creation_bits(long en
 void c_breakable_surface_group_entity_definition::describe_creation(s_creation_request *request, long observers, long buffer_size, char *buffer)
 {
 	real relevance = k_fixed_creation_relevance;
-	s_creation_weight *entry = &g_network_configuration.creation_weights[request->definition_index];
+	s_creation_weight *entry = &g_network_configuration.creation_weights[request->entity_type];
 	if (!(entry->weight > g_math_real_zero))
 		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)observers, 0);
 	string_format_bounded(buffer, buffer_size, "breakable surface group creation: relevance=%5.3f", relevance);

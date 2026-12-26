@@ -1,5 +1,7 @@
-/* The simulation registers items, projectiles, weapons and devices along with events for handling
-   weapons, using devices, reporting hits and enforcing game rules. */
+/* The data of events about weapons, projectiles, the Assault bomb and betrayals, as their senders and
+   simulation_item_events.cpp share it, and the definition object of each entity type and event in that file.
+   simulation_definitions_register enters these objects in the table by which the simulation finds the definition for a
+   type number. Their classes are in item_and_device_entities.h and event_definitions.h. */
 
 #ifndef SIMULATION_ITEM_EVENTS_H
 #define SIMULATION_ITEM_EVENTS_H
@@ -9,7 +11,7 @@
 #include "real_math_types.h"
 #include <string.h>
 
-/* Only the material effect carries a material index and surface normal. */
+/* What a detonation plays on the other machines. Only the material effect carries a material index and surface normal. */
 enum e_projectile_effect_flags
 {
 	k_detonation_effect_flag = 1,
@@ -18,7 +20,7 @@ enum e_projectile_effect_flags
 	k_detonation_sound_flag = 8
 };
 
-// Both player indices travel without their salts.
+// A betrayed player asks the host to remove the betrayer. Both player indices are slots without their salts.
 struct s_boot_request
 {
 	long player_to_remove;
@@ -40,7 +42,8 @@ struct s_bomb_effect_event
 CHECK_OFFSET(s_bomb_effect_event, position, 4);
 CHECK_SIZE(s_bomb_effect_event, 0x10);
 
-/* The host checks the revision and both inventory slots before allowing a pickup. */
+/* A client asks to pick up a weapon. The host checks the revision and both inventory slots against the unit's own before
+   allowing it. The revision is the unit's inventory version, which advances when its weapons change. */
 struct s_weapon_pickup_payload
 {
 	union
@@ -53,7 +56,9 @@ struct s_weapon_pickup_payload
 			char secondary_weapon_slot;
 		};
 	};
-	long pickup_mode; /* All values 0 to 7 decode. The host accepts only 3 to 6. */
+	/* A _give_weapon_ value from unit_object_type.h. All values 0 to 7 decode. The host accepts only 3 and 4, which add
+	   or replace the primary weapon, and 5 and 6, which add or replace the offhand weapon. */
+	long pickup_mode;
 };
 CHECK_OFFSET(s_weapon_pickup_payload, pickup_mode, 4);
 

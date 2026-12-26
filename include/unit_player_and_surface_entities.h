@@ -92,7 +92,7 @@ public:
 	virtual void on_identifier_changed(s_simulation_entity *entity);
 
 	/* Fill the creation data from the unit and its player. */
-	virtual void fill_creation_data(long object_index, long data_size, s_entity_state *state);
+	virtual void fill_creation_data(long object_index, long data_size, s_object_creation_data *state);
 	/* Refresh requested groups from the live unit and return the mask of changes. */
 	virtual long collect_object_changes(long object_index, long requested_flags, long state_size, long state);
 	/* Return true for a living unit. A joining machine must receive it before synchronization finishes. */

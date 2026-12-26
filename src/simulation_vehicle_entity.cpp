@@ -30,7 +30,7 @@ enum
 
 c_vehicle_type g_simulation_entity_vehicle;
 
-static void object_state_clear(s_entity_state *state)
+static void object_state_clear(s_object_creation_data *state)
 {
 	memset(state, 0, sizeof(*state));
 }
@@ -68,7 +68,7 @@ void c_object_type_definition::on_identifier_changed(s_simulation_entity *link)
 
 // Copies the live object's placement, appearance and model variant into the creation message.
 // @retail 0xa0700
-void c_object_type_definition::fill_creation_data(long object_index, long data_size, s_entity_state *state)
+void c_object_type_definition::fill_creation_data(long object_index, long data_size, s_object_creation_data *state)
 {
 	// The object pointer for the model variant is saved before the state is cleared.
 	// The object pointer is read again after the clear to match the original's code.
@@ -147,7 +147,7 @@ bool c_object_type_definition::read_creation_data(long data_size, s_entity_info 
 void c_vehicle_type::describe_creation(s_creation_request *request, long observers, long size, char *buffer)
 {
 	real relevance = k_fixed_creation_relevance;
-	s_creation_weight *entry = &g_network_configuration.creation_weights[request->definition_index];
+	s_creation_weight *entry = &g_network_configuration.creation_weights[request->entity_type];
 
 	if (!(entry->weight > g_math_real_zero))
 		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance,

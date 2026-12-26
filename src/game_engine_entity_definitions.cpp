@@ -1020,7 +1020,7 @@ void c_game_engine_statborg_entity_definition::describe_creation(s_creation_requ
 	long size, char *buffer)
 {
 	real relevance = -1.0f;
-	s_creation_weight *entry = &g_network_configuration.creation_weights[request->definition_index];
+	s_creation_weight *entry = &g_network_configuration.creation_weights[request->entity_type];
 	if (!(entry->weight > g_math_real_zero))
 		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance,
 			(s_relevance_observers const *)observers, 0);
@@ -1315,7 +1315,7 @@ void c_game_engine_entity_definition::describe_creation(s_creation_request *requ
 	long size, char *buffer)
 {
 	real relevance = -1.0f;
-	s_creation_weight *entry = &g_network_configuration.creation_weights[request->definition_index];
+	s_creation_weight *entry = &g_network_configuration.creation_weights[request->entity_type];
 	if (!(entry->weight > g_math_real_zero))
 		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance,
 			(s_relevance_observers const *)observers, 0);
