@@ -162,6 +162,7 @@ void light_build_projection_constants(
 			result->depth_axis.k = depth_direction->k * depth_scale;
 			real depth_offset = cone->near_distance + light_shape->origin_offset;
 			result->depth_bias = depth_scale * depth_offset;
+			// First-person lights skip the fade near the light source.
 			if (k_light_in_first_person_flag & light_definition->flags)
 			{
 				result->falloff_axis = *g_real_math_zero_vector3d;
@@ -194,6 +195,7 @@ void light_build_projection_constants(
 		__assume(0);
 	}
 
+	// Save the original projection before shifting the light's texture.
 	*unshifted_u_axis = *(vector4f *)&result->texture_u_axis;
 	*unshifted_v_axis = *(vector4f *)&result->texture_v_axis;
 	vector3f_add_scaled(&result->texture_u_axis, &result->depth_axis, light_frame->texture_offset_u, &result->texture_u_axis);
@@ -378,6 +380,7 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long vertex_buf
 			color.red = (state->upper.red - state->lower.red) * scale + state->lower.red;
 			color.green = (state->upper.green - state->lower.green) * scale + state->lower.green;
 			color.blue = (state->upper.blue - state->lower.blue) * scale + state->lower.blue;
+			// Both colors use the current state's scale during a transition.
 			if (point->flags & k_contrail_point_changes_state_flag)
 			{
 				s_contrail_point_state *next = &definition->states[point->state_index + 1];
@@ -449,6 +452,7 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long vertex_buf
 		case _contrail_flat:
 		case _contrail_flat_second:
 			{
+				// Both edges stay at the height of the trail point.
 				vector2f side;
 				if (previous)
 				{
@@ -476,6 +480,7 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long vertex_buf
 			break;
 		case _contrail_faces_camera:
 			{
+				// Turn the ribbon around the segment to face the camera.
 				vector3f view, direction, side;
 				if (previous)
 				{
@@ -520,6 +525,7 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long vertex_buf
 		outer->position.x = second.x;
 		outer->position.y = second.y;
 		outer->position.z = second.z;
+		// Both edges fade together as the viewing angle changes.
 		color.alpha *= contrail_point_get_angle_fade(&point->position, &normal, (byte *)definition,
 			input->shader->angle_fade_mode);
 		color.alpha = PIN(color.alpha, 0.0f, 1.0f);
