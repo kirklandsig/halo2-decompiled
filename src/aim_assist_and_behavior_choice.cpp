@@ -7,6 +7,7 @@
 #include "object_masks_storage.h"
 #include "bit_vector.h"
 #include "object_tag_definitions.h"
+#include "model_tag.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -110,7 +111,6 @@ enum
 #define k_candidate_can_home_flag 2
 #define k_biped_allows_lock 1
 #define k_biped_homing_mask 6
-#define k_marker_allows_lock 1
 #define k_marker_homing_mask 0x12
 #define k_behavior_state_on_foot_shift 0
 #define k_behavior_state_driver_shift 1
@@ -1758,7 +1758,7 @@ bool aim_assist_candidate_build(long object_index, bool is_nonhostile, long mark
 		}
 		else
 			sphere_find_point_nearest_line(direction, &candidate->point, &first->position, origin, marker->radius);
-		if (marker->flags & k_marker_allows_lock)
+		if (marker->flags & (int)k_marker_allows_lock)
 			candidate->flags |= k_candidate_can_lock_on_flag;
 		else
 			candidate->flags &= ~k_candidate_can_lock_on_flag;

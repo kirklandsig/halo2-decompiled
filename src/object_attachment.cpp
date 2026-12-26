@@ -714,7 +714,7 @@ bool object_is_seen_by_player(long object_index)
 				{
 					byte *model = g_tag_instances[model_index & 0xffff].bytes;
 					byte *const &kept_model = model;
-					real range = ((s_model_tag_view *)kept_model)->visibility_range;
+					real range = ((s_model_tag_view *)kept_model)->distance_settings.end_distance;
 					if (range > 0.0f)
 					{
 						range *= k_cleanup_range_scale;

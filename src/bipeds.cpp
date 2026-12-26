@@ -1371,7 +1371,7 @@ void __stdcall biped_late_update(long biped_object_index)
 								// For scenery, surface packs a 5-bit model region and an 8-bit permutation.
 								// Their collision indices form the high two bytes of the BSP key.
 								// Read the region byte before sign extension to keep the BSP key calculation in order.
-								byte *region = (byte *)model->regions +
+								byte *region = (byte *)model->region_mappings +
 									(surface & k_ground_region_mask) * (long)sizeof(s_model_region_mapping);
 								long permutation = (char)((byte *)((s_model_region_mapping *)region)->permutations)
 									[(surface >> k_ground_region_bits & k_ground_permutation_mask) * (long)sizeof(s_model_permutation_mapping) +

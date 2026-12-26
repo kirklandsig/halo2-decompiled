@@ -1259,9 +1259,9 @@ void matchmaking_session_build_description(c_session_listing *listing, void *des
 		output->signed_party_size_mask = RATINGS_LONG(ratings, add_mask);
 		output->signed_team_size_mask = RATINGS_LONG(ratings, group_mask);
 		if (minimum != NONE)
-			output->adjusted_minimum_level = minimum > matchmaking_hopper_lowest_matched_rating(RATINGS_LONG(ratings,
+			output->adjusted_minimum_level = minimum > matchmaking_hopper_lowest_matched_level(RATINGS_LONG(ratings,
 				maximum), hopper) ? minimum :
-				matchmaking_hopper_lowest_matched_rating(RATINGS_LONG(ratings, maximum), hopper);
+				matchmaking_hopper_lowest_matched_level(RATINGS_LONG(ratings, maximum), hopper);
 		else
 			output->adjusted_minimum_level = NONE;
 		output->available_slot_count = available;

@@ -6,13 +6,6 @@
 #include "globals.h"
 #include "marker_accessors.h"
 
-// Starting locations and teleporter markers both begin with a position and facing angle.
-struct s_marker_position_angle
-{
-	point3f position;
-	real angle;
-};
-
 // @retail 0x11c7d0
 void marker_record_get_position_and_angle(s_marker_position_angle const *record,
 	point3f *position, real *angle)

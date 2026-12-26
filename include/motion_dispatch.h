@@ -48,7 +48,9 @@ struct s_havok_solver_motion_result
 
 CHECK_SIZE(s_havok_solver_motion_result, 0x80);
 
-/* One body in the solver buffer. The fourth component of inverse_inertia holds inverse mass. */
+/* One body in the solver buffer. The fourth component of inverse_inertia holds inverse mass.
+   s_havok_diagonal_solver_state writes the axes as a transposed matrix. Constraint builders
+   read the rows directly through s_havok_jacobian_body_input in havok_solver_rows.h. */
 struct s_havok_motion_output
 {
 	unsigned char kind;
@@ -58,7 +60,7 @@ struct s_havok_motion_output
 	   bodies set it. Diagonal inertia bodies clear it and supply the transposed body axes. */
 	union
 	{
-		unsigned char enabled;
+		unsigned char axes_already_local_byte;
 		char axes_already_local;
 	};
 
@@ -71,7 +73,7 @@ struct s_havok_motion_output
 			__m128 angular_velocity;  /* body coordinates for diagonal inertia, world coordinates for a sphere */
 			__m128 inverse_inertia;
 			__m128 centre;
-			s_havok_solver_axes axes; /* s_havok_diagonal_solver_state writes these as a transposed matrix. */
+			s_havok_solver_axes axes;
 		};
 	};
 

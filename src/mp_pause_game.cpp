@@ -10,6 +10,7 @@
 #include "dialog_screens.h"
 #include "ui_widget_base.h"
 #include "mp_pause_game.h"
+#include "game_variant_validation.h"
 #include "widget_buttons_and_text.h"
 #include "record_pool.h"
 #include "session_lobby.h"
@@ -302,11 +303,12 @@ void mp_pause_game_list_choose_handicap(c_ui_screen *screen, s_controller_refere
 bool mp_pause_game_can_change_teams()
 {
 	bool result = false;
-	s_mp_pause_session_view *session = (s_mp_pause_session_view *)network_session_interface_get_game_variant();
+	s_game_variant *variant = (s_game_variant *)network_session_interface_get_game_variant();
 
-	if (session && session_lobby_is_custom_game())
+	if (variant && session_lobby_is_custom_game())
 	{
-		if ((TEST_FIELD_BIT(session->teams_enabled) || TEST_FIELD_BIT(session->allows_no_team)) && TEST_FIELD_BIT(session->allows_team_switching))
+		if ((TEST_FIELD_BIT(variant->teams_enabled) || TEST_FIELD_BIT(variant->allows_no_team)) &&
+			TEST_FIELD_BIT(variant->allows_team_switching))
 		{
 			result = true;
 		}

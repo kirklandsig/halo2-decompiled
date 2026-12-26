@@ -71,7 +71,7 @@ void *c_havok_keyframed_motion::write_state(s_havok_motion_step const *step, __m
 	out->component(4, 0) = 1.0f;
 	out->component(5, 1) = 1.0f;
 	out->component(6, 2) = 1.0f;
-	out->enabled = 1;
+	out->axes_already_local_byte = 1;
 	return (char *)out + (long)sizeof(s_havok_motion_output);
 }
 

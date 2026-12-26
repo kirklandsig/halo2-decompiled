@@ -1010,8 +1010,8 @@ static inline long adjusted_player_level(s_session_summary *summary, long player
 			long highest = session_summary_get_machine_highest_value(summary, ratings->machine_indices[player_index]);
 			if (highest != NONE)
 				// The repeated lookup matches the original code.
-				result = level > matchmaking_hopper_lowest_matched_rating(highest, hopper) ?
-					level : matchmaking_hopper_lowest_matched_rating(highest, hopper);
+				result = level > matchmaking_hopper_lowest_matched_level(highest, hopper) ?
+					level : matchmaking_hopper_lowest_matched_level(highest, hopper);
 		}
 	}
 	return result;
@@ -1067,7 +1067,7 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 			out->player_count = summary->player_count;
 			out->rated_count = 0;
 			out->maximum = 0;
-			out->minimum = k_matchmaking_hopper_maximum_rating;
+			out->minimum = k_matchmaking_hopper_maximum_level;
 			out->average = 0;
 			for (long i = 0; i < out->player_count; i++)
 			{

@@ -26,8 +26,7 @@
 
 enum
 {
-	k_hud_message_buffer_length = 256,
-	k_saved_game_batch_size = 8
+	k_hud_message_buffer_length = 256
 };
 
 // The first local campaign player gets the same message when a BSP switch finishes or is
@@ -63,18 +62,9 @@ void main_perform_change_bsp(void)
 #include "screen_widgets.h"
 #include "party_and_match_sessions.h"
 #include "settings_and_options_screens.h"
-class c_saved_game_request_group;
-struct s_storage_request;
 #if !GAME_BUILD // The PC version keeps the interface clock in the window manager.
 extern dword g_window_manager_time_ms;
 #endif
-
-// The progress screen uses the start time in milliseconds and tracks up to eight save requests.
-struct s_quit_save_slots
-{
-	dword start_time;
-	long requests[k_saved_game_batch_size];
-};
 
 // If the interface heap is full, closing old screens gives the allocation one more chance.
 static inline void *loop_allocate_with_retry(long size)
@@ -91,11 +81,11 @@ static inline void *loop_allocate_with_retry(long size)
 	return pointer;
 }
 
-static inline s_quit_save_slots *quit_save_slots_construct(s_quit_save_slots *object)
+static inline c_saved_game_request_group *quit_save_slots_construct(c_saved_game_request_group *object)
 {
-	object->start_time = g_window_manager_time_ms;
+	*(dword *)&object->start_time = g_window_manager_time_ms;
 	for (long index = 0; index < k_saved_game_batch_size; index++)
-		memset(&object->requests[index], 0, sizeof(long));
+		memset(&object->entries[index], 0, sizeof(object->entries[index]));
 	return object;
 }
 
@@ -104,13 +94,13 @@ static inline s_quit_save_slots *quit_save_slots_construct(s_quit_save_slots *ob
 // @retail 0x12bbd0
 void main_perform_quit(void)
 {
-	void *storage = loop_allocate_with_retry(sizeof(s_quit_save_slots));
-	s_quit_save_slots *saves = storage ? quit_save_slots_construct((s_quit_save_slots *)storage) : NULL;
+	void *storage = loop_allocate_with_retry(sizeof(c_saved_game_request_group));
+	c_saved_game_request_group *saves = storage ? quit_save_slots_construct((c_saved_game_request_group *)storage) : NULL;
 	// The limits on inlining keep these calls separate to match the original's code.
 	if (g_current_game->game_type == _game_state_campaign && !g_current_game->is_cooperative)
 	{
 		#pragma inline_depth(0)
-		game_state_save_to_profile((s_saved_game_read *)saved_game_request_allocate((c_saved_game_request_group *)saves,
+		game_state_save_to_profile((s_saved_game_read *)saved_game_request_allocate(saves,
 			_storage_request_campaign));
 		#pragma inline_depth()
 	}

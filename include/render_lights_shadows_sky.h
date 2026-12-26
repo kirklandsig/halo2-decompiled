@@ -144,7 +144,7 @@ real __fastcall object_get_biped_transparency(long index);
 /* Returns the opacity of an object and of its shadow, each from 0 to 255. */
 void __fastcall object_get_distance_fades(long object_index, real distance, byte *object_opacity, byte *shadow_opacity);
 
-/* Chooses level 0 (farthest) to 5 (nearest). definition points at the model tag's visibility_range.
+/* Chooses level 0 (farthest) to 5 (nearest). definition points at the model tag's distance_settings.
    Missing or invalid distances use defaults. Writes the fraction from the far end of the distance band
    toward the near end, clamped to [0, 0.9999], before allowing the previous level to persist. */
 long __fastcall object_choose_detail_level(

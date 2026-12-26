@@ -83,7 +83,7 @@ void matchmaking_update_player_levels(c_session_state_matchmaking *state)
 		long highest_level = 0;
 		long level_sum = 0;
 		long rated_players = 0;
-		long lowest_level = k_matchmaking_hopper_maximum_rating;
+		long lowest_level = k_matchmaking_hopper_maximum_level;
 		long *levels = setup->hopper_levels;
 		for (long summary_index = 0; summary_index < setup->player_count; summary_index++)
 		{

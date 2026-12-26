@@ -369,12 +369,6 @@ enum
 		offsetof(s_object_type_definition, initialize)) / sizeof(void *)
 };
 
-struct s_unit_material_sound
-{
-	byte unknown00[0x64];
-	long melee_sound_index;
-};
-
 // The actor's current weapon can override the unit's melee damage.
 struct s_unit_weapon_melee_settings
 {
@@ -2495,7 +2489,8 @@ void __stdcall unit_play_melee_impact_sounds(long unit_index, long definition_in
 			return;
 		}
 	}
-	long tag_index = ((s_unit_material_sound *)global_material_get(material_index.m_index))->melee_sound_index;
+	long tag_index = ((s_global_material *)global_material_get(material_index.m_index))->
+		sound_variants[_material_sound_variant_melee].tag_index;
 	if (tag_index != NONE)
 	{
 		sound_play_on_node(unit_index, NONE, g_real_math_origin3d, g_real_math_forward3d, 1.0f, tag_index);

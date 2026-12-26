@@ -336,7 +336,7 @@ __declspec(naked) int __fastcall matrix4x3_concatenate(
 }
 
 // Decals and visibility tests convert a plane to local coordinates in place. Both the normal
-// and distance take the inverse scale. Zero scale clears only the distance before the division.
+// and distance take the inverse scale.
 // @retail 0x1428b0
 plane3f *matrix4x3_unapply_plane(
 	transform4x3f const *matrix,
@@ -362,6 +362,7 @@ plane3f *matrix4x3_unapply_plane(
 	normal_i = plane->n.i;
 	normal_j = plane->n.j;
 	normal_k = plane->n.k;
+	// At zero scale the distance is cleared, but the normal still divides by zero, as in the original.
 	if (matrix->scale != 1.f)
 	{
 		real inverse_scale = 1.f / matrix->scale;

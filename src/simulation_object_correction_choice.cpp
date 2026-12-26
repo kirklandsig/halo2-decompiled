@@ -18,6 +18,7 @@
 #include "unit_record.h"
 #include "shape_query_base.h"
 #include "physics_model_body_assembly.h"
+#include "physics_part_tables.h"
 
 enum
 {
@@ -59,23 +60,6 @@ c_havok_temporary_capsule::~c_havok_temporary_capsule()
 
 // The world transform used in the contact test is declared inline to match the original's code.
 inline transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
-
-class c_part;
-struct s_physics_transformed_sphere;
-struct s_physics_capsule_element;
-/* The three blocks hold dead spheres, capsules and spheres. get_shape uses the capsules
-   if there are any, otherwise the last block of spheres. */
-struct s_part_table
-{
-	byte unknown00[0x20];
-	long pair_a_count;
-	s_physics_transformed_sphere *pairs_a;
-	long single_count;
-	s_physics_capsule_element *singles;
-	long pair_b_count;
-	s_physics_transformed_sphere *pairs_b;
-	c_part *get_shape(long index);
-};
 
 /* The biped definition supplies the shapes for the contact test. */
 struct s_biped_shapes_definition_view

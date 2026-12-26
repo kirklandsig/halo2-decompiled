@@ -14,18 +14,19 @@
 #define k_havok_solver_body_kind 2
 #define k_havok_solver_body_end_kind 3
 
-/* What a body's motion wrote for the solver (s_havok_motion_output), as the builders read it. The rotation turns a
+/* What a body's motion wrote for the solver (s_havok_motion_output), as the builders read it. The axes turn a
    vector of the world into the body's own coordinates. */
 struct s_havok_jacobian_body_input
 {
-	unsigned char unknown00[12];
-	unsigned char axes_already_local; /* Set when an axis can be used without the rotation. */
+	unsigned char kind;
+	unsigned char metadata[11];
+	unsigned char axes_already_local; /* Set when an axis can be used without turning it by the axes. */
 	unsigned char unknown0d[3];
 	__m128 linear_velocity;
 	__m128 angular_velocity;
 	__m128 inverse_inertia; /* The fourth component is the inverse mass. */
 	__m128 center;
-	__m128 rotation[3];
+	__m128 axes[3];
 };
 
 /* The two bodies of a constraint, and the share of the simulation step that one iteration of the solver stands for. */
@@ -256,7 +257,7 @@ struct s_havok_joint_body_transform
 };
 
 CHECK_OFFSET(s_havok_jacobian_body_input, inverse_inertia, 0x30);
-CHECK_OFFSET(s_havok_jacobian_body_input, rotation, 0x50);
+CHECK_OFFSET(s_havok_jacobian_body_input, axes, 0x50);
 CHECK_SIZE(s_havok_jacobian_body_input, 0x80);
 CHECK_SIZE(s_havok_angular_jacobian_row, 0x20);
 CHECK_SIZE(s_havok_linear_jacobian_row, 0x30);

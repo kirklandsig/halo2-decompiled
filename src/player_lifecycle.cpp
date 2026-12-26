@@ -2343,12 +2343,6 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 	}
 }
 
-struct s_marker_position_angle
-{
-	point3f position;
-	real angle;
-};
-
 /* Does the same as data_datum_iterator_next. The separate address is there to match the original's code. */
 static inline bool player_datum_iterator_next(s_data_datum_iterator *iterator)
 {

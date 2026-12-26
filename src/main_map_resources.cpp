@@ -11,10 +11,8 @@
 #include <string.h>
 #include "data_array.h"
 
-/* This file declares what it uses from other files itself, unlike the rest of the source.
-   The original compiler generates code for the whole program at once, and the order in which
-   it first sees some functions reaches as far as the network sessions: with the headers here,
-   23 of their functions no longer compile to the console's bytes. */
+/* Including headers for the declarations below changes the order in which the original
+   compiler sees functions. That changes the code of 23 network session functions. */
 struct s_page_cache_allocator;
 void physical_memory_flush(s_page_cache_allocator *physical);
 extern s_page_cache_allocator *g_animation_cache_physical_memory;

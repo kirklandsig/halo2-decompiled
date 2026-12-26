@@ -750,6 +750,7 @@ void object_set_named_region_state(long object_index, long region_name, short st
 		s_object_common_datum *object = (s_object_common_datum *)object_get(object_index);
 		s_object_definition *definition =
 			(s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
+		// An unknown region gives NONE and requests the change for every region, as in the original.
 		if (definition->model_tag_index != NONE)
 			object_region_change_damage_state(object_index,
 				model_find_region(definition->model_tag_index, (string_handle)region_name), state, true);

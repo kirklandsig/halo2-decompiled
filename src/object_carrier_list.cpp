@@ -78,6 +78,7 @@ void __stdcall object_carrier_list_erase(long object_index)
 			if (state->object_indices[i] == object_index)
 			{
 				object->in_carrier_list = false;
+				// As in the original, only the index moves. Both slots keep their motion samples.
 				state->object_indices[i] = state->object_indices[state->object_count - 1];
 				--state->object_count;
 

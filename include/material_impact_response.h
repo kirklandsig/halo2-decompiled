@@ -5,8 +5,50 @@
 #define MATERIAL_IMPACT_RESPONSE_H
 
 #include "base_definitions.h"
+#include "tag_links.h"
 
-struct s_globals_element;
+/* Impact speed and slip select these events. Sliding and rolling share the rolling sound. */
+enum
+{
+	_material_effect_impact_size_0 = 10,
+	_material_effect_impact_size_1 = 11,
+	_material_effect_impact_size_2 = 12,
+	_material_effect_sliding = 13,
+	_material_effect_rolling = 14
+};
+
+enum { _material_sound_variant_melee = 5, k_material_variant_count = 7 };
+
+// Each global material has its own variants and can refer to a table of responses to other materials.
+struct s_global_material
+{
+	long key;
+	byte unknown04[4];
+	short parent_index;
+	byte unknown0a[6];
+	long armor_group;
+	long armor_group_b;
+	byte unknown18[4];
+	real friction;
+	real restitution;
+	byte unknown24[0x34 - 0x24];
+	long breakable_surface_tag_index;  /* NONE for a material without a breakable surface. */
+	s_tag_reference sound_variants[k_material_variant_count];
+	s_tag_reference effect_variants[k_material_variant_count];
+	byte unknowna8[4];
+	s_tag_reference material_effects;
+};
+CHECK_SIZE(s_global_material, 0xb4);
+CHECK_OFFSET(s_global_material, parent_index, 8);
+CHECK_OFFSET(s_global_material, armor_group, 0x10);
+CHECK_OFFSET(s_global_material, armor_group_b, 0x14);
+CHECK_OFFSET(s_global_material, friction, 0x1c);
+CHECK_OFFSET(s_global_material, restitution, 0x20);
+CHECK_OFFSET(s_global_material, breakable_surface_tag_index, 0x34);
+CHECK_OFFSET(s_global_material, sound_variants, 0x38);
+CHECK_OFFSET(s_global_material, effect_variants, 0x70);
+CHECK_OFFSET(s_global_material, material_effects, 0xac);
+
 class c_surface_material_index;
 union point3f;
 union vector3f;
@@ -17,23 +59,13 @@ real __fastcall player_control_get_look_pitch(void);
 
 /* Both lookups use the material table in the globals tag. The first matching key wins.
    A missing key or an index outside the table gives NULL. */
-s_globals_element *__fastcall global_material_get_by_key(long key);
+s_global_material *__fastcall global_material_get_by_key(long key);
 
-s_globals_element *__fastcall global_material_get_by_index(c_surface_material_index index);
-
-/* Material events selected by impact motion and sound size. */
-enum
-{
-	_material_effect_impact_size_0 = 10,
-	_material_effect_impact_size_1 = 11,
-	_material_effect_impact_size_2 = 12,
-	_material_effect_sliding = 13,
-	_material_effect_rolling = 14
-};
+s_global_material *__fastcall global_material_get_by_index(c_surface_material_index index);
 
 /* Selects sounds and effects independently. Tries the supplied tag unless it is NONE, then the source
    material and its parents. Each lookup tries the hit material and its parents. Extra tags come from the
-   hit material itself. variant selects a slot from 0 to 6, or NONE to skip them. Events 13 and 14 use
+   hit material itself. variant selects a slot from 0 to 6, or NONE to skip them. Sliding and rolling use
    fixed slots when enabled. Each output is optional. Missing tags give NONE, as do events beyond every
    local camera's range unless ignore_distance is set. */
 void __fastcall material_effects_select_tags(

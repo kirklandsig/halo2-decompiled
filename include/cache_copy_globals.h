@@ -56,14 +56,13 @@ enum e_cache_copy_request
 
 enum
 {
-	k_cached_map_name_length = k_cache_map_path_capacity,
 	k_cache_copy_path_bytes = 0x103
 };
 
 /* A request in the current or waiting slot. An empty path marks a free slot. */
 struct s_cache_copy_request
 {
-	char map_name[k_cached_map_name_length]; /* lowercase path, including .map unless truncated */
+	char map_name[k_cache_map_path_capacity]; /* lowercase path, including .map unless truncated */
 	long priority; /* e_map_copy_priority */
 };
 CHECK_SIZE(s_cache_copy_request, 0x104);
@@ -76,15 +75,15 @@ struct s_cache_copy_progress
 };
 CHECK_SIZE(s_cache_copy_progress, 8);
 
-/* The copy reads s_cache_header through this view and fills in path and last_used.
+/* The copy reads s_cache_header through this view and fills in map_file_path and last_used.
    Each required map's source_time must match its entry in dependency_times, indexed by e_map_dependency. */
 struct s_copy_header_view
 {
-	long signature;
+	long header_signature;
 	long version;
 	long size; /* file size in bytes used to choose a slot */
 	byte unknown00c[0x20 - 0xc];
-	char path[k_cached_map_name_length];
+	char map_file_path[k_cache_map_path_capacity];
 	byte build_version[k_cache_build_version_capacity];
 	short type; /* e_map_type */
 	byte unknown142[0x14c - 0x142];

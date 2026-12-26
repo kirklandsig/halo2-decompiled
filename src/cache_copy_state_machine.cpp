@@ -82,8 +82,8 @@ bool cache_copy_advance(void)
 	case _cache_copy_state_check_header:
 		{
 			file_ref_clock_time(&g_cache_copy_globals.header.last_used);
-			strncpy(g_cache_copy_globals.header.path, g_cache_copy_globals.path, sizeof(g_cache_copy_globals.header.path));
-			g_cache_copy_globals.header.path[sizeof(g_cache_copy_globals.header.path) - 1] = 0;
+			strncpy(g_cache_copy_globals.header.map_file_path, g_cache_copy_globals.path, sizeof(g_cache_copy_globals.header.map_file_path));
+			g_cache_copy_globals.header.map_file_path[sizeof(g_cache_copy_globals.header.map_file_path) - 1] = 0;
 			success = g_cache_copy_globals.transfer_size == sizeof(s_cache_header) &&
 				cache_header_verify((s_cache_header const *)&g_cache_copy_globals.header);
 			if (success)
@@ -95,7 +95,7 @@ bool cache_copy_advance(void)
 					{
 						long slot = cache_file_slot_from_type(type);
 
-						if (!g_cache_file_table.files[slot].header.path[0] ||
+						if (!g_cache_file_table.files[slot].header.map_file_path[0] ||
 							CompareFileTime(&g_cache_file_table.files[slot].header.source_time,
 								&g_cache_copy_globals.header.dependency_times[type]) != 0)
 						{

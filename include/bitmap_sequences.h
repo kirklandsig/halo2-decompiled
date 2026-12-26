@@ -67,7 +67,8 @@ struct D3DResource;
 
 /* One image in a bitmap tag or a runtime allocation. The texture cache reads the same record as
    s_bitmap_data in texture_cache_bitmaps.cpp with a texture pointer and a numeric base address.
-   s_bitmap_predict_view keeps just the fields used for prefetch. Each level can contain several mipmaps. */
+   s_bitmap_predict_view keeps just the fields used for prefetch. Each level can contain several mipmaps.
+   The movie player uses just the part through base_address for its frame (s_bink_bitmap). */
 struct s_bitmap_element
 {
 	enum { k_bitmap_level_count = 3, k_registration_axis_count = 2 };

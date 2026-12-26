@@ -12,6 +12,7 @@
 #include "damage.h"
 #include "game_allegiances.h"
 #include "damage_event.h"
+#include "material_impact_response.h"
 #include "character_tag_accessors.h"
 #include "creature_datum.h"
 #include "player_datum.h"
@@ -149,18 +150,8 @@ enum
 	k_blast_ray_count
 };
 
-// The damage table needs only the armor pair in s_breakable_surface_material_view.
-struct s_damage_material
-{
-	byte unknown00[0x10];
-	long armor_a;
-	long armor_b;
-};
-CHECK_SIZE(s_damage_material, 0x18);
-CHECK_OFFSET(s_damage_material, armor_a, 0x10);
-CHECK_OFFSET(s_damage_material, armor_b, 0x14);
-
-// The last array from object_get_region_arrays is s_region_permutation_choice. Damage reads both state bytes as char.
+// The last array from object_get_region_arrays is s_region_permutation_choice, the displayed choices. Damage reads both
+// state bytes as char.
 struct s_damage_region_choice
 {
 	char permutation_index;
@@ -319,7 +310,6 @@ extern short g_surface_material_none;
 extern s_damage_owner const g_damage_empty_owner = { NONE, NONE, NONE };
 s_damage_owner const *g_damage_owner_none = &g_damage_empty_owner;
 
-struct s_damage_info;
 
 /* Each carrier starts with the damage left by its parent. Body and shield damage are
    fractions of their respective capacities. Constraint changes wait until both are done. */
@@ -461,68 +451,9 @@ struct s_damage_node
 };
 CHECK_SIZE(s_damage_node, 0x10);
 
-// Model damage settings govern the object and which hits it takes for its children.
-// s_model_damage_materials_view continues past the constraints to the overcharge materials.
-// Damage needs typed region, seat and constraint arrays and a surface material index.
-struct s_damage_info
-{
-	union
-	{
-		dword flags;
-		byte flags_low;
-	};
-	byte unknown04[4];
-	short default_region_index;
-	byte unknown0a[7];
-	byte damage_source;
-	byte unknown12[0x28 - 0x12];
-	real maximum_body_vitality;
-	real body_stun_damage_threshold;
-	real body_stun_time;
-	byte unknown34[4];
-	real body_recharge_limit;
-	byte unknown3c[0x8c - 0x3c];
-	real maximum_shield_vitality;
-	byte unknown90[4];
-	real shield_stun_damage_threshold;
-	real shield_stun_time;
-	byte unknown9c[4];
-	real shield_damaged_threshold;
-	byte unknowna4[4];
-	long shield_damaged_effect;
-	byte unknownac[4];
-	long shield_depleted_effect;
-	byte unknownb4[4];
-	long shield_recharge_effect;
-	long region_count;
-	s_damage_info_region *regions;
-	long node_count;
-	byte *nodes;
-	c_surface_material_index shield_material_index;
-	short default_material_index;
-	real shield_recharge_rate;
-	real body_recharge_rate;
-	long seat_count;
-	s_damage_seat *seats;
-	long joint_count;
-	s_damage_constraint *constraints;
-};
 CHECK_SIZE(s_damage_info_region, 0x38);
 CHECK_OFFSET(s_damage_info_region, damage_level_decay_rate, 0x2c);
 CHECK_OFFSET(s_damage_info_permutation, constraint_name, 0x3c);
-CHECK_SIZE(s_damage_info, 0xe8);
-CHECK_OFFSET(s_damage_info, maximum_body_vitality, 0x28);
-CHECK_OFFSET(s_damage_info, body_recharge_limit, 0x38);
-CHECK_OFFSET(s_damage_info, maximum_shield_vitality, 0x8c);
-CHECK_OFFSET(s_damage_info, shield_depleted_effect, 0xb0);
-CHECK_OFFSET(s_damage_info, shield_recharge_effect, 0xb8);
-CHECK_OFFSET(s_damage_info, nodes, 0xc8);
-CHECK_OFFSET(s_damage_info, shield_recharge_rate, 0xd0);
-CHECK_OFFSET(s_damage_info, body_recharge_rate, 0xd4);
-CHECK_OFFSET(s_damage_info, seat_count, 0xd8);
-CHECK_OFFSET(s_damage_info, seats, 0xdc);
-CHECK_OFFSET(s_damage_info, joint_count, 0xe0);
-CHECK_OFFSET(s_damage_info, constraints, 0xe4);
 CHECK_SIZE(s_damage_info_permutation, 0x50);
 
 struct s_object;
@@ -1666,11 +1597,11 @@ real damage_apply_body_resistance(long object_index, s_damage_region_accumulator
 
 	if (global_material_get(event->material_index.m_index))
 	{
-		s_damage_material *material_a = (s_damage_material *)global_material_get(event->material_index.m_index);
-		s_damage_material *material_b = (s_damage_material *)global_material_get(event->material_index.m_index);
+		s_global_material *material_a = (s_global_material *)global_material_get(event->material_index.m_index);
+		s_global_material *material_b = (s_global_material *)global_material_get(event->material_index.m_index);
 
 		result = damage_get_armor_multiplier(definition->damage_group, definition->damage_group_b,
-			material_b->armor_a, material_a->armor_b) * result;
+			material_b->armor_group, material_a->armor_group_b) * result;
 	}
 	return result;
 }
@@ -1765,9 +1696,6 @@ bool damage_permutation_can_advance_state(long region_index, long permutation_in
 	return result;
 }
 
-struct s_globals_element;
-s_globals_element *global_material_get_by_index(c_surface_material_index index);
-
 /* Charging to triple strength blocks the hit. Otherwise a vulnerable shield passes overflow to the body.
    Inside the bypass radius the body keeps the full hit as well as any overflow. Strong hits, damage
    through an empty shield and a shield drain inside that radius can delay recharge. */
@@ -1795,7 +1723,7 @@ void damage_apply_to_shield(long object_index, s_damage_effect_definition const 
 		bool ignore_difficulty = definition->category == _damage_category_ignore_difficulty;
 		real maximum_shield = object_shield_capacity(object_index, ignore_difficulty);
 		real inverse_maximum_shield = maximum_shield > 0.0f ? 1.0f / maximum_shield : 0.0f;
-		s_damage_material *material = (s_damage_material *)global_material_get_by_index(accumulator->vitality_settings->shield_material_index);
+		s_global_material *material = (s_global_material *)global_material_get_by_index(accumulator->vitality_settings->shield_material_index);
 		real multiplier = 1.0f;
 
 		// Inside the bypass radius the body keeps its original damage.
@@ -1804,7 +1732,7 @@ void damage_apply_to_shield(long object_index, s_damage_effect_definition const 
 		if (shield_damage > 0.0f && material)
 		{
 			multiplier = damage_get_armor_multiplier(definition->damage_group, definition->damage_group_b,
-				material->armor_a, material->armor_b);
+				material->armor_group, material->armor_group_b);
 		}
 
 		shield_damage = multiplier * shield_damage;
@@ -3081,8 +3009,8 @@ void __stdcall damage_distribute_across_markers(s_damage_event *event, real dama
 			if (global_material_get(event->material_index.m_index))
 			{
 				amount = damage_get_armor_multiplier(definition->damage_group, definition->damage_group_b,
-					((s_damage_material *)global_material_get_by_index(event->material_index))->armor_a,
-					((s_damage_material *)global_material_get_by_index(event->material_index))->armor_b) * amount;
+					((s_global_material *)global_material_get_by_index(event->material_index))->armor_group,
+					((s_global_material *)global_material_get_by_index(event->material_index))->armor_group_b) * amount;
 			}
 			if (amount > 0.0f)
 			{

@@ -9,6 +9,7 @@
 #include "havok_components.h"
 #include "contact_shape.h"
 #include "havok_contact_properties.h"
+#include "material_impact_response.h"
 #include "matrix4x3.h"
 #include "matrix_products.h"
 #include "character_physics_walking.h"
@@ -81,19 +82,11 @@ public:
 	c_material_shape *child;
 };
 
-struct s_material_properties
-{
-	byte unknown00[0x1c];
-	real friction;
-	real restitution;
-	byte unknown24[0xb4 - 0x24];
-};
-
 struct s_material_globals_view
 {
 	byte unknown00[0x150];
 	long count;
-	s_material_properties *materials;
+	s_global_material *materials;
 };
 
 struct s_material_object
@@ -142,7 +135,7 @@ void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 	if (shape->type() == _havok_shape_type_surface)
 	{
 		short material_index = contact_index_of_material(shape);
-		s_material_properties *properties = 0;
+		s_global_material *properties = 0;
 		if (material_index != NONE && material_index >= 0)
 		{
 			s_material_globals_view *globals = (s_material_globals_view *)g_globals_tag;

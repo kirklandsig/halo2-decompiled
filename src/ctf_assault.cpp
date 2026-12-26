@@ -65,7 +65,6 @@
 
 enum
 {
-	k_hud_marker_style_count = 2,
 	_objective_slot_neutral = 8,
 	k_marker_search_capacity = 8,
 	k_bomb_effect_marker_count = 5,
@@ -199,7 +198,7 @@ enum e_objective_marker_mode
 s_slot_table *g_ctf_objective_table;
 
 /* Each goal marker color stores alpha, red, green and blue in that order. */
-color4f g_hud_marker_style_colors[k_hud_marker_style_count] =
+color4f g_hud_marker_style_colors[k_hud_marker_style_limit] =
 {
 	{ 1.0f, 0.4588235318660736f, 0.729411780834198f, 1.0f },
 	{ 1.0f, 0.8078431487083435f, 0.5607843399047852f, 0.8705882430076599f },

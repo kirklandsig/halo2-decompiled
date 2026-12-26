@@ -16,8 +16,6 @@ enum e_storage_request_kind
 	_storage_request_variant = 2
 };
 
-class c_saved_game_request_group;
-
 /* The progress screen or its batch owns the request. The worker sees the first part as a
    s_saved_game_file_task. data holds a profile or variant copy. A campaign save keeps its checkpoint
    in a separate buffer borrowed from the texture cache. */
@@ -43,6 +41,20 @@ CHECK_OFFSET(s_storage_request, task_data, 8);
 CHECK_OFFSET(s_storage_request, controller, sizeof(s_saved_game_file_task));
 CHECK_OFFSET(s_storage_request, data, 0x114);
 CHECK_SIZE(s_storage_request, 0x2f4);
+
+enum { k_saved_game_batch_size = 8 };
+
+/* The progress screen releases completed entries as it polls and waits for the rest on cleanup. */
+class c_saved_game_request_group
+{
+public:
+	__stdcall ~c_saved_game_request_group();
+	void saved_game_batch_add_request(void *request);
+	long saved_game_batch_is_done(void);
+	long start_time;  /* Window manager time in milliseconds. */
+	s_storage_request *entries[k_saved_game_batch_size];
+};
+CHECK_SIZE(c_saved_game_request_group, 0x24);
 
 /* Returns NULL outside the game loop or on allocation failure. Starts the display timer and adds the request to
    slots if supplied and space remains. Starts marked done so cleanup can release it if no write starts. */

@@ -952,7 +952,7 @@ struct s_search_team_identity
 
 static __forceinline long session_search_get_lowest_level(s_matchmaking_hopper *hopper, long maximum_level)
 {
-	return matchmaking_hopper_lowest_matched_rating(maximum_level, hopper);
+	return matchmaking_hopper_lowest_matched_level(maximum_level, hopper);
 }
 
 #pragma intrinsic(_ReadWriteBarrier)
@@ -1043,7 +1043,7 @@ bool session_search_start(s_session_search *search, long hopper_index, long part
 			clamped_minimum = minimum_level;
 		SEARCH_LONG(search, lowest_level) = lowest;
 		SEARCH_LONG(search, first_minimum_level) = clamped_minimum;
-		long highest = hopper_view->highest_matched_rating[clamped_minimum];
+		long highest = hopper_view->highest_matched_level[clamped_minimum];
 		long steps_down = clamped_minimum - lowest;
 		long steps_up = highest - maximum_level;
 		long span = steps_up;

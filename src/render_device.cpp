@@ -2885,13 +2885,13 @@ PRIVATE inline void depth_group_get(s_transparent_depth_group const *group, real
 // @retail 0x42760
 void transparent_queue_add_single_groups(long flags)
 {
-	long count = ((s_depth_groups_storage *)g_material_records_storage.positions.entries)->entry_count;
+	long count = g_material_records_storage.positions.entry_count;
 	long i = 0;
 	if (count > 0)
 	{
 		do
 		{
-			s_transparent_depth_group const *entry = &((s_depth_groups_storage *)g_material_records_storage.positions.entries)->entries[i];
+			s_transparent_depth_group const *entry = &g_material_records_storage.positions.entries[i];
 			if (entry->type == _depth_group_overlay)
 			{
 				s_transparent_draw_item *record = (s_transparent_draw_item *)transparent_queue_new_item_counted();
@@ -4304,14 +4304,14 @@ byte g_4b6291; /* used nowhere */
 // @retail 0x420a0
 void transparent_queue_add_merged_groups(void)
 {
-	long count = ((s_depth_groups_storage *)g_material_records_storage.positions.entries)->entry_count;
+	long count = g_material_records_storage.positions.entry_count;
 	dword used[1] = { 0 };
 	long i = 0;
 	if (count > 0)
 	{
 		do
 		{
-			s_transparent_depth_group const *entry = &((s_depth_groups_storage *)g_material_records_storage.positions.entries)->entries[i];
+			s_transparent_depth_group const *entry = &g_material_records_storage.positions.entries[i];
 			if (entry->type == _depth_group_camouflage && !(used[i >> 5] & (1 << (i & 31))))
 			{
 				s_transparent_draw_item *record = (s_transparent_draw_item *)transparent_queue_new_item_counted();
@@ -4336,13 +4336,13 @@ void transparent_queue_add_merged_groups(void)
 					{
 						if (used[j >> 5] & (1 << (j & 31)))
 							continue;
-						s_transparent_depth_group const *candidate = &((s_depth_groups_storage *)g_material_records_storage.positions.entries)->entries[j];
+						s_transparent_depth_group const *candidate = &g_material_records_storage.positions.entries[j];
 						point3f candidate_position = candidate->position;
 						box2f candidate_bounds = *(box2f const *)candidate->projected_rectangle;
 						bool overlaps = false;
 						for (long k = 0; k < selected; ++k)
 						{
-							s_transparent_depth_group const *other = &((s_depth_groups_storage *)g_material_records_storage.positions.entries)->entries[(signed char)indices[k]];
+							s_transparent_depth_group const *other = &g_material_records_storage.positions.entries[(signed char)indices[k]];
 							box2f previous = *(box2f const *)other->projected_rectangle;
 							if (candidate_bounds.x1 > previous.x0 && candidate_bounds.y1 > previous.y0 &&
 								previous.x1 > candidate_bounds.x0 && previous.y1 > candidate_bounds.y0)

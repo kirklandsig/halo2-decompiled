@@ -63,7 +63,6 @@ enum
 
 	// Stick events use the first value beyond the button range.
 	k_menu_event_value_stick = k_all_gamepad_buttons_count,
-	k_menu_event_button_amount = 0xff,
 
 	k_look_sensitivity_setting_count = k_highest_look_sensitivity - k_lowest_look_sensitivity + 1,
 	k_highest_session_team = 16

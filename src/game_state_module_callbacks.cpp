@@ -603,7 +603,7 @@ void __stdcall object_looping_sounds_after_load(dword flags)
 
 	// Clear only the rate limits referenced by loaded sound tags.
 	iterator.next_index = 0;
-	iterator.group_tag = _tag_code_sound;
+	*(dword *)&iterator.group_tag = _tag_code_sound;
 	while ((tag_datum = cache_list_find_next(&iterator)) != NONE)
 	{
 		s_sound_definition *definition = (s_sound_definition *)g_tag_instances[tag_datum & 0xffff].flags;

@@ -215,4 +215,26 @@ CHECK_OFFSET(s_physics_transformed_sphere, placement, 0x30);
 CHECK_SIZE(s_physics_transformed_sphere, 0x80);
 CHECK_SIZE(s_physics_capsule_element, 0x50);
 
+// The biped tag calls the first block dead_sphere_shapes. Each sphere element
+// holds the sphere and its placement. A capsule element holds just the capsule.
+// get_shape uses the capsules if there are any, otherwise the last block of spheres.
+struct s_part_table
+{
+	byte unknown00[0x20];
+	long dead_sphere_count;
+	s_physics_transformed_sphere *dead_spheres;
+	long capsule_count;
+	s_physics_capsule_element *capsules;
+	long sphere_count;
+	s_physics_transformed_sphere *spheres;
+
+	void construct_shapes();
+	c_part *get_shape(long index);
+};
+
+CHECK_OFFSET(s_part_table, dead_spheres, 0x24);
+CHECK_OFFSET(s_part_table, capsules, 0x2c);
+CHECK_OFFSET(s_part_table, spheres, 0x34);
+CHECK_SIZE(s_part_table, 0x38);
+
 #endif

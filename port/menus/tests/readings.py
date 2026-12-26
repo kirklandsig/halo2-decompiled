@@ -237,7 +237,7 @@ def session_offsets_in_the_consoles_layout():
         ("offsetof(s_player_slot_view, flags)", SLOT_FLAGS),
         ("offsetof(s_player_slot_view, profile_index)", SLOT_PROFILE),
         ("offsetof(s_player_slot_view, session_user_index)", SLOT_SESSION_USER),
-        ("offsetof(s_player_slot_sign_in_view, profile) + offsetof(s_player_slot_profile, player)", SLOT_OWNER),
+        ("offsetof(s_player_slot_sign_in_view, sign_in_profile) + offsetof(s_player_slot_profile, player)", SLOT_OWNER),
         ("sizeof(s_player_slot_sign_in_view)", SLOT_SIZE)])
     # the signed-in bit: the flags' bit-fields before signed_in take 4 bits
     header = read_file(os.path.join(ROOT, "include", "player_slots.h"))
@@ -261,7 +261,7 @@ def team_offsets_in_the_consoles_layout():
         [("offsetof(c_network_game_session, multiplayer_rules)", SESSION_VARIANT),
          ("offsetof(s_game_variant, engine_type)", VARIANT_ENGINE),
          ("offsetof(s_game_variant, rule_flags)", VARIANT_FLAGS),
-         ("sizeof(s_mp_pause_session_view)", VARIANT_FLAGS + 4), ("offsetof(s_player_slot_view, team)", SLOT_TEAM),
+         ("offsetof(s_game_variant, round_limit)", VARIANT_FLAGS + 4), ("offsetof(s_player_slot_view, team)", SLOT_TEAM),
          ("offsetof(s_current_game, finish_countdown_started)", FINISH_FLAG),
          ("offsetof(s_current_game, finish_ticks_left)", FINISH_TICKS),
          ("offsetof(s_saved_game_storage_cache, builtin_file_count)", BUILTIN_COUNT),
@@ -277,13 +277,11 @@ def team_offsets_in_the_consoles_layout():
 
 @check
 def team_bits_from_the_source():
-    """The three team bits the runner names are the source's: the pause
-    list's view of the session's flags has teams_enabled, allows_no_team and allows_team_switching at bits
-    0, 5 and 6 and offers change teams on (the first or the second) and the third; the
-    variant settings' descriptors 0xd and 0x16 write bits 5 and 6 of +0x48;
-    the defaults clear bits 5 and 6; the finish countdown is 7 s."""
-    header = read_file(os.path.join(ROOT, "include", "mp_pause_game.h"))
-    view = header[header.index("struct s_mp_pause_session_view"):]
+    """The pause menu tests team rules at bits 0, 5 and 6 of the variant.
+    Switching requires bit 6 and either bit 0 or bit 5. Settings 0xd and 0x16
+    write bits 5 and 6 at 0x48. The defaults clear both. The finish countdown lasts 7 s."""
+    header = read_file(os.path.join(ROOT, "include", "game_variant_validation.h"))
+    view = header[header.index("dword rule_flags;", header.index("struct s_game_variant\n")):]
     view = view[:view.index("};")]
     bit, bits = 0, {}
     for name, width in re.findall(r"dword\s+(\w+)\s*:\s*(\d+)\s*;", view):
@@ -295,8 +293,8 @@ def team_bits_from_the_source():
     body = pause[pause.index("bool mp_pause_game_can_change_teams()"):]
     body = body[:body.index("\n}")]
     assert re.search(
-            r"\(TEST_FIELD_BIT\(session->teams_enabled\)\s*\|\|\s*TEST_FIELD_BIT\(session->allows_no_team\)\)\s*&&\s*"
-            r"TEST_FIELD_BIT\(session->allows_team_switching\)",
+            r"\(TEST_FIELD_BIT\(variant->teams_enabled\)\s*\|\|\s*TEST_FIELD_BIT\(variant->allows_no_team\)\)\s*&&\s*"
+            r"TEST_FIELD_BIT\(variant->allows_team_switching\)",
             body), body
     settings = variant_setting_fields()
     for index, want in ((0x16, 6), (0xd, 5)):

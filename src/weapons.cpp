@@ -183,7 +183,6 @@ enum
 
 enum
 {
-	k_barrel_track_aim = 1,
 	_weapon_spread_fan = 1,
 	_weapon_projectile_local = 1,
 	_weapon_projectile_local_with_event = 2,

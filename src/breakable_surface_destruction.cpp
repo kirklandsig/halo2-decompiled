@@ -204,7 +204,7 @@ void breakable_surface_try_shatter(long geometry_instance_index, long intact_bit
 	s_bsp3d *collision_bsp = geometry_instance_index != NONE ?
 		&structure->instance_definitions[structure->instances[geometry_instance_index].definition_index].bsp : structure->bsp;
 	short material_index = collision_bsp->surfaces[surface_index].material_index;
-	s_breakable_surface_material_view *material = (s_breakable_surface_material_view *)global_material_get_by_index(
+	s_global_material *material = (s_global_material *)global_material_get_by_index(
 		*(c_surface_material_index const *)&structure->entries[material_index].bsp_material_index);
 	if (material->breakable_surface_tag_index == NONE)
 	{
@@ -224,7 +224,7 @@ void breakable_surface_try_shatter(long geometry_instance_index, long intact_bit
 		damage_parameters->damage_lower, damage_parameters->damage_upper) - damage_parameters->minimum_damage) *
 		hit->scale + damage_parameters->minimum_damage;
 	real probability = damage_get_armor_multiplier(damage_parameters->damage_group, damage_parameters->damage_group_b,
-		material->armor_a, material->armor_b);
+		material->armor_group, material->armor_group_b);
 	probability *= scaled_damage;
 	probability /= *resistance;
 

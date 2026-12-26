@@ -28,7 +28,8 @@
 #define k_credits_movie_flags (k_movie_flag_measures_memory | k_movie_flag_unread_8 | \
 	k_movie_flag_ignores_gamepad_changes)
 
-/* The movie player shares the sound driver settings in s_sound_driver_globals. */
+/* Playback needs only the surround flag and the device in s_sound_driver_globals (sound_driver.h).
+   The channels, voices, listener and effect settings lie between them. */
 struct s_bink_sound_settings
 {
 	byte is_initialized;

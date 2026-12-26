@@ -8,7 +8,7 @@ s_tag_instance *g_tag_instances;
 static void *port_given;
 static long port_asked_key;
 
-s_globals_element *global_material_get_by_key(long key) { return (s_globals_element *)key; }
+s_global_material *global_material_get_by_key(long key) { return (s_global_material *)key; }
 
 /* Match the virtual function slots of a shape collection. The empty functions keep the other slots in place. */
 struct s_port_shape

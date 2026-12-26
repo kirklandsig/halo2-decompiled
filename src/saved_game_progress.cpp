@@ -17,8 +17,6 @@
 
 enum
 {
-	k_saved_game_batch_size = 8,
-
 	// A save that misses the first deadline must wait until the second to close the screen.
 	k_quick_save_limit_ms = 500,
 	k_progress_finish_time_ms = 3000,
@@ -28,16 +26,6 @@ enum
 #define k_saving_message 0x13000159
 #define k_batch_first_message 0x15000717
 #define k_batch_later_message 0x14000718
-
-class c_saved_game_request_group
-{
-public:
-	__stdcall ~c_saved_game_request_group();
-	void saved_game_batch_add_request(void *request);
-	long saved_game_batch_is_done(void);
-	long start_time;
-	s_storage_request *entries[k_saved_game_batch_size];
-};
 
 // Waits for outstanding saves and frees the request group when the progress screen closes.
 // @retail 0x215641

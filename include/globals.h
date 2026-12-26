@@ -1734,8 +1734,9 @@ struct s_controller_event
 	long param;  /* Button or source of a directional input. */
 	short amount;  /* 0xff for a button press, NONE for a direction. */
 };
+CHECK_SIZE(s_controller_event, 0x10);
 
-enum { k_controller_event_capacity = 4 };
+enum { k_controller_event_capacity = 4, k_menu_event_button_amount = 0xff };
 
 /* The menus keep controller slots, an event queue and reconnect requests in one block. */
 struct s_player_slots_storage

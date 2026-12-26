@@ -9,6 +9,7 @@
 #include "collision_flags.h"
 #include "object_kinds.h"
 #include "render_model_tag.h"
+#include "model_tag.h"
 #include "light_beams.h"
 #include "weather_particles.h"
 #include "object_bounds.h"
@@ -1241,19 +1242,9 @@ bool lens_flare_queue_for_view(long tag, bool for_first_person, long kind, long 
 	return result;
 }
 
-/* At model offset 0x28. detail_distances[i] is the near boundary of level i in object_choose_detail_level.
-   Shadow fade starts at detail_distances[4 - shadow_level] for shadow_level below 4, otherwise never. */
-struct s_model_distance_settings
-{
-	real end_distance, start_distance;
-	byte unknown08[4];
-	real detail_distances[6];
-	word shadow_level;
-};
-CHECK_OFFSET(s_model_distance_settings, shadow_level, 0x24);
 enum
 {
-	k_model_distance_settings_offset = 0x28,
+	k_model_distance_settings_offset = (long)offsetof(s_model_tag_view, distance_settings),
 	k_model_shadow_level_count = 4,
 	k_detail_distances_index = 3,  /* the place of detail_distances, counted in numbers */
 };
@@ -3522,7 +3513,7 @@ void light_render_marked_object_shadows()
 	bool rendered = false;
 	s_bit_vector_pool *state = g_material_records_storage.positions.state;
 	c_entry_list *list = state->lists[2];
-	long first_group = ((s_depth_groups_storage *)g_material_records_storage.positions.entries)->entry_count;
+	long first_group = g_material_records_storage.positions.entry_count;
 	long counter = 0;
 	for (long i = 0; i < g_object_shadow_marker_count; ++i)
 	{
@@ -3563,7 +3554,7 @@ void light_render_marked_object_shadows()
 		group.first = 0;
 		rendered = true;
 	}
-	((s_depth_groups_storage *)g_material_records_storage.positions.entries)->entry_count = first_group;
+	g_material_records_storage.positions.entry_count = first_group;
 	if (rendered)
 		render_queues_build(_depth_layer_none);
 }
@@ -3860,7 +3851,7 @@ void __stdcall render_view_passes(long passes, bool draw_transparent, bool show_
 				{
 					if (g_render_view_storage.view_context.draws_sheets_early)
 						fog_sheets_draw(true, true);
-					else if (((s_depth_groups_storage *)g_material_records_storage.positions.entries)->entry_count > 0)
+					else if (g_material_records_storage.positions.entry_count > 0)
 						fog_sheets_draw(true, false);
 					lens_flares_submit_for_view(show_lens_flares);
 				}
@@ -3878,7 +3869,7 @@ void __stdcall render_view_passes(long passes, bool draw_transparent, bool show_
 			{
 				if (layer_mode != _depth_layer_near && !g_render_view_storage.view_context.draws_sheets_early)
 				{
-					if (((s_depth_groups_storage *)g_material_records_storage.positions.entries)->entry_count > 0)
+					if (g_material_records_storage.positions.entry_count > 0)
 						fog_sheets_draw(false, true);
 					else
 						fog_sheets_draw(true, true);

@@ -18,9 +18,9 @@ __declspec(align(16)) static unsigned long const solver_sign_bits[4] =
 
 static inline __m128 rotated_axis(__m128 const &axis, s_havok_jacobian_body_input const *body)
 {
-	__m128 z = _mm_mul_ps(body->rotation[2], _mm_shuffle_ps(axis, axis, 0xaa));
-	__m128 y = _mm_mul_ps(body->rotation[1], _mm_shuffle_ps(axis, axis, 0x55));
-	__m128 x = _mm_mul_ps(body->rotation[0], _mm_shuffle_ps(axis, axis, 0));
+	__m128 z = _mm_mul_ps(body->axes[2], _mm_shuffle_ps(axis, axis, 0xaa));
+	__m128 y = _mm_mul_ps(body->axes[1], _mm_shuffle_ps(axis, axis, 0x55));
+	__m128 x = _mm_mul_ps(body->axes[0], _mm_shuffle_ps(axis, axis, 0));
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 

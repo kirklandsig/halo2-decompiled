@@ -40,6 +40,8 @@ enum e_signed_in_player
 };
 
 /* One controller's slot in g_player_slots. The constructor initializes only sign_in_profile.
+   s_player_slot in globals.h exposes the controller flags without the full profile.
+   s_player_slot_sign_in_view in player_slot_sign_in.h skips to the pending sign-in choice.
    player_slots_initialize clears the slots and signs them out. */
 struct s_player_slot_view
 {

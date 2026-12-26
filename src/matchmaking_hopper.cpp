@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-/* Matchmaking checks each hopper's rating and player limits before using it.
+/* Matchmaking checks each hopper's level and player limits before using it.
    For built-in hoppers the game also calculates how long to wait for more players
    at each possible player count. */
 
@@ -12,12 +12,12 @@ enum
 };
 
 /* matchmaking_hopper_is_valid runs this check before the one for the hopper type.
-   Every rating must be able to match itself, and no rating can exceed 127. */
+   Every level must be able to match itself, and no level can exceed 127. */
 // @retail 0x193560
 bool matchmaking_hopper_verify_common(s_matchmaking_hopper *hopper)
 {
 	bool valid;
-	dword rating;
+	dword level;
 
 	valid = (hopper->type == _matchmaking_hopper_type_players_alone ||
 		hopper->type == _matchmaking_hopper_type_players ||
@@ -26,10 +26,10 @@ bool matchmaking_hopper_verify_common(s_matchmaking_hopper *hopper)
 		hopper->type == _matchmaking_hopper_type_teams_party_of_team) &&
 		hopper->map_status >= _hopper_map_status_unknown && hopper->map_status < k_hopper_map_status_count &&
 		hopper->identifier > 0 && hopper->identifier <= k_matchmaking_hopper_maximum_identifier;
-	for (rating = 0; rating < k_matchmaking_hopper_rating_count; rating++)
+	for (level = 0; level < k_matchmaking_hopper_level_count; level++)
 	{
-		valid = valid && hopper->highest_matched_rating[rating] >= (long)rating &&
-			hopper->highest_matched_rating[rating] <= k_matchmaking_hopper_maximum_rating;
+		valid = valid && hopper->highest_matched_level[level] >= (long)level &&
+			hopper->highest_matched_level[level] <= k_matchmaking_hopper_maximum_level;
 	}
 	return valid;
 }

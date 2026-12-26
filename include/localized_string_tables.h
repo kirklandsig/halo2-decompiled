@@ -3,8 +3,7 @@
 #ifndef LOCALIZED_STRING_TABLES_H
 #define LOCALIZED_STRING_TABLES_H
 
-#include "base_definitions.h"
-#include "layout_checks.h"
+#include "localized_string_table_records.h"
 
 /* UTF-16 code units including the terminator. */
 enum { k_localized_text_capacity = 0x100 };

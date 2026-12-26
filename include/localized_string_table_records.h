@@ -1,4 +1,4 @@
-/* The loaded map's language tables. */
+/* The loaded map's globals tag stores the references and UTF-8 text for each language separately. */
 
 #ifndef LOCALIZED_STRING_TABLE_RECORDS_H
 #define LOCALIZED_STRING_TABLE_RECORDS_H

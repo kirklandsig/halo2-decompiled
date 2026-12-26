@@ -29,14 +29,9 @@ struct s_havok_body_velocity_vector
 	}
 };
 
-struct s_havok_velocity_step
-{
-	float delta_time;
-};
-
 // This view of s_havok_motion_output gives the axes a matrix transpose operation.
 // Diagonal motion writes linear velocity in world coordinates and angular velocity in body
-// coordinates. The transposed axes let the solver turn other world vectors into body coordinates.
+// coordinates. This view of s_havok_motion_output uses the matrix that supplies set_transpose.
 struct s_havok_diagonal_solver_state
 {
 	char kind;
@@ -49,6 +44,8 @@ struct s_havok_diagonal_solver_state
 	__m128 centre;
 	c_havok_transposed_matrix axes;
 };
+CHECK_SIZE(s_havok_diagonal_solver_state, sizeof(s_havok_motion_output));
+CHECK_OFFSET(s_havok_diagonal_solver_state, axes, offsetof(s_havok_motion_output, axes));
 
 class c_havok_diagonal_body_dynamics
 {
@@ -71,8 +68,8 @@ public:
 
 	void havok_diagonal_motion_apply_point_impulse(__m128 const *impulse, __m128 const *point);
 	void havok_diagonal_motion_apply_angular_impulse(__m128 const *impulse);
-	void havok_diagonal_motion_integrate_forces(s_havok_velocity_step const *step, __m128 const *gravity);
-	s_havok_diagonal_solver_state *havok_diagonal_motion_write_solver_record(s_havok_velocity_step const *step, __m128 const *gravity, s_havok_diagonal_solver_state *out);
+	void havok_diagonal_motion_integrate_forces(s_havok_motion_step const *step, __m128 const *gravity);
+	s_havok_diagonal_solver_state *havok_diagonal_motion_write_solver_record(s_havok_motion_step const *step, __m128 const *gravity, s_havok_diagonal_solver_state *out);
 };
 
 // The offset from the centre of mass to the world point determines the angular impulse.
@@ -127,7 +124,7 @@ void c_havok_diagonal_body_dynamics::havok_diagonal_motion_apply_angular_impulse
 // Gravity and force change linear velocity. A nonzero fourth component marks pending torque.
 // Both damping factors stop at zero so damping cannot reverse the motion.
 // @retail 0x31b1c0
-void c_havok_diagonal_body_dynamics::havok_diagonal_motion_integrate_forces(s_havok_velocity_step const *step, __m128 const *gravity)
+void c_havok_diagonal_body_dynamics::havok_diagonal_motion_integrate_forces(s_havok_motion_step const *step, __m128 const *gravity)
 {
 	float const delta_time = step->delta_time;
 	linear_velocity.add_product(havok_diagonal_motion_splat(delta_time * inverse_mass), force);
@@ -157,7 +154,7 @@ void c_havok_diagonal_body_dynamics::havok_diagonal_motion_integrate_forces(s_ha
 // This path applies the same force and damping step before writing the solver state.
 // It returns the first free record after the body.
 // @retail 0x31b300
-s_havok_diagonal_solver_state *c_havok_diagonal_body_dynamics::havok_diagonal_motion_write_solver_record(s_havok_velocity_step const *step, __m128 const *gravity, s_havok_diagonal_solver_state *out)
+s_havok_diagonal_solver_state *c_havok_diagonal_body_dynamics::havok_diagonal_motion_write_solver_record(s_havok_motion_step const *step, __m128 const *gravity, s_havok_diagonal_solver_state *out)
 {
 	float const delta_time = step->delta_time;
 	linear_velocity.add_product(havok_diagonal_motion_splat(delta_time * inverse_mass), force);
@@ -201,13 +198,13 @@ s_havok_diagonal_solver_state *c_havok_diagonal_body_dynamics::havok_diagonal_mo
 
 void c_havok_diagonal_inertia_motion::apply_accumulated(float const *step, __m128 const *gravity)
 {
-	((c_havok_diagonal_body_dynamics *)this)->havok_diagonal_motion_integrate_forces((s_havok_velocity_step const *)step, gravity);
+	((c_havok_diagonal_body_dynamics *)this)->havok_diagonal_motion_integrate_forces((s_havok_motion_step const *)step, gravity);
 }
 
 void *c_havok_diagonal_inertia_motion::write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out)
 {
 	return ((c_havok_diagonal_body_dynamics *)this)->havok_diagonal_motion_write_solver_record(
-		(s_havok_velocity_step const *)step, gravity, (s_havok_diagonal_solver_state *)out);
+		step, gravity, (s_havok_diagonal_solver_state *)out);
 }
 
 void c_havok_diagonal_inertia_motion::apply_impulse_at(__m128 const &impulse, __m128 const &point)

@@ -29,23 +29,6 @@ CHECK_OFFSET(s_surface_shatter_event, origin, 0x30);
 CHECK_OFFSET(s_surface_shatter_event, direction, 0x3c);
 CHECK_OFFSET(s_surface_shatter_event, scale, 0x54);
 
-/* This prefix of s_globals_element ends at the effects tag. s_damage_material stops at the armor pair. */
-struct s_breakable_surface_material_view
-{
-	long key;
-	byte unknown04[4];
-	short parent_index;
-	byte unknown0a[0x10 - 0xa];
-	long armor_a;
-	long armor_b;
-	byte unknown18[0x34 - 0x18];
-	long breakable_surface_tag_index; /* NONE for a material without a breakable surface. */
-};
-CHECK_OFFSET(s_breakable_surface_material_view, parent_index, 8);
-CHECK_OFFSET(s_breakable_surface_material_view, armor_a, 0x10);
-CHECK_OFFSET(s_breakable_surface_material_view, armor_b, 0x14);
-CHECK_OFFSET(s_breakable_surface_material_view, breakable_surface_tag_index, 0x34);
-
 struct s_effect_particle_system_definition;
 
 /* A breakable surface in a tag. particle_density sets the spacing of the grid of particles. A magnitude below 0.0001

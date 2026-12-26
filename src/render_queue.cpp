@@ -1129,7 +1129,7 @@ void water_update_transform(s_water_plane_view const *state)
 	if (1.0f < width_scale)
 		width_scale *= 1.13f;
 	width_scale *= distance;
-	real (*matrix)[4] = g_material_constants_storage.matrix;
+	real (*matrix)[k_water_transform_columns] = g_material_constants_storage.matrix;
 	matrix[0][0] = g_water_camera_matrix.forward.i * distance;
 	matrix[0][1] = g_water_camera_matrix.left.i * width_scale;
 	matrix[0][2] = g_water_camera_matrix.up.i;

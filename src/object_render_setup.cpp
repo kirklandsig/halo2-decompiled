@@ -104,7 +104,7 @@ short object_render_batch_setup(byte *batch_storage, long object_index, real dis
 							distance *= k_body_depleted_distance_scale;
 						real fraction;
 						*detail_level = (signed char)object_choose_detail_level(object_index, distance,
-							(real const *)(model_data + (long)offsetof(s_model_tag_view, visibility_range)), &fraction);
+							(real const *)(model_data + (long)offsetof(s_model_tag_view, distance_settings.end_distance)), &fraction);
 						long maximum = (batch->flags & k_render_batch_light_transfer_flag)
 							? k_light_transfer_detail_limit : g_render_object_detail_level_limit;
 						*detail_level = (signed char)PIN(*detail_level, 0, maximum);
@@ -161,7 +161,7 @@ short object_render_batch_setup(byte *batch_storage, long object_index, real dis
 					{
 						if (object->recent_shield_damage > 0.0f && model->damage_info_count > 0)
 						{
-							s_model_damage_materials_view *materials = model->damage_info;
+							s_damage_info *materials = model->damage_info;
 							long tag = *uses_first_person_models
 								? materials->first_person_shield_hit_material : materials->shield_hit_material;
 							if (tag != NONE)
@@ -173,7 +173,7 @@ short object_render_batch_setup(byte *batch_storage, long object_index, real dis
 						}
 						if (object->shield_vitality > 1.0f && model->damage_info_count > 0)
 						{
-							s_model_damage_materials_view *materials = model->damage_info;
+							s_damage_info *materials = model->damage_info;
 							long tag = *uses_first_person_models
 								? materials->first_person_overcharge_material : materials->overcharge_material;
 							if (tag != NONE)

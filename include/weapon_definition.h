@@ -194,6 +194,9 @@ CHECK_OFFSET(s_weapon_barrel_definition, spread_decay, 0xe0);
 CHECK_OFFSET(s_weapon_barrel_definition, firing_effects, 0xe8);
 CHECK_SIZE(s_weapon_barrel_definition, 0xec);
 
+/* The low bit of the barrel flags lets the projectile track an aim target. */
+enum { k_barrel_track_aim = 1 };
+
 /* The weapon fills each magazine from initial_rounds first and puts the remainder in reserve. */
 struct s_weapon_magazine_definition
 {

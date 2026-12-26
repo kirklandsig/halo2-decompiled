@@ -1,4 +1,4 @@
-/* A matchmaking hopper sets the party sizes, ratings and start delays for a playlist.
+/* A matchmaking hopper sets the party sizes, level limits and start delays for a playlist.
    The file multiplayer_hopper.dat holds 16 hoppers followed by their map lists.
    The session's matchmaking_list_index selects a slot in g_matchmaking_hoppers. */
 
@@ -16,8 +16,8 @@ enum
 	k_matchmaking_hopper_count = 16,
 	k_matchmaking_hopper_name_length = 0x10,
 	k_matchmaking_hopper_description_length = 0x80,
-	k_matchmaking_hopper_rating_count = 128,
-	k_matchmaking_hopper_maximum_rating = k_matchmaking_hopper_rating_count - 1,
+	k_matchmaking_hopper_level_count = 128,
+	k_matchmaking_hopper_maximum_level = k_matchmaking_hopper_level_count - 1,
 	k_matchmaking_hopper_maximum_players = 16,
 	k_matchmaking_hopper_no_start = 0x7fffffff, /* the start delay for a player count that cannot play */
 };
@@ -75,7 +75,8 @@ struct s_matchmaking_hopper_teams
 };
 
 /* One playlist in the loaded list. The game keeps these settings in memory and reads the
-   corresponding map list from disk when it needs it. */
+   corresponding map list from disk when it needs it. s_built_hopper in matchmaking_hopper_defaults.cpp
+   splits the team settings by type to copy just the fields each preset supplies. */
 struct s_matchmaking_hopper
 {
 	long type;       /* e_matchmaking_hopper_type selects players or teams below */
@@ -86,8 +87,8 @@ struct s_matchmaking_hopper
 	char names[k_language_count][k_matchmaking_hopper_name_length];
 	char descriptions[k_language_count][k_matchmaking_hopper_description_length];
 
-	/* Here a rating is a matchmaking level from 0 to 127. Each entry gives the highest level it can match. */
-	char highest_matched_rating[k_matchmaking_hopper_rating_count];
+	/* A matchmaking level runs from 0 to 127. Each entry gives the highest level that its own level can match. */
+	char highest_matched_level[k_matchmaking_hopper_level_count];
 
 	/* Only a new high in player count restarts both the gather timeout and the start delay. */
 	long gather_time_limit_milliseconds; /* The host can extend the wait for more players. */
@@ -110,7 +111,7 @@ struct s_matchmaking_hopper
 CHECK_SIZE(s_matchmaking_hopper_players, 0x8);
 CHECK_SIZE(s_matchmaking_hopper_teams, 0x28);
 CHECK_SIZE(s_matchmaking_hopper, 0x614);
-CHECK_OFFSET(s_matchmaking_hopper, highest_matched_rating, 0x51c);
+CHECK_OFFSET(s_matchmaking_hopper, highest_matched_level, 0x51c);
 CHECK_OFFSET(s_matchmaking_hopper, start_delays, 0x5a4);
 CHECK_OFFSET(s_matchmaking_hopper, required_level, 0x5e4);
 
@@ -157,7 +158,7 @@ static inline s_matchmaking_hopper *matchmaking_hopper_at(long index)
 	return result;
 }
 
-/* Check the type, map status and identifier. Each rating must be able to match itself and
+/* Check the type, map status and identifier. Each level must be able to match itself and
    its upper limit must be at most 127. */
 bool __fastcall matchmaking_hopper_verify_common(s_matchmaking_hopper *hopper);
 

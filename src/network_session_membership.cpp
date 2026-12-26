@@ -699,7 +699,7 @@ long session_summary_get_player_value(s_session_summary *summary, long player_in
 		{
 			long highest = session_summary_get_machine_highest_value(summary, summary->machine_indices[player_index]);
 			if (highest != NONE)
-				result = SUMMARY_MAX(value, matchmaking_hopper_lowest_matched_rating(highest, hopper));
+				result = SUMMARY_MAX(value, matchmaking_hopper_lowest_matched_level(highest, hopper));
 		}
 	}
 	return result;

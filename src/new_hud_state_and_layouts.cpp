@@ -88,13 +88,6 @@ enum e_hud_warning_sound_flags
 	k_hud_sound_target_locked_flag = 1 << 9
 };
 
-/* Two bits of s_model_target::lock_on_flags that only the HUD reads. Each has a widget condition of its own. */
-enum
-{
-	k_model_target_first_hud_mark_flag = 1 << 2,
-	k_model_target_second_hud_mark_flag = 1 << 3
-};
-
 s_shader_player_values g_interface_draw_inputs;
 
 s_hud_player_status g_new_hud_drawn_statuses[k_hud_user_count];

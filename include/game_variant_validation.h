@@ -182,9 +182,12 @@ struct s_game_variant
 		{
 			dword teams_enabled : 1;
 			dword motion_sensor_enabled : 1;
-			dword flags_bits2 : 3;
+			dword camouflage_enabled : 1;
+			dword map_reset_enabled : 1;
+			dword tiebreaker_enabled : 1;
 			dword allows_no_team : 1;
-			dword flags_bits6 : 26;
+			dword allows_team_switching : 1;
+			dword flags_bits7 : 25;
 		};
 	};
 	long round_limit;  /* 0..3 play 1, 2, 4 or 6 rounds. 4..6 end at 2, 3 or 4 wins. */

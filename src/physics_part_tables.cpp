@@ -31,22 +31,6 @@ c_physics_capsule_shape::~c_physics_capsule_shape()
 	__assume(0);
 }
 
-// The biped tag calls the first block dead_sphere_shapes. Each sphere element
-// holds the sphere and its placement. A capsule element holds just the capsule.
-struct s_part_table
-{
-	byte unknown00[0x20];
-	long dead_sphere_count;
-	s_physics_transformed_sphere *dead_spheres;
-	long capsule_count;
-	s_physics_capsule_element *capsules;
-	long sphere_count;
-	s_physics_transformed_sphere *spheres;
-
-	void construct_shapes();
-	c_part *get_shape(long index);
-};
-
 CHECK_OFFSET(s_part_table, dead_sphere_count, offsetof(s_biped_movement, dead_sphere_shapes));
 CHECK_OFFSET(s_part_table, capsule_count, offsetof(s_biped_movement, pill_shapes));
 CHECK_OFFSET(s_part_table, sphere_count, offsetof(s_biped_movement, sphere_shapes));

@@ -485,13 +485,13 @@ void c_main_menu_screen::update_tree()
 		}
 		else if (player_slots_has_online_user())
 		{
-			s_main_menu_selection press;
-			s_main_menu_selection *reference = &press;
+			s_controller_event press;
+			s_controller_event *reference = &press;
 
 			press.type = _widget_event_button;
 			press.controller_index = controller_index;
 			press.param = _gamepad_button_a;
-			press.source = 0xff; /* fully pressed */
+			press.amount = (int)k_menu_event_button_amount;
 			main_menu_list_choose_xbox_live(&list, (s_controller_reference **)&reference);
 			pending_live_controller_index = NONE;
 		}
@@ -517,7 +517,7 @@ bool c_main_menu_screen::handle_event(s_widget_event *event)
 		{
 		case _gamepad_button_b:
 		case _gamepad_button_back:
-			((s_player_slot_sign_in_view *)g_player_slots)[controller_index].profile.show_dialog(main_menu_screen_sign_out_done, _dialog_sign_out);
+			((s_player_slot_sign_in_view *)g_player_slots)[controller_index].sign_in_profile.show_dialog(main_menu_screen_sign_out_done, _dialog_sign_out);
 			return true;
 		}
 	}
