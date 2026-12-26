@@ -3,30 +3,17 @@
 // Both use the same collision queries and store the radius at the same offset.
 #include "physics_part_tables.h"
 #include "havok_swept_shape.h"
+#include "havok_referenced_objects.h"
 #include "havok_sphere_cast.h"
 #include "base_definitions.h"
 #include "layout_checks.h"
-
-struct s_havok_sphere_vertex_layout
-{
-	long kind;
-	bool flag;
-	long stride;
-
-	s_havok_sphere_vertex_layout(long kind_, long stride_, bool flag_)
-	{
-		kind = kind_;
-		stride = stride_;
-		flag = flag_;
-	}
-};
 
 class c_havok_sphere_shape : public c_havok_sweep_radius_base
 {
 public:
 	c_havok_sphere_shape(real sphere_radius);
 
-	REFERENCED_SIZED_DELETE(0x22)
+	REFERENCED_SIZED_DELETE(k_havok_shape_memory_tag)
 	virtual void *get_type_descriptor() { return ((c_physics_sphere_shape *)this)->c_physics_sphere_shape::get_type_descriptor(); }
 	virtual long type();
 	virtual void get_bounds(s_havok_shape_transform const &matrix, float tolerance, s_havok_shape_bounds &out) const
@@ -45,7 +32,7 @@ public:
 	{
 		((c_radius_part const *)this)->c_radius_part::collect_hit(query, body, collector);
 	}
-	virtual s_havok_sphere_vertex_layout get_descriptor() const
+	virtual s_havok_shape_vertex_layout get_descriptor() const
 	{
 		return ((c_physics_sphere_shape const *)this)->c_physics_sphere_shape::get_descriptor();
 	}
@@ -65,7 +52,7 @@ public:
 	{
 		((c_physics_sphere_shape const *)this)->c_physics_sphere_shape::get_first_vertex(out);
 	}
-	virtual long vertex_count() const { return ((c_physics_sphere_shape const *)this)->c_physics_sphere_shape::vertex_count(); }
+	virtual long vertex_limit() const { return ((c_physics_sphere_shape const *)this)->c_physics_sphere_shape::vertex_limit(); }
 };
 
 CHECK_LAYOUT(offsetof(c_havok_sphere_shape, radius) == offsetof(c_physics_sphere_shape, radius));

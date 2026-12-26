@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
 // These routines set up the entity and notify listeners, constraints and actions before releasing its references.
 #include "havok_shape_owner.h"
+#include "havok_motion_description.h"
 #include "havok_entity_registry.h"
 #include "havok_object_base.h"
 #include "havok_entity_lifetime_events.h"
@@ -21,11 +22,6 @@ class c_havok_entity_owned_reference
 {
 public:
 	virtual void destroy(unsigned int flags) = 0;
-};
-
-struct s_havok_body_description : s_havok_entity_description
-{
-	s_havok_body_description();
 };
 
 // The high bit of the capacity tells the destructor to leave the storage alone.
@@ -81,6 +77,7 @@ struct s_havok_entity_material
 	s_havok_entity_material() : friction(0.5f), restitution(0.4f) {}
 };
 
+// The rigid body view in havok_body_motion_entity.h leaves list construction and cleanup to this base.
 class c_havok_physics_entity : public c_havok_world_shape_owner
 {
 public:

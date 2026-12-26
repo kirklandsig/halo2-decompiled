@@ -19,6 +19,7 @@
 #include "unit_weapon_queries.h"
 #include "weapons.h"
 #include "game_engine_shared_rules.h"
+#include "player_score_display.h"
 #include "new_hud_unit_and_seat.h"
 #include "new_hud_state_and_layouts.h"
 #include "game_engine_state_queries.h"
@@ -35,38 +36,6 @@ struct s_unit_weapon_hands
 	bool two;
 	bool seat_disallows_weapons;
 	byte unknown0b;
-};
-
-/* The score display of a multiplayer game, as game_engine_build_score_display fills it in. */
-struct s_player_score_display
-{
-	long type;
-	bool teams;
-	byte unknown05[3];
-	long limit;
-	word name[32];
-	bool timer;
-	byte unknown4d;
-	word timer_text[8];
-	byte unknown5e[2];
-	color3f color;
-	bool leading;
-	byte unknown6d[3];
-	long player_index;
-	long score;
-	word score_text[8];
-	bool rival;
-	byte unknown89[3];
-	long rival_index;
-	color3f rival_color;
-	long rival_score;
-	word rival_text[8];
-	bool charge;
-	byte unknownb1[3];
-	real charge_fraction;
-	long zone_count;
-	dword zone_colors[8];
-	real zone_progress[8];
 };
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))

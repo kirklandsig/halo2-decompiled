@@ -9,7 +9,8 @@
 #include "gamepad_rumble.h"
 #include "input_gamepads.h"
 #include "tag_function.h"
-#include "tag_function_data.h"
+#include "damage.h"
+#include "damage_screen_response.h"
 #include "layout_checks.h"
 #include "player_datum.h"
 #include "simulation_view_records.h"
@@ -17,7 +18,6 @@
 
 enum
 {
-	k_rumble_motor_count = 2,
 	_rumble_motor_left = 0,
 	_rumble_motor_right = 1
 };
@@ -28,36 +28,6 @@ enum
 s_rumble_globals *g_rumble_state;
 
 #define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
-
-/* Duration is in seconds. The function gives the motor level over that interval. */
-struct s_rumble_motor
-{
-	real duration;
-	s_function_data function;
-};
-
-// Each damage response has two motor curves after the screen flash settings.
-struct s_rumble_effect
-{
-	byte unknown00[0x24];
-	s_rumble_motor motors[k_rumble_motor_count];
-	byte unknown3c[0x4c - 0x3c];
-};
-
-CHECK_SIZE(s_rumble_effect, 0x4c);
-CHECK_OFFSET(s_rumble_effect, motors, 0x24);
-
-// camera_effects_on_damage passes the damage tag, the first response matching the player's shields
-// and the hit's priority as the rumble scale.
-struct s_rumble_definition
-{
-	byte unknown00[0x6c];
-	long effect_count;
-	s_rumble_effect *effects;
-};
-
-CHECK_OFFSET(s_rumble_definition, effect_count, 0x6c);
-CHECK_OFFSET(s_rumble_definition, effects, 0x70);
 
 bool g_main_loop_suspended;
 
@@ -225,13 +195,14 @@ s_gamepad_rumble rumble_player_evaluate(s_player_rumble_state *player_state)
 
 		if (active_effect->definition_index != NONE && active_effect->effect_index != NONE)
 		{
-			s_rumble_definition *definition =
-				(s_rumble_definition *)g_tag_instances[active_effect->definition_index & 0xffff].bytes;
+			// The camera passes the first response matching the player's shields.
+			s_damage_definition *definition =
+				(s_damage_definition *)g_tag_instances[active_effect->definition_index & 0xffff].bytes;
 			real elapsed_seconds = player_state->timers[slot_index];
 
-			if (active_effect->effect_index >= 0 && active_effect->effect_index < definition->effect_count)
+			if (active_effect->effect_index >= 0 && active_effect->effect_index < definition->response_count)
 			{
-				s_rumble_effect *effect = &definition->effects[active_effect->effect_index];
+				s_damage_screen_response *effect = &definition->responses[active_effect->effect_index];
 				long motor_index;
 
 				for (motor_index = 0; motor_index < k_rumble_motor_count; motor_index++)

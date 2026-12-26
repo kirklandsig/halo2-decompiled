@@ -5,6 +5,7 @@
 #include "globals.h"
 #include "unit_record.h"
 #include "squads.h"
+#include "ai_script_commands.h"
 #include "ai_team_sides.h"
 #include "slot_handler.h"
 #include "ai_dialogue_requests.h"
@@ -64,6 +65,6 @@ bool ai_dialogue_request_squad_line(long squad_index, short event_type)
 			eligible = false;
 	}
 	if (eligible)
-		result = vocalization_request(event_type, NONE, NONE, squad_index & 0xffff, NONE, NULL);
+		result = vocalization_request(event_type, NONE, NONE, squad_index & k_ai_index_value_mask, NONE, NULL);
 	return result;
 }

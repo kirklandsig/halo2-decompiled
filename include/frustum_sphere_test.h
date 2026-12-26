@@ -6,6 +6,13 @@
 
 #include "base_definitions.h"
 
+enum
+{
+	_frustum_sphere_outside = 0,
+	_frustum_sphere_intersecting,
+	_frustum_sphere_contained
+};
+
 struct s_sphere_frustum;
 union point3f;
 

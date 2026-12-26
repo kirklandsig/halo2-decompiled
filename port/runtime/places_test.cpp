@@ -88,6 +88,17 @@ extern "C" int __cdecl __wrap_execve(const char *path, char *const *words, char 
 {
 	return getenv("PORT_TEST_NO_START") ? -1 : __real_execve(path, words, settings);
 }
+
+/* a host that gives no memory which two addresses can show, as in some sandboxes (EPERM) */
+extern "C" int __cdecl __real_memfd_create(const char *name, unsigned int flags);
+extern "C" int *__cdecl __errno_location(void);
+extern "C" int __cdecl __wrap_memfd_create(const char *name, unsigned int flags)
+{
+	if (!getenv("PORT_TEST_NO_SHARED_MEMORY"))
+		return __real_memfd_create(name, flags);
+	*__errno_location() = 1;
+	return -1;
+}
 extern "C" int __cdecl prctl(int option, ...);
 static bool randomised() { return !(__real_personality(0xffffffff) & 0x0040000); }
 #else
@@ -196,9 +207,14 @@ static bool says_who(const char *text)
 static BYTE *const g_first_view = (BYTE *)0x83145000, *const g_second_view = (BYTE *)0xf3145000;
 static const DWORD g_view_length = 0x4000000 - 0x3145000;
 
-/* In the modes "lacking" and "no-start" the second graphics view is still occupied after the last start. */
-static void check_list(bool lacking)
+/* LACKING: the number of the graphics memory's place that is still occupied after the last start, 0 for none */
+static void check_list(int lacking)
 {
+#ifdef __ELF__
+	const int let_go = 0;
+#else
+	const int let_go = lacking == 1; /* the game's place ends in the first view's unit and goes with it */
+#endif
 	int places_count, held = 0;
 	const port_host_place *places = port_host_places(&places_count);
 	bool whole = places_count == 3 && places[0].start <= (void *)0x80061000 && places[2].start <= g_second_view;
@@ -213,7 +229,7 @@ static void check_list(bool lacking)
 		(BYTE *)places[2].start + places[2].length == (BYTE *)0xf4000000;
 	TEST_CHECK("port_host_places", "lists the game's memory and the graphics memory's two places", whole);
 	TEST_CHECK("port_host_places", lacking ? "says which one is lacking" : "the program has every one",
-		lacking ? held == 2 && !places[2].held : held == places_count);
+		lacking ? held == 2 - let_go && !places[lacking].held : held == places_count);
 }
 
 /* the program started again until it had its places: AGAIN times */
@@ -281,14 +297,22 @@ static void check_both_places()
 	}
 }
 
-static void check_lacking_place()
+static void check_lacking_place(int lacking)
 {
 	const int mapped = port_host_map_twin(g_first_view, g_second_view, g_view_length);
 	/* Two failed attempts must produce one warning (output_checks.py).
-	   Mapping the first view alone proves that neither attempt left it mapped. */
+	   Where the first view has its place, mapping it alone proves that neither attempt left it mapped. */
 	TEST_CHECK("port_host_map_twin", "taken, with nothing mapped", mapped == PORT_HOST_TWIN_TAKEN &&
 		port_host_map_twin(g_first_view, g_second_view, g_view_length) == PORT_HOST_TWIN_TAKEN &&
-		port_host_map_twin(g_first_view, NULL, g_view_length) == 0);
+		port_host_map_twin(g_first_view, NULL, g_view_length) == (lacking == 1 ? PORT_HOST_TWIN_TAKEN : 0));
+}
+
+/* the places are there and the host gives no memory for them; said once too */
+static void check_refused_memory()
+{
+	TEST_CHECK("port_host_map_twin", "fails where the host refuses the memory",
+		port_host_map_twin(g_first_view, g_second_view, g_view_length) == -1 &&
+		port_host_map_twin(g_first_view, g_second_view, g_view_length) == -1);
 }
 
 /* what sits in a range, asked of one that only the test's own memory can hold: the system chooses where it lies. (In a
@@ -357,13 +381,13 @@ static void wait_for_interrupt()
 }
 
 /* the game's first call for its memory: the program ends here where the
-   graphics memory has no place */
-static bool game_memory(bool lacking)
+   graphics memory is not there */
+static bool game_memory(bool no_graphics)
 {
 	XPhysicalAlloc(0x3145000 - 0x61000, 0x61000, 0, PAGE_READWRITE);
-	if (lacking)
+	if (no_graphics)
 	{
-		printf("FAIL XPhysicalAlloc ends a program that lacks the graphics memory's place\n");
+		printf("FAIL XPhysicalAlloc ends a program that lacks the graphics memory\n");
 		return false;
 	}
 	((BYTE *)0x80061000)[0] = ((BYTE *)0x83144fff)[0] = 1;
@@ -375,7 +399,9 @@ int main(int count, char **words)
 	test_own_root();
 	const char *mode = getenv("HALO2_PORT_TEST_MODE"), *there = NULL;
 	mode = mode ? mode : "";
-	const bool lacking = test_same(mode, "lacking") || test_same(mode, "no-start");
+	const int lacking = test_same(mode, "lacking") || test_same(mode, "no-start") ? 2 :
+		test_same(mode, "lacking-first") ? 1 : 0;
+	const bool refused = test_same(mode, "refused");
 	const int again = port_host_places_again(&there);
 #ifdef __ELF__
 	printf("on Linux, %d more starts\n", again);
@@ -391,7 +417,9 @@ int main(int count, char **words)
 		TEST_CHECK("port_host_places", "what is put into the program in a start of its own finds them held", !g_sits);
 #endif
 	if (lacking)
-		check_lacking_place();
+		check_lacking_place(lacking);
+	else if (refused)
+		check_refused_memory();
 	else
 		check_both_places();
 	check_holder();
@@ -410,7 +438,7 @@ int main(int count, char **words)
 		*(volatile int *)16 = 1;
 	if (test_same(mode, "interrupt"))
 		wait_for_interrupt();
-	if (!game_memory(lacking))
+	if (!game_memory(lacking || refused))
 		return 1;
 	return test_same(mode, "status") ? 37 : test_failures != 0;
 }

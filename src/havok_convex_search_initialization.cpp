@@ -88,7 +88,7 @@ public:
 	virtual void centre(__m128 *out) const {}
 	// The search uses a signed corner limit. A sphere returns 1, a capsule 2 and a triangle 3.
 	// A return value of -1 means there is no limit.
-	virtual signed char slot_15() const { return 0; }
+	virtual signed char vertex_limit() const { return 0; }
 };
 
 // The triangle's three corners follow a 16-byte header.
@@ -161,8 +161,8 @@ void s_havok_convex_search_state::start(c_havok_pair_support_shape const *first,
 	fourth_id = k_havok_unused_vertex_id;
 	first_count = true;
 	second_count = true;
-	first_vertex_limit = first->slot_15();
-	second_vertex_limit = second->slot_15();
+	first_vertex_limit = first->vertex_limit();
+	second_vertex_limit = second->vertex_limit();
 }
 
 // Transform all three corners into the first shape's frame. Turn the triangle normal toward
@@ -199,7 +199,7 @@ void s_havok_convex_search_state::havok_convex_start_triangle_search(c_havok_pai
 	first_id = vertex.vertex.id;
 	first_count = true;
 	second_count = k_triangle_corner_count;
-	first_vertex_limit = first->slot_15();
+	first_vertex_limit = first->vertex_limit();
 	second_vertex_limit = k_triangle_corner_count;
 }
 

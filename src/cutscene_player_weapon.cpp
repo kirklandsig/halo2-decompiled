@@ -30,20 +30,6 @@ __forceinline bool object_flag_bits_is_dead(s_object_common_datum const *object)
 	return TEST_FIELD_BIT(object->body_depleted);
 }
 
-// The first two weapon references in the scenario's starting profile each include magazine counts.
-struct s_starting_profile_weapons_view
-{
-	byte unknown00[0x28];
-	struct
-	{
-		s_tag_reference weapon;
-		short rounds_loaded;
-		word rounds_total;
-	} weapons[2];
-};
-CHECK_OFFSET(s_starting_profile_weapons_view, weapons, 0x28);
-CHECK_SIZE(s_starting_profile_weapons_view, 0x40);
-
 /* The kinds of weapon (s_weapon_definition::animation_weapon_class) by the rank in which they are chosen. One of the
    best kind is taken at once. */
 enum
@@ -113,15 +99,15 @@ void __stdcall object_attach_player_weapon(long object_index, long object_marker
 			s_loaded_scenario *scenario = g_scenario;
 			if (scenario->starting_profile_count > 0)
 			{
-				s_starting_profile_weapons_view const *starting_profile =
-					(s_starting_profile_weapons_view const *)scenario->starting_profiles;
-				long profile_weapon_tag = starting_profile->weapons[0].weapon.tag_index;
+				s_unit_starting_profile const *starting_profile =
+					(s_unit_starting_profile const *)scenario->starting_profiles;
+				long profile_weapon_tag = starting_profile->weapons[0].tag_index;
 				if (profile_weapon_tag != NONE)
 				{
 					long position = candidates.count++;
 					candidates.tags[position] = profile_weapon_tag;
 				}
-				profile_weapon_tag = starting_profile->weapons[1].weapon.tag_index;
+				profile_weapon_tag = starting_profile->weapons[1].tag_index;
 				if (profile_weapon_tag != NONE)
 				{
 					long position = candidates.count++;

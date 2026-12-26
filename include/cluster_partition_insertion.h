@@ -7,7 +7,7 @@
 
 struct s_cluster_partition;
 union point3f;
-struct s_partition_location;
+struct s_location;
 
 /* A mask selects the clusters directly. Without one, starts at the location's cluster and follows
    portals for positive radii. A starting cluster of NONE then gives no links.
@@ -16,7 +16,7 @@ struct s_partition_location;
    payload_size bytes to each new cluster link if payload is supplied. */
 void __fastcall cluster_partition_add(
 	dword const *cluster_mask, s_cluster_partition *partition, long data_index, long *first_cluster_reference,
-	point3f const *point, real radius, s_partition_location const *location, long payload_size,
+	point3f const *point, real radius, s_location const *location, long payload_size,
 	void const *payload, bool *overflow);
 
 #endif

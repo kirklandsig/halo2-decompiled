@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "actor_behavior.h"
+#include "actor_threat_assessment.h"
 #include "actor_path_movement.h"
 #include "scenario_squads.h"
 #include "actor_firing_position_request.h"
@@ -22,7 +23,6 @@ enum
 	k_minimum_patrol_areas = 2,
 	k_patrol_history_bits = 32,
 	_firing_position_search_squad_area = 4,
-	k_restrict_default_areas_max_threat = 2,
 	k_foot_patrol_exclusion_mask_limit = 4,
 	k_vehicle_patrol_exclusion_mask_limit = 2
 };
@@ -34,24 +34,6 @@ enum
 #define k_initial_patrol_score -k_real_max
 
 bool __stdcall actor_behavior_patrol_move(long actor_index, s_slot *slot);
-
-/* squad_find_next_area updates both indices before returning the area. Use the unsigned
-   zone index for the scenario lookup and the signed one when saving the choice. */
-struct s_squad_iterator
-{
-	short squad_index;
-	short current;
-	short next;
-	union
-	{
-		short zone_index;
-		word unsigned_zone_index;
-	};
-	byte unknown08[0x14 - 8];
-};
-CHECK_OFFSET(s_squad_iterator, current, 2);
-CHECK_OFFSET(s_squad_iterator, zone_index, 6);
-CHECK_SIZE(s_squad_iterator, 0x14);
 
 // Returns priority one if the squad has at least two areas for the actor to visit.
 // @retail 0x1b2ff0
@@ -254,7 +236,7 @@ bool __stdcall actor_behavior_patrol_move(long actor_index, s_slot *slot)
 		request.maximum_distance = k_patrol_search_distance;
 		request.allows_random_fallback = true;
 		request.allows_perches = true;
-		request.restricts_default_areas = actor->threat_level <= k_restrict_default_areas_max_threat;
+		request.restricts_default_areas = actor->threat_level <= _threat_search_complete;
 		long displaced_actor_index;
 		bool has_search_path;
 		s_reference reference = actor_find_firing_position(actor_index, &request, 0, &displaced_actor_index, scratch, &has_search_path);

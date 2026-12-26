@@ -31,11 +31,7 @@
 enum
 {
 	_firing_position_search_reposition = 7,
-	k_support_ally_states = 0xffe, // Alert states 1 through 9 on foot or driving.
-	_weapon_blend_easy_or_normal = 0,
-	_weapon_blend_heroic = 1,
-	_weapon_blend_legendary = 2,
-	k_weapon_blend_count = 3
+	k_support_ally_states = 0xffe // Alert states 1 through 9 on foot or driving.
 };
 
 #define k_perch_hold_min_seconds 3.0f
@@ -74,15 +70,6 @@ struct s_support_ally_slot
 
 CHECK_SIZE(s_support_ally_slot, sizeof(s_slot));
 CHECK_OFFSET(s_support_ally_slot, ally_index, 0x10);
-
-/* A unit's pose mode, returned by value as a struct to match the original's code. */
-struct s_unit_action_state
-{
-	short value;
-	s_unit_action_state(short state) : value(state)
-	{
-	}
-};
 
 // Arrival outside pose mode 5 ends the wait. In that pose, after a delay of up to half a second, threat
 // level 10 or higher makes the actor give up the perch and redraw both timers. Otherwise the 3 to 5 second
@@ -317,23 +304,6 @@ short __stdcall actor_behavior_support_ally_evaluate(long actor_index, s_slot *s
 	return result;
 }
 
-// actor_firing_update reads these three words as a ramp of reals. Support
-// copies the final blend as a word. Easy and normal share the first ramp.
-struct s_weapon_blend_entry
-{
-	long initial_blend_bits;
-	long final_blend;
-	long duration_seconds_bits;
-};
-
-struct s_support_weapon_settings
-{
-	byte unknown00[0x98];
-	s_weapon_blend_entry difficulty[k_weapon_blend_count];
-};
-CHECK_SIZE(s_weapon_blend_entry, 0xc);
-CHECK_OFFSET(s_support_weapon_settings, difficulty, 0x98);
-
 // Fire directly while the target is perceived or just lost. After that,
 // aim at sight height over its last known position.
 // @retail 0x1bf5c0
@@ -361,7 +331,7 @@ void __stdcall actor_behavior_support_ally_control(long actor_index, s_slot *slo
 		actor->aiming_mode = _actor_aim_while_moving;
 		actor->aiming_direction_type = _actor_direction_point;
 		actor->aiming_target.point = world_aim_point;
-		actor->looking_mode = k_behavior_look_requested;
+		actor->looking_mode = _actor_look_requested;
 		actor->looking_direction_type = _actor_direction_point;
 		actor->looking_target.point = world_aim_point;
 		actor->unknown444 = NONE;
@@ -373,28 +343,28 @@ void __stdcall actor_behavior_support_ally_control(long actor_index, s_slot *slo
 		// Use the firing pattern blend for this weapon and difficulty.
 		if (weapon_index != NONE)
 		{
-			s_support_weapon_settings *weapon =
-				(s_support_weapon_settings *)actor_get_character_weapon_settings(actor_index, object_get(weapon_index)->tag_index);
+			s_character_weapon_settings *weapon =
+				(s_character_weapon_settings *)actor_get_character_weapon_settings(actor_index, object_get(weapon_index)->tag_index);
 
 			if (weapon)
 			{
-				s_weapon_blend_entry *entry;
+				s_combat_ramp *entry;
 				short difficulty_level = g_current_game->game_type == _game_state_campaign ?
 					g_current_game->difficulty : _game_difficulty_normal;
 
 				switch (difficulty_level)
 				{
 				case _game_difficulty_heroic:
-					entry = &weapon->difficulty[_weapon_blend_heroic];
+					entry = &weapon->difficulty[_firing_ramp_heroic];
 					break;
 				case _game_difficulty_legendary:
-					entry = &weapon->difficulty[_weapon_blend_legendary];
+					entry = &weapon->difficulty[_firing_ramp_legendary];
 					break;
 				default:
-					entry = &weapon->difficulty[_weapon_blend_easy_or_normal];
+					entry = &weapon->difficulty[_firing_ramp_easy_or_normal];
 					break;
 				}
-				actor->firing_pattern_blend = entry->final_blend;
+				actor->firing_pattern_blend = entry->final_blend_bits;
 			}
 		}
 	}

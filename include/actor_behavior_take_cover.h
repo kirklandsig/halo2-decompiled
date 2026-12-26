@@ -4,11 +4,50 @@
 #ifndef ACTOR_BEHAVIOR_TAKE_COVER_H
 #define ACTOR_BEHAVIOR_TAKE_COVER_H
 
+#include "slot_handler.h"
+#include "dynamic_firing_points.h"
+
 enum
 {
-	k_cover_marker_capacity = 32,
 	k_invalid_sector_index = 0xffff
 };
+
+// Cover and peek share this state. Starting a peek replaces the remaining cover time.
+struct s_actor_cover_state
+{
+	bool is_initialized;
+	bool needs_position;
+	short remaining_ticks;
+	bool is_in_cover;
+	byte unknown05;
+	bool is_ready_to_leave;
+	bool has_facing;
+	vector3f facing;
+	short dialogue_delay_ticks;
+	short exposure_grace_ticks;
+	bool waits_indefinitely;
+	bool has_pose;
+	byte unknown1a[2];
+	s_path_node_position point;
+	union { char pose_type; signed char signed_pose_type; };
+	bool should_keep_pose;
+	bool was_pose_accepted;
+	bool has_requested_reload;
+	byte unknown30[0x34 - 0x30];
+};
+CHECK_SIZE(s_actor_cover_state, 0x34);
+CHECK_OFFSET(s_actor_cover_state, is_in_cover, 4);
+CHECK_OFFSET(s_actor_cover_state, point, 0x1c);
+CHECK_OFFSET(s_actor_cover_state, pose_type, 0x2c);
+
+struct s_cover_slot
+{
+	s_slot_header header;
+	s_actor_cover_state cover;
+};
+CHECK_SIZE(s_cover_slot, 0x40);
+CHECK_OFFSET(s_cover_slot, cover, 0xc);
+CHECK_OFFSET(s_cover_slot, cover.remaining_ticks, 0xe);
 
 union point3f;
 struct s_object_marker;
@@ -23,7 +62,7 @@ extern s_slot_handler_2 g_actor_behavior_vehicle_reposition;
 short __stdcall actor_behavior_target_priority(long actor_index);
 
 /* Searches a four-unit radius and collects markers and pose types from the eligible object whose bounds
-   center is nearest the unit's. Each array needs k_cover_marker_capacity entries. A marker qualifies if
+   center is nearest the unit's. Each array needs k_dynamic_firing_point_limit entries. A marker qualifies if
    its forward axis points nearly straight up and its up axis points away from target_position.
    Returns true on attachment even if projection fails. Otherwise releases the old cover. */
 bool __stdcall actor_collect_object_cover_positions(

@@ -10,7 +10,7 @@ s_record_pool *g_actors, *g_prop_references, *g_clumps, *g_joint_states;
 static long port_actors[2][sizeof(s_actor_view) / 4];
 static long port_view[sizeof(s_prop_view_fields) / 4];
 
-s_prop_tracking_view *prop_view_get_from_node(s_prop_node *) { return (s_prop_tracking_view *)port_view; }
+s_prop_tracking_view *prop_view_get_from_node(s_prop_datum *) { return (s_prop_tracking_view *)port_view; }
 
 static void port_test(void)
 {

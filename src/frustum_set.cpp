@@ -6,8 +6,6 @@
 #include "visible_clusters.h"
 #include "layout_checks.h"
 
-enum { _frustum_sphere_contained = 2 };
-
 // Returns true if any frustum for this visible cluster passes the sphere test. contained means the sphere
 // lies strictly inside the sides and far plane of a passing frustum. It may cross the near plane.
 // @retail 0x165010

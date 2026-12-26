@@ -14,6 +14,7 @@
 #include "havok_component_insertion.h"
 #include "game_havok_world.h"
 #include "havok_entity_insertion.h"
+#include "havok_constraint_entities.h"
 
 // The deactivator tests whether this body of the object can sleep.
 class c_havok_object_deactivator : public c_havok_motion_deactivator
@@ -44,11 +45,6 @@ public:
 struct c_contact_query_world
 {
 	void *add(void *volume);
-};
-
-struct s_havok_body_observer_list
-{
-	void havok_body_add_contact_listener(long listener);
 };
 
 struct s_havok_body_activation_listeners

@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Selects a sky for a cluster and blends its fog layers for the current view direction. */
 
+#include "map_tags_and_load_progress.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "cluster_sky_fog.h"
@@ -22,25 +23,6 @@ enum e_sky_fog_layer
 	_sky_fog_layer_third,
 	k_sky_fog_layer_count
 };
-
-enum e_fog_direction_side
-{
-	_fog_direction_side_primary = 0,
-	_fog_direction_side_opposite,
-	k_fog_direction_side_count
-};
-
-// The scenario can supply a fallback sky for a whole structure.
-struct s_structure_sky_view
-{
-	byte unknown00[0x3c];
-	byte flags;
-	byte unknown3d[3];
-	short sky_index;
-	byte unknown42[2];
-};
-CHECK_SIZE(s_structure_sky_view, 0x44);
-CHECK_OFFSET(s_structure_sky_view, sky_index, 0x40);
 
 // The cluster can choose a different sky for fog from the one drawn overhead.
 struct s_palette_owner
@@ -89,7 +71,7 @@ long cluster_choose_fog_sky(s_palette_owner const *cluster, long *sky_index)
 		}
 	}
 
-	s_structure_sky_view *structure = &((s_structure_sky_view *)scenario->structures)[g_scenario_loaded_structure];
+	s_structure_bsp_reference *structure = &scenario->structure_references[g_scenario_loaded_structure];
 	if (structure->flags & k_structure_has_sky_flag)
 	{
 		short index = structure->sky_index;
@@ -121,33 +103,6 @@ struct s_fog_direction_sample
 	real weights[k_sky_fog_layer_count];
 };
 
-struct s_fog_angles
-{
-	real yaw;
-	real pitch;
-};
-
-struct s_fog_sample_set
-{
-	long count;
-	s_fog_direction_sample *entries;
-};
-
-/* A direction with a fog of its own: samples[0] lies around it and samples[1] around the opposite side of the
-   horizon. The angles count when the direction is zero. */
-struct s_fog_direction
-{
-	vector3f direction;
-	s_fog_angles angles;
-	byte unknown14[8];
-	s_fog_sample_set samples[k_fog_direction_side_count];
-	byte unknown2c[8];
-};
-CHECK_SIZE(s_fog_direction_sample, 0x2c);
-CHECK_SIZE(s_fog_sample_set, 8);
-CHECK_SIZE(s_fog_direction, 0x34);
-CHECK_OFFSET(s_fog_direction, samples, 0x1c);
-
 struct s_fog_base_layer
 {
 	color3f color;
@@ -156,37 +111,22 @@ struct s_fog_base_layer
 	real end_distance;
 };
 
-// Each light in the sky tag also defines a direction for fog samples.
-struct s_fog_direction_tag
-{
-	byte unknown00[0x48];
-	long first_count;
-	s_fog_base_layer *first;
-	long second_count;
-	s_fog_base_layer *second;
-	long third_count;
-	s_fog_base_layer *third;
-	byte unknown60[0x18];
-	long direction_count;
-	s_fog_direction *directions;
-};
+CHECK_SIZE(s_fog_direction_sample, 0x2c);
 CHECK_SIZE(s_fog_base_layer, 0x18);
-CHECK_OFFSET(s_fog_direction_tag, first_count, 0x48);
-CHECK_OFFSET(s_fog_direction_tag, directions, 0x7c);
 
 // Keep the angle pair together for the original compiler.
-__forceinline void fog_direction_from_angles(vector3f *out, s_fog_angles const *angles)
+__forceinline void fog_direction_from_angles(vector3f *out, s_angle_pair const *angles)
 {
 #if GAME_BUILD
-	double pitch_cosine = cos(angles->pitch); /* not rounded to a real, as in the original */
-	out->i = (real)(cos(angles->yaw) * pitch_cosine);
-	out->j = (real)(sin(angles->yaw) * pitch_cosine);
+	double pitch_cosine = cos(angles->elevation); /* not rounded to a real, as in the original */
+	out->i = (real)(cos(angles->heading) * pitch_cosine);
+	out->j = (real)(sin(angles->heading) * pitch_cosine);
 #else
-	real pitch_cosine = (real)cos(angles->pitch);
-	out->i = (real)cos(angles->yaw) * pitch_cosine;
-	out->j = (real)sin(angles->yaw) * pitch_cosine;
+	real pitch_cosine = (real)cos(angles->elevation);
+	out->i = (real)cos(angles->heading) * pitch_cosine;
+	out->j = (real)sin(angles->heading) * pitch_cosine;
 #endif
-	out->k = (real)sin(angles->pitch);
+	out->k = (real)sin(angles->elevation);
 }
 
 __forceinline void fog_planar_opposite(vector3f *out, vector3f const *in)
@@ -242,7 +182,7 @@ void sky_get_fog_for_direction(long tag_index, vector3f const *view_direction,
 	s_fog_accumulator *first, s_fog_accumulator *second, s_fog_accumulator *third)
 {
 	// Each layer starts with its whole weight available to the base fog.
-	s_fog_direction_tag *tag = (s_fog_direction_tag *)g_tag_instances[tag_index & 0xffff].bytes;
+	s_sky_tag *tag = (s_sky_tag *)g_tag_instances[tag_index & 0xffff].bytes;
 	memset(first, 0, sizeof(*first));
 	first->remaining = 1.0f;
 	memset(second, 0, sizeof(*second));
@@ -250,18 +190,18 @@ void sky_get_fog_for_direction(long tag_index, vector3f const *view_direction,
 	memset(third, 0, sizeof(*third));
 	third->remaining = 1.0f;
 
-	// Use the light vector when present. Otherwise derive it from yaw and pitch.
+	// Use the light vector when present. Otherwise derive it from heading and elevation.
 	// The opposite direction uses only the horizontal components.
-	for (long i = 0; i < tag->direction_count; i++)
+	for (long i = 0; i < tag->light_count; i++)
 	{
-		s_fog_direction *source = &tag->directions[i];
+		s_sky_light *source = &tag->lights[i];
 		vector3f direction = source->direction;
 		vector3f opposite;
 		if (direction.i == 0.0f && direction.j == 0.0f && direction.k == 0.0f)
 		{
-			s_fog_angles opposite_angles = source->angles;
-			opposite_angles.yaw += k_pi;
-			opposite_angles.pitch = 0.0f;
+			s_angle_pair opposite_angles = source->angles;
+			opposite_angles.heading += k_pi;
+			opposite_angles.elevation = 0.0f;
 			fog_direction_from_angles(&direction, &source->angles);
 			fog_direction_from_angles(&opposite, &opposite_angles);
 		}

@@ -13,6 +13,7 @@
 #include "vector2f_products.h"
 #include "vector2f_normalize.h"
 #include "globals.h"
+#include "cache_tag_instances.h"
 #include "slot_handler.h"
 #include "path_sector_traces.h"
 #include "path_obstacles_and_smoothing.h"
@@ -37,11 +38,9 @@ enum
 	k_turn_circle_count = 2,
 	k_tangents_per_circle = 2,
 	k_turns_per_tangent = 2,
-	k_turn_candidate_count = k_turn_circle_count * k_tangents_per_circle * k_turns_per_tangent,
-	k_obstacle_collect_ignore = 1
+	k_turn_candidate_count = k_turn_circle_count * k_tangents_per_circle * k_turns_per_tangent
 };
 
-#define k_tag_index_mask 0xffff
 #define k_turn_pi 3.1415927410125732f
 #define k_turn_steps_per_radian 1.2732394933700562f
 #define k_quarter_turn_score 1.0f
@@ -246,18 +245,18 @@ void actor_vehicle_generate_turns(long actor_index, long object_index, s_tag_ele
 			if (side != _right_circle)
 				destination_angle = target_is_ahead ? k_turn_pi - left_angle : left_angle + k_turn_pi;
 			else
-				destination_angle = !target_is_ahead ? k_turn_two_pi - left_angle : left_angle;
+				destination_angle = !target_is_ahead ? k_radians_per_turn - left_angle : left_angle;
 			real tangent_arcs[k_tangents_per_circle];
 			tangent_arcs[0] = destination_angle + tangent_angle;
-			if (tangent_arcs[0] > k_turn_two_pi)
-				tangent_arcs[0] -= k_turn_two_pi;
+			if (tangent_arcs[0] > k_radians_per_turn)
+				tangent_arcs[0] -= k_radians_per_turn;
 			tangent_arcs[1] = destination_angle - tangent_angle;
 
 			// The opposite arc arrives at the same tangent in the other gear.
 			for (byte tangent_index = 0; tangent_index < k_tangents_per_circle; tangent_index++)
 			{
 				real opposite_arc = tangent_arcs[tangent_index] >= 0.0f ?
-					tangent_arcs[tangent_index] - k_turn_two_pi : tangent_arcs[tangent_index] + k_turn_two_pi;
+					tangent_arcs[tangent_index] - k_radians_per_turn : tangent_arcs[tangent_index] + k_radians_per_turn;
 				point2f tangent_direction;
 				if (side == _right_circle)
 					rotate_turn_direction(facing, sinf(-opposite_arc), cosf(opposite_arc), &tangent_direction);
@@ -516,10 +515,10 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 				if (turn->uses_left_circle)
 					obstacle_angle = is_ahead ? k_turn_pi - left_angle : left_angle + k_turn_pi;
 				else
-					obstacle_angle = !is_ahead ? k_turn_two_pi - left_angle : left_angle;
+					obstacle_angle = !is_ahead ? k_radians_per_turn - left_angle : left_angle;
 				real overlap;
 				if (turn->arc_angle > 0.0 ? turn->arc_angle > obstacle_angle :
-					obstacle_angle > turn->arc_angle + k_turn_two_pi)
+					obstacle_angle > turn->arc_angle + k_radians_per_turn)
 					overlap = turn_radius > center_distance ? center_distance - inner_limit : outer_limit - center_distance;
 				else
 				{

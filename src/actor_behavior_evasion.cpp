@@ -38,7 +38,6 @@ enum
 	_behavior_priority_high = 3,
 	_firing_position_search_avoid_hazard = 6,
 	k_evasion_fire_threat = 6,
-	k_rally_states = 0x1ffc,
 	k_alert_driver_mask = 0xbfe,
 	k_evade_on_foot_states = 0x780,
 	_evade_timer = 10,
@@ -365,7 +364,7 @@ s_slot_child g_actor_behavior_rally_child_table[] =
 };
 
 // Alert states 2 to 9, on foot or in any seat. The handler gets this mask at startup, as in the original.
-long g_actor_behavior_rally_mask = k_rally_states;
+long g_actor_behavior_rally_mask = k_alert_states_2_to_9;
 
 s_slot_handler_1 g_actor_behavior_rally_group =
 {
@@ -485,7 +484,7 @@ short __stdcall actor_behavior_evade_trigger(long actor_index, s_slot *slot)
 		long target_prop_ref_index = actor->prop_ref_index;
 		s_prop_node_view *target = prop_node_get(target_prop_ref_index);
 		real pressure_threshold = settings->minimum_pressure;
-		if (target_prop_ref_index != NONE && target->visibility >= _detection_faint &&
+		if (target_prop_ref_index != NONE && target->visual_detection_level >= _detection_faint &&
 			!actor->entering_player_firing_line && !actor->in_player_firing_line &&
 			(pressure_threshold > g_math_real_zero && actor->smoothed_threat > pressure_threshold ||
 				settings->proximity_threshold > target->distance))

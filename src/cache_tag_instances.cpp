@@ -6,17 +6,6 @@
 #include "map_tags_and_load_progress.h"
 #include "cache_tag_instances.h"
 
-struct s_cache_tag_instance
-{
-	long group_tag;
-	long datum_index;
-	void *address;
-	long size;
-};
-
-CHECK_SIZE(s_cache_tag_instance, 0x10);
-CHECK_OFFSET(s_cache_tag_instance, datum_index, 4);
-
 // Returns the entry of a tag, or NULL if the index is out of range or belongs to another tag.
 s_cache_tag_instance *cache_tag_instance_get(long tag_index)
 {

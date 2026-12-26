@@ -14,7 +14,6 @@
 
 enum
 {
-	_slot_state_running = 0,
 	_behavior_priority_none = 0,
 	_behavior_priority_high = 3,
 	_swarm_order_command_script = 7,
@@ -64,7 +63,7 @@ short __stdcall actor_behavior_command_script_choose(long actor_index, short lev
 			g_actor_behavior_handler_table[type]->disabled_decision_stamp != g_actor_behavior_decision_stamp &&
 			(g_actor_behavior_handler_table[type]->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
 			(g_actor_behavior_allowed_types[type >> k_behavior_type_word_shift] &
-				(1 << (type & k_behavior_type_bit_mask))) && child->state == _slot_state_running &&
+				(1 << (type & k_behavior_type_bit_mask))) && child->state == _slot_running &&
 #if GAME_BUILD
 			/* Some evaluators take the address of a slot to fill in here. The PC version passes the argument
 			   whole, because as a bool it could be cut to one byte. */
@@ -161,7 +160,7 @@ s_slot_handler_1 g_actor_behavior_command_script =
 
 /* While recovering a path, keep firing at a perceived target or one just lost. */
 // @retail 0x1c22c0
-void __stdcall actor_behavior_path_recovery_update_controls(long actor_index, long unused)
+void __stdcall actor_behavior_path_recovery_update_controls(long actor_index, s_slot *unused)
 {
 	s_actor_view *actor = actor_get(actor_index);
 

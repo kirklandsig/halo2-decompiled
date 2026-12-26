@@ -6,6 +6,7 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 #include "havok_reference.h"
+#include "structure_geometry.h"
 #include "counted_shape_collection.h"
 #include "havok_bsp_rigid_body.h"
 #include "tag_shape_tree.h"
@@ -16,8 +17,6 @@ enum
 {
 	k_tag_shape_reference_count = 0x80
 };
-
-typedef s_count_owner s_havok_bsp_shape_source;
 
 // The collection and the tree start with the tag's reference count. The wrapper adds one reference to the tree.
 typedef c_count_interface c_bsp_surface_collection;
@@ -54,10 +53,10 @@ CHECK_SIZE(s_bsp_shape_storage, 0x70);
 // @retail 0x246c60
 void collision_bsp_construct_shapes(long shape_storage, void *collision_bsp)
 {
-	s_havok_bsp_shape_source *source = (s_havok_bsp_shape_source *)collision_bsp;
+	s_bsp3d *source = (s_bsp3d *)collision_bsp;
 	s_bsp_shape_storage *storage = (s_bsp_shape_storage *)shape_storage;
 
-	if (source->count > 0)
+	if (source->surface_count > 0)
 	{
 		void *tree_code = storage->tree_code;
 

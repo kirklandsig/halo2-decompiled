@@ -38,8 +38,7 @@ enum
 	_flip_rear = 2,
 	k_flip_place_count = 3,
 	k_flip_solo_count = 1,
-	k_flip_on_foot_mask = 0x7fc,
-	_actor_look_requested = k_behavior_look_requested
+	k_flip_on_foot_mask = 0x7fc
 };
 
 #define k_flip_clearance_fraction 0.8f
@@ -90,6 +89,7 @@ bool vehicle_flip_trace_position(long object_index, long actor_index, s_path_nod
 	s_tag_element *settings = actor_get_character_vehicle_entry(actor_index, object->tag_index);
 	vector3f local_direction;
 	s_sector_trace_result traces[k_flip_place_count];
+	// As in the original, the trace converts the direction a second time. The shared push uses the first conversion.
 	path_node_vector_from_world(point->output_index, direction, &local_direction);
 	if (settings)
 	{
@@ -240,7 +240,7 @@ long __stdcall actor_behavior_vehicle_flip_join(long actor_index, s_slot *slot)
 	if (actor->prop_ref_index != NONE && prop_node_view(prop_node_get(actor->prop_ref_index)))
 	{
 		s_slot_entry_iterator iterator;
-		s_slot_memory_entry *entry;
+		s_joint_invitation *entry;
 
 		iterator.actor_index = actor_index;
 		iterator.reference.block_or_type = _behavior_vehicle_flip;

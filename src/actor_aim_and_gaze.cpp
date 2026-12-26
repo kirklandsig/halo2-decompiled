@@ -226,7 +226,7 @@ CHECK_OFFSET(s_actor_looking_view, output_point, 0x84c);
 
 static inline s_actor_looking_view *actor_looking_get(long actor_index)
 {
-	return (s_actor_looking_view *)g_actors->data + (actor_index & 0xffff);
+	return (s_actor_looking_view *)g_actors->data + (actor_index & k_record_pool_index_mask);
 }
 
 // Tells whether the actor aims at its current target, named either as the target or by its prop.
@@ -255,7 +255,7 @@ bool actor_is_looking_at_target(long actor_index)
 		if (actor->alert_state >= k_alert_fast_notice)
 			return actor_is_aiming_at_target(actor_index);
 	}
-	else if (actor->looking_mode == k_behavior_look_requested)
+	else if (actor->looking_mode == _actor_look_requested)
 	{
 		if (actor->looking_direction_type == _actor_direction_target ||
 			(actor->looking_direction_type == _actor_direction_prop && actor->looking_prop_ref_index == actor->prop_ref_index))
@@ -326,7 +326,7 @@ PRIVATE bool actor_direction_is_within_cone(real cosine, vector3f const *referen
 // first part of the score is dropped for the actor's own vehicle and for anyone in it, but also when both are
 // on foot, since neither has a vehicle then.
 // @retail 0x296600
-PRIVATE real actor_score_prop_interest(long actor_index, long prop_ref_index)
+real actor_score_prop_interest(long actor_index, long prop_ref_index)
 {
 	s_actor_looking_view *actor = actor_looking_get(actor_index);
 	s_prop_datum *reference = prop_ref_get(prop_ref_index);
@@ -593,7 +593,7 @@ PRIVATE bool actor_sample_clear_direction(point3f const *origin, vector3f const 
 		if (test_collision)
 		{
 			s_collision_trace_buffer collision;
-			collision.result.surface_type_index = NONE;
+			collision.result.material_type = NONE;
 			vector3f ray;
 			vector3f_scale(&candidate, k_idle_ray_length, &ray);
 			clear = !collision_trace_line((k_collision_level_flag | k_collision_entering_solid_flag |
@@ -644,7 +644,7 @@ CHECK_OFFSET(s_actor_direction_specification, vector, 4);
 // Resolve a path, direction or target to a unit vector. For a point target, return its position too
 // when both outputs are supplied. A failed request leaves the point outputs alone.
 // @retail 0x2967b0
-PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specification *specification,
+bool actor_resolve_direction(long actor_index, s_actor_direction_specification *specification,
 	bool aiming, vector3f *direction, bool *has_target_point, point3f *aim_position)
 {
 	s_actor_looking_view *actor = actor_looking_get(actor_index);
@@ -1138,15 +1138,6 @@ PRIVATE bool actor_update_idle_direction(long actor_index, bool looking, bool us
 	return true;
 }
 
-/* The pose mode stays a struct to match the original's code. */
-struct s_unit_action_state
-{
-	short value;
-	s_unit_action_state(short state) : value(state)
-	{
-	}
-};
-
 // Chooses aim and gaze for the unit. Cover, firing, an eligible override and the aiming mode take
 // precedence in that order. An out-of-cone aim normally falls back to reference_vector. While peeking,
 // the actor keeps a requested aim in modes 2 to 4 and can ask to leave the pose instead.
@@ -1306,7 +1297,7 @@ void actor_update_looking(long actor_index)
 					using_idle_direction = true;
 				}
 				break;
-			case k_behavior_look_requested:
+			case _actor_look_requested:
 				if (actor_resolve_direction(actor_index, ACTOR_DIRECTION(actor, looking),
 					false, &direction, &has_target_point, &look_point))
 				{

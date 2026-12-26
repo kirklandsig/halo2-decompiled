@@ -303,9 +303,9 @@ struct s_sound_listener
 };
 
 /* The sound system's state, as these functions read it. The channel bits mark the sound driver's voice
-   buffers in use. The time is in milliseconds and starts at 0 for each map. changing_pause also keeps
-   sound_system_update_while_waiting out while an update runs. master_fade_delay is in milliseconds, or
-   NONE while no fade out is due. */
+   buffers in use. s_sound_system_clock_view resets the clock and ambiences on load.
+   The clock starts at zero for each map. changing_pause keeps sound_system_update_while_waiting
+   out while an update runs. master_fade_delay is in milliseconds, or NONE while no fade out is due. */
 struct s_sound_system_view
 {
 	byte unknown00[0x70];
@@ -319,7 +319,7 @@ struct s_sound_system_view
 	byte sources_updated;
 	byte source_update_count;
 	dword last_update_ticks;
-	long time;
+	long clock_milliseconds;
 	s_sound_listener listeners[k_sound_listener_count];
 	s_sound_environment environments[k_sound_environment_count];
 	real elapsed_time;
@@ -1095,14 +1095,14 @@ long sound_definition_rate_limited(long definition_index, long *stage_index)
 		s_sound_system_view *sound_system = SOUND_SYSTEM;
 		long elapsed;
 
-		if (limit->end_time <= sound_system->time)
+		if (limit->end_time <= sound_system->clock_milliseconds)
 		{
 			limit->active_stage_index = NONE;
 			limit->end_time = 0;
 		}
 		/* Counters lose one per millisecond. A stage with a positive count resets its counter at
 		   the threshold and passes the attempt to the next stage if there is one. */
-		elapsed = sound_system->time - limit->previous_check_time;
+		elapsed = sound_system->clock_milliseconds - limit->previous_check_time;
 		for (i = 0; i < limit->counter_count; i++)
 		{
 			long *counter = &limit->counters[i];
@@ -1123,13 +1123,13 @@ long sound_definition_rate_limited(long definition_index, long *stage_index)
 
 		// Even a blocked start contributes to the next attempt.
 		*stage_index = i;
-		result = i <= limit->active_stage_index && sound_system->time < limit->end_time;
+		result = i <= limit->active_stage_index && sound_system->clock_milliseconds < limit->end_time;
 		if (i >= limit->active_stage_index && !result)
 		{
 			limit->active_stage_index = i;
-			limit->end_time = (long)(limit->stages[i].duration * k_sound_milliseconds_per_second + sound_system->time);
+			limit->end_time = (long)(limit->stages[i].duration * k_sound_milliseconds_per_second + sound_system->clock_milliseconds);
 		}
-		limit->previous_check_time = sound_system->time;
+		limit->previous_check_time = sound_system->clock_milliseconds;
 	}
 	else
 	{
@@ -1172,7 +1172,7 @@ static __forceinline bool sound_playback_refresh_source(long sound_index, s_soun
 {
 	bool result = true;
 	s_sound_source_callbacks const *callbacks = sound->source;
-	if (callbacks && callbacks->update && (sound->start_time < SOUND_SYSTEM->time || SOUND_SYSTEM->is_paused))
+	if (callbacks && callbacks->update && (sound->start_time < SOUND_SYSTEM->clock_milliseconds || SOUND_SYSTEM->is_paused))
 		result = sound_playback_update_source(sound_index, callbacks, flags);
 	return result;
 }
@@ -1608,8 +1608,8 @@ long sound_playback_get_fade_gain(long sound_index)
 		// Convert relative times on the first update so the fade starts now.
 		if (sound->fade_start_time == NONE || sound->fade_end_time == NONE)
 		{
-			sound->fade_start_time += sound_system->time + 1;
-			sound->fade_end_time += sound_system->time + 1;
+			sound->fade_start_time += sound_system->clock_milliseconds + 1;
+			sound->fade_end_time += sound_system->clock_milliseconds + 1;
 		}
 		start = sound->fade_start_time;
 		end = sound->fade_end_time;
@@ -1617,7 +1617,7 @@ long sound_playback_get_fade_gain(long sound_index)
 		// Measure from the later endpoint before converting the clock to floats.
 		latest = start > end ? start : end;
 		progress = real_inverse_lerp_clamped((real)(start - latest), (real)(end - latest),
-			(real)(sound_system->time - latest), start < end);
+			(real)(sound_system->clock_milliseconds - latest), start < end);
 		{
 			// For a fade out the fraction runs backwards from the saved gain to silence.
 			long lower = *(start < end ? &sound->fade_gain : &g_sound_playback_silence_db);
@@ -1720,7 +1720,7 @@ short sound_playback_choose_preempted_voice(long sound_index, short voice_count,
 	{
 		short voice_index = voice_indices[i];
 		s_sound_playback *voice_sound = SOUND_PLAYBACK_GET(g_sound_voices[voice_index].sound_index);
-		long age = SOUND_SYSTEM->time - voice_sound->start_time;
+		long age = SOUND_SYSTEM->clock_milliseconds - voice_sound->start_time;
 
 		if (age >= sound_class_definition_get(definition->sound_class_index)->preemption_time && age > best_age ||
 			sound->rate_limit_stage_index > voice_sound->rate_limit_stage_index)
@@ -1779,7 +1779,7 @@ void sound_playback_count_matching_voices(long sound_index, s_looping_voice_coun
 						(s_sound_source_state const *)&other->marker)))
 				{
 					counts->source.voice_indices[counts->source.count++] = i;
-					if (SOUND_SYSTEM->time == other->start_time)
+					if (SOUND_SYSTEM->clock_milliseconds == other->start_time)
 						counts->definition.started_this_tick = true;
 				}
 			}
@@ -1884,7 +1884,7 @@ void sound_system_update_time(void)
 	// Keep the division and multiplication separate so each clock rounds as before.
 	SOUND_SYSTEM->elapsed_time = (real)elapsed / k_sound_milliseconds_per_second;
 	real seconds = (real)elapsed * k_sound_seconds_per_millisecond;
-	SOUND_SYSTEM->time += elapsed;
+	SOUND_SYSTEM->clock_milliseconds += elapsed;
 	SOUND_SYSTEM->ambience_fade += seconds;
 	SOUND_SYSTEM->previous_ambience_fade += seconds;
 
@@ -2347,12 +2347,12 @@ long sound_playback_new(long tag_index, long listener_index, s_sound_play_state 
 				!SOUND_FLAG(sound->location.flags, _sound_location_adds_nonspatial_output_bit))
 			{
 				s_sound_playback_flags *flags = (s_sound_playback_flags *)&sound->flags;
-				sound->start_time = SOUND_SYSTEM->time + delay;
+				sound->start_time = SOUND_SYSTEM->clock_milliseconds + delay;
 				flags->has_distance_delay = true;
 			}
 			else
 			{
-				sound->start_time = SOUND_SYSTEM->time;
+				sound->start_time = SOUND_SYSTEM->clock_milliseconds;
 			}
 
 			// Ask for the samples now, even if the listener will hear them later.
@@ -2404,7 +2404,7 @@ void sound_system_reset_for_map(void)
 	SOUND_SYSTEM->master_fade = 1.0f;
 	SOUND_SYSTEM->enabled = true;
 	SOUND_SYSTEM->last_update_ticks = GetTickCount();
-	SOUND_SYSTEM->time = 0;
+	SOUND_SYSTEM->clock_milliseconds = 0;
 	SOUND_SYSTEM->ambience_index = NONE;
 	SOUND_SYSTEM->previous_ambience_index = NONE;
 	s_sound_environment *environments = SOUND_SYSTEM->environments;
@@ -2992,7 +2992,7 @@ void sound_playbacks_assign_voices(void)
 		s_sound_playback *pending = NULL;
 
 		// A delayed sound competes for a voice only when it reaches the listener.
-		if (SOUND_PLAYBACK_GET(sound_index)->start_time <= SOUND_SYSTEM->time)
+		if (SOUND_PLAYBACK_GET(sound_index)->start_time <= SOUND_SYSTEM->clock_milliseconds)
 		{
 			s_sound_playback *sound = SOUND_PLAYBACK_GET(sound_index);
 			if ((byte)sound_playback_request_chunk((s_looping_track_sound *)sound))
@@ -3011,7 +3011,7 @@ void sound_playbacks_assign_voices(void)
 							sound_voice_free(voice_index);
 						}
 						voice->sound_index = sound_index;
-						sound->start_time = SOUND_SYSTEM->time;
+						sound->start_time = SOUND_SYSTEM->clock_milliseconds;
 						sound->voice_index = voice_index;
 					}
 
@@ -3166,7 +3166,7 @@ void sound_voice_spatialize(short voice_index, long *gain, s_looping_channel_spa
 	// A normal frame clears output_flags in sound_voice_update_position, so both gains apply immediately.
 	// sound_system_update_while_waiting skips that step and can carry the previous outputs into a crossfade.
 	spatial_state->doppler_scale = (voice->output_flags & _sound_output_plain_flag) ? 0.0f : 1.0f;
-	long current_time = SOUND_SYSTEM->time;
+	long current_time = SOUND_SYSTEM->clock_milliseconds;
 	if (!voice->previous_output_flags)
 	{
 		*(long *)voice->crossfade_start_time = 0;
@@ -3511,7 +3511,7 @@ void sound_voices_update_output(void)
 		}
 		s_sound_playback *fading_sound = SOUND_PLAYBACK_GET(voice->sound_index);
 		if (TEST_FIELD_BIT(fading_sound->playback_flags.fading) &&
-			fading_sound->fade_end_time > fading_sound->fade_start_time && SOUND_SYSTEM->time >= fading_sound->fade_end_time)
+			fading_sound->fade_end_time > fading_sound->fade_start_time && SOUND_SYSTEM->clock_milliseconds >= fading_sound->fade_end_time)
 			flags_set_bit(&fading_sound->flags, _sound_playback_fading_bit, false);
 		if (voice->channel_index == NONE)
 			continue;
@@ -3605,7 +3605,7 @@ static inline s_camera_observer_view *local_player_state(long local_index)
 
 	if (local_index != NONE && g_scenario_loaded_structure != NONE)
 	{
-		result = &g_camera_observer_cameras[local_index].state;
+		result = &g_camera_observer_cameras[local_index].view;
 	}
 	return result;
 }

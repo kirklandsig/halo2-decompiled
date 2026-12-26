@@ -17,7 +17,7 @@ s_actor_object_observation *prop_state_get_from_ref(s_prop_datum *)
 static void port_test(void)
 {
 	port_make_actor(0);
-	port_node.visibility = 2;
+	port_node.visual_detection_level = 2;
 	port_node.distance = 4.0f;
 	port_check(!actor_behavior_stalk_priority(0), "no stalking without an attention rating");
 }

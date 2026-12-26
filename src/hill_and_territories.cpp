@@ -67,7 +67,6 @@ enum
 	k_maximum_territories = 8,
 	k_territory_maximum_markers = 8,
 	k_territory_none = 0xff,
-	k_hud_marker_label_index = 1,
 	k_territory_minimum_seconds = 1,
 	_spawn_hill_first = 7,
 	_spawn_hill_second = 8,
@@ -159,7 +158,6 @@ enum e_territory_name
 #define k_hill_first_marker_type 11
 #define k_hill_height_padding_below 0.1f
 #define k_hill_height_padding_above 0.8f
-#define k_objective_marker_maximum_lift 0.1f
 #define k_territory_holders_update_flag 0x20
 #define k_territory_player_update_bit_base 6
 #define k_territory_height_above_padding 0.8f
@@ -221,19 +219,21 @@ CHECK_OFFSET(s_territories_state, marker_indices, 0x60);
 CHECK_OFFSET(s_territories_state, neutralization_ticks, 0x110);
 CHECK_OFFSET(s_multiplayer_match_state, stats, 0xfc);
 
-/* A hill update sends the index and one bit per player. Clients rebuild the polygon from the map. */
+/* Clients rebuild the hill polygon from the map. s_king_globals_update sends the same
+   one-bit-per-player mask as an unsigned word. */
 struct s_hill_state_update
 {
-	s_game_engine_globals_update shared;
+	s_game_engine_globals_update globals;
 	word unknown22;
 	short hill_index;
 	short occupant_mask;
 };
 
-/* A territory update sends holder slots plus each player's current territory and progress. */
+/* The rules use 0xff for no territory. s_territories_globals_update reads the same
+   player indices as signed bytes to encode NONE. */
 struct s_territories_state_update
 {
-	s_game_engine_globals_update shared;
+	s_game_engine_globals_update globals;
 	word unknown22;
 	long holder_slots[k_maximum_territories];
 	byte current_territory[k_variant_player_limit];
@@ -276,7 +276,7 @@ public:
 	virtual bool can_pick_up_objective(long, long);
 	virtual void update();
 	virtual void on_objective_registered(long);
-	virtual void initialize_mode_state(long, s_stats *);
+	virtual void initialize_mode_state(long, s_engine_settings *);
 	virtual void build_mode_update(dword *, long, long);
 	virtual bool apply_mode_update(dword, long, long);
 	virtual long get_event_token_text(long, long, long, long, long);
@@ -321,15 +321,15 @@ bool c_hill_game_engine::player_has_bonus(long player_index, long bonus_type)
 // Records kills of hill occupants and kills from inside the hill. A kill can count
 // toward both. Suicides and betrayals count toward neither.
 // @retail 0x2bda60
-void c_hill_game_engine::on_player_kill(long killer_index, long victim_index, bool betrayal, long award)
+void c_hill_game_engine::on_player_kill(long killer_index, long victim_index, bool kill_uncredited, long award)
 {
 	if (((s_player_datum *)(g_player_records->data +
 		(victim_index & 0xffff) * (long)sizeof(s_player_datum)))->ticks_in_hill > 0 &&
-		!betrayal && killer_index != NONE && killer_index != victim_index)
+		!kill_uncredited && killer_index != NONE && killer_index != victim_index)
 	{
 		game_results_add_player_counter(killer_index, game_engine_is_team_game(), _statistic_king_occupant_kills, 1);
 	}
-	if (killer_index != NONE && !betrayal && killer_index != victim_index &&
+	if (killer_index != NONE && !kill_uncredited && killer_index != victim_index &&
 		((s_player_datum *)(g_player_records->data +
 			(killer_index & 0xffff) * (long)sizeof(s_player_datum)))->ticks_in_hill > 0)
 	{
@@ -339,12 +339,12 @@ void c_hill_game_engine::on_player_kill(long killer_index, long victim_index, bo
 
 // Starts the replicated hill state with hill zero and an empty occupant mask.
 // @retail 0x2bdb40
-void c_hill_game_engine::initialize_mode_state(long state_size, s_stats *state_pointer)
+void c_hill_game_engine::initialize_mode_state(long state_size, s_engine_settings *state_pointer)
 {
 	s_hill_state_update *update = (s_hill_state_update *)state_pointer;
 
 	memset(update, 0, sizeof(s_hill_state_update));
-	((c_game_engine_interface *)this)->initialize_shared_settings((s_stats *)update);
+	((c_game_engine_interface *)this)->initialize_shared_settings((s_engine_settings *)update);
 }
 
 // Copies requested changes into the update and returns the changed field mask through flags.
@@ -356,7 +356,7 @@ void c_hill_game_engine::build_mode_update(dword *flags, long state_size, long u
 	dword shared_mask = *flags & k_match_update_mask;
 
 	if (shared_mask)
-		((c_game_engine_interface *)this)->build_shared_settings(shared_mask, &result, (long)update);
+		((c_game_engine_interface *)this)->build_shared_settings(shared_mask, (dword *)&result, (s_engine_settings *)update);
 
 	s_hill_state *state = g_hill_game_state;
 	if (*flags & k_hill_index_update_flag)
@@ -387,7 +387,7 @@ bool c_hill_game_engine::apply_mode_update(dword flags, long state_size, long up
 	bool result = true;
 
 	if (shared_mask)
-		result = ((c_game_engine_interface *)this)->apply_shared_settings(shared_mask, (long)update) != 0;
+		result = ((c_game_engine_interface *)this)->apply_shared_settings(shared_mask, (s_engine_settings *)update) != 0;
 	s_hill_state *state = g_hill_game_state;
 	if (flags & k_hill_index_update_flag)
 	{
@@ -813,7 +813,7 @@ void hill_marker(long local_player, s_hill_polygon *hill)
 		list.label_index = k_hud_marker_label_index;
 		list.position = *(point3f *)&hill->center_x;
 		list.base_height = 0.0f;
-		list.maximum_lift = k_objective_marker_maximum_lift;
+		list.maximum_lift = k_marker_default_maximum_lift;
 		list.screen_height_offset = 0.0f;
 		list.ignored_object_index = NONE;
 		list.primary_color = color;
@@ -1348,13 +1348,13 @@ long c_territories_game_engine::get_event_token_text(long token, long token_leng
 
 // Initializes the replicated state with all eight holder slots set to NONE.
 // @retail 0x2c0410
-void c_territories_game_engine::initialize_mode_state(long, s_stats *state_pointer)
+void c_territories_game_engine::initialize_mode_state(long, s_engine_settings *state_pointer)
 {
 	s_territories_state_update *update = (s_territories_state_update *)state_pointer;
 
 	memset(update, 0, sizeof(s_territories_state_update));
 	memset(update->holder_slots, 0xff, sizeof(update->holder_slots));
-	((c_game_engine_interface *)this)->initialize_shared_settings(state_pointer);
+	((c_game_engine_interface *)this)->initialize_shared_settings((s_engine_settings *)state_pointer);
 }
 
 /* Copies requested changes into the update and returns their mask through flags. Bit 5 selects
@@ -1367,7 +1367,7 @@ void c_territories_game_engine::build_mode_update(dword *flags, long unused, lon
 	dword shared_mask = *flags & k_match_update_mask;
 
 	if (shared_mask)
-		((c_game_engine_interface *)this)->build_shared_settings(shared_mask, &result, update_address);
+		((c_game_engine_interface *)this)->build_shared_settings(shared_mask, (dword *)&result, (s_engine_settings *)update_address);
 	s_territories_state *state = g_territories_game_state;
 
 	// Send holder slots without their local pool salts.
@@ -1790,7 +1790,7 @@ void c_territories_game_engine::draw_player_hud(long local_player)
 			list.position = marker.position;
 			long holder = state->holder_indices[i];
 			list.base_height = k_territory_claimed_marker_height;
-			list.maximum_lift = k_objective_marker_maximum_lift;
+			list.maximum_lift = k_marker_default_maximum_lift;
 			list.screen_height_offset = 0.0f;
 			list.ignored_object_index = NONE;
 			if (!datum_get_inlined(g_player_records, holder))
@@ -1871,7 +1871,7 @@ bool c_territories_game_engine::apply_mode_update(dword mask, long unused, long 
 
 	if (base_mask)
 	{
-		result = ((c_game_engine_interface *)this)->apply_shared_settings(base_mask, update_address) != 0;
+		result = ((c_game_engine_interface *)this)->apply_shared_settings(base_mask, (s_engine_settings *)update_address) != 0;
 	}
 	s_territories_state *state = g_territories_game_state;
 
@@ -1923,9 +1923,9 @@ void __stdcall hill_on_ring_draw(void *submission)
 // @retail 0x2be670
 void hill_queue_ring(s_hill_polygon *hill)
 {
-	s_mp_globals_tag *definition = (s_mp_globals_tag *)g_tag_instances[g_globals_tag->index & 0xffff].bytes;
-	s_mp_globals_block *runtime = definition->block;
-	s_ctf_constants *constants = runtime->constants;
+	s_multiplayer_globals *definition = (s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & 0xffff].bytes;
+	s_multiplayer_globals_data *runtime = definition->data;
+	s_map_item_constants *constants = runtime->constants;
 
 	// The hill and Assault bomb sites share the ring material in the multiplayer globals.
 	render_queue_add_surface(_render_queue_view, constants->ring_material_index, NONE, k_hill_ring_screen_size,

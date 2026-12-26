@@ -17,6 +17,7 @@
 #include "actor_path_maneuvers.h"
 #include "path.h"
 #include "slot_handler.h"
+#include "actor_behavior.h"
 #include "layout_checks.h"
 
 CHECK_OFFSET(s_path_search_state, destination_radius, 0x6c);
@@ -50,7 +51,6 @@ enum
 #define k_obstacle_flag_leapable 0x100
 #define k_obstacle_flag_friendly_vehicle 0x200
 
-#define k_obstacle_collect_ignore 1
 #define k_obstacle_collect_jump 2
 #define k_obstacle_collect_smash 4
 #define k_obstacle_collect_vault 8
@@ -64,8 +64,6 @@ enum
 #define k_path_marker_vault_mask 3
 #define k_path_marker_leap_mask 0xe0
 #define k_path_marker_climb_mask 0x1800
-
-#define _behavior_shoot_obstacle 9
 
 /* A detour goes left or right around a group of overlapping circles. The original blocker
    can differ from the obstacle that supplied the tangent. */
@@ -379,17 +377,6 @@ void avoidance_search_begin(s_avoidance_search *search, byte can_cross_broken_su
 	}
 }
 
-/* What a trace along a line meets first: an edge of the sectors (edge, 0xffff for none) or an obstacle
-   (its index and group, NONE for none), and the distance and the sector it stops in. */
-struct s_avoidance_trace
-{
-	real distance;
-	long sector;
-	long edge;
-	short obstacle;
-	short group;
-};
-
 // Mark visits with a single OR. The shared setter also has a branch for clearing bits.
 static inline void avoidance_bit_set(dword *bits, long index)
 {
@@ -583,7 +570,7 @@ bool avoidance_search_step(s_avoidance_search *search, s_pathfinding_data const 
 				trace.obstacle = node->original_blocker;
 			}
 
-			// Record how many child branches must fail before this node becomes a dead end.
+			// As in the original, both goal paths count a branch even when avoidance_add_node returns NONE.
 			node->branch_count = added;
 			if (!added)
 			{
@@ -658,17 +645,6 @@ bool avoidance_search(s_pathfinding_data const *pathfinding, s_avoidance_search 
 	return search->goal_node_index != NONE;
 }
 
-/* A step of type NONE crosses open ground. Other steps follow links. */
-struct s_path_step_view
-{
-	short type;
-	short unknown02;
-	long node_index;
-	short link_index;
-	short unknown0a;
-	s_path_node_position point;
-};
-
 // A lock freezes the count. Each open step still uses its own obstacle list and search.
 struct s_avoidance_cache
 {
@@ -685,8 +661,8 @@ struct s_avoidance_cache
    on the last step and an obstacle expanded by the actor's radius contains the goal. */
 // @retail 0x2c41b0
 bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state *state, short count,
-	s_path_step_view const *steps, bool force_avoidance, short *step_count_out,
-	s_path_step_view *steps_out, bool *complete, long *blocking_object_out, long *obstacle_action_out, bool *is_goal_blocked_out)
+	s_actor_point_entry const *steps, bool force_avoidance, short *step_count_out,
+	s_actor_point_entry *steps_out, bool *complete, long *blocking_object_out, long *obstacle_action_out, bool *is_goal_blocked_out)
 {
 	bool result = true;
 	s_actor_view *actor = NULL;
@@ -923,7 +899,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 				if (found)
 				{
 					// A fallback can leave the next step starting short of its planned origin.
-					s_path_step_view path_steps[k_maximum_avoidance_nodes];
+					s_actor_point_entry path_steps[k_maximum_avoidance_nodes];
 					bool truncated = false;
 					short path_count = 0;
 
@@ -945,7 +921,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 					// Walk back through parents, stopping before the start node.
 					for (short node_index = search->goal_node_index; node_index != 0;)
 					{
-						s_path_step_view *step = &path_steps[path_count++];
+						s_actor_point_entry *step = &path_steps[path_count++];
 						s_avoidance_node *node = &search->nodes[node_index];
 
 						step->node_index = node->sector_index;
@@ -953,7 +929,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 						step->point.point.y = node->position.y;
 						step->point.point.z = goal->z;
 						step->type = NONE;
-						step->link_index = NONE;
+						step->surface_index = NONE;
 						step->unknown02 = 0;
 						step->point.output_index = steps[step_index].point.output_index;
 						node_index = node->parent;
@@ -1002,7 +978,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 			else
 			{
 				// Copy link steps and unobstructed open-ground steps straight to the output.
-				s_path_step_view *step = &steps_out[*step_count_out];
+				s_actor_point_entry *step = &steps_out[*step_count_out];
 
 				*step = steps[step_index];
 				(*step_count_out)++;

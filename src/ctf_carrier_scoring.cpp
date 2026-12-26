@@ -7,6 +7,7 @@
 #include "player_datum.h"
 #include "unit_record.h"
 #include "globals.h"
+#include "game_variant_validation.h"
 #include "game_engine_interface.h"
 #include "marker_search.h"
 #include "game_engine_markers.h"
@@ -37,15 +38,8 @@ enum
 	_assault_event_bomb_armed = 15,
 	k_ctf_bomb_charge_changed = 0x100,
 	k_ctf_slot_flags_changed = 0x200,
-	_variant_one_team_objective = 1,
-	_variant_neutral_objective = 2,
 	_objective_slot_neutral = 8,
 	_result_objective_flag = 1
-};
-
-struct s_ctf_goal_query
-{
-	point3f const *field_0;
 };
 
 #define MIN(a, b) (((a) > (b)) ? (b) : (a))

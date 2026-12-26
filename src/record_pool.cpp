@@ -13,13 +13,9 @@ enum
 	k_record_pool_free_fill_byte = 0xba
 };
 
-#define k_datum_index_mask 0xffff
-#define k_datum_salt_shift 16
 #define k_datum_salt_high_bit 0x8000
-#define k_bits_per_dword_shift 5
-#define k_bits_per_dword_mask 31
 
-#define POOL_BITMAP_BYTES(count) ((((count) + k_bits_per_dword_mask) >> k_bits_per_dword_shift) * (long)sizeof(dword))
+#define POOL_BITMAP_BYTES(count) ((((count) + k_record_pool_bit_mask) >> k_record_pool_word_shift) * (long)sizeof(dword))
 
 // Allocates a pool with its records and used bits in one block. The records start at a multiple of
 // 1 << alignment_bits. The new pool starts invalid, with its records still uninitialized.
@@ -105,11 +101,11 @@ void record_pool_adopt_records(s_record_pool *pool, long maximum_count, byte *el
 
 		if (used)
 		{
-			pool->bitmap[index >> k_bits_per_dword_shift] |= 1 << (index & k_bits_per_dword_mask);
+			pool->bitmap[index >> k_record_pool_word_shift] |= 1 << (index & k_record_pool_bit_mask);
 		}
 		else
 		{
-			pool->bitmap[index >> k_bits_per_dword_shift] &= ~(1 << (index & k_bits_per_dword_mask));
+			pool->bitmap[index >> k_record_pool_word_shift] &= ~(1 << (index & k_record_pool_bit_mask));
 		}
 
 		if (used)
@@ -170,7 +166,7 @@ long record_pool_allocate(s_record_pool *pool)
 	// Reuse a hole before extending the occupied range.
 	for (; index < pool->high_water_index; index++)
 	{
-		if (!(pool->bitmap[index >> k_bits_per_dword_shift] & (1 << (index & k_bits_per_dword_mask))))
+		if (!(pool->bitmap[index >> k_record_pool_word_shift] & (1 << (index & k_record_pool_bit_mask))))
 		{
 			slot_index = index;
 			break;
@@ -189,7 +185,7 @@ long record_pool_allocate(s_record_pool *pool)
 	{
 		byte *datum = pool->data + pool->size * slot_index;
 
-		pool->bitmap[slot_index >> k_bits_per_dword_shift] |= 1 << (slot_index & k_bits_per_dword_mask);
+		pool->bitmap[slot_index >> k_record_pool_word_shift] |= 1 << (slot_index & k_record_pool_bit_mask);
 		pool->actual_count++;
 		pool->first_free_index = slot_index + 1;
 		if (pool->high_water_index <= slot_index)
@@ -206,7 +202,7 @@ long record_pool_allocate(s_record_pool *pool)
 			pool->next_salt = k_datum_salt_high_bit;
 		}
 
-		new_datum_handle = (((s_record_pool_slot *)datum)->salt << k_datum_salt_shift) | slot_index;
+		new_datum_handle = (((s_record_pool_slot *)datum)->salt << k_record_pool_salt_shift) | slot_index;
 	}
 
 	return new_datum_handle;
@@ -218,8 +214,8 @@ long record_pool_allocate(s_record_pool *pool)
 // @retail 0x16b910
 long datum_new_at_index_with_salt(s_record_pool *pool, long datum_index)
 {
-	long index = datum_index & k_datum_index_mask;
-	short salt = (short)(datum_index >> k_datum_salt_shift);
+	long index = datum_index & k_record_pool_index_mask;
+	short salt = (short)(datum_index >> k_record_pool_salt_shift);
 	byte *datum;
 
 	if (index < 0 || index >= pool->maximum_count)
@@ -230,7 +226,7 @@ long datum_new_at_index_with_salt(s_record_pool *pool, long datum_index)
 	datum = pool->data + pool->size * index;
 	if (((s_record_pool_slot *)datum)->salt == 0)
 	{
-		pool->bitmap[index >> k_bits_per_dword_shift] |= 1 << (index & k_bits_per_dword_mask);
+		pool->bitmap[index >> k_record_pool_word_shift] |= 1 << (index & k_record_pool_bit_mask);
 		pool->actual_count++;
 		if (index >= pool->high_water_index)
 		{
@@ -239,7 +235,7 @@ long datum_new_at_index_with_salt(s_record_pool *pool, long datum_index)
 
 		record_pool_clear_new_record(pool, datum);
 		((s_record_pool_slot *)datum)->salt = salt;
-		return (salt << k_datum_salt_shift) | index;
+		return (salt << k_record_pool_salt_shift) | index;
 	}
 
 	return NONE;
@@ -259,7 +255,7 @@ long record_pool_allocate_at_index(s_record_pool *pool, long index)
 	datum = pool->data + pool->size * index;
 	if (((s_record_pool_slot *)datum)->salt == 0)
 	{
-		pool->bitmap[index >> k_bits_per_dword_shift] |= 1 << (index & k_bits_per_dword_mask);
+		pool->bitmap[index >> k_record_pool_word_shift] |= 1 << (index & k_record_pool_bit_mask);
 		pool->actual_count++;
 		if (index >= pool->high_water_index)
 		{
@@ -267,7 +263,7 @@ long record_pool_allocate_at_index(s_record_pool *pool, long index)
 		}
 
 		record_pool_clear_new_record(pool, datum);
-		return (((s_record_pool_slot *)datum)->salt << k_datum_salt_shift) | index;
+		return (((s_record_pool_slot *)datum)->salt << k_record_pool_salt_shift) | index;
 	}
 
 	return NONE;
@@ -291,7 +287,7 @@ void record_pool_clear_new_record(s_record_pool *pool, byte *datum)
 // @retail 0x16ba40
 void record_pool_release(s_record_pool *pool, long datum_index)
 {
-	long index = datum_index & k_datum_index_mask;
+	long index = datum_index & k_record_pool_index_mask;
 	byte *datum = pool->data + pool->size * index;
 
 	if (TEST_FIELD_BIT(pool->initialize_to_bad))
@@ -299,7 +295,7 @@ void record_pool_release(s_record_pool *pool, long datum_index)
 		memset(datum, k_record_pool_free_fill_byte, pool->size);
 	}
 
-	pool->bitmap[index >> k_bits_per_dword_shift] &= ~(1 << (index & k_bits_per_dword_mask));
+	pool->bitmap[index >> k_record_pool_word_shift] &= ~(1 << (index & k_record_pool_bit_mask));
 	((s_record_pool_slot *)datum)->salt = 0;
 	if (index < pool->first_free_index)
 	{
@@ -327,14 +323,14 @@ byte *record_pool_lookup(s_record_pool *pool, long datum_index)
 
 	if (datum_index != NONE)
 	{
-		long index = datum_index & k_datum_index_mask;
+		long index = datum_index & k_record_pool_index_mask;
 
 		if (index < pool->high_water_index)
 		{
 			byte *datum = pool->data + pool->size * index;
 			short salt = ((s_record_pool_slot *)datum)->salt;
 
-			if (salt != 0 && salt == (datum_index >> k_datum_salt_shift))
+			if (salt != 0 && salt == (datum_index >> k_record_pool_salt_shift))
 			{
 				result = datum;
 			}
@@ -371,7 +367,7 @@ long index_to_datum_index(s_record_pool *pool, long index)
 
 	if (index != NONE)
 	{
-		result = (RECORD_POOL_SLOT_AT(pool, index)->salt << k_datum_salt_shift) | index;
+		result = (RECORD_POOL_SLOT_AT(pool, index)->salt << k_record_pool_salt_shift) | index;
 	}
 
 	return result;
@@ -389,7 +385,7 @@ byte *record_pool_iterator_step(s_record_pool_iterator *iterator)
 	{
 		result = pool->data + pool->size * index;
 		iterator->index = index;
-		iterator->datum_index = (((s_record_pool_slot *)result)->salt << k_datum_salt_shift) | index;
+		iterator->datum_index = (((s_record_pool_slot *)result)->salt << k_record_pool_salt_shift) | index;
 	}
 	else
 	{
@@ -416,14 +412,14 @@ long record_pool_next_used(s_record_pool *pool, long datum_index)
 	}
 	else
 	{
-		start = (datum_index & k_datum_index_mask) + 1;
+		start = (datum_index & k_record_pool_index_mask) + 1;
 	}
 
 	index = record_pool_get_next_used_index(pool, start);
 	result = NONE;
 	if (index != NONE)
 	{
-		result = (RECORD_POOL_SLOT_AT(pool, index)->salt << k_datum_salt_shift) | index;
+		result = (RECORD_POOL_SLOT_AT(pool, index)->salt << k_record_pool_salt_shift) | index;
 	}
 
 	return result;
@@ -439,7 +435,7 @@ long record_pool_get_next_used_index(s_record_pool *pool, long index)
 	{
 		for (; index < pool->high_water_index; index++)
 		{
-			if (pool->bitmap[index >> k_bits_per_dword_shift] & (1 << (index & k_bits_per_dword_mask)))
+			if (pool->bitmap[index >> k_record_pool_word_shift] & (1 << (index & k_record_pool_bit_mask)))
 			{
 				result = index;
 				break;

@@ -14,7 +14,6 @@
 enum
 {
 	_havok_memory_phase_startup = 1,
-	k_pool_pages_start_offset = 0x4010,
 	k_runtime_pool_start = offsetof(c_havok_page_pool_allocator, pages) + k_pool_pages_start_offset,
 	k_runtime_pool_end = offsetof(c_havok_page_pool_allocator, page_count),
 	k_startup_pool_start = sizeof(c_havok_fixed_memory_base),

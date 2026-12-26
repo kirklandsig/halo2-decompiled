@@ -41,40 +41,6 @@ enum
 	_damage_melee_1a = 0x1a
 };
 
-// A kill stores both positions. An objective event uses the second position for objective_index
-// (team slot, 8 for neutral, ball slot, or NONE for a hill) and objective_type (1 flag, 2 bomb,
-// 3 ball, 4 hill). Time is in seconds since the match began.
-struct s_result_event
-{
-	byte type;
-	byte player_index;
-	byte other_player_index;
-	byte unknown03;
-	point3f position;
-	union
-	{
-		point3f other_position;
-		struct
-		{
-			long objective_index;
-			long objective_type;
-		};
-	};
-	long damage_category;
-	long time_seconds;
-};
-CHECK_SIZE(s_result_event, 0x24);
-CHECK_OFFSET(s_result_event, player_index, 1);
-
-// Copy every event as whole words, including the unused bytes of the union.
-struct s_game_results_event_words
-{
-	dword data[sizeof(s_result_event) / sizeof(dword)];
-};
-CHECK_SIZE(s_game_results_event_words, sizeof(s_result_event));
-
-enum { k_results_event_count = sizeof(g_game_results.samples) / sizeof(s_result_event) };
-
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
 // Gets the team of a player from the final results, or -1.
@@ -106,7 +72,7 @@ long game_results_get_player_level(long index)
 {
 	long level = NONE;
 	if (g_game_results.final && index != NONE && g_game_results_player_records.entries[index].active)
-		level = g_game_results_player_records.entries[index].matchmaking_level;
+		level = g_game_results_player_records.entries[index].adjusted_skill_level;
 	return level;
 }
 
@@ -307,8 +273,8 @@ void game_results_append_event(const s_game_results_event_words *sample)
 	if (g_game_results.enabled && !g_game_results.locked)
 	{
 		dword event_index = g_game_results.sample_index;
-		(*(s_game_results_event_words (*)[k_results_event_count])g_game_results.samples)[event_index] = *sample;
-		g_game_results.sample_index = (event_index + 1) % (long)k_results_event_count;
+		(*(s_game_results_event_words (*)[k_results_event_capacity])g_game_results.samples)[event_index] = *sample;
+		g_game_results.sample_index = (event_index + 1) % (long)k_results_event_capacity;
 	}
 }
 

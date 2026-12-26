@@ -61,6 +61,7 @@ static int half_store(void)
 	return 0;
 }
 
+/* the status of a child that does it, as waitpid gives it; -1, which is no end at all, where there was no child */
 static int in_a_child(int (*what)(void), int error)
 {
 	int status;
@@ -71,8 +72,7 @@ static int in_a_child(int (*what)(void), int error)
 			_exit(77);
 		_exit(what());
 	}
-	waitpid(child, &status, 0);
-	return status;
+	return child > 0 && waitpid(child, &status, 0) == child ? status : -1;
 }
 
 int main(void)

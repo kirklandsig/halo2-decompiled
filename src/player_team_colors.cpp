@@ -8,7 +8,7 @@
 #include "player_profile_storage.h"
 #include "string_id_numbers.h"
 #include "localized_string_tables.h"
-#include "tag_links.h"
+#include "multiplayer_globals.h"
 #include <wchar.h>
 
 enum
@@ -20,25 +20,6 @@ enum
 // Use pink if the multiplayer tag or the requested team color is missing.
 color3f const *g_color_rgb_pink = (color3f const *)&g_color_opaque_pink.red;
 
-// The first block of the multiplayer globals holds settings common to all game types.
-struct s_team_colors
-{
-	s_tag_reference player_names;
-	byte unknown08[8];
-	long team_color_count;
-	color3f *team_colors;
-};
-CHECK_OFFSET(s_team_colors, player_names.tag_index, 0x4);
-CHECK_OFFSET(s_team_colors, team_color_count, 0x10);
-CHECK_OFFSET(s_team_colors, team_colors, 0x14);
-
-struct s_multiplayer_globals
-{
-	long universal_count;
-	s_team_colors *universal;
-};
-CHECK_OFFSET(s_multiplayer_globals, universal, 0x4);
-
 // @retail 0x7f720
 color3f team_get_color(short team)
 {
@@ -48,7 +29,7 @@ color3f team_get_color(short team)
 
 	if (multiplayer_globals_index != NONE)
 	{
-		s_team_colors *universal =
+		s_multiplayer_globals_element *universal =
 			((s_multiplayer_globals *)g_tag_instances[multiplayer_globals_index & 0xffff].bytes)->universal;
 
 		if (team_index >= 0 && team_index < universal->team_color_count)
@@ -100,7 +81,7 @@ bool player_name_choose_random(word *name, long capacity)
 			(s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & 0xffff].bytes;
 		if (settings->universal_count > 0)
 		{
-			s_team_colors *universal = settings->universal;
+			s_multiplayer_globals_element *universal = settings->universal;
 			if (universal->player_names.tag_index != NONE)
 			{
 				// Scale a sample from the local seed to select a numbered name.

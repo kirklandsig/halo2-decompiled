@@ -20,6 +20,7 @@
 #include "unit_request_dispatch.h"
 #include "string_handles.h"
 #include "base_definitions.h"
+#include "script_time.h"
 #include "main_globals.h"
 #include "globals.h"
 #include "game_state_memory.h"
@@ -145,9 +146,6 @@
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 #define DEGREES_TO_RADIANS (3.14159265358979323846f / 180.0f)
 
-// Script durations use a fixed clock even if the simulation tick rate changes.
-#define k_script_ticks_per_second 30.0f
-#define k_seconds_per_script_tick (1.0f / k_script_ticks_per_second)
 #define k_minimum_weather_fade_seconds 0.0001f
 #define k_fade_record_marker 0xdeadbeef
 #define k_default_gravity 4.1712594f
@@ -168,8 +166,6 @@
 enum
 {
 	k_hs_yields_to_command_script_flag = 1,
-	_impact_effect_mode_with_fallback = 1,
-	_effect_mode_force_creation = 1,
 	k_no_required_object_header_flags = 0,
 	k_first_animation_frame = 0,
 	k_script_sound_default_label = 0,
@@ -194,25 +190,11 @@ enum
 	_weather_fade_to_target = 3
 };
 
-// A higher stage can replace a pending checkpoint request.
-enum
-{
-	_checkpoint_stage_idle = 0,
-	_checkpoint_stage_timed,
-	_checkpoint_stage_wait_until_safe,
-	_checkpoint_stage_forced,
-	_checkpoint_stage_cutscene
-};
-
 // Object physics, combat and vitality each have their own flag word.
 enum
 {
 	_object_skip_physics_on_detach_bit = 7,
 	_object_force_open_bit = 10,
-	_unit_restrict_melee_bit = 0,
-	_unit_forbids_fire_bit = 1,
-	_object_request_kill_bit = 5,
-	_object_kill_without_reaction_bit = 6,
 	_object_cannot_die_bit = 14,
 	_unit_controlled_bit = 1,
 	_unit_alternate_camera_bit = 17,
@@ -297,15 +279,6 @@ struct s_script_device
 CHECK_OFFSET(s_script_device, power, 0x134);
 CHECK_OFFSET(s_script_device, position, 0x140);
 CHECK_OFFSET(s_script_device, device_flags, 0x1cc);
-
-struct s_device_group
-{
-	byte unknown00[4];
-	real value;
-	byte unknown08[4];
-};
-
-CHECK_SIZE(s_device_group, 0xc);
 
 s_record_pool *g_object_list_headers;
 
@@ -1267,14 +1240,6 @@ extern s_hs_builtin_signature const g_hs_enable_kill_volume_signature =
 	_hs_type_void, 0, hs_evaluate_kill_volume_enable, NULL, 1,
 	{ _hs_type_trigger_volume }
 };
-
-struct s_scenario_trigger_volume
-{
-	byte unknown00[0x40];
-	short kill_volume_index;
-	byte unknown42[2];
-};
-CHECK_SIZE(s_scenario_trigger_volume, 0x44);
 
 // @retail 0x2a0d70
 void __stdcall hs_evaluate_kill_volume_disable(short function_index, long thread_index, bool initialize)
@@ -3135,7 +3100,7 @@ void texture_cache_request_bitmap_group(long bitmap_index)
 		for (long i = 0; i < group->bitmap_count; i++)
 		{
 			s_bitmap_predict_view *bitmap = &group->bitmaps[i];
-			if (bitmap->last_frame <= g_texture_cache_frame_index || !bitmap->texture)
+			if (bitmap->last_valid_frame <= g_texture_cache_frame_index || !bitmap->texture)
 			{
 				_mm_prefetch((char const *)&bitmap->flags, _MM_HINT_T0);
 				_mm_prefetch((char const *)&bitmap->block_index_0, _MM_HINT_T0);
@@ -3780,7 +3745,7 @@ void __stdcall hs_unit_request_kill(short function_index, long thread_index, boo
 		{
 			s_object_common_datum *unit = (s_object_common_datum *)object_get(unit_index);
 			word *flags = &unit->vitality_flags_word;
-			SET_FLAG(*flags, (long)_object_request_kill_bit, true);
+			SET_FLAG(*flags, (long)_vitality_request_death_bit, true);
 			object_wake_with_parents(unit_index);
 		}
 		hs_thread_return_value(thread_index, 0);
@@ -3806,7 +3771,7 @@ void __stdcall hs_unit_kill_without_reaction(short function_index, long thread_i
 		{
 			s_object_common_datum *unit = (s_object_common_datum *)object_get(unit_index);
 			word *flags = &unit->vitality_flags_word;
-			SET_FLAG(*flags, (long)_object_kill_without_reaction_bit, true);
+			SET_FLAG(*flags, (long)_vitality_request_silent_death_bit, true);
 			object_wake_with_parents(unit_index);
 		}
 		hs_thread_return_value(thread_index, 0);
@@ -9123,9 +9088,9 @@ void __stdcall hs_camera_use_first_person(short function_index, long thread_inde
 		long unit_index = arguments[0].long_integer;
 		if (unit_index != NONE)
 		{
-			((s_camera_scripting_object_view *)g_camera_scripting_globals)->mode = _camera_scripting_mode_first_person;
-			((s_camera_scripting_object_view *)g_camera_scripting_globals)->has_new_command = true;
-			((s_camera_scripting_object_view *)g_camera_scripting_globals)->object_index = unit_index;
+			g_camera_scripting_globals->mode = _camera_scripting_mode_first_person;
+			g_camera_scripting_globals->has_new_command = true;
+			g_camera_scripting_globals->object_index = unit_index;
 		}
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -9142,7 +9107,7 @@ extern s_hs_builtin_signature const g_hs_camera_first_person_signature =
 void __stdcall hs_evaluate_camera_duration(short function_index, long thread_index, bool initialize)
 {
 	script_value result = { 0 };
-	long ticks = real_to_long((real)((s_game_loop_tick_timer *)g_camera_scripting_globals)->ticks_left *
+	long ticks = real_to_long((real)g_camera_scripting_globals->ticks *
 		g_game_time_globals->seconds_per_tick * k_script_ticks_per_second);
 	result.short_integer = (short)ticks;
 	hs_thread_return_value(thread_index, result.bits);
@@ -9553,7 +9518,8 @@ extern s_hs_builtin_signature const g_hs_player_melee_query_signature =
 };
 
 /* [488-490] Checking interaction, confirm or cancel also blocks that input.
-   A held button stays blocked after the script resets the action flags until the player releases it. */
+   After a reset, confirm and cancel wait for release. The first gamepad sample can clear the
+   interaction lock even while Use is down. */
 // @retail 0x2a91c0
 void __stdcall hs_player_has_primary_interaction(short function_index, long thread_index, bool initialize)
 {
@@ -10852,7 +10818,7 @@ void __stdcall hs_biped_request_ragdoll_death(short function_index, long thread_
 			if (object)
 			{
 				word *flags = &object->vitality_flags_word;
-				*flags |= FLAG((long)_object_kill_without_reaction_bit);
+				*flags |= FLAG((long)_vitality_request_silent_death_bit);
 				((s_unit *)object)->hit_on_lethal_region = true;
 				object_wake_with_parents(unit_index);
 			}

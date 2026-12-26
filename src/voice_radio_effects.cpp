@@ -134,7 +134,7 @@ void c_voice_observer::play_sound(long player_index, long tag_index)
 void c_voice_observer::play_radio_effect(long player_index, long radio_effect_index)
 {
 	s_multiplayer_globals_data *settings =
-		((s_multiplayer_globals_tag *)g_tag_instances[g_globals_tag->index & k_datum_index_mask].bytes)->data;
+		((s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & k_datum_index_mask].bytes)->data;
 
 	if (radio_effect_index < settings->radio_sound_count)
 	{

@@ -6,14 +6,14 @@
 #include "data_array.h"
 #include "slot_handler.h"
 #include "actor_styles.h"
+#include "squads.h"
+#include "scenario_squads.h"
 #include "command_scripts.h"
 #include "tag_links.h"
 
-enum { _style_weapon_range_block = 9 };
-
 // Returns the style named by the order, or NULL.
 // @retail 0x2729b0
-void *scenario_order_get_style(s_scenario_order_style *order)
+void *scenario_order_get_style(s_scenario_order *order)
 {
 	void *result = 0;
 	short style_index = order->style_index;
@@ -52,12 +52,12 @@ void *actor_get_style(long actor_index)
 
 	if (actor->squad_index != NONE)
 	{
-		s_squad_style_view *squad = (s_squad_style_view *)(g_squads->data + (actor->squad_index & 0xffff) * sizeof(s_squad_style_view));
+		s_squad_datum *squad = (s_squad_datum *)(g_squads->data + (actor->squad_index & 0xffff) * sizeof(s_squad_datum));
 		short order_index = *(volatile short *)&squad->order_index;
 		if (order_index != NONE)
 		{
-			s_scenario_order_style *order = (s_scenario_order_style *)(g_scenario->order_data +
-				order_index * (long)sizeof(s_scenario_order_style));
+			s_scenario_order *order = (s_scenario_order *)(g_scenario->order_data +
+				order_index * (long)sizeof(s_scenario_order));
 			if (order)
 				return scenario_order_get_style(order);
 		}

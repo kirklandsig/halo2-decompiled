@@ -25,7 +25,7 @@ enum
 struct s_font_character_header
 {
 	word advance_width; /* Signed pixel advance added to bearing_x and kerning by text layout. */
-	word pixels_size;
+	word pixels_size; /* Compressed bytes. */
 	short width;
 	short height;
 	/* From the pen to the left edge of the picture, and from the line up to its top edge, in pixels. */
@@ -37,7 +37,7 @@ struct s_font_character_header
 /* The lookup table keys characters by file. Two font slots can share the same file. */
 struct s_font_character_key
 {
-	long font_index;
+	long file_index;
 	long character;
 };
 

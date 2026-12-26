@@ -1,0 +1,78 @@
+/* The convex search reduces an edge and a triangle or two triangles to their closest features. */
+
+#ifndef HAVOK_CONVEX_FEATURE_REDUCTION_H
+#define HAVOK_CONVEX_FEATURE_REDUCTION_H
+
+#include <xmmintrin.h>
+#include "havok_shape_type_names.h"
+#include "havok_plane_priority.h"
+#include "layout_checks.h"
+
+enum { k_segment_endpoint_count = 2 };
+
+enum e_segment_triangle_result
+{
+	_segment_triangle_result_dropped_endpoint = 0,
+	_segment_triangle_result_crossing = 1,
+	_segment_triangle_result_dropped_corner = 2
+};
+
+struct s_havok_oriented_triangle
+{
+	__m128 vertices[k_havok_triangle_corner_count];
+	__m128 field_30;
+	__m128 first_source;
+	__m128 second_source;
+};
+
+struct s_havok_search_segment;
+struct s_havok_triangle_with_sources;
+
+/* Partial view of s_havok_convex_search_features in convex_search_internal.h.
+   Reduction reads the counts as longs and needs at most three corners of either feature. */
+class c_havok_convex_feature_reducer
+{
+public:
+	long first_vertex_count;
+	long second_vertex_count;
+	char unknown08[8];
+	long restricted_side;
+	char unknown14[0x20 - 0x14];
+	__m128 a[k_havok_triangle_corner_count];
+	char unknown50[0xa0 - 0x50];
+	__m128 b[k_havok_triangle_corner_count];
+	__m128 field_d0;
+	__m128 source_b[k_havok_triangle_corner_count];
+	char unknown110[0x10];
+	__m128 normal;
+	char unknown130[0x160 - 0x130];
+	union
+	{
+		__m128 edge_dots;
+		float edge_dot[4];
+	};
+
+	/* Bit i is set if the point projects inside the edge opposite corner i. A nonzero orient saves
+	   the face normal. If all three bits are set, it also reverses the triangle when necessary
+	   to point the normal from the first shape toward the second. */
+	int havok_convex_test_triangle_edges(__m128 const *point, s_havok_oriented_triangle *triangle, int orient);
+
+	/* Returns e_segment_triangle_result. Dropping an endpoint or corner decrements its count.
+	   A crossing leaves both counts alone. own_plane requests a fresh plane test, otherwise the
+	   saved normal and edge tests are reused. segment_side is 1 for the first shape's edge, -1 for the second. */
+	int havok_convex_reduce_segment_triangle(s_havok_search_segment *segment,
+		s_havok_triangle_with_sources *triangle, int *endpoint_count, int *triangle_corner_count,
+		s_havok_triangle_plane_priority own_plane, long segment_side);
+
+	/* Keeps a vertex and the opposite face when possible, otherwise the closest two edges. */
+	void havok_convex_reduce_feature_pair();
+};
+
+CHECK_OFFSET(c_havok_convex_feature_reducer, a, 0x20);
+CHECK_OFFSET(c_havok_convex_feature_reducer, b, 0xa0);
+CHECK_OFFSET(c_havok_convex_feature_reducer, source_b, 0xe0);
+CHECK_OFFSET(c_havok_convex_feature_reducer, normal, 0x120);
+CHECK_OFFSET(c_havok_convex_feature_reducer, edge_dots, 0x160);
+CHECK_SIZE(c_havok_convex_feature_reducer, 0x170);
+
+#endif

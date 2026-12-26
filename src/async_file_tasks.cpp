@@ -11,13 +11,11 @@
 #include "async_file_tasks.h"
 #include "string_append.h"
 #include "file_reference_path.h"
-
-#define k_async_write_flush_flag 1
+#include "files.h"
 
 enum
 {
 	k_async_file_default_step_bytes = 0x40000,
-	k_async_file_path_size = 256,
 	k_async_copy_buffer_size = 0x10000,
 
 	_async_callback_continue = 0,
@@ -91,8 +89,8 @@ long __stdcall async_open_task_run(s_async_task *task)
 		NULL, create->creation_disposition, create->flags, NULL);
 	if (create->file->handle == INVALID_HANDLE_VALUE && create->create_path)
 	{
-		char directory[k_async_file_path_size];
-		char path[k_async_file_path_size];
+		char directory[k_file_path_capacity];
+		char path[k_file_path_capacity];
 		char *next;
 		char *token;
 
@@ -227,6 +225,7 @@ long __stdcall async_copy_file_callback(s_async_task *task)
 		DWORD bytes_written = k_async_copy_buffer_size;
 
 		error = !WriteFile(copy->destination.handle, copy->buffer, copy->bytes_read, &bytes_written, NULL);
+		// As in the original, a successful short write skips the rest of this block.
 		copy->bytes_written += bytes_written;
 		copy->state = _async_copy_read;
 		if (copy->bytes_read < k_async_copy_buffer_size)
@@ -704,7 +703,7 @@ bool async_task_should_run_before(
 void async_create_file_blocking(s_file_location const *reference, dword access_flags, long disposition, dword file_flags,
 	long category, s_file_handle *file)
 {
-	char path[k_async_file_path_size];
+	char path[k_file_path_capacity];
 	bool volatile done;
 
 	file_reference_get_path(reference, path);

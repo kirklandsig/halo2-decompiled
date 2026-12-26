@@ -28,13 +28,15 @@ enum
 
 enum { _ai_sound_dialogue = 1 };
 
+enum { _dialogue_vehicle_upright = 0x55 };
+
 /* The speaker can send this message to listeners with a line. In an object report,
    target_index names the object. A joint invitation starts at target_index and uses
    the last 12 bytes for the behavior type, joint index and expiration tick. */
 struct s_ai_event_payload
 {
 	long message_type;
-	long unknown04;
+	long stalk_prop_ref_index; /* The stalking invitation supplies the actor's prop reference here. */
 	union
 	{
 		long target_index;

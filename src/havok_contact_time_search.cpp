@@ -3,16 +3,12 @@
 // meet the separation tolerance. It samples the pair at each trial time.
 #include <math.h>
 #include "havok_referenced_objects.h"
+#include "contact_threshold_listener.h"
 #include "havok_timer_marks.h"
 
 #define k_havok_pair_member_offset 0x10
 #define k_havok_array_unowned_flag 0x80000000
 #define k_havok_array_capacity_mask 0x7fffffff
-
-enum e_contact_threshold_state
-{
-	_contact_threshold_state_rejected = 0
-};
 
 enum e_contact_search_result
 {
@@ -135,15 +131,6 @@ struct s_havok_timed_collision_pair
 	long search_step;
 };
 
-// The world's threshold listener. mode and tolerance are field_4 and threshold
-// in its contact event interface. Setting mode to 2 clears the previous rejection.
-struct s_havok_contact_search_state
-{
-	char unknown00[0xc];
-	long mode;
-	float tolerance;
-};
-
 struct s_havok_contact_search_world
 {
 	char unknown00[0x244];
@@ -151,7 +138,7 @@ struct s_havok_contact_search_world
 	float tolerance_increment;
 	float smallest_step;
 	char unknown250[4];
-	s_havok_contact_search_state *state;
+	c_havok_contact_threshold_listener *state;
 };
 
 class c_havok_contact_time_search
@@ -163,7 +150,7 @@ public:
 	// acceptable if all contacts pass, or no contacts if the list is empty.
 	__forceinline long classify(s_havok_contact_search_output const *output, float tolerance)
 	{
-		if (world->state->mode == _contact_threshold_state_rejected)
+		if (world->state->rejection_state == _contact_threshold_state_rejected)
 		{
 			return _contact_search_result_below_tolerance;
 		}
@@ -215,8 +202,8 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 		c_havok_contact_search_motion *later = reached_a > reached_b ? first : second;
 		later->move_to_time(earliest, input->step_length);
 		output->contacts->size = 0;
-		world->state->mode = 2;
-		world->state->tolerance = tolerance;
+		world->state->rejection_state = k_contact_threshold_reset;
+		world->state->threshold = tolerance;
 		pair->collector->collect((char *)pair->first - k_havok_pair_member_offset,
 			(char *)pair->second - k_havok_pair_member_offset, input, output);
 		switch (classify(output, tolerance))
@@ -231,8 +218,8 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 				{
 					later->move_to_time(time, input->step_length);
 					output->contacts->size = 0;
-					world->state->mode = 2;
-					world->state->tolerance = tolerance;
+					world->state->rejection_state = k_contact_threshold_reset;
+					world->state->threshold = tolerance;
 					pair->collector->collect((char *)pair->first - k_havok_pair_member_offset,
 						(char *)pair->second - k_havok_pair_member_offset, input, output);
 					switch (classify(output, tolerance))
@@ -254,8 +241,8 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 					later->move_to_time(earliest, input->step_length);
 					pair->search_step = -3;
 					output->contacts->size = 0;
-					world->state->mode = 2;
-					world->state->tolerance = -1000.0f;
+					world->state->rejection_state = k_contact_threshold_reset;
+					world->state->threshold = -1000.0f;
 					pair->collector->collect((char *)pair->first - k_havok_pair_member_offset,
 						(char *)pair->second - k_havok_pair_member_offset, input, output);
 					return;
@@ -273,8 +260,8 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 	{
 		first->move_to_time(time, input->step_length);
 		second->move_to_time(time, input->step_length);
-		world->state->mode = 2;
-		world->state->tolerance = tolerance;
+		world->state->rejection_state = k_contact_threshold_reset;
+		world->state->threshold = tolerance;
 		output->contacts->size = 0;
 		pair->collector->collect((char *)pair->first - k_havok_pair_member_offset,
 			(char *)pair->second - k_havok_pair_member_offset, input, output);
@@ -299,7 +286,7 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 			pair->search_step = -3;
 			first->move_to_time(reached_a, input->step_length);
 			second->move_to_time(reached_b, input->step_length);
-			world->state->tolerance = -1000.0f;
+			world->state->threshold = -1000.0f;
 			output->contacts->size = 0;
 			pair->collector->collect((char *)pair->first - k_havok_pair_member_offset,
 				(char *)pair->second - k_havok_pair_member_offset, input, output);
@@ -388,8 +375,8 @@ void c_havok_island_collision_detection::havok_narrow_phase_search_pairs(void co
 				if (tolerance_step >= 0)
 				{
 					float separation_tolerance = tolerance_step * world->tolerance_increment + world->base_separation_tolerance;
-					world->state->mode = 2;
-					world->state->tolerance = separation_tolerance;
+					world->state->rejection_state = k_contact_threshold_reset;
+					world->state->threshold = separation_tolerance;
 					{
 						// The second body is read first to match the original's code.
 						void *body_b = (char *)pair->second - k_havok_pair_member_offset;
@@ -420,8 +407,8 @@ void c_havok_island_collision_detection::havok_narrow_phase_search_pairs(void co
 				else
 				{
 					// Negative search steps bypass the time search and collect contacts at tolerance -1000.
-					world->state->mode = 2;
-					world->state->tolerance = -1000.0f;
+					world->state->rejection_state = k_contact_threshold_reset;
+					world->state->threshold = -1000.0f;
 					{
 						void *body_b = (char *)pair->second - k_havok_pair_member_offset;
 						void *body_a = (char *)pair->first - k_havok_pair_member_offset;

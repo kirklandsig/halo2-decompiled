@@ -85,7 +85,8 @@ struct s_havok_contact_solver_data
 	float tangent_b[k_havok_contact_vector_lanes];
 };
 
-/* This view exposes the data of c_havok_contact_constraint without its virtual functions. */
+/* Updates use the arrays of c_havok_contact_constraint without its virtual functions
+   or the array destructors in contact_array_storage.h. */
 struct s_havok_contact_constraint_prefix
 {
 	char unknown_00[0xc];

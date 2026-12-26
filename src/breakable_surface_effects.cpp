@@ -44,27 +44,27 @@ enum
 
 bool g_breakable_surface_effects_enabled = true;
 
-// The edge walk needs an unsigned first edge and the two links around each face.
-// The shared BSP view reads a signed first edge and ends at the surface list.
+// This view of s_bsp_surface_geometry uses a signed plane index, an array for the edge sides
+// and a long for the vertex's first edge. The walk needs an unsigned first edge on each surface.
 struct s_collision_surface
 {
 	short plane_index;
 	word first_edge_index;
 	byte flags;
-	byte breakable_number;
+	byte breakable_index;
 	short material_index;
 };
 
 struct s_collision_edge
 {
-	word end_vertices[2];
-	word edge_indices[2];
+	word endpoints[2];
+	word next_edge_indices[2];
 	short side_surfaces[2];
 };
 
 struct s_collision_vertex
 {
-	point3f point;
+	point3f position;
 	long first_edge_index;
 };
 
@@ -105,7 +105,7 @@ CHECK_OFFSET(s_damage_effect_view, breaking_effect, 0xb0);
 inline void decal_flatten_point(real const *point, short axis, bool side, point2f *out);
 
 // Pass the geometry instance or NONE for the structure. Starting at the hit face, follow shared edges
-// to faces with the same breakable number and material. Emit particles at grid samples inside each face
+// to faces with the same breakable index and material. Emit particles at grid samples inside each face
 // and play the optional sound at the center of the combined bounding box.
 // @retail 0x184440
 void __stdcall breakable_surface_play_effects(long instance_index, long breakable_index, s_surface_shatter_event const *event, long surface_index)
@@ -153,7 +153,7 @@ void __stdcall breakable_surface_play_effects(long instance_index, long breakabl
 	surfaces[0] = surface_index;
 	short surface_count = 1;
 
-	/* Flood-fill connected surfaces with the same breakable number and material. */
+	/* Flood-fill connected surfaces with the same breakable index and material. */
 	while (surface_cursor < surface_count)
 	{
 		long surface = surfaces[surface_cursor++];
@@ -177,7 +177,7 @@ void __stdcall breakable_surface_play_effects(long instance_index, long breakabl
 			bool side = edge->side_surfaces[1] == surface;
 			long adjacent = edge->side_surfaces[!side];
 
-			points[point_count] = bsp->vertices[edge->end_vertices[side]].point;
+			points[point_count] = bsp->vertices[edge->endpoints[side]].position;
 			if (matrix)
 				matrix_transform_point(matrix, &points[point_count], &points[point_count]);
 			decal_flatten_point(points[point_count].n, axis, positive, &projected_points[point_count]);
@@ -190,10 +190,10 @@ void __stdcall breakable_surface_play_effects(long instance_index, long breakabl
 					break;
 				}
 			}
-			if (adjacent != NONE && bsp->surfaces[adjacent].breakable_number == breakable_index &&
+			if (adjacent != NONE && bsp->surfaces[adjacent].breakable_index == breakable_index &&
 				bsp->surfaces[adjacent].material_index == material_index)
 				surfaces[surface_count++] = adjacent;
-			edge_index = edge->edge_indices[side];
+			edge_index = edge->next_edge_indices[side];
 		}
 		while (edge_index != collision_surface->first_edge_index);
 

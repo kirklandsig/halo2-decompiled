@@ -35,7 +35,6 @@ enum
 	_route_flight = 1,
 	_route_direct_perch = 2,
 	_unit_variant_0 = 0,
-	k_firing_position_standing_flag = 0x40,
 	k_default_path_search_flags = 0,
 	k_no_biped_physics = 0
 };
@@ -46,7 +45,7 @@ enum
 #define k_threatened_link_penalty 1.0f
 #define k_hazard_avoidance_weight 10.0f
 
-#define OWNER_STATE(index) ((s_slot_owner_entry *)(g_actors->data + ((index) & 0xffff) * sizeof(s_slot_owner_entry)))
+#define OWNER_STATE(index) ((s_slot_owner_entry *)(g_actors->data + ((index) & k_record_pool_index_mask) * sizeof(s_slot_owner_entry)))
 
 // Checks whether the actor has a path, including one just completed.
 // @retail 0x1f8640
@@ -160,7 +159,7 @@ void actor_on_path_arrival(long actor_index, bool allow_flight_landing)
 			}
 			else if (actor->goal_type == _goal_firing_position)
 			{
-				long general_settings = character_general_settings_get(actor->tag_index);
+				long general_settings = character_general_settings_get(actor->character_index);
 
 				if (!general_settings || (*(byte *)general_settings & k_character_flying_flag) ||
 					!(firing_position_resolve_reference(actor->firing_position_reference)->flags & k_firing_position_standing_flag))
@@ -259,7 +258,7 @@ static inline void path_source_set_point(s_path_source *source, s_path_node_posi
 void actor_initialize_path_source(long actor_index, s_path_source *source)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
-	real radius = ((s_path_radius_block *)character_movement_settings_get(actor->tag_index))->radius;
+	real radius = ((s_path_radius_block *)character_movement_settings_get(actor->character_index))->radius;
 	long object_index = actor->unit_index;
 	real link_penalty;
 
@@ -324,15 +323,6 @@ void __stdcall actor_get_local_movement_direction(bool full_frame, vector3f cons
 		vector3f_normalize_get_length(direction_out);
 	}
 }
-
-/* unit_action_get_pose_mode returns this one-field record by value to match the original's code. */
-struct s_unit_action_state
-{
-	short value;
-	s_unit_action_state(short state) : value(state)
-	{
-	}
-};
 
 // Resolve the destination before searching. Direct goals and flying perches select a flight route.
 static __forceinline bool goal_from_target_kind(long actor_index, s_actor_view *actor, short *route_mode, bool *direct)
@@ -522,8 +512,7 @@ bool __stdcall actor_plan_path(long actor_index, long existing_search)
 							ai_object_get_position(actor->vehicle_index, &position);
 						else
 							ai_object_get_position(actor->unit_index, &position);
-						s_flight_reachability_cache *cache = search ?
-							(s_flight_reachability_cache *)search->flight_points : NULL;
+						s_flight_point_list *cache = search ? &search->flight_point_cache : NULL;
 						route_found = path_build_flight_route((s_actor_flight_request *)&actor->goal_type, actor_index,
 							&position, &actor->destination, reference, cache, ignored_target_index,
 							(s_flight_path_result *)&actor->has_valid_path);

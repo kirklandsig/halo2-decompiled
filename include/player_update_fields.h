@@ -1,0 +1,39 @@
+/* A player update sends only the fields selected by the host. */
+
+#ifndef PLAYER_UPDATE_FIELDS_H
+#define PLAYER_UPDATE_FIELDS_H
+
+// The player update has one presence bit per field, in this order.
+enum
+{
+	k_player_death_marker_field,
+	k_player_speed_field,
+	k_player_waypoint_field,
+	k_player_teleporter_field,
+	k_player_statistics_field,
+	k_player_lives_field,
+	k_player_betrayer_field,
+	k_player_respawn_seconds_field,
+	k_player_vehicle_ban_field,
+	k_player_active_field,
+	k_player_sitting_out_field,
+	k_player_update_field_count
+};
+
+enum
+{
+	k_player_update_death_marker_flag = 1 << k_player_death_marker_field,
+	k_player_update_speed_flag = 1 << k_player_speed_field,
+	k_player_update_waypoint_flag = 1 << k_player_waypoint_field,
+	k_player_update_teleporter_flag = 1 << k_player_teleporter_field,
+	k_player_update_statistics_flag = 1 << k_player_statistics_field,
+	k_player_update_lives_flag = 1 << k_player_lives_field,
+	k_player_update_betrayer_flag = 1 << k_player_betrayer_field,
+	k_player_update_respawn_seconds_flag = 1 << k_player_respawn_seconds_field,
+	k_player_update_vehicle_ban_flag = 1 << k_player_vehicle_ban_field,
+	k_player_update_active_flag = 1 << k_player_active_field,
+	k_player_update_sitting_out_flag = 1 << k_player_sitting_out_field,
+	k_all_player_updates = (1 << k_player_update_field_count) - 1
+};
+
+#endif

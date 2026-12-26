@@ -14,7 +14,7 @@
 
 enum
 {
-	k_first_person_geometry_background_read = k_geometry_block_read_flag | k_geometry_block_in_background_flag,
+	k_first_person_geometry_raised_priority_read = k_geometry_block_read_flag | k_geometry_block_raised_priority_flag,
 
 	k_first_person_bitmap_full_size_high_priority =
 		k_bitmap_fetch_load_flag | k_bitmap_fetch_full_size_flag | k_bitmap_fetch_raised_priority_flag
@@ -27,12 +27,12 @@ void first_person_models_request_resources(void)
 	for (long model_index = 0; model_index < g_target_cache_storage.model_count; ++model_index)
 	{
 		s_render_model_tag_view *definition =
-			(s_render_model_tag_view *)g_tag_instances[g_target_cache_storage.models[model_index].tag & k_model_tag_index_mask].bytes;
+			(s_render_model_tag_view *)g_tag_instances[g_target_cache_storage.models[model_index].render_model_index & k_model_tag_index_mask].bytes;
 
 		for (long section = 0; section < definition->section_count; ++section)
 		{
 			s_model_section_record *sections = definition->sections;
-			geometry_cache_block_acquire(&sections[section].block, k_first_person_geometry_background_read);
+			geometry_cache_block_acquire(&sections[section].block, k_first_person_geometry_raised_priority_read);
 		}
 
 		// Request every image in each bitmap tag, regardless of how the tag groups them into sequences.

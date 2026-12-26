@@ -105,7 +105,7 @@ void animation_codec_byte_keyframe_translation_sample()
 	frames += low;
 	_mm_prefetch((char const *)(keys + low), _MM_HINT_T0);
 	vector3f *key = keys + low;
-	vector3f *translation = &g_animation_decode_output->translation;
+	vector3f *translation = &g_animation_decode_output->position;
 	*translation = *key;
 	if (low + 1 < count)
 	{
@@ -247,7 +247,7 @@ void animation_codec_word_keyframe_translation_interpolate()
 		}
 	}
 
-	vector3f *translation = &g_animation_decode_output->translation;
+	vector3f *translation = &g_animation_decode_output->position;
 	_mm_prefetch((char const *)(keys + low), _MM_HINT_T0);
 	vector3f *key = keys + low;
 	*translation = *key;
@@ -385,7 +385,7 @@ void animation_codec_word_keyframe_translation_sample()
 		}
 	}
 
-	vector3f *translation = &g_animation_decode_output->translation;
+	vector3f *translation = &g_animation_decode_output->position;
 	_mm_prefetch((char const *)(keys + low), _MM_HINT_T0);
 	vector3f *key = keys + low;
 	*translation = *key;

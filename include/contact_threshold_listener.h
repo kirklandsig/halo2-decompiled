@@ -6,6 +6,13 @@
 #include "havok_reference_base.h"
 #include "layout_checks.h"
 
+enum e_contact_threshold_state
+{
+	_contact_threshold_state_rejected = 0
+};
+
+#define k_contact_threshold_reset 2
+
 struct s_havok_contact_threshold_event;
 
 /* The listener leaves its reference count as supplied by the allocator. */
@@ -32,7 +39,7 @@ public:
 	virtual void slot_1(void *event) {}
 	virtual void slot_2(void *event) = 0;
 
-	long rejection_state; /* the contact time search sets this to 2 before a test, rejection sets it to 0 */
+	long rejection_state; /* The time search resets this before collecting contacts. */
 	float threshold; /* minimum signed separation in physics world units */
 };
 

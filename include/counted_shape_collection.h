@@ -7,24 +7,9 @@
 #include "counted_reference_objects.h"
 #include "layout_checks.h"
 
+struct s_bsp3d;
 struct c_vertex_shape;
 struct transform4x3f;
-
-/* Each BSP surface occupies two 32-bit words. The second holds the flags and breakable surface index
-   in its first two bytes and the material index in its last two. */
-struct s_count_entry
-{
-	dword plane_and_first_edge;
-	dword flags;
-};
-
-/* The collision BSP stores its surface count and the address of the surface array together. */
-struct s_count_owner
-{
-	byte unknown00[0x28];
-	long count;
-	s_count_entry *entries;
-};
 
 /* The level collection fills its center and half extents one component at a time. */
 struct s_shape_four_values
@@ -42,7 +27,7 @@ struct bounded_shape_collection : c_havok_shape_collection
 	union
 	{
 		long field_c;
-		s_count_owner *owner; /* collision BSP for a surface collection */
+		s_bsp3d *owner; /* collision BSP for a surface collection */
 	};
 	union
 	{
@@ -55,7 +40,7 @@ struct bounded_shape_collection : c_havok_shape_collection
 	};
 
 	bounded_shape_collection() {}
-	bounded_shape_collection(s_count_owner *block) : user_value(0), owner(block) {}
+	bounded_shape_collection(s_bsp3d *block) : user_value(0), owner(block) {}
 	/* Transforms the box and grows it by expansion on each side. */
 	virtual void get_bounds(__m128 const *matrix, real expansion, s_havok_shape_collection_bounds *output) const;
 	virtual long first_key() const = 0;
@@ -71,7 +56,7 @@ struct c_count_interface : bounded_shape_collection
 
 	long shape_value; /* model tag index for material lookup, or NONE to use the structure BSP */
 
-	c_count_interface(s_count_owner *block) : bounded_shape_collection(block)
+	c_count_interface(s_bsp3d *block) : bounded_shape_collection(block)
 	{
 		reference_count = k_tag_shape_reference_count;
 	}

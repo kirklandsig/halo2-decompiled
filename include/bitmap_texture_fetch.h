@@ -34,7 +34,7 @@ struct s_bitmap_predict_view
 	byte unknown34[0x50 - 0x34];
 	D3DTexture *texture;
 	byte unknown54[0x70 - 0x54];
-	long last_frame; /* the last frame of the texture cache in which texture is valid */
+	long last_valid_frame; /* the last frame of the texture cache in which texture is valid */
 };
 
 extern long g_texture_cache_frame_index;
@@ -49,7 +49,7 @@ static __forceinline void bitmap_predict_inline(s_bitmap_predict_view *bitmap, d
 {
 	D3DTexture *texture = NULL;
 
-	if (bitmap->last_frame > g_texture_cache_frame_index)
+	if (bitmap->last_valid_frame > g_texture_cache_frame_index)
 	{
 		texture = bitmap->texture;
 	}

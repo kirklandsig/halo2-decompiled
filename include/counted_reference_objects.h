@@ -3,16 +3,16 @@
 #ifndef COUNTED_REFERENCE_OBJECTS_H
 #define COUNTED_REFERENCE_OBJECTS_H
 
-#include "globals.h"
+#include "havok_referenced_objects.h"
 #include <xmmintrin.h>
 
 enum
 {
-	k_havok_reference_memory_tag = 0x10,
-	k_havok_shape_memory_tag = 0x22
+	k_havok_reference_memory_tag = 0x10
 };
 
-/* The physics allocator records the block size in bytes. Each new object starts with one reference. */
+/* The physics allocator records the block size in bytes. Each new object starts with one reference.
+   c_havok_counted_object_base in havok_object_base.h has the same fields but leaves the count to the caller. */
 class c_sized_reference
 {
 public:
@@ -28,7 +28,8 @@ public:
 	}
 };
 
-/* The destructor removes the name if bit 15 marks a registered object. */
+/* The destructor removes the name if bit 15 marks a registered object.
+   The name methods forward to c_havok_object_base, which defines its destructor inline. */
 class c_reference_object : public c_sized_reference
 {
 public:
@@ -82,7 +83,7 @@ public:
 		struct s_havok_sphere_cast_segment const *segment, struct s_havok_sphere_ray_hit *hit) const;
 	virtual void collect_hit(void const *query, struct s_havok_hit_body_view const *body,
 		class c_havok_ray_hit_collector *collector) const;
-	virtual struct s_havok_capsule_vertex_layout get_descriptor() const;
+	virtual struct s_havok_shape_vertex_layout get_descriptor() const;
 	/* Both endpoints share one block regardless of index. */
 	virtual long *get_vertex_storage(long index);
 	/* Selects the farther endpoint along direction, the second on a tie. The low 16 bits of the
@@ -91,7 +92,7 @@ public:
 	virtual void gather(unsigned short const *offsets, int count, __m128 *out) const;
 	/* Returns the second endpoint. */
 	virtual void get_first_vertex(__m128 *out) const;
-	virtual long vertex_count() const { return k_capsule_endpoint_count; }
+	virtual long vertex_limit() const { return k_capsule_endpoint_count; }
 
 	static void operator delete(void *block)
 	{

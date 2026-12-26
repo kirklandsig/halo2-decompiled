@@ -8,6 +8,21 @@
 #include "globals.h"
 #include "havok_reference.h"
 
+class hkEntity;
+
+enum { _havok_collidable_kind_rigid_body = 1 };
+#define k_havok_component_outside_world_flag 1
+
+// The shape comes first. Island entries point 0x10 bytes into the body.
+// For a rigid body, entity gives the owner of the shape.
+struct s_havok_overlap_body
+{
+	byte unknown00[0x18];
+	long type;
+	long unknown1c;
+	hkEntity *entity;
+};
+
 struct s_havok_boundary_overlap_event;
 struct s_havok_overlap_removal_event;
 class c_havok_boundary_world_view;

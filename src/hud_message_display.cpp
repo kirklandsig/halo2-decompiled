@@ -631,7 +631,7 @@ void hud_draw_player_messages(long local_player_index)
 			}
 
 			bounds.left = position.x;
-			bounds.right = g_render_view_storage.camera.outer.right - g_render_view_storage.camera.left;
+			bounds.right = g_render_view_storage.camera.inner_bounds.right - g_render_view_storage.camera.left;
 			bounds.top = top;
 			bounds.bottom = top + line_height * k_message_box_line_count;
 			text_bounds = bounds;
@@ -742,10 +742,10 @@ void hud_draw_player_messages(long local_player_index)
 		shadow_color = *shadow;
 		long game_time = g_game_time_globals->game_time;
 		long status_top =
-			g_render_view_storage.camera.outer.bottom - g_render_view_storage.camera.top - k_event_line_bottom_offset;
+			g_render_view_storage.camera.inner_bounds.bottom - g_render_view_storage.camera.top - k_event_line_bottom_offset;
 		*(s_color_bits *)&color.red = *player_get_marker_color(local_player_index);
-		bounds.left = g_render_view_storage.camera.outer.left - g_render_view_storage.camera.left;
-		bounds.right = g_render_view_storage.camera.outer.right - g_render_view_storage.camera.left;
+		bounds.left = g_render_view_storage.camera.inner_bounds.left - g_render_view_storage.camera.left;
+		bounds.right = g_render_view_storage.camera.inner_bounds.right - g_render_view_storage.camera.left;
 		bounds.bottom = status_top + line_height * k_message_box_line_count;
 		bounds.top = status_top;
 

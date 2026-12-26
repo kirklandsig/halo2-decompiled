@@ -180,7 +180,7 @@ bool __stdcall network_session_interface_set_variant(s_game_variant *variant)
 		else if (!variant)
 			simulation_kind = _session_simulation_synchronous;
 		else
-			simulation_kind = game_variant_get_session_kind((const s_game_variant_type_view *)variant);
+			simulation_kind = game_variant_get_simulation_kind((const s_game_variant_type_view *)variant);
 		result = network_session_parameters_set_game_variant(session, (const s_session_game_variant *)variant) &&
 			network_session_parameters_set_simulation_kind(session, simulation_kind) &&
 			session_interface_stop_countdown(session);

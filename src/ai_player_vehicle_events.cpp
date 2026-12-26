@@ -12,7 +12,6 @@
 
 enum
 {
-	_vocalization_driver_landed = 0x55,
 	_vocalization_driver_inverted = 0x57
 };
 
@@ -82,7 +81,7 @@ void ai_players_update_vehicles()
 						if (vehicle->contact_ticks > 0 &&
 							(signed char)AI_PLAYER_BYTE(previous_airborne_ticks) > g_game_time_globals->ticks_per_second &&
 							up.k > k_landing_up_cosine)
-							vocalization_request(_vocalization_driver_landed, player->unit_index, NONE, NONE, NONE, NULL);
+							vocalization_request(_dialogue_vehicle_upright, player->unit_index, NONE, NONE, NONE, NULL);
 						else if (up.k < 0.0f && !AI_PLAYER_BYTE(overturn_line_requested))
 							AI_PLAYER_BYTE(overturn_line_requested) =
 								vocalization_request(_vocalization_driver_inverted, player->unit_index, NONE, NONE, NONE, NULL);

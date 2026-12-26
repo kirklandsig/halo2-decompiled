@@ -14,9 +14,7 @@
 enum
 {
 	k_session_player_name_length = s_player_datum::k_name_capacity, /* includes the terminator */
-	k_loadout_weapon_count = 3,
-	k_loadout_representation_count = 2,
-	k_map_path_length = 0x104 /* includes the terminator */
+	k_loadout_weapon_count = 3
 };
 
 /* The roster uses all twelve bytes as a key. A session supplies the user ID and flags.
@@ -55,7 +53,8 @@ CHECK_SIZE(s_player_loadout, 0x1c);
 CHECK_OFFSET(s_player_loadout, weapons, 2);
 CHECK_OFFSET(s_player_loadout, grenades, 0x1a);
 
-/* One slot in the game's roster. The fields from name through hopper_rating hold the player's
+/* s_game_options_player in globals.h copies the key and settings as bytes for the results.
+   One slot in the game's roster. The fields from name through hopper_rating hold the player's
    s_player_properties, copied together when the session builds the roster. */
 struct s_session_player
 {
@@ -78,6 +77,7 @@ struct s_session_player
 	s_player_loadout loadouts[k_loadout_representation_count];
 };
 CHECK_SIZE(s_session_player, 0xe4);
+CHECK_OFFSET(s_session_player, id, 0xe);
 CHECK_OFFSET(s_session_player, name, 0x1c);
 CHECK_OFFSET(s_session_player, team_index, 0x98);
 CHECK_OFFSET(s_session_player, matchmaking_list_index, 0xa0);
@@ -104,7 +104,7 @@ struct s_game_options
 	byte unknown129;
 	short selected_difficulty; /* Easy through Legendary in the campaign */
 	bool is_cooperative;
-	bool is_single_player; /* set for a solo campaign launched from the menu, cleared on level change */
+	bool is_solo_start; /* set for a solo campaign launched from the menu, cleared on level change */
 	byte unknown12e[2];
 	long hopper_index; /* multiplayer playlist, or NONE when the session starts without one */
 	byte multiplayer_rules[k_game_variant_size]; /* s_game_variant */

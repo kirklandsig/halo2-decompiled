@@ -5,23 +5,9 @@
 #define ACTOR_MOVEMENT_GOALS_H
 
 #include "base_definitions.h"
+#include "globals.h"
 #include "path_point_positions.h"
 #include "layout_checks.h"
-
-/* A set in g_ai_dynamic_firing_points gives its cover markers a path node and sector. */
-struct s_dynamic_firing_points_view
-{
-	short salt;
-	short type;
-	byte unknown04[8];
-	s_path_node_position point;
-	byte unknown1c[0x34 - 0x1c];
-	long sector;
-	byte unknown38[0x484 - 0x38];
-};
-CHECK_SIZE(s_dynamic_firing_points_view, 0x484);
-CHECK_OFFSET(s_dynamic_firing_points_view, point, 0xc);
-CHECK_OFFSET(s_dynamic_firing_points_view, sector, 0x34);
 
 /* The actor keeps the requested goal here, starting at s_actor_view::goal_type.
    Path planning resolves it to a destination before searching. */
@@ -32,7 +18,12 @@ struct s_actor_movement_goal
 	byte field_3;
 	real pass_through_speed; /* Zero skips the slowdown for a pass-through goal. */
 	real speed_scale; /* Zero uses a scale of one. */
-	s_path_node_position goal_target; /* Shares storage with a firing position reference or prop reference index. */
+	union
+	{
+		s_path_node_position goal_target;
+		s_reference firing_position_reference;
+		long goal_prop_ref_index;
+	};
 	long goal_sector_index; /* NONE for a direct point. */
 	real arrival_radius_override; /* Zero selects the usual arrival radius. */
 	real prop_radius;
@@ -46,9 +37,8 @@ CHECK_OFFSET(s_actor_movement_goal, goal_target, 0xc);
 CHECK_OFFSET(s_actor_movement_goal, goal_sector_index, 0x1c);
 CHECK_OFFSET(s_actor_movement_goal, target_object_index, 0x38);
 
-struct s_actor_cover_pose;
-struct s_reference;
-struct s_actor_cover_marker;
+struct s_firing_position_candidate_view;
+struct s_object_marker;
 
 /* Ground actors without a destination sector drop the goal and return false.
    A point within 0.1 units of the old goal in the same sector keeps the old movement options. */
@@ -60,8 +50,8 @@ bool actor_set_point_goal(
    Initialize available_out to false. A usable pose sets it to true before route planning.
    Only success claims the position and writes the pose point, world facing and type. */
 bool __fastcall actor_set_cover_pose_goal(
-	s_actor_cover_pose const *pose, long actor_index, s_reference reference,
-	s_actor_cover_marker const *markers, bool peek, s_path_node_position *pose_point_out,
+	s_firing_position_candidate_view const *pose, long actor_index, s_reference reference,
+	s_object_marker const *markers, bool peek, s_path_node_position *pose_point_out,
 	vector3f *direction_out, signed char *type_out, bool *available_out);
 
 /* Makes the actor stay where it is. A moving vehicle in forward flight gets its present

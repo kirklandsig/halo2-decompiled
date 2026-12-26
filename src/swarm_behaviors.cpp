@@ -4,6 +4,7 @@
 
 #include "string_handles.h"
 #include "base_definitions.h"
+#include "damage.h"
 #include "slot_handler.h"
 #include "props.h"
 #include "ai_object_iterators.h"
@@ -22,10 +23,6 @@
 
 enum
 {
-	_behavior_swarm_attack = 0x73,
-	_behavior_swarm_hold_distance = 0x74,
-	_behavior_swarm_claim_body = 0x75,
-	_behavior_swarm_scatter = 0x76,
 
 	_swarm_order_attack = 1,
 	_swarm_order_hold_distance = 3,
@@ -43,8 +40,6 @@ enum
 #define k_swarm_scatter_completion_fraction 0.75f
 #define k_swarm_hold_distance_start_range 4.f
 #define k_swarm_hold_distance_stop_range 6.f
-#define k_combat_restriction_no_melee 1
-#define k_combat_restriction_no_firing 2
 #define k_swarm_maximum_distance_squared k_real_max
 
 // The timer runs only after the last creature clears the scatter threshold.
@@ -222,7 +217,7 @@ short __stdcall actor_behavior_swarm_scatter_evaluate(long actor_index, s_slot *
 				while ((object = swarm_creature_iterator_next(&iterator)) != NULL)
 				{
 					s_object_ai_data *creature;
-					if (!object->unit_flags && (creature = (s_object_ai_data *)((byte *)object + object->ai_offset)) != NULL)
+					if (!object->controller_type && (creature = (s_object_ai_data *)((byte *)object + object->ai_offset)) != NULL)
 					{
 						double delta_x = (double)prop->position.x - creature->position.x;
 						double delta_y = (double)prop->position.y - creature->position.y;
@@ -436,7 +431,7 @@ bool prop_ref_is_usable_body(long prop_ref_index)
 		s_object_common_datum *object = (s_object_common_datum *)object_get(prop->object_index);
 
 		if (object_body_is_depleted(object) && object->object_type == _object_kind_biped &&
-			(!(object->ai_combat_flags & k_combat_restriction_no_melee) ||
+			(!(object->ai_combat_flags & k_combat_restriction_restrict_melee) ||
 				!(object->ai_combat_flags & k_combat_restriction_no_firing)))
 		{
 			result = true;
@@ -502,7 +497,7 @@ short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot
 			{
 				s_object_ai_data *creature;
 
-				if (!object->unit_flags && (creature = (s_object_ai_data *)((byte *)object + object->ai_offset)) != NULL &&
+				if (!object->controller_type && (creature = (s_object_ai_data *)((byte *)object + object->ai_offset)) != NULL &&
 					((s_slot_object_view *)object)->parent_index == NONE && creature->goal_prop_ref == NONE)
 				{
 					point3f point;
@@ -522,7 +517,7 @@ short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot
 			if (best_object_index != NONE)
 			{
 				s_handler_object_view *best = handler_object_get(best_object_index);
-				s_object_ai_data *creature = (s_object_ai_data *)(!best->unit_flags ?
+				s_object_ai_data *creature = (s_object_ai_data *)(!best->controller_type ?
 					(byte *)best + best->ai_offset : NULL);
 
 				creature->goal_prop_ref = best_prop_ref_index;

@@ -572,8 +572,9 @@ def who_may_come_back_and_when_is_held_to_the_variant():
     code = " ".join(read_file(os.path.join(ROOT, "src", "game_engine_respawn_rules.cpp")).split())
     assert ("0x%x" % (VARIANT_AT + FIELDS[0x5a][1]) == "0x1b4"
             and "g_current_game->living_player_limit > living_count" in code)
-    assert "_balance_teams_bit = %d," % FIELDS[0x6f][2] in code
-    assert "g_current_game->rule_flags >> _balance_teams_bit) & 1)" in code
+    assert "_variant_respawn_balance_bit = %d" % FIELDS[0x6f][2] in read_file(
+        os.path.join(ROOT, "include", "game_variant_validation.h"))
+    assert "g_current_game->rule_flags >> _variant_respawn_balance_bit) & 1)" in code
     assert "k_minimum_team_places = 2 " in code
     assert "if (minimum <= k_minimum_team_places) minimum = k_minimum_team_places;" in code
 

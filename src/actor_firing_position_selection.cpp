@@ -46,8 +46,8 @@ bool actor_choose_firing_position(long actor_index, s_actor_firing_position_stat
 	state->is_inside_minimum_range = has_cover_markers;
 	bool result = true;
 
-	s_object_marker cover_markers[k_cover_marker_capacity];
-	short marker_types[k_cover_marker_capacity];
+	s_object_marker cover_markers[k_dynamic_firing_point_limit];
+	short marker_types[k_dynamic_firing_point_limit];
 	if (!actor->is_awaiting_squad && actor->has_reached_firing_position)
 		has_cover_markers = actor_collect_object_cover_positions(actor_index, &target_state->position, cover_markers, marker_types);
 
@@ -90,8 +90,8 @@ bool actor_choose_firing_position(long actor_index, s_actor_firing_position_stat
 		if (candidate.cover_side != 0 &&
 			position_definition->sector_index != NONE && position_definition->sector_index != k_invalid_sector_index)
 		{
-			has_pose_goal = actor_set_cover_pose_goal((s_actor_cover_pose const *)&candidate, actor_index, chosen_position,
-				(s_actor_cover_marker const *)usable_markers, true, &state->point, &state->cover_facing,
+			has_pose_goal = actor_set_cover_pose_goal(&candidate, actor_index, chosen_position,
+				usable_markers, true, &state->point, &state->cover_facing,
 				&state->cover_pose_type, &has_usable_pose);
 			if (has_pose_goal)
 			{
@@ -138,7 +138,7 @@ bool actor_choose_firing_position(long actor_index, s_actor_firing_position_stat
 				else if (!REFERENCE_EQUAL(chosen_position, g_firing_position_none))
 				{
 					vector3f to_target;
-					vector3d_from_points3d(&candidate.point, &prop_state_get_from_ref((s_prop_datum *)prop)->position, &to_target);
+					vector3d_from_points3d(&candidate.position, &prop_state_get_from_ref((s_prop_datum *)prop)->position, &to_target);
 					if (length_sq3f(&to_target) < weapon_settings->maximum_firing_range * weapon_settings->maximum_firing_range)
 						is_unreachable = false;
 				}

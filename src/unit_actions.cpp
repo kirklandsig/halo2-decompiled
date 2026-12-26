@@ -288,15 +288,6 @@ void unit_action_on_animation_event(long unit_index, long animation_name, long p
 	}
 }
 
-// The record keeps the console calling convention for a pose returned by value.
-struct s_unit_action_state
-{
-	short value;
-	s_unit_action_state(short state) : value(state)
-	{
-	}
-};
-
 // Finishes the action and chooses the next animation. Overlays have no output names.
 // @retail 0xe6b00
 void unit_action_on_animation_end(long unit_index, long animation_name, long *state_name, long *action_name)
@@ -532,7 +523,7 @@ bool unit_action_animation_has_requested(long unit_index, bool *use_default_mode
 
 // Returns the pose that the unit will leave on its next exit animation.
 // @retail 0xe70b0
-PRIVATE s_unit_action_state unit_action_get_pose_mode(long unit_index)
+s_unit_action_state unit_action_get_pose_mode(long unit_index)
 {
 	return s_unit_action_state(UNIT_ACTIONS_GET(UNIT_RECORD_AT(unit_index))->pose_mode);
 }
@@ -2705,15 +2696,6 @@ bool __stdcall unit_action_vehicle_exit_update(long unit_index, long request_typ
 	return true;
 }
 
-// attached_unit_iterator_next also returns unseated children with seat_index set to NONE.
-struct s_unit_child_iterator
-{
-	long object_index;
-	long unit_index;
-	short seat_index;
-	long next_index;
-};
-
 /* Tells whether an actor's unit may board a seat of a vehicle: not if a friend sits in it, nor if another
    boarding seat for it holds a player or a unit that is boarding already. Other units always may. */
 // @retail 0xeaf50
@@ -2814,10 +2796,10 @@ bool __stdcall unit_action_vehicle_board(long unit_index, s_unit_request *reques
 								vehicle_seat_request_opening(vehicle_index, seat->boarding_target_seat, false, false);
 								if (unit->controlling_player != NONE)
 								{
-									s_event_player *player = event_player_get(unit->controlling_player);
+									s_player_datum *player = event_player_get(unit->controlling_player);
 
-									if (player->local_index != NONE)
-										player_control_point_view(player->local_index, &vehicle->facing_goal);
+									if (player->user_index != NONE)
+										player_control_point_view(player->user_index, &vehicle->facing_goal);
 								}
 							}
 							result = true;
@@ -4246,7 +4228,7 @@ void __stdcall unit_action_place_deployed_weapon(long unit_index)
 				vector3f probe;
 				s_collision_test_result collision;
 
-				collision.surface_type_index = NONE;
+				collision.material_type = NONE;
 				position = marker.matrix.position;
 				forward = marker.matrix.forward;
 				up = marker.matrix.up;

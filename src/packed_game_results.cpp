@@ -108,8 +108,8 @@ struct s_pcn_source
 	byte playlist_access_level;
 	byte unknown82[2];
 	long rated_playlist_index;
-	short adjusted_level;
-	short matchmaking_level;
+	short adjusted_skill_level;
+	short hopper_skill_level;
 	long matchmaking_rating;
 };
 
@@ -209,8 +209,8 @@ struct s_packed_pcn
 	byte has_reached_betrayal_limit;
 	byte playlist_access_level;
 	long playlist_slot;
-	short adjusted_level;
-	short matchmaking_level;
+	short adjusted_skill_level;
+	short hopper_skill_level;
 	long matchmaking_rating;
 	dword end;
 };
@@ -278,7 +278,6 @@ static inline void packed_pap_clear(s_packed_pap *packed)
 }
 
 // The variant contains a separate uvr section for round limits, respawning and weapons.
-// Menu setting 0x0f comes from s_game_variant::unknown74 in game_variant_fields.cpp.
 // @retail 0x1c5e10
 void packed_vr_write(s_vr_source const *source, s_packed_vr *packed)
 {
@@ -353,8 +352,8 @@ void packed_pcn_write(s_pcn_source const *source, s_packed_pcn *packed)
 	packed->has_reached_betrayal_limit = source->has_reached_betrayal_limit;
 	packed->playlist_access_level = source->playlist_access_level;
 	packed->playlist_slot = source->rated_playlist_index;
-	packed->adjusted_level = source->adjusted_level;
-	packed->matchmaking_level = source->matchmaking_level;
+	packed->adjusted_skill_level = source->adjusted_skill_level;
+	packed->hopper_skill_level = source->hopper_skill_level;
 	packed->matchmaking_rating = source->matchmaking_rating;
 	packed->end = 'epcn';
 }
@@ -631,25 +630,25 @@ void packed_sta_write(s_sta_source const *source, s_packed_sta *packed)
 	packed->end = 'esta';
 }
 
-/* The result of one team. */
+/* The upload reads identity in s_game_results_team_entry as a single message identity. */
 struct s_grs_entry_source
 {
-	byte has_participants;
+	byte active;
 	byte standing;
 	short score;
 	short matchmaking_level;
 	byte unknown06[2];
 	long matchmaking_rating;
-	s_message_identity team_identity;
+	s_message_identity identity;
 };
 
-/* One machine of the session. */
+/* The upload copies the six bytes of s_game_results_machine::hardware_address together. */
 struct s_grs_mac_source
 {
-	s_machine_address mac;
-	byte is_used;
-	byte has_connection;
-	byte hosts_game;
+	s_machine_address hardware_address;
+	byte used;
+	byte connected;
+	byte is_host;
 	byte was_initial_host;
 	byte unknown0a;
 };
@@ -751,6 +750,7 @@ struct s_packed_grs
 
 #pragma pack(pop)
 
+CHECK_SIZE(s_grs_entry_source, sizeof(s_game_results_team_entry));
 CHECK_SIZE(s_grs_mac_source, sizeof(s_game_results_machine));
 CHECK_OFFSET(s_grs_source, players, offsetof(s_game_results, players) - offsetof(s_game_results, valid));
 CHECK_OFFSET(s_grs_source, statistics, offsetof(s_game_results, counters) - offsetof(s_game_results, valid));
@@ -814,12 +814,12 @@ void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 		s_packed_grs_entry *packed_entry = &packed->teams[index];
 		s_grs_entry_source const *entry = &source->teams[index];
 
-		packed_entry->has_participants = entry->has_participants;
+		packed_entry->has_participants = entry->active;
 		packed_entry->standing = entry->standing;
 		packed_entry->score = entry->score;
 		packed_entry->matchmaking_level = entry->matchmaking_level;
 		packed_entry->matchmaking_rating = entry->matchmaking_rating;
-		packed_entry->team_identity = entry->team_identity;
+		packed_entry->team_identity = entry->identity;
 	}
 
 	// The event history follows the counters as one block between its own tags.
@@ -861,10 +861,10 @@ void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 		packed->machines[index].begin = 'bmac';
 		mac = &packed->machines[index];
 		mac_source = &source->machines[index];
-		mac->mac = mac_source->mac;
-		mac->is_used = mac_source->is_used;
-		mac->has_connection = mac_source->has_connection;
-		mac->hosts_game = mac_source->hosts_game;
+		mac->mac = mac_source->hardware_address;
+		mac->is_used = mac_source->used;
+		mac->has_connection = mac_source->connected;
+		mac->hosts_game = mac_source->is_host;
 		mac->was_initial_host = mac_source->was_initial_host;
 		mac->unknown0e = mac_source->unknown0a;
 		mac->end = 'emac';

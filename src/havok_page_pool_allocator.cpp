@@ -19,7 +19,6 @@ enum
 #define k_pool_block_header_words 4
 #define k_pool_live_block_marker 0x2345656
 #define k_pool_freed_block_marker 0xdeadbeef
-#define k_pool_pages_start_offset 0x4010
 #define k_pool_page_size_shift 13
 #define k_pool_small_page_usable_size 0x1fc0
 #define k_pool_large_class_shift 10

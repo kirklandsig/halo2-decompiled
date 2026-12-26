@@ -85,18 +85,6 @@ struct s_rally_joint
 CHECK_SIZE(s_rally_joint, 0xbc);
 CHECK_OFFSET(s_rally_joint, is_ready_to_rally, 0x80);
 
-/* The parts of the character's retreat settings and crouch settings read here. Times are in seconds. */
-struct s_character_rally_settings
-{
-	byte unknown00[0x14];
-	real minimum_delay_time;
-	real maximum_delay_time;
-	real minimum_wait_time;
-	real maximum_wait_time;
-	real rally_distance;
-	real attention_threshold;
-};
-
 struct s_character_crouch_thresholds
 {
 	byte unknown00[4];
@@ -104,17 +92,13 @@ struct s_character_crouch_thresholds
 	real stand_threshold;
 };
 
-CHECK_SIZE(s_character_rally_settings, 0x2c);
 CHECK_SIZE(s_character_crouch_thresholds, 0xc);
-CHECK_OFFSET(s_character_rally_settings, minimum_delay_time, 0x14);
-CHECK_OFFSET(s_character_rally_settings, rally_distance, 0x24);
-CHECK_OFFSET(s_character_rally_settings, attention_threshold, 0x28);
 CHECK_OFFSET(s_character_crouch_thresholds, crouch_threshold, 4);
 
 /* Draw from 0 to 1 with the deterministic seed. Keep the macro to match the original's code. */
 #define AI_RANDOM_REAL() \
-	(g_random_seeds->deterministic_seed = 1664525 * g_random_seeds->deterministic_seed + 1013904223, \
-	(real)(g_random_seeds->deterministic_seed >> 16) * (1.f / 65535.f))
+	(g_random_seeds->deterministic_seed = (int)k_random_multiplier * g_random_seeds->deterministic_seed + (int)k_random_increment, \
+	(real)(g_random_seeds->deterministic_seed >> (int)k_random_result_shift) * k_slot_random_scale)
 
 short __stdcall actor_behavior_retreat_wait_choose(long actor_index, short level, t_slot_choice_argument candidate_slot);
 
@@ -128,9 +112,9 @@ short __stdcall actor_behavior_rally_range_trigger(long actor_index, s_slot *slo
 	if (actor->prop_ref_index != NONE)
 	{
 		s_prop_node_view *prop = prop_node_get(actor->prop_ref_index);
-		if (prop->visibility >= _detection_clear)
+		if (prop->visual_detection_level >= _detection_clear)
 		{
-			s_character_rally_settings *retreat = (s_character_rally_settings *)actor_get_character_retreat_settings(actor_index);
+			s_character_retreat_settings *retreat = (s_character_retreat_settings *)actor_get_character_retreat_settings(actor_index);
 			if (retreat && retreat->rally_distance >= prop->distance)
 				result = _behavior_rally;
 		}
@@ -142,9 +126,9 @@ short __stdcall actor_behavior_rally_range_trigger(long actor_index, s_slot *slo
 PRIVATE __forceinline s_prop_tracking_view *prop_node_find_perception(s_prop_node_view *prop)
 {
 	s_prop_tracking_view *view = NULL;
-	if (prop->view_index != NONE)
+	if (prop->tracking_index != NONE)
 	{
-		byte *tracking = g_prop_trackings->data + (prop->view_index & 0xffff) * (long)sizeof(s_prop_tracking);
+		byte *tracking = g_prop_trackings->data + (prop->tracking_index & 0xffff) * (long)sizeof(s_prop_tracking);
 		if (tracking)
 			view = &((s_prop_tracking *)tracking)->view;
 	}
@@ -160,12 +144,12 @@ short __stdcall actor_behavior_rally_attention_trigger(long actor_index, s_slot 
 
 	if (actor->prop_ref_index != NONE)
 	{
-		s_character_rally_settings *retreat = (s_character_rally_settings *)actor_get_character_retreat_settings(actor_index);
+		s_character_retreat_settings *retreat = (s_character_retreat_settings *)actor_get_character_retreat_settings(actor_index);
 		if (retreat)
 		{
 			s_prop_node_view *prop = prop_node_get(actor->prop_ref_index);
 			s_prop_tracking_view *view = prop_node_find_perception(prop);
-			if (view && prop->visibility > _detection_none && retreat->attention_threshold > view->enemy_attention)
+			if (view && prop->visual_detection_level > _detection_none && retreat->attention_threshold > view->enemy_attention)
 				result = _behavior_rally;
 		}
 	}
@@ -220,7 +204,7 @@ long __stdcall actor_behavior_joint_rally_join(long actor_index, s_slot *slot)
 {
 	s_joint_behavior_state *state = (s_joint_behavior_state *)slot;
 	s_slot_entry_iterator iterator;
-	s_slot_memory_entry *invitation;
+	s_joint_invitation *invitation;
 	long joint_index;
 
 	iterator.actor_index = actor_index;
@@ -305,7 +289,7 @@ bool __stdcall actor_behavior_retreat_wait_start(long actor_index, s_slot *slot)
 {
 	s_retreat_wait_slot *waiting = (s_retreat_wait_slot *)slot;
 	bool result = true;
-	s_character_rally_settings *retreat = (s_character_rally_settings *)actor_get_character_retreat_settings(actor_index);
+	s_character_retreat_settings *retreat = (s_character_retreat_settings *)actor_get_character_retreat_settings(actor_index);
 
 	if (retreat)
 	{
@@ -403,7 +387,7 @@ s_slot_handler_2x g_actor_behavior_joint_rally =
 		{
 			_behavior_joint_rally, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
 			actor_behavior_priority_high, actor_behavior_joint_rally_evaluate, joint_initiate, joint_leave, NONE, {0},
-			0, 0, 0, 0, 0, 0, k_joint_behavior_flag
+			0, 0, 0, 0, 0, 0, k_behavior_is_joint
 		},
 		(t_slot_proc)joint_update, joint_activate, joint_deactivate
 	},
@@ -421,7 +405,7 @@ s_slot_child g_actor_behavior_retreat_wait_child_table[] =
 	{_behavior_joint_rally, k_reconsider_child_flag, _rally_retry_timer, {0}, k_rally_retry_seconds, 0, 0},
 };
 
-long g_actor_behavior_retreat_wait_mask = k_retreat_wait_states;
+long g_actor_behavior_retreat_wait_mask = k_alert_states_2_to_9;
 
 s_slot_handler_1 g_actor_behavior_retreat_wait =
 {
@@ -557,7 +541,7 @@ short __stdcall actor_behavior_vehicle_grenade_trigger(long actor_index, s_slot 
 	return g_actor_behavior_result_none;
 }
 
-long g_actor_behavior_vehicle_grenade_trigger_mask = k_grenade_probe_or_vehicle_states;
+long g_actor_behavior_vehicle_grenade_trigger_mask = k_grenade_on_foot_mask;
 
 s_slot_handler_0 g_actor_behavior_vehicle_grenade =
 {

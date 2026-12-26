@@ -112,7 +112,7 @@ public:
 		part()->c_convex_shape::gather(offsets, count, out);
 	}
 	virtual void get_first_vertex(__m128 *out) const { part()->c_convex_shape::get_first_vertex(out); }
-	virtual long vertex_count() const { return part()->c_triangle_shape::vertex_count(); }
+	virtual long vertex_limit() const { return part()->c_triangle_shape::vertex_limit(); }
 
 private:
 	c_triangle_shape *part() const

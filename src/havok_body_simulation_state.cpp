@@ -1,14 +1,7 @@
 // @flags /O2 /GL-
 // Telling whether a rigid body is awake. Havok is a third-party physics library.
 
-// The caller supplies storage for the one-byte result through a hidden pointer.
-class hkBool
-{
-public:
-	hkBool() {}
-
-	char m_bool;
-};
+#include "havok_boolean.h"
 
 // All bodies in a simulation island wake and sleep together.
 struct s_havok_body_island_activity
@@ -26,6 +19,7 @@ public:
 	hkBool body_is_simulating(void) const;
 };
 
+// The caller supplies storage for the one-byte result through a hidden pointer.
 // The island knows whether its bodies are awake. A body in no island counts as asleep.
 // @retail 0x30bc40
 hkBool hkRigidBody::body_is_simulating(void) const

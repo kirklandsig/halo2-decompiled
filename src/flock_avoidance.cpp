@@ -6,6 +6,7 @@
 #include "player_datum.h"
 #include "globals.h"
 #include "data_array.h"
+#include "scenario_flocks.h"
 #include "real_math_types.h"
 #include "normalize3d.h"
 #include "flock_avoidance.h"
@@ -14,27 +15,6 @@
 
 #define k_vector_normalize_epsilon 0.0001f
 #define k_flock_default_avoidance_radius 3.0f
-
-/* A flock, as read here. nearby_player_mask has a bit for each player near the flock's volume. */
-struct s_flock_avoidance_state
-{
-	byte unknown00[0x12];
-	short nearby_player_mask;
-	point3f disturbance_position;
-	real disturbance_strength;
-	short disturbance_ticks;
-};
-
-/* The flock definition sets the speed range, avoidance radius and steering weight. */
-struct s_flock_avoidance_settings
-{
-	byte unknown00[0x54];
-	real minimum_speed;
-	real maximum_speed;
-	byte unknown5c[0x10];
-	real proximity_radius;
-	real avoidance_weight;
-};
 
 // Add the j and k squares first here. The shared normalizers group them differently.
 __forceinline real vector3f_magnitude(vector3f const *vector)
@@ -65,7 +45,7 @@ __forceinline void vector3f_accumulate_scaled(vector3f *sum, real scale, vector3
 // scales the combined direction by that force times avoidance_weight and sets speed up to maximum_speed.
 // Without a positive force, direction is zero and strength and speed stay unchanged.
 // @retail 0x294050
-void flock_compute_avoidance(s_flock_avoidance_state const *flock, s_flock_avoidance_settings const *definition,
+void flock_compute_avoidance(s_flock const *flock, s_scenario_flock const *definition,
 	point3f const *member_position, vector3f *direction, real *strength, real *speed)
 {
 	*direction = *g_real_math_zero_vector3d;
@@ -77,7 +57,7 @@ void flock_compute_avoidance(s_flock_avoidance_state const *flock, s_flock_avoid
 		avoidance_radius = definition->proximity_radius;
 
 	// A positive mask enables all players. Bit 15 makes the signed mask negative and skips them all.
-	if (flock->nearby_player_mask > 0)
+	if (flock->signed_nearby_player_mask > 0)
 	{
 		s_record_pool_iterator player_iterator;
 		player_iterator.data = g_player_records;
@@ -116,7 +96,7 @@ void flock_compute_avoidance(s_flock_avoidance_state const *flock, s_flock_avoid
 		vector3f disturbance_offset;
 		vector3d_from_points3d(member_position, &flock->disturbance_position, &disturbance_offset);
 		real disturbance_distance = vector3f_normalize_get_length(&disturbance_offset);
-		real disturbance_radius = flock->disturbance_strength * avoidance_radius;
+		real disturbance_radius = flock->disturbance_scale * avoidance_radius;
 		real disturbance_force = 0.0f;
 		if (disturbance_radius > disturbance_distance)
 			disturbance_force = 1.0f;
@@ -124,7 +104,7 @@ void flock_compute_avoidance(s_flock_avoidance_state const *flock, s_flock_avoid
 			disturbance_force = (disturbance_radius * 2.0f - disturbance_distance) / disturbance_radius;
 		if (disturbance_force > 0.0f)
 		{
-			disturbance_force = flock->disturbance_strength * disturbance_force;
+			disturbance_force = flock->disturbance_scale * disturbance_force;
 			vector3f_accumulate_scaled(direction, 0.0f - disturbance_force, &disturbance_offset);
 			if (disturbance_force > strongest_force)
 				strongest_force = disturbance_force;

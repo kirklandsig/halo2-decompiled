@@ -12,6 +12,7 @@
 #include <float.h>
 #include "havok_component_collision_damage.h"
 #include "damage.h"
+#include "damage_report.h"
 #include "breakable_surface_destruction.h"
 #include "biped_platform_contact.h"
 #include "game_havok_world.h"
@@ -26,14 +27,6 @@
 #define k_contact_surface_breakable_flag 8
 #define k_minimum_collision_impulse 0.001f
 #define k_datum_index_mask 0xffff
-
-struct s_damage_owner
-{
-	long player_index;
-	long object_index;
-	short team;
-	short unknown0a;
-};
 
 struct s_collision_object
 {

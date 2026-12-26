@@ -30,9 +30,7 @@ enum
 	k_slot_type_count = 0x83,
 	k_slot_type_word_shift = 5,
 	k_slot_type_bit_mask = 31,
-	k_slot_participant_count = 10,
-	k_allegiance_team_count = 16,
-	k_slot_peace_words = k_allegiance_team_count * k_allegiance_team_count / 32
+	k_maximum_joint_participants = 10
 };
 
 #define k_slot_random_scale (1.f / 65535.f)
@@ -222,11 +220,11 @@ struct s_slot_target_entry
 	long header_or_previous_score;
 	long actor_index;
 	short status;
-	byte priority_bytes[sizeof(short)];
+	short priority;
 };
 
-/* A joint as the formation and other behaviors see it. The leader comes first.
-   Formations use the fields after entry_count to steer the group. */
+/* Formations read joint_state through the overlapping entries above. Their steering data
+   starts at 0x80 where s_actor_joint_state reads the shared target. */
 struct s_slot_target_list
 {
 	union
@@ -236,10 +234,10 @@ struct s_slot_target_list
 			short salt;
 			short state;
 		};
-		s_slot_target_entry entries[k_slot_participant_count];
+		s_slot_target_entry entries[k_maximum_joint_participants];
 	};
-	byte last_score_bytes[sizeof(real)];
-	short entry_count; /* includes accepted guests until they leave */
+	real last_score;
+	short participant_count; /* includes accepted guests until they leave */
 	byte unknown7e[2];
 	bool is_ready_to_advance;
 	byte unknown81;
@@ -329,7 +327,6 @@ CHECK_OFFSET(s_tag_element, distance_grace_time, 0x9c);
 CHECK_OFFSET(s_tag_element, minimum_boost_distance, 0xa0);
 CHECK_SIZE(s_tag_element, 0xb4);
 
-struct s_prop_node;
 struct s_prop_datum;
 struct s_actor_object_observation;
 
@@ -341,17 +338,20 @@ struct s_prop_node_view
 	long actor_index;
 	long prop_index;
 	byte unknown0c[8];
-	long view_index; /* index in g_prop_trackings, or NONE */
+	long tracking_index; /* index in g_prop_trackings, or NONE */
 	short type;
 	byte tracking_priority_and_event[6];
 	long object_index;
 	short state;
 	char detection_level;
-	char visibility;
+	char visual_detection_level;
 	real distance;
 	long next_index; /* next reference, or NONE */
 	byte remaining_link_bytes[0x3c - 0x30];
 };
+CHECK_SIZE(s_prop_node_view, 0x3c);
+CHECK_OFFSET(s_prop_node_view, tracking_index, 0x14);
+CHECK_OFFSET(s_prop_node_view, visual_detection_level, 0x27);
 
 /* The actor keeps detection, threat and search information in g_prop_trackings.
    s_prop_tracking_view in props.h shows the individual priorities and categories. */
@@ -412,13 +412,15 @@ CHECK_OFFSET(s_prop_state_view, location, 0x48);
 
 struct s_checkpoint_unit_view;
 
-/* An entry in g_object_headers points to the object data. */
+/* Behaviors use a byte pointer for the different object types. s_moving_object_header
+   in actor_path_movement.h has the same layout for path following. */
 struct s_object_header_view
 {
 	short salt;
 	byte flags;
 	byte type;
-	byte unknown04[4];
+	short cluster_index;
+	short size; /* Allocated bytes. */
 	byte *object;
 };
 
@@ -468,15 +470,6 @@ struct s_slot_object_view
 	dword reserved_seats;
 };
 
-struct s_game_allegiance_globals;
-
-/* g_game_allegiance_globals keeps a bit for each pair of teams at peace. */
-struct s_allegiance_view
-{
-	byte unknown00[0xc4];
-	dword peace_bits[k_slot_peace_words];
-};
-
 /* Participants share a target in the joint. A sighting can identify a prop or a point. */
 struct s_actor_joint_target
 {
@@ -491,7 +484,8 @@ struct s_actor_joint_target
 	byte unknown16[2];
 };
 
-/* Behaviors read the leader and target from this view of g_joint_states. */
+/* The leader is the first actor in joint_state::participants. This view reads a shared
+   target where s_slot_target_list holds formation steering data. */
 struct s_actor_joint_state
 {
 	byte unknown00[4];
@@ -532,7 +526,6 @@ CHECK_SIZE(s_actor_point_request, 0x50);
 CHECK_OFFSET(s_actor_point_request, clump, 0x10);
 
 extern s_slot_handler *g_actor_behavior_handler_table[k_slot_type_count];
-extern s_game_allegiance_globals *g_game_allegiance_globals;
 
 /* Allow this type if the decision has not disabled it, its mask covers the actor's state and
    the actor's style permits it. */
@@ -564,7 +557,7 @@ static inline real slot_random_range(real lower, real upper)
 s_tag_element *actor_get_character_vehicle_entry(long actor_index, long definition_index);
 
 /* Advance to the next matching invitation whose expiration tick is still ahead, or return NULL. */
-s_slot_memory_entry *joint_next_unexpired_invitation(s_slot_entry_iterator *iterator);
+s_joint_invitation *joint_next_unexpired_invitation(s_slot_entry_iterator *iterator);
 
 /* Defaults for behaviors that need no work on start, stop or removal. */
 static bool __stdcall slot_start_true(long actor_index, s_slot *slot)
@@ -603,9 +596,9 @@ short __stdcall actor_behavior_priority_high(long actor_index);
 s_actor_object_observation *prop_state_get_from_ref(s_prop_datum *datum);
 
 /* Pass the prop reference index. The lookup follows its view_index and returns NULL if untracked. */
-inline s_prop_view_fields *prop_view_fields_get(long view_index)
+inline s_prop_view_fields *prop_view_fields_get(long prop_ref_index)
 {
-	return (s_prop_view_fields *)prop_view_get_by_index(view_index);
+	return (s_prop_view_fields *)prop_view_get_by_index(prop_ref_index);
 }
 
 inline s_prop_state_view *prop_node_state(s_prop_node_view *node)
@@ -669,7 +662,7 @@ static inline bool team_is_enemy(short team_a, short team_b)
 		if (team_a >= 0 && team_a < k_allegiance_team_count && team_b >= 0 && team_b < k_allegiance_team_count)
 		{
 			long bit = team_a * k_allegiance_team_count + team_b;
-			result = !bit_vector_has_bit(((s_allegiance_view *)g_game_allegiance_globals)->peace_bits, bit);
+			result = !bit_vector_has_bit(g_game_allegiance_globals->peace_bits, bit);
 		}
 	}
 	else if (mode == _game_state_multiplayer)
@@ -700,10 +693,24 @@ inline s_prop_node_view *prop_node_get(long prop_ref_index)
 		(prop_ref_index & k_record_pool_index_mask) * sizeof(s_prop_node_view));
 }
 
+/* Walk an actor's references through the behavior view. actor_advance_contact_walk returns the full datum. */
+PRIVATE __forceinline s_prop_node_view *actor_next_prop(s_iterator *iterator)
+{
+	s_prop_node_view *node = NULL;
+	long index = iterator->next;
+	if (index != NONE)
+	{
+		node = prop_node_get(index);
+		iterator->index = index;
+		iterator->next = node->next_index;
+	}
+	return node;
+}
+
 /* Return the tracking fields for this reference, or NULL if the actor is not tracking it. */
 inline s_prop_view_fields *prop_node_view(s_prop_node_view *node)
 {
-	return (s_prop_view_fields *)prop_view_get_from_node((s_prop_node *)node);
+	return (s_prop_view_fields *)prop_view_get_from_node((s_prop_datum *)node);
 }
 
 /* Compare the two halves of an s_reference as one dword. */

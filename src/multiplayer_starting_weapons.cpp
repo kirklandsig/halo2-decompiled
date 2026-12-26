@@ -76,7 +76,7 @@ long __stdcall multiplayer_weapon_from_setting(long default_weapon, char setting
 {
 	long result = default_weapon;
 	long globals_index = g_globals_tag->index & 0xffff;
-	s_multiplayer_globals_data *runtime = ((s_multiplayer_globals_tag *)g_tag_instances[globals_index].bytes)->data;
+	s_multiplayer_globals_data *runtime = ((s_multiplayer_globals *)g_tag_instances[globals_index].bytes)->data;
 	switch (setting)
 	{
 	// Resolve the two settings that do not select a fixed list slot.

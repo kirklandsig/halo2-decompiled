@@ -110,21 +110,9 @@ enum
 #define k_silent_line_seconds 1.5f
 #define k_sound_overlay_step 0.1f
 
-// Each fade has its own counter. The playback flags below can veto individual layers.
+// The playback flags can veto individual layers.
 enum
 {
-	k_fade_in = 1,
-	k_fade_finished = 2,
-	_fade_curve_cubic = 1,
-	_fade_curve_quintic = 2
-};
-
-enum
-{
-	_disable_parent_hold_bit = 2,
-	_disable_weapon_grip_bit = 3,
-	_disable_aim_bit = 4,
-	_disable_look_bit = 5,
 	k_ride_overlay_count = 3,
 	k_mirrored_move_count = 4,
 	k_mirror_pair_size = 2,
@@ -138,26 +126,12 @@ enum
 // The base animation chooses a set. A channel controls playback of the selected clip.
 enum
 {
-	k_animation_accept_names = 4,
-	k_animation_indexed_hit_lookup = 14,
-	k_animation_keep_fraction = 0x20,
-	k_animation_reverse_fraction = 0x40,
-	k_animation_weapon_change = 0x26,
-	k_animation_skip_transition = 0x200,
-	k_animation_allow_transition_wait = 0x401,
 	_animation_skip_blend_bit = 4,
 	k_animation_waiting_for_transition_event = 1,
 	k_animation_release_script = 0x100,
 	k_animation_interrupt_event = 0x10,
-	k_channel_enabled = 1,
-	k_channel_loop = 2,
-	k_channel_ending_looped_or_ended = 0xe,
-	k_channel_base_playback = 0x3f,
-	k_channel_overlay_playback = 0x803f,
-	k_channel_right_arm = 0x400,
-	k_channel_left_arm = 0x800,
-	k_channel_script_once = 0x4001,
-	k_channel_script_loop = 0x4003,
+	k_channel_script_once = k_channel_scripted | k_channel_plays_flag,
+	k_channel_script_loop = k_channel_script_once | k_channel_loops_flag,
 	_action_use_offhand_weapon = 1,
 	_action_use_primary_weapon = 2
 };
@@ -756,7 +730,7 @@ void unit_animation_lower_weapon(long unit_index, real seconds)
 // A completed fade still records its direction.
 PRIVATE __forceinline bool animation_slot_last_faded_toward(s_unit_animation_slot const *slot, bool counts_up)
 {
-	return slot->count && (slot->flags & k_animation_blend_counts_up_flag) == counts_up;
+	return slot->duration_ticks && (slot->blend_flags & k_animation_blend_counts_up_flag) == counts_up;
 }
 
 // Tells whether the unit is fully in its first aiming pose, in which an actor may fire.
@@ -765,9 +739,9 @@ long unit_animation_is_weapon_raised(long unit_index)
 {
 	s_unit_animation_object *unit = UNIT_ANIMATION_OBJECT(unit_index);
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(unit);
-	if (!control->slots[_fade_weapon_lowering].count ||
+	if (!control->slots[_fade_weapon_lowering].duration_ticks ||
 		(animation_slot_last_faded_toward(&control->slots[_fade_weapon_lowering], false) &&
-			(control->slots[_fade_weapon_lowering].flags & k_animation_blend_has_finished_flag)))
+			(control->slots[_fade_weapon_lowering].blend_flags & k_animation_blend_has_finished_flag)))
 		return 1;
 	return 0;
 }
@@ -779,7 +753,7 @@ long unit_animation_is_weapon_lowered(long unit_index)
 	s_unit_animation_object *unit = UNIT_ANIMATION_OBJECT(unit_index);
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(unit);
 	if (animation_slot_last_faded_toward(&control->slots[_fade_weapon_lowering], true) &&
-		(control->slots[_fade_weapon_lowering].flags & k_animation_blend_has_finished_flag))
+		(control->slots[_fade_weapon_lowering].blend_flags & k_animation_blend_has_finished_flag))
 		return 1;
 	return 0;
 }
@@ -813,9 +787,9 @@ static inline bool channel_refresh_if_valid(s_animation_state *state, c_animatio
 
 PRIVATE __forceinline void unit_animation_fade_clear(s_unit_animation_slot *slot)
 {
-	slot->count = 0;
-	slot->elapsed_ticks = 0;
-	slot->flags = 0;
+	slot->duration_ticks = 0;
+	slot->progress_ticks = 0;
+	slot->blend_flags = 0;
 }
 
 // Clears the five layer fades and sets their curves: quintic (the smoother one) for raising and lowering
@@ -854,8 +828,8 @@ void unit_animation_start_default_overlay(long unit_index)
 			weapon[1], _animation_default_overlay, NULL, NULL, NULL);
 
 		if (animation_id.index != NONE &&
-			channel_start_out_of_line(state, &control->flinch_channel, animation_id, _animation_default_overlay, NONE, NONE, 1,
-				k_channel_usual_flags | k_channel_starts_late_flag))
+			channel_start_out_of_line(state, &control->flinch_channel, animation_id, _animation_default_overlay, NONE, NONE,
+				_channel_source_overlay, k_channel_usual_flags | k_channel_starts_late_flag))
 		{
 			control->is_playing_hit_reaction = false;
 		}
@@ -1347,7 +1321,7 @@ void unit_animation_hold_weapon(long unit_index, long target_index, long node_co
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(unit);
 	s_animation_state *state = UNIT_ANIMATION_STATE(unit);
 	if (state->graph_tag_index != NONE && state->channels[_animation_channel_base].graph_tag_index != NONE &&
-		state->channels[_animation_channel_base].animation_id.index != NONE && target_index != NONE && control->slots[_fade_weapon_grip].count)
+		state->channels[_animation_channel_base].animation_id.index != NONE && target_index != NONE && control->slots[_fade_weapon_grip].duration_ticks)
 	{
 		real weight = animation_blend_get_weight((s_blend_counter *)&control->slots[_fade_weapon_grip]);
 		if (!(fabs(weight) < k_real_epsilon))
@@ -1372,7 +1346,7 @@ void unit_animation_hold_parent(long unit_index, long target_index, long node_co
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(unit);
 	s_animation_state *state = UNIT_ANIMATION_STATE(unit);
 	if (state->graph_tag_index != NONE && state->channels[_animation_channel_base].graph_tag_index != NONE &&
-		state->channels[_animation_channel_base].animation_id.index != NONE && target_index != NONE && control->slots[_fade_parent_hold].count)
+		state->channels[_animation_channel_base].animation_id.index != NONE && target_index != NONE && control->slots[_fade_parent_hold].duration_ticks)
 	{
 		real weight = animation_blend_get_weight((s_blend_counter *)&control->slots[_fade_parent_hold]);
 		if (!(fabs(weight) < k_real_epsilon))
@@ -1985,7 +1959,7 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 						if ((state->current_set == _animation_open || state->current_set == _animation_close) && !unit_animation_state_finished(state))
 							active = false;
 						bool angles_centered = aim_angle_is_near_zero(angles.j) && aim_angle_is_near_zero(angles.i);
-						if (control->slots[_fade_aim].count)
+						if (control->slots[_fade_aim].duration_ticks)
 						{
 							real weight = animation_blend_get_weight((s_blend_counter *)&control->slots[_fade_aim]);
 							real blend = animation_blend_get_weight((s_blend_counter *)&control->slots[_fade_weapon_lowering]);
@@ -2047,7 +2021,7 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 								relative.j -= angles.j;
 								aim_overlay_get_angle_limits(screen, (real *)control->look_angle_limits);
 								active = unit_animation_allows_layer(unit_index, _disable_look_bit);
-								if (control->slots[_fade_look].count)
+								if (control->slots[_fade_look].duration_ticks)
 								{
 									real weight = animation_blend_get_weight((s_blend_counter *)&control->slots[_fade_look]);
 									if (weight > k_real_epsilon && (weight < k_full_aim_weight ||
@@ -2069,7 +2043,7 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 		if (control->primary_grip_animation.valid())
 		{
 			flags = 0;
-			if (control->slots[_fade_weapon_grip].count && animation_blend_get_weight((s_blend_counter *)&control->slots[_fade_weapon_grip]) < k_real_epsilon)
+			if (control->slots[_fade_weapon_grip].duration_ticks && animation_blend_get_weight((s_blend_counter *)&control->slots[_fade_weapon_grip]) < k_real_epsilon)
 				flags = k_channel_right_arm_only_flag;
 			if (state->channel_play(&channel, control->primary_grip_animation, flags))
 				channel.sample(render_model, 1.0f, node_mask, node_count, transforms, 0, unit_index);
@@ -2642,7 +2616,7 @@ bool __stdcall unit_animation_advance_channels(long unit_index, long *animation_
 							if ((bool)((definition->flags >> _unit_destroy_without_death_animation_bit) & 1))
 							{
 								if (unit_animation_get_name(unit_index) != _animation_death_airborne ||
-									(((s_object_common_datum *)unit_data)->motion_state_flags & k_biped_at_rest))
+									(((s_object_common_datum *)unit_data)->motion_state_flags & k_motion_at_rest))
 									should_destroy = true;
 							}
 							if (!simulation_object_is_client_copy(unit_index) && should_destroy)
@@ -2792,13 +2766,6 @@ bool __stdcall unit_animation_advance_channels(long unit_index, long *animation_
 	is_running |= unit_animation_channel_blend_update(unit_index);
 	return is_running;
 }
-
-/* The pose mode of a unit's actions, 0 for none. Written this way to match the original's code. */
-struct s_unit_action_state
-{
-	short value;
-	s_unit_action_state(short state) : value(state) {}
-};
 
 // Reaction type selects a directional lookup, a base set and a mode independently.
 // A missing lookup still permits the base set to change.

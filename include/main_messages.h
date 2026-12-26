@@ -15,7 +15,7 @@ enum
 	_hud_string_checkpoint_saving = 0x120006a0,
 	_hud_string_checkpoint_saved = 0x100006a1,
 	_hud_string_bsp_switch_started = 0x110006a2,
-	_hud_string_bsp_switch_finished = 0xf0006a3,
+	_hud_string_bsp_switch_or_cache_recovery = 0xf0006a3,
 	_hud_string_profile_saving = 0x100006a4,
 	_hud_string_profile_saved = 0xe0006a5
 };

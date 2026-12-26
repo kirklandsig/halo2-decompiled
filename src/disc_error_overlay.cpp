@@ -80,6 +80,7 @@ CHECK_OFFSET(s_cache_initial_header, build_version, offsetof(s_cache_header, bui
 CHECK_OFFSET(s_cache_initial_header, name, offsetof(s_cache_header, name));
 CHECK_OFFSET(s_cache_initial_header, map_name, offsetof(s_cache_header, current_map.map_name));
 
+/* Startup view of s_cache_file with constructors for the four header strings. */
 struct s_cache_initial_file
 {
 	HANDLE handle;
@@ -97,13 +98,13 @@ struct s_cache_initial_path
 	}
 };
 
-/* g_cache_file_table as the program constructs it when it starts, with every string empty.
+/* The startup view of s_cache_file_table gives each path and header string a constructor.
    cache_files_reset_and_open clears the whole table later. */
 struct s_cache_initial_state
 {
 	s_cache_initial_file files[MAXIMUM_CACHE_FILES];
 	long current;
-	s_cache_initial_path copies[MAXIMUM_CACHE_COPIES];
+	s_cache_initial_path copies[k_cache_copy_failure_record_count];
 	s_cache_initial_state();
 };
 

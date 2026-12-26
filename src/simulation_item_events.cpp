@@ -132,30 +132,6 @@ static void simple_state_clear(s_simple_state *state)
 	memset(state, 0, sizeof(s_simple_state));
 }
 
-/* The data of a game engine event, the same as s_event in game_engine_events.h: the type comes first,
-   recipient_player_index selects one player or NONE for all, and display_count appears in the message. */
-struct s_event_data
-{
-	long type;
-	long subtype;
-	long recipient_player_index;
-	long cause_player_index;
-	long cause_team;
-	long effect_player_index;
-	long effect_team;
-	long display_count;
-	short territory_index;
-};
-CHECK_OFFSET(s_event_data, territory_index, 0x20);
-CHECK_SIZE(s_event_data, sizeof(s_event));
-
-/* A queued game engine event points to its payload at offset 0x18. */
-struct s_event_holder
-{
-	byte unknown00[0x18];
-	s_event_data *data;
-};
-
 /* The recipient mask has a bit for each player. */
 struct s_event_mask
 {
@@ -564,15 +540,15 @@ real c_game_engine_event::v7(long queued_event, long context, long maximum_dista
 // Sends the event only to a recipient that has all the players it names: the one to be told, the cause and
 // the one it happens to.
 // @retail 0xa50d0
-bool c_game_engine_event::v5(s_event_holder *queued_event, s_event_mask *recipient)
+bool c_game_engine_event::v5(s_replication_event_node *queued_event, s_event_mask *recipient)
 {
 	bool result = true;
-	if (queued_event->data->recipient_player_index != NONE)
-		result = (recipient->mask & (1 << queued_event->data->recipient_player_index)) != 0;
-	if (queued_event->data->cause_player_index != NONE)
-		result = result && (recipient->mask & (1 << queued_event->data->cause_player_index));
-	if (queued_event->data->effect_player_index != NONE)
-		result = result && (recipient->mask & (1 << queued_event->data->effect_player_index));
+	if (((s_event *)queued_event->data)->recipient_player_index != NONE)
+		result = (recipient->mask & (1 << ((s_event *)queued_event->data)->recipient_player_index)) != 0;
+	if (((s_event *)queued_event->data)->cause_player_index != NONE)
+		result = result && (recipient->mask & (1 << ((s_event *)queued_event->data)->cause_player_index));
+	if (((s_event *)queued_event->data)->effect_player_index != NONE)
+		result = result && (recipient->mask & (1 << ((s_event *)queued_event->data)->effect_player_index));
 	return result;
 }
 
@@ -581,7 +557,7 @@ bool c_game_engine_event::v5(s_event_holder *queued_event, s_event_mask *recipie
 // @retail 0xa5140
 void c_game_engine_event::v6(void *queued_event, long context, long *bits)
 {
-	s_event_data *event = ((s_event_holder *)queued_event)->data;
+	s_event *event = (s_event *)((s_replication_event_node *)queued_event)->data;
 	long count_bits;
 	if (event->display_count)
 		count_bits = (event->display_count != 1) ? k_explicit_display_count_bits : 1;
@@ -950,7 +926,7 @@ void c_projectile_effect_event::v9(long data_size, void const *payload, s_bitstr
 // @retail 0xa5570
 bool c_game_engine_event::v10(long data_size, void *payload, s_bitstream *stream)
 {
-	s_event_data *event = (s_event_data *)payload;
+	s_event *event = (s_event *)payload;
 	event->type = bitstream_read_number(stream, k_event_type_bits);
 	event->subtype = bitstream_read_number(stream, k_event_subtype_bits);
 	event->recipient_player_index = NONE;
@@ -1076,7 +1052,7 @@ bool c_game_engine_request_boot_player_event::v11(long entity_count, long const 
 // @retail 0xa5210
 void c_game_engine_event::v9(long data_size, void const *payload, s_bitstream *stream)
 {
-	s_event_data const *event = (s_event_data const *)payload;
+	s_event const *event = (s_event const *)payload;
 	stream_write_checked(stream, event->type, k_event_type_bits);
 	stream_write_checked(stream, event->subtype, k_event_subtype_bits);
 	stream_write_bit(stream, event->recipient_player_index == NONE);

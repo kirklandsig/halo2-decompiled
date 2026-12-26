@@ -191,7 +191,7 @@ static void written_and_read(s_file_handle file)
 {
 	dword count = 0;
 	bool volatile done = false;
-	async_write_queue_task(file, g_data, sizeof(g_data), 0, s_file_write_flags(1), 0, 0, &count, &done);
+	async_write_queue_task(file, g_data, sizeof(g_data), 0, s_file_write_flags(k_async_write_flush_flag), 0, 0, &count, &done);
 	TEST_CHECK("async_file_tasks.cpp",
 		"async_write_queue_task writes 0x50000 bytes in its 0x40000-byte steps, then flushes",
 		wait_done(&done) && count == sizeof(g_data));

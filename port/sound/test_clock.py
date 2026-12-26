@@ -3,7 +3,7 @@ import array
 import os
 import re
 
-from test_bench import wave_data
+from test_bench import wave_data, wave_samples
 from test_outputs import ENDED, OPENED
 from test_queue import reported
 from test_runs import LONGEST_HOLD_UP_US, hold_up_problems, hold_up_text
@@ -248,7 +248,7 @@ def order_part(bench, check):
 
 
 def order_wave_part(bench, check):
-    """The same three devices into a wave file, which starts no thread"""
+    """The same three devices into a wave file, which starts no thread, and a file that one device cannot open"""
     bench.program("order_test")
     wave = bench.folder / "order.wav"
     run = bench.start("order_test", ["order"], HALO2_PORT_SOUND_WAV=str(wave)).finish()
@@ -256,3 +256,11 @@ def order_wave_part(bench, check):
     wave.unlink()
     check(f"a wave file keeps the three devices' frames one after another ({words}, no thread)",
           problems + [f"said {line}" for line in run.stderr])
+    bench.program("wave_file_test", ("wave_file",))
+    run = bench.start("wave_file_test", [wave, bench.folder / "aside.wav"]).finish()
+    opened, frames = run.value("OPENED"), wave_samples(wave)
+    wave.unlink()
+    problems = [] if opened == ["1", "0", "1"] else [f"opened {opened}"]
+    problems += [] if frames == [(1, 1)] * 256 + [(3, 3)] * 256 else [f"{len(frames)} frames, {frames[:1]} to {frames[-1:]}"]
+    problems += [] if run.stderr == ["sound: could not open wave output, using silence"] else [f"said {run.stderr}"]
+    check("a device that could not open the file takes nothing from it: the next goes on behind the first", problems)

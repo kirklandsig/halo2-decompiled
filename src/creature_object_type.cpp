@@ -64,7 +64,6 @@ enum
 	k_creature_playing_request_flag = 1 << _creature_playing_request_bit,
 	k_creature_input_motion_flag = 0x10,
 	k_creature_airborne_flag = 0x20,
-	k_creature_contact_airborne_flag = 0x80,
 	_creature_slipping_bit = 8,
 	k_creature_slipping_flag = 1 << _creature_slipping_bit,
 	k_creature_initial_airborne_flags = k_creature_airborne_flag | k_creature_contact_airborne_flag,
@@ -86,7 +85,6 @@ enum
 	k_creature_physics_flying_bit = 4,
 	_havok_collision_layer_creature = 0xf,
 	k_force_velocity_update = 1,
-	k_contact_airborne = 1,
 	k_maximum_contact_ticks = 0xfe,
 	k_damage_object_kill_requested = 0x20,
 	k_campaign_use_default_team = 0,
@@ -191,7 +189,7 @@ void creature_control_set_defaults(s_creature_control_request *request)
 // @retail 0x119500
 void creature_choose_move_animation(long object_index, long direction, s_creature_control_request *request)
 {
-	if (request->enabled)
+	if (request->uses_move_animation)
 	{
 		s_creature_datum *object = CREATURE_GET(object_index);
 		if (TEST_FIELD_BIT(object->flags.is_airborne) &&
@@ -410,7 +408,7 @@ void creature_animation_apply_request(long object_index, s_creature_control_requ
 		changed = true;
 	if (request->animation_name != state->current_set && request->animation_name != _string_id_current)
 		changed = true;
-	if (request->force || state->channels[_animation_channel_base].graph_tag_index == NONE ||
+	if (request->forces_restart || state->channels[_animation_channel_base].graph_tag_index == NONE ||
 		state->channels[_animation_channel_base].animation_id.index == NONE || changed)
 	{
 		if (!creature_animation_set_state(object_index, request->animation_mode, request->animation_name, 0.0f, 0) &&
@@ -430,7 +428,7 @@ void creature_get_head_position(long object_index, point3f *point)
 		*point = CREATURE_GET(object_index)->bounds_center;
 }
 
-// Both a strike and repeating damage while attached build an s_damage_event.
+// Strikes and bites leave the category to damage_event_initialize. This view keeps the bool from damage.cpp.
 struct s_damage_event
 {
 	long definition_index;
@@ -464,6 +462,7 @@ CHECK_OFFSET(s_damage_event, location, 0x1c);
 CHECK_OFFSET(s_damage_event, position, 0x24);
 CHECK_OFFSET(s_damage_event, origin, 0x30);
 CHECK_OFFSET(s_damage_event, material_index, 0x7c);
+CHECK_OFFSET(s_damage_event, attack_category, 0x84);
 
 // Damages the object that the creature clings to. A target whose shield is up can get a damage effect of its
 // own.
@@ -539,7 +538,7 @@ bool creature_apply_pending_velocity(long object_index)
 }
 
 // This short request has the same layout as the start of s_creature_control_request.
-// The movement selector reads uses_move_animation as enabled and playback reads forces_restart as force.
+// Its four booleans take the place of the controller flags, speed mode and restart flag.
 struct s_creature_animation_request
 {
 	long animation_mode;
@@ -634,8 +633,8 @@ bool __stdcall creature_create(long object_index, void const *placement, bool *f
 
 	// Walkers start airborne until the first ground contacts have settled.
 	s_character_motion_header *physics = (s_character_motion_header *)creature->physics;
-	physics->support_object_index = NONE;
 	physics->carrier_object_index = NONE;
+	physics->settled_carrier_index = NONE;
 	physics->object_index = object_index;
 	physics->mode = _biped_physics_none;
 	if ((bool)((definition->physics_flags >> k_creature_physics_flying_bit) & 1))
@@ -724,7 +723,7 @@ void __stdcall creature_late_update(long object_index)
 			byte *physics_definition = (byte *)&definition->physics_flags;
 			byte *physics = creature->physics;
 			character_physics_initialize_contact_input((s_character_physics_contact_input *)&input,
-				(s_character_physics_state_header *)physics, (long)physics_definition, creature->havok_component_index,
+				(s_character_motion_header *)physics, (long)physics_definition, creature->havok_component_index,
 				platform_index, (bool)((state_flags >> (long)_object_physics_at_rest_bit) & 1),
 				TEST_FIELD_BIT(creature->flags.is_airborne), false, false, was_launched, &position,
 				(point3f *)&creature->forward, (point3f *)&creature->request.throttle);

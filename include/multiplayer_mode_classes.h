@@ -10,7 +10,6 @@
 
 struct s_engine_settings;
 struct s_player_update;
-struct s_stats;
 struct s_replicated_player_state;
 
 /* The default rules occupy the same 51 slots as the interface used by the callers. */
@@ -56,10 +55,10 @@ public:
 	virtual bool teams_are_hostile(short team, short other_team);
 	virtual void format_score_column_label(long buffer);
 	virtual void on_player_hit(long attacker_index, long player_index, long nonhostile) {}
-	virtual void on_player_kill(long killer, long victim, bool suicide_or_betrayal, long award) {}
+	virtual void on_player_kill(long killer, long victim, bool kill_uncredited, long award) {}
 
 	/* Return the event to announce, or NONE to use the usual kill announcement. */
-	virtual long get_kill_event(long attacker_index, long victim_index, bool betrayal);
+	virtual long get_kill_event(long attacker_index, long victim_index, bool kill_uncredited);
 	virtual void add_spawn_influences(long player_index, long list_pointer);
 	virtual bool meets_objective_conditions(long player_index, long query_address) { return true; }
 	virtual bool v4(long selector) { return false; }
@@ -85,7 +84,7 @@ public:
 	/* The game finished bit in mask starts the finish countdown regardless of the value sent. */
 	virtual bool apply_shared_settings(byte mask, s_engine_settings *settings);
 
-	virtual void initialize_mode_state(long state_size, s_stats *stats) {}
+	virtual void initialize_mode_state(long state_size, s_engine_settings *update) {}
 	virtual void build_mode_update(dword *flags, long state_size, long update) {}
 	virtual bool apply_mode_update(dword flags, long state_size, long update) { return false; }
 
@@ -107,7 +106,7 @@ public:
 class c_game_engine_shared_updates : public c_game_engine
 {
 public:
-	virtual void initialize_mode_state(long state_size, s_stats *stats);
+	virtual void initialize_mode_state(long state_size, s_engine_settings *update);
 	virtual void build_mode_update(dword *flags, long state_size, long update);
 	virtual bool apply_mode_update(dword flags, long state_size, long update);
 };
@@ -126,7 +125,7 @@ public:
 	virtual void draw_player_hud(long local_user_index);
 
 	/* The kill award and the bonus for killing a leader can both score. */
-	virtual void on_player_kill(long killer, long victim, bool suicide_or_betrayal, long award);
+	virtual void on_player_kill(long killer, long victim, bool kill_uncredited, long award);
 
 	/* Return true only for selector 1. */
 	virtual bool v4(long selector);
@@ -156,7 +155,7 @@ public:
 	/* Pickup starts the scoring timer. Dropping the ball stops it. */
 	virtual void on_objective_picked_up(long item_index, long unit_index);
 	virtual void on_objective_dropped(long item_index, long unit_index);
-	virtual void on_player_kill(long killer, long victim, bool suicide_or_betrayal, long award);
+	virtual void on_player_kill(long killer, long victim, bool kill_uncredited, long award);
 	virtual void add_spawn_influences(long player_index, long list_pointer);
 
 	/* Carriers use the ball traits. Other players use the shared variant rules. */
@@ -182,10 +181,10 @@ public:
 	/* The host scores control and moves the hill. Clients use the occupant mask from the host. */
 	virtual void update();
 	virtual void update_player(long player_index);
-	virtual void on_player_kill(long killer_index, long victim_index, bool betrayal, long award);
+	virtual void on_player_kill(long killer_index, long victim_index, bool kill_uncredited, long award);
 	virtual void add_spawn_influences(long player_index, long list_pointer);
 	virtual bool player_has_bonus(long player_index, long bonus_type);
-	virtual void initialize_mode_state(long state_size, s_stats *state_pointer);
+	virtual void initialize_mode_state(long state_size, s_engine_settings *state_pointer);
 	virtual void build_mode_update(dword *flags, long state_size, long update_address);
 
 	/* Rebuild the boundary only when the hill index changes. */

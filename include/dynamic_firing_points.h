@@ -5,14 +5,46 @@
 #define DYNAMIC_FIRING_POINTS_H
 
 #include "base_definitions.h"
+#include "path_point_positions.h"
+#include "firing_position_ownership.h"
 
-struct s_record_motion_view;
-union point3f;
-struct s_path_node_position;
-struct s_firing_position_definition_view;
 struct s_reference;
-union vector3f;
 struct s_object_marker;
+
+enum { _dynamic_firing_set_rings = 0, _dynamic_firing_set_cover = 1 };
+
+#define k_dynamic_firing_point_limit 32
+#define k_dynamic_firing_set_index_mask 0x7fff
+
+// The ground point and axes stay as they were when the set was created.
+// For rings, count is the number of points accepted so far. For cover it stays at 32 so each
+// marker keeps its slot number. The active bits mark slots that passed the trace from the
+// owner's ground point and the cluster check.
+struct s_dynamic_firing_set
+{
+	short salt;
+	short type;
+	long owner;
+	short count;
+	short users;
+	s_path_node_position point;
+	vector3f up;
+	vector3f forward;
+	long sector_index;
+	bool valid;
+	byte unknown39[3];
+	long last_check_tick;
+	dword active[1];
+	s_firing_position_definition_view entries[k_dynamic_firing_point_limit];
+	short marker_types[k_dynamic_firing_point_limit];
+};
+CHECK_SIZE(s_dynamic_firing_set, 0x484);
+CHECK_OFFSET(s_dynamic_firing_set, owner, 4);
+CHECK_OFFSET(s_dynamic_firing_set, point, 0xc);
+CHECK_OFFSET(s_dynamic_firing_set, sector_index, 0x34);
+CHECK_OFFSET(s_dynamic_firing_set, active, 0x40);
+CHECK_OFFSET(s_dynamic_firing_set, entries, 0x44);
+CHECK_OFFSET(s_dynamic_firing_set, marker_types, 0x444);
 
 /* Releases the attached actor's claims and drops its set, keeping the owner. The last user frees the set. */
 void __fastcall dynamic_firing_points_detach_actor(long actor_index);
@@ -29,7 +61,7 @@ long __fastcall dynamic_firing_points_create_cover(long object_index);
    Returns true with a path point and sector reachable from the owner's ground point.
    On success output_world_point, if supplied, gets the world position. */
 bool __fastcall dynamic_firing_points_project_marker(
-	long record_index, s_record_motion_view const *marker, short pose, point3f *output_world_point,
+	long record_index, s_object_marker const *marker, short pose, point3f *output_world_point,
 	s_path_node_position *output, long *output_sector);
 
 /* Returns the first set for this object and type (0 for rings, 1 for cover), or NONE. */

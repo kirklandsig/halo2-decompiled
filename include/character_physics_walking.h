@@ -11,7 +11,7 @@ struct s_shape_state;
 struct s_shape_side;
 struct s_shape_contact;
 union vector3f;
-struct s_shape_carrier_contact;
+struct s_biped_movement_input;
 struct transform4x3f;
 
 extern transform4x3f *g_real_math_identity_matrix4x3;
@@ -27,7 +27,7 @@ void __fastcall character_physics_select_step_direction(s_shape_side *side, s_sh
    300 degrees per second if it follows surfaces. Projects forward onto the plane perpendicular to up. */
 void __fastcall character_physics_orient_walker(
 	s_shape_state const *ground, vector3f *up_result, vector3f *forward_result,
-	s_shape_carrier_contact const *state);
+	s_biped_movement_input const *state);
 
 void __fastcall vector3f_cross_product(vector3f const *first, vector3f const *second, vector3f *product);
 
@@ -35,7 +35,7 @@ void __fastcall vector3f_cross_product(vector3f const *first, vector3f const *se
    its velocity back. A tracked body can turn the character's axes. A sampled platform supplies
    no rotation. Conveyor motion replaces the support velocity and skips the turn. */
 void __stdcall character_physics_step_walker(
-	s_shape_state *history, byte *out, s_shape_carrier_contact const *contact);
+	s_shape_state *history, byte *out, s_biped_movement_input const *contact);
 
 /* Reads an s_biped_physics_input at request and writes an s_biped_physics_result at out.
    Updates the ground normal, material and landing speed. A jump or its contact delay skips

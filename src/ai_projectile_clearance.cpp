@@ -12,7 +12,7 @@
 #include "campaign_players.h"
 #endif
 
-enum { k_maximum_friendly_fire_capsules = 32, k_height_component = 2 };
+enum { k_height_component = 2 };
 #define k_tested_flight_fraction 0.9f
 #define k_projectile_step_seconds 0.2f
 

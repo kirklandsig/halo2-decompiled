@@ -9,6 +9,7 @@
 #include "object_placement_data.h"
 #include "player_action.h"
 #include "base_definitions.h"
+#include "player_update_fields.h"
 #include "player_datum.h"
 #include "unit_record.h"
 #include "globals.h"
@@ -123,15 +124,6 @@ enum
 	k_can_request_boot_high = k_can_request_boot >> 8,
 	k_vehicle_ban_high = 8,
 	k_teleport_effect_high = k_player_teleport_effect >> 8
-};
-
-// Changes sent to the other machines.
-enum
-{
-	k_teleporter_block_changed = 8,
-	k_vehicle_ban_changed = 0x100,
-	k_player_connection_changed = 0x200,
-	k_all_player_updates = 0x7ff
 };
 
 enum
@@ -460,7 +452,6 @@ enum
 	k_interaction_kind_count = _interaction_flip_vehicle + 1,
 	k_zoom_level_count = 4,
 	k_unused_confirm_bits = 0xfe,
-	k_aim_requires_target = 1,
 	_interaction_switch_pressed_bit = 6,
 	_interaction_switch_released_bit = 7,
 	k_use_pressed = 1 << _interaction_use_pressed_bit,
@@ -630,7 +621,7 @@ static inline void player_connection_changed(long player_index)
 
 		if (slot != NONE)
 		{
-			simulation_entity_mark_changed(slot, k_player_connection_changed);
+			simulation_entity_mark_changed(slot, k_player_update_active_flag);
 		}
 	}
 }
@@ -1774,8 +1765,8 @@ void players_set_machines(dword valid_mask, s_machine_address const *addresses)
 	}
 }
 
-void game_engine_kill_player_changing_team(long player_index, short old_team);
-void game_engine_on_player_team_changed(long player_index, short old_team);
+void game_engine_kill_player_changing_team(long player_index, short new_team);
+void game_engine_on_player_team_changed(long player_index, short new_team);
 void game_engine_on_player_handicap_changed(short old_value, short new_value, long player_index);
 
 // Keeps the original settings and checks the new team before replacing the active settings. The name comparison has
@@ -2519,15 +2510,7 @@ struct s_teleport_effect_settings
 };
 CHECK_OFFSET(s_teleport_effect_settings, teleport_effect_index, 0xb4);
 
-struct s_teleporter_damage_settings
-{
-	byte unknown00[0x28];
-	long damage_index;
-};
-CHECK_OFFSET(s_teleporter_damage_settings, damage_index, 0x28);
-
-
-// The teleporter hands this event to damage_apply_to_object.
+// The teleporter sets material_index itself where damage.cpp uses a material constructor.
 struct s_damage_event
 {
 	long definition_index;
@@ -2660,7 +2643,7 @@ void players_late_update(void)
 						{
 							s_damage_event damage;
 							damage.material_index = NONE;
-							damage_event_initialize(&damage, ((s_teleporter_damage_settings *)g_globals_tag->falling_damage)->damage_index);
+							damage_event_initialize(&damage, ((s_falling_damage_settings *)g_globals_tag->falling_damage)->fatal_fall_damage_index);
 							*(byte *)&damage.attack_category = k_teleporter_attack_category;
 							damage.flags |= (long)k_damage_kill_outright;
 							object_get_damage_owner(player->unit_index, &damage.owner);
@@ -2682,7 +2665,7 @@ void players_late_update(void)
 			{
 				long slot = game_engine_multiplayer_state()->slots[(short)index];
 				if (slot != NONE)
-					simulation_entity_mark_changed(slot, k_teleporter_block_changed);
+					simulation_entity_mark_changed(slot, k_player_update_teleporter_flag);
 			}
 			long user = player_get(index)->user_index;
 			if (user != NONE)
@@ -2707,7 +2690,7 @@ void players_late_update(void)
 				{
 					long slot = game_engine_multiplayer_state()->slots[(short)index];
 					if (slot != NONE)
-						simulation_entity_mark_changed(slot, k_vehicle_ban_changed);
+						simulation_entity_mark_changed(slot, k_player_update_vehicle_ban_flag);
 				}
 			}
 		}

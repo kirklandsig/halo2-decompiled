@@ -1,7 +1,51 @@
-/* Campaign allies can turn hostile after repeated incidents and make peace as incidents expire. */
+/* Campaign allies can turn hostile after repeated incidents and make peace as incidents expire.
+   A broken alliance still counts as an alliance, but the teams are hostile. */
 
 #ifndef GAME_ALLEGIANCES_H
 #define GAME_ALLEGIANCES_H
+
+#include "base_definitions.h"
+#include "layout_checks.h"
+
+enum
+{
+	k_allegiance_team_count = 16,
+	k_maximum_game_allegiances = 8,
+	k_allegiance_word_count = k_allegiance_team_count * k_allegiance_team_count / 32
+};
+
+/* Both teams share one incident count. A provocation can add one or three, or subtract one.
+   At incident_threshold the teams become hostile but remain allies. Each incident_decay_ticks ticks
+   the count falls by one. NONE disables the corresponding threshold or timer.
+   The provokes flags tell which teams can cause incidents. */
+struct s_team_alliance
+{
+	short team_a;
+	short team_b;
+	short incident_threshold;
+	short incident_decay_ticks;
+	bool team_b_provokes;
+	bool team_a_provokes;
+	bool broken;
+	bool changed;
+	short incidents;
+	short decay_timer;
+	long last_incident_time;
+};
+
+struct s_game_allegiance_globals
+{
+	short allegiance_count;
+	byte unknown02[2];
+	s_team_alliance allegiances[k_maximum_game_allegiances];
+	dword ally_bits[k_allegiance_word_count];
+	dword peace_bits[k_allegiance_word_count];
+};
+CHECK_OFFSET(s_game_allegiance_globals, ally_bits, 0xa4);
+CHECK_OFFSET(s_game_allegiance_globals, peace_bits, 0xc4);
+CHECK_SIZE(s_game_allegiance_globals, 0xe4);
+
+extern s_game_allegiance_globals *g_game_allegiance_globals;
 
 /* Allocates and clears the game state that holds team alliances. */
 void game_allegiance_globals_allocate(void);

@@ -16,9 +16,6 @@
 #include "animation_keyframe_decoders.h"
 #include "animation_uncompressed_decoders.h"
 
-/* the codecs' channel decoders (src/animation_channel_decoders.cpp, src/animation_keyframe_decoders.cpp
-   and src/animation_uncompressed_decoders.cpp) */
-void animation_codec_static_rotation_sample(void);
 /* the last callback of every codec; it always returns 0 */
 char __stdcall animation_codec_noop(long unused1, long unused2, long unused3, long unused4);
 
@@ -410,7 +407,7 @@ void animation_sample_by_ratio(s_graph_tag *graph, c_animation_in_graph animatio
 /* a transform whose rotation is quantized to four signed words (0x18 bytes) */
 struct s_quantized_transform
 {
-	short rotation[4];
+	short rotation[k_animation_quaternion_component_count];
 	point3f translation;
 	real scale;
 };
@@ -1204,9 +1201,9 @@ __forceinline real interpolate_real(real start, real end, real fraction)
 __forceinline void orientation_vector_blend(s_animation_output *destination, s_animation_output const *source,
 	real const &fraction)
 {
-	destination->translation.i = (source->translation.i - destination->translation.i) * fraction + destination->translation.i;
-	destination->translation.j = (source->translation.j - destination->translation.j) * fraction + destination->translation.j;
-	destination->translation.k = (source->translation.k - destination->translation.k) * fraction + destination->translation.k;
+	destination->position.i = (source->position.i - destination->position.i) * fraction + destination->position.i;
+	destination->position.j = (source->position.j - destination->position.j) * fraction + destination->position.j;
+	destination->position.k = (source->position.k - destination->position.k) * fraction + destination->position.k;
 }
 
 __forceinline void orientation_scale_blend(s_animation_output *destination, s_animation_output const *source,
@@ -1270,15 +1267,15 @@ __forceinline void component_interpolate(long component)
 	}
 	else if (component == _animation_component_translation)
 	{
-		g_animation_first_frame_output.translation.i = interpolate_real(
-			g_animation_first_frame_output.translation.i,
-			g_animation_second_frame_output.translation.i, g_sampling_settings.blend_fraction);
-		g_animation_first_frame_output.translation.j = interpolate_real(
-			g_animation_first_frame_output.translation.j,
-			g_animation_second_frame_output.translation.j, g_sampling_settings.blend_fraction);
-		g_animation_first_frame_output.translation.k = interpolate_real(
-			g_animation_first_frame_output.translation.k,
-			g_animation_second_frame_output.translation.k, g_sampling_settings.blend_fraction);
+		g_animation_first_frame_output.position.i = interpolate_real(
+			g_animation_first_frame_output.position.i,
+			g_animation_second_frame_output.position.i, g_sampling_settings.blend_fraction);
+		g_animation_first_frame_output.position.j = interpolate_real(
+			g_animation_first_frame_output.position.j,
+			g_animation_second_frame_output.position.j, g_sampling_settings.blend_fraction);
+		g_animation_first_frame_output.position.k = interpolate_real(
+			g_animation_first_frame_output.position.k,
+			g_animation_second_frame_output.position.k, g_sampling_settings.blend_fraction);
 	}
 	else
 	{
@@ -1286,13 +1283,13 @@ __forceinline void component_interpolate(long component)
 	}
 }
 
-/* scales the root's decoded vertical translation by the inherited graph's root_z_offset; a value decoded
+/* scales the root's decoded vertical translation by the inherited graph's root_z_scale; a value decoded
    directly into the destination is not scaled */
 __forceinline void root_offset_scale(long node_kind, long component, long node_index)
 {
 	if (component == _animation_component_translation && node_kind != _animation_nodes_own && node_index == 0)
 	{
-		g_animation_first_frame_output.translation.k = g_sampling_settings.inheritance->root_z_offset * g_animation_first_frame_output.translation.k;
+		g_animation_first_frame_output.position.k = g_sampling_settings.inheritance->root_z_scale * g_animation_first_frame_output.position.k;
 	}
 }
 
@@ -1325,9 +1322,9 @@ __forceinline void component_apply(long blend_method, long component, s_animatio
 		}
 		else if (component == _animation_component_translation)
 		{
-			destination->translation.i = destination->translation.i + g_animation_first_frame_output.translation.i;
-			destination->translation.j = destination->translation.j + g_animation_first_frame_output.translation.j;
-			destination->translation.k = destination->translation.k + g_animation_first_frame_output.translation.k;
+			destination->position.i = destination->position.i + g_animation_first_frame_output.position.i;
+			destination->position.j = destination->position.j + g_animation_first_frame_output.position.j;
+			destination->position.k = destination->position.k + g_animation_first_frame_output.position.k;
 		}
 		else
 		{
@@ -1355,9 +1352,9 @@ __forceinline void component_apply(long blend_method, long component, s_animatio
 		}
 		else if (component == _animation_component_translation)
 		{
-			destination->translation.i = g_sampling_settings.blend_weight * g_animation_first_frame_output.translation.i + destination->translation.i;
-			destination->translation.j = g_sampling_settings.blend_weight * g_animation_first_frame_output.translation.j + destination->translation.j;
-			destination->translation.k = g_sampling_settings.blend_weight * g_animation_first_frame_output.translation.k + destination->translation.k;
+			destination->position.i = g_sampling_settings.blend_weight * g_animation_first_frame_output.position.i + destination->position.i;
+			destination->position.j = g_sampling_settings.blend_weight * g_animation_first_frame_output.position.j + destination->position.j;
+			destination->position.k = g_sampling_settings.blend_weight * g_animation_first_frame_output.position.k + destination->position.k;
 		}
 		else
 		{
@@ -1381,9 +1378,9 @@ __forceinline void component_apply(long blend_method, long component, s_animatio
 				s_animation_output *current = g_animation_decode_output;
 
 				/* The original adds all three offsets to i and leaves j and k unchanged. */
-				current->translation.i = g_animation_parent_corrections[node_index].position.x + current->translation.i;
-				current->translation.i = g_animation_parent_corrections[node_index].position.y + current->translation.i;
-				current->translation.i = g_animation_parent_corrections[node_index].position.z + current->translation.i;
+				current->position.i = g_animation_parent_corrections[node_index].position.x + current->position.i;
+				current->position.i = g_animation_parent_corrections[node_index].position.y + current->position.i;
+				current->position.i = g_animation_parent_corrections[node_index].position.z + current->position.i;
 			}
 		}
 		else
@@ -1540,9 +1537,9 @@ __forceinline void compute_orientations(long blend_method, long node_kind, bool 
 	g_animation_scale_channel_index = 0;
 	compute_component_orientations(blend_method, node_kind, destination_mask, interpolate, _animation_component_rotation,
 		bit_flags, node_index, node_count, g_sampling_settings.inheritance);
-	if (node_kind == _animation_nodes_inherited_rotations && node_count > 1)
+	if (node_kind == _animation_nodes_inherited_rotations && node_count > k_animation_root_only_count)
 	{
-		node_count = 1;
+		node_count = k_animation_root_only_count;
 	}
 	compute_component_orientations(blend_method, node_kind, destination_mask, interpolate, _animation_component_translation,
 		bit_flags, node_index, node_count, g_sampling_settings.inheritance);
@@ -1579,9 +1576,9 @@ __forceinline void animation_apply_decoded_component(long blend_method, long com
 		}
 		else if (component == _animation_component_translation)
 		{
-			destination->translation.i = destination->translation.i + g_animation_first_frame_output.translation.i;
-			destination->translation.j = destination->translation.j + g_animation_first_frame_output.translation.j;
-			destination->translation.k = destination->translation.k + g_animation_first_frame_output.translation.k;
+			destination->position.i = destination->position.i + g_animation_first_frame_output.position.i;
+			destination->position.j = destination->position.j + g_animation_first_frame_output.position.j;
+			destination->position.k = destination->position.k + g_animation_first_frame_output.position.k;
 		}
 		else
 		{
@@ -1609,9 +1606,9 @@ __forceinline void animation_apply_decoded_component(long blend_method, long com
 		}
 		else if (component == _animation_component_translation)
 		{
-			destination->translation.i = g_sampling_settings.blend_weight * g_animation_first_frame_output.translation.i + destination->translation.i;
-			destination->translation.j = g_sampling_settings.blend_weight * g_animation_first_frame_output.translation.j + destination->translation.j;
-			destination->translation.k = g_sampling_settings.blend_weight * g_animation_first_frame_output.translation.k + destination->translation.k;
+			destination->position.i = g_sampling_settings.blend_weight * g_animation_first_frame_output.position.i + destination->position.i;
+			destination->position.j = g_sampling_settings.blend_weight * g_animation_first_frame_output.position.j + destination->position.j;
+			destination->position.k = g_sampling_settings.blend_weight * g_animation_first_frame_output.position.k + destination->position.k;
 		}
 		else
 		{
@@ -1635,9 +1632,9 @@ __forceinline void animation_apply_decoded_component(long blend_method, long com
 				s_animation_output *current = g_animation_decode_output;
 
 				/* The original adds all three offsets to i and leaves j and k unchanged. */
-				current->translation.i = g_animation_parent_corrections[node_index].position.x + current->translation.i;
-				current->translation.i = g_animation_parent_corrections[node_index].position.y + current->translation.i;
-				current->translation.i = g_animation_parent_corrections[node_index].position.z + current->translation.i;
+				current->position.i = g_animation_parent_corrections[node_index].position.x + current->position.i;
+				current->position.i = g_animation_parent_corrections[node_index].position.y + current->position.i;
+				current->position.i = g_animation_parent_corrections[node_index].position.z + current->position.i;
 			}
 		}
 		else
@@ -1778,9 +1775,9 @@ __forceinline void animation_sample_transform_channels(long blend_method, long n
 	g_animation_scale_channel_index = 0;
 	ANIMATION_SAMPLE_NODE_COMPONENT(blend_method, node_kind, destination_mask, interpolate, _animation_component_rotation,
 		node_index, bit_flags, sampled_node_count, g_sampling_settings.inheritance);
-	if (node_kind == _animation_nodes_inherited_rotations && sampled_node_count > 1)
+	if (node_kind == _animation_nodes_inherited_rotations && sampled_node_count > k_animation_root_only_count)
 	{
-		sampled_node_count = 1;
+		sampled_node_count = k_animation_root_only_count;
 	}
 	ANIMATION_SAMPLE_NODE_COMPONENT(blend_method, node_kind, destination_mask, interpolate, _animation_component_translation,
 		node_index, bit_flags, sampled_node_count, g_sampling_settings.inheritance);
@@ -1802,9 +1799,9 @@ __forceinline void compute_orientations_split(long blend_method, long node_kind,
 	g_animation_scale_channel_index = 0;
 	compute_component_orientations(blend_method, node_kind, destination_mask, interpolate, _animation_component_rotation,
 		bit_flags, rotation_index, node_count, g_sampling_settings.inheritance);
-	if (node_kind == _animation_nodes_inherited_rotations && node_count > 1)
+	if (node_kind == _animation_nodes_inherited_rotations && node_count > k_animation_root_only_count)
 	{
-		node_count = 1;
+		node_count = k_animation_root_only_count;
 	}
 	compute_component_orientations(blend_method, node_kind, destination_mask, interpolate, _animation_component_translation,
 		bit_flags, translation_index, node_count, g_sampling_settings.inheritance);
@@ -1953,9 +1950,9 @@ __forceinline void compute_orientations_split_index_last(long blend_method, long
 	g_animation_scale_channel_index = 0;
 	compute_component_orientations_shared(blend_method, node_kind, destination_mask, interpolate, _animation_component_rotation,
 		node_count, rotation_node_index, bit_flags, destination_index, flags, rotation_last);
-	if (node_kind == _animation_nodes_inherited_rotations && node_count > 1)
+	if (node_kind == _animation_nodes_inherited_rotations && node_count > k_animation_root_only_count)
 	{
-		node_count = 1;
+		node_count = k_animation_root_only_count;
 	}
 	compute_component_orientations_shared(blend_method, node_kind, destination_mask, interpolate, _animation_component_translation,
 		node_count, translation_node_index, bit_flags, destination_index, flags, translation_last);
@@ -1975,7 +1972,8 @@ __forceinline void compute_orientations_component_count(long blend_method, long 
 	g_animation_scale_channel_index = 0;
 	compute_component_orientations(blend_method, node_kind, destination_mask, interpolate, _animation_component_rotation,
 		bit_flags, node_index, node_count, g_sampling_settings.inheritance);
-	long component_count = node_kind == _animation_nodes_inherited_rotations && node_count > 1 ? 1 : node_count;
+	long component_count = node_kind == _animation_nodes_inherited_rotations && node_count > k_animation_root_only_count ?
+		k_animation_root_only_count : node_count;
 	compute_component_orientations(blend_method, node_kind, destination_mask, interpolate, _animation_component_translation,
 		bit_flags, node_index, component_count, g_sampling_settings.inheritance);
 	compute_component_orientations(blend_method, node_kind, destination_mask, interpolate, _animation_component_scale,
@@ -2252,9 +2250,9 @@ void animation_overlay_restricted_frames(void)
 		false, true, _animation_component_rotation,
 		node_count, node_index, bit_flags, rotation_destination_index, rotation_flags, rotation_last);
 
-	if (translation_count > 1)
+	if (translation_count > k_animation_root_only_count)
 	{
-		translation_count = 1;
+		translation_count = k_animation_root_only_count;
 	}
 	long scale_count = translation_count;
 	compute_component_orientations_shared(_animation_blend_method_overlay, _animation_nodes_inherited_rotations,
@@ -2627,9 +2625,9 @@ __forceinline void compute_orientations_inheritance_mapping(long blend_method, l
 	g_animation_scale_channel_index = 0;
 	compute_component_orientations_mapping(blend_method, node_kind, destination_mask, interpolate, _animation_component_rotation,
 		bit_flags, node_index, node_count, inheritance);
-	if (node_kind == _animation_nodes_inherited_rotations && node_count > 1)
+	if (node_kind == _animation_nodes_inherited_rotations && node_count > k_animation_root_only_count)
 	{
-		node_count = 1;
+		node_count = k_animation_root_only_count;
 	}
 	compute_component_orientations_mapping(blend_method, node_kind, destination_mask, interpolate, _animation_component_translation,
 		bit_flags, node_index, node_count, inheritance);

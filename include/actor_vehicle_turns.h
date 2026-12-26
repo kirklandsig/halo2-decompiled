@@ -12,7 +12,6 @@ enum
 	k_first_steering_pass = 0
 };
 
-#define k_turn_two_pi 6.2831854820251465f
 #define k_turn_default_gain 4.019999980926514f
 #define k_turn_default_full_throttle_speed 6.0f
 

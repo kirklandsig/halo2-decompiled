@@ -9,6 +9,25 @@
 #include "sound_permutation_choice.h"
 #include "layout_checks.h"
 
+struct s_dialogue_definition_entry
+{
+	byte unknown00[0xc];
+	long sound_tag_index;
+};
+CHECK_SIZE(s_dialogue_definition_entry, 0x10);
+CHECK_OFFSET(s_dialogue_definition_entry, sound_tag_index, 0xc);
+
+struct s_dialogue_definition_sounds
+{
+	byte unknown00[0xc];
+	long entry_count;
+	s_dialogue_definition_entry *entries;
+	long dialogue_name;
+};
+CHECK_OFFSET(s_dialogue_definition_sounds, entry_count, 0xc);
+CHECK_OFFSET(s_dialogue_definition_sounds, entries, 0x10);
+CHECK_OFFSET(s_dialogue_definition_sounds, dialogue_name, 0x14);
+
 /* The target of a spoken line and the details of the event reported to listeners. */
 struct s_vocalization_context
 {

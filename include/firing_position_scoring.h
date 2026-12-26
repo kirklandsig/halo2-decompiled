@@ -7,8 +7,10 @@
 #include "globals.h"
 #include "real_math_types.h"
 #include "layout_checks.h"
+#include "actor_firing_position_request.h"
 
-/* A firing position, which starts with its point. s_firing_position_definition_view explains the flags. */
+/* Scoring reads the part of s_firing_position_definition_view before the facing angles.
+   It tests the low byte of the flags separately and reads the pair as a signed short. */
 struct s_firing_position_source_record
 {
 	point3f position;
@@ -17,7 +19,7 @@ struct s_firing_position_source_record
 	{
 		struct
 		{
-			byte flags;
+			byte flags_low;
 			byte usage_flags_high;
 		};
 		short usage_flags;
@@ -26,6 +28,7 @@ struct s_firing_position_source_record
 	short cluster_index;
 	long sector_index;
 };
+CHECK_SIZE(s_firing_position_source_record, 0x18);
 CHECK_OFFSET(s_firing_position_source_record, position, 0);
 CHECK_OFFSET(s_firing_position_source_record, output_index, 0xc);
 
@@ -45,7 +48,8 @@ struct s_firing_position_geometry
 	vector3f direct_target_direction; /* Straight from the target to the position. */
 };
 
-/* One entry in the search list, also seen as s_firing_position_candidate_view. The search tries
+/* The search fills s_firing_position_candidate_view through a path point pointer. Scoring reads
+   the whole definition there and treats is_in_search_area as a byte. The search tries
    valid, unflagged positions first. A flag disqualifies a position unless the request allows it. */
 struct s_firing_position_candidate
 {
@@ -95,11 +99,10 @@ struct s_firing_position_search_context
 {
 	enum
 	{
-		k_maximum_exclusion_spheres = 0x20,
 		k_maximum_firing_lines = 0x20
 	};
 
-	byte type;
+	byte type; /* Low byte of the short in s_firing_position_request and s_firing_position_search. */
 	byte unknown01[3];
 	/* Repositioning distances share storage with the settings for seeking a lost target. */
 	union
@@ -146,11 +149,7 @@ struct s_firing_position_search_context
 	/* With any spheres, a position outside them all earns 10 points. Inside, the bonus falls
 	   toward zero at the center, using the smallest distance as a fraction of the sphere's radius. */
 	long sphere_count;
-	struct
-	{
-		real radius;
-		point3f center;
-	} spheres[k_maximum_exclusion_spheres];
+	s_firing_position_exclusion_sphere spheres[k_maximum_firing_position_exclusion_spheres];
 	/* Lines of fire from other actors in the group (type 0) and nonhostile players (type 1)
 	   count toward firing_line_count. Type 2 marks a line to avoid. Search preparation adds none. */
 	short line_count;
@@ -181,9 +180,15 @@ struct s_firing_position_search_context
 	real target_distance;
 	byte target_points[0x24]; /* point, target_aim_origin and visibility_point in the request */
 	bool allows_blocked_views;
-	byte unknown645[0x65c - 0x645];
+	byte unknown645[3];
+	long target_root_index;
+	long target_sector_index;
+	point3f target_path_point;
 	short target_output_index;
-	byte unknown65e[0x668 - 0x65e];
+	byte unknown65e[2];
+	short target_cluster_index;
+	byte unknown662[2];
+	long prop_ref_index;
 	bool has_preferred_direction;
 	byte unknown669[3];
 	vector3f preferred_direction;
@@ -205,12 +210,21 @@ struct s_firing_position_search_context
 	bool uses_flag_bonus;
 	byte unknown699;
 	short preferred_flags; /* The bonus requires every usage flag to be in this mask. No flags also qualifies. */
-	byte unknown69c[0x6a0 - 0x69c]; /* Starts with restricts_default_areas. */
+	bool restricts_default_areas;
+	byte unknown69d;
+	short area_type_mask;
 	long flight_point_cache; /* First four bytes of the request's s_flight_point_list. Pass its address for the list. */
 };
 CHECK_OFFSET(s_firing_position_search_context, has_weapon_aim_offset, 0x5fc);
 CHECK_OFFSET(s_firing_position_search_context, aim_offset, 0x600);
 CHECK_OFFSET(s_firing_position_search_context, flight_origin, 0x60c);
+CHECK_OFFSET(s_firing_position_search_context, target_root_index, 0x648);
+CHECK_OFFSET(s_firing_position_search_context, target_sector_index, 0x64c);
+CHECK_OFFSET(s_firing_position_search_context, target_path_point, 0x650);
+CHECK_OFFSET(s_firing_position_search_context, target_output_index, 0x65c);
+CHECK_OFFSET(s_firing_position_search_context, target_cluster_index, 0x660);
+CHECK_OFFSET(s_firing_position_search_context, prop_ref_index, 0x664);
+CHECK_OFFSET(s_firing_position_search_context, area_type_mask, 0x69e);
 
 /* With a candidate, a rule returns whether it remains valid. Without one, the rule adds
    its maximum bonus to remaining_score_bonus or returns false to prevent an early stop. */

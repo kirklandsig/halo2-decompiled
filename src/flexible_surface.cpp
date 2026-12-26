@@ -2,6 +2,7 @@
 // Cloths: grids of up to 128 vertices that hang from markers of an object and move with it, pulled by gravity
 // and the wind. They are one of the widget types an object can have. cloth_pool.cpp has their pool.
 
+#include "square_root_estimate.h"
 #include "tag_groups.h"
 #include "shader_storage.h"
 #include "render_globals_definition.h"
@@ -50,7 +51,6 @@ enum
 	k_triangle_vertex_count = 3,
 	k_cloth_minimum_passes = 1,
 	k_cloth_maximum_passes = 15,
-	k_square_root_exponent_bias = 0x1fc00000,
 	_cloth_vertex_format = 59,
 	_cloth_front = 0,
 	k_cloth_side_count = 2

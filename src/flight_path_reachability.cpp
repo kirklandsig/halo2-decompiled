@@ -10,21 +10,9 @@
 #include "path_point_positions.h"
 #include "bit_vector.h"
 #include "flight_path_reachability.h"
+#include "firing_position_approaches.h"
 #include "collision_queries.h"
 #include "vocalization_selection.h"
-
-enum
-{
-	k_flight_point_cache_capacity = 30,
-	k_flight_group_mask_words = 2
-};
-
-enum e_flight_point_access
-{
-	_flight_point_access_untested = 0,
-	_flight_point_access_clear = 1,
-	_flight_point_access_blocked = 2
-};
 
 #define k_flight_segment_end_tolerance_squared 0.1f
 #define k_firing_position_dynamic_flag 0x8000
@@ -65,37 +53,11 @@ bool path_is_flight_segment_clear(point3f const *origin, point3f const *target, 
 	return is_clear;
 }
 
-/* A flight point and what is known of it from the actor's place. access_state is untested, clear or blocked. */
-struct s_flight_point_reachability
-{
-	short group_index;
-	short point_index;
-	short access_state;
-};
-
-struct s_flight_reachability_cache
-{
-	s_flight_point_reachability points[k_flight_point_cache_capacity];
-	short point_count;
-};
-
-struct s_flight_waypoint_group
-{
-	long field_0;
-	point3f *points;
-};
-
-struct s_flight_group_lookup
-{
-	byte field_0[0x44];
-	s_flight_waypoint_group *waypoint_groups;
-};
-
 struct s_pathfinding_flight_routes
 {
 	byte field_0[0x6c];
 	long group_table_count;
-	s_flight_group_lookup *group_tables;
+	s_flight_group_directory *group_tables;
 };
 
 struct s_structure_flight_navigation
@@ -108,9 +70,9 @@ struct s_structure_flight_navigation
 // Test the line only on the first request for this point. Later requests reuse that result even if
 // the origin or ignored object changes. Without a flight group table the first test records blocked.
 // @retail 0x29de20
-short path_get_flight_point_access(short cached_index, point3f const *origin, s_flight_reachability_cache *reachability, long ignored_object_index)
+short path_get_flight_point_access(short cached_index, point3f const *origin, s_flight_point_list *reachability, long ignored_object_index)
 {
-	s_flight_point_reachability *cached_point = &reachability->points[cached_index];
+	s_flight_point_candidate *cached_point = &reachability->points[cached_index];
 	short access = cached_point->access_state;
 	if (access == _flight_point_access_untested)
 	{
@@ -122,7 +84,7 @@ short path_get_flight_point_access(short cached_index, point3f const *origin, s_
 		if (flight_routes && flight_routes->group_table_count > 0)
 		{
 			point3f *waypoint_position =
-				&flight_routes->group_tables->waypoint_groups[cached_point->group_index].points[cached_point->point_index];
+				&flight_routes->group_tables->groups[cached_point->group_index].points[cached_point->point_index];
 			access = path_is_flight_segment_clear(origin, waypoint_position, ignored_object_index, NONE) ?
 				_flight_point_access_clear : _flight_point_access_blocked;
 		}
@@ -134,7 +96,7 @@ short path_get_flight_point_access(short cached_index, point3f const *origin, s_
 // Tells whether any flight point of a group is clear. It looks for a point already known to be clear before
 // it tests new ones. A group that is not in the cache counts as out of reach.
 // @retail 0x29de90
-bool __stdcall path_group_has_reachable_point(long group, point3f const *origin, long ignored_object_index, s_flight_reachability_cache *reachability)
+bool __stdcall path_group_has_reachable_point(long group, point3f const *origin, long ignored_object_index, s_flight_point_list *reachability)
 {
 	(void)&group; // Keep the address of the parameter, to match the original's code.
 	bool is_reachable = false;
@@ -161,24 +123,11 @@ bool __stdcall path_group_has_reachable_point(long group, point3f const *origin,
 	return is_reachable;
 }
 
-struct s_flight_waypoint_link
-{
-	short group_index;
-	short field_2;
-};
-
-struct s_flight_access_area
-{
-	byte field_0[0x80];
-	long waypoint_link_count;
-	s_flight_waypoint_link *waypoint_links;
-};
-
 struct s_flight_access_zone
 {
 	byte field_0[0x30];
 	long area_count;
-	s_flight_access_area *areas;
+	s_firing_area_path_links *areas;
 };
 
 struct s_scenario_flight_access
@@ -193,7 +142,7 @@ struct s_scenario_flight_access
 // Each link names a particular point, but any cached point in its group will do.
 // tested_groups has a bit for each of 64 groups, so that no group is tested twice.
 // @retail 0x29df30
-bool __stdcall firing_position_has_reachable_waypoint(point3f const *origin, long ignored_object_index, s_reference firing_position, s_flight_reachability_cache *reachability)
+bool __stdcall firing_position_has_reachable_waypoint(point3f const *origin, long ignored_object_index, s_reference firing_position, s_flight_point_list *reachability)
 {
 	bool is_reachable = false;
 	short zone_index = firing_position.block_or_type;
@@ -209,12 +158,12 @@ bool __stdcall firing_position_has_reachable_waypoint(point3f const *origin, lon
 				short position_area = position_definition->area_index;
 				if (position_area >= 0 && position_area < zone->area_count)
 				{
-					s_flight_access_area *area = &zone->areas[position_area];
+					s_firing_area_path_links *area = &zone->areas[position_area];
 					dword tested_groups[k_flight_group_mask_words];
 					memset(tested_groups, 0, sizeof(tested_groups));
-					for (short link_index = 0; link_index < area->waypoint_link_count; ++link_index)
+					for (short link_index = 0; link_index < area->link_count; ++link_index)
 					{
-						s_flight_waypoint_link *link = &area->waypoint_links[link_index];
+						s_area_flight_link *link = &area->links[link_index];
 						if (!bit_vector_test(tested_groups, link->group_index))
 						{
 							bit_vector_set(tested_groups, link->group_index, true);
@@ -264,7 +213,7 @@ bool firing_position_has_flight_access(byte *origin, long ignored_object_index, 
 		firing_position_reference_value(reference) != firing_position_reference_value(g_firing_position_none) &&
 		!(reference.block_or_type & k_firing_position_dynamic_flag))
 		is_blocked = !firing_position_has_reachable_waypoint((point3f *)origin, ignored_object_index, reference,
-			(s_flight_reachability_cache *)reachability);
+			(s_flight_point_list *)reachability);
 	if (!is_blocked)
 		has_access = true;
 	return has_access;

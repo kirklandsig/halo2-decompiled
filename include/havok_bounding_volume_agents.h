@@ -12,7 +12,7 @@ struct s_havok_bounding_volume_shape
 {
 	char prefix[0xc];
 	void const *bounding_volume;
-	void const *child;
+	void const *inner_shape;
 };
 
 /* The first pair sets early_out to request a stop. The collector ignores the bodies themselves. */
@@ -36,23 +36,23 @@ struct s_havok_point_contact
 class c_havok_closest_point_collector : public c_havok_collision_point_collector
 {
 public:
-	enum { k_havok_hit_distance_lane = 3 };
+	enum { k_havok_hit_distance_or_fraction_lane = 3 };
 
 	c_havok_closest_point_collector() : has_hit(false)
 	{
-		hit.position.m128_f32[k_havok_hit_distance_lane] = FLT_MAX;
+		hit.position.m128_f32[k_havok_hit_distance_or_fraction_lane] = FLT_MAX;
 		early_out = FLT_MAX;
 	}
 	virtual void add(s_havok_collision_point const *point)
 	{
 		if (!has_hit ||
-			point->position.m128_f32[k_havok_hit_distance_lane] <
-				hit.position.m128_f32[k_havok_hit_distance_lane])
+			point->position.m128_f32[k_havok_hit_distance_or_fraction_lane] <
+				hit.position.m128_f32[k_havok_hit_distance_or_fraction_lane])
 		{
 			has_hit = true;
 			hit.position = point->position;
 			hit.normal = point->normal;
-			early_out = point->position.m128_f32[k_havok_hit_distance_lane];
+			early_out = point->position.m128_f32[k_havok_hit_distance_or_fraction_lane];
 		}
 	}
 

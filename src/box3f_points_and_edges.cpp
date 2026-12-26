@@ -6,11 +6,8 @@
 
 enum
 {
-	k_box3f_corner_count = 8,
-	k_box3f_edge_count = 12
+	k_box3f_corner_count = 8
 };
-
-typedef point3f rectangle3d_edge[2];
 
 // Widens a box until it holds all the given points, and returns it.
 // @retail 0x11f770

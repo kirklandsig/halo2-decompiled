@@ -97,7 +97,6 @@ enum
 #define k_machine_one_sided_flag 4
 #define k_machine_one_sided_for_player_flag 8
 // In device_export_function this clears _device_function_locked just as a fully open door does.
-#define k_machine_lock_override_flag 0x10
 #define k_machine_open_on_melee 0x20
 #define k_machine_keyframed_bodies_flag 0x40
 
@@ -108,7 +107,6 @@ enum
 #define k_vehicle_opens_automatic_doors_bit 20
 #define k_unit_vitality_body_depleted_bit 2
 #define k_unit_excludes_automatic_doors_bit 14
-#define k_device_can_move_flag 0x100
 #define k_machine_portal_scale_maximum 65535.0f
 #define k_device_moved_bit 2
 #define k_device_moved_flag 4

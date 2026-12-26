@@ -1,10 +1,14 @@
-/* Two rooms, each a group of early reflections and a late field that decays,
-   with an echo for the two speakers in front and one for the two behind. */
+/* The two rooms' echo (docs/mixing.md, "Rooms"). Each room gives a group of
+   early reflections and a late field that decays, one for the two speakers in
+   front and another for the two behind. */
 #include "state.h"
 #include <float.h>
 #include <math.h>
 #include <stdlib.h>
 
+/* The lines' sizes in frames. Each is a power of two, so a line goes round by
+   a mask. The first holds the two delays of up to a second each that the game
+   can set, one after the other. */
 enum { pre_size = 131072, line_size = 4096, diffuser_size = 512, lines = 8, diffusers = 4 };
 
 /* Each row of speakers (front and rear) has a left and a right side. */
@@ -60,10 +64,10 @@ struct sound_reverb {
     unsigned late_delay, tap[outputs][taps];
     double level, rolloff, early, late, diffusion;
     double even; /* the gain that keeps the late field at its level, by the four lines an output takes */
-    float pre[pre_size];
+    float pre[pre_size];    /* the input behind the all-passes, whose own lines are SCATTER */
     float scatter[diffusers][diffuser_size];
     struct line line[lines];
-    struct sound_bands input;
+    struct sound_bands input; /* the loss of the input's highs */
     struct sound_split input_band;
 };
 
@@ -72,11 +76,13 @@ static double bound(double value, double low, double high)
     return fmax(low, fmin(high, isfinite(value) ? value : low));
 }
 
+/* The game's volume as a gain. Unlike sound_level's it can be above 1. */
 static double return_gain(LONG value, LONG maximum)
 {
-    return value <= -6400 ? 0 : pow(10, fmin(maximum, value) / 2000);
+    return value <= sound_silent ? 0 : pow(10, fmin(maximum, value) / 2000);
 }
 
+/* Empties both rooms and gives their memory back. */
 void sound_room_reset(struct sound_image *image)
 {
     for (unsigned i = 0; i < sound_rooms; ++i) {
@@ -85,15 +91,17 @@ void sound_room_reset(struct sound_image *image)
     }
 }
 
+/* Takes over what the game has set for EFFECT, when that is one of the two
+   rooms. A room at silence is emptied. */
 void sound_room_set(struct sound_image *image, DWORD effect)
 {
-    /* The game updates its first and second listener environments at 9 and 8. */
+    /* The game gives its first room to effect 9 and its second to effect 8. */
     if (effect != 9 && effect != 8)
         return;
     struct sound_reverb **slot = &image->rooms[9 - effect];
     const DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION *d = &image->settings[effect];
     const port_dsi3dl2reverb *p = &d->I3DL2Reverb;
-    if (d->effectType != DSFX_EFFECT_TYPE_I3DL2REVERB || p->lRoom <= -6400) {
+    if (d->effectType != DSFX_EFFECT_TYPE_I3DL2REVERB || p->lRoom <= sound_silent) {
         free(*slot);
         *slot = NULL;
         return;
@@ -103,6 +111,8 @@ void sound_room_set(struct sound_image *image, DWORD effect)
     struct sound_reverb *r = *slot;
     if (!r)
         return;
+
+    /* the room's level, the early reflections and when the late field starts */
     r->level = sound_level(p->lRoom);
     r->rolloff = fmin(fmax(0, p->flRoomRolloffFactor), FLT_MAX);
     r->early = return_gain(p->lReflections, 1000) / sqrt(taps);
@@ -113,6 +123,8 @@ void sound_room_set(struct sound_image *image, DWORD effect)
     for (unsigned o = 0; o < outputs; ++o)
         for (unsigned k = 0; k < taps; ++k)
             r->tap[o][k] = early_delay + (unsigned)lrint(span * tap_place[o][k]);
+
+    /* what the input goes through: the all-passes and the loss of its highs */
     double diffusion = .7 * bound(p->flDiffusion, 0, 100) / 100;
     if (!r->diffusion && diffusion)
         memset(r->scatter, 0, sizeof(r->scatter));
@@ -120,6 +132,8 @@ void sound_room_set(struct sound_image *image, DWORD effect)
     double reference = p->flHFReference > 0 ? bound(p->flHFReference, 30, 20000) : 5000;
     sound_bands_set(&r->input, 1, sound_level(p->lRoomHF), reference);
 
+    /* the late field's lines: shorter ones in a less dense room, each with the loss that its length takes of the
+       decay time */
     double spacing = 1 - .45 * bound(p->flDensity, 0, 100) / 100;
     double decay = bound(p->flDecayTime, .05, 30);
     double hf_decay = decay * bound(p->flDecayHFRatio, .1, 4);
@@ -134,23 +148,21 @@ void sound_room_set(struct sound_image *image, DWORD effect)
         kept[k] = l->gain.low * l->gain.low;
         all += kept[k];
     }
-    /* The late level names the whole loudness of the late field, whatever the
-       decay time. Every line has the input once, and an eighth of the power
-       at every line's end: 1 + E / 8 times the input's power, where the ends
-       together have E, the sum of KEPT times that. */
+    /* The game's late level is that of the whole late field, however long it decays. A line takes in the input,
+       whose power is 1 here, and an eighth of what comes out of all the ends. So the power in a line is
+       THROUGH = 1 + THROUGH * ALL / 8, and each output, which takes four lines, is turned down by that. */
     double through = 1 + all / lines / (1 - all / lines);
     r->even = 1 / sqrt(lines / 2 * through);
 }
 
+/* How fast a source fades in the room as it goes away. The room must be there. */
 double sound_room_rolloff(unsigned room)
 {
     return sound_device.image->rooms[room]->rolloff;
 }
 
-/* The lines keep a value that would be subnormal as zero. A tail would
-   never leave that range (each step rounds back to the same tiny value),
-   the host's floating-point unit takes many times as long over it, and it
-   is far below anything the output can hold. */
+/* What a line stores of VALUE: zero for one that is too small for a float, as
+   sound_settle does it. Anything else sets SOUNDING. */
 static float line_value(double value, int *sounding)
 {
     float stored = (float)value;
@@ -160,8 +172,8 @@ static float line_value(double value, int *sounding)
     return stored;
 }
 
-/* LINE from FROM on, times GAIN, added to SUM. The line wraps; each piece of
-   it is taken in one run. */
+/* Adds LINE from FROM on, times GAIN, to SUM. The line goes round, so this
+   takes it in up to two pieces. */
 static void add_line(double *restrict sum, const float *line, unsigned size, uint32_t from, double gain,
                      unsigned frames)
 {
@@ -195,6 +207,9 @@ static void mix_ends(double end[lines][sound_block_frames], unsigned frames)
         }
 }
 
+/* The input, its two sides as one, goes through the loss of its highs and the
+   all-passes into PRE, from which the reflections and the late field take it.
+   Clears SOUNDING and sets it for each frame that wrote anything but zeros. */
 static void diffuse_input(struct sound_reverb *r, const struct sound_pair *in, int *sounding, unsigned frames)
 {
     uint32_t start = r->frame;
@@ -225,8 +240,9 @@ static void diffuse_input(struct sound_reverb *r, const struct sound_pair *in, i
         r->pre[(start + i) & (pre_size - 1)] = line_value(x[i], &sounding[i]);
 }
 
-/* The shortest delay exceeds a block. Read all eight ends before writing
-   the mix back so no line feeds itself within the block. */
+/* The late field: takes the ends of the lines, mixes them and writes them back
+   to the lines' starts together with the input. The shortest line is longer
+   than a block, so a whole block of ends is there before any is written. */
 static void step_feedback_lines(struct sound_reverb *r, int *sounding, unsigned frames)
 {
     static const double part = 0.35355339059327379; /* the root of an eighth */
@@ -255,6 +271,8 @@ static void step_feedback_lines(struct sound_reverb *r, int *sounding, unsigned 
     }
 }
 
+/* The room's four outputs: the early reflections out of PRE and the late field
+   out of the lines. */
 static void mix_reflections(struct sound_reverb *r, struct sound_pair *wet, struct sound_pair *wet_behind,
                             int *sounding, unsigned frames)
 {
@@ -280,7 +298,8 @@ static void mix_reflections(struct sound_reverb *r, struct sound_pair *wet, stru
     }
 }
 
-/* Any nonzero input, feedback or output breaks the run of quiet frames. */
+/* A block of a room that sounds. QUIET counts the frames since anything but
+   zero was written, up to the longest line. */
 static void room_block(struct sound_reverb *r, const struct sound_pair *in, struct sound_pair *wet,
                        struct sound_pair *wet_behind, unsigned frames)
 {
@@ -301,10 +320,9 @@ static int split_still(const struct sound_split *s)
     return s->low == 0 && s->previous == 0;
 }
 
-/* A room that has written only zeros for as long as its longest line, whose
-   band states are exactly zero and which takes no input in this block
-   would give exactly zero and leave every line as it is (zeros), so the
-   block is skipped: only its frame count moves on. */
+/* Whether a block of the room can be left out: the room has written only zeros
+   for as long as its longest line, its filters hold nothing and nothing comes
+   in. It would give zeros and leave its lines as they are. */
 static int room_still(const struct sound_reverb *r, const struct sound_pair *in, unsigned frames)
 {
     if (r->quiet < pre_size)

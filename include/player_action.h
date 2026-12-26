@@ -44,6 +44,9 @@ CHECK_SIZE(s_player_action_target, 0xc);
 CHECK_OFFSET(s_player_action_target, reference, 0x0);
 CHECK_OFFSET(s_player_action_target, melee_target_index, 0x8);
 
+enum { k_aim_requires_target = 1 };
+#define k_aim_target_has_point_flag 2
+
 /* Aim assist scores from 0 to 1. Either nonzero score or flag bit 0 requires a target object.
    Bit 1 marks a valid target point. */
 struct s_player_targeting_weights

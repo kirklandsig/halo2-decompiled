@@ -11,9 +11,7 @@
 
 enum
 {
-	k_maximum_joint_participants = 10,
-	k_maximum_joint_invitations = 4,
-	k_lowest_participant_priority = 8,
+	k_joint_invitation_priority_limit = 8,
 
 	_participant_invited = 0,
 	_participant_withdrawn, /* The actor declined or left. */
@@ -21,7 +19,22 @@ enum
 	_participant_accepted
 };
 
-struct s_joint_header;
+/* An invitation identifies the behavior and joint and gives the expiration time in game ticks. */
+struct s_joint_header
+{
+	short type;
+	byte unknown02[2];
+	long joint_index;
+	long expiration_time;
+};
+
+// The invitation starts at target_index in s_ai_event_payload and occupies its last 12 bytes.
+struct s_joint_invitation_request
+{
+	long message_type;
+	long stalk_prop_ref_index; /* Stalking sets this while gathering candidates. */
+	s_joint_header invitation;
+};
 
 /* One place in the joint. An invitation can displace another only if the old priority
    is below both 8 and the new priority. Higher scores keep guests in an overfull joint. */
@@ -35,17 +48,21 @@ struct joint_participant
 
 /* Shared record in g_joint_states. The first participant leads. State 0 waits for replies,
    1 runs the behavior, 2 ends it and 3 ends it for lack of participants.
-   Individual behaviors also use the tail for shared data such as s_actor_joint_state::target. */
+   s_slot_target_list starts each entry four bytes before its participant. s_actor_joint_state
+   reads the leader and target directly. */
 struct joint_state
 {
 	short salt;
 	short state;
 	joint_participant participants[k_maximum_joint_participants];
 	short participant_count; /* includes rejected guests who accepted but have yet to leave */
-	byte unknown7e[0xbc - 0x7e];
+	byte unknown7e[2];
+	/* At 0x80 vehicle entry shares an object index and rally shares a signal. */
+	byte behavior_data[0xbc - 0x80];
 };
 
-/* The actor's behavior slot records its place in the joint and the last state it saw. */
+/* The actor's behavior slot records its place in the joint and the last state it saw.
+   s_formation_slot adds the actor's place in the formation after this header. */
 struct s_joint_behavior_state
 {
 	s_slot_header header;
@@ -61,6 +78,12 @@ CHECK_SIZE(joint_participant, 0xc);
 CHECK_OFFSET(joint_participant, status, 4);
 CHECK_SIZE(joint_state, 0xbc);
 CHECK_OFFSET(joint_state, participants, 4);
+CHECK_OFFSET(joint_state, behavior_data, 0x80);
+CHECK_OFFSET(s_actor_joint_state, leader_index, 4);
+CHECK_OFFSET(s_actor_joint_state, target, 0x80);
+CHECK_OFFSET(s_slot_target_entry, actor_index, 4);
+CHECK_OFFSET(s_slot_target_list, participant_count, 0x7c);
+CHECK_OFFSET(s_slot_target_list, is_ready_to_advance, 0x80);
 CHECK_OFFSET(s_joint_behavior_state, joint_index, 0x10);
 
 /* Join or start a behavior without children. Return false if there is no joint or the leader

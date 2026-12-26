@@ -1,16 +1,15 @@
-/* port: the system link game test: voice mail, and talk in the map.
-   full_house_test.cpp includes it too. */
+/* port: the system link game test: voice mail, the turns of talk in the map, and
+   the sound file that the host speaks there. What the talk is and what it needs:
+   system_link_game_test_voice.h. full_house_test.cpp includes this file too. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_VOICE_MAP_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_VOICE_MAP_H
 
-/* voice mail on the host after the lobby's talk, through the game's own
-   calls in the order the voice message screen makes them
-   (c_voice_message_record_screen, voice_message_record_screen.cpp: v18 0x2c9285
-   gives the port the voice mail mode, record 0x2c9532, stop_recording 0x2c95ac,
-   play 0x2c961d, stop_playing 0x2c9677, v2 0x2c93a7 gives the mode back) and
-   the send list's test of the message (voice_data_is_wave 0x53db0,
-   c_xbox_live_message_send_list::send 0x2b7e69). The screen itself needs Xbox
-   Live; its calls do not. */
+/* ---- voice mail ----
+   After the lobby's talk the host records a message and plays it. The screen for
+   voice messages needs the online service, but the calls it makes do not. So the
+   test makes them in the screen's order (voice_message_record_screen.cpp), and
+   holds the message against what the list for sending asks of one
+   (voice_data_is_wave 0x53db0) */
 void voice_set_port_mode(long port, long mode);
 long voice_get_port_mode(long port);
 bool __stdcall voice_mail_is_active(long port);
@@ -23,15 +22,18 @@ void voice_do_work(void);
 
 enum
 {
-	VOICE_MAIL_TALK = 1500,
+	VOICE_MAIL_TALK = 1500,		/* milliseconds */
 	VOICE_MAIL_STOP_AFTER = 300
 };
 
-/* a headset keeps so many frames for a program that does not ask
-   (PORT_VOICE_BACKLOG, voice_headset.c); older ones are gone, and their
-   numbers with them. voice_stalled counts how many that may be, by the
-   frames of the game that took longer: on a busy machine some do */
+/* A headset keeps PORT_VOICE_BACKLOG frames for a program that does not ask for
+   them, and older ones are gone, their numbers too. This is how many may have
+   gone so in voice_frames_for: on a busy machine some of the game's frames take
+   that long */
 static unsigned int voice_stalled;
+
+/* frames of the game for so many milliseconds; while_active: or until the voice
+   mail has ended */
 static void voice_frames_for(unsigned int milliseconds, bool while_active)
 {
 	unsigned int start = port_link_test_milliseconds(), last = start;
@@ -52,11 +54,13 @@ static void voice_mail_on_the_host(void)
 	if (!voice_asked)
 		return;
 	step("voice mail: the voice message screen's calls on port 0");
-	static byte message[0x499a];   /* the size of the message's buffer, g_voice_message_data */
+	static byte message[0x499a];   /* as large as the screen's, g_voice_message_data */
 	dword size = 0, duration = 0;
 	long mode = voice_get_port_mode(0);
-	voice_set_port_mode(0, 3);
-	check(voice_get_port_mode(0) == 3, "voice mail: the port takes the voice mail mode 3 (voice_set_port_mode 0x537b0)");
+	voice_set_port_mode(0, _voice_port_voice_mail);
+	check(voice_get_port_mode(0) == _voice_port_voice_mail, "voice mail: the port takes the voice mail mode 3 (voice_set_port_mode 0x537b0)");
+
+	/* the recording: a talk, its stop, and the wait for the stop */
 	memset(message, 0, sizeof(message));
 	voice_record_voice_mail(0, 15000, sizeof(message), message, &size, &duration);
 	check(voice_mail_is_active(0), "voice mail: the game records (voice_xhv_record_voice_mail 0x55520 marks the port)");
@@ -65,7 +69,6 @@ static void voice_mail_on_the_host(void)
 	voice_frames_for(VOICE_MAIL_TALK, false);
 	port_voice_talk(0, 0);
 	unsigned int recorded = port_voice_captured(0) - captured, stalled = voice_stalled;
-	/* stop_recording 0x2c95ac: the stop, then its wait */
 	voice_mail_stop_if_present(0);
 	unsigned int waited = port_link_test_milliseconds();
 	while (voice_mail_is_active(0) && port_link_test_milliseconds() - waited < 1000)
@@ -77,7 +80,8 @@ static void voice_mail_on_the_host(void)
 		duration == recorded * PORT_VOICE_FRAME_MILLISECONDS && size == 44 + recorded * PORT_VOICE_HEADSET_SIZE,
 		"voice mail: the stop ends the recording at once, and the game has its time and size (VoiceMailDataReady 0x55640)");
 	check(voice_data_is_wave((const long *)message, (long)size), "voice mail: the message is one the send list takes (voice_data_is_wave 0x53db0)");
-	/* play 0x2c961d, to the end */
+
+	/* played to its end */
 	port_voice_heard before, after;
 	port_voice_heard_anew(PORT_VOICE_MAIL_EAR);
 	memset(&before, 0, sizeof(before));
@@ -95,7 +99,8 @@ static void voice_mail_on_the_host(void)
 	check(!voice_mail_is_active(0) && after.frames - before.frames == recorded && after.lost - before.lost <= stalled &&
 		after.out_of_order == before.out_of_order && after.unknown == before.unknown && after.speakers == before.speakers,
 		"voice mail: port 0's headset plays every frame in order, and the game sees the play end (VoiceMailStopped 0x55680)");
-	/* stop_playing 0x2c9677, part of the way */
+
+	/* and played again, and stopped on the way */
 	before = after;
 	voice_play_voice_mail(0, (const long *)message, (long)size);
 	voice_frames_for(VOICE_MAIL_STOP_AFTER, false);
@@ -109,20 +114,22 @@ static void voice_mail_on_the_host(void)
 	check(voice_get_port_mode(0) == mode, "voice mail: the port has its mode back (v2 0x2c93a7)");
 }
 
-/* a turn in the map, as one copy saw it */
+/* ---- the turns of talk in the map ---- */
+
+/* a turn, as one copy saw it */
 struct s_voice_turn
 {
 	bool begun;
 	long talker;
 	long frames;		/* this copy's frames while the talker talked */
 	long marked;		/* of them, those in which the game took the talker as talking */
-	long quiet;		/* its frames a second and more after the talk */
+	long quiet;		/* this copy's frames from a second after the talk on */
 	long marked_quiet;	/* of them, those in which the game still did */
 	unsigned int given;	/* the talker's own copy: frames its headset gave */
 	s_voice_heard heard;	/* any other copy: what it heard of the talker */
 	real nearest;		/* how far the talker's unit was from this copy's own player's */
 	real farthest;
-	long mode;		/* the game's voice mode in the talk's last frame */
+	long mode;		/* the game's voice mode in the talk's last frame (e_voice_mode) */
 	bool radio;		/* the talker holds the white button */
 	bool one_team;		/* the talker and this copy's own player are of one team */
 	bool muted;		/* one of the two muted the other */
@@ -132,8 +139,8 @@ struct s_voice_turn
 static s_voice_turn voice_turns[VOICE_TURNS];
 static long voice_turn_count;
 
-/* whether a place is VOICE_APART from every player but the one to be put
-   there and the talker, and from the places given before it in this turn */
+/* whether a place is VOICE_APART from every other player but the talker, and
+   from the places given before it in this turn */
 static bool voice_place_apart(long player, long talker, const real *target, real given[][3], long given_count)
 {
 	for (long j = 0; j < SAMPLED_PLAYERS; j++)
@@ -149,13 +156,13 @@ static bool voice_place_apart(long player, long talker, const real *target, real
 	return true;
 }
 
-/* the ground at a whole distance from the talker, by an angle; it may be higher
-   or lower than the talker: twice, the distance across that makes the whole
-   distance the wanted one. False when there is none, or an edge beside it: a
-   unit put at an edge stands with its middle over the drop (a slope of up to a
-   third is taken) */
+/* a place on the ground at a wanted distance from the talker, in the direction of
+   angle. False when there is none, or when the ground is not level there: a unit
+   put at an edge would stand with its middle over the drop */
 static bool voice_ground(const real *centre, double angle, real wanted, real *place)
 {
+	/* the voice goes by the whole distance, and the ground may be higher or lower
+	   than the talker. So the way across is shorter, and three passes find it */
 	real across = wanted, z = centre[2];
 	for (int pass = 0; pass < 3; pass++)
 	{
@@ -174,6 +181,9 @@ static bool voice_ground(const real *centre, double angle, real wanted, real *pl
 	if (!ground_at(place[0], place[1], z + 0.5f, &ground) || fabsf(ground - z) > 0.3f)
 		return false;
 	place[2] = ground;
+
+	/* level: at the four corners of a square round it the ground is no more than
+	   0.35 higher or lower */
 	for (int corner = 0; corner < 4; corner++)
 	{
 		real beside = ground;
@@ -191,8 +201,14 @@ struct s_voice_places
 	long count;
 };
 
-/* a player on foot goes to the edge of the talker's reach, or stays when it
-   stands there; heading: the way from it to the talker, a little turned */
+/* puts player i VOICE_EDGE inside the talker's reach or outside it, unless it
+   stands there already. at: where it stands; centre: where the talker does.
+   The place is on the far side of the talker, or else a sixteenth of a turn at a
+   time round from there, the first with level ground at that distance. When no
+   direction has any, the same again 1.5 and then 3 farther from the reach's
+   edge. A move of a client's player holds on both copies only when it is longer
+   than 3 (README.md, "The host's moves of a client's player"), so no nearer place
+   is taken, and none that is too near another player or in a kill volume */
 static void voice_place_player(long i, long unit_index, const real *at, long talker, const real *centre, bool inside,
 	s_voice_places *places)
 {
@@ -204,6 +220,8 @@ static void voice_place_player(long i, long unit_index, const real *at, long tal
 		printf("%svoice: player %ld stands %.2f from the talker, player %ld, as wanted (%.2f)\n", who, i, now, talker, edge);
 		return;
 	}
+
+	/* from the player to the talker and on, for each player turned a little more */
 	double heading = atan2((double)(centre[1] - at[1]), (double)(centre[0] - at[0])) + (double)i * 0.35;
 	bool placed = false;
 	long killing = 0, killing_volume = NONE;
@@ -242,18 +260,12 @@ static void voice_place_player(long i, long unit_index, const real *at, long tal
 			inside ? "inside" : "outside", talker, i, now);
 }
 
-/* the host, when a turn of a placed round begins: every other player on
-   foot is put VOICE_EDGE inside the talker's reach or VOICE_EDGE outside
-   it, on the ground, unless it stands there already. The place is on the
-   far side of the talker from where the player is, or else a sixteenth
-   of a turn at a time round from there, the first with level ground at
-   that distance; when no direction has any, the same again 1.5 and then
+/* the host: puts every other player on foot inside the talker's reach, or outside
+   it (voice_place_player). Nobody, when no direction has any, the same again 1.5 and then
    3 farther from the reach's edge. A move of a client's player holds on
    both copies only when it is longer than 3 (docs/system_link_game.md), so a nearer
    place is not taken; and no place is taken within VOICE_APART of
-   another player (the talker aside, who is the wanted distance away) or
-   of a place given before it in this turn, nor in a kill volume
-   (kill_volume_at) */
+   another player (the talker itself is not on foot */
 static void voice_place(long talker, bool inside)
 {
 	real centre[3];
@@ -274,17 +286,16 @@ static void voice_place(long talker, bool inside)
 	}
 }
 
-/* where the game takes a player's voice from (voice_proximity_object in
-   network_voice.cpp): its unit, or the one it had before (its body, until
-   it has a new one; offset 0x30 of the player's datum); false when it has
-   neither */
+/* where the game takes a player's voice from (voice_proximity_object,
+   network_voice.cpp): its unit, or its body until it has a new one; false when it
+   has neither */
 static bool voice_position(long player_index, real *position)
 {
 	long object = player_unit(player_index, NULL);
 	if (object == NONE && g_player_records)
 	{
 		byte *player = datum_get_absolute_inlined(g_player_records, player_index);
-		object = player ? *(long *)(player + 0x30) : NONE;
+		object = player ? ((s_player_datum *)player)->previous_unit_index : NONE;
 	}
 	if (!object_data(object))
 		return false;
@@ -296,30 +307,40 @@ static bool voice_position(long player_index, real *position)
 	return true;
 }
 
-/* a frame of the turns: this copy's headset talks in its own player's
-   turn, the host places the others when a turn of a placed round begins,
-   and the turn's counts go on */
+enum
+{
+	VOICE_TURNS_FROM = 300,		/* the game's ticks before the first turn: the ten seconds of the walk */
+	TICKS_A_SECOND = 30
+};
+
+/* a frame of the turns. This copy's headset talks in its own player's turn. As a
+   turn begins the host puts the others in their places (placing; not in the first
+   round, in which they stay where they are). Then the turn's counts go on */
 static void voice_frame(long own, bool placing)
 {
 	long ticks = g_game_time_globals ? g_game_time_globals->game_time : 0;
 	long players = members_expected;
 	voice_radio_down = false;
+
+	/* with muting: the first client's list, until its game has the mark of it,
+	   which is in the next frame */
 	if (muted_in_the_map != NONE && own != NONE)
 	{
-		/* the mark is there from the frame after this one */
 		if (!voice_player_is_muted(own, muted_in_the_map))
 			mute_list(muted_in_the_map);
 		else
 			mute_list_read();
 	}
-	if (ticks < 300 || own == NONE)
+	if (ticks < VOICE_TURNS_FROM || own == NONE)
 	{
 		port_voice_talk(0, 0);
 		return;
 	}
-	long turn_ticks = VOICE_TURN * 30 / 1000;
-	long k = (ticks - 300) / turn_ticks;
-	unsigned int c = (unsigned int)((ticks - 300) % turn_ticks) * 1000 / 30;
+
+	/* turn k, c milliseconds into it */
+	long turn_ticks = VOICE_TURN * TICKS_A_SECOND / 1000;
+	long k = (ticks - VOICE_TURNS_FROM) / turn_ticks;
+	unsigned int c = (unsigned int)((ticks - VOICE_TURNS_FROM) % turn_ticks) * 1000 / TICKS_A_SECOND;
 	long talker = k % players;
 	bool talking = c >= VOICE_TALK_FROM && c < VOICE_TALK_TO;
 	bool radio = voice_radio && k / players > 0 && ((k / players) & 1) == 0;	/* a round outside */
@@ -327,6 +348,8 @@ static void voice_frame(long own, bool placing)
 	voice_radio_down = radio && talker == own && c + VOICE_RADIO_AROUND >= VOICE_TALK_FROM && c < VOICE_TALK_TO + VOICE_RADIO_AROUND;
 	if (k >= VOICE_TURNS)
 		return;
+
+	/* the turn begins on this copy */
 	s_voice_turn *turn = &voice_turns[k];
 	if (!turn->begun)
 	{
@@ -343,6 +366,8 @@ static void voice_frame(long own, bool placing)
 		if (placing && round > 0)
 			voice_place(talker, (round & 1) != 0);
 	}
+
+	/* while its player talks, and from a second after that on */
 	if (talking)
 	{
 		real a[3], b[3];
@@ -373,17 +398,21 @@ static void voice_frame(long own, bool placing)
 		voice_since(&turn->mark, talker, &turn->heard);
 }
 
-/* the whole turns, counted by who talked and from where */
+/* ---- what the turns must show ---- */
+
+/* The whole turns, counted by who talked and from where. Of each kind: how many;
+   heard: in how many this copy heard the talker; shown: in how many its game took
+   the talker as talking; silent: in how many neither */
 struct s_voice_sum
 {
-	long own_turns, own_given, own_marked;             /* this copy's own; with its frames given; taken as talking */
-	long other_turns, still;                           /* the others'; frames in which a talk seemed to go on after it */
-	unsigned int changed, swapped;                     /* frames */
-	long inside, inside_heard, inside_shown;           /* inside the reach; heard; taken as talking */
-	long outside, outside_silent, missing;             /* outside it; heard nothing of; no distance known */
-	long mates, mates_heard, mates_shown;              /* by radio, out of reach: this copy's team */
-	long others, others_silent;                        /* and the other */
-	long muted, muted_near, muted_silent;
+	long own_turns, own_given, own_marked;             /* this copy's player; with its frames given; taken as talking */
+	long other_turns, still;                           /* the others; frames in which a talk seemed to go on after it */
+	unsigned int changed, swapped;                     /* frames that came changed, or after a later one */
+	long inside, inside_heard, inside_shown;           /* a talker inside its reach */
+	long outside, outside_silent, missing;             /* one outside it; one with no distance known */
+	long mates, mates_heard, mates_shown;              /* one outside it by radio, of this copy's team */
+	long others, others_silent;                        /* and one not of it */
+	long muted, muted_near, muted_silent;              /* one that a mute keeps apart; of them, near enough to be heard */
 };
 
 /* so many frames are more than nine in ten of a turn's talk */
@@ -393,8 +422,7 @@ static bool most_of_a_talk(unsigned int frames)
 	return frames * 10 > talk_frames * 9;
 }
 
-/* a turn of this copy's own player; whole: not cut short by the end of the
-   frames */
+/* tells of a turn of this copy's own player, and counts it when it is whole */
 static void voice_own_turn(long k, const s_voice_turn *turn, bool whole, s_voice_sum *sum)
 {
 	printf("%svoice turn %ld: this copy's player %ld talks: its headset gave %u frames; the game took it as talking in %ld of %ld frames, and in %ld of %ld a second after; voice mode %ld%s\n",
@@ -408,7 +436,9 @@ static void voice_own_turn(long k, const s_voice_turn *turn, bool whole, s_voice
 	}
 }
 
-/* where: i(nside), o(utside) or neither */
+/* counts a whole turn of another player. where: the first letter of the words
+   with which voice_others_turn says where the talker was, "inside" or "outside"
+   its reach or neither */
 static void voice_count_turn(const s_voice_turn *turn, char where, s_voice_sum *sum)
 {
 	sum->other_turns++;
@@ -444,6 +474,7 @@ static void voice_count_turn(const s_voice_turn *turn, char where, s_voice_sum *
 		sum->missing++;
 }
 
+/* tells of a turn of another player, and counts it when it is whole */
 static void voice_others_turn(long k, const s_voice_turn *turn, real reach, bool whole, s_voice_sum *sum)
 {
 	const char *where = turn->farthest < 0.0f ? "a unit missing" : turn->farthest <= reach - VOICE_MARGIN ? "inside" :
@@ -465,7 +496,7 @@ static void voice_others_turn(long k, const s_voice_turn *turn, real reach, bool
 		voice_count_turn(turn, where[0], sum);
 }
 
-/* what the turns must show: heard inside a talker's reach, silent outside it */
+/* a talker is heard inside its reach, and nothing of it outside */
 static void voice_check_reach(const s_voice_sum *sum)
 {
 	printf("%svoice in the map: %ld whole turns of this copy's player and %ld of the others: %ld with the talker inside its reach (heard in %ld, taken as talking in %ld) and %ld with it outside (silent in %ld)\n",
@@ -488,6 +519,7 @@ static void voice_check_reach(const s_voice_sum *sum)
 	check(sum->outside_silent == sum->outside, "voice: this copy hears nothing of a talker that stays outside its reach (voice_player_settings_update_proximity 0x57080)");
 }
 
+/* neither of a player and the one it muted hears the other, near or far */
 static void voice_check_mute(const s_voice_sum *sum)
 {
 	bool one_of_them = who[1] == 'h' || port_link_test_setting_number("PORT_TEST_CLIENT", 1) == 1;
@@ -497,6 +529,7 @@ static void voice_check_mute(const s_voice_sum *sum)
 	check(sum->muted_silent == sum->muted, "mute: and this copy hears nothing of a talker it muted or that muted it, near or far");
 }
 
+/* a talker by radio is heard by its team at any distance, and by nobody else */
 static void voice_check_radio(const s_voice_sum *sum)
 {
 	printf("%svoice by radio, out of reach: %ld whole turns of this copy's team (heard in %ld, taken as talking in %ld), %ld of others (silent in %ld)\n",
@@ -508,9 +541,9 @@ static void voice_check_radio(const s_voice_sum *sum)
 	check(sum->others_silent == sum->others, "radio: this copy hears nothing of another team's talker by radio");
 }
 
-/* the turns, one line each, and what they must show (with the gamepads'
-   actions nobody is placed, and the distances are what the play makes of
-   them) */
+/* after the frames in the map: a line for each turn, and the checks. placed: the
+   host put the players in their places. With the gamepads' actions it does not,
+   and the distances are what the play makes of them */
 static void voice_report(long own, bool placed)
 {
 	s_voice_sum turns;
@@ -521,7 +554,7 @@ static void voice_report(long own, bool placed)
 	for (long k = 0; k < voice_turn_count; k++)
 	{
 		const s_voice_turn *turn = &voice_turns[k];
-		/* a turn cut short by the end of the frames is not counted */
+		/* not cut short by the end of the frames, and with 20 frames a second */
 		bool whole = turn->frames * 1000 >= (VOICE_TALK_TO - VOICE_TALK_FROM) * 20 && turn->quiet > 0;
 		if (!turn->begun)
 			continue;
@@ -541,44 +574,43 @@ static void voice_report(long own, bool placed)
 		check(turns.inside > 0 && turns.outside > 0, "voice: the turns hold a talker inside its reach and one outside it");
 }
 
-/* ---- the talk in the map (with PORT_TEST_SPEAK and no
-   gamepad actions): once the map's frames have run SPEAK_MAP_PLACE ms the
-   gamepads rest, the host puts every other player on foot VOICE_EDGE
-   inside its own voice's reach (voice_place), and from SPEAK_MAP_FROM ms
-   it speaks the sound file again; every client follows the talk as in
-   the lobby, for the file's length and VOICE_LOBBY_LISTEN after. In a
-   game the game routes a remote talker by voice_talker_update_active_routes
-   (0x56df0): one in reach is heard by its place (route 3:
-   voice_talker_set_speaker_mix 0x58590 gives port 4 the bins from the talker's
-   place, voice_observer_compute_mix_bins 0x586f0), a teammate by the team's
-   radio (route 1, a headset; with no headset it is 2, bins 0 to 2 on port 4:
-   voice_route_apply_port_state 0x57d60). So the copy with no headset
-   (PORT_TEST_SPEAKERS) must have the talker on at the speakers with the bins
-   the game gave, the talk fed to the voice source, and all of it played by the
-   end; the others print what they had. The host may find no level ground inside
-   its reach for a player (then it stays where it is), so a copy judges by where
-   its player stood while the host talked, as the voice turns do: inside the
-   reach, those checks; outside it, nothing of the talk may be fed to the
-   speakers or held there (the talker's game sends a listener out of reach
-   nothing); at the edge, only the line. The map's frames must run
-   SPEAK_MAP_FROM ms, the file and the listen, or the talk is left out */
-enum { SPEAK_MAP_PLACE = 10000, SPEAK_MAP_FROM = 12000 };
-/* the walk before the talk or the voice turns (safe_walk, below): the
-   frames it let the stick go at a drop, and whether it said so */
+/* ---- the sound file in the map (PORT_TEST_SPEAK, with no gamepad actions) ----
+   After SPEAK_MAP_PLACE milliseconds in the map the gamepads rest, and the host
+   puts every other player inside its own voice's reach. From SPEAK_MAP_FROM on it
+   speaks the sound file again, and every client follows the talk as in the lobby.
+   When the time in the map is too short for all of it, there is no such talk.
+
+   In a map the game plays a talker near by on the speakers, in the mix that its
+   place gives (voice_talker_update_active_routes 0x56df0,
+   voice_talker_set_speaker_mix 0x58590). The copy with no headset
+   (PORT_TEST_SPEAKERS) checks that: the talker is on the speakers, the whole talk
+   is fed to the sound device's voice source, and all of it is played by the end.
+   The other copies print what they had.
+
+   The host may find no level ground for a player, which then stays where it is.
+   So a copy judges by where its player stood while the host talked: inside the
+   reach by those checks; outside it, nothing of the talk may come to the
+   speakers; at the reach's edge it judges nothing. */
+enum { SPEAK_MAP_PLACE = 10000, SPEAK_MAP_FROM = 12000 };	/* milliseconds */
+/* the walk that keeps off drops before a talk (safe_walk in
+   system_link_game_test_map.h): the frames in which it let go of the stick, and
+   whether it said so */
 static long safe_walk_held;
 static bool safe_walk_told;
+
+/* this copy's counts of that talk */
 struct s_speak_map
 {
-	bool wanted;
-	bool placed;
+	bool wanted;		/* there is to be one */
+	bool placed;		/* the host has put the others in their places */
 	bool begun;
-	bool ended;
+	bool ended;		/* the listen too */
 	long frames;		/* this copy's frames from the talk's start to the listen's end */
 	long marked[SAMPLED_PLAYERS];	/* of them, those in which the game took the player as talking */
 	long on_frames[SAMPLED_PLAYERS];	/* those in which the game had the player on the speakers */
-	unsigned int held_most[SAMPLED_PLAYERS];
-	unsigned int held_end[SAMPLED_PLAYERS];
-	unsigned int fed[SAMPLED_PLAYERS];	/* frames fed to the speakers over the talk and listen */
+	unsigned int held_most[SAMPLED_PLAYERS];	/* the most samples the voice source held of it, */
+	unsigned int held_end[SAMPLED_PLAYERS];		/* and how many at the end */
+	unsigned int fed[SAMPLED_PLAYERS];	/* its frames fed to the speakers */
 	unsigned int given;	/* the host: frames its microphone gave */
 	real nearest;		/* a client: how far the lobby's talker was from its own player while it talked */
 	real farthest;
@@ -586,6 +618,7 @@ struct s_speak_map
 };
 static s_speak_map speak_map;
 
+/* a game in the map begins, of so many seconds; acting: with the gamepads' actions */
 static void speak_map_begin(long seconds, long acting)
 {
 	memset(&speak_map, 0, sizeof(speak_map));
@@ -595,14 +628,17 @@ static void speak_map_begin(long seconds, long acting)
 	speak_map.farthest = -1.0f;
 }
 
+/* a frame of it, milliseconds into the map */
 static void speak_map_frame(long own, bool hosting, unsigned int milliseconds)
 {
 	if (!speak_map.wanted || speak_map.ended)
 		return;
+
+	/* the host puts the others in their places */
 	if (hosting && !speak_map.placed && milliseconds >= SPEAK_MAP_PLACE && own != NONE)
 	{
-		/* the host's player needs a unit on foot to be talked round: it
-		   waits for one (a respawn) until the talk begins */
+		/* round its own player, which must be on foot. When it is dead, that has
+		   time until just before the talk */
 		long parent = NONE;
 		if ((player_unit(own, &parent) != NONE && parent == NONE) || milliseconds >= SPEAK_MAP_FROM - 200)
 		{
@@ -615,6 +651,8 @@ static void speak_map_frame(long own, bool hosting, unsigned int milliseconds)
 	}
 	if (milliseconds < SPEAK_MAP_FROM)
 		return;
+
+	/* the talk begins, and ends when the listen after it is over */
 	unsigned int into = milliseconds - SPEAK_MAP_FROM;
 	if (!speak_map.begun)
 	{
@@ -637,6 +675,8 @@ static void speak_map_frame(long own, bool hosting, unsigned int milliseconds)
 		speak_map.given = port_voice_captured(0) - speak_map.mark.given;
 		return;
 	}
+
+	/* what this copy sees of it */
 	speak_map.frames++;
 	real a[3], b[3];
 	if (!hosting && into < (unsigned int)speak_milliseconds && speak_lobby_talker != NONE && own != NONE &&
@@ -660,6 +700,7 @@ static void speak_map_frame(long own, bool hosting, unsigned int milliseconds)
 	}
 }
 
+/* after the frames in the map: what came of the talk */
 static void speak_map_report(long own, bool hosting)
 {
 	if (!speak_map.wanted)
@@ -676,8 +717,9 @@ static void speak_map_report(long own, bool hosting)
 		check(speak_map.given > 0, "voice: the host's microphone has something to say in the map");
 		return;
 	}
-	/* the talker: the lobby's, or else the player the game took as
-	   talking most */
+
+	/* the talker: the lobby's, or else the player that the game most often took
+	   as talking; and where it was */
 	long talker = speak_lobby_talker;
 	for (long i = 0; talker == NONE && i < SAMPLED_PLAYERS; i++)
 		if (i != own && speak_map.marked[i] > 0 && (talker == NONE || speak_map.marked[i] > speak_map.marked[talker]))
@@ -693,6 +735,9 @@ static void speak_map_report(long own, bool hosting)
 			check(false, "speakers: the game takes the host as talking (in the lobby or the map)");
 		return;
 	}
+
+	/* what this copy had of it. With no headset the talk's frames count as changed
+	   ones, since they are not the scripted headset's */
 	s_voice_heard heard;
 	voice_since(&speak_map.mark, talker, &heard);
 	unsigned int got = speakers_asked ? heard.frames + heard.changed : heard.frames;
@@ -712,6 +757,10 @@ static void speak_map_report(long own, bool hosting)
 	printf("%sspeakers in the map: the game had player %ld on them in %ld of %ld frames, with its last bins %u (%s); %u of its frames were fed to the voice source, which held at most %u samples and holds %u at the end\n",
 		who, talker, speak_map.on_frames[talker], speak_map.frames, count, count ? list : "none", speak_map.fed[talker],
 		speak_map.held_most[talker], speak_map.held_end[talker]);
+
+	/* the copy with no headset, by the first letter of the words that say where its
+	   player stood: at the edge, or with no distance known, there is nothing to
+	   judge */
 	if (!speakers_asked || where[0] == 'a' || where[0] == 'n')
 		return;
 	if (where[0] == 'o')

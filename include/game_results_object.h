@@ -12,11 +12,49 @@
 
 enum
 {
-	k_results_map_path_capacity = 0x104,
 	k_results_event_capacity = 1000,
-	k_results_event_bytes = 0x24,
-	k_results_player_view_offset = 4
+	k_event_player_count = 2,
+	k_results_player_view_offset = offsetof(s_game_results_player_record, active)
 };
+
+// A kill stores both positions. An objective event uses the second position for objective_index
+// (team slot, 8 for neutral, ball slot, or NONE for a hill) and objective_type (1 flag, 2 bomb,
+// 3 ball, 4 hill). Time is in seconds since the match began.
+struct s_result_event
+{
+	byte type;
+	union
+	{
+		struct
+		{
+			byte player_index;
+			byte other_player_index;
+		};
+		char players[k_event_player_count];  /* roster changes use NONE for a departed player */
+	};
+	byte unknown03;
+	point3f position;
+	union
+	{
+		point3f other_position;
+		struct
+		{
+			long objective_index;
+			long objective_type;
+		};
+	};
+	long damage_category;
+	long time_seconds;
+};
+CHECK_SIZE(s_result_event, 0x24);
+CHECK_OFFSET(s_result_event, player_index, 1);
+
+// Copy every event as whole words, including the unused bytes of the union.
+struct s_game_results_event_words
+{
+	dword data[sizeof(s_result_event) / sizeof(dword)];
+};
+CHECK_SIZE(s_game_results_event_words, sizeof(s_result_event));
 
 /* g_game_results keeps recording state before the block shared with postgame statistics and uploads. */
 struct s_game_results
@@ -45,28 +83,36 @@ struct s_game_results
 	{
 		struct
 		{
-			byte unknown0148[0x18c - 0x148];
+			byte variant_header[k_game_variant_engine_offset];
 			dword game_type;                           /* e_match_engine */
 			dword variant_flags;                       /* bit 0 marks a team game */
-			byte unknown0194[0x360 - 0x194];
+			byte variant_settings[k_game_variant_size - k_game_variant_rule_flags_offset - sizeof(dword)];
+		};
+		byte options[k_game_variant_size];  /* the variant copied from the game options */
+	};
+	long map_id;
+	union
+	{
+		struct
+		{
+			char map_path_prefix[k_map_path_length - k_results_start_time_offset];
 			s_game_results_player_records player_records;  /* the start and end times and the players */
 		};
 		/* The same bytes as game_results_start fills them in. The map path runs into the first 0x20 bytes of
 		   player_records. */
 		struct
 		{
-			byte options[k_game_variant_size];         /* the game variant, from the options of the game */
-			long map_id;                               /* the map's identifier */
-			char map_path[k_results_map_path_capacity];  /* the map's path */
-			byte unknown0380[0x394 - 0x380];
+			char map_path[k_map_path_length];
+			s_flagged_value start_time;
+			s_flagged_value end_time;
+			byte first_record_prefix[k_results_player_view_offset];
 			s_game_results_player_view players[k_results_slot_count];
 		};
 	};
 	s_game_results_team_entry teams[k_results_slot_count];  /* includes unused team slots */
 	s_game_results_counters counters;          /* the statistics of each player, pair of players and team */
-	/* Circular log of kills, objective holders and scores. Each s_result_event in game_results_recording.cpp
-	   records seconds since the match began. */
-	byte samples[k_results_event_capacity * k_results_event_bytes];
+	/* Circular log of kills, objective holders and scores. */
+	byte samples[k_results_event_capacity * sizeof(s_result_event)];
 	s_game_results_machine addresses[k_results_slot_count];  /* machine slots, indexed by each player's address_index */
 	byte unknowndce4[0xdce8 - 0xdce4];
 };
@@ -82,6 +128,9 @@ CHECK_OFFSET(s_game_results, game_type, 0x18c);
 CHECK_OFFSET(s_game_results, variant_flags, 0x190);
 CHECK_OFFSET(s_game_results, player_records, 0x360);
 CHECK_OFFSET(s_game_results, options, 0x148);
+CHECK_OFFSET(s_game_results, map_id, 0x278);
+CHECK_OFFSET(s_game_results, start_time, offsetof(s_game_results, player_records) + k_results_start_time_offset);
+CHECK_OFFSET(s_game_results, end_time, offsetof(s_game_results, player_records) + k_results_end_time_offset);
 CHECK_LAYOUT(offsetof(s_game_results, players) == 0x10 + 0x384);
 CHECK_OFFSET(s_game_results, teams, 0xdd4);
 CHECK_OFFSET(s_game_results, counters, 0xf54);

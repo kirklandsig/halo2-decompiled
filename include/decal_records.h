@@ -35,8 +35,11 @@ enum
 	_decal_color_interpolation_bit = 1,  /* two bits, the flags of color_interpolate */
 	k_decal_follows_direction_flag = 8,  /* turned along the direction of the hit */
 	k_decal_snaps_direction_flag = 0x20,  /* that turn is one of eight */
-	k_decal_keeps_proportions_flag = 0x100,  /* those of its bitmap */
+	/* Height uses the bitmap height to width ratio once for a whole bitmap, twice for a sprite. */
+	k_decal_scale_height_by_aspect_flag = 0x100,
 };
+
+#define k_pixel32_alpha_opaque 0xff
 
 enum { k_decal_texture_settings_offset = 0x6c };
 
@@ -100,6 +103,8 @@ struct s_decal_texture_settings
 };
 CHECK_SIZE(s_decal_texture_settings, 0x24);
 CHECK_OFFSET(s_decal_texture_settings, bitmap_index, 0x20);
+CHECK_LAYOUT(k_decal_texture_settings_offset + offsetof(s_decal_texture_settings, bitmap_index) ==
+	offsetof(s_decal_tag_settings, bitmap_index));
 
 /* A vertex as the vertex cache holds it, with u, v and the luminance in 32 bits (vector3d_pack) */
 struct s_decal_quad_vertex
@@ -184,7 +189,7 @@ struct s_decal_recent_placement
 CHECK_SIZE(s_decal_recent_placement, 0x2c);
 
 /* The decals in the game state: a list for each layer and cluster and one for the decals in no cluster.
-   protected_count is the number of decals with is_cache_protected. */
+   protected_count counts protected records. decal_create can leave an increment behind. */
 struct s_decal_globals
 {
 	long layer_cluster_heads[k_decal_layer_count][k_decal_cluster_limit];

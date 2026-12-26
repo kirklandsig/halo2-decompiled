@@ -60,6 +60,8 @@
 
 enum
 {
+	// Evasion passes the query mask straight to the BSP, as in the original.
+	// Its low bits select entry into solid and skip two-sided crossings and surfaces with flag 2.
 	k_evasion_bsp_mask = k_collision_path_clearance_mask,
 	k_transition_memory_seconds = 5,
 	k_first_unrestricted_jump_class = 7,
@@ -217,7 +219,7 @@ bool actor_choose_evasion_direction(point2f const *heading, long actor_index, re
 			if (((s_actor_view *)actor)->moving_flag)
 			{
 				vector2f left = { 0.0f - heading->y, heading->x };
-				real side = dot_product2d((vector2f const *)&actor->steering_vector, &left);
+				real side = dot_product2d((vector2f const *)&actor->path_direction, &left);
 				if (side > k_minimum_steering_component)
 				{
 					selected = _evade_left;
@@ -279,7 +281,7 @@ real actor_get_jump_launch_speed(long actor_index, bool *unrestricted)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	s_moving_object *object = moving_object_get(actor->unit_index);
-	s_character_movement_view *definition = (s_character_movement_view *)character_movement_settings_get(actor->tag_index);
+	s_character_movement_view *definition = (s_character_movement_view *)character_movement_settings_get(actor->character_index);
 	real result = k_default_jump_speed;
 	if (unrestricted)
 		*unrestricted = false;
@@ -305,8 +307,8 @@ bool actor_apply_jump_velocity(long actor_index, vector3f *velocity_out, bool pr
 	s_actor_moving *actor = actor_moving_get(actor_index);
 
 	if (actor->vehicle_index == NONE && actor->has_jump_velocity)
-		vector3f_assign(velocity_out, actor->jump_direction_x * actor->horizontal_jump_speed,
-			actor->jump_direction_y * actor->horizontal_jump_speed, actor->vertical_jump_speed);
+		vector3f_assign(velocity_out, actor->jump_direction_x * actor->launch_horizontal_speed,
+			actor->jump_direction_y * actor->launch_horizontal_speed, actor->launch_vertical_speed);
 	actor->has_jump_velocity = false;
 	return true;
 }
@@ -638,27 +640,27 @@ long actor_choose_animation_mode(long actor_index)
 	return result;
 }
 
-// The route starts at s_actor_view::has_valid_path. A direct route uses just its first step.
+// The direct perch writes one step at s_actor_view::has_valid_path. Unlike s_flight_path_result
+// and s_path_result_view it writes both the count and index as Booleans.
 struct s_actor_move_request
 {
-	bool active;
+	bool has_valid_path;
 	byte unknown01[3];
-	s_path_node_position target;
-	long target_sector_index;
-	real distance;
-	s_path_node_position start;
+	s_path_node_position path_destination;
+	long path_destination_sector_index;
+	real path_destination_gap;
+	s_path_node_position path_start;
 	bool is_path_complete;
-	// The direct path writes the count and index as Booleans.
 	bool path_count;
 	union { bool path_index_as_bool; char path_index; };
 	byte unknown2f;
-	s_actor_point_entry steps[k_actor_path_step_count];
+	s_actor_point_entry path_entries[k_actor_path_step_count];
 	long blocking_object_index;
-	short obstacle_type;
+	short obstacle_action;
 	byte unknowna6[0xc4 - 0xa6];
 };
 
-CHECK_OFFSET(s_actor_move_request, steps, 0x30);
+CHECK_OFFSET(s_actor_move_request, path_entries, 0x30);
 CHECK_OFFSET(s_actor_move_request, blocking_object_index, 0xa0);
 CHECK_SIZE(s_actor_move_request, 0xc4);
 
@@ -674,22 +676,22 @@ bool actor_build_direct_perch_path(long actor_index, s_reference reference, s_ac
 	{
 		actor_update_path_location(actor_index);
 		memset(request, 0, sizeof(*request));
-		request->start = actor->path_location;
+		request->path_start = actor->path_location;
 		// The path point includes the firing position flags in its last two bytes.
-		request->target = *(s_path_node_position *)target;
-		request->target_sector_index = target->sector_index;
-		request->distance = 0.0f;
+		request->path_destination = *(s_path_node_position *)target;
+		request->path_destination_sector_index = target->sector_index;
+		request->path_destination_gap = 0.0f;
 		request->is_path_complete = true;
 		request->path_count = true;
 		request->path_index_as_bool = false;
-		request->steps[0].unknown02 = 0;
-		request->steps[0].surface_index = NONE;
-		request->steps[0].point = *(s_path_node_position *)target;
-		request->steps[0].node_index = target->sector_index;
-		request->steps[0].type = _path_step_perch;
+		request->path_entries[0].unknown02 = 0;
+		request->path_entries[0].surface_index = NONE;
+		request->path_entries[0].point = *(s_path_node_position *)target;
+		request->path_entries[0].node_index = target->sector_index;
+		request->path_entries[0].type = _path_step_perch;
 		request->blocking_object_index = NONE;
-		request->obstacle_type = NONE;
-		request->active = true;
+		request->obstacle_action = NONE;
+		request->has_valid_path = true;
 		result = true;
 	}
 	return result;
@@ -722,8 +724,8 @@ bool actor_has_reached_waypoint(long actor_index, long object_index, point3f con
 	}
 	else if (!last)
 	{
-		s_path_node_position *next = &path->steps[path->path_index + 1].point;
-		path_point_vector_between(&path->steps[path->path_index].point, next, &direction);
+		s_path_node_position *next = &path->path_entries[path->path_index + 1].point;
+		path_point_vector_between(&path->path_entries[path->path_index].point, next, &direction);
 		if (vector3f_normalize_get_length(&direction) > k_minimum_heading_length)
 			direction_valid = true;
 	}
@@ -1289,15 +1291,6 @@ failed:
 done:
 	return result;
 }
-
-struct s_avoidance_trace
-{
-	real distance;
-	long sector;
-	long edge;
-	short obstacle;
-	short group;
-};
 
 static inline void point_along_vector2d(point2f const *point, vector2f const *vector, real distance, point2f *result)
 {

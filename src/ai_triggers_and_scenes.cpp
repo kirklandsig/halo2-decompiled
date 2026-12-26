@@ -4,6 +4,7 @@
    actors: the code here finds the best actors for its roles and starts it. */
 
 #include "ai_triggers_and_scenes.h"
+#include "character_tag_accessors.h"
 #include "model_tag.h"
 #include "object_tag_definitions.h"
 #include "player_datum.h"
@@ -151,24 +152,6 @@ struct s_ai_scene_assignment
 };
 CHECK_SIZE(s_ai_scene_assignment, 0x8c);
 
-struct s_ai_scene_character_variant
-{
-	long model_variant_override;
-	short model_variant_index;
-	short unknown06;
-	long dialogue_name;
-};
-
-struct s_ai_scene_character_options
-{
-	byte unknown00[0x2c];
-	long variant_count;
-	s_ai_scene_character_variant *variants;
-};
-
-CHECK_SIZE(s_ai_scene_character_variant, 0xc);
-CHECK_OFFSET(s_ai_scene_character_variant, dialogue_name, 8);
-
 // An actor already cast, without a unit or without an unused matching dialogue scores zero.
 // Otherwise the score is the speaker weight plus 1 for keeping the current dialogue. A role with
 // no dialogue list always earns that bonus and leaves dialogue_name at zero. Only a change sets
@@ -217,7 +200,7 @@ real ai_scene_score_candidate(long actor_index, s_ai_scene_role const *role,
 choose_alternative:
 		// Take the first unused name in role order that this character can supply.
 		{
-			s_ai_scene_character_options *character = (s_ai_scene_character_options *)g_tag_instances[(actor->character_index) & 0xffff].bytes;
+			s_character_definition *character = (s_character_definition *)g_tag_instances[(actor->character_index) & 0xffff].bytes;
 			long character_variant_count = character->variant_count;
 			if (character_variant_count <= 0)
 				goto done;
@@ -231,7 +214,7 @@ choose_alternative:
 				}
 				for (short character_variant_index = 0; character_variant_index < character_variant_count; character_variant_index++)
 				{
-					s_ai_scene_character_variant const *character_variant = &character->variants[character_variant_index];
+					s_actor_variant_entry const *character_variant = &character->variants[character_variant_index];
 					if (character_variant->dialogue_name == *wanted_name)
 					{
 						*dialogue_name = character_variant->dialogue_name;

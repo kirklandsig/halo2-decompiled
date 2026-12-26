@@ -5,7 +5,7 @@ short g_actor_behavior_result_none = NONE, g_actor_behavior_result_continue;
 static s_actor_view port_actor;
 static s_prop_node_view port_node;
 
-s_prop_tracking_view *prop_view_get_from_node(s_prop_node *) { return NULL; }
+s_prop_tracking_view *prop_view_get_from_node(s_prop_datum *) { return NULL; }
 
 /* Pass 0 for the target reference or NONE for an actor without a target. */
 static void port_make_actor(long target)
@@ -17,5 +17,5 @@ static void port_make_actor(long target)
 	g_actors = &actors;
 	g_prop_references = &props;
 	port_actor.prop_ref_index = target;
-	port_node.view_index = NONE;
+	port_node.tracking_index = NONE;
 }

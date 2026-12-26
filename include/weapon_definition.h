@@ -56,8 +56,143 @@ enum
 	k_weapon_blocks_unit_zoom_byte_mask = 1
 };
 
-struct s_weapon_player_animation;
-struct s_weapon_barrel_definition;
+// A character can have its own model and graph for the same weapon.
+struct s_weapon_player_animation
+{
+	byte unknown00[4];
+	long render_model_index;
+	byte unknown08[4];
+	long animation_graph_index;
+};
+CHECK_SIZE(s_weapon_player_animation, 0x10);
+CHECK_OFFSET(s_weapon_player_animation, animation_graph_index, 0xc);
+
+enum { k_weapon_aim_offset_count = 3 };
+
+// The alternate spread and damage settings use the blend supplied by the unit.
+struct s_weapon_barrel_definition
+{
+	union
+	{
+		long flags;
+		byte flags_low;
+		struct
+		{
+			dword tracks_aim_target : 1;
+			dword randomizes_firing_effects : 1;
+			dword allows_partial_shots : 1;
+			dword uses_all_markers : 1;
+			dword pulses_on_chambering : 1;
+			dword no_spread_when_zoomed : 1;
+			dword uses_marker_aim : 1;
+			dword shares_random_direction : 1;
+			dword aims_from_average : 1;
+			dword waits_for_burst_end : 1;
+			dword waits_for_recovery_end : 1;
+			dword keeps_fire_request : 1;
+			dword cycles_markers : 1;
+			dword tracks_stored_target : 1;
+			dword : 18;
+		};
+	};
+	real initial_shots_per_second;
+	real final_shots_per_second;
+	byte unknown0c[8];
+	real accumulator_scale;
+	real firing_permutation_threshold;
+	short minimum_burst;
+	short maximum_burst;
+	real recovery_time;
+	real late_recovery_fraction;
+	short magazine_index;
+	short rounds_per_shot; // Rounds charged for each shot, including extra shots in the same tick.
+	short rounds_minimum; // Minimum loaded count even when partial shots are allowed.
+	short tracer_interval;
+	long name;
+	short projectile_mode;
+	short firing_noise;
+	byte unknown38[8];
+	real damaged_deflection_minimum;
+	real damaged_deflection_maximum;
+	byte unknown48[8];
+	real alternate_spread_rise;
+	real alternate_spread_decay;
+	real alternate_minimum_angle;
+	real alternate_spread_minimum;
+	real alternate_spread_maximum;
+	real alternate_damage_scale;
+	short spread_mode;
+	short projectile_count;
+	real projectile_spacing;
+	real minimum_angle;
+	real spread_minimum;
+	real spread_maximum;
+	real aim_offsets[k_weapon_aim_offset_count];
+	byte damage_reporting_type;
+	byte unknown89[0x90 - 0x89];
+	long projectile_definition_index;
+	byte unknown94[4];
+	long area_damage_index;
+	real shot_pulse_setting;
+	real shot_output_setting;
+	real heat_per_shot;
+	real battery_cost_per_shot;
+	byte unknownac[4];
+	real kick_minimum;
+	real kick_maximum;
+	byte unknownb8[8];
+	short kick_transition;
+	byte unknownc2[2];
+	real kick_rise;
+	real kick_decay;
+	real shot_output_decay;
+	real shot_pulse_decay;
+	real firing_level_rise;
+	real firing_level_decay;
+	real spread_rise;
+	real spread_decay;
+	long firing_effect_count;
+	struct s_weapon_firing_effect *firing_effects;
+};
+
+CHECK_OFFSET(s_weapon_barrel_definition, accumulator_scale, 0x14);
+CHECK_OFFSET(s_weapon_barrel_definition, firing_permutation_threshold, 0x18);
+CHECK_OFFSET(s_weapon_barrel_definition, tracer_interval, 0x2e);
+CHECK_OFFSET(s_weapon_barrel_definition, projectile_mode, 0x34);
+CHECK_OFFSET(s_weapon_barrel_definition, firing_noise, 0x36);
+CHECK_OFFSET(s_weapon_barrel_definition, damaged_deflection_minimum, 0x40);
+CHECK_OFFSET(s_weapon_barrel_definition, damaged_deflection_maximum, 0x44);
+CHECK_OFFSET(s_weapon_barrel_definition, alternate_spread_rise, 0x50);
+CHECK_OFFSET(s_weapon_barrel_definition, alternate_spread_decay, 0x54);
+CHECK_OFFSET(s_weapon_barrel_definition, alternate_minimum_angle, 0x58);
+CHECK_OFFSET(s_weapon_barrel_definition, alternate_spread_minimum, 0x5c);
+CHECK_OFFSET(s_weapon_barrel_definition, alternate_spread_maximum, 0x60);
+CHECK_OFFSET(s_weapon_barrel_definition, alternate_damage_scale, 0x64);
+CHECK_OFFSET(s_weapon_barrel_definition, spread_mode, 0x68);
+CHECK_OFFSET(s_weapon_barrel_definition, projectile_count, 0x6a);
+CHECK_OFFSET(s_weapon_barrel_definition, projectile_spacing, 0x6c);
+CHECK_OFFSET(s_weapon_barrel_definition, minimum_angle, 0x70);
+CHECK_OFFSET(s_weapon_barrel_definition, spread_minimum, 0x74);
+CHECK_OFFSET(s_weapon_barrel_definition, spread_maximum, 0x78);
+CHECK_OFFSET(s_weapon_barrel_definition, aim_offsets, 0x7c);
+CHECK_OFFSET(s_weapon_barrel_definition, damage_reporting_type, 0x88);
+CHECK_OFFSET(s_weapon_barrel_definition, projectile_definition_index, 0x90);
+CHECK_OFFSET(s_weapon_barrel_definition, area_damage_index, 0x98);
+CHECK_OFFSET(s_weapon_barrel_definition, shot_output_setting, 0xa0);
+CHECK_OFFSET(s_weapon_barrel_definition, heat_per_shot, 0xa4);
+CHECK_OFFSET(s_weapon_barrel_definition, kick_minimum, 0xb0);
+CHECK_OFFSET(s_weapon_barrel_definition, kick_maximum, 0xb4);
+CHECK_OFFSET(s_weapon_barrel_definition, kick_transition, 0xc0);
+CHECK_OFFSET(s_weapon_barrel_definition, kick_rise, 0xc4);
+CHECK_OFFSET(s_weapon_barrel_definition, kick_decay, 0xc8);
+CHECK_OFFSET(s_weapon_barrel_definition, shot_output_decay, 0xcc);
+CHECK_OFFSET(s_weapon_barrel_definition, shot_pulse_decay, 0xd0);
+CHECK_OFFSET(s_weapon_barrel_definition, firing_level_rise, 0xd4);
+CHECK_OFFSET(s_weapon_barrel_definition, firing_level_decay, 0xd8);
+CHECK_OFFSET(s_weapon_barrel_definition, spread_rise, 0xdc);
+CHECK_OFFSET(s_weapon_barrel_definition, spread_decay, 0xe0);
+CHECK_OFFSET(s_weapon_barrel_definition, firing_effects, 0xe8);
+CHECK_SIZE(s_weapon_barrel_definition, 0xec);
 
 /* The weapon fills each magazine from initial_rounds first and puts the remainder in reserve. */
 struct s_weapon_magazine_definition
@@ -141,7 +276,8 @@ struct s_unit_melee_box
 };
 CHECK_OFFSET(s_unit_melee_box, damage_reporting_type, 0x4c);
 
-/* All copies of a weapon share this tag. The weapon object keeps the current heat, charge and rounds. */
+/* All copies of a weapon share this tag. The weapon object keeps the current heat, charge and rounds.
+   s_first_person_weapon_definition in first_person_users.cpp continues through the view offset. */
 struct s_weapon_definition
 {
 	byte object_type;
@@ -249,7 +385,7 @@ struct s_weapon_definition
 	s_weapon_player_animation *player_animations;  /* indexed by the player's character representation */
 	byte unknown2b0[4];
 	long hud_layout_index;
-	byte unknown2b8[0x2c0 - 0x2b8];
+	s_tag_array preload_list;
 	long magazine_count;
 	s_weapon_magazine_definition *magazines;
 	long trigger_count;
@@ -258,7 +394,11 @@ struct s_weapon_definition
 	s_weapon_barrel_definition *barrels;
 	real switch_on_rate;  /* change in switch value per second */
 	real switch_off_rate;  /* change in switch value per second */
-	byte unknown2e0[0x2f4 - 0x2e0];
+	real movement_sway_acceleration;
+	real movement_sway_speed;
+	real look_sway_acceleration;
+	real look_sway_speed;
+	byte unknown2f0[4];
 	long deployed_definition_index;
 	byte unknown2f8[0x2fc - 0x2f8];
 	long depletion_effect;

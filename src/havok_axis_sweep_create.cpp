@@ -25,7 +25,7 @@ c_havok_world_broadphase *__cdecl havok_axis_sweep_create(long bounds_minimum, l
 // @retail 0x2e4ff0
 c_havok_axis_sweep::~c_havok_axis_sweep()
 {
-	for (int i = 0; i < entry_count; i++)
+	for (int i = 0; i < boundary_count; i++)
 	{
 		entries[i].~s_havok_sweep_grid_entry();
 	}

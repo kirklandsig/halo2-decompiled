@@ -3,21 +3,7 @@
 // Support queries return zero in all four components. The vertex returned by
 // havok_sphere_get_vertices carries the radius in its fourth component.
 #include <xmmintrin.h>
-
-// kind holds the vertex count and stride is the distance in bytes between vertices.
-struct s_havok_sphere_vertex_layout
-{
-	long kind;
-	bool flag;
-	long stride;
-
-	s_havok_sphere_vertex_layout(long kind_, long stride_, bool flag_)
-	{
-		kind = kind_;
-		stride = stride_;
-		flag = flag_;
-	}
-};
+#include "havok_shape_vertex_layout.h"
 
 struct s_havok_sphere_placement
 {
@@ -33,7 +19,7 @@ public:
 	long field_8;
 	float radius;
 
-	s_havok_sphere_vertex_layout get_descriptor() const;
+	s_havok_shape_vertex_layout get_descriptor() const;
 	void havok_sphere_get_support_vertex(long a, __m128 *out) const;
 	void havok_sphere_gather_vertices(long a, int count, __m128 *out) const;
 	void havok_sphere_get_first_vertex(__m128 *out) const;
@@ -41,9 +27,9 @@ public:
 };
 
 // @retail 0x2decd0
-s_havok_sphere_vertex_layout c_havok_centered_sphere::get_descriptor() const
+s_havok_shape_vertex_layout c_havok_centered_sphere::get_descriptor() const
 {
-	return s_havok_sphere_vertex_layout(1, 0x10, true);
+	return s_havok_shape_vertex_layout(1, 0x10, true);
 }
 
 // @retail 0x2decf0

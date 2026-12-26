@@ -15,7 +15,7 @@ For a particular part of the game, choose a note below. Each links to the files 
 - [Post-mortem](POSTMORTEM.md) describes how the last functions came to match.
 
 [Renames](RENAMES.tsv) maps old names to current ones. [Progress](PROGRESS.md) and [scores](scores.csv) record the work.
-The original [design](specs/2026-10-01-project-setup-design.md) and [plan](plans/2026-10-01-project-setup.md) describe the first tools.
+The original [design](history/2026-10-01-project-setup-design.md) and [plan](history/2026-10-01-project-setup-plan.md) describe the first tools.
 
 ## Characters
 

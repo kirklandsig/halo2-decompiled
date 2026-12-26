@@ -34,7 +34,6 @@ enum
 };
 
 /* Distances and tolerances for sector traces, plane intersections and ground probes. */
-#define k_maximum_real 3.4028235e38f
 #define k_trace_initial_distance -0.1f
 #define k_trace_backward_step_limit -0.1
 #define k_trace_crossing_limit 200
@@ -162,7 +161,7 @@ bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *or
 	result->sector_index = NONE;
 	result->edge_index = (word)NONE;
 	result->distance = distance;
-	result->jump_transition_distance = k_maximum_real;
+	result->jump_transition_distance = k_real_max;
 	result->has_jump_transition = false;
 	real last_distance = k_trace_initial_distance;
 	if (pathfinding && sector_index != target_sector_index && sector_index >= 0 && sector_index < pathfinding->node_count)
@@ -447,17 +446,6 @@ struct s_obstacle_hit
 {
 	real distance;
 	short index;
-	short group;
-};
-
-/* The trace records the blocking edge (0xffff for none) or obstacle and its group.
-   The sector comes from the center line at the reported distance. */
-struct s_avoidance_trace
-{
-	real distance;
-	long sector;
-	long edge;
-	short obstacle;
 	short group;
 };
 

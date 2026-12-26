@@ -13,14 +13,13 @@ class c_havok_allocated_capsule : public c_havok_rounded_shape_base
 public:
 	enum
 	{
-		_havok_memory_tag_shape = 0x22,
 		k_havok_object_has_name_flag = 0x8000,
 		k_havok_object_size_mask = 0x7fff,
 		_havok_shape_kind_capsule = 7,
 		k_capsule_vertex_count = 2
 	};
 
-	HAVOK_REFERENCED_NEW(_havok_memory_tag_shape)
+	HAVOK_REFERENCED_NEW(k_havok_shape_memory_tag)
 
 	/* Each endpoint also holds the radius in its fourth component. */
 	__m128 first;
@@ -70,7 +69,7 @@ public:
 
 	/* The descriptor gives the endpoint count and byte stride. get_vertex_storage returns the
 	   address of the first endpoint for every index. */
-	virtual struct s_havok_capsule_vertex_layout get_descriptor() const;
+	virtual struct s_havok_shape_vertex_layout get_descriptor() const;
 	virtual long *get_vertex_storage(long index);
 
 	/* Selects the farther endpoint, the second on a tie. The fourth lane encodes its byte offset. */
@@ -82,7 +81,7 @@ public:
 
 	/* The initial support vertex is the second endpoint. */
 	virtual void get_first_vertex(__m128 *out) const;
-	virtual long vertex_count() const { return k_capsule_vertex_count; }
+	virtual long vertex_limit() const { return k_capsule_vertex_count; }
 };
 
 #endif

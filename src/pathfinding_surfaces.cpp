@@ -67,22 +67,6 @@ enum e_contact_surface_type
 	_contact_surface_object = 4
 };
 
-/* The flight fields of s_biped_movement_input in character_physics_records.h.
-   character_physics_set_flight_input writes target as velocity along forward, left and up,
-   and rate as the acceleration or deceleration in acceleration. */
-struct s_motion_adjustment
-{
-	byte unknown00[0x20];
-	real scale;
-	byte unknown24[0xf4 - 0x24];
-	vector3f forward;
-	byte unknown100[0x124 - 0x100];
-	vector3f current;
-	byte unknown130[8];
-	vector3f target;
-	real rate;
-};
-
 struct s_motion_adjustment_result
 {
 	byte unknown00[0xc];
@@ -92,14 +76,14 @@ struct s_motion_adjustment_result
 // Scales the requested flight velocity and converts it to world space. The velocity changes by at most
 // the acceleration times the tick duration. Each call also counts down one tick of flight recovery.
 // @retail 0x1fa810
-void __stdcall character_physics_compute_flight_velocity(long *ticks, s_motion_adjustment_result *out, s_motion_adjustment const *state)
+void __stdcall character_physics_compute_flight_velocity(long *ticks, s_motion_adjustment_result *out, s_biped_movement_input const *state)
 {
 	vector3f left;
 	vector3f up;
 	vector3f forward;
 	axes_from_forward_and_up(&state->forward, g_real_math_up3d, &forward, &left, &up);
 	vector3f target;
-	vector3f_scale(&state->target, state->scale, &target);
+	vector3f_scale(&state->velocity, state->scale, &target);
 	vector3f desired;
 	vector3f_scale(&state->forward, target.i, &desired);
 	desired.i += target.j * left.i;
@@ -109,18 +93,18 @@ void __stdcall character_physics_compute_flight_velocity(long *ticks, s_motion_a
 	desired.j += target.k * up.j;
 	desired.k += target.k * up.k;
 	vector3f offset;
-	offset.i = desired.i - state->current.i;
-	offset.j = desired.j - state->current.j;
-	offset.k = desired.k - state->current.k;
+	offset.i = desired.i - state->body_velocity.i;
+	offset.j = desired.j - state->body_velocity.j;
+	offset.k = desired.k - state->body_velocity.k;
 	vector3f normalized = offset;
 	real length = normalize3d(&normalized);
-	real step = g_game_time_globals->seconds_per_tick * state->rate;
+	real step = g_game_time_globals->seconds_per_tick * state->acceleration;
 	vector3f motion;
 	if (length > step)
 		vector3f_scale(&normalized, step, &motion);
 	else
 		motion = offset;
-	vector3f_add(&motion, &state->current, &out->velocity);
+	vector3f_add(&motion, &state->body_velocity, &out->velocity);
 	*ticks = *ticks - 1 < 0 ? 0 : *ticks - 1;
 }
 
@@ -411,18 +395,6 @@ struct s_contact_surface_owner
 	long range_count;
 	s_contact_surface_range *ranges;
 	byte unknown14[8];
-};
-
-/* the pathfinding data, as read here: mapping starts with the owner of each structure instance */
-struct s_contact_surface_table
-{
-	long count;
-	byte unknown04[0x30 - 4];
-	long owner_count;
-	s_contact_surface_owner *owners;
-	byte unknown38[8];
-	long mapping_count;
-	short (*mapping)[2];
 };
 
 struct s_bsp3d;

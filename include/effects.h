@@ -137,7 +137,8 @@ CHECK_OFFSET(s_effect_source, cluster_index, 0x20);
 
 /* The caller supplies an effect tag and its starting conditions. An attached effect follows its object.
    Object functions can drive the scales and tint. Forced creation skips the range test and permits
-   deterministic tags, but still needs an event and space in the pool. */
+   deterministic tags, but still needs an event and space in the pool. The impact initializer in
+   impacts.cpp uses s_effect_new_data to write flags and source as signed longs. */
 struct s_effect_parameters
 {
 	union
@@ -422,7 +423,7 @@ struct s_particle_system_datum
 			word recycles_particles : 1;
 			word flag7 : 1;
 			word has_current_emission : 1;
-			word has_previous_emission : 1;
+			word has_previous_emission : 1; /* Read separately by s_particle_system_flags_view in collision_shape_tests.cpp. */
 			word is_in_sky : 1;
 			word : 5;
 		};
@@ -467,7 +468,9 @@ struct s_particle_system_spawn
 
 /* The sprite and model tag interfaces share these queries. Each group has one interface object.
    Initializing it for a new tag replaces the previous selection. The names locate child systems
-   on a particle. An effect index of NONE means no effect for that impact, death or birth. */
+   on a particle. An effect index of NONE means no effect for that impact, death or birth.
+   Callers pass a word index and render pointers. c_particle_definition_interface in
+   visual_effects_particle_interfaces.cpp takes longs in those slots and returns NONE for birth. */
 class c_particle_tag_interface
 {
 public:
@@ -488,8 +491,7 @@ public:
 	virtual bool uses_first_material_variant() { return false; }
 	virtual bool dies_at_rest() { return false; }
 	virtual bool dies_on_surface() { return false; }
-	/* Particle motion tests this flag for a fog plane hit. */
-	virtual bool dies_on_object() { return false; }
+	virtual bool dies_on_fog_plane() { return false; }
 	/* Reads flag12 of the particle or particle model tag. */
 	virtual bool v16() { return false; }
 	virtual bool multiplied() { return false; }
@@ -512,7 +514,7 @@ extern s_record_pool *g_particle_emitter_pool;
 extern s_record_pool *g_particle_location_pool;
 
 /* The low 16 bits select a record of the given type in the pool. */
-#define DATUM(array, type, index) ((type *)((array)->data) + ((index) & 0xffff))
+#define DATUM(array, type, index) ((type *)((array)->data) + ((index) & k_record_pool_index_mask))
 
 /* The low 16 bits select the tag whose definition is read as type. */
 #define TAG_GET(type, index) ((type *)g_tag_instances[(index) & 0xffff].bytes)
@@ -527,13 +529,13 @@ static inline byte *record_pool_lookup_checked(s_record_pool *data, long datum_i
 
 	if (datum_index != NONE)
 	{
-		long index = datum_index & 0xffff;
+		long index = datum_index & k_record_pool_index_mask;
 
 		if (index < data->high_water_index)
 		{
 			byte *datum = data->data + data->size * index;
 
-			if (*(short *)datum != 0 && *(short *)datum == (datum_index >> 16))
+			if (*(short *)datum != 0 && *(short *)datum == (datum_index >> k_record_pool_salt_shift))
 				result = datum;
 		}
 	}

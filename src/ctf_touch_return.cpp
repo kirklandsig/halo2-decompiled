@@ -16,13 +16,11 @@
 #include "game_engine_shared_rules.h"
 
 #define k_ctf_touch_return_flag 4
-#define k_ctf_slot_away_from_home_flag 1
 #define k_engine_at_least_seven_players_bit 1
 
 enum
 {
 	_objective_slot_neutral = 8,
-	_simulation_distributed_client = 4,
 	_statistic_ctf_flag_returns = 0x11,
 	_statistic_ctf_bomb_returns = 0x16,
 	_event_type_capture_the_flag = 3,
@@ -43,7 +41,7 @@ static __forceinline long event_team(short team)
 // @retail 0x241620 standard
 void c_game_engine_markers::on_player_at_objective(long player_index, long objective_object_index)
 {
-	s_event_player *player = event_player_get(player_index);
+	s_player_datum *player = event_player_get(player_index);
 	long absolute_index = player_index & 0xffff;
 	s_weapon_firing_view *objective_object = (s_weapon_firing_view *)OBJECT_DATUM_AT(objective_object_index);
 	long team = objective_object->objective_index;

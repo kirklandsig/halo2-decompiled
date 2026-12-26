@@ -16,11 +16,8 @@
 
 enum
 {
-	_behavior_never_trigger = 0x6e,
 	k_standby_child_count = 5,
-	_firing_position_search_squad_area = 4,
-	k_default_area_threat_limit = 2,
-	k_last_path_exclusion_mask = 0x20
+	_firing_position_search_squad_area = 4
 };
 
 #define k_hold_position_radius_scale 2.0f
@@ -177,7 +174,7 @@ bool __stdcall actor_behavior_hold_position_move(long actor_index, s_slot *slot)
 	if (!actor->is_passenger)
 	{
 		// Check whether the squad still offers the current post.
-		bool restrict_default_areas = actor->threat_level <= k_default_area_threat_limit;
+		bool restrict_default_areas = actor->threat_level <= _threat_search_complete;
 		if (!state->needs_new_position_flag && state->position_mode == _hold_position_default_mode)
 		{
 			if (!REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none))
@@ -235,6 +232,7 @@ bool __stdcall actor_behavior_hold_position_move(long actor_index, s_slot *slot)
 					if (!REFERENCE_EQUAL(state->reference, g_firing_position_none) &&
 						squad_has_firing_position(actor_index, state->reference, restrict_default_areas) &&
 						!firing_position_is_in_history(actor_index, state->reference))
+						// As in the original, the search can displace an actor even when we use the saved position.
 						selected.reference = state->reference;
 					else
 						state->reference = selected.reference;

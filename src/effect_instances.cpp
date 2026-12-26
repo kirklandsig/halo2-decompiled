@@ -96,8 +96,6 @@ enum
 	k_effect_default_node = 0,
 	k_first_effect_event = 0,
 	k_first_effect_location = 0,
-	_effect_mode_force_creation = 1,
-	_impact_effect_mode_with_fallback = 1,
 	_camera_distance_with_zoom = 1,
 	_tag_code_coln = 'coln',
 };
@@ -292,7 +290,7 @@ void effect_switch_particle_systems(s_effect_datum *effect);
 __declspec(noinline) s_effect_location_datum *__stdcall effect_location_next(
 	s_effect_datum *effect, long *location_index, short location_mode);
 
-// The damage event occupies the first 0x88 bytes. Keep the full local buffer for the original stack layout.
+// s_damage_event in damage.cpp occupies the first 0x88 bytes. Keep the full local buffer for the original stack layout.
 struct s_effect_damage_data
 {
 	byte unknown00[8];
@@ -1404,8 +1402,8 @@ bool effect_source_is_in_range(s_effect_parameters *parameters)
 					if (nearest_distance_squared > upper_distance * upper_distance)
 						result = false;
 					else
-						result = ((*(dword (*)[64])g_cluster_mask_storage.bits)[parameters->source->cluster_index >> 5] &
-							(1 << (parameters->source->cluster_index & 31))) != 0;
+						result = (g_cluster_mask_storage.bits[parameters->source->cluster_index >> k_bit_vector_dword_shift] &
+							(1 << (parameters->source->cluster_index & k_bit_vector_dword_mask))) != 0;
 				}
 			}
 		}
@@ -2451,7 +2449,7 @@ real effect_random_value_scaled(
 		range = effect->scale_a * range;
 	if (b_scales & (1 << (bit + 1)))
 		range = effect->scale_b * range;
-	return base + range * ((real)_random(seed, __FILE__, __LINE__) * (1.f / 65535.f));
+	return base + range * ((real)_random(seed, __FILE__, __LINE__) * (1.f / k_random_word_maximum_real));
 }
 
 // Draws a random speed and a random direction within a cone. a_scales and b_scales say which of these the effect's
@@ -2469,7 +2467,7 @@ void effect_part_scatter_direction(
 		angle = effect->scale_a * angle;
 	if (b_scales & k_effect_scales_cone_angle_flag)
 		angle = effect->scale_b * angle;
-	angle = angle * ((real)_random(seed, __FILE__, __LINE__) * (1.f / 65535.f));
+	angle = angle * ((real)_random(seed, __FILE__, __LINE__) * (1.f / k_random_word_maximum_real));
 	*direction = *forward;
 	if (angle != 0.0f)
 	{

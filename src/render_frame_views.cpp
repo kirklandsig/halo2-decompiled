@@ -113,7 +113,7 @@ void render_draw_game_views(void)
 			// Keep the second reset for the original compiler.
 			camera_state = 0;
 			if (g_scenario_loaded_structure != NONE)
-				camera_state = ((s_local_player_camera_slot *)&g_camera_observer_cameras[0].state)[local_player_index].observer_state;
+				camera_state = ((s_local_player_camera_slot *)&g_camera_observer_cameras[0].view)[local_player_index].observer_state;
 		}
 		render_view_initialize(_player_view, view_index, local_player_index,
 			(s_render_view_setup *)&g_render_game_frame_views[view_index], player_view_count, layout,

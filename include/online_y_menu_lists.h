@@ -17,7 +17,7 @@ struct s_friend_list_entry
 {
 	word salt;
 	short list_index; /* Position in the service results. */
-	unsigned __int64 xuid;
+	unsigned __int64 xuid; /* Only the account ID of the full XUID. */
 };
 #pragma pack(pop)
 CHECK_OFFSET(s_friend_list_entry, xuid, 4);

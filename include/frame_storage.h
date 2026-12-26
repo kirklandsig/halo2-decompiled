@@ -44,7 +44,8 @@ struct s_frame_camera
 	point3f position;
 	vector3f forward;
 	vector3f up;
-	byte unknown24[4];
+	bool unused24;
+	byte unknown25[3];
 	real angle; /* Vertical field of view in radians. */
 	byte scale[4]; /* The camera's field of view ratio, stored as a real. */
 	short top;
@@ -71,7 +72,8 @@ struct s_frame_storage
 		{
 			short index; /* Player view 0 to 3, or NONE for the shared overlay and menu scenes. */
 			short mode; /* e_view_mode */
-			byte unknown04[3];
+			word unknown04;
+			byte flag06;
 			byte scaled; /* Enables viewport scaling. */
 			byte target_clear_settings[0x10]; /* clears_target through clear_color in s_saved_frame_view. */
 			union
@@ -109,7 +111,8 @@ struct s_frame_storage
 				};
 			};
 
-			/* Copy of s_fog_state. tag_index names the fog sheets, or NONE. */
+			/* The active copy of s_fog_state uses vectors for layer colors and a pair
+			   of bounds for the sheet distances. */
 			long fog_mode;
 			byte background_color[0xc];
 			byte is_sky_visible;
@@ -125,18 +128,27 @@ struct s_frame_storage
 			real second_layer_end;
 			vector3f third_layer_color;
 			real third_layer_amount;
-			color3f color; /* Flat fog over the view. */
-			real alpha;
-			long tag_index;
+			color3f flat_color; /* Flat fog over the view. */
+			real flat_amount;
+			long sheets_tag_index;
 			color3f sheet_color;
 			byte secondary_sheet_color[0xc];
 			real minimum_sheet_amount;
 			real maximum_sheet_amount;
-			real_bounds bounds; /* Start and end distances of the sheets. */
+			real_bounds sheet_distances; /* Start and end distances of the sheets. */
 			byte sheet_order_and_plane_tag[8];
 			vector3f plane_color;
 			real plane_amount;
-			byte unknown1fc[0x5c]; /* Plane settings through plane_distance in s_fog_state. */
+			real plane_full_distance;
+			real plane_full_depth;
+			byte plane_fade_and_blend[0x22c - 0x204];
+			real gamma_weight;
+			real brightness_threshold;
+			real bloom_strength;
+			real target_gamma;
+			dword flags;
+			byte plane_and_presence[0x254 - 0x240];
+			real plane_distance;
 			real plane_viewer_depth;
 			byte plane_start_distance[4];
 			byte draws_layers_with_plane;
@@ -144,14 +156,15 @@ struct s_frame_storage
 			real layers_fraction;
 			real first_layer_priority;
 
-			byte unknown26c[4]; /* Starts with sets_fog in s_saved_view_effects. */
+			bool sets_fog;
+			byte unknown26d[3];
 			/* The flash has a blend mode (e_screen_flash_blend), strength and color. */
 			long flash_blend_mode;
 			real flash_amount;
 			color4f flash_color;
 			byte unknown288[8];
 			/* The view can have no exposure state, in which case this pointer is NULL. */
-			s_exposure_state *state;
+			s_exposure_state *exposure;
 			byte unknown294[4];
 		};
 	};
@@ -165,11 +178,13 @@ CHECK_LAYOUT(offsetof(s_frame_storage, camera) == 0x18 &&
 	offsetof(s_frame_storage, rotation) == 0xc4 &&
 	offsetof(s_frame_storage, view_left_edge) == 0xf4 &&
 	offsetof(s_frame_storage, fog_mode) == 0x14c &&
-	offsetof(s_frame_storage, tag_index) == 0x1b8 &&
-	offsetof(s_frame_storage, bounds) == 0x1dc &&
+	offsetof(s_frame_storage, sheets_tag_index) == 0x1b8 &&
+	offsetof(s_frame_storage, sheet_distances) == 0x1dc &&
+	offsetof(s_frame_storage, gamma_weight) == 0x22c &&
+	offsetof(s_frame_storage, sets_fog) == 0x26c &&
 	offsetof(s_frame_storage, flash_color) == 0x278 &&
-	offsetof(s_frame_storage, state) == 0x290 &&
-	sizeof(s_frame_storage) == 0x298);
+	offsetof(s_frame_storage, exposure) == 0x290 &&
+	sizeof(s_frame_storage) == k_frame_storage_bytes);
 
 extern s_frame_storage g_frame_storage;
 

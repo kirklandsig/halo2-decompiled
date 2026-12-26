@@ -10,8 +10,6 @@
 #include "game_variant_fields.h"
 #include "saved_game_catalog.h"
 
-enum { k_last_preset_text_index = 100 };
-
 // Apply the preset over the menu defaults. Only valid results enter the built-in file list.
 // @retail 0x149f88
 void __stdcall game_variant_settings_add_presets(void *settings_tag)

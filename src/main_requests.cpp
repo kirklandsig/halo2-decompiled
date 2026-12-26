@@ -171,7 +171,7 @@ void main_ask_to_change_bsp(short bsp_index)
 				if (g_current_game->game_type == _game_state_campaign)
 				{
 					hud_messages_clear_all();
-					main_print_message(local_player_first_index(), _hud_string_bsp_switch_finished);
+					main_print_message(local_player_first_index(), _hud_string_bsp_switch_or_cache_recovery);
 				}
 			}
 		}

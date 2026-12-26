@@ -26,14 +26,14 @@ CHECK_SIZE(s_fixup_element, sizeof(s_geometry_stream));
 CHECK_OFFSET(s_fixup_element, stride, offsetof(s_stream_description, stride));
 CHECK_OFFSET(s_fixup_element, vertex_count, offsetof(s_stream_description, vertex_count));
 CHECK_OFFSET(s_fixup_element, data_offset, offsetof(s_stream_description, data_offset));
-CHECK_OFFSET(s_fixup_element, buffer_offset, offsetof(s_stream_description, offset));
-CHECK_OFFSET(s_fixup_element, data_address, offsetof(s_stream_description, data));
-CHECK_OFFSET(s_fixup_element, trailer, offsetof(s_stream_description, buffer));
+CHECK_OFFSET(s_fixup_element, offset, offsetof(s_stream_description, offset));
+CHECK_OFFSET(s_fixup_element, data, offsetof(s_stream_description, data));
+CHECK_OFFSET(s_fixup_element, buffer, offsetof(s_stream_description, buffer));
 CHECK_OFFSET(s_fixup_element, inline_trailer, sizeof(s_stream_description));
-CHECK_OFFSET(s_fixup_group, data_offset, offsetof(s_geometry_block_info, section_data_size));
-CHECK_OFFSET(s_fixup_group, entry_count, offsetof(s_geometry_block_info, resource_count));
-CHECK_OFFSET(s_fixup_group, entries, offsetof(s_geometry_block_info, resources));
-CHECK_OFFSET(s_fixup_group, pointer_offset, offsetof(s_geometry_block_info, owner_tag_section_offset));
+CHECK_OFFSET(s_fixup_group, section_data_size, offsetof(s_geometry_block_info, section_data_size));
+CHECK_OFFSET(s_fixup_group, resource_count, offsetof(s_geometry_block_info, resource_count));
+CHECK_OFFSET(s_fixup_group, resources, offsetof(s_geometry_block_info, resources));
+CHECK_OFFSET(s_fixup_group, owner_tag_section_offset, offsetof(s_geometry_block_info, owner_tag_section_offset));
 
 // A vertex stream can live directly in the section or in an array linked by an earlier entry.
 PRIVATE inline s_fixup_element *fixup_entry_target(s_fixup_entry *entry, byte *section_data)
@@ -50,15 +50,15 @@ PRIVATE inline s_fixup_element *fixup_entry_target(s_fixup_entry *entry, byte *s
 void fixup_group_apply(s_fixup_group *group, byte *base)
 {
 	byte *section_data = base + k_fixup_block_header_size;
-	s_fixup_pointer *root = (s_fixup_pointer *)((byte *)group + group->pointer_offset);
+	s_fixup_pointer *root = (s_fixup_pointer *)((byte *)group + group->owner_tag_section_offset);
 	root->count = 1;
 	root->pointer = section_data;
-	for (long entry_index = 0; entry_index < group->entry_count; entry_index++)
+	for (long entry_index = 0; entry_index < group->resource_count; entry_index++)
 	{
-		s_fixup_entry *entry = &group->entries[entry_index];
+		s_fixup_entry *entry = &group->resources[entry_index];
 		if (entry->offset == NONE)
 			continue;
-		byte *address = base + group->data_offset + entry->offset + k_fixup_block_header_size;
+		byte *address = base + group->section_data_size + entry->offset + k_fixup_block_header_size;
 		switch (entry->type)
 		{
 		case _fixup_entry_array:
@@ -79,11 +79,11 @@ void fixup_group_apply(s_fixup_group *group, byte *base)
 		{
 			// Back up from the first vertex to get the base address for each processor.
 			s_fixup_element *element = fixup_entry_target(entry, section_data);
-			short vertex_count = (short)((entry->resource_size - element->buffer_offset) / element->stride);
-			element->data_address = (long)address - element->data_offset;
+			short vertex_count = (short)((entry->resource_size - element->offset) / element->stride);
+			element->data = (long)address - element->data_offset;
 			element->vertex_count = vertex_count;
 			s_fixup_trailer *trailer = &element->inline_trailer;
-			element->trailer = trailer;
+			element->buffer = trailer;
 			trailer->common = k_vertex_buffer_one_reference;
 			trailer->physical_address = (dword)address - element->data_offset;
 			trailer->resource_lock = 0;
@@ -96,7 +96,7 @@ void fixup_group_apply(s_fixup_group *group, byte *base)
 
 PRIVATE inline bool fixup_element_is_busy(s_fixup_element *element)
 {
-	D3DResource *resource = (D3DResource *)element->trailer;
+	D3DResource *resource = (D3DResource *)element->buffer;
 	bool busy = false;
 	if (resource)
 		busy = resource->IsBusy() > 0;
@@ -109,9 +109,9 @@ bool fixup_group_is_busy(s_fixup_group *group, byte *base)
 {
 	bool result = false;
 	byte *section_data = base + k_fixup_block_header_size;
-	for (long entry_index = 0; entry_index < group->entry_count; entry_index++)
+	for (long entry_index = 0; entry_index < group->resource_count; entry_index++)
 	{
-		s_fixup_entry *entry = &group->entries[entry_index];
+		s_fixup_entry *entry = &group->resources[entry_index];
 		if (entry->offset != NONE && entry->type == _fixup_entry_resource)
 		{
 			if (fixup_element_is_busy(fixup_entry_target(entry, section_data)))
@@ -129,12 +129,12 @@ bool fixup_group_is_busy(s_fixup_group *group, byte *base)
 void fixup_group_wait_until_idle(s_fixup_group *group, byte *base)
 {
 	byte *section_data = base + k_fixup_block_header_size;
-	for (long entry_index = 0; entry_index < group->entry_count; entry_index++)
+	for (long entry_index = 0; entry_index < group->resource_count; entry_index++)
 	{
-		s_fixup_entry *entry = &group->entries[entry_index];
+		s_fixup_entry *entry = &group->resources[entry_index];
 		if (entry->offset != NONE && entry->type == _fixup_entry_resource)
 		{
-			D3DResource *resource = (D3DResource *)fixup_entry_target(entry, section_data)->trailer;
+			D3DResource *resource = (D3DResource *)fixup_entry_target(entry, section_data)->buffer;
 			if (resource)
 				resource->BlockUntilNotBusy();
 		}

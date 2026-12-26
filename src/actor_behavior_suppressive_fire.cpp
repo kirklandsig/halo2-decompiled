@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "actor_behavior.h"
+#include "ai_visibility_probes.h"
 #include "path_point_positions.h"
 #include "game_loop.h"
 #include "actor_behavior_suppressive_fire.h"
@@ -16,12 +17,7 @@
 
 enum
 {
-	_sight_blocked_near_target = 3,
-	_dialogue_suppressive_fire = 0x20,
-	_weapon_blend_easy_or_normal = 0,
-	_weapon_blend_heroic = 1,
-	_weapon_blend_legendary = 2,
-	k_weapon_blend_count = 3
+	_dialogue_suppressive_fire = 0x20
 };
 
 #define k_maximum_suppression_start_distance 3.0f
@@ -37,21 +33,7 @@ struct s_suppression_slot
 	byte unknown24[sizeof(s_slot) - 0x24];
 };
 
-/* the start of a character's search settings, with times in seconds */
-struct s_character_search_settings
-{
-	byte unknown00[8];
-	real maximum_grace_time;
-	byte unknown0c[0x14 - 0xc];
-	real maximum_target_displacement;
-	byte unknown18[4];
-	real minimum_suppression_grace_time;
-	real maximum_suppression_grace_time;
-};
-
 CHECK_SIZE(s_suppression_slot, sizeof(s_slot));
-CHECK_OFFSET(s_character_search_settings, maximum_target_displacement, 0x14);
-CHECK_OFFSET(s_character_search_settings, maximum_suppression_grace_time, 0x20);
 
 void __stdcall actor_behavior_suppress_covering_fire_aim(long actor_index, s_slot *slot);
 
@@ -138,7 +120,7 @@ short __stdcall actor_behavior_suppress_evaluate(long actor_index, s_slot *slot,
 		{
 			s_prop_node_view *node = (s_prop_node_view *)(g_prop_references->data + (actor->prop_ref_index & 0xffff) *
 				sizeof(s_prop_node_view));
-			s_prop_view_fields *view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_node *)node);
+			s_prop_view_fields *view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_datum *)node);
 
 			if (view)
 			{
@@ -187,24 +169,6 @@ s_slot_handler_2 g_actor_behavior_suppressive_fire =
 static c_slot_mask_initializer actor_suppressive_fire_initialize_mask(g_actor_behavior_suppressive_fire.head.mask,
 	g_actor_behavior_suppress_mask);
 
-// Easy and Normal share a blend ramp; Heroic and Legendary each have their own.
-// Suppression copies the final blend as a word.
-struct s_weapon_difficulty_entry
-{
-	long unknown00;
-	long final_blend;
-	long unknown08;
-};
-
-struct s_suppression_weapon_settings
-{
-	byte unknown00[0x98];
-	s_weapon_difficulty_entry difficulty[k_weapon_blend_count];
-};
-
-CHECK_OFFSET(s_suppression_weapon_settings, difficulty, 0x98);
-CHECK_SIZE(s_weapon_difficulty_entry, 0xc);
-
 // Force the conversion inline and keep the stored point if its node has gone away.
 PRIVATE __forceinline point3f *actor_suppression_get_world_point(s_path_node_position const *source_point, point3f *world_point)
 {
@@ -234,7 +198,7 @@ void __stdcall actor_behavior_suppress_covering_fire_aim(long actor_index, s_slo
 	actor->aiming_mode = _actor_aim_while_moving;
 	actor->aiming_direction_type = _actor_direction_point;
 	actor->aiming_target.point = point;
-	actor->looking_mode = k_behavior_look_requested;
+	actor->looking_mode = _actor_look_requested;
 	actor->looking_direction_type = _actor_direction_point;
 	actor->looking_target.point = point;
 	actor->unknown444 = NONE;
@@ -246,28 +210,28 @@ void __stdcall actor_behavior_suppress_covering_fire_aim(long actor_index, s_slo
 
 	if (weapon_index != NONE)
 	{
-		s_suppression_weapon_settings *weapon = (s_suppression_weapon_settings *)actor_get_character_weapon_settings(
+		s_character_weapon_settings *weapon = (s_character_weapon_settings *)actor_get_character_weapon_settings(
 			actor_index, object_get(weapon_index)->tag_index);
 
 		if (weapon)
 		{
-			s_weapon_difficulty_entry *entry;
+			s_combat_ramp *entry;
 			short difficulty_level = g_current_game->game_type == _game_state_campaign ? g_current_game->difficulty :
 				_game_difficulty_normal;
 
 			switch (difficulty_level)
 			{
 			case _game_difficulty_heroic:
-				entry = &weapon->difficulty[_weapon_blend_heroic];
+				entry = &weapon->difficulty[_firing_ramp_heroic];
 				break;
 			case _game_difficulty_legendary:
-				entry = &weapon->difficulty[_weapon_blend_legendary];
+				entry = &weapon->difficulty[_firing_ramp_legendary];
 				break;
 			default:
-				entry = &weapon->difficulty[_weapon_blend_easy_or_normal];
+				entry = &weapon->difficulty[_firing_ramp_easy_or_normal];
 				break;
 			}
-			actor->firing_pattern_blend = entry->final_blend;
+			actor->firing_pattern_blend = entry->final_blend_bits;
 		}
 	}
 }

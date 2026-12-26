@@ -317,7 +317,7 @@ bool __stdcall render_model_get_lightmap_triangle(s_collision_test_result const 
 		s_collision_model_lookup *lookup_pointer = &lookup;
 		if (!lookup_pointer->initialize(collision->struck_object_index))
 			goto done;
-		s_bsp3d *bsp = (s_bsp3d *)collision_model_object_resolve_bsp_key((s_table_holder *)lookup_pointer,
+		s_bsp3d *bsp = (s_bsp3d *)collision_model_object_resolve_bsp_key(lookup_pointer,
 			collision->bsp_key);
 		s_render_model_section_triangles *section_triangles = &model->section_triangles[triangle->section_index];
 		s_render_model_section_geometry *section_mesh = (s_render_model_section_geometry *)section->geometry;

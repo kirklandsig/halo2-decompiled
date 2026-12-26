@@ -66,22 +66,6 @@ struct s_joint_search_slot
 CHECK_SIZE(s_joint_search_slot, sizeof(s_slot));
 CHECK_OFFSET(s_joint_search_slot, search_start_time, 0x1c);
 
-// The grace period postpones the distance check. All durations are in seconds.
-struct s_character_search_settings
-{
-	byte unknown00[4];
-	real minimum_grace_time;
-	real maximum_grace_time;
-	real minimum_search_time;
-	real maximum_search_time;
-	real maximum_target_displacement;
-	byte unknown18[4];
-	real minimum_suppression_grace_time;
-	real maximum_suppression_grace_time;
-};
-CHECK_SIZE(s_character_search_settings, 0x24);
-CHECK_OFFSET(s_character_search_settings, maximum_target_displacement, 0x14);
-
 // The group keeps the prop reference of the member with the newest sighting.
 struct s_joint_search
 {
@@ -122,7 +106,7 @@ short __stdcall actor_behavior_joint_search_priority(long actor_index)
 	{
 		s_prop_node_view *node = (s_prop_node_view *)(g_prop_references->data +
 			(actor->prop_ref_index & 0xffff) * sizeof(s_prop_node_view));
-		s_prop_view_fields *view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_node *)node);
+		s_prop_view_fields *view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_datum *)node);
 		bool can_search = false;
 
 		if (view && !view->is_joint_search_finished && actor_get_character_search_settings(actor_index))
@@ -132,7 +116,7 @@ short __stdcall actor_behavior_joint_search_priority(long actor_index)
 			else
 			{
 				s_slot_entry_iterator iterator;
-				s_slot_memory_entry *entry;
+				s_joint_invitation *entry;
 
 				iterator.actor_index = actor_index;
 				iterator.reference.block_or_type = _behavior_joint_search;
@@ -175,7 +159,7 @@ long __stdcall actor_behavior_joint_search_join(long actor_index, s_slot *slot)
 		// Invitations identify the same target by object, since each actor has its own prop reference.
 		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 		s_slot_entry_iterator iterator;
-		s_slot_memory_entry *entry;
+		s_joint_invitation *entry;
 
 		iterator.actor_index = actor_index;
 		iterator.reference.block_or_type = _behavior_joint_search;
@@ -236,7 +220,7 @@ long __stdcall actor_behavior_joint_search_join(long actor_index, s_slot *slot)
 
 				s_prop_state_view *node_state = prop_node_state(node);
 #pragma inline_depth(0)
-				s_prop_view_fields *view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_node *)node);
+				s_prop_view_fields *view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_datum *)node);
 #pragma inline_depth()
 				long shared_prop_ref_index = joint->prop_ref_index;
 
@@ -252,7 +236,7 @@ long __stdcall actor_behavior_joint_search_join(long actor_index, s_slot *slot)
 							target->actor_index, shared_prop_ref_index);
 						if (view)
 						{
-							s_prop_view_fields *target_view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_node *)target);
+							s_prop_view_fields *target_view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_datum *)target);
 
 							if (target_view)
 								view->last_seen_position = target_view->last_seen_position;
@@ -546,7 +530,7 @@ PRIVATE __forceinline real actor_retreat_random_fraction(void)
 	s_random_globals *random_globals = g_random_seeds;
 	dword *seed = &random_globals->deterministic_seed;
 	*seed = k_random_multiplier * *seed + k_random_increment;
-	return (real)(*seed >> k_random_result_shift) * (1.f / 65535.f);
+	return (real)(*seed >> k_random_result_shift) * k_slot_random_scale;
 }
 
 // After a nearby leader dies, actor_on_ally_death queues this check. If no leader of that type remains
@@ -756,7 +740,7 @@ void __stdcall actor_behavior_joint_search_leave(long actor_index, s_slot *slot,
 		if (view)
 		{
 			view->is_joint_search_finished = true;
-			if (node->visibility < _detection_clear && !group->has_requested_closing_line &&
+			if (node->visual_detection_level < _detection_clear && !group->has_requested_closing_line &&
 				clump_can_announce_search(node->prop_index, actor_index, actor->clump_index))
 			{
 				ai_dialogue_request_actor_line(_dialogue_search_end, actor_index, NULL, node->object_index, NONE);
@@ -822,7 +806,7 @@ short __stdcall actor_behavior_retreat_grenade_trigger(long actor_index, s_slot 
 
 		// Check visual detection as a signed byte before spending a random draw.
 		if (g_ai_shared_state->grenades_enabled && grenade && grenade->throw_setting != NONE &&
-			*(signed char *)&node->visibility >= _detection_faint && node->distance > grenade->minimum_distance &&
+			*(signed char *)&node->visual_detection_level >= _detection_faint && node->distance > grenade->minimum_distance &&
 			actor->grenade_attempt_ticks <= 0 &&
 			(actor->last_throw_time == NONE ||
 			 (g_game_time_globals->game_time - actor->last_throw_time) * g_game_time_globals->seconds_per_tick >=

@@ -67,7 +67,6 @@ enum
 	k_path_marker_climb_mask = 0x1800,
 	k_path_marker_leap_mask = 0xe0,
 	k_obstacle_transition_mask = k_path_marker_vault_mask | k_path_marker_climb_mask,
-	k_block_jump_flag = 1,
 	k_minimum_obstacle_jump_bit = 1,
 	_weave_second_half = 1,
 	k_perch_memory_seconds = 4,
@@ -100,21 +99,6 @@ enum
 #define k_half_throttle 0.5f
 #define k_obstacle_approach_radii 2.0f
 #define k_goal_jump_minimum_distance 2.0f
-
-// The movement flags and radii precede the character's marker permissions and throttle limit.
-struct s_actor_movement_block
-{
-	byte flags;
-	byte unknown01[3];
-	real radius;
-	real arrival_radius;
-	byte unknown0c[0x1c - 0xc];
-	dword marker_flags;
-	real maximum_throttle_scale;
-};
-CHECK_OFFSET(s_actor_movement_block, arrival_radius, offsetof(s_character_movement_view, arrival_radius));
-CHECK_OFFSET(s_actor_movement_block, marker_flags, 0x1c);
-CHECK_OFFSET(s_actor_movement_block, maximum_throttle_scale, 0x20);
 
 // Climbs use vertex indices and vertical moves use a mode in the same word.
 // For jumps the mask and destination follow the two segments in path_collect_outgoing_links.
@@ -172,15 +156,6 @@ CHECK_SIZE(s_obstacle_climb_request, sizeof(s_unit_request));
 CHECK_OFFSET(s_obstacle_climb_request, facing, offsetof(s_unit_request, positioned_pose.facing));
 CHECK_SIZE(s_prepare_jump_request, sizeof(s_unit_request));
 CHECK_OFFSET(s_prepare_jump_request, direction, offsetof(s_unit_request, prepare_jump.facing));
-
-// It has a constructor to match the original's code. The pose constants are in unit_request_dispatch.h.
-struct s_unit_action_state
-{
-	short value;
-	s_unit_action_state(short state) : value(state)
-	{
-	}
-};
 
 /* The actor's pending jump starts at has_pending_jump in s_actor_view. */
 struct s_actor_path_jump
@@ -454,8 +429,8 @@ static __inline real normalize_travel_direction(vector3f *direction)
 void __stdcall actor_update_biped_movement(long actor_index, vector3f const *path_offset, vector3f *facing_out,
 	short *axis_out, vector3f *movement_out, bool *turning, bool *reached)
 {
-	s_actor_movement_block const *movement =
-		(s_actor_movement_block const *)character_movement_settings_get(actor_get(actor_index)->character_index);
+	s_character_movement_view const *movement =
+		(s_character_movement_view const *)character_movement_settings_get(actor_get(actor_index)->character_index);
 	s_movement_actor *actor = (s_movement_actor *)actor_get(actor_index);
 	short override_axis = actor->orders.axis_override;
 	short axis = actor->control.movement.direction.movement_axis;
@@ -1004,8 +979,9 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 			{
 				lined_up = true;
 			}
+			// On an ordinary jump, the flag that skips the path test also stops the actor here.
 			if (!lined_up || (surface && surface->type == _path_surface_jump &&
-				TEST_FIELD_BIT(surface->transition_flags & k_block_jump_flag)))
+				TEST_FIELD_BIT(surface->transition_flags & k_skip_jump_feasibility_flag)))
 			{
 				actor->control.movement.state.is_moving = false;
 				break;

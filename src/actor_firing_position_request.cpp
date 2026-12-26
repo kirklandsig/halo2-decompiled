@@ -9,12 +9,11 @@
 
 // Collect up to 512 firing positions and select one for the actor.
 // Preparation fills in the request's target and movement limits in place.
-enum { k_maximum_firing_position_candidates = 0x200 };
 
 // Swarms return no position and leave the outputs untouched. For other actors, path_found
 // tells the caller whether scratch holds reusable path data.
 // @retail 0x2605d0
-s_reference actor_find_firing_position(long actor_index, s_firing_position_request const *request,
+s_reference actor_find_firing_position(long actor_index, s_firing_position_request *request,
 	s_firing_position_candidate_view *reported_entry, long *reported_owner, byte *scratch, bool *path_found)
 {
 	s_actor_view *actor = actor_get(actor_index);

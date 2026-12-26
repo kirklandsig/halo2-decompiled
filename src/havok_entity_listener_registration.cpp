@@ -29,19 +29,11 @@ void s_havok_body_activation_listeners::havok_body_add_activation_listener(void 
 	pointers.append(listener);
 }
 
-struct s_havok_body_observer_list
-{
-	char unknown0[0x60];
-	entity_listener_array words;
-
-	void havok_body_add_contact_listener(long listener);
-};
-
 // Contact observers receive additions, removals and updates.
 // @retail 0x30be40
 void s_havok_body_observer_list::havok_body_add_contact_listener(long listener)
 {
-	words.append(listener);
+	contact_listeners.append(listener);
 }
 
 // The entity applies the world object properties before copying the material kind and delay in ticks.

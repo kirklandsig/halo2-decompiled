@@ -18,19 +18,19 @@ void __cdecl havok_query_volume_free_block(s_havok_volume_allocation_header *obj
    Bounds, casts and both pair queries require a world. A cast places the volume at start and
    refreshes its overlaps for the whole path to the destination in cast. */
 #define CONTACT_VOLUME_SLOTS \
-	/* Returns the full name length even on truncation. An unnamed volume returns zero and leaves buffer alone. */ \
+	/* Returns the full length. A name that fills the buffer leaves no terminator. An unnamed volume leaves it alone and returns zero. */ \
 	virtual unsigned int copy_name(char *buffer, unsigned int size); \
 	/* A null name removes the registry entry. */ \
 	virtual void set_name(char const *name); \
 	virtual void *get_type_descriptor(); \
-	virtual void add_referenced_object(unsigned long unused); \
+	virtual void add_referenced_object(unsigned long unused); /* Empty on transform volumes. */ \
 	enum { k_transform_volume_kind = 1 }; \
 	virtual long kind() { return k_transform_volume_kind; } \
 	/* Writes minimum and maximum corners expanded by the world tolerance. */ \
 	virtual void get_bounds(__m128 *out) const; \
 	/* Listeners may veto entry. With check set, a duplicate triggers notification without insertion. */ \
 	virtual void add_body(void *item, bool check); \
-	/* Notifies listeners and removes the last matching entry. Both operations ignore bodies without a shape. */ \
+	/* Ignores shapeless bodies. Otherwise notifies listeners even on a miss and removes the last match if present. */ \
 	virtual void remove_body(void *entry); \
 	virtual void slot_9(); /* empty callback */ \
 	/* Casts from start. Reports path hits to collector and initial contacts to the optional start_collector. */ \

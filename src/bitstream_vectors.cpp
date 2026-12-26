@@ -14,7 +14,6 @@
 
 enum
 {
-	k_icosahedron_face_count = 20,
 	k_face_coordinate_bits = 6,
 	k_face_coordinate_mask = (1 << k_face_coordinate_bits) - 1
 };
@@ -25,7 +24,7 @@ enum
 
 /* The 20 faces of an icosahedron, in the order of g_icosahedron_face_planes_table: a scale, the two axes in
    the face, its normal, and one of its corners. */
-s_direction_face g_icosahedron_face_frames_table[k_icosahedron_face_count] =
+s_direction_face g_icosahedron_face_frames_table[k_direction_face_count] =
 {
 	{ 1.0f, { { { 0.0f, 0.0f, 1.0f } }, { { 0.934171975f, -0.356822014f, 0.0f } }, { { 0.356822014f, 0.934171975f, 0.0f } } }, { { 0.0f, 1.61803401f, -1.0f } } },
 	{ 1.0f, { { { 0.0f, 0.0f, -1.0f } }, { { -0.934171975f, -0.356822014f, 0.0f } }, { { -0.356822014f, 0.934171975f, 0.0f } } }, { { 0.0f, 1.61803401f, 1.0f } } },
@@ -119,18 +118,18 @@ static __forceinline void decode_direction(long index, vector3f *direction)
 	direction->k = z * face->axes[2].k + y * face->axes[1].k + x * face->axes[0].k + face->origin.k;
 }
 
-// A single set bit represents straight up if each forward component differs from world up by less than
+// A single set bit represents straight up if each up component differs from world up by less than
 // 0.0001. Otherwise a clear bit precedes the direction index. The roll angle uses 254 steps per turn
-// and is measured around the direction as the reader will unpack it.
+// and locates forward around the up axis as the reader will unpack it.
 // @retail 0x194d30
-void bitstream_write_forward_and_up(s_bitstream *stream, vector3f const *up, vector3f const *forward)
+void bitstream_write_forward_and_up(s_bitstream *stream, vector3f const *forward, vector3f const *up)
 {
 	vector3f direction;
-	if (!(fabs(forward->i - g_real_math_up3d->i) < k_real_epsilon &&
-		fabs(forward->j - g_real_math_up3d->j) < k_real_epsilon &&
-		fabs(forward->k - g_real_math_up3d->k) < k_real_epsilon))
+	if (!(fabs(up->i - g_real_math_up3d->i) < k_real_epsilon &&
+		fabs(up->j - g_real_math_up3d->j) < k_real_epsilon &&
+		fabs(up->k - g_real_math_up3d->k) < k_real_epsilon))
 	{
-		long index = direction_pack_unit_vector(forward);
+		long index = direction_pack_unit_vector(up);
 		bitstream_write_flag(stream, false);
 		if ((dword)index >= k_direction_limit)
 		{
@@ -147,7 +146,7 @@ void bitstream_write_forward_and_up(s_bitstream *stream, vector3f const *up, vec
 		bitstream_write_flag(stream, true);
 		direction = *g_real_math_up3d;
 	}
-	real angle = direction_get_roll_angle(&direction, up);
+	real angle = direction_get_roll_angle(&direction, forward);
 	bitstream_write_number(stream, real_to_long((angle - -k_pi) * k_roll_angle_steps_per_radian), k_roll_angle_bits);
 }
 

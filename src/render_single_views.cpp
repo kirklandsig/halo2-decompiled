@@ -178,7 +178,7 @@ void render_scene_in_rectangle(short left, short top, short right, short bottom,
 	camera->top = top;
 	camera->right = right;
 	camera->bottom = bottom;
-	memcpy(&camera->outer, &camera->top, sizeof(short_rectangle2d));
+	memcpy(&camera->inner_bounds, &camera->top, sizeof(short_rectangle2d));
 	camera->has_crop = false;
 	camera->has_offset = false;
 	// Request no target clear, exposure or screen flash. Supply an empty fog state.

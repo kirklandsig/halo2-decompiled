@@ -5,15 +5,6 @@
 
 #include "sweep_index_updater.h"
 
-class c_havok_endpoint_array_view
-{
-public:
-	long *data;
-	int size;
-
-	void remove_two(int first, int second);
-};
-
 inline long havok_sweep_get_box_count(c_havok_axis_sweep const &sweep)
 {
 	return sweep.elements.size;
@@ -40,7 +31,7 @@ __forceinline void havok_sweep_mark_x_overlaps(c_havok_axis_sweep *sweep, int co
 	havok_sweep_clear_flag_blocks(bits, count >> 3);
 	s_havok_sweep_endpoint *data = sweep->axes[0].data;
 	s_havok_sweep_endpoint *endpoint = data + 1;
-	if (sweep->cells_used)
+	if (sweep->boundary_count)
 	{
 		// Reconstruct the overlaps at the preceding cell's lower endpoint.
 		// The scan will pick up boxes that start inside the cell when it reaches them.
@@ -259,7 +250,7 @@ void c_havok_axis_sweep::havok_sweep_remove_box(long *owner, s_havok_sweep_pair_
 		{
 			((s_havok_sweep_grid_cell *)((char *)cells + (box.owner & ~1)))->box = (unsigned short)index;
 		}
-		if (cells_used && (box.owner & 1) == 0)
+		if (boundary_count && (box.owner & 1) == 0)
 		{
 			// Cell k marks boundary k + 1 along x. Include the preceding cell only if its
 			// upper endpoint follows the moved box's lower endpoint.

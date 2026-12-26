@@ -9,9 +9,7 @@
 enum
 {
 	_biped_airborne_bit = 0,
-	k_biped_airborne_flag = 1 << _biped_airborne_bit,
-	/* motion_state_flags is the high byte of the rigid body flags. */
-	k_biped_at_rest = 1
+	k_biped_airborne_flag = 1 << _biped_airborne_bit
 };
 
 class c_particle_tag_interface;

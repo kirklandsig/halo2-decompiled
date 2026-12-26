@@ -243,7 +243,7 @@ void global_preferences_write_if_changed(void)
 			if (global_preferences_globals.file.handle != INVALID_HANDLE_VALUE && signed_data)
 			{
 				// Flush the file when the write finishes.
-				s_file_write_flags flags(1);
+				s_file_write_flags flags(k_async_write_flush_flag);
 
 				global_preferences_globals.saved.signature = signature;
 				global_preferences_globals.write_task = async_write_queue_task(global_preferences_globals.file,

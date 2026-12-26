@@ -10,11 +10,6 @@
 
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
-enum
-{
-	_biped_ragdoll_active = 1
-};
-
 #define k_datum_index_mask 0xffff
 #define k_havok_component_was_active_at_build_bit 17
 
@@ -41,7 +36,7 @@ void __stdcall havok_object_on_deactivation(long object_index)
 	if ((1 << header->object_type) & k_object_biped_flag)
 	{
 		s_biped_record *biped = (s_biped_record *)((s_havok_deactivation_header *)g_object_headers->data)[slot].instance;
-		if (biped->ragdoll_mode == _biped_ragdoll_active && biped->physics_mode == _biped_physics_ragdoll)
+		if (biped->ragdoll_mode == _ragdoll_active && biped->physics_mode == _biped_physics_ragdoll)
 			biped_exit_ragdoll(*index_address, false);
 	}
 	long component_index = object->havok_component_index;

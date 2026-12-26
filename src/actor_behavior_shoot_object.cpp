@@ -15,7 +15,6 @@
 
 enum
 {
-	_behavior_shoot_obstacle = 9,
 	k_object_shoot_blocker_flag = 1
 };
 

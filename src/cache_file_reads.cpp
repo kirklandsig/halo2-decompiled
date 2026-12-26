@@ -10,6 +10,7 @@
 #include "cache_file_cleanup.h"
 #include "cache_file_record.h"
 #include "cache_file_reads.h"
+#include "files.h"
 
 #include "async.h"
 #include "async_write.h"
@@ -156,7 +157,7 @@ void cache_files_open_slots(void)
 	for (long index = 0; index < k_cache_file_slot_count; index++)
 	{
 		s_cache_file *file = &g_cache_file_table.files[index];
-		char path[256];
+		char path[k_file_path_capacity];
 		cache_file_path_from_slot(index, path, sizeof(path));
 		dword expected_size = cache_file_size_limit(index);
 		bool volatile done;

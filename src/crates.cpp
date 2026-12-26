@@ -60,13 +60,15 @@ struct s_crate_definition_view
 	dword creation_flags;
 };
 
-// The bound transforms include the physics model used to build the bodies.
+// Only the physics_model_data pointer of s_physics_node_matrices is needed here, typed for the body count.
 struct s_crate_model_info_view
 {
 	byte unknown00[0x48];
-	s_shape_block_table *physics_model;
+	s_shape_block_table *physics_model_data;
 	byte unknown4c[8];
 };
+CHECK_OFFSET(s_crate_model_info_view, physics_model_data, 0x48);
+CHECK_SIZE(s_crate_model_info_view, 0x54);
 
 #define CRATE_TAG_GET(type, index) ((type *)g_tag_instances[(index) & 0xffff].bytes)
 
@@ -107,7 +109,7 @@ bool __stdcall crate_create(long object_index, s_object_placement_data const *pl
 		}
 	}
 	s_crate_model_info_view info;
-	if (object_model_bind_transforms((s_physics_node_matrices *)&info, object_index) && info.physics_model->body_count > 0)
+	if (object_model_bind_transforms((s_physics_node_matrices *)&info, object_index) && info.physics_model_data->body_count > 0)
 		result = true;
 	return result;
 }

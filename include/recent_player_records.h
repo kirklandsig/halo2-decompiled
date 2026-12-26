@@ -15,6 +15,7 @@ enum
 	k_cached_player_name_length = 32,
 
 	/* the highest 16 bits of the id of an account that exists only on this console */
+	k_offline_account_mark_shift = 48,
 	k_offline_account_mark = 0xfefe
 };
 

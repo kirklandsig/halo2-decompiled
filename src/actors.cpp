@@ -11,16 +11,16 @@
 #define k_unit_aggressive_pursuit_flag 0x20
 
 /* Turns aggressive pursuit on or off. For an actor with a unit (not a swarm), the unit's aggressive pursuit
-   flag mirrors it, and each change clears has_triggered_pursuit. */
+   flag mirrors it, and each change clears has_handled_pursuit_action. */
 // @retail 0x1e4650
 void actor_set_aggressive_pursuit(long actor_index, bool enabled)
 {
 	s_actor_datum *actor = actor_datum_get(actor_index);
 
-	if (enabled != actor->is_aggressive_pursuit)
+	if (enabled != actor->is_pursuing_aggressively)
 	{
-		actor->is_aggressive_pursuit = enabled;
-		if (!actor->swarm)
+		actor->is_pursuing_aggressively = enabled;
+		if (!actor->is_swarm)
 		{
 			s_ai_object *unit = ai_object_get(actor->unit_index);
 			dword *flags = &unit->unit_flags;
@@ -28,7 +28,7 @@ void actor_set_aggressive_pursuit(long actor_index, bool enabled)
 				*flags |= k_unit_aggressive_pursuit_flag;
 			else
 				*flags &= ~k_unit_aggressive_pursuit_flag;
-			actor->has_triggered_pursuit = false;
+			actor->has_handled_pursuit_action = false;
 		}
 	}
 }

@@ -863,7 +863,7 @@ void c_campaign_options_list::dispose()
 	((c_widget *)this)->c_widget::dispose();
 	if (reading)
 	{
-		read.cancel = true;
+		read.is_cancellation_requested = true;
 		async_wait_until_done(&read.done, true);
 	}
 }
@@ -877,7 +877,7 @@ void c_campaign_options_list::update_tree()
 	if (reading && read.done)
 	{
 		reading = false;
-		if (read.success)
+		if (read.succeeded)
 		{
 			s_screen_parameters parameters;
 			c_campaign_loading_screen *screen;
@@ -913,13 +913,13 @@ long __stdcall campaign_options_read_progress(c_campaign_options_list *list, lon
 	*fraction = list->read.progress;
 	if (list->read.done)
 	{
-		if (list->read.success)
+		if (list->read.succeeded)
 		{
 			*error = 0;
 		}
 		else
 		{
-			*error = list->read.error;
+			*error = list->read.state;
 		}
 	}
 	return done;

@@ -25,8 +25,8 @@
 #define k_random_fraction_scale (1.f / 65535.f)
 
 // A contrail uses one attachment entry to find all markers of the same name.
-#define CONTRAIL_MARKERS(definition_index) \
-	((s_contrail_object_marker *)((s_object_definition *) \
+#define CONTRAIL_ATTACHMENTS(definition_index) \
+	((s_contrail_attachment *)((s_object_definition *) \
 		g_tag_instances[(definition_index) & k_datum_index_mask].bytes)->attachments.address)
 
 s_record_pool *g_contrail_points;
@@ -206,14 +206,14 @@ long contrail_create_for_attachment(long object_index, short attachment_index, l
 		{
 			s_contrail_datum *contrail = CONTRAIL(contrail_index);
 			s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-			s_contrail_object_marker *marker =
-				&CONTRAIL_MARKERS(object->definition_index)[attachment_index];
+			s_contrail_attachment *attachment =
+				&CONTRAIL_ATTACHMENTS(object->definition_index)[attachment_index];
 
 			contrail->flags = 0;
 			contrail->tag_index = tag_index;
 			contrail->object_index = object_index;
-			contrail->marker_index = attachment_index;
-			contrail->scale_function_name = marker->scale_function_name;
+			contrail->attachment_index = attachment_index;
+			contrail->scale_function_name = attachment->function_name;
 			contrail->sequence_index = NONE;
 			contrail_advance_bitmap_frame(contrail);
 			contrail->u = 0.0f;
@@ -457,8 +457,8 @@ void contrail_emit_at_markers(long contrail_index, short count, bool force_emiss
 	{
 		// Each marker with this name supplies a separate ribbon.
 		s_object_marker markers[k_contrail_ribbon_limit];
-		long marker_name = CONTRAIL_MARKERS(OBJECT_DATUM_AT(contrail->object_index)->definition_index)
-			[contrail->marker_index].marker_name;
+		long marker_name = CONTRAIL_ATTACHMENTS(OBJECT_DATUM_AT(contrail->object_index)->definition_index)
+			[contrail->attachment_index].marker_name;
 		short marker_count = object_find_markers(contrail->object_index, marker_name, markers, k_contrail_ribbon_limit, false);
 
 		if (marker_count > 0)

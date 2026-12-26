@@ -101,10 +101,10 @@ void c_havok_sweep_batches::havok_sweep_add_box_batch(s_havok_sweep_owner_array 
 		{
 			((c_havok_sweep_axis_editor *)&axes[a])->havok_sweep_axis_merge_runs((char *)data, old_sizes[a], count * 2, a);
 		}
-		if (cells_used)
+		if (boundary_count)
 		{
 			int const added = count * 2;
-			for (int k = 0; k < cells_used; k++)
+			for (int k = 0; k < boundary_count; k++)
 			{
 				s_havok_sweep_grid_cell const &cell = cells[k];
 				s_havok_sweep_box &cell_box = elements.data[cell.box];
@@ -217,9 +217,9 @@ void c_havok_sweep_batches::havok_sweep_remove_box_batch(s_havok_sweep_owner_arr
 	((c_havok_sweep_axis_editor *)&axes[2])->havok_sweep_axis_remove_slots(
 		(char *)elements.data, (s_havok_removed_slots *)&z_slots, 2, (s_havok_box_renumbering const *)&new_index);
 
-	if (cells_used)
+	if (boundary_count)
 	{
-		for (int k = 0; k < cells_used; k++)
+		for (int k = 0; k < boundary_count; k++)
 		{
 			s_havok_sweep_grid_cell &cell = cells[k];
 			s_havok_sweep_box &cell_box = elements.data[cell.box];

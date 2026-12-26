@@ -36,7 +36,6 @@
 
 enum
 {
-	k_state_alignment_mask = 3,
 	k_save_default_flags = 0,
 	k_core_path_capacity = 1024,
 	k_revert_without_sounds = 0,
@@ -420,9 +419,9 @@ void game_state_save_to_profile(s_saved_game_read *task)
 	else if (game_state_profile_write(profile_index, game_state_globals.base_address,
 		(long)sizeof(s_arena_header), k_game_state_size))
 	{
-		task->error = 0;
+		task->state = 0;
 		task->done = true;
-		task->success = true;
+		task->succeeded = true;
 		player_slot_mark_campaign_saved(slot_index);
 	}
 }

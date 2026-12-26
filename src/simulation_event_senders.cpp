@@ -749,8 +749,8 @@ void simulation_event_send_surface_damage(long instance_index, long intact_bit_i
 			message.direction = *direction;
 		else
 			message.no_direction = true;
-		// s_surface_damage_event_data declares position as a vector3f.
-		*(point3f *)&message.position = ((s_collision_damage_entry const *)damage_event)->origin;
+		// The message stores the damage origin as a vector.
+		*(point3f *)&message.origin = ((s_collision_damage_entry const *)damage_event)->origin;
 		message.leaf_index = ((s_collision_damage_entry const *)damage_event)->leaf_index;
 		message.cluster_and_bsp = ((s_collision_damage_entry const *)damage_event)->cluster_and_bsp;
 		simulation_event_send_excluding_player(NONE, _simulation_event_surface_damage, 0, 0, sizeof(message), &message,

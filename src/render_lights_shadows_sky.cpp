@@ -1180,7 +1180,7 @@ real shader_input_get_scalar(long selector)
 	case 34: result = g_frame_storage.plane_viewer_depth; break;
 	case 37: result = object_get_biped_transparency(g_shader_input_context->object_index); break;
 	case 39:
-		if (g_render_view_storage.view_context.fog_sheet_index != NONE && g_render_view_storage.view_context.sheet_end_distance > g_render_view_storage.view_context.sheet_start_distance)
+		if (g_render_view_storage.view_context.sheets_tag_index != NONE && g_render_view_storage.view_context.sheet_end_distance > g_render_view_storage.view_context.sheet_start_distance)
 			result = 0.0f - (1.0f / (g_render_view_storage.view_context.sheet_end_distance - g_render_view_storage.view_context.sheet_start_distance)) * g_render_view_storage.view_context.sheet_start_distance;
 		else
 			result = 0.0f;
@@ -1387,12 +1387,13 @@ bool sky_object_transform_nodes(long object_index, long count, transform4x3f con
 }
 
 #include "quaternion_and_segment_math.h"
+#include "box3f_points_and_edges.h"
+
 struct c_entry_list;
 
 struct s_view;
 struct s_bounds3d { real x0, x1, y0, y1, z0, z1; };
-typedef point3f rectangle3d_edge[2];
-long box3f_get_edges(box3f const *rectangle, long maximum_edge_count, rectangle3d_edge edges[]);
+
 struct s_oriented_box
 {
 	transform4x3f matrix;
@@ -1403,9 +1404,8 @@ struct s_oriented_box
 #define CAMERA_QUERY_FIELD(type, context, field) \
 	(*(type *)((byte *)(context) + (long)(offsetof(s_visible_cluster_collection, cameras) + offsetof(s_planar_camera, field))))
 
-enum { k_box_edge_count = 12 };
-
-// Tests whether the bounds of the box's clipped and projected edges overlap the view rectangle.
+// Tests whether the bounds of the clipped and projected edges overlap the view rectangle.
+// Each edge contributes two endpoints before clipping.
 // @retail 0x320b0
 bool render_box_is_on_screen(s_oriented_box const *box)
 {
@@ -1418,10 +1418,10 @@ bool render_box_is_on_screen(s_oriented_box const *box)
 	bounds.z0 = 0.0f - box->radius.k;
 	bounds.z1 = box->radius.k;
 	// The two ends of each edge, in the world
-	rectangle3d_edge edges[k_box_edge_count];
-	point3f transformed[k_box_edge_count * 2];
-	box3f_get_edges(&bounds, k_box_edge_count, edges);
-	for (long edge = 0; edge < k_box_edge_count; ++edge)
+	rectangle3d_edge edges[k_box3f_edge_count];
+	point3f transformed[k_box3f_edge_count * 2];
+	box3f_get_edges(&bounds, k_box3f_edge_count, edges);
+	for (long edge = 0; edge < k_box3f_edge_count; ++edge)
 	{
 		{
 			long i = edge * 2;
@@ -1456,7 +1456,7 @@ bool render_box_is_on_screen(s_oriented_box const *box)
 	}
 	s_bounds3d projected;
 	bool visible = view_clip_and_project_segments((s_view *)context->cameras, CAMERA_QUERY_FIELD(real, context, near_distance), transformed,
-		k_box_edge_count * 2, NULL, NULL, &projected, true, false);
+		k_box3f_edge_count * 2, NULL, NULL, &projected, true, false);
 	visible &= projected.x1 >= context->cameras[0].volume.rectangle.x0 && context->cameras[0].volume.rectangle.x1 >= projected.x0 &&
 		projected.y1 >= context->cameras[0].volume.rectangle.y0 && context->cameras[0].volume.rectangle.y1 >= projected.y0;
 	return visible;
@@ -1955,7 +1955,7 @@ void sky_queue_light_flares()
 			axes.left.k = forward.j * g_real_math_up3d->i - forward.i * g_real_math_up3d->j;
 			axes.up = *g_real_math_up3d;
 			vector3f_rotate_into_axes(&axes, &local, &local);
-			if (1.0f > g_render_view_storage.view_context.sky_fog_opacity)
+			if (1.0f > g_render_view_storage.view_context.flat_amount)
 			{
 				g_render_shader_state_dirty = true;
 				shader_state_reset((s_render_reset_state *)g_reset_storage.data);
@@ -1968,7 +1968,7 @@ void sky_queue_light_flares()
 				marker.matrix.forward.k = 0.0f - local.k;
 				vector3f_get_any_perpendicular(&marker.matrix.forward, &marker.matrix.up);
 				vector3f_normalize_get_length(&marker.matrix.up);
-				lens_flare_queue_for_view(entry->lens_flare_index, false, _visibility_slot_sky_flare, 0, i, &marker.matrix.position, &marker.matrix.forward, (color3f const *)&g_color_argb_white->red, 1.0f - g_render_view_storage.view_context.sky_fog_opacity, 1.0f, 1.0f);
+				lens_flare_queue_for_view(entry->lens_flare_index, false, _visibility_slot_sky_flare, 0, i, &marker.matrix.position, &marker.matrix.forward, (color3f const *)&g_color_argb_white->red, 1.0f - g_render_view_storage.view_context.flat_amount, 1.0f, 1.0f);
 			}
 		}
 	}
@@ -3555,7 +3555,7 @@ void light_render_marked_object_shadows()
 	bool rendered = false;
 	s_bit_vector_pool *state = g_material_records_storage.positions.state;
 	c_entry_list *list = state->lists[2];
-	long first_group = ((s_depth_groups_storage *)g_material_records_storage.positions.entries)->count;
+	long first_group = ((s_depth_groups_storage *)g_material_records_storage.positions.entries)->entry_count;
 	long counter = 0;
 	for (long i = 0; i < g_object_shadow_marker_count; ++i)
 	{
@@ -3596,7 +3596,7 @@ void light_render_marked_object_shadows()
 		group.first = 0;
 		rendered = true;
 	}
-	((s_depth_groups_storage *)g_material_records_storage.positions.entries)->count = first_group;
+	((s_depth_groups_storage *)g_material_records_storage.positions.entries)->entry_count = first_group;
 	if (rendered)
 		render_queues_build(_depth_layer_none);
 }
@@ -3766,9 +3766,9 @@ enum
 // The fog sheets lie over transparent objects unless they were drawn early.
 PRIVATE __forceinline bool transparent_fog_pass_is_enabled()
 {
-	if (g_render_view_storage.view_context.fog_sheet_index != NONE && !g_render_view_storage.view_context.draws_sheets_early)
+	if (g_render_view_storage.view_context.sheets_tag_index != NONE && !g_render_view_storage.view_context.draws_sheets_early)
 	{
-		real maximum = g_render_view_storage.view_context.minimum_sheet_opacity > g_render_view_storage.view_context.maximum_sheet_opacity ? g_render_view_storage.view_context.minimum_sheet_opacity : g_render_view_storage.view_context.maximum_sheet_opacity;
+		real maximum = g_render_view_storage.view_context.minimum_sheet_amount > g_render_view_storage.view_context.maximum_sheet_amount ? g_render_view_storage.view_context.minimum_sheet_amount : g_render_view_storage.view_context.maximum_sheet_amount;
 		return maximum > 0.0f;
 	}
 	return false;
@@ -3893,7 +3893,7 @@ void __stdcall render_view_passes(long passes, bool draw_transparent, bool show_
 				{
 					if (g_render_view_storage.view_context.draws_sheets_early)
 						fog_sheets_draw(true, true);
-					else if (((s_depth_groups_storage *)g_material_records_storage.positions.entries)->count > 0)
+					else if (((s_depth_groups_storage *)g_material_records_storage.positions.entries)->entry_count > 0)
 						fog_sheets_draw(true, false);
 					lens_flares_submit_for_view(show_lens_flares);
 				}
@@ -3911,7 +3911,7 @@ void __stdcall render_view_passes(long passes, bool draw_transparent, bool show_
 			{
 				if (layer_mode != _depth_layer_near && !g_render_view_storage.view_context.draws_sheets_early)
 				{
-					if (((s_depth_groups_storage *)g_material_records_storage.positions.entries)->count > 0)
+					if (((s_depth_groups_storage *)g_material_records_storage.positions.entries)->entry_count > 0)
 						fog_sheets_draw(false, true);
 					else
 						fog_sheets_draw(true, true);

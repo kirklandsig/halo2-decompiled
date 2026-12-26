@@ -20,17 +20,6 @@
 #include "main_requests.h"
 #include "game_time_and_random.h"
 
-// Higher stages supersede lower ones. sequence_start_stage in hs_game_evaluators.cpp
-// resets the timer and safe check count only when it raises the stage.
-enum
-{
-	_checkpoint_stage_idle = 0,
-	_checkpoint_stage_timed,
-	_checkpoint_stage_wait_until_safe,
-	_checkpoint_stage_forced,
-	_checkpoint_stage_cutscene
-};
-
 enum
 {
 	k_checkpoint_required_safe_checks = 3
@@ -151,7 +140,7 @@ bool checkpoint_can_save(void)
 		if (actor_index != NONE)
 		{
 			g_checkpoint_sequence_globals.blocking_object_index =
-				((s_actor_view *)g_actors->data)[actor_index & 0xffff].unit_index;
+				((s_actor_view *)g_actors->data)[actor_index & k_record_pool_index_mask].unit_index;
 			result = false;
 		}
 		else if (projectile_find_first(&g_checkpoint_sequence_globals.blocking_object_index))

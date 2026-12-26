@@ -22,6 +22,7 @@
 #include "havok_object_teardown.h"
 #include "havok_island_recovery.h"
 #include "havok_entity_insertion.h"
+#include "havok_constraint_entities.h"
 #include "record_pool.h"
 
 enum e_havok_memory_phase

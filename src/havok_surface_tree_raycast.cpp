@@ -20,6 +20,7 @@ struct s_havok_raycast_tree
 	char root[1];
 };
 
+// The tree reads the ends of s_havok_shape_ray as SIMD vectors and calls the filter when present.
 struct s_havok_filtered_ray
 {
 	__m128 from;

@@ -141,7 +141,8 @@ struct s_light_shape_view
 };
 
 /* The forward and up axes orient the light. Each texture offset adds a multiple of the depth axis
-   to the corresponding texture axis. */
+   to the corresponding texture axis. For a game light this spans s_light_frame and the following
+   fields of s_light_datum through texture_offsets. The shadow light supplies its own frame. */
 struct s_light_frame_view
 {
 	point3f position;

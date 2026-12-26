@@ -33,29 +33,29 @@ void new_hud_get_anchor_position(long anchor, point2f *point)
 	{
 	case _hud_anchor_top_right:
 	{
-		real y = (real)g_render_view_storage.camera.outer.top;
-		point->x = (real)g_render_view_storage.camera.outer.right;
+		real y = (real)g_render_view_storage.camera.inner_bounds.top;
+		point->x = (real)g_render_view_storage.camera.inner_bounds.right;
 		point->y = y;
 		break;
 	}
 	case _hud_anchor_top_left:
 	{
-		real y = (real)g_render_view_storage.camera.outer.top;
-		point->x = (real)g_render_view_storage.camera.outer.left;
+		real y = (real)g_render_view_storage.camera.inner_bounds.top;
+		point->x = (real)g_render_view_storage.camera.inner_bounds.left;
 		point->y = y;
 		break;
 	}
 	case _hud_anchor_bottom_left:
 	{
-		real y = (real)g_render_view_storage.camera.outer.bottom;
-		point->x = (real)g_render_view_storage.camera.outer.left;
+		real y = (real)g_render_view_storage.camera.inner_bounds.bottom;
+		point->x = (real)g_render_view_storage.camera.inner_bounds.left;
 		point->y = y;
 		break;
 	}
 	case _hud_anchor_bottom_right:
 	{
-		real y = (real)g_render_view_storage.camera.outer.bottom;
-		point->x = (real)g_render_view_storage.camera.outer.right;
+		real y = (real)g_render_view_storage.camera.inner_bounds.bottom;
+		point->x = (real)g_render_view_storage.camera.inner_bounds.right;
 		point->y = y;
 		break;
 	}
@@ -66,8 +66,8 @@ void new_hud_get_anchor_position(long anchor, point2f *point)
 			unit_index = PLAYER_DATUM_AT(player_get_index(g_render_view_storage.view_context.local_user))->unit_index;
 		else
 			unit_index = NONE;
-		point->x = (real)((g_render_view_storage.camera.outer.left + g_render_view_storage.camera.outer.right) / 2);
-		point->y = (real)((g_render_view_storage.camera.outer.top + g_render_view_storage.camera.outer.bottom) / 2);
+		point->x = (real)((g_render_view_storage.camera.inner_bounds.left + g_render_view_storage.camera.inner_bounds.right) / 2);
+		point->y = (real)((g_render_view_storage.camera.inner_bounds.top + g_render_view_storage.camera.inner_bounds.bottom) / 2);
 		if (unit_index != NONE &&
 			camera_get_view_type(g_render_view_storage.view_context.local_user) == _camera_view_first_person)
 		{

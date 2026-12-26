@@ -4,10 +4,9 @@
 
 #include "base_definitions.h"
 #include "bitset.h"
+#include "bit_vector.h"
 
 #define k_bits_per_dword 32
-#define k_bits_per_dword_shift 5
-#define k_bits_per_dword_mask 31
 #define k_dword_all_bits 0xffffffff
 
 /* Returns the index of the highest set bit of a value, which is its logarithm rounded down. Gives 0 for 0. */
@@ -48,7 +47,7 @@ long bit_count_for_index_range(dword count)
 // @retail 0x13e3e0
 void bitset_or(const dword *first_bits, const dword *second_bits, dword *destination, long bit_count)
 {
-	for (long i = ((bit_count + 31) >> k_bits_per_dword_shift) - 1; i >= 0; i--)
+	for (long i = ((bit_count + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift) - 1; i >= 0; i--)
 	{
 		destination[i] = second_bits[i] | first_bits[i];
 	}
@@ -57,7 +56,7 @@ void bitset_or(const dword *first_bits, const dword *second_bits, dword *destina
 /* Returns the mask of the bits that a vector of bit_count bits uses in its last dword. */
 static dword bit_mask_for_count(long bit_count)
 {
-	long remainder = bit_count & k_bits_per_dword_mask;
+	long remainder = bit_count & k_bit_vector_dword_mask;
 	dword mask = k_dword_all_bits;
 	if (remainder > 0)
 	{
@@ -80,7 +79,7 @@ static dword popcount32(dword value)
 // @retail 0x13e420
 long bit_vector_count_bits(const dword *bits, long bit_count)
 {
-	long dword_count = (bit_count + 31) >> k_bits_per_dword_shift;
+	long dword_count = (bit_count + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift;
 	long total = 0;
 	for (long i = 0; i < dword_count - 1; i++)
 	{
@@ -105,7 +104,7 @@ static long highest_set_bit(dword value)
 // @retail 0x13e530
 long bit_vector_highest_set_bit(const dword *bits, long bit_count)
 {
-	long dword_count = (bit_count + 31) >> k_bits_per_dword_shift;
+	long dword_count = (bit_count + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift;
 	long result = highest_set_bit(bits[dword_count - 1] & bit_mask_for_count(bit_count));
 	if (result >= 0)
 	{

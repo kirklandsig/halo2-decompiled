@@ -171,17 +171,13 @@ long port_host_local_offset(int64_t seconds)
 
 /* ---- threads ---- */
 
-/* the calling thread's id, asked for at every mutex lock, unlock and
-   condition wait. The system's own current-thread-id call reads it from
-   the thread's information block, with no request to the system; the id
-   of the current thread's handle (GetThreadId) is the same id but asks
-   the system for it, which under Wine is a request to the Wine server
-   (some 30 to 50 microseconds, one at a time for every Wine process), and
-   made a Windows build run at a third of the Linux build's pace. The
-   system's call has a name the game uses, which the runtime defines (see
-   host_windows.h), so it may not be imported: it is looked up once by
-   name in kernel32.dll. Threads that ask before the look-up is done make
-   it too (the same address); should it fail, the handle's id */
+/* The calling thread's id, asked for at every lock and unlock of a mutex, so
+   it has to be quick. GetCurrentThreadId reads it in the program's own memory.
+   The runtime defines that name for the game (host_windows.h), so it may not
+   be imported and is looked up once in kernel32.dll; threads that ask at the
+   same time find the same address. Without it GetThreadId answers, which asks
+   the system each time: under Wine that takes 30 to 50 microseconds, and the
+   game would run at a third of its pace */
 typedef unsigned long (__stdcall *port_thread_id_call)(void);
 static port_thread_id_call port_thread_id_system;
 static int port_thread_id_looked_up;
@@ -430,22 +426,16 @@ int pthread_attr_setdetachstate(pthread_attr_t *attributes, int state)
 	return 0;
 }
 
-/* a thread's record: freed by the thread itself when it is detached, by
-   pthread_join otherwise. One lock and one condition for all records
-   (threads start and end rarely), so a record can be freed as soon as its
-   reader is done with it.
+/* A thread's record. One lock and one condition serve all of them, since
+   threads start and end rarely. A detached thread frees its own record as it
+   ends; else pthread_join does, or pthread_detach where the thread has ended.
 
-   A thread that may be joined keeps its handle (_beginthreadex gives it to
-   the caller; a thread made detached has its closed at once), and
-   pthread_join waits on it after the routine's result is in:
-   the thread has then left this file's code and the C library's, as
-   glibc's join waits for the thread's end. Without that wait, a library
-   (a DLL) built with the host layer could not be unloaded safely after
-   joining its threads: a thread joined a moment before could still be in
-   port_thread_entry_joinable, which lives in the library. A thread detached while
-   it runs keeps its handle until it ends (it closes the handle itself, as
-   it frees its record), so its processor-time clock can be read until
-   then; pthread_detach closes the handle of a thread that has ended. */
+   The record of a thread that may be joined has the thread's handle.
+   pthread_join waits on that too, once the routine's result is in: only then
+   has the thread left this file's code, and a library (a DLL) built with the
+   host layer can be unloaded once its threads are joined. A thread detached
+   while it runs keeps its handle until it ends, so that its processor-time
+   clock can be read until then. */
 struct port_thread_record
 {
 	void *(*routine)(void *);
@@ -516,17 +506,15 @@ static void port_thread_run(struct port_thread_record *record)
 
 #define PORT_THREAD_STACK_KEPT 0x10000 /* STACK_SIZE_PARAM_IS_A_RESERVATION */
 
-/* a thread: _beginthreadex's routine */
-static unsigned int __stdcall port_thread_entry_joinable(void *start)
+/* where every thread begins: _beginthreadex's routine */
+static unsigned int __stdcall port_thread_entry(void *start)
 {
 	port_thread_run((struct port_thread_record *)start);
 	return 0;
 }
 
-/* _beginthreadex for both: a detached thread's handle is closed here (the
-   thread runs on without it; CloseHandle is one of the runtime's own
-   names, so NtClose), that of one that may be joined is the record's until
-   pthread_join or pthread_detach closes it */
+/* The handle of a thread made detached is closed at once (the thread runs on
+   without it); that of any other goes into its record */
 int pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*routine)(void *), void *argument)
 {
 	struct port_thread_record *record = (struct port_thread_record *)calloc(1, sizeof(*record));
@@ -550,8 +538,8 @@ int pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*
 	*thread = detached ? 0 : (pthread_t)(uintptr_t)record;
 	if (detached)
 	{
-		/* (_beginthread, which closes it itself, takes no flag) */
-		handle = _beginthreadex(NULL, stack_size, port_thread_entry_joinable, record, PORT_THREAD_STACK_KEPT, NULL);
+		/* (_beginthread would close it itself, but takes no flag) */
+		handle = _beginthreadex(NULL, stack_size, port_thread_entry, record, PORT_THREAD_STACK_KEPT, NULL);
 		if (handle)
 			NtClose((void *)handle);
 	}
@@ -559,7 +547,7 @@ int pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*
 	{
 		/* the record holds the handle before anyone may join (the caller
 		   has not had the thread's name yet) */
-		handle = _beginthreadex(NULL, stack_size, port_thread_entry_joinable, record, PORT_THREAD_STACK_KEPT, NULL);
+		handle = _beginthreadex(NULL, stack_size, port_thread_entry, record, PORT_THREAD_STACK_KEPT, NULL);
 		record->handle = (void *)handle;
 	}
 	if (!handle)

@@ -12,6 +12,7 @@
 /* The header and game data grow from the start of the block. Video allocations grow from the end. */
 enum
 {
+	k_state_alignment_mask = 3, /* CPU allocations round up to a dword. */
 	k_checkpoint_slot_count = 2,
 	k_game_state_cpu_bytes = 0x3be000,
 	k_game_state_video_bytes = 0x40000,
@@ -23,6 +24,7 @@ enum
 struct s_saved_game_read;
 
 /* The game fills in the header at map start and updates the structure index on each BSP change.
+   The menu reads the level and difficulty in session_options through s_saved_game_header.
    A saved state contains pointers, so its address and allocation checksum must match the live state. */
 struct s_arena_header
 {

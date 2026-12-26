@@ -33,29 +33,31 @@ struct s_fixup_trailer
 	long resource_lock;
 };
 
-/* A geometry stream as the loader writes it. The renderer reads it as s_geometry_stream. */
+/* A geometry stream as the loader writes it. The renderer reads the count as an unsigned word
+   and the addresses as a data pointer and a buffer handle in s_geometry_stream. */
 struct s_fixup_element
 {
 	byte format;
 	byte stride;  /* Bytes per vertex. */
 	short vertex_count;
 	long data_offset;  /* Bytes to the first vertex from the processor address. */
-	long buffer_offset;  /* Bytes to the first vertex in the graphics buffer. */
-	long data_address;
-	s_fixup_trailer *trailer;
+	long offset;  /* Bytes to the first vertex in the graphics buffer. */
+	long data;
+	s_fixup_trailer *buffer;
 	s_fixup_trailer inline_trailer;
 };
 
-/* The loader reads s_geometry_block_info from geometry_cache.h through this view. */
+/* The loader needs only the prefix of s_geometry_block_info, with a typed array of fixup entries. */
 struct s_fixup_group
 {
-	byte unknown0[8];
-	long data_offset;  /* Section size in bytes. The resource data follows the section. */
-	byte unknownc[4];
-	long entry_count;
-	s_fixup_entry *entries;
-	byte unknown18[4];
-	short pointer_offset;  /* Bytes from this record to the root s_fixup_pointer. */
+	long block_offset;
+	long block_size;
+	long section_data_size;  /* Section size in bytes. The resource data follows the section. */
+	long resource_data_size;
+	long resource_count;
+	s_fixup_entry *resources;
+	long owner_tag_datum_index;
+	short owner_tag_section_offset;  /* Bytes from this record to the root s_fixup_pointer. */
 };
 
 /* Link the section and its resources. In all three calls base points to the eight-byte header

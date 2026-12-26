@@ -85,7 +85,7 @@ bool __stdcall actor_behavior_inspect_start(long actor_index, s_slot *slot)
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_ref_index != NONE && prop_node_get(actor->prop_ref_index)->visibility < _detection_clear)
+	if (actor->prop_ref_index != NONE && prop_node_get(actor->prop_ref_index)->visual_detection_level < _detection_clear)
 	{
 		s_inspection_slot *state = (s_inspection_slot *)slot;
 
@@ -129,7 +129,7 @@ void __stdcall actor_behavior_inspect_tick(long actor_index, s_slot *slot)
 			state->is_finished = false;
 		}
 
-		if (view->search_mode != _search_inactive || !prop_is_last_position_checked(node))
+		if (view->search_mode != _search_last_known_position || !prop_is_last_position_checked(node))
 			return;
 
 		actor_remember_firing_position(actor_index, actor->claimed_firing_position, false);
@@ -170,7 +170,7 @@ void __stdcall actor_behavior_inspect_check_position_look(long actor_index, s_sl
 			actor->aiming_mode = _actor_aim_while_moving;
 			actor->aiming_direction_type = _actor_direction_path;
 		}
-		else if (view->search_mode == _search_inactive)
+		else if (view->search_mode == _search_last_known_position)
 		{
 			actor->aiming_direction_type = _actor_direction_target;
 			actor->aiming_mode = _actor_aim_to_fire;
@@ -235,8 +235,8 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
 	{
 		byte *crouch_flags;
 		bool has_markers;
-		s_object_marker markers[k_cover_marker_capacity];
-		short marker_types[k_cover_marker_capacity];
+		s_object_marker markers[k_dynamic_firing_point_limit];
+		short marker_types[k_dynamic_firing_point_limit];
 		s_firing_position_request request;
 		real distance;
 
@@ -341,8 +341,8 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
 					location->sector_index != NONE &&
 					location->sector_index != k_invalid_sector_index)
 				{
-					has_pose_goal = actor_set_cover_pose_goal((s_actor_cover_pose const *)&entry, actor_index, reference,
-						(s_actor_cover_marker const *)request_markers, true, &state->point, &state->facing,
+					has_pose_goal = actor_set_cover_pose_goal(&entry, actor_index, reference,
+						request_markers, true, &state->point, &state->facing,
 						(signed char *)&state->cover_pose_type, &pose_available);
 					if (has_pose_goal)
 					{

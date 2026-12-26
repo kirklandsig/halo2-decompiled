@@ -6,7 +6,7 @@
 #include "base_definitions.h"
 
 union point3f;
-struct s_flight_reachability_cache;
+struct s_flight_point_list;
 struct s_firing_position_source_record;
 struct s_reference;
 
@@ -20,12 +20,12 @@ bool __fastcall path_is_flight_segment_clear(
    slot, even if later calls change the origin or ignored object. A missing flight group table
    counts as blocked. */
 short __fastcall path_get_flight_point_access(
-	short cached_index, point3f const *origin, s_flight_reachability_cache *reachability,
+	short cached_index, point3f const *origin, s_flight_point_list *reachability,
 	long ignored_object_index);
 
 /* Tests direct flight from origin (a point3f). If blocked, a scenario position can still be reached
    through any cached point in a flight group linked to its area. The remaining leg is not tested.
-   reachability points to an s_flight_reachability_cache, or is NULL for the direct test alone. */
+   Pass the flight point list in reachability, or NULL for the direct test alone. */
 bool __fastcall firing_position_has_flight_access(
 	byte *origin, long ignored_object_index, s_firing_position_source_record *position_record,
 	s_reference reference, long *reachability);

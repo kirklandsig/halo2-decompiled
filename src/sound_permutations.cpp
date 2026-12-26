@@ -232,15 +232,6 @@ bool sound_is_on_cooldown(long definition_index)
 }
 #pragma inline_depth(255)
 
-struct s_tag_iterator
-{
-	long unknown00;
-	long unknown04;
-	long datum_index;
-	long next_index;
-	long group_tag;
-};
-
 // Every k_sound_cooldown_step_seconds of campaign time, rounded to ticks, reduces each nonzero replay timer by one.
 // Only sounds with a single pitch range and a separate history qualify.
 // @retail 0x20b660

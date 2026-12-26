@@ -8,6 +8,9 @@
 
 enum { k_creature_physics_size = 0x204 - 0x17c };
 
+/* The latest contact result changes this bit immediately, before is_airborne catches up. */
+enum { k_creature_contact_airborne_flag = 0x80 };
+
 /* The controller enables requests. The creature update tracks animation and contact with the ground. */
 struct s_creature_flags
 {
@@ -40,13 +43,21 @@ struct s_creature_control_request
 	long animation_name;
 	union
 	{
-		bool enabled; /* in the short animation request, let movement choose the animation */
+		bool uses_move_animation; /* whole byte in s_creature_animation_request only */
+		struct
+		{
+			word animation_requested : 1;
+			word : 2;
+			word can_attack : 1;
+			word has_pending_velocity : 1;
+			word : 11;
+		};
 		word flags;   /* controller bits 0 and 1 request an animation and its option, 2 allows movement
 		                 animation, 3 allows attacks and 4 marks a pending launch velocity */
 		byte flags_low;
 	};
 	char speed_mode; /* 1 scales the turn limit and acceleration by the definition's speed scale */
-	bool force; /* restart even if the requested animation is already playing */
+	bool forces_restart; /* restart even if the requested animation is already playing */
 	vector3f throttle;
 	vector3f forward;
 	vector3f up;
@@ -54,11 +65,11 @@ struct s_creature_control_request
 CHECK_SIZE(s_creature_control_request, 0x30);
 CHECK_OFFSET(s_creature_control_request, animation_mode, 0x0);
 CHECK_OFFSET(s_creature_control_request, animation_name, 0x4);
-CHECK_OFFSET(s_creature_control_request, enabled, 0x8);
+CHECK_OFFSET(s_creature_control_request, uses_move_animation, 0x8);
 CHECK_OFFSET(s_creature_control_request, flags, 0x8);
 CHECK_OFFSET(s_creature_control_request, flags_low, 0x8);
 CHECK_OFFSET(s_creature_control_request, speed_mode, 0xa);
-CHECK_OFFSET(s_creature_control_request, force, 0xb);
+CHECK_OFFSET(s_creature_control_request, forces_restart, 0xb);
 CHECK_OFFSET(s_creature_control_request, throttle, 0xc);
 CHECK_OFFSET(s_creature_control_request, forward, 0x18);
 CHECK_OFFSET(s_creature_control_request, up, 0x24);
@@ -84,7 +95,12 @@ struct s_creature_datum : s_object_common_datum
 		struct
 		{
 			char mode; /* walking, flying or ragdoll physics */
-			byte unknown17d[0x1a8 - 0x17d];
+			byte unknown17d[3];
+			/* These three indices come from s_character_motion_header. */
+			long object_index;
+			long support_object_index;
+			long carrier_object_index;
+			byte unknown18c[0x1a8 - 0x18c];
 			long support_component_index; /* walking physics component underfoot, or NONE */
 		};
 	};
@@ -111,6 +127,9 @@ CHECK_OFFSET(s_creature_datum, turn_velocity, 0x16c);
 CHECK_OFFSET(s_creature_datum, turn, 0x178);
 CHECK_OFFSET(s_creature_datum, physics, 0x17c);
 CHECK_OFFSET(s_creature_datum, mode, 0x17c);
+CHECK_OFFSET(s_creature_datum, object_index, 0x180);
+CHECK_OFFSET(s_creature_datum, support_object_index, 0x184);
+CHECK_OFFSET(s_creature_datum, carrier_object_index, 0x188);
 CHECK_OFFSET(s_creature_datum, support_component_index, 0x1a8);
 CHECK_OFFSET(s_creature_datum, damage_ticks, 0x204);
 CHECK_OFFSET(s_creature_datum, signed_damage_ticks, 0x204);

@@ -1518,7 +1518,7 @@ bool matchmaking_update_hosting(c_session_state_matchmaking *state)
 				// The session of the match, with the party's players in it.
 				if (state->status == _matchmaking_status_running)
 				{
-					long simulation_kind = game_variant_get_session_kind((const s_game_variant_type_view *)game_variant);
+					long simulation_kind = game_variant_get_simulation_kind((const s_game_variant_type_view *)game_variant);
 					s_session_join_destination destination;
 					memset(&destination, 0, sizeof(destination));
 					destination.uses_local_key = 0;

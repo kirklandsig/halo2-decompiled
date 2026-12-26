@@ -60,12 +60,9 @@ public:
 	virtual void slot7(s_havok_transform_query_side const *description, long a, long b) = 0;
 };
 
-class c_havok_transform_agent_view
+class c_havok_transform_agent_view : public c_havok_transform_child_view
 {
 public:
-	char field_0[0xc];
-	c_havok_transform_child_agent *child_agent;
-
 	void havok_transform_agent_collect_contacts(s_havok_transform_query_side const *description, long b, long input, long hits);
 	void havok_transform_agent_linear_cast(s_havok_transform_query_side const *description, long b, long input, long cast_collector, long start);
 };

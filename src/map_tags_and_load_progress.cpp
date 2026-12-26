@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "cache_tag_instances.h"
 #include "async.h"
 #include "map_tags_and_load_progress.h"
 #include <xtl.h>
@@ -21,7 +22,6 @@
 #include "saved_preferences.h"
 
 #define k_physical_address_high_bit_mask 0x80000000
-#define k_tag_index_mask 0xffff
 
 enum
 {
@@ -31,27 +31,10 @@ enum
 	k_milliseconds_per_second = 1000
 };
 
-struct s_cache_tag_instance
-{
-	long group_tag;
-	long datum_index;
-	void *address;
-	long size;
-};
-
 struct s_cache_tag_group
 {
 	long group_tag;
 	long parent_group_tags[k_cache_parent_group_count];
-};
-
-struct s_tag_iterator
-{
-	long unknown00;
-	long unknown04;
-	long datum_index;
-	long next_index;
-	long group_tag;
 };
 
 long binary_search_elements(const void *key, const void *base, long count, long element_size,

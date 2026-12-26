@@ -13,6 +13,8 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "aim_assist_and_behavior_choice.h"
+#include "player_control_gamepad_input.h"
+#include "unit_aim_target.h"
 #include "havok_components.h"
 #include "mouse_aim.h"
 #include "object_markers.h"
@@ -55,13 +57,6 @@ enum
 	_behavior_handler_trigger = 0,
 	_behavior_handler_group = 1,
 	_behavior_handler_action = 2
-};
-
-enum
-{
-	_slot_state_running = 0,
-	_slot_state_stopped = 1,
-	_slot_state_failed = 2
 };
 
 enum
@@ -117,7 +112,6 @@ enum
 #define k_biped_homing_mask 6
 #define k_marker_allows_lock 1
 #define k_marker_homing_mask 0x12
-#define k_aim_target_has_point_flag 2
 #define k_behavior_state_on_foot_shift 0
 #define k_behavior_state_driver_shift 1
 #define k_behavior_state_passenger_shift 2
@@ -205,7 +199,7 @@ struct s_sort_element
 s_candidate_table g_actor_behavior_requests[k_actor_behavior_request_limit];
 byte g_actor_behavior_request_counts[0x84];
 dword g_actor_behavior_requested_groups[k_behavior_type_mask_words];
-s_sort_globals *g_aim_assist_sort_settings;
+s_aim_assist_weapon_limits const *g_aim_assist_sort_settings;
 s_flag_bits g_actor_behavior_default_types;
 
 #define ACTION_ID_VALID(id) ((id) >= 0 && (id) < k_slot_type_count)
@@ -213,7 +207,8 @@ s_flag_bits g_actor_behavior_default_types;
 /* Each bit allows the deciding actor to use one behavior type. */
 PRIVATE __forceinline bool action_type_bit_set(short behavior_type)
 {
-	return (g_actor_behavior_allowed_types[behavior_type >> 5] & (1 << (behavior_type & 0x1f))) != 0;
+	return (g_actor_behavior_allowed_types[behavior_type >> (long)k_behavior_type_word_shift] &
+		(1 << (behavior_type & k_behavior_type_bit_mask))) != 0;
 }
 
 /* Whether a behavior may run now: it has not been refused in this decision step, its handler allows the
@@ -446,7 +441,7 @@ short actor_behavior_merge_children(s_action_node **out, s_candidate_list *list,
 					entry = 0;
 				break;
 			case _insertion_replace:
-				if (nodes[node_index].key == entry->key)
+				if (nodes[node_index].type == entry->key)
 					node_index++;
 				else
 					entry = 0;
@@ -471,7 +466,7 @@ short actor_behavior_merge_children(s_action_node **out, s_candidate_list *list,
 			if (node_index >= node_count)
 				break;
 			out[out_count] = &nodes[node_index];
-			last_node_key = nodes[node_index].key;
+			last_node_key = nodes[node_index].type;
 			node_index++;
 		}
 		out_count++;
@@ -513,7 +508,7 @@ short actor_behavior_evaluate_child(long owner_index, short slot_index, long arg
 	short result = g_actor_behavior_result_none;
 	short selected = NONE;
 
-	if (child_slot->state == _slot_state_running && ACTION_ID_VALID(child_slot->type) && slot->child_index != NONE && ACTION_HANDLER_ENABLED(child_slot->type))
+	if (child_slot->state == _slot_running && ACTION_ID_VALID(child_slot->type) && slot->child_index != NONE && ACTION_HANDLER_ENABLED(child_slot->type))
 	{
 		s_slot_handler *handler = g_actor_behavior_handler_table[child_slot->type];
 		short evaluation_result;
@@ -530,7 +525,7 @@ short actor_behavior_evaluate_child(long owner_index, short slot_index, long arg
 		}
 		else
 		{
-			child_slot->state = _slot_state_stopped;
+			child_slot->state = _slot_stopped;
 			if (ACTION_ID_VALID(evaluation_result))
 			{
 				if (ACTION_HANDLER_ENABLED(evaluation_result))
@@ -603,7 +598,8 @@ bool actor_behavior_link_requests(short count, short group_type, s_action_node *
 {
 	bool result = false;
 
-	if (g_actor_behavior_requested_groups[group_type >> 5] & (1 << (group_type & 0x1f)))
+	if (g_actor_behavior_requested_groups[group_type >> (long)k_behavior_type_word_shift] &
+		(1 << (group_type & k_behavior_type_bit_mask)))
 	{
 		result = true;
 		short reset_index;
@@ -634,7 +630,7 @@ bool actor_behavior_link_requests(short count, short group_type, s_action_node *
 				{
 					s_action_node *element = list[child_index];
 
-					if (element->key == entry->key)
+					if (element->type == entry->key)
 					{
 						if (entry->kind == _insertion_before)
 							behavior_node_insert_after(element, &entry->node);
@@ -817,7 +813,8 @@ void actor_behavior_get_child_priority(long owner_index, s_action_request *reque
 
 	if (g_actor_behavior_handler_table[id]->disabled_decision_stamp == g_actor_behavior_decision_stamp ||
 		(g_actor_behavior_state_mask & handler->mask) != g_actor_behavior_state_mask ||
-		!(g_actor_behavior_allowed_types[id >> 5] & (1 << (id & 0x1f))))
+		!(g_actor_behavior_allowed_types[id >> (long)k_behavior_type_word_shift] &
+			(1 << (id & k_behavior_type_bit_mask))))
 		return;
 
 	s_actor_view *owner = actor_get(owner_index);
@@ -950,15 +947,17 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 
 		if (entry->type != NONE)
 		{
-			if (!(g_actor_behavior_requested_groups[entry->group_type >> 5] & (1 << (entry->group_type & 0x1f))))
+			if (!(g_actor_behavior_requested_groups[entry->group_type >> (long)k_behavior_type_word_shift] &
+				(1 << (entry->group_type & k_behavior_type_bit_mask))))
 			{
-				g_actor_behavior_requested_groups[entry->group_type >> 5] |= 1 << (entry->group_type & 0x1f);
+				g_actor_behavior_requested_groups[entry->group_type >> (long)k_behavior_type_word_shift] |=
+					1 << (entry->group_type & k_behavior_type_bit_mask);
 				g_actor_behavior_request_counts[entry->group_type] = 0;
 			}
 			s_candidate_entry *candidate = &g_actor_behavior_requests[g_actor_behavior_request_counts[entry->group_type]].entries[entry->group_type];
 			candidate->kind = entry->insertion_mode;
 			candidate->key = entry->reference_behavior_type;
-			candidate->node.key = entry->type;
+			candidate->node.type = entry->type;
 			candidate->node.can_interrupt = true;
 			candidate->node.timer_index = NONE;
 			candidate->node.delay_seconds = 0.0f;
@@ -992,7 +991,7 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 			level--;
 			continue;
 		}
-		if (current->state == _slot_state_stopped)
+		if (current->state == _slot_stopped)
 		{
 			handler->disabled_decision_stamp = g_actor_behavior_decision_stamp;
 			level--;
@@ -1008,7 +1007,7 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 			else
 			{
 				handler->disabled_decision_stamp = g_actor_behavior_decision_stamp;
-				current->state = _slot_state_failed;
+				current->state = _slot_failed;
 				level--;
 			}
 		}
@@ -1040,7 +1039,8 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 			}
 			if (next_handler->disabled_decision_stamp == g_actor_behavior_decision_stamp ||
 				(next_handler->mask & g_actor_behavior_state_mask) != g_actor_behavior_state_mask ||
-				!(g_actor_behavior_allowed_types[next_type >> 5] & (1 << (next_type & 0x1f))))
+				!(g_actor_behavior_allowed_types[next_type >> (long)k_behavior_type_word_shift] &
+					(1 << (next_type & k_behavior_type_bit_mask))))
 			{
 				handler->disabled_decision_stamp = g_actor_behavior_decision_stamp;
 				level--;
@@ -1061,7 +1061,7 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 			}
 			next_handler->disabled_decision_stamp = g_actor_behavior_decision_stamp;
 			/* With no level left, start_level is NONE and this writes in front of the first slot. */
-			(start_level < k_behavior_stack_depth ? &owner->slots[start_level] : NULL)->state = _slot_state_failed;
+			(start_level < k_behavior_stack_depth ? &owner->slots[start_level] : NULL)->state = _slot_failed;
 		}
 	}
 	if (started)
@@ -1129,7 +1129,7 @@ short actor_behavior_choose_best_child(long actor_index, s_action_node **nodes, 
 
 		s_action_node *node = nodes[node_index];
 
-		if (selected_type == node->key)
+		if (selected_type == node->type)
 		{
 			slot->child_index = node_index;
 			goto done;
@@ -1335,18 +1335,6 @@ void aim_assist_get_object_velocity(long object_index, vector3f *velocity)
 	object_root_read_velocities(object_index, velocity, NULL);
 }
 
-struct s_object_marker_target
-{
-	long object_index;
-	long marker_index;
-	byte unknown08[4];
-	point3f point;
-	byte flags;
-	byte unknown19[3];
-	real primary_score;
-	real secondary_score;
-};
-
 struct s_target_marker
 {
 	long name;
@@ -1368,17 +1356,17 @@ struct s_target_marker_table
 /* Finds the object and marker of a stored aim target, and the marker's one or two transforms. A target
    without a marker (NONE) is the object itself, and the definition and transforms stay unset. */
 // @retail 0x1a6bf0
-bool aim_target_get_marker(s_object_marker_target const *target, long *object_index,
+bool aim_target_get_marker(s_unit_state_tail const *target, long *object_index,
 	long *marker_index, s_target_marker **definition, transform4x3f *first,
 	transform4x3f *second, bool *has_second)
 {
 	bool result = false;
-	long target_object_index = target->object_index;
+	long target_object_index = target->target_object_index;
 
-	if (target_object_index != NONE && object_try_get_bounded(target_object_index, NONE) && !(target->flags & 1))
+	if (target_object_index != NONE && object_try_get_bounded(target_object_index, NONE) && !(target->aim_flags_low & k_aim_requires_target))
 	{
 		*object_index = target_object_index;
-		*marker_index = target->marker_index;
+		*marker_index = target->target_marker_index;
 		if (*marker_index == NONE)
 			result = true;
 		else
@@ -1434,20 +1422,6 @@ struct s_sort_candidate_view
 	real secondary_score;
 	real scaled_score;
 	dword flags;
-	real maximum_distance;
-};
-
-/* Flags 8 and 0x10 mark tracking modes 1 and 2, and 0x20 marks a weapon ready to track in mode 1. */
-struct s_aim_assist_weapon_limits
-{
-	real primary_angle;
-	real primary_range;
-	real scaled_angle;
-	real scaled_range;
-	real outer_angle;
-	dword flags;
-	real secondary_angle;
-	real secondary_range;
 	real maximum_distance;
 };
 
@@ -1558,14 +1532,6 @@ bool aim_assist_get_weapon_limits(long unit_index, short zoom_level, s_aim_assis
 
 #undef WEIGHT_OBJECT_HEADER
 #undef WEIGHT_MAX
-
-struct s_unit_child_iterator
-{
-	long object_index;
-	long unit_index;
-	short seat_index;
-	long next_index;
-};
 
 struct s_target_occupant_view
 {
@@ -2135,7 +2101,7 @@ bool __stdcall aim_assist_find_best_target(s_aim_assist_weapon_limits const *wei
 			long candidate_count = aim_assist_collect_candidates(weights, origin_cluster, origin, direction, excluded_index, team, candidates);
 			if (candidate_count > 0)
 			{
-				g_aim_assist_sort_settings = (s_sort_globals *)weights;
+				g_aim_assist_sort_settings = weights;
 				qsort(candidates, candidate_count, sizeof(s_sort_candidate_view), (int (__cdecl *)(void const *, void const *))aim_assist_candidate_compare);
 				for (long candidate_index = 0; candidate_index < candidate_count; candidate_index++)
 				{
@@ -2155,12 +2121,12 @@ bool __stdcall aim_assist_find_best_target(s_aim_assist_weapon_limits const *wei
 
 // Builds a candidate anew from a stored aim target with its strengths; false when it is no longer valid.
 // @retail 0x1a6a80
-bool aim_assist_evaluate_target(s_object_marker_target const *target, point3f const *origin, vector3f const *direction,
+bool aim_assist_evaluate_target(s_unit_state_tail const *target, point3f const *origin, vector3f const *direction,
 	long excluded_index, short team, s_sort_candidate_view *candidate)
 {
 	bool result = false;
 
-	if (target->primary_score > 0.0f || target->secondary_score > 0.0f)
+	if (target->primary_aim_strength > 0.0f || target->secondary_aim_strength > 0.0f)
 	{
 		long object_index;
 		long marker_index;
@@ -2183,8 +2149,8 @@ bool aim_assist_evaluate_target(s_object_marker_target const *target, point3f co
 				{
 					if (!is_nonhostile)
 					{
-						candidate->score = target->primary_score;
-						candidate->secondary_score = target->secondary_score;
+						candidate->score = target->primary_aim_strength;
+						candidate->secondary_score = target->secondary_aim_strength;
 					}
 					else
 					{
@@ -2200,18 +2166,6 @@ bool aim_assist_evaluate_target(s_object_marker_target const *target, point3f co
 	}
 	return result;
 }
-
-struct s_aim_target
-{
-	long object_index;
-	long marker_index;
-	long player_index;
-	point3f point;
-	short flags;
-	byte field_1a[2];
-	real primary_score;
-	real secondary_score;
-};
 
 struct s_target_player_view
 {
@@ -2255,7 +2209,7 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
 			point3f const *camera_position = NULL;
 
 			if (user_index != NONE && g_scenario_loaded_structure != NONE)
-				camera_position = &g_camera_observer_cameras[user_index].state.position;
+				camera_position = &g_camera_observer_cameras[user_index].view.position;
 
 			long excluded_index = object_get_controlling_parent(aiming_object_index);
 			long view_player_handle = NONE;
@@ -2331,7 +2285,6 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
 	}
 }
 
-struct s_weapon_target_reference;
 #include "vector_magnitudes.h"
 
 static inline void vector3f_interpolate(vector3f const *start, vector3f const *end, real fraction, vector3f *result)
@@ -2363,17 +2316,15 @@ struct s_view_ray_collision
 // the shot. In distributed simulation modes, a target with a valid point aims directly at the stored point
 // and returns true immediately.
 // @retail 0x1a4c00
-bool player_adjust_shot_direction(long player_index, s_weapon_target_reference *marker_target, bool primary, point3f *point, vector3f *direction)
+bool player_adjust_shot_direction(long player_index, s_unit_state_tail const *marker_target, bool primary, point3f *point, vector3f *direction)
 {
 	bool result = false;
-	// The caller passes the unit's full aim_target. s_weapon_target_reference covers
-	// only its first two indices. The point, flags and strengths follow them.
-	s_object_marker_target const *target = (s_object_marker_target const *)marker_target;
+	s_unit_state_tail const *target = marker_target;
 	s_player_view *player = &((s_player_view *)g_player_records->data)[player_index & 0xffff];
 	long unit_index = unit_get_aiming_object(player->unit_index);
 	long mode = g_current_game->simulation_mode;
 
-	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority && (target->flags & k_aim_target_has_point_flag))
+	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority && (target->aim_flags_low & k_aim_target_has_point_flag))
 	{
 		vector3d_from_points3d(point, &target->point, direction);
 		vector3f_normalize_get_length(direction);
@@ -2458,7 +2409,7 @@ bool player_adjust_shot_direction(long player_index, s_weapon_target_reference *
 #if GAME_BUILD
 			// A tracking-only shot skips aim correction but still records an accepted full-strength target
 			// for actors that hear the shot.
-			if (shot_tracks_only(player_index, target->flags))
+			if (shot_tracks_only(player_index, target->aim_flags_low))
 				result_direction = aim_direction;
 			else
 #endif

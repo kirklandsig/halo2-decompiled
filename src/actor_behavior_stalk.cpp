@@ -18,8 +18,7 @@ enum
 	k_stalk_priority = 3,
 	k_stalk_target_change_alert_state = 4,
 	k_stalk_states = 0x780,
-	k_stalk_minimum_participants = 1,
-	k_is_joint_behavior = 1
+	k_stalk_minimum_participants = 1
 };
 
 #define k_stalk_minimum_distance 1.6f
@@ -51,13 +50,6 @@ CHECK_OFFSET(s_stalk_slot, prop_ref_index, 0x1c);
 CHECK_OFFSET(s_stalk_slot, remaining_ticks, 0x20);
 
 long __stdcall actor_behavior_stalk_join(long actor_index, s_slot *slot);
-/* the start of the request that joint_initiate hands to the invite callback */
-struct s_stalk_invitation_request
-{
-	long unknown0;
-	long prop_ref_index;
-};
-
 // Counts down the time left to reach the target.
 // @retail 0x1b8360
 void __stdcall actor_behavior_stalk_tick(long actor_index, s_slot *slot, long joint_address)
@@ -138,7 +130,7 @@ short __stdcall actor_behavior_stalk_priority(long actor_index)
 	else if (actor->clump_index != NONE && node)
 	{
 		target = prop_node_get(prop_ref_index);
-		if (target->visibility >= _detection_clear)
+		if (target->visual_detection_level >= _detection_clear)
 			priority = k_stalk_priority;
 	}
 	// Check speed and attention on the proposed target, but reachability on the current one.
@@ -239,12 +231,12 @@ PRIVATE __forceinline s_actor_view *actor_stalk_next_member(long *index, long *c
 
 // Returns the number of other clump members added as candidates for a stalking invitation.
 // @retail 0x1b83b0
-short __stdcall actor_behavior_stalk_invite(long actor_index, long joint_index, s_slot *slot, s_stalk_invitation_request *request)
+short __stdcall actor_behavior_stalk_invite(long actor_index, long joint_index, s_slot *slot, s_joint_invitation_request *request)
 {
 	long count = 0;
 	s_actor_view *actor = actor_get(actor_index);
 
-	request->prop_ref_index = ((s_stalk_slot *)slot)->prop_ref_index;
+	request->stalk_prop_ref_index = ((s_stalk_slot *)slot)->prop_ref_index;
 	if (actor->clump_index == NONE)
 		goto done;
 	{
@@ -270,7 +262,7 @@ s_slot_handler_2x g_actor_behavior_stalk =
 		{
 			_behavior_stalk, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
 			actor_behavior_stalk_priority, actor_behavior_stalk_evaluate, joint_initiate, joint_leave, NONE, {0},
-			0, 0, actor_behavior_stalk_release, 0, 0, 0, k_is_joint_behavior
+			0, 0, actor_behavior_stalk_release, 0, 0, 0, k_behavior_is_joint
 		},
 		(t_slot_proc)joint_update, joint_activate, joint_deactivate
 	},
@@ -291,7 +283,7 @@ long __stdcall actor_behavior_stalk_join(long actor_index, s_slot *slot)
 	iterator.actor_index = actor_index;
 	iterator.reference.block_or_type = _behavior_stalk;
 	iterator.reference.entry_index = NONE;
-	s_slot_memory_entry *entry;
+	s_joint_invitation *entry;
 	// The stalk slot pointer stays in a register across the invitation loop to match the original's code.
 	register s_stalk_slot *state = (s_stalk_slot *)slot;
 	long joint_index = NONE;

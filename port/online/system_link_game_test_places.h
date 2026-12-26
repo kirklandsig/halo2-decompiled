@@ -1,29 +1,32 @@
 /* port: the system link game test: where the host may put a player, and
-   where not. full_house_test.cpp includes it too. */
+   where not, and the places beside a vehicle, from which a player can get into
+   it. full_house_test.cpp includes it too. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_PLACES_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_PLACES_H
 
-/* ---- the places the host gives in the seat tries and the vehicle fire
-   keep the voice turns' rules: no place in a kill volume, and
-   none within PLACE_APART of a player that stays where it is or of a
-   place given before it in the same go (place_refused). A player put
-   in a kill volume loses its unit on the next tick ---- */
+/* ---- the rules for a place ----
+   A place that the host gives a player, beside a vehicle or in front of one,
+   lies in no kill volume, where a unit dies on the next tick, and at least
+   PLACE_APART from every player that stays where it is and from every place
+   given before it in the same go. */
 static const real PLACE_APART = 2.0f;	/* as VOICE_APART */
+
+/* what became of a place: taken, or why it was refused */
 enum
 {
 	PLACE_TAKEN,
 	PLACE_KILL_VOLUME,
 	PLACE_NEAR_PLAYER,	/* within PLACE_APART of a player that stays */
 	PLACE_NEAR_PLACE,	/* within PLACE_APART of a place given before it */
-	PLACE_SEAT_TEST,	/* the seat tries only: the game's own seat-entry test offers no seat of the vehicle there */
+	PLACE_SEAT_TEST,	/* the seat tries only: the game would offer no seat of the vehicle there */
 	PLACE_REASONS
 };
 static bool ground_at(real x, real y, real z, real *ground_z);
 
-/* whether a unit put on the ground at a place keeps the rules: from the
-   players whose moving[] is false (moving[] marks the one to be put there
-   and the others put in the same go) and from the given places;
-   PLACE_TAKEN, or why not (the kill volume in *volume) */
+/* whether a place on the ground keeps the rules: PLACE_TAKEN, or why not.
+   moving: by player, who is put somewhere in this go, and so does not count
+   where it stands now. given, given_count: the places given before in this go.
+   volume gets the kill volume, or NONE */
 static int place_refused(const real *place, const bool *moving, real given[][3], long given_count, long *volume)
 {
 	*volume = kill_volume_at(place);
@@ -41,16 +44,17 @@ static int place_refused(const real *place, const bool *moving, real given[][3],
 	return PLACE_TAKEN;
 }
 
-/* the places refused in a game, by reason, and the goes that left a
-   player with no place (this copy's host: the seat tries' and the fire's
-   places beside a vehicle, and the fire's places in front of one) */
+/* the host's counts of one game: the places refused, by reason, and how often a
+   player was left without one; beside a vehicle (the seat tries and the fire),
+   and the ways out in front of one (the fire) */
 static long beside_refused[PLACE_REASONS];
 static long beside_unplaced;
 static long front_ways_refused[PLACE_REASONS];
 static long front_unplaced;
-static real refused_first[3];	/* the first place refused for a kill volume in the game, */
+static real refused_first[3];		/* the game's first place refused for a kill volume, */
 static long refused_volume = NONE;	/* and its trigger volume */
 
+/* counts a refused place; refused: one of the two lists above */
 static void note_refused(long *refused, int reason, const real *place, long volume)
 {
 	refused[reason]++;
@@ -88,14 +92,13 @@ static void place_rules_report(void)
    A place of the table that breaks the rules (place_refused) is passed
    over for the next one; when all 24 do, the player is not put in this
    try. placed_try is the last try that dealt with the player, put or not */
-static long placed_try[SAMPLED_PLAYERS];
-static long placed_count[SAMPLED_PLAYERS];
-static real placed_where[SAMPLED_PLAYERS][3];
-static long vehicles_seen;
+static long placed_try[SAMPLED_PLAYERS];	/* by player: the last try that dealt with it, put or not */
+static long placed_count[SAMPLED_PLAYERS];	/* how often it was put */
+static real placed_where[SAMPLED_PLAYERS][3];	/* and where the last time */
+static long vehicles_seen;		/* the most vehicles found at once in this game */
 
-/* the table of places beside a vehicle: a side (eighths of a turn from
-   the vehicle's left) and a distance from its origin, the places that got
-   a seat most often first */
+/* a side, in eighths of a turn from the vehicle's left, and a distance from its
+   origin; the places that get a seat most often come first */
 static const struct { byte side; real distance; } BESIDE_PLACES[] =
 {
 	{0, 0.9f}, {1, 1.3f}, {4, 0.9f}, {2, 1.3f}, {0, 1.3f}, {7, 1.3f}, {3, 1.3f}, {4, 1.3f},
@@ -104,10 +107,9 @@ static const struct { byte side; real distance; } BESIDE_PLACES[] =
 };
 enum { BESIDE_PLACE_COUNT = sizeof(BESIDE_PLACES) / sizeof(BESIDE_PLACES[0]) };
 
-/* place n of the table beside a vehicle whose origin is centre: on the
-   ground under it, or (none within 4 under the vehicle's origin and 1
-   above it) at the height of the origin; the angle of its side
-   (put_beside_vehicle and the place survey share it) */
+/* place n of the table beside a vehicle whose origin is centre. It is on the
+   ground, which is looked for from 1 above the origin to 4 below, or else at
+   the origin's height. Returns the angle of its side */
 static double beside_place(const point3f *centre, const real *vehicle_forward, long n, real *ground)
 {
 	double angle = atan2((double)vehicle_forward[1], (double)vehicle_forward[0]) + 1.5707963 +
@@ -119,20 +121,24 @@ static double beside_place(const point3f *centre, const real *vehicle_forward, l
 	return angle;
 }
 
-/* the game's own seat-entry test at a place (defined with the
-   seat tries below): whether a player standing there, facing as its copy
-   will face, would be offered a seat of the vehicle; *why gets the line
-   on the nearest miss */
+/* whether the game's own test would offer a player who stands at a place a seat
+   of the vehicle; why gets the reason in words when it would not
+   (system_link_game_test_seat_entry.h) */
 static bool seat_test_at_place(long vehicle, long unit_index, const real *ground, char *why, size_t why_size);
 static void measure_eye_height(void);
 
-/* puts player i's unit beside a vehicle, facing it: the place is the k-th
-   of the table (a side, in eighths of a turn from the vehicle's left, and
-   a distance from its origin), or the first after it that keeps the rules
-   (place_refused, with moving[] and the places given in this go, to which
-   it adds its own; in the seat tries, seat_test, also the game's own
-   seat-entry test: seat_test_at_place); slot and count only go into the
-   line it prints. Whether the player was put */
+/* which of a player's puts are told of: the first six, and then every eighth */
+static bool tells_of_put(long count)
+{
+	return count < 6 || count % 8 == 0;
+}
+
+/* puts player i's unit beside a vehicle, facing it, at place k of the table or
+   the first after it that keeps the rules, as the game's teleporters move a
+   unit. Returns whether it was put.
+   moving, given, given_count: as for place_refused; the place is added to them.
+   seat_test: the game must also offer a seat there (seat_test_at_place).
+   slot, count: which of how many vehicles it is, for the line it prints */
 static bool put_beside_vehicle(long i, long unit_index, long vehicle, long k, long this_try, long slot, long count,
 	const bool *moving, real given[][3], long *given_count, bool seat_test = false)
 {
@@ -142,12 +148,15 @@ static bool put_beside_vehicle(long i, long unit_index, long vehicle, long k, lo
 		return false;
 	point3f centre, place;
 	vector3f forward;
+	/* how far the player went since it was put for the try before this one */
 	real now[3] = {0.0f, 0.0f, 0.0f}, off = 0.0f;
 	if (placed_count[i] && placed_try[i] == this_try - 1 && player_unit_position(i, now))
 		off = (real)sqrt((double)((now[0] - placed_where[i][0]) * (now[0] - placed_where[i][0]) +
 			(now[1] - placed_where[i][1]) * (now[1] - placed_where[i][1])));
+
+	/* the first place of the table, from k on, that keeps the rules */
 	object_get_world_position(vehicle, &centre);
-	const real *vehicle_forward = (const real *)(object + 0x70);
+	const real *vehicle_forward = (const real *)&((s_object_common_datum *)object)->forward;
 	long side = 0, refused[PLACE_REASONS] = {0, 0, 0, 0, 0};
 	real distance = 0.0f, ground[3] = {0.0f, 0.0f, 0.0f}, first_killing[3] = {0.0f, 0.0f, 0.0f};
 	double angle = 0.0;
@@ -188,11 +197,13 @@ static bool put_beside_vehicle(long i, long unit_index, long vehicle, long k, lo
 		skipped++;
 		note_refused(beside_refused, reason, ground, volume);
 	}
+
+	/* what was refused, and why */
 	if (skipped)
 		printf("%splayer %ld: %ld places beside vehicle 0x%lx were refused in try %ld: %ld in a kill volume, %ld within %.0f of a player that stays, %ld within it of a place given before it, %ld by the game's own seat-entry test%s\n",
 			who, i, skipped, (unsigned long)vehicle, this_try, refused[PLACE_KILL_VOLUME], refused[PLACE_NEAR_PLAYER],
 			PLACE_APART, refused[PLACE_NEAR_PLACE], refused[PLACE_SEAT_TEST], found ? "" : "; none was left, it is not put in this try");
-	if (first_refused_side != NONE && (placed_count[i] < 6 || placed_count[i] % 8 == 0 || !found))
+	if (first_refused_side != NONE && (tells_of_put(placed_count[i]) || !found))
 		printf("%s  the first place the seat-entry test refused: side %ld, %.1f away: %s\n", who, first_refused_side,
 			first_refused_distance, first_seat_why);
 	if (first_volume != NONE)
@@ -203,6 +214,8 @@ static bool put_beside_vehicle(long i, long unit_index, long vehicle, long k, lo
 		beside_unplaced++;
 		return false;
 	}
+
+	/* the unit goes there */
 	memcpy(given[*given_count], ground, sizeof(ground));
 	(*given_count)++;
 	place.x = ground[0];
@@ -213,7 +226,7 @@ static bool put_beside_vehicle(long i, long unit_index, long vehicle, long k, lo
 	forward.k = 0.0f;
 	object_detach_by_type(unit_index);
 	object_set_position_and_axes(unit_index, &place, &forward, g_real_math_up3d, NULL, false);
-	if (placed_count[i] < 6 || placed_count[i] % 8 == 0)
+	if (tells_of_put(placed_count[i]))
 		printf("%splayer %ld is put beside vehicle 0x%lx (%ld of %ld here, at %.3f %.3f %.3f): side %ld, %.1f away, at game time %ld (try %ld; it stood %.2f from its last place)\n",
 			who, i, (unsigned long)vehicle, slot, count, centre.x, centre.y, centre.z, side,
 			distance, ticks, placed_count[i], off);
@@ -224,7 +237,13 @@ static bool put_beside_vehicle(long i, long unit_index, long vehicle, long k, lo
 	return true;
 }
 
-static void place_by_vehicles(long this_try, long only, bool armed = false)
+/* the host, in the vehicle fire: the player "only" (or everybody, with NONE)
+   whose unit sits in nothing is put beside a vehicle, once a try. Its tries go
+   round the map's vehicles, player i beginning at vehicle i, and each time round
+   takes the next place of the table. So each move of it is a long one, which a
+   client's player needs: the host keeps no short move of it (README.md, "The
+   host's moves of a client's player") */
+static void place_by_vehicles(long this_try, long only, bool armed)
 {
 	long vehicles[MAXIMUM_VEHICLES];
 	long count = find_vehicles(vehicles, armed);

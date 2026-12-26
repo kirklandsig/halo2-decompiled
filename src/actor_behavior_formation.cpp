@@ -58,29 +58,6 @@ enum
 #define k_formation_heading_error_limit 0.05f
 #define k_formation_advance_distance 50.0f
 
-/* joint_index selects the shared formation. The joint's participant index identifies the actor,
-   while position_index is its place in the line or wedge and can change when another actor claims it. */
-struct s_formation_slot
-{
-	s_slot_header header;
-	bool leads_group;
-	byte unknown0d[3];
-	long joint_index;
-	byte unknown14[0x1c - 0x14];
-	short position_index;
-	short mode;
-	long invite_ai_index;
-	bool is_scripted;
-	byte unknown25[3];
-	long start_point_index;
-	long end_point_index;
-	byte unknown30[0x40 - 0x30];
-};
-
-CHECK_SIZE(s_formation_slot, sizeof(s_slot));
-CHECK_OFFSET(s_formation_slot, position_index, 0x1c);
-CHECK_OFFSET(s_formation_slot, start_point_index, 0x28);
-
 // The high word selects the set and the low word selects the point. Keep the point set in a local and force the
 // lookup inline for the original compiler.
 __forceinline s_scenario_script_point *formation_script_point(long reference)
@@ -148,7 +125,7 @@ long __stdcall actor_behavior_formation_join(long actor_index, s_slot *slot)
 	iterator.actor_index = actor_index;
 	iterator.reference.block_or_type = _behavior_hold_formation;
 	iterator.reference.entry_index = NONE;
-	for (s_slot_memory_entry *entry = joint_next_unexpired_invitation(&iterator); entry;
+	for (s_joint_invitation *entry = joint_next_unexpired_invitation(&iterator); entry;
 		entry = joint_next_unexpired_invitation(&iterator))
 	{
 		if (joint_accept_invitation(actor_index, iterator.reference.entry_index, (s_joint_behavior_state *)slot))
@@ -165,7 +142,7 @@ long __stdcall actor_behavior_formation_join(long actor_index, s_slot *slot)
 
 	if (joint_index != NONE)
 	{
-		state->leads_group = true;
+		state->is_initiator = true;
 		state->joint_index = joint_index;
 
 		s_slot_target_list *list = (s_slot_target_list *)joint_state_get(joint_index);
@@ -262,7 +239,7 @@ s_slot *actor_formation_get_member_slot(short index, s_slot_target_list *list)
 {
 	s_slot *result = NULL;
 
-	if (index >= 0 && index < list->entry_count)
+	if (index >= 0 && index < list->participant_count)
 	{
 		s_slot_target_entry *entry = &list->entries[index];
 
@@ -298,7 +275,7 @@ short actor_formation_choose_position(long actor_index, s_formation_slot *state,
 	s_actor_view *actor = actor_get(actor_index);
 	short result;
 
-	if (state->leads_group)
+	if (state->is_initiator)
 	{
 		result = k_formation_leader_place;
 	}
@@ -308,7 +285,7 @@ short actor_formation_choose_position(long actor_index, s_formation_slot *state,
 		point2f points[k_maximum_joint_participants];
 		real best_distance = k_formation_unavailable_distance;
 		short best_index = NONE;
-		short count = list->entry_count;
+		short count = list->participant_count;
 
 		// Measure the distance to every follower position before checking claims.
 		for (short i = k_formation_first_follower; i < count; i++)
@@ -317,6 +294,7 @@ short actor_formation_choose_position(long actor_index, s_formation_slot *state,
 			{
 				vector2f delta;
 
+				// Modes 1 through 4 leave these coordinates uninitialized, as in the original.
 				delta.i = actor->position.x - points[i].x;
 				delta.j = actor->position.y - points[i].y;
 
@@ -470,7 +448,7 @@ void __stdcall actor_behavior_formation_steer_and_aim(long actor_index, s_slot *
 	if (list->is_ready_to_advance)
 	{
 		// Followers give up their paths and steer only while the leader moves.
-		if (!state->leads_group)
+		if (!state->is_initiator)
 		{
 			if (actor->has_valid_path)
 				actor_hold_position(actor_index);
@@ -622,7 +600,7 @@ bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot,
 		if (list->is_ready_to_advance)
 		{
 			// The leader follows the scripted route when one is available.
-			if (!state->leads_group || !actor->can_update_path)
+			if (!state->is_initiator || !actor->can_update_path)
 				goto done;
 			if (command_script_point_is_valid(list->end_point_index))
 			{
@@ -700,7 +678,7 @@ bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot,
 			vector2f left;
 			left.i = 0.0f - heading.j;
 			left.j = heading.i;
-			if (state->leads_group)
+			if (state->is_initiator)
 			{
 				/* Readiness requires a squared horizontal offset of at most 0.2 and a forward dot product
 				   of at least 0.95. Only a scripted route requires the leader to pass these tests too. */

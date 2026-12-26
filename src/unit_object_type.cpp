@@ -102,6 +102,7 @@
 #include "matrix4x3.h"
 #include "vector_basis_and_quaternion.h"
 #include "game_time_and_random.h"
+#include "random_fraction.h"
 #include "hs_game_evaluators.h"
 #include "ai_vehicle_events.h"
 #include "havok_component_insertion.h"
@@ -174,7 +175,7 @@ enum
 enum
 {
 	_seat_controls_weapon_bit = 3,
-	_seat_skip_look_transform_bit = 4,
+	_seat_third_person_camera_bit = 4,
 	_seat_transition_camera_bit = 6,
 	_seat_requires_driver_bit = 9,
 	_seat_requires_enemy_bit = 14,
@@ -214,8 +215,7 @@ enum
 	_object_placement_hidden_bit = 7,
 	_unit_uncapped_toss_bit = 1,
 	k_machine_open_on_melee = 0x20,
-	k_unit_body_depleted = 4,
-	k_vitality_request_death = 1 << _vitality_request_death_bit
+	k_unit_body_depleted = 4
 };
 
 enum
@@ -287,7 +287,6 @@ enum
 #define k_legendary_camouflage_duration_scale 0.5f
 #define k_default_camouflage_recovery_rate 0.25f
 #define k_minimum_active_camouflage 0.05f
-#define k_random_word_maximum_real 65535.0f
 #define k_minimum_toss_speed 0.8f
 #define k_maximum_toss_speed 1.2f
 #define k_toss_speed_limit 4.0f
@@ -368,12 +367,6 @@ enum
 	k_multiplayer_side_override_variant = 2,
 	k_unit_callback_count = (offsetof(s_object_type_definition, type_hierarchy) -
 		offsetof(s_object_type_definition, initialize)) / sizeof(void *)
-};
-
-struct s_unit_falling_damage
-{
-	byte unknown00[0x48];
-	long delayed_death_damage_index;
 };
 
 struct s_unit_material_sound
@@ -474,15 +467,6 @@ static inline s_unit_record *unit_at_masked_index(long unit_index)
 	return headers[index].unit;
 }
 
-// Tracks the last attached unit returned and the next child to inspect.
-struct s_unit_child_iterator
-{
-	long object_index;
-	long unit_index;
-	short seat_index;
-	long next_index;
-};
-
 void unit_create_starting_weapons(long unit_index);
 bool unit_seat_uses_transition_camera(long unit_index);
 bool __stdcall unit_update_control_input(long unit_index);
@@ -554,15 +538,6 @@ struct s_light_globals
 	byte unknown01[3];
 	long switch_start_time;
 	bool is_rendering_enabled;
-};
-
-// The pose query returns a short wrapped in a struct.
-struct s_unit_action_state
-{
-	short value;
-	s_unit_action_state(short state) : value(state)
-	{
-	}
 };
 
 long effect_start_at_object_position(long object_index, s_effect_owner const *owner, real scale_a, long tag_index, real scale_b,
@@ -1332,33 +1307,6 @@ void __stdcall unit_drop_unpaired_second_weapon(long unit_index)
 	}
 }
 
-/* a weapon of a starting profile and the rounds of its first magazine */
-struct s_unit_starting_weapon
-{
-	byte unknown00[4];
-	long tag_index;
-	short rounds_loaded;
-	word rounds_total;
-};
-
-enum
-{
-	k_unit_starting_weapon_count = 2
-};
-
-struct s_unit_starting_profile
-{
-	byte unknown00[0x20];
-	real body_damage;
-	real shield_damage;
-	s_unit_starting_weapon weapons[k_unit_starting_weapon_count];
-	byte grenade_counts[k_unit_grenade_type_count];
-	byte unknown42[2];
-};
-CHECK_SIZE(s_unit_starting_profile, 0x44);
-CHECK_OFFSET(s_unit_starting_profile, weapons, 0x28);
-CHECK_OFFSET(s_unit_starting_profile, grenade_counts, 0x40);
-
 /* Creates a starting weapon and sets the rounds in its first magazine. The cleanup bit puts a
    player's dropped weapon on the campaign cleanup list even if it still has ammunition. */
 // @retail 0xccd60
@@ -1570,7 +1518,7 @@ void unit_die_when_timer_expires(long unit_index)
 	if (g_current_game->simulation_mode != _simulation_distributed_client)
 	{
 		s_unit_record *unit = UNIT_GET(unit_index);
-		s_unit_falling_damage *globals = (s_unit_falling_damage *)g_globals_tag->falling_damage;
+		s_falling_damage_settings *globals = (s_falling_damage_settings *)g_globals_tag->falling_damage;
 
 		bit_vector_set(&unit->state_flags, _unit_wander_bit, false);
 		bit_vector_set(&unit->state_flags, _unit_aggressive_bit, false);
@@ -3693,7 +3641,7 @@ bool unit_seat_transform_look_vector(long unit_index, vector3f *look)
 		{
 			long parent_index = unit->parent_index;
 
-			if (!TEST_FIELD_BIT((*(dword *)&UNIT_SEATS(UNIT_DEFINITION_GET(UNIT_GET(parent_index)))[seat_index].flags >> _seat_skip_look_transform_bit) & 1))
+			if (!TEST_FIELD_BIT((*(dword *)&UNIT_SEATS(UNIT_DEFINITION_GET(UNIT_GET(parent_index)))[seat_index].flags >> _seat_third_person_camera_bit) & 1))
 			{
 				vector3f forward;
 				vector3f up;
@@ -7193,8 +7141,8 @@ struct s_unit_melee_collision
 	long type;
 	real t;
 	point3f point;
-	s_collision_location start_location;
-	s_collision_location end_location;
+	s_location start_location;
+	s_location end_location;
 	c_surface_material_index material_type;
 	byte unknown26[2];
 	vector3f normal;

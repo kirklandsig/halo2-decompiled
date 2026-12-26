@@ -4,9 +4,16 @@
 #define CAMERA_EFFECTS_H
 
 #include "base_definitions.h"
+#include "screen_flash.h"
 
-struct s_screen_fade_result;
-struct s_screen_flash_request;
+/* The color that lies over the screen now. type is an e_screen_flash_blend, and amount is its strength from 0 to 1. */
+struct s_screen_fade_result
+{
+	long type;
+	real amount;
+	s_screen_flash_color color;
+};
+
 struct s_player_camera_effects;
 struct transform4x3f;
 

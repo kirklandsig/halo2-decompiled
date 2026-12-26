@@ -106,7 +106,8 @@ def a_flag_that_lies_about_goes_home_by_its_settings():
     seconds, setting = re.search(r"(\w+->\w+)\[slot\] = (ctf_options\(\)->\w+);", code).groups()
     assert (place_read(CARRYING, seconds, "s_slot_table") == FLAG_SECONDS
             and place_read(CARRYING, setting, "s_ctf_options") == lies_for), (seconds, setting)
-    assert "*(dword const *)((byte const *)ctf_options() + %d)" % lies_for in code
+    ceiling = re.search(r"dword return_seconds = (ctf_options\(\)->\w+);", code).group(1)
+    assert place_read(CARRYING, ceiling, "s_ctf_options") == lies_for
     assert re.search(r"->cannot_be_stowed\)\)\s*\{[^}]*if \(action->buttons & %d\)\s*"
                      r"player_drop_hand_weapon\(player_index, true\);" % 0x4010000,
                      source_in_numbers("src/player_lifecycle.cpp"))
@@ -352,8 +353,8 @@ def a_round_goes_on_while_somebody_has_a_flag():
     assert [FIELDS[n] for n in (0x33, 0x3c)] == [("bit", 0xf0, 1)] * 2
     assert ("->overtime_ticks = real_to_long((real)g_game_time_globals->ticks_per_second * %d.0f);" % EXTRA_SECONDS
             in source_in_numbers(CARRYING))
-    assert re.search(r"byte unknownc8\[0x%x - 0xc8\];\s*real pickup_radius;" % REACH,
-                     read_file(os.path.join(ROOT, "include", "engine_object_definition.h")))
+    assert ("CHECK_OFFSET(s_map_item_constants, pickup_radius, 0x%x);" % REACH
+            in read_file(os.path.join(ROOT, "include", "multiplayer_starting_weapons.h")))
 
 
 @check
@@ -362,7 +363,7 @@ def the_flag_and_bomb_table_is_where_the_source_keeps_it():
     seconds, the state and the charge; and the bits of the state."""
     text = read_file(os.path.join(ROOT, "include", "game_engine_markers.h"))
     hold_places(["game_engine_markers.h"], [
-        ("offsetof(s_slot_table, b)", GOALS_AT[0]),
+        ("offsetof(s_slot_table, first_goal_markers)", GOALS_AT[0]),
         ("offsetof(s_slot_table, second_goal_markers)", GOALS_AT[1]),
         ("offsetof(s_slot_table, bounds)", GOAL_BOUNDS),
         ("sizeof(*((s_slot_table *)0)->bounds)", BOUNDS_APART),
@@ -446,8 +447,8 @@ def a_marker_is_found_where_its_setting_wants_one():
     calls = [name for name in glob.glob(os.path.join(ROOT, "src", "*.cpp")) if "->draw_player_hud(" in read_file(name)]
     code = " ".join(read_file(calls[0]).split())
     assert len(calls) == 1 and (
-        "void %s(long local_player_index) { c_game_engine_interface *engine = game_engine_get(); "
-        "if (engine && local_player_index != NONE) { engine->draw_player_hud(local_player_index); } }" %
+        "void %s(long user_index) { c_game_engine_interface *engine = game_engine_get(); "
+        "if (engine && user_index != NONE) { engine->draw_player_hud(user_index); } }" %
         DRAWS_FOR) in code, calls
 
 

@@ -6,7 +6,9 @@
 
 #include "base_definitions.h"
 
+/* The signed tick view of s_animation_blend_counter and s_unit_animation_slot. */
 struct s_blend_counter;
+/* The blend reads the translation of s_animation_node_orientation as three reals. */
 struct s_blend_orientation;
 
 /* Round duration from seconds to at most 127 ticks and store one tick less. One tick or less

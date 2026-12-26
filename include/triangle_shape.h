@@ -42,7 +42,7 @@ struct c_triangle_shape : c_convex_shape
 	/* Write the farthest corner along direction. The low 16 bits of the fourth lane give its byte
 	   offset from the first corner. Ties favor corner 1, then 2, then 0. */
 	virtual void get_support(__m128 const *direction, __m128 *out) const;
-	virtual long vertex_count() const { return k_triangle_corner_count; }
+	virtual long vertex_limit() const { return k_triangle_corner_count; }
 };
 
 CHECK_OFFSET(c_triangle_shape, corners, 0x10);

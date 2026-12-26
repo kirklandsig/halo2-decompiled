@@ -82,8 +82,8 @@ short __stdcall actor_behavior_retreat_group_choose(long actor_index, short leve
 	return actor_behavior_choose_prioritized(actor_index, level, candidate_slot);
 }
 
-// Ask the nearest clump member searching for the same prop to help.
-// Stop if a nearby searcher for that same prop is already giving support.
+// Ask the nearest clump member within four units searching the same prop's last known position
+// for covering fire. Skip the request if one of those searchers already gives support.
 // @retail 0x1b57f0
 short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot *slot)
 {
@@ -94,7 +94,7 @@ short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot 
 		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 		s_prop_view_fields *view = prop_node_view(node);
 
-		if (view && view->search_mode == _search_inactive)
+		if (view && view->search_mode == _search_last_known_position)
 		{
 			real best_weight = 0.0f;
 			long nearest_ally_index = NONE;
@@ -116,7 +116,7 @@ short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot 
 					{
 						s_prop_view_fields *ally_view = prop_node_view(ally_node);
 
-						if (ally_view && ally_view->search_mode == _search_inactive)
+						if (ally_view && ally_view->search_mode == _search_last_known_position)
 						{
 							real distance = distance3d(&actor->position, &ally->position);
 
@@ -167,7 +167,7 @@ s_slot_child g_actor_behavior_retreat_group_child_table[] =
 
 /* The actor states in which the behavior may run: bits 0 to 9 stand for the alert states, bits 10 to 12 for
    an actor on foot, driving or riding along. It is copied into the handler at start-up. */
-long g_actor_behavior_retreat_group_mask = 0x1ffc;
+long g_actor_behavior_retreat_group_mask = k_alert_states_2_to_9;
 
 s_slot_handler_1 g_actor_behavior_retreat_group =
 {

@@ -140,7 +140,7 @@ void c_contact_presence::hit(void const *query, s_contact_body_view const *body)
 	s_contact_body_view const *root = body;
 	while (root->parent)
 		root = root->parent;
-	if (root->type == 1 && root->entity && !contact_shape_has_material(body))
+	if (root->type == 1 && root->entity && !contact_shape_has_contact_exclusion(body))
 		found = true;
 }
 
@@ -154,7 +154,7 @@ void c_contact_exclusion::hit(void const *query, s_contact_body_view const *body
 	if (root->type == 1 && root->entity)
 	{
 		long component_index = havok_entity_property_get(root->entity, HAVOK_PROPERTY_COMPONENT_INDEX);
-		if (!contact_shape_has_material(body) && (excluded_component == NONE || excluded_component != component_index))
+		if (!contact_shape_has_contact_exclusion(body) && (excluded_component == NONE || excluded_component != component_index))
 		{
 			found = true;
 			found_other = true;
@@ -314,7 +314,7 @@ bool havok_object_type_can_have_component(long definition_index)
 	{
 		if (!g_havok_components_enabled)
 		{
-			result = *g_havok_object_count < 0x200;
+			result = *g_havok_object_count < (int)k_havok_component_maximum_count;
 		}
 		else
 		{
@@ -1100,6 +1100,8 @@ PRIVATE __forceinline hkRigidBody *havok_collidable_get_body(byte *collidable)
  return owner_kind == 1 ? *(hkRigidBody **)(owner + 0x20) : NULL;
 }
 
+enum { k_dynamic_pair_limit = 24 };
+
 // An active island with more than 24 pairs of dynamic bodies can lose one object per pass.
 // The first attempt with a candidate wins, and client copies are exempt.
 // @retail 0x1c4260
@@ -1113,7 +1115,7 @@ void havok_trim_crowded_islands()
   {
    c_havok_body_group *island = g_physics_simulation_world->m_islands[island_index];
    long dynamic_pairs = ((s_havok_island_pairs *)island)->pair_count;
-   if (dynamic_pairs > 24)
+   if (dynamic_pairs > (int)k_dynamic_pair_limit)
    {
     for (long pair_index = 0; pair_index < ((s_havok_island_pairs *)island)->pair_count; ++pair_index)
     {
@@ -1125,7 +1127,7 @@ void havok_trim_crowded_islands()
          second_body->m_motion->kind_code() == 7 || second_body->m_motion->kind_code() == 6)
       --dynamic_pairs;
     }
-    if (dynamic_pairs > 24)
+    if (dynamic_pairs > (int)k_dynamic_pair_limit)
     {
      long selected_index;
      for (long attempt = 0; attempt < 3; ++attempt)

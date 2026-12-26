@@ -6,6 +6,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "multiplayer_globals.h"
 #include "game_engine_events.h"
 #include "game_engine_interface.h"
 #include "language.h"
@@ -124,21 +125,6 @@ struct s_event_globals
 	s_event_response_block blocks[k_game_event_group_count];
 };
 
-/* the part of the multiplayer globals that is always loaded, with the tag of the team names */
-struct s_event_universal_globals
-{
-	byte unknown00[0xc];
-	long team_names;
-};
-
-struct s_event_globals_definition
-{
-	long universal_count;
-	s_event_universal_globals *universal;
-	long runtime_count;
-	s_event_globals *globals;
-};
-
 CHECK_SIZE(s_event_sound_permutation, 0x50);
 CHECK_SIZE(s_event_response, 0xa8);
 CHECK_OFFSET(s_event_globals, blocks, 0x98);
@@ -172,7 +158,7 @@ inline long game_seconds_to_ticks_round(real seconds)
 s_event_response *game_engine_event_find_response(s_event *event, long player_index, long audience)
 {
 	s_event_response *result = 0;
-	s_event_globals *globals = ((s_event_globals_definition *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->globals;
+	s_event_globals *globals = ((s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->globals;
 	s_event_response_block *block = 0;
 
 	// The table leaves gaps for groups 5 and 7.
@@ -267,7 +253,7 @@ s_event_response *game_engine_event_find_response(s_event *event, long player_in
 // @retail 0x19de80
 void game_engine_event_notify_player(s_event *event, long player_index)
 {
-	s_event_player *player = event_player_get(player_index);
+	s_player_datum *player = event_player_get(player_index);
 	s_event_response *response;
 
 	if (player_index == event->cause_player_index &&
@@ -322,6 +308,7 @@ void game_engine_event_format_text(word const *string, long size, word *buffer, 
 			destination += written;
 			remaining -= written;
 			source = end;
+			// An empty final substitution skips past the terminator, as in the original.
 			if (!written)
 				source++;
 		}
@@ -448,7 +435,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 		long player_index = player_get_index(g_render_view_storage.view_context.local_user);
 		if (player_index != NONE)
 		{
-			s_event_player *player = event_player_get(player_index);
+			s_player_datum *player = event_player_get(player_index);
 			if (player->team != NONE)
 			{
 				long team = player->team;
@@ -478,7 +465,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 		long player_index = player_get_index(g_render_view_storage.view_context.local_user);
 		if (player_index != NONE)
 		{
-			s_event_player *player = event_player_get(player_index);
+			s_player_datum *player = event_player_get(player_index);
 			count = unicode_string_vsnprintf(destination, remaining, L"%d", player->respawn_seconds);
 			if (count < 0)
 				count = remaining;
@@ -489,7 +476,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 		long player_index = player_get_index(g_render_view_storage.view_context.local_user);
 		if (player_index != NONE)
 		{
-			long lives = event_player_get(player_index)->lives;
+			long lives = event_player_get(player_index)->remaining_life_count;
 			count = unicode_string_vsnprintf(destination, remaining, L"%d", lives);
 			if (count < 0)
 				count = remaining;
@@ -506,7 +493,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 	else
 	{
 		long mode_characters = g_game_engine_table[g_multiplayer_match_state->engine_index]->get_event_token_text(
-			token, token_length, event, destination, remaining);
+			(long)token, token_length, (long)event, (long)destination, remaining);
 		if (mode_characters)
 			count = mode_characters;
 		else
@@ -565,11 +552,11 @@ void game_engine_event_play_sound(s_event_response *response, s_event *event)
 // @retail 0x19e890
 void game_engine_event_present_response(long player_index, s_event_response *response, s_event *event)
 {
-	s_event_player *player = event_player_get(player_index);
-	s_event_globals *globals = ((s_event_globals_definition *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->globals;
+	s_player_datum *player = event_player_get(player_index);
+	s_event_globals *globals = ((s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->globals;
 	s_event *const *event_reference = &event; /* Keep this indirection for the game-over test, to match the original's code. */
 
-	if (player->local_index != NONE && (!g_current_game->finish_countdown_started ||
+	if (player->user_index != NONE && (!g_current_game->finish_countdown_started ||
 		(*event_reference)->type == _match_event_group && event->subtype == _match_event_game_over))
 	{
 		// Plural responses also format a second form so the HUD can pick one for the count.
@@ -588,11 +575,11 @@ void game_engine_event_present_response(long player_index, s_event_response *res
 				plural_string[0] = 0;
 				localized_text_copy(globals->strings, response->plural_string_id, plural_string);
 				game_engine_event_format_text(plural_string, k_engine_text_capacity, plural_text, event);
-				hud_message_add_count(player->local_index, text, plural_text, event->display_count);
+				hud_message_add_count(player->user_index, text, plural_text, event->display_count);
 			}
 			else
 			{
-				hud_message_queue_text(player->local_index, text);
+				hud_message_queue_text(player->user_index, text);
 			}
 		}
 
@@ -606,7 +593,7 @@ void game_engine_event_present_response(long player_index, s_event_response *res
 			string[0] = 0;
 			localized_text_copy(globals->strings, response->timer_string_id, string);
 			game_engine_event_format_text(string, k_engine_text_capacity, text, event);
-			hud_set_timed_event_text(player->local_index, text, game_seconds_to_ticks_round((real)seconds));
+			hud_set_timed_event_text(player->user_index, text, game_seconds_to_ticks_round((real)seconds));
 		}
 
 		game_engine_event_play_sound(response, event);
@@ -619,6 +606,7 @@ void s_event_name_buffer::game_engine_event_player_name(long player_index)
 {
 	word substituted_name[k_engine_text_capacity];
 
+	// As in the original, the copy relies on a terminator within the player's 32-character name.
 	wcsncpy(text, event_player_get(player_index)->name, k_event_text_limit);
 	text[k_event_text_limit] = 0;
 	wcsncpy(substituted_name, text, k_event_text_limit);
@@ -633,12 +621,12 @@ void s_event_name_buffer::game_engine_event_player_name(long player_index)
 // @retail 0x19eae0
 inline void s_event_name_buffer::game_engine_event_team_name(long team)
 {
-	s_event_universal_globals *universal =
-		((s_event_globals_definition *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->universal;
+	s_multiplayer_globals_element *universal =
+		((s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->universal;
 	long team_names;
 
 	text[0] = 0;
-	team_names = universal->team_names;
+	team_names = universal->team_names.tag_index;
 	if (team_names != NONE)
 	{
 		localized_text_copy(team_names, string_get_text_handle(team == NONE ? (long)k_no_team_name : team), text);

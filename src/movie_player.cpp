@@ -98,7 +98,7 @@ struct s_bink_bitmap
 
 // The cache bitmap has a fourth level address immediately before the texture.
 CHECK_OFFSET(s_bink_bitmap, unused_level_address, 0x4c);
-CHECK_OFFSET(s_bink_bitmap, texture, offsetof(s_bitmap_element, resource));
+CHECK_OFFSET(s_bink_bitmap, texture, offsetof(s_bitmap_element, texture));
 CHECK_SIZE(s_bink_bitmap, 0x58);
 CHECK_LAYOUT(sizeof(g_movie_player_state.material) == sizeof(s_interface_quad_request));
 

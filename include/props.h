@@ -79,7 +79,7 @@ enum
 
 enum
 {
-	_search_inactive = 0,
+	_search_last_known_position = 0,
 	_search_investigation_point = 1
 };
 
@@ -249,6 +249,7 @@ struct s_prop_tracking_view
 	bool needs_search_restart;
 	bool needs_joint_search_restart;
 	byte unknown6e[2];
+	/* s_sighting_view copies the mode and investigation point together. */
 	short search_mode;
 	/* An investigation point can move with an object. Only a world point keeps its cluster. */
 	short investigation_cluster_index;
@@ -285,13 +286,22 @@ CHECK_OFFSET(s_prop_tracking_view, enemy_attention, 0x54);
 CHECK_OFFSET(s_prop_tracking_view, investigation_cluster_index, 0x72);
 CHECK_OFFSET(s_prop_tracking_view, investigation_sector_index, 0x74);
 CHECK_OFFSET(s_prop_tracking_view, investigation_destination, 0x78);
+CHECK_OFFSET(s_prop_tracking_view, search_direction, 0x94);
+
+enum { k_search_area_history_count = 5 };
+
+/* The areas that a clump searched last for one object, each as a pair of zone (entry_index)
+   and area (block_or_type). A clump copies all five together in s_prop_copy_view. */
+struct s_prop_search_history
+{
+	s_reference areas[k_search_area_history_count];
+};
+CHECK_SIZE(s_prop_search_history, 0x14);
 
 /* One of 256 shared observations in g_props. The clump shares search history and callouts
    so that another actor can pick up the search without repeating them. */
 struct s_ai_prop
 {
-	enum { k_search_area_history_count = 5 };
-
 	short salt;
 	short type;
 	short awareness_state; /* Initial state for a new reference. */
@@ -339,13 +349,16 @@ struct s_ai_prop
 	long last_attack_callout_time; /* Game tick, NONE before the first callout. */
 	bool is_allegiance_announcement_pending;
 	byte unknown3d;
-	/* Search references pair a zone (entry_index) with an area (block_or_type). */
-	s_reference history[k_search_area_history_count];
+	s_prop_search_history history;
 	char history_index; /* Next slot to overwrite. */
 	char history_count;
-	s_reference current_area; /* Both indices are NONE between searches. */
+	s_reference current_area; /* A zone and an area, both NONE between searches. */
 	s_actor_object_observation state;
 };
+CHECK_OFFSET(s_ai_prop, history, 0x3e);
+CHECK_OFFSET(s_ai_prop, history_index, 0x52);
+CHECK_OFFSET(s_ai_prop, history_count, 0x53);
+CHECK_OFFSET(s_ai_prop, current_area, 0x54);
 CHECK_OFFSET(s_ai_prop, team, 0x20);
 CHECK_SIZE(s_ai_prop, 0xc4);
 CHECK_OFFSET(s_ai_prop, type, 0x2);
@@ -364,14 +377,11 @@ CHECK_OFFSET(s_ai_prop, damage_taken, 0x28);
 CHECK_OFFSET(s_ai_prop, damage_dealt, 0x2c);
 CHECK_OFFSET(s_ai_prop, was_gaze_acknowledged, 0x31);
 CHECK_OFFSET(s_ai_prop, was_enemy_seen, 0x30);
-CHECK_OFFSET(s_ai_prop, history, 0x3e);
-CHECK_OFFSET(s_ai_prop, history_index, 0x52);
-CHECK_OFFSET(s_ai_prop, history_count, 0x53);
-CHECK_OFFSET(s_ai_prop, current_area, 0x54);
 CHECK_OFFSET(s_ai_prop, state.sample_ticks, 0x58);
 
 /* One of 1024 references in g_prop_references. Each belongs to two lists, one for the actor
-   and one for the shared prop. NONE ends each list or marks a detached reference. */
+   and one for the shared prop. NONE ends each list or marks a detached reference. Behaviors use
+   s_prop_node_view for the actor's list and the detection levels. */
 struct s_prop_datum
 {
 	short salt;
@@ -412,11 +422,6 @@ CHECK_OFFSET(s_prop_datum, next_index, 0x2c);
 CHECK_OFFSET(s_prop_datum, previous_index, 0x30);
 CHECK_OFFSET(s_prop_datum, next_for_prop, 0x34);
 CHECK_OFFSET(s_prop_datum, previous_for_prop, 0x38);
-
-/* The same record under the name that prop_view_get_from_node takes. */
-struct s_prop_node : s_prop_datum
-{
-};
 
 /* One of 100 records in g_prop_trackings. The actor can keep its own observation after losing sight. */
 struct s_prop_tracking

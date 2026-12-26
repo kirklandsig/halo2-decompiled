@@ -42,7 +42,7 @@ void ai_on_unit_damaged(long unit_index, long attacker_index, word damage_type, 
 		if (prop_reference_index != NONE)
 		{
 			s_prop_datum *prop_reference = prop_ref_get(prop_reference_index);
-			s_prop_tracking_view *tracking_view = prop_view_get_from_node((s_prop_node *)prop_reference);
+			s_prop_tracking_view *tracking_view = prop_view_get_from_node((s_prop_datum *)prop_reference);
 			s_ai_prop *prop = prop_get(prop_reference->prop_index);
 			// The attacker raises its estimate of the victim's attention and records damage on the shared prop.
 			if (tracking_view)

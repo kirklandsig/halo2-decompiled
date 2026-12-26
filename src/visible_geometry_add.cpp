@@ -67,14 +67,12 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 		{
 			if ((dword)g_material_records_storage.positions.entry_count <= (dword)(group_index + 1))
 				g_material_records_storage.positions.entry_count = group_index + 1;
-			((s_transparent_depth_group *)g_material_records_storage.positions.entries)
-				[VISIBLE_ENTRY_DEPTH_GROUP(entry->flags)].type = group_type;
+			g_material_records_storage.positions.entries[VISIBLE_ENTRY_DEPTH_GROUP(entry->flags)].type = group_type;
 		}
 		group_index = VISIBLE_ENTRY_DEPTH_GROUP(entry->flags);
 		if (group_index != k_no_depth_group && override_material_index != NONE)
 		{
-			s_transparent_depth_group *group_entry =
-				&((s_transparent_depth_group *)g_material_records_storage.positions.entries)[group_index];
+			s_transparent_depth_group *group_entry = &g_material_records_storage.positions.entries[group_index];
 			group_entry->depth = depth;
 			group_entry->position = *position;
 			group_entry->type = group_type;

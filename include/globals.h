@@ -10,6 +10,8 @@
 #include "transport_and_player_cache.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
+#include "screen_flash.h"
+#include "camera_damage_settings.h"
 #include "network_configuration_records.h"
 #include "input_gamepads.h"
 #include "data_array.h"
@@ -100,26 +102,35 @@ struct s_game_time_globals
 	real speed_final;
 };
 
-/* One s_session_player in the starting roster. game_results_start copies the identity and configuration.
-   See game_option_records.h for the full player settings and campaign loadouts. */
+enum
+{
+	k_loadout_representation_count = 2,
+	k_map_path_length = 0x104  /* includes the terminator */
+};
+
+/* One s_session_player in the starting roster. game_results_start copies the machine address, key and
+   settings as bytes. See game_option_records.h for the full settings and the two campaign loadouts. */
 struct s_game_options_player
 {
 	bool active;
-	/* The departure flag, local player number and controller, in that order. */
-	byte local_player_assignment[sizeof(byte) + sizeof(short) + sizeof(long)];
-	byte address[sizeof(s_machine_address)];  /* Hardware address of the player's machine. */
-	byte identity[k_session_player_id_size];
+	byte has_left_game;
+	short index;  /* Local player number. */
+	long controller;
+	byte machine[sizeof(s_machine_address)];  /* Hardware address of the player's machine. */
+	byte id[k_session_player_id_size];
 	byte unknown1a[2];
 	byte configuration[k_game_options_player_configuration_size];  /* Name, appearance, team and skill. */
-	byte loadouts[0xe4 - 0xac];
+	byte loadouts[k_loadout_representation_count][0x1c];
 };
+CHECK_SIZE(s_game_options_player, 0xe4);
+CHECK_OFFSET(s_game_options_player, id, 0xe);
+CHECK_OFFSET(s_game_options_player, configuration, 0x1c);
+CHECK_OFFSET(s_game_options_player, loadouts, 0xac);
 
 /* The running game keeps a copy of s_game_options from game_type through the roster.
    The rules starting at variant_header are an s_game_variant (game_variant_validation.h). */
 struct s_current_game
 {
-	enum { k_map_path_prefix_length = 0x100 };
-
 	byte is_initializing_map;
 	byte map_active;
 	short active_bsp_index;  /* NONE before the first structure loads. */
@@ -134,9 +145,9 @@ struct s_current_game
 	byte initial_random_state[sizeof(long)];
 	long campaign_id;
 	long map_id;
-	/* The full path in s_game_options extends four bytes into the next field. */
-	char map_path[k_map_path_prefix_length];
-	byte unknown124[0x130 - 0x124];  /* Includes the end of the path and the starting BSP index. */
+	char map_path[k_map_path_length];
+	short starting_bsp_index;
+	byte unknown12a[0x130 - 0x12a];
 	bool flag130;  /* Returned by script function 570. */
 	byte unknown131;
 	short difficulty;  /* Easy through Legendary, 0 to 3. */
@@ -244,12 +255,8 @@ struct s_current_game
 	long objective_marker_mode;  /* Flag or bomb marker setting, 0 through 3. */
 	long team_mode;  /* 0 for one per team, 1 for a single defender, 2 for a neutral item. */
 	/* Assault uses seconds for both the arming delay and the fuse. */
-	union
-	{
-		short scale_a;
-		short bomb_arming_time;
-	};
-	short scale_b;  /* Bomb fuse in seconds. Zero gives the bomb 10 seconds but its marker uses 5. */
+	short bomb_arming_time;
+	short bomb_fuse_time;  /* Bomb fuse in seconds. Zero gives the bomb 10 seconds but its marker uses 5. */
 	byte unknown248[0x2dc - 0x248];  /* End of variant, menu reason and machine list. */
 	s_game_options_player players[k_variant_player_limit];
 	byte unknown111c[4];
@@ -282,6 +289,8 @@ struct s_current_game
 };
 CHECK_SIZE(s_current_game, 0x1200);
 CHECK_OFFSET(s_current_game, game_type, 8);
+CHECK_OFFSET(s_current_game, map_path, 0x24);
+CHECK_OFFSET(s_current_game, starting_bsp_index, 0x128);
 CHECK_OFFSET(s_current_game, is_cooperative_byte, 0x134);
 CHECK_OFFSET(s_current_game, engine_index, 0x180);
 CHECK_OFFSET(s_current_game, rule_flags, 0x184);
@@ -301,6 +310,7 @@ CHECK_OFFSET(s_current_game, secondary_starting_weapon, 0x213);
 CHECK_OFFSET(s_current_game, objective_marker_mode, 0x23c);
 CHECK_OFFSET(s_current_game, team_mode, 0x240);
 CHECK_OFFSET(s_current_game, bomb_arming_time, 0x244);
+CHECK_OFFSET(s_current_game, bomb_fuse_time, 0x246);
 CHECK_OFFSET(s_current_game, active_ragdoll_count, 0x1130);
 CHECK_OFFSET(s_current_game, revert_ticks_left, 0x1124);
 CHECK_OFFSET(s_current_game, visible_clusters, 0x1138);
@@ -366,14 +376,16 @@ struct s_machine_portal_mask
 };
 
 /* The match assigns each base a team. Read each word as a signed short for NONE. */
-struct s_name18
+struct s_team_designator_map
 {
 	enum { k_team_designator_count = 9 };
-	word c[k_team_designator_count];
+	word team_indices[k_team_designator_count];
 };
 
 /* The match starts the death marker with the player's respawn delay.
-   Each machine counts it down and clears the marker when time runs out. */
+   Each machine counts it down and clears the marker when time runs out. Replication uses unsigned
+   timers and actions. The HUD reads them through the signed fields of s_game_engine_player_info.
+   The next action starts when state_ticks reaches zero. */
 struct s_game_engine_player_state
 {
 	byte has_death_marker;
@@ -382,10 +394,14 @@ struct s_game_engine_player_state
 	word death_marker_duration_ticks;
 	word death_marker_remaining_ticks;
 	byte waypoint_action;
-	byte unknown15[3];  /* Starts with the ticks left on this action and the next action. */
+	byte state_ticks;  /* Ticks left on this action. */
+	char next_state;
+	byte unknown17;
 };
 
-/* Start of the game type's private state in the match. Each engine supplies its own layout. */
+/* Start of the game type's private state in the match. Each engine supplies its own layout and can use
+   more space from here on. The shared reset clears these nine longs, Hill clears 0x1dc bytes and
+   Territories clears 0x118. */
 struct s_stats
 {
 	enum { k_engine_state_words = 9 };
@@ -414,7 +430,9 @@ struct s_score_display
 };
 CHECK_SIZE(s_score_display, 0x6c);
 
-/* Player score lookup from the start of the statistics table. The score is four bytes into the stride. */
+/* Player score lookup from the start of the statistics table. It needs the header as its base to match
+   the original's code. Each round_score sits four bytes into a stride. In s_statborg the same four bytes
+   precede the rows. */
 struct s_player_score_view
 {
 	byte unknown00[4];
@@ -441,7 +459,8 @@ CHECK_SIZE(s_player_score_view, 0x1c);
 CHECK_SIZE(s_team_score_view, 0x12);
 CHECK_SIZE(s_statborg_score_view, 0x254);
 
-/* One player's match statistics. The team row shares the first nine counters. */
+/* One player's match statistics. The team row shares the first nine counters. See s_statborg_score_view
+   for lookups from the header. */
 struct s_statborg_player
 {
 	short round_score;
@@ -515,6 +534,8 @@ CHECK_SIZE(s_statborg, 0x254);
 CHECK_OFFSET(s_statborg, players, 4);
 CHECK_OFFSET(s_statborg, teams, 0x1c4);
 
+enum { k_netgame_placement_count = 100 };
+
 /* The match tracks one item for each equipment placement in the scenario. */
 struct s_netgame_entry_state
 {
@@ -535,12 +556,31 @@ struct s_game_engine_object_entry
 
 enum
 {
-	k_match_teleporter_limit = 16,
-	k_match_connection_sample_count = 4
+	k_match_teleporter_limit = 16
+};
+
+/* Player updates can carry three optional samples. The scoreboard uses the last four words: round-trip
+   delay in milliseconds, packet rate in tenths of a packet per second, received rate in tenths of a
+   kibibit per second (1024 bits per second), and packet loss in percent. */
+struct s_player_connection_statistics
+{
+	bool has_optional_samples;
+	byte unknown01;
+	short optional_samples[3];
+	word values[4];
+};
+CHECK_SIZE(s_player_connection_statistics, 0x10);
+CHECK_OFFSET(s_player_connection_statistics, values, 8);
+
+enum
+{
+	k_connection_statistics_words = sizeof(s_player_connection_statistics) / sizeof(word),
+	k_connection_statistics_longs = sizeof(s_player_connection_statistics) / sizeof(long)
 };
 
 /* The network view of the match. The rules use s_game_engine_globals (game_engine_shared_rules.h)
-   to read the round clock as signed and reach the full statistics, equipment and objective tables. */
+   to read the round clock and the teams of the bases as signed and reach the full statistics,
+   equipment and objective tables. */
 struct s_multiplayer_match_state
 {
 	byte flags_and_present_teams[sizeof(dword) + sizeof(word)];
@@ -549,7 +589,7 @@ struct s_multiplayer_match_state
 	word selectable_teams;  /* Teams with a base. */
 	word playing_teams;  /* Teams with players still in the match. */
 	word participating_teams;  /* Includes teams whose last player left. */
-	s_name18 name;  /* Team assignments by base. */
+	s_team_designator_map base_teams;  /* Team assignments by base. */
 	byte unknown22[2];
 	dword globals_entity_index;  /* Match entity, or NONE. */
 	long statborg_entity_index;  /* Entity that sends score changes, or NONE. */
@@ -567,12 +607,12 @@ struct s_multiplayer_match_state
 	short inactive_ticks;  /* Consecutive ticks outside active play. */
 
 	s_stats stats;
-	byte unknown120[0x304 - 0x120];
+	byte game_type_state_tail[0x304 - 0x120];  /* Continues the game type state at stats. */
 	s_statborg_score_view score_view;
 	s_game_engine_player_state players[k_variant_player_limit];
 	long update_time;  /* Game tick of the last connection update. */
-	long connection_statistics[k_match_connection_sample_count];  /* First player's samples. */
-	byte remaining_connections_and_equipment[0xafc - 0x6ec];
+	s_player_connection_statistics connection_statistics[k_variant_player_limit];
+	s_netgame_entry_state netgame_entries[k_netgame_placement_count];
 
 	s_teleporter teleporters[k_match_teleporter_limit];
 	long teleporter_count;
@@ -605,6 +645,8 @@ CHECK_OFFSET(s_multiplayer_match_state, item_lifetime_mode, 0xc0c);
 CHECK_OFFSET(s_multiplayer_match_state, match_size_flags, 0xc10);
 CHECK_OFFSET(s_multiplayer_match_state, score_view, 0x304);
 CHECK_OFFSET(s_multiplayer_match_state, players, 0x558);
+CHECK_OFFSET(s_multiplayer_match_state, connection_statistics, 0x6dc);
+CHECK_OFFSET(s_multiplayer_match_state, netgame_entries, 0x7dc);
 CHECK_OFFSET(s_multiplayer_match_state, teleporters, 0xafc);
 CHECK_OFFSET(s_multiplayer_match_state, engine_index, 0xc14);
 
@@ -658,22 +700,42 @@ struct s_game_results_player_record
 	byte unknown64[0x2c];
 	char team_index;  /* NONE for an unassigned player. */
 	byte unknown91[0xb];
-	short matchmaking_level;
-	byte unknown9e[6];
+	short adjusted_skill_level;
+	short hopper_skill_level;
+	long rating_points;
 };
+CHECK_SIZE(s_game_results_player_record, 0xa4);
+CHECK_OFFSET(s_game_results_player_record, adjusted_skill_level, 0x9c);
+CHECK_OFFSET(s_game_results_player_record, hopper_skill_level, 0x9e);
 
-/* The roster as game_results_get_player_view reads it, starting at s_game_results_player_record::active. */
+/* The roster as game_results_get_player_view reads it, starting at s_game_results_player_record::active.
+   The snapshot copies the whole view. s_game_results_player reads the settings within it, and
+   s_result_player_identity uses a signed address index for players without a machine. */
 struct s_game_results_player_view
 {
 	byte active;
 	byte address_index;  /* Machine slot, or 0xff for no machine. */
-	byte participant_identity[k_session_player_id_size + 2];  /* Player key followed by two spare bytes. */
-	byte data[0x8c - 0x10];  /* Player settings before the team index. */
+	byte identity[k_session_player_id_size];
+	byte unknown0e[2];
+	byte configuration[0x8c - 0x10];  /* Name through clan ID, followed by the rest of the settings. */
 	char team_index;
 	byte unknown8d[0x13];
 	char standing;  /* Zero for first place, NONE before the player has a standing. */
-	byte unknownA1;
+	byte unknowna1;
 	short score;  /* Low 16 bits of the score. */
+};
+CHECK_SIZE(s_game_results_player_view, 0xa4);
+CHECK_OFFSET(s_game_results_player_view, score, 0xa2);
+
+enum
+{
+	k_results_row_width = 4,
+	k_results_slot_count = k_results_row_width * k_results_row_width,
+	k_results_player_stride = 0x1b5,
+	k_results_statistic_count = 45,
+	k_results_damage_categories = 45,
+	k_results_category_statistics = 7,
+	k_results_pair_statistics = 2
 };
 
 /* One recorded statistic. In an update, flag tells the receiver to replace the previous value. */
@@ -690,12 +752,9 @@ struct s_game_results_counters
 {
 	enum
 	{
-		k_results_player_stride = 0x1b5,
-		k_results_statistic_count = 45,
-		k_results_pair_statistics = 2,
-		k_results_counter_count = k_variant_player_limit *
+		k_results_counter_count = k_results_slot_count *
 			(k_results_player_stride + k_results_statistic_count +
-			k_variant_player_limit * k_results_pair_statistics)
+			k_results_slot_count * k_results_pair_statistics)
 	};
 
 	union
@@ -703,10 +762,10 @@ struct s_game_results_counters
 		s_game_results_counter all[k_results_counter_count];
 		struct
 		{
-			s_game_results_counter groups[k_variant_player_limit][k_results_player_stride];
-			s_game_results_counter pairs[k_variant_player_limit][k_variant_player_limit]
+			s_game_results_counter groups[k_results_slot_count][k_results_player_stride];
+			s_game_results_counter pairs[k_results_slot_count][k_results_slot_count]
 				[k_results_pair_statistics];
-			s_game_results_counter counters[k_variant_player_limit][k_results_statistic_count];
+			s_game_results_counter counters[k_results_slot_count][k_results_statistic_count];
 		};
 	};
 };
@@ -717,7 +776,7 @@ struct s_game_results_player_records
 {
 	enum { k_result_match_header_bytes = 0x30 };
 	byte match_header[k_result_match_header_bytes];
-	s_game_results_player_record entries[k_variant_player_limit];
+	s_game_results_player_record entries[k_results_slot_count];
 	byte last_player_result[sizeof(dword)];
 };
 CHECK_SIZE(s_game_results_player_records, 0xa74);
@@ -728,7 +787,8 @@ struct s_sound_tag_data;
 struct s_tag_flags;
 
 /* One entry in the map cache. The low half of the tag index selects the entry and the tag group
-   determines how to read its data. See s_cache_tag_instance in cache_tag_instances.cpp. */
+   determines how to read its data. s_cache_tag_instance in cache_tag_instances.h splits
+   group_and_index into two longs. */
 struct s_tag_instance
 {
 	byte group_and_index[sizeof(s_tag_reference)];
@@ -740,7 +800,7 @@ struct s_tag_instance
 		s_sound_tag_data *sound;
 		byte *bytes;
 	};
-	byte size_bytes[sizeof(long)];
+	long size;
 };
 
 /* The first datum index in the sound globals block leads to the sound classes. */
@@ -988,8 +1048,8 @@ struct s_loaded_scenario
 	};
 	byte unknown180[0x198 - 0x180];
 
-	long script_string_size;  /* Bytes. */
-	char *script_strings;
+	long recording_name_count;
+	char *recording_names;  /* Command scripts look up a name every 0x28 bytes. */
 	byte unknown1a0[0x1b8 - 0x1a0];
 	long script_count;
 	union
@@ -1112,8 +1172,8 @@ CHECK_OFFSET(s_loaded_scenario, position_zones, 0x16c);
 CHECK_OFFSET(s_loaded_scenario, character_count, 0x178);
 CHECK_OFFSET(s_loaded_scenario, characters, 0x17c);
 CHECK_OFFSET(s_loaded_scenario, character_references, 0x17c);
-CHECK_OFFSET(s_loaded_scenario, script_string_size, 0x198);
-CHECK_OFFSET(s_loaded_scenario, script_strings, 0x19c);
+CHECK_OFFSET(s_loaded_scenario, recording_name_count, 0x198);
+CHECK_OFFSET(s_loaded_scenario, recording_names, 0x19c);
 CHECK_OFFSET(s_loaded_scenario, script_count, 0x1b8);
 CHECK_OFFSET(s_loaded_scenario, scripts, 0x1bc);
 CHECK_OFFSET(s_loaded_scenario, script_data, 0x1bc);
@@ -1489,9 +1549,26 @@ struct s_camera_observer_view
 	real deviation;
 	real vertical_field_of_view;  /* Radians. */
 	real field_of_view_ratio;  /* Field of view divided by the default angle. */
-	byte unknown54[0xa0 - 0x54];
+	/* The finished s_view_setup ends here. The blended channels can still be relative
+	   to a followed object. This view ends partway through its matrix. */
+	struct
+	{
+		point3f position;
+		vector3f offset;
+		real screen_shift_x, screen_shift_y;
+		real distance;
+		real field_of_view;
+		vector3f forward, up;
+	} current;
+	struct
+	{
+		real scale;
+		real forward[2];
+	} object_matrix;
 };
 CHECK_SIZE(s_camera_observer_view, 0xa0);
+CHECK_OFFSET(s_camera_observer_view, current, 0x54);
+CHECK_OFFSET(s_camera_observer_view, object_matrix, 0x94);
 CHECK_OFFSET(s_camera_observer_view, forward, 0x20);
 CHECK_OFFSET(s_camera_observer_view, deviation, 0x48);
 
@@ -1499,66 +1576,9 @@ CHECK_OFFSET(s_camera_observer_view, deviation, 0x48);
 struct s_camera_observer_state_view
 {
 	byte unknown00[0xb8];
-	s_camera_observer_view state;
+	s_camera_observer_view view;
 	byte unknown158[0x358 - 0x158];
 };
-
-/* A HUD flash stores red, green and blue in the i, j and k components. */
-struct s_screen_flash_color
-{
-	real alpha;
-	vector3f rgb;
-};
-
-/* A flash sent to a local camera. The fade follows curve_evaluate_transition. */
-struct s_screen_flash_request
-{
-	short type;
-	short priority;
-	real duration;  /* Seconds on request, ticks in the active flash. */
-	short curve;
-	byte unknown0a[2];
-	real amount;
-	s_screen_flash_color color;
-};
-
-/* The local camera applies the kick along its direction with a random sideways offset. */
-struct s_camera_kick_settings
-{
-	real duration;	/* in seconds, in ticks while the kick runs */
-	short fade_curve;
-	byte unknown06[2];
-	real angle;  /* Radians. */
-	real distance;  /* World units along the kick. */
-	/* the bounds of the random offset to the side */
-	real smallest_offset;
-	real largest_offset;
-};
-CHECK_SIZE(s_camera_kick_settings, 0x18);
-
-/* The local camera mixes a periodic wave with random motion and fades both together. */
-struct s_camera_shake_settings
-{
-	enum { k_camera_shake_word_count = 7 };
-
-	union
-	{
-		real values[k_camera_shake_word_count];
-		struct
-		{
-			real duration;	/* in seconds */
-			short fade_curve;
-			byte unknown06[2];
-			real distance;  /* World units. */
-			real angle;  /* Radians. */
-			short wave_curve;
-			byte unknown12[2];
-			real wave_period;	/* in seconds */
-			real wave_share;	/* how much of the strength follows the wave, 0 to 1 */
-		};
-	};
-};
-CHECK_SIZE(s_camera_shake_settings, 0x1c);
 
 /* Each local camera keeps its current flash, kick and shake. The damage indicators fade in a quarter second. */
 struct s_player_camera_effects
@@ -1687,12 +1707,13 @@ struct s_player_slot : s_player_slot_head, s_player_slot_flags
 	byte unknown479[0xc70 - 0x479];
 };
 
-/* An input event sent by a controller to the window manager. */
+/* An input event sent by a controller to the window manager. It adds an amount after the three fields
+   the menus read as s_widget_event. */
 struct s_controller_event
 {
 	long type;
-	long controller;
-	long value;  /* Button or source of a directional input. */
+	long controller_index;
+	long param;  /* Button or source of a directional input. */
 	short amount;  /* 0xff for a button press, NONE for a direction. */
 };
 
@@ -1767,7 +1788,9 @@ struct s_player_control_view
 };
 
 /* Local controls shared with scripts. action_mask records player actions and suppression_mask blocks them.
-   After suppression ends, input_lock_mask tests the interaction press bit but the confirm and cancel down bits. */
+   After suppression ends, input_lock_mask tests the interaction press bit but the confirm and cancel down bits.
+   Confirm and cancel stay locked until release. The gamepad tick sets the press bit of Use only after the
+   test, so the lock can clear while Use is down. */
 struct s_player_control_globals_view
 {
 	byte initialized;
@@ -1947,13 +1970,14 @@ struct s_ai_player_records
 struct s_decal_vertex_cache_view
 {
 	byte cache_name[k_page_cache_name_size];
-	void (__stdcall *on_block_evict)(long index);
-	long (__stdcall *busy_proc)(long index);
+	void (__stdcall *delete_proc)(long index);
+	bool (__stdcall *busy_proc)(long index);
 	byte unknown28[0x6c - 0x28];
 	c_data_allocator *allocator;
 };
 
-/* The AI restores the hash and comparison functions that find the actor claiming a firing position. */
+/* The AI restores the hash and comparison functions that find the actor claiming a firing position.
+   This prefix of hash_table in fixed_hash_table_layout.h takes firing references as longs. */
 struct s_firing_position_owner_table
 {
 	byte table_header[0x2c];  /* Name, bucket count, node limit and data size (fixed_hash_table_layout.h). */
@@ -2046,7 +2070,7 @@ struct s_slot_table_globals
 	};
 
 	long assigned_entry_count;  /* Surfaces assigned to slots. */
-	long active_slot_count;  /* Groups in use. */
+	long active_group_count;  /* Groups assigned a surface, even if entity creation fails. */
 	byte entry_slots[k_surface_slot_count];  /* Slot by surface of the structure. */
 	byte owner_entry_slots[k_structure_instance_limit][k_instance_breakable_surface_limit];
 	long slot_identifiers[k_surface_group_count];  /* Entity or NONE. Clients build with group numbers. */

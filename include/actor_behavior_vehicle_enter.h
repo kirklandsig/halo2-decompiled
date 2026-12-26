@@ -4,7 +4,24 @@
 #ifndef ACTOR_BEHAVIOR_VEHICLE_ENTER_H
 #define ACTOR_BEHAVIOR_VEHICLE_ENTER_H
 
-struct s_seat_approach_result;
+#include "real_math_types.h"
+#include "layout_checks.h"
+
+/* The horizontal dot product compares the actor's forward vector with the entry direction. It must
+   exceed 0.6 for facing. approaching requires a positive dot product and a distance under 1.1 units.
+   close requires only a distance under 0.4 units. */
+struct s_seat_approach_result
+{
+	point3f point;
+	vector3f direction;
+	real score;
+	bool close;
+	bool facing;
+	bool approaching;
+};
+CHECK_OFFSET(s_seat_approach_result, score, 0x18);
+CHECK_SIZE(s_seat_approach_result, 0x20);
+
 struct s_slot_handler_0;
 struct s_slot_handler_2x_6c;
 
@@ -26,7 +43,7 @@ long __fastcall vehicle_get_outermost(long object_index);
 short __fastcall vehicle_find_driver_seat(long object_index, long *seat_object_index);
 
 /* Looks up the occupant on the steering seat's owner using the combined seat index returned above.
-   Returns NONE if no steering seat or matching occupant is found. */
+   On an attached unit this can miss the driver or find another occupant. Returns NONE on a miss. */
 long __fastcall vehicle_get_steering_unit(long object_index);
 
 /* Returns true for a blocked or reserved seat or during the actor's delay before reentering that seat.

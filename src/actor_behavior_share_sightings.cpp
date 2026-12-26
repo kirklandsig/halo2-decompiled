@@ -42,7 +42,7 @@ struct s_prop_sighting
 	s_path_node_position investigation_destination;
 };
 
-/* the part of a prop's tracking view that this behavior reads */
+/* Groups the search fields of s_prop_tracking_view so a single copy transfers the sighting. */
 struct s_sighting_view
 {
 	byte unknown00[0xc];
@@ -97,7 +97,7 @@ long __stdcall actor_behavior_share_sightings_join(long actor_index, s_slot *slo
 		if (view)
 		{
 			s_slot_entry_iterator iterator;
-			s_slot_memory_entry *entry;
+			s_joint_invitation *entry;
 
 			// Decline every invitation except the first one accepted for this object.
 			iterator.actor_index = actor_index;
@@ -232,7 +232,7 @@ short __stdcall actor_behavior_share_sightings_evaluate(long actor_index, s_slot
 		{
 			s_sighting_view *view = (s_sighting_view *)prop_node_view(node);
 
-			if (view && view->search_target.search_mode == _search_inactive &&
+			if (view && view->search_target.search_mode == _search_last_known_position &&
 				clump_can_announce_search(node->prop_index, actor_index, actor->clump_index))
 			{
 				s_ai_prop *prop = prop_get_search_callout_view(node->prop_index);
@@ -366,7 +366,7 @@ s_slot_handler_2x g_actor_behavior_share_sightings =
 		{
 			_behavior_share_sightings, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
 			actor_behavior_priority_high, actor_behavior_share_sightings_evaluate, joint_initiate, joint_leave, NONE, {0},
-			0, 0, actor_behavior_share_sightings_release, actor_behavior_share_sightings_reset, 0, 0, k_joint_behavior_flag
+			0, 0, actor_behavior_share_sightings_release, actor_behavior_share_sightings_reset, 0, 0, k_behavior_is_joint
 		},
 		(t_slot_proc)joint_update, joint_activate, joint_deactivate
 	},

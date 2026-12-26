@@ -74,9 +74,9 @@ struct s_havok_body_motion_description : s_havok_entity_description
 	__m128 local_center_of_mass; /* Export also copies inverse mass into the fourth lane. */
 	float inertial_mass;
 
-	/* Damping rates per second, copied as floating-point bits. */
-	long linear_damping;
-	long angular_damping;
+	/* Creation reads damping rates as floats. Import and export copy their bits. */
+	union { long linear_damping_bits; float linear_damping; };
+	union { long angular_damping_bits; float angular_damping; };
 
 	/* Material coefficients copied as floating-point bits. */
 	long friction;
@@ -88,6 +88,18 @@ struct s_havok_body_motion_description : s_havok_entity_description
 	char dynamics_kind;
 	char deactivator_type; /* 1 keeps the body awake, 2 tests its motion. Other values leave the choice alone. */
 };
+
+/* The game builds the same description with its own vector types in havok_rigid_body_factory.cpp
+   and havok_bsp_rigid_body.cpp. Those views also release the temporary property list. */
+struct s_havok_body_description : s_havok_body_motion_description
+{
+	s_havok_body_description();
+};
+CHECK_SIZE(s_havok_body_description, 0xc0);
+CHECK_OFFSET(s_havok_body_description, transform_translation, 0x20);
+CHECK_OFFSET(s_havok_body_description, local_inertia_matrix, 0x60);
+CHECK_OFFSET(s_havok_body_description, linear_damping, 0xa4);
+CHECK_OFFSET(s_havok_body_description, dynamics_kind, 0xb4);
 
 /* The rigid body owns the motion and refers to the deactivator selected by its description. */
 class c_havok_body_motion_view : public c_havok_entity_configuration

@@ -67,8 +67,8 @@ bool swarm_build_spawn_placement(long source_object_index, short node_index, tra
 		placement->s_actor_spawn_placement::s_actor_spawn_placement();
 		placement->position = world_position;
 		placement->output_index = NONE;  // The spawn point needs no further path node transform.
-		vector3f_get_yaw_and_pitch(&placement->facing_angles, &world_direction);
-		placement->spawn_flags = k_swarm_spawn_use_angles_flag;
+		vector3f_get_yaw_and_pitch(&placement->facing, &world_direction);
+		placement->flags = k_swarm_spawn_use_angles_flag;
 		placement->creature_count = k_single_creature_count;
 	}
 	return result;

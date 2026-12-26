@@ -15,7 +15,7 @@ static __forceinline long find_goal_base(long marker_index)
 
 	for (slot = 0; slot < k_team_designator_count; slot++)
 	{
-		if (g_ctf_objective_table->b[slot] == marker_index ||
+		if (g_ctf_objective_table->first_goal_markers[slot] == marker_index ||
 			g_ctf_objective_table->second_goal_markers[slot] == marker_index)
 			break;
 	}
@@ -27,7 +27,7 @@ static __forceinline long find_goal_base(long marker_index)
 static inline long team_for_base(long slot)
 {
 	if (slot < k_team_designator_count)
-		return (short)g_multiplayer_match_state->name.c[slot];
+		return (short)g_multiplayer_match_state->base_teams.team_indices[slot];
 	return NONE;
 }
 

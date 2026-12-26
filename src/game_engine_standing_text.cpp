@@ -28,7 +28,7 @@ void game_engine_get_standing_text(long index, word *buffer)
 	if (g_globals_tag && g_globals_tag->index != NONE)
 	{
 		s_multiplayer_globals *labels = (s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & 0xffff].bytes;
-		long string_list_index = labels->elements->string_list_tag_index;
+		long string_list_index = labels->universal->string_list_tag_index;
 
 		if (string_list_index != NONE)
 		{

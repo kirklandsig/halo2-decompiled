@@ -1,5 +1,6 @@
 /* The multiplayer rules that the game calls through g_game_engine_table. The classes in multiplayer_mode_classes.h
-   implement these 51 methods in the same order. This view omits some arguments and return values. */
+   implement these 51 methods in the same order. To keep the same code in the port, callers pass nonhostile
+   as bool and player slots as longs, and read the shared settings result as a byte. */
 
 #ifndef GAME_ENGINE_INTERFACE_H
 #define GAME_ENGINE_INTERFACE_H
@@ -7,8 +8,10 @@
 #include "simulation_types.h"
 #include "base_definitions.h"
 
-struct s_stats;
-struct s_event;
+struct s_engine_settings;
+struct s_engine_settings;
+struct s_player_update;
+struct s_replicated_player_state;
 
 /* The match selects one entry by engine_index. Each game type handles its own objectives and scoring. */
 class c_game_engine_interface
@@ -18,7 +21,7 @@ public:
 	/* Returning false leaves the map without a game engine. */
 	virtual bool initialize_for_map() { return false; }
 	virtual void dispose_from_map() {}
-	virtual void prepare_round() {}
+	virtual bool prepare_round() { return false; }
 	/* Tests a map designator before teams are assigned to bases. */
 	virtual bool can_use_team(long base_index) { return false; }
 
@@ -29,21 +32,21 @@ public:
 	virtual void on_player_returned(long player_index) {}
 	virtual void on_player_index_changed(long old_player_index, long new_player_index) {}
 	virtual void on_player_team_changed(long player_index) {}
-	virtual void p11() {}
+	virtual void v33() {}
 
 	/* Called after the round becomes active and the host has tried to create the match entities. */
 	virtual void on_game_started() {}
 	virtual void draw_objective_markers(long player_index) {}
 	virtual void draw_player_hud(long local_player_index) {}
 	virtual void update_player(long player_index) {}
-	virtual void can_pick_up_objective() {}
+	virtual bool can_pick_up_objective(long player_index, long object_index) { return true; }
 	virtual void on_player_at_objective(long player_index, long object_index) {}
 	/* Runs once per tick after all player updates. */
 	virtual void update() {}
 	/* A multiplier of 1 gives normal movement speed. */
 	virtual real get_player_speed_multiplier(long player_index) { return 0.0f; }
 
-	virtual void get_objective_top_scorer() {}
+	virtual long get_objective_top_scorer(long object_index) { return NONE; }
 	virtual void on_objective_registered(long object_index) {}
 	virtual void on_objective_removed(long object_index) {}
 	virtual void on_objective_picked_up(long object_index, long unit_index) {}
@@ -54,23 +57,23 @@ public:
 	/* Returns the team to assign to the first base, or NONE. */
 	virtual long get_first_team() { return 0; }
 	virtual bool teams_are_hostile(short team, short other_team) { return false; }
-	virtual void format_score_column_label() {}
+	virtual void format_score_column_label(long buffer) {}
 	virtual void on_player_hit(long attacker_index, long player_index, bool nonhostile) {}
-	/* killer can be NONE. kill_uncredited marks a kill against a nonhostile player.
+	/* killer can be NONE. kill_uncredited includes suicides and friendly kills.
 	   award is the kill bonus code (0 to 14), or NONE. */
 	virtual void on_player_kill(long killer, long victim, bool kill_uncredited, long award) {}
 	/* Returns the announcement for this kill or NONE to use the shared rules. */
 	virtual long get_kill_event(long killer, long victim, bool kill_uncredited) { return 0; }
-	virtual void add_spawn_influences() {}
-	virtual void meets_objective_conditions() {}
+	virtual void add_spawn_influences(long player_index, long list_pointer) {}
+	virtual bool meets_objective_conditions(long player_index, long query_address) { return true; }
 	/* c_game_engine::v4 tests a selector here. Capture the Flag and Assault accept 0,
 	   Slayer and Juggernaut accept 1. */
-	virtual void p34() {}
+	virtual bool v4(long selector) { return false; }
 	/* Bonuses are camouflage (1), extra damage (2) and damage resistance (3). */
 	virtual bool player_has_bonus(long player_index, long bonus_type) { return false; }
 	virtual void on_round_state_changed(long round_state) {}
 	/* Returns a status message or NONE. The output lets a shared message take precedence. */
-	virtual long get_player_status_message(long player_index, bool *allow_shared_message) { return 0; }
+	virtual long get_player_status_message(long player_index, byte *allow_shared_message) { return 0; }
 	virtual bool can_delete_objective(long object_index) { return false; }
 	/* Returns the entity type for the game mode, or NONE if it needs no entity. */
 	virtual long get_simulation_entity_type() { return _simulation_entity_slayer_globals; }
@@ -78,24 +81,25 @@ public:
 
 	/* For each kind of state, initialize a baseline, collect requested changes and apply them on a client.
 	   Sizes are in bytes. build_shared_settings adds bits to changed. The mode and player builds
-	   replace the requested mask at flags_address with the fields written. */
-	virtual void initialize_shared_settings(s_stats *settings) {}
-	virtual long build_shared_settings(long mask, long *changed, long settings_address) { return 0; }
-	virtual byte apply_shared_settings(long mask, long settings_address) { return 0; }
+	   replace the requested mask in *flags or *mask with the fields written. */
+	virtual void initialize_shared_settings(s_engine_settings *settings) {}
+	virtual void build_shared_settings(byte mask, dword *changed, s_engine_settings *settings) {}
+	virtual byte apply_shared_settings(byte mask, s_engine_settings *settings) { return 0; }
 
-	virtual long initialize_mode_state(long state_size, long state_address) { return 0; }
-	virtual long build_mode_update(long flags_address, long state_size, long state_address) { return 0; }
-	virtual bool apply_mode_update(long flags, long state_size, long state_address) { return false; }
+	virtual void initialize_mode_state(long state_size, s_stats *stats) {}
+	virtual void build_mode_update(dword *flags, long state_size, long update) {}
+	virtual bool apply_mode_update(dword flags, long state_size, long update) { return false; }
 
-	virtual void initialize_player_state(long player_slot, long state_size, long state_address) {}
-	virtual void build_player_update(long player_slot, long flags_address, long state_size, long state_address) {}
+	virtual void initialize_player_state(long player_slot, long state_size, real *state) {}
+	virtual void build_player_update(
+		long player_slot, dword *mask, long state_size, s_replicated_player_state *state) {}
 	virtual bool apply_player_update(
-		long player_slot, long flags, long state_size, long state_address) { return false; }
+		long player_slot, dword mask, long state_size, s_player_update *update) { return false; }
 
 	/* Writes the game type's replacement for a message token. Returns the character count or zero
 	   for an unrecognized token. Both lengths count wide characters. */
 	virtual long get_event_token_text(
-		word const *token, long token_length, s_event *event, word *destination, long remaining) { return 0; }
+		long token, long token_length, long event, long destination, long remaining) { return 0; }
 };
 
 #endif

@@ -19,7 +19,6 @@
 #define k_bits_per_dword_shift 5
 #define k_stream_byte_mask 0xff
 #define k_stream_dword_mask 0xffffffff
-#define k_wide_character_bits 16
 
 #define k_roll_angle_steps 254
 #define k_roll_angle_steps_real 254.f
@@ -185,7 +184,7 @@ void bitstream_read_wide_string(s_bitstream *stream, word *buffer, long count)
 	long i;
 	for (i = 0; i < count; i++)
 	{
-		buffer[i] = (word)bitstream_read_number(stream, k_wide_character_bits);
+		buffer[i] = (word)bitstream_read_number(stream, k_stream_word_bits);
 		if (buffer[i] == 0)
 			break;
 	}
@@ -210,15 +209,14 @@ real bitstream_read_logarithmic_real(s_bitstream *stream, real lo, real hi, long
 	return lo;
 }
 
-// Reads a forward and an up vector that bitstream_write_forward_and_up wrote: the direction, and the angle of
-// the up vector around it in steps of 1/254 of a turn.
+// Reads the up axis and reconstructs forward from the roll around it in steps of 1/254 of a turn.
 // @retail 0x195240
-void bitstream_read_forward_and_up(s_bitstream *stream, vector3f *up, vector3f *forward)
+void bitstream_read_forward_and_up(s_bitstream *stream, vector3f *forward, vector3f *up)
 {
 	if (bitstream_read_flag(stream))
-		*forward = *g_real_math_up3d;
+		*up = *g_real_math_up3d;
 	else
-		direction_unpack_unit_vector(bitstream_read_number(stream, k_direction_bits), forward);
+		direction_unpack_unit_vector(bitstream_read_number(stream, k_direction_bits), up);
 	long value = (long)bitstream_read_number(stream, k_roll_angle_bits);
 	real angle;
 	if (value == 0)
@@ -227,7 +225,7 @@ void bitstream_read_forward_and_up(s_bitstream *stream, vector3f *up, vector3f *
 		angle = ((real)value * k_pi - (real)(k_roll_angle_steps - value) * k_pi) * (1.f / k_roll_angle_steps_real);
 	else
 		angle = k_pi;
-	direction_roll_to_up_vector(forward, angle, up);
+	direction_roll_to_up_vector(up, angle, forward);
 }
 
 // Tells whether two reals are less than one step apart on the logarithmic scale from lo to hi that the given
@@ -245,17 +243,17 @@ bool logarithmic_reals_match(real value_a, real value_b, real lo, real hi, long 
 	return result;
 }
 
-// The forward directions must pass quantized_equal. Both up angles are measured around the first forward
-// direction and must differ by less than 1/254 of a turn, allowing for wraparound.
+// The up axes must pass quantized_equal. Both forward angles are measured around the first up
+// axis and must differ by less than 1/254 of a turn, allowing for wraparound.
 // @retail 0x195560
-bool forward_and_up_match(vector3f const *up_a, vector3f const *forward_a,
-	vector3f const *up_b, vector3f const *forward_b)
+bool forward_and_up_match(vector3f const *forward_a, vector3f const *up_a,
+	vector3f const *forward_b, vector3f const *up_b)
 {
 	bool result = false;
-	if (forward_a->quantized_equal(forward_b))
+	if (up_a->quantized_equal(up_b))
 	{
-		real angle_a = direction_get_roll_angle(forward_a, up_a);
-		real angle_b = direction_get_roll_angle(forward_a, up_b);
+		real angle_a = direction_get_roll_angle(up_a, forward_a);
+		real angle_b = direction_get_roll_angle(up_a, forward_b);
 		real difference = (real)fabs(angle_b - angle_a);
 		if (difference < k_roll_angle_step_radians)
 			result = true;
@@ -282,7 +280,7 @@ void bitstream_write_buffer(s_bitstream *stream, void const *source, long bits)
 		{
 			// Copy whole bytes and clear any extra bits in the last one.
 			memcpy(stream->data + (position >> k_bits_per_byte_shift), source,
-				(copy_bits + 7) >> k_bits_per_byte_shift);
+				(copy_bits + (k_stream_bits_per_byte - 1)) >> k_bits_per_byte_shift);
 			if (((stream->bit_position + copy_bits) & k_stream_byte_offset_mask) != 0)
 				stream->data[(stream->bit_position + copy_bits) >> k_bits_per_byte_shift] &=
 					(byte)(k_stream_byte_mask >> (k_stream_bits_per_byte -
@@ -376,7 +374,7 @@ void bitstream_read_buffer(s_bitstream *stream, void *destination, long bits)
 		{
 			byte const *source = stream->data + (position >> k_bits_per_byte_shift);
 			memcpy(destination, source,
-				(copy_bits + 7) >> k_bits_per_byte_shift);
+				(copy_bits + (k_stream_bits_per_byte - 1)) >> k_bits_per_byte_shift);
 			long tail = copy_bits & k_stream_byte_offset_mask;
 			if (tail != 0)
 				((byte *)destination)[copy_bits >> k_bits_per_byte_shift] =
@@ -395,7 +393,7 @@ void bitstream_read_buffer(s_bitstream *stream, void *destination, long bits)
 			dword saved_bytes = 0;
 			if (tail > 0)
 			{
-				dword bytes = (tail + 7) >> k_bits_per_byte_shift;
+				dword bytes = (tail + (k_stream_bits_per_byte - 1)) >> k_bits_per_byte_shift;
 				if (bytes < (long)sizeof(dword))
 					saved_bytes = (k_stream_dword_mask << (bytes * k_stream_bits_per_byte)) &
 						destination_word[copy_bits >> k_bits_per_dword_shift];

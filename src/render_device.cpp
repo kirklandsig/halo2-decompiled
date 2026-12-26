@@ -21,6 +21,7 @@
 #include "visibility_storage.h"
 #include "camera_storage.h"
 #include "frame_storage.h"
+#include "exposure_state.h"
 #include "depth_parameters_storage.h"
 #include "reset_storage.h"
 #include "render_modes_storage.h"
@@ -434,7 +435,7 @@ bool bitmap_create_texture(byte *data)
 {
 	s_bitmap_element *bitmap = (s_bitmap_element *)data;
 
-	bitmap->resource = NULL;
+	bitmap->texture = NULL;
 	short levels = bitmap_get_mipmap_count(bitmap->width, bitmap->height, bitmap->depth,
 		bitmap->format, (bitmap->flags & k_bitmap_linear_flag) != 0, bitmap->mipmap_count);
 	bitmap->mipmap_count = levels;
@@ -445,13 +446,13 @@ bool bitmap_create_texture(byte *data)
 		{
 		case _bitmap_type_flat:
 			return texture_create_2d(bitmap->format, (bitmap->flags & k_bitmap_linear_flag) != 0,
-				bitmap->width, bitmap->height, levels, 0, (D3DTexture **)&bitmap->resource);
+				bitmap->width, bitmap->height, levels, 0, (D3DTexture **)&bitmap->texture);
 		case _bitmap_type_volume:
 			return texture_build_volume(0, bitmap->format, bitmap->width, bitmap->height,
-				bitmap->depth, levels, (D3DVolumeTexture **)&bitmap->resource);
+				bitmap->depth, levels, (D3DVolumeTexture **)&bitmap->texture);
 		default:
 			return texture_build_cubemap(bitmap->width, bitmap->format, levels, 0,
-				(D3DCubeTexture **)&bitmap->resource);
+				(D3DCubeTexture **)&bitmap->texture);
 		}
 	}
 	return true;
@@ -675,7 +676,7 @@ PRIVATE inline D3DTexture *cached_bitmap_texture(s_bitmap_view *bitmap)
 {
 	s_bitmap_predict_view *view = (s_bitmap_predict_view *)bitmap;
 	D3DTexture *texture = NULL;
-	if (view->last_frame > g_texture_cache_frame_index)
+	if (view->last_valid_frame > g_texture_cache_frame_index)
 		texture = view->texture;
 	return texture;
 }
@@ -2762,13 +2763,13 @@ void fog_set_vertex_constants(bool enabled)
 {
 	real constants[4];
 	// constants[3] holds the reciprocal for a moment, to match the original's code.
-	constants[3] = 1.0f / (0.0001f > g_render_view_storage.view_context.planar_fog_depth ? 0.0001f : g_render_view_storage.view_context.planar_fog_depth);
-	real value = g_render_view_storage.view_context.fog_plane_distance * constants[3];
+	constants[3] = 1.0f / (0.0001f > g_render_view_storage.view_context.plane_full_depth ? 0.0001f : g_render_view_storage.view_context.plane_full_depth);
+	real value = g_render_view_storage.view_context.plane_distance * constants[3];
 	value = 0.0f - value;
 	constants[0] = value < 0.0f ? 0.0f : value > 1.0f ? 1.0f : value;
 	constants[1] = 0.0f;
-	constants[2] = g_render_view_storage.view_context.primary_fog_intensity;
-	constants[3] = enabled ? g_render_view_storage.view_context.planar_fog_intensity : 0.0f;
+	constants[2] = g_render_view_storage.view_context.first_layer_amount;
+	constants[3] = enabled ? g_render_view_storage.view_context.plane_amount : 0.0f;
 	D3DDevice_SetVertexShaderConstant(_vertex_constant_fog, constants, 1);
 }
 
@@ -2889,7 +2890,7 @@ PRIVATE inline void depth_group_get(s_transparent_depth_group const *group, real
 // @retail 0x42760
 void transparent_queue_add_single_groups(long flags)
 {
-	long count = ((s_depth_groups_storage *)g_material_records_storage.positions.entries)->count;
+	long count = ((s_depth_groups_storage *)g_material_records_storage.positions.entries)->entry_count;
 	long i = 0;
 	if (count > 0)
 	{
@@ -3954,7 +3955,7 @@ void render_view_set_constants(bool scaled, byte const *camera, real const *proj
 	real bias = 0.03125f;
 	if (mode == _view_mode_small)
 	{
-		height = width = 128.0f;
+		height = width = (real)k_small_view_size;
 		top = left = 0.0f;
 		scale = 1.0f;
 		bias = 0.0f;
@@ -4318,7 +4319,7 @@ byte g_4b6291; /* used nowhere */
 // @retail 0x420a0
 void transparent_queue_add_merged_groups(void)
 {
-	long count = ((s_depth_groups_storage *)g_material_records_storage.positions.entries)->count;
+	long count = ((s_depth_groups_storage *)g_material_records_storage.positions.entries)->entry_count;
 	dword used[1] = { 0 };
 	long i = 0;
 	if (count > 0)
@@ -5897,7 +5898,7 @@ void text_draw_characters(short_rectangle2d const *bounds, short_rectangle2d con
 	/* Without bounds the text gets the whole window. The four fields from camera.top on are one rectangle. */
 	if (!bounds)
 	{
-		wanted_bounds = g_render_view_storage.camera.outer;
+		wanted_bounds = g_render_view_storage.camera.inner_bounds;
 		text_rectangle_translate(&wanted_bounds, -g_render_view_storage.camera.left, -g_render_view_storage.camera.top);
 	}
 	else
@@ -6343,7 +6344,7 @@ void lens_flare_draw_glow(long tag, point3f const *position)
 	g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xc080000;
 	g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1400;
 	pixel_shader_apply(&g_render_pixel_shader_definition);
-	real opacity = 1.0f - g_frame_storage.alpha;
+	real opacity = 1.0f - g_frame_storage.flat_amount;
 	opacity = opacity < 0.0f ? 0.0f : opacity > 1.0f ? 1.0f : opacity;
 	strength *= opacity;
 	for (short i = 0; i < k_glow_layer_count; ++i)
@@ -6829,13 +6830,6 @@ bool __stdcall weather_layer_draw(void *context)
 	return true;
 }
 
-struct s_exposure_state
-{
-	real range[6];
-	real *histogram;
-	long index;
-	dword frame_count;
-};
 real g_exposure_histogram_table[256];
 __declspec(noinline) void exposure_update(s_exposure_state *state, real *histogram, short mode);
 
@@ -6893,12 +6887,12 @@ void __stdcall screen_effects_draw(bool show_lens_flares, bool draw_bloom)
 {
 	g_render_shader_state_dirty = true;
 	shader_state_reset((s_render_reset_state *)g_reset_storage.data);
-	if (g_frame_storage.state)
+	if (g_frame_storage.exposure)
 	{
-		g_frame_storage.state->index = g_frame_storage.index;
-		exposure_update(g_frame_storage.state, g_exposure_histogram_table, 0);
+		g_frame_storage.exposure->curve.index = g_frame_storage.index;
+		exposure_update(g_frame_storage.exposure, g_exposure_histogram_table, 0);
 	}
-	s_exposure_state *state = g_frame_storage.state;
+	s_exposure_state *state = g_frame_storage.exposure;
 	if (draw_bloom)
 	{
 		real strength = 0.0f;
@@ -6906,15 +6900,15 @@ void __stdcall screen_effects_draw(bool show_lens_flares, bool draw_bloom)
 		real brightness_threshold = 0.9f;
 		bloom_get_current_settings(&strength, &extra);
 		if (state)
-			brightness_threshold = (1.0f - (1.0f - state->range[4])) * 0.9f;
+			brightness_threshold = (1.0f - (1.0f - state->curve.range.smoothed_high)) * 0.9f;
 		if (strength > 0.0f)
 		{
 			real scaled = (extra + 1.0f) * strength * 0.5f;
 			strength = PIN(scaled, 0.0f, 1.0f);
-			if (g_render_view_storage.view_context.blend > 0.0f)
+			if (g_render_view_storage.view_context.gamma_weight > 0.0f)
 			{
-				brightness_threshold = (g_render_view_storage.view_context.brightness_threshold - brightness_threshold) * g_render_view_storage.view_context.blend + brightness_threshold;
-				strength = (g_render_view_storage.view_context.strength - strength) * g_render_view_storage.view_context.blend + strength;
+				brightness_threshold = (g_render_view_storage.view_context.brightness_threshold - brightness_threshold) * g_render_view_storage.view_context.gamma_weight + brightness_threshold;
+				strength = (g_render_view_storage.view_context.bloom_strength - strength) * g_render_view_storage.view_context.gamma_weight + strength;
 			}
 			render_filter_bloom(3.992000102996826f, brightness_threshold, strength, 0.25f, 0.0f, true, g_frame_parameters.mode == _frame_mode_without_lens_flares);
 		}
@@ -7609,6 +7603,7 @@ enum
 // @retail 0x1f5c0
 void __stdcall font_render_cache_add_character(long character_index)
 {
+	// As in the original, neither the decoder nor the row copy checks that the pixels fit.
 	word pixels[k_character_pixel_limit];
 	if (font_cache_character_render_index_get(character_index) != NONE)
 		return;
@@ -7812,7 +7807,7 @@ void view_stack_pop()
 	{
 		view_stack_activate_frame(&g_saved_frames_storage.frames[g_render_view_stack_top]);
 		g_render_view_storage.view_context.player_index = g_saved_frames_storage.frames[g_render_view_stack_top].index;
-		memcpy(&g_render_view_storage.view_context.mode, g_saved_frames_storage.frames[g_render_view_stack_top].fog_state, sizeof(g_saved_frames_storage.frames[0].fog_state));
+		memcpy(&g_render_view_storage.view_context.fog_mode, g_saved_frames_storage.frames[g_render_view_stack_top].fog_state, sizeof(g_saved_frames_storage.frames[0].fog_state));
 		memcpy(&g_render_view_storage.camera.position, g_saved_frames_storage.frames[g_render_view_stack_top].view, sizeof(g_saved_frames_storage.frames[0].view));
 		real bounds[4];
 		render_camera_get_clip_bounds((s_render_camera_viewport const *)&g_render_view_storage.camera.position, bounds);
@@ -7961,11 +7956,6 @@ bool font_render_cache_initialize()
 	return result;
 }
 
-struct s_font_cache_flags
-{
-	dword wait : 1;
-	dword create : 1;
-};
 void __stdcall font_render_cache_add_character(long character);
 
 // Draws one character, loading it and adding it to the font bitmap first. A shadow color that is not fully

@@ -58,6 +58,7 @@ long game_engine_get_sole_leader(bool unused_teams)
 {
 	s_score_display display;
 	game_engine_build_standings(&display, _rank_current_round, false);
+	// As in the original, an empty list leaves the first rank unset.
 	if (standings_use_teams())
 	{
 		if (display.team_ranks[0] == 0)

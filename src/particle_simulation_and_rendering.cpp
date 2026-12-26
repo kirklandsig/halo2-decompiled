@@ -16,6 +16,7 @@
 #include "globals.h"
 #include "data_array.h"
 #include "effects.h"
+#include "random_fraction.h"
 #include "vector_products.h"
 #include "normalize3d.h"
 #include "matrix_transform.h"
@@ -75,7 +76,6 @@ enum
 #define k_datum_salt_shift 16
 #define k_bits_per_dword_shift 5
 #define k_bits_per_dword_mask 31
-#define k_random_word_maximum_real 65535.0f
 #define k_fog_nearly_zero 0.0001f
 #define k_particle_sort_depth_unit 0.05f
 #define k_particle_tint_scale 0.5f
@@ -143,22 +143,22 @@ void particle_system_draw_with_cluster_fog(s_particle_system_datum *system, s_pa
 	long stage, long pass)
 {
 	c_particle_tag_interface *definition = particle_get_tag_interface(system->particle_system_lookup_source_block()->tag_index);
-	bool has_fog = cluster_contains_fog(system->location.cluster_index, g_render_view_storage.view_context.planar_fog_index);
+	bool has_fog = cluster_contains_fog(system->location.cluster_index, g_render_view_storage.view_context.plane_tag_index);
 	if (!has_fog)
 		fog_set_vertex_constants(false);
 	definition->render(system, location, stage, pass);
 	if (!has_fog)
 	{
 		// Restore the view's fog. Keep the constants here for the original compiler.
-		real divisor = k_fog_nearly_zero > g_render_view_storage.view_context.planar_fog_depth ?
-			k_fog_nearly_zero : g_render_view_storage.view_context.planar_fog_depth;
+		real divisor = k_fog_nearly_zero > g_render_view_storage.view_context.plane_full_depth ?
+			k_fog_nearly_zero : g_render_view_storage.view_context.plane_full_depth;
 		real reciprocal = 1.0f / divisor;
-		real depth = 0.0f - g_render_view_storage.view_context.fog_plane_distance * reciprocal;
+		real depth = 0.0f - g_render_view_storage.view_context.plane_distance * reciprocal;
 		real constants[k_shader_constant_components];
 		constants[0] = depth < 0.0f ? 0.0f : depth > 1.0f ? 1.0f : depth;
 		constants[1] = 0.0f;
-		constants[2] = g_render_view_storage.view_context.primary_fog_intensity;
-		constants[3] = g_render_view_storage.view_context.planar_fog_intensity;
+		constants[2] = g_render_view_storage.view_context.first_layer_amount;
+		constants[3] = g_render_view_storage.view_context.plane_amount;
 		D3DDevice_SetVertexShaderConstant(_vertex_constant_fog, constants, 1);
 	}
 }

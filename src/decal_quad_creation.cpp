@@ -162,7 +162,7 @@ long __stdcall decal_create_from_polygons(s_decal_preparation const *preparation
 					color_interpolate(&attributes.color, &definition->color_from, &definition->color_to,
 						((dword)((byte const *)definition)[0] >> _decal_color_interpolation_bit) & 3, state->color_fraction);
 					decal->color = pack_color3f(&attributes.color);
-					decal->alpha = 0xff;
+					decal->alpha = k_pixel32_alpha_opaque;
 					// The quads
 					point_index = 0;
 					for (short polygon_index = 0; polygon_index < polygons->polygon_count; polygon_index++)

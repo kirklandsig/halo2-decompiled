@@ -3,6 +3,7 @@
 // changes and records the final standings when the match ends.
 
 #include "base_definitions.h"
+#include "player_update_fields.h"
 #include "player_datum.h"
 #include "object_datum.h"
 #include "globals.h"
@@ -37,7 +38,6 @@ enum
 	k_inactive_fade_delay_seconds = 4,
 	k_round_results_seconds = 5,
 	k_last_round_index = 31,
-	k_lives_changed = 0x20,
 	_match_event_game_over = 0x13,
 	_game_statistic_games_completed = 3,
 	_game_statistic_games_won = 4
@@ -225,7 +225,7 @@ void game_engine_apply_round_state()
 					{
 						long entity = globals->slots[(short)slot];
 						if (entity != NONE)
-							simulation_entity_mark_changed(entity, k_lives_changed);
+							simulation_entity_mark_changed(entity, k_player_update_lives_flag);
 					}
 					iterator.player->flags_word |= (long)k_player_initial_spawn_flag;
 				}

@@ -4,6 +4,7 @@
 #define UNIT_AIM_TARGET_H
 
 #include "base_definitions.h"
+#include "real_math_types.h"
 #include "layout_checks.h"
 
 /* Each tick the unit copies this part of s_unit_control_input into aim_target.
@@ -14,8 +15,12 @@ struct s_unit_state_tail
 	long target_object_index;
 	long target_marker_index; /* index in the model's array of s_model_target, or NONE for the object itself */
 	long aimed_player_index;
-	byte unknown0c[0x18 - 0xc];
-	short aim_flags; /* bit 0 blocks marker lookup, bit 1 marks a valid target point */
+	point3f point; /* Stored shot target in distributed play. */
+	union
+	{
+		short aim_flags; /* bit 0 blocks marker lookup, bit 1 marks a valid target point */
+		byte aim_flags_low; /* Shot direction uses the low byte. */
+	};
 	byte unknown1a[2];
 	real primary_aim_strength;
 	real secondary_aim_strength;
@@ -26,6 +31,7 @@ CHECK_OFFSET(s_unit_state_tail, secondary_aim_strength, 0x20);
 CHECK_OFFSET(s_unit_state_tail, target_object_index, 0x0);
 CHECK_OFFSET(s_unit_state_tail, target_marker_index, 0x4);
 CHECK_OFFSET(s_unit_state_tail, aimed_player_index, 0x8);
+CHECK_OFFSET(s_unit_state_tail, point, 0xc);
 CHECK_OFFSET(s_unit_state_tail, aim_flags, 0x18);
 
 #endif

@@ -11,15 +11,27 @@
 
 enum
 {
+	_frustum_plane_left = 0,
+	_frustum_plane_right,
+	_frustum_plane_bottom,
+	_frustum_plane_top,
+	_frustum_plane_near,
+	_frustum_plane_far,
+	k_view_volume_plane_count
+};
+
+enum
+{
 	k_view_volume_edge_count = 4,
-	k_view_volume_plane_count = 6,
 	k_search_camera_limit = 6,
 	k_visible_cluster_limit = 128,
 	k_view_volume_limit = 512,
 };
 
 /* The space behind a window of the camera's view, or the whole view. The planes face outward.
-   Only the portal search fills in cluster_index, plane_index and distance for each window. */
+   Only the portal search fills in cluster_index, plane_index and distance for each window.
+   Projection uses s_view_frustum for named bounds and plane normals. The sphere test reads only
+   the bounds and planes through s_sphere_frustum. */
 struct s_view_volume
 {
 	long camera_index;

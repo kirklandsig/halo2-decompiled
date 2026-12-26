@@ -742,19 +742,11 @@ bool material_choose_detail_pass(long level, long tag, real screen_size, long *o
 	return result < count;
 }
 
-/* The parts of a geometry block that are read here: a part is a run of indices, and so is each of its
-   subparts. */
-struct s_draw_part
-{
-	byte unknown00[6];
-	word first, count;
-	short subpart, subpart_count;
-};
 // Draws a part whole or, when filtered, only the subparts that the mask marks as visible, and returns the
 // number of indices. In a triangle list, contiguous runs of visible indices are drawn in one call.
 // @retail 0x4daa0
 long geometry_part_draw_triangles(bool filtered, bool strip, s_draw_geometry const *geometry,
-	s_draw_part const *part, dword const *mask)
+	s_geometry_part_range const *part, dword const *mask)
 {
 	long result = 0;
 	if (!filtered)
@@ -767,7 +759,7 @@ long geometry_part_draw_triangles(bool filtered, bool strip, s_draw_geometry con
 	}
 	else if (strip)
 	{
-		for (long i = part->subpart; i < part->subpart + part->subpart_count; ++i)
+		for (long i = part->first_subpart; i < part->first_subpart + part->subpart_count; ++i)
 		{
 			if (mask[i >> 5] & (1 << (i & 31)))
 			{
@@ -784,7 +776,7 @@ long geometry_part_draw_triangles(bool filtered, bool strip, s_draw_geometry con
 	{
 		long first = NONE;
 		long last = NONE;
-		for (long i = part->subpart; i < part->subpart + part->subpart_count; ++i)
+		for (long i = part->first_subpart; i < part->first_subpart + part->subpart_count; ++i)
 		{
 			if (mask[i >> 5] & (1 << (i & 31)))
 			{
@@ -1326,12 +1318,12 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
 			tag = render_globals_get()->default_material.tag_index;
 			pass = 0;
 			s_shader_input_context *object = VISIBLE_ENTRY_OBJECT(source);
-			if (object && g_render_view_storage.view_context.fog_sheet_index != NONE &&
+			if (object && g_render_view_storage.view_context.sheets_tag_index != NONE &&
 				!g_render_view_storage.view_context.draws_sheets_early &&
-				(g_render_view_storage.view_context.minimum_sheet_opacity >
-					g_render_view_storage.view_context.maximum_sheet_opacity ?
-					g_render_view_storage.view_context.minimum_sheet_opacity :
-					g_render_view_storage.view_context.maximum_sheet_opacity) > 0.0f &&
+				(g_render_view_storage.view_context.minimum_sheet_amount >
+					g_render_view_storage.view_context.maximum_sheet_amount ?
+					g_render_view_storage.view_context.minimum_sheet_amount :
+					g_render_view_storage.view_context.maximum_sheet_amount) > 0.0f &&
 				object->camouflage < k_visible_entry_full_camouflage)
 				mode = 0;
 		}
@@ -1339,7 +1331,7 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
 	}
 	case _render_mode_fog:
 	{
-		bool enabled = g_render_view_storage.view_context.uses_layered_planar_fog && !g_transparent_objects_rendering && !g_first_person_rendering;
+		bool enabled = g_render_view_storage.view_context.draws_layers_with_plane && !g_transparent_objects_rendering && !g_first_person_rendering;
 		dword bits = source->render_flags;
 		if ((bits >> _visible_entry_is_in_planar_fog_bit) & 1)
 		{
@@ -1687,7 +1679,7 @@ void __stdcall visible_part_draw_record(long tag, long unused_context, long deta
 		bool filtered = (entry->render_flags & VISIBLE_ENTRY_FLAG(_visible_entry_tests_parts_bit)) &&
 			*(long *)(entry->draw_context + 4) && draw->subpart_count;
 		geometry_part_draw_triangles(filtered, strip, draw,
-			(s_draw_part *)part, VISIBLE_ENTRY_SUBPARTS(entry));
+			part, VISIBLE_ENTRY_SUBPARTS(entry));
 		visible_entry_end_draw(entry_index, mode, texture_applied);
 	}
 }

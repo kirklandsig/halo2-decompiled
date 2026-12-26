@@ -4,7 +4,7 @@
 #ifndef ACTOR_BEHAVIOR_DEPLOY_WEAPON_H
 #define ACTOR_BEHAVIOR_DEPLOY_WEAPON_H
 
-struct s_slot_82;
+struct s_deploy_weapon_slot_state;
 struct s_slot;
 struct s_slot_handler_2;
 
@@ -12,7 +12,7 @@ extern s_slot_handler_2 g_actor_behavior_deploy_weapon;
 
 /* The high 16 bits of reference select a scenario point set and the low 16 select a point in it.
    Saves that point for deployment. NONE or an invalid reference leaves the request unchanged. */
-void __fastcall actor_deployment_set_script_point(s_slot_82 *state, long reference);
+void __fastcall actor_deployment_set_script_point(s_deploy_weapon_slot_state *state, long reference);
 
 /* Clears the index at slot offset 0x10 to NONE if it matches index. Depending on the behavior this can
    be an actor, a prop reference or an object such as the deployed weapon. */

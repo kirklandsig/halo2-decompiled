@@ -18,7 +18,7 @@ extern byte g_fog_sheets_blend_requested, g_fog_sheets_draw_to_screen;
 // @retail 0x25dc0
 void fog_sheets_draw(bool build_sheets, bool composite_to_screen)
 {
-	if (g_frame_storage.tag_index != NONE && g_frame_storage.tag_index != 0 && g_frame_storage.maximum_sheet_amount > 0.0f)
+	if (g_frame_storage.sheets_tag_index != NONE && g_frame_storage.sheets_tag_index != 0 && g_frame_storage.maximum_sheet_amount > 0.0f)
 	{
 		g_fog_sheets_blend_requested = build_sheets;
 		g_fog_sheets_draw_to_screen = composite_to_screen;

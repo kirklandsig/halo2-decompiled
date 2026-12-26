@@ -14,6 +14,7 @@
 #define k_havok_array_capacity_mask 0x7fffffff
 #define k_havok_service_memory_class 0x13
 #define k_havok_stream_memory_class 0x15
+#define k_havok_shape_memory_tag 0x22
 
 /* List and multisphere collision agents keep up to four child agent entries inside the array object. */
 enum { k_havok_child_agent_capacity = 4 };

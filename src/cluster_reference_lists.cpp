@@ -14,18 +14,8 @@ enum
 	k_cluster_partition_maximum_references = 0x800
 };
 
-// Insertion stores a long. The reverse walk reads only its low short.
-struct s_cluster_reference
-{
-	short identifier;
-	byte unknown02[2];
-	short cluster_index;
-	byte unknown06[2];
-	long next_reference_index;
-};
-
 // Walk the item's cluster links. Free each one and remove its counterpart if present.
-// Insertion can run out of space in either pool independently.
+// A cluster link with no item link survives removal, as in the original.
 // @retail 0x1cae40
 void cluster_partition_remove(s_cluster_partition *partition, long data_index, long *first_cluster_reference)
 {
@@ -33,7 +23,7 @@ void cluster_partition_remove(s_cluster_partition *partition, long data_index, l
 
 	while (reference_index != NONE)
 	{
-		s_cluster_reference *reference = (s_cluster_reference *)cluster_partition_datum(
+		s_data_reference *reference = (s_data_reference *)cluster_partition_datum(
 			partition->cluster_references, reference_index);
 		short cluster_index = reference->cluster_index;
 		long next_reference_index = reference->next_reference_index;
@@ -70,7 +60,7 @@ void cluster_partition_update_payload(s_cluster_partition *partition, long refer
 {
 	while (reference_index != NONE)
 	{
-		s_cluster_reference *reference = (s_cluster_reference *)cluster_partition_datum(
+		s_data_reference *reference = (s_data_reference *)cluster_partition_datum(
 			partition->cluster_references, reference_index);
 		reference_list_update_payload(partition->data_references,
 			&partition->cluster_first_data_references[reference->cluster_index], data_index, payload_size, payload);
@@ -96,7 +86,7 @@ void cluster_partition_initialize(s_cluster_partition *partition, char const *na
 	(void)&payload_size;
 	char label[k_cluster_partition_label_size];
 	partition->cluster_first_data_references = (long *)game_state_reserve_block(
-		NULL, NULL, k_structure_cluster_limit * (long)sizeof(long));
+		NULL, NULL, k_maximum_clusters * (long)sizeof(long));
 	partition->data_references = cluster_reference_pool_create(payload_size, k_cluster_partition_maximum_references,
 		label, "cluster %s", name);
 	partition->cluster_references = cluster_reference_pool_create(0, k_cluster_partition_maximum_references,

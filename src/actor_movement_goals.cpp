@@ -16,6 +16,9 @@
 #include "actor_path_movement.h"
 #include "path_point_positions.h"
 #include "actor_movement_goals.h"
+#include "dynamic_firing_points.h"
+#include "actor_firing_position_request.h"
+#include "object_markers.h"
 #include "real_math_types.h"
 #include "firing_position_ownership.h"
 #include <string.h>
@@ -36,41 +39,14 @@ enum
 	_cover_pose_1 = 1,
 	_cover_pose_2 = 2,
 	_cover_pose_3 = 3,
-	_dynamic_firing_set_cover = 1,
 	_flight_steering_reset = 0
 };
 
-#define k_dynamic_firing_set_index_mask 0x7fff
 #define k_goal_point_tolerance 0.1f
 #define k_cover_forward_alignment_minimum 0.99f
 #define k_default_braking_maximum_speed 2.5f
 #define k_default_braking_acceleration 15.0f
 #define k_default_braking_deceleration 24.0f
-
-// The search candidate supplies the pose. A dynamic position takes its transform from the marker.
-struct s_actor_cover_pose
-{
-	byte unknown00[0x5c];
-	short type;
-	byte unknown5e[2];
-	point3f point;
-	vector3f direction;
-};
-CHECK_SIZE(s_actor_cover_pose, 0x78);
-CHECK_OFFSET(s_actor_cover_pose, type, 0x5c);
-CHECK_OFFSET(s_actor_cover_pose, point, 0x60);
-
-struct s_actor_cover_marker
-{
-	byte unknown00[0x54];
-	point2f direction;
-	byte unknown5c[4];
-	point3f point;
-	byte unknown6c[4];
-};
-CHECK_SIZE(s_actor_cover_marker, 0x70);
-CHECK_OFFSET(s_actor_cover_marker, direction, 0x54);
-CHECK_OFFSET(s_actor_cover_marker, point, 0x60);
 
 CHECK_OFFSET(s_path_search_state, location, 0x70);
 CHECK_SIZE(s_path_location, 0x1c);
@@ -79,8 +55,8 @@ CHECK_SIZE(s_path_location, 0x1c);
 // a dynamic cover marker instead of a scenario position. A usable pose sets available_out before path
 // planning. Only success supplies the pose point, world direction and type and claims the position.
 // @retail 0x1f4a20
-bool actor_set_cover_pose_goal(s_actor_cover_pose const *pose, long actor_index, s_reference reference,
-	s_actor_cover_marker const *markers, bool peek, s_path_node_position *pose_point_out, vector3f *direction_out,
+bool actor_set_cover_pose_goal(s_firing_position_candidate_view const *pose, long actor_index, s_reference reference,
+	s_object_marker const *markers, bool peek, s_path_node_position *pose_point_out, vector3f *direction_out,
 	signed char *type_out, bool *available_out)
 {
 	s_actor_view *actor = actor_get(actor_index);
@@ -96,15 +72,15 @@ bool actor_set_cover_pose_goal(s_actor_cover_pose const *pose, long actor_index,
 	// Scenario poses already have a point and facing in the path node frame.
 	if (!(reference.block_or_type & k_dynamic_firing_position_flag))
 	{
-		if (!pose->type)
+		if (!pose->cover_side)
 			goto done;
 		if (!firing_position_find_cover_start(actor_index, (s_path_node_position *)target, target->sector_index,
-			pose->type, peek, &pose->point, &pose->direction, &approach_point, &sector))
+			pose->cover_side, peek, &pose->cover_point, &pose->cover_normal, &approach_point, &sector))
 			goto done;
-		pose_point.point = pose->point;
+		pose_point.point = pose->cover_point;
 		pose_point.output_index = ((s_path_node_position *)target)->output_index;
-		type = (signed char)pose->type;
-		if (!path_node_vector_to_world(((s_path_node_position *)target)->output_index, &pose->direction, &direction))
+		type = (signed char)pose->cover_side;
+		if (!path_node_vector_to_world(((s_path_node_position *)target)->output_index, &pose->cover_normal, &direction))
 			goto done;
 	}
 	else
@@ -112,18 +88,18 @@ bool actor_set_cover_pose_goal(s_actor_cover_pose const *pose, long actor_index,
 		// Face opposite the horizontal projection of the marker's up axis.
 		if (!markers)
 			goto done;
-		s_dynamic_firing_points_view *record = (s_dynamic_firing_points_view *)(g_ai_dynamic_firing_points->data +
-			(reference.block_or_type & k_dynamic_firing_set_index_mask) * sizeof(s_dynamic_firing_points_view));
+		s_dynamic_firing_set *record = (s_dynamic_firing_set *)(g_ai_dynamic_firing_points->data +
+			(reference.block_or_type & k_dynamic_firing_set_index_mask) * sizeof(s_dynamic_firing_set));
 		if (record->type != _dynamic_firing_set_cover)
 			goto done;
-		point3f const *point = &markers[reference.entry_index].point;
+		point3f const *point = &markers[reference.entry_index].matrix.position;
 		path_node_point_from_world(record->point.output_index, point, &pose_point.point);
 		pose_point.output_index = record->point.output_index;
-		if (pose->type != _cover_pose_1 && pose->type != _cover_pose_2 && pose->type != _cover_pose_3)
+		if (pose->cover_side != _cover_pose_1 && pose->cover_side != _cover_pose_2 && pose->cover_side != _cover_pose_3)
 			goto done;
-		type = (signed char)pose->type;
-		direction.i = -1.0f * markers[reference.entry_index].direction.x;
-		direction.j = -1.0f * markers[reference.entry_index].direction.y;
+		type = (signed char)pose->cover_side;
+		direction.i = -1.0f * markers[reference.entry_index].matrix.up.i;
+		direction.j = -1.0f * markers[reference.entry_index].matrix.up.j;
 		direction.k = 0.0f;
 		if (!(vector3f_normalize_get_length(&direction) > 0.0f))
 			goto done;
@@ -155,7 +131,7 @@ bool actor_set_cover_pose_goal(s_actor_cover_pose const *pose, long actor_index,
 			adjusted = *point;
 		path_node_point_from_world(record->point.output_index, &adjusted, &approach_point.point);
 		approach_point.output_index = record->point.output_index;
-		if (!path_find_reachable_sector(&record->point.point, &approach_point.point, record->sector, &sector))
+		if (!path_find_reachable_sector(&record->point.point, &approach_point.point, record->sector_index, &sector))
 			goto done;
 	}
 

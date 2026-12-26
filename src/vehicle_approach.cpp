@@ -27,7 +27,7 @@ struct s_vehicle_approach_structure
 CHECK_OFFSET(s_vehicle_approach_structure, pathfinding_count, 0xc4);
 CHECK_OFFSET(s_vehicle_approach_structure, pathfinding_address, 0xc8);
 CHECK_SIZE(s_vehicle_approach_structure, 0xcc);
-CHECK_OFFSET(s_collision_test_result, surface_type_index, 0x24);
+CHECK_OFFSET(s_collision_test_result, material_type, 0x24);
 CHECK_SIZE(s_collision_test_result, 0x5c);
 
 /* Planar helpers for the way around the vehicle. dot_product2d_j_first sums its j term first to match the
@@ -135,7 +135,7 @@ bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, 
 		if (level_section->pathfinding_count > 0)
 			saved_pathfinding = level_section->pathfinding_address;
 		s_collision_test_result ground_hit;
-		ground_hit.surface_type_index = NONE;
+		ground_hit.material_type = NONE;
 		long ground_sector_index = path_probe_ground_along_axis(g_real_math_up3d, &destination,
 			(long *)approach_point, &ground_hit);
 		if (ground_sector_index != NONE)

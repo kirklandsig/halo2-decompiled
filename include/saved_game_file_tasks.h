@@ -7,7 +7,8 @@
 #include "base_definitions.h"
 #include "saved_game_storage.h"
 
-/* The caller keeps the task and data buffers alive until done. A queued job can still fail.
+/* The worker watches for cancellation. The caller view in s_saved_game_read watches progress instead.
+   The caller keeps the task and data buffers alive until done. A queued job can still fail.
    Check succeeded before using the data. A failed copy can leave state at _saved_game_error_none.
    A successful auxiliary read leaves state at _saved_game_error_failed. */
 struct s_saved_game_file_task

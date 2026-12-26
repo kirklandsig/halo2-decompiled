@@ -30,7 +30,16 @@ enum
 
 struct s_cache_tag_group;
 struct s_cache_tag_instance;
-struct s_tag_iterator;
+
+/* A group of NONE accepts every occupied tag slot. */
+struct s_tag_iterator
+{
+	long unknown00;
+	long unknown04;
+	long datum_index;
+	long next_index;
+	long group_tag;
+};
 
 /* The map cache keeps timestamps and dependency flags here. s_copy_header_view reads the eight-byte
    timestamps as FILETIME. The texture cache reads the offset and size in bytes. */
@@ -154,10 +163,15 @@ struct s_structure_bsp_reference
 	long bsp_tag_index;
 	byte unknown18[4];
 	long lightmap_tag_index;  /* NONE for a structure without baked lighting. */
-	byte unknown20[0x44 - 0x20];
+	byte unknown20[0x3c - 0x20];
+	byte flags;
+	byte unknown3d[3];
+	short sky_index;  /* Fallback sky for this structure. */
+	byte unknown42[2];
 };
 
 CHECK_SIZE(s_structure_bsp_reference, 0x44);
+CHECK_OFFSET(s_structure_bsp_reference, sky_index, 0x40);
 
 extern s_cache_file_globals cache_file_globals;
 

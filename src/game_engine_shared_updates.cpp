@@ -10,9 +10,9 @@
 
 // Fills an update with the state at the start of a game.
 // @retail 0x2bcdd0
-void c_game_engine_shared_updates::initialize_mode_state(long state_size, s_stats *update)
+void c_game_engine_shared_updates::initialize_mode_state(long state_size, s_engine_settings *update)
 {
-	memset(update, 0, sizeof(s_stats));
+	memset(update, 0, sizeof(s_engine_settings));
 	((c_game_engine_interface *)this)->initialize_shared_settings(update);
 }
 
@@ -24,7 +24,7 @@ void c_game_engine_shared_updates::build_mode_update(dword *flags, long state_si
 	dword shared_flags = *flags & k_match_update_mask;
 
 	if (shared_flags)
-		((c_game_engine_interface *)this)->build_shared_settings(shared_flags, &decoded_peer_bits, update);
+		((c_game_engine_interface *)this)->build_shared_settings(shared_flags, (dword *)&decoded_peer_bits, (s_engine_settings *)update);
 	*flags = decoded_peer_bits;
 }
 
@@ -36,6 +36,6 @@ bool c_game_engine_shared_updates::apply_mode_update(dword flags, long state_siz
 	bool result = true;
 
 	if (shared_flags)
-		result = ((c_game_engine_interface *)this)->apply_shared_settings(shared_flags, update) != 0;
+		result = ((c_game_engine_interface *)this)->apply_shared_settings(shared_flags, (s_engine_settings *)update) != 0;
 	return result;
 }

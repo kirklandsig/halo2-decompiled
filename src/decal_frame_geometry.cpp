@@ -7,9 +7,8 @@
 #include "decal_records.h"
 #include "bitmap_sequences.h"
 
-// Returns the frame's bitmap bounds and its rectangle around the decal center at scale / pixels_per_unit
-// per pixel. k_decal_keeps_proportions_flag scales the height by the frame's normalized width over height times the
-// bitmap's height over width. Returns false without a bitmap tag or for an index past the end.
+// Returns the frame bounds and a rectangle around the pivot. Placement falls back to the whole texture on failure.
+// With height scaling, the sprite's height divided by its width is the square of the bitmap's ratio.
 // @retail 0x17cb00
 bool decal_compute_frame_rectangles(s_decal_tag_settings const *definition, short sequence_index, short frame_index,
 	real scale, box2f *texture_bounds, box2f *position_bounds)
@@ -32,7 +31,7 @@ bool decal_compute_frame_rectangles(s_decal_tag_settings const *definition, shor
 					real height_scale = 1.0f;
 
 					*texture_bounds = frame->bounds;
-					if (definition->flags & k_decal_keeps_proportions_flag)
+					if (definition->flags & k_decal_scale_height_by_aspect_flag)
 					{
 						height_scale = (frame->bounds.x1 - frame->bounds.x0) / (frame->bounds.y1 - frame->bounds.y0);
 						height_scale *= (real)bitmap->height / (real)bitmap->width;

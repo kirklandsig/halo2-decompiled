@@ -4,7 +4,9 @@
 #include "object_kinds.h"
 #include "base_definitions.h"
 #include "globals.h"
+#include "cache_tag_instances.h"
 #include "unit_record.h"
+#include "data_array.h"
 #include "player_datum.h"
 #include "vehicle_tag_definition.h"
 #include "havok_components.h"
@@ -21,7 +23,7 @@
 #define k_weapon_trade_distance 1.0f
 #define k_weapon_trade_aim_cosine 0.8f
 
-#define BIPED_INTERACTION_HEADER_GET(index) (&((s_object_header_datum *)g_object_headers->data)[(index) & 0xffff])
+#define BIPED_INTERACTION_HEADER_GET(index) (&((s_object_header_datum *)g_object_headers->data)[(index) & k_object_pool_index_mask])
 #define BIPED_INTERACTION_OBJECT_GET(index) ((s_unit_record *)BIPED_INTERACTION_HEADER_GET(index)->object)
 
 // During the first 0.2 seconds of entry, boarding or exit, each call applies one tick of
@@ -39,12 +41,12 @@ void biped_apply_vehicle_seat_impulse(long biped_index, long impulse_type)
 		if ((1 << vehicle_header->type) & k_object_vehicle_flag)
 		{
 			s_biped_definition *rider_tag =
-				(s_biped_definition *)g_tag_instances[biped->definition_index & 0xffff].bytes;
+				(s_biped_definition *)g_tag_instances[biped->definition_index & k_tag_index_mask].bytes;
 			s_unit_record *vehicle = (s_unit_record *)vehicle_header->object;
 
 			if (vehicle->parent_index != NONE)
 			{
-				byte *vehicle_definition = g_tag_instances[vehicle->definition_index & 0xffff].bytes;
+				byte *vehicle_definition = g_tag_instances[vehicle->definition_index & k_tag_index_mask].bytes;
 				point3f position;
 				real impulse_scale;
 
@@ -119,7 +121,7 @@ bool __stdcall player_can_trade_weapons(long player_index, long unit_index)
 
 	if (trading_unit_get(unit_index)->actor_index != NONE)
 	{
-		s_player_datum *player = (s_player_datum *)g_player_records->data + (player_index & 0xffff);
+		s_player_datum *player = (s_player_datum *)g_player_records->data + (player_index & k_record_pool_index_mask);
 		long unit_weapon_index;
 		long player_weapon_index;
 

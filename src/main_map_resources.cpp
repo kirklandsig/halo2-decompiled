@@ -227,6 +227,8 @@ long game_memory_select_stage(s_game_options const *options)
 	return result;
 }
 
+// The same pair as in game_memory_stage_callbacks.cpp. It is declared locally to keep the compiler's
+// order of the functions.
 struct s_callback_pair
 {
 	void (*dispose)(void);

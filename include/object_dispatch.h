@@ -14,7 +14,8 @@
 
 enum { k_object_type_hierarchy_size = 16 };
 
-/* An object type definition. There is one for each concrete type and one for each base type ("object",
+/* The garbage initializer groups unused slots in s_garbage_type_definition_view.
+   There is one for each concrete type and one for each base type ("object",
    "unit", "item", "device"). Per-object callbacks take the object index first. adjust_placement runs
    before allocation and takes the placement alone. Dispatch skips NULL callbacks
    and visits base types first. Creation stops on failure. Visibility and function queries stop at the first answer. */
@@ -55,7 +56,7 @@ struct s_object_type_definition
 	bool (__stdcall *create)(long object_index, long placement, long out_of_memory_address);
 	/* places the object from its scenario datum */
 	void (__stdcall *place)(long object_index, long scenario_datum);
-	byte unknown34[4];
+	byte unknown34[4]; /* The device table stores device_release_groups here. */
 	/* called once the new object is fully set up */
 	void (__stdcall *finish_creation)(long object_index);
 	void (__stdcall *remove_object)(long object_index);

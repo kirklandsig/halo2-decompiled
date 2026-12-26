@@ -76,7 +76,8 @@ CHECK_OFFSET(s_model_variant, children, 0x20);
 CHECK_OFFSET(s_model_variant, playback_label, 0x2c);
 CHECK_OFFSET(s_model_variant, dialogue_tag_index, 0x34);
 
-/* Damage and shield effects use the first damage block in the model. */
+/* Damage and shield effects use the first damage block. s_damage_info in damage.cpp
+   types the arrays through the constraints. This view also includes the overcharge materials. */
 struct s_model_damage_materials_view
 {
 	byte unknown00[0x28];

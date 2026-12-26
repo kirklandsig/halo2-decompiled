@@ -3,7 +3,15 @@
 #ifndef FONT_CHARACTER_LOADING_H
 #define FONT_CHARACTER_LOADING_H
 
-struct s_font_cache_flags;
+#include "base_definitions.h"
+
+/* The wait flag makes the caller wait for reads. The create flag allows a cache miss to add a character. */
+struct s_font_cache_flags
+{
+	dword wait : 1;
+	dword create : 1;
+};
+
 struct s_font_character_header;
 struct s_font_prediction_argument;
 

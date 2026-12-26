@@ -215,11 +215,11 @@ bool joint_command_script_start_trio(
 /* Make the actor in this scene role lead the current joint script, if the role exists. */
 void joint_command_script_select_role(long role_name);
 
-/* True if any selected actor is running the named script. */
-bool ai_is_command_script_running(long ai_index, long script_name_index);
+/* Test the script definition index, distinct from each running copy in g_command_scripts. */
+bool ai_is_command_script_running(long ai_index, long script_definition_index);
 
 /* Search every selected actor's queue, including the active script. */
-bool ai_has_command_script_queued(long ai_index, long script_name_index);
+bool ai_has_command_script_queued(long ai_index, long script_definition_index);
 
 /* Count one actor's scripts, including the active one. Return zero for squads, groups or no actor. */
 short ai_command_script_count(long ai_index);

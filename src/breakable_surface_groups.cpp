@@ -51,7 +51,7 @@ void breakable_surface_release_groups(void)
 		}
 		g_breakable_surface_slot_tables.slot_identifiers[i] = NONE;
 	}
-	g_breakable_surface_slot_tables.active_slot_count = 0;
+	g_breakable_surface_slot_tables.active_group_count = 0;
 }
 
 // Clears the tables that map a surface to its network slot, and a network slot back to its surface.
@@ -94,7 +94,7 @@ void breakable_surface_dispose_from_bsp(void)
 // @retail 0x183f10
 void breakable_surface_forget_groups(void)
 {
-	g_breakable_surface_slot_tables.active_slot_count = 0;
+	g_breakable_surface_slot_tables.active_group_count = 0;
 	for (long i = 0; i < NUMBEROF(g_breakable_surface_slot_tables.slot_identifiers); i++)
 	{
 		g_breakable_surface_slot_tables.slot_identifiers[i] = NONE;
@@ -231,7 +231,7 @@ __forceinline void slot_assign(long instance_index, long breakable_index, long s
 	if (!group_used[group_index])
 	{
 		breakable_surface_group_create_entity(group_index);
-		g_breakable_surface_slot_tables.active_slot_count++;
+		g_breakable_surface_slot_tables.active_group_count++;
 		group_used[group_index] = true;
 		if (g_current_game->simulation_mode == _simulation_distributed_client &&
 			group_index >= 0 && group_index < k_breakable_word_count)
@@ -252,6 +252,7 @@ void breakable_surface_build_groups()
 	long slot_count = 0;
 	bool group_used[k_breakable_word_count] = { false };
 
+	// As in the original, once group 7 has an identifier, slot 0xff makes unmapped surfaces look assigned.
 	// Reserve the first slots for the structure itself.
 	for (long i = 0; i < list->surface_count; ++i)
 	{
@@ -291,7 +292,7 @@ void breakable_surface_build_groups()
 	// A client will receive the real group identifiers from the host.
 	if (g_current_game->simulation_mode == _simulation_distributed_client)
 	{
-		g_breakable_surface_slot_tables.active_slot_count = 0;
+		g_breakable_surface_slot_tables.active_group_count = 0;
 		for (long i = 0; i < k_breakable_word_count; ++i)
 		{
 			g_breakable_surface_slot_tables.slot_identifiers[i] = NONE;

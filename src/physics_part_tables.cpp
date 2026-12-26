@@ -95,20 +95,6 @@ struct c_havok_sphere_type_source
 	s_havok_sphere_type *havok_sphere_get_type();
 };
 
-struct s_havok_sphere_vertex_layout
-{
-	long kind;
-	bool flag;
-	long stride;
-
-	s_havok_sphere_vertex_layout(long kind_, long stride_, bool flag_)
-	{
-		kind = kind_;
-		stride = stride_;
-		flag = flag_;
-	}
-};
-
 class c_havok_centered_sphere
 {
 public:
@@ -117,7 +103,7 @@ public:
 	long user_value;
 	float radius;
 
-	s_havok_sphere_vertex_layout get_descriptor() const;
+	s_havok_shape_vertex_layout get_descriptor() const;
 	void havok_sphere_get_support_vertex(long direction_address, __m128 *out) const;
 	void havok_sphere_gather_vertices(long indices_address, int count, __m128 *out) const;
 	void havok_sphere_get_first_vertex(__m128 *out) const;
@@ -180,7 +166,7 @@ void c_radius_part::collect_hit(void const *query, s_havok_hit_body_view const *
 	((c_convex_shape const *)this)->c_convex_shape::collect_hit(query, body, collector);
 }
 
-s_havok_sphere_vertex_layout c_physics_sphere_shape::get_descriptor() const
+s_havok_shape_vertex_layout c_physics_sphere_shape::get_descriptor() const
 {
 	return ((c_havok_centered_sphere const *)this)->get_descriptor();
 }

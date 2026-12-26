@@ -12,11 +12,13 @@ enum { k_cover_no_timer = 0x7fff };
 /* Character tag thresholds for taking cover. Pressure is the actor's smoothed threat level. */
 struct s_character_cover_thresholds
 {
-	byte unknown00[0xc]; /* Includes the minimum and maximum seconds in cover at 4 and 8. */
+	byte unknown00[4];
+	real minimum_seconds; /* A negative draw keeps the actor in cover indefinitely. */
+	real maximum_seconds;
 	real health_limit; /* Both body and shield vitality must be at or below their limits. */
 	real shield_limit;
 	real cooldown_time; /* Seconds to wait after a successful pressure check or the end of taking cover. */
-	byte exit_shield_threshold_bytes[sizeof(real)]; /* Shield needed to leave when the timer expires. */
+	real exit_shield_threshold; /* Shield needed to leave when the timer expires. */
 	real minimum_pressure;
 	real upper_pressure_limit;
 	real low_pressure_chance; /* Chance per second at minimum pressure. */
@@ -28,6 +30,10 @@ struct s_character_cover_thresholds
 	real enemy_strength_advantage; /* A nonpositive value disables the outmatched trigger. */
 };
 
+CHECK_SIZE(s_character_cover_thresholds, 0x40);
+CHECK_OFFSET(s_character_cover_thresholds, minimum_seconds, 4);
+CHECK_OFFSET(s_character_cover_thresholds, maximum_seconds, 8);
+CHECK_OFFSET(s_character_cover_thresholds, exit_shield_threshold, 0x18);
 CHECK_OFFSET(s_character_cover_thresholds, proximity_distance, 0x2c);
 CHECK_OFFSET(s_character_cover_thresholds, enemy_strength_advantage, 0x3c);
 
@@ -47,8 +53,8 @@ extern s_slot_handler_0 g_actor_behavior_cover_rear;
 extern s_slot_handler_1 g_actor_behavior_cover_group;
 
 /* Returns zero when ready to regroup, otherwise the stored cover or peek ticks, or k_cover_no_timer if
-   the group or an initialized timer is missing. The count can go negative. Indefinite cover has no
-   separate return value. */
+   the group or an initialized timer is missing. The count can go negative. Indefinite cover leaves the
+   stored count unchanged but still marks the timer initialized. */
 short __fastcall actor_cover_get_remaining_ticks(long actor_index);
 
 /* Returns zero priority for behaviors that need a separate trigger to start. */

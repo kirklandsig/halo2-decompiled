@@ -28,7 +28,6 @@ enum
 {
 	k_stationary_burst_flag = 1,
 	k_character_no_crouch_flag = 0x40,
-	k_last_path_exclusion_mask = 32,
 	k_isolated_search_limit = 5,
 	k_recovery_request_priority = 3,
 	_insertion_after = 3

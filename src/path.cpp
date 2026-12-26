@@ -38,20 +38,16 @@ enum
 	k_path_search_heap_capacity = 1025,
 	k_path_hash_table_size = 4096,
 	k_path_location_maximum_entries = 3,
-	k_path_result_maximum_steps = 4,
 	k_path_reconstructed_maximum_steps = 40,
 	k_path_maximum_collected_links = 10,
 	k_path_maximum_outgoing_links = 64,
-	k_path_exclusion_mask_maximum = 32,
 	k_path_maximum_quantized_cost = 32767,
 	k_path_transition_steps = 2,
 	k_empty_hash_byte = 0xff,
 	k_missing_sector = 0xffff,
-	k_actor_slot_mask = 0xffff,
 	_vertical_with_endpoints = 0,
 	_vertical_near_entry = 1,
 	_vertical_distinct_entry = 3,
-	_behavior_shoot_obstacle = 9,
 	k_shoot_obstacle_request_priority = 3,
 	_behavior_insert_after = 3
 };
@@ -284,34 +280,27 @@ struct s_path_links_data_view
 	s_path_surface_link_view *surfaces;
 };
 
-/* A step gives the point to reach and the link that leads there. Type NONE means walking. */
-struct s_path_step_view
-{
-	short type;
-	short unknown02;
-	long node_index;
-	short link_index;
-	short unknown0a;
-	s_path_node_position point;
-};
-
-/* On an actor's route, object_index and obstacle_action identify a remaining obstacle and how to deal with it. */
+// At s_actor_view::has_valid_path the sector search writes a signed count and an unsigned index.
+// s_flight_path_result and s_actor_move_request reset the index as a Boolean.
+// On an actor's route, blocking_object_index and obstacle_action identify a remaining obstacle and how to deal with it.
 struct s_path_result_view
 {
-	bool valid;
-	s_path_node_position destination;
-	long destination_node_index;
-	real destination_distance;
-	s_path_node_position start;
-	bool complete;
-	signed char step_count;
-	byte step_index;
-	s_path_step_view steps[k_path_result_maximum_steps];
-	long object_index;
+	bool has_valid_path;
+	s_path_node_position path_destination;
+	long path_destination_sector_index;
+	real path_destination_gap;
+	s_path_node_position path_start;
+	bool is_path_complete;
+	signed char path_count;
+	byte path_index;
+	s_actor_point_entry path_entries[k_actor_path_step_count];
+	long blocking_object_index;
 	short obstacle_action;
 	bool is_goal_obstructed;
 	s_path_location_view location;
 };
+CHECK_OFFSET(s_path_result_view, path_entries, 0x30);
+CHECK_SIZE(s_path_result_view, 0xc4);
 
 PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 	s_path_node_key_view const *node, s_path_link_view *links, s_path_search_state const *state);
@@ -503,7 +492,7 @@ bool path_estimate_distance(byte *buffer, long node_index, s_actor_point_target 
 // @retail 0x270d90
 PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *state,
 	s_path_result_view const *result, short node_index, short maximum_steps,
-	s_path_step_view *steps, bool *complete_out, short *link_count_out,
+	s_actor_point_entry *steps, bool *complete_out, short *link_count_out,
 	s_path_location_entry_view *links, short maximum_links)
 {
 	s_path_lookup_view *lookup = (s_path_lookup_view *)state;
@@ -520,7 +509,7 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 	{
 		edge_indices[i] = NONE;
 		steps[i].type = NONE;
-		steps[i].link_index = NONE;
+		steps[i].surface_index = NONE;
 		steps[i].unknown02 = 0;
 	}
 
@@ -554,7 +543,7 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 				count = node->depth + 1;
 			steps[node->depth].node_index = node->node_index;
 			if (previous_index == NONE)
-				steps[node->depth].point = result->destination;
+				steps[node->depth].point = result->path_destination;
 			else
 			{
 				steps[node->depth].point = previous->entry_point;
@@ -572,7 +561,7 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 			{
 				s_path_node_key_view *parent = &lookup->nodes[node->parent];
 				steps[node->depth - 1].type = node->target.type;
-				steps[node->depth - 1].link_index = (short)node->target.index;
+				steps[node->depth - 1].surface_index = (short)node->target.index;
 				// The end goes into the reserved step. The start replaces this node's entry point
 				// so the next pass through the loop copies it into the parent's step.
 				// The end goes into the reserved step. The start replaces this node's entry point
@@ -584,7 +573,7 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 			else if (node->target.type == _path_surface_vertical)
 			{
 				steps[node->depth - 1].type = node->target.type;
-				steps[node->depth - 1].link_index = (short)node->target.index;
+				steps[node->depth - 1].surface_index = (short)node->target.index;
 			}
 		}
 		previous_index = node_index;
@@ -681,12 +670,12 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 {
 	s_actor_view *actor = NULL;
 	if (actor_index != NONE)
-		actor = (s_actor_view *)(g_actors->data + (actor_index & k_actor_slot_mask) * (long)sizeof(s_actor_view));
+		actor = (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * (long)sizeof(s_actor_view));
 	s_path_input_view const *input = (s_path_input_view *)&state->source;
 	s_path_destination_view const *destination = (s_path_destination_view *)state;
 	s_path_closest_view const *closest = (s_path_closest_view *)state;
 	s_path_lookup_view *lookup = (s_path_lookup_view *)state;
-	result->valid = false;
+	result->has_valid_path = false;
 	result->location = *(s_path_location_view *)&state->location;
 	result->is_goal_obstructed = false;
 
@@ -696,22 +685,22 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 		short index = path_find_search_node(state, destination->destination_node_index);
 		if (index != NONE)
 		{
-			memcpy(&result->destination, &destination->destination,
+			memcpy(&result->path_destination, &destination->destination,
 				sizeof(destination->destination) + sizeof(destination->destination_node_index) + sizeof(destination->destination_radius));
-			result->destination_distance = 0.0f;
+			result->path_destination_gap = 0.0f;
 		}
 		else if (destination->destination_radius > closest->distance)
 		{
 			index = closest->node_index;
-			result->destination = closest->point;
-			result->destination_node_index = lookup->nodes[index].node_index;
-			result->destination_distance = closest->distance;
+			result->path_destination = closest->point;
+			result->path_destination_sector_index = lookup->nodes[index].node_index;
+			result->path_destination_gap = closest->distance;
 		}
 		if (index != NONE)
 		{
 			// Smooth the full route before fitting it into the actor's four steps.
-			s_path_step_view reconstructed_route[k_path_reconstructed_maximum_steps],
-				simplified_route[k_path_result_maximum_steps], final_steps[k_path_result_maximum_steps];
+			s_actor_point_entry reconstructed_route[k_path_reconstructed_maximum_steps],
+				simplified_route[k_actor_path_step_count], final_steps[k_actor_path_step_count];
 			s_path_location_entry_view links[k_path_maximum_collected_links];
 			short smoothed_count = 0, final_count = 0, link_count = 0;
 			bool complete = true, success = true;
@@ -722,7 +711,7 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 			// Actors that ignore obstacles can use the smoothed steps directly.
 			if (actor && actor->ignores_obstacles)
 			{
-				final_count = smoothed_count > k_path_result_maximum_steps ? k_path_result_maximum_steps : smoothed_count;
+				final_count = smoothed_count > k_actor_path_step_count ? k_actor_path_step_count : smoothed_count;
 				memcpy(final_steps, simplified_route, final_count * sizeof(*final_steps));
 			}
 			else
@@ -736,7 +725,7 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 					&final_count, final_steps, &complete, &object_index, &obstacle_action, &result->is_goal_obstructed);
 				if (success)
 				{
-					result->object_index = object_index;
+					result->blocking_object_index = object_index;
 					result->obstacle_action = (short)obstacle_action;
 
 					// Give the actor a short chance to shoot through the obstruction.
@@ -752,7 +741,7 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 				}
 				else
 				{
-					result->object_index = NONE;
+					result->blocking_object_index = NONE;
 					result->obstacle_action = NONE;
 				}
 			}
@@ -775,33 +764,33 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 			// A partial route keeps its original goal. A complete one ends at its last step.
 			if (success)
 			{
-				result->complete = complete;
-				result->step_count = (signed char)final_count;
-				result->valid = true;
-				result->step_index = 0;
-				result->start = input->start;
-				memcpy(result->steps, final_steps, final_count * sizeof(*final_steps));
-				if (result->complete)
+				result->is_path_complete = complete;
+				result->path_count = (signed char)final_count;
+				result->has_valid_path = true;
+				result->path_index = 0;
+				result->path_start = input->start;
+				memcpy(result->path_entries, final_steps, final_count * sizeof(*final_steps));
+				if (result->is_path_complete)
 				{
-					if (result->step_count > 0)
+					if (result->path_count > 0)
 					{
-						result->destination = result->steps[result->step_count - 1].point;
-						result->destination_node_index = result->steps[result->step_count - 1].node_index;
+						result->path_destination = result->path_entries[result->path_count - 1].point;
+						result->path_destination_sector_index = result->path_entries[result->path_count - 1].node_index;
 					}
 					else
 					{
-						result->destination = input->start;
-						result->destination_node_index = input->start_node_index;
+						result->path_destination = input->start;
+						result->path_destination_sector_index = input->start_node_index;
 					}
-					result->destination_distance = path_point_distance(&result->destination, &destination->destination);
-					return result->valid;
+					result->path_destination_gap = path_point_distance(&result->path_destination, &destination->destination);
+					return result->has_valid_path;
 				}
 			}
-			else if (++result->location.exclusion_mask > k_path_exclusion_mask_maximum)
+			else if (++result->location.exclusion_mask > k_last_path_exclusion_mask)
 				result->location.exclusion_mask = 0;
 		}
 	}
-	return result->valid;
+	return result->has_valid_path;
 }
 
 // If the goal sector is unreachable, the search accepts a point at or inside the radius.
@@ -910,12 +899,12 @@ bool path_search_run(byte *buffer)
 	{
 		if (state->location.exclusion_mask == 0)
 		{
-			state->location.exclusion_mask = k_path_exclusion_mask_maximum;
+			state->location.exclusion_mask = k_last_path_exclusion_mask;
 		}
 		else
 		{
 			s_path_location *location = &state->location;
-			if (++location->exclusion_mask > k_path_exclusion_mask_maximum)
+			if (++location->exclusion_mask > k_last_path_exclusion_mask)
 			{
 				location->exclusion_mask = 0;
 			}
@@ -1335,7 +1324,7 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 					}
 
 					// For a jump between different frames, test the endpoints in world space.
-					if (!(surface->transition_flags & 1) &&
+					if (!(surface->transition_flags & k_skip_jump_feasibility_flag) &&
 						surface->source_output_index != surface->destination_output_index)
 					{
 						point3f const *from_vertex = &pathfinding->vertices[surface->takeoff_start_vertex_index];

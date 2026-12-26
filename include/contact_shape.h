@@ -67,7 +67,7 @@ public:
 };
 
 /* Contact callbacks walk from the child shape up to the root body. Only the root supplies the
-   body type, filter key and entity. Type 1 identifies a rigid body. */
+   sweep box, object ID, body type, filter key and entity. Type 1 identifies a rigid body. */
 struct s_contact_body_view
 {
 	c_contact_shape_view *get_shape() const { return shape; }
@@ -75,7 +75,8 @@ struct s_contact_body_view
 	long key; /* child key in the parent shape */
 	byte *transform;
 	s_contact_body_view const *parent; /* null at the root */
-	byte unknown10[8];
+	long sweep_box_index; /* Start of s_havok_broadphase_filter_info on the root body. */
+	long object_id;
 	long type;
 	long filter_key;
 	hkEntity *entity;
@@ -97,7 +98,7 @@ static __forceinline u_shape_user_data contact_shape_word_get(c_contact_shape_vi
 
 /* Returns true for a material pointer with a contact_exclusion_code other than 0xff. Position tests
    skip these shapes. Structure shapes and values from 0 through 16 have no material pointer. */
-static __forceinline bool contact_shape_has_material(s_contact_body_view const *body)
+static __forceinline bool contact_shape_has_contact_exclusion(s_contact_body_view const *body)
 {
 	if (body->get_shape()->type() == c_contact_shape_view::_havok_shape_kind_surface)
 		return false;

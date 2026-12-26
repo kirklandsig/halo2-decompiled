@@ -637,6 +637,9 @@ PLACES_RUNS_LINUX = [
     ("the program's own status", {"HALO2_PORT_TEST_MODE": "status", "PORT_TEST_SITS": "f3800000 1", "PORT_TEST_AGAIN": "1"}),
     ("taken in every start", {"HALO2_PORT_TEST_MODE": "lacking", "PORT_TEST_SITS": "f3800000 1000", "PORT_TEST_AGAIN": "20"}),
     ("no leave to start again", {"HALO2_PORT_TEST_MODE": "no-start", "PORT_TEST_AGAIN": "0", "PORT_TEST_NO_START": "1"}),
+    ("the first view's place taken in every start", {
+        "HALO2_PORT_TEST_MODE": "lacking-first", "PORT_TEST_SITS": "83800000 1000", "PORT_TEST_AGAIN": "20"}),
+    ("no memory that two addresses can show", {"HALO2_PORT_TEST_MODE": "refused", "PORT_TEST_NO_SHARED_MEMORY": "1"}),
 ]
 PLACES_RUNS_WINDOWS = [
     (None, {"PORT_TEST_AGAIN": "0"}),
@@ -659,6 +662,9 @@ PLACES_RUNS_WINDOWS = [
                                                         "PORT_TEST_STOPPED": "3", "PORT_TEST_AGAIN": "4"}),
     ("taken in every new process", {"HALO2_PORT_TEST_MODE": "lacking", "PORT_TEST_SITS": "f3800000 1000",
                                     "PORT_TEST_STOPPED": "1000", "PORT_TEST_AGAIN": "20"}),
+    ("the first view's place taken in every new process", {
+        "HALO2_PORT_TEST_MODE": "lacking-first", "PORT_TEST_SITS": "83800000 1000", "PORT_TEST_STOPPED": "1000",
+        "PORT_TEST_AGAIN": "20"}),
     ("taken from its first byte on, and all new starts made before", {
         "HALO2_PORT_TEST_MODE": "lacking", "PORT_TEST_SITS": "f3140000 1000", "PORT_TEST_AGAIN": "20",
         "HALO2_PORT_START_AGAIN": "20 other memory of the program sits there"}),
@@ -667,7 +673,7 @@ PLACES_RUNS_WINDOWS = [
 # the host's address randomisation off: the libraries then lie in the second
 # view's place every time, until the runtime lowers the limit
 PLACES_STACK = {"stack": 200 << 20, "no-start": 200 << 20}
-PLACES_STATUS = {"status": 37, "lacking": 2, "no-start": 2, "ended": 41, "closed": 42}
+PLACES_STATUS = {"status": 37, "lacking": 2, "lacking-first": 2, "refused": 2, "no-start": 2, "ended": 41, "closed": 42}
 # the runs whose standard error is read this many seconds after their end:
 # a second process that is still there says so on it
 PLACES_LATE = {"ended": 4, "closed": 4}
@@ -676,26 +682,31 @@ TEST_WORDS = {"places_test.cpp": ["a word", 'a "quoted\\ one\\', ""]}
 PLACES_HOLDER = r"\S.* sits there"
 PLACES_AGAIN_RE = re.compile(r"^port runtime: a fixed place of the program was taken as it started \((%s)\), so it started "
                              r"again by itself and has it now \((\d+) more starts?\)$" % PLACES_HOLDER, re.M)
-PLACES_TAKEN_RE = re.compile(r"^port runtime: the graphics memory's fixed place \(0xf314[05]000 to 0xf4000000\) is taken: "
-                             r"%s(|, after 20 more starts); the game cannot run without it\. \S.*\.$" % PLACES_HOLDER, re.M)
+# (by the mode of the run)
+PLACES_LACKING_RE = {mode: re.compile(r"^port runtime: %s; the game cannot run without it\. \S.*\.$" % words, re.M) for mode, words in (
+    ("lacking", r"the graphics memory's fixed place \(0xf314[05]000 to 0xf4000000\) is taken: %s, after 20 more starts" % PLACES_HOLDER),
+    ("lacking-first",
+     r"the graphics memory's fixed place \(0x8314[05]000 to 0x84000000\) is taken: %s, after 20 more starts" % PLACES_HOLDER),
+    ("no-start", r"the graphics memory's fixed place \(0xf314[05]000 to 0xf4000000\) is taken: %s" % PLACES_HOLDER),
+    ("refused", r"the system gave no memory for the graphics \(Operation not permitted\)"))}
 
 
 def places_line_checks(output, errors, mode):
     """the runtime's words on its fixed places: on Windows one line when the
     program had to start again, on Linux, where a start in some dozen does,
     none; one that says what sits there and that the game cannot run when no
-    start helped; and nothing else"""
+    start helped, or why there is no memory for a place; and nothing else"""
     errors = errors.replace("\r", "")
     said = [line for line in errors.splitlines() if line.startswith("port runtime: ")]
     host = re.search(r"^on (Linux|Windows), (\d+) more starts$", output, re.M)
-    lacking = mode in ("lacking", "no-start")
-    taken = {"lacking": [", after 20 more starts"], "no-start": [""]}.get(mode, [])
+    lacking = PLACES_LACKING_RE.get(mode)
+    told = {name: len(line.findall(errors)) for name, line in PLACES_LACKING_RE.items()}
     new = 1 if host and host.group(1) == "Windows" and host.group(2) != "0" and not lacking else 0
     lines = PLACES_AGAIN_RE.findall(errors)
     checks = [("PASS" if host and len(lines) == new and (not new or lines[0][1] == host.group(2)) else "FAIL",
                "port_host_places_again", "the standard error says so once on Windows, and not on Linux"),
-              ("PASS" if PLACES_TAKEN_RE.findall(errors) == taken else "FAIL", "port_host_map_twin",
-               "says once what sits in the place when no start helped, else nothing"),
+              ("PASS" if (told[mode] == 1 if lacking else not any(told.values())) else "FAIL", "port_host_map_twin",
+               "says once what sits in the place when no start helped, or why there is no memory for it, else nothing"),
               ("PASS" if len(said) == new + (1 if lacking else 0) else "FAIL", "port_host_places", "and nothing else is said")]
     if mode == "interrupt":
         checks.append(("PASS" if errors.count("port windows: Ctrl+C; the program ends through exit") == 1 else "FAIL",

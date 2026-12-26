@@ -106,7 +106,7 @@ bool __stdcall visibility_cluster_sort_compare(long first, long second, void con
 void visibility_find_clusters_in_sphere(s_bit_vector_pool *query)
 {
 	real radius = query->radius;
-	short clusters[k_structure_cluster_limit];
+	short clusters[k_maximum_clusters];
 	short count = 0;
 
 	if (query->location.cluster_index != NONE)
@@ -116,7 +116,7 @@ void visibility_find_clusters_in_sphere(s_bit_vector_pool *query)
 			g_cluster_marks_storage.current_cluster_stamp++;
 			g_cluster_marks_storage.is_cluster_walk_active = true;
 			count = structure_flood_from_sphere(query->location.cluster_index, &query->center, radius,
-				k_structure_cluster_limit, clusters);
+				k_maximum_clusters, clusters);
 			g_cluster_marks_storage.is_cluster_walk_active = false;
 		}
 		else
@@ -125,9 +125,9 @@ void visibility_find_clusters_in_sphere(s_bit_vector_pool *query)
 			clusters[0] = query->location.cluster_index;
 		}
 		// The flood reports every cluster reached, even when the array filled up.
-		if (count > k_structure_cluster_limit)
+		if (count > k_maximum_clusters)
 		{
-			count = k_structure_cluster_limit;
+			count = k_maximum_clusters;
 		}
 	}
 
@@ -628,18 +628,18 @@ dword visibility_get_geometry_flags(s_bit_vector_pool const *query, word flags)
 	{
 		result |= VISIBLE_ENTRY_FLAG(_visible_entry_is_marked_bit);
 	}
-	if (g_render_view_storage.view_context.mode == _fog_mode_plane)
+	if (g_render_view_storage.view_context.fog_mode == _fog_mode_plane)
 	{
 		// Mark geometry outside the fog only when the viewer is outside too and the fog's tag does not skip the mark.
-		if (g_render_view_storage.view_context.planar_fog_index != NONE &&
-			g_render_view_storage.view_context.planar_fog_blend == 0.0f &&
+		if (g_render_view_storage.view_context.plane_tag_index != NONE &&
+			g_render_view_storage.view_context.plane_viewer_depth == 0.0f &&
 			!(flags & k_visible_item_is_in_planar_fog_flag) &&
-			!(*g_tag_instances[g_render_view_storage.view_context.planar_fog_index & k_datum_index_mask].bytes &
+			!(*g_tag_instances[g_render_view_storage.view_context.plane_tag_index & k_datum_index_mask].bytes &
 				k_plane_fog_skips_outside_mark_flag))
 		{
 			result |= VISIBLE_ENTRY_FLAG(_visible_entry_is_outside_planar_fog_bit);
 		}
-		if (!g_render_view_storage.view_context.uses_layered_planar_fog || (flags & k_visible_item_is_in_planar_fog_flag))
+		if (!g_render_view_storage.view_context.draws_layers_with_plane || (flags & k_visible_item_is_in_planar_fog_flag))
 		{
 			result |= VISIBLE_ENTRY_FLAG(_visible_entry_is_in_planar_fog_bit);
 		}
@@ -936,7 +936,7 @@ void __stdcall visibility_gather_clusters_and_instances(s_bit_vector_pool *query
 			}
 
 			// The compiler needs the cluster insertion written out here.
-			short flags = (cluster_contains_fog(cluster_index, g_render_view_storage.view_context.planar_fog_index) ?
+			short flags = (cluster_contains_fog(cluster_index, g_render_view_storage.view_context.plane_tag_index) ?
 				k_visible_item_is_in_planar_fog_flag : 0) |
 				(behind ? k_visible_item_is_behind_flag : 0) |
 				(k_visible_item_is_lit_flag | k_visible_item_casts_shadow_flag);
@@ -974,7 +974,7 @@ void __stdcall visibility_gather_clusters_and_instances(s_bit_vector_pool *query
 						bool behind;
 						bool in_front;
 						visibility_get_plane_sides(query, &instance->center, &behind, &in_front, instance->radius);
-						short flags = (cluster_contains_fog(item->index, g_render_view_storage.view_context.planar_fog_index) ?
+						short flags = (cluster_contains_fog(item->index, g_render_view_storage.view_context.plane_tag_index) ?
 							k_visible_item_is_in_planar_fog_flag : 0) |
 							(in_front ? k_visible_item_is_in_front_flag : 0) |
 							(casts_shadow ? k_visible_item_casts_shadow_flag : 0) |
@@ -1006,7 +1006,7 @@ void __stdcall visibility_gather_clusters_and_instances(s_bit_vector_pool *query
 					short mask_index = list->cluster_mask_indices[index];
 					query->entries[mask_index][(short)i >> (long)k_visibility_word_shift] |= 1 << ((short)i & k_visibility_bit_mask);
 				}
-				if (cluster_contains_fog(item->index, g_render_view_storage.view_context.planar_fog_index))
+				if (cluster_contains_fog(item->index, g_render_view_storage.view_context.plane_tag_index))
 					query->lists[_visibility_list_instances]->entry_flags[index] |= k_visible_item_is_in_planar_fog_flag;
 			}
 		}
@@ -1043,7 +1043,7 @@ void __stdcall visibility_gather_objects_and_lights(s_bit_vector_pool *query)
 		s_visible_cluster_collection *context = query->context;
 		s_visible_cluster_volumes *entry = &context->clusters[i];
 		long cluster = entry->index;
-		bool is_in_planar_fog = cluster_contains_fog(cluster, g_render_view_storage.view_context.planar_fog_index);
+		bool is_in_planar_fog = cluster_contains_fog(cluster, g_render_view_storage.view_context.plane_tag_index);
 		long next;
 		long index;
 		// The machines-only restriction applies just to the colliding partition.

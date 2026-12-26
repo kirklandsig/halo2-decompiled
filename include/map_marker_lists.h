@@ -11,8 +11,11 @@ enum
 {
 	k_marker_color_components = 3,
 	k_hud_marker_icon_capacity = 2,
+	k_hud_marker_label_index = 1,
 	k_hud_marker_style_limit = 2
 };
+
+#define k_marker_default_maximum_lift 0.1f
 
 /* The marker list copies the bits of the red, green and blue components together. */
 struct s_color_bits

@@ -162,6 +162,7 @@ __forceinline void animation_scale_interpolate(real current, real next, real rec
 }
 
 /* Static channels ignore the frame and use one value per node with that channel. */
+void __fastcall animation_codec_static_rotation_sample();
 void __fastcall animation_codec_static_translation_sample();
 void __fastcall animation_codec_static_scale_sample();
 

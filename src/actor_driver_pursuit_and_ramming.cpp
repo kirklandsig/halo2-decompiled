@@ -22,15 +22,14 @@
 #include "actor_path_movement.h"
 #include "ai_path_locations.h"
 #include "actor_behavior.h"
+#include "actor_firing_patterns.h"
+#include "actor_path_maneuvers.h"
 #include "actor_threat_assessment.h"
 #include "props.h"
 #include "vehicle_tag_definition.h"
 
 enum
 {
-	_behavior_vehicle_ram = 0x53,
-	_special_fire_gunner = 3,
-	k_ram_priority = 3,
 	k_charge_priority = 4,
 	k_default_ram_recovery_seconds = 2,
 	k_ram_player_on_foot_chance_row = 0x1f,
@@ -71,7 +70,7 @@ CHECK_SIZE(s_vehicle_ram_slot, sizeof(s_slot));
 short __stdcall actor_behavior_vehicle_ram_priority(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = 0;
+	short result = k_actor_priority_none;
 
 	if (!actor->is_flying && actor->prop_ref_index != NONE)
 	{
@@ -82,7 +81,7 @@ short __stdcall actor_behavior_vehicle_ram_priority(long actor_index)
 			if (state->vehicle_index == NONE ||
 				vehicle_definition(actor->vehicle_index)->ai_hazard_rank >= vehicle_definition(state->vehicle_index)->ai_hazard_rank)
 			{
-				result = k_ram_priority;
+				result = k_actor_priority_high;
 			}
 		}
 	}
@@ -343,7 +342,7 @@ bool actor_vehicle_has_closing_room(long actor_index, long prop_ref_index, real 
 // @retail 0x1abbc0
 short __stdcall actor_behavior_vehicle_charge_priority(long actor_index)
 {
-	long result = 0;
+	long result = k_actor_priority_none;
 	real closing_distance;
 	s_actor_view *actor = actor_get(actor_index);
 	s_tag_element *settings = actor_get_character_vehicle_entry(actor_index,
@@ -359,7 +358,7 @@ short __stdcall actor_behavior_vehicle_charge_priority(long actor_index)
 
 			if ((actor->is_flying || !((s_actor_object_observation *)prop_node_state(prop))->is_flying) &&
 				(settings->charge_start_range == g_math_real_zero || settings->charge_start_range > prop->distance) &&
-				prop->visibility >= _detection_clear &&
+				prop->visual_detection_level >= _detection_clear &&
 				actor_vehicle_has_closing_room(actor_index, actor->prop_ref_index, &closing_distance) &&
 				actor_vehicle_has_charge_angle(actor_index, actor->prop_ref_index, settings, closing_distance, false))
 			{
@@ -428,13 +427,6 @@ short __stdcall actor_behavior_vehicle_charge_evaluate(long actor_index, s_slot 
 	return result;
 }
 
-struct s_ram_pathfinding_view
-{
-	byte unknown00[0xc4];
-	long pathfinding_count;
-	s_pathfinding_data *pathfinding;
-};
-
 // Stop at a blocking edge marked with k_edge_stops_ram_flag, or a jump edge inside the arrival radius.
 // @retail 0x1ab770
 bool __stdcall actor_behavior_vehicle_ram_move(long actor_index, s_slot *slot)
@@ -447,7 +439,7 @@ bool __stdcall actor_behavior_vehicle_ram_move(long actor_index, s_slot *slot)
 		if (actor->path_location.sector_index != NONE)
 		{
 			real radius = actor_get_arrival_radius(actor_index);
-			s_ram_pathfinding_view *structure = (s_ram_pathfinding_view *)g_loaded_level_section;
+			s_evasion_structure *structure = (s_evasion_structure *)g_loaded_level_section;
 			s_pathfinding_data *pathfinding = NULL;
 			vector3f direction;
 			s_path_trace_result trace;

@@ -1,43 +1,12 @@
 /* port/runtime/map_packs.c: the map packs that a player already owns, for the
-   game's own search for downloaded content.
+   game's own search for downloaded content (README.md, "Map packs").
 
-   The game does most of it itself. Each time its main menu is loaded it asks
-   for the packages on its drive t: (level_load_content_maps,
-   src/level_catalog.cpp). To it a package is one map: a folder with a file
-   patch.lvl, which has the map's number, its words and its picture, and with
-   the map's own file. A good patch.lvl puts the map into a free place of the
-   menu's list (src/multiplayer_map_packages.cpp). For any other the main menu
-   says that something is wrong.
-
-   A player's pack is a folder too, but it may bring several maps. Then it has a
-   second file, patch_v3.lvl, for later versions of the game. As far as its size
-   tells, that holds one patch.lvl for each of the pack's maps, one behind the
-   other, and the patch.lvl beside it names a map that no pack has.
-
-   So this file gives the game a package for each map that it finds:
-
-   - it looks for packs in a folder "content", beside the maps folder of the
-     player's copy of the game or on the port's drive t:, or one folder deeper,
-     where the packs were unpacked into a folder of their own;
-   - in a pack it looks through patch_v3.lvl, or through patch.lvl where that is
-     alone, for records: as many bytes as a patch.lvl has, with the type, the
-     kind and the sum that this game asks for. What stands before, between or
-     behind them does no harm;
-   - each record is a package. The game gets a name of the port's own for it,
-     made of its map's number: "t:\content\0001117d". Behind that name lie the
-     record, as patch.lvl, and the files of the pack's folder.
-
-   The folder's own name would not do, even for a single map: the game ends a
-   map's name at the first dot of the whole path (map_name_from_path,
-   src/cache_copy_requests.cpp), and in a system link match the host sends that
-   path to all the others, where each player names folders as they like.
-
-   What cannot be used is not hidden from the player: for a pack with such a
-   fault the game gets a package with nothing in it, and its menu says so. The
-   log says what was found, in numbers and plain words, so that a player's
-   report answers a helper's questions. The names of folders stand at the ends
-   of lines alone, since a report leaves out what follows one (windows/report.c,
-   linux/check-pc.sh, android/app/java/Report.java). */
+   The game takes a package for one map: a folder with patch.lvl, which has the
+   map's number, its words and its picture, and with the map's own file. A
+   player's pack may bring several maps. Then its patch_v3.lvl holds a record
+   like a patch.lvl for each. So this file finds the packs in the folders named
+   "content" and gives the game a package for each record in them. The log says
+   what was found. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -103,7 +72,12 @@ static const char port_game_build[] = "02.09.27.09809";
 static const char *const port_shared_maps[] = {"mainmenu.map", "shared.map", "single_player_shared.map"};
 #define SHARED_MAPS (sizeof(port_shared_maps) / sizeof(port_shared_maps[0]))
 
-/* what the game gets for one map */
+/* What the game gets for one map. Its name is made of the map's number, as in
+   "t:\content\0001117d", and behind it lie the record, as patch.lvl, and the
+   files of the pack's folder. That folder's own name would not do: the game ends
+   a map's name at the first dot of the whole path (map_name_from_path,
+   src/cache_copy_requests.cpp), and in a system link match the host sends the
+   path to the others, where each player names folders as they like */
 struct port_package
 {
 	char name[16];               /* its folder's name for the game */
@@ -201,12 +175,12 @@ static int port_is_folder(const char *path)
 static int port_file_in(const char *folder, const char *name, char *path)
 {
 	struct port_names names = port_names_in(folder);
-	int i;
+	int i, there;
 	for (i = 0; i < names.count && strcasecmp(names.names[i], name) != 0; i++)
 		;
-	i = i < names.count && port_join(path, folder, names.names[i]) && !port_is_folder(path);
+	there = i < names.count && port_join(path, folder, names.names[i]) && !port_is_folder(path);
 	port_names_free(&names);
-	return i;
+	return there;
 }
 
 static int port_maps_in(const char *folder)
@@ -246,7 +220,12 @@ static long port_read_start(const char *path, unsigned char *bytes, size_t size)
 	return (long)used;
 }
 
-/* ---- the log's lines ---- */
+/* ---- the log's lines ----
+
+   They have numbers and plain words, so that a player's report answers a
+   helper's questions. A folder's name stands at the end of a line alone: a
+   report leaves out what follows one (windows/report.c, linux/check-pc.sh,
+   android/app/java/Report.java). */
 
 /* one line as it grows; a folder's whole path fits into it */
 struct port_line
@@ -566,7 +545,7 @@ static void port_pack_record(struct port_packs *found, struct port_pack *pack, l
 		package->start = at;
 		found->maps++;
 		found->good += good;
-		/* (one with the number of a map of the disc takes that one's place, and no free one) */
+		/* (one with the number of a map of the disc takes that one's place and no free one. It counts here all the same) */
 		if (placed >= PACK_PLACES)
 		{
 			LINE_ADD(&line, " The menu has no place left for it.");
@@ -590,14 +569,14 @@ static void port_pack_record(struct port_packs *found, struct port_pack *pack, l
 static void port_pack_read(struct port_packs *found, struct port_pack *pack)
 {
 	char alone[PORT_PATH_SIZE], shown[PORT_PATH_SIZE];
-	const int one = port_file_in(pack->folder, PORT_PATCH_NAME, alone);
+	const int has_patch = port_file_in(pack->folder, PORT_PATCH_NAME, alone);
 	struct port_line line = {"", 0};
 	pack->several = port_file_in(pack->folder, PORT_PATCHES_NAME, pack->patch);
 	pack->map_files = port_maps_in(pack->folder);
-	if (!pack->several && one)
+	if (!pack->several && has_patch)
 		snprintf(pack->patch, sizeof(pack->patch), "%s", alone);
 	LINE_ADD(&line, "pack %d: ", found->packs);
-	if (pack->several || one)
+	if (pack->several || has_patch)
 	{
 		const unsigned long long length = port_file_length(pack->patch);
 		const unsigned long long most = (unsigned long long)PATCH_BYTES * (pack->several ? PATCH_MOST : 1);
@@ -608,7 +587,7 @@ static void port_pack_read(struct port_packs *found, struct port_pack *pack)
 		pack->length = pack->bytes ? port_read_start(pack->patch, pack->bytes, size) : -1;
 		if (pack->length < 0)
 			LINE_ADD(&line, " and cannot be opened");
-		if (pack->several && one)
+		if (pack->several && has_patch)
 			LINE_ADD(&line, ", " PORT_PATCH_NAME " has %llu and is passed over", port_file_length(alone));
 		else
 			LINE_ADD(&line, ", there is no %s", pack->several ? PORT_PATCH_NAME : PORT_PATCHES_NAME);
@@ -620,7 +599,8 @@ static void port_pack_read(struct port_packs *found, struct port_pack *pack)
 	port_line_end(found, &line);
 }
 
-/* a pack: each record in its file, and what stands between them */
+/* a pack: each record in its file, and what stands between them. Where something in it cannot be used the game gets one
+   more package, with nothing in it, at which its menu says that something is wrong */
 static void port_pack_look(struct port_packs *found, const char *folder)
 {
 	struct port_pack pack = {folder, "", 0, NULL, 0, 0, 0, 0, 0};
@@ -663,7 +643,8 @@ static int port_is_pack(const char *folder)
 	return port_file_in(folder, PORT_PATCHES_NAME, path) || port_file_in(folder, PORT_PATCH_NAME, path);
 }
 
-/* the packs in one folder: each folder in it, or, where that is none, the packs in that */
+/* the packs in one folder: each folder in it, or, where that is none, the packs in that (they were unpacked into a folder
+   of their own) */
 static void port_packs_in(struct port_packs *found, const char *content)
 {
 	struct port_names names = port_names_in(content);
@@ -688,7 +669,8 @@ static void port_packs_in(struct port_packs *found, const char *content)
 	port_names_free(&names);
 }
 
-/* looks through both places anew. SAY: for the log too, where there is a folder for packs at all */
+/* looks through both places anew: beside the maps folder of the player's copy of the game, and on the port's drive t:.
+   SAY: for the log too, where there is a folder for packs at all */
 static void port_packs_search(int say)
 {
 	static const char *const places[] = {"d:\\content", "t:\\content"};

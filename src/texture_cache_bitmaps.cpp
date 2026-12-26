@@ -42,7 +42,6 @@ enum
 	_bitmap_level_full = 0,
 	_bitmap_level_half = 1,
 	_bitmap_level_quarter = 2,
-	k_bitmap_level_count = 3,
 	k_reduced_level_size_cutoff = 0x400,  /* half and quarter sizes must exceed this many bytes */
 
 	/* Awaited and raised-priority loads bypass the first two limits. The third counts requests handled. */
@@ -91,6 +90,7 @@ enum
 	k_texture_read_priority_awaited = 7,
 };
 
+// The cache reads s_bitmap_element with a texture pointer and a numeric base address.
 // Each cache level can have its own mipmaps. The three block indices refer
 // to independent reads, one for each possible starting size.
 struct s_bitmap_data
@@ -103,15 +103,15 @@ struct s_bitmap_data
 	short type;
 	short format;
 	word flags;
-	short registration_point[2];
+	short registration_point[s_bitmap_element::k_registration_axis_count];
 	short mipmap_count;
 	byte level_bias; /* in hundredths of a level */
 	byte cache_format;
 	byte unknown18[4];
-	long data_offsets[k_bitmap_level_count]; /* where the levels are in the map files, or NONE */
-	long block_indices[k_bitmap_level_count]; /* the entries of the levels in the cache, or NONE */
-	long level_sizes[k_bitmap_level_count];
-	long level_addresses[k_bitmap_level_count + 1]; /* the read of the extra slot is discarded */
+	long data_offsets[s_bitmap_element::k_bitmap_level_count]; /* where the levels are in the map files, or NONE */
+	long block_indices[s_bitmap_element::k_bitmap_level_count]; /* the entries of the levels in the cache, or NONE */
+	long level_sizes[s_bitmap_element::k_bitmap_level_count];
+	long level_addresses[s_bitmap_element::k_bitmap_level_count + 1]; /* the read of the extra slot is discarded */
 	D3DTexture *texture; /* a cached full-size hit lasts through last_valid_frame */
 	long base_address;
 	real minimum_scale; /* The fetch path prefers shared pixels at or above this input bias. */
@@ -577,7 +577,7 @@ void texture_cache_bitmap_unload(s_bitmap_data *bitmap)
 			}
 		}
 		block_index = bitmap->block_indices;
-		count = k_bitmap_level_count;
+		count = s_bitmap_element::k_bitmap_level_count;
 		do
 		{
 			if (*block_index != NONE)
@@ -685,16 +685,6 @@ void texture_cache_dispose_from_old_map(void)
 	g_texture_cache_physical_memory->set_page_count(0);
 	g_bitmap_pages_address = 0;
 }
-
-/* a walk over the tags of one group (map_tags_and_load_progress.cpp) */
-struct s_tag_iterator
-{
-	long unknown00;
-	long unknown04;
-	long datum_index;
-	long next_index;
-	long group_tag;
-};
 
 /* whether the map has shared pixel data: textures that stay in memory and stand in for bitmaps whose levels
    are not loaded */
@@ -924,7 +914,7 @@ long texture_cache_bitmap_level(s_bitmap_data const *bitmap, real scale)
 {
 	long result = _bitmap_level_full;
 
-	for (long i = 0; i < k_bitmap_level_count; i++)
+	for (long i = 0; i < s_bitmap_element::k_bitmap_level_count; i++)
 	{
 		if (bitmap->data_offsets[i] != NONE)
 		{
@@ -932,7 +922,7 @@ long texture_cache_bitmap_level(s_bitmap_data const *bitmap, real scale)
 
 			if (size && (i == _bitmap_level_full || size > k_reduced_level_size_cutoff))
 			{
-				real thresholds[k_bitmap_level_count] = { k_full_size_scale, k_half_size_scale, k_quarter_size_scale };
+				real thresholds[s_bitmap_element::k_bitmap_level_count] = { k_full_size_scale, k_half_size_scale, k_quarter_size_scale };
 
 				if (thresholds[i] > scale)
 				{
@@ -1059,7 +1049,7 @@ void __stdcall texture_cache_level_build_texture(s_bitmap_data const *bitmap, lo
 	else
 	{
 		// Keep the real table and the conversion to short for the original shift calculation.
-		real reductions[k_bitmap_level_count] = { k_full_size_scale, k_half_size_scale, k_quarter_size_scale };
+		real reductions[s_bitmap_element::k_bitmap_level_count] = { k_full_size_scale, k_half_size_scale, k_quarter_size_scale };
 		short reduction = (short)reductions[level];
 		long width = bitmap->width >> reduction;
 		long height = bitmap->height >> reduction;
@@ -1123,7 +1113,7 @@ bool texture_cache_level_begin_load(s_bitmap_data *bitmap_data, long level, bool
 			read_size = (read_size | (k_cache_file_sector_size - 1)) + 1;
 		long data_offset = bitmap_data->data_offsets[level];
 		/* This value is not used. It is read to match the original's code. */
-		volatile long unused_level_address = bitmap_data->level_addresses[k_bitmap_level_count];
+		volatile long unused_level_address = bitmap_data->level_addresses[s_bitmap_element::k_bitmap_level_count];
 
 		entry->read_task_index = cache_file_queue_location_read(data_offset, read_size, (void *)address,
 			NULL, &entry->resident, _async_category_textures, priority);
@@ -1197,7 +1187,7 @@ D3DTexture *texture_cache_level_fetch_texture(s_bitmap_data *bitmap, long level,
 bool texture_cache_bitmap_load_and_pin(s_bitmap_data *bitmap)
 {
 	bool result = true;
-	for (long level = 0; level < k_bitmap_level_count; level++)
+	for (long level = 0; level < s_bitmap_element::k_bitmap_level_count; level++)
 	{
 		if (bitmap->data_offsets[level] != NONE && bitmap->level_sizes[level] &&
 			(level == _bitmap_level_full || bitmap->level_sizes[level] > k_reduced_level_size_cutoff))
@@ -1364,7 +1354,7 @@ D3DTexture *texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flag
 	{
 		// Touch every cached level. The last resident one replaces the shared texture.
 		long const *indices = bitmap->block_indices;
-		long count = k_bitmap_level_count;
+		long count = s_bitmap_element::k_bitmap_level_count;
 		do
 		{
 			long index = *indices;

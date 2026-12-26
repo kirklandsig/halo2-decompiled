@@ -75,7 +75,7 @@ void __stdcall cloth_delete(long cloth_index)
 // @retail 0x116ac0
 long __stdcall cloth_get_material(long cloth_index)
 {
-	s_cloth_element *element = (s_cloth_element *)(g_cloths->data + (cloth_index & 0xffff) * (long)sizeof(s_cloth_element));
+	s_cloth_element *element = (s_cloth_element *)(g_cloths->data + (cloth_index & k_record_pool_index_mask) * (long)sizeof(s_cloth_element));
 
 	return ((s_cloth_tag_data *)g_tag_instances[element->tag_index & 0xffff].bytes)->material_index;
 }

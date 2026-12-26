@@ -9,7 +9,6 @@
 union vector3f;
 struct s_actor_object_observation;
 struct s_prop_tracking_view;
-struct s_prop_node;
 struct s_prop_datum;
 struct s_prop_node_view;
 struct s_location;
@@ -90,7 +89,7 @@ s_actor_object_observation *__fastcall prop_state_get_by_index(long prop_ref_ind
 s_prop_tracking_view *__fastcall prop_view_get_by_index(long prop_ref_index);
 
 /* Returns the tracking view linked from a prop node or NULL when the node is untracked. */
-s_prop_tracking_view *__fastcall prop_view_get_from_node(s_prop_node *node);
+s_prop_tracking_view *__fastcall prop_view_get_from_node(s_prop_datum *node);
 
 /* Checks whether a tracked prop is remembered and its last known position remains unchecked. */
 bool __fastcall prop_has_unchecked_position(s_prop_datum *datum);

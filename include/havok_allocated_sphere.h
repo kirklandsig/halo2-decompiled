@@ -8,21 +8,6 @@
 #include "physics_part_tables.h"
 #include "havok_sphere_cast.h"
 
-/* The sphere reports one vertex with a stride of 16 bytes. */
-struct s_havok_sphere_vertex_layout
-{
-	long kind;  /* Vertex count, one for a sphere. */
-	bool flag;  /* Always true for a sphere. */
-	long stride;  /* Bytes per vertex. */
-
-	s_havok_sphere_vertex_layout(long kind_, long stride_, bool flag_)
-	{
-		kind = kind_;
-		stride = stride_;
-		flag = flag_;
-	}
-};
-
 /* The factory and constructor share this virtual table. The sphere uses the same layout and
    collision queries as a sphere stored in tag data. */
 class c_havok_allocated_sphere : public c_havok_rounded_shape_base
@@ -30,12 +15,11 @@ class c_havok_allocated_sphere : public c_havok_rounded_shape_base
 public:
 	enum
 	{
-		_havok_memory_tag_shape = 0x22,
 		k_havok_object_has_name_flag = 0x8000,
 		k_havok_object_size_mask = 0x7fff
 	};
 
-	HAVOK_REFERENCED_NEW(_havok_memory_tag_shape)
+	HAVOK_REFERENCED_NEW(k_havok_shape_memory_tag)
 
 	c_havok_allocated_sphere(s_havok_rounded_primitive_settings const &info);
 
@@ -86,7 +70,7 @@ public:
 	{
 		part()->c_radius_part::collect_hit(query, body, collector);
 	}
-	virtual s_havok_sphere_vertex_layout get_descriptor() const
+	virtual s_havok_shape_vertex_layout get_descriptor() const
 	{
 		return part()->c_physics_sphere_shape::get_descriptor();
 	}
@@ -104,7 +88,7 @@ public:
 		part()->c_physics_sphere_shape::gather(indices, count, out);
 	}
 	virtual void get_first_vertex(__m128 *out) const { part()->c_physics_sphere_shape::get_first_vertex(out); }
-	virtual long vertex_count() const { return part()->c_physics_sphere_shape::vertex_count(); }
+	virtual long vertex_limit() const { return part()->c_physics_sphere_shape::vertex_limit(); }
 
 private:
 	c_physics_sphere_shape *part() const

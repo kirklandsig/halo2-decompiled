@@ -15,6 +15,8 @@ enum
 	_vehicle_joint_ending = 2
 };
 
+/* Scripted entry skips the distance and speed checks when joining. The range flag
+   checks distance on approach and limits the number of failed paths. */
 enum
 {
 	_entry_near_seat_bit = 2,
@@ -73,12 +75,13 @@ struct s_seat_selection
 	real far_radius;
 	short approach_ticks; /* One second near the seat facing toward it allows entry before full alignment. */
 	byte unknown16[2];
-	point3f entry_direction; /* Direction to aim while approaching the marker. */
+	vector3f entry_direction; /* Direction to aim while approaching the marker. */
 };
 CHECK_OFFSET(s_seat_selection, approach_ticks, 0x14);
 CHECK_OFFSET(s_seat_selection, entry_direction, 0x18);
 
-/* Each participant keeps its own seat choice for the joint entry. */
+/* Each participant keeps its own seat choice. s_vehicle_enter_slot in ai_script_commands.cpp sets
+   individual bits. s_cs_slot_4c in command_scripts.cpp writes the flags byte through a shorter view. */
 struct s_vehicle_entry_slot
 {
 	s_joint_behavior_state joint;

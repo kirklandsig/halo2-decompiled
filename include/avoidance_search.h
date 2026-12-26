@@ -4,7 +4,7 @@
 #define AVOIDANCE_SEARCH_H
 
 struct s_path_search_state;
-struct s_path_step_view;
+struct s_actor_point_entry;
 
 /* Appends detours and unchanged links to steps_out, advancing step_count_out up to four steps in all.
    Pass in whether the route reaches its goal in complete. Truncation clears it but still returns true.
@@ -13,8 +13,8 @@ struct s_path_step_view;
    If requesting the first blocker (NONE if absent), supply obstacle_action_out too. Only its low short
    receives the action. */
 bool __stdcall avoidance_build_path_steps(
-	long actor_index, s_path_search_state *state, short count, s_path_step_view const *steps, bool force_avoidance,
-	short *step_count_out, s_path_step_view *steps_out, bool *complete, long *blocking_object_out,
+	long actor_index, s_path_search_state *state, short count, s_actor_point_entry const *steps, bool force_avoidance,
+	short *step_count_out, s_actor_point_entry *steps_out, bool *complete, long *blocking_object_out,
 	long *obstacle_action_out, bool *is_goal_blocked_out);
 
 #endif

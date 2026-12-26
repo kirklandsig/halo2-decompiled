@@ -3994,15 +3994,7 @@ bool __stdcall vehicle_find_moving_near_player(long *vehicle_index)
 	return false;
 }
 
-// The last four bytes of s_object_region_state carry the pending stage and its timers.
-struct s_vehicle_pending_damage
-{
-	byte unknown00[4];
-	word pending;
-	short damage_level_ticks;
-};
-CHECK_SIZE(s_vehicle_pending_damage, 1 << k_damage_region_size_shift);
-CHECK_OFFSET(s_vehicle_pending_damage, pending, 4);
+CHECK_SIZE(s_object_region_state, 1 << k_damage_region_size_shift);
 
 /* A wreck with delayed damage pending blocks checkpoint_can_save if it is less than ten units from
    a player's unit. The search skips that unit's own parent vehicle. */
@@ -4050,7 +4042,7 @@ bool __stdcall vehicle_find_wreck_pending_damage(long *vehicle_index)
 					{
 						// A nearby wreck blocks saving only while a delayed damage stage is pending.
 						long region_count = (unsigned long)iterator.vehicle->region_states_size >> k_damage_region_size_shift;
-						s_vehicle_pending_damage const *regions = (s_vehicle_pending_damage const *)((byte *)iterator.vehicle + iterator.vehicle->region_states_offset);
+						s_object_region_state const *regions = (s_object_region_state const *)((byte *)iterator.vehicle + iterator.vehicle->region_states_offset);
 						long j;
 
 						for (j = 0; j < region_count; j++)

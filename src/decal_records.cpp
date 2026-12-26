@@ -4,6 +4,7 @@
    make room. Permanent and cache-protected decals keep their blocks. */
 
 #include "handles_storage.h"
+#include "bitmap_pixels.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "object_queries.h"
@@ -20,11 +21,7 @@
 #include "data_slot_walk.h"
 #include "structure_geometry.h"
 
-#define k_datum_index_mask 0xffff
-#define k_datum_salt_shift 16
 #define k_pixel32_alpha_shift 24
-#define k_pixel32_rgb_mask 0xffffff
-#define k_pixel32_alpha_opaque 0xff
 #define k_pixel32_channel_max 255.0f
 #define k_decal_alpha_steps 256.0f
 #define k_cache_time_maximum 0x7fffffff
@@ -50,7 +47,7 @@ __declspec(noinline) void decal_vertex_cache_new_frame(void);
 void decals_clear_kept_marks(bool permanent);
 void decal_unlink_and_release(long decal_index);
 
-#define DECAL(index) ((s_decal_datum *)g_decals->data + ((index) & k_datum_index_mask))
+#define DECAL(index) ((s_decal_datum *)g_decals->data + ((index) & k_record_pool_index_mask))
 
 // Allocates the decal records and the decal lists of the game state, and sets up the vertex cache.
 // @retail 0x17d220
@@ -290,7 +287,7 @@ PRIVATE __forceinline s_decal_datum *decal_iterator_next(s_record_pool_iterator 
 		return 0;
 	s_decal_datum *datum = (s_decal_datum *)(pool->data + pool->size * next);
 	iterator->index = next;
-	iterator->datum_index = (datum->salt << k_datum_salt_shift) | next;
+	iterator->datum_index = (datum->salt << k_record_pool_salt_shift) | next;
 	return datum;
 }
 
@@ -393,9 +390,9 @@ long decal_create(long vertex_block_index, long first_index, short cluster_index
 		// Keep the second lookup for the compiler. The cache's deletion callback finds the group head through this table.
 		s_decal_datum *head = DECAL(decal_index);
 		if (head->first_index == decal_index)
-			g_handles_storage.handles[head->vertex_block_index & k_datum_index_mask] = decal_index;
+			g_handles_storage.handles[head->vertex_block_index & k_record_pool_index_mask] = decal_index;
 
-		// These assignments replace the whole flags byte, including any protection copied above.
+		// As in the original, joining a protected group loses the copied flag but keeps the count.
 		// Every temporary decal consumes a roll, but only a new group can win protection.
 		if (permanent)
 		{
@@ -416,6 +413,7 @@ long decal_create(long vertex_block_index, long first_index, short cluster_index
 		// Refuse the allocation if too few groups could give up protection.
 		if (globals->protected_count > k_decal_protected_limit && !decals_reduce_kept_count())
 		{
+			// As in the original, release leaves the counts and the block owner unchanged.
 			record_pool_release(decals, decal_index);
 			return NONE;
 		}
@@ -424,7 +422,7 @@ long decal_create(long vertex_block_index, long first_index, short cluster_index
 	else if (vertex_block_index != NONE)
 	{
 		// No record owns this block. Clear its entry if the handle is in range.
-		long index = vertex_block_index & k_datum_index_mask;
+		long index = vertex_block_index & k_record_pool_index_mask;
 
 		if ((index < 0 ? 0 : (index > (long)NUMBEROF(g_handles_storage.handles) - 1 ?
 			(long)NUMBEROF(g_handles_storage.handles) - 1 : index)) == index)
@@ -550,7 +548,7 @@ void decals_delete_all_temporary(void)
 
 		s_decal_datum *decal = (s_decal_datum *)(decals->data + decals->size * next_index);
 
-		long datum_index = (decal->salt << k_datum_salt_shift) | next_index;
+		long datum_index = (decal->salt << k_record_pool_salt_shift) | next_index;
 		index = next_index;
 		if (decal->first_index == datum_index && !decal->is_permanent)
 			((s_page_cache_allocator *)g_decal_vertex_cache)->block_delete(decal->vertex_block_index);

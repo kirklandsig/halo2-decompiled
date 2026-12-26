@@ -33,11 +33,12 @@ struct s_animation_codec
 	char (__stdcall *noop)(long unused1, long unused2, long unused3, long unused4);
 };
 
-/* The decoders write a node's transform (0x20 bytes) through g_animation_decode_output. */
+/* The decoders write a real_quaternion_transform through g_animation_decode_output.
+   They blend its position as a translation vector. */
 struct s_animation_output
 {
 	quaternionf rotation;
-	vector3f translation;
+	vector3f position;
 	real scale;
 };
 

@@ -95,7 +95,7 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 		vector2f const *forward = (vector2f const *)g_real_math_unit_i2d;
 		placement.yaw = vector2f_signed_angle_between(forward, (vector2f const *)&direction);
 		placement.pitch = 0.0f;
-		placement.spawn_flags = k_swarm_spawn_use_angles_flag;
+		placement.flags = k_swarm_spawn_use_angles_flag;
 		placement.creature_count = 1;
 
 		// The biped names a character. That character supplies the creature object definition.

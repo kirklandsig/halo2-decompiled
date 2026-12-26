@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // Assault timers and speakers, pathfinding owners, animation fallbacks and pooled reference lists.
 
+#include "cluster_reference_lists.h"
 #include "ai_assault_and_references.h"
 #include "character_tag_accessors.h"
 #include "object_datum.h"
@@ -264,59 +265,32 @@ void ai_assault_reset(void)
 	while (speaker < k_assault_speaker_count);
 }
 
-// The record pool supplies the identifier. The payload follows the two list fields.
-struct s_reference_list_entry
-{
-	short identifier;
-	byte unknown02[2];
-	long key;
-	long next;
-};
-CHECK_SIZE(s_reference_list_entry, 0xc);
-
-// Creates a pool for reference lists. Each record is a header of 12 bytes (s_reference_list_entry) and size
-// bytes of payload. Only records of exactly 32 bytes get 32-byte alignment.
+// Add the list header to the payload. Only a total of 32 bytes gets 32-byte alignment.
 // @retail 0x296270
-s_record_pool *reference_list_create_pool(char const *name, long record_size, long maximum_count)
+s_record_pool *reference_list_create_pool(char const *name, long size, long maximum_count)
 {
 	s_record_pool *result = NULL;
 	char label[k_reference_label_capacity];
 	string_format_bounded(label, sizeof(label), "%s reference", name);
 	// Before the header size is added, the payload size is read from the stack to match the original's code.
-	long *size_reference = &record_size;
-	record_size = *(volatile long *)size_reference + (long)sizeof(s_reference_list_entry);
-	if (record_size == k_aligned_reference_size)
-		result = data_new(label, maximum_count, record_size, k_reference_alignment_bits, g_game_state_allocator);
+	long *size_reference = &size;
+	size = *(volatile long *)size_reference + (long)sizeof(s_data_reference);
+	if (size == k_aligned_reference_size)
+		result = data_new(label, maximum_count, size, k_reference_alignment_bits, g_game_state_allocator);
 	else
-		result = data_new(label, maximum_count, record_size, k_byte_alignment_bits, g_game_state_allocator);
+		result = data_new(label, maximum_count, size, k_byte_alignment_bits, g_game_state_allocator);
 	return result;
 }
-
-struct s_path_object_binding
-{
-	long definition_index;
-	dword flags;
-	byte unknown08[0xaa - 8];
-	byte type;
-	byte unknownab[0x130 - 0xab];
-	short scenery_owner_index;
-	byte unknown132[0x1d4 - 0x132];
-	short machine_owner_index;
-};
-
-CHECK_OFFSET(s_path_object_binding, type, 0xaa);
-CHECK_OFFSET(s_path_object_binding, scenery_owner_index, 0x130);
-CHECK_OFFSET(s_path_object_binding, machine_owner_index, 0x1d4);
 
 // @retail 0x296230
 short path_get_object_owner_index(long object_index)
 {
 	short result = NONE;
-	s_path_object_binding *object = (s_path_object_binding *)object_get(object_index);
+	s_pathfinding_object *object = (s_pathfinding_object *)object_get(object_index);
 	if (object->type == _object_kind_scenery)
-		result = object->scenery_owner_index;
+		result = object->scenery_pathfinding_index;
 	else if (object->type == _object_kind_machine)
-		result = object->machine_owner_index;
+		result = object->machine_pathfinding_index;
 	return result;
 }
 
@@ -327,13 +301,13 @@ void reference_list_update_payload(s_record_pool *pool, long *head, long key, lo
 	long index = *head;
 	while (index != NONE)
 	{
-		s_reference_list_entry *entry = (s_reference_list_entry *)(pool->data + (index & 0xffff) * pool->size);
-		if (entry->key == key)
+		s_data_reference *entry = (s_data_reference *)(pool->data + (index & 0xffff) * pool->size);
+		if (entry->data_index == key)
 		{
 			memcpy(entry + 1, payload, payload_size);
 			break;
 		}
-		index = entry->next;
+		index = entry->next_reference_index;
 	}
 }
 
@@ -440,15 +414,15 @@ void reference_list_unlink_first_match(s_record_pool *pool, long *head, long key
 {
 	while (*head != NONE)
 	{
-		s_reference_list_entry *entry = (s_reference_list_entry *)(pool->data + (*head & 0xffff) * pool->size);
-		if (entry->key == key)
+		s_data_reference *entry = (s_data_reference *)(pool->data + (*head & 0xffff) * pool->size);
+		if (entry->data_index == key)
 		{
-			long next = entry->next;
+			long next = entry->next_reference_index;
 			record_pool_release(pool, *head);
 			*head = next;
 			break;
 		}
-		head = &entry->next;
+		head = &entry->next_reference_index;
 	}
 }
 
@@ -459,13 +433,13 @@ bool reference_list_has_key(long *head, s_record_pool *pool, long key)
 	long index = *head;
 	while (index != NONE)
 	{
-		s_reference_list_entry *entry = (s_reference_list_entry *)(pool->data + (index & 0xffff) * pool->size);
-		if (entry->key == key)
+		s_data_reference *entry = (s_data_reference *)(pool->data + (index & 0xffff) * pool->size);
+		if (entry->data_index == key)
 		{
 			result = true;
 			break;
 		}
-		index = entry->next;
+		index = entry->next_reference_index;
 	}
 	return result;
 }
@@ -476,18 +450,18 @@ void reference_list_free(s_record_pool *pool, long index)
 {
 	while (index != NONE)
 	{
-		s_reference_list_entry *entry = (s_reference_list_entry *)(pool->data + (index & 0xffff) * pool->size);
-		long next = entry->next;
+		s_data_reference *entry = (s_data_reference *)(pool->data + (index & 0xffff) * pool->size);
+		long next = entry->next_reference_index;
 		record_pool_release(pool, index);
 		index = next;
 	}
 }
 
-// Bit 3 of the character's general settings also controls casualty counting.
+// The character's assault bit controls both casualty counting and eligibility to speak.
 struct s_ai_assault_flags
 {
-	dword other0 : 3;
-	dword enabled : 1;
+	dword other0 : _character_assault_bit;
+	dword assault_eligible : 1;
 	dword other4 : 28;
 };
 
@@ -537,7 +511,7 @@ void ai_assault_schedule_dialogue(bool ending_assault)
 		s_ai_assault_flags *flags = ai_assault_get_character_flags(iterator.actor_index);
 		if (!flags)
 			continue;
-		bool enabled = (bool)flags->enabled;
+		bool enabled = (bool)flags->assault_eligible;
 		// Written this way to match the original's code.
 		volatile bool eligibility_copy = enabled;
 		if (enabled && actor->unit_index != NONE)
@@ -605,7 +579,7 @@ void ai_assault_schedule_dialogue(bool ending_assault)
 		for (short slot = 0; slot < speaker_count; slot++)
 		{
 			*seed = k_random_multiplier * *seed + k_random_increment;
-			real delay_seconds = (real)(*seed >> k_random_result_shift) * (1.f / 65535.f);
+			real delay_seconds = (real)(*seed >> k_random_result_shift) * k_slot_random_scale;
 			delay_seconds *= k_assault_callout_delay_span_seconds;
 			delay_seconds += k_assault_callout_minimum_seconds;
 			state->speaker_delay_ticks[slot] = (short)real_to_long(delay_seconds * clock->ticks_per_second);
@@ -649,19 +623,19 @@ void path_bind_objects_to_bsp(short bsp_index)
 {
 	struct
 	{
-		s_path_object_binding *object;
+		s_pathfinding_object *object;
 		s_object_table_cursor iterator;
 	} state;
 
 	// Scenery placements can override the definition's pathfinding policy.
 	object_iterator_new(&state.iterator, k_object_scenery_flag, 0);
-	while ((state.object = (s_path_object_binding *)object_advance_walk(&state.iterator)) != NULL)
+	while ((state.object = (s_pathfinding_object *)object_advance_walk(&state.iterator)) != NULL)
 	{
 		s_path_object_placement *placement = (s_path_object_placement *)scenario_find_placed_object(
 			(s_placement_identifier const *)((byte *)state.object + (long)offsetof(s_object_common_datum, identifier)), NULL);
 		dword *flags = &state.object->flags;
 		*flags &= ~k_object_has_pathfinding_flag;
-		state.object->scenery_owner_index = NONE;
+		state.object->scenery_pathfinding_index = NONE;
 		if (placement)
 		{
 			switch (scenery_get_pathfinding_policy(state.object->definition_index, (s_scenery_placement *)placement))
@@ -674,7 +648,7 @@ void path_bind_objects_to_bsp(short bsp_index)
 				if (bsp_index < placement->scenery_owner_count)
 				{
 					s_path_owner_reference *entry = &placement->scenery_owners[bsp_index];
-					state.object->scenery_owner_index = entry->owner_index;
+					state.object->scenery_pathfinding_index = entry->owner_index;
 					if (entry->owner_index != NONE)
 						*flags |= k_object_has_pathfinding_flag;
 				}
@@ -687,13 +661,13 @@ void path_bind_objects_to_bsp(short bsp_index)
 
 	// Machine definitions number the policies differently. Translate before binding the owner.
 	object_iterator_new(&state.iterator, k_object_machine_flag, 0);
-	while ((state.object = (s_path_object_binding *)object_advance_walk(&state.iterator)) != NULL)
+	while ((state.object = (s_pathfinding_object *)object_advance_walk(&state.iterator)) != NULL)
 	{
 		s_path_object_placement *placement = (s_path_object_placement *)scenario_find_placed_object(
 			(s_placement_identifier const *)((byte *)state.object + (long)offsetof(s_object_common_datum, identifier)), NULL);
 		dword *flags = &state.object->flags;
 		*flags &= ~k_object_has_pathfinding_flag;
-		state.object->machine_owner_index = NONE;
+		state.object->machine_pathfinding_index = NONE;
 		if (placement)
 		{
 			short policy = _pathfinding_default;
@@ -729,7 +703,7 @@ void path_bind_objects_to_bsp(short bsp_index)
 				if (bsp_index < placement->machine_owner_count)
 				{
 					s_path_owner_reference *entry = &placement->machine_owners[bsp_index];
-					state.object->machine_owner_index = entry->owner_index;
+					state.object->machine_pathfinding_index = entry->owner_index;
 					if (entry->owner_index != NONE)
 						*flags |= k_object_has_pathfinding_flag;
 				}

@@ -37,7 +37,6 @@ enum
 	_vehicle_board_timer = 13,
 	_first_weapon_range_override = 1,
 	_second_weapon_range_override = 2,
-	_style_weapon_range_block = 9,
 	_aim_origin_near_ground = 0
 };
 
@@ -217,7 +216,7 @@ short __stdcall actor_behavior_ranged_attack_priority(long actor_index)
 		// The two bounds use separate short reads of the target's state to match the original's code.
 		if (*(short *)((byte *)prop + (long)offsetof(s_prop_node_view, state)) >= _prop_perceived &&
 			*(short *)((byte *)prop + (long)offsetof(s_prop_node_view, state)) <= _prop_just_lost &&
-			prop->visibility >= _detection_faint)
+			prop->visual_detection_level >= _detection_faint)
 			result = k_combat_priority;
 	}
 	return result;
@@ -285,7 +284,7 @@ short __stdcall actor_behavior_ranged_attack_evaluate(long actor_index, s_slot *
 			next->hold.needs_new_position = true;
 			result = _behavior_hold_position;
 		}
-		else if (prop->visibility < _detection_clear &&
+		else if (prop->visual_detection_level < _detection_clear &&
 			(REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none) ||
 				!actor_is_following_path(actor_index) || state->attack.needs_new_position))
 		{
@@ -333,14 +332,6 @@ bool actor_lookup_engagement_limits(long actor_index, long *minimum_range, long 
 	}
 	return result;
 }
-
-/* the pose mode of a unit's actions, 7 while it peeks from cover; it is a struct to match the original's
-   code */
-struct s_unit_action_state
-{
-	short value;
-	s_unit_action_state(short state) : value(state) {}
-};
 
 // Let attackers share the callout delay for a target. Request the cover pose once on arrival.
 // @retail 0x1afb30
@@ -402,7 +393,7 @@ void __stdcall actor_behavior_ranged_attack_control(long actor_index, s_slot *sl
 		actor->aiming_mode = _actor_aim_requested;
 		actor->aiming_direction_type = _actor_direction_target;
 		actor->wants_weapon_raised = true;
-		if (prop->visibility >= _detection_faint)
+		if (prop->visual_detection_level >= _detection_faint)
 		{
 			actor->wants_to_fire = true;
 			actor->aiming_mode = _actor_aim_to_fire;
@@ -458,7 +449,7 @@ s_slot_child g_actor_behavior_combat_child_table[k_combat_child_count] =
 };
 
 // Both masks allow foot soldiers and passengers. Only the group admits drivers and alert state 2.
-long g_actor_behavior_combat_mask = 0x1ffc;
+long g_actor_behavior_combat_mask = k_alert_states_2_to_9;
 
 s_slot_handler_1 g_actor_behavior_combat =
 {
@@ -511,7 +502,7 @@ short actor_rate_line_of_fire(long actor_index, long prop_ref_index, point3f con
 		point3f base_position = *firing_position;
 
 		// Refresh the object index and header after sampling, but use the original parent link.
-		prop_sample_object_motion(target_object_index, (s_object_motion_view *)&target_motion);
+		prop_sample_object_motion(target_object_index, (s_prop_motion_sample *)&target_motion);
 		target_object_index = prop->object_index;
 		target_header = &((s_object_header_view *)g_object_headers->data)[target_object_index & 0xffff];
 		if (target_header->type == _object_kind_biped && target_object->parent_index != NONE)

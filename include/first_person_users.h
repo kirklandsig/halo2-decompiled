@@ -123,8 +123,9 @@ void __stdcall first_person_weapon_rebuild(long user_index, long equipped_slot_i
 
 /* Sets the view transform and returns the number of model slots used for arms, weapons and body.
    The shared arms slot counts even at maximum_count 0 or 1, but building it requires room for
-   two models. The grip adjustment uses the first model after the arms. Returns zero with
-   the no-HUD modifier or without a matching unit, valid representation and active, armed view. */
+   two models. Allow at least two slots for the grip adjustment, regardless of maximum_count.
+   Returns zero with the no-HUD modifier or without a matching unit, valid representation
+   and active, armed view. */
 long __stdcall first_person_weapons_get_models(
 	long user_index, long unit_index, long maximum_count, s_first_person_model *models);
 

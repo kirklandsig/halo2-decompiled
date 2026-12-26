@@ -7,7 +7,7 @@
 
 #include "havok_convex_pair.h"
 #include "havok_segment_closest_points.h"
-#include "havok_plane_priority.h"
+#include "havok_convex_feature_reduction.h"
 #include <math.h>
 #include <string.h>
 
@@ -40,47 +40,9 @@ enum e_search_feature_pair
 	_search_tetrahedron_point = (4 << k_search_count_shift) | 1
 };
 
-enum e_segment_triangle_result
-{
-	_segment_triangle_result_dropped_endpoint = 0,
-	_segment_triangle_result_crossing = 1,
-	_segment_triangle_result_dropped_corner = 2
-};
-
-struct s_havok_oriented_triangle;
-struct s_havok_search_segment;
-struct s_havok_triangle_with_sources;
-
-/* The reducer operates on the search workspace below. */
-class c_havok_convex_feature_reducer
-{
-public:
-	/* Bit i is set if the point projects inside the edge opposite corner i. A nonzero orient saves
-	   the face normal. If all three bits are set, it also reverses the triangle when necessary
-	   to point the normal from the first shape toward the second. */
-	int havok_convex_test_triangle_edges(__m128 const *point, s_havok_oriented_triangle *triangle, int orient);
-
-	/* Returns e_segment_triangle_result. Dropping an endpoint or corner decrements its count.
-	   A crossing leaves both counts alone. own_plane requests a fresh plane test, otherwise the
-	   saved normal and edge tests are reused. segment_side is 1 for the first shape's edge, -1 for the second. */
-	int havok_convex_reduce_segment_triangle(s_havok_search_segment *segment,
-		s_havok_triangle_with_sources *triangle, int *endpoint_count, int *triangle_corner_count,
-		s_havok_triangle_plane_priority own_plane, long segment_side);
-
-	/* Keeps a vertex and the opposite face when possible, otherwise the closest two edges. */
-	void havok_convex_reduce_feature_pair();
-};
-
-/* The segment test writes the point on the first edge and the offset from the second point to it. */
-struct s_havok_segment_closest_points
-{
-	__m128 first_point;
-	__m128 offset;
-	float distance_squared;
-};
-
 /* The caller keeps this workspace in c_havok_convex_feature_search. Both features are compared
-   in the first shape's space. Moving a vertex of b also moves its original in source_b. */
+   in the first shape's space. Moving a vertex of b also moves its original in source_b.
+   c_havok_convex_feature_reducer reads the counts as longs and the first three vertices of each feature. */
 struct s_havok_convex_search_features
 {
 	int first_vertex_count;
@@ -236,7 +198,7 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 			switch (helper->havok_convex_reduce_segment_triangle(
 				(s_havok_search_segment *)features.a, (s_havok_triangle_with_sources *)features.b,
 				&features.first_vertex_count, &features.second_vertex_count,
-				s_havok_triangle_plane_priority(features.previous_b == 2), 1))
+				s_havok_triangle_plane_priority(features.previous_b == (int)k_segment_endpoint_count), 1))
 			{
 			case _segment_triangle_result_crossing: return 1;
 			case _segment_triangle_result_dropped_corner: break;
@@ -250,7 +212,7 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 					(s_havok_search_segment *)features.b,
 					(s_havok_triangle_with_sources *)features.a,
 					&features.second_vertex_count, &features.first_vertex_count,
-					s_havok_triangle_plane_priority(features.previous_b == 2), -1))
+					s_havok_triangle_plane_priority(features.previous_b == (int)k_segment_endpoint_count), -1))
 				{
 				case _segment_triangle_result_crossing: return 1;
 				case _segment_triangle_result_dropped_corner: break;
@@ -434,6 +396,7 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 			if (end_sign)
 			{
 				features.a[0] = features.a[1];
+				// The search fills a directly and can copy an uninitialized source slot here, as in the original.
 				features.source_a[0] = features.source_a[1];
 			}
 			--features.first_vertex_count;

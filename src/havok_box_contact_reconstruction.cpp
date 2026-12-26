@@ -7,7 +7,6 @@
 
 enum
 {
-	k_havok_box_corner_count = 8,
 	k_havok_box_manifold_capacity = 8,
 	k_havok_box_first_face_axis_last = 2,
 	k_havok_box_second_face_axis_last = 5
@@ -24,7 +23,7 @@ static __declspec(align(16)) const unsigned long absolute_value_mask[4] = {0x7ff
 
 // The signs of a box's eight corners. The index is the corner's three bits: a set bit means the negative end
 // of the x, y or z axis. A row is 16 bytes, so the corner bits 4 to 6 of a key are the row's offset in bytes.
-__declspec(align(16)) const float g_havok_box_contact_sign_table[k_havok_box_corner_count][4] = {
+__declspec(align(16)) const float g_havok_box_contact_sign_table[k_havok_box_sign_count][k_havok_box_sign_lanes] = {
 	{1.0f, 1.0f, 1.0f, 0.0f},
 	{-1.0f, 1.0f, 1.0f, 0.0f},
 	{1.0f, -1.0f, 1.0f, 0.0f},

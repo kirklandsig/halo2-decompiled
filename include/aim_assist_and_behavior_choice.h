@@ -10,10 +10,10 @@
 enum { k_behavior_type_mask_words = 5 };
 
 /* A group's child, also read as s_slot_child. A child with can_interrupt may take over from
-   a running child. Requests link to the child they modify through next and order. */
+   a running child. The chooser follows next as a pointer and reads the low short of order. */
 struct s_action_node
 {
-	short key; /* child behavior type */
+	short type; /* child behavior type */
 	union
 	{
 		short flags;
@@ -60,15 +60,24 @@ struct s_flag_bits
 	dword words[k_behavior_type_mask_words];
 };
 
-/* Weapon limits used to penalize targets the weapon cannot lock onto or home in on. */
-struct s_sort_globals
+/* Flags 8 and 0x10 mark tracking modes 1 and 2, and 0x20 marks a weapon ready to track in mode 1. */
+struct s_aim_assist_weapon_limits
 {
-	byte unknown00[0x14]; /* angles and ranges skipped by the sort, see s_aim_assist_weapon_limits */
+	real primary_angle;
+	real primary_range;
+	real scaled_angle;
+	real scaled_range;
+	real outer_angle;
 	dword flags;
+	real secondary_angle;
+	real secondary_range;
+	real maximum_distance;
 };
 
+CHECK_OFFSET(s_aim_assist_weapon_limits, flags, 0x14);
+
 struct s_aim_target;
-struct s_weapon_target_reference;
+struct s_unit_state_tail;
 
 extern s_flag_bits g_actor_behavior_default_types;
 
@@ -105,6 +114,6 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
    In distributed play a stored target point sets the direction directly and returns true.
    A false result can still change direction. */
 bool __fastcall player_adjust_shot_direction(
-	long player_index, s_weapon_target_reference *marker_target, bool primary, point3f *point, vector3f *direction);
+	long player_index, s_unit_state_tail const *marker_target, bool primary, point3f *point, vector3f *direction);
 
 #endif

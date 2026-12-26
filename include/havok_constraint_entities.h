@@ -32,6 +32,16 @@ public:
 
 HAVOK_GROWABLE_ARRAY(entity_listener_array, long);
 
+/* The level body and the bodies of game objects keep contact observers here. */
+struct s_havok_body_observer_list
+{
+	char unknown0[0x60];
+	entity_listener_array contact_listeners;
+
+	void havok_body_add_contact_listener(long listener);
+};
+CHECK_OFFSET(s_havok_body_observer_list, contact_listeners, 0x60);
+
 /* Registration appends the constraint address to the same list. */
 class c_havok_entity_listener_list
 {

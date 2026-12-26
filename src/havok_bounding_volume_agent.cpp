@@ -88,7 +88,7 @@ void c_havok_bounding_volume_agent::process_collision(s_havok_child_query_body c
 	if (overlap.early_out)
 	{
 		havok_timer_try_append("Stchild");
-		child.set_shape(shape->child);
+		child.set_shape(shape->inner_shape);
 		if (!child_agent)
 		{
 			void *manager = contact_manager;
@@ -121,7 +121,7 @@ void c_havok_bounding_volume_agent::linear_cast(s_havok_child_query_body const *
 	if (closest.has_hit)
 	{
 		havok_timer_try_append("Stchild");
-		child.set_shape(shape->child);
+		child.set_shape(shape->inner_shape);
 		if (!child_agent)
 		{
 			void *manager = contact_manager;
@@ -156,7 +156,7 @@ void __cdecl havok_bounding_volume_query_linear_cast(s_havok_child_query_body co
 	if (closest.has_hit)
 	{
 		havok_timer_try_append("Stchild");
-		child.set_shape(shape->child);
+		child.set_shape(shape->inner_shape);
 		long child_type = ((c_havok_transform_type_view *)child.shape)->type();
 		(*input)->linear_cast[child_type][other_type](&child, other_body, input, collector, start_collector);
 	}
@@ -176,7 +176,7 @@ void c_havok_bounding_volume_agent::get_closest_points(s_havok_child_query_body 
 		if (overlap.early_out)
 		{
 			havok_timer_try_append("Stchild");
-			child.set_shape(shape->child);
+			child.set_shape(shape->inner_shape);
 			if (!child_agent)
 			{
 				void *manager = contact_manager;
@@ -213,7 +213,7 @@ void __cdecl havok_bounding_volume_query_closest_points(s_havok_child_query_body
 		if (overlap.early_out)
 		{
 			havok_timer_try_append("Stchild");
-			child.set_shape(shape->child);
+			child.set_shape(shape->inner_shape);
 			long child_type = ((c_havok_transform_type_view *)child.shape)->type();
 			(*input)->closest[child_type][other_type](&child, other_body, input, collector);
 		}
@@ -253,7 +253,7 @@ void c_havok_bounding_volume_agent::update_filter(s_havok_child_query_body const
 	if (child_agent)
 	{
 		long key = child.parent->key;
-		void const *child_shape = shape->child;
+		void const *child_shape = shape->inner_shape;
 		child.key = key;
 		child.shape = child_shape;
 		child_agent->slot_7(&child, other_body, input);

@@ -1,5 +1,7 @@
-/* Record complete blocks of the mix. Refresh the header after every write
-   so a timed run leaves a playable file even if it stops between calls. */
+/* The wave file that the mix goes into when HALO2_PORT_SOUND_WAV names one:
+   the plain format for two speakers, the extended one for six. The header is
+   written anew after every block, so a run that is stopped leaves a file
+   that plays. */
 #define _POSIX_C_SOURCE 200809L
 #include "wave_file.h"
 #include "bytes.h"
@@ -9,12 +11,13 @@
 #include <string.h>
 #include <unistd.h>
 
-static unsigned channels;
-/* A stereo file has the plain 44-byte header; six speakers take the
-   extended format's 68 (its channel mask names the six). */
+/* The bytes of the header: the plain one, and the extended one, whose mask
+   names the six speakers. */
 enum { wave_plain_header = 44, wave_extended_header = 68 };
+
+static unsigned channels;   /* 2 or 6 */
 static int wave_fd = -1;
-static uint32_t bytes;
+static uint32_t bytes;      /* of samples in the file */
 
 static unsigned wave_header_size(void)
 {
@@ -37,9 +40,9 @@ static int write_at(off_t offset, const void *data, size_t size)
     return 1;
 }
 
-/* The extended format (format tag 0xfffe, 22 more bytes): 16 valid bits,
-   the speaker mask of front left, front right, centre, low frequency, rear
-   left and rear right (0x3f), and the plain PCM subformat's identifier. */
+/* The extended format has the tag 0xfffe and 22 more bytes: 16 valid bits,
+   the mask of front left, front right, centre, low frequency, rear left and
+   rear right (0x3f), and the identifier of plain samples. */
 static int wave_header(void)
 {
     unsigned char header[wave_extended_header] = {0};
@@ -66,6 +69,8 @@ static int wave_header(void)
     return write_at(0, header, size);
 }
 
+/* Ends the recording when a write fails or the file has the 4 GB that its
+   sizes can count. */
 static int wave_write(const int16_t *frames, unsigned count)
 {
     unsigned frame = 2 * channels;
@@ -87,8 +92,9 @@ static void wave_close(void)
 
 const struct sound_sink sound_wave_sink = {wave_write, wave_close};
 
-/* A reopened device continues the last recording if the path and width
-   still match. A failed open leaves the last successful pair intact. */
+/* The file recorded last, and for how many speakers. A device made again goes
+   on with it when both are the same. An open that fails leaves the two, and
+   BYTES with them, for the device after it. */
 static char last_path[1024];
 static unsigned last_channels;
 
@@ -98,8 +104,9 @@ void sound_wave_open(const char *path, unsigned width, const struct sound_sink *
     channels = width;
     wave_fd = again ? open(path, O_WRONLY | O_CLOEXEC) : -1;
     if (wave_fd < 0) {
-        bytes = 0;
         wave_fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+        if (wave_fd >= 0)
+            bytes = 0;
     }
     if (wave_fd >= 0 && wave_header()) {
         __atomic_store_n(sink, &sound_wave_sink, __ATOMIC_RELAXED);
@@ -108,7 +115,8 @@ void sound_wave_open(const char *path, unsigned width, const struct sound_sink *
             strcpy(last_path, path);
         last_channels = channels;
     } else {
-        if (wave_fd >= 0) close(wave_fd);
+        if (wave_fd >= 0)
+            close(wave_fd);
         wave_fd = -1;
         fputs("sound: could not open wave output, using silence\n", stderr);
     }

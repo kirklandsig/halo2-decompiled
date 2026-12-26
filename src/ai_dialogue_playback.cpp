@@ -8,13 +8,12 @@
 #include "unit_record.h"
 #include "base_definitions.h"
 #include "globals.h"
+#include "cache_tag_instances.h"
 #include "squads.h"
 #include "ai_script_commands.h"
 #include "hs_game_evaluators.h"
 #include "ai_dialogue_playback.h"
 #include "sound_impulse_playback.h"
-
-#define k_tag_index_mask 0xffff
 
 // A line can have a different sound and playback label for each voice.
 struct s_vocalization_variant
@@ -41,13 +40,6 @@ struct s_ai_dialogue_globals
 
 CHECK_SIZE(s_vocalization_variant, 0x10);
 CHECK_SIZE(s_vocalization, 0x10);
-
-struct s_dialogue_definition_view
-{
-	byte unknown00[0x14];
-	long dialogue_name;
-};
-CHECK_OFFSET(s_dialogue_definition_view, dialogue_name, 0x14);
 
 // Zero and NONE leave the previous choice in effect.
 inline void override_playback_label(long *playback_label, long override_label)
@@ -109,8 +101,8 @@ bool ai_dialogue_play_actor_line(long line_name, long actor_index, long script_i
 							break;
 
 						long unit_playback_label = dialogue->playback_label;
-						s_dialogue_definition_view *definition =
-							(s_dialogue_definition_view *)tags[dialogue->tag_index & k_tag_index_mask].bytes;
+						s_dialogue_definition_sounds *definition =
+							(s_dialogue_definition_sounds *)tags[dialogue->tag_index & k_tag_index_mask].bytes;
 						override_playback_label(&playback_label, unit_playback_label);
 						if (playback_label == NONE || playback_label == _string_id_none)
 							playback_label = unit_playback_label;

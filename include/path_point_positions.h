@@ -15,6 +15,23 @@ struct s_path_node_position
 	short output_index;
 };
 
+enum
+{
+	k_high_word_shift = 16,
+	k_point_reference_mask = 0xffff
+};
+
+/* One step of the route the actor keeps from a path search. */
+struct s_actor_point_entry
+{
+	short type; /* NONE for a walking step. */
+	short unknown02;
+	long node_index;
+	short surface_index; /* The surface of the link to this point, or NONE. */
+	short unknown0a;
+	s_path_node_position point;
+};
+
 /* A point in a scenario point set. A script reference holds the set index in the high word
    and the point index in the low word. */
 struct s_scenario_script_point

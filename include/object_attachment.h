@@ -17,7 +17,8 @@ enum e_object_attachment
 	_attachment_beam_flare_or_liquid = 5
 };
 
-/* One attachment in the object definition. Its position in the list selects a slot on the live object. */
+/* One attachment in the object definition. Its position in the list selects a slot on the live object.
+   s_contrail_attachment in contrail_points.h reads tint_index as a signed short. */
 struct s_attachment_definition
 {
 	dword group;  /* tag group selects the attachment kind */

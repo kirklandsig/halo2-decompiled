@@ -57,7 +57,8 @@ struct s_havok_agent_pair_record
 HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_registrations, s_havok_agent_registration);
 
 /* The dispatcher walks this list to reinstall handlers. Registering a pair again moves it to the
-   end, so the walk can skip registrations and visit others twice. */
+   end, so the walk can skip registrations and visit others twice. The shift can also replace
+   the handlers at the address passed to havok_agent_table_register_pair. */
 struct s_havok_agent_registration_list : s_havok_registrations
 {
 	enum { _havok_memory_tag_array = 0x12 };
@@ -143,6 +144,7 @@ struct s_havok_collision_dispatcher : c_havok_dispatcher_base
 		c_sized_reference_base *response_objects[k_havok_response_type_count][k_havok_response_type_count];
 	};
 	unsigned long type_mask[k_havok_shape_type_count];
+	/* s_havok_agent_reset_view separates the default creator from the three query tables. */
 	s_havok_agent_callback handler_tables[s_havok_agent_callbacks::k_havok_agent_handler_count]
 		[k_havok_shape_type_count][k_havok_shape_type_count];
 	s_havok_agent_pair_record pair_records[k_havok_shape_type_count][k_havok_shape_type_count];

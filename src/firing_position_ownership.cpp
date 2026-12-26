@@ -23,7 +23,6 @@ enum
 	_movement_goal_perch = 6
 };
 
-#define k_firing_position_standing_flag 0x40
 #define k_squad_area_default_flag 1
 #define k_squad_area_search_flag 2
 #define k_squad_area_preferred_flag 4
@@ -140,7 +139,7 @@ s_firing_position_definition_view *firing_position_resolve_reference(s_reference
 			long index = reference.entry_index;
 			s_candidate_block *zone = &g_scenario->candidate_zones[zone_index];
 			if (index >= 0 && index < zone->count)
-				result = (s_firing_position_definition_view *)&zone->positions[index];
+				result = &zone->positions[index];
 		}
 	}
 
@@ -202,20 +201,6 @@ inline long firing_position_lookup_claimant(s_reference reference)
 	return result;
 }
 
-struct s_squad_iterator
-{
-	short squad_index;
-	short current;
-	short next;
-	short palette_index;
-	word flags;
-	bool uses_vehicle_areas;
-	bool unknown0b;
-	bool ignores_vehicle_filter;
-	byte unknown0d[3];
-	s_scenario_order *definition;
-};
-
 // Tests the actor's squad areas. Even when default areas are excluded here, squad_begin_area_search restores them if
 // the order has no preferred areas. Reading exclude_default_areas through a pointer matches the original's code.
 // @retail 0x262590
@@ -235,7 +220,7 @@ bool squad_has_firing_position(long actor_index, s_reference reference, bool exc
 		squad_begin_area_search(&iterator, (short)actor->squad_index, area_types, actor->vehicle_index != NONE);
 		while (squad_find_next_area(&iterator) != NONE)
 		{
-			result = firing_position_is_in_area(iterator.palette_index, iterator.current, reference);
+			result = firing_position_is_in_area(iterator.zone_index, iterator.current, reference);
 			if (result)
 				break;
 		}
@@ -280,15 +265,6 @@ void __stdcall actor_claim_firing_position(long actor_index, s_reference referen
 	actor->claimed_firing_position = reference;
 }
 #pragma function(_ReadWriteBarrier)
-
-// actor_select_tracked_props sorts these records when there are more props than tracking slots.
-struct s_tracking_candidate
-{
-	long index;
-	short priority;
-};
-CHECK_SIZE(s_tracking_candidate, 8);
-CHECK_OFFSET(s_tracking_candidate, priority, 4);
 
 // Higher priorities come first. Even a tie returns a nonzero result.
 // @retail 0x2631f0 standard

@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include "havok_bsp_references.h"
 #include "globals.h"
+#include "cache_tag_instances.h"
 #include "real_math_types.h"
 #include "breakable_surface_destruction.h"
 #include "impacts.h"
@@ -28,7 +29,6 @@ enum
 #define k_havok_array_unowned_flag 0x80000000
 #define k_havok_array_capacity_mask 0x7fffffff
 #define k_breakable_surface_query_hit_capacity 0x200
-#define k_tag_index_mask 0xffff
 #define k_damage_event_collision_flag_bit 8
 #define k_breakable_surface_collision_resistance_limit 10.0f
 #define k_bits_per_dword_shift 5
@@ -224,7 +224,7 @@ void breakable_surface_try_shatter(long geometry_instance_index, long intact_bit
 		damage_parameters->damage_lower, damage_parameters->damage_upper) - damage_parameters->minimum_damage) *
 		hit->scale + damage_parameters->minimum_damage;
 	real probability = damage_get_armor_multiplier(damage_parameters->damage_group, damage_parameters->damage_group_b,
-		material->armor_group, material->armor_group_b);
+		material->armor_a, material->armor_b);
 	probability *= scaled_damage;
 	probability /= *resistance;
 

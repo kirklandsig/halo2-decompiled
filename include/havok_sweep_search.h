@@ -163,7 +163,7 @@ __forceinline void havok_sweep_find_overlap_pairs(c_havok_axis_sweep *sweep, s_h
 	   still open at its lower bound. Inside the query, keep those boxes and add any that start there. */
 	{
 		s_havok_sweep_endpoint *endpoint = sweep->axes[0].data + 1;
-		if (sweep->cells_used)
+		if (sweep->boundary_count)
 		{
 			/* Start with overlaps at the preceding cell's lower endpoint. The scan picks up
 			   boxes that start inside that cell. */

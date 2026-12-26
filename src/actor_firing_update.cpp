@@ -53,7 +53,6 @@
 
 enum
 {
-	k_actor_target_point = 2,
 	_weapon_overheated_bit = 1,
 	_actor_weapon_overheated_bit = 0,
 	_seat_interrupt_fire_on_acceleration_bit = 12,
@@ -68,13 +67,10 @@ enum
 	k_special_fire_row = 0x12,
 	k_hold_primary_row = 0x11,
 	k_tracking_row = 0xf,
-	k_double_fire_rate_modifier = 13,
 	k_first_weapon_barrel = 0,
 	k_second_weapon_barrel = 1,
 	k_blocked_fire_limit_seconds = 60,
-	k_minimum_shot_delay_ticks = 2,
-	k_bits_per_dword_shift = 5,
-	k_bits_per_dword_mask = 31
+	k_minimum_shot_delay_ticks = 2
 };
 
 enum
@@ -125,15 +121,6 @@ static inline s_combat_unit_view *combat_unit_get(long object_index)
 	return (s_combat_unit_view *)((s_moving_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
-// The safety check uses the first barrel even for a secondary shot.
-struct s_combat_barrel
-{
-	byte unknown00[0x90];
-	long projectile_definition_index;
-};
-
-CHECK_OFFSET(s_combat_barrel, projectile_definition_index, 0x90);
-
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
@@ -148,7 +135,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 	s_actor_combat_view *actor = actor_combat_get(actor_index);
 	long weapon_index = actor_find_active_weapon(actor_index);
 	long offhand_weapon_index = actor_unit_offhand_weapon(actor_index);
-	s_combat_weapon_entry *settings = NULL;
+	s_character_weapon_settings *settings = NULL;
 	s_weapon_definition *weapon_definition = NULL;
 	s_character_grenade_settings *grenade_settings = (s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
 	s_combat_unit_view *unit = NULL;
@@ -174,8 +161,8 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 	{
 		s_weapon_firing_view *weapon = (s_weapon_firing_view *)combat_unit_get(weapon_index);
 
-		weapon_definition = (s_weapon_definition *)actor_lookup_equipped_weapon_tag(actor_index);
-		settings = (s_combat_weapon_entry *)actor_get_character_weapon_settings(actor_index, weapon->definition_index);
+		weapon_definition = actor_lookup_equipped_weapon_tag(actor_index);
+		settings = (s_character_weapon_settings *)actor_get_character_weapon_settings(actor_index, weapon->definition_index);
 		if (field_bit_test(weapon->status_flags, _weapon_overheated_bit))
 			SET_FLAG(actor->weapon_status_flags, (long)_actor_weapon_overheated_bit, true);
 	}
@@ -335,7 +322,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 					long prop_ref_index = actor->target.target_prop_ref_index;
 					s_prop_datum *prop = prop_ref_get(prop_ref_index);
 					s_actor_object_observation *target_state = prop_state_get_from_ref(prop);
-					s_prop_tracking_view *target_view = prop_view_get_from_node((s_prop_node *)prop);
+					s_prop_tracking_view *target_view = prop_view_get_from_node((s_prop_datum *)prop);
 
 					actor->target_distance = prop->distance;
 					actor_get_prop_aim_point(actor_index, prop_ref_index, &aim_position, &actor->aim_position);
@@ -350,8 +337,8 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 					actor->is_target_cluster_inactive = true;
 					if (target_state->location.cluster_index != NONE)
 						actor->is_target_cluster_inactive = !TEST_FIELD_BIT(
-							g_current_game->active_clusters[target_state->location.cluster_index >> k_bits_per_dword_shift] &
-							(1 << (target_state->location.cluster_index & k_bits_per_dword_mask)));
+							g_current_game->active_clusters[target_state->location.cluster_index >> k_cluster_word_shift] &
+							(1 << (target_state->location.cluster_index & k_cluster_bit_mask)));
 				}
 				else
 				{
@@ -371,7 +358,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 				actor->uses_high_arc = false;
 				actor->uses_scatter_fire = actor->allows_scatter_fire && settings->scatter_distance > 0.0f;
 				if (!actor_aim_weapon_barrel(actor_index, weapon_index, k_first_weapon_barrel,
-					&origin, &aim_position, false, &actor->aim_direction, NULL, &actor->aim_distance, NULL, NULL))
+					&origin, &aim_position, false, &actor->combat_direction, NULL, &actor->aim_distance, NULL, NULL))
 				{
 					actor->target_type = _actor_target_none;
 				}
@@ -409,7 +396,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 						else
 							tolerance = k_burst_aim_cosine;
 						actor_resolve_aim_direction(actor_index, &forward);
-						if (tolerance > dot3f(&forward, &actor->aim_direction))
+						if (tolerance > dot3f(&forward, &actor->combat_direction))
 							aim_off_target_or_linear = true;
 					}
 					else
@@ -431,7 +418,8 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 		// Do not risk a blast near a friend.
 		if (allow_fire && actor->target_type > _actor_target_none && has_aim_position && weapon_definition->barrel_count > 0)
 		{
-			s_combat_barrel *barrel = (s_combat_barrel *)weapon_definition->barrels;
+			// Check the first barrel even for a secondary shot.
+			s_weapon_barrel_definition *barrel = weapon_definition->barrels;
 
 			if (barrel->projectile_definition_index != NONE)
 			{
@@ -493,10 +481,10 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 		}
 		if (!target_changed && actor->firing_state != _actor_firing_initial_delay &&
 			actor->firing_state != _actor_firing_primary_only && actor->firing_state != _actor_firing_idle)
-			actor->firing_pattern_blend_fraction += (ramp->end - ramp->start) / ((real)g_game_time_globals->ticks_per_second * ramp->seconds);
+			actor->firing_pattern_blend_fraction += (ramp->final_blend - ramp->initial_blend) / ((real)g_game_time_globals->ticks_per_second * ramp->seconds);
 		else
-			actor->firing_pattern_blend_fraction = ramp->start;
-		actor->firing_pattern_blend_fraction = PIN(actor->firing_pattern_blend_fraction, 0.0f, ramp->end);
+			actor->firing_pattern_blend_fraction = ramp->initial_blend;
+		actor->firing_pattern_blend_fraction = PIN(actor->firing_pattern_blend_fraction, 0.0f, ramp->final_blend);
 		if (!actor_blend_firing_patterns(actor_index, actor->firing_pattern_blend_fraction, &pattern))
 		{
 			if (actor->firing_state != _actor_firing_idle)
@@ -512,7 +500,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 		switch (next_state)
 		{
 		case _actor_firing_initial_delay:
-			if (!actor_start_initial_fire_delay(actor_index, (s_combat_delay const *)settings) && !aim_off_target_or_linear)
+			if (!actor_start_initial_fire_delay(actor_index, settings) && !aim_off_target_or_linear)
 			{
 				next_state = _actor_firing_burst;
 				actor_prepare_burst_aim(actor_index, (byte const *)&pattern, (byte const *)settings);
@@ -522,7 +510,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 			actor_prepare_burst_aim(actor_index, (byte const *)&pattern, (byte const *)settings);
 			break;
 		case _actor_firing_burst_delay:
-			actor_set_recovery_time(actor_index, (s_combat_wait_range const *)&pattern);
+			actor_set_recovery_time(actor_index, &pattern);
 			break;
 		}
 		actor->firing_state = next_state;
@@ -641,7 +629,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 			real rate = pattern.firing_rate;
 
 			// The campaign bonus applies only to enemies of the player team.
-			if (g_current_game->game_type == _game_state_campaign && g_campaign_modifiers_active[k_double_fire_rate_modifier] &&
+			if (g_current_game->game_type == _game_state_campaign && g_campaign_modifiers_active[_campaign_modifier_double_enemy_fire_rate] &&
 				team_is_enemy(k_ai_player_team, actor->team))
 				rate = pattern.firing_rate * k_enemy_fire_rate_scale;
 			if (actor->special_pending)

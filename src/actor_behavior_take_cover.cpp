@@ -22,6 +22,7 @@
 #include "vector_products.h"
 
 #include "actor_behavior_take_cover.h"
+#include "actor_behavior_cover_triggers.h"
 #include "vocalization_selection.h"
 #include "actor_state_and_controls.h"
 #include "character_tag_accessors.h"
@@ -63,8 +64,7 @@ enum
 	k_cover_object_capacity = 20,
 	k_marker_word_shift = 5,
 	k_marker_bit_mask = 31,
-	k_object_has_cover_flag = 4,
-	_dynamic_firing_points_cover = 1
+	k_object_has_cover_flag = 4
 };
 
 #define k_peek_duration_scale_seconds 2.0f
@@ -90,42 +90,6 @@ enum
 #define k_cover_pull_weight 10.0f
 #define k_cover_attractor_radius 3.0f
 
-// Cover and peek share this state. Starting a peek replaces the remaining cover time.
-struct s_actor_cover_state
-{
-	bool is_initialized;
-	bool needs_position;
-	short ticks;
-	bool is_in_cover;
-	byte unknown05;
-	bool is_ready_to_leave;
-	bool has_facing;
-	vector3f facing;
-	short dialogue_delay_ticks;
-	short exposure_grace_ticks;
-	bool waits_indefinitely;
-	bool has_pose;
-	byte unknown1a[2];
-	s_path_node_position point;
-	union { char pose_type; signed char signed_pose_type; };
-	bool should_keep_pose;
-	bool was_pose_accepted;
-	bool has_requested_reload;
-	byte unknown30[0x34 - 0x30];
-};
-CHECK_SIZE(s_actor_cover_state, 0x34);
-CHECK_OFFSET(s_actor_cover_state, is_in_cover, 4);
-CHECK_OFFSET(s_actor_cover_state, point, 0x1c);
-CHECK_OFFSET(s_actor_cover_state, pose_type, 0x2c);
-
-struct s_cover_slot
-{
-	s_slot_header header;
-	s_actor_cover_state cover;
-};
-CHECK_SIZE(s_cover_slot, 0x40);
-CHECK_OFFSET(s_cover_slot, cover, 0xc);
-
 struct s_vehicle_reposition_state
 {
 	bool has_destination;
@@ -137,17 +101,6 @@ CHECK_SIZE(s_vehicle_reposition_state, 0x34);
 CHECK_OFFSET(s_vehicle_reposition_state, ticks_beyond_range, 2);
 
 #define UNIT_POSE(unit_index) UNIT_ACTIONS_GET((s_unit_record *)ai_object_get(unit_index))->pose_mode
-
-// A negative duration keeps the actor in cover indefinitely.
-struct s_character_cover_settings
-{
-	byte unknown00[4];
-	real minimum_seconds;
-	real maximum_seconds;
-	byte unknown0c[0x18 - 0xc];
-	real exit_shield_threshold;
-};
-CHECK_OFFSET(s_character_cover_settings, exit_shield_threshold, 0x18);
 
 /* The same as random_real_between. The random value goes into a local first to match the original's code. */
 static inline real random_range(real lower, real upper)
@@ -193,7 +146,7 @@ bool __stdcall actor_behavior_peek_start(long actor_index, s_slot *slot)
 	s_actor_cover_state *state = (s_actor_cover_state *)slot->local_variables;
 
 	actor_cover_set_rounded_ticks(g_game_time_globals->ticks_per_second *
-		((random_next_real(&g_random_seeds->deterministic_seed, 0, 0) + 1.0f) * k_peek_duration_scale_seconds), &state->ticks);
+		((random_next_real(&g_random_seeds->deterministic_seed, 0, 0) + 1.0f) * k_peek_duration_scale_seconds), &state->remaining_ticks);
 	state->should_keep_pose = false;
 	return true;
 }
@@ -213,7 +166,7 @@ short __stdcall actor_behavior_peek_evaluate(long actor_index, s_slot *slot, s_s
 	{
 		short delay_seconds = k_peek_hit_minimum_seconds +
 			random_index(&g_random_seeds->deterministic_seed, k_peek_hit_delay_choices);
-		actor_cover_add_rounded_ticks((real)delay_seconds * g_game_time_globals->ticks_per_second, &state->ticks);
+		actor_cover_add_rounded_ticks((real)delay_seconds * g_game_time_globals->ticks_per_second, &state->remaining_ticks);
 		state->is_ready_to_leave = false;
 		actor_cover_set_rounded_ticks(g_game_time_globals->ticks_per_second * k_exposure_grace_seconds, &state->exposure_grace_ticks);
 		if (actor->prop_ref_index != NONE)
@@ -230,7 +183,7 @@ short __stdcall actor_behavior_peek_evaluate(long actor_index, s_slot *slot, s_s
 	}
 	else if (mode == _unit_pose_none)
 		result = _behavior_take_cover;
-	else if (state->ticks == 0)
+	else if (state->remaining_ticks == 0)
 	{
 		unit_request_by_type(unit_index, _unit_request_exit_pose);
 		g_actor_behavior_handler_table[_behavior_take_cover]->disabled_decision_stamp = g_actor_behavior_decision_stamp;
@@ -284,8 +237,8 @@ void __stdcall actor_behavior_peek_tick(long actor_index, s_slot *slot)
 {
 	s_actor_cover_state *state = (s_actor_cover_state *)slot->local_variables;
 
-	if (state->ticks > 0)
-		state->ticks--;
+	if (state->remaining_ticks > 0)
+		state->remaining_ticks--;
 }
 
 // Aims at the target and allows fire while the unit leans out of cover.
@@ -320,7 +273,7 @@ short __stdcall actor_behavior_cover_priority(long actor_index)
 // @retail 0x1ac430
 bool __stdcall actor_behavior_cover_start(long actor_index, s_slot *slot)
 {
-	s_character_cover_settings *character = (s_character_cover_settings *)actor_get_character_cover_settings(actor_index);
+	s_character_cover_thresholds *character = (s_character_cover_thresholds *)actor_get_character_cover_settings(actor_index);
 	s_actor_cover_state *state = (s_actor_cover_state *)slot->local_variables;
 	bool *keep_pose = &state->should_keep_pose;
 
@@ -344,11 +297,12 @@ bool __stdcall actor_behavior_cover_start(long actor_index, s_slot *slot)
 		actor_reset_movement_goal(actor_index);
 		if (g_math_real_zero > delay)
 		{
+			// Indefinite cover leaves remaining_ticks untouched, as in the original.
 			state->waits_indefinitely = true;
 		}
 		else
 		{
-			state->ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * delay);
+			state->remaining_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * delay);
 			state->waits_indefinitely = false;
 		}
 	}
@@ -392,7 +346,7 @@ short __stdcall actor_behavior_cover_evaluate(long actor_index, s_slot *slot, s_
 void __stdcall actor_behavior_cover_tick(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_character_cover_settings *character = (s_character_cover_settings *)actor_get_character_cover_settings(actor_index);
+	s_character_cover_thresholds *character = (s_character_cover_thresholds *)actor_get_character_cover_settings(actor_index);
 	s_actor_cover_state *state = (s_actor_cover_state *)slot_state_get(slot)->local_variables;
 
 	if (actor->prop_ref_index == NONE)
@@ -415,7 +369,7 @@ void __stdcall actor_behavior_cover_tick(long actor_index, s_slot *slot)
 			}
 			else
 			{
-				short remaining = --state->ticks;
+				short remaining = --state->remaining_ticks;
 
 				if (prop_is_marked_unreachable(actor->prop_ref_index))
 					state->is_ready_to_leave = false;
@@ -498,7 +452,7 @@ void __stdcall actor_behavior_cover_face_and_take(long actor_index, s_slot *slot
 				actor->aiming_target.vector = state->facing;
 				actor->requests_precise_facing = true;
 			}
-			else if (node->visibility >= k_visible_target ||
+			else if (node->visual_detection_level >= k_visible_target ||
 				k_fire_after_sighting_seconds >
 					(g_game_time_globals->game_time - view->last_seen_time) * g_game_time_globals->seconds_per_tick)
 			{
@@ -550,7 +504,7 @@ bool actor_cover_is_exposed(long actor_index, s_prop_node_view *prop)
 		if (k_perch_exposure_distance > prop->distance)
 			result = true;
 	}
-	else if (prop->visibility >= k_visible_target)
+	else if (prop->visual_detection_level >= k_visible_target)
 	{
 		result = true;
 	}
@@ -799,7 +753,7 @@ bool __stdcall actor_behavior_vehicle_reposition_move(long actor_index, s_slot *
 						if (alignment > k_roll_target_alignment)
 						{
 							vector3f destination_direction;
-							vector3d_from_points3d(&actor->position, &candidate.point, &destination_direction);
+							vector3d_from_points3d(&actor->position, &candidate.position, &destination_direction);
 							real destination_distance = vector3f_normalize_get_length(&destination_direction);
 							alignment = dot3f(&vehicle_forward, &destination_direction);
 							if (alignment > k_roll_destination_alignment)
@@ -838,18 +792,8 @@ struct s_cover_pathfinding_view
 	void *pathfinding;
 };
 
-struct s_cover_location_record
-{
-	byte unknown00[0x40];
-	dword active[1];
-	byte unknown44[0x484 - 0x44];
-};
-
 CHECK_OFFSET(s_cover_pathfinding_view, pathfinding_count, 0xc4);
 CHECK_OFFSET(s_cover_pathfinding_view, pathfinding, 0xc8);
-CHECK_OFFSET(s_cover_location_record, active, 0x40);
-CHECK_SIZE(s_cover_location_record, 0x484);
-
 // Collects up to 32 markers and their types from the nearest eligible object in a four-unit search.
 // An upright marker facing away from target_position lets the actor attach to the cover record.
 // That counts as success even if no marker projects onto a path. Failure clears the cover owner.
@@ -910,12 +854,12 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 			if (closest_object_index != NONE)
 			{
 				short marker_count = dynamic_firing_points_collect_markers(closest_object_index,
-					markers, marker_types, k_cover_marker_capacity);
+					markers, marker_types, k_dynamic_firing_point_limit);
 				if (marker_count > 0 && ((s_cover_pathfinding_view *)g_loaded_level_section)->pathfinding_count > 0 &&
 					((s_cover_pathfinding_view *)g_loaded_level_section)->pathfinding)
 				{
 					long record_index = NONE;
-					s_cover_location_record *record = NULL;
+					s_dynamic_firing_set *record = NULL;
 					for (short marker_index = 0; marker_index < marker_count; ++marker_index)
 					{
 						s_object_marker *marker = &markers[marker_index];
@@ -936,14 +880,14 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 								// Attach the actor as soon as the first marker qualifies.
 								if (record_index == NONE)
 								{
-									record_index = dynamic_firing_points_find(closest_object_index, _dynamic_firing_points_cover);
+									record_index = dynamic_firing_points_find(closest_object_index, _dynamic_firing_set_cover);
 									if (record_index == NONE)
 										record_index = dynamic_firing_points_create_cover(closest_object_index);
 									if (record_index == NONE)
 										break;
 									dynamic_firing_points_set_owner(actor_index, closest_object_index);
 									dynamic_firing_points_attach_actor(record_index, actor_index);
-									record = (s_cover_location_record *)g_ai_dynamic_firing_points->data + (record_index & 0xffff);
+									record = (s_dynamic_firing_set *)g_ai_dynamic_firing_points->data + (record_index & 0xffff);
 									result = true;
 								}
 
@@ -953,7 +897,7 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 								{
 									s_path_node_position path_point;
 									long sector_index;
-									if (dynamic_firing_points_project_marker(record_index, (s_record_motion_view const *)marker,
+									if (dynamic_firing_points_project_marker(record_index, marker,
 										marker_types[marker_index], NULL, &path_point, &sector_index) &&
 										sector_index != NONE && sector_index != k_invalid_sector_index)
 										dynamic_firing_points_add_marker(record_index, &path_point, marker_index,
@@ -987,7 +931,7 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 // to it.
 // @retail 0x1ac9e0
 bool actor_move_to_cover_position(long actor_index, s_reference reference, s_firing_position_candidate_view const *candidate,
-	byte *scratch, bool path_found, long previous_owner_index, s_actor_cover_marker const *markers, s_actor_cover_state *destination)
+	byte *scratch, bool path_found, long previous_owner_index, s_object_marker const *markers, s_actor_cover_state *destination)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
@@ -1000,7 +944,7 @@ bool actor_move_to_cover_position(long actor_index, s_reference reference, s_fir
 		firing_position->sector_index != NONE &&
 		firing_position->sector_index != k_invalid_sector_index)
 	{
-		result = actor_set_cover_pose_goal((s_actor_cover_pose const *)candidate, actor_index, reference,
+		result = actor_set_cover_pose_goal(candidate, actor_index, reference,
 			markers, false, &destination->point, &destination->facing, &destination->signed_pose_type, &pose_available);
 		if (result)
 		{
@@ -1055,7 +999,7 @@ done:
 // The markers themselves are still needed for the pose.
 union s_cover_search_workspace
 {
-	short marker_types[k_cover_marker_capacity];
+	short marker_types[k_dynamic_firing_point_limit];
 	s_firing_position_candidate_view candidate;
 };
 
@@ -1080,7 +1024,7 @@ bool __stdcall actor_find_and_enter_cover(long actor_index, s_actor_cover_state 
 		if (!REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none))
 			actor_remember_firing_position(actor_index, actor->claimed_firing_position, false);
 	}
-	s_object_marker markers[k_cover_marker_capacity];
+	s_object_marker markers[k_dynamic_firing_point_limit];
 	s_cover_search_workspace workspace;
 	if (!actor->is_awaiting_squad)
 		has_object_markers = actor_collect_object_cover_positions(actor_index,
@@ -1110,7 +1054,7 @@ bool __stdcall actor_find_and_enter_cover(long actor_index, s_actor_cover_state 
 	}
 	else
 		result = actor_move_to_cover_position(actor_index, reference, &workspace.candidate,
-			scratch, path_found, previous_owner_index, (s_actor_cover_marker const *)cover_markers, state);
+			scratch, path_found, previous_owner_index, cover_markers, state);
 	ai_scratch_buffer_release(scratch);
 	return result;
 }

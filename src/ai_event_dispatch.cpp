@@ -79,7 +79,7 @@ bool ai_event_actor_can_hear(long actor_index, long source_index, s_location con
 		{
 			s_actor_perception_origin origin;
 			if (actor_get_perception_origin(actor_index, &origin, point))
-				result = actor_rate_audibility(actor_index, (s_perception_origin_view const *)&origin,
+				result = actor_rate_audibility(actor_index, &origin,
 					point, location, event->sound_type, _perception_full) >= _detection_faint;
 		}
 	}
@@ -140,7 +140,7 @@ void __stdcall ai_event_on_unit_contact(long object_index, long actor_index)
 			node->event_remaining_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second);
 		}
 		actor_update_object_knowledge(actor_index, object_index, _knowledge_contact, prop_ref_index, NONE, NONE);
-		s_prop_tracking_view *tracking = prop_view_get_from_node((s_prop_node *)node);
+		s_prop_tracking_view *tracking = prop_view_get_from_node((s_prop_datum *)node);
 		if (tracking)
 			tracking->extra_priority = k_prop_high_priority;
 		actor_look_at_contact(actor_index, prop_ref_index);
@@ -180,7 +180,7 @@ void ai_event_deliver_to_actor(long actor_index, long source_index, long object_
 			if (node)
 			{
 				s_actor_object_observation *observation = prop_state_get_from_ref(node);
-				s_prop_tracking_view *tracking = prop_view_get_from_node((s_prop_node *)node);
+				s_prop_tracking_view *tracking = prop_view_get_from_node((s_prop_datum *)node);
 				node->detection_level = _detection_high;
 				observation->has_fired_recently = true;
 				observation->has_perception_update = true;

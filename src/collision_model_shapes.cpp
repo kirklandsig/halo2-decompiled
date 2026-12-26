@@ -7,33 +7,6 @@
 #include "level_collision_shape.h"
 
 #define k_bsp_shape_storage_size 0x70
-#define k_collision_model_bsp_entry_size 0x44
-#define k_collision_model_bsp_data_offset 4
-
-/* The two arrays run in parallel. Each entry in bsps starts with the node index and three padding
-   bytes. The corresponding entry in bsp_trees holds the surface collection, tree and wrapper. */
-struct s_permutation_physics_shapes
-{
-	byte field_0[8];
-	byte *bsps;
-	long bsp_tree_count;
-	byte *bsp_trees;
-};
-
-struct s_collision_model_region
-{
-	long field_0;
-	long permutation_count;
-	s_permutation_physics_shapes *permutations;
-};
-
-struct s_collision_model_regions_view
-{
-	byte field_0[0x1c];
-	long region_count;
-	s_collision_model_region *regions;
-};
-
 // Builds the shapes of every BSP in every region and permutation of a collision model.
 // @retail 0x2122b0
 void collision_model_construct_shapes(long tag_index)
@@ -47,7 +20,7 @@ void collision_model_construct_shapes(long tag_index)
 			s_permutation_physics_shapes *permutation = &region->permutations[permutation_index];
 			for (long bsp_index = 0; bsp_index < permutation->bsp_tree_count; bsp_index++)
 			{
-				byte *bsp_entries = permutation->bsps;
+				byte *bsp_entries = (byte *)permutation->bsps;
 
 				collision_bsp_construct_shapes(
 					(long)(permutation->bsp_trees + bsp_index * k_bsp_shape_storage_size),

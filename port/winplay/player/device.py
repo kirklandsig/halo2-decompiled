@@ -49,7 +49,7 @@ def device_specs(obj=DEVICE_OBJECT, group=DEVICE_GROUP, flag=DEVICE_FLAG):
     0x38 bytes each, the place at +0x24), the control's header type and its object's bounding centre, radius, place and
     forward vector, its flags, its two group handles (+0x130 and +0x13c, src/devices.cpp's s_device; a handle's low 16 bits
     are the group's index) and its control flags (+0x1cc, src/ devices.cpp's s_control), and the group's flags and value
-    (12-byte records, the flags at +2 and the value at +4, src/devices.cpp's s_device_group); the object headers are 12
+    (12-byte records, the flags at +2 and the value at +4, include/devices.h's s_device_group); the object headers are 12
     bytes, the type at +3 and the object at +8 (include/object_dispatch.h)."""
     header = 12 * obj
     thing = "g_object_headers->0x44->0x%x" % (header + 8)

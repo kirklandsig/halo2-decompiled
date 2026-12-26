@@ -16,7 +16,7 @@
      the source alpha, added. The values are the public OpenGL
      specification's numbers for those factors and operations, which the
      graphics unit takes as they are.
-   - The texture modes: light_transfer_set_section_offsets's own program (PSTextureModes
+   - The texture modes: fullscreen_passes.cpp's own program (PSTextureModes
      0x2621, PSDotMapping 0x11) reads a flat texture on stage 0, takes a
      dot product on stage 1 (mode 17) and reads stage 2 at two dot
      products (mode 9), both mapping the texel as signed values (mapping
@@ -74,7 +74,7 @@ static void port_pixel_begin_stage(struct port_pixel_state *state, DWORD stage)
 	int known = 1;
 	state->texture_modes[stage] = mode;
 	/* the mapping of the texel a dot-product mode reads: 4 bits a stage from
-	   stage 1 (light_transfer_set_section_offsets's 0x11: stages 1 and 2); the
+	   stage 1 (fullscreen_passes.cpp's 0x11: stages 1 and 2); the
 	   stage it reads: stage 2's choice in bits 16 to 19 and stage 3's in bits
 	   20 to 23 of PSInputTexture, stage 1 always stage 0 */
 	state->dot_mappings[stage] = stage ? (state->definition.PSDotMapping >> (4 * (stage - 1))) & 7 : 0;
@@ -111,7 +111,7 @@ static void port_pixel_begin_stage(struct port_pixel_state *state, DWORD stage)
 		break;
 	case 9:
 		/* a flat texture at two dot products: stage 2 after a dot product on
-		   stage 1 (light_transfer_set_section_offsets's 0x2621) */
+		   stage 1 (fullscreen_passes.cpp's 0x2621) */
 		known = stage == 2 && state->texture_modes[1] == 17;
 		if (known)
 			port_sampler_setup(stage, &state->samplers[stage], 0);
@@ -318,7 +318,7 @@ int port_pixel_begin(struct port_pixel_state *state)
 		port_pixel_note("graphics: a blend operation the pixel stage does not know: taken as adding");
 	/* the depth test: D3DRS_ZENABLE 1 tests the window z, 2 (what the
 	   game sets for its 3D draws: render_visibility_lists.cpp,
-	   view_projection_and_weather.cpp, light_transfer_set_section_offsets) tests w. The game scales its projection so w is
+	   view_projection_and_weather.cpp, fullscreen_passes.cpp) tests w. The game scales its projection so w is
 	   in 24-bit depth units: depth_range_apply_parameters sets the far clip plane to
 	   16777215 and the near one to near over far times 16777215, so w at
 	   the far plane is the largest depth word; the word holds w as it is.
@@ -406,7 +406,7 @@ static float port_lookup_lod(struct port_pixel_state const *state, DWORD stage, 
 /* the vector a dot-product mode makes of the texel it reads (red, green,
    blue as x, y, z), by the stage's mapping: 0 the parts as they are (0 to
    1); 1 each byte as a signed value about 128 (128 is 0, 255 is 1: the
-   mapping light_transfer_set_section_offsets's program asks for, under which the flat normal
+   mapping fullscreen_passes.cpp's program asks for, under which the flat normal
    0x8080ff is 0, 0, 1); 2 and 3 the byte as a two's complement number,
    over 127.5 with a half added, or over 127; 4 two 16-bit values (alpha
    above red, green above blue) as fractions with a third part of 1; 5 to

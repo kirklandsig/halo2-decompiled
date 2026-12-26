@@ -23,6 +23,8 @@
 #include <string.h>
 
 #include "actor_unit_management.h"
+#include "prop_tracking_samples.h"
+#include "actor_movement.h"
 #include "simulation_entity_create.h"
 #include "unit_weapon_queries.h"
 #include "unit_object_type.h"
@@ -50,12 +52,9 @@
 
 enum
 {
-	k_unit_forbids_fire_flag = 2,
 	k_team_unspecified = 0,
-	k_offhand = 1,
 	k_neutral_aiming_mode = 1,
-	k_character_variant_capacity = 64,
-	_character_assault_eligible_bit = 3
+	k_character_variant_capacity = 64
 };
 
 #define k_squad_identifier_mask 0xffff0000
@@ -97,7 +96,7 @@ long actor_unit_offhand_weapon(long actor_index)
 	if (actor->unit_index != NONE)
 	{
 		long unit_index = actor->unit_index;
-		result = unit_inventory_weapon_index(unit_index, ((s_unit_record *)ai_object_get(actor->unit_index))->weapon_slots[k_offhand]);
+		result = unit_inventory_weapon_index(unit_index, ((s_unit_record *)ai_object_get(actor->unit_index))->weapon_slots[_unit_hand_offhand]);
 	}
 	return result;
 }
@@ -114,7 +113,7 @@ bool actor_can_fire(long actor_index)
 	{
 		s_ai_weapon_definition *definition = (s_ai_weapon_definition *)g_tag_instances[ai_object_get(weapon_index)->definition_index & 0xffff].bytes;
 		result = !TEST_FIELD_BIT(definition->is_melee_weapon);
-		if (result && actor->unit_index != NONE && (ai_object_get(actor->unit_index)->attack_restrictions & k_unit_forbids_fire_flag))
+		if (result && actor->unit_index != NONE && (ai_object_get(actor->unit_index)->ai_combat_flags & k_combat_restriction_no_firing))
 			result = false;
 	}
 	return result;
@@ -208,26 +207,17 @@ PRIVATE inline long actor_query_root(long index)
 	return result;
 }
 
-struct s_actor_object_sample
-{
-	point3f point;
-	point3f center;
-	vector3f direction;
-	s_location location;
-	vector3f velocity;
-};
-
 // Samples the object's world position and facing, but takes velocity and location from the root object.
 // The sight point is the head marker on bipeds and vehicles and the world position on other objects.
 // @retail 0x1e3a00
-void actor_sample_object_motion(long object_index, s_actor_object_sample *sample)
+void actor_sample_object_motion(long object_index, s_actor_perception_origin *sample)
 {
 	// The sample pointer stays on the stack to match the original's code.
-	s_actor_object_sample *const *sample_reference = &sample;
-	point3f *point_output = &(*sample_reference)->point;
+	s_actor_perception_origin *const *sample_reference = &sample;
+	point3f *point_output = &(*sample_reference)->sight_point;
 	s_object_common_datum *object = actor_query_object(object_index);
-	object_get_world_position(object_index, &(*sample_reference)->center);
-	(*sample_reference)->direction = object->forward;
+	object_get_world_position(object_index, &(*sample_reference)->position);
+	(*sample_reference)->forward = object->forward;
 	if ((1 << object->object_type) & k_object_unit_mask)
 	{
 		s_object_marker marker;
@@ -241,36 +231,19 @@ void actor_sample_object_motion(long object_index, s_actor_object_sample *sample
 	(*sample_reference)->location = root->location;
 }
 
-// The tag pairs a model variant override with the index stored on the unit.
-struct s_actor_variant_entry
-{
-	long model_variant_override;
-	short variant;
-	byte unknown06[6];
-};
-
-CHECK_SIZE(s_actor_variant_entry, 0xc);
-
-struct s_actor_variant_definition
-{
-	byte unknown00[0x2c];
-	long count;
-	s_actor_variant_entry *entries;
-};
-
 // Chooses the variant for a new unit of a character: the one that the fewest of its actors have now, at
 // random among equals. Returns the model variant override, or 0 when the character has no usable variant.
 // @retail 0x1e06b0
 long actor_choose_character_variant(long tag_index)
 {
 	long result = 0;
-	s_actor_variant_definition *definition = (s_actor_variant_definition *)g_tag_instances[tag_index & 0xffff].bytes;
-	if (definition->count == 1)
+	s_character_definition *definition = (s_character_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+	if (definition->variant_count == 1)
 	{
-		result = definition->entries[0].model_variant_override;
+		result = definition->variants[0].model_variant_override;
 		goto done;
 	}
-	if (definition->count > 1)
+	if (definition->variant_count > 1)
 	{
 		signed char counts[k_character_variant_capacity];
 		signed char tied_entry_indices[k_character_variant_capacity];
@@ -291,12 +264,12 @@ long actor_choose_character_variant(long tag_index)
 		// Keep all variants tied for the smallest population.
 		short choice_count = 0;
 		short minimum = 32767;
-		for (short i = 0; i < definition->count; i++)
+		for (short i = 0; i < definition->variant_count; i++)
 		{
-			s_actor_variant_entry *entry = &definition->entries[i];
-			if (entry->model_variant_override && entry->variant >= 0 && entry->variant < k_character_variant_capacity)
+			s_actor_variant_entry *entry = &definition->variants[i];
+			if (entry->model_variant_override && entry->model_variant_index >= 0 && entry->model_variant_index < k_character_variant_capacity)
 			{
-				short count = counts[entry->variant];
+				short count = counts[entry->model_variant_index];
 				if (count < minimum)
 				{
 					tied_entry_indices[0] = (signed char)i;
@@ -316,7 +289,7 @@ long actor_choose_character_variant(long tag_index)
 			dword seed = g_random_seeds->deterministic_seed * 0x19660d + 0x3c6ef35f;
 			g_random_seeds->deterministic_seed = seed;
 			short choice = (short)(((seed >> 16) * choice_count) >> 16);
-			result = definition->entries[tied_entry_indices[choice]].model_variant_override;
+			result = definition->variants[tied_entry_indices[choice]].model_variant_override;
 		}
 	}
 done:
@@ -485,7 +458,7 @@ void actor_clear_bsp_locations(long actor_index)
 			view->is_joint_search_complete = false;
 			view->is_search_complete = false;
 			view->has_search_failed = false;
-			view->search_mode = _search_inactive;
+			view->search_mode = _search_last_known_position;
 			view->needs_search_restart = true;
 			view->needs_joint_search_restart = true;
 			view->is_last_position_checked = false;
@@ -532,7 +505,7 @@ void actor_on_object_deleted(long actor_index, long object_index)
 		actor->vehicle_index = NONE;
 		actor->is_driver = 0;
 		actor->is_passenger = 0;
-		actor->steering_mode = 0;
+		actor->steering_mode = _actor_steer_unit;
 	}
 	if (actor->weapon_holder_index == *object_reference)
 	{
@@ -587,14 +560,14 @@ void __stdcall actor_release_and_unlink(long actor_index, bool count_casualty)
 	// Withdraw outstanding invitations before releasing group membership.
 	for (short memory_index = 0; memory_index < k_maximum_joint_invitations; memory_index++)
 	{
-		if (actor->memory[memory_index].type != NONE)
+		if (actor->joint_invitations[memory_index].type != NONE)
 		{
 			s_actor_view *owner = actor_get(actor_index);
-			s_slot_memory_entry *memory = &owner->memory[memory_index];
+			s_joint_invitation *memory = &owner->joint_invitations[memory_index];
 			joint_state *joint = (joint_state *)(g_joint_states->data + (memory->joint_index & 0xffff) * (long)sizeof(joint_state));
 			joint->participants[memory->participant_index].actor_index = NONE;
 			joint->participants[memory->participant_index].status = _participant_withdrawn;
-			owner->memory[memory_index].type = NONE;
+			owner->joint_invitations[memory_index].type = NONE;
 		}
 	}
 
@@ -613,8 +586,8 @@ void __stdcall actor_release_and_unlink(long actor_index, bool count_casualty)
 	{
 		actor_on_prop_removed(actor_index, prop_walk.index);
 		s_prop_node_view *node = prop_node_get(prop_walk.index);
-		if (node->view_index != NONE)
-			record_pool_release(g_prop_trackings, node->view_index);
+		if (node->tracking_index != NONE)
+			record_pool_release(g_prop_trackings, node->tracking_index);
 		record_pool_release(g_prop_references, prop_walk.index);
 	}
 	actor->first_prop_ref_index = NONE;
@@ -663,7 +636,7 @@ void __stdcall actor_release_and_unlink(long actor_index, bool count_casualty)
 	dword *character_flags = (dword *)character_general_settings_get(actor_get(actor_index)->character_index);
 	bool counted = false;
 	if (character_flags)
-		counted = ((*character_flags >> _character_assault_eligible_bit) & 1) != 0;
+		counted = ((*character_flags >> _character_assault_bit) & 1) != 0;
 	if (counted)
 	{
 		s_ai_assault_state *assault = (s_ai_assault_state *)g_ai_assault_state;

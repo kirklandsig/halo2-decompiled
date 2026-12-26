@@ -6,25 +6,10 @@
 #include "simulation_objects.h"
 #include "object_deletion.h"
 
-enum e_havok_collidable_owner_kind
-{
-	_havok_collidable_owner_kind_entity = 1
-};
-
-#define k_havok_component_outside_world_flag 1
-
-struct s_havok_boundary_collidable
-{
-	byte field_0[0x18];
-	long owner_kind;
-	long field_1c;
-	hkEntity *entity;
-};
-
 struct s_havok_boundary_overlap_event
 {
-	long field_0;
-	s_havok_boundary_collidable *collidable;
+	long unknown00;
+	s_havok_overlap_body *body;
 };
 
 // Marks the component as outside the world. On a distributed client, an object linked to a
@@ -33,9 +18,9 @@ struct s_havok_boundary_overlap_event
 // @retail 0x2789f0
 void c_havok_overlap_listener::havok_boundary_on_overlap(s_havok_boundary_overlap_event *event)
 {
-	if (event->collidable->owner_kind == _havok_collidable_owner_kind_entity)
+	if (event->body->type == _havok_collidable_kind_rigid_body)
 	{
-		hkEntity *overlapping_entity = event->collidable->entity;
+		hkEntity *overlapping_entity = event->body->entity;
 		if (overlapping_entity)
 		{
 			long component_index = havok_entity_property_get(overlapping_entity, HAVOK_PROPERTY_COMPONENT_INDEX);

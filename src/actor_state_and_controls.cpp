@@ -228,7 +228,7 @@ bool actor_can_activate(long actor_index)
 			{
 				s_handler_object_view *object = (s_handler_object_view *)actor_query_object(object_index);
 				long creature_index = object_index;
-				s_object_ai_data *links = object->unit_flags == 0 ?
+				s_object_ai_data *links = object->controller_type == 0 ?
 					(s_object_ai_data *)((byte *)object + object->ai_offset) : NULL;
 				object_index = links ? links->next_creature_index : NONE;
 				if (actor_query_enabled(actor_query_root(creature_index)))
@@ -290,7 +290,7 @@ bool actor_is_in_active_clusters(long actor_index, const dword *clusters)
 				{
 					s_handler_object_view *object = (s_handler_object_view *)actor_query_object(object_index);
 					long creature_index = object_index;
-					s_object_ai_data *links = object->unit_flags == 0 ?
+					s_object_ai_data *links = object->controller_type == 0 ?
 						(s_object_ai_data *)((byte *)object + object->ai_offset) : NULL;
 					object_index = links ? links->next_creature_index : NONE;
 					long cluster = actor_query_object(actor_query_root(creature_index))->location.cluster_index;

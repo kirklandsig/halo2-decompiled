@@ -14,8 +14,25 @@ enum
 	k_pathfinding_edge_side_count = 2
 };
 
+struct s_contact_surface_owner;
+
+/* The first short of each mapping pair gives the owner of a structure instance, or NONE. */
+struct s_contact_surface_table
+{
+	long count;
+	byte unknown04[0x30 - 4];
+	long owner_count;
+	s_contact_surface_owner *owners;
+	byte unknown38[8];
+	long mapping_count;
+	short (*mapping)[2];
+};
+
+CHECK_OFFSET(s_contact_surface_table, mapping_count, 0x40);
+CHECK_OFFSET(s_contact_surface_table, mapping, 0x44);
+
 struct s_motion_adjustment_result;
-struct s_motion_adjustment;
+struct s_biped_movement_input;
 struct s_flight_control_input;
 struct s_flight_direction_result;
 struct s_character_flight_recovery;
@@ -152,7 +169,7 @@ long __fastcall pathfinding_find_contact_sector(
 /* Scales the requested flight velocity and converts it to world space. The velocity changes by at most the
    acceleration times the tick duration. Each call also counts down one tick of flight recovery. */
 void __stdcall character_physics_compute_flight_velocity(
-	long *ticks, s_motion_adjustment_result *out, s_motion_adjustment const *state);
+	long *ticks, s_motion_adjustment_result *out, s_biped_movement_input const *state);
 
 /* Chooses the direction of the flight animation from the stronger horizontal control. The result is 1 for idle,
    2 for right, 3 for left, 4 for forward and 5 for back. */

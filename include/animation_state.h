@@ -70,7 +70,8 @@ enum
 struct rigid_transform_scaled;
 struct s_blend_orientation;
 
-/* The state advances its blend counters once per game tick. */
+/* The state advances its counters once per tick through the signed view s_blend_counter.
+   s_unit_animation_slot stores the same fields for each unit fade. */
 struct s_animation_blend_counter
 {
 	byte progress_ticks;
@@ -91,7 +92,7 @@ struct s_animation_names
 	long set;
 };
 
-/* One sampled pose in the object's array of node orientations. */
+/* One sampled pose. s_blend_orientation in animation_blend_counter.cpp indexes translation as an array. */
 struct s_animation_node_orientation
 {
 	real quaternion[k_animation_quaternion_component_count];
@@ -103,7 +104,7 @@ struct s_animation_node_orientation
 struct s_animation_state
 {
 	c_animation_channel channels[k_animation_state_channel_count];
-	s_animation_blend_counter unknown60; /* advances with pose_blend, but no pose reads its weight here */
+	s_animation_blend_counter second_blend; /* advances with pose_blend, but no pose reads its weight here */
 	s_animation_blend_counter pose_blend; /* the blend from the pose an earlier animation left */
 	long graph_tag_index; /* NONE after reset */
 	word flags;

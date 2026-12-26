@@ -1,19 +1,12 @@
 // @flags /O2 /GL-
 // The physics world moves simulation islands between active and inactive lists as bodies wake
 // and sleep. Its queues hold references to bodies and constraints until it can process requests.
+#include "havok_boolean.h"
 #include "havok_growable_array.h"
 #include "havok_world_island_transitions.h"
 #include "world_pair_filter.h"
 #include "havok_island_activation_events.h"
 #include "havok_reference.h"
-
-class hkBool
-{
-public:
-	hkBool() {}
-
-	char m_bool;
-};
 
 struct s_havok_activation_event_world;
 

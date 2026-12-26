@@ -9,7 +9,7 @@
 class c_havok_allocated_capsule : public c_havok_rounded_shape_base
 {
 public:
-	HAVOK_REFERENCED_NEW(0x22)
+	HAVOK_REFERENCED_NEW(k_havok_shape_memory_tag)
 
 	__m128 first;
 	__m128 second;
@@ -35,21 +35,6 @@ c_havok_allocated_capsule::c_havok_allocated_capsule(s_havok_rounded_primitive_s
 #include "layout_checks.h"
 #include "physics_part_tables.h"
 #include "havok_sphere_cast.h"
-
-/* The descriptor matches the definition in havok_capsule_vertex_layout.cpp. */
-struct s_havok_capsule_vertex_layout
-{
-	long kind;
-	bool flag;
-	long stride;
-
-	s_havok_capsule_vertex_layout(long kind_, long stride_, bool flag_)
-	{
-		kind = kind_;
-		stride = stride_;
-		flag = flag_;
-	}
-};
 
 CHECK_LAYOUT(offsetof(c_havok_allocated_capsule, radius) == offsetof(c_physics_capsule_shape, radius));
 CHECK_LAYOUT(offsetof(c_havok_allocated_capsule, first) == offsetof(c_physics_capsule_shape, endpoint_a));
@@ -101,7 +86,7 @@ void c_havok_allocated_capsule::collect_hit(void const *query, s_havok_hit_body_
 	heap_capsule_segment(this)->c_radius_part::collect_hit(query, body, collector);
 }
 
-s_havok_capsule_vertex_layout c_havok_allocated_capsule::get_descriptor() const
+s_havok_shape_vertex_layout c_havok_allocated_capsule::get_descriptor() const
 {
 	return heap_capsule_segment(this)->c_physics_capsule_shape::get_descriptor();
 }

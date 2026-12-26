@@ -8,12 +8,14 @@
 #include "layout_checks.h"
 #include "vector_magnitudes.h"
 #include "path_point_positions.h"
+#include "firing_position_ownership.h"
 #include "hs_scheduler.h"
 
 enum { k_squad_area_tail_words = 19 };
 
 /* One place the squad can spawn. NONE for a character, weapon or vehicle uses the squad's choice.
-   A placed vehicle can take over the spawn and release the actor later. */
+   A placed vehicle can take over the spawn and release the actor later. The scenario packs these
+   on two-byte boundaries. Temporary spawns use s_actor_spawn_placement. */
 #pragma pack(push, 2)
 struct s_squad_starting_location
 {
@@ -226,6 +228,12 @@ CHECK_OFFSET(s_order_area_switch, count, 0x4);
 CHECK_OFFSET(s_order_area_switch, short_count, 0x4);
 CHECK_OFFSET(s_order_area_switch, entries, 0x8);
 
+enum
+{
+	k_order_target_player_flag = 0x10,
+	k_order_use_squad_areas_flag = 0x20
+};
+
 /* A scenario order sets the squad's style, alertness and areas. Its flags can protect it from group
    orders, keep the squad awake, target a player or borrow another squad's areas. */
 struct s_scenario_order
@@ -267,22 +275,6 @@ CHECK_OFFSET(s_scenario_order, masks, 0x70);
 CHECK_OFFSET(s_scenario_order, transition_count, 0x74);
 CHECK_OFFSET(s_scenario_order, transitions, 0x78);
 
-/* A zone's firing position. The search uses the point and sector to estimate travel distance. */
-struct s_candidate_position
-{
-	s_path_node_position point;
-	short area_index;
-	short cluster_index;
-	long sector; /* NONE outside the pathfinding sectors. */
-	vector2f facing_angles; /* Yaw and pitch in radians. */
-};
-CHECK_SIZE(s_candidate_position, 0x20);
-CHECK_OFFSET(s_candidate_position, point, 0x0);
-CHECK_OFFSET(s_candidate_position, area_index, 0x10);
-CHECK_OFFSET(s_candidate_position, cluster_index, 0x12);
-CHECK_OFFSET(s_candidate_position, sector, 0x14);
-CHECK_OFFSET(s_candidate_position, facing_angles, 0x18);
-
 /* A firing area groups consecutive positions in a zone. Its cluster mask can wake a squad. */
 struct s_candidate_range
 {
@@ -310,7 +302,7 @@ struct s_candidate_block
 	short structure_index;
 	byte unknown26[0x2];
 	long count;
-	s_candidate_position *positions;
+	s_firing_position_definition_view *positions;
 	long range_count;
 	s_candidate_range *ranges;
 };

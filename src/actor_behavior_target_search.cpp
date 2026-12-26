@@ -23,7 +23,6 @@ enum
 	_search_timeout = 1,
 	_dialogue_announce_search = 0x2c,
 	_firing_position_after_search = 8,
-	k_search_area_history_count = 5,
 	k_after_search_states = 0x47f, // Alert states 0 through 6 on foot.
 	k_search_restart_index = 2 // needs_search_restart in s_prop_tracking_view.
 };
@@ -161,37 +160,24 @@ void __stdcall actor_behavior_after_search_control(long actor_index, s_slot *slo
 	actor_get(actor_index)->allows_idle_animation = true;
 }
 
-// Each prop remembers the current area and a ring of recently searched areas.
-struct s_prop_search_history_view
-{
-	byte unknown00[0x3e];
-	s_reference history[k_search_area_history_count];
-	char history_index;
-	char history_count;
-	s_reference current;
-	byte unknown58[sizeof(s_ai_prop) - 0x58];
-};
-
-CHECK_SIZE(s_prop_search_history_view, sizeof(s_ai_prop));
-
 s_reference g_ai_area_reference_none = {NONE, NONE};
 
-inline s_prop_search_history_view *prop_get_search_history(long prop_index)
+inline s_ai_prop *prop_get_search_history(long prop_index)
 {
-	return (s_prop_search_history_view *)(g_props->data + (prop_index & 0xffff) * sizeof(s_prop_search_history_view));
+	return (s_ai_prop *)(g_props->data + (prop_index & 0xffff) * sizeof(s_ai_prop));
 }
 
 // Moves the area that is searched now, if any, into the history of the last five. Always returns true.
 // @retail 0x1b6010
 bool prop_search_record_area(long prop_index)
 {
-	s_prop_search_history_view *search = prop_get_search_history(prop_index);
+	s_ai_prop *search = prop_get_search_history(prop_index);
 
-	if (!REFERENCE_EQUAL(search->current, g_ai_area_reference_none))
+	if (!REFERENCE_EQUAL(search->current_area, g_ai_area_reference_none))
 	{
-		search->history[search->history_index] = search->current;
-		search->current.entry_index = NONE;
-		search->current.block_or_type = NONE;
+		search->history.areas[search->history_index] = search->current_area;
+		search->current_area.entry_index = NONE;
+		search->current_area.block_or_type = NONE;
 		search->history_index = (search->history_index + 1) % k_search_area_history_count;
 		search->history_count = search->history_count + 1 > k_search_area_history_count ?
 			k_search_area_history_count : search->history_count + 1;
@@ -207,7 +193,7 @@ bool prop_search_has_visited_area(long prop_index, short zone_index, short area_
 	bool result = false;
 	short const *zone_reference = &zone_index;
 	short const *area_reference = &area_index;
-	s_prop_search_history_view *search = prop_get_search_history(prop_index);
+	s_ai_prop *search = prop_get_search_history(prop_index);
 	s_reference reference;
 
 	/* Search history stores the zone in entry_index and the area in block_or_type.
@@ -216,7 +202,7 @@ bool prop_search_has_visited_area(long prop_index, short zone_index, short area_
 	reference.block_or_type = *area_reference;
 	for (short i = 0; i < search->history_count; i++)
 	{
-		if (REFERENCE_EQUAL(reference, search->history[i]))
+		if (REFERENCE_EQUAL(reference, search->history.areas[i]))
 		{
 			result = true;
 			break;
@@ -233,10 +219,10 @@ bool prop_search_set_new_area(long prop_index, short zone_index, short area_inde
 
 	if (!prop_search_has_visited_area(prop_index, zone_index, area_index))
 	{
-		s_prop_search_history_view *search = prop_get_search_history(prop_index);
+		s_ai_prop *search = prop_get_search_history(prop_index);
 
-		search->current.entry_index = zone_index;
-		search->current.block_or_type = area_index;
+		search->current_area.entry_index = zone_index;
+		search->current_area.block_or_type = area_index;
 		result = true;
 	}
 	return result;

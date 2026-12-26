@@ -12,6 +12,7 @@
 #include "actor_path_movement.h"
 #include "object_script_values.h"
 #include "actor_behavior_follow_leader.h"
+#include "scenario_squads.h"
 #include "squads.h"
 #include "simulation_entity_create.h"
 #include "ai_path_locations.h"
@@ -20,8 +21,6 @@
 
 enum
 {
-	k_order_target_player_flag = 0x10,
-	k_order_use_linked_squad_flag = 0x20,
 	_firing_position_search_search = 5,
 	_steering_mode_forward_flight = 4
 };
@@ -112,11 +111,11 @@ short __stdcall actor_behavior_follow_priority(long actor_index)
 	{
 		s_squad_datum *squad = (s_squad_datum *)(g_squads->data + (actor->squad_index & 0xffff) * sizeof(s_squad_datum));
 
-		s_scenario_order_follow_view *order = squad->order_index != NONE ?
-			&((s_scenario_follow_orders_view *)g_scenario)->orders[squad->order_index] : NULL;
+		s_scenario_order *order = squad->order_index != NONE ?
+			&g_scenario->orders[squad->order_index] : NULL;
 
 		if (order && ((order->flags & k_order_target_player_flag) ||
-			((order->flags & k_order_use_linked_squad_flag) && order->linked_squad_index != NONE)) &&
+			((order->flags & k_order_use_squad_areas_flag) && order->area_squad_index != NONE)) &&
 			squad->target_object_index != NONE &&
 			!game_is_team_hostile(actor->team, object_get(squad->target_object_index)->team))
 		{
@@ -139,7 +138,7 @@ short __stdcall actor_behavior_follow_priority(long actor_index)
 				for (short i = 0; i < count; i++)
 				{
 					vector3f entry_offset;
-					vector3d_from_points3d(&position, &entries[i].point, &entry_offset);
+					vector3d_from_points3d(&position, &entries[i].position, &entry_offset);
 					if (maximum_distance_squared > length_sq3f(&entry_offset))
 					{
 						result = k_actor_priority_high;
@@ -173,10 +172,10 @@ short __stdcall actor_behavior_follow_evaluate(long actor_index, s_slot *slot, b
 
 		if (squad->order_index != NONE)
 		{
-			s_scenario_order_follow_view *order = &((s_scenario_follow_orders_view *)g_scenario)->orders[squad->order_index];
+			s_scenario_order *order = &g_scenario->orders[squad->order_index];
 
 			if (order && ((order->flags & k_order_target_player_flag) ||
-				((order->flags & k_order_use_linked_squad_flag) && order->linked_squad_index != NONE)) &&
+				((order->flags & k_order_use_squad_areas_flag) && order->area_squad_index != NONE)) &&
 				squad->target_object_index != NONE)
 			{
 				result = g_actor_behavior_result_continue;

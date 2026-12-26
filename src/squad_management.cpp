@@ -106,14 +106,9 @@ enum
 {
 	k_order_protected_flag = 1,
 	k_order_keep_awake_bit = 1,
-	k_order_target_player_flag = 0x10,
-	k_order_use_squad_areas_flag = 0x20,
 	k_order_any_trigger = 0,
 	k_order_trigger_inverted_flag = 1,
 	k_order_dialogue_base = 0x6e,
-	k_area_type_two = 2,
-	k_area_type_zero_flag = 1,
-	k_area_type_two_flag = 1 << k_area_type_two,
 	k_all_area_types = 15,
 	k_vehicle_area_flag = 1,
 	k_vehicle_areas = 1,
@@ -537,22 +532,6 @@ struct s_squad_order_view
 CHECK_SIZE(s_squad_order_view, 0x2c);
 CHECK_OFFSET(s_squad_order_view, order_index, 0x2a);
 
-/* A search through the areas of a squad: current is the index of the area and palette_index the list of areas
-   it is in. next is NONE at the end. */
-struct s_squad_iterator
-{
-	short squad_index;
-	short current;
-	short next;
-	short palette_index;
-	short flags;
-	bool uses_vehicle_areas;
-	bool unknown0b;
-	bool ignores_vehicle_filter;
-	byte unknown0d[3];
-	s_scenario_order *definition;
-};
-
 // Follow orders that borrow another squad's areas. Bit n requests areas of type n.
 // Without an order, search the starting zone instead.
 // @retail 0x204ec0
@@ -579,9 +558,9 @@ void squad_begin_area_search(s_squad_iterator *iterator, short squad_index, shor
 	iterator->squad_index = squad_index;
 	if (definition)
 	{
-		iterator->palette_index = NONE;
+		iterator->zone_index = NONE;
 		// If the order lists no preferred areas (type 2), include default areas (type 0).
-		if ((flags & k_area_type_two_flag) && !(flags & k_area_type_zero_flag))
+		if ((flags & k_area_type_preferred_flag) && !(flags & k_area_type_default_flag))
 		{
 			bool alternate = SQUAD_FIELD(squad, bool, uses_alternate_areas);
 			long *count_slot;
@@ -597,26 +576,26 @@ void squad_begin_area_search(s_squad_iterator *iterator, short squad_index, shor
 					selection = &definition->areas.entries[index];
 				else
 					selection = &definition->alternate_areas.entries[index];
-				if (selection->type == k_area_type_two)
+				if (selection->type == _area_type_preferred)
 				{
 					found = true;
 					break;
 				}
 			}
 			if (!found)
-				flags |= k_area_type_zero_flag;
+				flags |= k_area_type_default_flag;
 		}
 	}
 	else
 	{
 		s_loaded_scenario *scenario = g_scenario;
 		s_squad_placement_definition *entry = &scenario->squads[(word)squad_index];
-		iterator->palette_index = entry->starting_zone;
+		iterator->zone_index = entry->starting_zone;
 		if (entry->starting_zone == NONE)
 			iterator->next = NONE;
 		else
 		{
-			s_candidate_block *palette = &scenario->candidate_zones[(word)iterator->palette_index];
+			s_candidate_block *palette = &scenario->candidate_zones[(word)iterator->zone_index];
 			if (palette->range_count > 0)
 				iterator->next = 0;
 			else
@@ -839,8 +818,8 @@ done:
 	return result;
 }
 
-// Returns the next area of a search, or NONE at the end; palette_index of the iterator names the list it is
-// in. A squad with a target uses only the areas that squad_select_target_areas has chosen around it.
+// Returns the next area and records its zone in the iterator, or returns NONE at the end.
+// A squad with a target uses only the areas that squad_select_target_areas has chosen around it.
 // @retail 0x205010
 short squad_find_next_area(s_squad_iterator *iterator)
 {
@@ -865,7 +844,7 @@ short squad_find_next_area(s_squad_iterator *iterator)
 						iterator->next = NONE;
 					if (iterator->ignores_vehicle_filter || (entry->flags & k_vehicle_area_flag) == iterator->uses_vehicle_areas)
 					{
-						iterator->palette_index = palette_index;
+						iterator->zone_index = palette_index;
 						result = entry_index;
 						break;
 					}
@@ -908,7 +887,7 @@ short squad_find_next_area(s_squad_iterator *iterator)
 									s_candidate_range *entry = &palette->ranges[entry_index];
 									if (iterator->ignores_vehicle_filter || (entry->flags & k_vehicle_area_flag) == iterator->uses_vehicle_areas)
 									{
-										iterator->palette_index = palette_index;
+										iterator->zone_index = palette_index;
 										result = entry_index;
 										break;
 									}
@@ -923,7 +902,7 @@ short squad_find_next_area(s_squad_iterator *iterator)
 				// Without an order every area in the starting zone is eligible.
 				while (iterator->next != NONE)
 				{
-					s_candidate_block *palette = &g_scenario->candidate_zones[(word)iterator->palette_index];
+					s_candidate_block *palette = &g_scenario->candidate_zones[(word)iterator->zone_index];
 					short entry_index = iterator->next;
 					if (entry_index < 0 || entry_index >= palette->range_count)
 					{
@@ -933,7 +912,7 @@ short squad_find_next_area(s_squad_iterator *iterator)
 					}
 					s_candidate_range *entry = &palette->ranges[entry_index];
 					iterator->next++;
-					palette = &g_scenario->candidate_zones[(word)iterator->palette_index];
+					palette = &g_scenario->candidate_zones[(word)iterator->zone_index];
 					if (iterator->next >= palette->range_count)
 						iterator->next = NONE;
 					if (iterator->ignores_vehicle_filter || (entry->flags & k_vehicle_area_flag) == iterator->uses_vehicle_areas)
@@ -1320,21 +1299,21 @@ s_actor_spawn_placement::s_actor_spawn_placement() : location_name(0)
 	state->output_index = NONE;
 	state->yaw = 0.0f;
 	state->pitch = 0.0f;
-	state->spawn_flags = 0;
+	state->flags = 0;
 	state->character_type_index = NONE;
-	state->main_armament_index = NONE;
-	state->backup_armament_index = NONE;
+	state->primary_weapon_index = NONE;
+	state->secondary_weapon_index = NONE;
 	state->vehicle_type_index = NONE;
 	state->vehicle_seat_mode = NONE;
 	state->grenade_type = NONE;
 	state->creature_count = 0;
-	state->unit_variant = 0;
+	state->variant = 0;
 	state->vehicle_variant = 0;
-	state->initial_move_distance = 0.0f;
-	state->initial_action = 0;
+	state->movement_distance = 0.0f;
+	state->movement_mode = 0;
 	state->placement_index = NONE;
 	state->command_script_index = NONE;
-	state->command_script_name = 0;
+	state->command_script_name[0] = 0;
 }
 
 // Each balance tracks actual substitutions minus expected substitutions. Subtract the squad balance
@@ -1496,7 +1475,7 @@ real squad_get_nearest_area_distance(long squad_index, long actor_index, short m
 		squad_begin_area_search(&iterator, (short)squad_index, k_all_area_types, mode);
 		while (squad_find_next_area(&iterator) != NONE)
 		{
-			s_candidate_block *palette = (s_candidate_block *)(g_scenario->zones + (word)iterator.palette_index * sizeof(s_candidate_block));
+			s_candidate_block *palette = (s_candidate_block *)(g_scenario->zones + (word)iterator.zone_index * sizeof(s_candidate_block));
 			s_candidate_range *entry = (s_candidate_range *)((byte *)palette->ranges + iterator.current * sizeof(s_candidate_range));
 			real distance = squad_area_distance_to_center(&entry->center, &actor->position) -
 				entry->radius;
@@ -1804,7 +1783,7 @@ void squad_select_target_areas(long order_index, long squad_index)
 				s_candidate_block *palette = &g_scenario->candidate_zones[(word)reference.block_or_type];
 				if (entry_index >= 0 && entry_index < palette->count)
 				{
-					s_candidate_position *entry = &palette->positions[entry_index];
+					s_firing_position_definition_view *entry = &palette->positions[entry_index];
 					if (entry)
 					{
 						for (short i = 0; i < (signed char)squad->target_area_count; i++)
@@ -1812,7 +1791,7 @@ void squad_select_target_areas(long order_index, long squad_index)
 							if (squad->target_areas[i].entry_index == reference.block_or_type &&
 								*(short *)((byte *)squad + (offsetof(s_squad_datum, target_areas) +
 									offsetof(s_reference, block_or_type)) + i * sizeof(s_reference)) ==
-									*(short *)((byte *)entry + offsetof(s_candidate_position, area_index)))
+									*(short *)((byte *)entry + offsetof(s_firing_position_definition_view, area_index)))
 							{
 								valid = true;
 								break;
@@ -1908,7 +1887,7 @@ void squad_update_statistics(long squad_index)
 			count = *(word *)&swarm->creature_count;
 		}
 		squad->unit_count += count;
-		squad->swarm_creature_count += actor->swarm * count;
+		squad->swarm_creature_count += actor->is_swarm * count;
 		squad->average_vitality += health;
 		// The compiler must keep this combat test as a call.
 #pragma inline_depth(0)
@@ -2088,7 +2067,7 @@ void squad_update_activation(void)
 				{
 					if (wake)
 						break;
-					s_candidate_block *palette = (s_candidate_block *)(g_scenario->zones + (word)areas.palette_index * sizeof(s_candidate_block));
+					s_candidate_block *palette = (s_candidate_block *)(g_scenario->zones + (word)areas.zone_index * sizeof(s_candidate_block));
 					s_candidate_range *area = (s_candidate_range *)((byte *)palette->ranges + areas.current * sizeof(s_candidate_range));
 					long words = (*(long *)((byte *)structure + offsetof(s_game_cluster_bsp, cluster_count)) + 31) >> 5;
 					bool overlap = false;

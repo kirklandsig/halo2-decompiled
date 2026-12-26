@@ -10,7 +10,7 @@ enum
 {
 	k_slot_local_bytes = 0x34,
 	k_slot_stack_depth = 4,
-	k_slot_invitation_count = 4,
+	k_maximum_joint_invitations = 4,
 	k_slot_request_count = 3
 };
 
@@ -60,7 +60,7 @@ struct s_slot_owner_entry
 	s_slot slots[k_slot_stack_depth];
 	short current; /* index of the deepest behavior on the stack, or NONE */
 	byte unknown192[2];
-	s_joint_invitation joint_invitations[k_slot_invitation_count];
+	s_joint_invitation joint_invitations[k_maximum_joint_invitations];
 	s_slot_entry entries[k_slot_request_count];
 	byte unknown1e8[0x4ac - 0x1e8];
 	short goal_type;

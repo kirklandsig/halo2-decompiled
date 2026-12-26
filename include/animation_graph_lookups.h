@@ -74,7 +74,6 @@ enum
 };
 
 struct s_cache_resource;
-struct s_sorted_array;
 struct real_quaternion_transform;
 struct rigid_transform_scaled;
 
@@ -121,6 +120,17 @@ struct s_animation_sound_event
 	long marker_name;
 };
 
+/* A base clip or action overlay can suppress these layers. First person weapons
+   also fade their overlays when the clip disables aim. */
+enum
+{
+	_disable_parent_hold_bit = 2,
+	_disable_weapon_grip_bit = 3,
+	_disable_aim_bit = 4,
+	_disable_look_bit = 5,
+	k_animation_fade_overlays = 1 << _disable_aim_bit
+};
+
 /* One clip in the graph. Variants form a linked list starting at parent_animation.
    The first variant whose weight reaches the random draw wins. */
 struct s_animation
@@ -141,7 +151,10 @@ struct s_animation
 		{
 			byte disables_blend_in : 1;
 			byte disables_blend_out : 1;
-			byte unknown18_2 : 4;
+			byte disables_parent_hold : 1;
+			byte disables_weapon_grip : 1;
+			byte disables_aim : 1;
+			byte disables_look : 1;
 			byte disables_transition_offset : 1;
 			byte unknown18_7 : 1;
 		};
@@ -178,15 +191,14 @@ struct s_graph_inheritance
 	void *node_map;
 	long node_map_flag_count;
 	void *node_map_flags;
-	real root_z_offset; /* multiplies the root's vertical translation when blending or overlaying a pose */
+	real root_z_scale; /* multiplies the root's vertical translation when blending or overlaying a pose */
 	long flags;
 };
 
 /* An aiming grid in the graph. Frame counts extend from the centre in each direction.
    Yaw and pitch steps are in radians per frame. */
-struct s_blend_screen
+struct s_aiming_screen
 {
-	long name;
 	real right_yaw_per_frame;
 	real left_yaw_per_frame;
 	short right_frame_count;
@@ -196,6 +208,14 @@ struct s_blend_screen
 	short down_frame_count;
 	short up_frame_count;
 };
+
+struct s_blend_screen
+{
+	long name;
+	s_aiming_screen grid;
+};
+CHECK_SIZE(s_aiming_screen, 0x18);
+CHECK_OFFSET(s_blend_screen, grid, 4);
 
 /* A bone in the graph's skeleton. NONE means there is no sibling, child or parent at that link. */
 struct s_graph_node
@@ -209,7 +229,8 @@ struct s_graph_node
 	byte unknown0c[0x14];
 };
 
-/* This describes the clip data passed to animation_sample_clip_nodes. */
+/* The sampler reads frame_info_type as signed. The movement readers use the unsigned
+   view s_animation_motion_data in animation_frame_motion.h. */
 struct s_animation_data
 {
 	byte *data;
@@ -234,12 +255,13 @@ struct s_graph_entry
 	word unknown0a;
 };
 
-/* A counted array in the graph tag. */
-struct s_graph_block
+/* Entries are sorted by the key in their first long. */
+struct s_sorted_array
 {
 	long count;
-	void *elements;
+	byte *elements;
 };
+CHECK_SIZE(s_sorted_array, 8);
 
 /* A transition to another mode and set (0x14 bytes). An event_kind of 0 needs no frame event.
    Kinds 1 through 4 correspond to event types 5 through 8. The animation state can select the
@@ -310,12 +332,12 @@ struct s_graph_suspension_iterator
 	long index;
 	c_animation_in_graph animation_id;
 	short unknown28;
-	short next_index; /* last suspension visited, NONE before the first */
+	short last_index; /* last suspension visited, NONE before the first */
 
 	/* a new iterator, before the block's first element */
 	s_graph_suspension_iterator() : marker_name(NONE), ray_offset(0.0f),
 		extension_depth(0.0f), compression_depth(0.0f), index(NONE),
-		unknown28(NONE), next_index(NONE)
+		unknown28(NONE), last_index(NONE)
 	{
 	}
 };
@@ -326,19 +348,6 @@ struct s_animation_first_frame
 	short rotation[k_animation_quaternion_component_count];
 	point3f position;
 	real scale;
-};
-
-/* the yaw and pitch frames of an aiming screen (an s_blend_screen without its name) */
-struct s_aiming_screen
-{
-	real right_yaw_per_frame;
-	real left_yaw_per_frame;
-	short right_frame_count;
-	short left_frame_count;
-	real down_pitch_per_frame;
-	real up_pitch_per_frame;
-	short down_frame_count;
-	short up_frame_count;
 };
 
 /* Walk marker pairs for a mode or its weapon class. step selects which lookup names fall back
@@ -397,7 +406,7 @@ struct s_graph_tag
 	struct s_graph_function_animation *function_animations;
 	long inheritance_count;
 	s_graph_inheritance *inheritance;
-	s_graph_block weapons; /* default weapon classes sorted by weapon type */
+	s_sorted_array weapons; /* default weapon classes sorted by weapon type */
 	dword left_arm_node_mask[k_animation_node_mask_words];
 	dword right_arm_node_mask[k_animation_node_mask_words];
 	byte unknown9c[0xac - 0x9c];
@@ -504,7 +513,8 @@ inline s_animation *graph_animation_get(s_graph_tag *graph, long index)
 }
 
 /* The graph at an index of the inheritance list, or null. The index must not be NONE, which is not caught.
-   animation_graph_lookup_parent calls this helper. */
+   animation_graph_lookup_parent calls this helper. The resource walks assume every inherited
+   graph is present and pass the result on unchecked, as in the original. */
 inline s_graph_tag *graph_inherited_get(s_graph_tag *graph, long graph_index)
 {
 	s_graph_tag *result = NULL;

@@ -8,6 +8,133 @@
 #include "globals.h"
 #include "data_array.h"
 #include "layout_checks.h"
+#include "tag_links.h"
+
+/* Spawn bits mark the sources in active clusters, in the definition's order. Player bits follow
+   iteration order, including players without units. */
+struct s_flock
+{
+	short salt;
+	short definition_index;
+	long first_member_index;
+	short member_count;
+	short spawn_delay_ticks;
+	bool has_activity;
+	byte unknown0d;
+	bool can_spawn;
+	byte unknown0f;
+	/* Spawning and avoidance test the signed masks. Bit 15 makes either test fail. */
+	union { word active_spawn_mask; short signed_active_spawn_mask; };
+	union { word nearby_player_mask; short signed_nearby_player_mask; };
+	point3f disturbance_position;
+	real disturbance_scale;
+	short disturbance_ticks;
+	byte unknown26[0x28 - 0x26];
+};
+
+CHECK_SIZE(s_flock, 0x28);
+CHECK_OFFSET(s_flock, active_spawn_mask, 0x10);
+CHECK_OFFSET(s_flock, nearby_player_mask, 0x12);
+
+// axis_spread is the maximum displacement either way along each randomized axis.
+struct s_flock_spawn_point
+{
+	point3f position;
+	real yaw;
+	byte unknown10[4];
+	real axis_spread;
+	real weight;
+};
+
+CHECK_SIZE(s_flock_spawn_point, 0x1c);
+
+struct s_flock_destination
+{
+	point3f position;
+	real arrival_radius;
+};
+
+/* Distances are in world units, neighbor_half_angle in radians and wander times in seconds.
+   spawn_rate is in members per second. */
+struct s_scenario_flock
+{
+	short bsp_index;
+	byte unknown02[2];
+	short trigger_volume_index;
+	byte flags;
+	byte unknown07;
+	real boundary_distance;
+	long source_count;
+	s_flock_spawn_point *sources;
+	long destination_count;
+	s_flock_destination *destinations;
+	real spawn_rate;
+	real minimum_scale;
+	real maximum_scale;
+	s_tag_reference creature;
+	byte unknown30[2];
+	short maximum_member_count;
+	real neighbor_radius;
+	real separation_radius;
+	real forward_weight;
+	real alignment_weight;
+	real separation_weight;
+	real leveling_weight;
+	real destination_weight;
+	real neighbor_half_angle;
+	real minimum_speed;
+	real maximum_speed;
+	real cohesion_weight;
+	real cohesion_start_distance;
+	real full_cohesion_distance;
+	real movement_threshold;
+	real proximity_radius;
+	real avoidance_weight;
+	real wander_magnitude;
+	real minimum_wander_time;
+	real maximum_wander_time;
+	long name;
+};
+
+CHECK_SIZE(s_scenario_flock, 0x84);
+CHECK_OFFSET(s_scenario_flock, source_count, 0xc);
+CHECK_OFFSET(s_scenario_flock, sources, 0x10);
+CHECK_OFFSET(s_scenario_flock, destinations, 0x18);
+CHECK_OFFSET(s_scenario_flock, creature.tag_index, 0x2c);
+CHECK_OFFSET(s_scenario_flock, maximum_member_count, 0x32);
+CHECK_OFFSET(s_scenario_flock, minimum_speed, 0x54);
+CHECK_OFFSET(s_scenario_flock, proximity_radius, 0x6c);
+CHECK_OFFSET(s_scenario_flock, name, 0x80);
+
+enum { k_flock_volume_axis_count = 3 };
+
+struct s_flock_trigger_volume
+{
+	byte unknown00[0x30];
+	real extents[k_flock_volume_axis_count];
+	byte unknown3c[0x44 - 0x3c];
+};
+
+struct s_scenario_flocks_view
+{
+	byte unknown000[0x108];
+	long trigger_volume_count;
+	s_flock_trigger_volume *trigger_volumes;
+	byte unknown110[0x350 - 0x110];
+	long flock_count;
+	s_scenario_flock *flocks;
+};
+
+CHECK_SIZE(s_flock_trigger_volume, 0x44);
+CHECK_OFFSET(s_scenario_flocks_view, flocks, 0x354);
+
+struct s_ai_wander_state
+{
+	short duration;
+	short elapsed;
+	vector3f current;
+	vector3f previous;
+};
 
 /* The creature keeps its links and steering state in its flock controller. */
 struct s_flock_member
@@ -19,8 +146,15 @@ struct s_flock_member
 	bool is_pending_deletion; /* The next member update requests deletion. */
 	bool is_moving; /* A moving member needs 70 percent of the usual steering strength to keep moving. */
 	bool can_steer; /* Set while the creature is active. */
+	byte unknown0f;
+	short inactive_ticks;
+	short field_12;
+	long field_14;
+	s_ai_wander_state wander_state;
 };
+CHECK_SIZE(s_flock_member, 0x34);
 CHECK_OFFSET(s_flock_member, can_steer, 0xe);
+CHECK_OFFSET(s_flock_member, wander_state, 0x18);
 
 /* The controller fields of s_creature_datum used by the flock update. */
 struct s_flock_object
@@ -52,9 +186,6 @@ struct s_flock_member_iterator
 	long next_object_index;
 	long object_index;
 };
-
-struct s_scenario_flock;
-struct s_ai_wander_state;
 
 /* Return the controller data inside the creature, or NULL for a different controller. */
 inline s_flock_member *flock_object_get_member(s_flock_object *object)

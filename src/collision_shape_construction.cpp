@@ -9,6 +9,7 @@
 #include "real_math_types.h"
 #include "vector_products.h"
 #include "vector_magnitudes.h"
+#include "collision_bsp_queries.h"
 #include "collision_shape_construction.h"
 #include "vector_dominant_axis.h"
 #include "ctf_assault.h"
@@ -206,23 +207,6 @@ void collision_add_extruded_edge(point3f const *start, vector3f const *edge_vect
 	}
 }
 
-// Each face follows its own chain of edges around its boundary.
-struct s_collision_bsp_edge
-{
-	word tail_vertex_index;
-	word head_vertex_index;
-	word next_edge_indices[2];
-	short forward_surface_index;
-	short reverse_surface_index;
-};
-
-struct s_collision_bsp_vertex
-{
-	point3f point;
-	word first_edge_index;
-	word pad_0e;
-};
-
 struct s_collision_bsp_geometry
 {
 	byte unknown00[8];
@@ -237,9 +221,6 @@ struct s_collision_bsp_geometry
 	s_collision_bsp_vertex *vertices;
 };
 
-CHECK_SIZE(s_collision_bsp_edge, 0xc);
-CHECK_OFFSET(s_collision_bsp_edge, forward_surface_index, 8);
-CHECK_SIZE(s_collision_bsp_vertex, 0x10);
 CHECK_SIZE(s_collision_bsp_geometry, 0x40);
 CHECK_OFFSET(s_collision_bsp_geometry, planes, 0xc);
 CHECK_OFFSET(s_collision_bsp_geometry, surfaces, 0x2c);
@@ -252,14 +233,14 @@ CHECK_OFFSET(s_collision_bsp_geometry, vertices, 0x3c);
 // @retail 0x245400
 void collision_bsp_build_vertex_capsule(s_collision_bsp_geometry const *source, long vertex_index,
 	transform4x3f const *matrix, real height, real radius, long object_index,
-	long bsp_key, s_line_list *list)
+	long bsp_key, s_collision_shape_collection *list)
 {
 	s_collision_bsp_vertex const *vertex = &source->vertices[vertex_index];
 	s_collision_bsp_edge const *edge = &source->edges[vertex->first_edge_index];
 	s_collision_bsp_surface_view const *face = &source->surfaces[edge->forward_surface_index];
 	point3f transformed;
 	point3f const *point = matrix ?
-		matrix_transform_point(matrix, &vertex->point, &transformed) : &vertex->point;
+		matrix_transform_point(matrix, &vertex->position, &transformed) : &vertex->position;
 	collision_add_vertical_capsule(height, radius, list, object_index, bsp_key, edge->forward_surface_index,
 		face->flags, face->breakable_index, point, face->material_index);
 }
@@ -283,9 +264,9 @@ void collision_bsp_add_edge(s_collision_bsp_geometry const *source, long edge_in
 	{
 		// The high bit reverses a face without changing which plane it uses.
 		s_collision_bsp_vertex const *vertices = source->vertices;
-		s_collision_bsp_vertex const *tail_vertex = &vertices[edge->tail_vertex_index];
-		point3f const *start = &tail_vertex->point;
-		point3f const *end = &vertices[edge->head_vertex_index].point;
+		s_collision_bsp_vertex const *tail_vertex = &vertices[edge->endpoints[0]];
+		point3f const *start = &tail_vertex->position;
+		point3f const *end = &vertices[edge->endpoints[1]].position;
 		long forward_plane_reference = forward_plane_key;
 		long forward_plane_index = forward_plane_reference & k_bsp3d_plane_index_mask;
 		long reverse_plane_reference = reverse_face->plane_index;
@@ -296,7 +277,7 @@ void collision_bsp_add_edge(s_collision_bsp_geometry const *source, long edge_in
 		bool forward_is_flipped = ((dword)forward_plane_reference >> k_bsp_plane_flipped_bit) & 1;
 		bool reverse_is_flipped = ((dword)reverse_plane_reference >> k_bsp_plane_flipped_bit) & 1;
 		vector3f edge_vector;
-		vector3d_from_points3d(&tail_vertex->point, end, &edge_vector);
+		vector3d_from_points3d(&tail_vertex->position, end, &edge_vector);
 
 		// Reversing just one face swaps the sign of the convexity test.
 		if (forward_plane_index != reverse_plane_index)

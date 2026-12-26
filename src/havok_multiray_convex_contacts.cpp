@@ -6,11 +6,6 @@
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 
-enum
-{
-	k_invalid_contact_id = 0xffff
-};
-
 #define k_array_capacity_mask 0x7fffffff
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
@@ -128,7 +123,7 @@ struct s_havok_multiray_kept_contacts
 	}
 };
 
-// The manager returns k_invalid_contact_id when it cannot accept another contact.
+// The manager returns k_havok_contact_id_none when it cannot accept another contact.
 class c_havok_multiray_contact_owner
 {
 public:
@@ -198,7 +193,7 @@ void c_havok_multiray_update_view::havok_multiray_convex_agent_update(void const
 			if (entries[ray_index].valid == false)
 			{
 				entries[ray_index].id = manager->add_contact(multiray_body, convex_body, input, point);
-				if (entries[ray_index].id != k_invalid_contact_id)
+				if (entries[ray_index].id != k_havok_contact_id_none)
 				{
 					entries[ray_index].valid = true;
 					point->id = entries[ray_index].id;

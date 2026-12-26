@@ -36,7 +36,6 @@ struct s_swarm_creature_links_view
 };
 
 // Puts a creature that has no swarm yet at the front of a swarm's chain and gives it the swarm's actor.
-// For a creature, unit_flags holds the controller type. Zero selects the swarm controller.
 // Its AI data must exist and its swarm_handle must still be NONE.
 // @retail 0x28e320
 bool swarm_add_creature(long swarm_index, long object_index)
@@ -47,7 +46,7 @@ bool swarm_add_creature(long swarm_index, long object_index)
 	s_swarm_chain_view *swarm = (s_swarm_chain_view *)(swarm_data + swarm_offset);
 	s_handler_object_view *object = handler_object_get(object_index);
 	s_swarm_creature_links_view *links;
-	if (!object->unit_flags &&
+	if (!object->controller_type &&
 		(links = (s_swarm_creature_links_view *)((byte *)object + object->ai_offset)) != NULL &&
 		links->swarm_handle == NONE)
 	{

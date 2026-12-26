@@ -3,6 +3,7 @@
 // triangle, which has two sides and a radius of its own. The agent stores the triangle's measures.
 // The free functions compute them on each call. Each query marks its start and end when the timing
 // buffer has room.
+#include "havok_segment_closest_points.h"
 #include "havok_agent_queries.h"
 #include "array_construction.h"
 #include "havok_timer_marks.h"
@@ -110,19 +111,6 @@ struct s_havok_capsule_triangle_contact
 	void const *a;
 	void const *b;
 };
-
-// what havok_segments_find_closest_points gives: the closest point on the first segment, the offset to it
-// from the closest point on the second, and the square of that offset's length
-struct s_havok_segment_closest_points
-{
-	__m128 first_point;
-	__m128 offset;
-	float distance_squared;
-};
-
-// Returns 0 when both closest points lie inside their segments, else bits for the ends they were held to: 1
-// the first segment's end, 2 its start, 4 the second segment's end, 8 its start.
-int __cdecl havok_segments_find_closest_points(__m128 const *first_start, __m128 const *first_direction, __m128 const *second_start, __m128 const *second_direction, s_havok_segment_closest_points *result);
 
 struct s_havok_triangle_plane_row
 {

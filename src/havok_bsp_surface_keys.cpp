@@ -4,6 +4,7 @@
 #include "object_kinds.h"
 #include <string.h>
 #include "havok_object_base.h"
+#include "collision_model_shapes.h"
 #include "collision_model_lookup.h"
 #include "object_tag_definitions.h"
 #include "base_definitions.h"
@@ -71,7 +72,6 @@ enum e_level_key_kind
 
 enum
 {
-	k_maximum_model_regions = 16,
 	k_model_mapping_none = 0xff,
 	k_scenery_key_region_limit = 32
 };
@@ -179,7 +179,7 @@ bool s_collision_model_lookup::initialize(long object_handle)
 			region_permutations = permutations;
 			object_index = object_handle;
 			model_tag_data = model;
-			collision_model_definition = collision_model;
+			collision_model_definition = (s_collision_model_regions_view *)collision_model;
 			matrices_by_node = node_matrices;
 			result = true;
 		}
@@ -188,54 +188,15 @@ bool s_collision_model_lookup::initialize(long object_handle)
 	return result;
 }
 
-/* The collision model tag (s_table): its regions (s_group), their permutations (s_sub) and the BSPs of those
-   (s_item). node_index is the node that a BSP moves with. */
-struct s_item
-{
-	signed char node_index;
-	byte unknown01[3];
-	byte data[0x40];
-};
-
-struct s_sub
-{
-	long unknown00;
-	long count;
-	s_item *items;
-	long unknown0c;
-	long unknown10;
-};
-
-struct s_group
-{
-	long unknown00;
-	long count;
-	s_sub *subs;
-};
-
-struct s_table
-{
-	byte unknown00[0x1c];
-	long count;
-	s_group *groups;
-};
-
-/* The table pointer occupies the same slot as collision_model_definition in s_collision_model_lookup. */
-struct s_table_holder
-{
-	byte unknown00[8];
-	s_table *table;
-};
-
 // Returns the collision BSP at a position of s_collision_model_walk. The lowest byte, the node, is not needed for that.
 // @retail 0x1efd80
-void *collision_model_object_resolve_bsp_key(s_table_holder *holder, dword bsp_key)
+void *collision_model_object_resolve_bsp_key(s_collision_model_lookup *lookup, dword bsp_key)
 {
-	s_group *region = &holder->table->groups[bsp_key >> k_collision_bsp_key_region_shift];
-	s_sub *permutation =
-		&region->subs[(bsp_key >> k_collision_bsp_key_permutation_shift) & k_collision_bsp_key_field_mask];
+	s_collision_model_region *region = &lookup->collision_model_definition->regions[bsp_key >> k_collision_bsp_key_region_shift];
+	s_permutation_physics_shapes *permutation =
+		&region->permutations[(bsp_key >> k_collision_bsp_key_permutation_shift) & k_collision_bsp_key_field_mask];
 
-	return permutation->items[(bsp_key >> k_collision_bsp_key_bsp_shift) & k_collision_bsp_key_field_mask].data;
+	return permutation->bsps[(bsp_key >> k_collision_bsp_key_bsp_shift) & k_collision_bsp_key_field_mask].data;
 }
 
 // Goes to the next BSP of the permutation, or to the first one of the next region whose chosen permutation
@@ -246,7 +207,7 @@ bool s_collision_model_walk::advance()
 	long current_region = NONE;
 	long current_permutation;
 	long next_bsp_index;
-	s_sub *permutation = NULL;
+	s_permutation_physics_shapes *permutation = NULL;
 	bool search_next_region = true;
 
 	if (bsp_key != NONE)
@@ -254,11 +215,11 @@ bool s_collision_model_walk::advance()
 		current_region = region_index;
 		current_permutation = permutation_index;
 		long current_bsp_index = bsp_index;
-		permutation = &collision_model->groups[current_region].subs[current_permutation];
+		permutation = &collision_model->regions[current_region].permutations[current_permutation];
 
 		if (permutation)
 		{
-			if (current_bsp_index + 1 < permutation->count)
+			if (current_bsp_index + 1 < permutation->bsp_count)
 			{
 				next_bsp_index = current_bsp_index + 1;
 				search_next_region = false;
@@ -268,8 +229,8 @@ bool s_collision_model_walk::advance()
 
 	if (search_next_region)
 	{
-		s_table *model = collision_model;
-		long count = model->count;
+		s_collision_model_regions_view *model = collision_model;
+		long count = model->region_count;
 
 		for (;;)
 		{
@@ -281,14 +242,14 @@ bool s_collision_model_walk::advance()
 				break;
 			}
 
-			s_group *region = &model->groups[current_region];
+			s_collision_model_region *region = &model->regions[current_region];
 
 			current_permutation = region_permutations[current_region];
-			if (current_permutation >= 0 && current_permutation < region->count)
+			if (current_permutation >= 0 && current_permutation < region->permutation_count)
 			{
-				permutation = &region->subs[current_permutation];
+				permutation = &region->permutations[current_permutation];
 
-				if (permutation->count > 0)
+				if (permutation->bsp_count > 0)
 				{
 					next_bsp_index = 0;
 					break;
@@ -304,7 +265,7 @@ bool s_collision_model_walk::advance()
 	}
 	else
 	{
-		s_item *bsp_entry = &permutation->items[next_bsp_index];
+		s_collision_model_bsp_entry *bsp_entry = &permutation->bsps[next_bsp_index];
 
 		// From high byte to low, pack the region, permutation, BSP and node.
 		bsp_key = ((((((current_permutation & k_collision_bsp_key_field_mask) |
@@ -344,15 +305,16 @@ struct s_mix_source
 
 struct s_mix_values
 {
-	signed char values[k_maximum_model_regions];
+	signed char values[k_model_region_limit];
 };
 
-/* The first fields of s_collision_model_walk. values holds one selected permutation per collision region.
+/* Initialization writes the address and key of s_collision_model_walk as longs and can copy
+   all the region permutations in one assignment.
    The first call to advance supplies current_bsp. */
 struct s_mix_output
 {
 	long collision_model;
-	s_mix_values values;
+	s_mix_values region_permutations;
 	long bsp_key;
 };
 
@@ -367,23 +329,23 @@ void collision_model_bsp_iterator_initialize(dword collision_model, s_mix_output
 
 	if (!region_permutations)
 	{
-		memset(&iterator->values, 0, sizeof(iterator->values));
+		memset(&iterator->region_permutations, 0, sizeof(iterator->region_permutations));
 	}
 	else if (!model_tag_data)
 	{
-		iterator->values = *(s_mix_values *)region_permutations;
+		iterator->region_permutations = *(s_mix_values *)region_permutations;
 	}
 	else
 	{
-		long count = k_maximum_model_regions;
+		long count = k_model_region_limit;
 		long i;
 
-		if (model_tag_data->count <= k_maximum_model_regions)
+		if (model_tag_data->count <= k_model_region_limit)
 		{
 			count = model_tag_data->count;
 		}
 
-		memset(&iterator->values, k_model_mapping_none, sizeof(iterator->values));
+		memset(&iterator->region_permutations, k_model_mapping_none, sizeof(iterator->region_permutations));
 
 		for (i = 0; i < count; i++)
 		{
@@ -396,7 +358,7 @@ void collision_model_bsp_iterator_initialize(dword collision_model, s_mix_output
 
 				if (permutation->value != k_model_mapping_none)
 				{
-					iterator->values.values[(signed char)region->id] = permutation->value;
+					iterator->region_permutations.values[(signed char)region->id] = permutation->value;
 				}
 			}
 		}
@@ -841,14 +803,6 @@ c_havok_object_base *surface_empty_shape(void *storage)
 {
 	return new (storage) c_havok_empty_shape;
 }
-
-struct s_lookup_ray_result
-{
-	dword bsp_key;
-	short node_index;
-	short region_index;
-	s_bsp_trace_result hit;
-};
 
 // No ray hits this shape. It uses the code of c_havok_empty_shape::cast_ray to match the original's code.
 void c_shape_contact_listener::clear_hit(byte *answer, long ray, long hit)

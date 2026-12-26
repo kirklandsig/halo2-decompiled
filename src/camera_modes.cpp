@@ -8,6 +8,7 @@
 #include "camera_command.h"
 #include "player_datum.h"
 #include "unit_record.h"
+#include "units.h"
 #include "projection_storage.h"
 #include "layout_checks.h"
 
@@ -129,22 +130,11 @@ void camera_install_update_callback(long index, void *proc, bool use_defaults)
 	}
 }
 
-/* a seat of a unit's or vehicle's tag */
-struct s_camera_seat
-{
-	dword : 4;
-	dword uses_third_person_camera : 1;
-	dword : 1;
-	dword uses_transition_camera : 1;	/* the camera follows while the unit gets in and out */
-	dword : 25;
-	byte unknown04[0xb0 - 4];
-};
-
-/* the part of the tag of a unit or vehicle that has them */
+/* The seat list in a unit or vehicle tag. */
 struct s_camera_unit_definition
 {
 	byte unknown00[0x1cc];
-	s_camera_seat *seats;
+	s_unit_seat_definition *seats;
 };
 
 // A third-person seat always uses the following view. Only seats with a transition camera report
@@ -165,10 +155,10 @@ short camera_choose_unit_view(long unit_index, short *phase)
 		{
 			s_camera_unit_definition *definition =
 				(s_camera_unit_definition *)g_tag_instances[parent->definition_index & 0xffff].bytes;
-			s_camera_seat *seat = &definition->seats[unit->parent_seat_index];
-			bool uses_transition_camera = seat->uses_transition_camera;
+			s_unit_seat_definition *seat = &definition->seats[unit->parent_seat_index];
+			bool uses_transition_camera = seat->flags.uses_transition_camera;
 
-			if (TEST_FIELD_BIT(seat->uses_third_person_camera))
+			if (TEST_FIELD_BIT(seat->flags.uses_third_person_camera))
 			{
 				result = _camera_view_following;
 			}
@@ -199,25 +189,6 @@ done:
 	return result;
 }
 
-/* the state of camera_follow_update (s_camera_follow_mode_state in unit_cameras.cpp), which starts at mode_state_data
-   of the camera mode entry */
-struct s_camera_follow_state
-{
-	byte initialized;
-	byte unknown01;
-	byte constrained;
-	byte unknown03;
-	byte alternate;
-	byte unknown05;
-	short unknown06;
-	long unit_index;
-	short seat_index;
-	byte unknown0e[2];
-	real yaw;
-	real pitch;
-	real scale;
-};
-
 void camera_install_update_callback(long index, void *proc, bool use_defaults);
 
 // Switches a local player between the first person and the following camera when the seat phase changes. With
@@ -246,7 +217,7 @@ void camera_update_seat_view(long local_index, bool force)
 		{
 			if (force || entry->proc == camera_apply_player_look)
 			{
-				s_camera_follow_state *state = (s_camera_follow_state *)&entry->mode_state_data;
+				s_camera_follow_mode_state *state = (s_camera_follow_mode_state *)&entry->mode_state_data;
 
 				state->initialized = 0;
 				state->unknown01 = 0;
@@ -293,8 +264,8 @@ void __stdcall camera_scripting_set_enabled(byte is_enabled)
 		{
 			camera_update_seat_view(index, true);
 		}
-		((byte *)g_camera_scripting_globals)[offsetof(s_camera_scripting_object_view, is_enabled)] = *value_reference;
-		((byte *)g_camera_scripting_globals)[offsetof(s_camera_scripting_object_view, has_new_command)] = 1;
+		((byte *)g_camera_scripting_globals)[offsetof(s_camera_scripting_storage, is_enabled)] = *value_reference;
+		((byte *)g_camera_scripting_globals)[offsetof(s_camera_scripting_storage, has_new_command)] = 1;
 	}
 }
 
@@ -511,9 +482,9 @@ void camera_modes_reset(void)
 			entry->initialized[0] = 1;
 		}
 	}
-	short *mode = (short *)((byte *)g_camera_scripting_globals + offsetof(s_camera_scripting_object_view, mode));
+	short *mode = (short *)((byte *)g_camera_scripting_globals + offsetof(s_camera_scripting_storage, mode));
 	long *object =
-		(long *)((byte *)g_camera_scripting_globals + offsetof(s_camera_scripting_object_view, object_index));
+		(long *)((byte *)g_camera_scripting_globals + offsetof(s_camera_scripting_storage, object_index));
 	*mode = _camera_scripting_mode_none;
 	*object = NONE;
 }
@@ -612,10 +583,10 @@ void camera_modes_update(real elapsed)
 						entry->transition_time_remaining = 0.0f;
 						command.channel_timers[_camera_channel_position] = 0.0f;
 						command.channel_flags[_camera_channel_position] =
-							k_camera_channel_has_own_timer_flag | k_camera_channel_cuts_flag;
+							k_camera_channel_has_own_timer_flag | k_camera_channel_resets_blend_flag;
 						command.channel_timers[_camera_channel_distance] = 0.0f;
 						command.channel_flags[_camera_channel_distance] =
-							k_camera_channel_has_own_timer_flag | k_camera_channel_cuts_flag;
+							k_camera_channel_has_own_timer_flag | k_camera_channel_resets_blend_flag;
 					}
 					else if (!(command.timer > entry->transition_time_remaining))
 					{

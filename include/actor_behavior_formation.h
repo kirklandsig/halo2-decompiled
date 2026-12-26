@@ -3,8 +3,37 @@
 #ifndef ACTOR_BEHAVIOR_FORMATION_H
 #define ACTOR_BEHAVIOR_FORMATION_H
 
+#include "slot_handler.h"
+
 union vector2f;
 struct s_slot_handler_2x;
+
+/* joint_index selects the shared formation. The joint's participant index identifies the actor,
+   while position_index is its place in the line or wedge and can change when another actor claims it. */
+struct s_formation_slot
+{
+	s_slot_header header;
+	bool is_initiator;
+	byte unknown0d[3];
+	long joint_index;
+	short state;
+	short timer;
+	short participant_index;
+	byte unknown1a[2];
+	short position_index;
+	short mode;
+	long invite_ai_index;
+	bool is_scripted;
+	byte unknown25[3];
+	long start_point_index;
+	long end_point_index;
+	byte unknown30[0x40 - 0x30];
+};
+
+CHECK_SIZE(s_formation_slot, sizeof(s_slot));
+CHECK_OFFSET(s_formation_slot, participant_index, 0x18);
+CHECK_OFFSET(s_formation_slot, position_index, 0x1c);
+CHECK_OFFSET(s_formation_slot, start_point_index, 0x28);
 
 /* Default heading when the route or the forward vector has no horizontal component. */
 extern vector2f *g_real_math_unit_i2d;

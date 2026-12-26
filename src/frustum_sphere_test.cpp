@@ -4,25 +4,8 @@
 
 #include "base_definitions.h"
 #include "real_math_types.h"
+#include "visible_clusters.h"
 #include "frustum_sphere_test.h"
-
-enum
-{
-	_frustum_plane_left = 0,
-	_frustum_plane_right,
-	_frustum_plane_bottom,
-	_frustum_plane_top,
-	_frustum_plane_near,
-	_frustum_plane_far,
-	k_frustum_plane_count
-};
-
-enum
-{
-	_frustum_sphere_outside = 0,
-	_frustum_sphere_intersecting,
-	_frustum_sphere_contained
-};
 
 struct s_frustum_bounds
 {
@@ -34,14 +17,15 @@ struct s_frustum_bounds
 	real z1;
 };
 
-/* The s_view_frustum of frustum_projection.cpp. The planes are left, right, bottom, top, near and far, and
-   their normals point outward. */
+/* Only the bounds and planes of s_view_volume are needed here. The six named bounds
+   follow the same order as in s_view_frustum. */
 struct s_sphere_frustum
 {
-	byte unknown00[0x60];
+	byte unknown00[offsetof(s_view_volume, bounds)];
 	s_frustum_bounds bounds;
-	plane3f planes[k_frustum_plane_count];
+	plane3f planes[k_view_volume_plane_count];
 };
+CHECK_OFFSET(s_sphere_frustum, planes, offsetof(s_view_volume, planes));
 
 // Returns _frustum_sphere_outside if the bounds or any plane exclude the sphere. Otherwise,
 // _frustum_sphere_contained means the sphere lies strictly inside the four sides and the far plane,

@@ -4,6 +4,7 @@
 #define UNIT_CAMERAS_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 
 union point3f;
 union vector3f;
@@ -25,6 +26,29 @@ void __stdcall camera_apply_player_look(void *previous_fov, void *input, s_obser
 /* Aim pitch selects a point on the camera track. Aim yaw turns the offset around the eye.
    The view follows the unit's aim. _unit_alternate_camera_bit selects the alternate track. */
 void __fastcall camera_get_follow_view(long unit_index, point3f *position, vector3f *forward);
+
+/* The following camera remembers the previous unit, seat and track choice. It adds the accumulated
+   yaw and pitch to the player's view angles while camera input is active. */
+struct s_camera_follow_mode_state
+{
+	bool initialized;
+	byte unknown01;
+	bool constrained;
+	byte unknown03;
+	bool alternate;
+	byte unknown05;
+	short unknown06;
+	long unit_index;
+	short seat_index;
+	byte unknown0e[2];
+	real yaw;
+	real pitch;
+	real scale;
+};
+
+CHECK_OFFSET(s_camera_follow_mode_state, unit_index, 0x8);
+CHECK_OFFSET(s_camera_follow_mode_state, yaw, 0x10);
+CHECK_SIZE(s_camera_follow_mode_state, 0x1c);
 
 /* Update s_camera_follow_mode_state from s_camera_update_input. Blend the target, offset and
    orientation separately as the camera follows the unit. */

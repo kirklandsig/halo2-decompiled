@@ -75,14 +75,6 @@ enum
 	_quality_loss = 3
 };
 
-/* The four values are round-trip delay in milliseconds, packet rate in tenths of a packet per second,
-   received rate in tenths of a kibibit per second (1024 bits per second), and packet loss in percent. */
-struct s_player_connection_statistics
-{
-	byte unknown00[8];	/* The player update codec reads a presence flag and three optional samples here. */
-	word values[4];
-};
-
 // The fields of c_network_game_session from membership_version on. The quality display reads the
 // members through a pointer to this part to match the original's code.
 struct s_connection_quality_members

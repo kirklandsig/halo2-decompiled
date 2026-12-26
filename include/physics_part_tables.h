@@ -7,6 +7,7 @@
 #include "base_definitions.h"
 #include <xmmintrin.h>
 #include "layout_checks.h"
+#include "havok_shape_vertex_layout.h"
 
 #define k_physics_model_shape_header_size 0x20
 
@@ -31,8 +32,6 @@ public:
 	char value;
 };
 
-struct s_havok_sphere_vertex_layout;
-struct s_havok_capsule_vertex_layout;
 struct s_havok_shape_transform;
 struct s_havok_shape_bounds;
 struct s_havok_sphere_cast_answer;
@@ -113,14 +112,14 @@ public:
 		s_havok_shape_transform const &transform, float tolerance, s_havok_shape_bounds &out) const;
 	virtual s_havok_sphere_cast_answer cast_ray(
 		s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit) const;
-	virtual s_havok_sphere_vertex_layout get_descriptor() const;
+	virtual s_havok_shape_vertex_layout get_descriptor() const;
 	/* get_vertices returns out with the origin and the radius in the fourth lane.
 	   The other vertex queries write zero in all four lanes, regardless of direction or index. */
 	virtual __m128 *get_vertices(__m128 *out) const;
 	virtual void get_support(__m128 const *direction, __m128 *out) const;
 	virtual void gather(unsigned short const *indices, int count, __m128 *out) const;
 	virtual void get_first_vertex(__m128 *out) const;
-	virtual long vertex_count() const { return 1; }
+	virtual long vertex_limit() const { return 1; }
 };
 
 /* The transform keeps a pointer to the child shape it places. */
@@ -181,7 +180,7 @@ public:
 		s_havok_shape_transform const &transform, float tolerance, s_havok_shape_bounds &out) const;
 	virtual s_havok_sphere_cast_answer cast_ray(
 		s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit) const;
-	virtual s_havok_capsule_vertex_layout get_descriptor() const;
+	virtual s_havok_shape_vertex_layout get_descriptor() const;
 	/* Returns the start of the endpoint array regardless of index. */
 	virtual long *get_vertex_storage(long index);
 
@@ -191,7 +190,7 @@ public:
 	virtual void gather(unsigned short const *offsets, int count, __m128 *out) const;
 	/* The initial vertex for a capsule is endpoint_b. */
 	virtual void get_first_vertex(__m128 *out) const;
-	virtual long vertex_count() const { return k_physics_capsule_endpoint_count; }
+	virtual long vertex_limit() const { return k_physics_capsule_endpoint_count; }
 };
 
 /* The first and third blocks in biped and creature physics tables pair each sphere with its transform. */

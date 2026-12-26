@@ -25,6 +25,7 @@
 #include "actor_styles.h"
 #include "actor_threat_assessment.h"
 #include "actor_behavior_follow_leader.h"
+#include "scenario_squads.h"
 #include "squads.h"
 #include "fullscreen_passes.h"
 #include "firing_position_geometry.h"
@@ -114,10 +115,7 @@ enum e_aim_origin_mode
 
 #define k_datum_index_mask 0xffff
 #define k_firing_position_cluster_lookup_flag 8
-#define k_firing_position_cover_flag 0x10
 #define k_pathfinding_edge_cover_flag 8
-#define k_order_target_player_flag 0x10
-#define k_order_use_linked_squad_flag 0x20
 #define k_character_movement_stay_near_allies_flag 4
 
 #define k_real_epsilon 0.0001f
@@ -136,6 +134,8 @@ enum e_aim_origin_mode
 #define k_search_unseen_seconds 10.f
 #define k_sight_near_source_distance 1.f
 #define k_hazard_bonus_margin 2.5f
+#define k_hazard_bonus_per_unit 8.f
+#define k_hazard_maximum_bonus 20.f
 #define k_hazard_approach_distance 3.f
 #define k_cover_trace_distance 0.35f
 #define k_cover_peek_setback 0.15f
@@ -180,15 +180,6 @@ CHECK_OFFSET(s_character_definition, movement_settings, 0x5c);
 CHECK_SIZE(s_object_marker, 0x70);
 CHECK_OFFSET(s_object_marker, matrix.up, 0x54);
 CHECK_OFFSET(s_object_marker, matrix.position, 0x60);
-
-// A positive weapon_range_override selects the range setting numbered one less than the override.
-struct s_firing_style_view
-{
-	byte unknown00[0x24];
-	short default_index;
-	byte unknown26[0x31 - 0x26];
-	char weapon_range_override;
-};
 
 // Hashes a reference for g_firing_position_owners: four times its low byte, which fits the 0x400 buckets.
 // @retail 0x25dd20
@@ -278,11 +269,11 @@ void __stdcall firing_position_apply_common_scores(
 				else if ((actor->hazard_radius + k_hazard_bonus_margin) *
 					(actor->hazard_radius + k_hazard_bonus_margin) > hazard_distance)
 				{
-					bonus = ((real)sqrt(hazard_distance) - actor->hazard_radius) * 8.f;
+					bonus = ((real)sqrt(hazard_distance) - actor->hazard_radius) * k_hazard_bonus_per_unit;
 				}
 				else
 				{
-					bonus = 20.f;
+					bonus = k_hazard_maximum_bonus;
 				}
 				position->score += bonus;
 			}
@@ -502,7 +493,7 @@ void __stdcall firing_position_score_cover_edges(
 		vector3f normal;
 		char side;
 
-		if (!position->is_valid || !(position->definition->flags & k_firing_position_cover_flag))
+		if (!position->is_valid || !(position->definition->flags_low & k_firing_position_cover_flag))
 		{
 			continue;
 		}
@@ -1065,13 +1056,14 @@ void __stdcall firing_position_score_weapon_range(
 	}
 
 	// Apply any style override to the weapon's preferred minimum and maximum ranges.
-	s_firing_style_view *style = (s_firing_style_view *)actor_get_style(actor_index);
+	s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
 	real maximum_range = weapon->default_maximum_range;
 	real minimum_range = weapon->default_minimum_range;
 
 	if (style)
 	{
-		short range_index = style->weapon_range_override <= 0 ? style->default_index : style->weapon_range_override - 1;
+		short range_index = style->block_indices[_style_weapon_range_block] <= 0 ?
+			style->default_index : style->block_indices[_style_weapon_range_block] - 1;
 
 		switch (range_index)
 		{
@@ -1255,11 +1247,11 @@ void __stdcall firing_position_score_squad_spacing(
 	if (actor->squad_index != NONE)
 	{
 		s_squad_datum *squad = (s_squad_datum *)(g_squads->data + (actor->squad_index & k_datum_index_mask) * sizeof(s_squad_datum));
-		s_scenario_order_follow_view *order = squad->order_index != NONE ?
-			&((s_scenario_follow_orders_view *)g_scenario)->orders[squad->order_index] : NULL;
+		s_scenario_order *order = squad->order_index != NONE ?
+			&g_scenario->orders[squad->order_index] : NULL;
 
 		if (order && ((order->flags & k_order_target_player_flag) ||
-			((order->flags & k_order_use_linked_squad_flag) && order->linked_squad_index != NONE)) &&
+			((order->flags & k_order_use_squad_areas_flag) && order->area_squad_index != NONE)) &&
 			squad->target_object_index != NONE &&
 			!game_is_team_hostile(actor->team, object_get(squad->target_object_index)->team))
 		{
@@ -1595,7 +1587,7 @@ bool __stdcall firing_position_score_concealment(
 					bonus = 4.f;
 					break;
 				case _sight_partial:
-					if (position->definition->flags & k_firing_position_cover_flag)
+					if (position->definition->flags_low & k_firing_position_cover_flag)
 					{
 						break;
 					}
@@ -1880,7 +1872,7 @@ static __forceinline short target_sight_type(point3f const *origin, short origin
 	if (structure_cluster_is_potentially_visible(origin_cluster, target_cluster))
 	{
 		s_collision_test_result collision;
-		collision.surface_type_index = NONE;
+		collision.material_type = NONE;
 		long flags = k_collision_ai_sight_any_hit_mask;
 		if (in_vehicle)
 		{
@@ -1937,7 +1929,7 @@ void __stdcall firing_position_classify_visibility(
 			point3f sight_point;
 			actor_predict_aim_origin(actor->unit_index, _aim_origin_standing, &candidate->position, NULL, NULL, &sight_point);
 			long position_cluster;
-			if (candidate->definition->flags & k_firing_position_cluster_lookup_flag)
+			if (candidate->definition->flags_low & k_firing_position_cluster_lookup_flag)
 			{
 				position_cluster = structure_find_cluster_above_point(g_loaded_level_section, &candidate->position);
 			}
@@ -2014,7 +2006,7 @@ void __stdcall firing_position_classify_visibility(
 			break;
 		case _firing_position_search_cover:
 			probe_mode = _sight_probe_center;
-			if (!(candidate->definition->flags & k_firing_position_cover_flag))
+			if (!(candidate->definition->flags_low & k_firing_position_cover_flag))
 			{
 				probe_mode = _sight_probe_offset_source;
 			}
@@ -2025,7 +2017,7 @@ void __stdcall firing_position_classify_visibility(
 		bool accepts_any_hit = ((s_firing_position_request *)context)->type != _firing_position_search_cover &&
 			((s_firing_position_request *)context)->type != _firing_position_search_retreat;
 		short aim_cluster;
-		if (candidate->definition->flags & k_firing_position_cluster_lookup_flag)
+		if (candidate->definition->flags_low & k_firing_position_cluster_lookup_flag)
 		{
 			aim_cluster = structure_find_cluster_above_point(g_loaded_level_section, &aim_origin);
 		}

@@ -24,7 +24,6 @@
 enum
 {
 	_havok_memory_tag_array = 0x12,
-	_havok_collidable_kind_rigid_body = 1,
 	_havok_deactivator_kind_shared = 1,
 	_havok_deactivator_kind_individual = 2,
 	_havok_shape_kind_surface = 0x18,
@@ -38,14 +37,12 @@ enum
 #define k_havok_array_unowned_flag 0x80000000
 #define k_havok_array_capacity_mask 0x7fffffff
 #define k_havok_component_tracks_contacts_flag 1
-#define k_havok_outside_world_flag 1
 #define k_havok_overlap_body_pair_offset 0x10
 #define k_havok_response_type_count 8
 #define k_havok_shape_type_count 32
 #define k_havok_face_on_min_normal_dot 0.577
 
 struct s_havok_overlap_removal_event;
-struct s_havok_overlap_body;
 struct s_havok_island_collision_view;
 class c_havok_world_listener_list
 {
@@ -328,16 +325,6 @@ bool __cdecl havok_can_apply_shape_velocity(hkEntity *entity)
 	return result;
 }
 
-// One side of a pair: the body's shape comes first, and entity is a rigid body when type is 1. The entries of
-// an island point 0x10 bytes into it.
-struct s_havok_overlap_body
-{
-	byte unknown00[0x18];
-	long type;
-	long unknown1c;
-	hkEntity *entity;
-};
-
 struct s_havok_overlap_removal_event
 {
 	long unknown00;
@@ -365,7 +352,7 @@ void c_havok_overlap_listener::slot2(s_havok_overlap_removal_event *event)
 			if (component_index != NONE)
 			{
 				s_havok_component *component = havok_component_get(component_index);
-				component->outside_world_flags &= ~k_havok_outside_world_flag;
+				component->outside_world_flags &= ~k_havok_component_outside_world_flag;
 			}
 		}
 	}

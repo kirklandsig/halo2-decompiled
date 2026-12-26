@@ -66,7 +66,8 @@ enum
 struct D3DResource;
 
 /* One image in a bitmap tag or a runtime allocation. The texture cache reads the same record as
-   s_bitmap_data in texture_cache_bitmaps.cpp. Each cache level can contain several mipmaps. */
+   s_bitmap_data in texture_cache_bitmaps.cpp with a texture pointer and a numeric base address.
+   s_bitmap_predict_view keeps just the fields used for prefetch. Each level can contain several mipmaps. */
 struct s_bitmap_element
 {
 	enum { k_bitmap_level_count = 3, k_registration_axis_count = 2 };
@@ -92,7 +93,7 @@ struct s_bitmap_element
 	long block_indices[k_bitmap_level_count]; /* Cache entries, or NONE. */
 	long level_sizes[k_bitmap_level_count]; /* Bytes per load. */
 	long level_addresses[k_bitmap_level_count + 1]; /* The last slot has no corresponding load. */
-	D3DResource *resource; /* Full-size texture. */
+	D3DResource *texture; /* Full-size texture. */
 	void *base_address; /* Full-size pixels. The cache sets this before the read finishes. */
 	real minimum_scale; /* Fetch prefers shared pixels at this input bias or above, before bias adjustments. */
 
@@ -135,7 +136,7 @@ CHECK_OFFSET(s_bitmap_element, data_offsets, 0x1c);
 CHECK_OFFSET(s_bitmap_element, block_indices, 0x28);
 CHECK_OFFSET(s_bitmap_element, level_sizes, 0x34);
 CHECK_OFFSET(s_bitmap_element, level_addresses, 0x40);
-CHECK_OFFSET(s_bitmap_element, resource, 0x50);
+CHECK_OFFSET(s_bitmap_element, texture, 0x50);
 CHECK_OFFSET(s_bitmap_element, base_address, 0x54);
 CHECK_OFFSET(s_bitmap_element, last_valid_frame, 0x70);
 
@@ -152,7 +153,7 @@ CHECK_OFFSET(s_bitmap_sprite, bitmap_index, 0x0);
 CHECK_OFFSET(s_bitmap_sprite, bounds, 0x8);
 
 /* A run of whole images starts at first_bitmap. The tag lookup prefers a run when bitmap_count is
-   positive. HUD widgets check for sprites first. */
+   positive. HUD overlays prefer sprites. Warning icons keep first_bitmap and use the sprite bounds. */
 struct s_bitmap_sequence
 {
 	byte unknown00[0x20];

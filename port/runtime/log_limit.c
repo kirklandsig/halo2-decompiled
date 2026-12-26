@@ -1,6 +1,8 @@
-/* Limit the game's own log in place, preserving its first and last lines.
-   The watcher runs even if the game stalls. Crash reporting first waits for
-   a cut in progress and prevents another. */
+/* port/runtime/log_limit.c: keeps the game's own log below a length. A thread
+   looks at it once a second, also while the game hangs, and past the limit
+   takes the middle out, in place: the first lines (what the game began with)
+   and the last ones (how it ended) stay. The report of a crash waits for a cut
+   that is under way and lets no other begin. */
 #ifdef _WIN32
 #include "host_windows.h"
 #else
@@ -21,18 +23,14 @@
 #include "log_limit.h"
 #include "monotonic.h"
 
-/* The most the log may grow to, in MB: HALO2_PORT_LOG_MB, 0 for no limit.
-   Past it the middle goes: the first lines say what the game began with
-   (the graphics card, the settings), the last ones how it ended, and one
-   line between them how much is left out. The log's size is looked at once
-   a second, by a thread of its own, since a game that hangs may write
-   too. */
+/* the most the log may grow to, in MB, where HALO2_PORT_LOG_MB says nothing
+   else (0: no limit) */
 #define PORT_LOG_MB 8
 #define PORT_LOG_MB_MOST 2000
 #define PORT_LOG_PART 262144 /* bytes kept of the beginning, and of the end */
-#define PORT_LOG_WORDS 200
-/* the log's line on the player's copy of the game; the two that make the file
-   for a helper look for these words */
+#define PORT_LOG_WORDS 200   /* room for the line that says how much is left out */
+/* the log's line on the player's copy of the game's files. The two programs
+   that make the file for a helper look for these words */
 #define PORT_LOG_COPY "port runtime: your copy of the game: "
 
 static int port_log_file = 2, port_log_reads = 2; /* the log to write, and to read */
@@ -122,17 +120,14 @@ static int port_log_write_last(const char *bytes, size_t size, long long beginni
 	return 0;
 }
 
-/* The middle taken out, in place: no second file, so it works on a full
-   disk, and while a start file holds the log. Every write of the program's
-   goes where the last one ended (the descriptor's one position), so that
-   is set back to the end of the first part; a line of another thread's then
-   goes there and is not lost, and this one's own, with the last part behind
-   it, comes after. What lies past that is cut off.
-   A line written between the last write and the cut would be cut off, and
-   leave zeros in its place at the next one: so the lines are held. One written
-   past their lock (a crash's, and the others the Windows start-up ends the
-   program with) waits for the whole cut instead, two seconds at most:
-   port_log_settle. */
+/* Takes the middle out, in place: with no second file it works on a full disk,
+   and while a start file holds the log. All of the program's writes share the
+   descriptor's one position. That is set back to the end of the first part, the
+   line on what is left out and the last part are written there, and the rest is
+   cut off.
+   The port's lines are held meanwhile: one written just before the end is cut
+   off would go with it. A line that does not ask for their lock (a crash's, the
+   last ones of the Windows start-up) waits in port_log_settle instead. */
 static void port_log_cut(void)
 {
 	static long long left_out;
@@ -194,10 +189,10 @@ void port_log_settle(void)
 		port_log_give();
 }
 
-/* what whoever reads the log asks first: which folder the game reads, whose
-   name the file for a helper then leaves out (windows/report.c,
+/* one of the log's first lines: which folder has the game's files. The file
+   for a helper leaves that name out wherever it stands (windows/report.c,
    linux/check-pc.sh). The settings come next (port_player_settings) */
-static void port_log_head(void)
+static void port_log_say_folder(void)
 {
 	static int written;
 	const char *copy = port_setting("HALO2_PORT_DRIVE_D");
@@ -222,7 +217,7 @@ void port_log_watch(void)
 	if (!port_log_own())
 		return;
 #endif
-	port_log_head();
+	port_log_say_folder();
 	if (setting)
 	{
 		most = strtol(setting, &end, 10);

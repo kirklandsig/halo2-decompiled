@@ -7,6 +7,7 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "bitstream.h"
+#include "icosahedron_faces.h"
 #include "globals.h"
 
 #define k_real_epsilon 0.0001f
@@ -18,7 +19,7 @@
 
 #define k_roll_angle_bits 8
 
-enum { k_direction_face_count = 20, k_direction_axis_count = 3 };
+enum { k_direction_axis_count = 3 };
 
 /* One face of the icosahedron that directions are projected onto. axes[0] and axes[1] lie in the face,
    axes[2] is its normal, and origin is one of its corners. */
@@ -60,7 +61,7 @@ real bitstream_read_logarithmic_real(s_bitstream *stream, real lo, real hi, long
 /* For both reading and writing, simulation passes the object's forward first and its up second.
    The second argument after stream supplies the encoded axis. The first is reconstructed from
    the roll about that axis. */
-void bitstream_read_forward_and_up(s_bitstream *stream, vector3f *up, vector3f *forward);
+void bitstream_read_forward_and_up(s_bitstream *stream, vector3f *forward, vector3f *up);
 
 /* Tests whether the logarithms differ by less than one step. Negative inputs fail. */
 bool logarithmic_reals_match(real value_a, real value_b, real lo, real hi, long bits);
@@ -74,10 +75,10 @@ void __fastcall bitstream_write_flag(s_bitstream *stream, bool value);
 void __fastcall bitstream_write_direction_and_length(
 	s_bitstream *stream, vector3f const *vector, real lo, real hi, long length_bits);
 
-/* A set bit replaces the forward index when all components are within 0.0001 of world up.
-   The eight bits of roll about the decoded forward direction follow in either case. */
+/* A set bit replaces the up index when all components are within 0.0001 of world up.
+   Eight bits of roll about the decoded up axis locate forward in either case. */
 void __fastcall bitstream_write_forward_and_up(
-	s_bitstream *stream, vector3f const *up, vector3f const *forward);
+	s_bitstream *stream, vector3f const *forward, vector3f const *up);
 
 /* Reads a vector that bitstream_write_direction_and_length wrote with the same bounds and number of bits.
    One that was too short comes back as zero. */

@@ -596,7 +596,7 @@ void visible_geometry_reset(void)
 {
 	if (g_material_records_storage.positions.state->mode == _visibility_query_camera)
 	{
-		s_visible_geometry_depth_group empty = {};
+		s_transparent_depth_group empty = {};
 		g_material_records_storage.positions.previous = 0;
 		g_material_records_storage.positions.current = 0;
 		g_material_records_storage.positions.count = 0;
@@ -795,15 +795,15 @@ void object_get_render_model(bool uses_first_person_models, short cache_index, l
 	dword *const *count_reference = &count;
 	if (uses_first_person_models)
 	{
-		s_render_model_cache_entry *entry = &g_target_cache_storage.models[*cache_reference];
-		s_render_model_tag_view *definition = (s_render_model_tag_view *)g_tag_instances[entry->tag & 0xffff].bytes;
-		*tag = entry->tag;
-		*transforms = entry->transforms;
+		s_first_person_model *entry = &g_target_cache_storage.models[*cache_reference];
+		s_render_model_tag_view *definition = (s_render_model_tag_view *)g_tag_instances[entry->render_model_index & 0xffff].bytes;
+		*tag = entry->render_model_index;
+		*transforms = entry->nodes;
 		dword n = definition->unsigned_node_count;
-		if (n > 64)
-			n = 64;
+		if (n > MAXIMUM_FIRST_PERSON_NODES)
+			n = MAXIMUM_FIRST_PERSON_NODES;
 		**count_reference = n;
-		*flags = entry->flags;
+		*flags = entry->render_flags;
 		*source_object = entry->object_index;
 	}
 	else

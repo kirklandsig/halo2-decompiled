@@ -3,6 +3,7 @@
    bytes: a header (s_function_header), then the parameters of its type, once for each range. A function has
    one range, or two that the caller blends between. */
 
+#include "square_root_estimate.h"
 #include "base_definitions.h"
 #include "x87_round.h"
 #include "real_math_types.h"
@@ -17,7 +18,6 @@
 // Range sizes count reals. A linear range starts with two points.
 enum
 {
-	k_square_root_exponent_bias = 0x1fc00000,
 	k_control_point_width = sizeof(point2f) / sizeof(real),
 	k_function_control_points = 4,
 	k_transition_parameters = 2,

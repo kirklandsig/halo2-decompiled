@@ -10,6 +10,7 @@
 #include "shader_cache.h"
 #include "base_definitions.h"
 #include "globals.h"
+#include "cache_tag_instances.h"
 #include "particle_render_passes.h"
 #include "particle_tag_views.h"
 #include "render_geometry.h"
@@ -28,8 +29,6 @@
 #include "particle_mesh.h"
 #include "particle_property_inputs.h"
 #include "object_drawing_state.h"
-
-#define k_tag_index_mask 0xffff
 
 enum
 {

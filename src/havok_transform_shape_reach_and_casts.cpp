@@ -7,10 +7,10 @@
 // Subtract the child's position and apply the inverse rotation to get a point in child coordinates.
 static __forceinline __m128 havok_child_inverse_transform_point(s_havok_child_transform const &transform, __m128 const &point)
 {
-	__m128 offset = _mm_sub_ps(point, transform.columns[3]);
-	__m128 c0 = transform.columns[0];
-	__m128 c1 = transform.columns[1];
-	__m128 c2 = transform.columns[2];
+	__m128 offset = _mm_sub_ps(point, transform.columns[_child_transform_position]);
+	__m128 c0 = transform.columns[_child_transform_forward];
+	__m128 c1 = transform.columns[_child_transform_left];
+	__m128 c2 = transform.columns[_child_transform_up];
 	__m128 t0 = _mm_shuffle_ps(c0, c1, 0x44);
 	__m128 t2 = _mm_shuffle_ps(c0, c1, 0xee);
 	__m128 t1 = _mm_shuffle_ps(c2, c2, 0x44);
@@ -99,9 +99,9 @@ c_child_transform::c_child_transform(c_havok_reference_counted *child_shape)
 // @retail 0x2de8e0
 float c_child_transform::havok_transform_shape_get_reach(__m128 const &direction) const
 {
-	__m128 row0 = transform.columns[0];
-	__m128 row1 = transform.columns[1];
-	__m128 row2 = transform.columns[2];
+	__m128 row0 = transform.columns[_child_transform_forward];
+	__m128 row1 = transform.columns[_child_transform_left];
+	__m128 row2 = transform.columns[_child_transform_up];
 	__m128 row3 = row2;
 	_MM_TRANSPOSE4_PS(row0, row1, row2, row3);
 	__m128 const d = direction;
@@ -112,9 +112,9 @@ float c_child_transform::havok_transform_shape_get_reach(__m128 const &direction
 	__m128 const single = _mm_set_ss(((c_havok_child_shape_queries *)child)->slot_7(&local));
 	__m128 const scaled = _mm_mul_ps(_mm_shuffle_ps(single, single, 0), local);
 	__m128 const point = _mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(transform.columns[0], _mm_shuffle_ps(scaled, scaled, 0x00)),
-		_mm_mul_ps(transform.columns[1], _mm_shuffle_ps(scaled, scaled, 0x55))),
-		_mm_add_ps(_mm_mul_ps(transform.columns[2], _mm_shuffle_ps(scaled, scaled, 0xaa)), transform.columns[3]));
+		_mm_mul_ps(transform.columns[_child_transform_forward], _mm_shuffle_ps(scaled, scaled, 0x00)),
+		_mm_mul_ps(transform.columns[_child_transform_left], _mm_shuffle_ps(scaled, scaled, 0x55))),
+		_mm_add_ps(_mm_mul_ps(transform.columns[_child_transform_up], _mm_shuffle_ps(scaled, scaled, 0xaa)), transform.columns[_child_transform_position]));
 	__m128 const product = _mm_mul_ps(point, direction);
 	float result;
 	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),

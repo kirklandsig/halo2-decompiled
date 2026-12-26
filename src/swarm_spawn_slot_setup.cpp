@@ -34,28 +34,27 @@ struct s_swarm_effect_placement
 	byte unknown12[2];
 	real yaw;
 	real pitch;
-	long spawn_flags;
+	long flags;
 	short character_type_index;
-	short main_armament_index;
-	short backup_armament_index;
+	short primary_weapon_index;
+	short secondary_weapon_index;
 	byte unknown26[2];
 	short vehicle_type_index;
 	short vehicle_seat_mode;
 	short grenade_type;
 	short creature_count;
-	long unit_variant;
+	long variant;
 	long vehicle_variant;
-	real initial_move_distance;
+	real movement_distance;
 	short placement_index;
-	short initial_action;
-	byte command_script_name;
-	byte unknown41[0x60 - 0x41];
+	short movement_mode;
+	byte command_script_name[32];
 	short command_script_index;
 	byte unknown62[2];
 };
 
 CHECK_SIZE(s_swarm_effect_placement, sizeof(s_actor_spawn_placement));
-CHECK_OFFSET(s_swarm_effect_placement, spawn_flags, 0x1c);
+CHECK_OFFSET(s_swarm_effect_placement, flags, 0x1c);
 CHECK_OFFSET(s_swarm_effect_placement, creature_count, 0x2e);
 
 static __forceinline real random_real_range(dword *seed, real lower, real upper)
@@ -77,7 +76,7 @@ void __stdcall swarm_initialize_spawn_slot(long character_index, long delay_tick
 		(s_actor_spawn_placement *)&placement);
 	if ((short)delay_ticks <= k_instant_spawn_maximum_ticks)
 	{
-		placement.spawn_flags = k_swarm_spawn_throw_flag;
+		placement.flags = k_swarm_spawn_throw_flag;
 		placement.creature_count = k_instant_spawn_creature_count;
 	}
 	if (!placed)

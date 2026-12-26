@@ -10,6 +10,7 @@
 #include "model_tag.h"
 #include "damage_report.h"
 #include "damage.h"
+#include "game_allegiances.h"
 #include "character_tag_accessors.h"
 #include "creature_datum.h"
 #include "player_datum.h"
@@ -20,6 +21,7 @@
 #include "data_array.h"
 #include "real_math_types.h"
 #include "effects.h"
+#include "effect_instances.h"
 #include "object_tag_definitions.h"
 #include "units.h"
 #include "object_markers.h"
@@ -45,6 +47,8 @@
 #include "x87_round.h"
 #include "game_loop.h"
 #include "physics_model_body_assembly.h"
+#include "physics_model_body_groups.h"
+#include "havok_node_states.h"
 #include "physics_constraint_iterator.h"
 #include "object_surface_lighting.h"
 #include "object_script_values.h"
@@ -74,12 +78,10 @@ enum
 	k_bits_per_dword = 32,
 	_damage_effect_object_marker = 2,
 	k_damage_effect_marker_count = 3,
-	_effect_mode_force_creation = 1,
 	k_player_shield_limit = 2,
 	k_permanent_shield_stun = 0x7fff,
 	k_damage_timer_limit = 0x7f,
 	k_melee_recharge_stun_ticks = 10,
-	k_maximum_game_teams = 16,
 	k_campaign_reference_team = 1,
 	_campaign_enemy_damage = 0,
 	_campaign_creature_survival = 8,
@@ -118,8 +120,6 @@ enum
 
 enum
 {
-	_restrict_melee_bit = 0,
-	_block_firing_bit = 1,
 	_combat_restriction_2_bit = 2,
 	_drop_both_weapons_bit = 3,
 	_vehicle_damage_0_bit = 0,
@@ -148,7 +148,7 @@ enum
 	k_blast_ray_count
 };
 
-// Only the armor pair of each global material enters the damage table.
+// The damage table needs only the armor pair in s_breakable_surface_material_view.
 struct s_damage_material
 {
 	byte unknown00[0x10];
@@ -159,7 +159,7 @@ CHECK_SIZE(s_damage_material, 0x18);
 CHECK_OFFSET(s_damage_material, armor_a, 0x10);
 CHECK_OFFSET(s_damage_material, armor_b, 0x14);
 
-// The last array returned by object_get_region_arrays records the displayed choices.
+// The last array from object_get_region_arrays is s_region_permutation_choice. Damage reads both state bytes as char.
 struct s_damage_region_choice
 {
 	char permutation_index;
@@ -316,7 +316,9 @@ CHECK_OFFSET(s_damage_object, ai_combat_flags, 0x19);
 /* A blast searches around position and measures distance from origin. The scale interpolates from the
    minimum at 0 to the rolled amount at 1. damage_multiplier scales that result. feedback_scale controls
    screen effects. Inside the bypass radius the body can take the full hit through a shield.
-   remaining_vitality records the shield or body fraction left after a hit. */
+   remaining_vitality holds the shield or body fraction left.
+   s_surface_shatter_event stops at scale. s_collision_damage_entry appends the surface to shatter. */
+// Effects supply this event in a larger s_effect_damage_data buffer and set the location as one s_location.
 struct s_damage_event
 {
 	long definition_index;
@@ -512,6 +514,8 @@ struct s_damage_node
 CHECK_SIZE(s_damage_node, 0x10);
 
 // Model damage settings govern the object and which hits it takes for its children.
+// s_model_damage_materials_view continues past the constraints to the overcharge materials.
+// Damage needs typed region, seat and constraint arrays and a surface material index.
 struct s_damage_info
 {
 	union
@@ -546,7 +550,7 @@ struct s_damage_info
 	s_damage_info_region *regions;
 	long node_count;
 	byte *nodes;
-	c_surface_material_index shield_material;
+	c_surface_material_index shield_material_index;
 	short default_material_index;
 	real shield_recharge_rate;
 	real body_recharge_rate;
@@ -574,7 +578,6 @@ CHECK_OFFSET(s_damage_info, constraints, 0xe4);
 CHECK_SIZE(s_damage_info_permutation, 0x50);
 
 struct s_object;
-bool game_is_team_hostile(short team_a, short team_b);
 
 /* damage_can_instant_kill_creature checks bit 1 of the tag flags for creatures. */
 struct s_damage_object_definition
@@ -1844,7 +1847,7 @@ void damage_apply_to_shield(long object_index, s_damage_effect_definition const 
 		bool ignore_difficulty = definition->category == _damage_category_ignore_difficulty;
 		real maximum_shield = object_shield_capacity(object_index, ignore_difficulty);
 		real inverse_maximum_shield = maximum_shield > 0.0f ? 1.0f / maximum_shield : 0.0f;
-		s_damage_material *material = (s_damage_material *)global_material_get_by_index(accumulator->vitality_settings->shield_material);
+		s_damage_material *material = (s_damage_material *)global_material_get_by_index(accumulator->vitality_settings->shield_material_index);
 		real multiplier = 1.0f;
 
 		// Inside the bypass radius the body keeps its original damage.
@@ -2352,15 +2355,6 @@ void damage_destroy_permutation_children(long object_index, long parent_marker_n
 	}
 }
 
-/* This iterator visits directly attached units and gives the seat of each one. */
-struct s_unit_child_iterator
-{
-	long object_index;
-	long unit_index;
-	short seat_index;
-	long next_index;
-};
-
 void __stdcall object_set_physics_at_rest(long object_index, bool disable);
 void object_hide_or_show(long object_index, bool hide);
 void __stdcall object_region_change_damage_state(long object_index, long region_index, long state, bool force);
@@ -2368,7 +2362,7 @@ bool object_root_is_in_clusters(long object_index);
 bool weapon_barrel_disable(long weapon_index, long barrel_index);
 bool weapon_barrel_set_damaged(long weapon_index, long barrel_index);
 void item_start_detonation(long object_index);
-void __stdcall projectile_trigger_explosion(long projectile_index, bool detach_contrail, real contrail_time);
+void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_contrail, real remaining_seconds);
 
 struct s_unit_event_handler
 {
@@ -2447,9 +2441,9 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 
 	// Copy the combat restrictions and carry the stage selection into later tests.
 	if (permutation->flags & k_damage_stage_restrict_melee)
-		byte_flags_set(&object->ai_combat_flags, _restrict_melee_bit, true);
+		byte_flags_set(&object->ai_combat_flags, _unit_restrict_melee_bit, true);
 	if (permutation->flags & k_damage_stage_block_firing)
-		byte_flags_set(&object->ai_combat_flags, _block_firing_bit, true);
+		byte_flags_set(&object->ai_combat_flags, _unit_forbids_fire_bit, true);
 	if (permutation->flags & k_damage_stage_combat_restriction_2)
 		byte_flags_set(&object->ai_combat_flags, _combat_restriction_2_bit, true);
 	if (permutation->flags & k_damage_stage_drop_both_weapons)
@@ -2690,15 +2684,6 @@ struct s_ai_scale_source;
 bool ai_scale_outgoing_damage(long actor_index, real *damage, s_ai_scale_source const *source);
 real game_engine_damage_scale_between_players(long player_index, long other_index);
 bool bit_vector_has_bit(const dword *flags, long bit);
-struct s_game_allegiance_globals;
-struct s_damage_allegiance_view
-{
-	byte unknown00[0xc4];
-	dword peace_bits[k_maximum_game_teams * k_maximum_game_teams / k_bits_per_dword];
-};
-CHECK_OFFSET(s_damage_allegiance_view, peace_bits, 0xc4);
-extern s_game_allegiance_globals *g_game_allegiance_globals;
-
 PRIVATE inline real damage_random_range(real lower, real upper)
 {
 	real random = random_next_real(&g_random_seeds->deterministic_seed, __FILE__, __LINE__);
@@ -2711,9 +2696,9 @@ PRIVATE inline bool damage_teams_hostile(short team_a, short team_b)
 {
 	bool result = true;
 
-	if (team_a >= 0 && team_a < k_maximum_game_teams && team_b >= 0 && team_b < k_maximum_game_teams)
-		result = !bit_vector_has_bit(((s_damage_allegiance_view const *)g_game_allegiance_globals)->peace_bits, team_a *
-			k_maximum_game_teams + team_b);
+	if (team_a >= 0 && team_a < k_allegiance_team_count && team_b >= 0 && team_b < k_allegiance_team_count)
+		result = !bit_vector_has_bit(g_game_allegiance_globals->peace_bits, team_a *
+			k_allegiance_team_count + team_b);
 	return result;
 }
 
@@ -3332,7 +3317,7 @@ void __stdcall damage_apply_to_object(s_damage_event *event, long object_index, 
 
 			if (damage == 0.0f && i == 0 && object->shield_vitality > 0.0f && !unshielded_region)
 			{
-				event->material_index = info->shield_material;
+				event->material_index = info->shield_material_index;
 				event->remaining_vitality = object->shield_vitality;
 			}
 
@@ -3413,7 +3398,7 @@ void __stdcall damage_apply_to_object(s_damage_event *event, long object_index, 
 				{
 					if (accumulator.shield_damage > MAX(accumulator.body_damage, accumulator.unknown24))
 					{
-						event->material_index = accumulator.vitality_settings->shield_material;
+						event->material_index = accumulator.vitality_settings->shield_material_index;
 						event->remaining_vitality = object->shield_vitality;
 					}
 					else
@@ -4243,11 +4228,8 @@ bool object_advance_timers(long object_index)
 
 enum
 {
-	k_maximum_bodies_per_node = 64,
-	k_maximum_physics_node_lists = 256,
 	k_no_physics_node_rank = 0x7fffffff,
-	k_no_constraint_node = 0xffff,
-	k_maximum_saved_nodes = 64
+	k_no_constraint_node = 0xffff
 };
 
 // The two node indices precede the joint frames. This walk reads them as unsigned words.
@@ -4259,23 +4241,6 @@ struct s_damage_joint
 };
 CHECK_OFFSET(s_damage_joint, node_a, 4);
 CHECK_OFFSET(s_damage_joint, node_b, 6);
-
-// The final list holds the physics bodies without a node.
-struct s_physics_node_body_list
-{
-	byte body_indices[k_maximum_bodies_per_node];
-	long count;
-};
-
-struct s_physics_node_body_lists
-{
-	long count;
-	s_physics_node_body_list lists[k_maximum_physics_node_lists];
-	s_physics_node_body_list unlisted;
-};
-
-s_physics_node_body_lists *physics_model_build_node_body_lists(s_physics_node_body_lists *lists, long object_index,
-	bool include_inactive_bodies);
 
 long model_get_region_at(long model_index, long index);
 
@@ -4469,18 +4434,6 @@ long damage_find_physics_root_region(long object_index)
 	return result;
 }
 
-/* Each simulated body's first rigid body index in the physics model selects its bit in valid
-   and its saved transform and velocities. */
-struct s_havok_node_states
-{
-	dword valid[k_maximum_saved_nodes / k_bits_per_dword];
-	transform4x3f matrices[k_maximum_saved_nodes];
-	vector3f linear_velocities[k_maximum_saved_nodes];
-	vector3f angular_velocities[k_maximum_saved_nodes];
-};
-
-void havok_component_node_states_get(s_havok_component *component, s_havok_node_states *states);
-void havok_component_node_states_set(s_havok_component *component, s_havok_node_states const *states);
 void object_placement_set_defaults(void *placement, long tag_index, long object_index, s_effect_owner const *owner);
 point3f *object_get_world_position(long object_index, point3f *result);
 long __stdcall object_new_from_placement(void *creation);

@@ -7,6 +7,7 @@
 #include "orientations_storage.h"
 #include "base_definitions.h"
 #include "globals.h"
+#include "cache_tag_instances.h"
 #include "animation_graph_lookups.h"
 #include "animation_cache.h"
 #include "real_math_types.h"
@@ -14,8 +15,6 @@
 #include "matrix4x3.h"
 #include "matrix_products.h"
 #include "layout_checks.h"
-
-#define k_tag_index_mask 0xffff
 
 enum
 {
@@ -133,6 +132,7 @@ s_graph_inheritance *animation_graph_resolve_node_mapping(s_graph_tag *graph, c_
 	{
 		s_graph_inheritance *inheritance;
 
+		// With the cache active, this uses the inherited graph before checking its tag, as in the original.
 		animation_graph_request_variants(graph, animation_id);
 		inheritance = &graph->inheritance[animation_id.graph_index];
 		if (inheritance->graph_tag_index != NONE && inheritance->node_map_flag_count > 0 && inheritance->node_map_count > 0 &&
@@ -228,7 +228,7 @@ real *animation_graph_get_aiming_screen(s_graph_tag *graph, c_animation_in_graph
 		animation = graph_animation_get(graph, animation_id.index);
 		if (animation->blend_screen != NONE)
 		{
-			result = &graph->blend_screens[animation->blend_screen].right_yaw_per_frame;
+			result = &graph->blend_screens[animation->blend_screen].grid.right_yaw_per_frame;
 		}
 	}
 	return result;
@@ -690,13 +690,13 @@ c_animation_in_graph s_graph_weapon_type::find_transition(long source_set, char 
 // @retail 0x1dceb0
 bool animation_graph_next_suspension(s_graph_suspension_iterator *iterator, s_graph_tag *graph)
 {
-	short index = iterator->next_index + 1;
+	short index = iterator->last_index + 1;
 
 	if (index < graph->suspension_animation_count)
 	{
 		s_graph_suspension_animation *suspension;
 
-		iterator->next_index = index;
+		iterator->last_index = index;
 		suspension = &graph->suspension_animations[index];
 		iterator->animation_id = suspension->animation_id;
 		iterator->compression_depth = suspension->compression_depth;

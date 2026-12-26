@@ -139,8 +139,9 @@ struct s_vehicle_tag_flags
 	dword unknown19 : 13;
 };
 
-// The yaw test reads only the low byte of the unit flags.
+// This view of s_vehicle_tag_definition reads only the low byte of the unit flags in the yaw test.
 // The vehicle flags are bitfields to match the original's code.
+// The seats block of s_unit_definition is split into its count and typed pointer.
 struct s_vehicle_tag_view
 {
 	byte unknown000[0xbc];
@@ -150,7 +151,7 @@ struct s_vehicle_tag_view
 	s_unit_seat_definition *seats;
 	byte unknown1d0[0x1ec - 0x1d0];
 	s_vehicle_tag_flags flags;
-	short movement_class;
+	short type;
 };
 
 /* The joint state as this behavior uses it. object_index is the vehicle. With reserves_last_seat, the last
@@ -174,7 +175,7 @@ CHECK_OFFSET(s_vehicle_entry_joint, object_index, 0x80);
 CHECK_OFFSET(s_vehicle_tag_view, unit_flags, 0xbc);
 CHECK_OFFSET(s_vehicle_tag_view, seats, 0x1cc);
 CHECK_OFFSET(s_vehicle_tag_view, flags, 0x1ec);
-CHECK_OFFSET(s_vehicle_tag_view, movement_class, 0x1f0);
+CHECK_OFFSET(s_vehicle_tag_view, type, 0x1f0);
 
 /* Gives back a seat that an actor reserved. */
 inline void object_seat_unreserve(s_slot_object_view *object, long seat_index)
@@ -236,6 +237,7 @@ long vehicle_get_steering_unit(long object_index)
 	long vehicle_index = vehicle_get_outermost(object_index);
 	short seat_index = vehicle_find_driver_seat(vehicle_index, &seat_object_index);
 
+	// As in the original, an attached unit gets the combined seat index in place of its local index.
 	if (seat_object_index != NONE && seat_index != NONE)
 		result = unit_seat_find_seated_child(seat_object_index, seat_index);
 	return result;
@@ -423,7 +425,7 @@ bool vehicle_gun_can_face_prop(long object_index, long prop_ref_index)
 	s_vehicle_tag_view *tag = (s_vehicle_tag_view *)g_tag_instances[object->tag_index & 0xffff].bytes;
 	bool result = false;
 
-	if (prop_ref_index != NONE && tag->movement_class == k_vehicle_type_without_driver_controls && object->parent_index == NONE)
+	if (prop_ref_index != NONE && tag->type == k_vehicle_type_without_driver_controls && object->parent_index == NONE)
 	{
 		/* Both branches set the result to match the original's code. */
 		if (tag->unit_flags & k_ignore_gun_yaw_flag)
@@ -584,7 +586,7 @@ short __stdcall actor_behavior_vehicle_enter_priority(long actor_index)
 		while (joint_next_unexpired_invitation(&iterator))
 		{
 			s_vehicle_entry_joint *joint = (s_vehicle_entry_joint *)
-				joint_state_get(actor->memory[iterator.reference.entry_index].joint_index);
+				joint_state_get(actor->joint_invitations[iterator.reference.entry_index].joint_index);
 
 			if (!joint->is_scripted)
 			{
@@ -643,7 +645,7 @@ void __stdcall actor_behavior_vehicle_enter_leave(long actor_index, s_slot *slot
 // @retail 0x1ba8c0
 void __stdcall actor_behavior_vehicle_enter_control(long actor_index, s_slot *slot, s_slot_target_list *joint_data)
 {
-	long absolute_index = actor_index & 0xffff;
+	long absolute_index = actor_index & k_record_pool_index_mask;
 	s_actor_view *actors = (s_actor_view *)g_actors->data;
 	s_vehicle_entry_slot *state = (s_vehicle_entry_slot *)slot_state_get(slot);
 	s_actor_view *actor = &actors[absolute_index];
@@ -654,7 +656,7 @@ void __stdcall actor_behavior_vehicle_enter_control(long actor_index, s_slot *sl
 		{
 			actor->aiming_direction_type = _actor_direction_vector;
 			actor->aiming_mode = _actor_aim_while_moving;
-			actor->aiming_target.point = state->selection.entry_direction;
+			actor->aiming_target.vector = state->selection.entry_direction;
 			actor->requests_precise_facing = true;
 		}
 		else if (actor->alert_state >= k_actor_combat_alertness)
@@ -763,13 +765,13 @@ short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *sl
 						!TEST_FIELD_BIT(tag->flags.is_excluded_from_search) &&
 						vehicle->squad_index != NONE && actor_vehicle_has_free_seat(actor_index, node->object_index))
 					{
-						if (tag->movement_class != k_vehicle_type_without_driver_controls ||
+						if (tag->type != k_vehicle_type_without_driver_controls ||
 							vehicle_gun_can_face_prop(node->object_index, actor->prop_ref_index))
 						{
 							// Favor the actor's squad and penalize fixed guns. Alertness scales every score.
 							real ownership_weight = vehicle->squad_index == actor->squad_index ?
 								k_own_squad_vehicle_weight : k_other_squad_vehicle_weight;
-							real type_weight = tag->movement_class == k_vehicle_type_without_driver_controls ? k_fixed_gun_weight : 1.0f;
+							real type_weight = tag->type == k_vehicle_type_without_driver_controls ? k_fixed_gun_weight : 1.0f;
 							real state_weight = 1.0f;
 							if (actor->alert_state >= k_vehicle_penalty_alertness)
 								state_weight = k_high_alert_vehicle_weight;
@@ -1118,19 +1120,6 @@ static inline real distance2d(point2f const *start, point2f const *end)
 	return magnitude2d((vector2f const *)&offset);
 }
 
-/* The horizontal dot product compares the actor's forward vector with the entry direction. It must
-   exceed 0.6 for facing. approaching requires a positive dot product and a distance under 1.1 units.
-   close requires only a distance under 0.4 units. */
-struct s_seat_approach_result
-{
-	point3f point;
-	vector3f direction;
-	real score;
-	bool close;
-	bool facing;
-	bool approaching;
-};
-
 /* Scores a usable seat with an entry animation at 10 / (distance + 1). A weapon always adds 200.
    Unless disabled, steering an AI-drivable vehicle adds 50. Distance is horizontal to the nearer of the
    seat marker and entry point, or the full distance to the entry point when vertical is set. */
@@ -1318,7 +1307,7 @@ long __stdcall actor_behavior_vehicle_enter_join(long actor_index, s_slot *slot)
 		iterator.actor_index = actor_index;
 		iterator.reference.block_or_type = _behavior_vehicle_enter;
 		iterator.reference.entry_index = NONE;
-		s_slot_memory_entry *entry;
+		s_joint_invitation *entry;
 
 		// Join a compatible group before trying to lead a new one.
 		while ((entry = joint_next_unexpired_invitation(&iterator)) != NULL)
@@ -1423,15 +1412,6 @@ failed:
 done:
 	return result;
 }
-
-/* Walks the units attached to an object. */
-struct s_unit_child_iterator
-{
-	long object_index;
-	long unit_index;
-	short seat_index;
-	long next_index;
-};
 
 // A passenger with no driver skips squad changes. Other actors join a friendly vehicle squad. A driver
 // can claim an unassigned or hostile vehicle. It asks hostile AI riders to leave and brings the other AI
@@ -1593,7 +1573,7 @@ bool __stdcall actor_behavior_vehicle_enter_move(long actor_index, s_slot *slot,
 		return result;
 	}
 	vehicle_set_seat_reservation(selection->object_index, selection->seat_index, true);
-	selection->entry_direction = *(point3f *)&approach.direction;
+	selection->entry_direction = approach.direction;
 
 	// A sustained approach can trigger entry even before the actor faces the marker.
 	if (approach.approaching)

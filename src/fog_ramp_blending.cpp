@@ -45,7 +45,7 @@ struct s_fog_value_range
 long fog_clusters_apply_ramps(long count, s_fog_cluster_distance *clusters, s_fog_entry *output)
 {
 	long blended_count = 0;
-	// Only these fields interpolate. The copy keeps the base entry's flags, sheet tag, gamma settings and links.
+	// Only these fields interpolate. The copy keeps the base entry's flags, sheet tag, gamma and bloom settings and links.
 	s_fog_value_range value_ranges[k_fog_value_range_count] =
 	{
 		FOG_VALUE(first_layer_color), FOG_VALUE(blend_distance), FOG_VALUE(first_layer_amount),

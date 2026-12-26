@@ -12,6 +12,7 @@
 #include "sound_permutation_timing.h"
 #include "tag_links.h"
 #include "globals.h"
+#include "cache_tag_instances.h"
 #include "object_queries.h"
 #include "real_math_types.h"
 #include "geometry_cache.h"
@@ -47,8 +48,6 @@
 #include <stddef.h>
 #include "structure_geometry.h"
 #include "fog_records.h"
-
-#define k_tag_index_mask 0xffff
 
 enum { k_geometry_block_touch_only = 0 };
 
@@ -202,8 +201,8 @@ void camera_observer_cameras_enter_level_part(void)
 		{
 			// The inline depth is set here to match the original's code.
 #pragma inline_depth(0)
-			location_find_for_position((s_location *)g_camera_observer_cameras[user_index].state.location,
-				&g_camera_observer_cameras[user_index].state.position);
+			location_find_for_position((s_location *)g_camera_observer_cameras[user_index].view.location,
+				&g_camera_observer_cameras[user_index].view.position);
 #pragma inline_depth()
 		}
 	}
@@ -419,10 +418,11 @@ bool cluster_contains_fog(long cluster_index, long fog_tag_index)
 // The camera state stores the same orientation as two axes.
 enum
 {
-	k_camera_curve_rotation = 10,
-	k_camera_curve_value_count = 13
+	k_camera_curve_rotation = 10
 };
 
+/* The command and its result as the observer sets them up. s_camera_observer_motion
+   in camera_observer_motion.cpp walks the blended fields from position to up as current. */
 struct s_camera_observer
 {
 	dword signature;
@@ -432,7 +432,7 @@ struct s_camera_observer
 	bool has_received_command;
 	bool is_following_object;
 	byte unknown0b7;
-	s_view_setup state;  /* the view shown to the player */
+	s_view_setup view;  /* the view shown to the player */
 
 	// The blended channels are relative to the followed object when there is one.
 	point3f position;
@@ -460,7 +460,7 @@ struct s_camera_observer
 CHECK_SIZE(s_camera_observer, sizeof(s_camera_observer_state_view));
 CHECK_OFFSET(s_camera_observer, target, 8);
 CHECK_OFFSET(s_camera_observer, is_following_object, 0xb6);
-CHECK_OFFSET(s_camera_observer, state, 0xb8);
+CHECK_OFFSET(s_camera_observer, view, 0xb8);
 CHECK_OFFSET(s_camera_observer, position, 0x10c);
 CHECK_OFFSET(s_camera_observer, object_matrix, 0x14c);
 CHECK_OFFSET(s_camera_observer, first_derivative, 0x180);
@@ -475,7 +475,7 @@ void __stdcall camera_observer_reset(void *observer_memory)
 	observer->forward = *g_real_math_forward3d;
 	observer->up = *g_real_math_up3d;
 	observer->field_of_view = g_camera_default_fov;
-	camera_view_set_defaults(&observer->state);
+	camera_view_set_defaults(&observer->view);
 	camera_command_set_defaults(&observer->target);
 	observer->end_signature = k_camera_observer_signature;
 	observer->signature = k_camera_observer_signature;
@@ -953,7 +953,7 @@ void camera_observer_submit_command(long user_index, s_observer_command *command
 	{
 		observer->has_received_command = true;
 		command->timer = 0.0f;
-		observer->command->flags |= k_camera_command_cuts_flag;
+		observer->command->flags |= k_camera_command_resets_blend_flag;
 		memset(&observer->command->channel_timers, 0, sizeof(observer->command->channel_timers));
 	}
 }
@@ -1134,13 +1134,13 @@ void __stdcall camera_observer_accept_command(long user_index)
 		{
 			if (*flags & k_camera_channel_has_own_timer_flag)
 			{
-				if (!(*flags & k_camera_channel_cuts_flag) && *times > *durations)
+				if (!(*flags & k_camera_channel_resets_blend_flag) && *times > *durations)
 					*durations = *times > k_maximum_carried_blend_seconds ? k_maximum_carried_blend_seconds : *times;
 			}
 			else
 			{
 				command = OBSERVER_FIELD(s_observer_command *, command);
-				if (*times > command->timer && !(command->flags & k_camera_command_cuts_flag))
+				if (*times > command->timer && !(command->flags & k_camera_command_resets_blend_flag))
 					*durations = *times > k_maximum_carried_blend_seconds ? k_maximum_carried_blend_seconds : *times;
 				else
 					*durations = command->timer;
@@ -1261,14 +1261,14 @@ void camera_observer_apply_effects(long user_index)
 	}
 
 	// Move the camera by it. Directions that are no longer at right angles are put right.
-	vector3f forward = OBSERVER_FIELD(vector3f, state.forward);
-	point3f *original_position = (point3f *)OBSERVER_ADDRESS(state.position);
-	vector3f up = OBSERVER_FIELD(vector3f, state.up);
+	vector3f forward = OBSERVER_FIELD(vector3f, view.forward);
+	point3f *original_position = (point3f *)OBSERVER_ADDRESS(view.position);
+	vector3f up = OBSERVER_FIELD(vector3f, view.up);
 	transform4x3f matrix;
 	matrix.scale = 1.0f;
 	cross3f(&up, &forward, &matrix.left);
-	matrix.forward = OBSERVER_FIELD(vector3f, state.forward);
-	matrix.up = OBSERVER_FIELD(vector3f, state.up);
+	matrix.forward = OBSERVER_FIELD(vector3f, view.forward);
+	matrix.up = OBSERVER_FIELD(vector3f, view.up);
 	matrix.position = *original_position;
 	matrix4x3_concatenate(&matrix, &adjustment, &matrix);
 	forward = matrix.forward;
@@ -1323,9 +1323,9 @@ void camera_observer_apply_effects(long user_index)
 	}
 
 	// The adjusted view also determines which resources the camera will need.
-	OBSERVER_FIELD(point3f, state.position) = point;
-	OBSERVER_FIELD(vector3f, state.forward) = forward;
-	OBSERVER_FIELD(vector3f, state.up) = up;
+	OBSERVER_FIELD(point3f, view.position) = point;
+	OBSERVER_FIELD(vector3f, view.forward) = forward;
+	OBSERVER_FIELD(vector3f, view.up) = up;
 }
 
 #undef OBSERVER_ROTATION
@@ -1392,7 +1392,7 @@ void __stdcall camera_observer_update_all(real elapsed_seconds)
 
 			// Predict from the position after camera effects and obstruction checks.
 			s_location location;
-			camera_observer_find_location(&location, &observer->state.position);
+			camera_observer_find_location(&location, &observer->view.position);
 			cluster_index = location.cluster_index;
 			if (!g_cutscene_globals || !g_cutscene_globals->is_playing)
 			{

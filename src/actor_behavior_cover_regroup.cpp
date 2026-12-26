@@ -14,7 +14,6 @@ enum
 	k_regroup_states = 0x7f8, // Alert states 3 through 9 on foot.
 	k_regroup_minimum_participants = 2,
 	k_regroup_maximum_participants = 3,
-	k_regroup_invitation_priority = 3,
 	_dialogue_regroup = 0x86
 };
 
@@ -85,7 +84,7 @@ long __stdcall actor_behavior_cover_regroup_join(long actor_index, s_slot *slot)
 	iterator.actor_index = actor_index;
 	iterator.reference.block_or_type = _behavior_cover_regroup;
 	iterator.reference.entry_index = NONE;
-	for (s_slot_memory_entry *entry = joint_next_unexpired_invitation(&iterator);
+	for (s_joint_invitation *entry = joint_next_unexpired_invitation(&iterator);
 		entry; entry = joint_next_unexpired_invitation(&iterator))
 	{
 		if (result == NONE)
@@ -128,9 +127,9 @@ short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *
 	if (actor->prop_ref_index != NONE)
 	{
 		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
-		s_prop_tracking_view *view = prop_view_get_from_node((s_prop_node *)node);
+		s_prop_tracking_view *view = prop_view_get_from_node((s_prop_datum *)node);
 
-		if (node->visibility < _detection_faint && (!view || !view->is_recent_attacker))
+		if (node->visual_detection_level < _detection_faint && (!view || !view->is_recent_attacker))
 		{
 			// Once the final wait starts, let it run without polling the invitees again.
 			if (state->regroup_wait_ticks > 0)
@@ -213,7 +212,7 @@ short __stdcall actor_behavior_cover_regroup_invite(long actor_index, long joint
 			real distance;
 			short ticks;
 			if (other != actor && actor_ally_is_leaving_cover(actor_index, iterator.index, &distance, &ticks) &&
-				joint_add_candidate(joint_index, iterator.index, k_regroup_invitation_priority,
+				joint_add_candidate(joint_index, iterator.index, k_joint_invitation_priority,
 					1.0f / (distance * k_regroup_ticks_per_distance + (real)ticks)))
 			{
 				count++;
@@ -257,7 +256,7 @@ void __stdcall actor_behavior_cover_regroup_control(long actor_index, s_slot *sl
 	}
 	if (other_unit_index != NONE)
 	{
-		actor->looking_mode = k_behavior_look_requested;
+		actor->looking_mode = _actor_look_requested;
 		actor->looking_direction_type = _actor_direction_object;
 		actor->looking_target.object_index = other_unit_index;
 		actor->unknown444 = NONE;

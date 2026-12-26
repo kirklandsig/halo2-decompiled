@@ -8,7 +8,7 @@ struct s_saved_game_header;
 struct s_saved_game_read;
 
 /* Starts a read for the campaign menu. Returns false if it could not start.
-   Wait for task->done before checking task->success. */
+   Wait for task->done before checking task->succeeded. */
 bool __fastcall game_state_profile_begin_header_read(
 	long profile_index, s_saved_game_header *header, s_saved_game_read *task);
 

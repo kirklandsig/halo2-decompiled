@@ -583,7 +583,7 @@ static void states_put_objects(void)
 	{
 		bool aims = camera_get_view_type(i) <= 1;
 		if (aims && aimed[i])
-			cameras = states_sum(cameras, &g_camera_observer_cameras[i].state.position, sizeof(point3f));
+			cameras = states_sum(cameras, &g_camera_observer_cameras[i].view.position, sizeof(point3f));
 		aimed[i] = aims;
 	}
 	states_format(text, sizeof(text), "%ld\t%ld\t%lx\t%ld:%lx\t%lx\t%lx", states_key, states_map,

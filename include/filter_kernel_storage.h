@@ -5,12 +5,35 @@
 
 #include "layout_checks.h"
 #include "base_definitions.h"
+#include "real_math_types.h"
 
 enum
 {
 	k_fog_sheet_row_count = 5,  /* four sheets and the unused row */
 	k_fog_sheet_row_width = 14  /* in reals */
 };
+
+/* One sheet of fog. bitmap selects the animation frame, whose low short the blend pass reads, and
+   fraction gives the progress through it. The first three weights go to the shader as an RGB color.
+   The fourth gives the sheet's depth between the near and far bounds, from 0 to 1. */
+struct s_layered_fog_sheet
+{
+	long bitmap;
+	real fraction;
+	union
+	{
+		real weights[4];
+		struct
+		{
+			color3f color;
+			real relative_depth;
+		};
+	};
+	real coordinates[8];
+};
+CHECK_SIZE(s_layered_fog_sheet, 0x38);
+CHECK_OFFSET(s_layered_fog_sheet, relative_depth, 0x14);
+CHECK_OFFSET(s_layered_fog_sheet, coordinates, 0x18);
 
 /* Rows 1 to 4 hold one fog sheet each. Row 0 is unused. Each row starts with a bitmap index stored
    as a long, an animation fraction, three blend weights and the sheet's relative depth from 0 to 1.

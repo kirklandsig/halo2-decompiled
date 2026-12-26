@@ -6,6 +6,7 @@
 #include "projection_storage.h"
 #include "object_datum.h"
 
+#include "bitmap_pixels.h"
 #include "base_definitions.h"
 #include "camera_storage.h"
 #include <math.h>
@@ -254,7 +255,7 @@ real contrail_point_get_angle_fade(point3f const *position, vector3f const *norm
 		real z = g_render_view_storage.camera.position.z - position->z;
 		result = (real)fabs((z * normal->k + y * normal->j + x * normal->i) / sqrt(z * z + y * y + x * x));
 		if (*flags & k_contrail_bends_angle_fade_flag)
-			result = curve_evaluate_transition(result, 2);
+			result = curve_evaluate_transition(result, (int)_transition_curve_fourth_root);
 		if (mode == _contrail_fades_face_on)
 			result = 1.0f - result;
 	}
@@ -402,8 +403,8 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long vertex_buf
 			point3f tint = *g_color_rgb_white;
 			s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 			s_object_definition *object_tag = (s_object_definition *)g_tag_instances[(object->definition_index) & 0xffff].bytes;
-			s_contrail_object_marker *markers = (s_contrail_object_marker *)object_tag->attachments.address;
-			object_get_tint_color(object_index, markers[source->marker_index].tint_color_index, &tint);
+			s_contrail_attachment *attachments = (s_contrail_attachment *)object_tag->attachments.address;
+			object_get_tint_color(object_index, attachments[source->attachment_index].tint_index, &tint);
 			for (long channel = 0; channel < 3; ++channel)
 				(&color.red)[channel] *= (&tint.x)[channel];
 		}
@@ -532,13 +533,13 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long vertex_buf
 	vertex -= input->vertex_count;
 	if (!(definition->render_flags & k_contrail_newest_point_is_visible_flag) && source->point_count[input->slot] > 2)
 	{
-		dword faded = vertex[0].color & 0xffffff;
+		dword faded = vertex[0].color & k_pixel32_rgb_mask;
 		vertex[0].color = faded;
 		vertex[1].color = faded;
 	}
 	if (!(definition->render_flags & k_contrail_oldest_point_is_visible_flag))
 	{
-		dword faded = vertex[input->vertex_count - 1].color & 0xffffff;
+		dword faded = vertex[input->vertex_count - 1].color & k_pixel32_rgb_mask;
 		vertex[input->vertex_count - 1].color = faded;
 		vertex[input->vertex_count - 2].color = faded;
 	}

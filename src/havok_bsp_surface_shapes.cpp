@@ -2,6 +2,8 @@
 // The physics shapes of the level's surfaces: the shape of a single surface, the collection of the surfaces
 // of a collision BSP, and the collection of the whole level with the searches for the children near a box or
 // a sphere. The keys of its children are explained in havok_bsp_surface_keys.cpp.
+#include "structure_geometry.h"
+#include "collision_bsp_queries.h"
 #include "counted_shape_collection.h"
 #include "object_tag_definitions.h"
 #include "object_datum.h"
@@ -39,15 +41,6 @@ struct c_transformed_point
 
 /* A collision BSP (s_shape_source) with its surfaces, edges and vertices. A surface knows the first of its
    edges. An edge lies between two surfaces, and each of its arrays has one element for either side. */
-struct s_shape_surface
-{
-	word field_0;
-	word edge;
-	byte flags;
-	byte field_5;
-	short material;
-};
-
 struct s_shape_edge
 {
 	word vertices[2];
@@ -64,7 +57,7 @@ struct s_shape_vertex
 struct s_shape_source
 {
 	byte field_0[0x2c];
-	s_shape_surface *surfaces;
+	s_bsp_collision_surface *surfaces;
 	long edge_count;
 	s_shape_edge *edges;
 	long vertex_count;
@@ -174,8 +167,8 @@ c_vertex_shape::c_vertex_shape(s_shape_source *source, byte type, long data, lon
 	kind = type;
 	surface_index = index;
 	value = data;
-	s_shape_surface *surface = &source->surfaces[index];
-	long edge_index = surface->edge;
+	s_bsp_collision_surface *surface = &source->surfaces[index];
+	long edge_index = surface->first_edge_index;
 	long first_edge = edge_index;
 	do
 	{
@@ -194,7 +187,7 @@ c_vertex_shape::c_vertex_shape(s_shape_source *source, byte type, long data, lon
 		vertex_count++;
 		edge_index = edge->next[side];
 	} while (edge_index != first_edge);
-	material = surface->material;
+	material = surface->material_index;
 	flags = surface->flags;
 	user_value = user_data;
 }
@@ -402,13 +395,13 @@ void bounded_shape_collection::get_bounds(const __m128 *matrix, real expansion, 
 long c_count_interface::child_count()
 {
 	long result = 0;
-	s_count_owner *collision_bsp = owner;
-	result = collision_bsp->count;
-	if (collision_bsp->count > 0)
+	s_bsp3d *collision_bsp = owner;
+	result = collision_bsp->surface_count;
+	if (collision_bsp->surface_count > 0)
 	{
-		const s_count_entry *last;
-		last = &collision_bsp->entries[collision_bsp->count - 1];
-		word flags = last->flags;
+		const s_collision_bsp_surface_view *last;
+		last = &collision_bsp->surfaces[collision_bsp->surface_count - 1];
+		word flags = last->flags_and_material;
 		if ((flags & 0x10) != 0)
 		{
 			result--;
@@ -770,13 +763,13 @@ struct s_physics_node_matrices
  transform4x3f *bone_transforms;
 };
 
-/* This shape applies a transform to its child. See child_transform.h for the full definition. */
+/* Scenery uses c_query_transform to copy the axes of the placement in child_transform.h. */
 struct c_child_transform : c_havok_reference_counted
 {
- dword user;
- long wrapped_shape;
+ dword user_value;
+ c_havok_reference_counted *child;
  c_query_transform transform;
- c_child_transform(c_havok_reference_counted *child);
+ c_child_transform(c_havok_reference_counted *child_shape);
  float havok_transform_shape_get_reach(__m128 const &direction) const;
  c_havok_child_ray_result havok_transform_shape_cast_ray(s_havok_child_ray const *ray, s_havok_child_ray_hit *hit) const;
  void havok_transform_shape_collect_hits(s_havok_child_ray const *ray, s_havok_child_collidable const *description, void *collector) const;
@@ -814,7 +807,7 @@ c_child_transform *havok_scenery_make_shape(dword key, void *storage)
   for (long axis = 0; axis < 3; ++axis)
    destination->axes[axis] = transform.axes[axis];
   destination->position = transform.position;
-  result->user = key;
+  result->user_value = key;
   return result;
  }
  else
@@ -836,7 +829,7 @@ c_child_transform *havok_scenery_make_shape(dword key, void *storage)
   for (long axis = 0; axis < 3; ++axis)
    destination->axes[axis] = transform.axes[axis];
   destination->position = transform.position;
-  result->user = key;
+  result->user_value = key;
   return result;
  }
 }
@@ -899,7 +892,7 @@ void c_physics_model_shape_tree::query_bounds(s_query_bounds const *bounds, s_su
 	((c_surface_query_library *)this)->query_bounds(bounds, keys);
 }
 
-CHECK_LAYOUT(offsetof(c_child_transform, wrapped_shape) == offsetof(c_physics_transform_shape, owner));
+CHECK_LAYOUT(offsetof(c_child_transform, child) == offsetof(c_physics_transform_shape, owner));
 CHECK_LAYOUT(offsetof(c_child_transform, transform) == offsetof(c_physics_transform_shape, transform));
 
 float c_physics_transform_shape::reach(__m128 const &direction) const

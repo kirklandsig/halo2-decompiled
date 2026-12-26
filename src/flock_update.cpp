@@ -15,71 +15,8 @@
 #include "object_deletion.h"
 #include "game_time_conversion.h"
 
-/* Creature controller types: 0 is a swarm, 1 is a flock. */
-enum e_creature_controller_type
-{
-	_creature_controller_flock = 1
-};
-
-#define k_random_seed_multiplier 0x19660d
-#define k_random_seed_increment 0x3c6ef35f
 #define k_default_spawn_rate 1.0f
 #define k_maximum_inactive_seconds 3.0f
-
-/* A flock. active_spawn_mask has a bit for each spawn point that lies in an active cluster. */
-struct s_flock_update_state
-{
-	short salt;
-	short definition_index;
-	long first_member_index;
-	short member_count;
-	short spawn_delay_ticks;
-	bool has_activity;
-	byte unknown0d;
-	bool can_spawn;
-	byte unknown0f;
-	short active_spawn_mask;
-	word nearby_player_mask;
-	point3f disturbance_position;
-	real disturbance_scale;
-	short disturbance_ticks;
-	byte unknown26[2];
-};
-
-/* The scenario gives spawn_rate in members per second. */
-struct s_flock_population_definition
-{
-	short level_section_index;
-	byte unknown02[0x1a];
-	real spawn_rate;
-	byte unknown20[0x12];
-	short maximum_member_count;
-	byte unknown34[0x50];
-};
-
-CHECK_SIZE(s_flock_update_state, 0x28);
-CHECK_SIZE(s_flock_population_definition, 0x84);
-
-struct s_scenario_flock_update_view
-{
-	byte unknown00[0x350];
-	long flock_count;
-	s_flock_population_definition *flocks;
-};
-
-/* The flock data of a member. can_steer is set while its object is active. */
-struct s_flock_member_activity
-{
-	long flock_index;
-	short destination_index;
-	byte unknown06[2];
-	long next_object_index;
-	bool is_pending_deletion;
-	bool is_moving;
-	bool can_steer;
-	byte unknown0f;
-	short inactive_ticks;
-};
 
 bool flock_update_activity(long flock_index);
 void flock_update_nearby_players(long flock_index);
@@ -89,7 +26,7 @@ s_flock_object *flock_member_iterator_next(s_flock_member_iterator *iterator);
 // differ. Equal bounds give a fixed delay and still advance the seed.
 __forceinline short flock_random_spawn_delay(short minimum, short maximum)
 {
-	dword next_seed = g_random_seeds->deterministic_seed * k_random_seed_multiplier + k_random_seed_increment;
+	dword next_seed = g_random_seeds->deterministic_seed * k_random_multiplier + k_random_increment;
 	g_random_seeds->deterministic_seed = next_seed;
 	return minimum + (short)(((g_random_seeds->deterministic_seed >> k_random_result_shift) *
 		(maximum - minimum)) >> k_random_result_shift);
@@ -101,12 +38,12 @@ __forceinline short flock_random_spawn_delay(short minimum, short maximum)
 // @retail 0x293b30
 void flock_update(long flock_index)
 {
-	s_flock_update_state *flock = &((s_flock_update_state *)g_ai_flock_pool->data)[flock_index & 0xffff];
-	s_scenario_flock_update_view *scenario = (s_scenario_flock_update_view *)g_scenario;
+	s_flock *flock = &((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff];
+	s_scenario_flocks_view *scenario = (s_scenario_flocks_view *)g_scenario;
 	if (flock->definition_index >= 0 && flock->definition_index < scenario->flock_count)
 	{
-		s_flock_population_definition *definition = &scenario->flocks[flock->definition_index];
-		if (definition->level_section_index == g_scenario_loaded_structure)
+		s_scenario_flock *definition = &scenario->flocks[flock->definition_index];
+		if (definition->bsp_index == g_scenario_loaded_structure)
 		{
 			// Refresh each member's can_steer flag and, if spawning is enabled, the active spawn mask.
 			// Only active flocks count down to their next spawn.
@@ -114,7 +51,7 @@ void flock_update(long flock_index)
 			{
 				if (flock->spawn_delay_ticks > 0)
 					flock->spawn_delay_ticks--;
-				if (flock->active_spawn_mask > 0 && flock->member_count < definition->maximum_member_count &&
+				if (flock->signed_active_spawn_mask > 0 && flock->member_count < definition->maximum_member_count &&
 					flock->spawn_delay_ticks <= 0 && flock->can_spawn)
 				{
 					real members_per_second = k_default_spawn_rate;
@@ -138,14 +75,14 @@ void flock_update(long flock_index)
 				s_flock_member_iterator member_iterator;
 				// Repeat the pool lookup to match the original's code.
 				member_iterator.next_object_index =
-					((s_flock_update_state *)g_ai_flock_pool->data)[flock_index & 0xffff].first_member_index;
+					((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff].first_member_index;
 				member_iterator.object_index = NONE;
 				s_flock_object *member_object;
 				while ((member_object = flock_member_iterator_next(&member_iterator)) != NULL)
 				{
 					// Keep the conditional lookup here to match the original's code.
-					s_flock_member_activity *member = member_object->controller_type == _creature_controller_flock ?
-						(s_flock_member_activity *)((byte *)member_object + member_object->flock_member_offset) : NULL;
+					s_flock_member *member = member_object->controller_type == s_flock_object::_creature_controller_flock ?
+						(s_flock_member *)((byte *)member_object + member_object->flock_member_offset) : NULL;
 					if (member)
 					{
 						if (member->is_pending_deletion)

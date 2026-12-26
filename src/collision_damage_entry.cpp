@@ -7,6 +7,6 @@
 // @retail 0x1da540
 void *__fastcall collision_damage_entry_initialize(void *entry)
 {
-	((s_collision_damage_entry *)entry)->material = NONE;
+	((s_collision_damage_entry *)entry)->material_index = NONE;
 	return entry;
 }

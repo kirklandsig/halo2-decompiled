@@ -27,8 +27,6 @@
 
 #include "object_lighting_update.h"
 
-struct s_first_person_model;
-
 // Finds the unit through whose eyes the view is drawn and collects its first-person models, four at most. A
 // unit named by the camera script or by g_first_person_fallback_unit_index goes first, without models.
 // @retail 0x3d2c0
@@ -50,7 +48,7 @@ void first_person_render_models_update()
 			g_target_cache_storage.object_index = unit;
 			g_target_cache_storage.model_count = first_person_weapons_get_models(
 				g_render_view_storage.view_context.local_user, unit, k_first_person_model_limit,
-				(s_first_person_model *)g_target_cache_storage.models);
+				g_target_cache_storage.models);
 		}
 	}
 }

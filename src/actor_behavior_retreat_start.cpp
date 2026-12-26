@@ -23,7 +23,7 @@ short __stdcall actor_behavior_retreat_priority(long actor_index)
 	if (actor->threat_prop_ref_index != NONE)
 	{
 		s_prop_node_view *prop = prop_node_get(actor->threat_prop_ref_index);
-		if (prop_ref_can_be_remembered((s_prop_datum *)prop) && prop->visibility > _detection_none)
+		if (prop_ref_can_be_remembered((s_prop_datum *)prop) && prop->visual_detection_level > _detection_none)
 			result = k_retreat_priority;
 	}
 	return result;

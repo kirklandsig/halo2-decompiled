@@ -375,7 +375,7 @@ void campaign_start_selected_map(void)
 		options.selected_difficulty = *(short volatile *)&difficulty;
 		options.map_id = map_id;
 		options.game_type = _game_state_campaign;
-		options.is_single_player = false;
+		options.is_solo_start = false;
 		options.campaign_id = campaign_id;
 		strncpy(options.map_path, map_name, sizeof(options.map_path));
 		options.map_path[sizeof(options.map_path) - 1] = 0;
@@ -386,7 +386,7 @@ void campaign_start_selected_map(void)
 		options.machine_mask = 1;
 		options.machines[0] = address;
 		options.is_cooperative = count > 1;
-		options.is_single_player = !options.is_cooperative;
+		options.is_solo_start = !options.is_cooperative;
 		main_request_map_change(&options);
 	}
 }

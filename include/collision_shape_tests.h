@@ -35,7 +35,11 @@ struct s_cylinder_shape
 {
 	s_shape_header header;
 	point3f origin;
-	vector3f vector;
+	union
+	{
+		vector3f vector;
+		struct { real axis_x, axis_y, axis_z; }; /* The capsule builder writes each component separately. */
+	};
 	real radius;
 };
 

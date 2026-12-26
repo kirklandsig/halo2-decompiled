@@ -565,7 +565,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 	long root_component_index = havok_entity_property_get(hit_root->entity, HAVOK_PROPERTY_COMPONENT_INDEX);
 	// The original walks the chain a second time and discards the result.
 	batch_contact_root(hit_body);
-	if (root_component_index != NONE && contact_shape_has_material(hit_body))
+	if (root_component_index != NONE && contact_shape_has_contact_exclusion(hit_body))
 	{
 		return;
 	}

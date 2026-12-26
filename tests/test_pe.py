@@ -1,6 +1,6 @@
 """Pytest checks for PE32 section reads, zero fill and base relocations.
 
-The SDK test links the CRC examples in spike/. The other tests generate
+The SDK test links the CRC files of tools/matching/first_match/. The other tests generate
 small images directly in a temporary directory.
 """
 import os
@@ -16,12 +16,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 @pytest.mark.sdk
 def test_pe_reads_base_relocations(xdk_dir, tmp_path):
-    src = os.path.join(ROOT, 'spike')
-    for name in ('crc', 'crc_test'):
+    src = os.path.join(ROOT, 'tools', 'matching', 'first_match')
+    for name in ('crc', 'crc_callers'):
         run_tool('CL.Exe', ['/c', '/GL', '/O2', '/Gr', os.path.join(src, name + '.cpp'), f'/Fo{tmp_path / name}.obj'],
                  str(tmp_path), xdk_dir)
     run_tool('Link.Exe', ['/LTCG', '/NODEFAULTLIB', '/ENTRY:entry', '/SUBSYSTEM:CONSOLE', '/FIXED:NO',
-                          f'/OUT:{tmp_path / "t.exe"}', str(tmp_path / 'crc.obj'), str(tmp_path / 'crc_test.obj')],
+                          f'/OUT:{tmp_path / "t.exe"}', str(tmp_path / 'crc.obj'), str(tmp_path / 'crc_callers.obj')],
              str(tmp_path), xdk_dir)
     image = Pe(str(tmp_path / 't.exe'))
     assert image.base == 0x400000

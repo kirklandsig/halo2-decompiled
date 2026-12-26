@@ -887,8 +887,8 @@ void controller_send_direction_event(long controller, short *direction, dword ti
 		{
 			s_controller_event event;
 
-			event.controller = controller;
-			event.value = direction_source;
+			event.controller_index = controller;
+			event.param = direction_source;
 			event.amount = NONE;
 			if (controller_direction_magnitude(horizontal) >= k_menu_stick_threshold)
 			{
@@ -921,44 +921,44 @@ void controller_send_button_event(long controller, byte button)
 	s_controller_event event;
 
 	event.type = _widget_event_button;
-	event.controller = controller;
+	event.controller_index = controller;
 	switch (button)
 	{
 	case _gamepad_button_a:
-		event.value = _gamepad_button_a;
+		event.param = _gamepad_button_a;
 		break;
 	case _gamepad_button_b:
-		event.value = _gamepad_button_b;
+		event.param = _gamepad_button_b;
 		break;
 	case _gamepad_button_x:
-		event.value = _gamepad_button_x;
+		event.param = _gamepad_button_x;
 		break;
 	case _gamepad_button_y:
-		event.value = _gamepad_button_y;
+		event.param = _gamepad_button_y;
 		break;
 	case _gamepad_button_black:
-		event.value = _gamepad_button_black;
+		event.param = _gamepad_button_black;
 		break;
 	case _gamepad_button_white:
-		event.value = _gamepad_button_white;
+		event.param = _gamepad_button_white;
 		break;
 	case _gamepad_button_left_trigger:
-		event.value = _gamepad_button_left_trigger;
+		event.param = _gamepad_button_left_trigger;
 		break;
 	case _gamepad_button_right_trigger:
-		event.value = _gamepad_button_right_trigger;
+		event.param = _gamepad_button_right_trigger;
 		break;
 	case _gamepad_button_start:
-		event.value = _gamepad_button_start;
+		event.param = _gamepad_button_start;
 		break;
 	case _gamepad_button_back:
-		event.value = _gamepad_button_back;
+		event.param = _gamepad_button_back;
 		break;
 	case _gamepad_button_left_stick:
-		event.value = _gamepad_button_left_stick;
+		event.param = _gamepad_button_left_stick;
 		break;
 	case _gamepad_button_right_stick:
-		event.value = _gamepad_button_right_stick;
+		event.param = _gamepad_button_right_stick;
 		break;
 	default:
 		__assume(0);

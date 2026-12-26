@@ -45,22 +45,22 @@ public:
 	word text[k_notification_name_length];
 };
 
-/* The caller keeps this view of s_saved_game_file_task until the background job finishes.
+/* The caller watches done and progress through this view of s_saved_game_file_task.
    The campaign menu keeps only the header. The reader still reads the body to verify the signature. */
 struct s_saved_game_read
 {
 	bool volatile done;
-	bool cancel; /* The menu requests cancellation before closing during a read. */
-	bool success;
-	byte unknown03;
-	long error; /* The progress dialog checks this once a failed read is done. */
+	bool is_cancellation_requested; /* The menu requests cancellation before closing during a read. */
+	bool succeeded;
+	byte unknown3;
+	long state; /* The progress dialog checks this once a failed read is done. */
 	byte path[k_saved_game_path_capacity]; /* The signed file task copies the path here. */
 	real volatile progress; /* Fraction read, or -1 when a write hides progress. */
 };
 CHECK_SIZE(s_saved_game_read, 0x10c);
 CHECK_OFFSET(s_saved_game_read, progress, 0x108);
 
-/* The campaign list keeps this view of the save's s_arena_header until the loading screen takes over. */
+/* The campaign list reads just the level and difficulty from s_arena_header::session_options. */
 struct s_saved_game_header
 {
 	byte unknown000[0x148];

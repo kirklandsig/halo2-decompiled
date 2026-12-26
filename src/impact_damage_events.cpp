@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include "object_datum.h"
 #include "globals.h"
+#include "cache_tag_instances.h"
 #include "havok_components.h"
 #include "impact_damage_events.h"
 #include "breakable_surface_groups.h"
@@ -25,7 +26,6 @@ enum
 	_damage_collision = 2
 };
 
-#define k_tag_index_mask 0xffff
 #define k_surface_key_index_mask 0xffff
 #define k_surface_key_part_shift 16
 #define k_surface_key_part_mask 0x1fff
@@ -36,7 +36,6 @@ enum
 #define k_collision_damage_epsilon 0.001f
 #define k_transferred_damage_impulse_fraction 0.25f
 #define k_transferred_damage_minimum_speed 1.5f
-#define k_damage_collision_modifier_bits 0xc0
 
 CHECK_OFFSET(s_collision_bsp_surface_view, breakable_index, 5);
 CHECK_OFFSET(s_collision_damage_entry, instance_index, 0x88);
@@ -108,9 +107,9 @@ bool havok_collision_build_surface_damage(long object_index, long contact_index,
 		entry->position = contact->position;
 		entry->direction = contact->normal;
 		vector3f_normalize_or_default(&entry->direction, g_real_math_forward3d);
-		entry->kind = _damage_collision;
+		entry->attack_category = _damage_collision;
 		s_collision_damage_material material = *(s_collision_damage_material const *)&contact->material_b;
-		*(s_collision_damage_material *)&entry->material = material;
+		*(s_collision_damage_material *)&entry->material_index = material;
 		entry->leaf_index = object->leaf_index;
 		entry->cluster_and_bsp = object->cluster_and_bsp;
 		entry->flags |= k_damage_collision;

@@ -314,6 +314,7 @@ void s_physics_component_walk::physics_model_collect_linked_bodies(s_physics_mod
 
 
 #include "havok_reference.h"
+#include "child_transform_placement.h"
 #include <new>
 
 /* the volume, mass, center of mass and inertia of one part, or of several together */
@@ -360,14 +361,6 @@ public:
 	virtual void slot3() {}
 	virtual void slot4() {}
 	virtual long type() { return 0; }
-};
-
-struct c_child_transform : c_havok_reference_counted
-{
-	dword user;
-	long field_c;
-	hkTransform transform;
-	c_child_transform(c_havok_reference_counted *child);
 };
 
 class c_physics_shape_list
@@ -517,7 +510,8 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
                     child = *(c_physics_shape_view **)((byte *)child + 0xc);
                 if (transformed)
                 {
-                    void *storage = ((c_physics_allocation_view *)g_havok_memory_allocator)->allocate_block(0x50, 0x22);
+                    void *storage = ((c_physics_allocation_view *)g_havok_memory_allocator)->allocate_block(
+                        k_child_transform_block_size, k_child_transform_allocation_tag);
                     c_child_transform *wrapper = storage ? new (storage) c_child_transform(child) : NULL;
                     wrapper->transform = transform;
                     child = (c_physics_shape_view *)wrapper;

@@ -25,7 +25,7 @@ void animation_codec_uncompressed_translation_sample()
 	vector3f *translation = (vector3f *)((byte *)table + table->translation_stride * g_animation_translation_channel_index
 		+ g_sampling_settings.frame_index * (long)sizeof(vector3f) + table->translation_offset);
 
-	g_animation_decode_output->translation = *translation;
+	g_animation_decode_output->position = *translation;
 }
 
 // @retail 0x2c4de0

@@ -48,14 +48,22 @@ struct s_character_movement_view
 	short max_smash_priority;
 	byte unknown18[2];
 	short jump_height_class; /* 1 through 6 allow jumps up to that class, higher values bypass the mask */
+	union
+	{
+		dword marker_flags;
+		long signed_marker_flags; /* Copied to the path settings. */
+	};
+	real maximum_throttle_scale;
 };
-CHECK_SIZE(s_character_movement_view, 0x1c);
+CHECK_SIZE(s_character_movement_view, 0x24);
 CHECK_OFFSET(s_character_movement_view, radius, 4);
 CHECK_OFFSET(s_character_movement_view, arrival_radius, 8);
 CHECK_OFFSET(s_character_movement_view, dive_chance, 0xc);
 CHECK_OFFSET(s_character_movement_view, min_jump_priority, 0x10);
 CHECK_OFFSET(s_character_movement_view, max_smash_priority, 0x16);
 CHECK_OFFSET(s_character_movement_view, jump_height_class, 0x1a);
+CHECK_OFFSET(s_character_movement_view, marker_flags, 0x1c);
+CHECK_OFFSET(s_character_movement_view, maximum_throttle_scale, 0x20);
 
 /* Legendary uses the high difficulty vitality limits and Heroic averages them with the base limits.
    If both high difficulty limits are nonpositive, both difficulties use the base limits. Times are in seconds. */
@@ -115,14 +123,38 @@ CHECK_OFFSET(s_character_vitality_settings, minimum_range, 0x64);
 CHECK_OFFSET(s_character_vitality_settings, body_recharge_rate, 0x68);
 CHECK_OFFSET(s_character_vitality_settings, shield_recharge_rate, 0x6c);
 
-/* Target scoring uses the distance at which a melee attack can begin. */
-struct s_character_melee_range
+/* The character tag sets melee ranges in world units and times in seconds.
+   The attack and leap probabilities are chances over one second. */
+struct s_character_melee_settings
 {
-	byte flags;
-	byte unknown01[3];
-	real attack_start_distance;
+	union
+	{
+		long unknown00;
+		byte flags;
+	};
+	real initiation_range;
+	real attack_probability;
+	real strike_range;
+	real pursuit_range;
+	real maximum_pursuit_time;
+	real cooldown_time;
+	real minimum_leap_distance;
+	real maximum_leap_distance;
+	real leap_probability; /* A negative value rules out a leap even against a flying target. */
+	real launch_speed; /* World units per second. */
+	real maximum_launch_speed;
+	byte unknown30[4];
+	real leap_cooldown_time;
+	byte unknown38[4];
+	long flinch_weapon_index; /* Weapon tag to replace a non-melee primary after a flinch, or NONE. */
 };
-CHECK_OFFSET(s_character_melee_range, attack_start_distance, 4);
+CHECK_OFFSET(s_character_melee_settings, initiation_range, 4);
+CHECK_OFFSET(s_character_melee_settings, strike_range, 0xc);
+CHECK_OFFSET(s_character_melee_settings, maximum_pursuit_time, 0x14);
+CHECK_OFFSET(s_character_melee_settings, launch_speed, 0x28);
+CHECK_OFFSET(s_character_melee_settings, leap_cooldown_time, 0x34);
+CHECK_OFFSET(s_character_melee_settings, flinch_weapon_index, 0x3c);
+CHECK_SIZE(s_character_melee_settings, 0x40);
 
 /* Both delays run from the start of the player's stare. */
 struct s_player_stare_delays
@@ -137,13 +169,14 @@ struct s_character_weapon_settings
 {
 	union
 	{
+		dword flags;
 		byte flags_low;
 		struct
 		{
 			byte requires_stationary_fire : 1;
 		};
 	};
-	byte unknown01[7];
+	byte unknown04[4];
 	long weapon_tag_index;
 	real maximum_firing_range;
 	real minimum_range;
@@ -161,17 +194,20 @@ struct s_character_weapon_settings
 	real aim_maximum_distance;
 	real aim_minimum_fraction;
 	real aim_maximum_fraction;
-	byte unknown48[0x58 - 0x48];
+	/* Seconds before the first burst, before the difficulty adjustment. */
+	real initial_fire_delay_lower;
+	real initial_fire_delay_upper;
+	byte unknown50[0x58 - 0x50];
 	real death_fire_chance; /* clamped to 0.1 through 0.6 before the bonus for pursuit or a nearby target */
 	real death_fire_duration; /* seconds, clamped to 0.8 through 1.3 or drawn from that range if zero */
 	vector3f weapon_aim_offset; /* firing position search ignores a near-zero offset */
 	byte unknown6c[0x78 - 0x6c];
-	short special_mode;
-	short special_type;
+	short special_mode; /* Hold the primary trigger or request the second barrel. */
+	short special_type; /* Selects the test in actor_can_commit_special_fire. */
 	real special_chance;
 	real special_delay; /* seconds before random variation */
-	real special_damage_scale;
-	real special_projectile_error;
+	real special_damage_scale; /* Only positive values multiply the burst damage scale. */
+	real special_projectile_error; /* Added to the pattern's spread angle in radians. */
 	/* Ammunition left when the actor dies. A positive bound enables each range.
 	   The round count, drawn inclusively, overrides the fraction for the first magazine. */
 	real minimum_ammunition_fraction;
@@ -197,6 +233,8 @@ CHECK_OFFSET(s_character_weapon_settings, aim_minimum_distance, 0x38);
 CHECK_OFFSET(s_character_weapon_settings, aim_maximum_distance, 0x3c);
 CHECK_OFFSET(s_character_weapon_settings, aim_minimum_fraction, 0x40);
 CHECK_OFFSET(s_character_weapon_settings, aim_maximum_fraction, 0x44);
+CHECK_OFFSET(s_character_weapon_settings, initial_fire_delay_lower, 0x48);
+CHECK_OFFSET(s_character_weapon_settings, initial_fire_delay_upper, 0x4c);
 CHECK_OFFSET(s_character_weapon_settings, death_fire_chance, 0x58);
 CHECK_OFFSET(s_character_weapon_settings, death_fire_duration, 0x5c);
 CHECK_OFFSET(s_character_weapon_settings, weapon_aim_offset, 0x60);
@@ -214,12 +252,18 @@ CHECK_OFFSET(s_character_weapon_settings, difficulty, 0x98);
 CHECK_OFFSET(s_character_weapon_settings, melee_damage_index, 0xc8);
 CHECK_SIZE(s_character_weapon_settings, 0xcc);
 
+struct s_combat_blend_values;
+
 /* The weapon_extras block supplies firing patterns by weapon tag. */
 struct s_character_weapon_extra
 {
 	long unknown00;
 	long weapon_tag_index;
-	s_character_block firing_patterns; /* actor_blend_firing_patterns blends the first two */
+	struct
+	{
+		long count;
+		s_combat_blend_values *values;
+	} firing_patterns; /* actor_blend_firing_patterns blends the first two */
 };
 CHECK_SIZE(s_character_weapon_extra, 0x10);
 CHECK_OFFSET(s_character_weapon_extra, firing_patterns, 8);
@@ -294,6 +338,17 @@ CHECK_OFFSET(s_sight_range_settings, hearing_range, 0x18);
 CHECK_OFFSET(s_sight_range_settings, notice_durations, 0x24);
 CHECK_OFFSET(s_sight_range_settings, surprise_distance, 0x30);
 
+/* Actors balance model variants at spawn. Scenes match a variant to a speaking role. */
+struct s_actor_variant_entry
+{
+	long model_variant_override;
+	short model_variant_index;
+	short unknown06;
+	long dialogue_name;
+};
+CHECK_SIZE(s_actor_variant_entry, 0xc);
+CHECK_OFFSET(s_actor_variant_entry, dialogue_name, 8);
+
 /* The actor's character_index selects this tag. Each block can come from a different parent. */
 struct s_character_definition
 {
@@ -303,9 +358,12 @@ struct s_character_definition
 	long unit_definition_index;
 	byte unknown14[0x18 - 0x14];
 	long creature_definition_index;
-	byte unknown1c[0x28 - 0x1c];
+	byte unknown1c[4];
+	long style_tag_index; /* The first style mask selects path surfaces. NONE uses the default mask. */
+	byte unknown24[4];
 	long substitute_character_index;
-	byte unknown2c[0x34 - 0x2c];
+	long variant_count;
+	s_actor_variant_entry *variants;
 	s_character_block general_settings;      /* starts with flags */
 	s_character_block vitality_settings;
 	s_character_block difficulty_values;     /* for replacing the character, per difficulty */
@@ -327,7 +385,9 @@ struct s_character_definition
 };
 CHECK_OFFSET(s_character_definition, unit_definition_index, 0x10);
 CHECK_OFFSET(s_character_definition, creature_definition_index, 0x18);
+CHECK_OFFSET(s_character_definition, style_tag_index, 0x20);
 CHECK_OFFSET(s_character_definition, substitute_character_index, 0x28);
+CHECK_OFFSET(s_character_definition, variants, 0x30);
 CHECK_OFFSET(s_character_definition, style_blocks, 0x64);
 CHECK_OFFSET(s_character_definition, weapons, 0xcc);
 CHECK_SIZE(s_character_definition, 0xec);
@@ -346,7 +406,27 @@ struct s_character_tracking_settings
 	real full_score_distance;
 };
 CHECK_SIZE(s_character_tracking_settings, 0x14);
+CHECK_OFFSET(s_character_tracking_settings, minimum_time, 4);
+CHECK_OFFSET(s_character_tracking_settings, maximum_time, 8);
 CHECK_OFFSET(s_character_tracking_settings, minimum_inspection_distance, 0xc);
+
+// The grace period postpones the distance check. All durations are in seconds.
+struct s_character_search_settings
+{
+	byte unknown00[4];
+	real minimum_grace_time;
+	real maximum_grace_time;
+	real minimum_search_time;
+	real maximum_search_time;
+	real maximum_target_displacement;
+	byte unknown18[4];
+	real minimum_suppression_grace_time;
+	real maximum_suppression_grace_time;
+};
+CHECK_SIZE(s_character_search_settings, 0x24);
+CHECK_OFFSET(s_character_search_settings, maximum_target_displacement, 0x14);
+CHECK_OFFSET(s_character_search_settings, minimum_suppression_grace_time, 0x1c);
+CHECK_OFFSET(s_character_search_settings, maximum_suppression_grace_time, 0x20);
 
 /* Retreat triggers use the threat thresholds and loss chances. On foot the actor
    can weave as it withdraws and switch weapons for the retreat animation. */

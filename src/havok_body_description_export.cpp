@@ -29,8 +29,8 @@ void c_havok_body_motion_view::havok_body_get_description(s_havok_body_motion_de
 	description->inertial_mass = inverse_mass == 0.0f ? 0.0f : 1.0f / inverse_mass;
 	description->local_center_of_mass = motion->center_and_inverse_mass;
 	description->friction = friction;
-	description->linear_damping = motion->linear_damping;
-	description->angular_damping = motion->angular_damping;
+	description->linear_damping_bits = motion->linear_damping;
+	description->angular_damping_bits = motion->angular_damping;
 	description->restitution = restitution;
 	c_havok_deactivator_kind_query *const deactivator = query;
 	int allowed;

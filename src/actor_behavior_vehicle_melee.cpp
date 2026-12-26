@@ -27,7 +27,6 @@ enum
 	_marker_vehicle_melee_first = 0x11000799,
 	_marker_vehicle_melee_second = 0x1100079a,
 	_melee_end_time = 3,
-	k_vehicle_melee_priority = 3,
 	k_vehicle_phantom_power_button = 0x2000
 };
 
@@ -116,7 +115,7 @@ PRIVATE __forceinline real point2f_distance(point2f const *first, point2f const 
 // @retail 0x1c0300
 short __stdcall actor_behavior_vehicle_melee_priority(long actor_index)
 {
-	long result = 0;
+	long result = k_actor_priority_none;
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (actor->prop_ref_index != NONE && actor_has_vehicle_melee_markers(actor_index))
@@ -132,7 +131,7 @@ short __stdcall actor_behavior_vehicle_melee_priority(long actor_index)
 				game_ticks_to_seconds(g_game_time_globals->game_time - actor->times[_melee_end_time]) > entry->cooldown_time) &&
 			ai_probability_per_tick(entry->attack_probability) > random_draw_fraction(&g_random_seeds->deterministic_seed))
 		{
-			result = k_vehicle_melee_priority;
+			result = k_actor_priority_high;
 		}
 	}
 	return result;
@@ -182,9 +181,8 @@ short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *
 			else
 			{
 				long current_time = g_game_time_globals->game_time;
-				// The same seconds value is called maximum_pursuit_time in ordinary melee.
 				if (current_time - state->approach_start_time >
-					game_time_seconds_to_ticks(*(real const *)&entry->maximum_approach_time))
+					game_time_seconds_to_ticks(entry->maximum_pursuit_time))
 				{
 					result = g_actor_behavior_result_none;
 				}
@@ -245,7 +243,7 @@ bool __stdcall actor_behavior_vehicle_melee_move(long actor_index, s_slot *slot)
 		vector3f probe;
 		s_collision_test_result collision;
 
-		collision.surface_type_index = NONE;
+		collision.material_type = NONE;
 		probe.i = g_real_math_down3d->i * k_vehicle_melee_trace_depth;
 		probe.j = g_real_math_down3d->j * k_vehicle_melee_trace_depth;
 		probe.k = g_real_math_down3d->k * k_vehicle_melee_trace_depth;

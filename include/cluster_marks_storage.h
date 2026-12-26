@@ -6,8 +6,7 @@
 #include "layout_checks.h"
 #include "base_definitions.h"
 #include "structure_geometry.h"
-
-enum { k_structure_cluster_limit = 0x200 };
+#include "globals.h"
 
 /* For each kind of walk: a flag that is set while one runs, the stamp of the current walk, which goes up by
    one for each, and the stamp of the last walk that visited each cluster or instance. A cluster or instance
@@ -19,7 +18,7 @@ struct s_cluster_marks_storage
 	bool is_cluster_walk_active;
 	byte unknown_2[0x2];
 	long current_cluster_stamp;
-	long cluster_visit_stamps[k_structure_cluster_limit];
+	long cluster_visit_stamps[k_maximum_clusters];
 
 	/* the same for geometry instances */
 	bool is_instance_walk_active;

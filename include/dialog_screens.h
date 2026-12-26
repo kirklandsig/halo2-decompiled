@@ -67,12 +67,12 @@ enum e_dialog
 	/* the keyboard */
 	_dialog_profile_name_taken = 0x46,
 	_dialog_variant_name_taken = 0x47,
-	_dialog_name_taken_kind_8 = 0x48,
-	_dialog_name_taken_kind_10 = 0x49,
+	_dialog_name_taken_kinds_8_and_9 = 0x48,
+	_dialog_name_taken_kinds_10_and_11 = 0x49,
 	_dialog_bad_profile_name = 0x58,
 	_dialog_bad_variant_name = 0x59,
-	_dialog_bad_name_kind_8 = 0x5a,
-	_dialog_bad_name_kind_10 = 0x5b,
+	_dialog_bad_name_kinds_8_and_9 = 0x5a,
+	_dialog_bad_name_kinds_10_and_11 = 0x5b,
 	_dialog_bad_message_text = 0x8e,
 	_dialog_bad_gamertag = 0xa7,
 

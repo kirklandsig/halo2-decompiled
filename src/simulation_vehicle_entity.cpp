@@ -11,14 +11,13 @@
 #include "object_datum.h"
 #include <string.h>
 #include "globals.h"
+#include "cache_tag_instances.h"
 #include "simulation_objects.h"
 #include "simulation_vehicle_entity.h"
 #include "simulation_relevance.h"
 #include "string_format_and_virtual_memory.h"
 #include "object_creation.h"
 #include "object_attachment.h"
-
-#define k_tag_index_mask 0xffff
 
 enum
 {

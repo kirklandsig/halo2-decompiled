@@ -20,7 +20,6 @@ enum
 	_cover_side_end = 2
 };
 
-#define k_firing_position_faces_up_flag 0x80
 // The corner flags are in the high byte of edge->flags. Both tests use a byte offset to match the original's code.
 enum
 {
@@ -31,22 +30,12 @@ enum
 #define k_edge_corner_end_flag 0x20
 #define k_cover_corner_distance_limit 0.4f
 
-struct s_firing_position_orientation
-{
-	s_firing_position_source_record definition;
-	real yaw;
-	real pitch;
-};
-
-CHECK_SIZE(s_firing_position_orientation, 0x20);
-CHECK_OFFSET(s_firing_position_orientation, yaw, 0x18);
-
 // The angles are relative to the supporting object. Straight up always means world up.
 // @retail 0x29d6c0
 bool firing_position_get_world_facing(vector3f *facing, s_reference reference)
 {
-	s_firing_position_orientation *orientation = (s_firing_position_orientation *)firing_position_resolve_reference(reference);
-	if (orientation->definition.flags & k_firing_position_faces_up_flag)
+	s_firing_position_definition_view *orientation = firing_position_resolve_reference(reference);
+	if (orientation->flags_low & k_firing_position_faces_up_flag)
 	{
 		*facing = *g_real_math_up3d;
 		return true;
@@ -56,7 +45,7 @@ bool firing_position_get_world_facing(vector3f *facing, s_reference reference)
 	local_direction.i = (real)cos(orientation->yaw) * pitch_cosine;
 	local_direction.j = (real)sin(orientation->yaw) * pitch_cosine;
 	local_direction.k = (real)sin(orientation->pitch);
-	return path_node_vector_to_world(orientation->definition.output_index, &local_direction, facing);
+	return path_node_vector_to_world(orientation->output_index, &local_direction, facing);
 }
 
 PRIVATE __forceinline s_pathfinding_edge const *pathfinding_get_edge(s_pathfinding_data const *pathfinding, long edge_index)

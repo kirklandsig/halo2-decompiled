@@ -230,7 +230,7 @@ struct s_item_data
 			word is_spinning : 1;
 			word rests_on_structure : 1;
 			word rests_on_object : 1;
-			word does_not_accelerate : 1;
+			word ignores_impulses : 1;
 			word : 8;
 		};
 	};
@@ -354,25 +354,25 @@ void item_update_spin(long item_index)
 	}
 }
 
-/* This trace view reads the low half of each instance and surface index. */
+/* This view of collision_result.h reads only the low halves of the instance and surface indices. */
 struct s_collision_test_result
 {
 	long type;
 	byte unknown04[0x24 - 4];
-	short surface_type_index;
+	short material_type;
 	byte unknown26[0x3c - 0x26];
-	short instance_index;
+	short geometry_instance_index;
 	byte unknown3e[0x50 - 0x3e];
 	short surface_index;
 	byte unknown52[0x58 - 0x52];
 	byte surface_flags;
-	byte breakable_surface_index;
+	byte breakable_index;
 	byte unknown5a[2];
 };
 CHECK_SIZE(s_collision_test_result, 0x5c);
-CHECK_OFFSET(s_collision_test_result, instance_index, 0x3c);
+CHECK_OFFSET(s_collision_test_result, geometry_instance_index, 0x3c);
 CHECK_OFFSET(s_collision_test_result, surface_index, 0x50);
-CHECK_OFFSET(s_collision_test_result, breakable_surface_index, 0x59);
+CHECK_OFFSET(s_collision_test_result, breakable_index, 0x59);
 
 // After a change of level geometry, trace 0.1 world units down from a resting item.
 // Wake it if neither the level nor a geometry instance supports it there.
@@ -390,16 +390,16 @@ void __stdcall item_on_structure_loaded(long item_index)
 		vector.i = g_real_math_down3d->i * k_support_trace_depth;
 		vector.j = g_real_math_down3d->j * k_support_trace_depth;
 		vector.k = g_real_math_down3d->k * k_support_trace_depth;
-		collision.surface_type_index = NONE;
+		collision.material_type = NONE;
 		if (collision_trace_line(k_collision_item_placement_mask, &item->object.position, &vector,
 			item->item.ignore_object_index, NONE, &collision) &&
 			(collision.type == _collision_hit_level || collision.type == _collision_hit_instance))
 		{
 			item->item.rest.surface.bsp_index = g_scenario_loaded_structure;
-			item->item.rest.surface.instance_index = collision.instance_index;
+			item->item.rest.surface.instance_index = collision.geometry_instance_index;
 			item->item.rest.surface.surface_index = collision.surface_index;
 			item->item.rest.surface.surface_flags = collision.surface_flags;
-			item->item.rest.surface.breakable_surface_index = collision.breakable_surface_index;
+			item->item.rest.surface.breakable_surface_index = collision.breakable_index;
 		}
 		else
 		{
@@ -463,6 +463,7 @@ s_item_type_definition g_object_type_item =
 	{ &g_object_type_base, &g_object_type_item }
 };
 
+// Equipment extends this item tag with the pickup settings in s_pickup_equipment_tag.
 struct s_item_definition
 {
 	s_object_definition object;
@@ -771,7 +772,7 @@ static __forceinline void item_get_support_plane(s_item &item, plane3f &plane)
 void item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_effect)
 {
 	s_item *item = ITEM_GET(item_index);
-	if (TEST_FIELD_BIT(item->item.does_not_accelerate) || item->object.parent_index != NONE ||
+	if (TEST_FIELD_BIT(item->item.ignores_impulses) || item->object.parent_index != NONE ||
 		(item->item.flags_low & k_item_carried))
 		return;
 
@@ -974,7 +975,7 @@ void item_set_owner_unit(long object_index, long owner_index)
 		object_garbage_update(object_index, false, NONE);
 		item->item.rests_on_structure = false;
 		item->item.rests_on_object = false;
-		item->item.does_not_accelerate = false;
+		item->item.ignores_impulses = false;
 		item->object.location.leaf_index = NONE;
 		item->object.location.cluster_index = NONE;
 		item->object.location.bsp_index = g_scenario_loaded_structure;

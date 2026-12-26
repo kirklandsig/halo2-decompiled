@@ -20,30 +20,8 @@
 #include <string.h>
 #include "font_character_loading.h"
 #include "fixed_hash_table.h"
+#include "fixed_hash_table_layout.h"
 
-// Each node stores a character index. Its key points into the character record.
-struct hash_node
-{
-	void *key;
-	dword hash;
-	hash_node *next;
-	byte data[1];
-};
-
-struct hash_table
-{
-	char name[0x20];
-	dword bucket_count;
-	long maximum_count;
-	long data_size;
-	dword (__stdcall *hash_proc)(const void *key);
-	bool (__stdcall *compare_proc)(const void *key_a, const void *key_b);
-	c_data_allocator *allocator;
-	hash_node *free_list;
-	hash_node *buckets[1];
-};
-
-CHECK_OFFSET(hash_node, data, 0xc);
 CHECK_OFFSET(hash_table, allocator, 0x34);
 
 // Keep the allocation call out of line as in fixed_hash_table.cpp.
@@ -69,7 +47,7 @@ enum
 
 	/* the greatest width and height of a character in pixels, and the greatest size of its compressed pixels */
 	k_maximum_character_dimension = 0x80,
-	k_maximum_character_pixels_size = 0x1000,
+	k_maximum_compressed_character_bytes = 0x1000,
 
 	// Waiting on a pixel read already in progress raises it above a new blocking read.
 	k_font_waited_pixels_priority = 7
@@ -97,6 +75,7 @@ struct s_font_pixels
 };
 CHECK_SIZE(s_font_pixels, 0xc);
 
+// Each node stores a character index. Its key points into the character record.
 hash_table *g_font_glyph_lookup_table;
 s_record_pool *g_font_glyph_records;
 s_record_pool *g_font_cache_predictions;
@@ -137,13 +116,6 @@ static inline bool hash_table_find_data(hash_table *table, void *key, void *dest
 	}
 	return false;
 }
-
-/* The wait flag makes the caller wait for reads. The create flag allows a cache miss to add a character. */
-struct s_font_cache_flags
-{
-	dword wait : 1;
-	dword create : 1;
-};
 
 PRIVATE long font_cache_new_character(long file_index, long character);
 PRIVATE void font_cache_delete_character(long datum_index);
@@ -364,7 +336,7 @@ PRIVATE long font_cache_find_character(long file_index, long character)
 	long datum_index = NONE;
 	s_font_character_key key;
 
-	key.font_index = file_index;
+	key.file_index = file_index;
 	key.character = character;
 	hash_table_find_data(g_font_glyph_lookup_table, &key, &datum_index);
 
@@ -425,7 +397,7 @@ PRIVATE long font_cache_new_character(long file_index, long character)
 			cached_glyph->task = NONE;
 			cached_glyph->header_offset = NONE;
 			cached_glyph->pixels_index = NONE;
-			cached_glyph->key.font_index = file_index;
+			cached_glyph->key.file_index = file_index;
 			// The frame count, and the table below, are read this way to match the original's code.
 			cached_glyph->last_used_frame = *(long const *)&g_font_cache_frame_count;
 			cached_glyph->render_index = NONE;
@@ -483,7 +455,7 @@ PRIVATE bool font_cache_character_in_use(long datum_index)
 // @retail 0x140dc0
 PRIVATE void font_cache_character_read_header_offset(s_font_character *character, bool wait)
 {
-	character->task = font_cache_read(character->key.font_index, &character->header_offset, sizeof(long),
+	character->task = font_cache_read(character->key.file_index, &character->header_offset, sizeof(long),
 		character->key.character * sizeof(long) + k_font_file_characters_offset, wait ? k_font_waited_read_priority :
 			k_font_read_priority, 0, &character->header_offset_ready);
 	character->state = _font_character_state_reading_header_offset;
@@ -496,14 +468,14 @@ PRIVATE void font_character_header_verify(s_font_character_header *header)
 {
 	if (header->width < 0 || header->width > k_maximum_character_dimension ||
 		header->height < 0 || header->height > k_maximum_character_dimension ||
-		header->pixels_size <= 0 || header->pixels_size > k_maximum_character_pixels_size)
+		header->pixels_size <= 0 || header->pixels_size > k_maximum_compressed_character_bytes)
 	{
 		header->width = header->width < 0 ? 0 : header->width > k_maximum_character_dimension ?
 			k_maximum_character_dimension : header->width;
 		header->height = header->height < 0 ? 0 : header->height > k_maximum_character_dimension ?
 			k_maximum_character_dimension : header->height;
-		header->pixels_size = header->pixels_size < 1 ? 1 : header->pixels_size > k_maximum_character_pixels_size ?
-			k_maximum_character_pixels_size : header->pixels_size;
+		header->pixels_size = header->pixels_size < 1 ? 1 : header->pixels_size > k_maximum_compressed_character_bytes ?
+			k_maximum_compressed_character_bytes : header->pixels_size;
 
 		if (global_preferences_globals.current.font_cache_language != NONE)
 		{
@@ -536,7 +508,7 @@ PRIVATE void font_cache_character_wait_header_offset(s_font_character *character
 // @retail 0x140f50
 PRIVATE void font_cache_character_read_header(s_font_character *character, bool wait)
 {
-	character->task = font_cache_read(character->key.font_index, &character->header, sizeof(s_font_character_header),
+	character->task = font_cache_read(character->key.file_index, &character->header, sizeof(s_font_character_header),
 		(character->header_offset + k_font_file_first_character_unit) << k_font_file_unit_shift, wait ?
 			k_font_waited_read_priority : k_font_read_priority, 0, &character->header_ready);
 	character->state = _font_character_state_reading_header;
@@ -594,7 +566,7 @@ PRIVATE dword __stdcall font_cache_hash(const void *key)
 {
 	s_font_character_key const *character_key = (s_font_character_key const *)key;
 
-	return character_key->font_index * 3 + character_key->character;
+	return character_key->file_index * 3 + character_key->character;
 }
 
 // @retail 0x1410b0
@@ -603,7 +575,7 @@ PRIVATE bool __stdcall font_cache_compare(const void *key_a, const void *key_b)
 	s_font_character_key const *first = (s_font_character_key const *)key_a;
 	s_font_character_key const *second = (s_font_character_key const *)key_b;
 
-	if (first->font_index == second->font_index && first->character == second->character)
+	if (first->file_index == second->file_index && first->character == second->character)
 	{
 		return true;
 	}
@@ -751,7 +723,7 @@ PRIVATE bool font_cache_character_allocate_pixels(long datum_index, bool wait)
 
 				character->pixels_index = pixels_index;
 				pixels->character_index = datum_index;
-				pixels->task = font_cache_read(character->key.font_index, buffer, size, character->header.pixels_offset,
+				pixels->task = font_cache_read(character->key.file_index, buffer, size, character->header.pixels_offset,
 					wait ? k_font_waited_read_priority : k_font_read_priority, 0, &pixels->ready);
 
 				if (wait)

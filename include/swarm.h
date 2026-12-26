@@ -5,6 +5,7 @@
 #define SWARM_H
 
 #include "ai_object_iterators.h"
+#include "creature_datum.h"
 #include "layout_checks.h"
 
 /* Determines which pool holds the target and where a leaping creature aims. */
@@ -137,24 +138,6 @@ CHECK_OFFSET(s_object_ai_data, pending_velocity, 0x58);
 CHECK_OFFSET(s_object_ai_data, forward, 0x80);
 CHECK_SIZE(s_object_ai_data, 0xb0);
 
-/* The creature object keeps this control request. Steering fills in the axes and throttle after
-   creature_control_set_defaults supplies the animation defaults. */
-struct s_object_orientation_request
-{
-	long animation_mode;
-	long animation_name;
-	word enabled : 1;
-	word : 2;
-	word can_attack : 1;
-	word has_pending_velocity : 1;
-	word : 11;
-	byte speed_mode_and_force[2];    /* speed mode and restart flag in s_creature_control_request */
-	vector3f throttle;
-	vector3f forward;
-	vector3f up;
-};
-CHECK_SIZE(s_object_orientation_request, 0x30);
-
 /* The swarm reads attachment and damage from the object and sends its movement to the creature. */
 struct s_swarm_object
 {
@@ -176,7 +159,7 @@ struct s_swarm_object
 	word : 10;
 	short team;
 	byte unknown130[0x13c - 0x130];  /* includes air and ground timers and the offset of the AI data */
-	s_object_orientation_request orientation;
+	s_creature_control_request orientation;
 };
 CHECK_OFFSET(s_swarm_object, team, 0x12e);
 CHECK_OFFSET(s_swarm_object, orientation, 0x13c);
@@ -241,7 +224,7 @@ extern s_swarm_spawn_slot *g_swarm_spawn_slots;
 __forceinline s_object_ai_data *object_ai_data_checked(s_handler_object_view *object)
 {
 	s_object_ai_data *result;
-	if (!object->unit_flags)
+	if (!object->controller_type)
 		result = (s_object_ai_data *)((byte *)object + object->ai_offset);
 	else
 		result = NULL;

@@ -1,9 +1,16 @@
-/* What routing.c and bus.c share: a source's routes, and the ways to add a
-   block of it to a sum. */
+/* What routing.c and bus.c share: the bins, a source on its way to them, and
+   the calls that add a block of it to a sum. */
 #ifndef PORT_SOUND_ROUTING_H
 #define PORT_SOUND_ROUTING_H
 
 #include "state.h"
+
+/* The device's bins that have a use of their own. The game's names for all
+   of them are in include/sound_mixbins.h. 0 to 9 are the speakers. A bin
+   from 11 on is the input of the buffers that were made with it, except the
+   impulse's, and 31, which is the one buffer that a stream was given. */
+enum { bin_centre = 2, bin_low = 3, bin_last_speaker = 9, bin_rooms = 10, bin_first_input = 11, bin_impulse = 14,
+       bin_own_buffer = 31, bins = 32 };
 
 /* What a headroom setting leaves of a bin: half of it at each step. */
 static inline double bin_headroom(DWORD bits)
@@ -11,10 +18,9 @@ static inline double bin_headroom(DWORD bits)
     return 1.0 / (1u << (bits < 7 ? bits : 7));
 }
 
-/* The bins that are the input of another buffer. Bin 14 is the impulse. */
 static inline int submix_bin(DWORD bin)
 {
-    return bin >= 11 && bin < 31 && bin != 14;
+    return bin >= bin_first_input && bin < bin_own_buffer && bin != bin_impulse;
 }
 
 static inline int buffer_receives(LPDIRECTSOUNDBUFFER b, DWORD bin)
@@ -23,12 +29,13 @@ static inline int buffer_receives(LPDIRECTSOUNDBUFFER b, DWORD bin)
            b->playing && !b->paused;
 }
 
-/* Which channel of the input a sum's two sides take: each its own, or both the same one. */
+/* Which channel of the input the two sides of a sum take: each its own, or
+   both the same one. */
 enum output_side { both_ears, left_channel, right_channel };
 
 /* A path's gain for one block: TO, or a glide from FROM to TO over TOTAL
-   frames of which DONE came in the blocks before (routing a gain that has
-   arrived, or that does not glide, has DONE == TOTAL == 0). */
+   frames, of which DONE came in the blocks before. A gain that does not
+   glide, or has arrived, has DONE == TOTAL. */
 struct path_gain {
     struct sound_pair from, to;
     unsigned done, total;
@@ -39,15 +46,16 @@ static inline struct path_gain plain_gain(struct sound_pair gain)
     return (struct path_gain){gain, gain, 0, 0};
 }
 
-/* A voice can feed another buffer, a numbered bus, the rooms or the speakers.
-   Only a buffer playing its own samples starts at its first audible gain. */
+/* Whose block it is that sound_route_paths routes: a buffer's, a stream's, an
+   input buffer's or a talker's. What one does not have is NULL. */
 struct route_source {
     const struct voice_settings *voice;
     unsigned channels;
-    LPDIRECTSOUNDBUFFER source, output;
-    struct sound_split (*bands)[2];
+    LPDIRECTSOUNDBUFFER source;     /* the buffer that plays it, with its place and what stands between */
+    LPDIRECTSOUNDBUFFER output;     /* the buffer that a stream plays into */
+    struct sound_split (*bands)[2]; /* what the filter for what stands between keeps */
     struct sound_glide *glide;
-    int own_samples;
+    int own_samples;                /* a buffer's own: its glides begin with its first level that is heard */
 };
 
 void sound_accumulate(struct sound_pair *dest, const struct sound_pair *in, unsigned frames,

@@ -4,6 +4,7 @@
    weather, and holds small math helpers that many other files use. */
 #include "bitmap_sequences.h"
 #include "view_projection_and_weather.h"
+#include "random_fraction.h"
 #include "visible_clusters.h"
 #include "structure_geometry.h"
 #include "filter_kernel_storage.h"
@@ -24,6 +25,7 @@
 #include "real_math_types.h"
 #include <math.h>
 #include "globals.h"
+#include "cache_tag_instances.h"
 #include "render_view_storage.h"
 #include "vector_products.h"
 #include "matrix_transform.h"
@@ -94,11 +96,9 @@ enum
 #define k_ieee_float_implicit_bit 0x800000
 #define k_ieee_float_sign_shift 31
 
-#define k_tag_index_mask 0xffff
 #define k_random_lcg_multiplier 1664525
 #define k_random_lcg_increment 1013904223
 #define k_random_word_shift 16
-#define k_random_word_maximum_real 65535.0f
 #define k_random_sign_bit 0x80000000
 
 #define k_layered_fog_sheet_count 4
@@ -150,7 +150,7 @@ real g_view_default_horizontal_fov;
 // Copied when the program starts.
 static bool const initialize_default_view_angle = (g_view_default_horizontal_fov = g_view_fallback_horizontal_fov, true);
 
-/* The rectangle starting at top is the viewport in pixels. The field named outer sets the center
+/* The rectangle starting at top is the viewport in pixels. inner_bounds sets the center
    and vertical span. On a split screen it holds the safe area within the viewport.
    A crop selects a fraction (crop_scale) of the viewport around center_x and center_y, each from -1 to 1.
    Without a crop, has_offset shifts the view in pixels of a 640 by 480 screen. */
@@ -158,15 +158,15 @@ struct s_render_camera_viewport : s_camera_storage
 {
 };
 
-// Returns true and writes left, right, bottom and top in clip space. The outer height spans -1 to 1
+// Returns true and writes left, right, bottom and top in clip space. The inner height spans -1 to 1
 // vertically. The viewport aspect sets the horizontal scale. Cropped and offset views and all views
 // in the main menu scenario use the detail override.
 // @retail 0x2f970
 bool render_camera_get_clip_bounds(s_render_camera_viewport const *view, real *clip_bounds)
 {
-	real center_x = (view->outer.right + view->outer.left) * 0.5f;
-	real center_y = (view->outer.top + view->outer.bottom) * 0.5f;
-	real vertical_scale = 2.0f / (view->outer.bottom - view->outer.top);
+	real center_x = (view->inner_bounds.right + view->inner_bounds.left) * 0.5f;
+	real center_y = (view->inner_bounds.top + view->inner_bounds.bottom) * 0.5f;
+	real vertical_scale = 2.0f / (view->inner_bounds.bottom - view->inner_bounds.top);
 	real horizontal_scale = (real)(view->bottom - view->top) / (view->right - view->left) * vertical_scale;
 	clip_bounds[_clip_bound_left] = (view->left - center_x) * horizontal_scale;
 	clip_bounds[_clip_bound_right] = (view->right - center_x) * horizontal_scale;
@@ -602,7 +602,7 @@ void view_compute_projection_matrices(s_view_camera_fields const *view, box2f co
 CHECK_OFFSET(s_view_setup, location.cluster_index, 0x10);
 CHECK_OFFSET(s_visible_cluster_collection, clusters, 0xa6e);
 
-// Requests resources for clusters visible from the given camera. Insetting the outer rectangle by 48
+// Requests resources for clusters visible from the given camera. Insetting the inner rectangle by 48
 // pixels on each edge expands the search beyond the 640 by 480 viewport. The search temporarily closes
 // the physics scratch pool if it occupies the shared visibility buffer.
 // @retail 0x3f660
@@ -621,11 +621,11 @@ void camera_request_visible_resources(transform4x3f const *matrix)
 	view.top = view.left = 0;
 	view.right = k_screen_width;
 	view.bottom = k_screen_height;
-	*(short_rectangle2d *)&view.outer.top = *(short_rectangle2d const *)&view.top;
-	view.outer.left = (short)(view.outer.left + k_resource_search_viewport_inset);
-	view.outer.top = (short)(view.outer.top + k_resource_search_viewport_inset);
-	view.outer.right = (short)(view.outer.right - k_resource_search_viewport_inset);
-	view.outer.bottom = (short)(view.outer.bottom - k_resource_search_viewport_inset);
+	*(short_rectangle2d *)&view.inner_bounds.top = *(short_rectangle2d const *)&view.top;
+	view.inner_bounds.left = (short)(view.inner_bounds.left + k_resource_search_viewport_inset);
+	view.inner_bounds.top = (short)(view.inner_bounds.top + k_resource_search_viewport_inset);
+	view.inner_bounds.right = (short)(view.inner_bounds.right - k_resource_search_viewport_inset);
+	view.inner_bounds.bottom = (short)(view.inner_bounds.bottom - k_resource_search_viewport_inset);
 	view.has_crop = false;
 	view.center_x = view.center_y = 0.0f;
 	view.has_offset = false;
@@ -832,18 +832,6 @@ void layered_fog_update_wind(long tag, real time, vector3f *wind_displacement)
 	wind_displacement->k = 0.0f;
 }
 
-/* One row of g_filter_kernel_storage per fog sheet. bitmap selects the animation frame and fraction
-   gives the progress through it. The first three weights go to the shader as an RGB color.
-   The fourth gives the sheet's depth between the near and far bounds, from 0 to 1. */
-struct s_layered_fog_sheet
-{
-	long bitmap;
-	real fraction;
-	real weights[4];
-	real coordinates[8];
-};
-CHECK_SIZE(s_layered_fog_sheet, 0x38);
-
 s_filter_kernel_storage g_filter_kernel_storage;
 byte g_layered_fog_negative_frame_seen;
 
@@ -867,14 +855,14 @@ PRIVATE __forceinline void vector4f_set(real *vector, real first, real second, r
 // @retail 0x27aa0 standard
 void layered_fog_update(void)
 {
-	if (g_frame_storage.tag_index == NONE || !g_frame_storage.tag_index)
+	if (g_frame_storage.sheets_tag_index == NONE || !g_frame_storage.sheets_tag_index)
 		return;
 	// Read the previous view before choosing which view receives this wind update.
 	real time = (real)g_frame_parameters.time;
 	s_layered_fog_state *state = g_layered_fog_view_states + g_layered_fog_view_index;
 	s_layered_fog_sheet *records = (s_layered_fog_sheet *)g_filter_kernel_storage.rows + k_first_fog_sheet_row;
 	s_layered_fog_definition const *definition =
-		(s_layered_fog_definition const *)g_tag_instances[g_frame_storage.tag_index & k_tag_index_mask].bytes;
+		(s_layered_fog_definition const *)g_tag_instances[g_frame_storage.sheets_tag_index & k_tag_index_mask].bytes;
 	s_bitmap_tag *bitmap = g_tag_instances[definition->bitmap_index & k_tag_index_mask].group;
 	g_layered_fog_view_index = g_frame_storage.index;
 	if (g_frame_storage.scaled)
@@ -905,7 +893,7 @@ void layered_fog_update(void)
 
 	// Combine wind and camera motion in the coordinates of the new view.
 	vector3f motion;
-	layered_fog_update_wind(g_frame_storage.tag_index, time, &motion);
+	layered_fog_update_wind(g_frame_storage.sheets_tag_index, time, &motion);
 	// The original load order depends on reading the first component by byte address.
 	identity.position.x = *(real *)((byte const *)definition + (long)offsetof(s_layered_fog_definition, offset.i)) + motion.i;
 	identity.position.y = definition->offset.j + motion.j;
@@ -917,7 +905,7 @@ void layered_fog_update(void)
 	*previous = *(transform4x3f *)g_frame_storage.projection;
 
 	// Use the far distance to set the texture scale for the whole stack.
-	real_bounds const *bounds = &g_frame_storage.bounds;
+	real_bounds const *bounds = &g_frame_storage.sheet_distances;
 	if (!(bounds->hi > bounds->lo))
 		return;
 	real step = (bounds->hi - bounds->lo) * k_layered_fog_step_fraction;

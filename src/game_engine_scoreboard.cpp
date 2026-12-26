@@ -6,6 +6,7 @@
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
+#include "player_update_fields.h"
 #include "player_datum.h"
 #include "camera_storage.h"
 #include "globals.h"
@@ -114,13 +115,13 @@ bool game_engine_can_draw_hud(long player_index)
 /* The session code passes the start of the variant header. */
 struct s_game_variant_type_view
 {
-	byte unknown00[0x44];
+	byte unknown00[k_game_variant_engine_offset];
 	long type;
 };
 
 // The lobby and matchmaking select distributed simulation for the supported multiplayer game types.
 // @retail 0x161c90
-long game_variant_get_session_kind(s_game_variant_type_view const *variant)
+long game_variant_get_simulation_kind(s_game_variant_type_view const *variant)
 {
 	long result = k_session_simulation_synchronous;
 
@@ -141,27 +142,14 @@ long game_variant_get_session_kind(s_game_variant_type_view const *variant)
 	return result;
 }
 
-/* the multiplayer globals tag and the part of it that has the string list */
-struct s_score_header_strings
+PRIVATE __forceinline s_multiplayer_globals *scoreboard_tag_lookup(long tag_index)
 {
-	byte unknown00[0x1c];
-	long string_list_index;
-};
-
-struct s_score_header_tag
-{
-	long count;
-	s_score_header_strings *elements;
-};
-
-PRIVATE __forceinline s_score_header_tag *scoreboard_tag_lookup(long tag_index)
-{
-	return (s_score_header_tag *)g_tag_instances[tag_index & 0xffff].bytes;
+	return (s_multiplayer_globals *)g_tag_instances[tag_index & 0xffff].bytes;
 }
 
-PRIVATE __forceinline s_score_header_strings *score_header_strings_get(s_score_header_tag *tag, long index)
+PRIVATE __forceinline s_multiplayer_globals_element *score_header_strings_get(s_multiplayer_globals *tag, long index)
 {
-	return &tag->elements[index];
+	return &tag->universal[index];
 }
 
 // Copies a string of the multiplayer globals; the buffer stays as it is if they have no string list.
@@ -172,12 +160,12 @@ void game_engine_get_localized_text(long string_handle, word *buffer)
 
 	if (globals && globals->index != NONE)
 	{
-		s_score_header_tag *tag = scoreboard_tag_lookup(globals->index);
-		s_score_header_strings *entry = score_header_strings_get(tag, 0);
+		s_multiplayer_globals *tag = scoreboard_tag_lookup(globals->index);
+		s_multiplayer_globals_element *entry = score_header_strings_get(tag, 0);
 
-		if (entry->string_list_index != NONE)
+		if (entry->string_list_tag_index != NONE)
 		{
-			localized_text_copy(entry->string_list_index, string_handle, buffer);
+			localized_text_copy(entry->string_list_tag_index, string_handle, buffer);
 		}
 	}
 }
@@ -287,24 +275,6 @@ static inline s_player_datum *game_engine_player_get(long player_index)
 	return (s_player_datum *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_player_datum));
 }
 
-/* The marker countdown uses signed ticks here. Replication stores the same two fields as words.
-   The next activity takes over when the current one expires. */
-struct s_game_engine_player_info
-{
-	bool has_death_marker;
-	byte unknown01[3];
-	point3f death_position;
-	short death_marker_duration_ticks;
-	short death_marker_remaining_ticks;
-	char waypoint_action;
-	byte state_ticks;
-	char next_state;
-	byte unknown17;
-};
-
-CHECK_SIZE(s_game_engine_player_info, 0x18);
-CHECK_OFFSET(s_game_engine_player_info, waypoint_action, 0x14);
-
 // All machines count down the death marker. Distributed clients receive the current activity from
 // the host. Elsewhere, the queued activity takes over for half a second when the current one expires.
 // @retail 0x162a30
@@ -372,7 +342,7 @@ void game_engine_record_betrayer(long player_index, long betrayer_player_index)
 
 			if (slot != NONE)
 			{
-				simulation_entity_mark_changed(slot, k_betrayer_changed);
+				simulation_entity_mark_changed(slot, k_player_update_betrayer_flag);
 			}
 		}
 	}
@@ -640,9 +610,9 @@ void player_name_update_target_fade(long player_index)
 	{
 		long opacity = player->name_opacity;
 
-		if (opacity + fast_step > k_aim_fade_ticks)
+		if (opacity + fast_step > k_full_name_opacity)
 		{
-			opacity = k_aim_fade_ticks;
+			opacity = k_full_name_opacity;
 		}
 		else
 		{
@@ -791,7 +761,6 @@ enum
 	k_scoreboard_alternate_justification = 2,
 	k_scoreboard_name_label = 0x7000105,
 	k_scoreboard_rounds_label = 0x70000fd,
-	k_scoreboard_score_label = 0x8000102,
 	_score_icon_player = 0,
 	_score_icon_dead = 1,
 	_score_icon_none = 2,
@@ -928,19 +897,6 @@ struct s_player_row_columns
 	bool player_rounds_won;
 };
 
-struct s_player_connection_statistics
-{
-	byte unknown00[8];
-	word values[4];
-};
-
-/* the multiplayer globals, with the connection statistics of each player */
-struct s_multiplayer_match_state_connections_view
-{
-	byte unknown000[0x6dc];
-	s_player_connection_statistics connections[k_variant_player_limit];
-};
-
 // A player without a team keeps only the name and any connection indicator.
 // @retail 0x1603f0
 void game_engine_player_row_build(short const *position, real alpha, long player_index, word const *name, long place,
@@ -1062,7 +1018,7 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 	{
 		quality = k_initial_connection_quality;
 		if (simulation_connection_get_quality(
-			&((s_multiplayer_match_state_connections_view *)g_multiplayer_match_state)->connections[player_index & 0xffff],
+			&g_multiplayer_match_state->connection_statistics[player_index & 0xffff],
 			&quality))
 		{
 			bounds.left = position[0] + (short)score_width + (short)name_width + (short)rounds_won_width + k_player_name_offset;
@@ -1167,16 +1123,16 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 	}
 
 	// Center the board and clamp this local player's scroll position.
-	short width = (short)(g_render_view_storage.camera.outer.right - g_render_view_storage.camera.outer.left);
-	long screen_height = (short)(g_render_view_storage.camera.outer.bottom - g_render_view_storage.camera.outer.top);
+	short width = (short)(g_render_view_storage.camera.inner_bounds.right - g_render_view_storage.camera.inner_bounds.left);
+	long screen_height = (short)(g_render_view_storage.camera.inner_bounds.bottom - g_render_view_storage.camera.inner_bounds.top);
 	s_short_point2d origin;
-	origin.x = (short)(width / 2 - g_render_view_storage.camera.left + g_render_view_storage.camera.outer.left - k_scoreboard_half_width);
+	origin.x = (short)(width / 2 - g_render_view_storage.camera.left + g_render_view_storage.camera.inner_bounds.left - k_scoreboard_half_width);
 	if (height < screen_height)
 		g_game_engine_local_state.scoreboard_scroll[local_player->user_index] = 0.0f;
 	else
 		g_game_engine_local_state.scoreboard_scroll[local_player->user_index] =
 			PIN(g_game_engine_local_state.scoreboard_scroll[local_player->user_index], 0.0f, (real)(height - screen_height));
-	origin.y = (short)(g_render_view_storage.camera.outer.top -
+	origin.y = (short)(g_render_view_storage.camera.inner_bounds.top -
 		(long)g_game_engine_local_state.scoreboard_scroll[local_player->user_index] - g_render_view_storage.camera.top);
 	s_short_point2d row_position = origin;
 	long row_number = 0;

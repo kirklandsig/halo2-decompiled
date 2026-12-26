@@ -5,6 +5,8 @@
 
 #include "base_definitions.h"
 
+#define k_pixel32_rgb_mask 0xffffff
+
 enum
 {
 	k_bitmap_normal_palette_count = 256

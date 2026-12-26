@@ -1,4 +1,5 @@
-/* Drive the game's radial velocity calculation and channel pitch writer together. */
+/* The game's own Doppler shift and its own writer of a channel's pitch, for
+   processing_test.cpp: they give a stream of the device its pitch. */
 #include "../../src/sound_playback.cpp"
 /* Both sources have a view of a channel's record under one name. */
 #define s_sound_channel s_sound_updated_channel
@@ -26,6 +27,8 @@ void program_pitch(LPDIRECTSOUNDSTREAM stream, long format, real cents)
     g_sound_driver_globals = saved_driver;
 }
 
+/* The pitch of a source 10 units in front of the listener, both moving along
+   the line between them. SCALE multiplies the shift. */
 void program_velocity(LPDIRECTSOUNDSTREAM stream, real source_speed, real listener_speed, real scale)
 {
     s_sound_system_view system = {};

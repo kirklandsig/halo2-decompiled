@@ -15,11 +15,15 @@ enum
 
 #define k_ctf_slot_away_from_home_flag 1
 #define k_ctf_slot_planted_flag 2
+#define k_ctf_slot_has_eligible_player_nearby_flag 4
 #define k_ctf_slot_fully_charged_flag 8
 
-struct s_line_list;
+struct s_collision_shape_collection;
 union point3f;
-struct s_ctf_goal_query;
+struct s_ctf_goal_query
+{
+	point3f const *carrier_position;
+};
 
 /* Returns nonnegative charge time divided by arming time, using one second for a zero setting.
    A fully charged bomb gives 1 and a bomb without an objective slot gives 0. */
@@ -28,7 +32,7 @@ real __fastcall assault_bomb_charge_fraction(long object_index);
 /* Adds a sphere at position. Positive height adds a second sphere that far below it and a joining cylinder.
    Each part carries the same surface and object information. Parts that do not fit are skipped. */
 void __fastcall collision_add_vertical_capsule(
-	real height, real radius, s_line_list *list, long object_index, long bsp_key, long surface_index,
+	real height, real radius, s_collision_shape_collection *list, long object_index, long bsp_key, long surface_index,
 	byte surface_flags, byte breakable_index, point3f const *position, short material_index);
 
 /* Does nothing without an objective slot. A planted bomb detonates first unless skips_detonation is set

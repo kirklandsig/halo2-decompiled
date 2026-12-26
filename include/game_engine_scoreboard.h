@@ -6,6 +6,8 @@
 
 #include "base_definitions.h"
 
+enum { k_scoreboard_score_label = 0x8000102 };
+
 /* Column widths in pixels. Player rows reserve room for an icon between place and name. */
 enum
 {
@@ -24,7 +26,7 @@ bool __fastcall game_engine_can_draw_hud(long player_index);
 
 /* Returns 2 for distributed simulation in game types 1 through 4 and 7 through 9.
    Returns 1 for synchronous simulation in all other game types. */
-long __fastcall game_variant_get_session_kind(s_game_variant_type_view const *variant);
+long __fastcall game_variant_get_simulation_kind(s_game_variant_type_view const *variant);
 
 /* Copies a multiplayer string into a buffer of 256 wide characters. A missing string gives empty text.
    Without the tag, its string list or a loaded language table, the buffer stays as it is. */
@@ -36,8 +38,8 @@ bool __fastcall game_engine_is_assault_bomb(long object_index);
 /* Returns the part of the arming time that a bomb was charged, 0 to 1, and 0 outside Assault. */
 real __fastcall assault_bomb_get_arming_progress(long object_index);
 
-/* Returns whether this local view is waiting for level geometry. The overlay clears the hold when
-   the geometry arrives or the wait times out. */
+/* The overlay releases the blackout when geometry arrives or after more draws of this view
+   than there are ticks in three seconds. */
 bool __fastcall game_engine_is_blackout_held(long user_index);
 
 void __fastcall array_fill_sixteen_longs(long *values, long value);
@@ -45,8 +47,8 @@ void __fastcall array_fill_sixteen_longs(long *values, long value);
 /* Writes a time as minutes and seconds, with a space in place of 0 minutes. */
 void __fastcall game_engine_format_time(long seconds, word *text);
 
-/* All machines count down the death marker. Only the host or local game advances marker activity. When the
-   current activity expires, the next one lasts half a second. Changes go to clients (mode 4). */
+/* All machines count down the death marker. Except on distributed clients, the next activity
+   takes over for half a second when the current one expires. The host sends waypoint changes. */
 void __fastcall player_marker_update(long player_index);
 
 /* Keeps the teammate who betrayed a player, for the prompt, and tells the clients. Only the first one

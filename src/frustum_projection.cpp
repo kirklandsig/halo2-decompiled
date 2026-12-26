@@ -8,6 +8,8 @@
 #include "base_definitions.h"
 #include "camera_storage.h"
 #include "real_math_types.h"
+#include "visible_clusters.h"
+#include "visible_item_list.h"
 #include "normalize3d.h"
 #include "globals.h"
 #include "unicode_characters.h"
@@ -48,17 +50,6 @@ enum
 	_pyramid_top_right,
 	_pyramid_bottom_right,
 	_pyramid_tip
-};
-
-enum
-{
-	_frustum_plane_left = 0,
-	_frustum_plane_right,
-	_frustum_plane_bottom,
-	_frustum_plane_top,
-	_frustum_plane_near,
-	_frustum_plane_far,
-	k_frustum_plane_count
 };
 
 enum
@@ -203,25 +194,6 @@ void s_text_widget_d::initialize(const short_rectangle2d *rectangle, const color
 	valid = 1;
 }
 
-/* The visibility query keeps each item's index, flags and cluster mask index in parallel arrays.
-   longs_c is unused_values in visible_item_list.h. Callers fill it with zeros. The last slot stays free. */
-class c_entry_list
-{
-public:
-	c_entry_list(long maximum_count);
-	bool add(long item_index, short flags, long unused_value, short cluster_mask_index);
-	short find(long item_index);
-	void swap(short index0, short index1);
-
-private:
-	long maximum_count;
-	word count;
-	short *entry_flags;
-	long *item_indices;
-	long *longs_c;
-	short *cluster_mask_indices;
-};
-
 // The count is not set here; the visibility query clears it before it fills the list.
 // @retail 0x163c40
 c_entry_list::c_entry_list(long maximum_count)
@@ -229,23 +201,23 @@ c_entry_list::c_entry_list(long maximum_count)
 	item_indices = new long[maximum_count];
 	entry_flags = new short[maximum_count];
 	this->maximum_count = maximum_count;
-	longs_c = new long[maximum_count];
+	unused_values = new long[maximum_count];
 	cluster_mask_indices = new short[maximum_count];
 }
 
-// Returns false if the list is full.
+// Leaves the last slot free.
 // @retail 0x163c80
 bool c_entry_list::add(long item_index, short flags, long unused_value, short cluster_mask_index)
 {
 	bool result = false;
 
-	if (count < maximum_count - 1)
+	if (unsigned_count < maximum_count - 1)
 	{
-		item_indices[count] = item_index;
-		entry_flags[count] = flags;
-		longs_c[count] = unused_value;
-		cluster_mask_indices[count] = cluster_mask_index;
-		count++;
+		item_indices[unsigned_count] = item_index;
+		entry_flags[unsigned_count] = flags;
+		unused_values[unsigned_count] = unused_value;
+		cluster_mask_indices[unsigned_count] = cluster_mask_index;
+		unsigned_count++;
 		result = true;
 	}
 	return result;
@@ -254,7 +226,7 @@ bool c_entry_list::add(long item_index, short flags, long unused_value, short cl
 // @retail 0x163d20
 short c_entry_list::find(long item_index)
 {
-	for (long i = 0; i < count; i++)
+	for (long i = 0; i < unsigned_count; i++)
 	{
 		if (item_indices[i] == item_index)
 			return (short)i;
@@ -271,9 +243,9 @@ void c_entry_list::swap(short index0, short index1)
 	short flags = entry_flags[index0];
 	entry_flags[index0] = entry_flags[index1];
 	entry_flags[index1] = flags;
-	long unused_value = longs_c[index0];
-	longs_c[index0] = longs_c[index1];
-	longs_c[index1] = unused_value;
+	long unused_value = unused_values[index0];
+	unused_values[index0] = unused_values[index1];
+	unused_values[index1] = unused_value;
 	short cluster_mask_index = cluster_mask_indices[index0];
 	cluster_mask_indices[index0] = cluster_mask_indices[index1];
 	cluster_mask_indices[index1] = cluster_mask_index;
@@ -379,23 +351,25 @@ struct s_plane
 	real d;
 };
 
-/* A view frustum. identifier is the index of its camera, plane_index the plane of the portal it goes through
-   or NONE, and rectangle its cross section at a depth of 1. The points are the far corners, in the order top
-   left, bottom left, top right and bottom right, and then the eye. The planes are left, right, bottom, top,
-   near and far, and their normals point outward. The directions go from the eye to the corners. */
+/* Projection reads s_view_volume with named bounds and s_plane normals. The sphere test
+   uses just the bounds and planes in s_sphere_frustum. The far corners run top left, bottom
+   left, top right, bottom right, followed by the eye. */
 struct s_view_frustum
 {
-	long identifier;
-	byte unknown04[4];
+	long camera_index;
+	long cluster_index;
 	long plane_index;
 	byte unknown0c[4];
 	box2f rectangle;
-	byte unknown20[4];
-	point3f points[k_pyramid_point_count];
+	real distance;
+	point3f corners[k_pyramid_point_count];
 	s_bounds3d bounds;
-	s_plane planes[k_frustum_plane_count];
-	vector3f directions[k_frustum_corner_count];
+	s_plane planes[k_view_volume_plane_count];
+	vector3f edges[k_frustum_corner_count];
 };
+CHECK_SIZE(s_view_frustum, sizeof(s_view_volume));
+CHECK_OFFSET(s_view_frustum, bounds, offsetof(s_view_volume, bounds));
+CHECK_OFFSET(s_view_frustum, planes, offsetof(s_view_volume, planes));
 
 /* The camera of s_view as frustum_build_from_camera reads it. matrix goes from the camera to the world, plane
    is the near plane, if has_plane is set, and depth the distance of the far plane. */
@@ -466,29 +440,29 @@ PRIVATE inline real plane_get_absolute_distance(s_plane const *plane, point3f co
 // Builds the corners, bounds, planes and edge directions of the frustum behind a rectangle of a camera. The
 // rectangle is given at a depth of 1. Returns false if it is empty.
 // @retail 0x163db0
-bool frustum_build_from_camera(s_frustum_camera_view const *camera, long identifier, box2f const *rectangle, s_view_frustum *result)
+bool frustum_build_from_camera(s_frustum_camera_view const *camera, long camera_index, box2f const *rectangle, s_view_frustum *result)
 {
 	bool valid = false;
 	if (rectangle->x1 > rectangle->x0 && rectangle->y1 > rectangle->y0)
 	{
 		// Build the four far corners and the eye in world space, then bound them.
-		point3f *points = &result->points[_pyramid_top_left];
+		point3f *points = &result->corners[_pyramid_top_left];
 		box2f const *rect = &result->rectangle;
 		result->rectangle = *rectangle;
-		result->identifier = identifier;
+		result->camera_index = camera_index;
 		real depth = camera->depth;
 		real x0 = rect->x0 * depth;
 		real x1 = rect->x1 * depth;
 		real y0 = rect->y0 * depth;
 		real y1 = rect->y1 * depth;
-		real_point3d_set(&result->points[_pyramid_bottom_left], x0, y0, 0.0f - camera->depth);
-		real_point3d_set(&result->points[_pyramid_bottom_right], x1, y0, 0.0f - camera->depth);
+		real_point3d_set(&result->corners[_pyramid_bottom_left], x0, y0, 0.0f - camera->depth);
+		real_point3d_set(&result->corners[_pyramid_bottom_right], x1, y0, 0.0f - camera->depth);
 		real_point3d_set(points, x0, y1, 0.0f - camera->depth);
-		real_point3d_set(&result->points[_pyramid_top_right], x1, y1, 0.0f - camera->depth);
+		real_point3d_set(&result->corners[_pyramid_top_right], x1, y1, 0.0f - camera->depth);
 		matrix4x3_apply_to_point_array(&camera->matrix, k_frustum_corner_count, points, points);
-		result->points[_pyramid_tip] = camera->matrix.position;
+		result->corners[_pyramid_tip] = camera->matrix.position;
 		result->bounds = *g_real_math_empty_bounds3d;
-		box3f_include_points((box3f *)&result->bounds, k_pyramid_point_count, result->points);
+		box3f_include_points((box3f *)&result->bounds, k_pyramid_point_count, result->corners);
 
 		// Build the four outward-facing side planes and transform them into world space.
 		vector3f_assign(&result->planes[_frustum_plane_left].normal, -1.0f, 0.0f, 0.0f - result->rectangle.x0);
@@ -527,54 +501,54 @@ bool frustum_build_from_camera(s_frustum_camera_view const *camera, long identif
 		plane_transform_by_matrix(&camera->matrix, &result->planes[_frustum_plane_far], &result->planes[_frustum_plane_far]);
 
 		// Keep the full edge lengths so a ray parameter of 1 reaches the far corner.
-		vector3d_from_points3d(&result->points[_pyramid_tip], &result->points[_pyramid_top_left],
-			&result->directions[_pyramid_top_left]);
-		vector3d_from_points3d(&result->points[_pyramid_tip], &result->points[_pyramid_bottom_left],
-			&result->directions[_pyramid_bottom_left]);
-		vector3d_from_points3d(&result->points[_pyramid_tip], &result->points[_pyramid_top_right],
-			&result->directions[_pyramid_top_right]);
-		vector3d_from_points3d(&result->points[_pyramid_tip], &result->points[_pyramid_bottom_right],
-			&result->directions[_pyramid_bottom_right]);
+		vector3d_from_points3d(&result->corners[_pyramid_tip], &result->corners[_pyramid_top_left],
+			&result->edges[_pyramid_top_left]);
+		vector3d_from_points3d(&result->corners[_pyramid_tip], &result->corners[_pyramid_bottom_left],
+			&result->edges[_pyramid_bottom_left]);
+		vector3d_from_points3d(&result->corners[_pyramid_tip], &result->corners[_pyramid_top_right],
+			&result->edges[_pyramid_top_right]);
+		vector3d_from_points3d(&result->corners[_pyramid_tip], &result->corners[_pyramid_bottom_right],
+			&result->edges[_pyramid_bottom_right]);
 
 		/* Checks that each corner lies on its three planes and the eye on the four sides. The messages are
 		   not shown: a failure only clears g_frustum_plane_error_warn_once. */
 		char const *error = NULL;
 		if (!(plane_get_absolute_distance(&result->planes[_frustum_plane_left],
-				&result->points[_pyramid_bottom_left]) < k_frustum_plane_tolerance &&
+				&result->corners[_pyramid_bottom_left]) < k_frustum_plane_tolerance &&
 			plane_get_absolute_distance(&result->planes[_frustum_plane_bottom],
-				&result->points[_pyramid_bottom_left]) < k_frustum_plane_tolerance &&
+				&result->corners[_pyramid_bottom_left]) < k_frustum_plane_tolerance &&
 			plane_get_absolute_distance(&result->planes[_frustum_plane_far],
-				&result->points[_pyramid_bottom_left]) < k_frustum_plane_tolerance))
+				&result->corners[_pyramid_bottom_left]) < k_frustum_plane_tolerance))
 			error = "_pyramid_bottom_left world-vertex off planes";
 		if (!(plane_get_absolute_distance(&result->planes[_frustum_plane_right],
-				&result->points[_pyramid_bottom_right]) < k_frustum_plane_tolerance &&
+				&result->corners[_pyramid_bottom_right]) < k_frustum_plane_tolerance &&
 			plane_get_absolute_distance(&result->planes[_frustum_plane_bottom],
-				&result->points[_pyramid_bottom_right]) < k_frustum_plane_tolerance &&
+				&result->corners[_pyramid_bottom_right]) < k_frustum_plane_tolerance &&
 			plane_get_absolute_distance(&result->planes[_frustum_plane_far],
-				&result->points[_pyramid_bottom_right]) < k_frustum_plane_tolerance))
+				&result->corners[_pyramid_bottom_right]) < k_frustum_plane_tolerance))
 			error = "_pyramid_bottom_right world-vertex off planes";
 		if (!(plane_get_absolute_distance(&result->planes[_frustum_plane_left],
-				&result->points[_pyramid_top_left]) < k_frustum_plane_tolerance &&
+				&result->corners[_pyramid_top_left]) < k_frustum_plane_tolerance &&
 			plane_get_absolute_distance(&result->planes[_frustum_plane_top],
-				&result->points[_pyramid_top_left]) < k_frustum_plane_tolerance &&
+				&result->corners[_pyramid_top_left]) < k_frustum_plane_tolerance &&
 			plane_get_absolute_distance(&result->planes[_frustum_plane_far],
-				&result->points[_pyramid_top_left]) < k_frustum_plane_tolerance))
+				&result->corners[_pyramid_top_left]) < k_frustum_plane_tolerance))
 			error = "_pyramid_top_left world-vertex off planes";
 		if (!(plane_get_absolute_distance(&result->planes[_frustum_plane_right],
-				&result->points[_pyramid_top_right]) < k_frustum_plane_tolerance &&
+				&result->corners[_pyramid_top_right]) < k_frustum_plane_tolerance &&
 			plane_get_absolute_distance(&result->planes[_frustum_plane_top],
-				&result->points[_pyramid_top_right]) < k_frustum_plane_tolerance &&
+				&result->corners[_pyramid_top_right]) < k_frustum_plane_tolerance &&
 			plane_get_absolute_distance(&result->planes[_frustum_plane_far],
-				&result->points[_pyramid_top_right]) < k_frustum_plane_tolerance))
+				&result->corners[_pyramid_top_right]) < k_frustum_plane_tolerance))
 			error = "_pyramid_top_right world-vertex off planes";
 		if (!(plane_get_absolute_distance(&result->planes[_frustum_plane_left],
-				&result->points[_pyramid_tip]) < k_frustum_plane_tolerance &&
+				&result->corners[_pyramid_tip]) < k_frustum_plane_tolerance &&
 			plane_get_absolute_distance(&result->planes[_frustum_plane_right],
-				&result->points[_pyramid_tip]) < k_frustum_plane_tolerance &&
+				&result->corners[_pyramid_tip]) < k_frustum_plane_tolerance &&
 			plane_get_absolute_distance(&result->planes[_frustum_plane_bottom],
-				&result->points[_pyramid_tip]) < k_frustum_plane_tolerance &&
+				&result->corners[_pyramid_tip]) < k_frustum_plane_tolerance &&
 			plane_get_absolute_distance(&result->planes[_frustum_plane_top],
-				&result->points[_pyramid_tip]) < k_frustum_plane_tolerance))
+				&result->corners[_pyramid_tip]) < k_frustum_plane_tolerance))
 			error = "_pyramid_tip world-vertex off planes";
 		if (g_frustum_plane_error_warn_once && error)
 			g_frustum_plane_error_warn_once = false;
@@ -661,17 +635,17 @@ bool frustum_project_onto_view(s_view_frustum const *source, s_view *view,
 		s_plane const *plane = &((s_structure_planes_view *)g_loaded_level_section)->block->planes[source->plane_index];
 		for (long i = 0; i < k_frustum_corner_count; i++)
 		{
-			real fraction = ray_get_plane_distance(&source->points[_pyramid_tip], &source->directions[i], plane);
-			points[i] = source->points[i];
-			vector3f_add_scaled((vector3f const *)&source->points[_pyramid_tip],
-				&source->directions[i], fraction, (vector3f *)&points[i + k_frustum_corner_count]);
+			real fraction = ray_get_plane_distance(&source->corners[_pyramid_tip], &source->edges[i], plane);
+			points[i] = source->corners[i];
+			vector3f_add_scaled((vector3f const *)&source->corners[_pyramid_tip],
+				&source->edges[i], fraction, (vector3f *)&points[i + k_frustum_corner_count]);
 		}
 		edge_count = k_frustum_box_edge_count;
 		edges = box_edges;
 	}
 	else
 	{
-		memcpy(points, source->points, k_pyramid_point_count * sizeof(point3f));
+		memcpy(points, source->corners, k_pyramid_point_count * sizeof(point3f));
 		edge_count = k_pyramid_edge_count;
 		edges = pyramid_edges;
 	}
@@ -817,6 +791,7 @@ bool view_clip_and_project_segments(s_view *view, real margin, const point3f *po
 			if (!segment_culled[segment])
 			{
 				culled = false;
+				// As in the original, out advances even when projected_points is NULL.
 				point3f *out = &projected_points[total];
 				for (long endpoint = 0; endpoint < 2; endpoint++)
 				{

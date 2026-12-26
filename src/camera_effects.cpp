@@ -11,6 +11,7 @@
 #include "base_definitions.h"
 #include "x87_round.h"
 #include "globals.h"
+#include "damage.h"
 #include <math.h>
 #include <string.h>
 #include "sound_sources.h"
@@ -20,6 +21,7 @@
 #include "axis_rotation.h"
 
 #include "camera_effects.h"
+#include "damage_screen_response.h"
 #include "curve_tables.h"
 #include "render_light_setup.h"
 #include "game_time_and_random.h"
@@ -45,7 +47,7 @@ enum
 	/* g_scenario->flags: a campaign map starts out of white and not out of black */
 	k_scenario_starts_white_flag = 0x80,
 
-	/* s_damage_feedback_definition::flags: only the lower indicator shows, wherever the damage came from */
+	/* s_damage_definition::hit_rules: only the lower indicator shows, wherever the damage came from */
 	k_damage_shows_from_below_flag = 0x100,
 
 	/* s_camera_effects_globals::flags */
@@ -60,14 +62,6 @@ enum
 
 /* Where the times of an effect are in thirtieths of a second. */
 #define k_seconds_per_thirtieth (1.0f / 30.0f)
-
-/* The color that lies over the screen now. type is an e_screen_flash_blend, and amount is its strength from 0 to 1. */
-struct s_screen_fade_result
-{
-	long type;
-	real amount;
-	s_screen_flash_color color;
-};
 
 byte g_screen_fade_uses_scenario_color;
 /* the e_screen_flash_blend of each type of flash; type 0 is no flash */
@@ -588,29 +582,6 @@ enum
 	_damage_response_without_shields
 };
 
-/* The flash and rumble that a damage effect gives a player. */
-struct s_damage_screen_response
-{
-	short type;
-	short unknown02;
-	s_screen_flash_request request;
-	byte unknown24[0x4c - 0x24];
-};
-
-/* the damage effect tag: its screen responses, camera kick, camera shake and sound */
-struct s_damage_feedback_definition
-{
-	byte unknown00[0x14];
-	dword flags;
-	byte unknown18[0x6c - 0x18];
-	long count;
-	s_damage_screen_response *effects;
-	s_camera_kick_settings kick;
-	s_camera_shake_settings shake;
-	byte unknowna8[4];
-	long sound_index;
-};
-
 /* The angle from which damage comes, in radians from the player's right to the left. In the quarter ahead neither side
    lights up. */
 #define k_damage_from_front_right 0.785398185f
@@ -632,8 +603,8 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
 	{
 		return;
 	}
-	s_damage_feedback_definition *definition =
-		(s_damage_feedback_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+	s_damage_definition *definition =
+		(s_damage_definition *)g_tag_instances[tag_index & 0xffff].bytes;
 	s_player_camera_effects *slot = &g_camera_effects_globals->slots[local_index];
 
 	/* the flash and the rumble */
@@ -645,9 +616,9 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
 		{
 			s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 			bool has_shields = unit->shield_vitality > 0.0f;
-			for (long i = 0; i < definition->count; i++)
+			for (long i = 0; i < definition->response_count; i++)
 			{
-				s_damage_screen_response *effect = &definition->effects[i];
+				s_damage_screen_response *effect = &definition->responses[i];
 				if ((has_shields && effect->type != _damage_response_without_shields) ||
 					(!has_shields && effect->type != _damage_response_with_shields))
 				{
@@ -700,7 +671,7 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
 	/* the kick, the shake and the sound */
 	camera_effects_request_kick(local_index, &definition->kick, slot, (vector3f *)direction, feedback_scale);
 	camera_effects_request_shake(&definition->shake, slot, feedback_scale);
-	if (definition->sound_index != NONE)
+	if (definition->impact_sound_index != NONE)
 	{
 		s_sound_request request;
 		request.location.distance_mode = 0;
@@ -713,13 +684,13 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
 		request.marker = NULL;
 		request.source = NULL;
 		request.variant = NULL;
-		sound_play_request(&request, definition->sound_index);
+		sound_play_request(&request, definition->impact_sound_index);
 	}
 
 	/* the indicators that show from where the damage came */
 	if (directional && ((long *)owner)[1] != NONE)
 	{
-		if (definition->flags & k_damage_shows_from_below_flag)
+		if (definition->hit_rules & k_damage_shows_from_below_flag)
 		{
 			slot->damage_indicators[_damage_indicator_below] = k_damage_indicator_full;
 			return;

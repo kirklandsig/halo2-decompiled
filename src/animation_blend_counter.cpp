@@ -203,9 +203,10 @@ real animation_blend_get_weight(s_blend_counter const *counter)
 	return result;
 }
 
+// The blend indexes the three translation components of s_animation_node_orientation.
 struct s_blend_orientation
 {
-	real quaternion[4];
+	real quaternion[k_animation_quaternion_component_count];
 	real translation[3];
 	real scale;
 };

@@ -10,14 +10,14 @@
 #define k_bsp_key_node_mask 0xff
 
 struct s_tag_ref_data;
-struct s_table;
+struct s_collision_model_regions_view;
 
 /* The object supplies a permutation for each region and a transform for each node. */
 struct s_collision_model_lookup
 {
 	long object_index;
 	s_tag_ref_data *model_tag_data;
-	s_tag_ref_data *collision_model_definition;
+	s_collision_model_regions_view *collision_model_definition;
 	void *region_permutations;
 	void *matrices_by_node;
 
@@ -29,7 +29,7 @@ struct s_collision_model_lookup
    The key packs node, BSP, permutation and region from low byte to high. NONE also marks the start. */
 struct s_collision_model_walk
 {
-	s_table *collision_model;
+	s_collision_model_regions_view *collision_model;
 	signed char region_permutations[k_model_region_limit];
 	union
 	{
@@ -48,15 +48,14 @@ struct s_collision_model_walk
 	bool advance();
 };
 
-struct s_table_holder;
 struct s_mix_output;
 struct s_mix_source;
 
-/* holder is a view of s_collision_model_lookup. Returns the BSP selected by the region,
-   permutation and BSP bytes of a valid key. Ignores the node. */
-void *__fastcall collision_model_object_resolve_bsp_key(s_table_holder *holder, dword bsp_key);
+/* The region, permutation and BSP bytes select the BSP. The node byte is ignored. */
+void *__fastcall collision_model_object_resolve_bsp_key(s_collision_model_lookup *lookup, dword bsp_key);
 
-/* Initializes the first fields of s_collision_model_walk from the collision model's address.
+/* s_mix_output in havok_bsp_surface_keys.cpp writes the address and key as longs
+   and copies the region permutations as a single record.
    Maps the object's model permutations to collision regions, skipping unmapped regions.
    NULL permutations select the first in every region. Without model data, copies the supplied
    choices directly. Call advance() to get the first BSP. */

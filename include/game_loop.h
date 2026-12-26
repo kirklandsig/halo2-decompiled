@@ -41,19 +41,6 @@ enum e_game_focus
 #define k_game_finish_countdown_seconds 7.0f
 #define k_game_finish_sound_fade_seconds 2.0f
 
-/* The tick loop advances these two timers in g_camera_scripting_globals. Pans use a separate clock. */
-struct s_game_loop_tick_timer
-{
-	byte camera_mode_bytes[4]; /* enable flag, command flag and mode in s_camera_scripting_storage */
-	real elapsed_seconds; /* since the field of view began changing */
-	/* Duration in seconds and starting and target angles in radians. A zero target selects the default. */
-	byte field_of_view_change[0x14 - 0x8];
-	long ticks_left; /* point transition or animation, stops at zero */
-};
-CHECK_OFFSET(s_game_loop_tick_timer, elapsed_seconds, 0x4);
-CHECK_OFFSET(s_game_loop_tick_timer, ticks_left, 0x14);
-CHECK_SIZE(s_game_loop_tick_timer, 0x18);
-
 /* The loaded structure BSP keeps one visibility row per cluster. Each bit marks a cluster that may be
    visible from there. Each row starts on a dword boundary. */
 struct s_game_cluster_bsp

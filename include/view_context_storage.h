@@ -30,44 +30,44 @@ struct s_view_context_storage
 		byte frame_records[sizeof(s_fog_state)];
 		struct
 		{
-			long mode;  /* e_fog_mode */
+			long fog_mode;  /* e_fog_mode */
 			byte background_and_fog[offsetof(s_fog_state, first_layer_amount) -
 				offsetof(s_fog_state, background_color)];
-			real primary_fog_intensity;
+			real first_layer_amount;
 			byte layer_ranges_and_colors[offsetof(s_fog_state, flat_amount) -
 				offsetof(s_fog_state, first_layer_start)];
-			real sky_fog_opacity;  /* Flat fog over the sky. */
+			real flat_amount;  /* Flat fog over the sky. */
 
-			long fog_sheet_index;  /* Tag index or NONE */
+			long sheets_tag_index;  /* Tag index or NONE */
 			byte sheet_colors[offsetof(s_fog_state, minimum_sheet_amount) -
 				offsetof(s_fog_state, sheet_color)];
-			real minimum_sheet_opacity;
-			real maximum_sheet_opacity;
+			real minimum_sheet_amount;
+			real maximum_sheet_amount;
 			real sheet_start_distance;
 			real sheet_end_distance;
 			byte draws_sheets_early;
 			byte unknownb5[3];
 
-			long planar_fog_index;  /* Tag index or NONE */
+			long plane_tag_index;  /* Tag index or NONE */
 			byte plane_color[sizeof(color3f)];
-			real planar_fog_intensity;
+			real plane_amount;
 			byte plane_full_distance[sizeof(real)];
-			real planar_fog_depth;  /* Depth at which the fog reaches full strength. */
+			real plane_full_depth;  /* Depth at which the fog reaches full strength. */
 			byte plane_fade_and_blend[offsetof(s_fog_state, gamma_weight) -
 				offsetof(s_fog_state, fade_start_distance)];
 
-			real blend;  /* How far the fog replaces the usual glow settings. */
+			real gamma_weight;  /* How far the fog replaces the usual glow settings. */
 			real brightness_threshold;  /* Pixels above this brightness glow. */
-			real strength;
+			real bloom_strength;
 			byte target_gamma[sizeof(real)];
 			dword flags;  /* The viewer's cluster can suppress fog layers and hide water (0x10). */
 
 			byte plane_and_presence[offsetof(s_fog_state, plane_distance) -
 				offsetof(s_fog_state, plane)];
-			real fog_plane_distance;  /* Negative inside the fog. */
-			real planar_fog_blend;  /* Viewer depth from 0 to 1. Reset to zero if a layer takes over the fog. */
+			real plane_distance;  /* Negative inside the fog. */
+			real plane_viewer_depth;  /* Viewer depth from 0 to 1. Reset to zero if a layer takes over the fog. */
 			byte plane_start_distance[sizeof(real)];
-			bool uses_layered_planar_fog;
+			bool draws_layers_with_plane;
 			byte unknown131[3];
 			byte layers_fraction[sizeof(real)];
 			byte first_layer_priority[sizeof(real)];
@@ -85,26 +85,26 @@ CHECK_OFFSET(s_view_context_storage, cluster, 0x10);
 CHECK_OFFSET(s_view_context_storage, invalid, 0x14);
 CHECK_OFFSET(s_view_context_storage, kind, 0x15);
 CHECK_OFFSET(s_view_context_storage, sky_index, 0x18);
-CHECK_OFFSET(s_view_context_storage, mode, 0x1c);
+CHECK_OFFSET(s_view_context_storage, fog_mode, 0x1c);
 CHECK_OFFSET(s_view_context_storage, background_and_fog, 0x20);
-CHECK_OFFSET(s_view_context_storage, primary_fog_intensity, 0x44);
-CHECK_OFFSET(s_view_context_storage, sky_fog_opacity, 0x84);
-CHECK_OFFSET(s_view_context_storage, fog_sheet_index, 0x88);
-CHECK_OFFSET(s_view_context_storage, minimum_sheet_opacity, 0xa4);
-CHECK_OFFSET(s_view_context_storage, maximum_sheet_opacity, 0xa8);
+CHECK_OFFSET(s_view_context_storage, first_layer_amount, 0x44);
+CHECK_OFFSET(s_view_context_storage, flat_amount, 0x84);
+CHECK_OFFSET(s_view_context_storage, sheets_tag_index, 0x88);
+CHECK_OFFSET(s_view_context_storage, minimum_sheet_amount, 0xa4);
+CHECK_OFFSET(s_view_context_storage, maximum_sheet_amount, 0xa8);
 CHECK_OFFSET(s_view_context_storage, sheet_start_distance, 0xac);
 CHECK_OFFSET(s_view_context_storage, sheet_end_distance, 0xb0);
 CHECK_OFFSET(s_view_context_storage, draws_sheets_early, 0xb4);
-CHECK_OFFSET(s_view_context_storage, planar_fog_index, 0xb8);
-CHECK_OFFSET(s_view_context_storage, planar_fog_intensity, 0xc8);
-CHECK_OFFSET(s_view_context_storage, planar_fog_depth, 0xd0);
-CHECK_OFFSET(s_view_context_storage, blend, 0xfc);
+CHECK_OFFSET(s_view_context_storage, plane_tag_index, 0xb8);
+CHECK_OFFSET(s_view_context_storage, plane_amount, 0xc8);
+CHECK_OFFSET(s_view_context_storage, plane_full_depth, 0xd0);
+CHECK_OFFSET(s_view_context_storage, gamma_weight, 0xfc);
 CHECK_OFFSET(s_view_context_storage, brightness_threshold, 0x100);
-CHECK_OFFSET(s_view_context_storage, strength, 0x104);
+CHECK_OFFSET(s_view_context_storage, bloom_strength, 0x104);
 CHECK_OFFSET(s_view_context_storage, flags, 0x10c);
-CHECK_OFFSET(s_view_context_storage, fog_plane_distance, 0x124);
-CHECK_OFFSET(s_view_context_storage, planar_fog_blend, 0x128);
-CHECK_OFFSET(s_view_context_storage, uses_layered_planar_fog, 0x130);
+CHECK_OFFSET(s_view_context_storage, plane_distance, 0x124);
+CHECK_OFFSET(s_view_context_storage, plane_viewer_depth, 0x128);
+CHECK_OFFSET(s_view_context_storage, draws_layers_with_plane, 0x130);
 
 CHECK_SIZE(s_view_context_storage, 0x13c);
 

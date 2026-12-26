@@ -111,7 +111,7 @@ bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *di
 		pathfinding = bsp->pathfinding;
 	}
 	height = actor->position.z;
-	collision.result.surface_type_index = NONE;
+	collision.result.material_type = NONE;
 	trace_distance = 0.0f;
 	origin = actor->position;
 	if (actor->path_location.sector_index != NONE)
@@ -192,7 +192,7 @@ bool __stdcall actor_recovery_try_nearest_prop(long actor_index, s_path_search_s
 	actor_prop_iterator_begin(actor_index, &iterator);
 	while ((node = (s_prop_node_view *)actor_advance_contact_walk(&iterator)) != NULL)
 	{
-		if (node->view_index != NONE && node->visibility >= _detection_clear && closest_distance > node->distance)
+		if (node->tracking_index != NONE && node->visual_detection_level >= _detection_clear && closest_distance > node->distance)
 		{
 			closest_distance = node->distance;
 			closest_prop_ref_index = iterator.index;
@@ -377,5 +377,5 @@ s_slot_handler_2 g_actor_behavior_path_recovery =
 			actor_behavior_path_recovery_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_path_recovery_move, 0, (t_slot_proc)actor_behavior_path_recovery_update_controls
+	(t_slot_proc)actor_behavior_path_recovery_move, 0, actor_behavior_path_recovery_update_controls
 };

@@ -59,15 +59,6 @@ enum
 	k_full_damage_level = 0xff
 };
 
-// The full barrel definition is private to weapons.cpp.
-struct s_barrel_aim_view
-{
-	byte unknown00[0x90];
-	long projectile_definition_index;
-	byte unknown94[0xec - 0x94];
-};
-CHECK_SIZE(s_barrel_aim_view, 0xec);
-CHECK_OFFSET(s_barrel_aim_view, projectile_definition_index, 0x90);
 CHECK_OFFSET(s_weapon_definition, barrel_count, 0x2d0);
 CHECK_OFFSET(s_swarm, creature_count, 0x14);
 CHECK_OFFSET(s_actor_object_observation, has_depleted_body, 0x5e);
@@ -92,7 +83,7 @@ bool actor_aim_weapon_barrel(long actor_index, long weapon_index, short barrel_i
 		s_weapon_definition *definition = TAG_GET(s_weapon_definition, definition_index);
 		if (barrel_index >= 0 && barrel_index < definition->barrel_count)
 		{
-			s_barrel_aim_view *barrel = &((s_barrel_aim_view *)definition->barrels)[barrel_index];
+			s_weapon_barrel_definition *barrel = &definition->barrels[barrel_index];
 			s_actor_view *actor = actor_get(actor_index);
 			if (barrel->projectile_definition_index != NONE &&
 				TEST_FIELD_BIT(TAG_GET(s_projectile_definition, barrel->projectile_definition_index)->flag_bits.gravity) &&

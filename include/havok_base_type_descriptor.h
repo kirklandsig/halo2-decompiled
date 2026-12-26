@@ -1,4 +1,4 @@
-/* The shared hkSerializable descriptor is the root of the physics type hierarchy. */
+/* World objects, shapes and constraints share the hkSerializable base descriptor. */
 
 #ifndef HAVOK_BASE_TYPE_DESCRIPTOR_H
 #define HAVOK_BASE_TYPE_DESCRIPTOR_H

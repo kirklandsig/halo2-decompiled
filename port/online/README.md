@@ -91,6 +91,7 @@ talker's place.
 | `system_link_game_test.py`, `.cpp` | A system link game from the lobby to its end and back. |
 | `system_link_game_test_run.h`, `_map.h`, `_end.h` | Its parts: a copy's start and frames; the frames in the map and what is checked after them; the game's end, and who leaves or comes late. |
 | `system_link_game_test_walk.h`, `_actions.h`, `_places.h`, `_kill_volumes.h`, `_seats.h`, `_seat_entry.h`, `_fire.h`, `_fire_places.h`, `_fire_pad.h`, `_voice.h`, `_mute.h`, `_voice_map.h` | What the players do there, by subject. |
+| `system_link_game_parts_test.py`, `.cpp` | Whether that test says so when something goes wrong round it, and whether its frame is the game's. |
 | `network_away_test.py`, `poor_network_test.py` | The same game on a network that goes away, and on a slow and lossy one. |
 | `full_house_test.py`, `.cpp` | Up to 16 players on up to 16 copies, a game of any kind to its own end. |
 | `full_house_test_objective.h`, `_world.h`, `_board.h`, `_drive.h`, `_jumps.h`, `_hits.h`, `_mouse.h`, `_voice.h`, `_mute.h`, `_voice_map.h`, `_meet.h` | Its players and what each copy writes down, by subject. |
@@ -131,12 +132,14 @@ the machine. Output goes to `build/port/TAG/`.
 | `headset_server_test.py` | The sound server starts after the game, goes and comes back: the headset plays and records again, and sends nothing of a room in which nobody speaks. | Linux |
 | `full_house_compare_test.py` | Made-up lists with a fault each: the comparison of the copies finds every one. | nothing |
 | `full_house_plans_test.py` | A made-up world without the game: every vehicle is laid on its roof in turn, a driver who is stuck backs off, and every copy hears of a meeting, whichever copy leads. | Linux |
+| `system_link_game_parts_test.py` | The whole-game tests' frame makes the calls of the game's own main loop, in its order; and in a made-up world without the game: a copy that never comes, a frame that takes seconds, a full disk and a game too long for its samples are told of. | Linux |
 | `menu_run_test.py` | `menu_run.py --windows-desktop`: the program is found and followed on its own desktop, one that never starts ends the copy. | nothing |
 | `online_service_test.py` | The online service past start-up. | the link |
 | `system_link_test.py` | Five copies: find, stay alone, join. `--no-join` finds only. | the link |
 | `stranger_test.py` | Searches without end, noise, damaged datagrams from outside and in the members' names. 35 seconds. | the link; Linux with user namespaces |
 | `home_network_test.py` | 21 layouts of two PCs' networks, 10 seconds each. `--windows host` or `client` makes that copy a Windows program. | the link; Linux with user namespaces and `nft` |
 | `system_link_game_test.py` | [A game](docs/tests.md#the-game-test). | the link, the maps |
+| `system_link_game_parts_test.py` | The whole-game tests' frame makes the calls of the game's own main loop, in its order; and in a made-up world without the game: a copy that never comes, a frame that takes seconds, a full disk and a game too long for its samples are told of. | Linux |
 | `network_away_test.py` | A game that loses its network again and again, 90 seconds. `--how`, `--away`, `--every`, `--map-seconds` and `--expect` set how: `--how sleep` has the PC sleep, `--second-card` leaves it another card. | the link, the maps; Linux with user namespaces |
 | `poor_network_test.py` | A game over a relay with a delay, a loss and swapped datagrams. `--grid` plays nine networks; on the worst of them a join can fail, and so the test. | the link, the maps; Linux with user namespaces |
 | `full_house_test.py` | [Up to 16 players](docs/tests.md#the-full-house-test). | the link, the maps; Linux with user namespaces |

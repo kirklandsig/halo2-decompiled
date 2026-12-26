@@ -12,7 +12,7 @@ repository root, for example `python3 tools/matching/near.py --list`.
 | [drafts.py](drafts.py) | Check which disabled drafts the work queues omit. |
 | [near.py](near.py) | Count near misses by file or list them from the inventory alone. |
 | [ltcg_probe.py](ltcg_probe.py) | Measure register arguments to tell whether a build used link-time code generation. |
-| [match.py](match.py) | Compare a small set of sources and symbols in isolation, as in [the spike](../../spike/). |
+| [match.py](match.py) | Compare a small set of sources and symbols in isolation, as in [the first match](first_match/README.md). |
 | [signature_scan.py](signature_scan.py) | Compare stack and register arguments after a full build when a call looks wrong. |
 | [retail_inlines.py](retail_inlines.py) | Look for callees whose bodies might have been inlined into a target. |
 | [flag_sweep.py](flag_sweep.py) | Test the effect of file flags on one or more functions in a clean source file. |

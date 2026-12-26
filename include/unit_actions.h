@@ -5,7 +5,15 @@
 #ifndef UNIT_ACTIONS_H
 #define UNIT_ACTIONS_H
 
-struct s_unit_action_state;
+// The pose mode keeps its constructor and returns by value to match the original's code.
+struct s_unit_action_state
+{
+	short value;
+	s_unit_action_state(short state) : value(state)
+	{
+	}
+};
+
 struct s_unit_request;
 struct point2f;
 

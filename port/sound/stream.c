@@ -1,4 +1,7 @@
-/* Clocked stream queues, completion callbacks and per-stream voice settings. */
+/* The game's streams. Each plays a queue of packets, one behind the other
+   without a gap, and is a voice with settings of its own. When a packet is
+   over the device writes that into the game's words for it at once, and the
+   game's function for it is called later, at its work call. */
 #include "state.h"
 #include <stdlib.h>
 
@@ -11,11 +14,14 @@ struct sound_packet {
     DWORD result;
 };
 
-/* Completed packets own their callback arguments. A callback can refill a
-   stream, flush another stream, or release the stream it came from. */
+/* The packets that are over and whose function is still to be called. They
+   hold all that the call needs, since a function before them may fill, flush
+   or release any stream, also their own. */
 static struct sound_packet *notifications;
 static struct sound_packet **notification_tail = &notifications;
 
+/* The first packet is over: it leaves the queue, the game's words for it get
+   BYTES and RESULT, and its function waits for the next work call. */
 static void finish_first(LPDIRECTSOUNDSTREAM s, DWORD result, DWORD bytes)
 {
     struct sound_packet *p = s->first;
@@ -26,7 +32,7 @@ static void finish_first(LPDIRECTSOUNDSTREAM s, DWORD result, DWORD bytes)
     p->result = result;
     if (PORT_LOAD(DWORD *, p->packet.pdwCompletedSize))
         *PORT_LOAD(DWORD *, p->packet.pdwCompletedSize) = bytes;
-    /* A film reuses the packet's samples as soon as it sees completion. */
+    /* The state goes last: a film writes over the packet's samples as soon as it sees it. */
     if (PORT_LOAD(DWORD *, p->packet.pdwStatus))
         __atomic_store_n(PORT_LOAD(DWORD *, p->packet.pdwStatus), result, __ATOMIC_RELEASE);
     if (p->callback) {
@@ -39,14 +45,17 @@ static void finish_first(LPDIRECTSOUNDSTREAM s, DWORD result, DWORD bytes)
 }
 
 #ifdef PORT_APP
+/* In an app the game's function needs a stack at an address of 4 bytes. */
 static void port_notify(void *argument)
 {
-	struct sound_packet *p = argument;
-	PORT_APP_WORD(p->context);
-	p->callback(p->context, PORT_LOAD(HANDLE, p->packet.hCompletionEvent), p->result);
+    struct sound_packet *p = argument;
+    PORT_APP_WORD(p->context);
+    p->callback(p->context, PORT_LOAD(HANDLE, p->packet.hCompletionEvent), p->result);
 }
 #endif
 
+/* Calls the game's functions for the packets that are over, at its work call
+   and at a flush. */
 void sound_stream_notify(void)
 {
     while (notifications) {
@@ -55,7 +64,7 @@ void sound_stream_notify(void)
         if (!notifications)
             notification_tail = &notifications;
 #ifdef PORT_APP
-		port_app_callback(port_notify, p);
+        port_app_callback(port_notify, p);
 #else
         p->callback(p->context, PORT_LOAD(HANDLE, p->packet.hCompletionEvent), p->result);
 #endif
@@ -63,13 +72,11 @@ void sound_stream_notify(void)
     }
 }
 
-/* The voice starts afresh: after a flush, and with a packet that comes
-   after the last one's frame. What it plays next is a start, with its own
-   gains from its first frame: no glide from what was cut off (routing.c),
-   whether or not a frame was rendered in between. The game flushes a
-   channel's stream once it has played out, before the channel takes
-   another sound (sound_driver_begin_frame), and before it starts a sound again
-   where it was reset (sound_driver_reset_channel). */
+/* The voice starts afresh, after a flush and with a packet that comes later
+   than the last one ended. What it plays next has its own gains from its
+   first frame and does not glide from what was before (routing.c). The game
+   flushes a channel's stream before the channel takes another sound
+   (sound_driver_begin_frame) or starts one again (sound_driver_reset_channel). */
 static void restart_voice(LPDIRECTSOUNDSTREAM s)
 {
     s->player.phase = 0;
@@ -79,6 +86,7 @@ static void restart_voice(LPDIRECTSOUNDSTREAM s)
     s->glide.known = 0;
 }
 
+/* Gives every packet back as failed, each with the bytes that were played. */
 static void discard_remaining(LPDIRECTSOUNDSTREAM s)
 {
     while (s->first) {
@@ -92,6 +100,9 @@ static void discard_remaining(LPDIRECTSOUNDSTREAM s)
     s->flushing = 0;
 }
 
+/* The frames until the stream has something to tell the game, FRAMES at most.
+   A block that ends there lets the game's function hand on the next packet
+   without a gap. */
 unsigned sound_stream_interval(LPDIRECTSOUNDSTREAM s, unsigned frames)
 {
     if (!s->callback || !s->first)
@@ -109,15 +120,19 @@ unsigned sound_stream_interval(LPDIRECTSOUNDSTREAM s, unsigned frames)
     return frames;
 }
 
+/* Plays FRAMES frames of the stream into MIX, or moves it on in silence when
+   MIX is NULL. With no frames it only gives back what is over by now. */
 void sound_stream_mix(LPDIRECTSOUNDSTREAM s, struct sound_mix *mix, unsigned frames)
 {
     if (!s->first && !s->source_tail)
         return;
+    /* a flush that is due in this block cuts it short */
     int expired = s->flushing && s->flush_at <= sound_device.frame + frames;
     if (expired)
         frames = s->flush_at > sound_device.frame ? (unsigned)(s->flush_at - sound_device.frame) : 0;
     unsigned available = frames;
     struct sound_pair samples[sound_block_frames];
+    /* the packets, FRAMES counting what is still to fill */
     while (!s->pause && s->first) {
         struct sound_packet *p = s->first;
         uint64_t end = p->samples.frames * frame_unit;
@@ -137,6 +152,7 @@ void sound_stream_mix(LPDIRECTSOUNDSTREAM s, struct sound_mix *mix, unsigned fra
         }
     }
     unsigned count = available - frames;
+    /* a sound that ended here still rings in its filter */
     if (mix && !s->first && !s->pause && !s->flushing && count < available && s->voice.filter.dwMode) {
         memset(samples + count, 0, (available - count) * sizeof(*samples));
         count = available;
@@ -154,8 +170,9 @@ void sound_stream_mix(LPDIRECTSOUNDSTREAM s, struct sound_mix *mix, unsigned fra
         discard_remaining(s);
 }
 
-/* sound_driver_channel_prepare routes a stream to a voice's input buffer. The channel
-   allocator reads that buffer's playing bit before reusing the voice. */
+/* Whether a stream plays into BUFFER. The game takes a voice for a new sound
+   only when its buffer says that it does not play (sound_driver_channel_prepare
+   gives a stream its voice). */
 int sound_stream_feeds_buffer(LPDIRECTSOUNDBUFFER buffer)
 {
     for (LPDIRECTSOUNDSTREAM s = sound_device.streams; s; s = s->next) {
@@ -165,6 +182,7 @@ int sound_stream_feeds_buffer(LPDIRECTSOUNDBUFFER buffer)
     return 0;
 }
 
+/* Starts all streams that wait for a common start. */
 void sound_stream_sync(void)
 {
     for (LPDIRECTSOUNDSTREAM s = sound_device.streams; s; s = s->next) {
@@ -173,6 +191,8 @@ void sound_stream_sync(void)
     }
 }
 
+/* Ends the stream and gives its packets back. A function that hears of one can
+   ask for the same again, which CLOSING leaves without effect. */
 void sound_stream_release(LPDIRECTSOUNDSTREAM s)
 {
     if (s->closing)
@@ -195,8 +215,14 @@ static void METHOD release(LPDIRECTSOUNDSTREAM s)
     sound_unlock();
 }
 
-/* sound_stream_update needs bit 0 for capacity, sound_stream_flush checks
-   bit 17 for pause, and sound_driver_begin_frame checks bit 16 while draining. */
+/* The bit that says that a stream plays, or still waits for more of its sound
+   (k_stream_playing_status_bit of the game's). The platform's header has the
+   other two. */
+enum { stream_playing = 1 << 16 };
+
+/* sound_stream_update asks whether there is room for a packet, sound_stream_flush
+   whether the stream is paused, and sound_driver_begin_frame whether it has
+   played out. */
 static HRESULT METHOD status(LPDIRECTSOUNDSTREAM s, DWORD *out)
 {
     if (!out)
@@ -206,14 +232,15 @@ static HRESULT METHOD status(LPDIRECTSOUNDSTREAM s, DWORD *out)
     if (s->pause)
         flags |= DSSTREAMSTATUS_PAUSED;
     else if (s->count || !s->end_of_segment)
-        flags |= 1u << 16;
+        flags |= stream_playing;
     *out = flags;
     sound_unlock();
     return S_OK;
 }
 
-/* sound_stream_update submits a stack packet. The codec retains the data
-   and optional completion words. Only accepted packets become pending. */
+/* Takes a packet into the queue (sound_stream_update). The description is a
+   local of the caller's and is copied. The samples and the words for the
+   packet's state stay the game's, and are touched only if it is taken. */
 static HRESULT METHOD submit(LPDIRECTSOUNDSTREAM s, XMEDIAPACKET *in, XMEDIAPACKET *out)
 {
     if (!in || out || !PORT_LOAD(LPVOID, in->pvBuffer) || !in->dwMaxSize)
@@ -240,8 +267,8 @@ static HRESULT METHOD submit(LPDIRECTSOUNDSTREAM s, XMEDIAPACKET *in, XMEDIAPACK
     if (s->last)
         s->last->next = p;
     else {
-        /* A refill at the same output frame inherits any fractional overrun.
-           A later submission starts a fresh source after the silent interval. */
+        /* At the very frame where the last packet ended this one goes on from it, with the part of a frame
+           that was left over. Later than that it is a new start. */
         if (s->empty_at != sound_device.frame)
             restart_voice(s);
         s->source_tail = 0;
@@ -250,14 +277,15 @@ static HRESULT METHOD submit(LPDIRECTSOUNDSTREAM s, XMEDIAPACKET *in, XMEDIAPACK
     s->last = p;
     ++s->count;
     s->end_of_segment = 0;
+    /* shorter than what was left over: over already */
     if (s->player.phase >= samples.frames * frame_unit && s->first == p)
         sound_stream_mix(s, NULL, 0);
     sound_unlock();
     return S_OK;
 }
 
-/* sound_stream_update marks the end of each submitted batch. Every packet
-   up to that boundary still plays, and more data can arrive immediately. */
+/* Marks the end of what was handed on so far: when that is played the stream
+   says that it has played out. More can come at any time (sound_stream_update). */
 static void METHOD discontinuity(LPDIRECTSOUNDSTREAM s)
 {
     sound_lock_and_mix();
@@ -265,8 +293,9 @@ static void METHOD discontinuity(LPDIRECTSOUNDSTREAM s)
     sound_unlock();
 }
 
-/* sound_stream_stop needs the old chunks returned before it clears its list.
-   Nonzero completion status keeps sound_driver_stream_callback from refilling. */
+/* Gives all packets back before it returns: sound_stream_stop clears its list
+   of them then. Their failed state keeps sound_driver_stream_callback from
+   handing on more. */
 static void METHOD flush(LPDIRECTSOUNDSTREAM s)
 {
     sound_lock_and_mix();
@@ -281,8 +310,8 @@ PORT_MAC_SLOT(HRESULT, submit, (LPDIRECTSOUNDSTREAM s, XMEDIAPACKET *in, XMEDIAP
 PORT_MAC_SLOT(void, discontinuity, (LPDIRECTSOUNDSTREAM s), (s))
 PORT_MAC_SLOT(void, flush, (LPDIRECTSOUNDSTREAM s), (s))
 
-/* The compiled callers put the receiver in ecx and the other arguments on
-   the stack. Slots zero and two have no caller. */
+/* The table of the methods, by the places that the game's compiled calls take
+   them from. It calls none at places zero and two. */
 #ifndef __aarch64__
 struct stream_methods {
     void *unused0;
@@ -296,8 +325,8 @@ struct stream_methods {
 static const struct stream_methods methods = {NULL, release, NULL, status, submit, discontinuity, flush};
 #endif
 
-/* sound_driver_create_channel gives the channel index, completion function, two queue
-   slots and a stack format. sound_stream_create checks the signed result. */
+/* sound_driver_create_channel gives the format, room for two packets, and the
+   function that hears of a packet's end, with the channel's number for it. */
 ENTRY(IDirectSound_CreateSoundStream, 16);
 HRESULT WINAPI IDirectSound_CreateSoundStream(LPDIRECTSOUND sound, const DSSTREAMDESC *desc,
                                               PORT_ADDRESS(LPDIRECTSOUNDSTREAM) *out, void *outer)
@@ -311,8 +340,8 @@ HRESULT WINAPI IDirectSound_CreateSoundStream(LPDIRECTSOUND sound, const DSSTREA
     if (!s)
         return E_FAIL;
 #ifdef __aarch64__
-    /* The game reads four bytes per slot. Make the table before
-       publishing the object so another thread can call it at once. */
+    /* The game's table has four bytes for each method. It is complete
+       before any other thread can see the stream. */
     s->methods = PORT_STORE(s->slots);
     s->slots[1] = PORT_STORE(PORT_CALL_SLOT(release));
     s->slots[3] = PORT_STORE(PORT_CALL_SLOT(status));
@@ -343,7 +372,8 @@ HRESULT WINAPI IDirectSound_CreateSoundStream(LPDIRECTSOUND sound, const DSSTREA
     return S_OK;
 }
 
-/* sound_driver_reset_channel pauses; sound_driver_synchronize_controller_streams arms selected streams for a shared start. */
+/* sound_driver_reset_channel pauses a stream, and sound_driver_synchronize_controller_streams
+   has some wait for a common start (sound_stream_sync). */
 ENTRY(IDirectSoundStream_Pause, 8);
 void WINAPI IDirectSoundStream_Pause(LPDIRECTSOUNDSTREAM s, DWORD pause)
 {
@@ -352,9 +382,11 @@ void WINAPI IDirectSoundStream_Pause(LPDIRECTSOUNDSTREAM s, DWORD pause)
     sound_unlock();
 }
 
-/* sound_stream_flush requests time zero and flags 3, then sets its flushing
-   flag. Leave callbacks to a later pump. sound_stream_set_envelope encodes
-   the release in ticks of 1/93.75 second. */
+/* A flush that lets the envelope fall first, for sound_stream_flush, which
+   always gives time zero and both flags. The packets are given back when the
+   fall is over, or at the next mix when there is none, and the game hears of
+   them at its work call. The envelope's lengths are in steps of 512 frames
+   (sound_stream_set_envelope). */
 ENTRY(IDirectSoundStream_FlushEx, 16);
 void WINAPI IDirectSoundStream_FlushEx(LPDIRECTSOUNDSTREAM s, __int64 time, DWORD flags)
 {
@@ -374,22 +406,23 @@ void WINAPI IDirectSoundStream_FlushEx(LPDIRECTSOUNDSTREAM s, __int64 time, DWOR
     sound_unlock();
 }
 
-/* sound_driver_channel_update compares the stream's actual bin list before updating its levels. */
+/* sound_driver_channel_update looks at the present list of bins before it changes the levels. */
 ENTRY(IDirectSoundStream_GetVoiceProperties, 8);
 void WINAPI IDirectSoundStream_GetVoiceProperties(LPDIRECTSOUNDSTREAM s, DSVOICEPROPS *out)
 {
     sound_voice_properties(&s->voice, out);
 }
 
-/* sound_driver_channel_update sets a signed volume independent of the stream's routes. */
+/* The stream's own volume, beside those of its bins (sound_driver_channel_update). */
 ENTRY(IDirectSoundStream_SetVolume, 8);
 void WINAPI IDirectSoundStream_SetVolume(LPDIRECTSOUNDSTREAM s, LONG value)
 {
     sound_set_volume(&s->voice, value);
 }
 
-/* sound_driver_channel_update clamps pitch and gives it from 48,000 samples a second, not from the format's
-   own rate. sound_driver_channel_playback_rate uses 4096 units per octave. */
+/* A pitch counts from 48,000 samples a second, not from the format's own rate,
+   with 4,096 steps an octave (sound_driver_channel_update and
+   sound_driver_channel_playback_rate). */
 ENTRY(IDirectSoundStream_SetPitch, 8);
 void WINAPI IDirectSoundStream_SetPitch(LPDIRECTSOUNDSTREAM s, LONG pitch)
 {
@@ -399,7 +432,8 @@ void WINAPI IDirectSoundStream_SetPitch(LPDIRECTSOUNDSTREAM s, LONG pitch)
     sound_unlock();
 }
 
-/* sound_stream_create sets zero headroom even on its creation failure path. */
+/* This can come with no stream: sound_stream_create calls it even where the
+   stream could not be made. */
 ENTRY(IDirectSoundStream_SetHeadroom, 8);
 void WINAPI IDirectSoundStream_SetHeadroom(LPDIRECTSOUNDSTREAM s, DWORD value)
 {
@@ -407,21 +441,21 @@ void WINAPI IDirectSoundStream_SetHeadroom(LPDIRECTSOUNDSTREAM s, DWORD value)
         STORE(s->voice.headroom, value);
 }
 
-/* The game replaces this list when a bin or its position changes. */
+/* The whole list anew, when a bin or its place in the list changes. */
 ENTRY(IDirectSoundStream_SetMixBins, 8);
 void WINAPI IDirectSoundStream_SetMixBins(LPDIRECTSOUNDSTREAM s, const DSMIXBINS *bins)
 {
     sound_set_bins(&s->voice, bins);
 }
 
-/* The game can update levels while preserving repeated bins. */
+/* New levels for the bins that are in the list. */
 ENTRY(IDirectSoundStream_SetMixBinVolumes, 8);
 void WINAPI IDirectSoundStream_SetMixBinVolumes(LPDIRECTSOUNDSTREAM s, const DSMIXBINS *bins)
 {
     sound_set_levels(&s->voice, bins);
 }
 
-/* sound_driver_apply_channel_effects sends four coefficients and a mode, or selects bypass. */
+/* The kind of filter with its four numbers, or none (sound_driver_apply_channel_effects). */
 ENTRY(IDirectSoundStream_SetFilter, 8);
 void WINAPI IDirectSoundStream_SetFilter(LPDIRECTSOUNDSTREAM s, const DSFILTERDESC *filter)
 {
@@ -432,7 +466,9 @@ void WINAPI IDirectSoundStream_SetFilter(LPDIRECTSOUNDSTREAM s, const DSFILTERDE
     sound_unlock();
 }
 
-/* sound_driver_apply_channel_effects programs oscillators 0 and 1 independently, including their resets. */
+/* Oscillator 0 moves the filter's corner and the level, 1 the pitch
+   (sound_driver_apply_channel_effects). Each starts again here, and the pitch
+   is what the game set until the new one moves it. */
 ENTRY(IDirectSoundStream_SetLFO, 8);
 void WINAPI IDirectSoundStream_SetLFO(LPDIRECTSOUNDSTREAM s, const DSLFODESC *lfo)
 {
@@ -446,7 +482,8 @@ void WINAPI IDirectSoundStream_SetLFO(LPDIRECTSOUNDSTREAM s, const DSLFODESC *lf
     }
 }
 
-/* sound_stream_set_envelope passes a temporary with separate attack, release and sustain. */
+/* A new envelope (sound_stream_set_envelope). The rise starts again when its
+   length changes, and not when only the release does. */
 ENTRY(IDirectSoundStream_SetEG, 8);
 void WINAPI IDirectSoundStream_SetEG(LPDIRECTSOUNDSTREAM s, const DSENVELOPEDESC *envelope)
 {
@@ -457,7 +494,8 @@ void WINAPI IDirectSoundStream_SetEG(LPDIRECTSOUNDSTREAM s, const DSENVELOPEDESC
     sound_unlock();
 }
 
-/* sound_driver_channel_prepare selects a voice buffer or clears the route with a null pointer. */
+/* The voice's buffer that the stream plays into, or NULL for none
+   (sound_driver_channel_prepare). */
 ENTRY(IDirectSoundStream_SetOutputBuffer, 8);
 void WINAPI IDirectSoundStream_SetOutputBuffer(LPDIRECTSOUNDSTREAM s, LPDIRECTSOUNDBUFFER b)
 {

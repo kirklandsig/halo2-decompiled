@@ -365,7 +365,8 @@ struct s_biped_motion_flags
 };
 CHECK_SIZE(s_biped_motion_flags, 2);
 
-/* The biped keeps its last ground contact for movement, landing effects and pathfinding. */
+/* The common part of s_biped in bipeds.cpp, ending after the first dword of mode-specific storage.
+   It keeps the last ground contact for movement, landing effects and pathfinding. */
 struct s_biped_record : s_unit_record
 {
 	union
@@ -411,7 +412,8 @@ struct s_biped_record : s_unit_record
 	point3f camera_head_offset;
 	long character_definition_index;
 	byte physics_mode; /* e_biped_physics_mode selects the motion state after the carrier indices. */
-	byte unknown3dd[3];
+	byte lunge_countdown; /* Ticks left to ignore impacts with bodies that have a component. */
+	byte unknown3de[2];
 	long physics_object_index;
 	long carrier_object_index; /* Current support object, or NONE. */
 	long settled_carrier_index; /* Support confirmed by repeated contact. */
@@ -450,6 +452,7 @@ CHECK_OFFSET(s_biped_record, lunge_height_steps, 0x3aa);
 CHECK_OFFSET(s_biped_record, long_fall_ticks, 0x3ab);
 CHECK_OFFSET(s_biped_record, has_camera_offset, 0x3c8);
 CHECK_OFFSET(s_biped_record, camera_head_offset, 0x3cc);
+CHECK_OFFSET(s_biped_record, lunge_countdown, 0x3dd);
 CHECK_OFFSET(s_biped_record, character_definition_index, 0x3d8);
 CHECK_OFFSET(s_biped_record, physics_mode, 0x3dc);
 CHECK_OFFSET(s_biped_record, carrier_object_index, 0x3e4);

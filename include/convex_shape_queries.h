@@ -4,6 +4,7 @@
 #define CONVEX_SHAPE_QUERIES_H
 
 #include "havok_object_base.h"
+#include "havok_shape_vertex_layout.h"
 #include <xmmintrin.h>
 #include "layout_checks.h"
 
@@ -34,21 +35,6 @@ class c_havok_ray_hit_collector;
 struct s_havok_convex_ray_result
 {
 	bool value;
-};
-
-/* A shape describes the array of vertices it supplies to a query. */
-struct s_havok_shape_vertex_layout
-{
-	long count;
-	bool valid; /* set for boxes and triangles, clear for sphere sets */
-	long stride; /* bytes per vertex */
-
-	s_havok_shape_vertex_layout(long count_, long stride_, bool valid_)
-	{
-		count = count_;
-		stride = stride_;
-		valid = valid_;
-	}
 };
 
 /* The first vector holds a triangle's first corner or a box's half extents. For a sphere set,
@@ -102,10 +88,10 @@ struct __declspec(novtable) c_convex_shape : c_model_shape
 	virtual void gather(unsigned short const *offsets, int count, __m128 *out) const;
 	virtual void get_first_vertex(__m128 *out) const;
 	/* Limits how many vertices the closest-point search can add. NONE means no limit, as for a box. */
-	virtual long vertex_count() const = 0;
+	virtual long vertex_limit() const = 0;
 };
 
 CHECK_OFFSET(c_convex_shape, radius, 0xc);
-CHECK_SIZE(c_convex_shape, 0x10);
+CHECK_SIZE(c_convex_shape, k_convex_shape_header_size);
 
 #endif

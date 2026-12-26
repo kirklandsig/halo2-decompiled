@@ -22,21 +22,6 @@ c_havok_temporary_capsule::c_havok_temporary_capsule(void const *first, void con
 #include "physics_part_tables.h"
 #include "havok_sphere_cast.h"
 
-/* The descriptor layout must agree with havok_capsule_vertex_layout.cpp. */
-struct s_havok_capsule_vertex_layout
-{
-	long kind;
-	bool flag;
-	long stride;
-
-	s_havok_capsule_vertex_layout(long kind_, long stride_, bool flag_)
-	{
-		kind = kind_;
-		stride = stride_;
-		flag = flag_;
-	}
-};
-
 CHECK_LAYOUT(offsetof(c_havok_temporary_capsule, radius) == offsetof(c_physics_capsule_shape, radius));
 CHECK_LAYOUT(offsetof(c_havok_temporary_capsule, first_point) == offsetof(c_physics_capsule_shape, endpoint_a));
 CHECK_LAYOUT(offsetof(c_havok_temporary_capsule, second_point) == offsetof(c_physics_capsule_shape, endpoint_b));
@@ -76,7 +61,7 @@ void c_havok_temporary_capsule::collect_hit(void const *query, s_havok_hit_body_
 }
 
 /* Slots 10 through 14 provide the vertex layout, storage, support point, batch lookup and first vertex. */
-s_havok_capsule_vertex_layout c_havok_temporary_capsule::get_descriptor() const
+s_havok_shape_vertex_layout c_havok_temporary_capsule::get_descriptor() const
 {
 	return temporary_capsule_as_physics_capsule(this)->c_physics_capsule_shape::get_descriptor();
 }

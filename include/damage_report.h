@@ -63,7 +63,8 @@ enum
 /* This bit in s_unit_record::state_flags suppresses both the flinch and the impulse. */
 enum { _unit_ignore_reaction_bit = 19 };
 
-/* Damage credit follows the responsible player, object and team. */
+/* The first three fields match s_effect_owner. Damage reports also read the low player slot
+   separately and name the final two bytes. */
 struct s_damage_owner
 {
 	union

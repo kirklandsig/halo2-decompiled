@@ -48,8 +48,6 @@ enum
 
 #define k_character_swarm_settings_size 0x28
 #define k_character_crouch_settings_size 0x10
-#define k_character_retreat_settings_size 0x4c
-#define k_character_search_settings_size 0x24
 #define k_character_idle_animation_settings_size 0xc
 
 // Perception uses different entries in a vehicle, at high alert and at or below baseline.
@@ -409,7 +407,7 @@ void *actor_get_character_search_settings(long actor_index)
 		{
 			if (settings_index < character->style_blocks[_character_style_block_search].count)
 				result = character->style_blocks[_character_style_block_search].address +
-					settings_index * k_character_search_settings_size;
+					settings_index * (long)sizeof(s_character_search_settings);
 			else
 				result = character->style_blocks[_character_style_block_search].address;
 			break;
@@ -443,7 +441,7 @@ void *actor_get_character_retreat_settings(long actor_index)
 		{
 			if (settings_index < character->style_blocks[_character_style_block_retreat].count)
 				result = character->style_blocks[_character_style_block_retreat].address +
-					settings_index * k_character_retreat_settings_size;
+					settings_index * (long)sizeof(s_character_retreat_settings);
 			else
 				result = character->style_blocks[_character_style_block_retreat].address;
 			break;
