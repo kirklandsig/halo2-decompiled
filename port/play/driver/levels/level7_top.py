@@ -124,7 +124,8 @@ class Top:
             nodes = a + struct.unpack_from("<h", raw, 0x116)[0]
             body = self.memory(nodes, 0x34)
             place = struct.unpack_from("<3f", body, 0x28) if body else struct.unpack_from("<3f", raw, 0x64)
-            got[n] = {"place": place, "body": struct.unpack_from("<4f", raw, 0xe4)[2], "proof": bool(raw[0x10a] & 0x80)}
+            vitality = watches.Vitality(*struct.unpack_from("<4f", raw, 0xe4))
+            got[n] = {"place": place, "body": vitality.body, "proof": bool(raw[0x10a] & 0x80)}
             if n in TOP_FLOOR and not (n == TOP_FLOOR[1] and TOP_FLOOR[0] in k["at"]):
                 # (the floor's second node, the one that moves)
                 node = self.memory(nodes + 0x34, 0x34)
@@ -237,9 +238,11 @@ class Top:
         """The unit stays at a wide place for those who come to it, before the first cut and after the last: on the way
         over a neck they would push it off. For 900 ticks at the most; True while it stays."""
         s = self.s
-        if s.get("crew7", ("",))[0] != name or not 0 <= tick - s["crew7"][1] < 3000:
-            s["crew7"] = name, tick
-        if tick - s["crew7"][1] >= 900 or not self.foes(pos, 30.0, 2.0):
+        where, since = s.get("crew7") or (None, tick)
+        if where != name or not 0 <= tick - since < 3000:
+            since = tick
+        s["crew7"] = name, since
+        if tick - since >= 900 or not self.foes(pos, 30.0, 2.0):
             return False
         if self.walk_web(name, self.swung(place), 1.0, seconds, tick, pos, fw):
             self.rest(fw, tick)
@@ -249,8 +252,8 @@ class Top:
         """The parts and their marks, to the log when one moves or is harmed."""
         told = self.s.setdefault("parts7", {})
         for n in sorted(set(found) - set(TOP_FLOOR)):
-            was, now = told.get(n), found[n]
-            if was is None or abs(was[1] - now["body"]) > 0.001 or math.dist(was[0], now["place"]) > 1.0:
+            (was_at, was_body), now = told.get(n) or (None, None), found[n]
+            if was_at is None or abs(was_body - now["body"]) > 0.001 or math.dist(was_at, now["place"]) > 1.0:
                 told[n] = (now["place"], now["body"])
                 self.log("t%d object %d at %s, body %.3f, %.1f from the unit" % (
                     tick, n, self.where(now["place"]), now["body"], math.dist(now["place"], pos)))
@@ -314,7 +317,8 @@ class Top:
         it on its level that see it, for 600 ticks at the most. True while it does."""
         s = self.s
         there = [a for a in self.foes(pos, 4.0, 0.6) if self.sees(a)]
-        if not there or self.blade_carried_and_in_hand()[1] or not (s.get("rounds") or (0,))[0]:
+        (_, blade_in_hand), (rounds, _) = self.blade_carried_and_in_hand(), s.get("rounds") or (0, 0)
+        if not there or blade_in_hand or not rounds:
             return False
         if not 0 <= tick - s.get("landing7", tick + 1) < 3000:
             s["landing7"] = tick

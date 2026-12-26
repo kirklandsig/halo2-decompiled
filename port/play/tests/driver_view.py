@@ -3,6 +3,7 @@ import os
 
 from driver.enemies import Actor
 from driver.levels import level3
+from driver.pace import PaceSample
 from tests.common import AHEAD, ORIGIN, Skip, check, facing, fighter, load_drive
 
 
@@ -81,13 +82,13 @@ def view_pace():
     estimate. With no usable readings, assume 8 ticks per second."""
     d, _, _ = fighter([])
     assert d.ticks_a_second() == 8.0
-    d.s["pace_samples"] = [(10.0 + k, 1000 + 30 * k) for k in range(6)]
+    d.s["pace_samples"] = [PaceSample(10.0 + k, 1000 + 30 * k) for k in range(6)]
     assert d.ticks_a_second() == 30.0
-    steps = [(10.0 + 0.25 * k, 1000 + 7 * k) for k in range(40)]
+    steps = [PaceSample(10.0 + 0.25 * k, 1000 + 7 * k) for k in range(40)]
     last, tick = steps[-1]
-    d.s["pace_samples"] = steps + [(last + 5.0, tick + 9)]
+    d.s["pace_samples"] = steps + [PaceSample(last + 5.0, tick + 9)]
     assert d.ticks_a_second() < 28.0
-    d.s["pace_samples"] += [(last + 5.0 + 0.25 * k, tick + 9 + 7 * k) for k in range(1, 6)]
+    d.s["pace_samples"] += [PaceSample(last + 5.0 + 0.25 * k, tick + 9 + 7 * k) for k in range(1, 6)]
     assert d.ticks_a_second() == 28.0
 
 
@@ -136,7 +137,7 @@ def sampling_interval():
     for pace, own, want in ((30, 0.12, 1.0 / 3.0), (5, 0.12, 1.0), (60, 0.25, 0.25)):
         d = drive.Driver(lambda l: None, lambda: "", lambda t: None, [], drive.parse_opts([]))
         d.sampler = type("Sampler", (), {"every": own})()
-        d.s["pace_samples"] = [(k * 0.5, int(k * 0.5 * pace)) for k in range(10)]
+        d.s["pace_samples"] = [PaceSample(k * 0.5, int(k * 0.5 * pace)) for k in range(10)]
         d.sample_rate(500)
         assert abs(d.sampler.every - want) < 0.02, (pace, own, d.sampler.every)
     # In a fight, aim for 4 ticks, capped at 0.4 seconds. Use the configured interval until the first pace sample.
@@ -145,6 +146,6 @@ def sampling_interval():
         d.sampler = type("Sampler", (), {"every": 0.12})()
         d.s["fight"] = {"on": True}
         if pace:
-            d.s["pace_samples"] = [(k * 0.5, int(k * 0.5 * pace)) for k in range(10)]
+            d.s["pace_samples"] = [PaceSample(k * 0.5, int(k * 0.5 * pace)) for k in range(10)]
         d.sample_rate(500)
         assert abs(d.sampler.every - want) < 0.02, (pace, d.sampler.every)

@@ -8,6 +8,7 @@ from driver.geometry import box, flat, inside
 
 # the sample a condition is asked at, and the tick its step began at
 At = collections.namedtuple("At", "tick reads pos since")
+StepKey = collections.namedtuple("StepKey", "goal number")     # a step of a wait: the goal, and which of its steps
 
 
 def global_place(n):

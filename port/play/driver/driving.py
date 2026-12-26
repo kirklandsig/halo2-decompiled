@@ -143,10 +143,10 @@ class Driving:
         stretch, 0 to 1 and past 1)."""
         if r["i"] is None:
             r["i"] = max(1, min(range(len(road)), key=lambda k: flat(road[k], at) + 4.0 * abs(road[k][2] - at[2])))
-        (off, along, _), r["i"] = min(((off_line(road[k - 1], road[k], at), k)
-                                       for k in range(max(1, r["i"] - 1), min(len(road), r["i"] + 4))),
-                                      key=lambda x: x[0][0] + max(0.0, abs(x[0][2] - at[2]) - 1.5))
-        return off, along
+        line, r["i"] = min(((off_line(road[k - 1], road[k], at), k)
+                            for k in range(max(1, r["i"] - 1), min(len(road), r["i"] + 4))),
+                           key=lambda found: found[0].beside + max(0.0, abs(found[0].height - at[2]) - 1.5))
+        return line.beside, line.along
 
     def way_on(self, tick, reads, r, at, road, along, speed):
         """The way to drive, in degrees round: to a place on the road farther ahead at higher speed, round
@@ -166,8 +166,8 @@ class Driving:
                 continue
             clear = 1.1 + 0.55 * self.rides(True)[v.kind]               # (no wider, or it is a pillar that is hit)
             a, b = min(((road[k - 1], road[k]) for k in range(max(1, r["i"] - 1), min(len(road), r["i"] + 5))),
-                       key=lambda ab: off_line(ab[0], ab[1], q)[0])
-            if v.speed < 0.05 and off_line(a, b, q)[0] >= clear - 0.2:
+                       key=lambda line: off_line(*line, q).beside)
+            if v.speed < 0.05 and off_line(a, b, q).beside >= clear - 0.2:
                 continue                    # (it stands beside the road)
             # (how far left of it the road is)
             left = ((b[0] - a[0]) * (a[1] - q[1]) - (b[1] - a[1]) * (a[0] - q[0])) / max(1e-6, flat(a, b))
@@ -185,12 +185,12 @@ class Driving:
     def learn_gain(r, yaw):
         """Adjusts r["gain"] for the seat's own look speed by comparing the last turn asked for with the turn
         the push made. The gain scales both axes of the next turn."""
-        last = r.get("push")
-        if not last or abs(last[1]) <= 6.0:
+        last_yaw, asked = r.get("push") or (yaw, 0.0)
+        if abs(asked) <= 6.0:
             return
-        did = half_turn(yaw - last[0])
-        if did * last[1] > 0.0:
-            r["gain"] = min(3.0, max(0.4, 0.8 * r["gain"] + 0.2 * r["gain"] * last[1] / did))
+        did = half_turn(yaw - last_yaw)
+        if did * asked > 0.0:
+            r["gain"] = min(3.0, max(0.4, 0.8 * r["gain"] + 0.2 * r["gain"] * asked / did))
 
     # ---- the stick
 
@@ -227,15 +227,15 @@ class Driving:
         """What holds the vehicle, 1.0 before its middle, kept with the side to pass it by: the road's at first,
         changing sides every other time from the third on."""
         q = at[0] + math.cos(way), at[1] + math.sin(way)
-        old = [b for b in r["bumps"] if math.dist(b["at"], q) < 2.0]
+        old = next((b for b in r["bumps"] if math.dist(b["at"], q) < 2.0), None)
         if old:
-            old[0]["n"] += 1
-            if old[0]["n"] % 2:
-                old[0]["side"] = -old[0]["side"]
+            old["n"] += 1
+            if old["n"] % 2:
+                old["side"] = -old["side"]
             return
         a, b = min(((road[k - 1], road[k]) for k in range(max(1, r["i"] - 1), min(len(road), r["i"] + 2))),
-                   key=lambda ab: off_line(ab[0], ab[1], q)[0])
-        k = max(0.0, min(1.0, off_line(a, b, q)[1]))
+                   key=lambda line: off_line(*line, q).beside)
+        k = max(0.0, min(1.0, off_line(a, b, q).along))
         to = a[0] + k * (b[0] - a[0]) - q[0], a[1] + k * (b[1] - a[1]) - q[1]
         r["bumps"].append({"at": q, "n": 1, "side": 1 if to[1] * math.cos(way) - to[0] * math.sin(way) >= 0.0 else -1})
 

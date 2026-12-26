@@ -285,7 +285,7 @@ class Level7:
         s, here = self.s, self.frame(pos)
         if self.foes(pos, 13.0, 3.0) or flat(pos, LIFT_MOUTH) > 1.2 or not 0 <= tick - s.get("mouth7", tick + 1):
             s["mouth7"] = tick
-        if here[2] + START[2] < 51.0 or here[1] < 86.0 or tick - s["mouth7"] >= 240 or tick - s["passed"][-1][1] > 3600:
+        if here[2] + START[2] < 51.0 or here[1] < 86.0 or tick - s["mouth7"] >= 240 or tick - self.passed_at() > 3600:
             self.passed(seconds, tick, pos, "nobody left on the lift that is seen from the passage")
         else:
             self.stand_in_tower("mouth7", LIFT_MOUTH, seconds, tick, pos, fw, 0.8)
@@ -397,12 +397,12 @@ class Level7:
 
     def in_scene(self, seconds, tick, pos, fw):
         """The scene that puts the unit into the flying vehicle; the flight takes it from there (flying.py)."""
-        if tick - (self.s["passed"][-1][1] if self.s["passed"] else tick) >= 60:
+        if tick - self.passed_at(tick) >= 60:
             self.press_scene(seconds, tick)
 
     def after_scene(self, seconds, tick, pos, fw):
         """The scene after the flight, over once the unit stands in the last building."""
-        since = tick - (self.s["passed"][-1][1] if self.s["passed"] else tick)
+        since = tick - self.passed_at(tick)
         if since > 60 and not self.s.get("seat") and flat(pos, (114.9, -8.7)) < 3.0:
             self.passed(seconds, tick, pos, "the scene after the flight is over")
         else:

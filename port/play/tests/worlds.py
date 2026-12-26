@@ -9,6 +9,7 @@ from planner.floors import Frame
 from driver import geometry, look, watches
 from driver.enemies import Actor
 from driver.levels import later, level3, level4, level5
+from driver.pace import PaceSample
 from driver.watches import Vitality
 from tests.common import walk_of
 
@@ -350,7 +351,7 @@ class ToyAim:
             high = math.degrees(math.atan2(-0.25, flat)) - self.pitch
             hit = abs(off) < math.degrees(math.atan2(0.22, flat)) and abs(high) < math.degrees(math.atan2(0.35, flat))
             good, fired = good + dt * hit, fired + dt * (hit and self.trigger)
-            pace.append((t, tick))
+            pace.append(PaceSample(t, tick))
             if t >= sample:
                 sample, dr = t + max(0.12, 4.0 / min(self.fps, 30.0)), self.driver
                 y, p = math.radians(self.yaw), math.radians(self.pitch)

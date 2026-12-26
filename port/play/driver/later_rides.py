@@ -216,8 +216,8 @@ class LaterRides:
         """To the nearest of these cars (or the one gone to already, as long as it is not much farther),
         and the button beside it."""
         s = self.s
-        record, at = min(cars, key=lambda car: math.dist(car[1],
-                                                         pos) - (8.0 if car[0] == s.get("later_car") else 0.0))
+        far = [math.dist(at, pos) - (8.0 if record == s.get("later_car") else 0.0) for record, at in cars]
+        record, at = cars[far.index(min(far))]
         s["later_car"] = record
         if flat(pos, at) > ON_CAR or abs(pos[2] - at[2]) > 2.5:
             w = s.get("later_way")

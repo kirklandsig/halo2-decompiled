@@ -330,4 +330,4 @@ def vehicle_slows_before_a_lip():
     assert before and all(abs(stick - level4.SLOW_STICK) < 0.01 and often for _, stick, often in before), before
     assert seen[-1][1] == 1.0, seen[-3:]
     for x, y, far in level4.SLOW:
-        assert min(geometry.off_line(a, b, (x, y))[0] for a, b in zip(ROAD, ROAD[1:])) < 1.5, (x, y)
+        assert min(geometry.off_line(a, b, (x, y)).beside for a, b in zip(ROAD, ROAD[1:])) < 1.5, (x, y)

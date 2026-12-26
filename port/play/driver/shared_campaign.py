@@ -62,7 +62,7 @@ class SharedCampaign:
         if tick is None or wingman.own is None or self.goal not in ("board6", "fly6"):
             return None
         if wingman.sits is not None:
-            return {"handle": wingman.sits[0], "own": True} if wingman.sits[1] == 0 else None
+            return {"handle": wingman.sits.vehicle, "own": True} if wingman.sits.number == 0 else None
         if not self.s["seat"] and not self.goes_to_fly():
             return None                     # (between two flights the first one is on foot, and so is the wingman)
         excluded_handles = [(self.s.get("board") or {}).get("handle")] + wingman.refused

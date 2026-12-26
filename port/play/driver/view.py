@@ -61,9 +61,10 @@ class View:
             return True
         self.s.pop("turn", None)
         if turn and turn["t0"] <= tick:     # (else one of a later game time, the level set back since)
+            yaw_then, pitch_then = turn["from"]
             self.log(
                 "t%d the view turned %+.1f degrees to the side and %+.1f up in %d ticks (wanted %+.1f and %+.1f)" % (
-                tick, half_turn(yaw - turn["from"][0]), pitch - turn["from"][1], turn["n"], *turn["want"]))
+                tick, half_turn(yaw - yaw_then), pitch - pitch_then, turn["n"], *turn["want"]))
         return False
 
     # ---- up and down

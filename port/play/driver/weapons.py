@@ -47,8 +47,9 @@ class Weapons:
         held = reads.get(watches.GRENADES)
         s["grenades"] = tuple(b if b < 128 else 0
                               for b in struct.pack("<H", held & 0xffff)) if isinstance(held, int) else None
-        if self.level == 5 and "bursting" not in s and s["rounds"][0] is not None and not s.get("energy"):
-            s["bursting"] = s["weapon"] if 0 < s["rounds"][0] <= BURSTS_WITH else -1
+        now, _ = s["rounds"]
+        if self.level == 5 and "bursting" not in s and now is not None and not s.get("energy"):
+            s["bursting"] = s["weapon"] if 0 < now <= BURSTS_WITH else -1
         if before and None not in before + s["rounds"] and any(abs(a - b) > 20 for a, b in zip(before, s["rounds"])):
             self.log("t%d the rounds read %d and %d (%d and %d the sample before)" % ((tick,) + s["rounds"] + before))
         self.fires_on(tick, before)
@@ -57,8 +58,8 @@ class Weapons:
     def fires_on(self, tick, before):
         """Pulls the trigger once to stop a weapon that keeps firing after the trigger is released.
         Detects it by a steady drop in rounds over successive samples some time after the last trigger command."""
-        s, now = self.s, (self.s.get("rounds") or (None,))[0]
-        less = before[0] - now if before and None not in (before[0], now) else 0
+        s, (now, _), (then, _) = self.s, self.s.get("rounds") or (None, None), before or (None, None)
+        less = then - now if None not in (then, now) else 0
         if s.get("trigger") or not 0 < less <= 20 or not tick - 2000 < s.get("trigger_line_at", tick) <= tick - 60:
             s["fires_on"] = 0
             return
@@ -81,8 +82,8 @@ class Weapons:
 
     def blade_away(self, tick):
         """With a blade in the hand the other weapon, wherever that has more than two rounds left."""
-        s = self.s
-        if s["weapon"] in s["blades"] and (s["rounds"][1] or 0) > 2 and not s.get("take") and \
+        s, (_, other) = self.s, self.s["rounds"]
+        if s["weapon"] in s["blades"] and (other or 0) > 2 and not s.get("take") and \
                 not s.get("seat") and \
                 not 0 <= tick - s.get("cutting", -1000) < 60 and not 0 <= tick - s.get("swapped", -1000) < 150:
             self.change_weapon(tick)
@@ -219,20 +220,21 @@ class Weapons:
                 return self.new_take(tick, way[-1], via=way[:-1], back=s.pop("arms_back", ()), spare=now > (other or 0),
                                      had=now + (other or 0))
         spare, bursts = self.spare(tick), self.blasts()
-        near = [x for x in s.get("weapons_lying", []) if x[1] <= tick and self.can_fetch(x[0], pos)] if spare or \
-                self.dry() else ()
+        near = [(place, seen) for place, seen in s.get("weapons_lying", []) if seen <= tick and
+                self.can_fetch(place, pos)] if spare or self.dry() else ()
         if not near:
             return None
-        x = min(near, key=lambda x: flat(x[0], pos))
-        s["weapons_lying"].remove(x)
-        s.setdefault("weapons_tried", []).append((x[0], tick))
+        far = [flat(place, pos) for place, _ in near]
+        place, seen = near[far.index(min(far))]
+        s["weapons_lying"].remove((place, seen))
+        s.setdefault("weapons_tried", []).append((place, tick))
         if s.get("on_deck") is not None:
             s["fronts_due"] = s.get("fronts", 0) + 1           # (and back to the stand after it)
         self.log("t%d %s dry: to one that lies at %s, %.1f away" % (
             tick, "the second weapon bursts, as good as" if bursts else "the second weapon is"
             if spare else "both weapons are",
-            self.where(x[0]), flat(x[0], pos)))
-        return self.new_take(tick, x[0], spare=spare, bursts=bursts)
+            self.where(place), flat(place, pos)))
+        return self.new_take(tick, place, spare=spare, bursts=bursts)
 
     def new_take(self, tick, place, **more):
         self.send(["+0 stick left 0 0"])
@@ -266,11 +268,11 @@ class Weapons:
         s.pop("pending", None)
         if tick < t.get("changed", -1000) + 40 or t["held"] is not None and tick < t["held"] + 40:
             return True
-        rounds = (s.get("rounds") or (0,))[0] or 0
+        now, _ = s.get("rounds") or (None, None)
+        rounds = now or 0
         if t["held"] is not None:
             if s.get("weapon") != t["weapon"] or rounds:
-                self.log("t%d a weapon taken at %s, rounds %s" % (tick, self.where(pos),
-                                                                  (s.get("rounds") or (None,))[0]))
+                self.log("t%d a weapon taken at %s, rounds %s" % (tick, self.where(pos), now))
                 s["fresh"], s["fresh_bursts"] = s.get("weapon"), 0
                 if t.get("bursts"):
                     s["bursting"] = -1

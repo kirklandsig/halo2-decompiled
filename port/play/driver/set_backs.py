@@ -20,7 +20,7 @@ class SetBacks:
         """The game time has gone back: the goals passed since then are asked for again."""
         s, lived = self.s, self.s["max_tick"] - tick
         before = len(s["passed"])
-        s["passed"] = [g for g in s["passed"] if g[1] <= tick]
+        s["passed"] = [(goal, at) for goal, at in s["passed"] if at <= tick]
         s["goal"] = len(s["passed"])
         self.log("%.1f s: set back, game time %d to %d; %d waits passed before, %d now; goal %s; at %s" % (
             seconds, s["max_tick"], tick, before, len(s["passed"]), self.goal, self.where(pos)))

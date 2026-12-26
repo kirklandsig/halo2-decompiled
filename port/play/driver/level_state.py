@@ -65,19 +65,18 @@ class LevelState:
         and a script as s368. (The later levels' play tells of its scripts itself.)"""
         s = self.s
         try:
-            running = scripts[1] if scripts else None
+            _, running = scripts or (None, None)
             if not running or s.get("later"):
                 return
             seen = s.setdefault("threads", {})
             told = {3: level3.WATCHED_SCRIPTS, 4: level4.WATCHED_SCRIPTS}.get(self.level)
             for thread in running:
-                if told is None or thread[2] in told:
-                    what = ",".join("%s%s" % (frame[0][0], frame[1] if len(frame) > 1 else "")
-                                    for frame in thread[5][:4])
-                    if seen.get(thread[2]) != what:
-                        seen[thread[2]] = what
-                        self.log("t%d script %d now in %s at %s" % (tick, thread[2], what, self.where(pos)))
-            alive = set(thread[2] for thread in running)
+                if told is None or thread.script in told:
+                    what = ",".join("%s%s" % (kind[0], "" if n is None else n) for kind, n in watches.calls_of(thread)[:4])
+                    if seen.get(thread.script) != what:
+                        seen[thread.script] = what
+                        self.log("t%d script %d now in %s at %s" % (tick, thread.script, what, self.where(pos)))
+            alive = set(thread.script for thread in running)
             for n in [n for n in seen if n not in alive]:
                 del seen[n]
                 self.log("t%d script %d has ended" % (tick, n))

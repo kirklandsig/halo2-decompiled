@@ -193,7 +193,7 @@ class Goals:
     def waits_for_door(self, seconds, tick, pos, fw, goal):
         """The wait for a door that a script unlocks late: in cover, on the way to it, or where the unit stands."""
         s, why = self.s, self.hold(goal, tick)
-        if why and (goal == 21 and self.hunt(seconds, tick, pos, fw, 20.0 if tick - s["passed"][-1][1] < 1200 else 40.0)
+        if why and (goal == 21 and self.hunt(seconds, tick, pos, fw, 20.0 if tick - self.passed_at() < 1200 else 40.0)
                     or self.shelter(goal, tick, pos, fw)):
             return True
         if why and self.walks_to_door(goal, pos):
@@ -218,7 +218,7 @@ class Goals:
         own file (DOORS). Each gives (whether it is open, or None where that is not read; the ticks it is waited for at
         the most, or None for no end; the words for the log; the ticks to which they round the wait down)."""
         s, door = self.s, levels.DOORS.get(goal)
-        since = tick - s["passed"][-1][1] if s.get("passed") else 0
+        since = tick - self.passed_at(tick)
         if door is None or s.get("hold_open") == goal:
             return None
         is_open, most, words, step = door(self)
@@ -281,11 +281,18 @@ class Goals:
         if since >= levels.DWELL.get(goal, 100) if passed is None else passed:
             self.passed(seconds, tick, pos, "inside %d ticks" % since)
 
+    def passed_at(self, none=None):
+        """The tick at which the last goal was passed, NONE before the first."""
+        if not self.s.get("passed"):
+            return none
+        _, tick = self.s["passed"][-1]
+        return tick
+
     def passed_by_script(self, seconds, tick, pos, goal):
         """A goal whose script shows that it is past its wait: the unit may have been driven out of the volume again
         before the walk counted it."""
-        passed = self.s["passed"]
-        since = tick - passed[-1][1] if passed else None
+        last = self.passed_at()
+        since = None if last is None else tick - last
         why = self.script_is_past(goal, since)
         if not why and since is not None and since >= 30 and goal in level4.TOLD and \
                 self.script_global(level4.TOLD[goal]):

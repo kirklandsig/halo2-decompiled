@@ -9,6 +9,7 @@ from driver.enemies import Actor
 from driver.levels import level2, level3
 from driver.watches import Vitality
 from harness import script_copy
+from linker.scripts import Thread
 from tests.common import AHEAD, HERE, ORIGIN, box_reads, check, fighter, kept_save_reads, load_drive, scratch
 from tests.worlds import ToyWorld
 
@@ -221,7 +222,7 @@ def at_the_looks(made=0, menus=""):
 def running(*frames):
     """A look at the level's scripts: one thread, its frames the innermost first (s61 for script 61, f0 for a
     function)."""
-    return 0, [(0, 0, 76, 0, 0, [("script" if f[0] == "s" else "function", int(f[1:])) for f in frames])]
+    return 0, [Thread(0, 0, 76, 0, 0, [("script" if f[0] == "s" else "function", int(f[1:])) for f in frames])]
 
 
 BETWEEN, UP, DOWN = running("f0", "s68", "f0"), running("f6", "f21", "f0", "s61", "f0"), \

@@ -44,12 +44,13 @@ class LevelChanges:
         """The level is played. Its closing scene is skipped (the skip option), and the next level's play begins once
         the opening scene of that one is over."""
         s, level = self.s, levels.BY_NUMBER[self.level]
-        last, over = s.get("after"), s["passed"][-1][1] if s.get("passed") else None
-        if last is None or last[0] != count or None not in (tick, last[1]) and tick < last[1] - 50:
+        last, over = s.get("after"), self.passed_at()
+        last_count, last_tick = last or (None, None)
+        if last is None or last_count != count or None not in (tick, last_tick) and tick < last_tick - 50:
             self.log("%.1f s: after the %s level: volumes %s, tick %s (%s before)%s" % (
                 seconds, level.NAME, count, tick, "-" if last is None else "volumes %s, tick %s" % tuple(last),
                 "; the unit at (world %.2f %.2f %.2f)" % pos if pos else ""))
-        s["after"] = [count, tick if tick is not None else last and last[1]]
+        s["after"] = [count, tick if tick is not None else last_tick]
         begins = {3: self.opening4, 4: self.opening5, 5: self.opening6, 6: self.opening7}.get(self.level)
         why = begins(seconds, tick, count, pos, last) if begins else None
         if why:

@@ -126,7 +126,8 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
         s = self.s
         late = s["clock_offsets"] = s.get("clock_offsets", [])[-199:] + [seconds - max(at for _, at in steps)]
         apart = s["clock_offset"] = sorted(late)[len(late) // 20]
-        made = s["made"] = {n: at for n, at in s.get("made", {}).items() if n > steps[-1][0] - 60}
+        last_line, _ = steps[-1]
+        made = s["made"] = {n: at for n, at in s.get("made", {}).items() if n > last_line - 60}
         for line, at in steps:
             made.setdefault(line, at + apart)
 

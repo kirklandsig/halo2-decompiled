@@ -410,9 +410,9 @@ class Level3:
             self.device_goal(seconds, tick, reads, pos)
         elif goal == "last":
             self.last_group(seconds, tick, pos, fw)
-        elif goal == 22 and tick - s["passed"][-1][1] < 1500 and not self.inside_volume(reads, 22, pos):
-            if s.get("ride_said") != s["passed"][-1][1]:
-                s["ride_said"] = s["passed"][-1][1]
+        elif goal == 22 and tick - self.passed_at() < 1500 and not self.inside_volume(reads, 22, pos):
+            if s.get("ride_said") != self.passed_at():
+                s["ride_said"] = self.passed_at()
                 self.log("%.1f s t%d: on the lift to volume 22 at %s" % (seconds, tick, self.where(pos)))
         else:
             return False
@@ -427,9 +427,8 @@ class Level3:
     def device_goal(self, seconds, tick, reads, pos):
         """Counts the control after volume 28 as passed once the unit has waited long enough and the control's
         value is low, or when the wait runs out even if the value is unread."""
-        s, since = self.s, tick - self.s["passed"][-1][1]
-        value = floats(reads.get(watches.DEVICE_VALUE), 2)
-        value = value and value[0]
+        s, since = self.s, tick - self.passed_at()
+        value, _ = floats(reads.get(watches.DEVICE_VALUE), 2) or (None, None)
         if value is not None and s.get("device_seen") != round(value, 2):
             s["device_seen"] = round(value, 2)
             self.log("t%d device value %.2f" % (tick, value))
@@ -441,7 +440,7 @@ class Level3:
         """The level's last group, whose fall ends it (script 380): off the lift by the known way, for 900
         ticks at most, and at them."""
         s, way = self.s, self.ways["last"]
-        since = s["passed"][-1][1] if s["passed"] else tick
+        since = self.passed_at(tick)
         if s.get("off_lift") != since and tick - since < 900:
             x, y = self.unframe(way[-1])
             if self.approach("last", box_at((x, y, s["origin"][2] + way[-1][2]), 1.0), pos, fw, tick, seconds):
@@ -491,14 +490,13 @@ class Level3:
                 math.dist(a.place, pos) <= 9.0 and abs(a.place[2] - pos[2]) <= 1.0]
         if goal != 17 or not foes or not (15.0 <= at[0] <= 17.0 and -48.4 <= at[1] <= -46.4 and at[2] >= -4.4):
             return False
-        h = s.get("head17")
-        if not h or not 0 <= tick - h[0] <= 4000:
-            h = s["head17"] = (tick, tick)
+        since, last = s.get("head17") or (None, None)
+        if since is None or not 0 <= tick - since <= 4000:
+            since, last = s["head17"] = (tick, tick)
             self.log("t%d %d of script 346's by the doorway: the stand at the stair's head from %s" % (
                 tick, len(foes), self.where(pos)))
         ended = (s.get("fight") or {}).get("ended", 0)
-        since = max(h[1], ended if ended <= tick else 0)
-        if tick - h[0] > 2500 or tick - since > 300:
+        if tick - since > 2500 or tick - max(last, ended if ended <= tick else 0) > 300:
             return False
         s.pop("pending", None)
         if not self.look_at(min(foes, key=lambda a: math.dist(a.place, pos)).place, pos, fw, tick):

@@ -85,8 +85,8 @@ class Search:
             elif cell != start and (cell, floor) not in search["visited"]:
                 score = flat(self.cell_mid(search, cell),
                              explore_to) / self.o["cell"] + 0.2 * so_far + 1.0 * search["fails"].get((cell, floor), 0)
-                if best is None or score < best[0]:
-                    best = (score, cell)
+                if best is None or score < best_score:
+                    best, best_score = cell, score
                 continue                    # (not planned through a cell never stood in)
             for ax in (-1, 0, 1):
                 for ay in (-1, 0, 1):
@@ -100,8 +100,6 @@ class Search:
                     if c < cost.get(other, 1e18):
                         cost[other], before[other] = c, cell
                         heapq.heappush(heap, (c, other))
-        if explore_to is not None:
-            best = best and best[1]
         if best is None:
             return None
         while before.get(best) != start:
@@ -118,11 +116,11 @@ class Search:
         search = s["search"] if "search" in s else self.begin_search(goal, b, pos, tick, seconds)
         floor, here = self.floor_of(search, pos), self.cell_of(search, pos)
         search["visited"].setdefault((here, floor), 0)
-        again = search.pop("jump_next", None)
-        if again and again[0] == here and again[2] == floor:
-            to = self.cell_mid(search, again[1])
+        jump_from, jump_to, jump_floor = search.pop("jump_next", None) or (None, None, None)
+        if jump_from == here and jump_floor == floor:
+            to = self.cell_mid(search, jump_to)
             if self.push(pos, fw, to, max(12, min(60, int(flat(pos, to) / SPEED) + 2)), tick, "jump", True):
-                s["pending"].update({"cell": here, "to": again[1], "floor": floor, "jump": True})
+                s["pending"].update({"cell": here, "to": jump_to, "floor": floor, "jump": True})
                 return
         goals = set(g for g in self.goal_cells(search, b, pos[2]) if (g, floor) not in search["notgoal"])
         if here in goals and self.over_goal(search, goal, b, goals, here, floor, pos, fw, tick):

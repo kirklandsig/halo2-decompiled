@@ -363,13 +363,13 @@ class Walk:
         """After four pushes without gaining more than 0.2, try to rejoin a route.
         Return True if rejoin succeeds. Otherwise skip to the nearest later waypoint up to three times
         per goal, then try to get around the block."""
-        s, gain, away = self.s, self.s.get("known_gain"), self.away_from(way, pos)
-        if not gain or gain[:2] != [goal, s["known_point"]] or away < gain[2] - 0.2:
-            s["known_gain"] = [goal, s["known_point"], away, 0]
+        s, gain, away, here = self.s, self.s.get("known_gain"), self.away_from(way, pos), (goal, self.s["known_point"])
+        if not gain or gain["at"] != here or away < gain["nearest"] - 0.2:
+            s["known_gain"] = {"at": here, "nearest": away, "pushes": 0}
             return False
         if last and last["why"] == "hint" and not last.get("aim"):
-            gain[3] += 1
-            if gain[3] >= 4:
+            gain["pushes"] += 1
+            if gain["pushes"] >= 4:
                 skips, rest = s.setdefault("known_skips", {}), way[s["known_point"] + 1:]
                 s.pop("known_gain")
                 if self.rejoin(lines, pos, tick, goal, away):
@@ -380,7 +380,7 @@ class Walk:
                     s["known_point"] = at + self.nearest_point(rest, pos)
                     self.log("t%d four pushes at the known way's point %d brought the unit no nearer than %.2f (at "
                              "%s): on from its point %d" % (
-                        tick, at, gain[2], self.where(pos), s["known_point"] + 1))
+                        tick, at, gain["nearest"], self.where(pos), s["known_point"] + 1))
                 else:
                     s["known_fails"] = 3
         return False

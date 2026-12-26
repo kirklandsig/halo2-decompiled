@@ -83,13 +83,16 @@ def centre(b):
     return tuple(vp[i] + vf[i] * ve[0] / 2 + vl[i] * ve[1] / 2 + vu[i] * ve[2] / 2 for i in range(3))
 
 
+OffLine = collections.namedtuple("OffLine", "beside along height")
+
+
 def off_line(a, b, p):
-    """A place p against the line from a to b, all in the start's frame: (how far beside it, how far along, 0 to 1 and
-    past 1, the line's height there)."""
+    """A place p against the line from a to b, all in the start's frame: how far beside it, how far along (0 to 1 and
+    past 1), and the line's height there."""
     dx, dy = b[0] - a[0], b[1] - a[1]
     t = max(0.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy or 1.0))
     k = min(1.0, t)
-    return math.hypot(p[0] - a[0] - k * dx, p[1] - a[1] - k * dy), t, a[2] + k * (b[2] - a[2])
+    return OffLine(math.hypot(p[0] - a[0] - k * dx, p[1] - a[1] - k * dy), t, a[2] + k * (b[2] - a[2]))
 
 
 def road_ahead(road, i, t, far):

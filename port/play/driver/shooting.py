@@ -104,12 +104,12 @@ class Shooting:
 
     def weigh_harm(self, f, a):
         """Bursts that take of its body and shield are no reason to go up to it, nor to change the weapon."""
-        left, was = self.left_of(a), f.get("left_at")
+        left, (record, was) = self.left_of(a), f.get("left_at") or (None, None)
         if left is None:
             return
-        if was is None or was[0] != a.record or left > was[1]:
+        if record != a.record or left > was:
             f["left_at"] = a.record, left
-        elif was[1] - left >= 0.15:
+        elif was - left >= 0.15:
             f.update(left_at=(a.record, left), worked=0, at_it=0)
 
     def count_burst(self, f, tick):

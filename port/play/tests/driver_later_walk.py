@@ -2,6 +2,7 @@
 import math
 
 from driver import conditions, look, watches
+from driver.planned_walk import Nearest, WayPlace
 from tests.common import AHEAD, ORIGIN, box_reads, check, load_drive, walk_of
 from tests.worlds import MADE_UP, NoPlanner, ToyAim, made_up_level, one_wait
 
@@ -123,12 +124,13 @@ def later_level_walked():
 
 # ---- one way
 
-WAY = [(0.0, 0.0, 0.0, "walk"), (8.0, 0.0, 0.0, "walk")]
+WAY = [WayPlace(0.0, 0.0, 0.0, "walk"), WayPlace(8.0, 0.0, 0.0, "walk")]
 
 
 def on_a_way(places=WAY, i=1, end="there", aim=None):
     """A way as the driver keeps it, gone to its place i."""
-    return {"way": list(places), "i": i, "best": None, "tried": 0, "end": end, "t": 100, "key": 1, "st": 0, "aim": aim}
+    return {"way": [WayPlace(*place) for place in places], "i": i, "best": None, "tried": 0, "end": end, "t": 100, "key": 1,
+            "st": 0, "aim": aim}
 
 
 class OneWay:
@@ -261,7 +263,7 @@ def later_held_while_the_view_turns():
     """No jump while the view still turns: the stick would be taken from another view."""
     with made_up_level(UP):
         one, w = OneWay(pushes_only=True), on_a_way()
-        w["best"], one.d.s["later_turn_ends"], one.d.s["ground"] = (1, 6.0, 2150), 2210, ground("." * 30)
+        w["best"], one.d.s["later_turn_ends"], one.d.s["ground"] = Nearest(1, 6.0, 2150), 2210, ground("." * 30)
         for tick in range(2200, 2220, 4):
             one.follow(tick, w)
             assert len(one.pushes) == (tick >= 2210), (tick, one.pushes)

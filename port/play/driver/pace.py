@@ -1,4 +1,5 @@
 """The game's pace: how often the driver looks, and what it does about a view that is slow to draw."""
+import collections
 import os
 
 # between two samples of a fight: the game's ticks, and the seconds at the most
@@ -7,10 +8,11 @@ FIGHT_TICKS, FIGHT_MOST = 4.0, 0.4
 CALM_TICKS, CALM_MOST = 10.0, 1.0
 SLOW = 2.5                                  # usual threshold in ticks per second for turning away from a slow view
 
+PaceSample = collections.namedtuple("PaceSample", "second tick")
+
 
 class Pace:
-    """The run's own clock against the game's ticks: s["pace_samples"] holds the last samples of 20 seconds as (second,
-    tick)."""
+    """The run's own clock against the game's ticks: s["pace_samples"] holds the PaceSamples of the last 20 seconds."""
 
     def sample_rate(self, tick):
         """Sample more often during fights, for 150 ticks after a hit or a nearby enemy sees the unit,
@@ -29,9 +31,9 @@ class Pace:
         estimate. Use 8 ticks per second if neither rate is available."""
         kept, got = self.s.get("pace_samples") or (), []
         for back in (4.0, 1.0):
-            samples = [x for x in kept if x[0] >= kept[-1][0] - back]
-            if len(samples) >= 2 and samples[-1][0] - samples[0][0] >= 0.5 and samples[-1][1] > samples[0][1]:
-                got.append((samples[-1][1] - samples[0][1]) / (samples[-1][0] - samples[0][0]))
+            samples = [x for x in kept if x.second >= kept[-1].second - back]
+            if len(samples) >= 2 and samples[-1].second - samples[0].second >= 0.5 and samples[-1].tick > samples[0].tick:
+                got.append((samples[-1].tick - samples[0].tick) / (samples[-1].second - samples[0].second))
         return max(got) if got else 8.0
 
     def running_pace(self):
@@ -59,15 +61,15 @@ class Pace:
         Allow one turn every 30 seconds outside fights."""
         s = self.s
         samples = s.setdefault("pace_samples", [])
-        if samples and tick < samples[-1][1]:
+        if samples and tick < samples[-1].tick:
             del samples[:]                  # A restore moves the game clock back. Start a fresh estimate.
-        samples.append((seconds, tick))
-        while samples and samples[0][0] < seconds - 20.0:
+        samples.append(PaceSample(seconds, tick))
+        while samples and samples[0].second < seconds - 20.0:
             samples.pop(0)
 
-        if len(samples) < 5 or seconds - samples[0][0] < 15.0 or (s.get("fight") or {}).get("on"):
+        if len(samples) < 5 or seconds - samples[0].second < 15.0 or (s.get("fight") or {}).get("on"):
             return False
-        rate = (tick - samples[0][1]) / (seconds - samples[0][0])
+        rate = (tick - samples[0].tick) / (seconds - samples[0].second)
         # (a view on the floor, or kept the way the walk goes, is given up only for a crawl)
         low = 1.0 if s.get("rested") or self.past(self.o["face"]) else SLOW
         if not 0.0 <= rate < low or seconds - s.get("pace_turned", -1e9) < 30.0 or \
@@ -98,12 +100,11 @@ class Pace:
             return False
         s.pop("slow")
         now, long = self.thread_times() or {}, seconds - was["at"]
-        rows = sorted(((now[k][0] - was["times"][k][0], now[k][1] - was["times"][k][1]) for k in now
-                       if k in was["times"]), reverse=True)
-        busy = [r for r in rows if r[0] + r[1] > 0.02 * long]
+        rows = sorted((tuple(a - b for a, b in zip(now[k], was["times"][k])) for k in now if k in was["times"]), reverse=True)
+        busy = [(ran, waited) for ran, waited in rows if ran + waited > 0.02 * long]
         self.log("%.1f s: over %.1f s of it %d of %d threads were busy; together they ran %.1f s and waited %.1f s for "
                  "a processor; the busiest (ran, waited): %s" % (seconds, long, len(busy), len(rows),
-                                                                 sum(r[0] for r in rows), sum(r[1] for r in rows),
+                                                                 sum(ran for ran, _ in rows), sum(waited for _, waited in rows),
                                                                  ", ".join("%.1f %.1f" % r for r in busy[:6])))
         return True
 

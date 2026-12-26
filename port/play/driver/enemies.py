@@ -170,10 +170,10 @@ class Enemies:
     def forget_spent(self, tick):
         """At a stand where a script waits for a group to fall and hunt finds nobody: after IDLE ticks of it those left
         alone (their places are in s["left_alone"]) are enemies again."""
-        s, idle = self.s, self.s.get("hunt_idle")
-        if not idle or not 0 <= tick - idle[1] <= 60:
-            idle = s["hunt_idle"] = [tick, tick]
-        idle[1], waited = tick, tick - idle[0]
+        s, (since, last) = self.s, self.s.get("hunt_idle") or (tick, tick)
+        if not 0 <= tick - last <= 60:
+            since = tick
+        s["hunt_idle"], waited = (since, tick), tick - since
         if waited < IDLE:
             return
         if not 0 <= tick - s.get("nobody_told_at", tick - 900) < 900:

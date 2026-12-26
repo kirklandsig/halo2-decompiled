@@ -13,6 +13,12 @@ from driver import look
 # ---- numbers of a read
 
 
+def calls_of(thread):
+    """What a script's thread is in, the innermost call first: [(kind, number)], "function" or "script" with its number,
+    and "value" without one. A thread is one of linker/scripts.py's."""
+    return [(*frame, None)[:2] for frame in thread.frames if frame]
+
+
 def number(v):
     """A float as link.py gives it, its four bytes, or a number; None when it is neither."""
     if isinstance(v, (bytes, bytearray)):
@@ -190,10 +196,13 @@ def device_specs(n):
                        obj + "0x140:float")
 
 
+MiddleSpecs = collections.namedtuple("MiddleSpecs", "handle middle")
+
+
 def middle_specs(n):
     """The handle of a script's object and its middle in the world: its own place is counted from what it hangs on."""
-    handle, place, *_ = device_specs(n)
-    return handle, place.replace("0x64:", "0x30:")
+    specs = device_specs(n)
+    return MiddleSpecs(specs.handle, specs.place.replace("0x64:", "0x30:"))
 
 
 def parked_specs(n):

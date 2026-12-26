@@ -183,18 +183,18 @@ class Platform:
             q = self.body_frame(a.place)
             if abs(q[0]) <= 6.5 and abs(q[1]) <= 3.0 and 2.3 <= q[2] <= 4.6:
                 up.append(a.place)
-        rim = s.get("rim5")                 # [the stand's first tick, its last, and the last with somebody up there]
-        if not rim or not 0 <= tick - rim[1] <= 300:
-            rim = s["rim5"] = [tick, tick, None]
-        rim[1] = tick
+        since, last, above = s.get("rim5") or (tick, tick, None)
+        if not 0 <= tick - last <= 300:
+            since, above = tick, None
         if up:
-            rim[2] = tick
-        alone = len(up) == 1 and tick - rim[0] >= 200 and self.healed()
-        waits = tick - rim[0] < 4 * QUIET if up else rim[2] is not None and tick - max(rim[2], self.fought(tick)) < 150
+            above = tick
+        s["rim5"] = (since, tick, above)
+        alone = len(up) == 1 and tick - since >= 200 and self.healed()
+        waits = tick - since < 4 * QUIET if up else above is not None and tick - max(above, self.fought(tick)) < 150
         if alone or not waits:
             return False
-        if up and s.get("rim_said") != rim[0]:
-            s["rim_said"] = rim[0]
+        if up and s.get("rim_said") != since:
+            s["rim_said"] = since
             self.log("%.1f s t%d: %d on the platform's upper floor: the stand at the rim, %s" % (
                 seconds, tick, len(up), self.where(pos)))
         if not self.look_at(min(up, key=lambda p: math.dist(p, pos)) if up else to, pos, fw, tick):
@@ -372,9 +372,9 @@ class Platform:
     def burster(self, tick):
         """Return True to switch away from an explosive weapon on the enclosed deck.
         The other weapon must have ammunition and the last switch must be at least 60 ticks ago."""
-        s = self.s
+        s, (_, other) = self.s, self.s.get("rounds") or (0, 0)
         if s.get("on_deck") is None or s.get("weapon") is None or s.get("bursting", -1) != s["weapon"] or \
-                not (s.get("rounds") or (0, 0))[1] or tick - s.get("swapped", -1000) < 60:
+                not other or tick - s.get("swapped", -1000) < 60:
             return False
-        self.log("t%d on board with a weapon that bursts: the other one, %d rounds" % (tick, s["rounds"][1]))
+        self.log("t%d on board with a weapon that bursts: the other one, %d rounds" % (tick, other))
         return True

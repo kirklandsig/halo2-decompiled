@@ -219,7 +219,7 @@ class Level6:
         s, lift = self.s, self.device(222)
         if lift is None or lift > 0.02 or (s.get("lift_low") or tick + 1) > tick:
             s["lift_low"] = tick
-        if tick - s["lift_low"] >= 60 and tick - s["passed"][-1][1] >= 200:
+        if tick - s["lift_low"] >= 60 and tick - self.passed_at() >= 200:
             self.passed(seconds, tick, pos, "the lift is up (device 222)")
         else:
             self.stand_in_tower("lift6", LIFT_SIDE, seconds, tick, pos, fw)
@@ -265,7 +265,7 @@ class Level6:
         """Tries the north and south gallery doors in turn until it finds the one the script opens.
         Once a door reads open, the unit keeps heading through it."""
         s, here = self.s, self.frame(pos)
-        side = s.get("hall6") or (1 if (tick - s["passed"][-1][1]) // 1200 % 2 == 0 else -1)
+        side = s.get("hall6") or (1 if (tick - self.passed_at()) // 1200 % 2 == 0 else -1)
         if abs(here[1]) > 7.8 and here[2] + START[2] > 27.0:
             self.passed(seconds, tick, pos, "through the %s door of the gallery" % (
                 "north" if here[1] > 0 else "south"))

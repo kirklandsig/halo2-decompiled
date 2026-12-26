@@ -204,7 +204,7 @@ def control_on_its_own_floor():
         d.later_go = lambda *a: asked.append(a[-1]["point"][2])
         d.s["later_use"] = {"key": ("bridge8", 0), "side": side, "presses": 0, "all": 0, "closer": 0, "blocks": 0,
                             "t": 199}
-        d.later_walk(5.0, 200, {watches.middle_specs(106)[1]: struct.pack("<3f", 5.0, 0.0, 29.7)}, (4.0, -1.0, z),
+        d.later_walk(5.0, 200, {watches.middle_specs(106).middle: struct.pack("<3f", 5.0, 0.0, 29.7)}, (4.0, -1.0, z),
                      AHEAD, "bridge8")
         assert len(asked) == 1 and abs(asked[0] - to) < 0.01, (z, side, asked)
 
@@ -217,7 +217,7 @@ def control_that_never_answers():
     at, presses = [4.5, 0.0, 29.3], [0]
     d.look_to = d.step_before = lambda *a: False
     d.later_go = lambda *a: at.__setitem__(slice(2), a[-1]["point"][:2])            # (it is there at once)
-    reads = {watches.middle_specs(106)[1]: struct.pack("<3f", 5.0, 0.0, 29.7)}
+    reads = {watches.middle_specs(106).middle: struct.pack("<3f", 5.0, 0.0, 29.7)}
     for tick in range(200, 200 + 60 * 6 * NO_ANSWER, 60):
         del sent[:]
         d.later_walk(tick / 30.0, tick, reads, tuple(at), AHEAD, "bridge8")

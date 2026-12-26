@@ -273,8 +273,8 @@ class Boarding:
         # (by the road's places to the one nearest it, and only from there straight to it)
         road, q = level4.ROAD, self.frame(v.place)
         a, b = min(((road[k - 1], road[k]) for k in range(max(1, there), min(len(road), there + 2))),
-                   key=lambda ab: off_line(ab[0], ab[1], q)[0])
-        k = max(0.0, min(1.0, off_line(a, b, q)[1]))
+                   key=lambda line: off_line(*line, q).beside)
+        k = max(0.0, min(1.0, off_line(a, b, q).along))
         last = tuple(m + k * (n - m) for m, n in zip(a, b))
         s["return"] = [self.unframe(q) + (q[2] + s["origin"][2],) for q in road[there:here + 1][::-1] + (last,)]
         s["return_from"], s["fetching"] = tick + 900, v.handle          # (1,800 ticks in all for a walk of this length)
@@ -287,7 +287,7 @@ class Boarding:
         """The index of the road's place nearest to one, or None where the road is more than most off."""
         road = level4.ROAD
         k = min(range(len(road)), key=lambda k: flat(road[k], q) + 4.0 * abs(road[k][2] - q[2]))
-        off = min(off_line(road[j - 1], road[j], q)[0] for j in range(max(1, k), min(len(road), k + 2)))
+        off = min(off_line(road[j - 1], road[j], q).beside for j in range(max(1, k), min(len(road), k + 2)))
         return k if off <= most and abs(road[k][2] - q[2]) <= 2.0 else None
 
     def to_fetch(self, tick, pos, v, here):

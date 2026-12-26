@@ -1,5 +1,6 @@
 """The feet in a fight: steps from side to side under fire, back from an enemy too near, up to one for a blow, and past
 a friend in the line of fire."""
+import collections
 import math
 
 from driver import levels
@@ -9,6 +10,7 @@ from driver.look import move_stick
 STEP, DODGE = 10, 16        # the ticks of a step, and of one to the side under fire
 STEP_WIDE, DODGE_WIDE = 0.6, 1.15           # and how far each goes
 STUCK = 0.2                 # a step that moved the unit less than this met a wall
+Move = collections.namedtuple("Move", "second vx vy")       # what the feet do from a second on, for the aim
 
 
 class Steps:
@@ -103,7 +105,7 @@ class Steps:
         f["lost"], f["whole"] = f.get("lost", 0.0) + max(0.0, f.get("whole", now) - now), now
         if f.get("step"):
             return
-        f["moves"] = [m for m in f.get("moves", []) if m[0] <= self.now]
+        f["moves"] = [move for move in f.get("moves", []) if move.second <= self.now]
         if d <= self.o["step_away"] or tick - s.get("hit_at", -10000) > 100:
             return
         way = heading(pos, a.place)
@@ -116,6 +118,6 @@ class Steps:
         f["dodges"] += 1
         pace = self.running_pace()
         begins, fast = self.now + self.felt_after(pace), SPEED * 30.0 * min(1.0, pace / 30.0)
-        v = fast * math.cos(way), fast * math.sin(way)
-        f["moves"] = [m for m in f["moves"] if m[0] < begins][-3:] + [
-            (begins, v[0], v[1]), (begins + (DODGE + 3) / pace, -v[0], -v[1])]          # (and then most likely back)
+        vx, vy = fast * math.cos(way), fast * math.sin(way)
+        f["moves"] = [move for move in f["moves"] if move.second < begins][-3:] + [
+            Move(begins, vx, vy), Move(begins + (DODGE + 3) / pace, -vx, -vy)]          # (and then most likely back)

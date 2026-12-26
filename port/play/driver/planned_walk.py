@@ -1,4 +1,5 @@
 """The walk of the later levels: along ways that the planner makes while the game runs."""
+import collections
 import math
 import os
 
@@ -11,17 +12,20 @@ ARRIVED = 0.3               # so near a place of the way counts as come to
 RUN = 0.07                  # a unit's way in a tick at a run
 OFF_THE_WAY, UNDER_IT = 2.5, 1.6            # so far beside its line, or under it, the way is planned again
 # ticks without getting nearer after which: a jump, another, a step to each side, and the way is shut
-HELD = (35, 75, 110, 200)
+JUMP_AFTER, JUMP_AGAIN_AFTER, ASIDE_AFTER, GIVEN_UP_AFTER = 35, 75, 110, 200
 NO_PLAN_AFTER = 240.0       # seconds after which a question to the planner is asked again
 CARRIED_OFF = 1.0           # and so far from where it was asked, for the answer leads back there
 # times a goal sends the unit back to its checkpoint, and ticks a way that was shut counts toward that
 SENT_BACK, SENT_BACK_FOR = 2, 1500
+WayPlace = collections.namedtuple("WayPlace", "x y z how")     # how to come there: "walk", "jump", "drop" or "carried"
+# how near the unit has come to the way's place of that number, and when
+Nearest = collections.namedtuple("Nearest", "point away tick")
 
 
 class PlannedWalk:
     """s["later_way"] is the way asked for or followed: "key" the goal it is for, "st" the structure it was planned in,
-    "aim" the place it leads to, "way" its places as (x, y, z, how: walk, jump, drop or carried), "end" how the plan
-    ends, "i" the place gone to now, "best" (that place, the nearest the unit came to it, when), "until" the tick a jump
+    "aim" the place it leads to, "way" its places as WayPlace, "end" how the plan
+    ends, "i" the place gone to now, "best" the Nearest so far, "until" the tick a jump
     is over, "shut" the tick the way proved shut."""
 
     # ---- the plan
@@ -87,7 +91,7 @@ class PlannedWalk:
             if seconds - w["asked"] > NO_PLAN_AFTER:
                 s.pop("later_way")
             return False
-        w.update(way=[tuple(p) for p in got["way"]], end=got["end"], i=1 if len(got["way"]) > 1 else 0,
+        w.update(way=[WayPlace(*p) for p in got["way"]], end=got["end"], i=1 if len(got["way"]) > 1 else 0,
                  best=None, tried=0)
         if w["end"] == "no floor" and s.get("no_floor") == (key, structure):
             return False
@@ -129,7 +133,7 @@ class PlannedWalk:
         s, was = self.s, self.s.get("later_structures")
         if was is None or was[-1] != structure:
             if was:
-                s["later_turns"] = [t for t in s.get("later_turns", []) if t[0] == key] + [(key, pos)]
+                s["later_turns"] = [(goal, at) for goal, at in s.get("later_turns", []) if goal == key] + [(key, pos)]
             s["later_structures"] = was = [x for x in was or [] if x != structure] + [structure]
         got = []
         for n, a, b in self.later_level()["switches"]:
@@ -152,23 +156,23 @@ class PlannedWalk:
             return
         to, before = way[w["i"]], way[w["i"] - 1] if w["i"] else pos
         d = flat(pos, to)
-        if w["best"] is None or w["best"][0] < w["i"] or d < w["best"][1] - 0.2:
-            w.update(best=(w["i"], d, tick), tried=0, got=tick)
-        held = tick - w["best"][2]
+        if w["best"] is None or w["best"].point < w["i"] or d < w["best"].away - 0.2:
+            w.update(best=Nearest(w["i"], d, tick), tried=0, got=tick)
+        held = tick - w["best"].tick
         if self.left_the_way(tick, pos, key, w, before, to):
             s["later_way"] = None
-        elif held >= HELD[3]:
+        elif held >= GIVEN_UP_AFTER:
             self.later_blocked(seconds, tick, pos, fw, key, w, "held before place %d of %d" % (w["i"] + 1, len(way)))
-        elif to[3] == "carried":
+        elif to.how == "carried":
             # (stood in until it has carried the unit up, and then out of it)
             aim = before if pos[2] < to[2] - 0.4 else to
             if flat(pos, aim) > 0.12:
                 self.step_to(pos, fw, aim, 8, tick, pace=0.7)
             s["later_moves"] = True
         else:
-            jump = to[3] == "jump" and d < 1.7 or held >= HELD[0] and w["tried"] == 0 or held >= HELD[1] and \
+            jump = to.how == "jump" and d < 1.7 or held >= JUMP_AFTER and w["tried"] == 0 or held >= JUMP_AGAIN_AFTER and \
                     w["tried"] == 1
-            aside = held >= HELD[2] and w["tried"] in (2, 3)
+            aside = held >= ASIDE_AFTER and w["tried"] in (2, 3)
             if (jump or aside) and tick < s.get("later_turn_ends", 0) < tick + 60:
                 self.later_stop()           # (the stick is taken from the view on: once that stands still)
             elif jump:
@@ -199,7 +203,7 @@ class PlannedWalk:
         w["off"] = math.hypot(a[0] + t * (b[0] - a[0]) - pos[0], a[1] + t * (b[1] - a[1]) - pos[1])
         if w["off"] > OFF_THE_WAY or pos[2] < min(a[2], b[2]) - UNDER_IT:
             return True
-        if flat(pos, b) < 0.8 and abs(pos[2] - b[2]) > 1.2 and b[3] in ("walk", "jump"):
+        if flat(pos, b) < 0.8 and abs(pos[2] - b[2]) > 1.2 and b.how in ("walk", "jump"):
             w["over"] = w.get("over", 0) + 1
             if w["over"] >= 12:
                 self.log("t%d %.1f %s place %d of the way to %s: planned again from %s" % (
@@ -227,11 +231,11 @@ class PlannedWalk:
     def way_jump(self, tick, pos, fw, w, to, held):
         """A jump toward the next place, that the way asks for or that something held the unit for. Where the way itself
         goes down behind a rim, it goes for the place below: a jump to the rim would end on it, or before it."""
-        w["tried"] += held >= HELD[0]
-        down = next((q for q in w["way"][w["i"]:w["i"] + 2] if q[3] == "drop" and flat(q, to) < 2.0), None)
-        if to[3] != "jump" and not down and not self.later_safe(pos, to, 1.2):
+        w["tried"] += held >= JUMP_AFTER
+        down = next((q for q in w["way"][w["i"]:w["i"] + 2] if q.how == "drop" and flat(q, to) < 2.0), None)
+        if to.how != "jump" and not down and not self.later_safe(pos, to, 1.2):
             return
-        aim, more = (down, 10) if down and to[3] != "jump" else (to, 4)
+        aim, more = (down, 10) if down and to.how != "jump" else (to, 4)
         self.step_to(pos, fw, aim, max(14, int(flat(pos, aim) / SPEED) + more), tick, jump="crouched")
         w["until"] = tick + 40
 
@@ -250,7 +254,7 @@ class PlannedWalk:
         """Toward the next place, the stick made again at every sample, and the view the way the walk goes. From beside
         the way back onto it first: it may lead round a shaft."""
         s, way, ahead, d = self.s, w["way"], to, flat(pos, to)
-        if w["off"] > 0.25 and w["i"] and to[3] == "walk":
+        if w["off"] > 0.25 and w["i"] and to.how == "walk":
             on = min(1.0, w["along"] + 1.2 / max(flat(before, to), 1e-6))
             ahead = before[0] + on * (to[0] - before[0]), before[1] + on * (to[1] - before[1])
         pace = 0.5 if self.deep_drop(pos, w) else 1.0
@@ -271,7 +275,7 @@ class PlannedWalk:
             if 1 <= s["later_turned"] <= 12:
                 stick = "+0 stick left 0 0"         # (a walk through a wide turn bends off the way)
                 if tick - w["got"] < 400:
-                    w["best"] = (*w["best"][:2], tick)              # (nothing holds it: it waits)
+                    w["best"] = w["best"]._replace(tick=tick)              # (nothing holds it: it waits)
         self.send(["+0 drop", stick] + look + ["+%dt stick left 0 0" % max(ticks - turn, 1)])
         s["later_moves"] = True
 
@@ -279,7 +283,7 @@ class PlannedWalk:
     def deep_drop(pos, w):
         """Whether the unit is at the rim of a deep drop of the way, or in the air over its foot."""
         way = w["way"]
-        return any(0 < i < len(way) and way[i][3] == "drop" and way[i - 1][2] - way[i][2] > DEEP and
+        return any(0 < i < len(way) and way[i].how == "drop" and way[i - 1][2] - way[i][2] > DEEP and
                    flat(pos, way[i - 1]) < TO_THE_RIM for i in (w["i"], w["i"] + 1))
 
     # ---- where it is shut
@@ -308,7 +312,8 @@ class PlannedWalk:
         elif foe or tick - w["shut"] > (60 if times % 3 else 300):
             self.hold_place(pos, key, w, to)
             if foe and times % 3 == 0:      # (twice round what held it, then another enemy first)
-                s.setdefault("later_left", {})[key[1]] = tick
+                _, record = key
+                s.setdefault("later_left", {})[record] = tick
             s["later_way"] = None
 
     def tell_machines(self, tick, w):
@@ -331,11 +336,11 @@ class PlannedWalk:
         """Counts this blocked route and returns True if the unit is stuck enough to try the last checkpoint.
         It counts both failures near this spot and recent failures for this goal. When the planner sees a way,
         enough recent failures anywhere on this goal also count."""
-        s, near, pit = self.s, w["end"] == "near", self.s.get("later_pit")
-        pit = s["later_pit"] = (pit[0], pit[1] + 1) if pit and math.dist(pit[0], pos) <= 3.0 else (pos, 1)
+        s, near, (pit, shut) = self.s, w["end"] == "near", self.s.get("later_pit") or (pos, 0)
+        pit, shut = s["later_pit"] = (pit, shut + 1) if math.dist(pit, pos) <= 3.0 else (pos, 1)
         s["later_shut_ways"] = [(k, t) for k, t in s.get("later_shut_ways", ()) if 0 <= tick - t < SENT_BACK_FOR] + [(key, tick)]
         late = sum(k == key for k, _ in s["later_shut_ways"])
-        return pit[1] >= (10 if near else 6) and late >= 5 or not near and late >= 8
+        return shut >= (10 if near else 6) and late >= 5 or not near and late >= 8
 
     def sent_back(self, seconds, tick, pos, key, why):
         """Back to the last checkpoint by the pause screen, SENT_BACK times for a goal at the most. True when it

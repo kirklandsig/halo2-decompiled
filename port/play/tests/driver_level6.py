@@ -3,7 +3,7 @@ import math
 import struct
 import types
 
-from driver import geometry, levels, objects, shared_campaign, watches
+from driver import geometry, levels, objects, other_player, shared_campaign, watches
 from driver.enemies import Actor
 from driver.levels import level3, level4, level5, level6
 from driver.watches import Vitality
@@ -288,7 +288,7 @@ def vehicles_for_the_flight():
         assert car["handle"] == 9 and car["own"] and "seats" not in car and car["since"] == 1000, car
     assert not d.board(1410, {}, at, AHEAD) and "board" not in d.s
     assert not d.wingman_still_boards(shared_campaign.VEHICLE_WAIT)
-    wingman.sits = (9, 0, 0xffffffff)
+    wingman.sits = other_player.Seat(9, 0, 0xffffffff)
     d.s["other_car"] = d.vehicle_for_wingman(1100, {})
     assert d.s["other_car"]["handle"] == 9 and not d.wingman_still_boards(0)
     wingman.sits, wingman.refused = None, [9]
