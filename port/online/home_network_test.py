@@ -137,16 +137,25 @@ def make_network(layout):
         if name in layout.rules:
             private_network.sh("nft -f - <<'END'\n%s\nEND" % layout.rules[name], holder)
     # a new card takes a moment until its system sends from it
-    time.sleep(0.5)
+    for name, cards in layout.cards.items():
+        for number in range(len(cards or ())):
+            private_network.sh("until ip -o link show card%d | grep -q 'state UP'; do sleep 0.02; done" % number, holders[name])
     return holders
 
 
 def tunnel(holders):
     """Return the PID of a child that creates a VPN interface in each
-    network and forwards packets between them until play() stops it."""
+    network and forwards packets between them until play() stops it. Both
+    interfaces are there on return: a copy that gets one after its start
+    begins its network anew."""
+    there, made = os.pipe()
     pid = os.fork()
     if pid:
+        os.close(made)
+        with open(there, "rb") as word:
+            assert word.read(1), "the VPN's two interfaces were not made"
         return pid
+    os.close(there)
     ends = []
     for name, other in (("host", "client"), ("client", "host")):
         with open("/proc/%d/ns/net" % holders[name].pid) as network:
@@ -156,6 +165,8 @@ def tunnel(holders):
         private_network.sh("ip addr add %s/32 dev vpn0; ip link set vpn0 mtu %d up; ip route add %s/32 dev vpn0" % (
             TUNNEL[name], TUNNEL_MTU, TUNNEL[other]))
         ends.append(end)
+    os.write(made, b"+")
+    os.close(made)
     while True:
         for end in select.select(ends, [], [])[0]:
             os.write(ends[1 - ends.index(end)], os.read(end, 65536))
