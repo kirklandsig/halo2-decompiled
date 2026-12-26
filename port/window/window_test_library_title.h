@@ -131,6 +131,8 @@ static void part_dark(void)
 
 static void part_loads_rate(void)
 {
+	struct port_window_status status;
+	unsigned long updates;
 	int i;
 	setenv("HALO2_PORT_WINDOW_TITLE_RATE", "1", 1);
 	present();
@@ -143,6 +145,19 @@ static void part_loads_rate(void)
 		present();
 	check("loads", "then the rate of the new frames alone",
 		strstr(library.title, ", 59.") || strstr(library.title, ", 60."));
+
+	/* A sixtieth of a second lies between two frames, so the first rate after
+	   a load has 60 of them. The frame that ended the load is not one. */
+	answers(5);
+	port_window_read_status(&status);
+	updates = status.title_updates;
+	for (i = 0; i < 90 && status.title_updates == updates; i++)
+	{
+		present();
+		port_window_read_status(&status);
+	}
+	check("loads", "and the frame that ended the load is not counted in it", status.title_updates == updates + 1 &&
+		status.title_frames == 60);
 }
 
 static void part_loads_without(void)

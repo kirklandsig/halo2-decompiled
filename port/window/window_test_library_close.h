@@ -103,6 +103,8 @@ static void part_close_level(void)
 	play_on(3);
 	check("close", "the title says what is going on, not the frame rate",
 		strstr(library.title, "saving your campaign") != NULL);
+	port_window_read_status(&status);
+	check("close", "and the status gives the title as it reads", strcmp(status.title, library.title) == 0);
 	play(3);
 	play_on(4);
 	check("close", "the menus stand while the save is written", !interrupts);
