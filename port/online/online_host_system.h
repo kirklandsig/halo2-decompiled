@@ -31,6 +31,11 @@
 
 /* ---- what the shared part gives the others ---- */
 
+/* says once that PARTS of a setting's list cannot be used: SAID is the list's
+   own mark, WANTED what it takes. What stands in them is the player's own and
+   is not told */
+void port_net_report_unread(int *said, const char *setting, int parts, const char *wanted);
+
 /* records the calling thread's failure and returns -1; a detail of 0
    becomes the host's number for a wrong argument */
 int port_net_record(int reason, int detail);

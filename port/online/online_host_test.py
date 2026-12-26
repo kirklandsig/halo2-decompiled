@@ -160,6 +160,18 @@ def lists_read():
     return good
 
 
+def headset_ports():
+    """PORT_ONLINE_HEADSET: a copy tells once of the parts that it cannot use, and nothing of a list that is whole."""
+    good = []
+    for ports, words in (("0,3,", []), ("4", ["PORT_ONLINE_HEADSET: 1 "]), ("first,1", ["PORT_ONLINE_HEADSET: 1 "])):
+        with copy(PORT_ONLINE_HEADSET=ports, PORT_ONLINE_HEADSET_TALK="on") as player:
+            lines = player.communicate("\n\n")[1].splitlines()
+            good.append(len(lines) == len(words) and all(w in x for w, x in zip(words, lines)) and "first" not in "".join(lines))
+            if not good[-1]:
+                print("FAIL: PORT_ONLINE_HEADSET=%s: %r" % (ports, lines))
+    return good
+
+
 def headset_ends():
     """Check for one warning per missing headset device across repeated
     reads of the settings."""
@@ -210,7 +222,7 @@ def main():
                 if not good:
                     print("FAIL: another program has port %d" % port)
                 passed.append(good)
-    passed += refused_once() + last_base() + lists_read() + headset_ends()
+    passed += refused_once() + last_base() + lists_read() + headset_ports() + headset_ends()
     passed += free_bases()      # the last: it changes which ports are free
     print("one PC: %d of %d checks pass" % (sum(passed), len(passed)))
     return 0 if all(passed) else 1

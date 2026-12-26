@@ -119,7 +119,8 @@ so it is the same in every run.
 
 ## Voice
 
-`PORT_ONLINE_HEADSET` lists controller ports 0 to 3, separated by commas.
+`PORT_ONLINE_HEADSET` lists controller ports 0 to 3, separated by commas. The
+log tells of a part that is none of them.
 Setting either the microphone or the earpiece gives the first of those ports
 a sound headset, or port 0 if none is listed. With no headset settings the
 game hears others on the speakers and has no microphone.

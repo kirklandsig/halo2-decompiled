@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """port/online/headset_server_test.py: test headset recovery when the sound
 server starts late, stops and restarts. headset_server_test.c uses a stand-in
-client library, so the test needs no sound device.
+client library, so the test needs no sound device. microphone_test.c asks what
+the headset takes for speech after its mute switch was on.
 
 Check that the headset plays and records both times, reports device changes,
 sends no voice frames for background noise and closes every stream.
@@ -18,6 +19,8 @@ sys.path.append(os.path.join(ROOT, "port"))
 import build_test  # noqa: E402
 import test_settings  # noqa: E402  (port/test_settings.py)
 SOURCES = build_test.PORT_HOST_SOURCES + ("headset_server_test.c",)
+# (microphone_test.c has voice_sound.c in it)
+MICROPHONE_SOURCES = [name for name in build_test.PORT_HOST_SOURCES if name != "voice_sound.c"]
 
 
 def main():
@@ -25,10 +28,13 @@ def main():
     out = os.path.join(ROOT, "build", "port", "headset-server")
     os.makedirs(out, exist_ok=True)
     library, program = os.path.join(out, "stand_in.so"), os.path.join(out, "headset_server_test")
+    microphone = os.path.join(out, "microphone_test")
     host = build_test.RUNTIME_CC + [build_test.NATIVE_FLAG, "-pthread"]
     commands = [host + ["-shared", "-fPIC", os.path.join(HERE, "headset_server_test_stand_in.c"), "-o", library],
                 host + [os.path.join(HERE, name) for name in SOURCES] +
-                [os.path.join(ROOT, build_test.RUNTIME_FAULTS), "-o", program, "-lm", "-ldl"]]
+                [os.path.join(ROOT, build_test.RUNTIME_FAULTS), "-o", program, "-lm", "-ldl"],
+                host + [os.path.join(HERE, name) for name in (*MICROPHONE_SOURCES, "microphone_test.c")] +
+                [os.path.join(ROOT, build_test.RUNTIME_FAULTS), "-o", microphone, "-lm", "-ldl"]]
     for command in commands:
         p = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
         if p.returncode:
@@ -39,7 +45,9 @@ def main():
     print(p.stdout + p.stderr, end="")
     # Each device reports one initial absence, one stop and two recoveries.
     counts = [p.stderr.count(words) for words in ("no sound device now", "device stopped", "a sound device again")]
-    good = p.returncode == 0 and counts == [2, 2, 4]
+    levels = subprocess.run([microphone], cwd=out, env=test_settings.fresh(), timeout=60, capture_output=True, text=True)
+    print(levels.stdout + levels.stderr, end="")
+    good = p.returncode == 0 and counts == [2, 2, 4] and levels.returncode == 0
     print("headset server test: %s" % ("pass" if good else "FAIL"))
     return 0 if good else 1
 
