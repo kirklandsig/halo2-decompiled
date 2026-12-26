@@ -36,7 +36,9 @@ struct s_havok_rigid_constraint_description : s_havok_constraint_description
 	s_havok_rigid_constraint_description();
 };
 
-/* Each row of a joint has a result that starts at zero. */
+/* Each row of a joint has a result that starts at zero. The stride is in bytes. */
+#define k_havok_solver_result_stride 8
+
 struct s_havok_solver_result
 {
 	float impulse;
@@ -154,7 +156,7 @@ struct s_havok_limited_hinge_description : s_havok_rigid_constraint_description
 	float friction;
 };
 
-/* A free hinge stores the axle on B and two directions perpendicular to the axle on A. */
+/* A free hinge stores a pivot on each body, two perpendiculars on A and the axle on B. */
 struct s_havok_hinge_description : s_havok_rigid_constraint_description
 {
 	__m128 pivot_a;

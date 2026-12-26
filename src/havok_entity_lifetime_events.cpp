@@ -3,6 +3,7 @@
 // and deliver removal and destruction events to the objects attached to an entity.
 #include "havok_world_object_descriptions.h"
 #include "havok_entity_lifetime_events.h"
+#include "havok_contact_factories.h"
 
 enum
 {
@@ -14,7 +15,7 @@ enum
 // @retail 0x315be0
 s_havok_entity_description::s_havok_entity_description()
 {
-	material_kind = 1;
+	material_kind = (int)_contact_response_constraint;
 	contact_delay_ticks = k_havok_default_contact_delay_ticks;
 }
 

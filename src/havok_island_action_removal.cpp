@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Removing an action preserves the order of the island's remaining actions, clears the action's
 // owner and marks the island for a split check.
+#include "base_definitions.h"
 
 struct s_havok_detachable_island_action
 {
@@ -23,7 +24,7 @@ struct s_havok_ordered_island_actions
 				return i;
 			}
 		}
-		return -1;
+		return NONE;
 	}
 
 	void erase_slot(int index)

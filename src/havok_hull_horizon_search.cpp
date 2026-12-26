@@ -24,21 +24,6 @@ enum
 
 #define k_havok_hull_max_distance 3.40282347e+38f
 
-// clear_marks uses a Boolean view of the mark byte at 0x44. The search stores several distinct marks there.
-struct s_havok_hull_face_mark
-{
-	char unknown0[0x44];
-	bool flag;
-	char unknown45[0xb];
-};
-
-struct s_havok_hull_vertex_mark
-{
-	char unknown0[0x10];
-	long horizon_edge;
-	char unknown14[0xc];
-};
-
 struct s_havok_penetration_hull_face;
 
 struct s_havok_hull_half_edge
@@ -61,7 +46,7 @@ struct s_havok_penetration_hull_face
 struct s_havok_hull_boundary_vertex
 {
 	__m128 position;
-	s_havok_hull_half_edge const *edge;
+	s_havok_hull_half_edge const *horizon_edge;
 };
 
 class c_havok_hull_clipping_plane
@@ -75,13 +60,13 @@ class c_havok_penetration_hull
 public:
 	float low;
 	float high;
-	s_havok_penetration_hull_face **face_pointers;
-	int face_pointer_count;
+	s_havok_penetration_hull_face **free_records;
+	int free_count;
 	char unknown10[0x1b0 - 0x10];
-	s_havok_hull_face_mark *faces;
+	s_havok_penetration_hull_face *faces;
 	int face_count;
 	char unknown1b8[0x2100 - 0x1b8];
-	s_havok_hull_vertex_mark *vertices;
+	s_havok_hull_boundary_vertex *vertices;
 	int vertex_count;
 
 	void clear_marks();
@@ -95,7 +80,7 @@ void c_havok_penetration_hull::clear_marks()
 	int i;
 	for (i = 0; i < face_count; i++)
 	{
-		faces[i].flag = false;
+		faces[i].mark = 0;
 	}
 	for (i = 0; i < vertex_count; i++)
 	{
@@ -135,7 +120,7 @@ int c_havok_penetration_hull::havok_hull_collect_horizon_edges(int *count, s_hav
 		// A surviving face can contribute several edges. Record each twin even on a repeat visit.
 		if (next->mark == _havok_hull_face_mark_not_above_low)
 		{
-			((s_havok_hull_boundary_vertex *)twin->vertex)->edge = twin;
+			((s_havok_hull_boundary_vertex *)twin->vertex)->horizon_edge = twin;
 			(*count)++;
 			*found = twin;
 		}
@@ -143,7 +128,7 @@ int c_havok_penetration_hull::havok_hull_collect_horizon_edges(int *count, s_hav
 	// Even on failure, return this face to the free list. The largest distance keeps it
 	// out of the nearest-face search while its slot awaits reuse.
 	face->distance = k_havok_hull_max_distance;
-	face_pointers[face_pointer_count] = face;
-	face_pointer_count++;
+	free_records[free_count] = face;
+	free_count++;
 	return result;
 }

@@ -162,7 +162,7 @@ struct s_havok_sorted_pair_record
 	s_havok_overlap_sort_key *a;
 	s_havok_overlap_sort_key *b;
 	s_havok_overlap_agent *agent;
-	long collision_rejected_mask;
+	long search_step;
 };
 
 inline bool havok_overlap_is_before_insertion(s_havok_sorted_pair_record const *record, s_havok_overlap_key_pair const *pair)
@@ -269,7 +269,7 @@ void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair
 		first_collidable, second_collidable, dispatch, contact_manager);
 	record->agent = agent;
 
-	// collision_rejected_mask holds the initial step of the first-contact time search.
+	// search_step holds the initial step of the first-contact time search.
 	// Zero starts at the base tolerance. -1 disables the search but still allows contact processing.
 	if (agent != 0 && agent->contact_manager != 0)
 	{
@@ -278,11 +278,11 @@ void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair
 		if ((first_entity->motion->type() == _havok_motion_kind_keyframed || first_entity->fixed) &&
 			(second_entity->motion->type() == _havok_motion_kind_keyframed || second_entity->fixed))
 		{
-			record->collision_rejected_mask = k_first_contact_search_disabled;
+			record->search_step = k_first_contact_search_disabled;
 		}
 		else
 		{
-			record->collision_rejected_mask = (world->filter->collides(first_collidable, second_collidable).m_bool != 0) - 1;
+			record->search_step = (world->filter->collides(first_collidable, second_collidable).m_bool != 0) - 1;
 		}
 	}
 	else

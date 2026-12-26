@@ -29,7 +29,7 @@ public:
 	/* Advance using the prescribed velocities. Ignore scale and the solver values.
 	   Return the address just past this body's 128-byte result. */
 	virtual void const *read_state(
-		s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result);
+		s_havok_motion_step const *step, float scale, s_havok_solver_motion_result const *result);
 	virtual long output_size() { return c_motion_dispatch::output_size(); }
 	virtual long kind() { return k_havok_keyframed_motion_kind; }
 	/* All four inertia queries clear three rows. Inertia setters have no effect. */
@@ -55,7 +55,7 @@ public:
 	}
 	char *integrate_output(s_havok_motion_step const *step, float scale, s_havok_motion_output *out)
 	{
-		return (char *)read_state(step, scale, (s_havok_sphere_solver_result const *)out);
+		return (char *)read_state(step, scale, (s_havok_solver_motion_result const *)out);
 	}
 };
 
@@ -67,7 +67,7 @@ public:
 	virtual void integrate(s_havok_motion_step const *step) {}
 	virtual void *write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out);
 	virtual void const *read_state(
-		s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result);
+		s_havok_motion_step const *step, float scale, s_havok_solver_motion_result const *result);
 
 	/* Copy the pose, sweep and transform with both velocities set to zero. */
 	virtual void snapshot_into(c_motion_dispatch *out) const;

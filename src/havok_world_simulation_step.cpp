@@ -182,7 +182,7 @@ public:
 struct s_havok_island_integration_state
 {
 	char unknown0[0x30];
-	bool has_completed_broadphase;
+	bool can_add_pairs_directly;
 };
 
 struct s_havok_deactivation_vote
@@ -357,7 +357,7 @@ void c_havok_world_stepper::havok_world_integrate_islands(s_havok_step_timing co
 		{
 			((c_havok_island_integrator *)island)->havok_island_integrate((s_havok_island_step_input *)&input);
 			// Until this island's next sweep, other islands queue new pairs for it.
-			((s_havok_island_integration_state *)island)->has_completed_broadphase = false;
+			((s_havok_island_integration_state *)island)->can_add_pairs_directly = false;
 		}
 		else
 		{

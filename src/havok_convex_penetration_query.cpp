@@ -5,6 +5,7 @@
 
 #include <math.h>
 #include <xmmintrin.h>
+#include "havok_shape_penetration_test.h"
 #include "havok_referenced_objects.h"
 #include "havok_triangle_coordinates.h"
 
@@ -15,7 +16,6 @@
 #define k_penetration_tolerance 0.001f
 #define k_float_epsilon 1.192092896e-07f
 #define k_penetration_hull_inline_vertex_capacity 55
-#define k_simplex_max_vertex_count 4
 #define k_face_vertex_mask 7
 
 enum e_havok_allocation_tag
@@ -43,7 +43,6 @@ enum e_simplex_stage
 enum
 {
 	k_penetration_hull_inline_vector_count = 0x6e,
-	k_simplex_support_point_count = 8,
 	k_triangle_vertex_count = 3,
 	k_penetration_max_attempts = 20,
 	k_penetration_max_projection_walk_steps = 10,
@@ -104,15 +103,6 @@ struct s_havok_projected_support_point
 	float distance;
 };
 
-// The first vertex and the flat simplex cases set the weight to 0.5. The hull leaves it unchanged.
-struct s_havok_penetration_result
-{
-	__m128 direction;
-	__m128 point;
-	float distance;
-	float weight;
-};
-
 // The caller supplies storage for the one-byte result through a hidden pointer.
 class c_havok_simplex_test_result
 {
@@ -123,7 +113,6 @@ public:
 	char value;
 };
 
-struct s_havok_support_simplex;
 
 class c_havok_simplex_support_search
 {
@@ -178,15 +167,16 @@ public:
 struct s_havok_penetration_hull_vertex
 {
 	__m128 position;
-	char unknown10[0x10];
+	s_havok_hull_half_edge const *horizon_edge;
 };
 
 // The high bit of each capacity stores a flag and does not count toward available space.
 class c_havok_penetration_hull_storage
 {
 public:
-	char unknown0[0xc];
-	long face_pointer_count;
+	char unknown0[8];
+	s_havok_penetration_hull_face **free_records;
+	long free_count;
 	char unknown10[0x1a0];
 	s_havok_penetration_hull_face *faces;
 	long face_count;
@@ -246,13 +236,6 @@ struct s_havok_hull_support_points
 	}
 };
 
-// Each support point on the first shape has a partner four entries later on the second shape.
-struct s_havok_penetration_simplex
-{
-	__m128 points[k_simplex_support_point_count];
-	long count;
-};
-
 class c_havok_convex_penetration_query
 {
 public:
@@ -260,7 +243,7 @@ public:
 	__m128 position;
 	c_havok_support_shape *first;
 	c_havok_support_shape *second;
-	s_havok_penetration_simplex *simplex;
+	s_havok_support_simplex *simplex;
 	long attempts;
 	__m128 *differences;
 
@@ -564,7 +547,7 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 				// back in the pool, so their slots count toward the available space.
 				long face_room = hull.face_capacity_and_flags & k_havok_array_capacity_mask;
 				face_room -= hull.face_count;
-				face_room += hull.face_pointer_count;
+				face_room += hull.free_count;
 				if (face_room < horizon_edge_count)
 				{
 					status = _penetration_query_hull_full;
@@ -594,6 +577,7 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 					simplex->count = _simplex_stage_empty;
 					((c_havok_random_vector_generator *)this)->havok_penetration_generate_retry_offset(
 						attempts, -0.0001f, 0.0001f, (float *)&retry_offset);
+					// The generator sets only xyz. As in the original, the addition reads all four lanes.
 					retry_offset = _mm_add_ps(retry_offset, position);
 					position = retry_offset;
 					continue;

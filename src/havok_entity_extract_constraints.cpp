@@ -3,6 +3,7 @@
 // so it can restore them on the body's new island.
 
 #include "havok_growable_array.h"
+#include "havok_constraint_info.h"
 
 class c_havok_indexed_island_entity;
 
@@ -15,14 +16,6 @@ struct s_havok_entity_removal_result
 	{
 		value = value_;
 	}
-};
-
-struct s_havok_removed_constraint_info
-{
-	long field_0;
-	long field_4;
-	long field_8;
-	long field_c;
 };
 
 class c_havok_removable_constraint
@@ -38,7 +31,7 @@ public:
 	virtual void slot_7() {}
 	virtual void slot_8() {}
 	virtual void slot_9() {}
-	virtual void get_info(s_havok_removed_constraint_info *info) {}
+	virtual void get_info(s_havok_constraint_info *info) {}
 
 	char unknown4[8];
 	c_havok_indexed_island_entity *first;
@@ -54,7 +47,7 @@ public:
 	virtual void slot_0() {}
 	virtual void slot_1() {}
 	virtual void slot_2() {}
-	virtual void remove_constraint(c_havok_removable_constraint *constraint, s_havok_removed_constraint_info const *info) {}
+	virtual void remove_constraint(c_havok_removable_constraint *constraint, s_havok_constraint_info const *info) {}
 
 	char unknown4[0x58 - 4];
 	s_havok_removable_constraint_list constraints;
@@ -83,7 +76,7 @@ void c_havok_entity_remover::havok_entity_extract_world_constraints(c_havok_inde
 		if (constraint->first == entity || constraint->second == entity)
 		{
 			removed->append_copy(constraints->data[i]);
-			s_havok_removed_constraint_info info;
+			s_havok_constraint_info info;
 			constraints->data[i]->get_info(&info);
 			// This subtracts the solver storage totals. The constraint still occupies its array slot.
 			fixed_island->remove_constraint(constraints->data[i], &info);

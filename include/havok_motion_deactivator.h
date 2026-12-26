@@ -8,6 +8,8 @@
 #include "havok_named_reference.h"
 #include "havok_deactivator_description.h"
 
+#define k_deactivator_radius_squared_unset -1.0f
+
 enum { k_havok_motion_deactivator_kind = 2 };
 
 class hkEntity;

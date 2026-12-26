@@ -6,7 +6,10 @@
 class c_havok_counted_tree
 {
 public:
-	char unknown0[0x24];
+	/* s_havok_surface_tree continues past the reference count to the query commands. */
+	float origin[3];
+	float scale;
+	char unknown10[0x24 - 0x10];
 	long reference_count;
 
 	void havok_tree_add_reference();

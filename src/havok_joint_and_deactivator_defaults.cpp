@@ -6,7 +6,6 @@
 #include <new>
 #include "havok_joint_and_deactivator_defaults.h"
 
-#define k_deactivator_radius_squared_unset -1.0f
 #define k_deactivator_default_strict_distance_limit 0.01f
 #define k_deactivator_default_strict_angle_limit 0.005f
 #define k_deactivator_default_relaxed_distance_limit 0.1f

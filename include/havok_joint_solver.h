@@ -12,11 +12,13 @@
 #define k_joint_shuffle_yzx 0xc9
 #define k_joint_shuffle_zxy 0xd2
 
-/* This is s_havok_constraint_body_view in havok_constraint_builders.h with the
-   solver's vector columns in place of c_query_transform. */
+/* Hinge and ragdoll solvers read the motion as vector columns. The other builders use
+   s_havok_constraint_body_view to read the same transform as a c_query_transform. */
 struct s_havok_joint_body_view
 {
-	unsigned char unknown00[0x3c];
+	unsigned char unknown00[8];
+	void *world;
+	unsigned char unknown0c[0x3c - 0xc];
 	unsigned char *motion;
 	__forceinline s_havok_joint_body_transform const *transform() const
 	{

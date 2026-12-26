@@ -7,22 +7,12 @@
 #include "havok_deactivator_construction.h"
 #include "havok_world_object_descriptions.h"
 
-enum
-{
-	k_havok_type_descriptor_size = 0x28
-};
-
 #define k_default_strict_distance_limit 0.01f
 #define k_default_strict_angle_limit 0.005f
 #define k_default_relaxed_distance_limit 0.1f
 #define k_default_relaxed_angle_limit 0.2f
 
-// The motion deactivator reserves 0x28 bytes for its writable type descriptor.
-struct s_havok_deactivator_class
-{
-	unsigned char opaque[k_havok_type_descriptor_size];
-};
-s_havok_deactivator_class g_havok_motion_deactivator_type;
+s_havok_type_descriptor_storage g_havok_motion_deactivator_type;
 
 // @retail 0x314370
 void *c_havok_motion_deactivator::get_type_descriptor()

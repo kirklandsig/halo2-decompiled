@@ -26,13 +26,14 @@ struct s_havok_radius_description : s_havok_convex_description
 	s_havok_radius_description();
 };
 
+// The constructor initializes the array words directly. Export uses s_havok_convex_hull_description.
 struct s_havok_default_hull_info : s_havok_radius_description
 {
 	unsigned long vertices_data;
 	unsigned long vertex_count;
 	unsigned long vertices_capacity_flags;
 	unsigned long planes_data;
-	unsigned long planes_size;
+	unsigned long plane_count;
 	unsigned long planes_capacity_flags;
 
 	s_havok_default_hull_info()
@@ -41,7 +42,7 @@ struct s_havok_default_hull_info : s_havok_radius_description
 		vertex_count = 0;
 		vertices_capacity_flags = k_havok_array_unowned_flag;
 		planes_data = 0;
-		planes_size = 0;
+		plane_count = 0;
 		planes_capacity_flags = k_havok_array_unowned_flag;
 	}
 };

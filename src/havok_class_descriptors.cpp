@@ -490,12 +490,9 @@ class c_havok_spring;
 struct s_havok_spring_description;
 struct s_havok_ball_socket_description;
 struct s_havok_prismatic_description;
-struct s_havok_joint_factory_descriptor;
-struct s_havok_joint_class_record;
 struct s_havok_hinge_description;
 struct s_havok_limited_hinge_description;
 struct s_havok_ragdoll_description;
-struct s_havok_deactivator_class;
 struct s_havok_deactivation_settings;
 
 extern descriptor_callback const g_havok_ragdoll_callback_table[k_havok_descriptor_callback_count] =
@@ -507,7 +504,7 @@ extern descriptor_callback const g_havok_ragdoll_callback_table[k_havok_descript
 	(descriptor_callback)havok_import_ragdoll,
 	0
 };
-static c_descriptor_registration<s_havok_joint_class_record, g_havok_ragdoll_type>
+static c_descriptor_registration<s_havok_type_descriptor_storage, g_havok_ragdoll_type>
 	g_ragdoll_registration(g_havok_joint_base_type, g_havok_ragdoll_callback_table, sizeof(s_havok_ragdoll_description));
 
 extern descriptor_callback const g_havok_limited_hinge_callback_table[k_havok_descriptor_callback_count] =
@@ -519,7 +516,7 @@ extern descriptor_callback const g_havok_limited_hinge_callback_table[k_havok_de
 	(descriptor_callback)havok_import_limited_hinge,
 	0
 };
-static c_descriptor_registration<s_havok_joint_class_record, g_havok_limited_hinge_type>
+static c_descriptor_registration<s_havok_type_descriptor_storage, g_havok_limited_hinge_type>
 	g_limited_hinge_registration(g_havok_joint_base_type, g_havok_limited_hinge_callback_table,
 		sizeof(s_havok_limited_hinge_description));
 
@@ -532,7 +529,7 @@ extern descriptor_callback const g_havok_hinge_callback_table[k_havok_descriptor
 	(descriptor_callback)havok_import_hinge,
 	0
 };
-static c_descriptor_registration<s_havok_joint_class_record, g_havok_hinge_type>
+static c_descriptor_registration<s_havok_type_descriptor_storage, g_havok_hinge_type>
 	g_hinge_registration(g_havok_joint_base_type, g_havok_hinge_callback_table, sizeof(s_havok_hinge_description));
 
 extern descriptor_callback const g_havok_ball_socket_callback_table[k_havok_descriptor_callback_count] =
@@ -544,7 +541,7 @@ extern descriptor_callback const g_havok_ball_socket_callback_table[k_havok_desc
 	(descriptor_callback)havok_ball_socket_import,
 	0
 };
-static c_descriptor_registration<s_havok_joint_factory_descriptor, g_havok_ball_socket_type>
+static c_descriptor_registration<s_havok_type_descriptor_storage, g_havok_ball_socket_type>
 	g_ball_socket_registration(g_havok_joint_base_type, g_havok_ball_socket_callback_table, k_havok_ball_socket_description_size);
 
 extern descriptor_callback const g_havok_motion_deactivator_callback_table[k_havok_descriptor_callback_count] =
@@ -556,7 +553,7 @@ extern descriptor_callback const g_havok_motion_deactivator_callback_table[k_hav
 	(descriptor_callback)havok_deactivator_import_settings,
 	0
 };
-static c_descriptor_registration<s_havok_deactivator_class, g_havok_motion_deactivator_type>
+static c_descriptor_registration<s_havok_type_descriptor_storage, g_havok_motion_deactivator_type>
 	g_motion_limits_registration(g_havok_entity_deactivator_type, g_havok_motion_deactivator_callback_table,
 		k_havok_deactivation_settings_size);
 
@@ -569,7 +566,7 @@ extern descriptor_callback const g_havok_spring_callback_table[k_havok_descripto
 	(descriptor_callback)havok_spring_import_description,
 	0
 };
-static c_descriptor_registration<s_havok_joint_factory_descriptor, g_havok_spring_type>
+static c_descriptor_registration<s_havok_type_descriptor_storage, g_havok_spring_type>
 	g_spring_registration(g_havok_joint_base_type, g_havok_spring_callback_table, k_havok_spring_description_size);
 
 extern descriptor_callback const g_havok_prismatic_joint_callback_table[k_havok_descriptor_callback_count] =
@@ -581,7 +578,7 @@ extern descriptor_callback const g_havok_prismatic_joint_callback_table[k_havok_
 	(descriptor_callback)havok_prismatic_import_description,
 	0
 };
-static c_descriptor_registration<s_havok_joint_factory_descriptor, g_havok_prismatic_type>
+static c_descriptor_registration<s_havok_type_descriptor_storage, g_havok_prismatic_type>
 	g_prismatic_registration(g_havok_joint_base_type, g_havok_prismatic_joint_callback_table, k_havok_prismatic_description_size);
 
 extern descriptor_callback const g_havok_shared_deactivator_callback_table[k_havok_descriptor_callback_count] =

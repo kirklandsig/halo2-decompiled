@@ -29,7 +29,9 @@ struct s_havok_rotation_matrix
    in havok_joint_solver.h reads the same transform as vector columns. */
 struct s_havok_constraint_body_view
 {
-	unsigned char unknown00[0x3c];
+	unsigned char unknown00[8];
+	void *world;
+	unsigned char unknown0c[0x3c - 0xc];
 	unsigned char *motion;
 	__forceinline c_query_transform const *transform() const
 	{

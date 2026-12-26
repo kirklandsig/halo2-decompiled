@@ -28,7 +28,7 @@ struct s_havok_event_listener_array
 {
 	c_havok_world_event_listener **data;
 	int size;
-	int capacity; /* Capacity in pointers. The high bit marks storage the list does not own. */
+	int capacity_and_flags; /* Capacity in pointers. The high bit marks storage the list does not own. */
 };
 
 /* The final list holds constraint listeners on the world and contact listeners on an entity.

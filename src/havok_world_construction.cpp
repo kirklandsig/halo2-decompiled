@@ -19,15 +19,6 @@
 #include "havok_error_report.h"
 #include "havok_world_body_access.h"
 
-// The third slot sends a message to the game's error handler.
-class c_havok_error_handler_interface
-{
-public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void report(char const *title, unsigned long id, char const *message, char const *file, long line) {}
-};
-
 #include "havok_agent_table.h"
 
 typedef s_havok_collision_dispatcher s_havok_world_collision_dispatcher;

@@ -5,9 +5,24 @@
 #define HAVOK_FIXED_MEMORY_H
 
 class c_havok_fixed_memory;
-struct s_fixed_memory_statistics;
-struct s_fixed_memory_statistics_16;
 class c_havok_abstract_allocator;
+
+struct s_fixed_memory_statistics
+{
+	long total_size;
+	long allocated_size;
+	long unknown08;
+	long allocation_count;
+	long debug_size;
+};
+
+struct s_fixed_memory_statistics_16
+{
+	long total_size;
+	long allocated_size;
+	long allocation_count;
+	long debug_size;
+};
 
 /* Report the physical overflow pool, leaving the word at offset 8 untouched.
    A null pool clears the whole report. */
@@ -18,7 +33,7 @@ void __fastcall fixed_memory_get_statistics(
 void __fastcall fixed_memory_get_statistics_16(
 	c_havok_fixed_memory *memory, s_fixed_memory_statistics_16 *statistics);
 
-/* The startup pool must exist. Its header size includes the entire buffer. */
+/* The startup pool must exist. Its total_size includes the entire buffer. */
 void __fastcall havok_startup_pool_get_statistics(
 	c_havok_abstract_allocator *memory, s_fixed_memory_statistics_16 *statistics);
 

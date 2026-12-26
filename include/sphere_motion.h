@@ -58,7 +58,7 @@ public:
 
 	/* Move with the scaled velocities, then adopt the next velocities. Return the next result. */
 	virtual void const *read_state(s_havok_motion_step const *step, float scale,
-		s_havok_sphere_solver_result const *result);
+		s_havok_solver_motion_result const *result);
 	virtual long output_size() { return c_motion_dispatch::output_size(); }
 	virtual long kind() { return k_havok_sphere_motion_kind; }
 
@@ -126,7 +126,7 @@ public:
 	c_havok_scaled_sphere_motion(void const *position, void const *orientation);
 	virtual long kind() { return k_havok_scaled_sphere_motion_kind; }
 	virtual void const *read_state(s_havok_motion_step const *step, float scale,
-		s_havok_sphere_solver_result const *result);
+		s_havok_solver_motion_result const *result);
 };
 
 #endif

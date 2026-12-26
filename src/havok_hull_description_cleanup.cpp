@@ -31,14 +31,14 @@ struct s_havok_hull_vector_array
 	}
 };
 
+// This view of s_havok_convex_hull_description gives each array its own destructor.
 class c_havok_hull_description_storage
 {
 public:
-	long field_0;
-	long field_4;
-	// The vertex array comes first, followed by the plane array.
-	s_havok_hull_vector_array first;
-	s_havok_hull_vector_array second;
+	long user_value;
+	long radius;
+	s_havok_hull_vector_array vertices;
+	s_havok_hull_vector_array planes;
 
 	~c_havok_hull_description_storage();
 };

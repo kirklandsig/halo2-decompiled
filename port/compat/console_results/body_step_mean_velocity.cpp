@@ -12,7 +12,7 @@ static void port_turn(c_havok_mean_velocity_motion *motion, unsigned long const 
 	memset(&result, 0, sizeof(result));
 	for (int i = 0; i < 3; i++)
 		((real *)&motion->transform_rotation)[i * 5] = 1.0f;
-	memcpy(&result.angular_velocity, speed, 12);
+	memcpy(&result.accumulated_angular, speed, 12);
 	motion->havok_mean_velocity_motion_advance(&step, 1.0f, &result);
 }
 

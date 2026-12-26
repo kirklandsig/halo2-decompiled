@@ -2,19 +2,13 @@
 // The simplex holds up to four pairs of support points in their own shape frames.
 // The builder keeps their differences in the first shape's frame for the next search step.
 #include <xmmintrin.h>
+#include "havok_shape_penetration_test.h"
 
 struct s_havok_simplex_support_vertex
 {
 	__m128 first;
 	__m128 second;
 	__m128 third;
-};
-
-struct s_havok_support_simplex
-{
-	__m128 first[4];
-	__m128 second[4];
-	int count;
 };
 
 class c_havok_simplex_builder

@@ -18,9 +18,9 @@ inline void havok_clear_w(__m128 &vector)
 // @retail 0x31b4c0
 s_havok_solver_motion_result const *c_havok_diagonal_inertia_motion::havok_diagonal_motion_apply_solution(float const *step, float scale, s_havok_solver_motion_result const *result)
 {
-	havok_motion_as_vector(world_linear_velocity).set_mul(havok_motion_broadcast_scalar(scale), result->linear);
+	havok_motion_as_vector(world_linear_velocity).set_mul(havok_motion_broadcast_scalar(scale), result->accumulated_linear);
 	havok_motion_as_vector(world_angular_velocity).set_mul(havok_motion_broadcast_scalar(scale),
-		havok_motion_rotate_vector(transform_rotation, result->angular));
+		havok_motion_rotate_vector(transform_rotation, result->accumulated_angular));
 	saved_linear = world_linear_velocity;
 	saved_angular = world_angular_velocity;
 
@@ -44,8 +44,8 @@ s_havok_solver_motion_result const *c_havok_diagonal_inertia_motion::havok_diago
 	havok_motion_as_vector(world_centre_and_fraction)(3) = 1.0f;
 
 	// The solver's final velocities already have their end-of-step values.
-	world_linear_velocity = result->next_linear;
-	world_angular_velocity = havok_motion_rotate_vector(transform_rotation, result->next_angular);
+	world_linear_velocity = result->next_linear_velocity;
+	world_angular_velocity = havok_motion_rotate_vector(transform_rotation, result->next_angular_velocity);
 	havok_clear_w(world_linear_velocity);
 	havok_clear_w(world_angular_velocity);
 	return result + 1;

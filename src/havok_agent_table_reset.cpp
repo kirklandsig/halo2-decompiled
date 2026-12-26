@@ -22,7 +22,7 @@ static void __cdecl default_linear_cast_handler(void)
 }
 
 // Each pair gets the default agent creation function and three handlers that do nothing.
-// Starting at 100 lets the first registration replace these defaults without an override warning.
+// Starting at level 100 lets the first registration replace these defaults without an override warning.
 // @retail 0x2e5990
 void s_havok_agent_reset_view::reset()
 {

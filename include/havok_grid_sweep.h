@@ -1,0 +1,70 @@
+/* A box sweep follows the path of the box center through the collision grid. */
+
+#ifndef HAVOK_GRID_SWEEP_H
+#define HAVOK_GRID_SWEEP_H
+
+#include <xmmintrin.h>
+
+struct s_havok_sweep_grid;
+struct s_havok_mopp_cast_input;
+class c_havok_swept_shape_type;
+struct s_havok_sweep_grid_holder;
+
+/* Setup reads the shape pointers at the start of each body. Traversal uses s_havok_tree_cast_input
+   to read the filter and target body too. The half extents include padding. */
+struct s_havok_grid_sweep_input
+{
+	__m128 start;
+	__m128 end;
+	__m128 half_extents;
+	s_havok_mopp_cast_input const *cast;
+	c_havok_swept_shape_type **swept_body;
+	s_havok_sweep_grid_holder **tree_body;
+};
+
+class c_havok_grid_sweep_walker
+{
+public:
+	char unknown0[0x10];
+	s_havok_sweep_grid const *grid;
+	float inverse_cell_size;
+	long swept_shape_type;
+	float fraction;
+	float last_fraction;
+	long collector;
+	long start_collector;
+	s_havok_grid_sweep_input const *input;
+
+	void havok_grid_sweep_box(s_havok_grid_sweep_input const *input_, long hit_collector, long initial_contact_collector);
+};
+
+struct s_havok_sweep_vector
+{
+	__m128 value;
+
+	void operator=(s_havok_sweep_vector const &other)
+	{
+		value = other.value;
+	}
+};
+
+// Scale and offset convert positions relative to the grid origin to local coordinates.
+// Each branch tracks the box reach along axes and diagonals, the leaf key base and a command value.
+struct s_havok_grid_sweep_state
+{
+	s_havok_sweep_vector offset;
+	s_havok_sweep_vector half_extents;
+	float diagonal_reach;
+	long precision_bits; /* Each subdivision adds the number of bits in its shift. */
+	float scale;
+	long key_base;
+	long values[1];
+};
+
+struct s_havok_grid_sweep_segment
+{
+	__m128 start;
+	__m128 end;
+};
+
+#endif

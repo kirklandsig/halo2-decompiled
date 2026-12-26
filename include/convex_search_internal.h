@@ -1,6 +1,6 @@
 /* The closest points of two convex shapes can lie on vertices, edges or faces. Each search step
    discards vertices until the remaining features separate the shapes or show that they overlap.
-   havok_convex_feature_search.cpp supplies the shuffle masks, vertex limits and triangle corner cycle. */
+   havok_convex_feature_search.cpp supplies the shuffle masks and triangle corner cycle. */
 
 #ifndef CONVEX_SEARCH_INTERNAL_H
 #define CONVEX_SEARCH_INTERNAL_H
@@ -34,27 +34,6 @@ enum e_search_feature_pair
 	_search_triangle_point = (3 << k_search_count_shift) | 1,
 	_search_triangle_edge = (3 << k_search_count_shift) | 2,
 	_search_tetrahedron_point = (4 << k_search_count_shift) | 1
-};
-
-/* The caller keeps this workspace in c_havok_convex_feature_search. Both features are compared
-   in the first shape's space. Moving a vertex of b also moves its original in source_b.
-   c_havok_convex_feature_reducer reads the counts as longs and the first three vertices of each feature. */
-struct s_havok_convex_search_features
-{
-	int first_vertex_count;
-	int second_vertex_count;
-	int previous_b; /* second count after the previous reduction */
-	bool skip_penetration; /* report overlap without searching for penetration depth */
-	char unknown_d[3];
-	long restricted_side; /* 1 stops additions to the first feature, -1 to the second, 0 allows both */
-	char unknown_14[12];
-	__m128 a[k_feature_pair_max_vertex_count];
-	__m128 source_a[k_feature_pair_max_vertex_count];
-	__m128 b[k_feature_pair_max_vertex_count];
-	__m128 source_b[k_feature_pair_max_vertex_count];
-	__m128 normal; /* separating direction before normalization */
-	s_havok_segment_closest_points closest;
-	__m128 edge_dots; /* triangle edge tests */
 };
 
 extern __m128 g_havok_zero_vector;

@@ -60,7 +60,7 @@ struct s_havok_narrow_phase_pair
 	char *a;
 	char *b;
 	c_havok_narrow_phase_agent *agent;
-	long field_c;
+	long search_step;
 };
 
 struct s_havok_narrow_phase_settings

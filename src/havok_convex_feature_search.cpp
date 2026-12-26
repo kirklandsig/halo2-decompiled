@@ -31,8 +31,6 @@ enum
 	k_tetrahedron_apex_face_count = 3,
 	k_tetrahedron_apex_index = 3,
 	k_no_separating_face = -1,
-	k_simplex_max_vertex_count = 4,
-	k_feature_pair_max_vertex_count = 4,
 	k_shuffle_splat_x = 0x00,
 	k_shuffle_splat_y = 0x55,
 	k_shuffle_splat_z = 0xaa,
@@ -216,21 +214,6 @@ inline bool search_same_position(__m128 const &first, __m128 const &second, __m1
 	return !(bits & k_vector_xyz_mask);
 }
 
-struct s_havok_penetration_seed
-{
-	__m128 a[k_simplex_max_vertex_count];
-	__m128 b[k_simplex_max_vertex_count];
-	int count;
-};
-
-struct s_havok_convex_penetration_result
-{
-	__m128 direction;
-	__m128 point;
-	float distance;
-	float fraction;
-};
-
 // Use the current features to seed the penetration query. Remove duplicate vertices from the result
 // and reverse the penetration direction for the separating normal.
 // @retail 0x303dd0
@@ -240,32 +223,32 @@ int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havo
 	// The differences use the second shape's points transformed into the first shape's frame.
 	// Start with one pair unless at least one feature has three or more vertices.
 	s_havok_convex_search_features &s = *(s_havok_convex_search_features *)this;
-	s_havok_penetration_seed simplex;
+	s_havok_support_simplex simplex;
 	__m128 differences[k_simplex_max_vertex_count];
-	s_havok_convex_penetration_result penetration;
+	s_havok_penetration_result penetration;
 	simplex.count = k_simplex_max_vertex_count;
 	differences[0] = _mm_sub_ps(s.a[0], s.b[0]);
-	simplex.a[0] = s.a[0];
-	simplex.b[0] = s.source_b[0];
+	simplex.first[0] = s.a[0];
+	simplex.second[0] = s.source_b[0];
 	if (s.second_vertex_count >= 3)
 	{
 		differences[1] = _mm_sub_ps(s.a[0], s.b[1]);
-		simplex.a[1] = s.a[0];
-		simplex.b[1] = s.source_b[1];
+		simplex.first[1] = s.a[0];
+		simplex.second[1] = s.source_b[1];
 		differences[2] = _mm_sub_ps(s.a[0], s.b[2]);
-		simplex.a[2] = s.a[0];
-		simplex.b[2] = s.source_b[2];
+		simplex.first[2] = s.a[0];
+		simplex.second[2] = s.source_b[2];
 		if (s.second_vertex_count > 3)
 		{
 			differences[3] = _mm_sub_ps(s.a[0], s.b[3]);
-			simplex.a[3] = s.a[0];
-			simplex.b[3] = s.source_b[3];
+			simplex.first[3] = s.a[0];
+			simplex.second[3] = s.source_b[3];
 		}
 		else if (s.first_vertex_count > 1)
 		{
 			differences[3] = _mm_sub_ps(s.a[1], s.b[0]);
-			simplex.a[3] = s.a[1];
-			simplex.b[3] = s.source_b[0];
+			simplex.first[3] = s.a[1];
+			simplex.second[3] = s.source_b[0];
 		}
 		else
 		{
@@ -275,22 +258,22 @@ int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havo
 	else if (s.first_vertex_count >= 3)
 	{
 		differences[1] = _mm_sub_ps(s.a[1], s.b[0]);
-		simplex.a[1] = s.a[1];
-		simplex.b[1] = s.source_b[0];
+		simplex.first[1] = s.a[1];
+		simplex.second[1] = s.source_b[0];
 		differences[2] = _mm_sub_ps(s.a[2], s.b[0]);
-		simplex.a[2] = s.a[2];
-		simplex.b[2] = s.source_b[0];
+		simplex.first[2] = s.a[2];
+		simplex.second[2] = s.source_b[0];
 		if (s.first_vertex_count > 3)
 		{
 			differences[3] = _mm_sub_ps(s.a[3], s.b[0]);
-			simplex.a[3] = s.a[3];
-			simplex.b[3] = s.source_b[0];
+			simplex.first[3] = s.a[3];
+			simplex.second[3] = s.source_b[0];
 		}
 		else if (s.second_vertex_count > 1)
 		{
 			differences[3] = _mm_sub_ps(s.a[0], s.b[1]);
-			simplex.a[3] = s.a[0];
-			simplex.b[3] = s.source_b[1];
+			simplex.first[3] = s.a[0];
+			simplex.second[3] = s.source_b[1];
 		}
 		else
 		{
@@ -309,14 +292,14 @@ int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havo
 	int vertex_index;
 	for (vertex_index = 0; vertex_index < 3; ++vertex_index)
 	{
-		s.a[vertex_index] = simplex.a[vertex_index];
+		s.a[vertex_index] = simplex.first[vertex_index];
 	}
 	for (vertex_index = 0; vertex_index < 3; ++vertex_index)
 	{
 		__m128 &point = s.source_b[vertex_index];
-		point = simplex.b[vertex_index];
+		point = simplex.second[vertex_index];
 	}
-	// A single point pair uses the positive x axis as its normal.
+	// A single pair uses the positive x axis. As in the original, the distance still uses the old b[0].
 	if (simplex.count == 1)
 	{
 		{
@@ -393,7 +376,7 @@ public:
 	virtual void slot_10() = 0;
 	virtual void slot_11() = 0;
 	virtual void support(__m128 const *, __m128 *) const = 0;
-	virtual int vertices(unsigned short const *, int, __m128 *) const = 0;
+	virtual void gather(unsigned short const *, int, __m128 *) const = 0;
 };
 
 inline void search_support(c_havok_pair_support_shape const *shape, __m128 const *direction, __m128 *out)
@@ -401,9 +384,9 @@ inline void search_support(c_havok_pair_support_shape const *shape, __m128 const
 	((c_havok_convex_vertex_provider const *)shape)->support(direction, out);
 }
 
-inline int search_vertices(c_havok_pair_support_shape const *shape, __m128 *out, int count, unsigned short const *ids)
+inline void search_vertices(c_havok_pair_support_shape const *shape, __m128 *out, int count, unsigned short const *ids)
 {
-	return ((c_havok_convex_vertex_provider const *)shape)->vertices(ids, count, out);
+	((c_havok_convex_vertex_provider const *)shape)->gather(ids, count, out);
 }
 
 // The signed squared advance must exceed the threshold at the first corner and match or exceed it
@@ -453,9 +436,9 @@ int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pa
 	float tolerance = k_search_initial_tolerance;
 	s.first_vertex_count = counts[8];
 	s.second_vertex_count = counts[9];
-	((c_havok_convex_vertex_provider const *)first_shape)->vertices(vertex_ids, s.first_vertex_count, s.a);
+	((c_havok_convex_vertex_provider const *)first_shape)->gather(vertex_ids, s.first_vertex_count, s.a);
 	__m128 *source = s.source_b;
-	((c_havok_convex_vertex_provider const *)second_shape)->vertices(
+	((c_havok_convex_vertex_provider const *)second_shape)->gather(
 		vertex_ids + s.first_vertex_count, s.second_vertex_count, source);
 	{
 		__m128 *target = s.b;
@@ -485,7 +468,7 @@ int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pa
 		// penetration handling, even when feature reduction found a separating direction.
 		if (overlap || separation * separation * separation <= (FLT_EPSILON * tolerance) * length_squared)
 		{
-			if (!s.skip_penetration)
+			if (!s.skips_penetration_search)
 			{
 				status = havok_convex_find_penetration_features(first_shape, second_shape, transform, state);
 			}

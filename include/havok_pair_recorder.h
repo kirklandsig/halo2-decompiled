@@ -13,10 +13,15 @@ struct s_havok_broadphase_collision_pair
 	struct s_havok_broadphase_pair_link *second;
 };
 
+HAVOK_GROWABLE_ARRAY(s_havok_removed_pair_array, s_havok_broadphase_collision_pair);
+
 /* Append a copy of the pair to the island's pending removals. */
 class c_havok_island_pair_removals
 {
 public:
+	char unknown0[0x8c];
+	s_havok_removed_pair_array pairs;
+
 	void havok_island_queue_pair_removal(s_havok_broadphase_collision_pair const *pair);
 };
 

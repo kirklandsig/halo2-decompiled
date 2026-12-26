@@ -9,8 +9,6 @@
 #include "havok_growable_array.h"
 #include "layout_checks.h"
 
-#define k_havok_array_unowned_flag 0x80000000
-#define k_havok_array_capacity_mask 0x7fffffff
 #define k_hull_block_lane_mask 3
 #define k_hull_block_index_shift 2
 

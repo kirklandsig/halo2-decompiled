@@ -3,6 +3,7 @@
 // while linear casts sweep the moving body's bounding box through the tree's grid.
 #include "havok_timer_marks.h"
 #include <xmmintrin.h>
+#include "havok_grid_sweep.h"
 #include "havok_flip_collectors.h"
 #include "havok_mopp_cast.h"
 #include "havok_tree_distance_and_cast.h"
@@ -94,38 +95,6 @@ struct s_havok_mopp_cast_input
 	__m128 path;
 };
 
-class c_havok_swept_shape_type;
-struct s_havok_sweep_grid_holder;
-
-// The endpoints trace the box centre and the half extents include padding.
-struct s_havok_grid_sweep_input
-{
-	__m128 start;
-	__m128 end;
-	__m128 half_extents;
-	s_havok_mopp_cast_input const *cast;
-	c_havok_swept_shape_type **swept_body;
-	s_havok_sweep_grid_holder **holder;
-};
-
-struct s_havok_sweep_grid;
-
-class c_havok_grid_sweep_walker
-{
-public:
-	char unknown0[0x10];
-	s_havok_sweep_grid const *grid;
-	float inverse_cell_size;
-	long swept_shape_type;
-	float field_1c;
-	float field_20;
-	long field_24;
-	long field_28;
-	s_havok_grid_sweep_input const *input;
-
-	void havok_grid_sweep_box(s_havok_grid_sweep_input const *input_, long hit_collector, long start_collector);
-};
-
 inline __m128 havok_vector_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
@@ -154,7 +123,7 @@ void __cdecl havok_mopp_query_linear_cast(void const *swept_body, void const *mo
 		_mm_mul_ps(half, bounds.maximum));
 	walk.end = _mm_add_ps(walk.start, path.value);
 	walk.swept_body = (c_havok_swept_shape_type **)first;
-	walk.holder = (s_havok_sweep_grid_holder **)tree_body;
+	walk.tree_body = (s_havok_sweep_grid_holder **)tree_body;
 	walk.half_extents = _mm_add_ps(
 		_mm_mul_ps(havok_vector_splat(0.5f), _mm_sub_ps(bounds.maximum, bounds.minimum)),
 		_mm_set1_ps(cast->tolerance));

@@ -41,19 +41,20 @@ public:
 	void set_transpose(const c_havok_transposed_matrix &other);
 };
 
+// This view of s_havok_motion_output gives the axes a matrix transpose operation.
 // Diagonal motion writes linear velocity in world coordinates and angular velocity in body
 // coordinates. The transposed axes let the solver turn other world vectors into body coordinates.
 struct s_havok_diagonal_solver_state
 {
 	char kind;
-	char unknown1[0xb];
+	char metadata[0xb];
 	char axes_already_local;
 	char unknownd[3];
 	__m128 linear_velocity;
-	__m128 local_angular_velocity;
+	__m128 angular_velocity;
 	__m128 inverse_inertia;
 	__m128 centre;
-	c_havok_transposed_matrix axes_transposed;
+	c_havok_transposed_matrix axes;
 };
 
 class c_havok_diagonal_body_dynamics
@@ -190,14 +191,14 @@ s_havok_diagonal_solver_state *c_havok_diagonal_body_dynamics::havok_diagonal_mo
 	angular_velocity.scale(havok_diagonal_motion_splat(angular_scale));
 
 	// The solver uses the same body axes as the three stored inverse moments.
-	out->axes_transposed.set_transpose(*(c_havok_transposed_matrix const *)axes);
-	out->kind = 2;
+	out->axes.set_transpose(*(c_havok_transposed_matrix const *)axes);
+	out->kind = k_havok_solver_body_kind;
 	out->inverse_inertia = inverse_inertia;
 	out->linear_velocity = linear_velocity.value;
 	out->centre = centre;
 	__m128 const world_angular_velocity = angular_velocity.value;
-	__m128 const *rows = (__m128 const *)out->axes_transposed.rows;
-	out->local_angular_velocity = _mm_add_ps(_mm_add_ps(
+	__m128 const *rows = (__m128 const *)out->axes.rows;
+	out->angular_velocity = _mm_add_ps(_mm_add_ps(
 		_mm_mul_ps(rows[0], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, 0x00)),
 		_mm_mul_ps(rows[1], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, 0x55))),
 		_mm_mul_ps(rows[2], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, 0xaa)));

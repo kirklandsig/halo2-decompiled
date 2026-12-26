@@ -72,7 +72,7 @@ struct s_havok_island_cache_entry
 	long field_0;
 	long field_4;
 	long field_8;
-	long field_c;
+	long search_step;
 };
 
 struct s_havok_island_overlap_array
@@ -98,7 +98,7 @@ class c_havok_island_pair_collector : public s_havok_pair_collector_prefix, publ
 public:
 	s_havok_broad_phase_world *world;
 	char unknown24[0x30 - 0x24];
-	bool examined;
+	bool can_add_pairs_directly;
 	char unknown31[0x3c - 0x31];
 	s_havok_sweep_island_member **members;
 	long member_count;
@@ -312,6 +312,6 @@ void c_havok_island_collision_detection::havok_broad_phase_sweep_island(void con
 	g_havok_block_allocator->release_stack(bounds, bounds_bytes);
 	havok_island_update_pairs(added.data, added.size, removed.data, removed.size);
 	// Other islands can now add overlaps with this island directly until it integrates.
-	examined = true;
+	can_add_pairs_directly = true;
 	havok_broad_phase_add_timer("lt");
 }

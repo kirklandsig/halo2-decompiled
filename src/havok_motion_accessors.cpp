@@ -60,7 +60,7 @@ void c_motion_dispatch::set_mass(float mass)
 void *c_havok_keyframed_motion::write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out)
 {
 	__m128 zero = _mm_setzero_ps();
-	out->kind = 2;
+	out->kind = k_havok_solver_body_kind;
 	out->rows[2] = zero;
 	out->rows[3] = world_centre_and_fraction;
 	out->rows[1] = world_angular_velocity;
@@ -161,7 +161,7 @@ void c_havok_keyframed_motion::integrate(s_havok_motion_step const *step)
 }
 
 // @retail 0x319490
-void const *c_havok_keyframed_motion::read_state(s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result)
+void const *c_havok_keyframed_motion::read_state(s_havok_motion_step const *step, float scale, s_havok_solver_motion_result const *result)
 {
 	HAVOK_KEYFRAMED_INTEGRATE_POSE
 	return (char *)result+0x80;

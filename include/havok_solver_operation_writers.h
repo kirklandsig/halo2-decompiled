@@ -5,7 +5,7 @@
 
 #include <xmmintrin.h>
 
-/* The joint builder advances these pointers as it fills the row and operation buffers. */
+/* The joint builder advances these two pointers independently as it writes rows and operations. */
 struct s_havok_joint_operation_cursors
 {
 	__m128 *term;
@@ -35,7 +35,8 @@ struct s_havok_contact_modifier_pair
 
 typedef void (__cdecl *t_havok_solver_callback)();
 
-/* Writes a joint header. results is the address of the first result and result_stride is in bytes. */
+/* Writes a joint header at ops and advances past it. The term cursor stays in place.
+   results is the address of the first result and result_stride is in bytes. */
 void __cdecl havok_solver_begin_joint(s_havok_joint_solver_pair const *input,
 	s_havok_joint_operation_cursors *output, long results, long result_stride);
 

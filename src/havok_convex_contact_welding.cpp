@@ -13,6 +13,7 @@
 #include "havok_contact_manifold_insertion.h"
 #include "havok_contact_manifold_refresh.h"
 #include "layout_checks.h"
+#include "havok_dispatcher_convex_test.h"
 
 #define k_havok_manifold_refresh_margin 0.001f
 
@@ -111,14 +112,6 @@ struct s_havok_weld_body
 };
 
 // The dispatcher reports whether the two shape kinds have a convex pair handler.
-struct s_havok_pair_test_result
-{
-	char value;
-
-	s_havok_pair_test_result(bool value_) : value((char)value_) {}
-};
-
-struct s_havok_pair_create_table;
 typedef s_havok_pair_test_result (__cdecl *t_havok_pair_test_callback)(s_havok_pair_create_table const *dispatcher, long first, long second);
 extern t_havok_pair_test_callback g_havok_convex_pair_test_callback;
 

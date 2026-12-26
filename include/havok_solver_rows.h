@@ -9,6 +9,11 @@
 #include <xmmintrin.h>
 #include "layout_checks.h"
 
+/* The kinds of a body's record. Fixed, keyframed, spherical and diagonal motions all write the first.
+   The second ends the list. */
+#define k_havok_solver_body_kind 2
+#define k_havok_solver_body_end_kind 3
+
 /* What a body's motion wrote for the solver (s_havok_motion_output), as the builders read it. The rotation turns a
    vector of the world into the body's own coordinates. */
 struct s_havok_jacobian_body_input

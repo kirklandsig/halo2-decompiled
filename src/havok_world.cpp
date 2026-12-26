@@ -817,6 +817,8 @@ void havok_objects_rebuild(void)
 	g_havok_objects_rebuild_time = g_game_time_globals->game_time;
 }
 
+#define k_havok_world_entity_eviction_target 0x34e
+
 // At 850 entities, insertion makes room by reducing the count to 846 or fewer. The incoming
 // component is exempt. The search tries fixed and inactive islands before active ones.
 // If the last attempt finds no candidate, the loop repeats that attempt.
@@ -826,7 +828,7 @@ void havok_enforce_entity_limit(long component_index)
 	bool search_active_islands = false;
 	long attempt = 0;
 
-	while (g_havok_world_entity_count > 0x34e)
+	while (g_havok_world_entity_count > k_havok_world_entity_eviction_target)
 	{
 		if (!havok_evict_object(attempt, search_active_islands, false, true, component_index))
 		{
@@ -1683,14 +1685,6 @@ bool havok_shape_has_contact(transform4x3f const *matrix, void *shape, long excl
 
 short g_havok_entity_iteration_depth;
 
-struct s_fixed_memory_statistics
-{
-    long total_size, allocated_size, unknown08, allocation_count, unknown10;
-};
-struct s_fixed_memory_statistics_16
-{
-    long total_size, allocated_size, allocation_count, debug_size;
-};
 struct s_physics_pool_statistics
 {
     long allocated, pages, used_pages, page_size, free_size;

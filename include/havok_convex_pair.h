@@ -40,32 +40,6 @@ public:
 	float radius;
 };
 
-struct s_havok_pair_search_triangle;
-
-/* The pair stores vertex IDs from the first shape followed by those from the second. Unused IDs
-   start at 0xffff. The search reads and writes both counts as bytes. */
-struct s_havok_convex_search_state
-{
-	unsigned short first_id;
-	unsigned short second_id;
-	unsigned short third_id;
-	unsigned short fourth_id;
-	bool first_count;
-	unsigned char second_count;
-
-	/* A limit of -1 lets the search add vertices without checking this shape's count. */
-	signed char first_vertex_limit;
-	signed char second_vertex_limit;
-
-	/* Seeds one support vertex per shape. The transform takes the second shape into the first frame. */
-	void start(c_havok_pair_support_shape const *first, c_havok_pair_support_shape const *second,
-		c_query_transform const *transform);
-
-	/* Seeds the first support vertex and all three triangle corners. Corner IDs are byte offsets. */
-	void havok_convex_start_triangle_search(c_havok_pair_support_shape const *first,
-		s_havok_pair_search_triangle const *triangle, c_query_transform const *transform);
-};
-
 /* The body's motion supplies two world centers and the current shape transform. */
 struct s_havok_convex_body_placement
 {
@@ -200,11 +174,7 @@ private:
 class c_havok_swept_pair_agent : public c_havok_convex_pair_agent
 {
 public:
-	union
-	{
-		long moving;
-		long moving_sides; // Bit 0 for the first shape, bit 1 for the second
-	};
+	long moving_sides; // Bit 0 for the first shape, bit 1 for the second
 	char unknownf4[0x100 - 0xf4];
 
 	__forceinline c_havok_swept_pair_agent(s_havok_transform_agent_side const *first,

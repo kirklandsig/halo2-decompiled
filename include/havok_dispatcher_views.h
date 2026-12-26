@@ -14,8 +14,8 @@ enum
 	k_dispatch_response_count = s_havok_collision_dispatcher::k_havok_response_type_count
 };
 
-/* Reset writes a creator address and three query functions into the four handler tables of
-   s_havok_collision_dispatcher. It sets each level to 100 without changing the registered types. */
+/* The dispatcher keeps one creation function and three queries for each ordered pair of shape types.
+   Reset writes all four and sets each level to 100 without changing the registered types. */
 struct s_havok_agent_reset_view
 {
 	char reference_header[k_dispatch_reference_bytes];
@@ -39,7 +39,7 @@ public:
 	char dispatcher_base[k_dispatch_base_bytes]; /* Reference header and default agent creator. */
 	c_havok_referenced_object *entry[k_dispatch_response_count][k_dispatch_response_count];
 	unsigned long masks[k_dispatch_shape_count];
-	char unknown18c[0x4d90 - k_dispatch_handler_offset]; /* Skip the pair tables and registration flags. */
+	char unknown18c[k_dispatch_alternate_types_offset - k_dispatch_handler_offset]; /* Skip the pair tables and registration flags. */
 	s_havok_substitutions alternate_types;
 
 	/* Replace the row and column for response_type (0 through 7).

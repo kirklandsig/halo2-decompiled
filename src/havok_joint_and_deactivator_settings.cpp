@@ -34,7 +34,6 @@ enum
 };
 
 #define k_prismatic_axis_tolerance 1.0e-5f
-#define k_deactivator_radius_squared_unset -1.0f
 #define k_shuffle_splat_x 0
 #define k_shuffle_splat_y 0x55
 #define k_shuffle_splat_z 0xaa

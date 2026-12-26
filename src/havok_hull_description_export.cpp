@@ -17,6 +17,8 @@ enum
 
 HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_hull_export_array, __m128);
 
+// Export resizes both arrays. s_havok_default_hull_info initializes their storage and
+// c_havok_hull_description_storage releases it. Construction reads only through planes.size.
 struct s_havok_convex_hull_description : s_havok_shape_export_values
 {
 	s_havok_hull_export_array vertices;
@@ -85,7 +87,7 @@ public:
 	char unknown34[0xd0 - 0x34];
 	int vertex_count;
 	__m128 *planes;
-	int planes_wanted;
+	int plane_count;
 
 	void havok_hull_export_description(s_havok_convex_hull_description *out) const;
 };
@@ -96,19 +98,19 @@ void c_havok_hull_description_source::havok_hull_export_description(s_havok_conv
 {
 	((c_havok_shape_export_view const *)this)->havok_shape_export_common_fields(out);
 	long capacity = out->planes.capacity_and_flags & k_havok_array_capacity_mask;
-	if (capacity < planes_wanted)
+	if (capacity < plane_count)
 	{
 		if ((out->planes.capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
 			g_havok_block_allocator->release_block(out->planes.data, capacity * sizeof(__m128), _havok_allocation_tag_array);
 		}
-		int const plane_count = planes_wanted;
+		int const allocation_count = plane_count;
 		out->planes.data = (__m128 *)g_havok_block_allocator->allocate_block(
-			plane_count * sizeof(__m128), _havok_allocation_tag_array);
-		out->planes.capacity_and_flags = planes_wanted;
+			allocation_count * sizeof(__m128), _havok_allocation_tag_array);
+		out->planes.capacity_and_flags = plane_count;
 	}
-	out->planes.size = planes_wanted;
-	havok_hull_copy_planes(out->planes.data, planes, planes_wanted);
+	out->planes.size = plane_count;
+	havok_hull_copy_planes(out->planes.data, planes, plane_count);
 	out->vertices.resize(vertex_count);
 	for (int i = 0; i < vertex_count; i++)
 	{

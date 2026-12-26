@@ -99,7 +99,7 @@ unsigned short c_havok_contact_constraint_manager::add(s_havok_contact_entity_bo
 	havok_contact_get_property_float(property, k_contact_property_restitution_offset) = sqrtf(material_b[2] * material_a[2]);
 	havok_contact_copy_point_geometry(added_point, point);
 
-	// World callbacks receive a null receiving_entity. Each body sets it to itself.
+	// World callbacks get a null receiving_entity. Each body then receives its own address.
 	// Rejection removes the point after all three notifications.
 	// The event has its own block to match the original's code.
 	{

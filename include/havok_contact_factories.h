@@ -5,6 +5,7 @@
 #define HAVOK_CONTACT_FACTORIES_H
 
 #include "havok_reference_base.h"
+#include "havok_contact_response.h"
 
 /* Both factories share the deleting destructor of c_havok_null_contact_manager in the original. */
 class c_havok_simple_contact_manager;

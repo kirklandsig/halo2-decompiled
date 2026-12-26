@@ -47,7 +47,7 @@ struct s_havok_island_collision_pair
 	s_havok_pair_body_id const *first;
 	s_havok_pair_body_id const *second;
 	c_havok_island_pair_agent *agent;
-	long field_c;
+	long search_step;
 };
 
 // Pairs sort by the first endpoint's ID, with the second endpoint's ID breaking ties.
@@ -110,7 +110,7 @@ static void __cdecl havok_island_merge_pairs(s_havok_sorted_collision_pairs *des
 		}
 		else if (havok_pair_has_same_bodies(copy->data[copy_cursor], source->data[source_cursor]))
 		{
-			// Save the contact manager before releasing the source agent.
+			// The duplicate source pair must have both an agent and a contact manager.
 			c_havok_island_pair_agent *agent = source_pair->agent;
 			c_havok_island_pair_contact_manager *manager = agent->contact_manager;
 			agent->cleanup();
@@ -185,7 +185,7 @@ public:
 	long maximum_term_bytes;
 	long term_bytes;
 	long operation_bytes;
-	long body_bytes;
+	long motion_state_bytes;
 	long result_count;
 	char unknown1c[0x24 - 0x1c];
 	long index;
@@ -275,7 +275,7 @@ void *c_havok_island_merger::havok_world_merge_islands(void *island_, void *othe
 		island->term_bytes += other->term_bytes;
 		island->operation_bytes += other->operation_bytes;
 		island->result_count += other->result_count;
-		island->body_bytes += other->body_bytes;
+		island->motion_state_bytes += other->motion_state_bytes;
 
 		// The unsorted pairs in values still await a broad phase. They have no agent records yet.
 		int const first_pending_pair_index = island->values.size;

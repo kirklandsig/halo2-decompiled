@@ -5,6 +5,7 @@
 #define MOTION_DISPATCH_H
 
 #include "havok_motion_base.h"
+#include "havok_solver_rows.h"
 
 enum
 {
@@ -32,10 +33,25 @@ struct s_havok_motion_step
 	float delta_time;  /* seconds */
 };
 
+/* The solver leaves the final velocities in the first pair. Scale the accumulated velocities
+   to get the means for the sweep. Angular velocities use body axes for diagonal inertia. */
+struct s_havok_solver_motion_result
+{
+	char unknown00[0x10];
+	__m128 next_linear_velocity;
+	__m128 next_angular_velocity;
+	char unknown30[0x10];
+	__m128 accumulated_linear;
+	__m128 accumulated_angular;
+	char unknown60[0x20];
+};
+
+CHECK_SIZE(s_havok_solver_motion_result, 0x80);
+
 /* One body in the solver buffer. The fourth component of inverse_inertia holds inverse mass. */
 struct s_havok_motion_output
 {
-	unsigned char kind;  /* fixed, keyframed, spherical and diagonal inertia bodies all write 2 */
+	unsigned char kind;
 	unsigned char metadata[11];
 
 	/* A set byte lets the solver use a constraint axis without rotating it. Keyframed and spherical
@@ -55,7 +71,7 @@ struct s_havok_motion_output
 			__m128 angular_velocity;  /* body coordinates for diagonal inertia, world coordinates for a sphere */
 			__m128 inverse_inertia;
 			__m128 centre;
-			s_havok_solver_axes axes;
+			s_havok_solver_axes axes; /* s_havok_diagonal_solver_state writes these as a transposed matrix. */
 		};
 	};
 

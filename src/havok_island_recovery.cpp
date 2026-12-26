@@ -137,6 +137,7 @@ void havok_recover_pending_islands()
 								}
 								if (!existing_entry)
 								{
+									// As in the original, both lists grow without checking the 128-entry limit.
 									if (cleanup_selection)
 										cleanup_objects[cleanup_count++] = object_index;
 									else

@@ -37,6 +37,7 @@ __forceinline int havok_tree_round_bounds_coordinate(float value)
 	return result;
 }
 
+// Queries skip the reference count in c_havok_counted_tree to reach the nodes.
 struct s_havok_surface_tree
 {
 	float origin[3];

@@ -18,6 +18,7 @@ void s_havok_collision_dispatcher::havok_dispatcher_add_alternate_type(long type
 		{
 			s_havok_agent_registration const &entry = registrations[i];
 			checks_overrides = entry.checks_overrides;
+			// As in the original, shifting the entries can replace these handlers before the copy.
 			havok_agent_table_register_pair(&entry.handlers, entry.first_type, entry.second_type);
 		}
 		checks_overrides = saved_checks_overrides;

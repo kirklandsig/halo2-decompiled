@@ -12,21 +12,6 @@
 #include "havok_pair_linear_cast.h"
 #include "havok_collision_listeners.h"
 
-struct s_havok_pair_test_result
-{
-	char value;
-
-	s_havok_pair_test_result(bool value_) : value((char)value_) {}
-};
-
-typedef void *(__cdecl *t_havok_pair_create_callback)(long first_side, long second_side, long collision_input, long value);
-
-struct s_havok_pair_create_table
-{
-	char unknown0[0x18c];
-	t_havok_pair_create_callback functions[32][32];
-};
-
 // Registration extends the convex pair test to recognize the swept agent as well.
 typedef s_havok_pair_test_result (__cdecl *t_havok_pair_test_callback)(s_havok_pair_create_table const *dispatcher, long first, long second);
 t_havok_pair_test_callback g_havok_convex_pair_test_callback = havok_dispatcher_uses_convex_agent;
@@ -139,7 +124,7 @@ struct s_havok_swept_shape_motion
 	float speed_threshold_squared;
 };
 
-// The low two bits of moving track sweeps on sides a and b, respectively.
+// The low two bits of moving_sides track sweeps on sides a and b, respectively.
 // Restart the contact search while either side sweeps and when the last sweep stops.
 // Restarting sets the cached separation to -1 so the convex query cannot skip the search.
 // A change in the mask also prevents the query from caching a new separation on a miss.
@@ -192,7 +177,7 @@ s_havok_convex_contact_result c_havok_swept_pair_agent::find_contact(s_havok_con
 			shape->sweep_offset.value = _mm_setzero_ps();
 		}
 	}
-	if (now_moving != moving)
+	if (now_moving != moving_sides)
 	{
 		*input->keep_separation = false;
 	}
@@ -217,7 +202,7 @@ s_havok_convex_contact_result c_havok_swept_pair_agent::find_contact(s_havok_con
 	}
 query:
 	s_havok_convex_contact_result found = havok_convex_find_contact(first_body, second_body, input, out);
-	moving = now_moving;
+	moving_sides = now_moving;
 	*input->keep_separation = keep_separation;
 	return found;
 }
@@ -274,7 +259,7 @@ void c_havok_swept_pair_agent::process_contacts(s_havok_convex_query_body const 
 			shape->sweep_offset.value = _mm_setzero_ps();
 		}
 	}
-	if (now_moving != moving)
+	if (now_moving != moving_sides)
 	{
 		*input->keep_separation = false;
 	}
@@ -299,7 +284,7 @@ void c_havok_swept_pair_agent::process_contacts(s_havok_convex_query_body const 
 	}
 query:
 	havok_convex_update_contacts(first_body, second_body, input, out);
-	moving = now_moving;
+	moving_sides = now_moving;
 	*input->keep_separation = keep_separation;
 	havok_timer_try_append("Et");
 }

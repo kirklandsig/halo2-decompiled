@@ -70,7 +70,7 @@ class c_havok_penetration_hull
 {
 public:
 	char unknown0[8];
-	s_havok_hull_face_pointers face_pointers;
+	s_havok_hull_face_pointers free_records;
 	s_havok_hull_face_array faces;
 	s_havok_hull_builder_vertices vertices;
 

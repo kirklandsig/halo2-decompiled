@@ -119,6 +119,8 @@ public:
 	void *default_entry;
 };
 
+#define k_dispatch_alternate_types_offset 0x4d90
+
 /* The collision dispatcher. response_objects has a contact factory for each pair of collision response types.
    type_mask has one bit for each type that a shape type is handled as, its own included. The handler tables
    have one function for each pair of the 32 shape types. When checks_overrides is set, replacing a more
@@ -150,7 +152,7 @@ struct s_havok_collision_dispatcher : c_havok_dispatcher_base
 	s_havok_agent_pair_record pair_records[k_havok_shape_type_count][k_havok_shape_type_count];
 	unsigned char has_installed_agents;
 	unsigned char checks_overrides;
-	char unknown4d8e[0x4d90 - 0x4d8e];
+	char unknown4d8e[k_dispatch_alternate_types_offset - 0x4d8e];
 	s_havok_alternate_type_list alternate_types;
 	s_havok_agent_registration_list registrations;
 

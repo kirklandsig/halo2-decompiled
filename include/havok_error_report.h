@@ -3,7 +3,14 @@
 #ifndef HAVOK_ERROR_REPORT_H
 #define HAVOK_ERROR_REPORT_H
 
-class c_havok_error_handler_interface;
+/* The third slot sends a message to the game's error handler. */
+class c_havok_error_handler_interface
+{
+public:
+	virtual void slot_0() {}
+	virtual void slot_1() {}
+	virtual void report(char const *title, unsigned long id, char const *message, char const *file, long line) {}
+};
 
 /* havok_set_error_handler releases the old handler and takes over the supplied reference
    without incrementing its count. Shutdown clears it. */

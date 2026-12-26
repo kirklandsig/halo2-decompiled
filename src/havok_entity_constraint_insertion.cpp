@@ -3,6 +3,7 @@
 // constraints or actions may require their simulation islands to merge.
 
 #include "havok_growable_array.h"
+#include "havok_constraint_info.h"
 #include "havok_stack_arrays.h"
 
 enum e_havok_constraint_kind
@@ -18,14 +19,6 @@ enum
 struct s_havok_world_entity;
 class c_havok_constraint_owner;
 
-struct s_havok_added_constraint_info
-{
-	long field_0;
-	long field_4;
-	long field_8;
-	long field_c;
-};
-
 class c_havok_entity_constraint
 {
 public:
@@ -39,7 +32,7 @@ public:
 	virtual void slot_7() {}
 	virtual long type() { return 0; }
 	virtual void slot_9() {}
-	virtual void get_info(s_havok_added_constraint_info *info) {}
+	virtual void get_info(s_havok_constraint_info *info) {}
 
 	char unknown4[8];
 	s_havok_world_entity *first;
@@ -59,7 +52,7 @@ class c_havok_constraint_owner
 public:
 	virtual void slot_0() {}
 	virtual void slot_1() {}
-	virtual void add_constraint(c_havok_entity_constraint *constraint, s_havok_added_constraint_info const *info) {}
+	virtual void add_constraint(c_havok_entity_constraint *constraint, s_havok_constraint_info const *info) {}
 
 	char unknown4[0x4c - 4];
 	s_havok_owned_actions owned;
@@ -165,7 +158,7 @@ void c_havok_entity_inserter::havok_world_reinsert_constrained_entity(s_havok_wo
 	for (int i = 0; i < added->size; i++)
 	{
 		island->constraints.append_copy(added->data[i]);
-		s_havok_added_constraint_info info;
+		s_havok_constraint_info info;
 		added->data[i]->get_info(&info);
 		island->add_constraint(added->data[i], &info);
 		c_havok_entity_constraint *added_constraint = added->data[i];

@@ -8,7 +8,7 @@
 // @retail 0x314220
 void c_havok_ball_socket::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {
-	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input, (s_havok_joint_operation_cursors *)output, (long)results, (long)sizeof(s_havok_solver_result));
+	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input, (s_havok_joint_operation_cursors *)output, (long)results, k_havok_solver_result_stride);
 	havok_solver_constrain_local_pivots(
 		(s_havok_joint_body_transform const *)havok_constraint_get_body_transform(body_a),
 		(s_havok_joint_body_transform const *)havok_constraint_get_body_transform(body_b),
@@ -21,7 +21,7 @@ void c_havok_ball_socket::build(s_havok_solver_input const *input, s_havok_solve
 // @retail 0x3149e0
 void c_havok_spring::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {
-	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input, (s_havok_joint_operation_cursors *)output, (long)results, (long)sizeof(s_havok_solver_result));
+	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input, (s_havok_joint_operation_cursors *)output, (long)results, k_havok_solver_result_stride);
 	void *second_body = body_b;
 	s_havok_linear_axis_input row;
 	((c_transformed_point *)&row.point_a)->transform(havok_constraint_get_body_transform(body_a), &pivot_a);
