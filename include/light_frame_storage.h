@@ -11,7 +11,8 @@
 
 enum { k_shadow_light_components = 3 };
 
-/* The frame starts with s_light_frame. When both points coincide, light_shape_compute_extents
+/* The arrays initialize the points and vectors of s_light_source_frame below.
+   The frame starts with s_light_frame. When both points coincide, light_shape_compute_extents
    uses the forward axis as the direction of the light. */
 struct s_light_frame_defaults
 {
@@ -45,6 +46,34 @@ struct s_light_frame_defaults
 	real secondary_color_fade;
 	real shadow_filter_fade;
 };
+
+/* The renderer reads the array defaults above as points and vectors. This view also
+   starts at frame in s_light_datum for lights in the level. */
+struct s_light_source_frame
+{
+	point3f position;
+	point3f endpoint;
+	real clip_distance;
+	point3f map_entry_point;
+	vector3f forward;
+	vector3f up;
+	real radius;
+	real camouflage_fade;
+	real scale;
+	real fraction;
+	vector3f primary_color;
+	vector3f secondary_color;
+	real intensity;
+	real texture_offsets[k_light_texture_offset_count];
+	real shadow_opacity;
+	real shadow_resolution_scale;
+	real distance_fade;
+	real secondary_color_fade;
+	real shadow_filter_fade;
+};
+
+CHECK_SIZE(s_light_source_frame, sizeof(s_light_frame_defaults));
+CHECK_OFFSET(s_light_source_frame, shadow_opacity, 0x74);
 
 /* The renderer initializes the defaults here and reads the same bytes through its shadow light views. */
 struct s_light_frame_storage

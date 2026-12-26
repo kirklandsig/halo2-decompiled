@@ -52,7 +52,7 @@ struct s_frame_camera
 	short left;
 	short bottom;
 	short right;
-	byte outer[8]; /* Pixel rectangle spanned by the field of view. */
+	byte safe_area[8]; /* Pixel rectangle spanned by the field of view. */
 	real near_distance; /* Clip distances are in world units. Zero selects the camera's near clip plane. */
 	real far_distance;
 	byte near_clip_plane_and_crop[0x74 - 0x48]; /* Also holds the optional pixel offset. */

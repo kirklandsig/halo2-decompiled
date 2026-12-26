@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // Replicate weapon fire and projectile impacts in distributed games.
 
+#include "items.h"
 #include "object_kinds.h"
 #include "weapons.h"
 #include "weapon_definition.h"
@@ -22,7 +23,6 @@
 
 enum
 {
-	k_item_carried_flag = 1,
 	_barrel_tracks_stored_target_bit = 13,
 	k_shot_object_count = 2,
 	k_impact_object_count = 1

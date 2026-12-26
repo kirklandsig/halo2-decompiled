@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "localized_string_table_records.h"
 #include "physical_memory_stages.h"
 #include "online_tasks.h"
 #include "party_and_match_sessions.h"
@@ -73,22 +74,6 @@ void main_map_enter_unloaded_state(void)
 	g_main_map_state = _main_map_texture_cache_only;
 }
 
-/* The globals tag has one 0x1c-byte string table per language. */
-struct s_main_game_string_table
-{
-	void *references;
-	void *utf8_text;
-	byte unknown08[0x18 - 8];
-	bool loaded;
-	byte unknown19[3];
-};
-
-struct s_main_game_string_tables
-{
-	byte unknown000[0x188];
-	s_main_game_string_table tables[1];
-};
-
 long language_from_console_setting(long console_language);
 void sound_cache_unload_map(void);
 void texture_cache_dispose_from_old_map(void);
@@ -131,11 +116,11 @@ void main_map_release_memory_stage(bool unload)
 			g_game_language = language_from_console_setting(XGetLanguage());
 			language = g_game_language;
 		}
-		s_main_game_string_table *table = &((s_main_game_string_tables *)g_globals_tag)->tables[language];
+		s_string_table *table = &((s_string_table_globals *)g_globals_tag)->tables[language];
 		if (table->loaded)
 		{
 			table->references = NULL;
-			table->utf8_text = NULL;
+			table->data = NULL;
 			table->loaded = false;
 		}
 
@@ -180,11 +165,11 @@ void main_map_unload_caches(void)
 		g_game_language = language_from_console_setting(XGetLanguage());
 		language = g_game_language;
 	}
-	s_main_game_string_table *table = &((s_main_game_string_tables *)g_globals_tag)->tables[language];
+	s_string_table *table = &((s_string_table_globals *)g_globals_tag)->tables[language];
 	if (table->loaded)
 	{
 		table->references = NULL;
-		table->utf8_text = NULL;
+		table->data = NULL;
 		table->loaded = false;
 	}
 
@@ -355,7 +340,6 @@ void main_menu_build_game_options(s_game_options *options, long reason)
 	session_options_add_local_players(k_main_menu_local_player_count, options);
 }
 
-struct s_string_table;
 bool string_table_load(s_string_table *table);
 void animation_cache_activate(void);
 void geometry_cache_initialize_for_new_map(void);
@@ -374,7 +358,7 @@ void main_map_activate_caches(bool reuse_caches, char const *map_name)
 	if (!reuse_caches)
 	{
 		animation_cache_activate();
-		string_table_load((s_string_table *)&((s_main_game_string_tables *)g_globals_tag)->tables[current_language()]);
+		string_table_load(&((s_string_table_globals *)g_globals_tag)->tables[current_language()]);
 		geometry_cache_initialize_for_new_map();
 		g_texture_cache_shared_data_preferred = false;
 		g_texture_cache_map_is_closing = false;

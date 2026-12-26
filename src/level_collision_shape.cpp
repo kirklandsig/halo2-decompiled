@@ -3,10 +3,10 @@
 /* Builds a collision BSP's surface collection, search tree and wrapper in the tag's own storage.
    Collision models and instances of level geometry use the same construction. */
 
+#include "structure_geometry.h"
 #include "base_definitions.h"
 #include "layout_checks.h"
 #include "havok_reference.h"
-#include "structure_geometry.h"
 #include "counted_shape_collection.h"
 #include "havok_bsp_rigid_body.h"
 #include "tag_shape_tree.h"

@@ -71,7 +71,7 @@ struct s_light_datum
 	s_location location;
 	long owner_index;
 	long name;  /* Object function that drives the attachment. */
-	short marker_index;  /* Attachment slot on the owner, or NONE. */
+	short attachment_index;  /* Attachment slot on the owner, or NONE. */
 	short color_index;  /* Selects the object tint. */
 	long parent_index;
 	short parent_node_index;  /* attach_position and both axes are relative to this node. */
@@ -188,7 +188,7 @@ struct s_light_animation
 };
 
 /* Light tag fields used by dynamic lights. The renderer reads projection and shadow settings through
-   s_light_projection_definition. */
+   s_light_projection_definition. Object shadows initialize them in s_light_definition_defaults. */
 struct s_light_settings
 {
 	union
@@ -234,8 +234,8 @@ struct s_light_settings
 	short transition;
 	/* Indices into the fade distance tables, 0 to 4. */
 	short fade_distance;
-	short fade_color;  /* Shadow opacity and shadow map resolution. */
-	short fade_range;  /* Secondary color. */
+	short fade_shadow;  /* Shadow opacity and shadow map resolution. */
+	short fade_secondary_color;  /* Secondary color. */
 	byte unknownbe[2];
 	s_light_animation animation;
 };
@@ -263,7 +263,7 @@ CHECK_OFFSET(s_light_datum, fade_radius, 0x34);
 CHECK_OFFSET(s_light_datum, location.cluster_index, 0x48);
 CHECK_OFFSET(s_light_datum, owner_index, 0x4c);
 CHECK_OFFSET(s_light_datum, name, 0x50);
-CHECK_OFFSET(s_light_datum, marker_index, 0x54);
+CHECK_OFFSET(s_light_datum, attachment_index, 0x54);
 CHECK_OFFSET(s_light_datum, color_index, 0x56);
 CHECK_OFFSET(s_light_datum, parent_index, 0x58);
 CHECK_OFFSET(s_light_datum, parent_node_index, 0x5c);

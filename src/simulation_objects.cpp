@@ -3,6 +3,7 @@
    creating and ending the entity of an object, writing and reading an object's creation and state, smoothing
    the motion that a client shows, and giving units their players and actor slots. */
 
+#include "items.h"
 #include "simulation_types.h"
 #include "tag_groups.h"
 #include "object_kinds.h"
@@ -83,7 +84,6 @@ enum
 	k_object_smoothing_active = 1,
 	k_smooth_position = 1,
 	k_smooth_orientation = 2,
-	k_item_carried_flag = 1,
 	_unit_hit_lethal_region_bit = 27,
 	_unit_smooth_acceleration_bit = 28,
 	k_unit_smooth_acceleration = 1 << _unit_smooth_acceleration_bit,

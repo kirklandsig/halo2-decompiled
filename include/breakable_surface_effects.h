@@ -8,7 +8,7 @@
 #include "layout_checks.h"
 #include "damage_report.h"
 
-/* The start of s_damage_event in damage.cpp. The host sends the origin and normally the direction.
+/* The start of s_damage_event in damage_event.h. The host sends the origin and normally the direction.
    A zero or straight-up direction is omitted. The client uses straight up for either. */
 struct s_surface_shatter_event
 {

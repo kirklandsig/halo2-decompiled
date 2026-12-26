@@ -5,6 +5,7 @@
    g_game_subsystem_callback_table, the start and stop functions of every part of the game.
    Taking the address of an argument keeps its stack slot available for later reads. */
 
+#include "items.h"
 #include "tag_groups.h"
 #include "saved_game_variant_types.h"
 #include "object_kinds.h"
@@ -5244,7 +5245,7 @@ enum
 void __stdcall player_name_draw_label(c_text_string const *text, real alpha, point2f const *point)
 {
 	long font_index = (g_render_player_view_count <= 1) + (long)k_split_screen_name_font;
-	short_rectangle2d bounds = g_render_view_storage.camera.inner_bounds;
+	short_rectangle2d bounds = g_render_view_storage.camera.safe_area;
 	s_font_header *font = font_get(g_font_index_table[font_index]);
 	long height = k_fallback_name_height;
 	if (font)
@@ -5477,7 +5478,6 @@ void game_engine_create_map_item(s_netgame_entry_state *entries, long index)
 
 enum
 {
-	k_item_carried_flag = 1,
 	k_cleanup_period_ticks = 30,
 	k_garbage_bit = 14,
 	k_breakable_surface_state_size = 0x4201,

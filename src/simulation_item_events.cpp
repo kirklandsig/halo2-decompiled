@@ -4,6 +4,7 @@
    picked up, dropped or put away, touched devices, and the events of the multiplayer rules. What the numbered
    methods do is explained in unit_player_and_surface_entities.h (entities) and event_definitions.h (events). */
 
+#include "items.h"
 #include "simulation_types.h"
 #include "game_engine_events.h"
 #include "simulation_event_dispatch_and_controls.h"
@@ -109,7 +110,6 @@ enum
 	_game_event_territories = 9,
 	_bomb_return_effect = 1,
 	k_weapon_pickup_mode_count = 8,
-	k_item_carried_flag = 1,
 	k_detonation_effect_flag = 1,
 	k_attached_detonation_effect_flag = 2,
 	k_detonation_sound_flag = 8

@@ -1500,7 +1500,7 @@ void __stdcall object_link_to_parent_node(long parent_index, long child_index, s
 	else if (object->next_sibling_index != NONE)
 		allowed = false;
 	if (((1 << object->object_type) & k_object_item_mask) &&
-		(((s_attachment_object_view *)object)->item_flags_low & k_item_carried) &&
+		(((s_attachment_object_view *)object)->item_flags_low & k_item_carried_flag) &&
 		((s_attachment_object_view *)object)->carrier_unit_index != parent_index)
 		allowed = false;
 	for (long ancestor = parent_index; ancestor != NONE;

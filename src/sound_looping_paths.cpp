@@ -82,8 +82,8 @@ struct s_loop_path_target
 	bool use_alternate_tracks;
 };
 
-/* An ambient s_looping_sound in g_object_looping_sounds. gain is its scale and decibels its
-   ambient_gain_bits. source indexes the background sounds of the structure given by bsp_index. */
+/* Ambient loops use s_decibels for the gain that s_looping_sound_datum in
+   looping_sound_tag_lookup.h holds as ambient_gain_bits. */
 struct s_loop_path_datum
 {
 	short salt;
@@ -91,13 +91,14 @@ struct s_loop_path_datum
 	byte type;	/* e_object_looping_sound_type */
 	word flags;	/* e_object_looping_sound_bit */
 	short attachment_index;
-	real gain;
-	long tag;
+	real scale;
+	long tag_index;
 	s_decibels decibels;
-	char source;
+	char ambient_source_index;
 	char bsp_index;
-	short cluster;
+	short cluster_index;
 };
+CHECK_SIZE(s_loop_path_datum, 0x18);
 
 /* A sound that takes over from the background: suppression, from 0 to 1, lowers the other loops, and tag is a
    loop of its own at a linear gain. No caller of sound_ambience_update_loops gives one. */
@@ -137,7 +138,7 @@ PRIVATE inline real sound_inside_gain(s_loop_path_sound const *sound)
 
 PRIVATE inline long loop_path_source(s_loop_path_datum const *sound)
 {
-	return sound->type == _object_looping_sound_ambient ? (long)sound->source : NONE;
+	return sound->type == _object_looping_sound_ambient ? (long)sound->ambient_source_index : NONE;
 }
 
 PRIVATE inline real loop_path_pin(real blend, real lower, real upper)
@@ -237,7 +238,7 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 		{
 			s_loop_path_datum *sound = loop_path_get(pool, index);
 			word_flags_set(&sound->flags, _object_looping_sound_explicit_control_bit, true);
-			sound->gain = gain;
+			sound->scale = gain;
 		}
 	}
 	return index;
@@ -419,7 +420,7 @@ void __stdcall sound_ambience_update_loops(s_loop_path_bsp *bsp, long listener, 
 		for (long j = 0; j < existing.count; j++)
 		{
 			long candidate = existing.elements[j];
-			if (candidate != NONE && loop_path_get(g_object_looping_sounds, candidate)->tag == targets.elements[i].tag)
+			if (candidate != NONE && loop_path_get(g_object_looping_sounds, candidate)->tag_index == targets.elements[i].tag)
 			{
 				index = candidate;
 				bit_vector_set(used, j, true);
@@ -446,10 +447,10 @@ void __stdcall sound_ambience_update_loops(s_loop_path_bsp *bsp, long listener, 
 			word_flags_set(&sounds[index & 0xffff].flags, _object_looping_sound_alternate_bit,
 				targets.elements[i].use_alternate_tracks);
 			sounds[index & 0xffff].bsp_index = (char)g_scenario_loaded_structure;
-			sounds[index & 0xffff].cluster = (short)targets.elements[i].cluster;
-			sound_apply_limited_delta(&sounds[index & 0xffff].gain,
-				targets.elements[i].gain - sounds[index & 0xffff].gain, targets.elements[i].step);
-			sounds[index & 0xffff].source = (char)targets.elements[i].source;
+			sounds[index & 0xffff].cluster_index = (short)targets.elements[i].cluster;
+			sound_apply_limited_delta(&sounds[index & 0xffff].scale,
+				targets.elements[i].gain - sounds[index & 0xffff].scale, targets.elements[i].step);
+			sounds[index & 0xffff].ambient_source_index = (char)targets.elements[i].source;
 		}
 	}
 
@@ -466,7 +467,7 @@ void __stdcall sound_ambience_update_loops(s_loop_path_bsp *bsp, long listener, 
 			real gain = loop_path_linear(sound->decibels);
 			real delta = 0.0f - gain;
 			sound_apply_limited_delta(&gain, delta, step);
-			sound_apply_limited_delta(&sound->gain, 0.0f - sound->gain, step);
+			sound_apply_limited_delta(&sound->scale, 0.0f - sound->scale, step);
 			if (fabs(gain) < 0.0001f)
 				loop_path_get(g_object_looping_sounds, iterator.datum_index)->flags |=
 					(long)(1 << _object_looping_sound_stop_requested_bit);
@@ -481,7 +482,7 @@ void __stdcall sound_ambience_update_loops(s_loop_path_bsp *bsp, long listener, 
 		detail = bsp->sounds[primary_sound].detail_tag;
 	long *slot = &g_object_looping_sound_globals->indices[listener * k_ambient_indices_per_listener];
 	long index = *slot;
-	if (index != NONE && loop_path_get(g_object_looping_sounds, index)->tag != detail)
+	if (index != NONE && loop_path_get(g_object_looping_sounds, index)->tag_index != detail)
 	{
 		word_flags_set(&loop_path_get(g_object_looping_sounds, index)->flags, _object_looping_sound_stop_requested_bit, true);
 		*slot = NONE;

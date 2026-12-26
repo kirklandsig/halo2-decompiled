@@ -5325,7 +5325,7 @@ bool __stdcall unit_give_weapon(long unit_index, long weapon_index, short mode)
 	{
 		goto done;
 	}
-	bool already_carried = TEST_FIELD_BIT(((s_weapon_firing_view *)weapon)->item_flags & k_item_carried);
+	bool already_carried = TEST_FIELD_BIT(((s_weapon_firing_view *)weapon)->item_flags & k_item_carried_flag);
 	if (already_carried)
 	{
 		goto done;

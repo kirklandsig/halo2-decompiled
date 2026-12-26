@@ -355,7 +355,7 @@ bool __stdcall time_synchronize_decode(s_bitstream *stream, long size, s_network
 
 // The comparison callback for clock messages clears all four timestamps to NONE.
 // @retail 0xada90
-bool __stdcall time_synchronize_clear(s_bitstream *stream, long size, s_network_message_time_synchronize *message)
+bool __stdcall time_synchronize_clear(long size, void *first, s_network_message_time_synchronize *message)
 {
 	memset(message->times, 0xff, sizeof(message->times) / 2);
 	memset(message->times + 2, 0xff, sizeof(message->times) / 2);

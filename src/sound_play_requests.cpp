@@ -99,7 +99,7 @@ void sound_marker_initialize(short node_index, point3f const *position, vector3f
 		if ((1 << header->type) & k_object_weapon_flag)
 		{
 			s_weapon_firing_view *weapon = (s_weapon_firing_view *)header->object;
-			if (weapon->item_flags & k_item_carried)
+			if (weapon->item_flags & k_item_carried_flag)
 			{
 				long unit_index = weapon->unit_index;
 				if (unit_index != NONE)

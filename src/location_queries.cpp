@@ -2,6 +2,8 @@
 /* The game uses structure clusters to check visibility, hearing conditions and submersion.
    These queries also help place points inside the structure and find named scenario objects. */
 
+#include "sound_permutation_timing.h"
+#include "sound_portal_paths.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "object_queries.h"
@@ -16,8 +18,7 @@
 
 enum
 {
-	k_point_raise_maximum_attempts = 150,
-	k_scenario_object_name_length = 0x20
+	k_point_raise_maximum_attempts = 150
 };
 
 #define k_point_raise_step_z 0.05f
@@ -32,15 +33,6 @@ long point_raise_into_structure(long object_index, point3f *point)
 		point->z += k_point_raise_step_z;
 	return attempts == 0;
 }
-
-struct s_cluster_environment_entry
-{
-	byte unknown00[0x24];
-	long looping_sound_index;
-	byte unknown28[0x64 - 0x28];
-};
-CHECK_SIZE(s_cluster_environment_entry, 0x64);
-CHECK_OFFSET(s_cluster_environment_entry, looping_sound_index, 0x24);
 
 // Only the low byte of the looping sound flags is read here.
 struct s_looping_sound_tag_flags
@@ -58,40 +50,24 @@ bool location_is_hard_to_see_in(s_location const *location)
 	bool result = false;
 	if (cluster->sound_index != NONE && cluster->sound_index < bsp->sound_count)
 	{
-		s_cluster_environment_entry *entry = (s_cluster_environment_entry *)bsp->sounds + cluster->sound_index;
-		if (entry->looping_sound_index != NONE)
+		s_loop_path_sound *entry = bsp->sounds + cluster->sound_index;
+		if (entry->tag != NONE)
 			result = (((s_looping_sound_tag_flags const *)
-				g_tag_instances[entry->looping_sound_index & 0xffff].bytes)->flags &
+				g_tag_instances[entry->tag & k_sound_tag_index_mask].bytes)->flags &
 				_looping_sound_hard_to_see_flag) != 0;
 	}
 	return result;
 }
-
-struct s_scenario_name_entry
-{
-	char name[k_scenario_object_name_length];
-	short type;
-	short index;
-};
-CHECK_SIZE(s_scenario_name_entry, 0x24);
-
-struct s_scenario_name_table
-{
-	byte unknown00[0x48];
-	long count;
-	s_scenario_name_entry *entries;
-};
-CHECK_OFFSET(s_scenario_name_table, entries, 0x4c);
 
 // Return the name table position of the first case-sensitive match, or NONE.
 // The entry's index identifies the placement within its object type.
 // @retail 0x11c0b0
 short scenario_find_object_name(char const *name, s_scenario_name_table *table)
 {
-	s_scenario_name_entry *entries;
-	for (short i = 0; i < table->count; i++)
+	s_scenario_object_name *entries;
+	for (short i = 0; i < table->object_name_count; i++)
 	{
-		entries = table->entries;
+		entries = table->object_names;
 		if (!strcmp(entries[i].name, name))
 			return i;
 	}
@@ -118,8 +94,7 @@ bool location_is_visible_to_players(s_location const *location)
 	return bit_vector_test(g_current_game->visible_clusters, cluster_index);
 }
 
-/* Some callers use location_point_in_zone_inline directly to match the original's code. Actors and effects also call
-   the inline test directly. */
+/* Actors and effects also use location_point_in_zone_inline directly to match the original's code. */
 __declspec(noinline) bool location_point_is_submerged(
 	s_location const *location, point3f const *point, short *material_type);
 

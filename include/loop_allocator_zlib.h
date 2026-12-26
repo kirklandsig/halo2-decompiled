@@ -5,13 +5,7 @@
 
 #include "loop_allocator.h"
 
-/* The pool includes the allocator header and room to align its first block. */
-enum
-{
-	k_zlib_pool_alignment = 16,
-	k_zlib_pool_overhead = (long)sizeof(s_loop_allocator) + k_zlib_pool_alignment,
-	k_zlib_cache_updates = 90
-};
+enum { k_zlib_cache_updates = 90 };
 
 #define k_zlib_borrow_timeout_seconds 1.0f
 

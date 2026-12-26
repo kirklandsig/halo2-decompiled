@@ -202,70 +202,6 @@ struct s_noise_point
 };
 CHECK_SIZE(s_noise_point, 0x18);
 
-// liquid_queue_draw supplies the marker axes and packs opacity into one byte.
-// First-person weapons use fewer subdivisions.
-struct s_liquid_draw_payload
-{
-	bool is_weapon_view;
-	byte opacity;
-	byte unknown02[2];
-	long object_index;
-	long definition_index;
-	long liquid_index;
-	point3f position;
-	point3f endpoint;
-	vector3f forward;
-	vector3f up;
-};
-CHECK_SIZE(s_liquid_draw_payload, 0x40);
-
-// The strips share the arc's bitmap tag. Each selects a bitmap within it and supplies its own curves.
-struct s_liquid_strip
-{
-	byte unknown00[0xc];
-	short bitmap_index;
-	byte unknown0e[2];
-	s_tag_data half_height_curve;
-	s_tag_data color_curve;
-	s_tag_data opacity_curve;
-	s_tag_data facing_opacity_curve;
-	s_tag_data half_width_curve;
-};
-
-// The copies share a cone and rotate about the marker's forward axis.
-struct s_liquid_arc
-{
-	byte flags;
-	byte unknown01;
-	short exponent;
-	real length;
-	short copies;
-	byte unknown0a[2];
-	real cone_angle;
-	real period;
-	byte unknown14[0x20 - 0x14];
-	long effect_tag_index;
-	byte unknown24[4];
-	long bitmap_tag_index;
-	byte unknown2c[0xd4 - 0x2c];
-	long strip_count;
-	s_liquid_strip *strips;
-	s_tag_data amplitude_curve;
-	s_tag_data alpha_curve;
-};
-
-struct s_liquid_arc_definition
-{
-	short unknown00;
-	short kind;
-	byte unknown04[0x40 - 4];
-	real near_distance;
-	real far_distance;
-	byte unknown48[0x68 - 0x48];
-	long arc_count;
-	s_liquid_arc *arc_list;
-};
-
 // This view of the trace result lets the sound inherit the hit location as an s_location.
 struct s_liquid_collision
 {
@@ -281,7 +217,6 @@ struct s_liquid_collision
 };
 
 CHECK_SIZE(s_liquid_strip, 0x38);
-CHECK_SIZE(s_liquid_arc, 0xec);
 CHECK_OFFSET(s_liquid_arc, exponent, offsetof(s_random_draw_definition, exponent));
 CHECK_OFFSET(s_liquid_arc, period, offsetof(s_random_draw_definition, period));
 CHECK_OFFSET(s_liquid_arc, strips, 0xd8);
@@ -298,10 +233,10 @@ long __stdcall liquid_build_noise_arc(bool reduced, dword seed,
 void __stdcall liquid_draw(void *payload_data)
 {
 	s_liquid_draw_payload *payload = (s_liquid_draw_payload *)payload_data;
-	if (payload->definition_index == NONE)
+	if (payload->tag_index == NONE)
 		return;
-	s_liquid_arc_definition *definition =
-		(s_liquid_arc_definition *)g_tag_instances[payload->definition_index & 0xffff].bytes;
+	s_liquid_definition *definition =
+		(s_liquid_definition *)g_tag_instances[payload->tag_index & 0xffff].bytes;
 	if (definition->arc_count <= 0)
 		return;
 

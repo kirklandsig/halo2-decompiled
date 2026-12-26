@@ -1126,9 +1126,9 @@ void player_hint_draw(long local_player_index)
 	limits.bottom = SHRT_MAX;
 	short_rectangle2d bounds, measured;
 	text_measure_string(text, &limits, &bounds, &measured, 1.0f);
-	long center_x = (g_render_view_storage.camera.inner_bounds.left + g_render_view_storage.camera.inner_bounds.right) / 2 -
+	long center_x = (g_render_view_storage.camera.safe_area.left + g_render_view_storage.camera.safe_area.right) / 2 -
 		g_render_view_storage.camera.left;
-	long center_y = (g_render_view_storage.camera.inner_bounds.top + g_render_view_storage.camera.inner_bounds.bottom) / 2 -
+	long center_y = (g_render_view_storage.camera.safe_area.top + g_render_view_storage.camera.safe_area.bottom) / 2 -
 		g_render_view_storage.camera.top;
 	long half_width = (short)(bounds.right - bounds.left) / 2 + k_hint_horizontal_padding;
 	long half_height = (short)(bounds.bottom - bounds.top) / 2 + k_hint_vertical_padding;

@@ -1218,15 +1218,8 @@ bool squad_is_in_group(long squad_index, long group_index)
 	return result;
 }
 
-struct s_squad_record_iterator
-{
-	s_squad_datum *squad;
-	s_record_pool_iterator records;
-	long squad_index;
-};
-
 /* Returns the next squad of the walk, or NULL. squad_index of the iterator is not set. */
-PRIVATE __forceinline s_squad_datum *next_squad_record(s_squad_record_iterator *iterator)
+PRIVATE __forceinline s_squad_datum *next_squad_record(s_squad_pool_iterator *iterator)
 {
 	s_squad_datum *result = NULL;
 	if (g_ai_shared_state->active)
@@ -1249,7 +1242,7 @@ void __stdcall squad_on_object_deleted(long object_index)
 {
 	// The object index stays on the stack during the squad walk to match the original's code.
 	long const *object_reference = &object_index;
-	s_squad_record_iterator iterator;
+	s_squad_pool_iterator iterator;
 	if (g_ai_shared_state->active)
 	{
 		iterator.records.data = g_squads;
@@ -1489,7 +1482,7 @@ real squad_get_nearest_area_distance(long squad_index, long actor_index, short m
 	return result;
 }
 
-PRIVATE __forceinline s_squad_datum *squad_find_next_allocated(s_squad_record_iterator *iterator);
+PRIVATE __forceinline s_squad_datum *squad_find_next_allocated(s_squad_pool_iterator *iterator);
 
 /* Returns the active squad with the lowest weighted area distance below 15, or NONE. Enemy squads are
    excluded. Multiply distance by 1.333 for another team and by 0.666 for the squad recorded when the
@@ -1500,7 +1493,7 @@ long actor_find_nearby_squad(long actor_index, short mode)
 	s_actor_view *actor = actor_get(actor_index);
 	real best = k_squad_search_distance;
 	long result = NONE;
-	s_squad_record_iterator iterator;
+	s_squad_pool_iterator iterator;
 	if (g_ai_shared_state->active)
 	{
 		iterator.records.data = g_squads;
@@ -2137,7 +2130,7 @@ void squad_update_activation(void)
 // @retail 0x201df0
 void squad_update_pending_statistics(void)
 {
-	s_squad_record_iterator iterator;
+	s_squad_pool_iterator iterator;
 	if (g_ai_shared_state->active)
 	{
 		iterator.records.data = g_squads;
@@ -2260,7 +2253,7 @@ void __stdcall squad_set_orders(long squad_index, short order_index, long is_own
 
 // The search for the next allocated squad is written out here to match the original's code.
 // The iterator saves the salted datum index and uses its low 16 bits as the slot in the scenario.
-PRIVATE __forceinline s_squad_datum *squad_find_next_allocated(s_squad_record_iterator *iterator)
+PRIVATE __forceinline s_squad_datum *squad_find_next_allocated(s_squad_pool_iterator *iterator)
 {
 	s_squad_datum *result = NULL;
 	if (g_ai_shared_state->active)
@@ -2288,7 +2281,7 @@ PRIVATE __forceinline s_squad_datum *squad_find_next_allocated(s_squad_record_it
 // @retail 0x200d80
 void squad_spawn_on_map_start(void)
 {
-	s_squad_record_iterator iterator;
+	s_squad_pool_iterator iterator;
 	if (g_ai_shared_state->active)
 	{
 		iterator.records.data = g_squads;

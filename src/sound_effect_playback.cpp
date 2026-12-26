@@ -662,13 +662,14 @@ struct s_effect_controller_view
 	byte unknown08[0x1c - 8];
 };
 
-/* an object's looping sound (s_looping_sound in object_looping_sound_playback.cpp) */
+/* The effect reads playback_state as char and only the low flag byte of s_looping_sound_datum
+   in looping_sound_tag_lookup.h. */
 struct s_effect_looping_view
 {
 	short salt;
-	char state;	/* e_object_looping_sound_state */
+	char playback_state;	/* e_object_looping_sound_state */
 	byte unknown03;
-	byte flags;	/* e_object_looping_sound_bit */
+	byte loop_flags;	/* e_object_looping_sound_bit */
 	byte unknown05[0x18 - 5];
 };
 
@@ -703,8 +704,8 @@ void __stdcall sound_effect_play_entries(long effect_index, long mode)
 	if (effect->type == _sound_effect_of_looping_sound)
 	{
 		s_effect_looping_view *looping = &((s_effect_looping_view *)g_object_looping_sounds->data)[effect->sound_index & 0xffff];
-		loop_snapshot.alternate = (bool)((looping->flags >> _object_looping_sound_alternate_bit) & 1);
-		loop_snapshot.repeat_state = looping->state;
+		loop_snapshot.alternate = (bool)((looping->loop_flags >> _object_looping_sound_alternate_bit) & 1);
+		loop_snapshot.repeat_state = looping->playback_state;
 	}
 
 	s_sound_companion_event_group *definition = effect->definition;

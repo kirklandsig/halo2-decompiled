@@ -265,8 +265,8 @@ long link_connection_send_capacity(s_link_connection *connection)
 	if (connection->state == _link_connection_state_established &&
 		(connection->flags & _link_connection_message_stream_flag))
 	{
-		s_network_stream_window *window = &network_message_stream_get(connection->message_stream_index)->window;
-		result = (window->end - window->next + k_stream_window_size) << k_stream_fragment_size_shift;
+		s_sequence_window *window = &network_message_stream_get(connection->message_stream_index)->window;
+		result = (window->oldest - window->newest + k_stream_window_size) << k_stream_fragment_size_shift;
 	}
 	return result;
 }
@@ -553,8 +553,8 @@ void link_connection_update_acknowledgement_stream(s_link_connection *connection
 			{
 				bool delivered = event != _packet_event_lost;
 				s_connection_client_iterator iterator;
-				// The lost flag selects clients that receive both delivery and loss reports in send order.
-				connection_client_iterator_new(&iterator, _connection_client_lost_flag);
+				// Clients receive delivery and loss reports in send order when packets retire.
+				connection_client_iterator_new(&iterator, _connection_client_retired_flag);
 				while (link_connection_next_client(connection, &iterator))
 					iterator.client->message_retired(message_sequence, delivered);
 				if (connection->owner)
@@ -601,7 +601,7 @@ bool link_connection_read_packet(s_link_connection *connection, s_bitstream *str
 	if (!out_of_band)
 		stream_begin_reading(stream);
 	dword required_flags;
-	if (connection->callback && connection->callback->include_all_clients)
+	if (connection->callback && connection->callback->is_established)
 	{
 		required_flags = k_all_connection_clients;
 		connection->read_by_all_clients = true;
@@ -656,7 +656,7 @@ bool link_connection_read_packet(s_link_connection *connection, s_bitstream *str
 		{
 			link_connection_reset_timer(connection, _link_connection_timer_packet_received);
 			link_connection_update_acknowledgement_stream(connection);
-			// Keep the lookup inline here as in the original packet reader.
+			// The packet reader spells out the stream lookup to match the original's code.
 			if (connection->flags & _link_connection_acknowledgement_stream_flag)
 				((c_network_acknowledgement_stream *)network_acknowledgement_stream_get(
 					connection->acknowledgement_stream_index))->mark_received(sequence);
@@ -681,12 +681,12 @@ bool link_connection_read_packet(s_link_connection *connection, s_bitstream *str
 }
 
 /* Sequence numbers skip NONE because it marks a peer whose sequence is still unknown. */
-static inline long link_next_sequence(s_link *link)
+static inline long link_next_sequence(c_packet_link *link)
 {
-	long sequence = link->sequence;
-	link->sequence = sequence + 1;
-	if (link->sequence == NONE)
-		link->sequence = 0;
+	long sequence = link->m_sequence;
+	link->m_sequence = sequence + 1;
+	if (link->m_sequence == NONE)
+		link->m_sequence = 0;
 	return sequence;
 }
 
@@ -703,7 +703,7 @@ void link_connection_connect(s_network_address_and_port const *address, s_link_c
 	long sequence = link_next_sequence(connection->packet_link);
 	connection->local_sequence = sequence;
 	connection->remote_sequence = NONE;
-	if (network_link_add_route((c_packet_link *)connection->packet_link, connection->id, sequence, &connection->address))
+	if (network_link_add_route(connection->packet_link, connection->id, sequence, &connection->address))
 	{
 		if (connection->initiator)
 		{
@@ -735,7 +735,7 @@ static inline void connection_add_handler(s_link_connection *connection, dword c
 /* The requested streams handle packets first, followed by the connection's own client.
    If a stream is unavailable, disposal returns any slots already claimed. */
 // @retail 0x88110
-bool link_connection_initialize(s_link_connection *connection, long id, dword flags, s_link *packet_link,
+bool link_connection_initialize(s_link_connection *connection, long id, dword flags, c_packet_link *packet_link,
 	void *out_of_band_gateway, c_session_message_dispatcher *handler, s_connection_config const *config)
 {
 	bool result = false;
@@ -774,7 +774,7 @@ bool link_connection_initialize(s_link_connection *connection, long id, dword fl
 			result = false;
 		else
 			connection_add_handler(connection,
-				_connection_client_packets_flag | _connection_client_lost_flag | _connection_client_can_close_flag,
+				_connection_client_packets_flag | _connection_client_retired_flag | _connection_client_can_close_flag,
 				(c_connection_client *)network_message_stream_get(connection->message_stream_index));
 	}
 	if (result && (connection->flags & _link_connection_own_client_flag))
@@ -801,7 +801,7 @@ long link_connection_allocate(long unused_connection_name, dword flags)
 		{
 			if (link_connection_get(i)->state == _link_connection_state_free)
 			{
-				if (link_connection_initialize(link_connection_get(i), i, flags, (s_link *)&g_network_runtime_objects.link,
+				if (link_connection_initialize(link_connection_get(i), i, flags, &g_network_runtime_objects.link,
 					&g_network_runtime_objects.gateway, (c_session_message_dispatcher *)&g_network_runtime_objects.handler,
 					&g_network_configuration.connection))
 					result = i;
@@ -837,7 +837,7 @@ inline void link_connection_callback_initialize(s_connection_callback *callback,
 		handler->client = clients[i];
 	}
 	// This byte is also c_simulation_view::is_established. Establishing the view enables its packet client.
-	callback->include_all_clients = false;
+	callback->is_established = false;
 }
 
 /* The repeated mode tests match the original's code. */
@@ -915,7 +915,7 @@ void link_connection_send_packet(bool reliable, s_link_connection *connection, s
 		packet_stream_begin_writing(stream);
 		long capacity = (stream->size_in_bytes << k_bits_per_byte_shift) - stream->bit_position;
 		dword required_flags;
-		if (connection->callback && connection->callback->include_all_clients)
+		if (connection->callback && connection->callback->is_established)
 		{
 			required_flags = k_all_connection_clients;
 			connection->sent_to_all_clients = true;
@@ -977,7 +977,7 @@ void link_connection_send_packet(bool reliable, s_link_connection *connection, s
 		if (size % alignment)
 			stream->size_in_bytes = size + alignment - size % alignment;
 		stream->mode = _bitstream_mode_written;
-		network_link_send_connection_packet((c_packet_link *)connection->packet_link, connection->id,
+		network_link_send_connection_packet(connection->packet_link, connection->id,
 			stream, extra_size, extra, &sent);
 		if (sent > 0)
 		{
@@ -1038,7 +1038,7 @@ void __stdcall link_connection_update(s_link_connection *connection)
 		bool priority = false;
 		bool reliable = false;
 		s_connection_client_iterator iterator;
-		dword required_flags = connection->callback && connection->callback->include_all_clients ?
+		dword required_flags = connection->callback && connection->callback->is_established ?
 			k_all_connection_clients : _connection_client_packets_flag;
 		connection_client_iterator_new(&iterator, required_flags);
 		while (link_connection_next_client(connection, &iterator))

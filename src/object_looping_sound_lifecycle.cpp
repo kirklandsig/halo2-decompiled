@@ -2,6 +2,7 @@
 /* Setting up and resetting the looping sounds that objects, effects, impacts and scripts play, up to 1024 of
    them, when a game or a map starts or ends, with the fades of the sound classes that go with it. */
 
+#include "looping_sound_tag_lookup.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "effects.h"
@@ -15,21 +16,6 @@
 #include "sound_level_constants.h"
 
 void sound_classes_fade_in_map(void);
-
-// For ambient loops the last two fields hold gain and cluster data; for detached loops source_index holds the end tick.
-struct s_object_looping_sound_slot
-{
-	short salt;
-	byte playback_state;
-	char type;
-	word flags;
-	short attachment_index;
-	real scale;
-	long tag_index;
-	long source_index;
-	long function_name;
-};
-CHECK_SIZE(s_object_looping_sound_slot, 0x18);
 
 enum
 {
@@ -60,7 +46,7 @@ static __forceinline short real_to_short(real value)
 void object_looping_sounds_initialize(void)
 {
 	g_object_looping_sounds = data_new_inlined("object looping sounds", k_maximum_object_looping_sounds,
-		(long)sizeof(s_object_looping_sound_slot), 0, g_game_state_allocator);
+		(long)sizeof(s_looping_sound_datum), 0, g_game_state_allocator);
 	g_object_looping_sound_globals = (s_looping_sound_globals *)game_state_reserve_block(
 		"object looping sounds", NULL, sizeof(s_looping_sound_globals));
 }

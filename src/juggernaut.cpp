@@ -480,9 +480,9 @@ long c_juggernaut_engine::get_player_status_message(long player_datum_index, byt
 // @retail 0x192870
 void c_juggernaut_engine::initialize_mode_state(long, s_engine_settings *shared_update)
 {
-	s_juggernaut_update *update = (s_juggernaut_update *)shared_update;
+	s_juggernaut_globals_update *update = (s_juggernaut_globals_update *)shared_update;
 
-	memset(update, 0, sizeof(s_juggernaut_update));
+	memset(update, 0, sizeof(s_juggernaut_globals_update));
 	((c_game_engine_interface *)this)->initialize_shared_settings((s_engine_settings *)shared_update);
 }
 
@@ -491,7 +491,7 @@ void c_juggernaut_engine::initialize_mode_state(long, s_engine_settings *shared_
 // @retail 0x1928b0
 void c_juggernaut_engine::build_mode_update(dword *flags, long, long update_address)
 {
-	s_juggernaut_update *update = (s_juggernaut_update *)update_address;
+	s_juggernaut_globals_update *update = (s_juggernaut_globals_update *)update_address;
 	dword changed = 0;
 	dword mask = *flags & k_match_update_mask;
 
@@ -502,9 +502,9 @@ void c_juggernaut_engine::build_mode_update(dword *flags, long, long update_addr
 	{
 		word players = g_juggernaut_globals->players;
 
-		if (update->players != players)
+		if (update->juggernaut_bitvector != players)
 		{
-			update->players = players;
+			update->juggernaut_bitvector = players;
 			changed |= k_juggernaut_players_flag;
 		}
 	}
@@ -516,7 +516,7 @@ void c_juggernaut_engine::build_mode_update(dword *flags, long, long update_addr
 // @retail 0x192900
 bool c_juggernaut_engine::apply_mode_update(dword flags, long, long update_address)
 {
-	s_juggernaut_update *update = (s_juggernaut_update *)update_address;
+	s_juggernaut_globals_update *update = (s_juggernaut_globals_update *)update_address;
 	bool result = true;
 	dword mask = flags & k_match_update_mask;
 
@@ -525,7 +525,7 @@ bool c_juggernaut_engine::apply_mode_update(dword flags, long, long update_addre
 
 	if (flags & k_juggernaut_players_flag)
 	{
-		word players = update->players;
+		word players = update->juggernaut_bitvector;
 
 		if (g_juggernaut_globals->players != players)
 		{

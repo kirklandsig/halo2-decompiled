@@ -11,6 +11,7 @@
 #include "language.h"
 #include "matchmaking_hopper_defaults.h"
 #include "localized_string_tables.h"
+#include "localized_string_table_records.h"
 #include "unicode_strings.h"
 #include "utf8_string.h"
 #include "matchmaking_hopper.h"

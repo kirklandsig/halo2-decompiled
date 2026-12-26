@@ -1070,7 +1070,7 @@ void __stdcall simulation_view_send_queued_data(c_simulation_view *view)
 			!(connection->flags & _link_connection_message_stream_flag))
 			break;
 		s_network_stream_header *stream = network_message_stream_get(connection->message_stream_index);
-		long occupied = stream->window.next - stream->window.end;
+		long occupied = stream->window.newest - stream->window.oldest;
 		if ((k_stream_window_size - occupied) * k_stream_fragment_size < k_packet_payload_buffer_bytes)
 			break;
 

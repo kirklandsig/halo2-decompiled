@@ -121,10 +121,10 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 		projected_inside_view = false;
 	}
 
-	/* The edge ellipse takes its two radii from the camera's inner rectangle. */
-	real half_width = (real)(g_render_view_storage.camera.inner_bounds.right - g_render_view_storage.camera.inner_bounds.left) * 0.5f;
+	/* The edge ellipse takes its two radii from the camera's safe area. */
+	real half_width = (real)(g_render_view_storage.camera.safe_area.right - g_render_view_storage.camera.safe_area.left) * 0.5f;
 	real half_height =
-		(real)(g_render_view_storage.camera.inner_bounds.bottom - g_render_view_storage.camera.inner_bounds.top) * 0.5f;
+		(real)(g_render_view_storage.camera.safe_area.bottom - g_render_view_storage.camera.safe_area.top) * 0.5f;
 	real half_extent_product = half_height * half_width;
 	real ex = half_height * normalized.x;
 	real ey = half_width * normalized.y;

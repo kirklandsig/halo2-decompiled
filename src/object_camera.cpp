@@ -2,6 +2,7 @@
 /* The object camera: a camera that scripts place at a marker of a named scenario object. The view from it is
    drawn by render_object_camera_view. */
 
+#include "location_queries.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include <string.h>
@@ -15,7 +16,6 @@
 
 enum
 {
-	k_scenario_object_name_length = 0x20,
 	k_camera_marker_limit = 2  // A second match tells us the marker name is ambiguous.
 };
 
@@ -35,14 +35,6 @@ struct s_object_camera
 
 CHECK_SIZE(s_object_camera, sizeof(g_object_camera));
 CHECK_OFFSET(s_object_camera, field_of_view_degrees, 0x28);
-
-struct s_scenario_object_name
-{
-	char name[k_scenario_object_name_length];
-	byte unknown20[4];
-};
-
-CHECK_SIZE(s_scenario_object_name, 0x24);
 
 inline void object_camera_reset(void)
 {

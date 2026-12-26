@@ -4,6 +4,8 @@
    The collector evaluates one argument at a time. A null return means the thread must come back.
    Each argument or result occupies one long. The casts select its low byte, low word or real bits. */
 
+#include "location_queries.h"
+#include "player_slot_state.h"
 #include "object_kinds.h"
 #include "object_datum.h"
 #include "object_tag_definitions.h"
@@ -171,8 +173,6 @@ enum
 	k_no_required_object_header_flags = 0,
 	k_first_animation_frame = 0,
 	k_script_sound_default_label = 0,
-	k_default_campaign_level = 1,
-	k_scenario_object_name_length = 0x20,
 	k_seconds_per_minute = 60,
 	k_last_timer_corner = 4,
 	k_animation_end_margin_ticks = 2,
@@ -405,18 +405,6 @@ struct s_local_player_flags_view
 
 point3f g_screen_fade_color;
 
-// The script can switch tracks and scale a playing loop by tag.
-struct s_looping_sound_script_view
-{
-	byte unknown00[4];
-	word flags;
-	byte unknown06[2];
-	real scale;
-	byte unknown0c[0x18 - 0xc];
-};
-
-CHECK_SIZE(s_looping_sound_script_view, sizeof(s_looping_sound_datum));
-
 struct s_script_sound_track_view
 {
 	byte unknown00[0x14];
@@ -435,21 +423,6 @@ struct s_script_vehicle
 };
 
 CHECK_OFFSET(s_script_vehicle, unknown3ac, 0x3ac);
-
-// A scenario name identifies a placement by type and index.
-struct s_scenario_object_name
-{
-	char name[k_scenario_object_name_length];
-	short type;
-	short index;
-};
-
-struct s_scenario_object_names_view
-{
-	byte unknown00[0x48];
-	long object_name_count;
-	s_scenario_object_name *object_names;
-};
 
 typedef void (__stdcall *hs_object_name_callback)(short name_index);
 
@@ -733,7 +706,7 @@ real objects_distance_to_flag(long list_index, short cutscene_flag_index)
 // @retail 0x29ff60
 void scenario_visit_object_names(char const *substring, hs_object_name_callback callback)
 {
-	s_scenario_object_names_view *scenario = (s_scenario_object_names_view *)g_scenario;
+	s_scenario_name_table *scenario = (s_scenario_name_table *)g_scenario;
 	for (short name_index = 0; name_index < scenario->object_name_count; name_index++)
 	{
 		s_scenario_object_name *object_name = &scenario->object_names[name_index];
@@ -10298,9 +10271,9 @@ extern s_hs_builtin_signature const g_hs_checkpoint_is_current_signature =
 	_hs_type_boolean, 0, hs_checkpoint_is_current, NULL, 0
 };
 
-inline s_looping_sound_script_view *looping_sound_get(long sound_index)
+inline s_looping_sound_datum *looping_sound_get(long sound_index)
 {
-	return (s_looping_sound_script_view *)g_object_looping_sounds->data + (sound_index & k_record_pool_index_mask);
+	return (s_looping_sound_datum *)g_object_looping_sounds->data + (sound_index & k_record_pool_index_mask);
 }
 
 inline void looping_sound_set_scale(long tag_index, real scale)
@@ -10310,7 +10283,7 @@ inline void looping_sound_set_scale(long tag_index, real scale)
 		long sound_index = looping_sound_find_by_tag(tag_index);
 		if (sound_index != NONE)
 		{
-			s_looping_sound_script_view *element = looping_sound_get(sound_index);
+			s_looping_sound_datum *element = looping_sound_get(sound_index);
 			element->scale = real_pin(scale, 0.0f, 1.0f);
 		}
 	}

@@ -4,6 +4,9 @@
 #ifndef SOUND_DRIVER_CHANNEL_PROPERTIES_H
 #define SOUND_DRIVER_CHANNEL_PROPERTIES_H
 
+#include "sound_driver_channels.h"
+#include "layout_checks.h"
+
 /* The flags of a channel's properties. Most of them come from the sound class. */
 enum e_channel_property_flag
 {
@@ -40,7 +43,22 @@ enum e_channel_property_bit
 };
 
 struct s_looping_channel_properties;
-struct s_looping_effect_playback;
+
+/* The driver reads the filter and oscillators separately from the effect data. */
+struct s_looping_effect_playback
+{
+	dword seed;
+	real scale;
+	byte unknown08[8];
+	void const *filter;
+	void const *pitch_lfo;
+	void const *combined_lfo;
+	dword effect_words[k_sound_effect_word_count];
+	dword effect_data_size;
+};
+CHECK_SIZE(s_looping_effect_playback, 0x420);
+CHECK_OFFSET(s_looping_effect_playback, effect_data_size, 0x41c);
+CHECK_OFFSET(s_looping_effect_playback, scale, 4);
 
 /* Update routing and effects. Once initialized, skip stream gain changes below 0.1 dB and pitch changes
    below 1.5 device steps. The left and right send gains are compared with zero each time.

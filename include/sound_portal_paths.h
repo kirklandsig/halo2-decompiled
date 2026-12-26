@@ -41,6 +41,7 @@ struct s_loop_path_sound
 	byte unknown5c[8];
 };
 CHECK_SIZE(s_loop_path_sound, 0x64);
+CHECK_OFFSET(s_loop_path_sound, tag, 0x24);
 CHECK_OFFSET(s_loop_path_sound, range, 0x44);
 
 /* The radius limits the path distance from another cluster. The fade defaults to two seconds when

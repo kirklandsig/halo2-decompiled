@@ -165,11 +165,11 @@ bool first_person_geometry_draw_lights(long mode)
 		if (FIRST_PERSON_LIGHT_RECORDS[cache_index].count <= 0)
 			continue;
 		long light_index = FIRST_PERSON_LIGHT_RECORDS[cache_index].index;
-		s_light_datum *light = (s_light_datum *)(g_lights->data + (light_index & 0xffff) * 0x110);
+		s_light_datum *light = (s_light_datum *)(g_lights->data + (light_index & 0xffff) * (long)sizeof(s_light_datum));
 		byte *definition = g_tag_instances[light->tag_index & 0xffff].bytes;
 		s_light_shape shape;
 		light_prepare_for_render(light_index, &shape, true);
-		if (light->marker_index != NONE)
+		if (light->attachment_index != NONE)
 		{
 			long parent = light->owner_index;
 			while (parent != NONE)

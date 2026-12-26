@@ -4,11 +4,10 @@
 #ifndef DEVICES_H
 #define DEVICES_H
 
-#include "base_definitions.h"
 #include "layout_checks.h"
+#include "base_definitions.h"
 
 #define k_device_can_move_flag 0x100
-#define k_machine_lock_override_flag 0x10
 
 // Devices move toward value. A reset restores the group's initial value.
 struct s_device_group

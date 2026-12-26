@@ -144,7 +144,7 @@ public:
 	long connection_index;  /* Link connection, or NONE when closed. */
 	long local_sequence;  /* Connection sequence when the channel opened. */
 	byte connection_callback[0x75 - 0x44];  /* Storage for the connection callback up to is_established. */
-	byte is_established;  /* Also include_all_clients in the connection callback. */
+	byte is_established;  /* Enables all clients in the connection callback. */
 	byte unknown76[2];
 	bool is_synchronized;
 	byte unknown79[3];

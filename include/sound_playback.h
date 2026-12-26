@@ -11,6 +11,7 @@ enum
 {
 	k_maximum_sound_sources = 384,
 	k_maximum_sound_voices = 128,
+	k_maximum_matching_voices = 16,
 	k_sound_listener_count = k_local_player_limit,	/* one for each local player */
 	k_sound_environment_count = 2,	/* reverbs mixed at once */
 	k_sound_fade_out_milliseconds = 300,
@@ -119,10 +120,28 @@ enum e_sound_pause_request
 	_sound_pause_request_forget	/* clear pause after a load without restarting streams */
 };
 
+// The source group is a subset of the voices playing the same definition.
+struct s_sound_voice_group
+{
+	short count;
+	short voice_indices[k_maximum_matching_voices];
+	short limit;
+	bool started_this_tick;
+	byte unknown25;
+};
+
+struct s_looping_voice_counts
+{
+	s_sound_voice_group definition;
+	s_sound_voice_group source;
+};
+
+CHECK_SIZE(s_sound_voice_group, 0x26);
+CHECK_SIZE(s_looping_voice_counts, 0x4c);
+
 struct s_sound_location_overrides;
 struct s_sound_location_source;
 struct s_looping_track_sound;
-struct s_looping_voice_counts;
 struct s_sound_environment;
 struct s_looping_detail_request;
 struct s_sound_voice;

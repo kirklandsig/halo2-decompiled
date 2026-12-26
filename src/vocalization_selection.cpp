@@ -1145,6 +1145,7 @@ void level_wind_update(void)
 
 	g_level_wind.cell_field.tick++;
 
+	// As in the original, a palette with more than k_wind_cell_limit entries runs past cells.
 	for (i = 0; i < globals->count; i++)
 	{
 		s_weather_palette_entry *source = &globals->sources[i];

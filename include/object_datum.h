@@ -37,7 +37,8 @@ enum
 	k_motion_at_rest = 1 << _object_motion_at_rest_bit
 };
 
-/* The object memory pool holds this part for every kind of object. */
+/* The object memory pool holds this part for every kind of object.
+   s_item_object in items.cpp groups the axes and velocities for rotation. */
 struct s_object_common_datum
 {
 	long definition_index;  /* object tag */

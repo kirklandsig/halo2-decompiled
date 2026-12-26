@@ -2944,16 +2944,6 @@ void light_beam_queue_draw(long object_index, long tag_index, point3f const *pos
 	}
 }
 
-/* The payload of liquid_queue_draw */
-struct s_liquid_draw_request
-{
-	byte is_weapon_view, opacity;
-	byte unknown02[2];
-	long object_index, tag_index, liquid_index;
-	point3f position, endpoint;
-	vector3f forward, up;
-};
-
 // Queues a liquid effect, which liquid_draw draws, for sorted drawing. Without an endpoint it ends where it
 // starts. The opacity from 0 to 1 is kept as a byte.
 // @retail 0x429a0
@@ -2963,8 +2953,8 @@ void liquid_queue_draw(byte is_weapon_view, long object_index, long tag_index, l
 	s_transparent_draw_item *record = (s_transparent_draw_item *)transparent_queue_new_item_cleared();
 	if (record)
 	{
-		s_liquid_draw_request *payload = (s_liquid_draw_request *)record->payload;
-		payload->is_weapon_view = is_weapon_view;
+		s_liquid_draw_payload *payload = (s_liquid_draw_payload *)record->payload;
+		payload->weapon_view_byte = is_weapon_view;
 		payload->object_index = object_index;
 		payload->tag_index = tag_index;
 		payload->liquid_index = liquid_index;
@@ -5893,7 +5883,7 @@ void text_draw_characters(short_rectangle2d const *bounds, short_rectangle2d con
 	/* Without bounds the text gets the whole window. The four fields from camera.top on are one rectangle. */
 	if (!bounds)
 	{
-		wanted_bounds = g_render_view_storage.camera.inner_bounds;
+		wanted_bounds = g_render_view_storage.camera.safe_area;
 		text_rectangle_translate(&wanted_bounds, -g_render_view_storage.camera.left, -g_render_view_storage.camera.top);
 	}
 	else

@@ -74,7 +74,6 @@ enum
 	k_lfo_minimum_modulation = -128,
 	k_lfo_maximum_modulation = 127,
 	k_lfo_maximum_amplitude = 128,
-	k_sound_effect_word_count = 0x100,
 	k_effect_word_shift = 2
 };
 

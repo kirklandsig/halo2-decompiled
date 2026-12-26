@@ -91,11 +91,6 @@ enum
 #define k_scenario_machine_one_sided_for_player_flag 0x10
 #define k_scenario_machine_disable_automatic_closing_flag 0x20
 
-#define k_machine_not_automatic_flag 1
-#define k_machine_disable_automatic_closing_flag 2
-#define k_machine_one_sided_flag 4
-#define k_machine_one_sided_for_player_flag 8
-// In device_export_function this clears _device_function_locked just as a fully open door does.
 #define k_machine_open_on_melee 0x20
 #define k_machine_keyframed_bodies_flag 0x40
 
@@ -261,15 +256,7 @@ enum
 	MACHINE_DOOR_OPEN_TICKS_DELAY = -3
 };
 
-struct s_device_group_view
-{
-	short identifier;
-	word flags;
-	real value;
-	real desired_value;
-};
-
-#define MACHINE_DEVICE_GROUP_GET(index) (&((s_device_group_view *)g_device_groups.groups->data)[(index) & k_datum_index_mask])
+#define MACHINE_DEVICE_GROUP_GET(index) (&((s_device_group *)g_device_groups.groups->data)[(index) & k_datum_index_mask])
 
 /* The floating-point instruction rounds before the low 16 bits become the portal scale. */
 __forceinline short machine_round(real value)

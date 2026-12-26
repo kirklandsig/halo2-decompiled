@@ -66,9 +66,7 @@ enum
 	k_menu_event_button_amount = 0xff,
 
 	k_look_sensitivity_setting_count = k_highest_look_sensitivity - k_lowest_look_sensitivity + 1,
-	k_highest_session_team = 16,
-	/* the campaign level that is offered to a player who has not chosen one */
-	k_default_campaign_level = 1
+	k_highest_session_team = 16
 };
 
 // The upper two bits of s_online_presence hold the multiplayer mode.

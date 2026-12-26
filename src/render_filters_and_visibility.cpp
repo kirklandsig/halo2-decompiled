@@ -4,6 +4,7 @@
    light samples give at a point, and the filters that work on a whole view (blur, bloom, depth of field,
    fade). */
 
+#include "lightmap_object_lookup.h"
 #include "render_state_cache.h"
 #include "shader_pass_records.h"
 #include "geometry_materials.h"
@@ -137,16 +138,6 @@ struct s_slot_key
 	long owner_index;
 	long flare_index;
 };
-
-/* The flags of s_lens_flare_definition that say how fast its visible fraction follows a test */
-struct s_lens_flare_fade_flags
-{
-	byte unknown00[0x28];
-	unsigned short : 4;
-	unsigned short fades_in_faster : 1;
-	unsigned short fades_out_faster : 1;
-};
-
 
 hash_table *g_transparent_plane_table;
 s_render_depth_layer g_render_current_depth_layer;
@@ -445,7 +436,7 @@ void visibility_slots_read_results(void)
 
 										if (slot->size >= sizeof(s_lens_flare_record) && ((s_lens_flare_record *)slot->data)->tag != NONE)
 										{
-											s_lens_flare_fade_flags *flags = (s_lens_flare_fade_flags *)g_tag_instances[((s_lens_flare_record *)slot->data)->tag & 0xffff].bytes;
+											s_lens_flare_definition *flags = (s_lens_flare_definition *)g_tag_instances[((s_lens_flare_record *)slot->data)->tag & 0xffff].bytes;
 											fades_in_faster = TEST_FIELD_BIT(flags->fades_in_faster);
 											fades_out_faster = TEST_FIELD_BIT(flags->fades_out_faster);
 										}
@@ -842,7 +833,7 @@ void __stdcall light_samples_evaluate_at_point(s_light_sample_source const *sour
 	vector3f *direction, point3f const *position)
 {
 	// Callers pass &structure->samples. The count is read through the structure, the entries through source.
-	s_light_sample_structure const *structure = (s_light_sample_structure const *)g_level_baked_lighting->bsp;
+	s_level_lightmap const *structure = g_level_baked_lighting->lighting;
 	if (structure->samples.count > 0)
 	{
 		long count = structure->samples.count;

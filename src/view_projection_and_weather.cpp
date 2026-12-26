@@ -150,23 +150,23 @@ real g_view_default_horizontal_fov;
 // Copied when the program starts.
 static bool const initialize_default_view_angle = (g_view_default_horizontal_fov = g_view_fallback_horizontal_fov, true);
 
-/* The rectangle starting at top is the viewport in pixels. inner_bounds sets the center
-   and vertical span. On a split screen it holds the safe area within the viewport.
+/* The rectangle starting at top is the viewport in pixels. safe_area sets the center
+   and vertical span. On a split screen it lies within the viewport.
    A crop selects a fraction (crop_scale) of the viewport around center_x and center_y, each from -1 to 1.
    Without a crop, has_offset shifts the view in pixels of a 640 by 480 screen. */
 struct s_render_camera_viewport : s_camera_storage
 {
 };
 
-// Returns true and writes left, right, bottom and top in clip space. The inner height spans -1 to 1
+// Returns true and writes left, right, bottom and top in clip space. The height of safe_area spans -1 to 1
 // vertically. The viewport aspect sets the horizontal scale. Cropped and offset views and all views
 // in the main menu scenario use the detail override.
 // @retail 0x2f970
 bool render_camera_get_clip_bounds(s_render_camera_viewport const *view, real *clip_bounds)
 {
-	real center_x = (view->inner_bounds.right + view->inner_bounds.left) * 0.5f;
-	real center_y = (view->inner_bounds.top + view->inner_bounds.bottom) * 0.5f;
-	real vertical_scale = 2.0f / (view->inner_bounds.bottom - view->inner_bounds.top);
+	real center_x = (view->safe_area.right + view->safe_area.left) * 0.5f;
+	real center_y = (view->safe_area.top + view->safe_area.bottom) * 0.5f;
+	real vertical_scale = 2.0f / (view->safe_area.bottom - view->safe_area.top);
 	real horizontal_scale = (real)(view->bottom - view->top) / (view->right - view->left) * vertical_scale;
 	clip_bounds[_clip_bound_left] = (view->left - center_x) * horizontal_scale;
 	clip_bounds[_clip_bound_right] = (view->right - center_x) * horizontal_scale;
@@ -602,7 +602,7 @@ void view_compute_projection_matrices(s_view_camera_fields const *view, box2f co
 CHECK_OFFSET(s_view_setup, location.cluster_index, 0x10);
 CHECK_OFFSET(s_visible_cluster_collection, clusters, 0xa6e);
 
-// Requests resources for clusters visible from the given camera. Insetting the inner rectangle by 48
+// Requests resources for clusters visible from the given camera. Insetting safe_area by 48
 // pixels on each edge expands the search beyond the 640 by 480 viewport. The search temporarily closes
 // the physics scratch pool if it occupies the shared visibility buffer.
 // @retail 0x3f660
@@ -621,11 +621,11 @@ void camera_request_visible_resources(transform4x3f const *matrix)
 	view.top = view.left = 0;
 	view.right = k_screen_width;
 	view.bottom = k_screen_height;
-	*(short_rectangle2d *)&view.inner_bounds.top = *(short_rectangle2d const *)&view.top;
-	view.inner_bounds.left = (short)(view.inner_bounds.left + k_resource_search_viewport_inset);
-	view.inner_bounds.top = (short)(view.inner_bounds.top + k_resource_search_viewport_inset);
-	view.inner_bounds.right = (short)(view.inner_bounds.right - k_resource_search_viewport_inset);
-	view.inner_bounds.bottom = (short)(view.inner_bounds.bottom - k_resource_search_viewport_inset);
+	*(short_rectangle2d *)&view.safe_area.top = *(short_rectangle2d const *)&view.top;
+	view.safe_area.left = (short)(view.safe_area.left + k_resource_search_viewport_inset);
+	view.safe_area.top = (short)(view.safe_area.top + k_resource_search_viewport_inset);
+	view.safe_area.right = (short)(view.safe_area.right - k_resource_search_viewport_inset);
+	view.safe_area.bottom = (short)(view.safe_area.bottom - k_resource_search_viewport_inset);
 	view.has_crop = false;
 	view.center_x = view.center_y = 0.0f;
 	view.has_offset = false;

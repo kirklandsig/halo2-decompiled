@@ -3,6 +3,7 @@
    picking up weapons, ammunition and power-ups, and the loadout carried from one level to the next. Also
    hands a player's action to its unit and takes players out of the game. */
 
+#include "items.h"
 #include "tag_groups.h"
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
@@ -72,7 +73,6 @@
 
 enum
 {
-	k_item_carried_flag = 1,
 	k_no_weapon_objective = 0,
 	_first_machine = 0,
 	k_first_machine_flag = 1 << _first_machine,
