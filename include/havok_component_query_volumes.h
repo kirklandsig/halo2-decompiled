@@ -12,10 +12,12 @@ enum
 	k_havok_property_size = 8
 };
 
-/* Both descriptions start with broad phase type 1. The volumes themselves use type 2.
+/* The two descriptions below are filled in to make a query volume: a box, or a shape in a place. The broad
+   phase, the search for pairs whose bounds overlap, tells a body (broadphase_type 1) from a query volume
+   (type 2). Both descriptions start with type 1, and the volumes made from them use type 2 all the same.
    The box ignores collision_shape.
-   For vehicle boxes, collision_filter holds the collision layer in the low 16 bits and the object slot plus one
-   in the high 16 bits. */
+   For vehicle volumes, collision_filter holds the collision layer in the low 16 bits and the object slot
+   plus one in the high 16 bits. */
 
 /* This view of c_contact_query_bounds_info in havok_bounds_description.h has the game's vectors and releases
    its own properties to match the original's code. */

@@ -36,7 +36,6 @@
 #include "havok_dispatcher_views.h"
 #include "havok_shared_deactivator.h"
 
-#define k_havok_component_tracks_contacts_flag 1
 #define k_havok_component_cleared_on_wake_flag 8
 #define k_havok_overlap_body_pair_offset 0x10
 #define k_havok_face_on_min_normal_dot 0.577
@@ -131,7 +130,7 @@ void havok_release_queued_entities(s_havok_entity_release_queue *references)
 // @retail 0x277840
 c_havok_component_listener::c_havok_component_listener()
 {
-	reference.target = (c_havok_pair_test_target *)this;
+	pair_filter.target = (c_havok_pair_test_target *)this;
 	index = NONE;
 	active = false;
 	havok_release_queued_entities((s_havok_entity_release_queue *)this);

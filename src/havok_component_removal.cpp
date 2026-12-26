@@ -13,15 +13,13 @@
 #include "havok_constraint_entities.h"
 #include "physics_model_blocks.h"
 
-#define k_component_tracks_contacts_flag 1
-#define k_phantom_biped_carrier_flag 0x1000000
-
+/* A slot in g_object_headers, s_object_header_datum, with the object as bytes. */
 struct s_havok_overlap_object_header
 {
 	short identifier;
-	byte field_2;
+	byte flags;
 	byte object_kind;
-	long field_4;
+	byte unknown04[4];
 	byte *instance;
 };
 
@@ -51,8 +49,11 @@ PRIVATE __forceinline byte *havok_object_get_if_valid(long object_index)
 	return object;
 }
 
-// Detaches listeners and removes the component from the world. Objects in its phantoms wake up.
-// A locked world defers removal of bodies and joints.
+// Takes the component's joints, bodies and query volumes out of the physics world and detaches the listeners
+// from the bodies. A locked world defers removal of bodies and joints.
+// A phantom is a volume that tracks the objects overlapping it and can push them. The objects in the
+// component's phantoms wake up. Some phantoms carry bipeds. A walking biped in one of those that names this
+// object as its carrier loses that link.
 // If the component tracks contacts, it also discards its contacts and impacts.
 // @retail 0x1d1260
 void havok_component_remove_from_world(s_havok_component *component)
@@ -65,7 +66,7 @@ void havok_component_remove_from_world(s_havok_component *component)
 	{
 		hkRigidBody *body = component->rigid_bodies.data[body_index].rigid_body;
 		((c_havok_body_activation_listeners *)body)->havok_body_remove_activation_listener(g_havok_component_listener);
-		if ((component->flags & k_component_tracks_contacts_flag) && !body->m_fixed &&
+		if ((component->flags & k_havok_component_tracks_contacts_flag) && !body->m_fixed &&
 			body->m_motion->kind_code() != _havok_motion_kind_keyframed)
 			((c_physics_body_island_view *)body)->entity_observer_detach(
 				(c_havok_entity_observer *)(g_havok_component_listener ?
@@ -91,7 +92,7 @@ void havok_component_remove_from_world(s_havok_component *component)
 			if (havok_object_get_if_valid(overlap->object_index))
 			{
 				object_set_physics_at_rest(overlap->object_index, false);
-				if (rule->flags & k_phantom_biped_carrier_flag)
+				if (rule->flags & k_phantom_rule_sets_biped_carrier_flag)
 				{
 					s_havok_overlap_object_header *other_header =
 						&((s_havok_overlap_object_header *)g_object_headers->data)[overlap->object_index & 0xffff];
@@ -107,7 +108,7 @@ void havok_component_remove_from_world(s_havok_component *component)
 		}
 		component->phantom_overlaps->size = 0;
 	}
-	if (component->flags & k_component_tracks_contacts_flag)
+	if (component->flags & k_havok_component_tracks_contacts_flag)
 	{
 		// impact_delete fills the gap with the last impact and frees the list when it empties.
 		while ((component->impact_list_index == NONE ? 0 :

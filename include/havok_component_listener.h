@@ -1,4 +1,5 @@
-/* All game objects share a listener for contacts and for bodies waking up or falling asleep. */
+/* All game objects share a listener for contacts and for bodies waking up or falling asleep. It also decides
+   which pairs of bodies need a search for the time of first contact within a step. */
 
 #ifndef HAVOK_COMPONENT_LISTENER_H
 #define HAVOK_COMPONENT_LISTENER_H
@@ -43,16 +44,19 @@ struct s_havok_retained_entities
 	}
 };
 
+/* The listener as its pair filter calls it, through the listener's first virtual function table. The first
+   three functions only stand for the listener's destructor, on_entity_deactivated and on_entity_activated. */
 class c_havok_pair_test_target
 {
 public:
-	virtual void slot0() {}
-	virtual void slot1() {}
-	virtual void slot2() {}
+	virtual void destructor_slot() {}
+	virtual void on_entity_deactivated_slot() {}
+	virtual void on_entity_activated_slot() {}
 	virtual bool test(void *first, void *second) { return false; }
 };
 
-// The target decides which pairs need a search for the time of first contact within a step.
+// The physics world asks this filter whether a pair of bodies needs a search for the time of first contact
+// within a step. The target gives the answer.
 class c_havok_pair_filter_callback : public c_sized_reference_base
 {
 public:
@@ -78,7 +82,7 @@ public:
 	s_havok_retained_entities buffer;
 	long index;
 	byte active;
-	c_havok_pair_filter_callback reference;
+	c_havok_pair_filter_callback pair_filter;
 	virtual bool test(s_havok_overlap_body *first, s_havok_overlap_body *second);
 	virtual void on_contact_added(void *event);
 	virtual void on_contact_removed(void *event);
@@ -89,6 +93,6 @@ public:
 
 CHECK_SIZE(c_havok_component_listener, 0x28);
 CHECK_OFFSET(c_havok_component_listener, buffer, 0x8);
-CHECK_OFFSET(c_havok_component_listener, reference, 0x1c);
+CHECK_OFFSET(c_havok_component_listener, pair_filter, 0x1c);
 
 #endif

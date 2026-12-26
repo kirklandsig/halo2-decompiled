@@ -101,7 +101,6 @@ enum
 #define k_havok_shape_key_kind_shift 29
 #define k_impact_record_size 0xa0
 
-#define k_havok_component_tracks_contacts_flag 1
 #define k_havok_component_machine_flag 0x80
 #define k_havok_component_has_movable_body_flag 0x8000
 #define k_havok_component_built_active_flag 0x20000
@@ -112,11 +111,9 @@ enum
 
 #define k_phantom_rule_exclude_players_flag 8
 #define k_phantom_rule_exclude_non_players_flag 16
-#define k_phantom_rule_sets_biped_carrier_flag 0x01000000
 #define k_phantom_rule_exclude_depleted_bipeds_flag 0x08000000
 #define k_phantom_rule_object_type_bit_offset 5
 
-#define k_havok_contact_breakable_surface_flag 8
 #define k_havok_contact_moving_surface_flag 0x20
 #define k_havok_contact_moving_surface_bit 5
 

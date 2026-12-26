@@ -5,6 +5,7 @@
 #include "globals.h"
 #include "havok_component_query_volumes.h"
 #include "havok_object_base.h"
+#include "havok_contact_array.h"
 #include <float.h>
 #include <xmmintrin.h>
 #include "havok_component_closest_point.h"
@@ -19,15 +20,6 @@ enum
 #define k_sse_exception_status_mask 0x3f
 #define k_closest_point_query_radius 0.05f
 
-// The first three components give the point on the second shape. The fourth is the signed
-// separation between the shapes.
-struct s_havok_distance_contact
-{
-	__m128 position;
-	__m128 normal;
-	__m128 field_20;
-};
-
 // This view of s_query_collector_entries uses sizeof in its destructor to match the original's code.
 struct s_query_collector_entries_view
 {
@@ -39,7 +31,7 @@ struct s_query_collector_entries_view
 		if (!(capacity_and_flags & k_havok_array_unowned_flag))
 		{
 			g_havok_memory_allocator->release_block((long)data,
-				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_distance_contact),
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_stored_contact),
 				k_havok_array_block_tag);
 		}
 	}
@@ -49,7 +41,6 @@ struct s_query_collector_entries_view
 #include "havok_query_collector.h"
 #undef HAVOK_DISTANCE_CONTACT_ENTRIES
 
-CHECK_SIZE(s_havok_distance_contact, k_query_contact_entry_size);
 CHECK_SIZE(s_query_collector_entries_view, sizeof(s_query_collector_entries));
 
 // This view of c_havok_sphere_shape in havok_sphere_shape.cpp has only the constructor to match the original's code.
@@ -58,11 +49,13 @@ class c_havok_query_point_sphere_view : public c_havok_object_base
 {
 public:
 	c_havok_query_point_sphere_view(real radius);
-	long field_8;
-	real field_c;
+	long user_value;
+	real radius;
 };
 #undef c_havok_query_point_sphere_view
 
+/* A collision shape, asked only for its kind. The functions before shape_kind keep its place in the
+   virtual function table. */
 class c_havok_query_shape_view
 {
 public:
@@ -74,6 +67,8 @@ public:
 	virtual long shape_kind() { return 0; }
 };
 
+/* What the search reads of the component and its bodies. s_havok_component and hkRigidBody in
+   havok_components.h have the rest. */
 struct s_havok_query_body_view
 {
 	byte field_0[0xc];
@@ -113,12 +108,14 @@ struct s_havok_distance_dispatch
 	t_havok_shape_distance_query closest_point_queries[k_havok_shape_type_count][k_havok_shape_type_count];
 };
 
+/* The query's own copy of the world's s_havok_collision_input_fields. It keeps the filter and the step
+   settings as plain addresses. */
 struct __declspec(align(16)) s_havok_distance_context
 {
 	s_havok_distance_dispatch *dispatcher;
-	long field_4;
+	long filter;
 	real tolerance;
-	long field_c;
+	long step_settings;
 };
 
 struct s_havok_query_world_view
@@ -131,12 +128,12 @@ struct s_havok_query_world_view
 struct s_havok_distance_collector
 {
 	c_query_array_collector collector;
-	s_havok_distance_contact inline_contacts[k_inline_contact_count];
+	s_havok_stored_contact inline_contacts[k_inline_contact_count];
 };
 
-// Queries nonfixed bodies with a sphere of radius 0.05 centered on query_point. The contact with
-// the smallest distance supplies the point and normal. Returns false without changing either output
-// if the component is outside the world or no contact qualifies.
+// Finds the point on the component's nonfixed bodies that lies closest to query_point, and the normal there.
+// The search centers a sphere of radius 0.05 on query_point and takes the contact with the smallest distance.
+// Returns false without changing either output if the component is outside the world or no contact qualifies.
 // @retail 0x183910
 bool havok_component_find_closest_point(long component_index, point3f const *query_point, point3f *closest_point, vector3f *closest_normal)
 {
@@ -189,7 +186,9 @@ bool havok_component_find_closest_point(long component_index, point3f const *que
 				context.dispatcher->closest_point_queries[volume_shape_type][body_shape_type](
 					&volume.collidable.body, body_shape, &context, &found_contacts);
 
-				s_havok_distance_contact *contacts = (s_havok_distance_contact *)found_contacts.entries.data;
+				// A contact's position is the point on the body, with the signed separation of the two
+				// shapes in the fourth component.
+				s_havok_stored_contact *contacts = (s_havok_stored_contact *)found_contacts.entries.data;
 				for (long contact_index = 0; contact_index < found_contacts.entries.count; ++contact_index)
 				{
 					if (smallest_distance > contacts[contact_index].position.m128_f32[3])

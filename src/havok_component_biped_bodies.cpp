@@ -21,7 +21,6 @@ enum
 };
 
 #define k_unit_state_crouching_bit 23
-#define _havok_collision_layer_biped_fallen 10
 
 // Builds a biped's ragdoll bodies or requests a single character body. A fallen biped tries its physics
 // model if the ragdoll is active or _biped_definition_disable_ragdoll_bit prevents it from starting.

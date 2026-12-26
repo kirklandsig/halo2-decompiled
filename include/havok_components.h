@@ -22,10 +22,19 @@ enum
 };
 
 #define k_contact_listener_offset 4
+
+/* Masks for s_havok_component::flags. */
+#define k_havok_component_tracks_contacts_flag 1
+#define k_havok_component_rotation_locked_flag 2
+#define k_havok_component_ignores_gravity_flag 4
 #define k_havok_component_in_world_flag 0x20
+#define k_havok_component_point_tracked_bit 8
+#define k_havok_component_point_tracked_flag (1 << k_havok_component_point_tracked_bit)
+#define k_havok_component_single_root_body_flag 0x200
 #define k_havok_component_uses_physics_model_flag 0x800
 #define k_havok_component_phantoms_active_bit 13
 #define k_havok_component_phantoms_active_flag (1 << k_havok_component_phantoms_active_bit)
+#define k_havok_component_has_phantom_flag 0x4000
 /* Components with phantoms (0x4000) or using a replacement body (0x100000). */
 #define k_havok_component_phantom_or_replacement_mask 0x104000
 
@@ -33,6 +42,9 @@ enum
 #define k_havok_bsp_shape_marker 0xcabcabb0
 
 #define k_havok_recent_impact_seconds 0.35f
+
+/* Bit 3 of s_havok_component_contact::surface_flags marks a surface that can break. */
+#define k_havok_contact_breakable_surface_flag 8
 
 /* Body properties identify the component and the body within it. A moving surface also supplies
    a velocity pointer, zero when absent. */
