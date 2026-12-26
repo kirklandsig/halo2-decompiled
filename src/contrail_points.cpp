@@ -501,7 +501,7 @@ void contrail_emit_at_markers(long contrail_index, short count, bool force_emiss
 						vector3f direction;
 						vector3f root_linear_velocity;
 
-						// Combine the launch root_linear_velocity with motion inherited from the object.
+						// Combine the launch velocity with motion inherited from the object.
 						point->flags = k_contrail_point_is_new_flag | k_contrail_point_changes_state_flag;
 						point->state_index = NONE;
 						point->state_time = 0.0f;

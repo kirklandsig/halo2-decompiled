@@ -922,7 +922,7 @@ bool __stdcall object_tick_before_physics(long object_index)
 			keep_awake |= object_advance_timers(object_index);
 			keep_awake |= object_update_tint_colors(object_index);
 
-			// An keep_awake child keeps its parent awake.
+			// An active child keeps its parent awake.
 			long child = object->first_child_index;
 			while (child != NONE)
 			{

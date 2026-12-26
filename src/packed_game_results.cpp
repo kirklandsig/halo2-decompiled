@@ -589,7 +589,7 @@ void packed_sta_write(s_sta_source const *source, s_packed_sta *packed)
 
 	packed->begin = 'bsta';
 
-	// Each player has a i of statistics, medals and damage categories.
+	// Each player has a row of statistics, medals and damage categories.
 	for (i = 0; i < k_results_slot_count; i++)
 	{
 		packed->entries[i].begin = 'bpst';

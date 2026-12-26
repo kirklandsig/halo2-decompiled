@@ -93,7 +93,7 @@ void simulation_watcher_initialize_machines(s_simulation_world_owner *watcher)
 		observer->owners[_simulation_channel_owner].key_index = NONE;
 		observer->owners[_simulation_channel_owner].local = NONE;
 
-		// The session packs membership into consecutive slots.
+		// The session packs members into consecutive slots.
 		dword mask = (1 << membership->count) - 1;
 		s_machine_address machines[k_machine_mask_bits];
 		memset(machines, 0, sizeof(machines));

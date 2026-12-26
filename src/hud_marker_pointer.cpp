@@ -83,7 +83,7 @@ real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_mark
 			{
 				s_bitmap_element *bitmap = &group->bitmaps[first_bitmap];
 
-				/* The width_multiplier of the pointer and the direction across it. */
+				/* The size of the pointer and the direction across it. */
 				real scale = placement->scale;
 				point2f across;
 				across.x = -placement->forward_j;

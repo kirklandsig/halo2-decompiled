@@ -171,7 +171,7 @@ void __stdcall session_client_update_requests(void *object)
 			else
 			{
 				/* The capped wait bonus uses the party's search time in seconds. A party that fills
-				   a missing team earns an extra bonus. The wait_bonus falls as the party's average level
+				   a missing team earns an extra bonus. The score falls as the party's average level
 				   moves away from the match average. */
 				request->score = 0;
 				long wait_bonus = request->remote.details.search_time * g_network_configuration.request_wait_weight;
@@ -199,7 +199,7 @@ void __stdcall session_client_update_requests(void *object)
 			(XUID *)best->remote.details.common_group_id,
 			best->remote.player_count, best->remote.player_identities, best->remote.hopper_ratings, best->remote.hopper_levels))
 		{
-			/* The host tries to admit the party_index even if publishing the updated roster fails. */
+			/* The host tries to admit the machine even if publishing the updated roster fails. */
 			network_session_host_set_summary(client->session, &current);
 			network_session_reply_join_request(client->session, (long)best->sender_address,
 				(s_session_join_request *)&best->remote, _join_refusal_none);

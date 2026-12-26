@@ -51,7 +51,7 @@ void __stdcall particle_render_sprite_pass(s_interface_definition *definition, l
 	s_particle_tag_view const *sprite = (s_particle_tag_view const *)definition;
 	if (sprite->shader_count > 0)
 	{
-		// Let the pass read the age and random values of this particle system_address.
+		// Let the pass read the age and random values of this particle system.
 		render_context_initialize(&g_particle_sprite_shader_context);
 		g_particle_sprite_shader_context.object_index = system_address;
 		g_particle_sprite_shader_context.read_function_value = (t_shader_input_function)particle_system_get_shader_input;
@@ -176,7 +176,7 @@ void __stdcall particle_render_model_pass(s_interface_definition *definition, lo
 	input_cache.location = 0;
 	input_cache.particle = 0;
 
-	// Bind the model's vertex stream once for the whole location_address.
+	// Bind the model's vertex stream once for the whole location.
 	if (geometry_cache_block_acquire(&model->geometry, k_geometry_block_read_and_wait))
 	{
 		lookup.program = lookup.variant->program;
@@ -189,7 +189,7 @@ void __stdcall particle_render_model_pass(s_interface_definition *definition, lo
 		vertex_shader_apply(g_shader_storage.binding_cache);
 		vertex_compression_set_constants(0, 0);
 
-		// The shader reads system_address inputs by name; look up the vertex input slot for particle color.
+		// The shader reads system inputs by name; look up the vertex input slot for particle color.
 		render_context_initialize(&g_particle_model_shader_context);
 		g_particle_model_shader_context.read_function_value = (t_shader_input_function)particle_system_get_shader_input;
 		g_particle_model_shader_context.object_index = system_address;

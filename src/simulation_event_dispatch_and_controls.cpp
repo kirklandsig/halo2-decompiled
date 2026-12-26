@@ -217,7 +217,7 @@ void c_simulation_event_dispatcher::rate_event(s_simulation_event_header *event,
 		}
 	}
 
-	// Only eligible events need a estimated_bits estimate or a relevance test.
+	// Only eligible events need a size estimate or a relevance test.
 	if (handler->applies_to_recipient(event, observers))
 	{
 		handler->estimate_bits(event, observers, estimated_bits);

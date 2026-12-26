@@ -541,7 +541,7 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 			continue;
 		}
 		// Commands select one of four slots, but the walk saves only the first.
-		// As in the original, selecting any near_segment slot writes past the array.
+		// As in the original, selecting any other slot writes past the array.
 		case 0x60:
 		case 0x61:
 		case 0x62:

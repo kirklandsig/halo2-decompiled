@@ -270,7 +270,7 @@ void sky_get_fog_for_direction(long tag_index, vector3f const *view_direction,
 			normalize3d(&opposite);
 		}
 
-		// Each side uses only its first sample. Fade it between the two limiting opposite_angles.
+		// Each side uses only its first sample. Fade it between the two limiting angles.
 		if (length_sq3f(&direction) > 0.0f)
 		{
 			for (long side = 0; side < k_fog_direction_side_count; side++)

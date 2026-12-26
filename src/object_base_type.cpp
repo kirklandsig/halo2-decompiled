@@ -655,7 +655,7 @@ void __stdcall object_choose_tint_colors(long object_index, dword color_mask, co
 					variant_name = model->variants[variant_index].name;
 				}
 
-				// Only choices for this model variant_name contribute to the total total_weight.
+				// Only choices for this model variant contribute to the total weight.
 				for (long j = 0; choice_count > j; ++j)
 				{
 					s_tint_choice *choice = &entry->choices[j];

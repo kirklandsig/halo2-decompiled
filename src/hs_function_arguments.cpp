@@ -58,7 +58,7 @@ long *__stdcall hs_evaluate_frame_collect_parameters(
 			hs_expression_get((*frame_reference)->expression_node_index)->value)->next_node_index;
 	}
 
-	// A nested call writes into this frame's block when it returns. Resume at the next argument.
+	// A nested call writes into this frame's slot when it returns. Resume at the next argument.
 	if (argument_index < parameter_count &&
 		hs_expression_get(argument_node_index)->type == parameter_types[argument_index])
 	{

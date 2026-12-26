@@ -581,7 +581,7 @@ bool __stdcall machine_tick(long machine_index)
 		}
 	}
 
-	// A request to unit_requests_opening can make the portal visible before the door starts to move.
+	// A request to open can make the portal visible before the door starts to move.
 	if (definition->type == _machine_door)
 	{
 		bool portal_open = false;
@@ -593,7 +593,7 @@ bool __stdcall machine_tick(long machine_index)
 				machine->position != 0.0f;
 		}
 
-		// The unit_requests_opening bit belongs to the portal. Each reference has its own sound obstruction
+		// The open bit belongs to the portal. Each reference has its own sound obstruction
 		// scale, with the range 0 to 1 stored as 0 to 65535.
 		for (long i = machine->first_portal_reference; i < machine->first_portal_reference + machine->portal_reference_count; i++)
 		{
@@ -608,7 +608,7 @@ bool __stdcall machine_tick(long machine_index)
 			MACHINE_PORTAL_SCALES[i] = machine_round(PIN(obstruction, 0.0f, 1.0f) * k_machine_portal_scale_maximum);
 		}
 
-		// The close timer runs only while the door is fully unit_requests_opening.
+		// The close timer runs only while the door is fully open.
 		if (machine->position == 1.0f && !(machine->flags & k_machine_never_closes_flag) &&
 			g_current_game->simulation_mode != _simulation_distributed_client)
 		{

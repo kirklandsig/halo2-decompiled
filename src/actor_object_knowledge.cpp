@@ -59,7 +59,7 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 	short priority = k_reported_prop_priority;
 	bool is_first_notice = false;
 
-	// Use the source's priority if the listener needs to notice the heard_prop_ref_index.
+	// Use the source's priority if the listener needs to notice the prop.
 	if (source_prop_ref_index != NONE)
 	{
 		source = prop_ref_get(source_prop_ref_index);

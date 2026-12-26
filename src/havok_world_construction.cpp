@@ -182,7 +182,7 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	update_pair_capacity = pair_capacity / 2;
 	slots = new c_havok_pair_dispatch_table();
 	volume_pair_listener = new c_havok_world_volume_listener();
-	// The 8 by 8 table starts with default_contact_factory listeners. A body has type 1 and a volume has type 2.
+	// The 8 by 8 table starts with empty listeners. A body has type 1 and a volume has type 2.
 	// Slots 10, 17 and 18 cover both orders of a body and a volume, and pairs of volumes.
 	slots->havok_broadphase_set_pair_listener(10, volume_pair_listener);
 	slots->havok_broadphase_set_pair_listener(17, volume_pair_listener);

@@ -57,7 +57,7 @@ int __cdecl havok_segments_find_closest_points(
 	kept numerator = (kept)second_length_squared * first_along - (kept)second_along * direction_dot;
 	int flags;
 	kept first_fraction;
-	// A zero determinant selects the first segment's end. For nearly parallel direction_dot,
+	// A zero determinant selects the first segment's end. For nearly parallel directions,
 	// the same endpoint replaces an interior fraction to avoid dividing by a tiny determinant.
 	if (numerator * determinant >= (kept)determinant * determinant)
 	{

@@ -619,7 +619,7 @@ void sound_platform_build_effect_buffer(long handle, s_sound_effect_buffer *buff
 
 // Sound through walls, portals and doors
 
-// Measure from the source to the portal nearest the listener and copy the source cluster's door occlusion.
+// Measure from the source to the portal nearest the listener and copy the source cluster's door gain.
 // Without a portal, return full distance attenuation and zero door occlusion.
 // @retail 0x222150
 void sound_portal_get_attenuation(long listener_cluster_index, real const *cluster_occlusions,

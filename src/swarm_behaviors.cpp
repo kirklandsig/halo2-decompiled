@@ -486,7 +486,7 @@ short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot
 
 		if (best_prop_ref_index != NONE)
 		{
-			// Find the nearest_creature_distance_squared unattached, unassigned creature in the swarm to that body.
+			// Find the nearest unattached, unassigned creature in the swarm to that body.
 			s_prop_datum *prop_ref = prop_ref_get(best_prop_ref_index);
 			s_ai_prop *prop = prop_get(prop_ref->prop_index);
 			s_ai_object_iterator iterator;

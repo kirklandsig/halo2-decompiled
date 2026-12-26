@@ -539,7 +539,7 @@ void __stdcall camera_follow_update(void *state, void *input, s_observer_command
 			follow->yaw = 0.f;
 		}
 
-		// Match the track pitch to the combined player and target angles.
+		// Match the track pitch to the combined player and camera angles.
 		s_player_control_view *view = &g_player_control_globals->entries[controls->local_player_index];
 		s_view_angles angles = view->angles;
 		real total_pitch = follow->pitch + angles.pitch;

@@ -2363,7 +2363,7 @@ void __stdcall hs_evaluate_wait_for_condition(short function_index, long thread_
 	long interval_node_index = test->next_node_index;
 	if (initialize)
 	{
-		// Start the timeout before evaluating either interval_node_index argument.
+		// Start the timeout before evaluating either optional argument.
 		*(bool *)condition = false;
 		*start = g_game_time_globals->game_time;
 		*state = _hs_wait_read_timeout;
@@ -2401,7 +2401,7 @@ void __stdcall hs_evaluate_wait_for_condition(short function_index, long thread_
 		name = hs_expression_get(expression->value);
 		hs_thread_evaluate_expression(thread_index, condition, name->next_node_index);
 
-		// Wake at the earlier of the timeout_node_index poll and the deadline.
+		// Wake at the earlier of the next poll and the deadline.
 		long ticks = hs_delay_ticks(*(short *)interval);
 		thread->sleep_until = g_game_time_globals->game_time + (ticks < 1 ? 1 : ticks);
 		if (duration != NONE)

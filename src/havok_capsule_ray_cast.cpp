@@ -251,7 +251,7 @@ s_havok_sphere_cast_answer c_havok_capsule_cast_view::havok_capsule_cast_segment
 		axis_direction = _mm_setzero_ps();
 	}
 
-	// Step back_fraction from the closest point to where the ray enters the endless cylinder. Only the part of the ray
+	// Step back from the closest point to where the ray enters the endless cylinder. Only the part of the ray
 	// at right angles to the axis counts for that.
 	float const along = -havok_capsule_ray_dot3(ray, axis_direction);
 	ray = _mm_add_ps(ray, _mm_mul_ps(_mm_set_ps1(along), axis_direction));
