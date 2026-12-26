@@ -1,7 +1,11 @@
-/* port/graphics/vulkan/draw_sets.h: what a draw hands its shaders: the uniform slot and the descriptor set */
+/* port/graphics/vulkan/draw_sets.h: what a draw hands its shaders. Its constants
+   go into a uniform slot; its descriptor set names that slot, the corners'
+   buffer, the textures and the images it draws on. Beside them stand the
+   framebuffer of a colour image with a depth buffer, and a corner's place on the
+   software rasteriser's step. */
 
-/* a colour image's framebuffer with the depth buffer's image beside it: 1 when
-   it is there */
+/* a colour image's framebuffer with the depth buffer's image beside it, made
+   anew where the last one had another depth buffer; 1 when it is there */
 static int port_vk_both_framebuffer(struct port_vulkan_image *image, struct port_vulkan_image *depth)
 {
 	VkFramebufferCreateInfo info;
@@ -10,7 +14,8 @@ static int port_vk_both_framebuffer(struct port_vulkan_image *image, struct port
 		return 1;
 	if (image->both_framebuffer)
 	{
-		port_vk_flush(PORT_DRAIN_IMAGE);
+		if (!port_vk_flush(PORT_DRAIN_IMAGE))
+			return 0;
 		vkDestroyFramebuffer(port_vk_device, image->both_framebuffer, NULL);
 		image->both_framebuffer = VK_NULL_HANDLE;
 	}
@@ -45,12 +50,9 @@ static float port_vk_on_step(float value)
 	return (float)lrintf((value - 0.5f) * (float)PORT_RASTER_STEP) / (float)PORT_RASTER_STEP + 0.5f;
 }
 
-/* the same place from its step where the caller has it already
-   (port_raster_snap_corners: lrintf of the same product, or the SSE unit's
-   conversion only where both units round to the nearest, which is the same
-   whole number), so a triangle weighed through 1/w takes no second rounding of
-   each corner; a place too far out comes back as it is, as above (one
-   port_raster_snap passes over has no step, and is too far out here too) */
+/* The same place where the caller has its step already (port_raster_snap_corners
+   rounds as port_vk_on_step does), so that no corner is rounded twice. A place
+   too far out has no step and comes back as it is */
 static inline float port_vk_from_step(float value, long step)
 {
 	if (!(fabsf(value) < 32768.0f))
@@ -95,8 +97,8 @@ static void port_vk_pixel_uniforms(struct port_pixel_state const *pixel, struct 
 	u[4 * PORT_U_TESTS] = (float)pixel->alpha_reference;
 	u[4 * PORT_U_TESTS + 1] = pixel->depth_near_test;
 	u[4 * PORT_U_TESTS + 2] = pixel->depth_far;
-	/* the depth offset on w, which the shader adds to the pixel's w (on z
-	   it is in the triangle's plane already) */
+	/* the depth offset on w (depth 2), which the shader adds to the pixel's w;
+	   on z it is in the triangle's plane already */
 	u[4 * PORT_U_TESTS + 3] = pixel->depth == 2 && pixel->depth_offset ? pixel->depth_offset_units : 0.0f;
 	for (k = 0; k < PORT_TEXTURE_STAGES; k++)
 	{
@@ -126,12 +128,12 @@ static void port_vk_pixel_uniforms(struct port_pixel_state const *pixel, struct 
 	}
 }
 
-/* what a stage without a texture has in its set: an image of one texel that
+/* What a stage without a texture has in its set: an image of one texel that
    no shader reads. The specification lets such a place stay empty, but the
    software driver of Mesa 22 (Debian 12's) looks at every place of a set and
-   ends the program at an empty one; and a kept set would go on naming the
-   view an earlier draw had there, which may be gone. 0 when it cannot be
-   made */
+   ends the program at an empty one. And a kept set would go on naming the
+   view of an earlier draw, which may be gone. Called with the commands begun;
+   0 when it cannot be made */
 static struct port_vulkan_texture port_vk_nothing;
 static int port_vk_nothing_ready(void)
 {
@@ -145,6 +147,10 @@ static int port_vk_nothing_ready(void)
 		port_vk_texture_destroy(&port_vk_nothing);
 		return 0;
 	}
+	/* (where memory was short, textures were let go for it, and that gives the
+	   commands recorded so far to the card) */
+	if (!port_vk_begin())
+		return 0;
 	port_vk_texture_layout(port_vk_commands, &port_vk_nothing, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 	return 1;
 }
@@ -169,10 +175,11 @@ static void port_vk_set_writes(VkWriteDescriptorSet *write, VkDescriptorSet set,
 	write->pBufferInfo = buffer;
 }
 
-/* The draw's descriptor set, at its uniform slot, which is filled: the slot's
-   kept set (draw_rings.h), whose buffers are written the first time, and the
-   draw's images with their samplers. target: the view of the target's colour image, depth: of the
-   depth buffer's depth part (VK_NULL_HANDLE for none) */
+/* The draw's descriptor set, and its uniform slot filled. The set is the one kept
+   for the slot (draw_rings.h): its buffers are written once, as it is made, the
+   draw's images and samplers each time. target: the view of the target's colour
+   image; depth: of the depth buffer's depth part (VK_NULL_HANDLE for none). 0
+   where the driver gave no set */
 static int port_vk_pixel_set(struct port_vulkan_texture *const textures[], VkSampler const samplers[], VkImageView target,
 	VkImageView depth, VkDescriptorSet *set)
 {

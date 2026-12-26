@@ -11,9 +11,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <dlfcn.h>
 #include <pthread.h>
-#include <time.h>
 
 #include "../vulkan_api.h"
 
@@ -1653,6 +1653,40 @@ static void rule_end(int in_time)
 		stop("a pipeline of nothing was made");
 }
 
+/* a wait for a device that hangs ends without an answer (WATCH_HANG), and
+   something is made on it all the same */
+static void rule_made_on_hung(int variant)
+{
+	VkFenceCreateInfo info;
+	VkFence another = 0;
+	begin();
+	if (vkEndCommandBuffer(commands) != VK_SUCCESS || give() != VK_SUCCESS)
+		stop("the commands were not taken");
+	if (vkWaitForFences(device, 1, &fence, 1, 1000000) != VK_TIMEOUT)
+		stop("the device does not hang");
+	memset(&info, 0, sizeof(info));
+	info.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+	printf("result %d\n", (int)vkCreateFence(device, &info, NULL, &another));
+}
+
+/* the device goes while a thread asks it for memory, for which it takes
+   seconds (WATCH_SLOW). The program is over before that thread comes back */
+static void *memory_asked(void *unused)
+{
+	(void)unused;
+	memory_of(BYTES, 0);
+	return NULL;
+}
+
+static void rule_memory_asked(int variant)
+{
+	struct timespec const rest = { 0, 300000000 };
+	pthread_t thread;
+	if (pthread_create(&thread, NULL, memory_asked, NULL) != 0)
+		stop("no thread");
+	nanosleep(&rest, NULL);
+}
+
 /* ---- the list ---- */
 
 /* what main does with the device: gives it back once the rule was run; never opens it; leaves it open; leaves it to the
@@ -1743,6 +1777,8 @@ static struct
 	{ "room_after_hang", rule_room_after_hang, 0, GIVEN_BACK },
 	{ "second_device", rule_second_device, 0, GIVEN_BACK },
 	{ "left_open", rule_left_open, 0, LEFT_OPEN },
+	{ "made_on_hung", rule_made_on_hung, 0, LEFT_OPEN },
+	{ "memory_asked", rule_memory_asked, 0, GIVEN_BACK },
 	{ "end_late", rule_end, 0, AT_EXIT },
 	{ "end_in_time", rule_end, 1, GIVEN_BACK },
 };

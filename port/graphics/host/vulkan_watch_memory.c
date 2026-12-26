@@ -325,7 +325,10 @@ EXPORT VkResult vkAllocateMemory(VkDevice d, const VkMemoryAllocateInfo *i, cons
 	}
 	if (memory_kind_count)
 		info.memoryTypeIndex = 0;
+	__atomic_add_fetch(&threads_allocating, 1, __ATOMIC_SEQ_CST);
+	call_slow("vkAllocateMemory");
 	r = real_vkAllocateMemory(d, &info, a, m);
+	__atomic_sub_fetch(&threads_allocating, 1, __ATOMIC_SEQ_CST);
 	if (r)
 		return r;
 	if (option_fill)

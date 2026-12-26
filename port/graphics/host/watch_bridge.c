@@ -1,7 +1,9 @@
 /* port/graphics/host/watch_bridge.c: what a test program asks the stand-in for the Vulkan loader
    (vulkan_watch.c) and tells it while it runs. */
+#define _POSIX_C_SOURCE 200809L
 #include <dlfcn.h>
 #include <stddef.h>
+#include <stdlib.h>
 
 static void *watch_call(char const *name)
 {
@@ -20,4 +22,10 @@ void test_fail(char const *name, long count, int result)
 	void (*fail)(char const *, long, int) = (void (*)(char const *, long, int))watch_call("watch_fail");
 	if (fail)
 		fail(name, count, result);
+}
+
+/* WATCH_SLOW from now on: a call and how much longer it takes, "vkAllocateMemory:400" */
+void test_slow(char const *call_and_milliseconds)
+{
+	setenv("WATCH_SLOW", call_and_milliseconds, 1);
 }

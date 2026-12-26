@@ -136,6 +136,11 @@ void device_lose(void)
 int call_fails(char const *name, int *result)
 {
 	int i, hit = 0;
+	/* (a call that makes something; the cards and the drivers themselves may be asked for again) */
+	if (device_given_up && pthread_equal(pthread_self(), drawing_thread) &&
+		(!strncmp(name, "vkCreate", 8) || !strncmp(name, "vkAllocate", 10)) && strcmp(name, "vkCreateInstance") &&
+		strcmp(name, "vkCreateDevice"))
+		report("%s on a device that hangs", name);
 	pthread_mutex_lock(&lists_lock);
 	for (i = 0; i < failure_count; i++)
 		if (!strcmp(failures_asked[i].name, name))
@@ -170,7 +175,7 @@ void call_slow(char const *name)
 		;
 }
 
-int device_hangs;
+int device_hangs, device_given_up;
 double device_hangs_from;
 
 /* whether the device that hangs still says nothing: for good, or until WATCH_HANG_MS are over */
@@ -333,7 +338,7 @@ __attribute__((constructor)) static void watch_start(void)
 
 /* ---- the program's end ---- */
 
-int threads_in_driver;
+int threads_in_driver, threads_allocating;
 long pipelines_asked;
 static int driver_data_made, driver_data_gone;
 
@@ -382,7 +387,7 @@ EXPORT void watch_ended(void)
 
 /* what the program asks, by a word; -1 for one that is not here:
    "live", the pieces of the device's memory there are now, and "mb", their megabytes;
-   "asked", the pipelines asked for so far, and "inside", the threads that make one now;
+   "asked", the pipelines asked for so far, and "inside", the threads that make one or ask for memory now;
    "seen", the buffers in the card's memory that the processor writes too (WATCH_SEEN);
    "silent", whether the device still hangs;
    "rest", which waits until the host's own driver has done what it was given before the hang (its compiler would crash
@@ -390,7 +395,7 @@ EXPORT void watch_ended(void)
 EXPORT long watch_ask(char const *what)
 {
 	if (!strcmp(what, "inside"))
-		return __atomic_load_n(&threads_in_driver, __ATOMIC_SEQ_CST);
+		return __atomic_load_n(&threads_in_driver, __ATOMIC_SEQ_CST) + __atomic_load_n(&threads_allocating, __ATOMIC_SEQ_CST);
 	if (!strcmp(what, "silent"))
 		return device_silent();
 	if (!strcmp(what, "rest"))

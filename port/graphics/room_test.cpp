@@ -49,13 +49,23 @@
              two pieces are of one size, not a full one and a small rest,
              also where every second frame is left out
      told    a shader the driver takes long for, in the middle of quick
-             frames: the log says that this frame was slow, and why */
+             frames: the log says that this frame was slow, and why
+     nothing the image a stage without a texture has finds no room until
+             another texture is let go for it, in the middle of a draw: the
+             draw is there
+     goes    the device hangs in the wait for a texture or a framebuffer
+             that is let go in the middle of a frame: nothing more is made
+             on it, and no commands are begun
+     beside  the program ends on a thread of its own while the window's
+             question is with the driver: the device stays until it is
+             answered */
 #include "levels_test.h"
 
 extern "C" void __cdecl test_later(long seconds);
 extern "C" long __cdecl test_ask(char const *what);
 extern "C" void __cdecl test_fail(char const *name, long count, int result);
 extern "C" int __cdecl port_test_clock(int which, long long out[2]);
+extern "C" void __cdecl test_slow(char const *call_and_milliseconds);
 extern "C" int __cdecl test_end_beside(void (__cdecl *end)(void));
 extern "C" void __cdecl test_end_answers(long answers[2]);
 
@@ -710,6 +720,80 @@ static void told_part(void)
 	TEST_CHECK("told", "the backend draws it", port_vulkan_on());
 }
 
+/* the first draws' pipeline is refused, so that they leave textures and no
+   image for the empty stages. That is made at the first draw after them, in
+   the memory that one of those textures gives back */
+static void nothing_part(void)
+{
+	plain_textures(2, 64);
+	test_fail("vkCreateGraphicsPipelines", 1, -2);
+	DWORD const want = plain_frame(0, 1);
+	plain_frame(1, 2);
+	unsigned long const refused = own_made();
+	test_later(60);
+	D3DDevice_Swap(0);
+	test_fail("vkAllocateMemory", 2, -2);
+	DWORD const got = plain_frame(0, 1), next = plain_frame(0, 1);
+	printf("note %lu pipelines asked for by the first two frames, %lu since; the picture %08lx, %08lx, wanted %08lx\n", refused,
+		own_made() - refused, got, next, want);
+	TEST_CHECK("nothing", "the backend draws again once the pipeline is there", own_made() > refused && port_vulkan_on());
+	TEST_CHECK("nothing", "and the first such draw is not lost", got == want && next == want);
+}
+
+/* the device hangs in the wait for something that is let go in the middle of
+   a frame: a texture, where there is no room for all that the frame reads, or
+   a framebuffer, as a target is drawn with one depth buffer and then with
+   another. The watch reports what is asked of the device after that */
+static void goes_part(int textures)
+{
+	enum { TEXTURES = 16, IMAGE = 6, TEXTURE = 7 };      /* (the last two: places among the reasons for a wait) */
+	static D3DTexture second;
+	port_vulkan_waits waits;
+	unsigned long losses[3];
+	int const why = textures ? TEXTURE : IMAGE;
+	int n;
+	plain_textures(TEXTURES, 64);
+	memset(&second, 0, sizeof(second));
+	second.Common = 0x50001;
+	second.Data = port_video_physical(port_video_alloc(WIDTH * HEIGHT * 4, 4096));
+	second.Format = 0x10029 | 0x2a << 8;
+	second.Size = (WIDTH * 4 / 64 - 1) << 24 | (HEIGHT - 1) << 12 | (WIDTH - 1);
+	for (n = 0; n < 60 && port_vulkan_on(); n++)
+	{
+		if (textures)
+			plain_frame(0, TEXTURES);
+		for (int i = 0; i < 2 && !textures; i++)
+		{
+			D3DDevice_SetRenderTarget(back, i ? (D3DSurface *)&second : depth);
+			clear_all(0xff203040);
+			material_draw(0, 12, 0, 0, 0);
+		}
+		if (!textures)
+			D3DDevice_Swap(0);
+	}
+	port_vulkan_loss_counts(losses);
+	port_vulkan_waits_of(&waits);
+	printf("note it hung in frame %d, after %lu waits for \"%s\"\n", n, waits.drains[why], waits.names[why]);
+	TEST_CHECK("goes", "the device hangs in the wait for what is let go, and is given up", losses[0] == 1 && waits.drains[why] > 0);
+}
+
+/* the window's question while the program ends: the driver takes long for it */
+static void beside_part(void)
+{
+	enum { FITS };
+	long answers[2];
+	plain_textures(1, 64);
+	plain_frame(0, 1);
+	test_slow("vkAllocateMemory:700");
+	if (!test_end_beside(port_vulkan_end))
+		return;
+	int const fits = port_vulkan_room(FITS, 8);
+	test_end_answers(answers);
+	printf("note the end took %ld ms\n", answers[0]);
+	TEST_CHECK("beside", "the question is answered, and nobody is in the driver when the end goes on", fits == 1 && answers[1] == 0);
+	TEST_CHECK("beside", "after the end there is no device to ask", port_vulkan_room(FITS, 8) == 1 && !port_vulkan_on());
+}
+
 int main(int count, char **words)
 {
 	char const *part = count > 1 ? words[1] : "";
@@ -766,6 +850,12 @@ int main(int count, char **words)
 		addresses_part(count > 2);
 	else if (!strcmp(part, "told"))
 		told_part();
+	else if (!strcmp(part, "nothing"))
+		nothing_part();
+	else if (!strcmp(part, "goes"))
+		goes_part(count > 2 ? atoi(words[2]) : 0);
+	else if (!strcmp(part, "beside"))
+		beside_part();
 	else
 		TEST_CHECK("room", "the program's word names a part", 0);
 	level_there(0);

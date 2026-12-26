@@ -22,7 +22,8 @@ BOTH = ("graphics_vulkan", "graphics_code")
 PROGRAMS = {"plain": ("levels_test", [], ()),
             "soon": ("levels_test", ["-DPORT_VK_CODE_REST=100"], BOTH),
             "few": ("levels_test", ["-DPORT_CODE_BYTES=%du" % CODE_MOST], BOTH),
-            "again": ("watch_test", ["-DPORT_VK_CODE_REST=100"], BOTH)}
+            "again": ("watch_test", ["-DPORT_VK_CODE_REST=100"], BOTH),
+            "once": ("watch_test", [], ())}
 
 
 def build_program(name, objs, log):
@@ -216,6 +217,15 @@ class CodeRuns:
             self.check(any("keeps a thread of the port" in line for line in got["lines"]) == asked,
                        "%s: the log on a thread left in the driver: %s" % (name, got["lines"][:6]))
 
+    def lost_last(self):
+        """a card that is lost and not opened again, before its first code was written: it is not asked for it (the
+        stand-in reports that), so none is kept"""
+        home = self.root("lost-last")
+        got = self.go(home, "lost-last", "once", ("again", 1, 0, 0, 0), WATCH_CARDS="discrete", WATCH_LOST="6",
+                      HALO2_PORT_VULKAN_AGAIN="0")
+        self.check(got["code"][0] > 0, "lost-last: nothing compiled")
+        self.check(not (home / CODE_FILE).exists(), "lost-last: a lost device's code kept")
+
     def store(self):
         """the driver on the processor: its own folder in the port's; the files there, None with no such driver"""
         home, place = self.root("store"), self.root("store") / CODE_FOLDER
@@ -261,7 +271,7 @@ def run_code_test(objs, log, report):
         report.append("the driver's code kept: did not build")
         return 1
     code = CodeRuns(folder, programs)
-    chains = (code.store, code.off, code.damaged, code.cards, code.killed, code.most, code.slow, code.lost)
+    chains = (code.store, code.off, code.damaged, code.cards, code.killed, code.most, code.slow, code.lost, code.lost_last)
     with concurrent.futures.ThreadPoolExecutor(5) as pool:
         kept = [chain.result() for chain in [pool.submit(chain) for chain in chains]][0]
     if kept is None:

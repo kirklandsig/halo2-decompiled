@@ -1,5 +1,10 @@
-/* port/graphics/vulkan/memory_access.h: the game reads or writes memory that an image stands for */
+/* port/graphics/vulkan/memory_access.h: the game, or the software path, is about to
+   read or write memory that an image stands for. The image's pixels, and what is
+   carried for that memory, come there first. Beside it, for the log and the notes:
+   the depth buffer's format in words, and which reads and clears asked for such
+   copies; and for the check a target's image compared with the memory at a present. */
 
+/* the depth buffer's format, for the log */
 char const *port_vulkan_depth_format_name(void)
 {
 	if (port_vulkan_state <= 0 || !port_vk_depth_format)
@@ -7,6 +12,8 @@ char const *port_vulkan_depth_format_name(void)
 	return port_vk_depth_float ? "32-bit float depth and 8-bit stencil" : "24-bit depth and 8-bit stencil";
 }
 
+/* the memory at an address, where nobody knows how much of it: what the image
+   over it holds */
 void port_vulkan_memory_access(DWORD physical, int why)
 {
 	struct port_vulkan_image *image;
@@ -45,9 +52,9 @@ void port_vulkan_memory_range(DWORD physical, DWORD bytes, int why, int written)
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
-/* a clear of some channels (mask: the colour word's bytes it
-   writes) is about to be done in the memory: counted by kind when the
-   image's pixels must come to the memory for it (port_vk_back_kinds) */
+/* a clear of some channels is about to be done in the memory (mask: the colour
+   word's bytes it writes): counted by kind where the image's pixels must come to
+   the memory for it (port_vk_back_kinds) */
 void port_vulkan_clear_kind(DWORD physical, DWORD mask)
 {
 	struct port_vulkan_image *image;
@@ -58,8 +65,7 @@ void port_vulkan_clear_kind(DWORD physical, DWORD mask)
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
-/* the kinds as the notes' text: one entry for each kind, "; "
-   between them */
+/* the kinds of such copies back as the notes' text, "; " between them */
 void port_vulkan_back_kinds_text(char *text, size_t room)
 {
 	size_t used = 0;
@@ -113,6 +119,8 @@ unsigned long port_vulkan_clear_some_done(void)
 	return n;
 }
 
+/* a target's image at a present: up to date with the memory, its commands given,
+   and with the check compared with the memory; 1 when there is an image */
 int port_vulkan_settle(struct port_target const *target)
 {
 	struct port_vulkan_image *image;

@@ -222,11 +222,13 @@ extern long device_submits;
 /* WATCH_LOST: the device open now is lost; the openings still to refuse */
 extern int device_is_lost, openings_to_refuse;
 extern double first_loss_at;   /* when the first was, in milliseconds */
-/* WATCH_HANG: the device open now ends nothing any more, and since when */
+/* WATCH_HANG: the device open now ends nothing any more, and since when; and a wait for it ended without an answer: the
+   thread that draws makes nothing more on it */
 extern int device_hangs;
 extern double device_hangs_from;
-/* the threads that make a pipeline now, and the pipelines asked for so far */
-extern int threads_in_driver;
+extern int device_given_up;
+/* the threads that make a pipeline now, those that ask for memory, and the pipelines asked for so far */
+extern int threads_in_driver, threads_allocating;
 extern long pipelines_asked;
 /* the backend's end is over (watch_ended): from then on no instance is asked
    for, and no thread is still inside the making of one */

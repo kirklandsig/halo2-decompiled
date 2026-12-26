@@ -1,4 +1,6 @@
-/* port/graphics/vulkan/like_draws.h: whether a draw goes on in the command before it, and the states a draw leaves out */
+/* port/graphics/vulkan/like_draws.h: whether a draw goes on in the command before
+   it, what a draw that writes no colour may leave out, and a draw's states as a
+   pipeline's key */
 
 /* whether a draw can go into the held command (commands.h): its state is the last recorded, its
    pass the open one, its corners come right after, and its textures and constants
@@ -47,8 +49,9 @@ static int port_vk_mode_reads(DWORD mode)
 
 /* the pipeline's states of a draw, but for its shader. pass: 0 the colour
    image's, 1 with the depth buffer, 2 the depth buffer's alone; write: the
-   colour channels written; over_w: the depth buffer holds one over the word,
-   where the nearer is the larger and less is greater */
+   colour channels written; over_w: the depth buffer holds one over the word
+   (the lighter way), so the nearer is the larger there, and each compare of less
+   becomes one of greater */
 static void port_vk_states_of(struct port_pixel_state const *pixel, int pass, VkFlags write, int over_w,
 	struct port_vulkan_pipeline_key *key)
 {

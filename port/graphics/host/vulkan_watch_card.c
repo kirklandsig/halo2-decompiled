@@ -697,7 +697,7 @@ static void objects_forget(void)
 {
 	struct object *o;
 	int i;
-	device_hangs = held_back_count = 0;
+	device_hangs = device_given_up = held_back_count = 0;
 	allocations_live = samplers_live = 0;
 	megabytes_live = 0;
 	memset(heap_live, 0, sizeof(heap_live));
@@ -725,6 +725,8 @@ EXPORT void vkDestroyDevice(VkDevice d, const void *a)
 	}
 	if (device_hangs)
 		report("a device that hangs is destroyed");
+	if (__atomic_load_n(&threads_allocating, __ATOMIC_SEQ_CST))
+		report("the device goes while a thread asks it for memory");
 	open_device = NULL;
 	for (i = 0; i < 65536; i++)
 		for (o = object_table[i]; o; o = o->next)
@@ -750,7 +752,7 @@ EXPORT void vkGetDeviceQueue(VkDevice d, uint32_t f, uint32_t i, VkQueue *q)
 			report("a device opened while the one before is still there");
 		if (open_device)
 			objects_forget();
-		device_hangs = 0;
+		device_hangs = device_given_up = 0;
 		open_device = d;
 		open_card = last_card;
 		memcpy(features_on, last_features_on, sizeof(features_on));

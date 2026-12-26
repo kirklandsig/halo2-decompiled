@@ -63,6 +63,10 @@ WATCH_AGAIN = (
     ("made", "1 1 1", {"WATCH_FAIL": "vkCreateGraphicsPipelines:3:1:-4"}, ("driver is open again",)),
     ("begun", "1 1 1", {"WATCH_FAIL": "vkBeginCommandBuffer:6:1:-4"}, ("driver is open again",)),
     ("ended", "1 1 1", {"WATCH_FAIL": "vkEndCommandBuffer:5:1:-4"}, ("driver is open again",)),
+    # (by the thread that makes the game's own passes ahead, while the first draw waits for all of them: this one keeps
+    # a file of shapes, as those passes are made only with one)
+    ("waited", "1 1 1", {"WATCH_FAIL": "vkCreateGraphicsPipelines:3:1:-4", "HALO2_PORT_SHAPES_WAIT": "1"},
+     ("driver is open again",)),
     ("off", "1 0 0", {"WATCH_LOST": "9", "HALO2_PORT_VULKAN_AGAIN": "0"}, ("HALO2_PORT_VULKAN_AGAIN is 0",)))
 # which card is taken after a loss, with a backend whose seconds are WATCH_SECOND milliseconds: another one
 # after ten of them, never the software one; the first again when it is back (the milliseconds in WATCH_CARDS_BACK), and
@@ -135,6 +139,8 @@ ROOM_SLOW = dict(ROOM_CARD, WATCH_SLOW="vkCreateGraphicsPipelines:150", HALO2_PO
 ROOM_KINDS = {"WATCH_KINDS": "1", "WATCH_IMAGES_ANY": "1"}
 ROOM_BLOCKS = dict(ROOM_KINDS, HALO2_PORT_VULKAN_TEXTURE_BLOCKS="4")
 ROOM_HANGS = {"WATCH_HANG": "12", "HALO2_PORT_VULKAN_WAIT": "1"}
+ROOM_PLAIN = {"HALO2_PORT_LEVEL_SHAPES": "0", "HALO2_PORT_OWN_SHAPES": "0"}       # no shape made ahead
+ROOM_GOES = dict(ROOM_HANGS, HALO2_PORT_VULKAN_WAIT="3", WATCH_CARDS="discrete", **ROOM_PLAIN)
 ROOM_ASKS = 200                  # the megabytes the device has while the window asks
 WATCH_SHORT = 3
 ROOM_TOLD = 700                  # the milliseconds a shader takes in a run whose log has to name it
@@ -180,7 +186,12 @@ ROOM_RUNS = (("ahead", "ahead", ROOM_CARD), ("ahead-software", "ahead", {}),
              ("told", "told", dict(ROOM_CARD, WATCH_SLOW="vkCreateGraphicsPipelines:%d" % ROOM_TOLD, HALO2_PORT_LEVEL_SHAPES="0",
                                    HALO2_PORT_OWN_SHAPES="0")),
              ("told-off", "told", dict(ROOM_CARD, WATCH_SLOW="vkCreateGraphicsPipelines:%d" % ROOM_TOLD,
-                                       HALO2_PORT_LEVEL_SHAPES="0", HALO2_PORT_OWN_SHAPES="0", HALO2_PORT_SLOW_FRAMES="0")))
+                                       HALO2_PORT_LEVEL_SHAPES="0", HALO2_PORT_OWN_SHAPES="0", HALO2_PORT_SLOW_FRAMES="0")),
+             ("nothing", "nothing", ROOM_PLAIN),
+             # (it hangs at a submission that a framebuffer or a texture let go is waited for)
+             ("goes-framebuffer", "goes 0", ROOM_GOES),
+             ("goes-texture", "goes 1", dict(ROOM_GOES, HALO2_PORT_VULKAN_TEXTURE_ROOM="8")),
+             ("beside", "beside", {}))
 # the runs that have room for all but WATCH_SHORT of the megabytes another took, and must draw that one's picture
 ROOM_SMALL = (("small", "small-enough"), ("hollow", "hollow-enough"), ("blocks-short", "blocks-enough"))
 WATCH_STOPPED = 3.0              # the seconds the slept part's program is stopped for
@@ -361,9 +372,9 @@ def run_watched(folder, programs, job):
             "failed": int(numbers[5]) if len(numbers) > 5 else 0}
 
 
-def watch_jobs(listed):
-    """every run whose settings are known before the first: (name, words, settings). LISTED: a file for the shapes of the
-    game's own passes"""
+def watch_jobs(listed, waited):
+    """every run whose settings are known before the first: (name, words, settings). LISTED, WAITED: files for the shapes
+    of the game's own passes, in the runs "own" and "again-waited" each"""
     jobs = [("inside", ["inside"], {}), ("carry", ["carry"], {}), ("two", ["two"], {}), ("hours", ["hours"], dict(ROOM_256)),
             ("days", ["days", WATCH_BLANKS], {}), ("days-headless", ["days", WATCH_BLANKS], None),
             ("kill", ["kill"], {}), ("kill-headless", ["kill"], None), ("full", ["full"], {}), ("room", ["room"], {}),
@@ -376,7 +387,9 @@ def watch_jobs(listed):
     jobs += [("lost-%d" % n, ["lost"], {"WATCH_LAZY": "1", "WATCH_FAIL": "vkQueueSubmit:%d:100000:-4" % n})
              for n in WATCH_LOST]
     jobs += [("again-headless", ["again"], None), ("slept", ["slept"], None)]
-    jobs += [("again-%s" % name, ["again"] + words.split(), dict(watch)) for name, words, watch, _ in WATCH_AGAIN]
+    jobs += [("again-%s" % name, ["again"] + words.split(),
+              dict(watch, HALO2_PORT_SHAPES=str(waited)) if name == "waited" else dict(watch))
+             for name, words, watch, _ in WATCH_AGAIN]
     jobs += [("soon-%s" % name, ["again"] + words.split(), dict(watch)) for name, words, watch, _, _ in WATCH_SOON]
     jobs += [(name, words, dict(watch)) for name, words, watch in WATCH_ENDS]
     jobs += [("soon-quits-%d" % i, ["work", 12, 12], {"MESA_SHADER_CACHE_DISABLE": "1"}) for i in range(WATCH_QUITS)]
@@ -536,10 +549,12 @@ def run_watch_test(objs, log, report):
     def runs(jobs):
         with concurrent.futures.ThreadPoolExecutor(WATCH_AT_ONCE) as pool:
             return dict(zip([job[0] for job in jobs], pool.map(lambda job: run_watched(folder, programs, job), jobs)))
-    listed = OUT / "watch-own.shapes"
-    listed.unlink(missing_ok=True)
-    got = runs(watch_jobs(listed))
-    listed.unlink(missing_ok=True)
+    listed = (OUT / "watch-own.shapes", OUT / "watch-waited.shapes")
+    for path in listed:
+        path.unlink(missing_ok=True)
+    got = runs(watch_jobs(*listed))
+    for path in listed:
+        path.unlink(missing_ok=True)
     if not any(line.startswith("backend vulkan") for line in got["inside"]["lines"]):
         report.append("the backend in trouble (%s): NOT RUN: no Vulkan here" % WATCH_TEST)
         return 0

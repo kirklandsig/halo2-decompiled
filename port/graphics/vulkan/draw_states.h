@@ -1,4 +1,6 @@
-/* port/graphics/vulkan/draw_states.h: the sampler, and the blend, depth and stencil state of a pipeline */
+/* port/graphics/vulkan/draw_states.h: the game's numbers for blending, depth and
+   stencil tests as Vulkan's, a pipeline made of a shape and such states, and the
+   one sampler of the exact way */
 
 /* the one sampler every stage has: the nearest texel, the edges clamped. The shaders fetch each
    texel whole and do the filter, the address modes and the border colour themselves
@@ -89,10 +91,10 @@ static uint32_t port_vk_stencil_operation(DWORD operation)
 	}
 }
 
-/* a pipeline of a shape's shader and a state (the key's; its shader's entry
-   is not looked at), on any thread: it reads only what the backend's start
-   made (the vertex shader, the layout, the passes). depth_read: the shape
-   has the early depth test */
+/* A pipeline of a shape's shader (module) and the key's states; the key's own
+   shader is not looked at. Any thread may call it, as it reads only what the
+   backend's start made: the vertex shader, the layout, the passes. depth_read:
+   the shape has the early depth test */
 static int port_vk_make_key_pipeline(VkShaderModule module, int depth_read, struct port_vulkan_pipeline_key const *key,
 	VkPipeline *out)
 {

@@ -29,11 +29,14 @@ static int port_vk_image_fits(uint32_t format, VkFlags usage, VkExtent3D const *
 	return port_vk_image_kind_fits(format, VK_IMAGE_TYPE_2D, 0, usage, size, levels, layers);
 }
 
-/* an image, where the card makes such a one; 1 when it did */
+static int port_vk_hung;                 /* (commands.h) */
+
+/* an image, where the card makes such a one; 1 when it did. A device that hangs
+   is not asked: the wait for what was let go to make room may have shown it */
 static int port_vk_image_make(VkImageCreateInfo const *info, VkImage *image)
 {
-	return port_vk_image_kind_fits(info->format, info->imageType, info->flags, info->usage, &info->extent, info->mipLevels,
-		info->arrayLayers) &&
+	return !port_vk_hung && port_vk_image_kind_fits(info->format, info->imageType, info->flags, info->usage, &info->extent,
+		info->mipLevels, info->arrayLayers) &&
 		vkCreateImage(port_vk_device, info, NULL, image) == VK_SUCCESS;
 }
 
@@ -389,6 +392,9 @@ static int port_vk_passes_make(void)
 	return 1;
 }
 
+/* the backend's start on one card: the loader, an instance, the card, the device
+   on it and what every frame needs. 0, and the reason in port_vk_why, where that
+   card cannot be used */
 static int port_vulkan_start_one(void)
 {
 	VkExtent3D const largest = { PORT_HOST_VIEWPORT_HALF, PORT_HOST_VIEWPORT_HALF, 1 };
@@ -412,8 +418,9 @@ static int port_vulkan_start_one(void)
 	if (!port_vk_passes_make())
 		return port_vulkan_fail("no render pass");
 #ifdef PORT_VK_ROOM_WATCH
-	/* the window's watch asks the driver (port_vulkan_room), and has it hold
-	   a piece back at once where it already watches */
+	/* where the processor draws, the window's watch over the addresses asks
+	   the driver too, and has it hold a piece back at once where it already
+	   watches (memory.h) */
 	port_window_room_driver(port_vk_processor ? port_vulkan_room : NULL);
 #endif
 	return 1;

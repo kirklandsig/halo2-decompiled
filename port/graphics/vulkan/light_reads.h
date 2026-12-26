@@ -1,8 +1,10 @@
-/* port/graphics/vulkan/light_reads.h: the lighter way's textures: the card's own samplers, and what makes a
-   filtered texel the game's value */
+/* port/graphics/vulkan/light_reads.h: how the lighter way (README.md) reads
+   textures. The card's own samplers filter them, one made for each set of a
+   stage's states. Here are those samplers, which reads the shader has to make by
+   hand all the same, and the numbers that make a filtered texel the game's value. */
 
-/* a sampler as a stage's states ask for it. numbers: port_stage_lod_numbers's,
-   from the level bias on */
+/* a sampler as a stage's states ask for it: Vulkan's numbers for the filters and
+   the address modes, the reads along a slant, the levels' bias and ends */
 struct port_vk_sampler_state
 {
 	uint32_t magnified, minified, between, address[3], border, reads;
@@ -16,15 +18,17 @@ static struct
 } port_vk_samplers[PORT_VK_SAMPLERS];
 static int port_vk_sampler_count;
 
+/* the game's address modes: 1 wraps, 2 mirrors, 4 takes the border, the others
+   clamp */
 static uint32_t port_vk_address_mode(DWORD mode)
 {
 	return mode == 1 ? VK_SAMPLER_ADDRESS_MODE_REPEAT : mode == 2 ? VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT :
 		mode == 4 ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER : VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
 }
 
-/* the border colours every card has are black, clear or not, and white. (White
-   has one alpha there: the objects' shadows, which lie on the ground within a
-   white border, ask for another and never use it) */
+/* The border colours every card has: black, clear or not, and white. (Its white
+   has an alpha of one. The objects' shadows on the ground ask for a white border
+   with another alpha, which they never use) */
 static uint32_t port_vk_border_colour(DWORD word)
 {
 	if (word & 0xffffffu)
@@ -32,10 +36,10 @@ static uint32_t port_vk_border_colour(DWORD word)
 	return word >> 24 ? VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK : VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
 }
 
-/* Whether a read has to be made by hand, as the exact way makes it: a target's
-   bytes under the colour sign (graphics_shader_light.c says why), and a flat
-   texture with a border of another colour than those. It reads level 0. target:
-   the image is a render target's own */
+/* Whether the shader has to make a read by hand, as the exact way does, but from
+   level 0 alone: a target's bytes under the colour sign (graphics_shader_light.c
+   says why), and a flat texture with a border of another colour than those above.
+   target: the image is a render target's own */
 static int port_vk_light_by_hand(struct port_sampler const *s, int target)
 {
 	DWORD const black = s->border == 0 || s->border == 0xff000000u, white = (s->border & 0xffffffu) == 0xffffffu;
@@ -45,9 +49,10 @@ static int port_vk_light_by_hand(struct port_sampler const *s, int target)
 		s->format != PORT_SHADOW_FORMAT;
 }
 
-/* The levels are the game's rule (port_stage_lod): a stage that reads no level
-   past the first still has two filters, and the card takes the minifying one
-   from a level just above 0 on, so its last one is 0.25 */
+/* The sampler that a stage's states ask for; mode: its texture mode (3, 11 and 12
+   read a cube map). The levels follow the game's rule (port_stage_lod). A stage
+   that reads no level past the first still has two filters, and the card takes the
+   smaller picture's from a level just above 0 on: so its last level is 0.25 */
 static void port_vk_sampler_state_of(struct port_sampler const *s, DWORD mode, struct port_vk_sampler_state *state)
 {
 	int const cube = mode == 3 || mode == 11 || mode == 12, shadow = s->format == PORT_SHADOW_FORMAT;
@@ -69,8 +74,9 @@ static void port_vk_sampler_state_of(struct port_sampler const *s, DWORD mode, s
 		state->most = state->least;
 }
 
-/* the stage's sampler, made the first time; the plain one where there is none
-   to be had. The one the stage had last is looked at first: most draws have it */
+/* the stage's sampler, made the first time; the plain one where the table is full
+   or the driver makes none. The one the stage had last is looked at first, as most
+   draws have it again */
 static VkSampler port_vk_light_sampler(struct port_sampler const *s, DWORD stage, DWORD mode)
 {
 	static int last[PORT_TEXTURE_STAGES];
@@ -109,12 +115,12 @@ static VkSampler port_vk_light_sampler(struct port_sampler const *s, DWORD stage
 	return port_vk_samplers[i].sampler;
 }
 
-/* The numbers of the lighter way's reads, in the uniform vectors
-   (PORT_U_LIGHT_PLACE and PORT_U_LIGHT_SCALE): what makes a
-   place a fraction of the texture's size, and what makes a channel the card read,
-   a byte over 255, the game's value: k over the format's own divisor, or a
-   signed byte s, held as s + 128 (port_vk_texels_rounded), as twice s over 255.
-   A stage read by hand keeps the exact way's numbers */
+/* The numbers of the lighter way's reads, in the uniform vectors.
+   PORT_U_LIGHT_PLACE makes a place a fraction of the texture's size.
+   PORT_U_LIGHT_SCALE, a factor and a number added for each channel, makes what the
+   card read, a byte over 255, the game's value: the byte over the format's own
+   divisor, or twice a signed byte over 255, which the image holds plus 128
+   (port_vk_texels_rounded). A stage read by hand keeps the exact way's numbers */
 static void port_vk_light_numbers(struct port_pixel_state const *pixel, struct port_shader_key const *shape,
 	struct port_vulkan_texture *const textures[], float *u)
 {

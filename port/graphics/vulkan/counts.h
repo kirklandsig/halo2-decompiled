@@ -1,4 +1,7 @@
-/* port/graphics/vulkan/counts.h: counts of the backend's work, for the notes beside a frame file and the tests */
+/* port/graphics/vulkan/counts.h: counts of the backend's work, for the notes beside a frame file and for the tests
+   (graphics_test_calls.h and graphics_vulkan.h say what each number of a list is). Two functions here are no counts:
+   the device calls port_vulkan_forget_all as the game lets it go, and a busy test calls port_vulkan_memory_marked, as the
+   game may write a texture's memory after it. */
 
 void port_vulkan_submit_counts(unsigned long counts[3])
 {
@@ -33,7 +36,8 @@ void port_vulkan_texture_compare_counts(unsigned long counts[4])
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
-/* a mark sets the texture's epoch to none, so its next draw compares its bytes with the kept copy */
+/* the textures over this memory are marked: each one's epoch is set to none, so its next draw compares its bytes with the
+   kept copy */
 unsigned port_vulkan_memory_marked(void const *bits, size_t bytes)
 {
 	BYTE const *low = (BYTE const *)bits, *high = low + bytes;
@@ -43,7 +47,8 @@ unsigned port_vulkan_memory_marked(void const *bits, size_t bytes)
 	pthread_mutex_lock(&port_vulkan_lock);
 	/* no compared texture in any page asked (compared_pages.h): none to mark */
 	inside = port_vk_video_part(low, high, &from, &to);
-	if (inside && port_vk_busy_pages() && !port_vk_pages(from / PORT_VK_PAGE, (to - 1) / PORT_VK_PAGE + 1, 0))
+	if (inside && port_vk_busy_pages_wanted() &&
+		!port_vk_pages(from / PORT_VK_PAGE, (to - 1) / PORT_VK_PAGE + 1, PORT_VK_PAGES_LOOK))
 	{
 		pthread_mutex_unlock(&port_vulkan_lock);
 		return 0;
@@ -63,9 +68,9 @@ unsigned port_vulkan_memory_marked(void const *bits, size_t bytes)
 				marked++;
 			}
 		}
-		/* every compared texture of a page wholly asked about is marked now */
+		/* no compared texture is left on a page that was asked about as a whole */
 		if (from < to)
-			port_vk_pages((from + PORT_VK_PAGE - 1) / PORT_VK_PAGE, to / PORT_VK_PAGE, 2);
+			port_vk_pages((from + PORT_VK_PAGE - 1) / PORT_VK_PAGE, to / PORT_VK_PAGE, PORT_VK_PAGES_CLEAR);
 	}
 	pthread_mutex_unlock(&port_vulkan_lock);
 	return marked;

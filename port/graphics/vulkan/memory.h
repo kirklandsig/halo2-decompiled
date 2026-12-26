@@ -1,18 +1,19 @@
-/* port/graphics/vulkan/memory.h: memory asked of the driver, and what is done when there is none */
-
-/* ---- images ---- */
+/* port/graphics/vulkan/memory.h: memory asked of the driver: which kind of it for
+   which use, and what is let go when there is none left. Where the processor draws,
+   that memory is the program's own addresses, so the window's watch over them asks
+   here too. */
 
 static int port_vk_textures_release(int all);
 static int port_vk_short;                /* the last memory asked for was not to be had */
 
-/* where the host device is the processor its memory is the program's own
-   addresses, 4 GB for everything. The software driver counts a piece's bytes
-   when it is allocated and looks for its addresses only when it is first
-   mapped, by the port or, for an image, by the driver itself. With none left
-   both calls say success and the bytes are at the system's own word for
-   failure, all bits set: the next write there ended the game with no word.
-   So a piece is asked for its addresses at once; one without them is given
-   back and counts as not to be had */
+/* Whether a piece has addresses. Where the processor draws, its memory is the
+   program's own addresses, 4 GB for everything. The software driver counts a
+   piece's bytes when it is allocated, but looks for its addresses only when it is
+   first mapped, by the port or, for an image, by the driver itself. With none left
+   both calls say success, and the address given is the system's own word for
+   failure, all bits set: a write there ends the game without a word. So each piece
+   is mapped at once, and one without addresses is given back and counts as not to
+   be had */
 static int port_vk_reached(VkDeviceMemory memory, VkDeviceSize size, VkFlags kind)
 {
 	void *bytes = NULL;
@@ -40,12 +41,12 @@ static int port_vk_piece(VkMemoryAllocateInfo const *info, VkDeviceMemory *memor
 /* The window's watch over the addresses (port/window/window_room.c) asks once a second whether a
    piece would still fit, and ends the game with a word to the player where nothing is lost. Under
    Wine a Windows program cannot tell by itself, as the driver's memory does not come out of the
-   part Windows programs are given. So where the processor draws the driver is asked here, on the
-   presenting thread between two presents. WHAT: whether a piece of so many megabytes fits, one held
-   back for the end, that one let go. Before a no, what no draw has read lately goes and the driver
-   is asked once more: a level left behind is no reason to end the game */
-static VkDeviceMemory port_vk_room_held;
+   part Windows programs are given. So where the processor draws the driver is asked, on the
+   presenting thread between two presents (port_vulkan_room) */
+static VkDeviceMemory port_vk_room_held;         /* the piece held back for the end */
 static unsigned long port_vk_room_asked[3];      /* questions, those that let something go first, those answered no */
+
+/* a piece of so many megabytes that the processor sees */
 static int port_vk_room_for(unsigned megabytes, VkDeviceMemory *memory)
 {
 	VkMemoryAllocateInfo info;
@@ -59,29 +60,61 @@ static int port_vk_room_for(unsigned megabytes, VkDeviceMemory *memory)
 }
 static int port_vk_room_make(void);
 
-int PORT_WINDOW_CALL port_vulkan_room(int what, unsigned megabytes)
+/* The backend's lock is not held here, and the program may end on another
+   thread meanwhile. So the driver is asked, and the device goes
+   (port_vk_release_device), with this lock held, and a device that is gone is
+   not asked. It is taken with the backend's lock held or without, and that one
+   never while this is held */
+static pthread_mutex_t port_vk_room_lock = PTHREAD_MUTEX_INITIALIZER;
+
+/* whether such a piece fits: taken and given back */
+static int port_vk_room_fits(unsigned megabytes)
 {
 	VkDeviceMemory memory;
+	int fits = 1;
+	pthread_mutex_lock(&port_vk_room_lock);
+	if (port_vk_device)
+	{
+		fits = port_vk_room_for(megabytes, &memory);
+		if (fits)
+			vkFreeMemory(port_vk_device, memory, NULL);
+	}
+	pthread_mutex_unlock(&port_vk_room_lock);
+	return fits;
+}
+
+/* the piece held back goes, and with HOLD one of this size takes its place */
+static int port_vk_room_hold(int hold, unsigned megabytes)
+{
+	int held = 1;
+	pthread_mutex_lock(&port_vk_room_lock);
+	if (port_vk_device)
+	{
+		PORT_VK_GO(vkFreeMemory, port_vk_room_held);
+		held = !hold || port_vk_room_for(megabytes, &port_vk_room_held);
+	}
+	pthread_mutex_unlock(&port_vk_room_lock);
+	return held;
+}
+
+/* The watch's question. WHAT: whether a piece of so many megabytes fits, one is held
+   back, or that one is let go. Before a no, what no draw has read lately goes and the
+   driver is asked once more, as a level left behind is no reason to end the game */
+int PORT_WINDOW_CALL port_vulkan_room(int what, unsigned megabytes)
+{
 	int fits;
 	if (!port_vk_device || !port_vk_processor)
 		return 1;
 	if (what != PORT_WINDOW_ROOM_FITS)
-	{
-		if (port_vk_room_held)
-			vkFreeMemory(port_vk_device, port_vk_room_held, NULL);
-		port_vk_room_held = VK_NULL_HANDLE;
-		return what == PORT_WINDOW_ROOM_LET_GO || port_vk_room_for(megabytes, &port_vk_room_held);
-	}
+		return port_vk_room_hold(what == PORT_WINDOW_ROOM_HOLD, megabytes);
 	port_vk_room_asked[0]++;
-	fits = port_vk_room_for(megabytes, &memory);
+	fits = port_vk_room_fits(megabytes);
 	if (!fits && port_vk_room_make())
 	{
 		port_vk_room_asked[1]++;
-		fits = port_vk_room_for(megabytes, &memory);
+		fits = port_vk_room_fits(megabytes);
 	}
-	if (fits)
-		vkFreeMemory(port_vk_device, memory, NULL);
-	else
+	if (!fits)
 		port_vk_room_asked[2]++;
 	return fits;
 }
@@ -91,8 +124,20 @@ void port_vulkan_room_asks(unsigned long counts[3])
 	memcpy(counts, port_vk_room_asked, sizeof(port_vk_room_asked));
 }
 
-/* host memory of a kind the requirements allow, with the properties
-   wanted (or, failing those, any kind allowed) */
+/* A piece of memory of a kind the requirements allow, with the properties wanted;
+   0 where there is none to be had (port_vk_short). It is tried in this order:
+
+   0. the kinds wanted;
+   1. those again, once the textures are let go that no draw of this frame or of the
+      last one read;
+   2. for memory the processor need not see, any kind allowed (slower, the same
+      pixels);
+   3. the kinds wanted, once every texture but this draw's is let go;
+   4. any kind allowed, as in 2.
+
+   In this order, as a view that wants a little more than the card has would else
+   make all of its textures again in every frame. Letting a texture go may give the
+   commands recorded so far to the card, so port_vk_begin is called after this */
 static int port_vk_allocate(VkMemoryRequirements const *requirements, VkFlags wanted, VkDeviceMemory *memory)
 {
 	VkMemoryAllocateInfo info;
@@ -101,11 +146,6 @@ static int port_vk_allocate(VkMemoryRequirements const *requirements, VkFlags wa
 	memset(&info, 0, sizeof(info));
 	info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
 	info.allocationSize = requirements->size;
-	/* the kinds wanted; those again once the textures that no draw of this frame or of the last one
-	   read are let go; then, for the card's own memory, any kind allowed (slower, the same pixels);
-	   and only then every texture but this draw's goes, and both are tried once more. In this
-	   order, as a view that wants a little more than the card has would else make all of its
-	   textures again in every frame */
 	port_vk_short = 0;
 	for (pass = 0; pass < 5; pass++)
 	{
@@ -128,13 +168,13 @@ static int port_vk_allocate(VkMemoryRequirements const *requirements, VkFlags wa
 	return 0;
 }
 
-/* for what the processor writes once, in order, and the card reads
-   several times in the same frame: the card's own memory where the
-   processor sees it, all of it on new PCs and a window of 256 MB on others.
-   In the PC's memory each read of a corner (the vertex shader's, and the
-   fragment shader's at every pixel its cache has lost) crossed to the card.
-   One try, that lets nothing go for it; 0 where the card has no such kind
-   or no room there, or HALO2_PORT_VULKAN_CARD_WRITES is 0 */
+/* Memory for what the processor writes once, in order, and the card reads several
+   times in the same frame (the corners): the card's own, where the processor sees
+   it. New PCs show it all of that memory, others a window of 256 MB. From the PC's
+   memory every read would have to cross to the card: the vertex shader's, and the
+   fragment shader's at each pixel its cache has lost. One try that lets nothing
+   go; 0 where the card has no such kind or no room there, or
+   HALO2_PORT_VULKAN_CARD_WRITES is 0 */
 static int port_vk_allocate_written(VkMemoryRequirements const *requirements, VkDeviceMemory *memory)
 {
 	VkFlags const wanted = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
@@ -156,13 +196,12 @@ static int port_vk_allocate_written(VkMemoryRequirements const *requirements, Vk
 	return 0;
 }
 
-/* Memory the processor reads: a kind it reads quickly (cached). Many phones
-   have a cached kind only where the two sides do not see each other's writes
-   by themselves (it is not coherent), and their coherent kind is read ten
-   times as slowly: a frame for the window then takes some ms to read. So
-   where BY_HAND allows it such a kind is taken before that one, and each side
-   is told by hand (port_vk_written, port_vk_to_read) */
-static int port_vk_told_by_hand;
+/* Memory the processor reads: a kind it reads quickly (cached). On many phones the
+   cached kind is not coherent: the two sides do not see each other's writes by
+   themselves. Their coherent kind is read ten times as slowly, some ms for a frame
+   for the window. So where BY_HAND allows it, the cached kind is taken before that
+   one, and each side is told by hand (port_vk_written, port_vk_to_read) */
+static int port_vk_told_by_hand;         /* a piece of that kind was given */
 static int port_vk_allocate_read(VkMemoryRequirements const *requirements, int by_hand, VkDeviceMemory *memory)
 {
 	VkFlags const seen = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, coherent = VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;

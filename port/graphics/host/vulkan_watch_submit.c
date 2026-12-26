@@ -266,6 +266,7 @@ EXPORT VkResult vkWaitForFences(VkDevice d, uint32_t n, const VkFence *f, VkBool
 		if (!device_silent())
 			return 0;
 		wait_that_hangs("vkWaitForFences", t);
+		device_given_up = 1;
 		return VK_TIMEOUT;
 	}
 	pthread_mutex_lock(&watch_lock);

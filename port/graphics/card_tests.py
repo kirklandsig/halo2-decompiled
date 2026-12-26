@@ -203,6 +203,8 @@ RULES = (
      ("room_after_hang", dict(WATCH_LEAST="1", WATCH_KINDS="1", WATCH_SEEN="1", WATCH_HANG="1"), 0),
      ("second_device", {}, "a device opened while the one before is still there"), ("second_device", {}, 0),
      ("left_open", {}, "the program ends with its device open"),
+     ("made_on_hung", {"WATCH_HANG": "1"}, "vkCreateFence on a device that hangs"),
+     ("memory_asked", {"WATCH_SLOW": "vkAllocateMemory:20000"}, "the device goes while a thread asks it for memory"),
      ("end_late", {"WATCH_FAIL": "vkCreateGraphicsPipelines:1:1:-2"},
       "vkDestroyDevice in an exit-time function, after the library's own data is gone"),
      ("end_in_time", {"WATCH_FAIL": "vkCreateGraphicsPipelines:1:1:-2"}, None),
