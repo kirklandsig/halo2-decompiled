@@ -13,7 +13,7 @@
 # later read than the move's): the list shows a game only while its latest
 # reply to the search has come (network_squad_browser_rebuild_items), and when the host's game
 # drops out for an update the focus goes back to the new-game entry, within 5
-# to 35 s of the move (README.md, "System link with two copies").
+# to 35 s of the move (port/play/docs/scripts.md, "System link with two copies").
 60    press start-button 8    # title screen: start
 105   press a-button 8        # choose profile: A on the new profile (the first entry)
 150   press start-button 8    # profile name keyboard: start (ends it with the offered name)

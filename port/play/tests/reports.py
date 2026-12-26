@@ -11,7 +11,7 @@ import time
 import zlib
 
 from harness import frame_time, map_letters, outcome, pictures, report
-from tests.common import HERE, ROOT, check, line, load_drive, scratch, write_bmp
+from tests.common import HERE, check, line, load_drive, scratch, write_bmp
 
 
 @check
@@ -269,8 +269,8 @@ def map_letters_side_by_side():
 
 @check
 def readme_is_a_document():
-    """Check the length of the README and of its pages in docs/, their line widths, that they name each file and script, and that the
-    README has each section that a script cites, as a heading or as the words of a link.
+    """Check the length of the README and of its pages in docs/, their line widths, and that they name each file and script.
+    (tests/test_links.py looks for the headings that a script names.)
     Also check them and the folder's Python and text files for references to numbered rounds or lanes
     and lettered runs."""
     readme = open(os.path.join(HERE, "README.md")).read()
@@ -293,13 +293,3 @@ def readme_is_a_document():
     for name in os.listdir(os.path.join(HERE, "scripts")):
         stem = name[:-4]
         assert stem in text or stem.endswith("-slow") and stem[:-5] in text, "%s is not in README.md or docs/" % name
-    heads = [l.lstrip("#").strip() for l in readme.split("\n") if l.startswith("#")] + re.findall(r"\[([^\]]+)\]\(", readme)
-    cited = set()
-    for folder, _, files in os.walk(os.path.join(ROOT, "port")):
-        for name in files:
-            if folder.startswith(os.path.join(HERE, "scripts")):
-                told = re.sub(r"\n# ?", " ", open(os.path.join(folder, name)).read())
-                cited.update(re.findall(r'README\.md,\s+"([^"]+)"', told))
-    assert len(cited) >= 4, cited
-    missing = [c for c in sorted(cited) if not any(h.startswith(c) for h in heads)]
-    assert not missing, "sections that a script names and README.md does not have: %s" % missing

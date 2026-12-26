@@ -105,7 +105,7 @@ ROW("`1`: the mouse aims by itself, by an angle for each step of its motion: 20 
 SETTING("HALO2_PORT_WINDOW_MOUSE_AIM", "0|1", "0")
 ROW("the key for full screen, beside Alt+Enter (`none`: no key)")
 SETTING("HALO2_PORT_WINDOW_FULLSCREEN_KEY", "*", "f11")
-ROW("your own keys: a button of the gamepad, a colon and the key, with commas between, such as `lefttrigger:f, white:v, rightstick:mouseright`. A button you name has just the keys you give it, and all else stays. The page beside the game has the names (`window/README.md`, \"Your own keys\"), and the log says which part it could not use. The second one is a file of such lines")
+ROW("your own keys: a button of the gamepad, a colon and the key, with commas between, such as `lefttrigger:f, white:v, rightstick:mouseright`. A button you name has just the keys you give it, and all else stays. The page beside the game has the names (`window/docs/controls.md`, \"Your own keys\"), and the log says which part it could not use. The second one is a file of such lines")
 SETTING("HALO2_PORT_WINDOW_MAP", "*", "")
 SETTING("HALO2_PORT_WINDOW_MAP_FILE", "file", "")
 ROW("`first`: the keyboard and the first gamepad are one player's; unset: each is a player of its own")

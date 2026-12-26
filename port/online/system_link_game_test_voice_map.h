@@ -207,8 +207,9 @@ struct s_voice_places
    time round from there, the first with level ground at that distance. When no
    direction has any, the same again 1.5 and then 3 farther from the reach's
    edge. A move of a client's player holds on both copies only when it is longer
-   than 3 (README.md, "The host's moves of a client's player"), so no nearer place
-   is taken, and none that is too near another player or in a kill volume */
+   than 3 (docs/system_link_game.md, "The host's moves of a client's player"), so
+   no nearer place is taken, and none that is too near another player or in a kill
+   volume */
 static void voice_place_player(long i, long unit_index, const real *at, long talker, const real *centre, bool inside,
 	s_voice_places *places)
 {

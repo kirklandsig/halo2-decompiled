@@ -3,9 +3,9 @@
 # the native build's sign-in offer, the main menu's system-link entry, the list
 # of games found, and a join of the game the hosting copy
 # (system-link-host.txt) made; the hosting copy then starts the game. The same
-# build and settings as the host's, with a port base of its own (README.md,
-# "System link with two copies"). Each press waits for its own screen. The
-# list has the new-game entry first and every game found after it
+# build and settings as the host's, with a port base of its own
+# (port/play/docs/scripts.md, "System link with two copies"). Each press waits for its
+# own screen. The list has the new-game entry first and every game found after it
 # (network_squad_browser_rebuild_items), so a second row is the hosting copy's
 # game: the focus waits for it, goes back to it when the list is made anew,
 # and A comes at the first read that finds it there.

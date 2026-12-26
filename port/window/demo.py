@@ -344,8 +344,8 @@ def command_line():
     ap.add_argument("--graphics", choices=("vulkan", "software"), default="vulkan",
                     help="the graphics device's drawing path (default vulkan, the faster one)")
     ap.add_argument("--card", metavar="NAME", help="the graphics device to draw on, by a part of its name (--cards "
-                    "lists them; default: a graphics card before any other; README.md, \"Which graphics card "
-                    "draws\")")
+                    "lists them; default: a graphics card before any other; port/window/docs/demo.md, "
+                    "\"Which graphics card draws\")")
     ap.add_argument("--cards", action="store_true", help="list the graphics devices the game can draw on here, and "
                                                          "stop")
     ap.add_argument("--mouse", type=float, default=None, metavar="S", help="the mouse's sensitivity (default 1)")
@@ -355,16 +355,17 @@ def command_line():
     ap.add_argument("--fullscreen", action="store_true", help="start in full screen (F11 or Alt+Enter switches)")
     ap.add_argument("--renderer", choices=RENDERERS, help="how the window draws: auto (the default: the window "
                     "library's accelerated 2-D renderer where it makes one, else the window's surface), accelerated, "
-                    "software or surface (README.md, \"Two ways to draw\")")
+                    "software or surface (port/window/docs/picture.md, \"Two ways to draw\")")
     ap.add_argument("--filter", choices=FILTERS, help="the picture's filter where it is not a whole multiple of the "
                     "frame (full screen, a resized window): nearest (the default: square pixels of uneven sizes), "
-                    "linear (blended, soft) or sharp (whole multiples, then blended only at the seams; README.md, "
-                    "\"Sharp or smooth pixels\")")
+                    "linear (blended, soft) or sharp (whole multiples, then blended only at the seams; "
+                    "port/window/docs/picture.md, \"Sharp or smooth pixels\")")
     ap.add_argument("--vsync", action="store_true", help="each drawn frame waits for the display's refresh as it is "
-                    "handed over, against tearing; the library's 2-D renderer only (README.md, \"Waiting for the "
-                    "display's refresh\"; default: no wait)")
+                    "handed over, against tearing; the library's 2-D renderer only (default: no wait; port/window/docs/picture.md, "
+                    "\"Waiting for the display's refresh\")")
     ap.add_argument("--title-rate", action="store_true", help="the game's frame rate in the window's title, once a "
-                    "second (default: the title is the program's name; README.md, \"The frame rate in the title\")")
+                    "second (default: the title is the program's name; port/window/docs/picture.md, \"The frame rate "
+                    "in the title\")")
     heard = ap.add_mutually_exclusive_group()
     heard.add_argument("--sound", nargs="?", const="auto", choices=SOUND_OUTPUTS, metavar="OUTPUT",
                        help="which way the game's sound takes to the speakers: auto (the default: the sound server, "
@@ -382,7 +383,8 @@ def command_line():
                                                   "physics library's start-up values, which the first level needs "
                                                   "(default: HALO2_PORT_XBE, else %s at the root of the data folder)"
                                                   % XBE_NAME)
-    ap.add_argument("--map-file", metavar="FILE", help="a file of your own keys (README.md, \"Your own keys\" and \"The map\")")
+    ap.add_argument("--map-file", metavar="FILE", help="a file of your own keys (port/window/docs/controls.md, "
+                    "\"Your own keys\" and \"The map\")")
     ap.add_argument("--driver", metavar="NAME", help="the window library's video driver; dummy and offscreen show "
                                                      "nothing anywhere (a check with no display)")
     ap.add_argument("--root", metavar="DIR", help="the folder for the console's writable drives, kept between runs "
@@ -392,7 +394,7 @@ def command_line():
                                                          "kept; the game fills its cache again)")
     ap.add_argument("--windows-folder", metavar="DIR", help="build the port's Windows program and make a player's "
                     "folder of it in DIR, to copy to a Windows PC, and stop (the other options here become the game's "
-                    "settings there; README.md, \"On a Windows PC\")")
+                    "settings there; port/window/docs/demo.md, \"On a Windows PC\")")
     ap.add_argument("--build-name", metavar="TEXT", help="with --windows-folder: this build's name (such as \"test "
                     "build 5\"): the window's title and the log's first line say it, and play.cmd says when the "
                     "program beside it is another build's")

@@ -1,6 +1,6 @@
 /* port: the machine's accounts and an attempt to sign in with one
-   (docs/how_it_works.md, "Accounts and sign-in"). The accounts are the port's setting
-   (PORT_ONLINE_ACCOUNTS, online_host.h). There is no service behind them: a
+   (docs/how_it_works.md, "Probes, broadcasts and accounts"). The accounts are the
+   port's setting (PORT_ONLINE_ACCOUNTS, online_host.h). There is no service behind them: a
    sign-in with one of them runs for a second and ends as an attempt to reach a
    service that does not answer, and nobody is ever signed in. Without the
    setting there are none, and every answer here is the offline one

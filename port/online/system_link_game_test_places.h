@@ -250,8 +250,8 @@ static bool put_beside_vehicle(long i, long unit_index, long vehicle, long k, lo
    whose unit sits in nothing is put beside a vehicle, once a try. Its tries go
    round the map's vehicles, player i beginning at vehicle i, and each time round
    takes the next place of the table. So each move of it is a long one, which a
-   client's player needs: the host keeps no short move of it (README.md, "The
-   host's moves of a client's player") */
+   client's player needs: the host keeps no short move of it
+   (docs/system_link_game.md, "The host's moves of a client's player") */
 static void place_by_vehicles(long this_try, long only, bool armed)
 {
 	long vehicles[MAXIMUM_VEHICLES];

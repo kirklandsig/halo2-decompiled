@@ -1,6 +1,6 @@
 /* port/runtime/gamepad_script.c: the scripted gamepad, a text file of timed
-   steps played into the game's gamepad ports (input.c). README.md, "A
-   scripted gamepad", has the file's form.
+   steps played into the game's gamepad ports (input.c). docs/gamepad_script.md
+   has the file's form.
 
    The file becomes a list of steps; a press is two of them, its down and its
    up. A step waits for its time on one of four clocks, for the step before

@@ -4,9 +4,9 @@
 # game's pregame lobby, and the start of the game once the joining copy
 # (system-link-join.txt) is in the lobby. For the build with port/online's
 # native families on the loopback address, each copy with a port base of its
-# own and the other's in PORT_ONLINE_LINK_BASES (README.md, "System link with
-# two copies"). Each press waits for its own screen, and the start for the
-# second player, so the two copies need not start together nor go at one pace.
+# own and the other's in PORT_ONLINE_LINK_BASES (port/play/docs/scripts.md, "System link
+# with two copies"). Each press waits for its own screen, and the start for the second
+# player, so the two copies need not start together nor go at one pace.
 screen:0x9     tap start-button     # title screen: start
 screen:0xa     focus 1              # choose profile: to the new profile (the first entry)
 screen:0xa:1   tap a-button         # choose profile: A on it

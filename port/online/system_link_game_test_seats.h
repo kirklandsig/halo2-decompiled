@@ -14,8 +14,8 @@
    - A copy holds X in a try only while its player lives, has no seat and stands
      within SEAT_NEAR of such a vehicle. That is a try that met every condition,
      and only a player who had one and never sat counts as a miss. (A dead
-     player's X would ask the game to boot whoever killed it: README.md, "What
-     can stop a game or a player".)
+     player's X would ask the game to boot whoever killed it:
+     docs/system_link_game.md, "What can stop a game or a player".)
    - When another player gets into the vehicle first, or it leaves its place, or
      the player dies before it sits, the try is lost: it is told of, and is no
      miss. */

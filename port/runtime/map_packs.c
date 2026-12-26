@@ -1,5 +1,5 @@
 /* port/runtime/map_packs.c: the map packs that a player already owns, for the
-   game's own search for downloaded content (README.md, "Map packs").
+   game's own search for downloaded content (port/docs/map_packs.md).
 
    The game takes a package for one map: a folder with patch.lvl, which has the
    map's number, its words and its picture, and with the map's own file. A
