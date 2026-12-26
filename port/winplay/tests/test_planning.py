@@ -8,6 +8,7 @@ import subprocess
 import sys
 
 from winplay import carriers, geometry
+from winplay.paths import PLAY
 from winplay.planning import surfaces, way_check
 from winplay.planning.search import Planner
 from winplay.tests.support import HERE, check, scratch_folder
@@ -235,3 +236,26 @@ def way_file_check():
     stand = [[2.0, 1.0, 0.35], [3.9, 1.0, 0.35], [4.1, 1.0, 0.35], [1.0, 1.0, 3.0]]
     assert way_check.off_floor(floors, stand) == [(2, True), (3, False), (4, False)], way_check.off_floor(floors, stand)
     return "4 legs, 2 told; 3 weapons of 4 by a way, one near enough; 3 places of 4 at or past a floor's edge"
+
+
+@check
+def way_file_of_a_made_up_level():
+    """plan.py --check as a person calls it, on the made-up map of port/play's tests (MadeUpMap): a floor with a wall across
+    it that ends at y = 1, and a weapon at (3, -1). A way round the wall's end can be walked; back through it, it cannot."""
+    write_map = "import sys; sys.path.insert(0, %r); from tests.worlds import MadeUpMap; " \
+        "open(sys.argv[1], 'wb').write(MadeUpMap().data)" % PLAY
+    with scratch_folder() as folder:
+        os.mkdir(os.path.join(folder, "maps"))
+        subprocess.run([sys.executable, "-B", "-c", write_map, os.path.join(folder, "maps", "made-up")], check=True)
+        way_file = os.path.join(folder, "way.txt")
+        with open(way_file, "w") as f:
+            f.write("level 3\nstart 10 20 5 90\n"
+                    "way 1  0.5 -1.5 0.35  0.5 1.5 0.35  3.5 1.5 0.35  3.5 -1.5 0.35  0.5 -1.5 0.35\n")
+        p = subprocess.run([sys.executable, "-B", os.path.join(HERE, "plan.py"), "--check", way_file, "--data", folder],
+                           capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    lines = p.stdout.splitlines()
+    assert lines[0] == "way to volume 1: 4 legs, on structure 0; no way over the level's own floors for leg 4", lines
+    assert [line.split(": ")[1] for line in lines if line.startswith("a weapon ")] == [
+        "leg 3 of the way to 1 passes 0.52 from it, near enough for its rounds"], lines
+    return "4 legs, the one through the wall told; a weapon beside the third"

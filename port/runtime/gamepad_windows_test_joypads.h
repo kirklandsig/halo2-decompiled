@@ -123,7 +123,8 @@ static int run_with_joypads(const char *, void *library)
 	TEST_CHECK("XInputGetState", "its triggers, at each of their 256 steps", pulls);
 	rumble(pad, 0x1234, 0xabcd, &feedback);
 	TEST_CHECK("XInputSetState", "motor speeds for it are done at once, and no gamepad of the library's hears them",
-		feedback.Header.dwStatus == ERROR_SUCCESS && g_fake[0].motor_calls + g_fake[1].motor_calls + g_fake[2].motor_calls == 0);
+		feedback.Header.dwStatus == ERROR_SUCCESS &&
+			g_fake[0].motor_calls + g_fake[1].motor_calls + g_fake[2].motor_calls + g_fake[3].motor_calls == 0);
 
 	/* the second kind, with four axes and triggers that are buttons */
 	joypad_in(5, 0x057e, 0x2009, FAKE_HAS_U | FAKE_HAS_V | FAKE_HAS_DIRECTION);

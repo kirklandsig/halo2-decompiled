@@ -305,13 +305,16 @@ class BesideAWeapon:
 @check
 def level_fetch():
     """A weapon with many more rounds that lies further off is fetched by a planned way while the unit still has some. None is
-    with rounds enough, for a weapon with few, or with no way to it, which is asked for once."""
+    with rounds enough, for a weapon with few, or with no way to it, which is asked for once. The rows say that the way
+    leads to a weapon."""
     asked, w, lv, got = fetch_run()
     assert len(asked) == 1 and asked[0]["to"][:2] == [2.0, 9.0] and got[0]["taken"] and w.lying is None and \
         sorted(x[0] for x in w.held_weapons) == [10, 12] and [p[0] for p in w.passed] == [9, 12], (
             asked, got, w.held_weapons, w.passed)
     text = "\n".join(player_report.level_text(dict(lv.summary(), rows=lv.rows)))
     assert "a weapon with 180 rounds" in text and "; the button held 0." in text and "the weapon is taken, at" in text, text
+    told = "\n".join(q["what"] for q in lv.rows)
+    assert "the way to a weapon, place" in told and "way to an enemy" not in told, told
     assert not fetch_run(rounds=((40, 60), (60, 30)))[0] and not fetch_run(lying=(20, 20))[0]
     asked2, w2, _, got2 = fetch_run(whole=False)
     assert len(asked2) == 1 and not got2 and w2.lying and [p[0] for p in w2.passed] == [9, 12], (asked2, got2, w2.passed)
@@ -321,7 +324,7 @@ def level_fetch():
 
 @check
 def level_fetch_off_way():
-    """A way file's way broken off for a weapon is taken up again, back by the places it was left by."""
+    """A way file's way broken off for a weapon is taken up again, back by the places it was left by. The report names both."""
     line = {"level": None, "start": (0.0, 0.0, 1.0, 0.0), "file": "stand-in", "holds": {}, "avoid": {}, "ways": {
         9: [[1.0, 0.4, 0.0], [2.0, 1.0, 0.0], [3.0, 2.0, 0.0]],
         12: [[2.4, 3.0, 0.0], [1.0, 3.6, 0.0], [-1.0, 4.4, 0.0], [-3.0, 5.0, 0.0], [-6.0, 6.0, 0.0]]}}
@@ -329,6 +332,8 @@ def level_fetch_off_way():
     walked = [n for n in lv.kept_notes if n["volume"] == 9]
     assert got[0]["taken"] and [p[0] for p in w.passed] == [9, 12] and len(walked) == 1 and walked[0]["reached"] >= 3, (
         got, w.passed, lv.kept_notes)
+    text = "\n".join(player_report.level_text(dict(lv.summary(), rows=lv.rows)))
+    assert "The planned way to a weapon from" in text and "way to an enemy" not in text, text
 
 
 @check

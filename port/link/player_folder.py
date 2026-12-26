@@ -792,7 +792,8 @@ def pc_check(folder):
 def build_name_of(name):
     """the build's name, as port/window/demo.py takes it"""
     if name is not None and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .()-]{0,39}", name):
-        raise Refused("--build-name is up to 40 letters, digits, spaces, points and hyphens.")
+        raise Refused("--build-name is up to 40 letters, digits, spaces, points, hyphens and round brackets, "
+                      "the first a letter or a digit.")
     return name
 
 

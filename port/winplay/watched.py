@@ -93,15 +93,16 @@ def watch_summary(specs, samples, spans, unread=0, where=None):
         return isinstance(v, list)
 
     # A sample is idle if it has at least one vector and all its vectors are camera defaults.
-    # Omit those vectors from the summary but keep the scalar readings.
+    # Omit those vectors from the summary but keep the scalar readings. omitted has their number for each spec.
     idle = [any(map(is_vector, vals)) and all(v in WATCH_IDLE for v in vals if is_vector(v)) for _, vals in samples]
+    omitted = [sum(off and is_vector(vals[i]) for (_, vals), off in zip(samples, idle)) for i in range(len(specs))]
     samples = [(s, [None if off and is_vector(v) else v for v in vals]) for (s, vals), off in zip(samples, idle)]
 
     rows = [spec_row(spec, [(s, v[i]) for s, v in samples if v[i] is not None], len(samples))
             for i, spec in enumerate(specs)]
-    if any(idle):
-        for row in rows:
-            row["idle"] = sum(idle)
+    for row, count in zip(rows, omitted):
+        if count:
+            row["idle"] = count
     return {"specs": rows, "where": where or {}, "reads": len(samples), "reads before the process was found": unread,
             "second script steps": step_rows(rows, samples, spans)}
 

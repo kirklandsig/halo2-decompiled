@@ -309,7 +309,7 @@ void port_writing_end(int save);
 DWORD port_attributes_of(int is_folder);
 
 /* ---- searches (file_search.c), shared with the searches for saved games
-   and map packs (save_search.c, map_packs.c) ---- */
+   (save_search.c) ---- */
 
 /* a search of a console pattern ("u:\\*" and the like), with its first
    name; NULL (last error set) when the folder is missing or nothing

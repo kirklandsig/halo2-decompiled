@@ -32,7 +32,7 @@ The script's value goes before the command line's.
 | `--campaign` | script | with `--game-start`: the path goes through the campaign's menus on purpose |
 | `--saves NAME`, `--saves-new NAME` | script | starts on the saves another path left; keeps this path's saves for one, empty at first |
 | `--saves-given NAME` | script | starts on a copy of saves that no path makes: lay the `u` and `t` folders of kept saves in `build/menus/saves/NAME`, or for the Windows program in `build/menus/windows/saves/NAME`; the set leaves the path out while they are not there |
-| `--saves-harm KIND` | script | with `--saves`: starts on a copy with the newest save damaged (`cut`, `empty`, `zero`, `bit`, `gone`, `unnamed`) |
+| `--saves-harm KIND` | script | with `--saves`: starts on a copy with one save damaged, the one in the last folder by name (`cut`, `empty`, `zero`, `bit`, `gone`, `unnamed`) |
 | `--ends SCREEN` | script | the screen the path ends on, when it is not the main menu; `any`, or `dashboard:REASON` for one that leaves the game |
 | `--env NAME=VALUE`, `--link-arg`, `--graphics`, `--port-opt`, `--every` | script | handed on to port/play/run.py (`--every` on run.py too) |
 | `--copies N`, `--part PART` | suite.py | copies of the game at once (3); a part of the set: `menus`, `lobbies`, `games`, `campaign`, `link-games` |

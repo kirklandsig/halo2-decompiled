@@ -39,9 +39,10 @@ What it writes under build/port/<tag>/menu-run/<name>/ (or --out):
   place and its frame chain named from the image's symbols), the screens
   it showed, the presses, and the online service calls in the order the
   game first made them: when, from which game functions, and how many
-  (the count the trace last showed: the first 16 calls and then each
-  power of two, so "at least"), and the port's error lines (a game port
-  the copy could not bind: online_host.c's port_net_report_bind).
+  the trace showed from there (each of a function's first 16 calls, then
+  each power of two; past 16 the function's own count stands beside it),
+  and the port's error lines (online_host.c: a game port the copy could
+  not bind, a copy built from another state of the port).
 
 Usage, from any directory:
 

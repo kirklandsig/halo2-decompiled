@@ -120,7 +120,7 @@ class MainTable:
             return []
         most = sorted(((t["rows"][-1][1] / TICKS, thread, t["name"]) for thread, t in threads.items() if t["rows"]),
                       reverse=True)
-        lines = ["## Threads' processor time (the host's counts)", ""] + table(
+        lines = ["## Threads' processor time in the whole run (the host's counts)", ""] + table(
             ["Thread", "Name", "Processor-seconds"],
             [("main" if thread == main else "%s" % thread, name, "%.1f" % seconds)
              for seconds, thread, name in most[:THREAD_ROWS]]) + [""]
@@ -170,8 +170,8 @@ class MainTable:
         samples = run.samples
         if span:
             samples = [s for s in samples if span[0] * 1000 <= s[0] < span[1] * 1000]
-            lines += ["The tables below are of %g to %g s of the run alone (%d samples)." %
-                      (span + (len(samples),)), ""]
+            lines += ["The tables below are of %g to %g s of the run alone (%d samples). The host's count for each thread, "
+                      "the drawing's checks and the draws by shape are of the whole run." % (span + (len(samples),)), ""]
 
         groups = collections.Counter(self.group(s) for s in samples)
         stages = collections.Counter((self.group(s), self.stage(s)) for s in samples)

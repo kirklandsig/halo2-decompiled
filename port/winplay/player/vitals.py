@@ -140,7 +140,8 @@ class Vitals:
     def doing(self):
         """What the unit was at, for a note of a hit or a death."""
         return {"answering": None if self.target is None else list(self.target), "state": self.state,
-                "way place": None if self.kept is None else [self.kept["volume"], self.kept["at"] + 1]}
+                "way place": None if self.kept is None else [self.kept["volume"], self.kept["at"] + 1],
+                "way aim": None if self.kept is None else self.kept["note"].get("aim")}
 
     def note_track(self, centre, full, no_shield, second):
         """The unit's own track, which a retreat goes back by."""

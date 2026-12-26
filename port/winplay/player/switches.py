@@ -14,9 +14,9 @@ from winplay.player.pushes import held, reads_for
 USE_NEAR, USE_RISE = 1.6, 1.0   # horizontal and vertical reach of a switch
 USE_TRIES, USE_REST = 4, 60.0   # presses per switch in reach, then seconds from the last press before retrying
 # For a "press" line, look within PRESS_ROUND for a switch or a machine other than a door.
-# A change greater than PRESS_MOVED in its position counts as a response. PRESS_MOST ends the attempts anyway.
+# A change greater than PRESS_MOVED in its position counts as a response.
 OBJECT_SWITCH = 8
-PRESS_ROUND, PRESS_MOVED, PRESS_MOST = 14.0, 0.01, 6
+PRESS_ROUND, PRESS_MOVED = 14.0, 0.01
 PRESS_BACK = 1.0                # a unit this far from the way's place beside the switch goes back to it
 OTHER_WAYS = 12                 # so often in a life the way to a volume is changed for another at a shut door
 
@@ -104,7 +104,7 @@ class Switches:
             note, on = self.press_note(k, at, second), self.moved_by(at)
             note.setdefault("was", on)
             moved = [i for i, share in on.items() if i in note["was"] and abs(share - note["was"][i]) > PRESS_MOVED]
-            if note["presses"] and moved or note["presses"] >= PRESS_MOST:
+            if note["presses"] and moved or note["over"]:
                 note["moved"] = moved[:4]
                 self.pressed.add(at)
                 k["fails"] = k["stuck"] = k["tries"] = 0
@@ -114,15 +114,16 @@ class Switches:
                 continue
             if self.work_switch(view, pad, now, second, r, [at], note):
                 return True
-            # A roadside switch gets one round of attempts. Mark it for completion on the next check.
-            note["presses"] = PRESS_MOST
+            # A roadside switch gets one round of attempts. The next check completes it.
+            note["over"] = True
         return False
 
     def press_note(self, k, at, second):
         """The note of the switch at AT beside the way K."""
         note = k.get("press note")
         if note is None or note["at"] != at:
-            note = k["press note"] = {"at": at, "presses": 0, "nearer": 0, "last": None, "from": round(second, 1), "moved": None}
+            note = k["press note"] = {
+                "at": at, "presses": 0, "nearer": 0, "last": None, "from": round(second, 1), "moved": None, "over": False}
             self.switched.append({"volume": k["volume"], "place": self.frame_place(at), "run second": note["from"],
                                  "note": note})
         return note

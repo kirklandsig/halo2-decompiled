@@ -5,6 +5,7 @@ from driver.geometry import bearing, half_turn
 QUICK = 400                 # fewer ticks lost on a repeat restore count as a short life
 # Maximum wait for the shield and usual minimum wait from the second restore of a save onward, in ticks.
 STAND_MOST, STAND_MORE = 600, 300
+SHIELD_STEP = 0.02          # a shield lower by more than this share has fallen
 SAME_SAVE = 60              # a save's restores begin within so many ticks of each other
 # Discard actions and timestamps from the lost stretch of play when the game clock goes back.
 LATER_MARKS = ("retreat", "trail", "trail_full", "retreat_back", "return", "return_last", "return_stuck", "return_from",
@@ -47,7 +48,7 @@ class SetBacks:
         """Return True while waiting for the shield or turning toward the suspected attacker.
         Skip both on routes that avoid combat. Otherwise wait for a full shield up to STAND_MOST ticks.
         Repeat restores normally require at least STAND_MORE ticks and a turn toward the last hit.
-        A shield below 0.7 during the wait ends it and cancels the turn."""
+        A shield that falls during the wait, to below 0.7, ends it and cancels the turn."""
         s, r, fw = self.s, self.s.get("restored"), self.s.get("fw_seen")
         if not r:
             return False
@@ -57,8 +58,10 @@ class SetBacks:
         vitality, since = s.get("vit_now"), tick - r["tick"]
         stand = 0 if self.early() else STAND_MORE * min(1, r["n"] - 1)
         shield = vitality[3] if vitality else 1.0
-        low_while_waiting = r.get("stood") and shield < 0.7
-        if not low_while_waiting and (since < stand or shield < 0.99 and since < max(stand, STAND_MOST)):
+        if vitality:
+            r["best shield"] = max(r.get("best shield", 0.0), shield)
+        falling = r.get("stood") and shield < min(0.7, r.get("best shield", 0.0) - SHIELD_STEP)
+        if not falling and (since < stand or shield < 0.99 and since < max(stand, STAND_MOST)):
             if not r.get("stood"):
                 r["stood"] = True
                 self.log("%.1f s t%d: set back %d of this save: standing %d ticks, and until the shield (%.2f) is "
@@ -69,8 +72,8 @@ class SetBacks:
         if r.get("stood") and not r.get("said"):
             r["said"] = True
             self.log("%.1f s t%d: stood %d ticks after the set back, shield %.2f%s: the walk goes on" % (
-                seconds, tick, since, shield, " and falling" if low_while_waiting else ""))
-        if r["n"] >= 2 and s.get("hit_by") and r.get("turned", 0) < 8 and not low_while_waiting:
+                seconds, tick, since, shield, " and falling" if falling else ""))
+        if r["n"] >= 2 and s.get("hit_by") and r.get("turned", 0) < 8 and not falling:
             if not self.risen(fw, tick):
                 return True
             yaw, pitch = self.view(fw)

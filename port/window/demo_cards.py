@@ -19,9 +19,13 @@ CARD_SECONDS = 30
 # names a device by a part of its name (port/graphics/graphics_vulkan.c)
 CARD_SETTING = "HALO2_PORT_VULKAN_DEVICE"
 # the kinds of device, by Vulkan's numbers
-CARD_DISCRETE, CARD_SOFTWARE = 2, 4
-CARD_KINDS = {1: "a graphics card in the processor's package", CARD_DISCRETE: "a graphics card",
+CARD_PACKAGE, CARD_DISCRETE, CARD_SOFTWARE = 1, 2, 4
+CARD_KINDS = {CARD_PACKAGE: "a graphics card in the processor's package", CARD_DISCRETE: "a graphics card",
               3: "a virtual machine's graphics card", CARD_SOFTWARE: "a software driver: the processor draws"}
+# the order in which the graphics device takes them, the highest first (port_vk_choose in port/graphics/graphics_vulkan.c),
+# and the place of every kind not named here
+CARD_RANKS = {CARD_DISCRETE: 3, CARD_PACKAGE: 2, CARD_SOFTWARE: 0}
+CARD_OTHER_RANK = 1
 # PCI vendor IDs used for installation advice. NVIDIA cards using nouveau get the Mesa advice too.
 PCI_DEVICES = "/sys/bus/pci/devices"
 CARD_MAKERS = {"0x10de": "NVIDIA", "0x1002": "AMD", "0x8086": "Intel"}
@@ -106,27 +110,12 @@ def graphics_devices(environment, seconds=CARD_SECONDS, loader=None):
 
 
 def device_taken(devices, wanted):
-    """Return the index of the first device whose name contains wanted,
-    or None if none matches. With no name, take the first non-software
-    device, falling back to the first device or None for an empty list.
-    This is the starting choice for device_choice."""
+    """Return the index of the device the game draws on, or None if there is none.
+    With a name wanted that is the first device whose name contains it. Otherwise it is
+    the kind highest in CARD_RANKS, and of two alike the first."""
     if wanted:
         return next((i for i, (_, name) in enumerate(devices) if wanted in name), None)
-    return next((i for i, (kind, _) in enumerate(devices) if kind != CARD_SOFTWARE), 0 if devices else None)
-
-
-def device_choice(devices, wanted):
-    """Return (device index, name to set for the run). Either may be None.
-    Honour an explicit request. Otherwise prefer a discrete GPU over an
-    integrated or virtual one if its full name selects that GPU first.
-    Leave the name unset when the starting choice stands."""
-    taken = device_taken(devices, wanted)
-    if wanted or taken is None or devices[taken][0] in (CARD_DISCRETE, CARD_SOFTWARE):
-        return taken, None
-    for i, (kind, name) in enumerate(devices):
-        if kind == CARD_DISCRETE and device_taken(devices, name) == i:
-            return i, name
-    return taken, None
+    return max(range(len(devices)), key=lambda i: (CARD_RANKS.get(devices[i][0], CARD_OTHER_RANK), -i), default=None)
 
 
 def device_words(device):
@@ -239,7 +228,7 @@ def print_cards(wanted):
         print("no graphics device for the game here: %s" % why)
         print("\n".join(card_advice(host_cards(), drivers_only_64(), nvidia_version())))
         return 1
-    taken, _ = device_choice(devices, wanted)
+    taken = device_taken(devices, wanted)
     print("the graphics devices the host's Vulkan loader gives a 32-bit program, in its order:")
     for i, device in enumerate(devices):
         print("  %s%s" % (device_words(device), "  <- a run draws on this one" if i == taken else ""))
@@ -250,7 +239,7 @@ def print_cards(wanted):
     return 0
 
 
-def graphics_said(devices, why, taken, named, wanted):
+def graphics_said(devices, why, taken, wanted):
     """demo.py's words on what will draw the game: (the line's words, the
     notes after it, whether a run stops before the build)"""
     if devices is None:
@@ -263,10 +252,7 @@ def graphics_said(devices, why, taken, named, wanted):
             % why, card_advice(host_cards(), drivers_only_64(), nvidia_version()), False
     others = [device_words(device) for i, device in enumerate(devices) if i != taken]
     line = device_words(devices[taken])
-    if named:
-        line += ", named for the run by demo.py: the game's own choice would be %s" % \
-            devices[device_taken(devices, "")][1]
-    elif wanted:
+    if wanted:
         line += ", by the name asked for"
     if others:
         line += "; also here: %s (--card NAME takes another)" % ", ".join(others)

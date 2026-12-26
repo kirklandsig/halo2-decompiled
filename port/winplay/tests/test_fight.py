@@ -28,6 +28,8 @@ def level_vitality():
     # a death on the way to an enemy: a way of no volume
     lost = dict(s, deaths=[dict(s["deaths"][0], **{"way place": [None, 3]})])
     assert "way to an enemy place 3" in "\n".join(level_report.vitality_text(lost)), "a death on a way of no volume"
+    lost["deaths"][0]["way aim"] = "a weapon"
+    assert "way to a weapon place 3" in "\n".join(level_report.vitality_text(lost)), "a death on the way to a weapon"
     d = s["deaths"][0]
     near = d["last read"]["nearest"]
     assert near and near[0][0] <= 3.7 and near[0][1] == 0 and abs(near[0][3][0] + 0.5) < 0.01 and \

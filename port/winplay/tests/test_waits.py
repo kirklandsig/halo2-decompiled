@@ -434,10 +434,12 @@ def level_out():
 
 @check
 def level_out_no_way():
-    """With no way the unit stands no nearer the box than OUT_NEAR (a push's step less); one that begins in it walks out."""
+    """With no way the unit walks up to the box and stands outside, no farther off than OUT_NEAR; one that begins in it
+    walks out."""
     w, _, said = out_run(seconds=60.0, reach=None)
-    assert [p[0] for p in w.passed] == [OUT, 15] and w.inside == 0 and \
-        len([x for x in said if "standing out of volume 25" in x]) == 1, (w.passed, w.inside, said[-10:])
+    stood = [x.split(", ")[1] for x in said if "standing out of volume 25" in x]        # ["1.93 from its side"]
+    assert [p[0] for p in w.passed] == [OUT, 15] and w.inside == 0 and len(stood) == 1 and \
+        0 < float(stood[0].split()[0]) <= stands.OUT_NEAR, (w.passed, w.inside, said[-10:])
     w2, _, said2 = out_run(seconds=20.0, reach=None, start=[6.9, 1.6, 1.6])
     assert [p[0] for p in w2.passed] == [OUT, 15] and w2.inside > 0 and any("out of volume 25 (" in x for x in said2), (
         w2.passed, w2.inside)

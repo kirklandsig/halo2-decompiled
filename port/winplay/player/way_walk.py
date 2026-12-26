@@ -399,7 +399,7 @@ class WayWalk:
                 return
         self._push(view, pad, now, second, r, "walk", stride_steps(want, s),
                    "the level: the way to %s, place %d of %d (%d reads%s, %.2f to it)" % (
-                       way_name(k["volume"]), at + 1, len(places), s.reads, stride_words(s), left),
+                       way_name(k["volume"], k["note"].get("aim")), at + 1, len(places), s.reads, stride_words(s), left),
                    reads=s.reads, kept=(k, at))
 
     def stride(self, k, u, left):
@@ -463,5 +463,6 @@ class WayWalk:
             k["note"]["dashed"] = k["note"].get("dashed", 0) + 1
         self._push(view, pad, now, second, r, "walk", steps,
                    "the level: the way to %s, places %d to %d of %d in one push (%d reads, %.2f to the last)" % (
-                       way_name(k["volume"]), k["at"] + 1, last + 1, len(k["places"]), reads, flat(u, k["places"][last])),
+                       way_name(k["volume"], k["note"].get("aim")), k["at"] + 1, last + 1, len(k["places"]), reads,
+                       flat(u, k["places"][last])),
                    reads=reads, kept=(k, last), go=dash, quick=dash, dash=dash)

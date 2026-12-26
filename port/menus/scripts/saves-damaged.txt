@@ -1,5 +1,5 @@
 # port/menus/scripts/saves-damaged.txt: a scripted gamepad (port/runtime's
-# format) for a profile whose file is damaged, the newest of those there: the
+# format) for a profile whose file is damaged, the last one in the list: the
 # game lists it by its save's name, and picking it asks whether to delete it. B
 # leaves it as it is, the first choice deletes it; then the next one is picked
 # and signs in. Each step's comment names the screen the press is meant for
@@ -9,7 +9,7 @@
 # menus: --seconds 700 --saves files --saves-harm cut
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   tap dpad-up             # choose profile [0xa 1/?]: focus up from the new profile to the built-in one, the last (the list wraps)
-117   tap dpad-up             # choose profile [0xa ?/?]: focus up to the save made last, the damaged one
+117   tap dpad-up             # choose profile [0xa ?/?]: focus up to the last save, the damaged one
 129   press a-button 8        # choose profile [0xa ?/?]: A on the damaged profile: a dialog asks whether to delete it
 154   press b-button 8        # dialog, a damaged profile [0x7 2/2]: B leaves it
 179   press a-button 8        # choose profile [0xa ?/?]: A on it again

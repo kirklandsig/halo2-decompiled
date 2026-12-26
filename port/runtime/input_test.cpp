@@ -208,13 +208,15 @@ static void __cdecl check_at_exit(void)
 
 /* Record count reads in found, followed by a null byte. For Start, A and
    the left trigger, 'D' means all three down, '.' all up and '?' a mix.
-   g_trigger_highest records the largest trigger value in these reads. */
-static BYTE g_trigger_highest;
+   g_trigger_highest records the largest trigger value in these reads,
+   g_trigger_least_down the smallest one of the reads that are 'D'. */
+static BYTE g_trigger_highest, g_trigger_least_down;
 
 static void reads(HANDLE pad, char *found, int count)
 {
 	int i;
 	g_trigger_highest = 0;
+	g_trigger_least_down = 255;
 	for (i = 0; i < count; i++)
 	{
 		XINPUT_STATE state;
@@ -225,6 +227,8 @@ static void reads(HANDLE pad, char *found, int count)
 		found[i] = down == 3 ? 'D' : down ? '?' : '.';
 		if (state.Gamepad.bAnalogButtons[6] > g_trigger_highest)
 			g_trigger_highest = state.Gamepad.bAnalogButtons[6];
+		if (down == 3 && state.Gamepad.bAnalogButtons[6] < g_trigger_least_down)
+			g_trigger_least_down = state.Gamepad.bAnalogButtons[6];
 	}
 	found[count] = 0;
 }
@@ -293,7 +297,7 @@ static void check_two_taps(HANDLE pad)
 	change(0, 5, 90);
 	reads(pad, found, 5);
 	TEST_CHECK("XInputGetState", "a trigger let half way up between two pulls gives two, each at its highest",
-		!strcmp(found, "D.D..") && g_trigger_highest == 200);
+		!strcmp(found, "D.D..") && g_trigger_highest == 200 && g_trigger_least_down == 200);
 	change(0, 0, 0);
 	reads(pad, found, 1);
 }

@@ -516,8 +516,9 @@ def set_back(n, shield, **more):
 @check
 def set_back_stand():
     """The first set back to a save stands only until the shield is full, or for 600 ticks; a later one 300 ticks at the
-    least; and a shield falling under 0.7 ends the stand."""
+    least; and a shield falling under 0.7 ends the stand, where one that was lower from the first does not."""
     for n, shield, stands in ((1, 1.0, {5001: False}), (1, 0.8, {5001: True, 5599: True, 5600: False}),
+                              (1, 0.5, {5001: True, 5002: True, 5599: True, 5600: False}),
                               (3, 1.0, {5001: True, 5299: True, 5300: False})):
         d, _ = set_back(n, shield)
         for tick, stand in stands.items():

@@ -118,7 +118,9 @@ def start_checks(shell):
     """how the program is started: with which copy of the game, which settings and which status"""
     check = Checks()
     play = Play(shell, 1)
-    check.append(("folder.py puts the program, the two scripts and a text in a folder", play.made))
+    check.append(("folder.py puts the program, its three scripts and two texts in a folder", play.made))
+    asked = subprocess.run([sys.executable, str(SCRIPTS / "folder.py")], capture_output=True, text=True)
+    check.append(("folder.py without words says how it is called", asked.returncode == 2 and "folder.py FOLDER PROGRAM" in asked.stderr))
     check("no word: the program takes the copy of last time, or asks", play.start().plays() and play.status == 0 and not play.said, play)
     check("the folder it is given", play.start(str(play.copy)).given_copy() and play.status == 0 and not play.said, play)
     check("a folder's name from where the player stands", play.start("my copy/").given_copy("%s/my copy/" % play.base), play)

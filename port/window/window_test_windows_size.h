@@ -154,7 +154,7 @@ static void mode_resize(void)
 	present_sized(100, 90, 6);
 	port_window_read_status(&status);
 	style = (uint32_t)system_get_long(test_window, TEST_STYLE_INDEX);
-	test_check("fullscreen", "F11 again: the window's frame, size and place back (500 x 360 inside)",
+	test_check("fullscreen", "F11 again: the window's frame and size back (500 x 360 inside)",
 		status.fullscreen == 0 && status.switches == 2 && client_is(500, 360) && (style & TEST_STYLE_SIZING) != 0 &&
 		compare_fitted(100, 90, 100 * 4) == 0);
 

@@ -641,7 +641,7 @@ def cut_images(wrong):
     wrong.image("cut before the list", ["cut short or damaged", "list of its files", AGAIN], cut=33 * SECTOR)
     wrong.image("cut in the files", ["is cut short: it has 0.0 GB", AGAIN], cut=lambda at: at["maps/shared.map"] + 5000)
     files = wrong.files
-    wrong.image("cut by one sector", ["is cut short"], held=wrong.without("extras/title.bik"),
+    wrong.image("cut one byte before the end", ["is cut short"], held=wrong.without("extras/title.bik"),
                 cut=lambda at: max(at[n] + len(files[n]) for n in taken(files)) - 1)
     wrong.image("cut before a list behind the files", ["cut short or damaged", "list of its files"], last=True,
                 cut=lambda at: at["maps/shared.map"])

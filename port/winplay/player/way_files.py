@@ -53,9 +53,9 @@ WAY_ONWARD = 40.0               # seconds of a stand before a way on is walked, 
 DECK_LINES = ("post", "down", "call", "roof", "off", "hide", "face", "foot")
 
 
-def way_name(volume):
-    """What a way leads to, in words: a planned way to an enemy has no volume."""
-    return "an enemy" if volume is None else "volume %d" % volume
+def way_name(volume, aim=None):
+    """What a way leads to, in words. A planned way without a volume leads to its AIM, or to an enemy if it names none."""
+    return aim or "an enemy" if volume is None else "volume %d" % volume
 
 
 def complete(ways):

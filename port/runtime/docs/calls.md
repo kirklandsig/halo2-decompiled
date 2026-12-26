@@ -44,9 +44,9 @@ include the headers alike. Each header's comments have the details.
 | | `port_gamepad_away(ports)` | the ports whose gamepad the player is away from, as another program is in front of the window: the game reads those as plugged in with nothing held, and their motors stand still |
 | | `port_gamepad_device(port)` | the port's gamepad is a real one, read as the console reads its own ([A quick tap between two reads](gamepads.md#a-quick-tap-between-two-reads)) |
 | | `port_gamepad_lend(...)` | the state of a keyboard with a port of its own, which a fourth gamepad comes into |
-| | `port_gamepad_stop_rumble()` | all motors off, for good. The runtime calls it as the program ends through `exit` |
+| | `port_gamepad_stop_rumble()` | all motors off. The runtime calls it as the program ends through `exit`, and from then on they stay off |
 | | `port_evdev_attach(fd)` | Linux: hands the backend an open stream of input events |
-| | `port_windows_gamepad_library()`, `port_windows_gamepads_motors_off()` | Windows: the library that was loaded; the motors off with no lock taken, for a crash |
+| | `port_windows_gamepad_library()`, `port_windows_gamepads_motors_off()` | Windows: the library that was loaded; the motors off for a crash, which waits only briefly for a lock that the crashed thread may hold |
 | | `port_gamepad_script_check(path)`, `port_gamepad_script_port()` | a script's number of steps, or -1; the port the scripted gamepad has, or -1 |
 | `host_memory.h` | `port_host_map_twin`, `port_host_unmap_twin` | [One block at two addresses](memory.md#one-block-at-two-addresses-the-graphics-memory) |
 | | `port_host_places`, `port_host_places_again`, `port_host_place_holder` | [The fixed places](memory.md#the-fixed-places): the list, how often the program started again and why, what sits in a range |

@@ -430,6 +430,20 @@ static int surface_kept(const struct record *r, long x, long y)
     return 1;
 }
 
+/* The whole picture as one number: each of its pixels on the surface, row
+   by row from the top. It is another number where two pixels change places. */
+static uint32_t picture_sum(const struct record *r, long x, long y)
+{
+    long row, column, columns = labs(surface_pitch) / 4;
+    uint32_t sum = 2166136261u, pixel;
+    for (row = y < 0 ? 0 : y; row < surface_rows && row < y + (long)r->height; ++row)
+        for (column = x < 0 ? 0 : x; column < columns && column < x + (long)r->width; ++column) {
+            memcpy(&pixel, surface + row * surface_pitch + column * 4, sizeof(pixel));
+            sum = (sum ^ pixel) * 16777619u;
+        }
+    return sum;
+}
+
 static void show(const struct record *r, unsigned shown, unsigned number, int passed, double began, int copied)
 {
     long cx, cy;
@@ -441,7 +455,7 @@ static void show(const struct record *r, unsigned shown, unsigned number, int pa
            surface_kept(r, options.x, options.y));
     pthread_mutex_unlock(&device.lock);
     if (options.samples) {
-        printf(" pixels");
+        printf(" sum=%08x pixels", (unsigned)picture_sum(r, options.x, options.y));
         for (cy = 8; cy < (long)r->height; cy += 16)
             for (cx = 8; cx < (long)r->width; cx += 16) {
                 long row = cy + options.y, column = cx + options.x;

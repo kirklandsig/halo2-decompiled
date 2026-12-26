@@ -64,5 +64,5 @@ def auto_delay(first, measured, margin=TITLE_MARGIN):
     why = "auto: the title's first frame came at %.1f to %.1f s in the %d runs measured last here" % (
         min(measured), latest, len(measured)) if measured else \
         "auto: no title time measured here yet, so %.1f s is taken" % latest
-    return float(max(0, -int(-(latest + margin - first) // 1))), \
-        why + "; the first press, at script second %g, begins %g s after that" % (first, margin)
+    delay = float(max(0, -int(-(latest + margin - first) // 1)))
+    return delay, why + "; the first press, at script second %g, begins %.1f s after that" % (first, delay + first - latest)

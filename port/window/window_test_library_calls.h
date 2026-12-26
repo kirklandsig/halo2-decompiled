@@ -158,8 +158,8 @@ static void part_system(void)
    surface. Each combination runs in a fresh child process. */
 
 static int every_call, every_way, every_surface;
-static const char *const every_ways[] = {"missing", "failing from the start", "failing from its 12th use",
-	"failing 40 times from its 12th use"};
+static const char *const every_ways[] = {"missing", "failing from the start", "failing from its 13th use",
+	"failing 40 times from its 13th use"};
 enum
 {
 	EVERY_NO_WINDOW = 1, EVERY_SILENT = 2, EVERY_KEY = 4, EVERY_CLOSE = 8

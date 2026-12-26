@@ -103,6 +103,9 @@ def the_frames_of_a_press_are_counted_to_its_finished_screen():
     # the focus moves on a screen that stays: the runner's own look says when
     got = press_frames(made_up_frames([still] * 20), {}, 0.36, 0.41, 0.41, 0x6, 0.9)
     assert (got["frames"], got["to read"], got["moves"], got["drawing"]) == (2, 1, 0, {}), got
+    # a look that came late sees two frames of 0.05 s at once: they are not one of 0.1 s
+    got = press_frames(samples[:12] + samples[13:], {}, 0.36, 0.46, 0.51, 0x13, 1.2)
+    assert (got["frames"], got["slowest"]) == (10, 0.05), got
     # a screen of its own in between: the one the next press finds is the finished one
     twice = made_up_frames([still] * 5 + [(0xb6, 250, 0)] * 3 + [between] * 4 + [(0x13, 0, 250)] * 3 + [new] * 5)
     got = press_frames(twice, {}, 0.16, 0.21, 0.26, 0x13, 0.99)

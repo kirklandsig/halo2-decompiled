@@ -1236,11 +1236,12 @@ def one_game(check, what, folder, data, xbe, seconds):
 def check_game(check, program, data, xbe, only, seconds):
     # Each process gets its own game folder. Parallel runs need disjoint --only lists because PCs share case names.
     folder = made("folder-%d" % os.getpid(), Path(program).read_bytes())
-    for what in only or list(LACKS) + [name for name, desktop in OTHERS.items() if other_system(desktop)]:
+    names = only or list(LACKS) + [name for name, desktop in OTHERS.items() if other_system(desktop)]
+    for what in names:
         one_game(check, what, folder, data, xbe, seconds)
     shutil.rmtree(folder)
     maker.archive_name(folder, "linux").unlink()
-    return "%d runs" % len(only or LACKS)
+    return "%d runs" % len(names)
 
 
 PARTS = {"linux": check_linux, "windows": check_windows, "shells": check_shells, "pc": check_pc, "other": check_other}
@@ -1250,7 +1251,7 @@ def main():
     global OUT
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("parts", nargs="*", metavar="PART", help="folders, linux, windows, shells, pc, other or game (default: all but game)")
-    ap.add_argument("--no-wine", action="store_true", help="leave the Windows start file out")
+    ap.add_argument("--no-wine", action="store_true", help="leave the part windows out, unless it is named")
     ap.add_argument("--keep", action="store_true", help="leave the made-up files there")
     ap.add_argument("--program", metavar="FILE", help="for game: the game's program, as port/link.py made it")
     ap.add_argument("--data", metavar="COPY", help="for game: the folder that holds the game's maps folder")

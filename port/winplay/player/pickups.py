@@ -244,7 +244,7 @@ class Pickups:
         if len(self.fetches) < NOTES_KEPT:
             self.fetches.append(note)
         old = self.kept
-        self.kept = self.planned_way(way, second, weapon=True)
+        self.kept = self.planned_way(way, second, aim="a weapon")
         f.update(walk=self.kept, way=[list(q[:4]) for q in way], old=old, came=0, pushes=0,
                  **{"from": list(r["unit centre"])})
         self._row(second, "%d rounds left: a planned way to a weapon with %d, %.2f away: %d places, %.1f long" % (

@@ -287,7 +287,9 @@ def title_delay():
     steps, _ = play.read_script(pad_scripts.timed_script(play, play.find_script("campaign")))
     assert title_times.first_press(steps) == min(s["time"] for s in steps) and title_times.first_press([]) is None
     delay, why = title_times.auto_delay(8.0, [11.0, 17.4, 12.3])
-    assert delay == 15.0 and "11.0 to 17.4 s in the 3 runs" in why, (delay, why)
+    assert delay == 15.0 and "11.0 to 17.4 s in the 3 runs" in why and "begins 5.6 s after that" in why, (delay, why)
+    delay, why = title_times.auto_delay(60.0, [20.0])
+    assert delay == 0.0 and "begins 40.0 s after that" in why, (delay, why)
     assert title_times.auto_delay(8.0, [11.0], margin=1.0)[0] == 4.0
     assert title_times.auto_delay(8.0, [1.0])[0] == 0.0 and title_times.auto_delay(None, [30.0])[0] == 0.0
     delay, why = title_times.auto_delay(8.0, [])

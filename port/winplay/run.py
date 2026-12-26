@@ -79,7 +79,7 @@ def play_all(args):
 def main(argv=None):
     args = options.parser(__doc__.split("\n\n")[0]).parse_args(argv)
     if args.clean:
-        print("run.py: %d frame folders and scratch folders deleted" % clean(args.out))
+        print("run.py: %d folders of kept frames, kept saves and scratch files deleted" % clean(args.out))
     elif args.delete_prefix:
         forget_prefix(args.prefix)
     elif args.compare:

@@ -180,7 +180,7 @@ def watch_values_by_step():
     w = watched.watch_summary(["p:f32x3", "d:f32x3", "n:u32"], samples, spans, 2, {"image base": "0x400000"})
     p, dr, n = w["specs"]
     assert p["kind"] == "point" and dr["kind"] == "direction" and "kind" not in n, w["specs"]
-    assert p["idle"] == 10 and p["read"] == 20 and n["read"] == 30 and n["distinct"] == 1, (p, n)
+    assert p["idle"] == 10 and p["read"] == 20 and n["read"] == 30 and n["distinct"] == 1 and "idle" not in n, (p, n)
     assert p["jumps"] == 1 and abs(p["path"] - 0.5 * 6) < 1e-6 and p["moving reads"] == 6, p
     by = dict((e["step"], e) for e in w["second script steps"])
     assert sorted(by) == [1, 3, 4], by
