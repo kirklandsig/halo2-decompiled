@@ -6,16 +6,16 @@
 #include "data_array.h"
 #include "profile_list_refresh.h"
 #include "profile_select_screen.h"
-#include "record_pool.h"
 
 /* Keeps the row number even if a different profile now occupies it. A missing focus becomes 0xffff
    after masking, so it selects the last row of a nonempty list. An empty list gives NONE. */
 // @retail 0x24a150
-void profile_list_refresh_keep_focus(void *p)
+void profile_list_refresh_keep_focus(void *profile_list)
 {
-	c_ui_item_list *list = (c_ui_item_list *)p;
+	c_ui_item_list *list = (c_ui_item_list *)profile_list;
 	long index = list->get_focused_datum() & 0xffff;
-	profile_list_rebuild(p);
+	profile_list_rebuild(profile_list);
+	// The mask makes the lower bound check redundant, but the original clamps both ends.
 	if (index < 0)
 		index = 0;
 	else if (index > list->data->actual_count - 1)

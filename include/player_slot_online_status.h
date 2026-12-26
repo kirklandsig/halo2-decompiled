@@ -24,8 +24,8 @@ struct s_clan_membership
 #pragma pack(pop)
 
 /* Copies the membership record or clears it and returns false if the player has no clan. */
-bool player_slot_get_clan_roster_entry(long index, s_player_clan_roster_entry *block);
+bool player_slot_get_clan_roster_entry(long index, s_player_clan_roster_entry *membership);
 
-void __fastcall player_slot_get_online_user(long player, dword *out);
+void __fastcall player_slot_get_online_user(long player, dword *user);
 
 #endif

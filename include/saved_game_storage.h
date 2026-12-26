@@ -16,6 +16,8 @@ enum
 {
 	k_saved_game_name_length = 16,
 	k_saved_game_path_capacity = 256,
+	k_saved_game_directory_capacity = 0x14,
+	k_saved_game_copy_chunk_size = 0x20000,
 	k_drive_root_capacity = 8 /* a drive's letter, colon and backslash */
 };
 
@@ -23,7 +25,7 @@ enum
    The scan strips a recognized type prefix and records its language separately. */
 struct s_saved_game_file_location
 {
-	char name[0x14];
+	char name[k_saved_game_directory_capacity];
 	wchar_t display_name[0x12];
 	long type;
 	byte unknown3c;
@@ -122,7 +124,7 @@ struct s_saved_game_storage_cache
 	s_saved_game_builtin_file builtin_files[k_saved_game_builtin_file_count];
 	s_saved_game_location_table locations;
 	long generation;
-	byte copy_buffer[0x20000];
+	byte copy_buffer[k_saved_game_copy_chunk_size];
 };
 CHECK_SIZE(s_saved_game_storage_cache, 0x6bf00);
 CHECK_OFFSET(s_saved_game_storage_cache, locations, 0xbef8);

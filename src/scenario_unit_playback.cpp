@@ -5,7 +5,8 @@
 #include "object_kinds.h"
 #include "base_definitions.h"
 #include "globals.h"
-#include "slot_handler.h"
+#include "unit_record.h"
+#include "x87_round.h"
 #include "data_array.h"
 #include "data_slot_walk.h"
 #include "data_iterator.h"
@@ -30,13 +31,13 @@ enum
 /* Bit positions and masks in s_recorded_animation::flags. */
 #define _recorded_animation_finished_bit 0
 #define _recorded_animation_saved_active_bit 2
-#define k_recorded_animation_finished_flag 1
-#define k_recorded_animation_saved_active_flag 4
+#define k_recorded_animation_finished_flag (1 << _recorded_animation_finished_bit)
+#define k_recorded_animation_saved_active_flag (1 << _recorded_animation_saved_active_bit)
 #define k_recorded_animation_delete_unit_flag 8
 #define k_recorded_animation_fix_vehicle_motion_flag 0x10
 
 /* Flag mask and bit position in s_unit_record::state_flags. */
-#define k_unit_active_flag 1
+#define k_unit_active_flag (1 << (long)_unit_active_bit)
 #define _unit_ignore_crew_controls_bit 22
 
 s_record_pool *g_unit_recording_playbacks;
@@ -60,6 +61,7 @@ void recorded_animation_map_end(void)
 	g_unit_recording_playbacks->valid = false;
 }
 
+// The forward declaration lets the compiler inline the walk in recorded_animation_playing.
 PRIVATE __forceinline byte *recorded_animation_iterator_next(s_record_pool_iterator *iterator, s_record_pool *pool);
 
 /* A finished recording can still occupy a slot until the next update. */
@@ -95,7 +97,8 @@ PRIVATE __forceinline byte *recorded_animation_iterator_next(s_record_pool_itera
 	{
 		record = pool->data + pool->size * slot_index;
 		iterator->index = slot_index;
-		iterator->datum_index = (*(short *)record << 16) | slot_index;
+		// Read just the two-byte salt. A record pointer lets the compiler widen this load.
+		iterator->datum_index = (*(short *)(record + (long)offsetof(s_recorded_animation, salt)) << 16) | slot_index;
 	}
 	else
 	{
@@ -160,7 +163,7 @@ extern s_recorded_animation_version const *const g_recorded_animation_versions_t
 	&g_recorded_animation_current_version
 };
 
-/* Each scenario cutscene recording occupies 0x34 bytes. */
+// The scenario stores the control stream and its duration separately from the playback state.
 struct s_scenario_recorded_animation
 {
 	byte unknown00[0x20];
@@ -173,6 +176,9 @@ struct s_scenario_recorded_animation
 	byte const *control_stream;
 };
 
+CHECK_SIZE(s_scenario_recorded_animation, 0x34);
+CHECK_OFFSET(s_scenario_recorded_animation, control_stream, 0x30);
+
 struct s_scenario_recorded_animations_view
 {
 	byte unknown000[0x110];
@@ -180,25 +186,16 @@ struct s_scenario_recorded_animations_view
 	s_scenario_recorded_animation *unit_recordings;
 };
 
-struct s_recorded_animation_object
-{
-	byte unknown000[0x134];
-	dword flags;
-};
+CHECK_OFFSET(s_scenario_recorded_animations_view, unit_recordings, 0x114);
 
-struct s_recorded_animation_object_header
-{
-	byte unknown00[8];
-	s_recorded_animation_object *object;
-};
-
-#define RECORDED_ANIMATION_OBJECT(index) (((s_recorded_animation_object_header *)g_object_headers->data)[(index) & 0xffff].object)
+#define PLAYBACK_UNIT_AT_OFFSET(offset) \
+	((s_unit_record *)((s_object_header_datum *)(g_object_headers->data + (offset)))->object)
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 
 inline void recorded_animation_object_set_flag(long object_index, long bit, bool value)
 {
-	dword *flags = &RECORDED_ANIMATION_OBJECT(object_index)->flags;
+	dword *flags = &UNIT_RECORD_AT(object_index)->state_flags;
 
 	if (value)
 		*flags |= FLAG(bit);
@@ -224,6 +221,7 @@ bool recorded_animation_start(long unit_index, short recording_index, long flags
 
 			if (!recorded_animation_playing(unit_index))
 			{
+				// Reuse a finished recording if it still occupies the slot.
 				if (!animation)
 				{
 					long index = record_pool_allocate(g_unit_recording_playbacks);
@@ -234,6 +232,7 @@ bool recorded_animation_start(long unit_index, short recording_index, long flags
 
 				if (animation)
 				{
+					// The scenario numbers versions from one. The decoder table starts at zero.
 					animation->object_index = unit_index;
 					animation->unconsumed_ticks = 0;
 					animation->remaining_ticks = recording->length_ticks;
@@ -242,12 +241,15 @@ bool recorded_animation_start(long unit_index, short recording_index, long flags
 					animation->flags &= ~k_recorded_animation_finished_flag;
 					g_recorded_animation_versions_table[animation->version]->initialize((s_recorded_animation_directions *)animation->controller,
 						(playback_unit_control_view *)animation->control, &animation->cursor, recording->control_version);
+
+					// Save the active state that unit_set_active grants, then give the recording control.
 					unit_set_active(unit_index, true);
 					SET_FLAG(animation->flags, _recorded_animation_saved_active_bit, unit_is_active(unit_index));
-					long object_offset = (unit_index & 0xffff) * sizeof(s_recorded_animation_object_header);
-					dword *object_flags = &((s_recorded_animation_object_header *)(g_object_headers->data + object_offset))->object->flags;
+					// Reload the header after changing the active flag to preserve the original access order.
+					long object_offset = (unit_index & 0xffff) * sizeof(s_object_header_datum);
+					dword *object_flags = &PLAYBACK_UNIT_AT_OFFSET(object_offset)->state_flags;
 					*object_flags &= ~k_unit_active_flag;
-					object_flags = &((s_recorded_animation_object_header *)(g_object_headers->data + object_offset))->object->flags;
+					object_flags = &PLAYBACK_UNIT_AT_OFFSET(object_offset)->state_flags;
 					*object_flags |= 1 << _unit_ignore_crew_controls_bit;
 					animation->flags |= (word)flags;
 					result = true;
@@ -261,20 +263,11 @@ done:
 	return result;
 }
 
-struct s_recorded_animation_object_datum
-{
-	short salt;
-	byte unknown02;
-	byte type;
-	byte unknown04[4];
-	s_recorded_animation_object *object;
-};
-
 /* Return the object header only when the object is a unit (biped or vehicle). */
-static inline s_recorded_animation_object_datum *recorded_animation_unit_datum_try_and_get(long object_index)
+static inline s_object_header_datum *recorded_animation_unit_datum_try_and_get(long object_index)
 {
-	s_recorded_animation_object_datum *datum = (s_recorded_animation_object_datum *)datum_get_inlined(g_object_headers, object_index);
-	s_recorded_animation_object_datum *result = 0;
+	s_object_header_datum *datum = (s_object_header_datum *)datum_get_inlined(g_object_headers, object_index);
+	s_object_header_datum *result = 0;
 
 	if (datum && ((1 << datum->type) & k_object_unit_mask))
 		result = datum;
@@ -298,7 +291,7 @@ void recorded_animation_update(void)
 	{
 		data_datum_iterator_set_current(&iterator, pool, index);
 		s_recorded_animation *animation = (s_recorded_animation *)iterator.datum;
-		s_recorded_animation_object_datum *unit = recorded_animation_unit_datum_try_and_get(animation->object_index);
+		s_object_header_datum *unit = recorded_animation_unit_datum_try_and_get(animation->object_index);
 
 		if (unit && unit->object)
 		{
@@ -306,6 +299,7 @@ void recorded_animation_update(void)
 			{
 				bool finished;
 
+				// The last tick still applies controls. Cleanup waits until the next update.
 				animation->remaining_ticks--;
 				finished = !g_recorded_animation_versions_table[animation->version]->apply((s_recorded_animation_directions *)animation->controller,
 					(playback_unit_control_view *)animation->control, &animation->unconsumed_ticks, &animation->cursor);
@@ -315,9 +309,12 @@ void recorded_animation_update(void)
 			}
 			else
 			{
+				// Restore crew control before unit_set_active checks for a player or actor.
 				recorded_animation_object_set_flag(animation->object_index, _unit_active_bit, (animation->flags & k_recorded_animation_saved_active_flag) != 0);
 				recorded_animation_object_set_flag(animation->object_index, _unit_ignore_crew_controls_bit, false);
 				unit_set_active(animation->object_index, false);
+
+				// Honor the script's requests for the unit after playback.
 				if (animation->flags & k_recorded_animation_delete_unit_flag)
 				{
 					long object_index = animation->object_index;

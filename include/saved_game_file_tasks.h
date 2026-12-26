@@ -36,7 +36,7 @@ s_saved_game_file *__fastcall saved_game_file_new(
 /* A rename keeps the old directory in the file ID while the location changes to the new directory. */
 s_saved_game_file *__fastcall saved_game_file_new_from_id(
 	s_saved_game_file *file, long file_index, const wchar_t *display_name,
-	const s_saved_game_file_location *location, void *buffer, bool *done);
+	const s_saved_game_file_location *location, void *buffer, bool *lock_free);
 
 /* Queues a signed read. A null body pointer lets the caller keep just the verified header. */
 bool __fastcall signed_file_read_begin(

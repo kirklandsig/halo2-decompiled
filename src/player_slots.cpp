@@ -7,13 +7,14 @@
 #include <string.h>
 #include <new>
 #include "player_slot_state.h"
-#include "record_pool.h"
 #include "saved_game_profile_references.h"
 #include "network_voice.h"
 #include "saved_game_locations.h"
 #include "online_mutelist.h"
 #include "game_loop_status.h"
 #include "saved_game_profile_writer.h"
+#include "session_local_users.h"
+
 
 static inline s_player_slot_view *player_slots(void)
 {
@@ -251,10 +252,10 @@ long player_slot_get_team(long index)
 }
 
 // @retail 0x18ff47
-void player_slot_get_online_user(long player, dword *out)
+void player_slot_get_online_user(long player, dword *user)
 {
 	s_player_slot_view *slot = &player_slots()[player];
-	*(XONLINE_USER *)out = slot->user;
+	*(XONLINE_USER *)user = slot->user;
 }
 
 /* Either a clan lookup or a member lookup keeps the slot busy. */
@@ -287,18 +288,18 @@ bool player_slot_get_clan(long index, s_local_clan_info *clan)
 /* Copies the user's membership record if the clan ID is set, even while the member lookup is pending.
    A zero clan ID clears the output and returns false. */
 // @retail 0x18ffc3
-bool player_slot_get_clan_roster_entry(long index, s_player_clan_roster_entry *block)
+bool player_slot_get_clan_roster_entry(long index, s_player_clan_roster_entry *membership)
 {
 	s_player_slot_view *slot = &player_slots()[index];
 	bool valid = slot->clan.clan_id != 0;
 
 	if (valid)
 	{
-		*block = slot->clan_roster_entry;
+		*membership = slot->clan_roster_entry;
 	}
 	else
 	{
-		memset(block, 0, sizeof(*block));
+		memset(membership, 0, sizeof(*membership));
 	}
 	return valid;
 }
@@ -306,8 +307,6 @@ bool player_slot_get_clan_roster_entry(long index, s_player_clan_roster_entry *b
 struct s_local_user_identifier;
 
 inline void machine_identifier_build(s_local_user_identifier *identifier, long index);
-/* Returns the session user index allocated for this user ID. */
-long __stdcall network_session_interface_allocate_user(dword *xuid);
 
 /* A new sign-in allocates a session user before applying controller, name and voice settings.
    When the profile changes, the slot releases the old file index and adds the new one, if any,
@@ -385,8 +384,8 @@ void player_slots_initialize()
 
 void __stdcall player_slot_store_profile(long index, s_player_profile_settings *settings, long profile_index);
 
-/* During play, changes to a signed-in profile stay in the slot marked unsaved.
-   In the main menu or outside a game, the slot requests a save immediately. */
+/* During play a signed-in slot keeps changed settings until they can be saved.
+   In the main menu or outside a game, save changed or previously unsaved settings now. */
 // @retail 0x18fcc4
 void __stdcall player_slot_change_profile(long index, s_player_profile *profile, long profile_index)
 {

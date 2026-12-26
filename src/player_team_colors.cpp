@@ -17,7 +17,7 @@ enum
 	k_player_name_attempt_limit = 100
 };
 
-/* Pink is the fallback when the multiplayer tag index is NONE or the team index is out of range. */
+// Use pink if the multiplayer tag or the requested team color is missing.
 color3f const *g_color_rgb_pink = (color3f const *)&g_color_opaque_pink.red;
 
 // The first block of the multiplayer globals holds settings common to all game types.
@@ -137,10 +137,10 @@ bool __stdcall player_name_choose_unique(wchar_t *name, long length, const wchar
 		else if (!player_name_choose_random((word *)name, length))
 			break;
 		result = true;
-		for (long i = 0; i < count; i++)
+		for (long player = 0; player < count; player++)
 		{
-			const wchar_t *other = names[i];
-			if (!wcscmp(other, name))
+			const wchar_t *other_name = names[player];
+			if (!wcscmp(other_name, name))
 			{
 				result = false;
 				break;

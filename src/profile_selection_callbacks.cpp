@@ -8,13 +8,26 @@
 #include "text_layout.h"
 #include "profile_select_screen.h"
 #include "profile_list_refresh.h"
-#include "record_pool.h"
 #include "transport_state.h"
 #include "window_manager.h"
 
+enum
+{
+	k_profile_alphabet_capacity = 28,
+	k_profile_list_font = 1
+};
+
 /* Each update asks the font cache for these characters before a name or gamertag needs them. */
-word const g_profile_list_uppercase_letters[28] = { 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', 0 };
-word const g_profile_list_lowercase_letters[28] = { 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z', 0 };
+word const g_profile_list_uppercase_letters[k_profile_alphabet_capacity] =
+{
+	'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M',
+	'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', 0
+};
+word const g_profile_list_lowercase_letters[k_profile_alphabet_capacity] =
+{
+	'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm',
+	'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z', 0
+};
 word const *const g_gamertag_allowed_digits = L"0123456789";
 
 /* This index identifies the unreadable profile while the player decides whether to delete it. */
@@ -48,13 +61,14 @@ void c_profile_selection_list_base::dispose()
 // @retail 0x24a01f
 void c_profile_selection_list_base::update_tree()
 {
-	text_string_is_ready(g_profile_list_lowercase_letters, 1);
-	text_string_is_ready(g_gamertag_allowed_digits, 1);
-	text_string_is_ready(g_profile_list_uppercase_letters, 1);
+	text_string_is_ready(g_profile_list_lowercase_letters, k_profile_list_font);
+	text_string_is_ready(g_gamertag_allowed_digits, k_profile_list_font);
+	text_string_is_ready(g_profile_list_uppercase_letters, k_profile_list_font);
 
 	if (g_saved_game_request_count <= 0)
 	{
-		if ((previous_edit_index != NONE && g_window_manager.profile_edit.profile_index == NONE) || (is_delete_pending && g_profile_pending_delete_index == NONE))
+		if ((previous_edit_index != NONE && g_window_manager.profile_edit.profile_index == NONE) ||
+			(is_delete_pending && g_profile_pending_delete_index == NONE))
 		{
 			profile_list_refresh_keep_focus(this);
 			is_delete_pending = false;

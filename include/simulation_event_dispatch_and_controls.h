@@ -392,7 +392,7 @@ struct s_request;
 /* The connection's built-in client adds one bit to each packet. Its slots match c_connection_client
    in link_connection.cpp. v2 reports pending data, v3 reserves bits, and v4 and v5 write and read
    the packet. The connection registers this client only for packets, so it skips the delivery and
-   loss callbacks (v6 and v7). */
+   loss callbacks. */
 class c_link_connection_own_client
 {
 public:
@@ -401,9 +401,9 @@ public:
 	virtual bool v2(bool *is_reliable) { return false; }
 	virtual long v3(long capacity, long available) { return 1; }
 	virtual bool v4(long sequence, s_bitstream *out, long client_bits, long reserved_bits);
-	virtual long v5(dword *source, s_request *request);
-	virtual void v6(void *a) {}
-	virtual void v7(long a, long b) {}
+	virtual long v5(dword *sequence, s_request *request);
+	virtual void acknowledge_packet(void *packet_key) {}
+	virtual void report_delivery(long sequence, long was_delivered) {}
 };
 
 class c_replication_relevance_source;
@@ -419,9 +419,9 @@ public:
 	virtual bool v2(bool *is_reliable);
 	virtual long v3(long capacity, long available);
 	virtual bool v4(long sequence, s_bitstream *out, long client_bits, long reserved_bits);
-	virtual long v5(dword *source, s_request *request);
-	virtual void v6(void *a);
-	virtual void v7(long a, long b);
+	virtual long v5(dword *sequence, s_request *request);
+	virtual void acknowledge_packet(void *packet_key);
+	virtual void report_delivery(long sequence, long was_delivered);
 
 	byte view_state[8];
 	c_view_replicator *children[3];

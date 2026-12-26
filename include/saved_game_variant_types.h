@@ -63,7 +63,7 @@ enum
 	k_game_variant_rule_flags_offset = 0x48
 };
 
-long __fastcall game_variant_get_file_type(long index);
-long __fastcall saved_game_get_variant_index(long type);
+long __fastcall game_variant_get_file_type(long defaults_index);
+long __fastcall saved_game_get_variant_index(long file_type);
 
 #endif

@@ -9,90 +9,75 @@
 
 // @flags /O2 /Gr
 
-struct c_child;
-
-struct s_block_item
+// This view passes the delivery result as a long. c_view_replicator takes a bool.
+struct c_packet_channel
 {
-	c_child *object;
-	long unknown04;
-};
-
-struct s_block
-{
-	byte unknown00[0x3c];
-	long count;
-	long unknown40;
-	s_block_item items[7];
-	long unknown7c;
-};
-
-struct c_child
-{
-	virtual void v0(long, long) {}
-	virtual bool v1(c_child *, long *) { return false; }
-	virtual void v2() {}
-	virtual void v3() {}
-	virtual void v4() {}
-	virtual long v5(dword, void *, long, s_block *, long *) { return 0; }
-	virtual void v6(s_block *) {}
-	virtual void v7(void *) {}
-	virtual void v8(long, long) {}
-};
-
-struct s_request
-{
-	byte unknown00[0xc];
-	long type;                      /* the mode of the stream, an e_bitstream_mode */
+	virtual bool has_pending_changes() = 0;
+	virtual long list_candidates(long observers, long capacity, void *entries) = 0;
+	virtual long terminator_bits() = 0;
+	virtual void write_candidate(s_replication_event_node *node, long operation, long observers, long key,
+		s_bitstream *stream, long reserved_bits) = 0;
+	virtual void end_channel(long key, s_replication_stream_cursor *stream) = 0;
+	virtual long read_blocks(dword key, s_bitstream *stream, long capacity,
+		s_replication_receive_block *blocks, long *count) = 0;
+	virtual void apply_block(s_replication_receive_block *block) = 0;
+	virtual void acknowledge_packet(void *packet_key) = 0;
+	virtual void report_delivery(long packet_key, long was_delivered) = 0;
 };
 
 enum { k_maximum_received_blocks = 256 };
 
-/* Reads the blocks of all channels before applying any of them. They are not applied after a read error or when
-   the stream is only being skipped. All paths release the temporary payloads. */
+/* The packet reader shares its signature with the connection client. The request is the input stream.
+   Read all channels before applying any changes, then release the payloads even on an error. */
 // @retail 0x97d80
-long c_replication_packet_client::v5(dword *source, s_request *request)
+long c_replication_packet_client::v5(dword *sequence, s_request *request)
 {
-	s_block blocks[k_maximum_received_blocks];
+	s_replication_receive_block blocks[k_maximum_received_blocks];
 	long starts[k_replication_packet_channel_count + 1];
-	long error = 0;
+	long error = _replication_read_ok;
 	long total = 0;
 
-	for (long i = 0; i < k_replication_packet_channel_count; i++)
+	// Record the start of each channel in the shared block array.
+	for (long channel_index = 0; channel_index < k_replication_packet_channel_count; channel_index++)
 	{
-		c_child *child = ((c_child **)children)[i];
-		starts[i] = total;
-		if (child != 0 && error == 0)
+		c_packet_channel *child = ((c_packet_channel **)children)[channel_index];
+		starts[channel_index] = total;
+		if (child != 0 && error == _replication_read_ok)
 		{
 			long produced = 0;
-			error = child->v5(*source, request, k_maximum_received_blocks - total, &blocks[total], &produced);
+			error = child->read_blocks(*sequence, (s_bitstream *)request,
+				k_maximum_received_blocks - total, &blocks[total], &produced);
 			total += produced;
 		}
 	}
 	starts[k_replication_packet_channel_count] = total;
 
-	if (error == 0 && request->type != _bitstream_mode_skipping)
+	// Apply only a complete packet, in channel order.
+	if (error == _replication_read_ok && ((s_bitstream *)request)->mode != _bitstream_mode_skipping)
 	{
-		for (long i = 0; i < k_replication_packet_channel_count; i++)
+		for (long channel_index = 0; channel_index < k_replication_packet_channel_count; channel_index++)
 		{
-			c_child *object = ((c_child **)children)[i];
-			for (long j = starts[i], end_block = starts[i + 1]; j < end_block; j++)
-				object->v6(&blocks[j]);
+			c_packet_channel *child = ((c_packet_channel **)children)[channel_index];
+			for (long block = starts[channel_index], end_block = starts[channel_index + 1]; block < end_block; block++)
+				child->apply_block(&blocks[block]);
 		}
 	}
 
-	for (long k = 0; k < total; k++)
+	// Each channel can leave allocated payloads behind even on a failed read.
+	for (long block_index = 0; block_index < total; block_index++)
 	{
-		s_block *block = &blocks[k];
-		for (long j = 0; j < block->count; j++)
+		s_replication_receive_block *block = &blocks[block_index];
+		for (long item = 0; item < block->count; item++)
 		{
-			if (block->items[j].object != 0)
+			if (block->items[item].data != 0)
 			{
-				c_child *object = block->items[j].object;
-				long result;
-				if (!g_network_heap.allocator->allocator->get_info(object, &result))
-					result = NONE;
-				allocator_globals_release(g_network_heap.allocator, object);
-				block->items[j].object = 0;
+				void *payload = block->items[item].data;
+				// The network heap queries each block before release, even though this caller ignores the answer.
+				long allocation_info;
+				if (!g_network_heap.allocator->allocator->get_info(payload, &allocation_info))
+					allocation_info = NONE;
+				allocator_globals_release(g_network_heap.allocator, payload);
+				block->items[item].data = 0;
 			}
 		}
 	}
@@ -102,47 +87,48 @@ long c_replication_packet_client::v5(dword *source, s_request *request)
 
 // Passes the packet key to each channel for acknowledgement.
 // @retail 0x97f00
-void c_replication_packet_client::v6(void *a)
+void c_replication_packet_client::acknowledge_packet(void *packet_key)
 {
-	for (long i = 0; i < k_replication_packet_channel_count; i++)
+	for (long channel_index = 0; channel_index < k_replication_packet_channel_count; channel_index++)
 	{
-		c_child *child = (c_child *)children[i];
+		c_packet_channel *child = (c_packet_channel *)children[channel_index];
 		if (child != 0)
-			child->v7(a);
+			child->acknowledge_packet(packet_key);
 	}
 }
 
 // Reports the packet key and delivery result to each channel.
 // @retail 0x97f30
-void c_replication_packet_client::v7(long a, long b)
+void c_replication_packet_client::report_delivery(long sequence, long was_delivered)
 {
-	long packet_key = *(volatile long *)&a;
-	for (long i = 0; i < k_replication_packet_channel_count; i++)
+	// Keep the full argument load before walking the channels.
+	long packet_key = *(volatile long *)&sequence;
+	for (long channel_index = 0; channel_index < k_replication_packet_channel_count; channel_index++)
 	{
-		c_child *child = (c_child *)children[i];
+		c_packet_channel *child = (c_packet_channel *)children[channel_index];
 		if (child != 0)
-			child->v8(packet_key, b);
+			child->report_delivery(packet_key, was_delivered);
 	}
 }
 
 // Assigns the channel its bit in the shared deletion mask and clears its entity slots.
 // @retail 0x97f60
-void replication_entity_channel_initialize(s_handle_peers *t, long a, c_replication_entity_channel *self)
+void replication_entity_channel_initialize(s_handle_peers *peers, long channel_index, c_replication_entity_channel *self)
 {
-	self->table = t;
-	long channel_bit = 1 << a;
+	self->table = peers;
+	long channel_bit = 1 << channel_index;
 	self->head = 0;
-	self->shift = a;
+	self->shift = channel_index;
 	self->bit = channel_bit;
 	self->node = 0;
-	for (long i = 0; i < k_entity_slot_count; i++)
+	for (long slot = 0; slot < k_entity_slot_count; slot++)
 	{
-		self->entries[i].handle = NONE;
-		self->entries[i].dirty_fields = 0;
-		self->entries[i].state = _replication_entity_absent;
-		self->entries[i].next_active_index = NONE;
-		self->entries[i].last_send_time = 0;
-		self->entries[i].was_creation_sent = 0;
+		self->entries[slot].handle = NONE;
+		self->entries[slot].dirty_fields = 0;
+		self->entries[slot].state = _replication_entity_absent;
+		self->entries[slot].next_active_index = NONE;
+		self->entries[slot].last_send_time = 0;
+		self->entries[slot].was_creation_sent = 0;
 	}
 	self->first_active_index = NONE;
 	self->pending_creation_count = 0;
@@ -165,23 +151,23 @@ void c_replication_entity_channel::release_all_entities()
 	while (head != 0)
 		v8(head->handle, false);
 
-	long cleared = 0;
+	long cleared = _replication_entity_absent;
 	s_handle_entry *entry = entries;
-	for (long i = 0; i < k_entity_slot_count; i++, entry++)
+	for (long slot = 0; slot < k_entity_slot_count; slot++, entry++)
 	{
 		if (entry->state != cleared)
 		{
 			long handle = entry->handle;
-			s_handle_peer *item = &table->peers[handle & k_entity_index_mask];
-			word mask = item->mask;
+			s_handle_peer *peer = &table->peers[handle & k_entity_index_mask];
+			word mask = peer->mask;
 			if (mask & (1 << shift))
 			{
-				item->mask = mask & ~(1 << shift);
-				s_handle_peers *t = table;
-				if (t->peers[handle & k_entity_index_mask].mask == 0)
+				peer->mask = mask & ~(1 << shift);
+				s_handle_peers *peer_table = table;
+				if (peer_table->peers[handle & k_entity_index_mask].mask == 0)
 				{
-					t->owner->free_entry(handle);
-					byte *peer_flags = &t->peers[handle & k_entity_index_mask].flags;
+					peer_table->owner->free_entry(handle);
+					byte *peer_flags = &peer_table->peers[handle & k_entity_index_mask].flags;
 					*peer_flags &= (byte)~_replication_slot_used_flag;
 				}
 			}

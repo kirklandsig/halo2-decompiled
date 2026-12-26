@@ -5,6 +5,6 @@
 
 /* Keeps the row number even if a different profile now occupies it. A missing focus becomes 0xffff after
    masking, so it selects the last row of a nonempty list. An empty list gives NONE. */
-void __fastcall profile_list_refresh_keep_focus(void *p);
+void __fastcall profile_list_refresh_keep_focus(void *profile_list);
 
 #endif

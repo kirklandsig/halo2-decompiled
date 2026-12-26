@@ -1,14 +1,21 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* The screen that shows the progress of a task, such as saving a game. It asks a callback in every
-   update how far the task is, shows a text and a bar, and closes itself when the task is done. */
+// Tasks such as saving a game report their description and progress once per update.
 
 #include "base_definitions.h"
 #include "screen_widgets.h"
 #include "ui_widget_base.h"
 #include "progress_screen.h"
 #include "window_manager.h"
-#include "record_pool.h"
 #include "screen_ids.h"
+
+#define k_progress_bar_hidden -1.0f
+
+enum
+{
+	k_progress_bar_image = 0,
+	k_progress_description_label = 2,
+	k_progress_task_finished = 1
+};
 
 // @retail 0x2acaae
 screen_load_proc c_progress_screen::get_load_proc()
@@ -17,8 +24,8 @@ screen_load_proc c_progress_screen::get_load_proc()
 }
 
 class c_campaign_options_list;
-typedef bool (__stdcall *campaign_progress_poll)(c_campaign_options_list *context, long description_address,
-	real *fraction, long *error);
+typedef bool (__stdcall *campaign_progress_poll)(c_campaign_options_list *context,
+	long description_address, real *fraction, long *error);
 
 // The progress screen passes the same context to the poll and optional cleanup callbacks.
 // @retail 0x2acab4
@@ -27,17 +34,17 @@ void __stdcall progress_screen_show(long window_slot, long user_flags, long stri
 {
 	s_screen_parameters parameters;
 	parameters.unused0c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, NULL, (word)user_flags, _window_channel_dialog,
-		window_slot, (long)progress_screen_load);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, NULL, (word)user_flags,
+		_window_channel_dialog, window_slot, (long)progress_screen_load);
 	c_progress_screen *screen = (c_progress_screen *)parameters.load(&parameters);
 	screen->configure(string_handle, (progress_screen_poll)progress, (progress_screen_cleanup)cleanup, context);
 }
 
-// The initial fraction of -1 hides the bar until the task reports a nonnegative fraction.
+// The first nonnegative progress report makes the bar visible.
 // @retail 0x2acaf3
 c_progress_screen::c_progress_screen(long channel, long window_slot, word user_flags) :
 	c_ui_screen(_screen_progress, channel, window_slot, user_flags),
-	fraction(-1.0f),
+	fraction(k_progress_bar_hidden),
 	finished(false),
 	poll(NULL),
 	cleanup(NULL),
@@ -75,8 +82,7 @@ inline bool progress_fraction_visible(real const *fraction)
 	return false;
 }
 
-// Asks the task how far it is until it is done, then calls cleanup once and closes the screen. The text and the
-// bar follow what the task reported last.
+// Run cleanup once when the task finishes. Keep showing the last report while the screen closes.
 // @retail 0x2acbc7
 void c_progress_screen::update_tree()
 {
@@ -84,7 +90,7 @@ void c_progress_screen::update_tree()
 	if (!finished && poll)
 	{
 		long error;
-		if (poll(context, &description, &fraction, &error) == 1)
+		if (poll(context, &description, &fraction, &error) == k_progress_task_finished)
 		{
 			if (cleanup)
 				cleanup(context);
@@ -93,15 +99,16 @@ void c_progress_screen::update_tree()
 			finished = true;
 		}
 	}
-	c_ui_image *bitmap = (c_ui_image *)find_child(_ui_widget_image, 0, false);
-	c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, 2, false);
+
+	c_ui_image *bar = (c_ui_image *)find_child(_ui_widget_image, k_progress_bar_image, false);
+	c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, k_progress_description_label, false);
 	if (text)
 		text->widget_text_set_from_screen(description);
-	if (bitmap)
+	if (bar)
 	{
 		real *fraction_reference = &fraction;
-		bitmap->is_visible = progress_fraction_visible(fraction_reference);
-		bitmap->fill_fraction = *fraction_reference;
+		bar->is_visible = progress_fraction_visible(fraction_reference);
+		bar->fill_fraction = *fraction_reference;
 	}
 }
 

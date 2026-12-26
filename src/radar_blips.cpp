@@ -4,7 +4,14 @@
 
 #include "object_kinds.h"
 #include "base_definitions.h"
-#include "camera_storage.h"
+#include "render_view_storage.h"
+#include "player_datum.h"
+#include "object_datum.h"
+#include "object_lifecycle.h"
+#include "player_control_gamepad_input.h"
+#include "unit_request_ticks.h"
+#include "units.h"
+#include "network_voice.h"
 #include "globals.h"
 #include "real_math_types.h"
 #include "object_iterator.h"
@@ -25,10 +32,56 @@
 #include "game_time_conversion.h"
 #include "radar_blip_rendering.h"
 
-/* A blip at a point of the sensor's image, which is 64 by 64 with the player in the middle. The types are: 0
-   none, 1 the player, 2 an ally, 3 an enemy, 4 an allied vehicle, 5 an enemy vehicle, 6 no object
-   (it pulses), 7 an ally who speaks, 8 an enemy who speaks. height is a class of size, not a height: 0
-   normal, 1 small, 2 large. */
+// These indices select colors in g_motion_sensor_blip_color_table.
+enum e_sensor_blip_type
+{
+	_sensor_blip_none,
+	_sensor_blip_self,
+	_sensor_blip_ally,
+	_sensor_blip_enemy,
+	_sensor_blip_allied_vehicle,
+	_sensor_blip_enemy_vehicle,
+	_sensor_blip_pulse,
+	_sensor_blip_speaking_ally,
+	_sensor_blip_speaking_enemy
+};
+
+enum
+{
+	_sensor_blip_normal = 0,
+	_sensor_blip_small,
+	_sensor_blip_large,
+	k_sensor_blip_size_count,
+	k_sensor_object_count = 16,
+	k_sensor_sample_count = 10,
+	k_sensor_speaking_offset = _sensor_blip_speaking_enemy - _sensor_blip_enemy,
+	// Only the first seat of a vehicle with several seats is tested for this label.
+	k_sensor_hostile_seat_label = 0xa000082,
+
+	// weapon_control_flags holds bits 16 through 23 of the unit's input buttons.
+	k_sensor_fire_mask = (1 << (_input_primary_fire_held_bit - 16)) | (1 << (_input_offhand_trigger_21_bit - 16))
+};
+
+#define k_sensor_image_size 64.0f
+#define k_sensor_image_radius 32.0f
+#define k_sensor_search_range_scale 1.5f
+#define k_sensor_search_interval_seconds 0.5f
+#define k_sensor_vertical_speed_scale 0.33f
+#define k_sensor_player_speed_scale 1.05f
+#define k_sensor_yaw_offset 1.5707964f
+#define k_sensor_sample_weight 0.1f
+#define k_sensor_growth_exponent 3.5f
+#define k_sensor_growth_scale 7.0f
+#define k_sensor_pulse_period_seconds 2.1f
+#define k_sensor_pulse_decay_end_seconds 2.0375f
+#define k_sensor_pulse_time_offset_seconds 0.0625f
+#define k_sensor_pulse_final_scale 0.4f
+#define k_blip_pulse_radians_per_second 3.14159265f
+#define k_blip_pulse_amplitude 0.033333335f
+#define k_boarding_distance_squared 16.0f
+#define k_boarding_speed_limit 1.5f
+#define k_boarding_cone_half_angle 0.5235987715423107
+
 struct s_motion_sensor_blip
 {
 	char x;
@@ -39,26 +92,24 @@ struct s_motion_sensor_blip
 
 struct s_motion_sensor_sample
 {
-	s_motion_sensor_blip blips[16];
+	s_motion_sensor_blip blips[k_sensor_object_count];
 	long count;
 };
 
-/* The sensor of a local player. objects holds nearby_count units of players and then other_count other
-   objects. */
+// Player units occupy the front of the list. Other units and creatures share the remaining slots.
 struct s_motion_sensor_player
 {
 	__declspec(noinline) void motion_sensor_add_other_object(long object_index);
-	s_motion_sensor_sample samples[10];
-	long objects[16];
+	s_motion_sensor_sample samples[k_sensor_sample_count];
+	long objects[k_sensor_object_count];
 	long nearby_count;
 	long other_count;
 };
 
-/* sample_index is the newest sample; the older ones follow it. update_ticks counts down to the next search
-   for other objects. */
+// The ring runs from the newest sample to the oldest. update_ticks times the search for nonplayer objects.
 struct s_motion_sensor_globals
 {
-	s_motion_sensor_player players[4];
+	s_motion_sensor_player players[k_local_player_limit];
 	long sample_index;
 	long update_ticks;
 };
@@ -75,10 +126,9 @@ struct s_sensor_object
 	byte unknown7c[0xaa - 0x7c];
 	byte type;
 	byte unknownab[0xc1 - 0xab];
-	byte is_at_rest;
+	byte motion_state_flags;
 	byte unknownc2[0x10a - 0xc2];
-	word flags10a_0 : 1;
-	word flags10a_1 : 1;
+	word : 2;
 	word body_depleted : 1;
 	word : 13;
 	byte unknown10c[0x12c - 0x10c];
@@ -88,13 +138,13 @@ struct s_sensor_object
 		struct
 		{
 			short unknown12c_low;
-			short team12e;
+			short creature_team;
 		};
 	};
 	byte unknown130[4];
-	dword flags134_0 : 3;
+	dword : 3;
 	dword has_active_camouflage : 1;
-	dword flags134_4 : 26;
+	dword : 26;
 	dword has_reported_motion : 1;
 	short team;
 	byte unknown13a[2];
@@ -104,8 +154,6 @@ struct s_sensor_object
 	byte unknown14b[0x248 - 0x14b];
 	long driver_index;
 	long gunner_index;
-	byte unknown250[0x346 - 0x250];
-	short zoom_index;
 };
 
 struct s_sensor_object_header
@@ -114,17 +162,7 @@ struct s_sensor_object_header
 	s_sensor_object *object;
 };
 
-/* A seat of a unit. type is the label of the seat. */
-struct s_sensor_block_element
-{
-	dword : 11;
-	dword is_boarding_seat : 1;
-	dword : 20;
-	dword type;
-	byte unknown08[0xb0 - 0x8];
-};
-
-/* The tag of a unit or creature with the fields used here. block holds the seats of a unit. */
+// Creatures and units store their blip size at different places in the tag.
 struct s_sensor_definition
 {
 	byte unknown00[0xbc];
@@ -136,28 +174,26 @@ struct s_sensor_definition
 	byte unknownc4[0x194 - 0xc4];
 	short unit_blip_size;
 	byte unknown196[0x1c8 - 0x196];
-	long block_count;
-	s_sensor_block_element *block;
-};
-
-struct s_sensor_player
-{
-	byte unknown00[0x2c];
-	long unit_index;
-	byte unknown30[0xc0 - 0x30];
-	char team;
-	byte unknownc1[0x21c - 0xc1];
+	long seat_count;
+	s_unit_seat_definition *seats;
 };
 
 struct s_sensor_tag_globals
 {
 	byte unknown00[0x134];
-	struct s_sensor_vehicle_globals
+	struct s_sensor_player_settings
 	{
 		byte unknown00[0x3c];
-		real speed;
+		real reference_speed;
 	} *player_settings;
 };
+
+CHECK_SIZE(s_motion_sensor_blip, 4);
+CHECK_SIZE(s_motion_sensor_globals, 0xbc8);
+CHECK_OFFSET(s_sensor_object, motion_state_flags, 0xc1);
+CHECK_OFFSET(s_sensor_object, creature_team, 0x12e);
+CHECK_OFFSET(s_sensor_object, weapon_control_flags, 0x14a);
+CHECK_OFFSET(s_sensor_definition, seat_count, 0x1c8);
 
 s_motion_sensor_globals *g_motion_sensor_globals;
 real g_motion_sensor_pulse_scale;
@@ -165,12 +201,10 @@ real g_motion_sensor_pulse_scale;
 bool g_motion_sensor_shows_all_objects;
 real g_motion_sensor_pulse_decay_scale = 1.1f;
 /* What the size class of a blip adds to its size. */
-real g_motion_sensor_blip_size_offset_table[3] = { 0.0f, -0.75f, 1.0f };
-
-bool voice_player_is_speaking(long index);
+real g_motion_sensor_blip_size_offset_table[k_sensor_blip_size_count] = { 0.0f, -0.75f, 1.0f };
 
 #define SENSOR_OBJECT(index) (((s_sensor_object_header *)g_object_headers->data)[(index) & 0xffff].object)
-#define SENSOR_PLAYER(index) (&((s_sensor_player *)g_player_records->data)[(index) & 0xffff])
+#define SENSOR_PLAYER(index) (&((s_player_datum *)g_player_records->data)[(index) & 0xffff])
 #define SENSOR_DEFINITION(index) ((s_sensor_definition *)g_tag_instances[(index) & 0xffff].bytes)
 
 #define local_player_get_unit_index(local_player_index) \
@@ -181,11 +215,11 @@ bool voice_player_is_speaking(long index);
 // @retail 0x1a1c3e
 inline void motion_sensor_add_nearby_object(s_motion_sensor_player *sensor, long object_index)
 {
-	if (sensor->nearby_count < 16)
+	if (sensor->nearby_count < k_sensor_object_count)
 	{
 		if (sensor->other_count)
 		{
-			if (sensor->other_count + sensor->nearby_count < 16)
+			if (sensor->other_count + sensor->nearby_count < k_sensor_object_count)
 				sensor->objects[sensor->other_count + sensor->nearby_count] = sensor->objects[sensor->nearby_count];
 			else
 				sensor->other_count--;
@@ -199,7 +233,7 @@ inline void motion_sensor_add_nearby_object(s_motion_sensor_player *sensor, long
 // @retail 0x1a1c8e
 inline void s_motion_sensor_player::motion_sensor_add_other_object(long object_index)
 {
-	if (nearby_count + other_count < 16)
+	if (nearby_count + other_count < k_sensor_object_count)
 	{
 		objects[nearby_count + other_count] = object_index;
 		other_count++;
@@ -256,16 +290,16 @@ bool motion_sensor_object_moving(long object_index)
 	real speed = 0.0f;
 	bool result = false;
 
-	if (!(object->is_at_rest & 1))
+	if (!(object->motion_state_flags & k_motion_at_rest))
 	{
 		vector3f velocity;
 		object_root_read_velocities(object_index, &velocity, NULL);
-		velocity.k *= 0.33f;
+		velocity.k *= k_sensor_vertical_speed_scale;
 		speed = magnitude3d(&velocity);
 	}
 	if (((1 << object->type) & k_object_unit_mask) && object->player_index != NONE)
 	{
-		if (speed >= ((s_sensor_tag_globals *)g_globals_tag)->player_settings->speed * 1.05f)
+		if (speed >= ((s_sensor_tag_globals *)g_globals_tag)->player_settings->reference_speed * k_sensor_player_speed_scale)
 			result = true;
 	}
 	else
@@ -280,113 +314,116 @@ bool motion_sensor_object_moving(long object_index)
 // @retail 0x1a1dfe
 void motion_sensor_blip_set_position(point2f const *point, s_motion_sensor_blip *blip)
 {
-	real x = point->x < 0.0f ? 0.0f : (point->x > 64.0f ? 64.0f : point->x);
-	real y = point->y < 0.0f ? 0.0f : (point->y > 64.0f ? 64.0f : point->y);
+	real x = point->x < 0.0f ? 0.0f : (point->x > k_sensor_image_size ? k_sensor_image_size : point->x);
+	real y = point->y < 0.0f ? 0.0f : (point->y > k_sensor_image_size ? k_sensor_image_size : point->y);
 	blip->x = (char)x;
 	blip->y = (char)y;
 }
 
-// Gets the type of an object's blip as a local player sees it (see s_motion_sensor_blip). A vehicle without a
-// hostile actor takes the side of its gunner, then its driver if there is no gunner. With neither, it counts
-// as allied unless it has several seats and the first has the label 0xa000082.
+// A hostile actor takes precedence over the vehicle crew. Otherwise check the gunner, then
+// the driver, then the first seat label. Unrecognized objects default to the allied blip.
 // @retail 0x1a1e49
 char motion_sensor_object_type(long local_player_index, long object_index)
 {
-	char result = 0;
+	char result = _sensor_blip_none;
 	long player_index = player_get_index(local_player_index);
 
 	if (player_index != NONE)
 	{
-		s_sensor_player *player = SENSOR_PLAYER(player_index);
+		s_player_datum *player = SENSOR_PLAYER(player_index);
 		long team = player->team;
 
 		if (object_index == NONE)
 		{
-			result = 6;
+			result = _sensor_blip_pulse;
 		}
 		else if (object_index == player->unit_index)
 		{
-			result = 1;
+			result = _sensor_blip_self;
 		}
 		else
 		{
 			s_sensor_object *object = SENSOR_OBJECT(object_index);
 			long mask = 1 << object->type;
 
-			if (mask & 3)
+			if (mask & k_object_unit_mask)
 			{
-				if (mask & 2)
+				// The crew can make an otherwise friendly vehicle hostile.
+				if (mask & k_object_vehicle_flag)
 				{
 					if (object->actor_index == NONE || !game_is_team_hostile(object->team, team))
 					{
 						if (object->gunner_index != NONE)
 						{
 							if (game_is_team_hostile(SENSOR_OBJECT(object->gunner_index)->team, team))
-								result = 5;
+								result = _sensor_blip_enemy_vehicle;
 							else
-								result = 4;
+								result = _sensor_blip_allied_vehicle;
 						}
 						else if (object->driver_index != NONE)
 						{
 							if (game_is_team_hostile(SENSOR_OBJECT(object->driver_index)->team, team))
-								result = 5;
+								result = _sensor_blip_enemy_vehicle;
 							else
-								result = 4;
+								result = _sensor_blip_allied_vehicle;
 						}
 						else
 						{
 							s_sensor_definition *definition = SENSOR_DEFINITION(object->definition_index);
-							result = 4;
-							if (definition->block_count > 1)
+							result = _sensor_blip_allied_vehicle;
+							if (definition->seat_count > 1)
 							{
-								if (definition->block[0].type == 0xa000082)
-									result = 5;
+								if (definition->seats[0].label == k_sensor_hostile_seat_label)
+									result = _sensor_blip_enemy_vehicle;
 							}
 						}
 					}
 					else
 					{
-						result = 5;
+						result = _sensor_blip_enemy_vehicle;
 					}
 				}
 				else
 				{
-					result = game_is_team_hostile(object->team, team) ? 3 : 2;
-					if (g_current_game->game_type == 2 && object->player_index != NONE && voice_player_is_speaking(object->player_index & 0xffff))
+					// Speaking changes a biped's blip only in multiplayer.
+					result = game_is_team_hostile(object->team, team) ? _sensor_blip_enemy : _sensor_blip_ally;
+					if (g_current_game->game_type == _game_state_multiplayer && object->player_index != NONE &&
+						voice_player_is_speaking(object->player_index & 0xffff))
 					{
-						if (result == 3)
-							result += 5;
+						if (result == _sensor_blip_enemy)
+							result += (long)k_sensor_speaking_offset;
 						else
-							result = 7;
+							result = _sensor_blip_speaking_ally;
 					}
 				}
 			}
-			else if (mask & 0x1000)
+			else if (mask & k_object_creature_flag)
 			{
-				if (game_is_team_hostile(object->team12e, team))
-					result = 3;
+				// The creature team shares its bytes with part of the unit actor index.
+				if (game_is_team_hostile(object->creature_team, team))
+					result = _sensor_blip_enemy;
 				else
-					result = 2;
+					result = _sensor_blip_ally;
 			}
 		}
 	}
 	if (!result)
-		result = 2;
+		result = _sensor_blip_ally;
 	return result;
 }
 
 /* Limits a size class to 0 to 3, although g_motion_sensor_blip_size_offset_table has only three entries. */
 static inline short motion_sensor_clamp_size_class(short size_class)
 {
-	if (size_class < 0)
-		size_class = 0;
-	else if (size_class > 3)
-		size_class = 3;
+	if (size_class < _sensor_blip_normal)
+		size_class = _sensor_blip_normal;
+	else if (size_class > k_sensor_blip_size_count)
+		size_class = k_sensor_blip_size_count;
 	return size_class;
 }
 
 /* Sets the type and the size class of a blip from the object it shows. The class comes from the object's tag,
-   and speaking blips (7 and 8) get the large one in multiplayer. The volatile pointer to the parameter
+   and speaking blips get the large one in multiplayer. The volatile pointer to the parameter
    matches the original's code. */
 // @retail 0x1a1faf
 void motion_sensor_blip_set_type(long local_player_index, long object_index, s_motion_sensor_blip *blip)
@@ -398,7 +435,7 @@ void motion_sensor_blip_set_type(long local_player_index, long object_index, s_m
 	current->type = type;
 	if (object_index == NONE)
 	{
-		current->size_class = 0;
+		current->size_class = _sensor_blip_normal;
 	}
 	else
 	{
@@ -408,8 +445,9 @@ void motion_sensor_blip_set_type(long local_player_index, long object_index, s_m
 			short size_class = SENSOR_DEFINITION(object->definition_index)->unit_blip_size;
 			size_class = motion_sensor_clamp_size_class(size_class);
 			blip->size_class = (char)size_class;
-			if (g_current_game->game_type == 2 && (type == 7 || type == 8))
-				blip->size_class = 2;
+			if (g_current_game->game_type == _game_state_multiplayer &&
+				(type == _sensor_blip_speaking_ally || type == _sensor_blip_speaking_enemy))
+				blip->size_class = _sensor_blip_large;
 		}
 		else if ((1 << object->type) & k_object_creature_flag)
 		{
@@ -431,14 +469,14 @@ bool motion_sensor_object_valid(long object_index)
 	if (!object)
 		goto done;
 	mask = 1 << object->type;
-	if (mask & 3)
+	if (mask & k_object_unit_mask)
 	{
 		if (object->player_index != NONE)
 			goto done;
 	}
 	else
 	{
-		if (!(mask & 0x1000))
+		if (!(mask & k_object_creature_flag))
 			goto done;
 		if (TEST_FIELD_BIT(SENSOR_DEFINITION(object->definition_index)->is_hidden_from_sensor))
 			goto done;
@@ -449,39 +487,41 @@ done:
 	return result;
 }
 
-// Units with either firing bit (0x21) or a grenade state other than 0 or 3 always show. Otherwise units
+// Units with either fire button held or a grenade throw in progress before release always show. Otherwise units
 // need movement or reported motion and active camouflage hides them outside multiplayer. Creatures need
 // movement. The script flag g_motion_sensor_shows_all_objects overrides these restrictions.
 // @retail 0x1a20e6
 long __stdcall motion_sensor_object_visible(long object_index)
 {
-	// The pointer to the parameter matches the original's code.
-	long const *shown_object = &object_index;
-	s_sensor_object *object = SENSOR_OBJECT(*shown_object);
-	bool always = false;
-	bool unhidden = true;
-	bool flag30 = false;
+	// The pointer to the parameter and the volatile read match the original's code.
+	long const *object_index_reference = &object_index;
+	s_sensor_object *object = SENSOR_OBJECT(*object_index_reference);
+	bool using_weapon = false;
+	bool camouflage_allows_blip = true;
+	bool reported_motion = false;
 
 	if ((1 << object->type) & k_object_unit_mask)
 	{
-		long grenade_state = unit_action_get_grenade_state(*shown_object);
-		if ((object->weapon_control_flags & 0x21) || (grenade_state != 0 && grenade_state != 3))
-			always = true;
-		flag30 = TEST_FIELD_BIT(object->has_reported_motion);
-		unhidden = g_current_game->game_type == 2 || !TEST_FIELD_BIT(object->has_active_camouflage);
-		if (always)
-			goto shown_object;
+		long grenade_state = unit_action_get_grenade_state(*object_index_reference);
+		if ((object->weapon_control_flags & k_sensor_fire_mask) ||
+			(grenade_state != _grenade_idle && grenade_state != _grenade_released))
+			using_weapon = true;
+		reported_motion = TEST_FIELD_BIT(object->has_reported_motion);
+		camouflage_allows_blip = g_current_game->game_type == _game_state_multiplayer ||
+			!TEST_FIELD_BIT(object->has_active_camouflage);
+		if (using_weapon)
+			goto visible;
 	}
-	bool moving = motion_sensor_object_moving(*(volatile long *)shown_object);
-	if (unhidden && (moving || flag30))
-		goto shown_object;
+	bool moving = motion_sensor_object_moving(*(volatile long *)object_index_reference);
+	if (camouflage_allows_blip && (moving || reported_motion))
+		goto visible;
 	if (!g_motion_sensor_shows_all_objects)
 		return false;
-shown_object:
+visible:
 	return true;
 }
 
-// The size class offsets the blip size and type 6 pulses every two seconds.
+// The size class offsets the blip size and the marker without an object pulses every two seconds.
 // @retail 0x1a2197
 void motion_sensor_draw_blip(char type, point2f const *point, real brightness, real size, char size_class)
 {
@@ -489,9 +529,10 @@ void motion_sensor_draw_blip(char type, point2f const *point, real brightness, r
 	real pulse_scale = 1.0f;
 	real offset = g_motion_sensor_blip_size_offset_table[size_class];
 
-	if (type == 6)
-		pulse_scale = ((real)sin(g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick * 3.14159265f) + 1.0f) * 0.033333335f + 1.0f;
-	motion_sensor_draw_blip_quad(point, brightness, pulse_scale * size + offset, color, type == 6);
+	if (type == _sensor_blip_pulse)
+		pulse_scale = ((real)sin(g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick *
+			k_blip_pulse_radians_per_second) + 1.0f) * k_blip_pulse_amplitude + 1.0f;
+	motion_sensor_draw_blip_quad(point, brightness, pulse_scale * size + offset, color, type == _sensor_blip_pulse);
 }
 
 // Clears the list and the samples of a local player and lets the next tick look up all objects again.
@@ -504,7 +545,7 @@ void motion_sensor_reset(long local_player_index)
 	globals->update_ticks = 0;
 	sensor->other_count = 0;
 	sensor->nearby_count = 0;
-	for (long i = 0; i < 10; i++)
+	for (long i = 0; i < k_sensor_sample_count; i++)
 		sensor->samples[i].count = 0;
 }
 
@@ -513,12 +554,12 @@ void motion_sensor_reset(long local_player_index)
 // @retail 0x1a224e
 void motion_sensor_update_pulse(void)
 {
-	real time = (real)fmod((double)g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick, (double)2.1f);
+	real time = (real)fmod((double)g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick, (double)k_sensor_pulse_period_seconds);
 
-	if (time < 2.0375f)
-		g_motion_sensor_pulse_scale = 1.0f / ((time + 0.0625f) * g_motion_sensor_pulse_decay_scale);
+	if (time < k_sensor_pulse_decay_end_seconds)
+		g_motion_sensor_pulse_scale = 1.0f / ((time + k_sensor_pulse_time_offset_seconds) * g_motion_sensor_pulse_decay_scale);
 	else
-		g_motion_sensor_pulse_scale = 0.4f;
+		g_motion_sensor_pulse_scale = k_sensor_pulse_final_scale;
 }
 
 PRIVATE inline real point3f_planar_distance_squared(point3f const *from, point3f const *to)
@@ -534,51 +575,52 @@ PRIVATE inline real point3f_planar_distance_squared(point3f const *from, point3f
 // @retail 0x1a2336
 void motion_sensor_update_nearby_objects(void)
 {
-	point3f positions[4];
-	real range = g_hud_tag_settings->motion_sensor_range * 1.5f;
+	point3f positions[k_local_player_limit];
+	real range = g_hud_tag_settings->motion_sensor_range * k_sensor_search_range_scale;
 	real range_squared = range * range;
-	bool valid[4];
+	bool has_unit[k_local_player_limit];
 	long i;
 
-	for (i = 0; i < 4; i++)
+	for (i = 0; i < k_local_player_limit; i++)
 	{
-		valid[i] = false;
+		has_unit[i] = false;
 		if (local_player_is_active(i))
 		{
 			s_motion_sensor_player *sensor = &g_motion_sensor_globals->players[i];
 			long unit_index = local_player_get_unit_index(i);
 			if (unit_index != NONE)
 			{
-				valid[i] = true;
+				has_unit[i] = true;
 				motion_sensor_clear_nearby_objects(sensor);
 				unit_get_eye_position(unit_index, &positions[i]);
 			}
 		}
 	}
 
+	// Walk the players once and add each unit to every sensor in range.
 	s_data_datum_iterator iterator;
 	iterator.data = g_player_records;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
 	while (data_datum_iterator_next(&iterator))
 	{
-		s_sensor_player *player = (s_sensor_player *)iterator.datum;
+		s_player_datum *player = (s_player_datum *)iterator.datum;
 		if (player->unit_index != NONE)
 		{
 			s_sensor_object *unit = SENSOR_OBJECT(player->unit_index);
-			bool room = false;
+			bool any_sensor_has_room = false;
 			s_motion_sensor_player *sensor;
 			point3f *position;
-			for (i = 0, position = positions, sensor = g_motion_sensor_globals->players; i < 4; i++, sensor++, position++)
+			for (i = 0, position = positions, sensor = g_motion_sensor_globals->players; i < k_local_player_limit; i++, sensor++, position++)
 			{
-				if (valid[i] && sensor->nearby_count < 16)
+				if (has_unit[i] && sensor->nearby_count < k_sensor_object_count)
 				{
-					room = true;
+					any_sensor_has_room = true;
 					if (range_squared >= point3f_planar_distance_squared(position, &unit->position))
 						motion_sensor_add_nearby_object(sensor, player->unit_index);
 				}
 			}
-			if (!room)
+			if (!any_sensor_has_room)
 				break;
 		}
 	}
@@ -590,7 +632,7 @@ void motion_sensor_clear_objects(void)
 {
 	s_motion_sensor_player *sensor = g_motion_sensor_globals->players;
 
-	for (long i = 0; i < 4; i++, sensor++)
+	for (long i = 0; i < k_local_player_limit; i++, sensor++)
 	{
 		if (local_player_is_active(i) && local_player_get_unit_index(i) != NONE)
 		{
@@ -605,21 +647,21 @@ void motion_sensor_clear_objects(void)
 // @retail 0x1a2505
 void motion_sensor_update_other_objects(void)
 {
-	point3f positions[4];
-	bool valid[4];
-	real range = g_hud_tag_settings->motion_sensor_range * 1.5f;
+	point3f positions[k_local_player_limit];
+	bool has_unit[k_local_player_limit];
+	real range = g_hud_tag_settings->motion_sensor_range * k_sensor_search_range_scale;
 	real range_squared = range * range;
 	long i;
 
-	for (i = 0; i < 4; i++)
+	for (i = 0; i < k_local_player_limit; i++)
 	{
-		valid[i] = false;
+		has_unit[i] = false;
 		if (local_player_is_active(i))
 		{
 			long unit_index = local_player_get_unit_index(i);
 			if (unit_index != NONE)
 			{
-				valid[i] = true;
+				has_unit[i] = true;
 				unit_get_eye_position(unit_index, &positions[i]);
 			}
 		}
@@ -630,23 +672,24 @@ void motion_sensor_update_other_objects(void)
 		s_sensor_object *object;
 		s_object_table_cursor iterator;
 	} state;
-	object_iterator_new(&state.iterator, (k_object_unit_mask | k_object_creature_flag), 1);
+	// Only active units and creatures can fill the remaining slots.
+	object_iterator_new(&state.iterator, (k_object_unit_mask | k_object_creature_flag), k_object_header_active);
 	while ((state.object = (s_sensor_object *)object_advance_walk(&state.iterator)) != NULL)
 	{
 		if (motion_sensor_object_valid(state.iterator.object_index))
 		{
-			bool room = false;
-			for (i = 0; i < 4; i++)
+			bool any_sensor_has_room = false;
+			for (i = 0; i < k_local_player_limit; i++)
 			{
 				s_motion_sensor_player *sensor = &g_motion_sensor_globals->players[i];
-				if (valid[i] && sensor->other_count + sensor->nearby_count < 16)
+				if (has_unit[i] && sensor->other_count + sensor->nearby_count < k_sensor_object_count)
 				{
-					room = true;
+					any_sensor_has_room = true;
 					if (range_squared >= point3f_planar_distance_squared(&positions[i], &state.object->position))
 						sensor->motion_sensor_add_other_object(state.iterator.object_index);
 				}
 			}
-			if (!room)
+			if (!any_sensor_has_room)
 				break;
 		}
 	}
@@ -664,7 +707,8 @@ void motion_sensor_build_sample(long local_player_index)
 	sample->count = 0;
 	if (unit_index != NONE)
 	{
-		real facing = g_player_control_globals->entries[local_player_index].yaw + 1.5707964f;
+		// Rotate world offsets so the player faces the top of the image.
+		real facing = g_player_control_globals->entries[local_player_index].yaw + k_sensor_yaw_offset;
 		real sine = (real)sin(-facing);
 		real scale = 1.0f / g_hud_tag_settings->motion_sensor_range;
 		real cosine = (real)cos(-facing);
@@ -672,7 +716,7 @@ void motion_sensor_build_sample(long local_player_index)
 		unit_get_eye_position(unit_index, &origin);
 
 		long count = sensor->nearby_count + sensor->other_count;
-		for (long i = 0; i < count && sample->count < 16; i++)
+		for (long i = 0; i < count && sample->count < k_sensor_object_count; i++)
 		{
 			long object_index = sensor->objects[i];
 			s_sensor_object *object = (s_sensor_object *)object_try_get(object_index, NONE);
@@ -685,10 +729,11 @@ void motion_sensor_build_sample(long local_player_index)
 				{
 					s_motion_sensor_blip *blip = &sample->blips[sample->count++];
 					point2f point;
+					// Map the range circle to the sensor image.
 					point.x = dy * sine - dx * cosine;
 					point.y = dy * cosine + dx * sine;
-					point.x = (point.x * scale + 1.0f) * 32.0f;
-					point.y = (point.y * scale + 1.0f) * 32.0f;
+					point.x = (point.x * scale + 1.0f) * k_sensor_image_radius;
+					point.y = (point.y * scale + 1.0f) * k_sensor_image_radius;
 					motion_sensor_blip_set_position(&point, blip);
 					motion_sensor_blip_set_type(local_player_index, object_index, blip);
 				}
@@ -708,16 +753,18 @@ void motion_sensor_render(long local_player_index, short const *origin)
 
 	center.x = (real)(origin[0] + g_render_view_storage.camera.left);
 	center.y = (real)(origin[1] + g_render_view_storage.camera.top);
-	if (mode != 3 && mode != 2)
+	if (mode != _camera_view_other && mode != _camera_view_scripted)
 	{
 		s_motion_sensor_player *sensor = &g_motion_sensor_globals->players[local_player_index];
 		motion_sensor_begin_blips();
-		for (long i = 0, age = 10; age > 0; i++, age--)
+		// The newest sample is brightest. Older samples spread out as they fade.
+		for (long i = 0, remaining = k_sensor_sample_count; remaining > 0; i++, remaining--)
 		{
-			s_motion_sensor_sample *sample = &sensor->samples[(g_motion_sensor_globals->sample_index + i) % 10];
-			real fraction = (real)age * 0.1f;
-			real scale = fraction * fraction;
-			fraction = pow(1.0f - fraction, 3.5f) * 7.0f + 1.0f;
+			s_motion_sensor_sample *sample = &sensor->samples[
+				(g_motion_sensor_globals->sample_index + i) % k_sensor_sample_count];
+			real fraction = (real)remaining * k_sensor_sample_weight;
+			real brightness = fraction * fraction;
+			fraction = pow(1.0f - fraction, k_sensor_growth_exponent) * k_sensor_growth_scale + 1.0f;
 			for (long j = 0; j < sample->count; j++)
 			{
 				s_motion_sensor_blip *blip = &sample->blips[j];
@@ -726,7 +773,7 @@ void motion_sensor_render(long local_player_index, short const *origin)
 					point2f point;
 					point.x = (real)blip->x;
 					point.y = (real)blip->y;
-					motion_sensor_draw_blip(blip->type, &point, scale, fraction, blip->size_class);
+					motion_sensor_draw_blip(blip->type, &point, brightness, fraction, blip->size_class);
 				}
 			}
 		}
@@ -744,7 +791,7 @@ bool motion_sensor_enemy_vehicle_outside_front_cone(long local_player_index)
 
 	if (player_index != NONE)
 	{
-		s_sensor_player *player = SENSOR_PLAYER(player_index);
+		s_player_datum *player = SENSOR_PLAYER(player_index);
 		if (player->unit_index != NONE)
 		{
 			s_motion_sensor_player *sensor = &g_motion_sensor_globals->players[local_player_index];
@@ -757,30 +804,34 @@ bool motion_sensor_enemy_vehicle_outside_front_cone(long local_player_index)
 				if (object_index != NONE)
 				{
 					s_sensor_object *object = (s_sensor_object *)object_try_get(object_index, k_object_unit_mask);
-					if (object && ((1 << object->type) & k_object_vehicle_flag) && motion_sensor_object_type(local_player_index, object_index) == 5)
+					if (object && ((1 << object->type) & k_object_vehicle_flag) &&
+						motion_sensor_object_type(local_player_index, object_index) == _sensor_blip_enemy_vehicle)
 					{
 						point3f position;
 						object_get_world_position(object_index, &position);
 						real dx = position.x - unit_position.x;
 						real dy = position.y - unit_position.y;
 						real dz = position.z - unit_position.z;
-						if (16.0f > dz * dz + dy * dy + dx * dx)
+						// Check distance and speed before testing the view angle.
+						if (k_boarding_distance_squared > dz * dz + dy * dy + dx * dx)
 						{
 							vector3f velocity;
 							object_root_read_velocities(object_index, &velocity, NULL);
-							if (1.5f > magnitude3d(&velocity))
+							if (k_boarding_speed_limit > magnitude3d(&velocity))
 							{
 								vector3f direction;
 								direction.i = object->position.x - unit->position.x;
 								direction.j = object->position.y - unit->position.y;
 								direction.k = object->position.z - unit->position.z;
 								vector3f_normalize_get_length(&direction);
-								if (direction.k * unit->forward.k + direction.j * unit->forward.j + direction.i * unit->forward.i < (real)cos(0.5235987715423107))
+								if (direction.k * unit->forward.k + direction.j * unit->forward.j +
+									direction.i * unit->forward.i < (real)cos(k_boarding_cone_half_angle))
 								{
 									s_sensor_definition *definition = SENSOR_DEFINITION(object->definition_index);
-									for (long j = 0; j < definition->block_count; j++)
+									// A single boarding seat is enough.
+									for (long j = 0; j < definition->seat_count; j++)
 									{
-										if (TEST_FIELD_BIT(definition->block[j].is_boarding_seat))
+										if (TEST_FIELD_BIT(definition->seats[j].flags.is_boarding_seat))
 										{
 											result = true;
 											break;
@@ -810,8 +861,8 @@ bool motion_sensor_enemy_nearby(long local_player_index)
 
 	if (player_index != NONE)
 	{
-		s_sensor_player *player = SENSOR_PLAYER(player_index);
-		if (((s_sensor_player volatile *)player)->unit_index != NONE)
+		s_player_datum *player = SENSOR_PLAYER(player_index);
+		if (((s_player_datum volatile *)player)->unit_index != NONE)
 		{
 			real range = g_hud_tag_settings->motion_sensor_range;
 			s_motion_sensor_player *sensor = &g_motion_sensor_globals->players[local_player_index];
@@ -826,7 +877,7 @@ bool motion_sensor_enemy_nearby(long local_player_index)
 					if (object)
 					{
 						long type = motion_sensor_object_type(local_player_index, object_index);
-						if (type == 5 || type == 3)
+						if (type == _sensor_blip_enemy_vehicle || type == _sensor_blip_enemy)
 						{
 							real dx = object->position.x - unit->position.x;
 							real dy = object->position.y - unit->position.y;
@@ -855,7 +906,7 @@ void motion_sensor_sample_players(void)
 		motion_sensor_clear_objects();
 		motion_sensor_update_nearby_objects();
 		motion_sensor_update_other_objects();
-		g_motion_sensor_globals->update_ticks = game_time_seconds_to_ticks(0.5f);
+		g_motion_sensor_globals->update_ticks = game_time_seconds_to_ticks(k_sensor_search_interval_seconds);
 	}
 	else
 	{
@@ -863,10 +914,10 @@ void motion_sensor_sample_players(void)
 		g_motion_sensor_globals->update_ticks--;
 	}
 	if (g_motion_sensor_globals->sample_index == 0)
-		g_motion_sensor_globals->sample_index = 9;
+		g_motion_sensor_globals->sample_index = k_sensor_sample_count - 1;
 	else
 		g_motion_sensor_globals->sample_index--;
-	for (long i = 0; i < 4; i++)
+	for (long i = 0; i < k_local_player_limit; i++)
 	{
 		if (local_player_is_active(i))
 			motion_sensor_build_sample(i);
