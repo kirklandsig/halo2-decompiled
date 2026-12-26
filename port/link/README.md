@@ -86,9 +86,10 @@ Each command has `--help`.
 | 4 | a required name is missing, or the link kept the wrong definition of a name in `doubled_known.tsv` |
 | 6 | a name inside a record cannot be joined to it |
 | 7 | a Windows program was asked for and is not made |
+| 8 | the Linux and the Windows program are made, and a network game between them [can drift apart](docs/program.md#the-windows-image) |
 | 130 | ended with Ctrl+C, after the report |
 
-When several failures meet, the first in the order 130, 3, 4, 6, 7 counts.
+When several failures meet, the first in the order 130, 3, 4, 6, 7, 8 counts.
 `--allow-left-out` permits omitted files except those every Windows image needs.
 `--allow-missing` permits missing names but cannot excuse a wrong definition.
 `--allow-apart` permits names left outside their records.

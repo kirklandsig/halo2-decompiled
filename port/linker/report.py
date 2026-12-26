@@ -5,7 +5,7 @@ import sys
 
 from .commands import port_c_note
 from .common import (
-    APART_STATUS, LEFT_OUT_FLAG, LEFT_OUT_STATUS, MISSING_STATUS, WINDOWS_STATUS, from_root, plural, say
+    APART_STATUS, DIFFER_STATUS, LEFT_OUT_FLAG, LEFT_OUT_STATUS, MISSING_STATUS, WINDOWS_STATUS, from_root, plural, say
 )
 from .joined_names import join_refused
 from .port_files import (
@@ -67,10 +67,11 @@ def end_status(link, left_out_fails):
     missing_fails = link.lack_refused or bool(link.doubled_wrong) or not link.args.allow_missing and (
         bool(link.windows_missing) or bool(link.windows_lacking) and link.must_be_whole)
     return missing_fails, LEFT_OUT_STATUS if left_out_fails else MISSING_STATUS if missing_fails else \
-        APART_STATUS if join_refused(link) else WINDOWS_STATUS if link.windows_not_made else 0
+        APART_STATUS if join_refused(link) else WINDOWS_STATUS if link.windows_not_made else \
+        DIFFER_STATUS if link.differ else 0
 
 
-def say_ending(link):
+def say_ending(link, status):
     if link.interrupted:
         link.tell("end", "interrupted (Ctrl+C): %s; the lists above are whole, link.py exits with %d" % (
             "; ".join(link.interrupted), INTERRUPT_STATUS))
@@ -78,8 +79,9 @@ def say_ending(link):
     if link.differ:
         link.tell("differ", "NOT THE SAME GAME ON BOTH SYSTEMS: a network game between a Linux and a Windows PC can drift apart "
                   "(each program is good by itself): %s%s. A flag in port/probe.py or a name in compat's headers mends it "
-                  "(port/link/README.md)" % ("; ".join(link.differ[:4]), "" if len(link.differ) < 5 else
-                                             "; and %d more" % (len(link.differ) - 4)))
+                  "(port/link/docs/program.md, \"The Windows image\")%s" % (
+                      "; ".join(link.differ[:4]), "" if len(link.differ) < 5 else "; and %d more" % (len(link.differ) - 4),
+                      "; link.py exits with %d" % status if status == DIFFER_STATUS else ""))
 
 
 def finish(link):
@@ -87,7 +89,7 @@ def finish(link):
     With --short, a started run and a zero link status, print only the path to the summary and its line count."""
     left_out_fails = say_left_out(link)
     missing_fails, status = end_status(link, left_out_fails)
-    say_ending(link)
+    say_ending(link, status)
     if status == WINDOWS_STATUS:
         link.tell("no windows program", "failed: no Windows program: %s; link.py exits with %d" % (link.windows_not_made, status))
     lines = ["port link (%s), tag %s: %s" % (" ".join(word for word in (link.args.compiler, link.record["target"]) if word),

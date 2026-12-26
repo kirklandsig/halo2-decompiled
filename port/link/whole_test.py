@@ -466,9 +466,9 @@ LINK_CASES = (
          "THE PORT READS AN EMPTY PLACEHOLDER: port/graphics/graphics_level.c names ...?g_scenario@@3PAUs_made_scenario@@A",
          more="struct s_made_scenario *g_scenario;"))
 WINDOWS_CASES = (
-    Made("a game that asks each system for another function", 0,
+    Made("a game that asks each system for another function", 8,
          "NOT THE SAME GAME ON BOTH SYSTEMS: ...program_run (src/made.cpp) asks for floor on Linux and ceil on Windows", ANOTHER_FUNCTION),
-    Made("a game that makes two calls the other way round on one system", 0,
+    Made("a game that makes two calls the other way round on one system", 8,
          "NOT THE SAME GAME ON BOTH SYSTEMS: ...program_run (src/made.cpp) calls made_first on Linux where it calls made_second on Windows",
          ANOTHER_ORDER),
     Made("a file's own copy of another file's function", 0, "time: ", more="long made_first(long value);\n"
@@ -527,8 +527,8 @@ def check_case(tree, case, windows, status, output, errors):
     last = (output.strip().splitlines() or [""])[-1]
     made = [path.exists() and path.stat().st_size > 1000 for path in made_programs(tree, windows)]
     left = [path for path, there in zip(made_programs(tree, windows), made) if path.exists() and not there]
-    want = {0: [True] * len(made), 4: [False] * len(made), 7: [True, False]}[case.status]
-    check("link: %s: status %d, %s%s" % (case.name, case.status, "the programs" if case.status == 0 else "no program" if case.status == 4
+    want = {0: [True] * len(made), 4: [False] * len(made), 7: [True, False], 8: [True, True]}[case.status]
+    check("link: %s: status %d, %s%s" % (case.name, case.status, "the programs" if case.status in (0, 8) else "no program" if case.status == 4
                                          else "the Linux program alone", "" if windows else " (Linux alone: no lld-link or no DLLs)"),
           status == case.status and made == want and not left, status, made, left, last, errors[-500:])
     check("link: %s: the last line says it" % case.name, last.startswith(begins) and holds in last and
