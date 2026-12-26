@@ -6,6 +6,8 @@
 #include "physics_globals.h"
 #include "physics_medium_masses.h"
 
+#define k_unit_sphere_volume_litres 118613.344f
+
 /* the mass of air and of water for a radius of 1; physics_move_point multiplies it by the cube of the
    radius */
 real g_physics_air_unit_mass;
@@ -16,6 +18,6 @@ real g_physics_water_unit_mass;
 // @retail 0x211030
 void physics_initialize_medium_masses(void)
 {
-	g_physics_air_unit_mass = g_physics_globals->air_density * 118613.344f;
-	g_physics_water_unit_mass = g_physics_globals->water_density * 118613.344f;
+	g_physics_air_unit_mass = g_physics_globals->air_density * k_unit_sphere_volume_litres;
+	g_physics_water_unit_mass = g_physics_globals->water_density * k_unit_sphere_volume_litres;
 }

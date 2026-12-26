@@ -6,6 +6,27 @@
 #include "compressed_block_color.h"
 #include "s3tc.h"
 
+#define k_s3tc_block_dimension 4
+#define k_s3tc_block_pixel_count 16
+#define k_s3tc_dxt1_index_bits 2
+#define k_s3tc_dxt1_index_mask 3
+#define k_s3tc_dxt3_alpha_bits 4
+#define k_s3tc_dxt3_alpha_mask 0xf
+#define k_s3tc_dxt5_alpha_index_bits 3
+#define k_s3tc_dxt5_alpha_index_mask 7
+#define k_s3tc_half_block_pixel_count 8
+
+enum
+{
+	k_s3tc_dxt1_palette_count = 4,
+	k_s3tc_dxt5_alpha_palette_count = 8,
+	k_s3tc_dxt5_alpha_index_bytes = 6,
+	k_s3tc_rgb_channel_count = 3,
+	k_s3tc_alpha_transparent = 0,
+	k_s3tc_alpha_opaque = 0xff,
+	k_s3tc_half_block_rows = 2
+};
+
 /* DXT1 stores two RGB565 endpoints and a two-bit palette index for each pixel. */
 struct S3TCBlockRGB
 {
@@ -17,7 +38,7 @@ struct S3TCBlockRGB
 /* DXT3 stores four bits of alpha per pixel before the color block. */
 struct S3TCBlockRGBA_explicit
 {
-	word alpha[4];
+	word alpha[k_s3tc_block_dimension];
 	S3TCBlockRGB rgb;
 };
 
@@ -26,7 +47,7 @@ struct S3TCBlockRGBA_interpolated
 {
 	byte alpha0;
 	byte alpha1;
-	byte alpha_indices[6];
+	byte alpha_indices[k_s3tc_dxt5_alpha_index_bytes];
 	S3TCBlockRGB rgb;
 };
 
@@ -35,43 +56,43 @@ struct S3TCBlockRGBA_interpolated
 // @retail 0x223ed0
 void s3tc_decode_dxt1_pixel(S3TCBlockRGB const *block, S3TC_COLOR *out, short x, short y)
 {
-	S3TC_COLOR colors[4];
-	long i;
+	S3TC_COLOR colors[k_s3tc_dxt1_palette_count];
+	long channel;
 
 	if (!block)
 	{
-		memset(out, 0, 16 * sizeof(S3TC_COLOR));
+		memset(out, 0, k_s3tc_block_pixel_count * sizeof(S3TC_COLOR));
 		return;
 	}
 
 	s3tc_expand_rgb565(&block->first_endpoint, &colors[0]);
 	s3tc_expand_rgb565(&block->second_endpoint, &colors[1]);
-	colors[0].a = colors[1].a = colors[2].a = 0xff;
+	colors[0].a = colors[1].a = colors[2].a = k_s3tc_alpha_opaque;
 	if (block->first_endpoint > block->second_endpoint)
 	{
-		for (i = 0; i < 3; i++)
+		for (channel = 0; channel < k_s3tc_rgb_channel_count; channel++)
 		{
-			word color0 = ((byte *)&colors[0])[i];
-			word color1 = ((byte *)&colors[1])[i];
+			word color0 = ((byte *)&colors[0])[channel];
+			word color1 = ((byte *)&colors[1])[channel];
 
-			((byte *)&colors[2])[i] = (byte)((2 * color0 + color1 + 1) / 3);
-			((byte *)&colors[3])[i] = (byte)((color0 + 2 * color1 + 1) / 3);
+			((byte *)&colors[2])[channel] = (byte)((2 * color0 + color1 + 1) / 3);
+			((byte *)&colors[3])[channel] = (byte)((color0 + 2 * color1 + 1) / 3);
 		}
-		colors[3].a = 0xff;
+		colors[3].a = k_s3tc_alpha_opaque;
 	}
 	else
 	{
-		i = 0;
+		channel = 0;
 		do
 		{
-			((byte *)&colors[2])[i] = (byte)((((byte *)&colors[0])[i] + ((byte *)&colors[1])[i]) / 2);
-			((byte *)&colors[3])[i] = 0;
-			i++;
+			((byte *)&colors[2])[channel] = (byte)((((byte *)&colors[0])[channel] + ((byte *)&colors[1])[channel]) / 2);
+			((byte *)&colors[3])[channel] = 0;
+			channel++;
 		}
-		while (i < 3);
-		colors[3].a = 0;
+		while (channel < k_s3tc_rgb_channel_count);
+		colors[3].a = k_s3tc_alpha_transparent;
 	}
-	*out = colors[(block->indices >> (2 * (x + 4 * y))) & 3];
+	*out = colors[(block->indices >> (k_s3tc_dxt1_index_bits * (x + k_s3tc_block_dimension * y))) & k_s3tc_dxt1_index_mask];
 }
 
 // Expands the DXT3 alpha to eight bits by repeating its four bits.
@@ -82,8 +103,8 @@ void s3tc_decode_dxt3_pixel(S3TCBlockRGBA_explicit const *block, S3TC_COLOR *out
 
 	s3tc_decode_dxt1_pixel(&block->rgb, out, x, y);
 	alpha = block->alpha[y];
-	alpha = (alpha >> (x * 4)) & 0xf;
-	out->a = (byte)((alpha << 4) | alpha);
+	alpha = (alpha >> (x * k_s3tc_dxt3_alpha_bits)) & k_s3tc_dxt3_alpha_mask;
+	out->a = (byte)((alpha << k_s3tc_dxt3_alpha_bits) | alpha);
 }
 
 /* The DXT5 color comes from the DXT1 decoder. If the first alpha is no greater than the second,
@@ -91,8 +112,8 @@ void s3tc_decode_dxt3_pixel(S3TCBlockRGBA_explicit const *block, S3TC_COLOR *out
 // @retail 0x224080
 void s3tc_decode_dxt5_pixel(S3TCBlockRGBA_interpolated const *block, S3TC_COLOR *out, short x, short y)
 {
-	word alphas[8];
-	long bits;
+	word alphas[k_s3tc_dxt5_alpha_palette_count];
+	long alpha_index_bits;
 
 	s3tc_decode_dxt1_pixel(&block->rgb, out, x, y);
 	alphas[0] = block->alpha0;
@@ -112,17 +133,17 @@ void s3tc_decode_dxt5_pixel(S3TCBlockRGBA_interpolated const *block, S3TC_COLOR 
 		alphas[3] = (word)((3 * alphas[0] + 2 * alphas[1]) / 5);
 		alphas[4] = (word)((2 * alphas[0] + 3 * alphas[1]) / 5);
 		alphas[5] = (word)((1 * alphas[0] + 4 * alphas[1]) / 5);
-		alphas[6] = 0;
-		alphas[7] = 0xff;
+		alphas[6] = k_s3tc_alpha_transparent;
+		alphas[7] = k_s3tc_alpha_opaque;
 	}
-	if (y < 2)
+	if (y < k_s3tc_half_block_rows)
 	{
-		bits = (block->alpha_indices[2] << 16) | (block->alpha_indices[1] << 8) | block->alpha_indices[0];
-		out->a = (byte)alphas[(bits >> ((x + 4 * y) * 3)) & 7];
+		alpha_index_bits = (block->alpha_indices[2] << 16) | (block->alpha_indices[1] << 8) | block->alpha_indices[0];
+		out->a = (byte)alphas[(alpha_index_bits >> ((x + k_s3tc_block_dimension * y) * k_s3tc_dxt5_alpha_index_bits)) & k_s3tc_dxt5_alpha_index_mask];
 	}
 	else
 	{
-		bits = (block->alpha_indices[5] << 16) | (block->alpha_indices[4] << 8) | block->alpha_indices[3];
-		out->a = (byte)alphas[(bits >> ((x + 4 * y - 8) * 3)) & 7];
+		alpha_index_bits = (block->alpha_indices[5] << 16) | (block->alpha_indices[4] << 8) | block->alpha_indices[3];
+		out->a = (byte)alphas[(alpha_index_bits >> ((x + k_s3tc_block_dimension * y - k_s3tc_half_block_pixel_count) * k_s3tc_dxt5_alpha_index_bits)) & k_s3tc_dxt5_alpha_index_mask];
 	}
 }

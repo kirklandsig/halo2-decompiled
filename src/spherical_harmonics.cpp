@@ -7,6 +7,13 @@
 #include <math.h>
 #include "spherical_harmonics.h"
 
+enum
+{
+	k_spherical_harmonics_maximum_order = 4,
+	k_spherical_harmonics_maximum_coefficients =
+		k_spherical_harmonics_maximum_order * k_spherical_harmonics_maximum_order
+};
+
 #define k_spherical_harmonics_pi 3.14159265f
 
 /* Writes the values of the first order * order basis functions in a direction to result. It always writes at
@@ -78,7 +85,7 @@ void spherical_harmonics_evaluate_direction(vector3f const *direction, dword ord
 bool spherical_harmonics_evaluate_directional_light(vector3f const *direction, dword order, real red, real green, real blue,
 	real *red_result, real *green_result, real *blue_result)
 {
-	real coefficients[16];
+	real coefficients[k_spherical_harmonics_maximum_coefficients];
 	real normalization;
 	real scale;
 	dword count;
@@ -90,6 +97,7 @@ bool spherical_harmonics_evaluate_directional_light(vector3f const *direction, d
 	{
 		normalization = 1.0625f;
 	}
+	/* 3.141593f differs by 1 ULP from k_spherical_harmonics_pi; kept to match the original's code. */
 	normalization = 3.141593f / normalization;
 	count = order * order;
 

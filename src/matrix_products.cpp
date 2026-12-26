@@ -14,10 +14,16 @@ matrix3x3 *matrix3x3_swap_rows_and_columns(
 {
 	if (in == out)
 	{
-		real t;
-		t = in->forward.j; out->forward.j = in->left.i; out->left.i = t;
-		t = in->forward.k; out->forward.k = in->up.i; out->up.i = t;
-		t = in->left.k; out->left.k = in->up.j; out->up.j = t;
+		real saved;
+		saved = in->forward.j;
+		out->forward.j = in->left.i;
+		out->left.i = saved;
+		saved = in->forward.k;
+		out->forward.k = in->up.i;
+		out->up.i = saved;
+		saved = in->left.k;
+		out->left.k = in->up.j;
+		out->up.j = saved;
 	}
 	else
 	{
@@ -35,13 +41,13 @@ matrix3x3 *matrix3x3_swap_rows_and_columns(
 }
 
 __inline vector3f *cross3f(
-	vector3f const *a,
-	vector3f const *b,
+	vector3f const *left,
+	vector3f const *right,
 	vector3f *result)
 {
-	result->i = a->j * b->k - a->k * b->j;
-	result->j = a->k * b->i - a->i * b->k;
-	result->k = a->i * b->j - a->j * b->i;
+	result->i = left->j * right->k - left->k * right->j;
+	result->j = left->k * right->i - left->i * right->k;
+	result->k = left->i * right->j - left->j * right->i;
 	return result;
 }
 
@@ -74,16 +80,16 @@ matrix3x3 *matrix3x3_concatenate(
 	matrix3x3 const *left,
 	matrix3x3 *out)
 {
-	matrix3x3 temp;
+	matrix3x3 input_copy;
 	if (right == out)
 	{
-		temp = *right;
-		right = &temp;
+		input_copy = *right;
+		right = &input_copy;
 	}
 	if (left == out)
 	{
-		temp = *left;
-		left = &temp;
+		input_copy = *left;
+		left = &input_copy;
 	}
 	out->forward.i = right->forward.i * left->forward.i + right->left.i * left->forward.j + right->up.i * left->forward.k;
 	out->forward.j = right->forward.j * left->forward.i + right->left.j * left->forward.j + right->up.j * left->forward.k;
@@ -97,32 +103,32 @@ matrix3x3 *matrix3x3_concatenate(
 	return out;
 }
 
-__declspec(noinline) vector3f *matrix3x3_apply_to_vector(matrix3x3 const *m, vector3f const *v, vector3f *out);
+__declspec(noinline) vector3f *matrix3x3_apply_to_vector(matrix3x3 const *matrix, vector3f const *vector, vector3f *out);
 
 // The output can replace the input vector. The order of the sums matches the original's code.
 // @retail 0x143070
 vector3f *matrix3x3_apply_to_vector(
-	matrix3x3 const *m,
-	vector3f const *v,
+	matrix3x3 const *matrix,
+	vector3f const *vector,
 	vector3f *out)
 {
-	vector3f temp;
-	if (v == out)
+	vector3f input_copy;
+	if (vector == out)
 	{
-		temp = *v;
-		v = &temp;
+		input_copy = *vector;
+		vector = &input_copy;
 	}
-	real i = m->up.i * v->k;
-	i += m->left.i * v->j;
-	i += m->forward.i * v->i;
+	real i = matrix->up.i * vector->k;
+	i += matrix->left.i * vector->j;
+	i += matrix->forward.i * vector->i;
 	out->i = i;
-	real j = m->up.j * v->k;
-	j += m->forward.j * v->i;
-	j += m->left.j * v->j;
+	real j = matrix->up.j * vector->k;
+	j += matrix->forward.j * vector->i;
+	j += matrix->left.j * vector->j;
 	out->j = j;
-	real k = m->up.k * v->k;
-	k += m->forward.k * v->i;
-	k += m->left.k * v->j;
+	real k = matrix->up.k * vector->k;
+	k += matrix->forward.k * vector->i;
+	k += matrix->left.k * vector->j;
 	out->k = k;
 	return out;
 }
@@ -141,50 +147,51 @@ matrix3x3 *matrix3x3_from_euler_angles(
 	real sin_pitch = (real)sin(pitch);
 	real cos_yaw = (real)cos(yaw);
 	real sin_yaw = (real)sin(yaw);
-	real cc = cos_yaw * cos_roll;
-	real sc = sin_yaw * cos_roll;
-	real cs = cos_yaw * sin_roll;
-	real ss = sin_yaw * sin_roll;
+	real cos_yaw_cos_roll = cos_yaw * cos_roll;
+	real sin_yaw_cos_roll = sin_yaw * cos_roll;
+	real cos_yaw_sin_roll = cos_yaw * sin_roll;
+	real sin_yaw_sin_roll = sin_yaw * sin_roll;
 	out->forward.i = cos_yaw * cos_pitch;
 	out->forward.j = sin_yaw * cos_pitch;
 	out->forward.k = sin_pitch;
-	out->left.i = 0.f - cs * sin_pitch - sc;
-	out->left.j = cc - ss * sin_pitch;
+	out->left.i = 0.f - cos_yaw_sin_roll * sin_pitch - sin_yaw_cos_roll;
+	out->left.j = cos_yaw_cos_roll - sin_yaw_sin_roll * sin_pitch;
 	out->left.k = cos_pitch * sin_roll;
-	out->up.i = ss - cc * sin_pitch;
-	out->up.j = 0.f - sc * sin_pitch - cs;
+	out->up.i = sin_yaw_sin_roll - cos_yaw_cos_roll * sin_pitch;
+	out->up.j = 0.f - sin_yaw_cos_roll * sin_pitch - cos_yaw_sin_roll;
 	out->up.k = cos_pitch * cos_roll;
 	return out;
 }
 
-// The caller supplies the nonzero determinant in scale. The inverse can replace the input matrix.
+// The caller supplies the nonzero determinant. The inverse can replace the input matrix.
 // @retail 0x142bf0
 matrix3x3 *matrix3x3_adjugate_over_determinant(
 	matrix3x3 const *in,
-	real scale,
+	real determinant,
 	matrix3x3 *out)
 {
-	matrix3x3 temp;
-	real one_over_scale;
-	real const *m;
-	real *r = (real *)out;
-	short i, j;
+	matrix3x3 input_copy;
+	real inverse_determinant;
+	real const *source;
+	real *result = (real *)out;
+	short column;
+	short row;
 	if (in == out)
 	{
-		temp = *in;
-		in = &temp;
+		input_copy = *in;
+		in = &input_copy;
 	}
-	m = (real const *)in;
-	one_over_scale = 1.f / scale;
-	for (i = 0; i < 3; i++)
+	source = (real const *)in;
+	inverse_determinant = 1.f / determinant;
+	for (column = 0; column < 3; column++)
 	{
-		for (j = 0; j < 3; j++)
+		for (row = 0; row < 3; row++)
 		{
-			short i1 = i < 2 ? i + 1 : 0;
-			short i2 = i > 0 ? i - 1 : 2;
-			short j1 = j < 2 ? j + 1 : 0;
-			short j2 = j > 0 ? j - 1 : 2;
-			r[j * 3 + i] = (m[i1 * 3 + j1] * m[i2 * 3 + j2] - m[i1 * 3 + j2] * m[i2 * 3 + j1]) * one_over_scale;
+			short next_column = column < 2 ? column + 1 : 0;
+			short previous_column = column > 0 ? column - 1 : 2;
+			short next_row = row < 2 ? row + 1 : 0;
+			short previous_row = row > 0 ? row - 1 : 2;
+			result[row * 3 + column] = (source[next_column * 3 + next_row] * source[previous_column * 3 + previous_row] - source[next_column * 3 + previous_row] * source[previous_column * 3 + next_row]) * inverse_determinant;
 		}
 	}
 	return out;
@@ -243,21 +250,22 @@ int __stdcall matrix4x3_apply_to_point_array(
 	}
 }
 
-/* The result applies b first, then a. For a model node, a is the parent's transform and b is
-   the node's local transform. Either input can hold the result.
+/* The result applies inner first, then outer. For a model node, outer is the parent's transform
+   and inner is the node's local transform. Either input can hold the result.
    The assembly definition preserves the order of stores in callers to match the original's code. */
 // @retail 0x142a60
 int __fastcall matrix4x3_concatenate(
-	transform4x3f const *a,
-	transform4x3f const *b,
+	transform4x3f const *outer,
+	transform4x3f const *inner,
 	transform4x3f *result);
 __declspec(naked) int __fastcall matrix4x3_concatenate(
-	transform4x3f const *a,
-	transform4x3f const *b,
+	transform4x3f const *outer,
+	transform4x3f const *inner,
 	transform4x3f *result)
 {
 	__asm
 	{
+		// Combine the scales and transform inner's position into outer's space.
 		mov eax, [esp + 4]
 		movss xmm7, dword ptr [ecx]
 		shufps xmm7, xmm7, 0
@@ -287,6 +295,7 @@ __declspec(naked) int __fastcall matrix4x3_concatenate(
 		movss xmm2, dword ptr [edx + 0x24]
 		movss dword ptr [eax + 0x28], xmm0
 		movhps qword ptr [eax + 0x2c], xmm0
+		// Rotate inner's up axis by outer's rotation (up.k was loaded above).
 		movss xmm1, dword ptr [edx + 0x20]
 		movss xmm0, dword ptr [edx + 0x1c]
 		shufps xmm2, xmm2, 0
@@ -300,6 +309,7 @@ __declspec(naked) int __fastcall matrix4x3_concatenate(
 		movss xmm2, dword ptr [edx + 0x18]
 		movss dword ptr [eax + 0x1c], xmm0
 		movhps qword ptr [eax + 0x20], xmm0
+		// Rotate inner's left axis by outer's rotation (left.k was loaded above).
 		movss xmm1, dword ptr [edx + 0x14]
 		movss xmm0, dword ptr [edx + 0x10]
 		shufps xmm2, xmm2, 0
@@ -313,6 +323,7 @@ __declspec(naked) int __fastcall matrix4x3_concatenate(
 		movss xmm2, dword ptr [edx + 0xc]
 		movss dword ptr [eax + 0x10], xmm0
 		movhps qword ptr [eax + 0x14], xmm0
+		// Rotate inner's forward axis by outer's rotation (forward.k was loaded above), then store scale.
 		movss xmm1, dword ptr [edx + 8]
 		movss xmm0, dword ptr [edx + 4]
 		shufps xmm2, xmm2, 0
@@ -338,7 +349,9 @@ plane3f *matrix4x3_unapply_plane(
 	plane3f const *plane,
 	plane3f *out)
 {
-	real vi, vj, vk;
+	real normal_i;
+	real normal_j;
+	real normal_k;
 	if (matrix->scale == 0.f)
 	{
 		out->d = 0.f;
@@ -351,20 +364,20 @@ plane3f *matrix4x3_unapply_plane(
 			out->d = out->d / matrix->scale;
 		}
 	}
-	vi = plane->n.i;
-	vj = plane->n.j;
-	vk = plane->n.k;
+	normal_i = plane->n.i;
+	normal_j = plane->n.j;
+	normal_k = plane->n.k;
 	if (matrix->scale != 1.f)
 	{
-		real inv = 1.f / matrix->scale;
-		vi = inv * vi;
-		vj = inv * vj;
-		vk = inv * vk;
+		real inverse_scale = 1.f / matrix->scale;
+		normal_i = inverse_scale * normal_i;
+		normal_j = inverse_scale * normal_j;
+		normal_k = inverse_scale * normal_k;
 	}
 	/* The stepped writes make decal_place_at_point reload its point as in the original's code. */
 	real *component = &out->n.i;
-	*component++ = matrix->rotation.forward.k * vk + matrix->rotation.forward.j * vj + matrix->rotation.forward.i * vi;
-	*component++ = matrix->rotation.left.k * vk + matrix->rotation.left.j * vj + matrix->rotation.left.i * vi;
-	*component = matrix->rotation.up.k * vk + matrix->rotation.up.j * vj + matrix->rotation.up.i * vi;
+	*component++ = matrix->rotation.forward.k * normal_k + matrix->rotation.forward.j * normal_j + matrix->rotation.forward.i * normal_i;
+	*component++ = matrix->rotation.left.k * normal_k + matrix->rotation.left.j * normal_j + matrix->rotation.left.i * normal_i;
+	*component = matrix->rotation.up.k * normal_k + matrix->rotation.up.j * normal_j + matrix->rotation.up.i * normal_i;
 	return out;
 }

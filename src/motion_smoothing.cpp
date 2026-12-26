@@ -27,77 +27,102 @@ bool real_approach_with_acceleration(
 	real hi)
 {
 	real initial_velocity = *velocity;
-	real p0 = *position;
+	real initial_position = *position;
 	real speed_limit_squared = speed_limit * speed_limit;
-	real distance = target - p0;
+	real distance = target - initial_position;
 	bool reached = false;
-	real limit;
+	real snap_distance;
 	real accel;
-	real newv;
-	real newp;
+	real next_velocity;
+	real next_position;
 
+	// Wrap the distance to the shorter path around the interval.
 	if (wrap)
 	{
-		real half = (hi - lo) * 0.5f;
-		if (distance > half)
-			distance -= half * 2.f;
-		else if (0.f - half > distance)
-			distance = half * 2.f + distance;
+		real half_range = (hi - lo) * 0.5f;
+		if (distance > half_range)
+		{
+			distance -= half_range * 2.f;
+		}
+		else if (0.f - half_range > distance)
+		{
+			distance = half_range * 2.f + distance;
+		}
 	}
 
 	// The smaller of the speed and acceleration limits on displacement sets the snap distance
 	// on either side of the position predicted at the current velocity.
 	real acceleration_margin = time_step * time_step * acceleration_limit;
-	limit = time_step * speed_limit;
-	if (!(acceleration_margin > limit))
-		limit = acceleration_margin;
-
-	if (limit >= (real)fabs(distance - initial_velocity * time_step))
+	snap_distance = time_step * speed_limit;
+	if (!(acceleration_margin > snap_distance))
 	{
-		newv = 0.f;
-		newp = target;
-		if (lo > newp)
-			newp = lo;
-		else if (newp > hi)
-			newp = hi;
+		snap_distance = acceleration_margin;
+	}
+
+	// Snap to the clamped target and stop if the predicted position is within reach.
+	if (snap_distance >= (real)fabs(distance - initial_velocity * time_step))
+	{
+		next_velocity = 0.f;
+		next_position = target;
+		if (lo > next_position)
+		{
+			next_position = lo;
+		}
+		else if (next_position > hi)
+		{
+			next_position = hi;
+		}
 		reached = true;
 	}
 	else
 	{
 		/* Before the speed cap, the stopping speed satisfies v * v = 2 * acceleration * |distance|.
 		   The product appears twice to match the original's code. */
-		real speed = fabs(distance) * acceleration_limit * 2.0f >= speed_limit_squared ? speed_limit :
+		real desired_velocity = fabs(distance) * acceleration_limit * 2.0f >= speed_limit_squared ? speed_limit :
 			(real)sqrt(fabs(distance) * acceleration_limit * 2.0f);
 		if (0.f > distance)
-			speed = 0.f - speed;
+		{
+			desired_velocity = 0.f - desired_velocity;
+		}
 
-		accel = (speed - initial_velocity) / time_step;
+		// Limit the acceleration toward the desired velocity, then advance velocity and position.
+		accel = (desired_velocity - initial_velocity) / time_step;
 		if ((real)fabs(accel) > acceleration_limit)
 		{
-			long s = accel != 0.f ? (0.f > accel ? -1 : 1) : 0;
-			accel = (real)s * acceleration_limit;
+			long sign = accel != 0.f ? (0.f > accel ? -1 : 1) : 0;
+			accel = (real)sign * acceleration_limit;
 		}
 
 		{
-			real dv = accel * time_step;
-			newv = dv + initial_velocity;
+			real velocity_change = accel * time_step;
+			next_velocity = velocity_change + initial_velocity;
 			// The original adds half the velocity change to the new velocity for this step.
-			newp = (dv * 0.5f + newv) * time_step + p0;
+			next_position = (velocity_change * 0.5f + next_velocity) * time_step + initial_position;
 		}
+
+		// Wrap and clamp the stepped position into the interval.
 		if (wrap)
 		{
-			if (lo > newp)
-				newp = hi - lo + newp;
-			else if (newp > hi)
-				newp = newp - (hi - lo);
+			if (lo > next_position)
+			{
+				next_position = hi - lo + next_position;
+			}
+			else if (next_position > hi)
+			{
+				next_position = next_position - (hi - lo);
+			}
 		}
-		if (lo > newp)
-			newp = lo;
-		else if (newp > hi)
-			newp = hi;
+		if (lo > next_position)
+		{
+			next_position = lo;
+		}
+		else if (next_position > hi)
+		{
+			next_position = hi;
+		}
 	}
-	*velocity = newv;
-	*position = newp;
+	*velocity = next_velocity;
+	*position = next_position;
 	return reached;
 }
 
@@ -120,13 +145,13 @@ void vector3f_turn_with_acceleration(
 	real speed_limit,
 	real acceleration_limit)
 {
-	vector3f axis;
-	vector3f diff;
-	real d;
+	vector3f desired_velocity;
+	vector3f velocity_delta;
+	real cosine_angle;
 	real angle;
-	real step;
-	real dist2;
-	real theta;
+	real velocity_step;
+	real delta_length_squared;
+	real rotation_angle;
 
 	if (0.f >= acceleration_limit && 0.f >= speed_limit)
 	{
@@ -135,54 +160,57 @@ void vector3f_turn_with_acceleration(
 		return;
 	}
 
-	d = forward->i * target->i + (target->j * forward->j + target->k * forward->k);
-	d = d < -1.f ? -1.f : d > 1.f ? 1.f : d;
-	angle = arccosine_clamped(d);
+	// Compute the desired angular velocity along the rotation axis toward target.
+	cosine_angle = forward->i * target->i + (target->j * forward->j + target->k * forward->k);
+	cosine_angle = cosine_angle < -1.f ? -1.f : cosine_angle > 1.f ? 1.f : cosine_angle;
+	angle = arccosine_clamped(cosine_angle);
 	angle = angle * acceleration_limit;
 	angle = angle + angle;
-	real limit = angle >= speed_limit * speed_limit ? speed_limit : (real)sqrt(angle);
+	real desired_speed = angle >= speed_limit * speed_limit ? speed_limit : (real)sqrt(angle);
 
-	cross3f(forward, target, &axis);
-	vector3f_normalize_get_length(&axis);
+	cross3f(forward, target, &desired_velocity);
+	vector3f_normalize_get_length(&desired_velocity);
 
-	axis.i = axis.i * limit;
-	axis.j = axis.j * limit;
-	axis.k = axis.k * limit;
-	diff.i = axis.i - angular_velocity->i;
-	diff.j = axis.j - angular_velocity->j;
-	diff.k = axis.k - angular_velocity->k;
-	dist2 = diff.k * diff.k + diff.j * diff.j + diff.i * diff.i;
-	step = time_step * acceleration_limit;
+	desired_velocity.i = desired_velocity.i * desired_speed;
+	desired_velocity.j = desired_velocity.j * desired_speed;
+	desired_velocity.k = desired_velocity.k * desired_speed;
+	// Move angular_velocity toward the desired velocity, snapping when close enough to stop.
+	velocity_delta.i = desired_velocity.i - angular_velocity->i;
+	velocity_delta.j = desired_velocity.j - angular_velocity->j;
+	velocity_delta.k = desired_velocity.k - angular_velocity->k;
+	delta_length_squared = velocity_delta.k * velocity_delta.k + velocity_delta.j * velocity_delta.j + velocity_delta.i * velocity_delta.i;
+	velocity_step = time_step * acceleration_limit;
 
-	if (step * step * 5.f > dist2)
+	if (velocity_step * velocity_step * 5.f > delta_length_squared)
 	{
-		if (step > limit)
+		if (velocity_step > desired_speed)
 		{
 			*angular_velocity = *g_real_math_zero_vector3d;
 			*forward = *target;
 			return;
 		}
-		*angular_velocity = axis;
+		*angular_velocity = desired_velocity;
 	}
 	else
 	{
-		vector3f_add_scaled_by_double(angular_velocity, &diff, step / sqrt(dist2));
+		vector3f_add_scaled_by_double(angular_velocity, &velocity_delta, velocity_step / sqrt(delta_length_squared));
 	}
 
+	// Rotate forward about angular_velocity for this time step.
 	vector3f rotation_axis = *angular_velocity;
-	theta = vector3f_normalize_get_length(&rotation_axis) * time_step;
-	if (theta != 0.f)
+	rotation_angle = vector3f_normalize_get_length(&rotation_axis) * time_step;
+	if (rotation_angle != 0.f)
 	{
-		real s = (real)sin(theta);
-		real c = (real)cos(theta);
+		real sine = (real)sin(rotation_angle);
+		real cosine = (real)cos(rotation_angle);
 		real dot = (forward->i * rotation_axis.i +
-			(forward->j * rotation_axis.j + forward->k * rotation_axis.k)) * (1.f - c);
-		real cx = forward->k * rotation_axis.i - forward->i * rotation_axis.k;
-		real cy = forward->i * rotation_axis.j - forward->j * rotation_axis.i;
-		real cz = forward->j * rotation_axis.k - forward->k * rotation_axis.j;
-		forward->i = forward->i * c + rotation_axis.i * dot - cz * s;
-		forward->j = forward->j * c + rotation_axis.j * dot - cx * s;
-		forward->k = forward->k * c + rotation_axis.k * dot - cy * s;
+			(forward->j * rotation_axis.j + forward->k * rotation_axis.k)) * (1.f - cosine);
+		real cross_j = forward->k * rotation_axis.i - forward->i * rotation_axis.k;
+		real cross_k = forward->i * rotation_axis.j - forward->j * rotation_axis.i;
+		real cross_i = forward->j * rotation_axis.k - forward->k * rotation_axis.j;
+		forward->i = forward->i * cosine + rotation_axis.i * dot - cross_i * sine;
+		forward->j = forward->j * cosine + rotation_axis.j * dot - cross_j * sine;
+		forward->k = forward->k * cosine + rotation_axis.k * dot - cross_k * sine;
 		vector3f_normalize_get_length(forward);
 	}
 }
@@ -200,13 +228,19 @@ byte real_pack_byte_rounded_down(real lo, real hi, real value)
 		result = (byte)((value - lo) / range * 255.f);
 		while (result > 0)
 		{
-			real v;
+			real decoded;
 			if (result == 255)
-				v = hi;
+			{
+				decoded = hi;
+			}
 			else
-				v = range * ((real)result * (1.f / 255.f)) + lo;
-			if (!(v > value))
+			{
+				decoded = range * ((real)result * (1.f / 255.f)) + lo;
+			}
+			if (!(decoded > value))
+			{
 				break;
+			}
 			result--;
 		}
 		return result;
@@ -226,20 +260,26 @@ void real3_quantize_in_bounds(
 
 	do
 	{
-		real v;
+		real value;
 		real lo;
 		real hi;
 
 		if (ranges[i].lo > in[i])
-			v = ranges[i].lo;
+		{
+			value = ranges[i].lo;
+		}
 		else if (in[i] > ranges[i].hi)
-			v = ranges[i].hi;
+		{
+			value = ranges[i].hi;
+		}
 		else
-			v = in[i];
+		{
+			value = in[i];
+		}
 		lo = ranges[i].lo;
 		hi = ranges[i].hi;
-		v = (v - lo) / ((hi - lo) / (real)((1 << bits) - 1));
-		out[i] = real_to_long(v);
+		value = (value - lo) / ((hi - lo) / (real)((1 << bits) - 1));
+		out[i] = real_to_long(value);
 		i++;
 	}
 	while (i < 3);
@@ -254,22 +294,28 @@ void real3_dequantize_in_bounds(
 	long const *in)
 {
 	long i = 0;
-	long max = (1 << bits) - 1;
+	long maximum_code = (1 << bits) - 1;
 
 	do
 	{
-		long q = in[i];
+		long code = in[i];
 		real hi = ranges[i * 2 + 1];
 		real lo = ranges[i * 2];
-		real v;
+		real value;
 
-		if (q == 0)
-			v = lo;
-		else if (q >= max)
-			v = hi;
+		if (code == 0)
+		{
+			value = lo;
+		}
+		else if (code >= maximum_code)
+		{
+			value = hi;
+		}
 		else
-			v = ((real)(max - q) * lo + (real)q * hi) / (real)max;
-		out[i] = v;
+		{
+			value = ((real)(maximum_code - code) * lo + (real)code * hi) / (real)maximum_code;
+		}
+		out[i] = value;
 		i++;
 	}
 	while (i < 3);

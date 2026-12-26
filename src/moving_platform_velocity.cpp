@@ -54,7 +54,7 @@ static inline long object_get_root_parent(long object_index)
 // position determines the velocity due to rotation. Callers can require the rotates_riders flag.
 // If no active platform qualifies, the output stays unchanged.
 // @retail 0x109e00
-bool object_get_platform_velocity(long object_index, vector3f *velocity, bool definition_flag_required)
+bool object_get_platform_velocity(long object_index, vector3f *velocity, bool require_rotates_riders)
 {
 	s_platform_rider_view *root = PLATFORM_GET_OBJECT(object_get_root_parent(object_index));
 	bool result = false;
@@ -66,7 +66,7 @@ bool object_get_platform_velocity(long object_index, vector3f *velocity, bool de
 		for (long i = 0; i < g_object_carrier_list->object_count; i++)
 		{
 			if (g_object_carrier_list->object_indices[i] == platform_index &&
-				(!definition_flag_required || TEST_FIELD_BIT(((s_platform_definition_flags *)g_tag_instances[PLATFORM_GET_OBJECT(platform_index)->definition_index & 0xffff].bytes)->rotates_riders)))
+				(!require_rotates_riders || TEST_FIELD_BIT(((s_platform_definition_flags *)g_tag_instances[PLATFORM_GET_OBJECT(platform_index)->definition_index & 0xffff].bytes)->rotates_riders)))
 			{
 				s_object_carrier_list_entry *entry = &g_object_carrier_list->entries[i];
 

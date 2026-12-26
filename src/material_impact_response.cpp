@@ -17,6 +17,56 @@
 #include "vector3d_compression.h"
 #include "sound_play_requests.h"
 
+enum e_material_response_kind
+{
+	_material_response_sound = 0,
+	_material_response_effect = 1
+};
+
+enum e_material_effect_entry_type
+{
+	_material_effect_entry_adds_material_tag = 1
+};
+
+enum e_material_variant_slot
+{
+	_material_sound_variant_continuous = 3,
+	_material_effect_variant_sliding = 3,
+	_material_effect_variant_rolling = 4,
+	k_material_variant_count = 7
+};
+
+enum e_material_effect_event
+{
+	_material_effect_footstep_slow = 0,
+	_material_effect_footstep_normal = 1,
+	_material_effect_footstep_slide = 2,
+	_material_effect_footstep_turn = 3,
+	_material_effect_footstep_jump = 4,
+	_material_effect_footstep_land = 5,
+	_material_effect_footstep_boost = 6,
+	_material_effect_impact_size_0 = 10,
+	_material_effect_impact_size_1 = 11,
+	_material_effect_impact_size_2 = 12,
+	_material_effect_rolling = 13,
+	_material_effect_sliding = 14,
+	_material_effect_detonate = 15,
+	_material_effect_projectile_remove = 16,
+	_material_effect_penetrate = 17,
+	_material_effect_attach = 18,
+	_material_effect_reflect = 19
+};
+
+enum
+{
+	k_material_effect_slot_count = 3,
+	_camera_distance_unscaled = 0,
+	_impact_effect_mode_default = 0,
+	_impact_effect_non_deterministic = 0
+};
+
+#define k_material_effect_surface_offset 0.01f
+
 struct s_player_record
 {
 	byte unknown00[0x1a];
@@ -46,18 +96,18 @@ static inline s_player_datum *player_get(long player_index)
 bool player_control_is_look_inverted(void)
 {
 	bool result = false;
-	long index = local_player_first_index();
+	long local_player_index = local_player_first_index();
 
-	if (index != NONE)
+	if (local_player_index != NONE)
 	{
-		long player_index = g_local_player_assignments->entries[index];
+		long player_index = g_local_player_assignments->entries[local_player_index];
 		long const &kept = player_index;
 		long record_index = player_get(kept)->controller_index;
 		if (record_index != NONE)
 		{
-			s_player_record record;
-			record = ((s_player_record *)g_input_gamepad_globals)[record_index];
-			result = record.is_look_inverted;
+			s_player_record preferences;
+			preferences = ((s_player_record *)g_input_gamepad_globals)[record_index];
+			result = preferences.is_look_inverted;
 		}
 	}
 	return result;
@@ -68,21 +118,21 @@ bool player_control_is_look_inverted(void)
 real player_control_get_look_pitch(void)
 {
 	real result = 0.0f;
-	long index = local_player_first_index();
+	long local_player_index = local_player_first_index();
 
-	if (index != NONE)
+	if (local_player_index != NONE)
 	{
-		long player_index = g_local_player_assignments->entries[index];
+		long player_index = g_local_player_assignments->entries[local_player_index];
 		bool const &valid = player_index != NONE;
 		if (valid)
 		{
 			long unit_index = player_get(player_index)->unit_index;
 			if (unit_index != NONE)
 			{
-				vector3f vector = ((s_object_header *)g_object_headers->data)[unit_index & 0xffff].object->vector;
-				real const &i = vector.i;
-				real const &j = vector.j;
-				real const &k = vector.k;
+				vector3f look_vector = ((s_object_header *)g_object_headers->data)[unit_index & 0xffff].object->vector;
+				real const &i = look_vector.i;
+				real const &j = look_vector.j;
+				real const &k = look_vector.k;
 				result = (real)atan2(k, sqrt(i * i + j * j));
 			}
 		}
@@ -104,8 +154,8 @@ struct s_globals_element
 	byte unknown04[4];
 	short parent_index;
 	byte unknown0a[0x3c - 0xa];
-	s_globals_element_value first_values[7];
-	s_globals_element_value second_values[7];
+	s_globals_element_value first_values[k_material_variant_count];
+	s_globals_element_value second_values[k_material_variant_count];
 	byte unknownac[4];
 	long tag_index;
 };
@@ -204,32 +254,34 @@ struct s_material_effects_definition
 	s_material_effect_event *events;
 };
 
-/* Type 0 selects sounds and type 1 selects effects. The first entry for the hit material wins.
-   If it has none, the search tries its parents in order, nearest first. */
+/* Searches an event's sound or effect entries for the hit material.
+   If it has no entry, the search tries its parents in order, nearest first. */
 // @retail 0x187fe0
-s_material_effect_entry *material_effects_find_inherited_entry(long type, s_material_effect_event const *event, c_surface_material_index element_index)
+s_material_effect_entry *material_effects_find_inherited_entry(long response_kind, s_material_effect_event const *event, c_surface_material_index hit_material_index)
 {
-	bool is_sound = type == 0;
+	bool is_sound = response_kind == _material_response_sound;
 	s_material_effect_entry *result = NULL;
 	long count = is_sound ? event->sound_count : event->effect_count;
-	c_surface_material_index index = element_index;
+	c_surface_material_index material_index = hit_material_index;
 
-	while (globals_element_get((s_globals_element_block_view *)g_globals_tag, index.m_index) != NULL)
+	while (globals_element_get((s_globals_element_block_view *)g_globals_tag, material_index.m_index) != NULL)
 	{
-		s_globals_element *element = globals_element_get((s_globals_element_block_view *)g_globals_tag, index.m_index);
+		s_globals_element *material = globals_element_get((s_globals_element_block_view *)g_globals_tag, material_index.m_index);
 
-		for (long i = 0; i < count; i++)
+		for (long entry_index = 0; entry_index < count; entry_index++)
 		{
-			s_material_effect_entry *entry = is_sound ? &event->sound_entries[i] : &event->effect_entries[i];
-			if (entry->element_index == index.m_index)
+			s_material_effect_entry *entry = is_sound ? &event->sound_entries[entry_index] : &event->effect_entries[entry_index];
+			if (entry->element_index == material_index.m_index)
 			{
 				result = entry;
 				break;
 			}
 		}
-		index = c_surface_material_index(element->parent_index);
+		material_index = c_surface_material_index(material->parent_index);
 		if (result)
+		{
 			break;
+		}
 	}
 	return result;
 }
@@ -237,101 +289,101 @@ s_material_effect_entry *material_effects_find_inherited_entry(long type, s_mate
 // An event falls back only when its entire sound or effect list is empty or absent.
 // The first event with entries supplies the index. If the chain runs out, the result is NONE.
 // @retail 0x188090
-long material_effects_resolve_event(long tag_index, long index, long type)
+long material_effects_resolve_event(long tag_index, long event_index, long response_kind)
 {
 	long result = NONE;
 
-	if (index != NONE)
+	if (event_index != NONE)
 	{
-		s_material_effects_definition *animations = (s_material_effects_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_material_effects_definition *definition = (s_material_effects_definition *)g_tag_instances[tag_index & 0xffff].bytes;
 		do
 		{
-			if (index < animations->count)
+			if (event_index < definition->count)
 			{
-				s_material_effect_event *animation = &animations->events[index];
-				if (type == 0)
+				s_material_effect_event *event = &definition->events[event_index];
+				if (response_kind == _material_response_sound)
 				{
-					if (animation->sound_count > 0)
+					if (event->sound_count > 0)
 					{
 						goto event_found;
 					}
 				}
 				else
 				{
-					if (animation->effect_count > 0)
+					if (event->effect_count > 0)
 					{
 						goto event_found;
 					}
 				}
 				goto try_fallback;
 event_found:
-				result = index;
+				result = event_index;
 				break;
 try_fallback:;
 			}
 
-			long next = NONE;
-			switch (index)
+			long fallback_event_index = NONE;
+			switch (event_index)
 			{
-			case 16:
-				next = 15;
+			case _material_effect_projectile_remove:
+				fallback_event_index = _material_effect_detonate;
 				break;
-			case 17:
-				next = 15;
+			case _material_effect_penetrate:
+				fallback_event_index = _material_effect_detonate;
 				break;
-			case 19:
-				next = 16;
+			case _material_effect_reflect:
+				fallback_event_index = _material_effect_projectile_remove;
 				break;
 			case 20:
-				next = 19;
+				fallback_event_index = _material_effect_reflect;
 				break;
-			case 13:
-				next = 14;
+			case _material_effect_rolling:
+				fallback_event_index = _material_effect_sliding;
 				break;
 			}
-			index = next;
-		} while (index != NONE);
+			event_index = fallback_event_index;
+		} while (event_index != NONE);
 	}
 	return result;
 }
 
-static inline s_material_effect_entry *material_effect_entry_find(long tag_index, long index, long type, short element_index)
+static inline s_material_effect_entry *material_effect_entry_find(long tag_index, long event_index, long response_kind, short hit_material_index)
 {
-	long animation_index = material_effects_resolve_event(tag_index, index, type);
+	long resolved_event_index = material_effects_resolve_event(tag_index, event_index, response_kind);
 	s_material_effect_entry *result = NULL;
 
-	if (animation_index != NONE)
+	if (resolved_event_index != NONE)
 	{
-		s_material_effects_definition *animations = (s_material_effects_definition *)g_tag_instances[tag_index & 0xffff].bytes;
-		result = material_effects_find_inherited_entry(type, &animations->events[animation_index], c_surface_material_index(element_index));
+		s_material_effects_definition *definition = (s_material_effects_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+		result = material_effects_find_inherited_entry(response_kind, &definition->events[resolved_event_index], c_surface_material_index(hit_material_index));
 	}
 	return result;
 }
 
 // The event is chosen before the material search. A missing material cannot trigger another event.
 // @retail 0x188130
-s_material_effect_entry *material_effects_find_tag_entry(long tag_index, long index, long type, short element_index)
+s_material_effect_entry *material_effects_find_tag_entry(long tag_index, long event_index, long response_kind, short hit_material_index)
 {
-	return material_effect_entry_find(tag_index, index, type, element_index);
+	return material_effect_entry_find(tag_index, event_index, response_kind, hit_material_index);
 }
 
 /* Each source material can have its own response tag. The search visits the source and then
    its parents, checking each tag for the hit material and its parents. */
 // @retail 0x1882d0
-s_material_effect_entry *material_effects_find_source_response(long type, c_surface_material_index element_index, long index, c_surface_material_index entry_element_index)
+s_material_effect_entry *material_effects_find_source_response(long response_kind, c_surface_material_index source_material_index, long event_index, c_surface_material_index hit_material_index)
 {
-	c_surface_material_index it = element_index;
+	c_surface_material_index material_index = source_material_index;
 	s_material_effect_entry *result = NULL;
 
-	while (globals_element_get((s_globals_element_block_view *)g_globals_tag, it.m_index) != NULL)
+	while (globals_element_get((s_globals_element_block_view *)g_globals_tag, material_index.m_index) != NULL)
 	{
-		s_globals_element *element = globals_element_get((s_globals_element_block_view *)g_globals_tag, it.m_index);
-		long tag_index = element->tag_index;
+		s_globals_element *material = globals_element_get((s_globals_element_block_view *)g_globals_tag, material_index.m_index);
+		long tag_index = material->tag_index;
 		if (tag_index != NONE)
 		{
-			result = material_effect_entry_find(tag_index, index, type, entry_element_index.m_index);
+			result = material_effect_entry_find(tag_index, event_index, response_kind, hit_material_index.m_index);
 		}
-		it = c_surface_material_index(element->parent_index);
+		material_index = c_surface_material_index(material->parent_index);
 		if (result)
 		{
 			break;
@@ -342,50 +394,50 @@ s_material_effect_entry *material_effects_find_source_response(long type, c_surf
 
 // The event sets the radius in world units. The distance check passes if any local camera is inside it.
 // @retail 0x188370
-real material_effects_get_distance_limit(long type)
+real material_effects_get_distance_limit(long event_index)
 {
 	real result = 10.0f;
 
-	switch (type)
+	switch (event_index)
 	{
-	case 0:
-	case 1:
-	case 2:
-	case 3:
-	case 4:
-	case 5:
-	case 6:
+	case _material_effect_footstep_slow:
+	case _material_effect_footstep_normal:
+	case _material_effect_footstep_slide:
+	case _material_effect_footstep_turn:
+	case _material_effect_footstep_jump:
+	case _material_effect_footstep_land:
+	case _material_effect_footstep_boost:
 	case 7:
 	case 8:
 	case 9:
-	case 10:
+	case _material_effect_impact_size_0:
 		result = 10.0f;
 		break;
-	case 11:
+	case _material_effect_impact_size_1:
 		result = 20.0f;
 		break;
-	case 12:
+	case _material_effect_impact_size_2:
 		result = 40.0f;
 		break;
-	case 13:
+	case _material_effect_rolling:
 		result = 15.0f;
 		break;
-	case 14:
+	case _material_effect_sliding:
 		result = 15.0f;
 		break;
-	case 15:
+	case _material_effect_detonate:
 		result = 50.0f;
 		break;
-	case 16:
+	case _material_effect_projectile_remove:
 		result = 20.0f;
 		break;
-	case 17:
+	case _material_effect_penetrate:
 		result = 20.0f;
 		break;
-	case 18:
+	case _material_effect_attach:
 		result = 20.0f;
 		break;
-	case 19:
+	case _material_effect_reflect:
 		result = 20.0f;
 		break;
 	case 20:
@@ -396,108 +448,111 @@ real material_effects_get_distance_limit(long type)
 }
 
 /* Each output pair holds a sound and an effect, with NONE for missing tags. Each lookup tries the
-   supplied tag before the source material at element_index. The hit material at entry_element_index
-   supplies the variant even when the matching entry belongs to a parent. */
+   supplied tag before the source material chain. The hit material supplies the variant even when
+   the matching entry belongs to a parent. */
 // @retail 0x1883e0
-void material_effects_select_tags(long tag_index, bool ignore_distance, point3f const *point, c_surface_material_index element_index, c_surface_material_index entry_element_index, long index, long variant,
-	long *first_value04, long *second_value04, long *first_value, long *second_value, long *first_value0c, long *second_value0c)
+void material_effects_select_tags(long tag_index, bool ignore_distance, point3f const *point, c_surface_material_index source_material_index, c_surface_material_index hit_material_index, long event_index, long variant,
+	long *primary_sound_tag_index, long *primary_effect_tag_index, long *material_sound_tag_index, long *material_effect_tag_index, long *secondary_sound_tag_index, long *secondary_effect_tag_index)
 {
-	s_globals_element *element = globals_element_get((s_globals_element_block_view *)g_globals_tag, entry_element_index.m_index);
-	/* Rolling (13) uses the sliding sound (14) but looks up its own effect first.
-	   When a type 1 entry adds a material tag, both events use sound slot 3.
-	   Rolling uses effect slot 4 and sliding uses effect slot 3. */
-	long first_index = index == 13 ? 14 : index;
-	long first04 = NONE;
-	long second04 = NONE;
-	long first = NONE;
-	long second = NONE;
-	long first0c = NONE;
-	long second0c = NONE;
+	s_globals_element *hit_material = globals_element_get((s_globals_element_block_view *)g_globals_tag, hit_material_index.m_index);
+	/* Rolling shares the sliding sound event, while keeping its own effect event.
+	   Both continuous events use fixed sound and effect variant slots on the hit material. */
+	long sound_event_index = event_index == _material_effect_rolling ? _material_effect_sliding : event_index;
+	long primary_sound = NONE;
+	long primary_effect = NONE;
+	long material_sound = NONE;
+	long material_effect = NONE;
+	long secondary_sound = NONE;
+	long secondary_effect = NONE;
 
-	if (ignore_distance || camera_observer_is_near_point(0, point, material_effects_get_distance_limit(index)))
+	if (ignore_distance || camera_observer_is_near_point(_camera_distance_unscaled, point, material_effects_get_distance_limit(event_index)))
 	{
-		s_material_effect_entry *first_entry = NULL;
-		s_material_effect_entry *second_entry = NULL;
+		s_material_effect_entry *sound_entry = NULL;
+		s_material_effect_entry *effect_entry = NULL;
 
+		// Try the supplied response tag first, then fall back to the source material chain.
 		if (tag_index != NONE)
 		{
-			first_entry = material_effects_find_tag_entry(tag_index, first_index, 0, entry_element_index.m_index);
-			second_entry = material_effects_find_tag_entry(tag_index, index, 1, entry_element_index.m_index);
+			sound_entry = material_effects_find_tag_entry(tag_index, sound_event_index, _material_response_sound, hit_material_index.m_index);
+			effect_entry = material_effects_find_tag_entry(tag_index, event_index, _material_response_effect, hit_material_index.m_index);
 		}
-		if (!first_entry)
+		if (!sound_entry)
 		{
-			first_entry = material_effects_find_source_response(0, element_index, first_index, entry_element_index);
+			sound_entry = material_effects_find_source_response(_material_response_sound, source_material_index, sound_event_index, hit_material_index);
 		}
-		if (!second_entry)
+		if (!effect_entry)
 		{
-			second_entry = material_effects_find_source_response(1, element_index, index, entry_element_index);
+			effect_entry = material_effects_find_source_response(_material_response_effect, source_material_index, event_index, hit_material_index);
 		}
 
-		if (first_entry)
+		// Unpack the sound entry and any sound variant supplied by the hit material.
+		if (sound_entry)
 		{
-			if (first_entry->type == 1 && variant != NONE)
+			if (sound_entry->type == _material_effect_entry_adds_material_tag && variant != NONE)
 			{
-				if (index >= 13 && index <= 14)
+				if (event_index >= _material_effect_rolling && event_index <= _material_effect_sliding)
 				{
-					first = element->first_values[3].value;
+					material_sound = hit_material->first_values[_material_sound_variant_continuous].value;
 				}
 				else
 				{
-					first = element->first_values[variant].value;
+					material_sound = hit_material->first_values[variant].value;
 				}
 			}
-			first04 = first_entry->primary_tag_index;
-			first0c = first_entry->secondary_tag_index;
+			primary_sound = sound_entry->primary_tag_index;
+			secondary_sound = sound_entry->secondary_tag_index;
 		}
-		if (second_entry)
+
+		// Unpack the effect entry and any effect variant supplied by the hit material.
+		if (effect_entry)
 		{
-			if (second_entry->type == 1 && variant != NONE)
+			if (effect_entry->type == _material_effect_entry_adds_material_tag && variant != NONE)
 			{
-				if (index >= 13 && index <= 14)
+				if (event_index >= _material_effect_rolling && event_index <= _material_effect_sliding)
 				{
-					switch (index)
+					switch (event_index)
 					{
-					case 13:
-						second = element->second_values[4].value;
+					case _material_effect_rolling:
+						material_effect = hit_material->second_values[_material_effect_variant_rolling].value;
 						break;
-					case 14:
-						second = element->second_values[3].value;
+					case _material_effect_sliding:
+						material_effect = hit_material->second_values[_material_effect_variant_sliding].value;
 						break;
 					}
 				}
 				else
 				{
-					second = element->second_values[variant].value;
+					material_effect = hit_material->second_values[variant].value;
 				}
 			}
-			second04 = second_entry->primary_tag_index;
-			second0c = second_entry->secondary_tag_index;
+			primary_effect = effect_entry->primary_tag_index;
+			secondary_effect = effect_entry->secondary_tag_index;
 		}
 	}
 
-	if (first_value04)
+	if (primary_sound_tag_index)
 	{
-		*first_value04 = first04;
+		*primary_sound_tag_index = primary_sound;
 	}
-	if (second_value04)
+	if (primary_effect_tag_index)
 	{
-		*second_value04 = second04;
+		*primary_effect_tag_index = primary_effect;
 	}
-	if (first_value)
+	if (material_sound_tag_index)
 	{
-		*first_value = first;
+		*material_sound_tag_index = material_sound;
 	}
-	if (second_value)
+	if (material_effect_tag_index)
 	{
-		*second_value = second;
+		*material_effect_tag_index = material_effect;
 	}
-	if (first_value0c)
+	if (secondary_sound_tag_index)
 	{
-		*first_value0c = first0c;
+		*secondary_sound_tag_index = secondary_sound;
 	}
-	if (second_value0c)
+	if (secondary_effect_tag_index)
 	{
-		*second_value0c = second0c;
+		*secondary_effect_tag_index = secondary_effect;
 	}
 }
 
@@ -507,45 +562,46 @@ short g_surface_material_none = NONE;
 #include "effect_new_from_impact.h"
 
 // Sounds and effects share a point 0.01 world units off the surface along its normal.
-// The effect_value argument points to the direction of impact. The scale applies only to the sounds.
+// The impact direction pointer arrives as a long. The scale applies only to the sounds.
 // @retail 0x188180
-void material_effects_play(long tag_index, long object_index, long index, long variant, c_surface_material_index entry_element_index,
-	point3f const *point, vector3f const *forward, long effect_value, s_location const *location, real scale)
+void material_effects_play(long tag_index, long object_index, long event_index, long variant, c_surface_material_index hit_material_index,
+	point3f const *point, vector3f const *surface_normal, long impact_direction, s_location const *location, real scale)
 {
-	long first_values[3];
-	long second_values[3];
+	long sound_tag_indices[k_material_effect_slot_count];
+	long effect_tag_indices[k_material_effect_slot_count];
 	point3f effect_point;
 	s_sound_position position;
 
-	second_values[0] = NONE;
-	second_values[1] = NONE;
-	second_values[2] = NONE;
-	first_values[0] = NONE;
-	first_values[1] = NONE;
-	first_values[2] = NONE;
-	effect_point.x = forward->i * 0.01f + point->x;
-	effect_point.y = forward->j * 0.01f + point->y;
-	effect_point.z = forward->k * 0.01f + point->z;
-	material_effects_select_tags(tag_index, false, point, c_surface_material_index(g_surface_material_none), entry_element_index, index, variant,
-		&first_values[0], &second_values[0], &first_values[1], &second_values[1], &first_values[2], &second_values[2]);
+	effect_tag_indices[0] = NONE;
+	effect_tag_indices[1] = NONE;
+	effect_tag_indices[2] = NONE;
+	sound_tag_indices[0] = NONE;
+	sound_tag_indices[1] = NONE;
+	sound_tag_indices[2] = NONE;
+	effect_point.x = surface_normal->i * k_material_effect_surface_offset + point->x;
+	effect_point.y = surface_normal->j * k_material_effect_surface_offset + point->y;
+	effect_point.z = surface_normal->k * k_material_effect_surface_offset + point->z;
+	material_effects_select_tags(tag_index, false, point, c_surface_material_index(g_surface_material_none), hit_material_index, event_index, variant,
+		&sound_tag_indices[0], &effect_tag_indices[0], &sound_tag_indices[1], &effect_tag_indices[1], &sound_tag_indices[2], &effect_tag_indices[2]);
 
-	for (dword i = 0; i < sizeof(second_values) / sizeof(second_values[0]); i++)
+	for (dword effect_slot = 0; effect_slot < sizeof(effect_tag_indices) / sizeof(effect_tag_indices[0]); effect_slot++)
 	{
-		if (second_values[i] != NONE)
+		if (effect_tag_indices[effect_slot] != NONE)
 		{
-			effect_new_from_impact(&effect_point, (vector3f const *)effect_value, forward, second_values[i], 0, 0);
+			effect_new_from_impact(&effect_point, (vector3f const *)impact_direction, surface_normal, effect_tag_indices[effect_slot],
+				_impact_effect_mode_default, _impact_effect_non_deterministic);
 		}
 	}
 
 	position.position = effect_point;
-	position.compressed_forward = vector3d_compress(forward);
+	position.compressed_forward = vector3d_compress(surface_normal);
 	position.velocity = *g_real_math_zero_vector3d;
 	position.location = *location;
-	for (dword j = 0; j < sizeof(first_values) / sizeof(first_values[0]); j++)
+	for (dword sound_slot = 0; sound_slot < sizeof(sound_tag_indices) / sizeof(sound_tag_indices[0]); sound_slot++)
 	{
-		if (first_values[j] != NONE)
+		if (sound_tag_indices[sound_slot] != NONE)
 		{
-			sound_play_relative_to_camera(&position, object_index, first_values[j], scale);
+			sound_play_relative_to_camera(&position, object_index, sound_tag_indices[sound_slot], scale);
 		}
 	}
 }

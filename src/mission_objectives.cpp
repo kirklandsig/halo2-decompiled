@@ -8,6 +8,16 @@
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
+/* String handles in the scenario's objective string list, one for each slot. */
+enum
+{
+	_mission_objective_text_0 = 0x100030b,
+	_mission_objective_text_1 = 0x100030c,
+	_mission_objective_text_2 = 0x100030d,
+	_mission_objective_text_3 = 0x100030e,
+	_mission_objective_text_4 = 0x100030f
+};
+
 /* The script handlers in hs_game_evaluators.cpp reset and complete objectives in this array. */
 extern long *g_mission_objective_states;
 
@@ -57,19 +67,19 @@ long mission_objectives_text_id(long index)
 	switch (index)
 	{
 	case 0:
-		objective_text_id = 0x100030b;
+		objective_text_id = _mission_objective_text_0;
 		break;
 	case 1:
-		objective_text_id = 0x100030c;
+		objective_text_id = _mission_objective_text_1;
 		break;
 	case 2:
-		objective_text_id = 0x100030d;
+		objective_text_id = _mission_objective_text_2;
 		break;
 	case 3:
-		objective_text_id = 0x100030e;
+		objective_text_id = _mission_objective_text_3;
 		break;
 	case 4:
-		objective_text_id = 0x100030f;
+		objective_text_id = _mission_objective_text_4;
 		break;
 	}
 	return objective_text_id;

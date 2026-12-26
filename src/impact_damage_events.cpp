@@ -18,6 +18,26 @@
    Each 0x94-byte entry starts with a damage event. */
 #include "collision_damage_entry.h"
 
+enum
+{
+	_surface_key_structure_surface = 1,
+	_damage_collision = 2
+};
+
+#define k_surface_key_index_mask 0xffff
+#define k_surface_key_part_shift 16
+#define k_surface_key_part_mask 0x1fff
+#define k_surface_key_kind_shift 29
+#define k_breakable_surface_minimum_impulse 0.4f
+#define k_recent_impact_duration_seconds 0.35f
+#define k_speed_damage_minimum_speed 4.0f
+#define k_collision_damage_epsilon 0.001f
+#define k_transferred_damage_impulse_fraction 0.25f
+#define k_transferred_damage_minimum_speed 1.5f
+#define k_damage_event_blast_flag 0x1
+#define k_damage_event_collision_flag 0x100
+#define k_damage_collision_modifier_bits 0xc0
+
 struct s_collision_damage_object
 {
 	byte unknown00[0x28];
@@ -90,12 +110,12 @@ PRIVATE __forceinline s_havok_component_contact *collision_damage_contact_get(s_
    Otherwise they name a geometry instance and bits 16 through 28 select its surface. */
 PRIVATE __forceinline void collision_damage_location(dword key, long *instance, long *material, long *surface)
 {
-	long absolute_index = key & 0xffff;
-	long part = (key >> 16) & 0x1fff;
+	long absolute_index = key & k_surface_key_index_mask;
+	long part = (key >> k_surface_key_part_shift) & k_surface_key_part_mask;
 	*instance = NONE;
-	switch (key >> 29)
+	switch (key >> k_surface_key_kind_shift)
 	{
-	case 1:
+	case _surface_key_structure_surface:
 		*material = ((s_collision_damage_mesh *)g_structure_collision_bsp)->surfaces[absolute_index].material_index;
 		*surface = absolute_index;
 		break;
@@ -123,7 +143,7 @@ bool havok_collision_build_surface_damage(long object_index, long contact_index,
 	s_havok_component_contact *contact = collision_damage_contact_get(component, contact_index);
 	bool result = false;
 	/* The second lookup through the component matches the original's code. */
-	if (component->contacts.data[contact_index].impulse > 0.4f)
+	if (component->contacts.data[contact_index].impulse > k_breakable_surface_minimum_impulse)
 	{
 		s_collision_damage_location location;
 		collision_damage_location(*(dword *)&contact->id_and_shape_key[4], &location.instance, &location.material, &location.surface);
@@ -132,12 +152,12 @@ bool havok_collision_build_surface_damage(long object_index, long contact_index,
 		entry->position = contact->position;
 		entry->direction = contact->normal;
 		vector3f_normalize_or_default(&entry->direction, g_real_math_forward3d);
-		entry->kind = 2;
+		entry->kind = _damage_collision;
 		s_collision_damage_material material = *(s_collision_damage_material const *)&contact->material_b;
 		*(s_collision_damage_material *)&entry->material = material;
 		entry->leaf_index = object->leaf_index;
 		entry->cluster_and_bsp = object->cluster_and_bsp;
-		entry->flags |= 0x100;
+		entry->flags |= k_damage_event_collision_flag;
 		entry->instance_index = location.instance;
 		entry->material_index = location.material;
 		entry->surface_index = location.surface;
@@ -151,12 +171,12 @@ bool havok_collision_build_surface_damage(long object_index, long contact_index,
 bool havok_component_last_impact_is_recent(s_havok_component const *component)
 {
 	long game_time = g_game_time_globals->game_time;
-	real seconds = g_game_time_globals->ticks_per_second * 0.35f;
+	real window_ticks = g_game_time_globals->ticks_per_second * k_recent_impact_duration_seconds;
 	long ticks;
 
 	__asm
 	{
-		fld seconds
+		fld window_ticks
 		fistp ticks
 	}
 	return game_time - component->last_impact_time < ticks;
@@ -194,15 +214,15 @@ struct s_collision_damage_event
 /* This copy of the time test matches the original's code. */
 PRIVATE inline bool collision_damage_recent_inlined(s_havok_component const *component)
 {
- long game_time = g_game_time_globals->game_time;
- real seconds = g_game_time_globals->ticks_per_second * 0.35f;
- long ticks;
- __asm
- {
-  fld seconds
-  fistp ticks
- }
- return game_time - component->last_impact_time < ticks;
+	long game_time = g_game_time_globals->game_time;
+	real window_ticks = g_game_time_globals->ticks_per_second * k_recent_impact_duration_seconds;
+	long ticks;
+	__asm
+	{
+		fld window_ticks
+		fistp ticks
+	}
+	return game_time - component->last_impact_time < ticks;
 }
 
 // A recent impact bypasses the speed threshold and the larger adjusted impulse scales damage.
@@ -222,16 +242,16 @@ bool havok_collision_apply_speed_damage(long object_index, point3f const *positi
 	if (object->havok_component_index != NONE)
 	{
 		s_havok_component *component = havok_component_get(object->havok_component_index);
-		if (speed > 4.0f || collision_damage_recent_inlined(component))
+		if (speed > k_speed_damage_minimum_speed || collision_damage_recent_inlined(component))
 		{
-			if (maximum_impulse > limits->minimum_speed && limits->maximum_speed - limits->minimum_speed >= 0.001f && (byte)collision_damage_object_is_eligible(object_index))
+			if (maximum_impulse > limits->minimum_speed && limits->maximum_speed - limits->minimum_speed >= k_collision_damage_epsilon && (byte)collision_damage_object_is_eligible(object_index))
 			{
 				real lower = limits->minimum_damage;
 				real upper = limits->maximum_damage;
 				s_collision_damage_event event;
 				damage_event_initialize((s_damage_event *)&event, ((s_collision_damage_globals *)g_globals_tag)->definition->damage_index);
 				real amount = (maximum_impulse - limits->minimum_speed) * (upper - lower) / (limits->maximum_speed - limits->minimum_speed) + lower;
-				event.kind = 2;
+				event.kind = _damage_collision;
 				event.damage = lower > amount ? lower : amount > upper ? upper : amount;
 				event.origin = *position;
 				event.position = *position;
@@ -242,7 +262,7 @@ bool havok_collision_apply_speed_damage(long object_index, point3f const *positi
 				}
 				else
 					object_get_damage_owner(component->object_index, (s_damage_owner *)event.owner);
-				event.flags |= 0x100;
+				event.flags |= k_damage_event_collision_flag;
 				damage_apply_to_object((s_damage_event *)&event, component->object_index, NONE, NONE, NONE, NULL);
 				// After damage the extra speed lasts only through the current tick.
 				if (havok_component_last_impact_is_recent(component))
@@ -256,26 +276,28 @@ bool havok_collision_apply_speed_damage(long object_index, point3f const *positi
 
 struct s_collision_force_definition
 {
-    short type;
-    byte unknown02[0x38 - 2];
-    long model_index;
-    byte unknown3c[0x6c - 0x3c];
-    real transfer_scale;
-    real minimum_force, maximum_force;
-    real minimum_damage, maximum_damage;
+	short type;
+	byte unknown02[0x38 - 2];
+	long model_index;
+	byte unknown3c[0x6c - 0x3c];
+	real transfer_scale;
+	real minimum_force;
+	real maximum_force;
+	real minimum_damage;
+	real maximum_damage;
 };
 
 struct s_collision_force_material
 {
-    byte unknown00[0x10];
-    byte material;
+	byte unknown00[0x10];
+	byte material;
 };
 
 struct s_collision_force_model
 {
-    byte unknown00[0x60];
-    long material_count;
-    s_collision_force_material *materials;
+	byte unknown00[0x60];
+	long material_count;
+	s_collision_force_material *materials;
 };
 
 // The contact impulse must exceed a quarter of the reference impulse.
@@ -283,78 +305,77 @@ struct s_collision_force_model
 // Its owner gets credit. The event position stays at the world origin.
 // @retail 0x1da6d0
 bool havok_collision_apply_transferred_damage(point3f const *position, long object_index, real speed, long other_object_index, real contact_impulse,
-    real reference_impulse)
+	real reference_impulse)
 {
-    s_havok_object *object = havok_object_get(object_index);
-    s_havok_object *other = havok_object_get(other_object_index);
-    s_collision_force_definition *definition = (s_collision_force_definition *)g_tag_instances[((s_object_common_datum *)object)->definition_index & 0xffff].bytes;
-    real maximum_impulse = reference_impulse > contact_impulse ? reference_impulse : contact_impulse;
-    bool result = false;
-    if (contact_impulse > reference_impulse * 0.25f && other->havok_component_index != NONE && (byte)collision_damage_object_is_eligible(object_index))
-    {
-        s_havok_component *component = havok_component_get(other->havok_component_index);
-        if ((byte)collision_damage_pair_is_eligible(object_index, component->object_index) && component->rigid_bodies.size > 0)
-        {
-            s_collision_force_definition *other_definition = (s_collision_force_definition *)g_tag_instances[*(long *)other & 0xffff].bytes;
-            s_havok_component_rigid_body const *rigid_body = &component->rigid_bodies[0];
-            vector3f velocity = rigid_body->linear_velocity;
-            real body_speed = magnitude3d(&velocity);
-            real scale = 1.0f;
-            if (havok_component_last_impact_is_recent(component))
-            {
-                body_speed += component->recent_impact_speed;
-                if (maximum_impulse >= 0.001f)
-                    scale = (component->recent_impact_speed + maximum_impulse) / maximum_impulse;
-            }
-            // The caller passes zero here for a hit against a fixed or keyframed object.
-            real maximum_speed = speed > body_speed ? speed : body_speed;
-            if (!(1.5f > speed && 1.5f > body_speed))
-            {
-                real speed_ratio = body_speed / maximum_speed;
-                real force = speed_ratio * other_definition->transfer_scale * scale * maximum_impulse;
-                if (maximum_speed >= 0.001f && force > definition->minimum_force && definition->maximum_force - definition->minimum_force >= 0.001f)
-                {
-                    real lower = definition->minimum_damage;
-                    real upper = definition->maximum_damage;
-                    real damage_span = upper - lower;
-                    long damage_index = ((s_collision_damage_globals *)g_globals_tag)->definition->damage_index;
-                    {
-                        s_collision_damage_event event;
-                        damage_event_initialize((s_damage_event *)&event, damage_index);
-                        event.kind = 2;
-                        if (other_definition->model_index != NONE)
-                        {
-                            s_collision_force_model *model = (s_collision_force_model *)g_tag_instances[other_definition->model_index & 0xffff].bytes;
-                            if (model->material_count)
-                            {
-                                s_collision_force_material *materials = model->materials;
-                                if (materials->material)
-                                    event.kind = materials->material | 0xc0;
-                            }
-                        }
-                        real damage = (force - definition->minimum_force) * damage_span / (definition->maximum_force - definition->minimum_force) + lower;
-                        event.damage = lower > damage ? lower : damage > upper ? upper : damage;
-                        object_get_damage_owner(component->object_index, (s_damage_owner *)event.owner);
-                        event.owner_object_index = component->object_index;
-                        // The damage has both the collision flag (0x100) and the blast flag (1).
-                        event.flags |= 0x101;
-                        damage_apply_to_object((s_damage_event *)&event, object_index, NONE, NONE, NONE, NULL);
-                    }
-                    if (havok_component_last_impact_is_recent(component))
-                        havok_component_expire_last_impact(component);
-                    if (object->havok_component_index != NONE)
-                    {
-                        component = havok_component_get(object->havok_component_index);
-                        if (havok_component_last_impact_is_recent(component))
-                            havok_component_expire_last_impact(component);
-                    }
-                    // A vehicle hit also stuns a biped.
-                    if (definition->type == 0 && other_definition->type == 1)
-                        biped_start_stun(object_index);
-                    result = true;
-                }
-            }
-        }
-    }
-    return result;
+	s_havok_object *object = havok_object_get(object_index);
+	s_havok_object *other = havok_object_get(other_object_index);
+	s_collision_force_definition *definition = (s_collision_force_definition *)g_tag_instances[((s_object_common_datum *)object)->definition_index & 0xffff].bytes;
+	real maximum_impulse = reference_impulse > contact_impulse ? reference_impulse : contact_impulse;
+	bool result = false;
+	if (contact_impulse > reference_impulse * k_transferred_damage_impulse_fraction && other->havok_component_index != NONE && (byte)collision_damage_object_is_eligible(object_index))
+	{
+		s_havok_component *component = havok_component_get(other->havok_component_index);
+		if ((byte)collision_damage_pair_is_eligible(object_index, component->object_index) && component->rigid_bodies.size > 0)
+		{
+			s_collision_force_definition *other_definition = (s_collision_force_definition *)g_tag_instances[((s_object_common_datum *)other)->definition_index & 0xffff].bytes;
+			s_havok_component_rigid_body const *rigid_body = &component->rigid_bodies[0];
+			vector3f velocity = rigid_body->linear_velocity;
+			real body_speed = magnitude3d(&velocity);
+			real scale = 1.0f;
+			if (havok_component_last_impact_is_recent(component))
+			{
+				body_speed += component->recent_impact_speed;
+				if (maximum_impulse >= k_collision_damage_epsilon)
+					scale = (component->recent_impact_speed + maximum_impulse) / maximum_impulse;
+			}
+			// The caller passes zero here for a hit against a fixed or keyframed object.
+			real maximum_speed = speed > body_speed ? speed : body_speed;
+			if (!(k_transferred_damage_minimum_speed > speed && k_transferred_damage_minimum_speed > body_speed))
+			{
+				real speed_ratio = body_speed / maximum_speed;
+				real force = speed_ratio * other_definition->transfer_scale * scale * maximum_impulse;
+				if (maximum_speed >= k_collision_damage_epsilon && force > definition->minimum_force && definition->maximum_force - definition->minimum_force >= k_collision_damage_epsilon)
+				{
+					// Build and apply the collision damage event, using the striker model's damage type if set.
+					real lower = definition->minimum_damage;
+					real upper = definition->maximum_damage;
+					real damage_span = upper - lower;
+					long damage_index = ((s_collision_damage_globals *)g_globals_tag)->definition->damage_index;
+					{
+						s_collision_damage_event event;
+						damage_event_initialize((s_damage_event *)&event, damage_index);
+						event.kind = _damage_collision;
+						if (other_definition->model_index != NONE)
+						{
+							s_collision_force_model *model = (s_collision_force_model *)g_tag_instances[other_definition->model_index & 0xffff].bytes;
+							if (model->material_count)
+							{
+								s_collision_force_material *materials = model->materials;
+								if (materials->material)
+									event.kind = materials->material | k_damage_collision_modifier_bits;
+							}
+						}
+						real damage = (force - definition->minimum_force) * damage_span / (definition->maximum_force - definition->minimum_force) + lower;
+						event.damage = lower > damage ? lower : damage > upper ? upper : damage;
+						object_get_damage_owner(component->object_index, (s_damage_owner *)event.owner);
+						event.owner_object_index = component->object_index;
+						event.flags |= k_damage_event_collision_flag | k_damage_event_blast_flag;
+						damage_apply_to_object((s_damage_event *)&event, object_index, NONE, NONE, NONE, NULL);
+					}
+					if (havok_component_last_impact_is_recent(component))
+						havok_component_expire_last_impact(component);
+					if (object->havok_component_index != NONE)
+					{
+						component = havok_component_get(object->havok_component_index);
+						if (havok_component_last_impact_is_recent(component))
+							havok_component_expire_last_impact(component);
+					}
+					if (definition->type == _object_kind_biped && other_definition->type == _object_kind_vehicle)
+						biped_start_stun(object_index);
+					result = true;
+				}
+			}
+		}
+	}
+	return result;
 }

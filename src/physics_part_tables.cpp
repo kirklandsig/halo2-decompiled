@@ -12,6 +12,11 @@
 #include <new>
 #include "layout_checks.h"
 
+enum
+{
+	k_capsule_endpoint_count = 2
+};
+
 /* The destructors never run, because the shapes lie in tag data. */
 
 // @retail 0x1c2370 deleting
@@ -55,9 +60,9 @@ void s_part_table::construct_shapes()
 
 	for (i = 0; i < pair_a_count; i++)
 	{
-		s_physics_transformed_sphere *pair = &pairs_a[i];
-		new (&pair->a) c_physics_sphere_shape;
-		new (&pair->b) c_physics_transform_shape(&pair->a);
+		s_physics_transformed_sphere *sphere_element = &pairs_a[i];
+		new (&sphere_element->a) c_physics_sphere_shape;
+		new (&sphere_element->b) c_physics_transform_shape(&sphere_element->a);
 	}
 	for (i = 0; i < single_count; i++)
 	{
@@ -65,9 +70,9 @@ void s_part_table::construct_shapes()
 	}
 	for (i = 0; i < pair_b_count; i++)
 	{
-		s_physics_transformed_sphere *pair = &pairs_b[i];
-		new (&pair->a) c_physics_sphere_shape;
-		new (&pair->b) c_physics_transform_shape(&pair->a);
+		s_physics_transformed_sphere *sphere_element = &pairs_b[i];
+		new (&sphere_element->a) c_physics_sphere_shape;
+		new (&sphere_element->b) c_physics_transform_shape(&sphere_element->a);
 	}
 }
 
@@ -87,7 +92,7 @@ struct s_havok_sphere_placement;
 struct s_havok_sphere_type;
 struct c_havok_sphere_type_source
 {
-    s_havok_sphere_type *havok_sphere_get_type();
+	s_havok_sphere_type *havok_sphere_get_type();
 };
 
 struct s_havok_sphere_vertex_layout
@@ -113,10 +118,10 @@ public:
 	float radius;
 
 	s_havok_sphere_vertex_layout get_descriptor() const;
-	void havok_sphere_get_support_vertex(long a, __m128 *out) const;
-	void havok_sphere_gather_vertices(long a, int count, __m128 *out) const;
+	void havok_sphere_get_support_vertex(long direction_address, __m128 *out) const;
+	void havok_sphere_gather_vertices(long indices_address, int count, __m128 *out) const;
 	void havok_sphere_get_first_vertex(__m128 *out) const;
-	void get_bounds(const s_havok_sphere_placement *body, float tolerance, __m128 *out) const;
+	void get_bounds(const s_havok_sphere_placement *transform, float tolerance, __m128 *out) const;
 };
 
 class c_havok_sphere_vertex_source
@@ -202,7 +207,7 @@ void c_physics_sphere_shape::get_first_vertex(__m128 *out) const
 struct s_havok_capsule_type;
 struct c_havok_capsule_type_source
 {
-    s_havok_capsule_type *havok_capsule_get_type();
+	s_havok_capsule_type *havok_capsule_get_type();
 };
 
 class c_havok_capsule_cast_view
@@ -210,7 +215,7 @@ class c_havok_capsule_cast_view
 public:
 	char unknown0[0xc];
 	float radius;
-	__m128 vertices[2];
+	__m128 vertices[k_capsule_endpoint_count];
 
 	s_havok_sphere_cast_answer havok_capsule_cast_segment(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit);
 };
@@ -284,7 +289,11 @@ long c_physics_transform_shape::shape_kind() const
 // The library function takes the tolerance as the bits of a long; the union passes them unchanged.
 void c_physics_transform_shape::get_bounds(s_extent_transform const *transform, float tolerance, __m128 *bounds)
 {
-	union { float value; long bits; } distance;
-	distance.value = tolerance;
-	((c_havok_transform_shape_view *)this)->havok_transform_shape_get_bounds(transform, distance.bits, (long)bounds);
+	union
+	{
+		float value;
+		long bits;
+	} tolerance_bits;
+	tolerance_bits.value = tolerance;
+	((c_havok_transform_shape_view *)this)->havok_transform_shape_get_bounds(transform, tolerance_bits.bits, (long)bounds);
 }

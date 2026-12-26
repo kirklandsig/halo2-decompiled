@@ -48,13 +48,11 @@ static inline real falloff(real value, real maximum)
 	return (maximum - value) / (maximum - minimum);
 }
 
-// The score is the product of the angle and range weights. The caller aim_assist_candidate_score
-// passes the angle and its limit in radians as distance and maximum_distance, followed by the
-// range and its limit.
+// Returns the product of the angle and range weights for an aiming candidate.
 // @retail 0x1a4870
-inline real aim_assist_get_falloff(real distance, real maximum_distance, real angle, real maximum_angle)
+inline real aim_assist_get_falloff(real angle, real maximum_angle, real distance, real maximum_distance)
 {
-	real distance_scale = falloff(distance, maximum_distance);
+	real angle_scale = falloff(angle, maximum_angle);
 
-	return falloff(angle, maximum_angle) * distance_scale;
+	return falloff(distance, maximum_distance) * angle_scale;
 }

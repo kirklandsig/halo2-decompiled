@@ -15,6 +15,8 @@
 #include "player_lifecycle.h"
 #include "fullscreen_passes.h"
 
+#define k_hud_quantity_divisor 64.0f
+
 /* The name's string ID selects the local user's HUD style, a draw input, a quantity in 64ths
    or a player appearance value. With no player index, the HUD uses its stored appearance.
    Unknown names return 1. The context parameter is unused. */
@@ -52,7 +54,7 @@ real __stdcall new_hud_function_evaluate(long context, long name)
 		result = g_interface_draw_inputs.marker_fill_fraction;
 		break;
 	case _hud_function_quantity_fraction:
-		result = ((s_new_hud_globals *)g_new_hud_state)->quantity * (1.0f / 64.0f);
+		result = ((s_new_hud_globals *)g_new_hud_state)->quantity * (1.0f / k_hud_quantity_divisor);
 		break;
 	case _hud_function_appearance_one:
 	case _hud_function_emblem_foreground:
@@ -61,11 +63,11 @@ real __stdcall new_hud_function_evaluate(long context, long name)
 	case _hud_function_appearance_bit_1_sign:
 	case _hud_function_appearance_bit_2_sign:
 		{
-			s_new_hud_globals *inputs = (s_new_hud_globals *)g_new_hud_state;
-			if (inputs->player_index != NONE)
-				player_get_function_value(inputs->player_index, name, &result);
+			s_new_hud_globals *hud_globals = (s_new_hud_globals *)g_new_hud_state;
+			if (hud_globals->player_index != NONE)
+				player_get_function_value(hud_globals->player_index, name, &result);
 			else
-				player_appearance_get_function_value(name, &inputs->appearance, &result);
+				player_appearance_get_function_value(name, &hud_globals->appearance, &result);
 		}
 		break;
 	}

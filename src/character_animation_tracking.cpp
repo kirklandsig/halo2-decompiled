@@ -18,6 +18,21 @@
 #include "weapons.h"
 #include "unit_eye_position.h"
 
+enum
+{
+	k_character_root_rigid_body_index = 0,
+	_movement_direction_idle = 1,
+	_movement_direction_up = 0xa,
+	_movement_direction_down = 0xb,
+	k_unit_weapon_slot_count = 4,
+	k_weapon_primary_barrel_index = 0
+};
+
+#define k_animation_exit_speed_threshold 1.0f
+#define k_animation_alignment_tolerance 0.1f
+#define k_physics_move_end_mode_flag 4
+#define k_animation_velocity_correction_speed 0.5f
+
 static inline void local_vector3d_from_havok(vector3f *vector, hkVector4 const *havok)
 {
 	vector->i = (*havok)(0);
@@ -69,8 +84,8 @@ struct s_tracked_point
 	bool has_pending_offset;
 };
 
-// Starts moving a character by its animation from its present position. unknown tells whether the movement is
-// vertical. The stores through volatile pointers match the original's code.
+// Starts moving a character by its animation from its present position. is_vertical tells whether the
+// movement is vertical. The stores through volatile pointers match the original's code.
 // @retail 0x1fc2f0
 void character_physics_begin_animation_tracking(s_tracked_point *tracked, point3f const *point, bool unknown)
 {
@@ -103,9 +118,9 @@ void character_physics_end_animation_tracking(long object_index, s_tracked_point
 	vector3f linear_velocity;
 	real magnitude = vector3f_normalize_get_length(velocity);
 
-	if (magnitude > 1.0f)
+	if (magnitude > k_animation_exit_speed_threshold)
 	{
-		local_rigid_body_linear_velocity_get(0, component, &linear_velocity);
+		local_rigid_body_linear_velocity_get(k_character_root_rigid_body_index, component, &linear_velocity);
 
 		real linear_i = linear_velocity.i;
 		real linear_j = linear_velocity.j;
@@ -116,9 +131,9 @@ void character_physics_end_animation_tracking(long object_index, s_tracked_point
 			((vector3f volatile *)velocity)->j * linear_velocity.j +
 			((vector3f volatile *)velocity)->i * linear_velocity.i;
 
-		if (dot > 1.0f)
+		if (dot > k_animation_exit_speed_threshold)
 		{
-			magnitude -= 1.0f;
+			magnitude -= k_animation_exit_speed_threshold;
 			if (dot > magnitude)
 				dot = magnitude;
 
@@ -129,7 +144,7 @@ void character_physics_end_animation_tracking(long object_index, s_tracked_point
 			linear_velocity.j -= correction.j;
 			linear_velocity.k -= correction.k;
 
-			havok_component_rigid_body_linear_velocity_set(0, component, &linear_velocity);
+			havok_component_rigid_body_linear_velocity_set(k_character_root_rigid_body_index, component, &linear_velocity);
 		}
 	}
 }
@@ -163,11 +178,11 @@ void character_physics_choose_vertical_direction(s_tracking_result *result, s_tr
 	if (source->is_vertical)
 	{
 		if (target->vertical_control < 0.0f)
-			result->direction = 0xb;
+			result->direction = _movement_direction_down;
 		else if (target->vertical_control > 0.0f)
-			result->direction = 0xa;
+			result->direction = _movement_direction_up;
 		else
-			result->direction = 1;
+			result->direction = _movement_direction_idle;
 	}
 }
 
@@ -206,8 +221,8 @@ void character_physics_check_animation_alignment(s_tracked_point *tracked, s_tra
 		vector3f delta;
 
 		vector3d_from_points3d(&state->target_position, &state->physics_origin, &delta);
-		if (length_sq3f(&delta) > 0.1f * 0.1f)
-			output->flags |= 4;
+		if (length_sq3f(&delta) > k_animation_alignment_tolerance * k_animation_alignment_tolerance)
+			output->flags |= k_physics_move_end_mode_flag;
 	}
 	if (tracked->has_pending_offset)
 	{
@@ -239,7 +254,7 @@ void character_physics_track_animation_motion(s_tracked_point *tracked, s_tracki
 	vector3d_from_points3d((point3f const *)&state->velocity, (point3f const *)&velocity, &delta);
 	(void)delta.i; /* read without effect, to match the original's code */
 	real length_squared = length_sq3f(&delta);
-	limit = g_game_time_globals->seconds_per_tick * 0.5f;
+	limit = g_game_time_globals->seconds_per_tick * k_animation_velocity_correction_speed;
 	if (!(limit * limit > length_squared) &&
 		tracked->location.graph_index == state->location.graph_index &&
 		tracked->location.animation_index == state->location.animation_index)
@@ -266,7 +281,7 @@ struct s_actor_aim_unit
 	byte unknown000[0x212];
 	char current_weapon_index;
 	byte unknown213[0x218 - 0x213];
-	long weapons[4];
+	long weapons[k_unit_weapon_slot_count];
 };
 
 /* gets the muzzle of the weapon that the unit uses; false without a weapon */
@@ -280,7 +295,7 @@ PRIVATE inline bool actor_weapon_position(long unit_index, point3f *position)
 	{
 		long weapon_index = unit->weapons[slot];
 		if (weapon_index != NONE)
-			result = weapon_barrel_get_position(weapon_index, 0, position);
+			result = weapon_barrel_get_position(weapon_index, k_weapon_primary_barrel_index, position);
 	}
 	return result;
 }

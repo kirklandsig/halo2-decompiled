@@ -18,6 +18,20 @@
 #include "trigger_volumes.h"
 #include "render_light_setup.h"
 
+#define k_flock_definition_clamp_to_volume_flag 1
+#define k_flock_definition_spawning_disabled_flag 2
+#define k_flock_disturbance_duration_seconds 3.0f
+#define k_flock_default_boundary_distance 1.0f
+#define k_flock_maximum_boundary_strength 3.0f
+#define k_flock_default_proximity_radius 3.0f
+#define k_flock_player_proximity_margin 0.2f
+
+enum
+{
+	k_flock_horizontal_axis_count = 2,
+	k_flock_volume_axis_count = 3
+};
+
 /* Each flock in g_ai_flock_pool stores its scenario definition index at offset 2. */
 struct s_flock
 {
@@ -29,12 +43,20 @@ struct s_flock
 	bool has_activity;
 	byte unknown0d;
 	bool can_spawn;
-	byte unknown0f[0x12 - 0xf];
+	byte unknown0f;
+	word active_spawn_mask;
 	word nearby_player_mask;
 	point3f disturbance_position;
 	real disturbance_scale;
 	short disturbance_ticks;
 	byte unknown26[0x28 - 0x26];
+};
+
+/* Each 0x1c-byte spawn point starts with its world position. */
+struct s_flock_spawn_point
+{
+	point3f position;
+	byte unknown0c[0x1c - 0xc];
 };
 
 /* Each 0x84-byte scenario definition stores its name at offset 0x80. */
@@ -46,7 +68,9 @@ struct s_scenario_flock
 	byte flags;
 	byte unknown07;
 	real boundary_distance;
-	byte unknown0c[0x2c - 0xc];
+	long source_count;
+	s_flock_spawn_point *sources;
+	byte unknown14[0x2c - 0x14];
 	long creature_tag_index;
 	byte unknown30[0x6c - 0x30];
 	real proximity_radius;
@@ -139,7 +163,7 @@ void flock_on_member_death(long object_index)
 			s_flock *flock = &((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff];
 			if (flock->disturbance_ticks <= 0)
 			{
-				flock->disturbance_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second * 3.0f);
+				flock->disturbance_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second * k_flock_disturbance_duration_seconds);
 				flock->disturbance_position = position;
 				flock->disturbance_scale = 1.0f;
 			}
@@ -209,7 +233,7 @@ bool flock_create_from_definition(long definition_index)
 			long flock_index = flock_new((short)definition_index);
 			if (flock_index != NONE)
 			{
-				if (definition->flags & 2)
+				if (definition->flags & k_flock_definition_spawning_disabled_flag)
 					((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff].can_spawn = false;
 				result = true;
 			}
@@ -233,7 +257,7 @@ void flock_create_for_current_bsp(void)
 struct s_flock_trigger_volume
 {
 	byte unknown00[0x30];
-	real extents[3];
+	real extents[k_flock_volume_axis_count];
 	byte unknown3c[0x44 - 0x3c];
 };
 
@@ -262,13 +286,13 @@ bool flock_point_is_in_volume(long flock_index, point3f const *point, real radiu
 		if (trigger_volume_get_matrix(definition->trigger_volume_index, &matrix))
 		{
 			real const *extents = scenario->trigger_volumes[definition->trigger_volume_index].extents;
-			vector3f vector;
+			vector3f offset;
 
-			vector3d_from_points3d(&matrix.position, point, &vector);
+			vector3d_from_points3d(&matrix.position, point, &offset);
 			result = true;
-			for (short i = 0; i < 3; i++)
+			for (short i = 0; i < k_flock_volume_axis_count; i++)
 			{
-				real distance = dot3f(&vector, &(&matrix.forward)[i]);
+				real distance = dot3f(&offset, &(&matrix.forward)[i]);
 				if (-radius > distance || distance > extents[i] + radius)
 				{
 					result = false;
@@ -305,9 +329,9 @@ void flock_compute_boundary_steering(s_scenario_flock const *definition, point3f
 {
 	/* Written this way to match the original's code. */
 	bool const *horizontal_reference = &horizontal_only;
-	real boundary_range = 1.0f;
+	real boundary_range = k_flock_default_boundary_distance;
 	s_scenario_flock_volumes_view *scenario = (s_scenario_flock_volumes_view *)g_scenario;
-	bool clamp_position = (definition->flags & 1) != 0;
+	bool clamp_position = (definition->flags & k_flock_definition_clamp_to_volume_flag) != 0;
 	*strength = 0.0f;
 	*direction = *g_real_math_zero_vector3d;
 	*moved = false;
@@ -324,17 +348,17 @@ void flock_compute_boundary_steering(s_scenario_flock const *definition, point3f
 			vector3f relative;
 			vector3d_from_points3d(&matrix.position, point, &relative);
 			long axis_index = 0;
-			long axis_count = *horizontal_reference ? 2 : 3;
+			long axis_count = *horizontal_reference ? k_flock_horizontal_axis_count : k_flock_volume_axis_count;
 			for (; (short)axis_index < axis_count; axis_index++)
 			{
 				vector3f const *axis = &(&matrix.forward)[(short)axis_index];
 				real distance = vector3d_dot_product_zyx(axis, &relative);
 				if (boundary_range >= distance)
 				{
-					real value = flock_boundary_clip(boundary_range - distance, boundary_range) / boundary_range * 3.0f;
-					flock_add_direction(axis, value, direction);
-					if (value > maximum_strength)
-						maximum_strength = value;
+					real push_strength = flock_boundary_clip(boundary_range - distance, boundary_range) / boundary_range * k_flock_maximum_boundary_strength;
+					flock_add_direction(axis, push_strength, direction);
+					if (push_strength > maximum_strength)
+						maximum_strength = push_strength;
 					if (clamp_position && distance < 0.0f)
 					{
 						flock_move_point(point, axis, 0.0f - distance);
@@ -343,10 +367,10 @@ void flock_compute_boundary_steering(s_scenario_flock const *definition, point3f
 				}
 				if (distance >= extents[(short)axis_index] - boundary_range)
 				{
-					real value = (1.0f - flock_boundary_clip(extents[(short)axis_index] - distance, boundary_range) / boundary_range) * 3.0f;
-					flock_add_direction(axis, 0.0f - value, direction);
-					if (value > maximum_strength)
-						maximum_strength = value;
+					real push_strength = (1.0f - flock_boundary_clip(extents[(short)axis_index] - distance, boundary_range) / boundary_range) * k_flock_maximum_boundary_strength;
+					flock_add_direction(axis, 0.0f - push_strength, direction);
+					if (push_strength > maximum_strength)
+						maximum_strength = push_strength;
 					if (clamp_position && distance > extents[(short)axis_index])
 					{
 						flock_move_point(point, axis, extents[(short)axis_index] - distance);
@@ -422,9 +446,9 @@ void flock_update_nearby_players(long flock_index)
 	{
 		s_scenario_flock *definition = &scenario->flocks[flock->definition_index];
 		long player_number = 0;
-		real radius = 3.0f;
+		real radius = k_flock_default_proximity_radius;
 		if (definition->proximity_radius > 0.0f)
-			radius = definition->proximity_radius + 0.2f;
+			radius = definition->proximity_radius + k_flock_player_proximity_margin;
 		flock->nearby_player_mask = 0;
 		s_record_pool_iterator iterator;
 		iterator.data = g_player_records;

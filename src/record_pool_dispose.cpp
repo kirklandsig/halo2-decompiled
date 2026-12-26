@@ -6,13 +6,13 @@
 #include <string.h>
 
 // @retail 0x16b5d0
-void data_dispose(s_record_pool *data)
+void data_dispose(s_record_pool *pool)
 {
-	c_data_allocator *allocator = data->allocator;
+	c_data_allocator *allocator = pool->allocator;
 
-	memset(data, 0, sizeof(s_record_pool));
+	memset(pool, 0, sizeof(s_record_pool));
 	if (allocator)
 	{
-		allocator->deallocate(data);
+		allocator->deallocate(pool);
 	}
 }

@@ -19,6 +19,20 @@
 #include "simulation_event_senders.h"
 #include "game_havok_world.h"
 
+enum
+{
+	k_havok_array_memory_class = 0x12
+};
+
+#define k_havok_array_unowned_flag 0x80000000
+#define k_havok_array_capacity_mask 0x7fffffff
+#define k_breakable_surface_query_hit_capacity 0x200
+#define k_tag_index_mask 0xffff
+#define k_damage_event_collision_flag_bit 8
+#define k_breakable_surface_collision_resistance_limit 10.0f
+#define k_bits_per_dword_shift 5
+#define k_bits_per_dword_mask 31
+
 struct s_damage_event;
 
 /* the parts of a damage event that the area damage reads */
@@ -61,8 +75,10 @@ struct s_breakable_surface_hit_list
 	dword capacity_and_flags;
 	~s_breakable_surface_hit_list()
 	{
-		if (!(capacity_and_flags & 0x80000000))
-			g_havok_memory_allocator->release_block((long)data, (capacity_and_flags & 0x7fffffff) * 4, 0x12);
+		if (!(capacity_and_flags & k_havok_array_unowned_flag))
+		{
+			g_havok_memory_allocator->release_block((long)data, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long), k_havok_array_memory_class);
+		}
 	}
 };
 
@@ -70,7 +86,7 @@ struct s_breakable_surface_hit_list
 struct s_breakable_surface_query_buffer
 {
 	s_breakable_surface_hit_list hits;
-	long bounds_indices[0x200];
+	long bounds_indices[k_breakable_surface_query_hit_capacity];
 };
 
 /* The level's surface shape (g_havok_bsp_surface_shape) as this file uses it: only the last function is
@@ -123,11 +139,15 @@ void voice_fpu_leave(void);
 void __stdcall breakable_surface_apply_area_damage(s_damage_event const *damage)
 {
 	if (!*g_breakable_surface_state)
+	{
 		return;
+	}
 	s_surface_blast_event const *blast_event = (s_surface_blast_event const *)damage;
-	s_breakable_surface_blast_settings const *blast_settings = (s_breakable_surface_blast_settings const *)g_tag_instances[blast_event->definition_index & 0xffff].bytes;
+	s_breakable_surface_blast_settings const *blast_settings = (s_breakable_surface_blast_settings const *)g_tag_instances[blast_event->definition_index & k_tag_index_mask].bytes;
 	if (blast_settings->minimum_damage == 0.0f && blast_settings->maximum_damage == 0.0f)
+	{
 		return;
+	}
 	real blast_radius = blast_settings->maximum_radius;
 	bool any_surface_tried = false;
 	if (g_havok_bsp_surface_shape)
@@ -142,7 +162,7 @@ void __stdcall breakable_surface_apply_area_damage(s_damage_event const *damage)
 			s_breakable_surface_hit_list &hit_list = query_buffer.hits;
 			hit_list.data = query_buffer.bounds_indices;
 			hit_list.size = 0;
-			hit_list.capacity_and_flags = 0x80000200;
+			hit_list.capacity_and_flags = k_havok_array_unowned_flag | k_breakable_surface_query_hit_capacity;
 			/* The voice helpers save and restore the x87 control word around the physics query. */
 			voice_fpu_enter();
 			real radius = blast_radius < 0.0f ? 0.0f : blast_radius;
@@ -263,42 +283,48 @@ struct s_globals_element;
 // resistance. Pass the geometry instance or NONE for the structure. A break clears the bit, plays effects
 // and wakes objects in the matching bounds if found. The host also reports the break to other machines.
 // @retail 0x184060
-void breakable_surface_try_shatter(long index, long bit, s_damage_event *input_data, long surface_index)
+void breakable_surface_try_shatter(long geometry_instance_index, long intact_bit, s_damage_event *damage_event, long surface_index)
 {
-	long bit_index = bit;
-	s_surface_hit_parameters const *input = (s_surface_hit_parameters const *)input_data;
-	if (!*g_breakable_surface_state || input->definition_index == NONE || !((bool)(byte)breakable_surface_is_intact(index, bit_index)))
+	long bit_index = intact_bit;
+	s_surface_hit_parameters const *hit_parameters = (s_surface_hit_parameters const *)damage_event;
+	if (!*g_breakable_surface_state || hit_parameters->definition_index == NONE || !((bool)(byte)breakable_surface_is_intact(geometry_instance_index, bit_index)))
+	{
 		return;
+	}
 
-	s_breakable_surface_structure_view *globals = (s_breakable_surface_structure_view *)g_loaded_level_section;
-	s_breakable_surface_collision_bsp *surfaces = index != NONE ? &globals->owners[globals->references[index].owner_index].surfaces : globals->surfaces;
+	s_breakable_surface_structure_view *structure = (s_breakable_surface_structure_view *)g_loaded_level_section;
+	s_breakable_surface_collision_bsp *surfaces = geometry_instance_index != NONE ? &structure->owners[structure->references[geometry_instance_index].owner_index].surfaces : structure->surfaces;
 	short material_index = surfaces->references[surface_index].material_index;
-	s_breakable_surface_material_view *material = (s_breakable_surface_material_view *)global_material_get_by_index(globals->materials[material_index].material_index);
+	s_breakable_surface_material_view *material = (s_breakable_surface_material_view *)global_material_get_by_index(structure->materials[material_index].material_index);
 	if (material->definition_index == NONE)
+	{
 		return;
-	real const *resistance = (real const *)g_tag_instances[material->definition_index & 0xffff].bytes;
+	}
+	real const *resistance = (real const *)g_tag_instances[material->definition_index & k_tag_index_mask].bytes;
 	if (!(*resistance > 0.0f))
+	{
 		return;
+	}
 
-	s_surface_damage_parameters const *definition = &((s_surface_hit_tag_view const *)g_tag_instances[input->definition_index & 0xffff].bytes)->block;
-	real scale = (random_real_between((dword *)g_random_seeds, NULL, 0, definition->minimum, definition->maximum) - definition->base_scale) * input->scale + definition->base_scale;
-	real probability = damage_get_armor_multiplier(definition->group0, definition->group1, material->group0, material->group1);
+	s_surface_damage_parameters const *damage_parameters = &((s_surface_hit_tag_view const *)g_tag_instances[hit_parameters->definition_index & k_tag_index_mask].bytes)->block;
+	real scale = (random_real_between((dword *)g_random_seeds, NULL, 0, damage_parameters->minimum, damage_parameters->maximum) - damage_parameters->base_scale) * hit_parameters->scale + damage_parameters->base_scale;
+	real probability = damage_get_armor_multiplier(damage_parameters->group0, damage_parameters->group1, material->group0, material->group1);
 	probability *= scale;
 	probability /= *resistance;
-	/* Flag 0x100 replaces the random test with a resistance limit of 10 inclusive. */
-	if (TEST_FIELD_BIT((input->flags >> 8) & 1) ? 10.0f >= *resistance : probability >= random_draw_fraction((dword *)g_random_seeds))
+	/* Collision damage replaces the random test with a fixed resistance limit. */
+	if (TEST_FIELD_BIT((hit_parameters->flags >> k_damage_event_collision_flag_bit) & 1) ? k_breakable_surface_collision_resistance_limit >= *resistance : probability >= random_draw_fraction((dword *)g_random_seeds))
 	{
-		dword *bits = (dword *)breakable_surface_intact_mask(index);
-		bits[bit_index >> 5] &= ~(1 << (bit_index & 31));
-		breakable_surface_play_effects(index, bit_index, (s_surface_shatter_event const *)input_data, surface_index);
+		dword *bits = (dword *)breakable_surface_intact_mask(geometry_instance_index);
+		bits[bit_index >> k_bits_per_dword_shift] &= ~(1 << (bit_index & k_bits_per_dword_mask));
+		breakable_surface_play_effects(geometry_instance_index, bit_index, (s_surface_shatter_event const *)damage_event, surface_index);
 		havok_set_tree_agent_reuse(s_havok_tree_reuse_flag(false));
-		simulation_event_send_surface_damage(index, bit_index, surface_index, (byte const *)input_data);
-		breakable_surface_mark_changed(bit_index, index);
+		simulation_event_send_surface_damage(geometry_instance_index, bit_index, surface_index, (byte const *)damage_event);
+		breakable_surface_mark_changed(bit_index, geometry_instance_index);
 
 		for (long i = 0; i < ((s_breakable_surface_structure_view *)g_loaded_level_section)->bounds_count; ++i)
 		{
 			s_breakable_surface_bounds *bounds = &((s_breakable_surface_structure_view *)g_loaded_level_section)->bounds[i];
-			if (bounds->instance_index == index && bounds->intact_bit_index == bit_index)
+			if (bounds->instance_index == geometry_instance_index && bounds->intact_bit_index == bit_index)
 			{
 				havok_wake_objects_in_bounds((real const *)((byte *)bounds + 8));
 				break;

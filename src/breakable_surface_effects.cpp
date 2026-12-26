@@ -30,6 +30,17 @@
 #define CEILING(n,ceiling) ((n)>(ceiling)?(ceiling):(n))
 #define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : CEILING((n),(ceiling)))
 
+enum
+{
+	k_maximum_shattered_surfaces = 1024,
+	k_maximum_surface_vertices = 8
+};
+
+#define k_minimum_particle_spacing 0.0001f
+#define k_default_particle_spacing 0.25f
+#define k_maximum_particle_grid_extent 1000.0f
+#define k_particle_cell_jitter 0.75f
+
 bool g_breakable_surface_effects_enabled = true;
 
 struct s_bsp3d;
@@ -152,29 +163,30 @@ inline void decal_flatten_point(real const *point, short axis, bool side, point2
 // to faces with the same breakable number and material. Emit particles at grid samples inside each face
 // and play the optional sound at the center of the combined bounding box.
 // @retail 0x184440
-void __stdcall breakable_surface_play_effects(long index, long breakable_index, s_surface_shatter_event const *input, long surface_index)
+void __stdcall breakable_surface_play_effects(long instance_index, long breakable_index, s_surface_shatter_event const *event, long surface_index)
 {
-	long surfaces[1024];
-	point3f points[8];
-	point2f projected_points[8];
+	long surfaces[k_maximum_shattered_surfaces];
+	point3f points[k_maximum_surface_vertices];
+	point2f projected_points[k_maximum_surface_vertices];
 	box3f bounds;
 
 	if (!g_breakable_surface_effects_enabled)
 		return;
 
+	/* Select the structure or instanced geometry collision BSP and resolve the breakable surface tag. */
 	s_structure_bsp_view const *structure = (s_structure_bsp_view const *)g_loaded_level_section;
 	transform4x3f const *matrix;
 	s_bsp_part const *bsp;
 
-	if (index == NONE)
+	if (instance_index == NONE)
 	{
 		bsp = (s_bsp_part const *)g_structure_collision_bsp;
 		matrix = NULL;
 	}
 	else
 	{
-		bsp = &structure->instanced_geometry_definitions[structure->geometry_placements[index].definition_index].collision_part;
-		matrix = &structure->geometry_placements[index].matrix;
+		bsp = &structure->instanced_geometry_definitions[structure->geometry_placements[instance_index].definition_index].collision_part;
+		matrix = &structure->geometry_placements[instance_index].matrix;
 	}
 
 	s_collision_surface const *first_surface = &bsp->surfaces[surface_index];
@@ -195,20 +207,22 @@ void __stdcall breakable_surface_play_effects(long index, long breakable_index, 
 	surfaces[0] = surface_index;
 	short surface_count = 1;
 
+	/* Flood-fill connected surfaces with the same breakable number and material. */
 	while (surface_cursor < surface_count)
 	{
 		long surface = surfaces[surface_cursor++];
-		s_collision_surface const *record = &bsp->surfaces[surface];
+		s_collision_surface const *collision_surface = &bsp->surfaces[surface];
 		box2f extents = { FLT_MAX, -FLT_MAX, FLT_MAX, -FLT_MAX };
 		plane3f plane;
 
-		bsp3d_get_plane((s_bsp3d const *)bsp, record->plane_index, &plane);
+		bsp3d_get_plane((s_bsp3d const *)bsp, collision_surface->plane_index, &plane);
 		if (matrix)
 			matrix_transform_plane(matrix, &plane, &plane);
 
+		/* Walk the surface's edge ring to collect its vertices and queue matching neighbors. */
 		short axis = vector3f_projection_axis(&plane.n);
 		bool positive = plane.n.n[axis] > 0.0f;
-		long edge_index = record->first_edge_index;
+		long edge_index = collision_surface->first_edge_index;
 		long point_count = 0;
 
 		do
@@ -233,11 +247,12 @@ void __stdcall breakable_surface_play_effects(long index, long breakable_index, 
 			if (adjacent != NONE && bsp->surfaces[adjacent].breakable_number == breakable_index && bsp->surfaces[adjacent].material_index == material_index)
 				surfaces[surface_count++] = adjacent;
 			edge_index = edge->edge_indices[side];
-		} while (edge_index != record->first_edge_index);
+		} while (edge_index != collision_surface->first_edge_index);
 
+		/* Build a local 2D grid frame on the surface plane and measure its bounds. */
 		point3f origin;
 		if (surface == surface_index)
-			point_offset_along_vector(&input->position, &plane.n, 0.0f - plane_distance_to_point(&plane, &input->position), &origin);
+			point_offset_along_vector(&event->position, &plane.n, 0.0f - plane_distance_to_point(&plane, &event->position), &origin);
 		else
 			origin = points[0];
 
@@ -263,6 +278,7 @@ void __stdcall breakable_surface_play_effects(long index, long breakable_index, 
 			box3f_include_point(&bounds, point);
 		}
 
+		/* Emit particles at jittered grid samples inside the surface for each particle effect. */
 		for (long j = 0; j < definition->particle_effect_count; ++j)
 		{
 			s_effect_particle_system_definition *effect = &definition->particle_effects[j];
@@ -277,9 +293,9 @@ void __stdcall breakable_surface_play_effects(long index, long breakable_index, 
 			s_particle_system_datum *system = DATUM(g_particle_system_pool, s_particle_system_datum, system_index);
 			real spacing = definition->particle_density;
 
-			if (fabs(spacing) < 0.0001f)
-				spacing = 0.25f;
-			system->set_location(&input->location);
+			if (fabs(spacing) < k_minimum_particle_spacing)
+				spacing = k_default_particle_spacing;
+			system->set_location(&event->location);
 
 			short_rectangle2d cells;
 			if (spacing != 0.0f)
@@ -287,10 +303,10 @@ void __stdcall breakable_surface_play_effects(long index, long breakable_index, 
 				real scale = 1.0f / spacing;
 
 				/* The parentheses around the scaled bounds are there to match the original's code. */
-				cells.left = (short)real_ceiled_to_long(PIN((scale * extents.x0), -1000.0f, 1000.0f));
-				cells.top = (short)real_ceiled_to_long(PIN((scale * extents.y0), -1000.0f, 1000.0f));
-				cells.right = (short)floor_to_long_inline(PIN((scale * extents.x1), -1000.0f, 1000.0f));
-				cells.bottom = (short)floor_to_long_inline(PIN((scale * extents.y1), -1000.0f, 1000.0f));
+				cells.left = (short)real_ceiled_to_long(PIN((scale * extents.x0), -k_maximum_particle_grid_extent, k_maximum_particle_grid_extent));
+				cells.top = (short)real_ceiled_to_long(PIN((scale * extents.y0), -k_maximum_particle_grid_extent, k_maximum_particle_grid_extent));
+				cells.right = (short)floor_to_long_inline(PIN((scale * extents.x1), -k_maximum_particle_grid_extent, k_maximum_particle_grid_extent));
+				cells.bottom = (short)floor_to_long_inline(PIN((scale * extents.y1), -k_maximum_particle_grid_extent, k_maximum_particle_grid_extent));
 			}
 			else
 			{
@@ -309,8 +325,8 @@ void __stdcall breakable_surface_play_effects(long index, long breakable_index, 
 					point3f point = origin;
 					point2f jitter;
 
-					jitter.x = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, -0.75f, 0.75f);
-					jitter.y = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, -0.75f, 0.75f);
+					jitter.x = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, -k_particle_cell_jitter, k_particle_cell_jitter);
+					jitter.y = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, -k_particle_cell_jitter, k_particle_cell_jitter);
 					point_offset_along_vector(&point, &u_plane.n, ((real)x + jitter.x) * spacing, &point);
 					point_offset_along_vector(&point, &v_plane.n, ((real)y + jitter.y) * spacing, &point);
 					point2f projected;
@@ -319,10 +335,11 @@ void __stdcall breakable_surface_play_effects(long index, long breakable_index, 
 					if (!polygon2d_is_point_inside(projected_points, (short)point_count, &projected, 0.0f))
 						continue;
 
+					/* Compute outward and forward breaking velocities from the damage effect tag. */
 					vector3f velocity = *g_real_math_zero_vector3d;
-					s_damage_breaking_effect const *breaking = &TAG_GET(s_damage_effect_view, input->definition_index)->breaking_effect;
+					s_damage_breaking_effect const *breaking = &TAG_GET(s_damage_effect_view, event->definition_index)->breaking_effect;
 					vector3f offset;
-					vector3d_from_points3d(&input->position, &point, &offset);
+					vector3d_from_points3d(&event->position, &point, &offset);
 					real distance = normalize3d(&offset);
 
 					if (breaking->outward_radius > 0.0f)
@@ -340,7 +357,7 @@ void __stdcall breakable_surface_play_effects(long index, long breakable_index, 
 
 						if (breaking->forward_exponent != 0.0f)
 							forward = (real)pow(forward, breaking->forward_exponent);
-						vector3f_add_scaled(&velocity, &input->direction, forward * breaking->forward_velocity, &velocity);
+						vector3f_add_scaled(&velocity, &event->direction, forward * breaking->forward_velocity, &velocity);
 					}
 
 					particle_system_emit_particle(system, &point, &velocity);
@@ -349,6 +366,7 @@ void __stdcall breakable_surface_play_effects(long index, long breakable_index, 
 		}
 	}
 
+	/* Play the shatter sound at the center of the combined bounding box. */
 	if (definition->sound_tag_index != NONE)
 	{
 		s_sound_position sound;
@@ -356,7 +374,7 @@ void __stdcall breakable_surface_play_effects(long index, long breakable_index, 
 		box3f_center(&bounds, &sound.position);
 		sound.compressed_forward = vector3d_compress(g_real_math_forward3d);
 		sound.velocity = *g_real_math_zero_vector3d;
-		sound.location = input->location;
+		sound.location = event->location;
 		sound_play_at_position(&sound, g_math_real_one, definition->sound_tag_index);
 	}
 }

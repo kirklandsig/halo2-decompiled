@@ -7,55 +7,65 @@
 #include "unit_control_input.h"
 #include "recorded_animation_control_fields.h"
 
+enum
+{
+	_recorded_angle_yaw = 0,
+	_recorded_angle_pitch = 1
+};
+
+#define k_weapon_event_payload_size 2
+#define k_movement_component_count 2
+#define k_recorded_animation_half_turn_units 1000
+
 // Reads a signed byte into the unit stance identifier and advances the recording by one byte.
 // @retail 0x29ec30
-void __stdcall recorded_animation_on_stance(long a, byte *dest, long c, char **cursor)
+void __stdcall recorded_animation_on_stance(long controller, byte *control, long header, char **cursor)
 {
-	((s_unit_control_input *)dest)->name = **cursor;
+	((s_unit_control_input *)control)->name = **cursor;
 	(*cursor)++;
 }
 
 // Reads a signed byte into the aiming mode and advances the recording by one byte.
 // @retail 0x29ec50
-void __stdcall recorded_animation_on_aiming_mode(long a, byte *dest, long c, char **cursor)
+void __stdcall recorded_animation_on_aiming_mode(long controller, byte *control, long header, char **cursor)
 {
-	((s_unit_control_input *)dest)->aiming_mode = **cursor;
+	((s_unit_control_input *)control)->aiming_mode = **cursor;
 	(*cursor)++;
 }
 
 // Replaces the unit control flags with the next four bytes of the recording.
 // @retail 0x29ec70
-void __stdcall recorded_animation_on_control_flags(long a, byte *dest, long c, long **cursor)
+void __stdcall recorded_animation_on_control_flags(long controller, byte *control, long header, long **cursor)
 {
-	((s_unit_control_input *)dest)->input_bits = **cursor;
+	((s_unit_control_input *)control)->input_bits = **cursor;
 	(*cursor)++;
 }
 
 // Reads the requested primary weapon slot from the first byte of a two-byte payload.
 // @retail 0x29ec90
-void __stdcall recorded_animation_on_primary_weapon(long a, byte *dest, long c, byte **cursor)
+void __stdcall recorded_animation_on_primary_weapon(long controller, byte *control, long header, byte **cursor)
 {
-	((s_unit_control_input *)dest)->weapons.primary_slot = **cursor;
-	*cursor += 2;
+	((s_unit_control_input *)control)->weapons.primary_slot = **cursor;
+	*cursor += k_weapon_event_payload_size;
 }
 
 // Reads the requested secondary weapon slot from the first byte of a two-byte payload.
 // @retail 0x29ecb0
-void __stdcall recorded_animation_on_secondary_weapon(long a, byte *dest, long c, byte **cursor)
+void __stdcall recorded_animation_on_secondary_weapon(long controller, byte *control, long header, byte **cursor)
 {
-	((s_unit_control_input *)dest)->weapons.secondary_slot = **cursor;
-	*cursor += 2;
+	((s_unit_control_input *)control)->weapons.secondary_slot = **cursor;
+	*cursor += k_weapon_event_payload_size;
 }
 
 // Reads two movement components and sets vertical movement to zero.
 // @retail 0x29ecd0
-void __stdcall recorded_animation_on_movement(long a, byte *dest, long c, real **cursor)
+void __stdcall recorded_animation_on_movement(long controller, byte *control, long header, real **cursor)
 {
-	real *p = *cursor;
-	((s_unit_control_input *)dest)->throttle.i = p[0];
-	((s_unit_control_input *)dest)->throttle.j = p[1];
-	((s_unit_control_input *)dest)->throttle.k = 0.0f;
-	*cursor += 2;
+	real *movement = *cursor;
+	((s_unit_control_input *)control)->throttle.i = movement[0];
+	((s_unit_control_input *)control)->throttle.j = movement[1];
+	((s_unit_control_input *)control)->throttle.k = 0.0f;
+	*cursor += k_movement_component_count;
 }
 
 // The readers by address. Written this way to match the original's code, in which they are called only
@@ -73,12 +83,12 @@ void *const g_recorded_animation_control_field_readers[] =
 // Adds two signed bytes to a yaw and a pitch. The unit is a thousandth of half a turn. A yaw that passes 1000
 // or -1000 is changed by 1000, which is half a turn and not a full one; the original does the same.
 // @retail 0x29ed00
-void recorded_animation_add_byte_angles(const char *data, short *controller)
+void recorded_animation_add_byte_angles(const char *deltas, short *angles)
 {
-	controller[0] += data[0];
-	if (controller[0] > 1000)
-		controller[0] -= 1000;
-	else if (controller[0] < -1000)
-		controller[0] += 1000;
-	controller[1] += data[1];
+	angles[_recorded_angle_yaw] += deltas[_recorded_angle_yaw];
+	if (angles[_recorded_angle_yaw] > k_recorded_animation_half_turn_units)
+		angles[_recorded_angle_yaw] -= k_recorded_animation_half_turn_units;
+	else if (angles[_recorded_angle_yaw] < -k_recorded_animation_half_turn_units)
+		angles[_recorded_angle_yaw] += k_recorded_animation_half_turn_units;
+	angles[_recorded_angle_pitch] += deltas[_recorded_angle_pitch];
 }

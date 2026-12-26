@@ -8,20 +8,28 @@
 #include <string.h>
 #include "breakable_surface_state.h"
 
+enum
+{
+	k_breakable_surface_state_size = 0x4201,
+	k_breakable_word_count = 8
+};
+
+#define k_breakable_surface_state_allocation_size 0x4204
+
 byte *g_breakable_surface_state;
 
 // Reserves the memory for the breakable surfaces in the game state and forgets the simulation groups.
 // @retail 0x183e40
 void breakable_surface_initialize()
 {
-	long size = 0x4204;
+	long size = k_breakable_surface_state_allocation_size;
 	byte *base = game_state_globals.base_address + game_state_globals.cpu_allocation_size;
 
-	game_state_globals.cpu_allocation_size += 0x4204;
-	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, 4);
+	game_state_globals.cpu_allocation_size += k_breakable_surface_state_allocation_size;
+	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, sizeof(size));
 	g_breakable_surface_state = base;
 	g_breakable_surface_slot_tables.active_slot_count = 0;
-	for (long i = 0; i < 8; i++)
+	for (long i = 0; i < k_breakable_word_count; i++)
 	{
 		g_breakable_surface_slot_tables.slot_identifiers[i] = NONE;
 	}
@@ -31,5 +39,5 @@ void breakable_surface_initialize()
 // @retail 0x183ec0
 void breakable_surface_initialize_for_map()
 {
-	memset(g_breakable_surface_state, 0xff, 0x4201);
+	memset(g_breakable_surface_state, 0xff, k_breakable_surface_state_size);
 }

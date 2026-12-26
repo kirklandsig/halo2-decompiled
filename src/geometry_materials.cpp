@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* surface_lighting_sample_triangle uses these helpers to decide when to skip the lightmap
-   and to find the material's base bitmap. */
+/* Helpers for geometry part types and material shader bitmaps, used by surface lighting and
+   model rendering. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -21,9 +21,9 @@ static inline bool geometry_part_type_is_not_4_or_5(long type)
 	return true;
 }
 
-/* For types 4 and 5, surface_lighting_sample_triangle skips the lightmap and returns success.
-   It writes a fixed gray only when the caller requests a value. The type is the first word
-   of a 0x48-byte part. */
+/* Returns true for part types 4 and 5 (s_geometry_part_range::type). Surface lighting skips the
+   lightmap for them, visible_geometry_set_vertex_bounds enables position decompression (flag 1),
+   and render_model_draw_with_nodes limits drawing to matching parts. */
 // @retail 0x13d9f0
 bool geometry_part_skips_lightmap(long type)
 {
@@ -37,11 +37,11 @@ long geometry_material_get_bitmap(s_material_shader_reference const *material)
 	long result = NONE;
 	if (material && material->shader_tag_index != NONE)
 	{
-		s_material_shader_data *data = ((s_material_shader *)g_tag_instances[material->shader_tag_index & 0xffff].bytes)->data;
-		result = *data->bitmap_index_table;
+		s_material_shader_data *shader_data = ((s_material_shader *)g_tag_instances[material->shader_tag_index & 0xffff].bytes)->data;
+		result = *shader_data->bitmap_index_table;
 		if (result != NONE)
 		{
-			result = data->bitmaps[result].bitmap_tag_index;
+			result = shader_data->bitmaps[result].bitmap_tag_index;
 		}
 	}
 	return result;

@@ -17,11 +17,19 @@
 #define k_real_epsilon 0.0001f
 #include "collision_shape_tests.h"
 
-/* projects a point on a prism's plane onto the two axes the prism was flattened along */
-PRIVATE void prism_project(real const *q, short axis, byte side, point2f *out)
+enum
 {
-	out->x = q[g_projection_axis_order_table[side + axis * 2][0]];
-	out->y = q[g_projection_axis_order_table[side + axis * 2][1]];
+	_collision_shape_sphere = 0,
+	_collision_shape_cylinder,
+	_collision_shape_prism,
+	k_collision_shape_type_count
+};
+
+/* projects a point on a prism's plane onto the two axes the prism was flattened along */
+PRIVATE void prism_project(real const *point, short axis, byte side, point2f *out)
+{
+	out->x = point[g_projection_axis_order_table[side + axis * 2][0]];
+	out->y = point[g_projection_axis_order_table[side + axis * 2][1]];
 }
 
 // Includes the flat ends but excludes the curved side. On a hit, distance measures depth below the
@@ -33,41 +41,41 @@ bool collision_point_is_in_cylinder(
 	plane3f *plane,
 	real *distance)
 {
-	vector3f d;
-	vector3d_from_points3d(&cylinder->origin, point, &d);
-	real dot = dot3f(&cylinder->vector, &d);
-	if (dot >= g_math_real_zero)
+	vector3f offset;
+	vector3d_from_points3d(&cylinder->origin, point, &offset);
+	real axis_dot_offset = dot3f(&cylinder->vector, &offset);
+	if (axis_dot_offset >= g_math_real_zero)
 	{
-		real length2 = length_sq3f(&cylinder->vector);
-		if (length2 >= dot)
+		real axis_length_squared = length_sq3f(&cylinder->vector);
+		if (axis_length_squared >= axis_dot_offset)
 		{
-			real d2 = length_sq3f(&d);
-			if (d2 * length2 - dot * dot < cylinder->radius * cylinder->radius * length2)
+			real offset_length_squared = length_sq3f(&offset);
+			if (offset_length_squared * axis_length_squared - axis_dot_offset * axis_dot_offset < cylinder->radius * cylinder->radius * axis_length_squared)
 			{
-				if (length2 > g_math_real_zero)
+				if (axis_length_squared > g_math_real_zero)
 				{
-					real t = dot / length2;
-					vector3f scaled;
-					scaled.i = cylinder->vector.i * t;
-					scaled.j = cylinder->vector.j * t;
-					scaled.k = cylinder->vector.k * t;
-					plane->i = d.i - scaled.i;
-					plane->j = d.j - scaled.j;
-					plane->k = d.k - scaled.k;
+					real axial_fraction = axis_dot_offset / axis_length_squared;
+					vector3f axial_offset;
+					axial_offset.i = cylinder->vector.i * axial_fraction;
+					axial_offset.j = cylinder->vector.j * axial_fraction;
+					axial_offset.k = cylinder->vector.k * axial_fraction;
+					plane->i = offset.i - axial_offset.i;
+					plane->j = offset.j - axial_offset.j;
+					plane->k = offset.k - axial_offset.k;
 				}
 				else
 				{
-					plane->n = d;
+					plane->n = offset;
 				}
-				real magnitude = vector3f_normalize_get_length(&plane->n);
-				if (magnitude == 0.f)
+				real radial_distance = vector3f_normalize_get_length(&plane->n);
+				if (radial_distance == 0.f)
 				{
 					plane->i = 0.f;
 					plane->j = 0.f;
 					plane->k = 1.f;
 				}
 				plane->d = dot3f((vector3f const *)&cylinder->origin, &plane->n) + cylinder->radius;
-				*distance = cylinder->radius - magnitude;
+				*distance = cylinder->radius - radial_distance;
 				return true;
 			}
 		}
@@ -99,26 +107,26 @@ bool collision_point_is_in_prism(
 	if (height >= 0.f && prism->thickness > height)
 	{
 		real offset = 0.f - height;
-		real q[3];
-		q[0] = offset * prism->plane.i + point->x;
-		q[1] = prism->plane.j * offset + point->y;
-		q[2] = prism->plane.k * offset + point->z;
-		point2f p2;
-		prism_project(q, prism->axis, prism->side, &p2);
+		real plane_point[3];
+		plane_point[0] = offset * prism->plane.i + point->x;
+		plane_point[1] = prism->plane.j * offset + point->y;
+		plane_point[2] = prism->plane.k * offset + point->z;
+		point2f projected_point;
+		prism_project(plane_point, prism->axis, prism->side, &projected_point);
 		long count = prism->point_count;
 		long i = 0;
 		if (count > 0)
 		{
 			do
 			{
-				point2f const *a = &prism->points[i];
-				point2f da;
-				shape_difference2d(a, &p2, &da);
+				point2f const *edge_start = &prism->points[i];
+				point2f to_start;
+				shape_difference2d(edge_start, &projected_point, &to_start);
 				long next = (i + 1 >= count) ? 0 : i + 1;
-				point2f const *b = &prism->points[next];
-				point2f db;
-				shape_difference2d(b, &p2, &db);
-				if (0.f > shape_cross2d(&da, &db))
+				point2f const *edge_end = &prism->points[next];
+				point2f to_end;
+				shape_difference2d(edge_end, &projected_point, &to_end);
+				if (0.f > shape_cross2d(&to_start, &to_end))
 				{
 					return false;
 				}
@@ -160,17 +168,17 @@ PRIVATE inline real shape_square_sum(real const &a, real const &b)
    nearest place. For the center that is taken to be straight up. */
 PRIVATE inline bool shape_sphere_point(s_sphere_shape const *sphere, point3f const *point, plane3f *plane, real *depth)
 {
-	vector3f d;
-	vector3d_from_points3d(&sphere->center, point, &d);
-	real distance_squared = shape_square_sum(d.i, d.k);
-	distance_squared += d.j * d.j;
+	vector3f offset;
+	vector3d_from_points3d(&sphere->center, point, &offset);
+	real distance_squared = shape_square_sum(offset.i, offset.k);
+	distance_squared += offset.j * offset.j;
 	if (sphere->radius * sphere->radius > distance_squared)
 	{
 		real distance = (real)sqrt(distance_squared);
 		if (distance > g_math_real_zero)
 		{
 			real scale = 1.f / distance;
-			shape_scale3d(&d, scale, &plane->n);
+			shape_scale3d(&offset, scale, &plane->n);
 		}
 		else
 		{
@@ -196,7 +204,7 @@ PRIVATE inline void shape_copy_header(s_shape_header const *source, s_shape_head
 }
 
 // Finds the shape in which a point lies deepest. Returns false and leaves the result alone if the point is
-// outside all of them. In the types, 0 is a sphere, 1 a cylinder and 2 a prism.
+// outside all of them.
 // @retail 0x245ef0
 bool collision_find_deepest_penetration(s_collision_shape_collection const *shapes, point3f const *point, s_shape_result *result)
 {
@@ -204,15 +212,15 @@ bool collision_find_deepest_penetration(s_collision_shape_collection const *shap
 	short best_index = NONE;
 	real best_depth = -FLT_MAX;
 	plane3f best_plane;
-	for (short type = 0; type < 3; type++)
+	for (short type = _collision_shape_sphere; type < k_collision_shape_type_count; type++)
 	{
 		for (short index = 0; index < shapes->counts[type]; index++)
 		{
 			real depth;
 			plane3f plane;
-			if ((type == 0 && shape_sphere_point(&shapes->spheres[index], point, &plane, &depth)) ||
-				(type == 1 && collision_point_is_in_cylinder(point, &shapes->cylinders[index], &plane, &depth)) ||
-				(type == 2 && collision_point_is_in_prism(&shapes->prisms[index], point, &depth, &plane)))
+			if ((type == _collision_shape_sphere && shape_sphere_point(&shapes->spheres[index], point, &plane, &depth)) ||
+				(type == _collision_shape_cylinder && collision_point_is_in_cylinder(point, &shapes->cylinders[index], &plane, &depth)) ||
+				(type == _collision_shape_prism && collision_point_is_in_prism(&shapes->prisms[index], point, &depth, &plane)))
 			{
 				if (depth > best_depth)
 				{
@@ -230,9 +238,15 @@ bool collision_find_deepest_penetration(s_collision_shape_collection const *shap
 		result->plane = best_plane;
 		switch (best_type)
 		{
-		case 0: shape_copy_header(&shapes->spheres[best_index].header, &result->header); break;
-		case 1: shape_copy_header(&shapes->cylinders[best_index].header, &result->header); break;
-		case 2: shape_copy_header(&shapes->prisms[best_index].header, &result->header); break;
+		case _collision_shape_sphere:
+			shape_copy_header(&shapes->spheres[best_index].header, &result->header);
+			break;
+		case _collision_shape_cylinder:
+			shape_copy_header(&shapes->cylinders[best_index].header, &result->header);
+			break;
+		case _collision_shape_prism:
+			shape_copy_header(&shapes->prisms[best_index].header, &result->header);
+			break;
 		}
 		return true;
 	}
@@ -255,13 +269,13 @@ bool collision_trace_sphere(
 	real *t)
 {
 	bool result = false;
-	vector3f d;
-	vector3d_from_points3d(point, &sphere->center, &d);
+	vector3f to_center;
+	vector3d_from_points3d(point, &sphere->center, &to_center);
 	real radius_squared = sphere->radius * sphere->radius;
-	real c = shape_square_sum(d.k, d.i);
-	c += d.j * d.j;
-	c -= radius_squared;
-	if (0.f >= c)
+	real quadratic_c = shape_square_sum(to_center.k, to_center.i);
+	quadratic_c += to_center.j * to_center.j;
+	quadratic_c -= radius_squared;
+	if (0.f >= quadratic_c)
 	{
 		*t = 0.f;
 		result = true;
@@ -269,18 +283,18 @@ bool collision_trace_sphere(
 	else
 	{
 		/* The order of the sums matches the original's code. */
-		real b = direction->i * d.i + d.k * direction->k + d.j * direction->j;
-		if (b > 0.f)
+		real direction_dot_to_center = direction->i * to_center.i + to_center.k * direction->k + to_center.j * direction->j;
+		if (direction_dot_to_center > 0.f)
 		{
-			real a = direction->j * direction->j + direction->k * direction->k + direction->i * direction->i;
-			real discriminant = b * b - a * c;
+			real direction_length_squared = direction->j * direction->j + direction->k * direction->k + direction->i * direction->i;
+			real discriminant = direction_dot_to_center * direction_dot_to_center - direction_length_squared * quadratic_c;
 			if (discriminant >= 0.f)
 			{
 				/* The order of the comparison and division matches the original's code. */
-				real root = b - sqrt(discriminant);
-				if (a >= root)
+				real root = direction_dot_to_center - sqrt(discriminant);
+				if (direction_length_squared >= root)
 				{
-					*t = root / a;
+					*t = root / direction_length_squared;
 					result = true;
 				}
 			}
@@ -288,11 +302,11 @@ bool collision_trace_sphere(
 	}
 	if (result)
 	{
-		vector3f scaled;
-		shape_scale3d(direction, *t, &scaled);
-		plane->i = scaled.i - d.i;
-		plane->j = scaled.j - d.j;
-		plane->k = scaled.k - d.k;
+		vector3f displacement;
+		shape_scale3d(direction, *t, &displacement);
+		plane->i = displacement.i - to_center.i;
+		plane->j = displacement.j - to_center.j;
+		plane->k = displacement.k - to_center.k;
 		if (vector3f_normalize_get_length(&plane->n) == 0.f)
 		{
 			plane->i = 0.f;
@@ -315,32 +329,33 @@ bool collision_trace_cylinder(
 	real *t,
 	plane3f *plane)
 {
-	// Clip the infinite cylinder intersection to the two planes where the axial projection is zero or the squared axis length.
-	real a = length_sq3f(&cylinder->vector);
-	real uv = shape_dot_reverse(&cylinder->vector, direction);
-	real uu = length_sq3f(direction);
-	real den = uu * a - uv * uv;
-	if (den == 0.f)
+	// Intersect the ray with the infinite cylinder along cylinder->vector.
+	real axis_length_squared = length_sq3f(&cylinder->vector);
+	real axis_dot_direction = shape_dot_reverse(&cylinder->vector, direction);
+	real direction_length_squared = length_sq3f(direction);
+	real denominator = direction_length_squared * axis_length_squared - axis_dot_direction * axis_dot_direction;
+	if (denominator == 0.f)
 	{
 		return false;
 	}
-	vector3f w;
-	vector3d_from_points3d(&cylinder->origin, start, &w);
-	real uw = direction->j * w.j;
-	uw += direction->i * w.i;
-	uw += direction->k * w.k;
-	real vw = shape_dot_reverse(&cylinder->vector, &w);
-	real b = vw * uv - uw * a;
-	real c = ((w.k * w.k + w.j * w.j) + w.i * w.i - cylinder->radius * cylinder->radius) * a - vw * vw;
-	real disc = b * b - c * den;
-	if (0.f > disc)
+	vector3f origin_to_start;
+	vector3d_from_points3d(&cylinder->origin, start, &origin_to_start);
+	real direction_dot_offset = direction->j * origin_to_start.j;
+	direction_dot_offset += direction->i * origin_to_start.i;
+	direction_dot_offset += direction->k * origin_to_start.k;
+	real axis_dot_offset = shape_dot_reverse(&cylinder->vector, &origin_to_start);
+	real quadratic_b = axis_dot_offset * axis_dot_direction - direction_dot_offset * axis_length_squared;
+	real quadratic_c = ((origin_to_start.k * origin_to_start.k + origin_to_start.j * origin_to_start.j) + origin_to_start.i * origin_to_start.i - cylinder->radius * cylinder->radius) * axis_length_squared - axis_dot_offset * axis_dot_offset;
+	real discriminant = quadratic_b * quadratic_b - quadratic_c * denominator;
+	if (0.f > discriminant)
 	{
 		return false;
 	}
-	real root = (real)sqrt(disc);
-	real inv = 1.f / den;
-	real t_enter = (b - root) * inv;
-	real t_exit = (root + b) * inv;
+	// Clamp the infinite cylinder interval to [0, 1].
+	real root = (real)sqrt(discriminant);
+	real inverse_denominator = 1.f / denominator;
+	real t_enter = (quadratic_b - root) * inverse_denominator;
+	real t_exit = (root + quadratic_b) * inverse_denominator;
 	if (t_enter > 1.f || 0.f > t_exit)
 	{
 		return false;
@@ -353,31 +368,32 @@ bool collision_trace_cylinder(
 	{
 		t_exit = 1.f;
 	}
-	if (uv != 0.f)
+	// Clip the interval to the two end planes where axial projection lies between 0 and axis_length_squared.
+	if (axis_dot_direction != 0.f)
 	{
-		real inv_uv = 1.f / uv;
-		real s0 = 0.f - inv_uv * vw;
-		real s1 = (a - vw) * inv_uv;
-		if (uv > 0.f)
+		real inverse_axis_dot_direction = 1.f / axis_dot_direction;
+		real origin_cap_t = 0.f - inverse_axis_dot_direction * axis_dot_offset;
+		real end_cap_t = (axis_length_squared - axis_dot_offset) * inverse_axis_dot_direction;
+		if (axis_dot_direction > 0.f)
 		{
-			if (s0 > t_enter)
+			if (origin_cap_t > t_enter)
 			{
-				t_enter = s0;
+				t_enter = origin_cap_t;
 			}
-			if (t_exit > s1)
+			if (t_exit > end_cap_t)
 			{
-				t_exit = s1;
+				t_exit = end_cap_t;
 			}
 		}
 		else
 		{
-			if (s1 > t_enter)
+			if (end_cap_t > t_enter)
 			{
-				t_enter = s1;
+				t_enter = end_cap_t;
 			}
-			if (t_exit > s0)
+			if (t_exit > origin_cap_t)
 			{
-				t_exit = s0;
+				t_exit = origin_cap_t;
 			}
 		}
 		if (t_enter > t_exit)
@@ -387,19 +403,20 @@ bool collision_trace_cylinder(
 	}
 	else
 	{
-		if (0.f > vw || vw > a)
+		if (0.f > axis_dot_offset || axis_dot_offset > axis_length_squared)
 		{
 			return false;
 		}
 	}
+	// Build the radial tangent plane at the entry point.
 	*t = t_enter;
-	vector3f q;
-	q.i = direction->i * t_enter + w.i;
-	q.j = direction->j * t_enter + w.j;
-	q.k = direction->k * t_enter + w.k;
-	real along = ((cylinder->vector.k * q.k + cylinder->vector.j * q.j) + q.i * cylinder->vector.i) / a;
-	real back = 0.f - along;
-	vector3f_add_scaled(&q, &cylinder->vector, back, &plane->n);
+	vector3f hit_offset;
+	hit_offset.i = direction->i * t_enter + origin_to_start.i;
+	hit_offset.j = direction->j * t_enter + origin_to_start.j;
+	hit_offset.k = direction->k * t_enter + origin_to_start.k;
+	real axial_fraction = ((cylinder->vector.k * hit_offset.k + cylinder->vector.j * hit_offset.j) + hit_offset.i * cylinder->vector.i) / axis_length_squared;
+	real negative_axial_fraction = 0.f - axial_fraction;
+	vector3f_add_scaled(&hit_offset, &cylinder->vector, negative_axial_fraction, &plane->n);
 	if (vector3f_normalize_get_length(&plane->n) == 0.f)
 	{
 		plane->i = 1.f;
@@ -420,57 +437,60 @@ bool collision_trace_prism(
 	real *t,
 	plane3f *out)
 {
-	real b = plane_distance_to_point(&prism->plane, start);
-	real t0 = 0.f;
-	real t1 = 1.f;
-	real a = shape_dot_reverse(&prism->plane.n, direction);
-	if (!(fabs(a) < k_real_epsilon))
+	// Clip the ray interval [0, 1] to the slab between the base and outer planes.
+	real start_height = plane_distance_to_point(&prism->plane, start);
+	real t_enter = 0.f;
+	real t_exit = 1.f;
+	real normal_speed = shape_dot_reverse(&prism->plane.n, direction);
+	if (!(fabs(normal_speed) < k_real_epsilon))
 	{
-		real inv = 1.f / a;
-		real s0 = 0.f - inv * b;
-		real s1 = 0.f - (b - prism->thickness) * inv;
-		if (a > 0.f)
+		real inverse_normal_speed = 1.f / normal_speed;
+		real base_plane_t = 0.f - inverse_normal_speed * start_height;
+		real outer_plane_t = 0.f - (start_height - prism->thickness) * inverse_normal_speed;
+		if (normal_speed > 0.f)
 		{
-			if (s0 > 0.f)
+			if (base_plane_t > 0.f)
 			{
-				t0 = s0;
+				t_enter = base_plane_t;
 			}
-			if (1.f > s1)
+			if (1.f > outer_plane_t)
 			{
-				t1 = s1;
+				t_exit = outer_plane_t;
 			}
 		}
 		else
 		{
-			if (s1 > 0.f)
+			if (outer_plane_t > 0.f)
 			{
-				t0 = s1;
+				t_enter = outer_plane_t;
 			}
-			if (1.f > s0)
+			if (1.f > base_plane_t)
 			{
-				t1 = s0;
+				t_exit = base_plane_t;
 			}
 		}
-		if (t0 > t1)
+		if (t_enter > t_exit)
 		{
 			return false;
 		}
 	}
-	else if (0.f > b || b >= prism->thickness)
+	else if (0.f > start_height || start_height >= prism->thickness)
 	{
 		return false;
 	}
-	vector3f q0;
-	vector3f_add_scaled((vector3f const *)start, &prism->plane.n, -b, &q0);
-	real na = 0.f - a;
-	real q1[3];
-	q1[0] = na * prism->plane.i + direction->i;
-	q1[1] = prism->plane.j * na + direction->j;
-	q1[2] = prism->plane.k * na + direction->k;
-	point2f s2;
-	prism_project(&q0.i, prism->axis, prism->side, &s2);
-	point2f d2;
-	prism_project(q1, prism->axis, prism->side, &d2);
+	// Project the ray start and direction onto the prism's 2D polygon plane.
+	vector3f plane_start;
+	vector3f_add_scaled((vector3f const *)start, &prism->plane.n, -start_height, &plane_start);
+	real negative_normal_speed = 0.f - normal_speed;
+	real plane_direction[3];
+	plane_direction[0] = negative_normal_speed * prism->plane.i + direction->i;
+	plane_direction[1] = prism->plane.j * negative_normal_speed + direction->j;
+	plane_direction[2] = prism->plane.k * negative_normal_speed + direction->k;
+	point2f projected_start;
+	prism_project(&plane_start.i, prism->axis, prism->side, &projected_start);
+	point2f projected_direction;
+	prism_project(plane_direction, prism->axis, prism->side, &projected_direction);
+	// Clip the interval against each half-plane of the convex 2D polygon.
 	long count = prism->point_count;
 	long i = 0;
 	if (count > 0)
@@ -483,45 +503,44 @@ bool collision_trace_prism(
 			point2f edge;
 			vector2d_from_points2d(vertex, next_vertex, &edge);
 			point2f offset;
-			vector2d_from_points2d(vertex, &s2, &offset);
-			real denom = shape_cross2d(&d2, &edge);
-			real num = shape_cross2d(&edge, &offset);
-			if (!(fabs(denom) < k_real_epsilon))
+			vector2d_from_points2d(vertex, &projected_start, &offset);
+			real denominator = shape_cross2d(&projected_direction, &edge);
+			real numerator = shape_cross2d(&edge, &offset);
+			if (!(fabs(denominator) < k_real_epsilon))
 			{
-				real r = num / denom;
-				if (denom < 0.f)
+				real edge_t = numerator / denominator;
+				if (denominator < 0.f)
 				{
-					if (r > t0)
+					if (edge_t > t_enter)
 					{
-						t0 = r;
+						t_enter = edge_t;
 					}
 				}
 				else
 				{
-					if (t1 > r)
+					if (t_exit > edge_t)
 					{
-						t1 = r;
+						t_exit = edge_t;
 					}
 				}
-				if (t0 > t1)
+				if (t_enter > t_exit)
 				{
 					return false;
 				}
 			}
-			else if (0.f > num)
+			else if (0.f > numerator)
 			{
 				return false;
 			}
 			i++;
 		} while (i < count);
 	}
-	*t = t0;
+	*t = t_enter;
 	out->n = prism->plane.n;
 	out->d = prism->plane.d + prism->thickness;
 	return true;
 }
 
-/* the nearest shape on a line, with the fraction of the line, the point and the plane of the hit */
 // Finds the nearest hit for which the dot product of direction and the returned normal is below -0.0001.
 // This also applies to hits at time zero. A miss gives the end of the line and time 1.
 // @retail 0x2469b0
@@ -532,16 +551,16 @@ bool collision_trace_shapes(s_collision_shape_collection const *shapes, point3f 
 	short best_index = NONE;
 	real best_time = FLT_MAX;
 	plane3f best_plane;
-	for (short type = 0; type < 3; type++)
+	for (short type = _collision_shape_sphere; type < k_collision_shape_type_count; type++)
 	{
 		for (short index = 0; index < shapes->counts[type]; index++)
 		{
 			real time;
 			plane3f plane;
-			if (((type == 0 && collision_trace_sphere(&shapes->spheres[index], start, &plane, direction, &time)) ||
-				(type == 1 && collision_trace_cylinder(direction, &shapes->cylinders[index], start, &time, &plane)) ||
-				(type == 2 && collision_trace_prism(start, direction, &shapes->prisms[index], &time, &plane))) &&
-				best_time > time && dot3f(direction, &plane.n) < -0.0001f)
+			if (((type == _collision_shape_sphere && collision_trace_sphere(&shapes->spheres[index], start, &plane, direction, &time)) ||
+				(type == _collision_shape_cylinder && collision_trace_cylinder(direction, &shapes->cylinders[index], start, &time, &plane)) ||
+				(type == _collision_shape_prism && collision_trace_prism(start, direction, &shapes->prisms[index], &time, &plane))) &&
+				best_time > time && dot3f(direction, &plane.n) < -k_real_epsilon)
 			{
 				best_time = time;
 				best_type = type;
@@ -560,9 +579,15 @@ bool collision_trace_shapes(s_collision_shape_collection const *shapes, point3f 
 		result->plane = best_plane;
 		switch (best_type)
 		{
-		case 0: shape_copy_header(&shapes->spheres[best_index].header, &result->header); break;
-		case 1: shape_copy_header(&shapes->cylinders[best_index].header, &result->header); break;
-		case 2: shape_copy_header(&shapes->prisms[best_index].header, &result->header); break;
+		case _collision_shape_sphere:
+			shape_copy_header(&shapes->spheres[best_index].header, &result->header);
+			break;
+		case _collision_shape_cylinder:
+			shape_copy_header(&shapes->cylinders[best_index].header, &result->header);
+			break;
+		case _collision_shape_prism:
+			shape_copy_header(&shapes->prisms[best_index].header, &result->header);
+			break;
 		}
 		return true;
 	}
@@ -584,16 +609,16 @@ struct s_particle_emitter_offsets
 
 // Returns the emitter's offset, in the space of its source.
 // @retail 0x2470e0
-inline vector3f *particle_emitter_local_translation(s_particle_emitter_offsets *object)
+inline vector3f *particle_emitter_local_translation(s_particle_emitter_offsets *emitter_definition)
 {
-	return &object->position_offset;
+	return &emitter_definition->position_offset;
 }
 
 // Returns the two angles that turn the emitter from its source: yaw, then pitch.
 // @retail 0x2470f0
-real *particle_emitter_get_angles(s_particle_emitter_offsets *object)
+real *particle_emitter_get_angles(s_particle_emitter_offsets *emitter_definition)
 {
-	return &object->yaw_offset;
+	return &emitter_definition->yaw_offset;
 }
 
 struct s_particle_system_flags_view
@@ -664,19 +689,19 @@ struct s_particle_emitter_frame
 // the transform is not used. Without a source the emitter stays where it is.
 // @retail 0x2477b0
 void particle_emitter_set_transform(
-	s_particle_emitter_offsets *object,
+	s_particle_emitter_offsets *emitter_definition,
 	s_particle_emitter_frame *frame,
 	transform4x3f const *source)
 {
 	if (source)
 	{
-		real const *angles = particle_emitter_get_angles(object);
+		real const *angles = particle_emitter_get_angles(emitter_definition);
 		frame->rotation.forward = source->forward;
 		frame->rotation.left = source->left;
 		frame->rotation.up = source->up;
 		frame->position = source->position;
 		vector3f offset;
-		matrix3x3_rotate_vector(&frame->rotation, particle_emitter_local_translation(object), &offset);
+		matrix3x3_rotate_vector(&frame->rotation, particle_emitter_local_translation(emitter_definition), &offset);
 		if (!(fabs(angles[1]) < k_real_epsilon) || !(fabs(angles[0]) < k_real_epsilon))
 		{
 			matrix3x3 rotation;

@@ -22,6 +22,14 @@
 #include "creature_object_type.h"
 #include "string_format_and_virtual_memory.h"
 
+enum
+{
+	k_real_math_zero_component_count = 6,
+	k_camera_observer_count = 4,
+	k_actor_behavior_allowed_type_word_count = 5,
+	_checkpoint_stage_idle = 0
+};
+
 /* The file name of the network configuration, and the paths of maps that the game keeps on the utility
    drive. */
 extern wchar_t const g_network_configuration_filename[] = L"network_configuration.dat";
@@ -66,7 +74,7 @@ color4f const g_color_opaque_blue = { 1.0f, 0.0f, 0.0f, 1.0f };
 color4f const g_color_opaque_yellow = { 1.0f, 1.0f, 1.0f, 0.0f };
 color4f const g_color_opaque_pink = { 1.0f, 1.0f, 0.41f, 0.7f };
 color4f const g_color_opaque_orange = { 1.0f, 1.0f, 0.5f, 0.0f };
-real const g_real_math_zero_components[6] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+real const g_real_math_zero_components[k_real_math_zero_component_count] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
 transform4x3f const g_matrix4x3_identity_transform = { 1.0f, { { { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f } } }, { 0.0f, 0.0f, 0.0f } };
 transform4x3f const g_matrix4x3_negative_identity = { 1.0f, { { { -1.0f, 0.0f, 0.0f }, { 0.0f, -1.0f, 0.0f }, { 0.0f, 0.0f, -1.0f } } }, { 0.0f, 0.0f, 0.0f } };
 point3f *g_real_math_origin3d = (point3f *)g_real_math_zero_components;
@@ -76,17 +84,6 @@ long g_animation_rotation_channel_index;
 long g_animation_translation_channel_index;
 long g_animation_scale_channel_index;
 s_animation_output *g_animation_decode_output;
-struct s_biped_type_definition_view;
-struct s_vehicle_type_definition_view;
-struct s_weapon_type_definition_view;
-struct s_equipment_type_definition_view;
-struct s_garbage_type_definition_view;
-struct s_object_type_definition_view;
-struct s_scenery_type_definition;
-struct s_machine_type_definition;
-struct s_control_type_definition_view;
-struct s_light_fixture_type_definition_view;
-struct s_crate_type_definition_view;
 /* The definition of each object type. The position in the table is the number of the type. */
 s_object_type_definition *g_object_type_definition_table[k_object_type_count] =
 {
@@ -114,7 +111,12 @@ s_multiplayer_match_state *g_multiplayer_match_state;
 /* The multiplayer game engines by engine index, copied from their pointers when the game starts. Capture
    the flag (1) and assault (9) share an engine, and the indices 0, 5, 6 and 10 have none. */
 class c_game_engine;
-extern c_game_engine *g_game_engine_ctf_assault, *g_kill_scoring_mode_engine, *g_ball_possession_mode_engine, *g_game_engine_hill, *g_juggernaut_game_engine, *g_territories_mode_engine;
+extern c_game_engine *g_game_engine_ctf_assault;
+extern c_game_engine *g_kill_scoring_mode_engine;
+extern c_game_engine *g_ball_possession_mode_engine;
+extern c_game_engine *g_game_engine_hill;
+extern c_game_engine *g_juggernaut_game_engine;
+extern c_game_engine *g_territories_mode_engine;
 c_game_engine_interface *g_game_engine_table[k_match_engine_table_size];
 
 struct c_engine_table_initializer
@@ -140,7 +142,7 @@ s_record_pool *g_clumps;
 s_loaded_scenario *g_scenario;
 s_structure_bsp_tag *g_loaded_level_section;
 s_range g_render_clip_distances;
-s_camera_observer_state_view g_camera_observer_cameras[4];
+s_camera_observer_state_view g_camera_observer_cameras[k_camera_observer_count];
 /* The PC version clears and fills the results as one block. The matching build keeps player records
    separate to match the original's code for game_results_rearrange_players. */
 s_game_results g_game_results;
@@ -155,7 +157,7 @@ long g_network_time_fixed_value;
 byte g_simulation_initialized;
 s_simulation_world *g_simulation_shared_game;
 s_simulation_world_owner *g_simulation_session_tracker;
-s_sequence_globals g_checkpoint_sequence_globals = {0, 0, 0, 0, NONE};
+s_sequence_globals g_checkpoint_sequence_globals = { _checkpoint_stage_idle, 0, 0, 0, NONE };
 byte *g_camera_scripting_enabled;
 long *g_camera_observer_saved_clusters;
 s_record_pool *g_object_looping_sounds;
@@ -169,7 +171,6 @@ c_data_allocator *g_game_state_allocator;
 s_record_pool *g_cloths;
 s_record_pool *g_object_widgets;
 
-
 s_record_pool *g_prop_trackings;
 #undef g_player_slots
 s_player_slots_storage g_player_slots;
@@ -179,10 +180,10 @@ short g_actor_behavior_result_none = -1;
 short g_actor_behavior_result_continue = -2;
 short g_actor_behavior_result_abort = -3;
 long g_actor_behavior_running_stamp = NONE;
-s_reference g_firing_position_none = {NONE, NONE};
+s_reference g_firing_position_none = { NONE, NONE };
 long g_actor_behavior_decision_stamp = NONE;
 dword g_actor_behavior_state_mask;
-dword g_actor_behavior_allowed_types[5];
+dword g_actor_behavior_allowed_types[k_actor_behavior_allowed_type_word_count];
 s_ai_globals *g_ai_shared_state;
 s_record_pool *g_command_scripts;
 s_record_pool *g_squads;

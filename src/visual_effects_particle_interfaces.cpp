@@ -131,6 +131,7 @@ long c_particle_model_interface::death_effect_index()
 	return model()->death_effect_index;
 }
 
+/* Neither particle type defines a birth effect, so both return NONE. */
 // @retail 0x224240
 long c_particle_model_interface::birth_effect_group()
 {
@@ -165,7 +166,7 @@ long const *c_particle_model_interface::names()
 long const *c_particle_model_interface::shader_reference()
 {
 	s_particle_model_render_tag *render_tag =
-		(s_particle_model_render_tag *)g_tag_instances[model()->render_tag_index & 0xffff].data;
+		TAG_GET(s_particle_model_render_tag, model()->render_tag_index);
 	return render_tag->shader_reference;
 }
 
@@ -227,10 +228,10 @@ real c_particle_model_interface::maximum_size()
 }
 
 // @retail 0x2243a0
-void c_particle_model_interface::initialize(long index)
+void c_particle_model_interface::initialize(long new_tag_index)
 {
-	tag_index = index;
-	definition = (s_interface_definition *)g_tag_instances[index & 0xffff].data;
+	tag_index = new_tag_index;
+	definition = TAG_GET(s_interface_definition, new_tag_index);
 }
 
 long c_particle_interface::impact_effect_group()
@@ -336,10 +337,10 @@ real c_particle_interface::maximum_size()
 	return particle()->size_curve.get_range_maximum();
 }
 
-void c_particle_interface::initialize(long index)
+void c_particle_interface::initialize(long new_tag_index)
 {
-	tag_index = index;
-	definition = (s_interface_definition *)g_tag_instances[index & 0xffff].data;
+	tag_index = new_tag_index;
+	definition = TAG_GET(s_interface_definition, new_tag_index);
 }
 
 // @retail 0x224d40

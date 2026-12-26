@@ -8,6 +8,8 @@
 #include "collision_object_containment.h"
 #include "structure_cluster_portals.h"
 
+#define k_bsp_key_node_mask 0xff
+
 struct s_mix_output;
 struct s_mix_source;
 
@@ -23,7 +25,7 @@ bool collision_model_is_point_inside(s_collision_model_lookup *lookup, const poi
 		(s_mix_source *)(*lookup_reference)->model_tag_data, (signed char *)(*lookup_reference)->region_permutations);
 	while (iterator.advance())
 	{
-		const transform4x3f *matrix = (const transform4x3f *)(*lookup_reference)->matrices_by_node + (iterator.bsp_key & 0xff);
+		const transform4x3f *matrix = (const transform4x3f *)(*lookup_reference)->matrices_by_node + (iterator.bsp_key & k_bsp_key_node_mask);
 		point3f local;
 		if (matrix->scale != 0.0f)
 		{

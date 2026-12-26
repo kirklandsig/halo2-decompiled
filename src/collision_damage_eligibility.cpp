@@ -5,9 +5,10 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
+#include "unit_record.h"
 #include "collision_damage_eligibility.h"
 
-/* the part of an object read here; in a biped, physics_mode is the physics mode, and 6 is a melee lunge */
+/* the part of an object read here; in a biped, physics_mode is the physics mode */
 struct s_collision_damage_biped_view
 {
 	byte unknown000[0x3dc];
@@ -28,13 +29,13 @@ static inline s_collision_damage_object_header *collision_damage_object_header_g
 	return &((s_collision_damage_object_header *)g_object_headers->data)[object_index & 0xffff];
 }
 
-/* whether the object is a biped (type 0) in a melee lunge */
+/* whether the object is a biped in a melee lunge */
 static inline bool object_is_lunging_biped(long object_index)
 {
 	s_collision_damage_object_header *header = collision_damage_object_header_get(object_index);
 	bool result = false;
 
-	if (((1 << header->type) & k_object_biped_flag) && header->object->physics_mode == 6)
+	if (((1 << header->type) & k_object_biped_flag) && header->object->physics_mode == _biped_physics_lunge)
 	{
 		result = true;
 	}
@@ -48,7 +49,7 @@ long collision_damage_object_is_eligible(long object_index)
 {
 	bool is_lunging = false;
 	s_collision_damage_object_header *header = collision_damage_object_header_get(object_index);
-	if (((1 << header->type) & k_object_biped_flag) && header->object->physics_mode == 6)
+	if (((1 << header->type) & k_object_biped_flag) && header->object->physics_mode == _biped_physics_lunge)
 		is_lunging = true;
 	return !is_lunging;
 }

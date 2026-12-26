@@ -31,6 +31,59 @@
 
 typedef long string_handle;
 
+/* Values of g_current_game->game_type and g_current_game->simulation_mode. */
+enum
+{
+	_game_state_multiplayer = 2,
+	_simulation_distributed_client = 4
+};
+
+enum e_scenario_bsp_policy
+{
+	_scenario_bsp_policy_default = 0,
+	_scenario_bsp_policy_allow_transitions = 1,
+	_scenario_bsp_policy_bsp_mask = 2
+};
+
+enum e_object_bsp_policy
+{
+	_object_bsp_policy_allow_transitions = 0,
+	_object_bsp_policy_origin_bsp = 1,
+	_object_bsp_policy_bsp_mask = 2
+};
+
+enum
+{
+	k_multiplayer_all_engines_mask = 0x7f,
+	k_placement_tint_color_count = 4,
+	k_scenario_placement_tinted_datum_size = 0x4c,
+	k_scenario_object_bit_word_count = 0xa2
+};
+
+/* Sources 0 and 1 refer to scenario placements. */
+#define k_scenario_placement_source_mask 3
+
+/* Flags and bit positions in s_scenario_object_placement::flags. */
+#define k_scenario_placement_skip_automatic_flag 1
+#define k_scenario_placement_skip_creation_bit 6
+#define k_scenario_placement_physics_at_rest_bit 8
+
+/* Bit positions and mask in s_scenario_object_placement::multiplayer_flags. */
+#define k_multiplayer_flag_capture_the_flag 1
+#define k_multiplayer_bit_slayer 1
+#define k_multiplayer_bit_oddball 2
+#define k_multiplayer_bit_king_of_the_hill 3
+#define k_multiplayer_bit_juggernaut 4
+#define k_multiplayer_bit_territories 5
+#define k_multiplayer_bit_assault 6
+
+/* Flag in s_object_placement_data::flags that starts the object's physics at rest. */
+#define k_placement_data_physics_at_rest_flag 8
+
+/* Flag masks in s_placement_object::flag_bits. */
+#define k_object_hidden_flag 0x80
+#define k_object_hidden_by_bsp_flag 0x8000000
+
 /* Each type definition gives the offsets of its placement and palette blocks in the scenario. */
 struct s_object_type_placement_view
 {
@@ -72,7 +125,7 @@ struct s_scenario_object_placement
 	byte unknown31[3];
 	long model_choice_id;
 	long tint_mask;
-	dword tint_colors[4];
+	dword tint_colors[k_placement_tint_color_count];
 	byte unknown4c[0x5a - 0x4c];
 	word multiplayer_flags;
 };
@@ -205,7 +258,7 @@ s_scenario_palette_entry *scenario_get_placement_palette_entry(s_scenario_object
 		long palette_index = datum->palette_index;
 		long type = datum->type;
 
-		if (PIN(type, 0, 12) == type)
+		if (PIN(type, 0, k_object_type_count - 1) == type)
 		{
 			short offset = OBJECT_TYPE_PLACEMENT(type)->scenario_palette_offset;
 
@@ -221,8 +274,8 @@ s_scenario_palette_entry *scenario_get_placement_palette_entry(s_scenario_object
 	return result;
 }
 
-/* Translate the scenario policy into the object's policy. Scenario policy 0 depends on source and type.
-   A return value of 0 allows transitions, 1 limits the object to its origin BSP and 2 uses the BSP mask. */
+/* Translate the scenario BSP policy into the object's policy. The default policy depends on placement
+   source and object type. */
 // @retail 0xd5a70
 long object_placement_get_bsp_policy(s_scenario_object_placement const *datum)
 {
@@ -230,36 +283,36 @@ long object_placement_get_bsp_policy(s_scenario_object_placement const *datum)
 
 	switch (datum->bsp_policy)
 	{
-	case 0:
+	case _scenario_bsp_policy_default:
 		switch (datum->source)
 		{
 		case 0:
-			result = 1;
+			result = _object_bsp_policy_origin_bsp;
 			break;
 		case 1:
 			if (datum->origin_bsp_index == NONE || ((1 << datum->type) & k_object_units_items_crates_creatures_mask))
-				result = 0;
+				result = _object_bsp_policy_allow_transitions;
 			else
-				result = 1;
+				result = _object_bsp_policy_origin_bsp;
 			break;
 		}
 		break;
-	case 1:
-		result = 0;
+	case _scenario_bsp_policy_allow_transitions:
+		result = _object_bsp_policy_allow_transitions;
 		break;
-	case 2:
-		result = 2;
+	case _scenario_bsp_policy_bsp_mask:
+		result = _object_bsp_policy_bsp_mask;
 		break;
 	}
 	return result;
 }
 
-/* Map load includes named objects, persistent objects and any placement whose resolved policy is
-   other than 1. Placement flag bit 0 blocks automatic creation. */
+/* Map load includes named objects, persistent objects and any placement not restricted to its origin
+   BSP. Placements marked to skip automatic creation are excluded. */
 // @retail 0xd59f0
 bool object_placement_is_map_spawn(s_scenario_object_placement const *datum)
 {
-	bool creatable = !(datum->flags & 1);
+	bool creatable = !(datum->flags & k_scenario_placement_skip_automatic_flag);
 	short name_index = datum->name_index;
 	bool persistent = false;
 
@@ -275,7 +328,7 @@ bool object_placement_is_map_spawn(s_scenario_object_placement const *datum)
 			persistent = object_placement_can_persist(datum->type, entry->tag_index);
 	}
 
-	bool global = datum->name_index != NONE || object_placement_get_bsp_policy(datum) != 1;
+	bool global = datum->name_index != NONE || object_placement_get_bsp_policy(datum) != _object_bsp_policy_origin_bsp;
 
 	return creatable && (persistent || global);
 }
@@ -284,12 +337,12 @@ bool object_placement_is_map_spawn(s_scenario_object_placement const *datum)
 // @retail 0xd5910
 bool object_placement_can_spawn_here(s_scenario_object_placement const *datum, bool force)
 {
-	bool creatable = !(datum->flags & 1);
+	bool creatable = !(datum->flags & k_scenario_placement_skip_automatic_flag);
 	bool result = false;
 
 	if (creatable || (force & 1))
 	{
-		if (datum->bsp_policy != 2)
+		if (datum->bsp_policy != _scenario_bsp_policy_bsp_mask)
 		{
 			bool unplaced = datum->origin_bsp_index == NONE || datum->origin_bsp_index == g_scenario_loaded_structure;
 			bool named = datum->name_index != NONE || object_placement_is_map_spawn(datum);
@@ -434,10 +487,10 @@ bool object_placement_can_cross_bsp(short previous_bsp_index, short bsp_index, l
 		if (previous_bsp_index != object_bsp_index)
 			previous_bsp_index = PLACEMENT_OBJECT(object_index)->bsp_index;
 
-		long b = bsp_index;
-		long a = previous_bsp_index;
-		long low = MIN(a, b);
-		long high = MAX(a, b);
+		long to_bsp = bsp_index;
+		long from_bsp = previous_bsp_index;
+		long low = MIN(from_bsp, to_bsp);
+		long high = MAX(from_bsp, to_bsp);
 
 		result = object_bsp_index == bsp_index || object_bsp_index == NONE ||
 			object_can_use_bsp_transition(object_index, (high << 16) | (low & 0xffff));
@@ -454,13 +507,13 @@ bool object_placement_can_stay(long object_index, s_scenario_object_placement co
 
 	switch (PLACEMENT_OBJECT(object_index)->bsp_policy)
 	{
-	case 0:
+	case _object_bsp_policy_allow_transitions:
 		result = object_placement_can_cross_bsp(previous_bsp_index, bsp_index, object_index);
 		break;
-	case 1:
+	case _object_bsp_policy_origin_bsp:
 		result = bsp_index == datum->origin_bsp_index;
 		break;
-	case 2:
+	case _object_bsp_policy_bsp_mask:
 		result = ((1 << bsp_index) & datum->bsp_mask) != 0;
 		break;
 	case NONE:
@@ -479,8 +532,8 @@ __forceinline void object_placement_unhide(long object_index)
 		object_add_to_clusters(object_index, 0);
 }
 
-/* Hide persistent objects for later reuse. In mode 4, objects attached to the simulation are exempt
-   from deletion. */
+/* Hide persistent objects for later reuse. On a distributed client, objects attached to the simulation
+   are exempt from deletion. */
 // @retail 0xd52b0
 void object_placement_hide_or_delete(long object_index)
 {
@@ -496,14 +549,14 @@ void object_placement_hide_or_delete(long object_index)
 		if (TEST_FIELD_BIT(current->flags.is_in_clusters))
 			object_remove_from_clusters(object_index);
 		dword *flags = &current->flag_bits;
-		*flags |= 0x80;
-		current->flag_bits |= 0x8000000;
+		*flags |= k_object_hidden_flag;
+		current->flag_bits |= k_object_hidden_by_bsp_flag;
 	}
 	else
 	{
 		bool attached = false;
 
-		if (g_current_game->simulation_mode == 4)
+		if (g_current_game->simulation_mode == _simulation_distributed_client)
 			attached = object->simulation_index != NONE;
 		if (!attached)
 		{
@@ -513,6 +566,7 @@ void object_placement_hide_or_delete(long object_index)
 	}
 }
 
+/* Unhide an object that a BSP switch hid and assign it to the loaded structure. */
 // @retail 0xd4ff0
 void object_placement_restore_hidden(long object_index)
 {
@@ -550,7 +604,7 @@ void __stdcall object_placement_on_bsp_change(short bsp_index)
 			if (iteration.object->parent_object_index != NONE || iteration.object->placement_source == NONE)
 				continue;
 
-			s_scenario_object_placement *datum = ((1 << iteration.object->placement_source) & 3) ?
+			s_scenario_object_placement *datum = ((1 << iteration.object->placement_source) & k_scenario_placement_source_mask) ?
 				scenario_lookup_spawn_record(iteration.object->type, iteration.object->placement_index) : NULL;
 			bool hidden = TEST_FIELD_BIT(iteration.object->flags.hidden);
 			bool hidden_by_switch = TEST_FIELD_BIT(iteration.object->flags.hidden_by_bsp);
@@ -583,41 +637,42 @@ void __stdcall object_placement_on_bsp_change(short bsp_index)
 /* Build placement data from the palette tag and scenario overrides. For scenery, a multiplayer game
    type mask can override the usual creation flag. */
 // @retail 0xd5060
-bool object_placement_build_from_scenario(s_scenario_block *palette, long type, long unknown10,
-	s_scenario_object_placement const *datum, bool unknown, s_object_placement_data *data)
+bool object_placement_build_from_scenario(s_scenario_block *palette, long type, long placement_index,
+	s_scenario_object_placement const *datum, bool start_at_rest, s_object_placement_data *data)
 {
-	bool create = !((datum->flags >> 6) & 1);
+	bool create = !((datum->flags >> k_scenario_placement_skip_creation_bit) & 1);
 	bool result = false;
 	s_object_type_placement_view *definition = OBJECT_TYPE_PLACEMENT(type);
 
-	if (type == _object_kind_scenery && g_current_game->game_type == 2)
+	/* In multiplayer, a non-default scenery mask overrides the scenario creation flag. */
+	if (type == _object_kind_scenery && g_current_game->game_type == _game_state_multiplayer)
 	{
 		word multiplayer_flags = datum->multiplayer_flags;
 
-		if (multiplayer_flags != 0 && multiplayer_flags != 0x7f)
+		if (multiplayer_flags != 0 && multiplayer_flags != k_multiplayer_all_engines_mask)
 		{
 			switch (g_current_game->engine_index)
 			{
 			case _match_engine_capture_the_flag:
-				create = (byte)datum->multiplayer_flags & 1;
+				create = (byte)datum->multiplayer_flags & k_multiplayer_flag_capture_the_flag;
 				break;
 			case _match_engine_slayer:
-				create = ((byte)multiplayer_flags >> 1) & 1;
+				create = ((byte)multiplayer_flags >> k_multiplayer_bit_slayer) & 1;
 				break;
 			case _match_engine_oddball:
-				create = ((byte)multiplayer_flags >> 2) & 1;
+				create = ((byte)multiplayer_flags >> k_multiplayer_bit_oddball) & 1;
 				break;
 			case _match_engine_king_of_the_hill:
-				create = ((byte)multiplayer_flags >> 3) & 1;
+				create = ((byte)multiplayer_flags >> k_multiplayer_bit_king_of_the_hill) & 1;
 				break;
 			case _match_engine_juggernaut:
-				create = ((byte)multiplayer_flags >> 4) & 1;
+				create = ((byte)multiplayer_flags >> k_multiplayer_bit_juggernaut) & 1;
 				break;
 			case _match_engine_territories:
-				create = ((byte)multiplayer_flags >> 5) & 1;
+				create = ((byte)multiplayer_flags >> k_multiplayer_bit_territories) & 1;
 				break;
 			case _match_engine_assault:
-				create = ((byte)multiplayer_flags >> 6) & 1;
+				create = ((byte)multiplayer_flags >> k_multiplayer_bit_assault) & 1;
 				break;
 			}
 		}
@@ -629,34 +684,38 @@ bool object_placement_build_from_scenario(s_scenario_block *palette, long type, 
 		s_scenario_palette_entry *entry = &((s_scenario_palette_entry *)palette->elements)[datum->palette_index];
 		long tag_index = entry->tag_index;
 
+		/* Copy the placement transform, resolved BSP policy and optional variant and tint colors. */
 		if (tag_index != NONE)
 		{
 			object_placement_set_defaults(data, entry->tag_index, NONE, NULL);
 			data->position = datum->position;
 			data->scale = datum->scale > 0.0f ? datum->scale : 1.0f;
 			vector3f const *rotation = &datum->rotation;
-			vector3f const *const &kept = rotation;
+			vector3f const *const &kept = rotation; /* Written this way to match the original's code. */
 
 			angles_get_forward_and_up(kept, &data->forward, &data->up);
 			data->signed_bsp_policy = (char)object_placement_get_bsp_policy(datum);
 			result = true;
-			if (((1 << type) & k_object_units_weapons_scenery_crates_mask) && (word)definition->scenario_datum_size >= 0x4c)
+			if (((1 << type) & k_object_units_weapons_scenery_crates_mask) &&
+				(word)definition->scenario_datum_size >= k_scenario_placement_tinted_datum_size)
 			{
 				data->model_variant_override = datum->model_choice_id;
 				data->tint_mask = datum->tint_mask;
-				for (long i = 0; i < 4; i++)
+				for (long i = 0; i < k_placement_tint_color_count; i++)
 					unpack_color3f(datum->tint_colors[i], &data->tint_colors[i]);
 			}
 		}
+
+		/* Record the placement identifier and whether the object starts with physics at rest. */
 		data->unique_id = datum->unique_id;
 		data->origin_bsp_type_source = *(long *)&datum->origin_bsp_index;
-		if (unknown && ((1 << datum->type) & k_object_units_machines_crates_creatures_mask))
-			data->flags |= 8;
-		else if (((byte)(datum->flags >> 8) & 1))
-			data->flags |= 8;
+		if (start_at_rest && ((1 << datum->type) & k_object_units_machines_crates_creatures_mask))
+			data->flags |= k_placement_data_physics_at_rest_flag;
+		else if (((byte)(datum->flags >> k_scenario_placement_physics_at_rest_bit) & 1))
+			data->flags |= k_placement_data_physics_at_rest_flag;
 		else
-			data->flags &= ~8;
-		data->scenario_index = unknown10;
+			data->flags &= ~k_placement_data_physics_at_rest_flag;
+		data->scenario_index = placement_index;
 	}
 	return result;
 }
@@ -698,7 +757,7 @@ void object_placement_spawn_map_objects(bool skip_existing)
 /* The placement limits reserve one bit for each of 5,176 possible objects across all types. */
 struct s_scenario_object_bits
 {
-	dword bits[0xa2];
+	dword bits[k_scenario_object_bit_word_count];
 
 	void clear()
 	{
@@ -709,12 +768,12 @@ struct s_scenario_object_bits
 /* This repeats object_placement_can_spawn_here for the pass that fills missing BSP placements. */
 PRIVATE __forceinline bool object_placement_is_bsp_eligible(s_scenario_object_placement const *datum, bool force)
 {
-	bool creatable = !(datum->flags & 1);
+	bool creatable = !(datum->flags & k_scenario_placement_skip_automatic_flag);
 	bool result = false;
 
 	if (creatable || (force & 1))
 	{
-		if (datum->bsp_policy != 2)
+		if (datum->bsp_policy != _scenario_bsp_policy_bsp_mask)
 		{
 			bool unplaced = datum->origin_bsp_index == NONE || datum->origin_bsp_index == g_scenario_loaded_structure;
 			bool named = datum->name_index != NONE || object_placement_is_map_spawn(datum);
@@ -738,6 +797,7 @@ void object_placement_spawn_missing_bsp_objects()
 	s_scenario_object_bits existing;
 	long type;
 
+	/* Assign each object type a slice of the placement bit vector. */
 	existing.clear();
 	long bit_count = 0;
 	for (type = 0; type < k_object_type_count; type++)
@@ -755,13 +815,18 @@ void object_placement_spawn_missing_bsp_objects()
 		}
 	}
 
-	struct { s_placement_object *object; s_object_table_cursor iterator; } iteration;
+	/* Mark every scenario placement that already exists in the world. */
+	struct
+	{
+		s_placement_object *object;
+		s_object_table_cursor iterator;
+	} iteration;
 
 	object_iterator_new(&iteration.iterator, NONE, 0);
 	for (iteration.object = (s_placement_object *)object_advance_walk(&iteration.iterator); iteration.object;
 		iteration.object = (s_placement_object *)object_advance_walk(&iteration.iterator))
 	{
-		if ((1 << iteration.object->placement_source) & 3)
+		if ((1 << iteration.object->placement_source) & k_scenario_placement_source_mask)
 		{
 			long bit = first_bits[iteration.object->type] + iteration.object->placement_index;
 
@@ -769,6 +834,7 @@ void object_placement_spawn_missing_bsp_objects()
 		}
 	}
 
+	/* Spawn eligible non-persistent, unnamed placements that are missing for the loaded BSP. */
 	for (type = 0; type < k_object_type_count; type++)
 	{
 		s_object_type_placement_view *definition = OBJECT_TYPE_PLACEMENT(type);
@@ -809,7 +875,7 @@ void object_placement_spawn_missing_bsp_objects()
 	}
 }
 
-// Skip placement only when both cutscene flags at offsets 5 and 7 are set.
+/* Skip placement only when a cutscene is playing and has disabled object placement. */
 // @retail 0xd4e30
 void object_placement_on_bsp_load(void)
 {

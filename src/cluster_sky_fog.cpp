@@ -7,6 +7,25 @@
 #include "vector_angle_and_perpendicular.h"
 #include "layout_checks.h"
 
+#define k_structure_has_sky_flag 1
+#define k_sky_disallow_default_flag 0x10
+#define k_pi 3.1415927410125732422f
+
+enum e_sky_fog_layer
+{
+	_sky_fog_layer_first = 0,
+	_sky_fog_layer_second,
+	_sky_fog_layer_third,
+	k_sky_fog_layer_count
+};
+
+enum e_fog_direction_side
+{
+	_fog_direction_side_primary = 0,
+	_fog_direction_side_opposite,
+	k_fog_direction_side_count
+};
+
 /* an element of the scenario's list of skies: a tag reference */
 struct s_scenario_palette_entry
 {
@@ -74,17 +93,17 @@ long cluster_choose_fog_sky(s_palette_owner const *owner, long *palette_index)
 		if (owner->default_palette_index != NONE && owner->default_palette_index >= 0 && owner->default_palette_index < scenario->palette_count)
 		{
 			s_scenario_palette_entry *entry = &scenario->palette[owner->default_palette_index];
-			if (entry->tag_index != NONE && !(((s_palette_tag_view *)g_tag_instances[entry->tag_index & 0xffff].bytes)->flags & 0x10))
+			if (entry->tag_index != NONE && !(((s_palette_tag_view *)g_tag_instances[entry->tag_index & 0xffff].bytes)->flags & k_sky_disallow_default_flag))
 			{
 				*palette_index = owner->default_palette_index;
 				result = entry->tag_index;
-			goto done;
+				goto done;
 			}
 		}
 	}
 
 	s_palette_source_view *source = &scenario->sources[g_scenario_loaded_structure];
-	if (source->flags & 1)
+	if (source->flags & k_structure_has_sky_flag)
 	{
 		short index = source->palette_index;
 		if (index != NONE && index >= 0 && index < scenario->palette_count)
@@ -129,7 +148,7 @@ struct s_fog_direction_sample
 	real height;
 	real angle_start;
 	real angle_end;
-	real weights[3];
+	real weights[k_sky_fog_layer_count];
 };
 struct s_fog_angles
 {
@@ -149,7 +168,7 @@ struct s_fog_direction
 	vector3f direction;
 	s_fog_angles angles;
 	byte unknown14[8];
-	s_fog_sample_set samples[2];
+	s_fog_sample_set samples[k_fog_direction_side_count];
 	byte unknown2c[8];
 };
 CHECK_SIZE(s_fog_sample_set, 8);
@@ -198,11 +217,11 @@ __forceinline void fog_planar_opposite(vector3f *out, vector3f const *in)
 	out->k = 0.0f;
 }
 
-__forceinline void fog_color_add_scaled(color3f const *a, color3f const *b, real scale, color3f *result)
+__forceinline void fog_color_add_scaled(color3f const *base, color3f const *added, real scale, color3f *result)
 {
-	result->red = a->red + b->red * scale;
-	result->green = a->green + b->green * scale;
-	result->blue = a->blue + b->blue * scale;
+	result->red = base->red + added->red * scale;
+	result->green = base->green + added->green * scale;
+	result->blue = base->blue + added->blue * scale;
 }
 
 /* Each fog takes its clamped share of the remaining base fog but adds its full clamped weight to the sum. */
@@ -253,7 +272,7 @@ void sky_get_fog_for_direction(long tag_index, vector3f const *view_direction, s
 		if (direction.i == 0.0f && direction.j == 0.0f && direction.k == 0.0f)
 		{
 			s_fog_angles angles = source->angles;
-			angles.yaw += 3.1415927410125732422f;
+			angles.yaw += k_pi;
 			angles.pitch = 0.0f;
 			fog_direction_from_angles(&direction, &source->angles);
 			fog_direction_from_angles(&opposite, &angles);
@@ -265,18 +284,18 @@ void sky_get_fog_for_direction(long tag_index, vector3f const *view_direction, s
 		}
 		if (length_sq3f(&direction) > 0.0f)
 		{
-			for (long j = 0; j < 2; j++)
+			for (long j = 0; j < k_fog_direction_side_count; j++)
 			{
 				s_fog_direction_sample *sample;
 				real angle;
 				switch (j)
 				{
-				case 0:
-					sample = source->samples[0].count > 0 ? source->samples[0].entries : NULL;
+				case _fog_direction_side_primary:
+					sample = source->samples[_fog_direction_side_primary].count > 0 ? source->samples[_fog_direction_side_primary].entries : NULL;
 					angle = vector3f_angle_between(&direction, view_direction);
 					break;
-				case 1:
-					sample = source->samples[1].count > 0 ? source->samples[1].entries : NULL;
+				case _fog_direction_side_opposite:
+					sample = source->samples[_fog_direction_side_opposite].count > 0 ? source->samples[_fog_direction_side_opposite].entries : NULL;
 					angle = vector3f_angle_between(&opposite, view_direction);
 					break;
 				default:
@@ -285,9 +304,9 @@ void sky_get_fog_for_direction(long tag_index, vector3f const *view_direction, s
 				if (sample && sample->angle_end > sample->angle_start)
 				{
 					real weight = PIN((angle - sample->angle_end) / (sample->angle_start - sample->angle_end), 0.0f, 1.0f);
-					fog_accumulate_sample(first, sample, sample->weights[0] * weight);
-					fog_accumulate_sample(second, sample, sample->weights[1] * weight);
-					fog_accumulate_sample(third, sample, sample->weights[2] * weight);
+					fog_accumulate_sample(first, sample, sample->weights[_sky_fog_layer_first] * weight);
+					fog_accumulate_sample(second, sample, sample->weights[_sky_fog_layer_second] * weight);
+					fog_accumulate_sample(third, sample, sample->weights[_sky_fog_layer_third] * weight);
 				}
 			}
 		}

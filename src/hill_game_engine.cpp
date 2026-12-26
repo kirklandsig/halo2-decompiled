@@ -16,6 +16,26 @@
 #include "game_engine_state_queries.h"
 #include "simulation_event_senders.h"
 
+enum
+{
+	k_hill_count = 8,
+	k_hill_state_size = 0x1dc,
+	k_last_hill_marker_type = 18,
+	k_hill_minimum_marker_count = 4,
+	_simulation_distributed_client = 4,
+	_game_engine_event_king_of_the_hill = 6,
+	_hill_event_opening = 0,
+	_hill_event_controlled = 1,
+	_hill_event_contested = 2,
+	_hill_event_moved = 4,
+	_hill_event_team_controlled = 5,
+	_hill_event_team_contested = 6,
+	k_hill_index_changed_flag = 0x20,
+	k_hill_occupants_changed_flag = 0x40
+};
+
+#define k_first_hill_marker_type 11
+
 struct s_hill_state;
 struct s_hill_polygon;
 
@@ -39,7 +59,7 @@ struct s_hill_game_options_view
 };
 
 short g_hill_available_count;
-short g_hill_available_indices[8];
+short g_hill_available_indices[k_hill_count];
 
 /* The original hill engine table starts at 0x45c878. */
 c_hill_game_engine g_hill_engine;
@@ -75,38 +95,38 @@ long hill_choose_next(long excluded)
 	return result;
 }
 
-// Clears the hill state at offset 0xfc in the match. Marker types 11 through 18 map to hill
+// Clears the hill state in the match. Marker types 11 through 18 map to hill
 // indices 0 through 7. Each index enters the list once, in order of first appearance.
 // @retail 0x2bd140
 bool c_hill_game_engine::initialize_for_map()
 {
 	s_loaded_scenario *globals = g_scenario;
-	byte *state = (byte *)g_multiplayer_match_state + 0xfc;
+	byte *state = (byte *)&g_multiplayer_match_state->stats;
 
 	g_hill_game_state = (s_hill_state *)state;
-	memset(state, 0, 0x1dc);
+	memset(state, 0, k_hill_state_size);
 	g_hill_available_count = 0;
 	for (short i = 0; i < globals->marker_count; i++)
 	{
 		s_marker_entry const *const entry = &globals->marker_entries[i];
-        /* The extra indirection matches the original's code. */
-        s_marker_entry const *const *entry_reference = &entry;
-        short type = (*entry_reference)->key_a;
+		/* The extra indirection matches the original's code. */
+		s_marker_entry const *const *entry_reference = &entry;
+		short type = (*entry_reference)->key_a;
 
-		if (type >= 11 && type <= 18)
+		if (type >= k_first_hill_marker_type && type <= k_last_hill_marker_type)
 		{
 			bool found = false;
 
 			for (short j = 0; j < g_hill_available_count; j++)
 			{
-				if (g_hill_available_indices[j] == type - 11)
+				if (g_hill_available_indices[j] == type - k_first_hill_marker_type)
 				{
 					found = true;
 					break;
 				}
 			}
 			if (!found)
-				g_hill_available_indices[g_hill_available_count++] = type - 11;
+				g_hill_available_indices[g_hill_available_count++] = type - k_first_hill_marker_type;
 		}
 	}
 	hill_reset_colors();
@@ -135,12 +155,12 @@ bool c_hill_game_engine::prepare_round()
 
 // Sends the opening announcement only to the player whose machine just became ready.
 // @retail 0x2bd260
-void c_hill_game_engine::on_player_ready(long a)
+void c_hill_game_engine::on_player_ready(long player_index)
 {
 	s_event event;
 
-	game_engine_event_initialize_inline(&event, 6, 0);
-	event.a = a;
+	game_engine_event_initialize_inline(&event, _game_engine_event_king_of_the_hill, _hill_event_opening);
+	event.a = player_index;
 	game_engine_event_send_inline(&event);
 }
 
@@ -214,7 +234,7 @@ void c_hill_game_engine::update_player(long player_index)
 
 	if (player->object_index != NONE &&
 		!((s_hill_game_options_view *)g_current_game)->is_game_ending &&
-		g_current_game->simulation_mode != 4 &&
+		g_current_game->simulation_mode != _simulation_distributed_client &&
 		hill_has_player_in_bounds(player_index, (s_hill_polygon *)g_hill_game_state))
 	{
 		player->time_inside++;
@@ -232,7 +252,7 @@ long hill_get_team_mask(word player_mask)
 	s_record_pool *players = g_player_records;
 	long team_mask = 0;
 
-	for (long i = 0; i < 16; i++)
+	for (long i = 0; i < k_variant_player_limit; i++)
 	{
 		if (player_mask & (1 << i))
 		{
@@ -276,7 +296,9 @@ void hill_announce_control_change(long before_players, long after_players)
 					break;
 				}
 			}
-			game_engine_event_initialize_inline(&event, 6, game_engine_is_team_game() ? 5 : 1);
+			game_engine_event_initialize_inline(
+				&event, _game_engine_event_king_of_the_hill,
+				game_engine_is_team_game() ? _hill_event_team_controlled : _hill_event_controlled);
 			if (player_index != NONE)
 			{
 				event.cause_player_index = player_index;
@@ -306,7 +328,9 @@ void hill_announce_control_change(long before_players, long after_players)
 						break;
 					}
 				}
-				game_engine_event_initialize_inline(&event, 6, game_engine_is_team_game() ? 6 : 2);
+				game_engine_event_initialize_inline(
+					&event, _game_engine_event_king_of_the_hill,
+					game_engine_is_team_game() ? _hill_event_team_contested : _hill_event_contested);
 				if (player_index != NONE)
 				{
 					game_engine_event_set_cause_player(player_index, &event);
@@ -321,66 +345,76 @@ void hill_announce_control_change(long before_players, long after_players)
 // @retail 0x2bd240
 void c_hill_game_engine::draw_objective_markers(long unused)
 {
-    long count = *(long *)((byte *)g_hill_game_state + 0x60);
-    if (count >= 4 && !(count & 1))
-        hill_queue_ring((s_hill_polygon *)g_hill_game_state);
+	long count = ((s_hill_polygon *)g_hill_game_state)->count;
+
+	if (count >= k_hill_minimum_marker_count && !(count & 1))
+		hill_queue_ring((s_hill_polygon *)g_hill_game_state);
 }
 
-// Scores the current occupants before moving the hill. The host marks changes to the player mask
-// with 0x40 and requests a hill update with 0x20 even if the timer finds no other hill.
+// Scores the current occupants before moving the hill. The host marks occupant changes
+// and requests a hill update even if the timer finds no other hill.
 // @retail 0x2bd680
 void c_hill_game_engine::update()
 {
-    if (!((s_hill_game_options_view *)g_current_game)->is_game_ending && g_current_game->simulation_mode != 4)
-    {
-        s_hill_player_iterator iterator;
-        word occupants = 0;
-        iterator.data = g_player_records;
-        iterator.absolute_index = NONE;
-        iterator.index = NONE;
-        while (player_iterator_next_with_unit((long *)&iterator))
-        {
-            if (iterator.player->time_inside)
-                occupants |= 1 << (byte)iterator.index;
-        }
-        word previous = *(word *)((byte *)g_hill_game_state + 0x1a8);
-        if (occupants != previous)
-        {
-            hill_announce_control_change(previous, occupants);
-            *(word *)((byte *)g_hill_game_state + 0x1a8) = occupants;
-            game_engine_globals_mark_changed(0x40);
-        }
-        hill_update_scores();
-        if (g_current_game->mode_setting)
-        {
-            s_hill_move_state *state = (s_hill_move_state *)g_hill_game_state;
-            if (--state->time_to_move <= 0)
-            {
-                /* The timer write precedes the hill index read to match the original's code. */
-                *(volatile long *)&state->time_to_move = g_current_game->mode_setting * g_game_time_globals->ticks_per_second;
-                long next = hill_choose_next(*(volatile long *)&state->hill_index);
-                if (next == NONE)
-                    goto changed;
-                for (;;)
-                {
-                    ((s_hill_polygon *)state)->hill_set(next);
-                    long count = ((s_hill_polygon *)state)->count;
-                    if (count >= 4 && !(count & 1))
-                        break;
-                    next = hill_choose_next(state->hill_index);
-                    if (next == NONE)
-                        goto changed;
-                }
-                if (state->hill_index != next)
-                {
-                    s_event event;
-                    game_engine_event_initialize_inline(&event, 6, 4);
-                    game_engine_event_send(&event);
-                    ((s_hill_move_state *)g_hill_game_state)->hill_index = next;
-                }
-            changed:
-                game_engine_globals_mark_changed(0x20);
-            }
-        }
-    }
+	if (!((s_hill_game_options_view *)g_current_game)->is_game_ending &&
+		g_current_game->simulation_mode != _simulation_distributed_client)
+	{
+		// Collect the current occupants and announce control changes.
+		s_hill_player_iterator iterator;
+		word occupants = 0;
+
+		iterator.data = g_player_records;
+		iterator.absolute_index = NONE;
+		iterator.index = NONE;
+		while (player_iterator_next_with_unit((long *)&iterator))
+		{
+			if (iterator.player->time_inside)
+				occupants |= 1 << (byte)iterator.index;
+		}
+		word previous = *(word *)((byte *)g_hill_game_state + 0x1a8);
+		if (occupants != previous)
+		{
+			hill_announce_control_change(previous, occupants);
+			*(word *)((byte *)g_hill_game_state + 0x1a8) = occupants;
+			game_engine_globals_mark_changed(k_hill_occupants_changed_flag);
+		}
+
+		// Score current occupants, then move the hill when the move timer expires.
+		hill_update_scores();
+		if (g_current_game->mode_setting)
+		{
+			s_hill_move_state *state = (s_hill_move_state *)g_hill_game_state;
+
+			if (--state->time_to_move <= 0)
+			{
+				/* The timer write precedes the hill index read to match the original's code. */
+				*(volatile long *)&state->time_to_move = g_current_game->mode_setting * g_game_time_globals->ticks_per_second;
+				long next = hill_choose_next(*(volatile long *)&state->hill_index);
+
+				if (next == NONE)
+					goto changed;
+				for (;;)
+				{
+					((s_hill_polygon *)state)->hill_set(next);
+					long count = ((s_hill_polygon *)state)->count;
+
+					if (count >= k_hill_minimum_marker_count && !(count & 1))
+						break;
+					next = hill_choose_next(state->hill_index);
+					if (next == NONE)
+						goto changed;
+				}
+				if (state->hill_index != next)
+				{
+					s_event event;
+
+					game_engine_event_initialize_inline(&event, _game_engine_event_king_of_the_hill, _hill_event_moved);
+					game_engine_event_send(&event);
+					((s_hill_move_state *)g_hill_game_state)->hill_index = next;
+				}
+			changed:
+				game_engine_globals_mark_changed(k_hill_index_changed_flag);
+			}
+		}
+	}
 }

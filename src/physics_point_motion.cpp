@@ -14,8 +14,35 @@
 #include "collision_queries.h"
 #include "structure_location.h"
 
-/* Flag 2 tests the level and its geometry instances. Flag 4 tests fog planes. Flags 8 and 0x10
-   become bits 0 and 1 for level_wind_sample_cell. Flag 0x20 disables gravity and buoyancy. */
+enum
+{
+	_collision_hit_level = 1,
+	_collision_hit_fog_plane = 2,
+	k_point_motion_maximum_bounces = 3
+};
+
+#define k_point_motion_use_wind_cell_flag 1
+#define k_point_motion_in_water_bit 1
+#define k_point_motion_no_collision_flag 4
+
+#define k_point_mover_collide_level_geometry_flag 2
+#define k_point_mover_collide_fog_flag 4
+#define k_point_mover_wind_keep_direction_flag 8
+#define k_point_mover_wind_apply_damping_flag 0x10
+#define k_point_mover_ignore_gravity_flag 0x20
+
+#define k_wind_keep_direction_flag 1
+#define k_wind_apply_damping_flag 2
+
+#define k_point_motion_result_in_air_flag 1
+#define k_point_motion_result_in_water_flag 2
+#define k_point_motion_result_hit_level_flag 4
+#define k_point_motion_result_hit_fog_flag 8
+
+#define k_point_motion_maximum_surface_offset 0.005f
+
+/* Physics settings of a moving point. flags uses k_point_mover_*_flag; k_point_mover_collide_level_geometry_flag
+   tests the level and its geometry instances, and k_point_mover_ignore_gravity_flag disables gravity and buoyancy. */
 struct s_point_mover_settings
 {
 	dword flags;
@@ -35,8 +62,7 @@ struct s_collision_location
 	short bsp_index;
 };
 
-/* For these traces, type 1 hits the level, 2 a fog plane and 3 a geometry instance.
-   A hit on an instance causes a bounce but sets no hit bit in the result of physics_move_point. */
+/* Type 3 hits a geometry instance. A hit on an instance causes a bounce but sets no hit bit in the result of physics_move_point. */
 struct s_collision_test_result
 {
 	long type;
@@ -50,9 +76,9 @@ struct s_collision_test_result
 	byte unknown38[0x5c - 0x38];
 };
 
-// Mass scales with the cube of the radius and the drag coefficient with its square. Without flag 1,
-// the point is always in air because level_wind_sample_location always returns false.
-// physics_point_motion.h describes the parameters and the result.
+// Mass scales with the cube of the radius and the drag coefficient with its square. Without
+// k_point_motion_use_wind_cell_flag, the point is always in air because level_wind_sample_location
+// always returns false. physics_point_motion.h describes the parameters and the result.
 // @retail 0x211060
 long physics_move_point(dword flags, void const *mover_settings, s_location *location, long cell_slot,
 	point3f *position, vector3f *velocity, vector3f const *force, vector3f *normal, short *material_type, real radius,
@@ -63,74 +89,90 @@ long physics_move_point(dword flags, void const *mover_settings, s_location *loc
 
 	if (dt != 0.0f)
 	{
+		// Sample wind velocity and determine whether the point is in water or air.
 		long collision_flags = 0;
 		real unit_mass = physics->unit_mass;
 		real radius_squared = radius * radius;
 		real radius_cubed = radius_squared * radius;
-		dword mode;
-		if (physics->flags & 8)
-			mode = 1;
-		else
-			mode = 0;
-		if (physics->flags & 0x10)
-			mode |= 2;
-		else
-			mode &= ~2;
-
-		vector3f wind_velocity;
-		bool in_water;
-		if (flags & 1)
+		dword wind_flags;
+		if (physics->flags & k_point_mover_wind_keep_direction_flag)
 		{
-			in_water = (flags >> 1) & 1;
-			level_wind_sample_cell((short)cell_slot, position->n, (byte)mode, &wind_velocity);
+			wind_flags = k_wind_keep_direction_flag;
 		}
 		else
 		{
-			in_water = level_wind_sample_location((byte const *)location, position->n, (byte)mode, &wind_velocity);
+			wind_flags = 0;
+		}
+		if (physics->flags & k_point_mover_wind_apply_damping_flag)
+		{
+			wind_flags |= k_wind_apply_damping_flag;
+		}
+		else
+		{
+			wind_flags &= ~k_wind_apply_damping_flag;
+		}
+
+		vector3f wind_velocity;
+		bool in_water;
+		if (flags & k_point_motion_use_wind_cell_flag)
+		{
+			in_water = (flags >> k_point_motion_in_water_bit) & 1;
+			level_wind_sample_cell((short)cell_slot, position->n, (byte)wind_flags, &wind_velocity);
+		}
+		else
+		{
+			in_water = level_wind_sample_location((byte const *)location, position->n, (byte)wind_flags, &wind_velocity);
 		}
 
 		// The unit mass of the medium adds to the point's own. gravity_scale is (medium - point) / (medium + point)
 		// of the densities: -1 falls with full gravity, 0 floats, 1 rises.
 		real total_unit_mass;
 		real gravity_scale;
-		real coefficient;
+		real drag_coefficient;
 		if (in_water)
 		{
 			total_unit_mass = g_physics_water_unit_mass + unit_mass;
 			gravity_scale = 1.0f - physics->density * 2.0f / (g_physics_globals->water_density + physics->density);
-			coefficient = physics->water_drag * radius_squared;
-			result = 2;
+			drag_coefficient = physics->water_drag * radius_squared;
+			result = k_point_motion_result_in_water_flag;
 		}
 		else
 		{
 			total_unit_mass = g_physics_air_unit_mass + unit_mass;
 			gravity_scale = 1.0f - physics->density * 2.0f / (g_physics_globals->air_density + physics->density);
-			coefficient = physics->air_drag * radius_squared;
-			result = 1;
+			drag_coefficient = physics->air_drag * radius_squared;
+			result = k_point_motion_result_in_air_flag;
 		}
-		if (physics->flags & 0x20)
+		if (physics->flags & k_point_mover_ignore_gravity_flag)
+		{
 			gravity_scale = 0.0f;
+		}
 
+		// Apply external force, gravity, and drag toward the wind velocity.
 		real drag;
 		real mass = total_unit_mass * radius_cubed;
 		if (mass != 0.0)
 		{
-			real scale = dt / mass;
-			drag = scale * coefficient;
+			real dt_over_mass = dt / mass;
+			drag = dt_over_mass * drag_coefficient;
 			if (0.0f > drag)
+			{
 				drag = 0.0f;
+			}
 			else if (drag > 1.0f)
+			{
 				drag = 1.0f;
+			}
 			if (force)
 			{
-				velocity->i += force->i * scale;
-				velocity->j += force->j * scale;
-				velocity->k += force->k * scale;
+				velocity->i += force->i * dt_over_mass;
+				velocity->j += force->j * dt_over_mass;
+				velocity->k += force->k * dt_over_mass;
 			}
 		}
 		else
 		{
-			drag = coefficient != 0.0f ? 1.0f : 0.0f;
+			drag = drag_coefficient != 0.0f ? 1.0f : 0.0f;
 		}
 
 		velocity->k += g_physics_globals->gravity * gravity_scale * dt;
@@ -138,11 +180,16 @@ long physics_move_point(dword flags, void const *mover_settings, s_location *loc
 		velocity->j += (wind_velocity.j - velocity->j) * drag;
 		velocity->k += (wind_velocity.k - velocity->k) * drag;
 
-		if (physics->flags & 2)
+		// Advance directly without collision, or trace and bounce up to the bounce limit.
+		if (physics->flags & k_point_mover_collide_level_geometry_flag)
+		{
 			collision_flags = k_collision_level_geometry_mask;
-		if (physics->flags & 4)
+		}
+		if (physics->flags & k_point_mover_collide_fog_flag)
+		{
 			collision_flags |= (k_collision_fog_planes_flag | k_collision_entering_solid_flag);
-		if (collision_flags == 0 || (flags & 4))
+		}
+		if (collision_flags == 0 || (flags & k_point_motion_no_collision_flag))
 		{
 			s_location new_location;
 
@@ -151,12 +198,14 @@ long physics_move_point(dword flags, void const *mover_settings, s_location *loc
 			position->z += velocity->k * dt;
 			location_find_for_position(&new_location, position);
 			if (new_location.leaf_index != NONE)
+			{
 				*location = new_location;
+			}
 		}
 		else
 		{
 			short bounce = 0;
-			while (dt != 0.0f && bounce < 3)
+			while (dt != 0.0f && bounce < k_point_motion_maximum_bounces)
 			{
 				vector3f displacement;
 				s_collision_test_result collision;
@@ -168,34 +217,47 @@ long physics_move_point(dword flags, void const *mover_settings, s_location *loc
 				if (!collision_trace_line(collision_flags, position, &displacement, NONE, NONE, &collision))
 				{
 					if (collision.end_location.leaf_index != NONE)
+					{
 						*location = *(s_location *)&collision.end_location;
+					}
 					*position = collision.point;
 					break;
 				}
 
-				real offset = radius > 0.005f ? 0.005f : radius;
-				if (collision.type == 2)
-					result |= 8;
-				else if (collision.type == 1)
-					result |= 4;
+				// Record the hit surface and reflect velocity off its plane.
+				real surface_offset = radius > k_point_motion_maximum_surface_offset ? k_point_motion_maximum_surface_offset : radius;
+				if (collision.type == _collision_hit_fog_plane)
+				{
+					result |= k_point_motion_result_hit_fog_flag;
+				}
+				else if (collision.type == _collision_hit_level)
+				{
+					result |= k_point_motion_result_hit_level_flag;
+				}
 				if (normal)
+				{
 					*normal = collision.plane.n;
+				}
 				if (material_type)
+				{
 					*material_type = collision.material_type;
+				}
 
-				vector3f along;
+				vector3f normal_velocity;
 				vector3f_scale(&collision.plane.n,
 					velocity->i * collision.plane.i + (velocity->j * collision.plane.j + velocity->k * collision.plane.k),
-					&along);
-				vector3f tangent = { velocity->i - along.i, velocity->j - along.j, velocity->k - along.k };
-				velocity->i = (1.0f - physics->tangential_loss) * tangent.i - physics->restitution * along.i;
-				velocity->j = (1.0f - physics->tangential_loss) * tangent.j - physics->restitution * along.j;
-				velocity->k = (1.0f - physics->tangential_loss) * tangent.k - physics->restitution * along.k;
+					&normal_velocity);
+				vector3f tangent_velocity = { velocity->i - normal_velocity.i, velocity->j - normal_velocity.j, velocity->k - normal_velocity.k };
+				velocity->i = (1.0f - physics->tangential_loss) * tangent_velocity.i - physics->restitution * normal_velocity.i;
+				velocity->j = (1.0f - physics->tangential_loss) * tangent_velocity.j - physics->restitution * normal_velocity.j;
+				velocity->k = (1.0f - physics->tangential_loss) * tangent_velocity.k - physics->restitution * normal_velocity.k;
 				if (collision.end_location.leaf_index != NONE)
+				{
 					*location = *(s_location *)&collision.end_location;
-				position->x = collision.plane.i * offset + collision.point.x;
-				position->y = collision.plane.j * offset + collision.point.y;
-				position->z = collision.plane.k * offset + collision.point.z;
+				}
+				position->x = collision.plane.i * surface_offset + collision.point.x;
+				position->y = collision.plane.j * surface_offset + collision.point.y;
+				position->z = collision.plane.k * surface_offset + collision.point.z;
 				dt -= collision.t * dt;
 				bounce++;
 			}

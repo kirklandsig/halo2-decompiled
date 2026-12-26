@@ -10,6 +10,15 @@
 #include "game_time_and_random.h"
 #include "tag_function.h"
 
+enum
+{
+	k_function_color_count = 4,
+	_function_periodic = 3
+};
+
+#define k_function_output_kind_mask 0xf0
+#define k_interpolator_toggle_seconds 2.0f
+
 /* The high four flag bits identify the output kind. The bounds share storage with the color values. */
 struct s_function_header
 {
@@ -19,13 +28,8 @@ struct s_function_header
 	union
 	{
 		real_bounds bounds;
-		dword colors[4];
+		dword colors[k_function_color_count];
 	};
-};
-
-enum
-{
-	_function_periodic = 3
 };
 
 /* Add accumulated input before evaluating the tag function. Apply any scale to the fraction before
@@ -54,7 +58,7 @@ real __stdcall interpolator_evaluate(long index, real value)
 					scale = interpolator_evaluate(definition->scale_index, scale_state->value);
 				result = scale * output;
 				s_function_header const *header = (s_function_header const *)function_data->address;
-				if (!(header->flags & 0xf0))
+				if (!(header->flags & k_function_output_kind_mask))
 				{
 					real lo = header->bounds.lo;
 					real hi = header->bounds.hi;
@@ -97,13 +101,13 @@ real interpolator_current_value(long name, bool evaluate)
 	return result;
 }
 
-__forceinline real interpolator_sample(s_interpolator_state *state, real value)
+__forceinline real interpolator_sample(s_interpolator_state *state, real fraction)
 {
 	if (state->smooth)
-		value = cosine_transition_evaluate(value);
+		fraction = cosine_transition_evaluate(fraction);
 	else
-		value = value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value);
-	return (1.0f - value) * state->start_value + state->target_value * value;
+		fraction = fraction < 0.0f ? 0.0f : (fraction > 1.0f ? 1.0f : fraction);
+	return (1.0f - fraction) * state->start_value + state->target_value * fraction;
 }
 
 /* Sample between the start and target values, clamping the fraction to the range from 0 to 1. */
@@ -162,7 +166,7 @@ real interpolator_value_after(long name, real value, bool evaluate)
 	return result;
 }
 
-/* Update active values before accumulating input for the tick. An active ramp with zero or negative duration
+/* Update active values before accumulating input for the frame. An active ramp with zero or negative duration
    gets a raw value of zero. Only interpolators with neither an input nor a scale can supply input. */
 // @retail 0x134e00
 void interpolators_update(real delta)
@@ -450,7 +454,7 @@ void interpolators_toggle_last_used(void)
 			s_interpolator_state *state = interpolator_get(name, &index);
 			real value = interpolator_state_value(state);
 			real target = interpolator_toggle_target(value);
-			interpolator_start(name, target, 2.0f);
+			interpolator_start(name, target, k_interpolator_toggle_seconds);
 		}
 	}
 }

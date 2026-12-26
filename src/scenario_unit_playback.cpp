@@ -18,12 +18,33 @@
 #include "unit_object_type.h"
 #include "vehicles.h"
 
+enum
+{
+	k_recorded_animation_limit = 1,
+	k_recorded_animation_version_count = 4,
+	_unit_active_bit = 0
+};
+
+#define k_recorded_animation_frames_per_second 30.0f
+
+/* Bit positions and masks in s_recorded_animation::flags. */
+#define _recorded_animation_finished_bit 0
+#define _recorded_animation_saved_active_bit 2
+#define k_recorded_animation_finished_flag 1
+#define k_recorded_animation_saved_active_flag 4
+#define k_recorded_animation_delete_unit_flag 8
+#define k_recorded_animation_fix_vehicle_motion_flag 0x10
+
+/* Flag mask and bit position in s_unit_record::state_flags. */
+#define k_unit_active_flag 1
+#define _unit_ignore_crew_controls_bit 22
+
 s_record_pool *g_unit_recording_playbacks;
 
 // @retail 0x1fb2f0
 void recorded_animation_allocate_pool(void)
 {
-	g_unit_recording_playbacks = data_new_inlined("recorded animations", 1, sizeof(s_recorded_animation), 0, g_game_state_allocator);
+	g_unit_recording_playbacks = data_new_inlined("recorded animations", k_recorded_animation_limit, sizeof(s_recorded_animation), 0, g_game_state_allocator);
 }
 
 // @retail 0x1fb330
@@ -54,7 +75,7 @@ bool recorded_animation_playing(long object_index)
 	iterator.datum_index = NONE;
 	while ((animation = (s_recorded_animation *)recorded_animation_iterator_next(&iterator, g_unit_recording_playbacks)) != 0)
 	{
-		if (animation->object_index == object_index && !(animation->flags & 1))
+		if (animation->object_index == object_index && !(animation->flags & k_recorded_animation_finished_flag))
 		{
 			result = true;
 			break;
@@ -123,7 +144,7 @@ long recorded_animation_get_frames(long object_index)
 
 	if (animation && animation->object_index == object_index)
 	{
-		frames = (real)animation->remaining_ticks * g_game_time_globals->seconds_per_tick * 30.0f;
+		frames = (real)animation->remaining_ticks * g_game_time_globals->seconds_per_tick * k_recorded_animation_frames_per_second;
 		result = real_to_long(frames);
 	}
 
@@ -131,7 +152,7 @@ long recorded_animation_get_frames(long object_index)
 }
 
 /* Recording versions 1 through 4 select codecs by a zero-based index. */
-extern s_recorded_animation_version const *const g_recorded_animation_versions_table[4] =
+extern s_recorded_animation_version const *const g_recorded_animation_versions_table[k_recorded_animation_version_count] =
 {
 	&g_recorded_animation_legacy_version,
 	&g_recorded_animation_legacy_version,
@@ -218,16 +239,16 @@ bool recorded_animation_start(long unit_index, short recording_index, long flags
 					animation->remaining_ticks = recording->length_ticks;
 					animation->cursor = recording->control_stream;
 					animation->version = recording->version - 1;
-					animation->flags &= ~1;
+					animation->flags &= ~k_recorded_animation_finished_flag;
 					g_recorded_animation_versions_table[animation->version]->initialize((s_recorded_animation_directions *)animation->controller,
 						(playback_unit_control_view *)animation->control, &animation->cursor, recording->control_version);
 					unit_set_active(unit_index, true);
-					SET_FLAG(animation->flags, 2, unit_is_active(unit_index));
+					SET_FLAG(animation->flags, _recorded_animation_saved_active_bit, unit_is_active(unit_index));
 					long object_offset = (unit_index & 0xffff) * sizeof(s_recorded_animation_object_header);
 					dword *object_flags = &((s_recorded_animation_object_header *)(g_object_headers->data + object_offset))->object->flags;
-					*object_flags &= ~1;
+					*object_flags &= ~k_unit_active_flag;
 					object_flags = &((s_recorded_animation_object_header *)(g_object_headers->data + object_offset))->object->flags;
-					*object_flags |= 1 << 22;
+					*object_flags |= 1 << _unit_ignore_crew_controls_bit;
 					animation->flags |= (word)flags;
 					result = true;
 				}
@@ -249,7 +270,7 @@ struct s_recorded_animation_object_datum
 	s_recorded_animation_object *object;
 };
 
-/* Only object types 0 and 1 are units. */
+/* Return the object header only when the object is a unit (biped or vehicle). */
 static inline s_recorded_animation_object_datum *recorded_animation_unit_datum_try_and_get(long object_index)
 {
 	s_recorded_animation_object_datum *datum = (s_recorded_animation_object_datum *)datum_get_inlined(g_object_headers, object_index);
@@ -261,9 +282,9 @@ static inline s_recorded_animation_object_datum *recorded_animation_unit_datum_t
 	return result;
 }
 
-/* Apply controls until the decoder signals the end. On the next tick, clear unit bit 22, ask
-   unit_set_active to deactivate the unit and release the record. Bit 3 requests deletion of a unit
-   without a player and bit 4 fixes vehicle motion. */
+/* Apply controls until the decoder signals the end. On the next tick, restore the unit's active flag,
+   re-enable crew controls, ask unit_set_active to deactivate the unit and release the record. The end
+   flags can also request deletion of a unit without a player or fix vehicle motion. */
 // @retail 0x1fb510
 void recorded_animation_update(void)
 {
@@ -281,7 +302,7 @@ void recorded_animation_update(void)
 
 		if (unit && unit->object)
 		{
-			if (!(animation->flags & 1))
+			if (!(animation->flags & k_recorded_animation_finished_flag))
 			{
 				bool finished;
 
@@ -290,21 +311,21 @@ void recorded_animation_update(void)
 					(playback_unit_control_view *)animation->control, &animation->unconsumed_ticks, &animation->cursor);
 				animation->unconsumed_ticks++;
 				unit_apply_control_state(animation->object_index, animation->control);
-				SET_FLAG(animation->flags, 0, finished);
+				SET_FLAG(animation->flags, _recorded_animation_finished_bit, finished);
 			}
 			else
 			{
-				recorded_animation_object_set_flag(animation->object_index, 0, (animation->flags & 4) != 0);
-				recorded_animation_object_set_flag(animation->object_index, 22, false);
+				recorded_animation_object_set_flag(animation->object_index, _unit_active_bit, (animation->flags & k_recorded_animation_saved_active_flag) != 0);
+				recorded_animation_object_set_flag(animation->object_index, _unit_ignore_crew_controls_bit, false);
 				unit_set_active(animation->object_index, false);
-				if (animation->flags & 8)
+				if (animation->flags & k_recorded_animation_delete_unit_flag)
 				{
 					long object_index = animation->object_index;
 
 					if (object_index != NONE && !object_is_tied_to_player(object_index))
 						object_request_deletion(object_index);
 				}
-				if (animation->flags & 0x10)
+				if (animation->flags & k_recorded_animation_fix_vehicle_motion_flag)
 					vehicle_set_fixed_motion(animation->object_index, true);
 				record_pool_release(g_unit_recording_playbacks, iterator.datum_index);
 			}

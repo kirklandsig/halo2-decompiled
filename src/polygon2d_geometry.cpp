@@ -10,10 +10,33 @@
 #include "polygon2d_geometry.h"
 
 #define k_real_epsilon 0.0001f
+#define k_convex_hull_minimum_edge_length 0.000244140625f
 #define MAXIMUM_POLYGON_POINTS 48
 #define FLAG(bit) (1 << (bit))
 #define TEST_FLAG(flags, bit) (((flags) & FLAG(bit)) != 0)
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
+
+enum
+{
+	k_minimum_polygon_points = 3,
+	k_maximum_clip_to_line_points = 128,
+	k_maximum_clip_polygon_points = 512
+};
+
+enum e_polygon2d_clip_side
+{
+	_clip_side_on_line = NONE,
+	_clip_side_negative = 0,
+	_clip_side_positive = 1
+};
+
+enum e_polygon2d_affine_dimension
+{
+	_affine_dimension_empty = NONE,
+	_affine_dimension_point = 0,
+	_affine_dimension_line = 1,
+	_affine_dimension_plane = 2
+};
 
 struct vector2f { real i, j; };
 
@@ -33,7 +56,7 @@ PRIVATE __forceinline bool polygon2d_write_clip_intersection(plane2f const *plan
 	real dx = (first->x - second->x);
 	real dy = first->y - second->y;
 	real denominator = plane->n.i * dx + plane->n.j * dy;
-	if ((denominator < -0.0001f || denominator > 0.0001f) && count < capacity)
+	if ((denominator < -k_real_epsilon || denominator > k_real_epsilon) && count < capacity)
 	{
 		real dot = (first->y * plane->n.j) + (first->x * plane->n.i);
 		fraction = (dot - plane->d) / denominator;
@@ -51,79 +74,91 @@ PRIVATE __forceinline bool polygon2d_write_clip_intersection(plane2f const *plan
 short polygon2d_clip_to_line(short count, point2f const *points, plane2f const *plane,
 	real epsilon, short capacity, point2f *output)
 {
-	point2f copy[128];
-	long sides[128];
+	point2f copy[k_maximum_clip_to_line_points];
+	long sides[k_maximum_clip_to_line_points];
 	if (points == output)
 	{
 		memcpy(copy, points, count * sizeof(point2f));
 		points = copy;
 	}
 	long original_count = count;
-	long positive = 0;
-	long negative = 0;
+	long positive_count = 0;
+	long negative_count = 0;
 	for (long i = 0; i < original_count; i++)
 	{
 		real distance = points[i].y * plane->n.j + points[i].x * plane->n.i - plane->d;
 		if (distance > epsilon)
 		{
-			sides[i] = 1;
-			positive++;
+			sides[i] = _clip_side_positive;
+			positive_count++;
 		}
 		else if (0.f - epsilon > distance)
 		{
-			sides[i] = 0;
-			negative++;
+			sides[i] = _clip_side_negative;
+			negative_count++;
 		}
 		else
-			sides[i] = NONE;
+		{
+			sides[i] = _clip_side_on_line;
+		}
 	}
-	long result = 0;
-	if (!negative)
+	long output_count = 0;
+	if (!negative_count)
 	{
 		memcpy(output, points, original_count * sizeof(point2f));
 		return (short)original_count;
 	}
-	if (!positive)
+	if (!positive_count)
+	{
 		return 0;
+	}
 	long previous = original_count - 1;
 	for (long current = 0; current < original_count; previous = current++)
 	{
 		long side = sides[current];
-		if (side == 0)
+		if (side == _clip_side_negative)
 		{
-			if (sides[previous] == 1)
+			if (sides[previous] == _clip_side_positive)
 			{
 				point2f const *previous_point = &points[previous];
-				if (polygon2d_write_clip_intersection(plane, &points[current], previous_point, result, capacity, &output[result]))
-					result++;
+				if (polygon2d_write_clip_intersection(plane, &points[current], previous_point, output_count, capacity, &output[output_count]))
+				{
+					output_count++;
+				}
 			}
 		}
 		else
 		{
 			point2f const *current_point = &points[current];
-			if (side == 1 && sides[previous] == 0)
+			if (side == _clip_side_positive && sides[previous] == _clip_side_negative)
 			{
 				point2f const *previous_point = &points[previous];
-				if (polygon2d_write_clip_intersection(plane, previous_point, current_point, result, capacity, &output[result]))
-					result++;
+				if (polygon2d_write_clip_intersection(plane, previous_point, current_point, output_count, capacity, &output[output_count]))
+				{
+					output_count++;
+				}
 			}
-			if (result < capacity)
-				output[result++] = *current_point;
+			if (output_count < capacity)
+			{
+				output[output_count++] = *current_point;
+			}
 		}
 	}
-	return (short)result;
+	return (short)output_count;
 }
 
 /* Scales the vector to length 1 and returns its old length; a vector too short stays as it is and gives 0. */
-static inline real normalize2d(vector2f *v)
+static inline real normalize2d(vector2f *vector)
 {
-	real m = (real)sqrt(v->i * v->i + v->j * v->j);
-	if (fabs(m) < k_real_epsilon)
+	real length = (real)sqrt(vector->i * vector->i + vector->j * vector->j);
+	if (fabs(length) < k_real_epsilon)
+	{
 		return 0.f;
-	real inv = 1.f / m;
-	v->i = inv * v->i;
-	v->j = v->j * inv;
-	return m;
+	}
+	real inverse_length = 1.f / length;
+	vector->i = inverse_length * vector->i;
+	vector->j = vector->j * inverse_length;
+	return length;
 }
 
 /* Whether the two points are at least the epsilon apart on either axis. */
@@ -153,17 +188,17 @@ short polygon2d_get_affine_dimension(short count, point2f const *points)
 	point2f first;
 	plane2f line;
 	vector2f *normal = &line.n;
-	short state = NONE;
+	short dimension = _affine_dimension_empty;
 
-	for (short i = 0; state < 2 && i < count; i++)
+	for (short i = 0; dimension < _affine_dimension_plane && i < count; i++)
 	{
-		switch (state)
+		switch (dimension)
 		{
-		case NONE:
+		case _affine_dimension_empty:
 			first = points[i];
-			state = 0;
+			dimension = _affine_dimension_point;
 			break;
-		case 0:
+		case _affine_dimension_point:
 			{
 				bool valid = false;
 				line.n.i = first.y - points[i].y;
@@ -178,17 +213,21 @@ short polygon2d_get_affine_dimension(short count, point2f const *points)
 					line.d = 0.f;
 				}
 				if (valid)
-					state = 1;
+				{
+					dimension = _affine_dimension_line;
+				}
 			}
 			break;
-		case 1:
+		case _affine_dimension_line:
 			if (!(fabs(normal->i * points[i].x + normal->j * points[i].y - line.d) < k_real_epsilon))
-				state = 2;
+			{
+				dimension = _affine_dimension_plane;
+			}
 			break;
 		}
 	}
 
-	return state;
+	return dimension;
 }
 
 // Builds the convex hull of the x and y coordinates of the points; points after the 48th are left out.
@@ -198,7 +237,9 @@ long polygon2d_build_xy_hull(long count, point3f const *points, point2f *hull)
 	point2f points2d[MAXIMUM_POLYGON_POINTS];
 
 	if (count > MAXIMUM_POLYGON_POINTS)
+	{
 		count = MAXIMUM_POLYGON_POINTS;
+	}
 	for (long i = 0; i < count; i++)
 	{
 		points2d[i].x = points[i].x;
@@ -233,10 +274,12 @@ long polygon2d_build_convex_hull(long count, point2f const *points, point2f *hul
 	}
 
 	short hull_count = polygon2d_get_convex_hull_indices(unique_count, unique_points, indices);
-	if (hull_count >= 3)
+	if (hull_count >= k_minimum_polygon_points)
 	{
 		for (long i = 0; i < hull_count; i++)
+		{
 			hull[i] = unique_points[indices[i]];
+		}
 	}
 	else
 	{
@@ -253,8 +296,9 @@ short polygon2d_get_convex_hull_indices(short count, point2f const *points, shor
 {
 	short hull_count = 0;
 
-	if (polygon2d_get_affine_dimension(count, points) == 2)
+	if (polygon2d_get_affine_dimension(count, points) == _affine_dimension_plane)
 	{
+		// Find the starting vertex: lowest y, breaking ties within epsilon toward the leftmost x.
 		short current;
 		bool left_start = false;
 		real previous_angle = 0.f;
@@ -272,6 +316,7 @@ short polygon2d_get_convex_hull_indices(short count, point2f const *points, shor
 			}
 		}
 
+		// Walk counterclockwise around the hull by picking the smallest left turn at each vertex.
 		do
 		{
 			if (hull_count < count)
@@ -288,12 +333,14 @@ short polygon2d_get_convex_hull_indices(short count, point2f const *points, shor
 					real dx = points[current].x - points[j].x;
 					real dy = points[current].y - points[j].y;
 					real distance = (real)sqrt(dx * dx + dy * dy);
-					if (distance > 0.000244140625f)
+					if (distance > k_convex_hull_minimum_edge_length)
 					{
 						real angle = (real)atan2(points[j].y - points[current].y, points[j].x - points[current].x);
 						real delta = angle - previous_angle;
 						while (delta < -k_real_epsilon)
+						{
 							delta += g_polygon2d_full_turn_radians;
+						}
 						if (delta < best_delta - k_real_epsilon ||
 							!(delta > best_delta + k_real_epsilon) &&
 							(j == indices[0] || next != indices[0] && distance > best_distance))
@@ -309,11 +356,17 @@ short polygon2d_get_convex_hull_indices(short count, point2f const *points, shor
 				current = next;
 				previous_angle = best_angle;
 				if (current == NONE)
+				{
 					break;
+				}
 				if (!left_start)
+				{
 					left_start = points2d_differ(&points[indices[0]], &points[current]);
+				}
 				if (current == indices[0])
+				{
 					break;
+				}
 			}
 			else
 			{
@@ -331,7 +384,9 @@ short polygon2d_get_convex_hull_indices(short count, point2f const *points, shor
 						}
 					}
 					if (j < i)
+					{
 						goto done_loop;
+					}
 				}
 				break;
 			}
@@ -343,10 +398,10 @@ done_loop:;
 	return hull_count;
 }
 
-PRIVATE __forceinline void polygon2d_subtract_points(point2f const *a, point2f const *b, vector2f *result)
+PRIVATE __forceinline void polygon2d_subtract_points(point2f const *to, point2f const *from, vector2f *result)
 {
-	result->i = a->x - b->x;
-	result->j = a->y - b->y;
+	result->i = to->x - from->x;
+	result->j = to->y - from->y;
 }
 
 // Whether the point is inside the convex polygon or outside it by no more than the radius. The distance is
@@ -411,18 +466,23 @@ bool polygon2d_is_point_inside(point2f const *points, short count, point2f const
 short polygon2d_clip_with_vertex_mask(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)
 {
-	point2f copy[512];
-	short result = 0;
-	bool positive = false;
-	bool negative = false;
-	dword mask = 0;
+	point2f copy[k_maximum_clip_polygon_points];
+	short output_count = 0;
+	bool has_positive = false;
+	bool has_negative = false;
+	dword output_mask = 0;
 	if (clipped)
+	{
 		*clipped = false;
+	}
+	// Copy the input into a stack buffer when clipping in place.
 	if (points == output)
 	{
 		memcpy(copy, points, count * sizeof(point2f));
 		points = copy;
 	}
+
+	// Walk each edge, writing plane intersections and retained vertices while dropping near duplicates.
 	short total = count;
 	point2f const *previous = &points[total - 1];
 	real previous_distance = (previous->y * plane->n.j) + (previous->x * plane->n.i) - plane->d;
@@ -433,111 +493,138 @@ short polygon2d_clip_with_vertex_mask(point2f *output, short count, point2f cons
 		real distance = current->y * plane->n.j + plane->n.i * current->x - plane->d;
 		bool inside = distance >= 0.f;
 		if (distance > epsilon)
-			positive = true;
+		{
+			has_positive = true;
+		}
 		else if (0.f - epsilon > distance)
-			negative = true;
+		{
+			has_negative = true;
+		}
 		if (inside != previous_inside)
 		{
-			if (result == capacity)
+			if (output_count == capacity)
 			{
-				result = NONE;
+				output_count = NONE;
 				break;
 			}
 			if (clipped)
+			{
 				*clipped = true;
+			}
 			real dx = previous->x - current->x;
 			real fraction = 0.f;
 			real dy = previous->y - current->y;
 			real denominator = plane->n.i * dx + dy * plane->n.j;
 			real unclamped;
 			if (denominator != 0.f)
+			{
 				unclamped = 0.f - (current->y * plane->n.j + plane->n.i * current->x - plane->d) / denominator;
+			}
 			else
+			{
 				unclamped = fraction;
+			}
 			fraction = unclamped < 0.f ? 0.f : unclamped > 1.f ? 1.f : unclamped;
-			output[result].x = dx * fraction + current->x;
-			output[result].y = dy * fraction + current->y;
-			mask |= FLAG(result);
-			result++;
-			if (result != 1 && (polygon2d_is_same_point(output, &output[result - 1], epsilon) ||
-				polygon2d_is_same_point(&output[result - 2], &output[result - 1], epsilon)))
-				result--;
+			output[output_count].x = dx * fraction + current->x;
+			output[output_count].y = dy * fraction + current->y;
+			output_mask |= FLAG(output_count);
+			output_count++;
+			if (output_count != 1 && (polygon2d_is_same_point(output, &output[output_count - 1], epsilon) ||
+				polygon2d_is_same_point(&output[output_count - 2], &output[output_count - 1], epsilon)))
+			{
+				output_count--;
+			}
 		}
 		if (inside)
 		{
-			if (result == capacity)
+			if (output_count == capacity)
 			{
-				result = NONE;
+				output_count = NONE;
 				break;
 			}
-			output[result] = *current;
-			SET_FLAG(mask, result, point_mask ? TEST_FLAG(*point_mask, i) : false);
-			result++;
-			if (result != 1 && (polygon2d_is_same_point(output, &output[result - 1], epsilon) ||
-				polygon2d_is_same_point(&output[result - 2], &output[result - 1], epsilon)))
-				result--;
+			output[output_count] = *current;
+			SET_FLAG(output_mask, output_count, point_mask ? TEST_FLAG(*point_mask, i) : false);
+			output_count++;
+			if (output_count != 1 && (polygon2d_is_same_point(output, &output[output_count - 1], epsilon) ||
+				polygon2d_is_same_point(&output[output_count - 2], &output[output_count - 1], epsilon)))
+			{
+				output_count--;
+			}
 		}
 		previous = current;
 		previous_inside = inside;
 	}
+
 	// Overflow restores the input and returns NONE. Otherwise no distance above epsilon means no polygon.
 	// With a positive distance above epsilon and none below -epsilon, the original count and points
 	// override the three-point minimum. Neither copy restores the mask or checks capacity.
-	if (result != NONE)
+	if (output_count != NONE)
 	{
-		if (result < 3)
-			result = 0;
-		if (!positive)
-			result = 0;
-		else if (!negative)
+		if (output_count < k_minimum_polygon_points)
+		{
+			output_count = 0;
+		}
+		if (!has_positive)
+		{
+			output_count = 0;
+		}
+		else if (!has_negative)
 		{
 			memcpy(output, points, total * sizeof(point2f));
-			result = total;
+			output_count = total;
 		}
 	}
 	else
+	{
 		memcpy(output, points, total * sizeof(point2f));
+	}
 	if (point_mask)
-		*point_mask = mask;
-	return result;
+	{
+		*point_mask = output_mask;
+	}
+	return output_count;
 }
 
 // Clips against each edge of the convex polygon, skipping edges shorter than 0.0001. Each call to
 // polygon2d_clip_to_line takes at most 128 input points and never returns NONE.
 // @retail 0x23a2b0
 short polygon2d_clip_to_polygon(short count, point2f const *points, short clip_count,
-    point2f const *clip, short capacity, point2f *output, real epsilon)
+	point2f const *clip, short capacity, point2f *output, real epsilon)
 {
-    point2f buffers[2][512];
-    for (short i = 0; i < clip_count && count > 0; i++)
-    {
-        short previous = i ? i - 1 : clip_count - 1;
-        point2f *destination = i == clip_count - 1 ? output : buffers[i & 1];
-        plane2f plane;
-        plane.n.i = clip[previous].y - clip[i].y;
-        plane.n.j = clip[i].x - clip[previous].x;
-        real length = (real)sqrt(plane.n.i * plane.n.i + plane.n.j * plane.n.j);
-        if (!(fabs(length) < 0.0001f))
-        {
-            real inverse = 1.f / length;
-            plane.n.i *= inverse;
-            plane.n.j *= inverse;
-        }
-        else
-            length = 0.f;
-        if (length != 0.f)
-        {
-            plane.d = plane.n.i * clip[i].x + plane.n.j * clip[i].y;
-            count = polygon2d_clip_to_line(count, points, &plane, epsilon, capacity, destination);
-            if (count == NONE)
-                return NONE;
-        }
-        else
-        {
-            plane.d = 0.f;
-            memcpy(destination, points, count * sizeof(point2f));
-        }
-        points = destination;
-    }
-    return count;
+	point2f buffers[2][k_maximum_clip_polygon_points];
+	for (short i = 0; i < clip_count && count > 0; i++)
+	{
+		short previous = i ? i - 1 : clip_count - 1;
+		point2f *destination = i == clip_count - 1 ? output : buffers[i & 1];
+		plane2f plane;
+		plane.n.i = clip[previous].y - clip[i].y;
+		plane.n.j = clip[i].x - clip[previous].x;
+		real length = (real)sqrt(plane.n.i * plane.n.i + plane.n.j * plane.n.j);
+		if (!(fabs(length) < k_real_epsilon))
+		{
+			real inverse_length = 1.f / length;
+			plane.n.i *= inverse_length;
+			plane.n.j *= inverse_length;
+		}
+		else
+		{
+			length = 0.f;
+		}
+		if (length != 0.f)
+		{
+			plane.d = plane.n.i * clip[i].x + plane.n.j * clip[i].y;
+			count = polygon2d_clip_to_line(count, points, &plane, epsilon, capacity, destination);
+			if (count == NONE)
+			{
+				return NONE;
+			}
+		}
+		else
+		{
+			plane.d = 0.f;
+			memcpy(destination, points, count * sizeof(point2f));
+		}
+		points = destination;
+	}
+	return count;
 }

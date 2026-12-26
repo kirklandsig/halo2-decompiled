@@ -9,6 +9,11 @@
 #include "structure_cluster_portals.h"
 #include "collision_shape_construction.h"
 
+enum
+{
+	k_prism_vertex_limit = 8
+};
+
 struct s_bsp3d;
 struct s_collision_bsp_geometry;
 struct s_collision_shape_collection;
@@ -35,7 +40,7 @@ void collision_bsp_build_face_prism(long surface_index, s_collision_bsp_geometry
 	long object_index, long bsp_position, s_collision_shape_collection *collection)
 {
 	s_collision_bsp_surface_view const *surface = &(*(s_collision_bsp_surface_view const *const *)((byte const *)source + 0x2c))[surface_index];
-	point3f points[8];
+	point3f points[k_prism_vertex_limit];
 	short point_count = collision_bsp_get_surface_vertices((s_bsp3d const *)source, surface_index, points);
 	plane3f plane;
 	bsp3d_get_plane((s_bsp3d const *)source, surface->plane_index, &plane);
@@ -83,12 +88,12 @@ void collision_bsp_build_face_prism(long surface_index, s_collision_bsp_geometry
 // @retail 0x245aa0
 void collision_bsp_expand_sphere_hits(s_bsp_sphere_hits const *hits, s_collision_bsp_geometry const *source,
 	transform4x3f const *matrix, real height, real thickness,
-	long object_index, long position, s_collision_shape_collection *collection)
+	long object_index, long bsp_position, s_collision_shape_collection *collection)
 {
 	for (long vertex_hit_index = 0; vertex_hit_index < hits->vertices.count; ++vertex_hit_index)
-		collision_bsp_build_vertex_capsule(source, hits->vertices.indices[vertex_hit_index], matrix, height, thickness, object_index, position, (s_line_list *)collection);
+		collision_bsp_build_vertex_capsule(source, hits->vertices.indices[vertex_hit_index], matrix, height, thickness, object_index, bsp_position, (s_line_list *)collection);
 	for (long edge_hit_index = 0; edge_hit_index < hits->edges.count; ++edge_hit_index)
-		collision_bsp_add_edge(source, hits->edges.indices[edge_hit_index], matrix, height, thickness, object_index, position, collection);
+		collision_bsp_add_edge(source, hits->edges.indices[edge_hit_index], matrix, height, thickness, object_index, bsp_position, collection);
 	for (long surface_hit_index = 0; surface_hit_index < hits->surfaces.count; ++surface_hit_index)
-		collision_bsp_build_face_prism(hits->surfaces.indices[surface_hit_index], source, matrix, height, thickness, object_index, position, collection);
+		collision_bsp_build_face_prism(hits->surfaces.indices[surface_hit_index], source, matrix, height, thickness, object_index, bsp_position, collection);
 }

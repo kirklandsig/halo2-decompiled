@@ -6,8 +6,53 @@
 #include "impacts.h"
 #include "physics_model_blocks.h"
 
-// Gets the tag block of the constraints of one kind and the size of its elements. key->type is the kind: 0
-// hinge, 1 limited hinge, 2 ragdoll joint, 3 spring, 4 ball and socket, 5 prismatic joint.
+enum
+{
+	_physics_constraint_hinge = 0,
+	_physics_constraint_limited_hinge = 1,
+	_physics_constraint_ragdoll = 2,
+	_physics_constraint_spring = 3,
+	_physics_constraint_ball_and_socket = 4,
+	_physics_constraint_prismatic = 5
+};
+
+enum
+{
+	k_hinge_constraint_size = 0x78,
+	k_limited_hinge_constraint_size = 0x84,
+	k_ragdoll_constraint_size = 0x94,
+	k_spring_constraint_size = 0x7c,
+	k_ball_and_socket_constraint_size = 0x78,
+	k_prismatic_constraint_size = 0x84
+};
+
+enum
+{
+	_physics_shape_sphere = 0,
+	_physics_shape_capsule = 1,
+	_physics_shape_box = 2,
+	_physics_shape_triangle = 3,
+	_physics_shape_convex_hull = 4,
+	_physics_shape_sphere_set = 5,
+	_physics_shape_phantom = 6,
+	_physics_shape_list = 14,
+	_physics_shape_tree = 15
+};
+
+#define k_sphere_element_size 0x80
+#define k_sphere_shape_offset 0x30
+#define k_sphere_set_element_size 0xb0
+#define k_capsule_element_size 0x50
+#define k_box_element_size 0x90
+#define k_box_shape_offset 0x40
+#define k_triangle_element_size 0x60
+#define k_convex_hull_element_size 0x100
+#define k_shape_list_element_size 0x38
+#define k_shape_tree_element_size 0x14
+#define k_phantom_shape_element_size 0x20
+#define k_tag_shape_header_size 0x20
+
+// Gets the tag block of the constraints of one kind and the size of its elements.
 // @retail 0x1eb1b0
 s_impact_tag_block *physics_model_constraint_block_get(
 	byte *physics_model,
@@ -18,29 +63,29 @@ s_impact_tag_block *physics_model_constraint_block_get(
 
 	switch (key->type)
 	{
-	case 0:
+	case _physics_constraint_hinge:
 		block = (s_impact_tag_block *)(physics_model + 0xb0);
-		*element_size = 0x78;
+		*element_size = k_hinge_constraint_size;
 		break;
-	case 1:
+	case _physics_constraint_limited_hinge:
 		block = (s_impact_tag_block *)(physics_model + 0xe8);
-		*element_size = 0x84;
+		*element_size = k_limited_hinge_constraint_size;
 		break;
-	case 2:
+	case _physics_constraint_ragdoll:
 		block = (s_impact_tag_block *)(physics_model + 0xb8);
-		*element_size = 0x94;
+		*element_size = k_ragdoll_constraint_size;
 		break;
-	case 3:
+	case _physics_constraint_spring:
 		block = (s_impact_tag_block *)(physics_model + 0xf8);
-		*element_size = 0x7c;
+		*element_size = k_spring_constraint_size;
 		break;
-	case 4:
+	case _physics_constraint_ball_and_socket:
 		block = (s_impact_tag_block *)(physics_model + 0xf0);
-		*element_size = 0x78;
+		*element_size = k_ball_and_socket_constraint_size;
 		break;
-	case 5:
+	case _physics_constraint_prismatic:
 		block = (s_impact_tag_block *)(physics_model + 0x100);
-		*element_size = 0x84;
+		*element_size = k_prismatic_constraint_size;
 		break;
 	default:
 		__assume(0);
@@ -62,21 +107,21 @@ struct s_physics_constraint_iterator
 void physics_model_constraint_iterator_begin(s_physics_constraint_iterator *iterator)
 {
 	byte *volatile element;
-	iterator->type = 0;
+	iterator->type = _physics_constraint_hinge;
 	iterator->index = 0;
 	s_physics_model_shape_key *key = (s_physics_model_shape_key *)&iterator->type;
 	for (;;)
 	{
-		long size;
-		s_impact_tag_block *block = physics_model_constraint_block_get(iterator->physics, key, &size);
+		long element_size;
+		s_impact_tag_block *block = physics_model_constraint_block_get(iterator->physics, key, &element_size);
 		if (key->index < block->count)
 		{
-			byte *value = block->address + key->index * size;
-			element = value;
-			if (value)
+			byte *constraint = block->address + key->index * element_size;
+			element = constraint;
+			if (constraint)
 				break;
 		}
-		if (key->type >= 5)
+		if (key->type >= _physics_constraint_prismatic)
 			break;
 		key->type++;
 		iterator->index = 0;
@@ -92,16 +137,16 @@ void physics_model_constraint_iterator_advance(s_physics_constraint_iterator *it
 	s_physics_model_shape_key *key = (s_physics_model_shape_key *)&iterator->type;
 	for (;;)
 	{
-		long size;
-		s_impact_tag_block *block = physics_model_constraint_block_get(iterator->physics, key, &size);
+		long element_size;
+		s_impact_tag_block *block = physics_model_constraint_block_get(iterator->physics, key, &element_size);
 		if (key->index < block->count)
 		{
-			byte *value = block->address + key->index * size;
-			element = value;
-			if (value)
+			byte *constraint = block->address + key->index * element_size;
+			element = constraint;
+			if (constraint)
 				break;
 		}
-		if (key->type >= 5)
+		if (key->type >= _physics_constraint_prismatic)
 			break;
 		key->type++;
 		iterator->index = 0;
@@ -116,15 +161,33 @@ void *physics_model_resolve_shape_key(short type, s_shape_block_table *table, sh
 	void *result = NULL;
 	switch (type)
 	{
-	case 0: result = (byte *)table->spheres.address + index * 0x80 + 0x30; break;
-	case 5: result = (byte *)table->sphere_sets.address + index * 0xb0 + 0x20; break;
-	case 1: result = (byte *)table->capsules.address + index * 0x50 + 0x20; break;
-	case 2: result = (byte *)table->boxes.address + index * 0x90 + 0x40; break;
-	case 3: result = (byte *)table->triangles.address + index * 0x60 + 0x20; break;
-	case 4: result = (byte *)table->convex_hulls.address + index * 0x100 + 0x20; break;
-	case 14: result = (byte *)table->shape_lists.address + index * 0x38; break;
-	case 15: result = (byte *)table->shape_trees.address + index * 0x14; break;
-	case 6: result = (byte *)table->phantom_shapes.address + index * 0x20; break;
+	case _physics_shape_sphere:
+		result = (byte *)table->spheres.address + index * k_sphere_element_size + k_sphere_shape_offset;
+		break;
+	case _physics_shape_sphere_set:
+		result = (byte *)table->sphere_sets.address + index * k_sphere_set_element_size + k_tag_shape_header_size;
+		break;
+	case _physics_shape_capsule:
+		result = (byte *)table->capsules.address + index * k_capsule_element_size + k_tag_shape_header_size;
+		break;
+	case _physics_shape_box:
+		result = (byte *)table->boxes.address + index * k_box_element_size + k_box_shape_offset;
+		break;
+	case _physics_shape_triangle:
+		result = (byte *)table->triangles.address + index * k_triangle_element_size + k_tag_shape_header_size;
+		break;
+	case _physics_shape_convex_hull:
+		result = (byte *)table->convex_hulls.address + index * k_convex_hull_element_size + k_tag_shape_header_size;
+		break;
+	case _physics_shape_list:
+		result = (byte *)table->shape_lists.address + index * k_shape_list_element_size;
+		break;
+	case _physics_shape_tree:
+		result = (byte *)table->shape_trees.address + index * k_shape_tree_element_size;
+		break;
+	case _physics_shape_phantom:
+		result = (byte *)table->phantom_shapes.address + index * k_phantom_shape_element_size;
+		break;
 	}
 	return result;
 }

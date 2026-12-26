@@ -49,8 +49,8 @@ s_squad_datum *squad_group_advance_subtree_cursor(s_squad_group_iterator *iterat
 				iterator->group = NULL;
 				return NULL;
 			}
-			long index = iterator->group->next_sibling_index;
-			if (index == NONE)
+			long group_index = iterator->group->next_sibling_index;
+			if (group_index == NONE)
 			{
 				iterator->group = squad_group_get(iterator->group->parent_index);
 				iterator->next_squad_index = iterator->group->first_squad_index;
@@ -59,9 +59,10 @@ s_squad_datum *squad_group_advance_subtree_cursor(s_squad_group_iterator *iterat
 			{
 				do
 				{
-					iterator->group = squad_group_get(index);
-					index = iterator->group->first_child_index;
-				} while (index != NONE);
+					iterator->group = squad_group_get(group_index);
+					group_index = iterator->group->first_child_index;
+				}
+				while (group_index != NONE);
 				iterator->next_squad_index = iterator->group->first_squad_index;
 			}
 		}

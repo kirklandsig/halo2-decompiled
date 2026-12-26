@@ -6,6 +6,13 @@
 #include "physical_memory.h"
 #include "physical_memory_candidates.h"
 
+enum
+{
+	k_candidate_maximum_age = 300
+};
+
+#define k_candidate_age_margin 150
+
 /* This view of s_block_candidate reads the most recent use of any block in the span and its page count. */
 struct s_block_candidate_view
 {
@@ -16,29 +23,29 @@ struct s_block_candidate_view
 };
 
 /* Caps each age at 300 ticks. If the ages differ by more than 150 ticks, the older span wins.
-   Otherwise a wins only if it has fewer pages. The pragmas keep this function out of line to match
+   Otherwise candidate wins only if it has fewer pages. The pragmas keep this function out of line to match
    the original's code. */
 #pragma auto_inline(off)
 // @retail 0x13d320
-bool physical_memory_candidate_is_better(s_page_cache_allocator const *physical, s_block_candidate_view const *a, s_block_candidate_view const *b)
+bool physical_memory_candidate_is_better(s_page_cache_allocator const *physical, s_block_candidate_view const *candidate, s_block_candidate_view const *best)
 {
 	bool result = false;
-	dword age_a = physical->time - a->time;
-	if (age_a > 300)
+	dword candidate_age = physical->time - candidate->time;
+	if (candidate_age > k_candidate_maximum_age)
 	{
-		age_a = 300;
+		candidate_age = k_candidate_maximum_age;
 	}
-	dword age_b = physical->time - b->time;
-	if (age_b > 300)
+	dword best_age = physical->time - best->time;
+	if (best_age > k_candidate_maximum_age)
 	{
-		age_b = 300;
+		best_age = k_candidate_maximum_age;
 	}
 
-	if ((long)(age_a + 150) < (long)age_b)
+	if ((long)(candidate_age + k_candidate_age_margin) < (long)best_age)
 	{
 		return false;
 	}
-	if ((long)age_a > (long)(age_b + 150) || a->pages < b->pages)
+	if ((long)candidate_age > (long)(best_age + k_candidate_age_margin) || candidate->pages < best->pages)
 	{
 		result = true;
 	}

@@ -4,12 +4,22 @@
 #include "real_math_types.h"
 #include "collision_bsp2d.h"
 
-/* A node splits the plane by a line. A child with 0x8000 set is a surface index, or -1 for none. */
+#define k_bsp2d_leaf_flag 0x8000
+#define k_bsp2d_index_mask 0x7fff
+
+enum e_bsp2d_child
+{
+	_bsp2d_child_negative = 0,
+	_bsp2d_child_positive,
+	k_bsp2d_child_count
+};
+
+/* A node splits the plane by a line. A child with k_bsp2d_leaf_flag set is a surface index, or NONE. */
 struct s_collision_bsp2d_node
 {
 	point2f normal;
 	real distance;
-	short children[2];
+	short children[k_bsp2d_child_count];
 };
 
 struct s_collision_bsp2d_tree
@@ -18,17 +28,17 @@ struct s_collision_bsp2d_tree
 	s_collision_bsp2d_node *nodes;
 };
 
-// Returns the surface that holds a point projected onto the tree's plane, or -1.
+// Returns the surface that holds a point projected onto the tree's plane, or NONE.
 // @retail 0x296520
-long collision_bsp2d_find_surface(s_collision_bsp2d_tree *tree, long index, point2f const *point)
+long collision_bsp2d_find_surface(s_collision_bsp2d_tree *tree, long node_index, point2f const *point)
 {
-	while (!(index & 0x8000))
+	while (!(node_index & k_bsp2d_leaf_flag))
 	{
-		s_collision_bsp2d_node *node = &tree->nodes[index & 0x7fff];
+		s_collision_bsp2d_node *node = &tree->nodes[node_index & k_bsp2d_index_mask];
 		real distance = node->normal.y * point->y + node->normal.x * point->x - node->distance;
-		index = node->children[distance >= 0.0f ? 1 : 0];
+		node_index = node->children[distance >= 0.0f ? _bsp2d_child_positive : _bsp2d_child_negative];
 	}
-	if (index != NONE)
-		return index & 0x7fff;
+	if (node_index != NONE)
+		return node_index & k_bsp2d_index_mask;
 	return NONE;
 }

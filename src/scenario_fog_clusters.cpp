@@ -9,7 +9,11 @@
 #include "scenario_fog_clusters.h"
 #include "structure_cluster_portals.h"
 
-#define MAXIMUM_CLUSTERS 512
+enum
+{
+	k_maximum_clusters = 512
+};
+
 #define k_fog_cluster_maximum_distance 10.0f
 
 /* Each 0x24-byte portal connects the clusters on either side of its plane. */
@@ -49,55 +53,55 @@ struct s_structure_bsp_planes_view;
 long scenario_fog_clusters_find(long cluster_index, point3f const *point, s_fog_cluster_distance *clusters)
 {
 	s_fog_structure_bsp *level_section = (s_fog_structure_bsp *)g_loaded_level_section;
-	dword visited[MAXIMUM_CLUSTERS / 32];
-	short indices[MAXIMUM_CLUSTERS];
-	long current = 0;
+	dword visited[k_game_cluster_mask_words];
+	short cluster_result_indices[k_maximum_clusters];
+	long current_index = 0;
 
 	memset(visited, 0, sizeof(visited));
 	clusters[0].cluster_index = cluster_index;
 	clusters[0].distance = 0.0f;
 	clusters[0].ramped_entry_index = NONE;
 	long count = 1;
-	indices[cluster_index] = (short)current;
+	cluster_result_indices[cluster_index] = (short)current_index;
 	visited[cluster_index >> 5] |= 1 << (cluster_index & 31);
 	do
 	{
-		s_fog_cluster_distance *entry = &clusters[current];
-		current++;
+		s_fog_cluster_distance *entry = &clusters[current_index];
+		current_index++;
 		s_fog_cluster *cluster = &level_section->clusters[entry->cluster_index];
 
 		for (long portal_index = 0; portal_index < cluster->portal_count; portal_index++)
 		{
 			s_fog_cluster_portal *portal = &level_section->portals[cluster->portal_indices[portal_index]];
-			long other = portal->front_cluster;
+			long other_cluster_index = portal->front_cluster;
 
-			if (other == entry->cluster_index)
-				other = portal->back_cluster;
-			if (other != NONE)
+			if (other_cluster_index == entry->cluster_index)
+				other_cluster_index = portal->back_cluster;
+			if (other_cluster_index != NONE)
 			{
 				real distance = structure_portal_distance_to_point((s_structure_bsp_planes_view const *)level_section, (s_bsp3d_disk const *)portal, point);
 
-				if (visited[other >> 5] & (1 << (other & 31)))
+				if (visited[other_cluster_index >> 5] & (1 << (other_cluster_index & 31)))
 				{
-					s_fog_cluster_distance *existing = &clusters[indices[other]];
+					s_fog_cluster_distance *existing_entry = &clusters[cluster_result_indices[other_cluster_index]];
 
-					if (distance > existing->distance)
-						distance = existing->distance;
-					existing->distance = distance;
+					if (distance > existing_entry->distance)
+						distance = existing_entry->distance;
+					existing_entry->distance = distance;
 				}
 				else if (k_fog_cluster_maximum_distance > distance)
 				{
-					indices[other] = (short)count;
-					clusters[count].cluster_index = other;
+					cluster_result_indices[other_cluster_index] = (short)count;
+					clusters[count].cluster_index = other_cluster_index;
 					clusters[count].distance = distance;
 					clusters[count].ramped_entry_index = NONE;
 					count++;
-					visited[other >> 5] |= 1 << (other & 31);
+					visited[other_cluster_index >> 5] |= 1 << (other_cluster_index & 31);
 				}
 			}
 		}
 	}
-	while (current < count);
+	while (current_index < count);
 	return count;
 }
 #pragma inline_depth(255)

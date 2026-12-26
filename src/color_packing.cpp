@@ -6,11 +6,14 @@
 #include "real_math_types.h"
 #include "color_packing.h"
 
+/* The blocks keep plain numbers: the port for other processors knows each block by its text
+   (port/compat/not_x86/source.py). A pixel has blue in its lowest byte, then green, red and alpha. */
+
 // The rounded components are combined without masks. Out-of-range RGB values can set bits in higher bytes.
 // @retail 0x131e50
 dword __cdecl pack_color4f(const color4f *color)
 {
-	long b, g, r, a;
+	long blue, green, red, alpha;
 	real scale = 255.0f;
 	dword pixel = 0;
 
@@ -26,14 +29,14 @@ dword __cdecl pack_color4f(const color4f *color)
 		fmul st(3), st(0)
 		fmul st(2), st(0)
 		fmulp st(1), st(0)
-		fistp b
-		fistp g
-		fistp r
-		fistp a
-		mov edx, b
-		mov ebx, g
-		mov ecx, r
-		mov eax, a
+		fistp blue
+		fistp green
+		fistp red
+		fistp alpha
+		mov edx, blue
+		mov ebx, green
+		mov ecx, red
+		mov eax, alpha
 		shl ebx, 8
 		shl ecx, 0x10
 		shl eax, 0x18

@@ -36,6 +36,59 @@
 #include "selected_source_pass.h"
 #include "render_filters_and_visibility.h"
 
+enum
+{
+	k_masked_list_all_flags = 0xffff,
+
+	_clip_bound_left = 0,
+	_clip_bound_right = 1,
+	_clip_bound_bottom = 2,
+	_clip_bound_top = 3,
+
+	_scenario_type_main_menu = 2,
+	_split_screen_layout_standard = 1,
+
+	k_view_double_aspect_percent = 200,
+	k_view_half_aspect_percent = 50,
+
+	k_default_viewport_width = 640,
+	k_default_viewport_height = 480,
+
+	_predicted_resource_request_all = 0,
+
+	k_layered_fog_view_state_count = 5
+};
+
+#define k_real_epsilon 0.0001f
+
+#define k_default_screen_width_real 640.0f
+#define k_default_screen_height_real 480.0f
+#define k_view_aspect_percent_scale 100
+#define k_view_default_fov_scale 0.785f
+#define k_view_wide_split_fov_scale 0.5f
+#define k_view_tall_split_fov_scale 0.8f
+#define k_standard_aspect_height_over_width 0.75f
+#define k_widescreen_aspect_scale (4.0f / 3.0f)
+#define k_widescreen_cutscene_tangent_scale 0.5625f
+#define k_resource_search_viewport_inset 48.0f
+
+#define k_ieee_float_exponent_shift 23
+#define k_ieee_float_exponent_mask 255
+#define k_ieee_float_exponent_bias 127
+#define k_ieee_float_mantissa_bits_bias 150
+#define k_ieee_float_mantissa_mask 0x7fffff
+#define k_ieee_float_implicit_bit 0x800000
+#define k_ieee_float_sign_shift 31
+
+#define k_tag_index_mask 0xffff
+#define k_random_lcg_multiplier 1664525
+#define k_random_lcg_increment 1013904223
+#define k_random_word_shift 16
+#define k_random_word_maximum_real 65535.0f
+#define k_random_sign_bit 0x80000000
+
+#define k_layered_fog_sheet_count 4
+
 struct s_masked_list;
 typedef void (__stdcall *masked_list_proc)(long value, short mask);
 void masked_list_iterate(s_masked_list const *list, long mask, masked_list_proc proc);
@@ -46,7 +99,7 @@ void lens_flares_submit_for_view(bool enabled)
 {
 	if (enabled)
 	{
-		masked_list_iterate(g_visibility_camera_query.legacy_lists.filtered, 0xffff, (masked_list_proc)light_submit_lens_flare);
+		masked_list_iterate(g_visibility_camera_query.legacy_lists.filtered, k_masked_list_all_flags, (masked_list_proc)light_submit_lens_flare);
 		sky_queue_light_flares();
 	}
 }
@@ -115,49 +168,49 @@ struct s_viewport_bounds
 
 // Returns true and writes left, right, bottom and top in clip space. The outer height spans -1 to 1
 // vertically. The viewport aspect sets the horizontal scale. Cropped and offset views and all views
-// in the main menu scenario (type 2) use the detail override.
+// in the main menu scenario use the detail override.
 // @retail 0x2f970
-bool render_camera_get_clip_bounds(s_render_camera_viewport const *view, real *out)
+bool render_camera_get_clip_bounds(s_render_camera_viewport const *view, real *clip_bounds)
 {
-    real center_x = (view->outer_right + view->outer_left) * 0.5f;
-    real center_y = (view->outer_top + view->outer_bottom) * 0.5f;
-    real vertical_scale = 2.0f / (view->outer_bottom - view->outer_top);
-    real horizontal_scale = (real)(view->bottom - view->top) / (view->right - view->left) * vertical_scale;
-    out[0] = (view->left - center_x) * horizontal_scale;
-    out[1] = (view->right - center_x) * horizontal_scale;
-    out[2] = (center_y - view->bottom) * vertical_scale;
-    out[3] = (center_y - view->top) * vertical_scale;
-    g_render_view_storage.uses_detail_override = view->crop || view->offset;
-    if (g_scenario)
-        g_render_view_storage.uses_detail_override |= g_scenario->type == 2;
-    if (view->crop)
-    {
-        real width = out[1] - out[0];
-        real new_width = view->crop_scale * width;
-        real x = ((view->center_x + 1.0f) * 0.5f) * width + out[0];
-        real height = out[3] - out[2];
-        real new_height = view->crop_scale * height;
-        real y = ((view->center_y + 1.0f) * 0.5f) * height + out[2];
-        out[0] = x - new_width * 0.5f;
-        out[1] = new_width * 0.5f + x;
-        out[2] = y - new_height * 0.5f;
-        out[3] = new_height * 0.5f + y;
-    }
-    else if (view->offset)
-    {
-        real x = (real)((out[1] - out[0]) * (1.0f / 640.0f)) * view->offset_x;
-        real y = (real)((out[3] - out[2]) * (1.0f / 480.0f)) * view->offset_y;
-        out[0] += x;
-        out[1] += x;
-        out[2] -= y;
-        out[3] -= y;
-    }
-    return true;
+	real center_x = (view->outer_right + view->outer_left) * 0.5f;
+	real center_y = (view->outer_top + view->outer_bottom) * 0.5f;
+	real vertical_scale = 2.0f / (view->outer_bottom - view->outer_top);
+	real horizontal_scale = (real)(view->bottom - view->top) / (view->right - view->left) * vertical_scale;
+	clip_bounds[_clip_bound_left] = (view->left - center_x) * horizontal_scale;
+	clip_bounds[_clip_bound_right] = (view->right - center_x) * horizontal_scale;
+	clip_bounds[_clip_bound_bottom] = (center_y - view->bottom) * vertical_scale;
+	clip_bounds[_clip_bound_top] = (center_y - view->top) * vertical_scale;
+	g_render_view_storage.uses_detail_override = view->crop || view->offset;
+	if (g_scenario)
+		g_render_view_storage.uses_detail_override |= g_scenario->type == _scenario_type_main_menu;
+	if (view->crop)
+	{
+		real width = clip_bounds[_clip_bound_right] - clip_bounds[_clip_bound_left];
+		real new_width = view->crop_scale * width;
+		real crop_center_x = ((view->center_x + 1.0f) * 0.5f) * width + clip_bounds[_clip_bound_left];
+		real height = clip_bounds[_clip_bound_top] - clip_bounds[_clip_bound_bottom];
+		real new_height = view->crop_scale * height;
+		real crop_center_y = ((view->center_y + 1.0f) * 0.5f) * height + clip_bounds[_clip_bound_bottom];
+		clip_bounds[_clip_bound_left] = crop_center_x - new_width * 0.5f;
+		clip_bounds[_clip_bound_right] = new_width * 0.5f + crop_center_x;
+		clip_bounds[_clip_bound_bottom] = crop_center_y - new_height * 0.5f;
+		clip_bounds[_clip_bound_top] = new_height * 0.5f + crop_center_y;
+	}
+	else if (view->offset)
+	{
+		real shift_x = (real)((clip_bounds[_clip_bound_right] - clip_bounds[_clip_bound_left]) * (1.0f / k_default_screen_width_real)) * view->offset_x;
+		real shift_y = (real)((clip_bounds[_clip_bound_top] - clip_bounds[_clip_bound_bottom]) * (1.0f / k_default_screen_height_real)) * view->offset_y;
+		clip_bounds[_clip_bound_left] += shift_x;
+		clip_bounds[_clip_bound_right] += shift_x;
+		clip_bounds[_clip_bound_bottom] -= shift_y;
+		clip_bounds[_clip_bound_top] -= shift_y;
+	}
+	return true;
 }
 
-// Builds a camera from a placement, defaulting to the origin if none is supplied. first gives the cells
-// covered and second the grid size. To approximate vertical field of view, multiply horizontal angle and
-// scale by 0.5 for twice the screen aspect ratio, 0.8 for half or 0.785 otherwise.
+// Builds a camera from a placement, defaulting to the origin if none is supplied. cell_extent gives the
+// cells covered and grid_size the grid size. To approximate vertical field of view, multiply horizontal
+// angle and scale by 0.5 for twice the screen aspect ratio, 0.8 for half or 0.785 otherwise.
 // @retail 0x2f800
 void view_camera_from_placement(s_view_camera_fields *view, s_camera_placement const *source, s_view_grid_size const *cell_extent, s_view_grid_size const *grid_size)
 {
@@ -169,14 +222,14 @@ void view_camera_from_placement(s_view_camera_fields *view, s_camera_placement c
 		view->up = source->up;
 		view->angle = source->angle;
 		view->scale = source->scale;
-		real factor = 0.785f;
+		real factor = k_view_default_fov_scale;
 		if (cell_extent && grid_size)
 		{
-			long ratio = cell_extent->width * grid_size->height * 100 / (cell_extent->height * grid_size->width);
-			if (ratio == 200)
-				factor = 0.5f;
-			else if (ratio == 50)
-				factor = 0.8f;
+			long ratio = cell_extent->width * grid_size->height * k_view_aspect_percent_scale / (cell_extent->height * grid_size->width);
+			if (ratio == k_view_double_aspect_percent)
+				factor = k_view_wide_split_fov_scale;
+			else if (ratio == k_view_half_aspect_percent)
+				factor = k_view_tall_split_fov_scale;
 		}
 		view->angle *= factor;
 		view->scale *= factor;
@@ -187,7 +240,7 @@ void view_camera_from_placement(s_view_camera_fields *view, s_camera_placement c
 		view->forward = *g_real_math_forward3d;
 		view->up = *g_real_math_up3d;
 		view->scale = 1.0f;
-		view->angle = (real)(2.0 * atan2((double)(tan(g_view_default_horizontal_fov * 0.5f) * 0.75f), 1.0));
+		view->angle = (real)(2.0 * atan2((double)(tan(g_view_default_horizontal_fov * 0.5f) * k_standard_aspect_height_over_width), 1.0));
 	}
 	view->flag24 = false;
 	view->near_distance = g_render_clip_distances.lo;
@@ -210,45 +263,43 @@ struct s_projection_scalars
 // Computes the scales, offsets and frustum edges of a camera from its angle, aspect and clip rectangle. While
 // a cutscene plays (byte 5 of the cutscene state) a widescreen view shows less at the top and bottom.
 // @retail 0x2fb70
-void render_camera_get_projection_terms(s_view_camera_fields const *view, box2f const *clip, s_projection_scalars *out)
+void render_camera_get_projection_terms(s_view_camera_fields const *view, box2f const *clip, s_projection_scalars *terms)
 {
-    short const *viewport = (short const *)view->viewport_rectangles;
-    out->width = (real)(viewport[3] - viewport[1]);
-    out->height = (real)(viewport[2] - viewport[0]);
-    if (!clip)
-    {
-        out->clip.x0 = out->clip.y0 = -1.0f;
-        out->clip.x1 = out->clip.y1 = 1.0f;
-    }
-    else
-        out->clip = *clip;
-    out->half_width = (out->clip.x1 - out->clip.x0) * 0.5f;
-    out->half_height = (out->clip.y1 - out->clip.y0) * 0.5f;
-    out->offset_x = (out->clip.x1 + out->clip.x0) / out->half_width * -0.5f;
-    out->offset_y = (out->clip.y0 + out->clip.y1) / out->half_height * -0.5f;
-    real tangent = (real)tan((double)(view->angle * 0.5f));
-    real aspect = out->width / out->height;
-    if (render_is_widescreen())
-    {
-        aspect *= 4.0f / 3.0f;
-        if (g_cutscene_globals && ((byte *)g_cutscene_globals)[5])
-            tangent = 0.5625f * (tangent * (4.0f / 3.0f));
-    }
-    else if (g_cutscene_globals && ((byte *)g_cutscene_globals)[5])
-    {
-        real scale = out->height * (1.0f / 480.0f);
-        out->clip.y0 = out->clip.y0 * scale;
-        out->clip.y1 = scale * out->clip.y1;
-    }
-    out->scale_x = 1.0f / (out->half_width * aspect * tangent);
-    out->scale_y = 1.0f / (out->half_height * tangent);
-    out->left = 0.0f - (out->offset_x + 1.0f) * (1.0f / out->scale_x);
-    out->right = 0.0f - (out->offset_x - 1.0f) * (1.0f / out->scale_x);
-    out->bottom = 0.0f - (out->offset_y + 1.0f) * (1.0f / out->scale_y);
-    out->top = 0.0f - (out->offset_y - 1.0f) * (1.0f / out->scale_y);
+	s_viewport_bounds const *viewport = (s_viewport_bounds const *)view->viewport_rectangles;
+	terms->width = (real)(viewport->right - viewport->left);
+	terms->height = (real)(viewport->bottom - viewport->top);
+	if (!clip)
+	{
+		terms->clip.x0 = terms->clip.y0 = -1.0f;
+		terms->clip.x1 = terms->clip.y1 = 1.0f;
+	}
+	else
+		terms->clip = *clip;
+	terms->half_width = (terms->clip.x1 - terms->clip.x0) * 0.5f;
+	terms->half_height = (terms->clip.y1 - terms->clip.y0) * 0.5f;
+	terms->offset_x = (terms->clip.x1 + terms->clip.x0) / terms->half_width * -0.5f;
+	terms->offset_y = (terms->clip.y0 + terms->clip.y1) / terms->half_height * -0.5f;
+	real tangent = (real)tan((double)(view->angle * 0.5f));
+	real aspect = terms->width / terms->height;
+	if (render_is_widescreen())
+	{
+		aspect *= k_widescreen_aspect_scale;
+		if (g_cutscene_globals && ((byte *)g_cutscene_globals)[5])
+			tangent = k_widescreen_cutscene_tangent_scale * (tangent * k_widescreen_aspect_scale);
+	}
+	else if (g_cutscene_globals && ((byte *)g_cutscene_globals)[5])
+	{
+		real scale = terms->height * (1.0f / k_default_screen_height_real);
+		terms->clip.y0 = terms->clip.y0 * scale;
+		terms->clip.y1 = scale * terms->clip.y1;
+	}
+	terms->scale_x = 1.0f / (terms->half_width * aspect * tangent);
+	terms->scale_y = 1.0f / (terms->half_height * tangent);
+	terms->left = 0.0f - (terms->offset_x + 1.0f) * (1.0f / terms->scale_x);
+	terms->right = 0.0f - (terms->offset_x - 1.0f) * (1.0f / terms->scale_x);
+	terms->bottom = 0.0f - (terms->offset_y + 1.0f) * (1.0f / terms->scale_y);
+	terms->top = 0.0f - (terms->offset_y - 1.0f) * (1.0f / terms->scale_y);
 }
-
-#define k_real_epsilon 0.0001f
 
 /* Rounds a real up to a whole number, from its bits. It works for sizes below 2^24. It is inline to match the
    original's code in light_shadow_set_constants and breakable_surface_play_effects, which call it. */
@@ -256,13 +307,13 @@ void render_camera_get_projection_terms(s_view_camera_fields const *view, box2f 
 inline long real_ceiled_to_long(real value)
 {
 	long bits = *(long *)&value;
-	long exponent = (bits >> 23) & 255;
-	long shift = 150 - exponent;
-	long mantissa = ((bits & 0x7fffff) | 0x800000) >> shift;
-	long sign = bits >> 31;
-	long result = ((mantissa ^ sign) - sign) & ~((exponent - 127) >> 31);
+	long exponent = (bits >> k_ieee_float_exponent_shift) & k_ieee_float_exponent_mask;
+	long shift = k_ieee_float_mantissa_bits_bias - exponent;
+	long mantissa = ((bits & k_ieee_float_mantissa_mask) | k_ieee_float_implicit_bit) >> shift;
+	long sign = bits >> k_ieee_float_sign_shift;
+	long result = ((mantissa ^ sign) - sign) & ~((exponent - k_ieee_float_exponent_bias) >> 31);
 	long increment;
-	if (!sign && bits && (((exponent - 127) >> 31) || (((1 << shift) - 1) & bits & 0x7fffff)))
+	if (!sign && bits && (((exponent - k_ieee_float_exponent_bias) >> 31) || (((1 << shift) - 1) & bits & k_ieee_float_mantissa_mask)))
 		increment = 1;
 	else
 		increment = 0;
@@ -286,11 +337,11 @@ bool sphere_plane_volume_contains_point(point3f const *point, s_sphere_plane_vol
 	delta.i = point->x - volume->center.x;
 	delta.j = point->y - volume->center.y;
 	delta.k = point->z - volume->center.z;
-	real distance = delta.i * delta.i;
-	distance += delta.k * delta.k;
-	distance += delta.j * delta.j;
+	real distance_squared = delta.i * delta.i;
+	distance_squared += delta.k * delta.k;
+	distance_squared += delta.j * delta.j;
 	bool result = false;
-	if (distance < volume->radius * volume->radius)
+	if (distance_squared < volume->radius * volume->radius)
 	{
 		bool outside = false;
 		for (long i = 0; i < volume->count; ++i)
@@ -343,42 +394,42 @@ __declspec(noinline) inline real normalize2d(point2f *v);
 // Scales a 2D vector to length one and returns its old length. A vector shorter than 0.0001 stays as it is
 // and gives 0.
 // @retail 0x2b400
-inline real normalize2d(point2f *v)
+inline real normalize2d(point2f *vector)
 {
-	real m = (real)sqrt(v->x * v->x + v->y * v->y);
-	if (!(fabs(m) < k_real_epsilon))
+	real length = (real)sqrt(vector->x * vector->x + vector->y * vector->y);
+	if (!(fabs(length) < k_real_epsilon))
 	{
-		real inv = 1.f / m;
-		v->x = v->x * inv;
-		v->y = inv * v->y;
-		return m;
+		real inverse_length = 1.f / length;
+		vector->x = vector->x * inverse_length;
+		vector->y = inverse_length * vector->y;
+		return length;
 	}
 	return 0.f;
 }
 
 // Scales a vector to length one, unless it is zero, and returns it.
 // @retail 0x4efb0
-inline vector3f *vector3f_normalize_in_place(vector3f *v)
+inline vector3f *vector3f_normalize_in_place(vector3f *vector)
 {
-	real length_squared = v->i * v->i + v->j * v->j + v->k * v->k;
+	real length_squared = vector->i * vector->i + vector->j * vector->j + vector->k * vector->k;
 	if (length_squared != 0.0f)
 	{
 		real inverse = (real)(1.0f / sqrt(length_squared));
-		v->i = (real)(v->i * inverse);
-		v->j = (real)(v->j * inverse);
-		v->k = (real)(v->k * inverse);
+		vector->i = (real)(vector->i * inverse);
+		vector->j = (real)(vector->j * inverse);
+		vector->k = (real)(vector->k * inverse);
 	}
-	return v;
+	return vector;
 }
 
 // Returns one if two points are no farther apart than a radius, else zero.
 // @retail 0x461c0
-long points_are_within_distance(point3f const *a, point3f const *b, real radius)
+long points_are_within_distance(point3f const *first_point, point3f const *second_point, real radius)
 {
 	/* The radius is read through a pointer to match the original's code. */
 	real const *radius_reference = &radius;
 	vector3f delta;
-	vector3d_from_points3d(a, b, &delta);
+	vector3d_from_points3d(first_point, second_point, &delta);
 	real distance_squared = delta.i * delta.i;
 	distance_squared += delta.k * delta.k;
 	distance_squared += delta.j * delta.j;
@@ -393,60 +444,60 @@ struct s_grid_pair
 	short y;
 };
 
-// Finds the smallest grid of columns (x) and rows (y) that holds a number of views. Layout 1 puts two views
-// one above the other, and the other layouts put them side by side.
+// Finds the smallest grid of columns (x) and rows (y) that holds a number of views. The standard split layout
+// puts two views one above the other, and the other layouts put them side by side.
 // @retail 0x2f600
-void split_screen_choose_grid(long count, long mode, s_grid_pair *out)
+void split_screen_choose_grid(long view_count, long layout, s_grid_pair *grid)
 {
-	long x = 1;
-	long y = 1;
-	bool narrow = mode == 1;
-	while (x * y < count)
+	long columns = 1;
+	long rows = 1;
+	bool narrow = layout == _split_screen_layout_standard;
+	while (columns * rows < view_count)
 	{
 		bool grow;
 		if (narrow)
-			grow = x < y;
+			grow = columns < rows;
 		else
-			grow = x <= y;
+			grow = columns <= rows;
 		if (grow)
-			++x;
+			++columns;
 		else
 		{
-			x = 1;
-			++y;
+			columns = 1;
+			++rows;
 		}
 	}
-	out->x = (short)x;
-	out->y = (short)y;
+	grid->x = (short)columns;
+	grid->y = (short)rows;
 }
 
 // Finds the grid cell of a view and the number of cells it covers. If a cell is left over, the first view
-// covers two: next to each other in layout 1, one above the other in the other layouts.
+// covers two: next to each other in the standard split layout, one above the other in the other layouts.
 // @retail 0x2f640
-void split_screen_place_view(long index, s_grid_pair const *dimensions, s_grid_pair *extent,
-	long count, long mode, s_grid_pair *out)
+void split_screen_place_view(long view_index, s_grid_pair const *dimensions, s_grid_pair *extent,
+	long view_count, long layout, s_grid_pair *cell)
 {
 	extent->x = extent->y = 1;
 	long width = dimensions->x;
 	long area = width * dimensions->y;
 	long offset = 0;
-	if (count < area)
+	if (view_count < area)
 	{
-		if (mode == 1)
+		if (layout == _split_screen_layout_standard)
 		{
-			if (!index)
+			if (!view_index)
 				extent->x = 2;
 			else
 				offset = 1;
 		}
-		else if (!index)
+		else if (!view_index)
 			extent->y = 2;
 		else
-			offset = index / width;
+			offset = view_index / width;
 	}
-	long position = index + offset;
-	out->x = (short)(position % dimensions->x);
-	out->y = (short)(position / dimensions->x);
+	long position = view_index + offset;
+	cell->x = (short)(position % dimensions->x);
+	cell->y = (short)(position / dimensions->x);
 }
 
 
@@ -454,14 +505,14 @@ void split_screen_place_view(long index, s_grid_pair const *dimensions, s_grid_p
 
 PRIVATE __forceinline void normalize_projection_axis(vector3f *axis)
 {
-    real length = (real)sqrt(axis->k * axis->k + axis->j * axis->j + axis->i * axis->i);
-    if (!(fabs(length) < 0.0001f))
-    {
-        real inverse = 1.0f / length;
-        axis->i *= inverse;
-        axis->j *= inverse;
-        axis->k *= inverse;
-    }
+	real length = (real)sqrt(axis->k * axis->k + axis->j * axis->j + axis->i * axis->i);
+	if (!(fabs(length) < k_real_epsilon))
+	{
+		real inverse = 1.0f / length;
+		axis->i *= inverse;
+		axis->j *= inverse;
+		axis->k *= inverse;
+	}
 }
 
 /* The projection of a view, laid out like s_projection_storage: inverse goes from the world to the camera,
@@ -470,75 +521,75 @@ PRIVATE __forceinline void normalize_projection_axis(vector3f *axis)
    projection. */
 struct s_view_projection_matrices
 {
-    transform4x3f inverse;
-    transform4x3f camera;
-    real bounds[4];
-    real matrix[16];
-    real half_width, half_height;
+	transform4x3f inverse;
+	transform4x3f camera;
+	real bounds[4];
+	real matrix[16];
+	real half_width, half_height;
 };
 
 // Builds the view transform, its inverse, the frustum edges and the projection matrix of a camera. The camera
 // looks down its negative z axis. The near plane need not face the camera: a near distance of 0 puts the clip
 // plane of the camera in its place, and the depths in the matrix are then measured from that plane.
 // @retail 0x2fd90
-void view_compute_projection_matrices(s_view_camera_fields const *view, box2f const *clip, byte *out)
+void view_compute_projection_matrices(s_view_camera_fields const *view, box2f const *clip, byte *projection_buffer)
 {
-    s_view_projection_matrices *projection = (s_view_projection_matrices *)out;
-    s_projection_scalars scalars;
-    render_camera_get_projection_terms(view, clip, &scalars);
-    vector3f right, up, backward;
-    cross3f(&view->forward, &view->up, &right);
-    cross3f(&right, &view->forward, &up);
-    vector3f_negate_inline(&view->forward, &backward);
-    normalize_projection_axis(&right);
-    normalize_projection_axis(&up);
-    normalize_projection_axis(&backward);
-    projection->camera.forward = right;
-    projection->camera.left = up;
-    projection->camera.up = backward;
-    projection->camera.position = view->position;
-    projection->camera.scale = 1.0f;
-    matrix4x3_invert(&projection->camera, &projection->inverse);
-    projection->half_width = scalars.width * scalars.scale_x * 0.5f;
-    projection->half_height = scalars.height * scalars.scale_y * 0.5f;
-    memcpy(projection->bounds, &scalars.left, sizeof(projection->bounds));
-    plane3f plane;
-    if (view->near_distance == 0.0f)
-    {
-        matrix_transform_plane(&projection->inverse, (plane3f const *)view->near_clip_plane, &plane);
-    }
-    else
-    {
-        plane.i = 0.0f;
-        plane.j = 0.0f;
-        plane.k = 1.0f;
-        plane.d = 0.0f - view->near_distance;
-    }
-    real near_value = 0.0f - plane.d / plane.k;
-    real far_distance = view->far_distance;
-    real scale = (real)(far_distance / ((far_distance - near_value) *
-        (fabs(plane.i / plane.k) + fabs(plane.j / plane.k) + 1.0f)));
-    plane.i = scale * plane.i / plane.k;
-    plane.j = scale * plane.j / plane.k;
-    plane.k = scale;
-    plane.d = 0.0f - scale * near_value;
-    if (plane.d > 0.0f && view->near_distance == 0.0f)
-    {
-        plane.i = 0.0f - plane.i;
-        plane.j = 0.0f - plane.j;
-        plane.k = 0.0f - plane.k;
-        plane.d = 0.0f - plane.d;
-    }
-    memset(projection->matrix, 0, 64);
-    projection->matrix[0] = scalars.scale_x;
-    projection->matrix[2] = 0.0f - plane.i;
-    projection->matrix[5] = scalars.scale_y;
-    projection->matrix[6] = 0.0f - plane.j;
-    projection->matrix[8] = 0.0f - scalars.offset_x;
-    projection->matrix[9] = 0.0f - scalars.offset_y;
-    projection->matrix[10] = 0.0f - plane.k;
-    projection->matrix[11] = -1.0f;
-    projection->matrix[14] = plane.d;
+	s_view_projection_matrices *projection = (s_view_projection_matrices *)projection_buffer;
+	s_projection_scalars scalars;
+	render_camera_get_projection_terms(view, clip, &scalars);
+	vector3f right, up, backward;
+	cross3f(&view->forward, &view->up, &right);
+	cross3f(&right, &view->forward, &up);
+	vector3f_negate_inline(&view->forward, &backward);
+	normalize_projection_axis(&right);
+	normalize_projection_axis(&up);
+	normalize_projection_axis(&backward);
+	projection->camera.forward = right;
+	projection->camera.left = up;
+	projection->camera.up = backward;
+	projection->camera.position = view->position;
+	projection->camera.scale = 1.0f;
+	matrix4x3_invert(&projection->camera, &projection->inverse);
+	projection->half_width = scalars.width * scalars.scale_x * 0.5f;
+	projection->half_height = scalars.height * scalars.scale_y * 0.5f;
+	memcpy(projection->bounds, &scalars.left, sizeof(projection->bounds));
+	plane3f plane;
+	if (view->near_distance == 0.0f)
+	{
+		matrix_transform_plane(&projection->inverse, (plane3f const *)view->near_clip_plane, &plane);
+	}
+	else
+	{
+		plane.i = 0.0f;
+		plane.j = 0.0f;
+		plane.k = 1.0f;
+		plane.d = 0.0f - view->near_distance;
+	}
+	real near_value = 0.0f - plane.d / plane.k;
+	real far_distance = view->far_distance;
+	real scale = (real)(far_distance / ((far_distance - near_value) *
+		(fabs(plane.i / plane.k) + fabs(plane.j / plane.k) + 1.0f)));
+	plane.i = scale * plane.i / plane.k;
+	plane.j = scale * plane.j / plane.k;
+	plane.k = scale;
+	plane.d = 0.0f - scale * near_value;
+	if (plane.d > 0.0f && view->near_distance == 0.0f)
+	{
+		plane.i = 0.0f - plane.i;
+		plane.j = 0.0f - plane.j;
+		plane.k = 0.0f - plane.k;
+		plane.d = 0.0f - plane.d;
+	}
+	memset(projection->matrix, 0, sizeof(projection->matrix));
+	projection->matrix[0] = scalars.scale_x;
+	projection->matrix[2] = 0.0f - plane.i;
+	projection->matrix[5] = scalars.scale_y;
+	projection->matrix[6] = 0.0f - plane.j;
+	projection->matrix[8] = 0.0f - scalars.offset_x;
+	projection->matrix[9] = 0.0f - scalars.offset_y;
+	projection->matrix[10] = 0.0f - plane.k;
+	projection->matrix[11] = -1.0f;
+	projection->matrix[14] = plane.d;
 }
 
 struct s_view_setup;
@@ -547,21 +598,21 @@ struct s_predicted_resource_block;
 struct s_planar_camera_source;
 struct s_planar_camera
 {
-    bool disabled;
-    byte unknown01[3];
-    transform4x3f inverse;
-    transform4x3f matrix;
-    bool has_plane;
-    byte unknown6d[3];
-    real offset;
-    plane3f plane;
-    byte unknown84[4];
-    real depth;
-    bool valid;
-    byte unknown8d[3];
-    byte frustum[0x108];
-    long count;
-    point2f corners[4];
+	bool disabled;
+	byte unknown01[3];
+	transform4x3f inverse;
+	transform4x3f matrix;
+	bool has_plane;
+	byte unknown6d[3];
+	real offset;
+	plane3f plane;
+	byte unknown84[4];
+	real depth;
+	bool valid;
+	byte unknown8d[3];
+	byte frustum[0x108];
+	long count;
+	point2f corners[4];
 };
 
 // Requests resources for clusters visible from the given camera. Insetting the outer rectangle by 48
@@ -570,47 +621,47 @@ struct s_planar_camera
 // @retail 0x3f660
 void camera_request_visible_resources(transform4x3f const *matrix)
 {
-    bool restore = g_havok_scratch_pool != NULL;
-    if (restore)
-        havok_overflow_pools_dispose();
-    byte *collection = g_visibility_query_buffer;
-    g_visibility_query_buffer_borrowed = true;
-    byte setup[0x54];
-    camera_view_build_from_axes((s_view_setup *)setup, &matrix->position,
-        &matrix->forward, &matrix->up);
-    s_render_camera_viewport view;
-    view_camera_from_placement((s_view_camera_fields *)&view, (s_camera_placement const *)setup, NULL, NULL);
-    view.top = view.left = 0;
-    view.right = 640;
-    view.bottom = 480;
-    *(s_viewport_bounds *)&view.outer_top = *(s_viewport_bounds const *)&view.top;
-    view.outer_left = (short)(view.outer_left + 48.0f);
-    view.outer_top = (short)(view.outer_top + 48.0f);
-    view.outer_right = (short)(view.outer_right - 48.0f);
-    view.outer_bottom = (short)(view.outer_bottom - 48.0f);
-    view.crop = false;
-    view.center_x = view.center_y = 0.0f;
-    view.offset = false;
-    view.offset_x = view.offset_y = 0.0f;
-    box2f clip;
-    render_camera_get_clip_bounds(&view, (real *)&clip);
-    byte projection[0xc0];
-    view_compute_projection_matrices((s_view_camera_fields *)&view, &clip, projection);
-    s_planar_camera camera;
-    long cluster_index = *(short *)(setup + 0x10);
-    long const &kept = cluster_index;
-    planar_camera_from_view((s_planar_camera_source const *)&view, &camera, projection);
-    visibility_find_clusters_through_portals(1, (byte *)&camera, kept, (s_visible_cluster_collection *)collection);
-    byte *structure = (byte *)g_loaded_level_section;
-    for (long i = 0; i < *(short *)(collection + 0xa6c); ++i)
-    {
-        short cluster = *(short *)(collection + 0xa6e + i * 0x1a);
-        byte *entry = *(byte **)(structure + 0xa0) + cluster * 0xb0;
-        predicted_resources_request((s_predicted_resource_block *)(entry + 0x84), 0);
-    }
-    g_visibility_query_buffer_borrowed = false;
-    if (restore)
-        havok_scratch_pool_initialize();
+	bool restore = g_havok_scratch_pool != NULL;
+	if (restore)
+		havok_overflow_pools_dispose();
+	byte *collection = g_visibility_query_buffer;
+	g_visibility_query_buffer_borrowed = true;
+	byte setup[0x54];
+	camera_view_build_from_axes((s_view_setup *)setup, &matrix->position,
+		&matrix->forward, &matrix->up);
+	s_render_camera_viewport view;
+	view_camera_from_placement((s_view_camera_fields *)&view, (s_camera_placement const *)setup, NULL, NULL);
+	view.top = view.left = 0;
+	view.right = k_default_viewport_width;
+	view.bottom = k_default_viewport_height;
+	*(s_viewport_bounds *)&view.outer_top = *(s_viewport_bounds const *)&view.top;
+	view.outer_left = (short)(view.outer_left + k_resource_search_viewport_inset);
+	view.outer_top = (short)(view.outer_top + k_resource_search_viewport_inset);
+	view.outer_right = (short)(view.outer_right - k_resource_search_viewport_inset);
+	view.outer_bottom = (short)(view.outer_bottom - k_resource_search_viewport_inset);
+	view.crop = false;
+	view.center_x = view.center_y = 0.0f;
+	view.offset = false;
+	view.offset_x = view.offset_y = 0.0f;
+	box2f clip;
+	render_camera_get_clip_bounds(&view, (real *)&clip);
+	byte projection[sizeof(s_projection_storage)];
+	view_compute_projection_matrices((s_view_camera_fields *)&view, &clip, projection);
+	s_planar_camera camera;
+	long cluster_index = *(short *)(setup + 0x10);
+	long const &kept = cluster_index;
+	planar_camera_from_view((s_planar_camera_source const *)&view, &camera, projection);
+	visibility_find_clusters_through_portals(1, (byte *)&camera, kept, (s_visible_cluster_collection *)collection);
+	byte *structure = (byte *)g_loaded_level_section;
+	for (long i = 0; i < *(short *)(collection + 0xa6c); ++i)
+	{
+		short cluster = *(short *)(collection + 0xa6e + i * 0x1a);
+		byte *entry = *(byte **)(structure + 0xa0) + cluster * 0xb0;
+		predicted_resources_request((s_predicted_resource_block *)(entry + 0x84), _predicted_resource_request_all);
+	}
+	g_visibility_query_buffer_borrowed = false;
+	if (restore)
+		havok_scratch_pool_initialize();
 }
 
 /* The layered fog as one view sees it. The fog has four sheets at even distances from the camera, which are
@@ -620,20 +671,20 @@ void camera_request_visible_resources(transform4x3f const *matrix)
    changed_time. */
 struct s_layered_fog_state
 {
-    bool initialized;
-    byte field_01[3];
-    transform4x3f previous;
-    long ring;
-    real angle;
-    real phase;
-    real previous_time;
-    point2f points[4];
-    point2f direction;
-    point2f target_direction;
-    real speed;
-    real target_speed;
-    real changed_time;
-    real duration;
+	bool initialized;
+	byte field_01[3];
+	transform4x3f previous;
+	long ring;
+	real angle;
+	real phase;
+	real previous_time;
+	point2f points[k_layered_fog_sheet_count];
+	point2f direction;
+	point2f target_direction;
+	real speed;
+	real target_speed;
+	real changed_time;
+	real duration;
 };
 
 /* The wind in the definition of a layered fog. blend is the part of the way to their targets by which
@@ -682,13 +733,13 @@ CHECK_OFFSET(s_layered_fog_definition, offset, 0x44);
 
 static __forceinline dword weather_random_next_word(dword *seed)
 {
-    *seed = *seed * 1664525 + 1013904223;
-    return *seed >> 16;
+	*seed = *seed * k_random_lcg_multiplier + k_random_lcg_increment;
+	return *seed >> k_random_word_shift;
 }
 
 static __forceinline real weather_random_unit_real(void)
 {
-    return (real)weather_random_next_word(&g_random_seeds->seed) * (1.0f / 65535.0f);
+	return (real)weather_random_next_word(&g_random_seeds->seed) * (1.0f / k_random_word_maximum_real);
 }
 
 /* Moves a point to a random place. The original draws two random numbers and gives the second one to both
@@ -707,83 +758,84 @@ static __forceinline void layered_fog_randomize_point(point2f *point)
 
 static __forceinline real weather_sample_between_bounds(real lower, real upper)
 {
-    real random = weather_random_unit_real();
-    return lower + (upper - lower) * random;
+	real random = weather_random_unit_real();
+	return lower + (upper - lower) * random;
 }
 
 /* The four players' views have a state each, and the last one is for a scaled view. */
 long g_layered_fog_view_index;
-s_layered_fog_state g_layered_fog_view_states[5];
+s_layered_fog_state g_layered_fog_view_states[k_layered_fog_view_state_count];
 
 // Changes the direction and speed of the layered fog's wind at random and gives the way it moved the fog
 // since the last call.
 // @retail 0x28580
-void layered_fog_update_wind(long tag, real time, vector3f *out)
+void layered_fog_update_wind(long tag, real time, vector3f *wind_displacement)
 {
-    s_layered_fog_definition const *definition =
-        (s_layered_fog_definition const *)g_tag_instances[tag & 0xffff].data;
-    long view_index = g_layered_fog_view_index;
-    point2f *direction = &g_layered_fog_view_states[view_index].direction;
-    real delta = time - g_layered_fog_view_states[view_index].previous_time;
-    g_layered_fog_view_states[view_index].previous_time = time;
-    if (definition->speed_high > 0.0f)
-    {
-        real x = direction->x;
-        point2f *target = &g_layered_fog_view_states[view_index].target_direction;
-        real y = direction->y;
-        real keep = 1.0f - definition->blend;
-        x *= keep;
-        y *= keep;
-        direction->x = x;
-        direction->y = y;
-        real blend = definition->blend;
-        direction->x = (target->x * blend) + x;
-        direction->y = target->y * blend + y;
-        real length = (real)sqrt(direction->x * direction->x +
-            direction->y * direction->y);
-        if (!(fabs(length) < k_real_epsilon))
-        {
-            real inverse = 1.0f / length;
-            direction->x *= inverse;
-            direction->y *= inverse;
-        }
-        else length = 0.0f;
-        real magnitude = length;
-        if (magnitude == 0.0f)
-        {
-            direction->x = 1.0f;
-            direction->y = 0.0f;
-        }
-        real speed_blend = definition->blend;
-        g_layered_fog_view_states[view_index].speed = (1.0f - speed_blend) * g_layered_fog_view_states[view_index].speed + speed_blend * g_layered_fog_view_states[view_index].target_speed;
-        if (time - g_layered_fog_view_states[view_index].changed_time >= g_layered_fog_view_states[view_index].duration)
-        {
-            real turn = (real)pow(weather_random_unit_real(), 1.0f - definition->turn);
-            g_random_seeds->seed = g_random_seeds->seed * 1664525 + 1013904223;
-            real sign = (g_random_seeds->seed & 0x80000000) > 0 ? -1.0f : 1.0f;
-            point2f perpendicular;
-            perpendicular.x = 0.0f - direction->y;
-            real *perpendicular_y = &perpendicular.y;
-            *perpendicular_y = direction->x;
-            real side = sign * turn;
-            perpendicular.x *= side;
-            perpendicular.y *= side;
-            real straight = 1.0f - turn;
-            target->x = direction->x * straight + perpendicular.x;
-            target->y = direction->y * straight + perpendicular.y;
-            if (normalize2d(target) == 0.0f)
-            {
-                target->x = 1.0f;
-                target->y = 0.0f;
-            }
-            g_layered_fog_view_states[view_index].target_speed = weather_sample_between_bounds(definition->speed_low, definition->speed_high);
-            g_layered_fog_view_states[view_index].changed_time = time;
-            g_layered_fog_view_states[view_index].duration = weather_sample_between_bounds(definition->duration_low, definition->duration_high);
-        }
-    }
-    out->i = direction->x * g_layered_fog_view_states[view_index].speed * delta;
-    out->j = direction->y * g_layered_fog_view_states[view_index].speed * delta;
-    out->k = 0.0f;
+	s_layered_fog_definition const *definition =
+		(s_layered_fog_definition const *)g_tag_instances[tag & k_tag_index_mask].data;
+	long view_index = g_layered_fog_view_index;
+	point2f *direction = &g_layered_fog_view_states[view_index].direction;
+	real delta = time - g_layered_fog_view_states[view_index].previous_time;
+	g_layered_fog_view_states[view_index].previous_time = time;
+	if (definition->speed_high > 0.0f)
+	{
+		real direction_x = direction->x;
+		point2f *target = &g_layered_fog_view_states[view_index].target_direction;
+		real direction_y = direction->y;
+		real keep = 1.0f - definition->blend;
+		direction_x *= keep;
+		direction_y *= keep;
+		direction->x = direction_x;
+		direction->y = direction_y;
+		real blend = definition->blend;
+		direction->x = (target->x * blend) + direction_x;
+		direction->y = target->y * blend + direction_y;
+		real length = (real)sqrt(direction->x * direction->x +
+			direction->y * direction->y);
+		if (!(fabs(length) < k_real_epsilon))
+		{
+			real inverse = 1.0f / length;
+			direction->x *= inverse;
+			direction->y *= inverse;
+		}
+		else
+			length = 0.0f;
+		real magnitude = length;
+		if (magnitude == 0.0f)
+		{
+			direction->x = 1.0f;
+			direction->y = 0.0f;
+		}
+		real speed_blend = definition->blend;
+		g_layered_fog_view_states[view_index].speed = (1.0f - speed_blend) * g_layered_fog_view_states[view_index].speed + speed_blend * g_layered_fog_view_states[view_index].target_speed;
+		if (time - g_layered_fog_view_states[view_index].changed_time >= g_layered_fog_view_states[view_index].duration)
+		{
+			real turn = (real)pow(weather_random_unit_real(), 1.0f - definition->turn);
+			g_random_seeds->seed = g_random_seeds->seed * k_random_lcg_multiplier + k_random_lcg_increment;
+			real sign = (g_random_seeds->seed & k_random_sign_bit) > 0 ? -1.0f : 1.0f;
+			point2f perpendicular;
+			perpendicular.x = 0.0f - direction->y;
+			real *perpendicular_y = &perpendicular.y;
+			*perpendicular_y = direction->x;
+			real side = sign * turn;
+			perpendicular.x *= side;
+			perpendicular.y *= side;
+			real straight = 1.0f - turn;
+			target->x = direction->x * straight + perpendicular.x;
+			target->y = direction->y * straight + perpendicular.y;
+			if (normalize2d(target) == 0.0f)
+			{
+				target->x = 1.0f;
+				target->y = 0.0f;
+			}
+			g_layered_fog_view_states[view_index].target_speed = weather_sample_between_bounds(definition->speed_low, definition->speed_high);
+			g_layered_fog_view_states[view_index].changed_time = time;
+			g_layered_fog_view_states[view_index].duration = weather_sample_between_bounds(definition->duration_low, definition->duration_high);
+		}
+	}
+	wind_displacement->i = direction->x * g_layered_fog_view_states[view_index].speed * delta;
+	wind_displacement->j = direction->y * g_layered_fog_view_states[view_index].speed * delta;
+	wind_displacement->k = 0.0f;
 }
 
 #include <string.h>
@@ -793,10 +845,10 @@ void layered_fog_update_wind(long tag, real time, vector3f *out)
    is the sheet's place between the near and far bounds, 0 to 1. */
 struct s_layered_fog_sheet
 {
-    long bitmap;
-    real fraction;
-    real weights[4];
-    real coordinates[8];
+	long bitmap;
+	real fraction;
+	real weights[4];
+	real coordinates[8];
 };
 #include "filter_kernel_storage.h"
 s_filter_kernel_storage g_filter_kernel_storage;
@@ -804,8 +856,8 @@ byte g_layered_fog_negative_frame_seen;
 
 PRIVATE __forceinline double filter_random_fraction(void)
 {
-    g_random_seeds->seed = g_random_seeds->seed * 1664525 + 1013904223;
-    return (double)(g_random_seeds->seed >> 16) * (1.0f / 65535.0f);
+	g_random_seeds->seed = g_random_seeds->seed * k_random_lcg_multiplier + k_random_lcg_increment;
+	return (double)(g_random_seeds->seed >> k_random_word_shift) * (1.0f / k_random_word_maximum_real);
 }
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
@@ -814,10 +866,10 @@ PRIVATE __forceinline double filter_random_fraction(void)
    the original's code. */
 PRIVATE __forceinline void vector4f_set(real *vector, real i, real j, real k, real l)
 {
-    vector[0] = i;
-    vector[1] = j;
-    vector[2] = k;
-    vector[3] = l;
+	vector[0] = i;
+	vector[1] = j;
+	vector[2] = k;
+	vector[3] = l;
 }
 
 // Moves four fog sheets and sets their animation, weights and texture coordinates for full screen passes.
@@ -982,25 +1034,29 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 }
 
 /* Particles inside these level volumes are retired during movement. */
-struct s_volume_list { long count; s_sphere_plane_volume *volumes; };
+struct s_volume_list
+{
+	long count;
+	s_sphere_plane_volume *volumes;
+};
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
 /* The original uses the calculation from transform4x3f_apply_point inline here. */
 static inline void transform_point(transform4x3f const *matrix, point3f const *point, point3f *out)
 {
-    real x = point->x;
-    real y = point->y;
-    real z = point->z;
-    if (matrix->scale != 1.0f)
-    {
-        x = matrix->scale * x;
-        y = matrix->scale * y;
-        z = matrix->scale * z;
-    }
-    out->x = matrix->forward.i * x + matrix->left.i * y + matrix->up.i * z + matrix->position.x;
-    out->y = matrix->forward.j * x + matrix->left.j * y + matrix->up.j * z + matrix->position.y;
-    out->z = matrix->forward.k * x + matrix->left.k * y + matrix->up.k * z + matrix->position.z;
+	real x = point->x;
+	real y = point->y;
+	real z = point->z;
+	if (matrix->scale != 1.0f)
+	{
+		x = matrix->scale * x;
+		y = matrix->scale * y;
+		z = matrix->scale * z;
+	}
+	out->x = matrix->forward.i * x + matrix->left.i * y + matrix->up.i * z + matrix->position.x;
+	out->y = matrix->forward.j * x + matrix->left.j * y + matrix->up.j * z + matrix->position.y;
+	out->z = matrix->forward.k * x + matrix->left.k * y + matrix->up.k * z + matrix->position.z;
 }
 
 // Moves particles in a box ahead of the camera and wraps them at its edges. Particles inside the camera
@@ -1216,7 +1272,7 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
 /* Returns the bits of a real, in which form the graphics device takes it. */
 static __forceinline dword weather_render_float_bits(real value)
 {
-    return *(dword *)&value;
+	return *(dword *)&value;
 }
 
 /* Draws the weather particles of the current view as points with a bitmap or, for type 2, as lines. A line

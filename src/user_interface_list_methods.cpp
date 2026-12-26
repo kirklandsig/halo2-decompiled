@@ -22,14 +22,14 @@ void *c_legalese_acceptance_list::get_item_data()
 // @retail 0x230612
 long c_main_menu_list::get_item_count()
 {
-	return 5;
+	return sizeof(items) / sizeof(items[0]);
 }
 
 /* Three lists have sixteen row widgets each. */
 // @retail 0x232d3f
 long c_matchmaking_list::get_item_count()
 {
-	return 0x10;
+	return sizeof(items) / sizeof(items[0]);
 }
 
 /* Five lists use the base class for navigation and selection. */

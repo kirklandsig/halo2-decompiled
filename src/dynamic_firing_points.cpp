@@ -26,6 +26,43 @@
 #include "breakable_surface_groups.h"
 #include "structure_cluster_portals.h"
 #include "quaternion_and_segment_math.h"
+#include "object_tag_definitions.h"
+
+enum
+{
+	_dynamic_firing_set_rings = 0,
+	_dynamic_firing_set_cover = 1,
+	_cover_pose_none = 0,
+	_cover_pose_1 = 1,
+	_cover_pose_2 = 2,
+	_cover_pose_3 = 3,
+	_marker_cover_2 = 0x100006c0,
+	_marker_cover_1 = 0x110006c1,
+	_marker_cover_3 = 0x0b0006c2,
+	k_ring_count = 2,
+	k_ring_spoke_count = 8
+};
+
+#define k_dynamic_firing_point_limit 32
+#define k_dynamic_firing_set_index_mask 0x7fff
+#define k_object_ai_allows_cover_flag 4
+#define k_firing_position_standing_flag 0x40
+#define k_firing_position_cover_flags 0x90
+#define k_cover_up_alignment_minimum 0.9f
+#define k_cover_forward_alignment_minimum 0.99f
+#define k_cover_drift_distance_squared_limit 0.002500000176951289f
+#define k_rings_drift_distance_squared_limit 0.04000000283122063f
+#define k_cover_marker_side_offset 0.25f
+#define k_cover_marker_back_offset 0.15f
+#define k_dynamic_attach_maximum_speed 0.1f
+#define k_dynamic_attach_maximum_distance 15.0f
+#define k_marker_cluster_probe_height 0.05f
+#define k_eighth_pi 0.39269909262657166f
+#define k_inner_ring_radius_scale 1.2
+#define k_ring_ground_probe_height 0.5f
+#define k_ring_cluster_probe_height 0.1f
+#define k_ring_attach_reassignment_delay_seconds 8
+#define k_dynamic_attach_failure_timeout_seconds 5.0f
 
 /* A set of firing points. owner is the object they are around, count the number of slots and users the
    number of actors. point, up and forward tell where the owner was when the set was made, and location_index
@@ -46,8 +83,8 @@ struct s_location_record_view
 	byte unknown39[3];
 	long time;
 	dword active[1];
-	s_firing_position_definition_view entries[32];
-	byte marker_types[0x40];
+	s_firing_position_definition_view entries[k_dynamic_firing_point_limit];
+	byte marker_types[k_dynamic_firing_point_limit * sizeof(short)];
 };
 
 /* The actor tracks its chosen object separately from the set it currently uses.
@@ -126,23 +163,23 @@ long dynamic_firing_points_allocate(long object_index, short type)
 // @retail 0x26d500
 long dynamic_firing_points_create_cover(long object_index)
 {
-	byte *tag = g_tag_instances[object_get(object_index)->tag_index & 0xffff].bytes;
+	s_object_definition *tag = (s_object_definition *)g_tag_instances[object_get(object_index)->tag_index & 0xffff].bytes;
 	long result = NONE;
-	if (*(long *)(tag + 0x5c) > 0 && (**(byte **)(tag + 0x60) & 4))
+	if (tag->ai_properties.count > 0 && (*(byte *)tag->ai_properties.address & k_object_ai_allows_cover_flag))
 	{
-		result = dynamic_firing_points_allocate(object_index, 1);
+		result = dynamic_firing_points_allocate(object_index, _dynamic_firing_set_cover);
 		if (result != NONE)
 		{
 			s_location_record_view *record = (s_location_record_view *)(g_ai_dynamic_firing_points->data + (result & 0xffff) * sizeof(s_location_record_view));
-			record->count = 32;
+			record->count = k_dynamic_firing_point_limit;
 		}
 	}
 	return result;
 }
 
-PRIVATE inline real record_dot3f(vector3f const *a, vector3f const *b)
+PRIVATE inline real record_dot3f(vector3f const *first, vector3f const *second)
 {
-	return a->i * b->i + a->j * b->j + a->k * b->k;
+	return first->i * second->i + first->j * second->j + first->k * second->k;
 }
 
 // Checks the owner's ground point at most once per tick. It must still have a sector and be within
@@ -161,9 +198,9 @@ bool dynamic_firing_set_is_valid(long record_index)
 		{
 			vector3f up, forward;
 			object_get_facing_in_world(owner, &forward, &up);
-			if (record->type != 1 || (!(record_dot3f(&record->up, &up) < 0.9f) && !(record_dot3f(&record->forward, &forward) < 0.99f)))
+			if (record->type != _dynamic_firing_set_cover || (!(record_dot3f(&record->up, &up) < k_cover_up_alignment_minimum) && !(record_dot3f(&record->forward, &forward) < k_cover_forward_alignment_minimum)))
 			{
-				real threshold = record->type == 1 ? 0.002500000176951289f : 0.04000000283122063f;
+				real threshold = record->type == _dynamic_firing_set_cover ? k_cover_drift_distance_squared_limit : k_rings_drift_distance_squared_limit;
 				long location_index;
 				s_path_node_position location;
 				path_find_root_ground_point(owner, &location_index, (s_location_view *)&location);
@@ -201,7 +238,7 @@ bool dynamic_firing_points_project_marker(long record_index, s_record_motion_vie
 {
 	bool result = false;
 	s_location_record_view *record = (s_location_record_view *)(g_ai_dynamic_firing_points->data + (record_index & 0xffff) * sizeof(s_location_record_view));
-	if (record->type == 1)
+	if (record->type == _dynamic_firing_set_cover)
 	{
 		vector3f direction = motion->direction;
 		direction.k = 0.0f;
@@ -211,17 +248,17 @@ bool dynamic_firing_points_project_marker(long record_index, s_record_motion_vie
 			real x, y, z;
 			switch (mode)
 			{
-			case 1:
-				x = direction.i * 0.25f + motion->position.x;
-				y = direction.j * 0.25f + motion->position.y;
-				z = direction.k * 0.25f + motion->position.z;
+			case _cover_pose_1:
+				x = direction.i * k_cover_marker_side_offset + motion->position.x;
+				y = direction.j * k_cover_marker_side_offset + motion->position.y;
+				z = direction.k * k_cover_marker_side_offset + motion->position.z;
 				break;
-			case 2:
-				x = motion->position.x - direction.i * 0.25f;
-				y = motion->position.y - direction.j * 0.25f;
-				z = motion->position.z - direction.k * 0.25f;
+			case _cover_pose_2:
+				x = motion->position.x - direction.i * k_cover_marker_side_offset;
+				y = motion->position.y - direction.j * k_cover_marker_side_offset;
+				z = motion->position.z - direction.k * k_cover_marker_side_offset;
 				break;
-			case 3:
+			case _cover_pose_3:
 				point = motion->position;
 				x = point.x;
 				y = point.y;
@@ -234,8 +271,8 @@ bool dynamic_firing_points_project_marker(long record_index, s_record_motion_vie
 			if (mode != NONE)
 			{
 				vector3f side = motion->side;
-				point.x = side.i * 0.15f + x;
-				point.y = side.j * 0.15f + y;
+				point.x = side.i * k_cover_marker_back_offset + x;
+				point.y = side.j * k_cover_marker_back_offset + y;
 				point.z = z;
 				short index = record->point.output_index;
 				if (path_node_point_from_world(index, &point, &output->point))
@@ -299,7 +336,7 @@ s_firing_position_definition_view *__stdcall dynamic_firing_points_get_entry(s_r
 {
 	s_firing_position_definition_view *result = NULL;
 	long index = reference.entry_index;
-	s_location_record_view *record = &((s_location_record_view *)g_ai_dynamic_firing_points->data)[reference.block_or_type & 0x7fff];
+	s_location_record_view *record = &((s_location_record_view *)g_ai_dynamic_firing_points->data)[reference.block_or_type & k_dynamic_firing_set_index_mask];
 	if (index >= 0 && index < record->count && (record->active[index >> 5] & (1 << (index & 0x1f))))
 		result = &record->entries[index];
 	return result;
@@ -324,12 +361,12 @@ bool dynamic_firing_points_can_attach(long actor_index, long object_index, bool 
 	{
 		long root_index = object_get_root(object_index);
 		s_record_object_motion_view *object = (s_record_object_motion_view *)((s_object_header_view *)g_object_headers->data)[root_index & 0xffff].object;
-		if (ignore_speed || sqrt(length_sq3f(&object->velocity)) < 0.1f)
+		if (ignore_speed || sqrt(length_sq3f(&object->velocity)) < k_dynamic_attach_maximum_speed)
 		{
 			point3f position = object->position;
 			vector3f delta;
 			vector3d_from_points3d(&position, &actor->position, &delta);
-			if (sqrt(delta.j * delta.j + (delta.i * delta.i + delta.k * delta.k)) < 15.0f)
+			if (sqrt(delta.j * delta.j + (delta.i * delta.i + delta.k * delta.k)) < k_dynamic_attach_maximum_distance)
 				result = true;
 		}
 	}
@@ -377,23 +414,23 @@ PRIVATE __forceinline void location_entry_activate(dword *bits, long index)
 	bits[index >> 5] |= 1UL << (index & 31);
 }
 
-// Puts a firing point into a slot. False if the index is not valid or no cluster is found 0.05 units above
-// A slot already in use counts as success.
+// Puts a firing point into a slot. Returns false if the index is not valid or no cluster is found
+// 0.05 units above the point. A slot already in use counts as success.
 // @retail 0x26d9c0
 bool dynamic_firing_points_add_marker(long record_index, s_path_node_position const *point, short entry_index, short type, long sector_index, vector3f const *direction)
 {
 	s_location_record_view *record = (s_location_record_view *)(g_ai_dynamic_firing_points->data + (record_index & 0xffff) * sizeof(s_location_record_view));
 	bool result = false;
-	if (entry_index >= 0 && entry_index < 32)
+	if (entry_index >= 0 && entry_index < k_dynamic_firing_point_limit)
 	{
 		if (!location_entry_active(record->active, entry_index))
 		{
 			s_location_entry_view *entry = (s_location_entry_view *)&record->entries[entry_index];
 			point3f position;
 			path_point_get_world_position(point, &position);
-			position.x = g_real_math_up3d->i * 0.05f + position.x;
-			position.y = g_real_math_up3d->j * 0.05f + position.y;
-			position.z = g_real_math_up3d->k * 0.05f + position.z;
+			position.x = g_real_math_up3d->i * k_marker_cluster_probe_height + position.x;
+			position.y = g_real_math_up3d->j * k_marker_cluster_probe_height + position.y;
+			position.z = g_real_math_up3d->k * k_marker_cluster_probe_height + position.z;
 			long leaf_index = bsp3d_find_leaf((s_bsp3d *)g_structure_collision_bsp, 0, &position);
 			if (leaf_index == NONE)
 				goto done;
@@ -412,11 +449,11 @@ bool dynamic_firing_points_add_marker(long record_index, s_path_node_position co
 				entry->direction.i = 0.0f;
 				entry->direction.j = 0.0f;
 			}
-			entry->flags |= 0x40;
+			entry->flags |= k_firing_position_standing_flag;
 			long type_value = type;
 			dword flags = entry->flags;
-			if (type_value > 0 && type_value <= 3)
-				entry->flags = (word)(flags | 0x90);
+			if (type_value > _cover_pose_none && type_value <= _cover_pose_3)
+				entry->flags = (word)(flags | k_firing_position_cover_flags);
 			((short *)record->marker_types)[entry_index] = type;
 		}
 		result = true;
@@ -430,28 +467,28 @@ done:
 // @retail 0x26e090
 short __stdcall dynamic_firing_points_collect_markers(long object_index, s_object_marker *markers, short *types, short capacity)
 {
-	short count = object_find_markers(object_index, 0x100006c0, markers, capacity, false);
+	short count = object_find_markers(object_index, _marker_cover_2, markers, capacity, false);
 	if (types)
 	{
 		for (short i = 0; i < count; ++i)
-			types[i] = 2;
+			types[i] = _cover_pose_2;
 	}
 	if (count < capacity)
 	{
-		short added = object_find_markers(object_index, 0x110006c1, markers + count, capacity - count, false);
+		short added = object_find_markers(object_index, _marker_cover_1, markers + count, capacity - count, false);
 		if (types)
 		{
 			for (short i = count; i < count + added; ++i)
-				types[i] = 1;
+				types[i] = _cover_pose_1;
 		}
 		count += added;
 		if (count < capacity)
 		{
-			added = object_find_markers(object_index, 0x0b0006c2, markers + count, capacity - count, false);
+			added = object_find_markers(object_index, _marker_cover_3, markers + count, capacity - count, false);
 			if (types)
 			{
 				for (short i = count; i < count + added; ++i)
-					types[i] = 3;
+					types[i] = _cover_pose_3;
 			}
 			count += added;
 		}
@@ -485,20 +522,20 @@ struct s_record_collision_view
 // @retail 0x26d570
 long dynamic_firing_points_generate_rings(long object_index)
 {
-	long result = dynamic_firing_points_allocate(object_index, 0);
+	long result = dynamic_firing_points_allocate(object_index, _dynamic_firing_set_rings);
 	if (result != NONE)
 	{
 		s_location_record_view *record = (s_location_record_view *)(g_ai_dynamic_firing_points->data + (result & 0xffff) * sizeof(s_location_record_view));
 		real radius = ((s_object_common_datum *)object_get(object_index))->bounds_radius;
 		long sector_index = record->location_index;
 		long ring = 0;
-		long rings_remaining = 2;
+		long rings_remaining = k_ring_count;
 		do
 		{
-			for (short spoke = 0; spoke < 8; spoke++)
+			for (short spoke = 0; spoke < k_ring_spoke_count; spoke++)
 			{
 				vector3f direction = *g_real_math_forward3d;
-				real angle = (real)spoke * k_quarter_pi + (real)ring * 0.39269909262657166f;
+				real angle = (real)spoke * k_quarter_pi + (real)ring * k_eighth_pi;
 				real sine = (real)sin(angle);
 				real cosine = (real)cos(angle);
 				vector3d_rotate_about_axis(&direction, g_real_math_up3d, sine, cosine);
@@ -509,7 +546,7 @@ long dynamic_firing_points_generate_rings(long object_index)
 				s_sector_trace_result trace;
 				point3f *origin = &record->point.point;
 				if (!path_trace_sectors(pathfinding, origin, sector_index, NONE, &direction,
-					(real)((double)radius * 1.2 + (real)ring * radius), NULL,
+					(real)((double)radius * k_inner_ring_radius_scale + (real)ring * radius), NULL,
 					(s_path_trace_result *)&trace) && !trace.blocked)
 				{
 					real trace_distance = trace.distance;
@@ -520,7 +557,7 @@ long dynamic_firing_points_generate_rings(long object_index)
 					collision.material_type = NONE;
 					s_location_entry_view *entry = (s_location_entry_view *)&record->entries[record->count];
 					for (long component = 0; component < 3; ++component)
-						point.n[component] += g_real_math_up3d->n[component] * 0.5f;
+						point.n[component] += g_real_math_up3d->n[component] * k_ring_ground_probe_height;
 					point3f world;
 					if (!path_node_point_to_world(record->point.output_index, &point, &world))
 						world = point;
@@ -531,21 +568,21 @@ long dynamic_firing_points_generate_rings(long object_index)
 					entry->sector_index = path_probe_ground_along_axis(g_real_math_up3d, &world, (long *)&entry->location, (s_collision_test_result *)&collision);
 					point3f const &contact = collision.point;
 					vector3f const *up = g_real_math_up3d;
-					point.x = up->i * 0.1f + contact.x;
-					point.y = up->j * 0.1f + contact.y;
-					point.z = up->k * 0.1f + contact.z;
+					point.x = up->i * k_ring_cluster_probe_height + contact.x;
+					point.y = up->j * k_ring_cluster_probe_height + contact.y;
+					point.z = up->k * k_ring_cluster_probe_height + contact.z;
 					long leaf_index = bsp3d_find_leaf((s_bsp3d *)g_structure_collision_bsp, 0, &point);
 					if (leaf_index != NONE)
 						entry->cluster_index = ((s_bsp_leaf_clusters_view *)g_loaded_level_section)->entries[leaf_index].cluster_index;
 					if (entry->cluster_index != NONE)
 					{
-						entry->flags |= 0x40;
+						entry->flags |= k_firing_position_standing_flag;
 						entry->direction.i = 0.0f;
 						entry->direction.j = k_half_pi;
 						entry->area_index = NONE;
-						((short *)record->marker_types)[record->count] = 0;
+						((short *)record->marker_types)[record->count] = _cover_pose_none;
 						location_entry_activate(record->active, record->count);
-						if (++record->count == 32)
+						if (++record->count == k_dynamic_firing_point_limit)
 							break;
 					}
 				}
@@ -557,8 +594,8 @@ long dynamic_firing_points_generate_rings(long object_index)
 	return result;
 }
 
-// An actor in a vehicle (+0x26c) drops the owner. Otherwise, attaching to its rings adds eight seconds
-// to the wait for actor_update_squad_reassignment (+0x2c). A failed update detaches the actor.
+// An actor in a vehicle drops the owner. Otherwise, attaching to its rings adds eight seconds
+// to the wait for actor_update_squad_reassignment. A failed update detaches the actor.
 // After over five seconds of failed attachment tests, the actor drops the owner and clears the wait.
 // @retail 0x26dde0
 void __stdcall dynamic_firing_points_update_actor(long actor_index)
@@ -579,13 +616,13 @@ void __stdcall dynamic_firing_points_update_actor(long actor_index)
 			actor->update_count = 0;
 			if (record_index == NONE)
 			{
-				record_index = dynamic_firing_points_find(actor->owner_index, 0);
+				record_index = dynamic_firing_points_find(actor->owner_index, _dynamic_firing_set_rings);
 				if (record_index == NONE)
 					record_index = dynamic_firing_points_generate_rings(*(long volatile *)&actor->owner_index);
 				if (record_index != NONE)
 				{
 					dynamic_firing_points_attach_actor(record_index, actor_index);
-					((s_actor_view *)actor)->reassignment_ticks += g_game_time_globals->ticks_per_second * 8;
+					((s_actor_view *)actor)->reassignment_ticks += g_game_time_globals->ticks_per_second * k_ring_attach_reassignment_delay_seconds;
 				}
 				else
 					goto failure;
@@ -599,7 +636,7 @@ void __stdcall dynamic_firing_points_update_actor(long actor_index)
 		if (actor->record_index != NONE)
 			dynamic_firing_points_detach_actor(actor_index);
 		++actor->update_count;
-		if ((real)actor->update_count * g_game_time_globals->seconds_per_tick > 5.0f)
+		if ((real)actor->update_count * g_game_time_globals->seconds_per_tick > k_dynamic_attach_failure_timeout_seconds)
 		{
 			dynamic_firing_points_set_owner(actor_index, NONE);
 			((s_actor_view *)actor)->reassignment_ticks = 0;

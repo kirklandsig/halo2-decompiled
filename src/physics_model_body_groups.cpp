@@ -8,6 +8,15 @@
 #include <string.h>
 #include "physics_model_body_groups.h"
 
+enum
+{
+	k_maximum_bodies_per_node = 0x40,
+	k_maximum_physics_nodes = 256,
+	k_region_permutation_none = 0xff
+};
+
+#define k_region_permutation_bytes_per_region 10
+
 /* The permutation data has 10 bytes for each region. Its first bytes, one for each region, are the active
    permutations (0xff for none). */
 struct s_model_object
@@ -81,7 +90,7 @@ struct s_physics_model_node_view
 /* the rigid bodies of one node */
 struct s_physics_node_body_list
 {
-	byte body_indices[0x40];
+	byte body_indices[k_maximum_bodies_per_node];
 	long count;
 };
 
@@ -89,7 +98,7 @@ struct s_physics_node_body_list
 struct s_physics_node_body_lists
 {
 	long count;
-	s_physics_node_body_list lists[256];
+	s_physics_node_body_list lists[k_maximum_physics_nodes];
 	s_physics_node_body_list unlisted;
 };
 
@@ -107,7 +116,7 @@ void object_model_find_active_permutation(long model_index, long object_index, l
 	s_model_object *object = model_object_get(object_index);
 	long region = NONE;
 	byte *permutations = (byte *)object + object->region_permutations_offset;
-	long permutation_count = object->region_permutations_size / 10;
+	long object_region_count = object->region_permutations_size / k_region_permutation_bytes_per_region;
 
 	*region_index = region;
 	*permutation_index = NONE;
@@ -126,13 +135,13 @@ void object_model_find_active_permutation(long model_index, long object_index, l
 			}
 			else
 			{
-				valid_index = permutation_count - 1;
+				valid_index = object_region_count - 1;
 				if (region <= valid_index)
 				{
 					valid_index = region;
 				}
 			}
-			if (valid_index == region && permutations[region] != 0xff)
+			if (valid_index == region && permutations[region] != k_region_permutation_none)
 			{
 				long permutation = (char)permutations[region];
 				if (region_entry->permutations[permutation].physics_permutation_index == physics_permutation_index)
@@ -213,7 +222,7 @@ struct s_model_havok_component
 struct s_list_rigid_bodies
 {
 	long count;
-	char lists[256];
+	char lists[k_maximum_physics_nodes];
 	char unlisted;
 };
 

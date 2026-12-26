@@ -13,6 +13,17 @@
 #include "object_deletion.h"
 #include "game_time_conversion.h"
 
+/* Creature controller types: 0 is a swarm, 1 is a flock. */
+enum e_creature_controller_type
+{
+	_creature_controller_flock = 1
+};
+
+#define k_random_seed_multiplier 0x19660d
+#define k_random_seed_increment 0x3c6ef35f
+#define k_default_spawn_rate 1.0f
+#define k_maximum_inactive_seconds 3.0f
+
 /* A flock. active_spawn_mask has a bit for each spawn point that lies in an active cluster. */
 struct s_flock_update_state
 {
@@ -87,7 +98,7 @@ s_flock_object *flock_member_iterator_next(s_flock_member_iterator *iterator);
 // deterministic random seed.
 __forceinline short flock_random_spawn_delay(short minimum, short maximum)
 {
-	dword next_seed = g_random_seeds->deterministic_seed * 0x19660d + 0x3c6ef35f;
+	dword next_seed = g_random_seeds->deterministic_seed * k_random_seed_multiplier + k_random_seed_increment;
 	g_random_seeds->deterministic_seed = next_seed;
 	return minimum + (short)(((g_random_seeds->deterministic_seed >> 16) * (maximum - minimum)) >> 16);
 }
@@ -112,7 +123,7 @@ void flock_update(long flock_index)
 				if (flock->active_spawn_mask > 0 && flock->member_count < definition->maximum_member_count &&
 					flock->spawn_delay_ticks <= 0 && flock->can_spawn)
 				{
-					real members_per_second = 1.0f;
+					real members_per_second = k_default_spawn_rate;
 					if (definition->spawn_rate > 0.0f)
 						members_per_second = definition->spawn_rate;
 					if (flock_spawn_member(flock_index) != NONE)
@@ -134,7 +145,7 @@ void flock_update(long flock_index)
 				s_flock_member_object_view *member_object;
 				while ((member_object = (s_flock_member_object_view *)flock_member_iterator_next(&member_iterator)) != NULL)
 				{
-					s_flock_member_activity *member = member_object->controller_type == 1 ?
+					s_flock_member_activity *member = member_object->controller_type == _creature_controller_flock ?
 						(s_flock_member_activity *)((byte *)member_object + member_object->flock_member_offset) : NULL;
 					if (member)
 					{
@@ -148,7 +159,7 @@ void flock_update(long flock_index)
 						else
 						{
 							member->inactive_ticks++;
-							if (member->inactive_ticks > real_to_long((real)g_game_time_globals->ticks_per_second * 3.0f))
+							if (member->inactive_ticks > real_to_long((real)g_game_time_globals->ticks_per_second * k_maximum_inactive_seconds))
 								member->is_pending_deletion = true;
 						}
 					}

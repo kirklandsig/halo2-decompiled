@@ -10,6 +10,10 @@
 #include "items.h"
 #include "unit_object_type.h"
 
+/* Bit positions in s_unit_object::flags. */
+#define _unit_active_bit 0
+#define _unit_controlled_bit 1
+
 /* The offset is measured from the start of the object. */
 struct s_object_header_block_reference
 {
@@ -43,7 +47,7 @@ struct s_unit_object
 	byte unknown140[0x1fc - 0x140];
 	short parent_seat_index;
 	byte unknown1fe[0x218 - 0x1fe];
-	long weapon_object_indices[4];
+	long weapon_object_indices[k_unit_weapon_slot_count];
 };
 
 #define FLAG(bit) (1 << (bit))
@@ -167,7 +171,7 @@ long unit_seat_find_seated_child(long unit_index, short seat_index)
 // @retail 0xcbf40
 bool unit_is_active(long unit_index)
 {
-	return (UNIT_OBJECT(unit_index)->flags & FLAG(0)) ? true : false;
+	return (UNIT_OBJECT(unit_index)->flags & FLAG(_unit_active_bit)) ? true : false;
 }
 
 inline void unit_flags_set(dword *flags, long bit, bool value)
@@ -192,10 +196,10 @@ void __stdcall unit_set_active(long unit_index, bool active)
 	if (TEST_FIELD_BIT(unit->body_depleted))
 		active = false;
 
-	unit_flags_set(&unit->flags, 1, active);
-	unit_flags_set(&unit->flags, 0, active);
+	unit_flags_set(&unit->flags, _unit_controlled_bit, active);
+	unit_flags_set(&unit->flags, _unit_active_bit, active);
 
-	for (weapon_index = 0; weapon_index < 4; weapon_index++)
+	for (weapon_index = 0; weapon_index < k_unit_weapon_slot_count; weapon_index++)
 	{
 		if (unit->weapon_object_indices[weapon_index] != NONE)
 			item_update_held_by_player(unit->weapon_object_indices[weapon_index]);

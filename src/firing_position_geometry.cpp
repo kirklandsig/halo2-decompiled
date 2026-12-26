@@ -13,6 +13,18 @@
 #include "render_light_setup.h"
 #include "vocalization_selection.h"
 
+enum
+{
+	_cover_side_none = 0,
+	_cover_side_start = 1,
+	_cover_side_end = 2
+};
+
+#define k_firing_position_faces_up_flag 0x80
+#define k_edge_corner_start_flag 0x10
+#define k_edge_corner_end_flag 0x20
+#define k_cover_corner_distance_limit 0.4f
+
 struct s_firing_position_orientation
 {
 	byte field_0[0xc];
@@ -26,12 +38,12 @@ struct s_firing_position_orientation
 // Turns the stored yaw and pitch into a world direction. A position with flag 0x80 faces straight up. The
 // angles are relative to the object that the position is on, if any.
 // @retail 0x29d6c0
-bool firing_position_get_world_facing(vector3f *vector, s_reference reference)
+bool firing_position_get_world_facing(vector3f *facing, s_reference reference)
 {
 	s_firing_position_orientation *orientation = (s_firing_position_orientation *)firing_position_resolve_reference(reference);
-	if (orientation->flags & 0x80)
+	if (orientation->flags & k_firing_position_faces_up_flag)
 	{
-		*vector = *g_real_math_up3d;
+		*facing = *g_real_math_up3d;
 		return true;
 	}
 	vector3f local_direction;
@@ -39,7 +51,7 @@ bool firing_position_get_world_facing(vector3f *vector, s_reference reference)
 	local_direction.i = (real)cos(orientation->yaw) * pitch_cosine;
 	local_direction.j = (real)sin(orientation->yaw) * pitch_cosine;
 	local_direction.k = (real)sin(orientation->pitch);
-	return path_node_vector_to_world(orientation->output_index, &local_direction, vector);
+	return path_node_vector_to_world(orientation->output_index, &local_direction, facing);
 }
 
 PRIVATE __forceinline s_pathfinding_edge const *pathfinding_get_edge(s_pathfinding_data const *pathfinding, long edge_index)
@@ -72,14 +84,14 @@ bool pathfinding_get_edge_normal(s_pathfinding_data const *pathfinding, long edg
 // An optional world direction must not oppose the edge normal. It selects the first end only when
 // directed toward that end, otherwise the second. The optional point and normal use the edge's coordinates.
 // @retail 0x29d7b0
-bool firing_position_find_cover_corner(long index, s_pathfinding_data *pathfinding, s_firing_position_source_record *definition,
+bool firing_position_find_cover_corner(long edge_index, s_pathfinding_data *pathfinding, s_firing_position_source_record *definition,
 	vector3f const *direction, point3f *point, vector3f *normal, char *side)
 {
 	bool result = false;
-	if (index >= 0 && index < *(long *)((byte *)pathfinding + 8))
+	if (edge_index >= 0 && edge_index < *(long *)((byte *)pathfinding + 8))
 	{
 		vector3f edge_normal;
-		if (pathfinding_get_edge_normal(pathfinding, index, &edge_normal))
+		if (pathfinding_get_edge_normal(pathfinding, edge_index, &edge_normal))
 		{
 			vector3f local_direction;
 			bool facing = true;
@@ -93,7 +105,7 @@ bool firing_position_find_cover_corner(long index, s_pathfinding_data *pathfindi
 			{
 				if (normal)
 					*normal = edge_normal;
-				s_pathfinding_edge *edge = &pathfinding->edges[index];
+				s_pathfinding_edge *edge = &pathfinding->edges[edge_index];
 				point3f *first = &pathfinding->vertices[edge->vertices[0]];
 				vector3f delta;
 				vector3d_from_points3d(first, &pathfinding->vertices[edge->vertices[1]], &delta);
@@ -108,7 +120,7 @@ bool firing_position_find_cover_corner(long index, s_pathfinding_data *pathfindi
 					else if (position > length)
 						position = length;
 					if (side)
-						*side = 0;
+						*side = _cover_side_none;
 					vector3f edge_direction;
 					edge_direction.i = edge_normal.j;
 					edge_direction.j = 0.0f - edge_normal.i;
@@ -135,23 +147,23 @@ bool firing_position_find_cover_corner(long index, s_pathfinding_data *pathfindi
 					}
 					// Edge flags 0x10 and 0x20 mark the first and second ends. With no match the point
 					// stays at the projection and the optional side stays zero.
-					if (check_start && 0.4f > position && (((byte *)edge)[5] & 0x10))
+					if (check_start && k_cover_corner_distance_limit > position && (((byte *)edge)[5] & k_edge_corner_start_flag))
 					{
 						result = true;
 						position = 0.0f;
 						if (side)
-							*side = 1;
+							*side = _cover_side_start;
 					}
 					if (check_end)
 					{
-						if (0.4f > length - position && (((byte *)edge)[5] & 0x20))
+						if (k_cover_corner_distance_limit > length - position && (((byte *)edge)[5] & k_edge_corner_end_flag))
 						{
 							result = true;
 							position = length;
 						}
 						// Without a direction even a match at the first end changes side from 1 to 2.
 						if (result && side)
-							*side = 2;
+							*side = _cover_side_end;
 					}
 					point3f projected;
 					projected.x = delta.i * position + first->x;

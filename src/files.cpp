@@ -8,6 +8,7 @@
 #include "file_search.h"
 
 #define MAXIMUM_PATH_SIZE 256
+#define k_invalid_file_attributes 0xFFFFFFFF
 
 /* Makes a reference to a file, or to a directory, by its path. The flags are clear when they are tested, so
    nothing is ever cut off. Written this way to match the original's code. */
@@ -54,7 +55,7 @@ bool file_ref_create_on_disk(s_file_location *file)
 	}
 
 	GetLastError();
-	SetLastError(0);
+	SetLastError(ERROR_SUCCESS);
 	return false;
 }
 
@@ -78,7 +79,7 @@ bool file_ref_delete(s_file_location *file)
 	}
 
 	GetLastError();
-	SetLastError(0);
+	SetLastError(ERROR_SUCCESS);
 	return false;
 }
 
@@ -90,14 +91,14 @@ bool file_ref_exists(s_file_location *file)
 	bool success = false;
 	file_path_make_absolute(file->path, path);
 
-	if (GetFileAttributesA(path) != 0xFFFFFFFF)
+	if (GetFileAttributesA(path) != k_invalid_file_attributes)
 	{
 		success = true;
 	}
 	else if (GetLastError() != ERROR_FILE_NOT_FOUND && GetLastError() != ERROR_PATH_NOT_FOUND)
 	{
 		GetLastError();
-		SetLastError(0);
+		SetLastError(ERROR_SUCCESS);
 	}
 	return success;
 }
@@ -150,13 +151,27 @@ bool file_ref_open(s_file_location *file, dword flags, dword *error)
 	{
 		switch (GetLastError())
 		{
-		case ERROR_FILE_NOT_FOUND: *error = _file_open_error_file_not_found; break;
-		case ERROR_PATH_NOT_FOUND: *error = _file_open_error_path_not_found; break;
-		case ERROR_INVALID_DRIVE: *error = _file_open_error_invalid_drive; break;
-		case ERROR_ACCESS_DENIED: *error = _file_open_error_access_denied; break;
-		case ERROR_SHARING_VIOLATION: *error = _file_open_error_sharing_violation; break;
-		case ERROR_INVALID_NAME: *error = _file_open_error_unknown; break;
-		default: *error = _file_open_error_unknown; break;
+		case ERROR_FILE_NOT_FOUND:
+			*error = _file_open_error_file_not_found;
+			break;
+		case ERROR_PATH_NOT_FOUND:
+			*error = _file_open_error_path_not_found;
+			break;
+		case ERROR_INVALID_DRIVE:
+			*error = _file_open_error_invalid_drive;
+			break;
+		case ERROR_ACCESS_DENIED:
+			*error = _file_open_error_access_denied;
+			break;
+		case ERROR_SHARING_VIOLATION:
+			*error = _file_open_error_sharing_violation;
+			break;
+		case ERROR_INVALID_NAME:
+			*error = _file_open_error_unknown;
+			break;
+		default:
+			*error = _file_open_error_unknown;
+			break;
 		}
 	}
 	else
@@ -170,7 +185,7 @@ bool file_ref_open(s_file_location *file, dword flags, dword *error)
 			if (file->position == INVALID_SET_FILE_POINTER)
 			{
 				CloseHandle(file->handle);
-				file->handle = 0;
+				file->handle = NULL;
 				file->position = 0;
 				success = false;
 			}
@@ -180,7 +195,7 @@ bool file_ref_open(s_file_location *file, dword flags, dword *error)
 	if (!success && !(flags & _file_open_flag_silent))
 	{
 		GetLastError();
-		SetLastError(0);
+		SetLastError(ERROR_SUCCESS);
 	}
 	return success;
 }
@@ -191,14 +206,14 @@ bool file_ref_close(s_file_location *file)
 	bool success = false;
 	if (CloseHandle(file->handle))
 	{
-		file->handle = 0;
+		file->handle = NULL;
 		file->position = 0;
 		success = true;
 	}
 	else
 	{
 		GetLastError();
-		SetLastError(0);
+		SetLastError(ERROR_SUCCESS);
 	}
 	return success;
 }
@@ -211,13 +226,13 @@ bool file_ref_seek(s_file_location *file, dword position, bool silent)
 	{
 		return true;
 	}
-	dword result = SetFilePointer(file->handle, position, NULL, FILE_BEGIN);
-	bool success = result != INVALID_SET_FILE_POINTER;
-	file->position = result;
+	dword seek_position = SetFilePointer(file->handle, position, NULL, FILE_BEGIN);
+	bool success = seek_position != INVALID_SET_FILE_POINTER;
+	file->position = seek_position;
 	if (!success && !silent)
 	{
 		GetLastError();
-		SetLastError(0);
+		SetLastError(ERROR_SUCCESS);
 	}
 	return success;
 }
@@ -227,19 +242,19 @@ bool file_ref_seek(s_file_location *file, dword position, bool silent)
 bool file_ref_truncate(s_file_location *file, dword position)
 {
 	bool result;
-	bool success = true;
+	bool seek_succeeded = true;
 	if (file->position != position)
 	{
-		dword result = SetFilePointer(file->handle, position, NULL, FILE_BEGIN);
-		file->position = result;
-		success = result != INVALID_SET_FILE_POINTER;
-		if (!success)
+		dword seek_position = SetFilePointer(file->handle, position, NULL, FILE_BEGIN);
+		file->position = seek_position;
+		seek_succeeded = seek_position != INVALID_SET_FILE_POINTER;
+		if (!seek_succeeded)
 		{
 			GetLastError();
-			SetLastError(0);
+			SetLastError(ERROR_SUCCESS);
 		}
 	}
-	if (success && SetEndOfFile(file->handle))
+	if (seek_succeeded && SetEndOfFile(file->handle))
 	{
 		result = true;
 	}
@@ -247,7 +262,7 @@ bool file_ref_truncate(s_file_location *file, dword position)
 	{
 		result = false;
 		GetLastError();
-		SetLastError(0);
+		SetLastError(ERROR_SUCCESS);
 	}
 	return result;
 }
@@ -274,7 +289,7 @@ bool file_ref_read(s_file_location *file, dword size, void *buffer, bool silent)
 	if (!success && !silent)
 	{
 		GetLastError();
-		SetLastError(0);
+		SetLastError(ERROR_SUCCESS);
 	}
 	return success;
 }
@@ -294,7 +309,7 @@ bool file_ref_write(s_file_location *file, dword size, const void *buffer)
 	if (!success)
 	{
 		GetLastError();
-		SetLastError(0);
+		SetLastError(ERROR_SUCCESS);
 	}
 	return success;
 }
@@ -321,7 +336,7 @@ bool file_ref_write_at(s_file_location *file, dword position, dword size, const 
 		if (!success)
 		{
 			GetLastError();
-			SetLastError(0);
+			SetLastError(ERROR_SUCCESS);
 		}
 	}
 	return success && file_ref_write(file, size, buffer);
@@ -332,19 +347,19 @@ bool file_ref_write_at(s_file_location *file, dword position, dword size, const 
 bool file_ref_modified_time(s_file_location *file, FILETIME *time)
 {
 	char path[MAXIMUM_PATH_SIZE] = { 0 };
-	WIN32_FILE_ATTRIBUTE_DATA data;
+	WIN32_FILE_ATTRIBUTE_DATA attributes;
 
 	memset(time, 0, sizeof(FILETIME));
 	file_path_make_absolute(file->path, path);
-	if (GetFileAttributesExA(path, GetFileExInfoStandard, &data))
+	if (GetFileAttributesExA(path, GetFileExInfoStandard, &attributes))
 	{
-		time->dwLowDateTime = data.ftLastWriteTime.dwLowDateTime;
-		time->dwHighDateTime = data.ftLastWriteTime.dwHighDateTime;
+		time->dwLowDateTime = attributes.ftLastWriteTime.dwLowDateTime;
+		time->dwHighDateTime = attributes.ftLastWriteTime.dwHighDateTime;
 		return true;
 	}
 
 	GetLastError();
-	SetLastError(0);
+	SetLastError(ERROR_SUCCESS);
 	return false;
 }
 
@@ -363,18 +378,18 @@ bool file_ref_size(s_file_location *file, dword *size)
 {
 	bool result = false;
 	char path[MAXIMUM_PATH_SIZE] = { 0 };
-	WIN32_FILE_ATTRIBUTE_DATA data;
+	WIN32_FILE_ATTRIBUTE_DATA attributes;
 
 	file_path_make_absolute(file->path, path);
-	if (GetFileAttributesExA(path, GetFileExInfoStandard, &data))
+	if (GetFileAttributesExA(path, GetFileExInfoStandard, &attributes))
 	{
-		*size = data.nFileSizeLow;
+		*size = attributes.nFileSizeLow;
 		result = true;
 	}
 	else
 	{
 		GetLastError();
-		SetLastError(0);
+		SetLastError(ERROR_SUCCESS);
 	}
 	return result;
 }
