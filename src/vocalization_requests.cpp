@@ -156,7 +156,7 @@ bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_ind
 				if (reply_type != NONE)
 				{
 					rule.unknown00 = NONE;
-					rule.unknown04 = reply->unknown00;
+					rule.reply_value = reply->reply_value;
 					rule.type = reply_type;
 					rule.signed_flags = 0;
 					rule.relation = _vocalization_any;

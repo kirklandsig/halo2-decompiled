@@ -2226,6 +2226,7 @@ long vocalization_choose_clump_speaker(s_vocalization_table *table, byte const *
 			long clump_index = actor->clump_index;
 			if (clump_index != NONE)
 			{
+				// The target can compete with the rest of its clump.
 				long index = clump_get_by_index(clump_index)->first_actor_index;
 				while (vocalization_next_clump_actor(&index, &actor))
 				{
@@ -2238,6 +2239,7 @@ long vocalization_choose_clump_speaker(s_vocalization_table *table, byte const *
 							target_index, previous_index, &tag, &candidate_weight);
 						if (candidate != NONE && candidate_weight > 0.0f)
 						{
+							// The score favors nearby speakers in front of a player.
 							real player_weight = vocalization_get_player_weight(actor->unit_index);
 							real score = player_weight * candidate_weight;
 							if (score > best)
@@ -2278,6 +2280,7 @@ long vocalization_choose_enemy_speaker(long ai_index, s_vocalization_table *tabl
 		s_actor_iterator actor_iterator;
 		s_ai_actor_iterator group_iterator;
 	} iterators;
+	// The first actor's team determines who counts as an enemy.
 	ai_actor_iterator_new(ai_index, &iterators.group_iterator);
 	s_actor_datum *first = ai_actor_iterator_next(&iterators.group_iterator);
 	if (first)
@@ -2294,12 +2297,14 @@ long vocalization_choose_enemy_speaker(long ai_index, s_vocalization_table *tabl
 			real candidate_weight = 0.0f;
 			if (actor->unit_index != NONE)
 			{
+				// The speaker test leaves both event participants unspecified.
 				short candidate = vocalization_evaluate_speaker(NONE, table, request, actor->unit_index,
 					NONE, previous_index, &tag, &candidate_weight);
 				if (candidate != NONE && candidate_weight > 0.0f)
 				{
 					real player_weight = vocalization_get_player_weight(actor->unit_index);
 					real score = player_weight * candidate_weight;
+					// The first enemy keeps the line on a tie.
 					if (score > best)
 					{
 						best = score;
@@ -2345,12 +2350,14 @@ long vocalization_choose_vehicle_speaker(s_vocalization_table *table, byte const
 			long seat_count;
 			real candidate_weight;
 		} count_or_weight;
+		// The search includes the outermost vehicle and its variant children.
 		count_or_weight.seat_count = 0;
 		unit_collect_seats(vehicle_get_outermost(parent), seats, (short *)&count_or_weight.seat_count, k_dialogue_seat_limit);
 		if ((short)count_or_weight.seat_count > 0)
 		{
 			s_object_seat *seat = seats;
 			long remaining = (word)count_or_weight.seat_count;
+			// Only bystanders riding with the target can speak.
 			do
 			{
 				long candidate_index = unit_seat_find_seated_child(seat->object_index, seat->seat_index);
@@ -2366,6 +2373,7 @@ long vocalization_choose_vehicle_speaker(s_vocalization_table *table, byte const
 							target_index, previous_index, &tag, &count_or_weight.candidate_weight);
 						if ((short)candidate != NONE && count_or_weight.candidate_weight > 0.0f)
 						{
+							// The player's position can tip the choice between riders.
 							real player_weight = vocalization_get_player_weight(candidate_index);
 							real score = player_weight * count_or_weight.candidate_weight;
 							if (score > best)
@@ -2591,6 +2599,7 @@ void vocalization_evaluate_rule(s_vocalization_table *table, byte const *request
 	real weight = 0.0f;
 	real player_weight = 0.0f;
 	long source_unit = NONE;
+	// Only a unit can speak as the event source.
 	if (source_index != NONE &&
 		((1 << ((s_object_header_datum *)g_object_headers->data)[source_index & 0xffff].type) & k_object_unit_mask))
 		source_unit = source_index;
@@ -2652,6 +2661,7 @@ void vocalization_evaluate_rule(s_vocalization_table *table, byte const *request
 			source_index, ((s_vocalization_rule const *)request)->source_object_type, &scale);
 	if (eligible && ((s_vocalization_rule const *)request)->target_object_type)
 		eligible = vocalization_has_object_type(target_index, ((s_vocalization_rule const *)request)->target_object_type, &scale);
+	// A match on distance or direction gives the line extra weight.
 	if (eligible && ((s_vocalization_rule const *)request)->distance_test)
 	{
 		eligible = false;
@@ -2712,6 +2722,7 @@ void vocalization_evaluate_rule(s_vocalization_table *table, byte const *request
 	base_weight = scale * base_weight;
 	if (eligible && base_weight > 0.0f && definition)
 	{
+		// The subject becomes the target of the chosen line.
 		long response_target;
 		switch (((s_vocalization_rule const *)request)->subject)
 		{
@@ -2822,6 +2833,7 @@ void vocalization_collect_event_candidates(short group_index, s_vocalization_tab
 	{
 		s_vocalization_rule_group *group = (s_vocalization_rule_group *)(table->groups +
 			group_index * (int)(sizeof(s_vocalization_rule_group) / sizeof(short)));
+		// The rules share each participant's team and behavior class.
 		if (target_index != NONE)
 		{
 			byte *object = (byte *)OBJECT_DATUM_AT(target_index);
@@ -2841,6 +2853,7 @@ void vocalization_collect_event_candidates(short group_index, s_vocalization_tab
 					source_type = actor_get(actor_index)->behavior_class;
 			}
 		}
+		// Dialogue rules distinguish broken alliances from ordinary hostility.
 		if (source_team == NONE && target_team == NONE)
 			relation = _relation_no_teams;
 		else if (source_team != NONE && source_team == target_team)
@@ -2851,6 +2864,7 @@ void vocalization_collect_event_candidates(short group_index, s_vocalization_tab
 			relation = _relation_nonenemy;
 		else if (game_is_team_hostile((short)target_team, (short)source_team))
 			relation = _relation_hostile;
+		// Each matching rule can nominate one speaker and line.
 		short *rule_count = &group->count;
 		if (*rule_count > 0)
 		{

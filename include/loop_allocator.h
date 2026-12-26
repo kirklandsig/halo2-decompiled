@@ -68,7 +68,7 @@ struct s_loop_allocator
 	byte disables_compaction;
 	byte reuses_gaps;
 	/* The allocator never reads this flag. */
-	byte is_voice_pool; /* Voice chat and voice mail set this to one. */
+	byte voice_pool_flag; /* Voice chat and voice mail set this to one. */
 	bool debug_headers;
 };
 

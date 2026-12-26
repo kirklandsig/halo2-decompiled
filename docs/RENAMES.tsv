@@ -35746,3 +35746,9 @@ field	s_timed_effect_globals.unknown9c	current_fourth_unblended_value
 field	s_timed_effect_globals.unknown16c	fourth_unblended_value
 field	s_unit_dialogue_state.unknown44	previous_output
 field	s_damage_owner.unknown0a	padding
+field	s_vehicle.unknown3ac	script_query_value
+field	s_script_vehicle.unknown3ac	script_query_value
+field	s_vehicle.unknown3c4	unused_ground_index
+field	s_loop_allocator.field3e	voice_pool_flag
+field	s_vocalization_reply.unknown00	reply_value
+field	s_vocalization_rule.unknown04	reply_value

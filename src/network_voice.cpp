@@ -988,7 +988,7 @@ void voice_initialize_menu_pool(void)
 		{
 			g_voice_globals.pool2->disables_compaction = true;
 			g_voice_globals.pool2->reuses_gaps = true;
-			g_voice_globals.pool2->is_voice_pool = true;
+			g_voice_globals.pool2->voice_pool_flag = true;
 			voice_start_engine();
 		}
 	}

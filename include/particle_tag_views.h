@@ -53,6 +53,7 @@ struct s_interface_definition
 			unsigned long dies_at_rest : 1;
 			unsigned long dies_on_surface : 1;
 			unsigned long dies_on_fog_plane : 1;
+			// Both interfaces expose this bit, but no caller tests it.
 			unsigned long flag12 : 1;
 			unsigned long : 1;
 			unsigned long uses_first_material_variant : 1;

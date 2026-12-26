@@ -419,10 +419,10 @@ s_new_hud_globals *g_new_hud_state;
 struct s_script_vehicle
 {
 	byte unknown000[sizeof(s_vehicle_record)];
-	long script_value;
+	long script_query_value;
 };
 
-CHECK_OFFSET(s_script_vehicle, script_value, 0x3ac);
+CHECK_OFFSET(s_script_vehicle, script_query_value, 0x3ac);
 
 typedef void (__stdcall *hs_object_name_callback)(short name_index);
 
@@ -10761,7 +10761,7 @@ void __stdcall hs_vehicle_get_script_value(short function_index, long thread_ind
 		long vehicle_index = arguments[0].long_integer;
 		long result = 0;
 		if (vehicle_index != NONE)
-			result = ((s_script_vehicle *)object_get(vehicle_index))->script_value;
+			result = ((s_script_vehicle *)object_get(vehicle_index))->script_query_value;
 		hs_thread_return_value(thread_index, result);
 	}
 }

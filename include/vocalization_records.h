@@ -128,7 +128,7 @@ CHECK_OFFSET(s_vocalization_queue, filter_object_index, 0x7d8);
 /* A line definition can name a reply directly or ask for an event on the listener. */
 struct s_vocalization_reply
 {
-	long unknown00;  /* copied to the temporary rule for a direct reply */
+	long reply_value;  /* copied to the temporary rule for a direct reply */
 	byte flags;
 	byte unknown05[0x1];
 	short type;  /* direct reply, or NONE to test the event flag */
@@ -136,7 +136,7 @@ struct s_vocalization_reply
 	short event_type;  /* group of rules for the listener, or NONE */
 };
 CHECK_SIZE(s_vocalization_reply, 0xc);
-CHECK_OFFSET(s_vocalization_reply, unknown00, 0x0);
+CHECK_OFFSET(s_vocalization_reply, reply_value, 0x0);
 CHECK_OFFSET(s_vocalization_reply, flags, 0x4);
 CHECK_OFFSET(s_vocalization_reply, type, 0x6);
 CHECK_OFFSET(s_vocalization_reply, speaker, 0x8);
@@ -145,9 +145,9 @@ CHECK_OFFSET(s_vocalization_reply, event_type, 0xa);
 /* One event rule in the dialogue tag. A direct reply builds the same record for the speaker tests. */
 struct s_vocalization_rule
 {
-	short unknown00;
+	short unknown00;  /* Direct replies set this to NONE. No rule test reads it. */
 	short type;
-	long unknown04;
+	long reply_value;  /* The speaker and line tests ignore this copy. */
 	short speaker;  /* e_vocalization_speaker */
 	union
 	{
@@ -184,7 +184,7 @@ struct s_vocalization_rule
 CHECK_SIZE(s_vocalization_rule, 0x40);
 CHECK_OFFSET(s_vocalization_rule, unknown00, 0x0);
 CHECK_OFFSET(s_vocalization_rule, type, 0x2);
-CHECK_OFFSET(s_vocalization_rule, unknown04, 0x4);
+CHECK_OFFSET(s_vocalization_rule, reply_value, 0x4);
 CHECK_OFFSET(s_vocalization_rule, speaker, 0x8);
 CHECK_OFFSET(s_vocalization_rule, signed_flags, 0xa);
 CHECK_OFFSET(s_vocalization_rule, flags, 0xa);

@@ -460,13 +460,13 @@ struct s_vehicle
 	long squad_index;
 	long next_squad_vehicle_index;
 	long starting_location_name;
-	long script_value;
+	long script_query_value; /* Script command 622 returns this integer. */
 	long script_reserved_seats;
 	long actor_reserved_seats;
 	long ground_query_time;
 	long ground_surface_index;
 	long ground_sector_index;
-	long unknown3c4;
+	long unused_ground_index; /* Only cleared. The corresponding biped field holds the geometry instance. */
 	long ground_object_index;
 	long ground_bsp_key;
 	point3f support_position;
@@ -672,7 +672,7 @@ void __stdcall vehicle_on_physics_detached(long vehicle_index)
 	// Request a fresh suspension sample even if the vehicle starts at rest.
 	memset(vehicle->suspension_compression, 0, sizeof(vehicle->suspension_compression));
 	memset(vehicle->suspension_samples, 0, sizeof(vehicle->suspension_samples));
-	vehicle->script_value = 0;
+	vehicle->script_query_value = 0;
 	word *flags = (word *)&vehicle->driving_flags;
 	*flags |= FLAG(_vehicle_update_suspension_bit);
 	object_get_center_of_mass(vehicle_index, &vehicle->support_position);
@@ -858,6 +858,7 @@ void vehicle_update_direct_steering(long vehicle_index)
 
 	real input_magnitude_squared = length_sq3f((vector3f const *)&vehicle->throttle);
 
+	// The driver's heading puts the stick direction in world space.
 	stick_forward = *(vector2f const *)&vehicle->facing_goal;
 	planar_normalize(&stick_forward);
 	vector2f_assign(&input,
@@ -874,6 +875,7 @@ void vehicle_update_direct_steering(long vehicle_index)
 	if (planar_normalize(&heading) == 0.0f)
 		heading = *(vector2f const *)g_real_math_unit_i2d;
 
+	// The vehicle's heading gains weight as the two headings diverge.
 	real forward_weight = 1.0f - dot_product2d(&heading, &forward);
 	vector2f blend;
 	vector2f_add_scaled(&heading, &forward, forward_weight, &blend);
@@ -887,6 +889,7 @@ void vehicle_update_direct_steering(long vehicle_index)
 	real angle = (real)atan2(dot_product2d(&input, &left), dot_product2d(&forward, &input));
 	real offset;
 
+	// Reverse measures the turn from the rear of the vehicle.
 	if (reversing)
 		offset = angle > 0.0f ? -k_unit_half_turn : k_unit_half_turn;
 	else
@@ -894,6 +897,7 @@ void vehicle_update_direct_steering(long vehicle_index)
 	angle = offset + angle;
 	vehicle->gear = length_sq3f((vector3f const *)&vehicle->throttle) != 0.0f ? !reversing : vehicle->gear;
 
+	// The slide rates limit how quickly the turn changes.
 	real steer = PIN(definition->steering_scale * angle, -k_vehicle_eighth_turn, k_vehicle_eighth_turn) * k_inverse_vehicle_eighth_turn;
 	s_vehicle_rates const *rates = &definition->slide;
 	real bound = (0.0f > steer ? rates->negative_limit : rates->maximum) * steer;
@@ -1061,6 +1065,7 @@ bool vehicle_update_flip_recovery(long vehicle_index)
 		vector3f axis;
 		vector3f const *up = &vehicle->up;
 
+		// The vehicle spins about its side or forward axis.
 		object_root_read_velocities(vehicle_index, &linear_velocity, &angular_velocity);
 		if (vehicle_flip_mode(vehicle) == _flip_side_positive || vehicle->flip_mode == _flip_side_negative)
 		{
@@ -1071,6 +1076,7 @@ bool vehicle_update_flip_recovery(long vehicle_index)
 			axis = vehicle->forward;
 		}
 
+		// The vehicle's tilt sets the spin rate within its limits.
 		real rate = up->k / g_game_time_globals->seconds_per_tick * -2.0f;
 
 		if (definition->flip_rate.lo > rate)
@@ -1078,6 +1084,7 @@ bool vehicle_update_flip_recovery(long vehicle_index)
 		else if (rate > definition->flip_rate.hi)
 			rate = definition->flip_rate.hi;
 		strength *= rate;
+		// A raised or lowered nose tilts the forward flip axis.
 		if (vehicle->flip_mode == _flip_forward_positive || vehicle->flip_mode == _flip_forward_negative)
 		{
 			vector3f side;
@@ -1476,7 +1483,7 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 
 	result |= unit_animation_advance_channels(vehicle_index, names);
 	vehicle->ground_surface_index = NONE;
-	vehicle->unknown3c4 = NONE;
+	vehicle->unused_ground_index = NONE;
 	vehicle->ground_object_index = NONE;
 	vehicle->ground_bsp_key = NONE;
 	object_get_center_of_mass(vehicle_index, &vehicle->support_position);
@@ -1991,6 +1998,7 @@ real vehicle_evaluate_torque_curve(long vehicle_index, s_vehicle_torque_curve co
 		}
 		return 0.0f;
 	}
+	// Beyond full speed the last two torque values set the slope.
 	if (angular_velocity >= definition->maximum_angular_velocity)
 	{
 		real slope = (curve->torque_at_2x_max_angular_velocity - curve->torque_at_max_angular_velocity) /
@@ -2001,6 +2009,7 @@ real vehicle_evaluate_torque_curve(long vehicle_index, s_vehicle_torque_curve co
 	}
 	else
 	{
+		// A straight line connects peak torque to torque at full speed.
 		real result;
 		real range = definition->maximum_angular_velocity - peak;
 
@@ -2014,6 +2023,7 @@ real vehicle_evaluate_torque_curve(long vehicle_index, s_vehicle_torque_curve co
 				real torque = curve->max_torque;
 				real fraction = (slope * angular_velocity + intercept) / torque;
 
+				// The exponent shapes the fall from peak torque.
 				if (PIN(fraction, 0.0f, 1.0f) == fraction)
 				{
 					fraction = (real)pow(fraction, curve->past_peak_torque_exponent);
@@ -3293,6 +3303,7 @@ void __stdcall vehicle_emit_engine_wash(long vehicle_index)
 		/* the count is never negative; said here to match the original's code */
 		__assume(secondary_count >= 0);
 		count += secondary_count;
+		// Each marker probes for a surface within reach of the wash.
 		for (; i < count; i++)
 		{
 			s_object_marker *marker = &markers[i];
@@ -3316,6 +3327,7 @@ void __stdcall vehicle_emit_engine_wash(long vehicle_index)
 				vector3f facing = direction;
 				real scale;
 
+				// Reversing the ray leaves the impact direction unchanged.
 				vector3f_normalize_or_default(&facing, g_real_math_down3d);
 				effect_markers_from_impact(&collision.point, &facing, effect_markers, &collision.plane.n);
 				scale = 1.0f - collision.t;
@@ -3335,6 +3347,7 @@ void __stdcall vehicle_emit_engine_wash(long vehicle_index)
 				parameters.tag_index = definition->engine_wash_effect_index;
 				parameters.marker_count = (long)NUMBEROF(effect_markers);
 				parameters.markers = effect_markers;
+				// Engine wash bypasses the usual effect distance test.
 				parameters.flags = k_force_effect_creation;
 				parameters.scale_a = scale;
 				parameters.scale_b = scale;
@@ -4074,6 +4087,7 @@ void vehicle_scale_gravity(long vehicle_index, vector3f *gravity_change)
 				long gripping = 0;
 				long i;
 
+				// Each clear bit counts a contact that grips.
 				for (i = 0; i < contact_count; i++)
 				{
 					if (!(vehicle->contact_flags & (1 << i)))
@@ -4086,6 +4100,7 @@ void vehicle_scale_gravity(long vehicle_index, vector3f *gravity_change)
 					vector3f const *up = &vehicle->up;
 					real dot = up->i * gravity_change->i + up->j * gravity_change->j + up->k * gravity_change->k;
 
+					// Grip reduces downhill pull without weakening gravity along the up axis.
 					if (0.0f > dot)
 					{
 						vector3f into;
@@ -4102,6 +4117,7 @@ void vehicle_scale_gravity(long vehicle_index, vector3f *gravity_change)
 			break;
 		}
 		case _vehicle_flight:
+			// Full throttle cancels gravity during a boost in either direction.
 			if (unit_get_boost_fraction(vehicle_index) > 0.0f)
 			{
 				real damping = 1.0f - (vehicle->throttle >= 0.0f ? vehicle->throttle : 0.0f - vehicle->throttle);
@@ -4378,6 +4394,7 @@ void __stdcall vehicle_update_contact_timers(long vehicle_index, s_vehicle_physi
 	bool touching = false;
 	long i;
 
+	// One hover point touching down ends the airborne count.
 	if (vehicle->airborne_ticks < k_vehicle_counter_max)
 	{
 		vehicle->airborne_ticks++;
@@ -4390,6 +4407,7 @@ void __stdcall vehicle_update_contact_timers(long vehicle_index, s_vehicle_physi
 			break;
 		}
 	}
+	// Only ground or body contact starts the contact timer.
 	for (i = 0; i < definition->physics.contact_count; i++)
 	{
 		if (state->contacts[i].touching)
@@ -4406,6 +4424,7 @@ void __stdcall vehicle_update_contact_timers(long vehicle_index, s_vehicle_physi
 			vehicle->contact_ticks++;
 		}
 		vehicle->airborne_ticks = 0;
+		// Inverted contact must last for consecutive ticks.
 		if (upside_down > vehicle->up.k)
 		{
 			if (vehicle->inverted_contact_ticks < k_vehicle_counter_max)
