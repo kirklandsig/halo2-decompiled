@@ -1,6 +1,5 @@
-/* What the session interface (session_local_users.cpp) keeps: the users of this machine, its names, the state of its
-   connection and of the selected map, and what it last told each session. The arrays with an entry for each session go
-   by e_network_session_slot. */
+/* This machine keeps its local players, connection test and map progress here.
+   It tracks roster requests separately for the party, the party being joined and the match. */
 
 #ifndef SESSION_INTERFACE_GLOBALS_H
 #define SESSION_INTERFACE_GLOBALS_H
@@ -9,27 +8,30 @@
 #include <xonline.h>
 #include "base_definitions.h"
 #include "layout_checks.h"
+#include "network_qos.h"
 #include "network_session_records.h"
 #include "saved_game_variant_types.h"
 
-/* A user of this machine, with the times in milliseconds of the last requests to each session. */
 #pragma pack(push, 1)
+/* One local slot in the session interface. Each session has its own request times in milliseconds.
+   Reusing a session slot clears its times and refusals. */
 struct s_session_interface_user
 {
 	bool valid;
-	XUID xuid;
+	XUID xuid;                      /* Online account and guest number, or a locally generated ID. */
 	byte unknown0d[3];
 	long controller_index;
-	byte properties[sizeof(s_player_properties)];
+	byte properties[sizeof(s_player_properties)]; /* What the user asks the host to assign. */
 	long voice_flags;
 	long add_request_times[k_network_session_count];
 	long update_request_times[k_network_session_count];
 	long remove_request_times[k_network_session_count];
-	byte add_request_failed[k_network_session_count + 1];
+	byte add_request_failed[k_network_session_count + 1]; /* A refusal stops retries. The last byte is unused. */
 };
 #pragma pack(pop)
 CHECK_SIZE(s_session_interface_user, 0xd0);
 
+/* The session interface shares these settings across all local users. Session arrays use e_network_session_slot. */
 struct s_session_interface_globals
 {
 	bool initialized;
@@ -40,26 +42,30 @@ struct s_session_interface_globals
 	byte unknown63;
 	union
 	{
-		byte connection_probe[32];
+		byte connection_probe[sizeof(s_qos_result)];
 		struct
 		{
-			byte unknown64_00[0x14];
-			long downstream_bandwidth;
+			byte probe_counts_times_and_upload[offsetof(s_qos_result, downstream_bits_per_second)];
+			long downstream_bandwidth; /* Bits per second reported to other machines. */
 		};
 	};
-	long address_translation_mode;
-	long estimated_bandwidth;
-	long maximum_machine_count;
-	long map_load_status;
-	long map_load_percent;
-	long matchmaking_list_index;
+	long address_translation_mode;  /* NAT type at the time of the probe. */
+	long estimated_bandwidth;       /* Estimated upload in bits per second, or NONE. */
+	long maximum_machine_count;     /* The lobby displays the player limit saved with the probe. */
+
+	long map_load_status;           /* e_map_load_status for the selected map. */
+	long map_load_percent;          /* Includes maps the selected map depends on. */
+	long matchmaking_list_index;    /* Playlist for displayed levels, or NONE. */
 	s_session_interface_user users[MAXIMUM_PLAYERS_PER_MACHINE];
-	long session_reset_count[k_network_session_count];
-	long last_properties_update_time[k_network_session_count];
+
+	long session_reset_count[k_network_session_count]; /* Last user_reset_count seen in each slot. */
+	long last_properties_update_time[k_network_session_count]; /* Last successful machine update in milliseconds. */
+
+	/* The host checks the saved roster version and rules before assigning player settings again. */
 	long membership_version[k_network_session_count];
 	byte cached_game_variants[k_network_session_count][k_game_variant_size];
 	byte unknown790[0x7d4 - 0x790];
-	void *session_manager;
+	void *session_manager;           /* The list of session pointers passed at startup. */
 };
 CHECK_SIZE(s_session_interface_globals, 0x7d8);
 CHECK_OFFSET(s_session_interface_globals, map_load_status, 0x90);

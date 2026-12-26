@@ -1176,7 +1176,7 @@ void session_search_menu_join(long index)
 // An invitation lets local users join a friend's private session.
 // If nobody is signed in, only the requesting controller gets the failure dialog.
 // @retail 0x199c94
-void session_lobby_join_target(const void *target, long controller, bool is_invited)
+void session_lobby_join_target(const void *friend_record, long controller, bool is_invited)
 {
 	if (session_count_signed_in_controllers() > 0)
 	{
@@ -1190,7 +1190,7 @@ void session_lobby_join_target(const void *target, long controller, bool is_invi
 			if (network_session_interface_get_user_xuid(user_index, &users[count]))
 				count++;
 		}
-		network_session_manager_join(target, count, users, is_invited);
+		network_session_manager_join(friend_record, count, users, is_invited);
 		session_join_status_screen_open();
 	}
 	else
@@ -1246,14 +1246,15 @@ long session_matchmaking_get_stage(void)
 // Tells how many players have gathered, in the two stages that wait for players. The arguments are the
 // addresses of the counts.
 // @retail 0x199dc9
-bool session_matchmaking_get_counts(long player_count, long maximum_players, long minimum_players)
+bool session_matchmaking_get_counts(long player_count_out, long maximum_players_out, long minimum_players_out)
 {
 	bool result = false;
 
 	if (session_matchmaking_get_stage() == _matchmaking_stage_gathering ||
 		session_matchmaking_get_stage() == _matchmaking_stage_match_ready)
 	{
-		result = network_session_manager_player_counts(player_count, maximum_players, minimum_players);
+		result = network_session_manager_player_counts(player_count_out, maximum_players_out,
+			minimum_players_out);
 	}
 	return result;
 }

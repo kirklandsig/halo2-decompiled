@@ -31901,3 +31901,5 @@ field	s_player_control_view.unknown18	movement_and_weapon_inputs
 field	s_player_control_view.unknown8a	zoom_history_and_button_states
 field	s_player_control_globals_view.bitsc	input_lock_flags
 field	s_local_engine_player.unknown04	notice_data
+field	s_session_interface_globals.unknown64_00	probe_counts_times_and_upload
+field	s_update_source.unknown00	size_and_type
