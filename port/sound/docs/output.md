@@ -5,7 +5,9 @@
 `HALO2_PORT_SOUND_OUTPUT`. Set the latter to `off` for silence or `auto` to
 let the port choose an output. Look for `sound: auto output:` in the log.
 
-On Linux `auto` tries PulseAudio (`pulse.c`) and then ALSA (`alsa.c`).
+On Linux `auto` tries PulseAudio (`pulse.c`) and then ALSA (`alsa.c`). A sound server
+that takes the connection and does not answer within a second is passed over: the
+card is tried first, and with none the port goes on asking the server.
 On Windows it uses `output_windows.c`, on Android `android/aaudio.c` and
 on the Mac `port/macos/sound/coreaudio.c`.
 

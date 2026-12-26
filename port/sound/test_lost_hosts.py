@@ -18,6 +18,7 @@ OPENS_LATE = f"open:{HOST_PATIENCE_MS + 2000}"
 ASKED_LATE = f"ask:{HOST_PATIENCE_MS + 2000},open:4000"
 
 UNANSWERED = "sound: no answer from the sound host, using silence. Start the game again; if it stays silent, restart the PC"
+SERVER_SILENT = "sound: pulse output: the sound server does not answer"
 UNANSWERED_YET = "sound: no answer from the sound host yet, silence until it opens"
 
 
@@ -113,6 +114,13 @@ def nothing_then_a_card(s):
     s.expect("opened, then active", [s.opens[0][0]] + [active for _, _, active in s.wrote], [True, True, True])
     s.plays_to(s.wrote[1][1], first=s.wrote[1][0] - 48000, whole=True)
     return "auto, no answer to the server's open, then nothing there, then a card: played on it, no frame left out"
+
+
+def answers_at_last(s):
+    s.expect("said", s.said, [SERVER_SILENT, "sound: auto output: pulse", lost_line("pulse"), found_line("pulse")])
+    s.expect("the server's opens", len([call for call in s.run.calls if call.startswith("connect ")]), 1)
+    s.plays_to(s.wrote[1][1], first=s.wrote[1][0] - 48000)
+    return "auto, a server that says nothing, and no card: opened once it answers, and not before"
 
 
 def closed_before_it_opened(s):
@@ -246,6 +254,13 @@ def late_card_run(settings):
              "write:3000", "close"],
             {"SOUND_STAND_IN_APPEND": "1", "SOUND_STAND_IN_STALL": OPENS_LATE, "SOUND_STAND_IN_REFUSE": "pulse",
              "HALO2_PORT_SOUND_ALSA_LIBRARY": f"{card}.not-yet"}, partial(judged, nothing_then_a_card))
+
+
+def silent_server_run():
+    """auto with a server that takes the connection and says nothing, and no card: it goes on asking until the server answers"""
+    return (["steps", "open", "write:2000", "set:SOUND_STAND_IN_SPEAKERS=", "write:4000", "close"],
+            {"SOUND_STAND_IN_APPEND": "1", "SOUND_STAND_IN_SPEAKERS": "never", "SOUND_STAND_IN_REFUSE": "alsa"},
+            partial(judged, answers_at_last))
 
 
 # A device that goes away (a headset pulled out) or is not there at the start, for LOST_MS while numbered frames come every

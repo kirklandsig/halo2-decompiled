@@ -7,7 +7,8 @@ import time
 
 from test_bench import LIBRARY_SETTING, WAVE_HEADER_BYTES
 from test_build import OUT
-from test_lost_hosts import auto_waits_runs, failing_host_runs, late_card_run, lost_device_runs, lost_line
+from test_lost_hosts import (
+    auto_waits_runs, failing_host_runs, late_card_run, lost_device_runs, lost_line, silent_server_run)
 from test_queue import (
     FOLLOW_CASES, HELD_HOST, HOST_WRITE_FRAMES, QUEUE_SETTINGS, SETTING_FRAMES, SHORT_HOLD, follow_check, held_host,
     minute_runs, queue_setting, reported, sent_in_order, short_hold, slow_host)
@@ -124,6 +125,7 @@ def linux_outputs(bench, check):
     for kind in bench.outputs:
         long_runs(runs, kind)
     runs.later("auto", "alsa", *late_card_run(bench.settings()))
+    runs.later("auto", "pulse", *silent_server_run())
     for arguments, settings, judge, comes in auto_waits_runs():
         runs.later("auto", comes, arguments, settings, judge)
     counted = [(case, bench.start("follow_test", case[:3] + ((case[3],) if case[3] else ()))) for case in FOLLOW_CASES]

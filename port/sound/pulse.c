@@ -132,6 +132,7 @@ unsigned sound_pulse_speakers(void)
     void (*disconnect_context)(struct pa_context *) = dlsym(client, "pa_context_disconnect");
     void (*context_unref)(struct pa_context *) = dlsym(client, "pa_context_unref");
     struct sink_answer answer = {0, 0};
+    int silent = 0;
     struct pa_mainloop *loop = NULL;
     if (loop_new && loop_calls && loop_turn && loop_free && context_new && connect && state && describe &&
         operation_unref && disconnect_context && context_unref && (loop = loop_new()) != NULL) {
@@ -140,7 +141,7 @@ unsigned sound_pulse_speakers(void)
         if (context && connect(context, NULL, pulse_no_autospawn, NULL) >= 0) {
             const struct timespec pause = {0, 1000000};
             uint64_t until = port_monotonic_ms() + pulse_patience_ms;
-            while (!answer.done && (uint64_t)port_monotonic_ms() < until) {
+            while (!answer.done && !(silent = (uint64_t)port_monotonic_ms() >= until)) {
                 int now = state(context);
                 if (now == pulse_failed || now == pulse_ended)
                     break;
@@ -162,7 +163,7 @@ unsigned sound_pulse_speakers(void)
         }
         loop_free(loop);
     }
-    return answer.done ? answer.speakers : 0;
+    return answer.done ? answer.speakers : silent ? sound_host_silent : 0;
 }
 
 const struct sound_host sound_pulse_host = {"pulse", pulse_play, pulse_finish, sound_host_reserve, sound_host_reserve,
