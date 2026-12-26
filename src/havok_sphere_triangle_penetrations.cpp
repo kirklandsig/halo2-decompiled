@@ -47,10 +47,10 @@ public:
 
 // The agent reuses the projection terms it computed when the pair formed.
 // @retail 0x2f1560
-void c_havok_sphere_triangle_agent::get_penetrations(void const *a_, void const *b_, void const *input, void *collector)
+void c_havok_sphere_triangle_agent::get_penetrations(void const *sphere_body, void const *triangle_body, void const *input, void *collector)
 {
-	s_havok_sphere_triangle_overlap_body const *a = (s_havok_sphere_triangle_overlap_body const *)a_;
-	s_havok_sphere_triangle_overlap_body const *b = (s_havok_sphere_triangle_overlap_body const *)b_;
+	s_havok_sphere_triangle_overlap_body const *a = (s_havok_sphere_triangle_overlap_body const *)sphere_body;
+	s_havok_sphere_triangle_overlap_body const *b = (s_havok_sphere_triangle_overlap_body const *)triangle_body;
 	havok_timer_try_append("TtSphereTriangle");
 	s_havok_sphere_triangle_overlap_shape const *sphere = a->shape;
 	s_havok_sphere_triangle_overlap_shape const *triangle = b->shape;
@@ -76,11 +76,11 @@ void c_havok_sphere_triangle_agent::get_penetrations(void const *a_, void const 
 
 // Without an agent, each query computes the projection terms from the triangle corners.
 // @retail 0x2f1690
-void __cdecl havok_sphere_triangle_penetrations(void const *a_, void const *b_, void const *input, void *collector)
+void __cdecl havok_sphere_triangle_penetrations(void const *sphere_body, void const *triangle_body, void const *input, void *collector)
 {
 	float terms[4];
-	s_havok_sphere_triangle_overlap_body const *a = (s_havok_sphere_triangle_overlap_body const *)a_;
-	s_havok_sphere_triangle_overlap_body const *b = (s_havok_sphere_triangle_overlap_body const *)b_;
+	s_havok_sphere_triangle_overlap_body const *a = (s_havok_sphere_triangle_overlap_body const *)sphere_body;
+	s_havok_sphere_triangle_overlap_body const *b = (s_havok_sphere_triangle_overlap_body const *)triangle_body;
 	havok_timer_try_append("TtSphereTriangle");
 	s_havok_sphere_triangle_overlap_shape const *sphere = a->shape;
 	s_havok_sphere_triangle_overlap_shape const *triangle = b->shape;

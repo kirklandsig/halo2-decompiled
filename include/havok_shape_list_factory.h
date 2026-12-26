@@ -6,7 +6,8 @@
 class c_havok_referenced_object;
 struct s_havok_shape_list_info;
 
-/* The caller receives a pointer to the reference header at the start of the new list. */
+/* Return the new list with a reference to each nonnull child. If the filter count differs from the child
+   count, those children get null filters. A null child still occupies an index. */
 c_havok_referenced_object *__cdecl havok_shape_list_create(s_havok_shape_list_info const *lists);
 
 #endif

@@ -41,10 +41,10 @@ void __cdecl havok_triangle_sphere_linear_cast(void const *a, void const *b, voi
 
 // Only normals added by this pair need reversing. Earlier contacts in the collector stay intact.
 // @retail 0x2f1a50
-void c_havok_triangle_sphere_agent::process_contacts(void const *a, void const *b, void const *input, s_havok_collision_output *collector)
+void c_havok_triangle_sphere_agent::process_contacts(void const *triangle_body, void const *sphere_body, void const *input, s_havok_collision_output *collector)
 {
 	int i = collector->points->count;
-	c_havok_sphere_triangle_agent::process_contacts(b, a, input, collector);
+	c_havok_sphere_triangle_agent::process_contacts(sphere_body, triangle_body, input, collector);
 	for (; i < collector->points->count; i++)
 	{
 		__m128 *normal = &collector->points->data[i].normal;

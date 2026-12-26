@@ -5,8 +5,8 @@
 
 class c_havok_reversed_convex_welder;
 
-/* The agent keeps only the fourth argument, the contact manager it shares with its child agents. */
+/* Return a new agent sharing the contact manager. Creation ignores both sides and the collision input. */
 c_havok_reversed_convex_welder *__cdecl havok_reversed_convex_welder_create(
-	long first_side, long second_side, long collision_input, long value);
+	long first_side, long second_side, long collision_input, long contact_manager);
 
 #endif

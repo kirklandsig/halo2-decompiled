@@ -10,32 +10,32 @@
 // The wrapper swaps the bodies, moves each contact point along the normal to the sphere
 // and reverses the normal before forwarding the hit.
 // @retail 0x2facf0
-void __cdecl havok_sphere_welder_reverse_proximity(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, long collector_address)
+void __cdecl havok_sphere_welder_reverse_proximity(s_havok_child_query_body const *wrapped_body, s_havok_child_query_body const *sphere_body, s_havok_distance_query_input const *input, long output_collector)
 {
-	c_havok_flip_point_collector collector((c_havok_collision_point_collector *)collector_address);
-	s_havok_child_query_body child(a, a->placement, (s_havok_child_shape_wrapper const *)a->shape);
-	havok_tree_query_closest_points(b, &child, input, &collector);
+	c_havok_flip_point_collector collector((c_havok_collision_point_collector *)output_collector);
+	s_havok_child_query_body child(wrapped_body, wrapped_body->placement, (s_havok_child_shape_wrapper const *)wrapped_body->shape);
+	havok_tree_query_closest_points(sphere_body, &child, input, &collector);
 }
 
 // The cast runs in the opposite direction. Both collectors use the original direction to report hits
 // in the caller's frame.
 // @retail 0x2fad70
-void __cdecl havok_sphere_welder_reverse_cast(void const *a, void const *b, void const *input, void *collector, void *start_collector)
+void __cdecl havok_sphere_welder_reverse_cast(void const *wrapped_body, void const *sphere_body, void const *input, void *collector, void *start_collector)
 {
 	s_havok_swapped_cast_query const *query = (s_havok_swapped_cast_query const *)input;
 	s_havok_swapped_cast_query swapped;
 	havok_pair_reverse_cast_query(&swapped, query);
 	c_havok_reversed_cast_collector first(query->direction, collector);
-	s_havok_child_query_body const *side = (s_havok_child_query_body const *)a;
+	s_havok_child_query_body const *side = (s_havok_child_query_body const *)wrapped_body;
 	if (start_collector)
 	{
 		c_havok_reversed_cast_collector second(query->direction, start_collector);
 		s_havok_child_query_body child(side, side->placement, (s_havok_child_shape_wrapper const *)side->shape);
-		havok_tree_query_linear_cast(b, &child, &swapped, &first, &second);
+		havok_tree_query_linear_cast(sphere_body, &child, &swapped, &first, &second);
 	}
 	else
 	{
 		s_havok_child_query_body child(side, side->placement, (s_havok_child_shape_wrapper const *)side->shape);
-		havok_tree_query_linear_cast(b, &child, &swapped, &first, 0);
+		havok_tree_query_linear_cast(sphere_body, &child, &swapped, &first, 0);
 	}
 }

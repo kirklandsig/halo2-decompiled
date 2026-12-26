@@ -172,13 +172,13 @@ inline float havok_pair_cast_dot3(__m128 const &a, __m128 const &b)
 // the nearest starting contact to the optional second collector if its gap is below the original tolerance.
 // If the iteration limit runs out, the main collector still receives the last estimate.
 // @retail 0x2fe830
-void __cdecl havok_pair_linear_cast(void const *a_, void const *b_, void const *input_, void *collector_, void *second_collector_)
+void __cdecl havok_pair_linear_cast(void const *moving_body, void const *target_body, void const *query, void *hit_collector, void *start_collector)
 {
-	s_havok_linear_cast_body const *a = (s_havok_linear_cast_body const *)a_;
-	s_havok_linear_cast_body const *b = (s_havok_linear_cast_body const *)b_;
-	s_havok_linear_cast_input const *input = (s_havok_linear_cast_input const *)input_;
-	c_havok_cast_result_collector *collector = (c_havok_cast_result_collector *)collector_;
-	c_havok_cast_result_collector *second_collector = (c_havok_cast_result_collector *)second_collector_;
+	s_havok_linear_cast_body const *a = (s_havok_linear_cast_body const *)moving_body;
+	s_havok_linear_cast_body const *b = (s_havok_linear_cast_body const *)target_body;
+	s_havok_linear_cast_input const *input = (s_havok_linear_cast_input const *)query;
+	c_havok_cast_result_collector *collector = (c_havok_cast_result_collector *)hit_collector;
+	c_havok_cast_result_collector *second_collector = (c_havok_cast_result_collector *)start_collector;
 	c_havok_cast_nearest_collector closest;
 	s_havok_cast_distance_query header = input->header;
 	header.tolerance += input->extra_tolerance;

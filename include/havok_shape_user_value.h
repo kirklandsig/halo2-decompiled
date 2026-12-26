@@ -1,4 +1,5 @@
-/* Every shape description starts with a user value that defaults to zero. */
+/* The base collision shape descriptor covers the user value at the start of every shape description.
+   A new description sets it to zero. */
 
 #ifndef HAVOK_SHAPE_USER_VALUE_H
 #define HAVOK_SHAPE_USER_VALUE_H

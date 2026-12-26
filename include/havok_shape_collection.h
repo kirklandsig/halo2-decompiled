@@ -1,22 +1,34 @@
-// A Havok shape collection uses keys to find children for bounds and ray queries.
-// The key -1 marks the end of the collection.
+/* A Havok shape collection uses keys to find children for bounds and ray queries.
+   The key -1 marks the end of the collection. */
 
 #ifndef HAVOK_SHAPE_COLLECTION_H
 #define HAVOK_SHAPE_COLLECTION_H
 
 #include "collision_instance_markers.h"
+#include "havok_shape_type_names.h"
 #include <xmmintrin.h>
 
+/* The collection combines its children's axis-aligned boxes in the requested frame. */
 struct s_havok_shape_collection_bounds
 {
-	union { __m128 lower; __m128 minimum; };
-	union { __m128 upper; __m128 maximum; };
+	union
+	{
+		__m128 lower;
+		__m128 minimum;
+	};
+	union
+	{
+		__m128 upper;
+		__m128 maximum;
+	};
 };
+
 struct s_havok_collection_ray_input;
 struct s_havok_collection_ray_body;
 struct s_havok_collection_ray_hit;
 class c_havok_collection_child_shape;
 
+/* A ray test or filter returns a nonzero byte on success. */
 class c_havok_ray_test_result
 {
 public:
@@ -26,7 +38,7 @@ public:
 
 typedef s_havok_collection_ray_input s_havok_shape_ray_input;
 
-// The children of a collection expose the same two ray queries at slots 8 and 9.
+/* The collection asks each child for bounds, reach along a direction or a single ray hit. */
 class c_havok_shape_ray_query
 {
 public:
@@ -42,27 +54,45 @@ public:
 		bounds(transform, tolerance, out);
 	}
 	virtual float reach(__m128 const *direction) const = 0;
-	virtual c_havok_ray_test_result cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const = 0;
+	virtual c_havok_ray_test_result cast_ray(s_havok_shape_ray_input const *ray,
+		s_havok_collection_ray_hit *hit) const = 0;
 };
 
+/* A child can also report hits directly to the caller's collector. */
 class c_havok_collection_child_shape : public c_havok_shape_ray_query
 {
 public:
 	using c_havok_shape_ray_query::cast_ray;
-	virtual void cast_ray(s_havok_collection_ray_input const *ray, s_havok_collection_ray_body const *body, void *collector) const = 0;
+	virtual void cast_ray(s_havok_collection_ray_input const *ray, s_havok_collection_ray_body const *body,
+		void *collector) const = 0;
 };
 
+/* Collections supply child keys and shapes. These queries walk the keys until NONE. */
 class c_havok_shape_collection : public c_havok_shape_collection_base
 {
 public:
-	virtual long slot_5() const { return 2; }
+	virtual long slot_5() const { return k_havok_collection_kind; }
+
+	/* Merge the transformed child boxes with the given tolerance. An empty collection has both corners at zero. */
 	virtual void get_bounds(__m128 const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;
+
+	/* Return the greatest child projection, or -FLT_MAX for an empty collection. */
 	virtual float havok_collection_get_maximum_projection(__m128 const *direction) const;
-	virtual c_havok_ray_test_result havok_collection_cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const;
-	virtual void havok_collection_collect_ray_hits(s_havok_collection_ray_input const *ray, s_havok_collection_ray_body const *body, void *collector) const;
+
+	/* Return true if any accepted child hits. All share the hit record. The last hit supplies its key. */
+	virtual c_havok_ray_test_result havok_collection_cast_ray(s_havok_shape_ray_input const *ray,
+		s_havok_collection_ray_hit *hit) const;
+
+	/* Pass every accepted child the same collector and link its body back to the parent. */
+	virtual void havok_collection_collect_ray_hits(s_havok_collection_ray_input const *ray,
+		s_havok_collection_ray_body const *body, void *collector) const;
+
+	/* Count keys by iteration. The keys need not be consecutive. */
 	virtual long child_count();
 	virtual long first_key() const = 0;
 	virtual dword next_key(dword key) const = 0;
+
+	/* Return an existing child or build a temporary one in the supplied storage. */
 	virtual void const *make_shape(dword key, void *storage) const = 0;
 	virtual long slot_14(long key) const { return 0; }
 
@@ -74,12 +104,15 @@ public:
 	long next(long key) const { return next_key(key); }
 };
 
+/* The ray filter decides which child keys to test. */
 class c_havok_collection_ray_filter
 {
 public:
-	virtual c_havok_ray_test_result accepts(s_havok_collection_ray_input const *ray, c_havok_shape_collection const *container, long key) const = 0;
+	virtual c_havok_ray_test_result accepts(s_havok_collection_ray_input const *ray,
+		c_havok_shape_collection const *container, long key) const = 0;
 };
 
+/* The caller can leave filter null to test every child. */
 struct s_havok_collection_ray_input
 {
 	char unknown0[0x24];

@@ -3,7 +3,9 @@
 #ifndef HAVOK_MULTISPHERE_TRIANGLE_QUERY_H
 #define HAVOK_MULTISPHERE_TRIANGLE_QUERY_H
 
+/* Report a world point on the rounded triangle for every gap below tolerance. The signed gap in w
+   is negative for overlapping surfaces. */
 void __cdecl havok_multisphere_triangle_closest_points(
-	void const *a, void const *b, void const *input, void *collector);
+	void const *multisphere_body, void const *triangle_body, void const *input, void *collector);
 
 #endif

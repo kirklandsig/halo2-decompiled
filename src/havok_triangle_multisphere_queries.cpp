@@ -10,10 +10,10 @@
 
 // The agent reuses the triangle's barycentric terms and reports the pair on the first overlapping sphere.
 // @retail 0x2f8620
-void c_havok_triangle_multisphere_agent::get_penetrations(void const *a, void const *b, void const *input, void *collector)
+void c_havok_triangle_multisphere_agent::get_penetrations(void const *triangle_body, void const *multisphere_body, void const *input, void *collector)
 {
 	c_havok_reversed_pair_collector swapped(collector);
-	havok_multisphere_triangle_test_overlap(b, a, input, &swapped);
+	havok_multisphere_triangle_test_overlap(multisphere_body, triangle_body, input, &swapped);
 }
 
 // Without an agent, the overlap test computes the triangle's terms once for the entire set.
@@ -26,8 +26,8 @@ void __cdecl havok_triangle_multisphere_penetrations(void const *a, void const *
 
 // Each sphere within tolerance contributes a point on its surface with a normal towards the triangle.
 // @retail 0x2f86e0
-void c_havok_triangle_multisphere_agent::get_closest_points(void const *a, void const *b, void const *input, void *collector)
+void c_havok_triangle_multisphere_agent::get_closest_points(void const *triangle_body, void const *multisphere_body, void const *input, void *collector)
 {
 	c_havok_reversed_point_collector flipped(collector);
-	havok_multisphere_triangle_collect_contacts(b, a, input, &flipped);
+	havok_multisphere_triangle_collect_contacts(multisphere_body, triangle_body, input, &flipped);
 }

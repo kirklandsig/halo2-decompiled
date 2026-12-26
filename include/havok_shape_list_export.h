@@ -7,6 +7,7 @@
 class c_havok_shape_list_storage;
 struct s_havok_shape_list_info;
 
+/* The two arrays use the same child indices. Copying a pointer does not take a reference. */
 void __cdecl havok_shape_list_export_description(
 	c_havok_shape_list_storage const *object, s_havok_shape_list_info *lists);
 

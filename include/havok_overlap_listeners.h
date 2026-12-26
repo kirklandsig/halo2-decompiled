@@ -1,15 +1,17 @@
-// Bounds and transform volumes consult their listeners before adding a body to the overlap list.
+/* Bounds and transform volumes consult their listeners before adding a body to the overlap list. */
+
 #ifndef HAVOK_OVERLAP_LISTENERS_H
 #define HAVOK_OVERLAP_LISTENERS_H
 
 class c_havok_overlap_admission_listener;
 
-// The caller sets this flag if its duplicate check finds the body in the volume.
+/* The caller sets this flag if its duplicate check finds the body in the volume. */
 struct s_havok_prior_overlap_flag
 {
 	char value;
 };
 
+/* View of a query volume's overlap listeners. Null entries are skipped. */
 class c_havok_overlap_admission_query
 {
 public:
@@ -17,7 +19,9 @@ public:
 	c_havok_overlap_admission_listener **listeners;
 	int listener_count;
 
-	int havok_volume_is_overlap_rejected(long value, s_havok_prior_overlap_flag flag);
+	/* Ask from last to first, starting with duplicates rejected. Return the final answer, nonzero to reject.
+	   The caller still skips a known duplicate even if a listener accepts it. */
+	int havok_volume_is_overlap_rejected(long body, s_havok_prior_overlap_flag already_present);
 };
 
 #endif

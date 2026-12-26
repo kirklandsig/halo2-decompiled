@@ -9,7 +9,8 @@ struct s_havok_placed_shape_description;
 void __cdecl havok_placed_shape_get_description(
 	c_havok_placed_query_shape const *object, s_havok_placed_shape_description *description);
 
-/* The pose changes only when the new transform differs by more than the tolerance. */
+/* Always apply the object properties. Update the pose and overlaps only when the transforms fail
+   the comparison with tolerance 0.0001. */
 void __cdecl havok_placed_shape_apply_description(
 	c_havok_placed_query_shape *object, s_havok_placed_shape_description const *description);
 

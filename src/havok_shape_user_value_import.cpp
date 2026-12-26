@@ -13,7 +13,7 @@ struct c_havok_shape_user_value
 };
 
 // @retail 0x2fe250
-void __cdecl havok_shape_apply_user_value(c_havok_shape_user_value *object, long const *value)
+void __cdecl havok_shape_apply_user_value(c_havok_shape_user_value *object, long const *user_value)
 {
-	object->havok_shape_set_user_value(value);
+	object->havok_shape_set_user_value(user_value);
 }

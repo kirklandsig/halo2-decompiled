@@ -1,74 +1,107 @@
-// Collision agents for a multisphere and a triangle cache the triangle's barycentric terms
-// and keep a contact ID for each sphere.
+/* Collision agents for a multisphere and a triangle cache the triangle's barycentric terms
+   and keep a contact ID for each sphere. */
 
 #ifndef HAVOK_MULTISPHERE_TRIANGLE_H
 #define HAVOK_MULTISPHERE_TRIANGLE_H
+
 #include "havok_agent_queries.h"
 #include "shape_pair_queries.h"
 #include "layout_checks.h"
+#include "havok_shape_type_names.h"
 #include <xmmintrin.h>
 #include "havok_triangle_distance_queries.h"
 
-// The three corners begin at byte offset 16.
+/* The multisphere agent reads the corners in the triangle frame. */
 struct s_havok_multisphere_triangle_corners
 {
-	char field_0[0x10];
-	__m128 corners[3];
+	char shape_header[0x10]; /* Includes the rounding radius. */
+	__m128 corners[k_havok_triangle_corner_count];
 };
 
+/* The agent keeps one contact per sphere as long as the gap stays below tolerance. */
 class c_havok_multisphere_triangle_agent : public c_shape_pair_queries
 {
 public:
-	float terms[4];
-	// Each of the eight slots holds a contact ID or 0xffff if the sphere has no contact.
-	unsigned short indices[8];
+	float terms[k_havok_triangle_term_count]; /* Computed once from the local corners. */
 
-	__forceinline c_havok_multisphere_triangle_agent(s_havok_multisphere_triangle_corners const **triangle, long manager) :
+	/* The first sphere uses slot sphere_count - 1. An unused slot holds 0xffff. */
+	unsigned short indices[k_havok_multisphere_capacity];
+
+	__forceinline c_havok_multisphere_triangle_agent(s_havok_multisphere_triangle_corners const **triangle,
+		long manager) :
 		c_shape_pair_queries(manager)
 	{
-		for (int i = 0; i < 8; i++)
+		for (int i = 0; i < k_havok_multisphere_capacity; i++)
 		{
-			indices[i] = 0xffff;
+			indices[i] = k_havok_contact_id_none;
 		}
 		havok_triangle_prepare_barycentric_terms((*triangle)->corners, terms);
 	}
-	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector);
-	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector);
-	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_collision_output *collector)
+
+	/* Report the pair once on strict overlap. The input tolerance is ignored. */
+	virtual void get_penetrations(void const *multisphere_body, void const *triangle_body, void const *input,
+		void *collector);
+
+	/* Report a point on the rounded triangle for each gap below tolerance. */
+	virtual void get_closest_points(void const *multisphere_body, void const *triangle_body, void const *input,
+		void *collector);
+
+	/* Keep points on the sphere surfaces only for IDs the owner accepts. */
+	virtual void process_contacts(void const *multisphere_body, void const *triangle_body, void const *input,
+		s_havok_collision_output *collector)
 	{
-		((c_havok_multisphere_update_view *)this)->havok_multisphere_triangle_agent_update(a, b, input, collector);
+		((c_havok_multisphere_update_view *)this)->havok_multisphere_triangle_agent_update(multisphere_body,
+			triangle_body, input, collector);
 	}
+
+	/* Release all live IDs and delete the agent. */
 	virtual void cleanup();
 
 protected:
-	void havok_multisphere_triangle_test_overlap(void const *a, void const *b, void const *input, void *collector)
+	/* The triangle-first agent calls these directly to avoid dispatching back to its own methods. */
+	void havok_multisphere_triangle_test_overlap(void const *multisphere_body, void const *triangle_body,
+		void const *input, void *collector)
 	{
-		c_havok_multisphere_triangle_agent::get_penetrations(a, b, input, collector);
+		c_havok_multisphere_triangle_agent::get_penetrations(multisphere_body, triangle_body, input,
+			collector);
 	}
-	void havok_multisphere_triangle_collect_contacts(void const *a, void const *b, void const *input, void *collector)
+	void havok_multisphere_triangle_collect_contacts(void const *multisphere_body, void const *triangle_body,
+		void const *input, void *collector)
 	{
-		c_havok_multisphere_triangle_agent::get_closest_points(a, b, input, collector);
+		c_havok_multisphere_triangle_agent::get_closest_points(multisphere_body, triangle_body, input,
+			collector);
 	}
-	void havok_multisphere_triangle_agent_update(void const *a, void const *b, void const *input, s_havok_collision_output *collector)
+	void havok_multisphere_triangle_agent_update(void const *multisphere_body, void const *triangle_body,
+		void const *input, s_havok_collision_output *collector)
 	{
-		c_havok_multisphere_triangle_agent::process_contacts(a, b, input, collector);
+		c_havok_multisphere_triangle_agent::process_contacts(multisphere_body, triangle_body, input,
+			collector);
 	}
 };
 
-// This agent handles pairs with the triangle first.
+/* This agent handles pairs with the triangle first. */
 class c_havok_triangle_multisphere_agent : public c_havok_multisphere_triangle_agent
 {
 public:
-	__forceinline c_havok_triangle_multisphere_agent(s_havok_multisphere_triangle_corners const **triangle, long manager) :
+	__forceinline c_havok_triangle_multisphere_agent(s_havok_multisphere_triangle_corners const **triangle,
+		long manager) :
 		c_havok_multisphere_triangle_agent(triangle, manager)
 	{
 	}
-	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector);
-	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector);
-	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_collision_output *collector);
+
+	/* Restore triangle-first order and move closest points to the sphere surface. */
+	virtual void get_penetrations(void const *triangle_body, void const *multisphere_body, void const *input,
+		void *collector);
+	virtual void get_closest_points(void const *triangle_body, void const *multisphere_body, void const *input,
+		void *collector);
+
+	/* Reverse only the normals appended by this pair. */
+	virtual void process_contacts(void const *triangle_body, void const *multisphere_body, void const *input,
+		s_havok_collision_output *collector);
 };
 
 CHECK_LAYOUT(offsetof(c_havok_multisphere_triangle_agent, terms) == offsetof(c_havok_multisphere_update_view, terms));
 CHECK_LAYOUT(offsetof(c_havok_multisphere_triangle_agent, indices) == offsetof(c_havok_multisphere_update_view, ids));
 CHECK_SIZE(c_havok_multisphere_triangle_agent, sizeof(c_havok_multisphere_update_view));
+
 #endif

@@ -86,17 +86,17 @@ struct s_havok_sphere_triangle_test_contact
 // A contact returns 1 for a projection within the face tolerance or 2 for an edge or corner.
 // The normal faces the sphere's centre. At zero face distance the corner order sets its direction.
 // @retail 0x2f0f70
-int __cdecl havok_sphere_triangle_get_contact(s_havok_sphere_triangle_test_body const *a, s_havok_sphere_triangle_test_body const *b, s_havok_sphere_triangle_test_input const *input, float const *terms, s_havok_sphere_triangle_test_contact *contact)
+int __cdecl havok_sphere_triangle_get_contact(s_havok_sphere_triangle_test_body const *sphere_body, s_havok_sphere_triangle_test_body const *triangle_body, s_havok_sphere_triangle_test_input const *input, float const *terms, s_havok_sphere_triangle_test_contact *contact)
 {
-	s_havok_sphere_triangle_test_shape const *sphere = a->shape;
-	s_havok_sphere_triangle_test_shape const *triangle = b->shape;
-	__m128 const *centre = &a->placement->transform.position;
+	s_havok_sphere_triangle_test_shape const *sphere = sphere_body->shape;
+	s_havok_sphere_triangle_test_shape const *triangle = triangle_body->shape;
+	__m128 const *centre = &sphere_body->placement->transform.position;
 	s_havok_sphere_triangle_test_point corners[3];
 	__m128 const *vertex = triangle->corners;
 	s_havok_sphere_triangle_test_point *corner = corners;
 	for (int count = 3; count != 0; count--)
 	{
-		corner->set_transformed(&b->placement->transform, vertex);
+		corner->set_transformed(&triangle_body->placement->transform, vertex);
 		corner++;
 		vertex++;
 	}

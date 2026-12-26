@@ -1,38 +1,46 @@
-// Entities that select deactivation kind 1 share a single object that
-// keeps them awake. The game creates it with one reference at startup and destroys it at exit.
+/* Entities can share a deactivator that keeps them awake. Each entity that selects it takes a reference. */
 
 #ifndef HAVOK_SHARED_DEACTIVATOR_H
 #define HAVOK_SHARED_DEACTIVATOR_H
+
 #include "counted_reference_objects.h"
 #include "havok_referenced_objects.h"
 
-// Destruction goes straight to the reference base without changing the virtual table.
-// Written this way to match the original's code.
+/* Destruction goes straight to the reference base without changing the virtual table.
+   Written this way to match the original's code. */
 class __declspec(novtable) c_havok_typed_reference_base : public c_reference_object
 {
 public:
 	virtual ~c_havok_typed_reference_base();
 };
 
+/* Both sleep tests return this decision to the simulation. */
 struct s_havok_deactivation_result
 {
 	bool value;
-	s_havok_deactivation_result(bool v) : value(v) {}
+	s_havok_deactivation_result(bool can_sleep) : value(can_sleep) {}
 };
 
-// Slots 5 and 6 share the same test, which always returns false.
+/* The shared deactivator rejects both sleep tests regardless of the context. */
 class c_havok_shared_deactivator : public c_havok_typed_reference_base
 {
 public:
+	enum
+	{
+		_havok_deactivator_kind_shared = 1,
+		_havok_memory_tag_deactivator = 0x26
+	};
+
 	c_havok_shared_deactivator();
 	virtual void *get_type_descriptor();
-	virtual s_havok_deactivation_result query(void const *context) const;
+	virtual s_havok_deactivation_result query(void const *) const;
 	virtual s_havok_deactivation_result slot_6(void const *context) const;
-	virtual long kind() const { return 1; }
+	virtual long kind() const { return _havok_deactivator_kind_shared; }
 
 	static void operator delete(void *object)
 	{
-		g_havok_block_allocator->release_block(object, ((c_sized_reference *)object)->size_and_flags, 0x26);
+		g_havok_block_allocator->release_block(object, ((c_sized_reference *)object)->size_and_flags,
+			_havok_memory_tag_deactivator);
 	}
 };
 

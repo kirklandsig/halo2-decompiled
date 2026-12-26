@@ -4,8 +4,8 @@
 #ifndef HAVOK_MULTISPHERE_TRIANGLE_PENETRATIONS_H
 #define HAVOK_MULTISPHERE_TRIANGLE_PENETRATIONS_H
 
-/* Without an agent, the query computes the terms from the local corners before testing the pair. */
+/* Report the pair once at the first overlap. The input tolerance is ignored. */
 void __cdecl havok_multisphere_triangle_penetrations(
-	void const *a_, void const *b_, void const *input, void *collector);
+	void const *multisphere_body, void const *triangle_body, void const *input, void *collector);
 
 #endif

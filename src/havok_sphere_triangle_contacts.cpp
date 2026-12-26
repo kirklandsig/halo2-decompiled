@@ -79,12 +79,12 @@ struct s_havok_sphere_triangle_update_point
 // The owner returns 0xffff if it cannot assign an ID, so the reserved contact slot goes unused.
 // A miss releases any ID held from the previous update.
 // @retail 0x2f1080
-void c_havok_sphere_triangle_agent::process_contacts(void const *a_, void const *b_, void const *input_, s_havok_collision_output *collector)
+void c_havok_sphere_triangle_agent::process_contacts(void const *sphere_body, void const *triangle_body, void const *query, s_havok_collision_output *collector)
 {
 	havok_timer_try_append("TtSphereTriangle");
-	s_havok_sphere_triangle_update_body const *a = (s_havok_sphere_triangle_update_body const *)a_;
-	s_havok_sphere_triangle_update_body const *b = (s_havok_sphere_triangle_update_body const *)b_;
-	s_havok_sphere_triangle_update_input const *input = (s_havok_sphere_triangle_update_input const *)input_;
+	s_havok_sphere_triangle_update_body const *a = (s_havok_sphere_triangle_update_body const *)sphere_body;
+	s_havok_sphere_triangle_update_body const *b = (s_havok_sphere_triangle_update_body const *)triangle_body;
+	s_havok_sphere_triangle_update_input const *input = (s_havok_sphere_triangle_update_input const *)query;
 	s_havok_sphere_triangle_results *results = (s_havok_sphere_triangle_results *)collector;
 	s_havok_sphere_triangle_kept_contact *contact = &results->contacts->next_slot();
 	int contact_kind;

@@ -70,27 +70,27 @@ void c_havok_sphere_box_closest_view::havok_sphere_box_agent_closest(
 }
 
 // @retail 0x2f2130
-void __cdecl havok_sphere_box_closest_points(void const *a, void const *b, void const *input, void *collector)
+void __cdecl havok_sphere_box_closest_points(void const *sphere_body, void const *box_body, void const *input, void *collector)
 {
-	havok_sphere_box_report_contact(a, b, input, collector);
+	havok_sphere_box_report_contact(sphere_body, box_body, input, collector);
 }
 
 // The distance from the centre to the box must be less than the sum of the sphere and rounding radii.
 // @retail 0x2f23c0
-void __cdecl havok_sphere_box_penetrations(s_havok_sphere_box_body const *a, s_havok_sphere_box_body const *b, void const *input, c_havok_sphere_box_overlap_collector *collector)
+void __cdecl havok_sphere_box_penetrations(s_havok_sphere_box_body const *sphere_body, s_havok_sphere_box_body const *box_body, void const *input, c_havok_sphere_box_overlap_collector *collector)
 {
 	havok_timer_try_append("TtSphereBox");
-	s_havok_sphere_radius_view const *sphere = (s_havok_sphere_radius_view const *)a->shape;
-	s_havok_rounded_box_geometry const *box = (s_havok_rounded_box_geometry const *)b->shape;
-	__m128 const *centre = &a->motion->transform.position;
+	s_havok_sphere_radius_view const *sphere = (s_havok_sphere_radius_view const *)sphere_body->shape;
+	s_havok_rounded_box_geometry const *box = (s_havok_rounded_box_geometry const *)box_body->shape;
+	__m128 const *centre = &sphere_body->motion->transform.position;
 	c_query_point local;
-	local.inverse_transform(&b->motion->transform, centre);
+	local.inverse_transform(&box_body->motion->transform, centre);
 	__m128 const sign = _mm_and_ps(local.value, *(__m128 const *)g_havok_sign_mask);
 	__m128 const magnitude = _mm_and_ps(local.value, *(__m128 const *)g_havok_magnitude_mask);
 	s_havok_sphere_box_world_point nearest_local;
 	nearest_local.value = _mm_xor_ps(_mm_min_ps(magnitude, box->half_extents), sign);
 	s_havok_sphere_box_world_point nearest_world;
-	nearest_world.set_transformed(&b->motion->transform, &nearest_local.value);
+	nearest_world.set_transformed(&box_body->motion->transform, &nearest_local.value);
 	__m128 const offset = _mm_sub_ps(nearest_world.value, *centre);
 	__m128 const squares = _mm_mul_ps(offset, offset);
 	float distance_squared;
@@ -99,7 +99,7 @@ void __cdecl havok_sphere_box_penetrations(s_havok_sphere_box_body const *a, s_h
 	float const radius = box->radius + sphere->radius;
 	if (distance_squared < radius * radius)
 	{
-		collector->add_pair(a, b);
+		collector->add_pair(sphere_body, box_body);
 	}
 	havok_timer_try_append("Et");
 }

@@ -112,15 +112,15 @@ __forceinline int __cdecl havok_sphere_triangle_find_closest(s_havok_sphere_tria
 }
 
 // @retail 0x2f1270
-void c_havok_sphere_triangle_agent::get_closest_points(void const *a_, void const *b_, void const *input_, void *collector)
+void c_havok_sphere_triangle_agent::get_closest_points(void const *sphere_body, void const *triangle_body, void const *query, void *collector)
 {
 	havok_timer_try_append("TtSphereTriangle");
-	s_havok_sphere_triangle_closest_body const *a = (s_havok_sphere_triangle_closest_body const *)a_;
-	s_havok_sphere_triangle_closest_body const *b = (s_havok_sphere_triangle_closest_body const *)b_;
+	s_havok_sphere_triangle_closest_body const *a = (s_havok_sphere_triangle_closest_body const *)sphere_body;
+	s_havok_sphere_triangle_closest_body const *b = (s_havok_sphere_triangle_closest_body const *)triangle_body;
 	s_havok_sphere_triangle_closest_contact contact;
 	contact.a = a;
 	contact.b = b;
-	if (havok_sphere_triangle_find_closest(a, b, (s_havok_sphere_triangle_closest_input const *)input_, terms, &contact))
+	if (havok_sphere_triangle_find_closest(a, b, (s_havok_sphere_triangle_closest_input const *)query, terms, &contact))
 	{
 		((c_havok_sphere_triangle_collector *)collector)->slot_1(&contact);
 	}
@@ -129,17 +129,17 @@ void c_havok_sphere_triangle_agent::get_closest_points(void const *a_, void cons
 
 // Without an agent to cache the barycentric terms, each query computes them from the local corners.
 // @retail 0x2f13e0
-void __cdecl havok_sphere_triangle_closest_points(void const *a_, void const *b_, void const *input_, void *collector)
+void __cdecl havok_sphere_triangle_closest_points(void const *sphere_body, void const *triangle_body, void const *query, void *collector)
 {
 	havok_timer_try_append("TtSphereTriangle");
-	s_havok_sphere_triangle_closest_body const *a = (s_havok_sphere_triangle_closest_body const *)a_;
-	s_havok_sphere_triangle_closest_body const *b = (s_havok_sphere_triangle_closest_body const *)b_;
+	s_havok_sphere_triangle_closest_body const *a = (s_havok_sphere_triangle_closest_body const *)sphere_body;
+	s_havok_sphere_triangle_closest_body const *b = (s_havok_sphere_triangle_closest_body const *)triangle_body;
 	float terms[4];
 	havok_triangle_prepare_barycentric_terms(b->shape->corners, terms);
 	s_havok_sphere_triangle_closest_contact contact;
 	contact.a = a;
 	contact.b = b;
-	if (havok_sphere_triangle_find_closest(a, b, (s_havok_sphere_triangle_closest_input const *)input_, terms, &contact))
+	if (havok_sphere_triangle_find_closest(a, b, (s_havok_sphere_triangle_closest_input const *)query, terms, &contact))
 	{
 		((c_havok_sphere_triangle_collector *)collector)->slot_1(&contact);
 	}

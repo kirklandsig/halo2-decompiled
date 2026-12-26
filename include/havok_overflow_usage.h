@@ -5,9 +5,9 @@
 
 class c_havok_fixed_memory;
 
-/* The total counts live allocations and excludes the tables themselves. */
-long __fastcall havok_overflow_bytes_used(void);
-
 extern c_havok_fixed_memory *g_havok_physical_pool;
+
+/* Sum live allocations in both pools, excluding their tables. An absent pool contributes zero. */
+long __fastcall havok_overflow_bytes_used(void);
 
 #endif

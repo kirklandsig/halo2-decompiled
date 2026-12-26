@@ -1,16 +1,23 @@
+/* Collision queries express one shape in another's frame and rotate directions without translation. */
+
 #ifndef HAVOK_QUERY_TRANSFORM_H
 #define HAVOK_QUERY_TRANSFORM_H
 
 #include <xmmintrin.h>
 
+enum { k_havok_query_axis_count = 3 };
+
+/* A query placement consists of three rotation columns and an origin. */
 struct c_query_transform
 {
-	__m128 axes[3];
+	__m128 axes[k_havok_query_axis_count];
 	__m128 position;
 
-	void inverse_product(const c_query_transform *a, const c_query_transform *b);
+	/* Express the source placement in the reference frame. */
+	void inverse_product(const c_query_transform *reference, const c_query_transform *source);
 };
 
+/* The query keeps the rotated direction here. Only the rotation columns contribute. */
 struct s_havok_turned_direction
 {
 	__m128 value;

@@ -1,107 +1,125 @@
-// A simulation island groups bodies, actions, constraints and collision pairs. It tracks the
-// solver storage they need and receives changes to overlapping pairs through a second interface.
+/* A simulation island groups bodies, actions, constraints and collision pairs. It tracks the
+   solver storage they need and receives changes to overlapping pairs through a second interface. */
+
 #ifndef HAVOK_SIMULATION_ISLAND_H
 #define HAVOK_SIMULATION_ISLAND_H
+
 #include "pair_island_recorder.h"
+#include "havok_constraint_info.h"
 #include "layout_checks.h"
+
+enum
+{
+	k_havok_island_inline_capacity = 1,
+	k_havok_agent_entry_words = 4,
+	k_havok_island_memory_class = 0x2d
+};
 
 class c_havok_indexed_island_constraint;
 struct s_havok_island_allocation_header;
-void __cdecl havok_simulation_island_free_block(s_havok_island_allocation_header *object);
 
+/* Return the block using the size recorded before island construction. */
+void __cdecl havok_simulation_island_free_block(s_havok_island_allocation_header *island);
+
+/* A byte in the island state. The strict sleep test uses one such byte as a count. */
 struct s_havok_island_state_flag
 {
 	char value;
 
-	s_havok_island_state_flag(bool value_) : value((char)value_) {}
+	s_havok_island_state_flag(bool initial_state) : value((char)initial_state) {}
 };
 
-#include "havok_constraint_info.h"
-
+/* Release an owned array with its allocation size in bytes. */
 inline void havok_island_free_array(void *data, long size)
 {
-	g_havok_block_allocator->release_block(data, size, 0x12);
+	g_havok_block_allocator->release_block(data, size, k_havok_array_block_tag);
 }
 
-// The high bit of the capacity marks storage the array must leave alone, including inline storage.
+/* The high bit of the capacity marks storage the array must leave alone, including inline storage. */
 #define HAVOK_ISLAND_ARRAY(name, T) \
 	struct name \
 	{ \
 		T *data; \
 		long size; \
 		unsigned long capacity_and_flags; \
-		name() : data(0), size(0), capacity_and_flags(0x80000000) {} \
+		name() : data(0), size(0), capacity_and_flags(k_havok_array_unowned_flag) {} \
 		~name() \
 		{ \
-			if ((capacity_and_flags & 0x80000000) == 0) \
+			if ((capacity_and_flags & k_havok_array_unowned_flag) == 0) \
 			{ \
-				havok_island_free_array(data, (capacity_and_flags & 0x7fffffff) * sizeof(T)); \
+				havok_island_free_array(data, \
+					(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(T)); \
 			} \
 		} \
 	};
 
+/* Two endpoint addresses queued by the island for a later broad phase update. */
 struct s_havok_island_overlap_pair
 {
 	long first;
 	long second;
 };
 
+/* One cached overlap. The broad phase stores two endpoints, the agent and a rejection mask here. */
 struct s_havok_island_agent_entry
 {
-	float terms[4];
+	float terms[k_havok_agent_entry_words];
 };
 
 HAVOK_ISLAND_ARRAY(havok_island_actions, long)
 HAVOK_ISLAND_ARRAY(havok_island_agents, s_havok_island_agent_entry)
 HAVOK_ISLAND_ARRAY(island_overlap_pairs, s_havok_island_overlap_pair)
 
-// The first four-byte body entry fits inside the array object.
+/* The first four-byte body entry fits inside the array object. */
 struct s_havok_island_body_array
 {
 	long *data;
 	long size;
 	unsigned long capacity_and_flags;
-	long storage[1];
+	long storage[k_havok_island_inline_capacity];
 
 	s_havok_island_body_array()
 	{
 		data = storage;
 		size = 0;
-		capacity_and_flags = 1 | 0x80000000;
+		capacity_and_flags = k_havok_island_inline_capacity | k_havok_array_unowned_flag;
 	}
 
 	~s_havok_island_body_array()
 	{
-		if ((capacity_and_flags & 0x80000000) == 0)
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
-			havok_island_free_array(data, (capacity_and_flags & 0x7fffffff) * sizeof(long));
+			havok_island_free_array(data,
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long));
 		}
 	}
 };
 
-// The ordered list starts with room for one four-byte constraint pointer inside the object.
+/* The ordered list starts with room for one four-byte constraint pointer inside the object. */
 struct s_havok_ordered_island_constraints
 {
 	c_havok_indexed_island_constraint **data;
 	long size;
 	unsigned long capacity_and_flags;
-	c_havok_indexed_island_constraint *storage[1];
+	c_havok_indexed_island_constraint *storage[k_havok_island_inline_capacity];
 
 	s_havok_ordered_island_constraints()
 	{
 		data = storage;
 		size = 0;
-		capacity_and_flags = 1 | 0x80000000;
+		capacity_and_flags = k_havok_island_inline_capacity | k_havok_array_unowned_flag;
 	}
 
 	~s_havok_ordered_island_constraints()
 	{
-		if ((capacity_and_flags & 0x80000000) == 0)
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
-			havok_island_free_array(data, (capacity_and_flags & 0x7fffffff) * sizeof(c_havok_indexed_island_constraint *));
+			havok_island_free_array(data, (capacity_and_flags & k_havok_array_capacity_mask) *
+				sizeof(c_havok_indexed_island_constraint *));
 		}
 	}
 
+	/* Return the first matching position or NONE. */
 	int index_of(c_havok_indexed_island_constraint *constraint) const
 	{
 		for (int i = 0; i < size; i++)
@@ -111,9 +129,10 @@ struct s_havok_ordered_island_constraints
 				return i;
 			}
 		}
-		return -1;
+		return NONE;
 	}
 
+	/* The index must be valid. Slide later entries down to preserve their order. */
 	void remove_at_ordered(int index)
 	{
 		size--;
@@ -124,63 +143,74 @@ struct s_havok_ordered_island_constraints
 	}
 };
 
-// The constructor resets solver usage while preserving the allocation word and reference count.
+/* The constructor resets solver usage while preserving the allocation word and reference count. */
 class c_havok_island_solver_usage : public c_havok_referenced_object
 {
 public:
 	c_havok_island_solver_usage()
-		: c_havok_referenced_object(preserve_reference()), peak(0), term_bytes(0), operation_bytes(0), motion_state_bytes(0), result_count(0)
+		: c_havok_referenced_object(preserve_reference()), peak(0), term_bytes(0), operation_bytes(0),
+		  motion_state_bytes(0), result_count(0)
 	{
 	}
 	virtual ~c_havok_island_solver_usage() {}
 
-	long peak;
+	long peak; /* Largest term size in bytes seen so far. Removing a constraint leaves it unchanged. */
 	long term_bytes;
 	long operation_bytes;
 	long motion_state_bytes;
 	long result_count;
 };
 
-// The original table at 0x414fd0 holds the destructor followed by the five solver methods in order.
-// The pair listener is the second base at offset 0x1c.
+/* The world owns the island. Its broad phase listener merges and removes overlapping pairs. */
 class c_havok_simulation_island : public c_havok_island_solver_usage, public c_havok_broadphase_pair_listener
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(0x2d, s_havok_island_allocation_header, havok_simulation_island_free_block)
+	REFERENCED_NEW_WITH_RELEASE(k_havok_island_memory_class, s_havok_island_allocation_header,
+		havok_simulation_island_free_block)
 
-	c_havok_simulation_island(long value);
+	/* Start awake with empty lists and accept new pairs immediately. */
+	c_havok_simulation_island(long owning_world);
 	virtual ~c_havok_simulation_island();
+
+	/* Unlink an existing constraint, deduct its solver costs, mark the island dirty and drop its reference. */
 	virtual void havok_island_remove_constraint(c_havok_indexed_island_constraint *constraint);
+
+	/* Adjust solver totals only. The caller manages membership. */
 	virtual void add(c_havok_indexed_island_constraint *constraint, const s_havok_constraint_info *amount);
 	virtual void remove(c_havok_indexed_island_constraint *constraint, const s_havok_constraint_info *amount);
 	virtual void add_motion_state_bytes(long amount);
 	virtual void remove_motion_state_bytes(long amount);
 
+	/* Merge a new overlap in key order or defer it to the chosen island. */
 	virtual void slot_1(void const *pair);
+
+	/* End the cached agent or cancel a pending addition. */
 	virtual void slot_2(void const *pair);
 
 	long world;
-	long list_index;
-	s_havok_island_state_flag dirty;
+	long list_index; /* Index in the world list, NONE for the fixed island. */
+	s_havok_island_state_flag dirty; /* Removing a constraint requests a connectivity check. */
 	s_havok_island_state_flag is_awake;
 	char unknown2a[2];
-	s_havok_island_state_flag successful_check_count;
+	s_havok_island_state_flag successful_check_count; /* Unanimous strict votes so far. The sixth permits sleep. */
 	char unknown2d[3];
 	s_havok_island_state_flag can_add_pairs_directly;
 	char unknown31[3];
-	long short_deactivation_time;
-	long long_deactivation_time;
+	long short_deactivation_time; /* Elapsed time for the strict test, read as a float by the sleep test. */
+	long long_deactivation_time; /* Elapsed time for the relaxed test, also read as a float. */
 	s_havok_island_body_array bodies;
 	havok_island_actions actions;
 	s_havok_ordered_island_constraints constraints;
 	havok_island_agents agents;
-	island_overlap_pairs pairs_74;
+	island_overlap_pairs deferred_pairs; /* Folded into new overlaps on the next sweep. */
+	/* The fixed body recorder fills these two queues. */
 	island_overlap_pairs pending_pair_additions;
 	island_overlap_pairs pending_pair_removals;
-	char unknown98[0x10];
-	long cluster_change_time;
-	short cluster_change_flags;
-	char needs_overflow_recovery;
+	/* During dispatch the broad phase keeps the world tolerance and the read, end and write pointers here. */
+	char pair_dispatch_state[0x10];
+	long cluster_change_time; /* Game tick of the last cluster change, initially NONE. */
+	short cluster_change_flags; /* Bit 0 for entering active clusters, bit 1 for leaving. Both can be set. */
+	char needs_overflow_recovery; /* Set when overflow use changes during collision detection or a merge. */
 };
 
 CHECK_OFFSET(c_havok_simulation_island, peak, 0x8);

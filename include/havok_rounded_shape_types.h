@@ -7,6 +7,8 @@ struct s_havok_rounded_shape_type;
 class c_havok_type_descriptor;
 
 extern s_havok_rounded_shape_type g_havok_rounded_shape_type;
+
+/* Multispheres inherit from this parent too, with the radius stored separately for each sphere. */
 extern c_havok_type_descriptor g_havok_rounded_shape_parent_type;
 
 #endif

@@ -1,26 +1,43 @@
-// The Havok file stream factory wraps this binary file writer in a 4 KB buffer.
+/* The Havok file stream factory wraps this binary file writer in a 4 KB buffer. */
+
 #ifndef HAVOK_STDIO_WRITER_H
 #define HAVOK_STDIO_WRITER_H
+
 #include <stdio.h>
 #include "havok_buffered_writer.h"
+#include "havok_stream_services.h"
 
-// The virtual table at 0x411d88 has seven entries.
+typedef c_havok_file_stream_factory c_havok_stdio_factory;
+
+/* The writer owns the file it opens and closes it on destruction. */
 class c_havok_stdio_writer : public c_havok_stream_writer
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(0x15, void, havok_stream_free_block)
+	REFERENCED_NEW_WITH_RELEASE(k_havok_stream_memory_class, void, havok_stream_free_block)
 	FILE *file;
 	c_havok_writer_ownership_flag owns_file;
+
 	c_havok_stdio_writer(const char *name);
+
+	/* Detach the file, closing it only if owned. */
 	void close();
 	virtual ~c_havok_stdio_writer();
+
+	/* True while a file is attached. */
 	virtual s_havok_stream_status status();
+
+	/* Return bytes written or zero if closed. A zero result closes the file. A partial write keeps it open. */
 	virtual int write(const void *data, int count);
+
+	/* Flush only if a file is attached. */
 	virtual void flush_stream();
 	virtual void seek_supported(bool *result) { *result = true; }
+
+	/* Seek by a byte offset from the start, current position or end. Return zero on success and one on failure. */
 	virtual long seek(long offset, long origin);
+
+	/* Return the byte position or -1 on failure. */
 	virtual long tell();
 };
-#include "havok_stream_services.h"
-typedef c_havok_file_stream_factory c_havok_stdio_factory;
+
 #endif

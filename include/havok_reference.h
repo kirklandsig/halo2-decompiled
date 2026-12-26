@@ -5,20 +5,19 @@
 
 #include "base_definitions.h"
 
-/* The deleting destructor occupies the first virtual slot. The allocation size is at offset 4
-   and the reference count is at offset 6. */
+/* The game uses this view of shapes and bodies when dropping a reference. */
 class c_havok_reference_counted
 {
 public:
 	virtual ~c_havok_reference_counted() {}
 
-	word allocation_size;
+	word allocation_size; /* Bytes, with the high bit reserved for the name flag on named objects. */
 	short reference_count;
 };
 
 /* The test covers the loaded map's tag data and includes the address just past its end.
    With no map loaded, only the base address passes. */
-bool __cdecl havok_object_is_cache_resident(long value);
+bool __cdecl havok_object_is_cache_resident(long address);
 
 /* The last release deletes an ordinary object but restores a cached object to one reference. */
 __forceinline void havok_reference_remove(c_havok_reference_counted *object)

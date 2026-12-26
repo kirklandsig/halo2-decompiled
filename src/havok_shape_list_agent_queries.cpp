@@ -138,7 +138,7 @@ void c_havok_shape_list_agent::havok_shape_list_agent_collect_contacts(s_havok_s
 
 // All child agents share a collector for closest points.
 // @retail 0x2eda90
-void c_havok_shape_list_agent::havok_shape_list_agent_closest_points(s_havok_shape_list_side const *description, long other_body, long input, long collector)
+void c_havok_shape_list_agent::havok_shape_list_agent_closest_points(s_havok_shape_list_side const *description, long other_body, long input, long output_collector)
 {
 	s_havok_shape_list_child_side child;
 	s_havok_shape_list_view const *shape = description->shape;
@@ -150,14 +150,14 @@ void c_havok_shape_list_agent::havok_shape_list_agent_closest_points(s_havok_sha
 	{
 		child.shape = shape->entries[i].shape;
 		child.key = i;
-		(*list)->query_2(&child, other_body, input, collector);
+		(*list)->query_2(&child, other_body, input, output_collector);
 		list++;
 	}
 }
 
 // The optional second collector receives hits at the start of the cast.
 // @retail 0x2edaf0
-void c_havok_shape_list_agent::havok_shape_list_agent_linear_cast(s_havok_shape_list_side const *description, long other_body, long input, long collector, long start_collector)
+void c_havok_shape_list_agent::havok_shape_list_agent_linear_cast(s_havok_shape_list_side const *description, long other, long query, long collector, long start_collector)
 {
 	s_havok_shape_list_child_side child;
 	s_havok_shape_list_view const *shape = description->shape;
@@ -169,7 +169,7 @@ void c_havok_shape_list_agent::havok_shape_list_agent_linear_cast(s_havok_shape_
 	{
 		child.shape = shape->entries[i].shape;
 		child.key = i;
-		(*list)->query_3(&child, other_body, input, collector, start_collector);
+		(*list)->query_3(&child, other, query, collector, start_collector);
 		list++;
 	}
 }

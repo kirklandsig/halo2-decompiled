@@ -1,10 +1,25 @@
-// The physics allocator supplies temporary stack space and tagged blocks. Reference-counted objects
-// store the block size so they can return the allocation through g_havok_memory_allocator.
+/* The physics allocator supplies temporary stack space and tagged blocks. Reference-counted objects
+   store the block size so they can return the allocation through g_havok_memory_allocator. */
 
 #ifndef HAVOK_REFERENCED_OBJECTS_H
 #define HAVOK_REFERENCED_OBJECTS_H
+
 #include "globals.h"
 
+#define k_havok_reference_memory_class 0x10
+#define k_havok_pair_agent_memory_class 0x1a
+#define k_havok_contact_manager_memory_class 0x1d
+#define k_havok_array_block_tag 0x12
+#define k_havok_array_unowned_flag 0x80000000
+#define k_havok_array_capacity_mask 0x7fffffff
+#define k_havok_service_memory_class 0x13
+#define k_havok_stream_memory_class 0x15
+
+/* Lists and multispheres store up to four child entries inside the array object. */
+enum { k_havok_child_agent_capacity = 4 };
+#define k_havok_child_agent_inline_storage 0x80000004
+
+/* View of the active physics allocator. Sizes and alignment are in bytes. The tag selects the memory class. */
 class c_havok_memory_allocator
 {
 public:
@@ -21,12 +36,12 @@ public:
 	virtual void release_stack_overflow(void *block, long size) {}
 
 	long reference_count;
-	char *stack_cursor;
-	long stack_free;
-	long field_10;
-	void *overflow_payload;
+	char *stack_cursor; /* Next free byte on the scratch stack. */
+	long stack_free; /* Bytes left on the current page. */
+	long overflow_page; /* Address of the page that saves the previous stack state. */
+	void *overflow_payload; /* First allocation on that page, initially NONE. */
 
-	// Requests that exceed the remaining stack space go to the overflow allocator in slot 9.
+	/* Return size bytes from the stack, starting a new page if the request will not fit. */
 	void *allocate_stack(long size)
 	{
 		if (size > stack_free)
@@ -39,6 +54,7 @@ public:
 		return block;
 	}
 
+	/* Release in reverse order. Releasing the first block of an overflow page restores the previous stack. */
 	void release_stack(void *block, long size)
 	{
 		if (size != 0 && (block == overflow_payload || overflow_payload == 0))
@@ -55,10 +71,11 @@ public:
 
 #define g_havok_block_allocator ((c_havok_memory_allocator *)g_havok_memory_allocator)
 
+/* Physics objects allocated by the block allocator keep their size in bytes for deletion. */
 class c_havok_referenced_object
 {
 public:
-	// The simple contact manager uses this option to leave the reference count untouched.
+	/* The simple contact manager leaves the count untouched. */
 	struct preserve_reference {};
 	c_havok_referenced_object(preserve_reference) {}
 	unsigned short memory_size;
@@ -71,27 +88,29 @@ public:
 	virtual ~c_havok_referenced_object() {}
 };
 
-// The allocation operator records the block size before the constructor runs.
+/* The allocation operator records the block size before the constructor runs. */
 #define REFERENCED_ALLOCATION_BODY(tag) \
 	{ \
-		c_havok_referenced_object *object = (c_havok_referenced_object *)g_havok_block_allocator->allocate_block(size, tag); \
+		c_havok_referenced_object *object = (c_havok_referenced_object *) \
+			g_havok_block_allocator->allocate_block(size, tag); \
 		object->memory_size = (unsigned short)size; \
 		return object; \
 	}
 
-// Ordinary deletion uses the saved size and the tag supplied to this macro.
+/* Ordinary deletion uses the saved size and the tag supplied to this macro. */
 #define REFERENCED_SIZED_DELETE(tag) \
 	static void operator delete(void *object) \
 	{ \
-		g_havok_block_allocator->release_block(object, ((c_havok_referenced_object *)object)->memory_size, tag); \
+		g_havok_block_allocator->release_block(object, \
+			((c_havok_referenced_object *)object)->memory_size, tag); \
 	}
 
 #define HAVOK_REFERENCED_NEW(tag) \
 	static void *operator new(unsigned int size) REFERENCED_ALLOCATION_BODY(tag) \
 	REFERENCED_SIZED_DELETE(tag)
 
-// If construction fails, the shared release function for this tag returns the block.
-// Ordinary deletion uses the size stored in the object.
+/* If construction fails, the shared release function for this tag returns the block.
+   Ordinary deletion uses the size stored in the object. */
 #define REFERENCED_NEW_WITH_RELEASE(tag, block_type, release_function) \
 	enum allocation_category { block_category = tag }; \
 	static void *operator new(unsigned int size, allocation_category category = block_category) \

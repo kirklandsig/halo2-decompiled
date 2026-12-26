@@ -1,9 +1,12 @@
-// The Havok file reader saves one file position so a caller can return to it without buffering the data.
+/* The Havok file reader saves one file position so a caller can return to it without buffering the data. */
+
 #ifndef HAVOK_STDIO_READER_H
 #define HAVOK_STDIO_READER_H
+
 #include <stdio.h>
 #include "havok_stream_reader.h"
 
+/* The reader keeps one byte position. A failed mark replaces the previous position with -1. */
 class c_havok_marked_reader : public c_havok_stream_reader
 {
 public:
@@ -11,22 +14,34 @@ public:
 	c_havok_marked_reader() : saved_position(-1) {}
 };
 
-// The virtual table at 0x411d5c uses c_havok_stream_reader::skip to read and discard bytes.
+/* The file factory can use this binary reader directly because it supports marks. */
 class c_havok_stdio_reader : public c_havok_marked_reader
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(0x15, void, havok_stream_free_block)
+	REFERENCED_NEW_WITH_RELEASE(k_havok_stream_memory_class, void, havok_stream_free_block)
 	FILE *file;
 	s_havok_stream_status is_ok;
+
 	c_havok_stdio_reader(const char *name);
 	virtual ~c_havok_stdio_reader();
+
+	/* Opening the file sets the status. Once a read returns zero, even a successful seek leaves it false. */
 	virtual s_havok_stream_status status();
+
+	/* Return the number of bytes read, up to count. */
 	virtual int read(void *data, int count);
 	virtual c_havok_reader_mark_support mark_supported() { return true; }
+
+	/* Save the position without a read limit. Both mark operations return zero on success and one on failure. */
 	virtual long set_mark(long limit);
 	virtual long rewind_mark();
 	virtual s_havok_stream_status seek_supported() { return true; }
+
+	/* Seek by a byte offset from the start, current position or end. Return zero on success and one on failure. */
 	virtual long seek(long offset, long origin);
+
+	/* Return the byte position or -1 on failure. */
 	virtual long tell();
 };
+
 #endif

@@ -315,22 +315,22 @@ void c_havok_sphere_capsule_agent::get_closest_points(void const *a, void const 
 }
 
 // @retail 0x2f0700
-void __cdecl havok_sphere_capsule_closest_points(void const *a, void const *b, void const *input, void *collector)
+void __cdecl havok_sphere_capsule_closest_points(void const *sphere_body, void const *capsule_body, void const *input, void *collector)
 {
-	havok_sphere_capsule_report_contact(a, b, input, collector);
+	havok_sphere_capsule_report_contact(sphere_body, capsule_body, input, collector);
 }
 
 // The centre must be closer to the segment than the sum of the radii. Touching alone does not count.
 // @retail 0x2f09b0
-void __cdecl havok_sphere_capsule_penetrations(s_havok_sphere_capsule_body const *a, s_havok_sphere_capsule_body const *b, void const *input, c_havok_capsule_overlap_collector *collector)
+void __cdecl havok_sphere_capsule_penetrations(s_havok_sphere_capsule_body const *sphere_body, s_havok_sphere_capsule_body const *capsule_body, void const *input, c_havok_capsule_overlap_collector *collector)
 {
 	havok_timer_try_append("TtSphereCapsule");
-	s_havok_sphere_capsule_sphere const *sphere = (s_havok_sphere_capsule_sphere const *)a->shape;
-	s_havok_sphere_capsule_capsule const *capsule = (s_havok_sphere_capsule_capsule const *)b->shape;
-	__m128 const *centre = &a->motion->transform.position;
+	s_havok_sphere_capsule_sphere const *sphere = (s_havok_sphere_capsule_sphere const *)sphere_body->shape;
+	s_havok_sphere_capsule_capsule const *capsule = (s_havok_sphere_capsule_capsule const *)capsule_body->shape;
+	__m128 const *centre = &sphere_body->motion->transform.position;
 	s_havok_sphere_capsule_world_point ends[2];
 	__m128 const *vertex = capsule->ends;
-	s_havok_sphere_capsule_transform const *transform = &b->motion->transform;
+	s_havok_sphere_capsule_transform const *transform = &capsule_body->motion->transform;
 	s_havok_sphere_capsule_world_point *end = ends;
 	for (int count = 2; count != 0; count--)
 	{
@@ -348,7 +348,7 @@ void __cdecl havok_sphere_capsule_penetrations(s_havok_sphere_capsule_body const
 		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
 	if (distance_squared < radius * radius)
 	{
-		collector->add_pair(a, b);
+		collector->add_pair(sphere_body, capsule_body);
 	}
 	havok_timer_try_append("Et");
 }

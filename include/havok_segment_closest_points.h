@@ -1,4 +1,4 @@
-/* Havok finds the closest points on two finite segments. */
+/* Find the closest points on two segments. Each direction is the full displacement from start to end. */
 
 #ifndef HAVOK_SEGMENT_CLOSEST_POINTS_H
 #define HAVOK_SEGMENT_CLOSEST_POINTS_H
@@ -7,8 +7,9 @@
 
 struct s_havok_segment_closest_points;
 
-/* The return bits mark clamped endpoints. Values 1 and 2 mark the first segment's end and start, and 4 and
-   8 mark the second segment's end and start. Zero means neither fraction was clamped. */
+/* Write the first point, the offset from the second to the first and the squared length of that offset in 3D.
+   The return bits mark clamped endpoints. Values 1 and 2 mark the first end and start, 4 and 8 the second
+   end and start. Zero means both points are interior. */
 int __cdecl havok_segments_find_closest_points(
 	__m128 const *first_start, __m128 const *first_direction, __m128 const *second_start,
 	__m128 const *second_direction, s_havok_segment_closest_points *result);

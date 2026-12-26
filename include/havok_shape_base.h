@@ -1,17 +1,18 @@
-// Havok shapes store a user value at offset 8 after the reference count.
-// Rounded shapes also carry a radius. The rounded base has its virtual table at 0x455388.
+/* Collision shapes carry a user value. Rounded shapes add a radius to their points, edges or faces. */
 
 #ifndef HAVOK_SHAPE_BASE_H
 #define HAVOK_SHAPE_BASE_H
+
 #include "havok_referenced_objects.h"
 #include <xmmintrin.h>
 
-// Each shape description begins with the user value.
+/* Each shape description begins with the user value. */
 struct s_havok_shape_description_header
 {
 	long user_value;
 };
 
+/* A shape copies the user value from its description or starts with zero. */
 class c_havok_shape_base : public c_havok_referenced_object
 {
 public:
@@ -27,15 +28,17 @@ public:
 	}
 };
 
+/* Shape factories read the part of this description that belongs to their primitive. */
 struct s_havok_rounded_primitive_settings : s_havok_shape_description_header
 {
 	float radius;
 	long unknown8;
 	long unknownc;
-	__m128 first;
-	__m128 second;
+	__m128 first; /* Box half extents, first capsule endpoint or first triangle corner. */
+	__m128 second; /* Second capsule endpoint or second triangle corner. */
 };
 
+/* The shape keeps the radius in local distance units. */
 class c_havok_rounded_shape_base : public c_havok_shape_base
 {
 public:
@@ -45,9 +48,9 @@ public:
 	{
 		radius = info.radius;
 	}
-	c_havok_rounded_shape_base(float radius_)
+	c_havok_rounded_shape_base(float shape_radius)
 	{
-		radius = radius_;
+		radius = shape_radius;
 	}
 };
 
