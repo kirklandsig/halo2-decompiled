@@ -27,14 +27,14 @@ struct s_matrix_workspace
 struct s_render_memory_arena
 {
 	byte initialized;
-	byte field_01[7];
+	byte pad_01[7];
 	s_matrix_workspace workspace;
 	long count;
 	byte active;
-	byte field_27011[3];
-	long field_27014;  /* Zeroed at initialization and never read. */
+	byte pad_27011[3];
+	long unused_initial_value_a;  /* Zeroed at initialization and never read. */
 	long unused_frame_value;  /* Reset before drawing any views and never read. */
-	long field_2701c;  /* Zeroed at initialization and never read. */
+	long unused_initial_value_b;  /* Zeroed at initialization and never read. */
 	union
 	{
 		byte frame_state_bytes[0x20];  /* The last real gets 98304.0f each frame and is never read. */

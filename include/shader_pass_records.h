@@ -117,7 +117,7 @@ enum e_shader_input_type
 
 /* The textures that the engine supplies to a shader. shader_load_textures selects the lightmap for
    shader_state_bind_textures to bind. texture_stage_set_engine_source handles the other sources.
-   The numbered globals are bitmaps of s_render_globals_definition. */
+   _engine_texture_globals_0c is bitmap0c of s_render_globals_definition. */
 enum e_engine_texture
 {
 	_engine_texture_none = 0,
@@ -128,13 +128,13 @@ enum e_engine_texture
 	_engine_texture_main_target = 5,
 	_engine_texture_depth = 6,
 	_engine_texture_object_shadow_map = 8,
-	_engine_texture_globals_04 = 9,
+	_engine_texture_spherical_light = 9,
 	_engine_texture_light = 10,                /* the light's own shader, its bitmap or the screen copy */
 	_engine_texture_lightmap = 11,
 	_engine_texture_light_bitmap = 12,
 	_engine_texture_shadow_map = 13,
-	_engine_texture_globals_14_first = 14,
-	_engine_texture_globals_14_second = 15,
+	_engine_texture_depth_lookup_first = 14,
+	_engine_texture_depth_lookup_second = 15,
 	_engine_texture_interface_bitmap = 16,
 	_engine_texture_fog_sheets = 17,
 	_engine_texture_screen_copy = 18,

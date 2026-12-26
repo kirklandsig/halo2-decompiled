@@ -543,9 +543,9 @@ void render_memory_initialize(void)
 	g_render_memory_arena.count = 0;
 	memset(g_render_memory_arena.workspace.data, 0, sizeof(g_render_memory_arena.workspace.data));
 	g_render_memory_arena.active = false;
-	g_render_memory_arena.field_27014 = 0;
+	g_render_memory_arena.unused_initial_value_a = 0;
 	g_render_memory_arena.unused_frame_value = 0;
-	g_render_memory_arena.field_2701c = 0;
+	g_render_memory_arena.unused_initial_value_b = 0;
 	g_render_memory_arena.record_count = 0;
 	memset(g_render_memory_arena.records, 0, sizeof(g_render_memory_arena.records));
 	g_render_memory_arena.initialized = true;
@@ -3535,7 +3535,7 @@ bool __stdcall fog_layers_begin(void *context)
 	sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
 	sampler_state_write(0, D3DTSS_COLORSIGN, 0);
 	sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
-	texture_stage_bind_tag_bitmap(render_globals_get()->bitmap14.tag_index, 0, 2, 0.0f);
+	texture_stage_bind_tag_bitmap(render_globals_get()->depth_lookup_bitmap.tag_index, 0, 2, 0.0f);
 	sampler_state_write(2, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
 	sampler_state_write(2, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
 	sampler_state_write(2, D3DTSS_ADDRESSW, D3DTADDRESS_CLAMP);
@@ -3684,7 +3684,7 @@ bool __stdcall fog_sheets_depth_begin(void *context)
 	sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
 	sampler_state_write(0, D3DTSS_COLORSIGN, 0);
 	sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
-	texture_stage_bind_tag_bitmap(render_globals_get()->bitmap14.tag_index, 0, 2, 0.0f);
+	texture_stage_bind_tag_bitmap(render_globals_get()->depth_lookup_bitmap.tag_index, 0, 2, 0.0f);
 	sampler_state_write(2, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
 	sampler_state_write(2, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
 	sampler_state_write(2, D3DTSS_ADDRESSW, D3DTADDRESS_CLAMP);

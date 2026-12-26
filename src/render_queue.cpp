@@ -261,7 +261,7 @@ long material_stage_choose_variant(long tag, long stage, long pass, bool is_mode
 	return result;
 }
 
-__declspec(noinline) long vertex_shader_has_variant(long tag_index, dword block_index);
+__declspec(noinline) long vertex_shader_has_variant(long tag_index, dword variant_index);
 
 /* Gets the first variant of a pass of a material's stage. The other variants follow it. */
 PRIVATE __forceinline s_shader_pass_program_view *record_material(long tag, long pass, long stage, long entry)

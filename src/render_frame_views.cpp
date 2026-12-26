@@ -17,16 +17,11 @@
 #include "render_device.h"
 #include "layout_checks.h"
 
+/* What a view shows, for render_view_initialize */
 enum
 {
 	_player_view = 0,
 	_interface_view = 1
-};
-
-// The stride between camera states includes the rest of each observer record.
-struct s_local_player_camera_slot
-{
-	byte observer_state[sizeof(s_camera_observer_state_view)];
 };
 
 extern long g_texture_cache_wait_frame_count, g_geometry_cache_wait_frame_count;
@@ -52,7 +47,7 @@ void render_draw_interface_only(void)
 	render_interface_frame(&g_render_interface_only_view);
 }
 
-// Prepares one to four player views followed by the interface view. A cutscene uses one player view.
+// Draws one to four player views and the interface over them. A cutscene uses one player view.
 // Split first into rows, or into columns on widescreen outside the main menu. With three players
 // the first view fills one half. With four, each view fills a quarter.
 // @retail 0x2234e0 standard
@@ -113,7 +108,7 @@ void render_draw_game_views(void)
 			// Keep the second reset for the original compiler.
 			camera_state = 0;
 			if (g_scenario_loaded_structure != NONE)
-				camera_state = ((s_local_player_camera_slot *)&g_camera_observer_cameras[0].view)[local_player_index].observer_state;
+				camera_state = (byte const *)&g_camera_observer_cameras[local_player_index].view;
 		}
 		render_view_initialize(_player_view, view_index, local_player_index,
 			(s_render_view_setup *)&g_render_game_frame_views[view_index], player_view_count, layout,

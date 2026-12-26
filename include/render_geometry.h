@@ -69,8 +69,9 @@ CHECK_SIZE(s_visibility_bound_record, 0x14);
 
 struct s_geometry_part_range;
 
-/* Each section groups its vertices into parts by material. The renderer finds visible subparts
-   with a tree or, when the tree is absent, a sphere test. */
+/* Each section groups its indices into parts by material. A part holds runs of indices called
+   subparts. The renderer finds visible subparts with a tree or, when the tree is absent, a sphere
+   test. The indices select vertices in the streams. */
 struct s_draw_geometry
 {
 	long part_count;
