@@ -2771,7 +2771,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 enum
 {
 	k_projectile_callback_count = (offsetof(s_object_type_definition, type_hierarchy) -
-		offsetof(s_object_type_definition, unknown10)) / sizeof(void *)
+		offsetof(s_object_type_definition, callbacks_before_create)) / sizeof(void *)
 };
 
 struct s_object_type_definition_view

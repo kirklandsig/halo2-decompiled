@@ -210,21 +210,21 @@ void __stdcall object_choose_permutations(long object_index, dword fixed_region_
 
 #define OBJECT_HEADER(index) ((s_object_header *)(g_object_headers->data + g_object_headers->size * (index)))
 
-__declspec(noinline) bool object_get_tint_color(long object_index, long index, point3f *out);
+__declspec(noinline) bool object_get_tint_color(long object_index, long tint_index, point3f *color);
 
 // Reads one of an object's current tint colors; returns false when it has no such color. The object holds its
 // base colors followed by as many current ones, at change_colors_offset.
 // @retail 0xbad50
-bool object_get_tint_color(long object_index, long index, point3f *out)
+bool object_get_tint_color(long object_index, long tint_index, point3f *color)
 {
 	s_object *object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 	byte *base = object->change_colors_offset + (byte *)object;
 	bool result = false;
 	long count = (long)((dword)(long)object->change_colors_size / (long)sizeof(color3f)) / k_object_tint_array_count;
 
-	if (index >= 0 && index < count)
+	if (tint_index >= 0 && tint_index < count)
 	{
-		*out = *(point3f *)(base + (count + index) * (long)sizeof(point3f));
+		*color = *(point3f *)(base + (count + tint_index) * (long)sizeof(point3f));
 		result = true;
 	}
 	return result;
@@ -384,16 +384,16 @@ bool object_is_descendant_of(long ancestor_index, long object_index)
 
 // Sets one of an object's tint colors, both the base and the current one.
 // @retail 0xbacc0
-bool object_change_color_store(long object_index, long index, point3f const *color)
+bool object_change_color_store(long object_index, long tint_index, point3f const *color)
 {
 	bool result = false;
 	s_object *object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 	point3f *colors = (point3f *)((byte *)object + object->change_colors_offset);
 	long count = (long)((dword)(long)object->change_colors_size / (long)sizeof(color3f)) / k_object_tint_array_count;
-	if (index >= 0 && index < count)
+	if (tint_index >= 0 && tint_index < count)
 	{
-		colors[index] = *color;
-		colors[index + count] = *color;
+		colors[tint_index] = *color;
+		colors[tint_index + count] = *color;
 		object_render_state_update_colors(object_index, true);
 		result = true;
 	}

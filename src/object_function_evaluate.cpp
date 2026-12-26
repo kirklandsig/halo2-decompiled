@@ -26,7 +26,7 @@ enum
 // Returns whether the function is on. The output is zero when off and clamped to [0, 1] when on.
 // A script blend for the input name bypasses the curve, enable tests and clamp and returns true.
 // @retail 0xba8c0
-bool object_function_evaluate(s_object_function_ab const *function, long object_index, real *out)
+bool object_function_evaluate(s_object_function_ab const *function, long object_index, real *output_value)
 {
 	bool implicit_enable = !(bool)((function->flags >> _function_require_enabled_input_bit) & 1);
 	bool enabled = false;
@@ -37,7 +37,7 @@ bool object_function_evaluate(s_object_function_ab const *function, long object_
 	if ((bool)(((dword)object->physics_and_script_flags >> _object_has_interpolated_values_bit) & 1))
 	{
 		long blend_index;
-		if (object_interpolated_value_get(object_index, input_name, out, &blend_index))
+		if (object_interpolated_value_get(object_index, input_name, output_value, &blend_index))
 			return true;
 	}
 	object_dispatch_query_function_value(object_index, function->input_name, &value, &enabled);
@@ -85,7 +85,7 @@ bool object_function_evaluate(s_object_function_ab const *function, long object_
 		if (!gate)
 			enabled = false;
 	}
-	*out = !enabled ? 0.0f : value < 0.0f ? 0.0f : value > 1.0f ? 1.0f : value;
+	*output_value = !enabled ? 0.0f : value < 0.0f ? 0.0f : value > 1.0f ? 1.0f : value;
 	return enabled;
 }
 #pragma inline_depth()

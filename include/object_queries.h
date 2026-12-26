@@ -1,11 +1,14 @@
-/* Questions about an object: the matrix of a node, whether it is hidden, where it is, how fast it moves. */
+/* Finding a live object, following its parents and reading its location, motion, nodes, regions and tints. */
+
 #ifndef OBJECT_QUERIES_H
 #define OBJECT_QUERIES_H
 
 #include "base_definitions.h"
 #include "real_math_types.h"
 
-/* Where an object is in the level: its leaf and cluster, and the structure bsp they belong to. */
+struct s_object;
+
+/* The object stores its leaf and cluster in a structure BSP. Either can be NONE outside the map. */
 struct s_location
 {
 	long leaf_index;
@@ -13,33 +16,38 @@ struct s_location
 	short bsp_index;
 };
 
+/* Returns a pointer into the live node array. The caller supplies a valid node index. */
 transform4x3f *object_node_transform(long object_index, short node_index);
+
+/* True if this object or any ancestor is hidden or pending deletion. */
 bool object_or_parent_hidden(long object_index);
+
+/* Copies the topmost parent's location into location and returns that pointer. */
 s_location *object_get_root_location(long object_index, s_location *location);
+
+/* Reads the root's main rigid body, giving zero at rest. Without a usable body, takes the velocities
+   from the root object. Either output may be NULL. */
 void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
 
-struct s_object;
-
-/* Each array is optional. The saved permutations are the original choices made at creation.
-   The last array records the current permutation choice, damage state, flags and effect. */
+/* Writes the region count and any requested array addresses. The current and original permutations
+   are byte arrays. The last array holds one s_region_permutation_choice per region. */
 void __fastcall object_get_region_arrays(long object_index, long *region_count, byte **current_permutations,
 	long *saved_permutations, long *choices);
 
-/* Reads one of an object's current tint colors. Returns false when it has no such color.
-   At change_colors_offset the object holds its base colors followed by as many current ones. */
-bool __fastcall object_get_tint_color(long object_index, long index, point3f *out);
+/* Copies the current RGB tint. An invalid tint index returns false and leaves the output untouched. */
+bool __fastcall object_get_tint_color(long object_index, long tint_index, point3f *color);
 
-/* Returns an object if its index is still valid and its type is in the mask, or NULL. */
+/* Returns NULL for a stale or missing index or an excluded type. A mask of NONE accepts all types, zero none. */
 s_object *__fastcall object_try_get(long object_index, dword type_mask);
 
-/* Works like object_try_get. Masking the index to 16 bits makes the extra index >= 0 test always true. */
+/* Checks the same identifier and type as object_try_get, with an explicit lower bound on the slot. */
 s_object *__fastcall object_try_get_bounded(long object_index, dword type_mask);
 
 /* Climbs from an object to its parent as long as the object is one that the parent's model variant
    created, and returns the object where that ends. */
 long __fastcall object_get_controlling_parent(long object_index);
 
-/* Returns the topmost parent of an object. */
+/* Returns the topmost parent, the object itself if unattached, or NONE for NONE. */
 long __fastcall object_get_root(long object_index);
 
 #endif

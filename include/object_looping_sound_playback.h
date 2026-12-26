@@ -16,7 +16,7 @@ enum e_object_looping_sound_type
 	_object_looping_sound_detached	/* nothing; it can have a time at which it ends */
 };
 
-/* What its sounds do. */
+/* Playback state maintained by object_looping_sound_update. */
 enum e_object_looping_sound_state
 {
 	_object_looping_sound_started,
@@ -25,10 +25,10 @@ enum e_object_looping_sound_state
 	_object_looping_sound_silent
 };
 
-/* Its flags, by their number. */
+/* Bit numbers in a loop's flags. The combined mask covers all three ways a loop can stop. */
 enum e_object_looping_sound_bit
 {
-	_object_looping_sound_explicit_control_bit,	/* started and stopped by the game, not by a function of its object */
+	_object_looping_sound_explicit_control_bit,	/* the game starts and stops this loop directly */
 	_object_looping_sound_stop_requested_bit,
 	_object_looping_sound_timed_fade_bit,
 	_object_looping_sound_fast_fade_bit,
@@ -36,25 +36,27 @@ enum e_object_looping_sound_bit
 	_object_looping_sound_active_for_tag_bit,	/* the one that scripts mean when they name the tag */
 	_object_looping_sound_no_details_bit = 7,
 	_object_looping_sound_was_audible_bit,
-	_object_looping_sound_wanted_bit,	/* by the update of the ambient loops that runs */
+	_object_looping_sound_wanted_bit,	/* requested by the current ambient sound update */
 	k_object_looping_sound_stop_flags = (1 << _object_looping_sound_stop_requested_bit) |
 		(1 << _object_looping_sound_timed_fade_bit) | (1 << _object_looping_sound_fast_fade_bit)
 };
 
-/* Reuses the slot for this tag, fading its source only if active is false. */
+/* Chooses a permutation and records its start tick. Prefers a matching tag, fading its old source
+   only if inactive. Otherwise returns the first free or expired slot, or NONE when all are busy. */
 long __fastcall sound_impulse_slot_acquire(long tag_index);
 
-/* Returns the time left of the permutation a slot plays for this sound, in thirtieths of a second. */
+/* Returns the selected permutation's remaining time in thirtieths of a second, zero if absent or over. */
 long __fastcall sound_impulse_permutation_time_left(long tag_index);
 
-/* Returns the game ticks left of an interval that began when the sound was started, or 0 when it is over.
-   The interval is given in thirtieths of a second. */
+/* Returns game ticks left in the supplied interval from the slot's start tick. The duration is in
+   thirtieths of a second. A missing slot or expired interval gives zero. */
 long __fastcall sound_impulse_get_remaining_ticks(long tag_index, long duration_in_thirtieths);
 
-/* Fades out the sound with this tag that a slot plays, and frees the slot. */
+/* Fades the source and frees its slot. Does nothing if the tag has no slot. */
 void __fastcall sound_impulse_slot_fade_and_release(long tag_index);
 
-/* Requests a stop for an explicitly controlled loop and returns a pointer to its flags. */
+/* Sets the stop bit and returns the address of the flags. Only explicitly controlled loops use this
+   bit to decide whether to keep playing. */
 word *__fastcall object_looping_sound_request_stop(long datum_index);
 
 /* Selects normal or alternate playback for the tracks of a looping sound. */
@@ -63,10 +65,13 @@ void __fastcall object_looping_sound_set_alternate(long datum_index, bool use_al
 /* Tells whether the first path is longer than the second, for sorting sound paths by distance. */
 long __stdcall sound_path_is_farther(long first_path, long second_path, real const *distances);
 
-/* An attached loop starts silent and follows a named object function. With no object it is ambient. */
-long __fastcall looping_sound_new_attached(long tag_index, long object_index, short attachment_index, long function_name);
+/* Starts silent. The attachment names a source on the object and a function controls playback.
+   NONE for the object creates an ambient loop. All four creation calls return a loop index or NONE
+   for a missing tag or a full pool. */
+long __fastcall looping_sound_new_attached(
+	long tag_index, long object_index, short attachment_index, long function_name);
 
-/* Creates a looping sound that plays at a given scale until it is told to stop, on an object or on none. */
+/* Creates an explicitly controlled loop at the given scale. An object index of NONE makes it ambient. */
 long __fastcall looping_sound_create(long tag_index, long object_index, real scale);
 
 /* The impact supplies the position and scale. */
@@ -75,14 +80,14 @@ long __fastcall looping_sound_attach_to_impact(long tag_index, long impact_index
 /* The effect supplies the position, facing and scale. */
 long __fastcall looping_sound_attach_to_effect(long tag_index, long effect_index);
 
-/* Requests the normal ending of the active looping sound with this tag. */
+/* Requests the normal ending if the tag has an active loop. */
 void __fastcall looping_sound_stop_by_tag(long tag_index);
 
-/* Requests a ten millisecond fade for the active looping sound with this tag. */
+/* Requests a ten millisecond fade if the tag has an active loop. A timed fade takes precedence. */
 void __fastcall looping_sound_stop_tag_quickly(long tag_index);
 
-/* Returns the time left of a sound in thirtieths of a second, by the duration in milliseconds that its tag
-   holds. */
+/* Uses the full tag duration in milliseconds. Returns thirtieths of a second left or zero if the
+   slot is missing or expired. Requires a valid tag. */
 long __fastcall sound_impulse_tag_time_left(long tag_index);
 
 /* Works out whether a loop should play now, passes its place and state on to the sound system, and keeps

@@ -1,32 +1,34 @@
-/* Finds the lighting that the structure stores for objects placed by the scenario. */
+/* Matching placed objects to baked light in the structure, setting shield recharge delay, testing
+   flags and measuring the difference between two angles. */
 
 #ifndef OBJECT_BAKED_LIGHTING_H
 #define OBJECT_BAKED_LIGHTING_H
 
 #include "base_definitions.h"
 
+extern real g_angle_wrap_period;  /* one turn in radians */
+extern real g_angle_wrap_limit;   /* half a turn in radians */
+
+/* The setters take a bit number within one word. The test counts bits across an array of dwords. */
 void __fastcall dword_flag_set(dword *flags, long bit, bool value);
 void __fastcall word_flag_set(word *flags, long bit, bool value);
 bool __fastcall bit_vector_has_bit(const dword *flags, long bit);
 
-/* Adjusts the difference by at most one turn. For angles within one turn of each other, the result lies between
-   minus and plus half a turn, with either exact half turn returned as positive. */
+/* Subtracts reference_angle from angle in radians and adjusts by at most one turn.
+   For inputs within one turn of each other the result is in (-pi, pi]. */
 real __fastcall angle_subtract_wrapped(real angle, real reference_angle);
 
-/* Checks whether the countdown that keeps a new object awake is still running. */
+/* True while the initial awake countdown runs. NONE gives false. */
 bool __fastcall object_is_settling_after_creation(long object_index);
 
-/* Sets an object's shield and the ticks its recharge is held back for. */
+/* Stores shield as supplied and delays recharge by stun_ticks clamped to 0 through 32766. */
 void __fastcall object_set_shield_vitality(long object_index, real shield, short stun_ticks);
 
-/* Finds the stored lighting entry of every object. */
+/* Matches placement identifiers for every object. Missing or ineligible entries get NONE. */
 void __fastcall objects_match_baked_lighting(void);
 
-/* Returns both tag indices when the render and collision models exist. The lightmap lookup
-   also needs light transfer data and section triangles. */
+/* Writes both tag indices only when both models exist. Returns true only if the render model also
+   has light transfer data and section triangles. */
 bool __fastcall object_get_lightmap_models(long object_index, long *render_index, long *collision_model_index);
-
-extern real g_angle_wrap_period;
-extern real g_angle_wrap_limit;
 
 #endif

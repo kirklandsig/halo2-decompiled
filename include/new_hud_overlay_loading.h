@@ -1,4 +1,4 @@
-/* Asks for the texture of a hud overlay widget before it is drawn. */
+/* Texture requests for full-view HUD effects. */
 
 #ifndef NEW_HUD_OVERLAY_LOADING_H
 #define NEW_HUD_OVERLAY_LOADING_H

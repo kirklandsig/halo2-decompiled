@@ -11,11 +11,11 @@ enum { k_latest_blend_start_tick = 0x7fffffff };
 
 // Gets an object's named value at this moment and its place in the table; false when it has no entry there.
 // @retail 0x10aac0
-bool object_interpolated_value_get(long object_index, long name, real *value, long *index)
+bool object_interpolated_value_get(long object_index, long name, real *value, long *blend_index)
 {
 	bool result = false;
 
-	*index = NONE;
+	*blend_index = NONE;
 	if (object_index != NONE)
 	{
 		s_interpolated_values *values = &g_object_interpolated_values->table;
@@ -34,7 +34,7 @@ bool object_interpolated_value_get(long object_index, long name, real *value, lo
 					*value = (real)elapsed / (real)duration * (final_value - initial_value) + initial_value;
 				else
 					*value = final_value;
-				*index = i;
+				*blend_index = i;
 				result = true;
 				break;
 			}

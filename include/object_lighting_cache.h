@@ -1,5 +1,5 @@
-/* The lighting an object is drawn with, kept from frame to frame in a cache of 256 records, and the choice
-   of the unit through whose eyes the view is drawn. */
+/* Choosing the first-person unit and finding the light for each object in the view. The drawing cache
+   keeps light samples between frames. */
 
 #ifndef OBJECT_LIGHTING_CACHE_H
 #define OBJECT_LIGHTING_CACHE_H
@@ -8,17 +8,18 @@
 
 struct s_lighting_record;
 
-/* Finds the unit through whose eyes the view is drawn and collects its first-person models, four at most.
-   A unit named by the camera script or by g_first_person_fallback_unit_index goes first, without
-   models. */
+/* Uses the scripted unit or the fallback unit, in that order, without collecting models.
+   Otherwise a local first-person view supplies the unit and up to four weapon models. */
 void __fastcall first_person_render_models_update();
 
-/* Returns the lighting to draw the object with: the scripted lighting, a record stored in the level, or
-   that of its topmost parent, which attached objects share. Without a cache record it is worked out on
-   the spot. screen_size is the size of the object on the screen in pixels. */
+/* Returns scripted light first, then baked light, then the root object's cached light. Only a root
+   updates the sample using the projected diameter in pixels. A child copies the root's light into its own slot
+   when possible. Without a root slot, the result uses shared temporary storage. */
 s_lighting_record *__fastcall object_lighting_for_drawing(long object_index, real screen_size);
 
-/* Reuses the object's render state or takes a free slot. */
+/* Returns the slot index if it still belongs to this object. Otherwise takes a free slot or reuses
+   the one drawn longest ago, counting negative ages as 1000 frames. Each view starts with the object's
+   current permutations and no detail level. Returns NONE if no slot is available. */
 long __stdcall object_cached_state_acquire(long object_index);
 
 #endif

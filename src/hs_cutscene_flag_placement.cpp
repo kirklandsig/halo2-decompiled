@@ -49,10 +49,10 @@ void __stdcall hs_object_apply_cutscene_flag(long object_index, short cutscene_f
 			else
 			{
 				s_object_default_placement_view *placement = (s_object_default_placement_view *)object;
-				if (TEST_FIELD_BIT(placement->hidden))
+				if (TEST_FIELD_BIT(placement->is_placement_hidden))
 				{
 					s_object_default_placement_view *placed = object_default_placement_get(object_index);
-					placed->hidden = false;
+					placed->is_placement_hidden = false;
 					if (!TEST_FIELD_BIT(placed->is_in_clusters) && g_object_globals && g_object_globals->structure_loaded)
 						object_add_to_clusters(object_index, 0);
 				}

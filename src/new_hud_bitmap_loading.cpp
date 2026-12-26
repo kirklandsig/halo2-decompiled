@@ -11,7 +11,8 @@
 
 // A missing image needs no texture. Only a pending texture delays the widget.
 // @retail 0x22af8d
-bool new_hud_bitmap_is_ready(long index, byte const *unused_status, s_new_hud_bitmap_widget const *widget)
+bool new_hud_bitmap_is_ready(long player_or_bitmap_index,
+	byte const *unused_status, s_new_hud_bitmap_widget const *widget)
 {
 	// The original keeps this parameter on the stack. Taking its address preserves that slot.
 	byte const *const *status_reference = &unused_status;
@@ -23,11 +24,12 @@ bool new_hud_bitmap_is_ready(long index, byte const *unused_status, s_new_hud_bi
 		long height;
 		box2f bounds;
 		// Reuse the local player index for the selected bitmap.
-		new_hud_get_widget_bitmap(index, widget, &index, &width, &height, &bounds);
-		if (index != NONE)
+		new_hud_get_widget_bitmap(player_or_bitmap_index, widget, &player_or_bitmap_index,
+			&width, &height, &bounds);
+		if (player_or_bitmap_index != NONE)
 		{
 			s_bitmap_tag *tag = (s_bitmap_tag *)g_tag_instances[widget->bitmap_tag & 0xffff].bytes;
-			if (!bitmap_predict_texture((s_bitmap_data *)&tag->bitmaps[index]))
+			if (!bitmap_predict_texture((s_bitmap_data *)&tag->bitmaps[player_or_bitmap_index]))
 				result = false;
 		}
 	}

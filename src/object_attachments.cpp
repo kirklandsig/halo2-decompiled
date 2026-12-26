@@ -17,10 +17,11 @@
 // Move children on the source node to the new marker. Reattaching changes the sibling
 // chain, so save the next link first and stamp each child to avoid visiting it twice.
 // @retail 0x13c5a0
-void object_children_reattach(long object_index, long marker_name, long parent_marker_name, long child_marker_name)
+void object_children_reattach(
+	long object_index, long source_marker_name, long parent_marker_name, long child_marker_name)
 {
 	s_object_marker marker;
-	if (object_index != NONE && object_find_markers(object_index, marker_name, &marker, 1, false) == 1)
+	if (object_index != NONE && object_find_markers(object_index, source_marker_name, &marker, 1, false) == 1)
 	{
 		long child_index = OBJECT_ATTACHMENT_GET(object_index)->first_child_index;
 		g_object_masks_storage.stamp++;

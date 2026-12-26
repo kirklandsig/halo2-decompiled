@@ -1,5 +1,5 @@
-/* The state of the voice chat (g_voice_globals): who relays voice, how many members it may reach, the voice
-   mode, and what is known about each player and controller port. */
+/* Voice chat in a game or lobby. The network observer limits how many machines can hear us directly.
+   Each player's voice settings and mute list decide who can hear whom. */
 
 #ifndef NETWORK_VOICE_STATE_H
 #define NETWORK_VOICE_STATE_H
@@ -7,7 +7,12 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-struct s_loop_allocator;
+enum
+{
+	k_voice_player_slots = 16,
+	k_voice_identity_words = 3,      /* XUID, including the guest number */
+	k_voice_controller_slots = 4
+};
 
 /* Who hears whom. */
 enum e_voice_mode
@@ -18,7 +23,7 @@ enum e_voice_mode
 	_voice_mode_lobby_by_team       /* outside a game, with teams kept apart */
 };
 
-/* Restricted, all voice goes through the relay if there is an eligible one. */
+/* With either restriction, voice goes through the relay when one is available. */
 enum e_voice_routing_restriction
 {
 	_voice_routing_unrestricted,
@@ -47,36 +52,36 @@ enum e_voice_output
 /* What is known about the voice of a player (player_voice_flags). */
 enum e_voice_player_flag
 {
-	_voice_player_can_talk_flag = 0x1,
-	_voice_player_turned_off_flag = 0x2,    /* the player has turned voice off */
-	_voice_player_restricted_flag = 0x4,    /* the player's account may not use voice */
 	_voice_player_turned_off_bit = 1,
-	_voice_player_restricted_bit = 2
+	_voice_player_restricted_bit = 2,
+	_voice_player_can_talk_flag = 1 << 0,
+	_voice_player_turned_off_flag = 1 << _voice_player_turned_off_bit,
+	_voice_player_restricted_flag = 1 << _voice_player_restricted_bit   /* account restriction */
 };
 
-/* The state of the voice chat.
-   `voice_enabled_mask`: a bit for each player whose voice can be used, local or remote.
-   `mute_masks`: for each player, a bit for each player muted by that player. */
+struct s_loop_allocator;
+
+/* Voice chat keeps the last roster so it can discard queued speech when a player slot changes hands. */
 struct s_voice_globals
 {
-	long relay_member_index;
-	long routing_restriction;       /* an e_voice_routing_restriction */
-	long active_recipient_limit;
-	long passive_recipient_limit;
+	long relay_member_index;        /* NONE when no machine relays voice */
+	long routing_restriction;       /* e_voice_routing_restriction */
+	long active_recipient_limit;    /* machines in a game */
+	long passive_recipient_limit;   /* machines in a lobby */
 	long mode;                      /* an e_voice_mode */
 	long session_kind;              /* the session whose members hear each other, an e_network_session_kind */
-	long type;
-	long pool_mode;                 /* an e_voice_pool_mode */
-	long previous_player_mask;
-	long previous_player_ids[16 * 3];
-	s_loop_allocator *pool;
-	s_loop_allocator *pool2;
-	bool use_pool2;
+	long type;                      /* voice service chosen for this memory stage, e_voice_pool_mode */
+	long pool_mode;                 /* mode for the voice engine, e_voice_pool_mode */
+	long previous_player_mask;      /* one bit per occupied slot */
+	long previous_player_ids[k_voice_player_slots * k_voice_identity_words];
+	s_loop_allocator *pool;         /* chat pool for the current memory stage */
+	s_loop_allocator *pool2;        /* temporary menu pool for voice mail */
+	bool use_pool2;                 /* directs both allocation and release to the menu pool */
 	byte unknownED;
-	word voice_enabled_mask;
-	word mute_masks[16];
-	word player_voice_flags[16];    /* e_voice_player_flag */
-	long port_states[4];            /* an e_voice_output for each controller */
+	word voice_enabled_mask;        /* one bit per enabled local or remote player */
+	word mute_masks[k_voice_player_slots];         /* each listener's bits name the players they muted */
+	word player_voice_flags[k_voice_player_slots]; /* e_voice_player_flag */
+	long port_states[k_voice_controller_slots];    /* e_voice_output for each controller */
 	bool initialized;
 	byte unknown141[3];
 };

@@ -31428,3 +31428,8 @@ field	s_light_settings.unknown80[0]	external_index_3
 field	s_light_settings.unknown80[10]	external_index_2
 field	s_light_settings.unknown80[14]	projection_mode
 field	s_bink_sound_settings.unknown0000	is_initialized
+field	s_object_globals.unknown28	scripted_lighting_tail
+field	s_object_type_definition.unknown10	callbacks_before_create
+field	s_object_default_placement_view.hidden	is_placement_hidden
+field	s_object_header_datum.unknown06	size
+field	s_object_placement_data.unknown08	origin_bsp_and_type

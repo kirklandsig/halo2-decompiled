@@ -1,11 +1,10 @@
-/* The creation of an object from its placement data: the header and the object's memory are allocated and
-   filled, the blocks for its nodes, regions, colors and animation are added, and the functions of its
-   type run. */
+/* Creating an object gives it a header, room for its model and attachments, and a first update at tick end. */
 
 #ifndef OBJECT_CREATION_H
 #define OBJECT_CREATION_H
 
-/* Creates an object from the placement filled by object_placement_set_defaults. */
+/* The type can adjust or cancel the supplied s_object_placement_data. Returns NONE on cancellation or
+   failure. A successful placement returns the object index even if the object is already marked for deletion. */
 long __stdcall object_new_from_placement(void *creation);
 
 #endif

@@ -4779,7 +4779,7 @@ long biped_get_default_physics_mode(long biped_index)
 enum
 {
 	k_biped_callback_count = (offsetof(s_object_type_definition, type_hierarchy) -
-		offsetof(s_object_type_definition, unknown10)) / sizeof(void *),
+		offsetof(s_object_type_definition, callbacks_before_create)) / sizeof(void *),
 	k_biped_type_count = 3 // object, unit, biped
 };
 

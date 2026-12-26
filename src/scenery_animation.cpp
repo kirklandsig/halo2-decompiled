@@ -66,7 +66,7 @@ bool scenery_animation_begin(long scenery_index, long animation_name, short fram
 							object_wake_with_parents(scenery_index);
 							s_object_default_placement_view *placed = (s_object_default_placement_view *)
 								((s_object_header_datum *)(g_object_headers->data + header_offset))->object;
-							placed->hidden = false;
+							placed->is_placement_hidden = false;
 							if (!TEST_FIELD_BIT(placed->is_in_clusters) &&
 								g_object_globals && g_object_globals->structure_loaded)
 								object_add_to_clusters(scenery_index, 0);

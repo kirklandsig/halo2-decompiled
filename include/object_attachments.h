@@ -1,21 +1,22 @@
-/* The part of an object that links it into its parent's list of attached children, as
-   object_children_reattach and object_find_child_at_marker read it. */
+/* Scripts can move children between model markers, find a child near a marker or change a physics flag. */
+
 #ifndef OBJECT_ATTACHMENTS_H
 #define OBJECT_ATTACHMENTS_H
 
 #include "layout_checks.h"
 #include "base_definitions.h"
+#include "real_math_types.h"
 
-/* The child's position is relative to the parent node selected by attached_node_index. */
+/* The script lookups read these links and placement fields from the common object data. */
 struct s_object_attachment_view
 {
 	byte unknown00[0xc];
-	long next_sibling_index;
-	long first_child_index;
+	long next_sibling_index;  /* NONE at the end of the chain */
+	long first_child_index;  /* NONE if childless */
 	byte unknown14[4];
 	signed char attached_node_index;
 	byte unknown19[0x64 - 0x19];
-	point3f position;
+	point3f position;  /* relative to the selected parent node */
 	byte unknown70[0xc0 - 0x70];
 	union
 	{
@@ -46,17 +47,16 @@ struct s_object_attachment_header
 };
 CHECK_SIZE(s_object_attachment_header, 0xc);
 
-/* Detaches every child attached to the node of the marker marker_name and attaches it again, with its own
-   marker child_marker_name at the marker parent_marker_name of the same object (script function 874). */
+/* Moves each child on the source marker's node once. Aligns child_marker_name with parent_marker_name
+   on the same parent. Does nothing for NONE or an unmatched source marker. */
 void __fastcall object_children_reattach(
-	long object_index, long marker_name, long parent_marker_name, long child_marker_name);
+	long object_index, long source_marker_name, long parent_marker_name, long child_marker_name);
 
-/* Sets or clears the physics flag of an object and rebuilds its physics component when the flag changes
-   (script function 63). */
+/* Rebuilds the physics component only when the flag changes. Ignores NONE. */
 void __fastcall object_physics_flag_set(long object_index, bool enable);
 
-/* Script function 75 returns the first child on the marker's node less than one unit from the marker in
-   node coordinates, or NONE. A missing marker still tests the origin of node zero. */
+/* Returns the first child on the marker's node less than one unit from it in node coordinates, or NONE.
+   A missing marker still tests the origin of node zero. */
 long __fastcall object_find_child_at_marker(long object_index, long marker_name);
 
 #endif

@@ -56,7 +56,8 @@ struct s_garbage_type_definition_view
 	short scenario_datums_offset;
 	short scenario_palette_offset;
 	short scenario_datum_size;
-	void *callbacks_before_create[sizeof(((s_object_type_definition *)0)->unknown10) / sizeof(void *)];
+	void *callbacks_before_create[
+		sizeof(((s_object_type_definition *)0)->callbacks_before_create) / sizeof(void *)];
 	bool (__stdcall *create)(long, long, long);
 	void *callbacks_after_create[(offsetof(s_object_type_definition, type_hierarchy) -
 		offsetof(s_object_type_definition, place)) / sizeof(void *)];

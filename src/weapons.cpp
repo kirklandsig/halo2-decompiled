@@ -3166,7 +3166,7 @@ struct s_weapon_type_definition_view
 	short scenario_datums_offset;
 	short scenario_palette_offset;
 	short scenario_size;
-	void *before_create[sizeof(((s_object_type_definition *)0)->unknown10) / sizeof(void *)];
+	void *before_create[sizeof(((s_object_type_definition *)0)->callbacks_before_create) / sizeof(void *)];
 	bool (__stdcall *create)(long, void *, bool *);
 	long (__stdcall *place)(long, s_scenario_weapon_view *);
 	void *before_update[(offsetof(s_object_type_definition, update) -

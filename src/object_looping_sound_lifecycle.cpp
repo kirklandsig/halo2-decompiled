@@ -183,9 +183,9 @@ inline short sound_pack_source_angle(real angle)
 
 // Returns the scale stored for a door portal, from 0 to 1, by which sound reaches the clusters behind it.
 // @retail 0x18cac0
-real sound_portal_get_obstruction(long index)
+real sound_portal_get_obstruction(long machine_index)
 {
-	long scale = g_object_looping_sound_globals->scales[index];
+	long scale = g_object_looping_sound_globals->scales[machine_index];
 
 	if (scale == 0)
 	{

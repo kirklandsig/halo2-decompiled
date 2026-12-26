@@ -1,4 +1,5 @@
-/* The operations shared by all object types. */
+/* Every object type shares the scenario name table, cleanup list and script settings. The base type
+   supplies common function values and chooses the colors of each object. */
 
 #ifndef OBJECT_BASE_TYPE_H
 #define OBJECT_BASE_TYPE_H
@@ -10,40 +11,41 @@
 enum
 {
 	k_scenario_object_name_count = 0x280,
-	k_object_tint_array_count = 2, // base and current colors
+	k_object_tint_array_count = 2,  /* base and current colors */
+	k_object_global_function_count = 4,
 	_placement_source_created_in_game = 2
 };
 
-/* what each cluster that an object is in keeps about it */
+/* Each cluster link stores the object kind, collision flags and world bounding sphere. */
 struct s_object_cluster_record
 {
 	short type;
-	word flags;
+	word flags;  /* zero in the noncolliding partition */
 	point3f center;
 	real radius;
 };
 CHECK_SIZE(s_object_cluster_record, 0x14);
 
-// The garbage list counts only active members. The identifier counter also advances
-// when a named scenario placement is replaced during play.
+/* The object system keeps these counters and script controls in game state.
+   The garbage count includes only active list members. */
 struct s_object_globals
 {
-	byte structure_loaded;
+	byte structure_loaded;  /* objects can enter the current BSP */
 	byte garbage_collection_requested;
 	byte force_garbage_collection;
-	byte updating;
+	byte updating;  /* set during each object update pass */
 	short active_garbage_count;
 	short unknown06;
-	long first_garbage_index;
+	long first_garbage_index;  /* NONE for an empty list */
 	long unknown0c;
 	long unknown10;
-	long last_loud_shot_time;
-	long last_identifier;
-	point3f ambient_color;
-	byte unknown28[0x70 - 0x28];
-	real function_values[4];
-	byte holds_final_pose;
-	byte filters_sound_curves;
+	long last_loud_shot_time;  /* game tick, zero at map start */
+	long last_identifier;  /* incremented for each new runtime placement ID */
+	point3f ambient_color;  /* start of the shared scripted s_lighting_record */
+	byte scripted_lighting_tail[0x70 - 0x28];
+	real function_values[k_object_global_function_count];  /* scripts set each value in [0, 1] */
+	byte holds_final_pose;  /* keep the last pose of a scripted animation */
+	byte filters_sound_curves;  /* filter sound curves during scripted animation */
 	byte weapon_output_disabled;
 	byte unknown83;
 };
@@ -66,8 +68,12 @@ CHECK_OFFSET(s_object_globals, weapon_output_disabled, 0x82);
 
 struct s_object_base_type_definition;
 
+extern s_object_globals *g_object_globals;
+extern long *g_object_indices_by_name;
+extern s_object_base_type_definition g_object_type_base;
+
 /* Returns the object that has a scenario object name at present, or NONE. There are at most 640 names. */
-long __fastcall object_from_scenario_name(short index);
+long __fastcall object_from_scenario_name(short name_index);
 
 /* Stores the network entity of an object and tells the object's type of it. */
 void __fastcall object_attach_simulation_entity(long object_index, long entity_index);
@@ -75,25 +81,23 @@ void __fastcall object_attach_simulation_entity(long object_index, long entity_i
 /* Tells every object that a player is being removed, so that it can drop its references. */
 void __fastcall objects_notify_player_removed(long player_index);
 
-/* Puts an object on the garbage list or takes it off. */
+/* Adding postpones cleanup until at least delay_ticks from now. Exempt objects get the deadline
+   without joining the list. Removing ignores the delay. */
 void __fastcall object_garbage_update(long object_index, bool add, long delay_ticks);
 
-/* Takes the tints selected by color_mask from colors. */
+/* Uses supplied colors for set bits. For other tints the position and variant select a color range,
+   with white as the fallback. Writes the clamped colors as both base and current tints. */
 void __stdcall object_choose_tint_colors(long object_index, dword color_mask, color3f const *colors);
 
 /* Returns the value of an object's named function, or 0 when the function is off. */
 real __stdcall object_get_function_value_or_zero(long object_index, long name);
 
-/* Returns the scale of an object's attachment: the value of the attachment's function, 1 when it names
-   none. Bit 9 of the definition's flags multiplies it by the scale of the object. */
+/* Returns the attachment's function value or 1 if it names no function. Bit 9 of the definition's
+   flags multiplies the result by the object's scale. */
 real __fastcall object_attachment_get_scale(long object_index, long attachment_index);
 
 /* For each tint, the last blend replaces the base color, then all scale factors multiply the result.
    Returns true if at least one tint was evaluated, even if its color stayed the same. */
 bool __stdcall object_update_tint_colors(long object_index);
-
-extern s_object_globals *g_object_globals;
-extern long *g_object_indices_by_name;
-extern s_object_base_type_definition g_object_type_base;
 
 #endif

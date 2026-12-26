@@ -1,5 +1,5 @@
-/* The object types and their definitions, which hold the functions that object_dispatch.cpp and
-   object_dispatch_sse.cpp call for an object, and the parts of an object and its header that this needs. */
+/* Each object kind has a table of callbacks. A biped, for example, uses the callbacks for objects,
+   then units, then bipeds. Movement, animation, physics and sound follow that order. */
 
 #ifndef OBJECT_DISPATCH_H
 #define OBJECT_DISPATCH_H
@@ -19,16 +19,24 @@ enum { k_object_type_hierarchy_size = 16 };
    and visits base types first. Creation stops on failure. Visibility and function queries stop at the first answer. */
 struct s_object_type_definition
 {
-	char const *name;                     /* "object", "unit", "biped", ... */
-	union { long group_tag; dword group_tag_bits; }; /* 'obje', 'unit', 'bipd', ... */
-	union { short datum_size; word allocation_size; };
-	short scenario_datums_offset;
-	short scenario_palette_offset;
-	short scenario_datum_size;
+	char const *name;  /* "object", "unit", "biped", ... */
 	union
 	{
-		// The projectile type uses this span to count its callback slots.
-		byte unknown10[0x2c - 0x10];
+		long group_tag;  /* 'obje', 'unit', 'bipd', ... */
+		dword group_tag_bits;
+	};
+	union
+	{
+		short datum_size;  /* fixed bytes before the variable blocks */
+		word allocation_size;
+	};
+	short scenario_datums_offset;  /* byte offset of the placement block in the scenario, or NONE */
+	short scenario_palette_offset;  /* byte offset of the palette block in the scenario, or NONE */
+	short scenario_datum_size;  /* bytes per placement */
+	union
+	{
+		/* The span covers all callbacks before create. Several types use it to size their tables. */
+		byte callbacks_before_create[0x2c - 0x10];
 		struct
 		{
 			void (*initialize)(void);
@@ -50,7 +58,7 @@ struct s_object_type_definition
 	/* called once the new object is fully set up */
 	void (__stdcall *finish_creation)(long object_index);
 	void (__stdcall *remove_object)(long object_index);
-	/* the update of each tick; true when the object must stay awake */
+	/* true when the tick update must keep the object awake */
 	bool (__stdcall *update)(long object_index);
 	/* the second update of a tick, after the physics and after the node matrices are rebuilt */
 	void (__stdcall *late_update)(long object_index);
@@ -71,7 +79,8 @@ struct s_object_type_definition
 	/* the object was moved to a position and orientation */
 	void (__stdcall *on_moved)(long object_index, long position, long forward, long up);
 	/* the animation's node orientations, the root matrix and the node matrices are ready to be adjusted */
-	void (__stdcall *adjust_node_orientations)(long object_index, long node_mask, long node_count, long orientations);
+	void (__stdcall *adjust_node_orientations)(long object_index, long node_mask, long node_count,
+		long orientations);
 	void (__stdcall *adjust_root_matrix)(long object_index, long matrices);
 	void (__stdcall *adjust_node_matrices)(long object_index, long node_count, long nodes);
 	/* the object's physics was detached */
@@ -80,9 +89,9 @@ struct s_object_type_definition
 	void (__stdcall *on_sound_started)(long object_index, long sound_tag_index, long sound_index);
 	byte unknown80[4];
 
-	/* the definitions whose functions are called, base type first and this one last; NULL ends the list */
+	/* base type first and this type last, followed by NULL */
 	s_object_type_definition *type_hierarchy[k_object_type_hierarchy_size];
-	s_object_type_definition *next;
+	s_object_type_definition *next;  /* next type in g_object_type_list, NULL at the end */
 };
 CHECK_OFFSET(s_object_type_definition, group_tag_bits, 0x4);
 CHECK_OFFSET(s_object_type_definition, allocation_size, 0x8);
@@ -103,11 +112,11 @@ CHECK_SIZE(s_object_type_definition, 0xc8);
 
 #define OBJECT_TYPE_DEFINITION_FOR(object_index) (g_object_type_definition_table[OBJECT_DATUM_AT(object_index)->type])
 
-/* Lets each of the object's types adjust the node orientations sampled from its animation. */
+/* Passes the node mask and the address of the sampled orientations to each type for adjustment. */
 void __fastcall object_dispatch_adjust_node_orientations(
 	long object_index, long node_mask, long node_count, long orientations);
 
-/* Lets each of the object's types adjust its finished node matrices. */
+/* Passes the address of the array of node_count finished matrices to each type for adjustment. */
 void __fastcall object_dispatch_adjust_node_matrices(long object_index, long node_count, long nodes);
 
 /* Tells each of the object's types that its physics was detached. */
@@ -116,7 +125,7 @@ void __fastcall object_dispatch_physics_detached(long object_index);
 /* Tells each of the object's types that a sound started playing on it. */
 void __fastcall object_dispatch_sound_started(long object_index, long sound_tag_index, long sound_index);
 
-/* Tells each of the object's types that it was moved to a position and orientation. */
+/* Passes the addresses of the position and facing vectors to the movement callbacks. */
 void __fastcall object_dispatch_moved(long object_index, long position, long forward, long up);
 
 #endif

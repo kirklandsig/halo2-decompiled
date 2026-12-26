@@ -1,5 +1,5 @@
-/* The render states of objects (object_drawing_state.h). Some of a state is kept for each player's view;
-   g_render_cache_view_index is the player of the current view, NONE outside the players' views. */
+/* Each player sees an object's last detail level and region choices in the drawing cache. All views
+   share the object's lighting and tint colors. */
 
 #ifndef OBJECT_RENDER_CACHE_H
 #define OBJECT_RENDER_CACHE_H
@@ -11,7 +11,11 @@
 
 extern s_record_pool *g_object_lighting_cache_pool;
 extern dword g_render_frame_number;
-extern long g_render_cache_view_index;
+extern long g_render_cache_view_index;  /* NONE outside player views */
+extern double g_render_time;  /* seconds since reset */
+extern bool g_object_lighting_blend_enabled;
+extern s_lighting_record g_object_lighting_uncached_record;  /* overwritten on the next cache failure */
+extern long g_first_person_fallback_unit_index;  /* NONE to use the local player */
 
 /* Tells whether the current view belongs to one of the four players. */
 inline bool current_view_is_player(void)
@@ -31,10 +35,11 @@ inline s_object_drawing_state *object_drawing_state_get(long state_index)
 	return state;
 }
 
-/* Returns the last detail level for this view, or -1 for a new record or a nonplayer view. */
+/* Returns this view's last detail level or NONE for a new slot or a nonplayer view.
+   A player view requires a cache slot. */
 inline signed char cached_level_get(long object_index)
 {
-	signed char level = -1;
+	signed char level = NONE;
 	if (current_view_is_player())
 	{
 		signed char *levels = NULL;
@@ -46,9 +51,9 @@ inline signed char cached_level_get(long object_index)
 	return level;
 }
 
-/* Tells whether neither the object nor a parent is hidden. out, which may be null, gets whether it is the
-   object seen in first person, false for a hidden one. */
-bool __fastcall object_can_be_rendered(long object_index, bool *out);
+/* Returns false if this object or any parent is hidden or pending deletion. The optional output
+   is true only if the object passes that test and is the current first-person unit. */
+bool __fastcall object_can_be_rendered(long object_index, bool *is_first_person_unit);
 
 /* Frees the draw lists and lets go of the cached object render states. */
 void render_globals_teardown(void);
@@ -59,7 +64,8 @@ void render_reset_for_map(void);
 /* Marks the cached object render states as unusable when the map ends. */
 void render_close_map_states(void);
 
-/* Copies the object's current tint colors, packed, to its render state if it has one. */
+/* Packs the current tint colors into an existing state. Without force, the object definition
+   must also have bit zero of runtime_flags set. */
 void __fastcall object_render_state_update_colors(long object_index, bool force);
 
 /* Returns the current player's cached permutations, or null without a player view or cache record. A new
@@ -70,13 +76,9 @@ signed char *__fastcall object_render_state_get_permutations(long object_index);
    there is none. Objects lit by a script share one record. */
 s_lighting_record *__stdcall object_render_state_get_lighting(long object_index);
 
-/* Gives the section to draw for each region of a model at a detail level, 0xff for a region with nothing
-   to draw. */
-void __fastcall render_model_get_shown_sections(long object_index, long tag, signed char *output, byte level);
-
-extern double g_render_time;
-extern bool g_object_lighting_blend_enabled;
-extern s_lighting_record g_object_lighting_uncached_record;
-extern long g_first_person_fallback_unit_index;
+/* Writes one section index per region for detail_level 0 through 5, or NONE for a hidden region.
+   Uses permutation zero in each region if object_index is NONE or the view has no cached choices. */
+void __fastcall render_model_get_shown_sections(
+	long object_index, long render_model_index, signed char *sections, byte detail_level);
 
 #endif

@@ -30,21 +30,21 @@ byte g_sky_render_cache[0x6a8];
 // A hidden object or one pending deletion also hides its descendants.
 // The optional output is true only for the visible unit whose first-person view is being drawn.
 // @retail 0x3d7c0
-bool object_can_be_rendered(long object_index, bool *first_person_out)
+bool object_can_be_rendered(long object_index, bool *is_first_person_unit)
 {
 	bool result = false;
 	/* Written this way to match the original's code. */
 	volatile bool fallback = false;
-	bool is_first_person_unit;
+	bool is_first_person;
 	if (!object_or_parent_hidden(object_index))
 	{
 		result = true;
-		is_first_person_unit = object_index == g_target_cache_storage.object_index;
+		is_first_person = object_index == g_target_cache_storage.object_index;
 	}
 	else
-		is_first_person_unit = fallback;
-	if (first_person_out)
-		*first_person_out = is_first_person_unit;
+		is_first_person = fallback;
+	if (is_first_person_unit)
+		*is_first_person_unit = is_first_person;
 	return result;
 }
 
@@ -176,11 +176,13 @@ s_lighting_record *__stdcall object_render_state_get_lighting(long object_index)
 // draw. It uses the cached permutations for this view or the first permutation in each region if the
 // cache is unavailable or no object was supplied.
 // @retail 0x3e420
-void render_model_get_shown_sections(long object_index, long render_model_index, signed char *output, byte level)
+void render_model_get_shown_sections(
+	long object_index, long render_model_index, signed char *sections, byte detail_level)
 {
-	(void)&level;
+	(void)&detail_level;
 	signed char *current = NULL;
-	s_render_model_tag_view *definition = (s_render_model_tag_view *)g_tag_instances[render_model_index & k_model_tag_index_mask].bytes;
+	s_render_model_tag_view *definition =
+		(s_render_model_tag_view *)g_tag_instances[render_model_index & k_model_tag_index_mask].bytes;
 	if (object_index != NONE)
 		current = object_render_state_get_permutations(object_index);
 	for (long i = 0; i < definition->region_count; ++i)
@@ -195,10 +197,10 @@ void render_model_get_shown_sections(long object_index, long render_model_index,
 			else if (index > region->permutation_count - 1)
 				index = region->permutation_count - 1;
 			s_render_model_permutation_sections *permutation = &region->permutations[index];
-			output[i] = *(signed char *)&permutation->section_indices[level];  // the low byte
+			sections[i] = *(signed char *)&permutation->section_indices[detail_level];  // the low byte
 		}
 		else
-			output[i] = NONE;
+			sections[i] = NONE;
 	}
 }
 

@@ -745,7 +745,7 @@ bool unit_start_scripted_animation(long unit_index, long animation_graph_index, 
 
 				// Make the newly detached unit visible again.
 				s_object_default_placement_view *placed = object_default_placement_get(unit_index);
-				placed->hidden = false;
+				placed->is_placement_hidden = false;
 				if (!TEST_FIELD_BIT(placed->is_in_clusters) && g_object_globals && g_object_globals->structure_loaded)
 					object_add_to_clusters(unit_index, 0);
 				object_make_active(unit_index);

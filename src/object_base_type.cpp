@@ -286,10 +286,10 @@ real holiday_get_function_value()
 
 // Returns the object that has a scenario object name at present, or NONE. There are at most 640 names.
 // @retail 0xbb760
-long object_from_scenario_name(short index)
+long object_from_scenario_name(short name_index)
 {
-	if (index >= 0 && index < k_scenario_object_name_count)
-		return g_object_indices_by_name[index];
+	if (name_index >= 0 && name_index < k_scenario_object_name_count)
+		return g_object_indices_by_name[name_index];
 	return NONE;
 }
 
