@@ -978,8 +978,7 @@ struct s_pose_bit_vector_view
 };
 #undef s_pose_bit_vector_view
 
-struct s_index_triple;
-bool animation_state_has_animation(s_index_triple const *triple);
+bool animation_state_has_animation(s_animation_state const *state);
 
 void object_dispatch_adjust_root_matrix(long object_index, long matrices);
 
@@ -1068,7 +1067,7 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 					object_sample_animation_pose(object_index, (s_render_model_default_nodes *)render_model, state,
 						(long)sample_mask, node_count, (byte *)orientations);
 					dword_flag_set(&object->object_flags, _object_has_deferred_nodes_bit, sample_mask != 0);
-					if (state->graph_tag_index != NONE && animation_state_has_animation((s_index_triple const *)state))
+					if (state->graph_tag_index != NONE && animation_state_has_animation(state))
 						root_absolute = (bool)((state->channels[_animation_channel_base].animation_channel_get_clip()->
 							internal_flags >> 1) & 1);
 				}

@@ -1470,7 +1470,7 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 			active = false;
 			if (user->unit_index != NONE && weapon->weapon_index != NONE)
 			{
-				active = !camera_get_view_type(user_index) && animation_state_has_animation((s_index_triple *)&weapon->animation);
+				active = !camera_get_view_type(user_index) && animation_state_has_animation(&weapon->animation);
 			}
 			first_person_weapon_set_active(user_index, equipped_slot_index, active);
 
@@ -1520,7 +1520,7 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 				}
 
 				// Advance the old gait before deciding whether to keep it.
-				if (animation_channel_has_animation((s_index_pair *)&weapon->movement_overlay))
+				if (animation_channel_has_animation(&weapon->movement_overlay))
 				{
 					bool should_clear;
 
@@ -1563,7 +1563,7 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 				}
 
 				// Blend in a new overlay when movement starts or the gait changes.
-				if ((is_moving || is_sprinting) && !animation_channel_has_animation((s_index_pair *)&weapon->movement_overlay))
+				if ((is_moving || is_sprinting) && !animation_channel_has_animation(&weapon->movement_overlay))
 				{
 					if (is_sprinting)
 					{
@@ -1581,7 +1581,7 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 
 				// Leaving the charged trigger animation clears this overlay until the slot is rebuilt.
 				channel = &weapon->charged_overlay;
-				if (animation_channel_has_animation((s_index_pair *)channel))
+				if (animation_channel_has_animation(channel))
 				{
 					if (weapon->animation.current_set == _animation_first_person_charge)
 					{
@@ -1750,7 +1750,7 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 		first_person_orientations_set_default(weapon_model, weapon->weapon_node_map, (rigid_transform_scaled *)orientations);
 		first_person_orientations_set_default(arms_model, weapon->arms_node_map, (rigid_transform_scaled *)orientations);
 
-		if (animation_state_has_animation((s_index_triple *)state))
+		if (animation_state_has_animation(state))
 		{
 			bool fade_in = true;
 			s_animation *animation;
@@ -1775,12 +1775,12 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 				{
 					bool aimed;
 
-					if (animation_channel_has_animation((s_index_pair *)&weapon->movement_overlay))
+					if (animation_channel_has_animation(&weapon->movement_overlay))
 					{
 						weapon->movement_overlay.sample(NULL, weight, NULL, weapon->orientation_count,
 							(real_quaternion_transform *)orientations, 0, 0);
 					}
-					if (animation_channel_has_animation((s_index_pair *)&weapon->charged_overlay))
+					if (animation_channel_has_animation(&weapon->charged_overlay))
 					{
 						weapon->charged_overlay.sample(NULL, weight * (weapon_object->charged_output_fraction +
 							k_charge_overlay_base_weight), NULL, weapon->orientation_count,
@@ -1953,7 +1953,7 @@ void first_person_arms_attach_to_weapon(long user_index, s_first_person_model *a
 		s_unit_grip_view *control = (s_unit_grip_view *)((byte *)unit + unit->animation_control_offset);
 		s_animation_state *state = &user->weapons[_unit_hand_primary].animation;
 
-		if (animation_state_has_animation((s_index_triple *)state) && control->hand_grip.duration_ticks)
+		if (animation_state_has_animation(state) && control->hand_grip.duration_ticks)
 		{
 			real weight = animation_blend_get_weight(&control->hand_grip);
 

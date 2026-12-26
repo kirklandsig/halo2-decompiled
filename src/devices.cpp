@@ -1465,7 +1465,7 @@ bool __stdcall device_advance_tick(long device_index)
 		bool moving = group->value != device->power || device->power_velocity != 0.0f;
 		if (moving)
 		{
-			if (state && animation_channel_has_animation((s_index_pair const *)&device->channels[_device_channel_power]))
+			if (state && animation_channel_has_animation(&device->channels[_device_channel_power]))
 				device->channels[_device_channel_power].set_frame_ratio(device->power);
 			real previous = device->power;
 			real_approach_with_acceleration(&device->power, &device->power_velocity, group->value, device_tick_length(),
@@ -1473,7 +1473,7 @@ bool __stdcall device_advance_tick(long device_index)
 			if (previous != device->power)
 			{
 				device_mark_moved(device_index);
-				if (state && animation_channel_has_animation((s_index_pair const *)&device->channels[_device_channel_power]))
+				if (state && animation_channel_has_animation(&device->channels[_device_channel_power]))
 					device->channels[_device_channel_power].set_frame_ratio_and_advance(device->power, state,
 						(animation_event_callback)object_play_animation_event, device_index);
 			}

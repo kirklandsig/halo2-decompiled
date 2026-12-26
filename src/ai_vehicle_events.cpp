@@ -71,11 +71,12 @@ void ai_player_vehicle_entered(long player_index, long vehicle_index)
 		}
 		unit_index = player->unit_index;
 		s_slot_object_view *unit = object_get(unit_index);
+		// Keep the original separate two-byte seat read.
 		seat_index = *(volatile short *)&unit->seat_index;
 		if (seat_index != NONE)
 		{
 			s_unit_definition *definition =
-				(s_unit_definition *)g_tag_instances[object_get(vehicle_index)->tag_index & 0xffff].bytes;
+				(s_unit_definition *)g_tag_instances[object_get(vehicle_index)->tag_index & k_tag_index_mask].bytes;
 
 			if (!TEST_FIELD_BIT(((s_unit_seat_definition *)definition->unit.seats.address)[seat_index].flags.is_boarding_seat))
 				vocalization_request(_vocalization_player_entered_vehicle, unit_index, vehicle_index, NONE, NONE, NULL);
@@ -145,7 +146,8 @@ void ai_actor_vehicle_exited(long actor_index, long vehicle_index, long seat_ind
 		s_actor_view *actor = actor_get(actor_index);
 		s_vehicle_record *vehicle = (s_vehicle_record *)object_get(vehicle_index);
 		long tag_index = vehicle->definition_index;
-		s_vehicle_tag_definition *definition = (s_vehicle_tag_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_vehicle_tag_definition *definition =
+			(s_vehicle_tag_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 		if (definition->type != k_vehicle_type_without_driver_controls || vehicle->parent_index != NONE)
 		{
 			s_tag_element *entry = actor_get_character_vehicle_entry(actor_index, tag_index);
@@ -191,20 +193,22 @@ void ai_vehicle_driver_changed(long object_index)
 {
 	if (g_ai_shared_state->active)
 	{
-		s_slot_object_view *parent = object_get(object_index);
-		long child_index = ((s_object_common_datum *)parent)->first_child_index;
+		s_unit_record *parent = (s_unit_record *)object_get(object_index);
+		long child_index = parent->first_child_index;
 		while (child_index != NONE)
 		{
-			s_slot_object_view *child = object_get(child_index);
-			if (((1 << ((s_object_common_datum *)child)->signed_object_type) & k_object_unit_mask) && child->seat_index == NONE)
+			// Only read the common object fields until the type test identifies a unit.
+			s_unit_record *child = (s_unit_record *)object_get(child_index);
+			if (((1 << child->signed_object_type) & k_object_unit_mask) && child->parent_seat_index == NONE)
 			{
-				s_unit_definition *definition = (s_unit_definition *)g_tag_instances[child->tag_index & 0xffff].bytes;
+				s_unit_definition *definition =
+					(s_unit_definition *)g_tag_instances[child->definition_index & k_tag_index_mask].bytes;
 				if (definition->unit.spawned_turret_character.tag_index != NONE)
 				{
-					long driver_index = ((s_unit_record *)parent)->driver_index;
+					long driver_index = parent->driver_index;
 					if (driver_index != NONE)
 					{
-						s_slot_object_view *driver = object_get(driver_index);
+						s_unit_record *driver = (s_unit_record *)object_get(driver_index);
 						long actor_index = child->actor_index;
 						if (actor_index != NONE && actor_get(actor_index)->team != driver->team)
 							actor_release_and_unlink(actor_index, false);
@@ -224,7 +228,7 @@ void ai_vehicle_driver_changed(long object_index)
 						actor_release_and_unlink(child->actor_index, false);
 				}
 			}
-			child_index = ((s_object_common_datum *)child)->next_sibling_index;
+			child_index = child->next_sibling_index;
 		}
 	}
 }

@@ -955,7 +955,7 @@ bool s_animation_state::animation_set(long mode, long weapon_class, long weapon_
 				}
 
 				// Without a transition, resume at the saved fraction of the new clip.
-				if (!animation_channel_has_animation((s_index_pair const *)&channels[_animation_channel_transition]))
+				if (!animation_channel_has_animation(&channels[_animation_channel_transition]))
 				{
 					if (((state_flags & k_animation_set_keeps_fraction_flag) || (state_flags & k_animation_set_reverses_fraction_flag)) &&
 						fraction > 0.0f)
@@ -1859,7 +1859,7 @@ bool __stdcall animation_blend_by_speed(s_animation_state *state, long object_in
 		if (g_animation_movement_blend_enabled && channel_valid(base_channel) &&
 			(animation = base_channel->animation_channel_get_clip()) != NULL &&
 			animation->frame_info_type &&
-			animation_channel_has_animation((s_index_pair const *)(slow_channel = &state->channels[_animation_channel_slow_movement])) &&
+			animation_channel_has_animation((slow_channel = &state->channels[_animation_channel_slow_movement])) &&
 			slow_channel->animation_channel_get_clip() && slow_channel->animation_channel_get_clip()->frame_count > 0)
 		{
 			// Convert average movement per frame to speed at normal playback.

@@ -41,7 +41,7 @@ bool __stdcall animation_blend_by_input(s_animation_state *state, long object_in
 		s_animation *animation;
 		if (g_animation_movement_blend_enabled && primary->graph_tag_index != NONE && primary->animation_id.index != NONE &&
 			(animation = primary->animation_channel_get_clip()) != NULL && animation->frame_info_type &&
-			animation_channel_has_animation((s_index_pair const *)(secondary = &state->channels[_animation_channel_slow_movement])) &&
+			animation_channel_has_animation((secondary = &state->channels[_animation_channel_slow_movement])) &&
 			secondary->animation_channel_get_clip() && secondary->animation_channel_get_clip()->frame_count > 0)
 		{
 			s_animation_data channel_data;

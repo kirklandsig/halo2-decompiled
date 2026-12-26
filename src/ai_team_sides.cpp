@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* Groups teams by their relation to team 1 for AI clumps and vocalization queues. */
+/* Groups teams by their relation to the player team (team 1) for AI groups and speech queues. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -9,7 +9,9 @@
 #include "bit_vector.h"
 #include "biped_airborne.h"
 
-// Campaign uses the alliance even during a dispute. Multiplayer asks the current game engine.
+// Returns _ai_side_player for the player's team and its allies, and _ai_side_other otherwise.
+// Campaign uses the alliance even during a dispute. Multiplayer asks the current game engine
+// whether the team opposes the player's team.
 __declspec(noinline)
 // @retail 0x20f040
 long ai_team_get_side(short team)
