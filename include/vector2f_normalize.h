@@ -19,7 +19,7 @@ static inline real planar_normalize(vector2f *vector)
 {
 	real magnitude = magnitude2d(vector);
 
-	if (fabs(magnitude) < 0.0001f)
+	if (fabs(magnitude) < k_minimum_normalizable_length)
 		return 0.0f;
 	planar_scale(vector, 1.0f / magnitude, vector);
 	return magnitude;

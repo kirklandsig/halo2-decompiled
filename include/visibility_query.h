@@ -1,6 +1,5 @@
-/* The visibility query: finds the clusters of the level that a camera, a light or the shadow of an object
-   reaches, then the geometry instances, objects and lights in them, and hands the clusters and
-   instances to the list of visible geometry. */
+/* Visibility queries find the clusters, geometry, objects and lights in a camera's view or in reach
+   of a light or shadow. The renderer submits clusters and geometry instances from the resulting lists. */
 
 #ifndef VISIBILITY_QUERY_H
 #define VISIBILITY_QUERY_H
@@ -15,7 +14,7 @@ union point3f;
 /* Tells whether a cluster is among those that a visibility query found. */
 bool __fastcall visibility_cluster_is_visible(long cluster_index, s_visible_cluster_bits_view const *query);
 
-/* Tells whether the first of two found clusters has the higher index, for the sort of the found clusters. */
+/* Compares two positions in the collection. True if the first cluster has the higher index. */
 bool __stdcall visibility_cluster_sort_compare(long first, long second, void const *context);
 
 /* A nonpositive request returns NULL. If the vector would fill or overrun the pool,
@@ -31,22 +30,25 @@ void visibility_free_queries(void);
 /* Moves the objects whose render model has vertex lighting data to the front of the object list. */
 void __fastcall visibility_move_lit_models_first(s_bit_vector_pool *query);
 
-/* Maps a value from 0 to 1 onto a smooth cosine curve, with the result kept between 0 and 1. */
+/* Eases a fraction along a half cosine. Both input and result are clamped to 0 through 1. */
 real __fastcall cosine_transition_evaluate(real fraction);
 
-/* Turns the flags of a found item into the render flags of its visible geometry. */
+/* Converts lighting, shadow, sky and plane flags to render flags and applies the current view's fog. */
 dword __fastcall visibility_get_geometry_flags(s_bit_vector_pool const *query, word flags);
 
-/* Estimates each cluster's pixel diameter from the sphere around its box. The calculation uses the
+/* Submits each cluster with a pixel diameter estimated from the sphere around its box. The calculation uses the
    absolute depth of the center in camera space, with a minimum of 0.1 units. */
 void __fastcall visibility_submit_clusters(s_bit_vector_pool const *query);
 
-/* Instances fade out as their projected diameter falls from 32 to 25 pixels. */
+/* Submits instances as their projected diameter fades from full opacity at 32 pixels to zero at 25.
+   Radii below 0.13 world units count as 1.75 times as large. Marks fully faded entries instead of drawing them. */
 void __stdcall visibility_submit_instances(s_bit_vector_pool *query);
 
-/* Finds what a camera sees, a light reaches or the shadow of an object may fall on, within radius units of
-   center. mode is an e_visibility_query_mode, and the flags are k_visibility_query_*_flag. filter is the query of
-   the camera or NULL. */
+/* Returns the camera query or the query shared by lights and shadows. The next use overwrites it.
+   mode is an e_visibility_query_mode. A camera with k_visibility_query_keeps_all_flag uses the level's
+   visibility bits and finds nothing for cluster NONE. Other searches look up NONE from center.
+   Only a sphere search tests distance against radius. Portal searches can intersect the camera filter
+   if supplied. use_plane shifts the first camera's near plane by plane_offset in world units. */
 s_bit_vector_pool *__fastcall visibility_query_run(
 	long mode, long flags, s_planar_camera const *cameras, long camera_count, point3f const *center, real radius,
 	s_bit_vector_pool *filter, bool use_plane, real plane_offset, long cluster);

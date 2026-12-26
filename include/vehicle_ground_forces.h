@@ -1,5 +1,5 @@
-/* The forces that the ground puts on a vehicle: the lift of its hover points and the support and friction
-   of its contacts, such as wheels. */
+/* Hover points lift the vehicle. Wheels and other friction points support it, grip the ground and slip.
+   Each tick the drive combines the forces at these markers and tests whether the parking brake can hold. */
 
 #ifndef VEHICLE_GROUND_FORCES_H
 #define VEHICLE_GROUND_FORCES_H
@@ -11,22 +11,24 @@ enum
 {
 	k_vehicle_hover_point_capacity = 16,
 	k_vehicle_contact_capacity = 16,
+	k_hover_damage_state_count = 5,
 	k_vehicle_main_body = 0
 };
 
-// object_get_region_arrays returns one record per damage region.
+/* Vehicle view of each s_region_permutation_choice from object_get_region_arrays.
+   Its damage state selects hover wobble and determines when a wheel fails. */
 struct s_vehicle_damage_region
 {
-	char permutation;
+	char permutation;  /* NONE for no choice */
 	char state;
-	byte unknown02[6];
+	byte flags_and_effect[6];  /* State flags and effect index, unused by the drive. */
 };
 CHECK_SIZE(s_vehicle_damage_region, 8);
 CHECK_OFFSET(s_vehicle_damage_region, state, 1);
 
-/* Compression is full within radius and falls to zero over the next height units. Its square scales
-   the gravity term. The vertical component of the vehicle's up axis scales the damped lift between
-   slope_none and slope_full. */
+/* One hover marker in the vehicle tag. Compression is full within radius and falls to zero over the next
+   height units. Its square scales the gravity term. The vertical component of the up axis scales
+   damped lift between slope_none and slope_full. */
 struct s_hover_point_definition
 {
 	long marker_name;
@@ -39,11 +41,12 @@ struct s_hover_point_definition
 	real slope_none;
 	real radius;
 	byte unknown24[0x32 - 0x24];
-	short region_index;
+	short region_index;  /* Outside the region array, damage causes no wobble. */
 	byte unknown34[4];
-	real strengths[5];
+	real strengths[k_hover_damage_state_count];  /* Fraction of lift that noise can remove at each damage state. */
 };
 
+/* The vehicle tag selects which contacts the drive powers, the handbrake stops or damage can destroy. */
 struct s_friction_point_flags
 {
 	dword : 1;
@@ -54,8 +57,9 @@ struct s_friction_point_flags
 	dword : 26;
 };
 
-/* Sliding starts when slip exceeds sliding_speed. Braking or locking counts all motion along the
-   surface as slip for this test. Only braking selects the brake threshold and friction values. */
+/* One wheel or other ground contact in the tag. Slip above sliding_speed starts a slide.
+   Braking or locking counts all motion along the surface for this test. Only braking selects
+   the brake threshold and friction values. Both speed thresholds are in world units per second. */
 struct s_friction_point_definition
 {
 	long marker_name;
@@ -64,7 +68,7 @@ struct s_friction_point_definition
 		s_friction_point_flags flags;
 		dword flag_bits;
 	};
-	real mass_fraction;
+	real mass_fraction;  /* Scales the friction force. */
 	real radius;
 	real damaged_radius;
 	byte unknown14[4];
@@ -76,7 +80,7 @@ struct s_friction_point_definition
 	c_surface_material_index material;
 	short damage_state_threshold;
 	long damage_region_name;
-	long region_index;
+	long region_index;  /* NONE if damage cannot disable this point. */
 };
 
 CHECK_SIZE(s_hover_point_definition, 0x4c);
@@ -89,7 +93,8 @@ CHECK_OFFSET(s_friction_point_definition, damage_state_threshold, 0x42);
 CHECK_OFFSET(s_friction_point_definition, damage_region_name, 0x44);
 CHECK_OFFSET(s_friction_point_definition, region_index, 0x48);
 
-// The offset from the center of mass determines the torque produced by the force at this point.
+/* World transform and marker motion shared by both kinds of point during a physics step.
+   The offset from the center of mass determines the torque produced by the force here. */
 struct s_physics_point
 {
 	transform4x3f matrix;
@@ -100,8 +105,8 @@ struct s_physics_point
 	vector3f torque;
 };
 
-// Only root markers provide lift. Their local y coordinates give the lever arm for banking.
-// Wobble is the fraction of lift that noise can take away.
+/* A hover point in this step. Only markers on the root node are active.
+   Their local y coordinates give the lever arm for banking. */
 struct s_hover_point
 {
 	s_physics_point base;
@@ -112,13 +117,14 @@ struct s_hover_point
 	point3f node_local_position;
 	vector3f lift;
 	real driver_power_scale;
-	real wobble;
-	real compression;
+	real wobble;  /* Fraction of lift that noise can take away. */
+	real compression;  /* 0 at the end of the probe, 1 within the radius */
 };
 CHECK_SIZE(s_hover_point, 0xa8);
 
-/* speed is the signed rolling speed, supplied by the drive for powered contacts and measured along
-   the ground for others. slip is the speed relative to the surface after subtracting rolling. */
+/* A contact in this step. The drive supplies the signed rolling speed for powered contacts.
+   Free wheels follow the ground. Slip is the remaining speed relative to the surface after rolling.
+   Both speeds are in world units per second. */
 struct s_friction_point
 {
 	s_physics_point base;
@@ -133,14 +139,14 @@ struct s_friction_point
 	bool sliding;
 	bool braking;
 	bool locked;
-	real compression;
-	real load;
+	real compression;  /* Distance in world units, zero on a miss. */
+	real load;  /* Support force along the normal. */
 	real speed;
 	real slip;
 	vector3f support;
 	vector3f normal;
-	long contact_handle;
-	// The driver clears these explicitly. A material constructor would also write them on entry.
+	long contact_handle;  /* Set to NONE on a batch hit. */
+	/* The driver clears these explicitly. A material constructor would also write them on entry. */
 	short material_index;
 	byte unknownb2;
 	bool destroyed;
@@ -148,8 +154,8 @@ struct s_friction_point
 };
 CHECK_SIZE(s_friction_point, 0xd8);
 
-// Setup supplies the body and marker transforms. The drive sets steering in radians
-// and the rolling speeds. Ground friction then contributes to engine_load_torque.
+/* One tick of the vehicle's physics. Setup supplies the body and marker transforms. The drive
+   sets steering in radians and the rolling speeds. Ground friction then contributes to engine_load_torque. */
 struct s_vehicle_physics_state
 {
 	long object_index;
@@ -164,7 +170,11 @@ struct s_vehicle_physics_state
 	union
 	{
 		vector3f movement_input;
-		struct { real throttle; real lean; };
+		struct
+		{
+			real throttle;
+			real lean;
+		};
 	};
 	vector3f local_motion_direction;
 	real steering;
@@ -194,8 +204,9 @@ CHECK_OFFSET(s_vehicle_physics_state, points, 0x90);
 CHECK_OFFSET(s_vehicle_physics_state, contacts, 0xb10);
 CHECK_SIZE(s_vehicle_physics_state, 0x1890);
 
-/* Adds up the forces and torques of all hover points and contacts into linear and angular, and pushes
-   loose bodies that the vehicle stands on. */
+/* Writes net force to linear and net torque to angular, pushes loose bodies and updates slip effects.
+   Returns true if the parking brake can hold. A majority of intact contacts must grip, none may be on
+   a moving surface and the vehicle's up axis must have a vertical component above slope_none. */
 bool __stdcall vehicle_compute_ground_forces(
 	s_vehicle_physics_state *state, vector3f *linear, vector3f *angular);
 

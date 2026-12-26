@@ -8,32 +8,38 @@
 union vector3f;
 union quaternionf;
 
-/* Builds perpendicular unit axes and writes the corrected up axis to out. */
-void __fastcall axes_from_forward_and_up(
-	vector3f const *in, vector3f const *up, vector3f *forward, vector3f *left, vector3f *out);
-
-/* Returns true if a lies outside the cone about b and moves it to the nearest edge in out. */
-bool __fastcall vector3f_limit_to_cone(
-	vector3f const *a, vector3f *out, vector3f const *b, real sine, real cosine);
-
-/* Splits the vector a into its part along the unit direction b (projection) and the rest (rejection).
-   Either output may be null. To get the rejection, keep the projection separate from a. */
-void __fastcall vector3f_split_along_direction(
-	vector3f const *a, vector3f const *b, vector3f *projection, vector3f *rejection);
-
-/* Scales a quaternion to length 1, or makes it the identity when it is zero. */
-void __fastcall quaternion_make_unit(quaternionf *q);
-
-/* Builds the quaternion that turns unit vector a into unit vector b. */
-void __fastcall quaternion_from_two_directions(quaternionf *out, vector3f const *a, vector3f const *b);
-
-/* Turns a quaternion into an axis and an angle of at most half a turn, in radians. */
-void __fastcall quaternion_get_angle_and_axis(quaternionf const *q, real *angle, vector3f *axis);
-
-/* Multiplies two quaternions (a times b); out may be either of them. */
-void __fastcall quaternion_product(quaternionf const *a, quaternionf const *b, quaternionf *out);
-
 extern real g_vector_full_turn_radians;
 extern vector3f *g_real_math_down3d;
+
+/* Builds perpendicular unit axes. A forward vector shorter than 0.0001 defaults to world forward.
+   If up gives too short a left axis, retries with world up or, near vertical, world forward. */
+void __fastcall axes_from_forward_and_up(
+	vector3f const *forward_in, vector3f const *up_in,
+	vector3f *forward_out, vector3f *left_out, vector3f *up_out);
+
+/* Both inputs are unit vectors. The sine and cosine give the cone half-angle.
+   Copies a direction inside or on the cone to out and returns false. Otherwise writes a direction
+   on the rim and returns true. Nearly opposite directions can turn about any perpendicular. */
+bool __fastcall vector3f_limit_to_cone(
+	vector3f const *vector, vector3f *out, vector3f const *cone_axis, real sine, real cosine);
+
+/* Splits the vector into its part along the unit direction (projection) and the rest (rejection).
+   Either output may be null. To get the rejection, keep the projection separate from vector. */
+void __fastcall vector3f_split_along_direction(
+	vector3f const *vector, vector3f const *direction, vector3f *projection, vector3f *rejection);
+
+/* Scales a quaternion to length 1, or makes it the identity when it is zero. */
+void __fastcall quaternion_make_unit(quaternionf *quaternion);
+
+/* Builds the quaternion that rotates one unit direction into another. For nearly opposite directions
+   the result is a half turn about a perpendicular that may have nonunit length. */
+void __fastcall quaternion_from_two_directions(quaternionf *out, vector3f const *from, vector3f const *to);
+
+/* Turns a quaternion into an axis and an angle of at most half a turn, in radians.
+   A vector part shorter than 0.0001 keeps its length and counts as zero in the angle calculation. */
+void __fastcall quaternion_get_angle_and_axis(quaternionf const *quaternion, real *angle, vector3f *axis);
+
+/* Stores left times right in out, which may be either input. */
+void __fastcall quaternion_product(quaternionf const *left, quaternionf const *right, quaternionf *out);
 
 #endif

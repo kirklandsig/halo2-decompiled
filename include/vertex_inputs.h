@@ -5,8 +5,9 @@
 #define VERTEX_INPUTS_H
 
 #include "base_definitions.h"
+#include "shader_pass_records.h"
 
-/* The attributes of vertices that the code sends one by one */
+/* Register numbers for vertices sent one at a time. */
 enum
 {
 	k_vertex_attribute_position = 0,
@@ -21,9 +22,9 @@ enum
    _vertex_constant_screen_transform on have other uses in other vertex programs. */
 enum e_vertex_constant
 {
-	_vertex_constant_view = -96,  /* render_view_set_constants: 12 rows, the projection first */
+	_vertex_constant_view = -96,  /* 12 rows from render_view_set_constants, projection first */
 	_vertex_constant_fog = -81,
-	_vertex_constant_of_shader_pass = -78,  /* what a shader pass sets, first the texture transforms of the four stages */
+	_vertex_constant_of_shader_pass = -78,  /* starts with the four stages' texture transforms */
 	_vertex_constant_weather_offsets = -75,  /* one row for each of the three layers */
 	_vertex_constant_light = -65,  /* s_light_projection_constants */
 	_vertex_constant_shadow_map = -56,
@@ -35,12 +36,12 @@ enum e_vertex_constant
 	_vertex_constant_interface_quad = 86,
 };
 
-/* A layout is a row of g_vertex_stream_descriptor_table: its number and pairs of an attribute and a format
-   (e_vertex_element_format) */
+/* Each row of g_vertex_stream_descriptor_table starts with its layout number.
+   Pairs of attribute and format follow in vertex order. An attribute of -1 ends the list. */
 enum
 {
 	k_vertex_layout_element_limit = 10,
-	k_vertex_layout_skips_bytes = -2,  /* in place of an attribute; the second value is their number */
+	k_vertex_layout_skips_bytes = -2,  /* the format byte gives the number of bytes to skip */
 };
 
 /* The formats in a layout. The number at the end tells how many values there are. */
@@ -84,9 +85,10 @@ enum e_vertex_layout
 	_vertex_layout_color = 46,  /* a color in four bytes, as the lightmap has one for each vertex */
 	_vertex_layout_packed_color = 47,  /* three bytes */
 	_vertex_layout_packed_normal = 48,  /* 11, 11 and 10 bits */
-	_vertex_layout_packed_light_transfer = 57,  /* five 16-bit values: a block number and four weights */
+	_vertex_layout_packed_light_transfer = 57,  /* a 16-bit block number and four 16-bit weights */
 };
 
+/* A program lists these types in register order. */
 enum e_vertex_input_type
 {
 	_vertex_input_type_texture_coordinates = 3,
@@ -96,14 +98,13 @@ enum e_vertex_input_type
 	_vertex_input_type_color = 14,  /* of a particle model */
 };
 
-/* Returns the register of the first input of the given type, or NONE. The declaration holds the number of
-   inputs at +4 and a pointer to their types, a word each, at +8. */
+/* Returns the first register for this input type in the shader entry, or NONE if absent. */
 static __inline long vertex_input_index(byte const *declaration, short type)
 {
 	long result = NONE;
-	for (long i = 0; i < *(long const *)(declaration + 4); ++i)
+	for (long i = 0; i < *(long const *)(declaration + (long)offsetof(s_shader_entry, input_count)); ++i)
 	{
-		if ((*(short const *const *)(declaration + 8))[i] == type)
+		if ((*(short const *const *)(declaration + (long)offsetof(s_shader_entry, inputs)))[i] == type)
 		{
 			result = i;
 			break;

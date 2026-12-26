@@ -1176,10 +1176,11 @@ PRIVATE __forceinline void reset_vehicle_contact(s_friction_point *contact)
 // The batch distance includes the sphere radius. A hit compresses the contact by at least 0.001
 // and supplies the surface velocity used to measure slip.
 // @retail 0x207ab0
-void vehicle_apply_contact_result(s_vehicle_physics_state *state, long index, s_query_batch_result const *result)
+void vehicle_apply_contact_result(
+	s_vehicle_physics_state *state, long contact_index, s_query_batch_result const *result)
 {
-	s_friction_point *contact = &state->contacts[index];
-	s_friction_point_definition *definition = &state->definition->friction_points[index];
+	s_friction_point *contact = &state->contacts[contact_index];
+	s_friction_point_definition *definition = &state->definition->friction_points[contact_index];
 	reset_vehicle_contact(contact);
 	if (result->found)
 	{
@@ -1716,14 +1717,14 @@ bool vehicle_is_ai_collision_hazard(long vehicle_index)
 /* Turns the fixed motion of a vehicle on or off; while it is on, the update leaves out the physics of the
    vehicle's type. A change builds the physics bodies again. */
 // @retail 0xf0fd0
-void vehicle_set_fixed_motion(long vehicle_index, bool set)
+void vehicle_set_fixed_motion(long vehicle_index, bool fixed_motion)
 {
 	if (vehicle_index != NONE)
 	{
 		s_vehicle *vehicle = VEHICLE_GET(vehicle_index);
 		bool was_set = (vehicle->driving_flags >> (long)_vehicle_fixed_motion_bit) & 1;
 
-		if (set)
+		if (fixed_motion)
 		{
 			((s_vehicle_driving_flags *)&vehicle->driving_flags)->has_fixed_motion = true;
 		}
@@ -1731,7 +1732,7 @@ void vehicle_set_fixed_motion(long vehicle_index, bool set)
 		{
 			((s_vehicle_driving_flags *)&vehicle->driving_flags)->has_fixed_motion = false;
 		}
-		if (was_set != set && vehicle->havok_component_index != NONE)
+		if (was_set != fixed_motion && vehicle->havok_component_index != NONE)
 		{
 			s_havok_component *component = havok_component_get(vehicle->havok_component_index);
 			bool active = TEST_FIELD_BIT(component->is_in_world);
@@ -1773,7 +1774,8 @@ CHECK_OFFSET(s_vehicle_ground_collision, node_index, 0x48);
 // Cache one downward ray per tick for ground vehicles. A miss returns the vehicle position
 // but leaves the cached hit unchanged for later callers that tick.
 // @retail 0xf1070
-void vehicle_get_ground_location(long vehicle_index, long *location, long *sector_index, point3f *point, long *object_index,
+void vehicle_get_ground_location(
+	long vehicle_index, long *surface_index, long *sector_index, point3f *point, long *object_index,
 	long *bsp_key)
 {
 	s_vehicle *vehicle = VEHICLE_GET(vehicle_index);
@@ -1826,9 +1828,9 @@ void vehicle_get_ground_location(long vehicle_index, long *location, long *secto
 		{
 			*point = vehicle->support_position;
 		}
-		if (location)
+		if (surface_index)
 		{
-			*location = vehicle->ground_surface_index;
+			*surface_index = vehicle->ground_surface_index;
 		}
 		if (object_index)
 		{
@@ -1850,9 +1852,9 @@ void vehicle_get_ground_location(long vehicle_index, long *location, long *secto
 	{
 		object_get_world_position(vehicle_index, point);
 	}
-	if (location)
+	if (surface_index)
 	{
-		*location = NONE;
+		*surface_index = NONE;
 	}
 	if (object_index)
 	{
@@ -3176,20 +3178,20 @@ done:
 /* Marks one of the vehicle's seats as reserved by an actor, or free again. Returns false for a seat outside 0
    to 31. */
 // @retail 0xf5d10
-bool __stdcall vehicle_set_seat_reservation(long vehicle_index, long bit, bool set)
+bool __stdcall vehicle_set_seat_reservation(long vehicle_index, long seat_index, bool reserved)
 {
 	s_vehicle *vehicle = VEHICLE_GET(vehicle_index);
 	bool result = false;
 
-	if (bit >= 0 && bit < k_seat_reservation_bits)
+	if (seat_index >= 0 && seat_index < k_seat_reservation_bits)
 	{
-		if (set)
+		if (reserved)
 		{
-			vehicle->actor_reserved_seats |= 1 << bit;
+			vehicle->actor_reserved_seats |= 1 << seat_index;
 		}
 		else
 		{
-			vehicle->actor_reserved_seats &= ~(1 << bit);
+			vehicle->actor_reserved_seats &= ~(1 << seat_index);
 		}
 		result = true;
 	}

@@ -1,5 +1,5 @@
-/* What the renderer knows about the view it draws besides its camera: whose view it is, where in the level
-   the camera is, which sky it sees and the fog. It is a part of g_render_view_storage. */
+/* The renderer keeps the current split-screen view, the camera's place in the level and the sky
+   and fog visible from there in g_render_view_storage. */
 
 #ifndef VIEW_CONTEXT_STORAGE_H
 #define VIEW_CONTEXT_STORAGE_H
@@ -7,67 +7,76 @@
 #include "layout_checks.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
+#include "fog_state.h"
 
-/* player_index is the number of the view, 0 to 3, and NONE while the interface over all views is drawn.
-   local_user is the local player whose view it is, or NONE.
-   If the camera lookup fails, invalid is set. The view keeps its last cluster and leaf if both are
-   in range, otherwise both become NONE.
-   kind tells whether a sky can be seen from the cluster, and sky_index which one. */
+/* A failed camera lookup sets invalid. The view keeps its last cluster and leaf if both are still
+   in range. Otherwise both become NONE. */
 struct s_view_context_storage
 {
-    long player_index;
-    long local_user;
-    long controller_index;
-    long leaf;
-    long cluster;
-    bool invalid;
-    byte kind;
-    byte unknown16[2];
-    long sky_index;
+	long player_index;  /* View number 0 to 3, or NONE for the interface over all views. */
+	long local_user;  /* NONE without a local player */
+	long controller_index;  /* NONE without a controller */
+	long leaf;
+	long cluster;
+	bool invalid;
+	byte kind;  /* Nonzero if the cluster can see a sky. */
+	byte unknown16[2];
+	long sky_index;  /* Index in the scenario's skies, or NONE. */
 
-    /* The fog of the view, as fog_state_compute_for_view fills it in (s_fog_state in
-       fog_view_state.cpp). Saved frames keep these 0x120 bytes too. Intensities and opacities go from 0 to 1.
-       The sheets are the drifting fog that fog_sheets.cpp draws. The planar fog lies behind a plane, and
-       planar_fog_blend is how deep the viewer is in it. sky_fog_opacity is how much of the sky the fog hides.
-       blend is how far brightness_threshold (the brightness above which things glow) and strength replace the usual
-       settings of the glow. */
-    union
-    {
-        byte frame_records[0x120];
-        struct
-        {
-            long mode;
-            byte background_and_fog[0x24];
-            real primary_fog_intensity;
-            byte unknown48[0x3c];
-            real sky_fog_opacity;
-            long fog_sheet_index;
-            byte unknown8c[0x18];
-            real minimum_sheet_opacity, maximum_sheet_opacity;
-            real sheet_start_distance, sheet_end_distance;
-            byte draws_sheets_early;
-            byte unknownb5[3];
-            long planar_fog_index;
-            byte unknownbc[0xc];
-            real planar_fog_intensity;
-            byte unknowncc[4];
-            real planar_fog_depth;
-            byte unknownd4[0x28];
-            real blend;
-            real brightness_threshold;
-            real strength;
-            byte unknown108[4];
-            dword flags;
-            byte unknown110[0x14];
-            real fog_plane_distance, planar_fog_blend;
-            byte unknown12c[4];
-            bool uses_layered_planar_fog;
-            byte unknown131[0xb];
-        };
-    };
+	/* render_world_view copies the whole s_fog_state here and saves it with the frame.
+	   The rendering passes read individual fields. Amounts range from 0 to 1 and distances are in world units. */
+	union
+	{
+		byte frame_records[sizeof(s_fog_state)];
+		struct
+		{
+			long mode;  /* e_fog_mode */
+			byte background_and_fog[offsetof(s_fog_state, first_layer_amount) -
+				offsetof(s_fog_state, background_color)];
+			real primary_fog_intensity;
+			byte layer_ranges_and_colors[offsetof(s_fog_state, flat_amount) -
+				offsetof(s_fog_state, first_layer_start)];
+			real sky_fog_opacity;  /* Flat fog over the sky. */
+
+			long fog_sheet_index;  /* Tag index or NONE */
+			byte sheet_colors[offsetof(s_fog_state, minimum_sheet_amount) -
+				offsetof(s_fog_state, sheet_color)];
+			real minimum_sheet_opacity;
+			real maximum_sheet_opacity;
+			real sheet_start_distance;
+			real sheet_end_distance;
+			byte draws_sheets_early;
+			byte unknownb5[3];
+
+			long planar_fog_index;  /* Tag index or NONE */
+			byte plane_color[sizeof(color3f)];
+			real planar_fog_intensity;
+			byte plane_full_distance[sizeof(real)];
+			real planar_fog_depth;  /* Depth at which the fog reaches full strength. */
+			byte plane_fade_and_blend[offsetof(s_fog_state, gamma_weight) -
+				offsetof(s_fog_state, fade_start_distance)];
+
+			real blend;  /* How far the fog replaces the usual glow settings. */
+			real brightness_threshold;  /* Pixels above this brightness glow. */
+			real strength;
+			byte target_gamma[sizeof(real)];
+			dword flags;  /* Layers suppressed by the viewer's cluster. */
+
+			byte plane_and_presence[offsetof(s_fog_state, plane_distance) -
+				offsetof(s_fog_state, plane)];
+			real fog_plane_distance;  /* Negative inside the fog. */
+			real planar_fog_blend;  /* Zero above the plane, one at full depth. */
+			byte plane_start_distance[sizeof(real)];
+			bool uses_layered_planar_fog;
+			byte unknown131[3];
+			byte layers_fraction[sizeof(real)];
+			byte first_layer_priority[sizeof(real)];
+		};
+	};
 };
 
 #include "render_view_storage.h"
+
 CHECK_OFFSET(s_view_context_storage, player_index, 0x0);
 CHECK_OFFSET(s_view_context_storage, local_user, 0x4);
 CHECK_OFFSET(s_view_context_storage, controller_index, 0x8);

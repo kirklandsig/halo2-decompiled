@@ -170,7 +170,7 @@ c_main_menu_list::c_main_menu_list(word user_flags) :
 
 /* The list shows Decline first and Accept second. */
 // @retail 0x230591
-void c_legalese_acceptance_list::bind_item_row(c_ui_widget *widget, long index)
+void c_legalese_acceptance_list::bind_item_row(c_ui_widget *widget, long unused)
 {
 	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
@@ -229,7 +229,7 @@ bool c_legalese_screen::handle_event(s_widget_event *event)
 
 /* The row's place in the list selects its text. */
 // @retail 0x2307c8
-void c_main_menu_list::bind_item_row(c_ui_widget *widget, long index)
+void c_main_menu_list::bind_item_row(c_ui_widget *widget, long unused)
 {
 	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 

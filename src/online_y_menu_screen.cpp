@@ -235,8 +235,8 @@ bool c_y_menu_friends_screen::handle_event(s_widget_event *event)
 			{
 				list.name[0] = 0;
 				screen->list.name = list.name;
-				screen->list.entries = list.entries;
-				screen->list.entry_count = k_message_recipient_limit;
+				screen->list.recipient_buffer = list.entries;
+				screen->list.recipient_capacity = k_message_recipient_limit;
 				screen->list.source = list.data;
 			}
 			return true;
@@ -287,8 +287,8 @@ bool c_y_menu_clan_screen::handle_event(s_widget_event *event)
 				{
 					list.name[0] = 0;
 					screen->list.name = list.name;
-					screen->list.entries = list.entries;
-					screen->list.entry_count = k_message_recipient_limit;
+					screen->list.recipient_buffer = list.entries;
+					screen->list.recipient_capacity = k_message_recipient_limit;
 					screen->list.source = list.data;
 				}
 			}
