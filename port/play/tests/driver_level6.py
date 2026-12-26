@@ -3,8 +3,10 @@ import math
 import struct
 import types
 
-from driver import geometry, levels, objects, shared_campaign, watches
+from driver import geometry, levels, objects, other_player, shared_campaign, watches
+from driver.enemies import Actor
 from driver.levels import level3, level4, level5, level6
+from driver.watches import Vitality
 from tests.common import AHEAD, ORIGIN, Waits, a_driver, check
 
 ON_LIFT, AT_PANEL = (122.9, 0.1, 64.5), (147.7, 5.9, 40.8)
@@ -43,7 +45,7 @@ def sixth_level_begins():
     its start, with no vehicle taken there."""
     for from_fifth in (True, False):
         d, sent, logs = a_driver([] if from_fifth else ["resume=3003"])
-        d.s["lvl"], seconds = 1.0, 5000.0
+        d.s["level_seen_at"], seconds = 1.0, 5000.0
         if from_fifth:
             d.begin_level(1.0, 50000, (490.0, 1.7, -7.5), 2066, "a check")
             d.s.update(goal=len(level5.GOALS) - 1, passed=[("aboard5", 49490)])
@@ -101,13 +103,13 @@ def steps_on_narrow_floors():
 def lock_is_waited_in():
     """The door before it by its device, and the lock by the structure that is loaded, not by its far door alone."""
     w = Waits("door6")
-    dev = w.d.s["dev"]
+    dev = w.d.s["devices"]
     assert w.stands("door6", (96.0, 0.0, 70.0))
     dev[228] = 1.0
     assert w.passes("door6", (96.0, 0.0, 70.0))
     dev[229] = 1.0
     assert w.stands("lock6", (100.3, 0.5, 70.0))
-    w.d.s["ex"]["structure"] = 3
+    w.d.s["told"]["structure"] = 3
     assert w.passes("lock6", (100.3, 0.5, 70.0))
 
 
@@ -116,7 +118,7 @@ def lift_comes_up():
     """The lift is waited for beside its shaft until it stands at the top for a while, and got onto from the west."""
     w = Waits("lift6", since=250)
     for tick, place, up in ((300, 0.3, False), (400, 0.1, False), (440, 0.0, False), (460, 0.0, True)):
-        w.d.s["dev"][222] = place
+        w.d.s["devices"][222] = place
         assert w.passes("lift6", (126.3, 0.1, 64.5), tick) if up else w.stands("lift6", (126.3, 0.1, 64.5), tick), tick
     assert w.stands("west6", (124.0, -3.0, 64.5), 480) and w.passes("west6", (121.3, 0.3, 64.5), 490)
 
@@ -131,7 +133,7 @@ def lift_goes_down():
     assert w.wait("ride6", ON_LIFT, 690) and w.wait("ride6", ON_LIFT, 692) and not w.lines_sent
     assert w.looks == [level6.LIFT_CONTROL] * 2
     for tick, place, presses in ((700, 0.0, 1), (750, 0.0, 1), (795, 0.0, 2), (900, 0.2, 2), (1200, 0.9, 2)):
-        w.d.s["dev"][222] = place
+        w.d.s["devices"][222] = place
         assert w.wait("ride6", (122.9, 0.1, 64.9 - 22 * place), tick) and not w.passed
         assert w.presses("x-button") == presses, (tick, w.lines_sent)
     assert w.passes("ride6", (122.9, 0.0, 42.7), 1300) and not w.wait(3010, (112.0, 0.0, 70.0))
@@ -142,7 +144,7 @@ def great_machine_is_started():
     """In the room below: its control looked at and pressed from beside it, once in 120 ticks while the machine is at
     0."""
     w = Waits("panel6", since=1400)
-    w.d.s["dev"][242] = 0.0
+    w.d.s["devices"][242] = 0.0
     assert w.stands("panel6", (131.0, -2.7, 40.0), 1500) and not w.lines_sent
     w.slow_look()
     assert w.wait("panel6", AT_PANEL, 1590) and w.wait("panel6", AT_PANEL, 1592) and not w.lines_sent
@@ -153,7 +155,7 @@ def great_machine_is_started():
             assert w.presses("x-button") == presses, (tick, w.lines_sent)
         w.lines_sent.clear()
         del w.d.s["pressed6"]
-    w.d.s["dev"][242] = 0.3
+    w.d.s["devices"][242] = 0.3
     assert w.passes("panel6", AT_PANEL, 1800)
 
 
@@ -166,7 +168,7 @@ def room_below_is_hunted_through():
     d = w.d
     went, d.approach = [], lambda *a, **k: went.append(a[0])
     for at, gone_to in (((136.0, 0.0, 54.7), False), ((140.0, 10.9, 40.0), False), ((140.0, 4.0, 42.0), True)):
-        d.s["actors"] = [(0, 44, 5, at, 0, 0, 0, 0)]
+        d.s["actors"] = [Actor(0, 44, 5, at, 0, 0)]
         assert d.hunt(1.0, 1900, AT_PANEL, AHEAD, 30.0) == gone_to == bool(went), at
     for foe, pos, end in (((136.8, 8.7, 42.3), (136.6, 6.5, 40.0), (138.9, 8.3)),
                           ((131.0, -7.0, 42.3), (140.0, 3.5, 40.0), (131.5, -6.1)),
@@ -175,12 +177,12 @@ def room_below_is_hunted_through():
         way = d.hunt_way(foe, pos)
         assert (way and way[-1][:2]) == end and (way is None or min(q[2] for q in way) < 39.3), (foe, pos, way)
     hunts, d.hunt = [], lambda *a: hunts.append(1) or True
-    d.s.update(actors=[], dev={242: 0.3})
+    d.s.update(actors=[], devices={242: 0.3})
     at = (132.0, -4.0, 40.0)
     assert w.wait("arena6", at, 2000) and len(hunts) == 1 and not w.rested
-    d.s["vit_now"] = (1, 1, 1.0, 0.5)
+    d.s["vitality"] = Vitality(1, 1, 1.0, 0.5)
     assert w.wait("arena6", at, 2010) and len(hunts) == 1 and w.rested and not w.passed
-    d.s["dev"][238] = 1.0
+    d.s["devices"][238] = 1.0
     assert w.passes("arena6", at, 2020)
 
 
@@ -189,14 +191,14 @@ def gallery_doors_in_turn():
     """Each door of the last room's gallery is gone to in its turn, and the unit goes through the one that opens. It
     never searches for another way there."""
     w = Waits("halls6", since=5000)
-    went, w.d.approach = [], lambda goal, box, *a, **k: went.append(box[3][1] + 0.4)
+    went, w.d.approach = [], lambda goal, box, *a, **k: went.append(box.corner[1] + 0.4)
     for tick, pos, doors, y in ((5010, (127.0, 0.0, 26.5), (0.0, 0.0), 6.4),
                                 (5600, (122.5, 6.4, 28.0), (0.0, 0.0), None),
                                 (6210, (122.5, 6.4, 28.0), (0.0, 0.0), -6.4),
                                 (6500, (122.5, -6.4, 28.0), (0.0, 0.0), None),
                                 (6510, (122.5, -6.4, 28.0), (1.0, 0.0), -8.5),
                                 (7500, (122.5, -6.8, 28.0), (0.0, 0.0), -8.5)):
-        w.d.s["dev"].update({215: doors[0], 221: doors[1]})
+        w.d.s["devices"].update({215: doors[0], 221: doors[1]})
         w.d.s["search"] = {}
         assert w.wait("halls6", pos, tick) and not w.passed and "search" not in w.d.s
         assert (round(went.pop(), 2) == y if y else w.rested.pop()) and not went and not w.rested, (tick, pos)
@@ -226,7 +228,7 @@ class Flight:
         Returns the position at that request and the positions visited along the way."""
         d, lines_sent = self.d, self.w.lines_sent
         pos, yaw, pitch, seen = (115.5, 3.0, 27.2), 180.0, 0.0, []
-        d.s.update(goal=level6.GOALS.index("board6"), view=(yaw, pitch), fw_seen=(-1.0, 0.0, 0.0))
+        d.s.update(goal=level6.GOALS.index("board6"), view=(yaw, pitch), facing=(-1.0, 0.0, 0.0))
         assert d.by_road(pos)
         lines_sent.clear()
         for k in range(1400):
@@ -286,7 +288,7 @@ def vehicles_for_the_flight():
         assert car["handle"] == 9 and car["own"] and "seats" not in car and car["since"] == 1000, car
     assert not d.board(1410, {}, at, AHEAD) and "board" not in d.s
     assert not d.wingman_still_boards(shared_campaign.VEHICLE_WAIT)
-    wingman.sits = (9, 0, 0xffffffff)
+    wingman.sits = other_player.Seat(9, 0, 0xffffffff)
     d.s["other_car"] = d.vehicle_for_wingman(1100, {})
     assert d.s["other_car"]["handle"] == 9 and not d.wingman_still_boards(0)
     wingman.sits, wingman.refused = None, [9]
@@ -305,7 +307,7 @@ def landing_is_run_over():
     at = level6.LANDING
     for goal, runs in (("board6", False), ("fly6", True), ("siege6", True), (3121, True)):
         d = Waits(goal, view=(0.0, 0.0), rounds=(60, 60), energy=False,
-                  actors=[(3, 125, 6, (at[0] + 2.5, at[1], at[2]), 3, 1.0)]).d
+                  actors=[Actor(3, 125, 6, (at[0] + 2.5, at[1], at[2]), 3, 1.0)]).d
         d.o["fight"] = 1
         assert d.fight(1.0, 200, at, AHEAD) != runs, goal
         assert (d.turn_back_at(200) == 0.0) == runs, goal
@@ -318,7 +320,7 @@ def siege_on_the_landing():
     w = Waits("fly6", globals={27: 0})
     at = (7.0, 139.0, 53.9)
     assert w.passes("fly6", at, 13010) == "on the landing"
-    w.d.s["vit_now"] = (1, 1, 1.0, 0.5)
+    w.d.s["vitality"] = Vitality(1, 1, 1.0, 0.5)
     assert w.stands("siege6", at, 13020)
     w.d.s["globals"][27] = 1
     assert "27" in w.passes("siege6", at, 13030)

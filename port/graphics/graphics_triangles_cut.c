@@ -168,7 +168,7 @@ unsigned port_clip_near(struct port_triangle const *triangles, unsigned count, s
    not reach), and one wholly behind the eye would be drawn mirrored. No device
    draws either: what lies at or behind the eye has no place on the screen. The
    game does give such triangles, millions of them in the second level's draws
-   with no depth test, most with corners of no number (NaN) at all.
+   with no depth test, most with corners of NaN at all.
 
    So, before the cull and for both paths alike: a triangle with a corner whose x,
    y, z or w is no finite number has no place and is left out; the rest are cut
@@ -296,7 +296,7 @@ unsigned port_clip_depth_range(struct port_triangle const *triangles, unsigned c
    A new corner on an edge is worked from the edge's two ends alone and always
    from the same end first (port_clip_before), so two triangles that share the
    edge get the same corner and their pieces still meet along it. A triangle with
-   a corner at or behind the eye, or with a place that is no number, is left as it
+   a corner at or behind the eye, or with a place that is NaN, is left as it
    is. */
 
 struct port_guard_corner

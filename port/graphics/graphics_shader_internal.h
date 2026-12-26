@@ -221,7 +221,7 @@ static inline uint32_t port_glsl3(struct port_spirv *s, uint32_t which, uint32_t
 }
 
 /* within low and high (a value below low gives low, above high gives high).
-   No number gives low here, where graphics_plan.h's port_clamp keeps it: the plain
+   NaN gives low here, where graphics_plan.h's port_clamp keeps it: the plain
    clamp leaves open which end it gives then, and a card may show a full
    channel where another shows a black one */
 static inline uint32_t port_clamp_between(struct port_spirv *s, uint32_t a, float low, float high)

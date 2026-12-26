@@ -410,6 +410,9 @@ static bool squares_have_transitions(void)
 				DWORD const *at = (DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch) + x;
 				changes += at[0] != at[-1];
 			}
+		if (changes <= 60)
+			printf("square %d: %d changes of color, its corner %08lx\n", i, changes,
+				(unsigned long)((DWORD const *)((BYTE const *)locked.pBits + top * locked.Pitch))[left]);
 		right = right && changes > 60;
 	}
 	D3DSurface_UnlockRect(back);

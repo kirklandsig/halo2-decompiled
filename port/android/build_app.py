@@ -18,8 +18,8 @@ ROOT = HERE.parents[1]
 APP = HERE / "app"
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def parse_options(parser):
+    """Read the build options and prepare the output directory outside the repository."""
     parser.add_argument("out", type=Path, help="build directory outside the repository")
     parser.add_argument("--sdk", type=Path, default=os.getenv("ANDROID_HOME"))
     parser.add_argument("--jdk", type=Path, default=os.getenv("JAVA_HOME"))
@@ -31,26 +31,48 @@ def main():
     args = parser.parse_args()
     if not args.sdk or not args.jdk:
         parser.error("give --sdk and --jdk or set ANDROID_HOME and JAVA_HOME")
-    out = args.out.resolve()
-    if out == ROOT or ROOT in out.parents:
+    args.out = args.out.resolve()
+    if args.out == ROOT or ROOT in args.out.parents:
         parser.error("choose a build directory outside the repository")
-    out.mkdir(parents=True, exist_ok=True)
-    sdk = args.sdk.resolve()
-    tools = sdk / "build-tools/35.0.1"
-    platform = sdk / "platforms/android-35/android.jar"
-    ndk = (args.ndk or sdk / "ndk/27.3.13750724").resolve()
-    cc = ndk / "toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
-    jdk = args.jdk.resolve()
-    game = args.library.resolve()
-    link.check(cc, game)
+    args.out.mkdir(parents=True, exist_ok=True)
+    return args
 
+
+class BuildTools:
+    """Paths to the Android and Java tools used to build the app."""
+
+    def __init__(self, args):
+        """Locate the SDK tools, Android platform, native compiler and JDK."""
+        self.sdk = args.sdk.resolve()
+        self.bin = self.sdk / "build-tools/35.0.1"
+        self.platform = self.sdk / "platforms/android-35/android.jar"
+        ndk = (args.ndk or self.sdk / "ndk/27.3.13750724").resolve()
+        self.cc = ndk / "toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
+        self.jdk = args.jdk.resolve()
+
+    def make_runner(self, out):
+        """Return a command runner that uses the chosen SDK and JDK in the output directory."""
+        # These tools consume local files only. No SDK manager, daemon or update check.
+        env = dict(os.environ, JAVA_HOME=str(self.jdk), ANDROID_HOME=str(self.sdk), ANDROID_USER_HOME=str(out),
+                   PATH=str(self.jdk / "bin") + os.pathsep + os.environ["PATH"])
+
+        def run(*command):
+            """Run one command and stop the build on failure."""
+            subprocess.run(command, check=True, env=env, cwd=out)
+
+        return run
+
+
+def identify_build(parser, cc, game, decoder_dir):
+    """Check the libraries and return the build ID and decoder files to package."""
+    link.check(cc, game)
     # The version name identifies the game library, optional decoder and app sources.
     digest = hashlib.sha256(game.read_bytes())
     decoder = []
-    if args.decoder:
-        util = args.decoder / "libavutil.so"
-        codec = args.decoder / "libavcodec.so"
-        decoder = [util, codec, args.decoder / "film-decoder.txt", args.decoder / "film-decoder-licence.txt"]
+    if decoder_dir:
+        util = decoder_dir / "libavutil.so"
+        codec = decoder_dir / "libavcodec.so"
+        decoder = [util, codec, decoder_dir / "film-decoder.txt", decoder_dir / "film-decoder-licence.txt"]
         for file in decoder:
             if not file.is_file() or not file.stat().st_size:
                 parser.error("missing or empty decoder file: %s" % file)
@@ -62,60 +84,93 @@ def main():
     for source in sorted(APP.rglob("*")):
         if source.is_file() and "test" not in source.relative_to(APP).parts:
             digest.update(source.read_bytes())
-    build = digest.hexdigest()[:12]
-    # These tools consume local files only. No SDK manager, daemon or update check.
-    env = dict(os.environ, JAVA_HOME=str(jdk), ANDROID_HOME=str(sdk), ANDROID_USER_HOME=str(out),
-               PATH=str(jdk / "bin") + os.pathsep + os.environ["PATH"])
+    return digest.hexdigest()[:12], decoder
 
-    def run(*command):
-        subprocess.run(command, check=True, env=env, cwd=out)
 
-    apk = out / "halo2.apk"
-    with tempfile.TemporaryDirectory(dir=out) as work:
+def build_bridge(run, cc, temp, game):
+    """Build the JNI bridge and check its imports against the game and Android."""
+    bridge = temp / "libbridge.so"
+    run(cc, "--target=aarch64-linux-android30", "-O2", "-Wall", "-Wextra", "-Werror", "-fPIC",
+        "-shared", "-Wl,-z,defs,-z,max-page-size=16384", "-I", HERE.parent / "compat/not_x86",
+        APP / "bridge.c", APP / "driver.c", game, "-landroid", "-lvulkan", "-o", bridge)
+    link.check(cc, bridge, {"libgame.so": game})
+    return bridge
+
+
+def link_resources(run, tools, temp, build):
+    """Build the resource APK and generate R.java for the Java compiler."""
+    resources = temp / "resources.zip"
+    base = temp / "base.apk"
+    run(tools.bin / "aapt2", "compile", "--dir", APP / "res", "-o", resources)
+    run(tools.bin / "aapt2", "link", "-I", tools.platform, "--manifest", APP / "AndroidManifest.xml",
+        "--version-name", "1." + build, "--java", temp, "-o", base, resources)
+    return base
+
+
+def compile_java(run, tools, temp):
+    """Compile the app and generated Java sources into classes.dex."""
+    classes = temp / "classes"
+    classes.mkdir()
+    boot = os.pathsep.join(map(str, [tools.platform, tools.bin / "core-lambda-stubs.jar"]))
+    run(tools.jdk / "bin/javac", "-source", "8", "-target", "8", "-bootclasspath", boot, "-encoding", "UTF-8",
+        "-d", classes, *sorted((APP / "java").glob("*.java")), *temp.rglob("R.java"))
+    run(tools.bin / "d8", "--min-api", "30", "--lib", tools.platform, "--output", temp,
+        *sorted(classes.rglob("*.class")))
+
+
+def add_code(base, temp, game, bridge, decoder):
+    """Add the compiled Java code, native libraries and any decoder notices to the resource APK."""
+    with ZipFile(base, "a") as package:
+        package.write(temp / "classes.dex", "classes.dex")
+        package.write(game, "lib/arm64-v8a/libgame.so")
+        package.write(bridge, "lib/arm64-v8a/libbridge.so")
+        for file in decoder:
+            folder = "lib/arm64-v8a/" if file.suffix == ".so" else "assets/"
+            package.write(file, folder + file.name)
+
+
+def align_and_sign(run, tools, args, base, apk):
+    """Align the APK and sign it with the supplied key or the build directory's test key."""
+    aligned = base.with_name("aligned.apk")
+    run(tools.bin / "zipalign", "-P", "16", "4", base, aligned)
+
+    # Reuse the test key so later builds can update an installed app.
+    key = args.key.resolve() if args.key else args.out / "test.p12"
+    password = ["--ks-pass", "pass:android"]
+    if args.key:
+        password = ["--ks-pass", "file:%s" % args.password.resolve()] if args.password else []
+    if not args.key and not key.exists():
+        run(tools.jdk / "bin/keytool", "-genkeypair", "-keystore", key, "-storepass", "android",
+            "-alias", "test", "-keyalg", "RSA", "-validity", "10000", "-dname", "CN=Local test")
+    run(tools.bin / "apksigner", "sign", "--ks", key, *password, "--v4-signing-enabled", "false",
+        "--out", apk, aligned)
+
+
+def verify_apk(run, tools, apk):
+    """Check the signed APK's alignment and signature and print its manifest details."""
+    run(tools.bin / "zipalign", "-c", "-P", "16", "4", apk)
+    run(tools.bin / "apksigner", "verify", "--verbose", apk)
+    run(tools.bin / "aapt2", "dump", "badging", apk)
+
+
+def main():
+    """Build and verify the Android app, then print the signed APK's path."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    args = parse_options(parser)
+    tools = BuildTools(args)
+    game = args.library.resolve()
+    build, decoder = identify_build(parser, tools.cc, game, args.decoder)
+    run = tools.make_runner(args.out)
+
+    apk = args.out / "halo2.apk"
+    with tempfile.TemporaryDirectory(dir=args.out) as work:
         temp = Path(work)
-        bridge = temp / "libbridge.so"
-        run(cc, "--target=aarch64-linux-android30", "-O2", "-Wall", "-Wextra", "-Werror", "-fPIC",
-            "-shared", "-Wl,-z,defs,-z,max-page-size=16384", "-I", HERE.parent / "compat/not_x86",
-            APP / "bridge.c", APP / "driver.c", game, "-landroid", "-lvulkan", "-o", bridge)
-        link.check(cc, bridge, {"libgame.so": game})
-
-        # Linking the resources also generates R.java for the Java compiler.
-        resources = temp / "resources.zip"
-        base = temp / "base.apk"
-        run(tools / "aapt2", "compile", "--dir", APP / "res", "-o", resources)
-        run(tools / "aapt2", "link", "-I", platform, "--manifest", APP / "AndroidManifest.xml",
-            "--version-name", "1." + build, "--java", temp, "-o", base, resources)
-        classes = temp / "classes"
-        classes.mkdir()
-        boot = os.pathsep.join(map(str, [platform, tools / "core-lambda-stubs.jar"]))
-        run(jdk / "bin/javac", "-source", "8", "-target", "8", "-bootclasspath", boot, "-encoding", "UTF-8",
-            "-d", classes, *sorted((APP / "java").glob("*.java")), *temp.rglob("R.java"))
-        run(tools / "d8", "--min-api", "30", "--lib", platform, "--output", temp, *sorted(classes.rglob("*.class")))
-
-        # Add the compiled Java code and native libraries to the resource APK.
-        with ZipFile(base, "a") as package:
-            package.write(temp / "classes.dex", "classes.dex")
-            package.write(game, "lib/arm64-v8a/libgame.so")
-            package.write(bridge, "lib/arm64-v8a/libbridge.so")
-            for file in decoder:
-                folder = "lib/arm64-v8a/" if file.suffix == ".so" else "assets/"
-                package.write(file, folder + file.name)
-        aligned = temp / "aligned.apk"
-        run(tools / "zipalign", "-P", "16", "4", base, aligned)
-
-        # Without a supplied key, reuse the test key in the build directory.
-        key = args.key.resolve() if args.key else out / "test.p12"
-        password = ["--ks-pass", "pass:android"]
-        if args.key:
-            password = ["--ks-pass", "file:%s" % args.password.resolve()] if args.password else []
-        if not args.key and not key.exists():
-            run(jdk / "bin/keytool", "-genkeypair", "-keystore", key, "-storepass", "android",
-                "-alias", "test", "-keyalg", "RSA", "-validity", "10000", "-dname", "CN=Local test")
-        run(tools / "apksigner", "sign", "--ks", key, *password, "--v4-signing-enabled", "false",
-            "--out", apk, aligned)
-    run(tools / "zipalign", "-c", "-P", "16", "4", apk)
-    run(tools / "apksigner", "verify", "--verbose", apk)
-    run(tools / "aapt2", "dump", "badging", apk)
+        bridge = build_bridge(run, tools.cc, temp, game)
+        base = link_resources(run, tools, temp, build)
+        compile_java(run, tools, temp)
+        add_code(base, temp, game, bridge, decoder)
+        align_and_sign(run, tools, args, base, apk)
+    verify_apk(run, tools, apk)
     print(apk)
 
 

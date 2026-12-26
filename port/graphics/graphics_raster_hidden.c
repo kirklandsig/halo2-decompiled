@@ -49,6 +49,7 @@ static struct port_raster_coarse __attribute__((aligned(64))) port_raster_coarse
 static int port_raster_coarse_value = -1;
 static unsigned long port_raster_coarse_counts[3];             /* the check's: boxes trimmed or discarded per band, pixels left out, wrong */
 
+/* Report how many skipped pixels the depth check found could pass. */
 static void port_raster_coarse_report(void)
 {
 	fprintf(stderr,
@@ -57,6 +58,7 @@ static void port_raster_coarse_report(void)
 		port_raster_coarse_counts[0], port_raster_coarse_counts[1], port_raster_coarse_counts[2]);
 }
 
+/* Read and remember the hidden block setting and arrange the final report in check mode. */
 static __attribute__((noinline)) int port_raster_coarse_read(void)
 {
 	static int told;
@@ -84,6 +86,7 @@ int port_raster_coarse_serves(struct port_pixel_state const *pixel)
 		pixel->stencil_depth_fail != D3DSTENCILOP_KEEP) ? 0 : mode;
 }
 
+/* Start a new draw on this band, invalidating its cached depths. */
 void port_raster_coarse_begin(unsigned band)
 {
 	struct port_raster_coarse *coarse = &port_raster_coarses[band];
@@ -175,51 +178,110 @@ static __attribute__((noinline)) void port_raster_coarse_check(struct port_pixel
 	__atomic_add_fetch(&port_raster_coarse_counts[2], wrong, __ATOMIC_RELAXED);
 }
 
-int port_raster_coarse_box(struct port_pixel_state const *pixel, unsigned band, unsigned bands, float const plane[5],
-	long box[4], int mode)
+/* The depth test for one triangle on one band. MOST holds the part of
+   each block row's 1/w bound shared by all columns. */
+struct port_raster_block_test
 {
-	struct port_raster_coarse *coarse = &port_raster_coarses[band];
-	long const before[4] = { box[0], box[1], box[2], box[3] };
-	long from = box[2], to = box[3], left = box[0] >> 3, right = box[1] >> 3, rows[2 * PORT_COARSE_ROWS / 2], row, column;
-	int count = 0, first = 0, last, k, trimmed = 0;
-	float most[PORT_COARSE_ROWS], rounds, ends[2];
+	struct port_raster_coarse *coarse;
+	struct port_pixel_state const *pixel;
+	float const *plane;
+	long const *box;
+	long rows[PORT_COARSE_ROWS];
+	float most[PORT_COARSE_ROWS];
+	int count;
+};
 
-	/* Bound the rounding error from the plane's values at the ends of
-	   both axes. ROUNDS includes the starting value of 1/w. */
+/* Bound the starting 1/w by adding a rounding allowance calculated
+   from the plane's values at both ends of each axis. */
+static inline __attribute__((always_inline)) float port_raster_bound_start(float const plane[5], long const box[4])
+{
+	float rounds, ends[2];
 	ends[0] = plane[1] * ((float)box[0] - plane[3]);
 	ends[1] = plane[1] * ((float)box[1] - plane[3]);
 	rounds = __builtin_fabsf(plane[0]) + __builtin_fabsf(ends[0]) + __builtin_fabsf(ends[1]);
-	ends[0] = plane[2] * ((float)from - plane[4]);
-	ends[1] = plane[2] * ((float)to - plane[4]);
-	rounds = 1e-6f * (rounds + __builtin_fabsf(ends[0]) + __builtin_fabsf(ends[1])) + plane[0];
+	ends[0] = plane[2] * ((float)box[2] - plane[4]);
+	ends[1] = plane[2] * ((float)box[3] - plane[4]);
+	return 1e-6f * (rounds + __builtin_fabsf(ends[0]) + __builtin_fabsf(ends[1])) + plane[0];
+}
 
-	/* For each block row in this band, take the end that gives the
-	   larger 1/w. The column contribution comes later. */
+/* List this band's block rows, taking the end of each row that gives the larger 1/w inside the box. */
+static inline __attribute__((always_inline)) void port_raster_collect_rows(struct port_raster_block_test *test,
+	unsigned band, unsigned bands)
+{
+	float const *plane = test->plane;
+	long from = test->box[2], to = test->box[3], row;
+	int count = 0;
+	float rounds = port_raster_bound_start(plane, test->box);
 	for (row = from >> 3; row <= to >> 3; row++)
 	{
 		long high = row * 8 > from ? row * 8 : from, low = row * 8 + 7 < to ? row * 8 + 7 : to;
 		if (bands > 1 && (unsigned)(row * 8 / PORT_RASTER_BAND_ROWS) % bands != band)
 			continue;
-		rows[count] = row;
-		most[count++] = rounds + plane[2] * ((float)(plane[2] > 0.0f ? low : high) - plane[4]);
+		test->rows[count] = row;
+		test->most[count++] = rounds + plane[2] * ((float)(plane[2] > 0.0f ? low : high) - plane[4]);
 	}
-	if (!count)
+	test->count = count;
+}
+
+/* Return the largest contribution to 1/w from this block column inside the box. */
+static inline __attribute__((always_inline)) float port_raster_bound_column(struct port_raster_block_test const *test,
+	long column)
+{
+	float const *plane = test->plane;
+	long const *box = test->box;
+	long end = plane[1] > 0.0f ?
+		(column * 8 + 7 < box[1] ? column * 8 + 7 : box[1]) :
+		(column * 8 > box[0] ? column * 8 : box[0]);
+	return plane[1] * ((float)end - plane[3]);
+}
+
+/* Return 1 if every block of this column in the band is hidden. */
+static inline __attribute__((always_inline)) int port_raster_column_hidden(struct port_raster_block_test const *test,
+	long column)
+{
+	float add = port_raster_bound_column(test, column);
+	int k;
+	for (k = 0; k < test->count && port_raster_block_hidden(test->coarse, test->pixel, column,
+		test->rows[k], test->most[k] + add); k++)
+		;
+	return k >= test->count;
+}
+
+/* Return 1 if the blocks from LEFT through RIGHT are all hidden in row K of the list. */
+static inline __attribute__((always_inline)) int port_raster_row_hidden(struct port_raster_block_test const *test,
+	int k, long left, long right)
+{
+	long column;
+	for (column = left; column <= right && port_raster_block_hidden(test->coarse, test->pixel, column,
+		test->rows[k], test->most[k] + port_raster_bound_column(test, column)); column++)
+		;
+	return column > right;
+}
+
+/* Trim hidden columns and rows of blocks from this band's triangle box.
+   Return 0 if nothing remains, 1 if unchanged, or 2 if smaller. */
+int port_raster_coarse_box(struct port_pixel_state const *pixel, unsigned band, unsigned bands, float const plane[5],
+	long box[4], int mode)
+{
+	struct port_raster_coarse *coarse = &port_raster_coarses[band];
+	long const before[4] = { box[0], box[1], box[2], box[3] };
+	long left = box[0] >> 3, right = box[1] >> 3, column;
+	int first = 0, last, trimmed = 0;
+	struct port_raster_block_test test;
+
+	test.coarse = coarse;
+	test.pixel = pixel;
+	test.plane = plane;
+	test.box = box;
+	port_raster_collect_rows(&test, band, bands);
+	if (!test.count)
 		return 0;
-	last = count - 1;
+	last = test.count - 1;
 
-	/* Take the larger column contribution within the box. */
-#define PORT_COARSE_COLUMN(at) (plane[1] * ((float)(plane[1] > 0.0f ? \
-	((at) * 8 + 7 < box[1] ? (at) * 8 + 7 : box[1]) : ((at) * 8 > box[0] ? (at) * 8 : box[0])) - plane[3]))
-
-	/* Trim a column only if every block in this band is hidden. */
+	/* A column can be trimmed only if all its blocks in this band are hidden. */
 	for (column = left; column <= right; column++)
-	{
-		float add = PORT_COARSE_COLUMN(column);
-		for (k = 0; k < count && port_raster_block_hidden(coarse, pixel, column, rows[k], most[k] + add); k++)
-			;
-		if (k < count)
+		if (!port_raster_column_hidden(&test, column))
 			break;
-	}
 	if (column > right)
 	{
 		if (mode == 2)
@@ -229,45 +291,30 @@ int port_raster_coarse_box(struct port_pixel_state const *pixel, unsigned band, 
 	trimmed = column > left;
 	left = column;
 	for (column = right; column > left; column--)
-	{
-		float add = PORT_COARSE_COLUMN(column);
-		for (k = 0; k < count && port_raster_block_hidden(coarse, pixel, column, rows[k], most[k] + add); k++)
-			;
-		if (k < count)
+		if (!port_raster_column_hidden(&test, column))
 			break;
-	}
 	trimmed |= column < right;
 	right = column;
-	/* the rows of blocks (one row at least holds a block that is not
-	   hidden) */
+
+	/* After the column tests at least one row holds a block that is not hidden. */
 	for (; first < last; first++)
-	{
-		for (column = left; column <= right && port_raster_block_hidden(coarse, pixel, column, rows[first],
-			most[first] + PORT_COARSE_COLUMN(column)); column++)
-			;
-		if (column <= right)
+		if (!port_raster_row_hidden(&test, first, left, right))
 			break;
-	}
 	for (; last > first; last--)
-	{
-		for (column = left; column <= right && port_raster_block_hidden(coarse, pixel, column, rows[last],
-			most[last] + PORT_COARSE_COLUMN(column)); column++)
-			;
-		if (column <= right)
+		if (!port_raster_row_hidden(&test, last, left, right))
 			break;
-	}
-#undef PORT_COARSE_COLUMN
-	trimmed |= first > 0 || last < count - 1;
+	trimmed |= first > 0 || last < test.count - 1;
 	if (!trimmed)
 		return 1;
+
 	if (left * 8 > box[0])
 		box[0] = left * 8;
 	if (right * 8 + 7 < box[1])
 		box[1] = right * 8 + 7;
 	if (first > 0)
-		box[2] = rows[first] * 8;
-	if (last < count - 1)
-		box[3] = rows[last] * 8 + 7;
+		box[2] = test.rows[first] * 8;
+	if (last < test.count - 1)
+		box[3] = test.rows[last] * 8 + 7;
 	if (mode == 2)
 		port_raster_coarse_check(pixel, band, bands, plane, before, box, 1);
 	return 2;

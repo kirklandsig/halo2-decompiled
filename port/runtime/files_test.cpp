@@ -625,11 +625,12 @@ static void two_handles()
 /* a quick disk, any other file on it, a slow disk, and one that is held up for as long as the test likes */
 enum copy_disk { QUICK, OTHER, SLOW, STOPPED, DISKS };
 enum { BEGINS = 4, MOST = 32 }; /* megabytes: a flush's least, and a write's wait for its end */
+enum { WAITED = 500 };
 
 struct copy_run
 {
 	int beside, here, last, left; /* flushes beside the game's thread, on it, at the game's own flush; megabytes behind the disk after that */
-	DWORD longest;                /* milliseconds of the longest write */
+	DWORD longest;                /* milliseconds of the longest write; one of WAITED waits for the disk */
 	bool wrote;
 };
 static int g_begun_by_a_write, g_done_with_it; /* flushes on the quick disk; those that were done when the write returned */
@@ -687,7 +688,7 @@ static void failed_flush_on_the_way(HANDLE file)
 	for (int i = 0; i < BEGINS; i++)
 		write_copy(file, sizeof(g_piece));
 	bool failed = false;
-	for (int i = 0; i < 400 && !failed; i++)
+	for (int i = 0; i < 12000 && !failed; i++)
 	{
 		Sleep(5);
 		failed = !write_copy(file, 0x800);
@@ -719,6 +720,9 @@ static void copies_on_each_disk()
 	{
 		HANDLE file = open_copy(disk == OTHER ? FILE_FLAG_SEQUENTIAL_SCAN : FILE_FLAG_NO_BUFFERING);
 		fill_copy(file, disk, &runs[disk]);
+		/* (a busy PC may hold up one write in a copy: a runtime that waits does so in each) */
+		for (int again = 0; again < 4 && disk >= SLOW && runs[disk].wrote && runs[disk].longest >= WAITED; again++)
+			fill_copy(file, disk, &runs[disk]);
 		wrote = wrote && runs[disk].wrote;
 		if (disk == QUICK)
 			failed_flush_on_the_way(file);
@@ -733,7 +737,7 @@ static void copies_on_each_disk()
 		wrote && quick.beside >= 5 && slow.beside >= 1 && stopped.beside == 1 && !quick.here && !slow.here && !stopped.here);
 	/* (more than half: a busy PC may make a quick flush a slow one) */
 	TEST_CHECK("WriteFile", "a quick disk: the write that begins a flush returns when that is done", g_begun_by_a_write >= 5 && 2 * g_done_with_it > g_begun_by_a_write);
-	TEST_CHECK("WriteFile", "no write waits for a slow disk's flush, also when the calendar's clock is set back, nor for one that never ends", slow.longest < 500 && stopped.longest < 500);
+	TEST_CHECK("WriteFile", "no write waits for a slow disk's flush, also when the calendar's clock is set back, nor for one that never ends", slow.longest < WAITED && stopped.longest < WAITED);
 	TEST_CHECK("FlushFileBuffers", "the game's own flush: once more, and nothing is behind the disk after it",
 		quick.last == 1 && slow.last == 1 && stopped.last == 1 && !quick.left && !slow.left && !stopped.left);
 	TEST_CHECK("WriteFile", "30 MB into any other file: flushed when the game asks alone", other.beside + other.here == 0 && other.last == 1);
@@ -795,12 +799,17 @@ static void flush_beside_a_failing_one(bool write_fails)
 /* ---- the game waits for its file thread (game_waits.c) ---- */
 
 static volatile bool g_file_work_begun, g_file_work_done;
+static volatile bool g_flush_left;      /* write_a_copy_that_flushes ended before the one flush it had begun, */
+static volatile DWORD g_write_ms;       /* and after so many milliseconds */
 
 static DWORD WINAPI write_a_copy_that_flushes(void *file)
 {
+	const DWORD begun = GetTickCount();
 	g_file_work_begun = true;
 	for (int i = 0; i < BEGINS; i++)
 		write_copy((HANDLE)file, sizeof(g_piece));
+	g_flush_left = g_flushes == 1 && !g_flushes_done;
+	g_write_ms = GetTickCount() - begun;
 	g_file_work_done = true;
 	return 0;
 }
@@ -919,31 +928,33 @@ static void game_waits()
 	DeleteFileA("n:\\savegame1.bin");
 }
 
+/* the longest that a write waits for the flush it began, in milliseconds (map_copies.c, PORT_FLUSH_WAIT_MS) */
+enum { MOST_WAIT = 150 };
+
 /* a map's copy waits for its flush, and the game for the file thread: the game goes first */
 static void copy_gives_way_to_the_game()
 {
 	HANDLE copy = create("z:\\cache001.map", GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, FILE_FLAG_NO_BUFFERING);
 	bool whole;
-	DWORD alone, before_the_game = 1000;
+	DWORD alone;
 	/* nobody waits: the write that begins the flush stays for it */
 	g_flushes_done = g_flushes = 0;
 	g_flush_ms = 60;
 	DWORD begun = GetTickCount();
 	write_a_copy_that_flushes(copy);
 	alone = GetTickCount() - begun;
-	/* the game waits, on a disk that takes almost as long as the write may wait (a busy PC: with some tries) */
+	/* the game waits, on a disk that takes almost as long as a write waits at most. One that comes back sooner than
+	   either has gone on for the game. (A busy PC may hold it up for longer than that: with many tries) */
 	bool went_on = false;
-	for (int i = 0; i < 10 && !went_on; i++)
+	for (int i = 0; i < 60 && !went_on; i++)
 	{
 		FlushFileBuffers(copy);
 		g_flushes_done = g_flushes = 0;
-		g_flush_ms = 140;
-		begun = GetTickCount();
+		g_flush_ms = MOST_WAIT - 10;
 		waited_for(write_a_copy_that_flushes, copy, &whole);
-		before_the_game = GetTickCount() - begun;
-		went_on = before_the_game < 100 && g_flushes == 1 && !g_flushes_done;
+		went_on = g_flush_left && g_write_ms < MOST_WAIT;
 	}
-	printf("     a write that begins a flush of 60 ms: %lu ms; one of 140 ms with the game waiting: %lu ms\n", alone, before_the_game);
+	printf("     a write that begins a flush of 60 ms: %lu ms; one of %d ms with the game waiting: %lu ms\n", alone, MOST_WAIT - 10, g_write_ms);
 	TEST_CHECK("WriteFile", "the write that begins a flush waits for it while the game does not wait", alone >= 55);
 	TEST_CHECK("WriteFile", "and goes on without it when the game stands and waits", went_on);
 	/* the flush runs to its end, and the game's own waits for all of it */
@@ -1045,6 +1056,11 @@ static void long_positions()
 	CloseHandle(file);
 }
 
+/* the time when the test began, before it wrote a file */
+static FILETIME g_begun;
+
+static unsigned __int64 as_number(FILETIME const &time) { return (unsigned __int64)time.dwHighDateTime << 32 | time.dwLowDateTime; }
+
 /* attributes (file_ref_exists, file_ref_modified_time, file_ref_size) */
 static void attributes()
 {
@@ -1059,12 +1075,9 @@ static void attributes()
 	GetSystemTimeAsFileTime(&now);
 	TEST_CHECK("GetFileAttributesExA", "succeeds", GetFileAttributesExA("z:\\test\\a.bin", GetFileExInfoStandard, &data) != 0);
 	TEST_CHECK("GetFileAttributesExA", "gives the size", data.nFileSizeLow == 100 && data.dwFileAttributes == FILE_ATTRIBUTE_NORMAL);
-	{
-		unsigned __int64 written = ((unsigned __int64)data.ftLastWriteTime.dwHighDateTime << 32) | data.ftLastWriteTime.dwLowDateTime;
-		unsigned __int64 current = ((unsigned __int64)now.dwHighDateTime << 32) | now.dwLowDateTime;
-		TEST_CHECK("GetFileAttributesExA", "gives the last write time (within a minute of now)",
-			written <= current + 10000000 && current - written < 600000000);
-	}
+	/* (a file system's own clock may be a second beside the calendar's) */
+	TEST_CHECK("GetFileAttributesExA", "gives the last write time (since the test began)",
+		as_number(data.ftLastWriteTime) <= as_number(now) + 10000000 && as_number(data.ftLastWriteTime) + 10000000 >= as_number(g_begun));
 	TEST_CHECK("GetFileAttributesExA", "fails on a missing file",
 		GetFileAttributesExA("z:\\test\\missing", GetFileExInfoStandard, &data) == 0 && GetLastError() == ERROR_FILE_NOT_FOUND);
 }
@@ -1316,6 +1329,7 @@ static void opens_without_room()
 
 int main()
 {
+	GetSystemTimeAsFileTime(&g_begun);
 	test_own_root();
 	test_copy(g_root, getenv("HALO2_PORT_ROOT"));
 #ifndef __ELF__

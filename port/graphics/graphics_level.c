@@ -486,13 +486,15 @@ struct port_level_way
 
 static int port_level_ways(int layer, struct port_level_way out[4])
 {
-	static struct port_level_way const solid[3] = {{1, 0, 0, 0}, {0, 0, 0, 1}, {1, 1, 0, 2}};
+	/* (the stencil is off for the player's own weapon and for what is seen through, visible_entry_begin_draw, and
+	   those fade too) */
+	static struct port_level_way const solid[4] = {{1, 0, 0, 0}, {0, 0, 0, 1}, {1, 1, 0, 2}, {0, 1, 0, PORT_LEVEL_FAR}};
 	static struct port_level_way const clear[4] = {{0, 0, 0, 0}, {1, 0, 0, 1}, {0, 0, 1, 2}, {0, 1, 0, PORT_LEVEL_FAR}};
 	static struct port_level_way const casters[2] = {{0, 0, 0, 0}, {0, 0, 1, 2}};
 	if (layer == 1 || layer == 3)
 	{
 		memcpy(out, solid, sizeof(solid));
-		return 3;
+		return 4;
 	}
 	if (layer == 10)
 	{
@@ -534,7 +536,7 @@ static unsigned port_level_chance(struct port_level_entry const *e, struct port_
 		return second ? 10 : e->flat ? 24 : 19;
 	case 3:
 		if (!way->stencil)
-			return second ? 1 : 5;
+			return way->stipple ? 0 : second ? 1 : 5;
 		if (way->stipple)
 			return second ? 3 : 4;
 		if (second)

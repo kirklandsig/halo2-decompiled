@@ -25,7 +25,7 @@ can be compared to count as having an answer. Here is one run.
 | --- | --- | --- |
 | functions with an answer | 5,466 | 5,466 |
 | every answer is the PC's | 5,292 | 5,284 |
-| all that differs is the sign or the bits of a "not a number" | 85 | 75 |
+| all that differs is the sign or the bits of a NaN | 85 | 75 |
 | a float in its last places | 0 | 0 |
 | a division by zero: a PC stops, ARM's answer is 0 | 0 | 7 |
 | made up: two PC programs differ on the call as well | 23 | 21 |
@@ -36,7 +36,7 @@ were in the last places of a float. Both sides [round as the console
 did](../../docs/float_rounding.md). With `--plain-floats` neither does. The
 comparison sets `HALO2_PORT_RECIPROCAL=table` for the runs.
 
-**The sign of "not a number".** An operation without a result (0/0, infinity less
+**The sign of a NaN.** An operation without a result (0/0, infinity less
 infinity) sets the sign on x86 and leaves it clear on ARM, and of two such operands each
 processor hands on another. The game sees that only where it reads a float's sign as a
 bit: two of the physics library's box and triangle tests do.
@@ -58,7 +58,7 @@ it changed. Here are causes of differences to look for.
   nearly all.
 - The physics library's shapes take corners by their offset. At a made-up odd one, 32-bit
   ARM stops: its loads of several words want a multiple of 4. The real offsets are.
-- The two box and triangle tests with the sign of "not a number".
+- The two box and triangle tests with the sign of a NaN.
 - One function returns `memcmp`'s number, whose size each C library chooses.
 - A PC's sines are the processor's own instructions (`port/compat/math.h`), which leave an angle past
   2^63 as it is. ARM's C library works it out.

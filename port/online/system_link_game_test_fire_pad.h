@@ -1,6 +1,7 @@
 /* port: the system link game test: players who fire from a vehicle: the
    shooter's gamepad through a cycle (pad_fire), and what this copy keeps and
-   tells of it. system_link_game_test_fire.h has the plan of a cycle. */
+   tells of it. system_link_game_test_fire.h has the plan of a cycle.
+   Part of system_link_game_test.cpp. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_FIRE_PAD_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_FIRE_PAD_H
 

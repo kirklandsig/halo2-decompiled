@@ -25,7 +25,12 @@ Windows programs use a copy of an up-to-date Wine prefix (WINEPREFIX or
 ~/.wine). Programs sharing a prefix share the first program's network.
 
 Each layout has a folder under build/port/TAG/home-network/ (--name to
-change home-network), with an output.txt for each copy."""
+change home-network), with an output.txt for each copy.
+
+Run it alone, not beside itself or another test that makes networks: the
+kernel has one lock for all of them, and a copy that asks for its cards
+then stands still for seconds. A layout that failed in such a time is
+made again."""
 import argparse
 import fcntl
 import json
@@ -41,10 +46,16 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.append(os.path.dirname(HERE))
 import private_network                             # noqa: E402
+import test_witness                                # noqa: E402  (port/test_witness.py)
 import whole_game                                  # noqa: E402
 
 SECONDS = 100                                     # time to wait for both copies once started
+# Two whole games answer each other in real time, and the game's own limits are short: a list forgets a game that says
+# nothing for two seconds. A layout whose copies did not meet while the PC held programs up for HELD_UP seconds is made
+# again, RUNS times in all at most
+RUNS, HELD_UP = 5, 0.5
 LAN = "203.0.113.%d/26"                           # .0 to .63: the home's network, by cable
 AIR = "203.0.113.%d/26"                           # .64 to .127: another one, wireless
 ANOTHER = "203.0.113.%d/26"                       # .128 to .191: another home's
@@ -137,16 +148,25 @@ def make_network(layout):
         if name in layout.rules:
             private_network.sh("nft -f - <<'END'\n%s\nEND" % layout.rules[name], holder)
     # a new card takes a moment until its system sends from it
-    time.sleep(0.5)
+    for name, cards in layout.cards.items():
+        for number in range(len(cards or ())):
+            private_network.sh("until ip -o link show card%d | grep -q 'state UP'; do sleep 0.02; done" % number, holders[name])
     return holders
 
 
 def tunnel(holders):
     """Return the PID of a child that creates a VPN interface in each
-    network and forwards packets between them until play() stops it."""
+    network and forwards packets between them until play() stops it. Both
+    interfaces are there on return: a copy that gets one after its start
+    begins its network anew."""
+    there, made = os.pipe()
     pid = os.fork()
     if pid:
+        os.close(made)
+        with open(there, "rb") as word:
+            assert word.read(1), "the VPN's two interfaces were not made"
         return pid
+    os.close(there)
     ends = []
     for name, other in (("host", "client"), ("client", "host")):
         with open("/proc/%d/ns/net" % holders[name].pid) as network:
@@ -156,6 +176,8 @@ def tunnel(holders):
         private_network.sh("ip addr add %s/32 dev vpn0; ip link set vpn0 mtu %d up; ip route add %s/32 dev vpn0" % (
             TUNNEL[name], TUNNEL_MTU, TUNNEL[other]))
         ends.append(end)
+    os.write(made, b"+")
+    os.close(made)
     while True:
         for end in select.select(ends, [], [])[0]:
             os.write(ends[1 - ends.index(end)], os.read(end, 65536))
@@ -300,7 +322,13 @@ def main():
     for name in names:
         shutil.rmtree(os.path.join(work, name), ignore_errors=True)
         print("%s: %s" % (name, LAYOUTS[name].about), flush=True)
-        good = private_network.start_again(__file__, ["--built", json.dumps([programs, name])], mounts=True) == 0
+        for runs_left in reversed(range(RUNS if LAYOUTS[name].meets else 1)):
+            with test_witness.Witness(test_witness.network_cards) as witness:
+                good = private_network.start_again(__file__, ["--built", json.dumps([programs, name])], mounts=True) == 0
+            if good or not runs_left or not witness.saw_a_hold_up(HELD_UP):
+                break
+            shutil.rmtree(os.path.join(work, name), ignore_errors=True)
+            print("  the PC held programs up for as long as %d ms: made again" % (witness.longest * 1000), flush=True)
         print("%s: %s" % (name, ("they meet: pass" if LAYOUTS[name].meets else "they do not meet: pass") if good else "FAIL"), flush=True)
         if not good:
             failed.append(name)

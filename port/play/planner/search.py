@@ -16,7 +16,7 @@ def within(point, boxes, margin):
     """Whether a point lies in one of the boxes, or as near to one as the margin."""
     for box in boxes:
         at = local(point, box)
-        if all(-margin <= at[k] <= box[4][k] + margin for k in range(3)):
+        if all(-margin <= at[k] <= box.extent[k] + margin for k in range(3)):
             return True
     return False
 
@@ -26,7 +26,7 @@ def within(point, boxes, margin):
 
 def off_box(box):
     """From standing in a trigger volume."""
-    size = box[4]
+    size = box.extent
     pad = [min(0.3, size[0] / 4.0), min(0.3, size[1] / 4.0)]
 
     def left(point):
@@ -79,8 +79,8 @@ class Grid(menu_fight.Ways):
 
     def floor_near(self, box, reach=4.0):
         """Whether any floor of the structure is nearer to a trigger volume than that."""
-        left, size, cell, floors = off_box(box), box[4], menu_fight.CELL, self.mesh.floors
-        ends = [[box[3][k] + box[0][k] * a * size[0] + box[1][k] * b * size[1] + box[2][k] * c * size[2] for a in (0, 1)
+        left, size, cell, floors = off_box(box), box.extent, menu_fight.CELL, self.mesh.floors
+        ends = [[box.corner[k] + box.forward[k] * a * size[0] + box.left[k] * b * size[1] + box.up[k] * c * size[2] for a in (0, 1)
                  for b in (0, 1) for c in (0, 1)]
                 for k in (0, 1)]
         xs, ys = (range(int((min(e) - reach) // cell), int((max(e) + reach) // cell) + 1) for e in ends)
@@ -147,9 +147,10 @@ class Search:
         The function left comes from off_box or off_point. If the search stops short, return the route
         to the closest place examined."""
         grid, came, cost, done = self.grid, {start: (None, None)}, {start: 0.0}, set()
-        best = (left(grid.point(start))[0], start)
-        # The heap ranks routes by cost plus distance left. best tracks distance left alone.
-        heap = [best]
+        nearest, _ = left(grid.point(start))
+        closest = start
+        # The heap ranks routes by cost plus distance left. nearest tracks distance left alone.
+        heap = [(nearest, start)]
         while heap and len(done) < MOST:
             least, place = heapq.heappop(heap)
             if least > self.most_cost:
@@ -160,12 +161,13 @@ class Search:
             far, there = left(grid.point(place))
             if there:
                 return self.trail(came, place), True, 0.0
-            if far < best[0]:
-                best = (far, place)
+            if far < nearest:
+                nearest, closest = far, place
             # (a climb is measured over the last few columns: stairs rise by whole steps, a rock face goes on rising)
             back = place
             for _ in range(3):
-                back = came[back][0] or back
+                before, _ = came[back]
+                back = before or back
             base, height = grid.point(back), grid.height(place)
             for other, length, how in grid.steps(place) + self.carried.get(place, []):
                 if other in done or how == "jump" and self.no_jumps:
@@ -185,8 +187,9 @@ class Search:
                         done.add(other)
                         continue
                     cost[other], came[other] = c, (place, how)
-                    heapq.heappush(heap, (c + left(point)[0], other))
-        return self.trail(came, best[1]), False, best[0]
+                    to_go, _ = left(point)
+                    heapq.heappush(heap, (c + to_go, other))
+        return self.trail(came, closest), False, nearest
 
     @staticmethod
     def trail(came, place):

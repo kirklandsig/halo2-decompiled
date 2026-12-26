@@ -39,18 +39,24 @@ int main(void)
 	const short *hum = library ? dlsym(library, "stand_in_hum") : NULL;
 	int *open = library ? dlsym(library, "stand_in_open") : NULL;
 	int *asked = library ? dlsym(library, "stand_in_asked") : NULL;
-	int i, wrong, bad, sent = 0;
+	int *goes_on = library ? dlsym(library, "stand_in_game_goes_on") : NULL;
+	int *answers = library ? dlsym(library, "stand_in_answers") : NULL;
+	int wrong, bad, sent = 0, held_up;
 	unsigned char frame[PORT_VOICE_HEADSET_SIZE];
-	unsigned int before, waited;
+	unsigned int before;
 	if (!heard)
 		return 2;
-	/* the headset is switched on, asked for frames for eight seconds, and switched off */
+	/* the headset is switched on, asked for frames until it has played and recorded for a
+	   second after the server came back (or for two minutes, when it never does), and switched
+	   off */
 	setenv("PORT_ONLINE_HEADSET_MICROPHONE", "host", 1);
 	setenv("PORT_ONLINE_HEADSET_EARPIECE", "host", 1);
-	before = port_net_milliseconds();
 	port_voice_sound_settings();
-	waited = port_net_milliseconds() - before;
-	for (i = 0; i < 800; i++)
+	held_up = __atomic_load_n(answers, __ATOMIC_ACQUIRE);
+	__atomic_store_n(goes_on, 1, __ATOMIC_RELEASE);
+	before = port_net_milliseconds();
+	while ((__atomic_load_n(&heard[0][1], __ATOMIC_ACQUIRE) < 1000 || __atomic_load_n(&heard[1][1], __ATOMIC_ACQUIRE) < 1000) &&
+		port_net_milliseconds() - before < 120000)
 	{
 		usleep(10000);
 		sent += port_voice_sound_capture(1, NULL, frame);
@@ -67,9 +73,8 @@ int main(void)
 	wrong = heard[0][1] < 1000 || heard[1][1] < 1000 || *open;
 	printf("  %s: and again once it is back\n", wrong ? "FAIL" : "ok  ");
 	bad = bad || wrong;
-	wrong = waited > 400;
-	printf("  %s: a server that takes 600 ms to answer holds the game up for %u ms\n", wrong ? "FAIL" : "ok  ", waited);
-	bad = bad || wrong;
+	printf("  %s: a server that is slow to answer does not hold the game up\n", held_up ? "FAIL" : "ok  ");
+	bad = bad || held_up;
 	printf("  %s: a room in which nobody speaks is not sent (%d frames)\n", sent ? "FAIL" : "ok  ", sent);
 	bad = bad || sent;
 	wrong = !hum_in_order(hum);

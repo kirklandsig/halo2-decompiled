@@ -13,7 +13,7 @@ GRAPHICS = os.path.join(ROOT, "port", "graphics")
 # the software drawing's files
 DRAWING_FILES = ["graphics_%s.c" % name for name in (
     "triangles", "triangles_cut", "triangles_named", "planes", "raster", "raster_plain", "raster_list", "raster_hidden",
-    "queue", "bands", "meets", "threads", "census", "pixel", "samplers", "texel_reads", "pixel_colour", "plan", "plan_reads",
+    "queue", "bands", "meets", "threads", "census", "pixel", "samplers", "texel_reads", "pixel_colour", "plan",
     "plan_colour", "plan_levels", "plan_unchanged", "wide", "combiners", "combiners_eight", "kept", "texels")]
 # its steps for several pixels at once, which two of those files take in
 DRAWING_LANES = ["graphics_raster_lanes.h", "graphics_pixel_lanes.h"] + [

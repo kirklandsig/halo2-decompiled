@@ -1,6 +1,7 @@
 /* Case-insensitive comparisons fold only ASCII capitals. On ELF
    supply the wide string functions too, since the game uses 16-bit
-   characters and the host uses 32. */
+   characters and the host uses 32.
+   Part of msvc_runtime.c. */
 
 static unsigned int port_lower(unsigned int c)
 {

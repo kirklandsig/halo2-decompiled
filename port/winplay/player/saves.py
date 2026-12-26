@@ -75,6 +75,10 @@ class Saves:
             self.saves.append(note)
         self.end_hunt("the game is saved", second)
         self.let_go(view, pad, now, "the game is saved")
+        #   phase, at, tries            "quit", "menu" or "load", since when, and how often its presses were made
+        #   out                         the reads in a row without the level
+        #   last, runs                  the game's time at the last read of the level loaded again, and since when it runs
+        #   count, note                 the level's trigger volumes, by which it is known; the note in the report
         self.saving = {"phase": "quit", "at": second, "out": 0, "tries": 1, "note": note, "last": None,
                        "count": self.watch_value(VOLUME_COUNT_SPEC)}
         self._row(second, "back to the level's checkpoint: %s" % back if back is not None else
@@ -108,7 +112,7 @@ class Saves:
                 note["level at"] = round(second, 1)
             elif second - s["at"] > SAVE_LOAD and s["tries"] < SAVE_LOADS:
                 s.update(at=second, tries=s["tries"] + 1)
-                self.save_presses(view, pad, now, [("+0", "a-button"), SAVE_AGAIN[1]], "back to the saved game, again")
+                self.save_presses(view, pad, now, [("+0", "a-button"), *SAVE_AGAIN[1:]], "back to the saved game, again")
             return True
         self.save_loaded(view, pad, now, second, game_time)
         return True

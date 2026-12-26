@@ -158,6 +158,8 @@ PROGRAMS = {
     "no executable": answer(NO_EXECUTABLE), "other executable": answer(BAD_EXECUTABLE), "shut executable": answer(SHUT_EXECUTABLE),
     "settings": SETTING_LINE + "echo 'port runtime: settings: 20 more lines of that file cannot be used' >&2; exit 0",
     "one setting": SETTING_LINE + "exit 0",
+    "a file beside it": "echo 'port runtime: settings: /made/up/settings.txt: the game reads this file, and not the settings.txt beside its "
+                        "program. Put your lines into this one' >&2; exit 0",
     "memory": "exit 2",
     "refused": "exit 2",   # a kernel that refuses the program makes a shell try it as a script
     "library": "echo \"$0: error while loading shared libraries: libm.so.6: cannot open shared object file: No such file\" >&2; "

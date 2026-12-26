@@ -23,7 +23,8 @@
      file takes the name of the one there: another program holds it),
      "server" (none ever does, and there is no call that flushes, as in some
      servers' folders), "full" (no room for a second file but what the
-     runtime keeps for that) or "no room" (nor that);
+     runtime keeps for that), "no room" (nor that) or "in the save" (the
+     same, ended in the write into the save itself, whatever its number);
      "first": the campaign has no save yet; "power" and "power names": the
      PC's power goes with the program, and "first power" both;
    - rename: looks at the save there is, which must be the only one listed,
@@ -297,7 +298,8 @@ static int cut_mode(const char *host, int last_call)
 	g_server = host && test_same(host, "server");
 	if (g_server || (host && test_same(host, "refused")))
 		g_refuse_name = -1;
-	if (host && (test_same(host, "full") || test_same(host, "no room")))
+	g_end_in_the_save = host && test_same(host, "in the save");
+	if (g_end_in_the_save || (host && (test_same(host, "full") || test_same(host, "no room"))))
 		g_room = 0;
 	if (save_campaign(g_told[0]))
 		tell(1, g_told[0]);

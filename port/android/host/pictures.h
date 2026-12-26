@@ -1,6 +1,7 @@
 /* Track the first visible menu or level picture and accumulate frame times
    for the Android app. The drawing thread keeps the frame numbers private.
-   The app reads elapsed times and counts from the session. */
+   The app reads elapsed times and counts from the session.
+   Part of port/graphics/graphics_time.c. */
 #include "../../compat/not_x86/app_internal.h"
 
 /* main_map_activate_caches sets the state to 2. The old map can still

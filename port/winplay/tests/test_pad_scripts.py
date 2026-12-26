@@ -1,5 +1,5 @@
 """port/winplay/tests/test_pad_scripts.py: the script a run reads: when it begins, how long its presses are, what comes after
-it, and a run begun anew when its first press came too early."""
+it, and a run begun again when its first press came too early."""
 
 import math
 import os
@@ -304,9 +304,9 @@ def title_table():
         table = os.path.join(d, "sub", session.TITLE_TIMES_NAME)
         assert read(table, "vulkan", False) == []
         for i in range(most + 3):
-            note(table, "run%d" % i, "msvcrt", "vulkan", False, (10.0 + i, 137), 20.5, 12)
-        note(table, "soft", "msvcrt", "software", False, (99.0, 137), None, 0)
-        note(table, "traced", "ucrtbase", "vulkan", True, (77.5, 138), 80.0, 0)
+            note(table, "run%d" % i, "msvcrt", "vulkan", False, pad_notes.TitleFrame(10.0 + i, 137, None), 20.5, 12)
+        note(table, "soft", "msvcrt", "software", False, pad_notes.TitleFrame(99.0, 137, None), None, 0)
+        note(table, "traced", "ucrtbase", "vulkan", True, pad_notes.TitleFrame(77.5, 138, None), 80.0, 0)
         assert read(table, "vulkan", False) == [13.0 + i for i in range(most)], read(table, "vulkan", False)
         assert read(table, "software", False) == [99.0] and read(table, "vulkan", True) == [77.5]
         with open(table) as f:
@@ -362,7 +362,7 @@ def title_run(stage, name, lines, seconds, *options, earlier=0.6, **env):
     with open(script, "w") as f:
         f.write(lines)
     table = os.path.join(stage.out, title_times.TITLE_TIMES_NAME)
-    title_times.note_title_time(table, "earlier", "msvcrt", "vulkan", False, (earlier, 26), 2.0, 0)
+    title_times.note_title_time(table, "earlier", "msvcrt", "vulkan", False, pad_notes.TitleFrame(earlier, 26, None), 2.0, 0)
     argv = stage.argv("--script", script, "--data", stage.data, "--name", name, *options)
     argv[argv.index("--seconds") + 1] = str(seconds)
     status, out, err = capture(argv, dict(stage.env("title"), **env))

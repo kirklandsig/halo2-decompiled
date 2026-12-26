@@ -281,16 +281,18 @@ class Case:
     WRONG: the lines it cannot use, by number; GIVEN: the environment, SEEN: values from there; NAMED: the file's own name
     where it is not the usual one; MODE and AFTER: a run of the game alone that writes the file (settings_file_test.cpp).
     TELLS: words of the one line about the whole file; SHUT: what nobody may open, the "file" or its "folder", or a "folder
-    in its place"; ROOM: how long a file may grow (for a full disk); SAID: its lines have been said"""
+    in its place"; ROOM: how long a file may grow (for a full disk); SAID: its lines have been said; BESIDE: what a settings
+    file beside the program has, which then lies in a folder of its own"""
 
     def __init__(self, what, data=None, want=None, wrong=(), given=None, seen=None, named=None, mode=None, after=None,
-                 tells=None, shut=None, room=None, said=False):
+                 tells=None, shut=None, room=None, said=False, beside=None):
         self.what, self.data, self.want, self.wrong = what, data, want or {}, list(wrong)
-        self.tells, self.shut, self.room, self.said = tells, shut, room, said
+        self.tells, self.shut, self.room, self.said, self.beside = tells, shut, room, said, beside
         self.given, self.seen, self.named = given or {}, seen or {}, named
         self.mode, self.after = mode, after
 
 
+PROGRAM_FOLDER = "program"     # a program's own, in the folder of its case
 LETTERS = "\u0418\u0433\u0440\u044b \u4e2d \u00e9 \U0001f3ae"     # Cyrillic, Chinese, an accent, a letter of 32 bits
 MIXED = """\
 # a player's file
@@ -466,6 +468,10 @@ def cases():
         Case("a disk that fills up as the file is written", mode="start", room=1000, tells="cannot be written"),
         Case("and as an older one is added to", older.encode(), {"HALO2_PORT_LOG_MB": "4"}, mode="start", after="same",
              room=len(older) + 300, tells="could not be added"),
+        Case("another file beside the program, which does not count", b"HALO2_PORT_LOG_MB = 3\n", {"HALO2_PORT_LOG_MB": "3"},
+             beside=b"HALO2_PORT_LOG_MB = 4\n", tells="and not the settings.txt beside its program"),
+        Case("the file beside the program, which a setting names", b"HALO2_PORT_LOG_MB = 3\n", {"HALO2_PORT_LOG_MB": "3"},
+             named=PROGRAM_FOLDER + "/" + settings.FILE_NAME, beside=b"HALO2_PORT_LOG_MB = 3\n"),
     ]
 
 
@@ -498,6 +504,19 @@ def put_file(extra, root, prefix):
         signal.signal(signal.SIGXFSZ, signal.SIG_IGN)   # the write gives an error, as at a full disk
         resource.setrlimit(resource.RLIMIT_FSIZE, (case.room, case.room))
     return limit if case.room else None
+
+
+def program_for(extra, root, program):
+    """the program of a run: a copy in a folder of its own where the case has a settings file beside it"""
+    beside, folder = cases()[int(extra["HALO2_PORT_TEST_CASE"])].beside, pathlib.Path(root) / PROGRAM_FOLDER
+    if beside is None:
+        return program
+    folder.mkdir(exist_ok=True)
+    (folder / settings.FILE_NAME).write_bytes(beside)
+    for part in (program, pathlib.Path(str(program) + ".arm")):     # (what arm_test.py's program starts)
+        if part.exists():
+            shutil.copy(part, folder)
+    return folder / program.name
 
 
 def file_data(case, root):

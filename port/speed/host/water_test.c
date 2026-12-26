@@ -6,7 +6,9 @@
    signed or not by the stage's colour sign, in the swizzled order or in rows)
    and whose stages 1 to 3 are each of mode 6 or, stage 1 apart, read nothing:
    random numbers on each stage, stages 2 and 3 fed by any stage before them,
-   each stage reading a texture of random colours. The pixel gives one stage's
+   each stage reading a texture of random colours, a quarter of them with an
+   alpha of 0. In half the draws one of these stages leaves a pixel out where
+   its texel's alpha is 0, as the game's does. The pixel gives one stage's
    texel as it is. What it must be is worked out here from the rule alone, in
    double, with this file's own reading of a texel: the stage's place, moved by
    the feeding texel's two parts through the stage's four numbers. A pixel
@@ -19,8 +21,8 @@
    waited for at once.
 
    Prints "water: <draws> draws, <pixels> pixels, <passed> passed over,
-   <signed> of them of signed pairs, <fed> fed by a stage of mode 6, <wrong>
-   wrong". */
+   <signed> of them of signed pairs, <fed> fed by a stage of mode 6, <left>
+   left out, <wrong> wrong". */
 
 #include <math.h>
 #include <stdio.h>
@@ -126,10 +128,11 @@ static int test_texel(BYTE const *memory, int stage, double u, double v, int sig
 }
 
 /* a draw: its stages' modes, the stage each one's place is moved by, the stage
-   whose texel is the pixel, and where each reads, in texels */
+   whose texel is the pixel, the one that leaves a pixel out (0: none), and
+   where each reads, in texels */
 struct test_pass
 {
-	unsigned modes, feeds[4], given;
+	unsigned modes, feeds[4], given, leaves_out;
 	struct test_plane place[4][2];
 };
 
@@ -179,6 +182,7 @@ static void test_program(struct port_pixel_state *pixel, struct test_pass const 
 	pixel->definition.PSInputTexture = pass->feeds[2] << 16 | pass->feeds[3] << 20;
 	pixel->definition.PSCombinerCount = 1;
 	pixel->definition.PSFinalCombinerInputsABCD = PORT_REG_T0 + pass->given;
+	pixel->kill = pass->leaves_out ? 1u << pass->leaves_out : 0;
 	pixel->definition.PSFinalCombinerInputsEFG = (0x10u | (PORT_REG_T0 + pass->given)) << 8;
 	pixel->counts = &port_pixel_counts;
 	for (stage = 0; stage < 4; stage++)
@@ -208,9 +212,10 @@ static void test_corners(struct port_triangle t[2], struct test_pass const *pass
 		}
 }
 
-/* what the pixel at X and Y must be by the rule; 0 when it is too near a
-   texel's edge to say */
-static int test_expected(struct test_pass const *pass, BYTE const *memory, int signed_parts, double x, double y, DWORD *expected)
+/* what the pixel at X and Y must be by the rule, and whether it is left out;
+   0 when it is too near a texel's edge to say */
+static int test_expected(struct test_pass const *pass, BYTE const *memory, int signed_parts, double x, double y, DWORD *expected,
+	int *left_out)
 {
 	double texel[4][4], *own = texel[pass->given];
 	unsigned stage, c;
@@ -239,8 +244,11 @@ static int test_expected(struct test_pass const *pass, BYTE const *memory, int s
 	}
 	*expected = (DWORD)(own[3] * 255.0 + 0.5) << 24 | (DWORD)(own[0] * 255.0 + 0.5) << 16 |
 		(DWORD)(own[1] * 255.0 + 0.5) << 8 | (DWORD)(own[2] * 255.0 + 0.5);
-	return sure[pass->given];
+	*left_out = pass->leaves_out && texel[pass->leaves_out][3] == 0.0;
+	return sure[pass->given] && sure[pass->leaves_out];
 }
+
+static unsigned long long test_left_out;   /* the pixels no draw may write */
 
 static void test_one(struct test_draw *d)
 {
@@ -254,6 +262,8 @@ static void test_one(struct test_draw *d)
 	for (k = 0; k < TEST_ROOM; k += 4)
 	{
 		DWORD word = test_word();
+		if (k >= 65536u && test_next(4) == 0)
+			word &= 0x00ffffffu;
 		memcpy(memory + k, &word, 4);
 	}
 	port_pixel_kept_moved();
@@ -263,6 +273,11 @@ static void test_one(struct test_draw *d)
 	test_rows = test_next(4) == 0;
 	for (stage = 0; stage < 4; stage++)
 		test_random_stage(&pass, stage, memory);
+	if (test_next(2))
+	{
+		unsigned const which = 1 + test_next(3);
+		pass.leaves_out = pass.modes >> (5 * which) & 31 ? which : 0;
+	}
 	D3D__TextureState[0][D3DTSS_COLORSIGN] = (DWORD)d->signed_parts << 28;
 	d->fed = pass.feeds[pass.given] != 0;
 	test_make_numbers();
@@ -271,8 +286,13 @@ static void test_one(struct test_draw *d)
 	test_corners(triangles, &pass);
 	for (k = 0; k < TEST_WIDTH * TEST_HEIGHT; k++)
 	{
-		d->known[k] = (BYTE)test_expected(&pass, memory, d->signed_parts, k % TEST_WIDTH + 0.5, k / TEST_WIDTH + 0.5, &d->expected[k]);
+		int left_out;
+		d->known[k] = (BYTE)test_expected(&pass, memory, d->signed_parts, k % TEST_WIDTH + 0.5, k / TEST_WIDTH + 0.5,
+			&d->expected[k], &left_out);
 		d->target[k] = ~d->expected[k];
+		if (left_out)
+			d->expected[k] = d->target[k];
+		test_left_out += left_out && d->known[k];
 	}
 	if (port_pixel_counts.formats_unknown != before)
 		printf("a format is not read\n");
@@ -314,7 +334,7 @@ int main(int argc, char **argv)
 			wrong += bad;
 		}
 	}
-	printf("water: %u draws, %llu pixels, %llu passed over, %llu of them of signed pairs, %llu fed by a stage of mode 6, %llu wrong\n",
-		draws, pixels, passed, of_signed, fed, wrong);
+	printf("water: %u draws, %llu pixels, %llu passed over, %llu of them of signed pairs, %llu fed by a stage of mode 6, %llu left out, %llu wrong\n",
+		draws, pixels, passed, of_signed, fed, test_left_out, wrong);
 	return wrong != 0;
 }

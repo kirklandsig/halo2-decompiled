@@ -1,6 +1,7 @@
 /* port/graphics/vulkan/shapes_ahead.h: pipelines made before their first draw, on threads of their own. One list holds the
    shapes to be made, each with its turn; the threads make them, and a draw takes what is there. level_shapes.h puts a
-   level's shapes on the list, and pipelines.h asks it. */
+   level's shapes on the list, and pipelines.h asks it.
+   Part of graphics_vulkan.c. */
 
 /* ---- the list ----
 
@@ -25,10 +26,10 @@
 #define PORT_VK_SHAPES_ROOM 512          /* the most of the file's (each keeps the driver's memory) */
 #ifndef PORT_VK_LEVEL_ROOM               /* (a test has fewer places) */
 #define PORT_VK_LEVEL_ROOM 1536          /* and of a level's (HALO2_PORT_LEVEL_SHAPES_MOST: as many as asked, up to it):
-                                            the game's have 800 to 1,110 */
+                                            the game's have 800 to 1,220 */
 #define PORT_VK_ASKED_ROOM 512           /* extra room for shapes draws ask for and pipelines kept from earlier levels */
 #endif
-#define PORT_VK_OWN_ROOM 192             /* and of the game's own passes */
+#define PORT_VK_OWN_ROOM 256             /* and of the game's own passes */
 #define PORT_VK_SHAPES_THREADS 8         /* the most threads that make them */
 #define PORT_VK_SHAPES_LATER 0x40000000u /* a turn after every one of a level's */
 #define PORT_VK_LEVEL_LATER 0x10000000u  /* and one after those of a level that are sure to be drawn */
@@ -325,7 +326,7 @@ static int port_vk_own_rank_read(void)
 	return port_vk_processor ? 0 : 1;
 }
 
-/* an entry of the list filled anew */
+/* an entry of the list filled again */
 static void port_vk_shapes_set(int i, struct port_vk_shape_record const *record, uint32_t hash, unsigned turn, int state,
 	VkPipeline pipeline)
 {

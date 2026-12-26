@@ -7,7 +7,7 @@
    30 hold values, the one needed furthest ahead giving up its place first. Only the output parts a vertex's result
    reads are written back to the rows.
 
-   The values are the loops', bit for bit, wherever no number is "not a number" (NaN): the same single-precision
+   The values are the loops', bit for bit, wherever no value is NaN: the same single-precision
    operations on the same operands in the same order (no fused multiply-add, no estimate instructions; fdiv and fsqrt,
    compare and select for the minimum and maximum). Where one is, the loops' product of 0 and a NaN or an infinity is 0
    and their NaNs keep x86's bits, so the block must be run again by the loops: a product or sum used beyond products,
@@ -676,7 +676,7 @@ static void port_value_emit_call(int k, struct port_value const *v, int const op
 	}
 }
 
-/* the constant at imm + the address in a lane of register A (port_address_step): a size of 256 or more, or no number,
+/* the constant at imm + the address in a lane of register A (port_address_step): a size of 256 or more, or NaN,
    is -256; else the whole number not above; the constant there, or zeros outside the file */
 static void port_value_emit_row_at(int lane, int imm, int to, int a)
 {

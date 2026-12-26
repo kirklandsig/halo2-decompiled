@@ -65,6 +65,8 @@ NEVER = [
     Kind("a folder's name", [
         ("the program {own}{s}a file.bin is here", "the program (the port's folder){s}a file.bin is here"),
         ("the file {saves}{s}n{s}cache is new", "the file (saves){s}n{s}cache is new"),
+        ("port runtime: settings: {saves}/settings.txt: the game reads this file, and not the settings.txt beside its program",
+         "port runtime: settings: (saves)/settings.txt: the game reads this file, and not the settings.txt beside its program"),
         ("the file \"{copy}{s}maps{s}shared.map\" is there", "the file \"(your copy of the game){s}maps{s}shared.map\" is there"),
         ("the file {home}{s}Quarrel with Bob{s}notes.txt is not", "the file (home){s}" + FOLDER),
         ("{copy}{s}bink and {copy}{s}default.xbe", "(your copy of the game){s}bink and (your copy of the game){s}default.xbe"),

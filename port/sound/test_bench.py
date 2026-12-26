@@ -39,7 +39,7 @@ def wave_samples(path):
 def capture(program, args, directory, env, log):
     """Run a program from OUT in DIRECTORY. Return its process result after checking for success and DONE."""
     result = subprocess.run([OUT / program, *args], cwd=directory, env=env, capture_output=True,
-                            text=True, timeout=15)
+                            text=True, timeout=600)
     log.write(result.stdout + result.stderr)
     if result.returncode or "DONE" not in result.stdout.splitlines():
         raise RuntimeError(f"{program} capture failed: " + (result.stderr or result.stdout)[-2000:])

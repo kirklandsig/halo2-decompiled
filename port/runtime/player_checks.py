@@ -9,10 +9,14 @@ import shutil
 import signal
 import socket
 import subprocess
+import sys
 import time
 
 import output_checks
 import test_tools as tools
+
+sys.path.append(str(tools.ROOT / "port"))
+import test_programs  # noqa: E402  (port/test_programs.py)
 
 # player_test.cpp's message, as the checks here must find it in the log and in the
 # message window
@@ -58,10 +62,9 @@ class PlayerRun:
         if desktop is not None:
             self.env.update(DISPLAY=":port-test", XDG_CURRENT_DESKTOP=name)
             for program in desktop:
-                stand_in = folder / "bin" / program
-                stand_in.write_text("#!/bin/sh\n{ printf '%%s\\n' %s \"$@\"; echo END; } > \"$PORT_TEST_SHOWN\"\n"
-                                    "exec sleep 3\n" % program)      # the player closes it a while later
-                stand_in.chmod(0o755)
+                test_programs.write_program(folder / "bin" / program, (
+                    "#!/bin/sh\n{ printf '%%s\\n' %s \"$@\"; echo END; } > \"$PORT_TEST_SHOWN\"\n"
+                    "exec sleep 3\n" % program))      # the player closes it a while later
 
     def start(self, mode, errors="null", word="a run", before=None, **extra):
         env = dict(self.env, HALO2_PORT_TEST_MODE=mode, PORT_TEST_WORD=word, **extra)

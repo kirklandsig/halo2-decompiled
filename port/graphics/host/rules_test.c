@@ -430,7 +430,7 @@ static void see(VkDeviceMemory memory)
 }
 
 /* what module_of's shader does: nothing; a sum of two floats, plain or marked as a step of its own; a signed remainder;
-   a float held within bounds by the clamp that leaves its answer for no number open, or by the one that does not. The
+   a float held within bounds by the clamp that leaves its answer for NaN open, or by the one that does not. The
    plain sum, the remainder and the open clamp must be reported, the other two not */
 enum { NO_STEP, SUM, OWN_SUM, REMAINDER, OPEN_CLAMP, CLAMP };
 

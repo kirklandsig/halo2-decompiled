@@ -16,7 +16,7 @@ of its sticks the kernel says 0 for them, on many pads the far left and up: such
 **Which port a pad gets.** The first one connected gets the lowest free port. A returning pad gets its old port if free:
 Linux knows it by its number and socket, then by its number alone, and two pads that report the same of both can trade
 places. Windows tells only which of four places a pad has. One that went alone comes back into its own; of several, the
-first one back may get the lowest free one. If players have changed places, plug all pads in anew in the right order.
+first one back may get the lowest free one. If players have changed places, plug all pads in again in the right order.
 
 **Who is player one.** The game remembers the last profile of each of its ports, and the keyboard and a pad come in
 either order. So whoever first presses start or A at the title gets the game's first place, and the one that was there
@@ -96,6 +96,9 @@ plugged in with nothing held, and its motors stand still. When focus returns, th
 press a held button again before it counts. Starting a film clears queued presses (`port_gamepad_film`).
 
 ## Maps for pads with another layout
+
+To add a pad for everybody: on Windows its row goes into `gamepad_windows_known.h`. On Linux the port reads SDL's own
+list, so the line goes to SDL. A player's own line, below, serves one PC.
 
 The kernel has drivers for the pads of a few makers. Of any other it only counts the buttons, whatever is written on
 them: from `BTN_A` on, or from `BTN_JOYSTICK` on where the pad calls itself a joystick, as many older ones do. The

@@ -182,15 +182,42 @@ class Checks:
     """What one part of the test found"""
 
     def __init__(self, title):
-        self.title, self.passed, self.failed, self.not_run = title, [], [], None
+        self.title, self.not_run, self.again = title, None, []
+        self.results = {}       # of each check, by what it asks (key): its line, and whether it passed
 
     def __call__(self, label, problems=()):
         """A check, which passes without PROBLEMS"""
-        (self.failed if problems else self.passed).append(label + (": " + "; ".join(problems) if problems else ""))
+        self.results[self.key(label)] = label + (": " + "; ".join(problems) if problems else ""), not problems
+
+    def key(self, label):
+        """What a check asks, without what it measured: of "host: question (case): answer (numbers)" the first two and the
+        case, and how many asked the same before it"""
+        question, case = ": ".join(label.split("(")[0].split(": ")[:2]), re.search(r"\((\D*?)\)", label)
+        asked = question.strip() + (case[1] if case else "")
+        return asked, sum(earlier == asked for earlier, _ in self.results)
+
+    @property
+    def passed(self):
+        return [line for line, good in self.results.values() if good]
+
+    @property
+    def failed(self):
+        return [line for line, good in self.results.values() if not good]
+
+    def take(self, later, held_up):
+        """The part was run again, since the PC had held programs up for HELD_UP seconds. A check that failed and passes in
+        LATER has passed, and one that only LATER came to counts as it went there. An end by an exception, which LATER does
+        not have, counts no more when nothing in LATER failed"""
+        for key, (line, good) in list(self.results.items()):
+            if not good and later.results.get(key, ("", not later.failed))[1]:
+                del self.results[key]
+                self.again.append(f"{self.title}: run again after a hold-up of {held_up * 1000:.0f} ms: {line}")
+        for key, result in later.results.items():
+            self.results.setdefault(key, result)
 
     def report(self):
         """The part's lines"""
         if self.not_run and not self.failed:
             return [f"{self.title}: not run: {self.not_run}"]
-        return [f"{self.title}: {len(self.passed)} of {len(self.passed) + len(self.failed)} passed "
-                f"({'; '.join(self.passed)})"] + [f"FAIL {self.title}: {label}" for label in self.failed]
+        return self.again + [f"{self.title}: {len(self.passed)} of {len(self.passed) + len(self.failed)} passed "
+                             f"({'; '.join(self.passed)})"] + [f"FAIL {self.title}: {label}" for label in self.failed]

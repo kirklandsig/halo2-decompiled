@@ -40,10 +40,13 @@ a uniform slot of 1,024 bytes.
 - **The card needs no vertex inputs.** A triangle is 160 floats in the corners'
   buffer: three corners of 32, then 64 of its own numbers. The vertex shader
   finds its corner by the vertex's number; the pixel shader reads them again.
-- **An early depth test in the shader.** Where the shader can read the stored
-  depth, it discards a pixel early only if the test must fail even allowing
-  two steps for rounding (`PORT_DEPTH_READ_MARGIN`). The card makes the final
-  test.
+- **Hidden pixels are left out before their shader runs.** The shader writes each
+  pixel's depth, which a card sees only at the shader's end. So with the depth on w
+  the corners' z is the nearest depth that any pixel of the triangle can have
+  (`port_vk_nearest`), and the shader says that it never writes a nearer one. The
+  card may test that depth first. Where the shader can read the stored depth, it
+  also discards a pixel early if the test must fail even allowing two steps for
+  rounding (`PORT_DEPTH_READ_MARGIN`). The card makes the final test.
 - **[Reads along a slant](picture_rules.md) use nested branches.** Each read
   after the first is made only if the pixel needs it. Keep the branches in
   `port_shader_sample_spread`. With loops on two texture stages, `llvmpipe`

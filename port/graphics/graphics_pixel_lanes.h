@@ -202,7 +202,7 @@ PORT_W_INLINE int PORT_W(texture)(struct port_pixel_plan const *plan, struct por
 	}
 	if (t->shadow)
 		return PORT_W(shadow)(state, t, sampler, at, &lods[stage], live, out);
-	if (!t->fetch && !t->fetch_volume)
+	if (!port_wide_reads(t))
 		return 0;
 	if (plan->alike & (1u << stage))
 	{
@@ -237,7 +237,7 @@ PORT_W_INLINE int PORT_W(texture)(struct port_pixel_plan const *plan, struct por
 		place[2] = at[2] * over;
 		return PORT_W(sample_volume)(state, t, sampler, base, place, &lod, live, band, stage, out);
 	}
-	/* mode 3: port_plan_cube_lod's counts (0 where the triangle's levels
+	/* mode 3: port_lookup_lod's counts (0 where the triangle's levels
 	   are its own: none counted), then the cube map's read */
 	PORT_W(count_lod)(state, lod, live);
 	return PORT_W(cube)(state, t, sampler, at, &lod, live, band, stage, out);
@@ -266,7 +266,7 @@ PORT_W_INLINE void PORT_W(count_unread)(struct port_pixel_plan const *plan, stru
 	wide_vec lod = lods[stage], rest;
 	wide_ivec first;
 	int weighed, i;
-	if ((!t->fetch && !t->fetch_volume) || s->mip_filter != D3DTEXF_LINEAR || (plan->alike & (1u << stage)))
+	if (!port_wide_reads(t) || s->mip_filter != D3DTEXF_LINEAR || (plan->alike & (1u << stage)))
 		return;
 	lod = (wide_vec)((wide_ivec)lod & (lod > port_w_splat(0.0f)));
 	first = port_w_whole(lod);
@@ -430,7 +430,7 @@ PORT_W_INLINE int PORT_W(levels_of)(struct port_pixel_plan const *plan, struct p
 	for (u = 0; u < plan->used_count; u++)
 	{
 		DWORD stage = plan->used[u], mode = state->texture_modes[stage];
-		if (mode <= 2 && !(planes && (planes->stages & (1u << stage))))
+		if ((mode <= 2 || mode == 6) && !(planes && (planes->stages & (1u << stage))))
 		{
 			lods[stage] = port_w_splat(state->lods[stage]);
 			if (plan->textures[stage].most > 1)
@@ -445,12 +445,12 @@ PORT_W_INLINE int PORT_W(levels_of)(struct port_pixel_plan const *plan, struct p
 /* each stage's level of detail at the span's pixels (for port_wideN_shade).
    LEVELS holds PORT_PIXEL_LEVELS vectors, including the steps for several
    reads. Use the triangle's PLANES for each pixel's own level, else the
-   triangle's one level, or 0 for a cube map. Return 0 for a bad level,
-   dot products or pixel-by-pixel stages: the span then goes through port_wideN_span */
+   triangle's one level, or 0 for a cube map. Return 0 for a bad level or
+   a stage that looks at an earlier one's texel: the span then goes through port_wideN_span */
 int PORT_W(levels)(struct port_pixel_plan const *plan, struct port_pixel_state const *state,
 	struct port_lod_planes const *planes, int const *columns, int const *rows, void *levels)
 {
-	return plan->wide == 1 && PORT_W(levels_of)(plan, state, planes, columns, rows, (wide_vec *)levels);
+	return plan->wide == PORT_WIDE_PLAIN && PORT_W(levels_of)(plan, state, planes, columns, rows, (wide_vec *)levels);
 }
 
 #if PORT_WIDE_LANES == 8
@@ -527,7 +527,7 @@ PORT_W_INLINE void PORT_W(combine)(struct port_pixel_plan *plan, unsigned band, 
 	/* a half after the other, in the registers for four. What the textures'
 	   parts do not hold (port_mix_make found that nothing comes of them) is
 	   0 here and not what an earlier draw left: these combiners work it out
-	   all the same, and 0 times a value that is no number would be none */
+	   all the same, and 0 times a value that is NaN would be NaN */
 	port_vec (*four)[4] = port_plan_bands[band].s, got[4], none = port_vsplat(0.0f);
 	int half, stage, slot;
 	for (half = 0; half < 2; half++)
@@ -657,7 +657,7 @@ void PORT_W(shade)(struct port_pixel_plan *plan, unsigned band, unsigned lanes, 
 		(wide_vec *)colours);
 }
 
-/* the span of a draw with dot-product stages */
+/* the span of a draw with stages that look at an earlier one's texel */
 static __attribute__((noinline)) void PORT_W(span_dots)(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
 	struct port_pixel_state *state, struct port_lod_planes const *planes, int const *columns, int const *rows,
 	wide_vec const *in, wide_vec const *lods, wide_vec *out)
@@ -682,7 +682,7 @@ void PORT_W(span)(struct port_pixel_plan *plan, unsigned band, unsigned lanes, s
 	wide_vec lods[PORT_PIXEL_LEVELS];
 	if (PORT_W(levels)(plan, state, planes, columns, rows, lods))
 		PORT_W(shade)(plan, band, lanes, state, inputs, lods, colours);
-	else if (plan->wide == 3 && PORT_W(levels_of)(plan, state, planes, columns, rows, lods))
+	else if (plan->wide == PORT_WIDE_FED && PORT_W(levels_of)(plan, state, planes, columns, rows, lods))
 		PORT_W(span_dots)(plan, band, lanes, state, planes, columns, rows, (wide_vec const *)inputs, lods,
 			(wide_vec *)colours);
 	else

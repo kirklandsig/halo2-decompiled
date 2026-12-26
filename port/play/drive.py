@@ -8,7 +8,7 @@ import os
 import sys
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from driver import levels, watches  # noqa: E402
+from driver import levels, state, watches  # noqa: E402
 from driver.aim import Aim  # noqa: E402
 from driver.beside import Beside, split_words  # noqa: E402
 from driver.boarding import Boarding  # noqa: E402
@@ -55,7 +55,8 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
              Walk, Search, View, Enemies, Fight, Steps, Aim, Shooting, Weapons, Retreat, Runs, Objects, Boarding,
              Driving, Flying, SharedCampaign, Level2, Level3, Level4, Level5, Platform, Level6, Level7, Top, LaterPlay,
              Conditions, LaterSteps, PlannedWalk, LaterRides):
-    """One run's driver. What it knows of the run is in the dict s, and its options are in the dict o (options.py)."""
+    """One run's driver. What it knows of the run is in the dict s, whose keys driver/state.py lists, and its options are
+    in the dict o (options.py)."""
 
     def __init__(self, send, script, log, held=None, opts=None):
         """Sets up the driver for one run with its options and the calls to append to the script, read it and log.
@@ -69,7 +70,7 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
         self.made_line = self.folder = self.sampler = self.pid = None
         self.o = dict(DEFAULTS)
         self.o.update(opts or {})
-        self.s = {}
+        self.s = state.new_state()
         self.look, self.look_held, self.now = None, (0.0, 0.0), 0.0
         self.sent = 0
         self.ways = dict(levels.WAYS)
@@ -123,9 +124,10 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
         if not steps:
             return
         s = self.s
-        late = s["clock"] = s.get("clock", [])[-199:] + [seconds - max(at for _, at in steps)]
-        apart = s["apart"] = sorted(late)[len(late) // 20]
-        made = s["made"] = {n: at for n, at in s.get("made", {}).items() if n > steps[-1][0] - 60}
+        late = s["clock_offsets"] = s.get("clock_offsets", [])[-199:] + [seconds - max(at for _, at in steps)]
+        apart = s["clock_offset"] = sorted(late)[len(late) // 20]
+        last_line, _ = steps[-1]
+        made = s["made"] = {n: at for n, at in s.get("made", {}).items() if n > last_line - 60}
         for line, at in steps:
             made.setdefault(line, at + apart)
 
@@ -166,15 +168,15 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
         if not isinstance(count, int) or count <= 40:
             self.no_level(seconds, count)
             return
-        s["gone"] = 0
+        s["no_level_looks"] = 0
         if "play" in s and self.goals[s["goal"]] == "boss7" and count not in (0, level7.VOLUMES):
             self.passed(seconds, tick or 0, pos or (0.0, 0.0, 0.0), "the seventh level is over: another one is loaded")
         if count in later.LEVELS:
             self.later_sample(seconds, tick, reads, scripts, pos, fw)
         elif "play" in s and s["goal"] == len(self.goals) - 1:
             self.after_level(seconds, tick, count, pos)
-        elif s.get("lvl") is None:
-            s["lvl"], s["lvl_tick"] = seconds, tick
+        elif s.get("level_seen_at") is None:
+            s["level_seen_at"], s["level_seen_tick"] = seconds, tick
             self.log("%.1f s: the next level is loaded (tick %s)" % (seconds, tick))
         elif tick is None:
             return
@@ -184,7 +186,7 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
             else:
                 self.begin_after_scene(seconds, tick, prev_tick, count, reads)
         else:
-            s["fw_seen"] = fw
+            s["facing"] = fw
             self.play(seconds, tick, reads, scripts, pos, fw)
             if pos is not None and fw is not None and "origin" in s and not s.get("seat") and not s.get("board") and \
                     tick >= START_TICK and s.get("max_tick") == tick and not s.get("was_passive"):

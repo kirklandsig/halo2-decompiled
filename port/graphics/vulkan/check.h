@@ -1,6 +1,7 @@
 /* port/graphics/vulkan/check.h: the Vulkan backend's comparison of the card's color and depth images
    with the software path's pixels in memory at each present (HALO2_PORT_GRAPHICS_CHECK).
-   It counts one-step differences separately because the card's blend unit can round a color byte the other way. */
+   It counts one-step differences separately because the card's blend unit can round a color byte the other way.
+   Part of graphics_vulkan.c. */
 
 /* a pixel that differs: the image's word and the memory's */
 struct port_vk_difference

@@ -217,7 +217,7 @@ static int run_joypad_search(const char *, void *library)
 	joypad_in(5, 0x057e, 0x2009, FAKE_HAS_U | FAKE_HAS_V | FAKE_HAS_DIRECTION);
 	*g_listed |= FAKE_LIST_SWITCH;
 	const DWORD start = GetTickCount();
-	while (g_joypads[0].checking == 1 && GetTickCount() - start < 5000)
+	while (g_joypads[0].checking == 1 && GetTickCount() - start < TEST_STANDS_STILL)
 		Sleep(10);
 	g_joypads[3].plugged_in = 0;
 	const bool gone = changes_are(0, 1);
@@ -357,11 +357,14 @@ static void press_twins(unsigned short button, unsigned long joypad_button)
 }
 
 /* "joypads-twin" checks that a joystick and its copy in the gamepad
-   library occupy one port, even when the copy disappears and returns. */
+   library occupy one port, even when the copy disappears and returns. Whether
+   two presses are one goes by the milliseconds between them, so the backend's
+   two threads, the reader and the search, have the test's clock. */
 static int run_with_twins(const char *, void *library)
 {
 	if (!joypads_there(library))
 		return 1;
+	test_clock_take(2);
 	joypad_in(3, 0x054c, 0x0ce6, FAKE_HAS_ALL);
 	*g_listed = FAKE_LIST_MIXED | FAKE_LIST_DUALSENSE;
 	g_fake[1].plugged_in = 1;

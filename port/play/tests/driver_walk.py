@@ -17,7 +17,7 @@ def on_way(way, **more):
     """A driver on this known way to volume 9, what it sends, and its log."""
     d, sent, log = fighter([], face=-1)
     d.ways = {9: way}
-    d.s.update(dict({"goal": level3.GOALS.index(9), "moved_once": True, "hint_fail": 0}, **more))
+    d.s.update(dict({"goal": level3.GOALS.index(9), "moved_once": True, "known_fails": 0}, **more))
     return d, sent, log
 
 
@@ -43,31 +43,31 @@ def walks_go_where_they_are_aimed():
 def run_up_is_come_to_exactly():
     """A jump's run-up counts as reached within 0.15, after eight short pushes within 0.45 like any other place."""
     for i, aims, near in ((0, 0, 0.45), (1, 0, 0.15), (2, 0, 0.45), (3, 0, 0.45), (1, 8, 0.45)):
-        assert on_way(RUN_UP, hint_i=i, aims=aims)[0].near_enough(RUN_UP) == near, (i, aims)
+        assert on_way(RUN_UP, known_point=i, aims=aims)[0].near_enough(RUN_UP) == near, (i, aims)
 
 
 @check
 def way_jump_from_a_run_up():
     """Short pushes to its place, of which one that hardly moves the unit is no failure; and the jump from there."""
-    d, sent, _ = on_way(RUN_UP, hint_i=1)
+    d, sent, _ = on_way(RUN_UP, known_point=1)
     tick = 1000
     for y in (2.7, 2.72, 2.74):
         d.approach(9, FAR_BOX, (0.0, y, 0.0), AHEAD, tick, 1.0)
-        assert d.s["hint_i"] == 1 and d.s["pending"].get("aim") and d.s["pending"]["n"] <= 4, d.s["pending"]
+        assert d.s["known_point"] == 1 and d.s["pending"].get("aim") and d.s["pending"]["n"] <= 4, d.s["pending"]
         tick += d.s["pending"]["n"] + 10
-    assert d.s["hint_fail"] == 0 and not jumps(sent), (d.s, sent)
+    assert d.s["known_fails"] == 0 and not jumps(sent), (d.s, sent)
     d.approach(9, FAR_BOX, (0.0, 2.9, 0.0), AHEAD, tick, 1.0)
-    assert d.s["hint_i"] == 2 and "+3t press a-button 4t" in sent, sent[-5:]
+    assert d.s["known_point"] == 2 and "+3t press a-button 4t" in sent, sent[-5:]
 
 
 @check
-def jump_is_let_end():
-    """A jump that has begun is let end, whatever comes near meanwhile; then the fight."""
+def jump_goes_on_to_its_end():
+    """A jump that has begun is allowed to end, whatever comes near meanwhile; then the fight."""
     row = watches.actor_specs(0)
-    enemy = {watches.TEAM: 1, row[0]: 1, row[2]: 60, row[3]: struct.pack("<3f", 3.0, 0.0, 0.0), row[4]: 3}
+    enemy = {watches.TEAM: 1, row.used: 1, row.squad: 60, row.place: struct.pack("<3f", 3.0, 0.0, 0.0), row.team: 3}
     for tick, fights in ((1010, False), (1036, False), (1051, True)):
         d, sent, log = fighter([])
-        d.s.update(goal=level3.GOALS.index(39), passed=[(40, 500)], play=1.0, fa_settled=True, max_tick=1000,
+        d.s.update(goal=level3.GOALS.index(39), passed=[(40, 500)], play=1.0, start_facing_settled=True, max_tick=1000,
                    was_passive=False, pending={"t0": 1000, "n": 30, "from": ORIGIN, "target": (0.0, 2.0), "why": "hint",
                                                "up": True})
         d.play(9.0, tick, enemy, None, ORIGIN, AHEAD)
@@ -85,11 +85,11 @@ def way_jump_onto_a_landing():
     assert d.nearest_point(LANDING, (1.5, 2.9, 1.0)) == 3 and d.nearest_point(LANDING, (1.4, 3.0, 0.0)) == 1
     for k in range(12):
         d.approach(9, FAR_BOX, (0.0, 3.0, 0.0), AHEAD, 1000 + 200 * k, 1.0 * k)
-        assert d.s["hint_i"] == 2 and d.s["pending"]["up"], (k, d.s["hint_i"], log)
+        assert d.s["known_point"] == 2 and d.s["pending"]["up"], (k, d.s["known_point"], log)
         assert sent[-4:-1] == ["+0 stick left 0.000 1.000", "+3t press a-button 4t",
                                "+6t press left-thumb 24t"], sent
         d.approach(9, FAR_BOX, (1.5, 3.0, 0.0), AHEAD, 1100 + 200 * k, 1.0 * k)
-        assert d.s.get("hint_off") if k == 11 else d.s["hint_i"] == 1, (k, d.s, log)
+        assert d.s.get("known_over") if k == 11 else d.s["known_point"] == 1, (k, d.s, log)
 
 
 @check
@@ -98,11 +98,11 @@ def way_after_a_jump():
     the landing 37 ticks after the jump's start the unit may still be in the air: not judged until 50."""
     jump = {"t0": 900, "n": 25, "from": (0.0, 3.0, 0.0), "target": (1.5, 3.0), "why": "hint", "up": True}
     for at, then in (((1.4, 3.1, 1.0), 3), ((3.1, 3.0, 1.3), 4), ((1.4, 3.1, 0.5), 1)):
-        d, sent, log = on_way(LANDING, hint_i=2, pending=dict(jump))
+        d, sent, log = on_way(LANDING, known_point=2, pending=dict(jump))
         d.approach(9, FAR_BOX, (1.0, 3.0, 1.3), AHEAD, 937, 0.9)
-        assert d.s["hint_i"] == 2 and "pending" in d.s and not sent, (at, d.s["hint_i"], log)
+        assert d.s["known_point"] == 2 and "pending" in d.s and not sent, (at, d.s["known_point"], log)
         d.approach(9, FAR_BOX, at, AHEAD, 1000, 1.0)
-        assert d.s["hint_i"] == then, (at, d.s["hint_i"], log)
+        assert d.s["known_point"] == then, (at, d.s["known_point"], log)
 
 
 @check
@@ -110,25 +110,25 @@ def run_up_overhead():
     """The run-up's place 0.3 away at the unit's height is not one it is under: a short push at it, no try used up; 1.0
     over the unit it is."""
     for z, tries in ((0.0, 0), (-1.0, 1)):
-        d, _, log = on_way(LANDING, hint_i=1)
+        d, _, log = on_way(LANDING, known_point=1)
         d.approach(9, FAR_BOX, (0.0, 2.7, z), AHEAD, 1000, 1.0)
-        assert d.s.get("hint_restarts", 0) == tries and d.s["pending"]["aim"], (z, d.s["pending"], log)
+        assert d.s.get("known_restarts", 0) == tries and d.s["pending"]["aim"], (z, d.s["pending"], log)
 
 
 def before_a_drop(y, z):
     """Sets up a driver for the tests of a drop, with the preceding point at the given y and z."""
-    return on_way(((0.0, y, z), (0.0, 1.0, -2.0), (0.0, 4.0, -2.0)), hint_i=1)
+    return on_way(((0.0, y, z), (0.0, 1.0, -2.0), (0.0, 4.0, -2.0)), known_point=1)
 
 
 @check
 def way_over_an_edge():
-    """At the edge over a place at the foot of a drop the unit walks slowly on, ten times at the most, and not back;
+    """At the edge over a place at the foot of a drop the unit walks slowly on, ten times at most, and not back;
     not from below, nor down a ramp. No push more once it falls."""
     for y, from_z, z, on in ((0.0, 0.0, 0.0, True), (0.0, -2.0, 0.0, False), (0.0, 0.0, -2.0, False),
                              (-2.0, 0.0, 0.0, False)):
         d, sent, log = before_a_drop(y, from_z)
         d.approach(9, FAR_BOX, (0.0, 0.7, z), AHEAD, 1000, 1.0)
-        assert (d.s.get("drops") == 1 and d.s["hint_i"] == 1 and "slowly on to the edge" in log[-1]) == on, (d.s, log)
+        assert (d.s.get("drops") == 1 and d.s["known_point"] == 1 and "slowly on to the edge" in log[-1]) == on, (d.s, log)
         if on:
             assert math.dist(d.s["pending"]["target"][:2], (0.0, 0.9)) < 0.001, d.s["pending"]
             assert sent[-2:] == ["+0 stick left -0.500 0.000", "+8t stick left 0 0"], sent
@@ -153,13 +153,13 @@ def way_up_to_an_edge():
 def way_given_up():
     """Pushes that bring the unit no nearer: after four the way's later place nearest the unit, and in the end the
     search."""
-    d, _, log = on_way([(5.0, 0.0), (9.0, 3.0), (1.0, 2.0), (4.0, 4.0)], hint_i=0)
+    d, _, log = on_way([(5.0, 0.0), (9.0, 3.0), (1.0, 2.0), (4.0, 4.0)], known_point=0)
     for k in range(60):
         d.approach(9, FAR_BOX, (0.58 * (k % 2), 0.0, 0.0), AHEAD, 1000 + 100 * k, 1.0 * k)
-        assert k > 5 or d.s["hint_i"] == (2 if k == 5 else 0), (k, d.s["hint_i"], log)
-        if d.s.get("hint_off"):
+        assert k > 5 or d.s["known_point"] == (2 if k == 5 else 0), (k, d.s["known_point"], log)
+        if d.s.get("known_over"):
             break
-    assert d.s.get("hint_off") and d.s["hint_skips"] == {9: 2}, (d.s.get("hint_skips"), log)
+    assert d.s.get("known_over") and d.s["known_skips"] == {9: 2}, (d.s.get("known_skips"), log)
 
 
 @check
@@ -169,11 +169,11 @@ def way_from_another_line():
     d, _, log = fighter([], face=-1)
     framed(d).ways = levels.WAYS
     at = in_world(d, (19.55, -47.4, -4.04))
-    d.s.update(goal=level3.GOALS.index(41), moved_once=True, hint_i=11, hint_fail=0, hint_line=0)
+    d.s.update(goal=level3.GOALS.index(41), moved_once=True, known_point=11, known_fails=0, known_line=0)
     tries = next(k for k in range(12) if d.approach(41, FAR_BOX, at, AHEAD, 1000 + 100 * k, 1.0 * k) or
                  d.s.get("rejoins"))
-    assert tries <= 5 and d.s["rejoins"] == {41: 1} and d.s["hint_line"] == 1, (tries, d.s, log)
-    assert levels.LEADS[41][0][0][d.s["hint_i"]][:2] == (18.95, -47.6), d.s["hint_i"]
+    assert tries <= 5 and d.s["rejoins"] == {41: 1} and d.s["known_line"] == 1, (tries, d.s, log)
+    assert levels.LEADS[41][0][0][d.s["known_point"]][:2] == (18.95, -47.6), d.s["known_point"]
 
 
 @check
@@ -183,7 +183,7 @@ def way_below_given_up():
     for k in range(6):
         d.s.pop("pending", None)
         d.approach(99, FAR_BOX, (1.2, 0.0, 0.0), AHEAD, 100 * k, 1.0 * k, {99: [(1.0, 0.0, -2.0)]})
-    assert d.s.get("hint_off") and d.s["hint_restarts"] == 4, d.s
+    assert d.s.get("known_over") and d.s["known_restarts"] == 4, d.s
     assert sum("under or over the known way's point" in l for l in log) == 4, log
     assert any("is blocked before its point 1" in l for l in log), log
 
@@ -197,16 +197,16 @@ def way_taken_again():
                                    (((0.0, 1.0, 0.0), (0.0, 2.5, 0.0)), 2, None)):
         d, sent, logs = fighter([], face=-1)
         d.ways = {9: ((0.0, 0.0, 0.0),) + after}
-        d.s.update({"goal": level3.GOALS.index(9), "moved_once": True, "hint_i": 1, "hint_fail": 3, "detours": 2,
-                     "straight_fail": 2, "again": {9: again}})
+        d.s.update({"goal": level3.GOALS.index(9), "moved_once": True, "known_point": 1, "known_fails": 3, "detours": 2,
+                     "straight_fail": 2, "known_again": {9: again}})
         for k in range(3):
             d.approach(9, FAR_BOX, (0.0, 0.3, 0.0), AHEAD, 1000 + 100 * k, 1.0 + k)
-            if d.s["again"][9] > again:
+            if d.s["known_again"][9] > again:
                 break
         if taken:
-            assert d.s["hint_i"] == taken and "search" not in d.s and "hint_off" not in d.s and not k, (d.s, logs)
+            assert d.s["known_point"] == taken and "search" not in d.s and "known_over" not in d.s and not k, (d.s, logs)
         else:
-            assert "search" in d.s and d.s["again"] == {9: again}, (d.s, logs)
+            assert "search" in d.s and d.s["known_again"] == {9: again}, (d.s, logs)
 
 
 @check
@@ -216,24 +216,19 @@ def way_with_two_lines():
     for start, line, first in (((42.4, -28.4, -4.0), 1, (41.4, -28.9)), ((39.6, -41.1, -4.0), 0, None)):
         d, sent, logs = fighter([], face=-1)
         d.approach(2, FAR_BOX_2, start, AHEAD, 100, 1.0)
-        assert d.s["hint_line"] == line, (start, d.s["hint_line"])
+        assert d.s["known_line"] == line, (start, d.s["known_line"])
         if first:
             assert d.s["pending"]["target"] == first, d.s["pending"]
     # (a way that gains its second line in a going run: the walk was on it with no line chosen yet)
-    d.s.pop("hint_line")
-    d.s["hint_i"] = 0
+    d.s.pop("known_line")
+    d.s["known_point"] = 0
     d.approach(2, FAR_BOX_2, (39.6, -41.1, -4.0), AHEAD, 300, 2.0)
-    assert d.s["hint_line"] == 0
+    assert d.s["known_line"] == 0
     for g, leads in levels.LEADS.items():
         assert all(0 <= j < len(levels.WAYS[g]) and lead for lead, j in leads), g
 
 
-def level_box(corner, extent):
-    """A volume along the world's axes, as geometry.box gives one."""
-    return AHEAD, (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), corner, extent
-
-
-BOX_17, BOX_18 = level_box((19.0, -46.0, -4.0), (4.0, 4.0, 1.4)), level_box((19.0, -68.0, -2.0), (3.0, 3.0, 1.4))
+BOX_17, BOX_18 = geometry.level_box((19.0, -46.0, -4.0), (4.0, 4.0, 1.4)), geometry.level_box((19.0, -68.0, -2.0), (3.0, 3.0, 1.4))
 
 
 def beside_the_way(goal, **more):
@@ -248,15 +243,15 @@ def way_beside_a_stair():
     """A unit off the side of a known way's stair goes back to the way's nearest place on its own floor; one down on the
     low floor takes the line up from there."""
     way = levels.WAYS[17]
-    d, log = beside_the_way(17, hint_i=7, hint_fail=0, hint_line=0)
+    d, log = beside_the_way(17, known_point=7, known_fails=0, known_line=0)
     assert way[7] == (17.2, -49.3, -4.5) and d.off_side(way, 7, (17.0, -48.37, -5.5))
     assert not d.off_side(way, 7, (18.8, -48.95, -5.4)) and not d.off_side(way, 7, (17.0, -48.6, -4.6))
     d.push((17.0, -48.37, -5.5), AHEAD, (17.2, -49.3), 6, 100, "hint")
     assert not d.approach(17, BOX_17, (17.0, -48.4, -5.5), AHEAD, 200, 5.0)
-    assert d.s["hint_i"] == 4 and any("beside and below" in l for l in log), (d.s["hint_i"], log)
+    assert d.s["known_point"] == 4 and any("beside and below" in l for l in log), (d.s["known_point"], log)
     d, log = beside_the_way(17)
     d.approach(17, BOX_17, (23.93, -44.83, -7.0), AHEAD, 300, 6.0)
-    assert d.s["hint_line"] == 1 and "from its point 3 of 20" in "".join(log), log
+    assert d.s["known_line"] == 1 and "from its point 3 of 20" in "".join(log), log
 
 
 @check
@@ -264,18 +259,18 @@ def way_back_up_a_platform():
     """Fallen off volume 39's platform on the way to 18: by the line that goes back to the jump up to it, and on the
     platform by the way itself."""
     for start, line, fallen in (((25.0, -62.0, -2.5), 0, False), ((31.4, -62.5, -4.0), 1, True)):
-        d, log = beside_the_way(18, hint_i=4, hint_fail=0, hint_line=0)
+        d, log = beside_the_way(18, known_point=4, known_fails=0, known_line=0)
         d.approach(18, BOX_18, start, AHEAD, 400, 6.5)
-        assert d.s["hint_line"] == line and any("fallen under the known way" in l for l in log) == fallen, log
-    assert d.s["hint_i"] == 1 and levels.LEADS[18][0][0][1][:2] == (31.9, -58.5), d.s["hint_i"]
+        assert d.s["known_line"] == line and any("fallen under the known way" in l for l in log) == fallen, log
+    assert d.s["known_point"] == 1 and levels.LEADS[18][0][0][1][:2] == (31.9, -58.5), d.s["known_point"]
 
 
 @check
 def way_after_the_search():
-    """A known way given up for the search is tried again after 1,200 ticks of it, its line chosen anew; given up once
+    """A known way given up for the search is tried again after 1,200 ticks of it, its line chosen again; given up once
     more, the search goes on with what it had found."""
     at = (20.0, -42.0, -6.2)
-    d, log = beside_the_way(17, hint_off=True, hint_i=7, detours=2, hint_line=0)
+    d, log = beside_the_way(17, known_over=True, known_point=7, detours=2, known_line=0)
     search = d.s["search"] = d.new_search(at)
     search.update(goal=17, steps=40)
 
@@ -284,11 +279,11 @@ def way_after_the_search():
         d.approach(17, BOX_17, at, AHEAD, tick, tick / 100.0)
     approach(1000)
     approach(2100)
-    assert d.s["search"] is search and d.s["hint_off"]
+    assert d.s["search"] is search and d.s["known_over"]
     approach(2300)
-    assert "search" not in d.s and "hint_off" not in d.s and "the known way again" in "".join(log), log[-3:]
-    assert d.s["hint_line"] == 1, "the line is chosen anew"
-    d.s.update(hint_off=True, straight_fail=2)
+    assert "search" not in d.s and "known_over" not in d.s and "the known way again" in "".join(log), log[-3:]
+    assert d.s["known_line"] == 1, "the line is chosen again"
+    d.s.update(known_over=True, straight_fail=2)
     approach(2400)
     assert d.s["search"] is search and "search_kept" not in d.s and search["steps"] >= 40
 
@@ -373,7 +368,7 @@ def options_and_ways_file():
     assert d.ways[12] == [(1, 2), (3, 4), (5, 6)] and d.ways[13] == levels.WAYS[13]
     assert (9, 9, 1.5) in d.o["avoid"] and options.DEFAULTS["avoid"][0] in d.o["avoid"]
     # a way's place with a height: the nearest place counts the height 4 times
-    d.s["origin"], d.s["fa"] = (0.0, 0.0, 0.0), 0.0
+    d.s["origin"], d.s["start_facing"] = (0.0, 0.0, 0.0), 0.0
     assert d.nearest_point([(0.0, 0.0, -3.0), (3.0, 0.0, -4.0)], (0.1, 0.0, -4.0)) == 1
     assert d.nearest_point([(0.0, 0.0, -3.0), (3.0, 0.0, -4.0)], (0.1, 0.0, -3.1)) == 0
     assert d.nearest_point([(0.0, 0.0), (3.0, 0.0, -4.0)], (0.1, 0.0, -4.0)) == 0

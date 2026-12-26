@@ -5,6 +5,7 @@ second to. Some do not (DOOR_NOT_ITSELF: a script opens them), and some open fro
 a unit is in its reach, and a script may wait for the shut door behind the player: then the unit itself goes on into the
 box, and an enemy that holds the door open is gone for."""
 
+import collections
 import math
 import struct
 
@@ -34,6 +35,8 @@ DOOR_HUNT_MOST = 90.0           # for so long at most,
 DOOR_HUNT_STILL = 6.0           # and until the hunt has gone so long without a step or a wait for a plan
 UNIT_DEAD, UNIT_DEAD_BIT = 0x10a, 2         # the word of a unit's flags that says it is dead
 
+Thing = collections.namedtuple("Thing", "type index centre radius")
+
 
 class Doors:
     """The doors as read, and what the unit does about them."""
@@ -47,9 +50,9 @@ class Doors:
         self.door_held = {}                         # and whether it opens for nobody that comes near
         self.door_kinds, self.doors = {}, {}        # what its definition says; its note for the report
         self.leaves = {}                            # a wait: the way on into its box, out of an open door's reach
-        Doors.anew(self)
+        Doors.begin_again(self)
 
-    def anew(self):
+    def begin_again(self):
         """What is kept only until the level is set back."""
         self.shut_out = {}                          # a volume: the shut door that the way to it was left at
         self.turned = set()                         # (a wait dropped, the one gone for instead), each once
@@ -116,7 +119,7 @@ class Doors:
                          "front" if door["front"] else "back", door["others"], self.frame_place(u)])
 
     def things_on(self, u, goal):
-        """The loose objects on the leg from the unit at U to GOAL: [(type, index, centre, radius)], the nearest first."""
+        """The loose objects on the leg from the unit at U to GOAL: [Thing], the nearest first."""
         w, got = self.program(), []
         if w is None:
             return got
@@ -128,8 +131,8 @@ class Doors:
             radius, = struct.unpack_from("<f", raw, MACHINE_AT["radius"])
             if THING_LEAST <= radius <= THING_MOST and abs(centre[2] - u[2]) <= radius + 0.5 and \
                     off_leg(centre, u, goal) <= radius + THING_ROUND and flat(centre, u) > 0.05:
-                got.append((kind, index, centre, radius))
-        return sorted(got, key=lambda x: flat(x[2], u) - x[3])
+                got.append(Thing(kind, index, centre, radius))
+        return sorted(got, key=lambda thing: flat(thing.centre, u) - thing.radius)
 
     def stands_there(self, u, goal):
         """What stands between the unit at U and GOAL, in words: the units first, then the things."""
@@ -161,7 +164,8 @@ class Doors:
             t = ((d["centre"][0] - u[0]) * dx + (d["centre"][1] - u[1]) * dy) / n
             if 0.0 < t <= n + DOOR_ACROSS and off_leg(d["centre"], u, goal) <= DOOR_ACROSS:
                 got.append((t, d["index"]))
-        return self.doors_near[min(got)[1]] if got else None
+        _, nearest = min(got) if got else (None, None)
+        return None if nearest is None else self.doors_near[nearest]
 
     def door_opened(self, tests, second, r):
         """The wait of TESTS whose way was left at a shut door that is open now: one to go for again; or None."""
@@ -169,7 +173,7 @@ class Doors:
             if self.door_states.get(index) not in ("open", "opening"):
                 continue
             del self.shut_out[vol]
-            wait = next((w for w in tests or [] if w[1] == vol and w not in self.passed), None)
+            wait = next(((script, v) for script, v in tests or [] if v == vol and (script, v) not in self.passed), None)
             if wait is not None:
                 self.left.discard(wait)
                 self._row(second, "the door (object %d) the way to volume %d was left at is %s: gone for again" % (
@@ -332,8 +336,8 @@ class Doors:
         if went["at"] >= len(went["by"]):
             return False
         goal = went["by"][went["at"]]
-        left, last = flat(u, goal), went["last"]
-        vain = last[1] + 1 if last is not None and left > last[0] - 0.1 else 0
+        left, (last, vain) = flat(u, goal), went["last"] or (math.inf, 0)
+        vain = vain + 1 if left > last - 0.1 else 0
         went["last"] = (left, vain)
         if vain >= 2:
             went["at"], went["last"] = went["at"] + 1, None

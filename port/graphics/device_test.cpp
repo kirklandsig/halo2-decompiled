@@ -467,7 +467,12 @@ static void vertical_blank(void)
 		blanks_keep_to(60, 200));
 	DWORD changes = g_vblank_changes;
 	D3DDevice_Swap(0);
-	usleep(60000);
+	/* the next blank tells of it, and the two after that of nothing more */
+	for (int i = 0; i < 60000 && g_vblank_changes == changes; i++)
+		usleep(1000);
+	long const told = g_vblank_calls;
+	for (int i = 0; i < 60000 && g_vblank_calls < told + 2; i++)
+		usleep(1000);
 	TEST_CHECK("D3DDevice_Swap", "a swap changes the vertical blank data's +4 (render_device_count_vblanks)",
 		g_vblank_changes == changes + 1);
 	/* the thread that calls it took the runtime's alternate

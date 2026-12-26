@@ -4,6 +4,8 @@
 frame. The device answers each call as the console's would, as far as the game can tell, and the game's source is not
 changed for it.
 
+[The words used here](docs/words.md), such as shape, band, plan, rho and the lighter way, have a page of their own.
+
 There are two ways to draw.
 
 - **The software path** draws on the processor into the memory the game sees. It is the reference for the tests
@@ -117,6 +119,7 @@ run `python3 port/speed/test.py` too.
 
 | Page | What it has |
 | --- | --- |
+| [The words used here](docs/words.md) | what draw, shape, band, plan, fours, rho, kept and the plain way mean |
 | [The device: how its parts meet](docs/device.md) | the device object, the push buffer, video memory, formats; [A frame's way to the screen](docs/device.md#a-frames-way-to-the-screen), [A second thread for the drawing](docs/device.md#a-second-thread-for-the-drawing), [What the game writes into the push buffer itself](docs/device.md#what-the-game-writes-into-the-push-buffer-itself) |
 | [The rules of the picture](docs/picture_rules.md) | vertex programs, coverage, cuts, weighing, depth, textures; [The stipple pattern: which bit goes with which pixel](docs/picture_rules.md#the-stipple-pattern-which-bit-goes-with-which-pixel), [The visibility tests](docs/picture_rules.md#the-visibility-tests), [Choices the game's code does not settle](docs/picture_rules.md#choices-the-games-code-does-not-settle) |
 | [The Vulkan backend](docs/vulkan.md) | which card, what is asked of it, phones; [The backend's parts](docs/vulkan.md#the-backends-parts), [Passes, commands and waits](docs/vulkan.md#passes-commands-and-waits), [Textures](docs/vulkan.md#textures), [Targets that share memory](docs/vulkan.md#targets-that-share-memory), [Memory on the card](docs/vulkan.md#memory-on-the-card) |

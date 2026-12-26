@@ -155,8 +155,11 @@ static void __cdecl port_where(void)
 	printf("exit-time thread: %s\n", id == port_main_thread ? "main" : id == port_event_thread ? "the event's" : "another");
 }
 
+static volatile int port_slow_began;
+
 static void __cdecl port_slow(void)
 {
+	port_slow_began = 1;
 	printf("exit-time slow function begins\n");
 	_flushall();
 	SleepEx(300, 0);
@@ -809,13 +812,13 @@ static int mode_window_short(void)
 
 static int mode_window_deaf(void)
 {
-	return port_window_run(1, 60) ? 21 : 1;
+	return port_window_run(1, 600) ? 21 : 1;
 }
 
 static int mode_window_stuck(void)
 {
 	atexit(port_hangs);
-	return port_window_run(1, 60) ? 21 : 1;
+	return port_window_run(1, 600) ? 21 : 1;
 }
 
 /* The time limit: it ends the program through exit, on a thread that is not the main one. */
@@ -868,7 +871,8 @@ static int mode_two_exits(void)
 	atexit(port_slow);
 	_flushall();
 	_beginthread(port_exit_11, 0, 0);
-	SleepEx(100, 0);
+	while (!port_slow_began)
+		SleepEx(1, 0);
 	exit(12);
 }
 

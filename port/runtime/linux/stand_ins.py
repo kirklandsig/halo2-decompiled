@@ -3,6 +3,8 @@ share: where they work, and the stand-ins for programs."""
 
 import pathlib
 
+import test_programs            # port/test_programs.py
+
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 SCRIPTS = ROOT / "port" / "runtime" / "linux"
 OUT = ROOT / "build" / "port" / "pc-check-linux"
@@ -13,5 +15,4 @@ ELF_32, ELF_64 = (b"\x7fELF" + bytes([kind, 1, 1]) + bytes(11) + bytes([machine,
 
 def script(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("#!/bin/sh\n" + text)
-    path.chmod(0o755)
+    test_programs.write_program(path, "#!/bin/sh\n" + text)

@@ -6,6 +6,7 @@
 #define PORT_ONLINE_ONLINE_NATIVE_TEST_HOST_POSIX_H
 
 #include <arpa/inet.h>
+#include <dlfcn.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <signal.h>
@@ -155,26 +156,29 @@ static void port_test_signal(int number)
 }
 
 /* how long port_net_wait takes on a socket with nothing to read, in milliseconds,
-   while the signals come; replaces and cancels any earlier real-time timer */
+   while the signals come; -1 when it fails or outlasts the signals, as one that began
+   anew at each of them does. A process that is held up gets one signal for all of that
+   time, so their number tells it where the time would not. Replaces and cancels any
+   earlier real-time timer */
 int PORT_TEST_CALL port_test_interrupted_wait(int s, int milliseconds)
 {
 	struct itimerval every, none;
-	struct sigaction action, before;
+	struct sigaction action;
 	unsigned char wanted = PORT_NET_READ, ready = 0;
 	unsigned int start = port_net_milliseconds();
+	int whole;
 	memset(&none, 0, sizeof(none));
 	memset(&every, 0, sizeof(every));
 	every.it_interval.tv_usec = every.it_value.tv_usec = PORT_TEST_SIGNAL_TIME;
 	memset(&action, 0, sizeof(action));
 	action.sa_handler = port_test_signal;
 	port_test_signals = 0;
-	if (sigaction(SIGALRM, &action, &before) || setitimer(ITIMER_REAL, &every, NULL))
+	if (sigaction(SIGALRM, &action, NULL) || setitimer(ITIMER_REAL, &every, NULL))
 		return -1;
-	if (port_net_wait(1, &s, &wanted, &ready, milliseconds) != 0)
-		start = 0;
+	whole = port_net_wait(1, &s, &wanted, &ready, milliseconds) == 0 && port_test_signals < PORT_TEST_SIGNALS;
 	setitimer(ITIMER_REAL, &none, NULL);
-	sigaction(SIGALRM, &before, NULL);
-	return (int)(port_net_milliseconds() - start);
+	/* the action stays: in the emulator the last signal can come after the timer's end */
+	return whole ? (int)(port_net_milliseconds() - start) : -1;
 }
 
 /* sets (or, for NULL, removes) one of the port's settings */

@@ -144,7 +144,7 @@ void port_pixel_plan_dark(struct port_pixel_plan *plan, struct port_pixel_state 
 	if (!plan)
 		return;
 	plan->dark = 0;
-	if (plan->wide != 1 || plan->check || plan->kill || !state->blend || state->alpha_test || !mask ||
+	if (plan->wide != PORT_WIDE_PLAIN || plan->check || plan->kill || !state->blend || state->alpha_test || !mask ||
 		(state->operation != 0x8006 && state->operation != 0x800b) || !port_pixel_dark_mode())
 		return;
 	memset(plan->dark_parts, 0, sizeof(plan->dark_parts));

@@ -1,5 +1,6 @@
 /* port/graphics/vulkan/reads.h: a target's image read back, compared with the memory, or dropped with it. Each call takes
-   the backend's lock. graphics_vulkan.h says what the callers rely on. */
+   the backend's lock. graphics_vulkan.h says what the callers rely on.
+   Part of graphics_vulkan.c. */
 
 /* Upload any changes from memory and wait for the device before a read.
    Return 0 if the target has no active image or either step fails. */

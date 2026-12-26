@@ -33,9 +33,9 @@ class Searching:
         self.search_note, self.searches = None, []      # the search's record; every search's, for the report
         self.trail, self.fed = [], 0.0          # the places the unit was read at since it began; the newest read's second
         self.forget_search()
-        Searching.anew(self)
+        Searching.begin_again(self)
 
-    def anew(self):
+    def begin_again(self):
         """What is kept only until the level is set back."""
         self.search_joins = {}                  # how often a wait's search ended on the way file's way
 
@@ -54,7 +54,8 @@ class Searching:
         box, u = self.box, r["unit centre"]
         self.search = WaySearch(u, box["volume position"], box["volume forward"], box["volume up"], box["volume extents"],
                                 self.cell, avoid=self.avoided())
-        self.search_note = {"script": self.target[0], "index": self.index, "from": round(second, 1), "to": None,
+        script, _ = self.target
+        self.search_note = {"script": script, "index": self.index, "from": round(second, 1), "to": None,
                             "ended": None, "away": round(flat(u, self.centre), 2)}
         self.searches.append(self.search_note)
         self.hop["search"] = self.search_note

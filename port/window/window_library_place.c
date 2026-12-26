@@ -1,6 +1,6 @@
-/* port/window/window_library_place.c: the size and the place of the window on
-   Linux (window_library.h): the window made, full screen and the way back from it,
-   and a display that goes away. docs/desktops.md, "A player's first hour", has what each
+/* port/window/window_library_place.c: the size and the place of the window on Linux and
+   macOS, through SDL 2 ("the library" from here on; window_library.h): the window made,
+   full screen and the way back from it, and a display that goes away. docs/desktops.md, "A player's first hour", has what each
    desktop does here. */
 
 #ifndef _WIN32
@@ -12,14 +12,14 @@
 
 /* a new window's place: the middle of the first display; and its state: shown, and
    its size the player's to change */
-#define PORT_LIBRARY_CENTRED 0x2fff0000
-#define PORT_LIBRARY_SHOWN 0x4u
-#define PORT_LIBRARY_RESIZABLE 0x20u
+#define PORT_LIBRARY_CENTRED 0x2fff0000 /* SDL_WINDOWPOS_CENTERED */
+#define PORT_LIBRARY_SHOWN 0x4u         /* SDL_WINDOW_SHOWN */
+#define PORT_LIBRARY_RESIZABLE 0x20u    /* SDL_WINDOW_RESIZABLE */
 /* drawn in the display's own pixels, where a Wayland desktop scales the display. The
    window's sizes are in the desktop's units all the same */
-#define PORT_LIBRARY_OWN_PIXELS 0x2000u
+#define PORT_LIBRARY_OWN_PIXELS 0x2000u /* SDL_WINDOW_ALLOW_HIGHDPI */
 /* full screen in the desktop's own mode, with no change of the display's */
-#define PORT_LIBRARY_FULLSCREEN_DESKTOP 0x1001u
+#define PORT_LIBRARY_FULLSCREEN_DESKTOP 0x1001u /* SDL_WINDOW_FULLSCREEN_DESKTOP */
 /* pixels left for the title bar and the borders, whose size the library can tell
    only once the window is there */
 #define PORT_LIBRARY_FRAME_WIDTH 16
@@ -120,7 +120,7 @@ static void port_library_place_back(void)
 static struct
 {
 	int displays; /* how many there were as full screen began */
-	int wanted;   /* the window is to be shown anew after a short wait */
+	int wanted;   /* the window is to be shown again after a short wait */
 	double at;
 } port_library_anew;
 
@@ -172,8 +172,8 @@ int port_library_fullscreen(int on)
    to the next look at the events is kept for a while, and the second time is left
    out. Only the window's thread is held up so. What is kept is some hundred bytes a
    display, and the oldest goes when the places are used up. */
-#define PORT_LIBRARY_DISPLAY_EVENT 0x150u
-#define PORT_LIBRARY_DISPLAY_GONE 3
+#define PORT_LIBRARY_DISPLAY_EVENT 0x150u /* SDL_DISPLAYEVENT */
+#define PORT_LIBRARY_DISPLAY_GONE 3       /* SDL_DISPLAYEVENT_DISCONNECTED */
 #define PORT_LIBRARY_PIECES 256
 static struct
 {

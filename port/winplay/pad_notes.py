@@ -4,6 +4,7 @@ The game reads the pad once per frame. A press between frames is lost.
 The title screen accepts the first press from the frame before the menu map loads.
 Look for the loading pause in the frame notes [(run second, frame number)]."""
 
+import collections
 import os
 import re
 
@@ -11,6 +12,7 @@ import re
 PAD_LINE = "port runtime: gamepad script: "
 PAD_STEP_RE = re.compile(r"^port runtime: gamepad script: ([\d.]+) s \(line (\d+)(?:, [^)]*)?\): (.*)$")
 PAD_CLOCK_SPAN = 300.0          # seconds to each side of a step whose notes tell where the runtime's clock began
+ClockPair = collections.namedtuple("ClockPair", "second offset")      # by the runtime's clock; how far the harness's is ahead
 PRESS_SLACK = 0.25              # seconds allowed for a frame note to arrive after the button is released
 # Identify the title pause by its minimum duration, maximum frame advance and earliest starting frame.
 TITLE_PAUSE, TITLE_PAUSE_FRAMES, TITLE_AFTER_FRAME = 2.5, 3, 20
@@ -23,18 +25,19 @@ def pad_seconds(lines):
     nearby gives the clock offset with the least reading delay. Estimate it locally because the clocks drift."""
     steps = [(k, when, float(m.group(1))) for k, when, m in (
         (k, when, PAD_STEP_RE.match(text)) for k, (when, text) in enumerate(lines)) if m]
-    # Keep (runtime second, clock offset) pairs in increasing order of offset. The first is the minimum.
-    got, soonest, upto = {}, [], 0
+    # Keep the pairs in increasing order of offset. The first is the minimum.
+    got, soonest, upto = {}, [], 0      # (soonest: ClockPairs)
     for k, _, own in steps:
-        while upto < len(steps) and steps[upto][2] <= own + PAD_CLOCK_SPAN:
-            start = steps[upto][1] - steps[upto][2]
-            while soonest and soonest[-1][1] >= start:
+        for _, when, second in steps[upto:]:
+            if second > own + PAD_CLOCK_SPAN:
+                break
+            while soonest and soonest[-1].offset >= when - second:
                 soonest.pop()
-            soonest.append((steps[upto][2], start))
+            soonest.append(ClockPair(second, when - second))
             upto += 1
-        while soonest[0][0] < own - PAD_CLOCK_SPAN:
+        while soonest[0].second < own - PAD_CLOCK_SPAN:
             soonest.pop(0)
-        got[k] = soonest[0][1] + own
+        got[k] = soonest[0].offset + own
     return got
 
 
@@ -75,20 +78,25 @@ def first_down(lines, origin):
 
 def second_down(pressed):
     """The run second at which the second of the PRESSED went down, or None."""
-    return pressed[1][0] if len(pressed) > 1 else None
+    downs = [down for down, *_ in pressed]
+    return downs[1] if len(downs) > 1 else None
 
 
 # ---- what the game can have taken
 
+# the title screen's first frame: its run second, its number, and the second of the frame before the pause that ends with it
+TitleFrame = collections.namedtuple("TitleFrame", "second number ready")
+
+
 def title_frame(progress, before=None):
     """Estimates the title screen's first frame from the loading pause in the frame notes.
-    Returns (second after the pause, frame number, second before the pause), or None if no pause qualifies.
+    Returns a TitleFrame, or None if no pause qualifies.
     If given, BEFORE is the time of the second button press. The pause must start before it but may end later."""
     for (a, first), (b, last) in zip(progress, progress[1:]):
         if before is not None and a >= before:
             return None
         if first >= TITLE_AFTER_FRAME and last - first <= TITLE_PAUSE_FRAMES and b - a >= TITLE_PAUSE:
-            return b, last, a
+            return TitleFrame(b, last, a)
     return None
 
 
@@ -103,7 +111,7 @@ def first_press_lost(progress, down, up, title):
     seen = frames_while_down(progress, down, up)
     if not seen:
         return "no frame was drawn while it was down"
-    if seen[0] < title[2]:
+    if seen[0] < title.ready:
         return "it went down before the title screen was ready, and the game takes a press as it goes down"
     return None
 
@@ -113,10 +121,10 @@ def note_presses(summary, progress, pressed, title):
     gave, None for a run without data."""
     for key in ("title", "presses", "menu frame seconds"):
         summary.pop(key, None)
-    began = pressed[0][0] if pressed else None
+    began, *_ = pressed[0] if pressed else (None,)
     if title:
-        summary["title"] = {"second": title[0], "frame": title[1], "ready": title[2], "first press began": began,
-                            "after the title": None if began is None else began - title[0]}
+        summary["title"] = {"second": title.second, "frame": title.number, "ready": title.ready, "first press began": began,
+                            "after the title": None if began is None else began - title.second}
     if not progress:
         return
     counted = summary["presses"] = []
@@ -124,7 +132,7 @@ def note_presses(summary, progress, pressed, title):
         if up is None:
             continue
         seen, first = frames_while_down(progress, down, up), title and i == 0
-        told = {"frames while down": sum(1 for s in seen if not first or s >= title[2])}
+        told = {"frames while down": sum(1 for s in seen if not first or s >= title.ready)}
         if first:
             told["lost"] = summary["title"]["lost"] = first_press_lost(progress, down, up, title)
         counted.append(dict({"line": line, "down": down, "up": up}, **told))

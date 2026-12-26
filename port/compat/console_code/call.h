@@ -1,5 +1,6 @@
 /* Call a console or port function with arguments in chosen registers and stack slots.
-   Recover if the call faults or runs past two timer ticks. */
+   Recover if the call faults or runs past two timer ticks.
+   Part of test.c. */
 
 enum { ARGUMENTS = 12 };
 enum { EAX, ECX, EDX, EBX, ESI, EDI, REGISTERS };

@@ -1,6 +1,7 @@
-/* The host side of the app library. The monitor owns the low image
-   from load to unload. Status and log readers use only the session,
-   which survives even after the image is gone. */
+/* port/compat/not_x86/app.c: starts, pauses and stops the game inside an app (app.h has
+   the calls). A thread, the monitor, loads the game below 4 GB, runs it and unloads it.
+   It owns the game's image from load to unload. Whoever reads the status or the log uses
+   the session alone, which is still there when the image is gone. */
 #define _GNU_SOURCE
 #include "app_internal.h"
 #include <setjmp.h>

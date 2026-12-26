@@ -637,11 +637,10 @@ static void present_noise(unsigned int width, unsigned int height, unsigned int 
 	port_window_present(g_frame, width, height, width * 4, PORT_WINDOW_FORMAT_LINEAR_A);
 }
 
-/* window_test_lost.c makes texture updates fail for *lost frames, or
-   indefinitely for -1. It adds *with to the window flags and clears
-   *without. Check that the renderer recovers after a brief failure and
-   that once it has drawn, only failures while focused count toward the fallback to the surface. */
-extern "C" int __cdecl host_usleep(unsigned int microseconds) __asm__("usleep");
+/* Check that the renderer recovers after a brief failure and that once it
+   has drawn, only failures while focused count toward fallback to the surface.
+   window_test_lost.c makes texture updates fail for *lost frames, or
+   indefinitely for -1. It adds *with to the window flags and clears *without. */
 static void mode_lost()
 {
 	struct port_window_status status;
@@ -699,22 +698,17 @@ static void mode_lost()
 		shown_right(320, 240, 320 * 4, false));
 }
 
-/* Check the selected filter on frames of noise at different scales,
-   after renderer resets and in full screen. The sizes in the check
-   descriptions assume the frame's usual shape. The pixel checks also
-   cover HALO2_PORT_WIDESCREEN=1. */
-static void mode_filter()
+/* Check linear and sharp against the blend, and nearest by the renderer
+   test's rule for ties at frame pixel edges. */
+static bool matches_filter(int filter, unsigned int width, unsigned int height, unsigned int pitch, bool whole)
+{
+	return filter ? filtered_right(width, height, pitch) : shown_right(width, height, pitch, whole);
+}
+
+/* Check that the first noise frame opens the window and return the renderer's name, if any. */
+static const char *first_noise_frame_opens_window(unsigned int pitch)
 {
 	struct port_window_status status;
-	library_mode mode;
-	const char *expect = host_getenv("WINDOW_TEST_RENDERER");
-	int filter = filter_asked();
-	port_window_library_keep_drawn(1);
-	start_input();
-	/* nearest: the renderer mode's own rule (with its ties at frame-pixel
-	   edges allowed); linear and sharp: the blend */
-#define FILTER_RIGHT(w, h, p, whole) (filter ? filtered_right(w, h, p) : shown_right(w, h, p, whole))
-	unsigned int pitch = 320 * 4 + 64;
 	make_noise_frame(320, 240, pitch, 1);
 	int shown = port_window_present(g_frame, 320, 240, pitch, PORT_WINDOW_FORMAT_LINEAR_A);
 	port_window_read_status(&status);
@@ -722,16 +716,31 @@ static void mode_filter()
 	printf("NOTE filter: %s; the window: %s\n", name ? name : "none (the window's surface draws)", status.backend);
 	TEST_CHECK("filter", "the first frame opens the window and is shown", shown == 1 &&
 		status.state == PORT_WINDOW_OPEN && status.frames == 1);
+	return name;
+}
+
+/* Check that the setting and driver selected the expected renderer or surface. */
+static void renderer_matches_setting(const char *expect, const char *name)
+{
 	bool as_expected = expect && (test_same(expect, "none") ? name == 0 :
 		test_same(expect, "accelerated") ? (name != 0 && !test_same(name, "software")) :
 		(name != 0 && test_same(name, expect)));
 	TEST_CHECK("filter", "the way to draw is the one the setting and the driver give", as_expected);
+}
+
+/* Check the first picture at scale four with the requested aspect ratio. */
+static void filter_matches_at_scale_four(int filter, unsigned int pitch)
+{
 	unsigned int first_width, first_height;
 	natural_size(320, 240, 4, &first_width, &first_height);
 	TEST_CHECK("filter", "the frame at scale 4 (a whole scale: sharp is the nearest pixel, linear blends; with "
 		"HALO2_PORT_WIDESCREEN=1 a third wider)", window_is(first_width, first_height) &&
-		FILTER_RIGHT(320, 240, pitch, true));
-	/* the player's sizes */
+		matches_filter(filter, 320, 240, pitch, true));
+}
+
+/* Check the picture and bars at each window size the player chooses. */
+static void filter_matches_at_player_sizes(int filter)
+{
 	static const struct { unsigned int width, height; const char *what; } sizes[] = {
 		{ 1000, 500, "the player's 1000 x 500: a picture of 667 x 500, sharp's factor 2 both ways" },
 		{ 720, 540, "720 x 540: 2.25 times the frame" },
@@ -747,36 +756,62 @@ static void mode_filter()
 		g_set_size(test_window(), (int)sizes[k].width, (int)sizes[k].height);
 		present_noise(320, 240, 10 + k);
 		TEST_CHECK("filter", sizes[k].what, window_is(sizes[k].width, sizes[k].height) &&
-			FILTER_RIGHT(320, 240, 320 * 4, false));
+			matches_filter(filter, 320, 240, 320 * 4, false));
 	}
-	/* frames of two other sizes in the player's window */
+}
+
+/* Check a 640 x 480 frame after the player resizes the window. */
+static void filter_fits_larger_frame(int filter)
+{
 	g_set_size(test_window(), 1000, 750);
 	present_noise(640, 480, 30);
 	TEST_CHECK("filter", "a frame of another size (640 x 480) in the player's 1000 x 750",
-		window_is(1000, 750) && FILTER_RIGHT(640, 480, 640 * 4, false));
+		window_is(1000, 750) && matches_filter(filter, 640, 480, 640 * 4, false));
+}
+
+/* Check that the same window fits a 160 x 120 frame. */
+static void filter_fits_smaller_frame(int filter)
+{
 	present_noise(160, 120, 31);
 	TEST_CHECK("filter", "and of 160 x 120 (6.25 times: sharp's factor 6)",
-		window_is(1000, 750) && FILTER_RIGHT(160, 120, 160 * 4, false));
-	/* the renderer's device lost, its targets lost: the frame again at
-	   once, filtered right (the sharp filter's texture made again on device loss) */
-	port_window_read_status(&status);
-	unsigned long redraws = status.redraws;
+		window_is(1000, 750) && matches_filter(filter, 160, 120, 160 * 4, false));
+}
+
+/* Queue a renderer reset and present the next noise frame. */
+static void present_after_reset(unsigned int kind, unsigned int seed)
+{
 	library_event event;
 	test_fill(&event, 0, sizeof(event));
-	event.kind = LIBRARY_RENDER_DEVICE_RESET;
+	event.kind = kind;
 	push(&event);
-	present_noise(320, 240, 32);
+	present_noise(320, 240, seed);
+}
+
+/* Check the immediate redraw after device loss, which recreates the sharp filter's texture. */
+static void device_reset_redraws_filtered_frame(int filter, unsigned long redraws)
+{
+	struct port_window_status status;
+	present_after_reset(LIBRARY_RENDER_DEVICE_RESET, 32);
 	port_window_read_status(&status);
 	TEST_CHECK("filter", "the renderer's device lost: the frame shown again at once, filtered right",
-		status.redraws == redraws + 1 && FILTER_RIGHT(320, 240, 320 * 4, false));
-	test_fill(&event, 0, sizeof(event));
-	event.kind = LIBRARY_RENDER_TARGETS_RESET;
-	push(&event);
-	present_noise(320, 240, 33);
+		status.redraws == redraws + 1 && matches_filter(filter, 320, 240, 320 * 4, false));
+}
+
+/* Check that losing the drawing targets also triggers an immediate filtered redraw. */
+static void target_reset_redraws_filtered_frame(int filter, unsigned long redraws)
+{
+	struct port_window_status status;
+	present_after_reset(LIBRARY_RENDER_TARGETS_RESET, 33);
 	port_window_read_status(&status);
 	TEST_CHECK("filter", "its drawing targets lost: the same", status.redraws == redraws + 2 &&
-		FILTER_RIGHT(320, 240, 320 * 4, false));
-	/* full screen and back */
+		matches_filter(filter, 320, 240, 320 * 4, false));
+}
+
+/* Check that F11 fits the filtered picture to the display. */
+static void filter_fits_fullscreen(int filter)
+{
+	struct port_window_status status;
+	library_mode mode;
 	test_fill(&mode, 0, sizeof(mode));
 	g_desktop_mode(0, &mode);
 	g_set_size(test_window(), 640, 480);
@@ -789,15 +824,52 @@ static void mode_filter()
 		status.picture_width, status.picture_height, status.picture_x, status.picture_y);
 	TEST_CHECK("filter", "F11: full screen, the picture filtered to the display's size",
 		status.fullscreen == 1 && window_is((unsigned int)mode.width, (unsigned int)mode.height) &&
-		FILTER_RIGHT(320, 240, 320 * 4, false));
+		matches_filter(filter, 320, 240, 320 * 4, false));
+}
+
+/* Check the filtered picture after F11 restores the previous window size. */
+static void filter_fits_restored_window(int filter)
+{
 	push_key(KEY_F11, true);
 	push_key(KEY_F11, false);
 	present_noise(320, 240, 36);
 	TEST_CHECK("filter", "F11 again: the window as before, filtered right", window_is(640, 480) &&
-		FILTER_RIGHT(320, 240, 320 * 4, true));
+		matches_filter(filter, 320, 240, 320 * 4, true));
+}
+
+/* Check that a renderer used for the first frame still draws the last one. */
+static void renderer_draws_to_the_end(const char *name)
+{
 	TEST_CHECK("filter", "the renderer, if any, drew to the end (no fall back to the surface on the way)",
 		(port_window_library_renderer() != 0) == (name != 0));
-#undef FILTER_RIGHT
+}
+
+/* Check the selected filter on frames of noise at different scales,
+   after renderer resets and in full screen. The sizes in the check
+   descriptions assume the frame's usual shape. The pixel checks also
+   cover HALO2_PORT_WIDESCREEN=1. */
+static void mode_filter()
+{
+	const char *expect = host_getenv("WINDOW_TEST_RENDERER");
+	int filter = filter_asked();
+	port_window_library_keep_drawn(1);
+	start_input();
+	unsigned int pitch = 320 * 4 + 64;
+	const char *name = first_noise_frame_opens_window(pitch);
+	renderer_matches_setting(expect, name);
+	filter_matches_at_scale_four(filter, pitch);
+	filter_matches_at_player_sizes(filter);
+	filter_fits_larger_frame(filter);
+	filter_fits_smaller_frame(filter);
+
+	struct port_window_status status;
+	port_window_read_status(&status);
+	unsigned long redraws = status.redraws;
+	device_reset_redraws_filtered_frame(filter, redraws);
+	target_reset_redraws_filtered_frame(filter, redraws);
+	filter_fits_fullscreen(filter);
+	filter_fits_restored_window(filter);
+	renderer_draws_to_the_end(name);
 	printf("NOTE filter: the largest difference from the rule's blend: %.2f (the window's own drawing), %.2f (a "
 		"renderer's)\n", g_filter_most[0], g_filter_most[1]);
 }

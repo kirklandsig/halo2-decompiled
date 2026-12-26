@@ -152,7 +152,7 @@ static struct port_sampler *test_random_sampler(unsigned stage)
 }
 
 /* triangles anywhere, WEIGHED through 1/w or not; with DARK some have a
-   colour of 0. Now and then a coordinate is no number, or very far */
+   colour of 0. Now and then a coordinate is NaN, or very far */
 static void test_random_triangles(unsigned stages, int weighed, int dark)
 {
 	unsigned k, i, part, stage;

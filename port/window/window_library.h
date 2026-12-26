@@ -4,10 +4,12 @@
    window_library_place.c (its size and place, full screen, a display that goes
    away) and window_library_calls.c (the library's calls taken in).
 
-   The window is made by the host's window library, the open-source SDL library's
-   version 2, which is loaded while the program runs: a PC without it still starts
-   the game. No header of the library is needed: what is used of it is declared
-   here in the port's own words, from its public documentation.
+   "The library" is SDL 2, the open-source window library, here and in those files. It
+   is loaded while the program runs: a PC without it still starts the game. No header of
+   the library is needed: what is used of it is declared in the port's own words, from
+   its public documentation. The table in window_library_calls.c has SDL's own name of
+   each call, and a comment beside each number of the library's its name there. The
+   other PORT_LIBRARY_ numbers, such as times and sizes, are the port's own.
 
    A function here is for the presenting thread alone. */
 #ifndef PORT_WINDOW_LIBRARY_H
@@ -19,7 +21,7 @@
 
 /* ---- the library's structures and numbers, in the port's words ---- */
 
-/* its event: a union of 56 bytes, its kind first */
+/* its event (SDL_Event): a union of 56 bytes, its kind first */
 union port_library_event
 {
 	uint32_t kind;
@@ -58,12 +60,13 @@ union port_library_event
 	uint8_t bytes[56];
 };
 
-/* a rectangle on the desktop, or in the window's inside */
+/* a rectangle on the desktop, or in the window's inside (SDL_Rect) */
 struct port_library_rect
 {
 	int x, y, width, height;
 };
 
+/* SDL_version */
 struct port_library_version
 {
 	uint8_t major, minor, patch;
@@ -75,10 +78,10 @@ struct port_library_mode;
 struct port_library_renderer_info;
 
 /* a window's state, as the library's flags have it */
-#define PORT_LIBRARY_HIDDEN 0x8u
-#define PORT_LIBRARY_MINIMISED 0x40u
-#define PORT_LIBRARY_MAXIMISED 0x80u
-#define PORT_LIBRARY_INPUT_FOCUS 0x200u
+#define PORT_LIBRARY_HIDDEN 0x8u        /* SDL_WINDOW_HIDDEN */
+#define PORT_LIBRARY_MINIMISED 0x40u    /* SDL_WINDOW_MINIMIZED */
+#define PORT_LIBRARY_MAXIMISED 0x80u    /* SDL_WINDOW_MAXIMIZED */
+#define PORT_LIBRARY_INPUT_FOCUS 0x200u /* SDL_WINDOW_INPUT_FOCUS */
 
 /* ---- the library's calls (window_library_calls.c) ---- */
 

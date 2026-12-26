@@ -2,7 +2,7 @@
    the game sets and it passes over (graphics_passed.c, which says how sets and
    draws are counted; HALO2_PORT_PASSED_OVER). It draws one small scene and
    checks the counts. test.py runs it with the setting and without, and reads
-   the list it leaves. The program's word says which run it is:
+   the list it leaves. The program's argument says which run it is:
 
    on      the scene's counts are checked, a function below for each part tested
    off     the setting is absent or "0", and nothing is counted
@@ -12,6 +12,9 @@
    beside  as on, and another thread ends the program while this one goes on
            drawing, as a closed window does. The list written then is put
            aside, for test.py to look at (it is whole), and none comes after it
+   full    as on, but after the checks every write to a file fails, as on a
+           full disk. The list of an earlier run must stay as it was, with no
+           half of a new one beside it
 
    Every run prints the same three pixels of the scene (the line "note
    pixel"), which test.py compares: counting changes no pixel. */

@@ -1428,7 +1428,7 @@ int port_plan_eight_of(struct port_pixel_plan *plan, struct port_pixel_state con
 {
 	plan->code_eight = NULL;
 	plan->steps = NULL;
-	if (!(plan->wide == 1 || plan->wide == 3) || port_form() == PORT_FORM_FOUR || port_pixel_code_mode() == 2)
+	if (!plan->wide || port_form() == PORT_FORM_FOUR || port_pixel_code_mode() == 2)
 		return 0;
 #if PORT_CODE_HOST
 	{

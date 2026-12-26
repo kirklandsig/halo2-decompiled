@@ -1,7 +1,8 @@
 /* port: the system link game test: the kill volumes near the vehicles. The place
    survey says which of the places that the host may give a player lie in one,
    and PORT_TEST_KILL_EDGE moves a vehicle to the edge of one, so that the rules
-   for places have something to refuse. */
+   for places have something to refuse.
+   Part of system_link_game_test.cpp. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_KILL_VOLUMES_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_KILL_VOLUMES_H
 

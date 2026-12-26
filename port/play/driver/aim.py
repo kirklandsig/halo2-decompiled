@@ -1,5 +1,6 @@
 """The aim: at every sample one push of the look stick, on both axes at once, to where the target will be, by the
 game's own rule (look.py)."""
+import collections
 import math
 
 from driver.geometry import bearing, flat, half_turn
@@ -11,6 +12,9 @@ FRAMES = 1.0
 LEAST = 3.0                 # the ticks a push lasts at the least
 CONE = 8.0                  # degrees from a target within which the driver expects aim help to slow the view
 MIDDLE = 0.25               # how far below eye level to aim when both units stand at the same height
+
+# what a sample shows: the actor aimed at by its record and its place, and the unit's own
+Seen = collections.namedtuple("Seen", "second record place pos")
 
 
 class Aim:
@@ -30,14 +34,14 @@ class Aim:
         def off(target, eye):
             return (half_turn(bearing(eye, target) - yaw),
                     math.degrees(math.atan2(target[2] - eye[2] - MIDDLE, max(flat(target, eye), 0.3))) - pitch)
-        err, speed = off(a[3], pos), self.smoothed_velocities(f, now, a, pos)
+        err, speed = off(a.place, pos), self.smoothed_velocities(f, now, a, pos)
         lag, more, held, slow = self.push_before(f, now, yaw, pitch, err, pace)
         v, long, near = (0.0, 0.0), LEAST / pace, False
 
         # The first estimate of the push duration tells the second pass how far ahead to aim.
         for _ in range(2):
-            ahead = min(0.5, lag + long) * min(1.0, flat(a[3], pos) / 1.5)
-            there = [x + ahead * u for x, u in zip(tuple(a[3]) + tuple(pos), speed)]
+            ahead = min(0.5, lag + long) * min(1.0, flat(a.place, pos) / 1.5)
+            there = [x + ahead * u for x, u in zip(tuple(a.place) + tuple(pos), speed)]
             if f.get("moves"):
                 there[3:5] = [x + u for x, u in zip(there[3:5], self.drift(f["moves"], now, now + ahead))]
             ex, ey = off(there[:3], there[3:])
@@ -53,12 +57,12 @@ class Aim:
     def smoothed_velocities(f, now, a, pos):
         """Return six smoothed velocities per second, x, y and z for the target followed by x, y and z for the unit.
         In a fight, drift predicts the unit's side steps because they can reverse during a push."""
-        last, f["seen"] = f.get("seen"), (now, a[0], a[3], pos)
-        if not last or last[1] != a[0]:
+        last, f["seen"] = f.get("seen"), Seen(now, a.record, a.place, pos)
+        if not last or last.record != a.record:
             f["speed"] = (0.0,) * 6
-        elif 0.02 < now - last[0] < 1.0:
-            step = [(b - c) / (now - last[0]) for b, c in zip(tuple(a[3]) + tuple(pos),
-                                                              tuple(last[2]) + tuple(last[3]))]
+        elif 0.02 < now - last.second < 1.0:
+            step = [(b - c) / (now - last.second) for b, c in zip(tuple(a.place) + tuple(pos),
+                                                              tuple(last.place) + tuple(last.pos))]
             if f.get("on"):
                 step[3:] = (0.0,) * 3
             if max(abs(v) for v in step) < 8.0:
@@ -68,10 +72,10 @@ class Aim:
     @staticmethod
     def drift(moves, since, to):
         """Return the displacement (dx, dy) from since to to, in seconds.
-        Each move is (start time, vx, vy) and lasts until the next move."""
+        Each move is a steps.Move and lasts until the next one."""
         x = y = 0.0
         for k, (at, vx, vy) in enumerate(moves):
-            long = min(to, moves[k + 1][0] if k + 1 < len(moves) else to) - max(since, at)
+            long = min(to, moves[k + 1].second if k + 1 < len(moves) else to) - max(since, at)
             if long > 0.0:
                 x, y = x + long * vx, y + long * vy
         return x, y
@@ -94,8 +98,8 @@ class Aim:
             left = min(now + lag, ends) - max(now, begins)
             if left > 0.0:
                 more, held = self.still_turns(was["v"], left, held, err, slow)
-            slow = self.slowed(f, was, min(now, ends) - begins, half_turn(yaw - was["view"][0]),
-                               pitch - was["view"][1], slow)
+            yaw_then, pitch_then = was["view"]
+            slow = self.slowed(f, was, min(now, ends) - begins, half_turn(yaw - yaw_then), pitch - pitch_then, slow)
         f["slow"] = slow
         return lag, more, held, slow
 

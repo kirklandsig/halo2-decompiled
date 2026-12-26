@@ -2,7 +2,8 @@
    new so delete stops the program on an unrecorded nonnull address.
    A direct call to free leaves
    the address in the table. If allocation or recording fails, new returns
-   null. The game checks for null before running a constructor. */
+   null. The game checks for null before running a constructor.
+   Part of msvc_runtime.c. */
 #if defined(__clang__)
 void *port_operator_new(size_t size) __asm__("??2@YAPAXI@Z");
 void *port_operator_new_array(size_t size) __asm__("??_U@YAPAXI@Z");

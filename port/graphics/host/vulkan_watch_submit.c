@@ -116,34 +116,18 @@ EXPORT VkResult vkDeviceWaitIdle(VkDevice d)
 	return r;
 }
 
-EXPORT VkResult vkQueueSubmit(VkQueue q, uint32_t n, const VkSubmitInfo *s, VkFence fence)
+/* Checks that a submission's fence and command buffers still exist, recording has ended and the frame's buffer comes
+   last. Returns 1 if the driver must not get it. */
+static int submission_refused(uint32_t n, VkSubmitInfo const *s, VkFence fence)
 {
-	VkResult r = 0;
 	uint32_t const buffers = n ? s->commandBufferCount : 0;
 	uint32_t k;
-	struct object *o;
-	int refused;
-	check_driver_data("vkQueueSubmit");
-	FAIL_IF_ASKED(vkQueueSubmit);
-	drawing_thread = pthread_self();
-	has_submitted = 1;
-	if (n && ++device_submits == submission_asked("WATCH_LOST"))
-		device_lose();
-	FAIL_IF_LOST();
-	ENTER(vkQueueSubmit);
-	if (n && device_submits == submission_asked("WATCH_HANG"))
-	{
-		device_hangs = 1;
-		device_hangs_from = milliseconds();
-	}
-
-	/* Check that the fence and command buffers still exist, recording has
-	   ended and the frame's buffer comes last. */
-	refused = !check_there(FENCE, fence, "a submission");
+	int refused = !check_there(FENCE, fence, "a submission");
 	if (n > 1 || buffers > 2 || (n && !buffers))
 		report("a submission of no command buffer or of more than two (not followed)");
 	for (k = 0; k < buffers && k < 2; k++)
 	{
+		struct object *o;
 		if (!check_there(COMMANDS, (uintptr_t)s->pCommandBuffers[k], "a submission"))
 		{
 			refused = 1;
@@ -163,14 +147,15 @@ EXPORT VkResult vkQueueSubmit(VkQueue q, uint32_t n, const VkSubmitInfo *s, VkFe
 			refused = 1;
 		}
 	}
-	if (refused)
-	{
-		LEAVE;
-		return REFUSED;
-	}
+	return refused;
+}
 
-	/* Mark the fence and command buffers pending even if WATCH_LAZY delays submission. */
-	o = fence ? object_find(FENCE, fence) : NULL;
+/* Marks the fence and command buffers pending, even if WATCH_LAZY delays the submission. */
+static void submission_out(uint32_t n, VkSubmitInfo const *s, VkFence fence)
+{
+	uint32_t const buffers = n ? s->commandBufferCount : 0;
+	struct object *o = fence ? object_find(FENCE, fence) : NULL;
+	uint32_t k;
 	if (o)
 	{
 		if (o->pending)
@@ -190,19 +175,49 @@ EXPORT VkResult vkQueueSubmit(VkQueue q, uint32_t n, const VkSubmitInfo *s, VkFe
 		submission_recorded++;
 		submissions_made++;
 	}
-	if (device_hangs)
-		;                                    /* (never given to the host's own) */
-	else if (option_lazy)
+}
+
+/* Keeps a submission back for submissions_let_go (WATCH_LAZY). */
+static void submission_hold_back(VkQueue q, uint32_t n, VkSubmitInfo const *s, VkFence fence)
+{
+	uint32_t const buffers = n ? s->commandBufferCount : 0;
+	uint32_t k;
+	if (held_back_count == HELD_BACK_MOST)
+		submissions_let_go();
+	held_back[held_back_count].queue = q;
+	for (k = 0; k < buffers && k < 2; k++)
+		held_back[held_back_count].commands[k] = s->pCommandBuffers[k];
+	held_back[held_back_count].count = k;
+	held_back[held_back_count++].fence = fence;
+}
+
+/* Checks a submission, notes it and gives it to the driver, unless the device is lost, hangs or keeps it back. */
+EXPORT VkResult vkQueueSubmit(VkQueue q, uint32_t n, const VkSubmitInfo *s, VkFence fence)
+{
+	VkResult r = 0;
+	check_driver_data("vkQueueSubmit");
+	FAIL_IF_ASKED(vkQueueSubmit);
+	drawing_thread = pthread_self();
+	has_submitted = 1;
+	if (n && ++device_submits == submission_asked("WATCH_LOST"))
+		device_lose();
+	FAIL_IF_LOST();
+	ENTER(vkQueueSubmit);
+	if (n && device_submits == submission_asked("WATCH_HANG"))
 	{
-		if (held_back_count == HELD_BACK_MOST)
-			submissions_let_go();
-		held_back[held_back_count].queue = q;
-		for (k = 0; k < buffers && k < 2; k++)
-			held_back[held_back_count].commands[k] = s->pCommandBuffers[k];
-		held_back[held_back_count].count = k;
-		held_back[held_back_count++].fence = fence;
+		device_hangs = 1;
+		device_hangs_from = milliseconds();
 	}
-	else
+	if (submission_refused(n, s, fence))
+	{
+		LEAVE;
+		return REFUSED;
+	}
+	submission_out(n, s, fence);
+	/* (one that hangs is never given to the host's own) */
+	if (!device_hangs && option_lazy)
+		submission_hold_back(q, n, s, fence);
+	else if (!device_hangs)
 		r = real_vkQueueSubmit(q, n, s, fence);
 	if (submissions_made % 256 == 0)
 		write_log();

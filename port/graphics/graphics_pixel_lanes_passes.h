@@ -320,9 +320,9 @@ int PORT_W(even_begin)(struct port_pixel_plan const *plan, unsigned band, struct
 	unsigned which = 0;
 	DWORD u;
 	int k;
-	if (!port_even_on() || !(plan->wide == 1 || plan->wide == 3) || plan->kill)
+	if (!port_even_on() || !plan->wide || plan->kill)
 		return 0;
-	e->moved = plan->wide == 3;
+	e->moved = plan->wide == PORT_WIDE_FED;
 	if (e->moved && !PORT_W(even_moved)(plan, state))
 		return 0;
 	e->texels = e->stages = e->given = 0;
@@ -494,31 +494,26 @@ static __attribute__((noinline)) void PORT_W(even_between)(struct port_wide_even
 	}
 }
 
-/* Shade eight pixels starting at COLUMN on ROW. INPUTS uses PORT_W(span)'s
-   layout for the colours, fog and any coordinates requested by even_begin.
-   Return 1 with the result in COLOURS, or 0 to retry the whole group
-   through the ordinary path. */
-int PORT_W(even_shade)(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state *state,
-	long column, long row,
-	void const *inputs, void *colours)
+/* Select the texture rows and starting texels for a new screen row. */
+static inline __attribute__((always_inline)) void PORT_W(even_prepare_row)(struct port_wide_even *e, long row)
 {
-	struct port_wide_even *e = &port_wide_evens[band];
-	wide_vec (*s)[4] = (wide_vec (*)[4])(void *)port_wide_registers[band].s, c[PORT_EVEN_TEXELS][4];
-	wide_vec const *in = (wide_vec const *)inputs;
-	__m256 const small = PORT_M(set1_ps)(PORT_WIDE_SMALL);
-	int k, part;
-	if (row != e->row)
+	int k;
+	if (e->scaled)
+		PORT_W(even_between)(e, row);
+	for (k = 0; k < e->texels; k++)
 	{
-		if (e->scaled)
-			PORT_W(even_between)(e, row);
-		for (k = 0; k < e->texels; k++)
-		{
-			long y = row + e->texel[k].y, last = e->texel[k].last;
-			y = !e->texel[k].hold ? y & last : y < 0 ? 0 : y > last ? last : y;
-			e->texel[k].at = (uint32_t const *)(void const *)(e->texel[k].bits + (size_t)y * e->texel[k].pitch) + e->texel[k].x;
-		}
-		e->row = row;
+		long y = row + e->texel[k].y, last = e->texel[k].last;
+		y = !e->texel[k].hold ? y & last : y < 0 ? 0 : y > last ? last : y;
+		e->texel[k].at = (uint32_t const *)(void const *)(e->texel[k].bits + (size_t)y * e->texel[k].pitch) + e->texel[k].x;
 	}
+	e->row = row;
+}
+
+/* Clamp the vertex colours and fog factor that the pixel program reads. */
+static inline __attribute__((always_inline)) void PORT_W(even_load_inputs)(struct port_pixel_plan const *plan,
+	wide_vec const *in, wide_vec (*s)[4])
+{
+	int part;
 	if (plan->wide_reads & PORT_WIDE_READS_V0)
 		for (part = 0; part < 4; part++)
 			s[PORT_REG_V0][part] = PORT_W(clamp)(in[part]);
@@ -527,74 +522,86 @@ int PORT_W(even_shade)(struct port_pixel_plan *plan, unsigned band, struct port_
 			s[PORT_REG_V1][part] = PORT_W(clamp)(in[4 + part]);
 	if (plan->fog)
 		s[PORT_REG_FOG][3] = PORT_W(clamp)(in[24]);
-	if (e->scaled)
+}
+
+/* Filter between the cached rows of each stage. For grey textures the program reads the first channel. */
+static inline __attribute__((always_inline)) void PORT_W(even_filter_rows)(struct port_wide_even const *e,
+	long column, wide_vec (*s)[4], __m256 small)
+{
+	int k, part;
+	for (k = 0; k < e->stages; k++)
 	{
-		for (k = 0; k < e->stages; k++)
+		struct port_even_stage *stage = &e->rows->stage[k];
+		wide_vec *out = s[e->stage[k].slot], b = port_w_splat(e->between[k].b);
+		int own = e->stage[k].own, top = e->between[k].top, bottom = e->between[k].bottom;
+		long at = column - stage->across.from, unit;
+		/* Eight pixels can span two groups of cached columns. */
+		for (unit = at >> 3; unit <= (at + 7) >> 3; unit++)
 		{
-			struct port_even_stage *stage = &e->rows->stage[k];
-			wide_vec *out = s[e->stage[k].slot], b = port_w_splat(e->between[k].b);
-			int own = e->stage[k].own, top = e->between[k].top, bottom = e->between[k].bottom;
-			long at = column - stage->across.from, unit;
-			/* (a group may lie over two eights) */
-			for (unit = at >> 3; unit <= (at + 7) >> 3; unit++)
-			{
-				if (!stage->have[top][unit])
-					PORT_W(even_fill)(stage, top, unit);
-				if (bottom >= 0 && !stage->have[bottom][unit])
-					PORT_W(even_fill)(stage, bottom, unit);
-			}
-			for (part = 0; part < 4; part++)
-				if ((own >> part) & 1)
-				{
-					wide_vec along = (wide_vec)PORT_M(loadu_ps)(&stage->number[top][part][at]);
-					if (bottom >= 0)
-						along = along + ((wide_vec)PORT_M(loadu_ps)(&stage->number[bottom][part][at]) - along) * b;
-					out[part] = along * (wide_vec)small;
-				}
-			/* (a grey's other parts: the program reads the first) */
+			if (!stage->have[top][unit])
+				PORT_W(even_fill)(stage, top, unit);
+			if (bottom >= 0 && !stage->have[bottom][unit])
+				PORT_W(even_fill)(stage, bottom, unit);
 		}
-		goto made;
+		for (part = 0; part < 4; part++)
+			if ((own >> part) & 1)
+			{
+				wide_vec along = (wide_vec)PORT_M(loadu_ps)(&stage->number[top][part][at]);
+				if (bottom >= 0)
+					along = along + ((wide_vec)PORT_M(loadu_ps)(&stage->number[bottom][part][at]) - along) * b;
+				out[part] = along * (wide_vec)small;
+			}
 	}
-	if (e->plain)
-	{
-		/* every stage's four parts, as most passes read them: the same sums
-		   with nothing asked at each part */
-		for (k = 0; k < e->texels; k++)
-			if (e->texel[k].parts)
-			{
-				__m256i words = PORT_M(loadu_si256)((__m256i const *)(void const *)(e->texel[k].at + column));
-				c[k][0] = PORT_EVEN_NUMBER(words, 0);
-				c[k][1] = PORT_EVEN_NUMBER(words, 1);
-				c[k][2] = PORT_EVEN_NUMBER(words, 2);
-				c[k][3] = PORT_EVEN_NUMBER(words, 3);
-			}
-		for (k = 0; k < e->stages; k++)
+}
+
+/* Read all four channels together when every stage needs them, saving a test per channel. */
+static inline __attribute__((always_inline)) void PORT_W(even_read_rgba)(struct port_wide_even const *e,
+	long column, wide_vec (*s)[4], __m256 small)
+{
+	wide_vec c[PORT_EVEN_TEXELS][4];
+	int k, part;
+	for (k = 0; k < e->texels; k++)
+		if (e->texel[k].parts)
 		{
-			wide_vec *out = s[e->stage[k].slot];
-			if (!e->stage[k].weighed)
-			{
-				__m256i words = PORT_M(loadu_si256)((__m256i const *)(void const *)(e->texel[e->stage[k].from[0]].at + column));
-				out[0] = PORT_EVEN_NUMBER(words, 0) * (wide_vec)small;
-				out[1] = PORT_EVEN_NUMBER(words, 1) * (wide_vec)small;
-				out[2] = PORT_EVEN_NUMBER(words, 2) * (wide_vec)small;
-				out[3] = PORT_EVEN_NUMBER(words, 3) * (wide_vec)small;
-			}
-			else
-			{
-				wide_vec const *c0 = c[e->stage[k].from[0]], *c1 = c[e->stage[k].from[1]], *c2 = c[e->stage[k].from[2]],
-					*c3 = c[e->stage[k].from[3]];
-				wide_vec a = port_w_splat(e->stage[k].a), b = port_w_splat(e->stage[k].b);
+			__m256i words = PORT_M(loadu_si256)((__m256i const *)(void const *)(e->texel[k].at + column));
+			c[k][0] = PORT_EVEN_NUMBER(words, 0);
+			c[k][1] = PORT_EVEN_NUMBER(words, 1);
+			c[k][2] = PORT_EVEN_NUMBER(words, 2);
+			c[k][3] = PORT_EVEN_NUMBER(words, 3);
+		}
+	for (k = 0; k < e->stages; k++)
+	{
+		wide_vec *out = s[e->stage[k].slot];
+		if (!e->stage[k].weighed)
+		{
+			__m256i words = PORT_M(loadu_si256)((__m256i const *)(void const *)(e->texel[e->stage[k].from[0]].at + column));
+			out[0] = PORT_EVEN_NUMBER(words, 0) * (wide_vec)small;
+			out[1] = PORT_EVEN_NUMBER(words, 1) * (wide_vec)small;
+			out[2] = PORT_EVEN_NUMBER(words, 2) * (wide_vec)small;
+			out[3] = PORT_EVEN_NUMBER(words, 3) * (wide_vec)small;
+		}
+		else
+		{
+			wide_vec const *c0 = c[e->stage[k].from[0]], *c1 = c[e->stage[k].from[1]], *c2 = c[e->stage[k].from[2]],
+				*c3 = c[e->stage[k].from[3]];
+			wide_vec a = port_w_splat(e->stage[k].a), b = port_w_splat(e->stage[k].b);
 #pragma clang loop unroll(full)
-				for (part = 0; part < 4; part++)
-				{
-					wide_vec top = c0[part] + (c1[part] - c0[part]) * a;
-					wide_vec bottom = c2[part] + (c3[part] - c2[part]) * a;
-					out[part] = (top + (bottom - top) * b) * (wide_vec)small;
-				}
+			for (part = 0; part < 4; part++)
+			{
+				wide_vec top = c0[part] + (c1[part] - c0[part]) * a;
+				wide_vec bottom = c2[part] + (c3[part] - c2[part]) * a;
+				out[part] = (top + (bottom - top) * b) * (wide_vec)small;
 			}
 		}
-		goto made;
 	}
+}
+
+/* Read only the channels each stage needs and copy grey values to the other colour channels. */
+static inline __attribute__((always_inline)) void PORT_W(even_read_channels)(struct port_wide_even const *e,
+	long column, wide_vec (*s)[4], __m256 small)
+{
+	wide_vec c[PORT_EVEN_TEXELS][4];
+	int k, part;
 	for (k = 0; k < e->texels; k++)
 	{
 		__m256i words;
@@ -629,17 +636,14 @@ int PORT_W(even_shade)(struct port_pixel_plan *plan, unsigned band, struct port_
 		for (part = 1; part < e->stage[k].grey; part++)
 			out[part] = out[0];
 	}
-made:
-	if (e->moved && !PORT_W(even_move)(plan, state, band, in, s))
-		return 0;
-	state->counts->shaded += PORT_WIDE_LANES;
-	if (PORT_W(has_program)(plan))
-	{
-		PORT_W(program)(plan, s, colours);
-		return 1;
-	}
-	/* The four-pixel combiners need explicit register values for the
-	   channels and constant colours the eight-pixel program supplies itself. */
+}
+
+/* Fill the four-pixel combiners' registers with the channels and constant colours
+   the eight-pixel program supplies itself. */
+static inline __attribute__((always_inline)) void PORT_W(even_complete_registers)(struct port_wide_even const *e,
+	struct port_pixel_plan const *plan, wide_vec (*s)[4])
+{
+	int k, part;
 	for (k = 0; k < e->stages; k++)
 	{
 		wide_vec *out = s[e->stage[k].slot];
@@ -652,6 +656,39 @@ made:
 		if (plan->alike >> k & 1)
 			for (part = 0; part < 4; part++)
 				s[PORT_REG_T0 + k][part] = port_w_splat(plan->alike_value[k][part]);
+}
+
+/* Shade eight pixels starting at COLUMN on ROW. INPUTS uses PORT_W(span)'s
+   layout for the colours, fog and any coordinates requested by even_begin.
+   Return 1 with the result in COLOURS, or 0 to retry the whole group
+   through the ordinary path. */
+int PORT_W(even_shade)(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state *state,
+	long column, long row, void const *inputs, void *colours)
+{
+	struct port_wide_even *e = &port_wide_evens[band];
+	wide_vec (*s)[4] = (wide_vec (*)[4])(void *)port_wide_registers[band].s;
+	wide_vec const *in = (wide_vec const *)inputs;
+	__m256 const small = PORT_M(set1_ps)(PORT_WIDE_SMALL);
+
+	if (row != e->row)
+		PORT_W(even_prepare_row)(e, row);
+	PORT_W(even_load_inputs)(plan, in, s);
+	if (e->scaled)
+		PORT_W(even_filter_rows)(e, column, s, small);
+	else if (e->plain)
+		PORT_W(even_read_rgba)(e, column, s, small);
+	else
+		PORT_W(even_read_channels)(e, column, s, small);
+	if (e->moved && !PORT_W(even_move)(plan, state, band, in, s))
+		return 0;
+
+	state->counts->shaded += PORT_WIDE_LANES;
+	if (PORT_W(has_program)(plan))
+	{
+		PORT_W(program)(plan, s, colours);
+		return 1;
+	}
+	PORT_W(even_complete_registers)(e, plan, s);
 	PORT_W(combine)(plan, band, s, (wide_vec *)colours);
 	return 1;
 }

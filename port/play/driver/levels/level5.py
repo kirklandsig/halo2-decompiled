@@ -198,10 +198,11 @@ class Level5:
     def opening5(self, seconds, tick, count, pos, last):
         """Return a reason to start level 5, or None to keep waiting. last holds the previous volume count and tick.
         Play can begin after a tick reset, after tick 2400, or near PLAY_START after tick 60."""
-        if count != VOLUMES or last is None or last[0] != count or None in (pos, tick, last[1]):
+        last_count, last_tick = last or (None, None)
+        if count != VOLUMES or last_count != count or None in (pos, tick, last_tick):
             return None
-        over = tick < last[1] - 50 or tick > 2400 or flat(self.frame(pos), PLAY_START) < 3.0 and tick > 60
-        return "after the fourth (tick %d before)" % last[1] if over else None
+        over = tick < last_tick - 50 or tick > 2400 or flat(self.frame(pos), PLAY_START) < 3.0 and tick > 60
+        return "after the fourth (tick %d before)" % last_tick if over else None
 
     def goal5(self, seconds, tick, reads, pos, fw, goal):
         """The goals of this level that are no walk into a volume: the platform's last place, and the fight on it."""

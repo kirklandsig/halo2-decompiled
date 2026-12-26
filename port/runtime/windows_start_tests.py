@@ -681,10 +681,10 @@ PLAY_RUNS = [
 # unless the start-up's 15 s run out while the helper asks and waits
 RUNNER = "windows/run_program.py"
 RUNNER_RUNS = [
-    ("a program of the same name beside it", "window-short", False, 100, 20, "itself", 21, ["ok the window is open"]),
-    ("the window's close", "window-open", False, 3, 20, "window", 0xC000013A, ["the window is asked to close"]),
-    ("the window's close, by a start file", "window-open", True, 3, 20, "window", 0xC000013A, ["the window is asked to close"]),
-    ("a window that does not answer", "window-deaf", False, 2, 3, "interrupt", 0xC000013A,
+    ("a program of the same name beside it", "window-short", False, 600, 120, "itself", 21, ["ok the window is open"]),
+    ("the window's close", "window-open", False, 3, 120, "window", 0xC000013A, ["the window is asked to close"]),
+    ("the window's close, by a start file", "window-open", True, 3, 120, "window", 0xC000013A, ["the window is asked to close"]),
+    ("a window that does not answer", "window-deaf", False, 2, 20, "interrupt", 0xC000013A,
      ["the window is asked to close", "port windows: Ctrl+C"]),
     ("a program that does not end", "window-stuck", False, 2, 1, "left", None,
      ["port windows: Ctrl+C", "exit-time function begins and does not finish"]),
@@ -748,7 +748,7 @@ def start_file_problems(launching, bare, library, wine, env):
         (top / "all.cmd").write_bytes(("\r\n".join(lines) + "\r\n").encode("ascii"))
         said, results = [], []
         tools.run_under_wine([wine, "cmd", "/c", tools.windows_path(top / "all.cmd")], said, top / "all.out", env=run_env,
-                             timeout=300)
+                             timeout=3000)
 
         def text(name):
             return (top / name).read_text(errors="replace").replace("\r", "") if (top / name).exists() else ""
@@ -811,6 +811,8 @@ def runner_problems(exe, library, env):
     spec = importlib.util.spec_from_file_location("port_run_program", tools.ROOT / "port" / "runtime" / RUNNER)
     runner = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(runner)
+    # (its own commands under Wine take long on a busy PC, and the program's own time limit is to come after them)
+    runner.PATIENCE, runner.LIMIT_AFTER = 120, 600
     run_env = {key: value for key, value in env.items() if not key.startswith("HALO2_PORT_")}
     said = []
 
@@ -838,6 +840,10 @@ def runner_problems(exe, library, env):
         result = runner.run([named, "two words"], seconds, folder / "out", place, patience=patience, environment=run_env,
                             settings={"HALO2_PORT_TEST_MODE": mode, "HALO2_PORT_TEST_LIBRARY": library})
         text = (folder / "out" / "output.txt").read_text(errors="replace")
+        end = time.monotonic() + 60
+        while result.left and not all(words in text for words in has) and time.monotonic() < end:
+            time.sleep(0.2)         # one that is left comes to its last words later
+            text = (folder / "out" / "output.txt").read_text(errors="replace")
         said.append("$ (under Wine) run_program.py, %s: %s\n%s" % (name, result, text))
         if how == "left" and not result.left and time.monotonic() - begun - result.seconds > 15:
             # on a busy host the asking and waiting took longer than the start-up gives a program that hangs
@@ -849,7 +855,7 @@ def runner_problems(exe, library, env):
         if bool(result.left) != (how == "left"):
             wrong.append("left: %s" % result.left)
         # the start-up's own time limit ends what was left
-        end = time.monotonic() + 40
+        end = time.monotonic() + 600
         while any(running(number) for number, _ in result.left) and time.monotonic() < end:
             time.sleep(0.2)
         if time.monotonic() >= end:
@@ -909,10 +915,11 @@ class StartProgram:
             self.record("%s, %s" % (where, what), problems)
 
     def record(self, what, problems):
+        name = "the start-up, %s, %s" % (self.stem, what)
         self.part.runs += 1
-        self.part.wrong_runs += bool(problems)
+        self.part.wrong_runs += [name] * bool(problems)
         if problems:
-            self.part.say("  FAIL the start-up, %s, %s: %s" % (self.stem, what, "; ".join(problems)), True)
+            self.part.say("  FAIL %s: %s" % (name, "; ".join(problems)), True)
 
     def start(self, command, out_path, env, presses=None, **keys):
         """(the output, the standard error, the status, how many keys were typed). presses: the line to wait for and
@@ -1013,7 +1020,7 @@ def programs(build, part):
 
 
 def summary(parts):
-    runs, wrong = sum(part.runs for part in parts), sum(part.wrong_runs for part in parts)
+    runs, wrong = sum(part.runs for part in parts), sum(len(part.wrong_runs) for part in parts)
     names = [run[0] or "checks" for run in RUNS] + ["trace", "shell"] + \
         ["started " + run[0] for run in ALONE_RUNS] + ["a second start"] + \
         ["behind play.cmd, " + run[0] for run in PLAY_RUNS if isinstance(run, tuple)] + \

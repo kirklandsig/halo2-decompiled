@@ -7,7 +7,7 @@ the same floor or, at extra cost, one floor up or down. This lets the search try
 import heapq
 import math
 
-from winplay.geometry import cross, flat, volume_centre, volume_local
+from winplay.geometry import BoxParts, cross, flat, volume_centre, volume_local
 from winplay.player.common import LEVEL_CELL
 
 SEARCH_REACH = 48               # the grid reaches so many cells each way from the first
@@ -30,7 +30,7 @@ class WaySearch:
                  near=None, climb=SEARCH_CLIMB, every_side=False, avoid=()):
         self.origin, self.height = (origin[0], origin[1]), origin[2] if len(origin) > 2 else 0.0
         self.cell, self.reach, self.floor, self.climb = float(cell), int(reach), float(floor), float(climb)
-        self.box = (list(position), list(forward), list(up), list(extents))
+        self.box = BoxParts(list(position), list(forward), list(up), list(extents))
         self.middle = volume_centre(position, forward, up, extents)
         self.near, self.every_side = near, bool(every_side)
         self.round = None if near is None else near + 0.5 * math.hypot(extents[0], extents[1])
@@ -44,7 +44,7 @@ class WaySearch:
         self.not_goal = set()       # the places in the footprint that turned out not to be in the box
         self.tries = {}             # the pushes at a step so far
         self.forgiven, self.plans, self.failed, self.steps = 0, 0, 0, 0
-        self.low = self.high = 0.0  # the unit's height below and above the first floor's, at the most
+        self.low = self.high = 0.0  # the unit's height below and above the first floor's, at most
         self.goals = self.goal_cells()
         self.floors = self.goal_floors()
         self.span = (min([0] + self.floors) - 1, max([0] + self.floors) + 1)
@@ -63,10 +63,10 @@ class WaySearch:
 
     def within(self, cell):
         """Whether CELL is one of the grid's."""
-        if cell not in self.cells:          # (a plan asks thousands of times, and every step plans anew)
+        if cell not in self.cells:          # (a plan asks thousands of times, and every step plans again)
             middle = self.middle_of(cell)
             self.cells[cell] = abs(cell[0]) <= self.reach and abs(cell[1]) <= self.reach and \
-                not any(flat(middle, c) <= c[2] for c in self.avoid) and \
+                not any(flat(middle, place) <= radius for *place, radius in self.avoid) and \
                 (self.round is None or flat(middle, self.middle) <= self.round)
         return self.cells[cell]
 
@@ -190,7 +190,7 @@ class WaySearch:
         self.plans += 1
         if not any((c[0], c[1], k) not in self.not_goal for c in self.goals for k in self.floors):
             return None
-        half = 0.5 * math.hypot(self.box[3][0], self.box[3][1])
+        half = 0.5 * math.hypot(*self.box.extents[:2])
         low, high = min(self.floors), max(self.floors)
 
         away = {}                       # horizontal distance to the box's enclosing circle, in cells

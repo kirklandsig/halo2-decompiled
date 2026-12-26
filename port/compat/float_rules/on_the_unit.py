@@ -1,4 +1,5 @@
-"""port/compat/float_rules/on_the_unit.py: which results of a function are worked out on the float unit."""
+"""port/compat/float_rules/on_the_unit.py: part of a compiler pass over LLVM's text form (__init__.py): which results of
+a function are worked out on the float unit."""
 
 import float_order
 from float_rules.forms import EDGE, LOADED, PLACE, STORE, TOKEN, VARIABLE, plain
@@ -11,9 +12,9 @@ def held(function, whole):
     f, sources, on = function, set(), set()
     for i, (kind, m) in f.steps.items():
         if kind == "narrow":
-            # a double from another stretch was stored there: where the source narrows it, it means the rounded number
+            # a double from another basic block was stored there: where the source narrows it, it means the rounded number
             d = f.defined.get(m.group(3))
-            if d is None or f.stretch[d] == f.stretch[i]:
+            if d is None or f.block[d] == f.block[i]:
                 sources.add(i)
         elif kind == "call" and i not in f.rounded:
             sources.add(i)
@@ -33,8 +34,8 @@ def held(function, whole):
 
 class Beside:
     """The float unit beside SSE. The console's compiler chooses by whole expressions. An expression is what is worked out for
-    one purpose: its inner results are used nowhere else. What is used elsewhere too, or in another stretch, is a variable, and
-    so is a number that is read from memory once for several uses."""
+    one purpose: its inner results are used nowhere else. What is used elsewhere too, or in another basic block, is a variable,
+    and so is a number that is read from memory once for several uses."""
 
     def __init__(self, function, sources):
         self.f, self.sources = function, sources
@@ -45,7 +46,7 @@ class Beside:
     def once(self, i):
         """an inner result of an expression"""
         reads, f = self.f.reads(i), self.f
-        return len(reads) == 1 and f.here(i, reads[0]) and f.steps[i][1].group(1) not in f.divisors and \
+        return len(reads) == 1 and f.used_in_block(i, reads[0]) and f.steps[i][1].group(1) not in f.divisors and \
             not self.put_away(i, reads[0])
 
     def put_away(self, i, use):
@@ -62,9 +63,9 @@ class Beside:
         return kind in ("phi", "choice") and i not in self.f.merged and VARIABLE.search(plain(m.group(1)))
 
     def reads_behind(self, i):
-        """the uses of such a variable in the stretch that begins there"""
+        """the uses of such a variable in the basic block that begins there"""
         f = self.f
-        return [u for u in f.reads(i) if f.stretch[u] == f.stretch[i] + (f.steps[i][0] == "choice")]
+        return [u for u in f.reads(i) if f.block[u] == f.block[i] + (f.steps[i][0] == "choice")]
 
     def variables_in_memory(self):
         """the loads that are variables of SSE, and the places on the stack that are"""
@@ -73,7 +74,7 @@ class Beside:
             m = LOADED.match(line)
             if m and len(f.uses.get(m.group(1), ())) > 1:
                 place = f.lines[f.defined.get(m.group(2), 0)]
-                reads = [u for u in f.uses[m.group(1)] if f.stretch[u] == f.stretch[i]]
+                reads = [u for u in f.uses[m.group(1)] if f.block[u] == f.block[i]]
                 # What PORT_ROUNDED reads from the stack the float unit left there itself; and one of the game's own variables
                 # the console reads again behind a store, where clang sees that the store went elsewhere.
                 again = ("ptr @" in line or "ptr @" in place) and len(reads) > 1 and any(
@@ -120,7 +121,7 @@ class Beside:
             for i in list(lines):
                 for x in f.operands(i):
                     d = f.defined.get(x)
-                    if d is not None and d not in lines and self.arithmetic(d) and f.stretch[d] == f.stretch[root] and \
+                    if d is not None and d not in lines and self.arithmetic(d) and f.block[d] == f.block[root] and \
                             all(u in lines for u in f.uses[x]) and not self.put_away(d, i):
                         lines.add(d)
                         more = True
@@ -129,17 +130,17 @@ class Beside:
 
     def start(self, d, i, root):
         """what kind of value line d gives to line i of the expression that ends at root, or None where that decides nothing"""
-        f, here = self.f, self.f.stretch[d] == self.f.stretch[root]
+        f, here = self.f, self.f.block[d] == self.f.block[root]
         if d in self.unit and here:
             return "fresh" if d in self.sources and self.once(d) and reaches(f, d, i) else "float unit"
         if not here and self.reads_stored_field(i):
             return None
         if (self.arithmetic(d) or self.joined(d)) and d not in self.on:
             return "sse"
-        # (what the float unit made or what lay in memory another stretch reads from there, as it does a parameter, but for a
-        # loop)
+        # (what the float unit made or what lay in memory another basic block reads from there, as it does a parameter, but
+        # for a loop)
         if (self.arithmetic(d) or d in self.sources or d in self.shared or d in f.rounded) and (
-                here or f.stretch[root] in f.loops(f.stretch[d], False)):
+                here or f.block[root] in f.loops(f.block[d], False)):
             return "sse"
         return None
 
@@ -160,7 +161,7 @@ class Beside:
             self.unit.update(lines - self.stored)
         else:
             self.to_sse.update(d for k in lines for d in map(f.defined.get, f.operands(k))
-                               if d in self.unit and d not in lines and f.stretch[d] == f.stretch[i])
+                               if d in self.unit and d not in lines and f.block[d] == f.block[i])
 
     def takes_from_the_unit(self, i):
         """Is line i an unrounded return, a widening to double, a root or its like, or a number cut on the float unit"""
@@ -217,7 +218,7 @@ class Beside:
         variables = self.shared | {i for i in f.steps if self.arithmetic(i) and not self.once(i) and i not in self.on}
         more = set()
         for i in variables - self.only:
-            beside = [u for u in f.reads(i) if f.here(i, u)]
+            beside = [u for u in f.reads(i) if f.used_in_block(i, u)]
             if beside and all(u in self.on or widens(u) for u in beside) and (
                     i in self.shared or not self.starts_in_sse(i)):
                 more.add(i)

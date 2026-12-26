@@ -18,17 +18,22 @@ import re
 import shutil
 import subprocess
 import sys
+from collections import namedtuple
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
 
 
-# plain C inside the image, by its file name
+# Plain C sources the Mac adds to the game image.
 GUEST_C = ["port/macos/guest/strings.c"]
+
+BuildTools = namedtuple("BuildTools", "probe link arm env")
+CompiledSources = namedtuple("CompiledSources", "own units failed")
 
 
 def load(name, path):
+    """Load a build script from its path in the source tree."""
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -36,19 +41,15 @@ def load(name, path):
 
 
 def run(command, **more):
+    """Return the command's output or stop with the end of its diagnostics."""
     done = subprocess.run([str(c) for c in command], capture_output=True, text=True, **more)
     if done.returncode:
         sys.exit("link_game.py: %s failed:\n%s" % (Path(str(command[0])).name, (done.stdout + done.stderr)[-3000:]))
     return done.stdout
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--pc", default="mac", help="the PC pass's folder under build/port (mac)")
-    ap.add_argument("--jobs", type=int, default=8)
-    args = ap.parse_args()
-    os.chdir(ROOT)
-    pc, out = ROOT / "build/port" / args.pc, ROOT / "build/port/macos"
+def load_build_tools(pc, out):
+    """Check the PC link and load the build scripts with the Mac's compiler pass enabled."""
     plugin = out / "guest_bias.dylib"
     if not (pc / "objects.rsp").exists() or not plugin.exists():
         sys.exit("link_game.py: run port/macos/test/run.sh and port/macos/link_pc.sh first")
@@ -57,21 +58,29 @@ def main():
     arm = load("link_arm", ROOT / "port/compat/not_x86/link_arm.py")
     env = dict(os.environ, LC_ALL="C", LANG="C")
     arm.ENV = env
-    pool = concurrent.futures.ThreadPoolExecutor(args.jobs)
+    return BuildTools(probe, link, arm, env)
 
-    # Clear old objects first. Below, a game object qualifies for the link just by existing.
+
+def compile_game(out, jobs):
+    """Rebuild the game's arm64 objects and prepare the folders for the rest of the link."""
+    # Clear old objects first. The link takes a game object just because the file exists.
     game = ROOT / "build/port/macos-game/obj"
     shutil.rmtree(game, ignore_errors=True)
     print(run([sys.executable, "port/probe.py", "--compiler", "clang", "--target", "arm64-32", "--objects", "--opt", "2",
-               "--tag", "macos-game", "--jobs", args.jobs]).split("\n")[0])
+               "--tag", "macos-game", "--jobs", jobs]).split("\n")[0])
     for name in ("own", "units", "copies"):
         (out / name).mkdir(parents=True, exist_ok=True)
+    return game
 
-    # ---- Compile the inline function sources and the port files that run inside the game image.
+
+def compile_port_and_units(pc, out, tools, pool):
+    """Compile the port files that run in the image and the PC link's inline function sources."""
+    probe, link, arm, env = tools
     settings = argparse.Namespace(compiler="clang", target="arm64-32", std="gnu++11", cc="cdecl", compat="port/compat",
                                   platform="port/platform", host_dirs=[], game_build=True, no_game_build=False)
 
     def compile_one(job):
+        """Compile one source with the flags for its language and role in the image."""
         source, obj = job
         if source in GUEST_C:
             done = probe.arm_object(["clang", "--target=thumbv7-pc-windows-msvc", "-D__ELF__=1", "-DPORT_ARM64_32=1",
@@ -95,10 +104,14 @@ def main():
     bad = [done for done in pool.map(compile_one, jobs) if done[1]]
     print("units and the port's game-side files: %d of %d compile" % (len(jobs) - len(bad), len(jobs)))
     for source, _, text in bad:
-        print("  not built: %s: %s" % (source, next((l for l in text.split("\n") if "error" in l), "")[:200]))
+        print("  not built: %s: %s" % (source, next((line for line in text.split("\n") if "error" in line), "")[:200]))
     failed = {source for source, _, _ in bad}
+    return CompiledSources(own, units, failed)
 
-    # Follow the PC link order for the objects that have an arm64 counterpart.
+
+def collect_objects(pc, out, game, sources):
+    """Follow the PC link order, then append the remaining port objects and the Mac's guest C objects."""
+    own, units, failed = sources
     objects, seen = [], set()
     for path in map(Path, (pc / "objects.rsp").read_text().split()):
         stem = re.sub(r"^\d{5}_", "", path.stem)
@@ -114,23 +127,28 @@ def main():
     left = [s for s in own if s not in seen and own[s] not in failed]
     print("port files the PC list does not name:", " ".join(own[s] for s in left))
     objects += [out / "own" / (s + ".o") for s in left]
-
     objects += [out / "own" / (Path(f).stem + ".o") for f in GUEST_C if f not in failed]
+    return objects
 
-    # ---- Recreate the PC link's symbol aliases and choices between duplicate definitions.
-    def symbols(obj):
-        return [(line.split()[0], line.split()[1]) for line in run(["llvm-nm", "-P", obj]).splitlines()]
 
-    tables = dict(zip(objects, pool.map(symbols, objects)))
+def read_symbols(obj):
+    """Read the symbol names and type letters from one object."""
+    return [(line.split()[0], line.split()[1]) for line in run(["llvm-nm", "-P", obj]).splitlines()]
+
+
+def index_definitions(tables):
+    """List the objects that define each symbol in link order."""
     where = {}
     for obj, names in tables.items():
         for name, kind in names:
             if kind in "TDBRVWC":
                 where.setdefault(name, []).append(obj)
-    records = {m.group(1): name for name in where for m in [re.match(r"\?(\w+)@@3", name)] if m}
+    return where
 
-    # A joined name refers to a field at a fixed offset in a larger record.
-    # Make its separate definition weak so the linker can use the alias.
+
+def join_fields(pc, where):
+    """Recreate the PC link's aliases for fields at fixed offsets inside larger records."""
+    records = {m.group(1): name for name in where for m in [re.match(r"\?(\w+)@@3", name)] if m}
     weak, joins, unjoined = {}, [], 0
     with open(pc / "inside.tsv") as f:
         for row in csv.DictReader(f, delimiter="\t"):
@@ -140,11 +158,15 @@ def main():
                 unjoined += 1
                 continue
             joins.append('"%s" = "%s" + %s;' % (row["mangled"], records[row["record"]], row["at"]))
+            # Weaken the field's separate definition so the linker can use the alias.
             for obj in where[row["mangled"]]:
                 weak.setdefault(obj, []).append(row["mangled"])
+    return weak, joins, unjoined
 
-    # The object marked port_link_replaces_NAME supplies NAME. Weaken competing definitions
-    # in the newly compiled arm64 objects, including decorated forms of the name.
+
+def mark_port_replacements(tables, weak):
+    """Weaken definitions that compete with the port's replacements, including decorated names."""
+    # The object marked port_link_replaces_NAME supplies NAME.
     replaced = 0
     for marked, table in tables.items():
         for mark in [n[len("port_link_replaces_"):] for n, k in table if n.startswith("port_link_replaces_")]:
@@ -154,13 +176,27 @@ def main():
                 weak.setdefault(obj, []).extend(hits)
                 replaced += len(hits)
     print("%d names replaced by the port's" % replaced)
+
+
+def mark_duplicates(pc, objects, tables, where, weak):
+    """Weaken duplicate definitions in the objects the PC link set aside."""
     for path in (pc / "aside").glob("*.o"):
         stem = re.sub(r"^\d{5}_", "", path.stem)
         for obj in objects:
             if obj.stem == stem:
                 weak.setdefault(obj, []).extend(n for n, k in tables[obj] if k in "TDBR" and len(where[n]) > 1)
 
-    def copy(numbered):
+
+def prepare_link_objects(pc, out, arm, pool, objects):
+    """Apply the PC link's symbol choices to numbered arm64 copies and write the linker aliases."""
+    tables = dict(zip(objects, pool.map(read_symbols, objects)))
+    where = index_definitions(tables)
+    weak, joins, unjoined = join_fields(pc, where)
+    mark_port_replacements(tables, weak)
+    mark_duplicates(pc, objects, tables, where, weak)
+
+    def copy_object(numbered):
+        """Copy one object with the selected definitions weakened and decorated names rewritten."""
         number, obj = numbered
         new, names = out / "copies" / ("%05d_%s" % (number, obj.name)), out / "copies" / ("%05d.map" % number)
         # Use the same spelling for decorated names in the objects, joins.ld and the shared symbol table.
@@ -171,15 +207,18 @@ def main():
         names.unlink()
         return new
 
-    copies = list(pool.map(copy, enumerate(objects)))
+    copies = list(pool.map(copy_object, enumerate(objects)))
     memory = out / "memory.o"
     run(["clang", "--target=aarch64-linux-gnu", "-c", "port/macos/memory.s", "-o", memory])
     copies.append(memory)
     (out / "joins.ld").write_text("\n".join(joins).replace("@", "~") + "\n")
+    return copies, joins, unjoined
 
-    # ---- a stand-in for every name that is still missing
+
+def find_missing_symbols(pool, copies, joins):
+    """Find the names still missing after accounting for aliases, constructors and shared variables."""
     defined, wanted = set(), set()
-    for names in pool.map(symbols, copies):
+    for names in pool.map(read_symbols, copies):
         for name, kind in names:
             if kind == "U":
                 wanted.add(name)
@@ -190,12 +229,17 @@ def main():
     places = {n.replace("@", "~"): 0x1f000000 + i * 0x1000 for i, n in enumerate(shared)}
     missing = sorted(wanted - defined - set(places))
     data = [n for n in missing if re.search(r"~~3|^\?\?_(?![UV])", n)]
+    return missing, data, places
+
+
+def build_stand_ins(out, missing, data, places):
+    """Assemble storage for missing data and calls through loader slots for missing functions."""
     text = []
     for name in missing:
         if name in data:
             text.append('.section ".bss.stand_in","aw",%%nobits\n.p2align 4\n.globl "%s"\n"%s":\n.skip 4096\n' % (name, name))
         else:
-            # through a slot the loader fills with the Mac's function of that name; an empty one stops the run
+            # The loader fills the slot with the Mac function of that name. An empty slot stops the run.
             text.append('.section ".text.stand_in","ax"\n.globl "{0}"\n.type "{0}",%function\n"{0}":\n'
                         'adrp x16, "port_mac_slot.{0}"\nldr x16, [x16, :lo12:"port_mac_slot.{0}"]\n'
                         'cbz x16, 1f\nbr x16\n1:\nbrk #1\n'
@@ -210,12 +254,37 @@ def main():
     run(["clang", "--target=aarch64-linux-gnu", "-c", out / "stand_ins.s", "-o", out / "stand_ins.o"])
     (out / "stand_ins.txt").write_text("\n".join(missing) + "\n")
 
+
+def link_image(out, copies):
+    """Link the ordered objects and stand-ins into the loader's arm64 image."""
     (out / "objects.rsp").write_text("\n".join(map(str, copies + [out / "stand_ins.o"])) + "\n")
     program = out / "game.elf"
     program.unlink(missing_ok=True)
     run(["ld.lld", "-static", "--allow-multiple-definition", "--no-demangle", "-e", "0", "--image-base=0x20000000",
          "-z", "max-page-size=0x4000", "-z", "separate-loadable-segments", "@" + str(out / "objects.rsp"),
          out / "joins.ld", "-o", program])
+    return program
+
+
+def main():
+    """Build the Mac game image from the PC link's lists and report what went into it."""
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--pc", default="mac", help="the PC pass's folder under build/port (mac)")
+    ap.add_argument("--jobs", type=int, default=8)
+    args = ap.parse_args()
+    os.chdir(ROOT)
+    pc, out = ROOT / "build/port" / args.pc, ROOT / "build/port/macos"
+    tools = load_build_tools(pc, out)
+    pool = concurrent.futures.ThreadPoolExecutor(args.jobs)
+
+    game = compile_game(out, args.jobs)
+    sources = compile_port_and_units(pc, out, tools, pool)
+    objects = collect_objects(pc, out, game, sources)
+    copies, joins, unjoined = prepare_link_objects(pc, out, tools.arm, pool, objects)
+    missing, data, places = find_missing_symbols(pool, copies, joins)
+    build_stand_ins(out, missing, data, places)
+    program = link_image(out, copies)
+
     print("%d objects, %d names joined (%d rows had no such name here), %d stand-ins (%d of them data)" %
           (len(copies), len(joins), unjoined, len(missing), len(data)))
     print("%s: %d bytes" % (program.relative_to(ROOT), program.stat().st_size))

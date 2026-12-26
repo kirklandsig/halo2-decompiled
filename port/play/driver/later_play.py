@@ -3,7 +3,7 @@ driver/levels/later.py."""
 import math
 
 from driver import watches
-from driver.conditions import At, device_value, global_place
+from driver.conditions import At, StepKey, device_value, global_place
 from driver.geometry import box, centre, flat, inside
 from driver.later_rides import OFFER
 from driver.level_changes import KEPT
@@ -55,8 +55,8 @@ class LaterPlay:
             del s[k]
         i = level["goals"].index(goal) if goal in level["goals"] else 0
         s.update({"level": level["thousand"] // 1000 + 3, "later": count, "play": seconds, "max_tick": tick, "goal": i,
-                  "passed": [(g, 0) for g in level["goals"][:i]], "fixed": None, "fa_settled": True, "moved_once": True,
-                  "origin": (0.0, 0.0, 0.0), "fa": 0.0, "planner": planner})
+                  "passed": [(g, 0) for g in level["goals"][:i]], "fixed": None, "start_facing_settled": True, "moved_once": True,
+                  "origin": (0.0, 0.0, 0.0), "start_facing": 0.0, "planner": planner})
         self.send(["+0 stick left 0 0", "+0 stick right 0 0"])
         self.log("%.1f s: the %s level's play begins (tick %d) at goal %s; the unit at %s" % (
             seconds, level["name"], tick, self.goal, self.where(pos)))
@@ -99,7 +99,7 @@ class LaterPlay:
                 s.pop("planner").close()
                 self.forget(("later_way", "later_left", "later_foe", "ground", "ground_asked"))
             self.later_watch(later.LEVELS[count])
-        s["fw_seen"] = fw
+        s["facing"] = fw
         self.later_ground(tick, reads, pos)
         self.tell_devices(tick, reads)
         self.tell_scripts(tick, scripts)
@@ -107,7 +107,7 @@ class LaterPlay:
 
     def tell_devices(self, tick, reads):
         """How far the waits' devices have come, to the log: at a quarter's change and at each end."""
-        told = self.s.setdefault("later_dev", {})
+        told = self.s.setdefault("devices_told", {})
         for n in self.later_devices:
             v = device_value(reads, n)
             if v is not None and (abs(v - told.get(n, -9.0)) >= 0.25 or v in (0.0, 1.0) and told[n] != v):
@@ -119,9 +119,10 @@ class LaterPlay:
         far the level has come."""
         s = self.s
         was = s.setdefault("later_threads", {})
-        if not scripts or not scripts[1]:
+        _, running = scripts or (None, None)
+        if not running:
             return
-        now = s["later_threads"] = {thread[2]: len(thread[5]) for thread in scripts[1] if thread[5]}
+        now = s["later_threads"] = {thread.script: len(thread.frames) for thread in running if thread.frames}
         words = ["%s: %s" % (word, ", ".join(map(str, sorted(some)))) for word, some in (
             ("begun", now.keys() - was.keys()), ("ended", was.keys() - now.keys())) if some]
         if words:
@@ -196,17 +197,18 @@ class LaterPlay:
     def taken_away(self, seconds, tick, pos, goal, volume):
         """Whether the volume's scene has put the unit elsewhere before a sample has seen it inside. True when the
         goal is passed by that."""
-        was, self.s["at_once"] = self.s.get("at_once"), (goal, tick, pos)
-        if not was or was[0] != goal or not 0 < tick - was[1] < 90 or math.dist(was[2], pos) <= 6.0 or not volume or \
-                flat(was[2], centre(volume)) >= max(volume[4][:2]):
+        was_goal, was_tick, was_at = self.s.get("at_once") or (None, tick, pos)
+        self.s["at_once"] = goal, tick, pos
+        if was_goal != goal or not 0 < tick - was_tick < 90 or math.dist(was_at, pos) <= 6.0 or not volume or \
+                flat(was_at, centre(volume)) >= max(volume.extent[:2]):
             return False
-        self.passed(seconds, tick, pos, "its scene has put the unit %.0f away" % math.dist(was[2], pos))
+        self.passed(seconds, tick, pos, "its scene has put the unit %.0f away" % math.dist(was_at, pos))
         return True
 
     # ---- the steps of a wait
 
     def step_now(self, goal, tick):
-        """The step a wait is at, as (its index, since when). After a set back the waits begin anew, as does one
+        """The step a wait is at, as (its index, since when). After a set back the waits begin again, as does one
         whose step is past the end of its list after the files are loaded again."""
         s, at = self.s, self.s.setdefault("later_step", {})
         if s.get("step_tick", tick) > tick + 50:
@@ -230,15 +232,15 @@ class LaterPlay:
             return
         if what == "use":
             on_plate = bool(front and n and steps[n - 1][0] in ("fall", "use"))
-            self.use_control(seconds, tick, reads, pos, fw, (goal, n), about, front, on_plate)
+            self.use_control(seconds, tick, reads, pos, fw, StepKey(goal, n), about, front, on_plate)
         elif what == "fall":
-            self.fall_in(seconds, tick, reads, pos, fw, (goal, n), about)
+            self.fall_in(seconds, tick, reads, pos, fw, StepKey(goal, n), about)
         elif what == "leap":
             self.leap(tick, pos, fw, about, front)
         elif what == "spring":
             self.later_spring(seconds, tick, reads, pos, fw, goal, about, front, edge)
         elif what == "stand":
-            self.stand_near(seconds, tick, reads, pos, fw, (goal, n), about)
+            self.stand_near(seconds, tick, reads, pos, fw, StepKey(goal, n), about)
         elif what == "board":
             self.later_board(seconds, tick, reads, pos, fw, about)
         elif what == "aboard":
@@ -256,7 +258,7 @@ class LaterPlay:
     def step_ends(self, seconds, tick, pos, goal, conditions, at):
         """Whether one of the step's conditions holds: on to the next step, to the first one again, or past the goal."""
         s, steps = self.s, self.later_level()["waits"][goal]
-        n = s["later_step"][goal][0]
+        n, _ = s["later_step"][goal]
         name, why = next(((c[0], why) for c, why in ((c, self.holds(c, at)) for c in conditions) if why), (None, None))
         if why is None:
             return False
@@ -310,4 +312,5 @@ class LaterPlay:
         """What the step that the goal's wait is at does, or None where the goal is none."""
         goal, level = self.goal, self.later_level()
         steps = level["waits"].get(goal) if level and isinstance(goal, str) else None
-        return steps[self.s.get("later_step", {}).get(goal, (0, 0))[0]][0] if steps else None
+        n, _ = self.s.get("later_step", {}).get(goal, (0, 0))
+        return steps[n][0] if steps else None

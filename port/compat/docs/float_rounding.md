@@ -7,30 +7,32 @@ float operation. clang also rounds at a cast to float or an assignment to a floa
 
 For optimised PC builds, `port/probe.py` and `port/link.py` put `float_unit.py` before
 clang in the compiler command. It runs clang up to the end of optimisation, rewrites the
-arithmetic that belongs on x87 to use doubles, then runs clang to make the object. The
-files of `float_rules/` have the rules below, one for each step that a function goes
-through (`__init__.py` names them in order). The game's source stays as it is. For ARM
+arithmetic that belongs on x87 to use doubles, then runs clang to make the object. What
+rewrites it is `float_rules/`, a compiler pass over LLVM's text form (LLVM IR). Its files
+have the rules below, one for each step that a function goes through (`__init__.py` names
+them in order). It works by basic blocks, runs of instructions without a branch, and by
+the liveness of each value, from where it is made to its last use. The game's source stays as it is. For ARM
 builds `not_x86/console_floats.py` applies the same rules between the steps that make an
 object there.
 
 | Where the console's compiler | the value |
 | --- | --- |
 | may not use SSE in a file (its line of flags has no `/arch:SSE`) | every step of float arithmetic is on the float unit, over branches and loops |
-| may use SSE | x87 takes square roots, sines and the like, unrounded float returns and conversions from double or unsigned integer to float. It also takes arithmetic that starts from one of these before the next branch, or serves only one of these operations or a return |
+| may use SSE | x87 takes square roots, sines and the like, unrounded float returns and conversions from double or unsigned integer to float. It also takes arithmetic that starts from one of these in the same basic block, or serves only one of these operations or a return |
 | has a variable that nothing but the float unit reads where it is made (`real m = a * b; ... sin(x) * m ... cos(x) * m`) | it is on the float unit too, unless it starts from what SSE has worked out. Numbers in memory do not count as that: the float unit reads them from there |
 | reads such a value with SSE, in a loop, or behind a call of another function | it is stored, so rounded, where it is made; a step right behind the store that begins with it still has it unrounded, and a sum of squares (`sqrt(x * x + y * y)`) begins with the square of the value made last |
 | takes the root of a vector (`_mm_sqrt_ss`) while such a value waits | it goes on waiting, but for one that has to last over a branch as well |
-| comes to a choice between two floats, to a step in one arm of a branch (`if (c) t *= x`), or to the truth of a comparison that is kept or is one part of a condition | that is a branch, though clang folds it: a stretch of code ends there |
+| comes to a choice between two floats, to a step in one arm of a branch (`if (c) t *= x`), or to the truth of a comparison that is kept or is one part of a condition | that is a branch, though clang folds it: a basic block ends there |
 | has a variable that the arms of a branch set, in a file with SSE | it is in memory where they meet, each arm rounds what it sets |
 | reads a field behind a branch that the function itself has stored ahead of it | the float unit reads it from memory, so the arithmetic with it is the unit's; a variable would be SSE's |
 | makes a value of what a call returned, and calls another function before the value is used | it is stored, so rounded, ahead of the second call |
-| works on a variable in place in an arm (`if (t > limit) t *= x`), in a file without SSE | it stays on the unit on every way |
+| works on a variable in place in an arm (`if (t > limit) t *= x`), in a file without SSE | it stays on the unit on every path |
 | returns a float at several places | each return has its own value on the float unit; a variable that is returned has one place in memory |
 | returns a float that it worked out in SSE, or read from memory, from one of the 186 functions in `float_returns.txt` | it comes back in a register of SSE, rounded, and the caller goes on in SSE. The console's linker chose this where it saw all callers; a virtual function, or one called through a pointer, returns on the float unit |
 | makes a float a byte or another unsigned number (`(byte)(x * 255.0f)`) | what is cut off is worked out on the float unit; for a signed number it is SSE's |
 | needs values in a different order from the one on the x87 stack | of three values used in turn, the third is stored. Across a branch, a value is stored if one below it must be used or discarded first |
 | needs a value beyond two branches, each with an arm that does without the value | the value is stored |
-| takes the root, the sine or the like of one number twice | it is worked out once; so is a sum that a root and another line of the same stretch need. The number counts as a variable |
+| takes the root, the sine or the like of one number twice | it is worked out once; so is a sum that a root and another line of the same basic block need. The number counts as a variable |
 | adds a number to a field through another pointer (`x += *step`) and reads the field again | the next step still has the sum, the later ones the rounded field; a field that a loop adds up is rounded in each turn, a variable is not |
 | divides by a constant, or divides several numbers by the same divisor | multiplies by the reciprocal. A shared reciprocal is computed once, even under a square root. In a product the computed factors come first, then the reciprocal, then parameters and constants. A division of two whole numbers stays separate. So does `(b - c) / (a * 2)` when other divisions repeat `a * 2` without giving it a name |
 

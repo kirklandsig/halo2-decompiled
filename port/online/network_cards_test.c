@@ -1,0 +1,219 @@
+/* port: whether the game goes on while the system takes its time over the list
+   of this PC's network cards (online_host_cards.c).
+
+   The test's own call stands in for the system's (a linker's wrap of
+   port_net_host_cards): it gives made-up cards, and can keep the thread that
+   asks for as long as the test wants. The port's clock is the test's too, and a
+   frame moves it by 16 ms, so each check is exact on a busy PC. No socket is
+   opened and nothing is sent. PORT_ONLINE_PORT_BASE has to be set, so that no
+   port of the PC's is taken.
+
+   With the word "alone" no thread starts (a wrap of pthread_attr_init), and the
+   game asks for itself. */
+#include <pthread.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "online_host.h"
+#include "online_host_system.h"
+
+#define FRAME 16                          /* milliseconds */
+#define FRAMES_IN(milliseconds) (((milliseconds) + FRAME - 1) / FRAME)
+
+static int checks, passed;
+
+/* counts a check and prints how it went */
+static void check(int ok, const char *what)
+{
+	checks++;
+	passed += ok != 0;
+	printf("  %s: %s\n", ok ? "ok  " : "FAIL", what);
+	fflush(stdout);
+}
+
+/* ---- what stands in for the system ---- */
+
+static const struct port_net_card made_up[2] = {
+	{ { 203, 0, 113, 5 }, { 255, 255, 255, 192 }, { 203, 0, 113, 63 } },
+	{ { 198, 51, 100, 7 }, { 255, 255, 255, 0 }, { 198, 51, 100, 255 } },
+};
+static const unsigned char friends_pc[4] = { 203, 0, 113, 6 };
+
+static unsigned long game;                /* the test's own thread, which stands for the game's */
+static int cards_there = 1;               /* how many of made_up the PC has */
+static int held;                          /* 1: an answer to another thread waits until it is 0 again */
+static int asked_by_game, asked_by_thread;
+static int waiting;                       /* 1: the thread that asks is kept so now */
+static int no_threads;
+#define CLOCK_START 5000
+static unsigned int clock_now = CLOCK_START; /* the test's clock, in milliseconds */
+
+/* a number of the calling thread's */
+static unsigned long this_thread(void)
+{
+#ifdef _WIN32
+	return port_host_thread_id();
+#else
+	return (unsigned long)pthread_self();
+#endif
+}
+
+/* a number that both threads read and write */
+static int seen(const int *value) { return __atomic_load_n(value, __ATOMIC_ACQUIRE); }
+static void put(int *value, int to) { __atomic_store_n(value, to, __ATOMIC_RELEASE); }
+
+/* gives the made-up cards, and keeps another thread than the game's for as long as the test holds the answer back */
+int __wrap_port_net_host_cards(struct port_net_card *cards, int room)
+{
+	int count;
+	(void)room;
+	if (this_thread() == game)
+		asked_by_game++;
+	else
+	{
+		__atomic_add_fetch(&asked_by_thread, 1, __ATOMIC_ACQ_REL);
+		if (seen(&held))
+			put(&waiting, 1);
+		while (seen(&held))
+			port_net_host_pause();
+		put(&waiting, 0);
+	}
+	count = seen(&cards_there);
+	memcpy(cards, made_up, (size_t)count * sizeof(*cards));
+	return count;
+}
+
+unsigned int PORT_NET_CALL __wrap_port_net_milliseconds(void) { return clock_now; }
+
+int __real_pthread_attr_init(pthread_attr_t *attributes);
+int __wrap_pthread_attr_init(pthread_attr_t *attributes)
+{
+	return no_threads ? -1 : __real_pthread_attr_init(attributes);
+}
+
+/* ---- the game ---- */
+
+/* a frame of the game's: what it asks of the network in each. Whether it has its
+   address, its friend is near, and a search goes out on so many networks */
+static int frame_has(int networks)
+{
+	struct port_net_way ways[PORT_NET_WAYS_MAX];
+	unsigned char address[4];
+	unsigned int base;
+	int there;
+	clock_now += FRAME;
+	there = !port_net_title(address, &base) && !memcmp(address, made_up[0].address, 4);
+	return port_net_broadcast(ways, PORT_NET_WAYS_MAX) == networks && port_net_place(friends_pc) == PORT_NET_PLACE_NEAR && there;
+}
+
+/* how many of so many frames are so */
+static int frames_have(int networks, int frames)
+{
+	int i, good = 0;
+	for (i = 0; i < frames; i++)
+		good += frame_has(networks);
+	return good;
+}
+
+/* plays frames until the thread asks and is kept, each a little of the PC's own
+   time apart: whether it came to that, and each frame was so. A minute at most,
+   for a thread that never asks, and not once the game had to ask for itself */
+static int plays_until_asked(int networks)
+{
+	int i, good = 1;
+	for (i = 0; i < 60000 && !seen(&waiting) && asked_by_game == 1; i++)
+	{
+		good = frame_has(networks) && good;
+		port_net_host_pause();
+	}
+	return good && seen(&waiting);
+}
+
+/* ---- the checks ---- */
+
+/* the game's first call has to have its list at once */
+static void first_list(void)
+{
+	check(frame_has(1) && asked_by_game == 1 && !seen(&asked_by_thread),
+		"the first list is there when the game asks for it: the game's own thread has asked, once");
+	/* as in a session, in which a card that comes does not change the address */
+	port_net_keep(1);
+}
+
+/* the system takes three seconds over a list, in which a card has come */
+static void slow_answer(void)
+{
+	const int three = FRAMES_IN(3000);
+	int asked, i;
+	put(&held, 1);
+	asked = plays_until_asked(1);
+	check(asked && frames_have(1, three) == three && seen(&waiting),
+		"the asking takes three seconds, and the game's frames go on with the cards it knows");
+	check(asked_by_game == 1 && seen(&asked_by_thread) == 1, "none of them asks for itself, and nobody asks twice meanwhile");
+	put(&cards_there, 2);
+	put(&held, 0);
+	for (i = 0; i < 60000 && !frame_has(2); i++)
+		port_net_host_pause();
+	check(i < 60000 && asked_by_game == 1, "a card that came is in the list that the game takes after the answer");
+}
+
+/* in the menus, with no session on, a card that came has the port give its
+   address up for a moment, so that the game's transport starts anew and tells the
+   others of it. That moment must not last until a slow system answers. */
+static void card_in_the_menus(void)
+{
+	unsigned char address[4];
+	unsigned int base;
+	int i, down = 0;
+	port_net_keep(0);
+	for (i = 0; i < 60000 && frame_has(2); i++)
+		port_net_host_pause();
+	put(&held, 1);
+	for (; down <= FRAMES_IN(2000) && port_net_title(address, &base); down++)
+		clock_now += FRAME;
+	check(i < 60000 && down > 0 && down <= FRAMES_IN(1000), "in the menus the address is back a second later, whatever the system does");
+	port_net_keep(1);
+	put(&held, 0);
+}
+
+/* the system does not answer any more. (The log has to say so once: build_test.py counts the lines) */
+static void no_answer(void)
+{
+	const int long_wait = FRAMES_IN(15000);
+	int asked, before;
+	put(&held, 1);
+	asked = plays_until_asked(2);
+	before = seen(&asked_by_thread);
+	check(asked && frames_have(2, long_wait) == long_wait && asked_by_game == 1 && seen(&asked_by_thread) == before,
+		"an answer that never comes: the game keeps the list it has");
+	check((unsigned int)before <= (clock_now - CLOCK_START) / 1000, "the system was asked once a second at most");
+}
+
+/* no thread starts, so the game asks for itself, as often as it did before there was one */
+static void without_a_thread(void)
+{
+	const int second = FRAMES_IN(1000);
+	put(&cards_there, 2);
+	check(frames_have(1, second - 1) == second - 1 && asked_by_game == 1, "with no thread the game asks for itself, not before a second has gone");
+	check(frame_has(2) && asked_by_game == 2, "and has the new list in the same frame");
+	check(frames_have(2, 5 * second) == 5 * second && asked_by_game == 7 && !seen(&asked_by_thread), "once a second, no more and no less");
+}
+
+int main(int argc, char **argv)
+{
+	game = this_thread();
+	no_threads = argc > 1 && !strcmp(argv[1], "alone");
+	first_list();
+	if (no_threads)
+		without_a_thread();
+	else
+	{
+		slow_answer();
+		card_in_the_menus();
+		no_answer();
+	}
+	/* (the program ends here with the thread still kept, as a player may quit then) */
+	printf("%d of %d checks pass\n", passed, checks);
+	fflush(stdout);
+	return passed != checks;
+}

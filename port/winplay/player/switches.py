@@ -26,9 +26,9 @@ class Switches:
 
     def fresh(self):
         self.switched = []              # each one's note
-        Switches.anew(self)
+        Switches.begin_again(self)
 
-    def anew(self):
+    def begin_again(self):
         """What is kept only until the level is set back."""
         self.pressed = set()            # the "press" lines' switches used since the last set back
         self.other_ways = {}            # a volume: how often its way was changed for another

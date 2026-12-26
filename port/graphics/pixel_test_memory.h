@@ -182,104 +182,133 @@ static void test_depth_buffer_read_as_colours(void)
 		(unsigned long)wrong, (unsigned long)first_got, (unsigned long)first_wanted);
 }
 
-/* A colour target over a depth target's memory, as the title menus put a 160 x 120 one over the first light pass's
-   shadow map in every frame. Where the colour target does not draw, the depth target's words must stay.
+struct depth_strip_targets
+{
+	D3DSurface depth, colour, strip;
+};
 
-   A 64 x 32 depth target gets two clears and is locked for its words; then it gets the same two clears again. A 64 x 16
-   colour target over its first 16 rows gets a quad, with no clear. The memory must then hold the quad's colour and,
-   everywhere else, the depth words. On a card with compute shaders, and without its check, the backend carries the words
-   from the depth image on the host device: no image comes to the memory before the lock */
+/* Places the depth target, its matching colour target for the clears and a 16-row strip over the same memory. */
+static void make_depth_strip_targets(depth_strip_targets *targets, D3DTexture *memory)
+{
+	memset(&targets->depth, 0, sizeof(targets->depth));
+	targets->depth.Common = SURFACE_HEADER;
+	targets->depth.Data = memory ? memory->Data : 0;
+	targets->depth.Format = DEPTH_LEVEL;
+	targets->depth.Size = (3u << 24) | (31u << 12) | 63u;
+	targets->colour = targets->depth;
+	targets->colour.Format = COLOR_LEVEL;
+	targets->strip = targets->colour;
+	targets->strip.Size = (3u << 24) | (15u << 12) | 63u;
+}
+
+/* Saves the depth words through a lock, then repeats both clears so the draw sees a fresh depth image. */
+static void prepare_depth_words(depth_strip_targets *targets, D3DTexture *memory, DWORD *depth_words)
+{
+	for (int pass = 0; pass < 2; pass++)
+	{
+		D3DDevice_SetRenderTarget(&targets->colour, &targets->depth);
+		set_viewport(0, 0, 64, 32);
+		D3DDevice_Clear(0, NULL, CLEAR_DEPTH | CLEAR_STENCIL, 0, 0.25f, 0x5a);
+		set_viewport(16, 8, 32, 16);
+		D3DDevice_Clear(0, NULL, CLEAR_DEPTH | CLEAR_STENCIL, 0, 0.75f, 0xa5);
+		if (pass == 0)
+		{
+			D3DLOCKED_RECT locked;
+			D3DDevice_SetRenderTarget(g_back, g_depth);
+			D3DTexture_LockRect(memory, 0, &locked, NULL, 0);
+			for (int y = 0; y < 32; y++)
+				memcpy(depth_words + y * 64, (BYTE const *)locked.pBits + y * locked.Pitch, 64 * 4);
+			D3DTexture_UnlockRect(memory, 0);
+		}
+	}
+}
+
+/* Draws the colour quad on the strip without clearing the depth words underneath. */
+static void draw_colour_quad_on_strip(D3DSurface *strip)
+{
+	D3DDevice_SetRenderTarget(strip, NULL);
+	set_viewport(0, 0, 64, 16);
+	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
+	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
+	D3DDevice_SetTexture(0, NULL);
+	set_text_registers(1.0f, 1.0f);
+	plain_program(0, SHOW_VERTEX_COLOR);
+	solid(8, 2, 24, 6, 0xff3366cc);
+	D3DDevice_SetRenderTarget(g_back, g_depth);
+	set_viewport(0, 0, g_width, g_height);
+}
+
+struct depth_word_errors
+{
+	DWORD wrong, first_got, first_wanted;
+};
+
+/* Checks the quad to within one step per channel and every depth word outside it exactly. */
+static bool strip_preserves_depth_words(D3DTexture *memory, DWORD const *depth_words, depth_word_errors *errors)
+{
+	bool words = true;
+	D3DLOCKED_RECT locked;
+	D3DTexture_LockRect(memory, 0, &locked, NULL, 0);
+	for (int y = 0; y < 32; y++)
+		for (int x = 0; x < 64; x++)
+		{
+			DWORD got = ((DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch))[x];
+			bool in_quad = x >= 8 && x < 24 && y >= 2 && y < 6;
+			DWORD wanted = in_quad ? 0xff3366ccu : depth_words[y * 64 + x];
+			bool same = got == wanted;
+			if (in_quad)
+			{
+				same = true;
+				for (int shift = 0; shift < 32; shift += 8)
+				{
+					int a = (int)((got >> shift) & 0xff), b = (int)((wanted >> shift) & 0xff);
+					if (a - b > 1 || b - a > 1)
+						same = false;
+				}
+			}
+			if (!same)
+			{
+				if (!errors->wrong++)
+				{
+					errors->first_got = got;
+					errors->first_wanted = wanted;
+				}
+				words = false;
+			}
+		}
+	D3DTexture_UnlockRect(memory, 0);
+	/* The two depth clears must give different words. */
+	return words && depth_words[0] != depth_words[10 * 64 + 20];
+}
+
+/* Checks that a colour target over a depth target changes only the words inside its quad.
+   In every frame the title menus put a 160 x 120 colour target over the first light pass's shadow map.
+   Here the strip covers the first 16 rows of a 64 x 32 target. With compute shaders and the backend's check off,
+   the host device carries the depth words without copying an image to memory before the lock. */
 static void test_colour_target_over_depth_target(void)
 {
 	D3DTexture *memory = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, (D3DFORMAT)LINEAR_32, D3DRTYPE_TEXTURE);
-	static D3DSurface depth_surface, colour_surface, strip_surface;
+	static depth_strip_targets targets;
 	static DWORD depth_words[64 * 32];
-	D3DLOCKED_RECT locked;
 	unsigned long carried_before = port_vulkan_depth_carried(), carried_after = carried_before;
 	unsigned long targets_before[8], targets_drawn[8];
 	bool words = memory != NULL;
-	DWORD wrong = 0, first_got = 0, first_wanted = 0;
-	/* three headers over the one memory: the depth target, a colour target of its size for the clears, and the strip */
-	memset(&depth_surface, 0, sizeof(depth_surface));
-	depth_surface.Common = SURFACE_HEADER;
-	depth_surface.Data = memory ? memory->Data : 0;
-	depth_surface.Format = DEPTH_LEVEL;
-	depth_surface.Size = (3u << 24) | (31u << 12) | 63u;
-	colour_surface = depth_surface;
-	colour_surface.Format = COLOR_LEVEL;
-	strip_surface = colour_surface;
-	strip_surface.Size = (3u << 24) | (15u << 12) | 63u;
+	depth_word_errors errors = { 0, 0, 0 };
+	make_depth_strip_targets(&targets, memory);
 	port_backend_counts(targets_before);
 	memcpy(targets_drawn, targets_before, sizeof(targets_drawn));
 	if (memory)
 	{
-		for (int pass = 0; pass < 2; pass++)
-		{
-			D3DDevice_SetRenderTarget(&colour_surface, &depth_surface);
-			set_viewport(0, 0, 64, 32);
-			D3DDevice_Clear(0, NULL, CLEAR_DEPTH | CLEAR_STENCIL, 0, 0.25f, 0x5a);
-			set_viewport(16, 8, 32, 16);
-			D3DDevice_Clear(0, NULL, CLEAR_DEPTH | CLEAR_STENCIL, 0, 0.75f, 0xa5);
-			if (pass == 0)
-			{
-				/* the depth target's words, as a lock gives them */
-				D3DDevice_SetRenderTarget(g_back, g_depth);
-				D3DTexture_LockRect(memory, 0, &locked, NULL, 0);
-				for (int y = 0; y < 32; y++)
-					memcpy(depth_words + y * 64, (BYTE const *)locked.pBits + y * locked.Pitch, 64 * 4);
-				D3DTexture_UnlockRect(memory, 0);
-			}
-		}
-		/* the strip's quad */
+		prepare_depth_words(&targets, memory, depth_words);
 		port_backend_counts(targets_before);
 		carried_before = port_vulkan_depth_carried();
-		D3DDevice_SetRenderTarget(&strip_surface, NULL);
-		set_viewport(0, 0, 64, 16);
-		D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
-		D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
-		D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
-		D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
-		D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
-		D3DDevice_SetTexture(0, NULL);
-		set_text_registers(1.0f, 1.0f);
-		plain_program(0, SHOW_VERTEX_COLOR);
-		solid(8, 2, 24, 6, 0xff3366cc);
-		D3DDevice_SetRenderTarget(g_back, g_depth);
-		set_viewport(0, 0, g_width, g_height);
+		draw_colour_quad_on_strip(&targets.strip);
 		carried_after = port_vulkan_depth_carried();
 		port_backend_counts(targets_drawn);
-		/* the memory: the quad's colour within a step, all other words exactly */
-		D3DTexture_LockRect(memory, 0, &locked, NULL, 0);
-		for (int y = 0; y < 32; y++)
-			for (int x = 0; x < 64; x++)
-			{
-				DWORD got = ((DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch))[x];
-				bool in_quad = x >= 8 && x < 24 && y >= 2 && y < 6;
-				DWORD wanted = in_quad ? 0xff3366ccu : depth_words[y * 64 + x];
-				bool same = got == wanted;
-				if (in_quad)
-				{
-					same = true;
-					for (int shift = 0; shift < 32; shift += 8)
-					{
-						int a = (int)((got >> shift) & 0xff), b = (int)((wanted >> shift) & 0xff);
-						if (a - b > 1 || b - a > 1)
-							same = false;
-					}
-				}
-				if (!same)
-				{
-					if (!wrong++)
-					{
-						first_got = got;
-						first_wanted = wanted;
-					}
-					words = false;
-				}
-			}
-		D3DTexture_UnlockRect(memory, 0);
-		/* the two depth clears differ, so the words do */
-		words = words && depth_words[0] != depth_words[10 * 64 + 20];
+		words = strip_preserves_depth_words(memory, depth_words, &errors);
 		D3DDevice_SetRenderState(D3DRS_CULLMODE, D3DCULL_CCW);
 		plain_program(3, SHOW_TEXEL);
 		D3DResource_Release(memory);
@@ -293,8 +322,8 @@ static void test_colour_target_over_depth_target(void)
 			targets_drawn[COPIES_BACK] == targets_before[COPIES_BACK] : carried_after == carried_before));
 	printf("note a depth image parked: words carried on the host device %lu, images copied to the memory before the "
 		"lock %lu; %lu words wrong (the first %08lx, wanted %08lx)\n", carried_after - carried_before,
-		targets_drawn[COPIES_BACK] - targets_before[COPIES_BACK], (unsigned long)wrong, (unsigned long)first_got,
-		(unsigned long)first_wanted);
+		targets_drawn[COPIES_BACK] - targets_before[COPIES_BACK], (unsigned long)errors.wrong,
+		(unsigned long)errors.first_got, (unsigned long)errors.first_wanted);
 }
 
 /* A texture written again between two draws of a frame, through the pointer its first lock gave, with no lock between.
@@ -371,65 +400,119 @@ static void test_texture_written_between_draws(void)
 		(unsigned long)wrong);
 }
 
+/* Fills A and B with distinct patterns and keeps the pointer from A's lock for the writes between draws. */
+static void fill_busy_textures(D3DTexture *a, D3DTexture *b, D3DLOCKED_RECT *locked_a)
+{
+	D3DLOCKED_RECT locked_b;
+	D3DTexture_LockRect(a, 0, locked_a, NULL, 0);
+	D3DTexture_LockRect(b, 0, &locked_b, NULL, 0);
+	for (long y = 0; y < 32; y++)
+		for (long x = 0; x < 64; x++)
+		{
+			((DWORD *)((BYTE *)locked_a->pBits + y * locked_a->Pitch))[x] =
+				0xff000000u | ((DWORD)x * 4 << 16) | ((DWORD)y * 8 << 8) | 0x20;
+			((DWORD *)((BYTE *)locked_b.pBits + y * locked_b.Pitch))[x] =
+				0xff000000u | ((DWORD)y * 8 << 16) | ((DWORD)x * 4 << 8) | 0x80;
+		}
+	D3DTexture_UnlockRect(a, 0);
+	D3DTexture_UnlockRect(b, 0);
+}
+
+/* Sets up the back buffer to show one texel per pixel without blending. */
+static void prepare_busy_texture_draws(void)
+{
+	D3DDevice_SetRenderTarget(g_back, g_depth);
+	clear(0xff000000);
+	set_text_registers(1.0f, 1.0f);
+	text_states();
+	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
+	sampler_states(0, D3DTEXF_POINT);
+	plain_program(1, SHOW_TEXEL);
+}
+
+/* Draws A above B in the column for this stage of the busy test. */
+static void draw_busy_textures(D3DTexture *a, D3DTexture *b, float x)
+{
+	D3DDevice_SetTexture(0, (D3DBaseTexture *)a);
+	glyph(x, 100, 64, 32, 0, 0, 0xffffffff);
+	D3DDevice_SetTexture(0, (D3DBaseTexture *)b);
+	glyph(x, 200, 64, 32, 0, 0, 0xffffffff);
+}
+
+/* Writes every third row of A through the original lock pointer, starting at the given row. */
+static void rewrite_busy_rows(D3DLOCKED_RECT const *locked, long row, DWORD colour)
+{
+	for (long y = row; y < 32; y += 3)
+		for (long x = 0; x < 64; x++)
+			((DWORD *)((BYTE *)locked->pBits + y * locked->Pitch))[x] = colour + (DWORD)x;
+}
+
+/* Counts pixels that differ from A's three successive patterns or B's unchanged pattern. */
+static DWORD count_wrong_busy_pixels(void)
+{
+	DWORD wrong = 0;
+	port_backend_read_back_buffer(g_read, g_width * g_height * 4);
+	for (long y = 0; y < 32; y++)
+		for (long x = 0; x < 64; x++)
+		{
+			DWORD first = 0xff000000u | ((DWORD)x * 4 << 16) | ((DWORD)y * 8 << 8) | 0x20;
+			DWORD second = y % 3 == 0 ? 0xff20a0c0u + (DWORD)x : first;
+			DWORD third = y % 3 == 1 ? 0xff6040e0u + (DWORD)x : second;
+			DWORD other = 0xff000000u | ((DWORD)y * 8 << 16) | ((DWORD)x * 4 << 8) | 0x80;
+			wrong += read_pixel(100 + x, 100 + y) != first;
+			wrong += read_pixel(200 + x, 100 + y) != second;
+			wrong += read_pixel(300 + x, 100 + y) != third;
+			wrong += read_pixel(100 + x, 200 + y) != other;
+			wrong += read_pixel(200 + x, 200 + y) != other;
+			wrong += read_pixel(300 + x, 200 + y) != other;
+		}
+	return wrong;
+}
+
+struct busy_texture_counts
+{
+	unsigned long pixels[PORT_VULKAN_PIXEL_COUNTS], compared[4];
+	unsigned long long busy[4];
+};
+
+/* Records the uploads, texture comparisons and memory marked by busy tests. */
+static void read_busy_texture_counts(busy_texture_counts *counts)
+{
+	port_vulkan_pixel_counts(counts->pixels);
+	port_vulkan_texture_compare_counts(counts->compared);
+	port_busy_counts(counts->busy);
+}
+
 /* Checks that a busy test marks only the tested texture's memory, while a test of a type 0 header marks all memory.
    Once the test returns false, the game may reuse the memory, as it does in texture_cache_entry_busy.
    The next draw must read the changed bytes.
 
    The test draws two 64 x 32 textures, A and B, three times at one texel per pixel. It first draws both as filled.
    It changes rows in A after testing A, then changes more rows after testing a type 0 header as fixup_group_is_busy
-   does. Vulkan uploads A on all three draws and B only on the first. It skips the comparison with B's saved copy
-   on the second draw and makes it on the third. test.py checks the "busy own" counts for each run. */
+   does. Vulkan uploads A on all three draws and B only on the first. With its check off, Vulkan skips the comparison
+   with B on the second draw and makes it on the third. frame_tests.py checks the "busy own" counts for each run. */
 static void test_busy_test_marks_its_own_memory(void)
 {
 	D3DTexture *a = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, (D3DFORMAT)LINEAR_32, D3DRTYPE_TEXTURE);
 	D3DTexture *b = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, (D3DFORMAT)LINEAR_32, D3DRTYPE_TEXTURE);
-	D3DLOCKED_RECT locked_a, locked_b;
-	unsigned long before[PORT_VULKAN_PIXEL_COUNTS], after[PORT_VULKAN_PIXEL_COUNTS], compared_before[4],
-		compared_after[4];
-	unsigned long long busy_before[4], busy_after[4];
+	busy_texture_counts before, after;
 	bool read = false, answers = false;
 	DWORD wrong = 0;
-	port_vulkan_pixel_counts(before);
-	port_vulkan_texture_compare_counts(compared_before);
-	port_busy_counts(busy_before);
+	read_busy_texture_counts(&before);
 	if (a && b)
 	{
-		D3DTexture_LockRect(a, 0, &locked_a, NULL, 0);
-		D3DTexture_LockRect(b, 0, &locked_b, NULL, 0);
-		for (long y = 0; y < 32; y++)
-			for (long x = 0; x < 64; x++)
-			{
-				((DWORD *)((BYTE *)locked_a.pBits + y * locked_a.Pitch))[x] =
-					0xff000000u | ((DWORD)x * 4 << 16) | ((DWORD)y * 8 << 8) | 0x20;
-				((DWORD *)((BYTE *)locked_b.pBits + y * locked_b.Pitch))[x] =
-					0xff000000u | ((DWORD)y * 8 << 16) | ((DWORD)x * 4 << 8) | 0x80;
-			}
-		D3DTexture_UnlockRect(a, 0);
-		D3DTexture_UnlockRect(b, 0);
-		D3DDevice_SetRenderTarget(g_back, g_depth);
-		clear(0xff000000);
-		set_text_registers(1.0f, 1.0f);
-		text_states();
-		D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
-		D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
-		D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
-		sampler_states(0, D3DTEXF_POINT);
-		plain_program(1, SHOW_TEXEL);
-		D3DDevice_SetTexture(0, (D3DBaseTexture *)a);
-		glyph(100, 100, 64, 32, 0, 0, 0xffffffff);
-		D3DDevice_SetTexture(0, (D3DBaseTexture *)b);
-		glyph(100, 200, 64, 32, 0, 0, 0xffffffff);
-		/* the second time: A's busy test, then every third row of A written */
+		D3DLOCKED_RECT locked_a;
+		fill_busy_textures(a, b, &locked_a);
+		prepare_busy_texture_draws();
+		draw_busy_textures(a, b, 100);
+
 		answers = D3DResource_IsBusy((D3DResource *)a) == FALSE;
-		for (long y = 0; y < 32; y += 3)
-			for (long x = 0; x < 64; x++)
-				((DWORD *)((BYTE *)locked_a.pBits + y * locked_a.Pitch))[x] = 0xff20a0c0u + (DWORD)x;
-		D3DDevice_SetTexture(0, (D3DBaseTexture *)a);
-		glyph(200, 100, 64, 32, 0, 0, 0xffffffff);
-		D3DDevice_SetTexture(0, (D3DBaseTexture *)b);
-		glyph(200, 200, 64, 32, 0, 0, 0xffffffff);
-		/* the third time: the busy test of a header of type 0 with one reference, over the second of A's two pages;
-		   then the rows after those of A written */
+		rewrite_busy_rows(&locked_a, 0, 0xff20a0c0u);
+		draw_busy_textures(a, b, 200);
+
+		/* A type 0 header with one reference starts on the second of A's two pages. */
 		{
 			D3DResource words;
 			words.Common = 1;
@@ -437,47 +520,25 @@ static void test_busy_test_marks_its_own_memory(void)
 			words.Lock = 0;
 			answers = answers && D3DResource_IsBusy(&words) == FALSE;
 		}
-		for (long y = 1; y < 32; y += 3)
-			for (long x = 0; x < 64; x++)
-				((DWORD *)((BYTE *)locked_a.pBits + y * locked_a.Pitch))[x] = 0xff6040e0u + (DWORD)x;
-		D3DDevice_SetTexture(0, (D3DBaseTexture *)a);
-		glyph(300, 100, 64, 32, 0, 0, 0xffffffff);
-		D3DDevice_SetTexture(0, (D3DBaseTexture *)b);
-		glyph(300, 200, 64, 32, 0, 0, 0xffffffff);
+		rewrite_busy_rows(&locked_a, 1, 0xff6040e0u);
+		draw_busy_textures(a, b, 300);
 		D3DDevice_SetTexture(0, NULL);
-		port_backend_read_back_buffer(g_read, g_width * g_height * 4);
-		read = true;
-		for (long y = 0; y < 32; y++)
-			for (long x = 0; x < 64; x++)
-			{
-				DWORD first = 0xff000000u | ((DWORD)x * 4 << 16) | ((DWORD)y * 8 << 8) | 0x20;
-				DWORD second = y % 3 == 0 ? 0xff20a0c0u + (DWORD)x : first;
-				DWORD third = y % 3 == 1 ? 0xff6040e0u + (DWORD)x : second;
-				DWORD other = 0xff000000u | ((DWORD)y * 8 << 16) | ((DWORD)x * 4 << 8) | 0x80;
-				wrong += read_pixel(100 + x, 100 + y) != first;
-				wrong += read_pixel(200 + x, 100 + y) != second;
-				wrong += read_pixel(300 + x, 100 + y) != third;
-				wrong += read_pixel(100 + x, 200 + y) != other;
-				wrong += read_pixel(200 + x, 200 + y) != other;
-				wrong += read_pixel(300 + x, 200 + y) != other;
-			}
+		wrong = count_wrong_busy_pixels();
 		read = wrong == 0;
 		D3DResource_Release(a);
 		D3DResource_Release(b);
 	}
-	port_vulkan_pixel_counts(after);
-	port_vulkan_texture_compare_counts(compared_after);
-	port_busy_counts(busy_after);
+	read_busy_texture_counts(&after);
 	TEST_CHECK("pixel", g_drawing ? "a busy test, then the tested texture's memory written: each draw reads the bytes "
 		"the memory holds (the tested texture's image filled again, the other's not)" : "a busy test, then the "
 		"tested texture's memory written: each draw reads the bytes the memory holds",
-		answers && read && (g_drawing ? after[PORT_VKP_UPLOADS] == before[PORT_VKP_UPLOADS] + 4 :
-			after[PORT_VKP_UPLOADS] == before[PORT_VKP_UPLOADS]));
+		answers && read && (g_drawing ? after.pixels[PORT_VKP_UPLOADS] == before.pixels[PORT_VKP_UPLOADS] + 4 :
+			after.pixels[PORT_VKP_UPLOADS] == before.pixels[PORT_VKP_UPLOADS]));
 	/* the compares left out and those made; the kept textures marked; then the busy tests: those that marked a
 	   texture's own memory, those of type 0, and those of any other kind that marked all memory */
-	printf("busy own %lu %lu %llu %llu %llu %llu\n", compared_after[2] - compared_before[2],
-		compared_after[0] - compared_before[0], busy_after[1] - busy_before[1], busy_after[0] - busy_before[0],
-		busy_after[2] - busy_before[2], busy_after[3] - busy_before[3]);
+	printf("busy own %lu %lu %llu %llu %llu %llu\n", after.compared[2] - before.compared[2],
+		after.compared[0] - before.compared[0], after.busy[1] - before.busy[1], after.busy[0] - before.busy[0],
+		after.busy[2] - before.busy[2], after.busy[3] - before.busy[3]);
 	if (wrong)
 		printf("note a busy test, then the tested texture's memory written: %lu pixels wrong\n", (unsigned long)wrong);
 }
@@ -703,116 +764,162 @@ static void draw_swizzled_target(float x0)
 	D3DDevice_End();
 }
 
-/* A swizzled target drawn and then read as a texture, as the game does with small_render_targets_create's textures. The
-   backend keeps such a target as an image in rows. Its pixels go to the memory, in swizzled order, when the game or the
-   software path reads them there, and come back when the game has written there.
-
-     1. A 64 x 64 level is cleared and gets three fans: a wide band, a tall one (so that columns taken for rows would
-        show) and a small one with alpha 0x80. It is read onto the back buffer at columns 170 to 233, a place that is
-        free in the stages' frame. The backend reads its own image, with no copy to the memory.
-     2. The game writes two texels through a lock, a fourth fan is drawn, and the level is read again at columns 250 to
-        313.
-
-   After each read the back buffer must hold the texels in rows, and the memory the words at their swizzled offsets */
-static void test_swizzled_target_read(void)
+/* The draw and clear counts cover both reads. The copy and texture counts cover only the first read. */
+struct swizzled_read_counts
 {
-	D3DTexture *read = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, (D3DFORMAT)SWIZZLED_32, D3DRTYPE_TEXTURE);
-	D3DSurface *read_level = read ? D3DTexture_GetSurfaceLevel2(read, 0) : NULL;
-	unsigned long kinds_before[7], kinds_after[7], targets_before[8] = { 0 }, targets_after[8] = { 0 };
-	unsigned long stage_before[PORT_VULKAN_PIXEL_COUNTS] = { 0 }, stage_after[PORT_VULKAN_PIXEL_COUNTS] = { 0 };
-	bool words_right = read_level != NULL, first_read = false, second_read = false;
-	port_swizzled_counts(kinds_before);
-	if (read_level)
-	{
-		/* the clear and three fans */
-		D3DDevice_SetRenderTarget(read_level, NULL);
-		set_viewport(0, 0, 64, 64);
-		D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff204060, 1.0f, 0);
-		D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
-		D3DDevice_SetTexture(0, NULL);
-		plain_program(0, SHOW_VERTEX_COLOR);
-		fan(4.0f, 2.0f, 60.0f, 10.0f, 0xff0000ffu);
-		fan(6.0f, 12.0f, 14.0f, 62.0f, 0xff00ff00u);
-		fan(30.0f, 30.0f, 45.0f, 37.0f, 0x80ff0000u);
-		/* the first read */
-		port_backend_counts(targets_before);
-		port_vulkan_pixel_counts(stage_before);
-		D3DDevice_SetRenderTarget(g_back, g_depth);
-		set_viewport(0, 0, g_width, g_height);
-		D3DDevice_SetTexture(0, (D3DBaseTexture *)read);
-		sampler_states(0, D3DTEXF_POINT);
-		plain_program(1, SHOW_TEXEL);
-		draw_swizzled_target(170.0f);
-		port_backend_counts(targets_after);
-		port_vulkan_pixel_counts(stage_after);
-		for (DWORD y = 0; y < 64; y++)
-			for (DWORD x = 0; x < 64; x++)
-				expect_pixel(170 + x, 252 + y, 0xffffffffu, swizzled_target_word(x, y, false));
-		first_read = backend_holds_expected();
-		if (!first_read)
-			show_difference("a swizzled target read as a texture");
-		D3DDevice_SetTexture(0, NULL);
-		/* the words so far, and the game's own two texels */
-		D3DLOCKED_RECT locked;
-		D3DTexture_LockRect(read, 0, &locked, NULL, 0);
-		for (DWORD y = 0; y < 64; y++)
-			for (DWORD x = 0; x < 64; x++)
-				if (!words_near(((DWORD const *)locked.pBits)[swizzled(x, y, 64, 64)], swizzled_target_word(x, y, false)))
-					words_right = false;
-		((DWORD *)locked.pBits)[swizzled(50, 9, 64, 64)] = 0xff123456u;
-		((DWORD *)locked.pBits)[swizzled(1, 60, 64, 64)] = 0xff654321u;
-		D3DTexture_UnlockRect(read, 0);
-		/* Draw the fourth fan away from both edited texels so the next read must still show them. */
-		D3DDevice_SetRenderTarget(read_level, NULL);
-		set_viewport(0, 0, 64, 64);
-		plain_program(0, SHOW_VERTEX_COLOR);
-		fan(40.0f, 44.0f, 48.0f, 52.0f, 0xffffff00u);
-		D3DDevice_SetRenderTarget(g_back, g_depth);
-		set_viewport(0, 0, g_width, g_height);
-		D3DDevice_SetTexture(0, (D3DBaseTexture *)read);
-		plain_program(1, SHOW_TEXEL);
-		draw_swizzled_target(250.0f);
-		D3DDevice_SetTexture(0, NULL);
-		for (DWORD y = 0; y < 64; y++)
-			for (DWORD x = 0; x < 64; x++)
-				expect_pixel(250 + x, 252 + y, 0xffffffffu, swizzled_target_word(x, y, true));
-		second_read = backend_holds_expected();
-		if (!second_read)
-			show_difference("a swizzled target written by the game, drawn again and read");
-		D3DTexture_LockRect(read, 0, &locked, NULL, 0);
-		for (DWORD y = 0; y < 64; y++)
-			for (DWORD x = 0; x < 64; x++)
-				if (!words_near(((DWORD const *)locked.pBits)[swizzled(x, y, 64, 64)], swizzled_target_word(x, y, true)))
-					words_right = false;
-		D3DTexture_UnlockRect(read, 0);
-		/* what was drawn there becomes the test's copy, so that a fault here fails these checks alone */
-		if (port_backend_read_back_buffer(g_read, g_width * g_height * 4) == g_width * g_height * 4)
-			for (DWORD y = 252; y < 316; y++)
-				for (DWORD x = 170; x < 314; x++)
-					g_expected[y * g_width + x] = read_pixel(x, y);
-	}
-	port_swizzled_counts(kinds_after);
+	unsigned long kinds[7], targets[8], stage[PORT_VULKAN_PIXEL_COUNTS];
+};
+
+/* Clears the level and draws a wide band, a tall band to expose transposed coordinates and a fan with alpha 0x80. */
+static void draw_swizzled_pattern(D3DSurface *read_level)
+{
+	D3DDevice_SetRenderTarget(read_level, NULL);
+	set_viewport(0, 0, 64, 64);
+	D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff204060, 1.0f, 0);
+	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+	D3DDevice_SetTexture(0, NULL);
+	plain_program(0, SHOW_VERTEX_COLOR);
+	fan(4.0f, 2.0f, 60.0f, 10.0f, 0xff0000ffu);
+	fan(6.0f, 12.0f, 14.0f, 62.0f, 0xff00ff00u);
+	fan(30.0f, 30.0f, 45.0f, 37.0f, 0x80ff0000u);
+}
+
+/* Compares the back buffer with the expected rows of texels at the given column in the stages' frame. */
+static bool swizzled_rows_match(DWORD column, bool later, char const *what)
+{
+	for (DWORD y = 0; y < 64; y++)
+		for (DWORD x = 0; x < 64; x++)
+			expect_pixel(column + x, 252 + y, 0xffffffffu, swizzled_target_word(x, y, later));
+	return drawn_as_expected(what);
+}
+
+/* Reads the three fans onto columns 170 to 233 and counts any copies back before the first lock. */
+static bool read_swizzled_pattern(D3DTexture *read, swizzled_read_counts *before, swizzled_read_counts *after)
+{
+	port_backend_counts(before->targets);
+	port_vulkan_pixel_counts(before->stage);
+	D3DDevice_SetRenderTarget(g_back, g_depth);
+	set_viewport(0, 0, g_width, g_height);
+	D3DDevice_SetTexture(0, (D3DBaseTexture *)read);
+	sampler_states(0, D3DTEXF_POINT);
+	plain_program(1, SHOW_TEXEL);
+	draw_swizzled_target(170.0f);
+	port_backend_counts(after->targets);
+	port_vulkan_pixel_counts(after->stage);
+	bool match = swizzled_rows_match(170, false, "a swizzled target read as a texture");
+	D3DDevice_SetTexture(0, NULL);
+	return match;
+}
+
+/* Compares every locked word at its swizzled offset, keeping any mismatch from the earlier lock. */
+static void compare_swizzled_words(D3DLOCKED_RECT const *locked, bool later, bool *words_right)
+{
+	for (DWORD y = 0; y < 64; y++)
+		for (DWORD x = 0; x < 64; x++)
+			if (!words_near(((DWORD const *)locked->pBits)[swizzled(x, y, 64, 64)], swizzled_target_word(x, y, later)))
+				*words_right = false;
+}
+
+/* Checks the first read in memory before writing the game's two texels through the same lock. */
+static void edit_swizzled_texels(D3DTexture *read, bool *words_right)
+{
+	D3DLOCKED_RECT locked;
+	D3DTexture_LockRect(read, 0, &locked, NULL, 0);
+	compare_swizzled_words(&locked, false, words_right);
+	((DWORD *)locked.pBits)[swizzled(50, 9, 64, 64)] = 0xff123456u;
+	((DWORD *)locked.pBits)[swizzled(1, 60, 64, 64)] = 0xff654321u;
+	D3DTexture_UnlockRect(read, 0);
+}
+
+/* Draws the fourth fan away from both edited texels so the read at columns 250 to 313 must still show them. */
+static bool read_edited_swizzled_target(D3DTexture *read, D3DSurface *read_level)
+{
+	D3DDevice_SetRenderTarget(read_level, NULL);
+	set_viewport(0, 0, 64, 64);
+	plain_program(0, SHOW_VERTEX_COLOR);
+	fan(40.0f, 44.0f, 48.0f, 52.0f, 0xffffff00u);
+	D3DDevice_SetRenderTarget(g_back, g_depth);
+	set_viewport(0, 0, g_width, g_height);
+	D3DDevice_SetTexture(0, (D3DBaseTexture *)read);
+	plain_program(1, SHOW_TEXEL);
+	draw_swizzled_target(250.0f);
+	D3DDevice_SetTexture(0, NULL);
+	return swizzled_rows_match(250, true, "a swizzled target written by the game, drawn again and read");
+}
+
+/* Copies the two draws into the expected frame so that a fault here fails only the swizzled target checks. */
+static void keep_swizzled_draws_in_expected_frame(void)
+{
+	if (port_backend_read_back_buffer(g_read, g_width * g_height * 4) == g_width * g_height * 4)
+		for (DWORD y = 252; y < 316; y++)
+			for (DWORD x = 170; x < 314; x++)
+				g_expected[y * g_width + x] = read_pixel(x, y);
+}
+
+/* Checks that both draws show the level's texels in rows, including the edits and fourth fan on the second draw. */
+static void test_back_buffer_shows_swizzled_texels_in_rows(D3DSurface *read_level, bool first_read, bool second_read)
+{
 	TEST_CHECK("pixel", "a swizzled target cleared and drawn, then read as a texture by a draw on the back "
 		"buffer (small_render_targets_create's level): the back buffer the level's texels in rows; written by the game "
 		"through a lock, drawn again and read again: its words, the drawn ones' and the fan's",
 		read_level != NULL && first_read && second_read);
+}
+
+/* Checks that both locks found the words in swizzled order. */
+static void test_locks_find_words_at_swizzled_offsets(D3DSurface *read_level, bool words_right)
+{
 	TEST_CHECK("pixel", "and the level's words, read through a lock after each read, at their swizzled "
 		"offsets", read_level != NULL && words_right);
+}
+
+/* Checks that the backend reads its own image without a copy back, or that the software path draws when headless. */
+static void test_backend_reads_swizzled_image_without_copying_back(D3DSurface *read_level,
+	swizzled_read_counts const *before, swizzled_read_counts const *after)
+{
 	TEST_CHECK("pixel", "with the drawing backend on, a swizzled target's clear and draws are the backend's "
 		"own, on its image, and a draw reads the level from that image with no copy to the memory first "
 		"(headless: the software path's, in rows)",
 		read_level != NULL && (g_drawing ?
-			kinds_after[0] == kinds_before[0] + 4 && kinds_after[1] == kinds_before[1] + 1 &&
-			kinds_after[2] == kinds_before[2] && kinds_after[3] == kinds_before[3] &&
-			stage_after[PORT_VKP_TARGET_READS] == stage_before[PORT_VKP_TARGET_READS] + 1 &&
-			targets_after[COPIES_BACK] == targets_before[COPIES_BACK] :
-			kinds_after[0] == kinds_before[0] && kinds_after[1] == kinds_before[1] &&
-			kinds_after[2] == kinds_before[2] + 4 && kinds_after[3] == kinds_before[3] + 1));
+			after->kinds[0] == before->kinds[0] + 4 && after->kinds[1] == before->kinds[1] + 1 &&
+			after->kinds[2] == before->kinds[2] && after->kinds[3] == before->kinds[3] &&
+			after->stage[PORT_VKP_TARGET_READS] == before->stage[PORT_VKP_TARGET_READS] + 1 &&
+			after->targets[COPIES_BACK] == before->targets[COPIES_BACK] :
+			after->kinds[0] == before->kinds[0] && after->kinds[1] == before->kinds[1] &&
+			after->kinds[2] == before->kinds[2] + 4 && after->kinds[3] == before->kinds[3] + 1));
 	printf("note swizzled read: backend draws %lu, clears %lu, software draws %lu, clears %lu; the first "
-		"read: target reads %lu, copies back %lu\n", kinds_after[0] - kinds_before[0],
-		kinds_after[1] - kinds_before[1], kinds_after[2] - kinds_before[2], kinds_after[3] - kinds_before[3],
-		stage_after[PORT_VKP_TARGET_READS] - stage_before[PORT_VKP_TARGET_READS],
-		targets_after[COPIES_BACK] - targets_before[COPIES_BACK]);
+		"read: target reads %lu, copies back %lu\n", after->kinds[0] - before->kinds[0],
+		after->kinds[1] - before->kinds[1], after->kinds[2] - before->kinds[2], after->kinds[3] - before->kinds[3],
+		after->stage[PORT_VKP_TARGET_READS] - before->stage[PORT_VKP_TARGET_READS],
+		after->targets[COPIES_BACK] - before->targets[COPIES_BACK]);
+}
+
+/* Checks a swizzled target read as a texture before and after the game writes through a lock.
+   The game uses textures from small_render_targets_create this way. The backend keeps the image in rows and
+   writes it to memory in swizzled order when the game or the software path reads it there. The next draw must
+   pick up what the game wrote. */
+static void test_swizzled_target_read(void)
+{
+	D3DTexture *read = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, (D3DFORMAT)SWIZZLED_32, D3DRTYPE_TEXTURE);
+	D3DSurface *read_level = read ? D3DTexture_GetSurfaceLevel2(read, 0) : NULL;
+	swizzled_read_counts before = {}, after = {};
+	bool words_right = read_level != NULL, first_read = false, second_read = false;
+	port_swizzled_counts(before.kinds);
+	if (read_level)
+	{
+		draw_swizzled_pattern(read_level);
+		first_read = read_swizzled_pattern(read, &before, &after);
+		edit_swizzled_texels(read, &words_right);
+		second_read = read_edited_swizzled_target(read, read_level);
+		D3DLOCKED_RECT locked;
+		D3DTexture_LockRect(read, 0, &locked, NULL, 0);
+		compare_swizzled_words(&locked, true, &words_right);
+		D3DTexture_UnlockRect(read, 0);
+		keep_swizzled_draws_in_expected_frame();
+	}
+	port_swizzled_counts(after.kinds);
+	test_back_buffer_shows_swizzled_texels_in_rows(read_level, first_read, second_read);
+	test_locks_find_words_at_swizzled_offsets(read_level, words_right);
+	test_backend_reads_swizzled_image_without_copying_back(read_level, &before, &after);
 	if (read_level)
 		D3DResource_Release(read_level);
 	g_swizzled_read = read;

@@ -4,12 +4,14 @@
    which the script finds by the game's names for them. The script is a followed
    file, so each part adds its lines and reads what they press.
 
-   Steps in seconds are 0.4 s apart, so a busy host has 0.2 s either side.
-   Steps in reads are exact, since the test makes each read itself. A second run
+   Steps in seconds are 0.4 s apart, and the test looks between them, by a clock
+   of its own (test_clock.h): the script's thread has made each step that is due
+   when the test reads. Steps in reads are exact, since the test makes each read itself. A second run
    ("never", HALO2_PORT_TEST_MODE) has a script whose step never comes. */
 
 #include "test.h"
 #include "test_root.h"
+#include "test_clock.h"
 #include "host_input.h"
 #include "game_screens.h"
 #include "window_channels.h"
@@ -333,6 +335,7 @@ static HANDLE start_replay()
 	g_time.ticks_per_second = 30;
 	g_time.scale = 1.0f; /* the four bytes behind game_time, no part of the count */
 	QueryPerformanceFrequency(&g_frequency);
+	test_clock_take(1); /* the script's thread, from here on */
 	QueryPerformanceCounter(&g_start);
 	XInitDevices(1, device_types);
 	TEST_CHECK("XInitDevices", "with HALO2_PORT_GAMEPAD_SCRIPT, a gamepad is in the first port at once",

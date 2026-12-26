@@ -6,7 +6,8 @@ the headset takes for speech after its mute switch was on.
 
 Check that the headset plays and records both times, reports device changes,
 sends no voice frames for background noise and closes every stream.
-The test runs for about eight seconds.
+The server comes and goes when the headset has done its part, so the
+test takes some six seconds, and longer on a busy PC.
 Output: build/port/headset-server/. Exit status 0 when it passes."""
 import os
 import subprocess
@@ -40,12 +41,12 @@ def main():
         if p.returncode:
             print(p.stderr[-3000:])
             return 1
-    p = subprocess.run([program], cwd=out, env=test_settings.fresh(PORT_ONLINE_HEADSET_LIBRARY=library), timeout=60,
+    p = subprocess.run([program], cwd=out, env=test_settings.fresh(PORT_ONLINE_HEADSET_LIBRARY=library), timeout=600,
                        capture_output=True, text=True)
     print(p.stdout + p.stderr, end="")
     # Each device reports one initial absence, one stop and two recoveries.
     counts = [p.stderr.count(words) for words in ("no sound device now", "device stopped", "a sound device again")]
-    levels = subprocess.run([microphone], cwd=out, env=test_settings.fresh(), timeout=60, capture_output=True, text=True)
+    levels = subprocess.run([microphone], cwd=out, env=test_settings.fresh(), timeout=600, capture_output=True, text=True)
     print(levels.stdout + levels.stderr, end="")
     good = p.returncode == 0 and counts == [2, 2, 4] and levels.returncode == 0
     print("headset server test: %s" % ("pass" if good else "FAIL"))

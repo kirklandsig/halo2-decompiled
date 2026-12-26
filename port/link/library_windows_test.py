@@ -72,6 +72,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.append(str(ROOT / "port"))
+import test_programs  # noqa: E402  (port/test_programs.py)
 import test_settings  # noqa: E402  (port/test_settings.py)
 from linker.commands import with_host_fp  # noqa: E402
 from linker.common import find_tool  # noqa: E402
@@ -358,10 +359,8 @@ def run_startup(wine, library, image):
     """(how many checks passed, words) of port/library/startup_test.py's cases, the program begun through its launcher."""
     folder = OUT / ("startup-" + library)
     folder.mkdir(exist_ok=True)
-    launcher = folder / "start.sh"
-    launcher.write_text(LAUNCHER.replace("@WINE@", shlex.quote(wine)).replace("@PROGRAM@", shlex.quote(str(image)))
-                        .replace("@ERRORS@", shlex.quote(str(folder / "errors"))))
-    launcher.chmod(0o755)
+    launcher = test_programs.write_program(folder / "start.sh", LAUNCHER.replace("@WINE@", shlex.quote(wine)).replace(
+        "@PROGRAM@", shlex.quote(str(image))).replace("@ERRORS@", shlex.quote(str(folder / "errors"))))
     try:
         return runpy.run_path(str(ROOT / LIBRARY / "startup_test.py"))["measure"](str(launcher), folder)
     except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:

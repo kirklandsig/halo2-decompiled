@@ -180,7 +180,9 @@ LINUX_TEST_RUNS = {
 LINUX_TEST_STATUS = {**output_checks.DRIVES_STATUS, **output_checks.PLACES_STATUS, **output_checks.FINISH_STATUS,
                      "window": -2, "crash": -11}
 # the calls that a test puts its own in place of, by the linker's --wrap
-LINUX_TEST_WRAPS = {"places_test.cpp": ["personality", "execve", "memfd_create"], "player_test.cpp": ["getpeername", "getpwuid_r"],
+CLOCK_WRAPS = ["__clock_gettime64", "__nanosleep64", "clock_gettime", "nanosleep"]   # test_clock.h; the last two on 64-bit ARM
+LINUX_TEST_WRAPS = {"gamepad_script_test.cpp": CLOCK_WRAPS,
+                    "places_test.cpp": ["personality", "execve", "memfd_create"], "player_test.cpp": ["getpeername", "getpwuid_r"],
                     "log_test.cpp": ["ftruncate64"],
                     "drives_test.cpp": ["unlink", "port_player_say_end"],
                     "settings_file_test.cpp": ["fsync", "close", "ftruncate64"],
@@ -291,6 +293,8 @@ def run_once(test, program, data, env, shows, extra, outcome, log):
     settings_run = output_checks.SettingsRun(extra, data) if test == output_checks.SETTINGS_TEST else None
     room = output_checks.PLACES_STACK.get(mode) if test == "places_test.cpp" else None
     before = (lambda: tools.stack_limit(room)) if room else settings_run.limit if settings_run else None
+    if settings_run:
+        program = settings_run.program(program)
     command = [str(program)] + output_checks.TEST_WORDS.get(test, [])
     if test == "log_test.cpp":
         command = ["sh", "-c", 'exec "$0" 2> /dev/null'] + command   # nobody reads its lines
@@ -412,8 +416,8 @@ def log_words_faults():
     defines = re.findall(r"^#define LOG_\w+ (.*)", (folder / "windows/log_words.h").read_text(), re.M)
     words = {"windows/log_words.h": [word for line in defines for word in re.findall(r'"((?:[^"\\]|\\.)*)"', line)]}
     # what stands behind these words in each script is a pattern
-    for script, before in (("linux/check-pc.sh", r"\btold|grep -a -c"), ("linux/play.sh", r'grep -a -c|\bpart ".*"|\bsilent=')):
-        patterns = [pattern for _, pattern in re.findall(r"""(?:%s) ?(["'])\^?(.*?)\1(?= *(?:\|\||&&|"\$log"|;|\n))""" % before,
+    for script, before in (("linux/check-pc.sh", r"\btold|grep -a -[cq]"), ("linux/play.sh", r'grep -a -c|\bpart ".*"|\bsilent=')):
+        patterns = [pattern for _, pattern in re.findall(r"""(?:%s) ?(["'])\^?((?:\\.|(?!\1).)*)\1(?= *(?:\|\||&&|"\$log"|;|\n))""" % before,
                                                          (folder / script).read_text())]
         # (a pattern in its plain parts; the sources write a line's first words, whose they are, apart from the rest)
         words[script] = [word for pattern in patterns
@@ -477,7 +481,7 @@ def run_families(chosen, runtime, report, log):
         report.say("%s (%s): %d calls pass: %s%s" % (name, state, len(good), ", ".join(good),
                                                     "".join("; " + note for note in outcome.notes)))
         report.lines += outcome.results.failures()
-        report.count(outcome.results, not outcome.fine())
+        report.count(outcome.results, not outcome.fine(), name)
 
 
 def report_calls(exports, runtime, report):

@@ -9,9 +9,8 @@
    When another program starts in the same Wine prefix, the display can
    briefly report zero size. The cursor's clipping rectangle can then stay
    empty even after a successful release. Record each ClipCursor call and
-   read the rectangle immediately afterwards. If a hold took effect but
-   the rectangle reads empty at exit, report MOMENT so wine_test.py can
-   retry the failed run. */
+   read the rectangle immediately afterwards. An empty rectangle at exit
+   is no hold, and is reported as a MOMENT. */
 static int (TEST_SYSTEM_CALL *system_clip_now)(struct test_rect *rect);
 static int (TEST_SYSTEM_CALL *system_clip)(const struct test_rect *rect);
 static struct test_rect test_clip_held, test_clip_free;
@@ -56,13 +55,15 @@ static void close_exit_checks(void)
 		"status says so)", status.state == PORT_WINDOW_CLOSED && !(style & 0x10000000) && status.hidden_at_close == 1);
 	read = read_room(&clip);
 	/* The new rectangle must contain the old one and extend beyond it
-	   on at least one side. Wine's display size can change during the test. */
+	   on at least one side. Wine's display size can change during the test.
+	   An empty one is no hold of the window's either: a release cut while the
+	   display read no size leaves it so. */
 	clip_expanded = !same_rect(&clip, &test_clip_held) && clip.left <= test_clip_held.left &&
 		clip.top <= test_clip_held.top && clip.right >= test_clip_held.right && clip.bottom >= test_clip_held.bottom;
 	test_check("close", "at the exit after the close: the mouse let go (the window's last call for the pointer a "
 		"release that worked, and the pointer no longer held in the window)",
 		status.focused == 0 && status.capture_wanted == 0 && status.captured == 0 &&
-		test_clip_last.released && test_clip_last.result && (!test_clip_took || (read && clip_expanded)));
+		test_clip_last.released && test_clip_last.result && (!test_clip_took || (read && (clip_expanded || empty_room(&clip)))));
 	if (!test_clip_took)
 		test_line("NOTE", "close", "the pointer's hold took no effect on this desktop; the capture's state is checked");
 	else if (!read)
@@ -89,6 +90,7 @@ static void held_close(void);
 static void mode_close(int in_hold)
 {
 	struct port_window_status status;
+	int i;
 	void *user = dlopen("user32.dll", RTLD_NOW);
 	/* the pointer's room with no hold: before the window opens (a new
 	   shown window takes the focus, and with it the mouse) */
@@ -111,10 +113,14 @@ static void mode_close(int in_hold)
 	}
 	post_key(SCAN_W, 1, 0);
 	system_post(test_window, MESSAGE_LEFT_DOWN, 0, 0);
-	if (in_hold)
-		test_sleep(200); /* Give the window thread time to take the input if it has its own thread. */
-	read_pad();
-	port_window_read_status(&status);
+	/* (the window's own thread takes the input when it comes to it) */
+	i = 0;
+	do
+	{
+		read_pad();
+		port_window_read_status(&status);
+		test_sleep(10);
+	} while (!(status.focused == 1 && status.captured == 1 && test_pad.left_y == 32767 && test_pad.analog[7] == 255) && ++i < 6000);
 	test_check("close", "before the close: focused, the mouse captured, W and the left button held",
 		status.focused == 1 && status.captured == 1 && test_pad.left_y == 32767 && test_pad.analog[7] == 255 &&
 		(system_get_long(test_window, -16) & 0x10000000) != 0);
@@ -131,7 +137,7 @@ static void mode_close(int in_hold)
 	system_post(test_window, MESSAGE_CLOSE, 0, 0);
 	present_test_frame();
 	/* the run must be over before this ends */
-	test_sleep(5000);
+	test_sleep(60000);
 	test_check("close", "the program ended at the close", 0);
 }
 

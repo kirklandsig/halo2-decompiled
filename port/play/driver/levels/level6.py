@@ -201,13 +201,13 @@ class Level6:
         self.send(["+0 stick left 0 0", "+0 press x-button 30t"])
 
     def before_lock(self, seconds, tick, pos, fw):
-        if (self.device(228) or 0.0) >= 0.9 or self.s.get("vit_now") and self.frame(pos)[0] > 98.4:
+        if (self.device(228) or 0.0) >= 0.9 or self.s.get("vitality") and self.frame(pos)[0] > 98.4:
             self.passed(seconds, tick, pos, "the lock's door is open (device 228)")
         else:
             self.stand_in_tower("door6", DOOR, seconds, tick, pos, fw)
 
     def in_lock(self, seconds, tick, pos, fw):
-        structure = (self.s.get("ex") or {}).get("structure")
+        structure = (self.s.get("told") or {}).get("structure")
         if structure == 3 and ((self.device(229) or 0.0) >= 0.9 or self.frame(pos)[0] > 103.6):
             self.passed(seconds, tick, pos, "the door beyond the lock is open (device 229), structure 3")
         else:
@@ -219,7 +219,7 @@ class Level6:
         s, lift = self.s, self.device(222)
         if lift is None or lift > 0.02 or (s.get("lift_low") or tick + 1) > tick:
             s["lift_low"] = tick
-        if tick - s["lift_low"] >= 60 and tick - s["passed"][-1][1] >= 200:
+        if tick - s["lift_low"] >= 60 and tick - self.passed_at() >= 200:
             self.passed(seconds, tick, pos, "the lift is up (device 222)")
         else:
             self.stand_in_tower("lift6", LIFT_SIDE, seconds, tick, pos, fw)
@@ -265,7 +265,7 @@ class Level6:
         """Tries the north and south gallery doors in turn until it finds the one the script opens.
         Once a door reads open, the unit keeps heading through it."""
         s, here = self.s, self.frame(pos)
-        side = s.get("hall6") or (1 if (tick - s["passed"][-1][1]) // 1200 % 2 == 0 else -1)
+        side = s.get("hall6") or (1 if (tick - self.passed_at()) // 1200 % 2 == 0 else -1)
         if abs(here[1]) > 7.8 and here[2] + START[2] > 27.0:
             self.passed(seconds, tick, pos, "through the %s door of the gallery" % (
                 "north" if here[1] > 0 else "south"))

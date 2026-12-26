@@ -837,7 +837,7 @@ const struct port_wave_calls *PORT_HOST_CALL port_host_wave_calls(const char *li
 /* ---- math ---- */
 
 /* 2 to the power x: the floor of x by scaling and the rest through exp;
-   an exponent whose floor is outside (-2000, 2000), or not a number,
+   an exponent whose floor is outside (-2000, 2000), or NaN,
    is left to exp */
 double port_host_exp2(double x)
 {

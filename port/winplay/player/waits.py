@@ -36,9 +36,9 @@ class Waits:
         self.volume_scripts = {}                # a script: the game time it was first seen at a volume's wait
         self.volume_seen = {}                   # and last
         self.stands = []                        # each stand's note
-        Waits.anew(self)
+        Waits.begin_again(self)
 
-    def anew(self):
+    def begin_again(self):
         """What is kept only until the level is set back."""
         self.outs = set()                       # the waits that ask the player to be out of the volume
         self.waiting_now = {}                   # a script: "structure", "finished" or "other"
@@ -145,16 +145,21 @@ class Waits:
         self.living_first = self.stand_for is not None
         return self.living_first
 
+    def last_passed(self):
+        """The volume of the wait passed last, None before the first."""
+        _, vol = self.passed[-1] if self.passed else (None, None)
+        return vol
+
     # ---- the stand after a passed wait
 
     def stand_by(self, threads, tests, second, r):
         """Decides whether to keep standing for the current script or pursue another wait.
         Returns None while the stand continues. When it ends, returns the script's own waits if available,
         otherwise all current waits, which may be an empty list."""
-        script = self.stand_for[0]
-        mine = [t for t in threads if t[1] == script]
+        script, _ = self.stand_for
+        mine = [t for t in threads if t.script == script]
         self.note_step(mine, second)
-        own = [w for w in tests or [] if w[0] == script and self.waiting(w)]
+        own = [(number, vol) for number, vol in tests or [] if number == script and self.waiting((number, vol))]
         why = "script %d waits for volume %s" % (script, ", ".join(str(v) for _, v in own)) if own else \
             self.stand_over(script, mine, tests, second, r) or self.goal_calls(threads, tests, second, r)
         stand = self.stands[-1] if self.stands and self.stands[-1]["to"] is None and \
@@ -173,20 +178,22 @@ class Waits:
 
     def note_step(self, mine, second):
         """Restart the step timer when the script changes function or expression, while resets are still allowed."""
-        doing = [(t[2], repr(t[3])) for t in mine]
+        doing = [(t.function, repr(t.expression)) for t in mine]
         if doing == self.stand_doing:
             return
         begun = self.stands[-1]["from"] if self.stands and self.stands[-1]["to"] is None else second
         if self.stand_doing is not None and second - begun < STAND_RESET_WINDOW:
-            self.stand_for[1] = second
+            script, _ = self.stand_for
+            self.stand_for = (script, second)
         self.stand_doing = doing
 
     def stand_over(self, script, mine, tests, second, r):
         """Why the stand for SCRIPT, whose threads are MINE, is of no more use; or None."""
-        stood = second - self.stand_for[1]
+        _, since = self.stand_for
+        stood = second - since
         if not mine:
             return "script %d's thread ended" % script
-        if all(t[4] == SLEEP_FINISHED for t in mine):
+        if all(t.sleep == SLEEP_FINISHED for t in mine):
             return "script %d's thread has finished" % script
         if any(LEVEL_SLEEP_UNTIL in chain and expr_calls(expr) & set(LEVEL_GO_ON) for _, _, _, expr, _, chain in mine):
             self.go_on.add(script)
@@ -194,8 +201,8 @@ class Waits:
         if stood >= LEVEL_STAND_MOST:
             return "stood %.0f s" % stood
         if stood >= LEVEL_STAND_GLOBAL and (not self.ways or self.ways_off) and all(
-                t[2] == LEVEL_SLEEP_UNTIL and not expr_calls(t[3]) - {LEVEL_SLEEP_UNTIL} for t in mine) and any(
-                    w[0] != script and self.waiting(w) for w in tests or []):
+                t.function == LEVEL_SLEEP_UNTIL and not expr_calls(t.expression) - {LEVEL_SLEEP_UNTIL} for t in mine) and any(
+                    other != script and self.waiting((other, vol)) for other, vol in tests or []):
             return "script %d waits for a script global only, and another script for a volume" % script
         if self.kept is not None:
             return None
@@ -214,24 +221,25 @@ class Waits:
         if not self.passed:
             on = self.waits_by_way(tests, second, r) if self.kept is None else None
             return "script %d waits for volume %d, a goal whose way is near" % on[0] if on else None
-        at = self.goals_stood_in(self.goal_rank(self.passed[-1][1]), tests, r)
+        at = self.goals_stood_in(self.goal_rank(self.last_passed()), tests, r)
         asked = [w for w in self.goal_waits(tests) if self.waiting(w)]
-        on = [w for w in asked if self.goal_rank(w[1]) == at + 1]
+        on = [(script, vol) for script, vol in asked if self.goal_rank(vol) == at + 1]
         change = self.goal_change(threads)
         afters = self.ways["afters"]
-        early = [w for w in asked if w[1] in afters and self.goal_rank(w[1]) > at]
+        early = [(script, vol) for script, vol in asked if vol in afters and self.goal_rank(vol) > at]
         if on:
             return "script %d waits for volume %d, the next of the way file's goals" % on[0]
-        if early and self.too_early(early[0][0], early[0][1], second):
+        if early and self.too_early(*early[0], second):
             # (what that line waits for is done by fights: the enemies near are gone for)
             return "script %d waits for volume %d, a goal the way file says is too early yet" % early[0]
-        if change is not None and change[0] == at + 1:
-            return "the way file's next goal is the structure %d" % change[3]["wanted"]
+        rank, _, _, row = change or (None, None, None, None)
+        if rank is not None and rank == at + 1:
+            return "the way file's next goal is the structure %d" % row["wanted"]
         return None
 
     def note_stand(self, stand, script, mine, second, r):
         """The stand goes on: what its script does now, and whether enemies are to be walked to for it."""
-        doing = ["waits on function %s" % t[2] if LEVEL_SLEEP_UNTIL in t[5] and t[2] is not None else "sleeps or runs"
+        doing = ["waits on function %s" % t.function if LEVEL_SLEEP_UNTIL in t.functions and t.function is not None else "sleeps or runs"
                  for t in mine]
         if stand is None:
             stand = {"script": script, "from": round(second, 1), "to": None, "why": None, "doing": []}
@@ -240,7 +248,7 @@ class Waits:
         for d in doing:
             if d not in stand["doing"] and len(stand["doing"]) < STAND_DOINGS:
                 stand["doing"].append(d)
-        if not any(LEVEL_SLEEP_UNTIL in t[5] and expr_calls(t[3]) & set(LEVEL_LIVING) for t in mine):
+        if not any(LEVEL_SLEEP_UNTIL in t.functions and expr_calls(t.expression) & set(LEVEL_LIVING) for t in mine):
             self.end_hunt("the script waits for no count of the living", second)
         elif self.hunt is None and r is not None and r.get("unit centre") is not None:
             self.begin_hunt(second, r["unit centre"])

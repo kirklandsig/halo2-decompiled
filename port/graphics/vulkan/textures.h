@@ -1,6 +1,7 @@
 /* port/graphics/vulkan/textures.h: the textures' images. One is made from the game's memory when a draw first reads the
    texture, and found again at the next draw. The game writes its textures without saying so: an image keeps a copy of the
-   bytes it was made from, and is filled again when the memory has others (docs/vulkan.md, "Textures"). */
+   bytes it was made from, and is filled again when the memory has others (docs/vulkan.md, "Textures").
+   Part of graphics_vulkan.c. */
 
 /* Returns the number of layers a texture needs. A flat texture takes one, a cube map six in the software
    path's order (+x, -x, +y, -y, +z, -z), and a volume one per slice of level 0. The exact path keeps every

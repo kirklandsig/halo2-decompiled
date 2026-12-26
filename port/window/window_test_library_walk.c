@@ -163,8 +163,9 @@ static int library_rules(void)
 
 /* ---- the steps ---- */
 
-/* one version of the library lets the keys go itself as the focus leaves
-   and tells of those held as it comes back; another says nothing */
+/* Change the focus and track which keys the game should see.
+   One version of the library releases keys on losing focus and reports
+   those still held on return. The other sends no key events. */
 static void set_focus(int on, int tells)
 {
 	int i;
@@ -188,9 +189,129 @@ static void set_focus(int on, int tells)
 		}
 }
 
+/* Send both focus changes before the next frame, without any key events. */
+static void switch_away_and_back(void)
+{
+	did("away and back at once");
+	if (minimised || !focus)
+		return;
+	set_focus(0, 0);
+	set_focus(1, 0);
+}
+
+/* Give up the focus before telling the window it was minimised. */
+static void minimise_window(void)
+{
+	did("minimised");
+	if (minimised)
+		return;
+	set_focus(0, 1);
+	minimised = 1;
+	push_window(MINIMISED);
+}
+
+/* Restore and expose a minimised window before giving it the focus. */
+static void restore_window(void)
+{
+	did("shown again");
+	if (!minimised)
+		return;
+	minimised = 0;
+	push_window(RESTORED);
+	push_window(EXPOSED);
+	set_focus(1, 1);
+}
+
+/* Press and release F11 if the window has the focus. */
+static void toggle_fullscreen(void)
+{
+	did("the full-screen key");
+	if (!focus)
+		return;
+	push_key(KEY_F11, 1);
+	push_key(KEY_F11, 0);
+	full = !full;
+}
+
+/* Choose a new window size when the player can drag the border. */
+static void resize_by_border(void)
+{
+	if (full || minimised)
+	{
+		did("no sizing");
+		return;
+	}
+	wide = 100 + pick(1900);
+	high = 60 + pick(1400);
+	sized = 1;
+	did("sized by its border to %d x %d", wide, high);
+	tell_size(wide, high);
+}
+
+/* Move the mouse and allow time for the view to stop turning. */
+static void move_mouse(void)
+{
+	int i = pick(3);
+	did("the mouse moves by %d", 1 + i * 40);
+	if (focus)
+		push_motion(1 + i * 40, -i * 10);
+	settle_mouse = 1;
+}
+
+/* Press or release the left button while the window can take the click. */
+static void toggle_left_button(void)
+{
+	if (!focus || minimised)
+	{
+		did("no click");
+		return;
+	}
+	pass(0.2); /* the clock advances, but these events carry no timestamp */
+	button = want_button = !button;
+	did("the left button %s", button ? "down" : "up");
+	push_button(1, button);
+}
+
+/* Turn the wheel and allow time for the mouse to settle. */
+static void turn_wheel(void)
+{
+	did("the wheel");
+	if (focus)
+		push_wheel(pick(5) - 2);
+	settle_mouse = 1;
+}
+
+/* One time in four, present three frames at a randomly chosen size. */
+static void try_another_frame_size(void)
+{
+	if (pick(4))
+	{
+		did("nothing");
+		return;
+	}
+	did("the game's frames have another size for a while");
+	frame_width = 320u << pick(3);
+	frame_height = frame_width * 3 / 4;
+	frames_now(3);
+	frame_width = 640;
+	frame_height = 480;
+}
+
+/* Change a key on the keyboard and tell the game only while the window has the focus. */
+static void toggle_key(void)
+{
+	int i = pick(KEYS);
+	down[i] = !down[i];
+	did("%s %s", key[i].name, down[i] ? "down" : "up");
+	if (!focus)
+		return;
+	push_key(key[i].position, down[i]);
+	want[i] = down[i];
+}
+
+/* Pick one action, keeping the repeated cases that give each action its odds. */
 static void step(void)
 {
-	int i;
 	switch (pick(22))
 	{
 	case 0:
@@ -204,50 +325,21 @@ static void step(void)
 			set_focus(1, pick(2));
 		break;
 	case 3:
-		did("away and back at once");
-		if (minimised || !focus)
-			break;
-		set_focus(0, 0);
-		set_focus(1, 0);
+		switch_away_and_back();
 		break;
 	case 4:
-		did("minimised");
-		if (minimised)
-			break;
-		set_focus(0, 1);
-		minimised = 1;
-		push_window(MINIMISED);
+		minimise_window();
 		break;
 	case 5:
 	case 6:
-		did("shown again");
-		if (!minimised)
-			break;
-		minimised = 0;
-		push_window(RESTORED);
-		push_window(EXPOSED);
-		set_focus(1, 1);
+		restore_window();
 		break;
 	case 7:
 	case 8:
-		did("the full-screen key");
-		if (!focus)
-			break;
-		push_key(KEY_F11, 1);
-		push_key(KEY_F11, 0);
-		full = !full;
+		toggle_fullscreen();
 		break;
 	case 9:
-		if (full || minimised)
-		{
-			did("no sizing");
-			break;
-		}
-		wide = 100 + pick(1900);
-		high = 60 + pick(1400);
-		sized = 1;
-		did("sized by its border to %d x %d", wide, high);
-		tell_size(wide, high);
+		resize_by_border();
 		break;
 	case 10:
 		did("the display under full screen has another size");
@@ -263,54 +355,23 @@ static void step(void)
 		event_of(DEVICE_LOST);
 		break;
 	case 13:
-		i = pick(3);
-		did("the mouse moves by %d", 1 + i * 40);
-		if (focus)
-			push_motion(1 + i * 40, -i * 10);
-		settle_mouse = 1;
+		move_mouse();
 		break;
 	case 14:
-		if (!focus || minimised)
-		{
-			did("no click");
-			break;
-		}
-		pass(0.2); /* the clock advances, but these events carry no timestamp */
-		button = want_button = !button;
-		did("the left button %s", button ? "down" : "up");
-		push_button(1, button);
+		toggle_left_button();
 		break;
 	case 15:
 		did("an hour passes");
 		pass(3600);
 		break;
 	case 16:
-		did("the wheel");
-		if (focus)
-			push_wheel(pick(5) - 2);
-		settle_mouse = 1;
+		turn_wheel();
 		break;
 	case 17:
-		if (pick(4))
-		{
-			did("nothing");
-			break;
-		}
-		did("the game's frames have another size for a while");
-		frame_width = 320u << pick(3);
-		frame_height = frame_width * 3 / 4;
-		frames_now(3);
-		frame_width = 640;
-		frame_height = 480;
+		try_another_frame_size();
 		break;
 	default:
-		i = pick(KEYS);
-		down[i] = !down[i];
-		did("%s %s", key[i].name, down[i] ? "down" : "up");
-		if (!focus)
-			break;
-		push_key(key[i].position, down[i]);
-		want[i] = down[i];
+		toggle_key();
 		break;
 	}
 }

@@ -573,25 +573,29 @@ static void swizzled_in_a_row(void)
 static void by_the_clock(void)
 {
 	DWORD last = presented + 1, drawn = 0;
-	double at = now_ms();
+	/* the device chooses within a present: the time before and after the last one, and before the one that chose the
+	   frame drawn last */
+	double before = now_ms(), after, chosen = before;
 	bool odd = true, spaced = true;
 	port_frames_choose("0.15s", -1);
 	begin_frame();
 	present();
-	for (int i = 0; i < 200 && drawn < 3; i++)
+	after = now_ms();
+	for (int i = 0; i < 1000 && drawn < 3; i++)
 	{
 		/* the frame that begins now */
 		if (!port_frame_left_out)
 		{
-			double const now = now_ms();
 			odd = odd && ((presented + 1 - last) & 1);
-			spaced = spaced && now - at >= 140.0;
+			spaced = spaced && (!drawn || after - chosen >= 149.0);
 			last = presented + 1;
-			at = now;
+			chosen = before;
 			drawn++;
 		}
 		begin_frame();
+		before = now_ms();
 		present();
+		after = now_ms();
 		usleep(8000);
 	}
 	TEST_CHECK("frames", "one frame every 0.15 s: three drawn that far apart, an odd number of presents each",

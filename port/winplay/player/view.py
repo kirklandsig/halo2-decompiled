@@ -4,6 +4,8 @@ It opens with tests of the player's look (look_tests.py). After them the player 
 control, which the device answer (device.py) goes to and uses; then a trigger volume is walked into (volume.py). Once the
 volume answer has seen another level, the level answer (level.py) plays on from there."""
 
+import collections
+
 from winplay.memory import told_fault
 from winplay.pad_scripts import STEP_READ_TICKS, step_in_ticks
 from winplay.player.common import DEVICE_FLAG, VOLUME_COUNT_SPEC
@@ -15,6 +17,9 @@ from winplay.player.view_keeper import ViewKeeper
 ANSWER_LINE = 100000            # the answer numbers its steps from the next line on; the follow pad uses the script's lines
 ANSWER_ROW_KEYS = ("run second", "phase", "what", "stick", "answered", "way", "up-down change", "moved", "turned")
 RESUME_OTHER = 5.0              # a run from a save begins in a level that is not the way file's once it has been there so long
+
+# a read of the camera: the run's second, where the player looks from, and the way it looks
+ViewRead = collections.namedtuple("ViewRead", "second point direction")
 
 
 class ViewAnswer(LookTests, Spiral, Reverts):
@@ -52,10 +57,10 @@ class ViewAnswer(LookTests, Spiral, Reverts):
     # ---- what the camera shows, and the steps
 
     def window(self, samples, a, b):
-        """The camera's reads of the player's view from run second A to B: [(second, point, direction)]."""
+        """The camera's reads of the player's view from run second A to B: [ViewRead]."""
         p, d = self.camera
         self.keeper.update(samples)
-        return [(s, v[p], v[d]) for i, (s, v) in enumerate(samples) if a <= s <= b and self.keeper.ok(i)]
+        return [ViewRead(s, v[p], v[d]) for i, (s, v) in enumerate(samples) if a <= s <= b and self.keeper.ok(i)]
 
     def newest(self, samples, after=None):
         """The newest such read, not older than AFTER, or None."""
@@ -66,7 +71,7 @@ class ViewAnswer(LookTests, Spiral, Reverts):
             if after is not None and s < after:
                 return None
             if self.keeper.ok(i):
-                return s, v[p], v[d]
+                return ViewRead(s, v[p], v[d])
         return None
 
     def _step(self, pad, now, steps, note):
@@ -77,7 +82,8 @@ class ViewAnswer(LookTests, Spiral, Reverts):
             steps = [step_in_ticks(step) for step in steps]
         for step in steps:
             self.line += 1
-            got.append((self.line, step[0], step[1], note) + tuple(step[2:3]))
+            action, words, *time = step
+            got.append((self.line, action, words, note, *time[:1]))
         lines = pad.play(now, got)
         self.notes.update(dict.fromkeys(lines, note))
         return lines
@@ -147,9 +153,10 @@ class ViewAnswer(LookTests, Spiral, Reverts):
                 if not count or count == self.menu_count:
                     self.resume_other = None
                     return
-                if self.resume_other is None or self.resume_other[0] != count:
-                    self.resume_other = [count, second]
-                if second - self.resume_other[1] < RESUME_OTHER:
+                other, since = self.resume_other or (None, None)
+                if other != count:
+                    _, since = self.resume_other = (count, second)
+                if second - since < RESUME_OTHER:
                     return
                 level.ways_here(count)
             self.phase = "level"

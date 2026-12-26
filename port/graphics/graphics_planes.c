@@ -49,7 +49,7 @@ static inline __attribute__((always_inline)) int port_setup_mode(void)
 
 /* the check's counts: for each kind (the steps, the texture planes, the
    level-of-detail planes) the calls compared, those different, and those
-   the quick form handed back (a value that was no number); several drawing
+   the quick form handed back (a value that was NaN); several drawing
    threads add to them */
 enum { PORT_SETUP_SNAP, PORT_SETUP_TEXTURE, PORT_SETUP_LOD, PORT_SETUP_KINDS };
 static unsigned long port_setup_counts[PORT_SETUP_KINDS][3];
@@ -198,7 +198,7 @@ static __attribute__((noinline)) void port_texture_planes_one(struct port_triang
 	}
 }
 
-/* the lanes that are no number, all bits set in each; and whether there is one */
+/* the lanes that are NaN, all bits set in each; and whether there is one */
 static inline port_ivec port_setup_nan(port_vec v)
 {
 	return (port_ivec)(v != v);
@@ -210,7 +210,7 @@ static inline int port_setup_any(port_ivec v)
 }
 
 /* the same in the quick form, a stage at a time, its four coordinates a
-   lane each; 0 where one is no number: the plain form's then */
+   lane each; 0 where one is NaN: the plain form's then */
 static inline __attribute__((always_inline)) int port_texture_planes_four(struct port_triangle const *triangle,
 	float dtdx[4][4], float dtdy[4][4])
 {

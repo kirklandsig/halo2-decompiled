@@ -3,7 +3,10 @@ import math
 import struct
 
 from driver import levels, saves, watches
+from driver.enemies import Actor
+from driver.geometry import level_box
 from driver.levels import level3, level4, level5, level6, level7
+from driver.watches import Vitality
 from tests.common import AHEAD, ORIGIN, a_driver, check, fighter, framed, in_world, load_drive
 
 
@@ -16,12 +19,12 @@ def waiting(passed, **state):
 
 @check
 def door_before_volume_2():
-    """It opens by the script's global 36, or is seen open by its device; 1,500 ticks are waited at the most, and none
+    """It opens by the script's global 36, or is seen open by its device; 1,500 ticks are waited at most, and none
     where nothing of it is read. The walk goes on meanwhile to the ramp's foot, by its known way and no search."""
     assert waiting(46).hold(2, 1100) is None
     for opened, device, tick, holds in ((0, 0.0, 1100, True), (0, 0.0, 2500, False), (1, 0.0, 1100, False),
                                         (0, 0.8, 1100, False)):
-        d = waiting(46, globals={36: opened}, dev={416: device})
+        d = waiting(46, globals={36: opened}, devices={416: device})
         held = d.hold(2, tick)
         assert ("global 36" in (held or "")) == holds and (d.s.get("hold_open") == 2) != holds, (opened, device, tick)
     d = waiting(46)
@@ -36,11 +39,11 @@ def doors_before_volume_17():
     """Either of its two doors open is enough, or 120 ticks; and once one was open the walk goes on though it shuts
     again. Nothing is waited for where neither is read, nor before volume 4."""
     assert waiting(46).hold(17, 1100) is None and waiting(46).hold(4, 1100) is None
-    d = waiting(46, dev={445: 0.0, 446: None})
+    d = waiting(46, devices={445: 0.0, 446: None})
     assert "445" in d.hold(17, 1100) and d.hold(17, 1119) and d.hold(17, 1120) is None
-    d = waiting(46, dev={445: 0.0, 446: 0.2})
+    d = waiting(46, devices={445: 0.0, 446: 0.2})
     assert d.hold(17, 1100) is None and d.s["hold_open"] == 17
-    d.s["dev"][446] = 0.0
+    d.s["devices"][446] = 0.0
     assert d.hold(17, 1101) is None
 
 
@@ -48,13 +51,13 @@ def doors_before_volume_17():
 def door_before_volume_21():
     """The way is walked as far as the door, a wait there while it is shut, and none once it is open or where it is not
     read."""
-    d = waiting(29, goal=level3.GOALS.index(21), dev={424: 0.0}, hint_i=3)
+    d = waiting(29, goal=level3.GOALS.index(21), devices={424: 0.0}, known_point=3)
     assert "424 shut" in d.hold(21, 1100) and d.walks_to_door(21, ORIGIN)
-    d.s["hint_i"] = len(levels.WAYS[21]) - 1
+    d.s["known_point"] = len(levels.WAYS[21]) - 1
     assert not d.walks_to_door(21, ORIGIN)
-    d.s["dev"] = {424: 1.0}
+    d.s["devices"] = {424: 1.0}
     assert d.hold(21, 1200) is None and d.s["hold_open"] == 21
-    assert waiting(29, dev={}).hold(21, 1200) is None
+    assert waiting(29, devices={}).hold(21, 1200) is None
 
 
 @check
@@ -62,8 +65,8 @@ def nearest_enemy_is_gone_to():
     """In a wait the walk goes at the nearest enemy within reach, on the same floor before one above; at
     another once it is gone."""
     d, sent, _ = fighter([])
-    d.s.update({"team": 1, "actors": [(4, 60, 3, (6.0, 0.0, 5.0), 1, 2.0), (5, 61, 3, (9.0, 0.0, 0.0), 1, 2.0),
-                                       (6, 62, 1, (1.0, 0.0, 0.0), None, 2.0)], "moved_once": True})
+    d.s.update({"team": 1, "actors": [Actor(4, 60, 3, (6.0, 0.0, 5.0), 1, 2.0), Actor(5, 61, 3, (9.0, 0.0, 0.0), 1, 2.0),
+                                       Actor(6, 62, 1, (1.0, 0.0, 0.0), None, 2.0)], "moved_once": True})
     assert not d.hunt(1.0, 2000, ORIGIN, AHEAD, 4.0) and not sent
     d.s["faced"] = 3
     assert d.hunt(1.0, 2000, ORIGIN, AHEAD, 20.0) and d.s["hunted"]["who"] == 5, d.s["hunted"]
@@ -104,8 +107,8 @@ def goals_passed_by_scripts():
                                       (41, 17, {"threads": {349: "f28,f33,f21,f0"}}, 41)):
         d, _, log = fighter([], hints=0)
         d.actors = d.look_round = lambda *a: None
-        d.s.update(read, goal=level3.GOALS.index(goal), play=1.0, fa_settled=True, max_tick=1000,
-                   vit_now=(1.0, 1.0, 1.0, 1.0), passed=[(before, 900)])
+        d.s.update(read, goal=level3.GOALS.index(goal), play=1.0, start_facing_settled=True, max_tick=1000,
+                   vitality=Vitality(1.0, 1.0, 1.0, 1.0), passed=[(before, 900)])
         d.play(50.0, 1000, {}, None, ORIGIN, AHEAD)
         assert level3.GOALS[d.s["goal"]] == after, (goal, read, log)
 
@@ -118,7 +121,7 @@ def stand_at_the_stair_head():
     for squad, at, holds in ((62, head, True), (63, head, False), (62, below, False)):
         d, _, log = fighter([])
         framed(d).s["goal"] = level3.GOALS.index(17)
-        d.s["actors"] = [(0, squad, 3, in_world(d, foe), 3, 2.0)]
+        d.s["actors"] = [Actor(0, squad, 3, in_world(d, foe), 3, 2.0)]
         unit = in_world(d, at)
         assert d.head_of_stair(1000, unit, AHEAD, 17) == holds, (squad, at, log)
         assert not holds or d.head_of_stair(1290, unit, AHEAD, 17) and not d.head_of_stair(1320, unit, AHEAD, 17)
@@ -133,7 +136,7 @@ def fire_from_the_doorway():
                                   (40, doorway, 6.0, False)):
         d, _, log = fighter([])
         framed(d).s["goal"] = level3.GOALS.index(goal)
-        d.s["actors"] = [(0, 63, 3, in_world(d, (at[0] + off, at[1] - 3.0, at[2])), 0, 1.0)]
+        d.s["actors"] = [Actor(0, 63, 3, in_world(d, (at[0] + off, at[1] - 3.0, at[2])), 0, 1.0)]
         assert bool(d.fight(1.0, 1000, in_world(d, at), AHEAD)) == fights, (goal, at, off, log)
 
 
@@ -157,12 +160,12 @@ def rounds_for_the_last_lift():
                                         (29, (210, 0), (20.2, -79.4, -4.0), False),
                                         (29, (60, 20), (20.2, -79.4, -4.0), True)):
         d, sent, logs = a_driver()
-        d.s.update({"origin": (60.49, -9.18, 7.01), "fa": math.radians(-57.5), "goal": level3.GOALS.index(goal),
-                    "rounds": rounds, "weapon": 5, "vit_now": (30.0, 70.0, 1.0, 1.0), "fallen": []})
+        d.s.update({"origin": (60.49, -9.18, 7.01), "start_facing": math.radians(-57.5), "goal": level3.GOALS.index(goal),
+                    "rounds": rounds, "weapon": 5, "vitality": Vitality(30.0, 70.0, 1.0, 1.0), "weapons_lying": []})
         at = d.unframe(box_at) + (box_at[2] + 7.01,)
         if goal == 31:
             # (the run to volume 31 waits for a weapon that is wanted there, not where the unit is under fire)
-            box31 = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (at[0] - 10.0, at[1], at[2] - 0.5), (1.0,) * 3)
+            box31 = level_box((at[0] - 10.0, at[1], at[2] - 0.5), (1.0,) * 3)
             if takes:
                 assert not d.rush(1.0, 1000, at, 31, box31) and "rush" not in d.s, logs
             hit = a_driver()[0]
@@ -205,7 +208,7 @@ def driver_shut_in():
     def stay(ticks, step=0.0, **more):
         sent, logs = [], []
         d = drive.Driver(sent.append, lambda: "", logs.append)
-        d.s.update(dict({"level": 4, "origin": level4.START, "fa": 0.0, "checkpoint": 900}, **more))
+        d.s.update(dict({"level": 4, "origin": level4.START, "start_facing": 0.0, "checkpoint": 900}, **more))
         gone = []
         for i in range(ticks // 30):
             at = (-530.0 + step * i + 3.0 * (i % 3), -460.0, -3.0)
@@ -227,7 +230,7 @@ def driver_shut_in():
     d.begin_level(1.0, 5000, [a + b for a, b in zip(level4.START, (64.0, 170.0, -5.0))], 1050, "a check")
     at = {watches.VOLUMES: level4.VOLUMES, watches.FACING: struct.pack("<3f", 1.0, 0.0, 0.0),
           watches.PLACE: struct.pack("<3f", *(a + b for a, b in zip(level4.START, (64.0, 170.0, -5.0))))}
-    d.s.update(lvl=0.5, going_back=50.0)
+    d.s.update(level_seen_at=0.5, going_back=50.0)
     sent.clear()
     for sec in (51.0, 56.0, 64.0):
         d.sample(sec, 5100, at)
@@ -240,7 +243,7 @@ def driver_shut_in():
 def run_goes_on_over_a_level_change():
     """What a new level begins without is the last one's state alone: the menus stay done with, or the way back to a
     save would be pressed twice over, and the runtime's clock stays known."""
-    run = {"menus_done": True, "clock": [0.1], "apart": 0.1, "made": {7: 1.0}}
+    run = {"menus_done": True, "clock_offsets": [0.1], "clock_offset": 0.1, "made": {7: 1.0}}
     for begin in (lambda d: d.begin_level(5.0, 40, ORIGIN, level4.GOALS[0], "the test"),
                   lambda d: d.later_begin(5.0, 40, 121, ORIGIN)):
         d = a_driver()[0]

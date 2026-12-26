@@ -1,5 +1,6 @@
 /* port/graphics/vulkan/driver_code.h: the driver's finished code, kept for the
    next start.
+   Part of graphics_vulkan.c.
 
    Pipelines are normally asked for with the interface's cache object, which
    several threads may use at once. The driver can keep what it compiles there.

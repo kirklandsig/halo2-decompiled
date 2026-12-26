@@ -76,10 +76,16 @@ static void __cdecl sit(int, char **, char **list)
 __attribute__((section(".preinit_array"), used)) static void (__cdecl *const g_first)(int, char **, char **) = sit;
 
 /* a host that does not let the program choose its layout, as in some
-   containers (the link gives the runtime this function; test.py) */
+   containers (the link gives the runtime this function; test.py). With
+   PORT_TEST_FIXED_LAYOUT the layout stays the fixed one, which has the
+   system's libraries in none of the places: laid out anew, a start in a dozen
+   has one in the second view's, and a run that is to lack the first view's
+   alone would lack both */
 extern "C" int __cdecl __real_personality(unsigned long persona);
 extern "C" int __cdecl __wrap_personality(unsigned long persona)
 {
+	if (persona != 0xffffffff && getenv("PORT_TEST_FIXED_LAYOUT"))
+		persona |= 0x0040000;
 	return persona != 0xffffffff && getenv("PORT_TEST_NO_PERSONALITY") ? -1 : __real_personality(persona);
 }
 /* and one that refuses the program a new start */
@@ -276,7 +282,7 @@ static void check_layout(int again, const char *mode)
 	}
 	else if (again == 1 && !getenv("PORT_TEST_NO_PERSONALITY"))
 		TEST_CHECK("port_host_places_again", "first by a start with a fixed layout", !randomised());
-	else if (again > 1)
+	else if (again > 1 && !getenv("PORT_TEST_FIXED_LAYOUT"))
 		TEST_CHECK("port_host_places_again", "by starts laid out anew where one with a fixed layout did not help",
 			randomised());
 

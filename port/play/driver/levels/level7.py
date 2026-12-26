@@ -285,7 +285,7 @@ class Level7:
         s, here = self.s, self.frame(pos)
         if self.foes(pos, 13.0, 3.0) or flat(pos, LIFT_MOUTH) > 1.2 or not 0 <= tick - s.get("mouth7", tick + 1):
             s["mouth7"] = tick
-        if here[2] + START[2] < 51.0 or here[1] < 86.0 or tick - s["mouth7"] >= 240 or tick - s["passed"][-1][1] > 3600:
+        if here[2] + START[2] < 51.0 or here[1] < 86.0 or tick - s["mouth7"] >= 240 or tick - self.passed_at() > 3600:
             self.passed(seconds, tick, pos, "nobody left on the lift that is seen from the passage")
         else:
             self.stand_in_tower("mouth7", LIFT_MOUTH, seconds, tick, pos, fw, 0.8)
@@ -359,7 +359,7 @@ class Level7:
                                     self.where(pos), 0 <= since < 240)
 
     def press_core_control(self, tick, words, again):
-        """The action button at the core lift's control, which is ahead and answers from 0.95 at the most: a step up to
+        """The action button at the core lift's control, which is ahead and answers from 0.95 at most: a step up to
         it first when it was pressed for nothing just now."""
         self.s["pressed7"] = tick
         self.log("t%d %s" % (tick, words % (", a step nearer" if again else "")))
@@ -397,12 +397,12 @@ class Level7:
 
     def in_scene(self, seconds, tick, pos, fw):
         """The scene that puts the unit into the flying vehicle; the flight takes it from there (flying.py)."""
-        if tick - (self.s["passed"][-1][1] if self.s["passed"] else tick) >= 60:
+        if tick - self.passed_at(tick) >= 60:
             self.press_scene(seconds, tick)
 
     def after_scene(self, seconds, tick, pos, fw):
         """The scene after the flight, over once the unit stands in the last building."""
-        since = tick - (self.s["passed"][-1][1] if self.s["passed"] else tick)
+        since = tick - self.passed_at(tick)
         if since > 60 and not self.s.get("seat") and flat(pos, (114.9, -8.7)) < 3.0:
             self.passed(seconds, tick, pos, "the scene after the flight is over")
         else:
@@ -417,7 +417,7 @@ class Level7:
             return False
         if not 0 <= tick - s.get("lee7", tick + 1) < 3000:
             s["lee7"] = tick
-        there, stood = [a for a in s.get("actors") or () if a[1] in RAMP_SQUADS], tick - s["lee7"]
+        there, stood = [a for a in s.get("actors") or () if a.squad in RAMP_SQUADS], tick - s["lee7"]
         if stood >= 1200 or stood >= 120 and not there and self.healed():
             return False
         self.stand_in_tower("lee7", RAMP_LEE, seconds, tick, pos, fw, 0.6)
@@ -439,7 +439,7 @@ class Level7:
     def drop_trail(self):
         """What the unit walked before is no way back any more."""
         self.s.pop("retreat", None)
-        self.s["trail"], self.s["trail_full"] = [], []
+        self.s["trail"], self.s["trail_healed"] = [], []
 
     def plate(self, tick, pos):
         """Whether the unit is on the shaft's lift, in s["plate7"]: the way it came by is no way back once it is, for

@@ -355,6 +355,9 @@ void part_drives(void)
 	if (port_settings_unusable())
 		result(TO_KNOW, "The settings file, settings.txt, has lines that the game cannot use (%u of them): its own values count there. "
 			"The game's log, log.txt, says of each what is wrong with it.", port_settings_unusable());
+	if (port_settings_beside())
+		result(TO_KNOW, "There is a settings.txt in this folder, beside the game's program, and the game does not read it. It reads the "
+			"one in %s: put your lines into that one.", saves_words(kind));
 	if (kind == SAVES_BESIDE && (port_host_program_inside(L"OneDrive") ||
 		port_host_program_inside(L"OneDriveConsumer") || port_host_program_inside(L"OneDriveCommercial")))
 		result(TO_KNOW, "This folder is in a synced one (OneDrive). The game writes up to 1.5 GB into \"drives\" beside its program, "

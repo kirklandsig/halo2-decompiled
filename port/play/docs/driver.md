@@ -42,11 +42,13 @@ last one, however old it is.
 `Driver` is one class, and each file of `driver/` has a part of it with the numbers
 that part goes by. No two parts may have a method of the same name (a check sees to
 it). What the driver knows of the run is in the dictionary `s`, its options in `o`.
+`state.py` lists the keys of `s` by subject: who writes each, and what it means.
 
 | Files | What the part does |
 | --- | --- |
 | `beside.py` | what `link.py` calls: loads the driver, hands it each sample, keeps its failures out of the run |
 | `watches.py`, `level_state.py`, `objects.py` | the places in the game's memory that are read, and what they say: volumes, devices, globals, the unit, vehicles and machines |
+| `state.py` | the list of what the parts keep of the run in `s` |
 | `geometry.py` | boxes, angles and distances |
 | `options.py`, `menus.py`, `saves.py`, `level_changes.py` | the options; the way through the menus; saving and going back; from one level to the next |
 | `goals.py`, `walk.py`, `search.py`, `runs.py` | what comes next, the known way there, the search where that fails, and the stretches that are run |
@@ -121,7 +123,7 @@ at groups or a strong enemy and steps from side to side under fire.
 in `src/player_control_gamepad_input.cpp`),
 and the driver does the same sums with numbers read from the running game (`look.py`): a
 dead zone, a stretch of the two axes together, a curve to a share of the look speed, and
-a speeding up while an axis is held. Each sample of a fight works out the push anew, to
+a speeding up while an axis is held. Each sample of a fight works out the push again, to
 where the target will be when the push ends. Three things have to be counted in: the
 time from a written line to the first turn, the slowing of the view near a target (the
 game's aim help), and stands of the game, during which nothing is sent. The unit also

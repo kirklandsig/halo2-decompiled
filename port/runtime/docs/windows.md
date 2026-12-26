@@ -68,10 +68,10 @@ The launcher returns 0 on success, 1 after reporting an error, or 2 if `play.cmd
 
 **The text window** goes away with the game after a double click, unless something went wrong or could be better: a
 damaged file, a full or missing disk, no memory addresses left, the processor in the graphics card's place, no sound, no
-music, a map pack with a fault, a line or a key in the settings file that is of no use. Then it says so and stays until
-Enter is pressed; `play.cmd` keeps it each time. The program is linked as one for a text window, since the copy's
-progress is read there too, Ctrl+C ends a game whose window never came, and the tests, a launcher and the command
-interpreter wait for its end.
+music, a map pack with a fault, a line or a key in the settings file that is of no use, a settings file beside the
+program, where the game does not read it. Then it says so and stays until Enter is pressed; `play.cmd` keeps it each
+time. The program is linked as one for a text window, since the copy's progress is read there too, Ctrl+C ends a game
+whose window never came, and the tests, a launcher and the command interpreter wait for its end.
 
 ## The host layer for the port's other folders
 

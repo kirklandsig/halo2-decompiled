@@ -3,6 +3,7 @@
 arm_step() walks directly to a nearby weapon when ammunition is scarce. fetch_step() can plan a detour
 for a better supply and return to the interrupted way afterward."""
 
+import collections
 import struct
 
 from winplay.geometry import flat
@@ -18,7 +19,7 @@ NOTES_KEPT = 60                 # the walks to a weapon that the report keeps, o
 ARMS_FEW, ARMS_LEAST, ARMS_MORE, ARMS_FAR = 40, 10, 8, 6.0
 ARMS_VAIN = 4                   # so many pushes that came no nearer: a wall stands before it
 ARMS_TRIES = 2                  # so often the button is held over it
-ARMS_LET = 300.0                # then it is let be for so long
+ARMS_LET = 300.0                # then it is left alone for so long
 BRIM_NEAR = 10                  # treat a weapon within this many rounds of its estimated capacity as full
 
 # Limits for a planned fetch, in order. Total rounds held, minimum gain over the least-loaded weapon,
@@ -33,6 +34,8 @@ FETCH_CALM = 9.0                # an enemy this close restricts fetching to near
 FETCH_AHEAD, FETCH_PASSED = 8, 1.0  # skip a detour if the next few waypoints pass close to the weapon
 FETCH_READ = 3.0                # seconds waited over the weapon for a new read of what the unit holds
 
+LyingArm = collections.namedtuple("LyingArm", "away index place rounds")
+
 
 class Pickups:
     """The weapon walked up to, and the one fetched."""
@@ -42,20 +45,19 @@ class Pickups:
         self.arms_barred = {}                       # a weapon no player may take: the rounds it was first read with
         self.fetches = []                           # records of planned fetches
         self.brim = {}                              # estimated capacity by weapon kind, from unsuccessful pickups
-        Pickups.anew(self)
+        Pickups.begin_again(self)
 
-    def anew(self):
+    def begin_again(self):
         """What is kept only until the level is set back."""
         self.arm = None                             # the weapon walked to
-        self.arms_left, self.arms_pushed = {}, {}   # until when one that lies about is let be; the pushes at it
+        self.arms_left, self.arms_pushed = {}, {}   # until when one that lies about is left alone; the pushes at it
         self.fetch = None                           # the weapon gone for by a planned way
         self.fetched = set()                        # those gone for since the last set back
 
     # ---- what lies about
 
     def lying_arms(self, u, mine):
-        """The weapons that lie about with rounds, but those of the indices MINE: [(distance, index, place, rounds)], the
-        nearest first."""
+        """The weapons that lie about with rounds, but those of the indices MINE: [LyingArm], the nearest first."""
         got, w = [], self.watcher
         for index, _, obj in w.objects(OBJECT_WEAPON_TYPES):
             raw, at = w.read_at(obj + WEAPON_ROUNDS, 4), w.read_at(obj + UNIT_CENTRE, 12)
@@ -64,7 +66,7 @@ class Pickups:
             at = struct.unpack("<3f", at)
             rounds = sum(struct.unpack("<2h", raw)) or self.charge_of(obj) or 0
             if rounds > 0 and not self.barred(index, obj, rounds):
-                got.append((flat(u, at), index, at, rounds))
+                got.append(LyingArm(flat(u, at), index, at, rounds))
         return sorted(got)
 
     def lying_weapon(self, index):
@@ -115,12 +117,12 @@ class Pickups:
             sum(rounds_of(x) for x in held) <= ARMS_FEW or min(rounds_of(x) for x in held) <= ARMS_LEAST)
 
     def arm_near(self, second, u):
-        """The weapon to walk to: (distance, index, place, rounds), the one that is gone for before any other; None for none."""
+        """The weapon to walk to: a LyingArm, the one that is gone for before any other; None for none."""
         least = rounds_of(self.least_held())
         lying = [x for x in self.lying_arms(u, [x["index"] for x in self.held_arms()])
-                 if x[3] > least + ARMS_MORE and x[0] <= ARMS_FAR and abs(x[2][2] - u[2]) <= WAY_HIGH and
-                 self.arms_left.get(x[1], 0.0) <= second]
-        same = [x for x in lying if self.arm is not None and x[1] == self.arm["index"]]
+                 if x.rounds > least + ARMS_MORE and x.away <= ARMS_FAR and abs(x.place[2] - u[2]) <= WAY_HIGH and
+                 self.arms_left.get(x.index, 0.0) <= second]
+        same = [x for x in lying if self.arm is not None and x.index == self.arm["index"]]
         return (same or lying or [None])[0]
 
     def arm_step(self, view, pad, now, second, r):
@@ -219,13 +221,19 @@ class Pickups:
         number = self.ask_way(u, at)
         if number is None:
             return False
+        #   id, asked, from             the question to the planner, when it was asked and from where
+        #   index, place, kinds         the weapon, where it lies, and the kinds of weapon it may be
+        #   way, walk, came             the planner's places; that way as it is walked; and how far along it the unit came
+        #   old                         the way that was walked before, for afterwards
+        #   pushes, tries, there        the last steps to it, the presses over it, and since when the unit is there
+        #   swapped, note               whether the other weapon was taken in hand first; the note in the report
         self.fetch = {"id": number, "asked": second, "index": index, "place": list(at), "tries": 0, "from": list(u), "note": {
             "run second": round(second, 1), "away": round(away, 2), "rounds": rounds,
             "had": sum(rounds_of(x) for x in self.held_arms()), "length": None, "taken": None, "ended": None}}
         return True
 
     def begin_fetch(self, second, r):
-        """The planner's answer taken, and the way to the weapon begun. With no way, or a long one, it is let be."""
+        """The planner's answer taken, and the way to the weapon begun. With no way, or a long one, it is left alone."""
         f, note = self.fetch, self.fetch["note"]
         a = self.planner.answer(f["id"])
         if a is None:
@@ -285,7 +293,7 @@ class Pickups:
     def fetch_take(self, view, pad, now, second, r, away):
         """Over the weapon: the held one with least in hand, then the action button."""
         u, f, held = r["unit centre"], self.fetch, self.held_arms()
-        lies = [x for x in self.lying_arms(u, ()) if x[1] == f["index"]]
+        lies = [x for x in self.lying_arms(u, ()) if x.index == f["index"]]
         if away > 2.0 * LEVEL_ARMS_AT or f["tries"] >= ARMS_TRIES or not lies:
             if f["tries"] and lies:
                 self.brim.update((x["kind"], rounds_of(x)) for x in held if x.get("kind") in f["kinds"])
@@ -298,7 +306,7 @@ class Pickups:
                                "the level: the other weapon in hand, to give it up (%d rounds)" % rounds_of(least))
             return True
         f["tries"] += 1
-        obj, at = self.lying_weapon(f["index"]), lies[0][2]
+        obj, at = self.lying_weapon(f["index"]), lies[0].place
         f["kinds"] = weapon_kinds(self.watcher, obj) if obj else []
         same = [x["slot"] for x in held if x.get("kind") in f["kinds"]]
         f["note"].setdefault("presses", []).append({"run second": round(second, 1), "away": round(flat(u, at), 2),
@@ -316,8 +324,8 @@ class Pickups:
         if taken:
             f["note"]["taken"] = round(second, 1)
         self._row(second, "the fetch of a weapon ends: %s" % why, r)
-        old = f["old"]
-        if old is None or old["volume"] is not None and (self.target is None or self.target[1] != old["volume"]):
+        old, (_, going_for) = f["old"], self.target or (None, None)
+        if old is None or old["volume"] is not None and going_for != old["volume"]:
             return False                        # (there was none, or its wait has passed meanwhile)
         way = [f["from"] + ["walk"]] + f["way"]
         # Retrace only the part of the detour the unit reached, including its starting point.
@@ -325,7 +333,7 @@ class Pickups:
         at, n = old["at"], len(back)
         hows = old.get("hows") or ["walk"] * len(old["places"])
         file_from = old.get("file from", len(old["places"]) if old.get("planned") else 0)
-        kept = dict(old, places=[q[:3] for q in back] + old["places"][at:], hows=[q[3] for q in back] + hows[at:],
+        kept = dict(old, places=[q for *q, _ in back] + old["places"][at:], hows=[how for *_, how in back] + hows[at:],
                     runs=[False] * n + old["runs"][at:], at=0, fails=0, backs=0, planned=True)
         kept["file from"] = n + max(0, file_from - at)
         if old.get("rests"):

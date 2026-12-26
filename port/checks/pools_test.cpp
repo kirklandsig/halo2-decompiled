@@ -271,39 +271,37 @@ static long small_cache_case(const char *name, char *state)
 	return 0;
 }
 
-/* a heap of the game's own kind over a piece of the console's memory, with
-   three blocks in it */
-static long heap_case(const char *name, char *state)
+/* what heap_case and object_case begin with: a heap of the game's own kind with three blocks, each filled, the middle one
+   of MIDDLE bytes. The menus' heap fills its gaps again and never moves a block, the objects' heap does the opposite */
+static bool heap_with_blocks(s_loop_allocator *heap, bool objects, long middle, void *block[3])
 {
-	bool objects = strncmp(name, "object", 6) == 0;
-	long size;
-	byte *piece = objects ? (byte *)state + 0x1000 : (byte *)port_checks_test_console(&size);
-	s_loop_allocator *heap = (s_loop_allocator *)piece;
-	void *block[3], *longer;
-	long i, middle = strncmp(name, "heap-message", 12) == 0 ? 0x220 : 112, object = NONE;
-
-	if (!piece)
-		return -5;
-	if (objects)
-		g_object_headers = data_new("object", 8, 12, 0, &state_allocator);
-	else
-		XPhysicalProtect(piece, size, PAGE_READWRITE);
 	loop_allocator_initialize(heap, 0x800, objects ? "objects" : "ui memory pool", NULL);
 	heap->disables_compaction = !objects;
 	heap->reuses_gaps = !objects;
 	port_checks_test_heap = heap;
-	for (i = 0; i < 3; i++)
+	for (long i = 0; i < 3; i++)
 	{
-		if (!loop_allocate(heap, &block[i], i == 1 ? middle : ENTRY_BYTES, NULL, 0))
-			return -4;
-		port_checks_test_fill((byte *)block[i], i == 1 ? middle : ENTRY_BYTES);
+		long size = i == 1 ? middle : ENTRY_BYTES;
+		if (!loop_allocate(heap, &block[i], size, NULL, 0))
+			return false;
+		port_checks_test_fill((byte *)block[i], size);
 	}
-	if (objects)
-	{
-		record_pool_activate(g_object_headers);
-		object = record_pool_allocate(g_object_headers);
-		((void **)(g_object_headers->data + (object & 0xffff) * 12))[2] = block[1];
-	}
+	return true;
+}
+
+/* the menus' heap, over a piece of the console's memory */
+static long heap_case(const char *name)
+{
+	long size, middle = strncmp(name, "heap-message", 12) == 0 ? 0x220 : 112;
+	byte *piece = (byte *)port_checks_test_console(&size);
+	s_loop_allocator *heap = (s_loop_allocator *)piece;
+	void *block[3], *longer;
+
+	if (!piece)
+		return -5;
+	XPhysicalProtect(piece, size, PAGE_READWRITE);
+	if (!heap_with_blocks(heap, false, middle, block))
+		return -4;
 	if (strcmp(name, "heap-past") == 0)
 		return port_checks_test_read((byte *)block[0] + ENTRY_BYTES + 4);
 	if (strcmp(name, "heap-next") == 0 || strcmp(name, "heap-off") == 0)
@@ -348,6 +346,22 @@ static long heap_case(const char *name, char *state)
 		port_checks_test_fill(piece, size);
 		return 0;
 	}
+	return NO_SUCH_CASE;
+}
+
+/* the objects' heap, in the game state: its middle block is an object's */
+static long object_case(const char *name, char *state)
+{
+	s_loop_allocator *heap = (s_loop_allocator *)(state + 0x1000);
+	void *block[3];
+	long object;
+
+	g_object_headers = data_new("object", 8, 12, 0, &state_allocator);
+	if (!heap_with_blocks(heap, true, 112, block))
+		return -4;
+	record_pool_activate(g_object_headers);
+	object = record_pool_allocate(g_object_headers);
+	((void **)(g_object_headers->data + (object & 0xffff) * 12))[2] = block[1];
 	if (strcmp(name, "object") == 0)
 	{
 		/* an object given back, the rest moved together, and the state saved: no finding */
@@ -705,8 +719,10 @@ extern "C" long __cdecl port_checks_test_case(const char *name)
 		return -3;
 	if (strncmp(name, "font", 4) == 0 || strncmp(name, "decal", 5) == 0)
 		return small_cache_case(name, state);
-	if (strncmp(name, "heap-", 5) == 0 || strncmp(name, "object", 6) == 0)
-		return heap_case(name, state);
+	if (strncmp(name, "heap-", 5) == 0)
+		return heap_case(name);
+	if (strncmp(name, "object", 6) == 0)
+		return object_case(name, state);
 	if (strncmp(name, "level", 5) == 0)
 		return level_case(name);
 	if (strncmp(name, "cache", 5) == 0)

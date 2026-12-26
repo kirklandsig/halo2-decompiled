@@ -1,6 +1,7 @@
 /* port/graphics/vulkan/lost_card.h: a card that is lost, hangs or runs out of
    memory: what was made on it goes, and a card is opened again. And the backend's
    own end, as the program ends.
+   Part of graphics_vulkan.c.
 
    Lost. A driver that is updated or started again, a PC that slept, a card that
    hung or was taken away: the driver's calls then say that the device is lost, and
@@ -238,7 +239,7 @@ static void port_vk_release_drawing(void)
 	PORT_VK_GO(vkDestroyShaderModule, port_vk_pixel_vertex);
 	port_vk_pixel_ready = 0;
 	port_vk_pixel_drawing = 0;
-	/* (how the next device reads its texels is settled anew) */
+	/* (how the next device reads its texels is settled again) */
 	memset(port_vk_bytes_refused, 0, sizeof(port_vk_bytes_refused));
 	port_vk_texture_bytes_mode = -1;
 	port_vk_texture_fours_mode = -1;
@@ -531,7 +532,7 @@ int port_vulkan_on_other_card(void)
 
 /* a card that answered the question and could not be used all the same: how
    often in a row. The try is made on the game's thread and stops the picture,
-   so its rest doubles, to five minutes at the most */
+   so its rest doubles, to five minutes at most */
 static int port_vk_answers_wrong;
 
 /* when to ask next after a try that failed, and what the log says of it */
@@ -557,7 +558,7 @@ static void port_vk_again_later(long long now, char const *why)
 	}
 }
 
-/* The device made anew, on the game's thread between two frames: the card the
+/* The device made again, on the game's thread between two frames: the card the
    game began with, or another one (TAKE). Also when that first card is back while
    another one draws: then what the other one holds is saved first */
 static void port_vk_open_again(int take)

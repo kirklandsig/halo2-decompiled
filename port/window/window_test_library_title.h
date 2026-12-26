@@ -1,5 +1,5 @@
-/* port/window/window_test_library_title.h: window_test_library.c checks
-   when the title shows the loading message or the frame rate, including
+/* port/window/window_test_library_title.h: part of window_test_library.c.
+   Checks when the title shows the loading message or the frame rate, including
    periods with no frames or only black frames. */
 
 /* Advance the test clock in tenths of a second and handle window events

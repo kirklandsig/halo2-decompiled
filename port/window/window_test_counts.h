@@ -106,7 +106,10 @@ static void mode_cost()
 	port_window_read_status(&before);
 	TEST_CHECK("cost", "the first frame opens the window; the opening's time is counted apart from the frames'",
 		shown == 1 && before.frames == 1 && before.open_microseconds > 0);
-	double wall = 0, cpu = 0;
+	double wall = 0, cpu = 0, accounted = 0;
+	/* each frame's account beside the time its call took: a busy host holds a few of them up outside the parts that
+	   the window counts */
+	int outside = 0, mostly = 0;
 	for (int i = 0; i < FRAMES; i++)
 	{
 		g_frame[(i * 4) % (640 * 4)] ^= 0xff; /* each frame differs from the last */
@@ -116,13 +119,18 @@ static void mode_cost()
 		took[i] = wall_after - wall_before;
 		wall += took[i];
 		cpu += cpu_after - cpu_before;
+		port_window_read_status(&after);
+		double account = (after.show_microseconds + after.events_microseconds) * 1e-6 -
+			(before.show_microseconds + before.events_microseconds) * 1e-6;
+		outside += account - accounted > took[i] + 5e-6;
+		mostly += account - accounted >= took[i] * 0.5;
+		accounted = account;
 	}
-	port_window_read_status(&after);
 	double show = (after.show_microseconds - before.show_microseconds) * 1e-6;
 	double events = (after.events_microseconds - before.events_microseconds) * 1e-6;
 	TEST_CHECK("cost", "every frame was shown", after.frames == before.frames + FRAMES);
 	TEST_CHECK("cost", "the window's account of its frames' time (showing and events) lies inside the time the calls "
-		"took, and is most of it", show + events <= wall + 0.001 && show + events >= wall * 0.5);
+		"took, and is most of it in most of the calls", !outside && mostly > FRAMES / 2);
 	TEST_CHECK("cost", "the longest frame of the account is no shorter than the mean one",
 		after.worst_frame_microseconds + 1 >= (unsigned long)((show + events) / FRAMES * 1e6));
 	/* the showing's parts (the frame's copy, the drawing, the
@@ -424,6 +432,158 @@ static bool title_rate(const char *title, double *rate)
 	return true;
 }
 
+enum { TITLE_FRAMES = 260, TITLE_HIDE_AT = 150, TITLE_PAUSE_US = 10000 };
+
+struct title_run
+{
+	int last = -1, updates = 0, hidden_updates = 0, shown = 0;
+	bool rates_formatted = true, library_agrees = true, frames_match = true;
+	bool spaced = true, bounded = true, rates_agree = true, waited = true;
+	bool hidden = false;
+	double longest = 0, first_frame = 0;
+	unsigned long seen = 0;
+};
+
+/* Compare a new title with the library's copy and the rate measured since the previous update. */
+static void record_title_update(title_run &run, const struct port_window_status &status, int i, const double *after)
+{
+	double rate = 0;
+	const char *read = library_title();
+	bool form = title_rate(status.title, &rate);
+	double window_rate = status.title_microseconds ? status.title_frames * 1e6 / status.title_microseconds : 0;
+	unsigned long expected = run.last < 0 ? (unsigned long)i + 1 : (unsigned long)(i - run.last);
+	double since = after[i] - (run.last < 0 ? after[0] : after[run.last]);
+	double own = since > 0 ? expected / since : 0;
+	printf("NOTE title: frame %d, %.3f s after the first by the test's clock%s: \"%s\" (the library reads "
+		"\"%s\"); the window counted %lu frames in %.3f s, the test %lu in %.3f s\n", i + 1,
+		after[i] - after[0], i >= TITLE_HIDE_AT && run.hidden ? ", the window hidden" : "", status.title,
+		read ? read : "(nothing)", status.title_frames, status.title_microseconds / 1e6, expected, since);
+	run.rates_formatted = run.rates_formatted && form && status.title_updates == run.seen + 1 &&
+		rate - window_rate < 0.051 && window_rate - rate < 0.051;
+	run.library_agrees = run.library_agrees && read && test_same(read, status.title);
+	run.frames_match = run.frames_match && status.title_frames == expected;
+	if (run.last < 0)
+		run.waited = run.waited && since + run.first_frame >= 0.9;
+	else
+	{
+		run.spaced = run.spaced && since >= 0.9;
+		/* each frame since the last rate is followed by a pause of
+		   the test's, so no rate after the first can be above one
+		   frame a pause */
+		run.bounded = run.bounded && window_rate <= 1e6 / TITLE_PAUSE_US + 0.001;
+		run.rates_agree = run.rates_agree && window_rate >= own * 0.75 && window_rate <= own * 1.25;
+	}
+	if (since > run.longest)
+		run.longest = since;
+	run.updates++;
+	if (i >= TITLE_HIDE_AT && run.hidden)
+		run.hidden_updates++;
+	run.last = i;
+	run.seen = status.title_updates;
+}
+
+/* Time the frames and title changes, including the last stretch without an update. */
+static void measure_title_updates(title_run &run)
+{
+	static double after[TITLE_FRAMES];
+	struct port_window_status status;
+	for (int i = 0; i < TITLE_FRAMES; i++)
+	{
+		if (i == TITLE_HIDE_AT && g_hide)
+		{
+			g_hide(test_window());
+			run.hidden = true;
+		}
+		g_frame[(i * 4) % (640 * 4)] ^= 0xff; /* each frame differs from the last */
+		run.shown += port_window_present(g_frame, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+		after[i] = host_seconds(HOST_CLOCK_STEADY);
+		port_window_read_status(&status);
+		/* the window's first rate counts from its opening, which comes
+		   before the first frame's showing and events: their time, by the
+		   window's own count, is added to the test's clock for the first */
+		if (i == 0)
+			run.first_frame = (status.show_microseconds + status.events_microseconds) / 1e6;
+		if (status.title_updates != run.seen)
+			record_title_update(run, status, i, after);
+		host_usleep(TITLE_PAUSE_US);
+	}
+	if (run.hidden && g_show)
+		g_show(test_window());
+	double tail = after[TITLE_FRAMES - 1] - (run.last < 0 ? after[0] : after[run.last]);
+	if (tail > run.longest)
+		run.longest = tail;
+}
+
+/* Check that the window accounts for every frame and draws only the visible ones. */
+static void hidden_frames_are_not_drawn(const title_run &run, const struct port_window_status &status)
+{
+	TEST_CHECK("title", "every frame was handed to the window; those after it was hidden were not drawn",
+		status.frames + status.undrawn == TITLE_FRAMES && run.shown == (run.hidden ? TITLE_HIDE_AT : TITLE_FRAMES));
+}
+
+/* Check that the window and library keep the original title when the rate is off. */
+static void title_stays_unchanged(const title_run &run, const struct port_window_status &status, const char *read)
+{
+	TEST_CHECK("title", "without HALO2_PORT_WINDOW_TITLE_RATE=1 the title stays the window's own, with no rate, "
+		"as the library reads it too", status.title_rate == 0 && status.title_updates == 0 && run.updates == 0 &&
+		test_same(status.title, "Halo 2 (native port)") && read && test_same(read, status.title));
+}
+
+/* Check that the window reports the requested title setting. */
+static void status_reports_title_rate(const struct port_window_status &status)
+{
+	TEST_CHECK("title", "with HALO2_PORT_WINDOW_TITLE_RATE=1 the status says the title shows the frame rate",
+		status.title_rate == 1);
+}
+
+/* Check that no gap between rates exceeds two seconds, including the end of the run. */
+static void title_updates_within_two_seconds(const title_run &run)
+{
+	TEST_CHECK("title", "the title is given a rate at least every 2 s by the test's clock (2 or more in the frames' "
+		"2.6 s)", run.updates >= 2 && run.longest <= 2.0);
+}
+
+/* Check the delay from opening to the first rate, including the first frame. */
+static void first_rate_waits_for_a_second(const title_run &run)
+{
+	TEST_CHECK("title", "the first rate not before about a second after the window opened (0.9 s by the test's "
+		"clock and the first frame's own time)", run.updates > 0 && run.waited);
+}
+
+/* Check that later rates also wait about a second. */
+static void rates_are_at_least_a_second_apart(const title_run &run)
+{
+	TEST_CHECK("title", "no two rates within about a second (0.9 s by the test's clock)", run.spaced);
+}
+
+/* Check the title format and rounding of every rate the window reported. */
+static void title_shows_rate_to_one_decimal(const title_run &run)
+{
+	TEST_CHECK("title", "each title reads \"Halo 2 (native port), R frames a second\", R with one decimal the "
+		"window's frames over its seconds", run.updates > 0 && run.rates_formatted);
+}
+
+/* Check that the library returned every title the window set. */
+static void library_reads_the_same_title(const title_run &run)
+{
+	TEST_CHECK("title", "the library reads the title the window set", run.updates > 0 && run.library_agrees);
+}
+
+/* Check each frame count, including at least one update while hidden if the window could hide. */
+static void rates_count_hidden_frames_too(const title_run &run)
+{
+	TEST_CHECK("title", "each rate counts the frames handed over since the one before (the first since the window "
+		"opened, its first frame too), the hidden window's frames as well", run.updates > 0 && run.frames_match &&
+		(!run.hidden || run.hidden_updates >= 1));
+}
+
+/* Check later rates against the pause limit and the rate measured by the test. */
+static void rates_match_the_test_clock(const title_run &run)
+{
+	TEST_CHECK("title", "no rate after the first above one frame a pause (100 a second), and each within a quarter "
+		"of the test's own count over its clock", run.bounded && run.rates_agree);
+}
+
 /* With HALO2_PORT_WINDOW_TITLE_RATE=1, check each title's format and
    compare it with the library's copy. Check the rate against the test's
    frame count and clock. The first interval starts when the window opens
@@ -431,106 +591,33 @@ static bool title_rate(const char *title, double *rate)
    hidden. With any other setting or none, the title stays unchanged. */
 static void mode_title()
 {
-	enum { FRAMES = 260, HIDE_AT = 150, PAUSE_US = 10000 };
 	const char *setting = host_getenv("HALO2_PORT_WINDOW_TITLE_RATE");
 	bool on = setting && test_same(setting, "1");
-	static double after[FRAMES];
-	struct port_window_status status;
 	start_input();
 	make_frame(640, 480, 640 * 4, 5);
-	int last = -1, updates = 0, hidden_updates = 0, shown = 0;
-	bool forms = true, library = true, counted = true, spaced = true, bounded = true, agree = true, early = true;
-	bool hidden = false;
-	double longest = 0, first_frame = 0;
-	unsigned long seen = 0;
-	for (int i = 0; i < FRAMES; i++)
-	{
-		if (i == HIDE_AT && g_hide)
-		{
-			g_hide(test_window());
-			hidden = true;
-		}
-		g_frame[(i * 4) % (640 * 4)] ^= 0xff; /* each frame differs from the last */
-		shown += port_window_present(g_frame, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
-		after[i] = host_seconds(HOST_CLOCK_STEADY);
-		port_window_read_status(&status);
-		/* the window's first rate counts from its opening, which comes
-		   before the first frame's showing and events: their time, by the
-		   window's own count, is added to the test's clock for the first */
-		if (i == 0)
-			first_frame = (status.show_microseconds + status.events_microseconds) / 1e6;
-		if (status.title_updates != seen)
-		{
-			double rate = 0;
-			const char *read = library_title();
-			bool form = title_rate(status.title, &rate);
-			double window_rate = status.title_microseconds ? status.title_frames * 1e6 / status.title_microseconds : 0;
-			unsigned long expected = last < 0 ? (unsigned long)i + 1 : (unsigned long)(i - last);
-			double since = after[i] - (last < 0 ? after[0] : after[last]);
-			double own = since > 0 ? expected / since : 0;
-			printf("NOTE title: frame %d, %.3f s after the first by the test's clock%s: \"%s\" (the library reads "
-				"\"%s\"); the window counted %lu frames in %.3f s, the test %lu in %.3f s\n", i + 1,
-				after[i] - after[0], i >= HIDE_AT && hidden ? ", the window hidden" : "", status.title,
-				read ? read : "(nothing)", status.title_frames, status.title_microseconds / 1e6, expected, since);
-			forms = forms && form && status.title_updates == seen + 1 && rate - window_rate < 0.051 &&
-				window_rate - rate < 0.051;
-			library = library && read && test_same(read, status.title);
-			counted = counted && status.title_frames == expected;
-			if (last < 0)
-				early = early && since + first_frame >= 0.9;
-			else
-			{
-				spaced = spaced && since >= 0.9;
-				/* each frame since the last rate is followed by a pause of
-				   the test's, so no rate after the first can be above one
-				   frame a pause */
-				bounded = bounded && window_rate <= 1e6 / PAUSE_US + 0.001;
-				agree = agree && window_rate >= own * 0.75 && window_rate <= own * 1.25;
-			}
-			if (since > longest)
-				longest = since;
-			updates++;
-			if (i >= HIDE_AT && hidden)
-				hidden_updates++;
-			last = i;
-			seen = status.title_updates;
-		}
-		host_usleep(PAUSE_US);
-	}
-	if (hidden && g_show)
-		g_show(test_window());
-	double tail = after[FRAMES - 1] - (last < 0 ? after[0] : after[last]);
-	if (tail > longest)
-		longest = tail;
+	title_run run;
+	measure_title_updates(run);
+	struct port_window_status status;
 	port_window_read_status(&status);
 	const char *read = library_title();
 	printf("NOTE title: %d titles with a rate (%d while hidden), the longest stretch without a new one %.3f s by the "
-		"test's clock; the title at the end \"%s\" (the library reads \"%s\")\n", updates, hidden_updates, longest,
-		status.title, read ? read : "(nothing)");
-	TEST_CHECK("title", "every frame was handed to the window; those after it was hidden were not drawn",
-		status.frames + status.undrawn == FRAMES && shown == (hidden ? HIDE_AT : FRAMES));
+		"test's clock; the title at the end \"%s\" (the library reads \"%s\")\n", run.updates, run.hidden_updates,
+		run.longest, status.title, read ? read : "(nothing)");
+
+	hidden_frames_are_not_drawn(run, status);
 	if (!on)
 	{
-		TEST_CHECK("title", "without HALO2_PORT_WINDOW_TITLE_RATE=1 the title stays the window's own, with no rate, "
-			"as the library reads it too", status.title_rate == 0 && status.title_updates == 0 && updates == 0 &&
-			test_same(status.title, "Halo 2 (native port)") && read && test_same(read, status.title));
+		title_stays_unchanged(run, status, read);
 		return;
 	}
-	TEST_CHECK("title", "with HALO2_PORT_WINDOW_TITLE_RATE=1 the status says the title shows the frame rate",
-		status.title_rate == 1);
-	TEST_CHECK("title", "the title is given a rate at least every 2 s by the test's clock (2 or more in the frames' "
-		"2.6 s)", updates >= 2 && longest <= 2.0);
-	TEST_CHECK("title", "the first rate not before about a second after the window opened (0.9 s by the test's "
-		"clock and the first frame's own time)", updates > 0 && early);
-	TEST_CHECK("title", "no two rates within about a second (0.9 s by the test's clock)", spaced);
-	TEST_CHECK("title", "each title reads \"Halo 2 (native port), R frames a second\", R with one decimal the "
-		"window's frames over its seconds", updates > 0 && forms);
-	TEST_CHECK("title", "the library reads the title the window set", updates > 0 && library);
-	TEST_CHECK("title", "each rate counts the frames handed over since the one before (the first since the window "
-		"opened, its first frame too), the hidden window's frames as well", updates > 0 && counted &&
-		(!hidden || hidden_updates >= 1));
-	TEST_CHECK("title", "no rate after the first above one frame a pause (100 a second), and each within a quarter "
-		"of the test's own count over its clock", bounded && agree);
+	status_reports_title_rate(status);
+	title_updates_within_two_seconds(run);
+	first_rate_waits_for_a_second(run);
+	rates_are_at_least_a_second_apart(run);
+	title_shows_rate_to_one_decimal(run);
+	library_reads_the_same_title(run);
+	rates_count_hidden_frames_too(run);
+	rates_match_the_test_clock(run);
 }
 
 /* Fills g_frame with a pattern whose lit pixel count and checksum test.py

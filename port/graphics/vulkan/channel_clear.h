@@ -1,7 +1,8 @@
 /* port/graphics/vulkan/channel_clear.h: a clear of some channels of a colour
    target, drawn as a rectangle. A card's clear writes all four channels
    (clears.h has those); a pipeline's write mask names the ones to write, so
-   the target's pixels need not go through the memory. */
+   the target's pixels need not go through the memory.
+   Part of graphics_vulkan.c. */
 
 static unsigned long port_vk_clear_some_count;   /* those done, for the notes */
 

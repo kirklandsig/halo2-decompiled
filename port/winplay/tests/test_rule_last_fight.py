@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 from winplay.driver_rules import last_fight, with_rules
 from winplay.driver_rules.last_fight import LastFight
+from winplay.tests.arms_worlds import Actor
 from winplay.tests.support import check
 
 
@@ -37,7 +38,7 @@ class Floor:
         self.step(to["point"], 0.066 * 4, to["near"])
 
     def fight(self, seconds, tick, pos, fw, stand=False):
-        return math.dist(self.s["actors"][0][3], pos) <= self.o["fight_near"]
+        return math.dist(self.s["actors"][0].place, pos) <= self.o["fight_near"]
 
     def shield(self, seconds, tick, pos, fw):
         return True
@@ -90,7 +91,7 @@ def driven_crawl():
     assert pushes[-1] == ("crouched", (-3.3, 176.2, 22.5)) and math.dist(d.at[:2], (-4.85, 176.2)) < 1.6, (pushes[-3:], d.at)
     before = len(pushes)
     d.later_walk(0.0, tick, {}, tuple(d.at), (0.0, 1.0, 0.0), last_fight.GUARDS)
-    assert len(pushes) == before and "walk hall15" not in d.lines, "the jump is not let end"
+    assert len(pushes) == before and "walk hall15" not in d.lines, "the jump does not go on to its end"
     d.later_walk(0.0, tick + 300, {}, (-4.4, 173.0, 24.0), (0.0, 1.0, 0.0), last_fight.GUARDS)
     d.later_walk(0.0, tick + 300, {}, (-4.4, 173.0, 22.5), (0.0, 1.0, 0.0), 12045)
     assert d.lines[-2:] == ["walk hall15", "walk 12045"], d.lines
@@ -99,7 +100,7 @@ def driven_crawl():
 
 def opponent(place):
     """The driver's list of enemies with only the last opponent in it."""
-    return [(0, last_fight.CHIEF, 7, tuple(place))]
+    return [Actor(0, last_fight.CHIEF, 7, tuple(place))]
 
 
 def look_on_floor(d, tick, foe):
@@ -125,7 +126,7 @@ def driven_last_fight():
     near, out, fired, should = [], [], [], []
     for tick in range(0, 3000, 12):
         # The second firing window closes early when the script signals enough damage.
-        d.s["ex"] = globals_of(40 if 1500 <= tick < 1560 or 2400 <= tick < 2460 else 0, int(tick >= 2436))
+        d.s["told"] = globals_of(40 if 1500 <= tick < 1560 or 2400 <= tick < 2460 else 0, int(tick >= 2436))
         if last_fight.window(d.s) and math.dist(foe[:2], d.at[:2]) >= last_fight.TOUCH:
             should.append(tick)
         if look_on_floor(d, tick, foe):
@@ -185,7 +186,7 @@ def walker(at):
     """Return a stationary unit at angle at (degrees) and its log of (jump, destination) pushes."""
     d, pushes = floor(last_fight.ring_place(at)), []
     d.push = lambda pos, fw, to, ticks, tick, why, **more: pushes.append((bool(more.get("jump")), to))
-    d.s["ex"] = globals_of()
+    d.s["told"] = globals_of()
     return d, pushes
 
 
@@ -224,15 +225,15 @@ def driven_last_fight_left():
     Check that the driver still handles other goals and positions."""
     d, foe, ahead = floor((-19.5, 196.5, 21.0)), (-14.0, 197.0, 22.7), (0.0, 1.0)
     for actors, over in (([], 0), (opponent(foe), 1)):
-        d.s["actors"], d.s["ex"], d.lines[:] = actors, globals_of(over=over), []
+        d.s["actors"], d.s["told"], d.lines[:] = actors, globals_of(over=over), []
         d.later_walk(0.0, 3000, {}, tuple(d.at), (0.0, 1.0, 0.0), last_fight.HALL)
         assert d.lines == ["walk last15"], d.lines
-    d.s["actors"], d.s["ex"], above, ledge = opponent(foe), globals_of(), (-11.0, 197.0, 22.7), (-7.0, 196.0, 22.7)
+    d.s["actors"], d.s["told"], above, ledge = opponent(foe), globals_of(), (-11.0, 197.0, 22.7), (-7.0, 196.0, 22.7)
     assert d.fight(0.0, 1, above, ahead) and d.shield(0.0, 1, above, ahead)
     d.s["restored"] = {"tick": 0, "n": 2}
     assert d.restored(0.0, 1, ledge), "it stands at any other goal"
     d.s["goal"] += 1
     assert not d.restored(0.0, 1, ledge) and "restored" not in d.s, "it stood by the guards"
-    d.s["actors"] = [(0, 104, 7, (-9.0, 196.0, 22.7))]
+    d.s["actors"] = [Actor(0, 104, 7, (-9.0, 196.0, 22.7))]
     assert not d.fight(0.0, 1, ledge, ahead) and not d.shield(0.0, 1, ledge, ahead)
     assert d.shield(0.0, 1, (-2.0, 196.0, 23.1), ahead), "past the ledge the driver is its own again"

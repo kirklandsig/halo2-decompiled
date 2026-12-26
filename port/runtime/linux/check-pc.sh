@@ -929,6 +929,8 @@ tell_look()
 		/^port runtime: settings: [0-9]+ more lines / { n += $4 } END { print n + 0 }')
 	[ "$unusable" = 0 ] ||
 		to_know "The settings file, settings.txt, has lines that the game cannot use ($unusable of them): its own values count there. The game's log, log.txt, says of each what is wrong with it."
+	printf '%s\n' "$words" | grep -a -q "the game reads this file, and not the settings.txt beside its program" &&
+		to_know "There is a settings.txt beside the game's program, and the game does not read it. It reads the one in the folder for saves: put your lines into that one."
 	if [ -z "$data" ]
 	then
 		:

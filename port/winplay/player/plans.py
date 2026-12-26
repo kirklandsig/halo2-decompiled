@@ -24,9 +24,9 @@ class Plans:
         self.plan_via = []                          # the places of the file's way sent with the last question about a wait
         self.plan_stale, self.stales = {}, 0        # the questions whose answer came too late; how many in all
         self.plans = []                             # each plan's note
-        Plans.anew(self)
+        Plans.begin_again(self)
 
-    def anew(self):
+    def begin_again(self):
         """What is kept only until the level is set back."""
         self.planned = None                         # the question not answered yet
         self.plan_tries = {}                        # the tries counted against a wait or an enemy, including those forfeited
@@ -54,7 +54,7 @@ class Plans:
     def planned_way(self, way, second, volume=None, run=False, **more):
         """The planner's WAY [(x, y, z, how)] as one to walk, with its note."""
         note = self.keep_note(self.way_note(volume, len(way), second, joined=1, planned=True, **more))
-        return {"volume": volume, "places": [list(q[:3]) for q in way], "hows": [q[3] for q in way], "runs": [run] * len(way),
+        return {"volume": volume, "places": [q for *q, _ in way], "hows": [how for *_, how in way], "runs": [run] * len(way),
                 "at": 0, "fails": 0, "backs": 0, "note": note, "planned": True}
 
     def ask_plan(self, key, request, second, r):
@@ -104,7 +104,7 @@ class Plans:
             return None
         note.update({"answered": round(second, 1), "whole": bool(a.get("whole")), "places": len(a.get("way") or []),
                      "length": a.get("length"), "left": a.get("left"), "seconds": a.get("seconds"), "why": a.get("why"),
-                     "way": [self.frame_place(p[:3]) + [p[3]] for p in a.get("way") or []] if self.frame else None})
+                     "way": [self.frame_place(p) + [how] for *p, how in a.get("way") or []] if self.frame else None})
         way = self.way_worth(a, note, second, r)
         if way is None:
             self.plan_tries[q["key"]] = max(PLAN_TRIES, PLAN_HUNTS)

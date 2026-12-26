@@ -63,7 +63,7 @@ static void port_close_call(long column, long row, unsigned bit)
    same single-precision steps in its own lane (less the nudge, times 255,
    plus 2^23): between 0 and 1 the sum is 2^23 plus the nearest whole
    number as lrintf gives it, below 2^23 + 256, so the sum's low byte is
-   that number. A part not above 0 (or not a number) is 0, a part of 1 or
+   that number. A part not above 0 (or NaN) is 0, a part of 1 or
    more 255, as in port_byte (port_ivec: graphics_stages.h). */
 static inline DWORD port_word_nearest(float const value[4])
 {
@@ -467,7 +467,7 @@ static inline int port_raster_plain_tests(struct port_raster_walk const *k, long
 				d += pixel->depth_offset_units;
 		}
 		/* below 16777215.5 the conversion through a signed whole number cuts
-		   the same; a depth that is no number is the lowest one, as a group's
+		   the same; a depth that is NaN is the lowest one, as a group's
 		   are (port_whole_of says why) */
 		*depth = d <= 0.0f ? 0 : d >= 16777215.0f ? 16777215u : d == d ? (DWORD)(int)(d + 0.5f) : 0x80000000u;
 	}

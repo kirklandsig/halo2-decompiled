@@ -64,6 +64,29 @@ static void test_check(const char *part, const char *what, int passed)
 	test_line(passed ? "PASS" : "FAIL", part, what);
 }
 
+/* The host's steady clock, by which the window counts its answers, titles and pauses, as the
+   port's objects ask for it: the link puts this in front of it (wine_test.py). After
+   test_clock_stop it stands still, and only test_sleep moves it, in no time of the PC's. A
+   part that has no other thread to wait for is then exact on a busy PC */
+int __real_port_host_clock_gettime(clockid_t clock, struct timespec *now);
+int __wrap_port_host_clock_gettime(clockid_t clock, struct timespec *now);
+static struct timespec test_clock_at;
+static int test_clock_stopped;
+
+int __wrap_port_host_clock_gettime(clockid_t clock, struct timespec *now)
+{
+	if (!test_clock_stopped || clock != CLOCK_MONOTONIC)
+		return __real_port_host_clock_gettime(clock, now);
+	*now = test_clock_at;
+	return 0;
+}
+
+static void test_clock_stop(void)
+{
+	__real_port_host_clock_gettime(CLOCK_MONOTONIC, &test_clock_at);
+	test_clock_stopped = 1;
+}
+
 static double test_now(void)
 {
 	struct timespec now;
@@ -71,7 +94,7 @@ static double test_now(void)
 	return (double)now.tv_sec + (double)now.tv_nsec * 1e-9;
 }
 
-static void test_sleep(unsigned milliseconds)
+static void test_sleep_by_the_pc(unsigned milliseconds)
 {
 	struct timespec wait;
 	wait.tv_sec = milliseconds / 1000;
@@ -79,11 +102,26 @@ static void test_sleep(unsigned milliseconds)
 	nanosleep(&wait, NULL);
 }
 
+static void test_sleep(unsigned milliseconds)
+{
+	if (test_clock_stopped)
+	{
+		test_clock_at.tv_nsec += (long)(milliseconds % 1000) * 1000000L;
+		test_clock_at.tv_sec += milliseconds / 1000 + test_clock_at.tv_nsec / 1000000000L;
+		test_clock_at.tv_nsec %= 1000000000L;
+	}
+	else
+		test_sleep_by_the_pc(milliseconds);
+}
+
+/* milliseconds after which a run is held to stand still for ever (wine_test.py waits a little longer) */
+#define TEST_STANDS_STILL 600000
+
 static void *test_watchdog(void *unused)
 {
 	(void)unused;
-	test_sleep(90000);
-	test_line("FAIL", "run", "the test did not end in 90 s; its own watchdog ends it");
+	test_sleep_by_the_pc(TEST_STANDS_STILL);
+	test_line("FAIL", "run", "the test stands still; its own watchdog ends it");
 	exit(3);
 	return NULL;
 }
@@ -352,7 +390,7 @@ static void settle(void)
 	if (!settles || !test_window)
 		return;
 	clock_gettime(CLOCK_REALTIME, &until);
-	until.tv_sec += 10;
+	until.tv_sec += 60;
 	system_post(test_window, 0x113, 1, 0); /* the window's timer, at which its thread looks after it */
 	system_post(test_window, MESSAGE_SETTLE, ++settles_asked, 0);
 	pthread_mutex_lock(&settle_lock);
@@ -360,7 +398,7 @@ static void settle(void)
 		late = pthread_cond_timedwait(&settle_told, &settle_lock, &until) != 0;
 	pthread_mutex_unlock(&settle_lock);
 	if (late)
-		test_check("settle", "the window's thread handled its messages within 10 s", 0);
+		test_check("settle", "the window's thread handled its messages within a minute", 0);
 }
 
 /* the display's place on the desktop, by the first three readings in docs/desktops.md
@@ -474,7 +512,7 @@ static void *test_moments(void *unused)
 		had |= now;
 		reads = now;
 		first = 0;
-		test_sleep(5);
+		test_sleep_by_the_pc(5);
 	}
 	return unused;
 }

@@ -13,7 +13,7 @@
    multiples of 1/255 (a four-bit value n gives 17*n/255). A compressed
    block expands to sixteen words in a stage's tile. The lanes filter the
    components the combiners need, along each row and then between rows,
-   as in port_plan_bilinear_of. A volume needs two such slices.
+   as in port_sample. A volume needs two such slices.
    graphics_combiners_eight.c supplies the eight-pixel colour programs.
 
    Three shortcuts preserve the single-pixel results bit for bit.
@@ -27,9 +27,11 @@
      t + (other - t) * 0 gives t.
    - Skip the level of detail when it cannot affect the read (any_level).
 
-   For unsupported reads or a NaN in the level calculation, port_wide_alone
-   uses the same inputs to read textures one pixel at a time. The combiners
-   still run on groups of four. The plan and code checks disable this path.
+   A stage whose texels no reader gives as words (5 or 6 bits a component,
+   the water's signed pairs) reads each lane's by itself (APART). For a NaN
+   in the level calculation, port_wide_alone uses the same inputs to read
+   textures one pixel at a time. The combiners still run on groups of four.
+   The plan and code checks disable this path.
 
    HALO2_PORT_PIXEL_WIDE selects the mode returned by port_pixel_wide_mode.
    Unset or 1 enables it (1), 0 disables it (0), and check (2) compares
@@ -368,7 +370,7 @@ static inline __attribute__((always_inline)) void port_wide_fetch_blocks(struct 
 		struct port_plan_level const *l = levels[lane];
 		struct port_kept_level const *kept = port_kept_at(l);
 		DWORD x0 = at->x0[lane], x1 = at->x1[lane], y0 = at->y0[lane], y1 = at->y1[lane];
-		struct port_wide_tile *own = tiles + (l->slots >> 2);
+		struct port_wide_tile *own = tiles + l->tile;
 		BYTE const *row = l->s.bits + (y0 >> 2) * l->s.pitch, *block = row + (x0 >> 2) * block_bytes;
 		uint32_t const *p;
 		unsigned k = PORT_WIDE_TILE_ROW * (y0 & 3) + (x0 & 3);
@@ -504,7 +506,7 @@ void port_plan_alike_of(struct port_pixel_plan *plan, struct port_pixel_state co
 		char const *asked = getenv("HALO2_PORT_PIXEL_ALIKE");
 		port_pixel_alike_value = !(asked && strcmp(asked, "0") == 0);
 	}
-	if (!port_pixel_alike_value || plan->wide != 1)
+	if (!port_pixel_alike_value || plan->wide != PORT_WIDE_PLAIN)
 		return;
 	for (u = 0; u < plan->used_count; u++)
 	{
@@ -545,10 +547,10 @@ unsigned port_pixel_plan_alike(struct port_pixel_plan const *plan)
 }
 
 /* whether to keep a triangle's planes for cube maps and dot-product
-   reads (port_lod_planes' NEEDS), or for stages read pixel by pixel */
+   reads (port_lod_planes' NEEDS) */
 int port_pixel_plan_points(struct port_pixel_plan const *plan)
 {
-	return plan->points || plan->cube_lods || plan->wide == 2;
+	return plan->points || plan->cube_lods;
 }
 
 /* a swizzled volume: each coordinate's bits from the texture's tables
@@ -801,7 +803,7 @@ static void port_wide_fetches_of(struct port_plan_texture *t, struct port_sample
 {
 	DWORD const levels = s->mip_levels < PORT_SAMPLER_LEVELS ? s->mip_levels : PORT_SAMPLER_LEVELS;
 	DWORD level, face;
-	if ((mode == 1 || mode == 9) && t->fast)
+	if ((mode == 1 || mode == 6 || mode == 9) && t->fast)
 	{
 		t->fetch = port_wide_fetch_of(t->level[0].read, t->level[0].s.kind);
 		for (level = 0; level < levels; level++)
@@ -844,7 +846,7 @@ static int port_wide_flat_of(struct port_plan_texture const *t, struct port_samp
 	int read;
 	if (!t->fetch || t->edges)
 		return 0;
-	read = mode == 1 || mode == 9 ? t->level[0].read : t->faces[0][0].read;
+	read = mode == 1 || mode == 6 || mode == 9 ? t->level[0].read : t->faces[0][0].read;
 	if (read == PORT_PLAN_READ_BLOCKS)
 		return 1;
 	if (read == PORT_PLAN_READ_SWIZZLED && (s->kind == PORT_TEXEL_ARGB8888 || s->kind == PORT_TEXEL_XRGB8888 ||
@@ -863,13 +865,14 @@ static int port_wide_texture_of(struct port_pixel_plan *plan, struct port_pixel_
 	int const borders = s->address_u == 4 || s->address_v == 4 || (mode == 2 && s->address_w == 4);
 	t->fetch = NULL;
 	t->fetch_volume = NULL;
+	t->apart = 0;
 	t->shadow = 0;
 	t->flat = 0;
 	t->together = t->most > 1 && port_pixel_spread_together();
 	t->parts = t->held = 15;
 	t->edges = 0;
 	t->any_level = port_level_free(s) && t->most < 2;
-	if (mode > 4 && s->on && !t->any_level)
+	if (mode > 6 && s->on && !t->any_level)
 		plan->points = 1;
 	if (!s->on)
 	{
@@ -885,11 +888,12 @@ static int port_wide_texture_of(struct port_pixel_plan *plan, struct port_pixel_
 	if (plan->kill >> stage & 1)
 		t->fed |= t->grey == 4 ? 1 : 8;
 	port_wide_fetches_of(t, s, mode, borders);
-	t->rows_words = (mode != 1 && mode != 9) || t->level[0].read != PORT_PLAN_READ_ROWS || (t->edges & 4) ? 0 :
+	t->apart = (t->fast || t->cube_fast) && !t->fetch;
+	t->rows_words = (mode != 1 && mode != 6 && mode != 9) || t->level[0].read != PORT_PLAN_READ_ROWS || (t->edges & 4) ? 0 :
 		s->kind == PORT_TEXEL_ARGB8888 ? 1 : s->kind == PORT_TEXEL_XRGB8888 ? 2 : 0;
 	t->own = port_wide_own(t);
 	t->flat = port_wide_flat_of(t, s, mode);
-	return t->fetch || t->fetch_volume || t->shadow;
+	return port_wide_reads(t) || t->shadow;
 }
 
 /* the flat stages that can share an earlier one's level of detail if
@@ -910,19 +914,17 @@ static void port_wide_like_of(struct port_pixel_plan *plan, struct port_pixel_st
 }
 
 /* Chooses how to shade this draw's spans and records the inputs for wide shading in plan->wide_reads when enabled.
-   plan->wide selects the ordinary rasterizer path (0), parallel texture stages and combiners (1), per-pixel
-   texture reads with parallel combiners (2), or parallel shading with dot products that use earlier stages'
-   results (3). */
+   A stage that cannot be read side by side leaves the whole draw to the walk of a pixel at a time. */
 void port_plan_wide_of(struct port_pixel_plan *plan, struct port_pixel_state const *state)
 {
 	DWORD u;
 	int dots = 0;
 	unsigned reads = 0, registers;
-	plan->wide = 0;
+	plan->wide = PORT_WIDE_NONE;
 	if (!port_pixel_wide_mode() || !port_wide_exact || !plan->spans || !plan->nearest ||
 		(_mm_getcsr() & 0x6000) || plan->check || plan->code_check)
 		return;
-	plan->wide = 1;
+	plan->wide = PORT_WIDE_PLAIN;
 	plan->points = 0;
 	plan->wide_zero = 0xfu << PORT_REG_T0;
 	for (u = 0; u < PORT_TEXTURE_STAGES; u++)
@@ -933,15 +935,15 @@ void port_plan_wide_of(struct port_pixel_plan *plan, struct port_pixel_state con
 		struct port_plan_texture *t = &plan->textures[stage];
 		if (mode != 1 || state->samplers[stage].kind == PORT_TEXEL_DEPTH24)
 			reads |= PORT_WIDE_READS_R << stage;
-		/* a dot-product stage reads the texel of a stage before it (two for
-		   mode 11, which takes stage 3's vector too). (Mode 6 likewise, and its
-		   reads go pixel by pixel: a draw of the water's has a stage no word
-		   reader takes anyway, the pairs) */
+		/* the water's mode and a dot product read the texel of a stage before
+		   it: the green and the blue, or a vector (two for mode 11, which
+		   takes stage 3's too) */
+		if (mode > 4)
+			dots = 1;
 		if (mode == 6)
-			plan->wide = 2;
+			plan->textures[state->input_textures[stage]].fed |= 6;
 		else if (mode > 4)
 		{
-			dots = 1;
 			port_wide_feeds(plan, state, stage);
 			if (mode == 11)
 			{
@@ -962,13 +964,14 @@ void port_plan_wide_of(struct port_pixel_plan *plan, struct port_pixel_state con
 		}
 		plan->wide_zero &= ~(1u << (PORT_REG_T0 + stage));
 		if (mode != 4 && !port_wide_texture_of(plan, state, stage))
-			plan->wide = 2;
+		{
+			plan->wide = PORT_WIDE_NONE;
+			return;
+		}
 	}
 	port_wide_like_of(plan, state);
-	if (plan->wide == 2)
-		reads |= 0xfu * PORT_WIDE_READS_R;
-	else if (dots)
-		plan->wide = 3;
+	if (dots)
+		plan->wide = PORT_WIDE_FED;
 	registers = port_plan_registers_of(plan);
 	if (registers & (1u << PORT_REG_V0))
 		reads |= PORT_WIDE_READS_V0;
@@ -986,18 +989,12 @@ unsigned port_pixel_plan_wide(struct port_pixel_plan const *plan)
 }
 
 /* a draw that must go through the walk of a pixel at a time
-   (graphics_raster.c's port_raster_plan_own), and one whose spans hold one row's pixels only
-   (its stages go pixel by pixel, four of a row at once) */
+   (graphics_raster.c's port_raster_plan_own) */
 void port_pixel_plan_walk_alone(struct port_pixel_plan *plan)
 {
-	plan->wide = 0;
+	plan->wide = PORT_WIDE_NONE;
 	if (!plan->code)
 		port_plan_code_of(plan);
-}
-
-int port_pixel_plan_rows_apart(struct port_pixel_plan const *plan)
-{
-	return plan->wide == 2;
 }
 
 /* the span pixel by pixel until the combiners, from the same inputs */
@@ -1027,10 +1024,7 @@ static __attribute__((noinline)) void port_wide_alone(struct port_pixel_plan *pl
 		places[lane] = columns[lane];
 	if (planes)
 	{
-		/* (a draw whose stages go side by side has not set the triangle's
-		   planes out: graphics_raster.c) */
-		if (plan->wide != 2)
-			port_pixel_plan_lods_triangle(plan, band, planes);
+		port_pixel_plan_lods_triangle(plan, band, planes);
 		port_pixel_plan_span_lods(plan, band, lanes, state, planes, places, row);
 	}
 	else

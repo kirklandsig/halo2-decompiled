@@ -6,7 +6,7 @@
    are those of test_random_draws.h, but most also choose between two products, by
    the highest or the lowest bit of R0's alpha, which the drawn tests have
    seldom. The registers get random numbers, now and then 0, 1 or a half, and
-   hold no number where the program is said to read nothing.
+   hold NaN where the program is said to read nothing.
 
    Prints "colour_program: <programs> programs, <high> that choose by the
    highest bit, <low> by the lowest, <lanes> lanes compared, <wrong> wrong". A
@@ -22,7 +22,7 @@ static float test_number(void)
 }
 
 /* the registers as a span's textures and colours fill them: what the plan
-   says is held, no number elsewhere */
+   says is held, NaN elsewhere */
 static void test_fill(struct port_pixel_plan const *plan, port_wideh_vec (*s)[4])
 {
 	int slot, part, lane, stage;

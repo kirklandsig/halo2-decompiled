@@ -104,8 +104,8 @@ extern struct port_program_blocks port_program_blocks;
 /* the scalar operation on one vertex: the four parts of its result from C's */
 void port_program_scalar(DWORD scalar_op, float const c[4], float scalar[4]);
 
-/* the whole number a vertex program's address adds to a constant's: one that a long cannot hold (an infinity, no
-   number), or any that leads out of the constants from every one of them, is one below them all */
+/* the whole number a vertex program's address adds to a constant's: one that a long cannot hold (an infinity,
+   NaN), or any that leads out of the constants from every one of them, is one below them all */
 static inline long port_address_step(float address)
 {
 	return address > -256.0f && address < 256.0f ? (long)port_floorf(address) : -256;
@@ -174,7 +174,7 @@ extern struct port_row_shape port_row_shape;
 
 /* makes port_row_steps and port_row_shape the selected program's */
 void port_program_plan_rows(void);
-/* the next block looks the selected program up anew */
+/* the next block looks the selected program up again */
 void port_program_rows_forget(void);
 /* groups of four vertices through the selected program: from inputs, or with fill, which fills the inputs' rows itself
    (what is its own); returns whether the program writes the fog */
@@ -191,8 +191,8 @@ static inline int port_row_exponent_only(int scalar_op, unsigned parts)
 /* That step for a group of X: the numbers are X's own exponent and its other bits, so four are made at once with no call
    of the C library. The game's invisible figures have three such steps at every corner, mostly a logarithm of 0 (minus
    infinity) and two to that power (0). The library's way, port_program_scalar, makes all four parts: what is left over of
-   minus infinity is no number, and though nothing takes it, the block was run a second time for it (port_row_code_run).
-   0 is returned where a lane has to go the library's way: it is too large or small, no number, or so near below a power
+   minus infinity is NaN, and though nothing takes it, the block was run a second time for it (port_row_code_run).
+   0 is returned where a lane has to go the library's way: it is too large or small, NaN, or so near below a power
    of two that the library's logarithm rounds up to it. Everywhere else both ways are the same, bit for bit */
 static inline int port_row_exponent(int scalar_op, unsigned parts, __m128 x, __m128 result[4])
 {
@@ -218,7 +218,7 @@ static inline int port_row_exponent(int scalar_op, unsigned parts, __m128 x, __m
 		__m128i const bits = _mm_castps_si128(size), rest = _mm_and_si128(bits, _mm_set1_epi32(0x7fffff));
 		__m128 const inside = _mm_and_ps(_mm_cmpge_ps(size, _mm_set1_ps(1.17549435e-38f)),
 			_mm_castsi128_ps(_mm_cmpgt_epi32(_mm_set1_epi32(0x7f800000), bits)));
-		/* (a 65,536th below a power of two; the logarithm rounds up from a 300,000th on at the most) */
+		/* (a 65,536th below a power of two; the logarithm rounds up from a 300,000th on at most) */
 		__m128 const clear = _mm_and_ps(inside, _mm_castsi128_ps(_mm_cmpgt_epi32(_mm_set1_epi32(0x7fff00), rest)));
 		if (_mm_movemask_ps(_mm_or_ps(clear, zero)) != 15)
 			return 0;

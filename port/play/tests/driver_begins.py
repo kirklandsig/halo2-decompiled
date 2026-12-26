@@ -5,8 +5,11 @@ import re
 import struct
 
 from driver import geometry, level_changes, saves, watches
+from driver.enemies import Actor
 from driver.levels import level2, level3
+from driver.watches import Vitality
 from harness import script_copy
+from linker.scripts import Thread
 from tests.common import AHEAD, HERE, ORIGIN, box_reads, check, fighter, kept_save_reads, load_drive, scratch
 from tests.worlds import ToyWorld
 
@@ -115,8 +118,8 @@ def watches_and_options():
     """Checks that the driver requests selected watches, requests none twice and parses its options correctly."""
     drive = load_drive()
     for spec in (watches.PLACE, watches.FACING, watches.VOLUMES, watches.DEVICE_VALUE, watches.VITALITY,
-                 watches.global_spec(37), watches.global_spec(36), watches.TEAM, watches.device_specs(445)[3],
-                 watches.device_specs(446)[3]):
+                 watches.global_spec(37), watches.global_spec(36), watches.TEAM, watches.device_specs(445).position,
+                 watches.device_specs(446).position):
         assert spec in drive.WATCHES, spec
     assert len(set(drive.WATCHES)) == len(drive.WATCHES)
     o = drive.parse_opts(["fight_near=5", "charge=2", "avoid=1,2,3/4,5,6", "hints=0"])
@@ -130,7 +133,7 @@ def in_level2(phase, held=(), **more):
     """A driver at a phase of the second level, its start's frame the world's, what it sends, and its log."""
     drive, sent, logs = load_drive(), [], []
     d = drive.Driver(sent.extend, lambda: "", logs.append, list(held), drive.parse_opts([]))
-    d.s.update(origin=ORIGIN, fa=0.0, l2=dict(more, phase=phase))
+    d.s.update(origin=ORIGIN, start_facing=0.0, l2=dict(more, phase=phase))
     return d, sent, logs
 
 
@@ -219,7 +222,7 @@ def at_the_looks(made=0, menus=""):
 def running(*frames):
     """A look at the level's scripts: one thread, its frames the innermost first (s61 for script 61, f0 for a
     function)."""
-    return 0, [(0, 0, 76, 0, 0, [("script" if f[0] == "s" else "function", int(f[1:])) for f in frames])]
+    return 0, [Thread(0, 0, 76, 0, 0, [("script" if f[0] == "s" else "function", int(f[1:])) for f in frames])]
 
 
 BETWEEN, UP, DOWN = running("f0", "s68", "f0"), running("f6", "f21", "f0", "s61", "f0"), \
@@ -265,7 +268,7 @@ def look_answered_again():
 
 @check
 def looks_over():
-    """After the look tests the start's frame is taken anew, and the script's later lines are given back."""
+    """After the look tests the start's frame is taken again, and the script's later lines are given back."""
     d, sent = at_the_looks()
     d.level2(301.0, 110, {}, ORIGIN, AHEAD, BETWEEN)
     d.level2(310.0, 800, {}, ORIGIN, AHEAD, DOWN)
@@ -273,7 +276,7 @@ def looks_over():
     d.level2(313.0, 900, {}, ORIGIN, AHEAD, running("f0", "s69", "f0"))
     assert not sent, sent
     d.level2(314.0, 909, {}, ORIGIN, (0.0, 1.0, 0.0), running("f0", "f21", "f0", "s69", "f0"))
-    assert abs(d.s["fa"] - math.pi / 2) < 1e-6 and sent == level2.look_part(tutorial())[1], sent
+    assert abs(d.s["start_facing"] - math.pi / 2) < 1e-6 and sent == level2.look_part(tutorial())[1], sent
     assert d.s["l2"]["phase"] == "wait" and d.s["l2"]["ticks"] == 177, d.s["l2"]
     n = len(sent)
     d.level2(315.0, 920, {}, (0.6, 0.0, 0.0), AHEAD, None)
@@ -302,9 +305,9 @@ def opening_scenes_skipped():
     drive = load_drive()
     for menus, count, more, presses in (
             ("new:easy", 0, {"menus_done": True}, 2), ("new:easy", 0, {}, 0), ("", 0, {"menus_done": True}, 0),
-            ("new:easy", 52, {"menus_done": True, "lvl": 300.0}, 2), ("new:easy", 7, {"menus_done": True}, 0),
-            ("new:easy", 52, {"menus_done": True, "lvl": 300.0, "play": 310.0}, 0),
-            ("new:easy", 52, {"menus_done": True, "lvl": 339.5}, 1)):
+            ("new:easy", 52, {"menus_done": True, "level_seen_at": 300.0}, 2), ("new:easy", 7, {"menus_done": True}, 0),
+            ("new:easy", 52, {"menus_done": True, "level_seen_at": 300.0, "play": 310.0}, 0),
+            ("new:easy", 52, {"menus_done": True, "level_seen_at": 339.5}, 1)):
         sent = []
         d = drive.Driver(sent.extend, tutorial, lambda text: None, [], drive.parse_opts([]))
         d.o["menus"] = menus
@@ -375,7 +378,7 @@ def third_level_ends():
     drive = load_drive()
     logs, sent = [], []
     dz = drive.Driver(sent.extend, lambda: "", logs.append, [], drive.parse_opts([]))
-    dz.s.update({"play": 1.0, "lvl": 0.5, "goal": level3.GOALS.index("end"), "passed": [("last", 9000)],
+    dz.s.update({"play": 1.0, "level_seen_at": 0.5, "goal": level3.GOALS.index("end"), "passed": [("last", 9000)],
                  "max_tick": 9000})
     for sec, tick, count in ((10.0, 9100, 52), (11.0, 9200, 52), (12.0, 30, 52), (13.0, 60, 47), (14.0, 90, 47)):
         dz.sample(sec, tick, {watches.VOLUMES: count})
@@ -385,7 +388,7 @@ def third_level_ends():
     for opts, presses in (([], 2), (["skip=0"], 0)):
         sent = []
         dz = drive.Driver(sent.extend, lambda: "", logs.append, [], drive.parse_opts(opts))
-        dz.s.update({"play": 1.0, "lvl": 0.5, "goal": level3.GOALS.index("end"), "passed": [("last", 9000)],
+        dz.s.update({"play": 1.0, "level_seen_at": 0.5, "goal": level3.GOALS.index("end"), "passed": [("last", 9000)],
                      "max_tick": 9000})
         for sec, tick, count in ((10.0, 9200, 52), (11.0, 9310, 52), (12.0, 9400, 52), (13.0, 9470, 52),
                                     (14.0, 30, 132)):
@@ -456,7 +459,7 @@ def saves_and_goes_on():
     n = len(w.sent)
     for k in range(5):
         w.d.sample(40.0 + k, None, {watches.VOLUMES: None})
-    assert w.sent[n:] == list(saves.AGAIN_LINES) and "lvl" in w.d.s and "play" in w.d.s, w.logs
+    assert w.sent[n:] == list(saves.AGAIN_LINES) and "level_seen_at" in w.d.s and "play" in w.d.s, w.logs
     for second, tick in ((90.0, 0), (91.0, 4), (92.0, 18700)):
         assert not w.look(second, tick) and w.d.s["saving"]["phase"] == "load", (second, w.sent)
     w.look(93.0, 18711)
@@ -516,7 +519,7 @@ def set_back(n, shield, **more):
     """A driver just set back for the n-th time to one save at tick 5000, with so much of its shield, and its log."""
     drive, logs = load_drive(), []
     d = drive.Driver(lambda lines: None, lambda: "", logs.append, [], drive.parse_opts([]))
-    d.s.update(origin=ORIGIN, fa=0.0, fw_seen=AHEAD, vit_now=(1.0, 1.0, 1.0, shield), restored={"tick": 5000, "n": n},
+    d.s.update(origin=ORIGIN, start_facing=0.0, facing=AHEAD, vitality=Vitality(1.0, 1.0, 1.0, shield), restored={"tick": 5000, "n": n},
                **more)
     return d, logs
 
@@ -534,7 +537,7 @@ def set_back_stand():
         assert "restored" not in d.s
     d, logs = set_back(3, 1.0)
     assert d.restored(1.0, 5001, ORIGIN)
-    d.s["vit_now"] = (1.0, 1.0, 1.0, 0.6)
+    d.s["vitality"] = Vitality(1.0, 1.0, 1.0, 0.6)
     assert not d.restored(1.0, 5050, ORIGIN) and "falling" in logs[-1], logs
 
 
@@ -544,7 +547,7 @@ def set_back_in_somebodys_view():
     At five quick lives and every fourth thereafter the old rule applies."""
     for quick, old_rule in ((0, True), (1, True), (2, False), (3, False), (4, False), (5, True), (6, False)):
         d, _ = set_back(9, 1.0, quick=quick, goal=level3.GOALS.index(31), team=1,
-                        actors=[(3, 95, 3, (11.0, 0.0, 0.0), 2, 2.0)])
+                        actors=[Actor(3, 95, 3, (11.0, 0.0, 0.0), 2, 2.0)])
         assert d.fight(1.0, 5005, ORIGIN, AHEAD) != old_rule, quick
         d.s.pop("fight")
         assert d.restored(1.0, 5010, ORIGIN) == old_rule, quick
@@ -553,7 +556,7 @@ def set_back_in_somebodys_view():
 @check
 def quick_lives_counted():
     """A life counts as a quick one by its length: the highest tick seen less the one it was set back to."""
-    d, _ = set_back(9, 1.0, quick=6, play=0.0, passed=[], goal=0, moved_once=True, fa_settled=True, fixed=None)
+    d, _ = set_back(9, 1.0, quick=6, play=0.0, passed=[], goal=0, moved_once=True, start_facing_settled=True, fixed=None)
     for highest, tick, quick in ((9000, 5000, 0), (5300, 5001, 1), (5250, 5000, 2), (5900, 5002, 0), (5100, 5000, 1)):
         d.s["max_tick"] = highest
         d.play(10.0, tick, {}, None, ORIGIN, AHEAD)
@@ -568,11 +571,11 @@ def set_back_turns_the_view():
     for n, turns in ((1, False), (2, True)):
         logs, sent = [], []
         d = drive.Driver(sent.extend, lambda: "", logs.append, [], drive.parse_opts([]))
-        d.s.update({"origin": (0.0, 0.0, 0.0), "fa": 0.0, "vit_now": (1.0, 1.0, 1.0, 1.0), "fw_seen": AHEAD,
+        d.s.update({"origin": (0.0, 0.0, 0.0), "start_facing": 0.0, "vitality": Vitality(1.0, 1.0, 1.0, 1.0), "facing": AHEAD,
                      "hit_by": (0.0, 5.0, 0.0), "restored": {"tick": 5000, "n": n}})
         assert d.restored(1.0, 5400, ORIGIN) == turns, (n, sent)
         assert any("stick right -" in l for l in sent) == turns, sent
-        d.s["fw_seen"] = (0.0, 1.0, 0.0)
+        d.s["facing"] = (0.0, 1.0, 0.0)
         assert d.restored(1.0, 5500, ORIGIN) is False and "restored" not in d.s, d.s
 
 
@@ -587,10 +590,10 @@ def actors_are_read():
     for i, (salt, squad, team, place) in enumerate(((0x8001, 60, 3, (4.0, 3.0, 1.0)), (0, 61, 2, (1.0, 0.0, 0.0)),
                                                     (0x8003, 61, 2, (0.0, -2.0, 0.0)))):
         sp = watches.actor_specs(i)
-        ra[sp[0]], ra[sp[2]], ra[sp[4]], ra[sp[3]] = salt, 0x40000 | squad, team, struct.pack("<3f", *place)
+        ra[sp.used], ra[sp.squad], ra[sp.team], ra[sp.place] = salt, 0x40000 | squad, team, struct.pack("<3f", *place)
     d.actors(1.0, 300, ra, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
     got = d.s["actors"]
-    assert [(a[0], a[1], a[2]) for a in got] == [(0, 60, 3), (2, 61, 2)] and d.s["team"] == 1, got
+    assert [(a.record, a.squad, a.team) for a in got] == [(0, 60, 3), (2, 61, 2)] and d.s["team"] == 1, got
     assert "2 read (own team 1; by team 2: 1, 3: 1)" in logs[-1] and "squad 61 team 2 2.0 away at -90 degrees" in \
         logs[-1] and "squad 60 team 3 5.1 away at +37 degrees, +1.0 high" in logs[-1], logs
     assert all(w in drive.WATCHES for i in range(watches.ACTORS_WATCHED) for w in watches.actor_specs(i))
@@ -598,7 +601,7 @@ def actors_are_read():
     for k, (body, shield, hit) in enumerate((
             (1.0, 0.25, False), (1.0, 0.24, True), (1.0, 0.0, True), (0.99, 0.0, True),
                                                 (0.99, 0.0, False), (1.0, 0.3, False))):
-        d.s["vit_now"] = (30.0, 70.0, body, shield)
+        d.s["vitality"] = Vitality(30.0, 70.0, body, shield)
         d.actors(1.1, 400 + 10 * k, ra, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
         assert (d.s.get("hit_at") == 400 + 10 * k) == hit, k
 

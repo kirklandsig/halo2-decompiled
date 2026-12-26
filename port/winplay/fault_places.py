@@ -79,7 +79,7 @@ class FaultPlaces:
         firsts = [start for start, _, offset, name in record["files"] if name == real and offset == 0]
         self.base = min(firsts) if firsts else base if base is not None else IMAGE_BASE
         self.extent = image_extent(image)
-        self.starts = [r[0] for r in record["ranges"]]
+        self.starts = [r.start for r in record["ranges"]]
 
     def hidden(self, path):
         real = os.path.realpath(path) if path.startswith("/") else path
@@ -93,11 +93,12 @@ class FaultPlaces:
     def range_at(self, address):
         """The mapped range that holds ADDRESS, or None."""
         i = bisect.bisect_right(self.starts, address) - 1
-        return self.record["ranges"][i] if i >= 0 and address < self.record["ranges"][i][1] else None
+        under = self.record["ranges"][i] if i >= 0 else None
+        return under if under and address < under.end else None
 
     def file_at(self, address):
-        """The mapped file that holds ADDRESS: (start, end, offset, name), or None."""
-        return next((f for f in self.record["files"] if f[0] <= address < f[1]), None)
+        """The mapped file that holds ADDRESS, or None."""
+        return next((f for f in self.record["files"] if f.start <= address < f.end), None)
 
     def kind(self, address):
         """image, file, memory or none, with the file's name for a file."""
@@ -105,7 +106,7 @@ class FaultPlaces:
             return "image", None
         file = self.file_at(address)
         if file:
-            return "file", file[3]
+            return "file", file.name
         return ("memory", None) if self.range_at(address) else ("none", None)
 
     def words(self, address):
@@ -122,7 +123,7 @@ class FaultPlaces:
             return "in the image, %s" % self.places.where(at)["text"]
         if kind == "file":
             start, _, offset, _ = self.file_at(address)
-            first = min(f[0] for f in self.record["files"] if f[3] == name)
+            first = min(f.start for f in self.record["files"] if f.name == name)
             # Look up the function by file offset. Report the distance from the file's first mapping.
             function = self.host.name(
                 name, address - start + offset) if name.startswith("/") and not self.hidden(name) else None
@@ -130,11 +131,12 @@ class FaultPlaces:
                 self.name(name), address - first, "" if function is None else ": %s" % function)
         r = self.range_at(address)
         if r:
-            flags = "".join(c if r[2] & bit else "-" for c, bit in (("r", 4), ("w", 2), ("x", 1)))
-            return "in memory no file backs (a range of 0x%x bytes, %s, 0x%x into it)" % (r[1] - r[0], flags, address - r[0])
+            flags = "".join(c if r.flags & bit else "-" for c, bit in (("r", 4), ("w", 2), ("x", 1)))
+            return "in memory no file backs (a range of 0x%x bytes, %s, 0x%x into it)" % (
+                r.end - r.start, flags, address - r.start)
         i, near = bisect.bisect_right(self.starts, address), []
         if i > 0:
-            near.append("0x%x above the end of the range under it" % (address - self.record["ranges"][i - 1][1]))
+            near.append("0x%x above the end of the range under it" % (address - self.record["ranges"][i - 1].end))
         if i < len(self.starts):
             near.append("0x%x under the start of the range above it" % (self.starts[i] - address))
         return "in no mapped range" + (" (%s)" % ", ".join(near) if near else "")

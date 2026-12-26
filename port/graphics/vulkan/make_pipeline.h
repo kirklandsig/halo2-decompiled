@@ -1,4 +1,5 @@
-/* port/graphics/vulkan/make_pipeline.h: a pipeline asked of the driver */
+/* port/graphics/vulkan/make_pipeline.h: a pipeline asked of the driver.
+   Part of graphics_vulkan.c. */
 
 /* the corners as a pipeline reads them */
 struct port_vk_pipeline_corners

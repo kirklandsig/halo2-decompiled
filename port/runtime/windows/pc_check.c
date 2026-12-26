@@ -14,61 +14,13 @@
                                 one file to send, report.txt (report.c).
                                 make-report.cmd, a double click, does this
 
-   Without a word it looks at the copy HALO2_PORT_DRIVE_D names or the
+   Without an argument it looks at the copy HALO2_PORT_DRIVE_D names or the
    one the program has written down (port/link/first_start.c).
 
-   What the text file may hold. No user name, computer name, address or
-   folder, and nothing out of the game's files: every line is a text of
-   these files with numbers in it. Besides the names of the builds, three
-   kinds of word come from outside, a graphics card's name, a drive's kind
-   of file system and the file name of what sits in the game's memory. Each of the three goes
-   through outside_words, which lets plain letters and digits through and
-   leaves out a name with a user's or the computer's name, a folder or an
-   address in it.
-
-   How it runs. Each part runs in a process of its own: the program starts
-   itself again with "--part NAME", and the part writes its results to a
-   pipe. So a driver that crashes ends its own part only, and the text
-   says so. A part that does not come back in its time ends itself, by a
-   thread it started first; nothing is ended from outside. The parts use
-   the port's own code where the question is about it: the runtime's hold
-   on the fixed places of the game's memory, taken before main as in the
-   game, with the same new start when something sits in one
-   (port/runtime/places_windows.c), the two views of the graphics memory,
-   the host layer's files, folder lock and clocks, the system's sound calls
-   and the network's host part.
-
-   What it does to the PC: the folder in which the game has its saves
-   (saves_folder) gets some files for a moment, and goes again when it was
-   not there before; half a second of silence is played; sockets are opened
-   to send only within this PC; a microphone is counted, never
-   opened; the game's files are opened, and what is in them only the game's
-   own program looks at, whose words on it stay in the
-   window. The two files of the films' decoder are loaded as the game loads
-   them. The game's own program is
-   started three times for its look at the folder of the game's files
-   (HALO2_PORT_DATA_CHECK), which ends before the
-   game begins. Of Windows's settings three are read and none is changed:
-   the microphone's switches, the protected folders' and the firewall's
-   rules for the game's program. Of the last game's log.txt and window.txt
-   lines are counted; no word of them is given.
-
-   The list for a person (by-hand.txt) has items that not every PC needs,
-   such as the one on two displays: a part that sees so names the item
-   (needless), and the text ends with their numbers.
-
-   Settings for the test (pc_check_test.py): HALO2_PORT_SOUND_WINDOWS_LIBRARY,
-   HALO2_PORT_SOUND_MUSIC_LIBRARY and HALO2_PORT_GAMEPAD_LIBRARY name other
-   libraries, as for the game;
-   PORT_PC_CHECK_GRAPHICS names another graphics loader;
-   PORT_PC_CHECK_NETWORK is "none" (no network), "refused" (no socket),
-   "two" (two networks) or "tunnel" (the one that leads out is a tunnel);
-   PORT_PC_CHECK_REGISTRY is a file read in place of Windows's settings,
-   a line "HKCU|key|name|text" or "HKLM|key|name|text" for each; PORT_PC_CHECK_PC has words for
-   other things of a PC (stands_in); PORT_PC_CHECK_SECONDS sets every
-   part's time; PORT_PC_CHECK_NAME is one more name of the user's
-   (report.c). A text file made with any but that last setting says so.
-   The test's own libraries and programs are in pc_check_stand_ins.c and port/sound.
+   Each part runs in a process of its own, "--part NAME", and writes its
+   results to a pipe. port/runtime/docs/checks_and_report.md, "How the check
+   works", has what the text file may hold, what the check does to the PC,
+   and the settings for its test.
 
    Its files. This one has the program, the list of the parts and the text;
    pc_check_base.c what every part needs; the other pc_check_*.c files

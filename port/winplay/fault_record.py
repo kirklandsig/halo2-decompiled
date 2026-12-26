@@ -16,6 +16,9 @@ import time
 from winplay.elf import CORE, LOADED, ElfFile
 from winplay.fault_places import FaultPlaces
 
+MappedRange = collections.namedtuple("MappedRange", "start end flags")
+MappedFile = collections.namedtuple("MappedFile", "start end offset name")
+
 FAULT_PATTERN = "/proc/sys/kernel/core_pattern"
 FAULT_SIGNALS = {4: "an instruction that is none", 6: "the process's own abort", 7: "a bus fault",
                  8: "an arithmetic fault", 9: "a kill from outside", 11: "a bad memory access",
@@ -54,7 +57,7 @@ def read_fault_file(path):
             loaded = [p for p in elf.parts() if p[0] == LOADED]
             kept = [(address, filed) for _, _, _, address, filed, _ in loaded if filed]
             got = {"threads": [], "files": [], "signal": None, "code": None, "address": None, "host pages kept": 0,
-                   "ranges": sorted((address, address + memory, flags) for _, flags, _, address, _, memory in loaded)}
+                   "ranges": sorted(MappedRange(address, address + memory, flags) for _, flags, _, address, _, memory in loaded)}
             for name, what, data in elf.notes():
                 if name != b"CORE":
                     continue
@@ -94,14 +97,14 @@ def call_page(elf, data):
 
 
 def file_note(elf, data):
-    """The mapped files: [(start, end, offset, name)]."""
+    """The mapped files, each a MappedFile."""
     if len(data) < 2 * elf.step:
         return []
     count, page_size = (struct.unpack_from(elf.word, data, k * elf.step)[0] for k in (0, 1))
     names, got = data[(2 + 3 * count) * elf.step:].split(b"\0"), []
     for k in range(min(count, len(names), (len(data) // elf.step - 2) // 3)):
         start, end, pages = (struct.unpack_from(elf.word, data, (2 + 3 * k + j) * elf.step)[0] for j in range(3))
-        got.append((start, end, pages * page_size, names[k].decode("utf-8", "replace")))
+        got.append(MappedFile(start, end, pages * page_size, names[k].decode("utf-8", "replace")))
     return got
 
 
@@ -113,7 +116,7 @@ def fault_words(record, image, places, base=None, hide=(), names=None):
     at, threads, signal = FaultPlaces(record, image, places, base, hide), record["threads"], record["signal"]
     own = (record["code"] or 0) > 0             # Treat a positive code as a signal raised by the host.
     out = {"signal": signal, "code": record["code"], "threads": len(threads), "ranges": len(record["ranges"]),
-           "files": len(set(f[3] for f in record["files"])), "memory kept": record["memory kept"],
+           "files": len(set(file.name for file in record["files"])), "memory kept": record["memory kept"],
            "host pages kept": record["host pages kept"], "image base": "0x%x" % at.base}
     lines = out["lines"] = [
         "the host's record of the fault (%d threads, %d mapped ranges, %d mapped files; none of the process's memory in it, %d "
@@ -152,7 +155,8 @@ def whose_thread(out, threads, names):
         return
     name, blocked = names[own]
     out["thread name"], out["thread host-made"] = name, blocked is not None and bool(blocked & WINE_SIGNAL)
-    such = sum(1 for t in threads if (names.get(t["id"], (None, 0))[1] or 0) & WINE_SIGNAL)
+    of_threads = [names.get(t["id"], (None, 0)) for t in threads]
+    such = sum(1 for _, signals in of_threads if (signals or 0) & WINE_SIGNAL)
     out["lines"].append("the host's name of that thread: %s; %s" % (
         name, "it blocks the signal Wine stops its own threads with: a thread a host library made for itself, as %d of the %d "
         "threads are" % (such, len(threads)) if out["thread host-made"] else
@@ -174,8 +178,9 @@ def segment_words(out, threads, signal):
             len(threads) - 1, n, ", ".join("0x%x in %d" % kv for kv in top[:4]),
             "" if len(top) <= 4 else " and %d more values" % (len(top) - 4)))
         if regs[n] not in others and len(top) == 1:
+            (value, _), = top
             odd.append("%s is 0x%x where every other thread's is 0x%x%s" % (
-                n, regs[n], top[0][0],
+                n, regs[n], value,
                 " (no selector at all: any read through it is a protection fault)" if regs[n] == 0 else ""))
     if not odd:
         return

@@ -16,6 +16,8 @@ MAGAZINE, CHARGE, ONCE, UNREAD, BLADE = 7, 8, 10, 12, 33        # the numbers of
 
 load_script("arms_worlds_driver", os.path.join(PLAY, "drive.py"))
 objects, watches = sys.modules["driver"].objects, sys.modules["driver"].watches       # (port/play's own readers of the game's list)
+Actor, Vitality = sys.modules["driver"].enemies.Actor, sys.modules["driver"].watches.Vitality
+Nearest = sys.modules["driver"].planned_walk.Nearest
 
 
 class Driver(objects.Objects):
@@ -24,7 +26,7 @@ class Driver(objects.Objects):
     goals, field = (), None
 
     def __init__(self):
-        self.s, self.said, self.calls = {"later": 112, "play": 0.0, "rounds": (0, 0), "fallen": [((1.0, 1.0, 0.0), 5)]}, [], []
+        self.s, self.said, self.calls = {"later": 112, "play": 0.0, "rounds": (0, 0), "weapons_lying": [((1.0, 1.0, 0.0), 5)]}, [], []
 
     def memory(self, at, size):
         return self.field.memory(at, size)
@@ -39,7 +41,7 @@ class Driver(objects.Objects):
         self.calls.extend(lines)
 
     def middle_of_actor(self, reads, a):
-        return a[3]
+        return a.place
 
     def enemy(self, team):
         return team not in (1, 9)
@@ -89,7 +91,7 @@ class Driver(objects.Objects):
 
     def take(self, tick, pos, fw):
         self.s["took"] = self.s.get("take")     # (what the rule has begun before it)
-        self.s["take"] = {"t0": tick, "place": self.s["fallen"].pop()[0]} if self.s["fallen"] else getattr(self, "take_own", None)
+        self.s["take"] = {"t0": tick, "place": self.s["weapons_lying"].pop()[0]} if self.s["weapons_lying"] else getattr(self, "take_own", None)
         return bool(self.s["take"])
 
     def fight(self, seconds, tick, pos, fw, stand=False):
@@ -168,22 +170,35 @@ class Fight:
 
     def __init__(self):
         field = Field()
-        self.foe, self.soft = [5, 62, 3, (1.0, 0.0, 0.0), 3, 0.8], [6, 68, 7, (2.0, 0.0, 0.0), 3, 0.9]
+        self.foe, self.soft = Actor(5, 62, 3, (1.0, 0.0, 0.0), 3, 0.8), Actor(6, 68, 7, (2.0, 0.0, 0.0), 3, 0.9)
         self.seen, self.away, self.listed, self.reach, self.table = [], [], [], [], field.parts.levels.ARMOURED
+        self.around = []
         d = self.unit = field.unit(goal=1, later_step={}, fight={"blows": 0, "target": 5}, actors=[self.foe, self.soft])
         d.goals = ("here", "there", 9001)
         d.__class__ = with_rules(type("Striker", (Driver,), {"fight": self.blow, "field": field}), field.parts, (Arms, Armoured))
 
     def blow(self, seconds, tick, pos, fw, *more):
         d = self.unit
-        self.seen.append([a[0] for a in d.s["actors"]])
+        self.seen.append([a.record for a in d.s["actors"]])
         self.away.append(d.o["step_away"])
         self.listed.append(self.table.get("there"))
         self.reach.append(d.o["fight_range"])
         d.s["fight"]["blows"] += 1
         d.s["fight"]["target"] = self.seen[-1][0] if self.seen[-1] else None
-        self.soft[5] -= 0.1 if d.s["fight"]["target"] == 6 else 0.0
+        if d.s["fight"]["target"] == 6:
+            self.change("soft", left=self.soft.left - 0.1)
         return bool(self.seen[-1])
 
+    def change(self, who, **new):
+        """The foe or the soft one with other values, in the list that the unit goes by too."""
+        was, now = getattr(self, who), getattr(self, who)._replace(**new)
+        setattr(self, who, now)
+        for actors in (self.around, self.unit.s["actors"]):
+            actors[:] = [now if a is was else a for a in actors]
+
     def go(self, *ticks):
-        return [self.unit.fight(0.0, tick, HERE, HERE) for tick in ticks]
+        got = []
+        for tick in ticks:
+            self.around = self.unit.s["actors"]      # (the rule shows a fight a list of its own)
+            got.append(self.unit.fight(0.0, tick, HERE, HERE))
+        return got

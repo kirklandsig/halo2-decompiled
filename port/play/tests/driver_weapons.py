@@ -4,11 +4,12 @@ import struct
 
 from driver import objects, watches, weapons
 from driver.levels import level3
+from driver.watches import Vitality
 from tests.common import AHEAD, ORIGIN, check, fighter, framed, in_world, load_drive
 
 HANDLES = 0xe1000003, 0xe1000004, 0xffffffff, 0xe1000005            # the unit's four weapons, the third no weapon
-CHARGE = watches.weapon_specs(1)[2]                                 # how much of the second one's charge is spent
-CALM = {"vit_now": (30.0, 70.0, 1.0, 1.0), "actors": [], "weapon": 5}               # nobody near, and unhurt
+CHARGE = watches.weapon_specs(1).spent                              # how much of the second one's charge is spent
+CALM = {"vitality": Vitality(30.0, 70.0, 1.0, 1.0), "actors": [], "weapon": 5}               # nobody near, and unhurt
 
 
 def carried(held, **more):
@@ -163,7 +164,7 @@ def weapon_gone_to():
             assert sum("x-button" in l for l in sent) == 3 and "no weapon taken" in logs[-1], (sent, logs[-1])
             for later, places in ((now + 1, [-6.0]), (1001 + weapons.FETCH_AGAIN, [3.0, -6.0])):
                 d.look_for_weapons(later, there.reads)
-                assert [q[0] for q, _ in d.s["fallen"]] == places, (later, d.s["fallen"])
+                assert [q[0] for q, _ in d.s["weapons_lying"]] == places, (later, d.s["weapons_lying"])
     for more, looks in (({"rounds": (30, 0)}, True), ({"rounds": (61, 0)}, False), ({"rounds": (0, 9)}, False),
                         ({"rounds": (0, 0), "later": 112}, False), ({"rounds": (0, 0), "hit_at": 990}, True),
                         ({"rounds": (30, 0), "hit_at": 990}, False)):
@@ -171,7 +172,7 @@ def weapon_gone_to():
         d.memory = there.memory
         d.s.update(dict(CALM, hit_at=700), **more)
         d.look_for_weapons(1000, there.reads)
-        assert ("fallen" in d.s) == looks, more
+        assert ("weapons_lying" in d.s) == looks, more
 
 
 LYING, BESIDE = ((2.9, 0.1, 0.0), 900), (2.9, 0.0, 0.0)     # where a weapon was seen and when, and a place there
@@ -180,7 +181,7 @@ LYING, BESIDE = ((2.9, 0.1, 0.0), 900), (2.9, 0.0, 0.0)     # where a weapon was
 def near_a_weapon(rounds, **more):
     """A driver with so many rounds beside a weapon that lies there, unhurt, what it sends, and its log."""
     d, sent, log = fighter([])
-    d.s.update(dict(CALM, rounds=rounds, fallen=[LYING], hit_at=700), **more)
+    d.s.update(dict(CALM, rounds=rounds, weapons_lying=[LYING], hit_at=700), **more)
     return d, sent, log
 
 
@@ -200,7 +201,7 @@ def second_weapon_is_changed():
             d.s.update(rounds=(0, 30), weapon=7)
             assert not d.take(1082, BESIDE, AHEAD) and "a weapon taken" in log[-1], log
             assert sum("y-button" in l for l in sent) == 1, sent
-    for hurt in ({"vit_now": (30.0, 70.0, 1.0, 0.4)}, {"hit_at": 900}):
+    for hurt in ({"vitality": Vitality(30.0, 70.0, 1.0, 0.4)}, {"hit_at": 900}):
         assert not near_a_weapon((30, 0), **hurt)[0].take(1000, BESIDE, AHEAD), hurt
 
 
@@ -209,15 +210,15 @@ def weapon_that_bursts_is_changed():
     """On board of the fifth level's platform the second weapon that bursts is changed for one that lies about, whatever
     the first one has left, once, and the unit goes back to its stand; elsewhere, or with the one that bursts in hand,
     nothing is."""
-    for more, takes in (({}, True), ({"on_deck": None}, False), ({"weapon": 9}, False), ({"blast": -1}, False)):
-        d, sent, log = near_a_weapon((96, 8), **dict({"blast": 9, "on_deck": 500, "fronts": 3, "due": 3}, **more))
-        assert d.take(1000, BESIDE, AHEAD) == takes and d.s["due"] == (4 if takes else 3), more
+    for more, takes in (({}, True), ({"on_deck": None}, False), ({"weapon": 9}, False), ({"bursting": -1}, False)):
+        d, sent, log = near_a_weapon((96, 8), **dict({"bursting": 9, "on_deck": 500, "fronts": 3, "fronts_due": 3}, **more))
+        assert d.take(1000, BESIDE, AHEAD) == takes and d.s["fronts_due"] == (4 if takes else 3), more
         if takes:
             assert sent[-1] == "+0 press y-button 4t" and "bursts" in log[-1], (sent, log)
             d.s.update(rounds=(8, 96), weapon=9)
             assert d.take(1041, BESIDE, AHEAD) and sent[-1] == "+0 press x-button 30t", sent
-            d.s.update(rounds=(100, 96), weapon=7, fallen=[LYING])
-            assert not d.take(1082, BESIDE, AHEAD) and d.s["blast"] == -1, log
+            d.s.update(rounds=(100, 96), weapon=7, weapons_lying=[LYING])
+            assert not d.take(1082, BESIDE, AHEAD) and d.s["bursting"] == -1, log
             assert not d.take(1083, BESIDE, AHEAD), "a second one for nothing"
 
 
@@ -236,7 +237,7 @@ def weapon_beside_an_edge():
             ((1.5, 91.0, 52.0), (-3.0, 85.5, 52.0), {"level": 7}, False),
             ((0.0, 83.0, 40.0), (-3.0, 80.5, 40.0), {"level": 7}, True),
             ((0.4, 92.6, 52.0), (0.4, 91.6, 52.0), {"level": 7}, True)):
-        d, _, log = near_a_weapon((0, 0), **dict(more, fallen=[(place, 900)]))
+        d, _, log = near_a_weapon((0, 0), **dict(more, weapons_lying=[(place, 900)]))
         assert d.take(1000, at, AHEAD) == takes, (place, more, log)
 
 
@@ -248,7 +249,7 @@ DOORWAY, RACK = (19.75, -45.49, -4.0), level3.RACK_17[-1]           # volume 17'
 def near_the_racks(goal=41, **more):
     """A driver low on rounds on the way past volume 17's racks, what it sends, and its log."""
     d, sent, log = fighter([])
-    framed(d).s.update(dict(CALM, goal=level3.GOALS.index(goal), rounds=(30, 0), fallen=[]), **more)
+    framed(d).s.update(dict(CALM, goal=level3.GOALS.index(goal), rounds=(30, 0), weapons_lying=[]), **more)
     return d, sent, log
 
 
@@ -268,10 +269,10 @@ def racks_when():
     """Checks when the driver goes to a nearby weapon rack for more rounds. It stays away if below the rack,
     just hit or short of shield. With both weapons dry, it can go with the shield half down after a quiet spell."""
     for more, at, takes in (({}, DOORWAY, True), ({"rounds": (170, 40)}, DOORWAY, False),
-                            ({"hit_at": 950}, DOORWAY, False), ({"vit_now": (30.0, 70.0, 1.0, 0.5)}, DOORWAY, False),
+                            ({"hit_at": 950}, DOORWAY, False), ({"vitality": Vitality(30.0, 70.0, 1.0, 0.5)}, DOORWAY, False),
                             ({}, (28.6, -45.49, -4.0), False), ({}, (19.75, -45.49, -5.4), False),
-                            ({"rounds": (0, 0), "vit_now": (30.0, 70.0, 1.0, 0.5), "hit_at": 960}, DOORWAY, False),
-                            ({"rounds": (0, 0), "vit_now": (30.0, 70.0, 1.0, 0.5), "hit_at": 930}, DOORWAY, True)):
+                            ({"rounds": (0, 0), "vitality": Vitality(30.0, 70.0, 1.0, 0.5), "hit_at": 960}, DOORWAY, False),
+                            ({"rounds": (0, 0), "vitality": Vitality(30.0, 70.0, 1.0, 0.5), "hit_at": 930}, DOORWAY, True)):
         d, _, log = near_the_racks(**more)
         assert d.take(1000, in_world(d, at), AHEAD) == takes, (more, at)
         assert ("rounds left: to the weapons kept at (+18.58 -42.70" in "".join(log)) == takes, log

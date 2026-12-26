@@ -104,57 +104,63 @@ class LobbyRules:
 
 
 def lobby_problems(steps, game_start=False):
-    """The presses of a script that could start a game from a lobby, as (line, why). GAME_START: it means to."""
+    """Return unsafe lobby presses as (line, why) pairs. GAME_START lets the script take the start entry."""
     rules = LobbyRules(game_start)
     for press in presses(steps):
         rules.follow(press)
     return rules.problems
 
 
-@check
-def scripts_start_a_lobby_game_only_when_allowed():
-    """lobby_problems finds nothing in any script, and refuses A after a down on the lobby, A after two rights, A with
-    no move, A after B from the squad settings, A after a move on the lobby once a game type's variant was picked, A on
-    the squad settings' fourth entry, X on the lobby (whatever the focus, it can interrupt the countdown), a second
-    pad's A on the lobby while it is signed in (also once it signed in again after its own B), and the first pad's A
-    after its B signed the first player out with the second still in. The runner's guard stops a run whose start goes
-    through all the same."""
+def scripts_obey_the_lobby_rules():
+    """Check every script with the permission to start a game that its settings give it."""
     for path in scripts():
         problems = lobby_problems(steps_of(path), GAME_START in script_settings(path)[0])
         assert not problems, "%s: %s" % (os.path.basename(path), problems)
-    lobby = ["press dpad-right 8 # lobby [0xe]: right", "press a-button 8 # lobby [0xe]: A"]
+
+
+def make_lobby_focus_cases():
+    """Return allowed and refused sequences for the lobby and squad settings.
+    Picking a map or variant leaves the squad settings entry focused until the next move."""
+    open_settings = ["press dpad-right 8 # lobby [0xe]: right", "press a-button 8 # lobby [0xe]: A"]
     bad = [["press dpad-down 8 # lobby [0xe]: down", "press a-button 8 # lobby [0xe]: A"],
            ["press dpad-right 8 # lobby [0xe]: right", "press dpad-right 8 # lobby [0xe]: again",
             "press a-button 8 # lobby [0xe]: A"],
            ["press a-button 8 # lobby [0xe]: A"],
-           lobby + ["press b-button 8 # squad settings [0x17]: B", "press dpad-right 8 # lobby [0xe]: right",
-                    "press a-button 8 # lobby [0xe]: A"],
-           lobby + ["press dpad-down 8 # squad settings [0x17]: down"] * 3 +
+           open_settings + ["press b-button 8 # squad settings [0x17]: B", "press dpad-right 8 # lobby [0xe]: right",
+                            "press a-button 8 # lobby [0xe]: A"],
+           open_settings + ["press dpad-down 8 # squad settings [0x17]: down"] * 3 +
            ["press a-button 8 # squad settings [0x17]: A"],
-           lobby + ["press dpad-up 8 # squad settings [0x17]: up", "press a-button 8 # squad settings [0x17]: A"]]
-    good = [lobby + ["press dpad-down 8 # squad settings [0x17]: down",
-                     "press a-button 8 # squad settings [0x17]: A"],
-            lobby + ["press a-button 8 # squad settings [0x17]: A on the map",
-                     "press a-button 8 # maps [0xce]: A picks one", "press a-button 8 # lobby [0xe]: A"]]
-    bad.append(lobby + ["press a-button 8 # squad settings [0x17]: A on the map",
-                        "press a-button 8 # maps [0xce]: A picks one", "press dpad-left 8 # lobby [0xe]: left",
-                        "press a-button 8 # lobby [0xe]: A"])
-    picked = lobby + ["press dpad-down 8 # squad settings [0x17]: down",
-                      "press a-button 8 # squad settings [0x17]: A on the game type",
-                      "press a-button 8 # game types [0xcf]: A", "press a-button 8 # variants [0xd0]: A"]
-    good.append(picked + ["press a-button 8 # lobby [0xe]: A"])
-    bad.append(picked + ["press dpad-right 8 # lobby [0xe]: right", "press a-button 8 # lobby [0xe]: A"])
+           open_settings + ["press dpad-up 8 # squad settings [0x17]: up",
+                            "press a-button 8 # squad settings [0x17]: A"]]
+    good = [open_settings + ["press dpad-down 8 # squad settings [0x17]: down",
+                             "press a-button 8 # squad settings [0x17]: A"]]
+
+    picked_map = open_settings + ["press a-button 8 # squad settings [0x17]: A on the map",
+                                  "press a-button 8 # maps [0xce]: A picks one"]
+    good.append(picked_map + ["press a-button 8 # lobby [0xe]: A"])
+    bad.append(picked_map + ["press dpad-left 8 # lobby [0xe]: left", "press a-button 8 # lobby [0xe]: A"])
+
+    picked_variant = open_settings + ["press dpad-down 8 # squad settings [0x17]: down",
+                                      "press a-button 8 # squad settings [0x17]: A on the game type",
+                                      "press a-button 8 # game types [0xcf]: A",
+                                      "press a-button 8 # variants [0xd0]: A"]
+    good.append(picked_variant + ["press a-button 8 # lobby [0xe]: A"])
+    bad.append(picked_variant + ["press dpad-right 8 # lobby [0xe]: right", "press a-button 8 # lobby [0xe]: A"])
+
     bad.append(["press x-button 8 # lobby [0xe]: X"])
-    bad.append(lobby + ["press b-button 8 # squad settings [0x17]: B", "press x-button 8 # lobby [0xe]: X"])
-    # X on the squad settings opens the squad privacy (0x19), whose A closes it: no lobby start
-    good.append(lobby + ["press x-button 8 # squad settings [0x17]: X", "press a-button 8 # privacy [0x19]: A",
-                         "press b-button 8 # lobby [0xe]: B"])
-    # ... back on the lobby, whose focus was not read: no A
-    bad.append(lobby + ["press x-button 8 # squad settings [0x17]: X", "press a-button 8 # privacy [0x19]: A",
-                        "press a-button 8 # lobby [0xe]: A"])
-    # a second pad: its A on the lobby while it is signed out is its sign-in; once it is signed in (a press on its
-    # profile choice or name keyboard) its A there is refused, until its B signs it out or its A on the sign-out dialog
-    # after a move there
+    bad.append(open_settings + ["press b-button 8 # squad settings [0x17]: B", "press x-button 8 # lobby [0xe]: X"])
+    # X in squad settings opens privacy (0x19). A closes it, leaving the lobby focus unknown.
+    closed_privacy = open_settings + ["press x-button 8 # squad settings [0x17]: X",
+                                      "press a-button 8 # privacy [0x19]: A"]
+    good.append(closed_privacy + ["press b-button 8 # lobby [0xe]: B"])
+    bad.append(closed_privacy + ["press a-button 8 # lobby [0xe]: A"])
+    return good, bad
+
+
+def add_other_gamepad_cases(good, bad):
+    """Add cases where another pad signs in, signs out or moves the lobby focus.
+    A on the lobby opens sign-in for a signed-out pad. After a press on the profile choice or name keyboard,
+    A there is refused until B on the lobby or a move and A on the sign-out dialog signs the pad out."""
     joined = ["press a-button 8 # sign-in [0x1e]: A", "pad 2 press a-button 8 # lobby [0xe]: pad 2's A",
               "pad 2 press a-button 8 # choose profile [0xa]: A", "pad 2 press start-button 8 # keyboard [0xa7]: start",
               "pad 2 press b-button 8 # edit menu [0x26]: B"]
@@ -173,9 +179,11 @@ def scripts_start_a_lobby_game_only_when_allowed():
     bad.append(joined +
                ["pad 2 press dpad-right 8 # lobby [0xe]: right, signed in", "press a-button 8 # lobby [0xe]: A"])
     bad.append(["pad 3 press x-button 8 # lobby [0xe]: X"])
-    # a second pad signed in from the
-    # lobby signs itself out with its B, so it signs in and out twice; once
-    # signed in again its A there is refused again
+
+
+def add_lobby_sign_out_cases(good, bad):
+    """Add cases where the second pad signs in again or the first player leaves the lobby to the second.
+    After signing in again, the second pad can sign out with B again but cannot press A on the lobby."""
     from_lobby = ["press a-button 8 # sign-in [0x1e]: A", "pad 2 press a-button 8 # lobby [0xe]: pad 2's A",
                   "pad 2 press a-button 8 # choose profile [0xa]: A signs it in"]
     twice = (from_lobby +
@@ -184,29 +192,50 @@ def scripts_start_a_lobby_game_only_when_allowed():
     good.append(twice +
                 ["pad 2 press b-button 8 # lobby [0xe]: B signs it out again", "press b-button 8 # lobby [0xe]: B"])
     bad.append(twice + ["pad 2 press a-button 8 # lobby [0xe]: A, signed in again"])
-    # ... and the first pad's B with two signed in signs only the first player out (lobby-hand-over.txt): the second
-    # stays, and the first pad's A on that lobby is refused (its focus was not read)
-    good.append(from_lobby + ["press b-button 8 # lobby [0xe]: B signs the first player out",
-                              "pad 2 press b-button 8 # lobby [0xe]: B leaves"])
-    bad.append(from_lobby + ["press b-button 8 # lobby [0xe]: B signs the first player out",
-                             "press a-button 8 # lobby [0xe]: the first pad's A"])
+    # The first pad's B signs out only the first player (lobby-hand-over.txt). No one has read the focus since.
+    second_alone = from_lobby + ["press b-button 8 # lobby [0xe]: B signs the first player out"]
+    good.append(second_alone + ["pad 2 press b-button 8 # lobby [0xe]: B leaves"])
+    bad.append(second_alone + ["press a-button 8 # lobby [0xe]: the first pad's A"])
+
+
+def read_lobby_case(path, header, lines):
+    """Write the presses as a timed script and return the steps the runner reads from it."""
+    written(path, header + "".join("%d %s\n" % (300 + 25 * j, line) for j, line in enumerate(lines)))
+    steps, problems = read_steps(PLAY, path)
+    assert not problems and steps, problems
+    return steps
+
+
+def lobby_rules_refuse_only_unsafe_presses(folder, good, bad):
+    """Check the allowed sequences first, then the ones that risk starting a game or interrupting the countdown."""
+    for i, lines in enumerate(good + bad):
+        path = os.path.join(folder, "lobby%d.txt" % i)
+        taps = (re.sub(r"press (dpad-\w+) 8", r"tap \1", line) for line in lines)
+        steps = read_lobby_case(path, "# a lobby rule check\n", taps)
+        found = lobby_problems(steps)
+        assert bool(found) == (i >= len(good)), (i, lines, found)
+
+
+def game_start_allows_a_but_still_refuses_x(folder):
+    """Check that --game-start permits A on the start entry and still refuses X, which can interrupt the countdown."""
+    for i, lines in enumerate([["press a-button 8 # lobby [0xe]: A starts the game"],
+                               ["press x-button 8 # lobby [0xe]: X"]]):
+        steps = read_lobby_case(os.path.join(folder, "start%d.txt" % i), "# a game start rule check\n", lines)
+        assert bool(lobby_problems(steps, True)) == (i == 1), (i, lobby_problems(steps, True))
+        assert lobby_problems(steps), i
+
+
+@check
+def scripts_start_a_lobby_game_only_when_allowed():
+    """Check the lobby rules against every script and against presses with known outcomes.
+    The runner's guard stops a run if an unintended start gets through anyway."""
+    scripts_obey_the_lobby_rules()
+    good, bad = make_lobby_focus_cases()
+    add_other_gamepad_cases(good, bad)
+    add_lobby_sign_out_cases(good, bad)
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
-        for i, lines in enumerate(good + bad):
-            p = written(os.path.join(d, "lobby%d.txt" % i), "# a lobby rule check\n" + "".join("%d %s\n" % (
-                300 + 25 * j, re.sub(r"press (dpad-\w+) 8", r"tap \1", line)) for j, line in enumerate(lines)))
-            steps, problems = read_steps(PLAY, p)
-            assert not problems and steps, problems
-            found = lobby_problems(steps)
-            assert bool(found) == (i >= len(good)), (i, lines, found)
-        # a game-start script may take the start entry, but X on the lobby is still refused
-        for i, lines in enumerate([["press a-button 8 # lobby [0xe]: A starts the game"],
-                                   ["press x-button 8 # lobby [0xe]: X"]]):
-            p = written(os.path.join(d, "start%d.txt" % i), "# a game start rule check\n" + "".join(
-                "%d %s\n" % (300 + 25 * j, line) for j, line in enumerate(lines)))
-            steps, problems = read_steps(PLAY, p)
-            assert not problems and steps, problems
-            assert bool(lobby_problems(steps, True)) == (i == 1), (i, lobby_problems(steps, True))
-            assert lobby_problems(steps), i
+        lobby_rules_refuse_only_unsafe_presses(d, good, bad)
+        game_start_allows_a_but_still_refuses_x(d)
 
 
 @check
@@ -308,7 +337,6 @@ def game_start_scripts():
                    and expected_screen(s["note"]) in (0xe, 0xd)]
         campaign = CAMPAIGN in own
         assert mark is not None and (campaign or lobby_a and lobby_a[0] < mark), (name, mark, lobby_a)
-        before = [line for line in lobby_a if line < mark]
         # an A on a lobby after the mark may start another game, open the squad settings or ask for a profile.
         # An A on a games list there joins another copy's game
         for line in lobby_a:

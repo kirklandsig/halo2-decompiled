@@ -30,6 +30,9 @@ struct wave_block
 #define WAVE_PREPARED 0x2
 #define WAVE_OUT 0x10
 #define WAVE_ROOM 16                   /* the blocks a device holds at most */
+/* the blocks that the headset keeps out (voice_sound_windows.c): all of them, or 60 ms to play */
+#define WAVE_HEADSET_RECORDS 4
+#define WAVE_HEADSET_PLAYS 3
 
 struct wave_device
 {
@@ -37,12 +40,12 @@ struct wave_device
 	int recording;
 	unsigned long rate;                    /* samples of every channel a second */
 	unsigned long step;                    /* bytes of one sample of every channel */
-	struct timespec start;
+	long long start;                       /* by the streams' clock */
 	unsigned long samples;                 /* recorded or played so far, by the blocks done */
 	struct wave_block *waiting[WAVE_ROOM]; /* the blocks handed over, the oldest first */
 	int count;
 	int paused;                            /* the clock stands still from paused_at */
-	struct timespec paused_at;
+	long long paused_at;
 	unsigned long pauses, taken;           /* for the log: pauses, and bytes handed over */
 	int number;                            /* in the process's count of devices */
 	int stuck, left;                       /* it hung (wave_hangs), and its user let it go so */
@@ -82,19 +85,30 @@ static void wave_log(const char *text, const struct wave_device *device)
 	stand_in_log(device->number, text, device->recording, device->rate, device->step, device->taken, device->pauses);
 }
 
-static long long wave_nanoseconds(const struct timespec *from, const struct timespec *to)
-{
-	return (long long)(to->tv_sec - from->tv_sec) * 1000000000 + (to->tv_nsec - from->tv_nsec);
-}
-
 /* the samples due by the device's clock since it began, less the time
    it stood paused */
 static unsigned long wave_due(const struct wave_device *device)
 {
-	struct timespec now;
-	clock_gettime(CLOCK_MONOTONIC, &now);
-	return (unsigned long)(wave_nanoseconds(&device->start, device->paused ? &device->paused_at : &now) *
+	return (unsigned long)(((device->paused ? device->paused_at : stand_in_time()) - device->start) *
 		(long long)device->rate / 1000000000);
+}
+
+/* called with the lock held */
+static int wave_next_is_due(const struct wave_device *device)
+{
+	return device->count && !device->paused &&
+		device->samples + device->waiting[0]->length / device->step <= wave_due(device);
+}
+
+/* whether the headset has every block back and handed over again, and none of them is due */
+static int wave_waits(void *stream)
+{
+	struct wave_device *device = (struct wave_device *)stream;
+	int waits;
+	pthread_mutex_lock(&device->lock);
+	waits = device->count == (device->recording ? WAVE_HEADSET_RECORDS : WAVE_HEADSET_PLAYS) && !wave_next_is_due(device);
+	pthread_mutex_unlock(&device->lock);
+	return waits;
 }
 
 /* gives the oldest block back, as done; called with the lock held */
@@ -133,8 +147,7 @@ static void *wave_thread(void *argument)
 				block->flags = (block->flags & ~(unsigned long)WAVE_OUT) | WAVE_DONE;
 			}
 		}
-		while (!device->stuck && device->count && !device->paused &&
-			device->samples + device->waiting[0]->length / device->step <= wave_due(device))
+		while (!device->stuck && wave_next_is_due(device))
 			wave_give_back(device);
 		pthread_mutex_unlock(&device->lock);
 		nanosleep(&pause, NULL);
@@ -171,7 +184,7 @@ static unsigned int wave_open(void **out, unsigned int which, const struct wave_
 	device->recording = recording;
 	device->rate = format->rate;
 	device->step = format->step;
-	clock_gettime(CLOCK_MONOTONIC, &device->start);
+	device->start = stand_in_time();
 	pthread_mutex_init(&device->lock, NULL);
 	if (pthread_create(&device->thread, NULL, wave_thread, device))
 	{
@@ -181,6 +194,7 @@ static unsigned int wave_open(void **out, unsigned int which, const struct wave_
 	}
 	device->number = stand_in_number();
 	wave_log("opened", device);
+	stand_in_listed(device, wave_waits);
 	*out = device;
 	return 0;
 }
@@ -244,18 +258,13 @@ static unsigned int wave_pause(struct wave_device *device, int pause)
 	pthread_mutex_lock(&device->lock);
 	if (pause && !device->paused)
 	{
-		clock_gettime(CLOCK_MONOTONIC, &device->paused_at);
+		device->paused_at = stand_in_time();
 		device->paused = 1;
 		device->pauses++;
 	}
 	else if (!pause && device->paused)
 	{
-		struct timespec now;
-		long long stood;
-		clock_gettime(CLOCK_MONOTONIC, &now);
-		stood = wave_nanoseconds(&device->paused_at, &now) + device->start.tv_nsec;
-		device->start.tv_sec += (time_t)(stood / 1000000000);
-		device->start.tv_nsec = (long)(stood % 1000000000);
+		device->start += stand_in_time() - device->paused_at;
 		device->paused = 0;
 	}
 	pthread_mutex_unlock(&device->lock);
@@ -272,6 +281,7 @@ static unsigned int wave_close(struct wave_device *device)
 	}
 	if (!device || device->count)
 		return 1;
+	stand_in_listed(device, NULL);
 	device->stop = 1;
 	pthread_join(device->thread, NULL);
 	wave_log("closed", device);

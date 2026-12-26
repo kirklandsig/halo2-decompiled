@@ -148,7 +148,8 @@ class Beside:
             driver.made_line, driver.folder, driver.sampler, driver.pid = self.made, \
                     os.path.dirname(self.own["--log"]), view.sampler, view.pid
             driver.steps_made(view.seconds, steps)
-            driver.sample(view.seconds, view.scripts[0] if view.scripts else None, view.reads, view.scripts)
+            tick, _ = view.scripts or (None, None)
+            driver.sample(view.seconds, tick, view.reads, view.scripts)
         except Exception:
             self.failures += 1
             if worth_telling(self.failures):

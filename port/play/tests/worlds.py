@@ -7,7 +7,10 @@ import random
 
 from planner.floors import Frame
 from driver import geometry, look, watches
+from driver.enemies import Actor
 from driver.levels import later, level3, level4, level5
+from driver.pace import PaceSample
+from driver.watches import Vitality
 from tests.common import walk_of
 
 MADE_UP = 4                 # a made-up later level's count of trigger volumes
@@ -265,7 +268,7 @@ class ToyAim:
         self.d, self.rnd, self.fps, self.slow = drive, random.Random(seed), fps, slow
         self.wait, self.steps, self.made, self.sent, self.told = [], [], 0, 0, []
         self.driver = drive.Driver(self.send, lambda: "", lambda t: None, [], drive.parse_opts([]))
-        self.driver.s.update(origin=(0.0, 0.0, 0.0), fa=0.0, team=1, vit_now=(1, 1, 1, 0.6), goal=0, passed=[])
+        self.driver.s.update(origin=(0.0, 0.0, 0.0), start_facing=0.0, team=1, vitality=Vitality(1, 1, 1, 0.6), goal=0, passed=[])
         self.yaw, self.pitch, self.held = self.rnd.uniform(-170, 170), self.rnd.uniform(-20, 20), [0.0, 0.0]
         self.stick, self.feet, self.trigger, self.pos = (0.0, 0.0), (0.0, 0.0), False, [0.0, 0.0, 0.0]
 
@@ -348,11 +351,11 @@ class ToyAim:
             high = math.degrees(math.atan2(-0.25, flat)) - self.pitch
             hit = abs(off) < math.degrees(math.atan2(0.22, flat)) and abs(high) < math.degrees(math.atan2(0.35, flat))
             good, fired = good + dt * hit, fired + dt * (hit and self.trigger)
-            pace.append((t, tick))
+            pace.append(PaceSample(t, tick))
             if t >= sample:
                 sample, dr = t + max(0.12, 4.0 / min(self.fps, 30.0)), self.driver
                 y, p = math.radians(self.yaw), math.radians(self.pitch)
-                dr.s.update(pace=pace[-150:], hit_at=int(tick), actors=[(0, 60, 3, target, 3, 2.0 - 0.2 * fired)],
+                dr.s.update(pace_samples=pace[-150:], hit_at=int(tick), actors=[Actor(0, 60, 3, target, 3, 2.0 - 0.2 * fired)],
                             view=(self.yaw, self.pitch))
                 dr.look, dr.look_held, dr.now = rule, tuple(self.held), t
                 dr.steps_made(t, self.told)
@@ -388,7 +391,7 @@ class ToyRide:
         self.seat, self.taken, self.feet, self.stick, self.trigger, self.hold = None, taken, (0, 0), (0, 0), False, None
         self.boxes, self.fired, self.spot = [], 0, True         # (spot: whether it turns while it stands)
         self.driver = dr = drive.Driver(self.send, lambda: "", self.logs.append, [], drive.parse_opts(list(opts)))
-        dr.memory, dr.s["lvl"], dr.s["play"] = self.memory, 0.5, 1.0
+        dr.memory, dr.s["level_seen_at"], dr.s["play"] = self.memory, 0.5, 1.0
         dr.begin_level(1.0, 4990, self.pos, goal, "a check")
         dr.s["passed"] = [(g, 900) for g, _ in dr.s["passed"]]
         self.look = dr.look = look.Look(ToyAim.CURVE, ToyAim.THRESHOLD, ToyAim.RAMPS, ToyAim.SPEED)

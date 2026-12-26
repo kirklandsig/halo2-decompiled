@@ -1,5 +1,5 @@
-/* port/window/window_library.c: the window on Linux and macOS, through the host's window
-   library (window_library.h): its opening, its events, its mouse and its end.
+/* port/window/window_library.c: the window on Linux and macOS, through SDL 2 ("the library"
+   from here on; window_library.h): its opening, its events, its mouse and its end.
 
    Only the library's video part is started here: the runtime reads gamepads
    (on Linux, port/runtime/gamepad_evdev.c). Its handlers for the interrupt and termination
@@ -17,31 +17,31 @@
 
 #include "window_library.h"
 
-#define PORT_LIBRARY_VIDEO 0x20u /* the video part, for the library's start */
+#define PORT_LIBRARY_VIDEO 0x20u /* SDL_INIT_VIDEO: the video part, for the library's start */
 
-/* the events' kinds */
-#define PORT_LIBRARY_QUIT 0x100u
-#define PORT_LIBRARY_WINDOW_EVENT 0x200u
-#define PORT_LIBRARY_KEY_DOWN 0x300u
-#define PORT_LIBRARY_KEY_UP 0x301u
-#define PORT_LIBRARY_MOUSE_MOTION 0x400u
-#define PORT_LIBRARY_BUTTON_DOWN 0x401u
-#define PORT_LIBRARY_BUTTON_UP 0x402u
-#define PORT_LIBRARY_WHEEL 0x403u
+/* the events' kinds, with SDL's own names */
+#define PORT_LIBRARY_QUIT 0x100u         /* SDL_QUIT */
+#define PORT_LIBRARY_WINDOW_EVENT 0x200u /* SDL_WINDOWEVENT */
+#define PORT_LIBRARY_KEY_DOWN 0x300u     /* SDL_KEYDOWN */
+#define PORT_LIBRARY_KEY_UP 0x301u       /* SDL_KEYUP */
+#define PORT_LIBRARY_MOUSE_MOTION 0x400u /* SDL_MOUSEMOTION */
+#define PORT_LIBRARY_BUTTON_DOWN 0x401u  /* SDL_MOUSEBUTTONDOWN */
+#define PORT_LIBRARY_BUTTON_UP 0x402u    /* SDL_MOUSEBUTTONUP */
+#define PORT_LIBRARY_WHEEL 0x403u        /* SDL_MOUSEWHEEL */
 /* the renderer's own: what it drew into is lost, or its whole device is */
-#define PORT_LIBRARY_TARGETS_RESET 0x2000u
-#define PORT_LIBRARY_DEVICE_RESET 0x2001u
+#define PORT_LIBRARY_TARGETS_RESET 0x2000u /* SDL_RENDER_TARGETS_RESET */
+#define PORT_LIBRARY_DEVICE_RESET 0x2001u  /* SDL_RENDER_DEVICE_RESET */
 /* what a window's event tells */
-#define PORT_LIBRARY_EXPOSED 3
-#define PORT_LIBRARY_RESIZED 5
-#define PORT_LIBRARY_SIZE_CHANGED 6
-#define PORT_LIBRARY_PUT_AWAY 7 /* minimised, and shown again */
-#define PORT_LIBRARY_RESTORED 9
-#define PORT_LIBRARY_FOCUS_GAINED 12
-#define PORT_LIBRARY_FOCUS_LOST 13
-#define PORT_LIBRARY_CLOSE 14
+#define PORT_LIBRARY_EXPOSED 3       /* SDL_WINDOWEVENT_EXPOSED */
+#define PORT_LIBRARY_RESIZED 5       /* SDL_WINDOWEVENT_RESIZED */
+#define PORT_LIBRARY_SIZE_CHANGED 6  /* SDL_WINDOWEVENT_SIZE_CHANGED */
+#define PORT_LIBRARY_PUT_AWAY 7      /* SDL_WINDOWEVENT_MINIMIZED */
+#define PORT_LIBRARY_RESTORED 9      /* SDL_WINDOWEVENT_RESTORED: shown again */
+#define PORT_LIBRARY_FOCUS_GAINED 12 /* SDL_WINDOWEVENT_FOCUS_GAINED */
+#define PORT_LIBRARY_FOCUS_LOST 13   /* SDL_WINDOWEVENT_FOCUS_LOST */
+#define PORT_LIBRARY_CLOSE 14        /* SDL_WINDOWEVENT_CLOSE */
 /* a wheel event's direction where the system turns the wheel round */
-#define PORT_LIBRARY_WHEEL_FLIPPED 1u
+#define PORT_LIBRARY_WHEEL_FLIPPED 1u /* SDL_MOUSEWHEEL_FLIPPED */
 
 void *port_library_window;
 
@@ -60,12 +60,14 @@ static int port_library_wants_wayland(void)
 	return version.major > 2 || (version.major == 2 && version.minor >= 30);
 }
 
-/* a start of the library's video: 1, or 0. Its handlers of the interrupt and termination
-   signals are told to stay off before each one, as a stop forgets every setting: with them
-   the interrupt that ends the run (port_window_end) would only be one more event */
+/* Starts the library's video: 1, or 0. A stop forgets every setting, so both are made before
+   each start. The library's handlers of the interrupt and termination signals stay off, as
+   with them the interrupt that ends the run (port_window_end) would only be one more event.
+   And a desktop that shows which programs keep the display awake is given the game's name. */
 static int port_library_try_start(void)
 {
 	port_library.set("SDL_NO_SIGNAL_HANDLERS", "1");
+	port_library.set("SDL_APP_NAME", PORT_WINDOW_TITLE);
 	return port_library.start(PORT_LIBRARY_VIDEO) == 0;
 }
 
@@ -192,14 +194,18 @@ static int port_library_take_again(void)
 	return port_library.relative_mouse(1) == 0;
 }
 
-/* Tries to recapture the mouse after a long pause if it was captured and records the time of the motion
-   unless recapture fails. */
-static void port_library_motion_came(double now)
+/* Notes a motion of the mouse and tells whether it counts. On a Wayland desktop the first one
+   after a capture does not. When keyboard and mouse were gone and come back together, as
+   behind a switch for two PCs, the library makes that motion of the pointer's new place: it
+   is hundreds of pixels long, and the view would leap aside. */
+static int port_library_motion_came(double now)
 {
+	const int first = port_library_mouse.captured && !port_library_mouse.moved_at;
 	if (port_library_mouse.captured && now - port_library_mouse.moved_at >= PORT_LIBRARY_AWAY && !port_library_take_again())
-		return; /* the next motion asks again */
+		return 1; /* the next motion asks again */
 	port_library_mouse.moved_at = now;
 	port_library_mouse.rested = 0;
+	return !first || !port_library_on_wayland();
 }
 
 static void port_library_mouse_turn(double now)
@@ -279,9 +285,9 @@ static int port_library_has_focus(void)
 
 /* ---- the events ---- */
 
-/* Lets the screen saver run while the window is minimized and restores the previous setting when it returns.
-   Otherwise the library keeps the display awake while its video is running, so a player who leaves the game
-   minimized could keep the PC from sleeping or locking itself. */
+/* Lets the screen saver run while nobody plays, and keeps it off again afterwards. Otherwise the
+   library keeps the display awake while its video is running, so a player who leaves the game
+   minimised could keep the PC from sleeping or locking itself. */
 static void port_library_let_rest(int on)
 {
 	static int resting;
@@ -314,6 +320,10 @@ static void port_library_window_event(int what, uint32_t time, double now)
 	case PORT_LIBRARY_FOCUS_GAINED:
 	case PORT_LIBRARY_FOCUS_LOST:
 		port_library_focus_came(what == PORT_LIBRARY_FOCUS_GAINED, time);
+		/* a Wayland desktop does not tell that the window was minimised, only that the focus went.
+		   Without the focus no key and no gamepad reaches the game, so nobody plays */
+		if (port_library_on_wayland())
+			port_library_let_rest(what == PORT_LIBRARY_FOCUS_LOST);
 		break;
 	case PORT_LIBRARY_PUT_AWAY:
 	case PORT_LIBRARY_RESTORED:
@@ -363,9 +373,8 @@ static void port_library_event_came(const union port_library_event *event, doubl
 			port_window_on_key((unsigned)event->key.position, event->kind == PORT_LIBRARY_KEY_DOWN);
 		break;
 	case PORT_LIBRARY_MOUSE_MOTION:
-		port_library_motion_came(now);
 		port_library_pointer.came = 1;
-		if (!port_library_pointer.untold)
+		if (port_library_motion_came(now) && !port_library_pointer.untold)
 			port_window_on_motion(event->motion.dx, event->motion.dy);
 		break;
 	case PORT_LIBRARY_BUTTON_DOWN:

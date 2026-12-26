@@ -1,6 +1,7 @@
 /* port/graphics/vulkan/draw_states.h: the game's numbers for blending, depth and
    stencil tests as Vulkan's, a pipeline made of a shape and such states, and the
-   one sampler of the exact way */
+   one sampler of the exact way.
+   Part of graphics_vulkan.c. */
 
 /* Returns the shared default sampler, creating it on first use, or VK_NULL_HANDLE if creation fails.
    It fetches the nearest texel and clamps at the edges. The shader handles filtering, addressing and

@@ -46,22 +46,24 @@ class Saves:
     def save_by_goal(self, seconds, tick, reads, pos, goal):
         """The save before each goal that the save_at option names, 60 ticks after the way to it is open.
         True when it is begun."""
-        s, due = self.s, self.s.get("save_due")
-        if due and not due[1] <= s["goal"] <= due[1] + SAVE_LATE:
+        s, (due, due_index) = self.s, self.s.get("save_due") or (None, None)
+        if due is not None and not due_index <= s["goal"] <= due_index + SAVE_LATE:
             due = s["save_due"] = None
-        if not (due or str(goal) in self.o["save_at"].split(",")) or goal in s.setdefault("saved_for", []) or \
+        if not (due is not None or str(goal) in self.o["save_at"].split(",")) or goal in s.setdefault("saved_for", []) or \
                 self.hold(goal, tick):
             return False
-        if s.get("save_from", (None,))[0] != goal or tick < s["save_from"][1]:
-            s["save_from"] = (goal, tick)
-        last, waited = reads.get(watches.CHECKPOINT), tick - s["save_from"][1] >= 60
+        before, since = s.get("save_from") or (None, tick)
+        if before != goal or tick < since:
+            since = tick
+        s["save_from"] = (goal, since)
+        last, waited = reads.get(watches.CHECKPOINT), tick - since >= 60
         fresh = not isinstance(last, int) or not 0 < last <= tick or tick - last <= SAVE_AGE
         if waited and fresh:
-            s["saved_for"] += [goal] + ([due[0]] if due else [])
+            s["saved_for"] += [goal] + ([due] if due is not None else [])
             s["save_due"] = None
             self.save(seconds, tick, pos)
             return True
-        if waited and not due:
+        if waited and due is None:
             s["save_due"] = (goal, s["goal"])
             self.log("t%d: no save before goal %s yet: the game's last checkpoint is of tick %d" % (tick, goal, last))
         return False

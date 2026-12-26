@@ -116,17 +116,28 @@ int main(void)
 """
 # A program whose disk is full from the first look at the maps on: a write of a
 # map comes back with an error, as the C library gives it when the file is closed.
-# The first look finds room, the ones after it none.
+# The first look finds room, the second none. The sampler's thread is held where it
+# would wait for its next look, and then the program ends: an end in the middle of a
+# later look would leave that one's temporary file.
 FULL_PROGRAM = r"""
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
-static int maps;
-static char cut[4096]; /* the map that was closed last */
-volatile double sink;
+static int maps;           /* closed so far */
+static int looked;         /* the look with the cut map is over */
+static __thread int looks; /* this thread writes the maps */
+int nanosleep(struct timespec const *wait, struct timespec *left)
+{
+	if (looks && maps >= 2)
+		__sync_fetch_and_add(&looked, 1);
+	while (looks && maps >= 2)
+		pause();
+	return (int)syscall(SYS_nanosleep, wait, left);
+}
 int fclose(FILE *file)
 {
 	int (*real)(FILE *) = (int (*)(FILE *))dlsym(RTLD_NEXT, "fclose");
@@ -137,7 +148,7 @@ int fclose(FILE *file)
 	path[length > 0 ? length : 0] = 0;
 	if (!strstr(path, ".maps.tmp"))
 		return real(file);
-	strcpy(cut, path);
+	looks = 1;
 	if (__sync_fetch_and_add(&maps, 1) == 0)
 		return real(file);
 	if (ftruncate(fileno(file), 0) == 0)
@@ -146,20 +157,11 @@ int fclose(FILE *file)
 }
 int main(void)
 {
-	struct timespec begun, now;
-	double x = 0;
-	long i;
-	clock_gettime(CLOCK_MONOTONIC, &begun);
-	do {
-		for (i = 0; i < 100000; i++)
-			x += i * 0.5;
-		clock_gettime(CLOCK_MONOTONIC, &now);
-	} while (__sync_fetch_and_add(&maps, 0) < 2 && now.tv_sec - begun.tv_sec < 60);
-	sink = x;
-	/* the sampler's thread takes the cut map away after the call above */
-	for (i = 0; i < 5000 && access(cut, F_OK) == 0; i++)
-		usleep(1000);
-	return maps < 2;
+	const struct timespec moment = {0, 1000000};
+	int left = 300000; /* for a sampler that never looks again */
+	while (__sync_fetch_and_add(&looked, 0) == 0 && left--)
+		nanosleep(&moment, NULL);
+	return left < 0;
 }
 """
 # What the Vulkan path asks a card before it opens it, in the backend's words

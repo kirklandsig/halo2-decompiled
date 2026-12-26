@@ -265,6 +265,13 @@ Unpack it into a new folder, anywhere, and start it there. It finds your copy of
 the game and your saved games by itself. Then you can delete this folder. (When
 you made a folder named drives here, move it into the new one first.)
 @OLD_SAVES@
+Everything in one folder
+
+Make an empty folder named drives in this one before you start the game. Your
+profiles, your saved games, settings.txt and the game's cache are then in it and
+no longer in the place named above. What you have there already you can move into
+it while no game runs. Your copy of the game may lie in this folder too.
+
 Two games at once on this PC
 
 Each needs a folder for its saves. Unpack this a second time into another folder,

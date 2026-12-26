@@ -366,14 +366,18 @@ int port_pixel_begin_ahead(struct port_pixel_state *state)
 
 /* ---- the texture stages ---- */
 
-/* with the stage's numbers given (the plan's, made once a draw by
-   port_stage_lod_numbers from the same sampler) */
-float port_lookup_lod_with(struct port_pixel_state const *state, DWORD stage, DWORD mode,
-	float const vectors[PORT_TEXTURE_STAGES][3], float const numbers[8])
+/* the level of detail of a read whose place is worked out at the pixel
+   (a cube map, the dot-product reads), from the stages' coordinates and
+   their changes there (the state's point) and the dot products' vectors:
+   graphics_lod.h's rho, then the stage's rule as for any other read. 0
+   (the magnifying filter, level 0) for a triangle without planes. */
+static float port_lookup_lod(struct port_pixel_state const *state, DWORD stage, DWORD mode,
+	float const vectors[PORT_TEXTURE_STAGES][3])
 {
-	float rho, lod;
+	float numbers[8], rho, lod;
 	if (!state->point_set)
 		return 0.0f;
+	port_stage_lod_numbers(&state->samplers[stage], numbers);
 	rho = port_lodc_lookup_rho(stage, mode, (float const (*)[3][4])state->point, vectors, numbers[0], numbers[1]);
 	lod = port_stage_lod(rho, 0.5f * port_log2(rho), numbers);
 	if (lod > 0.0f && !port_level_free(&state->samplers[stage]))
@@ -383,21 +387,6 @@ float port_lookup_lod_with(struct port_pixel_state const *state, DWORD stage, DW
 			state->counts->lookups_past_level0++;
 	}
 	return lod;
-}
-
-/* the level of detail of a read whose place is worked out at the pixel
-   (a cube map, the dot-product reads), from the stages' coordinates and
-   their changes there (the state's point) and the dot products' vectors:
-   graphics_lod.h's rho, then the stage's rule as for any other read. 0
-   (the magnifying filter, level 0) for a triangle without planes. */
-static float port_lookup_lod(struct port_pixel_state const *state, DWORD stage, DWORD mode,
-	float const vectors[PORT_TEXTURE_STAGES][3])
-{
-	float numbers[8];
-	if (!state->point_set)
-		return 0.0f;
-	port_stage_lod_numbers(&state->samplers[stage], numbers);
-	return port_lookup_lod_with(state, stage, mode, vectors, numbers);
 }
 
 /* Converts one texel channel to a signed component of a dot-product
@@ -459,6 +448,13 @@ void port_dot_vector(float const texel[4], DWORD mapping, float out[3])
 	}
 }
 
+/* what a pixel's dot-product stages have worked out so far: each one's product, and
+   the vector it made of the texel it read (all 0 before the first) */
+struct port_dots
+{
+	float product[PORT_TEXTURE_STAGES], vector[PORT_TEXTURE_STAGES][3];
+};
+
 /* STAGE's first three coordinates times the vector that TEXEL maps to */
 static float port_dot_product(struct port_pixel_state const *state, DWORD stage, float const place[4], float const texel[4],
 	struct port_dots *dots)
@@ -477,8 +473,8 @@ static float port_dot_product(struct port_pixel_state const *state, DWORD stage,
    ahead of its turn; mode 12 reads one at the eye's reflection about that vector,
    the eye being the fourth coordinates of the three stages: twice the vector times
    its product with the eye over its own length squared, less the eye. Each read is
-   at its own level of detail at the pixel (port_lookup_lod_with) */
-int port_dot_place(struct port_pixel_state const *state, DWORD stage, float const texture[4][4], float const texel[4],
+   at its own level of detail at the pixel (port_lookup_lod) */
+static int port_dot_place(struct port_pixel_state const *state, DWORD stage, float const texture[4][4], float const texel[4],
 	float const third[4], struct port_dots *dots, float place[3])
 {
 	DWORD const mode = state->texture_modes[stage];
@@ -603,11 +599,9 @@ DWORD const (*port_pixel_push_holding(void))[4]
 	return port_pixel_push_held;
 }
 
-/* the place mode 6 reads: the stage's coordinates over q moved by the
-   texel's pair */
-void port_pixel_push(DWORD stage, float const texture[4], float const texel[4], float place[2])
+/* a stage's four numbers: those this thread holds, or else the device's */
+void port_pixel_push_numbers(DWORD stage, float numbers[4])
 {
-	float m[4], over = texture[3] != 0.0f ? 1.0f / texture[3] : 1.0f;
 	DWORD now[PORT_TEXTURE_STAGES][4];
 	DWORD const (*words)[4] = port_pixel_push_held;
 	if (!words)
@@ -615,26 +609,24 @@ void port_pixel_push(DWORD stage, float const texture[4], float const texel[4], 
 		port_pixel_push_words(now);
 		words = (DWORD const (*)[4])now;
 	}
-	memcpy(m, words[stage], sizeof(m));
+	memcpy(numbers, words[stage], 4 * sizeof(float));
+}
+
+/* the place mode 6 reads: the stage's coordinates over q moved by the
+   texel's pair */
+static void port_pixel_push(DWORD stage, float const texture[4], float const texel[4], float place[2])
+{
+	float m[4], over = texture[3] != 0.0f ? 1.0f / texture[3] : 1.0f;
+	port_pixel_push_numbers(stage, m);
 	place[0] = texture[0] * over + (m[0] * texel[2] + m[2] * texel[1]);
 	place[1] = texture[1] * over + (m[1] * texel[2] + m[3] * texel[1]);
 }
 
-int port_pixel_shade(struct port_pixel_state const *state, float const diffuse[4], float const specular[4],
-	float const texture[4][4], float fog, float out[4])
+/* Load the vertex colours and fog factor into the pixel program's registers. */
+static inline __attribute__((always_inline)) void port_pixel_load_colours(struct port_pixel_state const *state,
+	float const diffuse[4], float const specular[4], float fog, float registers[16][4])
 {
-	float registers[16][4], place[3];
-	struct port_dots dots;
-	DWORD stage;
 	int c;
-	if (!state->program)
-	{
-		/* no program: the vertex colour alone */
-		memcpy(out, diffuse, 4 * sizeof(float));
-		return 1;
-	}
-	memset(registers, 0, sizeof(registers));
-	memset(&dots, 0, sizeof(dots));
 	for (c = 0; c < 4; c++)
 	{
 		registers[PORT_REG_V0][c] = port_clamp(diffuse[c], 0.0f, 1.0f);
@@ -648,77 +640,119 @@ int port_pixel_shade(struct port_pixel_state const *state, float const diffuse[4
 	port_word_color(port_pixel_fog_word() | 0xff000000u, registers[PORT_REG_FOG]);
 	if (state->fog)
 		registers[PORT_REG_FOG][3] = port_clamp(fog, 0.0f, 1.0f);
-	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+}
+
+/* Run one texture stage, keeping its colour and dot products for later stages. */
+static inline __attribute__((always_inline)) void port_pixel_run_stage(struct port_pixel_state const *state,
+	DWORD stage, float const texture[4][4], float registers[16][4], struct port_dots *dots)
+{
+	float place[3];
+	float *t = registers[PORT_REG_T0 + stage];
+	struct port_sampler const *s = &state->samplers[stage];
+	DWORD mode = state->texture_modes[stage];
+	switch (mode)
 	{
-		float *t = registers[PORT_REG_T0 + stage];
-		struct port_sampler const *s = &state->samplers[stage];
-		DWORD mode = state->texture_modes[stage];
-		switch (mode)
+	case 1:
+		if (s->on)
 		{
-		case 1:
-			if (s->on)
-			{
-				/* a 2D texture: the coordinates over q (a depth texture: the
-				   shadow compare) */
-				float over = texture[stage][3] != 0.0f ? 1.0f / texture[stage][3] : 1.0f;
-				if (s->kind == PORT_TEXEL_DEPTH24)
-					port_sample_shadow(state, s, texture[stage], state->lods[stage], t);
-				else
-					port_sample_flat(state, s, stage, texture[stage][0] * over, texture[stage][1] * over, t);
-			}
-			break;
-		case 2:
-			if (s->on)
-			{
-				/* a volume: the three coordinates over q; a depth texture:
-				   the shadow compare, as the game's light passes read their
-				   map (PSTextureModes 0x22: the map on stage 0 under this
-				   mode) */
-				float over = texture[stage][3] != 0.0f ? 1.0f / texture[stage][3] : 1.0f;
-				if (s->kind == PORT_TEXEL_DEPTH24)
-					port_sample_shadow(state, s, texture[stage], state->lods[stage], t);
-				else
-					port_sample_volume(state, s, texture[stage][0] * over, texture[stage][1] * over, texture[stage][2] * over,
-						state->lods[stage], t);
-			}
-			break;
-		case 3:
-			/* a cube map at the direction the coordinates give */
-			if (s->on)
-				port_sample_cube(state, stage, texture[stage],
-					port_lookup_lod(state, stage, mode, (float const (*)[3])dots.vector), t);
-			break;
-		case 4:
-			/* the coordinates themselves, as a colour */
-			for (c = 0; c < 4; c++)
-				t[c] = port_clamp(texture[stage][c], 0.0f, 1.0f);
-			break;
-		case 6:
-			if (s->on)
-			{
-				port_pixel_push(stage, texture[stage], registers[PORT_REG_T0 + state->input_textures[stage]], place);
-				port_sample_lod(state, s, 0, place[0], place[1], state->lods[stage], t);
-			}
-			break;
-		case 17: case 9: case 11: case 12:
-			if (port_dot_place(state, stage, texture, registers[PORT_REG_T0 + state->input_textures[stage]],
-				registers[PORT_REG_T0 + state->input_textures[3]], &dots, place))
-			{
-				float const lod = port_lookup_lod(state, stage, mode, (float const (*)[3])dots.vector);
-				if (mode == 9)
-					port_sample_lod(state, s, 0, place[0], place[1], lod, t);
-				else
-					port_sample_cube(state, stage, place, lod, t);
-			}
-			break;
-		default:
-			break;
+			/* a 2D texture: the coordinates over q (a depth texture: the
+			   shadow compare) */
+			float over = texture[stage][3] != 0.0f ? 1.0f / texture[stage][3] : 1.0f;
+			if (s->kind == PORT_TEXEL_DEPTH24)
+				port_sample_shadow(state, s, texture[stage], state->lods[stage], t);
+			else
+				port_sample_flat(state, s, stage, texture[stage][0] * over, texture[stage][1] * over, t);
 		}
+		break;
+	case 2:
+		if (s->on)
+		{
+			/* a volume: the three coordinates over q; a depth texture:
+			   the shadow compare, as the game's light passes read their
+			   map (PSTextureModes 0x22: the map on stage 0 under this
+			   mode) */
+			float over = texture[stage][3] != 0.0f ? 1.0f / texture[stage][3] : 1.0f;
+			if (s->kind == PORT_TEXEL_DEPTH24)
+				port_sample_shadow(state, s, texture[stage], state->lods[stage], t);
+			else
+				port_sample_volume(state, s, texture[stage][0] * over, texture[stage][1] * over, texture[stage][2] * over,
+					state->lods[stage], t);
+		}
+		break;
+	case 3:
+		/* a cube map at the direction the coordinates give */
+		if (s->on)
+			port_sample_cube(state, stage, texture[stage],
+				port_lookup_lod(state, stage, mode, (float const (*)[3])dots->vector), t);
+		break;
+	case 4:
+	{
+		int c;
+		/* the coordinates themselves, as a colour */
+		for (c = 0; c < 4; c++)
+			t[c] = port_clamp(texture[stage][c], 0.0f, 1.0f);
+		break;
 	}
+	case 6:
+		if (s->on)
+		{
+			port_pixel_push(stage, texture[stage], registers[PORT_REG_T0 + state->input_textures[stage]], place);
+			port_sample_lod(state, s, 0, place[0], place[1], state->lods[stage], t);
+		}
+		break;
+	case 17: case 9: case 11: case 12:
+		if (port_dot_place(state, stage, texture, registers[PORT_REG_T0 + state->input_textures[stage]],
+			registers[PORT_REG_T0 + state->input_textures[3]], dots, place))
+		{
+			float const lod = port_lookup_lod(state, stage, mode, (float const (*)[3])dots->vector);
+			if (mode == 9)
+				port_sample_lod(state, s, 0, place[0], place[1], lod, t);
+			else
+				port_sample_cube(state, stage, place, lod, t);
+		}
+		break;
+	default:
+		break;
+	}
+}
+
+void port_pixel_textures(struct port_pixel_state const *state, float const texture[4][4], float registers[16][4])
+{
+	struct port_dots dots;
+	DWORD stage;
+	memset(&dots, 0, sizeof(dots));
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		port_pixel_run_stage(state, stage, texture, registers, &dots);
+}
+
+/* Return 0 if any stage with alpha kill enabled has an alpha that rounds to zero. */
+static inline __attribute__((always_inline)) int port_pixel_survives_kill(struct port_pixel_state const *state,
+	float const registers[16][4])
+{
+	DWORD stage;
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 		if ((state->kill & (1u << stage)) && registers[PORT_REG_T0 + stage][3] < PORT_ALPHA_KILLED &&
 			registers[PORT_REG_T0 + stage][3] >= -PORT_ALPHA_KILLED)
 			return 0;
+	return 1;
+}
+
+/* Shade one pixel, leaving OUT untouched if a texture stage kills the pixel. */
+int port_pixel_shade(struct port_pixel_state const *state, float const diffuse[4], float const specular[4],
+	float const texture[4][4], float fog, float out[4])
+{
+	float registers[16][4];
+	if (!state->program)
+	{
+		/* no program: the vertex colour alone */
+		memcpy(out, diffuse, 4 * sizeof(float));
+		return 1;
+	}
+	memset(registers, 0, sizeof(registers));
+	port_pixel_load_colours(state, diffuse, specular, fog, registers);
+	port_pixel_textures(state, texture, registers);
+	if (!port_pixel_survives_kill(state, (float const (*)[4])registers))
+		return 0;
 	/* R0 starts with stage 0's alpha */
 	registers[PORT_REG_R0][3] = registers[PORT_REG_T0][3];
 	port_combine(state, registers, out);

@@ -27,7 +27,7 @@ It does four things:
 | `runtime/control_word.h`, `runtime/reciprocal_blocks.h` | the float unit's control word and the reciprocal instructions in assembly blocks |
 | `runtime/checks.h`, `runtime/operators.h` | reports from compiler checks and ownership of C++ allocations |
 | `xmmintrin.h`, `mmintrin.h` | the vector type and the calls the game makes on it |
-| `float_unit.py`, `float_rules/` | the compiler step that applies the [float rounding rules](docs/float_rounding.md) |
+| `float_unit.py`, `float_rules/` | a compiler pass over LLVM's text form that applies the [float rounding rules](docs/float_rounding.md) |
 | `kept_objects.py` | reuses compiled game objects across builds when you set `HALO2_PORT_KEPT_OBJECTS` to a cache folder |
 | `float_order.py` | the part of that step that adds three products in the console's order |
 | `float_returns.txt` | the game's functions that hand a float back rounded, for that step |
@@ -65,6 +65,7 @@ such as `work` from [First steps for work](../README.md#first-steps-for-work).
 | `python3 port/compat/kept_objects_test.py` | that an object of an earlier compile (`kept_objects.py`) comes back exactly when nothing that it was made of has changed: a small file with two headers, compiled again after one change at a time |
 | `python3 port/compat/console_code_test.py --tag TAG` | needs a current `build/halo2.exe` from `tools/check.py` and a Linux build with `--game-opt 2`. Compares functions that can run alone, bit for bit, on 5,000 made-up inputs each. By default it takes functions that work with floats. `--all` includes the others. `--inputs N` changes the count. `--show FUNCTION` prints differences and their inputs. See `console_code/known.txt` for known differences and `console_code_runner_test.py` for the comparison's own tests |
 | `python3 port/compat/x86_in_c_test.py` | C replacements for assembly and vector instructions against a million inputs each. `--every` covers every float for single-float inputs. `--arm` adds an emulated ARM run |
+| `python3 port/compat/assembly_carry_test.py` | that a value in a register reaches the next assembly block, where the game's source counts on it. clang promises that only within one block |
 | `python3 port/compat/reciprocal_test.py` | reciprocal tables against every 256th input (`all` for every input) and the routines called from assembly. `--windows` runs the Windows routines under Wine |
 | `python3 port/compat/campaign_players_test.py` | the game's rules for three and four players in a campaign (`src/campaign_players.cpp`), on a made-up game. Each rule is a file of `campaign_players/`; with their names it runs those alone |
 | `python3 port/compat/network_limits_test.py` | that the game refuses a network message whose count, size or index goes past the room there is. Each file of `network_limits/` calls one of the game's own functions with such a message and with a right one, as the port is built and without the port's part, where it has to fail; with their names it runs those alone. `--wine` and `--arm` run them as Windows and ARM programs. It also holds `network_limits/decoders.tsv`, which names every function that reads from a message and what bounds the numbers in it, against the source |
@@ -72,6 +73,7 @@ such as `work` from [First steps for work](../README.md#first-steps-for-work).
 | `python3 port/compat/replaced_names_test.py` | which body survives when the game and the port define the same name |
 | `python3 port/compat/msvc_runtime_test.py` | the compiler layer's runtime as a game file reaches it, and 40,000 random numbers printed through it. `--target msvc --wine` as Windows programs, `--target linux` and `--compiler gcc` with the other layouts |
 | `python3 port/compat/host_differences_test.py` | measures how the Linux C library sorts ties and rounds numbers. [Differences](docs/c_library.md#host-differences) are for inspection and do not fail the test |
+| `python3 port/compat/failures_test.py`, `print_io_test.py` | that the runtime and this folder's test programs notice a full disk, no memory, a thread that does not start and a rounding mode that cannot be set |
 | `python3 port/compat/narrow_parameters.py`, `plain_waits.py`, `type_reports.py` | searches: parameters read in another width than their type's; loops that wait on plain memory; what a game built with the type checks has reported |
 
 **Values that nobody has set.** A folder's tests can be run with garbage in every variable and block of memory that

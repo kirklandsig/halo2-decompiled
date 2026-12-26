@@ -85,7 +85,7 @@ void port_triangle_counts_set(struct port_triangle_counts const *from)
    width state's float (D3DRS_LINEWIDTH: immediate_primitive_begin sets 1.0 for its
    lines and immediate_primitive_end sets it back to 1.0; the weather's
    streaks, weather_particles_render, set their tag's width); a width not above 0 or
-   not a number (a state never set) draws one pixel wide, a working device's
+   NaN (a state never set) draws one pixel wide, a working device's
    start. A line with its ends at one place makes none. */
 static unsigned port_line_triangles(struct port_triangle *out, struct port_vertex_out const *a,
 	struct port_vertex_out const *b, float width)
@@ -134,8 +134,8 @@ static unsigned port_line_triangles(struct port_triangle *out, struct port_verte
    bottom right (and 0, 1 in the last two parts): the weather's pixel
    program reads its texture on stage 3 alone for points
    (weather_particles_set_shader: stage 3's mode the flat texture's, its texel times the
-   colour), so that stage is the sprite's. A size not above 0 or not a
-   number draws nothing. A size above the console's largest is drawn at the
+   colour), so that stage is the sprite's. A size not above 0 or NaN
+   draws nothing. A size above the console's largest is drawn at the
    largest, PORT_POINT_LARGEST: the weather's program gives a flake its size
    over its distance, hundreds of pixels for one before the eye, and the
    console draws no point wider than its point size word holds (511 eighths

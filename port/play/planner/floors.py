@@ -72,8 +72,9 @@ class Region(menu_fight.Mesh):
         if keep:
             # The mesh reader puts everything below its lowest layer into that layer.
             # Raise deep surfaces by whole layers, then restore the floor heights and layer origin.
-            lowest = max(min(c[2] for corners, _ in keep for c in corners),
-                         self.frame.world((0.0, 0.0, self.region[4]))[2])
+            *_, z0, _ = self.region
+            _, _, under = self.frame.world((0.0, 0.0, z0))
+            lowest = max(min(z for corners, _ in keep for _, _, z in corners), under)
             lift = max(0.0, menu_fight.LAYER * math.ceil((self.low + 1.0 - lowest) / menu_fight.LAYER))
         menu_fight.Mesh.share(self, [([([(c[0], c[1], c[2] + lift) for c in corners], up)
                                        for corners, up in keep], None)])
@@ -159,8 +160,14 @@ class Floors:
             there = [i for i in free if all(extent[2 * k] <= v <= extent[2 * k + 1]
                                             for k, v in enumerate(centre(self.boxes[i])))]
             if len(there) > 2:
-                return min(whole, self.box_round(there), key=lambda r: (r[1] - r[0]) * (r[3] - r[2]) * (r[5] - r[4]))
+                return min(whole, self.box_round(there), key=self.content)
         return whole
+
+    @staticmethod
+    def content(bounds):
+        """How much space a grid's bounds hold."""
+        x0, x1, y0, y1, z0, z1 = bounds
+        return (x1 - x0) * (y1 - y0) * (z1 - z0)
 
     def box_round(self, volumes):
         """Bound the volumes' corners on each axis. Trim one in every 200 values from each end
@@ -169,10 +176,9 @@ class Floors:
         for b in (self.boxes[i] for i in volumes):
             for n in range(8):
                 for k in range(3):
-                    at[k].append(b[3][k] + sum(b[j][k] * b[4][j] * (n >> j & 1) for j in range(3)))
-        ends = [(q[len(q) // 200], q[-1 - len(q) // 200]) for q in map(sorted, at)]
-        return (ends[0][0] - MARGIN, ends[0][1] + MARGIN, ends[1][0] - MARGIN, ends[1][1] + MARGIN, ends[2][0] - UNDER,
-                ends[2][1] + OVER)
+                    at[k].append(b.corner[k] + sum(b[j][k] * b.extent[j] * (n >> j & 1) for j in range(3)))
+        (x0, x1), (y0, y1), (z0, z1) = ((q[len(q) // 200], q[-1 - len(q) // 200]) for q in map(sorted, at))
+        return x0 - MARGIN, x1 + MARGIN, y0 - MARGIN, y1 + MARGIN, z0 - UNDER, z1 + OVER
 
     def lay(self, st):
         """A structure's floors, laid out from the map file: {"floors", "solid", "low"}."""
@@ -181,11 +187,12 @@ class Floors:
         # (the level's machines that are floors where placed or at a given offset)
         for also in self.level.get("machines", {}).get(st, ()):
             number, off = also if isinstance(also, tuple) else (also, (0.0, 0.0, 0.0))
-            for i in [i for i, machine in enumerate(memory.machines()) if machine[1] == number]:
+            for i in [i for i, (_, script_id, *_) in enumerate(memory.machines()) if script_id == number]:
                 more += [([[p[k] + off[k] for k in range(3)] for p in corners], up) for corners, up in memory.shape(i)]
         laid = Region(memory, Frame((0.0, 0.0, 0.0), 0.0), lambda extent: self.region(st, extent), more)
         # Drop solid-layer bits more than about five units below the region to keep the integers small.
-        cut = max(0, int((laid.region[4] - 5.0 - laid.low) / menu_fight.LAYER))
+        *_, z0, _ = laid.region
+        cut = max(0, int((z0 - 5.0 - laid.low) / menu_fight.LAYER))
         return {"floors": laid.floors, "solid": dict((k, v >> cut) for k, v in laid.solid.items() if v >> cut),
                 "low": laid.low + cut * menu_fight.LAYER}
 

@@ -219,12 +219,12 @@ struct port_lod_planes
 	                                                 or that takes several reads along the slant */
 };
 /* the largest whole number not above x, as the C library's floorf gives
-   it, without the call. A float of 2^23 or more in size, not a
-   number or infinite, is whole already and comes back as it is (written
+   it, without the call. A float of 2^23 or more in size, NaN or
+   infinite, is whole already and comes back as it is (written
    as two compares, so that this header needs no math.h); below, the
    truncation is exact, one less when it went up, and x itself when x is
    whole (so -0 stays -0). The one difference from floorf: a signalling
-   not-a-number comes back unquieted, so a caller that hands it on
+   NaN comes back unquieted, so a caller that hands it on
    unchanged sees the signalling bit (every caller in port/graphics
    computes with the result or converts it first). */
 static inline float port_floorf(float x)

@@ -3,6 +3,7 @@ import math
 import struct
 
 from driver import later_play, saves, watches
+from driver.enemies import Actor
 from driver.later_steps import NO_ANSWER
 from driver.levels import later, level3, level4, level5, level6, level7
 from tests.common import AHEAD, ORIGIN, box_reads, check, load_drive
@@ -110,7 +111,7 @@ def people_in_the_plan():
     planner = NoPlanner(112)
     for held in range(6):
         d, _, _ = begun(112, 6031)
-        d.s.update(planner=planner, actors=[(1, 0, 2, (2.0, 0.0, 0.0))], later_blocks={6031: held})
+        d.s.update(planner=planner, actors=[Actor(1, 0, 2, (2.0, 0.0, 0.0))], later_blocks={6031: held})
         d.later_go(5.0, 200, {}, ORIGIN, AHEAD, 6031, {"point": (5.0, 0.0, 0.0), "near": 0.5, "most_drop": 1.5})
     for words in ("held", "most_drop"):
         assert [bool(q.get(words)) for q in planner.asked] == [True, True, False] * 2, (words, planner.asked)
@@ -124,16 +125,16 @@ def one_left_alone_is_gone_up_to():
                                      (9.0, False, True, False)):
         planner, there = NoPlanner(121), (far, 0.0, 0.0)
         d, _, _ = begun(121, "land8")
-        d.s.update(planner=planner, actors=[(8, 7, 3, there, 3, 1.0)], team=1, spent={8: there} if alone else {})
+        d.s.update(planner=planner, actors=[Actor(8, 7, 3, there, 3, 1.0)], team=1, left_alone={8: there} if alone else {})
         d.look_at = lambda *more: True
         assert d.later_hunt(5.0, 200, {}, ORIGIN, AHEAD), far
         assert bool(planner.asked) == (walks and not again), (far, alone, planner.asked)
-        assert (8 in d.s["spent"]) == (alone and not again), (far, d.s["spent"])
+        assert (8 in d.s["left_alone"]) == (alone and not again), (far, d.s["left_alone"])
 
 
 @check
 def first_waits_at_a_hole():
-    """At the edge of a hole the first of two waits for the second, for so long at the most; one alone, and one whose
+    """At the edge of a hole the first of two waits for the second, for so long at most; one alone, and one whose
     second is near, below or without a unit, goes in at once."""
     for way, own, most in (("shared", (6.0, 0.0, 0.0), 300), ("shared", (1.0, 0.0, 0.0), 0),
                            ("shared", (1.0, 0.0, -4.0), 0), ("shared", None, 0), ("new", (6.0, 0.0, 0.0), 0)):
@@ -203,7 +204,7 @@ def control_on_its_own_floor():
         d.later_go = lambda *a: asked.append(a[-1]["point"][2])
         d.s["later_use"] = {"key": ("bridge8", 0), "side": side, "presses": 0, "all": 0, "closer": 0, "blocks": 0,
                             "t": 199}
-        d.later_walk(5.0, 200, {watches.middle_specs(106)[1]: struct.pack("<3f", 5.0, 0.0, 29.7)}, (4.0, -1.0, z),
+        d.later_walk(5.0, 200, {watches.middle_specs(106).middle: struct.pack("<3f", 5.0, 0.0, 29.7)}, (4.0, -1.0, z),
                      AHEAD, "bridge8")
         assert len(asked) == 1 and abs(asked[0] - to) < 0.01, (z, side, asked)
 
@@ -211,12 +212,12 @@ def control_on_its_own_floor():
 @check
 def control_that_never_answers():
     """After NO_ANSWER presses for nothing the unit goes back to the last checkpoint: something may have come to rest
-    before the control. Twice for a goal at the most; from then on it only goes on pressing."""
+    before the control. Twice for a goal at most; from then on it only goes on pressing."""
     d, sent, logs = begun(121, "bridge8")
     at, presses = [4.5, 0.0, 29.3], [0]
     d.look_to = d.step_before = lambda *a: False
     d.later_go = lambda *a: at.__setitem__(slice(2), a[-1]["point"][:2])            # (it is there at once)
-    reads = {watches.middle_specs(106)[1]: struct.pack("<3f", 5.0, 0.0, 29.7)}
+    reads = {watches.middle_specs(106).middle: struct.pack("<3f", 5.0, 0.0, 29.7)}
     for tick in range(200, 200 + 60 * 6 * NO_ANSWER, 60):
         del sent[:]
         d.later_walk(tick / 30.0, tick, reads, tuple(at), AHEAD, "bridge8")
@@ -283,7 +284,7 @@ def down_the_shaft(looks):
     """A unit that has gone down the shaft at tick 200, and is so high at these ticks after it: [(tick, height)]."""
     d, _, logs = begun(4, "shaft", HOLE)
     reads = dict(box_reads({0: ((300.0, 0.0, 0.0), (1.0, 1.0, 1.0))}),
-                 **{watches.device_specs(n)[3]: 1.0 for n in (2, 6)})
+                 **{watches.device_specs(n).position: 1.0 for n in (2, 6)})
     d.scene_plays, d.later_go, d.push = lambda reads: False, lambda *a: None, lambda *a, **k: True
     d.s.update(passed=[("first", 100)], later_step={"shaft": (2, 190)})
     d.later_walk(7.0, 200, reads, (10.2, 0.0, 2.62), AHEAD, "shaft")

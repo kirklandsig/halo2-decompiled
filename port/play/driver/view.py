@@ -61,15 +61,16 @@ class View:
             return True
         self.s.pop("turn", None)
         if turn and turn["t0"] <= tick:     # (else one of a later game time, the level set back since)
+            yaw_then, pitch_then = turn["from"]
             self.log(
                 "t%d the view turned %+.1f degrees to the side and %+.1f up in %d ticks (wanted %+.1f and %+.1f)" % (
-                tick, half_turn(yaw - turn["from"][0]), pitch - turn["from"][1], turn["n"], *turn["want"]))
+                tick, half_turn(yaw - yaw_then), pitch - pitch_then, turn["n"], *turn["want"]))
         return False
 
     # ---- up and down
 
     def tilt(self, want, fw, tick):
-        """The view up or down to about the pitch want, in five pushes at the most. True while it turns."""
+        """The view up or down to about the pitch want, in five pushes at most. True while it turns."""
         s = self.s
         yaw, pitch = self.view(fw)
         t = s.get("tilt")
@@ -102,7 +103,7 @@ class View:
         s = self.s
         if s.get("team") is None or self.past(self.o["face"]):
             return not self.risen(fw, tick)
-        near = min([math.dist(a[3], pos) for a in self.foes()] or [1e9])
+        near = min([math.dist(a.place, pos) for a in self.foes()] or [1e9])
         if near > QUIET * (1.0 if s.get("rested") else 1.33) and tick - s.get("hit_at", -10000) > CALM_FOR:
             return tick - s.get("rose", -1000) > 100 and self.rest(fw, tick)
         if s.get("rested"):

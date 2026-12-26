@@ -23,9 +23,9 @@ class Progress:
         self.gain_places = []                   # the places it stood in since
         self.gain_along = {}                    # the fewest places left on each way since, by its volume
         self.stuck_tries, self.stuck_to = 0, None   # the times in a row it went back to one checkpoint, and which
-        Progress.anew(self)
+        Progress.begin_again(self)
 
-    def anew(self):
+    def begin_again(self):
         """What is kept only until the level is set back."""
         self.gain_at = None                     # when the unit last got on
         self.dropped = None                     # the fall off a way: {"second", "height", "volume", "passed"}
@@ -52,8 +52,8 @@ class Progress:
         """What counts as getting on: a wait passed, a script that does another thing, a place further along the way than any
         before, or a new place."""
         u = r.get("unit centre")
-        wait = self.stand_for or self.target
-        doing = repr(sorted((t[2], repr(t[3])) for t in threads or [] if wait and t[1] == wait[0]))
+        script, _ = self.stand_for or self.target or (None, None)
+        doing = repr(sorted((t.function, repr(t.expression)) for t in threads or [] if script is not None and t.script == script))
         mark = (len(self.passed), len(self.went), len(self.levels), len(self.backs), doing)
         if self.gain_at is None or mark != self.gain_mark:
             self.gain_mark, self.gain_places, self.gain_along = mark, [list(u)] if u else [], {}

@@ -47,7 +47,7 @@ class Shooting:
     @staticmethod
     def on_target(f, a, pos, err):
         """Whether the view is on the enemy, so many degrees off its middle: a near one is wide."""
-        far = max(flat(a[3], pos), 0.1)
+        far = max(flat(a.place, pos), 0.1)
         on = abs(err[0]) <= math.degrees(math.atan2(0.25, far)) + 1.5 and \
                 abs(err[1]) <= math.degrees(math.atan2(0.3, far)) + 1.5
         f["aimed"] = f.get("aimed", 0) + (1 if on else 0)
@@ -55,9 +55,9 @@ class Shooting:
 
     def in_line(self, a, d, pos):
         """Whether a friend stands nearer than the enemy a, within 10 degrees of the line to it."""
-        way = bearing(pos, a[3])
-        return any(not self.enemy(b[2]) and 0.3 < math.dist(b[3], pos) < d and
-                   abs(half_turn(bearing(pos, b[3]) - way)) <= 10.0
+        way = bearing(pos, a.place)
+        return any(not self.enemy(b.team) and 0.3 < math.dist(b.place, pos) < d and
+                   abs(half_turn(bearing(pos, b.place) - way)) <= 10.0
                    for b in self.s.get("actors") or ())
 
     # ---- the hands
@@ -66,7 +66,7 @@ class Shooting:
         """A blow at arm's length, the other weapon, a grenade, or the trigger: held while the view is on the target,
         and from the push's end on where it will be, soon ticks from now."""
         s, fire = self.s, None              # (the ticks from now the trigger is held from)
-        bursts = s.get("blast") is not None and s["blast"] == s.get("weapon")
+        bursts = s.get("bursting") is not None and s["bursting"] == s.get("weapon")
         no_shot = self.no_shot(f, pos, d, a, bursts)
         self.weigh_harm(f, a)
         if clear and on and d <= self.o["melee"] and due(f, "blow", tick, BLOW_EVERY):
@@ -99,18 +99,18 @@ class Shooting:
         between the platform's walls."""
         if bursts and (d < 2.0 or self.s.get("on_deck") is not None):
             return True
-        return len(a) > 4 and a[4] in (0, -1) and (bursts or f.get("on_it", 0) >= 2 and
-                                                   not (d <= AMBUSH_REACH and self.ambush(pos)))
+        return a.sight in (0, -1) and (bursts or f.get("on_it", 0) >= 2 and
+                                       not (d <= AMBUSH_REACH and self.ambush(pos)))
 
     def weigh_harm(self, f, a):
         """Bursts that take of its body and shield are no reason to go up to it, nor to change the weapon."""
-        left, was = self.left_of(a), f.get("left_at")
+        left, (record, was) = self.left_of(a), f.get("left_at") or (None, None)
         if left is None:
             return
-        if was is None or was[0] != a[0] or left > was[1]:
-            f["left_at"] = a[0], left
-        elif was[1] - left >= 0.15:
-            f.update(left_at=(a[0], left), worked=0, at_it=0)
+        if record != a.record or left > was:
+            f["left_at"] = a.record, left
+        elif was - left >= 0.15:
+            f.update(left_at=(a.record, left), worked=0, at_it=0)
 
     def count_burst(self, f, tick):
         """A burst holds the trigger HOLD ticks, and samples come closer than that: each counts for the
@@ -172,7 +172,7 @@ class Shooting:
             self.log("t%d the weapon in hand is dry, another has %d rounds: that one" % (tick, other))
         # (nor back to one whose rounds burst)
         elif f["at_it"] >= SWAP_AFTER and not (now and other == 0) and not s.get("blades") and not (
-                s.get("on_deck") is not None and s.get("blast", -1) != -1):
+                s.get("on_deck") is not None and s.get("bursting", -1) != -1):
             f["at_it"] = 0
             self.log("t%d %d bursts at one target: the other weapon" % (tick, SWAP_AFTER))
         else:
@@ -186,10 +186,10 @@ class Shooting:
         if not (2.5 if s.get("on_deck") is None else 4.5) <= d <= 7.0 or f.get("throws", 0) >= THROWS or \
                 not due(s, "threw", tick, THROW_EVERY):
             return None
-        crowd = sum(1 for b in others if self.enemy(b[2]) and math.dist(b[3], a[3]) <= 2.0)
+        crowd = sum(1 for b in others if self.enemy(b.team) and math.dist(b.place, a.place) <= 2.0)
         strong = d >= 3.0 and (self.left_of(a) or 0.0) >= 1.5
-        if crowd < 2 and not strong or any(not self.enemy(b[2]) and math.dist(b[3], pos) > 0.5 and
-                                           math.dist(b[3], a[3]) <= 2.5 for b in others):
+        if crowd < 2 and not strong or any(not self.enemy(b.team) and math.dist(b.place, pos) > 0.5 and
+                                           math.dist(b.place, a.place) <= 2.5 for b in others):
             return None
         s["threw"], f["throws"] = tick, f.get("throws", 0) + 1
         self.log("t%d a grenade at %d together, %.1f away" % (tick, crowd, d))
@@ -207,10 +207,10 @@ class Shooting:
         st, blow = f.get("step"), self.for_a_blow(f, d, a, pos, crowd)
         if st and st.get("dodge") and not clear:
             st = f.pop("step") and None
-        if blow and (st is None or st.get("dodge")) and d > blow and self.footing(pos, heading(pos, a[3])):
+        if blow and (st is None or st.get("dodge")) and d > blow and self.footing(pos, heading(pos, a.place)):
             self.step_up(f, tick, pos, a)
         elif st is None and not blow and d <= self.o["step_away"]:
-            self.step_back(f, a[3], pos, tick)
+            self.step_back(f, a.place, pos, tick)
         elif st is None and not clear and tick - f["held"] >= 30:
             self.step_past(f, tick, pos, yaw)
 
@@ -220,7 +220,7 @@ class Shooting:
         only then and at arm's length."""
         left, dry = self.left_of(a), self.dry()
         empty = dry and (not f.get("harm") or f.get("dry", 0) >= 2)
-        if not self.o["charge"] or abs(a[3][2] - pos[2]) > 1.0 or a[1] in levels.ARMOURED.get(self.goal, ()):
+        if not self.o["charge"] or abs(a.place[2] - pos[2]) > 1.0 or a.squad in levels.ARMOURED.get(self.goal, ()):
             return 0.0
         if empty and d <= 2.2:
             return 0.9
@@ -235,7 +235,7 @@ class Shooting:
         self.log("t%d fighting actor %d (squad %s team %d) %.1f away: the view %+.0f degrees off to the side, %+.0f "
                  "up; %d bursts so far; its sight of the unit %s, its body and shield %s; rounds %s, another "
                  "weapon's %s" % (
-                     tick, a[0], a[1], a[2], d, *err, f["bursts"], "-" if len(a) < 5 or a[4] is None else a[4],
+                     tick, a.record, a.squad, a.team, d, *err, f["bursts"], "-" if a.sight is None else a.sight,
                      "-" if left is None else "%.2f" % left,
                      *("-" if n is None else n for n in self.s.get("rounds") or (None, None))))
 
@@ -244,8 +244,8 @@ class Shooting:
     def moving(self, tick, pos):
         """Outside a fight, once the sample's walk is decided, the view and the trigger on a near enemy that sees
         the unit, favoring the last target, while the feet go on along the push under way. What it did is kept in
-        s["going"], as a fight's is. True while it aims or fires."""
-        s, g = self.s, self.s.setdefault("going", {})
+        s["moving_fire"], as a fight's is. True while it aims or fires."""
+        s, g = self.s, self.s.setdefault("moving_fire", {})
         a = self.passing_target(tick, pos, g)
         now, other = s.get("rounds") or (None, None)
         if a and now == 0:
@@ -256,13 +256,13 @@ class Shooting:
             self.moving_over(tick, g)
             return False
         self.moving_at(tick, g, a)
-        yaw, pitch = s.get("view") or self.view(s["fw_seen"])
+        yaw, pitch = s.get("view") or self.view(s["facing"])
         if self.stood(g, tick):
             return True
         pace = self.ticks_a_second()
         x, y, long, err = self.aim(g, a, pos, yaw, pitch)
         lines = [(0, "stick right %.3f %.3f" % (x, y)), (long * pace, "stick right 0 0")]
-        on, clear = self.on_target(g, a, pos, err), not self.in_line(a, math.dist(a[3], pos), pos)
+        on, clear = self.on_target(g, a, pos, err), not self.in_line(a, math.dist(a.place, pos), pos)
         if on and clear and (not s.get("trigger") or tick - g["down"] < HOLD_MOST or self.single()):
             if not s.get("trigger"):
                 g["down"] = tick
@@ -285,8 +285,8 @@ class Shooting:
             return None
         no_use = (*levels.ARMOURED.get(goal, ()), *(level3.UNDYING_SQUADS if goal in level3.UNDYING else ()))
         foes = [a for a in self.foes(pos, FAR if self.early() else self.o["fight_range"], levels.HIGH.get(goal, 3.0))
-                if self.sees(a) and a[1] not in no_use and not self.left_alone(a)]
-        return min(foes, key=lambda a: (math.dist(a[3], pos) * (0.67 if a[0] == g.get("target") else 1.0),
+                if self.sees(a) and a.squad not in no_use and not self.left_alone(a)]
+        return min(foes, key=lambda a: (math.dist(a.place, pos) * (0.67 if a.record == g.get("target") else 1.0),
                                         a)) if foes else None
 
     def moving_at(self, tick, g, a):
@@ -294,8 +294,8 @@ class Shooting:
         s, left = self.s, self.left_of(a)
         if g.get("since") is None or g.get("last", tick) > tick:
             g.update(since=tick, n=0, harm=0.0, down=tick)
-        if g.get("target") != a[0]:
-            g.update(target=a[0], left=None)
+        if g.get("target") != a.record:
+            g.update(target=a.record, left=None)
         if left is not None and g.get("left") is not None and left < g["left"] - 0.004:
             g["harm"] += g["left"] - left
         g.update(left=left, last=tick, n=g["n"] + 1)
@@ -318,7 +318,7 @@ class Shooting:
         if g["n"] >= 5:
             self.log("t%d fired on the move for %d ticks: %.2f of body and shield taken; %s" % (
                 tick, g["last"] - g["since"], g["harm"], self.aim_held(g)))
-        self.s["going"] = {"slow": g["slow"]} if "slow" in g else {}
+        self.s["moving_fire"] = {"slow": g["slow"]} if "slow" in g else {}
 
     def walk_on(self, tick, pos, yaw):
         """The move stick for what is left of the walk's push, turned as the view turns."""

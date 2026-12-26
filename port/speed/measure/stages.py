@@ -7,7 +7,7 @@ from measure.folders import ROOT
 # the software drawing's files in port/graphics (graphics_NAME), by its three stages
 DRAWING_STAGES = [
     ("software pixel stage",
-     "pixel.c samplers.c texel_reads.c pixel_colour.c plan.c plan_reads.c plan_colour.c plan_levels.c plan_unchanged.c "
+     "pixel.c samplers.c texel_reads.c pixel_colour.c plan.c plan_colour.c plan_levels.c plan_unchanged.c "
      "wide.c combiners.c combiners_eight.c kept.c texels.c plan.h combiners.h lod.h lanes.h halves.h neon.h"),
     ("software raster stage", "triangles.c triangles_cut.c triangles_named.c triangles_internal.h planes.c raster.c "
      "raster_plain.c raster_list.c raster_hidden.c raster_internal.h stages.h"),

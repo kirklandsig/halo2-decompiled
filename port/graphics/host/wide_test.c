@@ -14,9 +14,15 @@
    time (corners.h's port_vk_record_one) is the reference: every float a shader reads
    must be the same bits (the three corners, the triangle's own numbers,
    its levels on the stages on, its planes on the stages read) and the
-   count of triangles past level 0 the same. Each check prints "PASS wide
-   <what>" or "FAIL wide <what>"; the counts follow on a line of their
-   own. */
+   count of triangles past level 0 the same.
+
+   Then the corners' own depth, with the depth on w (port_vk_nearest): no
+   pixel of a triangle may lie before it, however thin the triangle is or
+   however far it goes away from the eye, or the card leaves out pixels it
+   should draw.
+
+   Each check prints "PASS wide <what>" or "FAIL wide <what>"; the counts
+   follow on a line of their own. */
 
 #define _GNU_SOURCE
 #include <math.h>
@@ -229,6 +235,145 @@ static float test_step(float x)
 	return fabsf(x) < 1048576.0f ? nearbyintf((x - 0.5f) * 256.0f) / 256.0f + 0.5f : x;
 }
 
+/* ---- the corners' own depth, with the depth on w ---- */
+
+#define TEST_DEPTHS 60000
+
+/* Makes a triangle with depths as a level has them, near and far alike: of any shape, thin as a hair, smaller than a
+   pixel, or level (one w). */
+static void test_deep_triangle(struct port_triangle *triangle)
+{
+	float const cx = test_between(0.0f, 640.0f), cy = test_between(0.0f, 480.0f), reach = test_next() % 4 ? 30.0f : 1.5f;
+	int i;
+	memset(triangle, 0, sizeof(*triangle));
+	for (i = 0; i < 3; i++)
+	{
+		triangle->x[i] = cx + test_between(-reach, reach);
+		triangle->y[i] = cy + test_between(-reach, reach);
+		triangle->w[i] = powf(2.0f, test_between(4.0f, 24.0f));
+	}
+	if (test_next() % 3 == 0)
+	{
+		/* the third corner a little beside the line of the other two */
+		float const along = test_between(-0.5f, 1.5f), beside = powf(2.0f, test_between(-10.0f, 0.0f));
+		triangle->x[2] = triangle->x[0] + along * (triangle->x[1] - triangle->x[0]) + beside;
+		triangle->y[2] = triangle->y[0] + along * (triangle->y[1] - triangle->y[0]) - beside;
+	}
+	if (test_next() % 4 == 0)
+		triangle->w[1] = triangle->w[2] = triangle->w[0];
+}
+
+/* Returns the word of the depth at a pixel, by the steps of the software path and the shader (port_shader_depth_word). */
+static float test_depth_word(float const plane[5], int x, int y, float offset)
+{
+	float const over = plane[0] + plane[1] * ((float)x - plane[3]) + plane[2] * ((float)y - plane[4]);
+	float const w = (over > 0.0f ? 1.0f / over : 0.0f) + offset;
+	return w >= 16777215.0f ? 16777215.0f : w <= 0.0f ? 0.0f : floorf(w + 0.5f);
+}
+
+/* Counts the pixels of a triangle that lie before its corners' own depth, and those of a level one that lie more than a
+   few steps behind it. */
+static void test_pixels(struct port_triangle const *triangle, float offset, float corners, unsigned long *pixels,
+	unsigned long *before, unsigned long *behind)
+{
+	int const level = triangle->w[0] == triangle->w[1] && triangle->w[1] == triangle->w[2];
+	long sx[3], sy[3], low[2], high[2], x, y;
+	long long area;
+	float plane[5];
+	int i;
+	port_raster_snap_corners(triangle->x, triangle->y, sx, sy);
+	area = (long long)(sx[1] - sx[0]) * (sy[2] - sy[0]) - (long long)(sy[1] - sy[0]) * (sx[2] - sx[0]);
+	if (!area)
+		return;
+	port_triangle_depth_plane(triangle, plane);
+	low[0] = high[0] = sx[0];
+	low[1] = high[1] = sy[0];
+	for (i = 1; i < 3; i++)
+	{
+		low[0] = sx[i] < low[0] ? sx[i] : low[0];
+		high[0] = sx[i] > high[0] ? sx[i] : high[0];
+		low[1] = sy[i] < low[1] ? sy[i] : low[1];
+		high[1] = sy[i] > high[1] ? sy[i] : high[1];
+	}
+	for (y = low[1] / PORT_RASTER_STEP - 1; y <= high[1] / PORT_RASTER_STEP + 1; y++)
+		for (x = low[0] / PORT_RASTER_STEP - 1; x <= high[0] / PORT_RASTER_STEP + 1; x++)
+		{
+			int inside = 1;
+			float word;
+			for (i = 0; i < 3 && inside; i++)
+			{
+				int const next = (i + 1) % 3;
+				long long const edge = (long long)(sx[next] - sx[i]) * (y * PORT_RASTER_STEP - sy[i]) -
+					(long long)(sy[next] - sy[i]) * (x * PORT_RASTER_STEP - sx[i]);
+				inside = area < 0 ? edge <= 0 : edge >= 0;
+			}
+			if (!inside)
+				continue;
+			word = test_depth_word(plane, (int)x, (int)y, offset);
+			++*pixels;
+			*before += word * PORT_DEPTH_STEP < corners;
+			*behind += level && (word - 8.0f - word / 65536.0f) * PORT_DEPTH_STEP > corners;
+		}
+}
+
+/* Returns whether the shader of a draw with this depth says that no pixel lies before its corners: it then has an
+   OpExecutionMode of three words, the last of them DepthGreater. */
+static int test_says_nearest(int depth)
+{
+	struct port_shader_key key;
+	size_t count = 0, at;
+	uint32_t *words;
+	int said = 0;
+	memset(&key, 0, sizeof(key));
+	key.depth = depth;
+	words = port_shader_fragment(&key, &count);
+	for (at = 5; words && at + 2 < count && words[at] >> 16; at += words[at] >> 16)
+		said |= words[at] == (3u << 16 | 16u) && words[at + 2] == 14u;
+	free(words);
+	return said;
+}
+
+/* Checks which shaders say so, and that the setting takes it out. */
+static void test_nearest_told(void)
+{
+	test_check("the shader of a draw on w tells the card that no pixel lies before its corners, one on z does not",
+		test_says_nearest(2) && !test_says_nearest(1));
+	port_shader_nearest_told(0);
+	test_check("and with the early test off no shader does", !test_says_nearest(2));
+	port_shader_nearest_told(1);
+}
+
+/* Checks the corners' depth of random triangles, written both ways, against the depth at each of their pixels. */
+static void test_corners_depth(void)
+{
+	static struct port_pixel_state state;
+	unsigned long pixels = 0, before = 0, behind = 0, uneven = 0;
+	long d;
+	memset(&state, 0, sizeof(state));
+	state.depth = 2;
+	for (d = 0; d < TEST_DEPTHS; d++)
+	{
+		struct port_triangle triangle;
+		float room[PORT_PIXEL_TRIANGLE_FLOATS + 4], *record = (float *)(((uintptr_t)room + 15) & ~(uintptr_t)15), corners;
+		unsigned long counts[5];
+		int i;
+		test_deep_triangle(&triangle);
+		state.depth_offset = test_next() % 2;
+		state.depth_offset_units = test_between(-2000.0f, 200.0f);
+		port_vulkan_record_test(&state, (int)(test_next() & 1), &triangle, NULL, NULL, 1, record, 0, counts);
+		corners = record[2] / record[3];
+		for (i = 1; i < 3; i++)
+			uneven += fabsf(record[i * PORT_PIXEL_CORNER_FLOATS + 2] / record[i * PORT_PIXEL_CORNER_FLOATS + 3] - corners) >
+				corners * 0x1p-22f;
+		test_pixels(&triangle, state.depth_offset ? state.depth_offset_units : 0.0f, corners, &pixels, &before, &behind);
+	}
+	test_check("no pixel lies before its corners' own depth", before == 0);
+	test_check("and none of a level triangle more than a few steps behind it", behind == 0);
+	test_check("which is one for the three corners", uneven == 0);
+	test_check("and pixels were met", pixels > 1000000);
+	printf("corners' depth: %lu pixels, %lu before it, %lu of level triangles far behind it\n", pixels, before, behind);
+}
+
 int main(void)
 {
 	static struct port_triangle triangles[TEST_MOST];
@@ -306,6 +451,8 @@ int main(void)
 		light > total / 3 && light_different == 0);
 	test_check("both forms met, and both answers", wide > total / 2 && handed > total / 50 && past > total / 50 &&
 		past < total);
+	test_corners_depth();
+	test_nearest_told();
 	printf("random records %lu: %lu written wide, %lu one at a time, %lu past level 0; different %lu\n", total, wide,
 		handed, past, different);
 	return test_done();

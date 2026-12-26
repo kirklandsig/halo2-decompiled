@@ -292,7 +292,7 @@ uint32_t *port_light_fragment(struct port_shader_key const *key, size_t *count)
 	struct port_fragment fragment;
 	struct port_fragment *f = &fragment;
 	struct port_spirv *s = &f->s;
-	uint32_t interface[PORT_LIGHT_PARTS + 3], out[4], function, vector;
+	uint32_t interface[PORT_LIGHT_PARTS + 3], out[4], function, vector, nudge;
 	int n;
 	memset(f, 0, sizeof(*f));
 	f->key = key;
@@ -317,17 +317,23 @@ uint32_t *port_light_fragment(struct port_shader_key const *key, size_t *count)
 	s->relaxed = 1;
 	if (key->alpha_function)
 		port_fragment_alpha_test(f, out[3]);
+	s->relaxed = 0;
+	/* Subtract PORT_RASTER_NUDGE as the exact shader does. The game's glow averages a picture several times, and
+	   with halves rounded up each pass would make it brighter. */
+	nudge = port_const_f(s, PORT_RASTER_NUDGE);
+	for (n = 0; n < 4; n++)
+		out[n] = port_sub(s, out[n], nudge);
 	vector = port_new_id(s);
 	PORT_OP(s, &s->code, OP_CONSTRUCT, s->t_vec4, vector, out[0], out[1], out[2], out[3]);
-	port_light_relax(s, vector);
-	s->relaxed = 0;
 	if (key->stipple)
 		port_shader_stipple(f, f->frag_coord);
 	if (key->depth)
 	{
+		/* Stop at the largest depth word, one step short of 1. A cleared buffer holds that word, and the sky, which can
+		   lie past it, passes the test for that depth or less. */
 		uint32_t z = port_extract(s, port_load(s, s->t_vec4, f->frag_coord), 2);
-		PORT_OP(s, &s->code, OP_STORE, f->depth_output,
-			port_clamp_between(s, port_mul(s, port_const_f(s, PORT_DEPTH_STEP), port_inverse(s, z)), 0.0f, 1.0f));
+		PORT_OP(s, &s->code, OP_STORE, f->depth_output, port_clamp_between(s,
+			port_mul(s, port_const_f(s, PORT_DEPTH_STEP), port_inverse(s, z)), 0.0f, 1.0f - PORT_DEPTH_STEP));
 	}
 	PORT_OP(s, &s->code, OP_STORE, f->output, vector);
 	PORT_OP(s, &s->code, OP_RETURN);

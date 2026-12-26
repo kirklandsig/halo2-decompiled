@@ -285,6 +285,35 @@ static void test_depth_offset(void)
 		"depth offset on w", drawn_as_expected("mark in the plane"));
 }
 
+/* The views of a split screen share one depth buffer, and each clears its own part. Their sky lies past the largest
+   depth word, with no far plane to cut it (D3DRS_DEPTHCLIPCONTROL 0x10, render_model_draw_with_nodes): its pixels have
+   that word, which the cleared buffer holds too, and are drawn. The draw on z before them is for the lighter way, whose
+   buffer then holds the words' fractions and not one over them (port_vk_depth_kind) */
+static void test_sky_in_views(void)
+{
+	D3DDevice_Clear(0, NULL, CLEAR_COLOR | CLEAR_DEPTH | CLEAR_STENCIL, 0xff000000, 1.0f, 0);
+	D3DDevice_SetRenderState(D3DRS_ZENABLE, 1);
+	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 0);
+	quad(300, 200, 340, 240, 1000, 1000, 0xffffffff);
+	D3DDevice_SetRenderState(D3DRS_ZENABLE, D3DZB_USEW);
+	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+	D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 0x10);
+	for (long view = 0; view < 2; view++)
+	{
+		long const left = view * 320;
+		DWORD const color = view ? 0xff4060a0 : 0xff80a0e0;
+		set_viewport(left, 0, 320, g_height);
+		D3DDevice_Clear(0, NULL, CLEAR_COLOR | CLEAR_DEPTH | CLEAR_STENCIL, 0xff000000, 1.0f, 0);
+		quad((float)left, 0, (float)left + 320.0f, (float)g_height, view ? 30000000.0f : 9000000.0f,
+			view ? 30000000.0f : 50000000.0f, color);
+		expect_rectangle(left, 0, left + 320, g_height, 0xffffffffu, color);
+	}
+	set_viewport(0, 0, g_width, g_height);
+	D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 1);
+	TEST_CHECK("pixel", "two views cleared one by one: a sky that lies past the largest depth word fills both",
+		drawn_as_expected("sky"));
+}
+
 /* The whole frame; its tests go on over what the ones before them drew */
 static void draw_depth_frame(void)
 {
@@ -293,6 +322,7 @@ static void draw_depth_frame(void)
 	test_depth_across_quads();
 	test_visibility_tests();
 	test_depth_offset();
+	test_sky_in_views();
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
 	present();
 }

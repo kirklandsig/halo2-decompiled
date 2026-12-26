@@ -875,6 +875,7 @@ static void loop_ends(void)
 	tell(PORT_SYSTEM_MOVE_ENDS, 0, 0);
 }
 
+/* Drag the window by its title bar and check the rules while the player holds it. */
 static void drag(void)
 {
 	int x = pick(3000) - 100;
@@ -905,6 +906,7 @@ static void drag(void)
 	pc.left = 0;
 }
 
+/* Resize the window by its border and remember its new inside size at the usual density. */
 static void size_by_border(void)
 {
 	const int width = 200 + pick(900), height = 200 + pick(600);
@@ -965,11 +967,98 @@ static void plug_in(void)
 	let();
 }
 
-/* one step of the walk, picked by chance */
+/* Minimise the window and move the focus away. */
+static void minimise_window(void)
+{
+	did("minimised");
+	pc.minimised = 1;
+	tell(PORT_SYSTEM_SIZE, SIZE_MINIMISED, 0);
+	go(0);
+}
+
+/* Show the minimised window on an available display and give it the focus. */
+static void show_minimised_window(void)
+{
+	did("shown again");
+	if (!pc.minimised)
+		return;
+	hold();
+	pc.minimised = 0;
+	if (titled() && !(pc.style & MAXIMISED))
+	{
+		on_a_display(&pc.normal);
+		pc.at = pc.normal;
+	}
+	let();
+	placed(1);
+	go(1);
+}
+
+/* Send both F11 messages if the window can take the key. */
+static void press_fullscreen_key(void)
+{
+	did("the full-screen key");
+	if (!pc.focus || pc.minimised)
+		return;
+	tell(PORT_SYSTEM_KEY_DOWN, F11, F11_SCAN << 16 | 1);
+	tell(PORT_SYSTEM_KEY_UP, F11, (intptr_t)(0xc0000001u | F11_SCAN << 16));
+}
+
+/* Maximise or restore the window when its title bar is available. */
+static void click_maximise_button(void)
+{
+	did("the maximise button");
+	if (pc.minimised || !titled())
+		return;
+	if (pc.style & MAXIMISED)
+		restore();
+	else
+		maximise();
+}
+
+/* Plug or unplug the second display on one attempt in three and tell the window. */
+static void try_display_change(void)
+{
+	if (pick(3))
+	{
+		did("nothing");
+		return;
+	}
+	did(displays[1].there ? "the second display unplugged" : "the second display plugged in");
+	if (displays[1].there)
+		unplug();
+	else
+		plug_in();
+	if (!pc.minimised)
+		placed(0); /* perhaps on the other display now, with its density */
+	tell(PORT_SYSTEM_DISPLAY_CHANGE, 32, 0);
+}
+
+/* Press or release the left mouse button if the window can take the click. */
+static void toggle_left_button(void)
+{
+	if (pc.minimised || !pc.focus)
+	{
+		did("no click");
+		return;
+	}
+	pc.left = want_shot = !pc.left;
+	did("the left button %s", pc.left ? "down" : "up");
+	tell(pc.left ? PORT_SYSTEM_LEFT_DOWN : PORT_SYSTEM_LEFT_UP, 0, 0);
+}
+
+/* Pick a key and press it if it is up or release it if it is down. */
+static void toggle_random_key(void)
+{
+	const int which = pick(KEYS);
+	did("%s %s", key[which].name, down[which] ? "up" : "down");
+	press(which, !down[which]);
+}
+
+/* Pick one action for the player and release the mouse button if the window lacks focus. */
 static void step(void)
 {
-	const int still = pc.minimised || pc.style & MAXIMISED || !titled();
-	int which;
+	const int cannot_drag_or_size = pc.minimised || pc.style & MAXIMISED || !titled();
 	switch (pick(24))
 	{
 	case 0:
@@ -983,70 +1072,33 @@ static void step(void)
 			go(1);
 		break;
 	case 3:
-		did("minimised");
-		pc.minimised = 1;
-		tell(PORT_SYSTEM_SIZE, SIZE_MINIMISED, 0);
-		go(0);
+		minimise_window();
 		break;
 	case 4:
 	case 5:
-		did("shown again");
-		if (!pc.minimised)
-			break;
-		hold();
-		pc.minimised = 0;
-		if (titled() && !(pc.style & MAXIMISED))
-		{
-			on_a_display(&pc.normal);
-			pc.at = pc.normal;
-		}
-		let();
-		placed(1);
-		go(1);
+		show_minimised_window();
 		break;
 	case 6:
 	case 7:
-		did("the full-screen key");
-		if (!pc.focus || pc.minimised)
-			break;
-		tell(PORT_SYSTEM_KEY_DOWN, F11, F11_SCAN << 16 | 1);
-		tell(PORT_SYSTEM_KEY_UP, F11, (intptr_t)(0xc0000001u | F11_SCAN << 16));
+		press_fullscreen_key();
 		break;
 	case 8:
-		did("the maximise button");
-		if (pc.minimised || !titled())
-			break;
-		if (pc.style & MAXIMISED)
-			restore();
-		else
-			maximise();
+		click_maximise_button();
 		break;
 	case 9:
-		if (still)
+		if (cannot_drag_or_size)
 			did("no drag");
 		else
 			drag();
 		break;
 	case 10:
-		if (still)
+		if (cannot_drag_or_size)
 			did("no sizing");
 		else
 			size_by_border();
 		break;
 	case 11:
-		if (pick(3))
-		{
-			did("nothing");
-			break;
-		}
-		did(displays[1].there ? "the second display unplugged" : "the second display plugged in");
-		if (displays[1].there)
-			unplug();
-		else
-			plug_in();
-		if (!pc.minimised)
-			placed(0); /* perhaps on the other display now, with its density */
-		tell(PORT_SYSTEM_DISPLAY_CHANGE, 32, 0);
+		try_display_change();
 		break;
 	case 12:
 		did("another program takes the pointer's hold off");
@@ -1056,19 +1108,10 @@ static void step(void)
 		did("nothing");
 		break;
 	case 14:
-		if (pc.minimised || !pc.focus)
-		{
-			did("no click");
-			break;
-		}
-		pc.left = want_shot = !pc.left;
-		did("the left button %s", pc.left ? "down" : "up");
-		tell(pc.left ? PORT_SYSTEM_LEFT_DOWN : PORT_SYSTEM_LEFT_UP, 0, 0);
+		toggle_left_button();
 		break;
 	default:
-		which = pick(KEYS);
-		did("%s %s", key[which].name, down[which] ? "up" : "down");
-		press(which, !down[which]);
+		toggle_random_key();
 		break;
 	}
 	if (!pc.focus)

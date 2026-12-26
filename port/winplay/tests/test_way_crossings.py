@@ -213,7 +213,7 @@ def level_holes():
 
     # Near an edge, retry a stalled push with a jump only if the target is more than BLIND_JUMP_UP higher.
     level_ways = lv.ways
-    lv.passed.append((0, 12, 0.0))
+    lv.passed.append((0, 12))
     for edges, up, want in (((), 0.0, True), ((12,), 0.0, False), ((12,), 0.1, False), ((12,), 0.5, True), ((9,), 0.0, True)):
         lv.ways, lv.target, lv.kept = dict(level_ways, edges=set(edges)), None, None
         assert lv.blind_jump([0.0, 3.0, 1.0], [1.0, 3.0, 1.0 + up]) is want, (edges, up)

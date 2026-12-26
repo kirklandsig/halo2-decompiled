@@ -7,8 +7,9 @@ your copy of the game.
 - `TAG` is the name of a build under `build/port`, such as `work` from
   [First steps for work](../README.md#first-steps-for-work). `COMMIT` is the Git revision to compare with.
 - [Set up Wine](../link/docs/running.md#running-under-wine) before running Windows tests.
-  Run `port/window/test.py --wine` and `port/runtime/pc_check_test.py` one at a time with no
-  other Wine program running. No test makes or updates a Wine folder or stops a Wine process.
+  No test updates your Wine folder or stops a Wine process.
+- Tests may run beside each other, each in a checkout of its own. A busy PC makes them longer
+  and changes no answer ([below](#a-check-on-a-busy-pc)).
 
 | Command, from the checkout's root | What it tests |
 | --- | --- |
@@ -51,3 +52,23 @@ Look in `build/menus/NAME.txt` for the screen and menu entry at each press.
 
 **Values that nobody has set.** A variable or a block of memory that was never written often holds 0, and a mistake
 stays hidden until it holds something else. [Garbage in all of them](../compat/README.md#the-tests) finds such places.
+
+## A check on a busy PC
+
+A check may take longer on a busy PC. It may not give another answer. For a new one:
+
+- Wait for what happens and not for a time. A limit is there against standing still for ever, so it is a minute or more.
+- Give the code a clock that the test moves on. The link puts it in front of the system's. `port/runtime/test_clock.h` has
+  the runtime's, `port/online/online_native_test_host.c` the network's, and `port/menus/tests/watch_clock.py` one for a
+  program that looks at a stand-in game: the game goes on when it has been looked at.
+- Count what happened and not how much of it came in a second. Where a time is the subject, take the shortest of many or
+  the processor time used, and say so in the check's words.
+- Take free ports from the system, and a folder of its own for each run. Wine's programs in one folder share what they know
+  of the display: a test that looks at windows makes one of its own with `port/test_wine_folder.py`.
+- Write a stand-in program with `port/test_programs.py` when the test has several threads. The system refuses to start a
+  file that somebody has open to write to, and a start on another thread can hold it so for a moment.
+
+The sound outputs play by the PC's clock, and the two whole games of `port/online/home_network_test.py` answer each other
+by it. A part or a layout that failed while the PC held programs up (`port/test_witness.py`) is run again, five times in
+all at most, and the report says so. A fault of the port's fails in every run. The kernel has one lock for all networks
+of a PC: run the tests that make some one after another, or a game waits for seconds until it hears of a card that came.

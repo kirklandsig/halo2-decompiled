@@ -716,6 +716,35 @@ static void give_adapters(const struct adapter *list, int count, const unsigned 
 	way_out = way;
 }
 
+/* the address the port takes among the adapters there are now: 0 with it, or -1 */
+static int best_address(unsigned char *address)
+{
+	struct port_net_card_list list;
+	port_net_ask_for_cards(&list);
+	return port_net_best_address(&list, address);
+}
+
+/* whether one of them holds an address */
+static int holds_address(const unsigned char *address)
+{
+	struct port_net_card_list list;
+	port_net_ask_for_cards(&list);
+	return port_net_card_of(&list, address) != NULL;
+}
+
+/* whether the port, whose own thread asks for the adapters, comes to say that an address is there: a minute at most */
+static int place_becomes(const unsigned char *address, int place)
+{
+	unsigned int start = port_net_milliseconds();
+	while (port_net_place(address) != place)
+	{
+		if (port_net_milliseconds() - start > 60000)
+			return 0;
+		port_net_host_pause();
+	}
+	return 1;
+}
+
 /* which address the port takes among them */
 static void test_choice_of_address(void)
 {
@@ -727,20 +756,20 @@ static void test_choice_of_address(void)
 	struct port_net_card cards[PORT_NET_CARDS_MAX];
 	unsigned char address[4];
 	give_adapters(pc, 4, player);
-	check(!port_net_best_address(address) && !memcmp(address, player, 4),
+	check(!best_address(address) && !memcmp(address, player, 4),
 		"of a PC's adapters, the one the system sends to far hosts from");
 	check(port_net_host_cards(cards, PORT_NET_CARDS_MAX) == 3 && !memcmp(cards[2].address, player, 4) &&
 		!memcmp(cards[2].broadcast, everybody, 4), "and its broadcast address");
 	give_adapters(pc, 4, NULL);
-	check(!port_net_best_address(address) && address[0] == 172, "with no way out, the first that was given its address");
+	check(!best_address(address) && address[0] == 172, "with no way out, the first that was given its address");
 	give_adapters(pc, 4, tunnel);
-	check(!port_net_best_address(address) && address[0] == 172, "a way out that is not in the list changes nothing");
+	check(!best_address(address) && address[0] == 172, "a way out that is not in the list changes nothing");
 	give_adapters(pc, 1, NULL);
-	check(!port_net_best_address(address) && address[0] == 169,
+	check(!best_address(address) && address[0] == 169,
 		"an adapter that gave itself its address is taken when there is no other");
 	give_adapters(off, 2, player);
-	check(port_net_best_address(address) == -1, "one that is off, and the loopback one, are not");
-	check(!port_net_holds_address(player) && !port_net_holds_address(loopback), "nor do they hold an address for the port");
+	check(best_address(address) == -1, "one that is off, and the loopback one, are not");
+	check(!holds_address(player) && !holds_address(loopback), "nor do they hold an address for the port");
 }
 
 /* a private network's tunnel, which the system sends everything through */
@@ -753,21 +782,21 @@ static void test_tunnel(void)
 	const unsigned char *through = private_network[0].own, *own = private_network[1].own;
 	unsigned char address[4];
 	give_adapters(private_network, 2, through);
-	check(!port_net_best_address(address) && !memcmp(address, own, 4),
+	check(!best_address(address) && !memcmp(address, own, 4),
 		"a tunnel that cannot broadcast is not taken, though it is the way out: no search for games would get through");
-	check(port_net_holds_address(through) && port_net_holds_address(own), "an address is held while an adapter that is up has it");
-	check(port_net_place(member) == PORT_NET_PLACE_FAR, "through a way that takes everything, everybody is far");
+	check(holds_address(through) && holds_address(own), "an address is held while an adapter that is up has it");
+	check(place_becomes(through, PORT_NET_PLACE_OWN) && port_net_place(member) == PORT_NET_PLACE_FAR,
+		"through a way that takes everything, everybody is far");
 	give_adapters(private_network, 2, own);
 	member_way = through;
-	port_net_best_address(address);
-	check(port_net_place(member) == PORT_NET_PLACE_NEAR && port_net_place(tunnel) == PORT_NET_PLACE_FAR,
+	check(place_becomes(member, PORT_NET_PLACE_NEAR) && port_net_place(tunnel) == PORT_NET_PLACE_FAR,
 		"a PC that the system has a way of its own to is near, and any other far one is not");
 	member_way = NULL;
 	give_adapters(private_network, 1, through);
-	check(!port_net_holds_address(own), "and not once it has gone");
-	check(!port_net_best_address(address) && !memcmp(address, through, 4), "a tunnel is taken when there is no other");
+	check(!holds_address(own), "and not once it has gone");
+	check(!best_address(address) && !memcmp(address, through, 4), "a tunnel is taken when there is no other");
 	give_adapters(private_network, -1, through);
-	check(!port_net_holds_address(through), "nor when the system does not give its list");
+	check(!holds_address(through), "nor when the system does not give its list");
 }
 
 /* the scan's own calls failing half way: the socket it asks the way out with,
@@ -779,13 +808,13 @@ static void test_scan_that_fails(void)
 	stand_in("socket", (void *)fake_socket, &real_socket);
 	stand_in("closesocket", (void *)fake_close, &real_close);
 	sockets_left = 1;
-	check(!port_net_best_address(address) && address[0] == 172, "no socket left to ask the way out with: the list alone");
+	check(!best_address(address) && address[0] == 172, "no socket left to ask the way out with: the list alone");
 	sockets_left = 0;
-	check(port_net_best_address(address) == -1, "nor for the list: no address");
+	check(best_address(address) == -1, "nor for the list: no address");
 	sockets_left = 100;
-	check(!port_net_best_address(address) && !memcmp(address, player, 4), "and with sockets again, as before");
+	check(!best_address(address) && !memcmp(address, player, 4), "and with sockets again, as before");
 	give_adapters(pc, -1, player);
-	check(port_net_best_address(address) == -1, "a list the system does not give: no address");
+	check(best_address(address) == -1, "a list the system does not give: no address");
 	check(!sockets_open, "each socket those asked with is closed again");
 	stand_in("socket", (void *)real_socket, NULL);
 	stand_in("closesocket", (void *)real_close, NULL);
@@ -796,8 +825,9 @@ static void test_adapters(void)
 	stand_in("connect", (void *)fake_connect, &real_connect);
 	stand_in("getsockname", (void *)fake_own, &real_own);
 	test_choice_of_address();
-	test_tunnel();
 	test_scan_that_fails();
+	/* (the last one: the port's own thread asks in it, and after it) */
+	test_tunnel();
 	adapters = NULL;
 	stand_in("connect", (void *)real_connect, NULL);
 	stand_in("getsockname", (void *)real_own, NULL);

@@ -4,6 +4,7 @@ It walks after the first player on a gamepad of its own, over the places that on
 where it stands, goes with it into a volume that waits for both players, and takes a seat beside it in a vehicle. It
 never shoots and takes no weapon: a run shows what the game does with a player who is only there. shared_campaign.py
 calls look() at each sample; the lines it sends go into the run's script."""
+import collections
 import math
 
 from driver.geometry import DEEP, TO_THE_RIM, bearing, half_turn
@@ -46,6 +47,9 @@ AGAIN_NEAR = 15.0           # left behind on foot by a first one that flies, it 
 
 ACTION = "press x-button 35t"
 
+# what it sits in: the vehicle, the number of the seat there, and what that vehicle is mounted on
+Seat = collections.namedtuple("Seat", "vehicle number on")
+
 
 class OtherPlayer:
     """Controls another player's gamepad to follow the first player on foot or in a vehicle.
@@ -60,16 +64,17 @@ class OtherPlayer:
     def __init__(self, send, log, pad):
         self.send_lines, self.log, self.pad, self.name, self.specs = send, log, pad, NAMES[pad], other_specs(pad)
         # its move stick; where the first player stands, and since which tick
-        self.stick, self.stands = (0.0, 0.0), None
+        self.stick, self.stands, self.stands_since = (0.0, 0.0), None, 0
         self.told, self.falls, self.puts, self.far = None, 0, 0, 0.0
         self.sits, self.sides, self.held_on = None, 0, None     # (sides: the steps aside made at the place held_on)
         self.forget()
 
     def forget(self):
-        """The level begins anew: whoever had fallen has a unit again, and nobody has walked anywhere."""
+        """The level begins again: whoever had fallen has a unit again, and nobody has walked anywhere."""
         self.trail, self.last, self.first, self.own, self.gone = [], None, None, None, None
         self.past, self.back, self.foot = [], None, None
-        self.toward, self.nearest, self.aside, self.hopped = None, (0.0, 0), (0, 0.0), -1000
+        self.toward, self.nearest, self.nearest_at, self.hopped = None, 0.0, 0, -1000
+        self.aside_until, self.aside = 0, 0.0
         self.car, self.refused, self.out_at, self.air, self.behind = None, [], -1000, None, False
 
     # ---- its lines
@@ -139,11 +144,10 @@ class OtherPlayer:
         self.sits = None
         if at is not None and isinstance(handle, int) and isinstance(seat, int) and there and \
                 handle & 0xffff != 0xffff and seat & 0xffff != 0xffff:
-            at, self.sits = there, (handle & NOBODY, seat & 0xffff, under & NOBODY
-                                    if isinstance(under, int) else NOBODY)
+            at, self.sits = there, Seat(handle & NOBODY, seat & 0xffff, under & NOBODY if isinstance(under, int) else NOBODY)
         if self.sits != was:
             self.tell(seconds, tick, "is out of its seat" if self.sits is None else "sits in seat %d of %s" % (
-                self.sits[1], self.sits_in(car)))
+                self.sits.number, self.sits_in(car)))
             self.car = None
         return at
 
@@ -180,8 +184,8 @@ class OtherPlayer:
         if self.first is not None and math.dist(first, self.first) > PUT:
             self.trail, self.past, self.last = [], [], None                 # (nobody walked between the two places)
         self.first = first
-        if self.stands is None or tick < self.stands[1] or math.dist(first, self.stands[0]) > 1.0:
-            self.stands = first, tick
+        if self.stands is None or tick < self.stands_since or math.dist(first, self.stands) > 1.0:
+            self.stands, self.stands_since = first, tick
 
     def note_trail(self, first):
         if self.last is None or math.dist(first, self.last) >= STEP:
@@ -253,7 +257,7 @@ class OtherPlayer:
             self.push(*self.steer(faces, math.cos(way), math.sin(way)))
             return
         inner = self.inside(into, at) if into is not None and away < 4.0 else None
-        if away < (CLOSE if close and tick - self.stands[1] > WAITS else NEAR) and \
+        if away < (CLOSE if close and tick - self.stands_since > WAITS else NEAR) and \
                 (inner is None or math.dist(inner[:2], at[:2]) < 0.15):
             self.stop()
             return
@@ -262,15 +266,15 @@ class OtherPlayer:
         if (x, y) == (0.0, 0.0):
             self.push(0.0, 0.0)
             return
-        if to != self.toward or off < self.nearest[0] - 0.3:
-            self.toward, self.nearest = to, (off, tick)
+        if to != self.toward or off < self.nearest - 0.3:
+            self.toward, self.nearest, self.nearest_at = to, off, tick
         if self.held_on != to:
             self.sides = 0
-        held, more = tick - self.nearest[1], []
-        if held > (2 * TURN if self.sides else ASIDE) and tick >= self.aside[0] + 2 * TURN:
+        held, more = tick - self.nearest_at, []
+        if held > (2 * TURN if self.sides else ASIDE) and tick >= self.aside_until + 2 * TURN:
             self.held_at(seconds, tick, at, to)
-        if tick < self.aside[0]:
-            x, y = round(y * self.aside[1], 1) + 0.0, round(-x * self.aside[1], 1) + 0.0
+        if tick < self.aside_until:
+            x, y = round(y * self.aside, 1) + 0.0, round(-x * self.aside, 1) + 0.0
         elif held > HELD and tick - self.hopped > HOP:
             self.hopped, more = tick, ["tap a-button"]
         if self.goes_deep(at):
@@ -307,14 +311,14 @@ class OtherPlayer:
             self.come_by(min(3, len(self.trail) - 1))
         else:
             self.held_on, self.sides = to, self.sides + 1
-            self.aside = tick + TURN * ((self.sides + 1) // 2), 1.0 if self.sides % 2 else -1.0
+            self.aside_until, self.aside = tick + TURN * ((self.sides + 1) // 2), 1.0 if self.sides % 2 else -1.0
 
     @staticmethod
     def inside(b, at):
         """The nearest place between the sides of a volume's box, INSET from them, at the same height in the box."""
         p = list(at)
-        for way, long in zip(b[:2], b[4]):
-            v = sum((at[i] - b[3][i]) * way[i] for i in range(3))
+        for way, long in zip((b.forward, b.left), b.extent):
+            v = sum((at[i] - b.corner[i]) * way[i] for i in range(3))
             to = min(max(v, min(INSET, long / 2)), long - min(INSET, long / 2))
             p = [p[i] + (to - v) * way[i] for i in range(3)]
         return tuple(p)
@@ -324,7 +328,7 @@ class OtherPlayer:
     def comes(self, handle, first):
         """Whether the first player should wait for it to take a seat in the vehicle."""
         return self.own is not None and handle not in self.refused and \
-                (self.sits is None or handle not in (self.sits[0], self.sits[2])) and \
+                (self.sits is None or handle not in (self.sits.vehicle, self.sits.on)) and \
             math.dist(self.own, first) < CAR_FAR
 
     def board(self, seconds, tick, at, faces, car, turn, offer=0):
@@ -359,9 +363,10 @@ class OtherPlayer:
 
     def hop_free(self, tick, at, c):
         """A jump on the way round a vehicle where something has held it for a while: loose things stand about there."""
-        if math.dist(at, c.get("was", (at, 0))[0]) > 0.3 or "was" not in c:
-            c["was"] = at, tick
-        if tick - c["was"][1] <= HELD or tick - self.hopped <= HOP:
+        was_at, since = c.get("was") or (at, tick)
+        if math.dist(at, was_at) > 0.3 or "was" not in c:
+            was_at, since = c["was"] = at, tick
+        if tick - since <= HELD or tick - self.hopped <= HOP:
             return ()
         self.hopped = tick
         return ("tap a-button",)
@@ -399,9 +404,10 @@ class OtherPlayer:
                     dy - 0.34 * ahead[1] / long + 0.9 * math.sin(way)
             goes_on = math.hypot(dx, dy) > 0.25 and tick - c["since"] < 60
         else:
-            if off < c["best"][0] - 0.05:
-                c["best"] = off, tick
-            goes_on = off > CAR_NEAR and tick - c["best"][1] < 24 and tick - c["since"] < CAR_WALK
+            nearest, since = c["best"]
+            if off < nearest - 0.05:
+                nearest, since = c["best"] = off, tick
+            goes_on = off > CAR_NEAR and tick - since < 24 and tick - c["since"] < CAR_WALK
         if goes_on:
             return dx, dy
         c.update(step="turn", since=tick, turns=0, n=0)
@@ -423,9 +429,9 @@ class OtherPlayer:
     def ride_along(self, seconds, tick, at, faces, first, plays, car, turn, flight):
         """In a seat: it only rides along, and gets out when it was left behind in it; but a vehicle of its
         own in the air it flies."""
-        with_first = car is not None and car["handle"] in (self.sits[0], self.sits[2])
-        if plays and flight and faces is not None and self.sits[1] == 0 and \
-                (car is None or car.get("own") or car["handle"] != self.sits[0]):
+        with_first = car is not None and car["handle"] in (self.sits.vehicle, self.sits.on)
+        if plays and flight and faces is not None and self.sits.number == 0 and \
+                (car is None or car.get("own") or car["handle"] != self.sits.vehicle):
             self.fly(seconds, tick, at, faces, first, turn, flight == "over")
             return
         self.trail, self.last, self.air = [], None, None
@@ -471,5 +477,5 @@ class OtherPlayer:
         """For the log's status line."""
         return "the %s player: %s, %d falls, put %d times, %.0f away at the most" % (
             self.name, "no unit" if self.own is None else "%sat (%.2f %.2f %.2f)" % (
-                    ("in seat %d " % self.sits[1] if self.sits else "",) + self.own),
+                    ("in seat %d " % self.sits.number if self.sits else "",) + self.own),
             self.falls, self.puts, self.far)
