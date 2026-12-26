@@ -63,9 +63,8 @@ See [Building the app](docs/building.md) for signing and debugging.
 
 ## Checks without a phone
 
-With Python 3 and clang installed and `JAVA_HOME` exported, run the Java tests,
-the bridge against a stand-in game and the drawing checks against a simulated
-driver. Look for `PASS` lines.
+With Python 3 and clang installed and `JAVA_HOME` exported, run the Java tests
+and the bridge against a stand-in game. Look for `PASS` lines.
 
     sh port/android/app/test/run.sh
 

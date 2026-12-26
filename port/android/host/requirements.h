@@ -1,4 +1,5 @@
-/* The phone report and its simulated driver test check these Vulkan limits.
+/* The phone report compares a driver with these Vulkan limits. The renderer
+   asks for its own (port/graphics/vulkan/device.h).
    They require room for 64 components between shader stages and two input
    attachments. The renderer adds the colour and depth input bindings only
    when it uses the corresponding ordered reads.

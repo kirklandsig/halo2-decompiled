@@ -58,9 +58,6 @@ typedef uint32_t VkBool32;
 #define VK_ERROR_OUT_OF_HOST_MEMORY (-1)
 #define VK_ERROR_OUT_OF_DEVICE_MEMORY (-2)
 #define VK_ERROR_DEVICE_LOST (-4)
-#ifdef __ANDROID__   /* for port/android/host/drawing.h */
-#define VK_ERROR_FORMAT_NOT_SUPPORTED (-11)
-#endif
 #define VK_NULL_HANDLE 0
 #define VK_WHOLE_SIZE (~0ull)
 /* a version: major << 22 | minor << 12 | patch */
@@ -162,9 +159,6 @@ typedef uint32_t VkBool32;
 
 /* what a format can do (VkFormatProperties) */
 #define VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT 0x1
-#ifdef __ANDROID__   /* for port/android/host/drawing.h */
-#define VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT 0x40
-#endif
 #define VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT 0x80
 #define VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT 0x100
 #define VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT 0x200
@@ -481,14 +475,6 @@ typedef struct port_vk_limits_start
 	uint32_t subPixelInterpolationOffsetBits;
 	uint32_t maxFramebufferWidth;
 	uint32_t maxFramebufferHeight;
-#ifdef __ANDROID__   /* for port/android/host/drawing.h */
-	uint32_t maxFramebufferLayers;
-	VkFlags framebufferColorSampleCounts;
-	VkFlags framebufferDepthSampleCounts;
-	VkFlags framebufferStencilSampleCounts;
-	VkFlags framebufferNoAttachmentsSampleCounts;
-	uint32_t maxColorAttachments;
-#endif
 } port_vk_limits_start;
 
 /* VkPhysicalDeviceProperties: a device's versions, numbers, name and limits.

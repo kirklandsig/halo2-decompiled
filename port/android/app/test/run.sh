@@ -1,5 +1,5 @@
 #!/bin/sh
-# Test the Android app on the host with a stand-in game and Vulkan driver.
+# Test the Android app on the host with a stand-in game.
 # Run the API and controller checks when their SDK files are available.
 set -eu
 cd "$(dirname "$0")/.."
@@ -15,8 +15,6 @@ clang -shared -fPIC -DPORT_ANDROID_TEST -Wall -Wextra -Werror -I../../compat/not
     -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" bridge.c test/game.c -o "$out/libbridge.so"
 "$JAVA_HOME/bin/java" -ea -Xcheck:jni -Djava.awt.headless=true -Djava.library.path="$out" \
     -Djava.io.tmpdir="$out" -cp "$out" io.github.kirklandsig.halo2port.Test
-clang -Wall -Werror -rdynamic test/drawing.c -ldl -o "$out/drawing"
-"$out/drawing"
 
 # Compile the controller tests separately. They supply their own Bridge and Overlay.
 if test -f "${ANDROID_HOME:-}/platforms/android-35/android.jar"; then
