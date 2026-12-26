@@ -194,104 +194,136 @@ struct object *image_of_view(uint64_t view)
 	return v ? object_still(IMAGE, v->of, v->of_serial) : NULL;
 }
 
-EXPORT void vkCmdPipelineBarrier(VkCommandBuffer c, VkFlags src, VkFlags dst, VkFlags flags, uint32_t mn,
-	const void *mp, uint32_t bn, const void *bp, uint32_t in, const VkImageMemoryBarrier *ip)
-{
-	VkMemoryBarrier const *m = mp;
-	buffer_barrier const *b = bp;
-	uint32_t k;
-	struct object *o;
-	int gone = 0;
-	ENTER_BUFFER(vkCmdPipelineBarrier);
-	check_outside_pass("a barrier");
-	/* Check the access masks against the stages, then check the resources and image layouts. */
-	for (k = 0; k < mn; k++)
-	{
-		check_accesses(src, m[k].srcAccessMask, "a barrier's source");
-		check_accesses(dst, m[k].dstAccessMask, "a barrier's destination");
-	}
-	for (k = 0; k < bn; k++)
-	{
-		check_accesses(src, b[k].src, "a barrier's source");
-		check_accesses(dst, b[k].dst, "a barrier's destination");
-		gone |= !check_there(BUFFER, b[k].buffer, "a barrier");
-	}
-	for (k = 0; k < in; k++)
-	{
-		VkImageSubresourceRange const *range = &ip[k].subresourceRange;
-		check_accesses(src, ip[k].srcAccessMask, "a barrier's source");
-		check_accesses(dst, ip[k].dstAccessMask, "a barrier's destination");
-		if (!(o = object_find(IMAGE, ip[k].image)))
-		{
-			report("a barrier: an image that is gone");
-			gone = 1;
-			continue;
-		}
-		check_in_memory(o);
-		if (range->baseMipLevel || range->baseArrayLayer ||
-			(range->levelCount != ~0u && range->levelCount < o->levels) ||       /* (~0: all that remain) */
-			(range->layerCount != ~0u && range->layerCount < o->layers))
-			report("a barrier of a part of an image (its layouts are followed whole)");
-		if (o->depth ? (range->aspectMask & BOTH_PARTS) != BOTH_PARTS : range->aspectMask != VK_IMAGE_ASPECT_COLOR_BIT)
-			report(o->depth ? "a barrier of one part alone of a depth and stencil image" :
-				"a barrier of a part its image has not");
-		if (ip[k].newLayout == VK_IMAGE_LAYOUT_UNDEFINED || ip[k].newLayout == LAYOUT_PREINITIALIZED)
-			report("a barrier to no layout");
-		if ((ip[k].newLayout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL &&
-				!(o->usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)) ||
-			((ip[k].newLayout == VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL ||
-				ip[k].newLayout == LAYOUT_DEPTH_READ_ONLY) && !(o->usage & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)) ||
-			(ip[k].newLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL &&
-				!(o->usage & (VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT))) ||
-			(ip[k].newLayout == VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL && !(o->usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT)) ||
-			(ip[k].newLayout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL && !(o->usage & VK_IMAGE_USAGE_TRANSFER_DST_BIT)))
-			report("a barrier to layout %u of an image that was not made for it (uses %x)", ip[k].newLayout, o->usage);
-		/* a change from no layout gives up what the image held */
-		if (ip[k].oldLayout == VK_IMAGE_LAYOUT_UNDEFINED && ip[k].newLayout != VK_IMAGE_LAYOUT_UNDEFINED)
-			o->written = 0;
-	}
-	if (gone)
-	{
-		LEAVE;
-		return;
-	}
+/* ---- barriers ---- */
 
-	/* Apply the execution order and memory barriers to earlier accesses.
-	   Images with their own barriers are handled separately below. */
-	for (k = 0; k < bn; k++)
-		object_use(object_find(BUFFER, b[k].buffer));
+struct pipeline_barriers
+{
+	uint32_t memory_count, buffer_count, image_count;
+	VkMemoryBarrier const *memory;
+	buffer_barrier const *buffers;
+	VkImageMemoryBarrier const *images;
+};
+
+/* Check that the image was made for the layout the barrier gives it. */
+static void check_barrier_layout(struct object const *image, uint32_t layout)
+{
+	if (layout == VK_IMAGE_LAYOUT_UNDEFINED || layout == LAYOUT_PREINITIALIZED)
+		report("a barrier to no layout");
+	if ((layout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL && !(image->usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)) ||
+		((layout == VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL || layout == LAYOUT_DEPTH_READ_ONLY) &&
+			!(image->usage & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)) ||
+		(layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL &&
+			!(image->usage & (VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT))) ||
+		(layout == VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL && !(image->usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT)) ||
+		(layout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL && !(image->usage & VK_IMAGE_USAGE_TRANSFER_DST_BIT)))
+		report("a barrier to layout %u of an image that was not made for it (uses %x)", layout, image->usage);
+}
+
+/* Check one image barrier and return 0 if the image is gone.
+   A change from an undefined layout discards the image's contents even before we check the next barrier. */
+static int check_image_barrier(VkFlags src, VkFlags dst, VkImageMemoryBarrier const *barrier)
+{
+	VkImageSubresourceRange const *range = &barrier->subresourceRange;
+	struct object *image;
+	check_accesses(src, barrier->srcAccessMask, "a barrier's source");
+	check_accesses(dst, barrier->dstAccessMask, "a barrier's destination");
+	if (!(image = object_find(IMAGE, barrier->image)))
+	{
+		report("a barrier: an image that is gone");
+		return 0;
+	}
+	check_in_memory(image);
+	if (range->baseMipLevel || range->baseArrayLayer ||
+		(range->levelCount != ~0u && range->levelCount < image->levels) ||       /* (~0: all that remain) */
+		(range->layerCount != ~0u && range->layerCount < image->layers))
+		report("a barrier of a part of an image (its layouts are followed whole)");
+	if (image->depth ? (range->aspectMask & BOTH_PARTS) != BOTH_PARTS : range->aspectMask != VK_IMAGE_ASPECT_COLOR_BIT)
+		report(image->depth ? "a barrier of one part alone of a depth and stencil image" :
+			"a barrier of a part its image has not");
+	check_barrier_layout(image, barrier->newLayout);
+	if (barrier->oldLayout == VK_IMAGE_LAYOUT_UNDEFINED && barrier->newLayout != VK_IMAGE_LAYOUT_UNDEFINED)
+		image->written = 0;
+	return 1;
+}
+
+/* Check every barrier against its stages and return 0 if any buffer or image is gone. */
+static int check_barriers(VkFlags src, VkFlags dst, struct pipeline_barriers const *barriers)
+{
+	uint32_t k;
+	int gone = 0;
+	for (k = 0; k < barriers->memory_count; k++)
+	{
+		check_accesses(src, barriers->memory[k].srcAccessMask, "a barrier's source");
+		check_accesses(dst, barriers->memory[k].dstAccessMask, "a barrier's destination");
+	}
+	for (k = 0; k < barriers->buffer_count; k++)
+	{
+		check_accesses(src, barriers->buffers[k].src, "a barrier's source");
+		check_accesses(dst, barriers->buffers[k].dst, "a barrier's destination");
+		gone |= !check_there(BUFFER, barriers->buffers[k].buffer, "a barrier");
+	}
+	for (k = 0; k < barriers->image_count; k++)
+		gone |= !check_image_barrier(src, dst, &barriers->images[k]);
+	return !gone;
+}
+
+/* Apply execution order and memory barriers to earlier accesses, skipping images with their own barriers. */
+static void apply_memory_barriers(VkFlags src, VkFlags dst, struct pipeline_barriers const *barriers)
+{
+	struct object *o;
+	uint32_t k;
+	for (k = 0; k < barriers->buffer_count; k++)
+		object_use(object_find(BUFFER, barriers->buffers[k].buffer));
 	for (o = objects_followed; o; o = o->next_followed)
 	{
 		int named = 0;
 		if (!o->count)
 			continue;
-		for (k = 0; o->kind == IMAGE && k < in; k++)
-			named |= ip[k].image == o->handle;
+		for (k = 0; o->kind == IMAGE && k < barriers->image_count; k++)
+			named |= barriers->images[k].image == o->handle;
 		if (named)
 			continue;
 		access_order(o, src, 0, dst, 0, 0);
-		for (k = 0; k < mn; k++)
-			access_order(o, src, m[k].srcAccessMask, dst, m[k].dstAccessMask, 1);
-		for (k = 0; k < bn; k++)
-			if (o->kind == BUFFER && b[k].buffer == o->handle)
-				access_order(o, src, b[k].src, dst, b[k].dst, 1);
+		for (k = 0; k < barriers->memory_count; k++)
+			access_order(o, src, barriers->memory[k].srcAccessMask, dst, barriers->memory[k].dstAccessMask, 1);
+		for (k = 0; k < barriers->buffer_count; k++)
+			if (o->kind == BUFFER && barriers->buffers[k].buffer == o->handle)
+				access_order(o, src, barriers->buffers[k].src, dst, barriers->buffers[k].dst, 1);
 	}
+}
 
-	/* Apply each image's access masks and any change of layout. */
-	for (k = 0; k < in; k++)
+/* Apply one image's access masks and any change of layout. */
+static void apply_image_barrier(VkFlags src, VkFlags dst, VkImageMemoryBarrier const *barrier)
+{
+	struct object *image = object_find(IMAGE, barrier->image);
+	if (!image)
+		return;
+	object_use(image);
+	if (barrier->oldLayout != VK_IMAGE_LAYOUT_UNDEFINED && barrier->oldLayout != image->layout)
+		report("a barrier from layout %u where the %s is in %u", barrier->oldLayout, image_name(image), image->layout);
+	if (barrier->oldLayout != barrier->newLayout)
+		image_change_layout(image, src, barrier->srcAccessMask, dst, barrier->dstAccessMask, barrier->newLayout,
+			"a layout change");
+	else
+		access_order(image, src, barrier->srcAccessMask, dst, barrier->dstAccessMask, 1);
+}
+
+/* Check the barriers and apply their effects before passing the command to the driver. */
+EXPORT void vkCmdPipelineBarrier(VkCommandBuffer c, VkFlags src, VkFlags dst, VkFlags flags, uint32_t mn,
+	const void *mp, uint32_t bn, const void *bp, uint32_t in, const VkImageMemoryBarrier *ip)
+{
+	struct pipeline_barriers const barriers = { mn, bn, in, mp, bp, ip };
+	uint32_t k;
+	ENTER_BUFFER(vkCmdPipelineBarrier);
+	check_outside_pass("a barrier");
+	if (!check_barriers(src, dst, &barriers))
 	{
-		o = object_find(IMAGE, ip[k].image);
-		if (!o)
-			continue;
-		object_use(o);
-		if (ip[k].oldLayout != VK_IMAGE_LAYOUT_UNDEFINED && ip[k].oldLayout != o->layout)
-			report("a barrier from layout %u where the %s is in %u", ip[k].oldLayout, image_name(o), o->layout);
-		if (ip[k].oldLayout != ip[k].newLayout)
-			image_change_layout(o, src, ip[k].srcAccessMask, dst, ip[k].dstAccessMask, ip[k].newLayout,
-				"a layout change");
-		else
-			access_order(o, src, ip[k].srcAccessMask, dst, ip[k].dstAccessMask, 1);
+		LEAVE;
+		return;
 	}
+	apply_memory_barriers(src, dst, &barriers);
+	for (k = 0; k < in; k++)
+		apply_image_barrier(src, dst, &ip[k]);
 	real_vkCmdPipelineBarrier(c, src, dst, flags, mn, mp, bn, bp, in, ip);
 	LEAVE;
 }

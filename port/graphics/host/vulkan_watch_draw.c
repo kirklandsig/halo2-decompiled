@@ -382,99 +382,119 @@ EXPORT VkResult vkAllocateDescriptorSets(VkDevice d, const VkDescriptorSetAlloca
 	return r;
 }
 
-EXPORT void vkUpdateDescriptorSets(VkDevice d, uint32_t n, const VkWriteDescriptorSet *w, uint32_t cn, const void *cp)
+/* Check the image's use and layout and return 0 if the view, image or sampler is gone. */
+static int check_image_descriptor(uint32_t type, VkDescriptorImageInfo const *info)
+{
+	struct object *view = object_find(VIEW, info->imageView);
+	int refused = 0;
+	if (type != 0 && (!view || !object_still(IMAGE, view->of, view->of_serial)))
+	{
+		report("a set written with %s that is gone", view ? "a view of an image" : "a view");
+		refused = 1;
+	}
+	else if (type != 0)
+	{
+		struct object *image = object_find(IMAGE, view->of);
+		uint32_t const layout = info->imageLayout;
+		if (!(image->usage & (type == VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT ?
+			VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT : VK_IMAGE_USAGE_SAMPLED_BIT)))
+			report("a set written with an image that was not made to be read so (uses %x)", image->usage);
+		if (layout != 1 && layout != 4 && layout != 5)
+			report("a set written with an image to be read in a layout that is not for reading (%u)", layout);
+	}
+	if (type <= 1 && !check_there(SAMPLER, info->sampler, "a set written"))
+		refused = 1;
+	return !refused;
+}
+
+/* Check the buffer's use and byte range and return 0 if the buffer is gone. */
+static int check_buffer_descriptor(uint32_t type, VkDescriptorBufferInfo const *info)
+{
+	struct object *buffer = object_find(BUFFER, info->buffer);
+	if (!buffer)
+	{
+		report("a set written with a buffer that is gone");
+		return 0;
+	}
+	if (!(buffer->usage & (type == 6 || type == 8 ? VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT : VK_BUFFER_USAGE_STORAGE_BUFFER_BIT)))
+		report("a set written with a buffer that was not made to be read so (uses %x)", buffer->usage);
+	if (info->offset >= buffer->size || (info->range != ~(VkDeviceSize)0 && info->range > buffer->size - info->offset))
+		report("a set written with a part of a buffer past its end");
+	return 1;
+}
+
+/* Check every write and refuse the whole update if any set or resource is gone. */
+static int check_descriptor_writes(uint32_t n, VkWriteDescriptorSet const *w)
 {
 	uint32_t k;
 	int refused = 0;
-	pthread_mutex_lock(&watch_lock);
 	for (k = 0; k < n; k++)
 	{
-		/* (what is written into a set is there, and made for it) */
-		struct object *o = object_find(SET, w[k].dstSet), *named;
-		if (!o)
+		if (!object_find(SET, w[k].dstSet))
 		{
 			report("a set written that is gone");
 			refused = 1;
 		}
 		if (w[k].pImageInfo && (w[k].descriptorType <= 2 || w[k].descriptorType == 10))
-		{
-			named = object_find(VIEW, w[k].pImageInfo->imageView);
-			if (w[k].descriptorType != 0 && (!named || !object_still(IMAGE, named->of, named->of_serial)))
-			{
-				report("a set written with %s that is gone", named ? "a view of an image" : "a view");
-				refused = 1;
-			}
-			else if (w[k].descriptorType != 0)
-			{
-				struct object *image = object_find(IMAGE, named->of);
-				uint32_t const layout = w[k].pImageInfo->imageLayout;
-				if (!(image->usage & (w[k].descriptorType == 10 ? 0x80 : 0x4)))
-					report("a set written with an image that was not made to be read so (uses %x)", image->usage);
-				if (layout != 1 && layout != 4 && layout != 5)
-					report("a set written with an image to be read in a layout that is not for reading (%u)", layout);
-			}
-			if (w[k].descriptorType <= 1 && !check_there(SAMPLER, w[k].pImageInfo->sampler, "a set written"))
-				refused = 1;
-		}
+			refused |= !check_image_descriptor(w[k].descriptorType, w[k].pImageInfo);
 		else if (w[k].pBufferInfo && w[k].descriptorType >= 6 && w[k].descriptorType <= 9)
-		{
-			named = object_find(BUFFER, w[k].pBufferInfo->buffer);
-			if (!named)
-			{
-				report("a set written with a buffer that is gone");
-				refused = 1;
-			}
-			else
-			{
-				if (!(named->usage & (w[k].descriptorType == 6 || w[k].descriptorType == 8 ? 0x10 : 0x20)))
-					report("a set written with a buffer that was not made to be read so (uses %x)", named->usage);
-				if (w[k].pBufferInfo->offset >= named->size || (w[k].pBufferInfo->range != ~(VkDeviceSize)0 &&
-					w[k].pBufferInfo->range > named->size - w[k].pBufferInfo->offset))
-					report("a set written with a part of a buffer past its end");
-			}
-		}
+			refused |= !check_buffer_descriptor(w[k].descriptorType, w[k].pBufferInfo);
 	}
-	if (refused)
+	return !refused;
+}
+
+/* Record the binding and its objects' serial numbers so a later draw can detect reused handles. */
+static void record_descriptor_write(VkWriteDescriptorSet const *write)
+{
+	struct object *set = object_find(SET, write->dstSet);
+	struct slot *s;
+	if (!set || write->dstBinding >= 8)
+		return;
+	if (set->used > submission_finished)
+		report("a set written while commands use it");
+	s = &set->slots[write->dstBinding];
+	s->type = write->descriptorType;
+	if (write->pImageInfo && (s->type == 1 || s->type == 10))
+	{
+		VkDescriptorImageInfo const *info = write->pImageInfo;
+		struct object *named = object_find(VIEW, info->imageView);
+		s->view = info->imageView;
+		s->layout = info->imageLayout;
+		s->serial = named ? named->serial : 0;
+		s->sampler = s->type == 1 ? info->sampler : 0;
+		named = s->sampler ? object_find(SAMPLER, s->sampler) : NULL;
+		s->sampler_serial = named ? named->serial : 0;
+	}
+	else if (write->pBufferInfo)
+	{
+		VkDescriptorBufferInfo const *info = write->pBufferInfo;
+		struct object *buffer = object_find(BUFFER, info->buffer);
+		s->buffer = info->buffer;
+		s->serial = buffer ? buffer->serial : 0;
+		s->offset = info->offset;
+		s->range = info->range;
+		if (s->offset % 256)
+			report("a %s buffer's place in a set is no multiple of 256 (what a card may ask)",
+				s->type == 6 ? "uniform" : "storage");
+		if (s->type == 6 && s->range > 16384)
+			report("a uniform buffer over 16384 bytes");
+		if (s->type == 7 && s->range != ~0ull && s->range > 134217728)
+			report("a storage buffer over 128 MB");
+	}
+}
+
+/* Check all descriptor writes before recording any of them and forwarding the update to the driver. */
+EXPORT void vkUpdateDescriptorSets(VkDevice d, uint32_t n, const VkWriteDescriptorSet *w, uint32_t cn, const void *cp)
+{
+	uint32_t k;
+	pthread_mutex_lock(&watch_lock);
+	if (!check_descriptor_writes(n, w))
 	{
 		pthread_mutex_unlock(&watch_lock);
 		return;
 	}
 	for (k = 0; k < n; k++)
-	{
-		struct object *o = object_find(SET, w[k].dstSet);
-		struct slot *s;
-		if (!o || w[k].dstBinding >= 8)
-			continue;
-		if (o->used > submission_finished)
-			report("a set written while commands use it");
-		s = &o->slots[w[k].dstBinding];
-		s->type = w[k].descriptorType;
-		if (w[k].pImageInfo && (s->type == 1 || s->type == 10))
-		{
-			struct object *named = object_find(VIEW, w[k].pImageInfo->imageView);
-			s->view = w[k].pImageInfo->imageView;
-			s->layout = w[k].pImageInfo->imageLayout;
-			s->serial = named ? named->serial : 0;
-			s->sampler = s->type == 1 ? w[k].pImageInfo->sampler : 0;
-			named = s->sampler ? object_find(SAMPLER, s->sampler) : NULL;
-			s->sampler_serial = named ? named->serial : 0;
-		}
-		else if (w[k].pBufferInfo)
-		{
-			struct object *named = object_find(BUFFER, w[k].pBufferInfo->buffer);
-			s->buffer = w[k].pBufferInfo->buffer;
-			s->serial = named ? named->serial : 0;
-			s->offset = w[k].pBufferInfo->offset;
-			s->range = w[k].pBufferInfo->range;
-			if (s->offset % 256)
-				report("a %s buffer's place in a set is no multiple of 256 (what a card may ask)",
-					s->type == 6 ? "uniform" : "storage");
-			if (s->type == 6 && s->range > 16384)
-				report("a uniform buffer over 16384 bytes");
-			if (s->type == 7 && s->range != ~0ull && s->range > 134217728)
-				report("a storage buffer over 128 MB");
-		}
-	}
+		record_descriptor_write(&w[k]);
 	pthread_mutex_unlock(&watch_lock);
 	real_vkUpdateDescriptorSets(d, n, w, cn, cp);
 }
