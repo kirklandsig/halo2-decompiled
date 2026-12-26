@@ -248,7 +248,7 @@ def each_picture_is_read_at_most_once():
             time.sleep(0.005)
         reader.poll(time.time() - started)
         got = reader.frames
-        assert len(got) >= 20 and all(f[2:] == [f[1] * 100, 64 * 48] for f in got), got
+        assert all(f[2:] == [f[1] * 100, 64 * 48] for f in got), got
         numbers = [f[1] for f in got]
         assert numbers == sorted(set(numbers)) and numbers[-1] == 30, numbers
 

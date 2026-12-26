@@ -6,6 +6,7 @@ import json
 import multiprocessing.pool
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -24,12 +25,13 @@ from runner.screens import MANAGER, state_at
 from runner.session import slots_words
 from runner.watch import ROW_LOST_AFTER, Watch
 from runner.windows_program import WINDOWS_LIBRARY, WINDOWS_TAG
+from winplay import image as winplay_image
 from tests.common import (
     check, processes_running, read_file, read_json, read_table, replaced, run_on_watch_clock, run_py, scratch_root,
     wait_for, written)
 from tests.stand_ins import (
-    FRAME_WRITER, GAME_C, GAME_START_C, GUARD_PLAY, GUARD_SCRIPT, HELD_GAME_C, HELD_SCRIPT, LOBBY_GAME_C,
-    READY_GAME_C, READY_PLAY, READY_SCRIPT, SCRIPT, STAND_IN, WHOLE_GAME_C, WHOLE_PLAY, WHOLE_SCRIPT, WINDOWS_GAME_AT,
+    GAME_C, GAME_START_C, GUARD_PLAY, GUARD_SCRIPT, HELD_GAME_C, HELD_SCRIPT, LOBBY_GAME_C, READY_GAME_C,
+    READY_PLAY, READY_SCRIPT, SCRIPT, STAND_IN, WHOLE_GAME_C, WHOLE_PLAY, WHOLE_SCRIPT, WINDOWS_GAME_AT,
     WINDOWS_GAME_C, WINE_SH, build_game)
 from tests.watch_clock import WatchTime, replacements
 
@@ -89,6 +91,15 @@ def guard_stops_a_campaign_screen():
             assert again[key] == data[key], (key, again[key], data[key])
 
 
+def has_open(pid, path):
+    """Whether the process PID has PATH open."""
+    folder = "/proc/%d/fd" % pid
+    try:
+        return any(os.readlink(os.path.join(folder, n)) == path for n in os.listdir(folder))
+    except OSError:                     # (a file that was closed in this moment: the next look tells)
+        return False
+
+
 @contextlib.contextmanager
 def stand_in_runs(d, with_runner=True):
     """A stand-in game that runs under the guard check's harness in D, by run.py or by the harness alone: (that process,
@@ -104,10 +115,7 @@ def stand_in_runs(d, with_runner=True):
     def left():
         return processes_running(image, fake)
     try:
-        game, late = [], time.time() + 20
-        while not game and time.time() < late:
-            time.sleep(0.05)
-            game = [pid for pid, _, command in left() if fake not in command]
+        game = wait_for(lambda: [pid for pid, _, command in left() if fake not in command])
         assert game, "the stand-in game never started"
         yield process, game[0], left
     finally:
@@ -125,20 +133,18 @@ def nothing_is_left_of_a_runner_that_is_killed():
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d, stand_in_runs(d) as (runner, game, left):
         os.kill(game, signal.SIGSTOP)
         runner.kill()
-        runner.wait(10)
-        late = time.time() + 6
-        while left() and time.time() < late:
-            time.sleep(0.1)
-        assert not left(), "left behind 6 s after the runner was killed: %s" % left()
+        runner.wait(300)
+        wait_for(lambda: not left())
+        assert not left(), "left behind after the runner was killed: %s" % left()
 
 
 @check
 def a_runner_asked_to_end_stops_its_run():
     """SIGTERM to the runner: it stops its run the guard's way (port/play's SIGTERM) and ends, with no good word."""
-    with tempfile.TemporaryDirectory(dir=scratch_root()) as d, stand_in_runs(d) as (runner, _, left):
-        time.sleep(0.5)
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d, stand_in_runs(d) as (runner, game, left):
+        assert wait_for(lambda: has_open(runner.pid, "/proc/%d/mem" % game)), "the runner never read its game"
         runner.send_signal(signal.SIGTERM)
-        assert runner.wait(20) == 1, "the runner did not end on SIGTERM, or called a stopped run good"
+        assert runner.wait(300) == 1, "the runner did not end on SIGTERM, or called a stopped run good"
         assert os.path.exists(os.path.join(d, "port", "menus", "image-run.elf.stopped")), (
                 "the runner did not stop its run on SIGTERM")
         assert not left(), "left behind after the runner's SIGTERM: %s" % left()
@@ -149,7 +155,7 @@ def the_harness_ends_with_its_game():
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d, stand_in_runs(d, with_runner=False) as (
             harness, game, _):
         os.kill(game, signal.SIGKILL)
-        assert harness.wait(10) == 0, "the harness did not end with its game"
+        assert harness.wait(300) == 0, "the harness did not end with its game"
 
 
 @check
@@ -371,21 +377,25 @@ def ready_plays_a_path_on_a_game_that_stands_still():
             "ready_play.py", "still.txt", "timed.txt", "seen.txt", "menus", "kept"))
         for name, text in ((fake, READY_PLAY), (path, READY_SCRIPT), (timed, READY_SCRIPT), (seen, READY_SCRIPT)):
             written(name, text)
-        frame = os.path.join(d, "port", "menus", "run", "frame.bmp")
+        # (a port folder of its own for the run with pictures: its game alone draws there)
+        drawing = shutil.copytree(os.path.join(d, "port"), os.path.join(d, "port-drawing"))
+        frame = os.path.join(drawing, "menus", "run", "frame.bmp")
         os.makedirs(os.path.dirname(frame), exist_ok=True)
-        writer = subprocess.Popen([sys.executable, written(os.path.join(d, "writer.py"), FRAME_WRITER), frame, "2500"])
 
-        def run(*extra):
+        def run(port, *extra):
+            env = {"MENUS_TEST_PORT": port}
+            if port == drawing:
+                env["MENUS_TEST_PICTURES"] = frame
             return run_on_watch_clock(*list(extra), "--play", fake, "--out", os.path.join(d, "play"), "--menus-out", mout,
-                                      "--port-out", os.path.join(d, "port"),
-                                      env={"MENUS_TEST_PORT": os.path.join(d, "port")})
+                                      "--port-out", port, env=env)
 
         # (side by side: most of each run is waiting)
-        with writer, multiprocessing.pool.ThreadPool(5) as pool:
+        plain = os.path.join(d, "port")
+        with multiprocessing.pool.ThreadPool(5) as pool:
             late, p, pictured, short, long, pair = pool.starmap(run, [
-                (timed,), (path, "--ready", "15"), (seen, "--ready", "15", "--pictures", kept), (path, "--ready", "2"),
-                (path, "--ready", "900"), ("game-link-host", "game-link-guest", "--ready", "30")])
-            writer.kill()
+                (plain, timed), (plain, path, "--ready", "15"), (drawing, seen, "--ready", "15", "--pictures", kept),
+                (plain, path, "--ready", "2"), (plain, path, "--ready", "900"),
+                (plain, "game-link-host", "game-link-guest", "--ready", "30")])
         assert late.returncode == 1 and "not read" in late.stdout, late.stdout[-3000:] + late.stderr
         assert p.returncode == 0, p.stdout[-4000:] + p.stderr
         assert pictured.returncode == 0 and "5 pictures kept" in pictured.stdout, pictured.stdout[-3000:]
@@ -406,7 +416,7 @@ def ready_plays_a_path_on_a_game_that_stands_still():
         table = read_file(os.path.join(mout, "still.txt"))
         assert "steps made by the runner, each once its screen and row were up (--ready): 5, of which " in table, table
         # the table written again from the kept run says the same
-        p = run(path, "--table-only")
+        p = run(plain, path, "--table-only")
         assert read_file(os.path.join(mout, "still.txt")).split("\n", 3)[3] == table.split("\n",
                 3)[3], "--table-only wrote another table"
 

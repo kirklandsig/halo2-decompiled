@@ -522,11 +522,41 @@ def build_game(d, text, tags=("menus",), defines=()):
 # a stand-in game that follows its script file as the runtime does (the times in seconds, "+0" lines added while it
 # runs, a tap down until one read) and stands still for 2.5 seconds after the title's start and for a second after
 # each other press: a press that begins and ends while it stands still is never read. It ends by itself after
-# MENUS_TEST_SECONDS, and with MENUS_TEST_DIES at that second as a program that is killed
+# MENUS_TEST_SECONDS, and with MENUS_TEST_DIES at that second as a program that is killed. With MENUS_TEST_PICTURES it
+# draws into that file by its own clock, so a picture is there when the watch looks, however busy the PC is
 READY_GAME_C = WHOLE_GAME_C.split("static void press(")[0] + textwrap.dedent("""\
     #include <stdio.h>
-    #include <time.h>
     char port_graphics[0x10000];        /* the graphics device's record, with its count of frames */
+    /* renames a file with these bytes into place, as port/graphics does with a picture and its note */
+    static void put(const char *name, const void *data, int size)
+    {
+        char coming[1024];
+        FILE *file;
+        snprintf(coming, sizeof(coming), "%s.tmp", name);
+        file = fopen(coming, "wb");
+        fwrite(data, 1, size, file);
+        fclose(file);
+        rename(coming, name);
+    }
+    /* draws the next picture, 64 x 48 and all of it lit, once 40 ms have passed since the last one */
+    static void draw(void)
+    {
+        enum { WIDE = 64, HIGH = 48, HEAD = 54, BYTES = HEAD + WIDE * HIGH * 4 };
+        static unsigned char picture[BYTES];
+        static int drawn;
+        const char *file = getenv("MENUS_TEST_PICTURES");
+        char note[1024], words[64];
+        if (!file || passed < 40 * (drawn + 1))
+            return;
+        drawn++;
+        memset(picture, 0, HEAD);
+        memset(picture + HEAD, 7, BYTES - HEAD);
+        memcpy(picture, "BM", 2);
+        picture[10] = HEAD, picture[14] = 40, picture[18] = WIDE, picture[22] = HIGH, picture[26] = 1, picture[28] = 32;
+        put(file, picture, BYTES);
+        snprintf(note, sizeof(note), "%s.txt", file);
+        put(note, words, snprintf(words, sizeof(words), "backend\\tstand-in\\nframe\\t%d\\n", drawn));
+    }
     static struct { double at, until; int place, tap, line; const char *name; } presses[64];
     static double now(void) { return passed / 1000.0; }
     static int comes(const char *setting) { return getenv(setting) && now() >= atof(getenv(setting)); }
@@ -560,6 +590,7 @@ READY_GAME_C = WHOLE_GAME_C.split("static void press(")[0] + textwrap.dedent("""
                     }
             }
             pass(10);
+            draw();
             if (now() < still)
                 continue;
             for (j = 0; j < n; j++) {
@@ -588,7 +619,7 @@ READY_GAME_C = WHOLE_GAME_C.split("static void press(")[0] + textwrap.dedent("""
             }
             /* the new screen shows when the game goes on */
             while (now() < still)
-                pass(10);
+                pass(10), draw();
             menu(screen, screen == 6 ? 5 : screen == 9 ? 1 : 3, screen == 6 ? row : 1);
         }
         return 0;
@@ -637,26 +668,31 @@ READY_SCRIPT = textwrap.dedent("""\
     4     press b-button 0.3      # settings [0x13 1/3]: B goes back
     4.5   tap dpad-up             # main menu [0x6 5/5]: the menu still answers
 """)
-# a stand-in for the graphics device's frame file: frame k's picture (64 x 48, 32 bits a pixel, k * 100
-# pixels lit) is renamed into place and then its note, as port/graphics does, every 0.04 s
+# a stand-in for the graphics device's frame file: frame k's picture (64 x 48, 32 bits a pixel, k * 100 pixels lit) is
+# renamed into place and then its note, as port/graphics does. As a program it does both every 0.04 s; a check that runs
+# this text by itself makes each step when it likes
 FRAME_WRITER = textwrap.dedent('''\
     import os, struct, sys, time
-    path, count = sys.argv[1], int(sys.argv[2])
     w, h = 64, 48
     def put(name, data):
         with open(name + ".tmp", "wb") as f:
             f.write(data)
         os.rename(name + ".tmp", name)
-    for k in range(1, count + 1):
+    def picture(path, k):
         px = bytearray(w * h * 4)
-        for i in range(min(k * 100, w * h - 1)):
+        for i in range(k * 100):
             px[i * 4 + (k % 3)] = 7
         px[(w * h - 1) * 4 + 3] = 255  # the fourth byte alone: still black
         head = b"BM" + struct.pack("<IHHI", 54 + len(px), 0, 0, 54) + \\
             struct.pack("<iiiHHIIiiII", 40, w, h, 1, 32, 0, len(px), 0, 0, 0, 0)
         put(path, head + bytes(px))
+    def note(path, k):
         put(path + ".txt", b"backend\\tstand-in\\nframe\\t%d\\n" % k)
-        time.sleep(0.04)
+    if __name__ == "__main__":
+        for k in range(1, int(sys.argv[2]) + 1):
+            picture(sys.argv[1], k)
+            note(sys.argv[1], k)
+            time.sleep(0.04)
 ''')
 # READY_GAME_C as the Windows program is seen from outside: it takes its script from the port's setting, spelled for
 # Wine's Z: drive, maps the image it is given at a place of its own (the harness finds the process by it), says what the
