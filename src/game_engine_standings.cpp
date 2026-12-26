@@ -58,7 +58,7 @@ enum
 struct s_score_sort_context
 {
 	const byte *criteria;
-	bool fallback;
+	bool break_ties_by_team_index;
 };
 
 PRIVATE inline bool score_has_teams(void)
@@ -72,7 +72,7 @@ PRIVATE inline bool score_has_teams(void)
 // Compares two teams by one criterion. A positive result puts the second team ahead, a negative one the first.
 // Only the display sort breaks ties by team index.
 // @retail 0x23f990
-long game_engine_compare_team_criterion(long first, long second, char criterion, bool fallback)
+long game_engine_compare_team_criterion(long first, long second, char criterion, bool break_ties_by_team_index)
 {
 	c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
 	// The team and player comparisons use the byte offset of statborg to match the original's code.
@@ -111,7 +111,7 @@ long game_engine_compare_team_criterion(long first, long second, char criterion,
 			result = table->teams[second].assists - table->teams[first].assists;
 			break;
 		case _rank_team_index:
-			if (fallback)
+			if (break_ties_by_team_index)
 				result = first - second;
 			break;
 		}
@@ -121,12 +121,12 @@ long game_engine_compare_team_criterion(long first, long second, char criterion,
 
 // Compares two teams until one criterion decides the order. Returns 0 for a tie.
 // @retail 0x23fba0
-long game_engine_compare_teams(const byte *criteria, long first, long second, bool fallback)
+long game_engine_compare_teams(const byte *criteria, long first, long second, bool break_ties_by_team_index)
 {
 	long result = 0;
 	for (dword i = 0; criteria[i] != _rank_end; i++)
 	{
-		result = game_engine_compare_team_criterion(first, second, criteria[i], fallback);
+		result = game_engine_compare_team_criterion(first, second, criteria[i], break_ties_by_team_index);
 		if (result)
 			break;
 	}
@@ -138,7 +138,7 @@ long game_engine_compare_teams(const byte *criteria, long first, long second, bo
 bool __stdcall scoreboard_team_is_after(word first, word second, const void *context)
 {
 	const s_score_sort_context *sort = (const s_score_sort_context *)context;
-	return game_engine_compare_teams(sort->criteria, (short)first, (short)second, sort->fallback) > 0;
+	return game_engine_compare_teams(sort->criteria, (short)first, (short)second, sort->break_ties_by_team_index) > 0;
 }
 
 /* Puts a player who has left behind one who has not. */
@@ -152,9 +152,10 @@ PRIVATE inline s_player_datum *score_player_at(long identifier)
 	return (s_player_datum *)g_player_records->data + (identifier & 0xffff);
 }
 
-// Compare the players themselves or the teams they represent, according to the current criterion.
+// Compares two players by one criterion, or their teams if it is a team criterion.
+// A positive result puts the second player ahead, a negative one the first. Zero is a tie.
 // @retail 0x23f760
-long __stdcall game_engine_compare_player_criterion(long first, long second, char criterion, bool fallback)
+long __stdcall game_engine_compare_player_criterion(long first, long second, char criterion, bool break_ties_by_team_index)
 {
 	s_statborg *table = 0;
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
@@ -214,7 +215,7 @@ long __stdcall game_engine_compare_player_criterion(long first, long second, cha
 	case _rank_team_deaths:
 	case _rank_team_assists:
 	case _rank_team_index:
-		result = game_engine_compare_team_criterion(first_player->team, second_player->team, criterion, fallback);
+		result = game_engine_compare_team_criterion(first_player->team, second_player->team, criterion, break_ties_by_team_index);
 		break;
 	}
 	return result;
@@ -222,12 +223,12 @@ long __stdcall game_engine_compare_player_criterion(long first, long second, cha
 
 // Compares two players until one criterion decides the order. Returns 0 for a tie.
 // @retail 0x23fb60
-long game_engine_compare_players(const byte *criteria, long first, long second, bool fallback)
+long game_engine_compare_players(const byte *criteria, long first, long second, bool break_ties_by_team_index)
 {
 	long result = 0;
 	for (dword i = 0; criteria[i] != _rank_end; i++)
 	{
-		result = game_engine_compare_player_criterion(first, second, criteria[i], fallback);
+		result = game_engine_compare_player_criterion(first, second, criteria[i], break_ties_by_team_index);
 		if (result)
 			break;
 	}
@@ -239,10 +240,12 @@ long game_engine_compare_players(const byte *criteria, long first, long second, 
 bool __stdcall scoreboard_player_is_after(long first, long second, const void *context)
 {
 	const s_score_sort_context *sort = (const s_score_sort_context *)context;
-	return game_engine_compare_players(sort->criteria, first, second, sort->fallback) > 0;
+	return game_engine_compare_players(sort->criteria, first, second, sort->break_ties_by_team_index) > 0;
 }
 
-// Compare in list order. Team criteria come before the individual scores within each team.
+// Each list holds the criteria in the order they are compared. In a game without teams, players who have left
+// come last. Next come players who are not out of lives, then players on a team, so a player out of lives can
+// rank behind one from a team with a lower score. Team results come before the scores of the players themselves.
 PRIVATE const byte g_game_engine_final_criteria_table[] =
 {
 	_rank_stayed_in_game, _rank_player_has_lives, _rank_player_has_team, _rank_team_has_members,
@@ -337,8 +340,8 @@ long scoreboard_get_team_rank(long mode, long team, const s_score_display *displ
 	return (tied > 0) + 2 * better;
 }
 
-// Returns the rank of a player among those in the display. The display can break team ties by index,
-// but this comparison does not.
+// Returns the rank of a player among those in the display. The count ends at the first player behind.
+// The display can break team ties by index, but this comparison does not.
 // @retail 0x23fc40
 long scoreboard_get_player_rank(long mode, long player, const s_score_display *display)
 {
@@ -370,7 +373,9 @@ long scoreboard_get_player_rank(long mode, long player, const s_score_display *d
 	return (tied > 0) + 2 * better;
 }
 
-// The cursor holds the slot so the scan can resume at the next one. The player index also includes the record salt.
+// Returns the next occupied player record, or null at the end. *cursor is NONE for the first call and keeps the
+// slot number for the next one. *player_index receives the full player index: the slot in the low 16 bits and,
+// above it, the record's salt, a number that tells apart the players who use the same slot one after another.
 PRIVATE __forceinline byte *score_next_entry(s_record_pool *pool, long *cursor, long *player_index)
 {
 	long slot = data_next_absolute_index_inlined(pool, *cursor + 1);
@@ -418,10 +423,11 @@ PRIVATE inline bool score_team_present(long team)
 }
 
 // Fills the display with all players and participating teams, sorted and with their ranks.
-// With fallback set, the lower team index comes first when the other team criteria tie.
-// Tied teams still share a place.
+// With break_ties_by_team_index set, the lower team index comes first when the other team criteria tie.
+// Tied teams still share a place, because the ranks leave the index out. The count for a player's rank then
+// ends at the first player behind, so a better player further down, on a tied team, can be missed.
 // @retail 0x23f3e0
-void game_engine_build_standings(s_score_display *display, long mode, bool fallback)
+void game_engine_build_standings(s_score_display *display, long mode, bool break_ties_by_team_index)
 {
 	const byte *criteria = score_criteria(mode);
 	s_record_pool *pool = g_player_records;
@@ -436,7 +442,7 @@ void game_engine_build_standings(s_score_display *display, long mode, bool fallb
 	// Rank every player, including those who left.
 	s_score_sort_context player_context;
 	player_context.criteria = criteria;
-	player_context.fallback = fallback;
+	player_context.break_ties_by_team_index = break_ties_by_team_index;
 	c_array_sorter sorter;
 	sorter.sort_4byte(display->players, display->player_count, scoreboard_player_is_after, &player_context);
 	for (long i = 0; i < display->player_count; i++)
@@ -457,7 +463,7 @@ void game_engine_build_standings(s_score_display *display, long mode, bool fallb
 		}
 		s_score_sort_context team_context;
 		team_context.criteria = criteria;
-		team_context.fallback = fallback;
+		team_context.break_ties_by_team_index = break_ties_by_team_index;
 		sorter.sort_2byte((word *)display->teams, display->team_count, scoreboard_team_is_after, &team_context);
 		for (long j = 0; j < display->team_count; j++)
 			display->team_ranks[j] = (char)scoreboard_get_team_rank(mode, display->teams[j], display);

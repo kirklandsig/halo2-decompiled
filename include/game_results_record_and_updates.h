@@ -11,15 +11,16 @@ struct s_game_results_update;
 struct s_address_table;
 union point3f;
 
-/* Adds delta to the player and team counters, clamping each to the statistic's range.
-   Both counter operations skip NONE slots and do nothing while recording is disabled or locked. */
+/* Adds delta to the player and team counters, clamping each to the statistic's range. Both counter operations
+   take a player slot from 0 through 15, without the high bits of the player index, and skip a player or team
+   of NONE. They do nothing while recording is disabled or locked. */
 void __fastcall game_results_add_statistic(long player_index, long team_index, long statistic_index, long delta);
 
 /* Sets the selected counters to value clamped to the statistic's range. */
 void __fastcall game_results_set_statistic(long player_index, long team_index, long statistic_index, long value);
 
-/* Compares the current snapshot with the previous one. Includes the start time whenever present
-   and the end time when final, even if unchanged. */
+/* Compares the current snapshot with the previous one and builds the update that the host sends. Includes the
+   start time whenever present and the end time when final, even if unchanged. */
 void __stdcall game_results_build_update(
 	s_game_results_snapshot const *previous, s_game_results_snapshot const *current, s_game_results_update *update);
 
@@ -63,7 +64,8 @@ void __fastcall game_results_set_end_time(void);
    Recorded events follow the new slots and use NONE for departed players. */
 void __fastcall game_results_rearrange_players(void);
 
-/* Writes the world position of the current unit or the previous one. Returns false if neither exists. */
+/* Writes the world position of the current unit or the previous one. Returns false if neither exists.
+   This lookup also accepts a full player index. */
 bool __fastcall player_get_body_position(long player_index, point3f *position);
 
 /* Adds teams as they take part. A team stays in the results after its last player leaves. */
