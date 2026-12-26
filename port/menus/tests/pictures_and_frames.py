@@ -191,7 +191,8 @@ def the_frames_are_read_from_a_running_program():
         watcher.join(10)
         assert not watcher.is_alive(), "the watcher outlives its program"
         got = watcher.samples
-        assert len(set(s[1] for s in got)) >= 50 and got[-1][8] == 0x13, got[-3:]
+        read = [s for s in got if s[8] is not None]   # the last look can fall on the moment at which the program ends
+        assert len(set(s[1] for s in got)) >= 50 and len(got) - len(read) <= 1 and read[-1][8] == 0x13, got[-3:]
         moving = [s for s in got if s[9]]
         assert moving and all(s[8:] == (0x13, 1, 320, 250) for s in moving) and moving[-1][1] in (9, 10), moving[-2:]
         assert all(b[3] >= a[3] and b[4] >= a[4] for a, b in zip(got, got[1:])), "a processor time that goes back"
