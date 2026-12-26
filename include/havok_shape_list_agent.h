@@ -1,5 +1,7 @@
 /* A list agent pairs each child of a shape list with the other body in a collision.
-   Children that fail the filter share an empty agent so the indices still match the list. */
+   Children that fail the filter share an empty agent so the indices still match the list.
+   After the child records, filters and factories, c_havok_shape_list_agent declares
+   the queries for both orders of the body pair. */
 
 #ifndef HAVOK_SHAPE_LIST_AGENT_H
 #define HAVOK_SHAPE_LIST_AGENT_H
@@ -17,7 +19,8 @@ struct s_havok_list_child_entry
 	long collision_filter;
 };
 
-/* The agent reads children directly from the list using child indices as keys. */
+/* The agent reads children directly from the list using child indices as keys.
+   Numbered methods in these views reserve the virtual slots the agent skips. */
 class c_havok_indexed_shape_list
 {
 public:
@@ -174,7 +177,8 @@ public:
 	virtual void get_closest_points(void const *description, s_havok_shape_list_side const *other,
 		void const *input, void *collector);
 
-	/* Send initial hits to start_collector if supplied. */
+	/* Sweeps the children against the other body and sends hits along the path to collector.
+	   Send initial hits to start_collector if supplied. */
 	virtual void cast_pair(void const *description, s_havok_shape_list_side const *other,
 		s_havok_shape_list_cast_query const *query, void *collector, void *start_collector);
 
@@ -226,13 +230,16 @@ public:
 		s_havok_shape_list_side const *description, s_havok_shape_list_query_input const *context);
 };
 
+/* The low bit tells the deleting destructor to free the storage after destruction. */
+enum { k_havok_list_free_storage_flag = 1 };
+
 /* Cleanup uses only the start of children and calls the deleting destructor through slot zero.
    The full agent above owns the array and its inline storage. */
 class c_havok_shape_list_releasable_child;
 class c_havok_shape_list_cleanup_view
 {
 public:
-	virtual void slot0(int flags) = 0;
+	virtual void deleting_destructor(int flags) = 0;
 
 	unsigned short size_and_flags;
 	unsigned short reference_count;

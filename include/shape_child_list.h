@@ -61,7 +61,7 @@ struct s_havok_list_shape_base : c_havok_shape_collection
 /* The list looks up both the shape address and its filter by child index. */
 struct s_havok_indexed_child_shape
 {
-	void const *value;
+	void const *child_shape;
 	long collision_filter;
 };
 
@@ -114,7 +114,7 @@ public:
 	virtual void const *make_shape(dword index, void *storage) const;
 
 	/* The collision filter for a child uses the same key as the shape. */
-	virtual long child_collision_filter_key(long index) const;
+	virtual long get_child_collision_filter(long index) const;
 	virtual void const *havok_shape_list_get_child(long index) const;
 	virtual void slot_16(long unused) {}
 

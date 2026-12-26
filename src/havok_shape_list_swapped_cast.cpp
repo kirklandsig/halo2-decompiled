@@ -1,25 +1,17 @@
 // @flags /O2 /GL- /GX
 // When the list is the second shape, the agent reverses the cast so it can test the list first.
-#include "havok_flip_collectors.h"
+#include "havok_reversed_cast.h"
 #include "havok_shape_list_swapped.h"
 #include <xmmintrin.h>
 
-extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
-
-struct s_havok_shape_list_cast_header
-{
-	long field_0;
-	long field_4;
-	long field_8;
-	long field_c;
-};
-
+// Reversal copies the dispatcher, collision filter, tolerance and config as four words.
+// Both distance limits also travel as float bits.
 struct s_havok_shape_list_cast_query
 {
-	s_havok_shape_list_cast_header head;
+	s_havok_swapped_cast_header header;
 	__m128 direction;
 	long minimum_approach;
-	long path_length;
+	long extra_tolerance;
 };
 
 typedef c_havok_flip_cast_collector c_havok_shape_list_cast_flipper;
@@ -33,11 +25,13 @@ void c_havok_shape_list_agent::havok_shape_list_agent_linear_cast_swapped(
 	long collector, long start_collector)
 {
 	s_havok_shape_list_cast_query flipped;
-	flipped.head = query->head;
+	flipped.header = query->header;
 	flipped.minimum_approach = query->minimum_approach;
-	flipped.path_length = query->path_length;
+	flipped.extra_tolerance = query->extra_tolerance;
+	// The four sign bits reverse the displacement in one vector operation.
 	flipped.direction = _mm_xor_ps(query->direction, *(const __m128 *)g_havok_vector_sign_mask);
 	c_havok_shape_list_cast_flipper cast_collector(query->direction, collector);
+	// The list-first cast takes the query and collector addresses as words.
 	if (start_collector)
 	{
 		c_havok_shape_list_cast_flipper flipped_start_collector(query->direction, start_collector);

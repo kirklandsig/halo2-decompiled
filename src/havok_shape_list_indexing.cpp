@@ -3,9 +3,10 @@
 
 #include "shape_child_list.h"
 
+// Returns the child shape at the given index.
 // The array pointer at offset 0xc leads to eight-byte entries with the child pointer first.
 // @retail 0x2fc1f0
 void const *c_havok_shape_list::havok_shape_list_get_child(long index) const
 {
-    return entries[index].value;
+	return entries[index].child_shape;
 }

@@ -110,7 +110,7 @@ public:
 	virtual void const *make_shape(dword key, void *storage) const = 0;
 
 	/* Return the child's collision filter key. The base collection supplies zero for every child. */
-	virtual long child_collision_filter_key(long key) const { return 0; }
+	virtual long get_child_collision_filter(long key) const { return 0; }
 
 	c_havok_collection_child_shape const *part(long key, char *buffer) const
 	{
