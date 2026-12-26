@@ -48,12 +48,12 @@ __forceinline bool havok_spheres_overlap(s_havok_sphere_overlap_body const *a, s
 }
 
 // @retail 0x2efc80
-void c_havok_sphere_pair_agent::get_penetrations(s_havok_sphere_overlap_body const *a, s_havok_sphere_overlap_body const *b, void const *input, c_havok_sphere_overlap_collector *collector)
+void c_havok_sphere_pair_agent::get_penetrations(s_havok_sphere_overlap_body const *first_body, s_havok_sphere_overlap_body const *second_body, void const *input, c_havok_sphere_overlap_collector *collector)
 {
 	havok_timer_try_append("TtSphereSphere");
-	if (havok_spheres_overlap(a, b))
+	if (havok_spheres_overlap(first_body, second_body))
 	{
-		collector->add_pair(a, b);
+		collector->add_pair(first_body, second_body);
 	}
 	havok_timer_try_append("Et");
 }

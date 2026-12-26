@@ -107,11 +107,11 @@ static __forceinline bool __cdecl havok_sphere_sphere_get_contact(s_havok_sphere
 }
 
 // @retail 0x2ef9a0
-void c_havok_sphere_pair_agent::get_closest_points(s_havok_sphere_contact_body const *a, s_havok_sphere_contact_body const *b, s_havok_sphere_contact_input const *input, c_havok_sphere_contact_collector *collector)
+void c_havok_sphere_pair_agent::get_closest_points(s_havok_sphere_contact_body const *first_body, s_havok_sphere_contact_body const *second_body, s_havok_sphere_contact_input const *input, c_havok_sphere_contact_collector *collector)
 {
 	havok_timer_try_append("TtSphereSphere");
-	s_havok_sphere_contact_point contact(a, b);
-	if (havok_sphere_sphere_get_contact(a, b, input, contact))
+	s_havok_sphere_contact_point contact(first_body, second_body);
+	if (havok_sphere_sphere_get_contact(first_body, second_body, input, contact))
 	{
 		collector->add_contact(&contact);
 	}

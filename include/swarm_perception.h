@@ -7,6 +7,7 @@ union point3f;
 struct s_actor_object_sample;
 struct s_swarm_observer_context;
 
+/* Samples the creature nearest the world point. Returns false for an empty swarm and leaves sample alone. */
 bool __fastcall swarm_sample_nearest_creature(
 	long swarm_handle, point3f const *point, s_actor_object_sample *sample);
 

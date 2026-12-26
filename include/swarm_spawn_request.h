@@ -1,4 +1,4 @@
-/* The request of an effect to spawn the creatures of a swarm, which takes one of the five spawn slots. */
+/* Effects can launch a swarm from an object node or a point in the world. */
 
 #ifndef SWARM_SPAWN_REQUEST_H
 #define SWARM_SPAWN_REQUEST_H
@@ -7,8 +7,8 @@
 
 struct transform4x3f;
 
-/* Uses the first free slot to spawn a swarm at an object node or, without an object, in world space. Drops
-   the request if all five slots are in use. */
+/* Uses the first free slot, dropping the request if all are busy. The matrix is relative to the source
+   node or in world space for source_object_index NONE. Speed limits are in world units per second. */
 void __stdcall swarm_request_effect_spawn(
 	long character_index, long delay_ticks, long source_object_index, long node_index, real minimum_speed,
 	real maximum_speed, transform4x3f const *matrix);

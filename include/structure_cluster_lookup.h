@@ -1,5 +1,4 @@
-/* Two lookups in the loaded structure bsp, the level's geometry, which is divided into clusters: the
-   cluster that a leaf belongs to, and whether one cluster can be seen from another. */
+/* Look up the cluster containing a leaf of the loaded level. */
 
 #ifndef STRUCTURE_CLUSTER_LOOKUP_H
 #define STRUCTURE_CLUSTER_LOOKUP_H

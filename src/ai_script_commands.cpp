@@ -1501,7 +1501,7 @@ void ai_set_unassigned_actor_flag(long unit_index, bool enabled)
 		{
 			s_actor_datum *actor = actor_datum_get(actor_index);
 			if (actor->is_unassigned)
-				actor->flag00b = enabled;
+				actor->unassigned_actor_flag = enabled;
 		}
 	}
 }

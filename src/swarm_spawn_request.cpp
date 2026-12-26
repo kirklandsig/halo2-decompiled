@@ -12,7 +12,7 @@ __forceinline short swarm_find_free_spawn_slot()
 	short slot_index;
 	for (slot_index = 0; slot_index < k_maximum_swarm_spawn_slots; slot_index++)
 	{
-		if (g_swarm_spawn_slots[slot_index].count <= 0)
+		if (g_swarm_spawn_slots[slot_index].event_delay_ticks <= 0)
 			return slot_index;
 	}
 	return NONE;

@@ -65,12 +65,12 @@ bool swarm_add_creature(long swarm_index, long object_index)
 /* Returns the sort type of an item in the transparent queue (render_queue.cpp) from the lowest two flags of
    its material: 0 with both, 1 with the first only, 2 with the second only, 3 with neither. */
 // @retail 0x40e10
-inline long render_sort_type_from_flags(bool first, bool second)
+inline long render_sort_type_from_flags(bool is_compound, bool material_bit_1)
 {
 	long result = 3;
-	if (first)
-		result = second ? 0 : 1;
-	else if (second)
+	if (is_compound)
+		result = material_bit_1 ? 0 : 1;
+	else if (material_bit_1)
 		result = 2;
 	return result;
 }

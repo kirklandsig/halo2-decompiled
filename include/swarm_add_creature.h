@@ -1,4 +1,4 @@
-/* Adds a creature to the chain controlled by a swarm's actor. */
+/* Adding a creature to a swarm and sorting transparent materials for drawing. */
 
 #ifndef SWARM_ADD_CREATURE_H
 #define SWARM_ADD_CREATURE_H
@@ -7,6 +7,7 @@
    Returns false if the creature is in a swarm already or something else controls it. */
 bool __fastcall swarm_add_creature(long swarm_index, long object_index);
 
-long __fastcall render_sort_type_from_flags(bool first, bool second);
+/* Returns 0 for both material flags, 1 for compound alone, 2 for bit 1 alone and 3 for neither. */
+long __fastcall render_sort_type_from_flags(bool is_compound, bool material_bit_1);
 
 #endif

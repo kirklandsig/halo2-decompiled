@@ -8,7 +8,9 @@
 
 struct transform4x3f;
 
-/* A delay of at most one tick requests three creatures thrown in random directions. */
+/* A delay of at most one tick requests three random throws. Longer delays request one creature facing
+   along the effect. An invalid node or missing swarm leaves the slot untouched. The first creature in
+   the chain launches forward at a random speed within the limits in world units per second. */
 void __stdcall swarm_initialize_spawn_slot(
 	long character_index, long delay_ticks, long source_object_index, long node_index, real minimum_speed,
 	real maximum_speed, transform4x3f const *matrix, short slot_index);

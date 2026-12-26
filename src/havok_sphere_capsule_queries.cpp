@@ -130,12 +130,12 @@ struct s_havok_sphere_capsule_results
 // If the centre lies on the segment, the agent builds a perpendicular normal by zeroing the
 // smallest axis component, swapping the other two and negating one. This requires distinct capsule ends.
 // @retail 0x2f0100
-void c_havok_sphere_capsule_agent::process_contacts(void const *a_, void const *b_, void const *input_, s_havok_collision_output *collector)
+void c_havok_sphere_capsule_agent::process_contacts(void const *sphere_body, void const *capsule_body, void const *query, s_havok_collision_output *collector)
 {
 	havok_timer_try_append("TtSphereCapsule");
-	s_havok_sphere_capsule_body const *a = (s_havok_sphere_capsule_body const *)a_;
-	s_havok_sphere_capsule_body const *b = (s_havok_sphere_capsule_body const *)b_;
-	s_havok_sphere_capsule_input const *input = (s_havok_sphere_capsule_input const *)input_;
+	s_havok_sphere_capsule_body const *a = (s_havok_sphere_capsule_body const *)sphere_body;
+	s_havok_sphere_capsule_body const *b = (s_havok_sphere_capsule_body const *)capsule_body;
+	s_havok_sphere_capsule_input const *input = (s_havok_sphere_capsule_input const *)query;
 	s_havok_sphere_capsule_results *results = (s_havok_sphere_capsule_results *)collector;
 	s_havok_sphere_capsule_kept_contact *contact = &results->contacts->next_slot();
 	s_havok_sphere_capsule_sphere const *sphere = (s_havok_sphere_capsule_sphere const *)a->shape;
@@ -309,9 +309,9 @@ __forceinline void havok_sphere_capsule_report_contact(void const *a_, void cons
 }
 
 // @retail 0x2f0450
-void c_havok_sphere_capsule_agent::get_closest_points(void const *a, void const *b, void const *input, void *collector)
+void c_havok_sphere_capsule_agent::get_closest_points(void const *sphere_body, void const *capsule_body, void const *input, void *collector)
 {
-	havok_sphere_capsule_report_contact(a, b, input, collector);
+	havok_sphere_capsule_report_contact(sphere_body, capsule_body, input, collector);
 }
 
 // @retail 0x2f0700
