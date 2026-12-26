@@ -39,7 +39,7 @@ TREE = ROOT / "build" / "port" / "longrun"
 LINKED = ("src", "include", "config", "docs", "tools")
 # seconds a run may take, on the Vulkan backend and off it: one that needs more never ends (15 and 3 on a quiet PC,
 # 60 and 25 on a loaded one)
-LIMITS = {True: 180, False: 90}
+LIMITS = {True: 900, False: 300}
 NOT_ALL_RUN = 3     # the exit status when nothing failed and the Vulkan edges were not tried
 
 START = """

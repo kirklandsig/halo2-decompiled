@@ -1,11 +1,13 @@
 /* port/graphics/host/blank_test.c: the game's wait for the display (port_blank_wait, graphics_device.c), a host C test
-   of test.py's. The count is the game's: the vertical blank's callback adds to it. The wait usually ends with the blank
-   it is for and never earlier, and the thread sleeps meanwhile. Each check prints "PASS blank <what>" or "FAIL blank <what>". */
+   of test.py's. The count is the game's: the vertical blank's callback adds to it. The wait ends with the blank
+   it is for and never earlier, and the thread sleeps meanwhile. No blank comes after an awaited one until the test waits
+   for the next, so a busy PC that wakes it late changes nothing. Each check prints "PASS blank <what>" or "FAIL blank <what>". */
 
 #define _GNU_SOURCE
 #include <stdint.h>
 #include <stdio.h>
 #include <time.h>
+#include <unistd.h>
 
 #include "../graphics.h"
 
@@ -15,11 +17,28 @@
 PORT_GFX_CALL(D3DDevice_SetVerticalBlankCallback);
 
 static volatile long long blanks;
+static volatile long long awaited = -1; /* the count that the test waits for: no blank comes after it */
 
+/* the blank after the awaited one stays away until the test waits for another. A wait that does not end with its blank
+   would leave it away for ever: after half a minute the blanks come as they are due, and the count shows it */
 static void count_blank(D3DVBLANKDATA *data)
 {
+	static int left = 30000;
 	(void)data;
+	while (blanks == awaited && left)
+	{
+		usleep(1000);
+		left--;
+	}
 	blanks++;
+}
+
+/* waits for COUNT, and gives the count that has come by then */
+static long long blanks_after_wait(long long count)
+{
+	awaited = count;
+	port_blank_wait(&blanks, count);
+	return blanks;
 }
 
 static double test_own_seconds(void)
@@ -37,28 +56,31 @@ int main(void)
 	int i, late = 0, early = 0;
 	port_D3DDevice_SetVerticalBlankCallback(count_blank);
 	port_vblank_start();
-	port_blank_wait(&blanks, 1);
+	/* (again when more than two came between the look at the count and the wait for it) */
+	do
+		first = blanks + 2;
+	while (blanks_after_wait(first) != first && first < 1000);
 	begun = test_seconds();
 	own = test_own_seconds();
-	first = blanks;
 	/* two blanks a picture, as in a level */
 	for (i = 1; i <= WAITS; i++)
 	{
-		port_blank_wait(&blanks, first + 2 * i);
-		early += blanks < first + 2 * i;
-		late += blanks > first + 2 * i;
+		long long const come = blanks_after_wait(first + 2 * i);
+		early += come < first + 2 * i;
+		late += come > first + 2 * i;
 	}
 	took = test_seconds() - begun;
 	own = test_own_seconds() - own;
 	printf("%d waits of two blanks: %.0f ms, %.1f ms of the processor, %d late\n", WAITS, 1e3 * took, 1e3 * own, late);
 	test_check("no wait ends before its blank", !early && took > 2 * WAITS / 60.0 - 0.05);
-	/* (a busy PC may wake the thread a blank late now and then) */
-	test_check("and it ends with that blank", late <= WAITS / 4);
+	test_check("and it ends with that blank", !late);
 	test_check("the thread sleeps meanwhile", own < took / 20);
-	begun = test_seconds();
-	port_blank_wait(&blanks, blanks - 5);
-	port_blank_wait(&blanks, blanks);
-	test_check("a blank that has come is not waited for", test_seconds() - begun < 0.01);
+	/* (the next one is kept away meanwhile: a wait for it would show) */
+	first = blanks;
+	port_blank_wait(&blanks, first - 5);
+	port_blank_wait(&blanks, first);
+	test_check("a blank that has come is not waited for", blanks == first);
+	awaited = -1;
 	port_vblank_stop();
 	printf("waits for a blank checked\n");
 	return test_done();
