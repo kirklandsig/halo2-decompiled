@@ -806,7 +806,7 @@ void c_projectile_object_impact_effect_event::v9(long data_size, void const *pay
 	bitstream_write_direction(stream, &event->normal);
 	bitstream_write_buffer(stream, &event->material_index, k_impact_material_bits);
 	stream_write_checked(stream, event->node_index, k_impact_node_bits);
-	stream_write_bit(stream, event->has_stopped);
+	stream_write_bit(stream, event->use_attached_effect);
 }
 
 // Read a world impact. Playback checks the definition and scales.
@@ -841,7 +841,7 @@ bool c_projectile_object_impact_effect_event::v10(long data_size, void *payload,
 	direction_unpack_unit_vector(packed_normal, &event->normal);
 	bitstream_read_buffer(stream, &event->material_index, k_impact_material_bits);
 	event->node_index = bitstream_read_number(stream, k_impact_node_bits);
-	event->has_stopped = bitstream_read_flag(stream);
+	event->use_attached_effect = bitstream_read_flag(stream);
 	return true;
 }
 

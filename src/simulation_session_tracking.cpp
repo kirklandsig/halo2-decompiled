@@ -666,11 +666,11 @@ static __forceinline void watcher_player_add(s_simulation_world_owner *watcher,
 {
 	s_simulation_player_update *update;
 	long slot;
-	bool occupied;
-	simulation_player_collection_find_slot(&watcher->players, player_index, &source->key, &slot, &occupied);
+	bool remove_occupant;
+	simulation_player_collection_find_slot(&watcher->players, player_index, &source->key, &slot, &remove_occupant);
 	if (slot != NONE && slot != player_index)
 		simulation_player_collection_swap(&watcher->players, player_index, &updates[++*count - 1], slot);
-	if (occupied)
+	if (remove_occupant)
 		collection_remove_player(&watcher->players, player_index, &updates[++*count - 1]);
 	update = &updates[++*count - 1];
 	player_update_set(update, _player_change_add, player_index, NULL, source, machine);

@@ -241,7 +241,7 @@ void __stdcall election_encode(s_bitstream *stream, long size, s_network_message
 	for (long index = 0; index < message->map.machine_count; index++)
 		bitstream_write_buffer(stream, &message->map.machines[index], k_machine_address_bits);
 	stream_write_checked(stream, message->map.reachable_mask, k_session_mask_bits);
-	stream_write_checked(stream, message->map.connected_mask, k_session_mask_bits);
+	stream_write_checked(stream, message->map.agreement_mask, k_session_mask_bits);
 }
 
 // A proposal can list up to 16 machines. Both masks must refer only to machines in that list.
@@ -264,11 +264,11 @@ bool __stdcall election_decode(s_bitstream *stream, long size, s_network_message
 	else
 		valid = false;
 	message->map.reachable_mask = bitstream_read_number(stream, k_session_mask_bits);
-	message->map.connected_mask = bitstream_read_number(stream, k_session_mask_bits);
+	message->map.agreement_mask = bitstream_read_number(stream, k_session_mask_bits);
 	if (valid && !stream_overflowed(stream))
 	{
 		if (mask_fits(message->map.reachable_mask, message->map.machine_count) &&
-			mask_fits(message->map.connected_mask, message->map.machine_count))
+			mask_fits(message->map.agreement_mask, message->map.machine_count))
 			return true;
 	}
 	return false;

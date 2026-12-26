@@ -92,7 +92,7 @@ struct s_game_options
 {
 	long game_type; /* e_game_loop_state. Validation also accepts 4 and 5 without a roster. */
 	char simulation_mode; /* _simulation_local through _simulation_distributed_authority. Validation also accepts 0. */
-	byte network_session_kind; /* one plus e_network_session_type, or zero without a session */
+	byte network_session_type_plus_one; /* one plus e_network_session_type, or zero without a session */
 	short ticks_per_second; /* 1 to 300, normally half the display refresh rate */
 	byte game_id[sizeof(__int64)]; /* generated for a new game or supplied by the session */
 	long initial_random_state; /* seed shared by all machines */

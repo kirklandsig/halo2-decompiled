@@ -1160,7 +1160,7 @@ void c_weapon_fire_event::v9(long data_size, void const *payload, s_bitstream *s
 		stream_write_checked(stream, event->node, k_impact_node_bits);
 		simulation_write_relative_position(stream, k_impact_position_bits, event->position);
 	}
-	simulation_write_aim_target(&event->relevance, stream);
+	simulation_write_aim_target(&event->aim_target, stream);
 	bitstream_write_direction(stream, &event->direction);
 	stream_write_bit(stream, event->has_lock_target);
 	if (event->has_lock_target)
@@ -1189,7 +1189,7 @@ bool c_weapon_fire_event::v10(long data_size, void *payload, s_bitstream *stream
 		event->node = (short)bitstream_read_number(stream, k_impact_node_bits);
 		simulation_read_relative_position(stream, k_impact_position_bits, event->position);
 	}
-	bool aim_valid = simulation_read_aim_target(stream, &event->relevance);
+	bool aim_valid = simulation_read_aim_target(stream, &event->aim_target);
 	result = result && aim_valid;
 	long direction = bitstream_read_number(stream, k_direction_bits);
 	direction_unpack_unit_vector(direction, &event->direction);

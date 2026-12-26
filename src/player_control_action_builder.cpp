@@ -30,7 +30,7 @@ enum
 	k_maximum_hold_frames = 0x7f,
 	_slot_signed_in_bit = 4,
 	_profile_recenter_pitch_bit = 3,
-	k_session_kind_blocks_lowering = 3,
+	k_online_session_type_plus_one = 3,
 	k_raise_weapon_on_melee_or_fire = (1 << _input_melee_bit) | (1 << _input_fire_bit),
 	// Bit 22 is secondary fire for the offhand weapon. The gamepad sets neither bit here.
 	k_raise_weapon_bits_9_and_22 = (1 << 9) | (1 << _unit_input_offhand_secondary_bit),
@@ -50,7 +50,7 @@ enum
 #define k_pitch_wrap_origin 3.1415927410125732f
 
 CHECK_OFFSET(s_player_slot_head, settings, 0x18 + offsetof(s_player_profile, type_flags));
-CHECK_OFFSET(s_current_game, network_session_kind, 0xd);
+CHECK_OFFSET(s_current_game, network_session_type_plus_one, 0xd);
 CHECK_OFFSET(s_player_control_globals_view, entries, 0x14);
 CHECK_SIZE(s_player_control_view, sizeof(s_player_control_action_state));
 
@@ -230,9 +230,9 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 			control_state->can_recenter_pitch = false;
 
 		// The first test is always true; it stays here to match the original's code.
-		// Session kind 3 is online play, which blocks the lower-weapon toggle.
+		// Online play blocks the lower-weapon toggle.
 		if ((byte *)g_current_game + offsetof(s_current_game, game_type) &&
-			g_current_game->network_session_kind != k_session_kind_blocks_lowering)
+			g_current_game->network_session_type_plus_one != k_online_session_type_plus_one)
 		{
 			// Toggle the lowered pose on a new press. Attacks clear the toggle.
 			bool toggle = false;

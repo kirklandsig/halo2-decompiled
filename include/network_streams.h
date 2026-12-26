@@ -66,7 +66,7 @@ enum e_packet_read_result
 
 struct s_network_stream_header;
 
-/* The head slot holds sequence number oldest + 1. The window includes newest,
+/* The head slot holds sequence number last_retired + 1. The window includes newest,
    so equal bounds mean the window is empty. Link connections read the bounds through
    s_network_stream_header in link_connection.h. */
 struct s_sequence_window
@@ -75,7 +75,7 @@ struct s_sequence_window
 	byte unknown01[3];
 	long capacity;  /* maximum sequence span */
 	long newest;
-	long oldest;
+	long last_retired;
 	long size;  /* number of ring slots, used to wrap head */
 	long head;
 	long count;  /* includes gaps between arrivals */
@@ -224,7 +224,7 @@ public:
 	long m_owner;  /* the connection passes zero at allocation */
 	s_sequence_window m_acknowledgement_window;
 	s_sequence_window m_message_window;
-	long m_next_sequence;  /* last packet processed in send order */
+	long m_last_processed_sequence;  /* in send order */
 	long m_bytes;  /* bytes still waiting for their turn in send order */
 	word m_acknowledgements[k_sent_packet_window_size];     /* one if the packet has come in */
 	s_sent_packet m_messages[k_sent_packet_window_size];
@@ -249,7 +249,7 @@ CHECK_SIZE(s_sequence_window, 0x1c);
 CHECK_SIZE(c_network_message_stream, 0x2850);
 CHECK_SIZE(c_network_acknowledgement_stream, 0x97c);
 CHECK_LAYOUT(offsetof(c_network_acknowledgement_stream, m_message_window) == 0x28 &&
-	offsetof(c_network_acknowledgement_stream, m_next_sequence) == 0x44 &&
+	offsetof(c_network_acknowledgement_stream, m_last_processed_sequence) == 0x44 &&
 	offsetof(c_network_acknowledgement_stream, m_bytes) == 0x48 &&
 	offsetof(c_network_acknowledgement_stream, m_last_sequence) == 0x94c &&
 	offsetof(c_network_acknowledgement_stream, m_round_trip_minimum) == 0x968);

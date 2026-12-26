@@ -72,7 +72,7 @@ bool system_link_search_start(s_session_search_result *entries, long count)
 		g_network_link_globals.system_link.active = true;
 		g_network_link_globals.system_link.has_list_changed = false;
 		g_network_link_globals.system_link.last_query_time = 0;
-		transport_get_random_identifier((byte *)&g_network_link_globals.system_link.session_id);
+		transport_get_random_identifier((byte *)&g_network_link_globals.system_link.search_id);
 		g_network_link_globals.search_slot_count = count;
 		g_network_link_globals.search_results = entries;
 		// Reading the count back before clearing the entries matches the original's code.
@@ -114,7 +114,7 @@ void system_link_search_update(void)
 			s_network_message_session_query query;
 			memset(&query, 0, sizeof(query));
 			query.version = k_session_query_version;
-			query.session_id = g_network_link_globals.system_link.session_id;
+			query.session_id = g_network_link_globals.system_link.search_id;
 			s_network_address_and_port address;
 			address.address_length = k_ipv4_address_length;
 			address.ipv4_address = NONE;	/* every machine */

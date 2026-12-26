@@ -107,9 +107,9 @@ struct s_network_observer_channel
 	s_network_samples congestion_samples;     /* Both late and lost packets count. */
 
 	/* A timed send advances both clocks before the burst limit can defer the packet. */
-	long last_send_time;
+	long send_clock_time;
 	byte unknown474[4];
-	__int64 last_send_vblank_count;
+	__int64 send_clock_vblank_count;
 
 	/* Shared limits apply before a channel gets its own budget. NONE means no budget or burst limit.
 	   A negative packet rate allows an immediate send. Zero suppresses sending. */
@@ -189,7 +189,7 @@ struct s_network_observer_channel
 };
 CHECK_SIZE(s_network_observer_channel, 0x528);
 CHECK_OFFSET(s_network_observer_channel, loss_samples, 0x250);
-CHECK_OFFSET(s_network_observer_channel, last_send_time, 0x470);
+CHECK_OFFSET(s_network_observer_channel, send_clock_time, 0x470);
 CHECK_OFFSET(s_network_observer_channel, shared_budget, 0x480);
 CHECK_OFFSET(s_network_observer_channel, active, 0x48c);
 CHECK_OFFSET(s_network_observer_channel, sent_bytes, 0x4a4);
@@ -251,7 +251,7 @@ struct s_network_observer : public c_connection_owner
 	long cycle_start_time;          /* NONE before the first measurement cycle. */
 	bool cycle_reset_pending;
 	bool undo_probes_pending;
-	bool should_sample_ceiling;     /* Use the total send rate after a shared cut. */
+	bool should_sample_sent_rate;     /* Use the total send rate after a shared cut. */
 	byte unknown4f3f;
 	long probe_count;                /* Trials started in this round. */
 	long probe_limit;
@@ -323,7 +323,7 @@ void network_observer_mark_message(
 bool network_observer_channel_is_responsive(s_network_observer *observer, long owner, long channel_index);
 
 /* True when the connection has an active simulation callback on the authority. */
-bool __fastcall link_connection_owner_active(s_link_connection *connection);
+bool __fastcall link_connection_has_active_callback(s_link_connection *connection);
 
 /* Requires peak and smoothed rates and at least one complete measurement period. Returns both rates
    in bits per second and the fraction of completed periods that were unconstrained. Failure writes nothing. */
@@ -342,7 +342,7 @@ bool __fastcall network_observer_channel_has_voice(long channel_index, bool targ
 
 /* True when a link to or from a host is due for a reliable packet after a gap in reliable sends.
    Any owner can identify the link once the connection reaches the establishing state. */
-bool __fastcall network_observer_channel_has_host(s_network_observer *observer, long channel_index);
+bool __fastcall network_observer_channel_needs_host_keepalive(s_network_observer *observer, long channel_index);
 
 /* Adds the owner to the channel matching the full remote address and returns its index.
    A connected channel immediately tells the owner its sequence number. A new address needs

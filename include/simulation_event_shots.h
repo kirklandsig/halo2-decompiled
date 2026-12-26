@@ -17,7 +17,7 @@ enum
 	k_impact_position_bits = 12
 };
 
-/* A world impact ends after the material. An object impact adds the stop flag and hit node.
+/* A world impact ends after the material. An object impact adds the choice of effect and the hit node.
    The codec reads an unsigned node and a vector. s_collision_target_event_data builds the two
    parts separately. Playback uses a point and a signed node in s_projectile_object_hit. */
 struct s_projectile_impact_payload
@@ -30,10 +30,10 @@ struct s_projectile_impact_payload
 	vector3f normal;
 	word material_index;
 	byte unknown32[2];
-	bool has_stopped;
+	bool use_attached_effect;
 	dword node_index;
 };
-CHECK_OFFSET(s_projectile_impact_payload, has_stopped, 0x34);
+CHECK_OFFSET(s_projectile_impact_payload, use_attached_effect, 0x34);
 CHECK_OFFSET(s_projectile_impact_payload, node_index, 0x38);
 CHECK_SIZE(s_projectile_impact_payload, 0x3c);
 
@@ -54,7 +54,7 @@ struct s_weapon_fire_event_data
 		real position[sizeof(point3f) / sizeof(real)];
 	};
 	vector3f direction;
-	s_aim_target_result relevance; /* Aim target and strengths of the gunner or weapon carrier. */
+	s_aim_target_result aim_target; /* With the strengths, from the gunner or weapon carrier. */
 	bool has_lock_target;
 	byte unknown39[3];
 	long target_entity_index;
@@ -63,7 +63,7 @@ struct s_weapon_fire_event_data
 CHECK_SIZE(s_weapon_fire_event_data, 0x44);
 CHECK_OFFSET(s_weapon_fire_event_data, has_relative_aim_point, 0xc);
 CHECK_OFFSET(s_weapon_fire_event_data, point, 0x10);
-CHECK_OFFSET(s_weapon_fire_event_data, relevance, 0x28);
+CHECK_OFFSET(s_weapon_fire_event_data, aim_target, 0x28);
 CHECK_OFFSET(s_weapon_fire_event_data, has_lock_target, 0x38);
 CHECK_OFFSET(s_weapon_fire_event_data, target_entity_index, 0x3c);
 CHECK_OFFSET(s_weapon_fire_event_data, target_marker_index, 0x40);
@@ -77,9 +77,9 @@ void __fastcall simulation_event_send_weapon_fire(
 	long weapon_index, long barrel_index, long target_index, long node_index, point3f const *point);
 
 /* The host reports only replicated projectiles. Hits on objects without an entity use the world
-   impact format, which omits the node and stop flag. */
+   impact format, which omits the node and the choice of effect. */
 void __fastcall simulation_event_send_projectile_impact(
-	long projectile_index, vector3f const *direction, s_collision_test_result const *collision, bool has_stopped,
+	long projectile_index, vector3f const *direction, s_collision_test_result const *collision, bool use_attached_effect,
 	real first_effect_scale, real second_effect_scale);
 
 #endif

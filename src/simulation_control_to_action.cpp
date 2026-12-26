@@ -73,5 +73,5 @@ void simulation_control_to_player_action(const s_simulation_control_packet *inpu
 		action->buttons |= k_offhand_dry_fire;
 	else
 		action->buttons &= ~k_offhand_dry_fire;
-	action->motion_sensor_active = input->motion_sensor_active;
+	action->has_reported_motion = input->has_reported_motion;
 }

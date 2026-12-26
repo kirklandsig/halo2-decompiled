@@ -109,7 +109,7 @@ bool __fastcall network_session_host_set_player_properties(
 	c_network_game_session *session, long player_index, const byte *properties);
 
 /* True only while disbanding or in either stage of host handoff, even if this machine plans to stay. */
-bool __fastcall network_session_is_leaving(c_network_game_session *session);
+bool __fastcall network_session_is_ending_or_moving(c_network_game_session *session);
 
 /* Use the local language until the session is live. */
 long __fastcall network_session_get_language(c_network_game_session *session);

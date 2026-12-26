@@ -240,7 +240,7 @@ void network_session_interface_clear_user(long user_index)
 }
 
 struct s_local_user_identifier;
-inline void machine_identifier_build(s_local_user_identifier *identifier, long index);
+inline void local_user_identifier_build(s_local_user_identifier *identifier, long index);
 
 // The caller needs a free slot. Without an online ID, the machine address and slot index form a local ID.
 // @retail 0x64610
@@ -260,7 +260,7 @@ long __stdcall network_session_interface_allocate_user(dword *xuid)
 	}
 	if (!xuid)
 	{
-		machine_identifier_build((s_local_user_identifier *)&generated, user_index);
+		local_user_identifier_build((s_local_user_identifier *)&generated, user_index);
 		xuid = (dword *)&generated;
 	}
 	s_session_interface_user *user = &g_network_session_interface_globals.users[user_index];

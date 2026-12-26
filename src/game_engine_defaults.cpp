@@ -91,7 +91,7 @@ struct s_player_update
 		long speed_scale_bits;
 		real speed_scale;
 	};
-	byte is_blocking_teleporter;
+	byte has_teleporter_warning;
 	byte unknown19;
 	short remaining_life_count;
 	long betrayer_slot_index;
@@ -503,7 +503,7 @@ bool c_game_engine::apply_player_update(short player_slot, dword mask, long stat
 			g_multiplayer_match_state->players[slot].waypoint_action = update->waypoint_action;
 		if (mask & k_player_update_teleporter_flag)
 		{
-			if (update->is_blocking_teleporter)
+			if (update->has_teleporter_warning)
 				player->flags_word |= (long)k_player_blocking_teleporter_flag;
 			else
 				player->flags_word &= ~(long)k_player_blocking_teleporter_flag;

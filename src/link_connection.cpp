@@ -236,7 +236,7 @@ long link_connection_get_reliable_pending(s_link_connection *connection)
 		(connection->flags & _link_connection_acknowledgement_stream_flag))
 	{
 		c_network_acknowledgement_stream *stream = link_connection_acknowledgement_stream(connection);
-		result = stream->m_message_window.newest - stream->m_next_sequence;
+		result = stream->m_message_window.newest - stream->m_last_processed_sequence;
 	}
 	return result;
 }
@@ -267,7 +267,7 @@ long link_connection_send_capacity(s_link_connection *connection)
 		(connection->flags & _link_connection_message_stream_flag))
 	{
 		s_sequence_window *window = &network_message_stream_get(connection->message_stream_index)->m_message_window;
-		result = (window->oldest - window->newest + k_stream_window_size) << k_stream_fragment_size_shift;
+		result = (window->last_retired - window->newest + k_stream_window_size) << k_stream_fragment_size_shift;
 	}
 	return result;
 }

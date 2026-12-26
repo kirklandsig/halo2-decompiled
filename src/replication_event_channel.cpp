@@ -66,7 +66,7 @@ static __forceinline void replication_node_get_priority(c_replication_event_chan
 	queue->manager->rate_event(node, observers, priority, size);
 }
 
-// Offer events still owed to this machine. A bit in done_mask means a packet
+// Offer events still owed to this machine. A bit in in_flight_mask means a packet
 // already carries the event and we are waiting for delivery.
 // @retail 0x970b0
 long c_replication_event_channel::list_candidates(long observers, long max_count, void *entries)
@@ -83,7 +83,7 @@ long c_replication_event_channel::list_candidates(long observers, long max_count
 			if (count >= max_count)
 				break;
 			dword view_mask = 1 << view_index;
-			if ((node->active_mask & view_mask) != 0 && (node->done_mask & view_mask) == 0)
+			if ((node->active_mask & view_mask) != 0 && (node->in_flight_mask & view_mask) == 0)
 			{
 				// On expiry drop this recipient and release the event after the last one.
 				if (node->timeout != NONE && replication_node_get_age(node) >= node->timeout)
@@ -248,7 +248,7 @@ void c_replication_event_channel::write_item(s_replication_event_node *node, lon
 				link->node = node;
 				pending--;
 				in_flight_event_count++;
-				node->done_mask |= 1 << view_index;
+				node->in_flight_mask |= 1 << view_index;
 			}
 			else
 			{
@@ -381,7 +381,7 @@ void c_replication_event_channel::settle_packet_events(long key, bool is_deliver
 	{
 		s_replication_event_node *node = current->node;
 		s_replication_packet_event_link *next = current->next;
-		node->done_mask &= ~(1 << view_index);
+		node->in_flight_mask &= ~(1 << view_index);
 		in_flight_event_count--;
 		if (!is_delivered)
 			pending++;

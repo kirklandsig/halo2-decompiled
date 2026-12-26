@@ -61,10 +61,10 @@ struct s_stream_message_payload
 };
 CHECK_OFFSET(s_stream_message_payload, encoded_message, sizeof(dword));
 
-// The first slot holds oldest + 1. The count includes gaps left by out-of-order arrivals.
+// The first slot holds last_retired + 1. The count includes gaps left by out-of-order arrivals.
 static inline long sequence_window_count(s_sequence_window const *window)
 {
-	return window->newest - window->oldest;
+	return window->newest - window->last_retired;
 }
 
 static inline long sequence_window_first(s_sequence_window const *window)
@@ -75,9 +75,9 @@ static inline long sequence_window_first(s_sequence_window const *window)
 static inline long sequence_window_index(s_sequence_window const *window, long sequence)
 {
 	long index = NONE;
-	if (sequence > window->oldest && sequence <= window->newest)
+	if (sequence > window->last_retired && sequence <= window->newest)
 	{
-		long offset = sequence - window->oldest - 1;
+		long offset = sequence - window->last_retired - 1;
 		index = (offset + sequence_window_first(window)) % window->capacity;
 	}
 	return index;
@@ -86,7 +86,7 @@ static inline long sequence_window_index(s_sequence_window const *window, long s
 static inline void sequence_window_reset(s_sequence_window *window, long sequence)
 {
 	window->newest = sequence;
-	window->oldest = sequence;
+	window->last_retired = sequence;
 	window->head = 0;
 	window->count = 0;
 }
@@ -109,7 +109,7 @@ static inline void sequence_window_extend(s_sequence_window *window, long sequen
 // The packet loops inline the window advance to match the original's code. Retirement calls sequence_window_advance_to.
 static inline void sequence_window_advance(s_sequence_window *window, long sequence)
 {
-	long advance = sequence - window->oldest;
+	long advance = sequence - window->last_retired;
 	if (advance > 0)
 	{
 		if (window->count >= advance)
@@ -117,7 +117,7 @@ static inline void sequence_window_advance(s_sequence_window *window, long seque
 			window->head = (window->head + advance) % window->size;
 			window->count -= advance;
 		}
-		window->oldest = sequence;
+		window->last_retired = sequence;
 	}
 }
 
@@ -178,7 +178,7 @@ static inline void free_block(void *block)
 static __forceinline void sequence_window_restart(s_sequence_window *window)
 {
 	window->newest = 0;
-	window->oldest = 0;
+	window->last_retired = 0;
 	window->head = 0;
 	window->count = 0;
 	window->valid = true;
@@ -195,7 +195,7 @@ void message_stream_reset(s_network_stream_header *header)
 		// Both loops query each block inline to match the original's code. The results are discarded.
 		if (sequence_window_count(&stream->m_message_window))
 		{
-			for (long sequence = stream->m_message_window.oldest + 1; sequence <= stream->m_message_window.newest; sequence++)
+			for (long sequence = stream->m_message_window.last_retired + 1; sequence <= stream->m_message_window.newest; sequence++)
 			{
 				s_stream_message *message;
 				long index = sequence_window_index(&stream->m_message_window, sequence);
@@ -217,7 +217,7 @@ void message_stream_reset(s_network_stream_header *header)
 		// Only occupied slots in the receive window own storage.
 		if (sequence_window_count(&stream->m_fragment_window))
 		{
-			for (long sequence = stream->m_fragment_window.oldest + 1; sequence <= stream->m_fragment_window.newest; sequence++)
+			for (long sequence = stream->m_fragment_window.last_retired + 1; sequence <= stream->m_fragment_window.newest; sequence++)
 			{
 				s_stream_fragment *fragment;
 				long index = sequence_window_index(&stream->m_fragment_window, sequence);
@@ -253,7 +253,7 @@ bool c_network_message_stream::has_data(bool *pending)
 	bool result = false;
 	if (sequence_window_count(&m_message_window))
 	{
-		for (long sequence = m_message_window.oldest + 1; sequence <= m_message_window.newest; sequence++)
+		for (long sequence = m_message_window.last_retired + 1; sequence <= m_message_window.newest; sequence++)
 		{
 			s_stream_message *message;
 			long index = sequence_window_index(&m_message_window, sequence);
@@ -296,7 +296,7 @@ inline s_stream_fragment *message_stream_get_fragment(c_network_message_stream *
 bool message_stream_add_fragment(c_network_message_stream *stream, long sequence, bool is_final_fragment,
 	word bit_count, void const *fragment_data, long fragment_size)
 {
-	if (sequence <= stream->m_fragment_window.oldest)
+	if (sequence <= stream->m_fragment_window.last_retired)
 		return true;
 
 	// Open empty slots through the requested sequence, up to the window limit.
@@ -350,7 +350,7 @@ bool c_network_message_stream::write_packet(
 		{
 			// Walk the queue in order, skipping fragments still in flight.
 			long previous_sequence = NONE;
-			for (long sequence = m_message_window.oldest + 1; sequence <= m_message_window.newest; sequence++)
+			for (long sequence = m_message_window.last_retired + 1; sequence <= m_message_window.newest; sequence++)
 			{
 				long index = sequence_window_index(&m_message_window, sequence);
 				s_stream_message *message = 0;
@@ -467,7 +467,7 @@ long c_network_message_stream::read_packet(long *identifier, s_bitstream *stream
 						delta += k_fragment_sequence_count;
 					sequence = delta + m_fragment_window.newest;
 					if (sequence - m_fragment_window.newest > k_fragment_sequence_tolerance ||
-						m_fragment_window.oldest - sequence > k_fragment_sequence_tolerance)
+						m_fragment_window.last_retired - sequence > k_fragment_sequence_tolerance)
 					{
 						fragment_result = _packet_read_rejected;
 						break;
@@ -547,13 +547,13 @@ void acknowledgement_stream_reset(s_network_stream_header *header)
 
 	// The order of these writes matches the original's code.
 	*(volatile long *)&stream->m_message_window.newest = sequence;
-	*(volatile long *)&stream->m_message_window.oldest = sequence;
+	*(volatile long *)&stream->m_message_window.last_retired = sequence;
 	*(volatile long *)&stream->m_message_window.head = 0;
 	stream->m_message_window.count = 0;
 	stream->m_message_window.valid = true;
 	sequence_window_reset(&stream->m_acknowledgement_window, 0);
 	*(volatile bool *)&stream->m_acknowledgement_window.valid = false;
-	*(volatile long *)&stream->m_next_sequence = sequence;
+	*(volatile long *)&stream->m_last_processed_sequence = sequence;
 
 	// Retransmission starts with the configured times. Losses can add backoff before the first reply.
 	stream->m_bytes = 0;
@@ -595,7 +595,7 @@ void c_network_acknowledgement_stream::advance_acknowledgements()
 	{
 		do
 		{
-			long sequence = m_acknowledgement_window.oldest + 1;
+			long sequence = m_acknowledgement_window.last_retired + 1;
 			word *acknowledgement;
 			long index = sequence_window_index(&m_acknowledgement_window, sequence);
 			acknowledgement = 0;
@@ -688,14 +688,14 @@ long c_network_acknowledgement_stream::read_acknowledgement(
 	}
 	else
 	{
-		while (m_acknowledgement_window.oldest < peer_base)
-			sequence_window_advance(&m_acknowledgement_window, m_acknowledgement_window.oldest + 1);
+		while (m_acknowledgement_window.last_retired < peer_base)
+			sequence_window_advance(&m_acknowledgement_window, m_acknowledgement_window.last_retired + 1);
 	}
 
 	// Only an unnumbered packet may sit exactly on the lower bound.
-	if (peer_sequence <= m_acknowledgement_window.oldest)
+	if (peer_sequence <= m_acknowledgement_window.last_retired)
 	{
-		if (peer_sequence != m_acknowledgement_window.oldest || has_sequence)
+		if (peer_sequence != m_acknowledgement_window.last_retired || has_sequence)
 			return _packet_read_rejected;
 	}
 	return _packet_read_done;
@@ -748,18 +748,18 @@ long c_network_acknowledgement_stream::apply_acknowledgements(
 	if (message)
 		base_at_send = acknowledged - message->distance;
 	else
-		base_at_send = m_next_sequence;
+		base_at_send = m_last_processed_sequence;
 	is_send_window_clear = false;
-	if (acknowledged <= m_message_window.oldest)
+	if (acknowledged <= m_message_window.last_retired)
 	{
-		if (acknowledged < m_message_window.oldest - g_network_configuration.stale_ack_tolerance)
+		if (acknowledged < m_message_window.last_retired - g_network_configuration.stale_ack_tolerance)
 			result = _packet_read_rejected;
 	}
 	else
 	{
 		// Walk backwards from the explicit receipt. Bit zero describes its predecessor.
 		long first_mask_sequence = acknowledged - 1;
-		for (long current = acknowledged; current > m_message_window.oldest; current--)
+		for (long current = acknowledged; current > m_message_window.last_retired; current--)
 		{
 			long bit = first_mask_sequence - current;
 			s_sent_packet *entry = acknowledgement_stream_get_message(this, current);
@@ -774,7 +774,7 @@ long c_network_acknowledgement_stream::apply_acknowledgements(
 				{
 					delivered = true;
 					// Beyond the mask, leave packets already processed at send time alone.
-					if (current <= m_next_sequence && current <= base_at_send)
+					if (current <= m_last_processed_sequence && current <= base_at_send)
 						delivered = false;
 				}
 
@@ -795,7 +795,7 @@ long c_network_acknowledgement_stream::apply_acknowledgements(
 		}
 	}
 
-	if (acknowledged == m_message_window.newest && m_next_sequence == m_message_window.newest && complete)
+	if (acknowledged == m_message_window.newest && m_last_processed_sequence == m_message_window.newest && complete)
 		is_send_window_clear = true;
 	return result;
 }
@@ -922,7 +922,7 @@ bool c_network_acknowledgement_stream::get_next_send(long *event_type, long *seq
 {
 	// Taking the output's address keeps the pointer in its argument slot.
 	long *const *event_type_reference = &event_type;
-	long next = m_next_sequence + 1;
+	long next = m_last_processed_sequence + 1;
 	s_sent_packet *message;
 	long index = sequence_window_index(&m_message_window, next);
 	message = 0;
@@ -970,7 +970,7 @@ bool c_network_acknowledgement_stream::get_next_send(long *event_type, long *seq
 			pending_flags |= _sent_packet_processed_flag;
 			message->flags = pending_flags;
 			long remaining_bytes = m_bytes;
-			m_next_sequence = next;
+			m_last_processed_sequence = next;
 			remaining_bytes -= message->size;
 			m_bytes = remaining_bytes;
 		}
@@ -990,7 +990,7 @@ long c_network_acknowledgement_stream::get_next_event(long *sequence, long *size
 	{
 		// The original compiler needs this second assignment before the scan.
 		result = event_type;
-		for (long next = m_next_sequence + 1; next < m_message_window.newest; next++)
+		for (long next = m_last_processed_sequence + 1; next < m_message_window.newest; next++)
 		{
 			s_sent_packet *message = acknowledgement_stream_get_message(this, next);
 			word flags = message->flags;
@@ -1026,12 +1026,12 @@ long c_network_acknowledgement_stream::allocate_sequence(long send_time)
 		// Stay within reach of the highest acknowledged sequence and leave room to encode the distance.
 		long newest = m_message_window.newest;
 		if (m_last_sequence - newest + k_sent_packet_window_size > 0 &&
-			newest - m_message_window.oldest < m_message_window.capacity &&
-			newest - m_next_sequence + 1 < k_sent_packet_window_size)
+			newest - m_message_window.last_retired < m_message_window.capacity &&
+			newest - m_last_processed_sequence + 1 < k_sent_packet_window_size)
 		{
 			sequence = newest + 1;
 			sequence_window_extend(&m_message_window, sequence);
-			long distance = sequence - m_next_sequence;
+			long distance = sequence - m_last_processed_sequence;
 			is_send_window_clear = false;
 			s_sent_packet *message = acknowledgement_stream_get_message(this, sequence);
 			memset(message, 0, sizeof(*message));
@@ -1053,8 +1053,8 @@ static __forceinline bool acknowledgement_stream_can_retire_oldest(
 	bool result = false;
 	if (sequence_window_count(&stream->m_message_window))
 	{
-		long first = stream->m_message_window.oldest + 1;
-		if (first <= stream->m_next_sequence)
+		long first = stream->m_message_window.last_retired + 1;
+		if (first <= stream->m_last_processed_sequence)
 		{
 			s_sent_packet *message = acknowledgement_stream_get_message(stream, first);
 			word flags = message->flags;
@@ -1101,7 +1101,7 @@ void c_network_message_stream::message_retired(long identifier, bool delivered)
 	s_stream_message *message;
 	if (sequence_window_count(&m_message_window))
 	{
-		for (long sequence = m_message_window.oldest + 1; sequence <= m_message_window.newest; sequence++)
+		for (long sequence = m_message_window.last_retired + 1; sequence <= m_message_window.newest; sequence++)
 		{
 			long index = sequence_window_index(&m_message_window, sequence);
 			message = 0;
@@ -1121,7 +1121,7 @@ void c_network_message_stream::message_retired(long identifier, bool delivered)
 	// Free only the uninterrupted run of deliveries at the head of the queue.
 	while (sequence_window_count(&m_message_window))
 	{
-		long sequence = m_message_window.oldest + 1;
+		long sequence = m_message_window.last_retired + 1;
 		long index = sequence_window_index(&m_message_window, sequence);
 		message = 0;
 		if (index != NONE)
@@ -1306,7 +1306,7 @@ bool __stdcall message_stream_read_message(
 	if (sequence_window_count(&self->m_fragment_window))
 	{
 		// A gap before the first end marker leaves the whole message queued.
-		for (long sequence = self->m_fragment_window.oldest + 1; sequence <= self->m_fragment_window.newest; sequence++)
+		for (long sequence = self->m_fragment_window.last_retired + 1; sequence <= self->m_fragment_window.newest; sequence++)
 		{
 			s_stream_fragment *fragment = message_stream_get_fragment(self, sequence);
 			if (!fragment || !(fragment->flags & _stream_fragment_received_flag))
@@ -1331,7 +1331,7 @@ bool __stdcall message_stream_read_message(
 			// Copy through the first end marker, releasing each slot as it is consumed.
 			long payload_bytes = 0;
 			bool is_last = false;
-			for (long sequence = self->m_fragment_window.oldest + 1;
+			for (long sequence = self->m_fragment_window.last_retired + 1;
 				!is_last && sequence <= self->m_fragment_window.newest; sequence++)
 			{
 				long index = sequence_window_index(&self->m_fragment_window, sequence);
@@ -1416,7 +1416,7 @@ bool c_network_acknowledgement_stream::write_packet(
 {
 	// Even an unnumbered packet advertises the current send window.
 	long send_sequence = m_message_window.newest;
-	long send_distance = send_sequence - m_next_sequence;
+	long send_distance = send_sequence - m_last_processed_sequence;
 	stream_write_bit(stream, identifier != NONE);
 	stream_write_checked(stream, send_sequence & (k_packet_sequence_count - 1), k_packet_sequence_bits);
 	stream_write_checked(stream, send_distance, k_packet_distance_bits);
@@ -1453,7 +1453,7 @@ bool c_network_acknowledgement_stream::write_packet(
 			first_gap = NONE;
 			missing_mask = 0;
 			long gap_offset = 0;
-			for (; cursor > m_acknowledgement_window.oldest; cursor--, gap_offset++)
+			for (; cursor > m_acknowledgement_window.last_retired; cursor--, gap_offset++)
 			{
 				long mask_index = sequence_window_index(&m_acknowledgement_window, cursor);
 				word *mask_entry = 0;
@@ -1491,7 +1491,7 @@ bool c_network_acknowledgement_stream::write_packet(
 			stream_write_bit(stream, true);
 			stream_write_bit(stream, false);
 			stream_write_checked(stream, sequence_window_count(&m_acknowledgement_window) - 1, k_packet_distance_bits);
-			for (; ack_cursor > m_acknowledgement_window.oldest; ack_cursor--)
+			for (; ack_cursor > m_acknowledgement_window.last_retired; ack_cursor--)
 			{
 				long place_in_window = sequence_window_index(&m_acknowledgement_window, ack_cursor);
 				word *window_entry = 0;

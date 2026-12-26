@@ -152,7 +152,7 @@ struct s_game_engine_player_update
 	long respawn_ticks;
 	byte death_position[12];
 	real speed_scale;
-	bool is_blocking_teleporter;
+	bool has_teleporter_warning;
 	byte unknown19;
 	short remaining_life_count;
 	long betrayer_slot_index;
@@ -1383,7 +1383,7 @@ bool c_game_engine_player_entity_definition::v14(long is_creation, long requeste
 			stream_write_checked(stream, (char)update->waypoint_action, k_waypoint_action_bits);
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, k_player_teleporter_field, "blocking-teleporter-exists"))
-			bitstream_write_flag(stream, update->is_blocking_teleporter);
+			bitstream_write_flag(stream, update->has_teleporter_warning);
 		flags_writer_end(&writer);
 
 		// Only the first three samples depend on the validity bit.
@@ -1453,7 +1453,7 @@ bool c_game_engine_player_entity_definition::v15(long is_creation, dword *flags,
 	}
 	if (bitstream_read_flag(stream))
 	{
-		update->is_blocking_teleporter = bitstream_read_flag(stream);
+		update->has_teleporter_warning = bitstream_read_flag(stream);
 		update_flags |= 1 << k_player_teleporter_field;
 	}
 	if (bitstream_read_flag(stream))
@@ -1670,7 +1670,7 @@ void c_unit_melee_damage_event_definition::v9(long data_size, void const *payloa
 			stream_write_checked(stream, event->instance_index, k_instance_index_bits);
 		stream_write_checked(stream, event->collision_surface_index, k_collision_surface_bits);
 	}
-	bitstream_write_buffer(stream, event->location, k_melee_material_bits);
+	bitstream_write_buffer(stream, event->material_index_bytes, k_melee_material_bits);
 	bitstream_write_number(stream, real_to_long(event->scale * k_melee_scale_factor), k_melee_scale_bits);
 	stream_write_checked(stream, event->kind_and_modifier, k_damage_kind_bits);
 }
@@ -1898,7 +1898,7 @@ bool c_unit_melee_damage_event_definition::v10(long data_size, void *payload, s_
 		event->instance_index = NONE;
 		event->collision_surface_index = NONE;
 	}
-	bitstream_read_buffer(stream, event->location, k_melee_material_bits);
+	bitstream_read_buffer(stream, event->material_index_bytes, k_melee_material_bits);
 	event->scale = event_dequantize_real(bitstream_read_number(stream, k_melee_scale_bits), k_melee_scale_maximum, 0.0f, 1.0f);
 	event->kind_and_modifier = (byte)bitstream_read_number(stream, k_damage_kind_bits);
 	return true;

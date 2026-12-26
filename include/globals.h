@@ -138,7 +138,7 @@ struct s_current_game
 
 	long game_type;  /* e_game_loop_state. */
 	char simulation_mode;  /* Local (1), synchronous client or host (2, 3), distributed client or host (4, 5). */
-	byte network_session_kind;  /* Session type plus one, zero without a session. */
+	byte network_session_type_plus_one;  /* Session type plus one, zero without a session. */
 	short ticks_per_second;  /* Normal rate before speed changes. */
 	long id_a;  /* Low and high words of the random game ID. */
 	long id_b;

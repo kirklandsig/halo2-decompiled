@@ -81,7 +81,7 @@ enum
 	k_player_weapon_limit = 2,
 	k_player_vehicle_ban_flag = 0x800,
 	k_vitality_player_left_flag = 0x400,
-	k_unit_motion_sensor_active = 0x40000000,
+	k_unit_reported_motion = 0x40000000,
 	k_interaction_object_limit = 64,
 	k_touch_object_limit = 16,
 	k_interaction_skip_mask = k_object_garbage_flag | k_object_projectile_flag |
@@ -1603,10 +1603,10 @@ void player_apply_action_to_unit(long player_index, long unit_index, s_player_ac
 	memcpy(&control.tail, &input->target_object_index, sizeof(control.tail));
 
 	dword *flags = &((s_unit_record *)interaction_object_get(g_object_headers, unit_index))->state_flags;
-	if (input->motion_sensor_active)
-		*flags |= (long)k_unit_motion_sensor_active;
+	if (input->has_reported_motion)
+		*flags |= (long)k_unit_reported_motion;
 	else
-		*flags &= ~(long)k_unit_motion_sensor_active;
+		*flags &= ~(long)k_unit_reported_motion;
 	unit_apply_control_state(unit_index, &control);
 }
 

@@ -288,7 +288,7 @@ struct s_replication_event_node
 	void *data;
 	long size;  /* Bytes in the copy of the payload. */
 	dword active_mask;  /* Views still owed this event, including packets in flight. */
-	dword done_mask;    /* Views with a packet carrying this event in flight. */
+	dword in_flight_mask;    /* Views with a packet carrying this event in flight. */
 	s_replication_event_node *next;
 };
 

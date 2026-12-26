@@ -161,13 +161,13 @@ bool network_session_start_game(c_network_game_session *session, bool require_pl
 			switch (network_type)
 			{
 			case _network_session_type_offline:
-				settings->network_session_kind = 1 + _network_session_type_offline;
+				settings->network_session_type_plus_one = 1 + _network_session_type_offline;
 				break;
 			case _network_session_type_system_link:
-				settings->network_session_kind = 1 + _network_session_type_system_link;
+				settings->network_session_type_plus_one = 1 + _network_session_type_system_link;
 				break;
 			case _network_session_type_online:
-				settings->network_session_kind = 1 + _network_session_type_online;
+				settings->network_session_type_plus_one = 1 + _network_session_type_online;
 				break;
 			}
 			*(__int64 *)(storage.option_bytes + offsetof(s_game_options, game_id)) = game_id;

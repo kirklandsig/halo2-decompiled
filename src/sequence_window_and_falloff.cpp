@@ -10,7 +10,7 @@
 // @retail 0x1a4840
 void sequence_window_advance_to(s_sequence_window *window, long sequence)
 {
-	long advance = sequence - window->oldest;
+	long advance = sequence - window->last_retired;
 
 	if (advance > 0)
 	{
@@ -19,7 +19,7 @@ void sequence_window_advance_to(s_sequence_window *window, long sequence)
 			window->head = (window->head + advance) % window->size;
 			window->count -= advance;
 		}
-		window->oldest = sequence;
+		window->last_retired = sequence;
 	}
 }
 

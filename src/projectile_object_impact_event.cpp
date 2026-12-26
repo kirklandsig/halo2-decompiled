@@ -24,7 +24,7 @@ struct s_projectile_object_hit
 	vector3f normal;
 	word material_index;
 	byte unknown32[2];
-	bool has_stopped;
+	bool use_attached_effect;
 	byte unknown35[3];
 	long node_index;
 };
@@ -34,7 +34,7 @@ CHECK_OFFSET(s_projectile_object_hit, direction, 0xc);
 CHECK_OFFSET(s_projectile_object_hit, position, 0x18);
 CHECK_OFFSET(s_projectile_object_hit, normal, 0x24);
 CHECK_OFFSET(s_projectile_object_hit, material_index, 0x30);
-CHECK_OFFSET(s_projectile_object_hit, has_stopped, 0x34);
+CHECK_OFFSET(s_projectile_object_hit, use_attached_effect, 0x34);
 CHECK_OFFSET(s_projectile_object_hit, node_index, 0x38);
 CHECK_SIZE(s_projectile_object_hit, 0x3c);
 
@@ -59,9 +59,9 @@ bool c_projectile_object_impact_effect_event::v11(
 				&event->direction, &event->position, &event->normal, event->material_index, true,
 #if GAME_BUILD /* Without such a node (a hit without one arrives as 255) the effect follows the object's first. */
 				object_index, object_has_node(object_index, event->node_index) ? event->node_index : NONE,
-				event->has_stopped);
+				event->use_attached_effect);
 #else
-				object_index, event->node_index, event->has_stopped);
+				object_index, event->node_index, event->use_attached_effect);
 #endif
 		}
 	}

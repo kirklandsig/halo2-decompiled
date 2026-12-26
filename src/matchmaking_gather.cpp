@@ -73,12 +73,12 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 			property.remaining_gather_time = 0;
 			property.remaining_start_time = 0;
 			/* Only a new high in player count restarts the gather and start timers. */
-			if (match->player_count > state->last_player_count)
+			if (match->player_count > state->peak_player_count)
 			{
-				state->last_player_count = match->player_count;
-				state->last_player_time = time_now();
+				state->peak_player_count = match->player_count;
+				state->peak_player_time = time_now();
 			}
-			long since_peak_ms = network_session_time_since(state->last_player_time);
+			long since_peak_ms = network_session_time_since(state->peak_player_time);
 
 			if (!hopper)
 			{

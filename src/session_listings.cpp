@@ -15,7 +15,7 @@ static inline void session_listing_initialize(c_session_listing *listing, s_sess
 	listing->create_task_index = NONE;
 	listing->last_create_time = 0;
 	listing->update_task_index = NONE;
-	listing->properties_sent_ticks = 0;
+	listing->last_update_time = 0;
 	listing->delete_task_index = NONE;
 	listing->last_delete_time = 0;
 	listing->security_key_index = security_key_index;

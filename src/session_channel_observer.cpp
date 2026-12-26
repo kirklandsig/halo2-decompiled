@@ -107,7 +107,7 @@ long network_session_time_since_start(const s_session_id *session_id)
 
 // The simulation marks its callback active on the machine that runs the authoritative simulation.
 // @retail 0x75910
-bool link_connection_owner_active(s_link_connection *connection)
+bool link_connection_has_active_callback(s_link_connection *connection)
 {
 	s_connection_callback *callback = connection->callback;
 	return callback && callback->active;
@@ -739,7 +739,7 @@ bool network_observer_channel_has_voice(long channel_index, bool target, long *v
 
 // Any owner can request a priority packet to or from the host after a gap in reliable sends.
 // @retail 0x77940
-bool network_observer_channel_has_host(s_network_observer *observer, long channel_index)
+bool network_observer_channel_needs_host_keepalive(s_network_observer *observer, long channel_index)
 {
 	bool result = false;
 	s_network_observer_channel *channel = &observer->channels[channel_index];
@@ -884,12 +884,12 @@ void network_observer_update_connection(s_network_observer *observer, long chann
 			CHANNEL_MEMBER(real, channel, shared_rate) = k_unlimited_packet_rate;
 
 			// Backdate both clocks by one second so the first packet can go out.
-			CHANNEL_MEMBER(long, channel, last_send_time) = observer_time_get() - k_milliseconds_per_second;
+			CHANNEL_MEMBER(long, channel, send_clock_time) = observer_time_get() - k_milliseconds_per_second;
 			long refresh = g_video_refresh_rate;
 			if (refresh <= 0)
 				refresh = k_default_video_refresh_rate;
 			// Read the two halves of the refresh counter together.
-			CHANNEL_MEMBER(__int64, channel, last_send_vblank_count) =
+			CHANNEL_MEMBER(__int64, channel, send_clock_vblank_count) =
 				*(__int64 *)&g_main_time_last_frame_vblank_count - refresh;
 
 			// The observer uses this sequence to tell a replacement connection from the old one.
@@ -1138,7 +1138,7 @@ bool network_observer_initialize(s_network_observer *observer, void *packet_link
 	network_statistics_initialize(&observer->statistics_sent, observer->configuration->traffic_window_time);
 	observer->cycle_reset_pending = true;
 	observer->undo_probes_pending = false;
-	observer->should_sample_ceiling = false;
+	observer->should_sample_sent_rate = false;
 	observer->cycle_start_time = NONE;
 	observer->probe_update_time = observer_time_get();
 	observer->busiest_reduction_time = observer_time_get();
@@ -1681,7 +1681,7 @@ void s_network_observer::channel_reduce_bandwidth(long channel_index, bool pass_
 	observer->cycle_reset_pending = true;
 	observer->undo_probes_pending = true;
 	if (pass_on)
-		observer->should_sample_ceiling = true;
+		observer->should_sample_sent_rate = true;
 	network_observer_channel_reset_probe(observer, channel_index);
 }
 
@@ -2160,7 +2160,7 @@ void network_observer_update_bandwidth_cycle(s_network_observer *observer)
 		}
 
 		// After a cut that can affect other channels, smooth the send rate, including unacknowledged packets.
-		if (observer->should_sample_ceiling)
+		if (observer->should_sample_sent_rate)
 		{
 			long sample_count = 0;
 			long total_sent_rate = 0;
@@ -2194,7 +2194,7 @@ void network_observer_update_bandwidth_cycle(s_network_observer *observer)
 	}
 	observer->cycle_reset_pending = false;
 	observer->undo_probes_pending = false;
-	observer->should_sample_ceiling = false;
+	observer->should_sample_sent_rate = false;
 }
 
 // Find the largest number of voice recipients the connection can support in play and in the lobby.
@@ -2504,7 +2504,7 @@ static __forceinline long network_observer_list_budget_channels(s_network_observ
 	return listed_count;
 }
 
-static __forceinline long network_statistics_get_kilobits(s_network_statistics *statistics)
+static __forceinline long network_statistics_get_kilobits_per_second(s_network_statistics *statistics)
 {
 	real rate = (real)statistics->total.bytes * statistics->rate_scale;
 	rate *= k_bits_per_byte_real;
@@ -2566,7 +2566,7 @@ void network_observer_update_channel_budgets(s_network_observer *observer)
 		{
 			s_network_statistics *statistics = &observer->statistics_sent;
 			network_statistics_update(statistics);
-			long rate = network_statistics_get_kilobits(statistics);
+			long rate = network_statistics_get_kilobits_per_second(statistics);
 			if (observer->congested_tick_count >= observer->configuration->congested_check_count)
 			{
 				if (observer_time_since(observer->budget_reduction_time) >= observer->configuration->budget_reduction_wait_time)

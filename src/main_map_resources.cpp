@@ -312,7 +312,7 @@ void main_request_map_change(s_game_options const *options)
 	{
 		if (options)
 		{
-			if (options->network_session_kind)
+			if (options->network_session_type_plus_one)
 			{
 				return;
 			}

@@ -207,7 +207,7 @@ struct s_replication_entity_table
 	c_replication_entity_channel *channels[k_replication_entity_channel_count];
 	dword channel_mask;  /* one bit per attached sender */
 	s_replication_entity_slot slots[k_entity_slot_count];
-	long next_free;  /* first slot to search, possibly occupied */
+	long free_search_start;  /* first slot to search, possibly occupied */
 };
 
 /* Each channel keeps one entry per slot to track what the other machine knows. */

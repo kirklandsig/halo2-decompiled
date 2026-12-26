@@ -287,7 +287,7 @@ void simulation_control_from_player_action(s_simulation_control_packet *output, 
 		s_unit_record *object = control_unit_get(object_index);
 		output->weapons.bits = object->weapon_set;
 		output->zoom_level = object->zoom_level;
-		output->motion_sensor_active = motion_sensor_object_moving(object_index);
+		output->has_reported_motion = motion_sensor_object_moving(object_index);
 	}
 	else
 	{

@@ -425,7 +425,7 @@ void network_session_send_to_members(c_network_game_session *session,
 
 // Removing a member may have cleared the last outstanding mode reply.
 // @retail 0x5a2e0
-void network_session_check_parameters_acknowledged(c_network_game_session *session)
+void network_session_check_mode_acknowledged(c_network_game_session *session)
 {
 	if (session_state_is_live(session) && session->is_session_host() && session->is_awaiting_mode_acks)
 	{
@@ -480,7 +480,7 @@ void network_session_remove_member(c_network_game_session *session, long member_
 	session->member_count--;
 	session->membership_version++;
 	session->membership_change_count++;
-	network_session_check_parameters_acknowledged(session);
+	network_session_check_mode_acknowledged(session);
 }
 
 // @retail 0x5fd10
@@ -1022,7 +1022,7 @@ bool network_session_host_set_player_properties(c_network_game_session *session,
 
 // This test covers disbanding and both stages of host handoff, even when the host plans to stay.
 // @retail 0x5af50
-bool network_session_is_leaving(c_network_game_session *session)
+bool network_session_is_ending_or_moving(c_network_game_session *session)
 {
 	long state = session->state;
 	if (state == _network_session_state_host_handoff || state == _network_session_state_disbanding ||
@@ -2526,7 +2526,7 @@ bool network_session_handle_election_refuse(c_network_game_session *session, con
 				*pending_members &= ~bit;
 			if (!(session->election.failed_member_mask & bit))
 				session->election.failed_member_mask |= bit;
-			if (session_peer_map_set_connected(&session->election.map, &session->members[member_index].identity, false))
+			if (session_peer_map_set_agreement(&session->election.map, &session->members[member_index].identity, false))
 				session->election.selection_time = network_session_time_now();
 			result = true;
 		}
@@ -2680,7 +2680,7 @@ bool network_session_member_leave(c_network_game_session *session, long member_i
 {
 	bool result = false;
 
-	if (!network_session_is_leaving(session))
+	if (!network_session_is_ending_or_moving(session))
 	{
 		s_session_id member_id = session->members[member_index].id;
 		s_session_id message = *(s_session_id *)&session->session_id_low;
@@ -3865,7 +3865,7 @@ void __stdcall network_session_update_election(c_network_game_session *session)
 				long machine_index = session_peer_map_find_machine(map, &session->members[i].identity);
 				bool agrees = false;
 				if (machine_index != NONE)
-					agrees = (map->connected_mask & (one << machine_index)) != 0;
+					agrees = (map->agreement_mask & (one << machine_index)) != 0;
 				if (!agrees)
 					missing_votes++;
 			}
@@ -4506,7 +4506,7 @@ bool __stdcall network_session_handle_election(c_network_game_session *session,
 				// Record agreement with the current choice or adopt the better proposal.
 				if (same_candidate)
 				{
-					if (session_peer_map_set_connected(map, sender_identity, true))
+					if (session_peer_map_set_agreement(map, sender_identity, true))
 						election->selection_time = network_clock_now();
 				}
 				else if (prefer_proposal)
@@ -4514,7 +4514,7 @@ bool __stdcall network_session_handle_election(c_network_game_session *session,
 					memcpy(&election->map, proposal, sizeof(proposal));
 					election->selected_host_index = candidate_index;
 					election->selection_time = network_clock_now();
-					session_peer_map_set_connected(map, local_identity, true);
+					session_peer_map_set_agreement(map, local_identity, true);
 				}
 				result = true;
 			}
@@ -4522,7 +4522,7 @@ bool __stdcall network_session_handle_election(c_network_game_session *session,
 			// Discard the sender's old vote if the proposals still disagree.
 			if (!same_candidate && !prefer_proposal)
 			{
-				if (session_peer_map_set_connected(map, sender_identity, false))
+				if (session_peer_map_set_agreement(map, sender_identity, false))
 					election->selection_time = network_clock_now();
 			}
 		}

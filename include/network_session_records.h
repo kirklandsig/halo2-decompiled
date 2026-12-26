@@ -194,7 +194,7 @@ enum e_join_refusal
 enum { _join_type_matchmaking = 2 };
 
 /* The flags of a user ID (XUID::dwUserFlags). An account's guests have a number in the two lowest bits. An ID
-   that a machine makes for a player without an account (machine_identifier_build) has the signature. */
+   that a machine makes for a player without an account (local_user_identifier_build) has the signature. */
 #define k_local_user_signature 0xbad00000
 enum { k_user_guest_number_mask = 3 };
 
@@ -592,7 +592,7 @@ struct s_session_peer_map
 	long machine_count;
 	s_machine_address machines[MAXIMUM_PLAYERS_PER_SESSION];
 	dword reachable_mask;
-	dword connected_mask;
+	dword agreement_mask;
 };
 CHECK_SIZE(s_session_peer_map, 0xc0);
 CHECK_OFFSET(s_session_peer_map, membership_version, 0x48);

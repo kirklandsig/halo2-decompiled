@@ -232,7 +232,7 @@ public:
 	virtual const char *describe_session_state();
 
 	long status;                    /* an e_matchmaking_status */
-	byte has_settled_host; /* The host has checked once for a better machine. */
+	byte has_attempted_handoff; /* The host has checked once for a better machine. */
 	byte unknown15[3];
 	long countdown_start_time; /* Network time in ms, zero until ready. */
 };
@@ -306,8 +306,8 @@ public:
 	byte is_timing_hosting;
 	byte unknowna65[3];
 	long hosting_start_time;
-	dword last_player_count; /* Largest player count so far while gathering. */
-	long last_player_time; /* Hosting began or the player count reached a new high. */
+	dword peak_player_count; /* Largest player count so far while gathering. */
+	long peak_player_time; /* Hosting began or the player count reached a new high. */
 	long unknowna74;                /* cleared when hosting begins */
 	byte is_timing_search;
 	byte unknowna79[3];
@@ -381,7 +381,7 @@ public:
 	virtual void enter(long previous_state, long data_size, long data);
 	virtual const char *describe_session_state();
 
-	byte has_settled_host; /* The host has checked once for a better machine. */
+	byte has_attempted_handoff; /* The host has checked once for a better machine. */
 };
 
 /* A join can start with a session description or wait for a lookup by ID. */
@@ -441,7 +441,7 @@ void __stdcall session_client_answer_all_requests(c_session_client *client, long
 bool network_session_start_game(c_network_game_session *session, bool require_playlist);
 
 /* Return true when this host can start. With bandwidth estimates enabled, try a handoff once. */
-bool network_session_host_settle_hosting(c_network_game_session *session, byte *has_settled_host);
+bool network_session_host_settle_hosting(c_network_game_session *session, byte *has_attempted_handoff);
 
 /* Only the host succeeds. It keeps an existing roster or builds one from players with assigned controllers. */
 bool network_session_build_game_roster(c_network_game_session *session);

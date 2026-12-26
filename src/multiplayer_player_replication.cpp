@@ -20,7 +20,7 @@ struct s_replicated_player_state
 	long respawn_ticks;
 	point3f death_position;
 	real speed_scale;
-	bool is_blocking_teleporter;
+	bool has_teleporter_warning;
 	byte unknown19;
 	short remaining_life_count;
 	long betrayer_slot_index;
@@ -105,9 +105,9 @@ void c_game_engine::build_player_update(short player_slot, dword *mask, long sta
 			state->waypoint_action = marker_action;
 			written_mask |= k_player_update_waypoint_flag;
 		}
-		if ((*mask & k_player_update_teleporter_flag) && state->is_blocking_teleporter != teleporter_warning_active)
+		if ((*mask & k_player_update_teleporter_flag) && state->has_teleporter_warning != teleporter_warning_active)
 		{
-			state->is_blocking_teleporter = teleporter_warning_active;
+			state->has_teleporter_warning = teleporter_warning_active;
 			written_mask |= k_player_update_teleporter_flag;
 		}
 

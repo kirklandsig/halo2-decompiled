@@ -89,13 +89,13 @@ CHECK_SIZE(s_collision_event_data, 0x34);
    in place of the material effects and sounds. */
 struct s_collision_target_event_data : s_collision_event_data
 {
-	bool has_stopped;
+	bool use_attached_effect;
 	byte unknown35[3];
 	long node_index;
 
 	s_collision_target_event_data()
 	{
-		memset(&has_stopped, 0, sizeof(s_collision_target_event_data) - sizeof(s_collision_event_data));
+		memset(&use_attached_effect, 0, sizeof(s_collision_target_event_data) - sizeof(s_collision_event_data));
 	}
 };
 CHECK_SIZE(s_collision_target_event_data, 0x3c);
@@ -168,10 +168,10 @@ void simulation_event_send_weapon_fire(
 					shot.slot = slot;
 					shot.definition_index = weapon->definition_index;
 					shot.barrel = barrel_index;
-					shot.relevance.primary_strength = 0;
-					shot.relevance.secondary_strength = 0;
-					shot.relevance.entity_identifier = NONE;
-					shot.relevance.marker_index = NONE;
+					shot.aim_target.primary_strength = 0;
+					shot.aim_target.secondary_strength = 0;
+					shot.aim_target.entity_identifier = NONE;
+					shot.aim_target.marker_index = NONE;
 					shot.direction = *g_real_math_forward3d;
 
 					// Immediate attachments need the hit point in the target node's coordinates.
@@ -190,10 +190,10 @@ void simulation_event_send_weapon_fire(
 						s_unit_record *unit = EVENT_UNIT(aim_unit_index);
 						s_object_relevance_source *aim = (s_object_relevance_source *)&unit->aim_target;
 						if (shot_target_is_sent(unit->controlling_player, barrel, aim))
-							send_shot_target(unit->controlling_player, aim, &shot.relevance);
+							send_shot_target(unit->controlling_player, aim, &shot.aim_target);
 #else
 						simulation_aim_target_to_entity((s_object_relevance_source *)&EVENT_UNIT(aim_unit_index)->aim_target,
-							&shot.relevance);
+							&shot.aim_target);
 #endif
 						unit_get_aim_direction(aim_unit_index, &shot.direction);
 					}
@@ -256,7 +256,7 @@ void simulation_event_send_projectile_impact(long projectile_index, vector3f con
 				impact.position = collision->point;
 				impact.material_index = collision->material_type;
 				impact.node_index = collision->node_index;
-				impact.has_stopped = use_attached_effect;
+				impact.use_attached_effect = use_attached_effect;
 				simulation_event_send_excluding_player(NONE, _simulation_event_projectile_object_impact,
 					k_impact_object_count, (long)&packet.target_index, sizeof(impact), &impact,
 					g_network_configuration.simulation_event_settings[_simulation_event_projectile_object_impact].send_timeout);

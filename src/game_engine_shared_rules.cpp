@@ -3836,7 +3836,7 @@ void game_engine_update_status_messages(void)
 }
 
 /* Copy both halves of the game ID together before seeding the weapon selection. */
-struct s_game_identifier_pair
+struct s_game_id_halves
 {
 	long id_a;
 	long id_b;
@@ -3880,7 +3880,7 @@ long game_engine_apply_weapon_set(long tag_index)
 		long weapon_set = g_current_game->signed_map_pickup_palette;
 		if (weapon_set == k_random_weapon_set)
 		{
-			s_game_identifier_pair ids = *(s_game_identifier_pair const *)&g_current_game->id_a;
+			s_game_id_halves ids = *(s_game_id_halves const *)&g_current_game->id_a;
 			dword seed = (ids.id_a ^ ids.id_b) * k_palette_seed_multiplier + k_palette_seed_increment;
 			weapon_set = (long)(seed >> k_palette_seed_shift) % k_random_weapon_set_count + k_first_random_weapon_set;
 		}

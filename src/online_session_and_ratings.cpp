@@ -59,7 +59,7 @@ void c_session_listing::initialize(long owner, long key_index)
 	update_task_index = NONE;
 	delete_task_index = NONE;
 	last_create_time = 0;
-	properties_sent_ticks = 0;
+	last_update_time = 0;
 	last_delete_time = 0;
 	security_key_index = key_index;
 	has_remote_listing = false;
@@ -76,7 +76,7 @@ void c_party_listing::initialize_party_listing(long owner)
 	create_task_index = NONE;
 	last_create_time = 0;
 	update_task_index = NONE;
-	properties_sent_ticks = 0;
+	last_update_time = 0;
 	delete_task_index = NONE;
 	last_delete_time = 0;
 	security_key_index = _session_key_party_listing;
@@ -672,7 +672,7 @@ void session_listing_update_properties(c_session_listing *listing)
 	s_session_listing_properties output;
 	bool send_immediately = false;
 	listing->fill_properties(&output);
-	long last = listing->properties_sent_ticks;
+	long last = listing->last_update_time;
 	if (!last || output.properties.party_size_mask != listing->info.output.properties.party_size_mask ||
 		output.properties.adjusted_minimum_level != listing->info.output.properties.adjusted_minimum_level ||
 		output.properties.maximum_level != listing->info.output.properties.maximum_level)
@@ -683,7 +683,7 @@ void session_listing_update_properties(c_session_listing *listing)
 	{
 		listing->info.output = output;
 		listing->update_task_index = online_match_session_update((const s_online_match_session_info *)&listing->info);
-		listing->properties_sent_ticks = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
+		listing->last_update_time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 	}
 }
 

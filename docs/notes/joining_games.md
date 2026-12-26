@@ -41,7 +41,7 @@ version, host member index and bandwidth estimate. A five-bit count precedes up 
 six-byte machine addresses. The decoder rejects counts above 16.
 
 Two 16-bit masks follow. Each bit refers to a position in the machine list. `reachable_mask`
-marks machines the proposed host can reach. `connected_mask` marks machines that agree on
+marks machines the proposed host can reach. `agreement_mask` marks machines that agree on
 that host. The decoder rejects a set bit outside the list in either mask or a stream overflow.
 
 ## Clock messages
