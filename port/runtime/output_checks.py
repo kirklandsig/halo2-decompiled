@@ -561,11 +561,11 @@ def overflow_report_checks(output, errors, mode):
 # (windows/start_crash.h; memory_test.cpp's crash way: byte 0x1230 of its block)
 WRITTEN_CODE_LINE_RE = re.compile(r"^port windows: the crash is in written code: (0x[0-9a-f]{8}) is byte 0x00001230 of "
                                   r"the block \"port test code\"$")
-# the runtime's line where the game's fixed memory cannot be had for want
-# of addresses above 2 GB (memory.c; memory_test.cpp's "low" way)
+# the runtime's line where the fixed memory cannot be had for want of
+# addresses above 2 GB (memory.c; memory_test.cpp's "low" way)
 LOW_MEMORY_WORDS = "port runtime: the game cannot run on this Windows"
-LOW_MEMORY_LINE_RE = re.compile("^" + LOW_MEMORY_WORDS + r": it needs a 64-bit one, and this is a 32-bit one\. \(The game's "
-                                r"memory, 0x80061000 to 0x83145000, lies past the highest address this system gives the "
+LOW_MEMORY_LINE_RE = re.compile("^" + LOW_MEMORY_WORDS + r": it needs a 64-bit one, and this is a 32-bit one\. \(The graphics "
+                                r"memory, 0xf314[05]000 to 0xf4000000, lies past the highest address this system gives the "
                                 r"program, 0x7ffeffff\.\)$")
 
 
@@ -677,7 +677,8 @@ def written_code_report_checks(output, errors, mode):
     that says what the game needs, once; in every other way, no such
     line."""
     if mode == "low":
-        said = [line for line in errors.replace("\r", "").splitlines() if line.startswith(("port runtime: the game's", LOW_MEMORY_WORDS))]
+        said = [line for line in errors.replace("\r", "").splitlines()
+                if line.startswith(("port runtime: the game", "port runtime: the graphics memory"))]
         return [("PASS" if len(said) == 1 and LOW_MEMORY_LINE_RE.match(said[0]) else "FAIL", "XPhysicalAlloc",
                  "says once that the system gives the program no such address and that the game needs a 64-bit "
                  "Windows")]

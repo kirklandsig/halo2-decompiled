@@ -502,24 +502,6 @@ static __attribute__((noreturn)) void port_physical_refused(uintptr_t start, siz
 {
 	unsigned long low = (unsigned long)start, high = (unsigned long)(start + length);
 	char line[PORT_PLACE_LINE], holder[PORT_PLACE_HOLDER];
-#ifdef _WIN32
-	{
-		/* a 32-bit Windows gives a program addresses below 0x80000000 */
-		unsigned long highest = (unsigned long)port_host_highest_address();
-		if (highest < high - 1)
-		{
-			snprintf(line, sizeof(line), "the game cannot run on this Windows: it needs a 64-bit one, and this is a "
-				"32-bit one. (The game's memory, 0x%08lx to 0x%08lx, lies past the highest address this system gives the "
-				"program, 0x%08lx.)", low, high, highest);
-			port_place_say(line);
-			port_places_end();
-		}
-	}
-#endif
-	/* the graphics memory's first place has the end of the game's: what keeps the one out keeps out both,
-	   and has been said */
-	if (__atomic_load_n(&port_twin_lacking, __ATOMIC_ACQUIRE))
-		port_places_end();
 	port_host_place_holder((const void *)start, length, holder, sizeof(holder));
 	snprintf(line, sizeof(line), "the game's memory (0x%08lx to 0x%08lx) could not be had: %s; the game "
 		"cannot run without it. " PORT_PLACE_HELP, low, high, holder);
@@ -686,6 +668,17 @@ static void port_twin_say_taken(uintptr_t from, uintptr_t to)
 	char line[PORT_PLACE_LINE], holder[PORT_PLACE_HOLDER], starts[60] = "";
 	if (__atomic_exchange_n(&port_twin_lacking, 1, __ATOMIC_ACQ_REL))
 		return;
+#ifdef _WIN32
+	/* a 32-bit Windows gives a program addresses below 0x80000000 alone */
+	if (port_host_highest_address() < to - 1)
+	{
+		snprintf(line, sizeof(line), "the game cannot run on this Windows: it needs a 64-bit one, and this is a "
+			"32-bit one. (The graphics memory, 0x%08lx to 0x%08lx, lies past the highest address this system gives the "
+			"program, 0x%08lx.)", (unsigned long)from, (unsigned long)to, (unsigned long)port_host_highest_address());
+		port_place_say(line);
+		return;
+	}
+#endif
 	port_host_place_holder((const void *)from, to - from, holder, sizeof(holder));
 	if (port_again_count)
 		snprintf(starts, sizeof(starts), ", after %d more start%s", port_again_count, port_again_count == 1 ? "" : "s");
