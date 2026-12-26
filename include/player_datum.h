@@ -168,8 +168,12 @@ struct s_player_datum
 	byte unknown1ae[2];
 	long betrayer_player_index;
 	long death_round_ticks;
-	// The current game type owns these bytes. Slayer tracks its target here.
-	long slayer_target_player_index;
+	// The current game type owns these bytes.
+	union
+	{
+		long slayer_target_player_index;
+		short ticks_in_hill;
+	};
 	byte unknown1bc[0x1c4 - 0x1bc];
 	short uncredited_kills;
 	byte unknown1c6[0x1d8 - 0x1c6];
@@ -234,6 +238,7 @@ CHECK_OFFSET(s_player_datum, remaining_life_count, 0x1ac);
 CHECK_OFFSET(s_player_datum, betrayer_player_index, 0x1b0);
 CHECK_OFFSET(s_player_datum, death_round_ticks, 0x1b4);
 CHECK_OFFSET(s_player_datum, slayer_target_player_index, 0x1b8);
+CHECK_OFFSET(s_player_datum, ticks_in_hill, 0x1b8);
 CHECK_OFFSET(s_player_datum, uncredited_kills, 0x1c4);
 CHECK_OFFSET(s_player_datum, marks, 0x1d8);
 CHECK_OFFSET(s_player_datum, spawn_count, 0x218);
