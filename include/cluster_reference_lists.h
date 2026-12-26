@@ -1,17 +1,36 @@
-/* Cluster partitions, which tell what is where in a level: for each cluster a list of the things in it,
-   and for each thing a list of the clusters it touches. */
+/* Each partition links objects or lights to clusters. Each item also lists the clusters it touches. */
 
 #ifndef CLUSTER_REFERENCE_LISTS_H
 #define CLUSTER_REFERENCE_LISTS_H
 
-struct s_cluster_partition;
+#include "data_array.h"
+#include "layout_checks.h"
+#include "object_lifecycle.h"
 
-/* Takes a thing out of every cluster it touches and releases the links in both directions. */
+// A cluster lists its items by datum index. Each link can carry a payload after the header.
+// The reverse list stores a cluster index in the same slot.
+struct s_data_reference
+{
+	short identifier;
+	byte unknown02[2];
+	long data_index;
+	long next_reference_index;
+};
+CHECK_SIZE(s_data_reference, 0xc);
+CHECK_OFFSET(s_data_reference, data_index, 4);
+CHECK_OFFSET(s_data_reference, next_reference_index, 8);
+
+inline byte *cluster_partition_datum(s_record_pool *pool, long index)
+{
+	return pool->data + (index & 0xffff) * pool->size;
+}
+
+/* Removes an item from every cluster it touches and releases the links in both directions. */
 void __fastcall cluster_partition_remove(
 	s_cluster_partition *partition, long data_index, long *first_cluster_reference);
 
-/* Copies a thing's new payload to its link in each cluster that it touches. reference_index is the first
-   link of the thing's own list. */
+/* Copies an item's new payload to its link in each cluster that it touches. reference_index is the first
+   link of the item's own list. */
 void __fastcall cluster_partition_update_payload(
 	s_cluster_partition *partition, long reference_index, long data_index, long payload_size,
 	void const *payload);

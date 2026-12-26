@@ -106,7 +106,9 @@ struct s_level_cluster
 	byte unknown94[0x98 - 0x94];
 	long instance_count;
 	word *instance_indices;
-	byte unknowna0[0xb0 - 0xa0];
+	byte unknowna0[0xa8 - 0xa0];
+	long instance_tree_count;  /* a positive count enables the ray query */
+	long instance_tree_code;  /* passed to c_havok_tree_shape */
 };
 CHECK_SIZE(s_level_cluster, 0xb0);
 CHECK_OFFSET(s_level_cluster, sky_index, 0x6e);
@@ -115,6 +117,9 @@ CHECK_OFFSET(s_level_cluster, flags, 0x80);
 CHECK_OFFSET(s_level_cluster, predicted_resources, 0x84);
 CHECK_OFFSET(s_level_cluster, portal_count, 0x8c);
 CHECK_OFFSET(s_level_cluster, instance_count, 0x98);
+CHECK_OFFSET(s_level_cluster, instance_indices, 0x9c);
+CHECK_OFFSET(s_level_cluster, instance_tree_count, 0xa8);
+CHECK_OFFSET(s_level_cluster, instance_tree_code, 0xac);
 
 /* A plane of the level with a fog behind it. planar_fog_index is a planar fog of the scenario. material_type is what a
    collision with the plane reports, or NONE for a plane that nothing hits. */
@@ -192,6 +197,25 @@ struct s_bsp3d_plane
 	real distance;
 };
 
+// The instance filter tests the flags in a full dword. Prism construction reads the fields separately.
+struct s_collision_bsp_surface_view
+{
+	short plane_index;
+	short first_edge_index;
+	union
+	{
+		dword flags_and_material;
+		struct
+		{
+			byte flags;
+			byte breakable_index;
+			short material_index;
+		};
+	};
+};
+CHECK_SIZE(s_collision_bsp_surface_view, 8);
+CHECK_OFFSET(s_collision_bsp_surface_view, flags_and_material, 4);
+
 struct s_bsp3d
 {
 	long node_count;
@@ -199,9 +223,14 @@ struct s_bsp3d
 	long plane_count;
 	s_bsp3d_plane *planes;
 	long leaf_count;
-	byte unknown14[0x40 - 0x14];
+	byte unknown14[0x28 - 0x14];
+	long surface_count;
+	s_collision_bsp_surface_view *surfaces;
+	byte unknown30[0x40 - 0x30];
 };
 CHECK_SIZE(s_bsp3d, 0x40);
+CHECK_OFFSET(s_bsp3d, surface_count, 0x28);
+CHECK_OFFSET(s_bsp3d, surfaces, 0x2c);
 
 /* A leaf of the bsp, the smallest cell of space, with the triangles of the visible geometry that lie at it: a run in the
    list of triangle references */

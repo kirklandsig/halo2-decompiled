@@ -1234,6 +1234,7 @@ struct s_match_entry
 	byte lighting[0x54];  /* an s_lighting_record */
 };
 
+struct s_sphere_plane_volume;
 struct s_water_plane_view;
 struct s_level_cluster;
 struct s_material_shader_reference;
@@ -1267,7 +1268,10 @@ struct s_structure_bsp_tag
 	s_structure_portal *portals;
 	byte unknown64[4];
 	byte *fog_planes;  /* s_bsp_fog_plane (structure_geometry.h) */
-	byte unknown6c[0x9c - 0x6c];
+	byte unknown6c[0x8c - 0x6c];
+	long weather_exclusion_count;
+	s_sphere_plane_volume *weather_exclusions;
+	byte unknown94[0x9c - 0x94];
 	long cluster_count;
 	s_level_cluster *clusters;
 	byte unknowna4[4];
@@ -1297,6 +1301,8 @@ CHECK_OFFSET(s_structure_bsp_tag, cluster_visibility, 0x58);
 CHECK_OFFSET(s_structure_bsp_tag, scroll_axes_count, 0xb4);
 CHECK_OFFSET(s_structure_bsp_tag, portal_count, 0x5c);
 CHECK_OFFSET(s_structure_bsp_tag, portals, 0x60);
+CHECK_OFFSET(s_structure_bsp_tag, weather_exclusion_count, 0x8c);
+CHECK_OFFSET(s_structure_bsp_tag, weather_exclusions, 0x90);
 CHECK_OFFSET(s_structure_bsp_tag, clusters, 0xa0);
 CHECK_OFFSET(s_structure_bsp_tag, materials, 0xa8);
 CHECK_OFFSET(s_structure_bsp_tag, sky_clusters, 0xb0);

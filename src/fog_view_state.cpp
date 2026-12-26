@@ -1,6 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* Works out the whole fog of a view: calls the steps in their order and then decides what stands behind the
-   fog and how far one can see. */
+/* Combines nearby fog and plane fog, then chooses the background and far clip for the view. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -41,16 +40,19 @@ void fog_state_compute_for_view(long cluster_index, byte *output, point3f const 
 	fog->is_sky_visible = has_sky;
 	if (g_loaded_level_section && g_scenario && cluster_index != NONE && enabled)
 	{
-		// The steps
+		// Blend nearby fog first so it can affect the color and strength of the plane fog.
 		g_fog_view_position = *position;
 		fog_state_blend_clusters(cluster_index, position, view_direction, fog);
 		bool fills_cluster = fog_state_find_plane(fog, cluster_index, position, view_direction);
+
+		// The depth calculation uses the layer limits and can replace the sheet settings.
 		fog_state_validate_layers(fog);
 		fog_state_blend_by_plane_depth(position, cluster_index, fog, fills_cluster);
 		fog_state_validate_sheets(fog);
 		long mode = fog_state_choose_mode(fog);
 		fog->fog_mode = mode;
-		// What stands behind the fog, and how far one can see
+
+		// Flat fog can cover the sky completely. Otherwise keep the sky behind it.
 		if (has_sky)
 		{
 			if (fog->flat_amount < 1.0f)
@@ -67,6 +69,7 @@ void fog_state_compute_for_view(long cluster_index, byte *output, point3f const 
 		}
 		else if (fog->plane_amount == 0.0f)
 		{
+			// Without sky or plane fog, an opaque layer can set the far clip.
 			if (fog->first_layer_amount == 1.0f && (fog->second_layer_amount == 0.0f || fog->first_layer_priority == 1.0f))
 			{
 				fog->background_color = fog->first_layer_color;
@@ -81,6 +84,7 @@ void fog_state_compute_for_view(long cluster_index, byte *output, point3f const 
 			}
 			else if (fog->first_layer_amount == 1.0f || fog->second_layer_amount == 1.0f)
 			{
+				// Both layers show. Mix their visible shares and clip at the farther end.
 				real first_amount = fog->first_layer_amount;
 				real second_amount = fog->second_layer_amount;
 				real second_cover = (1.0f - fog->first_layer_priority) * second_amount;
@@ -96,6 +100,8 @@ void fog_state_compute_for_view(long cluster_index, byte *output, point3f const 
 				fog->has_far_clip = true;
 			}
 		}
+
+		// Read the draw order from the tags selected for this view.
 		if (mode == _fog_mode_plane && fog->plane_tag_index != NONE && fog->plane_viewer_depth == 0.0f && fog->layers_fraction == 0.0f)
 		{
 			if ((bool)((s_fog_tag_flags *)g_tag_instances[fog->plane_tag_index & 0xffff].bytes)->draws_layers_with_plane)

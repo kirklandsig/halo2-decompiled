@@ -8,19 +8,25 @@
 #include "collision_result.h"
 #include "havok_contact_queries.h"
 
-#include "instance_marks_storage.h"
+#include "cluster_marks_storage.h"
 #include "collision_cluster_trace.h"
 #include "collision_queries.h"
+#include "havok_object_base.h"
+#include "havok_tree_shape.h"
+#include "havok_components.h"
+#include "collision_instance_markers.h"
+#include "structure_geometry.h"
 
-#define k_structure_cluster_size 0xb0
+#define k_query_bounds_initial_w 1e30f
 
-/* The callback of the tree walk. fraction, from the base class, is how much of the line is still of interest:
-   the walk leaves out what lies beyond it. */
+// The tree skips candidates beyond the callback's current fraction of the line.
 class c_collision_instance_query : public c_query_callback
 {
 public:
 	virtual void query(s_node *node, s_query_hit const *hit);
-	virtual ~c_collision_instance_query() {}
+	virtual ~c_collision_instance_query()
+	{
+	}
 	dword flags;
 	dword test_flags;
 	point3f const *origin;
@@ -30,7 +36,7 @@ public:
 };
 
 // Tests the line against the instance of a node, unless this search has tested the instance already.
-// A hit shortens the line for the rest of the walk; with k_collision_any_hit_flag it ends the walk.
+// A hit shortens the line for the rest of the walk. With k_collision_any_hit_flag it ends the walk.
 // @retail 0x244c10
 void c_collision_instance_query::query(s_node *node, s_query_hit const *hit)
 {
@@ -50,27 +56,22 @@ void c_collision_instance_query::query(s_node *node, s_query_hit const *hit)
 	}
 }
 
-#include "havok_object_base.h"
-#include "havok_tree_shape.h"
-#include "havok_components.h"
-
-#include "collision_instance_markers.h"
-
-
-/* the ray, as the physics engine takes it: its two ends, and a filter that is not used here */
+// The collection receives both endpoints in world space. A null filter accepts all markers.
 struct s_havok_shape_ray
 {
 	hkVector4 first;
 	hkVector4 second;
-	dword field_20;
+	dword collision_filter;
 	dword filter;
 };
+
 struct s_havok_body_placement
 {
 	hkVector4 previous_position;
 	hkVector4 current_position;
 	hkTransform transform;
 };
+
 struct s_havok_ray_body
 {
 	c_havok_tree_shape *shape;
@@ -84,19 +85,19 @@ struct s_havok_ray_body
 	long owner;
 };
 
-// Tests a line against the instances of the level's geometry in a cluster. Only a hit nearer than the one
-// already in the result counts. In the cluster, the long at +0xa8 is above 0 if there is a tree of instances,
-// and +0xac is the address of that tree.
+// Trace the cluster's tree only as far as the nearest hit already recorded.
 // @retail 0x244980
 bool collision_trace_cluster_instances(long cluster_index, point3f const *point, vector3f const *vector,
 	dword flags, dword test_flags, s_collision_test_result *result)
 {
 	bool found = false;
-	byte *cluster = *(byte **)((byte *)g_loaded_level_section + 0xa0) + cluster_index * k_structure_cluster_size;
-	if (*(long *)(cluster + 0xa8) > 0)
+	// Keep the signed byte stride here. Array indexing changes the code for the trace.
+	s_level_cluster *cluster = TABLE_ENTRY(s_level_cluster, g_loaded_level_section->clusters, cluster_index);
+	if (cluster->instance_tree_count > 0)
 	{
+		// Markers identify candidates. The callback tests their actual geometry.
 		c_marker_collection cluster_instances((dword)cluster, (dword)g_loaded_level_section);
-		c_havok_tree_shape tree_shape((c_havok_reference_counted *)&cluster_instances, *(long *)(cluster + 0xac));
+		c_havok_tree_shape tree_shape((c_havok_reference_counted *)&cluster_instances, cluster->instance_tree_code);
 		point3f end;
 		s_havok_body_placement placement;
 		s_havok_shape_ray ray;
@@ -113,12 +114,14 @@ bool collision_trace_cluster_instances(long cluster_index, point3f const *point,
 		body.placement = &placement;
 		c_collision_instance_query callback;
 		placement.previous_position.m_quad = _mm_setzero_ps();
-		placement.previous_position.m_quad.m128_f32[3] = 1e30f;
+		placement.previous_position.m_quad.m128_f32[3] = k_query_bounds_initial_w;
 		placement.current_position.m_quad = _mm_setzero_ps();
-		placement.current_position.m_quad.m128_f32[3] = 1e30f;
+		placement.current_position.m_quad.m128_f32[3] = k_query_bounds_initial_w;
 		placement.transform.m_rotation.m_col0.m_quad = _mm_setzero_ps();
 		placement.transform.m_rotation.m_col1.m_quad = _mm_setzero_ps();
 		placement.transform.m_rotation.m_col2.m_quad = _mm_setzero_ps();
+
+		// A hit in another cluster may already have shortened this trace.
 		callback.flags = flags;
 		callback.test_flags = test_flags;
 		callback.origin = point;
@@ -126,6 +129,8 @@ bool collision_trace_cluster_instances(long cluster_index, point3f const *point,
 		callback.has_hit = false;
 		callback.hit_output = result;
 		callback.fraction = result->t;
+
+		// Havok takes the two endpoints and an identity transform for the cluster.
 		end.x = point->x + vector->i;
 		end.y = point->y + vector->j;
 		end.z = point->z + vector->k;

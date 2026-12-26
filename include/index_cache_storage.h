@@ -32,19 +32,35 @@ enum
 	_visible_entry_is_in_sky_bit = 14,
 	_visible_entry_overrides_material_bit = 15,
 	k_visible_entry_flags_mask = 0x1fffff,
+	k_visible_entry_node_count_mask = 0xff,
 	k_visible_entry_node_count_shift = 21,  /* eight bits above the flags */
 	k_visible_entry_lightmap_kind_shift = 29,  /* e_lightmap_kind, in the top three bits */
 };
+#define k_visible_entry_lightmap_kind_mask 0xe0000000
 #define VISIBLE_ENTRY_FLAG(bit) (1 << (bit))
 
 /* The packed numbers in flags: the region of the model, the depth group, the section of the model or the
    cluster, the instance of level geometry or the lightmap of a scenery object, and how the vertices follow
    the nodes. */
-#define VISIBLE_ENTRY_REGION(flags) ((flags) & 0xf)
-#define VISIBLE_ENTRY_DEPTH_GROUP(flags) (((flags) >> 4) & 0x1f)
-#define VISIBLE_ENTRY_SECTION(flags) (((flags) >> 9) & 0x1ff)
-#define VISIBLE_ENTRY_INSTANCE(flags) (((flags) >> 18) & 0x7ff)
-#define VISIBLE_ENTRY_VERTEX_KIND(flags) ((flags) >> 29)
+enum
+{
+	k_visible_entry_region_bits = 4,
+	k_visible_entry_depth_group_bits = 5,
+	k_visible_entry_section_bits = 9,
+	k_visible_entry_region_mask = 0xf,
+	k_visible_entry_group_index_mask = 0x1f,
+	k_visible_entry_section_mask = 0x1ff,
+	k_visible_entry_instance_mask = 0x7ff,
+	k_visible_entry_section_shift = 9,
+	k_visible_entry_instance_shift = 18,
+	k_visible_entry_vertex_kind_shift = 29,
+	k_visible_entry_lower_bits_mask = 0x1fffffff,
+};
+#define VISIBLE_ENTRY_REGION(flags) ((flags) & k_visible_entry_region_mask)
+#define VISIBLE_ENTRY_DEPTH_GROUP(flags) (((flags) >> k_visible_entry_region_bits) & k_visible_entry_group_index_mask)
+#define VISIBLE_ENTRY_SECTION(flags) (((flags) >> k_visible_entry_section_shift) & k_visible_entry_section_mask)
+#define VISIBLE_ENTRY_INSTANCE(flags) (((flags) >> k_visible_entry_instance_shift) & k_visible_entry_instance_mask)
+#define VISIBLE_ENTRY_VERTEX_KIND(flags) ((flags) >> k_visible_entry_vertex_kind_shift)
 /* The vertex kind in its place, and the kind whose vertices all follow the one node of their section */
 #define k_visible_entry_vertex_kind_mask 0xe0000000
 #define k_visible_entry_follows_one_node 0x20000000
@@ -54,6 +70,8 @@ enum
 	k_no_visible_instance = 0x7ff,
 	k_visible_entry_depth_group_mask = 0x1f0,
 	k_visible_entry_sort_level_mask = 15,
+	k_visible_entry_sort_upper_mask = 0xf0,
+	k_visible_entry_full_camouflage = 0xff,
 };
 
 /* A piece of geometry to draw: a section of a model (tag is its render model), or with a tag of NONE a cluster

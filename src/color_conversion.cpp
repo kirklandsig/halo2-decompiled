@@ -11,7 +11,6 @@
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 
-#define k_scenario_planar_fog_entry_size 16
 #define k_hue_sector_count 6.0f
 #define k_pixel32_alpha_shift 24
 #define k_pixel32_red_shift 16
@@ -32,7 +31,8 @@ enum
 // Adds fog sheet settings (two colors, minimum and maximum amounts, start and end distances) to the weighted
 // sum with blend_weight clamped to 0 through 1.
 // @retail 0x1317a0
-void fog_accumulate_layer_settings(const real *sheet_color, const real *secondary_sheet_color, real minimum_amount, real maximum_amount, real start_distance, real end_distance, real blend_weight, s_weighted_accumulator *accumulator)
+void fog_accumulate_layer_settings(const real *sheet_color, const real *secondary_sheet_color, real minimum_amount, real maximum_amount,
+	real start_distance, real end_distance, real blend_weight, s_weighted_accumulator *accumulator)
 {
 	if (blend_weight < 0.0f)
 	{
@@ -42,39 +42,33 @@ void fog_accumulate_layer_settings(const real *sheet_color, const real *secondar
 	{
 		blend_weight = 1.0f;
 	}
-	accumulator->a[0] += sheet_color[0] * blend_weight;
-	accumulator->a[1] += sheet_color[1] * blend_weight;
-	accumulator->a[2] += sheet_color[2] * blend_weight;
-	accumulator->b[0] += secondary_sheet_color[0] * blend_weight;
-	accumulator->b[1] += secondary_sheet_color[1] * blend_weight;
-	accumulator->b[2] += secondary_sheet_color[2] * blend_weight;
-	accumulator->c[0] += minimum_amount * blend_weight;
-	accumulator->c[1] += maximum_amount * blend_weight;
-	accumulator->c[2] += start_distance * blend_weight;
-	accumulator->c[3] += end_distance * blend_weight;
+	accumulator->color.red += sheet_color[0] * blend_weight;
+	accumulator->color.green += sheet_color[1] * blend_weight;
+	accumulator->color.blue += sheet_color[2] * blend_weight;
+	accumulator->secondary_color.red += secondary_sheet_color[0] * blend_weight;
+	accumulator->secondary_color.green += secondary_sheet_color[1] * blend_weight;
+	accumulator->secondary_color.blue += secondary_sheet_color[2] * blend_weight;
+	accumulator->minimum_amount += minimum_amount * blend_weight;
+	accumulator->maximum_amount += maximum_amount * blend_weight;
+	accumulator->start_distance += start_distance * blend_weight;
+	accumulator->end_distance += end_distance * blend_weight;
 	accumulator->weight += blend_weight;
 	accumulator->remainder *= 1.0f - blend_weight;
 }
 
-/* the part of the scenario that holds its planar fogs, 16 bytes each */
-struct s_scenario_planar_fogs_view
-{
-	byte unknown00[0x348];
-	long planar_fog_count;
-	byte *planar_fogs;
-};
+CHECK_OFFSET(s_loaded_scenario, planar_fog_count, 0x348);
+CHECK_OFFSET(s_loaded_scenario, planar_fogs, 0x34c);
 
-// Returns a planar fog of the scenario by its index, or null if there is none or no scenario is loaded. The
-// tag index of the fog is at +8 of the entry.
+// Returns the scenario's s_planar_fog_entry or NULL if the index has no entry.
 // @retail 0x1318a0
 byte *scenario_get_planar_fog_entry(long index)
 {
-	s_scenario_planar_fogs_view *scenario = (s_scenario_planar_fogs_view *)g_scenario;
+	s_loaded_scenario *scenario = g_scenario;
 	byte *result = 0;
 
 	if (scenario && index >= 0 && index < scenario->planar_fog_count)
 	{
-		result = scenario->planar_fogs + index * k_scenario_planar_fog_entry_size;
+		result = (byte *)&scenario->planar_fogs[index];
 	}
 	return result;
 }

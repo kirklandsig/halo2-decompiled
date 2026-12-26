@@ -42,7 +42,8 @@ enum
 	k_channel_resets_rate_flag = 8,  /* to 1, also when a loop picks another variant */
 	k_channel_picks_variant_flag = 0x10,
 	k_channel_picks_variant_on_loop_flag = 0x20,  /* if the loop goes back to frame 0 */
-	k_channel_interpolates_flag = 0x40,
+	_channel_interpolates_bit = 6,
+	k_channel_interpolates_flag = 1 << _channel_interpolates_bit,
 	k_channel_without_frame_events_flag = 0x80,
 	k_channel_without_sounds_flag = 0x100,
 	k_channel_without_effects_flag = 0x200,
@@ -109,7 +110,7 @@ public:
 	bool allows_blend_in() const;
 	bool allows_transition_offset() const;
 	bool velocity_get(vector3f *position_out, vector3f *velocity) const;
-	void movement_rate_get(vector3f *vector, real *value) const;
+	void movement_rate_get(vector3f *velocity, real *turn_rate) const;
 	void sample_aiming(real yaw, real pitch, real weight, dword const *node_mask, long node_count,
 		real_quaternion_transform *transforms);
 	void sample_ratio(real ratio, real weight, long node_count, real_quaternion_transform *transforms,

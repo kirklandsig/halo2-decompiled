@@ -6,20 +6,32 @@
 
 #include "base_definitions.h"
 
-struct s_animation_motion_data;
 union vector3f;
+struct s_animation_data_sizes;
 
-/* Averages the movement of all frames; w gets the turn. The translation is divided by the frames less one,
+/* The movement readers use the layout of s_animation_data with an unsigned frame_info_type. */
+struct s_animation_motion_data
+{
+	byte *data;
+	s_animation_data_sizes *sizes;
+	byte node_count;
+	byte frame_info_type; /* e_animation_movement */
+	short frame_count;
+
+	void movement_get(vector3f *out, long frame, real *turn);
+};
+
+/* Averages the movement of all frames. The translation is divided by the frames less one,
    but the turn by all of them. The movement of a single frame stays as it is. */
-void __fastcall animation_compute_average_movement(s_animation_motion_data *data, vector3f *sum, real *turn);
+void __fastcall animation_compute_average_movement(s_animation_motion_data *clip, vector3f *sum, real *turn);
 
-/* Reads the position of a frame into a and its change to the next frame into b. The change is zero at the
+/* Reads the position of a frame and its change to the next frame. The change is zero at the
    last frame, and both are zero for an animation without position keys. */
-void __fastcall animation_sample_position_key(s_animation_motion_data *data, vector3f *position_out, vector3f *delta_out, long index);
+void __fastcall animation_sample_position_key(s_animation_motion_data *clip, vector3f *position_out, vector3f *delta_out, long index);
 
 /* Merges the rotation, translation and scale masks into dest so each affected node has one bit. Static
    masks contribute only when the animation also contains static data. */
-void __fastcall animation_merge_node_flags(s_animation_motion_data *data, byte *dest);
+void __fastcall animation_merge_node_flags(s_animation_motion_data *clip, byte *dest);
 
 /* Includes the history size in the game state's allocation size and checksum and saves the address of the
    reserved space. The history itself uses a separate allocation. */

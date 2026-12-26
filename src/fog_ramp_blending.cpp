@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "scenario_value_interpolation.h"
+#include <stddef.h>
 #include <string.h>
 #include "fog_ramp_blending.h"
 #include "fog_records.h"
@@ -19,7 +20,20 @@ static inline s_fog_entry *entry_at_index(s_loaded_scenario *scenario, long inde
 	return entry;
 }
 
-enum { k_fog_value_range_count = 18 };
+enum
+{
+	k_fog_value_range_count = 18,
+	k_fog_ramp_link_limit = 2
+};
+
+// Each range covers consecutive real components in the same fields of all three entries.
+struct s_fog_value_range
+{
+	long offset;
+	long size;
+};
+
+#define FOG_COMPONENT(entry, offset) (*(real *)((byte *)(entry) + (offset)))
 #define FOG_VALUE(field) {offsetof(s_fog_entry, field), sizeof(((s_fog_entry *)0)->field)}
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
@@ -31,8 +45,9 @@ enum { k_fog_value_range_count = 18 };
 long fog_clusters_apply_ramps(long count, s_fog_cluster_distance *clusters, s_fog_entry *output)
 {
 	long blended_count = 0;
-	/* The values that are blended: the place of each run of numbers in the fog entry and its size */
-	long value_ranges[k_fog_value_range_count][2] = {
+	// Only these fields interpolate. The copy keeps the base entry's flags, tags and links.
+	s_fog_value_range value_ranges[k_fog_value_range_count] =
+	{
 		FOG_VALUE(first_layer_color), FOG_VALUE(blend_distance), FOG_VALUE(first_layer_amount),
 		FOG_VALUE(first_layer_start), FOG_VALUE(first_layer_end),
 		FOG_VALUE(second_layer_color), FOG_VALUE(second_layer_amount),
@@ -45,21 +60,21 @@ long fog_clusters_apply_ramps(long count, s_fog_cluster_distance *clusters, s_fo
 	};
 	if (g_scenario)
 	{
-		for (long i = 0; i < count; i++)
+		for (long cluster_index = 0; cluster_index < count; cluster_index++)
 		{
-			s_level_cluster *structure_cluster = &g_loaded_level_section->clusters[clusters[i].cluster_index];
+			s_level_cluster *structure_cluster = &g_loaded_level_section->clusters[clusters[cluster_index].cluster_index];
 			s_fog_entry *base_entry = NULL;
 			if (structure_cluster->fog_entry_index != NONE)
 				base_entry = entry_at_index(g_scenario, structure_cluster->fog_entry_index);
 			if (base_entry && base_entry->ramp_link_count > 0)
 			{
-				// How far each ramp is
+				// Each active ramp takes a fraction of the base fog that remains.
 				long link_index;
 				real total_amount = 0.0f;
 				real base_share = 1.0f;
 				// Storage assumes at most two links per fog and enough output entries for all copies.
 				// Neither limit is checked.
-				real amounts[2];
+				real amounts[k_fog_ramp_link_limit];
 				memset(amounts, 0, sizeof(amounts));
 				for (link_index = 0; link_index < base_entry->ramp_link_count; link_index++)
 				{
@@ -76,7 +91,7 @@ long fog_clusters_apply_ramps(long count, s_fog_cluster_distance *clusters, s_fo
 				}
 				if (total_amount > 0.0f)
 				{
-					// The average of the linked fogs, by their amounts
+					// Normalize the linked fogs by their combined weight.
 					s_fog_entry average;
 					memset(&average, 0, sizeof(average));
 					real inverse_total = 1.0f / total_amount;
@@ -89,23 +104,28 @@ long fog_clusters_apply_ramps(long count, s_fog_cluster_distance *clusters, s_fo
 							s_fog_entry *linked_entry = entry_at_index(g_scenario, linked_entry_index);
 							for (long range_index = 0; range_index < k_fog_value_range_count; range_index++)
 							{
-								for (long range_offset = 0; range_offset < value_ranges[range_index][1]; range_offset += 4)
+								for (long range_offset = 0; range_offset < value_ranges[range_index].size;
+									range_offset += (long)sizeof(real))
 								{
-									long value_offset = value_ranges[range_index][0] + range_offset;
-									*(real *)((byte *)&average + value_offset) += *(real *)((byte *)linked_entry + value_offset) * weight * inverse_total;
+									long value_offset = value_ranges[range_index].offset + range_offset;
+									FOG_COMPONENT(&average, value_offset) +=
+										FOG_COMPONENT(linked_entry, value_offset) * weight * inverse_total;
 								}
 							}
 						}
 					}
-					// The copy, between that average and the original fog
-					clusters[i].ramped_entry_index = blended_count;
+					// Store the blend alongside the cluster list so each cluster can find its copy.
+					clusters[cluster_index].ramped_entry_index = blended_count;
 					output[blended_count] = *base_entry;
 					for (long output_range_index = 0; output_range_index < k_fog_value_range_count; output_range_index++)
 					{
-						for (long output_range_offset = 0; output_range_offset < value_ranges[output_range_index][1]; output_range_offset += 4)
+						for (long output_range_offset = 0; output_range_offset < value_ranges[output_range_index].size;
+							output_range_offset += (long)sizeof(real))
 						{
-							long output_value_offset = value_ranges[output_range_index][0] + output_range_offset;
-							*(real *)((byte *)&output[blended_count] + output_value_offset) = *(real *)((byte *)&average + output_value_offset) * (1.0f - base_share) + *(real *)((byte *)base_entry + output_value_offset) * base_share;
+							long output_value_offset = value_ranges[output_range_index].offset + output_range_offset;
+							FOG_COMPONENT(&output[blended_count], output_value_offset) =
+								FOG_COMPONENT(&average, output_value_offset) * (1.0f - base_share) +
+								FOG_COMPONENT(base_entry, output_value_offset) * base_share;
 						}
 					}
 					blended_count++;

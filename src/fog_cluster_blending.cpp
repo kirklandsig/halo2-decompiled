@@ -18,16 +18,17 @@
 #include "scenario_skies.h"
 #include "structure_geometry.h"
 
-/* The three components accumulate gamma weight, brightness threshold and bloom strength in that order. */
 struct s_screen_gamma_accumulator
 {
-	color3f weighted_settings;
+	real gamma_weight_sum;
+	real weighted_brightness_threshold;
+	real weighted_bloom_strength;
 	real weighted_gamma;
 	real total_weight;
 	real remaining_weight;
 };
 
-/* The numbers of clusters with ramped fogs that a view can have, and the longest distance that a fog fades over */
+// Only clusters with active ramps need a copy of their fog entry.
 enum { k_ramped_fog_entry_limit = 24 };
 #define k_fog_blend_distance_limit 10.0f
 
@@ -43,7 +44,8 @@ static __forceinline real fog_weight_pin(real weight)
 	return weight;
 }
 
-static __forceinline void fog_accumulator_add_values(s_fog_accumulator *sum, real const *layer_color, real layer_intensity, real layer_distance, real end_distance_or_depth, real blend_weight)
+static __forceinline void fog_accumulator_add_values(s_fog_accumulator *sum, real const *layer_color, real layer_intensity, real layer_distance,
+	real end_distance_or_depth, real blend_weight)
 {
 	blend_weight = blend_weight < 0.0f ? 0.0f : (blend_weight > 1.0f ? 1.0f : blend_weight);
 	vector3f_add_scaled((vector3f const *)&sum->color, (vector3f const *)layer_color, blend_weight, (vector3f *)&sum->color);
@@ -74,13 +76,14 @@ static __forceinline void fog_accumulator_add_average(s_fog_accumulator *sum, s_
 }
 
 // A gamma of 0 counts as 1.
-static __forceinline void screen_gamma_accumulator_add(s_screen_gamma_accumulator *sum, real gamma_weight, real brightness_threshold, real bloom_strength, real gamma, real blend_weight)
+static __forceinline void screen_gamma_accumulator_add(s_screen_gamma_accumulator *sum, real gamma_weight, real brightness_threshold,
+	real bloom_strength, real gamma, real blend_weight)
 {
 	blend_weight = blend_weight < 0.0f ? 0.0f : (blend_weight > 1.0f ? 1.0f : blend_weight);
 	sum->weighted_gamma += (gamma == 0.0f ? 1.0f : gamma) * blend_weight;
-	sum->weighted_settings.red += gamma_weight * blend_weight;
-	sum->weighted_settings.green += brightness_threshold * blend_weight;
-	sum->weighted_settings.blue += bloom_strength * blend_weight;
+	sum->gamma_weight_sum += gamma_weight * blend_weight;
+	sum->weighted_brightness_threshold += brightness_threshold * blend_weight;
+	sum->weighted_bloom_strength += bloom_strength * blend_weight;
 	sum->total_weight += blend_weight;
 	sum->remaining_weight *= 1.0f - blend_weight;
 }
@@ -102,7 +105,7 @@ void fog_state_blend_clusters(long view_cluster_index, point3f const *view_posit
 {
 	s_fog_cluster_distance clusters[k_fog_cluster_limit];
 	s_fog_entry ramped_entries[k_ramped_fog_entry_limit];
-	// The viewer's own sheets win ties. Otherwise the greatest weight selects the sheet tag.
+	// Evaluate scenario ramps before weighting the clusters by distance.
 	long chosen_sheets_tag = NONE;
 	real chosen_sheets_weight = 0.0f;
 	long cluster_count = scenario_fog_clusters_find(view_cluster_index, view_position, clusters);
@@ -125,10 +128,11 @@ void fog_state_blend_clusters(long view_cluster_index, point3f const *view_posit
 	third_sum.remaining = 1.0f;
 	sheets_sum.remainder = 1.0f;
 	gamma_sum.remaining_weight = 1.0f;
-	// Add up the fogs of the clusters, each with its weight
-	for (long i = 0; i < cluster_count; i++)
+	// Each layer has its own total weight. Sheet colors blend across tags, but only one tag is drawn.
+	// The viewer's sheets replace any earlier choice. Later sheets need a greater weight to win.
+	for (long cluster_index = 0; cluster_index < cluster_count; cluster_index++)
 	{
-		s_fog_cluster_distance *cluster = &clusters[i];
+		s_fog_cluster_distance *cluster = &clusters[cluster_index];
 		s_level_cluster *structure_cluster = TABLE_ENTRY(s_level_cluster, g_loaded_level_section->clusters, cluster->cluster_index);
 		long sky_index = NONE;
 		long sky_tag_index = cluster_choose_fog_sky((s_palette_owner const *)structure_cluster, &sky_index);
@@ -138,14 +142,17 @@ void fog_state_blend_clusters(long view_cluster_index, point3f const *view_posit
 		cluster->source_weight = 0.0f;
 		if (structure_cluster->fog_entry_index != NONE)
 		{
-			long slot_index = structure_cluster->fog_entry_index;
+			// A cluster with a fog entry never uses its sky as a fallback.
+			long fog_entry_index = structure_cluster->fog_entry_index;
 			s_fog_entry *fog_entry;
 			if (cluster->ramped_entry_index != NONE)
 				fog_entry = &ramped_entries[cluster->ramped_entry_index];
 			else
-				fog_entry = entry_at_index(g_scenario, slot_index);
+				fog_entry = entry_at_index(g_scenario, fog_entry_index);
 			if (fog_entry)
 			{
+				// The colors of the layers are read through one pointer: the original keeps their order of products only so.
+				real const *fog_values = (real const *)fog_entry;
 				real fog_blend_distance = fog_entry->blend_distance > 0.0f ? (fog_entry->blend_distance < k_fog_blend_distance_limit ?
 					fog_entry->blend_distance : k_fog_blend_distance_limit) : g_fog_default_blend_distance;
 				real fog_weight = fog_weight_pin(1.0f - cluster->distance / fog_blend_distance);
@@ -153,24 +160,24 @@ void fog_state_blend_clusters(long view_cluster_index, point3f const *view_posit
 					result->flags = fog_entry->flags;
 				if (fog_weight > 0.0f)
 				{
-					fog_accumulator_add_values(&first_sum, &fog_entry->first_layer_color.red, fog_entry->first_layer_amount,
+					fog_accumulator_add_values(&first_sum, fog_values + offsetof(s_fog_entry, first_layer_color) / sizeof(real), fog_entry->first_layer_amount,
 						fog_entry->first_layer_start, fog_entry->first_layer_end, fog_weight);
-					fog_accumulator_add_values(&second_sum, &fog_entry->second_layer_color.red, fog_entry->second_layer_amount,
+					fog_accumulator_add_values(&second_sum, fog_values + offsetof(s_fog_entry, second_layer_color) / sizeof(real), fog_entry->second_layer_amount,
 						fog_entry->second_layer_start, fog_entry->second_layer_end, fog_weight);
-					fog_accumulator_add_values(&plane_sum, &fog_entry->plane_blend_color.red, fog_entry->plane_blend_amount,
+					fog_accumulator_add_values(&plane_sum, fog_values + offsetof(s_fog_entry, plane_blend_color) / sizeof(real), fog_entry->plane_blend_amount,
 						fog_entry->plane_blend_offset, fog_entry->plane_blend_weight, fog_weight);
 					if (fog_entry->sheets.maximum_amount > 0.0f)
 					{
 						s_fog_sheet_settings const *fog_sheets = &fog_entry->sheets;
-						long tag = fog_sheets->tag_index;
-						if (tag != NONE && fog_sheets->maximum_amount > 0.0f)
+						long sheets_tag_index = fog_sheets->tag_index;
+						if (sheets_tag_index != NONE && fog_sheets->maximum_amount > 0.0f)
 						{
 							fog_accumulate_layer_settings(&fog_sheets->color.red, &fog_sheets->secondary_color.red,
 								fog_sheets->minimum_amount, fog_sheets->maximum_amount, fog_sheets->start_distance,
 								fog_sheets->end_distance, fog_weight, &sheets_sum);
 							if (cluster->cluster_index == view_cluster_index || fog_weight > chosen_sheets_weight)
 							{
-								chosen_sheets_tag = tag;
+								chosen_sheets_tag = sheets_tag_index;
 								chosen_sheets_weight = fog_weight;
 							}
 							has_sheets = true;
@@ -189,6 +196,7 @@ void fog_state_blend_clusters(long view_cluster_index, point3f const *view_posit
 		}
 		else if (sky_tag_index != NONE)
 		{
+			// The sky supplies directional layers and dilutes the plane blend.
 			s_sky_tag *sky = (s_sky_tag *)g_tag_instances[sky_tag_index & 0xffff].bytes;
 			real sky_blend_distance = sky->fog_blend_distance > 0.0f ? (sky->fog_blend_distance < k_fog_blend_distance_limit ?
 				sky->fog_blend_distance : k_fog_blend_distance_limit) : g_fog_default_blend_distance;
@@ -205,15 +213,15 @@ void fog_state_blend_clusters(long view_cluster_index, point3f const *view_posit
 				if (sky->fog_sheet_count > 0)
 				{
 					s_fog_sheet_settings const *sky_sheets = sky->fog_sheets;
-					long tag = sky_sheets->tag_index;
-					if (tag != NONE && sky_sheets->maximum_amount > 0.0f)
+					long sheets_tag_index = sky_sheets->tag_index;
+					if (sheets_tag_index != NONE && sky_sheets->maximum_amount > 0.0f)
 					{
 						fog_accumulate_layer_settings(&sky_sheets->color.red, &sky_sheets->secondary_color.red,
 							sky_sheets->minimum_amount, sky_sheets->maximum_amount, sky_sheets->start_distance,
 							sky_sheets->end_distance, sky_weight, &sheets_sum);
 						if (cluster->cluster_index == view_cluster_index || sky_weight > chosen_sheets_weight)
 						{
-							chosen_sheets_tag = tag;
+							chosen_sheets_tag = sheets_tag_index;
 							chosen_sheets_weight = sky_weight;
 						}
 						has_sheets = true;
@@ -252,36 +260,36 @@ no_fog:
 			sheets_sum.weight += no_sheets_weight;
 		}
 	}
-	// The averages
+	// Normalize each visible layer by the weight of the clusters that contributed to it.
 	if (first_sum.weight > 0.0f && first_sum.intensity > 0.0f)
 	{
-		real inv = 1.0f / first_sum.weight;
-		result->first_layer_color.red = first_sum.color.red * inv;
-		result->first_layer_color.green = first_sum.color.green * inv;
-		result->first_layer_color.blue = first_sum.color.blue * inv;
-		result->first_layer_amount = first_sum.intensity * inv;
-		result->first_layer_start = first_sum.distance * inv;
-		result->first_layer_end = first_sum.end_distance_or_depth * inv;
+		real inverse_weight = 1.0f / first_sum.weight;
+		result->first_layer_color.red = first_sum.color.red * inverse_weight;
+		result->first_layer_color.green = first_sum.color.green * inverse_weight;
+		result->first_layer_color.blue = first_sum.color.blue * inverse_weight;
+		result->first_layer_amount = first_sum.intensity * inverse_weight;
+		result->first_layer_start = first_sum.distance * inverse_weight;
+		result->first_layer_end = first_sum.end_distance_or_depth * inverse_weight;
 	}
 	if (second_sum.weight > 0.0f && second_sum.intensity > 0.0f)
 	{
-		real inv = 1.0f / second_sum.weight;
-		result->second_layer_color.red = second_sum.color.red * inv;
-		result->second_layer_color.green = second_sum.color.green * inv;
-		result->second_layer_color.blue = second_sum.color.blue * inv;
-		result->second_layer_amount = second_sum.intensity * inv;
-		result->second_layer_start = second_sum.distance * inv;
-		result->second_layer_end = second_sum.end_distance_or_depth * inv;
+		real inverse_weight = 1.0f / second_sum.weight;
+		result->second_layer_color.red = second_sum.color.red * inverse_weight;
+		result->second_layer_color.green = second_sum.color.green * inverse_weight;
+		result->second_layer_color.blue = second_sum.color.blue * inverse_weight;
+		result->second_layer_amount = second_sum.intensity * inverse_weight;
+		result->second_layer_start = second_sum.distance * inverse_weight;
+		result->second_layer_end = second_sum.end_distance_or_depth * inverse_weight;
 	}
 	if (plane_sum.weight > 0.0f && plane_sum.intensity > 0.0f)
 	{
-		real inv = 1.0f / plane_sum.weight;
-		result->plane_blend_color.red = plane_sum.color.red * inv;
-		result->plane_blend_color.green = plane_sum.color.green * inv;
-		result->plane_blend_color.blue = plane_sum.color.blue * inv;
-		result->plane_blend_amount = plane_sum.intensity * inv;
-		result->plane_blend_offset = plane_sum.distance * inv;
-		result->plane_blend_weight = plane_sum.end_distance_or_depth * inv;
+		real inverse_weight = 1.0f / plane_sum.weight;
+		result->plane_blend_color.red = plane_sum.color.red * inverse_weight;
+		result->plane_blend_color.green = plane_sum.color.green * inverse_weight;
+		result->plane_blend_color.blue = plane_sum.color.blue * inverse_weight;
+		result->plane_blend_amount = plane_sum.intensity * inverse_weight;
+		result->plane_blend_offset = plane_sum.distance * inverse_weight;
+		result->plane_blend_weight = plane_sum.end_distance_or_depth * inverse_weight;
 	}
 	if (third_sum.weight > 0.0f && third_sum.intensity > 0.0f)
 	{
@@ -291,27 +299,29 @@ no_fog:
 		result->third_layer_color.blue = third_sum.color.blue * third_scale;
 		result->third_layer_amount = third_sum.intensity * third_scale;
 	}
-	if (chosen_sheets_tag != NONE && sheets_sum.weight > 0.0f && sheets_sum.c[1] > 0.0f)
+	// Use the chosen tag with the average settings, including the weight of clear clusters.
+	if (chosen_sheets_tag != NONE && sheets_sum.weight > 0.0f && sheets_sum.maximum_amount > 0.0f)
 	{
 		result->sheets_tag_index = chosen_sheets_tag;
 		real sheets_scale = 1.0f / sheets_sum.weight;
-		result->sheet_color.red = sheets_sum.a[0] * sheets_scale;
-		result->sheet_color.green = sheets_sum.a[1] * sheets_scale;
-		result->sheet_color.blue = sheets_sum.a[2] * sheets_scale;
-		result->secondary_sheet_color.red = sheets_sum.b[0] * sheets_scale;
-		result->secondary_sheet_color.green = sheets_sum.b[1] * sheets_scale;
-		result->secondary_sheet_color.blue = sheets_sum.b[2] * sheets_scale;
-		result->minimum_sheet_amount = sheets_sum.c[0] * sheets_scale;
-		result->maximum_sheet_amount = sheets_sum.c[1] * sheets_scale;
-		result->sheet_start_distance = sheets_sum.c[2] * sheets_scale;
-		result->sheet_end_distance = sheets_sum.c[3] * sheets_scale;
+		result->sheet_color.red = sheets_sum.color.red * sheets_scale;
+		result->sheet_color.green = sheets_sum.color.green * sheets_scale;
+		result->sheet_color.blue = sheets_sum.color.blue * sheets_scale;
+		result->secondary_sheet_color.red = sheets_sum.secondary_color.red * sheets_scale;
+		result->secondary_sheet_color.green = sheets_sum.secondary_color.green * sheets_scale;
+		result->secondary_sheet_color.blue = sheets_sum.secondary_color.blue * sheets_scale;
+		result->minimum_sheet_amount = sheets_sum.minimum_amount * sheets_scale;
+		result->maximum_sheet_amount = sheets_sum.maximum_amount * sheets_scale;
+		result->sheet_start_distance = sheets_sum.start_distance * sheets_scale;
+		result->sheet_end_distance = sheets_sum.end_distance * sheets_scale;
 	}
+	// The fraction left uncovered by all clusters reduces the influence of the averaged gamma.
 	if (gamma_sum.total_weight > 0.0f)
 	{
 		real gamma_scale = 1.0f / gamma_sum.total_weight;
-		result->gamma_weight = fog_weight_pin((1.0f - gamma_sum.remaining_weight) * gamma_sum.weighted_settings.red * gamma_scale);
-		result->brightness_threshold = fog_weight_pin(gamma_sum.weighted_settings.green * gamma_scale);
-		result->bloom_strength = fog_weight_pin(gamma_sum.weighted_settings.blue * gamma_scale);
+		result->gamma_weight = fog_weight_pin((1.0f - gamma_sum.remaining_weight) * gamma_sum.gamma_weight_sum * gamma_scale);
+		result->brightness_threshold = fog_weight_pin(gamma_sum.weighted_brightness_threshold * gamma_scale);
+		result->bloom_strength = fog_weight_pin(gamma_sum.weighted_bloom_strength * gamma_scale);
 		result->target_gamma = gamma_sum.weighted_gamma * gamma_scale;
 	}
 }

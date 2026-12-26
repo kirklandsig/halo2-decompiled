@@ -9,24 +9,8 @@
 #include "structure_cluster_portals.h"
 #include "collision_shape_construction.h"
 
-enum
-{
-	k_prism_vertex_limit = 8
-};
-
-struct s_bsp3d;
-struct s_collision_bsp_geometry;
-struct s_collision_shape_collection;
-
-/* A surface of the BSP. In plane_index the bit 0x8000 tells that the surface faces against its plane. */
-struct s_collision_bsp_surface_view
-{
-	short plane_index;
-	short first_edge_index;
-	byte flags;
-	byte breakable_index;
-	short material_index;
-};
+#include "collision_shape_tests.h"
+#include "structure_geometry.h"
 
 // Keep the calls in the face prism builder out of line as in the original build.
 #pragma inline_depth(0)
@@ -39,13 +23,14 @@ void collision_bsp_build_face_prism(long surface_index, s_collision_bsp_geometry
 	transform4x3f const *matrix, real height, real thickness,
 	long object_index, long bsp_position, s_collision_shape_collection *collection)
 {
-	s_collision_bsp_surface_view const *surface = &(*(s_collision_bsp_surface_view const *const *)((byte const *)source + 0x2c))[surface_index];
+	s_collision_bsp_surface_view const *surface = &((s_bsp3d const *)source)->surfaces[surface_index];
 	point3f points[k_prism_vertex_limit];
 	short point_count = collision_bsp_get_surface_vertices((s_bsp3d const *)source, surface_index, points);
 	plane3f plane;
 	bsp3d_get_plane((s_bsp3d const *)source, surface->plane_index, &plane);
 	if (matrix)
 	{
+		// Bring each corner into the same space as the capsule.
 		for (short point_index = 0; point_index < point_count; ++point_index)
 		{
 			point3f const *point = &points[point_index];
@@ -63,6 +48,7 @@ void collision_bsp_build_face_prism(long surface_index, s_collision_bsp_geometry
 			out->y = matrix->forward.j * source_x + matrix->up.j * source_z + matrix->left.j * source_y + matrix->position.y;
 			out->z = matrix->forward.k * source_x + matrix->up.k * source_z + matrix->left.k * source_y + matrix->position.z;
 		}
+		// The normal rotates with the face. Translation and scale also affect the plane distance.
 		real source_x = plane.i;
 		real source_y = plane.j;
 		real source_z = plane.k;
@@ -91,9 +77,12 @@ void collision_bsp_expand_sphere_hits(s_bsp_sphere_hits const *hits, s_collision
 	long object_index, long bsp_position, s_collision_shape_collection *collection)
 {
 	for (long vertex_hit_index = 0; vertex_hit_index < hits->vertices.count; ++vertex_hit_index)
-		collision_bsp_build_vertex_capsule(source, hits->vertices.indices[vertex_hit_index], matrix, height, thickness, object_index, bsp_position, (s_line_list *)collection);
+		collision_bsp_build_vertex_capsule(source, hits->vertices.indices[vertex_hit_index], matrix, height, thickness,
+			object_index, bsp_position, (s_line_list *)collection);
 	for (long edge_hit_index = 0; edge_hit_index < hits->edges.count; ++edge_hit_index)
-		collision_bsp_add_edge(source, hits->edges.indices[edge_hit_index], matrix, height, thickness, object_index, bsp_position, collection);
+		collision_bsp_add_edge(source, hits->edges.indices[edge_hit_index], matrix, height, thickness,
+			object_index, bsp_position, collection);
 	for (long surface_hit_index = 0; surface_hit_index < hits->surfaces.count; ++surface_hit_index)
-		collision_bsp_build_face_prism(hits->surfaces.indices[surface_hit_index], source, matrix, height, thickness, object_index, bsp_position, collection);
+		collision_bsp_build_face_prism(hits->surfaces.indices[surface_hit_index], source, matrix, height, thickness,
+			object_index, bsp_position, collection);
 }

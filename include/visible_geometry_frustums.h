@@ -40,41 +40,39 @@ struct s_visibility_query_list
 	long capacity;
 };
 
-/* Physics allocator slot five releases the index array when the list owns its storage. */
+enum
+{
+	k_visibility_index_allocation = 0x12,
+	k_subpart_word_shift = 5,
+	k_subpart_bit_mask = 31
+};
+
+// The tree can replace a caller's array with a larger allocation.
 PRIVATE __forceinline void release_visibility_list(s_visibility_query_list *list)
 {
 	if (!(list->capacity & k_visibility_list_is_callers_flag))
-		g_havok_memory_allocator->release_block((long)list->indices, (list->capacity & ~k_visibility_list_is_callers_flag) * 4, 0x12);
+		g_havok_memory_allocator->release_block((long)list->indices, (list->capacity & ~k_visibility_list_is_callers_flag) * (long)sizeof(dword),
+			k_visibility_index_allocation);
 }
 
-void __cdecl havok_tree_collect_in_planes(void *data, s_visibility_plane_query const *query,
-	s_visibility_query_list *second, s_visibility_query_list *first);
+void __cdecl havok_tree_collect_in_planes(void *tree, s_visibility_plane_query const *query,
+	s_visibility_query_list *leaf_indices, s_visibility_query_list *enclosed_ranges);
 template<long N> struct __declspec(align(16)) s_visibility_plane_storage
 {
 	s_visibility_query_list list;
 	dword indices[N];
-};
-struct s_visibility_query_workspace
-{
-	s_visibility_plane_storage<1024> first, second;
-	s_visibility_plane_storage<2048> third;
-	union
-	{
-		s_visibility_plane_storage<2048> fourth;
-		transform4x3f transforms[255];
-	};
 };
 
 /* Returns the geometry of an entry by its index, or NULL if it is not loaded. */
 PRIVATE __forceinline s_draw_geometry *visible_entry_geometry(long index)
 {
 	s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[index];
-	s_draw_geometry *data;
+	s_draw_geometry *geometry;
 	if (entry->tag != NONE)
 	{
 		s_render_model_tag_view *definition = (s_render_model_tag_view *)g_tag_instances[entry->tag & 0xffff].bytes;
 		s_model_section_record *sections = definition->sections;
-		data = TABLE_ENTRY(s_model_section_record, sections, VISIBLE_ENTRY_SECTION(entry->flags))->geometry;
+		geometry = TABLE_ENTRY(s_model_section_record, sections, VISIBLE_ENTRY_SECTION(entry->flags))->geometry;
 	}
 	else
 	{
@@ -82,28 +80,28 @@ PRIVATE __forceinline s_draw_geometry *visible_entry_geometry(long index)
 		if (!((byte)(entry->render_flags >> _visible_entry_is_instance_bit) & 1))
 		{
 			s_structure_section *cluster = &TABLE_ENTRY(s_level_cluster, structure->clusters, VISIBLE_ENTRY_SECTION(entry->flags))->section;
-			data = cluster->geometry;
+			geometry = cluster->geometry;
 		}
 		else
 		{
 			s_structure_geometry_instance *instances = structure->instances;
 			short definition_index = TABLE_ENTRY(s_structure_geometry_instance, instances, VISIBLE_ENTRY_INSTANCE(entry->flags))->definition_index;
-			data = (s_draw_geometry *)*(dword const *)&TABLE_ENTRY(s_structure_instance_definition, structure->instance_definitions, definition_index)->section.geometry;
+			geometry = (s_draw_geometry *)*(dword const *)&TABLE_ENTRY(s_structure_instance_definition, structure->instance_definitions, definition_index)->section.geometry;
 		}
 	}
-	return data;
+	return geometry;
 }
 
 /* The same for an entry whose render flags the caller has read already. There are two versions to match the
    original's code. */
 PRIVATE __forceinline s_draw_geometry *visible_entry_geometry(s_visible_geometry_entry *entry, dword entry_flags)
 {
-	s_draw_geometry *data;
+	s_draw_geometry *geometry;
 	if (entry->tag != NONE)
 	{
 		s_render_model_tag_view *definition = (s_render_model_tag_view *)g_tag_instances[entry->tag & 0xffff].bytes;
 		s_model_section_record *sections = definition->sections;
-		data = TABLE_ENTRY(s_model_section_record, sections, VISIBLE_ENTRY_SECTION(entry->flags))->geometry;
+		geometry = TABLE_ENTRY(s_model_section_record, sections, VISIBLE_ENTRY_SECTION(entry->flags))->geometry;
 	}
 	else
 	{
@@ -111,22 +109,23 @@ PRIVATE __forceinline s_draw_geometry *visible_entry_geometry(s_visible_geometry
 		if (!((byte)(entry_flags >> _visible_entry_is_instance_bit) & 1))
 		{
 			s_structure_section *cluster = &TABLE_ENTRY(s_level_cluster, structure->clusters, VISIBLE_ENTRY_SECTION(entry->flags))->section;
-			data = cluster->geometry;
+			geometry = cluster->geometry;
 		}
 		else
 		{
 			s_structure_geometry_instance *instances = structure->instances;
-			short index = TABLE_ENTRY(s_structure_geometry_instance, instances, VISIBLE_ENTRY_INSTANCE(entry->flags))->definition_index;
-			s_structure_section *definition = &TABLE_ENTRY(s_structure_instance_definition, structure->instance_definitions, index)->section;
-			data = definition->geometry;
+			short definition_index = TABLE_ENTRY(s_structure_geometry_instance, instances, VISIBLE_ENTRY_INSTANCE(entry->flags))->definition_index;
+			s_structure_section *definition = &TABLE_ENTRY(s_structure_instance_definition, structure->instance_definitions, definition_index)->section;
+			geometry = definition->geometry;
 		}
 	}
-	return data;
+	return geometry;
 }
 
-void visible_geometry_mark_parts(short index, bool ranges, s_geometry_visibility_list const *first, s_geometry_visibility_list const *second);
+void visible_geometry_mark_parts(short index, bool ranges, s_geometry_visibility_list const *enclosed_ranges,
+	s_geometry_visibility_list const *leaf_indices);
 
-/* Marks subparts visible through any view volume of the cluster at section_index. */
-void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short section_index);
+/* Marks subparts visible through any view volume of the cluster at cluster_position in the query. */
+void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short cluster_position);
 
 #endif

@@ -8,7 +8,6 @@
 #include "fog_plane_lookup.h"
 #include "structure_location.h"
 #include "color_conversion.h"
-
 #include "fog_state.h"
 #include "fog_records.h"
 #include "structure_geometry.h"
@@ -20,7 +19,7 @@
 // @retail 0x12fea0
 bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const *point, vector3f const *normal)
 {
-	bool result = false;
+	bool fills_cluster = false;
 	s_fog_state *fog = state;
 	s_level_cluster *cluster = &g_loaded_level_section->clusters[cluster_index];
 	// Start with a plane through the viewer, perpendicular to the view direction.
@@ -30,37 +29,38 @@ bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const 
 	plane_offset += fog_plane->j * point->y;
 	plane_offset += point->x * fog_plane->i;
 	fog_plane->d = plane_offset;
-	// The plane and the tag of the fog of the cluster, and what the tag says
+	// A BSP plane takes precedence over a whole-cluster fog reference.
 	{
-		long definition_index;
+		long fog_tag_index;
 		if (cluster->fog_plane_index != NONE)
 		{
-			s_bsp_fog_plane *local_plane = &((s_bsp_fog_plane *)g_loaded_level_section->fog_planes)[cluster->fog_plane_index];
+			s_bsp_fog_plane *bsp_plane = &((s_bsp_fog_plane *)g_loaded_level_section->fog_planes)[cluster->fog_plane_index];
 			s_loaded_scenario *scenario = g_scenario;
-			long local_index = local_plane->planar_fog_index;
-			s_planar_fog_entry *local_entry = NULL;
-			if (scenario && local_index >= 0 && local_index < scenario->planar_fog_count)
-				local_entry = TABLE_ENTRY(s_planar_fog_entry, scenario->planar_fogs, local_index);
-			if (!local_entry)
+			long planar_fog_index = bsp_plane->planar_fog_index;
+			s_planar_fog_entry *planar_fog = NULL;
+			if (scenario && planar_fog_index >= 0 && planar_fog_index < scenario->planar_fog_count)
+				planar_fog = TABLE_ENTRY(s_planar_fog_entry, scenario->planar_fogs, planar_fog_index);
+			if (!planar_fog)
 				goto done;
-			definition_index = local_entry->tag_index;
-			fog->plane = local_plane->plane;
+			fog_tag_index = planar_fog->tag_index;
+			fog->plane = bsp_plane->plane;
 			fog->has_plane = true;
 		}
 		else
 		{
 			if (cluster->fog_reference == NONE || ((byte)cluster->fog_reference & k_fog_reference_plane_flag))
 				goto done;
-			s_planar_fog_entry *local_entry = (s_planar_fog_entry *)scenario_get_planar_fog_entry(cluster->fog_reference & k_fog_reference_index_mask);
-			if (!local_entry)
+			s_planar_fog_entry *planar_fog = (s_planar_fog_entry *)scenario_get_planar_fog_entry(cluster->fog_reference & k_fog_reference_index_mask);
+			if (!planar_fog)
 				goto done;
-			definition_index = local_entry->tag_index;
-			result = true;
+			fog_tag_index = planar_fog->tag_index;
+			fills_cluster = true;
 		}
-		if (definition_index != NONE)
+		if (fog_tag_index != NONE)
 		{
-			s_plane_fog_definition *definition = (s_plane_fog_definition *)g_tag_instances[definition_index & 0xffff].bytes;
-			bool local_inside = result;
+			s_plane_fog_definition *definition = (s_plane_fog_definition *)g_tag_instances[fog_tag_index & 0xffff].bytes;
+			// Check which side of the plane the viewer occupies before applying the tag flags.
+			bool viewer_inside = fills_cluster;
 			fog->uses_fallback_fade = true;
 			if (fog->has_plane)
 			{
@@ -69,19 +69,20 @@ bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const 
 				signed_distance += point->x * fog_plane->i;
 				signed_distance -= fog_plane->d;
 				if (signed_distance < 0.0f)
-					local_inside = true;
+					viewer_inside = true;
 			}
 			if ((definition->flags & k_plane_fog_is_ignored_flag) ||
-				((definition->flags & k_plane_fog_only_from_inside_flag) && !local_inside))
+				((definition->flags & k_plane_fog_only_from_inside_flag) && !viewer_inside))
 				goto done;
-			fog->plane_tag_index = definition_index;
+			fog->plane_tag_index = fog_tag_index;
 			fog->plane_color = definition->color;
 			fog->plane_full_distance = definition->full_distance;
 			fog->plane_full_depth = definition->full_depth;
 			fog->plane_amount = definition->amount;
 			fog->fade_start_distance = definition->fade_start_distance;
 			fog->fade_end_distance = definition->fade_end_distance;
-			fog->height_offset_scale = definition->height_offset_scale < -1.0f ? -1.0f : definition->height_offset_scale > 1.0f ? 1.0f : definition->height_offset_scale;
+			fog->height_offset_scale =
+				definition->height_offset_scale < -1.0f ? -1.0f : definition->height_offset_scale > 1.0f ? 1.0f : definition->height_offset_scale;
 			if (!fog->has_plane)
 			{
 				fog->plane.n = *normal;
@@ -95,7 +96,7 @@ bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const 
 		}
 	}
 done:
-	// What the fogs of the clusters mix in
+	// Nearby clusters can tint the plane or supply fog even when there is no plane tag.
 	real blend = fog->plane_blend_weight;
 	if (blend > 0.0f)
 	{
@@ -105,6 +106,6 @@ done:
 		fog->plane_amount += (fog->plane_blend_amount - fog->plane_amount) * blend;
 		fog->has_plane = true;
 	}
-	return result;
+	return fills_cluster;
 }
 #pragma inline_depth(255)

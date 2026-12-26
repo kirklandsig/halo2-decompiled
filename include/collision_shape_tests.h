@@ -37,6 +37,8 @@ struct s_sphere_shape
 	real radius;
 };
 
+enum { k_prism_vertex_limit = 8 };
+
 /* A slab that rises by thickness from a plane, with a convex polygon on that plane as its outline. The
    polygon is flattened onto two axes: axis is the one left out, and side is 1 if the plane's normal points
    along it. */
@@ -49,7 +51,7 @@ struct s_prism_shape
 	byte side;
 	byte padding;
 	long point_count;
-	point2f points[8];
+	point2f points[k_prism_vertex_limit];
 };
 /* The builders use named counts and the tests index the same counts by shape type. */
 struct s_collision_shape_collection

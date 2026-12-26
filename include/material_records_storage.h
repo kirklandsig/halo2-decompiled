@@ -34,7 +34,7 @@ struct s_visible_geometry_globals
 		byte weights_and_materials[0x9b0 - 0xc];
 		struct
 		{
-			/* A weight is one quarter of the intensity, rounded down.
+			/* A weight is one quarter of the projected diameter in pixels, rounded down.
 			   The renderer limits it to the range 0 through 255. */
 			byte weights[k_visible_entry_limit];
 			byte material_indices[k_visible_entry_limit];

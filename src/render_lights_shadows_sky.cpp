@@ -2081,7 +2081,7 @@ PRIVATE __forceinline double random_unit_fraction(s_random_globals *random)
 	return (real)random_next(&random->seed) * (1.0f / 65535.0f);
 }
 
-// Randomizes each particle's position, size, direction, jitter and lifetime in the first particle block.
+// Randomizes each particle's position, size, direction, jitter and response to wind in the first particle block.
 // state is cast at each use: with a typed local the original compiler makes other code.
 // @retail 0x39a80
 bool weather_particles_initialize(byte *state)
@@ -2096,15 +2096,15 @@ bool weather_particles_initialize(byte *state)
 			s_weather_particle_vertex *entry = TABLE_ENTRY(s_weather_particle_vertex, group->vertices, i);
 			s_weather_particle_motion *motion = TABLE_ENTRY(s_weather_particle_motion, group->particles, i);
 			entry->color = NONE;
-			if ((0.0001f > ((s_weather_particle_volume *)state)->minimum_lifetime &&
-				0.0001f > ((s_weather_particle_volume *)state)->maximum_lifetime) ||
-				((s_weather_particle_volume *)state)->minimum_lifetime > ((s_weather_particle_volume *)state)->maximum_lifetime)
+			if ((0.0001f > ((s_weather_particle_volume *)state)->minimum_wind_divisor &&
+				0.0001f > ((s_weather_particle_volume *)state)->maximum_wind_divisor) ||
+				((s_weather_particle_volume *)state)->minimum_wind_divisor > ((s_weather_particle_volume *)state)->maximum_wind_divisor)
 			{
-				((s_weather_particle_volume *)state)->minimum_lifetime = 0.1f;
-				((s_weather_particle_volume *)state)->maximum_lifetime = 0.8f;
+				((s_weather_particle_volume *)state)->minimum_wind_divisor = k_weather_default_minimum_wind_divisor;
+				((s_weather_particle_volume *)state)->maximum_wind_divisor = k_weather_default_maximum_wind_divisor;
 			}
-			motion->lifetime = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__,
-				((s_weather_particle_volume *)state)->minimum_lifetime, ((s_weather_particle_volume *)state)->maximum_lifetime);
+			motion->wind_divisor = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__,
+				((s_weather_particle_volume *)state)->minimum_wind_divisor, ((s_weather_particle_volume *)state)->maximum_wind_divisor);
 			motion->velocity.i = (real)(random_unit_fraction(g_random_seeds) *
 				((s_weather_particle_volume *)state)->initial_velocity.i);
 			motion->velocity.j = (real)(random_unit_fraction(g_random_seeds) *

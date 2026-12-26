@@ -16,7 +16,10 @@ struct s_animation_samplers
 
 struct s_animation;
 struct s_graph_inheritance;
-struct s_uncompressed_codec_header;
+struct s_animation_frame_table;
+
+/* Tolerance at the ends of a frame interval and when blending poses. */
+#define k_animation_epsilon 0.0001f
 struct real_quaternion_transform;
 
 /* What the samplers do with the decoded transforms: s_animation_sampling_settings.blend_method */
@@ -43,6 +46,7 @@ enum e_animation_component
 	_animation_component_rotation = 0,
 	_animation_component_translation = 1,
 	_animation_component_scale = 2,
+	k_animation_component_count,
 };
 
 /* The most nodes that a node mask has bits for, and its words */
@@ -68,7 +72,7 @@ struct s_animation_sampling_settings
 	s_animation *animation;
 	s_graph_inheritance *inheritance;
 	dword const *destination_node_mask; /* the nodes to write, NULL for all */
-	s_uncompressed_codec_header *codec_data;
+	s_animation_frame_table *codec_data; /* keyframe codecs read this as s_animation_keyframe_table */
 	s_animation_samplers decompressors;
 	/* one bit per node of the animation: whether the data holds that part of its transform */
 	byte *rotation_bit_flags;

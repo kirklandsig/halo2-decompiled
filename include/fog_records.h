@@ -154,15 +154,18 @@ struct s_fog_accumulator
 	real remaining;
 };
 
-/* The same for the settings of the sheets: the two colors, then the least and the greatest amount and the start and
-   end distance */
+/* Weighted sheet settings from both sky tags and scenario fog entries. */
 struct s_weighted_accumulator
 {
-	real a[3];
-	real b[3];
-	real c[4];
+	color3f color;
+	color3f secondary_color;
+	real minimum_amount;
+	real maximum_amount;
+	real start_distance;
+	real end_distance;
 	real weight;
 	real remainder;
 };
+CHECK_SIZE(s_weighted_accumulator, 0x30);
 
 #endif

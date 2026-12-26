@@ -10,6 +10,8 @@
 #include "globals.h"
 #include "real_math_types.h"
 #include "animation_frame_motion.h"
+#include "animation_sampling.h"
+#include "layout_checks.h"
 #include "animation_graph_lookups.h"
 
 enum { k_sound_permutation_history_size = 0x1880 };
@@ -18,39 +20,26 @@ byte *g_sound_permutation_history;
 dword g_sound_permutation_history_saved_address;
 void *g_sound_permutation_history_allocation;
 
-/* The sizes of the parts of an animation's data. The parts follow each other in this order: static data,
-   animated data, static node flags, animated node flags, movement data, position keys. */
-struct s_anim_header
+CHECK_SIZE(s_animation_data_sizes, 0x10);
+CHECK_OFFSET(s_animation_data_sizes, animated_data_size, 0xc);
+CHECK_SIZE(s_animation_motion_data, sizeof(s_animation_data));
+CHECK_OFFSET(s_animation_motion_data, frame_info_type, 9);
+
+struct s_animation_xy_turn
 {
-	signed char static_node_flags_size;
-	signed char animated_node_flags_size;
-	short movement_data_size;
-	short position_data_size;
-	short static_data_size;
-	byte unknown8[4];
-	long animated_data_size;
+	point2f movement;
+	real turn;
 };
+CHECK_SIZE(s_animation_xy_turn, 0xc);
 
-/* An animation's data and its count of frames. frame_info_type says what the movement of a frame holds
-   (e_animation_movement). */
-struct s_animation_motion_data
+struct s_animation_xyz_turn
 {
-	byte *data;
-	s_anim_header *sizes;
-	byte node_count;
-	byte frame_info_type;
-	short frame_count;
-
-	void movement_get(vector3f *out, long frame, real *turn);
+	vector3f movement;
+	real turn;
 };
+CHECK_SIZE(s_animation_xyz_turn, 0x10);
 
-/* the movement of a frame in _animation_movement_xyz_turn, with the turn */
-struct s_vec4
-{
-	vector3f v;
-	real w;
-};
-
+// Copy the three components as whole words to keep the original loads and stores.
 PRIVATE __forceinline void animation_copy_movement_vector(vector3f *destination, byte const *source)
 {
 	((dword *)destination)[0] = ((dword const *)source)[0];
@@ -63,7 +52,7 @@ PRIVATE __forceinline void animation_copy_movement_vector(vector3f *destination,
 void s_animation_motion_data::movement_get(vector3f *out, long frame, real *turn)
 {
 	short index = (short)frame;
-	s_anim_header *header;
+	s_animation_data_sizes *header;
 	byte *movement;
 
 	*out = *g_real_math_zero_vector3d;
@@ -72,22 +61,25 @@ void s_animation_motion_data::movement_get(vector3f *out, long frame, real *turn
 	{
 	case _animation_movement_xy:
 		header = sizes;
-		movement = data + header->static_data_size + header->animated_node_flags_size + index * (long)sizeof(point2f) + header->animated_data_size + header->static_node_flags_size;
+		movement = data + header->static_data_size + header->animated_node_flags_size
+			+ index * (long)sizeof(point2f) + header->animated_data_size + header->static_node_flags_size;
 		((dword *)out)[0] = ((dword *)movement)[0];
 		((dword *)out)[1] = ((dword *)movement)[1];
 		break;
 	case _animation_movement_xy_turn:
 		header = sizes;
-		movement = data + header->static_data_size + header->animated_node_flags_size + index * (long)sizeof(vector3f) + header->animated_data_size + header->static_node_flags_size;
+		movement = data + header->static_data_size + header->animated_node_flags_size
+			+ index * (long)sizeof(s_animation_xy_turn) + header->animated_data_size + header->static_node_flags_size;
 		((dword *)out)[0] = ((dword *)movement)[0];
 		((dword *)out)[1] = ((dword *)movement)[1];
-		*turn = ((real *)movement)[2];
+		*turn = ((s_animation_xy_turn *)movement)->turn;
 		break;
 	case _animation_movement_xyz_turn:
 		header = sizes;
-		movement = data + header->static_data_size + header->animated_node_flags_size + index * (long)sizeof(s_vec4) + header->animated_data_size + header->static_node_flags_size;
+		movement = data + header->static_data_size + header->animated_node_flags_size
+			+ index * (long)sizeof(s_animation_xyz_turn) + header->animated_data_size + header->static_node_flags_size;
 		animation_copy_movement_vector(out, movement);
-		*turn = ((real *)movement)[3];
+		*turn = ((s_animation_xyz_turn *)movement)->turn;
 		break;
 	}
 }
@@ -95,80 +87,84 @@ void s_animation_motion_data::movement_get(vector3f *out, long frame, real *turn
 // Averages the movement of all frames. The translation is divided by the frames less one,
 // but the turn by all of them. The movement of a single frame stays as it is.
 // @retail 0x20ab60
-void animation_compute_average_movement(s_animation_motion_data *data, vector3f *sum, real *turn)
+void animation_compute_average_movement(s_animation_motion_data *clip, vector3f *sum, real *turn)
 {
 	byte *movement;
 	long i;
-	short j;
+	short frame;
 
 	*sum = *g_real_math_zero_vector3d;
 	*turn = 0.0f;
-	switch (data->frame_info_type)
+	switch (clip->frame_info_type)
 	{
 	case _animation_movement_xy:
-		for (i = 0; i < data->frame_count; i++)
+		for (i = 0; i < clip->frame_count; i++)
 		{
-			s_anim_header *const &header = data->sizes;
+			s_animation_data_sizes *const &header = clip->sizes;
 			signed char flags_size = header->animated_node_flags_size;
 			short static_size = header->static_data_size;
-			j = (short)i;
-			movement = data->data + static_size + flags_size + j * (long)sizeof(point2f) + header->animated_data_size + header->static_node_flags_size;
-			sum->i = ((real *)movement)[0] + sum->i;
-			sum->j = ((real *)movement)[1] + sum->j;
+			frame = (short)i;
+			movement = clip->data + static_size + flags_size
+				+ frame * (long)sizeof(point2f) + header->animated_data_size + header->static_node_flags_size;
+			sum->i = ((point2f *)movement)->x + sum->i;
+			sum->j = ((point2f *)movement)->y + sum->j;
 		}
 		break;
 	case _animation_movement_xy_turn:
-		for (i = 0; i < data->frame_count; i++)
+		for (i = 0; i < clip->frame_count; i++)
 		{
-			s_anim_header *const &header = data->sizes;
+			s_animation_data_sizes *const &header = clip->sizes;
 			signed char flags_size = header->animated_node_flags_size;
 			short static_size = header->static_data_size;
-			j = (short)i;
-			movement = data->data + static_size + flags_size + j * (long)sizeof(vector3f) + header->animated_data_size + header->static_node_flags_size;
-			sum->i = ((real *)movement)[0] + sum->i;
-			sum->j = ((real *)movement)[1] + sum->j;
-			*turn = ((real *)movement)[2] + *turn;
+			frame = (short)i;
+			movement = clip->data + static_size + flags_size
+				+ frame * (long)sizeof(s_animation_xy_turn) + header->animated_data_size + header->static_node_flags_size;
+			sum->i = ((s_animation_xy_turn *)movement)->movement.x + sum->i;
+			sum->j = ((s_animation_xy_turn *)movement)->movement.y + sum->j;
+			*turn = ((s_animation_xy_turn *)movement)->turn + *turn;
 		}
 		break;
 	case _animation_movement_xyz_turn:
-		for (i = 0; i < data->frame_count; i++)
+		for (i = 0; i < clip->frame_count; i++)
 		{
-			s_anim_header *const &header = data->sizes;
+			s_animation_data_sizes *const &header = clip->sizes;
 			signed char flags_size = header->animated_node_flags_size;
 			short static_size = header->static_data_size;
-			j = (short)i;
-			movement = data->data + static_size + flags_size + j * (long)sizeof(s_vec4) + header->animated_data_size + header->static_node_flags_size;
-			sum->i += ((real *)movement)[0];
-			sum->j += ((real *)movement)[1];
-			sum->k += ((real *)movement)[2];
-			*turn += ((real *)movement)[3];
+			frame = (short)i;
+			movement = clip->data + static_size + flags_size
+				+ frame * (long)sizeof(s_animation_xyz_turn) + header->animated_data_size + header->static_node_flags_size;
+			sum->i += ((s_animation_xyz_turn *)movement)->movement.i;
+			sum->j += ((s_animation_xyz_turn *)movement)->movement.j;
+			sum->k += ((s_animation_xyz_turn *)movement)->movement.k;
+			*turn += ((s_animation_xyz_turn *)movement)->turn;
 		}
 		break;
 	}
-	if (data->frame_count - 1 > 0)
+	if (clip->frame_count - 1 > 0)
 	{
-		sum->i /= (real)data->frame_count - 1.0f;
-		sum->j /= (real)data->frame_count - 1.0f;
-		sum->k /= (real)data->frame_count - 1.0f;
-		*turn /= (real)data->frame_count;
+		sum->i /= (real)clip->frame_count - 1.0f;
+		sum->j /= (real)clip->frame_count - 1.0f;
+		sum->k /= (real)clip->frame_count - 1.0f;
+		*turn /= (real)clip->frame_count;
 	}
 }
 
 // Reads the position of a frame and its change to the next frame. The change is zero at the
 // last frame, and both are zero for an animation without position keys.
 // @retail 0x20ad40
-void animation_sample_position_key(s_animation_motion_data *data, vector3f *position_out, vector3f *delta_out, long index)
+void animation_sample_position_key(s_animation_motion_data *clip, vector3f *position_out, vector3f *delta_out, long index)
 {
-	s_anim_header *h;
+	s_animation_data_sizes *sizes;
 
 	*position_out = *(vector3f *)g_real_math_origin3d;
 	*delta_out = *g_real_math_zero_vector3d;
-	h = data->sizes;
-	if (h->position_data_size != 0)
+	sizes = clip->sizes;
+	if (sizes->position_data_size != 0)
 	{
-		vector3f *keys = (vector3f *)(data->data + (h->movement_data_size + h->static_data_size + h->animated_node_flags_size + h->animated_data_size + h->static_node_flags_size));
+		vector3f *keys = (vector3f *)(clip->data + (sizes->movement_data_size + sizes->static_data_size
+			+ sizes->animated_node_flags_size + sizes->animated_data_size + sizes->static_node_flags_size));
 		*position_out = keys[index];
-		if (index + 1 < data->frame_count)
+		if (index + 1 < clip->frame_count)
 		{
 			delta_out->i = keys[index + 1].i - keys[index].i;
 			delta_out->j = keys[index + 1].j - keys[index].j;
@@ -180,32 +176,33 @@ void animation_sample_position_key(s_animation_motion_data *data, vector3f *posi
 // Merges the rotation, translation and scale masks into dest so each affected node has one bit.
 // Static masks contribute only when the animation also contains static data.
 // @retail 0x20adf0
-void animation_merge_node_flags(s_animation_motion_data *data, byte *dest)
+void animation_merge_node_flags(s_animation_motion_data *clip, byte *dest)
 {
-	if (data->sizes->animated_node_flags_size)
+	if (clip->sizes->animated_node_flags_size)
 	{
-		byte *src = data->data + data->sizes->static_data_size + data->sizes->animated_data_size + data->sizes->static_node_flags_size;
-		long n = data->sizes->animated_node_flags_size / 3;
+		byte *masks = clip->data + clip->sizes->static_data_size + clip->sizes->animated_data_size
+			+ clip->sizes->static_node_flags_size;
+		long mask_bytes = clip->sizes->animated_node_flags_size / (long)k_animation_component_count;
 
-		for (long i = 0; i < n; i++)
+		for (long i = 0; i < mask_bytes; i++)
 		{
-			dest[i] |= src[i];
-			dest[i] |= src[n + i];
-			dest[i] |= src[2 * n + i];
+			dest[i] |= masks[i];
+			dest[i] |= masks[mask_bytes + i];
+			dest[i] |= masks[(long)_animation_component_scale * mask_bytes + i];
 		}
 	}
-	if (data->sizes->static_node_flags_size)
+	if (clip->sizes->static_node_flags_size)
 	{
-		if (data->sizes->static_data_size)
+		if (clip->sizes->static_data_size)
 		{
-			byte *src = data->data + data->sizes->static_data_size + data->sizes->animated_data_size;
-			long n = data->sizes->static_node_flags_size / 3;
+			byte *masks = clip->data + clip->sizes->static_data_size + clip->sizes->animated_data_size;
+			long mask_bytes = clip->sizes->static_node_flags_size / (long)k_animation_component_count;
 
-			for (long i = 0; i < n; i++)
+			for (long i = 0; i < mask_bytes; i++)
 			{
-				dest[i] |= src[i];
-				dest[i] |= src[n + i];
-				dest[i] |= src[2 * n + i];
+				dest[i] |= masks[i];
+				dest[i] |= masks[mask_bytes + i];
+				dest[i] |= masks[(long)_animation_component_scale * mask_bytes + i];
 			}
 		}
 	}

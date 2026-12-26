@@ -12,13 +12,12 @@ struct hsv3f;
 struct color3f;
 struct color4f;
 
-/* Adds the settings of a fog layer (the colors a and b and the values c0 to c3) to the sum with the weight
-   t, which is kept between 0 and 1. */
+/* Adds the sheet settings with a weight between zero and one. */
 void __fastcall fog_accumulate_layer_settings(
-	const real *a, const real *b, real c0, real c1, real c2, real c3, real t, s_weighted_accumulator *acc);
+	const real *sheet_color, const real *secondary_sheet_color, real minimum_amount, real maximum_amount,
+	real start_distance, real end_distance, real blend_weight, s_weighted_accumulator *accumulator);
 
-/* Returns a planar fog of the scenario by its index, or null if there is none or no scenario is loaded.
-   The tag index of the fog is at +8 of the entry. */
+/* Returns the scenario's s_planar_fog_entry or NULL if the index has no entry. */
 byte *__fastcall scenario_get_planar_fog_entry(long index);
 
 /* Converts a color from red, green and blue to hue, saturation and value, each from 0 to 1. The hue goes
