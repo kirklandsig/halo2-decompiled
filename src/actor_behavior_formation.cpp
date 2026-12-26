@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The formation behavior gathers actors in assigned places and lets them advance together with a leader.
-   Start at actor_behavior_formation_move, at the end. */
+   The joint is the record the members share. Its participant list, route and readiness flag are
+   read together as s_slot_target_list. Start at actor_behavior_formation_move, at the end. */
 
 #include "base_definitions.h"
 #include "ai_joint_behaviors.h"
@@ -62,7 +63,7 @@ enum
 __forceinline s_scenario_script_point *formation_script_point(long reference)
 {
 	s_scenario_point_set *set =
-		&((s_scenario_scripting_view *)g_scenario)->scripting_data->point_sets[
+		&g_scenario->scripting_data->point_sets[
 			(reference >> k_high_word_shift) & k_point_reference_mask];
 
 	return set->points + (reference & k_point_reference_mask);
@@ -77,6 +78,7 @@ __forceinline point2f *formation_point_xy(long reference)
 
 vector2f *g_real_math_unit_i2d = (vector2f *)&g_matrix4x3_identity_transform.forward;
 
+// Returns the horizontal distance. The first two coordinates of a world point give its position in this plane.
 static inline real distance2d(point2f const *from, point2f const *to)
 {
 	real dx = from->x - to->x;
@@ -87,7 +89,7 @@ static inline real distance2d(point2f const *from, point2f const *to)
 	return (real)sqrt(distance);
 }
 
-bool __stdcall actor_behavior_formation_move(long actor_index, s_slot *slot, long list_address);
+bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot, long formation_address);
 
 // Give the formation high priority if the actor has an unexpired invitation
 // to join it. Otherwise give it zero priority.
@@ -148,22 +150,22 @@ long __stdcall actor_behavior_formation_join(long actor_index, s_slot *slot)
 		state->is_initiator = true;
 		state->joint_index = joint_index;
 
-		s_slot_target_list *list = (s_slot_target_list *)joint_state_get(joint_index);
+		s_slot_target_list *formation = (s_slot_target_list *)joint_state_get(joint_index);
 
 		state->position_index = k_formation_leader_place;
 		if (state->is_scripted)
 		{
-			list->mode = state->mode;
-			list->start_point_index = state->start_point_index;
-			list->end_point_index = state->end_point_index;
-			list->is_ready_to_advance = false;
+			formation->mode = state->mode;
+			formation->start_point_index = state->start_point_index;
+			formation->end_point_index = state->end_point_index;
+			formation->is_ready_to_advance = false;
 		}
 		else
 		{
 			state->invite_ai_index = NONE;
-			list->mode = _formation_wedge;
-			list->start_point_index = NONE;
-			list->is_ready_to_advance = false;
+			formation->mode = _formation_wedge;
+			formation->start_point_index = NONE;
+			formation->is_ready_to_advance = false;
 		}
 	}
 	return joint_index;
@@ -214,13 +216,13 @@ bool actor_formation_place_member(short index, point2f const *origin, vector2f c
 // Gets the heading of the formation from its start point to its end point, or else from its leader. If that
 // vector is zero, the heading is the x axis.
 // @retail 0x1b0f20
-void actor_formation_get_direction(s_slot_target_list *list, vector2f *direction)
+void actor_formation_get_direction(s_slot_target_list *formation, vector2f *direction)
 {
-	if (command_script_point_is_valid(list->start_point_index) && command_script_point_is_valid(list->end_point_index))
+	if (command_script_point_is_valid(formation->start_point_index) && command_script_point_is_valid(formation->end_point_index))
 	{
 		// The volatile reads fetch the end index before the start index to match the original's code.
-		point2f *end = formation_point_xy(*(long volatile *)&list->end_point_index);
-		point2f *start = formation_point_xy(*(long volatile *)&list->start_point_index);
+		point2f *end = formation_point_xy(*(long volatile *)&formation->end_point_index);
+		point2f *start = formation_point_xy(*(long volatile *)&formation->start_point_index);
 
 		direction->i = end->x - start->x;
 		direction->j = end->y - start->y;
@@ -229,7 +231,7 @@ void actor_formation_get_direction(s_slot_target_list *list, vector2f *direction
 	}
 	else
 	{
-		s_actor_view *leader = actor_get(list->entries[k_formation_leader_entry].actor_index);
+		s_actor_view *leader = actor_get(formation->entries[k_formation_leader_entry].actor_index);
 
 		direction->xy = leader->forward.xy;
 		if (normalize2d_fast(direction) != 0.0f)
@@ -241,13 +243,13 @@ void actor_formation_get_direction(s_slot_target_list *list, vector2f *direction
 // Returns the current behavior slot of a participant who has accepted, or NULL. Indices at or above the
 // participant count are skipped even if occupied.
 // @retail 0x1b1080
-s_slot *actor_formation_get_member_slot(short index, s_slot_target_list *list)
+s_slot *actor_formation_get_member_slot(short index, s_slot_target_list *formation)
 {
 	s_slot *result = NULL;
 
-	if (index >= 0 && index < list->participant_count)
+	if (index >= 0 && index < formation->participant_count)
 	{
-		s_slot_target_entry *entry = &list->entries[index];
+		s_slot_target_entry *entry = &formation->entries[index];
 
 		if (entry->actor_index != NONE && entry->status == _participant_accepted)
 		{
@@ -262,10 +264,10 @@ s_slot *actor_formation_get_member_slot(short index, s_slot_target_list *list)
 
 // Returns the formation place assigned to a member, or NONE if it has no active slot.
 // @retail 0x1b10e0
-short actor_formation_get_place_index(short index, s_slot_target_list *list)
+short actor_formation_get_place_index(short index, s_slot_target_list *formation)
 {
 	short result = NONE;
-	s_formation_slot *state = (s_formation_slot *)actor_formation_get_member_slot(index, list);
+	s_formation_slot *state = (s_formation_slot *)actor_formation_get_member_slot(index, formation);
 
 	if (state)
 		result = state->position_index;
@@ -275,7 +277,7 @@ short actor_formation_get_place_index(short index, s_slot_target_list *list)
 // Chooses the nearest place a follower can claim in the formation. The leader gets the first place
 // without filling in position. A member keeps its claim if it is closer than the challenger by the claim margin.
 // @retail 0x1b1100
-short actor_formation_choose_position(long actor_index, s_formation_slot *state, s_slot_target_list *list, point2f const *origin,
+short actor_formation_choose_position(long actor_index, s_formation_slot *state, s_slot_target_list *formation, point2f const *origin,
 	vector2f const *forward, vector2f const *left, point2f *position)
 {
 	s_actor_view *actor = actor_get(actor_index);
@@ -291,12 +293,12 @@ short actor_formation_choose_position(long actor_index, s_formation_slot *state,
 		point2f points[k_maximum_joint_participants];
 		real best_distance = k_formation_unavailable_distance;
 		short best_index = NONE;
-		short count = list->participant_count;
+		short count = formation->participant_count;
 
 		// Measure the distance to every follower position before checking claims.
 		for (short i = k_formation_first_follower; i < count; i++)
 		{
-			if (actor_formation_place_member(i, origin, forward, &points[i], list->mode, left))
+			if (actor_formation_place_member(i, origin, forward, &points[i], formation->mode, left))
 			{
 				vector2f delta;
 
@@ -328,7 +330,7 @@ short actor_formation_choose_position(long actor_index, s_formation_slot *state,
 
 			for (short j = 0; j < k_maximum_joint_participants; j++)
 			{
-				s_formation_slot *other = (s_formation_slot *)actor_formation_get_member_slot(j, list);
+				s_formation_slot *other = (s_formation_slot *)actor_formation_get_member_slot(j, formation);
 
 				if (other && other->position_index == best_index)
 				{
@@ -342,7 +344,7 @@ short actor_formation_choose_position(long actor_index, s_formation_slot *state,
 			}
 			else
 			{
-				s_actor_view *other_actor = actor_get(list->entries[other_index].actor_index);
+				s_actor_view *other_actor = actor_get(formation->entries[other_index].actor_index);
 
 				// Displace the holder unless it is closer by at least the claim margin.
 				if (distance2d((point2f *)&other_actor->position, &points[best_index]) +
@@ -436,15 +438,15 @@ bool actor_formation_can_fire(long actor_index, short index, short mode, vector2
 // They advance crouched. Followers steer toward their places only while the leader
 // moves and the dot product with the leader's forward vector is at least 0.5.
 // @retail 0x1b1a90
-void __stdcall actor_behavior_formation_steer_and_aim(long actor_index, s_slot *slot, s_slot_target_list *list)
+void __stdcall actor_behavior_formation_steer_and_aim(long actor_index, s_slot *slot, s_slot_target_list *formation)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (list->entries[k_formation_leader_entry].actor_index == NONE)
+	if (formation->entries[k_formation_leader_entry].actor_index == NONE)
 		return;
 
 	s_formation_slot *state = (s_formation_slot *)slot;
-	s_actor_view *leader = actor_get(list->entries[k_formation_leader_entry].actor_index);
+	s_actor_view *leader = actor_get(formation->entries[k_formation_leader_entry].actor_index);
 	point2f const *origin = (point2f const *)&leader->position;
 	vector2f forward;
 	vector2f left;
@@ -455,7 +457,7 @@ void __stdcall actor_behavior_formation_steer_and_aim(long actor_index, s_slot *
 	normalize2d_fast(&forward);
 	left.i = 0.0f - forward.j;
 	left.j = forward.i;
-	if (list->is_ready_to_advance)
+	if (formation->is_ready_to_advance)
 	{
 		// Followers give up their paths and steer only while the leader moves.
 		if (!state->is_initiator)
@@ -467,7 +469,7 @@ void __stdcall actor_behavior_formation_steer_and_aim(long actor_index, s_slot *
 				point3f point;
 
 				if (actor_formation_place_member(state->position_index, origin, &forward, (point2f *)&point,
-					list->mode, &left))
+					formation->mode, &left))
 				{
 					point2f direction;
 
@@ -496,7 +498,7 @@ void __stdcall actor_behavior_formation_steer_and_aim(long actor_index, s_slot *
 		if (actor->alert_state >= k_actor_combat_alertness)
 		{
 			if (state->position_index != NONE)
-				actor->wants_to_fire = actor_formation_can_fire(actor_index, state->position_index, list->mode, &forward, &left);
+				actor->wants_to_fire = actor_formation_can_fire(actor_index, state->position_index, formation->mode, &forward, &left);
 			else
 				actor->wants_to_fire = false;
 			actor->aiming_mode = _actor_aim_while_moving;
@@ -513,7 +515,8 @@ void __stdcall actor_behavior_formation_steer_and_aim(long actor_index, s_slot *
 		{
 			vector3f direction;
 
-			actor_formation_get_direction(list, (vector2f *)&direction);
+			// The heading fills the two horizontal components of the aim vector.
+			actor_formation_get_direction(formation, (vector2f *)&direction);
 			direction.k = 0.0f;
 			actor->aiming_direction_type = _actor_direction_vector;
 			actor->aiming_target.vector = direction;
@@ -594,14 +597,14 @@ s_slot_joint_action_handler g_actor_behavior_formation =
 // Return false if the leader is missing, a follower cannot find a place or ground below it,
 // or the actor cannot set a movement goal or adopt a firing position.
 // @retail 0x1b13b0
-bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot, long list_address)
+bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot, long formation_address)
 {
 	bool result = true;
 	{
 		s_actor_view *actor = actor_get(own_actor_index);
 		s_formation_slot *state = (s_formation_slot *)slot;
-		s_slot_target_list *list = (s_slot_target_list *)list_address;
-		long leader_index = list->entries[k_formation_leader_entry].actor_index;
+		s_slot_target_list *formation = (s_slot_target_list *)formation_address;
+		long leader_index = formation->entries[k_formation_leader_entry].actor_index;
 
 		// Wait for invitations to close. Losing the leader ends the formation.
 		if (leader_index == NONE)
@@ -609,16 +612,16 @@ bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot,
 			result = false;
 			goto done;
 		}
-		if (list->state != _joint_running)
+		if (formation->state != _joint_running)
 			goto done;
-		if (list->is_ready_to_advance)
+		if (formation->is_ready_to_advance)
 		{
 			// The leader follows the scripted route when one is available.
 			if (!state->is_initiator || !actor->can_update_path)
 				goto done;
-			if (command_script_point_is_valid(list->end_point_index))
+			if (command_script_point_is_valid(formation->end_point_index))
 			{
-				s_scenario_script_point *destination = formation_script_point(list->end_point_index);
+				s_scenario_script_point *destination = formation_script_point(formation->end_point_index);
 				if (!actor_set_point_goal(own_actor_index, &destination->position, destination->sector_index, NONE, false))
 					result = false;
 				goto done;
@@ -654,11 +657,11 @@ bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot,
 			bool has_script_route = false;
 
 			// The formation faces along the route or follows the leader's heading.
-			if (list->start_point_index != NONE && command_script_point_is_valid(list->start_point_index) &&
-				command_script_point_is_valid(list->end_point_index))
+			if (formation->start_point_index != NONE && command_script_point_is_valid(formation->start_point_index) &&
+				command_script_point_is_valid(formation->end_point_index))
 			{
-				s_scenario_script_point *start_point = formation_script_point(list->start_point_index);
-				s_path_node_position *end_point = &formation_script_point(list->end_point_index)->position;
+				s_scenario_script_point *start_point = formation_script_point(formation->start_point_index);
+				s_path_node_position *end_point = &formation_script_point(formation->end_point_index)->position;
 				vector3f route_vector;
 				path_point_vector_between(&start_point->position, end_point, &route_vector);
 				heading.i = route_vector.i;
@@ -715,10 +718,10 @@ bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot,
 				{
 					for (short member_index = 0; member_index < k_maximum_joint_participants; ++member_index)
 					{
-						s_slot_target_entry *entry = &list->entries[member_index];
+						s_slot_target_entry *entry = &formation->entries[member_index];
 						if (entry->status == _participant_accepted && entry->actor_index != own_actor_index)
 						{
-							short place_index = actor_formation_get_place_index(member_index, list);
+							short place_index = actor_formation_get_place_index(member_index, formation);
 							if (place_index == NONE)
 							{
 								is_everyone_ready = false;
@@ -727,7 +730,7 @@ bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot,
 							s_actor_view *member = actor_get(entry->actor_index);
 							point2f member_place;
 							if (actor_formation_place_member(place_index, (point2f *)&world_origin, &heading, &member_place,
-								list->mode, &left))
+								formation->mode, &left))
 							{
 								real member_offset_x = member->position.x - member_place.x;
 								real member_offset_y = member->position.y - member_place.y;
@@ -743,7 +746,7 @@ bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot,
 						}
 					}
 				}
-				list->is_ready_to_advance = is_everyone_ready;
+				formation->is_ready_to_advance = is_everyone_ready;
 				goto done;
 			}
 
@@ -755,13 +758,13 @@ bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot,
 				bool has_place = false;
 				if (state->position_index == NONE)
 				{
-					if (actor_formation_choose_position(own_actor_index, state, list, (point2f *)&world_origin, &heading,
+					if (actor_formation_choose_position(own_actor_index, state, formation, (point2f *)&world_origin, &heading,
 						&left, (point2f *)&own_place) != NONE)
 						has_place = true;
 				}
 				else
 					has_place = actor_formation_place_member(state->position_index, (point2f *)&world_origin, &heading,
-						(point2f *)&own_place, list->mode, &left);
+						(point2f *)&own_place, formation->mode, &left);
 				if (!has_place)
 				{
 					result = false;

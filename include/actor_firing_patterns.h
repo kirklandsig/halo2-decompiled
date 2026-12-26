@@ -60,8 +60,8 @@ bool __fastcall actor_is_firing_at_target(long actor_index);
 s_weapon_definition *__fastcall actor_lookup_equipped_weapon_tag(long actor_index);
 
 /* Sets a random delay scaled by difficulty. Forced fire and a remembered or reacquiring prop clear the delay
-   and return false. A null delay alone gives zero ticks but still returns true. */
-bool __fastcall actor_start_initial_fire_delay(long actor_index, s_character_weapon_settings const *delay);
+   and return false. Otherwise, if weapon_settings is null, the function sets zero ticks and returns true. */
+bool __fastcall actor_start_initial_fire_delay(long actor_index, s_character_weapon_settings const *weapon_settings);
 
 /* Draws the wait between bursts in seconds, scales it for the team and stores the result in ticks. */
 void __fastcall actor_set_recovery_time(long actor_index, s_combat_blend_values const *range);

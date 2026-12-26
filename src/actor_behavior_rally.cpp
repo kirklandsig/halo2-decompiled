@@ -2,7 +2,9 @@
 /* Actors waiting after a retreat can rally in response to a target's range or attention, or rally
    with their clump, a group of nearby teammates.
    Also holds the triggers for moving to a squad area, crouching and throwing grenades at targets on foot or in
-   vehicles. Start at actor_behavior_retreat_wait_choose, at the end. */
+   vehicles. These grenade and crouch triggers issue requests without choosing another behavior.
+   actor_behavior_priority_high supplies a fixed priority to several groups and actions.
+   Start at actor_behavior_retreat_wait_choose, near the end. */
 
 #include "base_definitions.h"
 #include "unit_record.h"
@@ -430,7 +432,7 @@ static c_slot_mask_initializer actor_retreat_wait_initialize_mask(
 
 s_slot_trigger_handler g_actor_behavior_squad_area_trigger =
 {
-	_behavior_squad_area_trigger, _slot_trigger, -1, k_initial_decision_stamp, 0, actor_behavior_squad_area_trigger
+	_behavior_squad_area_trigger, _slot_trigger, NONE, k_initial_decision_stamp, 0, actor_behavior_squad_area_trigger
 };
 
 long g_actor_behavior_crouch_trigger_mask = k_alert_on_foot_mask;
@@ -531,6 +533,7 @@ short __stdcall actor_behavior_vehicle_grenade_trigger(long actor_index, s_slot 
 						{
 							// Lead the vehicle in the path node's frame and aim at that fixed point.
 							prop_update_path_location(actor->prop_ref_index);
+							// Only the full observation names the velocity.
 							s_actor_object_observation *target_motion = (s_actor_object_observation *)target_state;
 							vector3f path_velocity;
 							path_node_vector_from_world(target_state->path_position.output_index,
@@ -560,6 +563,7 @@ s_slot_trigger_handler g_actor_behavior_vehicle_grenade =
 static c_slot_mask_initializer actor_vehicle_grenade_initialize_mask(
 	g_actor_behavior_vehicle_grenade.mask, g_actor_behavior_vehicle_grenade_trigger_mask);
 
+// This view names the point and sector in the path search's destination storage.
 struct s_retreat_path_destination
 {
 	byte unknown00[0x54];

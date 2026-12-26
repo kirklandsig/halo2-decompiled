@@ -267,7 +267,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 		{
 			// Check for a special attack between bursts. The cooldown starts even if the roll fails.
 			if (settings->special_mode > _special_trigger_none && actor->firing_state != _actor_firing_burst &&
-				actor->special_cooldown_ticks <= 0 && actor->remaining_charge_count <= 0)
+				actor->special_cooldown_ticks <= 0 && actor->remaining_vehicle_charge_attempts <= 0)
 			{
 				bool has_required_barrel = true;
 
@@ -295,7 +295,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 					{
 						// Each vehicle charge start with a gunner special weapon counts down one charge.
 						if (settings->special_type == _special_fire_gunner)
-							actor->remaining_charge_count = k_gunner_charge_count;
+							actor->remaining_vehicle_charge_attempts = k_gunner_charge_count;
 						switch (settings->special_mode)
 						{
 						case _special_trigger_hold_primary:

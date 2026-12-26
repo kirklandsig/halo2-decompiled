@@ -54,7 +54,6 @@
 
 enum
 {
-	k_team_unspecified = 0,
 	k_neutral_aiming_mode = 1,
 	k_character_variant_capacity = 64
 };
@@ -718,7 +717,7 @@ long __stdcall actor_initialize_unit_controller(long character_index, long squad
 			s_unit_record *unit = (s_unit_record *)ai_object_get(*unit_reference);
 
 			// Prefer the placed squad team, then the unit team, then the character default.
-			short entry_team = k_team_unspecified;
+			short entry_team = k_actor_team_unspecified;
 			if (resolved_squad != NONE)
 			{
 				s_squad_placement_definition *entry = (s_squad_placement_definition *)(g_scenario->squad_data +
@@ -728,14 +727,14 @@ long __stdcall actor_initialize_unit_controller(long character_index, long squad
 			}
 			// The unit's team is read as a 16-bit value to match the original's code.
 			short unit_team;
-			if (entry_team != k_team_unspecified)
+			if (entry_team != k_actor_team_unspecified)
 				actor_assign_allegiance(actor_index, entry_team);
 			else if (unit && (unit_team = *(short *)((byte *)unit + (long)offsetof(s_unit_record, team))) != NONE &&
-				unit_team != k_team_unspecified)
+				unit_team != k_actor_team_unspecified)
 				actor_assign_allegiance(actor_index, unit_team);
 			else
 				actor_assign_allegiance(actor_index, g_actor_default_team_table[actor->behavior_class]);
-			if (squad && !squad->team_byte && actor->team != k_team_unspecified)
+			if (squad && !squad->team_byte && actor->team != k_actor_team_unspecified)
 				squad->team_byte = (byte)actor->team;
 			actor->activity_mode = *inactive_reference ? _activity_inactive : _activity_intermediate;
 
@@ -790,7 +789,7 @@ long __stdcall actor_create_with_swarm_support(long character_index, long squad_
 			s_unit_record *unit = *unit_reference != NONE ? (s_unit_record *)ai_object_get(*unit_reference) : NULL;
 
 			// Prefer the placed squad team, then the unit team, then the character default.
-			short entry_team = k_team_unspecified;
+			short entry_team = k_actor_team_unspecified;
 			if (squad_index != NONE)
 			{
 				s_squad_placement_definition *entry = (s_squad_placement_definition *)(g_scenario->squad_data +
@@ -800,14 +799,14 @@ long __stdcall actor_create_with_swarm_support(long character_index, long squad_
 			}
 			// The unit's team is read as a 16-bit value to match the original's code.
 			short unit_team;
-			if (entry_team != k_team_unspecified)
+			if (entry_team != k_actor_team_unspecified)
 				actor_assign_allegiance(actor_index, entry_team);
 			else if (unit && (unit_team = *(short *)((byte *)unit + (long)offsetof(s_unit_record, team))) != NONE &&
-				unit_team != k_team_unspecified)
+				unit_team != k_actor_team_unspecified)
 				actor_assign_allegiance(actor_index, unit_team);
 			else
 				actor_assign_allegiance(actor_index, g_actor_default_team_table[actor->behavior_class]);
-			if (squad && !squad->team_byte && actor->team != k_team_unspecified)
+			if (squad && !squad->team_byte && actor->team != k_actor_team_unspecified)
 				squad->team_byte = (byte)actor->team;
 			actor->activity_mode = *inactive_reference ? _activity_inactive : _activity_intermediate;
 

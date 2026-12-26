@@ -226,8 +226,8 @@ bool __stdcall actor_behavior_vehicle_charge_start(long actor_index, s_slot *slo
 	{
 		s_character_weapon_settings *entry = (s_character_weapon_settings *)actor_get_character_weapon_settings(actor_index,
 			ai_object_get(weapon_index)->definition_index);
-		if (entry && entry->special_type == _special_fire_gunner && actor->remaining_charge_count > 0)
-			actor->remaining_charge_count--;
+		if (entry && entry->special_type == _special_fire_gunner && actor->remaining_vehicle_charge_attempts > 0)
+			actor->remaining_vehicle_charge_attempts--;
 	}
 	if (actor->prop_ref_index != NONE)
 		result = true;

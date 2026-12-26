@@ -66,7 +66,7 @@ PRIVATE __forceinline bool actor_can_use_delayed_special(s_actor_moving *actor)
 
 // Returns true if the actor meets the conditions for a chance roll for this kind of special attack.
 // The conditions depend on the firing target, the tracked threat and, for a gunner attack, the actor's role.
-// A prop is an object or swarm the actor knows about.
+// A prop is an object or swarm the actor knows about. Its reference holds the actor's observations.
 // @retail 0x1fdbf0
 bool actor_can_attempt_special_fire(long actor_index, short special_type)
 {
@@ -125,17 +125,17 @@ s_weapon_definition *actor_lookup_equipped_weapon_tag(long actor_index)
 // the remembered threshold skip the delay and return false. Otherwise missing settings give
 // zero ticks but still return true.
 // @retail 0x1fee20
-bool actor_start_initial_fire_delay(long actor_index, s_character_weapon_settings const *delay)
+bool actor_start_initial_fire_delay(long actor_index, s_character_weapon_settings const *weapon_settings)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	bool skip_delay = actor->is_fire_forced;
 
 	if (actor->target_type == k_actor_target_prop && prop_node_get(actor->target_prop_ref_index)->state >= _prop_remembered)
 		skip_delay = true;
-	if (!skip_delay && delay)
+	if (!skip_delay && weapon_settings)
 	{
 		real seconds = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__,
-			delay->initial_fire_delay_lower, delay->initial_fire_delay_upper);
+			weapon_settings->initial_fire_delay_lower, weapon_settings->initial_fire_delay_upper);
 		seconds *= game_lookup_difficulty_modifier(g_current_game->game_type == _game_state_campaign ?
 			g_current_game->difficulty : _game_difficulty_normal, k_initial_fire_delay_row);
 		actor->firing_state_ticks = (short)real_to_long(seconds * (real)g_game_time_globals->ticks_per_second);
@@ -257,7 +257,7 @@ PRIVATE __forceinline bool actor_has_special_fire_target(long actor_index)
 	return result;
 }
 
-// Tests the target once more before a special attack is used; only gunner attacks have a condition.
+// Returns true if the special attack passes the final target check. Only gunner attacks need a valid target reference.
 // @retail 0x1fdce0
 bool actor_can_commit_special_fire(long actor_index, short special_type)
 {
@@ -269,8 +269,8 @@ bool actor_can_commit_special_fire(long actor_index, short special_type)
 	return result;
 }
 
-// Moves the target of the pending grenade throw, unless the actor has no grenade settings or a nonhostile
-// actor or player is inside the friendly blast radius.
+// Returns true if the actor redirects the pending grenade throw. The old target stands if grenade
+// settings are missing or a nonhostile actor or player is inside the friendly blast radius.
 // @retail 0x1fef40
 bool actor_try_set_grenade_target(s_path_node_position const *target, long actor_index)
 {

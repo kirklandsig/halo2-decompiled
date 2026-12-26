@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // After a fight, actors can visit an enemy body before checking on fallen allies or regrouping.
 // The joint search in actor_behavior_joint_search.cpp also uses the inspection and grenade triggers here.
+// The regroup move and grenade probe follow the handler tables.
 // Start at actor_behavior_postcombat_choose_initial for the first phase and actor_behavior_postcombat_choose for both.
 
 #include "base_definitions.h"
@@ -33,6 +34,7 @@
 enum
 {
 	k_body_claimed_flag = 1,
+	k_body_visit_initial_value = 2, // Both visits write unknown08. Its purpose is unknown.
 	k_postcombat_callout_seconds = 8,
 	k_postcombat_states = 0x1c0f, // Alert states 0 through 3 in any movement mode.
 	k_inspect_states = 0x7fc, // Alert states 2 through 9 on foot.
@@ -74,6 +76,7 @@ void __stdcall actor_behavior_enemy_body_control(long actor_index, s_slot *slot)
 bool __stdcall actor_behavior_regroup_move(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_grenade_probe_trigger(long actor_index, s_slot *slot);
 
+// Requests a callout if the actor has a unit to speak it.
 inline void actor_request_unit_vocalization(long actor_index, short callout_type)
 {
 	long unit_index = actor_get(actor_index)->unit_index;
@@ -163,7 +166,7 @@ bool __stdcall actor_behavior_enemy_body_start(long actor_index, s_slot *slot)
 	state->prop_ref_index = actor->prop_ref_index;
 	state->radius = k_enemy_body_radius;
 	prop_update_path_location(actor->prop_ref_index);
-	state->unknown08 = 2;
+	state->unknown08 = k_body_visit_initial_value;
 	state->destination = body_state->path_position;
 	long body_sector_index = body_state->sector_index;
 	state->sector_index = body_sector_index;
@@ -312,7 +315,7 @@ bool __stdcall actor_behavior_ally_body_start(long actor_index, s_slot *slot)
 		state->prop_ref_index = body_prop_ref_index;
 		state->radius = k_ally_body_radius;
 		prop_update_path_location(body_prop_ref_index);
-		state->unknown08 = 2;
+		state->unknown08 = k_body_visit_initial_value;
 		state->destination = body_state->path_position;
 		state->sector_index = body_state->sector_index;
 		state->vocalized = false;
@@ -658,7 +661,7 @@ bool __stdcall actor_behavior_regroup_move(long actor_index, s_slot *slot)
 					actor_update_path_location(iterator.index);
 					real distance;
 					if (path_estimate_distance(scratch, member->path_location.sector_index,
-						(s_actor_point_target const *)&member->path_location.point, &distance, 0, 0) &&
+						&member->path_location.point, &distance, 0, 0) &&
 						shortest_distance > distance)
 					{
 						nearest_partner_index = iterator.index;
@@ -703,6 +706,7 @@ short __stdcall actor_behavior_grenade_probe_trigger(long actor_index, s_slot *s
 		g_ai_shared_state->grenades_enabled)
 	{
 		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+		// The tracking view below gives the grenade planner a path point for the last sighting.
 		/* The call is kept out of line to match the original's code. */
 #pragma inline_depth(0)
 		s_prop_view_fields *view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_datum *)node);

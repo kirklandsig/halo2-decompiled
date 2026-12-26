@@ -60,7 +60,7 @@ bool actor_choose_deployment_position(long actor_index, long const *excluded_pos
 
 	if (actor->prop_ref_index != NONE)
 	{
-		s_scenario_scripting_view *scenario = (s_scenario_scripting_view *)g_scenario;
+		s_loaded_scenario *scenario = g_scenario;
 		point3f *target_position = &prop_node_state(prop_node_get(actor->prop_ref_index))->position;
 
 		if (scenario->scripting_data_count > 0)

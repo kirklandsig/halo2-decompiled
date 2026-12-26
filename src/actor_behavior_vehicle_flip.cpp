@@ -90,6 +90,7 @@ bool vehicle_flip_trace_position(long object_index, long actor_index, s_path_nod
 	bool result = false;
 	s_character_vehicle_entry *settings = actor_get_character_vehicle_entry(actor_index, object->tag_index);
 	vector3f local_direction;
+	// The sector view names the sector index in each path trace result.
 	s_sector_trace_result traces[k_flip_place_count];
 	// As in the original, the trace converts the direction a second time. The shared push uses the first conversion.
 	path_node_vector_from_world(point->output_index, direction, &local_direction);
@@ -358,6 +359,7 @@ bool __stdcall actor_behavior_vehicle_flip_move(long actor_index, s_slot *slot, 
 						real distance = path_point_distance(&actor->path_location.point,
 							&movement->approach_goal);
 						// Contact near the push position can count as arrival before the route finishes.
+						// The full prop reference names the event. The node lookup stays to match the original code.
 						if (prop_ref_index != NONE &&
 							((s_prop_datum *)prop_node_get(prop_ref_index))->recent_event_type == _prop_event_contact &&
 							distance < k_flip_place_radius)
@@ -443,13 +445,13 @@ done:
 // Sets the aim. While invitations are open the actor aims at its target and requests fire at alert state 7 or
 // higher. On its way it looks at the vehicle, and in its place it faces the push direction.
 // @retail 0x1bdd70
-void __stdcall actor_behavior_vehicle_flip_control(long actor_index, s_slot *slot, s_slot_target_list *list)
+void __stdcall actor_behavior_vehicle_flip_control(long actor_index, s_slot *slot, s_slot_target_list *shared_joint)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_vehicle_flip_slot *state = (s_vehicle_flip_slot *)slot;
 	s_actor_joint_target *target = &joint_state_get(state->joint.joint_index)->target;
 
-	if (list->state == _vehicle_joint_inviting)
+	if (shared_joint->state == _vehicle_joint_inviting)
 	{
 		actor->aiming_mode = _actor_aim_requested;
 		actor->aiming_direction_type = _actor_direction_target;

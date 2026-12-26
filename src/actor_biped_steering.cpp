@@ -346,8 +346,9 @@ struct s_movement_actor
 		{
 			short override_priority;
 			short override_ticks;
-			byte temporary_look_target[0x6bc - 0x688];
-			byte unknown6bc[0x6c0 - 0x6bc];
+			// The resolver's s_actor_direction_specification holds a type and an index, point or vector.
+			byte temporary_direction_override[0x698 - 0x688];
+			byte idle_aim_and_look[0x6c0 - 0x698]; /* Timers and directions in s_actor_view. */
 		} aim;
 		byte unknown6c0[0x6c4 - 0x6c0];
 		struct
@@ -390,6 +391,8 @@ CHECK_OFFSET(s_movement_actor, control.path.steps.path_entries, offsetof(s_actor
 CHECK_OFFSET(s_movement_actor, control.obstacle, offsetof(s_actor_view, blocking_object_index));
 CHECK_OFFSET(s_movement_actor, control.leap.jump_direction_y, offsetof(s_actor_view, jump_direction_y));
 CHECK_OFFSET(s_movement_actor, control.leap.landing.launch_vertical_speed, offsetof(s_actor_view, launch_vertical_speed));
+CHECK_OFFSET(s_movement_actor, control.aim.temporary_direction_override, offsetof(s_actor_view, override_direction_type));
+CHECK_OFFSET(s_movement_actor, control.aim.idle_aim_and_look, offsetof(s_actor_view, idle_aiming_timer));
 CHECK_OFFSET(s_movement_actor, output.animation_mode, offsetof(s_actor_view, animation_mode));
 
 /* Tells whether the unit's animation blocks a new action. A function of its own to match the original's
@@ -497,8 +500,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 	/* Leave a pose, take off, resume flight or start a vertical climb before walking. */
 	if (!*reached && movement && !movement_actor_unit_busy(actor) && actor_is_following_path(actor_index))
 	{
-		byte *unit = (byte *)object_get(actor->identity.unit.unit_index);
-		action = (s_unit_actions const *)(unit + ((s_unit_record *)unit)->actions_offset);
+		s_unit_record *unit = (s_unit_record *)object_get(actor->identity.unit.unit_index);
+		action = UNIT_ACTIONS_GET(unit);
 
 		bool in_cover = action->pose_mode == _unit_pose_cover || action->pose_mode == _unit_pose_peek;
 		if (in_cover)
@@ -549,11 +552,11 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 						pathfinding = pathfinding_get_current_block();
 						surface = (s_actor_path_surface *)pathfinding->surfaces + step->surface_index;
 						point3f const *start = &pathfinding->vertices[surface->first_vertex];
-						point3f const *end = &pathfinding->vertices[surface->second_vertex];
+						point3f const *facing_vertex = &pathfinding->vertices[surface->second_vertex];
 						s_vertical_move_request request;
 						request.type = _unit_request_enter_vertical;
 						request.point = *start;
-						request.direction = *(point2f *)end;
+						request.direction = *(point2f const *)facing_vertex;
 						request.is_immediate = false;
 						unit_request_dispatch(actor->identity.unit.unit_index, (s_unit_request *)&request);
 					}
@@ -649,7 +652,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 			can_play = false;
 			has_direction = false;
 			if (actor->control.aim.override_ticks > 0 && actor->control.aim.override_priority >= k_fire_override_priority &&
-				actor_resolve_direction(actor_index, (s_actor_direction_specification *)actor->control.aim.temporary_look_target,
+				actor_resolve_direction(actor_index, (s_actor_direction_specification *)actor->control.aim.temporary_direction_override,
 					false, &direction, NULL, NULL))
 			{
 				direction.k = 0.0f;
@@ -679,8 +682,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 	else
 	{
 		// A pose can stop both walking and looking. In midair the biped can still look around.
-		byte const *unit = (byte const *)object_get(actor->identity.unit.unit_index);
-		action = (s_unit_actions const *)(unit + ((s_unit_record *)unit)->actions_offset);
+		s_unit_record const *unit = (s_unit_record const *)object_get(actor->identity.unit.unit_index);
+		action = UNIT_ACTIONS_GET(unit);
 		if (action->pose_mode != _unit_pose_none)
 		{
 			actor->control.movement.state.is_moving = false;
@@ -742,11 +745,11 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 				// Probe in the sector frame before accepting the change of heading.
 				vector3f sector_direction;
 				path_node_vector_from_world(actor->input.path_location.point.output_index, &turned, &sector_direction);
-				s_sector_trace_result trace;
+				s_path_trace_result trace;
 				sector_index = actor->input.path_location.sector_index;
 				pathfinding = pathfinding_get_current_block();
 				path_trace_sectors(pathfinding, &actor->input.path_location.point.point,
-					sector_index, NONE, &sector_direction, k_weave_probe_distance, NULL, (s_path_trace_result *)&trace);
+					sector_index, NONE, &sector_direction, k_weave_probe_distance, NULL, &trace);
 				if (trace.blocked)
 				{
 					actor->control.weave.weave_ticks = 0;
@@ -858,6 +861,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 						path_node_vector_from_world(actor->input.path_location.point.output_index, &direction, &sector_direction);
 						sector_index = actor->input.path_location.sector_index;
 						pathfinding = pathfinding_get_current_block();
+						// The sector view names the jump data in the trace buffer.
 						s_sector_trace_result trace;
 						if (path_trace_sectors(pathfinding, &actor->input.path_location.point.point,
 							sector_index, NONE, &sector_direction, k_forward_probe_distance, NULL, (s_path_trace_result *)&trace))

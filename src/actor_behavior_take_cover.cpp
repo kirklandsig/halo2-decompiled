@@ -1,12 +1,15 @@
 // @flags /O2 /arch:SSE /Gr
 /* Actors take cover (type 0x2b) at a level firing position or an object marker and lean out to shoot
    (0x2c). Vehicles move to a position at the right range from their target (0x54).
-   For the search for cover, start at actor_behavior_cover_move, at the end. */
+   An object marker gives a place and orientation for a cover pose. Area searches and swarms
+   also use the target priority check here. For the search for cover, start at actor_behavior_cover_move,
+   at the end. */
 
 #include "object_kinds.h"
 #include "object_markers.h"
 #include "object_tag_definitions.h"
 #include "actor_behavior.h"
+#include "actor_movement.h"
 #include "actor_shared_records.h"
 #include "unit_request_ticks.h"
 #include "props.h"
@@ -47,18 +50,14 @@
 
 enum
 {
-	k_target_priority = 3,
-	k_cover_on_foot_or_driver_mask = 0xffc,
+	k_cover_on_foot_or_driver_mask = k_target_search_states,
 	k_reposition_driver_mask = 0xbfc,
-	k_cover_pressure_timer = 9,
-	k_visible_target = 1,
 	k_peek_hit_minimum_seconds = 2,
 	k_peek_hit_delay_choices = 3,
 	_line_going_to_cover = 0x47,
 	_line_reached_cover = 0x8a,
 	_firing_position_cover = 2,
 	_firing_position_vehicle_reposition = 7,
-	_steering_forward_flight = 4,
 	_vehicle_trick_none = 0,
 	_vehicle_trick_roll_left = 1,
 	_vehicle_trick_roll_right = 2,
@@ -269,7 +268,7 @@ short __stdcall actor_behavior_cover_priority(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (actor->prop_ref_index != NONE && !actor->is_swarm)
-		result = k_target_priority;
+		result = k_actor_priority_high;
 	return result;
 }
 
@@ -463,7 +462,7 @@ void __stdcall actor_behavior_cover_face_and_take(long actor_index, s_slot *slot
 				actor->aiming_target.vector = state->facing;
 				actor->requests_precise_facing = true;
 			}
-			else if (node->visual_detection_level >= k_visible_target ||
+			else if (node->visual_detection_level >= _detection_faint ||
 				k_fire_after_sighting_seconds >
 					(g_game_time_globals->game_time - view->last_seen_time) * g_game_time_globals->seconds_per_tick)
 			{
@@ -471,7 +470,7 @@ void __stdcall actor_behavior_cover_face_and_take(long actor_index, s_slot *slot
 				actor->aiming_mode = _actor_aim_to_fire;
 				actor->aiming_direction_type = _actor_direction_target;
 			}
-			else if (!view->is_last_position_checked && view->last_position_visibility <= 0)
+			else if (!view->is_last_position_checked && view->last_position_visibility <= _perception_full)
 			{
 				actor->aiming_mode = _actor_aim_while_moving;
 				actor->aiming_direction_type = _actor_direction_target;
@@ -516,7 +515,7 @@ bool actor_cover_is_exposed(long actor_index, s_prop_node_view *prop)
 		if (k_perch_exposure_distance > prop->distance)
 			result = true;
 	}
-	else if (prop->visual_detection_level >= k_visible_target)
+	else if (prop->visual_detection_level >= _detection_faint)
 	{
 		result = true;
 	}
@@ -581,7 +580,7 @@ short __stdcall actor_behavior_target_priority(long actor_index)
 	short result = 0;
 
 	if (actor_get(actor_index)->prop_ref_index != NONE)
-		result = k_target_priority;
+		result = k_actor_priority_high;
 	return result;
 }
 
@@ -751,9 +750,10 @@ bool __stdcall actor_behavior_vehicle_reposition_move(long actor_index, s_slot *
 			else
 			{
 				// Only the first destination can prompt a roll toward the new route.
-				if (!slot_state->has_destination && actor->steering_mode == _steering_forward_flight && actor->prop_ref_index != NONE)
+				if (!slot_state->has_destination && actor->steering_mode == _actor_steer_forward_flight && actor->prop_ref_index != NONE)
 				{
 					s_prop_node_view *target = prop_node_get(actor->prop_ref_index);
+					// The full observation also records whether the target flies.
 					s_actor_object_observation *target_state = (s_actor_object_observation *)prop_node_state(target);
 					if (target->state >= _prop_perceived && target->state <= _prop_just_lost && target_state->is_flying)
 					{
@@ -830,6 +830,7 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 		if (object_count > 0)
 		{
 			// Distance to cover is measured between the centers of the bounding spheres.
+			// The AI view calls this center position. The common object view calls it bounds_center.
 			long closest_object_index = NONE;
 			real closest_distance_squared = k_initial_cover_distance_squared;
 			for (short list_index = 0; list_index < object_count; ++list_index)
@@ -837,7 +838,7 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 				long object_index = object_indices[list_index];
 				if (object_index != actor->unit_index)
 				{
-					s_object_common_datum *object = (s_object_common_datum *)ai_object_get(object_index);
+					s_ai_object *object = ai_object_get(object_index);
 					s_object_definition *object_definition =
 						(s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 					if (object_definition->ai_properties.count > 0 &&
@@ -845,9 +846,9 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 						dynamic_firing_points_can_attach(actor_index, object_index, false))
 					{
 						vector3f offset;
-						offset.i = object->bounds_center.x - unit->bounds_center.x;
-						offset.j = object->bounds_center.y - unit->bounds_center.y;
-						offset.k = object->bounds_center.z - unit->bounds_center.z;
+						offset.i = object->position.x - unit->bounds_center.x;
+						offset.j = object->position.y - unit->bounds_center.y;
+						offset.k = object->position.z - unit->bounds_center.z;
 						real distance_squared = offset.k * offset.k;
 						distance_squared += offset.j * offset.j;
 						distance_squared += offset.i * offset.i;
@@ -1084,7 +1085,7 @@ bool __stdcall actor_behavior_cover_move(long actor_index, s_slot *slot)
 	s_actor_view *actor = actor_get(actor_index);
 	// The cover state is s_cover_slot::cover, immediately after the slot header.
 	// Read through a volatile pointer to match the original's code.
-	s_actor_cover_state *state = (s_actor_cover_state *)((byte *)*(s_slot *volatile *)&slot + sizeof(s_slot_header));
+	s_actor_cover_state *state = (s_actor_cover_state *)((byte *)*(s_slot *volatile *)&slot + (long)offsetof(s_cover_slot, cover));
 	volatile bool result = true;
 	if (actor->is_swarm)
 		return false;

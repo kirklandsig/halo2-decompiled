@@ -42,6 +42,7 @@ enum
 bool actor_obstacle_side_is_clear(point3f const *origin, vector3f const *direction, long sector_index, real *reach)
 {
 	s_pathfinding_data *pathfinding = pathfinding_get_current_block();
+	// The sector view names the blocking edge in the path trace result.
 	s_sector_trace_result trace;
 	path_trace_sectors(pathfinding, origin, sector_index, NONE, direction,
 		k_smash_side_probe_distance, NULL, (s_path_trace_result *)&trace);
@@ -73,6 +74,7 @@ s_slot_trigger_handler g_actor_behavior_smash_obstacle =
 };
 
 // Time a blow against the blocking object without interrupting the movement behavior.
+// The trigger shares the no-replacement result with the projectile dodge.
 // @retail 0x255740
 short __stdcall actor_behavior_smash_obstacle_trigger(long actor_index, s_slot *slot)
 {
@@ -118,7 +120,7 @@ short __stdcall actor_behavior_smash_obstacle_trigger(long actor_index, s_slot *
 							s_slot_object_view *unit = object_get(actor->unit_index);
 							if (unit->type == _object_kind_biped)
 								forward_distance -=
-									((s_biped_definition *)g_tag_instances[unit->tag_index & 0xffff].bytes)->biped.physics.radius;
+									((s_biped_definition *)g_tag_instances[unit->tag_index & k_tag_index_mask].bytes)->biped.physics.radius;
 							forward_distance -= obstacle->bounds_radius;
 							if (dot3f(&facing, &path_heading) > k_smash_facing_cosine)
 							{
