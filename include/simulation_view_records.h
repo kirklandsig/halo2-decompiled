@@ -110,23 +110,25 @@ public:
 	long queued_chunk_count;
 	long next_action_sequence;
 
-	void initialize(long unknown04, short type, s_simulation_view_data *data, const s_machine_address *address, long unknown1c);
+	void initialize(long datum_index_, short type_, s_simulation_view_data *data_,
+		const s_machine_address *address_, long machine_index_);
 	bool channel_is_backed_up(void);
 	void set_state(long state, long id);
 	void fail(long reason);
 	void update_established(void);
 	void release_buffer(void);
 	void detach(void);
-	void set_stalling(bool catch_up);
+	void set_stalling(bool stalling);
 	bool has_pending_entity(void);
 	bool join_data_is_delivered(void);
 	void update_baseline(void);
 	bool update_player_mask(dword player_mask, dword valid_mask, const t_player_key *keys);
 	void send_player_update(dword controller_mask, const struct s_simulation_player_state *states);
-	bool handle_player_update(bool is_out_of_sync, long a, long b, dword controller_mask, const struct s_simulation_player_state *states);
+	bool handle_player_update(bool is_out_of_sync, long action_sequence, long acknowledged_update,
+		dword controller_mask, const struct s_simulation_player_state *states);
 	bool handle_establishment(long new_state, long new_id);
-	bool join_data_begin(long field_0_4);
-	bool join_data_receive(long offset, const void *data, long size);
+	bool join_data_begin(long starting_update_number);
+	bool join_data_receive(long offset, const void *compressed_bytes, long size);
 	bool baseline_update(long id, long sequence, const struct s_game_results_update *update);
 
 	bool established(void) const

@@ -6,6 +6,9 @@
 #include "globals.h"
 #include "simulation_setup.h"
 #include "network_memory_dispose.h"
+#include "simulation_view_records.h"
+#include "network_lifecycle.h"
+#include <string.h>
 
 long g_simulation_definition_registry;
 
@@ -22,11 +25,6 @@ void simulation_dispose(void)
 	}
 }
 
-#include <string.h>
-#include "simulation_view_records.h"
-#include "network_lifecycle.h"
-
-
 // Points the globals at the world, the watcher and the definitions among the network objects, and registers
 // all entity and event definitions. The globals are used through their addresses to match the original's
 // code.
@@ -37,13 +35,16 @@ void simulation_initialize(void)
 	*(c_simulation_world_state **)&g_simulation_shared_game = &g_network_runtime_objects.world;
 	*(s_simulation_world_owner **)&g_simulation_session_tracker = (s_simulation_world_owner *)&g_network_runtime_objects.watcher;
 	s_simulation_definition_registry *registry = *(s_simulation_definition_registry *const *)&g_simulation_definition_registry;
+
+	// Leave both counts unset until every definition has a slot.
 	registry->entity_count = NONE;
 	memset(registry->entities, 0, sizeof(registry->entities));
 	registry->event_count = NONE;
 	memset(registry->events, 0, sizeof(registry->events));
 	long entity_count;
 	long event_count;
-	simulation_definitions_register(*(s_simulation_definition_registry *const *)&g_simulation_definition_registry, &entity_count, &event_count);
+	simulation_definitions_register(*(s_simulation_definition_registry *const *)&g_simulation_definition_registry,
+		&entity_count, &event_count);
 	registry = *(s_simulation_definition_registry *const *)&g_simulation_definition_registry;
 	registry->entity_count = entity_count;
 	registry->event_count = event_count;

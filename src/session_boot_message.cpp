@@ -1,30 +1,24 @@
 // @flags /O2 /Gr
-/* A boot notice tells this machine to leave a network session. The dispatcher routes
-   the notice by session ID and ignores it if the session is no longer present. */
+// A boot notice ends a join or tells this machine it has been expelled.
+// Only the matching session can check whether the sender is one of its peers.
 
-#include "base_definitions.h"
-#include "globals.h"
-#include "network_session_records.h"
-#include "link_connection.h"
 #include "session_message_dispatch.h"
 #include "network_session_host_and_peers.h"
 
-struct s_network_session_list;
 class c_session_message_dispatcher
 {
 public:
-	void handle_session_boot(const s_session_id *message, const s_network_address_and_port *address);
+	void handle_session_boot(const s_session_id *session_id, const s_network_address_and_port *sender);
 
 	byte unknown00[0x14];
 	s_network_session_list *session_manager;
 };
 
-/* Message 14 carries only the session ID. The session uses the sender's address to check
-   that the notice comes from a peer before acting on it. */
 // @retail 0x94330
-void c_session_message_dispatcher::handle_session_boot(const s_session_id *message, const s_network_address_and_port *address)
+void c_session_message_dispatcher::handle_session_boot(
+	const s_session_id *session_id, const s_network_address_and_port *sender)
 {
-	c_network_game_session *session = network_session_manager_find_session(session_manager, message);
+	c_network_game_session *session = network_session_manager_find_session(session_manager, session_id);
 	if (session)
-		network_session_handle_session_boot(session, address);
+		network_session_handle_session_boot(session, sender);
 }

@@ -7,8 +7,38 @@
 #include "globals.h"
 #include "simulation_objects.h"
 #include "simulation_update_minimum_size.h"
+#include "object_datum.h"
+#include "object_tag_definitions.h"
+#include "model_tag.h"
 
-class c_game_engine_entity_definition;
+enum
+{
+	k_no_update_bits = 0x7fffffff,
+	k_teams_flag = 0x1,
+	k_round_state_flag = 0x2,
+	k_game_finished_flag = 0x4,
+	k_current_round_flag = 0x8,
+	k_round_timer_flag = 0x10,
+	k_velocity_flags = k_object_linear_velocity_flag | k_object_angular_velocity_flag
+};
+
+// Each estimate includes the presence bits for all fields in its group.
+enum
+{
+	k_teams_update_bits = 0x4a,
+	k_round_state_update_bits = 7,
+	k_game_finished_update_bits = 6,
+	k_current_round_update_bits = 10,
+	k_round_timer_update_bits = 21,
+	k_position_update_bits = 0x3a,
+	k_orientation_update_bits = 0x1f,
+	k_scale_update_bits = 0x11,
+	k_velocity_update_bits = 0x21,
+	k_vitality_update_bits = 0x13,
+	k_dead_update_bits = 0xb,
+	k_regions_update_bits = 0x3e,
+	k_constraints_update_bits = 0x2f
+};
 
 // Estimates the smallest pending part of s_game_engine_globals_update, including five presence bits.
 // The team estimate is fixed at 74 bits even though the team mask controls how many indices are sent.
@@ -17,19 +47,19 @@ class c_game_engine_entity_definition;
 long game_engine_globals_minimum_update_bits(c_game_engine_entity_definition const *definition, dword *flags_pointer)
 {
 	dword flags = *flags_pointer;
-	long result = 0x7fffffff;
+	long result = k_no_update_bits;
 
-	if (flags & 0x1)
-		result = 0x4a;
-	if ((flags & 0x2) && result > 7)
-		result = 7;
-	if ((flags & 0x4) && result > 6)
-		result = 6;
-	if ((flags & 0x8) && result > 10)
-		result = 10;
-	if ((flags & 0x10) && result > 21)
-		result = 21;
-	if (result == 0x7fffffff)
+	if (flags & k_teams_flag)
+		result = k_teams_update_bits;
+	if ((flags & k_round_state_flag) && result > k_round_state_update_bits)
+		result = k_round_state_update_bits;
+	if ((flags & k_game_finished_flag) && result > k_game_finished_update_bits)
+		result = k_game_finished_update_bits;
+	if ((flags & k_current_round_flag) && result > k_current_round_update_bits)
+		result = k_current_round_update_bits;
+	if ((flags & k_round_timer_flag) && result > k_round_timer_update_bits)
+		result = k_round_timer_update_bits;
+	if (result == k_no_update_bits)
 		result = 0;
 	return result;
 }
@@ -40,63 +70,30 @@ long game_engine_globals_minimum_update_bits(c_game_engine_entity_definition con
 // @retail 0xa6900
 void s_object_update_flags::object_minimum_update_bits(long *result_pointer, c_object_type_definition const *definition) const
 {
-	long result = 0x7fffffff;
+	long result = k_no_update_bits;
 
-	if (flags & 0x2)
-		result = 0x3a;
-	if ((flags & 0x4) && result > 0x1f)
-		result = 0x1f;
-	if ((flags & 0x8) && result > 0x11)
-		result = 0x11;
-	if ((flags & 0x30) && result > 0x21)
-		result = 0x21;
-	if ((flags & 0x40) && result > 0x13)
-		result = 0x13;
-	if ((flags & 0x80) && result > 0x13)
-		result = 0x13;
-	if ((flags & 0x1) && result > 0xb)
-		result = 0xb;
-	if ((flags & 0x100) && result > 0x3e)
-		result = 0x3e;
-	if ((flags & 0x200) && result > 0x2f)
-		result = 0x2f;
-	if (result == 0x7fffffff)
+	if (flags & k_object_position_flag)
+		result = k_position_update_bits;
+	if ((flags & k_object_orientation_flag) && result > k_orientation_update_bits)
+		result = k_orientation_update_bits;
+	if ((flags & k_object_scale_flag) && result > k_scale_update_bits)
+		result = k_scale_update_bits;
+	if ((flags & k_velocity_flags) && result > k_velocity_update_bits)
+		result = k_velocity_update_bits;
+	if ((flags & k_object_body_vitality_flag) && result > k_vitality_update_bits)
+		result = k_vitality_update_bits;
+	if ((flags & k_object_shield_vitality_flag) && result > k_vitality_update_bits)
+		result = k_vitality_update_bits;
+	if ((flags & k_object_dead_flag) && result > k_dead_update_bits)
+		result = k_dead_update_bits;
+	if ((flags & k_object_regions_flag) && result > k_regions_update_bits)
+		result = k_regions_update_bits;
+	if ((flags & k_object_constraints_flag) && result > k_constraints_update_bits)
+		result = k_constraints_update_bits;
+	if (result == k_no_update_bits)
 		result = 0;
 	*result_pointer = result;
 }
-
-/* The lookup returns the first entry of the model's damage information block when the count is positive. */
-struct s_model_damage_info_block_view
-{
-	byte unknown00[0x60];
-	long count;
-	long first;
-};
-
-struct s_object_definition_model_reference
-{
-	byte unknown00[0x38];
-	long model_index;
-};
-
-struct s_loaded_tag_address_view
-{
-	byte unknown00[8];
-	byte *data;
-	byte unknown0c[4];
-};
-
-struct s_object_definition_index_view
-{
-	long tag_index;
-};
-
-struct s_object_pointer_header_view
-{
-	byte unknown00[8];
-	s_object_definition_index_view *object;
-};
-
 
 // Gets the address of the damage info in the model of an object, or 0 when it has none.
 // @retail 0xd5b60
@@ -106,14 +103,14 @@ long object_get_damage_info(long object_index)
 
 	if (object_index != NONE)
 	{
-		s_object_definition_index_view *object = ((s_object_pointer_header_view *)g_object_headers->data)[object_index & 0xffff].object;
-		s_object_definition_model_reference *definition = (s_object_definition_model_reference *)g_tag_instances[object->tag_index & 0xffff].bytes;
+		s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
+		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 
-		if (definition->model_index != NONE)
+		if (definition->model_tag_index != NONE)
 		{
-			s_model_damage_info_block_view *tag = (s_model_damage_info_block_view *)g_tag_instances[definition->model_index & 0xffff].bytes;
-			if (tag->count > 0)
-				result = tag->first;
+			s_model_tag_view *tag = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
+			if (tag->damage_info_count > 0)
+				result = (long)tag->damage_info;
 		}
 	}
 	return result;

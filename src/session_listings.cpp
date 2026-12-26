@@ -2,8 +2,6 @@
 /* The session manager sets up and releases two online listings. The first advertises the
    match during matchmaking and the second advertises the party in the session browser. */
 
-#include "base_definitions.h"
-#include "session_states.h"
 #include "session_listings.h"
 #include "online_tasks.h"
 #include "xnet_key_registry.h"

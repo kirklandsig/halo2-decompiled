@@ -1,5 +1,5 @@
 // @flags /O1 /arch:SSE /Gr
-/* The screen that shows the connection stage while the network simulation waits to start.
+/* The joining screen shows the connection stage while the network simulation waits to start.
    In multiplayer, all named sound classes fade out as the screen opens and back in
    when it closes. Each fade takes one second. */
 
@@ -7,7 +7,6 @@
 #include "globals.h"
 #include "screen_widgets.h"
 #include "ui_widget_base.h"
-#include "game_loop.h"
 #include "session_joining_screen.h"
 #include "window_manager.h"
 #include "ui_widgets.h"
@@ -15,8 +14,21 @@
 #include "sound_driver_voices_and_fades.h"
 #include "simulation_world_and_updates.h"
 #include "session_lobby.h"
-#include "record_pool.h"
 #include "screen_ids.h"
+
+#define k_joining_fade_seconds 1.0f
+
+enum
+{
+	k_joining_stage_label = 1,
+	k_joining_progress_image = 0
+};
+
+struct s_joining_screen_fade
+{
+	long gain_bits;
+	real duration;
+};
 
 class c_session_joining_screen : public c_ui_screen
 {
@@ -26,7 +38,10 @@ public:
 
 	virtual void update_tree();
 	/* The screen consumes input so the player cannot back out while the simulation waits. */
-	virtual bool handle_event(s_widget_event *event) { return true; }
+	virtual bool handle_event(s_widget_event *event)
+	{
+		return true;
+	}
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 };
@@ -37,7 +52,7 @@ screen_load_proc c_session_joining_screen::get_load_proc()
 	return session_joining_screen_load;
 }
 
-/* Clears the window's history of screens, so that Back cannot return to the previous menu. */
+// Clear the history so Back cannot reopen the previous menu.
 // @retail 0x2521f8
 c_ui_screen *__stdcall session_joining_screen_load(s_screen_parameters *parameters)
 {
@@ -56,9 +71,9 @@ c_session_joining_screen::c_session_joining_screen(long channel, long window_slo
 {
 	if (g_current_game->game_type == _game_state_multiplayer)
 	{
-		struct { long gain_bits; real duration; } fade;
+		s_joining_screen_fade fade;
 		fade.gain_bits = sound_gain_to_decibels(0.0f);
-		fade.duration = 1.0f;
+		fade.duration = k_joining_fade_seconds;
 		sound_classes_fade_by_name("", fade.gain_bits, fade.duration);
 	}
 }
@@ -68,9 +83,9 @@ c_session_joining_screen::~c_session_joining_screen()
 {
 	if (g_current_game->game_type == _game_state_multiplayer)
 	{
-		struct { long gain_bits; real duration; } fade;
+		s_joining_screen_fade fade;
 		fade.gain_bits = sound_gain_to_decibels(1.0f);
-		fade.duration = 1.0f;
+		fade.duration = k_joining_fade_seconds;
 		sound_classes_fade_by_name("", fade.gain_bits, fade.duration);
 	}
 }
@@ -105,15 +120,15 @@ void c_session_joining_screen::update_tree()
 	{
 		if (simulation_is_waiting_to_run())
 		{
-			c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, 1, false);
-			c_ui_image *join_progress = (c_ui_image *)find_child(_ui_widget_image, 0, false);
-			long string_handle = 0;
+			c_label_widget_base *stage_label = (c_label_widget_base *)find_child(_ui_widget_label, k_joining_stage_label, false);
+			c_ui_image *join_progress = (c_ui_image *)find_child(_ui_widget_image, k_joining_progress_image, false);
+			long stage_string = 0;
 			real progress = 0.0f;
 
-			session_join_get_progress(&string_handle, &progress);
-			if (text && string_handle)
+			session_join_get_progress(&stage_string, &progress);
+			if (stage_label && stage_string)
 			{
-				text->widget_text_set_from_screen(string_handle);
+				stage_label->widget_text_set_from_screen(stage_string);
 			}
 			if (join_progress)
 			{

@@ -10,7 +10,7 @@ bool __stdcall session_options_are_valid(const s_session_options *options);
 
 /* Two games must agree on the map, session type, tick rate and occupied local player indices. Campaign
    games also compare difficulty and co-op play. Multiplayer games compare the rules. */
-bool __stdcall session_options_match(const s_session_options *a, const s_session_options *b);
+bool __stdcall session_options_match(const s_session_options *first, const s_session_options *second);
 
 /* The game picks connected controllers first and fills any remaining places with unused indices. It sorts
    the chosen indices before assigning players to slots on the local machine. */

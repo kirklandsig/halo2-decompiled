@@ -2,21 +2,8 @@
 /* Network streams retire old sequence numbers from a circular buffer.
    Aim assist scores targets by their range and angle from the line of aim. */
 
-#include "base_definitions.h"
-
-/* The head slot holds sequence number oldest + 1. The window includes newest,
-   so equal bounds mean the window is empty. */
-struct s_sequence_window
-{
-	bool valid;
-	byte unknown01[3];
-	long capacity;
-	long newest;
-	long oldest;
-	long size;
-	long head;
-	long count;
-};
+#include "network_streams.h"
+#include "sequence_window_and_falloff.h"
 
 // Retires entries through sequence, inclusive. If the advance exceeds the number of entries,
 // only the lower bound moves. The buffer keeps its head and count.
@@ -36,10 +23,12 @@ void sequence_window_advance_to(s_sequence_window *window, long sequence)
 	}
 }
 
+#define k_full_weight_fraction 0.5f
+
 /* The weight stays at 1 through half the limit, then falls linearly to 0 at the limit. */
 static inline real falloff(real value, real maximum)
 {
-	real minimum = maximum * 0.5f;
+	real minimum = maximum * k_full_weight_fraction;
 
 	if (value >= maximum)
 		return 0.0f;

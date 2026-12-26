@@ -1,6 +1,5 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Scenario ramps change named values over game time. The definitions at scenario offset 0x3c0 supply
-   tag functions, while g_interpolator_globals tracks each transition. */
+// A scenario can vary a named value over time, feed it into another ramp or use it to scale the output.
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -11,12 +10,13 @@
 #include "tag_function.h"
 #include "tag_function_data.h"
 
+#define k_interpolator_toggle_threshold 0.5f
 #define k_interpolator_toggle_seconds 2.0f
 
 /* Add accumulated input before evaluating the tag function. Apply any scale to the fraction before
    mapping it to scalar bounds. A scale interpolator with its own scale yields zero. */
 // @retail 0x134fe0
-real __stdcall interpolator_evaluate(long index, real value)
+real __stdcall interpolator_evaluate(long index, real input)
 {
 	s_interpolator_globals *globals = g_interpolator_globals;
 	s_interpolator_state *state = &globals->states[index];
@@ -24,15 +24,19 @@ real __stdcall interpolator_evaluate(long index, real value)
 	if (state)
 	{
 		s_scenario_interpolator *definition = &((s_scenario_interpolators_view *)g_scenario)->interpolators[index];
-		value += state->accumulated_input;
+		input += state->accumulated_input;
+
 		short scale_index = definition->scale_index;
-		long clamped = scale_index < 0 ? 0 : (scale_index > ((s_scenario_interpolators_view *)g_scenario)->interpolator_count - 1 ? ((s_scenario_interpolators_view *)g_scenario)->interpolator_count - 1 : scale_index);
+		// An invalid index leaves the output unscaled. A second level of scaling gives zero.
+		long clamped = scale_index < 0 ? 0 :
+			(scale_index > ((s_scenario_interpolators_view *)g_scenario)->interpolator_count - 1 ?
+				((s_scenario_interpolators_view *)g_scenario)->interpolator_count - 1 : scale_index);
 		if (clamped == scale_index)
 		{
 			if (((s_scenario_interpolators_view *)g_scenario)->interpolators[scale_index].scale_index == NONE)
 			{
 				s_tag_data *function_data = &definition->function;
-				real output = tag_function_evaluate_fraction(function_data, value, 0.0f);
+				real output = tag_function_evaluate_fraction(function_data, input, 0.0f);
 				s_interpolator_state *scale_state = &globals->states[definition->scale_index];
 				real scale = 0.0f;
 				if (scale_state)
@@ -49,7 +53,7 @@ real __stdcall interpolator_evaluate(long index, real value)
 			}
 		}
 		else
-			result = tag_function_evaluate(&definition->function, value, 0.0f);
+			result = tag_function_evaluate(&definition->function, input, 0.0f);
 	}
 	return result;
 }
@@ -91,58 +95,59 @@ __forceinline real interpolator_sample(s_interpolator_state *state, real fractio
 	return (1.0f - fraction) * state->start_value + state->target_value * fraction;
 }
 
-/* Sample between the start and target values, clamping the fraction to the range from 0 to 1. */
+// The next three samplers reuse the input slot for the sample before tag evaluation.
+// Keep those copies for the original compiler.
 // @retail 0x135530
-real interpolator_value_at_fraction(long name, real value, bool evaluate)
+real interpolator_value_at_fraction(long name, real fraction, bool evaluate)
 {
 	long index = NONE;
 	s_interpolator_state *state = interpolator_get(name, &index);
 	real result = 0.0f;
 	if (state)
 	{
-		result = interpolator_sample(state, value);
-		value = result;
+		result = interpolator_sample(state, fraction);
+		fraction = result;
 		if (evaluate)
-			result = interpolator_evaluate(index, value);
+			result = interpolator_evaluate(index, fraction);
 	}
 	return result;
 }
 
 /* The sample time is absolute game time in seconds. */
 // @retail 0x1355b0
-real interpolator_value_at_time(long name, real value, bool evaluate)
+real interpolator_value_at_time(long name, real time, bool evaluate)
 {
 	long index = NONE;
 	s_interpolator_state *state = interpolator_get(name, &index);
 	real result = 0.0f;
 	if (state && state->end_time > state->start_time)
 	{
-		value = 0.0f > (value - state->start_time) / (state->end_time - state->start_time) ?
-			0.0f : (value - state->start_time) / (state->end_time - state->start_time);
-		result = interpolator_sample(state, value);
-		value = result;
+		time = 0.0f > (time - state->start_time) / (state->end_time - state->start_time) ?
+			0.0f : (time - state->start_time) / (state->end_time - state->start_time);
+		result = interpolator_sample(state, time);
+		time = result;
 		if (evaluate)
-			result = interpolator_evaluate(index, value);
+			result = interpolator_evaluate(index, time);
 	}
 	return result;
 }
 
 /* The offset is in seconds from the last update, even while the ramp is stopped. */
 // @retail 0x135680
-real interpolator_value_after(long name, real value, bool evaluate)
+real interpolator_value_after(long name, real seconds, bool evaluate)
 {
 	long index = NONE;
 	s_interpolator_state *state = interpolator_get(name, &index);
 	real result = 0.0f;
 	if (state && state->end_time > state->start_time)
 	{
-		value += state->current_time;
-		value = 0.0f > (value - state->start_time) / (state->end_time - state->start_time) ?
-			0.0f : (value - state->start_time) / (state->end_time - state->start_time);
-		result = interpolator_sample(state, value);
-		value = result;
+		seconds += state->current_time;
+		seconds = 0.0f > (seconds - state->start_time) / (state->end_time - state->start_time) ?
+			0.0f : (seconds - state->start_time) / (state->end_time - state->start_time);
+		result = interpolator_sample(state, seconds);
+		seconds = result;
 		if (evaluate)
-			result = interpolator_evaluate(index, value);
+			result = interpolator_evaluate(index, seconds);
 	}
 	return result;
 }
@@ -158,7 +163,9 @@ void interpolators_update(real delta)
 		s_scenario_interpolators_view *scenario = (s_scenario_interpolators_view *)g_scenario;
 		if (scenario && scenario->interpolator_count > 0)
 		{
-			real time = g_game_time_globals && g_game_time_globals->active ? g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick : 0.0f;
+			// Sample every active ramp at the same game time before any ramp reads another.
+			real time = g_game_time_globals && g_game_time_globals->active ?
+				g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick : 0.0f;
 			for (long i = 0; i < scenario->interpolator_count; i++)
 			{
 				s_interpolator_state *state = &globals->states[i];
@@ -185,6 +192,8 @@ void interpolators_update(real delta)
 				else
 					state->periodic = false;
 			}
+
+			// Integrate the new values only from ramps without an input or scale.
 			for (long j = 0; j < scenario->interpolator_count; j++)
 			{
 				s_interpolator_state *state = &g_interpolator_globals->states[j];
@@ -192,7 +201,8 @@ void interpolators_update(real delta)
 				if (state->active)
 				{
 					short input = scenario->interpolators[j].input_index;
-					long clamped = input < 0 ? 0 : (input > scenario->interpolator_count - 1 ? scenario->interpolator_count - 1 : input);
+					long clamped = input < 0 ? 0 :
+						(input > scenario->interpolator_count - 1 ? scenario->interpolator_count - 1 : input);
 					if (clamped == input)
 					{
 						s_scenario_interpolator *source = &scenario->interpolators[definition->input_index];
@@ -276,7 +286,7 @@ long interpolator_resume(long name)
 	return index;
 }
 
-/* A match updates the last name even though the function always returns false. */
+// A match selects the ramp for the next toggle even though this always returns false.
 // @retail 0x135290
 bool interpolator_exists(long name)
 {
@@ -297,7 +307,7 @@ bool interpolator_exists(long name)
 	return false;
 }
 
-/* A successful lookup also selects the ramp for the next toggle, even when sampling a value. */
+// The original compiler inlines this lookup when the caller needs only the state.
 __forceinline s_interpolator_state *interpolator_find(long name)
 {
 	s_interpolator_state *result = NULL;
@@ -415,7 +425,7 @@ static __forceinline real interpolator_state_value(s_interpolator_state const *s
 static __forceinline real interpolator_toggle_target(real value)
 {
 	real result = 0.0f;
-	if (value < 0.5f)
+	if (value < k_interpolator_toggle_threshold)
 		result = 1.0f;
 	return result;
 }

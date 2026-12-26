@@ -1,7 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* How much a simulation entity or a position matters to the players of another machine, from their distance
-   and where they look, and from that how urgent the next update of an entity is. The host uses this to
-   choose what to send first. */
+// The host sends the most urgent changes first. Nearby objects and units in a zoomed view get priority.
 
 #include "simulation_types.h"
 #include "object_kinds.h"
@@ -9,7 +7,6 @@
 #include "globals.h"
 #include "real_math_types.h"
 #include "normalize3d.h"
-#include "data_array.h"
 #include "simulation_objects.h"
 #include "simulation_world_entities.h"
 #include "entity_relevance.h"
@@ -18,17 +15,26 @@
 #include <xtl.h>
 #include "simulation_relevance.h"
 #include "simulation_entity_create.h"
+#include "unit_record.h"
 
-/* A player of the machine that is sent to: the entity of its unit, where that is and where it looks. type is
-   the zoom level of the player, -1 without zoom. */
+enum
+{
+	_first_zoom_level = 0,
+	_second_zoom_level = 1
+};
+
+// The observer list starts at the first entity index, just past that player's index.
+// The stride includes room for a player index between successive entries.
 struct s_relevance_observer
 {
 	long entity_index;
 	point3f position;
 	vector3f forward;
-	char type;
+	char desired_zoom_level;
 	byte unknown1d[7];
 };
+
+CHECK_SIZE(s_relevance_observer, 0x24);
 
 struct s_relevance_observers
 {
@@ -49,7 +55,9 @@ static inline long simulation_entity_get_object_index(long entity_index)
 		s_simulation_entity *entity = simulation_entity_try_get(&world->database->table, entity_index);
 		if (entity)
 		{
-			if (((s_entity_definitions *)g_simulation_definition_registry)->definitions[entity->handler_index]->v7((s_simulation_entity *)entity) && entity->object_index != NONE)
+			if (((s_entity_definitions *)g_simulation_definition_registry)->definitions[entity->handler_index]->v7(
+				(s_simulation_entity *)entity) &&
+				entity->object_index != NONE)
 				object_index = entity->object_index;
 		}
 	}
@@ -58,18 +66,10 @@ static inline long simulation_entity_get_object_index(long entity_index)
 
 static inline real distance_sq3f(point3f const *p0, point3f const *p1)
 {
-	vector3f vector;
-	vector3d_from_points3d(p0, p1, &vector);
-	return length_sq3f(&vector);
+	vector3f displacement;
+	vector3d_from_points3d(p0, p1, &displacement);
+	return length_sq3f(&displacement);
 }
-
-struct s_object_header_view
-{
-	byte unknown00[3];
-	byte type;
-	byte unknown04[4];
-	void *object;
-};
 
 // A matching observer entity scores 1 and sets exact. Otherwise the nearest object determines the
 // distance score, which falls to zero at maximum_distance. Looking at a biped or vehicle through
@@ -83,6 +83,8 @@ real simulation_entities_get_relevance(long count, long const *entity_indices, r
 	bool facing = false;
 	real facing_relevance = 0.0f;
 	real relevance;
+
+	// A player always gets full relevance for their own entity.
 	for (long i = 0; i < count; i++)
 	{
 		for (long j = 0; j < observers->count; j++)
@@ -95,6 +97,8 @@ real simulation_entities_get_relevance(long count, long const *entity_indices, r
 				exact_match = true;
 				goto done;
 			}
+
+			// Keep the shortest distance across all entity and observer pairs.
 			long object_index = simulation_entity_get_object_index(entity_index);
 			if (object_index != NONE)
 			{
@@ -103,21 +107,23 @@ real simulation_entities_get_relevance(long count, long const *entity_indices, r
 				real distance_squared = distance_sq3f(&origin, &observer->position);
 				if (minimum_distance_squared > distance_squared)
 					minimum_distance_squared = distance_squared;
-				s_object_header_view *header = &((s_object_header_view *)g_object_headers->data)[object_index & 0xffff];
-				if (((1 << header->type) & k_object_unit_mask) && observer->type != NONE)
+
+				// Zoom can raise the priority of a unit in the line of aim.
+				s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];
+				if (((1 << header->type) & k_object_unit_mask) && observer->desired_zoom_level != NONE)
 				{
 					real threshold = 1.0f;
 					vector3f direction;
 					vector3d_from_points3d(&observer->position, &origin, &direction);
 					if (normalize3d(&direction) != 0.0f)
 					{
-						switch (observer->type)
+						switch (observer->desired_zoom_level)
 						{
-						case 0:
+						case _first_zoom_level:
 							threshold = g_network_configuration.first_zoom_facing_cosine;
 							facing_relevance = g_network_configuration.first_zoom_relevance;
 							break;
-						case 1:
+						case _second_zoom_level:
 							threshold = g_network_configuration.second_zoom_facing_cosine;
 							facing_relevance = g_network_configuration.second_zoom_relevance;
 							break;
@@ -129,6 +135,8 @@ real simulation_entities_get_relevance(long count, long const *entity_indices, r
 			}
 		}
 	}
+
+	// Turn distance into a score before applying the zoom minimum.
 	if (maximum_distance > 0.0f)
 	{
 		real distance_relevance = (maximum_distance - (real)sqrt(minimum_distance_squared)) / maximum_distance;
@@ -136,6 +144,7 @@ real simulation_entities_get_relevance(long count, long const *entity_indices, r
 	}
 	else
 		relevance = 0.0f;
+
 	// Any passing direction test counts, but the last zoom setting examined supplies the minimum
 	// score, even if that particular direction failed the test.
 	if (facing && !(relevance > facing_relevance))
@@ -146,31 +155,23 @@ done:
 	return relevance;
 }
 
-/* The update weights of an entity type (+0x10 of its creation weights). A relevance from the lower to the
-   upper of relevance_bounds gives a period from period_bounds[1] down to period_bounds[0], in milliseconds.
-   Each pair of near and far weights is the priority at relevance 0 and at 1, before the period is over and
-   after it. */
+// Keep the pointer at creation_weights[].update. Starting at the creation fields changes
+// the generated code. Each priority pair gives the endpoints at relevance zero and one.
 struct s_update_weight
 {
-	real fixed_relevance;
-	real maximum_distance;
-	real relevance_bounds[2];
-	long period_bounds[2];
-	real near_relevance[2];
-	long far_time;
-	real far_relevance[2];
-	real stale_relevance;
-	real exact_relevance;
-	real flagged_relevance;
-	real carried_bonus;
+	real fixed_update_priority;
+	real update_maximum_distance;
+	real relevance_thresholds[2];
+	long update_times[2];
+	real early_priority[2];
+	long stale_update_time;
+	real due_priority[2];
+	real stale_update_priority;
+	real observer_unit_priority;
+	real death_update_priority;
+	real driven_vehicle_bonus;
 };
-
-/* a vehicle with its driver */
-struct s_object_carried_view
-{
-	byte unknown000[0x248];
-	long carrier;
-};
+CHECK_SIZE(s_update_weight, 0x3c);
 
 static inline dword network_time_now(void)
 {
@@ -185,35 +186,41 @@ static inline long network_clock_elapsed(long time)
 }
 
 // A positive fixed priority leaves both outputs at -1. Otherwise relevance_out gets the distance
-// and viewing score. For units (type 9), an exact match takes precedence over a death update (bit 0).
+// and viewing score. For units, an exact match takes precedence over a death update.
 // Both return special priorities and leave period_out at -1.
 // @retail 0xabac0
-real simulation_entity_get_update_relevance(real *relevance_out, s_creation_request const *request, s_update_state const *state, long *period_out)
+real simulation_entity_get_update_relevance(real *relevance_out, s_creation_request const *request,
+	s_update_state const *state, long *period_out)
 {
 	if (relevance_out)
 		*relevance_out = -1.0f;
 	if (period_out)
-		*period_out = -1;
+		*period_out = NONE;
 	short type = request->definition_index;
 	s_update_weight const *weight = (s_update_weight const *)g_network_configuration.creation_weights[type].update;
-	if (weight->fixed_relevance > 0.0f)
-		return weight->fixed_relevance;
+	if (weight->fixed_update_priority > 0.0f)
+		return weight->fixed_update_priority;
+
+	// Check for a unit with a special priority before calculating the interval.
 	bool exact = false;
 	dword flags = state->flags;
-	real relevance = simulation_entities_get_relevance(1, &request->entity_index, weight->maximum_distance, state->observers, &exact);
+	real relevance = simulation_entities_get_relevance(1, &request->entity_index, weight->update_maximum_distance,
+		state->observers, &exact);
 	if (relevance_out)
 		*relevance_out = relevance;
 	if (type == _simulation_entity_unit)
 	{
 		if (exact)
-			return weight->exact_relevance;
-		if (flags & 1)
-			return weight->flagged_relevance;
+			return weight->observer_unit_priority;
+		if (flags & k_object_dead_flag)
+			return weight->death_update_priority;
 	}
-	real relevance_hi = weight->relevance_bounds[1];
-	long period_hi = weight->period_bounds[1];
-	long period = weight->period_bounds[0];
-	real relevance_lo = weight->relevance_bounds[0];
+
+	// Higher relevance shortens the interval between updates.
+	real relevance_hi = weight->relevance_thresholds[1];
+	long period_hi = weight->update_times[1];
+	long period = weight->update_times[0];
+	real relevance_lo = weight->relevance_thresholds[0];
 	if (!(relevance >= relevance_hi))
 	{
 		if (relevance_lo >= relevance)
@@ -223,63 +230,52 @@ real simulation_entity_get_update_relevance(real *relevance_out, s_creation_requ
 	}
 	if (period_out)
 		*period_out = period;
-	// Once the update period expires, use the far weights until far_time, then the stale priority.
-	long time = network_clock_elapsed(state->time);
+
+	// Once the update period expires, use the due weights until the update goes stale.
+	long elapsed = network_clock_elapsed(state->time);
 	real result;
-	if (time < period)
-		result = (weight->near_relevance[1] - weight->near_relevance[0]) * relevance + weight->near_relevance[0];
-	else if (time < weight->far_time)
-		result = (weight->far_relevance[1] - weight->far_relevance[0]) * relevance + weight->far_relevance[0];
+	if (elapsed < period)
+		result = (weight->early_priority[1] - weight->early_priority[0]) * relevance +
+			weight->early_priority[0];
+	else if (elapsed < weight->stale_update_time)
+		result = (weight->due_priority[1] - weight->due_priority[0]) * relevance +
+			weight->due_priority[0];
 	else
-		result = weight->stale_relevance;
-	// A vehicle (type 12) with a driver gets a bonus even when its update is stale.
+		result = weight->stale_update_priority;
+
+	// A vehicle with a driver gets a bonus even when its update is stale.
 	if (type == _simulation_entity_vehicle && request->object_index != NONE)
 	{
-		s_object_carried_view *object = (s_object_carried_view *)((s_object_header *)g_object_headers->data)[request->object_index & 0xffff].object;
-		if (object->carrier != NONE)
-			result = weight->carried_bonus + result;
+		s_unit_record *vehicle = (s_unit_record *)OBJECT_DATUM_AT(request->object_index);
+		if (vehicle->driver_index != NONE)
+			result = weight->driven_vehicle_bonus + result;
 	}
 	return result;
 }
 
-/* Gives a vector the length 1 and returns its old length, or 0 for one too short. Nothing here uses it. */
-static inline real z_relevance_normalize(vector3f *v)
-{
-	real m = (real)sqrt(v->i * v->i + v->j * v->j + v->k * v->k);
-	if (!(fabs(m) < 0.0001f))
-	{
-		real inv = 1.f / m;
-		v->i = inv * v->i;
-		v->j = inv * v->j;
-		v->k = v->k * inv;
-		return m;
-	}
-	return 0.f;
-}
-
-// Rates from 0 to 1 how relevant a position is to the observers. It is 1 within the distance full_relevance_radius of an
-// observer or almost straight ahead of one. Otherwise it falls with the distance to 0 at maximum_distance,
-// and a position too far to the side counts only within nearby_relevance_radius.
+// Use the best score across observers. A nearby point or one straight ahead can score 1.
+// Points outside the viewing cone still count at close range.
 // @retail 0xaa7c0
 real simulation_position_get_relevance(s_relevance_observers const *observers, point3f const *position, real maximum_distance)
 {
- real result = 0.0f;
- for (long index = 0; index < observers->count; ++index)
- {
-  s_relevance_observer const *observer = &observers->observers[index];
-  vector3f direction;
-  vector3d_from_points3d(&observer->position, position, &direction);
-  real distance = normalize3d(&direction);
-  if (distance < g_network_configuration.full_relevance_radius)
-   return 1.0f;
-  real facing = dot3f(&observer->forward, &direction);
-  if (facing > g_network_configuration.full_relevance_cosine)
-   return 1.0f;
-  if ((facing >= g_network_configuration.minimum_facing_cosine && distance < maximum_distance) || distance < g_network_configuration.nearby_relevance_radius)
-  {
-   real candidate = (maximum_distance - distance) / maximum_distance;
-   result = result > candidate ? result : candidate;
-  }
- }
- return result;
+	real result = 0.0f;
+	for (long index = 0; index < observers->count; ++index)
+	{
+		s_relevance_observer const *observer = &observers->observers[index];
+		vector3f direction;
+		vector3d_from_points3d(&observer->position, position, &direction);
+		real distance = normalize3d(&direction);
+		if (distance < g_network_configuration.full_relevance_radius)
+			return 1.0f;
+		real facing = dot3f(&observer->forward, &direction);
+		if (facing > g_network_configuration.full_relevance_cosine)
+			return 1.0f;
+		if ((facing >= g_network_configuration.minimum_facing_cosine && distance < maximum_distance) ||
+			distance < g_network_configuration.nearby_relevance_radius)
+		{
+			real candidate = (maximum_distance - distance) / maximum_distance;
+			result = result > candidate ? result : candidate;
+		}
+	}
+	return result;
 }

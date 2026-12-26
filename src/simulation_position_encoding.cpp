@@ -10,22 +10,19 @@
 #include <string.h>
 #include "simulation_position_encoding.h"
 #include "motion_smoothing.h"
-#include "bitstream_reading_and_writing.h"
 #include "structure_cluster_portals.h"
 #include "structure_location.h"
+#include "simulation_world_and_updates.h"
+#include "network_session_messages.h"
 
-/* src/motion_smoothing.cpp */
-
-/* src/bitstream_reading_and_writing.cpp */
-
-/* src/structure_cluster_portals.cpp */
-struct s_bsp3d;
+enum { k_position_axis_count = 3 };
+#define k_relative_position_limit 10.0f
 
 /* the world's bounds, as the quantization reads them */
 struct s_world_bounds_view
 {
 	byte unknown00[0x34];
-	real_bounds bounds[3];
+	real_bounds bounds[k_position_axis_count];
 };
 
 /* the leaf of the world that a point is in, or NONE when it is outside the world */
@@ -35,10 +32,15 @@ static inline long world_leaf(real const *point)
 }
 
 /* the range of a relative position on each axis */
-const real_bounds g_simulation_relative_position_bounds_table[3] = { { -10.0f, 10.0f }, { -10.0f, 10.0f }, { -10.0f, 10.0f } };
+const real_bounds g_simulation_relative_position_bounds_table[k_position_axis_count] =
+{
+	{ -k_relative_position_limit, k_relative_position_limit },
+	{ -k_relative_position_limit, k_relative_position_limit },
+	{ -k_relative_position_limit, k_relative_position_limit }
+};
 
 /* Each offset moves at most one quantization step per axis. The search tries straight up first. */
-long g_simulation_position_nudge_table[14][3] =
+long g_simulation_position_nudge_table[][k_position_axis_count] =
 {
 	{ 0, 0, 1 },
 	{ 1, 1, 1 },
@@ -56,10 +58,10 @@ long g_simulation_position_nudge_table[14][3] =
 	{ 0, 0, -1 },
 };
 
-/* Moves a quantized position by one step; false if it does not stay in the range of its bits. */
+// Reject a nudge if any coordinate would overflow its field.
 static __forceinline bool quantized_step(long *candidate, long const *quantized, long const *step, long bits)
 {
-	for (long axis = 0; axis < 3; axis++)
+	for (long axis = 0; axis < k_position_axis_count; axis++)
 	{
 		candidate[axis] = quantized[axis] + step[axis];
 		if (candidate[axis] < 0 || candidate[axis] >= (1 << bits))
@@ -75,17 +77,18 @@ static __forceinline bool quantized_step(long *candidate, long const *quantized,
 void simulation_write_position(s_bitstream *stream, real const *position, long bits, bool keep_inside)
 {
 	s_world_bounds_view *world = (s_world_bounds_view *)g_loaded_level_section;
-	long quantized[3];
+	long quantized[k_position_axis_count];
 	real3_quantize_in_bounds(position, world->bounds, bits, quantized);
 	if (keep_inside)
 	{
-		real dequantized[3];
+		real dequantized[k_position_axis_count];
 		real3_dequantize_in_bounds((real const *)world->bounds, bits, dequantized, quantized);
 		if (world_leaf(dequantized) == NONE && world_leaf(position) != NONE)
 		{
-			for (long step = 0; step < sizeof(g_simulation_position_nudge_table) / sizeof(g_simulation_position_nudge_table[0]); step++)
+			for (long step = 0;
+				step < sizeof(g_simulation_position_nudge_table) / sizeof(g_simulation_position_nudge_table[0]); step++)
 			{
-				long candidate[3];
+				long candidate[k_position_axis_count];
 				if (quantized_step(candidate, quantized, g_simulation_position_nudge_table[step], bits))
 				{
 					real3_dequantize_in_bounds((real const *)world->bounds, bits, dequantized, candidate);
@@ -100,7 +103,7 @@ void simulation_write_position(s_bitstream *stream, real const *position, long b
 			}
 		}
 	}
-	for (long i = 0; i < 3; i++)
+	for (long i = 0; i < k_position_axis_count; i++)
 		bitstream_write_number(stream, quantized[i], bits);
 }
 
@@ -108,22 +111,24 @@ void simulation_write_position(s_bitstream *stream, real const *position, long b
 void simulation_read_position(s_bitstream *stream, real *position, long bits)
 {
 	s_world_bounds_view *world = (s_world_bounds_view *)g_loaded_level_section;
-	long quantized[3];
-	for (long i = 0; i < 3; i++)
+	long quantized[k_position_axis_count];
+	for (long i = 0; i < k_position_axis_count; i++)
 		quantized[i] = bitstream_read_number(stream, bits);
 	real3_dequantize_in_bounds((real const *)world->bounds, bits, position, quantized);
 }
 
 /* Tells whether two positions in the world differ by at most one unit on each axis when quantized. */
 // @retail 0x86e90
-byte simulation_positions_close(long bits, real const *a, real const *b)
+byte simulation_positions_close(long bits, real const *first, real const *second)
 {
 	s_world_bounds_view *world = (s_world_bounds_view *)g_loaded_level_section;
-	long quantized_a[3];
-	long quantized_b[3];
-	real3_quantize_in_bounds(a, world->bounds, bits, quantized_a);
-	real3_quantize_in_bounds(b, world->bounds, bits, quantized_b);
-	if (abs(quantized_a[0] - quantized_b[0]) > 1 || abs(quantized_a[1] - quantized_b[1]) > 1 || abs(quantized_a[2] - quantized_b[2]) > 1)
+	long quantized_a[k_position_axis_count];
+	long quantized_b[k_position_axis_count];
+	real3_quantize_in_bounds(first, world->bounds, bits, quantized_a);
+	real3_quantize_in_bounds(second, world->bounds, bits, quantized_b);
+	if (abs(quantized_a[0] - quantized_b[0]) > 1 ||
+		abs(quantized_a[1] - quantized_b[1]) > 1 ||
+		abs(quantized_a[2] - quantized_b[2]) > 1)
 		return false;
 	return true;
 }
@@ -132,30 +137,30 @@ byte simulation_positions_close(long bits, real const *a, real const *b)
 // @retail 0x86f10
 void simulation_write_relative_position(s_bitstream *stream, long bits, real const *position)
 {
-	long quantized[3];
+	long quantized[k_position_axis_count];
 	real3_quantize_in_bounds(position, g_simulation_relative_position_bounds_table, bits, quantized);
-	for (long i = 0; i < 3; i++)
+	for (long i = 0; i < k_position_axis_count; i++)
 		bitstream_write_number(stream, quantized[i], bits);
 }
 
 // @retail 0x86f50
 void simulation_read_relative_position(s_bitstream *stream, long bits, real *position)
 {
-	long quantized[3];
-	for (long i = 0; i < 3; i++)
+	long quantized[k_position_axis_count];
+	for (long i = 0; i < k_position_axis_count; i++)
 		quantized[i] = bitstream_read_number(stream, bits);
 	real3_dequantize_in_bounds((real const *)g_simulation_relative_position_bounds_table, bits, position, quantized);
 }
 
-/* Writes the machines of a game: the mask, then the addresses of those present. */
+// Only machines selected by the mask have addresses on the wire.
 // @retail 0x87c00
 void simulation_write_machines(s_bitstream *stream, s_simulation_machine_list const *machines)
 {
-	stream_write_checked(stream, machines->mask, 16);
-	for (long i = 0; i < 16; i++)
+	stream_write_checked(stream, machines->mask, k_machine_mask_bits);
+	for (long i = 0; i < k_machine_mask_bits; i++)
 	{
 		if (machines->mask & (1 << i))
-			bitstream_write_buffer(stream, machines->addresses[i], 48);
+			bitstream_write_buffer(stream, machines->addresses[i], k_machine_address_bits);
 	}
 }
 
@@ -163,11 +168,11 @@ void simulation_write_machines(s_bitstream *stream, s_simulation_machine_list co
 // @retail 0x87c80
 bool simulation_read_machines(s_bitstream *stream, s_simulation_machine_list *machines)
 {
-	machines->mask = bitstream_read_number(stream, 16);
-	for (long i = 0; i < 16; i++)
+	machines->mask = bitstream_read_number(stream, k_machine_mask_bits);
+	for (long i = 0; i < k_machine_mask_bits; i++)
 	{
 		if (machines->mask & (1 << i))
-			bitstream_read_buffer(stream, machines->addresses[i], 48);
+			bitstream_read_buffer(stream, machines->addresses[i], k_machine_address_bits);
 		else
 			memset(machines->addresses[i], 0, sizeof(machines->addresses[i]));
 	}
