@@ -3,8 +3,8 @@
 #ifndef MAIN_RUN_AND_SHUT_DOWN_H
 #define MAIN_RUN_AND_SHUT_DOWN_H
 
-/* The first loading screen can play the intro before the main menu gets the request. The loop checks exit
-   request 1 between frames. */
+/* Offers the intro to the first loading screen or the menu. Checks for a quit request between frames, then
+   unloads the map and shuts down the subsystems in reverse order. */
 void __fastcall main_loop_run_until_exit(void);
 
 #endif

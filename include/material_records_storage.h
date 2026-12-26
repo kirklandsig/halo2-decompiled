@@ -11,27 +11,30 @@
 enum
 {
 	k_visible_entry_limit = 850,
+	k_visible_depth_group_words = 9,
 	k_replacement_material_limit = 192,
-	/* In material_indices: the entry is drawn with its own materials */
+	/* An entry with this index keeps its own materials. */
 	k_no_replacement_material = 0xff,
 };
 
 struct s_bit_vector_pool;
 
+/* One transparent group in the render queue. s_transparent_depth_group in depth_groups_storage.h
+   reads these words as depth, position, projected rectangle and type. */
 struct s_visible_geometry_depth_group
 {
-	dword values[9];
+	dword values[k_visible_depth_group_words];
 };
 
 /* The first pass ends at previous. Later passes append entries from there up to current. */
 struct s_visible_geometry_globals
 {
-	long current;
-	long previous;
+	long current;  /* Next free visible entry. */
+	long previous;  /* Number retained from the camera pass. */
 	s_bit_vector_pool *state;  /* the query (visibility_storage.h) whose finds are listed */
 	union
 	{
-		byte weights_and_materials[0x9b0 - 0xc];
+		byte weights_and_materials[2 * k_visible_entry_limit + sizeof(long) * k_replacement_material_limit];
 		struct
 		{
 			/* A weight is one quarter of the projected diameter in pixels, rounded down.
@@ -41,10 +44,13 @@ struct s_visible_geometry_globals
 			long materials[k_replacement_material_limit];
 		};
 	};
-	long count;
-	s_visible_geometry_depth_group entries[32];
-	long entry_count;
+	long count;  /* Replacement materials in use. */
+	s_visible_geometry_depth_group entries[1 << k_visible_entry_depth_group_bits];
+	long entry_count;  /* Highest depth group index in use plus one, or zero. */
 };
+
+CHECK_SIZE(s_visible_geometry_depth_group, 0x24);
+CHECK_SIZE(s_visible_geometry_globals, 0xe38);
 
 /* The first-person renderer copies cached entries starting at previous. A copy past the
    last entry would overwrite the list state that follows the array. */
@@ -54,10 +60,10 @@ struct s_material_records_storage
 	s_visible_geometry_globals positions;
 };
 
-extern s_material_records_storage g_material_records_storage;
 CHECK_OFFSET(s_material_records_storage, visible_geometry_entries, 0x0);
 CHECK_OFFSET(s_material_records_storage, positions, 0x6a40);
-
 CHECK_SIZE(s_material_records_storage, 0x6a40 + 0xe38);
+
+extern s_material_records_storage g_material_records_storage;
 
 #endif

@@ -53,10 +53,10 @@ long g_main_map_state;
 
 // A load that reuses the map heap also keeps its caches in main_map_activate_caches.
 // @retail 0x18ec20
-void main_map_enter_loading_state(bool keep)
+void main_map_enter_loading_state(bool reuse_heap)
 {
 	g_main_map_state = _main_map_loading;
-	if (!keep)
+	if (!reuse_heap)
 	{
 		physical_memory_begin_nested_heap();
 	}
@@ -367,9 +367,9 @@ extern s_record_pool *g_sound_cache_entries;
 // A fresh map needs its own caches and the strings for the current language.
 // A reused map only needs its active state and path restored.
 // @retail 0x18ec60
-void main_map_activate_caches(bool keep, char const *map_name)
+void main_map_activate_caches(bool reuse_caches, char const *map_name)
 {
-	if (!keep)
+	if (!reuse_caches)
 	{
 		animation_cache_activate();
 		string_table_load((s_string_table *)&((s_main_game_string_tables *)g_globals_tag)->tables[current_language()]);

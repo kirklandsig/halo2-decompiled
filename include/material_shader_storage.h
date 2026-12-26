@@ -6,15 +6,17 @@
 
 #include "layout_checks.h"
 #include "base_definitions.h"
+#include "object_drawing_state.h"
 
+/* The render queue supplies a zeroed input context for the water pass. */
 struct s_material_shader_storage
 {
-    byte data[0x78];
+	byte data[sizeof(s_shader_input_context)];
 };
 
-extern s_material_shader_storage g_material_shader_storage;
 CHECK_OFFSET(s_material_shader_storage, data, 0x0);
-
 CHECK_SIZE(s_material_shader_storage, 0x78);
+
+extern s_material_shader_storage g_material_shader_storage;
 
 #endif

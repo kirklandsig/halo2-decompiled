@@ -7,39 +7,48 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "layout_checks.h"
+#include "sound_playback.h"
 
 struct s_sound_system_clock_view;
-extern s_sound_system_clock_view *g_sound_system_globals;
 
-/* The index field identifies the listener's cluster for sound transmission. */
+/* sound_listeners_update stores one listener per local slot. Leaf and cluster are NONE for an empty slot. */
 struct s_local_camera
 {
 	long leaf_index;
-	short index;
+	short cluster_index;
 	bool active;
-	byte unknown07[0x18 - 7];
+	byte is_in_cluster_zone;
+	real velocity_scale;
+	vector3f forward;
 	vector3f left;
-	byte unknown24[0x30 - 0x24];
+	vector3f up;
 	point3f position;
-	byte unknown3c[0x48 - 0x3c];
+	vector3f velocity;  /* In the listener's frame. */
 };
 
 CHECK_SIZE(s_local_camera, 0x48);
+CHECK_OFFSET(s_local_camera, cluster_index, 4);
+CHECK_OFFSET(s_local_camera, forward, 0xc);
 CHECK_OFFSET(s_local_camera, left, 0x18);
 CHECK_OFFSET(s_local_camera, position, 0x30);
+CHECK_OFFSET(s_local_camera, velocity, 0x3c);
 
+/* The listener array within the sound system globals. */
 struct s_local_cameras
 {
 	byte unknown00[0x88];
-	s_local_camera cameras[4];
+	s_local_camera cameras[k_sound_listener_count];
 };
 
-static inline s_local_camera *local_camera_get(long index)
+extern s_sound_system_clock_view *g_sound_system_globals;
+
+/* The caller supplies a local player slot. Inactive slots have cameras too. */
+static inline s_local_camera *local_camera_get(long local_player_index)
 {
-	return &((s_local_cameras *)g_sound_system_globals)->cameras[index];
+	return &((s_local_cameras *)g_sound_system_globals)->cameras[local_player_index];
 }
 
-/* If the first assigned player's camera is inactive, the lookup stops and returns null. */
+/* Returns the first assigned player's camera, or null if no player is assigned or that camera is inactive. */
 s_local_camera *local_camera_get_first_player(void);
 
 #endif

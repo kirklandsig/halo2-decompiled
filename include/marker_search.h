@@ -4,8 +4,15 @@
 #ifndef MARKER_SEARCH_H
 #define MARKER_SEARCH_H
 
-/* A key of -1 matches any value. A NULL point disables both distance tests.
-   The return value is the number of marker indices written to results. */
-long marker_find_matching(point3f const *point, real height, short key_a, short key_b, short key_c, long maximum_count, long *results, real radius);
+#include "base_definitions.h"
+
+union point3f;
+
+/* Returns the number of indices written in scenario order, up to maximum_count. NONE matches any key. The last
+   key pairs teleporters or selects a numbered objective. With a point, a nonnegative radius limits 3D distance
+   and a positive height limits vertical distance, both in world units. A single slot keeps the first match. */
+long marker_find_matching(
+	point3f const *point, real height, short marker_type, short team_designator, short marker_number,
+	long maximum_count, long *results, real radius);
 
 #endif

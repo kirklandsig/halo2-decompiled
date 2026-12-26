@@ -120,7 +120,8 @@ bool location_is_visible_to_players(s_location const *location)
 
 /* Some callers use location_point_in_zone_inline directly to match the original's code. Actors and effects also call
    the inline test directly. */
-__declspec(noinline) bool location_point_is_submerged(s_location const *location, point3f const *point, short *zone_index);
+__declspec(noinline) bool location_point_is_submerged(
+	s_location const *location, point3f const *point, short *material_type);
 
 // On success the optional output receives the fog plane's material type for footsteps and impacts.
 // @retail 0x11c120

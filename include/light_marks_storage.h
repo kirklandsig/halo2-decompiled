@@ -16,10 +16,10 @@ struct s_light_marks_storage
 	long stamp;
 };
 
-extern s_light_marks_storage g_light_marks_storage;
 CHECK_OFFSET(s_light_marks_storage, active, 0x0);
 CHECK_OFFSET(s_light_marks_storage, stamp, 0x4);
-
 CHECK_SIZE(s_light_marks_storage, 0x8);
+
+extern s_light_marks_storage g_light_marks_storage;
 
 #endif

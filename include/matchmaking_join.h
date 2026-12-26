@@ -10,16 +10,16 @@ class c_session_state_matchmaking;
    arranges places for the whole party, so followers leave their levels and ratings at NONE. */
 void __fastcall matchmaking_follow_leader(c_session_state *context);
 
-/* The party host must also host the match to start it. Otherwise matchmaking ends. Other
-   party members keep following the leader until the match starts. */
-bool __stdcall matchmaking_update_match_start(c_session_state_matchmaking *context);
+/* Returns true on entering the match or when the party host requests the start or reports loss of match
+   hosting. Other players keep following the leader while waiting. */
+bool __stdcall matchmaking_update_match_start(c_session_state_matchmaking *state);
 
-/* The host waits for every party player to appear in the match roster. If the match disappears or the
-   transfer times out, the host marks it as seen in any active search and resumes searching. */
-bool __fastcall matchmaking_update_party_transfer(c_session_state_matchmaking *context);
+/* The party host advances when the whole party appears on the match roster. On timeout or loss of the match it
+   marks the result as seen and resumes searching. Returns true on either mode change. */
+bool __fastcall matchmaking_update_party_transfer(c_session_state_matchmaking *state);
 
-/* The party waits for another host to start the match. If this machine takes over the match, it puts the
-   session in departure mode (14). The party host resumes the search on departure or loss of the match. */
-bool __stdcall matchmaking_update_joined_wait(c_session_state_matchmaking *context);
+/* Waits for the match host to start play. Taking over the match triggers departure. On departure or loss of the
+   match the party host resumes searching. Returns true on entry to the match or a change of mode. */
+bool __stdcall matchmaking_update_joined_wait(c_session_state_matchmaking *state);
 
 #endif

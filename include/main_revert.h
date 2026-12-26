@@ -3,8 +3,8 @@
 #ifndef MAIN_REVERT_H
 #define MAIN_REVERT_H
 
-/* Bit 0 preserves revert sounds and bit 1 preserves cinematic music. If the checkpoint cannot be restored,
-   game_state_restore_last_save requests a map restart. */
+/* Cancels a pending structure switch, restores the checkpoint and clears the revert and sound requests. If the
+   restore fails, the game requests a restart. */
 void __fastcall main_perform_revert(void);
 
 #endif

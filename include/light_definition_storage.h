@@ -7,48 +7,58 @@
 #include "layout_checks.h"
 #include "base_definitions.h"
 
-struct s_light_definition_defaults
+enum
 {
-    dword flags;
-    short kind;
-    byte unknown06[0x1a];
-    /* The cone stores width, height relative to width, angle in radians, then near and far distances. */
-    real cone[5];
-    byte unknown34[0x24];
-    real values58[8];
-    long index78, bitmap_index;
-    long value80;
-    real value84;
-    byte unknown88[6];
-    short projection_mode;
-    long indices90[2];
-    real minimum_radius;
-    long indices9c[2];
-    byte unknowna4[8];
-    real valueac;
-    byte unknownb0[0x2c];
-    /* The tag group and index start at zero, so light_apply_shader_constants skips the light's own shader. */
-    dword shader_tag;
-    long shader_index;
+	k_shadow_light_cone_parameters = 5,
+	k_shadow_light_color_and_intensity_values = 8,
+	k_shadow_light_tag_words = 2
 };
 
+/* Shared light tag for object shadows. Its cone changes to fit each caster. */
+struct s_light_definition_defaults
+{
+	dword flags;
+	short kind;
+	byte unknown06[0x1a];
+	/* The cone stores width, height relative to width, angle in radians, then near and far distances. */
+	real cone[k_shadow_light_cone_parameters];
+	byte unknown34[0x24];
+	real primary_colors_and_intensities[k_shadow_light_color_and_intensity_values];
+	long index78;  /* Set to NONE along with bitmap_index. */
+	long bitmap_index;  /* NONE for the shadow light. */
+	long value80;  /* The low half supplies shader switch 3. */
+	real value84;
+	byte unknown88[6];  /* Includes shader switch 2 at 0x8a. */
+	short projection_mode;  /* Mode 1 measures depth from the cone origin. */
+	long flare_reference[k_shadow_light_tag_words];  /* Lens flare tag and index. */
+	real minimum_radius;
+	long beam_reference[k_shadow_light_tag_words];  /* Beam tag and index. */
+	byte unknowna4[8];
+	real valueac;
+	byte unknownb0[0x2c];
+	/* The tag group and index start at zero, so light_apply_shader_constants skips the light's own shader. */
+	dword shader_tag;
+	long shader_index;
+};
+
+/* The renderer initializes the defaults here and reads the same bytes through its shadow light views. */
 struct s_light_definition_storage
 {
-    union
-    {
-        s_light_definition_defaults defaults;
-        byte data[0xe4];
-    };
+	union
+	{
+		s_light_definition_defaults defaults;
+		byte data[sizeof(s_light_definition_defaults)];
+	};
 };
 
 CHECK_LAYOUT(offsetof(s_light_definition_defaults, cone) == 0x20 &&
-    offsetof(s_light_definition_defaults, projection_mode) == 0x8e &&
-    offsetof(s_light_definition_defaults, shader_tag) == 0xdc &&
-    sizeof(s_light_definition_defaults) == 0xe4);
+	offsetof(s_light_definition_defaults, projection_mode) == 0x8e &&
+	offsetof(s_light_definition_defaults, shader_tag) == 0xdc &&
+	sizeof(s_light_definition_defaults) == 0xe4);
+
+CHECK_OFFSET(s_light_definition_storage, data, 0x0);
+CHECK_SIZE(s_light_definition_storage, 0xe4);
 
 extern s_light_definition_storage g_light_definition_storage;
-CHECK_OFFSET(s_light_definition_storage, data, 0x0);
-
-CHECK_SIZE(s_light_definition_storage, 0xe4);
 
 #endif

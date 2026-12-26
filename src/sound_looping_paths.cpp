@@ -608,11 +608,11 @@ void __stdcall sound_listener_update_environments(real elapsed)
 			s_local_camera *camera = local_camera_get(listener);
 			if (listener == first_listener)
 			{
-				if (camera->active && camera->index != NONE)
+				if (camera->active && camera->cluster_index != NONE)
 				{
 					s_sound_environment requests[k_sound_environment_count];
 					{
-						long cluster = camera->index;
+						long cluster = camera->cluster_index;
 						point3f position = camera->position;
 						sound_ambience_update_loops((s_loop_path_bsp *)bsp, listener, &position, cluster, NONE, elapsed);
 						long count;

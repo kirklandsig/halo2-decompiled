@@ -1,4 +1,5 @@
-/* Global materials determine which sounds and effects play when objects touch a surface. */
+/* Global materials select sounds and effects for surface contacts and supply damage materials. Scripts also
+   query the first local player's look angle here. */
 
 #ifndef MATERIAL_IMPACT_RESPONSE_H
 #define MATERIAL_IMPACT_RESPONSE_H
@@ -11,6 +12,7 @@ union point3f;
 union vector3f;
 struct s_location;
 
+/* Returns pitch in radians above the horizontal, or zero if the first local player or their unit is absent. */
 real __fastcall player_control_get_look_pitch(void);
 
 /* A missing key gives the same null result as an invalid material index. */
@@ -18,7 +20,9 @@ s_globals_element *__fastcall global_material_get_by_key(long key);
 
 s_globals_element *__fastcall global_material_get_by_index(c_surface_material_index index);
 
-/* Each output pair holds a sound and an effect, with NONE for missing tags. */
+/* Selects sounds and effects independently, trying the supplied tag before the source material. A variant of
+   NONE skips extra tags from the hit material. Each output is optional. Missing tags give NONE, as do distant
+   events unless ignore_distance is set. */
 void __fastcall material_effects_select_tags(
 	long tag_index, bool ignore_distance, point3f const *point,
 	c_surface_material_index source_material_index, c_surface_material_index hit_material_index,
@@ -33,7 +37,8 @@ void __fastcall material_effects_play(
 	c_surface_material_index hit_material_index, point3f const *point, vector3f const *surface_normal,
 	long impact_direction, s_location const *location, real sound_scale);
 
-/* Prefer the biped's living or dead material. Fall back to the first damage record on the model. */
+/* Writes the living or dead biped material, falling back to the first model damage record. Writes
+   g_surface_material_none if neither supplies a material. Returns material_index. */
 short *__fastcall object_resolve_damage_material(long object_index, short *material_index);
 
 #endif

@@ -89,7 +89,7 @@ bool sound_listener_is_unreachable(long listener_index, s_sound_transmission_vie
 			short cluster_index = sound->cluster_index;
 			if (cluster_index != NONE)
 			{
-				short camera_cluster = camera->index;
+				short camera_cluster = camera->cluster_index;
 				if (camera_cluster != NONE &&
 					(camera->leaf_index == sound->leaf_index || camera_cluster == cluster_index ||
 					sound_cluster_pair_distance((s_structure_bsp_view *)g_loaded_level_section,
@@ -725,18 +725,19 @@ void sound_voice_test_source_transmission(s_sound_voice_obstruction_test *test, 
 					blocked_fraction = 1.0f - forward_result.fraction;
 			}
 		}
-		else if (!test->is_non_spatial && camera->index != test->cluster_index)
+		else if (!test->is_non_spatial && camera->cluster_index != test->cluster_index)
 		{
 			// Without traces, estimate obstruction from the detour between clusters.
 			real cluster_distance = sound_cluster_pair_distance((s_structure_bsp_view *)bsp,
-				camera->index, test->cluster_index);
+				camera->cluster_index, test->cluster_index);
 			real direct_distance = distance3d(&camera->position, &test->position);
 			blocked_fraction = 1.0f - direct_distance / ((direct_distance + cluster_distance) >
 				k_minimum_sound_path_distance ? (direct_distance + cluster_distance) : k_minimum_sound_path_distance);
 		}
 
 		// Only different, known clusters can have a door between them.
-		if (camera->index != NONE && test->cluster_index != NONE && camera->index != test->cluster_index)
+		if (camera->cluster_index != NONE && test->cluster_index != NONE &&
+			camera->cluster_index != test->cluster_index)
 		{
 			// Non-spatial sounds use the cluster's door gain directly. Spatial sounds get zero
 			// occlusion without a portal and use portal attenuation only across environment paths.
@@ -748,10 +749,11 @@ void sound_voice_test_source_transmission(s_sound_voice_obstruction_test *test, 
 			else
 			{
 				real portal_result[k_portal_result_count];
-				sound_portal_get_attenuation(camera->index, cluster_gains, &camera->position,
+				sound_portal_get_attenuation(camera->cluster_index, cluster_gains, &camera->position,
 					&test->position, test->cluster_index, portal_result);
 				s_level_cluster const *clusters = bsp->clusters;
-				if (clusters[camera->index].environment_path_index != clusters[test->cluster_index].environment_path_index)
+				if (clusters[camera->cluster_index].environment_path_index !=
+					clusters[test->cluster_index].environment_path_index)
 					test->portal_attenuation = portal_result[_portal_distance_attenuation];
 				else
 					test->portal_attenuation = 0.0f;
@@ -786,7 +788,7 @@ struct s_cluster_gain_table
 void __stdcall sound_listener_test_voice_obstruction(long listener_index, s_voice_position_batch *batch)
 {
 	s_local_camera *camera = local_camera_get(listener_index);
-	if (camera && camera->index != NONE)
+	if (camera && camera->cluster_index != NONE)
 	{
 		s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_loaded_level_section;
 		s_cluster_gain_table gain_table;
@@ -797,7 +799,7 @@ void __stdcall sound_listener_test_voice_obstruction(long listener_index, s_voic
 			s_structure_audibility *audibility = bsp->audibility;
 			dword door_mask[k_maximum_sound_doors / k_sound_mask_bits_per_word];
 			memset(door_mask, 0, sizeof(door_mask));
-			sound_cluster_get_door_mask(bsp, door_mask, camera->index);
+			sound_cluster_get_door_mask(bsp, door_mask, camera->cluster_index);
 			for (long door_index = 0; door_index < audibility->door_count; door_index++)
 			{
 				if (bit_vector_test(door_mask, door_index))
@@ -814,9 +816,9 @@ void __stdcall sound_listener_test_voice_obstruction(long listener_index, s_voic
 
 						// Ignore doors with neither side in the listener's cluster.
 						long far_side;
-						if (bit_vector_test(side_masks[0], camera->index))
+						if (bit_vector_test(side_masks[0], camera->cluster_index))
 							far_side = 1;
-						else if (bit_vector_test(side_masks[1], camera->index))
+						else if (bit_vector_test(side_masks[1], camera->cluster_index))
 							far_side = 0;
 						else
 							continue;
@@ -824,7 +826,8 @@ void __stdcall sound_listener_test_voice_obstruction(long listener_index, s_voic
 						// Keep the strongest obstruction among doors leading to each cluster.
 						for (long cluster_index = 0; cluster_index < bsp->cluster_count; cluster_index++)
 						{
-							if (cluster_index != camera->index && (bit_vector_test(side_masks[far_side], cluster_index)))
+							if (cluster_index != camera->cluster_index &&
+								(bit_vector_test(side_masks[far_side], cluster_index)))
 							{
 								real gain = cluster_gains[cluster_index];
 								cluster_gains[cluster_index] = gain > door_gain ? gain : door_gain;

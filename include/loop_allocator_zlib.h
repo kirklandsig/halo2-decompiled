@@ -5,7 +5,7 @@
 
 #include "loop_allocator.h"
 
-// Reserve the allocator header and enough padding to align its first block.
+/* The pool includes the allocator header and room to align its first block. */
 enum
 {
 	k_zlib_pool_alignment = 16,
@@ -15,9 +15,11 @@ enum
 
 #define k_zlib_borrow_timeout_seconds 1.0f
 
-/* The callback returns the pointer without checking whether the allocation succeeded. */
+/* Requests count items of size bytes each from the allocator at *pool_address. Returns the block address
+   without checking for failure. */
 void *__stdcall loop_allocator_zalloc(void *pool_address, long count, long size);
 
+/* Unlinks a block returned by the allocator and credits its full size back to the pool. */
 void __stdcall loop_allocator_zfree(void *pool_address, void *address);
 
 #endif

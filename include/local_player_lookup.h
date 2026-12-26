@@ -3,6 +3,7 @@
 #ifndef LOCAL_PLAYER_LOOKUP_H
 #define LOCAL_PLAYER_LOOKUP_H
 
+/* True when the local slot has a player. NONE means no slot. */
 bool __fastcall local_player_is_active(long local_player_index);
 
 /* A missing slot and an unassigned slot both give NONE. */

@@ -5,7 +5,8 @@
 
 #include "base_definitions.h"
 
-/* All packets received in this frame share one timestamp. The callback gets the fraction copied. */
+/* Services the network, draws the fraction copied (0 to 1) and presents the frame at vertical blank. All
+   packets received here share a timestamp. */
 void __fastcall loading_progress_frame_draw(real progress);
 
 #endif

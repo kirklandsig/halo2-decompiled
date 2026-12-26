@@ -7,14 +7,21 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
-/* Each color copies the red, green and blue components as three 32-bit words. */
-struct s_color_bits
+enum
 {
-	dword v[3];
+	k_marker_color_components = 3,
+	k_hud_marker_icon_capacity = 2,
+	k_hud_marker_style_limit = 2
 };
 
-/* An icon of a marker. kind is its place among the images of the HUD globals tag, and timer_fraction what is left of
-   a time, from 1 to 0. The icon takes the emblem and colors of player_index, or NONE. */
+/* The marker list copies the bits of the red, green and blue components together. */
+struct s_color_bits
+{
+	dword v[k_marker_color_components];
+};
+
+/* One image in a HUD marker. kind selects the HUD image and timer_fraction gives the fraction of the fuse or
+   return time left. A player index of NONE omits the player emblem. */
 struct s_marker_icon
 {
 	long kind;
@@ -31,30 +38,32 @@ struct s_marker_list
 	byte never_fades; /* the pointer and the border stay at full strength */
 	byte has_border;  /* around the icons */
 	byte unknown02[2];
-	long label_index;
+	long label_index;  /* Selects the pointer and border from the HUD labels. */
 	point3f position;
-	real base_height;
+	real base_height;  /* World units above position, before the extra lift. */
 	real maximum_lift; /* The HUD caps the lift above base_height at 35 percent of the camera distance. */
 	real screen_height_offset; /* The HUD shifts the projected marker up by this many pixels. */
 	long ignored_object_index; /* The line of sight test skips this object. */
 	s_color_bits primary_color;
 	s_color_bits secondary_color;
 	real alpha;
-	real fill_fraction;
+	real fill_fraction;  /* A death marker fills from 0 to 1 as its timer expires. */
 	long count;
-	s_marker_icon items[2];
+	s_marker_icon items[k_hud_marker_icon_capacity];
 };
 
 /* Each HUD style has a marker color with alpha followed by red, green and blue. */
-extern color4f g_hud_marker_style_colors[2];
+extern color4f g_hud_marker_style_colors[k_hud_marker_style_limit];
 
-/* The local player viewing the marker determines which of the two colors to use. */
-__declspec(noinline) s_color_bits *player_get_marker_color(long player_index);
+/* Returns the RGB components of the viewing player's HUD color. An empty slot uses the default style. */
+__declspec(noinline) s_color_bits *player_get_marker_color(long local_player_index);
 
-/* A player without a unit gets a death marker if the death position is valid and the duration
-   is nonzero. The remaining ticks determine how much of the marker is filled. */
+/* Places the marker at the head of a live unit. Without a unit, uses a valid death position and a nonzero
+   timer. Returns false when neither is available. */
 bool player_marker_build(long player_index, s_marker_list *list);
 
+/* Projects the lifted world position and draws the pointer, icons and border. Targets outside the view get a
+   pointer at the screen edge. */
 void __stdcall hud_marker_draw_list(s_marker_list *list);
 
 #endif

@@ -1,5 +1,5 @@
-/* The screens of the campaign, Xbox Live, settings and pause menus. Each function creates one and puts it into the
-   window that the parameters name. */
+/* The window manager opens campaign, multiplayer, settings and Xbox Live screens. Each successful loader queues
+   its screen in the requested window and returns it. */
 
 #ifndef MENU_SCREENS_H
 #define MENU_SCREENS_H
@@ -12,6 +12,8 @@ struct s_screen_parameters;
 c_ui_screen *__stdcall campaign_options_dialog_load(s_screen_parameters *parameters);
 
 c_ui_screen *__stdcall settings_screen_load(s_screen_parameters *parameters);
+
+/* The Xbox Live, clan and friends menus return null if the screen cannot be allocated. */
 c_ui_screen *__stdcall xbox_live_menu_screen_load(s_screen_parameters *parameters);
 c_ui_screen *__stdcall clan_options_screen_load(s_screen_parameters *parameters);
 c_ui_screen *__stdcall friends_options_screen_load(s_screen_parameters *parameters);
@@ -39,12 +41,14 @@ c_ui_screen *__stdcall profile_edit_screen_load_new(s_screen_parameters *paramet
 
 c_ui_screen *__stdcall profile_edit_screen_load_existing(s_screen_parameters *parameters);
 
-/* The postgame report creates its own tabs. They cannot reopen as separate screens. */
+/* Returns null without opening a screen. The postgame report builds its own tabs and cannot reopen them
+   separately. */
 c_ui_screen *__stdcall screen_load_none(s_screen_parameters *request);
 
 c_ui_screen *__stdcall session_lobby_screen_load(s_screen_parameters *parameters);
 
-/* The screen's load procedures: one for each type, and for types 1 and 2 another one for a typed name. */
+/* Friend requests and clan invitations can go to a selected player or a typed gamertag. Game invitations and
+   messages use the selected recipient. */
 c_ui_screen *__stdcall xbox_live_message_send_screen_load_friend_request(s_screen_parameters *parameters);
 
 c_ui_screen *__stdcall xbox_live_message_send_screen_load_clan_invite(s_screen_parameters *parameters);

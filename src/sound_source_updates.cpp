@@ -174,7 +174,7 @@ bool __stdcall sound_source_update_object(long object_index, long tag_index, s_s
 						s_local_camera *camera = local_camera_get_first_player();
 						if (camera && camera->active)
 						{
-							short listener_cluster_index = camera->index;
+							short listener_cluster_index = camera->cluster_index;
 							if (listener_cluster_index != NONE)
 							{
 								s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_loaded_level_section;

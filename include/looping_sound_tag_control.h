@@ -13,15 +13,15 @@ enum e_looping_sound_ending
 	_looping_sound_stop_fast_fade
 };
 
-/* Makes another looping sound the active one of a tag, if it has that tag. NONE for looping_sound_index
-   leaves the tag without one. */
+/* Clears the first active mark for this tag. Sets a new one only if the supplied index is not NONE and the
+   replacement has the same tag. */
 void __fastcall looping_sound_set_active_instance(long tag_index, long looping_sound_index);
 
 /* Fades out the active instance of the tag of each ambient or detached sound, if a track of it calls for
    detached playback. */
 void __fastcall looping_sound_fade_detached_sources(void);
 
-/* A timed stop uses the sound globals tag's fade duration in seconds, or four seconds for NONE. */
+/* Returns the fade duration in seconds from the sound globals tag, or four seconds if its reference is NONE. */
 real __fastcall looping_sound_get_fade_duration(void);
 
 #endif

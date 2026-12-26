@@ -1,5 +1,5 @@
-/* The lightmap of a part of the level (g_level_baked_lighting->lighting): baked light in bitmaps or at the vertices,
-   for clusters, for instances of level geometry and for scenery objects. */
+/* Clusters, instances of level geometry and scenery can have baked lighting in a bitmap or in vertex streams.
+   The lightmap identifies each scenery object by its placement and model. */
 
 #ifndef LIGHTMAP_OBJECT_LOOKUP_H
 #define LIGHTMAP_OBJECT_LOOKUP_H
@@ -7,6 +7,15 @@
 #include "geometry_cache.h"
 #include "render_geometry.h"
 #include "layout_checks.h"
+
+enum
+{
+	k_lightmap_palette_entries = 256,
+	k_lightmap_palette_size = k_lightmap_palette_entries * sizeof(dword),
+
+	k_lightmap_has_vertex_directions_flag = 1,
+	k_lightmap_has_vertex_colors_flag = 2,
+};
 
 struct s_scenery_location;
 
@@ -28,34 +37,25 @@ struct s_lightmap_bitmap_entry
 	byte unknown3;
 };
 
-enum
-{
-	k_lightmap_palette_size = 256 * sizeof(dword),
-
-	k_lightmap_has_vertex_directions_flag = 1,
-	k_lightmap_has_vertex_colors_flag = 2,
-};
-
-/* The two streams of a resource: for each vertex the direction that its light comes from, as a packed normal, and its
-   color */
+/* A loaded resource can supply a packed light direction and a color for each vertex. */
 struct s_lightmap_vertex_streams
 {
 	long count;
 	s_geometry_stream *streams;
 };
 
-/* Baked light at vertices, for one or several pieces of geometry. Each cluster has the one of its own index. */
+/* The geometry cache loads vertex lighting for one or more pieces of geometry. A cluster uses the resource at
+   its own index. */
 struct s_lightmap_vertex_resource
 {
-	byte flags;
+	byte flags;  /* Which vertex streams are present. */
 	byte unknown01[0xc - 1];
 	s_geometry_block_info block;
 	byte unknown30[4];
 	s_lightmap_vertex_streams *runtime;
 };
 
-/* Where the light of an instance or an object lies in the streams of a resource: the place of the first vertex, for
-   an object one for each section of its model */
+/* The first vertex in the resource for an instance or for each section of a scenery model. */
 struct s_lightmap_vertex_run
 {
 	word unknown00;
@@ -64,7 +64,8 @@ struct s_lightmap_vertex_run
 	word *first_vertices;
 };
 
-/* The checksum must match that of the structure before the renderer uses the light. */
+/* Baked lighting for one structure. Its checksum must match the structure. Each object and its vertex run
+   share an index, as do the bitmap and vertex run for an instance. */
 struct s_level_lightmap
 {
 	byte unknown00[4];
@@ -110,8 +111,8 @@ CHECK_OFFSET(s_level_lightmap, object_count, 0x58);
 CHECK_OFFSET(s_level_lightmap, objects, 0x5c);
 CHECK_OFFSET(s_level_lightmap, object_runs, 0x64);
 
-/* Finds the baked light of a scenery object by its placement and the checksum of its render model, or returns NONE.
-   The origin bsp counts only for placement source 0. */
+/* Returns the first scenery index matching the placement and render model checksum, or NONE if no lightmap or
+   entry matches. Only placement source 0 also checks the structure where the object originated. */
 long __fastcall lightmap_find_object_entry(s_scenery_location *location, long model_checksum);
 
 #endif

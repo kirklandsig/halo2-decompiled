@@ -5,7 +5,8 @@
 
 #include "base_definitions.h"
 
-/* The callback receives the fraction copied, from 0 to 1. */
+/* Centers the label and percentage in the safe area. The fraction copied (0 to 1) is converted to a percentage
+   by dropping fractional percentage points. */
 void __stdcall loading_progress_on_frame_draw(real const *progress);
 
 #endif

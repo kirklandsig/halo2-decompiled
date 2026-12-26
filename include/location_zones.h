@@ -10,6 +10,7 @@
 #include "structure_geometry.h"
 #include "structure_location.h"
 
+/* The loaded structure supplies cluster fog planes and background sounds for location queries. */
 struct s_location_zone_bsp
 {
 	byte unknown00[0x68];
@@ -21,9 +22,9 @@ struct s_location_zone_bsp
 	byte *sounds;
 };
 
-/* Tells whether a point lies in the plane fog of its cluster (s_level_cluster::fog_reference), as water is one. The fog
-   counts only if its plane has a material, which zone_index receives if requested. */
-__forceinline bool location_point_in_zone_inline(s_location const *location, point3f const *point, short *zone_index)
+/* Requires a cluster with a fog reference and a material. A plane divides the cluster only when its flag is
+   set, in which case the point must lie strictly below it. On success, writes the material if requested. */
+__forceinline bool location_point_in_zone_inline(s_location const *location, point3f const *point, short *material_type)
 {
 	bool result = false;
 	short cluster_index = location->cluster_index;
@@ -34,16 +35,18 @@ __forceinline bool location_point_in_zone_inline(s_location const *location, poi
 
 		if (cluster->fog_reference != NONE)
 		{
-			s_bsp_fog_plane *entry = &((s_location_zone_bsp *)g_loaded_level_section)->fog_planes[cluster->fog_reference & k_fog_reference_index_mask];
+			s_bsp_fog_plane *entry = &((s_location_zone_bsp *)g_loaded_level_section)->fog_planes[
+				cluster->fog_reference & k_fog_reference_index_mask];
 			plane3f const *plane = &entry->plane;
 
 			if (entry->material_type != NONE)
 			{
-				if (!(cluster->fog_reference & k_fog_reference_plane_flag) || 0.0f > plane->k * point->z + plane->j * point->y + plane->i * point->x - plane->d)
+				if (!(cluster->fog_reference & k_fog_reference_plane_flag) ||
+					0.0f > plane->k * point->z + plane->j * point->y + plane->i * point->x - plane->d)
 				{
 					result = true;
-					if (zone_index)
-						*zone_index = entry->material_type;
+					if (material_type)
+						*material_type = entry->material_type;
 				}
 			}
 		}

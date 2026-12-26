@@ -1,23 +1,12 @@
+/* Lights placed in the level, attached to objects or created by effects. The light tag supplies the shape and
+   animation. Each live light keeps its own position, colors and reach. */
+
 #ifndef LIGHT_DATUM_H
 #define LIGHT_DATUM_H
 
 #include "object_queries.h"
 #include "real_math_types.h"
 #include "layout_checks.h"
-
-/* For attachments and effects, endpoint is position plus forward. A placed light aims toward its target
-   or along its axis. When the map search succeeds, map_entry_point is the first sample inside a cluster
-   and clip_distance is its distance from the light. */
-struct s_light_frame
-{
-	point3f position;
-	point3f endpoint;
-	real clip_distance;
-	point3f map_entry_point;
-	vector3f forward;
-	vector3f up;
-	real radius;
-};
 
 /* The flags of a light. Those of its definition are in render_pass_states.h. */
 enum
@@ -30,50 +19,6 @@ enum
 	_light_datum_placement_flag_bit = 5,  /* copied from the placement */
 };
 
-/* A light. owner_index is the object it is an attachment of, parent_index the object that an effect put it on, with a
-   place relative to the node in the attach fields. centre and radius are the sphere it reaches, and the fade
-   sphere is the one for the distance fades. stamp is that of the last visibility pass that met the light. */
-struct s_light_datum
-{
-	short salt;
-	union { word flags; byte flags_low; };
-	long tag_index;
-	long scenario_index;
-	long stamp;
-	long first_cluster_reference;
-	long start_time;
-	point3f centre;
-	real radius;
-	point3f fade_centre;
-	real fade_radius;
-	point3f location_point;
-	s_location location;
-	long owner_index;
-	long name;
-	short marker_index;
-	short color_index;
-	long parent_index;
-	short parent_node_index;
-	byte unknown5e[2];
-	point3f attach_position;
-	vector3f attach_forward;
-	vector3f attach_up;
-	s_light_frame frame;
-	real camouflage_fade;
-	real scale;
-	real fraction;
-	color3f primary_color;
-	color3f secondary_color;
-	real intensity;
-	real texture_offsets[2];
-	real shadow_opacity;
-	real shadow_resolution_scale;
-	union { real distance_fade; dword distance_fade_bits; };
-	real secondary_color_fade;
-	real shadow_filter_fade;
-	long unknown10c;
-};
-
 enum e_light_kind
 {
 	_light_kind_sphere = 0,
@@ -82,24 +27,98 @@ enum e_light_kind
 	_light_kind_cone = 3,  /* from a point */
 };
 
+enum { k_light_animation_is_synchronized_flag = 1 };  /* all lights go in step */
+
+enum { k_light_texture_offset_count = 2 };
+
+/* For attachments and effects, endpoint is position plus forward. A placed light aims toward its target
+   or along its axis. When the map search succeeds, map_entry_point is the first sample inside a cluster
+   and clip_distance is its distance from the light. */
+struct s_light_frame
+{
+	point3f position;
+	point3f endpoint;
+	real clip_distance;
+	point3f map_entry_point;
+	vector3f forward;
+	vector3f up;
+	real radius;  /* Scale applied to sphere radii and cone distances. */
+};
+
+/* One entry in g_lights. An attachment has an owner and an effect can have a parent node. Unused object indices
+   are NONE. The first sphere bounds the light and the second controls distance fades. The visibility stamp
+   keeps a light in several clusters from appearing twice. */
+struct s_light_datum
+{
+	short salt;
+	union
+	{
+		word flags;
+		byte flags_low;
+	};
+	long tag_index;
+	long scenario_index;  /* Placement index, or NONE for attachments and effects. */
+	long stamp;
+	long first_cluster_reference;
+	long start_time;  /* Game tick when the effect created the light, otherwise NONE. */
+	point3f centre;
+	real radius;
+	point3f fade_centre;
+	real fade_radius;
+	point3f location_point;
+	s_location location;
+	long owner_index;
+	long name;  /* Object function that drives the attachment. */
+	short marker_index;  /* Attachment slot on the owner, or NONE. */
+	short color_index;  /* Selects the object tint. */
+	long parent_index;
+	short parent_node_index;  /* attach_position and both axes are relative to this node. */
+	byte unknown5e[2];
+	point3f attach_position;
+	vector3f attach_forward;
+	vector3f attach_up;
+	s_light_frame frame;
+	real camouflage_fade;
+	real scale;
+	real fraction;  /* Blend between the two sets of colors, intensities and radius scales. */
+	color3f primary_color;
+	color3f secondary_color;
+	real intensity;
+	real texture_offsets[k_light_texture_offset_count];  /* U and V */
+	real shadow_opacity;
+	real shadow_resolution_scale;
+	union
+	{
+		real distance_fade;
+		dword distance_fade_bits;
+	};
+	real secondary_color_fade;
+	real shadow_filter_fade;
+	long unknown10c;  /* Set to NONE on creation. */
+};
+
 /* The sizes of a light that is not a sphere */
 struct s_light_cone
 {
 	real width;  /* at the light */
 	real aspect;  /* the height as a part of the width */
-	real angle;
+	real angle;  /* Full angle in radians. */
 	real near_distance;
 	real far_distance;
 };
 
-/* The shape of a light. light_shape_compute_extents fills in the part from ready on: origin is the point from which
-   the sides spread, origin_offset behind the light. */
+/* The light starts with the dimensions from its tag or placement. light_shape_compute_extents fills in the
+   render dimensions. For a widening cone, origin_offset measures how far the origin lies behind the light. */
 struct s_light_shape
 {
 	long kind;  /* e_light_kind */
 	union
 	{
-		struct { real radius_a, radius_b; } sphere;
+		struct
+		{
+			real radius_a;
+			real radius_b;
+		} sphere;
 		s_light_cone cone;
 	};
 	bool ready;
@@ -109,25 +128,34 @@ struct s_light_shape
 	point3f origin;
 	union
 	{
-		struct { real unused, radius_a, radius_b, radius; } sphere_render;
+		struct
+		{
+			real unused;
+			real radius_a;
+			real radius_b;
+			real radius;  /* Larger of the two scaled radii. */
+		} sphere_render;
 		struct
 		{
 			real unused;
 			vector3f direction;
 			real distance;
-			real slope_x, slope_y, aspect;
-			real width, height;
-			real near_distance, far_distance;
-			real far_width, far_height;
+			real slope_x;
+			real slope_y;
+			real aspect;
+			real width;
+			real height;
+			real near_distance;
+			real far_distance;
+			real far_width;
+			real far_height;
 			point3f endpoint;
 		} cone_render;
 	};
 };
 
-/* The functions that change the intensity, the color and the texture offsets of a light over time. flags is
-   k_light_animation_is_synchronized_flag or 0. */
-enum { k_light_animation_is_synchronized_flag = 1 };  /* all lights go in step */
-
+/* The light tag can animate intensity, color and texture coordinates. Synchronized lights use the same clock
+   without a separate time offset for each light. */
 struct s_light_animation
 {
 	dword flags;
@@ -139,15 +167,23 @@ struct s_light_animation
 	byte *texture_offsets;
 };
 
-/* The definition of a light, a tag */
+/* Light tag fields used by dynamic lights. The renderer reads projection and shadow settings through
+   s_light_projection_definition. */
 struct s_light_settings
 {
-	union { dword flags; long signed_flags; byte flags_low; };
-	short kind;
+	union
+	{
+		dword flags;
+		long signed_flags;
+		byte flags_low;
+	};
+	short kind;  /* e_light_kind */
 	byte unknown06[2];
 	real initial_radius_scale;
 	real radius_scale;
-	byte unknown10[0x18 - 0x10];
+	real shadow_size_bias;
+	short shadow_filter_mode;
+	byte unknown16[2];
 	real radius_a;
 	real radius_b;
 	s_light_cone cone;
@@ -160,17 +196,23 @@ struct s_light_settings
 	real first_intensity;
 	real second_intensity;
 	byte unknown78[4];
-	long bitmap_index;
-	byte unknown80[0x94 - 0x80];
+	long bitmap_index;  /* NONE leaves the cone aspect unchanged. */
+	short external_index_3;  /* Shader switch 3. */
+	byte unknown82[8];
+	short external_index_2;  /* Shader switch 2. */
+	byte unknown8c[2];
+	short projection_mode;  /* e_light_projection_mode */
+	byte unknown90[4];
 	long lens_flare_index;
 	real minimum_radius;
 	byte unknown9c[4];
 	long beam_index;
 	short game_type_restriction;
 	byte unknowna6[0xb0 - 0xa6];
-	real duration;
+	real duration;  /* Seconds. Only a positive duration gives an effect light a lifetime. */
 	byte unknownb4[2];
 	short transition;
+	/* Table indices for distance, shadow and secondary color fades. */
 	short fade_distance;
 	short fade_color;
 	short fade_range;
@@ -230,6 +272,8 @@ CHECK_OFFSET(s_light_settings, signed_flags, 0x0);
 CHECK_OFFSET(s_light_settings, flags_low, 0x0);
 CHECK_OFFSET(s_light_settings, initial_radius_scale, 0x8);
 CHECK_OFFSET(s_light_settings, radius_scale, 0xc);
+CHECK_OFFSET(s_light_settings, shadow_size_bias, 0x10);
+CHECK_OFFSET(s_light_settings, shadow_filter_mode, 0x14);
 CHECK_OFFSET(s_light_settings, interpolation_flags, 0x34);
 CHECK_OFFSET(s_light_settings, first_secondary_color, 0x40);
 CHECK_OFFSET(s_light_settings, second_secondary_color, 0x4c);
@@ -237,6 +281,9 @@ CHECK_OFFSET(s_light_settings, first_primary_color, 0x58);
 CHECK_OFFSET(s_light_settings, second_primary_color, 0x64);
 CHECK_OFFSET(s_light_settings, first_intensity, 0x70);
 CHECK_OFFSET(s_light_settings, second_intensity, 0x74);
+CHECK_OFFSET(s_light_settings, external_index_3, 0x80);
+CHECK_OFFSET(s_light_settings, external_index_2, 0x8a);
+CHECK_OFFSET(s_light_settings, projection_mode, 0x8e);
 CHECK_OFFSET(s_light_settings, lens_flare_index, 0x94);
 CHECK_OFFSET(s_light_settings, beam_index, 0xa0);
 CHECK_OFFSET(s_light_settings, game_type_restriction, 0xa4);

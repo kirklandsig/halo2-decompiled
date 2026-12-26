@@ -1,16 +1,17 @@
-/* The session lobby keeps each game variant setting in a separate text buffer.
-   Both fields share the same 256 character slots, including the terminator. */
+/* The session lobby displays a separate line of text for each game variant setting. */
 
 #ifndef LOBBY_TEXT_BUFFER_H
 #define LOBBY_TEXT_BUFFER_H
 
 #include "base_definitions.h"
+#include "screen_widgets.h"
 
+/* One setting in the lobby screen. Both names refer to the same text, initially empty. */
 union s_lobby_text_buffer
 {
 	s_lobby_text_buffer();
-	word characters[0x100];
-	word text[0x100];
+	word characters[k_ui_text_capacity];
+	word text[k_ui_text_capacity];
 };
 
 #endif

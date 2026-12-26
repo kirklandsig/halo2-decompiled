@@ -18,9 +18,9 @@
 long marker_find_matching(
 	point3f const *point,
 	real height,
-	short key_a,
-	short key_b,
-	short key_c,
+	short marker_type,
+	short team_designator,
+	short marker_number,
 	long maximum_count,
 	long *results,
 	real radius)
@@ -35,11 +35,11 @@ long marker_find_matching(
 	{
 		s_marker_entry *entry = &scenario->marker_entries[marker_index];
 
-		if (key_a == NONE || key_a == entry->key_a)
+		if (marker_type == NONE || marker_type == entry->key_a)
 		{
-			if (key_b == NONE || key_b == entry->key_b)
+			if (team_designator == NONE || team_designator == entry->key_b)
 			{
-				if (key_c == NONE || key_c == entry->key_c)
+				if (marker_number == NONE || marker_number == entry->key_c)
 				{
 					real distance_squared = 0.0f;
 
