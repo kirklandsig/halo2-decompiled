@@ -8,17 +8,24 @@
 #include "globals.h"
 #include "game_results_snapshot.h"
 #include "game_results_queries.h"
+#include "game_variant_validation.h"
 
-/* Gets a player's count for one category of damage, or -1. statistic is 0 kills, 1 deaths, 2 betrayals,
-   3 suicides, 4 shots fired, 5 shots that hit or 6 headshots. The record has 45 category slots.
-   game_results_category_from_damage_type returns indices 0 through 40. */
+enum
+{
+	k_minimum_result_score = -0x8000,
+	k_maximum_result_score = 0x7fff
+};
+
+// Each damage category has seven counters, from kills through headshots.
 // @retail 0x001969d0
 long game_results_get_player_category_statistic(long player, long statistic, long category)
 {
-	long lookup_hit_value = -1;
+	long lookup_hit_value = NONE;
 	if (g_game_results.valid && g_game_results.final)
 	{
-		lookup_hit_value = (&g_game_results.counters.groups[0][0x4e])[player * 0x1b5 + statistic + category * 8].value;
+		lookup_hit_value = (&g_game_results.counters.groups[0][s_game_results_snapshot::k_damage_counter_offset])
+			[player * (long)k_results_player_stride + statistic
+				+ category * (long)s_game_results_snapshot::k_damage_counter_stride].value;
 	}
 	return lookup_hit_value;
 }
@@ -27,10 +34,11 @@ long game_results_get_player_category_statistic(long player, long statistic, lon
 // @retail 0x00196a10
 long game_results_get_player_medal_count(long player, long medal)
 {
-	long medal_count = -1;
+	long medal_count = NONE;
 	if (g_game_results.valid && g_game_results.final)
 	{
-		medal_count = (&g_game_results.counters.groups[0][0x2d])[player * 0x1b5 + medal].value;
+		medal_count = (&g_game_results.counters.groups[0][s_game_results_snapshot::k_medal_counter_offset])
+			[player * (long)k_results_player_stride + medal].value;
 	}
 	return medal_count;
 }
@@ -39,19 +47,20 @@ long game_results_get_player_medal_count(long player, long medal)
 // @retail 0x00196a50
 long game_results_get_player_versus_statistic(long player, long opponent, long statistic)
 {
-	long value = -1;
+	long versus_count = NONE;
 	if (g_game_results.valid && g_game_results.final)
 	{
-		value = (&g_game_results.counters.pairs[0][0][0])[(player * 16 + opponent) * 2 + statistic].value;
+		versus_count = (&g_game_results.counters.pairs[0][0][0])
+			[(player * (long)k_results_slot_count + opponent) * (long)k_results_pair_statistics + statistic].value;
 	}
-	return value;
+	return versus_count;
 }
 
 /* the game type (s_game_results), which decides the statistics that are shown, or 0 */
 // @retail 0x00196a90
 long game_results_get_game_type()
 {
-	long game_type = 0;
+	long game_type = _match_engine_inactive;
 	if (g_game_results.valid && g_game_results.final)
 	{
 		game_type = g_game_results.game_type;
@@ -75,15 +84,16 @@ void game_results_set_player_score(long player, long score, short standing)
 // @retail 0x00196b00
 void game_results_set_team_score(long team, long score, char standing)
 {
-	if (g_game_results.enabled && !g_game_results.final && team >= 0 && team < 8 && g_game_results.teams[team].active)
+	if (g_game_results.enabled && !g_game_results.final && team >= 0 && team < k_variant_team_limit
+		&& g_game_results.teams[team].active)
 	{
-		if (score < -0x8000)
+		if (score < k_minimum_result_score)
 		{
-			score = -0x8000;
+			score = k_minimum_result_score;
 		}
-		else if (score > 0x7fff)
+		else if (score > k_maximum_result_score)
 		{
-			score = 0x7fff;
+			score = k_maximum_result_score;
 		}
 		g_game_results.teams[team].score = (word)score;
 		g_game_results.teams[team].standing = standing;
@@ -105,7 +115,8 @@ long game_results_get_player_score(long player)
 long game_results_get_team_score(long team)
 {
 	long score = 0;
-	if (g_game_results.valid && g_game_results.final && team >= 0 && team < 8 && g_game_results.teams[team].active)
+	if (g_game_results.valid && g_game_results.final && team >= 0 && team < k_variant_team_limit
+		&& g_game_results.teams[team].active)
 	{
 		score = (short)g_game_results.teams[team].score;
 	}
@@ -117,17 +128,17 @@ long game_results_get_team_score(long team)
 // @retail 0x00196bf0
 long game_results_get_player_standing(long player)
 {
-	long standing = -1;
+	long standing = NONE;
 	if (g_game_results.valid && g_game_results.final && player != NONE && game_results_get_player_view(player)->active)
 	{
-		if (g_game_results.variant_flags & 1)
+		if (g_game_results.variant_flags & k_variant_teams_flag)
 		{
 			long team = game_results_get_player_view(player)->team_index;
 			if (team == NONE)
 			{
 				return NONE;
 			}
-			if (team >= 0 && team < 16 && g_game_results.teams[team].active)
+			if (team >= 0 && team < k_results_slot_count && g_game_results.teams[team].active)
 			{
 				standing = (char)g_game_results.teams[team].standing;
 			}
@@ -140,19 +151,20 @@ long game_results_get_player_standing(long player)
 	return standing;
 }
 
-/* a team's standing; without an answer this is 0, the same as first place */
+// An unavailable team standing reads as zero, just like first place.
 // @retail 0x00196c60
 long game_results_get_team_standing(long team)
 {
 	long standing = 0;
-	if (g_game_results.valid && g_game_results.final && team >= 0 && team < 8 && g_game_results.teams[team].active)
+	if (g_game_results.valid && g_game_results.final && team >= 0 && team < k_variant_team_limit
+		&& g_game_results.teams[team].active)
 	{
 		standing = (char)g_game_results.teams[team].standing;
 	}
 	return standing;
 }
 
-/* a player's name as a wide string, empty when there is none */
+// The player's configuration starts with the wide name. Return an empty string when unavailable.
 // @retail 0x00196ca0
 void *game_results_get_player_name(long player)
 {

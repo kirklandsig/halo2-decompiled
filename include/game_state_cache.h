@@ -5,6 +5,7 @@
 #define GAME_STATE_CACHE_H
 
 #include "job_queue.h"
+#include "game_state_memory.h"
 #include "layout_checks.h"
 
 struct s_game_state_cache
@@ -16,10 +17,10 @@ struct s_game_state_cache
 	byte unknown_d[0x3];
 	dword bytes_written;
 	short slot;                  /* the slot written last */
-	bool slot_valid[2];          /* whether a slot's file holds a complete copy */
+	bool slot_valid[k_checkpoint_slot_count];          /* whether a slot's file holds a complete copy */
 	bool files_open;
 	byte unknown_19[0x3];
-	s_file_handle files[2];
+	s_file_handle files[k_checkpoint_slot_count];
 };
 
 extern s_game_state_cache g_game_state_cache;

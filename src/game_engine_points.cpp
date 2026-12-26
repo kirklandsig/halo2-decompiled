@@ -5,6 +5,7 @@
 #include "globals.h"
 #include "game_engine_interface.h"
 #include "game_engine_points.h"
+#include "player_datum.h"
 
 /* Returns the score of a player, or of the player's team in a team game. It is 0 outside a multiplayer match
    and for a player without a team in a team game. */
@@ -21,16 +22,17 @@ long game_engine_get_player_score(dword player_index)
 
 	if (scores)
 	{
-		s_game_engine_score_player *player = (s_game_engine_score_player *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_game_engine_score_player));
+		s_player_datum *player = PLAYER_DATUM_AT(player_index);
 		bool uses_teams = false;
+		// Reuse the engine pointer from the score lookup so the compiler keeps a single load.
 		if (engine)
 		{
 			uses_teams = TEST_FIELD_BIT(g_current_game->variant_flags.bit0);
 		}
 		if (uses_teams)
 		{
-			char team_index = player->team_index;
-			if (team_index != -1)
+			char team_index = player->team;
+			if (team_index != NONE)
 			{
 				score = scores->teams[team_index].round_score;
 			}

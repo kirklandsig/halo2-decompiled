@@ -65,6 +65,15 @@ CHECK_OFFSET(s_game_results_machine, is_host, 8);
    The players and groups belong to players. The entries and counters belong to teams. */
 struct s_game_results_snapshot
 {
+	// In each player row, medals follow the ordinary statistics. A flag word precedes
+	// the seven counters of each damage category.
+	enum
+	{
+		k_medal_counter_offset = k_results_statistic_count,
+		k_damage_counter_offset = k_medal_counter_offset + k_game_medal_count + 1,
+		k_damage_counter_stride = k_results_category_statistics + 1
+	};
+
 	byte is_final;
 	byte has_start_time;
 	byte unknown02[2];

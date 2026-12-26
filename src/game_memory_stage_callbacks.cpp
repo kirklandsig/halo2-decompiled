@@ -23,7 +23,7 @@ struct s_callback_pair
 	void (__stdcall *initialize)(long stage);
 };
 
-s_callback_pair g_game_memory_stage_callback_table[8] =
+s_callback_pair g_game_memory_stage_callback_table[] =
 {
 	{ network_memory_dispose, network_memory_initialize },
 	{ user_interface_memory_pool_release, user_interface_memory_pool_create },

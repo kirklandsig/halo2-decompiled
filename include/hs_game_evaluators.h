@@ -47,7 +47,7 @@ void __stdcall scripted_lighting_set_secondary_light(real pitch, real yaw, real 
 
 /* The first switch applies the flag's position. The second applies its facing and turns
    the local player's view when the object is the player's unit. */
-void __stdcall hs_object_apply_cutscene_flag(long object_index, short cutscene_flag_index, bool a, bool b);
+void __stdcall hs_object_apply_cutscene_flag(long object_index, short cutscene_flag_index, bool move, bool turn);
 
 /* If the name is in use, creation returns NONE unless the flag is set. Setting the flag frees
    the name for a new object and leaves the old object in the game. */

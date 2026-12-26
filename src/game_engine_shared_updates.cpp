@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "game_engine_interface.h"
+#include "game_engine_globals_update.h"
 #include "multiplayer_mode_classes.h"
 
 // Fills an update with the state at the start of a game.
@@ -15,29 +16,26 @@ void c_game_engine_shared_updates::initialize_mode_state(long, s_stats *stats)
 	((c_game_engine_interface *)this)->initialize_shared_settings(stats);
 }
 
-// Copies the parts of the state that value asks for into the update c, and leaves in value the parts that
-// were different. Only the bits 0 to 4 have a meaning: teams, round state, end of the game, round number,
-// round clock.
+// Copy requested settings into the update and return just the flags for those that changed.
 // @retail 0x2bce00
-void c_game_engine_shared_updates::build_mode_update(dword *value, long, long c)
+void c_game_engine_shared_updates::build_mode_update(dword *flags, long, long update)
 {
 	long decoded_peer_bits = 0;
-	dword m = *value & 0x1f;
+	dword shared_flags = *flags & k_match_update_mask;
 
-	if (m)
-		((c_game_engine_interface *)this)->build_shared_settings(m, &decoded_peer_bits, c);
-	*value = decoded_peer_bits;
+	if (shared_flags)
+		((c_game_engine_interface *)this)->build_shared_settings(shared_flags, &decoded_peer_bits, update);
+	*flags = decoded_peer_bits;
 }
 
-// On a client, applies the parts of update c selected by the low five bits of a.
-// Returns true if no parts are selected or the engine accepts the update.
+// The client accepts an empty update without consulting the engine.
 // @retail 0x2bce40
-bool c_game_engine_shared_updates::apply_mode_update(dword a, long, long c)
+bool c_game_engine_shared_updates::apply_mode_update(dword flags, long, long update)
 {
-	dword m = a & 0x1f;
+	dword shared_flags = flags & k_match_update_mask;
 	bool result = true;
 
-	if (m)
-		result = ((c_game_engine_interface *)this)->apply_shared_settings(m, c) != 0;
+	if (shared_flags)
+		result = ((c_game_engine_interface *)this)->apply_shared_settings(shared_flags, update) != 0;
 	return result;
 }

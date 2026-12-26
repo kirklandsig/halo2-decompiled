@@ -4,6 +4,8 @@
 
 #include "base_definitions.h"
 #include "hs.h"
+#include "hs_scheduler.h"
+#include "hs_game_evaluators.h"
 #include "hs_cast_table.h"
 #include "object_base_type.h"
 #include "object_list_creation.h"
@@ -12,74 +14,79 @@
 
 // A name in slots 0 through 639 can refer to one live object. An invalid or unassigned name returns -1.
 // @retail 0x20a130
-long __stdcall hs_cast_name_to_list(script_value value)
+long __stdcall hs_cast_name_to_list(script_value object_name)
 {
-	long result = NONE;
-	if (value.s >= 0 && value.s < 0x280)
+	long list_index = NONE;
+	if (object_name.s >= 0 && object_name.s < k_scenario_object_name_count)
 	{
-		long object_index = g_object_indices_by_name[value.s];
+		long object_index = g_object_indices_by_name[object_name.s];
 		if (object_index != NONE)
 		{
-			result = object_list_create();
-			object_list_prepend(result, object_index);
+			list_index = object_list_create();
+			object_list_prepend(list_index, object_index);
 		}
 	}
-	return result;
+	return list_index;
 }
 
 // A missing object gives a list index of -1 without allocating an empty list.
 // @retail 0x20a170
 long __stdcall hs_cast_create_singleton_list(long object_index)
 {
-	long result = NONE;
+	long list_index = NONE;
 	if (object_index != NONE)
 	{
-		result = object_list_create();
-		object_list_prepend(result, object_index);
+		list_index = object_list_create();
+		object_list_prepend(list_index, object_index);
 	}
-	return result;
+	return list_index;
 }
 
 typedef long (__stdcall *t_runtime_cast)(long);
-extern t_runtime_cast g_hs_type_cast_table[0x3e * 0x3e];
-long __stdcall ai_build_object_list(long ai_index);
+extern t_runtime_cast g_hs_type_cast_table[k_hs_type_count * k_hs_type_count];
 
-// The table starts empty. These entries handle void, boolean and numeric results, plus object lists
-// in row 31. That row accepts AI references (19), objects (50 through 55) and names (56 through 61).
+#define HS_CAST(destination, source) g_hs_type_cast_table[(destination) * k_hs_type_count + (source)]
+
+// The table starts empty. Only the listed pairs have a conversion.
 // @retail 0x20a1a0
 void hs_cast_table_initialize(void)
 {
-    for (long i = 5; i < 62; i++)
-        g_hs_type_cast_table[4 * 62 + i] = callback_return_zero;
-    // A real or long integer converts to true only when all 32 bits are zero. Negative zero gives false.
-    g_hs_type_cast_table[5 * 62 + 6] = (t_runtime_cast)hs_cast_dword_is_zero;
-    g_hs_type_cast_table[5 * 62 + 8] = (t_runtime_cast)hs_cast_dword_is_zero;
-    // Enum values start at zero, but their real equivalents start at one.
-    g_hs_type_cast_table[6 * 62 + 44] = (t_runtime_cast)hs_cast_one_based_enum_value;
-    g_hs_type_cast_table[6 * 62 + 45] = (t_runtime_cast)hs_cast_one_based_enum_value;
-    g_hs_type_cast_table[6 * 62 + 46] = (t_runtime_cast)hs_cast_one_based_enum_value;
-    g_hs_type_cast_table[6 * 62 + 47] = (t_runtime_cast)hs_cast_one_based_enum_value;
-    g_hs_type_cast_table[6 * 62 + 48] = (t_runtime_cast)hs_cast_one_based_enum_value;
-    g_hs_type_cast_table[6 * 62 + 49] = (t_runtime_cast)hs_cast_one_based_enum_value;
-    g_hs_type_cast_table[31 * 62 + 50] = (t_runtime_cast)hs_cast_create_singleton_list;
-    g_hs_type_cast_table[31 * 62 + 51] = (t_runtime_cast)hs_cast_create_singleton_list;
-    g_hs_type_cast_table[31 * 62 + 52] = (t_runtime_cast)hs_cast_create_singleton_list;
-    g_hs_type_cast_table[31 * 62 + 53] = (t_runtime_cast)hs_cast_create_singleton_list;
-    g_hs_type_cast_table[31 * 62 + 54] = (t_runtime_cast)hs_cast_create_singleton_list;
-    g_hs_type_cast_table[31 * 62 + 55] = (t_runtime_cast)hs_cast_create_singleton_list;
-    g_hs_type_cast_table[5 * 62 + 7] = (t_runtime_cast)hs_cast_short_is_zero;
-    g_hs_type_cast_table[5 * 62 + 9] = (t_runtime_cast)hs_cast_string_is_empty;
-    g_hs_type_cast_table[6 * 62 + 7] = (t_runtime_cast)hs_cast_float_from_int16;
-    g_hs_type_cast_table[6 * 62 + 8] = (t_runtime_cast)hs_cast_float_from_int32;
-    g_hs_type_cast_table[7 * 62 + 6] = (t_runtime_cast)hs_cast_truncate_float_to_int16;
-    g_hs_type_cast_table[7 * 62 + 8] = (t_runtime_cast)hs_cast_narrow_integer;
-    g_hs_type_cast_table[8 * 62 + 6] = (t_runtime_cast)hs_cast_truncate_float_to_int32;
-    g_hs_type_cast_table[8 * 62 + 7] = (t_runtime_cast)hs_cast_sign_extend_integer;
-    g_hs_type_cast_table[31 * 62 + 56] = (t_runtime_cast)hs_cast_name_to_list;
-    g_hs_type_cast_table[31 * 62 + 57] = (t_runtime_cast)hs_cast_name_to_list;
-    g_hs_type_cast_table[31 * 62 + 58] = (t_runtime_cast)hs_cast_name_to_list;
-    g_hs_type_cast_table[31 * 62 + 59] = (t_runtime_cast)hs_cast_name_to_list;
-    g_hs_type_cast_table[31 * 62 + 60] = (t_runtime_cast)hs_cast_name_to_list;
-    g_hs_type_cast_table[31 * 62 + 61] = (t_runtime_cast)hs_cast_name_to_list;
-    g_hs_type_cast_table[31 * 62 + 19] = (t_runtime_cast)ai_build_object_list;
+	for (long source = _hs_type_boolean; source < k_hs_type_count; source++)
+		HS_CAST(_hs_type_void, source) = callback_return_zero;
+
+	// A real or long integer converts to true only when all 32 bits are zero. Negative zero gives false.
+	HS_CAST(_hs_type_boolean, _hs_type_real) = (t_runtime_cast)hs_cast_dword_is_zero;
+	HS_CAST(_hs_type_boolean, _hs_type_long_integer) = (t_runtime_cast)hs_cast_dword_is_zero;
+
+	// Enum values start at zero, but their real equivalents start at one.
+	HS_CAST(_hs_type_real, _hs_type_game_difficulty) = (t_runtime_cast)hs_cast_one_based_enum_value;
+	HS_CAST(_hs_type_real, _hs_type_team) = (t_runtime_cast)hs_cast_one_based_enum_value;
+	HS_CAST(_hs_type_real, _hs_type_actor_type) = (t_runtime_cast)hs_cast_one_based_enum_value;
+	HS_CAST(_hs_type_real, _hs_type_hud_corner) = (t_runtime_cast)hs_cast_one_based_enum_value;
+	HS_CAST(_hs_type_real, _hs_type_model_state) = (t_runtime_cast)hs_cast_one_based_enum_value;
+	HS_CAST(_hs_type_real, _hs_type_network_event) = (t_runtime_cast)hs_cast_one_based_enum_value;
+
+	HS_CAST(_hs_type_object_list, _hs_type_object) = (t_runtime_cast)hs_cast_create_singleton_list;
+	HS_CAST(_hs_type_object_list, _hs_type_unit) = (t_runtime_cast)hs_cast_create_singleton_list;
+	HS_CAST(_hs_type_object_list, _hs_type_vehicle) = (t_runtime_cast)hs_cast_create_singleton_list;
+	HS_CAST(_hs_type_object_list, _hs_type_weapon) = (t_runtime_cast)hs_cast_create_singleton_list;
+	HS_CAST(_hs_type_object_list, _hs_type_device) = (t_runtime_cast)hs_cast_create_singleton_list;
+	HS_CAST(_hs_type_object_list, _hs_type_scenery) = (t_runtime_cast)hs_cast_create_singleton_list;
+
+	HS_CAST(_hs_type_boolean, _hs_type_short_integer) = (t_runtime_cast)hs_cast_short_is_zero;
+	HS_CAST(_hs_type_boolean, _hs_type_string) = (t_runtime_cast)hs_cast_string_is_empty;
+	HS_CAST(_hs_type_real, _hs_type_short_integer) = (t_runtime_cast)hs_cast_float_from_int16;
+	HS_CAST(_hs_type_real, _hs_type_long_integer) = (t_runtime_cast)hs_cast_float_from_int32;
+	HS_CAST(_hs_type_short_integer, _hs_type_real) = (t_runtime_cast)hs_cast_truncate_float_to_int16;
+	HS_CAST(_hs_type_short_integer, _hs_type_long_integer) = (t_runtime_cast)hs_cast_narrow_integer;
+	HS_CAST(_hs_type_long_integer, _hs_type_real) = (t_runtime_cast)hs_cast_truncate_float_to_int32;
+	HS_CAST(_hs_type_long_integer, _hs_type_short_integer) = (t_runtime_cast)hs_cast_sign_extend_integer;
+
+	HS_CAST(_hs_type_object_list, _hs_type_object_name) = (t_runtime_cast)hs_cast_name_to_list;
+	HS_CAST(_hs_type_object_list, _hs_type_unit_name) = (t_runtime_cast)hs_cast_name_to_list;
+	HS_CAST(_hs_type_object_list, _hs_type_vehicle_name) = (t_runtime_cast)hs_cast_name_to_list;
+	HS_CAST(_hs_type_object_list, _hs_type_weapon_name) = (t_runtime_cast)hs_cast_name_to_list;
+	HS_CAST(_hs_type_object_list, _hs_type_device_name) = (t_runtime_cast)hs_cast_name_to_list;
+	HS_CAST(_hs_type_object_list, _hs_type_scenery_name) = (t_runtime_cast)hs_cast_name_to_list;
+	HS_CAST(_hs_type_object_list, _hs_type_ai) = (t_runtime_cast)ai_build_object_list;
 }

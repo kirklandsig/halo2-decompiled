@@ -2,10 +2,9 @@
    several of them use: colors, unit vectors and transforms, angles, and the paths of maps. */
 #include "saved_game_variant_types.h"
 #include "object_kinds.h"
-#include "transport_and_player_cache.h"
 #include "base_definitions.h"
 #include "globals.h"
-#include "game_results_snapshot.h"
+#include "game_results_object.h"
 
 #include "bipeds.h"
 #include "vehicles.h"
@@ -25,7 +24,6 @@
 enum
 {
 	k_real_math_zero_component_count = 6,
-	k_camera_observer_count = 4,
 	k_actor_behavior_allowed_type_word_count = 5,
 	_checkpoint_stage_idle = 0
 };
@@ -64,7 +62,8 @@ s_record_pool *g_object_headers;
 s_current_game *g_current_game;
 s_hud_globals_definition *g_hud_tag_settings;
 s_tag_instance *g_tag_instances;
-/* colors as alpha, red, green and blue */
+
+// Colors use alpha, red, green and blue in that order.
 color4f const g_color_opaque_white = { 1.0f, 1.0f, 1.0f, 1.0f };
 color4f const g_color_opaque_gray = { 1.0f, 0.5f, 0.5f, 0.5f };
 color4f const g_color_opaque_black = { 1.0f, 0.0f, 0.0f, 0.0f };
@@ -74,16 +73,30 @@ color4f const g_color_opaque_blue = { 1.0f, 0.0f, 0.0f, 1.0f };
 color4f const g_color_opaque_yellow = { 1.0f, 1.0f, 1.0f, 0.0f };
 color4f const g_color_opaque_pink = { 1.0f, 1.0f, 0.41f, 0.7f };
 color4f const g_color_opaque_orange = { 1.0f, 1.0f, 0.5f, 0.0f };
+
 real const g_real_math_zero_components[k_real_math_zero_component_count] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
-transform4x3f const g_matrix4x3_identity_transform = { 1.0f, { { { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f } } }, { 0.0f, 0.0f, 0.0f } };
-transform4x3f const g_matrix4x3_negative_identity = { 1.0f, { { { -1.0f, 0.0f, 0.0f }, { 0.0f, -1.0f, 0.0f }, { 0.0f, 0.0f, -1.0f } } }, { 0.0f, 0.0f, 0.0f } };
+transform4x3f const g_matrix4x3_identity_transform =
+{
+	1.0f,
+	{ { { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f } } },
+	{ 0.0f, 0.0f, 0.0f }
+};
+transform4x3f const g_matrix4x3_negative_identity =
+{
+	1.0f,
+	{ { { -1.0f, 0.0f, 0.0f }, { 0.0f, -1.0f, 0.0f }, { 0.0f, 0.0f, -1.0f } } },
+	{ 0.0f, 0.0f, 0.0f }
+};
+
 point3f *g_real_math_origin3d = (point3f *)g_real_math_zero_components;
 s_tag_header_globals *g_globals_tag;
 vector3f *g_real_math_zero_vector3d = (vector3f *)g_real_math_zero_components;
+
 long g_animation_rotation_channel_index;
 long g_animation_translation_channel_index;
 long g_animation_scale_channel_index;
 s_animation_output *g_animation_decode_output;
+
 /* The definition of each object type. The position in the table is the number of the type. */
 s_object_type_definition *g_object_type_definition_table[k_object_type_count] =
 {
@@ -101,13 +114,16 @@ s_object_type_definition *g_object_type_definition_table[k_object_type_count] =
 	(s_object_type_definition *)&g_object_type_crate,
 	(s_object_type_definition *)&g_object_type_creature
 };
+
 vector3f *g_real_math_forward3d = (vector3f *)&g_matrix4x3_identity_transform.forward;
 vector3f *g_real_math_left3d = (vector3f *)&g_matrix4x3_identity_transform.left;
 vector3f *g_real_math_up3d = (vector3f *)&g_matrix4x3_identity_transform.up;
+
 c_data_allocator *g_memory_noop_allocator = (c_data_allocator *)&g_null_memory_allocator;
 s_record_pool *g_online_tasks;
 s_record_pool *g_player_records;
 s_multiplayer_match_state *g_multiplayer_match_state;
+
 /* The multiplayer game engines by engine index, copied from their pointers when the game starts. Capture
    the flag (1) and assault (9) share an engine, and the indices 0, 5, 6 and 10 have none. */
 class c_game_engine;
@@ -134,6 +150,7 @@ struct c_engine_table_initializer
 	}
 };
 static c_engine_table_initializer initialize_engine_table;
+
 s_index_table *g_local_player_assignments;
 s_network_heap_globals g_network_heap;
 real g_math_real_zero;
@@ -142,13 +159,15 @@ s_record_pool *g_clumps;
 s_loaded_scenario *g_scenario;
 s_structure_bsp_tag *g_loaded_level_section;
 s_range g_render_clip_distances;
-s_camera_observer_state_view g_camera_observer_cameras[k_camera_observer_count];
+s_camera_observer_state_view g_camera_observer_cameras[k_local_player_limit];
+
 /* The PC version clears and fills the results as one block. The matching build keeps player records
    separate to match the original's code for game_results_rearrange_players. */
 s_game_results g_game_results;
 #if !GAME_BUILD // in the PC version this is a field of g_game_results (game_results_object.h)
 s_game_results_player_records g_game_results_player_records;
 #endif
+
 s_sound_globals *g_sound_globals_definition;
 short g_scenario_loaded_structure = NONE;
 s_physical_memory_globals g_physical_memory_stages;
@@ -172,11 +191,13 @@ s_record_pool *g_cloths;
 s_record_pool *g_object_widgets;
 
 s_record_pool *g_prop_trackings;
+// Define the whole record here. The macro exposes just its array of slots.
 #undef g_player_slots
 s_player_slots_storage g_player_slots;
 s_random_globals *g_random_seeds;
 s_device_group_globals g_device_groups;
-short g_actor_behavior_result_none = -1;
+
+short g_actor_behavior_result_none = NONE;
 short g_actor_behavior_result_continue = -2;
 short g_actor_behavior_result_abort = -3;
 long g_actor_behavior_running_stamp = NONE;
@@ -187,6 +208,7 @@ dword g_actor_behavior_allowed_types[k_actor_behavior_allowed_type_word_count];
 s_ai_globals *g_ai_shared_state;
 s_record_pool *g_command_scripts;
 s_record_pool *g_squads;
+
 c_havok_fixed_memory *g_havok_scratch_pool;
 s_record_pool *g_havok_components;
 long *g_havok_object_count;

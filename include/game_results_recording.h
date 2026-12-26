@@ -21,16 +21,15 @@ long __fastcall game_results_get_player_level(long index);
 void __fastcall game_results_add_category_statistic(long player_index, long statistic_index, long damage_category, long delta);
 
 /* Turns a damage code into the category its statistics are kept under. */
-long __fastcall game_results_category_from_damage_type(byte code);
+long __fastcall game_results_category_from_damage_type(byte damage_code);
 
-/* Adds to the number of medal a (0 to 31) that player b earned, held within its limits. */
-void __fastcall game_results_add_medal(long b, long a, long delta);
+// Clamp the medal count to its range in the results table.
+void __fastcall game_results_add_medal(long player_index, long medal_index, long delta);
 
-/* Records where and when a player scored with a flag. value14 is the type of the objective and value10 its
-   index. */
-void __fastcall game_results_record_flag_score(long player_index, long value14, long value10);
+// Record the flag slot and the position of the player who scored.
+void __fastcall game_results_record_flag_score(long player_index, long objective_type, long objective_index);
 
 /* Records where a player holds a flag, bomb, ball or hill, at most once a second for all players together. */
-void __fastcall game_results_record_objective_holder(long player_index, long value14, long value10);
+void __fastcall game_results_record_objective_holder(long player_index, long objective_type, long objective_index);
 
 #endif

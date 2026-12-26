@@ -2,31 +2,18 @@
 /* The text for a place in the standings of a multiplayer game, as the results after a game show it. */
 
 #include "base_definitions.h"
-#include "globals.h"
+#include "game_variant_validation.h"
 #include "game_engine_standing_text.h"
 #include "localized_string_tables.h"
 
-/* The part of the multiplayer globals tag that names the list of strings. */
-struct s_engine_label_list
-{
-	byte unknown00[0x1c];
-	long string_list_index;
-};
-
-struct s_engine_label_globals
-{
-	long count;
-	s_engine_label_list *data;
-};
-
-// Gets the localized text for a place: index 0 is the first place and 15 the sixteenth. For any other index
-// it looks up the string handle 0. Without the tag or its string list, the buffer stays as it is.
+// Places start at zero. Out-of-range places use handle zero. Missing strings leave the buffer alone.
 // @retail 0x159050
 void game_engine_get_standing_text(long index, word *buffer)
 {
-	long string_handle = 0;
+	long place_handle = 0;
+	// Taking the address keeps the output pointer on the stack.
 	word *const *buffer_reference = &buffer;
-	long const handles[16] =
+	long const place_handles[k_variant_player_limit] =
 	{
 		0x0c0000ec, 0x0c0000ed, 0x0c0000ee, 0x0c0000ef,
 		0x0c0000f0, 0x0c0000f1, 0x0c0000f2, 0x0c0000f3,
@@ -34,18 +21,18 @@ void game_engine_get_standing_text(long index, word *buffer)
 		0x0d0000f8, 0x0d0000f9, 0x0d0000fa, 0x0d0000fb
 	};
 
-	if (index >= 0 && index < 16)
+	if (index >= 0 && index < k_variant_player_limit)
 	{
-		string_handle = handles[index];
+		place_handle = place_handles[index];
 	}
 	if (g_globals_tag && g_globals_tag->index != NONE)
 	{
-		s_engine_label_globals *labels = (s_engine_label_globals *)g_tag_instances[g_globals_tag->index & 0xffff].bytes;
-		long string_list_index = labels->data->string_list_index;
+		s_multiplayer_globals *labels = (s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & 0xffff].bytes;
+		long string_list_index = labels->elements->string_list_tag_index;
 
 		if (string_list_index != NONE)
 		{
-			localized_text_copy(string_list_index, string_handle, *buffer_reference);
+			localized_text_copy(string_list_index, place_handle, *buffer_reference);
 		}
 	}
 }

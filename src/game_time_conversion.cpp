@@ -5,9 +5,9 @@
 #include "x87_round.h"
 #include "globals.h"
 
+// Keep the conversion out of line so callers use the same rounding call.
 __declspec(noinline) long game_time_seconds_to_ticks(real seconds);
 
-// Returns the nearest whole number of ticks for a time in seconds, at the tick rate of the game.
 // @retail 0x1469f0
 long game_time_seconds_to_ticks(real seconds)
 {

@@ -7,14 +7,13 @@
 #include "game_engine_shared_rules.h"
 #include "game_engine_statistics_access.h"
 
-// Tells whether a team has had a player in this match, also if all of them have left. False in a game without
-// teams.
+// A team still counts after its last player leaves.
 // @retail 0x161e60
 bool game_engine_team_is_active(long team)
 {
 	bool result = false;
 
-	if (game_engine_is_team_variant() && team >= 0 && team < 8)
+	if (game_engine_is_team_variant() && team >= 0 && team < k_variant_team_limit)
 	{
 		result = (game_engine_multiplayer_state()->participating_teams & (1 << team)) != 0;
 	}

@@ -4,6 +4,8 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "game_loop.h"
+#include "game_time_and_random.h"
 #include "game_state_memory.h"
 #include <xtl.h>
 #include <time.h>
@@ -15,8 +17,22 @@
 #include "cutscene_state.h"
 #include "x87_round.h"
 
-/* directions spread over the whole sphere, from which random_unit_vector picks */
-vector3f g_random_unit_vector_table[1026] =
+enum
+{
+	k_initial_random_seed = 0x78a8,
+	k_local_tick_limit_seconds = 5,
+	k_queue_gap_check_ticks = 7,
+	k_queued_ticks_to_keep = 1
+};
+
+#define k_minimum_game_speed 0.01f
+#define k_minimum_blend_speed 0.2f
+#define k_maximum_game_speed 5.0f
+#define k_normal_game_speed 1.0f
+#define k_frame_ticks_at_normal_speed 2.0f
+
+// The six axis directions come first. The same seed must pick the same direction on every machine.
+vector3f g_random_unit_vector_table[k_random_unit_vector_count] =
 {
 	{ { 0.0f, 0.0f, 1.0f } },
 	{ { 0.0f, 1.0f, 0.0f } },
@@ -1055,7 +1071,7 @@ void random_initialize(void)
 	s_random_globals *globals = (s_random_globals *)game_state_reserve_block("random", "random", sizeof(s_random_globals));
 
 	g_random_seeds = globals;
-	globals->deterministic_seed = 0x78a8;
+	globals->deterministic_seed = k_initial_random_seed;
 	dword time_seed = (dword)time(0);
 	dword seed = (dword)rand();
 	seed ^= GetTickCount();
@@ -1075,26 +1091,27 @@ dword random_seed_generate(void)
 // @retail 0x1462e0
 vector3f *random_unit_vector(dword *seed, vector3f *result)
 {
-	*seed = 1664525 * *seed + 1013904223;
-	short index = (short)(((*seed >> 16) * 0x402) >> 16);
+	*seed = k_random_multiplier * *seed + k_random_increment;
+	short index = (short)(((*seed >> (long)k_random_result_shift) * k_random_unit_vector_count)
+		>> (long)k_random_result_shift);
 	*result = g_random_unit_vector_table[index];
 	return result;
 }
 
 // Turns a vector around an axis of length 1 by the angle with this sine and cosine, counterclockwise when
 // seen from the tip of the axis.
-PRIVATE inline void vector3d_apply_axis_rotation(vector3f *v, vector3f const *axis, real sine, real cosine)
+PRIVATE inline void vector3d_apply_axis_rotation(vector3f *direction, vector3f const *axis, real sine, real cosine)
 {
 	/* The order of this sum matches the original's code. */
-	real dot = v->i * axis->i + v->j * axis->j + v->k * axis->k;
+	real dot = direction->i * axis->i + direction->j * axis->j + direction->k * axis->k;
 	real versine = 1.f - cosine;
 	real projection = dot * versine;
-	real cross_i = v->j * axis->k - v->k * axis->j;
-	real cross_j = v->k * axis->i - v->i * axis->k;
-	real cross_k = v->i * axis->j - v->j * axis->i;
-	v->i = v->i * cosine + projection * axis->i - cross_i * sine;
-	v->j = v->j * cosine + projection * axis->j - cross_j * sine;
-	v->k = v->k * cosine + projection * axis->k - cross_k * sine;
+	real cross_i = direction->j * axis->k - direction->k * axis->j;
+	real cross_j = direction->k * axis->i - direction->i * axis->k;
+	real cross_k = direction->i * axis->j - direction->j * axis->i;
+	direction->i = direction->i * cosine + projection * axis->i - cross_i * sine;
+	direction->j = direction->j * cosine + projection * axis->j - cross_j * sine;
+	direction->k = direction->k * cosine + projection * axis->k - cross_k * sine;
 }
 
 // Turns forward by a random angle between min_angle and max_angle, in radians, to a random side.
@@ -1105,18 +1122,19 @@ void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle,
 {
 	vector3f random_vector;
 	vector3f axis;
-	vector3f *unit = &axis;
+	// Keep the axis on the stack while normalizing the cross product.
+	vector3f *unit_axis = &axis;
 
 	*result = *forward;
 	random_unit_vector(seed, &random_vector);
-	cross3f(forward, &random_vector, unit);
-	if (normalize3d(unit) > 0.0f)
+	cross3f(forward, &random_vector, unit_axis);
+	if (normalize3d(unit_axis) > 0.0f)
 	{
 		real angle = random_real_between(seed, __FILE__, __LINE__, min_angle, max_angle);
-		real s = (real)sin(angle);
-		real c = (real)cos(angle);
+		real sine = (real)sin(angle);
+		real cosine = (real)cos(angle);
 
-		vector3d_apply_axis_rotation(result, unit, s, c);
+		vector3d_apply_axis_rotation(result, unit_axis, sine, cosine);
 	}
 }
 
@@ -1139,7 +1157,7 @@ void game_time_globals_initialize(void)
 	short ticks = g_current_game->ticks_per_second;
 	globals->ticks_per_second = ticks;
 	globals->seconds_per_tick = 1.0f / (real)ticks;
-	globals->scale = 1.0f;
+	globals->scale = k_normal_game_speed;
 	globals->active = true;
 }
 
@@ -1177,6 +1195,7 @@ long game_time_clock_tick_count(void)
 static inline long game_time_speed_to_ticks(s_current_game *options, real speed)
 {
 	real ticks = (real)options->ticks_per_second / speed;
+	// The x87 conversion writes the rounded count to a stack slot.
 	volatile long result;
 
 	__asm
@@ -1192,7 +1211,7 @@ static inline long game_time_speed_to_ticks(s_current_game *options, real speed)
 static __forceinline void game_time_apply_speed(real speed)
 {
 	s_current_game *options = g_current_game;
-	real rate = (speed > 0.01f) ? speed : 0.01f;
+	real rate = (speed > k_minimum_game_speed) ? speed : k_minimum_game_speed;
 	long ticks = game_time_speed_to_ticks(options, rate);
 	s_game_time_globals *globals = g_game_time_globals;
 
@@ -1201,19 +1220,7 @@ static __forceinline void game_time_apply_speed(real speed)
 	globals->scale = (real)options->ticks_per_second / (real)ticks;
 }
 
-/* the fields of the game options that are read here */
-struct s_game_time_options_view
-{
-	byte unknown00[0xc];
-	char simulation_mode;
-	byte unknown0d[0x1120 - 0xd];
-	bool is_running;
-};
-
-#include "slot_handler.h"
-
-/* the number of ticks the network allows now; synchronous tells that they wait in a queue, sent by another
-   machine */
+// A synchronous client takes its ticks from the queue of updates sent by the host.
 long simulation_get_available_ticks(bool *synchronous);
 PRIVATE void game_time_set_speed_internal(real speed);
 
@@ -1224,21 +1231,23 @@ PRIVATE void game_time_set_speed_internal(real speed);
 void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 {
 	s_game_time_globals *globals = g_game_time_globals;
-	s_game_time_options_view *options = (s_game_time_options_view *)g_current_game;
+	s_current_game *options = g_current_game;
 	long ticks = 0;
 	real elapsed_seconds = 0.0f;
 	real leftover = 0.0f;
 
-	if (options && options->is_running)
+	// Keep the clock's boolean reads of the running byte.
+	if (options && *(bool *)&options->is_running)
 	{
+		// Advance a speed change in real time, even during a pause.
 		if (globals->speed_duration > 0.0f)
 		{
 			globals->speed_timer += seconds;
 			if (globals->speed_duration > globals->speed_timer)
 			{
-				real t = globals->speed_timer / globals->speed_duration;
+				real fraction = globals->speed_timer / globals->speed_duration;
 
-				game_time_set_speed_internal((1.0f - t) * globals->speed_initial + globals->speed_final * t);
+				game_time_set_speed_internal((1.0f - fraction) * globals->speed_initial + globals->speed_final * fraction);
 			}
 			else
 			{
@@ -1246,55 +1255,63 @@ void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 				globals->speed_duration = 0.0f;
 			}
 		}
-		if (options->is_running && !globals->is_paused && globals->scale > 0.0f)
+
+		// Changing speed can change the tick rate. Check the clock again before scheduling ticks.
+		if (*(bool *)&options->is_running && !globals->is_paused && globals->scale > 0.0f)
 		{
 			bool synchronous = false;
-			bool unlimited = false;
+			bool in_cutscene = false;
 			long maximum_ticks;
 			real ticks_elapsed;
 
 			if (g_cutscene_globals && g_cutscene_globals->is_playing)
 			{
-				unlimited = true;
+				in_cutscene = true;
 			}
 			long mode = options->simulation_mode;
-			/* The modes 2 to 5 use the network, as in game_mode_uses_network. */
 			bool networked = false;
-			if (mode >= 2 && mode <= 5)
+			if (mode >= k_first_network_simulation_mode && mode <= k_last_network_simulation_mode)
 			{
 				networked = true;
 			}
+
 			/* Cutscenes still obey the five-second local limit or the network's tick allowance. */
 			if (!networked)
 			{
-				maximum_ticks = globals->ticks_per_second * 5;
+				maximum_ticks = globals->ticks_per_second * k_local_tick_limit_seconds;
 			}
 			else
 			{
 				maximum_ticks = simulation_get_available_ticks(&synchronous);
 				globals = g_game_time_globals;
 			}
+
 			/* Ordinary frames also have a cap of 2 ticks, rising with speed to at most 10. */
-			if (!synchronous && !unlimited)
+			if (!synchronous && !in_cutscene)
 			{
-				real scale = globals->scale < 1.0f ? 1.0f : (globals->scale > 5.0f ? 5.0f : globals->scale);
-				long limit_ticks = real_to_long(scale * 2.0f);
+				real scale = globals->scale < k_normal_game_speed ? k_normal_game_speed :
+					(globals->scale > k_maximum_game_speed ? k_maximum_game_speed : globals->scale);
+				long limit_ticks = real_to_long(scale * k_frame_ticks_at_normal_speed);
 
 				if (maximum_ticks > limit_ticks)
 				{
 					maximum_ticks = limit_ticks;
 				}
 			}
+
+			// Include any fraction left from the last frame before taking whole ticks.
 			elapsed_seconds = globals->scale * seconds;
 			ticks_elapsed = (real)globals->ticks_per_second * elapsed_seconds + globals->leftover_ticks;
 			long candidate_ticks = real_truncate(ticks_elapsed);
+
 			/* With a queue, the ticks of the clock count only when they are one less than the ticks in the queue;
 			   else the whole queue runs. The repeated tests and assignments match the original's code. */
 			bool limited = true;
 			if (synchronous)
 			{
-				if (candidate_ticks <= maximum_ticks && candidate_ticks + 7 >= maximum_ticks &&
-					candidate_ticks + 1 >= maximum_ticks && candidate_ticks + 1 <= maximum_ticks)
+				if (candidate_ticks <= maximum_ticks && candidate_ticks + k_queue_gap_check_ticks >= maximum_ticks &&
+					candidate_ticks + k_queued_ticks_to_keep >= maximum_ticks &&
+					candidate_ticks + k_queued_ticks_to_keep <= maximum_ticks)
 				{
 					ticks = candidate_ticks;
 					limited = false;
@@ -1305,6 +1322,8 @@ void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 				ticks = candidate_ticks;
 				limited = false;
 			}
+
+			// When the limit decides the count, report only the time covered by those ticks.
 			if (limited)
 			{
 				elapsed_seconds = (real)maximum_ticks * globals->seconds_per_tick;
@@ -1316,6 +1335,8 @@ void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 			}
 		}
 	}
+
+	// A paused frame also clears the saved fraction.
 	globals->leftover_ticks = leftover;
 	if (elapsed)
 	{
@@ -1340,30 +1361,28 @@ long game_time_is_paused(void)
 	return false;
 }
 
-PRIVATE void game_time_set_speed_internal(real speed);
-
 // Changes the speed of the game evenly from initial_speed to speed, over duration seconds of real time. Both
 // are kept between 0.2 and 5. Without a duration the speed changes at once, but a timed change that still
 // runs is not stopped and sets the speed again at the next frame.
 // @retail 0x146860
 void game_time_clock_blend_rates(real initial_speed, real speed, real duration)
 {
-	if (initial_speed < 0.2f)
+	if (initial_speed < k_minimum_blend_speed)
 	{
-		initial_speed = 0.2f;
+		initial_speed = k_minimum_blend_speed;
 	}
-	else if (initial_speed > 5.0f)
+	else if (initial_speed > k_maximum_game_speed)
 	{
-		initial_speed = 5.0f;
+		initial_speed = k_maximum_game_speed;
 	}
 
-	if (speed < 0.2f)
+	if (speed < k_minimum_blend_speed)
 	{
-		speed = 0.2f;
+		speed = k_minimum_blend_speed;
 	}
-	else if (speed > 5.0f)
+	else if (speed > k_maximum_game_speed)
 	{
-		speed = 5.0f;
+		speed = k_maximum_game_speed;
 	}
 
 	if (duration > 0.0f)
