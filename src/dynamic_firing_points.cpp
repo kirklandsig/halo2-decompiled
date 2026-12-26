@@ -35,9 +35,9 @@
 enum
 {
 	_cover_pose_none = 0,
-	_cover_pose_1 = 1,
-	_cover_pose_2 = 2,
-	_cover_pose_3 = 3,
+	_cover_pose_right = 1,
+	_cover_pose_left = 2,
+	_cover_pose_center = 3,
 	_marker_cover_2 = 0x100006c0,
 	_marker_cover_1 = 0x110006c1,
 	_marker_cover_3 = 0x0b0006c2,
@@ -210,17 +210,17 @@ bool dynamic_firing_points_project_marker(long record_index, s_object_marker con
 			real x, y, z;
 			switch (pose)
 			{
-			case _cover_pose_1:
+			case _cover_pose_right:
 				x = direction.i * k_cover_marker_side_offset + marker->matrix.position.x;
 				y = direction.j * k_cover_marker_side_offset + marker->matrix.position.y;
 				z = direction.k * k_cover_marker_side_offset + marker->matrix.position.z;
 				break;
-			case _cover_pose_2:
+			case _cover_pose_left:
 				x = marker->matrix.position.x - direction.i * k_cover_marker_side_offset;
 				y = marker->matrix.position.y - direction.j * k_cover_marker_side_offset;
 				z = marker->matrix.position.z - direction.k * k_cover_marker_side_offset;
 				break;
-			case _cover_pose_3:
+			case _cover_pose_center:
 				point = marker->matrix.position;
 				x = point.x;
 				y = point.y;
@@ -405,7 +405,7 @@ bool dynamic_firing_points_add_marker(long record_index, s_path_node_position co
 			entry->flags |= k_firing_position_standing_flag;
 			long pose_index = pose;
 			dword flags = entry->flags;
-			if (pose_index > _cover_pose_none && pose_index <= _cover_pose_3)
+			if (pose_index > _cover_pose_none && pose_index <= _cover_pose_center)
 				entry->flags = (word)(flags | k_firing_position_cover_flag | k_firing_position_faces_up_flag);
 			record->marker_types[entry_index] = pose;
 		}
@@ -425,7 +425,7 @@ short __stdcall dynamic_firing_points_collect_markers(long object_index, s_objec
 	if (types)
 	{
 		for (short i = 0; i < count; ++i)
-			types[i] = _cover_pose_2;
+			types[i] = _cover_pose_left;
 	}
 	if (count < capacity)
 	{
@@ -433,7 +433,7 @@ short __stdcall dynamic_firing_points_collect_markers(long object_index, s_objec
 		if (types)
 		{
 			for (short i = count; i < count + added; ++i)
-				types[i] = _cover_pose_1;
+				types[i] = _cover_pose_right;
 		}
 		count += added;
 		if (count < capacity)
@@ -442,7 +442,7 @@ short __stdcall dynamic_firing_points_collect_markers(long object_index, s_objec
 			if (types)
 			{
 				for (short i = count; i < count + added; ++i)
-					types[i] = _cover_pose_3;
+					types[i] = _cover_pose_center;
 			}
 			count += added;
 		}

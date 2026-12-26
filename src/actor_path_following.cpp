@@ -132,9 +132,11 @@ void actor_update_path_following(long actor_index)
 	}
 }
 
-/* Without a vehicle, a pass-through goal ignores the radius and requires crossing the destination
-   plane on the last segment. Otherwise the actor must be inside the radius. For pass-through goals
-   in a vehicle, the radius grows by 0.5 if the unit is moving away from the destination. */
+/* Tests whether the actor has reached its destination. For a pass-through goal without a vehicle,
+   the actor must be on the last segment and past the plane through the destination perpendicular
+   to that segment. The distance from the destination does not matter in this case.
+   Otherwise the actor must be inside the arrival radius. For a pass-through goal in a vehicle,
+   the radius grows by 0.5 units if the unit is moving away from the destination. */
 // @retail 0x1f3230
 bool actor_has_reached_destination(long actor_index, real radius)
 {

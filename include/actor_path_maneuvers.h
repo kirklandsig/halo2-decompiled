@@ -60,10 +60,11 @@ struct s_actor_move_request;
 union vector2f;
 struct s_obstacle_list;
 
-/* Flying actors return false. Try the ground route first. A positive vertical_distance allows
-   a horizontal trace through open space followed by a drop of up to that many world units.
-   FLT_MAX skips the downward trace. The optional vertical_out reports a clear horizontal trace
-   even if the drop finds no ground. */
+/* Test whether the actor can evade in the given direction over the requested distance.
+   Flying actors return false. Try the walkable sectors first. If that fails, a positive
+   vertical_distance allows a horizontal trace through open space followed by a drop of up
+   to that many world units. FLT_MAX skips the downward trace. The optional vertical_out
+   reports a clear horizontal trace even if the drop finds no ground. */
 bool __fastcall actor_can_evade_along_direction(
 	long actor_index, point2f const *direction, real distance, real vertical_distance, bool *vertical_out,
 	s_path_trace_result *trace);
@@ -83,7 +84,8 @@ bool __fastcall actor_apply_jump_velocity(long actor_index, vector3f *velocity_o
 /* Pass the last attempted obstacle to path searches for five seconds. */
 void __fastcall actor_remember_transition_object(long actor_index, long object_index);
 
-/* Return whether the unit accepted the animation. Pass two horizontal facing components or NULL.
+/* Return whether the unit accepts the animation. Pass NULL or the address of two real
+   horizontal facing components cast to long const *. The request copies their bits unchanged.
    Actors in vehicles return false. */
 bool __fastcall actor_request_animation(long actor_index, long animation, long const *facing);
 
@@ -113,10 +115,14 @@ long __fastcall actor_choose_animation_mode(long actor_index);
 bool __fastcall actor_build_direct_perch_path(
 	long actor_index, s_reference reference, s_actor_move_request *request);
 
-/* point is the object's position and distance is the distance to the waypoint. Test progress along
-   the incoming segment at intermediate points. At the last point use the arrival radius or progress
-   along a pass direction. A valid direction_out gives the outgoing heading or final facing.
-   A direct move reports a last point but never reports arrival here. */
+/* Return whether the object has reached the current waypoint. Pass its position in point
+   and its distance to the waypoint in distance. At intermediate points, test progress along
+   the incoming segment only if the outgoing heading is valid. At the last point, use
+   the arrival radius or progress along a pass direction. last_out tells whether this is
+   the last point. Read direction_out only when direction_valid_out is true. It gives
+   the outgoing heading or the final facing.
+   A pass direction alone supplies no final facing. A direct move reports a last point
+   but never reports arrival here. */
 bool __fastcall actor_has_reached_waypoint(
 	long actor_index, long object_index, point3f const *point, real distance, bool *last_out,
 	bool *direction_valid_out, vector3f *direction_out);
@@ -124,12 +130,17 @@ bool __fastcall actor_has_reached_waypoint(
 /* Tests whether a jump can reach the target, accepting any distance for unrestricted jumpers. */
 bool __fastcall actor_can_jump_to_point(long actor_index, point3f const *origin, point3f const *target);
 
-/* Try a jump to target. The lowest of six height bits in jump_mask selects the speed, capped by
-   the character's ability. With NULL or force, start with the character's own speed. */
+/* Return true if the actor can reach target on a jump arc.
+   A perched unit must also accept the leap request.
+   Normal movement handles low jumps, so success need not queue a launch.
+   The lowest of six height bits in jump_mask selects the initial speed, capped by the
+   character's ability. With NULL or force, start with the character's own speed. */
 bool __fastcall actor_try_jump_to_point(
 	long actor_index, signed char const *jump_mask, point3f const *target, bool force);
 
 /* Move up or down according to input until the unit can step off or perch.
+   has_reached_waypoint must point to the current flag. A true flag stops the climb.
+   An exit request sets it to true even if the unit refuses.
    The facing, axis and movement outputs are optional. */
 void __stdcall actor_update_vertical_movement(
 	long actor_index, vector3f const *input, vector3f *facing_out, short *movement_axis_out, vector3f *movement_out,

@@ -1,8 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* The special moves of an actor on and beside its path: picking a direction to evade, jumps, perches,
-   cover poses, climbing and vaulting over obstacles, vertical movement and single animations. Also the
-   test for a reached path point, the speed and the turns of a vehicle along its path, and the animation
-   mode of the unit. */
+/* Actors evade, jump, perch, take cover, climb and vault along a path. This file also chooses the
+   unit's animation mode and requests single animations.
+   Start at actor_choose_evasion_direction for dodges, actor_try_jump_to_point for jumps and
+   actor_update_vertical_movement for climbs along a vertical surface.
+   For vehicle steering, start at actor_has_reached_waypoint. Then see actor_get_path_speed_scale
+   and actor_get_turn_adjustment. */
 
 #include "collision_flags.h"
 #include "object_kinds.h"
@@ -88,6 +90,7 @@ enum
 
 #define k_minimum_steering_component 0.5f
 #define k_minimum_heading_length 0.0001f
+#define k_velocity_alignment_scale 0.33333334f
 #define k_turn_slowdown_radii 2.0f
 #define k_turn_offset_scale 1.5f
 #define k_random_side_bit 0x80000000
@@ -114,9 +117,10 @@ enum
 #define k_direct_perch_forward_distance 1.2f
 #define k_perch_clearance_squared 0.1f
 
-// Tests a ground actor's escape across sectors, then through open space if vertical_distance is
-// positive. A clear horizontal trace sets vertical_out even if the downward trace finds no ground
-// within vertical_distance. FLT_MAX skips the ground test. Flying actors return false.
+// Tests whether a ground actor can evade across walkable sectors. If that fails and vertical_distance
+// is positive, try a horizontal trace through open space and a drop at its far end.
+// A clear horizontal trace sets vertical_out even if the drop finds no ground within vertical_distance.
+// FLT_MAX skips only the downward trace. Flying actors return false.
 // @retail 0x1f5110
 bool actor_can_evade_along_direction(long actor_index, point2f const *direction, real distance,
 	real vertical_distance, bool *vertical_out, s_path_trace_result *trace)
@@ -139,7 +143,8 @@ bool actor_can_evade_along_direction(long actor_index, point2f const *direction,
 			vector3f local;
 			path_node_vector_from_world(actor->path_location.output_index, &horizontal, &local);
 			long sector = actor->sector_index;
-			if (!path_trace_sectors(pathfinding, (point3f *)&actor->path_location, sector,
+			// The sector trace stores both indices in the caller's result buffer.
+			if (!path_trace_sectors(pathfinding, &actor->path_location.point, sector,
 				NONE, &local, distance, NULL, trace) && ((s_sector_trace_result *)trace)->sector_index != NONE)
 			{
 				result = true;
@@ -151,6 +156,7 @@ bool actor_can_evade_along_direction(long actor_index, point2f const *direction,
 		if (vertical_distance > 0.0f)
 		{
 			point3f origin;
+			// The full actor record also gives the head height.
 			point3f_midpoint(&((s_actor_view *)actor)->head_position, &actor->position, &origin);
 			horizontal.i = direction->x * distance;
 			horizontal.j = direction->y * distance;
@@ -215,7 +221,7 @@ bool actor_choose_evasion_direction(point2f const *heading, long actor_index, re
 		{
 			s_actor_moving *actor = actor_moving_get(actor_index);
 			attempts = 2;
-			// Try the side the actor is already moving toward.
+			// Read the raw movement byte and try the side the actor is moving toward.
 			if (((s_actor_view *)actor)->moving_flag)
 			{
 				vector2f left = { 0.0f - heading->y, heading->x };
@@ -282,6 +288,7 @@ done:
 real actor_get_jump_launch_speed(long actor_index, bool *unrestricted)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
+	// The movement view gives the tag index. The common record also gives the object type.
 	s_moving_object *object = moving_object_get(actor->unit_index);
 	s_character_movement_view *definition = (s_character_movement_view *)character_movement_settings_get(actor->character_index);
 	real result = k_default_jump_speed;
@@ -296,7 +303,7 @@ real actor_get_jump_launch_speed(long actor_index, bool *unrestricted)
 	}
 	else if (((s_object_common_datum *)object)->object_type == _object_kind_biped)
 	{
-		result = ((s_biped_definition *)g_tag_instances[object->tag_index & 0xffff].bytes)->biped.jump_velocity;
+		result = ((s_biped_definition *)g_tag_instances[object->tag_index & k_tag_index_mask].bytes)->biped.jump_velocity;
 	}
 	return result;
 }
@@ -326,7 +333,7 @@ void actor_remember_transition_object(long actor_index, long object_index)
 	actor->transition_memory_ticks = g_game_time_globals->ticks_per_second * k_transition_memory_seconds;
 }
 
-// Play a single animation on foot, optionally facing a horizontal direction.
+// Play a single animation on foot. The two optional words hold the bits of a horizontal facing.
 // @retail 0x1f57f0
 bool actor_request_animation(long actor_index, long animation, long const *facing)
 {
@@ -409,7 +416,8 @@ static inline short heading_unit_get_state(s_heading_unit *unit)
 bool actor_get_support_probe_direction(long actor_index, point3f *point, vector3f *direction)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
-	s_heading_unit *unit = (s_heading_unit *)((s_object_header_view *)g_object_headers->data)[actor->unit_index & 0xffff].object;
+	// Read the pose and physics fields directly through the object header.
+	s_heading_unit *unit = (s_heading_unit *)((s_object_header_view *)g_object_headers->data)[actor->unit_index & k_record_pool_index_mask].object;
 	bool result = false;
 
 	if (unit->object_type == _object_kind_biped)
@@ -662,6 +670,7 @@ struct s_actor_move_request
 	byte unknowna6[0xc4 - 0xa6];
 };
 
+CHECK_OFFSET(s_actor_move_request, path_start, 0x1c);
 CHECK_OFFSET(s_actor_move_request, path_entries, 0x30);
 CHECK_OFFSET(s_actor_move_request, blocking_object_index, 0xa0);
 CHECK_SIZE(s_actor_move_request, 0xc4);
@@ -699,16 +708,20 @@ bool actor_build_direct_perch_path(long actor_index, s_reference reference, s_ac
 	return result;
 }
 
-// Direct movement reports a last point that is never reached here. The final waypoint uses the
-// arrival radius. A valid pass direction also allows the projection test used on earlier segments,
-// which accepts less than 1.2 cull radii left along the direction of travel.
+// Tests whether the actor has reached the current waypoint and reports whether it is the last one.
+// At an intermediate point, a valid outgoing heading lets steering look ahead to the next turn.
+// Test progress along the incoming segment. Less than 1.2 times the object's cull radius must remain.
+// The last point uses the arrival radius or the same progress test along a pass direction.
+// When direction_valid_out is true, direction_out gives the outgoing heading or final facing.
+// Direct movement reports a last point that is never reached here.
 // @retail 0x1f9760
 bool actor_has_reached_waypoint(long actor_index, long object_index, point3f const *point, real distance,
 	bool *last_out, bool *direction_valid_out, vector3f *direction_out)
 {
 	bool reached = false;
 	s_actor_view *actor = actor_get(actor_index);
-	s_object_definition const *definition = (s_object_definition const *)g_tag_instances[moving_object_get(object_index)->tag_index & 0xffff].bytes;
+	s_object_definition const *definition = (s_object_definition const *)g_tag_instances[moving_object_get(object_index)->tag_index & k_tag_index_mask].bytes;
+	// The route record begins at the validity flag.
 	s_actor_move_request *path = (s_actor_move_request *)&actor->has_valid_path;
 	char count = actor->path_count;
 	char index = actor->path_index;
@@ -749,7 +762,7 @@ bool actor_has_reached_waypoint(long actor_index, long object_index, point3f con
 		if (direction_valid)
 		{
 			s_path_node_position *previous = actor->path_index > 0 ?
-				&actor->path_entries[actor->path_index - 1].point : (s_path_node_position *)actor->path_start;
+				&actor->path_entries[actor->path_index - 1].point : &path->path_start;
 			path_point_vector_between(previous, &actor->path_entries[actor->path_index].point, &approach);
 			if (vector3f_normalize_get_length(&approach) > 0.0f)
 				projection_direction = &approach;
@@ -759,6 +772,7 @@ bool actor_has_reached_waypoint(long actor_index, long object_index, point3f con
 		projection_direction = &direction;
 	if (projection_direction)
 	{
+		// Project both positions as vectors from the same origin.
 		vector3f const *origin = (vector3f const *)point;
 		real remaining = dot3f(projection_direction, (vector3f *)&actor->path_entries[actor->path_index].point.point) -
 			dot3f(origin, projection_direction);
@@ -943,7 +957,8 @@ void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *
 	point3f position = actor->position;
 	if (actor->unit_index != NONE)
 	{
-		s_object_common_datum *unit = (s_object_common_datum *)object_get(actor->unit_index);
+		s_slot_object_view *unit = object_get(actor->unit_index);
+		// The first matrix in the object block belongs to the root.
 		position.z = ((transform4x3f *)((byte *)unit + unit->node_matrices_offset))->position.z;
 	}
 	long const &unit_index = actor->unit_index;
@@ -1081,7 +1096,7 @@ real actor_get_path_speed_scale(long actor_index, long object_index, point2f con
 		velocity.xy = object->velocity.xy;
 		planar_normalize(&velocity);
 		// Opposing velocity gives one third speed, aligned velocity gives full speed.
-		velocity_scale = (dot_product2d_stepwise(current_facing, &velocity) + 2.0f) * 0.33333334f;
+		velocity_scale = (dot_product2d_stepwise(current_facing, &velocity) + 2.0f) * k_velocity_alignment_scale;
 	}
 
 	// Start slowing for turns at twice the approach radius.
@@ -1134,6 +1149,7 @@ real actor_get_path_speed_scale(long actor_index, long object_index, point2f con
 			gap = 0.0f;
 		if (settings->slowdown_radius > gap)
 		{
+			// Only the horizontal velocities affect the gap along the path.
 			real closing = dot_product2d((vector2f const *)&object->velocity, path_direction) -
 				dot_product2d(path_direction, (vector2f const *)&other->velocity);
 			if (closing > 0.0f)
@@ -1341,6 +1357,7 @@ real actor_get_turn_adjustment(long actor_index, long object_index, short turn_t
 	vector2d_from_points2d(start_point, target, &direction);
 	movement_normalize2d(&direction);
 	vector2f side = { 0.0f - direction.y, direction.x };
+	// The steering inputs store horizontal vectors as pairs of point coordinates.
 	bool left = dot_product2d((vector2f const *)facing, &side) > 0.0f;
 	point2f center;
 
@@ -1417,8 +1434,8 @@ PRIVATE __forceinline real actor_approach_dot_product(point2f const *direction, 
 	return dot_product;
 }
 
-// Checks whether the actor can go straight to a perch: it is within 3.5 of the perch, more than 1.2 in
-// front of it, and nothing is in between, or only something within about 0.3 of the perch.
+// Checks for a clear approach from within 3.5 units of the perch and more than 1.2 units in front.
+// The trace can hit something within about 0.3 units of the perch.
 // @retail 0x1f9580
 bool actor_can_approach_perch_directly(long actor_index, s_reference reference)
 {
@@ -1431,7 +1448,7 @@ bool actor_can_approach_perch_directly(long actor_index, s_reference reference)
 	{
 		point3f origin, destination;
 		unit_get_body_marker_position(actor->unit_index, &origin);
-		path_point_get_world_position((s_path_node_position *)target, &destination);
+		path_point_get_world_position(&target->point, &destination);
 		vector3f perch_to_actor;
 		vector3d_from_points3d(&destination, &origin, &perch_to_actor);
 		real distance_squared = perch_to_actor.i * perch_to_actor.i + perch_to_actor.j * perch_to_actor.j + perch_to_actor.k * perch_to_actor.k;

@@ -15,9 +15,9 @@
 
 enum
 {
-	_cover_pose_1 = 1,
-	_cover_pose_2 = 2,
-	_cover_pose_3 = 3
+	_cover_pose_right = 1,
+	_cover_pose_left = 2,
+	_cover_pose_center = 3
 };
 
 // Find the start of the cover or peek animation and test the horizontal path to it.
@@ -31,13 +31,13 @@ bool __stdcall firing_position_find_cover_start(long actor_index, s_path_node_po
 	long animation_mode;
 	switch (pose_type)
 	{
-	case _cover_pose_1:
+	case _cover_pose_right:
 		animation_mode = peek ? _animation_peek_1 : _animation_cover_1;
 		break;
-	case _cover_pose_2:
+	case _cover_pose_left:
 		animation_mode = peek ? _animation_peek_2 : _animation_cover_2;
 		break;
-	case _cover_pose_3:
+	case _cover_pose_center:
 		animation_mode = peek ? _animation_peek_3 : _animation_cover_3;
 		break;
 	default:

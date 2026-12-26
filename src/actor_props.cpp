@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* What actors know of the objects around them. A prop is an object as a group of actors knows it, a prop_ref is one
-   actor's own knowledge of a prop, and a tracking is the detailed record of a prop that an actor follows closely. This
-   file sets up the pools, makes and frees tracking records and holds the reactions of an actor to a prop that it
-   notices, sees, hears, loses or finds again. Start at actor_notice_prop, near the end. */
+/* How actors notice, track and react to objects and swarms. Start at actor_notice_prop.
+   A clump is a group of actors that share one record (a prop) for each known object or swarm.
+   Each actor keeps its own reference (prop_ref) and can allocate a tracking record for details
+   such as the last known position. This file also manages the pools for all three records. */
 
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
@@ -133,6 +133,8 @@ enum
 
 // Each row gives the sight priority increment, sharing policy, observation kind and tracking mode.
 // Only enemies compete for private tracking records by priority.
+// With perception settings, actor_get_prop_notice_increment uses the body timing table
+// for type 5 and gives type 8 a full notice increment in one tick.
 enum
 {
 	_prop_individual_notice = 2,
@@ -148,10 +150,10 @@ s_prop_type_entry g_ai_prop_types_table[k_prop_type_count] =
 	{_prop_ally, 2, _prop_individual_notice, _prop_observation_each_tick, _prop_optional_tracking, {0, 0, 0}},
 	{_prop_projectile, 5, _prop_individual_notice, _prop_observation_each_tick, _prop_optional_tracking, {0, 0, 0}},
 	{_prop_vehicle_without_actor, 1, _prop_share_on_notice, _prop_shared_observation, _prop_optional_tracking, {0, 0, 0}},
-	{_prop_kind_5, 1, _prop_share_on_notice, _prop_shared_observation, _prop_optional_tracking, {0, 0, 0}},
+	{_prop_kind_body_timing, 1, _prop_share_on_notice, _prop_shared_observation, _prop_optional_tracking, {0, 0, 0}},
 	{_prop_enemy_body, 1, _prop_share_on_notice, _prop_shared_observation, _prop_optional_tracking, {0, 0, 0}},
 	{_prop_ally_body, 1, _prop_share_on_notice, _prop_shared_observation, _prop_optional_tracking, {0, 0, 0}},
-	{_prop_kind_8, 1, _prop_share_on_notice, _prop_shared_observation, _prop_optional_tracking, {0, 0, 0}},
+	{_prop_kind_immediate_notice, 1, _prop_share_on_notice, _prop_shared_observation, _prop_optional_tracking, {0, 0, 0}},
 };
 
 extern char const g_actor_kind_brute_name[] = "brute";
@@ -288,6 +290,7 @@ void actor_raise_surprise_level(short level, long actor_index, long prop_ref_ind
 			}
 			if (direction && actor->unit_index != NONE && !unit_animation_blocks_new_action(actor->unit_index))
 			{
+				// The animation request copies the bits of both real components.
 				point2f planar_direction = direction->xy;
 				if (normalize2d(&planar_direction) != 0.f)
 				{
@@ -308,8 +311,9 @@ void actor_raise_surprise_level(short level, long actor_index, long prop_ref_ind
 	}
 }
 
-// A hostile or unidentified hit below activity mode 4 raises surprise to level 5. The actor uses the
-// tracked direction or reverses a damage vector longer than 0.5. A hostile hit ends close approach.
+// Below the alert activity level (4), a hostile or unidentified hit can raise surprise to level 5.
+// The actor uses the tracked direction or reverses a damage vector longer than 0.5.
+// A hostile hit ends close approach.
 // A known attacker gets a two-second look unless a higher priority override is active.
 // @retail 0x25b9f0
 void actor_react_to_attacker(long actor_index, long prop_ref_index, vector3f const *damage_direction)
@@ -348,7 +352,7 @@ void actor_react_to_attacker(long actor_index, long prop_ref_index, vector3f con
 	{
 		actor_get(actor_index)->is_close_approach_enabled = false;
 	}
-	s_actor_prop_view *look_override = (s_actor_prop_view *)actor;
+	s_actor_view *look_override = actor;
 	if (prop_ref_index != NONE && look_override->override_priority <= 0)
 	{
 		look_override->override_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * k_prop_look_seconds);
@@ -442,8 +446,11 @@ void actor_on_projectile_detonation(long actor_index, long projectile_object_ind
 	actor_get(actor_index)->is_close_approach_enabled = false;
 }
 
-// Ignores enemy deaths. Within 8 units, the death of a leader queues behavior 0x3e and that of an actor of the same
-// type 0x3f, which may start a retreat. One of the same type also queues behavior 0x18 at any distance.
+// Queues reactions to an ally's death and ignores enemy deaths.
+// Within 8 units, losing a leader queues retreat behavior 0x3e. Losing a member of the same
+// class queues 0x3f. Either can start a retreat.
+// At any distance, a death in the same class also queues a check for lone aggression (0x18).
+// The survivor pursues aggressively if no one else in the clump shares its class.
 // @retail 0x25bf10
 void actor_on_ally_death(long actor_index, long dead_actor_index, long prop_ref_index)
 {
@@ -506,6 +513,7 @@ void prop_pools_initialize(void)
 	g_prop_trackings = data_new_inlined("tracking", k_tracking_capacity, sizeof(s_prop_tracking), 0, g_game_state_allocator);
 }
 
+// Start with no sample, vehicle or valid path location.
 // @retail 0x25c3e0
 void prop_state_initialize(s_actor_object_observation *state)
 {
@@ -529,6 +537,7 @@ void prop_state_initialize(s_actor_object_observation *state)
 	state->is_path_location_valid = false;
 }
 
+// Clear the tracking history and search progress for one observer.
 // @retail 0x25c440
 void prop_view_initialize(s_prop_tracking_view *view)
 {
@@ -569,7 +578,8 @@ void prop_search_reset(long prop_ref_index)
 }
 
 // Frees the tracking record and its slot in the actor. An enemy becomes unknown again.
-// Other props in state 2 or higher return to perception state 1.
+// Other props return to the perceived state if the actor has just lost them,
+// remembers them or is regaining contact with them.
 // @retail 0x25c780
 void prop_tracking_release(long actor_index, long prop_ref_index)
 {
@@ -611,7 +621,7 @@ void actor_forget_prop(long prop_ref_index, long actor_index)
 	datum->notice_progress = 0.f;
 }
 
-// Returns a detection level of three for a recent event of type 3 and zero otherwise.
+// Returns detection level 3 for a recent scripted event (type 3) and zero otherwise.
 // @retail 0x25cca0
 short prop_ref_get_event_priority(long prop_ref_index)
 {
@@ -632,11 +642,11 @@ void prop_search_finish(long prop_ref_index, short reason, long actor_index)
 {
 	// The actor index stays on the stack to match the original's code.
 	long const *actor_reference = &actor_index;
-	s_actor_view *actor = (s_actor_view *)(g_actors->data + (*actor_reference & 0xffff) * sizeof(s_actor_view));
+	s_actor_view *actor = (s_actor_view *)(g_actors->data + (*actor_reference & k_record_pool_index_mask) * sizeof(s_actor_view));
 
 	if (prop_ref_index != NONE)
 	{
-		s_prop_datum *datum = (s_prop_datum *)(g_prop_references->data + (prop_ref_index & 0xffff) * sizeof(s_prop_datum));
+		s_prop_datum *datum = (s_prop_datum *)(g_prop_references->data + (prop_ref_index & k_record_pool_index_mask) * sizeof(s_prop_datum));
 		s_prop_tracking_view *view = prop_view_get_by_index(prop_ref_index);
 
 		if (view)
@@ -669,7 +679,7 @@ void prop_search_finish(long prop_ref_index, short reason, long actor_index)
 
 				if (started)
 				{
-					((s_ai_prop *)(g_props->data + (datum->prop_index & 0xffff) * sizeof(s_ai_prop)))->was_search_outcome_announced = true;
+					((s_ai_prop *)(g_props->data + (datum->prop_index & k_record_pool_index_mask) * sizeof(s_ai_prop)))->was_search_outcome_announced = true;
 				}
 			}
 		}
@@ -729,6 +739,7 @@ void actor_forget_remembered_props(long actor_index)
 	}
 }
 
+// Return the observation the actor uses for this reference.
 // @retail 0x25d670
 s_actor_object_observation *prop_state_get_by_index(long prop_ref_index)
 {
@@ -755,7 +766,7 @@ s_actor_object_observation *prop_state_get_from_ref(s_prop_datum *datum)
 // @retail 0x25d700
 s_prop_tracking_view *prop_view_get_by_index(long prop_ref_index)
 {
-	long slot_index = prop_ref_index & 0xffff;
+	long slot_index = prop_ref_index & k_record_pool_index_mask;
 	s_prop_tracking_view *result = NULL;
 	s_prop_datum *datum = (s_prop_datum *)(g_prop_references->data + slot_index * sizeof(s_prop_datum));
 	if (datum->tracking_index != NONE)
@@ -800,6 +811,7 @@ bool prop_has_unchecked_position(s_prop_datum *datum)
 	return false;
 }
 
+// Keep this lookup out of line in its callers.
 __declspec(noinline) bool prop_is_marked_unreachable(long prop_ref_index);
 
 // Checks whether the tracking view still records a failed attempt to reach the target.
@@ -820,6 +832,7 @@ bool prop_is_marked_unreachable(long prop_ref_index)
 // @retail 0x25da00
 bool prop_is_last_position_checked(s_prop_node_view *node)
 {
+	// The tracking lookup takes the full reference behind the node view.
 	s_prop_datum *datum = (s_prop_datum *)node;
 
 	if (datum->state >= _prop_remembered)
@@ -833,10 +846,11 @@ bool prop_is_last_position_checked(s_prop_node_view *node)
 	return false;
 }
 
-// The function reads the index before the pool pointer. The prop_get macro reverses those loads.
+// Returns the shared prop. The caller must supply a live index.
+// This function reads the index before the pool pointer. The prop_get macro reverses those loads.
 PRIVATE __forceinline s_ai_prop *prop_get_by_index(long prop_index)
 {
-	return (s_ai_prop *)(g_props->data + (prop_index & 0xffff) * sizeof(s_ai_prop));
+	return (s_ai_prop *)(g_props->data + (prop_index & k_record_pool_index_mask) * sizeof(s_ai_prop));
 }
 
 // A tracked prop can be remembered unless its actor is a mounted weapon (class 15) or a passenger
@@ -887,8 +901,8 @@ short actor_forget_tracked_props(long actor_index)
 	return count;
 }
 
-/* Makes actors inactive for over 15 seconds and outside the loaded structure BSP forget their tracked
-   props, freeing the tracking records.
+/* Frees tracking records by making sleeping actors forget the props they track.
+   First try actors asleep for over 15 seconds and outside the loaded part of the level.
    If fewer than five records have been freed after a full pass, the next pass accepts either condition,
    then any inactive actor. Returns true if at least one record was freed. */
 // @retail 0x25db60
@@ -938,9 +952,9 @@ bool prop_tracking_reclaim_inactive()
 	return count > 0;
 }
 
-/* Starts to track a prop. It takes a free slot of the actor's eight, or the slot with the lowest priority
-   below the given one (of equal ones the one sampled longest ago), whose prop the actor then forgets.
-   Returns the tracking index or NONE. */
+/* Returns the new tracking index or NONE. Use a free or stale slot among the actor's eight
+   if available. Otherwise forget the lowest-priority prop below the requested priority.
+   Break ties by evicting the one sampled longest ago. */
 // @retail 0x25c570
 long prop_tracking_allocate(long actor_index, long prop_ref_index, short priority)
 {
@@ -950,7 +964,6 @@ long prop_tracking_allocate(long actor_index, long prop_ref_index, short priorit
 	long best_time = NONE;
 	short best_priority = NONE;
 	short i;
-
 
 	// Prefer a free or stale slot. Otherwise evict the oldest of the lowest priorities.
 	for (i = 0; i < k_actor_tracked_prop_limit; i++)
@@ -1084,8 +1097,10 @@ void actor_remember_prop(long prop_ref_index)
 	}
 }
 
-// Shared awareness (state 1) skips individual perception tests except for enemies and player-controlled
-// props of nonzero kind. The redundant comparison with awareness_state matches the original's code.
+// Returns true if the actor can test its own perception of the prop.
+// Any type qualifies unless the clump currently perceives the prop. In that case only
+// enemies, player-controlled allies and player-controlled projectiles qualify.
+// The redundant comparison with awareness_state matches the original's code.
 // @retail 0x25d610
 bool prop_ref_can_test_perception(s_prop_datum *datum)
 {
@@ -1240,18 +1255,12 @@ void actor_yield_vehicle_seat(long player_index, long actor_index)
 	}
 }
 
-// The movement settings supply the chance to dive.
-struct s_character_dive_settings
-{
-	byte unknown00[0xc];
-	real dive_chance;
-};
-
 // Rates how well the actor hears a prop. Deaf squads hear nothing. Otherwise gunfire and
 // _prop_event_also_audible get the highest rating. For other sounds, mounted weapons are silent and
 // occupants use the vehicle's sound. The same-noise campaign modifier removes the range penalty for sound type.
 // @retail 0x25cb60
-short prop_rate_audibility(long listener_index, long object_index, short event_type, void *origin, void *point, s_location const *location, short perception_mode)
+short prop_rate_audibility(long listener_index, long object_index, short event_type,
+	s_actor_perception_origin const *listener_sample, point3f const *sound_point, s_location const *location, short perception_mode)
 {
 	s_actor_view *listener = actor_get(listener_index);
 	s_squad_datum *squad = listener->squad_index != NONE ? squad_get(listener->squad_index) : NULL;
@@ -1278,22 +1287,23 @@ short prop_rate_audibility(long listener_index, long object_index, short event_t
 		source = (s_slot_object_view *)object_try_get(source_index, k_object_unit_mask);
 		if (source)
 		{
-			s_unit_definition *definition = (s_unit_definition *)g_tag_instances[source->tag_index & 0xffff].bytes;
+			s_unit_definition *definition = (s_unit_definition *)g_tag_instances[source->tag_index & k_tag_index_mask].bytes;
 			short sound_type = g_current_game->game_type == _game_state_campaign &&
 				g_campaign_modifiers_active[_campaign_modifier_same_noise] ?
 				k_full_volume : definition->unit.constant_sound_volume;
-			result = actor_rate_audibility(listener_index, (s_actor_perception_origin const *)origin, (point3f const *)point, location, sound_type, perception_mode);
+			result = actor_rate_audibility(listener_index, listener_sample, sound_point, location, sound_type, perception_mode);
 		}
 	}
 	return result;
 }
 
 // Rates how well the actor sees a prop, from 0 (not at all) to 3. An actor of a blind squad, in activity
-// mode 1 or with suppressed perception sees nothing. Camouflage above a strength of 0.05 for a player and
+// mode 1 (low) or with suppressed perception sees nothing. Camouflage above a strength of 0.05 for a player and
 // 0.8 for others hides an enemy at any distance and a friendly player beyond 4 units. Where the actor faces
 // matters only for an enemy or a projectile that it does not perceive already.
 // @retail 0x25c9d0
-short prop_rate_visibility(long actor_index, long prop_ref_index, bool is_player, short perception_mode, void *origin, byte *motion, long out_of_range)
+short prop_rate_visibility(long actor_index, long prop_ref_index, bool is_player, short perception_mode,
+	s_actor_perception_origin const *observer_sample, byte *prop_motion_bytes, long out_of_range)
 {
 	short result;
 	s_squad_datum *squad = actor_get(actor_index)->squad_index != NONE ? squad_get(actor_get(actor_index)->squad_index) : NULL;
@@ -1325,8 +1335,11 @@ short prop_rate_visibility(long actor_index, long prop_ref_index, bool is_player
 			detection_tier = k_fast_notice_tier;
 		else
 			detection_tier = actor_get(actor_index)->activity_mode >= _activity_alert;
-		result = actor_rate_visual_detection((point3f const *)origin, actor_index, &((s_prop_motion_sample const *)motion)->sight_point,
-			&((s_prop_motion_sample const *)motion)->position, _posture_2, (short)perception_mode, use_facing, (bool *)out_of_range);
+		// The caller passes the motion sample as bytes and the optional flag as an address.
+		result = actor_rate_visual_detection(&observer_sample->sight_point, actor_index,
+			&((s_prop_motion_sample const *)prop_motion_bytes)->sight_point,
+			&((s_prop_motion_sample const *)prop_motion_bytes)->position, _posture_full_sight_range,
+			(short)perception_mode, use_facing, (bool *)out_of_range);
 	}
 	return result;
 }
@@ -1338,6 +1351,7 @@ short prop_rate_visibility(long actor_index, long prop_ref_index, bool is_player
 // @retail 0x25b910
 void actor_set_dive_eligibility(long actor_index, long prop_ref_index)
 {
+	// Hazard and unit fields belong to the full actor record.
 	s_actor_view *actor = (s_actor_view *)actor_prop_view_get(actor_index);
 	long object_index = prop_ref_get(prop_ref_index)->object_index;
 	long current_index = actor->hazard_prop_ref_index;
@@ -1357,7 +1371,7 @@ void actor_set_dive_eligibility(long actor_index, long prop_ref_index)
 		else if (actor->hazard_allegiance == _hazard_hostile_or_unassigned && actor->hazard_type != _hazard_unit &&
 			actor->hazard_type != _hazard_damaged_vehicle)
 		{
-			s_character_dive_settings *character = (s_character_dive_settings *)character_movement_settings_get(actor->character_index);
+			s_character_movement_view *character = (s_character_movement_view *)character_movement_settings_get(actor->character_index);
 
 			actor->can_dive = character->dive_chance > random_draw_fraction(&g_random_seeds->deterministic_seed);
 		}
@@ -1455,7 +1469,7 @@ bool prop_state_update_from_object(s_actor_object_observation *state, long objec
 			state->is_flying = ((s_biped_record *)root)->physics_mode == _biped_physics_flying;
 			break;
 		case _object_kind_vehicle:
-			state->is_flying = ((((s_vehicle_tag_definition *)g_tag_instances[root->tag_index & 0xffff].bytes)->flags >> _vehicle_flying_bit) & 1) != 0;
+			state->is_flying = ((((s_vehicle_tag_definition *)g_tag_instances[root->tag_index & k_tag_index_mask].bytes)->flags >> _vehicle_flying_bit) & 1) != 0;
 			break;
 		case _object_kind_creature:
 			state->is_flying = (byte)((s_creature_datum *)root)->mode == _creature_physics_flying;
@@ -1532,9 +1546,9 @@ bool __stdcall actor_notice_prop(long actor_index, long prop_ref_index, short pr
 	return true;
 }
 
-// Below alert state 3, the actor places an enemy at the ally's body. It picks the first player enemy
-// or the last enemy below the fixed distance limit, which never shrinks. If the update fails it sets
-// alert state 3. Either way it requests a visit (behavior 0x64) for the next two seconds.
+// Below fast notice (alert state 3), request a visit to the ally's body for the next two seconds.
+// Place the first enemy player or the last enemy below the fixed distance limit at the body.
+// If there is no such enemy or the update fails, raise alertness to fast notice.
 // @retail 0x25b440
 void __stdcall actor_on_finding_ally_body(long actor_index, long body_prop_ref_index)
 {
@@ -1733,7 +1747,7 @@ void __stdcall actor_on_prop_sighted(long actor_index, long prop_ref_index, bool
 	}
 	else if (view)
 	{
-		s_actor_prop_view *look_override = (s_actor_prop_view *)actor;
+		s_actor_view *look_override = actor;
 		if (look_override->override_priority <= 0)
 		{
 			look_override->override_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * k_prop_look_seconds);
@@ -1759,7 +1773,7 @@ void actor_on_prop_noticed(long actor_index, long prop_ref_index, bool is_new)
 		actor_on_prop_sighted(actor_index, prop_ref_index, is_new);
 	else
 	{
-		s_actor_prop_view *look_override = (s_actor_prop_view *)actor;
+		s_actor_view *look_override = actor;
 		if (look_override->override_priority <= 0)
 		{
 			look_override->override_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second);

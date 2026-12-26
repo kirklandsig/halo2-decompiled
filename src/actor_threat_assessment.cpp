@@ -1601,7 +1601,7 @@ real actor_get_prop_notice_increment(long actor_index, long prop_ref_index, shor
 		case _prop_vehicle_without_actor:
 			result = 1.0f;
 			break;
-		case _prop_kind_8:
+		case _prop_kind_immediate_notice:
 			result = 1.0f;
 			break;
 		case _prop_enemy:
@@ -1610,7 +1610,7 @@ real actor_get_prop_notice_increment(long actor_index, long prop_ref_index, shor
 				result = 1.0f;
 				break;
 			}
-		case _prop_kind_5:
+		case _prop_kind_body_timing:
 		case _prop_enemy_body:
 		case _prop_ally_body:
 			// Enemies on foot and bodies use the same timing table.

@@ -128,7 +128,7 @@ void actor_on_path_arrival(long actor_index, bool allow_flight_landing)
 			real radius = actor_get_arrival_radius(actor_index);
 
 			s_path_node_position *firing_position =
-				(s_path_node_position *)firing_position_resolve_reference(actor->firing_position_reference);
+				&firing_position_resolve_reference(actor->firing_position_reference)->point;
 			if (path_point_world_distance(firing_position, &actor->position) <= radius + k_firing_position_arrival_margin)
 				actor->has_reached_firing_position = true;
 		}
@@ -141,7 +141,7 @@ void actor_on_path_arrival(long actor_index, bool allow_flight_landing)
 	// Only flying bipeds need an action to finish the approach.
 	if (allow_flight_landing)
 	{
-		s_object_header_view *header = &((s_object_header_view *)g_object_headers->data)[actor->unit_index & 0xffff];
+		s_object_header_view *header = &((s_object_header_view *)g_object_headers->data)[actor->unit_index & k_record_pool_index_mask];
 
 		if (header->type == _object_kind_biped)
 			physics_mode = ((s_biped_record *)header->object)->physics_mode;
@@ -391,7 +391,7 @@ static __forceinline bool goal_from_target_kind(long actor_index, s_actor_view *
 		s_prop_node_view *node = prop_node_get(prop_ref_index);
 		prop_update_path_location(prop_ref_index);
 		s_prop_state_view *state = prop_node_state(node);
-		// Flight routes aim for the torso. Sector routes use the prop's path location.
+		// Flight needs the torso from the full observation. Sector routes use the path location.
 		if (*route_mode == _route_flight)
 		{
 			actor->destination.point = ((s_actor_object_observation *)state)->torso_marker_point;
@@ -547,6 +547,7 @@ bool __stdcall actor_plan_path(long actor_index, long existing_search)
 							actor_build_path_settings(actor_index, &settings);
 							byte *buffer = ai_scratch_buffer_get();
 							s_path_search_state *state = (s_path_search_state *)buffer;
+							// The saved path location starts at the link exclusion mask.
 							path_search_initialize(state, (s_path_location *)&actor->path_exclusion_mask,
 								&settings, &source, k_no_avoidance_cache);
 							path_set_destination(state, &actor->destination, actor->destination_node, actor->destination_radius);
@@ -559,7 +560,7 @@ bool __stdcall actor_plan_path(long actor_index, long existing_search)
 									actor_remember_firing_position(actor_index, actor->firing_position_reference, false);
 							}
 							else
-								*(s_path_location *)&actor->path_exclusion_mask = ((s_path_search_state *)buffer)->location;
+								*(s_path_location *)&actor->path_exclusion_mask = state->location;
 							ai_scratch_buffer_release(buffer);
 						}
 						break;

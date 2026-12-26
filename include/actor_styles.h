@@ -37,7 +37,8 @@ void *scenario_order_get_style(s_scenario_order *order);
 /* Prefer the command script's override to the squad order. Return NULL if neither supplies a style. */
 void *actor_get_style(long actor_index);
 
-/* Returns zero when the actor has no style. */
+/* Returns the style's zero-based default choice for character settings.
+   Returns zero when the actor has no style. */
 short actor_get_style_default_index(long actor_index);
 
 /* Return the zero-based weapon range choice. A zero or negative choice uses the style default. */
