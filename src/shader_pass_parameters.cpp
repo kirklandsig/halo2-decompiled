@@ -392,6 +392,7 @@ void shader_load_fixed_vertex_values(s_render_reset_state *shader, word const *r
 		dword *base = outputs.banks[bank & 1];
 		dword *out = base + slot * 4;
 		dword *source = values + target->source * 4;
+		// Even a single component marks the whole slot for upload.
 		dword *mask = outputs.masks[bank & 1];
 		*mask |= 1 << slot;
 		switch (SHADER_VERTEX_VALUE_COMPONENT((dword)target->destination))
@@ -681,6 +682,7 @@ bool shader_texture_transform_get_components(s_render_reset_state const *shader,
 	real scale_v = texture->scale_v;
 	transform4x3f matrix;
 	memset(&matrix, 0, sizeof(matrix));
+	// The shader ignores rotations under 0.0001 turns.
 	if (!(fabs(texture->rotation) < 0.0001f))
 	{
 		sine = sinf(texture->rotation * k_radians_per_turn);
@@ -1156,6 +1158,7 @@ bool shader_input_get_components(s_render_reset_state const *shader, real *out, 
 	}
 	else if (component == _shader_value_color)
 	{
+		// The color leaves the fourth component untouched.
 		out[0] = shader->vectors[index].red;
 		out[1] = shader->vectors[index].green;
 		out[2] = shader->vectors[index].blue;
@@ -1289,6 +1292,7 @@ void __stdcall shader_apply_animated_render_states(s_render_reset_state *shader,
 		s_texture_stage_parameter const *setting = &g_shader_render_state_parameter_table[target->render_state];
 		if (target->render_state_type == _shader_input_scalar)
 		{
+			// A scalar curve maps the fraction between its limits.
 			s_function_data const *curve = &parameter->function;
 			real value = shader_function_evaluate(curve, parameter->input_index, parameter->range_index, parameter->period);
 			s_function_header *header = curve->header;
@@ -1301,6 +1305,7 @@ void __stdcall shader_apply_animated_render_states(s_render_reset_state *shader,
 					value = 1.0f;
 				value = (high - low) * value + low;
 			}
+			// The device takes an alpha byte, real or rounded integer.
 			switch (setting->value_type)
 			{
 			case _shader_state_value_alpha:
@@ -1322,6 +1327,7 @@ void __stdcall shader_apply_animated_render_states(s_render_reset_state *shader,
 		}
 		else
 		{
+			// The fraction selects a color without changing opacity.
 			s_function_data const *curve = &parameter->function;
 			real value = shader_function_evaluate(curve, parameter->input_index, parameter->range_index, parameter->period);
 			dword color = tag_function_get_packed_color((s_tag_data const *)curve, value);
@@ -1407,6 +1413,7 @@ void __stdcall shader_apply_animated_sampler_states(s_render_reset_state *shader
 	s_shader_value_target *target = TABLE_ENTRY(s_shader_value_target, material->animated_targets, range->index());
 	for (long i = 0; i < (long)range->count(); ++i)
 	{
+		// The first curve in the range drives this sampler setting.
 		material = shader->material;
 		word selection = material->curve_ranges[target->source];
 		short index = material->curves[SHADER_RANGE_FIRST(selection)].parameter_index;
@@ -1415,6 +1422,7 @@ void __stdcall shader_apply_animated_sampler_states(s_render_reset_state *shader
 		s_function_data const *curve = &parameter->function;
 		if (target->sampler_state_type == _shader_input_scalar)
 		{
+			// The curve's limits turn a fraction into a sampler value.
 			real value = shader_function_evaluate(curve, parameter->input_index, parameter->range_index, parameter->period);
 			s_function_header *header = curve->header;
 			if (!(header->flags & k_function_output_kind_mask))
@@ -1447,6 +1455,7 @@ void __stdcall shader_apply_animated_sampler_states(s_render_reset_state *shader
 		}
 		else
 		{
+			// The texture stage keeps its opacity when the color changes.
 			real value = shader_function_evaluate(curve, parameter->input_index, parameter->range_index, parameter->period);
 			dword color = tag_function_get_packed_color((s_tag_data const *)curve, value);
 			dword previous;
@@ -1639,6 +1648,7 @@ void shader_inputs_refresh(s_render_reset_state *shader)
 	for (long mask = 0; mask < 2; ++mask)
 		vector_pending[mask] = shader->dirty_vector_mask[mask] & shader->vector_mask[mask];
 	switches_pending = shader->pending_switches & shader->switch_mask;
+	// Each scalar bit selects one value, such as shadow opacity.
 	for (long mask = 0; mask < 2; ++mask)
 	{
 		dword remaining = scalar_pending[mask];
@@ -1653,6 +1663,7 @@ void shader_inputs_refresh(s_render_reset_state *shader)
 			shader->dirty_scalar_mask[index >> 5] &= ~(1 << (index & 31));
 		}
 	}
+	// A single bit refreshes all three components of a vector.
 	for (long mask = 0; mask < 2; ++mask)
 	{
 		dword remaining = vector_pending[mask];
@@ -1667,6 +1678,7 @@ void shader_inputs_refresh(s_render_reset_state *shader)
 			shader->dirty_vector_mask[index >> 5] &= ~(1 << (index & 31));
 		}
 	}
+	// Light and material switches select parts of the pixel program.
 	dword remaining = switches_pending;
 	while (remaining)
 	{

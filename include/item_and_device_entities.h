@@ -64,7 +64,7 @@ public:
 	virtual bool v28(long object_index) { return true; }
 
 	/* Even after creation, try nearby positions if rounding would move the object outside the world. */
-	virtual bool v33() { return true; }
+	virtual bool should_keep_position_inside_world() { return true; }
 
 	/* Writes the common creation fields to the stream. */
 	virtual void v12(long data_size, s_entity_info *info, long observers, s_bitstream *stream);
@@ -201,10 +201,10 @@ public:
 	}
 
 	/* Only at creation does the writer try to correct rounding that moves a device outside the world. */
-	virtual bool v33() { return false; }
+	virtual bool should_keep_position_inside_world() { return false; }
 
 	/* Discards smoothed motion. */
-	virtual void v35(long state_size, s_entity_data *state, long *block) {}
+	virtual void set_smoothing(long state_size, s_entity_data *state, long *block) {}
 
 	/* Builds the common state with both position values at zero. */
 	virtual bool v19(long data_size, long info, long state_size, s_entity_data *state);
@@ -228,7 +228,7 @@ public:
 	virtual long v5();
 
 	/* Returns false and leaves the motion block untouched. */
-	virtual bool v34(long state_size, s_entity_data *source, long *block);
+	virtual bool get_smoothing(long state_size, s_entity_data *source, long *block);
 	virtual void v10(s_creation_request *request, long observers, long size, char *buffer);
 	virtual void v11(long entity, long pending_update, long bits);
 };

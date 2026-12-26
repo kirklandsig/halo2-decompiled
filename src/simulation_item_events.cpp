@@ -336,7 +336,7 @@ long c_device_type::v5()
 
 // A device has no smoothed motion to keep.
 // @retail 0xa4090
-bool c_device_type::v34(long state_size, s_entity_data *source, long *block)
+bool c_device_type::get_smoothing(long state_size, s_entity_data *source, long *block)
 {
 	return false;
 }

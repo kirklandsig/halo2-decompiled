@@ -771,6 +771,7 @@ void simulation_event_send_damage_aftermath(long object_index, s_damage_report c
 			player = object->controlling_player;
 		if ((mask & k_object_unit_mask) || ((1u << type) & k_object_crate_flag))
 		{
+			// A hit between players can qualify even without damage or push.
 			real strength = damage_effect_tag->impulse * definition->acceleration_scale;
 			bool send = strength > k_minimum_damage_impulse;
 			if (!send && (mask & k_object_unit_mask) && !TEST_FIELD_BIT(object->body_depleted))
@@ -779,6 +780,7 @@ void simulation_event_send_damage_aftermath(long object_index, s_damage_report c
 				send = player != NONE && report->owner.player_index != NONE && report->owner.player_index != player;
 			if (send && simulation_object_get_owned_entity(object_index) != NONE)
 			{
+				// The message can identify the player even after their object disappears.
 				long objects[k_event_object_pair_count];
 				objects[0] = object_index;
 				long attacker_object_index = report->owner.object_index;
@@ -788,6 +790,7 @@ void simulation_event_send_damage_aftermath(long object_index, s_damage_report c
 				memset(&message, 0, sizeof(message));
 				message.damage_definition_index = definition_index;
 				message.attacker_slot_index = report->owner.player_index_low;
+				// Tiny direction vectors drop out of the message.
 				message.direction = report->direction;
 				if (vector3f_normalize_get_length(&message.direction) > k_minimum_damage_direction_length)
 					message.has_direction = true;

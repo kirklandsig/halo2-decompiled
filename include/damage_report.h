@@ -97,7 +97,7 @@ struct s_damage_report
 	s_damage_owner owner;
 	vector3f direction; /* blast direction at the node or direction of a direct hit */
 	point3f origin; /* remote playback uses the target position */
-	byte unknown30[4];
+	byte unused_real[4]; /* Remote playback writes zero here. Nothing reads it. */
 	real scale; /* event scale times damage multiplier, also used for the screen flash and player stun */
 	real feedback_scale; /* scales controller rumble, camera kick and shake */
 	union

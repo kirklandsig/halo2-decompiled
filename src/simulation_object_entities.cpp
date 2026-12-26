@@ -189,7 +189,7 @@ bool c_object_type_definition::v6(s_simulation_entity *entity)
 
 // An object index alone is insufficient until creation succeeds.
 // @retail 0xa5bb0
-bool c_object_type_definition::v7(s_simulation_entity *entity)
+bool c_object_type_definition::has_live_object(s_simulation_entity *entity)
 {
 	if (entity->object_index != NONE && entity->has_game_entity)
 	{
@@ -280,7 +280,7 @@ bool c_object_type_definition::v14(long is_creation, long requested_flags, long 
 {
 	bool result = false;
 	if (simulation_object_write_update(is_creation, requested_flags & k_object_update_mask, written_flags,
-		state, output_stream, v33(), reserved_bits))
+		state, output_stream, should_keep_position_inside_world(), reserved_bits))
 	{
 		result = true;
 	}
@@ -540,14 +540,14 @@ void c_object_type_definition::v31(long object_index, long flags, long state_siz
 // After creation the base type skips the search for a nearby interior point when rounding
 // a position moves it outside the world.
 // @retail 0x9bed0
-bool c_object_type_definition::v33()
+bool c_object_type_definition::should_keep_position_inside_world()
 {
 	return false;
 }
 
 // Read the smoothed motion from the state.
 // @retail 0xa0410
-bool c_object_type_definition::v34(long state_size, s_entity_data *source, long *block)
+bool c_object_type_definition::get_smoothing(long state_size, s_entity_data *source, long *block)
 {
 	memcpy(block, source->smoothing, sizeof(source->smoothing));
 	return true;
@@ -555,7 +555,7 @@ bool c_object_type_definition::v34(long state_size, s_entity_data *source, long 
 
 // Remember the smoothed motion for the next update.
 // @retail 0x9dcd0
-void c_object_type_definition::v35(long state_size, s_entity_data *state, long *block)
+void c_object_type_definition::set_smoothing(long state_size, s_entity_data *state, long *block)
 {
 	memcpy(state->smoothing, block, sizeof(state->smoothing));
 }
@@ -1082,7 +1082,7 @@ bool item_type_write_update(c_object_type_definition *definition, long is_creati
 	long const *reserve_reference = &reserve;
 	long total_reserve = reserve + k_item_extra_field_count;
 	if (simulation_object_write_update(is_creation, requested & k_object_update_mask, (long)written,
-		state, (long)stream, definition->v33(), total_reserve))
+		state, (long)stream, definition->should_keep_position_inside_world(), total_reserve))
 	{
 		s_flags_writer writer;
 		flags_writer_initialize(&writer, stream, k_item_rest_field, k_item_extra_field_count,
@@ -1109,7 +1109,7 @@ bool c_projectile_type::v14(long is_creation, long requested_flags, long written
 	long const *reserve_reference = &reserved_bits;
 	long reserve = reserved_bits + k_item_extra_field_count;
 	if (simulation_object_write_update(is_creation, requested_flags & k_object_update_mask, written_flags,
-		state, output_stream, v33(), reserve))
+		state, output_stream, should_keep_position_inside_world(), reserve))
 	{
 		s_flags_writer writer;
 		s_bitstream *stream = (s_bitstream *)output_stream;
@@ -1143,7 +1143,7 @@ bool c_device_type::v14(long is_creation, long requested_flags, long written_fla
 	long const *reserve_reference = &reserved_bits;
 	long reserve = reserved_bits + k_device_extra_field_count;
 	if (simulation_object_write_update(is_creation, requested_flags & k_object_update_mask, written_flags,
-		state, output_stream, v33(), reserve))
+		state, output_stream, should_keep_position_inside_world(), reserve))
 	{
 		s_flags_writer writer;
 		s_bitstream *stream = (s_bitstream *)output_stream;

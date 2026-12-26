@@ -81,6 +81,7 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 	s_object_common_datum *object = REPLICATED_OBJECT(object_index);
 	long changed = 0;
 
+	// Body depletion determines whether the object counts as dead.
 	if (flags & k_object_dead_flag)
 	{
 		bool body_depleted = (object->vitality_flags >> (long)_vitality_body_depleted_bit) & 1;
@@ -91,6 +92,7 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 		}
 	}
 
+	// Only unattached objects report their own position and orientation.
 	if (object->parent_index == NONE)
 	{
 		if (flags & k_object_position_flag)
@@ -162,6 +164,7 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 		}
 	}
 
+	// Body and shield can resume recharging before their vitality changes.
 	if (flags & k_object_body_vitality_flag)
 	{
 		real vitality = PIN_REAL(object->body_vitality, k_minimum_body_vitality, k_maximum_body_vitality);
@@ -186,6 +189,7 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 		}
 	}
 
+	// A change to one region marks the whole set for transmission.
 	if (flags & k_object_regions_flag)
 	{
 		s_object_common_datum *current = REPLICATED_OBJECT(object_index);

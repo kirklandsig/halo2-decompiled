@@ -269,7 +269,7 @@ public:
 	   v7 requires both an object index and successful creation in the game.
 	   The base v8 allows creation without waiting for other entities. */
 	virtual bool v6(s_simulation_entity *entity);
-	virtual bool v7(s_simulation_entity *entity);
+	virtual bool has_live_object(s_simulation_entity *entity);
 	virtual bool v8(long entity, long observers);
 
 	/* Estimate creation bits, describe relevance in the supplied buffer, and estimate the smallest
@@ -325,11 +325,11 @@ public:
 	virtual bool v32(long object_index);
 
 	/* Whether to try to keep rounded positions inside the world after creation. The default is false. */
-	virtual bool v33();
+	virtual bool should_keep_position_inside_world();
 
 	/* Copy the local smoothing state out of the entity and back into it. */
-	virtual bool v34(long state_size, s_entity_data *source, long *block);
-	virtual void v35(long state_size, s_entity_data *state, long *block);
+	virtual bool get_smoothing(long state_size, s_entity_data *source, long *block);
+	virtual void set_smoothing(long state_size, s_entity_data *state, long *block);
 };
 
 /* A turret takes the first unclaimed child of the mount with the right definition. Advancing the

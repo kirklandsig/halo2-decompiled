@@ -237,6 +237,7 @@ void simulation_event_send_projectile_impact(long projectile_index, vector3f con
 		s_object_common_datum *projectile = EVENT_OBJECT(projectile_index);
 		if (projectile->replication_entity_index != NONE)
 		{
+			// A replicated target lets other machines identify the struck node.
 			long target_index;
 			if (collision->type == _collision_hit_object && (target_index = collision->struck_object_index) != NONE &&
 				EVENT_OBJECT(target_index)->replication_entity_index != NONE)
@@ -263,6 +264,7 @@ void simulation_event_send_projectile_impact(long projectile_index, vector3f con
 			}
 			else
 			{
+				// Hits on unreplicated objects travel as world impacts.
 				struct
 				{
 					long target_index;

@@ -56,7 +56,7 @@ static inline long simulation_entity_get_object_index(long entity_index)
 		s_simulation_entity *entity = simulation_entity_try_get(&world->database->table, entity_index);
 		if (entity)
 		{
-			if (((s_entity_definitions *)g_simulation_definition_registry)->definitions[entity->handler_index]->v7(
+			if (((s_entity_definitions *)g_simulation_definition_registry)->definitions[entity->handler_index]->has_live_object(
 				(s_simulation_entity *)entity) &&
 				entity->object_index != NONE)
 				object_index = entity->object_index;

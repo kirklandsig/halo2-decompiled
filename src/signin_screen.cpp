@@ -193,6 +193,7 @@ void c_4way_signin_screen::update_tree()
 				text->widget_text_set_from_screen(_text_controller_missing);
 			}
 		}
+		// Signed-in players see the hint even when offline.
 		text = (c_label_widget_base *)find_child(_ui_widget_label, (short)hint_label, false);
 		if (text)
 		{

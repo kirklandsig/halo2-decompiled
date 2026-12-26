@@ -394,7 +394,7 @@ bool c_unit_type::v14(long is_creation, long requested_flags, long written_flags
 	bool result = false;
 	long object_reserved_bits = reserved_bits + k_unit_extra_field_count;
 	if (simulation_object_write_update(is_creation, requested_flags & k_object_update_mask, written_flags,
-		state, output_stream, v33(), object_reserved_bits))
+		state, output_stream, should_keep_position_inside_world(), object_reserved_bits))
 	{
 		s_flags_writer writer;
 		s_bitstream *stream = (s_bitstream *)output_stream;

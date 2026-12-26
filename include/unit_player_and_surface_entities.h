@@ -119,7 +119,7 @@ public:
 	virtual long v4();
 	virtual long v5() { return 0; }
 	virtual bool v6(long entity) { return true; }
-	virtual bool v7(long entity) { return false; }
+	virtual bool has_live_object(long entity) { return false; }
 	virtual bool v8(long entity, long observers) { return true; }
 
 	virtual void v9(long entity, long observers, long *bits);
@@ -173,7 +173,7 @@ public:
 	virtual long v4() { return 1; }
 	virtual long v5() { return 1; }
 	virtual bool v6(long entity) { return true; }
-	virtual bool v7(long entity) { return false; }
+	virtual bool has_live_object(long entity) { return false; }
 	virtual bool v8(long entity, long observers) { return true; }
 
 	virtual void v9(long entity, long observers, long *bits);

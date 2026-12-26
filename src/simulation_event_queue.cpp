@@ -362,6 +362,7 @@ void simulation_controller_set_action(s_simulation_controller *controller, s_pla
 {
 	if (controller->control_mode != _control_local_client && controller->control_mode != _control_send_only)
 	{
+		// The local action loses the same precision as a transmitted one.
 		byte buffer[sizeof(s_player_action)];
 		s_bitstream stream;
 		stream.data = buffer;
@@ -387,6 +388,7 @@ void simulation_controller_set_action(s_simulation_controller *controller, s_pla
 	}
 	else
 	{
+		// The controller keeps the full action even without a host view.
 		c_control_replicator *destination = 0;
 		c_simulation_view *view = 0;
 		s_view_iterator iterator = { k_authority_view_mask, 0 };
@@ -400,6 +402,7 @@ void simulation_controller_set_action(s_simulation_controller *controller, s_pla
 			PLAYER_DATUM_AT(controller->datum_index)->unit_index);
 		s_player_object_motion motion;
 		bool valid = simulation_player_get_motion(controller->datum_index, &motion);
+		// Only a local client sends motion alongside the controls.
 		if (destination)
 		{
 			long index = controller->player_index;

@@ -112,7 +112,7 @@ struct s_surface_break_parameters
 	vector3f direction;
 	byte unknown48[0x34];
 	short material_index;
-	byte unknown7e[10];
+	byte shot_and_material_data[10]; /* Shot identifier, material response and attack category in s_damage_event. */
 };
 CHECK_SIZE(s_surface_break_parameters, 0x88);
 CHECK_OFFSET(s_surface_break_parameters, origin, 0x30);
@@ -129,7 +129,7 @@ bool c_breakable_surface_damage_event_definition::v11(long entity_count, long co
 		s_surface_break_parameters damage;
 		memset((byte *)&damage + (long)sizeof(damage.definition_index), 0,
 			offsetof(s_surface_break_parameters, material_index) - sizeof(damage.definition_index));
-		memset(damage.unknown7e, 0, sizeof(damage.unknown7e));
+		memset(damage.shot_and_material_data, 0, sizeof(damage.shot_and_material_data));
 		damage.leaf_index = event->leaf_index;
 		damage.cluster_and_bsp = event->cluster_and_bsp;
 		damage.origin = event->origin;
@@ -255,7 +255,7 @@ bool c_damage_aftermath_event_definition::v11(long entity_count, long const *ent
 			report.hit_node_index = input->hit_node_index;
 			report.shield_damage = input->shield_damage;
 			report.damage_kind = input->damage_kind_and_modifier;
-			*(real *)report.unknown30 = 0.0f;
+			*(real *)report.unused_real = 0.0f;
 			// The event omits the damage origin and distance. Use the target's position here.
 			object_get_world_position(object_index, &report.origin);
 			report.distance = 0.0f;

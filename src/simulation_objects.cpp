@@ -281,7 +281,7 @@ bool simulation_object_get_smoothing(long *block, long index)
 			{
 				long type = entity->handler_index;
 				s_entity_definitions *definitions = (s_entity_definitions *)g_simulation_definition_registry;
-				if (definitions->definitions[type]->v34(entity->state_size, entity->object_state, block))
+				if (definitions->definitions[type]->get_smoothing(entity->state_size, entity->object_state, block))
 					result = true;
 			}
 		}
@@ -305,7 +305,7 @@ void simulation_object_set_smoothing(long index, long *block)
 			{
 				long type = entity->handler_index;
 				s_entity_definitions *definitions = (s_entity_definitions *)g_simulation_definition_registry;
-				definitions->definitions[type]->v35(entity->state_size, entity->object_state, block);
+				definitions->definitions[type]->set_smoothing(entity->state_size, entity->object_state, block);
 			}
 		}
 	}
