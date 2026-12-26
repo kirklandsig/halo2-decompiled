@@ -846,7 +846,7 @@ struct s_actor_view
 	/* Animation and controls sent to the unit. */
 	long last_jump_attempt_time;
 	long animation_mode;
-	long unknown800; /* Reset to NONE, never sent to the unit. */
+	long unused_control_value; /* Reset to NONE, never sent to the unit. */
 	byte unknown804[8];
 	short output_aiming_mode;
 	byte unknown80e[2];
@@ -1169,7 +1169,7 @@ CHECK_OFFSET(s_actor_view, firing_position_history, 0x400);
 CHECK_OFFSET(s_actor_view, goal_type, 0x4ac);
 CHECK_OFFSET(s_actor_view, has_attempted_path_search, 0x506);
 CHECK_OFFSET(s_actor_view, animation_mode, 0x7fc);
-CHECK_OFFSET(s_actor_view, unknown800, 0x800);
+CHECK_OFFSET(s_actor_view, unused_control_value, 0x800);
 CHECK_OFFSET(s_actor_view, output_aiming_mode, 0x80c);
 CHECK_OFFSET(s_actor_view, primary_weapon_trigger, 0x820);
 CHECK_OFFSET(s_actor_view, offhand_weapon_trigger, 0x824);

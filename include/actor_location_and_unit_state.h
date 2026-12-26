@@ -1,11 +1,13 @@
-/* When the structure BSP changes, actors relocate themselves and their known props.
+/* When the loaded section of the level (BSP) changes, actors relocate themselves and their
+   props, the objects and swarms they know about.
    An actor also tracks combat and can request cloaking or death for its unit. */
 
 #ifndef ACTOR_LOCATION_AND_UNIT_STATE_H
 #define ACTOR_LOCATION_AND_UNIT_STATE_H
 
-/* Releases firing positions before testing whether the actor can activate in g_scenario_loaded_structure.
-   On success, updates the actor's and known props' locations and marks investigation searches for restart. */
+/* Returns whether the actor can activate in g_scenario_loaded_structure.
+   Before testing activation, mark investigation searches to restart at the last known
+   position and release firing positions. On success, update the actor's and props' locations. */
 bool __fastcall actor_update_bsp_locations(long actor_index);
 
 /* An awake actor counts as engaged above _threat_search_complete for up to 20 seconds

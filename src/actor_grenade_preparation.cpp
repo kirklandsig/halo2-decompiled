@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Plans a grenade throw for actor_update_weapon_fire and starts the countdown once the trajectory is clear.
-   Each successful recheck resets the countdown before the actor requests the throw. */
+/* Plans a grenade throw for actor_update_weapon_fire. A clear trajectory gives the actor one
+   second to attempt the throw. Each successful recheck renews that time before the request. */
 
 #include "base_definitions.h"
 #include "actor_datum.h"

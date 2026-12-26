@@ -12,6 +12,7 @@
 #include "collision_flags.h"
 #include "object_kinds.h"
 #include "base_definitions.h"
+#include "tag_links.h"
 #include "actor_datum.h"
 #include "unit_record.h"
 #include "globals.h"
@@ -62,7 +63,8 @@ PRIVATE __forceinline bool actor_can_use_delayed_special(s_actor_moving *actor)
 	return result;
 }
 
-// Check the tracked threat before rolling for a special attack.
+// Check the tracked threat before rolling for a special attack. A prop is an object or swarm
+// the actor knows about.
 // @retail 0x1fdbf0
 bool actor_can_attempt_special_fire(long actor_index, short special_type)
 {
@@ -111,7 +113,7 @@ s_weapon_definition *actor_lookup_equipped_weapon_tag(long actor_index)
 	{
 		s_moving_object *weapon = moving_object_get(weapon_index);
 
-		result = (s_weapon_definition *)g_tag_instances[weapon->tag_index & 0xffff].bytes;
+		result = (s_weapon_definition *)g_tag_instances[weapon->tag_index & k_tag_index_mask].bytes;
 	}
 	return result;
 }
@@ -147,11 +149,12 @@ bool actor_start_initial_fire_delay(long actor_index, s_character_weapon_setting
 // @retail 0x1fed70
 void actor_set_recovery_time(long actor_index, s_combat_blend_values const *range)
 {
-	s_actor_moving *actor = actor_moving_get(actor_index);
+	// Keep the movement lookup for code generation. The full actor also gives the team.
+	s_actor_view *actor = (s_actor_view *)actor_moving_get(actor_index);
 	double upper = range->maximum_separation_time;
 	double lower = range->minimum_separation_time;
 	real seconds = (real)(lower + (upper - lower) * slot_random());
-	seconds *= game_get_allegiance_modifier(k_burst_recovery_row, ((s_actor_view *)actor)->team);
+	seconds *= game_get_allegiance_modifier(k_burst_recovery_row, actor->team);
 	actor->firing_state_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second * seconds);
 }
 
@@ -171,7 +174,7 @@ void actor_resolve_aim_direction(long actor_index, vector3f *direction)
 			if (header->type == _object_kind_vehicle)
 			{
 				s_moving_object *object = (s_moving_object *)header->object;
-				s_vehicle_tag_definition *definition = (s_vehicle_tag_definition *)g_tag_instances[object->tag_index & 0xffff].bytes;
+				s_vehicle_tag_definition *definition = (s_vehicle_tag_definition *)g_tag_instances[object->tag_index & k_tag_index_mask].bytes;
 				if ((bool)((definition->flags >> (long)k_vehicle_aim_along_facing_bit) & 1))
 				{
 					object_get_facing_vector(actor->weapon_holder_index, direction);
@@ -288,12 +291,15 @@ bool actor_try_set_grenade_target(s_path_node_position const *target, long actor
 	return result;
 }
 
-// A burst supplies a direction and spread. Only a ballistic shot supplies speed.
-// Primary fire outside a burst succeeds but only clears the optional target index.
+// Returns true for a burst or primary-only fire. A burst supplies direction and spread,
+// and a ballistic burst also supplies speed. Primary-only fire and failure leave all three alone.
+// The optional object index gets the burst target's object index when available.
+// All other cases set it to NONE, even on failure.
 // @retail 0x1fddd0
 bool actor_get_shot_aim(long actor_index, point3f const *origin, vector3f *direction,
 	real *out_speed, real *out_spread, long *out_object)
 {
+	// Keep the movement lookup for code generation. The full actor holds the launch and aim data.
 	s_actor_view *actor = (s_actor_view *)actor_moving_get(actor_index);
 	long object_index = NONE;
 	bool result = false;

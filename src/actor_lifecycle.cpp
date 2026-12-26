@@ -9,6 +9,7 @@
 #include "string_handles.h"
 #include "scenario_squads.h"
 #include "base_definitions.h"
+#include "tag_links.h"
 #include "weapon_definition.h"
 #include "scenario_object_placement.h"
 #include "vehicle_tag_definition.h"
@@ -115,7 +116,7 @@ void actor_reset_unit_controls(long actor_index)
 	actor->primary_weapon_trigger = 0.0f;
 	actor->offhand_weapon_trigger = 0.0f;
 	actor->movement = *g_real_math_zero_vector3d;
-	actor->unknown800 = NONE;
+	actor->unused_control_value = NONE;
 	actor->animation_mode = _animation_mode_default;
 }
 
@@ -168,7 +169,8 @@ real actor_get_arrival_radius(long actor_index)
 	return k_minimum_arrival_radius;
 }
 
-// Moves the search on to the next clump. Returns NULL after the last one and while the AI is not active.
+// Moves the search to the next clump, a group of actors that share information.
+// Returns NULL after the last one and while the AI is not active.
 PRIVATE __forceinline s_clump *actor_point_next_group(s_actor_point_request *request)
 {
 	s_clump *result = NULL;
@@ -232,7 +234,7 @@ s_actor_moving *actor_find_next_nearby(s_actor_point_request *request)
 					if (sqrt(length_sq3f(&delta)) < request->radius + k_clump_outer_radius)
 					{
 						request->current_clump_index = request->group_index;
-						request->actors.next_index = ((s_clump *)g_clumps->data)[request->current_clump_index & 0xffff].first_actor_index;
+						request->actors.next_index = ((s_clump *)g_clumps->data)[request->current_clump_index & k_record_pool_index_mask].first_actor_index;
 						break;
 					}
 				}
@@ -285,6 +287,7 @@ void actor_radius_iterator_initialize(s_actor_point_request *request, short team
 	request->point = *point;
 	request->current_clump_index = NONE;
 	request->result_index = NONE;
+	// The clump iterator starts at pool inside the request.
 	actor_point_iterator_initialize((s_record_pool_iterator *)&request->pool);
 	request->current_clump_index = NONE;
 }
@@ -334,8 +337,9 @@ done:
 	return result;
 }
 
-// The actor must be running the combat behavior and have a firing target.
-// Its current prop must also rate above the perceived threat level.
+// Copies the actor's combat direction and returns true only if its squared length is positive.
+// Leave the output alone unless the actor is running combat, has a firing target and tracks
+// its current prop (a known object or swarm) above the perceived threat level.
 // The behavior and tracking lookups stay out of line to match the original's code.
 #pragma inline_depth(0)
 // @retail 0x1e1e50
@@ -343,14 +347,15 @@ bool actor_get_firing_direction(long actor_index, vector3f *direction)
 {
 	// The actor index stays on the stack across the lookups to match the original's code.
 	const long *index_reference = &actor_index;
-	s_actor_moving *actor = (s_actor_moving *)(g_actors->data + (*index_reference & 0xffff) * sizeof(s_actor_moving));
+	s_actor_moving *actor = (s_actor_moving *)(g_actors->data + (*index_reference & k_record_pool_index_mask) * sizeof(s_actor_moving));
 	bool result = false;
 	if (actor->prop_ref_index != NONE)
 	{
 		s_prop_tracking_view *view = prop_view_get_by_index(actor->prop_ref_index);
 		if (view && view->threat_level > _threat_perceived &&
-			actor_behavior_find_level(*index_reference, _behavior_combat) != NONE && actor->target_type > 0)
+			actor_behavior_find_level(*index_reference, _behavior_combat) != NONE && actor->target_type > _actor_target_none)
 		{
+			// The movement view omits the direction saved by the firing update.
 			*direction = ((s_actor_view *)actor)->combat_direction;
 			result = direction->i * direction->i + direction->j * direction->j + direction->k * direction->k > 0.0f;
 		}
@@ -436,6 +441,7 @@ void actor_apply_unit_controls(long actor_index)
 		state.stance_name = actor->animation_mode;
 		state.buttons = actor->unit_action_requests;
 		state.throttle = actor->movement;
+		// The control record stores each trigger pressure as the bits of a real.
 		*(real *)&state.main_fire_pull = actor->primary_weapon_trigger;
 		*(real *)&state.offhand_fire_pull = actor->offhand_weapon_trigger;
 		state.aiming_mode = actor->output_aiming_mode;
@@ -450,7 +456,8 @@ void actor_apply_unit_controls(long actor_index)
 		}
 		unit_apply_control_state(actor->unit_index, &state);
 		if (unit->actor_slot_index != NONE && !g_simulation_halted &&
-			((c_simulation_world_state *)g_simulation_shared_game)->state != 0)
+			((c_simulation_world_state *)g_simulation_shared_game)->state != _world_unused)
+			// The simulation copies the control record as an array of 32-bit words.
 			simulation_world_set_actor_control((c_simulation_world_state *)g_simulation_shared_game,
 				unit->actor_slot_index, (const dword *)&state);
 	}
@@ -465,9 +472,9 @@ enum
 	k_vehicle_flight_bit = 12,
 	k_vehicle_strafe_bit = 13,
 	k_boarding_seat_bit = 11,
-	k_arc_vehicle_type_0 = 0,
-	k_arc_vehicle_type_1 = 1,
-	k_arc_vehicle_type_2 = 2
+	k_arc_differential_drive = 0,
+	k_arc_wheel_drive = 1,
+	k_arc_vehicle_type_2 = 2 /* The drive type is unidentified. */
 };
 
 /* Caches the unit's motion, body marker zone test, vehicle role, flight and airborne states,
@@ -477,6 +484,7 @@ enum
 void actor_refresh_movement_state(long actor_index)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
+	// Both views refer to the same actor. The full view also holds the unit's motion sample.
 	s_actor_view *motion = (s_actor_view *)actor;
 	if (actor->is_swarm)
 	{
@@ -490,6 +498,7 @@ void actor_refresh_movement_state(long actor_index)
 		long parent_index = object->parent_index;
 		s_unit_record *parent = (s_unit_record *)(parent_index == NONE ? NULL : (byte *)moving_object_get(parent_index));
 		short type = object->signed_object_type;
+		// The perception record starts at the actor's head position.
 		actor_sample_object_motion(actor->unit_index, (s_actor_perception_origin *)&motion->head_position);
 		point3f point;
 		unit_get_body_marker_position(actor->unit_index, &point);
@@ -510,13 +519,13 @@ void actor_refresh_movement_state(long actor_index)
 		{
 			long resolved = carrier;
 			long root = object_get_controlling_parent(carrier);
-			if (((s_object_header_view *)g_object_headers->data)[root & 0xffff].type == _object_kind_vehicle)
+			if (((s_object_header_view *)g_object_headers->data)[root & k_object_pool_index_mask].type == _object_kind_vehicle)
 				resolved = root;
 			s_unit_record *carrier_object = (s_unit_record *)moving_object_get(resolved);
 			actor->vehicle_index = resolved;
 			if (carrier_object->driver_index == actor->unit_index)
 			{
-				s_vehicle_tag_definition *definition = (s_vehicle_tag_definition *)g_tag_instances[carrier_object->definition_index & 0xffff].bytes;
+				s_vehicle_tag_definition *definition = (s_vehicle_tag_definition *)g_tag_instances[carrier_object->definition_index & k_tag_index_mask].bytes;
 				if (definition->type != k_vehicle_type_without_driver_controls)
 				{
 					actor->is_driver = true;
@@ -535,7 +544,7 @@ void actor_refresh_movement_state(long actor_index)
 						{
 							// Only these three vehicle types steer along turning circles.
 							short vehicle_type = definition->type;
-							if (vehicle_type == k_arc_vehicle_type_1 || vehicle_type == k_arc_vehicle_type_0 ||
+							if (vehicle_type == k_arc_wheel_drive || vehicle_type == k_arc_differential_drive ||
 								vehicle_type == k_arc_vehicle_type_2)
 								motion->steering_mode = _actor_steer_by_arc;
 						}
@@ -548,7 +557,7 @@ void actor_refresh_movement_state(long actor_index)
 		parent_index = object->parent_index;
 		if (parent_index != NONE)
 		{
-			s_object_header_view *header = &((s_object_header_view *)g_object_headers->data)[parent_index & 0xffff];
+			s_object_header_view *header = &((s_object_header_view *)g_object_headers->data)[parent_index & k_object_pool_index_mask];
 			if ((1 << header->type) & k_object_unit_mask)
 			{
 				parent = (s_unit_record *)header->object;
@@ -565,7 +574,7 @@ void actor_refresh_movement_state(long actor_index)
 				}
 				if (!actor->is_gunner && !actor->is_driver && object->parent_seat_index != NONE)
 				{
-					s_unit_definition const *definition = (s_unit_definition const *)g_tag_instances[parent->definition_index & 0xffff].bytes;
+					s_unit_definition const *definition = (s_unit_definition const *)g_tag_instances[parent->definition_index & k_tag_index_mask].bytes;
 					motion->is_in_boarding_seat = (byte)((((s_unit_seat_definition *)definition->unit.seats.address)
 						[object->parent_seat_index].flag_bits >> k_boarding_seat_bit) & 1);
 				}
@@ -596,7 +605,7 @@ void actor_refresh_movement_state(long actor_index)
 			object_get_facing_vector(actor->unit_index, &actor->forward);
 		if (!actor->is_flying)
 		{
-			if (normalize2d((point2f *)&actor->forward) > 0.0f)
+			if (normalize2d(&actor->forward.xy) > 0.0f)
 				actor->forward.k = 0.0f;
 			else
 				actor->forward = *g_real_math_forward3d;
@@ -606,11 +615,11 @@ void actor_refresh_movement_state(long actor_index)
 		if (actor->is_gunner)
 		{
 			long holder_index = actor->weapon_holder_index;
-			s_object_header_view *header = &((s_object_header_view *)g_object_headers->data)[holder_index & 0xffff];
+			s_object_header_view *header = &((s_object_header_view *)g_object_headers->data)[holder_index & k_object_pool_index_mask];
 			s_unit_record *holder = (s_unit_record *)header->object;
 			byte aim_along_facing = 0;
 			if (header->type == _object_kind_vehicle)
-				aim_along_facing = (byte)((((s_vehicle_tag_definition *)g_tag_instances[holder->definition_index & 0xffff].bytes)->flags >>
+				aim_along_facing = (byte)((((s_vehicle_tag_definition *)g_tag_instances[holder->definition_index & k_tag_index_mask].bytes)->flags >>
 					k_vehicle_aim_along_facing_bit) & 1);
 			if (aim_along_facing)
 				object_get_facing_vector(holder_index, &motion->aim_direction);
@@ -748,7 +757,7 @@ void __stdcall actor_on_damage(long actor_index, word damage_type, long attacker
 				s_slot_object_view *child = object_get(child_index);
 				if (child->type == _object_kind_projectile)
 				{
-					s_projectile_definition *definition = (s_projectile_definition *)g_tag_instances[child->tag_index & 0xffff].bytes;
+					s_projectile_definition *definition = (s_projectile_definition *)g_tag_instances[child->tag_index & k_tag_index_mask].bytes;
 					if (TEST_FIELD_BIT(definition->flag_bits.combines_attached_projectiles))
 					{
 						if (!first_definition)
@@ -782,12 +791,12 @@ void __fastcall actor_on_weapon_trade(long actor_index, long old_weapon, long pl
 	if (old_weapon != NONE)
 	{
 		s_object_common_datum *object = OBJECT_DATUM_AT(old_weapon);
-		old_strength = ((s_weapon_definition const *)g_tag_instances[object->definition_index & 0xffff].bytes)->combat_strength;
+		old_strength = ((s_weapon_definition const *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes)->combat_strength;
 	}
 	if (*weapon_reference != NONE)
 	{
 		s_object_common_datum *object = OBJECT_DATUM_AT(*weapon_reference);
-		new_strength = ((s_weapon_definition const *)g_tag_instances[object->definition_index & 0xffff].bytes)->combat_strength;
+		new_strength = ((s_weapon_definition const *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes)->combat_strength;
 	}
 	if (new_strength > old_strength)
 	{
@@ -825,11 +834,11 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 {
 	long actor_index = NONE;
 	{
-		s_character_definition *definition = (s_character_definition *)g_tag_instances[character_index & 0xffff].bytes;
+		s_character_definition *definition = (s_character_definition *)g_tag_instances[character_index & k_tag_index_mask].bytes;
 		long unit_index = NONE, swarm_index = NONE;
 		s_actor_creation_definition *general_settings = character_general_settings_get(character_index);
 		s_squad_placement_definition *squad = squad_index == NONE ? NULL :
-			(s_squad_placement_definition *)(g_scenario->squad_data + (squad_index & 0xffff) * sizeof(s_squad_placement_definition));
+			(s_squad_placement_definition *)(g_scenario->squad_data + (squad_index & k_record_pool_index_mask) * sizeof(s_squad_placement_definition));
 
 		// A replacement can itself name another character to try.
 		if (substitute && squad && squad_index != NONE)
@@ -845,7 +854,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 				if (replace)
 				{
 					character_index = definition->substitute_character_index;
-					definition = (s_character_definition *)g_tag_instances[character_index & 0xffff].bytes;
+					definition = (s_character_definition *)g_tag_instances[character_index & k_tag_index_mask].bytes;
 					general_settings = character_general_settings_get(character_index);
 				}
 			}
@@ -856,7 +865,8 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 			if (squad)
 				start_inactive = (squad->flags >> k_start_inactive_bit) & 1;
 
-			// A swarm supplies its own creatures. A single unit needs a model and a loadout.
+			// A swarm reads the same placement with 32-bit flags and supplies its own creatures.
+			// A single unit needs a model and a loadout.
 			if (general_settings->flags & k_character_swarm_flag)
 			{
 				swarm_index = swarm_create_from_placement(character_index, (s_swarm_placement const *)placement);
@@ -963,7 +973,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 					// A deployed form in the tag lets the actor deploy this weapon.
 					long weapon = unit_inventory_weapon_index(actor->unit_index, ai_object_get(actor->unit_index)->current_weapon);
 					if (weapon != NONE &&
-						((s_weapon_definition const *)g_tag_instances[ai_object_get(weapon)->definition_index & 0xffff].bytes)->deployed_definition_index != NONE)
+						((s_weapon_definition const *)g_tag_instances[ai_object_get(weapon)->definition_index & k_tag_index_mask].bytes)->deployed_definition_index != NONE)
 						actor->has_deployable_weapon = true;
 				}
 				if (actor->unit_index != NONE && (placement->flags & k_start_hidden_flag))
@@ -1063,7 +1073,7 @@ void actor_initialize_unit_loadout(long primary_tag, long character_index, long 
 		{
 			short lower = settings->minimum_count;
 			short upper = (short)(settings->maximum_count + 1);
-			long count = ((random_next(&g_random_seeds->deterministic_seed) * (upper - lower)) >> 16) + lower;
+			long count = ((random_next(&g_random_seeds->deterministic_seed) * (upper - lower)) >> (long)k_random_result_shift) + lower;
 			unit_give_grenades(unit_index, grenade_type, count);
 		}
 	}
@@ -1102,6 +1112,7 @@ void actor_run_behavior_tick(long actor_index)
 		actor_behavior_current_update_controls(actor_index);
 		if (actor->is_swarm)
 		{
+			// This test excludes index zero. actor_can_update already rejects a missing swarm.
 			if (actor->swarm_index)
 				swarm_update(actor_index);
 		}
@@ -1127,7 +1138,7 @@ void actor_update_all()
 	s_ai_globals *globals = g_ai_shared_state;
 	globals->path_wait_threshold = globals->longest_path_wait;
 	globals->searched_firing_positions = false;
-	globals->unknown04 = false;
+	globals->unused_update_flag = false;
 	globals->path_update_used = false;
 	globals->tracking_update_used = false;
 	globals->longest_path_wait = 0;
@@ -1209,7 +1220,7 @@ void actor_update_all()
 			else if (swarm_index != NONE)
 				swarm_delete(swarm_index);
 		}
-		else if (actor->activity_mode > 0)
+		else if (actor->activity_mode > _activity_inactive)
 		{
 			long index = iterator.actor_index;
 			g_ai_current_actor_index = index;
@@ -1221,13 +1232,13 @@ void actor_update_all()
 	// Each behavior can now see the current positions of the other actors that update.
 	actor_iterator_initialize(&iterator, true);
 	while ((actor = (s_actor_view *)actor_iterator_advance(&iterator)) != NULL)
-		if (actor->activity_mode > 0)
+		if (actor->activity_mode > _activity_inactive)
 			actor_run_behavior_tick(iterator.actor_index);
 }
 
 enum
 {
-	k_death_spawn_flags = 2,
+	k_swarm_spawn_throw_flag = 2,
 	k_default_swarm_size = 3
 };
 
@@ -1247,7 +1258,8 @@ long actor_spawn_on_unit_death(point3f const *point, long unit_index, long chara
 	placement.output_index = NONE;
 	placement.yaw = 0.0f;
 	placement.pitch = 0.0f;
-	placement.flags = k_death_spawn_flags;
+	// The throw flag launches swarm creatures upward in random directions.
+	placement.flags = k_swarm_spawn_throw_flag;
 	short requested_spawn_count = *creature_count_reference;
 	placement.creature_count = requested_spawn_count > 0 ? requested_spawn_count : k_default_swarm_size;
 	long previous = object->actor_index;
@@ -1291,12 +1303,12 @@ void __stdcall actor_on_projectile_attached(long object_index, long actor_index)
 	// Taking the address keeps the index on the stack across the tag lookup.
 	long const *actor_reference = &actor_index;
 	s_ai_object *object = ai_object_get(object_index);
-	if (((s_projectile_definition *)g_tag_instances[object->definition_index & 0xffff].bytes)->hazard_radius > 0.0f)
+	if (((s_projectile_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes)->hazard_radius > 0.0f)
 		actor_update_object_knowledge(*actor_reference, object_index, k_attached_projectile_observation, NONE, NONE, NONE);
 }
 
 // Decides and records whether the actor can update this tick. Removes a swarm actor that lost its swarm.
-// On a BSP change, an actor that cannot activate leaves its squad and goes to sleep.
+// When the loaded section of the level (BSP) changes, an actor that cannot activate leaves its squad and goes to sleep.
 // Its old squad is saved for reassignment.
 // @retail 0x1e35f0
 bool actor_can_update(long actor_index)
@@ -1372,9 +1384,8 @@ void c_actor_removal::actor_remove_with_objects(bool free_immediately)
 
 enum
 {
-	k_death_fire_minimum_alert = 3,
 	k_unit_death_fire_flag = 1,
-	k_death_fire_buttons = 0x210000
+	k_death_fire_buttons = (1 << _unit_input_main_primary_bit) | (1 << _unit_input_offhand_primary_bit)
 };
 #define k_death_fire_minimum_chance 0.1f
 #define k_death_fire_maximum_chance 0.6f
@@ -1391,15 +1402,15 @@ void actor_remove_and_adjust_drops(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 	s_character_weapon_settings *weapon_options = (s_character_weapon_settings *)actor_get_current_weapon_settings(actor_index);
 	// Only an alert actor with a running drop timer and a weapon in hand can keep firing.
-	if (actor->activity_mode == _activity_alert && actor->alert_state >= k_death_fire_minimum_alert && actor->unit_index != NONE)
+	if (actor->activity_mode == _activity_alert && actor->alert_state >= k_alert_fast_notice && actor->unit_index != NONE)
 	{
 		s_ai_object *unit = ai_object_get(actor->unit_index);
 		s_record_pool *objects = g_object_headers;
 		if ((unit->unit_flags & k_unit_death_fire_flag) && ((s_unit_record *)unit)->signed_weapon_drop_ticks > 0 &&
 			(unit_inventory_weapon_index(actor->unit_index,
-				((s_ai_object_header *)objects->data)[actor->unit_index & 0xffff].object->current_weapon) != NONE ||
+				((s_ai_object_header *)objects->data)[actor->unit_index & k_object_pool_index_mask].object->current_weapon) != NONE ||
 			unit_inventory_weapon_index(actor->unit_index,
-				((s_unit_record *)((s_ai_object_header *)objects->data)[actor->unit_index & 0xffff].object)->weapon_slots[_unit_hand_offhand]) != NONE))
+				((s_unit_record *)((s_ai_object_header *)objects->data)[actor->unit_index & k_object_pool_index_mask].object)->weapon_slots[_unit_hand_offhand]) != NONE))
 		{
 			real probability;
 			if (weapon_options)
@@ -1410,7 +1421,7 @@ void actor_remove_and_adjust_drops(long actor_index)
 			else
 				probability = k_death_fire_minimum_chance;
 			// Pursuit or a nearby target increases the chance up to the same cap.
-			if (actor->is_pursuing_aggressively || (actor->target_type > 0 &&
+			if (actor->is_pursuing_aggressively || (actor->target_type > _actor_target_none &&
 				actor->aim_distance < k_death_fire_near_distance))
 			{
 				real increased = probability * k_death_fire_chance_multiplier;
@@ -1441,15 +1452,16 @@ void actor_remove_and_adjust_drops(long actor_index)
 			unit->selected_grenade_type);
 
 		// The actor records both weapons in hand before adjusting the drops.
+		// The AI view lists the weapons. The unit record supplies the slot for each hand.
 		long weapons[k_unit_hand_count];
 		for (long hand = 0; hand < k_unit_hand_count; hand++)
 		{
 			long const *unit_index = &actor->unit_index;
 			s_record_pool *objects = g_object_headers;
-			short slot = ((s_unit_record *)((s_ai_object_header *)objects->data)[*unit_index & 0xffff].object)->weapon_slots[hand];
+			short slot = ((s_unit_record *)((s_ai_object_header *)objects->data)[*unit_index & k_object_pool_index_mask].object)->weapon_slots[hand];
 			long weapon = NONE;
 			if (slot != NONE)
-				weapon = ((s_ai_object_header *)objects->data)[*unit_index & 0xffff].object->weapons[slot];
+				weapon = ((s_ai_object_header *)objects->data)[*unit_index & k_object_pool_index_mask].object->weapons[slot];
 			weapons[hand] = weapon;
 		}
 		// The campaign modifier can preserve grenades even when the AI has them disabled.
@@ -1480,7 +1492,7 @@ void actor_remove_and_adjust_drops(long actor_index)
 						short upper = (short)(weapon_options->maximum_rounds + 1);
 						short rounds[k_weapon_magazine_slots];
 						memset(rounds, 0, sizeof(rounds));
-						rounds[_first_magazine] = (short)((((upper - minimum) * random_next(&g_random_seeds->deterministic_seed)) >> 16) + minimum);
+						rounds[_first_magazine] = (short)((((upper - minimum) * random_next(&g_random_seeds->deterministic_seed)) >> (long)k_random_result_shift) + minimum);
 						if (g_current_game->game_type == _game_state_campaign && g_campaign_modifiers_active[_campaign_modifier_half_ammunition])
 							rounds[_first_magazine] = (short)(rounds[_first_magazine] * 0.5f);
 						weapon_assign_ammunition_per_magazine(weapons[hand], rounds);

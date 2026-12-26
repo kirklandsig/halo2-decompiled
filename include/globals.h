@@ -1974,7 +1974,7 @@ struct s_ai_globals
 		struct
 		{
 			byte searched_firing_positions;
-			byte unknown04; /* Cleared before each actor update pass, never read. */
+			byte unused_update_flag; /* Cleared before each actor update pass, never read. */
 		};
 	};
 	byte unknown05;

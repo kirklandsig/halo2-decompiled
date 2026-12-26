@@ -64,7 +64,8 @@ CHECK_OFFSET(s_actor_spawn_placement, command_script_name, 0x40);
 CHECK_OFFSET(s_actor_spawn_placement, command_script_index, 0x60);
 
 /* Returns the next actor within the radius and records its index and squared distance, or returns NULL
-   when there is none left. The search skips clumps at least 6 units beyond the radius. */
+   when there is none left. The search skips clumps (groups of actors) whose centers lie at least
+   6 units beyond the radius. */
 s_actor_moving *__fastcall actor_find_next_nearby(s_actor_point_request *request);
 
 /* Search around point in world units. The filter tests each clump's hostility toward team. */
@@ -93,7 +94,7 @@ real __fastcall actor_get_jump_speed(long actor_index);
    creatures. */
 void __fastcall actor_refresh_movement_state(long actor_index);
 
-/* Update the attacker's prop if known or newly found. Its tracking record counts one fifth
+/* Update the attacker's prop, the record of what the AI knows about it, if found. Its tracking record counts one fifth
    of damage from players and all damage from others. The direction is a vector address or zero. */
 void __stdcall actor_on_damage(
 	long actor_index, word damage_type, long attacker_index, real amount, long damage_direction_address);
@@ -114,8 +115,9 @@ void __fastcall actor_initialize_unit_loadout(
 /* Rotates sight checks among active actors, removes pending deletions and runs behaviors. */
 void __fastcall actor_update_all();
 
-/* Return the new actor index or NONE. Inherit the dead unit's squad and activate immediately
-   if unsquadded. A nonpositive creature_count requests three creatures. */
+/* Return the new actor index or NONE. Inherit the dead unit's squad.
+   If the new actor has no squad, try to activate it immediately.
+   A nonpositive creature_count requests three creatures. */
 long __fastcall actor_spawn_on_unit_death(
 	point3f const *point, long unit_index, long character_index, short creature_count);
 
