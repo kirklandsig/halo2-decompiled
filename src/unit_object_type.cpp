@@ -756,9 +756,9 @@ void unit_get_body_marker_position(long unit_index, point3f *position)
 }
 
 // @retail 0xcb7e0
-void unit_get_aim_direction(long unit_index, vector3f *vector)
+void unit_get_aim_direction(long unit_index, vector3f *aim)
 {
-	*vector = UNIT_GET(unit_index)->aim_direction;
+	*aim = UNIT_GET(unit_index)->aim_direction;
 }
 
 /* the first weapon the unit carries but holds in neither hand, or NONE */
@@ -3678,7 +3678,7 @@ bool unit_fade_rider_presence(long unit_index)
 // Use the parent's up axis with a heading derived from the world axes.
 // Keep the axis pointer for the transform.
 // @retail 0xcb810
-bool unit_seat_transform_look_vector(long unit_index, vector3f *vector)
+bool unit_seat_transform_look_vector(long unit_index, vector3f *look)
 {
 	s_unit_record *unit = UNIT_GET(unit_index);
 	bool result = false;
@@ -3710,12 +3710,12 @@ bool unit_seat_transform_look_vector(long unit_index, vector3f *vector)
 					vector3f_normalize_get_length(axis);
 				}
 				matrix4x3_from_forward_and_up(&matrix, axis, &up);
-				real i = vector->i;
-				real j = vector->j;
-				real k = vector->k;
-				vector->i = matrix.up.i * k + matrix.left.i * j + i * matrix.forward.i;
-				vector->j = matrix.up.j * k + matrix.left.j * j + matrix.forward.j * i;
-				vector->k = matrix.up.k * k + matrix.left.k * j + matrix.forward.k * i;
+				real i = look->i;
+				real j = look->j;
+				real k = look->k;
+				look->i = matrix.up.i * k + matrix.left.i * j + i * matrix.forward.i;
+				look->j = matrix.up.j * k + matrix.left.j * j + matrix.forward.j * i;
+				look->k = matrix.up.k * k + matrix.left.k * j + matrix.forward.k * i;
 				result = true;
 			}
 		}
@@ -6519,12 +6519,12 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 	out->k = frame->up.k * vector->k + frame->left.k * vector->j + frame->forward.k * vector->i;
 }
 
-/* Turns a direction toward a desired one for one tick (rate, in seconds) within limits: the lowest and
+/* Turns a direction toward a desired one for one tick (tick_seconds) within the lowest and
    highest yaw, then pitch, in the frame if there is one. velocity is the axis times the speed and is kept
    from tick to tick. A yaw range of a full turn wraps around. */
 // @retail 0xc7840
-void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate, vector3f *velocity,
-	real const *limits, real max_speed, real acceleration)
+void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *current, vector3f const *desired,
+	real tick_seconds, vector3f *velocity, real const *limits, real max_speed, real acceleration)
 {
 	vector2f speed;
 	vector3f local_current_direction;
@@ -6605,9 +6605,9 @@ void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *cur
 		vector3f predicted;
 #if GAME_BUILD
 		// Keep the prediction and the next angles in double precision.
-		double angle = (double)speed_magnitude * rate;
+		double angle = (double)speed_magnitude * tick_seconds;
 #else
-		real angle = speed_magnitude * rate;
+		real angle = speed_magnitude * tick_seconds;
 #endif
 
 		predicted = local_current_direction;
@@ -6615,12 +6615,12 @@ void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *cur
 		vector2f predicted_angles;
 		vector3f_get_yaw_and_pitch(&predicted_angles, &predicted);
 #if GAME_BUILD
-		real inverse_rate = 1.0f / rate; // Both axes use the same reciprocal.
+		real inverse_rate = 1.0f / tick_seconds; // Both axes use the same reciprocal.
 		speed.i = (predicted_angles.i - current_angles.i) * inverse_rate;
 		speed.j = (predicted_angles.j - current_angles.j) * inverse_rate;
 #else
-		speed.i = (predicted_angles.i - current_angles.i) / rate;
-		speed.j = (predicted_angles.j - current_angles.j) / rate;
+		speed.i = (predicted_angles.i - current_angles.i) / tick_seconds;
+		speed.j = (predicted_angles.j - current_angles.j) / tick_seconds;
 #endif
 	}
 	else
@@ -6651,8 +6651,8 @@ void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *cur
 	unit_turn_motion_plan(offset.j, speed.j, max_speed, acceleration, &pitch_motion);
 	unit_turn_motion_synchronize(&yaw_motion, &pitch_motion, acceleration);
 	vector2f new_speed;
-	bool yaw_done = unit_turn_motion_step(&yaw_motion, rate, offset.i, speed.i, &new_speed.i, &offset.i);
-	bool pitch_done = unit_turn_motion_step(&pitch_motion, rate, offset.j, speed.j, &new_speed.j, &offset.j);
+	bool yaw_done = unit_turn_motion_step(&yaw_motion, tick_seconds, offset.i, speed.i, &new_speed.i, &offset.i);
+	bool pitch_done = unit_turn_motion_step(&pitch_motion, tick_seconds, offset.j, speed.j, &new_speed.j, &offset.j);
 	if (yaw_done && pitch_done)
 	{
 		*current = target;
@@ -6695,11 +6695,11 @@ void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *cur
 	vector3f next;
 	unit_direction_from_angles(&direction, angles.i, angles.j);
 #if GAME_BUILD
-	double next_yaw = (double)new_speed.i * rate + angles.i;
-	double next_pitch = (double)new_speed.j * rate + angles.j;
+	double next_yaw = (double)new_speed.i * tick_seconds + angles.i;
+	double next_pitch = (double)new_speed.j * tick_seconds + angles.j;
 #else
-	real next_yaw = new_speed.i * rate + angles.i;
-	real next_pitch = new_speed.j * rate + angles.j;
+	real next_yaw = new_speed.i * tick_seconds + angles.i;
+	real next_pitch = new_speed.j * tick_seconds + angles.j;
 #endif
 	unit_direction_from_angles(&next, next_yaw, next_pitch);
 #if GAME_BUILD
@@ -6720,9 +6720,9 @@ void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *cur
 	vector3f_normalize_get_length(velocity);
 #if GAME_BUILD
 	// Keep the clamped angle in double precision.
-	real turn = (real)(acos(dot) / rate);
+	real turn = (real)(acos(dot) / tick_seconds);
 #else
-	real turn = arccosine_clamped(dot) / rate;
+	real turn = arccosine_clamped(dot) / tick_seconds;
 #endif
 	if (turn > max_speed)
 	{

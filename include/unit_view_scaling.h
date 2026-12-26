@@ -1,17 +1,20 @@
-/* How much a zoom level magnifies the view of a unit. */
+/* A unit can use its own zoom when its weapon has no sight. Player settings also govern melee,
+   grenade release, stun and the sounds of camouflage and the flashlight. */
 
 #ifndef UNIT_VIEW_SCALING_H
 #define UNIT_VIEW_SCALING_H
 
 #include "tag_links.h"
 
-// The globals tag supplies melee and stun settings, grenade release offsets
-// from the eyes and zoom settings for a unit without a weapon sight.
+enum { k_unit_toggle_sound_count = 6 };
+
+/* The globals tag supplies these settings to every player. */
 struct s_unit_player_settings
 {
 	byte unknown00[0x2c];
-	real melee_reference_speed;
+	real melee_reference_speed; /* Forward speed in world units per second. */
 	byte unknown30[0x60 - 0x30];
+	/* Distances from the throw origin along the three aiming axes, in world units. */
 	real grenade_forward_offset;
 	real grenade_left_offset;
 	real grenade_up_offset;
@@ -27,7 +30,8 @@ struct s_unit_player_settings
 	byte unknowncc[4];
 	long zoom_out_sound;
 	byte unknownd4[0xe4 - 0xd4];
-	s_tag_reference toggle_sounds[6];
+	/* Camouflage on, off, refused and ready, then flashlight off and on. */
+	s_tag_reference toggle_sounds[k_unit_toggle_sound_count];
 };
 CHECK_OFFSET(s_unit_player_settings, melee_reference_speed, 0x2c);
 CHECK_OFFSET(s_unit_player_settings, grenade_forward_offset, 0x60);
@@ -42,7 +46,10 @@ CHECK_OFFSET(s_unit_player_settings, zoom_in_sound, 0xc8);
 CHECK_OFFSET(s_unit_player_settings, zoom_out_sound, 0xd0);
 CHECK_OFFSET(s_unit_player_settings, toggle_sounds, 0xe4);
 
-// A zoom level of NONE leaves the view at normal magnification.
+/* Pass a zero-based level or NONE for normal magnification (1). A usable weapon sight takes
+   precedence. Its levels progress geometrically, with a single level at the minimum.
+   Unless the weapon blocks zoom, the unit's own levels are evenly spaced, with a single
+   level at the maximum. */
 real __fastcall unit_zoom_level_scale(long unit_index, short zoom_level);
 
 #endif

@@ -1,25 +1,15 @@
+/* Network games send the state of units, multiplayer players and groups of breakable surfaces.
+   Each type describes how to create it, what changed and how to apply an update. */
+
 #ifndef UNIT_PLAYER_AND_SURFACE_ENTITIES_H
 #define UNIT_PLAYER_AND_SURFACE_ENTITIES_H
-
-/* How units, multiplayer players and groups of breakable surfaces are kept the same on all machines of a
-   network game: one definition class for each, and the records they read and write. The base class of the
-   unit type is in simulation_objects.h; the events sent beside the entities are in event_definitions.h. */
 
 #include "base_definitions.h"
 #include "simulation_objects.h"
 #include "event_definitions.h"
 #include "player_team_colors.h"
 
-/* an entity as the player and breakable surface definitions see it. The identifier has a 10-bit index and,
-   in its top four bits, a salt. A breakable surface group keeps its number (0 to 7) in slot. */
-struct s_entity_slot
-{
-	long id;
-	byte definition_index[4];
-	long slot;
-};
-
-// The sender collects the same unit fields that the update codec reads.
+/* The first three masks select groups in s_unit_entity_update. Camouflage also has a bit on the live unit. */
 enum
 {
 	k_unit_update_weapon_set = 1 << k_unit_weapon_set_field,
@@ -31,43 +21,41 @@ enum
 
 struct s_game_engine_player_update;
 
-/* what another machine needs to create a unit (its creation data, 0x24 bytes). scenario_index is the unit's
-   placement in the scenario, or NONE; team_index is -1 or fits in four bits. */
+/* The first 12 bytes of a simulation entity. Players find their slot by id.
+   A breakable surface group keeps its number in the entity itself. */
+struct s_entity_slot
+{
+	long id; /* Low 10 bits identify the entry. The top four bits distinguish successive uses. */
+	byte definition_index[sizeof(dword)]; /* The low short selects the definition. Status bytes follow. */
+	long slot; /* Surface group 0 to 7, or NONE after removal. */
+};
+CHECK_OFFSET(s_entity_slot, slot, 0x8);
+
+/* Creation data sent once for a unit. Later changes travel in s_unit_entity_update. */
 struct s_unit_entity_state
 {
-	long scenario_index;
+	long scenario_index; /* Scenario placement, or NONE for a unit created during play without one. */
 	long definition_index;
 	byte map_item_index;
 	byte unknown09[3];
 	long emblem_settings;
-	s_player_appearance appearance;
-	short team_index;
+	s_player_appearance appearance; /* Copied from the controlling player, zeroed without one. */
+	short team_index; /* NONE or a four-bit team number. */
 };
 CHECK_SIZE(s_unit_entity_state, 0x24);
 CHECK_OFFSET(s_unit_entity_state, appearance, 0x10);
 CHECK_OFFSET(s_unit_entity_state, team_index, 0x20);
 
-/* What the numbered methods do, in all three classes:
-   v0 the number of the entity type; v1 its name; v2 the size of its state; v3 the size of its creation data;
-   v4 the number of update flags; v5 the update flags that may go with a creation;
-   v6 whether it is created for a machine without observers; v7 whether the entity has a live object;
-   v8 whether it can be created for the given observers now;
-   v9 and v11 estimate the bits for creation and the smallest update. v10 describes creation relevance.
-   v12 and v13 write and read the creation data. v14 and v15 write and read an update.
-   v16 compares selected fields at network precision and clears them in both states. For players it checks
-   only speed. For breakable surfaces it always returns true.
-   v18 fills the creation data from the game; v19 makes the first state from the creation data;
-   v20 brings the state up to date with the game and gives the flags of what changed;
-   v21 passes on the entity's new identifier; v22 creates the thing in the game from received data;
-   v23 applies a received update and v24 removes the entity from the game.
-   v25 calls v32 for an existing unit, records the identifier for a surface group in slots 0 to 7,
-   and simply returns true for a player.
-   For players and surface groups v26 describes update relevance and period. In the unit type
-   v26 fills the creation data, v27 collects the changes, v28 answers v6 (no if the unit's body is depleted),
-   v29 creates the unit, v31 applies an update, and v32 forgets the player, actor, vehicle and seat last
-   received. */
+/* The slot numbers follow c_simulation_entity_definition in simulation_entity_table.h.
+   v0 and v1 give the type and name. v2 and v3 give state and creation sizes in bytes.
+   v4 counts update fields and v5 selects those sent at creation. v6 to v8 test whether the
+   entity is needed on join, has a live object and can be created for the observers.
+   v9 and v11 write bit estimates for creation and the smallest update. v10 describes creation
+   relevance in the caller's buffer. v12 writes creation data and v13 checks it on receipt.
+   In v14, written_flags is the address of the mask to extend with fields that fit after reserving
+   reserved_bits. Success need not mean every requested field fit. v15 reads the fields present. */
 
-/* the unit object type (vtable at 0x451b18) */
+/* The simulation uses the common object handlers for the rest of the unit's lifetime. */
 class c_unit_type : public c_object_type_definition
 {
 public:
@@ -77,26 +65,49 @@ public:
 	virtual long v3();
 	virtual long v4();
 	virtual long v5();
+
+	/* Allow 145 bits for creation. */
 	virtual void v9(long entity, long observers, long *bits);
 	virtual void v10(s_creation_request *request, long observers, long buffer_size, char *buffer);
+
+	/* Write the estimate through the address in bits. Include 14 unit presence bits. */
 	virtual void v11(long entity, long pending_update, long bits);
+
+	/* Send placement, appearance and optional team. Reject invalid data or a short stream. */
 	virtual void v12(long data_size, s_entity_info *info, long observers, s_bitstream *stream);
 	virtual bool v13(long data_size, s_entity_info *info, s_bitstream *stream);
-	virtual bool v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits);
+
+	/* Leave the vehicle out until the receiving machine knows its entity. */
+	virtual bool v14(long is_creation, long requested_flags, long written_flags,
+		long state_size, long state, long observers, long output_stream, long reserved_bits);
+	/* Set bits through read_flags. Reject invalid fields, conflicting controllers or a truncated update. */
 	virtual bool v15(long is_creation, long read_flags, long state_size, long state, s_bitstream *stream);
+
+	/* Compare aim, battery use and camouflage at network precision and clear them in both states. */
 	virtual bool v16(long first_state, long second_state, long unused);
+
+	/* Start on foot, unarmed, aiming forward, with the grenades from the unit definition. */
 	virtual bool v19(long data_size, long info, long state_size, s_entity_data *state);
+
+	/* Update the unit's identifier and advance the salt on its vehicle reference. */
 	virtual void v21(s_simulation_entity *entity);
+
+	/* Fill the creation data from the unit and its player. */
 	virtual void v26(long object_index, long data_size, s_entity_state *state);
+	/* Refresh requested groups from the live unit and return the mask of changes. */
 	virtual long v27(long object_index, long requested_flags, long state_size, long state);
+	/* Skip dead units on machines without observers. */
 	virtual bool v28(long object_index);
+	/* Create the unit without weapons for the updates to fill in. Return its object index or NONE. */
 	virtual long v29(long data_size, s_entity_info *info, long *flags, long state_size, long state);
+	/* Apply received groups and follow the host's controller and seat assignments. */
 	virtual void v31(long object_index, long flags, long state_size, long state);
+	/* Clear replicated controller and seat references before reuse. Always succeeds. */
 	virtual bool v32(long object_index);
 };
 
-/* a player of a multiplayer game: respawn time, speed, lives left and the like. The creation data is the
-   player's number, 0 to 15 (vtable at 0x4514e8). */
+/* The game engine tracks a player's respawn, speed and lives separately from the unit being controlled.
+   Creation sends a five-bit slot number. Only slots 0 to 15 are valid. */
 class c_game_engine_player_entity_definition
 {
 public:
@@ -109,28 +120,47 @@ public:
 	virtual bool v6(long entity) { return true; }
 	virtual bool v7(long entity) { return false; }
 	virtual bool v8(long entity, long observers) { return true; }
+
 	virtual void v9(long entity, long observers, long *bits);
 	virtual void v10(s_creation_request *request, long observers, long buffer_size, char *buffer);
 	virtual void v11(long entity, long pending_update, long *bits);
+
 	virtual void v12(long data_size, void const *creation, long observers, s_bitstream *stream);
 	virtual bool v13(long data_size, void *creation, s_bitstream *stream);
-	virtual bool v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits);
+
+	virtual bool v14(long is_creation, long requested_flags, long written_flags,
+		long state_size, long state, long observers, long output_stream, long reserved_bits);
+	/* Replace the flags with the groups read. Return false for an empty update. */
 	virtual bool v15(long is_creation, dword *flags, long state_size, void *state, s_bitstream *stream);
+
+	/* Compare only the speed multiplier and clear it in both states even on a mismatch. */
 	virtual bool v16(s_game_engine_player_update *first, s_game_engine_player_update *second, long unused);
 	virtual bool v17(long first, long second, long unused) { return true; }
+
+	/* Write the owning player slot, or 16 if none matches. */
 	virtual void v18(s_entity_slot *entity, long data_size, short *slot);
+
+	/* Ask the current game engine for the player's initial state. */
 	virtual bool v19(long data_size, short *creation, long state_size, long state);
+	/* Collect changes from the game engine. Return false without an owning player. */
 	virtual bool v20(s_entity_slot *entity, long flags, long state_size, long state);
+
+	/* Refresh the identifier only in the slot that still refers to this entity index. */
 	virtual void v21(s_entity_slot *entity);
+
+	/* Replace the identifier for the received player slot. */
 	virtual bool v22(s_entity_slot *entity, long data_size, short *slot, long flags, long state_size, long state);
+	/* Return whether the owning player's game engine accepted the update. */
 	virtual bool v23(s_entity_slot *entity, long flags, long state_size, long state);
+	/* Remove the player's entity identifier. Return false if no player owns it. */
 	virtual bool v24(s_entity_slot *entity);
 	virtual bool v25(long entity) { return true; }
+
+	/* Write update relevance and period to the caller's buffer. */
 	virtual void v26(long request, dword *update, long buffer_size, char *buffer);
 };
 
-/* a group of up to 32 breakable surfaces: its state is a mask with one bit for each surface that is
-   broken (vtable at 0x4517a8) */
+/* Each group sends one mask of up to 32 surfaces. A set bit means broken. */
 class c_breakable_surface_group_entity_definition
 {
 public:
@@ -143,23 +173,44 @@ public:
 	virtual bool v6(long entity) { return true; }
 	virtual bool v7(long entity) { return false; }
 	virtual bool v8(long entity, long observers) { return true; }
+
 	virtual void v9(long entity, long observers, long *bits);
 	virtual void v10(s_creation_request *request, long observers, long buffer_size, char *buffer);
 	virtual void v11(long entity, long pending_update, long *bits);
+
 	virtual void v12(long data_size, void const *creation, long observers, s_bitstream *stream);
+	/* Reject an incomplete group number or NONE. */
 	virtual bool v13(long data_size, void *creation, s_bitstream *stream);
-	virtual bool v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits);
+
+	virtual bool v14(long is_creation, long requested_flags, long written_flags,
+		long state_size, long state, long observers, long output_stream, long reserved_bits);
+	/* Read a mask only when present. Even an empty update returns true. */
 	virtual bool v15(long is_creation, dword *flags, long state_size, void *state, s_bitstream *stream);
+
 	virtual bool v16(long first, long second, long unused) { return true; }
 	virtual bool v17(long first, long second, long unused) { return true; }
+
+	/* Copy the group number into the creation data. */
 	virtual void v18(s_entity_slot *entity, long data_size, short *slot);
+
+	/* Start with every surface intact. */
 	virtual bool v19(long data_size, long creation, long state_size, long *state);
+	/* Rebuild the mask only when requested. Leave the update bit set even if nothing changed. */
 	virtual bool v20(s_entity_slot *entity, dword *flags, long state_size, dword *mask);
+
+	/* Refresh the stored identifier if the entity index still matches. */
 	virtual void v21(s_entity_slot *entity);
+
+	/* Remember the group number and apply the initial mask if supplied. */
 	virtual bool v22(s_entity_slot *entity, long data_size, short *slot, long flags, long state_size, long state);
+	/* Break the indicated surfaces silently. Clear bits never repair surfaces. */
 	virtual bool v23(s_entity_slot *entity, long flags, long state_size, long state);
+	/* Reset the entity's group number to NONE. */
 	virtual bool v24(s_entity_slot *entity);
+	/* Register the new identifier for groups 0 to 7. Other numbers have no effect and still return true. */
 	virtual bool v25(s_entity_slot *entity);
+
+	/* Write update relevance and period to the caller's buffer. */
 	virtual void v26(long request, dword *update, long buffer_size, char *buffer);
 };
 
