@@ -181,8 +181,8 @@ struct s_slot_handler_2x
 	t_slot_proc create;
 	t_slot_release leave;
 	t_slot_release update;
-	t_slot_release activate;
-	t_slot_list deactivate;
+	t_slot_release tick;
+	t_slot_list update_controls;
 	t_slot_proc4 gather;
 	short minimum_participants;
 	short maximum_participants;
@@ -198,8 +198,8 @@ struct s_slot_handler_2x_6c
 	t_slot_proc create;
 	t_slot_release leave;
 	t_slot_release update;
-	t_slot_release activate;
-	t_slot_list deactivate;
+	t_slot_release tick;
+	t_slot_list update_controls;
 	t_slot_proc4 gather;
 	short minimum_participants;
 	short maximum_participants;

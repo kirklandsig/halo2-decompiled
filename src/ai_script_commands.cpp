@@ -705,9 +705,9 @@ struct s_actor_squad_transfer_view
 	byte unknown000[0x20];
 	long next_actor_index;
 	byte unknown024[0x34 - 0x24];
-	long previous_squad_index;
+	long intended_squad_index;
 };
-CHECK_OFFSET(s_actor_squad_transfer_view, previous_squad_index, offsetof(s_actor_datum, previous_squad_index));
+CHECK_OFFSET(s_actor_squad_transfer_view, intended_squad_index, offsetof(s_actor_datum, intended_squad_index));
 
 // Checks whether an AI index names the given squad or a group that contains it. Never true for an actor or a
 // starting location.
@@ -752,16 +752,16 @@ void ai_transfer_to_squad(long ai_index, long squad_index)
 	while (actor_index != NONE)
 	{
 		s_actor_squad_transfer_view *actor = (s_actor_squad_transfer_view *)actor_datum_get(actor_index);
-		if (actor->previous_squad_index != NONE)
+		if (actor->intended_squad_index != NONE)
 		{
 			bool was_selected = false;
 			switch (ai_index_get_type(ai_index))
 			{
 			case _ai_index_type_squad:
-				was_selected = actor->previous_squad_index == (ai_index & k_ai_index_value_mask);
+				was_selected = actor->intended_squad_index == (ai_index & k_ai_index_value_mask);
 				break;
 			case _ai_index_type_squad_group:
-				was_selected = squad_is_in_group(actor->previous_squad_index, ai_index & k_ai_index_value_mask);
+				was_selected = squad_is_in_group(actor->intended_squad_index, ai_index & k_ai_index_value_mask);
 				break;
 			case _ai_index_type_actor:
 			case _ai_index_type_starting_location:
@@ -769,7 +769,7 @@ void ai_transfer_to_squad(long ai_index, long squad_index)
 				break;
 			}
 			if (was_selected)
-				actor->previous_squad_index = squad_index;
+				actor->intended_squad_index = squad_index;
 		}
 		actor_index = actor->next_actor_index;
 	}

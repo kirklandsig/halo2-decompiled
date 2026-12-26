@@ -53,8 +53,8 @@ struct s_pathfinding_node
 
 /* A sector's surface records form a chain. Type 0 leads across an edge to another sector.
    Types 1, 2, 5 and 6 describe a jump, vertical move, climb or jump onto a perch respectively.
-   Type 7 names the breakable surface under the sector. object_index is the linked edge for a type 0
-   portal and the structure instance for type 7 (NONE for the structure itself). For the move types,
+   Type 7 names the breakable surface under the sector. linked_edge_or_instance_index is the edge that a
+   type 0 portal leads to and the structure instance for type 7 (NONE for the structure itself). For the move types,
    see s_path_surface_link_view in path_transitions.h for the vertex indices and flags in these same bytes. */
 struct s_pathfinding_surface
 {
@@ -63,7 +63,7 @@ struct s_pathfinding_surface
 	long index; /* Edge index for type 0, breakable surface index for type 7. */
 	union
 	{
-		long object_index;
+		long linked_edge_or_instance_index;
 		struct
 		{
 			word second_vertex;
@@ -78,7 +78,7 @@ CHECK_OFFSET(s_pathfinding_surface, second_vertex, 8);
 CHECK_OFFSET(s_pathfinding_surface, vertical_mode, 0xa);
 
 /* A sector edge (16 bytes). nodes gives the sector on each side, 0xffff for a missing sector.
-   surface is the second sector. next_edges gives the next boundary edge for each side.
+   next_edges gives the next boundary edge for each side.
    flags_and_surface_index holds the flags followed by a short surface record index or NONE. */
 struct s_pathfinding_edge
 {
@@ -94,7 +94,7 @@ struct s_pathfinding_edge
 		struct
 		{
 			word first_sector_index;
-			word surface;
+			word second_sector_index;
 		};
 		word nodes[k_pathfinding_edge_side_count];
 	};
@@ -131,15 +131,15 @@ struct s_pathfinding_edges_view
 };
 
 /* Walks the sector edges from type 0 records in the chain at surface_index, then follows the
-   ring of next_edges. surface is the sector, forward tells whether it is the edge's second side, and vertex
-   is the end of the edge the walk comes to. */
+   ring of next_edges. forward tells whether the sector is the edge's second side, and vertex is the end of
+   the edge the walk comes to. */
 struct s_edge_iterator
 {
 	word edge_index;
 	word first_edge_index;
 	word next_edge_index;
 	byte unknown06[2];
-	long surface;
+	long sector_index;
 	long vertex;
 	long previous_surface_index; /* NONE on the boundary ring. */
 	long surface_index;

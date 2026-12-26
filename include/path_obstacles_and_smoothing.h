@@ -27,7 +27,7 @@ enum { k_obstacle_list_capacity = 64 };
 #define k_obstacle_collect_climb 0x20
 #define k_obstacle_collect_destructible 0x40
 
-/* One circle in the actor's obstacle list. Bit 0 lets a retry ignore a biped moving ahead or the attractor.
+/* One circle in the actor's obstacle list. Bit 0 lets a retry ignore a biped moving ahead or the repeller.
    A retry can reassign bit 0 to destructible objects (bit 3) in one group. Bit 1 marks overlap with
    the goal. Bits 4 through 8 allow smashing, jumping over, vaulting, climbing and leaping onto the
    object, respectively. Bit 9 marks a friendly vehicle driving ahead. */

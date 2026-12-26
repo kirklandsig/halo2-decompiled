@@ -622,8 +622,8 @@ void actor_refresh_movement_state(long actor_index)
 		// Cover checks use the unit's vitality, and threat assessment uses its lingering damage.
 		motion->body_vitality_bits = object->body_vitality_bits;
 		motion->shield_vitality_bits = object->shield_vitality_bits;
-		motion->recent_body_damage_bits = object->lingering_body_damage_bits;
-		motion->recent_shield_damage_bits = object->lingering_shield_damage_bits;
+		motion->lingering_body_damage_bits = object->lingering_body_damage_bits;
+		motion->lingering_shield_damage_bits = object->lingering_shield_damage_bits;
 	}
 	motion->combat_strength = unit_get_combat_strength(actor->unit_index);
 	motion->has_cached_player_weight = 0;
@@ -1314,7 +1314,7 @@ bool actor_can_update(long actor_index)
 		actor->has_attempted_path_search = false;
 	if (actor->bsp_index != g_scenario_loaded_structure && !actor_update_bsp_locations(actor_index))
 	{
-		actor->previous_squad_index = actor->squad_index;
+		actor->intended_squad_index = actor->squad_index;
 		squad_remove_actor(actor_index, false);
 		actor_add_to_unassigned_list(actor_index);
 		s_actor_view *current = actor_get(actor_index);

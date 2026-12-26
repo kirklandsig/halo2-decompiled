@@ -41,8 +41,8 @@ struct s_joint_behavior_definition
 	t_joint_create create;
 	t_joint_proc leave;
 	t_joint_test update;
-	t_joint_proc activate;
-	t_joint_proc deactivate;
+	t_joint_proc tick;
+	t_joint_proc update_controls;
 	t_joint_gather gather;
 	short minimum_participants;
 	short maximum_participants;
@@ -506,22 +506,23 @@ bool __stdcall joint_update(long actor_index, s_slot *slot)
 	return result;
 }
 
+// Runs the behavior's callback for each tick.
 // @retail 0x26e6d0
-void __stdcall joint_activate(long actor_index, s_slot *slot)
+void __stdcall joint_tick(long actor_index, s_slot *slot)
 {
 	s_joint_behavior_definition *definition = JOINT_DEFINITION(((s_joint_behavior_state *)slot)->header.type);
-	if (definition->activate)
-		definition->activate(actor_index, (s_joint_behavior_state *)slot,
+	if (definition->tick)
+		definition->tick(actor_index, (s_joint_behavior_state *)slot,
 			JOINT_STATE(((s_joint_behavior_state *)slot)->joint_index));
 }
 
-// Deactivation itself leaves the actor in the joint.
+// Lets the behavior set the actor's controls.
 // @retail 0x26e710
-void __stdcall joint_deactivate(long actor_index, s_slot *slot)
+void __stdcall joint_update_controls(long actor_index, s_slot *slot)
 {
 	s_joint_behavior_definition *definition = JOINT_DEFINITION(((s_joint_behavior_state *)slot)->header.type);
-	if (definition->deactivate)
-		definition->deactivate(actor_index, (s_joint_behavior_state *)slot,
+	if (definition->update_controls)
+		definition->update_controls(actor_index, (s_joint_behavior_state *)slot,
 			JOINT_STATE(((s_joint_behavior_state *)slot)->joint_index));
 }
 

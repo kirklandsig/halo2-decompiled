@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* The path search explores sectors in order of estimated cost and turns the route into a few
-   steps an actor follows. An optional attractor changes the cost of nearby segments. */
+   steps an actor follows. An optional repeller raises the cost of nearby segments. */
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "path.h"
@@ -87,12 +87,12 @@ struct s_path_input_view
 	bool start_valid;
 	s_path_node_position start;
 	long start_node_index;
-	bool attractor_valid;
-	point3f attractor_point;
-	long attractor_object_index;
-	real attractor_radius;
-	real attractor_weight;
-	bool avoids_attractor;
+	bool repeller_valid;
+	point3f repeller_point;
+	long repeller_object_index;
+	real repeller_radius;
+	real repeller_weight;
+	bool avoids_repeller;
 	bool distance_limit_valid;
 	byte unknown46[2];
 	real distance_limit;
@@ -101,7 +101,7 @@ struct s_path_input_view
 
 CHECK_SIZE(s_path_input_view, sizeof(s_path_source));
 CHECK_OFFSET(s_path_input_view, start, offsetof(s_path_source, point));
-CHECK_OFFSET(s_path_input_view, attractor_point, offsetof(s_path_source, attractor_point));
+CHECK_OFFSET(s_path_input_view, repeller_point, offsetof(s_path_source, repeller_point));
 
 // Without a destination the search records costs for later distance queries.
 struct s_path_destination_view
@@ -137,7 +137,7 @@ struct s_path_node_key_view
 	s_path_link_target target;
 	s_path_node_position entry_point;
 	real entry_distance;
-	real attractor_distance;
+	real repeller_distance;
 	real path_distance;
 	real cost;
 	real estimated_cost;
@@ -273,7 +273,7 @@ PRIVATE real path_segment_cost_modifier(s_path_search_state const *state, s_path
 PRIVATE void path_heap_sift_up(s_path_search_state *state, short index);
 PRIVATE void path_heap_push(s_path_search_state *state, short node_index, short cost);
 // The original compiler must keep sampling out of line in path_estimate_distance.
-PRIVATE __declspec(noinline) void path_attractor_sample_segment(point3f const *attractor,
+PRIVATE __declspec(noinline) void path_repeller_sample_segment(point3f const *repeller,
 	point3f const *start, point3f const *end, point3f *out);
 
 // @retail 0x270590
@@ -285,19 +285,19 @@ void path_source_assign_origin(s_path_source *source, s_path_node_position const
 	input->start_node_index = node_index;
 }
 
-// Sets the attractor. Inside its radius a segment costs up to 1 + weight times its length, so a positive
-// weight keeps the path away. The last parameter also makes the attractor an obstacle to steer around.
+// Sets the repeller, a point that routes keep away from. Inside its radius a segment costs up to 1 + weight
+// times its length. The last parameter also makes the repeller an obstacle to steer around.
 // @retail 0x2705c0
 void path_source_configure_influence(s_path_source *source, point3f const *point,
-	real radius, long object_index, real weight, bool avoids_attractor)
+	real radius, long object_index, real weight, bool avoids_repeller)
 {
 	s_path_input_view *input = (s_path_input_view *)source;
-	input->attractor_valid = true;
-	input->attractor_point = *point;
-	input->attractor_object_index = object_index;
-	input->attractor_radius = radius;
-	input->attractor_weight = weight;
-	input->avoids_attractor = avoids_attractor;
+	input->repeller_valid = true;
+	input->repeller_point = *point;
+	input->repeller_object_index = object_index;
+	input->repeller_radius = radius;
+	input->repeller_weight = weight;
+	input->avoids_repeller = avoids_repeller;
 }
 
 // @retail 0x270600
@@ -360,47 +360,47 @@ PRIVATE bool path_find_approach_point(s_path_search_state *state, s_path_node_po
 }
 
 // Estimates the route length to the target in node_index.
-// Optional outputs receive the minimum attractor distance sampled inside its radius or on the final segment
-// (zero without an attractor) and direction.
+// Optional outputs receive the minimum repeller distance sampled inside its radius or on the final segment
+// (zero without a repeller) and direction.
 // A missing sector gives false, FLT_MAX for both distances and a zero direction.
 // @retail 0x270750
 bool path_estimate_distance(byte *buffer, long node_index, s_actor_point_target const *target,
-	real *distance, long attractor_distance_out, long direction_out)
+	real *distance, long repeller_distance_out, long direction_out)
 {
 	s_path_search_state *state = (s_path_search_state *)buffer;
 	s_path_input_view *input = (s_path_input_view *)&state->source;
 	s_path_lookup_view *lookup = (s_path_lookup_view *)state;
-	real *attractor_distance = (real *)attractor_distance_out;
+	real *repeller_distance = (real *)repeller_distance_out;
 	vector3f *direction = (vector3f *)direction_out;
 	bool result = false;
 	short index = path_find_search_node(state, node_index);
 	if (index != NONE)
 	{
-		// Include the final segment in the route length and minimum attractor distance.
+		// Include the final segment in the route length and minimum repeller distance.
 		s_path_node_key_view *node = &lookup->nodes[index];
 		real path_distance = path_point_distance(&node->entry_point, target) + node->path_distance;
 		real closest_distance;
-		if (input->attractor_valid)
+		if (input->repeller_valid)
 		{
 			point3f start_point, end_point, sample_point;
 			path_point_get_world_position(&node->entry_point, &start_point);
 			path_point_get_world_position(target, &end_point);
-			point3f const *attractor = &input->attractor_point;
-			// Earlier segments contribute only samples strictly inside the attractor radius.
-			path_attractor_sample_segment(attractor, &start_point, &end_point, &sample_point);
+			point3f const *repeller = &input->repeller_point;
+			// Earlier segments contribute only samples strictly inside the repeller radius.
+			path_repeller_sample_segment(repeller, &start_point, &end_point, &sample_point);
 			vector3f delta;
-			vector3d_from_points3d(attractor, &sample_point, &delta);
+			vector3d_from_points3d(repeller, &sample_point, &delta);
 			closest_distance = (real)sqrt(delta.j * delta.j + delta.i * delta.i + delta.k * delta.k);
-			if (closest_distance > node->attractor_distance)
-				closest_distance = node->attractor_distance;
+			if (closest_distance > node->repeller_distance)
+				closest_distance = node->repeller_distance;
 		}
 		else
 		{
 			closest_distance = 0.0f;
 		}
-		if (attractor_distance)
+		if (repeller_distance)
 		{
-			*attractor_distance = closest_distance;
+			*repeller_distance = closest_distance;
 		}
 		*distance = path_distance;
 		result = true;
@@ -435,9 +435,9 @@ bool path_estimate_distance(byte *buffer, long node_index, s_actor_point_target 
 	}
 	else
 	{
-		if (attractor_distance)
+		if (repeller_distance)
 		{
-			*attractor_distance = FLT_MAX;
+			*repeller_distance = FLT_MAX;
 		}
 		if (direction)
 		{
@@ -811,7 +811,7 @@ PRIVATE bool path_search_seed(s_path_search_state *state)
 			node->entry_point = input->start;
 			node->entry_distance = 0.0f;
 			node->path_distance = 0.0f;
-			node->attractor_distance = FLT_MAX;
+			node->repeller_distance = FLT_MAX;
 			node->cost = 0.0f;
 			node->estimated_cost = distance;
 			node->quantized_cost = (short)quantized;
@@ -1059,22 +1059,22 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 				vector3f_add_scaled((vector3f const *)&link->point.point, &link->vector, fraction, (vector3f *)&point.point);
 			}
 
-			// Score the candidate entry with attractor weight, link penalty and goal heuristic.
+			// Score the candidate entry with repeller weight, link penalty and goal heuristic.
 			real distance = path_point_distance(&node->entry_point, &point);
 			real entry_distance = distance;
 			real path_distance = distance + node->path_distance;
-			real attractor_distance;
+			real repeller_distance;
 			real entry_cost;
-			if (input->attractor_valid)
+			if (input->repeller_valid)
 			{
-				real weight = path_segment_cost_modifier(state, &node->entry_point, &point.point, &attractor_distance);
+				real weight = path_segment_cost_modifier(state, &node->entry_point, &point.point, &repeller_distance);
 				entry_cost = (weight + 1.0f) * entry_distance;
-				attractor_distance = node->attractor_distance > attractor_distance ?
-					attractor_distance : node->attractor_distance;
+				repeller_distance = node->repeller_distance > repeller_distance ?
+					repeller_distance : node->repeller_distance;
 			}
 			else
 			{
-				attractor_distance = 0.0f;
+				repeller_distance = 0.0f;
 				entry_cost = entry_distance;
 			}
 			if (link_penalty > 0.0f && link->target.type != NONE)
@@ -1116,7 +1116,7 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 			child->node_index = link->node_index;
 			child->entry_point = point;
 			child->entry_distance = entry_distance;
-			child->attractor_distance = attractor_distance;
+			child->repeller_distance = repeller_distance;
 			child->path_distance = path_distance;
 			child->cost = cost;
 			child->estimated_cost = estimated_cost;
@@ -1474,11 +1474,11 @@ static inline real squared_length_ijk(vector3f const *vector)
 	return sum;
 }
 
-// Picks the point of the segment from which the distance to the attractor is measured. The offset runs from
-// the attractor to the start, so the projection has the opposite sign of the nearest point's. Outside the
+// Picks the point of the segment from which the distance to the repeller is measured. The offset runs from
+// the repeller to the start, so the projection has the opposite sign of the nearest point's. Outside the
 // segment the end is used, on either side. The original does the same.
 // @retail 0x272740
-PRIVATE void path_attractor_sample_segment(point3f const *attractor,
+PRIVATE void path_repeller_sample_segment(point3f const *repeller,
 	point3f const *start, point3f const *end, point3f *out)
 {
 	vector3f delta;
@@ -1487,7 +1487,7 @@ PRIVATE void path_attractor_sample_segment(point3f const *attractor,
 	if (length_squared > 0.0f)
 	{
 		vector3f offset;
-		vector3d_from_points3d(attractor, start, &offset);
+		vector3d_from_points3d(repeller, start, &offset);
 		real fraction = dot3f_jki(&offset, &delta) / length_squared;
 		if (fraction < 0.0f || fraction > 1.0f)
 		{
@@ -1514,9 +1514,9 @@ static inline real squared_length_kij(vector3f const *vector)
 	return sum;
 }
 
-// The attractor adds its full weight at the center, falling to zero at its radius.
+// The repeller adds its full weight at the center, falling to zero at its radius.
 // distance_out gets the distance, or FLT_MAX at or beyond the radius. The projection has the same
-// reversed sign as in path_attractor_sample_segment. The end is treated as a world point.
+// reversed sign as in path_repeller_sample_segment. The end is treated as a world point.
 // @retail 0x272810
 PRIVATE real path_segment_cost_modifier(s_path_search_state const *state, s_path_node_position const *start,
 	point3f const *end, real *distance_out)
@@ -1525,9 +1525,9 @@ PRIVATE real path_segment_cost_modifier(s_path_search_state const *state, s_path
 	real weight = 0.0f;
 	real distance = FLT_MAX;
 	point3f local_end;
-	point3f local_attractor;
+	point3f local_repeller;
 	path_node_point_from_world(start->output_index, end, &local_end);
-	path_node_point_from_world(start->output_index, &input->attractor_point, &local_attractor);
+	path_node_point_from_world(start->output_index, &input->repeller_point, &local_repeller);
 	vector3f delta;
 	vector3d_from_points3d(&start->point, &local_end, &delta);
 	real length_squared = squared_length_kij(&delta);
@@ -1535,7 +1535,7 @@ PRIVATE real path_segment_cost_modifier(s_path_search_state const *state, s_path
 	if (length_squared > g_math_real_zero)
 	{
 		vector3f offset;
-		vector3d_from_points3d(&local_attractor, &start->point, &offset);
+		vector3d_from_points3d(&local_repeller, &start->point, &offset);
 		real fraction = dot3f(&offset, &delta) / length_squared;
 		if (fraction < 0.0f || fraction > 1.0f)
 		{
@@ -1552,12 +1552,12 @@ PRIVATE real path_segment_cost_modifier(s_path_search_state const *state, s_path
 	{
 		sample_point = start->point;
 	}
-	vector3d_from_points3d(&local_attractor, &sample_point, &delta);
+	vector3d_from_points3d(&local_repeller, &sample_point, &delta);
 	real distance_squared = length_sq3f(&delta);
-	if (input->attractor_radius * input->attractor_radius > distance_squared)
+	if (input->repeller_radius * input->repeller_radius > distance_squared)
 	{
 		distance = (real)sqrt(distance_squared);
-		weight = (1.0f - distance / input->attractor_radius) * input->attractor_weight;
+		weight = (1.0f - distance / input->repeller_radius) * input->repeller_weight;
 	}
 	*distance_out = distance;
 	return weight;

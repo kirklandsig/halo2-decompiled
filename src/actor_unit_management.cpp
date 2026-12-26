@@ -398,10 +398,10 @@ void actor_on_prop_removed(long actor_index, long prop_ref_index)
 	}
 	if (actor->override_direction_type == _actor_direction_prop && actor->override_target_index == prop_ref_index)
 		actor->override_target_index = NONE;
-	if (actor->idle_aiming_direction_type == _actor_direction_prop && actor->idle_aiming_object_index == prop_ref_index)
-		actor->idle_aiming_object_index = NONE;
-	if (actor->idle_looking_direction_type == _actor_direction_prop && actor->idle_looking_object_index == prop_ref_index)
-		actor->idle_looking_object_index = NONE;
+	if (actor->idle_aiming_direction_type == _actor_direction_prop && actor->idle_aiming_target_index == prop_ref_index)
+		actor->idle_aiming_target_index = NONE;
+	if (actor->idle_looking_direction_type == _actor_direction_prop && actor->idle_looking_target_index == prop_ref_index)
+		actor->idle_looking_target_index = NONE;
 	if (actor->is_swarm && actor->swarm_index != NONE)
 		swarm_forget_prop(actor->swarm_index, prop_ref_index);
 	for (short i = 0; i <= actor->current; ++i)
@@ -471,7 +471,7 @@ void actor_clear_bsp_locations(long actor_index)
 
 // Releases firing positions and moves the actor to another squad, or to the unassigned list for a squad_index
 // of -1. An actor that cannot
-// be active now also goes to that list; previous_squad_index keeps the squad it is to join later.
+// be active now also goes to that list; intended_squad_index keeps the squad it is to join later.
 // @retail 0x1e3400
 void actor_reassign_squad_membership(long actor_index, short squad_index)
 {
@@ -490,7 +490,7 @@ void actor_reassign_squad_membership(long actor_index, short squad_index)
 		}
 	}
 	else
-		actor->previous_squad_index = squad_index;
+		actor->intended_squad_index = squad_index;
 	actor_add_to_unassigned_list(actor_index);
 }
 

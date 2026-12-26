@@ -369,7 +369,7 @@ static inline s_actor_view *actor_search_next_clump_member(long &next, long &cur
 // Returns the number of other clump members added as candidates for a search invitation.
 // Even a failed addition can displace an existing invitation.
 // @retail 0x1b4e70
-short __stdcall actor_behavior_joint_search_invite(long actor_index, long joint_index, long behavior_address, long request_address)
+short __stdcall actor_behavior_joint_search_gather_candidates(long actor_index, long joint_index, long behavior_address, long request_address)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	long count = 0;
@@ -646,7 +646,7 @@ s_slot_handler_1x g_actor_behavior_joint_search =
 		joint_choose_behavior, (long)NUMBEROF(g_actor_behavior_joint_search_child_table), g_actor_behavior_joint_search_child_table
 	},
 	(t_slot_proc)actor_behavior_joint_search_join, (t_slot_release)actor_behavior_joint_search_leave,
-	(t_slot_proc4)actor_behavior_joint_search_choose, (t_slot_proc4)actor_behavior_joint_search_invite,
+	(t_slot_proc4)actor_behavior_joint_search_choose, (t_slot_proc4)actor_behavior_joint_search_gather_candidates,
 	k_joint_search_minimum, k_maximum_joint_participants, k_search_invitation_seconds
 };
 static c_slot_mask_initializer actor_joint_search_initialize_mask(

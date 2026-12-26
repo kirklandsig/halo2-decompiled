@@ -344,7 +344,7 @@ struct s_ai_prop
 	bool was_search_start_announced;
 	bool was_report_announced;
 	bool was_search_outcome_announced;
-	byte was_attacker_announced;
+	byte was_attacker_callout_requested;
 	bool is_body_claimed;
 	byte unknown37;
 	long last_attack_callout_time; /* Game tick, NONE before the first callout. */
@@ -467,12 +467,12 @@ struct s_actor_prop_view
 	byte unknown052[2];
 	long character_index;
 	long first_prop_ref_index; /* NONE if the actor has no references. */
-	long tracked_prop_indices[k_actor_tracked_prop_limit]; /* Reference indices, NONE in free slots. */
+	long tracked_prop_ref_indices[k_actor_tracked_prop_limit]; /* Reference indices, NONE in free slots. */
 	long clump_index;
 	byte unknown080[0x338 - 0x80];
 	long prop_ref_index; /* Current target, or NONE. */
 	long target_marker;
-	bool target_marker_valid;
+	bool has_checked_target_marker;
 	byte unknown341[3];
 	long threat_prop_ref_index;
 	long sight_blocker_index;

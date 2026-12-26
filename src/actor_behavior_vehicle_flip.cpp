@@ -475,7 +475,7 @@ void __stdcall actor_behavior_vehicle_flip_control(long actor_index, s_slot *slo
 
 // For a group flip, gather nearby clump members for invitations and score closer ones higher.
 // @retail 0x1bde80
-short __stdcall actor_behavior_vehicle_flip_invite(long actor_index, long joint_index, long unused_behavior, long unused_request)
+short __stdcall actor_behavior_vehicle_flip_gather_candidates(long actor_index, long joint_index, long unused_behavior, long unused_request)
 {
 	long count = 0;
 	s_actor_view *actor = actor_get(actor_index);
@@ -546,10 +546,10 @@ s_slot_handler_2x g_actor_behavior_vehicle_flip =
 			actor_behavior_vehicle_flip_priority, actor_behavior_vehicle_flip_evaluate, joint_initiate, joint_leave, _behavior_top, {0},
 			0, 0, actor_behavior_vehicle_flip_release, actor_behavior_vehicle_flip_reset, 0, 0, k_vehicle_joint_behavior
 		},
-		joint_update, joint_activate, joint_deactivate
+		joint_update, joint_tick, joint_update_controls
 	},
 	(t_slot_proc)actor_behavior_vehicle_flip_join, 0, (t_slot_release)actor_behavior_vehicle_flip_move,
-	slot_release_nothing, actor_behavior_vehicle_flip_control, (t_slot_proc4)actor_behavior_vehicle_flip_invite,
+	slot_release_nothing, actor_behavior_vehicle_flip_control, (t_slot_proc4)actor_behavior_vehicle_flip_gather_candidates,
 	k_vehicle_minimum_participants, k_flip_place_count, k_flip_invitation_seconds, 0
 };
 static c_slot_mask_initializer actor_vehicle_flip_initialize_mask(

@@ -35,8 +35,8 @@ enum
 	k_retreat_dialogue_priority = 0xd
 };
 
-#define k_retreat_pull_weight 10.0f
-#define k_retreat_attractor_radius 3.0f
+#define k_retreat_repeller_weight 10.0f
+#define k_retreat_repeller_radius 3.0f
 #define k_minimum_retreat_travel 4.0f
 #define k_minimum_threat_distance 4.0f
 #define k_preferred_threat_distance 7.0f
@@ -148,10 +148,10 @@ void actor_find_retreat_position(long actor_index, s_actor_retreat_route *route)
 	s_firing_position_request request;
 	memset(&request, 0, sizeof(request));
 	s_actor_view *actor = actor_get(actor_index);
-	request.pull_weight = k_retreat_pull_weight;
-	request.attractor_radius = k_retreat_attractor_radius;
+	request.repeller_weight = k_retreat_repeller_weight;
+	request.repeller_radius = k_retreat_repeller_radius;
 	request.type = _firing_position_retreat;
-	request.uses_target_attractor = true;
+	request.uses_target_repeller = true;
 	request.minimum_travel_distance = k_minimum_retreat_travel;
 	request.minimum_target_distance = k_minimum_threat_distance;
 	request.preferred_target_distance = k_preferred_threat_distance;

@@ -689,7 +689,7 @@ bool squad_can_activate(long squad_index)
 	{
 		s_record_pool *actor_pool = g_actors;
 		s_actor_datum *actor = &((s_actor_datum *)actor_pool->data)[index & 0xffff];
-		long source_squad = actor->previous_squad_index;
+		long source_squad = actor->intended_squad_index;
 		if (source_squad == squad_index && actor_can_activate(index))
 		{
 			result = true;
@@ -1812,7 +1812,7 @@ bool squad_wake_members(long squad_index)
 				long actor_index = iterator.actor_index;
 				if (!actor_change_activation(actor_index, true))
 				{
-					actor->previous_squad_index = squad_index;
+					actor->intended_squad_index = squad_index;
 					squad_remove_actor(actor_index, false);
 					#pragma inline_depth(0)
 					actor_add_to_unassigned_list(actor_index);
@@ -1948,7 +1948,7 @@ void squad_add_actor(long actor_index, short squad_index, bool keep_team)
 				while ((previous = squad_actors_next(&iterator)) != NULL)
 				{
 					long previous_index = iterator.actor_index;
-					previous->previous_squad_index = squad_index;
+					previous->intended_squad_index = squad_index;
 					squad_remove_actor(previous_index, false);
 					#pragma inline_depth(0)
 					actor_add_to_unassigned_list(previous_index);
@@ -1959,7 +1959,7 @@ void squad_add_actor(long actor_index, short squad_index, bool keep_team)
 			if (actor->is_awake && !(SQUAD_FIELD(squad, byte, flags_low) & k_squad_active_flag))
 				squad_wake_members(squad_index);
 		}
-		actor->previous_squad_index = NONE;
+		actor->intended_squad_index = NONE;
 		actor->next_actor_index = squad->first_actor_index;
 		squad->first_actor_index = actor_index;
 		actor->squad_index = squad_index;

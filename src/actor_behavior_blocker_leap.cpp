@@ -27,7 +27,7 @@
 struct s_blocker_leap_slot
 {
 	s_slot_header header;
-	bool has_leapt;
+	bool has_requested_leap;
 	bool was_airborne;
 	byte unknown0e[2];
 	long blocker_index;
@@ -97,7 +97,7 @@ short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *s
 		(actor->sight_blocker_index == state->blocker_index || state->was_airborne))
 	{
 		vector3f const *velocity = &object_get(state->blocker_index)->velocity;
-		if (state->has_leapt ||
+		if (state->has_requested_leap ||
 			velocity->i * velocity->i + velocity->j * velocity->j + velocity->k * velocity->k <
 				k_blocker_speed_limit * k_blocker_speed_limit)
 		{
@@ -182,7 +182,7 @@ bool __stdcall actor_behavior_blocker_leap_move(long actor_index, s_slot *slot)
 		result = false;
 	else if (actor->sight_blocker_index == state->blocker_index || state->was_airborne)
 	{
-		if (state->has_leapt)
+		if (state->has_requested_leap)
 		{
 			if (object_get(actor->unit_index)->type != _object_kind_biped)
 				result = false;
@@ -230,7 +230,7 @@ void __stdcall actor_behavior_blocker_leap_control(long actor_index, s_slot *slo
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_object_view *unit = object_get(actor->unit_index);
 	s_blocker_leap_slot *state = (s_blocker_leap_slot *)slot;
-	if ((actor->sight_blocker_index == state->blocker_index || state->was_airborne) && !state->has_leapt &&
+	if ((actor->sight_blocker_index == state->blocker_index || state->was_airborne) && !state->has_requested_leap &&
 		unit->type == _object_kind_biped && state->blocker_index != NONE)
 	{
 		actor->aiming_mode = _actor_aim_while_moving;
@@ -241,7 +241,7 @@ void __stdcall actor_behavior_blocker_leap_control(long actor_index, s_slot *slo
 			actor_try_jump_to_point(actor_index, NULL, &point, false))
 		{
 			actor->is_blind = true;
-			state->has_leapt = true;
+			state->has_requested_leap = true;
 		}
 	}
 	else

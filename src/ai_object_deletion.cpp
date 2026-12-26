@@ -19,8 +19,8 @@
 #include "unit_record.h"
 #include "props.h"
 
-// A clump sets this when it creates a prop for the object.
-enum { k_object_has_prop_flag = 2 };
+// A clump sets this when it creates a prop for the object. The flag stays when the prop goes.
+enum { k_object_had_prop_flag = 2 };
 
 // The unit count and list lie inside s_ai_globals::unit_list_storage.
 struct s_ai_unit_list
@@ -40,7 +40,7 @@ void __stdcall ai_on_object_deleted(long object_index)
 		s_object_common_datum *object = (s_object_common_datum *)object_get(object_index);
 		short type = object->type_code;
 		long type_bit = 1 << type;
-		if ((type_bit & (k_object_unit_mask | k_object_creature_flag)) || (object->ai_flags & k_object_has_prop_flag))
+		if ((type_bit & (k_object_unit_mask | k_object_creature_flag)) || (object->ai_flags & k_object_had_prop_flag))
 		{
 			clump_on_object_deleted(object_index);
 			if (type_bit & k_object_unit_mask)
@@ -96,7 +96,7 @@ void __stdcall ai_on_object_deleted(long object_index)
 		}
 
 		// Only projectiles without the prop flag skip actor and swarm notifications.
-		if (type != _object_kind_projectile || (object->ai_flags & k_object_has_prop_flag))
+		if (type != _object_kind_projectile || (object->ai_flags & k_object_had_prop_flag))
 		{
 			s_actor_iterator actors;
 			actor_iterator_initialize(&actors, false);

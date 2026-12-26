@@ -90,7 +90,7 @@ enum
 #define k_fixed_gun_weight 1.5f
 #define k_high_alert_vehicle_weight 1.5f
 #define k_low_alert_vehicle_weight 0.75f
-#define k_vehicle_attractor_radius 1.0f
+#define k_vehicle_repeller_radius 1.0f
 #define k_vehicle_target_distance_fraction 0.5f
 #define k_vehicle_search_path_limit 15.0f
 #define k_vehicle_search_near_radius 13.0f
@@ -127,7 +127,7 @@ short __stdcall actor_behavior_vehicle_enter_evaluate(long actor_index, s_slot *
 long __stdcall actor_behavior_vehicle_enter_join(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_vehicle_enter_leave(long actor_index, s_slot *slot, s_slot_target_list *joint_data);
 bool __stdcall actor_behavior_vehicle_enter_move(long actor_index, s_slot *slot, long joint_address);
-short __stdcall actor_behavior_vehicle_enter_invite(long actor_index, long joint_index, long unused_behavior, long unused_request);
+short __stdcall actor_behavior_vehicle_enter_gather_candidates(long actor_index, long joint_index, long unused_behavior, long unused_request);
 
 /* The flags of a vehicle's tag. */
 struct s_vehicle_tag_flags
@@ -802,13 +802,13 @@ short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *sl
 										path_source_assign_origin(&source, &actor->path_location.point, actor->path_location.sector_index);
 										source.distance_limit_valid = true;
 										source.distance_limit = k_vehicle_search_path_limit;
-										source.attractor_valid = true;
+										source.repeller_valid = true;
 										s_prop_state_view *target_state = prop_node_state(target);
-										source.attractor_point = target_state->position;
-										source.attractor_radius = k_vehicle_attractor_radius;
-										source.attractor_object_index = target->object_index;
-										source.attractor_weight = 0.0f;
-										source.avoids_attractor = false;
+										source.repeller_point = target_state->position;
+										source.repeller_radius = k_vehicle_repeller_radius;
+										source.repeller_object_index = target->object_index;
+										source.repeller_weight = 0.0f;
+										source.avoids_repeller = false;
 										actor_build_path_settings(actor_index, &settings);
 										path_search_initialize((s_path_search_state *)buffer, NULL, &settings, &source, 0);
 										path_search_run(buffer);
@@ -960,7 +960,7 @@ short __stdcall actor_behavior_vehicle_reentry_trigger(long actor_index, s_slot 
 /* With at least two nonboarding seats, lists other clump members on foot and the vehicle's driver
    for invitation. Closer actors score higher. Returns the number added. Can displace existing invitations. */
 // @retail 0x1bb3a0
-short __stdcall actor_behavior_vehicle_enter_invite(long actor_index, long joint_index, long unused_behavior, long unused_request)
+short __stdcall actor_behavior_vehicle_enter_gather_candidates(long actor_index, long joint_index, long unused_behavior, long unused_request)
 {
 	long count = 0;
 	short nonboarding_count = 0;
@@ -1075,11 +1075,11 @@ s_slot_handler_2x_6c g_actor_behavior_vehicle_enter =
 			actor_behavior_vehicle_enter_priority, actor_behavior_vehicle_enter_evaluate, joint_initiate, joint_leave, _behavior_top, {0},
 			0, 0, actor_behavior_vehicle_enter_release, 0, 0, 0, k_vehicle_joint_behavior
 		},
-		joint_update, joint_activate, joint_deactivate
+		joint_update, joint_tick, joint_update_controls
 	},
 	(t_slot_proc)actor_behavior_vehicle_enter_join, (t_slot_release)actor_behavior_vehicle_enter_leave,
 	(t_slot_release)actor_behavior_vehicle_enter_move, slot_release_nothing,
-	actor_behavior_vehicle_enter_control, (t_slot_proc4)actor_behavior_vehicle_enter_invite,
+	actor_behavior_vehicle_enter_control, (t_slot_proc4)actor_behavior_vehicle_enter_gather_candidates,
 	k_vehicle_minimum_participants, k_maximum_joint_participants, k_vehicle_invitation_seconds
 };
 static c_slot_mask_initializer actor_vehicle_enter_initialize_mask(g_actor_behavior_vehicle_enter.base.head.mask, g_actor_behavior_vehicle_enter_mask);

@@ -153,7 +153,7 @@ struct s_actor_looking_view
 	byte unknown32a[0x338 - 0x32a];
 	long prop_ref_index;
 	long target_marker;
-	bool target_marker_valid;
+	bool has_checked_target_marker;
 	byte unknown341[0x358 - 0x341];
 	short hazard_type;
 	byte unknown35a[0x370 - 0x35a];
@@ -685,10 +685,10 @@ bool actor_resolve_direction(long actor_index, s_actor_direction_specification *
 			if (aiming)
 			{
 				long object_index = object_get_root(reference->object_index);
-				if (!actor->target_marker_valid)
+				if (!actor->has_checked_target_marker)
 				{
 					actor_select_target_marker(actor_index, object_index);
-					actor->target_marker_valid = true;
+					actor->has_checked_target_marker = true;
 				}
 				s_object_marker marker;
 				if (actor->target_marker && object_find_markers(object_index, actor->target_marker, &marker, 1, false))

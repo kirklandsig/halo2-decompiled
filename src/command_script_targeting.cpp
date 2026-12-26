@@ -351,7 +351,7 @@ struct s_actor_vehicle_speed_view
 	long vehicle_index;
 	short steering_mode;
 	byte unknown272[0x658 - 0x272];
-	real previous_strafing_throttle;
+	real previous_forward_throttle;
 	byte unknown65c[0x674 - 0x65c];
 	real previous_arc_throttle;
 };
@@ -363,7 +363,7 @@ struct s_unit_forward_speed_view
 };
 
 CHECK_OFFSET(s_actor_vehicle_speed_view, is_driver, 0x266);
-CHECK_OFFSET(s_actor_vehicle_speed_view, previous_strafing_throttle, 0x658);
+CHECK_OFFSET(s_actor_vehicle_speed_view, previous_forward_throttle, 0x658);
 CHECK_OFFSET(s_actor_vehicle_speed_view, previous_arc_throttle, 0x674);
 CHECK_OFFSET(s_unit_forward_speed_view, speed, 0x354);
 
@@ -394,7 +394,7 @@ void __stdcall command_script_set_vehicle_speed(real forward_speed)
 			switch (actor->steering_mode)
 			{
 			case _actor_steer_strafing_vehicle:
-				actor->previous_strafing_throttle = previous_throttle;
+				actor->previous_forward_throttle = previous_throttle;
 				break;
 			case _actor_steer_by_arc:
 				actor->previous_arc_throttle = previous_throttle;

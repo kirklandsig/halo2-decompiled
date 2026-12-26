@@ -1004,7 +1004,7 @@ bool path_find_boundary_corner(s_pathfinding_data const *pathfinding, byte const
 			if (surface_index != NONE && pathfinding->surface_count > 0)
 			{
 				s_pathfinding_edge const *portal = &pathfinding->edges[pathfinding->surfaces[surface_index].index];
-				long opposite = portal->nodes[portal->surface != node_index];
+				long opposite = portal->nodes[portal->second_sector_index != node_index];
 				if (path_sector_is_open(pathfinding, opposite))
 				{
 					*result = *(point2f const *)&pathfinding->vertices[previous_vertex];
@@ -1105,10 +1105,10 @@ bool path_find_boundary_corner(s_pathfinding_data const *pathfinding, byte const
 					{
 						continue;
 					}
-					s_pathfinding_edge const *target = &pathfinding->edges[portal->object_index];
+					s_pathfinding_edge const *target = &pathfinding->edges[portal->linked_edge_or_instance_index];
 					if (path_edge_sector_is_open(pathfinding, target, 0) || path_edge_sector_is_open(pathfinding, target, 1))
 					{
-						current_edge = portal->object_index;
+						current_edge = portal->linked_edge_or_instance_index;
 						if (side)
 						{
 							previous_vertex = source->vertices[0];

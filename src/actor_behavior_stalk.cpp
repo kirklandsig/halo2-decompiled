@@ -233,7 +233,7 @@ PRIVATE __forceinline s_actor_view *actor_stalk_next_member(long *index, long *c
 // Returns the number of other clump members added as candidates for a stalking invitation.
 // Checking candidates can displace existing invitations.
 // @retail 0x1b83b0
-short __stdcall actor_behavior_stalk_invite(long actor_index, long joint_index, s_slot *slot, s_joint_invitation_request *request)
+short __stdcall actor_behavior_stalk_gather_candidates(long actor_index, long joint_index, s_slot *slot, s_joint_invitation_request *request)
 {
 	long count = 0;
 	s_actor_view *actor = actor_get(actor_index);
@@ -266,10 +266,10 @@ s_slot_handler_2x g_actor_behavior_stalk =
 			actor_behavior_stalk_priority, actor_behavior_stalk_evaluate, joint_initiate, joint_leave, NONE, {0},
 			0, 0, actor_behavior_stalk_release, 0, 0, 0, k_behavior_is_joint
 		},
-		joint_update, joint_activate, joint_deactivate
+		joint_update, joint_tick, joint_update_controls
 	},
 	(t_slot_proc)actor_behavior_stalk_join, 0, (t_slot_release)actor_behavior_stalk_move,
-	actor_behavior_stalk_tick, actor_behavior_stalk_sneak_up_crouch, (t_slot_proc4)actor_behavior_stalk_invite,
+	actor_behavior_stalk_tick, actor_behavior_stalk_sneak_up_crouch, (t_slot_proc4)actor_behavior_stalk_gather_candidates,
 	k_stalk_minimum_participants, k_maximum_joint_participants, k_stalk_invitation_seconds, 0
 };
 static c_slot_mask_initializer actor_stalk_initialize_mask(g_actor_behavior_stalk.base.head.mask, g_actor_behavior_stalk_mask);

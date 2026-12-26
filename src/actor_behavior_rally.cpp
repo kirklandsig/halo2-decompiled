@@ -232,7 +232,7 @@ long __stdcall actor_behavior_joint_rally_join(long actor_index, s_slot *slot)
 
 // Count the other clump members added as candidates. joint_initiate sends the invitations.
 // @retail 0x1addd0
-short __stdcall actor_behavior_joint_rally_invite(long actor_index, long joint_index, s_slot *slot, long invitation_request)
+short __stdcall actor_behavior_joint_rally_gather_candidates(long actor_index, long joint_index, s_slot *slot, long invitation_request)
 {
 	short count = 0;
 	s_actor_view *actor = actor_get(actor_index);
@@ -389,9 +389,9 @@ s_slot_handler_2x g_actor_behavior_joint_rally =
 			actor_behavior_priority_high, actor_behavior_joint_rally_evaluate, joint_initiate, joint_leave, NONE, {0},
 			0, 0, 0, 0, 0, 0, k_behavior_is_joint
 		},
-		joint_update, joint_activate, joint_deactivate
+		joint_update, joint_tick, joint_update_controls
 	},
-	(t_slot_proc)actor_behavior_joint_rally_join, 0, 0, 0, 0, (t_slot_proc4)actor_behavior_joint_rally_invite,
+	(t_slot_proc)actor_behavior_joint_rally_join, 0, 0, 0, 0, (t_slot_proc4)actor_behavior_joint_rally_gather_candidates,
 	k_minimum_rally_participants, k_maximum_joint_participants, k_rally_invitation_seconds, 0
 };
 static c_slot_mask_initializer actor_joint_rally_initialize_mask(

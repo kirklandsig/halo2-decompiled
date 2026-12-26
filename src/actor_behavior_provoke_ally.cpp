@@ -45,7 +45,7 @@ long __stdcall actor_behavior_provoke_ally_create_joint(long actor_index, s_slot
 void __stdcall actor_behavior_provoke_ally_leave_joint(long actor_index, s_slot *slot, long joint_address);
 bool __stdcall actor_behavior_provoke_ally_update_joint(long actor_index, s_slot *slot, s_actor_joint_state *joint);
 void __stdcall actor_behavior_provoke_ally_face_partner(long actor_index, s_slot *slot, s_slot_target_list *list);
-short __stdcall actor_behavior_provoke_ally_invite_partner(long actor_index, long joint_index, s_slot *slot,
+short __stdcall actor_behavior_provoke_ally_gather_partner(long actor_index, long joint_index, s_slot *slot,
 	long invitation_request_address);
 
 long g_actor_behavior_provoke_ally_mask = k_provoke_states;
@@ -59,11 +59,11 @@ s_slot_handler_2x g_actor_behavior_provoke_ally =
 				joint_leave, NONE, {0},
 			actor_behavior_provoke_ally_forget_actor, 0, 0, 0, 0, 0, k_behavior_is_joint
 		},
-		joint_update, joint_activate, joint_deactivate
+		joint_update, joint_tick, joint_update_controls
 	},
 	(t_slot_proc)actor_behavior_provoke_ally_create_joint, actor_behavior_provoke_ally_leave_joint,
 	(t_slot_release)actor_behavior_provoke_ally_update_joint, 0, actor_behavior_provoke_ally_face_partner,
-	(t_slot_proc4)actor_behavior_provoke_ally_invite_partner,
+	(t_slot_proc4)actor_behavior_provoke_ally_gather_partner,
 	k_joint_pair_size, k_joint_pair_size, k_provoke_invitation_seconds, 0
 };
 static c_slot_mask_initializer actor_provoke_ally_initialize_mask(g_actor_behavior_provoke_ally.base.head.mask,
@@ -344,7 +344,7 @@ void __stdcall actor_behavior_provoke_ally_face_partner(long actor_index, s_slot
 
 // Return 1 if the chosen Elite can be listed as a candidate. joint_initiate sends the invitation.
 // @retail 0x257c60
-short __stdcall actor_behavior_provoke_ally_invite_partner(long actor_index, long joint_index, s_slot *slot,
+short __stdcall actor_behavior_provoke_ally_gather_partner(long actor_index, long joint_index, s_slot *slot,
 	long invitation_request_address)
 {
 	s_actor_joint_state *joint = joint_state_get(joint_index);

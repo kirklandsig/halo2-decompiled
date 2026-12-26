@@ -581,9 +581,9 @@ void prop_tracking_release(long actor_index, long prop_ref_index)
 	s_actor_prop_view *actor = actor_prop_view_get(actor_index);
 	for (short i = 0; i < k_actor_tracked_prop_limit; i++)
 	{
-		if (actor->tracked_prop_indices[i] == prop_ref_index)
+		if (actor->tracked_prop_ref_indices[i] == prop_ref_index)
 		{
-			actor->tracked_prop_indices[i] = NONE;
+			actor->tracked_prop_ref_indices[i] = NONE;
 			break;
 		}
 	}
@@ -956,7 +956,7 @@ long prop_tracking_allocate(long actor_index, long prop_ref_index, short priorit
 	// Prefer a free or stale slot. Otherwise evict the oldest of the lowest priorities.
 	for (i = 0; i < k_actor_tracked_prop_limit; i++)
 	{
-		long *tracked_reference = &actor->tracked_prop_indices[i];
+		long *tracked_reference = &actor->tracked_prop_ref_indices[i];
 
 		if (*tracked_reference == NONE)
 		{
@@ -988,7 +988,7 @@ long prop_tracking_allocate(long actor_index, long prop_ref_index, short priorit
 	// Forget the previous occupant before trying the shared tracking pool.
 	if (slot_index != NONE)
 	{
-		long *tracked_reference = &actor->tracked_prop_indices[slot_index];
+		long *tracked_reference = &actor->tracked_prop_ref_indices[slot_index];
 		long old_index = *tracked_reference;
 
 		if (old_index != NONE)

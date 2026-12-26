@@ -236,7 +236,7 @@ void actor_call_out_attacker(long actor_index)
 		{
 			s_prop_datum *node = prop_ref_get(index);
 			s_ai_prop *prop = prop_get(node->prop_index);
-			if (!prop->was_attacker_announced && prop->is_hostile && prop->damage_dealt >= k_attacker_callout_damage)
+			if (!prop->was_attacker_callout_requested && prop->is_hostile && prop->damage_dealt >= k_attacker_callout_damage)
 			{
 				s_prop_tracking_view *view = prop_view_get_from_node(node);
 				// Compare elapsed ticks directly with a multiple of seconds per tick.
@@ -246,7 +246,7 @@ void actor_call_out_attacker(long actor_index)
 					vocalization_get_player_weight(object_index) > 0.0f)
 				{
 					ai_dialogue_request_actor_line(_dialogue_call_out_attacker, *actor_reference, NULL, node->object_index, NONE);
-					prop->was_attacker_announced = 1;
+					prop->was_attacker_callout_requested = 1;
 				}
 			}
 		}
@@ -1769,7 +1769,7 @@ void actor_assess_combat_situation(long actor_index)
 	if (best_target != actor->prop_ref_index)
 		actor_change_combat_focus(best_target, actor_index);
 	actor_call_out_attacker(actor_index);
-	actor->target_marker_valid = false;
+	actor->has_checked_target_marker = false;
 	actor_update_alert_state(actor_index);
 
 	// The character can override the timing of both responses to a stare.

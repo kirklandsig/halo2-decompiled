@@ -852,7 +852,7 @@ bool __stdcall actor_behavior_keep_distance_start(long actor_index, s_slot *slot
 	s_actor_view *actor = actor_get(actor_index);
 
 	actor_reset_state(actor_index);
-	state->repositioned = false;
+	state->has_searched_for_position = false;
 	state->prop_ref_index = actor->prop_ref_index;
 	actor->reduces_target_bonus = true;
 	actor_refresh_target_scores(actor_index);
@@ -889,16 +889,16 @@ short __stdcall actor_behavior_keep_distance_evaluate(long actor_index, s_slot *
 		if (actor->prop_ref_index != state->prop_ref_index)
 		{
 			state->prop_ref_index = actor->prop_ref_index;
-			state->repositioned = false;
+			state->has_searched_for_position = false;
 			state->settled = false;
 			actor_reset_movement_goal(actor_index);
 		}
-		if (state->repositioned)
+		if (state->has_searched_for_position)
 		{
 			if (prop->distance > k_resume_approach_distance)
 			{
 				actor_reset_movement_goal(actor_index);
-				state->repositioned = false;
+				state->has_searched_for_position = false;
 				state->settled = false;
 			}
 		}
@@ -946,7 +946,7 @@ bool __stdcall actor_behavior_keep_distance_move(long actor_index, s_slot *slot)
 				actor->arrival_radius_override = k_approach_radius;
 			}
 		}
-		else if (state->repositioned || k_reposition_distance > prop->distance)
+		else if (state->has_searched_for_position || k_reposition_distance > prop->distance)
 		{
 			byte *buffer = ai_scratch_buffer_get();
 			s_firing_position_search search;
@@ -982,7 +982,7 @@ bool __stdcall actor_behavior_keep_distance_move(long actor_index, s_slot *slot)
 				actor_adopt_firing_position(actor_index, reference, displaced_actor_index, buffer, has_valid_search_path, true);
 			}
 			// Even an unsuccessful search changes the distance thresholds on the next evaluation.
-			state->repositioned = true;
+			state->has_searched_for_position = true;
 			ai_scratch_buffer_release(buffer);
 		}
 	}
@@ -1004,7 +1004,7 @@ void __stdcall actor_behavior_keep_distance_control(long actor_index, s_slot *sl
 
 	actor->aiming_mode = _actor_aim_to_fire;
 	actor->aiming_direction_type = _actor_direction_target;
-	if (!state->settled && (!state->repositioned || !(k_settle_distance > prop->distance)))
+	if (!state->settled && (!state->has_searched_for_position || !(k_settle_distance > prop->distance)))
 	{
 		if (k_approach_radius > prop->distance)
 		{

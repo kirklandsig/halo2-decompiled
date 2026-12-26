@@ -284,7 +284,7 @@ short __stdcall actor_behavior_share_sightings_evaluate(long actor_index, s_slot
 // Counts clump members added as candidates for an invitation. They must be able to share sightings
 // and be searching for the same object. Checking candidates can displace existing invitations.
 // @retail 0x1b6740
-short __stdcall actor_behavior_share_sightings_invite(long actor_index, long joint_index, long behavior_address,
+short __stdcall actor_behavior_share_sightings_gather_candidates(long actor_index, long joint_index, long behavior_address,
 	long invitation_request_address)
 {
 	long count = 0;
@@ -368,9 +368,9 @@ s_slot_handler_2x g_actor_behavior_share_sightings =
 			actor_behavior_priority_high, actor_behavior_share_sightings_evaluate, joint_initiate, joint_leave, NONE, {0},
 			0, 0, actor_behavior_share_sightings_release, actor_behavior_share_sightings_reset, 0, 0, k_behavior_is_joint
 		},
-		joint_update, joint_activate, joint_deactivate
+		joint_update, joint_tick, joint_update_controls
 	},
 	(t_slot_proc)actor_behavior_share_sightings_join, 0, 0, 0, actor_behavior_share_sightings_control,
-		(t_slot_proc4)actor_behavior_share_sightings_invite,
+		(t_slot_proc4)actor_behavior_share_sightings_gather_candidates,
 	k_minimum_sighting_participants, k_maximum_joint_participants, k_sighting_invitation_seconds, 0
 };

@@ -230,7 +230,7 @@ bool __stdcall swarm_remove_creature(long swarm_handle, long object_index, bool 
 		if (*link == object_index)
 		{
 			*link = creature->next_creature_index;
-			((s_swarm_object *)handler_object_get(object_index))->orientation_pending = false;
+			((s_swarm_object *)handler_object_get(object_index))->is_controlled = false;
 			removed = true;
 			creature = object_ai_data_checked(handler_object_get(object_index));
 			if (remove_from_world)
@@ -409,7 +409,7 @@ void swarm_creature_reset_orientation(long object_index)
 	request.up = *g_real_math_up3d;
 	object_get_facing_in_world(object_index, &request.forward, &request.up);
 	swarm_object_header_get(object_index)->object->orientation = request;
-	swarm_object_header_get(object_index)->object->orientation_pending = false;
+	swarm_object_header_get(object_index)->object->is_controlled = false;
 }
 
 // @retail 0x290040
