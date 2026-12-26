@@ -6,7 +6,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "frame_storage.h"
-#include "depth_parameters_storage.h"
+#include "depth_of_field_layers.h"
 #include <xtl.h>
 #include "render_depth_layer.h"
 #include "render_device.h"

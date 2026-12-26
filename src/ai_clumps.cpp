@@ -8,7 +8,7 @@
 #include "projectile_datum.h"
 #include "unit_record.h"
 #include <limits.h>
-#include "object_masks_storage.h"
+#include "object_search_marks.h"
 #include "player_datum.h"
 #include "actor_datum.h"
 #include "object_datum.h"
@@ -922,9 +922,9 @@ short clump_score_prop_candidate(long object_index, s_clump const *clump, long p
 		if (candidate)
 		{
 			long object_slot = object_index & 0xffff;
-			if (g_object_masks_storage.marks[object_slot] == g_object_masks_storage.stamp)
+			if (g_object_search_marks.marks[object_slot] == g_object_search_marks.stamp)
 				goto done;
-			g_object_masks_storage.marks[object_slot] = g_object_masks_storage.stamp;
+			g_object_search_marks.marks[object_slot] = g_object_search_marks.stamp;
 		}
 
 		// An existing prop uses its own timed priority override.
@@ -1699,10 +1699,10 @@ long clump_prop_clone(s_clump *clump, s_prop_copy_view const *source)
 long clump_create_object_prop(long object_index, s_clump *clump)
 {
 	s_prop_candidate_view candidate;
-	g_object_masks_storage.stamp++;
-	g_object_masks_storage.active = true;
+	g_object_search_marks.stamp++;
+	g_object_search_marks.active = true;
 	clump_score_prop_candidate(object_index, clump, NONE, &candidate, true);
-	g_object_masks_storage.active = false;
+	g_object_search_marks.active = false;
 	return clump_create_prop_from_candidate(clump, &candidate);
 }
 
@@ -1716,8 +1716,8 @@ void clump_merge_knowledge(long destination_index, long source_index)
 	s_clump *source = (s_clump *)(g_clumps->data + (source_index & 0xffff) * sizeof(s_clump));
 
 	// Mark everything the destination already knows, including whole swarms.
-	g_object_masks_storage.stamp++;
-	g_object_masks_storage.active = true;
+	g_object_search_marks.stamp++;
+	g_object_search_marks.active = true;
 	s_iterator iterator;
 	iterator.next = ((s_clump *)(g_clumps->data + (destination_index & 0xffff) * sizeof(s_clump)))->first_prop;
 	s_ai_prop *prop;
@@ -1738,15 +1738,15 @@ void clump_merge_knowledge(long destination_index, long source_index)
 				while (swarm_creature_iterator_next(&members) != NULL)
 				{
 					long member_slot = members.index & 0xffff;
-					if (g_object_masks_storage.marks[member_slot] != g_object_masks_storage.stamp)
-						g_object_masks_storage.marks[member_slot] = g_object_masks_storage.stamp;
+					if (g_object_search_marks.marks[member_slot] != g_object_search_marks.stamp)
+						g_object_search_marks.marks[member_slot] = g_object_search_marks.stamp;
 				}
 				continue;
 			}
 		}
 		long object_slot = object_index & 0xffff;
-		if (g_object_masks_storage.marks[object_slot] != g_object_masks_storage.stamp)
-			g_object_masks_storage.marks[object_slot] = g_object_masks_storage.stamp;
+		if (g_object_search_marks.marks[object_slot] != g_object_search_marks.stamp)
+			g_object_search_marks.marks[object_slot] = g_object_search_marks.stamp;
 	}
 
 	// Save the source indices before allocating copies can evict props.
@@ -1773,9 +1773,9 @@ void clump_merge_knowledge(long destination_index, long source_index)
 					if (object_try_get(object_index, (dword)NONE))
 					{
 						long object_slot = object_index & 0xffff;
-						if (g_object_masks_storage.marks[object_slot] != g_object_masks_storage.stamp)
+						if (g_object_search_marks.marks[object_slot] != g_object_search_marks.stamp)
 						{
-							g_object_masks_storage.marks[object_slot] = g_object_masks_storage.stamp;
+							g_object_search_marks.marks[object_slot] = g_object_search_marks.stamp;
 							long added = clump_prop_clone(destination, copy);
 							if (added != NONE)
 								clump_share_object_with_members((s_clump *)destination, added);
@@ -1786,7 +1786,7 @@ void clump_merge_knowledge(long destination_index, long source_index)
 			++cursor;
 		}
 	}
-	g_object_masks_storage.active = false;
+	g_object_search_marks.active = false;
 
 	// Keep the wider range, more recent sighting and higher alert state.
 	if (source->prop_priority_range > destination->prop_priority_range)
@@ -1925,8 +1925,8 @@ void clump_enroll_member(long clump_index, long actor_index)
 	}
 	if (actor->is_cleanup_eligible)
 		clump->has_marked_actors = true;
-	g_object_masks_storage.stamp++;
-	g_object_masks_storage.active = true;
+	g_object_search_marks.stamp++;
+	g_object_search_marks.active = true;
 
 	// Reconnect remembered objects to the new clump and discard unmatched references.
 	s_iterator nodes;
@@ -1935,8 +1935,8 @@ void clump_enroll_member(long clump_index, long actor_index)
 	while ((node = clump_member_prop_next(&nodes)) != NULL)
 	{
 		long object_slot = node->object_index & 0xffff;
-		if (g_object_masks_storage.marks[object_slot] != g_object_masks_storage.stamp)
-			g_object_masks_storage.marks[object_slot] = g_object_masks_storage.stamp;
+		if (g_object_search_marks.marks[object_slot] != g_object_search_marks.stamp)
+			g_object_search_marks.marks[object_slot] = g_object_search_marks.stamp;
 		long prop_index = clump_find_prop_including_swarm(clump_index, node->object_index);
 		if (prop_index != NONE)
 		{
@@ -1964,9 +1964,9 @@ void clump_enroll_member(long clump_index, long actor_index)
 	while ((props.prop = clump_next_prop(&props.iterator)) != NULL)
 	{
 		long slot = ((s_ai_prop *)props.prop)->object_index & 0xffff;
-		if (g_object_masks_storage.marks[slot] != g_object_masks_storage.stamp)
+		if (g_object_search_marks.marks[slot] != g_object_search_marks.stamp)
 		{
-			g_object_masks_storage.marks[slot] = g_object_masks_storage.stamp;
+			g_object_search_marks.marks[slot] = g_object_search_marks.stamp;
 			long index = clump_create_prop_reference(props.iterator.index);
 			if (index != NONE)
 			{
@@ -1982,7 +1982,7 @@ void clump_enroll_member(long clump_index, long actor_index)
 			}
 		}
 	}
-	g_object_masks_storage.active = false;
+	g_object_search_marks.active = false;
 }
 
 // Removes props for the deleted object. If another creature in its swarm remains, that creature replaces
@@ -2160,8 +2160,8 @@ void clump_update_prop_list(long clump_index)
 	}
 
 	// Exclude the clump's own units and all creatures in their swarms.
-	++g_object_masks_storage.stamp;
-	g_object_masks_storage.active = true;
+	++g_object_search_marks.stamp;
+	g_object_search_marks.active = true;
 	actors.next = clump_get(clump_index)->first_actor_index;
 	while ((actor = clump_next_actor(&actors)) != NULL)
 	{
@@ -2172,15 +2172,15 @@ void clump_update_prop_list(long clump_index)
 			while (swarm_creature_iterator_next(&members) != NULL)
 			{
 				long member_slot = members.index & 0xffff;
-				if (g_object_masks_storage.marks[member_slot] != g_object_masks_storage.stamp)
-					g_object_masks_storage.marks[member_slot] = g_object_masks_storage.stamp;
+				if (g_object_search_marks.marks[member_slot] != g_object_search_marks.stamp)
+					g_object_search_marks.marks[member_slot] = g_object_search_marks.stamp;
 			}
 		}
 		else
 		{
 			long object_slot = actor->unit_index & 0xffff;
-			if (g_object_masks_storage.marks[object_slot] != g_object_masks_storage.stamp)
-				g_object_masks_storage.marks[object_slot] = g_object_masks_storage.stamp;
+			if (g_object_search_marks.marks[object_slot] != g_object_search_marks.stamp)
+				g_object_search_marks.marks[object_slot] = g_object_search_marks.stamp;
 		}
 	}
 
@@ -2218,7 +2218,7 @@ void clump_update_prop_list(long clump_index)
 #endif
 			clump_collect_prop_candidates(iterator.object_index, clump, candidates, &count);
 	}
-	g_object_masks_storage.active = false;
+	g_object_search_marks.active = false;
 
 	// Fill the regular places first and reserve the rest for high priority props.
 	qsort(candidates, count, sizeof(*candidates), clump_prop_compare_priority);

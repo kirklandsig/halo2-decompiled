@@ -6,7 +6,7 @@
 #include "globals.h"
 #include "object_datum.h"
 #include "weapon_definition.h"
-#include "index_cache_storage.h"
+#include "visible_geometry_entries.h"
 #include "depth_groups_storage.h"
 #include <string.h>
 #include "object_render_request_submit.h"

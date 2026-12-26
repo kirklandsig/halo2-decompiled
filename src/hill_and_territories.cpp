@@ -50,7 +50,7 @@
 #include "multiplayer_starting_weapons.h"
 #include "game_loop.h"
 #include "render_queue.h"
-#include "render_source_storage.h"
+#include "render_queue_sources.h"
 #include "flexible_surface_calls.h"
 
 void render_queue_add_surface(short group, long tag, long kind, real screen_size, t_record_fill fill,

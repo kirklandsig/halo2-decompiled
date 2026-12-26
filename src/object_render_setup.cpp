@@ -17,7 +17,7 @@
 #include "render_visibility_lists.h"
 #include "geometry_cache.h"
 #include "object_function_lookup.h"
-#include "target_cache_storage.h"
+#include "first_person_render_models.h"
 
 enum
 {
@@ -52,7 +52,7 @@ short object_render_batch_setup(byte *batch_storage, long object_index, real dis
 	if (!object_or_parent_hidden(object_index))
 	{
 		visible = true;
-		is_target = object_index == g_target_cache_storage.object_index;
+		is_target = object_index == g_first_person_render_models.object_index;
 	}
 	if (uses_first_person_models)
 		*uses_first_person_models = is_target;

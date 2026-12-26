@@ -485,7 +485,7 @@ void hill_ring_draw(long tag, long group, long stage, long pass, void *sort_reco
 		select_immediate_descriptor(_ring_vertex_format);
 		// select_immediate_descriptor already applies the shader. The repeated shader call matches the original's
 		// code.
-		vertex_shader_apply(g_shader_storage.binding_cache);
+		vertex_shader_apply(g_shader_cache.binding_cache);
 		texture_stages_apply();
 		D3DDevice_Begin(D3DPT_TRIANGLESTRIP);
 

@@ -9,7 +9,7 @@
 #include "shader_pass_records.h"
 #include "geometry_materials.h"
 #include "tag_function_data.h"
-#include "reset_storage.h"
+#include "shader_input_state.h"
 #include "timed_effect.h"
 #include "base_definitions.h"
 #include "packed_shader_alpha.h"
@@ -525,27 +525,27 @@ long real_floored_to_long(real value)
 }
 
 // Marks the shader inputs that need fresh values for the new view, including the camera and fog.
-// The input_masks in g_reset_storage cover dirty_scalar_mask, dirty_vector_mask and pending_switches
+// The input_masks in g_shader_input_state cover dirty_scalar_mask, dirty_vector_mask and pending_switches
 // in s_render_reset_state.
 // @retail 0x1bdf0
 void shader_inputs_mark_view_changed(void)
 {
-	g_reset_storage.input_masks[0] |= g_shader_input_change_masks.view_scalar_mask[0];
-	g_reset_storage.input_masks[1] |= g_shader_input_change_masks.view_scalar_mask[1];
-	g_reset_storage.input_masks[2] |= g_shader_input_change_masks.view_vector_mask[0];
-	g_reset_storage.input_masks[3] |= g_shader_input_change_masks.view_vector_mask[1];
-	g_reset_storage.input_masks[4] |= g_shader_input_change_masks.view_switch_mask;
+	g_shader_input_state.input_masks[0] |= g_shader_input_change_masks.view_scalar_mask[0];
+	g_shader_input_state.input_masks[1] |= g_shader_input_change_masks.view_scalar_mask[1];
+	g_shader_input_state.input_masks[2] |= g_shader_input_change_masks.view_vector_mask[0];
+	g_shader_input_state.input_masks[3] |= g_shader_input_change_masks.view_vector_mask[1];
+	g_shader_input_state.input_masks[4] |= g_shader_input_change_masks.view_switch_mask;
 }
 
 // HUD widgets also use the light change masks to refresh their colors between draws.
 // @retail 0x1be50
 void shader_inputs_mark_light_changed(void)
 {
-	g_reset_storage.input_masks[0] |= g_shader_input_change_masks.light_scalar_mask[0];
-	g_reset_storage.input_masks[1] |= g_shader_input_change_masks.light_scalar_mask[1];
-	g_reset_storage.input_masks[2] |= g_shader_input_change_masks.light_vector_mask[0];
-	g_reset_storage.input_masks[3] |= g_shader_input_change_masks.light_vector_mask[1];
-	g_reset_storage.input_masks[4] |= g_shader_input_change_masks.light_switch_mask;
+	g_shader_input_state.input_masks[0] |= g_shader_input_change_masks.light_scalar_mask[0];
+	g_shader_input_state.input_masks[1] |= g_shader_input_change_masks.light_scalar_mask[1];
+	g_shader_input_state.input_masks[2] |= g_shader_input_change_masks.light_vector_mask[0];
+	g_shader_input_state.input_masks[3] |= g_shader_input_change_masks.light_vector_mask[1];
+	g_shader_input_state.input_masks[4] |= g_shader_input_change_masks.light_switch_mask;
 }
 
 // The context supplies the object's function values and lighting. Clearing it always marks both
@@ -556,16 +556,16 @@ void shader_inputs_set_context(void *context)
 	if (g_shader_input_context != context || !context)
 	{
 		g_shader_input_context = (s_shader_input_context *)context;
-		g_reset_storage.input_masks[0] |= g_shader_input_change_masks.object_scalar_mask[0];
-		g_reset_storage.input_masks[1] |= g_shader_input_change_masks.object_scalar_mask[1];
-		g_reset_storage.input_masks[2] |= g_shader_input_change_masks.object_vector_mask[0];
-		g_reset_storage.input_masks[3] |= g_shader_input_change_masks.object_vector_mask[1];
-		g_reset_storage.input_masks[4] |= g_shader_input_change_masks.object_switch_mask;
-		g_reset_storage.input_masks[0] |= g_shader_input_change_masks.object_lighting_scalar_mask[0];
-		g_reset_storage.input_masks[1] |= g_shader_input_change_masks.object_lighting_scalar_mask[1];
-		g_reset_storage.input_masks[2] |= g_shader_input_change_masks.object_lighting_vector_mask[0];
-		g_reset_storage.input_masks[3] |= g_shader_input_change_masks.object_lighting_vector_mask[1];
-		g_reset_storage.input_masks[4] |= g_shader_input_change_masks.object_lighting_switch_mask;
+		g_shader_input_state.input_masks[0] |= g_shader_input_change_masks.object_scalar_mask[0];
+		g_shader_input_state.input_masks[1] |= g_shader_input_change_masks.object_scalar_mask[1];
+		g_shader_input_state.input_masks[2] |= g_shader_input_change_masks.object_vector_mask[0];
+		g_shader_input_state.input_masks[3] |= g_shader_input_change_masks.object_vector_mask[1];
+		g_shader_input_state.input_masks[4] |= g_shader_input_change_masks.object_switch_mask;
+		g_shader_input_state.input_masks[0] |= g_shader_input_change_masks.object_lighting_scalar_mask[0];
+		g_shader_input_state.input_masks[1] |= g_shader_input_change_masks.object_lighting_scalar_mask[1];
+		g_shader_input_state.input_masks[2] |= g_shader_input_change_masks.object_lighting_vector_mask[0];
+		g_shader_input_state.input_masks[3] |= g_shader_input_change_masks.object_lighting_vector_mask[1];
+		g_shader_input_state.input_masks[4] |= g_shader_input_change_masks.object_lighting_switch_mask;
 	}
 }
 

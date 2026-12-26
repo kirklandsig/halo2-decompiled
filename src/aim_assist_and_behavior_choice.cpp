@@ -4,7 +4,7 @@
    Start at player_find_aim_target near the end for aiming and actor_behavior_run_decision_step for behavior. */
 #include "collision_flags.h"
 #include "object_kinds.h"
-#include "object_masks_storage.h"
+#include "object_search_marks.h"
 #include "bit_vector.h"
 #include "object_tag_definitions.h"
 #include "model_tag.h"
@@ -2039,7 +2039,7 @@ long __stdcall aim_assist_collect_candidates(s_aim_assist_weapon_limits const *w
 
 		// Players riding together add their vehicle only once.
 		s_record_pool_iterator player_iterator;
-		g_object_masks_storage.active = true;
+		g_object_search_marks.active = true;
 		player_iterator.data = g_player_records;
 		player_iterator.datum_index = NONE;
 		player_iterator.index = NONE;
@@ -2057,14 +2057,14 @@ long __stdcall aim_assist_collect_candidates(s_aim_assist_weapon_limits const *w
 				}
 				while (ancestor_index != NONE);
 				long mark_index = root_index & 0xffff;
-				if (g_object_masks_storage.marks[mark_index] != g_object_masks_storage.stamp)
+				if (g_object_search_marks.marks[mark_index] != g_object_search_marks.stamp)
 				{
-					g_object_masks_storage.marks[mark_index] = g_object_masks_storage.stamp;
+					g_object_search_marks.marks[mark_index] = g_object_search_marks.stamp;
 					object_indices[object_count++] = root_index;
 				}
 			}
 		}
-		g_object_masks_storage.active = false;
+		g_object_search_marks.active = false;
 		// Look for aim points on these objects and their children.
 		long object_list_index = 0;
 		if (object_count > 0)

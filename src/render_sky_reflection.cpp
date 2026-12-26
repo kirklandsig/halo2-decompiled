@@ -4,7 +4,7 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "frame_storage.h"
-#include "reset_storage.h"
+#include "shader_input_state.h"
 #include <xtl.h>
 #include <string.h>
 #include "render_sky_reflection.h"
@@ -37,7 +37,7 @@ bool __stdcall render_sky_reflection(real height, dword color)
 {
 	long saved_target = g_render_main_target_index;
 	g_render_shader_state_dirty = true;
-	shader_state_reset((s_render_reset_state *)g_reset_storage.data);
+	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
 	s_reflection_projection saved_projection = *(s_reflection_projection const *)g_frame_storage.projection;
 	s_reflection_projection projection = saved_projection;
 	s_frame_camera saved_camera = g_frame_storage.camera;

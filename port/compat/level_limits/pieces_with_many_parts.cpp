@@ -11,7 +11,7 @@ extern "C" void __cdecl port_game_note(char const *) { told++; }
 
 static void port_test(void)
 {
-	s_bit_vector_pool *query = (s_bit_vector_pool *)memory_before_a_wall(sizeof(s_bit_vector_pool));
+	s_visibility_query *query = (s_visibility_query *)memory_before_a_wall(sizeof(s_visibility_query));
 
 	limit_check(visibility_allocate_bit_vector(0, query) == NULL, "a piece without parts gets no marks");
 	limit_check(visibility_allocate_bit_vector(33, query) == query->pool && query->pool_used == 2,

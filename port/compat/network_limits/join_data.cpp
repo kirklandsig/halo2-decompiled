@@ -9,7 +9,7 @@
 #include "../../../src/zlib_inflate_loop.cpp"
 #include "limits.h"
 
-s_allocator_storage g_allocator_storage;      /* where the game's state is, among others */
+s_game_state_globals_block g_game_state_globals;      /* where the game's state is, among others */
 static bool unloads_the_map;
 void main_request_map_unload() { unloads_the_map = true; }
 void game_state_modules_call_before_load(dword) {}

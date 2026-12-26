@@ -2,7 +2,7 @@
 /* The sound driver reserves one block from the static memory pool at startup.
    Every type 1 request to allocator 0x82 in xmemalloc_overrides.cpp gets this same block. */
 
-#include "pool_storage.h"
+#include "static_memory_pool_state.h"
 #include "base_definitions.h"
 #include "crc.h"
 #include <xtl.h>

@@ -2,7 +2,7 @@
 // This array owns the buffers used to build child shapes unless the high capacity bit is set.
 #ifndef HAVOK_PART_BUFFER_RELEASE_INLINE
 #define HAVOK_PART_BUFFER_RELEASE_INLINE
-#include "stack_array_storage.h"
+#include "havok_weld_shape_arrays.h"
 #include "physics_allocator.h"
 #include "havok_referenced_objects.h"
 

@@ -7,7 +7,7 @@
 #include "globals.h"
 #include "layout_checks.h"
 #include "link_connection.h"
-#include "counters_storage.h"
+#include "vertical_blank_counts.h"
 #include "scenario_structure_change.h"
 #include "structure_location.h"
 #include "breakable_surface_groups.h"
@@ -99,7 +99,7 @@ bool __stdcall structure_change(short bsp_index, bool unload_previous)
 			game_bsp_begin();
 	finish_change:
 		// Time spent switching BSPs never counts toward the next frame, even if loading failed.
-		g_main_time_last_frame_vblank_count = g_counters_storage.current;
+		g_main_time_last_frame_vblank_count = g_vertical_blank_counts.current;
 		result = loaded;
 	}
 	return result;

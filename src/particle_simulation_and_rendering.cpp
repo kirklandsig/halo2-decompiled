@@ -7,12 +7,12 @@
 #include "tag_groups.h"
 #include "game_time_conversion.h"
 #include "shader_pass_records.h"
-#include "cluster_mask_storage.h"
+#include "visible_cluster_mask.h"
 #include "render_view_storage.h"
 #include "base_definitions.h"
 #include "layout_checks.h"
 #include "bit_vector.h"
-#include "visibility_storage.h"
+#include "visibility_query_record.h"
 #include "frame_storage.h"
 #include "globals.h"
 #include "data_array.h"
@@ -27,7 +27,7 @@
 #include "particle_records.h"
 #include "render_queue.h"
 #include "breakable_surface_effects.h"
-#include "render_source_storage.h"
+#include "render_queue_sources.h"
 #include "render_modes_storage.h"
 #include "render_pass_states.h"
 #include "geometry_materials.h"
@@ -813,7 +813,7 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 	particle_system->has_current_emission = false;
 
 	if (!particle_system->persists_offscreen &&
-		!bit_vector_test(g_cluster_mask_storage.bits, particle_system->location.cluster_index))
+		!bit_vector_test(g_visible_cluster_mask.bits, particle_system->location.cluster_index))
 		particle_system_clear_locations(particle_system);
 	s_effect_particle_system_definition *definition = particle_system->particle_system_lookup_source_block();
 	long location_index = particle_system->location_index;

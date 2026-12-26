@@ -7,7 +7,7 @@
 #include "layout_checks.h"
 #include "real_math_types.h"
 
-struct s_ease_state;
+struct s_biped_lunge_state;
 struct s_biped_movement_input;
 struct s_biped_physics_move;
 
@@ -46,7 +46,7 @@ CHECK_OFFSET(s_biped_ragdoll_state, hit_direction, 0x68);
 CHECK_SIZE(s_biped_ragdoll_state, 0x74);
 
 /* Clears the target, timing and braking state on entering a lunge. */
-void __fastcall biped_lunge_reset(s_ease_state *state);
+void __fastcall biped_lunge_reset(s_biped_lunge_state *state);
 
 /* Rotates vector in place about a unit axis by the angle given as sine and cosine. */
 void __fastcall rotate_direction(vector3f *vector, const vector3f *axis, real sine, real cosine);
@@ -59,7 +59,7 @@ void __fastcall biped_ragdoll_align_to_ground(
 /* Subtract the supporting platform's velocity from both the biped's and the target's velocities.
    Limit the target's relative speed to 2.5 units per second, step the lunge and add the platform's
    velocity back to the result. */
-void __fastcall biped_lunge_update_velocity(s_biped_movement_input *input, s_ease_state *state, s_biped_physics_move *output);
+void __fastcall biped_lunge_update_velocity(s_biped_movement_input *input, s_biped_lunge_state *state, s_biped_physics_move *output);
 
 /* Sets the movement animation direction in s_biped_physics_move to forward if the input has a lunge
    target and the requested distance is at least 0.1 world units. Otherwise leaves it alone.

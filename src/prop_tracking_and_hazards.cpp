@@ -19,7 +19,7 @@
 #include "ai_clumps.h"
 #include <string.h>
 #include "vector_products.h"
-#include "object_masks_storage.h"
+#include "object_search_marks.h"
 #include "prop_tracking_and_hazards.h"
 #include "object_queries.h"
 #include "game_allegiances.h"
@@ -776,8 +776,8 @@ void __stdcall actor_select_tracked_props(long actor_index)
 	s_actor_perception_origin sample;
 	s_actor_prop_view *actor = actor_prop_view_get(actor_index);
 	// The marks distinguish tracked objects from new candidates.
-	++g_object_masks_storage.stamp;
-	g_object_masks_storage.active = true;
+	++g_object_search_marks.stamp;
+	g_object_search_marks.active = true;
 	long *tracked = actor->tracked_prop_ref_indices;
 	long slots_remaining = k_actor_tracked_prop_limit;
 	do
@@ -789,8 +789,8 @@ void __stdcall actor_select_tracked_props(long actor_index)
 			if (reference && reference->tracking_index != NONE)
 			{
 				long absolute_index = reference->object_index & 0xffff;
-				if (g_object_masks_storage.marks[absolute_index] != g_object_masks_storage.stamp)
-					g_object_masks_storage.marks[absolute_index] = g_object_masks_storage.stamp;
+				if (g_object_search_marks.marks[absolute_index] != g_object_search_marks.stamp)
+					g_object_search_marks.marks[absolute_index] = g_object_search_marks.stamp;
 				short priority = prop_get(reference->prop_index)->shared_priority;
 				reference->tracking_priority = priority;
 				if (priority > k_prop_no_priority &&
@@ -816,9 +816,9 @@ void __stdcall actor_select_tracked_props(long actor_index)
 		if (reference->state >= _prop_perceived)
 		{
 			long absolute_index = reference->object_index & 0xffff;
-			if (g_object_masks_storage.marks[absolute_index] != g_object_masks_storage.stamp)
+			if (g_object_search_marks.marks[absolute_index] != g_object_search_marks.stamp)
 			{
-				g_object_masks_storage.marks[absolute_index] = g_object_masks_storage.stamp;
+				g_object_search_marks.marks[absolute_index] = g_object_search_marks.stamp;
 				short priority = prop_get(reference->prop_index)->shared_priority;
 				reference->tracking_priority = priority;
 				if (g_ai_prop_types_table[reference->type].tracking_mode == _prop_track_by_priority &&
@@ -831,7 +831,7 @@ void __stdcall actor_select_tracked_props(long actor_index)
 			}
 		}
 	}
-	g_object_masks_storage.active = false;
+	g_object_search_marks.active = false;
 	// Priority decides which candidates fit when there are too few slots.
 	if (count > k_actor_tracked_prop_limit)
 		qsort(candidates, count, sizeof(s_tracking_candidate), prop_tracking_compare_priority);

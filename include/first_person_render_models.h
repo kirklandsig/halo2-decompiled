@@ -1,8 +1,8 @@
 /* The first-person view draws the player's arms, weapons and sometimes a separate body model
    in place of the unit's world model. */
 
-#ifndef TARGET_CACHE_STORAGE_H
-#define TARGET_CACHE_STORAGE_H
+#ifndef FIRST_PERSON_RENDER_MODELS_H
+#define FIRST_PERSON_RENDER_MODELS_H
 
 #include "first_person_storage.h"
 #include "layout_checks.h"
@@ -24,16 +24,16 @@ CHECK_SIZE(s_first_person_model, 0xd0c);
 
 /* first_person_render_models_update selects the camera unit, or NONE if there is none.
    The renderer can hide that unit even when model_count is zero. This is one record to match the original's code. */
-struct s_target_cache_storage
+struct s_first_person_render_models
 {
 	long object_index;
 	long model_count;
 	s_first_person_model models[k_first_person_model_limit];
 };
 
-CHECK_OFFSET(s_target_cache_storage, models, 0x8);
-CHECK_SIZE(s_target_cache_storage, 0x3438);
+CHECK_OFFSET(s_first_person_render_models, models, 0x8);
+CHECK_SIZE(s_first_person_render_models, 0x3438);
 
-extern s_target_cache_storage g_target_cache_storage;
+extern s_first_person_render_models g_first_person_render_models;
 
 #endif

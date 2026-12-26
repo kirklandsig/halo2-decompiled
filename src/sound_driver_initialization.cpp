@@ -2,7 +2,7 @@
 /* Starts the sound driver: opens the sound device, loads the effects image of the sound processor and creates
    the streams, the voices and the buffers that bring effects and reverbs back to the speakers. */
 
-#include "pool_storage.h"
+#include "static_memory_pool_state.h"
 #include "base_definitions.h"
 #include "sound_driver.h"
 #include "sound_mixbins.h"

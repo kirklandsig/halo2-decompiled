@@ -1,12 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
-/* Builds the renderer's list of visible geometry in g_material_records_storage.visible_geometry_entries.
+/* Builds the renderer's list of visible geometry in g_visible_geometry.visible_geometry_entries.
    An entry is a cluster or a geometry instance of the level, or a section of an object's model. */
 
-#include "material_records_storage.h"
+#include "visible_geometry_list.h"
 #include "base_definitions.h"
-#include "visibility_storage.h"
+#include "visibility_query_record.h"
 #include "globals.h"
-#include "index_cache_storage.h"
+#include "visible_geometry_entries.h"
 #include "depth_groups_storage.h"
 #include "render_view_records.h"
 #include "floor_to_long.h"
@@ -37,15 +37,15 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 	bool has_unbounded_bounds, bool has_empty_bounds, bool is_camouflage_pass, real camouflage_strength,
 	real overlay_opacity, real depth, word sort_level, point3f const *position, real radius)
 {
-	long index = g_material_records_storage.positions.current++;
+	long index = g_visible_geometry.list.current++;
 	if (index >= k_visible_entry_limit || section_index == NONE)
 	{
 		index = NONE;
-		--g_material_records_storage.positions.current;
+		--g_visible_geometry.list.current;
 	}
 	else
 	{
-		s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[(short)index];
+		s_visible_geometry_entry *entry = &g_visible_geometry.visible_geometry_entries[(short)index];
 		// Pack the indices first. The section and lighting lookups fill the top three bits later.
 		entry->tag = tag;
 		entry->transform_table_handle = transform_table_handle;
@@ -66,14 +66,14 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 		long group_index = VISIBLE_ENTRY_DEPTH_GROUP(entry->flags);
 		if (group_index != k_no_depth_group)
 		{
-			if ((dword)g_material_records_storage.positions.entry_count <= (dword)(group_index + 1))
-				g_material_records_storage.positions.entry_count = group_index + 1;
-			g_material_records_storage.positions.entries[VISIBLE_ENTRY_DEPTH_GROUP(entry->flags)].type = group_type;
+			if ((dword)g_visible_geometry.list.entry_count <= (dword)(group_index + 1))
+				g_visible_geometry.list.entry_count = group_index + 1;
+			g_visible_geometry.list.entries[VISIBLE_ENTRY_DEPTH_GROUP(entry->flags)].type = group_type;
 		}
 		group_index = VISIBLE_ENTRY_DEPTH_GROUP(entry->flags);
 		if (group_index != k_no_depth_group && override_material_index != NONE)
 		{
-			s_transparent_depth_group *group_entry = &g_material_records_storage.positions.entries[group_index];
+			s_transparent_depth_group *group_entry = &g_visible_geometry.list.entries[group_index];
 			group_entry->depth = depth;
 			group_entry->position = *position;
 			group_entry->type = group_type;
@@ -101,13 +101,13 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 		// its own position in the list of visible clusters.
 		VISIBLE_ENTRY_CLUSTER_MASK(entry) = cluster_mask_or_position;
 		// When the override table fills, later entries keep their own material.
-		g_material_records_storage.positions.material_indices[index] = k_no_replacement_material;
-		if (override_material_index != NONE && g_material_records_storage.positions.count < k_replacement_material_limit)
+		g_visible_geometry.list.material_indices[index] = k_no_replacement_material;
+		if (override_material_index != NONE && g_visible_geometry.list.count < k_replacement_material_limit)
 		{
-			g_material_records_storage.positions.material_indices[index] = (byte)g_material_records_storage.positions.count;
-			g_material_records_storage.positions.materials[g_material_records_storage.positions.count] =
+			g_visible_geometry.list.material_indices[index] = (byte)g_visible_geometry.list.count;
+			g_visible_geometry.list.materials[g_visible_geometry.list.count] =
 				override_material_index;
-			++g_material_records_storage.positions.count;
+			++g_visible_geometry.list.count;
 		}
 
 		// The weight is a quarter of the projected diameter in pixels, rounded down and clamped to a byte.
@@ -120,7 +120,7 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 			weight = k_visible_byte_max;
 		else
 			weight = real_floored_to_long(scaled_diameter);
-		g_material_records_storage.positions.weights[index] = (byte)weight;
+		g_visible_geometry.list.weights[index] = (byte)weight;
 
 		// The first pointer in draw_context is the object's shader input context. An override updates
 		// either its camouflage strength or its overlay opacity.
@@ -164,14 +164,14 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 			(bool)((entry->render_flags >> _visible_entry_is_instance_bit) & 1), entry->tag == NONE);
 		if (section_data)
 		{
-			if (g_material_records_storage.positions.state->mode == _visibility_query_camera)
-				++g_material_records_storage.positions.previous;
+			if (g_visible_geometry.list.query->mode == _visibility_query_camera)
+				++g_visible_geometry.list.previous;
 			// Without subparts, all parts count as visible. A full pool reuses its first words.
 			if (entry->render_flags & VISIBLE_ENTRY_FLAG(_visible_entry_tests_parts_bit))
 			{
 				section = (s_geometry_part_summary *)visible_geometry_get_section_info(
 					(short)index, (bool)((entry->render_flags >> _visible_entry_is_instance_bit) & 1));
-				s_bit_vector_pool *pool = g_material_records_storage.positions.state;
+				s_visibility_query *pool = g_visible_geometry.list.query;
 				VISIBLE_ENTRY_SUBPARTS(entry) = NULL;
 				word subpart_count = section->subpart_count;
 				if (subpart_count > 0)
@@ -185,7 +185,7 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 		{
 			// Give back the entry slot. Any depth group and replacement material already recorded remain.
 			index = NONE;
-			--g_material_records_storage.positions.current;
+			--g_visible_geometry.list.current;
 		}
 	}
 	return (short)index;

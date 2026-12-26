@@ -1,12 +1,12 @@
 /* The renderer groups visible geometry by pass and keeps the material and weight of each entry
    alongside the depth groups for transparent surfaces. */
 
-#ifndef MATERIAL_RECORDS_STORAGE_H
-#define MATERIAL_RECORDS_STORAGE_H
+#ifndef VISIBLE_GEOMETRY_LIST_H
+#define VISIBLE_GEOMETRY_LIST_H
 
 #include "layout_checks.h"
 #include "base_definitions.h"
-#include "index_cache_storage.h"
+#include "visible_geometry_entries.h"
 #include "real_math_types.h"
 
 enum
@@ -17,7 +17,7 @@ enum
 	k_no_replacement_material = 0xff,
 };
 
-struct s_bit_vector_pool;
+struct s_visibility_query;
 
 /* The last index is k_no_depth_group, so only the preceding slots can hold groups. */
 enum { k_depth_group_limit = 1 << k_visible_entry_depth_group_bits };
@@ -41,11 +41,11 @@ struct s_transparent_depth_group
 };
 
 /* The first pass ends at previous. Later passes append entries from there up to current. */
-struct s_visible_geometry_globals
+struct s_visible_geometry_list
 {
 	long current;  /* Next free visible entry. */
 	long previous;  /* Number retained from the camera pass. */
-	s_bit_vector_pool *state;  /* the query (visibility_storage.h) whose finds are listed */
+	s_visibility_query *query;  /* the query (visibility_query_record.h) whose finds are listed */
 	union
 	{
 		byte weights_and_materials[2 * k_visible_entry_limit + sizeof(long) * k_replacement_material_limit];
@@ -64,20 +64,20 @@ struct s_visible_geometry_globals
 };
 
 CHECK_SIZE(s_transparent_depth_group, 0x24);
-CHECK_SIZE(s_visible_geometry_globals, 0xe38);
+CHECK_SIZE(s_visible_geometry_list, 0xe38);
 
 /* The first-person renderer copies cached entries starting at previous. A copy past the
    last entry would overwrite the list state that follows the array. */
-struct s_material_records_storage
+struct s_visible_geometry
 {
 	s_visible_geometry_entry visible_geometry_entries[k_visible_entry_limit];
-	s_visible_geometry_globals positions;
+	s_visible_geometry_list list;
 };
 
-CHECK_OFFSET(s_material_records_storage, visible_geometry_entries, 0x0);
-CHECK_OFFSET(s_material_records_storage, positions, 0x6a40);
-CHECK_SIZE(s_material_records_storage, 0x6a40 + 0xe38);
+CHECK_OFFSET(s_visible_geometry, visible_geometry_entries, 0x0);
+CHECK_OFFSET(s_visible_geometry, list, 0x6a40);
+CHECK_SIZE(s_visible_geometry, 0x6a40 + 0xe38);
 
-extern s_material_records_storage g_material_records_storage;
+extern s_visible_geometry g_visible_geometry;
 
 #endif

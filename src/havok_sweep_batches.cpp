@@ -2,7 +2,7 @@
 // The sweep updates each axis for a whole batch of boxes at a time.
 // It updates owner indices and grid cell lists as boxes enter or leave the sweep.
 
-#include "sweep_short_storage.h"
+#include "havok_sweep_index_arrays.h"
 #include "havok_sweep_batches.h"
 #include "havok_sweep_search.h"
 

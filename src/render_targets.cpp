@@ -3,7 +3,7 @@
    the copy of the screen and the reflection of the sky. This file keeps their table, allocates and releases
    their memory and gives out their headers and sizes. Start at render_targets_initialize, at the end. */
 
-#include "launch_stack_storage.h"
+#include "physical_memory_bounds.h"
 #include "timed_effect.h"
 #include "base_definitions.h"
 #include <xtl.h>

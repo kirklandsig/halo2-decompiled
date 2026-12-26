@@ -2,7 +2,7 @@
 /* The main loop measures frame time in vertical blanks and converts it to seconds.
    It also keeps a millisecond clock that continues across wraps of the system tick count. */
 
-#include "counters_storage.h"
+#include "vertical_blank_counts.h"
 #include "render_device_settings.h"
 #include "base_definitions.h"
 #include "globals.h"
@@ -85,7 +85,7 @@ void main_frame_timing_reset(void)
 
 /* The display updates the live count while the main loop waits. Network timers use
    the last frame's scheduled end, which can still be ahead of the display. */
-#define VBLANK_COUNT (*(__int64 volatile *)&g_counters_storage.current)
+#define VBLANK_COUNT (*(__int64 volatile *)&g_vertical_blank_counts.current)
 
 __int64 g_main_time_wait_begin_vblank_count;
 __int64 g_main_time_wait_end_vblank_count;

@@ -2,8 +2,8 @@
    For each shadow map, object_shadow_render sets both points to the object's center, aligns the
    axes with its main light and sets the opacity. The other fields keep their initial values. */
 
-#ifndef LIGHT_FRAME_STORAGE_H
-#define LIGHT_FRAME_STORAGE_H
+#ifndef SHADOW_LIGHT_FRAME_H
+#define SHADOW_LIGHT_FRAME_H
 
 #include "layout_checks.h"
 #include "base_definitions.h"
@@ -32,13 +32,13 @@ struct s_light_frame_defaults
 	real camouflage_fade;
 	real scale;
 	real fraction;
-	/* light_begin_rendering copies these into g_reset_storage.colors.first, g_reset_storage.colors.second
-	   and g_reset_storage.intensity for light_build_projection_constants. */
+	/* light_begin_rendering copies these into g_shader_input_state.colors.first, g_shader_input_state.colors.second
+	   and g_shader_input_state.intensity for light_build_projection_constants. */
 	real primary_color[k_shadow_light_components];
 	real secondary_color[k_shadow_light_components];
 	real intensity;
 	byte texture_offsets[k_light_texture_offset_count * sizeof(real)];  /* U and V */
-	real shadow_opacity;  /* object_shadow_render also writes this opacity directly to g_reset_storage. */
+	real shadow_opacity;  /* object_shadow_render also writes this opacity directly to g_shader_input_state. */
 	/* For lights in the pool, light_begin_rendering reads the shadow resolution scale, distance fade,
 	   secondary color fade and shadow filter fade from the last four fields. */
 	real shadow_resolution_scale;
@@ -76,7 +76,7 @@ CHECK_SIZE(s_light_source_frame, sizeof(s_light_frame_defaults));
 CHECK_OFFSET(s_light_source_frame, shadow_opacity, 0x74);
 
 /* The renderer initializes the defaults here and reads the same bytes through its shadow light views. */
-struct s_light_frame_storage
+struct s_shadow_light_frame_data
 {
 	union
 	{
@@ -91,9 +91,9 @@ CHECK_LAYOUT(offsetof(s_light_frame_defaults, forward) == 0x28 &&
 	offsetof(s_light_frame_defaults, shadow_opacity) == 0x74 &&
 	sizeof(s_light_frame_defaults) == 0x88);
 
-CHECK_OFFSET(s_light_frame_storage, data, 0x0);
-CHECK_SIZE(s_light_frame_storage, 0x88);
+CHECK_OFFSET(s_shadow_light_frame_data, data, 0x0);
+CHECK_SIZE(s_shadow_light_frame_data, 0x88);
 
-extern s_light_frame_storage g_light_frame_storage;
+extern s_shadow_light_frame_data g_shadow_light_frame_data;
 
 #endif

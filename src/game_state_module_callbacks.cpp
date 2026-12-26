@@ -5,7 +5,7 @@
 
 #include "tag_groups.h"
 #include "object_kinds.h"
-#include "handles_storage.h"
+#include "decal_vertex_block_owners.h"
 #include "havok_bsp_references.h"
 #include "base_definitions.h"
 #include <xtl.h>
@@ -58,7 +58,7 @@ enum
 	k_no_sound_rate_limit = 0xff,
 	k_decal_vertex_page_count = 0x500,
 	k_decal_vertex_page_shift = 6,
-	k_decal_vertex_block_count = NUMBEROF(g_handles_storage.handles),
+	k_decal_vertex_block_count = NUMBEROF(g_decal_vertex_block_owners.handles),
 	k_decal_vertex_cache_table_bytes = sizeof(s_page_cache_allocator) + sizeof(s_record_pool) +
 		k_decal_vertex_block_count * sizeof(s_physical_block) + ((k_decal_vertex_block_count + 31) >> 5) * sizeof(dword)
 };
@@ -93,7 +93,7 @@ s_looping_sound_globals *g_object_looping_sound_globals;
 // @retail 0x43820
 void __stdcall decal_vertex_cache_on_block_delete(long index)
 {
-	dword *entry = g_handles_storage.handles + (index & 0xffff);
+	dword *entry = g_decal_vertex_block_owners.handles + (index & 0xffff);
 	if (*entry != NONE)
 	{
 		decal_delete_group(*entry);
@@ -105,7 +105,7 @@ void __stdcall decal_vertex_cache_on_block_delete(long index)
 // @retail 0x43850
 long __stdcall decal_vertex_cache_block_is_busy(long index)
 {
-	long head_decal_index = g_handles_storage.handles[index & 0xffff];
+	long head_decal_index = g_decal_vertex_block_owners.handles[index & 0xffff];
 	s_decal_datum *decal = (s_decal_datum *)((byte *)g_decals->data +
 		(head_decal_index & k_record_pool_index_mask) * (long)sizeof(s_decal_datum));
 	word flags = decal->flags;
@@ -533,7 +533,7 @@ void __stdcall decal_vertex_cache_restore_owners(dword flags)
 			s_decal_datum *decal = ELEMENT(g_decals, s_decal_datum, iterator.datum_index);
 
 			if (decal->first_index == iterator.datum_index)
-				g_handles_storage.handles[decal->vertex_block_index & 0xffff] = iterator.datum_index;
+				g_decal_vertex_block_owners.handles[decal->vertex_block_index & 0xffff] = iterator.datum_index;
 		}
 	}
 }
@@ -703,7 +703,7 @@ void __stdcall checkpoint_sequence_after_load(dword flags)
 }
 
 // Indexed by vertex block slot. Only entries for allocated blocks are rebuilt after a load.
-s_handles_storage g_handles_storage;
+s_decal_vertex_block_owners g_decal_vertex_block_owners;
 
 extern D3DResource *g_decal_vertex_buffer;
 
@@ -738,6 +738,6 @@ void decal_vertex_cache_initialize()
 	physical_memory_allocator_setup((s_page_cache_allocator *)table, "decal vertex cache", k_decal_vertex_page_count,
 		k_decal_vertex_page_shift, k_decal_vertex_block_count, decal_vertex_cache_on_block_delete,
 		(physical_block_busy_proc)decal_vertex_cache_block_is_busy, 0, allocator);
-	memset(g_handles_storage.handles, 0xff, sizeof(g_handles_storage.handles));
+	memset(g_decal_vertex_block_owners.handles, 0xff, sizeof(g_decal_vertex_block_owners.handles));
 	g_decal_vertex_cache = (s_decal_vertex_cache_view *)table;
 }

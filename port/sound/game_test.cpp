@@ -5,7 +5,7 @@
    (test_reference.py). */
 #include "checks.h"
 #include "../compat/symbol_names.h"
-#include "pool_storage.h"
+#include "static_memory_pool_state.h"
 #include "globals.h"
 #include "sound_driver.h"
 #include "sound_driver_initialization.h"
@@ -31,7 +31,7 @@ void sound_wma_allocate_packets(s_sound_wma_codec_view *codec);
 void sound_driver_apply_effect_blocks(dword size, const dword *data);
 
 /* Storage normally installed by the surrounding game's startup. */
-s_pool_storage g_static_memory_pool;
+s_static_memory_pool g_static_memory_pool;
 s_bink_sound_settings *g_sound_driver_globals;
 void *g_sound_driver_static_block;
 bool g_sound_driver_static_block_used;

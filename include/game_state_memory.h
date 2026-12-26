@@ -80,7 +80,7 @@ public:
 };
 
 /* The shared allocator storage contains s_game_state_globals by value. */
-#include "allocator_storage.h"
+#include "game_state_globals_block.h"
 
 /* Returns the address header_size bytes into the saved buffer, or NULL for a null buffer. */
 static inline void const *buffer_after_header(void const *buffer, long header_size)

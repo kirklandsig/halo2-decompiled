@@ -22,7 +22,7 @@
 #include "machine_address.h"
 #include "structure_geometry.h"
 #include "player_input_lifecycle.h"
-#include "launch_stack_storage.h"
+#include "physical_memory_bounds.h"
 #if GAME_BUILD
 #include "campaign_players.h"
 #endif

@@ -5,7 +5,7 @@
 
 #include "model_tag.h"
 #include "render_model_tag.h"
-#include "orientations_storage.h"
+#include "scratch_pose.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "real_math_types.h"

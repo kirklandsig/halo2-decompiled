@@ -7,7 +7,7 @@
 #include "matrix_products.h"
 #include "frustum_set.h"
 #include "visible_clusters.h"
-#include "visibility_storage.h"
+#include "visibility_query_record.h"
 
 enum
 {
@@ -41,14 +41,14 @@ CHECK_OFFSET(s_visibility_tree_header, size, 0x20);
 void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short cluster_position)
 {
 	long index = entry_index;
-	s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[index];
+	s_visible_geometry_entry *entry = &g_visible_geometry.visible_geometry_entries[index];
 	s_draw_geometry *geometry = visible_entry_geometry(index);
-	s_visible_cluster_collection *visible = g_material_records_storage.positions.state->context;
+	s_visible_cluster_collection *visible = g_visible_geometry.list.query->context;
 	s_visible_cluster_volumes *cluster = VISIBLE_CLUSTER_AT(visible, cluster_position);
 	if (geometry->tree_index_count > 0)
 	{
 		// Extra indices beyond the two subpart tables indicate a whole-part tree.
-		bool use_part_tree = g_material_records_storage.positions.state->mode == _visibility_query_camera &&
+		bool use_part_tree = g_visible_geometry.list.query->mode == _visibility_query_camera &&
 			(entry->render_flags & VISIBLE_ENTRY_FLAG(_visible_entry_is_instance_bit)) &&
 			geometry->tree_index_count > k_visibility_tree_indices_per_subpart * geometry->subpart_count;
 		byte *const &tree = geometry->visibility_tree;

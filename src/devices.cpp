@@ -6,7 +6,7 @@
 #include "tag_groups.h"
 #include "object_kinds.h"
 #include "string_handles.h"
-#include "orientations_storage.h"
+#include "scratch_pose.h"
 #include "animation_channel_state.h"
 
 #include "base_definitions.h"

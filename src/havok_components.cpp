@@ -7,7 +7,7 @@
 #include "angles.h"
 #include "collision_flags.h"
 #include "object_kinds.h"
-#include "orientations_storage.h"
+#include "scratch_pose.h"
 #include "havok_body_motion_control.h"
 #include "object_datum.h"
 #include "slot_handler.h"

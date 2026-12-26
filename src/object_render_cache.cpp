@@ -2,7 +2,7 @@
 /* What the renderer keeps of each object between frames: its lighting, its packed colors, and the
    permutations and detail level last shown in each player's view. A new map clears the cache. Ending a map
    marks it invalid. */
-#include "target_cache_storage.h"
+#include "first_person_render_models.h"
 #include "object_datum.h"
 
 #include "base_definitions.h"
@@ -39,7 +39,7 @@ bool object_can_be_rendered(long object_index, bool *is_first_person_unit)
 	if (!object_or_parent_hidden(object_index))
 	{
 		result = true;
-		drawn_in_first_person = object_index == g_target_cache_storage.object_index;
+		drawn_in_first_person = object_index == g_first_person_render_models.object_index;
 	}
 	else
 		drawn_in_first_person = fallback;

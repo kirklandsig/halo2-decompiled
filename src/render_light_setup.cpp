@@ -7,7 +7,7 @@
 #include "real_math_types.h"
 #include "render_view_records.h"
 #include "globals.h"
-#include "reset_storage.h"
+#include "shader_input_state.h"
 #include "render_pass_states.h"
 #include <math.h>
 #include "normalize3d.h"
@@ -16,7 +16,7 @@
 
 #include "object_shadow_markers.h"
 #include "object_datum.h"
-#include "visibility_storage.h"
+#include "visibility_query_record.h"
 #include "render_view_storage.h"
 #include "render_light_setup.h"
 #include "projection_storage.h"
@@ -342,7 +342,7 @@ long light_shadow_receiver_pass_variant(bool uses_secondary_color, bool allows_s
 {
 	if (VIEW_LIGHT_FLAG(_view_light_is_omnidirectional_bit))
 		return NONE;
-	if (g_reset_storage.light_definition->flags_low & k_light_in_first_person_flag)
+	if (g_shader_input_state.light_definition->flags_low & k_light_in_first_person_flag)
 		return _shadow_receiver_no_shadow;
 	if (!VIEW_LIGHT_FLAG(_view_light_casts_shadow_bit) || !allows_shadows)
 	{
@@ -375,7 +375,7 @@ long light_color_pass_variant(bool uses_secondary_color, bool allows_shadows)
 {
 	if (VIEW_LIGHT_FLAG(_view_light_is_omnidirectional_bit))
 		return _light_color_omnidirectional;
-	if (g_reset_storage.light_definition->flags_low & k_light_in_first_person_flag)
+	if (g_shader_input_state.light_definition->flags_low & k_light_in_first_person_flag)
 		return _light_color_in_first_person;
 	if (VIEW_LIGHT_FLAG(_view_light_has_second_color_bit) && uses_secondary_color)
 		return _light_color_two_colors;

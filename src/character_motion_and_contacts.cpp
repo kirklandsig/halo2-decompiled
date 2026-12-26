@@ -144,7 +144,7 @@ void character_physics_set_mode(void *state, long mode)
 		break;
 
 	case _biped_physics_lunge:
-		biped_lunge_reset((s_ease_state *)&physics_state->mode_state);
+		biped_lunge_reset((s_biped_lunge_state *)&physics_state->mode_state);
 		break;
 
 	case _biped_physics_animation:

@@ -12,28 +12,28 @@
 #include "vertex_inputs.h"
 #include "render_model_tag.h"
 #include "structure_geometry.h"
-#include "render_source_storage.h"
-#include "cluster_mask_storage.h"
+#include "render_queue_sources.h"
+#include "visible_cluster_mask.h"
 #include "player_datum.h"
 #include "unit_record.h"
 #include "placement_table.h"
 #include "render_state_cache.h"
-#include "material_records_storage.h"
-#include "target_cache_storage.h"
+#include "visible_geometry_list.h"
+#include "first_person_render_models.h"
 #include "object_regions.h"
 #include "view_context_storage.h"
 #include "layout_checks.h"
 
 #include "base_definitions.h"
 #include "visible_geometry_frustums.h"
-#include "visibility_storage.h"
+#include "visibility_query_record.h"
 #include "visible_clusters.h"
 #include "frame_storage.h"
-#include "reset_storage.h"
+#include "shader_input_state.h"
 #include "render_pass_states.h"
 #include "globals.h"
 #include "lightmap_object_lookup.h"
-#include "index_cache_storage.h"
+#include "visible_geometry_entries.h"
 #include "depth_groups_storage.h"
 #include "physical_memory.h"
 #include <string.h>
@@ -134,7 +134,7 @@ c_havok_block_release_view *havok_get_memory_allocator(void)
 short object_get_render_model_count(long object_index, bool uses_first_person_models)
 {
 	if (uses_first_person_models)
-		return g_target_cache_storage.model_count;
+		return g_first_person_render_models.model_count;
 	long definition_index = OBJECT_DATUM_AT(object_index)->definition_index;
 	long model_index = ((s_object_definition *)g_tag_instances[definition_index & 0xffff].bytes)->model_tag_index;
 	return ((s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes)->render_model_index != NONE;
@@ -182,9 +182,9 @@ void placement_visible_nodes_clear(void)
 // Adds the object that carries a light to those that the light shines on, and with casts_shadow to those that
 // cast a shadow in it. It is the biped, or else the topmost object, that the light's own object is attached to.
 // @retail 0x31c20
-void visibility_object_lists_add_light_carrier(s_bit_vector_pool *query, bool casts_shadow, long object_index)
+void visibility_object_lists_add_light_carrier(s_visibility_query *query, bool casts_shadow, long object_index)
 {
-	s_bit_vector_pool *const *reference = &query;
+	s_visibility_query *const *reference = &query;
 	long flags = casts_shadow ? k_visible_item_is_lit_flag | k_visible_item_casts_shadow_flag : k_visible_item_is_lit_flag;
 	if (object_index != NONE)
 	{
@@ -211,7 +211,7 @@ void visible_clusters_mark_seen(void)
 	for (long i = 0; i < list->cluster_count; ++i)
 	{
 		long index = list->clusters[i].index;
-		g_cluster_mask_storage.bits[index >> 5] |= 1 << (index & 31);
+		g_visible_cluster_mask.bits[index >> 5] |= 1 << (index & 31);
 	}
 }
 
@@ -284,7 +284,7 @@ void cluster_predict_adjacent_resources(long cluster_index)
 		predicted_resources_request(&structure->clusters[cluster_index].predicted_resources, _predicted_resources_without_bitmaps);
 		for (long i = 0; i < structure->cluster_count; ++i)
 		{
-			if (g_cluster_mask_storage.bits[i >> 5] & (1 << (i & 31)))
+			if (g_visible_cluster_mask.bits[i >> 5] & (1 << (i & 31)))
 			{
 				s_level_cluster *cluster = &structure->clusters[i];
 				for (long j = 0; j < cluster->portal_count; ++j)
@@ -292,7 +292,7 @@ void cluster_predict_adjacent_resources(long cluster_index)
 					s_structure_portal *portal = &structure->portals[cluster->portal_indices[j]];
 					short adjacent = portal->back_cluster_index == i ? portal->front_cluster_index : portal->back_cluster_index;
 					if ((visible[adjacent >> 5] & (1 << (adjacent & 31))) &&
-						!(g_cluster_mask_storage.bits[adjacent >> 5] & (1 << (adjacent & 31))))
+						!(g_visible_cluster_mask.bits[adjacent >> 5] & (1 << (adjacent & 31))))
 					{
 						cluster = &structure->clusters[adjacent];
 						predicted_resources_request(&cluster->predicted_resources, _predicted_resources_without_bitmaps);
@@ -441,18 +441,18 @@ long shader_external_index_get(long switch_index, dword stage_mask)
 {
 	switch (switch_index)
 	{
-	case 0: return g_reset_storage.color_halvings;
-	case 1: return g_reset_storage.color_halvings;
-	case 2: return g_reset_storage.light_definition->external_index_2;
-	case 3: return g_reset_storage.light_definition->external_index_3;
-	case 4: return g_reset_storage.secondary_color_mode;
-	case 5: return g_reset_storage.material_switch;
+	case 0: return g_shader_input_state.color_halvings;
+	case 1: return g_shader_input_state.color_halvings;
+	case 2: return g_shader_input_state.light_definition->external_index_2;
+	case 3: return g_shader_input_state.light_definition->external_index_3;
+	case 4: return g_shader_input_state.secondary_color_mode;
+	case 5: return g_shader_input_state.material_switch;
 	case 6:
-		if (!(g_reset_storage.light_definition->flags_low & k_light_without_second_color_flag) &&
+		if (!(g_shader_input_state.light_definition->flags_low & k_light_without_second_color_flag) &&
 			(bool)((g_render_view_storage.flags >> _view_light_has_second_color_bit) & 1) && (stage_mask & RENDER_MODE_FLAG(_render_mode_light_second_color)))
 			return 1;
 		return 0;
-	case 7: return !((g_reset_storage.light_definition->flags >> _light_without_second_color_bit) & 1);
+	case 7: return !((g_shader_input_state.light_definition->flags >> _light_without_second_color_bit) & 1);
 	default: __assume(0);
 	}
 }
@@ -594,28 +594,28 @@ point3f *placement_unpack_position(dword packed_x, dword packed_y, dword packed_
 // @retail 0x2cb30
 void visible_geometry_reset(void)
 {
-	if (g_material_records_storage.positions.state->mode == _visibility_query_camera)
+	if (g_visible_geometry.list.query->mode == _visibility_query_camera)
 	{
 		s_transparent_depth_group empty = {};
-		g_material_records_storage.positions.previous = 0;
-		g_material_records_storage.positions.current = 0;
-		g_material_records_storage.positions.count = 0;
-		g_material_records_storage.positions.entries[0] = empty;
+		g_visible_geometry.list.previous = 0;
+		g_visible_geometry.list.current = 0;
+		g_visible_geometry.list.count = 0;
+		g_visible_geometry.list.entries[0] = empty;
 		// The forward copy propagates the cleared first entry through the array.
-		memcpy(g_material_records_storage.positions.entries + 1, g_material_records_storage.positions.entries,
-			sizeof(g_material_records_storage.positions.entries) -
-			sizeof(g_material_records_storage.positions.entries[0]));
-		g_material_records_storage.positions.entry_count = 0;
+		memcpy(g_visible_geometry.list.entries + 1, g_visible_geometry.list.entries,
+			sizeof(g_visible_geometry.list.entries) -
+			sizeof(g_visible_geometry.list.entries[0]));
+		g_visible_geometry.list.entry_count = 0;
 	}
 	else
-		g_material_records_storage.positions.current = g_material_records_storage.positions.previous;
+		g_visible_geometry.list.current = g_visible_geometry.list.previous;
 }
 
 // Locates the section for a model, a cluster or an instance of level geometry.
 // @retail 0x44940
 void *visible_geometry_get_section_info(short index, bool instance)
 {
-	s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[index];
+	s_visible_geometry_entry *entry = &g_visible_geometry.visible_geometry_entries[index];
 	if (entry->tag != NONE)
 	{
 		s_render_model_tag_view *definition = (s_render_model_tag_view *)g_tag_instances[entry->tag & 0xffff].bytes;
@@ -638,7 +638,7 @@ __declspec(noinline) void *visible_geometry_get_section_data(short index, bool i
 void *visible_geometry_get_section_data(short index, bool instance, bool load)
 {
 	bool const *instance_reference = &instance;
-	s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[index];
+	s_visible_geometry_entry *entry = &g_visible_geometry.visible_geometry_entries[index];
 	void *result = NULL;
 	if (entry->tag != NONE)
 	{
@@ -675,7 +675,7 @@ void visible_geometry_mark_subparts(short index, bool ranges,
 {
 	short const *index_reference = &index;
 	s_draw_geometry *geometry = visible_entry_geometry(*index_reference);
-	s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[*index_reference];
+	s_visible_geometry_entry *entry = &g_visible_geometry.visible_geometry_entries[*index_reference];
 	dword *mask = VISIBLE_ENTRY_SUBPARTS(entry);
 	if (enclosed->count > 0 || leaf_indices->count > 0)
 		entry->render_flags |= VISIBLE_ENTRY_FLAG(_visible_entry_is_marked_bit);
@@ -718,7 +718,7 @@ void visible_geometry_mark_parts(short index, bool ranges, s_geometry_visibility
 {
 	short const *index_reference = &index;
 	s_draw_geometry *geometry = visible_entry_geometry(*index_reference);
-	s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[*index_reference];
+	s_visible_geometry_entry *entry = &g_visible_geometry.visible_geometry_entries[*index_reference];
 	dword *mask = VISIBLE_ENTRY_SUBPARTS(entry);
 	if (enclosed_ranges->count > 0 || leaf_indices->count > 0)
 		entry->render_flags |= VISIBLE_ENTRY_FLAG(_visible_entry_is_marked_bit);
@@ -747,7 +747,7 @@ void visible_geometry_mark_parts(short index, bool ranges, s_geometry_visibility
 // @retail 0x2cbc0
 void __stdcall visible_geometry_collect(bool includes_children)
 {
-	s_bit_vector_pool *current = g_material_records_storage.positions.state;
+	s_visibility_query *current = g_visible_geometry.list.query;
 	visible_geometry_reset();
 	visibility_submit_clusters(current);
 	visibility_submit_instances(current);
@@ -785,7 +785,7 @@ void object_get_render_model(bool uses_first_person_models, short cache_index, l
 	dword *const *count_reference = &count;
 	if (uses_first_person_models)
 	{
-		s_first_person_model *entry = &g_target_cache_storage.models[*cache_reference];
+		s_first_person_model *entry = &g_first_person_render_models.models[*cache_reference];
 		s_render_model_tag_view *definition = (s_render_model_tag_view *)g_tag_instances[entry->render_model_index & 0xffff].bytes;
 		*tag = entry->render_model_index;
 		*transforms = entry->nodes;
@@ -821,8 +821,8 @@ bool visible_geometry_part_is_visible(dword const *mask, short index, long part_
 {
 	// The entry index uses a stack address to match the original's code.
 	short const *index_reference = &index;
-	dword flags = g_material_records_storage.visible_geometry_entries[*index_reference].render_flags;
-	s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[*index_reference];
+	dword flags = g_visible_geometry.visible_geometry_entries[*index_reference].render_flags;
+	s_visible_geometry_entry *entry = &g_visible_geometry.visible_geometry_entries[*index_reference];
 	bool result = true;
 	if (flags & VISIBLE_ENTRY_FLAG(_visible_entry_tests_parts_bit))
 	{
@@ -1209,6 +1209,6 @@ void decals_draw_layer(long layer)
 	D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 0);
 }
 
-s_target_cache_storage g_target_cache_storage;
+s_first_person_render_models g_first_person_render_models;
 
-s_material_records_storage g_material_records_storage;
+s_visible_geometry g_visible_geometry;

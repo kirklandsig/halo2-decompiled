@@ -1,7 +1,7 @@
 /* An HTTP upload keeps the data source, the surrounding text and the next position to read. */
 
-#ifndef TRANSACTION_STORAGE_H
-#define TRANSACTION_STORAGE_H
+#ifndef HTTP_UPLOAD_STATE_H
+#define HTTP_UPLOAD_STATE_H
 
 #include "layout_checks.h"
 #include "base_definitions.h"

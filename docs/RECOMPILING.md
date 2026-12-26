@@ -269,7 +269,7 @@ values go from 432677 to 437601, and the 3 that differ and the 7 zero ones are
 the same as before. After batch 581, #2011 (the same after #2014 and #2018),
 2649 of 2752 held retail's starting value. Batch 581's Claude lane 11 round 229 reaches 22 retail addresses through
 the objects that hold them (cast table slots, a count kept beside its table,
-an asynchronous task's field, the reset storage, the arena, and widget, HUD
+an asynchronous task's field, the shader input state, the arena, and widget, HUD
 and video player views) instead of separate globals, so the named globals go
 from 2774 to 2752 and no compared value changes. After batch 580, #2008, the
 counts were 2671, 93, 3 and 7 of 2774: its Claude lane 7 round 294 reaches ten retail addresses through

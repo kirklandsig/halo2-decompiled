@@ -7,22 +7,22 @@
 #include "random_fraction.h"
 #include "visible_clusters.h"
 #include "structure_geometry.h"
-#include "filter_kernel_storage.h"
+#include "layered_fog.h"
 #include "render_globals_definition.h"
 #include "render_targets.h"
 #include "render_frame_views.h"
-#include "depth_parameters_storage.h"
+#include "depth_of_field_layers.h"
 #include "geometry_cache.h"
 #include <string.h>
 #include <xmmintrin.h>
 #include <xtl.h>
 #include "weather_particles.h"
 #include "timed_effect.h"
-#include "visibility_storage.h"
+#include "visibility_query_record.h"
 
 #include "base_definitions.h"
 #include "frame_storage.h"
-#include "reset_storage.h"
+#include "shader_input_state.h"
 #include "real_math_types.h"
 #include <math.h>
 #include "globals.h"
@@ -820,13 +820,13 @@ void layered_fog_update_wind(long tag, real time, vector3f *wind_displacement)
 	wind_displacement->k = 0.0f;
 }
 
-s_filter_kernel_storage g_filter_kernel_storage;
+s_layered_fog g_layered_fog;
 byte g_layered_fog_negative_frame_seen;
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
 /* Keep the address calculation at each use for the original compiler. */
-#define FOG_SHEET(index) (((s_layered_fog_sheet *)g_filter_kernel_storage.rows + k_first_fog_sheet_row)[index])
+#define FOG_SHEET(index) (((s_layered_fog_sheet *)g_layered_fog.rows + k_first_fog_sheet_row)[index])
 
 /* Sets four values in a row. The function and the extra parentheses in layered_fog_update are there to match
    the original's code. */
@@ -848,7 +848,7 @@ void layered_fog_update(void)
 	// The sheet state comes from the previous view.
 	real time = (real)g_frame_parameters.time;
 	s_layered_fog_state *state = g_layered_fog_view_states + g_layered_fog_view_index;
-	s_layered_fog_sheet *records = (s_layered_fog_sheet *)g_filter_kernel_storage.rows + k_first_fog_sheet_row;
+	s_layered_fog_sheet *records = (s_layered_fog_sheet *)g_layered_fog.rows + k_first_fog_sheet_row;
 	s_layered_fog_definition const *definition =
 		(s_layered_fog_definition const *)g_tag_instances[g_frame_storage.sheets_tag_index & k_tag_index_mask].bytes;
 	s_bitmap_tag *bitmap = g_tag_instances[definition->bitmap_index & k_tag_index_mask].group;
@@ -859,11 +859,11 @@ void layered_fog_update(void)
 	// The blend is 1 looking level and 0 looking straight up or down.
 	// The call to cosf uses the unrounded product to match the original's code.
 	real blend = (cosf(g_frame_storage.camera.forward.k * k_layered_fog_half_turn) + 1.0f) * 0.5f;
-	g_filter_kernel_storage.render_target_index = _render_target_fog_sheets;
-	g_filter_kernel_storage.scale = 0.5f;
-	g_filter_kernel_storage.aspect = definition->aspect_low * (1.0f - blend) + definition->aspect_high * blend;
-	g_filter_kernel_storage.multiplier = definition->multiplier * (1.0f - blend) + blend;
-	g_filter_kernel_storage.cuts_sheets_separately = (definition->flags & k_layered_fog_cut_sheets_separately_flag) != 0;
+	g_layered_fog.render_target_index = _render_target_fog_sheets;
+	g_layered_fog.scale = 0.5f;
+	g_layered_fog.aspect = definition->aspect_low * (1.0f - blend) + definition->aspect_high * blend;
+	g_layered_fog.multiplier = definition->multiplier * (1.0f - blend) + blend;
+	g_layered_fog.cuts_sheets_separately = (definition->flags & k_layered_fog_cut_sheets_separately_flag) != 0;
 
 	// Each view starts with four random texture offsets.
 	transform4x3f identity = *g_real_math_identity_matrix4x3;
@@ -973,7 +973,7 @@ void layered_fog_update(void)
 		real offset_from_center = centered >= 0.0f ? centered : 0.0f - centered;
 		real cubed_offset = (real)pow((double)offset_from_center, 3.0);
 		real weight = (real)pow((double)(1.0f - cubed_offset), 2.0);
-		weight *= g_filter_kernel_storage.multiplier;
+		weight *= g_layered_fog.multiplier;
 		real size = definition->size / (bounds->hi < k_real_epsilon ? k_real_epsilon : bounds->hi) * distance;
 
 		// The texture moves with the sheet center.
@@ -988,8 +988,8 @@ void layered_fog_update(void)
 		}
 		real dx = relative.up.i * z + relative.left.i * y + relative.forward.i * x + relative.position.x;
 		real dy = relative.up.j * z + relative.left.j * y + relative.forward.j * x + relative.position.y;
-		state->points[index].x -= (dy * sine * g_filter_kernel_storage.aspect + dx * cosine) * definition->motion_scale * radius * 0.5f;
-		state->points[index].y -= (dy * cosine * g_filter_kernel_storage.aspect - dx * sine) * definition->motion_scale * radius * 0.5f;
+		state->points[index].x -= (dy * sine * g_layered_fog.aspect + dx * cosine) * definition->motion_scale * radius * 0.5f;
+		state->points[index].y -= (dy * cosine * g_layered_fog.aspect - dx * sine) * definition->motion_scale * radius * 0.5f;
 
 		// An animated sheet blends all three channels. Zero frame duration selects only the middle one.
 		if (definition->frame_duration != 0.0f)
@@ -1318,7 +1318,7 @@ bool __stdcall weather_particles_render(void *state_address)
 	{
 		s_weather_particle_block *records = volume->blocks;
 		g_render_shader_state_dirty = 1;
-		shader_state_reset((s_render_reset_state *)g_reset_storage.data);
+		shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
 		vertex_shader_select_global_variant(0, 0, _global_vertex_shader_weather_particles);
 		render_view_set_constants(false, (byte *)&g_frame_storage.camera, g_frame_storage.projection, g_render_main_target_index);
 		result = weather_particles_set_shader(lines);
@@ -1398,7 +1398,7 @@ bool __stdcall weather_particles_render(void *state_address)
 		D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
 		D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
 		g_render_shader_state_dirty = 1;
-		shader_state_reset((s_render_reset_state *)g_reset_storage.data);
+		shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
 	}
 	return result;
 }

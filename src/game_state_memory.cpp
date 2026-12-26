@@ -5,7 +5,7 @@
    For checkpoints, start at game_state_write_next_copy and game_state_restore_selected_save. */
 
 #include "base_definitions.h"
-#include "counters_storage.h"
+#include "vertical_blank_counts.h"
 #include "game_state_memory.h"
 #include "game_state_cache.h"
 #include "crc.h"
@@ -47,7 +47,7 @@ enum
 	_revert_keep_cinematic_music_bit = 1
 };
 
-s_allocator_storage g_allocator_storage;
+s_game_state_globals_block g_game_state_globals;
 
 // Takes a block from the game state, its size rounded up to 4 bytes. The sizes go into a checksum, and a
 // saved state is only loaded when its checksum is the same, so that every block is in the same place. The
@@ -165,7 +165,7 @@ void game_state_write_next_copy(void)
 	game_state_globals.has_selected_save = true;
 	memcpy(&game_state_globals.saved_headers[game_state_globals.slot], game_state_globals.arena, sizeof(s_arena_header));
 	g_game_state_module_callback_table[_after_save_callback](k_save_default_flags);
-	g_main_time_last_frame_vblank_count = g_counters_storage.current;
+	g_main_time_last_frame_vblank_count = g_vertical_blank_counts.current;
 }
 
 // The texture cache calls this when it wants the block back that game_state_save_to_profile borrowed. The
@@ -489,4 +489,4 @@ void game_state_save_to_profile(s_saved_game_file_task_view *task)
 	}
 }
 
-s_counters_storage g_counters_storage;
+s_vertical_blank_counts g_vertical_blank_counts;

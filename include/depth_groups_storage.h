@@ -7,11 +7,11 @@
 #include "layout_checks.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
-#include "material_records_storage.h"
+#include "visible_geometry_list.h"
 
 /* The depth groups start at entries, with their count immediately after the last slot. */
-CHECK_LAYOUT(offsetof(s_visible_geometry_globals, entry_count) - offsetof(s_visible_geometry_globals, entries) == 0x480);
-CHECK_LAYOUT(offsetof(s_visible_geometry_globals, entries) == 0x4c152c - 0x4c0b78 &&
-	offsetof(s_visible_geometry_globals, entry_count) == 0x4c19ac - 0x4c0b78);
+CHECK_LAYOUT(offsetof(s_visible_geometry_list, entry_count) - offsetof(s_visible_geometry_list, entries) == 0x480);
+CHECK_LAYOUT(offsetof(s_visible_geometry_list, entries) == 0x4c152c - 0x4c0b78 &&
+	offsetof(s_visible_geometry_list, entry_count) == 0x4c19ac - 0x4c0b78);
 
 #endif

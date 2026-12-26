@@ -7,7 +7,7 @@
 #include "object_datum.h"
 #include "globals.h"
 #include "model_tag.h"
-#include "visibility_storage.h"
+#include "visibility_query_record.h"
 #include "visibility_object_lists.h"
 
 static inline s_object_common_datum *visibility_object_get(long object_index)

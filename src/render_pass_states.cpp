@@ -13,7 +13,7 @@
 #include "selected_source_pass.h"
 #include "render_device.h"
 #include "cutscene_state.h"
-#include "depth_parameters_storage.h"
+#include "depth_of_field_layers.h"
 
 PRIVATE bool test_bit(dword flags, long bit)
 {

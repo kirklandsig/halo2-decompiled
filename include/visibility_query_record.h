@@ -1,8 +1,8 @@
 /* A visibility query stores the clusters, geometry instances, objects and lights that a camera sees,
    a light reaches or an object may cast a shadow on. */
 
-#ifndef VISIBILITY_STORAGE_H
-#define VISIBILITY_STORAGE_H
+#ifndef VISIBILITY_QUERY_RECORD_H
+#define VISIBILITY_QUERY_RECORD_H
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -62,7 +62,7 @@ struct s_masked_list;
 struct s_object_render_request;
 struct s_volume_overlap;
 
-/* Light and shadow passes read the start of s_bit_vector_pool with a name for each list. */
+/* Light and shadow passes read the start of s_visibility_query with a name for each list. */
 struct s_visibility_object_lists
 {
 	s_visible_cluster_collection *context;
@@ -84,7 +84,7 @@ enum e_visibility_list
 };
 
 /* Allocation limits for the camera query and the shared light and shadow query. */
-struct s_bit_vector_pool_sizes
+struct s_visibility_query_sizes
 {
 	short camera_limit;
 	short list_sizes[k_visibility_list_count];  /* clusters, lights, objects, instances */
@@ -103,7 +103,7 @@ struct s_volume_overlap_records
 
 /* The settings and the results of a query. The lists hold the clusters, the lights, the objects and the
    geometry instances that were found, in this order. */
-struct s_bit_vector_pool
+struct s_visibility_query
 {
 	/* the found clusters with the view volumes they are seen through */
 	s_visible_cluster_collection *context;
@@ -140,8 +140,8 @@ struct s_bit_vector_pool
 	plane3f plane;
 	s_volume_overlap_records overlaps;
 	/* the camera's query, for a light or a shadow that only matters where the camera sees it, or NULL */
-	s_bit_vector_pool *filter;
-	s_bit_vector_pool_sizes sizes;
+	s_visibility_query *filter;
+	s_visibility_query_sizes sizes;
 
 	/* Submit overlays first. Camouflage replaces the ordinary model draw. Function and camouflage
 	   overlays include attachments even if includes_children is false. Shield overlays and
@@ -149,14 +149,14 @@ struct s_bit_vector_pool
 	void submit_object_with_children(s_object_render_request *entry, bool includes_children, bool is_overlay,
 		bool ignores_first_person);
 };
-CHECK_SIZE(s_bit_vector_pool, 0x2ae0);
-CHECK_OFFSET(s_bit_vector_pool, legacy_lists.visible, 0xc);
-CHECK_OFFSET(s_bit_vector_pool, legacy_lists.filtered, 0x10);
-CHECK_OFFSET(s_bit_vector_pool, flags, 0x21c);
-CHECK_OFFSET(s_bit_vector_pool, overlaps, 0x2a98);
-CHECK_OFFSET(s_bit_vector_pool, sizes, 0x2ad4);
+CHECK_SIZE(s_visibility_query, 0x2ae0);
+CHECK_OFFSET(s_visibility_query, legacy_lists.visible, 0xc);
+CHECK_OFFSET(s_visibility_query, legacy_lists.filtered, 0x10);
+CHECK_OFFSET(s_visibility_query, flags, 0x21c);
+CHECK_OFFSET(s_visibility_query, overlaps, 0x2a98);
+CHECK_OFFSET(s_visibility_query, sizes, 0x2ad4);
 
 /* The query for the view being drawn. */
-extern s_bit_vector_pool g_visibility_camera_query;
+extern s_visibility_query g_visibility_camera_query;
 
 #endif

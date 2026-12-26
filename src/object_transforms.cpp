@@ -22,11 +22,11 @@
 #include <string.h>
 #include <xmmintrin.h>
 
-#include "object_masks_storage.h"
+#include "object_search_marks.h"
 #include "slot_handler.h"
 #include "animation_sampling.h"
 #include "animation_graph_lookups.h"
-#include "orientations_storage.h"
+#include "scratch_pose.h"
 #include "partition_colliding_storage.h"
 #include "partition_noncolliding_storage.h"
 
@@ -64,28 +64,28 @@
 
 // The renderer applies the animation overlays of one unit at a time to this copy of its node transforms. The
 // unit's stored pose stays unchanged.
-struct s_matrices_storage
+struct s_overlay_node_matrices
 {
 	transform4x3f matrices[k_animation_node_limit];
 };
 
-CHECK_OFFSET(s_matrices_storage, matrices, 0x0);
-CHECK_SIZE(s_matrices_storage, 0x33cc);
+CHECK_OFFSET(s_overlay_node_matrices, matrices, 0x0);
+CHECK_SIZE(s_overlay_node_matrices, 0x33cc);
 
-extern s_matrices_storage g_matrices_storage;
+extern s_overlay_node_matrices g_overlay_node_matrices;
 
 // For an object that stores its node orientations, this mask selects the nodes to animate now. It is the model's
 // deferred node mask, inverted, without the bits past the last node. The renderer can have the remaining nodes
 // sampled when it needs them.
-struct s_sample_mask_storage
+struct s_sampled_node_mask
 {
 	dword mask[k_animation_node_mask_words];
 };
 
-CHECK_OFFSET(s_sample_mask_storage, mask, 0x0);
-CHECK_SIZE(s_sample_mask_storage, 0x20);
+CHECK_OFFSET(s_sampled_node_mask, mask, 0x0);
+CHECK_SIZE(s_sampled_node_mask, 0x20);
 
-extern s_sample_mask_storage g_sample_mask_storage;
+extern s_sampled_node_mask g_sampled_node_mask;
 
 /* The object ends in blocks of varying size, such as its node matrices, which are reached through offsets from its
    start. An offset is NONE when the object has no such block. */
@@ -539,8 +539,8 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
 	if (cluster_count > k_maximum_clusters)
 		cluster_count = k_maximum_clusters;
 	// The objects of each cluster. A mark with the stamp of this search keeps one from being looked at twice.
-	++g_object_masks_storage.stamp;
-	g_object_masks_storage.active = true;
+	++g_object_search_marks.stamp;
+	g_object_search_marks.active = true;
 	for (short i = 0; i < cluster_count; ++i)
 	{
 		short cluster = clusters[i];
@@ -556,9 +556,9 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
 				if (!(type_mask & (1 << record->type)))
 					continue;
 				long index = object & 0xffff;
-				if (g_object_masks_storage.marks[index] == g_object_masks_storage.stamp)
+				if (g_object_search_marks.marks[index] == g_object_search_marks.stamp)
 					continue;
-				g_object_masks_storage.marks[index] = g_object_masks_storage.stamp;
+				g_object_search_marks.marks[index] = g_object_search_marks.stamp;
 				// An object's center can lie outside the search sphere.
 				real combined = record->radius + radius;
 				real dx = record->center.x - position->x;
@@ -568,7 +568,7 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
 				{
 					if (count >= maximum_count)
 					{
-						g_object_masks_storage.active = false;
+						g_object_search_marks.active = false;
 						return count;
 					}
 					objects[count] = object;
@@ -587,9 +587,9 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
 				if (!(type_mask & (1 << record->type)))
 					continue;
 				long index = object & 0xffff;
-				if (g_object_masks_storage.marks[index] == g_object_masks_storage.stamp)
+				if (g_object_search_marks.marks[index] == g_object_search_marks.stamp)
 					continue;
-				g_object_masks_storage.marks[index] = g_object_masks_storage.stamp;
+				g_object_search_marks.marks[index] = g_object_search_marks.stamp;
 				real combined = record->radius + radius;
 				vector3f delta;
 				vector3d_from_points3d(position, &record->center, &delta);
@@ -597,7 +597,7 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
 				{
 					if (count >= maximum_count)
 					{
-						g_object_masks_storage.active = false;
+						g_object_search_marks.active = false;
 						return count;
 					}
 					objects[count] = object;
@@ -606,7 +606,7 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
 			}
 		}
 	}
-	g_object_masks_storage.active = false;
+	g_object_search_marks.active = false;
 	return count;
 }
 
@@ -832,7 +832,7 @@ inline void object_set_position_and_axes(long object_index, point3f const *point
 
 // Returns the node matrices for drawing. Each byte of region_sections selects a section for one model region
 // (0xff for none). If a selected section needs deferred nodes, the whole deferred set is sampled.
-// Unit overlays use a copy in g_matrices_storage. Without overlays, updates go into input_matrices.
+// Unit overlays use a copy in g_overlay_node_matrices. Without overlays, updates go into input_matrices.
 // @retail 0xbd610
 transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_index, byte const *region_sections,
 	transform4x3f const *input_matrices)
@@ -884,15 +884,15 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 			if (((1 << header->type) & k_object_unit_mask) &&
 				(unit_animation_periodic_layer_active(object_index) || unit_animation_channel_blend_active(object_index)))
 			{
-				memcpy(g_orientations_storage.orientations, object_orientations, node_count * sizeof(rigid_transform_scaled));
-				memcpy(g_matrices_storage.matrices, input_matrices, node_count * sizeof(transform4x3f));
+				memcpy(g_scratch_pose.orientations, object_orientations, node_count * sizeof(rigid_transform_scaled));
+				memcpy(g_overlay_node_matrices.matrices, input_matrices, node_count * sizeof(transform4x3f));
 				unit_animation_channel_blend_sample(object_index, state, (long)render_model, 0,
-					node_count, (real_quaternion_transform *)g_orientations_storage.orientations, (byte *)mask);
+					node_count, (real_quaternion_transform *)g_scratch_pose.orientations, (byte *)mask);
 				unit_animation_periodic_layer_sample(object_index, state, (long)render_model, 0,
-					node_count, (real_quaternion_transform *)g_orientations_storage.orientations, (byte *)mask);
-				matrices = g_matrices_storage.matrices;
-				final_matrices = g_matrices_storage.matrices;
-				orientations = g_orientations_storage.orientations;
+					node_count, (real_quaternion_transform *)g_scratch_pose.orientations, (byte *)mask);
+				matrices = g_overlay_node_matrices.matrices;
+				final_matrices = g_overlay_node_matrices.matrices;
+				orientations = g_scratch_pose.orientations;
 			}
 			// Each marked child takes its place relative to its parent.
 			if (matrices && orientations)
@@ -1019,7 +1019,7 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 		orientations = (rigid_transform_scaled *)((byte *)object + object->orientations_offset);
 	else
 	{
-		orientations = g_orientations_storage.orientations;
+		orientations = g_scratch_pose.orientations;
 		stored = false;
 	}
 	long model_index = definition->model_tag_index;
@@ -1060,10 +1060,10 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 					// Bit 30 tells object_nodes_complete_for_rendering to sample them if needed.
 					if (stored && !((s_bit_vector const *)model->deferred_node_mask)->is_empty())
 					{
-						memcpy(g_sample_mask_storage.mask, model->deferred_node_mask, sizeof(g_sample_mask_storage.mask));
-						((s_bit_vector *)g_sample_mask_storage.mask)->invert_all_bits();
-						((s_bit_vector *)g_sample_mask_storage.mask)->clear_bits_from(node_count);
-						sample_mask = g_sample_mask_storage.mask;
+						memcpy(g_sampled_node_mask.mask, model->deferred_node_mask, sizeof(g_sampled_node_mask.mask));
+						((s_bit_vector *)g_sampled_node_mask.mask)->invert_all_bits();
+						((s_bit_vector *)g_sampled_node_mask.mask)->clear_bits_from(node_count);
+						sample_mask = g_sampled_node_mask.mask;
 					}
 					object_sample_animation_pose(object_index, (s_render_model_default_nodes *)render_model, state,
 						(long)sample_mask, node_count, (byte *)orientations);
@@ -1134,8 +1134,8 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 	}
 }
 
-__declspec(align(16)) s_orientations_storage g_orientations_storage;
+__declspec(align(16)) s_scratch_pose g_scratch_pose;
 
-s_matrices_storage g_matrices_storage;
+s_overlay_node_matrices g_overlay_node_matrices;
 
-s_sample_mask_storage g_sample_mask_storage;
+s_sampled_node_mask g_sampled_node_mask;

@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // Contact welding combines the contacts from a container's convex parts. A closer surface can hide
 // a contact on another part, and points already in the manifolds can hide new contacts too.
-#include "stack_array_storage.h"
+#include "havok_weld_shape_arrays.h"
 #include "welded_contact_entries.h"
 #include "havok_agent_queries.h"
 #include "havok_wrapped_shape_queries.h"

@@ -83,7 +83,7 @@ CHECK_OFFSET(s_shader_texture_slot, frame, 0x18);
 CHECK_OFFSET(s_shader_texture_slot, scale_u, 0x1c);
 CHECK_OFFSET(s_shader_texture_slot, rotation, 0x34);
 
-/* The pass occupies g_reset_storage.data. Each change mask selects the values to send to the device. */
+/* The pass occupies g_shader_input_state.data. Each change mask selects the values to send to the device. */
 struct s_render_reset_state
 {
 	long index;  /* the material's tag */
@@ -139,7 +139,7 @@ struct s_render_reset_state
 	real constants[k_shader_vertex_slot_count][k_shader_vertex_slot_components];  /* vertex constants */
 	dword changed_attributes;
 	dword changed_constants;
-	/* The stipple patterns in s_reset_storage.texture_masks start eight bytes into this tail. */
+	/* The stipple patterns in s_shader_input_state.texture_masks start eight bytes into this tail. */
 	byte unknown1738[0x888];
 };
 

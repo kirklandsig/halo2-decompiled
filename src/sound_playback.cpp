@@ -4,7 +4,7 @@
    (g_sound_voices) to play through a channel of the sound driver. The stream can fade out after the voice is freed.
    Start at sound_system_update, at the end. */
 
-#include "pool_storage.h"
+#include "static_memory_pool_state.h"
 #include "layout_checks.h"
 #include "base_definitions.h"
 #include "globals.h"

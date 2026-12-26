@@ -180,13 +180,13 @@ void __stdcall particle_render_model_pass(s_interface_definition *definition, lo
 	if (geometry_cache_block_acquire(&model->geometry, k_geometry_block_read_and_wait))
 	{
 		lookup.program = lookup.variant->program;
-		vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, lookup.program, _vertex_shader_variant_mesh);
+		vertex_shader_load((s_shader_cache *)g_shader_cache.binding_cache, lookup.program, _vertex_shader_variant_mesh);
 		s_stream_description const *vertex_stream = model->vertex_stream;
 		lookup.vertex_layout = vertex_stream->format;
 		lookup.vertex_offset = vertex_stream->offset;
-		vertex_stream_add((s_shader_cache *)g_shader_storage.binding_cache, vertex_stream->buffer,
+		vertex_stream_add((s_shader_cache *)g_shader_cache.binding_cache, vertex_stream->buffer,
 			vertex_stream->stride, lookup.vertex_offset, g_vertex_stream_descriptor_table[lookup.vertex_layout]);
-		vertex_shader_apply(g_shader_storage.binding_cache);
+		vertex_shader_apply(g_shader_cache.binding_cache);
 		vertex_compression_set_constants(0, 0);
 
 		// The shader reads system inputs by name; look up the vertex input slot for particle color.

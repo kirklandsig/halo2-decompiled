@@ -3,7 +3,7 @@
 // while it sends a multipart request or waits for the server's DONE reply.
 // Start at http_connection_update, at the end.
 
-#include "transaction_storage.h"
+#include "http_upload_state.h"
 #include "base_definitions.h"
 #include <stdarg.h>
 #include <stdio.h>

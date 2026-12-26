@@ -1,7 +1,7 @@
 /* Depth of field splits the view into near and far layers. Each layer uses part of the depth buffer. */
 
-#ifndef DEPTH_PARAMETERS_STORAGE_H
-#define DEPTH_PARAMETERS_STORAGE_H
+#ifndef DEPTH_OF_FIELD_LAYERS_H
+#define DEPTH_OF_FIELD_LAYERS_H
 
 #include "layout_checks.h"
 #include "base_definitions.h"

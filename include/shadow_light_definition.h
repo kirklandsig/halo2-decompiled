@@ -1,8 +1,8 @@
 /* Object shadows share a light definition. For each object, object_shadow_render adjusts
    the width and the near and far distances of the light to fit the object's bounds. */
 
-#ifndef LIGHT_DEFINITION_STORAGE_H
-#define LIGHT_DEFINITION_STORAGE_H
+#ifndef SHADOW_LIGHT_DEFINITION_H
+#define SHADOW_LIGHT_DEFINITION_H
 
 #include "light_datum.h"
 #include "layout_checks.h"
@@ -46,7 +46,7 @@ struct s_light_definition_defaults
 };
 
 /* The renderer initializes the defaults here and reads the same bytes through its shadow light views. */
-struct s_light_definition_storage
+struct s_shadow_light_definition_data
 {
 	union
 	{
@@ -62,9 +62,9 @@ CHECK_LAYOUT(offsetof(s_light_definition_defaults, cone) == 0x20 &&
 	offsetof(s_light_definition_defaults, shader_tag) == 0xdc &&
 	sizeof(s_light_definition_defaults) == 0xe4);
 
-CHECK_OFFSET(s_light_definition_storage, data, 0x0);
-CHECK_SIZE(s_light_definition_storage, 0xe4);
+CHECK_OFFSET(s_shadow_light_definition_data, data, 0x0);
+CHECK_SIZE(s_shadow_light_definition_data, 0xe4);
 
-extern s_light_definition_storage g_light_definition_storage;
+extern s_shadow_light_definition_data g_shadow_light_definition_data;
 
 #endif

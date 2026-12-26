@@ -2,7 +2,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
-#include "launch_stack_storage.h"
+#include "physical_memory_bounds.h"
 #include "game_map_shutdown.h"
 #include "simulation_world_and_updates.h"
 #include "simulation_view_records.h"

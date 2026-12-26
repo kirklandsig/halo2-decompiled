@@ -17,7 +17,7 @@
 #include "water_plane.h"
 #include "geometry_materials.h"
 #include "bitmap_sequences.h"
-#include "render_source_storage.h"
+#include "render_queue_sources.h"
 #include "lightmap_object_lookup.h"
 #include "fog_state.h"
 #include "visible_clusters.h"
@@ -25,11 +25,11 @@
 #include "placement_table.h"
 #include "camera_storage.h"
 #include "frame_storage.h"
-#include "reset_storage.h"
+#include "shader_input_state.h"
 #include "shader_pass_state.h"
-#include "material_records_storage.h"
+#include "visible_geometry_list.h"
 #include "object_drawing_state.h"
-#include "shader_storage.h"
+#include "shader_cache_block.h"
 #include "projection_storage.h"
 #include "view_context_storage.h"
 #include "base_definitions.h"
@@ -70,27 +70,27 @@ enum
 
 // The water renderer uses the same transform to place the mesh corners in the world and to position the
 // vertices when it draws the water. Each row is one world coordinate. The last column holds the translation.
-struct s_material_constants_storage
+struct s_water_transform
 {
 	real matrix[k_water_transform_rows][k_water_transform_columns];
 };
 
-CHECK_OFFSET(s_material_constants_storage, matrix, 0x0);
-CHECK_SIZE(s_material_constants_storage, 0x30);
+CHECK_OFFSET(s_water_transform, matrix, 0x0);
+CHECK_SIZE(s_water_transform, 0x30);
 
-extern s_material_constants_storage g_material_constants_storage;
+extern s_water_transform g_water_transform;
 
 // The water renderer clears this block and uses it as the shader input context when it sets up the water
 // material.
-struct s_material_shader_storage
+struct s_water_shader_inputs
 {
 	byte data[sizeof(s_shader_input_context)];
 };
 
-CHECK_OFFSET(s_material_shader_storage, data, 0x0);
-CHECK_SIZE(s_material_shader_storage, 0x78);
+CHECK_OFFSET(s_water_shader_inputs, data, 0x0);
+CHECK_SIZE(s_water_shader_inputs, 0x78);
 
-extern s_material_shader_storage g_material_shader_storage;
+extern s_water_shader_inputs g_water_shader_inputs;
 
 // Sets the ripple matrices and the vertex constants of the water plane.
 // @retail 0x3bf00
@@ -111,7 +111,7 @@ bool water_capture_refraction(void)
 	if (!g_water_refraction_capture_checked)
 	{
 		g_render_shader_state_dirty = true;
-		shader_state_reset((s_render_reset_state *)g_reset_storage.data);
+		shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
 		if (g_loaded_level_section->water_plane_count > 0)
 		{
 			long target = g_render_main_target_index;
@@ -120,7 +120,7 @@ bool water_capture_refraction(void)
 		}
 		g_water_refraction_capture_checked = true;
 		g_render_shader_state_dirty = true;
-		shader_state_reset((s_render_reset_state *)g_reset_storage.data);
+		shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
 	}
 	return true;
 }
@@ -465,7 +465,7 @@ bool render_queue_add_source(s_record_sources *data, long tag_index, long pass, 
 	return result;
 }
 
-s_render_source_storage g_render_source_storage;
+s_render_queues g_render_queues;
 
 enum
 {
@@ -479,47 +479,47 @@ CHECK_SIZE(s_record_source, 24);
 // @retail 0x3b8a0
 void render_queues_initialize(void)
 {
-	g_render_source_storage.groups[_render_queue_view].capacity = k_view_queue_capacity;
-	g_render_source_storage.groups[_render_queue_view].count = 0;
+	g_render_queues.groups[_render_queue_view].capacity = k_view_queue_capacity;
+	g_render_queues.groups[_render_queue_view].count = 0;
 	void *buffer = VirtualAlloc(0, k_view_queue_capacity * sizeof(s_record_source), MEM_COMMIT | MEM_TOP_DOWN, PAGE_READWRITE);
 	if (!buffer)
 		GetLastError();
-	g_render_source_storage.groups[_render_queue_view].sources = (s_record_source *)buffer;
-	g_render_source_storage.groups[_render_queue_lit].capacity = k_lit_queue_capacity;
-	g_render_source_storage.groups[_render_queue_lit].count = 0;
+	g_render_queues.groups[_render_queue_view].sources = (s_record_source *)buffer;
+	g_render_queues.groups[_render_queue_lit].capacity = k_lit_queue_capacity;
+	g_render_queues.groups[_render_queue_lit].count = 0;
 	buffer = VirtualAlloc(0, k_lit_queue_capacity * sizeof(s_record_source), MEM_COMMIT | MEM_TOP_DOWN, PAGE_READWRITE);
 	if (!buffer)
 		GetLastError();
-	g_render_source_storage.groups[_render_queue_lit].sources = (s_record_source *)buffer;
-	g_render_source_storage.groups[_render_queue_shadow_casters].capacity = k_shadow_caster_queue_capacity;
-	g_render_source_storage.groups[_render_queue_shadow_casters].count = 0;
+	g_render_queues.groups[_render_queue_lit].sources = (s_record_source *)buffer;
+	g_render_queues.groups[_render_queue_shadow_casters].capacity = k_shadow_caster_queue_capacity;
+	g_render_queues.groups[_render_queue_shadow_casters].count = 0;
 	buffer = VirtualAlloc(0, k_shadow_caster_queue_capacity * sizeof(s_record_source), MEM_COMMIT | MEM_TOP_DOWN, PAGE_READWRITE);
 	if (!buffer)
 		GetLastError();
-	g_render_source_storage.groups[_render_queue_shadow_casters].sources = (s_record_source *)buffer;
+	g_render_queues.groups[_render_queue_shadow_casters].sources = (s_record_source *)buffer;
 }
 
 // Frees each allocated queue and clears its pointer. The counts and capacities stay unchanged.
 // @retail 0x3b950
 void render_queues_dispose(void)
 {
-	if (g_render_source_storage.groups[_render_queue_view].sources)
+	if (g_render_queues.groups[_render_queue_view].sources)
 	{
-		if (!VirtualFree(g_render_source_storage.groups[_render_queue_view].sources, 0, MEM_RELEASE))
+		if (!VirtualFree(g_render_queues.groups[_render_queue_view].sources, 0, MEM_RELEASE))
 			GetLastError();
-		g_render_source_storage.groups[_render_queue_view].sources = 0;
+		g_render_queues.groups[_render_queue_view].sources = 0;
 	}
-	if (g_render_source_storage.groups[_render_queue_lit].sources)
+	if (g_render_queues.groups[_render_queue_lit].sources)
 	{
-		if (!VirtualFree(g_render_source_storage.groups[_render_queue_lit].sources, 0, MEM_RELEASE))
+		if (!VirtualFree(g_render_queues.groups[_render_queue_lit].sources, 0, MEM_RELEASE))
 			GetLastError();
-		g_render_source_storage.groups[_render_queue_lit].sources = 0;
+		g_render_queues.groups[_render_queue_lit].sources = 0;
 	}
-	if (g_render_source_storage.groups[_render_queue_shadow_casters].sources)
+	if (g_render_queues.groups[_render_queue_shadow_casters].sources)
 	{
-		if (!VirtualFree(g_render_source_storage.groups[_render_queue_shadow_casters].sources, 0, MEM_RELEASE))
+		if (!VirtualFree(g_render_queues.groups[_render_queue_shadow_casters].sources, 0, MEM_RELEASE))
 			GetLastError();
-		g_render_source_storage.groups[_render_queue_shadow_casters].sources = 0;
+		g_render_queues.groups[_render_queue_shadow_casters].sources = 0;
 	}
 }
 
@@ -705,7 +705,7 @@ void render_mode_draw_queue(void)
 {
 	g_render_queue_drawn_mode = g_render_active_mode;
 	g_render_shader_state_dirty = true;
-	shader_state_reset((s_render_reset_state *)g_reset_storage.data);
+	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
 	long mode = g_render_active_mode;
 	if ((RENDER_MODE_FLAG(mode) & k_render_modes_with_queue) &&
 		(mode != _render_mode_fog || g_frame_storage.fog_mode == _fog_mode_plane ||
@@ -1004,9 +1004,9 @@ enum { k_screen_pixel_count = k_screen_width * k_screen_height };
 long __stdcall water_draw_visibility_quad(s_visibility_slot *slot, byte *data)
 {
 	g_render_shader_state_dirty = true;
-	shader_state_reset((s_render_reset_state *)g_reset_storage.data);
+	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
 	vertex_shader_select_global_variant(0, 0, _global_vertex_shader_world_shapes);
-	vertex_shader_apply(g_shader_storage.binding_cache);
+	vertex_shader_apply(g_shader_cache.binding_cache);
 	surface_select_with_viewport((short)g_render_main_target_index, 0, true);
 	// The color and the opacity of the vertices, which nothing will show
 	D3DPIXELSHADERDEF program;
@@ -1155,7 +1155,7 @@ void water_update_transform(s_water_plane_view const *state)
 	if (1.0f < width_scale)
 		width_scale *= 1.13f;
 	width_scale *= distance;
-	real (*matrix)[k_water_transform_columns] = g_material_constants_storage.matrix;
+	real (*matrix)[k_water_transform_columns] = g_water_transform.matrix;
 	matrix[0][0] = g_water_camera_matrix.forward.i * distance;
 	matrix[0][1] = g_water_camera_matrix.left.i * width_scale;
 	matrix[0][2] = g_water_camera_matrix.up.i;
@@ -1188,18 +1188,18 @@ void water_update_transform(s_water_plane_view const *state)
 	g_water_mesh_corners[3].z = 0.0f;
 	/* The corners moved into the world. The order of the sums matches the original's code. */
 	point3f corners[4];
-	corners[0].x = g_material_constants_storage.matrix[0][0] * g_water_mesh_corners[0].x + g_material_constants_storage.matrix[0][1] * g_water_mesh_corners[0].y + g_material_constants_storage.matrix[0][2] * g_water_mesh_corners[0].z + g_material_constants_storage.matrix[0][3];
-	corners[1].x = g_material_constants_storage.matrix[0][0] * g_water_mesh_corners[1].x + g_material_constants_storage.matrix[0][1] * g_water_mesh_corners[1].y + g_material_constants_storage.matrix[0][2] * g_water_mesh_corners[1].z + g_material_constants_storage.matrix[0][3];
-	corners[2].x = g_material_constants_storage.matrix[0][0] * g_water_mesh_corners[2].x + g_material_constants_storage.matrix[0][1] * g_water_mesh_corners[2].y + g_material_constants_storage.matrix[0][2] * g_water_mesh_corners[2].z + g_material_constants_storage.matrix[0][3];
-	corners[3].x = g_material_constants_storage.matrix[0][0] * g_water_mesh_corners[3].x + g_material_constants_storage.matrix[0][1] * g_water_mesh_corners[3].y + g_material_constants_storage.matrix[0][2] * g_water_mesh_corners[3].z + g_material_constants_storage.matrix[0][3];
-	corners[0].y = g_material_constants_storage.matrix[1][0] * g_water_mesh_corners[0].x + g_material_constants_storage.matrix[1][1] * g_water_mesh_corners[0].y + g_material_constants_storage.matrix[1][2] * g_water_mesh_corners[0].z + g_material_constants_storage.matrix[1][3];
-	corners[1].y = g_material_constants_storage.matrix[1][0] * g_water_mesh_corners[1].x + g_material_constants_storage.matrix[1][1] * g_water_mesh_corners[1].y + g_material_constants_storage.matrix[1][2] * g_water_mesh_corners[1].z + g_material_constants_storage.matrix[1][3];
-	corners[2].y = g_material_constants_storage.matrix[1][0] * g_water_mesh_corners[2].x + (g_material_constants_storage.matrix[1][1] * g_water_mesh_corners[2].y + g_material_constants_storage.matrix[1][2] * g_water_mesh_corners[2].z) + g_material_constants_storage.matrix[1][3];
-	corners[3].y = g_material_constants_storage.matrix[1][0] * g_water_mesh_corners[3].x + (g_material_constants_storage.matrix[1][1] * g_water_mesh_corners[3].y + g_material_constants_storage.matrix[1][2] * g_water_mesh_corners[3].z) + g_material_constants_storage.matrix[1][3];
-	corners[0].z = g_material_constants_storage.matrix[2][0] * g_water_mesh_corners[0].x + g_material_constants_storage.matrix[2][1] * g_water_mesh_corners[0].y + g_material_constants_storage.matrix[2][2] * g_water_mesh_corners[0].z + g_material_constants_storage.matrix[2][3];
-	corners[1].z = g_material_constants_storage.matrix[2][0] * g_water_mesh_corners[1].x + g_material_constants_storage.matrix[2][1] * g_water_mesh_corners[1].y + g_material_constants_storage.matrix[2][2] * g_water_mesh_corners[1].z + g_material_constants_storage.matrix[2][3];
-	corners[2].z = g_material_constants_storage.matrix[2][0] * g_water_mesh_corners[2].x + g_material_constants_storage.matrix[2][1] * g_water_mesh_corners[2].y + g_material_constants_storage.matrix[2][2] * g_water_mesh_corners[2].z + g_material_constants_storage.matrix[2][3];
-	corners[3].z = g_material_constants_storage.matrix[2][0] * g_water_mesh_corners[3].x + g_material_constants_storage.matrix[2][1] * g_water_mesh_corners[3].y + g_material_constants_storage.matrix[2][2] * g_water_mesh_corners[3].z + g_material_constants_storage.matrix[2][3];
+	corners[0].x = g_water_transform.matrix[0][0] * g_water_mesh_corners[0].x + g_water_transform.matrix[0][1] * g_water_mesh_corners[0].y + g_water_transform.matrix[0][2] * g_water_mesh_corners[0].z + g_water_transform.matrix[0][3];
+	corners[1].x = g_water_transform.matrix[0][0] * g_water_mesh_corners[1].x + g_water_transform.matrix[0][1] * g_water_mesh_corners[1].y + g_water_transform.matrix[0][2] * g_water_mesh_corners[1].z + g_water_transform.matrix[0][3];
+	corners[2].x = g_water_transform.matrix[0][0] * g_water_mesh_corners[2].x + g_water_transform.matrix[0][1] * g_water_mesh_corners[2].y + g_water_transform.matrix[0][2] * g_water_mesh_corners[2].z + g_water_transform.matrix[0][3];
+	corners[3].x = g_water_transform.matrix[0][0] * g_water_mesh_corners[3].x + g_water_transform.matrix[0][1] * g_water_mesh_corners[3].y + g_water_transform.matrix[0][2] * g_water_mesh_corners[3].z + g_water_transform.matrix[0][3];
+	corners[0].y = g_water_transform.matrix[1][0] * g_water_mesh_corners[0].x + g_water_transform.matrix[1][1] * g_water_mesh_corners[0].y + g_water_transform.matrix[1][2] * g_water_mesh_corners[0].z + g_water_transform.matrix[1][3];
+	corners[1].y = g_water_transform.matrix[1][0] * g_water_mesh_corners[1].x + g_water_transform.matrix[1][1] * g_water_mesh_corners[1].y + g_water_transform.matrix[1][2] * g_water_mesh_corners[1].z + g_water_transform.matrix[1][3];
+	corners[2].y = g_water_transform.matrix[1][0] * g_water_mesh_corners[2].x + (g_water_transform.matrix[1][1] * g_water_mesh_corners[2].y + g_water_transform.matrix[1][2] * g_water_mesh_corners[2].z) + g_water_transform.matrix[1][3];
+	corners[3].y = g_water_transform.matrix[1][0] * g_water_mesh_corners[3].x + (g_water_transform.matrix[1][1] * g_water_mesh_corners[3].y + g_water_transform.matrix[1][2] * g_water_mesh_corners[3].z) + g_water_transform.matrix[1][3];
+	corners[0].z = g_water_transform.matrix[2][0] * g_water_mesh_corners[0].x + g_water_transform.matrix[2][1] * g_water_mesh_corners[0].y + g_water_transform.matrix[2][2] * g_water_mesh_corners[0].z + g_water_transform.matrix[2][3];
+	corners[1].z = g_water_transform.matrix[2][0] * g_water_mesh_corners[1].x + g_water_transform.matrix[2][1] * g_water_mesh_corners[1].y + g_water_transform.matrix[2][2] * g_water_mesh_corners[1].z + g_water_transform.matrix[2][3];
+	corners[2].z = g_water_transform.matrix[2][0] * g_water_mesh_corners[2].x + g_water_transform.matrix[2][1] * g_water_mesh_corners[2].y + g_water_transform.matrix[2][2] * g_water_mesh_corners[2].z + g_water_transform.matrix[2][3];
+	corners[3].z = g_water_transform.matrix[2][0] * g_water_mesh_corners[3].x + g_water_transform.matrix[2][1] * g_water_mesh_corners[3].y + g_water_transform.matrix[2][2] * g_water_mesh_corners[3].z + g_water_transform.matrix[2][3];
 	memcpy(g_water_mesh_corners, corners, sizeof(corners));
 }
 
@@ -1219,7 +1219,7 @@ void render_queue_add_visible_part(long index, long part_index, long group, byte
 	s_visible_part_sort_context const *context, long material_override, bool force,
 	dword and_mask, dword or_mask)
 {
-	s_visible_geometry_entry const *entry = &g_material_records_storage.visible_geometry_entries[(short)index];
+	s_visible_geometry_entry const *entry = &g_visible_geometry.visible_geometry_entries[(short)index];
 	s_draw_geometry const *geometry = visible_entry_geometry((short)index);
 	s_geometry_part_range const *part = TABLE_ENTRY(s_geometry_part_range, geometry->parts, part_index);
 	dword handle = (((dword)weight << 16) | index) << 8 | part_index;
@@ -1298,7 +1298,7 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
 	s_sort_record *out = (s_sort_record *)record;
 	short part_index = VISIBLE_PART_HANDLE_PART(handle);
 	short index = (short)VISIBLE_PART_HANDLE_ENTRY(handle);
-	s_visible_geometry_entry *source = &g_material_records_storage.visible_geometry_entries[index];
+	s_visible_geometry_entry *source = &g_visible_geometry.visible_geometry_entries[index];
 	long mode = material_stage_choose_variant(tag, stage, pass, source->tag != NONE,
 		(bool)((source->render_flags >> _visible_entry_is_first_person_bit) & 1));
 	// These stages can override the material's choice of variant for this geometry entry. Lookups and tests
@@ -1398,7 +1398,7 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
 		s_geometry_part_summary *section = (s_geometry_part_summary *)visible_geometry_get_section_info(index, (bool)((source->render_flags >> _visible_entry_is_instance_bit) & 1));
 		s_draw_geometry *geometry;
 		{
-			s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[index];
+			s_visible_geometry_entry *entry = &g_visible_geometry.visible_geometry_entries[index];
 			if (entry->tag != NONE)
 			{
 				s_render_model_tag_view *definition = (s_render_model_tag_view *)g_tag_instances[entry->tag & 0xffff].bytes;
@@ -1502,11 +1502,11 @@ bool __stdcall water_render(bool render, bool clear)
 					render_target_clear(k_clear_alpha, 0xffffff, 0.0f, 0);
 				s_draw_geometry *geometry = state->geometry;
 				vertex_shader_select_variant(1, 1, shader_index);
-				vertex_constants_set_transform((real const *)g_material_constants_storage.matrix);
+				vertex_constants_set_transform((real const *)g_water_transform.matrix);
 				vertex_stream_add_buffer(&geometry->streams->description);
-				vertex_shader_apply(g_shader_storage.binding_cache);
-				memset(g_material_shader_storage.data, 0, sizeof(g_material_shader_storage.data));
-				shader_inputs_set_context(g_material_shader_storage.data);
+				vertex_shader_apply(g_shader_cache.binding_cache);
+				memset(g_water_shader_inputs.data, 0, sizeof(g_water_shader_inputs.data));
+				shader_inputs_set_context(g_water_shader_inputs.data);
 				vertex_compression_set_constants(NULL, 0);
 				shader_pass_set(tag, 0, _render_mode_lightmap, 0, 0, 100000.0f);  // always in the best detail
 				render_projection_set_constants(false, NULL, NULL);
@@ -1547,13 +1547,13 @@ void render_queue_add_material(short group, long tag, real screen_size_or_pass, 
 	long const *kind_reference = &kind;
 	(void)*kind_reference;
 	if (group != NONE && material_choose_detail_pass(*level_reference, tag, screen_size_or_pass, (long *)&screen_size_or_pass))
-		render_queue_add_source(&g_render_source_storage.groups[group], tag, *(long *)&screen_size_or_pass,
+		render_queue_add_source(&g_render_queues.groups[group], tag, *(long *)&screen_size_or_pass,
 			and_mask, or_mask, fill, draw, context, 0);
 }
 
-s_material_constants_storage g_material_constants_storage;
+s_water_transform g_water_transform;
 
-s_material_shader_storage g_material_shader_storage;
+s_water_shader_inputs g_water_shader_inputs;
 
 struct s_render_transform_record;
 struct s_light_transfer_definition;
@@ -1597,7 +1597,7 @@ void __stdcall visible_part_draw_record(long tag, long unused_context, long deta
 	short index = (short)VISIBLE_PART_HANDLE_ENTRY(packed);
 	byte screen_size_weight = (byte)VISIBLE_PART_HANDLE_WEIGHT(packed);
 	// The default shader can still use the original material's bitmap.
-	((s_render_reset_state *)g_reset_storage.data)->part_material_index = tag;
+	((s_render_reset_state *)g_shader_input_state.data)->part_material_index = tag;
 	if ((mode == _render_mode_transparent_object || mode == _render_mode_transparent_object_fog) && !(definition->low_flags & k_material_draws_transparent_objects_flag))
 	{
 		tag = render_globals_get()->default_material.tag_index;
@@ -1605,8 +1605,8 @@ void __stdcall visible_part_draw_record(long tag, long unused_context, long deta
 	}
 	bool compound = (definition->low_flags & k_material_is_compound_flag) != 0;
 	long entry_index = index;
-	dword entry_flags = g_material_records_storage.visible_geometry_entries[entry_index].render_flags;
-	s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[entry_index];
+	dword entry_flags = g_visible_geometry.visible_geometry_entries[entry_index].render_flags;
+	s_visible_geometry_entry *entry = &g_visible_geometry.visible_geometry_entries[entry_index];
 	bool palette_requested = false;
 	if ((entry_flags & VISIBLE_ENTRY_FLAG(_visible_entry_is_in_sky_bit)) && mode == _render_mode_fog)
 		return;
@@ -1671,7 +1671,7 @@ void __stdcall visible_part_draw_record(long tag, long unused_context, long deta
 			lightmap_palette_select(3, palette_index);
 			palette_requested = true;
 		}
-		g_reset_storage.bitmap_index = bitmap;
+		g_shader_input_state.bitmap_index = bitmap;
 	}
 	// Fetch into the cache what is needed next, and ask for the bitmaps of a compound material.
 	for (short i = 0; i < draw->stream_count; ++i)

@@ -2,7 +2,7 @@
 // Draws the motion sensor. The blips go into a small image of 64 by 64 pixels, the pulse and the mask are
 // drawn over them, and the finished image is drawn on the screen.
 #include "bitmap_sequences.h"
-#include "shader_storage.h"
+#include "shader_cache_block.h"
 #include "render_state_cache.h"
 #include "view_context_storage.h"
 #include "base_definitions.h"
@@ -18,7 +18,7 @@
 #include "layout_checks.h"
 #include "render_targets.h"
 #include "render_globals_definition.h"
-#include "depth_parameters_storage.h"
+#include "depth_of_field_layers.h"
 
 /* Indices into the globals tag's interface tag list (interface.cpp). */
 enum
@@ -81,7 +81,7 @@ PRIVATE __forceinline void vertex_color_set_scaled(real scale, color3f const *co
 }
 
 #include "frame_storage.h"
-#include "reset_storage.h"
+#include "shader_input_state.h"
 
 #include <stddef.h>
 
@@ -101,7 +101,7 @@ void motion_sensor_begin_blips(void)
 	s_bitmap_view *normal_bitmap = bitmap_tag_get_first_bitmap(interface_globals_tag_at(_interface_tag_motion_sensor_blip));
 	s_bitmap_view *pulse_bitmap = bitmap_tag_get_first_bitmap(interface_globals_tag_at(_interface_tag_motion_sensor_pulsing_blip));
 	g_render_shader_state_dirty = true;
-	shader_state_reset((s_render_reset_state *)g_reset_storage.data);
+	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
 	g_motion_sensor_blips_ready = false;
 	// The sensor starts blank once both blip textures are ready.
 	if (bitmap_request_texture(normal_bitmap, 0.0f) && bitmap_request_texture(pulse_bitmap, 0.0f))
@@ -144,7 +144,7 @@ void motion_sensor_begin_blips(void)
 		D3DDevice::SetRenderState(D3DRS_ZBIAS, 0);
 		// The shader tints each blip with its vertex color.
 		vertex_shader_select_global(_global_vertex_shader_screen_filter);
-		vertex_shader_apply(g_shader_storage.binding_cache);
+		vertex_shader_apply(g_shader_cache.binding_cache);
 		memset((D3DPIXELSHADERDEF *)motion_sensor_blip_shader_base, 0, sizeof(g_render_pixel_shader_definition));
 		g_render_pixel_shader_definition.PSTextureModes = 1;
 		g_render_pixel_shader_definition.PSCombinerCount = 1;
@@ -179,7 +179,7 @@ void __stdcall motion_sensor_draw_blip_quad(point2f const *point, real brightnes
 			real half_side = size * 2.f;
 			point2f center = *point;
 			texture_stages_apply();
-			vertex_shader_apply(g_shader_storage.binding_cache);
+			vertex_shader_apply(g_shader_cache.binding_cache);
 			device_state_write_cached(D3DRS_CULLMODE, _cull_mode_none);
 			device_state_write_cached(D3DRS_ZBIAS, 0);
 			D3DDevice::Begin(D3DPT_TRIANGLEFAN);
@@ -233,7 +233,7 @@ void __stdcall motion_sensor_finish_and_composite(point2f const *center, real pu
 			device_state_write_cached(D3DRS_SRCBLEND, D3DBLEND_ONE);
 			device_state_write_cached(D3DRS_DESTBLEND, D3DBLEND_SRCALPHA);
 			vertex_shader_select_global(_global_vertex_shader_screen_filter);
-			vertex_shader_apply(g_shader_storage.binding_cache);
+			vertex_shader_apply(g_shader_cache.binding_cache);
 			memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
 			g_render_pixel_shader_definition.PSTextureModes = 1;
 			g_render_pixel_shader_definition.PSCombinerCount = 1;

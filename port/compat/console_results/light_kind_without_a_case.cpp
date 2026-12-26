@@ -4,9 +4,9 @@
 #include "../../../src/light_shadow_constants.cpp"
 #include "check.h"
 
-s_reset_storage g_reset_storage;
+s_shader_input_state g_shader_input_state;
 s_render_view_storage g_render_view_storage;
-s_render_source_storage g_render_source_storage;
+s_render_queues g_render_queues;
 s_texture_stage_storage g_texture_stage_storage;
 real g_shadow_map_vertex_constants[36];
 static int port_unreached;
@@ -41,7 +41,7 @@ static void port_test(void)
 	((s_light_shape_view *)shape)->origin_offset = 3.0f;
 	((s_light_shape_view *)shape)->cone_render.far_distance = 8.0f;
 	((s_light_projection_definition *)definition)->shadow_size_bias = 1.0f;
-	g_reset_storage.shadow_resolution_scale = 1.0f;
+	g_shader_input_state.shadow_resolution_scale = 1.0f;
 	for (int i = 0; i < (int)(sizeof(kinds) / sizeof(kinds[0])); i++)
 	{
 		int differ = 0;

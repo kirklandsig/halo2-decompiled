@@ -1,8 +1,8 @@
 /* The renderer keeps the current light and its projection alongside the shader inputs and the stipple patterns
    used to fade objects. */
 
-#ifndef RESET_STORAGE_H
-#define RESET_STORAGE_H
+#ifndef SHADER_INPUT_STATE_H
+#define SHADER_INPUT_STATE_H
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -32,7 +32,7 @@ struct s_light_color_pair
 struct s_light_projection_definition;
 
 /* light_begin_rendering fills the light fields. The shader passes share the state in data. */
-struct s_reset_storage
+struct s_shader_input_state
 {
 	/* The light definition pointer and input masks occupy the same block. After shader_inputs_set_context
 	   changes the masks, light_apply_shader_constants reloads the pointer. */
@@ -95,16 +95,16 @@ struct s_reset_storage
 		};
 	};
 };
-CHECK_SIZE(s_reset_storage, k_shader_reset_state_bytes + 0x284);
+CHECK_SIZE(s_shader_input_state, k_shader_reset_state_bytes + 0x284);
 
-CHECK_LAYOUT(offsetof(s_reset_storage, unshifted_projection_rows) == 0x485a0c - 0x4858c4 &&
-	offsetof(s_reset_storage, casts_shadow) == 0x485a44 - 0x4858c4 &&
-	offsetof(s_reset_storage, attached_object_index) == 0x4858cc - 0x4858c4 &&
-	offsetof(s_reset_storage, projection_constants) == 0x48597c - 0x4858c4);
-CHECK_OFFSET(s_reset_storage, last_view_forward, 0x485b14 - 0x4858c4);
-CHECK_LAYOUT(offsetof(s_reset_storage, input_masks) == 0x284 + 0x30);
-CHECK_LAYOUT(offsetof(s_reset_storage, texture_masks) == 0x284 + 0x1740);
+CHECK_LAYOUT(offsetof(s_shader_input_state, unshifted_projection_rows) == 0x485a0c - 0x4858c4 &&
+	offsetof(s_shader_input_state, casts_shadow) == 0x485a44 - 0x4858c4 &&
+	offsetof(s_shader_input_state, attached_object_index) == 0x4858cc - 0x4858c4 &&
+	offsetof(s_shader_input_state, projection_constants) == 0x48597c - 0x4858c4);
+CHECK_OFFSET(s_shader_input_state, last_view_forward, 0x485b14 - 0x4858c4);
+CHECK_LAYOUT(offsetof(s_shader_input_state, input_masks) == 0x284 + 0x30);
+CHECK_LAYOUT(offsetof(s_shader_input_state, texture_masks) == 0x284 + 0x1740);
 
-extern s_reset_storage g_reset_storage;
+extern s_shader_input_state g_shader_input_state;
 
 #endif

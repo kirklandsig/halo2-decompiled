@@ -4,7 +4,7 @@
    The pixels stay compressed in a buffer where old ones make room for new ones. */
 
 #include "font_loading_storage.h"
-#include "glyphs_storage.h"
+#include "glyph_cache.h"
 #include "font_cache_characters.h"
 #include "layout_checks.h"
 #include "base_definitions.h"

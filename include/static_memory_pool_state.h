@@ -1,14 +1,14 @@
 /* The game sets aside one block at startup, mainly for sound buffers and record pools.
    Allocations last until shutdown. */
 
-#ifndef POOL_STORAGE_H
-#define POOL_STORAGE_H
+#ifndef STATIC_MEMORY_POOL_STATE_H
+#define STATIC_MEMORY_POOL_STATE_H
 
 #include "layout_checks.h"
 #include "base_definitions.h"
 
 /* program_initialize supplies the block. Each allocation advances size by the bytes used, including padding. */
-struct s_pool_storage
+struct s_static_memory_pool
 {
 	/* static_memory_pool_mark_initialized writes only the first byte. */
 	union
@@ -28,12 +28,12 @@ struct s_pool_storage
 	dword checksum;
 };
 
-CHECK_OFFSET(s_pool_storage, flags, 0);
-CHECK_OFFSET(s_pool_storage, base, 4);
-CHECK_OFFSET(s_pool_storage, size, 8);
-CHECK_OFFSET(s_pool_storage, checksum, 12);
-CHECK_SIZE(s_pool_storage, 0x10);
+CHECK_OFFSET(s_static_memory_pool, flags, 0);
+CHECK_OFFSET(s_static_memory_pool, base, 4);
+CHECK_OFFSET(s_static_memory_pool, size, 8);
+CHECK_OFFSET(s_static_memory_pool, checksum, 12);
+CHECK_SIZE(s_static_memory_pool, 0x10);
 
-extern s_pool_storage g_static_memory_pool;
+extern s_static_memory_pool g_static_memory_pool;
 
 #endif

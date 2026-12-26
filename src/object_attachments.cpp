@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // Lets scripts find a child at a marker, move children between markers and toggle an object's physics flag.
 
-#include "object_masks_storage.h"
+#include "object_search_marks.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "object_markers.h"
@@ -25,15 +25,15 @@ void object_children_reattach(
 	if (object_index != NONE && object_find_markers(object_index, source_marker_name, &marker, 1, false) == 1)
 	{
 		long child_index = OBJECT_ATTACHMENT_GET(object_index)->first_child_index;
-		g_object_masks_storage.stamp++;
-		g_object_masks_storage.active = true;
+		g_object_search_marks.stamp++;
+		g_object_search_marks.active = true;
 		while (child_index != NONE)
 		{
 			s_object_attachment_view *child = OBJECT_ATTACHMENT_GET(child_index);
 			long next_index = child->next_sibling_index;
-			if (g_object_masks_storage.marks[child_index & 0xffff] != g_object_masks_storage.stamp)
+			if (g_object_search_marks.marks[child_index & 0xffff] != g_object_search_marks.stamp)
 			{
-				g_object_masks_storage.marks[child_index & 0xffff] = g_object_masks_storage.stamp;
+				g_object_search_marks.marks[child_index & 0xffff] = g_object_search_marks.stamp;
 				if (child->attached_node_index == marker.node_index)
 				{
 					object_detach_from_parent(child_index);
@@ -42,7 +42,7 @@ void object_children_reattach(
 			}
 			child_index = next_index;
 		}
-		g_object_masks_storage.active = false;
+		g_object_search_marks.active = false;
 	}
 }
 

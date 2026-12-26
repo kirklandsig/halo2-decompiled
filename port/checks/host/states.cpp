@@ -72,7 +72,7 @@
 #include "level_catalog.h"
 #include "object_datum.h"
 #include "unit_record.h"
-#include "counters_storage.h"
+#include "vertical_blank_counts.h"
 #include "hs_game_evaluators.h"
 
 #include <string.h>
@@ -217,7 +217,7 @@ void states_wait(void)
 		return;
 	}
 	g_main_time_wait_begin_vblank_count = g_main_time_wait_end_vblank_count =
-		*(__int64 volatile *)&g_counters_storage.current + 1;
+		*(__int64 volatile *)&g_vertical_blank_counts.current + 1;
 	g_frame_timing.frame_due = false;
 }
 

@@ -29,4 +29,4 @@ AXES = (("side", "ahead", "turn", "look"), ("turn", "look", "side", "ahead"),
         ("turn", "ahead", "side", "look"), ("side", "look", "turn", "ahead"))
 TICKS = 30.0                                            # the game's ticks a second
 # the campaign's kept state (s_game_state_globals, include/game_state_memory.h) and the difficulty in the game options
-STORE, STORE_SAVED, STORE_TIME, DIFFICULTY, MAP_NAME = "g_allocator_storage", 0x2, 0x2518, 0x132, 0x24
+STORE, STORE_SAVED, STORE_TIME, DIFFICULTY, MAP_NAME = "g_game_state_globals", 0x2, 0x2518, 0x132, 0x24

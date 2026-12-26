@@ -4,7 +4,7 @@
 #include "globals.h"
 #include <xtl.h>
 #include <string.h>
-#include "pool_storage.h"
+#include "static_memory_pool_state.h"
 #include "xmemalloc_overrides.h"
 #include "saved_preferences.h"
 #include "font_table_startup.h"
@@ -63,7 +63,7 @@ bool program_initialize()
 	return result;
 }
 
-#include "allocator_storage.h"
+#include "game_state_globals_block.h"
 #include "font_loading_storage.h"
 #if GAME_BUILD
 /* The job queue's thread, two locks and semaphore are fields of async_globals (async.h). As separate globals
@@ -80,11 +80,11 @@ HANDLE g_async_worker_handle, g_async_unused_task_lock, g_async_queued_task_lock
 // @retail 0x12080
 void program_dispose()
 {
-	if (g_allocator_storage.state.initialized)
+	if (g_game_state_globals.state.initialized)
 	{
 		g_game_state_cache_allocation_attempted = false;
 		game_state_cache_files_close();
-		memset(&g_allocator_storage.state, 0, sizeof(g_allocator_storage.state));
+		memset(&g_game_state_globals.state, 0, sizeof(g_game_state_globals.state));
 	}
 	sound_system_dispose();
 	input_close_all();
@@ -104,7 +104,7 @@ void program_dispose()
 	}
 }
 
-#include "launch_stack_storage.h"
+#include "physical_memory_bounds.h"
 extern "C" void __stdcall MmFreeContiguousMemory(void *base);
 
 #include "physical_memory_stages.h"

@@ -1,7 +1,7 @@
 /* Havok borrows space on the allocator's stack to build child shapes while welding contacts. */
 
-#ifndef STACK_ARRAY_STORAGE_H
-#define STACK_ARRAY_STORAGE_H
+#ifndef HAVOK_WELD_SHAPE_ARRAYS_H
+#define HAVOK_WELD_SHAPE_ARRAYS_H
 
 #include "havok_referenced_objects.h"
 

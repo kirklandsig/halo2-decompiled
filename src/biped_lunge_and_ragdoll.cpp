@@ -116,7 +116,7 @@ enum
 
 // Travel and braking are measured in units per tick. A zero distance limit allows
 // the endpoint to move as the gap to the target changes.
-struct s_ease_state
+struct s_biped_lunge_state
 {
 	long ticks_left;
 	long elapsed_ticks;
@@ -138,15 +138,15 @@ struct s_ease_state
 	real braking_distance;
 	vector3f initial_aim;
 };
-CHECK_OFFSET(s_ease_state, fast, 0xc);
-CHECK_OFFSET(s_ease_state, active, 0xd);
-CHECK_OFFSET(s_ease_state, limit, 0x48);
-CHECK_OFFSET(s_ease_state, initial_aim, 0x58);
-CHECK_SIZE(s_ease_state, 0x64);
+CHECK_OFFSET(s_biped_lunge_state, fast, 0xc);
+CHECK_OFFSET(s_biped_lunge_state, active, 0xd);
+CHECK_OFFSET(s_biped_lunge_state, limit, 0x48);
+CHECK_OFFSET(s_biped_lunge_state, initial_aim, 0x58);
+CHECK_SIZE(s_biped_lunge_state, 0x64);
 
 // Called when a biped enters the lunge mode.
 // @retail 0x1eb640
-void biped_lunge_reset(s_ease_state *state)
+void biped_lunge_reset(s_biped_lunge_state *state)
 {
 	state->distance = 0.0f;
 	state->elapsed_ticks = 0;
@@ -216,17 +216,17 @@ void biped_ragdoll_align_to_ground(vector3f *forward, vector3f *up, s_biped_move
 	}
 }
 
-void biped_lunge_step(s_ease_state *state, bool has_target, vector3f *target_velocity, point3f *target_position,
+void biped_lunge_step(s_biped_lunge_state *state, bool has_target, vector3f *target_velocity, point3f *target_position,
 	s_biped_physics_move *output, real target_distance, vector3f *facing, vector3f *velocity, point3f *position);
 
 // Computes the biped's lunge velocity relative to its moving platform, if any.
 // The target speed limit applies after subtracting platform motion from both velocities.
 // The platform velocity is added back to the result.
 // @retail 0x1eb6f0
-inline void biped_lunge_update_velocity(s_biped_movement_input *input, s_ease_state *state, s_biped_physics_move *output)
+inline void biped_lunge_update_velocity(s_biped_movement_input *input, s_biped_lunge_state *state, s_biped_physics_move *output)
 {
 	/* Written this way to match the original's code. */
-	s_ease_state *const *state_reference = &state;
+	s_biped_lunge_state *const *state_reference = &state;
 	vector3f target_velocity = input->lunge_target_velocity;
 	vector3f biped_velocity = input->body_velocity;
 	vector3f platform_velocity;
@@ -272,7 +272,7 @@ static inline real distance_squared(point3f const *start, point3f const *end)
 // Losing the target stops tracking but an active lunge keeps moving.
 // @retail 0x1eb8a0
 void biped_lunge_step(
-	s_ease_state *state,
+	s_biped_lunge_state *state,
 	bool has_target,
 	vector3f *target_velocity,
 	point3f *target_position,

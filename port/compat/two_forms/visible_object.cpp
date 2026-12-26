@@ -10,12 +10,12 @@ s_render_view_storage g_render_view_storage;
 s_record_pool *g_object_headers;
 s_tag_instance *g_tag_instances;
 real g_render_object_screen_size_scale = 0.75f;
-static s_bit_vector_pool port_pool;
+static s_visibility_query port_pool;
 static s_object_render_request port_object;
 static bool port_seen;
 
-void visibility_move_lit_models_first(s_bit_vector_pool *) {}
-dword visibility_get_geometry_flags(s_bit_vector_pool const *, word flags) { return flags * 3; }
+void visibility_move_lit_models_first(s_visibility_query *) {}
+dword visibility_get_geometry_flags(s_visibility_query const *, word flags) { return flags * 3; }
 
 void object_get_distance_fades(long, real distance, byte *level, byte *other)
 {

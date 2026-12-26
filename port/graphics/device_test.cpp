@@ -6,7 +6,7 @@
 #include "test.h"
 
 static void *g_device; /* the game's g_render_device */
-static D3DPalette *g_palette; /* the game's g_palette_storage.palette */
+static D3DPalette *g_palette; /* the game's g_default_palette.palette */
 
 static D3DPRESENT_PARAMETERS first_parameters(void)
 {

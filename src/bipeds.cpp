@@ -12,7 +12,7 @@
 #include "unit_request_dispatch.h"
 #include "string_handles.h"
 #include "character_physics_records.h"
-#include "orientations_storage.h"
+#include "scratch_pose.h"
 #include "player_datum.h"
 #include "unit_record.h"
 

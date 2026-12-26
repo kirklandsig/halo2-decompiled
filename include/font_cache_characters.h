@@ -63,7 +63,7 @@ extern s_record_pool *g_font_glyph_records;
 
 static inline s_font_render_entry *font_render_entry_get(long render_index)
 {
-	return &g_glyphs_storage.entries[render_index];
+	return &g_glyph_cache.entries[render_index];
 }
 
 /* Requires an allocated character index. The low half selects its slot without checking the salt. */

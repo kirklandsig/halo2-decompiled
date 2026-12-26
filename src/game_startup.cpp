@@ -2,7 +2,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
-#include "allocator_storage.h"
+#include "game_state_globals_block.h"
 #include "crc.h"
 #include "game_subsystem_callbacks.h"
 #include <string.h>
