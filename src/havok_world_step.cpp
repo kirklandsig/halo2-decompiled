@@ -90,9 +90,15 @@ void havok_world_step()
   {
    ++queue->last_released_index;
    c_havok_reference_counted *body = queue->retained_entities[queue->last_released_index];
+#if GAME_BUILD /* On the console the hold goes first. If it was the last one, the body that is asked is gone. */
+   if (!((hkRigidBody *)body)->body_is_simulating().m_bool)
+    havok_entity_request_late_update((hkEntity *)body);
+   havok_reference_remove(body);
+#else
    havok_reference_remove(body);
    if (!((hkRigidBody *)body)->body_is_simulating().m_bool)
     havok_entity_request_late_update((hkEntity *)body);
+#endif
    queue = (s_havok_step_body_queue *)g_havok_component_listener;
   }
   havok_release_queued_entities((s_havok_entity_release_queue *)queue);
