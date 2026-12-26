@@ -86,16 +86,15 @@ port_last(tail, sizeof tail);
   on failure.
   - Zero from `port_start` means that the start was accepted. Poll `port_status()` for how it goes: the state, the
     frames, the nanoseconds without the pauses, the live stacks and mappings. At `PORT_ENDED` read `result`.
-  - `port_pause` waits for a frame and for the sound's writes, and up to three seconds for a save to finish.
-    A graphics driver that does not answer holds it up for five seconds. It then goes on without the driver, and the
-    log says so.
+  - `port_pause` waits for a frame and for the sound's writes, and up to three seconds for a save to finish and for the
+    graphics driver, both together. It then goes on without a driver that does not answer, and the log says so.
   - `port_stop` wakes a paused game and joins its threads. A frame that is stuck can hold up either call.
   - After a fatal error of one of the game's threads `port_stop` can return -1 while threads still run. Keep the
     library loaded until it returns zero, and end the activity's callbacks before you unload it.
 * **`port_window`** comes after the start and at each change of the surface or its size.
   - The port takes a reference of its own. A new window, or NULL, waits until the old one is out of use and lets it go,
     also while the game is paused. With no window the game goes on unseen.
-  - When the graphics driver does not answer, the call returns after five seconds at most and the port leaves the old
+  - When the graphics driver does not answer, the call returns after three seconds at most and the port leaves the old
     surface alone. It keeps its reference and shows no picture until the driver answers.
   - Take the window away before `surfaceDestroyed` returns, and let no late window come in beside a stop.
   - The picture is fitted to the surface with black bars, and Vulkan scales it, also when the processor draws the game.

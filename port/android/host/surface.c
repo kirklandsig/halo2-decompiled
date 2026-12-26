@@ -449,13 +449,13 @@ static int present(ANativeWindow *window, const struct port_frame *frame)
 	if (!view.chain && !open_surface(window))
 		return 0;
 	struct frame_slot *slot = &view.slots[view.next];
-	VkResult done = vkWaitForFences(view.device, 1, &slot->done, VK_TRUE, PORT_ANDROID_DRIVER_MS * 1000000ull);
+	VkResult done = vkWaitForFences(view.device, 1, &slot->done, VK_TRUE, PORT_APP_PAUSE_MS * 1000000ull);
 	if (done == VK_TIMEOUT)
 	{
 		static int told;
 		if (!told++)
 			__android_log_print(ANDROID_LOG_WARN, "halo2-port", "window: the graphics driver has not finished a frame for "
-				"%d seconds. No picture is shown until it answers", PORT_ANDROID_DRIVER_MS / 1000);
+				"%d seconds. No picture is shown until it answers", PORT_APP_PAUSE_MS / 1000);
 		return DRIVER_LATE;
 	}
 	TRY(done);

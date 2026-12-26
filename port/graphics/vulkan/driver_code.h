@@ -128,7 +128,7 @@ static void port_vk_code_write(void)
 /* A paused app can disappear without a normal device close. Ask the
    writer for everything made so far before acknowledging the pause.
    The writer waits for the driver, and one that does not answer would
-   keep the app from pausing. After PORT_ANDROID_DRIVER_MS the pause goes
+   keep the app from pausing. After PORT_APP_PAUSE_MS the pause goes
    on without it, and the app leaves its screen alone until it answers. */
 static int port_vk_code_requested, port_vk_code_writing, port_vk_code_late;
 
@@ -136,8 +136,8 @@ void port_android_keep_programs(void)
 {
 	struct timespec until;
 	clock_gettime(CLOCK_MONOTONIC, &until);
-	until.tv_sec += PORT_ANDROID_DRIVER_MS / 1000;
-	until.tv_nsec += PORT_ANDROID_DRIVER_MS % 1000 * 1000000;
+	until.tv_sec += PORT_APP_PAUSE_MS / 1000;
+	until.tv_nsec += PORT_APP_PAUSE_MS % 1000 * 1000000;
 	if (until.tv_nsec >= 1000000000)
 	{
 		until.tv_nsec -= 1000000000;
@@ -157,7 +157,7 @@ void port_android_keep_programs(void)
 			port_android_driver_answers(0);
 			if (!told++)
 				fprintf(stderr, "graphics: the graphics driver has not answered for %d seconds as the app pauses. "
-					"The app goes on without it and shows no picture until it answers\n", PORT_ANDROID_DRIVER_MS / 1000);
+					"The app goes on without it and shows no picture until it answers\n", PORT_APP_PAUSE_MS / 1000);
 		}
 	}
 	pthread_mutex_unlock(&port_vk_code_lock);

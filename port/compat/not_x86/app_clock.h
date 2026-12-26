@@ -110,12 +110,11 @@ void port_app_output_end(void)
 }
 
 /* A save may span several files. Allow a quiet interval after the last
-   write before pausing, up to save_wait_ms in all. A negative result
+   write before pausing, but go on at the time UNTIL. A negative result
    from port_host_saves_rest means there has been no save. */
-enum { save_wait_ms = 3000, save_quiet_ms = 250, save_poll_ns = 5000000 };
-static void wait_for_saves(void)
+enum { save_quiet_ms = 250, save_poll_ns = 5000000 };
+static void wait_for_saves(int64_t until)
 {
-	int64_t until = port_monotonic_ms() + save_wait_ms;
 	while (port_monotonic_ms() < until)
 	{
 		int rest = port_host_saves_rest();
@@ -139,8 +138,10 @@ void port_app_frame(void)
 	if (session->pause && !session->stop)
 	{
 		pthread_mutex_unlock(&session->lock);
+		/* A save goes on while the drawing is waited for, so both have the same end. */
+		int64_t until = port_monotonic_ms() + PORT_APP_PAUSE_MS;
 		port_app_drain();
-		wait_for_saves();
+		wait_for_saves(until);
 		sound_lock_and_mix();
 		pthread_mutex_lock(&session->lock);
 		struct timespec wall;

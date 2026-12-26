@@ -56,7 +56,7 @@ void port_surface_error(const char *what, int code)
 static int keeps_frames;
 static VkResult wait_for_frames(VkDevice device, uint32_t count, const VkFence *fences, VkBool32 all, uint64_t timeout)
 {
-	assert(timeout <= PORT_ANDROID_DRIVER_MS * 1000000ull);
+	assert(timeout <= PORT_APP_PAUSE_MS * 1000000ull);
 	return keeps_frames ? VK_TIMEOUT : vkWaitForFences(device, count, fences, all, timeout);
 }
 

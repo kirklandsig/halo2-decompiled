@@ -44,7 +44,7 @@ static void replace_window(void)
 		return;
 	if (current)
 	{
-		frame_late = !port_surface_idle(PORT_ANDROID_DRIVER_MS);
+		frame_late = !port_surface_idle(PORT_APP_PAUSE_MS);
 		if (frame_late)
 			return;
 		port_surface_close();

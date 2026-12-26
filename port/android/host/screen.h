@@ -24,7 +24,7 @@ port_show port_android_show;
 typedef void port_driver_answers(int answers);
 port_driver_answers port_android_screen_driver;
 
-/* As port_show, or -1 if the driver keeps an earlier frame longer than PORT_ANDROID_DRIVER_MS. */
+/* As port_show, or -1 if the driver keeps an earlier frame longer than PORT_APP_PAUSE_MS. */
 int port_surface_present(struct ANativeWindow *window, const struct port_frame *frame);
 /* Wait for the frames that the driver holds. Return 0 if they take longer. */
 int port_surface_idle(unsigned milliseconds);

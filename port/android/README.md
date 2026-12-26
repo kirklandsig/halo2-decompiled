@@ -55,9 +55,9 @@ See [Building the app](docs/building.md) for signing and debugging.
 - **The game can borrow unused pages from the Java heap.** On many phones the heap covers addresses the game
   needs below 4 GB. The launcher copies files and shares reports in a separate process. The game's Java runtime
   can still [allocate those pages later](../compat/not_x86/docs/app_library.md).
-- **Pause waits for the end of a frame.** The game finishes drawing, allows up to three seconds for saves and
-  waits for sound writes to finish. `Play.java` makes the call on a separate thread. A graphics driver that does
-  not answer holds it up for five seconds at most.
+- **Pause waits for the end of a frame.** The game finishes drawing and waits for saves and for sound writes to
+  finish. `Play.java` makes the call on a separate thread. The graphics driver and a save get three seconds
+  together: Android calls an app dead whose main thread stands for about five.
 - **A limit marked `MISSING` in the report need not stop the game.** The renderer checks the formats and
   sizes it actually uses.
 

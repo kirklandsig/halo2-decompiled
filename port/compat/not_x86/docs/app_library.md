@@ -27,8 +27,8 @@ failure. You can call `port_status` and `port_last` at any time.
   The other fields count frames, elapsed nanoseconds excluding pauses, live stacks
   below 4 GB and mappings the game owns apart from the image.
 * `port_pause()` waits for a frame boundary, drawing and sound writes to finish
-  and the game clock to stop. It allows up to three seconds for saves,
-  including short gaps between files. File ages and flush deadlines use the
+  and the game clock to stop. It allows up to three seconds in all for the
+  drawing and for saves, including short gaps between files. File ages and flush deadlines use the
   host clock throughout. `port_resume()` waits for the game clock to run again.
 * `port_stop()` wakes a paused game and joins the monitor. Call it even after
   the game ends by itself, before another start or `dlclose`. Each start gets

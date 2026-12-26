@@ -121,7 +121,7 @@ static VkResult vkGetPipelineCacheData(VkDevice device, VkPipelineCache cache, s
 	return VK_SUCCESS;
 }
 
-#define PORT_ANDROID_DRIVER_MS 300
+#define PORT_APP_PAUSE_MS 300
 #include "../../graphics/vulkan/driver_code.h"
 
 /* A pause ends in time when the driver does not answer. A second one does not wait at all. */
