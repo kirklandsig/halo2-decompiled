@@ -17,7 +17,7 @@ enum
 
 // A collision polygon (c_vertex_shape) uses shape type _havok_shape_type_surface. All shapes share the type query slot.
 // Only polygons of the structure BSP itself have surface_kind 1. Instance and collision model polygons use 0.
-class c_havok_bsp_triangle_view
+class c_havok_bsp_polygon_view
 {
 public:
 	virtual void havok_bsp_shape_destroy() {}
@@ -35,7 +35,7 @@ public:
 // the root, owner_kind is 1 if entity is a rigid body.
 struct s_havok_bsp_collision_body
 {
-	c_havok_bsp_triangle_view *collision_shape;
+	c_havok_bsp_polygon_view *collision_shape;
 	byte field_4[8];
 	s_havok_bsp_collision_body *parent;
 	byte field_10[8];
@@ -94,7 +94,7 @@ void c_havok_bsp_contact_listener::havok_bsp_on_contact(s_havok_bsp_contact_even
 			event->second_body->collision_shape->havok_bsp_get_shape_type() == _havok_shape_type_surface))
 	{
 		bool surface_is_second = event->first_body->collision_shape->havok_bsp_get_shape_type() != _havok_shape_type_surface;
-		c_havok_bsp_triangle_view *surface = surface_is_second
+		c_havok_bsp_polygon_view *surface = surface_is_second
 			? event->second_body->collision_shape : event->first_body->collision_shape;
 		hkEntity *other_entity = first_entity;
 		if (!surface_is_second)

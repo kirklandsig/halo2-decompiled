@@ -331,15 +331,15 @@ struct s_input_globals_view
 
 s_bloom_overrides *g_bloom_overrides;
 
-// Activation enables spawning. Existing members can still steer when spawning is disabled.
-struct s_flock_activation_view
+// Existing members can still steer when spawning is disabled.
+struct s_flock_spawning_view
 {
 	byte unknown00[0xe];
-	bool is_enabled;
+	bool can_spawn;
 	byte unknown0f[0x28 - 0xf];
 };
 
-CHECK_SIZE(s_flock_activation_view, 0x28);
+CHECK_SIZE(s_flock_spawning_view, 0x28);
 
 // A command script resumes its own thread when the actor can take the next order.
 inline void hs_thread_set_sleep(long thread_index, long sleep_until)
@@ -409,7 +409,7 @@ point3f g_screen_fade_color;
 struct s_script_sound_track_view
 {
 	byte unknown00[0x14];
-	bool has_playing_effect;
+	bool is_script_track_active;
 	byte unknown15[0x20 - 0x15];
 	long label;
 	real playback_strength;
@@ -3966,7 +3966,7 @@ void __stdcall hs_unit_is_playing_animation(short function_index, long thread_in
 		definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		result.boolean = unit_is_playing_scripted_animation(arguments[0].long_integer);
+		result.boolean = unit_has_scripted_base_animation(arguments[0].long_integer);
 		hs_thread_return_value(thread_index, result.bits);
 	}
 }
@@ -4019,7 +4019,7 @@ extern s_hs_builtin_signature const g_hs_sound_curve_filter_signature =
 
 /* [210] Marking the unit as controlled keeps the unit's controls from being reset each tick. */
 // @retail 0x2a3890
-void __stdcall hs_unit_set_active(short function_index, long thread_index, bool initialize)
+void __stdcall hs_unit_set_controlled(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	script_value *arguments = hs_evaluate_frame_collect_parameters(thread_index,
@@ -4037,9 +4037,9 @@ void __stdcall hs_unit_set_active(short function_index, long thread_index, bool 
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_unit_set_active_signature =
+extern s_hs_builtin_signature const g_hs_unit_set_controlled_signature =
 {
-	_hs_type_void, 0, hs_unit_set_active, NULL, 2,
+	_hs_type_void, 0, hs_unit_set_controlled, NULL, 2,
 	{ _hs_type_unit, _hs_type_boolean }
 };
 
@@ -6843,14 +6843,14 @@ extern s_hs_builtin_signature const g_hs_ai_maximum_alertness_signature =
 	{ _hs_type_ai }
 };
 
-inline bool flock_set_active_named(long name, bool active)
+inline bool flock_set_spawning_named(long name, bool active)
 {
 	bool result = false;
 	long index = flock_find_by_name(name);
 	if (index != NONE)
 	{
 		s_record_pool *flocks = g_ai_flock_pool;
-		((s_flock_activation_view *)flocks->data)[index & k_record_pool_index_mask].is_enabled = active;
+		((s_flock_spawning_view *)flocks->data)[index & k_record_pool_index_mask].can_spawn = active;
 		result = true;
 	}
 	return result;
@@ -6867,7 +6867,7 @@ void __stdcall hs_flock_activate(short function_index, long thread_index, bool i
 		definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		result.boolean = flock_set_active_named(arguments[0].long_integer, true);
+		result.boolean = flock_set_spawning_named(arguments[0].long_integer, true);
 		hs_thread_return_value(thread_index, result.bits);
 	}
 }
@@ -6887,7 +6887,7 @@ void __stdcall hs_flock_deactivate(short function_index, long thread_index, bool
 		definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		result.boolean = flock_set_active_named(arguments[0].long_integer, false);
+		result.boolean = flock_set_spawning_named(arguments[0].long_integer, false);
 		hs_thread_return_value(thread_index, result.bits);
 	}
 }
@@ -7486,7 +7486,7 @@ void __stdcall hs_command_fly_through(short function_index, long thread_index, b
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_command_approach_exact_signature =
+extern s_hs_builtin_signature const g_hs_command_fly_through_signature =
 {
 	_hs_type_void, k_hs_yields_to_command_script_flag, hs_command_fly_through, NULL, 1,
 	{ _hs_type_point_reference }
@@ -7506,7 +7506,7 @@ void __stdcall hs_command_fly_through_radius(short function_index, long thread_i
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_approach_exact_radius_signature =
+extern s_hs_builtin_signature const g_hs_command_fly_through_radius_signature =
 {
 	_hs_type_void, k_hs_yields_to_command_script_flag, hs_command_fly_through_radius, NULL, 2,
 	{ _hs_type_point_reference, _hs_type_real }
@@ -7569,7 +7569,7 @@ void __stdcall hs_command_move_to_and_pass(short function_index, long thread_ind
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_command_move_facing_signature =
+extern s_hs_builtin_signature const g_hs_command_move_to_and_pass_signature =
 {
 	_hs_type_void, k_hs_yields_to_command_script_flag, hs_command_move_to_and_pass, NULL, 2,
 	{ _hs_type_point_reference, _hs_type_point_reference }
@@ -7590,17 +7590,17 @@ void __stdcall hs_command_move_to_and_pass_at_speed(short function_index, long t
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_move_facing_speed_signature =
+extern s_hs_builtin_signature const g_hs_command_move_to_and_pass_at_speed_signature =
 {
 	_hs_type_void, k_hs_yields_to_command_script_flag, hs_command_move_to_and_pass_at_speed, NULL, 3,
 	{ _hs_type_point_reference, _hs_type_point_reference, _hs_type_real }
 };
 
-/* [388, 389] Moving and facing sets the desired facing at the destination.
+/* [388, 389] Moving and facing sets the desired facing from the start of the move.
    Starting a move lets the script continue once the move goal is set.
    Both can inherit the previous order's speed argument. */
 // @retail 0x2a70d0
-void __stdcall hs_command_move_then_turn(short function_index, long thread_index, bool initialize)
+void __stdcall hs_command_move_and_face(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	script_value *arguments = hs_evaluate_frame_collect_parameters(thread_index,
@@ -7614,9 +7614,9 @@ void __stdcall hs_command_move_then_turn(short function_index, long thread_index
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_command_move_turn_signature =
+extern s_hs_builtin_signature const g_hs_command_move_and_face_signature =
 {
-	_hs_type_void, k_hs_yields_to_command_script_flag, hs_command_move_then_turn, NULL, 2,
+	_hs_type_void, k_hs_yields_to_command_script_flag, hs_command_move_and_face, NULL, 2,
 	{ _hs_type_point_reference, _hs_type_point_reference }
 };
 
@@ -9319,7 +9319,7 @@ extern s_hs_builtin_signature const g_hs_player_look_only_signature =
 void __stdcall hs_player_has_flashlight_on(short function_index, long thread_index, bool initialize)
 {
 	script_value result = { 0 };
-	result.boolean = players_any_flashlight_is_on();
+	result.boolean = players_any_flashlight_is_at_full_brightness();
 	hs_thread_return_value(thread_index, result.bits);
 }
 
@@ -9421,16 +9421,16 @@ extern s_hs_builtin_signature const g_hs_player_grenade_throw_signature =
 };
 
 // @retail 0x2a90d0
-void __stdcall hs_player_has_toggled_light(short function_index, long thread_index, bool initialize)
+void __stdcall hs_player_has_requested_light(short function_index, long thread_index, bool initialize)
 {
 	script_value result = { 0 };
-	result.boolean = TEST_FIELD_BIT(g_player_control_globals->action_flags.has_toggled_flashlight);
+	result.boolean = TEST_FIELD_BIT(g_player_control_globals->action_flags.has_requested_flashlight);
 	hs_thread_return_value(thread_index, result.bits);
 }
 
 extern s_hs_builtin_signature const g_hs_player_light_toggle_signature =
 {
-	_hs_type_boolean, 0, hs_player_has_toggled_light, NULL, 0
+	_hs_type_boolean, 0, hs_player_has_requested_light, NULL, 0
 };
 
 // @retail 0x2a9100
@@ -9447,7 +9447,7 @@ extern s_hs_builtin_signature const g_hs_player_zoom_request_signature =
 };
 
 // @retail 0x2a9130
-void __stdcall hs_player_has_switched_weapon(short function_index, long thread_index, bool initialize)
+void __stdcall hs_player_has_requested_weapon_switch(short function_index, long thread_index, bool initialize)
 {
 	script_value result = { 0 };
 	result.boolean = TEST_FIELD_BIT(g_player_control_globals->action_flags.has_requested_weapon_switch);
@@ -9456,11 +9456,11 @@ void __stdcall hs_player_has_switched_weapon(short function_index, long thread_i
 
 extern s_hs_builtin_signature const g_hs_player_weapon_switch_signature =
 {
-	_hs_type_boolean, 0, hs_player_has_switched_weapon, NULL, 0
+	_hs_type_boolean, 0, hs_player_has_requested_weapon_switch, NULL, 0
 };
 
 // @retail 0x2a9160
-void __stdcall hs_player_has_switched_grenade(short function_index, long thread_index, bool initialize)
+void __stdcall hs_player_has_requested_grenade_switch(short function_index, long thread_index, bool initialize)
 {
 	script_value result = { 0 };
 	result.boolean = TEST_FIELD_BIT(g_player_control_globals->action_flags.has_requested_grenade_switch);
@@ -9469,7 +9469,7 @@ void __stdcall hs_player_has_switched_grenade(short function_index, long thread_
 
 extern s_hs_builtin_signature const g_hs_player_grenade_switch_signature =
 {
-	_hs_type_boolean, 0, hs_player_has_switched_grenade, NULL, 0
+	_hs_type_boolean, 0, hs_player_has_requested_grenade_switch, NULL, 0
 };
 
 // @retail 0x2a9190
@@ -9546,7 +9546,7 @@ void __stdcall hs_player_has_looked_up(short function_index, long thread_index, 
 	hs_thread_return_value(thread_index, result.bits);
 }
 
-extern s_hs_builtin_signature const g_hs_player_positive_yaw_signature =
+extern s_hs_builtin_signature const g_hs_player_has_looked_up_signature =
 {
 	_hs_type_boolean, 0, hs_player_has_looked_up, NULL, 0
 };
@@ -9559,7 +9559,7 @@ void __stdcall hs_player_has_looked_down(short function_index, long thread_index
 	hs_thread_return_value(thread_index, result.bits);
 }
 
-extern s_hs_builtin_signature const g_hs_player_negative_yaw_signature =
+extern s_hs_builtin_signature const g_hs_player_has_looked_down_signature =
 {
 	_hs_type_boolean, 0, hs_player_has_looked_down, NULL, 0
 };
@@ -9572,7 +9572,7 @@ void __stdcall hs_player_has_turned_left(short function_index, long thread_index
 	hs_thread_return_value(thread_index, result.bits);
 }
 
-extern s_hs_builtin_signature const g_hs_player_positive_pitch_signature =
+extern s_hs_builtin_signature const g_hs_player_has_turned_left_signature =
 {
 	_hs_type_boolean, 0, hs_player_has_turned_left, NULL, 0
 };
@@ -9585,7 +9585,7 @@ void __stdcall hs_player_has_turned_right(short function_index, long thread_inde
 	hs_thread_return_value(thread_index, result.bits);
 }
 
-extern s_hs_builtin_signature const g_hs_player_negative_pitch_signature =
+extern s_hs_builtin_signature const g_hs_player_has_turned_right_signature =
 {
 	_hs_type_boolean, 0, hs_player_has_turned_right, NULL, 0
 };
@@ -9626,7 +9626,7 @@ void __stdcall hs_player_has_pressed_start(short function_index, long thread_ind
 	hs_thread_return_value(thread_index, result.bits);
 }
 
-extern s_hs_builtin_signature const g_hs_player_left_trigger_signature =
+extern s_hs_builtin_signature const g_hs_player_has_pressed_start_signature =
 {
 	_hs_type_boolean, 0, hs_player_has_pressed_start, NULL, 0
 };
@@ -9639,7 +9639,7 @@ void __stdcall hs_player_has_pressed_back(short function_index, long thread_inde
 	hs_thread_return_value(thread_index, result.bits);
 }
 
-extern s_hs_builtin_signature const g_hs_player_right_trigger_signature =
+extern s_hs_builtin_signature const g_hs_player_has_pressed_back_signature =
 {
 	_hs_type_boolean, 0, hs_player_has_pressed_back, NULL, 0
 };
@@ -9690,7 +9690,7 @@ void __stdcall hs_player_force_look_up(short function_index, long thread_index, 
 	hs_thread_return_value(thread_index, 0);
 }
 
-extern s_hs_builtin_signature const g_hs_force_positive_yaw_signature =
+extern s_hs_builtin_signature const g_hs_player_force_look_up_signature =
 {
 	_hs_type_void, 0, hs_player_force_look_up, NULL, 0
 };
@@ -9705,7 +9705,7 @@ void __stdcall hs_player_force_look_down(short function_index, long thread_index
 	hs_thread_return_value(thread_index, 0);
 }
 
-extern s_hs_builtin_signature const g_hs_force_negative_yaw_signature =
+extern s_hs_builtin_signature const g_hs_player_force_look_down_signature =
 {
 	_hs_type_void, 0, hs_player_force_look_down, NULL, 0
 };
@@ -9720,7 +9720,7 @@ void __stdcall hs_player_unlock_turning(short function_index, long thread_index,
 	hs_thread_return_value(thread_index, 0);
 }
 
-extern s_hs_builtin_signature const g_hs_player_unlock_pitch_signature =
+extern s_hs_builtin_signature const g_hs_player_unlock_turning_signature =
 {
 	_hs_type_void, 0, hs_player_unlock_turning, NULL, 0
 };
@@ -9734,7 +9734,7 @@ void __stdcall hs_player_has_pushed_stick_up(short function_index, long thread_i
 	hs_thread_return_value(thread_index, result.bits);
 }
 
-extern s_hs_builtin_signature const g_hs_player_positive_zoom_signature =
+extern s_hs_builtin_signature const g_hs_player_has_pushed_stick_up_signature =
 {
 	_hs_type_boolean, 0, hs_player_has_pushed_stick_up, NULL, 0
 };
@@ -9747,7 +9747,7 @@ void __stdcall hs_player_has_pushed_stick_down(short function_index, long thread
 	hs_thread_return_value(thread_index, result.bits);
 }
 
-extern s_hs_builtin_signature const g_hs_player_negative_zoom_signature =
+extern s_hs_builtin_signature const g_hs_player_has_pushed_stick_down_signature =
 {
 	_hs_type_boolean, 0, hs_player_has_pushed_stick_down, NULL, 0
 };
@@ -10287,16 +10287,16 @@ extern s_hs_builtin_signature const g_hs_checkpoint_is_pending_signature =
 };
 
 // @retail 0x2a9d40
-void __stdcall hs_checkpoint_is_current(short function_index, long thread_index, bool initialize)
+void __stdcall hs_game_is_at_loaded_tick(short function_index, long thread_index, bool initialize)
 {
 	script_value result = { 0 };
 	result.boolean = game_state_globals.game_time == g_game_time_globals->game_time;
 	hs_thread_return_value(thread_index, result.bits);
 }
 
-extern s_hs_builtin_signature const g_hs_checkpoint_is_current_signature =
+extern s_hs_builtin_signature const g_hs_game_is_at_loaded_tick_signature =
 {
-	_hs_type_boolean, 0, hs_checkpoint_is_current, NULL, 0
+	_hs_type_boolean, 0, hs_game_is_at_loaded_tick, NULL, 0
 };
 
 inline s_looping_sound_datum *looping_sound_get(long sound_index)
@@ -10717,7 +10717,7 @@ void __stdcall hs_sound_effect_set_scale(short function_index, long thread_index
 	if (arguments)
 	{
 		s_script_sound_track_view *state = (s_script_sound_track_view *)g_sound_effect_tracks;
-		if (state->has_playing_effect && state->label == arguments[0].long_integer)
+		if (state->is_script_track_active && state->label == arguments[0].long_integer)
 			state->playback_strength = arguments[1].real_value;
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -12231,12 +12231,12 @@ void __stdcall hs_interpolator_select_for_toggle(short function_index, long thre
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_interpolator_is_defined_signature =
+extern s_hs_builtin_signature const g_hs_interpolator_select_for_toggle_signature =
 {
 	_hs_type_boolean, 0, hs_interpolator_select_for_toggle, NULL, 1,
 	{ _hs_type_string_id }
 };
-extern s_hs_builtin_signature const g_hs_interpolator_is_defined_alias =
+extern s_hs_builtin_signature const g_hs_interpolator_select_for_toggle_alias =
 {
 	_hs_type_boolean, 0, hs_interpolator_select_for_toggle, NULL, 1,
 	{ _hs_type_string_id }
@@ -12712,7 +12712,7 @@ extern s_hs_builtin_signature const g_hs_hud_message_once_signature =
 };
 
 // @retail 0x2ac270
-void __stdcall hs_hud_has_shown_message(short function_index, long thread_index, bool initialize)
+void __stdcall hs_campaign_modifier_is_active(short function_index, long thread_index, bool initialize)
 {
 	script_value result = { 0 };
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
@@ -12725,9 +12725,9 @@ void __stdcall hs_hud_has_shown_message(short function_index, long thread_index,
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_hud_message_shown_signature =
+extern s_hs_builtin_signature const g_hs_campaign_modifier_is_active_signature =
 {
-	_hs_type_boolean, 0, hs_hud_has_shown_message, NULL, 1,
+	_hs_type_boolean, 0, hs_campaign_modifier_is_active, NULL, 1,
 	{ _hs_type_long_integer }
 };
 
@@ -12809,21 +12809,21 @@ extern s_hs_builtin_signature const g_hs_cutscene_revert_check_signature =
 
 /* [882] Controls whether the primary background loop plays detail sounds during cutscenes. */
 // @retail 0x2ac400
-void __stdcall hs_sound_allow_cutscene_loops(short function_index, long thread_index, bool initialize)
+void __stdcall hs_sound_allow_cutscene_loop_details(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	script_value *arguments = hs_evaluate_frame_collect_parameters(thread_index,
 		definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		g_object_looping_sound_globals->allows_cutscene_loops = arguments[0].boolean;
+		g_object_looping_sound_globals->allows_cutscene_loop_details = arguments[0].boolean;
 		hs_thread_return_value(thread_index, 0);
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_sound_cutscene_loops_signature =
+extern s_hs_builtin_signature const g_hs_sound_cutscene_loop_details_signature =
 {
-	_hs_type_void, 0, hs_sound_allow_cutscene_loops, NULL, 1,
+	_hs_type_void, 0, hs_sound_allow_cutscene_loop_details, NULL, 1,
 	{ _hs_type_boolean }
 };
 

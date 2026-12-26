@@ -218,16 +218,16 @@ class c_synchronized_sound_group
 public:
 	short salt;
 	byte reference_count : 7;
-	byte source_updated : 1;
+	byte last_source_update_phase : 1;
 	byte synch_count : 7;
 	byte synch_playback : 1;
 	long owner_handle;
 	dword generator_state;
 	real doppler_pitches[k_sound_listener_count];	/* cents */
 
-	void initialize(long owner_handle, dword seed, bool source_updated);
+	void initialize(long owner_handle, dword seed, bool source_update_phase);
 	void add_unstarted_sounds(long count);
-	void update_listener_doppler(s_sound_source_location const *source, bool source_updated);
+	void update_listener_doppler(s_sound_source_location const *source, bool source_update_phase);
 	inline char controller_add_reference(void)
 	{
 		return ++reference_count;

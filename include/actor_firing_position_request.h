@@ -122,11 +122,11 @@ struct s_firing_position_request
 	short explicit_cluster_index;
 
 	/* Influence of the target and nearby hazards on the route. */
-	bool uses_target_attractor;
+	bool uses_target_repeller;
 	byte unknown047;
-	real pull_weight;
-	real attractor_radius;
-	bool allows_traversing_attractor;
+	real repeller_weight;
+	real repeller_radius;
+	bool allows_traversing_repeller;
 	bool checks_hazard_clearance;
 	union
 	{

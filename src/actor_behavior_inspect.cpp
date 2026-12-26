@@ -29,7 +29,7 @@ enum
 };
 
 #define k_inspection_look_ahead_distance 2.0f
-#define k_inspection_pull_weight 2.0f
+#define k_inspection_repeller_weight 2.0f
 
 struct s_inspection_state
 {
@@ -295,10 +295,10 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
 			request.minimum_inspection_distance = 0;
 			request.preferred_inspection_distance = k_default_inspection_distance;
 		}
-		request.pull_weight = k_inspection_pull_weight;
-		request.uses_target_attractor = true;
-		request.attractor_radius = (real)minimum_distance;
-		request.allows_traversing_attractor = true;
+		request.repeller_weight = k_inspection_repeller_weight;
+		request.uses_target_repeller = true;
+		request.repeller_radius = (real)minimum_distance;
+		request.allows_traversing_repeller = true;
 		*(bool *)&request.allows_perches = crouch_flags && (*crouch_flags & k_allow_perches_flag);
 		s_object_marker *request_markers = has_markers ? markers : NULL;
 		request.cover_markers = request_markers;

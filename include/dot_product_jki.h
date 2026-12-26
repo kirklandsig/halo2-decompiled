@@ -1,5 +1,5 @@
 /* A dot product that adds its terms in an order of its own, to match the original's code in
-   path_build_transition_endpoints, path_attractor_sample_segment and c_query_batch_collector::collect. */
+   path_build_transition_endpoints, path_repeller_sample_segment and c_query_batch_collector::collect. */
 
 #ifndef DOT_PRODUCT_JKI_H
 #define DOT_PRODUCT_JKI_H

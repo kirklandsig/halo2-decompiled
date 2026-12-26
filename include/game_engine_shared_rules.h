@@ -92,9 +92,9 @@ struct s_game_engine_globals
 	};
 
 	dword flags;  /* starting player count thresholds and score changes */
-	word present_teams;  /* one bit per usable base on this map */
+	word present_bases;  /* one bit per usable base on this map */
 	word teams_in_play;  /* teams chosen for this match */
-	word assigned_teams;  /* one bit per base assigned to a team */
+	word assigned_bases;  /* one bit per base assigned to a team */
 	word selectable_teams;  /* teams that received a base */
 	word playing_teams;  /* teams with players still in the match */
 	word participating_teams;  /* includes teams whose last player left */

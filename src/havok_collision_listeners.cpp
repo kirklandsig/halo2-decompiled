@@ -525,9 +525,9 @@ void c_havok_island_listener::on_island_activated(s_havok_island_collision_view 
 	}
 }
 
-void *g_havok_narrow_phase_island;
+void *g_havok_collision_detection_island;
 void *g_havok_merging_island;
-long g_havok_narrow_phase_start_overflow_bytes;
+long g_havok_collision_detection_start_overflow_bytes;
 long g_havok_island_merge_start_overflow_bytes;
 bool g_havok_island_recovery_pending;
 
@@ -540,19 +540,19 @@ struct s_havok_island_overflow_state
 
 // Remembers the island whose collisions are found next and how much overflow memory is in use before that.
 // @retail 0x278e60
-void __cdecl havok_narrow_phase_track(void *island)
+void __cdecl havok_collision_detection_begin_tracking(void *island)
 {
-	g_havok_narrow_phase_island = island;
-	g_havok_narrow_phase_start_overflow_bytes = havok_overflow_bytes_used();
+	g_havok_collision_detection_island = island;
+	g_havok_collision_detection_start_overflow_bytes = havok_overflow_bytes_used();
 }
 
 // Any change in overflow memory use during collision detection, even a decrease, marks the island
 // for cleanup by havok_recover_pending_islands.
 // @retail 0x278e80
-void __cdecl havok_narrow_phase_end_tracking(s_havok_island_overflow_state *island)
+void __cdecl havok_collision_detection_end_tracking(s_havok_island_overflow_state *island)
 {
-	g_havok_narrow_phase_island = NULL;
-	if (havok_overflow_bytes_used() - g_havok_narrow_phase_start_overflow_bytes)
+	g_havok_collision_detection_island = NULL;
+	if (havok_overflow_bytes_used() - g_havok_collision_detection_start_overflow_bytes)
 	{
 		island->changed = true;
 		g_havok_island_recovery_pending = true;

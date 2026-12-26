@@ -196,7 +196,7 @@ short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *
 // Return the number of other clump members added as candidates. When ranking them, each unit
 // of separation costs as much as ten more ticks in cover. Even a failed addition can displace another invitation.
 // @retail 0x1bee40
-short __stdcall actor_behavior_cover_regroup_invite(long actor_index, long joint_index,
+short __stdcall actor_behavior_cover_regroup_gather_candidates(long actor_index, long joint_index,
 	long behavior_address, long request_address)
 {
 	s_actor_view *actor = actor_get(actor_index);
@@ -276,10 +276,10 @@ s_slot_handler_2x g_actor_behavior_cover_regroup =
 			actor_behavior_priority_high, actor_behavior_cover_regroup_evaluate, joint_initiate, joint_leave, NONE, {0},
 			0, 0, 0, 0, 0, 0, k_behavior_is_joint
 		},
-		joint_update, joint_activate, joint_deactivate
+		joint_update, joint_tick, joint_update_controls
 	},
 	(t_slot_proc)actor_behavior_cover_regroup_join, 0, (t_slot_release)slot_release_true, slot_release_nothing,
-	actor_behavior_cover_regroup_control, (t_slot_proc4)actor_behavior_cover_regroup_invite,
+	actor_behavior_cover_regroup_control, (t_slot_proc4)actor_behavior_cover_regroup_gather_candidates,
 	k_regroup_minimum_participants, k_regroup_maximum_participants, k_regroup_invitation_seconds, 0
 };
 static c_slot_mask_initializer actor_cover_regroup_initialize_mask(

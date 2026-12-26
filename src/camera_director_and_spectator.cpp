@@ -120,13 +120,13 @@ s_camera_saved_views g_camera_orbit_saved_views;
 
 /* the last director state and view angles, or the observer's view during scripting */
 s_view_setup g_camera_director_last_view;
-/* Free camera updates left before blending resumes. g_camera_director_snap_ticks supplies the initial count. */
+/* Free camera updates left before blending resumes. g_camera_director_snap_frames supplies the initial count. */
 byte g_camera_free_snap_frames_remaining;
 byte g_camera_director_start_initialized;
 /* where the director starts, kept up to date with its last view */
 s_camera_view_point g_camera_director_start_pose;
 short g_camera_director_mode;
-byte g_camera_director_snap_ticks = 2;
+byte g_camera_director_snap_frames = 2;
 /* set by a new frame: the constants of the sprites' vertex shader must be sent again */
 byte g_effect_sprite_constants_stale;
 /* the vertex inputs of the attributes of a sprite (effect_sprite_set_attribute_slots) */
@@ -204,7 +204,7 @@ void camera_director_initialize(s_camera_director_state *state, long local_user_
 		g_camera_director_primary_state = (point3f *)state;
 	if (g_camera_director_mode)
 		g_camera_director_state_table[g_camera_director_mode].on_enter(state);
-	g_camera_free_snap_frames_remaining = g_camera_director_snap_ticks;
+	g_camera_free_snap_frames_remaining = g_camera_director_snap_frames;
 	memset(&g_camera_director_last_view, 0, sizeof(g_camera_director_last_view));
 	g_camera_director_last_view.forward = *g_real_math_forward3d;
 	g_camera_director_last_view.up = *g_real_math_up3d;
@@ -475,16 +475,16 @@ void camera_spectator_initialize(s_camera_spectator_state *spectator, long local
 		player_index = g_local_player_assignments->entries[local_index];
 	spectator->player_index = player_index;
 	spectator->target_player_index = player_index;
-	spectator->target_unit_index = NONE;
-	spectator->fall_ticks = 0;
+	spectator->target_object_index = NONE;
+	spectator->fall_updates = 0;
 	spectator->local_index = (char)local_index;
 	if (player_index != NONE)
 	{
 		s_player_datum *player = camera_spectator_get_player(player_index);
 		if (player->unit_index != NONE)
-			spectator->target_unit_index = player->unit_index;
+			spectator->target_object_index = player->unit_index;
 		else if (player->previous_unit_index != NONE)
-			spectator->target_unit_index = player->previous_unit_index;
+			spectator->target_object_index = player->previous_unit_index;
 		else
 			camera_spectator_advance_target(spectator);
 	}
@@ -529,12 +529,12 @@ void camera_spectator_advance_target(s_camera_spectator_state *spectator)
 		unit_index = camera_spectator_get_player(spectator->target_player_index)->unit_index;
 
 	real delay = k_spectator_seconds_per_target;
-	if (unit_index != spectator->target_unit_index && unit_index != NONE)
+	if (unit_index != spectator->target_object_index && unit_index != NONE)
 	{
 		// The normal target delay doubles as the blend time, even in multiplayer.
 		spectator->blend_seconds = delay;
-		spectator->target_unit_index = unit_index;
-		spectator->fall_ticks = 0;
+		spectator->target_object_index = unit_index;
+		spectator->fall_updates = 0;
 	}
 	if (options->game_type == _game_state_multiplayer)
 		delay = k_spectator_multiplayer_seconds_per_target;
@@ -676,44 +676,44 @@ void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_c
 	bool advance = false;
 
 	/* The target. Outside multiplayer the spectator looks for scenery if it finds no unit. */
-	if (spectator->target_unit_index != NONE && !camera_spectator_get_target_object(spectator->target_unit_index))
-		spectator->target_unit_index = NONE;
-	if (spectator->target_unit_index == NONE)
+	if (spectator->target_object_index != NONE && !camera_spectator_get_target_object(spectator->target_object_index))
+		spectator->target_object_index = NONE;
+	if (spectator->target_object_index == NONE)
 	{
 		camera_spectator_advance_target(spectator);
-		if (spectator->target_unit_index == NONE)
+		if (spectator->target_object_index == NONE)
 		{
 			if (camera_spectator_is_multiplayer())
 				camera_spectator_advance_target(spectator);
 			else
-				spectator->target_unit_index = camera_spectator_find_scenery();
+				spectator->target_object_index = camera_spectator_find_scenery();
 		}
 	}
 
 	/* Where the target is, and how many updates have passed since the fall flag was seen. */
-	if (spectator->target_unit_index != NONE)
+	if (spectator->target_object_index != NONE)
 	{
-		byte *object = (byte *)camera_spectator_get_target_object(spectator->target_unit_index);
+		byte *object = (byte *)camera_spectator_get_target_object(spectator->target_object_index);
 		if (object)
 		{
-			command->position = *camera_spectator_get_root_position(spectator->target_unit_index);
+			command->position = *camera_spectator_get_root_position(spectator->target_object_index);
 			if (camera_spectator_target_is_biped(object))
 			{
-				if (camera_target_has_fall_flag(object) || spectator->fall_ticks > 0)
+				if (camera_target_has_fall_flag(object) || spectator->fall_updates > 0)
 				{
 					long maximum = real_to_long(
 						(real)(g_game_time_globals->ticks_per_second * k_spectator_fall_seconds));
-					if (spectator->fall_ticks < maximum)
-						spectator->fall_ticks++;
+					if (spectator->fall_updates < maximum)
+						spectator->fall_updates++;
 				}
-				if (spectator->fall_ticks ==
+				if (spectator->fall_updates ==
 					real_to_long((real)(g_game_time_globals->ticks_per_second * k_spectator_fall_seconds)))
 					spectator->fall_position = camera_observer_player_get_view_state(spectator->local_index)->position;
 			}
 		}
 		else
 		{
-			spectator->fall_ticks = 0;
+			spectator->fall_updates = 0;
 			command->position = spectator->position;
 		}
 	}
@@ -721,7 +721,7 @@ void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_c
 		command->position = spectator->position;
 
 	/* The view: from the last place after a fall, or else from the spectator's angles. */
-	if (spectator->fall_ticks == real_to_long((real)(g_game_time_globals->ticks_per_second * k_spectator_fall_seconds)))
+	if (spectator->fall_updates == real_to_long((real)(g_game_time_globals->ticks_per_second * k_spectator_fall_seconds)))
 	{
 		vector3f previous_up = camera_spectator_get_previous_up(spectator->local_index);
 		vector3f direction;
@@ -1033,7 +1033,7 @@ static inline void push_end(dword *&push)
 }
 
 /* what effect_sprite_draw_quad writes: five inputs of four numbers, two of two, a color and the list of corners */
-enum { k_sprite_quad_command_count = 5 * 5 + 2 * 3 + 2 + 13 };
+enum { k_sprite_quad_dword_count = 5 * 5 + 2 * 3 + 2 + 13 };
 
 // Draws one sprite. Its four corners share all attributes, among them two sets of texture coordinates, one for
 // each of two frames, and frame_blend between them.
@@ -1043,7 +1043,7 @@ void effect_sprite_draw_quad(point3f const *position, vector3f const *direction,
 {
 	dword *push;
 
-	if (g_effect_sprite_draw_enabled && push_buffer_reserve(&push, k_sprite_quad_command_count))
+	if (g_effect_sprite_draw_enabled && push_buffer_reserve(&push, k_sprite_quad_dword_count))
 	{
 		push_vertex_data4f(push, g_effect_sprite_direction_slot, direction->i, direction->j, direction->k, 1.f);
 		push_vertex_data2f(push, g_effect_sprite_blend_slot, frame_blend, 0.f);

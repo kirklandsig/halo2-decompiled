@@ -31,7 +31,7 @@ CHECK_OFFSET(s_surface_shatter_event, scale, 0x54);
 
 struct s_effect_particle_system_definition;
 
-/* A breakable surface in a tag. particle_density sets the spacing of the grid of particles. A magnitude below 0.0001
+/* A breakable surface in a tag. particle_spacing sets the spacing of the grid of particles. A magnitude below 0.0001
    gives a spacing of 0.25. Each sample moves randomly by up to 0.75 cells along each grid axis. */
 struct s_breakable_surface_tag
 {
@@ -40,7 +40,7 @@ struct s_breakable_surface_tag
 	long sound_tag_index; /* NONE for no sound. */
 	long particle_effect_count;
 	s_effect_particle_system_definition *particle_effects;
-	real particle_density; /* Distance between samples in world units. */
+	real particle_spacing; /* Distance between samples in world units. */
 };
 
 extern bool g_breakable_surface_effects_enabled;

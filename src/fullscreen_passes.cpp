@@ -488,7 +488,7 @@ void draw_all_views(long mode, long count, long players, long layout, s_render_f
 			{
 				visibility_slots_begin_view(view->view_index);
 				render_player_view(view, false);
-				g_visibility_test_storage.player_index = NONE;
+				g_visibility_test_storage.view_index = NONE;
 				*(vector3f *)((byte *)&g_reset_storage + (long)offsetof(s_reset_storage, last_view_forward)) =
 					g_render_view_storage.camera.forward;
 			}
@@ -3712,7 +3712,7 @@ void render_world_view(s_render_camera_viewport const *view, long cluster, long 
 	/* Populate the view context, camera and projection, then update view-dependent models and lights. */
 	if (!camera)
 		camera = (byte const *)view;
-	g_render_view_storage.view_context.player_index = view_index;
+	g_render_view_storage.view_context.view_index = view_index;
 	g_render_view_storage.view_context.cluster = cluster;
 	g_render_view_storage.view_context.leaf = leaf;
 	g_render_view_storage.view_context.invalid = invalid;

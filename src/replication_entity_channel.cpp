@@ -388,7 +388,7 @@ void replication_event_channel_clear(c_replication_event_channel *self)
 				{
 					s_replication_event_node *node = link->node;
 					s_replication_packet_event_link *next = link->next;
-					node->done_mask &= ~(1 << self->view_index);
+					node->in_flight_mask &= ~(1 << self->view_index);
 					free_block(link);
 					link = next;
 				}

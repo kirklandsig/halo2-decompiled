@@ -135,7 +135,7 @@ void __stdcall actor_behavior_vehicle_board_stop(long actor_index, s_slot *slot)
 
 // The actor keeps pursuing the same rider while the target is perceived, just lost, or a recent threat.
 // On approach the abort speed is higher than the speed allowed at the start.
-PRIVATE __forceinline word actor_behavior_vehicle_board_status(long actor_index, s_slot *slot, bool active)
+PRIVATE __forceinline word actor_behavior_vehicle_board_status(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_vehicle_board_slot_state *state = (s_vehicle_board_slot_state *)slot;
@@ -190,7 +190,7 @@ PRIVATE __forceinline word actor_behavior_vehicle_board_status(long actor_index,
 				// Wait for entry to finish before attacking from the boarding seat.
 				if (state->boarding.entry_complete)
 				{
-					if (!target_still_seated && state->boarding.requested_target_seat)
+					if (!target_still_seated && state->boarding.requested_boarding_action)
 						result = g_actor_behavior_result_none;
 				}
 				else
@@ -264,7 +264,7 @@ bool __stdcall actor_behavior_vehicle_board_start(long actor_index, s_slot *slot
 			state->boarding.target_seat_index = unit->seat_index;
 			state->boarding.boarding_seat_index = seat;
 			state->boarding.entry_complete = false;
-			state->boarding.requested_target_seat = false;
+			state->boarding.requested_boarding_action = false;
 			state->boarding.has_aim_direction = false;
 			state->boarding.can_approach_vertically = vertical;
 			result = true;
@@ -301,10 +301,10 @@ bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)
 			{
 				if (animation_action != _animation_idle)
 					return result;
-				if (!state->requested_target_seat)
+				if (!state->requested_boarding_action)
 				{
 					unit_request_by_type(own_unit_index, _unit_request_vehicle_board);
-					state->requested_target_seat = true;
+					state->requested_boarding_action = true;
 					return result;
 				}
 				if (!is_target_seated)

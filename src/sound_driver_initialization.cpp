@@ -71,12 +71,12 @@ PRIVATE __forceinline bool sound_driver_query_surround(void)
 bool sound_driver_initialize(s_sound_driver_counts const *counts)
 {
 	// Reserve the driver state and include its alignment padding in the pool checksum.
-	byte *top = (byte *)(g_game_state_block.size + g_game_state_block.base);
+	byte *top = (byte *)(g_static_memory_pool.size + g_static_memory_pool.base);
 	byte *memory = (byte *)(((dword)top + k_sound_allocation_mask) & ~k_sound_allocation_mask);
 	long allocated_size = (memory - top) + sizeof(s_sound_driver_globals);
 	bool result = false;
-	g_game_state_block.size += allocated_size;
-	crc32_add_bytes(&g_game_state_block.checksum, &allocated_size, sizeof(allocated_size));
+	g_static_memory_pool.size += allocated_size;
+	crc32_add_bytes(&g_static_memory_pool.checksum, &allocated_size, sizeof(allocated_size));
 	memset(memory, 0, sizeof(s_sound_driver_globals));
 	g_sound_driver_globals = (s_bink_sound_settings *)memory;
 	SOUND_DRIVER_GLOBALS->is_initialized = false;

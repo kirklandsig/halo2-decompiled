@@ -138,8 +138,8 @@ struct s_friction_point
 	s_physics_point base;
 	union
 	{
-		bool surface_moving;
-		byte surface_moving_byte;
+		bool has_surface_velocity;
+		byte has_surface_velocity_byte;
 	};
 	byte unknown71[3];
 	vector3f ground_velocity;

@@ -705,9 +705,9 @@ struct s_actor_squad_transfer_view
 	byte unknown000[0x20];
 	long next_actor_index;
 	byte unknown024[0x34 - 0x24];
-	long previous_squad_index;
+	long intended_squad_index;
 };
-CHECK_OFFSET(s_actor_squad_transfer_view, previous_squad_index, offsetof(s_actor_datum, previous_squad_index));
+CHECK_OFFSET(s_actor_squad_transfer_view, intended_squad_index, offsetof(s_actor_datum, intended_squad_index));
 
 // Checks whether an AI index names the given squad or a group that contains it. Never true for an actor or a
 // starting location.
@@ -752,16 +752,16 @@ void ai_transfer_to_squad(long ai_index, long squad_index)
 	while (actor_index != NONE)
 	{
 		s_actor_squad_transfer_view *actor = (s_actor_squad_transfer_view *)actor_datum_get(actor_index);
-		if (actor->previous_squad_index != NONE)
+		if (actor->intended_squad_index != NONE)
 		{
 			bool was_selected = false;
 			switch (ai_index_get_type(ai_index))
 			{
 			case _ai_index_type_squad:
-				was_selected = actor->previous_squad_index == (ai_index & k_ai_index_value_mask);
+				was_selected = actor->intended_squad_index == (ai_index & k_ai_index_value_mask);
 				break;
 			case _ai_index_type_squad_group:
-				was_selected = squad_is_in_group(actor->previous_squad_index, ai_index & k_ai_index_value_mask);
+				was_selected = squad_is_in_group(actor->intended_squad_index, ai_index & k_ai_index_value_mask);
 				break;
 			case _ai_index_type_actor:
 			case _ai_index_type_starting_location:
@@ -769,7 +769,7 @@ void ai_transfer_to_squad(long ai_index, long squad_index)
 				break;
 			}
 			if (was_selected)
-				actor->previous_squad_index = squad_index;
+				actor->intended_squad_index = squad_index;
 		}
 		actor_index = actor->next_actor_index;
 	}
@@ -1883,7 +1883,7 @@ long actor_find_player_to_watch(long actor_index)
 }
 
 // A zeroed request returns a peeking unit to the corresponding cover pose.
-PRIVATE inline bool unit_request_default_cover(long unit_index)
+PRIVATE inline bool unit_request_cover_from_peek(long unit_index)
 {
 	s_unit_request request;
 	memset(&request, 0, sizeof(request));
@@ -1899,7 +1899,7 @@ bool ai_request_cover_pose(long ai_index)
 	long actor_index = ai_index_resolve_actor(ai_index);
 	if (actor_index != NONE)
 	{
-		result = unit_request_default_cover(actor_datum_get(actor_index)->unit_index);
+		result = unit_request_cover_from_peek(actor_datum_get(actor_index)->unit_index);
 	}
 	return result;
 }
@@ -2299,7 +2299,7 @@ void command_script_stop_animation(void)
 	{
 		s_actor_datum *actor = actor_datum_get(g_command_script_current_actor_index);
 		long unit_index = *(volatile long *)&actor->unit_index;
-		if (unit_is_playing_scripted_animation(unit_index))
+		if (unit_has_scripted_base_animation(unit_index))
 			unit_end_scripted_animation(unit_index, _string_id_current);
 	}
 }
@@ -2372,7 +2372,7 @@ void command_script_teleport_actor(long point_reference, long facing_point_refer
 			long object_index = object_get_root(unit_index);
 			object_set_position_and_axes(object_index, &pose.destination, &pose.forward,
 				&pose.facing_point_or_up.up, NULL, false);
-			object_reset_after_teleport(object_index);
+			object_reset_for_teleport(object_index);
 			actor_hold_position(g_command_script_current_actor_index);
 		}
 	}

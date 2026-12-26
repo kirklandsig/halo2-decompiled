@@ -82,7 +82,7 @@ enum
 	k_sound_wma_voices = 1,
 	k_compressed_half_turn = 0xffff,
 	k_sound_class_ignores_ducking_flag = 1,
-	k_sound_cache_query_only = 0,
+	k_sound_cache_touch_only = 0,
 	k_keep_no_sounds = 0,
 	k_sound_mix_level_count = 2,
 	k_sound_mix_settings_prefix_size = 0x20,
@@ -288,20 +288,20 @@ struct s_sound_listener
 	vector3f velocity;
 };
 
-/* The sound system's state, as these functions read it. The channel bits mark the sound driver's voice
+/* The sound system's state, as these functions read it. voice_buffer_bits marks the sound driver's voice
    buffers in use. s_sound_system_clock_view resets the clock and ambiences on load.
-   The clock starts at zero for each map. changing_pause keeps sound_system_update_while_waiting
+   The clock starts at zero for each map. blocks_waiting_update keeps sound_system_update_while_waiting
    out until the update ends or paused streams resume. master_fade_delay is in milliseconds, or NONE while no fade out is due. */
 struct s_sound_system_view
 {
 	byte unknown00[0x70];
-	dword channel_bits[k_sound_voice_words];
+	dword voice_buffer_bits[k_sound_voice_words];
 	bool initialized;
 	bool hardware_available;
 	bool enabled;
 	bool is_paused;
 	byte updating_while_waiting;
-	bool changing_pause;
+	bool blocks_waiting_update;
 	byte sources_updated;
 	byte source_update_count;
 	dword last_update_ticks;
@@ -337,7 +337,7 @@ struct s_sound_system_channels_view
 CHECK_OFFSET(s_sound_system_channels_view, streaming_bits, 0x60);
 CHECK_OFFSET(s_sound_system_channels_view, used_bits, 0x70);
 CHECK_OFFSET(s_sound_system_channels_view, maximum_voice_count, 0x20a);
-CHECK_OFFSET(s_sound_system_view, channel_bits, 0x70);
+CHECK_OFFSET(s_sound_system_view, voice_buffer_bits, 0x70);
 CHECK_OFFSET(s_sound_system_view, source_update_count, 0x7f);
 CHECK_OFFSET(s_sound_system_view, listeners, 0x88);
 CHECK_OFFSET(s_sound_system_view, maximum_voice_count, 0x20a);
@@ -595,12 +595,12 @@ real sound_source_get_listener_distance(long listener_index, s_sound_location_so
 	return result;
 }
 
-// Marks a voice buffer of the sound driver as free again (see sound_channel_allocate).
+// Marks a voice buffer of the sound driver as free again (see sound_voice_buffer_allocate).
 // @retail 0x12af90
-void sound_channel_clear(short buffer_index)
+void sound_voice_buffer_free(short buffer_index)
 {
 	if (buffer_index != NONE)
-		SOUND_SYSTEM->channel_bits[buffer_index >> 5] &= ~(1 << (buffer_index & 31));
+		SOUND_SYSTEM->voice_buffer_bits[buffer_index >> 5] &= ~(1 << (buffer_index & 31));
 }
 
 // Fills the whole words that hold a number of bits with one byte value.
@@ -610,16 +610,16 @@ void bit_vector_fill(dword *vector, long bit_count, byte fill_byte)
 	memset(vector, fill_byte, ((bit_count + 31) >> 5) * sizeof(dword));
 }
 
-/* Takes memory from the end of the game state block, aligned to 4 bytes. The block's checksum covers the size
+/* Takes memory from the end of the static memory pool, aligned to 4 bytes. The pool's checksum covers the size
    of each allocation. */
 static __forceinline void *sound_static_allocate(long size)
 {
-	byte *top = (byte *)(g_game_state_block.size + g_game_state_block.base);
+	byte *top = (byte *)(g_static_memory_pool.size + g_static_memory_pool.base);
 	byte *memory = (byte *)(((dword)top + k_sound_allocation_mask) & ~k_sound_allocation_mask);
 	long aligned_size = (memory - top) + size;
 
-	g_game_state_block.size += aligned_size;
-	crc32_add_bytes(&g_game_state_block.checksum, &aligned_size, sizeof(aligned_size));
+	g_static_memory_pool.size += aligned_size;
+	crc32_add_bytes(&g_static_memory_pool.checksum, &aligned_size, sizeof(aligned_size));
 	return memory;
 }
 
@@ -650,7 +650,7 @@ void sound_system_initialize(void)
 		memset(system, 0, sizeof(s_sound_system_view));
 		g_sound_system_globals = (s_sound_system_clock_view *)system;
 		system->hardware_available = true;
-		system->changing_pause = false;
+		system->blocks_waiting_update = false;
 		sound_cache_initialize();
 
 		// Both environment slots start empty; the first gets a full-circle arc and the second zero.
@@ -674,7 +674,7 @@ void sound_system_initialize(void)
 				// Mark all channels and buffers unused before assigning a type to each voice.
 				bit_vector_fill((dword *)((byte *)system + offsetof(s_sound_system_channels_view, streaming_bits)),
 					k_sound_driver_channel_count, 0);
-				bit_vector_fill(system->channel_bits, k_sound_driver_voice_count, 0);
+				bit_vector_fill(system->voice_buffer_bits, k_sound_driver_voice_count, 0);
 				for (short type = 0; type < k_sound_channel_type_count; type++)
 				{
 					SOUND_SYSTEM->voice_count += ((short const *)counts.per_type_voice_count)[type];
@@ -745,7 +745,7 @@ bool sound_voice_allows_pause(short voice_index)
 
 // Takes a free voice buffer of the sound driver and marks it as used, or returns NONE.
 // @retail 0x12af10
-short sound_channel_allocate(void)
+short sound_voice_buffer_allocate(void)
 {
 	short maximum_voice_count = ((s_sound_system_channels_view *)g_sound_system_globals)->maximum_voice_count;
 	short result = NONE;
@@ -776,7 +776,7 @@ union s_sound_cache_request_result
 	struct
 	{
 		dword loading : 1;
-		dword loaded : 1;
+		dword read_finished : 1;
 		dword locked : 1;
 		dword unknown03 : 29;
 	};
@@ -942,8 +942,8 @@ void sound_voice_update_chunks(short voice_index)
 			voice->next_permutation = NULL;
 			voice->next_chunk_index = NONE;
 			chunk = &tables->chunks[voice->permutation->first_chunk + voice->chunk_index];
-			result.value = sound_cache_chunk_acquire_page(NONE, chunk, k_sound_cache_query_only);
-			if (!TEST_FIELD_BIT(result.loaded))
+			result.value = sound_cache_chunk_acquire_page(NONE, chunk, k_sound_cache_touch_only);
+			if (!TEST_FIELD_BIT(result.read_finished))
 				stream_state = _sound_stream_stopped;
 		}
 
@@ -1283,9 +1283,9 @@ long __stdcall sound_playback_request_chunk(s_looping_track_sound *track)
 
 	result.value = sound_cache_chunk_acquire_page(sound->definition_index, &g_sound_globals_definition->chunks[chunk],
 		_sound_cache_load_flag);
-	if (result.value & (_sound_cache_loading_flag | _sound_cache_in_memory_flag))
+	if (result.value & (_sound_cache_loading_flag | _sound_cache_read_finished_flag))
 		sound_playback_acquire_reference(sound);
-	return result.loaded;
+	return result.read_finished;
 }
 
 #define MAXIMUM(a, b) ((a) > (b) ? (a) : (b))
@@ -1365,7 +1365,7 @@ struct s_sound_controller_view
 {
 	short salt;
 	byte reference_count : 7;
-	byte source_updated : 1;
+	byte last_source_update_phase : 1;
 	byte synch_count : 7;
 	byte synch_playback : 1;
 	long owner_handle;
@@ -2451,7 +2451,7 @@ void sound_system_pause_or_resume(long request)
 
 	if (paused != SOUND_SYSTEM->is_paused)
 	{
-		SOUND_SYSTEM->changing_pause = true;
+		SOUND_SYSTEM->blocks_waiting_update = true;
 		SOUND_SYSTEM->is_paused = paused;
 		switch (request)
 		{
@@ -2468,7 +2468,7 @@ void sound_system_pause_or_resume(long request)
 			SOUND_SYSTEM->last_update_ticks = GetTickCount();
 			break;
 		}
-		SOUND_SYSTEM->changing_pause = false;
+		SOUND_SYSTEM->blocks_waiting_update = false;
 	}
 }
 #pragma inline_depth(255)
@@ -3152,9 +3152,9 @@ void sound_system_update_while_waiting(void)
 	{
 		s_sound_system_view *sound_system = SOUND_SYSTEM;
 		sound_system->updating_while_waiting = true;
-		if (!sound_system->changing_pause)
+		if (!sound_system->blocks_waiting_update)
 		{
-			sound_system->changing_pause = true;
+			sound_system->blocks_waiting_update = true;
 			if ((byte)sound_system_available())
 			{
 				sound_driver_begin_frame();
@@ -3165,7 +3165,7 @@ void sound_system_update_while_waiting(void)
 				sound_system = SOUND_SYSTEM;
 			}
 			sound_cache_new_frame();
-			sound_system->changing_pause = false;
+			sound_system->blocks_waiting_update = false;
 		}
 		sound_system->updating_while_waiting = false;
 	}
@@ -3665,7 +3665,7 @@ void sound_system_update(void)
 {
 	if (SOUND_SYSTEM->initialized && SOUND_SYSTEM->hardware_available && SOUND_SYSTEM->enabled)
 	{
-		SOUND_SYSTEM->changing_pause = true;
+		SOUND_SYSTEM->blocks_waiting_update = true;
 		sound_driver_begin_frame();
 		s_sound_system_view *sound_system = SOUND_SYSTEM;
 		if (sound_system->enabled)
@@ -3673,7 +3673,7 @@ void sound_system_update(void)
 			// Restart paused streams together and exclude the pause from the sound clock.
 			if (sound_system->is_paused && (!g_game_time_globals->active || !g_game_time_globals->is_paused))
 			{
-				sound_system->changing_pause = true;
+				sound_system->blocks_waiting_update = true;
 				sound_system->is_paused = false;
 				for (long voice_index = 0; voice_index < SOUND_SYSTEM->voice_count; voice_index++)
 					sound_voice_restart_stream((short)voice_index);
@@ -3682,7 +3682,7 @@ void sound_system_update(void)
 				dword ticks = GetTickCount();
 				sound_system = SOUND_SYSTEM;
 				sound_system->last_update_ticks = ticks;
-				sound_system->changing_pause = false;
+				sound_system->blocks_waiting_update = false;
 			}
 
 			// Update the clock and listener frames before any sounds move.
@@ -3726,7 +3726,7 @@ void sound_system_update(void)
 		sound_driver_end_frame();
 		looping_sound_controllers_synchronize(false);
 		SOUND_SYSTEM->sources_updated = 0;
-		SOUND_SYSTEM->changing_pause = false;
+		SOUND_SYSTEM->blocks_waiting_update = false;
 	}
 	physical_memory_new_frame((s_page_cache_allocator *)g_sound_cache_allocator);
 }

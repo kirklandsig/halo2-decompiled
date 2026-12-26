@@ -65,7 +65,7 @@ struct s_unit_actions
 	};
 	bool grenade_cancelled;
 	char grenade_throw_count; /* Elapsed since the throw began. */
-	char grenade_throw_maximum; /* Animation event tick, or zero if absent. Release waits until at least tick 3. */
+	char grenade_release_ticks; /* Animation event tick, or zero if absent. Release waits until at least tick 3. */
 	long grenade_projectile_index; /* NONE without a projectile in hand. */
 	short grenade_type;
 
@@ -81,7 +81,7 @@ struct s_unit_actions
 	char melee_damage_scale; /* Read unsigned, 0xff for full damage. */
 	char melee_counter; /* Elapsed since the attack began. */
 	char melee_damage_ticks; /* Tick of the blow, or NONE. */
-	char melee_end_ticks; /* Earliest next attack, or NONE. */
+	char melee_next_attack_ticks; /* Earliest next attack, or NONE. */
 	char melee_ticks; /* Duration of the attack. */
 
 	short pose_mode; /* e_unit_pose */
@@ -91,7 +91,7 @@ struct s_unit_actions
 	short squad_placement_index;
 
 	short flinch_ticks; /* Ticks until the flinch checks for weapon loss. */
-	bool weapon_planted; /* Set after the deployment attempt, even if creation failed. */
+	bool weapon_deployment_attempted; /* Set even if creation failed. */
 };
 
 CHECK_SIZE(s_unit_actions, 0x44);

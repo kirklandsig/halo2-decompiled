@@ -813,14 +813,14 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 					obstacle->center.y = point.y;
 				}
 
-				// An attractor marked for avoidance joins the circles the first search must skirt.
-				if (state->source.attractor_valid && state->source.avoids_attractor)
+				// A repeller marked for avoidance joins the circles the first search must skirt.
+				if (state->source.repeller_valid && state->source.avoids_repeller)
 				{
 					point3f point;
 
-					path_node_point_from_world(node_binding_index, &state->source.attractor_point, &point);
+					path_node_point_from_world(node_binding_index, &state->source.repeller_point, &point);
 					obstacle_list_add(obstacles, k_obstacle_flag_ignore_on_retry, (point2f const *)&point,
-						state->source.attractor_object_index, state->source.attractor_radius);
+						state->source.repeller_object_index, state->source.repeller_radius);
 				}
 
 				// Circles that overlap after allowing for the actor's radius form one group.
@@ -837,7 +837,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 				bool found = avoidance_search(pathfinding, search, state, state->source.can_cross_broken_surfaces, obstacles,
 					radius, (point2f const *)start, start_node, (point2f const *)goal, goal_node, final_step, false);
 
-				// Normally a retry ignores flagged bipeds moving ahead and the attractor (ignorable_count).
+				// Normally a retry ignores flagged bipeds moving ahead and the repeller (ignorable_count).
 				// Forced avoidance instead ignores destructible objects (destructible_count) in the blocking group.
 				if (!found)
 				{

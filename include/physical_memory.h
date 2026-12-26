@@ -22,7 +22,7 @@ enum e_page_cache_choice
 {
 	_page_cache_frees_oldest,       /* Smaller span wins ties. */
 	_page_cache_weighs_age_and_size,
-	_page_cache_frees_fewest_pages  /* Greatest age per page. */
+	_page_cache_frees_greatest_age_per_page  /* An older span can win with more pages. */
 };
 
 /* One run of pages in the cache's block pool. The list follows page order and ends at NONE

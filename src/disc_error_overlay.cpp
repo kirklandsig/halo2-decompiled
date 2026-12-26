@@ -90,7 +90,7 @@ struct s_cache_initial_file
 struct s_cache_initial_path
 {
 	char path[sizeof(((s_cache_copy *)0)->path)];
-	long last_used;
+	long last_failure_time;
 	long failure_count;
 	s_cache_initial_path()
 	{

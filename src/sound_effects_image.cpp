@@ -281,14 +281,14 @@ bool sound_effects_load_image(LPDIRECTSOUND direct_sound)
 
 	if (XLoadSection("DSPImage"))
 	{
-		byte *block_end = (byte *)(g_game_state_block.size + g_game_state_block.base);
+		byte *block_end = (byte *)(g_static_memory_pool.size + g_static_memory_pool.base);
 		s_voice_effects *effects = (s_voice_effects *)
 			(((dword)block_end + k_effect_storage_alignment_mask) & ~k_effect_storage_alignment_mask);
 		long aligned_size = ((byte *)effects - block_end) + sizeof(s_voice_effects);
 		DSEFFECTIMAGELOC location;
 
-		g_game_state_block.size += aligned_size;
-		crc32_add_bytes(&g_game_state_block.checksum, &aligned_size, sizeof(aligned_size));
+		g_static_memory_pool.size += aligned_size;
+		crc32_add_bytes(&g_static_memory_pool.checksum, &aligned_size, sizeof(aligned_size));
 		memset(effects->indices, 0xff, sizeof(effects->indices));
 		// Keep the signed 16-bit store to the current mask for the original compiler.
 		short *used_this_frame = (short *)&effects->used_this_frame;

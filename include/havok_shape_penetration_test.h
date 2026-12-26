@@ -13,7 +13,7 @@ class c_havok_support_shape;
 
 struct s_havok_penetration_transform
 {
-	__m128 rows[4];
+	__m128 columns[4];
 };
 
 #define k_simplex_max_vertex_count 4

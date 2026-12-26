@@ -45,7 +45,7 @@ struct s_postgame_player
 	   across damage categories 5 through 38. */
 	long shots_fired;
 	long shots_hit;
-	long head_hits;
+	long headshot_kills;
 	/* Each entry counts this player's kills against the player at that row in the sorted list. */
 	long kills_against_player[k_postgame_row_limit];
 	/* The row uses the player's emblem and colors. */

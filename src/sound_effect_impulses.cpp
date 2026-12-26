@@ -18,7 +18,7 @@ struct s_sound_impulse_function
 	long trailing_word;
 };
 
-/* size and address form the curve's s_tag_data. trailing_word is copied to data_size in the
+/* size and address form the curve's s_tag_data. trailing_word is copied to the field of that name in the
    impulse parameters, but the driver ignores it. */
 struct s_sound_impulse_entry
 {
@@ -55,7 +55,7 @@ struct s_sound_impulse_template
 
 // The first entry of the first template's definition supplies the mix bin. The first function
 // of the first override can replace the curve alone. Its address identifies the curve to the driver.
-// Without an entry, mixbin and identifier are NONE, data is NULL and data_size is untouched.
+// Without an entry, mixbin and identifier are NONE, data is NULL and trailing_word is untouched.
 // The caller supplies the buffer index.
 // @retail 0x222930
 void sound_effect_get_impulse_parameters(long tag_index, long handle, s_looping_impulse_parameters *parameters)
@@ -85,14 +85,14 @@ void sound_effect_get_impulse_parameters(long tag_index, long handle, s_looping_
 				{
 					s_sound_impulse_function *function = effect_template->overrides->functions;
 
-					parameters->data_size = function->trailing_word;
+					parameters->trailing_word = function->trailing_word;
 					parameters->data = (s_tag_data const *)&function->size;
 				}
 
 				// A missing override leaves the definition's curve in force.
 				if (!parameters->data)
 				{
-					parameters->data_size = entry->trailing_word;
+					parameters->trailing_word = entry->trailing_word;
 					parameters->data = (s_tag_data const *)&entry->size;
 				}
 				parameters->identifier = (long)parameters->data;

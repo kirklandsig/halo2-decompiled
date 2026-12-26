@@ -87,9 +87,9 @@ long g_parse_last_protocol_name_id;
 extern dword g_window_manager_time_ms;
 #endif
 
-/* Writes the text for a special character into buffer, which has room for 256 characters. string_handle is
+/* Writes the text for a special character into buffer, which has room for 256 characters. text_token is
    the character itself, so that one procedure can serve several of them. */
-typedef void (__stdcall *text_parse_proc)(long string_handle, word *buffer);
+typedef void (__stdcall *text_parse_proc)(long text_token, word *buffer);
 
 /* Each entry pairs a name and character code with a procedure that supplies text. Glyphs need none. */
 struct s_text_parse_entry
@@ -124,7 +124,7 @@ static inline void parse_copy(word *buffer, const wchar_t *string)
 
 /* Turns the private use characters among the first count characters of a string into boxes. */
 // @retail 0x22d28d
-void parse_replace_missing_characters(word *string, long count)
+void parse_replace_private_use_characters(word *string, long count)
 {
 	while (count > 0 && *string)
 	{

@@ -130,7 +130,7 @@ struct s_firing_position_search_context
 			byte unknown14_[4];
 		};
 	};
-	byte unknown1c[0x51 - 0x1c]; /* Travel limit, explicit point and attractor settings in the request. */
+	byte unknown1c[0x51 - 0x1c]; /* Travel limit, explicit point and repeller settings in the request. */
 	bool checks_hazard_clearance;
 	byte retreat_and_target_path_flags[2];
 	bool needs_target_path_direction;

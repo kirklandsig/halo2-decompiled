@@ -21,7 +21,7 @@ struct s_oddball_state
 	long home_marker_indices[k_maximum_balls]; /* the home markers, or NONE */
 	// Pickup starts a one-second timer. Dropping the ball sets it to NONE.
 	char next_point_ticks[k_maximum_balls];
-	char point_tallies[k_maximum_balls]; // Scoring intervals since pickup.
+	char possession_intervals[k_maximum_balls]; // Since pickup, whether or not they gave a point.
 	// Only a loose ball away from home advances this timer.
 	short ticks_away[k_maximum_balls];
 };

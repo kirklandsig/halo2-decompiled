@@ -407,7 +407,7 @@ void spawn_influences_collect_zones(long player_index, s_spawn_influence_list *l
 				bool accepted = false;
 				for (long j = 0; j < k_team_designator_count; j++)
 				{
-					if ((game_engine_multiplayer_state()->assigned_teams & (1 << j)) && (zone->teams & (1 << j)))
+					if ((game_engine_multiplayer_state()->assigned_bases & (1 << j)) && (zone->teams & (1 << j)))
 					{
 						short assigned_team = game_engine_multiplayer_state()->team_designators[j];
 						if (assigned_team == player->team)

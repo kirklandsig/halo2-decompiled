@@ -166,7 +166,7 @@ bool creature_is_moving(long object_index)
 	s_creature_datum *object = CREATURE_GET(object_index);
 	bool result = false;
 	if (!TEST_FIELD_BIT(object->body_depleted) &&
-		(TEST_FIELD_BIT(object->flags.is_airborne) || TEST_FIELD_BIT(object->flags.has_animation_motion)))
+		(TEST_FIELD_BIT(object->flags.is_airborne) || TEST_FIELD_BIT(object->flags.has_input_motion)))
 		result = true;
 	return result;
 }
@@ -261,7 +261,7 @@ void creature_update_facing(long object_index)
 			vector3f target_up, target_left, basis_forward, left;
 
 			// A zero turn limit and acceleration let the creature face the target immediately.
-			real max_turn_rate = definition->max_angle;
+			real max_turn_rate = definition->max_turn_rate;
 			real acceleration = definition->acceleration;
 			if (object->request.speed_mode == _creature_speed_scaled)
 			{
@@ -585,7 +585,7 @@ bool creature_animation_update(long object_index, s_creature_animation_request *
 			// Freeze the pose one step before the grounded death animation ends.
 			if (playing_set == _animation_death_grounded)
 			{
-				creature->flags.death_animation_finished = true;
+				creature->flags.death_animation_frozen = true;
 				animation->flags |= (long)k_animation_state_is_frozen_flag;
 			}
 			// When the request ends, the swarm can revive the dead biped the creature is riding.
@@ -867,7 +867,7 @@ long creature_strike_enemy_in_path(long creature_index)
 				{
 					s_creature_path_collision collision;
 					collision.material_type = NONE;
-					if (collision_trace_single_object(k_collision_units_both_directions_mask,
+					if (collision_trace_object_list(k_collision_units_both_directions_mask,
 						(s_biped_ground_collision *)&collision, candidate_index,
 						&creature->bounds_center, &movement, NONE, NONE) && collision.hit_kind == _collision_hit_object)
 					{

@@ -28,7 +28,7 @@ bool __fastcall weapon_get_recent_target(long object_index, long *out_object_ind
 bool __fastcall weapon_charged_shot_can_track(s_weapon_target_reference *target);
 
 /* Test the first trigger for charge on hold. Unless ignore_charge_state is set it must be fully charged. */
-bool __fastcall weapon_has_charged_shot(long object_index, bool ignore_charge_state);
+bool __fastcall weapon_charges_on_hold(long object_index, bool ignore_charge_state);
 
 /* Allocate room for 1024 device groups and leave g_device_groups.initialized false. */
 void __fastcall device_groups_initialize();

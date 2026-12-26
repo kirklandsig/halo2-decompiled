@@ -10,7 +10,7 @@
 
 // The screen calls this each update until networking stops or the session manager finishes leaving.
 // @retail 0x2523bc
-void __stdcall session_leave_task_screen_begin(c_online_task_screen *screen)
+void __stdcall session_leave_task_screen_update(c_online_task_screen *screen)
 {
 	long menu_state = session_lobby_get_menu_state();
 

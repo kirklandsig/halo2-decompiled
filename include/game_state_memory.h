@@ -21,7 +21,7 @@ enum
 	k_saved_game_options_words = 0x446
 };
 
-struct s_saved_game_read;
+struct s_saved_game_file_task_view;
 
 /* The game fills in the header at map start and updates the structure index on each BSP change.
    The menu reads the level and difficulty in session_options through s_saved_game_header.
@@ -49,7 +49,7 @@ struct s_game_state_globals
 {
 	bool initialized;
 	bool flag1; /* set at map start */
-	bool has_valid_save; /* a checkpoint has been selected, possibly still being written */
+	bool has_selected_save; /* a checkpoint has been selected, possibly still being written */
 	bool has_previous_save; /* the other slot was previously selected, even if its write failed */
 	short slot; /* selected checkpoint, 0 or 1 */
 	short unknown6;
@@ -109,7 +109,7 @@ void __fastcall game_state_write_next_copy(void);
 /* Restores the selected checkpoint or requests a map restart if it is unavailable or incompatible.
    Bit 0 of revert_flags keeps eligible sounds. Cinematic music also needs bit 1.
    Once loading begins, reads repeat until the header matches. A short read with a matching header ends the loop. */
-void __fastcall game_state_restore_last_save(dword revert_flags);
+void __fastcall game_state_restore_selected_save(dword revert_flags);
 
 /* Reads the saved game for this profile file index. A compatible header resets the network session.
    If the running game and saved BSP match after the switch, rebinds local players and writes a checkpoint
@@ -124,6 +124,6 @@ void __fastcall game_state_restore_from_core_file(char const *name);
 /* Only in a solo campaign, tries to revert and saves the resulting state even if a restart was requested.
    The background write reports completion through task. Without room for a copy, the game waits for
    the write and updates task only on success. */
-void __fastcall game_state_save_to_profile(s_saved_game_read *task);
+void __fastcall game_state_save_to_profile(s_saved_game_file_task_view *task);
 
 #endif

@@ -22,9 +22,9 @@ LINE_COLOUR = tuple(x * 0.68 / 0.76078433 for x in (0.76078433, 0.92941177, 1.0)
 
 
 def campaign_state(mem, address):
-    """Return (CRC32 of the map path, difficulty, has_valid_save, save tick).
+    """Return (CRC32 of the map path, difficulty, has_selected_save, save tick).
     Return None outside a campaign or if a required field cannot be read.
-    The save tick is meaningful only when has_valid_save is true."""
+    The save tick is meaningful only when has_selected_save is true."""
     options, store = read_word(mem, address(GAME_OPTIONS)), address(STORE)
     if not options or read_word(mem, options + STATE_AT) != CAMPAIGN:
         return None

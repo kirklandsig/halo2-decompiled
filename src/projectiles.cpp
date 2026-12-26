@@ -1850,9 +1850,9 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 	owner.player_index = PROJECTILE_FIELD(long, current, object.owner_player_index);
 	owner.team = current->object.owner_team;
 	if (!(material_index == c_surface_material_index(NONE)) &&
-		!(TEST_FIELD_BIT(projectile->flags.has_played_material_effects)))
+		!(TEST_FIELD_BIT(projectile->flags.skips_material_effects)))
 	{
-		bit_vector_set((dword *)&projectile->flags, _projectile_played_material_effects_bit, true);
+		bit_vector_set((dword *)&projectile->flags, _projectile_skips_material_effects_bit, true);
 		effect_flags = k_material_effect_flag;
 		projectile_play_material_effects(projectile->tag_index, &position, &forward, &owner, material_index.m_index,
 			&projectile->surface_normal);
@@ -2354,12 +2354,12 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 	if (mode >= _simulation_distributed_client && mode <= k_last_network_simulation_mode && collision_count == 1 &&
 		collision->type == _collision_hit_object &&
 		field_bit_test(definition->projectile.flags, _projectile_drifts_bit) &&
-			!field_bit_test(projectile->projectile.flags, _projectile_stuck_target_bit) &&
+			!field_bit_test(projectile->projectile.flags, _projectile_saved_hit_target_bit) &&
 		collision->struck_object_index != NONE && PROJECTILE_GET(collision->struck_object_index)->simulation_index != NONE)
 	{
-		projectile->projectile.stuck_to.object_index = collision->struck_object_index;
-		projectile->projectile.stuck_to.node_index = collision->node_index;
-		bit_vector_set(&projectile->projectile.flags, _projectile_stuck_target_bit, true);
+		projectile->projectile.saved_hit_target.object_index = collision->struck_object_index;
+		projectile->projectile.saved_hit_target.node_index = collision->node_index;
+		bit_vector_set(&projectile->projectile.flags, _projectile_saved_hit_target_bit, true);
 	}
 
 	// Clients choose the shield material locally. The host obtains the material from damage.
@@ -2462,7 +2462,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 	switch (response_type)
 	{
 	case _response_detonate:
-		bit_vector_set(&projectile->projectile.flags, _projectile_played_material_effects_bit, true);
+		bit_vector_set(&projectile->projectile.flags, _projectile_skips_material_effects_bit, true);
 		effect_slot = _effect_slot_detonate;
 		break;
 	case _response_vanish:

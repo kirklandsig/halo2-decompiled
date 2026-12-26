@@ -12,7 +12,7 @@ struct s_actor_firing_position_state
 {
 	short position_change_ticks; /* Set to five seconds when the chosen position changes. */
 	short dialogue_delay_ticks; /* Ticks until the next attempt to call out the target. */
-	short movement_delay_ticks; /* On expiry a grounded actor at its post drops the movement goal. */
+	short movement_goal_reset_ticks; /* On expiry a grounded actor at its post drops the movement goal. */
 	bool has_failed_search;
 	bool needs_new_position;
 	bool is_inside_minimum_range; /* Measured from the chosen firing position to the target. */

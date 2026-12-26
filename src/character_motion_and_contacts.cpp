@@ -192,7 +192,7 @@ void character_physics_update_contacts(void *physics, s_biped_physics_result *re
 		break;
 	case _biped_physics_animation:
 	case _biped_physics_vertical_animation:
-		state->mode_state.tracked_position = input->offset;
+		state->mode_state.tracked_position = input->position_vector;
 		break;
 	case _biped_physics_lunge:
 		break;
@@ -227,11 +227,11 @@ struct s_physics_movement_settings
 	real forward;
 	real backward;
 	real sideways;
-	real speed;
+	real acceleration;
 	real crouched_forward;
 	real crouched_backward;
 	real crouched_sideways;
-	real crouched_speed;
+	real crouched_acceleration;
 	long direct_acceleration_bits;
 };
 
@@ -273,7 +273,7 @@ void character_physics_set_walking_input(s_biped_movement_input *movement_input,
 			state->velocity.i = settings->backward * remaining + settings->crouched_backward * blend;
 		state->velocity.j = settings->sideways * remaining + settings->crouched_sideways * blend;
 		state->velocity.k = 0.0f;
-		state->acceleration = settings->speed * remaining + settings->crouched_speed * blend;
+		state->acceleration = settings->acceleration * remaining + settings->crouched_acceleration * blend;
 		state->direct_acceleration_bits = settings->direct_acceleration_bits;
 		if (is_limited)
 		{
@@ -293,7 +293,7 @@ struct s_contact_dispatch_output
 {
 	long field_0;
 	long direction;
-	bool forced;
+	bool may_interrupt;
 };
 
 // Chooses the direction of the movement animation for the current mode. Snapping to the facing goal
@@ -304,7 +304,7 @@ void character_physics_select_animation_direction(const byte *state, s_contact_d
 	if (((s_biped_movement_input const *)movement_input)->low_flags & k_movement_input_facing_goal_reached_flag)
 	{
 		output->direction = _movement_direction_idle;
-		output->forced = true;
+		output->may_interrupt = true;
 	}
 	else
 	{

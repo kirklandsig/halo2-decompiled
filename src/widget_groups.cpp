@@ -164,11 +164,11 @@ void widget_get_child_bounds(c_ui_widget *widget, s_widget_bounds *bounds)
 
 		if (child->type == _ui_widget_image)
 		{
-			excluded_from_bounds = bitmap_widget_is_outside_bounds((c_ui_image *)child);
+			excluded_from_bounds = bitmap_widget_is_excluded_from_bounds((c_ui_image *)child);
 		}
 		else if (child->type == _ui_widget_emblem)
 		{
-			excluded_from_bounds = emblem_widget_is_outside_bounds((c_emblem_widget *)child);
+			excluded_from_bounds = emblem_widget_is_excluded_from_bounds((c_emblem_widget *)child);
 		}
 		else
 		{

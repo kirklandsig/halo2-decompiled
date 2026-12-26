@@ -65,10 +65,10 @@ bool __stdcall vehicle_find_moving_near_player(long *vehicle_index);
    player's unit. Skips that unit's parent and writes the first matching index only on success. */
 bool __stdcall vehicle_find_wreck_pending_damage(long *vehicle_index);
 
-/* Does nothing without driver power. Otherwise scales the impulse by the tag's lift.
-   On differential or wheel drive, if most contacts grip and the impulse points against the vehicle's
+/* Does nothing without driver power. Otherwise scales the change in velocity from gravity by the tag's lift.
+   On differential or wheel drive, if most contacts grip and gravity pulls against the vehicle's
    up axis, only 45 percent of the component perpendicular to that axis remains. In boosted flight
-   the whole impulse also scales by one minus the absolute throttle. */
-void __fastcall vehicle_scale_impulse(long vehicle_index, vector3f *impulse);
+   the whole change also scales by one minus the absolute throttle. */
+void __fastcall vehicle_scale_gravity(long vehicle_index, vector3f *gravity_change);
 
 #endif

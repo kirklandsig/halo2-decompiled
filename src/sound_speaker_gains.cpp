@@ -34,10 +34,10 @@ static point3f const g_sound_speaker_direction_table[k_sound_speaker_count] =
 };
 
 // The speakers use the distance d between the tips of the sound and speaker vectors.
-// With linear set, gain is 1 - (d / 2)^2 clamped to [0, 1]. Otherwise it is exp(-0.2 * 2^d).
+// With use_squared_distance set, gain is 1 - (d / 2)^2 clamped to [0, 1]. Otherwise it is exp(-0.2 * 2^d).
 // Other speaker numbers give a gain of 1.
 // @retail 0x192b90
-real sound_speaker_get_gain(point3f const *direction, long speaker, bool linear)
+real sound_speaker_get_gain(point3f const *direction, long speaker, bool use_squared_distance)
 {
 	real attenuation = 0.0f;
 	long clamped = speaker < 0 ? 0 : (speaker > k_sound_speaker_count - 1 ? k_sound_speaker_count - 1 : speaker);
@@ -46,7 +46,7 @@ real sound_speaker_get_gain(point3f const *direction, long speaker, bool linear)
 	{
 		vector3f delta;
 
-		if (linear)
+		if (use_squared_distance)
 		{
 			real x = (direction->x - g_sound_speaker_direction_table[speaker].x) * 0.5f;
 			real y = (direction->y - g_sound_speaker_direction_table[speaker].y) * 0.5f;
@@ -75,13 +75,13 @@ real sound_speaker_get_gain(point3f const *direction, long speaker, bool linear)
 // Returns front left, front right, rear left and rear right, in that order. The last value is stored on its own to
 // match the original's code.
 // @retail 0x192ce0
-void sound_get_four_speaker_gains(point3f const *direction, real *gains, bool linear)
+void sound_get_four_speaker_gains(point3f const *direction, real *gains, bool use_squared_distance)
 {
 	real speaker_gains[k_sound_speaker_count];
 	long i;
 
 	for (i = 0; i < k_sound_corner_speaker_count; i++)
-		speaker_gains[i] = sound_speaker_get_gain(direction, i, linear);
+		speaker_gains[i] = sound_speaker_get_gain(direction, i, use_squared_distance);
 
 	for (i = 0; i < (long)_sound_speaker_rear_right; i++)
 		gains[i] = speaker_gains[i];
@@ -90,10 +90,10 @@ void sound_get_four_speaker_gains(point3f const *direction, real *gains, bool li
 
 // The same for all five speakers. The center one comes last.
 // @retail 0x192d40
-void sound_get_five_speaker_gains(point3f const *direction, real *gains, bool linear)
+void sound_get_five_speaker_gains(point3f const *direction, real *gains, bool use_squared_distance)
 {
 	long i;
 
 	for (i = 0; i < k_sound_speaker_count; i++)
-		gains[i] = sound_speaker_get_gain(direction, i, linear);
+		gains[i] = sound_speaker_get_gain(direction, i, use_squared_distance);
 }

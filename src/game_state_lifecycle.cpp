@@ -37,7 +37,7 @@ void game_state_map_begin(void)
 	game_state_protect_memory(game_state_globals.base_address);
 
 	game_state_globals.flag1 = true;
-	game_state_globals.has_valid_save = false;
+	game_state_globals.has_selected_save = false;
 	game_state_globals.has_previous_save = false;
 	memset(game_state_globals.saved_headers, 0, sizeof(game_state_globals.saved_headers));
 
@@ -65,7 +65,7 @@ void game_state_bsp_begin(void)
 // @retail 0x123ed0
 void game_state_count_quick_reverts(void)
 {
-	if (game_state_globals.has_valid_save && game_state_globals.has_previous_save)
+	if (game_state_globals.has_selected_save && game_state_globals.has_previous_save)
 	{
 		dword ticks_since_save = g_game_time_globals->game_time - game_state_globals.time;
 
@@ -75,7 +75,7 @@ void game_state_count_quick_reverts(void)
 			{
 				// Retire the newer checkpoint so the next revert cannot switch back to it.
 				game_state_globals.slot = (game_state_globals.slot + 1) % (long)k_checkpoint_slot_count;
-				game_state_globals.has_valid_save = true;
+				game_state_globals.has_selected_save = true;
 				game_state_globals.has_previous_save = false;
 			}
 			return;

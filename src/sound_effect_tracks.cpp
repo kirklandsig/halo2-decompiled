@@ -18,7 +18,7 @@
 #include "sound_driver_channels.h"
 #include "layout_checks.h"
 
-#define k_minimum_track_duration_seconds 0.001f
+#define k_minimum_curve_duration_seconds 0.001f
 
 enum e_sound_effect_track
 {
@@ -276,8 +276,8 @@ void __stdcall sound_effect_tracks_update(real elapsed)
 			case _sound_effect_track_damage:
 				{
 					s_damage_screen_response *entry = sound_track_definition_entry(track);
-					real duration = entry->duration > k_minimum_track_duration_seconds ?
-						entry->duration : k_minimum_track_duration_seconds;
+					real duration = entry->duration > k_minimum_curve_duration_seconds ?
+						entry->duration : k_minimum_curve_duration_seconds;
 					update.scale = sound_track_function_at_time(&entry->scale, track->elapsed_time / duration);
 					update.handle = sound_platform_playback_from_label(entry->label);
 					finished = track->elapsed_time > entry->duration;

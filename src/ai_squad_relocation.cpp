@@ -89,14 +89,14 @@ void ai_relocate_disabled_units(long ai_index)
 						candidates[candidate_count++] = candidate_index;
 				}
 
-				// A script can change previous_squad_index while the actor is unassigned.
+				// A script can change intended_squad_index while the actor is unassigned.
 				long unassigned_actor_index = g_ai_shared_state->first_unassigned_actor_index;
 				while (unassigned_actor_index != NONE)
 				{
 					long candidate_index = unassigned_actor_index;
 					s_actor_view *candidate_actor = (s_actor_view *)actor_datum_get(candidate_index);
 					if (!actor_can_activate(candidate_index) && candidate_actor->unit_index != NONE &&
-						candidate_actor->previous_squad_index == squad_iterator.squad_index)
+						candidate_actor->intended_squad_index == squad_iterator.squad_index)
 						candidates[candidate_count++] = candidate_index;
 					unassigned_actor_index = candidate_actor->next_actor_index;
 				}
@@ -164,7 +164,7 @@ void ai_relocate_disabled_units(long ai_index)
 						moved_count++;
 						if (actor_update_bsp_locations(actor_index))
 						{
-							if (actor->previous_squad_index == squad_iterator.squad_index)
+							if (actor->intended_squad_index == squad_iterator.squad_index)
 							{
 								actor_remove_from_unassigned_list(actor_index);
 								squad_add_actor(actor_index, (short)squad_iterator.squad_index, true);
@@ -172,7 +172,7 @@ void ai_relocate_disabled_units(long ai_index)
 						}
 						else if (actor->squad_index == squad_iterator.squad_index)
 						{
-							actor->previous_squad_index = squad_iterator.squad_index;
+							actor->intended_squad_index = squad_iterator.squad_index;
 							squad_remove_actor(actor_index, false);
 							if (g_ai_shared_state->active)
 							{

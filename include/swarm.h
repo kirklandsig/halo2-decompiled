@@ -155,7 +155,7 @@ struct s_swarm_object
 	word is_silent_kill_pending : 1;
 	word : 9;
 	byte unknown10c[0x12c - 0x10c];
-	word orientation_pending : 1;     /* the creature follows its orientation request */
+	word is_controlled : 1;     /* the creature follows its orientation request */
 	word : 4;
 	word is_airborne : 1;
 	word : 10;

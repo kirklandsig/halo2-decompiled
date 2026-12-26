@@ -96,9 +96,9 @@ void __stdcall joint_leave(long actor_index, s_slot *slot);
 /* Advance the joint and run the update callback. False ends this actor's participation. */
 bool __stdcall joint_update(long actor_index, s_slot *slot);
 
-/* Run the optional activation or deactivation callback. Deactivation keeps the place in the joint. */
-void __stdcall joint_activate(long actor_index, s_slot *slot);
-void __stdcall joint_deactivate(long actor_index, s_slot *slot);
+/* Run the behavior's own callback of the same name, if it has one. */
+void __stdcall joint_tick(long actor_index, s_slot *slot);
+void __stdcall joint_update_controls(long actor_index, s_slot *slot);
 
 /* Join or start a group with the same success conditions. Groups share joint_leave. */
 bool __stdcall joint_initiate_b(long actor_index, s_slot *slot);

@@ -33,7 +33,7 @@ one track form a ring. More than one can play during a crossfade.
 Track phases 0, 1 and 2 play the normal start, loop and end. Phases 3, 4 and 6 play their
 alternates. Phase 5 leads back to the normal loop.
 
-`looping_sounds_update` clears each track's `voice_start_count` before voice assignment.
+`looping_sounds_update` clears each track's `voice_notification_count` before voice assignment.
 When a sound gets or keeps a voice, `sound_playbacks_assign_voices` calls
 `looping_sound_track_notify` if the source is still present. The callback increments the
 count if the loop still exists and the sound is not fading out.

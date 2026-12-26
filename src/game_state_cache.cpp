@@ -26,7 +26,7 @@ enum
 
 char const *g_game_state_cache_path_format = g_game_state_cache_path_template;
 
-bool g_game_state_cache_allocated;
+bool g_game_state_cache_allocation_attempted;
 s_game_state_cache g_game_state_cache;
 
 // Allocates the game state as one block: cpu_size bytes followed by gpu_size bytes.
@@ -39,11 +39,11 @@ void *game_state_cache_allocate(long cpu_size, long gpu_size)
 
 	g_game_state_cache.memory = (dword)memory;
 	g_game_state_cache.size = size;
-	g_game_state_cache_allocated = true;
+	g_game_state_cache_allocation_attempted = true;
 	return memory;
 }
 
-// Try both slots. files_open records the attempt even when a file cannot be opened or resized.
+// Try both slots. files_open_attempted records the attempt even when a file cannot be opened or resized.
 // @retail 0x214f80
 void game_state_cache_files_open(void)
 {
@@ -66,7 +66,7 @@ void game_state_cache_files_open(void)
 			async_wait_until_done(&done, false);
 		}
 	}
-	g_game_state_cache.files_open = true;
+	g_game_state_cache.files_open_attempted = true;
 }
 
 // Waits for each file to close before requesting the next close, yielding while it waits.
@@ -86,7 +86,7 @@ void game_state_cache_files_close(void)
 			}
 		}
 	}
-	g_game_state_cache.files_open = false;
+	g_game_state_cache.files_open_attempted = false;
 }
 
 /* Ends a background write: notes whether all of it was written and gives the borrowed memory back. */

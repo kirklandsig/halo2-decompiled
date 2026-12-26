@@ -377,7 +377,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 	{
 		buffer.text[0] = 0;
 		game_engine_score_to_text(statborg_get_team_score(event->cause_team), buffer.text);
-		count = unicode_string_vsnprintf(destination, remaining, L"%s", buffer.text);
+		count = unicode_string_format_get_length(destination, remaining, L"%s", buffer.text);
 		if (count < 0)
 			count = remaining;
 	}
@@ -402,7 +402,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 		else
 			unicode_string_format(buffer.text, L"%d", best_score);
 
-		count = unicode_string_vsnprintf(destination, remaining, L"%s", buffer.text);
+		count = unicode_string_format_get_length(destination, remaining, L"%s", buffer.text);
 		if (count < 0)
 			count = remaining;
 	}
@@ -417,7 +417,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 			{
 				buffer.text[0] = 0;
 				game_engine_score_to_text(game_engine_get_individual_score(player_index), buffer.text);
-				count = unicode_string_vsnprintf(destination, remaining, L"%s", buffer.text);
+				count = unicode_string_format_get_length(destination, remaining, L"%s", buffer.text);
 				if (count < 0)
 					count = remaining;
 			}
@@ -434,7 +434,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 				long team = player->team;
 				buffer.text[0] = 0;
 				game_engine_score_to_text(statborg_get_team_score(team), buffer.text);
-				count = unicode_string_vsnprintf(destination, remaining, L"%s", buffer.text);
+				count = unicode_string_format_get_length(destination, remaining, L"%s", buffer.text);
 				if (count < 0)
 					count = remaining;
 			}
@@ -447,7 +447,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 		long score = g_current_game->score_to_win;
 		buffer.text[0] = 0;
 		game_engine_score_to_text(score, buffer.text);
-		count = unicode_string_vsnprintf(destination, remaining, L"%s", buffer.text);
+		count = unicode_string_format_get_length(destination, remaining, L"%s", buffer.text);
 		if (count < 0)
 			count = remaining;
 	}
@@ -459,7 +459,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 		if (player_index != NONE)
 		{
 			s_player_datum *player = event_player_get(player_index);
-			count = unicode_string_vsnprintf(destination, remaining, L"%d", player->respawn_seconds);
+			count = unicode_string_format_get_length(destination, remaining, L"%d", player->respawn_seconds);
 			if (count < 0)
 				count = remaining;
 		}
@@ -470,7 +470,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 		if (player_index != NONE)
 		{
 			long lives = event_player_get(player_index)->remaining_life_count;
-			count = unicode_string_vsnprintf(destination, remaining, L"%d", lives);
+			count = unicode_string_format_get_length(destination, remaining, L"%d", lives);
 			if (count < 0)
 				count = remaining;
 		}
@@ -479,7 +479,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 	else if (!wcsncmp(L"#switch_side_time", token, token_length))
 	{
 		long seconds = (short)g_multiplayer_match_state->round_time;
-		count = unicode_string_vsnprintf(destination, remaining, L"%d", seconds);
+		count = unicode_string_format_get_length(destination, remaining, L"%d", seconds);
 		if (count < 0)
 			count = remaining;
 	}

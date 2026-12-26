@@ -191,7 +191,7 @@ struct s_particle_motion_rule
    bipeds. */
 enum
 {
-	k_particles_hit_level_flag = 1,  /* counts as one of the four and adds nothing */
+	k_particles_test_collision_flag = 1,  /* counts as one of the four and adds nothing */
 	k_particles_hit_structure_flag = 2,  /* the level's surfaces and instances */
 	k_particles_hit_fog_planes_flag = 4,
 	k_particles_hit_scenery_flag = 8,
@@ -611,7 +611,7 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
 			if (collision_flags & (k_collision_biped_flag | k_collision_vehicle_flag | k_collision_scenery_flag))
 				collision_flags |= k_collision_with_objects_flag;
 			// This skips the trace for particles set to hit only vehicles or bipeds.
-			if (!(collision_mode & k_particles_hit_level_flag) && !hits_structure &&
+			if (!(collision_mode & k_particles_test_collision_flag) && !hits_structure &&
 				!(collision_mode & k_particles_hit_fog_planes_flag) && !(collision_mode & k_particles_hit_scenery_flag))
 			{
 				particle->flags &= ~k_particle_touches_surface_flag;

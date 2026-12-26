@@ -25,7 +25,7 @@
 
 /* Returns the root object to ignore in the sight test, or NONE if the viewer has no unit.
    A vehicle carrying the viewer can be the root. */
-static __forceinline long marker_viewer_unit(void)
+static __forceinline long marker_viewer_root(void)
 {
 	long unit_index;
 
@@ -153,7 +153,7 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 		{
 			s_marker_collision_result collision;
 			collision.material_type = NONE;
-			long viewer_root_index = marker_viewer_unit();
+			long viewer_root_index = marker_viewer_root();
 			if (collision_trace_between_points(k_collision_sight_line_mask, &g_render_view_storage.camera.position,
 				&point, viewer_root_index, list->ignored_object_index, (s_collision_test_result *)&collision))
 				placement.is_blocked = true;

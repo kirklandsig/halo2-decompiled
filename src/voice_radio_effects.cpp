@@ -133,7 +133,7 @@ void c_voice_observer::play_radio_effect(long player_index, long radio_effect_in
 
 // Speaking extends the silence timer but never the overall time limit.
 // @retail 0x57790
-bool voice_observer_talked_recently(c_voice_observer *observer, long player_index)
+bool voice_observer_radio_is_open(c_voice_observer *observer, long player_index)
 {
 	long start_tick = observer->talk_start_time[player_index];
 
@@ -275,7 +275,7 @@ void __stdcall voice_observer_update_local_talkers(c_voice_observer *observer)
 						{
 							voice_observer_update_talk_button(observer, local, (short)controller);
 							// In games without sides, every remote player in the world qualifies.
-							if (voice_observer_talked_recently(observer, local))
+							if (voice_observer_radio_is_open(observer, local))
 							{
 								for (long other = 0; other < MAXIMUM_PLAYERS_PER_SESSION; other++)
 								{
@@ -358,7 +358,7 @@ void voice_observer_compute_mix_bins(long listener_index, c_voice_observer *obse
 			// One of the five speakers has to drop out of the four-bin mix.
 			vector3f_normalize_get_length((vector3f *)&direction);
 			real gains[k_sound_speaker_count];
-			sound_get_five_speaker_gains(&direction, gains, observer->uses_linear_gain);
+			sound_get_five_speaker_gains(&direction, gains, observer->uses_squared_distance_gain);
 			real selected_gains[k_sound_speaker_count - 1];
 			real lowest_gain = gains[_sound_speaker_front_left];
 			for (long i = 0; i < k_sound_speaker_count; i++)

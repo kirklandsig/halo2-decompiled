@@ -1046,7 +1046,7 @@ struct s_wind_noise_settings
 {
 	real unknown00[4];
 	real noise_scale;
-	real noise_period;
+	real noise_rate;
 	real damping;
 };
 
@@ -1070,7 +1070,7 @@ void level_wind_sample_cell(short cell_index, real const *position, byte flags, 
 			if (!(mode & k_wind_keep_direction_flag))
 				noise_scale = tag->noise_scale;
 			vector3f noise;
-			level_wind_sample_noise(&noise, position, tag->noise_scale * cell->interpolation, tag->noise_period);
+			level_wind_sample_noise(&noise, position, tag->noise_scale * cell->interpolation, tag->noise_rate);
 			out->i = cell->direction.i * (1.0f - noise_scale) + noise.i;
 			out->j = cell->direction.j * (1.0f - noise_scale) + noise.j;
 			out->k = cell->direction.k * (1.0f - noise_scale) + noise.k;

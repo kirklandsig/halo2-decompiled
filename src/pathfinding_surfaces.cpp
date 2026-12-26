@@ -119,13 +119,13 @@ struct s_tree2d_node
 	long back;
 };
 
-/* the 2d trees of the pathfinding data: leaves holds the root of the tree of each structure surface, nodes
-   the nodes of all trees */
+/* the 2d trees of the pathfinding data: surface_roots holds the root of the tree of each structure surface,
+   nodes the nodes of all trees */
 struct s_tree2d
 {
 	byte unknown00[0x10];
-	long leaf_count;
-	long *leaves;
+	long surface_root_count;
+	long *surface_roots;
 	long node_count;
 	s_tree2d_node *nodes;
 };
@@ -163,8 +163,8 @@ long *pathfinding_get_surface_root(s_tree2d const *tree, long index, long object
 {
 	long *result = 0;
 
-	if (object_index == NONE && index >= 0 && index < tree->leaf_count)
-		result = &tree->leaves[index];
+	if (object_index == NONE && index >= 0 && index < tree->surface_root_count)
+		result = &tree->surface_roots[index];
 	return result;
 }
 
@@ -248,7 +248,7 @@ bool pathfinding_sector_has_broken_surface(s_pathfinding_data const *pathfinding
 			if (flags->flags & k_collision_surface_breakable_flag)
 			{
 				dword bit = flags->bit;
-				dword *bits = (dword *)breakable_surface_intact_mask(record->object_index);
+				dword *bits = (dword *)breakable_surface_intact_mask(record->linked_edge_or_instance_index);
 
 				result = (bits[bit >> 5] & (1 << (bit & 31))) == 0;
 			}
@@ -278,7 +278,7 @@ s_pathfinding_edge *pathfinding_edge_iterator_next(s_edge_iterator *iterator)
 		{
 			iterator->edge_index = (word)surface->index;
 			edge = &iterator->pathfinding->edges[iterator->edge_index];
-			iterator->forward = edge->surface == iterator->surface;
+			iterator->forward = edge->second_sector_index == iterator->sector_index;
 			goto found;
 		}
 	}
@@ -288,7 +288,7 @@ s_pathfinding_edge *pathfinding_edge_iterator_next(s_edge_iterator *iterator)
 		iterator->edge_index = iterator->next_edge_index;
 		iterator->previous_surface_index = NONE;
 		edge = &iterator->pathfinding->edges[iterator->edge_index];
-		iterator->forward = edge->surface == iterator->surface;
+		iterator->forward = edge->second_sector_index == iterator->sector_index;
 		iterator->next_edge_index = edge->next_edges[iterator->forward];
 		if (iterator->next_edge_index == iterator->first_edge_index)
 			iterator->next_edge_index = (word)NONE;

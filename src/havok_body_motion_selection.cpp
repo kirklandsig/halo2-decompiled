@@ -87,7 +87,7 @@ public:
 // Each column of the 3 by 3 matrix occupies a four-component vector.
 struct s_havok_body_inertia_matrix
 {
-	float rows[3][4];
+	float columns[3][4];
 };
 
 // Keyframed motion ignores mass, inertia and centre of mass. Any-dynamic motion selects sphere motion if
@@ -116,9 +116,9 @@ static c_havok_body_motion *__cdecl havok_body_create_motion(int kind, void cons
 		break;
 	case _havok_motion_kind_any_dynamic:
 	{
-		float const x = inertia_matrix->rows[0][0];
-		float const y = inertia_matrix->rows[1][1];
-		float const z = inertia_matrix->rows[2][2];
+		float const x = inertia_matrix->columns[0][0];
+		float const y = inertia_matrix->columns[1][1];
+		float const z = inertia_matrix->columns[2][2];
 		float const sum = x + y + z;
 		float const spread = (float)fabs(x - y) + (float)fabs(y - z) + (float)fabs(x - z);
 		if (spread < sum * 0.1f)
@@ -194,7 +194,7 @@ c_havok_rigid_body::c_havok_rigid_body(s_havok_body_description const *descripti
 // The old motion supplies the inertia matrix for the new motion.
 struct s_havok_saved_inertia
 {
-	__m128 rows[3];
+	__m128 columns[3];
 };
 
 // Dynamic motion excludes both keyframed and fixed motion.

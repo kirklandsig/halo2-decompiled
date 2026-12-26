@@ -50,7 +50,7 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 		entry->tag = tag;
 		entry->transform_table_handle = transform_table_handle;
 		entry->render_flags = (entry->render_flags & k_visible_entry_lightmap_kind_mask) | (flags & k_visible_entry_flags_mask) |
-			(((dword)matrix_count & k_visible_entry_node_count_mask) << k_visible_entry_node_count_shift);
+			(((dword)matrix_count & k_visible_entry_matrix_count_mask) << k_visible_entry_matrix_count_shift);
 		VISIBLE_ENTRY_OBJECT(entry) = object;
 		VISIBLE_ENTRY_OPACITY(entry) = opacity;
 		VISIBLE_ENTRY_TRANSFORM(entry) = (transform4x3f const *)instance_transform;

@@ -23,7 +23,7 @@ enum
 	k_wma_packet_shift = 16,
 	k_wma_decoder_option = 1, // Both decoder creation paths pass this value.
 	k_adpcm_bytes_per_channel_block = 36,
-	k_smallest_pcm_packet_size = 2 * k_adpcm_bytes_per_channel_block,
+	k_smallest_adpcm_packet_size = 2 * k_adpcm_bytes_per_channel_block,
 	k_sound_stream_creation_flag = 0x20000000,
 	k_envelope_full_sustain = 0xff,
 	k_speaker_pair_entries = 2,
@@ -64,7 +64,7 @@ public:
 };
 
 // ADPCM packets point into the sound cache until the device returns the chunk.
-class c_pcm_codec : public c_sound_stream_codec
+class c_adpcm_codec : public c_sound_stream_codec
 {
 public:
 	virtual void mark_cache_usage(s_sound_stream *stream, s_sound_cache_usage *usage);
@@ -76,7 +76,7 @@ public:
 };
 
 c_wma_codec g_sound_stream_wma_codec;
-c_pcm_codec g_sound_stream_pcm_codec;
+c_adpcm_codec g_sound_stream_adpcm_codec;
 
 PRIVATE DWORD CALLBACK wma_codec_read_callback(LPVOID context, DWORD offset, DWORD byte_count, LPVOID *chunk_bytes);
 
@@ -450,7 +450,7 @@ static inline void bit_vector_or_flag(dword *vector, long index)
 
 // Marks the cache entries of the chunks that the stream is playing from.
 // @retail 0x2ae940
-void c_pcm_codec::mark_cache_usage(s_sound_stream *stream, s_sound_cache_usage *usage)
+void c_adpcm_codec::mark_cache_usage(s_sound_stream *stream, s_sound_cache_usage *usage)
 {
 	for (long index = 0; index < stream->chunk_count; index++)
 	{
@@ -466,12 +466,12 @@ void c_pcm_codec::mark_cache_usage(s_sound_stream *stream, s_sound_cache_usage *
 // Back up the start offset if needed to leave at least one stereo ADPCM block or two mono blocks.
 // The completion callback gets the chunk back through hCompletionEvent.
 // @retail 0x2ae9d0
-bool c_pcm_codec::get_packet(s_sound_stream *stream, XMEDIAPACKET *packet)
+bool c_adpcm_codec::get_packet(s_sound_stream *stream, XMEDIAPACKET *packet)
 {
 	s_sound_chunk *chunk = stream->chunks[stream->started_count];
 	byte *chunk_bytes = sound_cache_chunk_get_data(chunk);
 
-	long offset = MIN(stream->offset, MAX((long)SOUND_CHUNK_SIZE(chunk) - k_smallest_pcm_packet_size, 0));
+	long offset = MIN(stream->offset, MAX((long)SOUND_CHUNK_SIZE(chunk) - k_smallest_adpcm_packet_size, 0));
 
 	packet->pdwCompletedSize = NULL;
 	packet->pdwStatus = NULL;
@@ -484,7 +484,7 @@ bool c_pcm_codec::get_packet(s_sound_stream *stream, XMEDIAPACKET *packet)
 }
 
 // @retail 0x2aea50
-void c_pcm_codec::packet_submitted(s_sound_stream *stream, XMEDIAPACKET *packet)
+void c_adpcm_codec::packet_submitted(s_sound_stream *stream, XMEDIAPACKET *packet)
 {
 	stream->started_count++;
 	stream->offset = 0;
@@ -492,7 +492,7 @@ void c_pcm_codec::packet_submitted(s_sound_stream *stream, XMEDIAPACKET *packet)
 
 // Undoes the reference that get_packet counted on the chunk.
 // @retail 0x2aea80
-void c_pcm_codec::packet_failed(s_sound_stream *stream, XMEDIAPACKET *packet)
+void c_adpcm_codec::packet_failed(s_sound_stream *stream, XMEDIAPACKET *packet)
 {
 	s_sound_cache_entry *entry = SOUND_CACHE_ENTRY(stream->chunks[stream->started_count]->cache_index);
 	if (entry->reference_count)
@@ -503,7 +503,7 @@ void c_pcm_codec::packet_failed(s_sound_stream *stream, XMEDIAPACKET *packet)
 
 // Takes a completed chunk from the stream, even on failure, and undoes the reference that get_packet counted.
 // @retail 0x2aeac0
-void c_pcm_codec::chunk_finished(s_sound_stream *stream, s_sound_chunk *chunk, long completion_status)
+void c_adpcm_codec::chunk_finished(s_sound_stream *stream, s_sound_chunk *chunk, long completion_status)
 {
 	sound_stream_release_chunk(stream, chunk);
 
@@ -515,7 +515,7 @@ void c_pcm_codec::chunk_finished(s_sound_stream *stream, s_sound_chunk *chunk, l
 }
 
 // @retail 0x2aeb00
-bool c_pcm_codec::can_submit(s_sound_stream *stream, bool submitted)
+bool c_adpcm_codec::can_submit(s_sound_stream *stream, bool submitted)
 {
 	return stream->chunk_count > stream->started_count;
 }

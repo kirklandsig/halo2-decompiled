@@ -7,11 +7,11 @@
 #include "base_definitions.h"
 #include "saved_game_storage.h"
 
-/* The worker watches for cancellation. The caller view in s_saved_game_read watches progress instead.
+/* The worker watches for cancellation. The caller view in s_saved_game_file_task_view watches progress instead.
    The caller keeps the task and data buffers alive until done. A queued job can still fail.
    The menu checks succeeded first. A failed copy can leave error at _saved_game_error_none.
    A successful auxiliary read leaves error at _saved_game_error_failed.
-   The menu reads progress through the volatile field in s_saved_game_read. A batch uses
+   The menu reads progress through the volatile field in s_saved_game_file_task_view. A batch uses
    s_storage_request for the task prefix and its own copy of the data. */
 struct s_saved_game_file_task
 {

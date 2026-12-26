@@ -39,7 +39,7 @@ extern long g_font_active_locale;
 char const *g_font_maps_directory;
 
 long g_font_index_table[k_font_table_slot_count];
-bool g_fonts_loaded;
+bool g_font_table_load_attempted;
 
 static inline void csstrncpy(char *destination, char const *source, long size)
 {
@@ -428,7 +428,7 @@ long __stdcall font_header_read_work(s_async_task *task)
 		entry->file.handle = CreateFileA(path, GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_FLAG_RANDOM_ACCESS, NULL);
 		if (entry->file.handle == INVALID_HANDLE_VALUE)
 		{
-			entry->pending = finished;
+			entry->is_requested = finished;
 			finished = true;
 		}
 	}
@@ -450,9 +450,9 @@ void font_header_load(long file_index, char const *name, bool wait)
 	s_font_cache_entry *entry = &g_font_loading_storage.entries[file_index];
 	s_async_task task;
 
-	// The pending flag is set before task setup to match the original's code.
+	// is_requested is set before task setup to match the original's code.
 	// A failed open clears it. Reading the header leaves it set.
-	*(volatile bool *)&entry->pending = true;
+	*(volatile bool *)&entry->is_requested = true;
 	memset(&task, 0, sizeof(task));
 	csstrncpy(task.font_header_load.name, name, sizeof(task.font_header_load.name));
 	task.font_header_load.font_index = file_index;
@@ -473,14 +473,14 @@ void font_header_load(long file_index, char const *name, bool wait)
 }
 
 // Gets the header for a file index, waiting if needed. Returns NULL for an out-of-range index or an
-// entry with neither pending nor done set. A completed task can still have failed to open the file.
+// entry with neither is_requested nor done set. A completed task can still have failed to open the file.
 // @retail 0x1224c0
 s_font_header *font_get(long file_index)
 {
 	s_font_cache_entry *entry = &g_font_loading_storage.entries[file_index];
 	s_font_header *result = NULL;
 
-	if (file_index >= 0 && file_index < k_maximum_font_count && (entry->done || entry->pending))
+	if (file_index >= 0 && file_index < k_maximum_font_count && (entry->done || entry->is_requested))
 	{
 		if (!entry->done)
 		{

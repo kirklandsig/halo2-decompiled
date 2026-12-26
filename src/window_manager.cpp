@@ -895,7 +895,7 @@ void online_task_screen_open(long controller_index, long task_index, long poll_t
 		(long)online_task_screen_load);
 	screen = (c_online_task_screen *)parameters.load(&parameters);
 	screen->task_index = task_index;
-	screen->finished = (online_task_screen_callback)poll_task;
+	screen->poll_task = (online_task_screen_callback)poll_task;
 	screen->cancelled = (online_task_screen_callback)cancelled;
 	*(long *)screen->callback_argument = callback_argument;
 }
@@ -999,7 +999,7 @@ void window_manager_dispose_old_map(void)
 	g_window_manager.profile_edit.profile_index = NONE;
 	g_window_manager.main_menu_music.sound_index = NONE;
 	g_window_manager.active = false;
-	g_window_manager.main_menu_music.playing = 0;
+	g_window_manager.main_menu_music.applied_request = 0;
 	g_window_manager.main_menu_music.wanted = 0;
 	g_window_manager.main_menu_music.time = 0;
 	g_window_manager.main_menu_music.enabled = 0;

@@ -187,7 +187,7 @@ struct s_player_action
 	long aimed_player_index;
 	point3f target_point;
 	s_player_targeting_weights targeting_weights;
-	byte motion_sensor_active;
+	byte has_reported_motion;
 	byte unknown59[3];
 };
 CHECK_SIZE(s_player_action, 0x5c);
@@ -224,6 +224,6 @@ CHECK_OFFSET(s_player_action, target_marker_index, 0x38);
 CHECK_OFFSET(s_player_action, aimed_player_index, 0x3c);
 CHECK_OFFSET(s_player_action, target_point, 0x40);
 CHECK_OFFSET(s_player_action, targeting_weights, 0x4c);
-CHECK_OFFSET(s_player_action, motion_sensor_active, 0x58);
+CHECK_OFFSET(s_player_action, has_reported_motion, 0x58);
 
 #endif

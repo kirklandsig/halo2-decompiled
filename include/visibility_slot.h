@@ -38,7 +38,7 @@ struct s_slot_key
 	byte for_first_person;
 	union
 	{
-		long player_index;
+		long view_index;
 		real amount; /* water_test_visibility reuses the place for the visible fraction */
 	};
 	long kind;
@@ -50,7 +50,7 @@ struct s_slot_key
 struct s_visibility_slot
 {
 	dword for_first_person : 1;
-	dword player_index : 2;
+	dword view_index : 2;
 	dword kind : 3;  /* e_visibility_slot_kind */
 	dword owner_index : 12;  /* object, effect or light index, zero for sky and water */
 	dword flare_index : 6;  /* place of the flare within its owner */
@@ -63,7 +63,7 @@ struct s_visibility_slot
 	byte data[k_visibility_slot_data_size];  /* flare record or pointer to the water plane */
 };
 
-/* The renderer shares the slots among players. count is one past the highest slot allocated so far.
+/* The renderer shares the slots among views. count is one past the highest slot allocated so far.
    Releasing a slot leaves count unchanged.
    Three bitsets take turns marking the slots tested each frame. The renderer checks for results
    two frames later. A slot's bits stay set until the slot is released. */

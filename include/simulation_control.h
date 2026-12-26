@@ -101,7 +101,7 @@ struct s_simulation_control_packet
 	union
 	{
 		bool motion_sensor_active_bool;
-		byte motion_sensor_active; /* The player's unit moves fast enough to show on the motion sensor. */
+		byte has_reported_motion; /* The player's unit moves fast enough to show on the motion sensor. */
 	};
 	byte unknown33[0x1];
 };
@@ -126,7 +126,7 @@ CHECK_OFFSET(s_simulation_control_packet, send_aim_target, 0x1c);
 CHECK_OFFSET(s_simulation_control_packet, aim_target, 0x20);
 CHECK_OFFSET(s_simulation_control_packet, did_dry_fire, 0x30);
 CHECK_OFFSET(s_simulation_control_packet, dry_fire, 0x30);
-CHECK_OFFSET(s_simulation_control_packet, motion_sensor_active, 0x32);
+CHECK_OFFSET(s_simulation_control_packet, has_reported_motion, 0x32);
 CHECK_OFFSET(s_simulation_control_packet, motion_sensor_active_bool, 0x32);
 
 /* The player's machine reports the root object's world position, orientation and velocities.

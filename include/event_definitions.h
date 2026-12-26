@@ -264,7 +264,7 @@ class c_projectile_impact_effect_event : public c_projectile_impact_event
 {
 public:
 	virtual long v0() { return _simulation_event_projectile_impact; }
-	virtual long v2() { return (long)offsetof(s_projectile_impact_payload, has_stopped); }
+	virtual long v2() { return (long)offsetof(s_projectile_impact_payload, use_attached_effect); }
 	virtual bool v11(long entity_count, long const *entities, long data_size, void const *payload);
 	virtual void v9(long data_size, void const *payload, s_bitstream *stream);
 	virtual bool v10(long data_size, void *payload, s_bitstream *stream);

@@ -87,8 +87,8 @@ enum
 #define k_cover_search_radius 4.0f
 #define k_initial_cover_distance_squared k_real_max
 #define k_cover_marker_upright_threshold 0.95f
-#define k_cover_pull_weight 10.0f
-#define k_cover_attractor_radius 3.0f
+#define k_cover_repeller_weight 10.0f
+#define k_cover_repeller_radius 3.0f
 
 struct s_vehicle_reposition_state
 {
@@ -1034,9 +1034,9 @@ bool __stdcall actor_find_and_enter_cover(long actor_index, s_actor_cover_state 
 	s_firing_position_request request;
 	memset(&request, 0, sizeof(request));
 	request.type = _firing_position_cover;
-	request.uses_target_attractor = true;
-	request.pull_weight = k_cover_pull_weight;
-	request.attractor_radius = k_cover_attractor_radius;
+	request.uses_target_repeller = true;
+	request.repeller_weight = k_cover_repeller_weight;
+	request.repeller_radius = k_cover_repeller_radius;
 	request.allows_random_fallback = true;
 	request.allows_perches = true;
 	s_object_marker *cover_markers = has_object_markers ? markers : NULL;
@@ -1133,9 +1133,9 @@ bool __stdcall actor_behavior_cover_move(long actor_index, s_slot *slot)
 			s_firing_position_request request;
 			memset(&request, 0, sizeof(request));
 			request.type = _firing_position_cover;
-			request.uses_target_attractor = true;
-			request.pull_weight = k_cover_pull_weight;
-			request.attractor_radius = k_cover_attractor_radius;
+			request.uses_target_repeller = true;
+			request.repeller_weight = k_cover_repeller_weight;
+			request.repeller_radius = k_cover_repeller_radius;
 			request.allows_random_fallback = true;
 			request.allows_perches = 1;
 			if (!firing_position_is_suitable(actor_index, actor->claimed_firing_position, (s_firing_position_search *)&request))

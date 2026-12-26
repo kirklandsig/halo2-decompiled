@@ -241,7 +241,7 @@ void __stdcall breakable_surface_play_effects(long instance_index, long breakabl
 				continue;
 
 			s_particle_system_datum *system = DATUM(g_particle_system_pool, s_particle_system_datum, system_index);
-			real spacing = definition->particle_density;
+			real spacing = definition->particle_spacing;
 
 			if (fabs(spacing) < k_minimum_particle_spacing)
 				spacing = k_default_particle_spacing;

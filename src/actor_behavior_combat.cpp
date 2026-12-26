@@ -45,7 +45,7 @@ enum
 #define k_nearby_fighter_distance_squared 9.0f
 #define k_crouch_rear_limit -0.25f
 #define k_crouch_forward_limit 2.0f
-#define k_ranged_movement_delay_seconds 0.2f
+#define k_movement_goal_reset_seconds 0.2f
 #define k_attack_callout_minimum_seconds 3.0f
 #define k_attack_callout_span_seconds 7.0f
 #define k_attack_callout_maximum_seconds 10.0f
@@ -246,8 +246,8 @@ bool __stdcall actor_behavior_ranged_attack_start(long actor_index, s_slot *slot
 	*seed = k_random_multiplier * *seed + k_random_increment;
 	real random_fraction = (real)(*seed >> k_random_result_shift) * (1.f / 65535.f);
 	real callout_seconds = k_attack_callout_minimum_seconds + k_attack_callout_span_seconds * random_fraction;
-	real movement_ticks = (real)g_game_time_globals->ticks_per_second * k_ranged_movement_delay_seconds;
-	actor_round_timer_ticks(movement_ticks, &state->attack.movement_delay_ticks);
+	real movement_ticks = (real)g_game_time_globals->ticks_per_second * k_movement_goal_reset_seconds;
+	actor_round_timer_ticks(movement_ticks, &state->attack.movement_goal_reset_ticks);
 	real callout_ticks = g_game_time_globals->ticks_per_second * callout_seconds;
 	actor_round_timer_ticks(callout_ticks, &state->attack.dialogue_delay_ticks);
 	state->attack.has_failed_search = false;
@@ -340,10 +340,10 @@ void __stdcall actor_behavior_ranged_attack_tick(long actor_index, s_slot *slot)
 	s_actor_view *actor = actor_get(actor_index);
 	s_ranged_attack_slot *state = (s_ranged_attack_slot *)slot;
 
-	if (state->attack.movement_delay_ticks > 0)
+	if (state->attack.movement_goal_reset_ticks > 0)
 	{
-		state->attack.movement_delay_ticks--;
-		if (!state->attack.movement_delay_ticks && actor->has_reached_firing_position && !actor->is_flying)
+		state->attack.movement_goal_reset_ticks--;
+		if (!state->attack.movement_goal_reset_ticks && actor->has_reached_firing_position && !actor->is_flying)
 			actor_reset_movement_goal(actor_index);
 	}
 	state->attack.dialogue_delay_ticks--;

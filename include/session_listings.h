@@ -75,7 +75,7 @@ public:
 	long create_task_index;
 	long last_create_time;
 	long update_task_index;
-	long properties_sent_ticks;        /* Time of the last attempt to update the properties. */
+	long last_update_time;        /* Time of the last attempt to update the properties. */
 	long delete_task_index;
 	long last_delete_time;
 	bool listening;

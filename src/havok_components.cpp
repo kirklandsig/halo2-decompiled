@@ -1367,7 +1367,7 @@ public:
 	vector3f angular_velocity;
 	hkVector4 vector;
 	hkEntity *body;
-	byte active;
+	byte surface_velocity_mode;
 	byte flags;
 	s_component_small_bytes model_bodies;
 };
@@ -1376,7 +1376,7 @@ public:
 // identify its model bodies. Setting records_impacts lets contacts create impacts.
 // @retail 0x1d86d0
 c_component_body_state::c_component_body_state(hkEntity *body, byte const *model_body_indices, long model_body_count, bool records_impacts)
-	: body(body), active(0), flags(0)
+	: body(body), surface_velocity_mode(0), flags(0)
 {
 	velocity = *g_real_math_zero_vector3d;
 	angular_velocity = *g_real_math_zero_vector3d;
@@ -1638,7 +1638,7 @@ PRIVATE inline void component_property_replace(hkEntity *entity, dword key, s_ha
 }
 
 /* Returns the memory size of the loaded map's tags, or zero when no map is loaded. */
-PRIVATE inline long havok_component_cache_file_size()
+PRIVATE inline long havok_component_tag_memory_size()
 {
 	if (cache_file_globals.loaded)
 		return cache_file_globals.header.tag_memory_size;
@@ -1655,8 +1655,8 @@ PRIVATE inline void component_body_release(c_havok_reference_counted *body)
 	{
 		long body_address = (long)body;
 		if ((body_address < (long)k_havok_cache_tag_memory_base ? (long)k_havok_cache_tag_memory_base :
-			body_address > (long)k_havok_cache_tag_memory_base + havok_component_cache_file_size() ?
-			(long)k_havok_cache_tag_memory_base + havok_component_cache_file_size() : body_address) == body_address)
+			body_address > (long)k_havok_cache_tag_memory_base + havok_component_tag_memory_size() ?
+			(long)k_havok_cache_tag_memory_base + havok_component_tag_memory_size() : body_address) == body_address)
 			body->reference_count = 1;
 		else
 			delete body;
@@ -2641,7 +2641,7 @@ void havok_component_step_velocities(s_havok_component *component)
 		object_request_late_update(component->object_index);
 		if (!TEST_FIELD_BIT(component->ignores_gravity) &&
 			((1 << ((s_component_transform_header *)g_object_headers->data)[component->object_index & 0xffff].type) & k_object_vehicle_flag))
-			vehicle_scale_impulse(component->object_index, &gravity_change);
+			vehicle_scale_gravity(component->object_index, &gravity_change);
 		for (long i = 0; i < component->rigid_bodies.size; i++)
 		{
 			if (havok_component_rigid_body_get(i, component)->m_motion->kind_code() != _havok_motion_kind_keyframed)
@@ -2917,17 +2917,17 @@ void havok_component_refresh_pair_contacts(s_havok_contact_update_event *event, 
 				rigid_body_index == contact->rigid_body_index_a && other_rigid_body_index == contact->signed_rigid_body_index_b &&
 				event->body_a->collidable_kind == _havok_collidable_rigid_body && event->body_a->entity)
 			{
-				// motion_sample is never read. It is written this way to match the original's code.
+				// other_shape is never read. It is written this way to match the original's code.
 				struct
 				{
-					void *volatile motion_sample;
+					void *volatile other_shape;
 					bool is_second_body;
 				} side;
 				side.is_second_body = event->body_a->entity != event->receiving_entity;
 				if (side.is_second_body)
-					side.motion_sample = event->body_a->collision_shape;
+					side.other_shape = event->body_a->collision_shape;
 				else
-					side.motion_sample = *event->body_b;
+					side.other_shape = *event->body_b;
 				havok_component_update_contact((s_havok_component_contact_view *)contact, event->contact_manager,
 					false, side.is_second_body, component_index, rigid_body_index);
 			}

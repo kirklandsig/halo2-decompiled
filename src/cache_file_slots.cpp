@@ -174,7 +174,7 @@ bool cache_file_header_read(long slot_index)
 __forceinline FILETIME const *cache_file_time(s_cache_file const *file)
 {
 	return (FILETIME const *)((byte const *)file +
-		(offsetof(s_cache_file, header) + offsetof(s_copy_header_view, last_used)));
+		(offsetof(s_cache_file, header) + offsetof(s_copy_header_view, copy_time)));
 }
 
 __forceinline FILETIME cache_file_current_time(void)

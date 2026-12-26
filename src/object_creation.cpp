@@ -323,7 +323,7 @@ long __stdcall object_new_from_placement(void *creation)
 					long creation_effect_index = definition->creation_effect.tag_index;
 					if (creation_effect_index != NONE)
 						effect_start_at_object_position(creation_effect_index, &placement->owner, result, 0.0f, 0.0f, 0, 0);
-					visibility_slots_release_object(result);
+					visibility_slots_release_light_and_sky_flares(result);
 					flags_set_bit(&object->object_flags, _object_delete_on_deactivation_bit, delete_on_deactivation);
 					object_carrier_list_insert(result);
 

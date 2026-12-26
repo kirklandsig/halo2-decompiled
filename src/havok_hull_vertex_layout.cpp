@@ -8,10 +8,10 @@
 struct s_havok_hull_vertex_layout
 {
 	union { void *data; long count; };
-	bool valid;
+	bool uses_caller_storage;
 	long stride;
 
-	s_havok_hull_vertex_layout(s_havok_shape_vertex_layout const &box) : count(box.count), valid(box.valid), stride(box.stride)
+	s_havok_hull_vertex_layout(s_havok_shape_vertex_layout const &box) : count(box.count), uses_caller_storage(box.uses_caller_storage), stride(box.stride)
 	{
 	}
 
@@ -19,7 +19,7 @@ struct s_havok_hull_vertex_layout
 	{
 		data = data_;
 		stride = stride_;
-		valid = true;
+		uses_caller_storage = true;
 	}
 };
 

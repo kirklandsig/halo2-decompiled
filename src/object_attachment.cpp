@@ -855,7 +855,7 @@ bool __stdcall object_update_bounding_sphere(long object_index)
 
 // Stops an object and builds its physics again at its current position.
 // @retail 0xb73b0
-void object_reset_after_teleport(long object_index)
+void object_reset_for_teleport(long object_index)
 {
 	vector3f const *velocity = g_real_math_zero_vector3d;
 	object_change_velocities_and_wake(object_index, velocity, velocity);

@@ -206,7 +206,7 @@ bool __stdcall matchmaking_update_joined_wait(c_session_state_matchmaking *state
 			else
 			{
 				if (session->is_session_host() && session->session_mode != _network_session_mode_match_departure &&
-					!network_session_is_leaving(session))
+					!network_session_is_ending_or_moving(session))
 				{
 					network_session_set_mode(session, _network_session_mode_match_departure);
 					advanced = true;

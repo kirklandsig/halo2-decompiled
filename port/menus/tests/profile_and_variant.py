@@ -63,7 +63,7 @@ def the_settings_readings_are_where_the_source_keeps_them():
              ("offsetof(s_player_profile_settings, colors)", LOOKS_AT),
              ("offsetof(s_player_profile_settings, %s) + 1" % emblem_flag, LOOKS_AT + LOOKS_SIZE),
              ("offsetof(s_player_profile_settings, voice_mask)", MASK_AT),
-             ("offsetof(s_player_profile_settings, voice_through_tv)", OUTPUT_AT),
+             ("offsetof(s_player_profile_settings, voice_output)", OUTPUT_AT),
              ("offsetof(s_player_profile_settings, appear_offline)", OFFLINE_AT),
              ("offsetof(s_player_profile_settings, subtitles)", SUBTITLES_AT),
              ("sizeof(s_player_profile_settings)", PROFILE_SIZE),

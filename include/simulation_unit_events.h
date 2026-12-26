@@ -129,7 +129,7 @@ struct s_unit_melee_damage_event_data
 	long collision_surface_index;
 	union
 	{
-		byte location[sizeof(short)];
+		byte material_index_bytes[sizeof(short)];
 		short material_index;
 	};
 	byte unknown12[2];

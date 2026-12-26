@@ -44,7 +44,7 @@ struct s_light_frame
 	point3f map_entry_point;
 	vector3f forward;
 	vector3f up;
-	real radius;  /* Scale applied to sphere radii and cone distances. */
+	real radius_scale;  /* Applied to sphere radii and cone distances. */
 };
 
 /* One entry in g_lights. An attachment has an owner and an effect can have a parent node. Unused object indices
@@ -158,7 +158,7 @@ struct s_light_shape
 	};
 	bool ready;
 	byte unknown19[3];
-	vector3f left;
+	vector3f right;
 	real origin_offset;
 	point3f origin;
 	union
@@ -245,7 +245,7 @@ CHECK_OFFSET(s_light_frame, position, 0x0);
 CHECK_OFFSET(s_light_frame, endpoint, 0xc);
 CHECK_OFFSET(s_light_frame, forward, 0x28);
 CHECK_OFFSET(s_light_frame, up, 0x34);
-CHECK_OFFSET(s_light_frame, radius, 0x40);
+CHECK_OFFSET(s_light_frame, radius_scale, 0x40);
 CHECK_SIZE(s_light_cone, 0x14);
 CHECK_SIZE(s_light_animation, 0x1c);
 CHECK_SIZE(s_light_datum, 0x110);
@@ -274,7 +274,7 @@ CHECK_OFFSET(s_light_datum, frame.position, 0x84);
 CHECK_OFFSET(s_light_datum, frame.endpoint, 0x90);
 CHECK_OFFSET(s_light_datum, frame.forward, 0xac);
 CHECK_OFFSET(s_light_datum, frame.up, 0xb8);
-CHECK_OFFSET(s_light_datum, frame.radius, 0xc4);
+CHECK_OFFSET(s_light_datum, frame.radius_scale, 0xc4);
 CHECK_OFFSET(s_light_datum, camouflage_fade, 0xc8);
 CHECK_OFFSET(s_light_datum, scale, 0xcc);
 CHECK_OFFSET(s_light_datum, fraction, 0xd0);

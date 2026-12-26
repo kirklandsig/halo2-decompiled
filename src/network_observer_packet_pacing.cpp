@@ -16,12 +16,12 @@
 
 struct s_channel_send_clock
 {
-	long last_send_time;
+	long send_clock_time;
 	byte unknown474[4];
-	__int64 last_send_vblank_count;
+	__int64 send_clock_vblank_count;
 	inline bool is_behind(long interval, __int64 current_vblank) const
 	{
-		return last_send_vblank_count + interval <= current_vblank;
+		return send_clock_vblank_count + interval <= current_vblank;
 	}
 };
 
@@ -49,7 +49,7 @@ struct s_channel_send_limits_view
 	byte measurement_fields[0x4dc - 0x4a3];
 	long probe_state;
 };
-CHECK_OFFSET(s_channel_send_limits_view, counter, offsetof(s_network_observer_channel, last_send_time));
+CHECK_OFFSET(s_channel_send_limits_view, counter, offsetof(s_network_observer_channel, send_clock_time));
 CHECK_OFFSET(s_channel_send_limits_view, budget, offsetof(s_network_observer_channel, budget));
 CHECK_OFFSET(s_channel_send_limits_view, probe_state, offsetof(s_network_observer_channel, probe_state));
 
@@ -102,7 +102,7 @@ bool s_network_observer::build_packet(long connection_index,
 		bool host_keepalive = false;
 
 		// A channel to or from the host gets a reliable packet after a gap in reliable sends.
-		if (network_observer_channel_has_host(self, channel_index))
+		if (network_observer_channel_needs_host_keepalive(self, channel_index))
 		{
 			priority = true;
 			reliable = true;
@@ -181,14 +181,14 @@ bool s_network_observer::build_packet(long connection_index,
 		}
 
 		// Restart the clock if the refresh count went backwards.
-		long elapsed_vblanks = g_main_time_last_frame_vblank_count.low - (long)counter->last_send_vblank_count;
+		long elapsed_vblanks = g_main_time_last_frame_vblank_count.low - (long)counter->send_clock_vblank_count;
 		long refresh_rate = g_video_refresh_rate;
 		if (refresh_rate <= 0)
 			refresh_rate = k_default_video_refresh_rate;
 		if (elapsed_vblanks < 0)
 		{
-			counter->last_send_vblank_count = g_main_time_last_frame_vblank_count.value;
-			counter->last_send_time = now;
+			counter->send_clock_vblank_count = g_main_time_last_frame_vblank_count.value;
+			counter->send_clock_time = now;
 			elapsed_vblanks = 0;
 		}
 
@@ -217,11 +217,11 @@ bool s_network_observer::build_packet(long connection_index,
 		{
 			if (send_interval >= 0)
 			{
-				counter->last_send_time = now;
-				counter->last_send_vblank_count += send_interval;
+				counter->send_clock_time = now;
+				counter->send_clock_vblank_count += send_interval;
 				// Skipping missed intervals prevents a burst of late packets.
 				if (counter->is_behind(send_interval, current_vblank))
-					counter->last_send_vblank_count = current_vblank;
+					counter->send_clock_vblank_count = current_vblank;
 			}
 			send = true;
 			if (needs_padding)
@@ -263,7 +263,7 @@ bool s_network_observer::build_packet(long connection_index,
 					{
 						if (connection->callback)
 						{
-							if (link_connection_owner_active(connection))
+							if (link_connection_has_active_callback(connection))
 								voice_share = self->configuration->active_callback_voice_share;
 							else
 								voice_share = self->configuration->inactive_callback_voice_share;

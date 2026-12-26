@@ -48,7 +48,7 @@ public:
 /* The caller watches done and progress through this view of s_saved_game_file_task.
    Here progress is volatile. The campaign menu keeps only the header. The reader checks the signature
    over both header and body. */
-struct s_saved_game_read
+struct s_saved_game_file_task_view
 {
 	bool volatile done;
 	bool is_cancellation_requested; /* The menu requests cancellation before closing during a read. */
@@ -58,8 +58,8 @@ struct s_saved_game_read
 	byte path[k_saved_game_path_capacity]; /* The signed file task copies the path here. */
 	real volatile progress; /* Fraction read, or -1 when a write hides progress. */
 };
-CHECK_SIZE(s_saved_game_read, 0x10c);
-CHECK_OFFSET(s_saved_game_read, progress, 0x108);
+CHECK_SIZE(s_saved_game_file_task_view, 0x10c);
+CHECK_OFFSET(s_saved_game_file_task_view, progress, 0x108);
 
 /* The campaign list reads just the level and difficulty from s_arena_header::session_options. */
 struct s_saved_game_header
@@ -97,7 +97,7 @@ public:
 	c_ui_list_entry items[k_campaign_option_widget_count];
 	c_list_item_handler handler;
 	bool reading;
-	s_saved_game_read read;
+	s_saved_game_file_task_view read;
 	s_saved_game_header header;
 	byte unknown15b8[0x1730 - 0x15b8];
 };
@@ -140,7 +140,7 @@ long __fastcall widget_item_get_color_icon_frame(s_widget_item *item);
 void __fastcall bitmap_widget_set_frame(c_ui_image *widget, short frame_index);
 
 /* The parent skips such an image when it measures its children. */
-bool __fastcall bitmap_widget_is_outside_bounds(c_ui_image *widget);
+bool __fastcall bitmap_widget_is_excluded_from_bounds(c_ui_image *widget);
 
 /* Frame 0 marks the focused row, 1 a row before it and 2 a row after it. */
 bool __fastcall bitmap_widget_has_focus_frames(c_ui_image *widget);
@@ -155,12 +155,12 @@ void __fastcall bitmap_widget_set_bitmap(c_ui_image *widget, s_bitmap_element *b
 void __fastcall bitmap_widget_set_screen_bitmap(long screen_bitmap_index, c_ui_image *widget, long bitmap_index);
 
 /* The parent skips such an emblem when it measures its children. */
-bool __fastcall emblem_widget_is_outside_bounds(c_emblem_widget *widget);
+bool __fastcall emblem_widget_is_excluded_from_bounds(c_emblem_widget *widget);
 
 /* The widget stores team_index but draws the emblem in the player's own colors.
-   Widgets that require a bitmap index are hidden when bitmap_index is NONE. */
+   Widgets that require a range index are hidden when range_index is NONE. */
 void __fastcall emblem_widget_set_appearance(
-	c_emblem_widget *widget, short team_index, short bitmap_index, void const *appearance);
+	c_emblem_widget *widget, short team_index, short range_index, void const *appearance);
 
 /* Return 1 if the corresponding tab has focus in the online Y menu, otherwise 0. */
 long __fastcall y_menu_friends_list_is_current(c_online_y_menu_screen *screen);

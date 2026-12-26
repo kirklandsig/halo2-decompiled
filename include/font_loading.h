@@ -59,14 +59,14 @@ CHECK_OFFSET(s_font_header, horizontal_inset, 0xa);
 CHECK_OFFSET(s_font_header, kerning_pair_count, 0x20);
 CHECK_SIZE(s_font_header, 0x1c4);
 
-/* The loader keeps one entry per file. Queueing sets pending and a failed open clears it.
+/* The loader keeps one entry per file. Queueing sets is_requested and a failed open clears it.
    done marks task completion, even on failure. */
 struct s_font_cache_entry
 {
 	s_font_header header;
 	s_file_handle file;
 	bool volatile done;
-	bool pending;
+	bool is_requested;
 	long task;
 };
 
@@ -74,13 +74,13 @@ struct s_font_cache_entry
 #include "font_loading_storage.h"
 
 /* Set after the first attempt to load the table, even if the table read failed. */
-extern bool g_fonts_loaded;
+extern bool g_font_table_load_attempted;
 
 /* Each slot holds a file index or k_unused_font_table_slot. Identical names share a file index. */
 extern long g_font_index_table[k_font_table_slot_count];
 
 /* Gets the header for a file index, waiting if needed. Returns NULL for an out-of-range index or an
-   entry with neither pending nor done set. A completed task can still have failed to open the file. */
+   entry with neither is_requested nor done set. A completed task can still have failed to open the file. */
 s_font_header *font_get(long file_index);
 
 /* Returns buffer with font_table_<language>.txt, or font_table.txt for English or a missing

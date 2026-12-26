@@ -54,19 +54,19 @@ struct s_path_source
 	long start_node_index; /* Sector containing point. */
 	union
 	{
-		byte attractor_settings[0x44 - 0x28];
-		/* A nearby attractor changes the path cost. */
+		byte repeller_settings[0x44 - 0x28];
+		/* A nearby repeller raises the path cost. */
 		struct
 		{
-			bool attractor_valid;
+			bool repeller_valid;
 			byte unknown29[3];
-			point3f attractor_point;
-			long attractor_object_index;
-			real attractor_radius;
-			real attractor_weight;
+			point3f repeller_point;
+			long repeller_object_index;
+			real repeller_radius;
+			real repeller_weight;
 		};
 	};
-	byte avoids_attractor;
+	byte avoids_repeller;
 	bool distance_limit_valid;
 	byte unknown46[2];
 	real distance_limit;
@@ -163,11 +163,11 @@ void path_search_initialize(s_path_search_state *state, s_path_location const *l
 void __fastcall path_source_assign_origin(
 	s_path_source *source, s_path_node_position const *point, long node_index);
 
-/* Sets the attractor. Inside its radius a segment costs up to 1 + weight times its length, so a positive
-   weight keeps the path away. The last parameter also makes the attractor an obstacle to steer around. */
+/* Sets the repeller, a point that routes keep away from. Inside its radius a segment costs up to 1 + weight
+   times its length. The last parameter also makes the repeller an obstacle to steer around. */
 void __fastcall path_source_configure_influence(
 	s_path_source *source, point3f const *point, real radius, long object_index, real weight,
-	bool avoids_attractor);
+	bool avoids_repeller);
 
 /* True for an ordinary edge whose saved link is excluded on this attempt. */
 bool __fastcall path_location_has_blocked_edge(long edge_index, s_path_location const *location);

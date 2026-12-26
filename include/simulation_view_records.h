@@ -454,7 +454,7 @@ public:
 	bool is_out_of_sync;
 	byte unknown2d;
 	byte save_sync_pending;  /* The authority requests save callbacks on the next running tick. */
-	byte views_created;  /* Allows the watcher to open views on established channels. */
+	byte view_creation_enabled;  /* Allows the watcher to open views on established channels. */
 	long failed_join_count;
 	long recovery_start_time;  /* Network time in milliseconds when recovery began. */
 	long next_state_id;  /* Next ID the host assigns to an established view. */

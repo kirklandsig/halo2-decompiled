@@ -58,7 +58,7 @@ void game_options_set_defaults(s_game_options *options)
 	options->game_type = _game_state_campaign;
 	options->script_flag_570 = g_510c49;
 	options->simulation_mode = _simulation_local;
-	options->network_session_kind = k_game_without_network_session;
+	options->network_session_type_plus_one = k_game_without_network_session;
 	/* Read through a const pointer to match the original's code. */
 	refresh_rate = *(short const *)&g_video_refresh_rate;
 	if (refresh_rate <= 0)

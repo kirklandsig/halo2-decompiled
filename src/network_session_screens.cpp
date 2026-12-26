@@ -420,7 +420,7 @@ public:
 
 	c_squad_browser_list list;
 	bool is_online;
-	bool is_search_open;
+	bool has_requested_search;
 	bool unknown_93e;
 };
 
@@ -830,7 +830,7 @@ c_network_squad_browser_screen::c_network_squad_browser_screen(long channel, lon
 	list(user_flags, is_online)
 {
 	this->is_online = is_online;
-	is_search_open = false;
+	has_requested_search = false;
 	unknown_93e = false;
 }
 
@@ -987,7 +987,7 @@ void session_lobby_warn_guests_signed_in(long controller)
 
 // The leader can cancel the countdown. Other players can delay it by setting it back to its full time.
 // @retail 0x25122f
-void session_lobby_stop_countdown(long controller)
+void session_lobby_stop_or_restart_countdown(long controller)
 {
 	session_party_machine_count();
 	session_lobby_interrupt_countdown(controller, k_countdown_restart_seconds);
@@ -997,13 +997,13 @@ void session_lobby_stop_countdown(long controller)
 // @retail 0x2512ec
 void __stdcall session_lobby_sign_out_done(long player, bool succeeded_immediately)
 {
-	session_lobby_stop_countdown(player);
+	session_lobby_stop_or_restart_countdown(player);
 }
 
 // @retail 0x25132e
 bool __stdcall session_lobby_leave_confirmed(long controller)
 {
-	session_lobby_stop_countdown(controller);
+	session_lobby_stop_or_restart_countdown(controller);
 	session_lobby_begin_leave(controller);
 	return true;
 }
@@ -1013,7 +1013,7 @@ bool __stdcall session_lobby_leave_confirmed(long controller)
 // @retail 0x251345
 bool __stdcall session_lobby_leader_leave_confirmed(long controller)
 {
-	session_lobby_stop_countdown(controller);
+	session_lobby_stop_or_restart_countdown(controller);
 	session_party_transfer_leadership(NONE);
 	session_lobby_begin_leave(controller);
 	return true;
@@ -1091,7 +1091,7 @@ void session_lobby_back_pressed(long controller)
 			}
 			else
 			{
-				session_lobby_stop_countdown(controller);
+				session_lobby_stop_or_restart_countdown(controller);
 				if (player_slot_count_guests(controller) > 0)
 				{
 					session_lobby_warn_guests_signed_in(controller);
@@ -1996,7 +1996,7 @@ void c_session_lobby_screen::update_countdown(bool leads_party)
 			{
 				if (((s_player_slot_sign_in_view *)g_player_slots)[controller].session_user_index != NONE)
 				{
-					session_lobby_stop_countdown(controller);
+					session_lobby_stop_or_restart_countdown(controller);
 					break;
 				}
 			}
@@ -2057,7 +2057,7 @@ void c_session_lobby_screen::handle_lobby_choice(s_controller_reference **contro
 				s_screen_parameters parameters;
 				parameters.unused0c = 0;
 				session_leader_set_editing(true);
-				session_lobby_stop_countdown((*controller)->controller_index);
+				session_lobby_stop_or_restart_countdown((*controller)->controller_index);
 				screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0,
 					1 << (*controller)->controller_index, _window_channel_submenu, k_window_channel_shared_window,
 					(long)squad_settings_screen_load);
@@ -2129,7 +2129,7 @@ bool c_session_lobby_screen::handle_event(s_widget_event *event)
 					}
 					else if (network_session_manager_is_leader() && session_lobby_is_starting())
 					{
-						session_lobby_stop_countdown(event->controller_index);
+						session_lobby_stop_or_restart_countdown(event->controller_index);
 					}
 					else
 					{
@@ -2656,10 +2656,10 @@ bool network_squad_list_is_empty(c_squad_browser_list *list)
 // @retail 0x253319
 void c_network_squad_browser_screen::dispose()
 {
-	if (is_search_open)
+	if (has_requested_search)
 	{
 		session_search_menu_close();
-		is_search_open = false;
+		has_requested_search = false;
 	}
 	c_ui_widget::dispose();
 }
@@ -2697,10 +2697,10 @@ bool c_network_squad_browser_screen::handle_event(s_widget_event *event)
 // @retail 0x25329b
 void c_network_squad_browser_screen::on_loaded()
 {
-	if (!is_search_open)
+	if (!has_requested_search)
 	{
 		session_search_menu_open(is_online);
-		is_search_open = true;
+		has_requested_search = true;
 	}
 	list.searching = true;
 	set_user_flags(player_slots_signed_in_mask());

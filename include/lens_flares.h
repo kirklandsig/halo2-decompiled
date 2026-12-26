@@ -91,9 +91,9 @@ struct s_lens_flare_definition
 {
 	byte unknown00[8];
 	/* These thresholds apply to the dot product of the flare direction and the vector to the viewer.
-	   The vector keeps its length. The fade runs from full at near_angle to zero at far_angle. */
-	real near_angle;
-	real far_angle;
+	   The vector keeps its length, so the fade depends on the distance too. */
+	real full_strength_projection;
+	real zero_strength_projection;
 	real test_radius; /* World units before scaling. */
 	short test_place; /* e_lens_flare_test_place */
 	short second_test_halvings;  /* Zero skips the second test. Values 1 to 6 halve the radius that many times. */

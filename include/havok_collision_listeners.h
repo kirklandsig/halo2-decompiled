@@ -136,11 +136,11 @@ bool __cdecl havok_can_apply_shape_velocity(hkEntity *entity);
 bool __fastcall havok_contact_is_face_on(s_havok_contact_alignment_test *context);
 
 /* Records the island and the overflow bytes in use before collision detection. */
-void __cdecl havok_narrow_phase_track(void *island);
+void __cdecl havok_collision_detection_begin_tracking(void *island);
 
 /* Any change in overflow memory use during collision detection, even a decrease, marks the island for
    cleanup by havok_recover_pending_islands. */
-void __cdecl havok_narrow_phase_end_tracking(s_havok_island_overflow_state *island);
+void __cdecl havok_collision_detection_end_tracking(s_havok_island_overflow_state *island);
 
 /* Records the first island and the overflow bytes in use before the merge. */
 void __cdecl havok_island_merge_begin_tracking(void *island);

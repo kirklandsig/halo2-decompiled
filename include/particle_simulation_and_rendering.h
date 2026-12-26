@@ -58,6 +58,6 @@ void __stdcall particle_systems_queue_for_view(bool view_pass);
 
 /* Returns the definition's recycles_particles flag. When set, an emitter accrues new particles
    only while its list is empty. */
-long __fastcall particle_definition_emits_only_when_empty(s_effect_particle_system_definition *definition);
+long __fastcall particle_definition_accrues_only_when_empty(s_effect_particle_system_definition *definition);
 
 #endif

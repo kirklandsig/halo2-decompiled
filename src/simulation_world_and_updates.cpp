@@ -2029,7 +2029,7 @@ bool simulation_world_become_client(c_simulation_world_state *world)
 		s_simulation_distribution *distribution = world->distribution;
 		long local_member = world->local_member_index;
 		s_machine_address address = world->local_address;
-		byte had_views = world->views_created;
+		byte had_views = world->view_creation_enabled;
 		simulation_world_dispose(world);
 		if (g_game_results.enabled)
 			g_game_results.enabled = false;
@@ -2041,7 +2041,7 @@ bool simulation_world_become_client(c_simulation_world_state *world)
 		world->local_member_index = local_member;
 		simulation_world_rebuild_players(world);
 		if (had_views)
-			world->views_created = true;
+			world->view_creation_enabled = true;
 	}
 		break;
 	default:
@@ -2068,7 +2068,7 @@ bool simulation_world_become_authority(c_simulation_world_state *world)
 		s_simulation_distribution *distribution = world->distribution;
 		long local_member = world->local_member_index;
 		s_machine_address address = world->local_address;
-		byte had_views = world->views_created;
+		byte had_views = world->view_creation_enabled;
 		simulation_world_dispose(world);
 		*(byte *)&g_current_game->simulation_mode = _simulation_synchronous_authority;
 		_ReadWriteBarrier();
@@ -2078,7 +2078,7 @@ bool simulation_world_become_authority(c_simulation_world_state *world)
 		world->local_member_index = local_member;
 		simulation_world_rebuild_players(world);
 		if (had_views)
-			world->views_created = true;
+			world->view_creation_enabled = true;
 		g_simulation_restart_requested = false;
 		world_enter_joining(world, 0);
 		simulation_world_start_running(world);

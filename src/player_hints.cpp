@@ -56,7 +56,7 @@ void player_hint_on_device_use(long player_index)
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
 	long index = player->user_index;
 	if (index != NONE)
-		g_player_hint_globals->signed_in_players[index].device_use_ticks = (byte)g_game_time_globals->ticks_per_second;
+		g_player_hint_globals->players[index].device_use_ticks = (byte)g_game_time_globals->ticks_per_second;
 }
 
 // Notes a grenade pickup for one second, even on a client that has yet to receive the grenade.
@@ -66,7 +66,7 @@ void player_hint_on_grenade_pickup(long player_index)
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
 	long index = player->user_index;
 	if (index != NONE)
-		g_player_hint_globals->signed_in_players[index].grenade_pickup_ticks = (byte)g_game_time_globals->ticks_per_second;
+		g_player_hint_globals->players[index].grenade_pickup_ticks = (byte)g_game_time_globals->ticks_per_second;
 }
 
 PRIVATE inline void player_hint_set_request_flag(long local_index, byte request_flag)
@@ -78,7 +78,7 @@ PRIVATE inline void player_hint_set_request_flag(long local_index, byte request_
 		long index = player->user_index;
 		if (index != NONE)
 		{
-			s_player_hint_state *state = &g_player_hint_globals->signed_in_players[index];
+			s_player_hint_state *state = &g_player_hint_globals->players[index];
 			byte flags = state->pending_hint_flags;
 			state->pending_hint_flags = flags | request_flag;
 		}
@@ -158,7 +158,7 @@ void player_request_record_unit_action(long player_index, long request_type, byt
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
 
 	if (player->user_index != NONE)
-		player_request_history_record(g_player_hint_globals->signed_in_players[player->user_index].requests,
+		player_request_history_record(g_player_hint_globals->players[player->user_index].requests,
 			(short)request_type, result);
 }
 
@@ -264,8 +264,8 @@ void player_hint_record_action(long player_index, s_player_action *source)
 	long index = player->user_index;
 	if (index != NONE)
 	{
-		s_player_action *current = &g_player_hint_globals->signed_in_players[index].action;
-		g_player_hint_globals->signed_in_players[index].previous_action = *current;
+		s_player_action *current = &g_player_hint_globals->players[index].action;
+		g_player_hint_globals->players[index].previous_action = *current;
 		*current = *source;
 		if (player->unit_index != NONE)
 		{
@@ -273,12 +273,12 @@ void player_hint_record_action(long player_index, s_player_action *source)
 			if (unit->parent_seat_index == NONE && source->main_hand_slot != k_hint_no_weapon_slot &&
 				source->main_hand_slot != (byte)unit->desired_primary_slot)
 			{
-				g_player_hint_globals->signed_in_players[index].weapon_switch_count++;
-				g_player_hint_globals->signed_in_players[index].weapon_switch_reset_ticks =
+				g_player_hint_globals->players[index].weapon_switch_count++;
+				g_player_hint_globals->players[index].weapon_switch_reset_ticks =
 					(byte)(g_game_time_globals->ticks_per_second * k_hint_switch_window_seconds);
 			}
 		}
-		player_hint_track_interaction(&g_player_hint_globals->signed_in_players[index].interaction, source);
+		player_hint_track_interaction(&g_player_hint_globals->players[index].interaction, source);
 	}
 }
 
@@ -335,7 +335,7 @@ void player_hint_on_enemy_kill(long player_index, long object_index, byte kind)
 	if (local_index != NONE && ((1 << object->object_type) & k_object_unit_mask) &&
 		game_is_team_hostile(player->team, object->team))
 	{
-		s_player_hint_state *state = &g_player_hint_globals->signed_in_players[local_index];
+		s_player_hint_state *state = &g_player_hint_globals->players[local_index];
 		byte type = kind & k_damage_reporting_mask;
 		if (type == _hint_damage_grenade_0 || type == _hint_damage_grenade_1)
 			state->grenade_kill_ticks = (byte)g_game_time_globals->ticks_per_second;
@@ -402,33 +402,33 @@ void player_hint_state_load_profiles()
 					memset(&profile, 0, sizeof(profile));
 					profile_index = NONE;
 				}
-				memcpy(g_player_hint_globals->signed_in_players[local_index].hint_progress,
+				memcpy(g_player_hint_globals->players[local_index].hint_progress,
 					profile.hint_progress, sizeof(profile.hint_progress));
-				g_player_hint_globals->signed_in_players[local_index].profile_index = profile_index;
+				g_player_hint_globals->players[local_index].profile_index = profile_index;
 
 				// Restore four transitions at a time, keeping the original unrolled loop.
 				for (long i = 0; i < k_player_hint_count; i += 4)
 				{
-					g_player_hint_globals->signed_in_players[local_index].transitions[i].ticks = 0;
+					g_player_hint_globals->players[local_index].transitions[i].ticks = 0;
 					if (player_hint_is_complete(local_index, i))
-						g_player_hint_globals->signed_in_players[local_index].transitions[i].state = _hint_complete;
+						g_player_hint_globals->players[local_index].transitions[i].state = _hint_complete;
 					else
-						g_player_hint_globals->signed_in_players[local_index].transitions[i].state = _hint_waiting;
-					g_player_hint_globals->signed_in_players[local_index].transitions[i + 1].ticks = 0;
+						g_player_hint_globals->players[local_index].transitions[i].state = _hint_waiting;
+					g_player_hint_globals->players[local_index].transitions[i + 1].ticks = 0;
 					if (player_hint_is_complete(local_index, i + 1))
-						g_player_hint_globals->signed_in_players[local_index].transitions[i + 1].state = _hint_complete;
+						g_player_hint_globals->players[local_index].transitions[i + 1].state = _hint_complete;
 					else
-						g_player_hint_globals->signed_in_players[local_index].transitions[i + 1].state = _hint_waiting;
-					g_player_hint_globals->signed_in_players[local_index].transitions[i + 2].ticks = 0;
+						g_player_hint_globals->players[local_index].transitions[i + 1].state = _hint_waiting;
+					g_player_hint_globals->players[local_index].transitions[i + 2].ticks = 0;
 					if (player_hint_is_complete(local_index, i + 2))
-						g_player_hint_globals->signed_in_players[local_index].transitions[i + 2].state = _hint_complete;
+						g_player_hint_globals->players[local_index].transitions[i + 2].state = _hint_complete;
 					else
-						g_player_hint_globals->signed_in_players[local_index].transitions[i + 2].state = _hint_waiting;
-					g_player_hint_globals->signed_in_players[local_index].transitions[i + 3].ticks = 0;
+						g_player_hint_globals->players[local_index].transitions[i + 2].state = _hint_waiting;
+					g_player_hint_globals->players[local_index].transitions[i + 3].ticks = 0;
 					if (player_hint_is_complete(local_index, i + 3))
-						g_player_hint_globals->signed_in_players[local_index].transitions[i + 3].state = _hint_complete;
+						g_player_hint_globals->players[local_index].transitions[i + 3].state = _hint_complete;
 					else
-						g_player_hint_globals->signed_in_players[local_index].transitions[i + 3].state = _hint_waiting;
+						g_player_hint_globals->players[local_index].transitions[i + 3].state = _hint_waiting;
 				}
 			}
 		}
@@ -447,7 +447,7 @@ void player_hint_update(long player_index)
 		 game_options_difficulty(options) == _game_difficulty_heroic);
 	if (local_index != NONE && g_player_hint_globals->hints_enabled && !restricted)
 	{
-		s_player_hint_state *state = &g_player_hint_globals->signed_in_players[local_index];
+		s_player_hint_state *state = &g_player_hint_globals->players[local_index];
 		long selected = state->current_hint_index;
 
 		// Expire recent events before choosing a hint.
@@ -639,7 +639,7 @@ void __stdcall player_hint_state_save_profiles(dword flush)
 				}
 				if (profile_index != NONE)
 				{
-					s_player_hint_state *state = &g_player_hint_globals->signed_in_players[index];
+					s_player_hint_state *state = &g_player_hint_globals->players[index];
 					if (state->profile_index == profile_index)
 					{
 						bool changed = false;

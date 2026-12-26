@@ -133,7 +133,7 @@ real direction_get_roll_angle(vector3f const *up_axis, vector3f const *forward_d
 // Rotates the first perpendicular axis by angle radians around a unit axis to undo direction_get_roll_angle.
 // Returns the length of the result before normalization.
 // @retail 0x194a10
-real direction_roll_to_up_vector(vector3f const *axis, real angle, vector3f *out)
+real direction_roll_to_forward_vector(vector3f const *axis, real angle, vector3f *out)
 {
 	vector3f first_axis, second_axis;
 	vector3f_build_perpendicular_axes(axis, &first_axis, &second_axis);
@@ -225,7 +225,7 @@ void bitstream_read_forward_and_up(s_bitstream *stream, vector3f *forward, vecto
 		angle = ((real)value * k_pi - (real)(k_roll_angle_steps - value) * k_pi) * (1.f / k_roll_angle_steps_real);
 	else
 		angle = k_pi;
-	direction_roll_to_up_vector(up, angle, forward);
+	direction_roll_to_forward_vector(up, angle, forward);
 }
 
 // Tells whether two reals are less than one step apart on the logarithmic scale from lo to hi that the given

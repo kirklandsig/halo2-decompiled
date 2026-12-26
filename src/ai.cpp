@@ -1181,7 +1181,7 @@ long __stdcall actor_create(long definition_index)
 			actor->swarm_index = NONE;
 			actor->squad_index = NONE;
 			actor->reassignment_squad_index = NONE;
-			actor->previous_squad_index = NONE;
+			actor->intended_squad_index = NONE;
 			actor->reassignment_ticks = NONE;
 			actor->needs_reactivation = 1;
 			actor->deactivation_time = NONE;
@@ -1197,8 +1197,8 @@ long __stdcall actor_create(long definition_index)
 			actor->tracking_update_ticks = 0;
 			actor->first_prop_ref_index = NONE;
 			// Each tracked prop handle is cleared in two short stores.
-			for (long i = 0; i < (long)(sizeof(actor->tracked_prop_indices) / sizeof(short)); ++i)
-				((short *)actor->tracked_prop_indices)[i] = NONE;
+			for (long i = 0; i < (long)(sizeof(actor->tracked_prop_ref_indices) / sizeof(short)); ++i)
+				((short *)actor->tracked_prop_ref_indices)[i] = NONE;
 			actor->bsp_index = g_scenario_loaded_structure;
 			actor->clump_index = NONE;
 			actor->highest_threat_prop_ref_index = NONE;

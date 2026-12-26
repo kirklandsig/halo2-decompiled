@@ -53,7 +53,7 @@ class c_havok_constraint_owner
 public:
 	virtual void slot_0() {}
 	virtual void slot_1() {}
-	virtual void add_constraint(c_havok_entity_constraint *constraint, s_havok_constraint_info const *info) {}
+	virtual void add_constraint_usage(c_havok_entity_constraint *constraint, s_havok_constraint_info const *info) {}
 
 	char unknown4[0x4c - 4];
 	s_havok_owned_actions owned;
@@ -153,7 +153,7 @@ void c_havok_entity_inserter::havok_world_reinsert_constrained_entity(s_havok_wo
 		island->constraints.append_copy(added->data[i]);
 		s_havok_constraint_info info;
 		added->data[i]->get_info(&info);
-		island->add_constraint(added->data[i], &info);
+		island->add_constraint_usage(added->data[i], &info);
 		c_havok_entity_constraint *added_constraint = added->data[i];
 		added_constraint->owner = island;
 	}

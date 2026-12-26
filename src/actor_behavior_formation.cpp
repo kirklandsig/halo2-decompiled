@@ -523,7 +523,7 @@ void __stdcall actor_behavior_formation_steer_and_aim(long actor_index, s_slot *
 // Gathers candidates of the same behavior class from the scripted group or, by default, the actor's
 // squad. Returns the number added. The leader sends invitations afterward.
 // @retail 0x1b1d90
-short __stdcall actor_behavior_formation_invite(long actor_index, long joint_index, s_slot *slot, long request_address)
+short __stdcall actor_behavior_formation_gather_candidates(long actor_index, long joint_index, s_slot *slot, long request_address)
 {
 	long count = 0;
 	s_actor_view *actor = actor_get(actor_index);
@@ -571,10 +571,10 @@ s_slot_handler_2x g_actor_behavior_formation =
 			actor_behavior_formation_priority, actor_behavior_formation_evaluate, joint_initiate, joint_leave, NONE, {0},
 			0, 0, 0, 0, 0, 0, k_behavior_is_joint
 		},
-		joint_update, joint_activate, joint_deactivate
+		joint_update, joint_tick, joint_update_controls
 	},
 	(t_slot_proc)actor_behavior_formation_join, 0, (t_slot_release)actor_behavior_formation_move, 0,
-	actor_behavior_formation_steer_and_aim, (t_slot_proc4)actor_behavior_formation_invite,
+	actor_behavior_formation_steer_and_aim, (t_slot_proc4)actor_behavior_formation_gather_candidates,
 	k_formation_minimum_participants, k_maximum_joint_participants, k_formation_invitation_seconds, 0
 };
 

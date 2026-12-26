@@ -52,7 +52,7 @@ enum
 	k_clump_candidate_limit = 100,
 	k_clump_regular_prop_limit = 20,
 	k_clump_exhausted_priority = 4,
-	k_object_has_prop_flag = 2,
+	k_object_had_prop_flag = 2,
 	_unit_ignored_by_ai_bit = 7,
 	_creature_ai_controller = 0,
 	_creature_without_actor = 1
@@ -1208,7 +1208,7 @@ struct s_prop_copy_view
 	byte was_search_start_announced;
 	byte was_report_announced;
 	byte was_search_outcome_announced;
-	byte was_attacker_announced;
+	byte was_attacker_callout_requested;
 	byte is_body_claimed;
 	byte unknown37;
 	long last_attack_callout_time;
@@ -1238,7 +1238,7 @@ void clump_prop_initialize(s_prop_copy_view *prop, short type, long object_index
 	prop->first_node_index = NONE;
 	// Prop initialization reads the object's fields separately to match the original's code.
 	s_slot_object_view volatile *object = object_get(object_index);
-	object->ai_flags |= (long)k_object_has_prop_flag;
+	object->ai_flags |= (long)k_object_had_prop_flag;
 
 	// Identify the actor, team and player behind this object.
 	unsigned long type_mask = 1 << object->type;
@@ -1303,7 +1303,7 @@ void clump_prop_initialize(s_prop_copy_view *prop, short type, long object_index
 	prop->was_search_start_announced = false;
 	prop->was_report_announced = false;
 	prop->was_search_outcome_announced = false;
-	prop->was_attacker_announced = false;
+	prop->was_attacker_callout_requested = false;
 }
 
 // Copies what was observed and announced from one prop to another. The object, type, priority, team and
@@ -1323,7 +1323,7 @@ void clump_prop_copy_observations(s_prop_copy_view *destination, s_prop_copy_vie
 	destination->was_search_start_announced = source->was_search_start_announced;
 	destination->was_report_announced = source->was_report_announced;
 	destination->was_search_outcome_announced = source->was_search_outcome_announced;
-	destination->was_attacker_announced = source->was_attacker_announced;
+	destination->was_attacker_callout_requested = source->was_attacker_callout_requested;
 	destination->was_gaze_acknowledged = source->was_gaze_acknowledged;
 	destination->is_body_claimed = source->is_body_claimed;
 	destination->last_attack_callout_time = source->last_attack_callout_time;

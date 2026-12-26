@@ -41,8 +41,8 @@ bool program_initialize()
 {
 	bool result = false;
 	XMountSecondaryUtilityDrive();
-	g_game_state_block.base = (dword)VirtualAlloc(0, k_static_memory_pool_size, MEM_COMMIT, PAGE_READWRITE);
-	g_game_state_block.size = 0;
+	g_static_memory_pool.base = (dword)VirtualAlloc(0, k_static_memory_pool_size, MEM_COMMIT, PAGE_READWRITE);
+	g_static_memory_pool.size = 0;
 	if (launch_data_check_demo())
 	{
 		_control87(k_game_x87_control, k_game_x87_control_mask);
@@ -82,7 +82,7 @@ void program_dispose()
 {
 	if (g_allocator_storage.state.initialized)
 	{
-		g_game_state_cache_allocated = false;
+		g_game_state_cache_allocation_attempted = false;
 		game_state_cache_files_close();
 		memset(&g_allocator_storage.state, 0, sizeof(g_allocator_storage.state));
 	}
@@ -97,10 +97,10 @@ void program_dispose()
 	CloseHandle(g_async_work_semaphore);
 	CloseHandle(g_async_queued_task_lock);
 	CloseHandle(g_async_unused_task_lock);
-	if (g_game_state_block.base)
+	if (g_static_memory_pool.base)
 	{
-		VirtualFree((void *)g_game_state_block.base, 0, MEM_RELEASE);
-		memset(&g_game_state_block, 0, sizeof(g_game_state_block));
+		VirtualFree((void *)g_static_memory_pool.base, 0, MEM_RELEASE);
+		memset(&g_static_memory_pool, 0, sizeof(g_static_memory_pool));
 	}
 }
 

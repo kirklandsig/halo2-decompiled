@@ -404,7 +404,7 @@ void hud_set_timed_event_text(long local_player_index, word const *text, long du
 		// event_start_time.
 		s_hud_player volatile *event_state = player;
 		event_state->event_set_time = g_game_time_globals->game_time;
-		event_state->is_event_active = true;
+		event_state->was_event_set = true;
 		event_state->event_sequence = g_hud_state->next_sequence++;
 		event_state->event_start_time = g_game_time_globals->game_time;
 		event_state->event_duration_ticks = duration_ticks;

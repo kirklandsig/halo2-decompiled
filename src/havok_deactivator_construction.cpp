@@ -8,9 +8,9 @@
 #include "havok_world_object_descriptions.h"
 
 #define k_default_strict_distance_limit 0.01f
-#define k_default_strict_angle_limit 0.005f
+#define k_default_strict_rotation_distance_limit 0.005f
 #define k_default_relaxed_distance_limit 0.1f
-#define k_default_relaxed_angle_limit 0.2f
+#define k_default_relaxed_rotation_distance_limit 0.2f
 
 s_havok_type_descriptor_storage g_havok_motion_deactivator_type;
 
@@ -29,9 +29,9 @@ void *c_havok_motion_deactivator::get_type_descriptor()
 c_havok_motion_deactivator::c_havok_motion_deactivator(hkEntity *entity)
 {
 	strict_distance_limit = k_default_strict_distance_limit;
-	strict_angle_limit = k_default_strict_angle_limit;
+	strict_rotation_distance_limit = k_default_strict_rotation_distance_limit;
 	relaxed_distance_limit = k_default_relaxed_distance_limit;
-	relaxed_angle_limit = k_default_relaxed_angle_limit;
+	relaxed_rotation_distance_limit = k_default_relaxed_rotation_distance_limit;
 	__m128 outside = _mm_set_ss(FLT_MAX);
 	outside = _mm_shuffle_ps(outside, outside, 0);
 	_mm_store_ps(strict_position.m128_f32, outside);
@@ -49,9 +49,9 @@ c_havok_motion_deactivator::c_havok_motion_deactivator(hkEntity *entity)
 c_havok_motion_deactivator::c_havok_motion_deactivator(s_havok_deactivation_settings const *description)
 {
 	strict_distance_limit = description->strict_distance_limit;
-	strict_angle_limit = description->strict_angle_limit;
+	strict_rotation_distance_limit = description->strict_rotation_distance_limit;
 	relaxed_distance_limit = description->relaxed_distance_limit;
-	relaxed_angle_limit = description->relaxed_angle_limit;
+	relaxed_rotation_distance_limit = description->relaxed_rotation_distance_limit;
 	__m128 outside = _mm_set_ss(FLT_MAX);
 	outside = _mm_shuffle_ps(outside, outside, 0);
 	_mm_store_ps(strict_position.m128_f32, outside);

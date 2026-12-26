@@ -12,7 +12,7 @@
 #include "game_state_memory.h"
 #include "record_pool.h"
 
-long player_slot_get_single_profile(void);
+long player_slot_get_single_signed_in_slot(void);
 
 // In the campaign, records a non-NONE map in preferences and indexed profiles. A resume request
 // outside cooperative play tries to load the sole signed-in player's save. The loader receives
@@ -28,7 +28,7 @@ void __stdcall campaign_on_map_started(s_game_options const *options)
 	if (!options->is_cooperative && g_window_manager.is_campaign_resume_requested)
 	{
 		long saved_profile_index = NONE;
-		long slot_index = player_slot_get_single_profile();
+		long slot_index = player_slot_get_single_signed_in_slot();
 		if (slot_index != NONE)
 		{
 			s_player_slot_view *slot = (s_player_slot_view *)g_player_slots + slot_index;

@@ -406,7 +406,7 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			float const from_low = ((float)havok_grid_read_be24(low_bytes) * cell_scale()) * walk->scale
 				- walk->offset.value.m128_f32[axis];
 			low = from_low - walk->half_extents.value.m128_f32[axis];
-			high = ((float)havok_grid_read_be24(commands + 4) * inverse_cell_size) * walk->scale
+			high = ((float)havok_grid_read_be24(commands + 4) * world_units_per_grid_unit) * walk->scale
 				- walk->offset.value.m128_f32[axis] + walk->half_extents.value.m128_f32[axis];
 			commands += 7;
 			goto bounds;

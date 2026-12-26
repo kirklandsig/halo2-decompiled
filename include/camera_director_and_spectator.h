@@ -24,9 +24,9 @@ struct s_camera_spectator_state
 	real blend_seconds;  /* left of the move to a new target */
 	long player_index;   /* who watches */
 	long target_player_index; /* Starts with the watcher. A failed search keeps the previous index. */
-	long target_unit_index; /* A unit, scenery or NONE. */
+	long target_object_index; /* A unit, scenery or NONE. */
 	real target_seconds; /* left until the next target */
-	byte fall_ticks; /* Updates since a fatal fall was detected, capped at 0.33 seconds in game ticks. */
+	byte fall_updates; /* Since a fatal fall was detected, capped at 0.33 seconds in game ticks. */
 	char local_index;
 };
 

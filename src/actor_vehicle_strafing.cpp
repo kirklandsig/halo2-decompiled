@@ -159,7 +159,7 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 	if (pass == k_first_steering_pass)
 	{
 		actor->previous_yaw = actor->steering_yaw;
-		actor->previous_strafing_throttle = actor->forward_throttle;
+		actor->previous_forward_throttle = actor->forward_throttle;
 	}
 	if (object->type == _object_kind_vehicle)
 	{
@@ -354,10 +354,10 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 				// Limit increases from the first pass. Braking can take effect immediately.
 				if (throttle_scale > 0.0f && settings->maximum_throttle_increase > 0.0f)
 				{
-					real throttle_change = throttle_scale - actor->previous_strafing_throttle;
+					real throttle_change = throttle_scale - actor->previous_forward_throttle;
 					if (throttle_change > settings->maximum_throttle_increase)
 						throttle_change = settings->maximum_throttle_increase;
-					throttle_scale = actor->previous_strafing_throttle + throttle_change;
+					throttle_scale = actor->previous_forward_throttle + throttle_change;
 				}
 
 				// Save the nonnegative demand before applying the vehicle limit.

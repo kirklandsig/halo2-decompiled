@@ -42,9 +42,9 @@ void game_state_cache_write(short slot)
 	port_checks_test_keep();
 }
 
-struct s_saved_game_read;
+struct s_saved_game_file_task_view;
 
-void game_state_save_to_profile(s_saved_game_read *read)
+void game_state_save_to_profile(s_saved_game_file_task_view *read)
 {
 	(void)read;
 	port_checks_test_keep();

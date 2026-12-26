@@ -312,7 +312,7 @@ void bloom_overrides_allocate(void)
 }
 
 // Marks all visibility slots as not asked for in the new frame. visibility_slots_read_results releases
-// unrequested slots for the player whose results it reads. The unused frame modes may draw the same frame
+// unrequested slots for the view whose results it reads. The unused frame modes may draw the same frame
 // once more and read no results.
 // @retail 0x206a0
 void visibility_slots_begin_frame(void)
@@ -334,7 +334,7 @@ void visibility_slots_begin_frame(void)
 	}
 	else
 		g_visibility_test_storage.active = false;
-	g_visibility_test_storage.player_index = NONE;
+	g_visibility_test_storage.view_index = NONE;
 }
 
 // Returns the present value, 0 to 1, of one of the 32 timed effect values. It moves in a straight line from
@@ -360,15 +360,15 @@ real timed_effect_get_value(long index)
 	return result;
 }
 
-// Names the player whose slots this view uses, or releases all slots when the tests are off or the view is
+// Names the view whose slots are used next, or releases all slots when the tests are off or the view is
 // drawn in depth layers.
 // @retail 0x20720
-void visibility_slots_begin_view(long player)
+void visibility_slots_begin_view(long view_index)
 {
-	if (player == NONE)
+	if (view_index == NONE)
 		return;
 	if (g_visibility_test_storage.active && !g_render_current_depth_layer.mode)
-		g_visibility_test_storage.player_index = player;
+		g_visibility_test_storage.view_index = view_index;
 	else
 	{
 		for (long index = 0; index < g_visibility_test_storage.visibility.count; index++)
@@ -376,19 +376,19 @@ void visibility_slots_begin_view(long player)
 	}
 }
 
-// Reads the player's test set from two frames ago. The target is 256 times the visible pixel count
+// Reads the view's test set from two frames ago. The target is 256 times the visible pixel count
 // divided by the slot's latest pixel total (at most 65535), capped at 255. Water uses it directly. Flares move
 // halfway down or 1/8 up toward it. Tag flags can increase these steps to 15/16 down or 1/2 up.
 // @retail 0x20770
 void visibility_slots_read_results(void)
 {
-	if (g_visibility_test_storage.active && g_visibility_test_storage.can_read_visibility && g_visibility_test_storage.player_index != NONE)
+	if (g_visibility_test_storage.active && g_visibility_test_storage.can_read_visibility && g_visibility_test_storage.view_index != NONE)
 	{
-		// Only once a frame for each player
+		// Only once a frame for each view
 		long frame = g_render_frame_count;
-		long player = g_visibility_test_storage.player_index;
+		long view_index = g_visibility_test_storage.view_index;
 
-		if (frame > g_visibility_test_storage.frames[player])
+		if (frame > g_visibility_test_storage.frames[view_index])
 		{
 			long set = (frame + 1) % k_visibility_test_frame_count;
 
@@ -396,7 +396,7 @@ void visibility_slots_read_results(void)
 			{
 				s_visibility_slot *slot = &g_visibility_test_storage.visibility.slots[i];
 
-				if (player == slot->player_index)
+				if (view_index == slot->view_index)
 				{
 					if (slot->valid)
 					{
@@ -467,18 +467,18 @@ void visibility_slots_read_results(void)
 				}
 			}
 
-			g_visibility_test_storage.frames[player] = frame;
+			g_visibility_test_storage.frames[view_index] = frame;
 		}
 	}
 }
 
-// Returns the matching slot index or allocates one of 511 slots. Disabled tests, a missing player,
+// Returns the matching slot index or allocates one of 511 slots. Disabled tests, a missing view,
 // a scaled frame, a depth layer or a full table with no match give NONE. The first request per frame
 // copies the callback data. Callers must fit it in 24 bytes.
 // @retail 0x209b0
 long visibility_slot_find_or_add(s_slot_key *key, const void *data, long size)
 {
-	if (!g_visibility_test_storage.active || g_visibility_test_storage.player_index == NONE || g_frame_storage.scaled || g_render_current_depth_layer.mode)
+	if (!g_visibility_test_storage.active || g_visibility_test_storage.view_index == NONE || g_frame_storage.scaled || g_render_current_depth_layer.mode)
 		return NONE;
 
 	long index;
@@ -489,7 +489,7 @@ long visibility_slot_find_or_add(s_slot_key *key, const void *data, long size)
 	{
 		slot = &g_visibility_test_storage.visibility.slots[index];
 		if (slot->used && key->for_first_person == slot->for_first_person &&
-			key->player_index == slot->player_index && key->kind == slot->kind &&
+			key->view_index == slot->view_index && key->kind == slot->kind &&
 			key->owner_index == slot->owner_index && key->flare_index == slot->flare_index)
 		{
 			found = true;
@@ -512,7 +512,7 @@ long visibility_slot_find_or_add(s_slot_key *key, const void *data, long size)
 		{
 			visibility_slot_release(index);
 			slot->for_first_person = key->for_first_person != 0;
-			slot->player_index = key->player_index;
+			slot->view_index = key->view_index;
 			slot->kind = key->kind;
 			slot->owner_index = key->owner_index;
 			slot->flare_index = key->flare_index;
@@ -541,7 +541,7 @@ long visibility_slot_find_or_add(s_slot_key *key, const void *data, long size)
 // @retail 0x20b40
 void visibility_slot_set_link(long linked_index, long slot_index)
 {
-	if (g_visibility_test_storage.active && g_visibility_test_storage.player_index != NONE)
+	if (g_visibility_test_storage.active && g_visibility_test_storage.view_index != NONE)
 	{
 		long count = g_visibility_test_storage.visibility.count;
 
@@ -561,7 +561,7 @@ void visibility_slot_set_link(long linked_index, long slot_index)
 }
 
 // Returns visibility from 0 to 1, or 1 for an unused or invalid slot. Unless skip_link is set, multiply
-// by the linked slot's fraction if it is valid, in use, belongs to the same player and has no link
+// by the linked slot's fraction if it is valid, in use, belongs to the same view and has no link
 // of its own.
 // @retail 0x20d80
 real visibility_slot_get_fraction(s_visibility_slot *slot, bool skip_link)
@@ -578,7 +578,7 @@ real visibility_slot_get_fraction(s_visibility_slot *slot, bool skip_link)
 			{
 				s_visibility_slot *linked = &g_visibility_test_storage.visibility.slots[slot->linked_slot_index];
 
-				if (linked->linked_slot_index == k_no_visibility_slot && linked->player_index == slot->player_index && linked->valid && linked->used)
+				if (linked->linked_slot_index == k_no_visibility_slot && linked->view_index == slot->view_index && linked->valid && linked->used)
 				{
 					real linked_result = PIN(linked->visible_fraction * g_visibility_slot_byte_scale, 0.0f, 1.0f);
 					result = linked_result * result;
@@ -1186,15 +1186,15 @@ bool __stdcall luminance_filter_set_states(void *context)
 
 typedef long (__stdcall *visibility_draw_callback)(s_visibility_slot *slot, byte *data);
 
-// Calls draw for the player's selected slot kinds, using all slots if indices is null. With query set,
+// Calls draw for the view's selected slot kinds, using all slots if indices is null. With query set,
 // the device counts visible pixels and draw returns the pixel count for full visibility. The three test sets
 // rotate by frame. A pending result in the set being reused skips that slot.
 // @retail 0x20bb0
-void __stdcall visibility_slots_draw(long player, dword mask, long const *indices, long count, bool query, visibility_draw_callback draw)
+void __stdcall visibility_slots_draw(long view_index, dword mask, long const *indices, long count, bool query, visibility_draw_callback draw)
 {
 	long frame = (long)g_render_frame_count;
 	if (g_visibility_test_storage.active && g_visibility_test_storage.frame == frame &&
-		g_visibility_test_storage.player_index != NONE && g_visibility_test_storage.player_index == player)
+		g_visibility_test_storage.view_index != NONE && g_visibility_test_storage.view_index == view_index)
 	{
 		long set = frame % k_visibility_test_frame_count;
 		if (!indices)
@@ -1203,7 +1203,7 @@ void __stdcall visibility_slots_draw(long player, dword mask, long const *indice
 		{
 			long index = indices ? indices[i] : i;
 			s_visibility_slot *slot = &g_visibility_test_storage.visibility.slots[index];
-			if (slot->valid && player == slot->player_index && (mask & (1 << slot->kind)))
+			if (slot->valid && view_index == slot->view_index && (mask & (1 << slot->kind)))
 			{
 				if (query)
 				{
@@ -1261,9 +1261,9 @@ bool __stdcall water_test_visibility(dword water_state)
 {
 	s_slot_key key;
 	memset(&key, 0, sizeof(key));
-	long player = g_render_view_storage.view_context.player_index;
+	long view_index = g_render_view_storage.view_context.view_index;
 	key.for_first_person = 0;
-	key.player_index = player;
+	key.view_index = view_index;
 	key.kind = _visibility_slot_water;
 	key.owner_index = 0;
 	key.flare_index = 0;
@@ -1297,7 +1297,7 @@ bool __stdcall water_test_visibility(dword water_state)
 			key.amount = 0.0f;
 			test_bit_clear = false;
 		}
-		visibility_slots_draw(player, k_visibility_slots_water, &index, 1, true, water_draw_visibility_quad);
+		visibility_slots_draw(view_index, k_visibility_slots_water, &index, 1, true, water_draw_visibility_quad);
 		if (valid && !test_bit_clear && !(key.amount > 0.0f))
 			return false;
 		return true;

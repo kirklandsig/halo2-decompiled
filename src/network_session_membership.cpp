@@ -184,7 +184,7 @@ long network_session_build_peer_map(c_network_game_session *session, s_session_p
 	session_machine_copy_from_member(&map->machines[0], session_get_member_header(session, session->local_member_index));
 	map->machine_count = 1;
 	map->reachable_mask = 1;
-	map->connected_mask = 1;
+	map->agreement_mask = 1;
 	return session->local_member_index;
 }
 
@@ -272,13 +272,13 @@ long session_peer_map_add_reachable(s_session_peer_map *map, const s_session_mem
 }
 
 // @retail 0x63c50
-long session_peer_map_add_connected(s_session_peer_map *map, const s_session_member_identity *member)
+long session_peer_map_add_agreement(s_session_peer_map *map, const s_session_member_identity *member)
 {
 	long index = session_peer_map_find_machine(map, member);
 	if (index == NONE)
 		index = session_peer_map_add_machine(map, member);
 	if (index != NONE)
-		map->connected_mask |= (dword)1 << index;
+		map->agreement_mask |= (dword)1 << index;
 	return index;
 }
 
@@ -537,34 +537,34 @@ done:
 	return result;
 }
 
-static inline bool session_peer_map_is_connected(s_session_peer_map *map, const s_session_member_identity *member)
+static inline bool session_peer_map_agrees(s_session_peer_map *map, const s_session_member_identity *member)
 {
 	bool result = false;
 	long index = session_peer_map_find_machine(map, member);
 	if (index != NONE)
-		result = TEST_FIELD_BIT(map->connected_mask & (1 << index));
+		result = TEST_FIELD_BIT(map->agreement_mask & (1 << index));
 	return result;
 }
 
 // Peers use changes in agreement on the proposed host to restart the election's stability timer.
 // Adding a new vote reports success even when the machine list is full and cannot record it.
 // @retail 0x62ca0
-bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_member_identity *member, bool agrees)
+bool session_peer_map_set_agreement(s_session_peer_map *map, const s_session_member_identity *member, bool agrees)
 {
-	bool already_agrees = session_peer_map_is_connected(map, member);
+	bool already_agrees = session_peer_map_agrees(map, member);
 	long index;
 	if (agrees)
 	{
 		if (already_agrees)
 			return false;
-		session_peer_map_add_connected(map, member);
+		session_peer_map_add_agreement(map, member);
 		return true;
 	}
 	if (already_agrees)
 	{
 		index = session_peer_map_find_machine(map, member);
 		if (index != NONE)
-			map->connected_mask &= ~(1 << index);
+			map->agreement_mask &= ~(1 << index);
 		return true;
 	}
 	return false;

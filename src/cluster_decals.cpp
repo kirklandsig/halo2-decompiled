@@ -81,7 +81,7 @@ CHECK_OFFSET(s_decal_types_view, palette, 0x144);
 /* Places the level's decals in the clusters that have become visible and deletes them in those that no longer
    are. The addresses are those of two masks with one bit per cluster. */
 // @retail 0x23aad0
-void __stdcall decals_update_active_clusters(long previous_mask_address, long current_mask_address, long cluster_count)
+void __stdcall decals_update_visible_clusters(long previous_mask_address, long current_mask_address, long cluster_count)
 {
 	s_structure_decal_tables *structure = (s_structure_decal_tables *)g_loaded_level_section;
 	if (structure->placement_count)

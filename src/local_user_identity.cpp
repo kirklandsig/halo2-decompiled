@@ -19,7 +19,7 @@ CHECK_SIZE(s_local_user_identifier, 0xc);
 // From high bits to low, the ID holds address bytes 5 through 0 and the 16-bit slot index.
 // The session recognizes a local ID by its signature.
 // @retail 0x14b410
-inline void machine_identifier_build(s_local_user_identifier *identifier, long slot_index)
+inline void local_user_identifier_build(s_local_user_identifier *identifier, long slot_index)
 {
 	memset(identifier, 0, sizeof(s_local_user_identifier));
 	identifier->user_id = (((((((__int64)g_transport_and_bandwidth_globals.hardware_address[5] << 8 |

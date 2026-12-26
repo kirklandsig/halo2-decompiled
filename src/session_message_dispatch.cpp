@@ -79,7 +79,7 @@ void __stdcall network_message_handle_search_reply(const s_network_message_searc
 	(void)*address_reference;
 	if (message->version == k_session_query_version && g_network_link_globals.system_link.active)
 	{
-		s_session_id id = g_network_link_globals.system_link.session_id;
+		s_session_id id = g_network_link_globals.system_link.search_id;
 		if (memcmp(&message->search_id, &id, sizeof(s_session_id)) == 0)
 			system_link_search_store_reply(message);
 	}
@@ -96,7 +96,7 @@ void __stdcall network_message_answer_search(c_session_message_dispatcher *handl
 		bool own_query = false;
 		if (g_network_link_globals.system_link.active)
 		{
-			s_session_id active_nonce = g_network_link_globals.system_link.session_id;
+			s_session_id active_nonce = g_network_link_globals.system_link.search_id;
 			own_query = memcmp(&query->session_id, &active_nonce, sizeof(active_nonce)) == 0;
 		}
 		c_network_game_session *hosted_session;
@@ -441,7 +441,7 @@ struct s_network_message_game_results
 };
 
 /* Outside an active simulation the dispatcher ignores messages for every view. */
-static inline c_simulation_view *simulation_get_view_by_channel(long channel_index)
+static inline c_simulation_view *simulation_get_view_by_connection(long channel_index)
 {
 	c_simulation_view *view = NULL;
 	if (g_simulation_initialized && SIMULATION_WORLD->state)
@@ -452,7 +452,7 @@ static inline c_simulation_view *simulation_get_view_by_channel(long channel_ind
 // @retail 0x94910
 void c_session_message_dispatcher::handle_view_establishment(const s_simulation_view_establishment *message, long connection_index)
 {
-	c_simulation_view *view = simulation_get_view_by_channel(connection_index);
+	c_simulation_view *view = simulation_get_view_by_connection(connection_index);
 	if (view)
 		view->handle_establishment(message->state, message->id);
 }
@@ -460,7 +460,7 @@ void c_session_message_dispatcher::handle_view_establishment(const s_simulation_
 // @retail 0x94940
 void c_session_message_dispatcher::handle_player_acknowledge(const s_player_acknowledge_message *message, long connection_index)
 {
-	c_simulation_view *view = simulation_get_view_by_channel(connection_index);
+	c_simulation_view *view = simulation_get_view_by_connection(connection_index);
 	if (view && ((1 << view->type) & (1 << _view_synchronous_client | 1 << _view_distributed_client)))
 		view->update_player_mask(message->player_mask, message->valid_mask, message->keys);
 }
@@ -468,7 +468,7 @@ void c_session_message_dispatcher::handle_player_acknowledge(const s_player_ackn
 // @retail 0x94990
 void c_session_message_dispatcher::handle_synchronous_update(const s_simulation_block_data *message, long connection_index)
 {
-	c_simulation_view *view = simulation_get_view_by_channel(connection_index);
+	c_simulation_view *view = simulation_get_view_by_connection(connection_index);
 	if (view && view->type == _view_synchronous_authority)
 	{
 		c_simulation_world_state *world = view->world;
@@ -480,7 +480,7 @@ void c_session_message_dispatcher::handle_synchronous_update(const s_simulation_
 // @retail 0x949d0
 void c_session_message_dispatcher::handle_player_update(const s_synchronous_actions_message *message, long connection_index)
 {
-	c_simulation_view *view = simulation_get_view_by_channel(connection_index);
+	c_simulation_view *view = simulation_get_view_by_connection(connection_index);
 	if (view && view->type == _view_synchronous_client)
 		view->handle_player_update(message->is_out_of_sync, message->action_sequence, message->acknowledged_update,
 			message->user_mask, (s_simulation_player_state const *)message->actions);
@@ -489,7 +489,7 @@ void c_session_message_dispatcher::handle_player_update(const s_synchronous_acti
 // @retail 0x94a10
 void c_session_message_dispatcher::handle_join_data_begin(const s_synchronous_join_message *message, long connection_index)
 {
-	c_simulation_view *view = simulation_get_view_by_channel(connection_index);
+	c_simulation_view *view = simulation_get_view_by_connection(connection_index);
 	if (view && view->type == _view_synchronous_authority)
 		view->join_data_begin(message->starting_update_number);
 }
@@ -500,7 +500,7 @@ void c_session_message_dispatcher::handle_join_data_begin(const s_synchronous_jo
 void c_session_message_dispatcher::handle_join_data(long connection_index, const s_synchronous_gamestate_message *message,
 	long payload_size, const byte *payload)
 {
-	c_simulation_view *view = simulation_get_view_by_channel(connection_index);
+	c_simulation_view *view = simulation_get_view_by_connection(connection_index);
 	if (payload_size == message->size && view && view->type == _view_synchronous_authority)
 		view->join_data_receive(message->offset, payload, message->size);
 }
@@ -508,7 +508,7 @@ void c_session_message_dispatcher::handle_join_data(long connection_index, const
 // @retail 0x94aa0
 void c_session_message_dispatcher::handle_game_results(const s_network_message_game_results *message, long connection_index)
 {
-	c_simulation_view *view = simulation_get_view_by_channel(connection_index);
+	c_simulation_view *view = simulation_get_view_by_connection(connection_index);
 	if (view && view->type == _view_distributed_authority)
 		view->baseline_update(message->id, message->sequence, (const s_game_results_update *)message->update);
 }

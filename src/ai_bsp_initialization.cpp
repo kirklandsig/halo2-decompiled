@@ -66,7 +66,7 @@ void ai_reassign_squads_and_flocks()
 					{
 						// Save the squad before squad_remove_actor clears squad_index.
 						// Byte addressing keeps the actor pointer live across the location check.
-						*(long *)((byte *)actor + (long)offsetof(s_actor_datum, previous_squad_index)) =
+						*(long *)((byte *)actor + (long)offsetof(s_actor_datum, intended_squad_index)) =
 							actor->squad_index;
 						squad_remove_actor(actor_cursor.actor_index, false);
 						actor_add_to_unassigned_list(actor_cursor.actor_index);
@@ -93,11 +93,11 @@ void ai_reassign_squads_and_flocks()
 			actor_cursor = actor->next_actor_index;
 			if (actor_can_activate(unassigned_actor) && actor_update_bsp_locations(unassigned_actor))
 			{
-				long previous_squad = actor->previous_squad_index;
+				long previous_squad = actor->intended_squad_index;
 				if (previous_squad != NONE && squad_get(previous_squad)->bsp_index == (short)current_bsp)
 				{
 					actor_remove_from_unassigned_list(unassigned_actor);
-					squad_add_actor(unassigned_actor, (short)actor->previous_squad_index, true);
+					squad_add_actor(unassigned_actor, (short)actor->intended_squad_index, true);
 				}
 			}
 

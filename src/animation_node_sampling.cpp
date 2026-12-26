@@ -193,7 +193,7 @@ void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight
 		g_sampling_settings.node_kind = _animation_nodes_own;
 		if (g_sampling_settings.inheritance)
 		{
-			g_sampling_settings.node_kind = (inheritance->flags & k_graph_inherits_only_rotations_flag) ?
+			g_sampling_settings.node_kind = (inheritance->flags & k_graph_inherits_only_rotations_except_root_flag) ?
 				_animation_nodes_inherited_rotations : _animation_nodes_inherited;
 			g_sampling_settings.node_count = g_sampling_settings.animation->node_count;
 		}

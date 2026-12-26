@@ -83,7 +83,7 @@ void main_menu_music_stop(s_main_menu_music *music)
 // @retail 0x235b9c
 void main_menu_music_update_playing(s_main_menu_music *music)
 {
-	if (music->playing != music->wanted)
+	if (music->applied_request != music->wanted)
 	{
 		dword change_time = g_window_manager_time_ms;
 
@@ -97,7 +97,7 @@ void main_menu_music_update_playing(s_main_menu_music *music)
 			{
 				main_menu_music_stop(music);
 			}
-			music->playing = music->wanted;
+			music->applied_request = music->wanted;
 			music->time = change_time;
 		}
 	}

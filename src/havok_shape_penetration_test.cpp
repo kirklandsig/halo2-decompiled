@@ -17,10 +17,10 @@ long __cdecl havok_shapes_compute_penetration(
 {
 	havok_timer_try_append("TtPenetration");
 	c_havok_convex_penetration_query query;
-	query.transform.rows[0] = transform->rows[0];
-	query.transform.rows[1] = transform->rows[1];
-	query.transform.rows[2] = transform->rows[2];
-	query.transform.rows[3] = transform->rows[3];
+	query.transform.columns[0] = transform->columns[0];
+	query.transform.columns[1] = transform->columns[1];
+	query.transform.columns[2] = transform->columns[2];
+	query.transform.columns[3] = transform->columns[3];
 	query.first = (c_havok_support_shape *)first_shape;
 	query.second = (c_havok_support_shape *)second_shape;
 	query.simplex = (s_havok_support_simplex *)initial_simplex;

@@ -47,7 +47,7 @@ enum
 	/* Awaited and raised-priority loads bypass the first two limits. The third counts requests handled. */
 	k_pending_task_limit = 25,
 	k_loads_per_frame_limit = 10,
-	k_predicted_loads_per_frame = 5,
+	k_predicted_requests_per_frame = 5,
 
 	k_requests_full_interval = 30000,  /* in milliseconds */
 	k_full_size_retention_frames = 2,
@@ -250,7 +250,7 @@ void texture_cache_initialize(void)
 		k_texture_cache_page_bits,
 		k_texture_cache_entry_limit, texture_cache_block_delete, texture_cache_entry_busy, texture_cache_entry_state,
 		g_memory_virtual_allocator);
-	g_texture_cache_physical_memory->state = _page_cache_frees_fewest_pages;
+	g_texture_cache_physical_memory->state = _page_cache_frees_greatest_age_per_page;
 }
 
 // @retail 0x12c190
@@ -298,7 +298,7 @@ void texture_cache_update_scale(void)
 		usage = (real)physical_memory_used_pages(g_texture_cache_physical_memory, k_texture_cache_recent_frames) /
 			(real)page_count;
 	}
-	g_texture_cache_physical_memory->state = _page_cache_frees_fewest_pages;
+	g_texture_cache_physical_memory->state = _page_cache_frees_greatest_age_per_page;
 	if (g_texture_cache_dynamic_scale_enabled && page_count > 0)
 	{
 		// A failed allocation has the same weight as a nearly full cache.
@@ -689,7 +689,7 @@ void texture_cache_dispose_from_old_map(void)
 
 /* whether the map has shared pixel data: textures that stay in memory and stand in for bitmaps whose levels
    are not loaded */
-bool g_texture_cache_shared_data_loaded;
+bool g_texture_cache_map_has_shared_data;
 
 /* Reads the shared pixel data of the map into physical memory and waits for it. The allocation rounds up
    to 4096 bytes and the read to 512 bytes. The empty bitmap walk matches the original's code. */
@@ -725,7 +725,7 @@ void texture_cache_load_shared_data(void)
 		}
 		memory = physical_memory_malloc_fixed(aligned_size, PAGE_READWRITE | PAGE_WRITECOMBINE);
 		g_texture_cache_shared_data = (long)memory;
-		g_texture_cache_shared_data_loaded = true;
+		g_texture_cache_map_has_shared_data = true;
 		cache_file_queue_location_read(cache_file_globals.header.map_fields.shared_pixel_data_offset,
 			read_size, memory, NULL, (bool *)&done, _async_category_textures, k_texture_read_priority_awaited);
 		if (!done)
@@ -738,7 +738,7 @@ void texture_cache_load_shared_data(void)
 	}
 	else
 	{
-		g_texture_cache_shared_data_loaded = false;
+		g_texture_cache_map_has_shared_data = false;
 	}
 }
 
@@ -815,7 +815,7 @@ D3DTexture *texture_cache_bitmap_get_shared_texture(s_bitmap_data *bitmap)
 {
 	D3DTexture *result = NULL;
 
-	if (g_texture_cache_shared_data_loaded)
+	if (g_texture_cache_map_has_shared_data)
 	{
 		D3DTexture *texture = (D3DTexture *)&bitmap->hardware_common;
 
@@ -1227,7 +1227,7 @@ void texture_cache_load_predicted_bitmaps(void)
 		walk.iterator.index = NONE;
 		walk.iterator.datum_index = NONE;
 		while ((walk.request = (s_texture_cache_request *)data_iterator_next_calling(&walk.iterator)) != NULL &&
-			handled_count < k_predicted_loads_per_frame)
+			handled_count < k_predicted_requests_per_frame)
 		{
 			s_bitmap_data *predicted_bitmap = walk.request->bitmap;
 			// Keep this prediction inline for the original load order.

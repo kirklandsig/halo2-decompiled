@@ -65,13 +65,13 @@ bool game_engine_globals_write_update(c_game_engine_entity_definition const *def
 		if (flags_writer_begin(&writer, _match_teams_bit, "team-mapping-exists"))
 		{
 			stream_write_checked(stream, update->teams_in_play, k_variant_team_limit);
-			stream_write_checked(stream, update->assigned_teams, s_game_engine_globals::k_team_designator_count);
+			stream_write_checked(stream, update->assigned_bases, s_game_engine_globals::k_team_designator_count);
 			stream_write_checked(stream, update->selectable_teams, k_variant_team_limit);
 			stream_write_checked(stream, update->playing_teams, k_variant_team_limit);
 			stream_write_checked(stream, update->participating_teams, k_variant_team_limit);
 			for (long designator = 0; designator < s_game_engine_globals::k_team_designator_count; designator++)
 			{
-				if (update->assigned_teams & (1 << designator))
+				if (update->assigned_bases & (1 << designator))
 					stream_write_checked(stream, update->team_designators[designator], k_team_index_bits);
 			}
 		}
@@ -110,7 +110,7 @@ bool game_engine_globals_read_update(c_game_engine_entity_definition const *defi
 	if (bitstream_read_flag(stream))
 	{
 		update->teams_in_play = (word)bitstream_read_number(stream, k_variant_team_limit);
-		update->assigned_teams = (word)bitstream_read_number(stream, s_game_engine_globals::k_team_designator_count);
+		update->assigned_bases = (word)bitstream_read_number(stream, s_game_engine_globals::k_team_designator_count);
 		update->selectable_teams = (word)bitstream_read_number(stream, k_variant_team_limit);
 		update->playing_teams = (word)bitstream_read_number(stream, k_variant_team_limit);
 		update->participating_teams = (word)bitstream_read_number(stream, k_variant_team_limit);
@@ -128,7 +128,7 @@ bool game_engine_globals_read_update(c_game_engine_entity_definition const *defi
 		// Only assigned bases have a team index in the packet.
 		for (long designator = 0; valid && designator < s_game_engine_globals::k_team_designator_count; designator++)
 		{
-			if (update->assigned_teams & (1 << designator))
+			if (update->assigned_bases & (1 << designator))
 			{
 				update->team_designators[designator] = (short)bitstream_read_number(stream, k_team_index_bits);
 				if (valid && update->team_designators[designator] >= 0 && update->team_designators[designator] < k_variant_team_limit)

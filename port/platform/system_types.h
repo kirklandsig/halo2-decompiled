@@ -69,7 +69,7 @@ typedef union port_ularge_integer
 
 /* a 64-bit time in two halves, the low one first: file_search_next copies
    +0 to its own low word and +4 to its high word; 8 bytes in the game's
-   cache header (last_used at 0x14c, the next field at 0x154) */
+   cache header (copy_time at 0x14c, the next field at 0x154) */
 typedef struct port_filetime
 {
 	DWORD dwLowDateTime;

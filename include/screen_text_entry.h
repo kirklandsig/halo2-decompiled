@@ -21,7 +21,7 @@ enum e_virtual_keyboard_type
 	_virtual_keyboard_kind_8,
 	_virtual_keyboard_kind_9,
 	_virtual_keyboard_kind_10,
-	_virtual_keyboard_last_short_name,
+	_virtual_keyboard_kind_11,
 	_virtual_keyboard_friend_gamertag,
 	_virtual_keyboard_clan_invite_gamertag,
 	_virtual_keyboard_message_text,

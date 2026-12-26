@@ -29,7 +29,7 @@ class c_havok_grid_sweep_walker
 public:
 	char unknown0[0x10];
 	s_havok_sweep_grid const *grid;
-	float inverse_cell_size;
+	float world_units_per_grid_unit;
 	long swept_shape_type;
 	float fraction;
 	float last_fraction;
@@ -83,7 +83,7 @@ class c_havok_grid_sweep_traversal
 public:
 	char unknown0[0x10];
 	s_havok_sweep_grid_basis const *grid;
-	float inverse_cell_size;
+	float world_units_per_grid_unit;
 	long swept_type;
 	float fraction;
 	float last_fraction;
@@ -91,7 +91,7 @@ public:
 	long start_collector;
 	s_havok_tree_cast_input const *input;
 
-	float cell_scale() const { return inverse_cell_size; }
+	float cell_scale() const { return world_units_per_grid_unit; }
 	void havok_grid_walk_sweep_cells(s_havok_grid_sweep_state *walk, char const *cells, s_havok_grid_sweep_segment const *segment);
 };
 

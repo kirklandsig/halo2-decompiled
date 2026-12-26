@@ -40,17 +40,16 @@ function probes the ground only if the caller requests a path location or sector
 On a miss it still succeeds. The location receives the second animation's placement in
 world coordinates and the sector index receives `NONE`, if requested.
 
-## Cost near an attractor
+## Cost near a repeller
 
-`path_attractor_sample_segment` uses the vector from the attractor to the start when
+`path_repeller_sample_segment` uses the vector from the repeller to the start when
 projecting onto the segment. This reverses the sign of the usual nearest-point projection.
 A fraction below 0 or above 1 selects the end point in both cases. A segment of zero
 length gives the start.
 
-`path_segment_cost_modifier` uses the same sign. An attractor is a point with a radius
-and a weight that changes the cost of nearby routes. The modifier varies linearly from
+`path_segment_cost_modifier` uses the same sign. A repeller is a point with a radius
+and a weight that makes nearby routes more expensive. The modifier varies linearly from
 the weight at the center to zero at the radius. It stays zero outside. The search
-multiplies the segment length by one plus the modifier, so a positive weight makes
-nearby routes more expensive.
+multiplies the segment length by one plus the modifier.
 
 [path.cpp](../../src/path.cpp) · [path_search_heap.cpp](../../src/path_search_heap.cpp) · [path_transitions.cpp](../../src/path_transitions.cpp)

@@ -35,7 +35,7 @@ PLACES = [
     ("s_player_profile_settings", "controller_flags", reading.SETTING_FLAGS),
     ("s_player_profile_settings", "look_sensitivity", reading.SETTING_LOOK),
     ("s_player_slots_storage", "reconnect", reading.ASKED_BACK),
-    ("s_game_state_globals", "has_valid_save", progress.STORE_SAVED),
+    ("s_game_state_globals", "has_selected_save", progress.STORE_SAVED),
     ("s_game_state_globals", "time", progress.STORE_TIME),
     ("s_havok_component", "rigid_bodies", vehicles.PARTS),
     ("s_havok_component_rigid_body", "rigid_body", vehicles.PART_BODY),
@@ -44,7 +44,7 @@ PLACES = [
     ("c_havok_body_motion_state", "m_angular_velocity", vehicles.TUMBLES)]
 SCENE_FIELDS = (("s_ai_globals", "vocalizations_enabled", "g_ai_shared_state"),
                 ("s_current_game", "includes_camera_visibility", "g_current_game"),
-                ("s_looping_sound_globals", "allows_cutscene_loops", "g_object_looping_sound_globals"))
+                ("s_looping_sound_globals", "allows_cutscene_loop_details", "g_object_looping_sound_globals"))
 SIZES = [("s_input_controller_sample", reading.INPUT_STATE_SIZE), ("s_player_slot_view", reading.SLOT_SIZE),
          ("s_havok_component", vehicles.BODY_SIZE)]
 

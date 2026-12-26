@@ -276,7 +276,7 @@ void __stdcall decals_update_clusters(long previous_mask_address, long current_m
 	long const *old_mask_reference = &previous_mask_address;
 	long const *new_mask_reference = &current_mask_address;
 	long const *count_reference = &cluster_count;
-	decals_update_active_clusters(*old_mask_reference, *new_mask_reference, *count_reference);
+	decals_update_visible_clusters(*old_mask_reference, *new_mask_reference, *count_reference);
 }
 
 // Unlike the shared iterator, this leaves both indices alone at the end of the pool.

@@ -71,7 +71,7 @@ __forceinline void edge_iterator_new(s_edge_iterator *iterator, s_pathfinding_da
 
 	iterator->next_edge_index = (word)first_edge;
 	iterator->first_edge_index = (word)first_edge;
-	iterator->surface = sector_index;
+	iterator->sector_index = sector_index;
 	iterator->edge_index = (word)NONE;
 	iterator->vertex = iterator->previous_surface_index = NONE;
 	iterator->pathfinding = (s_pathfinding_edges_view const *)pathfinding;

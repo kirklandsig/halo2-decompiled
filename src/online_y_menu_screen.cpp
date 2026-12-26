@@ -148,7 +148,7 @@ void c_y_menu_tab_screen::update_tree()
 	/* the icons */
 	if (voice_bitmap)
 	{
-		if (profile.voice_through_tv == _voice_output_speakers)
+		if (profile.voice_output == _voice_output_speakers)
 		{
 			voice_bitmap->is_visible = true;
 			bitmap_widget_set_frame((c_ui_image *)voice_bitmap, _tab_voice_frame_speakers);
@@ -156,7 +156,7 @@ void c_y_menu_tab_screen::update_tree()
 		else if (voice_port_can_talk(get_controller_index()))
 		{
 			voice_bitmap->is_visible = true;
-			if (profile.voice_through_tv == _voice_output_off)
+			if (profile.voice_output == _voice_output_off)
 			{
 				bitmap_widget_set_frame((c_ui_image *)voice_bitmap, _tab_voice_frame_off);
 			}

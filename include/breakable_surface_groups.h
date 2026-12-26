@@ -30,7 +30,7 @@ void breakable_surface_dispose_from_bsp(void);
 
 /* Checks that a collision surface exists, is breakable and carries the given number. instance_index is the
    instance, or NONE for the structure itself. */
-bool __fastcall breakable_surface_has_slot(long instance_index, long surface_index, long breakable_index);
+bool __fastcall breakable_surface_matches_index(long instance_index, long surface_index, long breakable_index);
 
 /* Returns the intact bits in the loaded structure's game state. NONE selects the structure's
    256 bits. An instance has eight bits of its own. */

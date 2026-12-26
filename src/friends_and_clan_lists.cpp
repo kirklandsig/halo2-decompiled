@@ -151,7 +151,7 @@ void online_task_screen_dispose_task(c_online_task_screen *screen)
 // @retail 0x1a2fb4
 void online_task_screen_finish(c_online_task_screen *screen)
 {
-	screen->finished = NULL;
+	screen->poll_task = NULL;
 	online_task_screen_dispose_task(screen);
 }
 
@@ -288,7 +288,7 @@ c_online_task_screen::c_online_task_screen(long channel, long window_slot, word 
 	c_ui_screen(_screen_online_task, channel, window_slot, user_flags)
 {
 	task_index = NONE;
-	finished = NULL;
+	poll_task = NULL;
 	cancelled = NULL;
 	result = S_OK;
 }
@@ -329,7 +329,7 @@ bool c_online_task_screen::handle_event(s_widget_event *event)
 	return false;
 }
 
-// Shows the texts of the task and calls the finished callback at every update. Once the callback is gone, it
+// Shows the texts of the task and calls poll_task at every update. Once the callback is gone, it
 // closes the task and starts the closing animation.
 // @retail 0x1a2f12
 void c_online_task_screen::update_tree()
@@ -339,9 +339,9 @@ void c_online_task_screen::update_tree()
 		set_title(online_task_get_title(task_index));
 		set_description(online_task_get_description(task_index));
 	}
-	if (finished)
+	if (poll_task)
 	{
-		finished(this);
+		poll_task(this);
 	}
 	else if (!ANIMATION_FLAG(animation, _animation_closing_bit))
 	{

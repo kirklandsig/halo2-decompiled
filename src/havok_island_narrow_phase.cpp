@@ -105,7 +105,7 @@ void c_havok_island_collision_detection::havok_narrow_phase_collide_pairs(void c
 // @retail 0x317d30
 void c_havok_island_collision_detection::havok_island_detect_collisions(void const *broadphase, void const *input)
 {
-	havok_narrow_phase_track(this);
+	havok_collision_detection_begin_tracking(this);
 	havok_broad_phase_sweep_island(broadphase, input);
 	if (world->uses_contact_time_search)
 	{
@@ -115,5 +115,5 @@ void c_havok_island_collision_detection::havok_island_detect_collisions(void con
 	{
 		havok_narrow_phase_collide_pairs(input);
 	}
-	havok_narrow_phase_end_tracking((s_havok_island_overflow_state *)this);
+	havok_collision_detection_end_tracking((s_havok_island_overflow_state *)this);
 }

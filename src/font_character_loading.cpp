@@ -614,7 +614,7 @@ void font_cache_pixels_initialize(void)
 	s_page_cache_allocator *physical = font_pixels_memory_create(g_memory_virtual_allocator);
 	g_font_cache_pixel_allocator = physical;
 	// Prefer the span with the greatest age per page. Written this way to match the original's code.
-	(*(s_page_cache_allocator *const *)&g_font_cache_pixel_allocator)->state = _page_cache_frees_fewest_pages;
+	(*(s_page_cache_allocator *const *)&g_font_cache_pixel_allocator)->state = _page_cache_frees_greatest_age_per_page;
 
 	data_make_valid_inlined(g_font_cache_pixel_records);
 }

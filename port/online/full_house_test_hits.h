@@ -38,7 +38,7 @@
 #define PORT_ONLINE_FULL_HOUSE_TEST_HITS_H
 
 bool weapon_has_ammunition(long weapon_index);
-short player_control_current_magnification_index(long user_index);	/* how far a local player looks through a scope; NONE: not */
+short player_control_requested_magnification_index(long user_index);	/* the zoom level a local player asked for; NONE: none */
 
 enum
 {
@@ -272,7 +272,7 @@ static void hits_pad(long local, s_pad_state *pad)
 	look_along(local, &along);
 	seen->by_mouse = attacks && port_window_mouse_aims((int)local);
 	int since = (int)(port_link_test_shared_milliseconds() - seen->from);
-	bool zoomed = player_control_current_magnification_index(local) != NONE;
+	bool zoomed = player_control_requested_magnification_index(local) != NONE;
 	if (attacks && hits_way == HITS_SCOPE && !zoomed && since > -HITS_ZOOM && (since + HITS_ZOOM) % 500 < 100)
 		pad->buttons |= 0x80;		/* the right stick pressed */
 	if (attacks && since >= 0 && !seen->rounds)

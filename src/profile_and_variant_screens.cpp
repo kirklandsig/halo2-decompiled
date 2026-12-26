@@ -599,7 +599,7 @@ void message_list_ask_block_friend(c_xbox_live_message_list *list, s_controller_
 }
 
 /* The invitation's context identifies the clan. The window manager keeps its ID for the answer. */
-#define g_clan_invite_sender g_window_manager.inviting_clan
+#define g_inviting_clan g_window_manager.inviting_clan
 
 // @retail 0x2c7089
 void message_list_decline_clan_invite(c_xbox_live_message_list *list, s_controller_reference **controller)
@@ -607,7 +607,7 @@ void message_list_decline_clan_invite(c_xbox_live_message_list *list, s_controll
 	c_ui_screen *screen = list->get_screen();
 	s_online_message_view *message = list->message;
 
-	g_clan_invite_sender = message->clan;
+	g_inviting_clan = message->clan;
 	clan_invite_decline((*controller)->controller_index);
 	screen->start_animation(_widget_animation_close);
 }
@@ -631,7 +631,7 @@ void message_list_ask_block_clan(c_xbox_live_message_list *list, s_controller_re
 	g_online_message_confirmation_list = list;
 	s_online_message_view *message = list->message;
 
-	g_clan_invite_sender = message->clan;
+	g_inviting_clan = message->clan;
 	dialog_choice_show(_window_channel_dialog, _dialog_block_sender, k_window_channel_shared_window,
 		1 << (*controller)->controller_index, message_list_block_clan_confirmed, 0, 0);
 }
@@ -852,7 +852,7 @@ __forceinline void c_xbox_live_message_display_screen::read_details()
 				online_message_details_get_property(details_task_index, _message_property_text, message_text,
 					sizeof(message_text), &too_small, &required_size))
 			{
-				parse_replace_missing_characters(message_text, k_message_text_capacity);
+				parse_replace_private_use_characters(message_text, k_message_text_capacity);
 				if (online_message_details_get_property(details_task_index, _message_property_text_language,
 					&text_language, sizeof(text_language), &too_small, &required_size))
 				{
@@ -1061,7 +1061,7 @@ void message_list_accept_clan_invite(c_xbox_live_message_list *list, s_controlle
 {
 	s_online_message_view *message = list->message;
 
-	g_clan_invite_sender = message->clan;
+	g_inviting_clan = message->clan;
 	clan_invite_begin_acceptance((*controller)->controller_index);
 	message_list_show_next(list);
 }
@@ -2465,7 +2465,7 @@ c_voice_through_tv_list::c_voice_through_tv_list(word user_flags) :
 void c_voice_through_tv_list::initialize()
 {
 	((c_widget *)this)->c_widget::initialize();
-	select_item((short)g_window_manager.profile_edit.settings.voice_through_tv);
+	select_item((short)g_window_manager.profile_edit.settings.voice_output);
 }
 
 // @retail 0x2c5f56
@@ -2505,23 +2505,23 @@ void c_voice_through_tv_list::handle_item(s_controller_reference **controller, l
 	switch (*(short *)item)
 	{
 	case _voice_output_automatic:
-		g_window_manager.profile_edit.settings.voice_through_tv = _voice_output_automatic;
+		g_window_manager.profile_edit.settings.voice_output = _voice_output_automatic;
 		break;
 	case _voice_output_speakers:
-		g_window_manager.profile_edit.settings.voice_through_tv = _voice_output_speakers;
+		g_window_manager.profile_edit.settings.voice_output = _voice_output_speakers;
 		break;
 	case _voice_output_headset:
-		g_window_manager.profile_edit.settings.voice_through_tv = _voice_output_headset;
+		g_window_manager.profile_edit.settings.voice_output = _voice_output_headset;
 		break;
 	case _voice_output_off:
-		g_window_manager.profile_edit.settings.voice_through_tv = _voice_output_off;
+		g_window_manager.profile_edit.settings.voice_output = _voice_output_off;
 		break;
 	}
 	if (saves_on_selection)
 	{
 		profile_edit_save();
 	}
-	voice_set_port_state((*controller)->controller_index, g_window_manager.profile_edit.settings.voice_through_tv);
+	voice_set_port_state((*controller)->controller_index, g_window_manager.profile_edit.settings.voice_output);
 	window_manager_go_back(get_screen_channel(), get_screen_window_slot());
 }
 

@@ -30,7 +30,7 @@ enum
 #define k_checkpoint_timeout_seconds 8.0f
 
 // The cooldown start tick travels with the saved game. NONE means there is no cooldown.
-long *g_checkpoint_last_save_time;
+long *g_checkpoint_cooldown_start_time;
 
 /* Each tells whether something holds back a checkpoint; where it takes a pointer, it gives the object
    responsible. */
@@ -52,8 +52,8 @@ PRIVATE inline long game_seconds_to_ticks_round(real seconds)
 
 PRIVATE inline bool checkpoint_cooldown_is_over(void)
 {
-	if (*g_checkpoint_last_save_time == NONE ||
-		game_time_clock_tick_count() > *g_checkpoint_last_save_time + game_seconds_to_ticks_round(k_checkpoint_cooldown_seconds))
+	if (*g_checkpoint_cooldown_start_time == NONE ||
+		game_time_clock_tick_count() > *g_checkpoint_cooldown_start_time + game_seconds_to_ticks_round(k_checkpoint_cooldown_seconds))
 		return true;
 	return false;
 }
@@ -62,14 +62,14 @@ PRIVATE inline bool checkpoint_cooldown_is_over(void)
 // @retail 0x225f80
 void checkpoint_sequence_allocate(void)
 {
-	g_checkpoint_last_save_time = (long *)game_state_reserve_block("unknown", "unknown", sizeof(long));
+	g_checkpoint_cooldown_start_time = (long *)game_state_reserve_block("unknown", "unknown", sizeof(long));
 }
 
 // Forgets the last checkpoint and cancels a pending one at the start of a map.
 // @retail 0x225fc0
 void checkpoint_sequence_reset(void)
 {
-	*g_checkpoint_last_save_time = NONE;
+	*g_checkpoint_cooldown_start_time = NONE;
 	g_checkpoint_sequence_globals.stage = _checkpoint_stage_idle;
 }
 
@@ -237,7 +237,7 @@ void checkpoint_sequence_update(void)
 			g_checkpoint_sequence_globals.stage = _checkpoint_stage_idle;
 			checkpoint_restore_player_vitality();
 			main_request_checkpoint_save();
-			*g_checkpoint_last_save_time = g_game_time_globals->game_time;
+			*g_checkpoint_cooldown_start_time = g_game_time_globals->game_time;
 			return;
 		}
 

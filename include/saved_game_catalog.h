@@ -54,7 +54,7 @@ struct s_game_variant;
 
 /* Both auxiliary reads and writes use this view of s_saved_game_file_task. The caller keeps the
    task and the buffers in use until the job finishes. */
-struct s_saved_game_read;
+struct s_saved_game_file_task_view;
 
 /* Appends a default profile with its localized name if the cache exists and has room. */
 void __fastcall saved_game_add_default_profile(void);
@@ -89,13 +89,13 @@ long __fastcall saved_game_reindex_after_removal(long file_index, long removed_i
 /* Queues a signed read in the save directory. Sizes are bytes. A null body keeps just the verified header.
    Returns false if the directory is unavailable or the job cannot be queued. */
 bool __stdcall saved_game_auxiliary_read_begin(
-	long file_index, void *header, long header_size, void *body, long body_size, s_saved_game_read *task);
+	long file_index, void *header, long header_size, void *body, long body_size, s_saved_game_file_task_view *task);
 
 /* Queues a signed write in the save directory. Sizes are bytes. A null header reserves space only. Returns false
    if the directory is unavailable or the job cannot be queued. */
 bool __stdcall saved_game_auxiliary_write_begin(
 	long file_index, void const *header, long header_size, void const *body, long body_size,
-	s_saved_game_read *task);
+	s_saved_game_file_task_view *task);
 
 /* Returns true if the read succeeds and a copy passes validation. A failed validation leaves the settings as
    read. Skips file index NONE. */

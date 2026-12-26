@@ -197,7 +197,7 @@ s_replication_event_node *replication_node_new(s_replication_event_queue *owner)
 		node->data = 0;
 		node->size = 0;
 		node->active_mask = 0;
-		node->done_mask = 0;
+		node->in_flight_mask = 0;
 		s_replication_event_node **link = &owner->head;
 		while (*link)
 			link = &(*link)->next;

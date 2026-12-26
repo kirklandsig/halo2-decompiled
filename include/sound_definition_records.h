@@ -18,7 +18,7 @@ enum e_sound_definition_flag
 	_sound_definition_stays_positioned_flag = 0x4,	/* keeps its position on the local unit */
 	_sound_definition_ambient_flag = 0x8,	/* sets is_ambient on the location */
 	_sound_definition_skips_collision_traces_flag = 0x20,
-	_sound_definition_follows_holder_flag = 0x40,	/* for voice limits, weapons with one holder share a source */
+	_sound_definition_counts_voices_by_holder_flag = 0x40,	/* for voice limits, weapons with one holder share a source */
 	_sound_definition_has_language_ranges_flag = 0x80,	/* menu ranges named by language */
 	_sound_definition_ignores_class_output_flag = 0x100,	/* skips the extra nonspatial output */
 	_sound_definition_leaves_unit_still_flag = 0x200,	/* skips unit animation curves */

@@ -48,8 +48,8 @@ bool object_interpolated_value_get(long object_index, long name, real *value, lo
 struct s_interpolating_object_view
 {
 	byte unknown000[0xc1];
-	byte : _object_has_interpolated_values_bit - 8;
-	byte has_interpolated_values : 1;
+	byte : _object_may_have_interpolated_values_bit - 8;
+	byte may_have_interpolated_values : 1;
 	byte : 6;
 };
 
@@ -121,6 +121,6 @@ void object_interpolated_value_start(long object_index, long name, real target, 
 		INTERPOLATED_VALUES->entries[index].start_time = g_game_time_globals->game_time;
 		INTERPOLATED_VALUES->entries[index].duration = real_to_long(
 			(real)g_game_time_globals->ticks_per_second * (0.0f > seconds ? 0.0f : seconds));
-		object->has_interpolated_values = true;
+		object->may_have_interpolated_values = true;
 	}
 }

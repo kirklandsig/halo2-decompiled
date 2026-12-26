@@ -369,7 +369,7 @@ void game_engine_return_objective(point3f const *point, long object_index)
 		if (TEST_FIELD_BIT(object->has_carrier))
 			unit_drop_weapon(object->unit_index, object_index, true);
 		object_set_position_and_axes(object_index, point, g_real_math_forward3d, g_real_math_up3d, NULL, false);
-		object_reset_after_teleport(object_index);
+		object_reset_for_teleport(object_index);
 		long cache_index = object_cached_state_acquire(object_index);
 		if (cache_index != NONE)
 			((s_object_drawing_state *)g_object_lighting_cache_pool->data)[cache_index & 0xffff].has_light = false;
@@ -544,7 +544,7 @@ void game_engine_find_supported_teams(void)
 				}
 			}
 		}
-		game_engine_multiplayer_state()->present_teams = teams;
+		game_engine_multiplayer_state()->present_bases = teams;
 	}
 }
 
@@ -631,7 +631,7 @@ void game_engine_assign_team_designators(void)
 
 	team = team == NONE ? 0 : team;
 	globals = game_engine_multiplayer_state();
-	globals->assigned_teams = 0;
+	globals->assigned_bases = 0;
 	globals->selectable_teams = 0;
 	memset(globals->team_designators, NONE, sizeof(globals->team_designators));
 	for (long count = 0; count < k_variant_team_limit; count++, team++)
@@ -646,14 +646,14 @@ void game_engine_assign_team_designators(void)
 
 			for (i = 0; i < s_game_engine_globals::k_team_designator_count; i++)
 			{
-				if ((globals->present_teams & (1 << i)) && !(globals->assigned_teams & (1 << i)))
+				if ((globals->present_bases & (1 << i)) && !(globals->assigned_bases & (1 << i)))
 				{
 					break;
 				}
 			}
 			if (i != s_game_engine_globals::k_team_designator_count)
 			{
-				globals->assigned_teams |= 1 << i;
+				globals->assigned_bases |= 1 << i;
 				globals->selectable_teams |= 1 << team;
 				globals->team_designators[i] = (short)team;
 			}
@@ -701,7 +701,7 @@ void game_engine_choose_teams_in_play(void)
 	present = 0;
 	for (i = 0; i < k_variant_team_limit; i++)
 	{
-		if (globals->present_teams & (1 << i))
+		if (globals->present_bases & (1 << i))
 		{
 			present++;
 		}
@@ -1024,7 +1024,7 @@ static inline bool team_designator_is_assigned(long index)
 
 	if (index >= 0 && index < s_game_engine_globals::k_team_designator_count)
 	{
-		result = (game_engine_multiplayer_state()->assigned_teams & (1 << index)) != 0;
+		result = (game_engine_multiplayer_state()->assigned_bases & (1 << index)) != 0;
 	}
 	return result;
 }
@@ -3698,7 +3698,7 @@ bool game_engine_get_status_text(long player_index, word *buffer, long size, lon
 			word text[k_engine_text_capacity];
 			text[0] = 0;
 			game_engine_get_localized_text(k_game_over_text, text);
-			unicode_string_vsnprintf(buffer, size, text);
+			unicode_string_format_get_length(buffer, size, text);
 			result = true;
 		}
 		else if (state == _match_round_ended)
@@ -3706,7 +3706,7 @@ bool game_engine_get_status_text(long player_index, word *buffer, long size, lon
 			word text[k_engine_text_capacity];
 			text[0] = 0;
 			game_engine_get_localized_text(k_round_over_text, text);
-			unicode_string_vsnprintf(buffer, size, text);
+			unicode_string_format_get_length(buffer, size, text);
 			result = true;
 		}
 		else if (state == _match_round_waiting)
@@ -3714,7 +3714,7 @@ bool game_engine_get_status_text(long player_index, word *buffer, long size, lon
 			word text[k_engine_text_capacity];
 			text[0] = 0;
 			game_engine_get_localized_text(k_waiting_text, text);
-			unicode_string_vsnprintf(buffer, size, text);
+			unicode_string_format_get_length(buffer, size, text);
 			result = true;
 		}
 	}
@@ -3836,7 +3836,7 @@ void game_engine_update_status_messages(void)
 }
 
 /* Copy both halves of the game ID together before seeding the weapon selection. */
-struct s_game_identifier_pair
+struct s_game_id_halves
 {
 	long id_a;
 	long id_b;
@@ -3880,7 +3880,7 @@ long game_engine_apply_weapon_set(long tag_index)
 		long weapon_set = g_current_game->signed_map_pickup_palette;
 		if (weapon_set == k_random_weapon_set)
 		{
-			s_game_identifier_pair ids = *(s_game_identifier_pair const *)&g_current_game->id_a;
+			s_game_id_halves ids = *(s_game_id_halves const *)&g_current_game->id_a;
 			dword seed = (ids.id_a ^ ids.id_b) * k_palette_seed_multiplier + k_palette_seed_increment;
 			weapon_set = (long)(seed >> k_palette_seed_shift) % k_random_weapon_set_count + k_first_random_weapon_set;
 		}

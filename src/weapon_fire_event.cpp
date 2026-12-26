@@ -91,7 +91,7 @@ bool c_weapon_fire_event::v11(
 					aim.primary_aim_strength = 0.0f;
 					aim.secondary_aim_strength = 0.0f;
 					aim.aim_flags = 0;
-					simulation_aim_target_to_object(&event->relevance, &aim);
+					simulation_aim_target_to_object(&event->aim_target, &aim);
 					if ((aim.primary_aim_strength > 0.0f || aim.secondary_aim_strength > 0.0f) && aim.target_object_index != NONE)
 						FIRE_EVENT_AIM(unit) = aim;
 

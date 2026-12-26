@@ -20,8 +20,8 @@ void game_state_modules_call_before_load(dword flags);
 void game_state_modules_call_after_load(dword flags);
 void *game_state_cache_allocate(long cpu_size, long gpu_size);
 void game_state_cache_write(short slot);
-struct s_saved_game_read;
-void game_state_save_to_profile(s_saved_game_read *read);
+struct s_saved_game_file_task_view;
+void game_state_save_to_profile(s_saved_game_file_task_view *read);
 bool zlib_block_compress(const byte *source, dword source_size, byte *destination, long *packed_size, dword capacity,
 	long level);
 

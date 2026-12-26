@@ -873,7 +873,7 @@ void simulation_world_initialize(s_simulation_world_owner *owner, void *definiti
 	world->connection_state = _world_connection_unused;
 	world->can_run_ticks = false;
 	world->is_catching_up = false;
-	world->views_created = false;
+	world->view_creation_enabled = false;
 	world->is_out_of_sync = false;
 	world->expected_tick_sequence = 0;
 	world->save_sync_pending = false;

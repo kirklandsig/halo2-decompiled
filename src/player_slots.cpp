@@ -162,7 +162,7 @@ long player_slot_find_online_user(XONLINE_USER *users)
 
 /* Returns a slot index only if exactly one slot is signed in. Otherwise returns NONE. */
 // @retail 0x18fada
-long player_slot_get_single_profile(void)
+long player_slot_get_single_signed_in_slot(void)
 {
 	long count;
 	long result;
@@ -190,7 +190,7 @@ long player_slot_get_single_profile(void)
 long player_slot_get_single_profile_index(void)
 {
 	long result = NONE;
-	long index = player_slot_get_single_profile();
+	long index = player_slot_get_single_signed_in_slot();
 
 	if (index != NONE)
 	{
@@ -306,7 +306,7 @@ bool player_slot_get_clan_roster_entry(long index, s_player_clan_roster_entry *m
 
 struct s_local_user_identifier;
 
-inline void machine_identifier_build(s_local_user_identifier *identifier, long index);
+inline void local_user_identifier_build(s_local_user_identifier *identifier, long index);
 
 /* A new sign-in allocates a session user with a local ID. Online sign-in replaces that ID later.
    Only a new sign-in or a change of file index updates the saved profile references.
@@ -319,7 +319,7 @@ void __stdcall player_slot_set_profile(long index, s_player_profile_settings *se
 
 	if (!(slot->flags & _player_slot_flag_signed_in))
 	{
-		machine_identifier_build((s_local_user_identifier *)&slot->xuid, index);
+		local_user_identifier_build((s_local_user_identifier *)&slot->xuid, index);
 		slot->session_user_index = network_session_interface_allocate_user((dword *)&slot->xuid);
 		slot->profile_index = NONE;
 	}
@@ -339,7 +339,7 @@ void __stdcall player_slot_set_profile(long index, s_player_profile_settings *se
 			(void *)slot->profile_index;
 	}
 	voice_apply_player_voice_mask(settings->voice_mask, index);
-	voice_set_port_state(index, settings->voice_through_tv);
+	voice_set_port_state(index, settings->voice_output);
 }
 
 /* A storage update can change file indices, so refresh signed-in profiles that have a file index. */

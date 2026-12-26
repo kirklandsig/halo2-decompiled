@@ -10,7 +10,7 @@
 
 // Starts to read the header of a saved game state and does not wait; task tells when it is done.
 // @retail 0x124360
-bool game_state_profile_begin_header_read(long profile_index, s_saved_game_header *header, s_saved_game_read *task)
+bool game_state_profile_begin_header_read(long profile_index, s_saved_game_header *header, s_saved_game_file_task_view *task)
 {
 	return saved_game_auxiliary_read_begin(profile_index, header, (long)sizeof(s_arena_header),
 		NULL, k_game_state_size - (long)sizeof(s_arena_header), task);
@@ -21,7 +21,7 @@ bool game_state_profile_begin_header_read(long profile_index, s_saved_game_heade
 bool game_state_profile_read_header(long profile_index, void *header, long header_size, long total_size)
 {
 	bool succeeded = false;
-	s_saved_game_read task;
+	s_saved_game_file_task_view task;
 	/* Read through a pointer to match the original's code. */
 	void *const *header_reference = &header;
 	if (saved_game_auxiliary_read_begin(profile_index, *header_reference, header_size, NULL, total_size - header_size, &task))
@@ -36,7 +36,7 @@ bool game_state_profile_read_header(long profile_index, void *header, long heade
 // @retail 0x124800
 void game_state_profile_read(long profile_index, void *state, long size)
 {
-	s_saved_game_read task;
+	s_saved_game_file_task_view task;
 	if (saved_game_auxiliary_read_begin(profile_index, NULL, 0, state, size, &task))
 		async_wait_until_done(&task.done, true);
 }
@@ -47,7 +47,7 @@ void game_state_profile_read(long profile_index, void *state, long size)
 bool game_state_profile_write(long profile_index, void const *state, long header_size, long total_size)
 {
 	bool succeeded = false;
-	s_saved_game_read task;
+	s_saved_game_file_task_view task;
 	void const *body = buffer_after_header(state, header_size);
 	/* Read through a pointer to match the original's code. */
 	long const *profile_index_reference = &profile_index;

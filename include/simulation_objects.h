@@ -461,7 +461,7 @@ bool __fastcall simulation_unit_is_local_on_client(long unit_or_player_index, lo
 
 /* Returns true for a biped that is dead and grounded, playing a death animation or hit in a lethal
    region (state bit 27). This suppresses steering but still allows an immediate position correction. */
-bool __fastcall biped_is_moving_freely(long object_index);
+bool __fastcall biped_skips_steering(long object_index);
 
 /* Adjusts the positions used to measure ride acceleration for the vehicle and its riders. */
 void __fastcall vehicle_discount_correction(

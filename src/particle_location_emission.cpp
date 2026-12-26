@@ -22,7 +22,7 @@ void particle_location_update_emitters(s_particle_location_datum *location, bool
 	s_effect_particle_system_definition *definition = particle_system->particle_system_lookup_source_block();
 	long emitter_count = definition->emitter_count;
 	location->position = source_transform->position;
-	location->uses_view_transform = for_first_person;
+	location->for_first_person = for_first_person;
 
 	// Test the near and far fade ranges at each sampled camera's zoom level.
 	// During a cutscene or in the sky, each sampled camera contributes full visibility.

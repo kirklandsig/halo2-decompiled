@@ -17,14 +17,14 @@ class hkEntity;
 class c_havok_deactivation_shape;
 
 /* Saved sleep settings hold distance limits in world units. The rotation test multiplies the squared
-   quaternion difference by radius_squared and compares it with the squared angle limit. */
+   quaternion difference by radius_squared and compares it with the square of its limit. */
 struct s_havok_deactivation_settings : s_havok_shared_deactivator_description
 {
 	long radius_squared; /* Float bits. A value of -1.0f means the radius is unset. */
 	real strict_distance_limit;
-	real strict_angle_limit;
+	real strict_rotation_distance_limit;
 	real relaxed_distance_limit;
-	real relaxed_angle_limit;
+	real relaxed_rotation_distance_limit;
 	s_havok_deactivation_settings();
 };
 
@@ -55,9 +55,9 @@ public:
 	__m128 relaxed_position;
 	__m128 relaxed_rotation;
 	float strict_distance_limit;
-	float strict_angle_limit;
+	float strict_rotation_distance_limit;
 	float relaxed_distance_limit;
-	float relaxed_angle_limit;
+	float relaxed_rotation_distance_limit;
 
 	/* Both constructors set the reference positions to FLT_MAX so each test first saves the body's pose.
 	   The entity constructor measures the shape. The other restores the saved radius and limits. */

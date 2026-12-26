@@ -25,15 +25,15 @@ enum e_sound_speaker
    If the bounds differ by less than 0.0001, the fade steps to zero at maximum. */
 real __fastcall sound_distance_get_gain(real minimum, real maximum, real distance);
 
-/* The speakers use the distance d between the tips of the sound and speaker vectors. With linear
+/* The speakers use the distance d between the tips of the sound and speaker vectors. With use_squared_distance
    set, gain is 1 - (d / 2)^2 clamped to [0, 1]. Otherwise it is exp(-0.2 * 2^d). Other speaker numbers
    give a gain of 1. */
-real __fastcall sound_speaker_get_gain(point3f const *direction, long speaker, bool linear);
+real __fastcall sound_speaker_get_gain(point3f const *direction, long speaker, bool use_squared_distance);
 
 /* Write front left, front right, rear left and rear right gains in that order. */
-void __fastcall sound_get_four_speaker_gains(point3f const *direction, real *gains, bool linear);
+void __fastcall sound_get_four_speaker_gains(point3f const *direction, real *gains, bool use_squared_distance);
 
 /* The same for all five speakers. The center one comes last. */
-void __fastcall sound_get_five_speaker_gains(point3f const *direction, real *gains, bool linear);
+void __fastcall sound_get_five_speaker_gains(point3f const *direction, real *gains, bool use_squared_distance);
 
 #endif

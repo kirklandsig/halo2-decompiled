@@ -398,8 +398,8 @@ struct s_vehicle
 	byte unknown1bc[0x248 - 0x1bc];
 	long driver_index;
 	byte unknown24c[0x25c - 0x24c];
-	real driver_presence;
-	real gunner_presence;
+	real driver_power;
+	real gunner_power;
 	byte unknown264[0x288 - 0x264];
 	real smoothed_seat_acceleration[3];
 	byte unknown294[0x2c4 - 0x294];
@@ -573,7 +573,7 @@ void vehicle_control_apply_acceleration(real *value, s_vehicle_rates const *rate
 				*value -= acceleration;
 			else
 				*value = (*value / deceleration - 1.0f) * acceleration;
-			*value = *value > -rates->minimum ? *value : -rates->minimum;
+			*value = *value > -rates->negative_limit ? *value : -rates->negative_limit;
 		}
 	}
 }
@@ -766,11 +766,11 @@ void vehicle_steer_toward_heading(long vehicle_index, real *steering)
 	{
 		real throttle = vehicle->throttle;
 		s_vehicle_rates const *rates = &definition->speed;
-		real bound = (0.0f > throttle ? rates->minimum : rates->maximum) * throttle;
+		real bound = (0.0f > throttle ? rates->negative_limit : rates->maximum) * throttle;
 		vehicle_approach(&vehicle->speed, rates, bound, dt);
 		real turn_input = vehicle->steering;
 		rates = &definition->slide;
-		bound = (0.0f > turn_input ? rates->minimum : rates->maximum) * turn_input;
+		bound = (0.0f > turn_input ? rates->negative_limit : rates->maximum) * turn_input;
 		vehicle_approach(&vehicle->turn, rates, bound, dt);
 	}
 
@@ -896,7 +896,7 @@ void vehicle_update_direct_steering(long vehicle_index)
 
 	real steer = PIN(definition->steering_scale * angle, -k_vehicle_eighth_turn, k_vehicle_eighth_turn) * k_inverse_vehicle_eighth_turn;
 	s_vehicle_rates const *rates = &definition->slide;
-	real bound = (0.0f > steer ? rates->minimum : rates->maximum) * steer;
+	real bound = (0.0f > steer ? rates->negative_limit : rates->maximum) * steer;
 	real dt = g_game_time_globals->seconds_per_tick;
 
 	vehicle_approach(&vehicle->turn, rates, bound, dt);
@@ -992,10 +992,10 @@ void __stdcall vehicle_update_controls(long vehicle_index, real *steering)
 					real rate;
 
 					*input = *g_real_math_right3d;
-					if (definition->slide.minimum >= 0.0f)
-						rate = definition->slide.minimum;
+					if (definition->slide.negative_limit >= 0.0f)
+						rate = definition->slide.negative_limit;
 					else
-						rate = 0.0f - definition->slide.minimum;
+						rate = 0.0f - definition->slide.negative_limit;
 					vehicle->turn = 0.0f - rate;
 				}
 			}
@@ -1020,7 +1020,7 @@ void __stdcall vehicle_update_controls(long vehicle_index, real *steering)
 		real dt = g_game_time_globals->seconds_per_tick;
 		real root_input = vehicle->root_throttle;
 		s_vehicle_rates const *rates = &definition->speed;
-		real bound = (0.0f > root_input ? rates->minimum : rates->maximum) *
+		real bound = (0.0f > root_input ? rates->negative_limit : rates->maximum) *
 			root_input;
 
 		vehicle_approach(&vehicle->root_speed, rates, bound, dt);
@@ -1106,8 +1106,8 @@ bool vehicle_has_active_controls(long vehicle_index)
 
 	return TEST_FIELD_BIT(VEHICLE_DEFINITION_FLAGS(definition)->drive_prevents_sleep) && (vehicle->speed != 0.0f || vehicle->gear != NONE) ||
 		TEST_FIELD_BIT(VEHICLE_DEFINITION_FLAGS(definition)->steering_prevents_sleep) && vehicle->steering_angle != 0.0f ||
-		TEST_FIELD_BIT(VEHICLE_DEFINITION_FLAGS(definition)->driver_prevents_sleep) && vehicle->driver_presence != 0.0f ||
-		TEST_FIELD_BIT(VEHICLE_DEFINITION_FLAGS(definition)->gunner_prevents_sleep) && vehicle->gunner_presence != 0.0f ||
+		TEST_FIELD_BIT(VEHICLE_DEFINITION_FLAGS(definition)->driver_prevents_sleep) && vehicle->driver_power != 0.0f ||
+		TEST_FIELD_BIT(VEHICLE_DEFINITION_FLAGS(definition)->gunner_prevents_sleep) && vehicle->gunner_power != 0.0f ||
 		TEST_FIELD_BIT(VEHICLE_DEFINITION_FLAGS(definition)->slide_prevents_sleep) && vehicle->turn != 0.0f;
 }
 
@@ -1175,7 +1175,7 @@ void vehicle_apply_contact_result(
 		contact->compression = PIN(definition->radius - result->distance, 0.001f, definition->radius);
 		contact->contact_handle = NONE;
 		// Copy the stored byte without converting it to a boolean.
-		contact->surface_moving_byte = *(byte const *)&result->has_surface_velocity;
+		contact->has_surface_velocity_byte = *(byte const *)&result->has_surface_velocity;
 		contact->ground_velocity = result->surface_vector;
 	}
 }
@@ -1326,7 +1326,7 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 
 					if (TEST_FIELD_BIT(VEHICLE_BODY_FLAGS(vehicle->body_state_flags)->is_physics_active) &&
 						((1 << definition->type) & k_vehicle_flight_bounds_mask) &&
-						vehicle->driver_presence > 0.0f && !unit_is_controlled_by_actor(vehicle_index) &&
+						vehicle->driver_power > 0.0f && !unit_is_controlled_by_actor(vehicle_index) &&
 							!TEST_FIELD_BIT(VEHICLE_VITALITY_FLAGS(vehicle->vitality_flags)->body_depleted))
 					{
 						// Pull piloted hover and flight vehicles back inside the level.
@@ -1536,7 +1536,7 @@ void __stdcall vehicle_sample_animation_value(long vehicle_index, s_graph_tag *r
 /* Maps a speed to 0 to 1 for an animation: 0.5 at rest, 1 at the definition's full speed forward. */
 PRIVATE __forceinline real vehicle_speed_fraction(real speed, s_vehicle_tag_definition const *definition)
 {
-	real reverse_limit = definition->speed.minimum;
+	real reverse_limit = definition->speed.negative_limit;
 	real forward_limit = definition->speed.maximum;
 	real result = 0.5f;
 
@@ -1749,7 +1749,7 @@ struct s_vehicle_ground_collision
 	byte unknown14[0x24 - 0x14];
 	short material_type;
 	byte unknown26[0x3c - 0x26];
-	long structure_index;
+	long geometry_instance_index;
 	long object_index;
 	byte unknown44[4];
 	long bsp_key;
@@ -1803,7 +1803,7 @@ void vehicle_get_ground_location(
 			vehicle->ground_bsp_key = collision.bsp_key;
 			if (collision.surface_index != NONE)
 			{
-				vehicle->ground_sector_index = pathfinding_find_contact_sector(collision.structure_index, collision.surface_index,
+				vehicle->ground_sector_index = pathfinding_find_contact_sector(collision.geometry_instance_index, collision.surface_index,
 					collision.object_index, collision.bsp_key,
 					&collision.point);
 			}
@@ -2482,7 +2482,7 @@ void __stdcall vehicle_apply_hover_thrust(long vehicle_index, s_vehicle_physics_
 
 	// Approach the vertical target at the slide rate.
 	real lift_input = vehicle->lift_input;
-	real bound = (0.0f > lift_input ? definition->speed.minimum : definition->speed.maximum) * lift_input;
+	real bound = (0.0f > lift_input ? definition->speed.negative_limit : definition->speed.maximum) * lift_input;
 	vehicle_approach(&vehicle->lift_speed, &definition->slide, bound, dt);
 
 	real speed = vehicle->speed * scale;
@@ -2493,7 +2493,7 @@ void __stdcall vehicle_apply_hover_thrust(long vehicle_index, s_vehicle_physics_
 	// Weight each axis by the square of the requested speed fraction.
 	vector3f drive_force;
 	vector3f_assign(&drive_force, (speed_fraction * speed_fraction), (slide_fraction * slide_fraction), (lift_fraction * lift_fraction));
-	vector3f_scale(&drive_force, vehicle->driver_presence, &drive_force);
+	vector3f_scale(&drive_force, vehicle->driver_power, &drive_force);
 	vector3f up;
 	vector3f_assign(&up, -forward->k * forward->i, -forward->k * forward->j, 1.0f - forward->k * forward->k);
 	if (normalize3d(&up) == 0.0f)
@@ -2612,8 +2612,8 @@ void __stdcall vehicle_apply_hover_thrust(long vehicle_index, s_vehicle_physics_
 		torque.i *= turn_scale;
 		torque.j *= turn_scale;
 		torque.k *= turn_scale;
-		vector3f_scale(&force, vehicle->driver_presence, &force);
-		vector3f_scale(&torque, vehicle->driver_presence, &torque);
+		vector3f_scale(&force, vehicle->driver_power, &force);
+		vector3f_scale(&torque, vehicle->driver_power, &torque);
 		vehicle_apply_physics_step(vehicle_index, state, 0.0f, &force, &torque);
 	}
 }
@@ -2690,7 +2690,7 @@ void __stdcall vehicle_update_skating_physics(long vehicle_index, s_vehicle_phys
 {
 	real dt = component_time_step();
 	s_vehicle *vehicle = VEHICLE_GET(vehicle_index);
-	real driver_power_scale = vehicle->driver_presence;
+	real driver_power_scale = vehicle->driver_power;
 	s_vehicle_tag_definition const *definition = VEHICLE_DEFINITION_GET(vehicle);
 	vector3f force = *g_real_math_zero_vector3d;
 	vector3f torque = *g_real_math_zero_vector3d;
@@ -2729,8 +2729,8 @@ void __stdcall vehicle_update_skating_physics(long vehicle_index, s_vehicle_phys
 			real side_amount = (real)fabs(side_part);
 			bool ahead = forward_part > 0.0f;
 			bool leftward = side_part > 0.0f;
-			real forward_speed = ahead ? definition->speed.maximum : definition->speed.minimum;
-			real side_speed = leftward ? definition->slide.maximum : definition->slide.minimum;
+			real forward_speed = ahead ? definition->speed.maximum : definition->speed.negative_limit;
+			real side_speed = leftward ? definition->slide.maximum : definition->slide.negative_limit;
 
 			if (definition->specific_type == _skating_slope_sensitive)
 			{
@@ -3357,7 +3357,7 @@ void __stdcall vehicle_emit_ground_spray(long vehicle_index)
 
 		if (definition->engine_wash_effect_index != NONE)
 		{
-			if (vehicle->driver_presence > 0.0f)
+			if (vehicle->driver_power > 0.0f)
 			{
 				// Use only the primary wash markers for spray.
 				s_object_marker markers[k_wash_marker_capacity];
@@ -3378,7 +3378,7 @@ void __stdcall vehicle_emit_ground_spray(long vehicle_index)
 						&collision))
 					{
 						// Only a downward-facing marker close enough to hit geometry or a fog plane produces spray.
-						real strength = PIN((1.0f - collision.t) * (0.0f - marker->matrix.forward.k) * vehicle->driver_presence,
+						real strength = PIN((1.0f - collision.t) * (0.0f - marker->matrix.forward.k) * vehicle->driver_power,
 							0.0f, 1.0f);
 
 						if (strength > 0.0f)
@@ -3864,7 +3864,7 @@ bool __stdcall vehicle_query_function_value(long vehicle_index, long name, real 
 			blend = PIN(blend, 0.0f, 1.0f);
 			result = (1.0f - blend) * moving + blend * driven;
 		}
-		if (name == _vehicle_function_powered_engine && 0.0f >= vehicle->driver_presence)
+		if (name == _vehicle_function_powered_engine && 0.0f >= vehicle->driver_power)
 		{
 			result = 0.0f;
 			forced = false;
@@ -4050,11 +4050,11 @@ bool __stdcall vehicle_find_wreck_pending_damage(long *vehicle_index)
    pulls against the vehicle's up axis, only 45 percent of the component perpendicular to that axis remains.
    While boosting in flight, gravity also scales by one minus the absolute throttle. */
 // @retail 0xf7ed0
-void vehicle_scale_impulse(long vehicle_index, vector3f *gravity_change)
+void vehicle_scale_gravity(long vehicle_index, vector3f *gravity_change)
 {
 	s_vehicle *vehicle = (s_vehicle *)object_try_get(vehicle_index, k_object_vehicle_flag);
 
-	if (vehicle->driver_presence != 0.0f)
+	if (vehicle->driver_power != 0.0f)
 	{
 		s_vehicle_tag_definition *definition = VEHICLE_DEFINITION_GET(vehicle);
 		real scale = definition->physics.lift;
@@ -4177,7 +4177,7 @@ void __stdcall vehicle_update_flight_physics(long vehicle_index, s_vehicle_physi
 	else if (vehicle->controls.speed > 0.0f)
 		fraction = 0.001f > ABSOLUTE(maximum_speed) ? 0.0f : vehicle->controls.speed / maximum_speed;
 	else
-		fraction = 0.001f > ABSOLUTE(definition->speed.minimum) ? 0.0f : -(vehicle->controls.speed / definition->speed.minimum);
+		fraction = 0.001f > ABSOLUTE(definition->speed.negative_limit) ? 0.0f : -(vehicle->controls.speed / definition->speed.negative_limit);
 
 	vector3f acceleration;
 	vehicle_compute_limited_acceleration(&linear_velocity, &target, &acceleration, definition->speed.acceleration * fraction,
@@ -4258,7 +4258,7 @@ void __stdcall vehicle_update_flight_physics(long vehicle_index, s_vehicle_physi
 	acceleration.k += lift * g_physics_globals->gravity;
 
 	vector3f force;
-	vector3f_scale(&acceleration, state->mass * vehicle->driver_presence, &force);
+	vector3f_scale(&acceleration, state->mass * vehicle->driver_power, &force);
 
 	// Build the target orientation from the trick or the pilot's aim.
 	real maximum_turn_rate = definition->maximum_turn_rate * k_steering_radians_per_degree;
@@ -4342,9 +4342,9 @@ void __stdcall vehicle_update_flight_physics(long vehicle_index, s_vehicle_physi
 
 	vector3f torque;
 	matrix3x3_rotate_vector(&inertia, &spin, &torque);
-	torque.i *= definition->turn_torque_scale * vehicle->driver_presence;
-	torque.j *= definition->turn_torque_scale * vehicle->driver_presence;
-	torque.k *= definition->turn_torque_scale * vehicle->driver_presence;
+	torque.i *= definition->turn_torque_scale * vehicle->driver_power;
+	torque.j *= definition->turn_torque_scale * vehicle->driver_power;
+	torque.k *= definition->turn_torque_scale * vehicle->driver_power;
 
 	// Smooth the measured angular speed as a fraction of the maximum turn rate for the model.
 	real spin_ratio = (real)(sqrt(length_sq3f(&vehicle->angular_velocity)) / maximum_turn_rate);
@@ -4362,7 +4362,7 @@ void __stdcall vehicle_update_flight_physics(long vehicle_index, s_vehicle_physi
 	}
 	vehicle->turn_rate_fraction += change;
 	for (long point = 0; point < state->definition->point_count; point++)
-		state->points[point].driver_power_scale = vehicle->driver_presence;
+		state->points[point].driver_power_scale = vehicle->driver_power;
 	vehicle_apply_physics_step(vehicle_index, state, 0.0f, &force, &torque);
 }
 

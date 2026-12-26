@@ -808,10 +808,10 @@ void postgame_statistics_build_rows()
 			}
 			g_postgame_players[row].shots_fired = 0;
 			g_postgame_players[row].shots_hit = 0;
-			g_postgame_players[row].head_hits = 0;
+			g_postgame_players[row].headshot_kills = 0;
 			long *shots_fired = &g_postgame_players[row].shots_fired;
 			long *shots_hit = &g_postgame_players[row].shots_hit;
-			long *headshots = &g_postgame_players[row].head_hits;
+			long *headshots = &g_postgame_players[row].headshot_kills;
 			/* Accuracy totals cover damage categories 5 through 38. Headshots count kills by headshot. */
 			for (long category = k_first_accuracy_category; category < k_accuracy_category_end; category++)
 			{
@@ -1394,7 +1394,7 @@ void c_postgame_accuracy_list::fill_row(c_ui_widget *item, long row)
 	}
 	if (headshots)
 	{
-		unicode_string_format(text.text, (const word *)L"%d", g_postgame_players[row].head_hits);
+		unicode_string_format(text.text, (const word *)L"%d", g_postgame_players[row].headshot_kills);
 		headshots->widget_get_text_buffer()->set_text(text.text);
 	}
 }

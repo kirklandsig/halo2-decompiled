@@ -213,7 +213,7 @@ struct s_weapon_magazine_definition
 	short initial_rounds;
 	short pickup_check;  /* the empty weapon test checks this magazine if positive */
 	short rounds_loaded_maximum;
-	short rounds_total_maximum;  /* reserve capacity, separate from loaded rounds */
+	short rounds_unloaded_maximum;  /* reserve capacity, separate from loaded rounds */
 	byte unknown0e[0x14 - 0xe];
 	short rounds_reloaded;  /* maximum transfer at a load event */
 	byte unknown16[0x18 - 0x16];
@@ -230,7 +230,7 @@ CHECK_OFFSET(s_weapon_magazine_definition, recharge_rounds_per_second, 0x4);
 CHECK_OFFSET(s_weapon_magazine_definition, initial_rounds, 0x6);
 CHECK_OFFSET(s_weapon_magazine_definition, pickup_check, 8);
 CHECK_OFFSET(s_weapon_magazine_definition, rounds_loaded_maximum, 0xa);
-CHECK_OFFSET(s_weapon_magazine_definition, rounds_total_maximum, 0xc);
+CHECK_OFFSET(s_weapon_magazine_definition, rounds_unloaded_maximum, 0xc);
 CHECK_SIZE(s_weapon_magazine_definition, 0x5c);
 
 /* One trigger in the weapon tag. Times are in seconds. A barrel index of NONE selects no barrel. */
@@ -253,7 +253,7 @@ struct s_weapon_trigger_definition
 	short charge_expired_action;
 	byte unknown26[0x28 - 0x26];
 	real charge_output_scale;  /* contribution of a full charge to the model function */
-	real charging_time;  /* positive values start timed release. The trigger stays there even at zero ticks */
+	real release_time;  /* positive values start timed release. The trigger stays there even at zero ticks */
 	byte unknown30[0x34 - 0x30];
 	long effect_tag_index;  /* effect started when charging begins */
 	byte unknown38[0x40 - 0x38];

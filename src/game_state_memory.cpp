@@ -136,7 +136,7 @@ void game_state_release_storage(void)
 {
 	if (game_state_globals.initialized)
 	{
-		g_game_state_cache_allocated = false;
+		g_game_state_cache_allocation_attempted = false;
 		game_state_cache_files_close();
 		memset(&game_state_globals, 0, sizeof(game_state_globals));
 	}
@@ -154,11 +154,11 @@ void game_state_write_next_copy(void)
 	}
 	game_state_globals.counter = 0;
 	game_state_globals.time = g_game_time_globals->game_time;
-	game_state_globals.has_previous_save = game_state_globals.has_valid_save;
+	game_state_globals.has_previous_save = game_state_globals.has_selected_save;
 	game_state_globals.slot = (game_state_globals.slot + 1) % (long)k_checkpoint_slot_count;
 	game_state_cache_write(game_state_globals.slot);
 	// The checkpoint is selected now. The cache's slot_valid flag records whether the write completes in full.
-	game_state_globals.has_valid_save = true;
+	game_state_globals.has_selected_save = true;
 	memcpy(&game_state_globals.saved_headers[game_state_globals.slot], game_state_globals.arena, sizeof(s_arena_header));
 	g_game_state_module_callback_table[_after_save_callback](k_save_default_flags);
 	g_main_time_last_frame_vblank_count = g_counters_storage.current;
@@ -274,10 +274,10 @@ bool game_state_core_read(char const *name, void *buffer, dword size)
 // Goes back to the selected checkpoint, or asks for the level to start again if that checkpoint is unavailable
 // or does not fit the running game. Cinematic music survives only when both sound flags are set.
 // @retail 0x123f60
-void game_state_restore_last_save(dword revert_flags)
+void game_state_restore_selected_save(dword revert_flags)
 {
 	s_arena_header saved_header;
-	if (game_state_globals.has_valid_save)
+	if (game_state_globals.has_selected_save)
 	{
 		// Finish any outstanding cache write before checking the selected file.
 		short saved_slot = game_state_globals.slot;
@@ -393,20 +393,20 @@ void game_state_restore_from_core_file(char const *name)
 	}
 }
 
-long player_slot_get_single_profile(void);
+long player_slot_get_single_signed_in_slot(void);
 long player_slot_get_single_profile_index(void);
 
 // In a solo campaign, tries to restore the checkpoint and saves the resulting state to the player's profile
 // even if the restore requests a map restart. The background write uses a copy in borrowed texture memory.
 // Without that memory the call waits for the write and updates task only on success.
 // @retail 0x1241b0
-void game_state_save_to_profile(s_saved_game_read *task)
+void game_state_save_to_profile(s_saved_game_file_task_view *task)
 {
 	if (g_current_game->game_type != _game_state_campaign || g_current_game->is_cooperative_byte)
 		return;
-	long slot_index = player_slot_get_single_profile();
+	long slot_index = player_slot_get_single_signed_in_slot();
 	long profile_index = player_slot_get_single_profile_index();
-	game_state_restore_last_save(k_revert_without_sounds);
+	game_state_restore_selected_save(k_revert_without_sounds);
 
 	// A background write needs its own copy because play can resume before it finishes.
 	long state_copy = texture_cache_borrow_with_timeout(k_game_state_size, 0, 0, (long)game_state_cache_block_release,

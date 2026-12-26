@@ -99,7 +99,7 @@ enum
 	k_screen_starts_over_flags = k_screen_is_return_flag | k_screen_skips_history_flag | k_screen_clears_history_flag,
 	k_maximum_found_sessions = 32,
 	k_milliseconds_per_minute = 60000,
-	k_introduction_map_id = 0x69,
+	k_first_squad_level = 0x69,
 	k_session_player_slot_mask = 0xffff,
 	k_countdown_step_seconds = 1,
 	k_minimum_teams = 1,
@@ -1253,7 +1253,7 @@ void session_lobby_begin_leave(long controller)
 	bool const *close_reference = &close;
 
 	session_lobby_leave_both(close);
-	online_task_screen_open(controller, NONE, (long)session_leave_task_screen_begin, 0, 0);
+	online_task_screen_open(controller, NONE, (long)session_leave_task_screen_update, 0, 0);
 }
 
 // @retail 0x199e6d
@@ -2447,10 +2447,10 @@ void session_lobby_select_campaign(void)
 		long map_id = player_slots_get_campaign_level();
 		s_campaign_path_entry *level;
 
-		if (map_id < k_introduction_map_id)
-			map_id = k_introduction_map_id;
+		if (map_id < k_first_squad_level)
+			map_id = k_first_squad_level;
 		if (!level_find_campaign_scenario(k_main_campaign_id, map_id))
-			map_id = k_introduction_map_id;
+			map_id = k_first_squad_level;
 		level = level_find_campaign_scenario(k_main_campaign_id, map_id);
 		if (level)
 		{

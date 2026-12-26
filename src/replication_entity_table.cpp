@@ -51,7 +51,7 @@ long replication_table_find_in_chains(s_replication_entity_table *entities, long
 // @retail 0x89c40
 long replication_table_allocate(s_replication_entity_table *entities)
 {
-	long first = entities->next_free;
+	long first = entities->free_search_start;
 	long result = NONE;
 
 	for (long i = first; i < k_entity_slot_count; i++)
@@ -64,7 +64,7 @@ long replication_table_allocate(s_replication_entity_table *entities)
 	}
 	if (result == NONE)
 	{
-		for (long i = 0; i < entities->next_free; i++)
+		for (long i = 0; i < entities->free_search_start; i++)
 		{
 			if (!(entities->slots[i].flags & _replication_slot_used_flag))
 			{
@@ -76,7 +76,7 @@ long replication_table_allocate(s_replication_entity_table *entities)
 	if (result != NONE)
 	{
 		entities->slots[result].flags = _replication_slot_used_flag;
-		entities->next_free = (result + 1) % k_entity_slot_count;
+		entities->free_search_start = (result + 1) % k_entity_slot_count;
 	}
 	return result;
 }
@@ -167,7 +167,7 @@ void replication_table_reset(s_replication_entity_table *entities)
 			entities->channels[i]->release_all_entities();
 	}
 	memset(entities->slots, 0, sizeof(entities->slots));
-	entities->next_free = 0;
+	entities->free_search_start = 0;
 }
 
 // @retail 0x893c0
@@ -184,7 +184,7 @@ void replication_table_initialize(s_replication_entity_table *entities)
 			entities->channels[j]->release_all_entities();
 	}
 	memset(entities->slots, 0, sizeof(entities->slots));
-	entities->next_free = 0;
+	entities->free_search_start = 0;
 }
 
 /* Removes the entity from the game and queues deletion on every attached channel.

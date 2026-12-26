@@ -242,7 +242,7 @@ struct s_unit_record : s_object_common_datum
 	short replicated_seat_index;
 	byte unknown2a6[2];
 	long replicated_player_index;
-	long replicated_actor_index;
+	long replicated_actor_slot_index;
 
 	real camouflage_strength; /* 0 to 1. */
 	real extended_camouflage_fade;
@@ -348,7 +348,7 @@ CHECK_OFFSET(s_unit_record, local_ride_acceleration, 0x294);
 CHECK_OFFSET(s_unit_record, replicated_parent_index, 0x2a0);
 CHECK_OFFSET(s_unit_record, replicated_seat_index, 0x2a4);
 CHECK_OFFSET(s_unit_record, replicated_player_index, 0x2a8);
-CHECK_OFFSET(s_unit_record, replicated_actor_index, 0x2ac);
+CHECK_OFFSET(s_unit_record, replicated_actor_slot_index, 0x2ac);
 CHECK_OFFSET(s_unit_record, camouflage_strength, 0x2b0);
 CHECK_OFFSET(s_unit_record, camouflage_fade_rate, 0x2b8);
 CHECK_OFFSET(s_unit_record, death_time, 0x2e0);

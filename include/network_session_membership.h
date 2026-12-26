@@ -74,7 +74,7 @@ bool __fastcall session_peer_map_update_reachable(
 
 /* Peers use changes in agreement on the proposed host to restart the election's stability timer. Adding a
    new connection reports success even when the machine list is full and cannot record it. */
-bool __fastcall session_peer_map_set_connected(
+bool __fastcall session_peer_map_set_agreement(
 	s_session_peer_map *map, const s_session_member_identity *member, bool connected);
 
 /* These two lookups return the summary index or NONE. user_address points to an XUID. */

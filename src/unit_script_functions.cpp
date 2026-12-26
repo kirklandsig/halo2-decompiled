@@ -926,7 +926,7 @@ real unit_scripted_animation_get_time_left(long unit_index)
 }
 
 // @retail 0x11b930
-bool unit_is_playing_scripted_animation(long unit_index)
+bool unit_has_scripted_base_animation(long unit_index)
 {
 	bool result = false;
 	if (unit_index != NONE)

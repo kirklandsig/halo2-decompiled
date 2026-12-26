@@ -63,7 +63,7 @@ enum
 #define k_relative_speed_threshold 0.7f
 #define k_leap_strike_distance 0.5f
 #define k_leap_facing_cosine 0.95f
-#define k_after_leap_facing_cosine 0.0f
+#define k_after_leap_request_facing_cosine 0.0f
 #define k_leap_ground_timeout_seconds 0.5f
 #define k_strike_reach_margin 0.2f
 #define k_pursuit_action_chance 0.5f
@@ -77,7 +77,7 @@ struct s_actor_melee_state
 	bool should_abort;
 	char strike_type;
 	bool is_attack_restricted;
-	bool has_leaped;
+	bool has_requested_leap;
 	bool is_leap_pending;
 	byte unknown0d;
 	short grounded_ticks;
@@ -335,7 +335,7 @@ void __stdcall actor_behavior_leap_melee_tick(long actor_index, s_slot *slot)
 {
 	s_actor_melee_slot *state = (s_actor_melee_slot *)slot;
 
-	if (state->attack.has_leaped && !state->attack.has_started_strike && !actor_get(actor_index)->is_airborne)
+	if (state->attack.has_requested_leap && !state->attack.has_started_strike && !actor_get(actor_index)->is_airborne)
 		state->attack.grounded_ticks++;
 }
 
@@ -357,7 +357,7 @@ void __stdcall actor_behavior_leap_melee_control(long actor_index, s_slot *slot)
 		((dword *)&actor->jump_parameters)[1] = ((dword *)&state->attack.jump_parameters)[1];
 		((dword *)&actor->jump_parameters)[2] = ((dword *)&state->attack.jump_parameters)[2];
 		((dword *)&actor->jump_parameters)[3] = ((dword *)&state->attack.jump_parameters)[3];
-		state->attack.has_leaped = true;
+		state->attack.has_requested_leap = true;
 		state->attack.is_leap_pending = false;
 		state->attack.grounded_ticks = 0;
 	}
@@ -633,7 +633,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 					target_prop = prop_node_get(actor->prop_ref_index);
 					real maximum_distance = k_unlimited_pursuit_distance;
 					bool is_before_leap = true;
-					if (!state->has_started_strike && !state->has_leaped && !state->is_leap_pending)
+					if (!state->has_started_strike && !state->has_requested_leap && !state->is_leap_pending)
 					{
 						if (actor->is_pursuing_aggressively || !actor_can_fire(actor_index))
 							maximum_distance = settings->pursuit_range;
@@ -699,7 +699,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 					}
 
 					// Use the predicted range to decide when to launch at the current position.
-					if (!state->has_leaped)
+					if (!state->has_requested_leap)
 					{
 						if (settings->minimum_leap_distance > target_distance &&
 							!prop_is_marked_unreachable(actor->prop_ref_index) && !target_motion->is_flying)
@@ -717,7 +717,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 							if (projectile_solve_ballistic_arc(speed, 1.0f,
 								&actor->position, &target_motion->position, &minimum_speed, NULL, NULL, false,
 								&arc_direction, NULL, NULL, NULL, &arc_vertical_speed, &arc_horizontal_speed) ||
-								(settings->maximum_launch_speed > minimum_speed &&
+								(settings->maximum_retry_launch_speed > minimum_speed &&
 									projectile_solve_ballistic_arc(minimum_speed + k_leap_retry_speed_margin, 1.0f,
 									&actor->position, &target_motion->position, NULL, NULL, NULL, false,
 									&arc_direction, NULL, NULL, NULL, &arc_vertical_speed, &arc_horizontal_speed)))
@@ -766,7 +766,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 					if (normalize2d(&horizontal_direction) > 0.0f)
 					{
 						/* The facing limit is about 18 degrees before the leap request and 90 degrees after. */
-						real minimum_alignment = state->has_leaped ? k_after_leap_facing_cosine : k_leap_facing_cosine;
+						real minimum_alignment = state->has_requested_leap ? k_after_leap_request_facing_cosine : k_leap_facing_cosine;
 						if (minimum_alignment > actor->forward.i * horizontal_direction.x + actor->forward.j *
 							horizontal_direction.y)
 						{
@@ -807,7 +807,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 			long current_time = g_game_time_globals->game_time;
 			if (!state->has_started_strike && !state->is_leap_pending)
 			{
-				if (state->has_leaped)
+				if (state->has_requested_leap)
 				{
 					/* More than half a second grounded after the leap request without a strike ends the attack. */
 					if ((real)state->grounded_ticks * g_game_time_globals->seconds_per_tick > k_leap_ground_timeout_seconds)
@@ -823,12 +823,12 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 			}
 
 			// Only update the approach route before takeoff or a strike.
-			if (!state->has_started_strike && !state->has_leaped && !state->is_leap_pending)
+			if (!state->has_started_strike && !state->has_requested_leap && !state->is_leap_pending)
 				actor_melee_update_approach(actor_index, settings->minimum_leap_distance, &state->is_approaching,
 					&state->approach_failed);
 			else
 				actor_hold_position(actor_index);
-			if (!state->has_leaped && !state->is_leap_pending && !state->has_started_strike)
+			if (!state->has_requested_leap && !state->is_leap_pending && !state->has_started_strike)
 				actor_melee_update_target_reachability(actor_index, state->strike_reach, state->approach_failed);
 		}
 	}

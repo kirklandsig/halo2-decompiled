@@ -26,11 +26,11 @@ bool __stdcall saved_game_find_free_name(long type, byte *buffer)
 	word *name = (word *)buffer;
 	name[0] = 0;
 	s_saved_game_drive drive = g_input_globals.saved_game_drive;
-	if (TEST_FIELD_BIT(drive.utility_drive))
+	if (TEST_FIELD_BIT(drive.is_hard_disk_mounted))
 	{
 		char root[k_drive_root_capacity] = "";
 		char path[k_saved_game_path_capacity] = "";
-		char letter = TEST_FIELD_BIT(g_input_globals.saved_game_drive.utility_drive) ? 'u' : 0;
+		char letter = TEST_FIELD_BIT(g_input_globals.saved_game_drive.is_hard_disk_mounted) ? 'u' : 0;
 		string_format_bounded(root, sizeof(root), "%c:\\", letter);
 		long index = 0;
 		do

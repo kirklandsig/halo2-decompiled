@@ -113,7 +113,7 @@ bool actor_choose_firing_position(long actor_index, s_actor_firing_position_stat
 		}
 		if (!REFERENCE_EQUAL(chosen_position, g_firing_position_none))
 		{
-			state->movement_delay_ticks = 0;
+			state->movement_goal_reset_ticks = 0;
 			actor->can_pass_through = true;
 			real minimum_range;
 			long maximum_range;

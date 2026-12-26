@@ -68,7 +68,7 @@ struct s_looping_track_state
 	dword permutation_generator_state;
 	char playback_phase;	/* e_looping_track_phase */
 	char next_phase;
-	byte voice_start_count;	/* includes sounds that kept their voice */
+	byte voice_notification_count;	/* includes sounds that kept their voice */
 	byte unknown0f;
 	real gain;	/* follows the source scale and sets the pitch */
 };
@@ -249,11 +249,11 @@ void looping_sound_controllers_update(void)
 }
 
 static inline void controller_initialize(c_synchronized_sound_group *controller, long owner_handle, dword seed,
-	bool source_updated)
+	bool source_update_phase)
 {
 	controller->owner_handle = owner_handle;
 	controller->generator_state = seed;
-	controller->source_updated = !source_updated; /* The first update computes Doppler shifts. */
+	controller->last_source_update_phase = !source_update_phase; /* The first update computes Doppler shifts. */
 	controller->synch_count = 0;
 	controller->synch_playback = true;
 	memset(controller->doppler_pitches, 0, sizeof(controller->doppler_pitches));
@@ -341,11 +341,11 @@ bool looping_sound_controllers_initialize(void)
 {
 	g_looping_sound_controllers = record_pool_new_in_static_memory(k_maximum_looping_sound_controllers,
 		"sound playback controllers", sizeof(c_synchronized_sound_group));
-	byte *top = (byte *)(g_game_state_block.size + g_game_state_block.base);
+	byte *top = (byte *)(g_static_memory_pool.size + g_static_memory_pool.base);
 	byte *memory = (byte *)(((dword)top + k_sound_allocation_mask) & ~k_sound_allocation_mask);
 	long aligned_size = (memory - top) + sizeof(c_synchronized_sound_group);
-	g_game_state_block.size += aligned_size;
-	crc32_add_bytes(&g_game_state_block.checksum, &aligned_size, sizeof(aligned_size));
+	g_static_memory_pool.size += aligned_size;
+	crc32_add_bytes(&g_static_memory_pool.checksum, &aligned_size, sizeof(aligned_size));
 	g_sound_playback_fallback_controller = memory;
 	if (g_looping_sound_controllers && g_sound_playback_fallback_controller)
 	{
@@ -356,7 +356,7 @@ bool looping_sound_controllers_initialize(void)
 		c_synchronized_sound_group *controller = (c_synchronized_sound_group *)g_sound_playback_fallback_controller;
 		controller->owner_handle = NONE;
 		controller->generator_state = seed;
-		controller->source_updated = ~phase;
+		controller->last_source_update_phase = ~phase;
 		controller->synch_count = 0;
 		controller->synch_playback = true;
 		memset(controller->doppler_pitches, 0, sizeof(controller->doppler_pitches));
@@ -368,7 +368,7 @@ bool looping_sound_controllers_initialize(void)
 // @retail 0x219ed0
 void c_synchronized_sound_group::update_listener_doppler(s_sound_source_location const *source, bool source_update_phase)
 {
-	if (owner_handle != NONE && this->source_updated != source_update_phase)
+	if (owner_handle != NONE && this->last_source_update_phase != source_update_phase)
 	{
 		if (source->spatialization == _sound_spatialization_in_world)
 		{
@@ -379,7 +379,7 @@ void c_synchronized_sound_group::update_listener_doppler(s_sound_source_location
 		{
 			memset(doppler_pitches, 0, sizeof(doppler_pitches));
 		}
-		this->source_updated = source_update_phase;
+		this->last_source_update_phase = source_update_phase;
 	}
 }
 
@@ -743,7 +743,7 @@ static inline bool looping_sound_track_must_finish_permutation(s_looping_track_s
 }
 
 // @retail 0x21a080
-bool looping_sound_track_transition_requires_stop(s_looping_track_state const *track)
+bool looping_sound_track_can_transition_early(s_looping_track_state const *track)
 {
 	return !looping_sound_track_must_finish_permutation(track);
 }
@@ -791,7 +791,7 @@ void __stdcall looping_sound_track_notify(long looping_sound_index, long definit
 		if (sound)
 		{
 			s_looping_track_links const *tracking = (s_looping_track_links const *)source_marker;
-			byte *voice_starts = &((s_looping_track_state *)sound->track_storage)[tracking->track_index].voice_start_count;
+			byte *voice_starts = &((s_looping_track_state *)sound->track_storage)[tracking->track_index].voice_notification_count;
 			++*voice_starts;
 		}
 	}
@@ -1393,7 +1393,7 @@ void looping_sounds_update(bool sources_updated)
 			{
 				s_looping_track_definition *track_definition = &definition->tracks[track_index];
 				s_looping_track_state *track = (s_looping_track_state *)sound->track_storage + track_index;
-				track->voice_start_count = 0;
+				track->voice_notification_count = 0;
 				if (sound->state == _looping_sound_request_end)
 					continue;
 
@@ -1828,7 +1828,7 @@ void looping_sound_feed_voice(short voice_index, real gain, s_looping_channel_sp
 					(byte)looping_sound_track_has_next_sound(track, track_definition))
 				{
 					// A marked boundary can allow an early phase change.
-					if (last_chunk || (looping_sound_track_transition_requires_stop(track) &&
+					if (last_chunk || (looping_sound_track_can_transition_early(track) &&
 						TEST_FIELD_BIT(g_sound_globals_definition->chunks[
 							track_sound_permutation(playing)->first_chunk + playing->chunk_index].transition_boundary)))
 					{
@@ -2056,7 +2056,7 @@ bool looping_sound_start_or_continue(long definition_index, dword sound_flags, l
 						if (created)
 						{
 							track->gain = sound->source.scale;
-							track->voice_start_count = 0;
+							track->voice_notification_count = 0;
 						}
 						if (created || track->sound_index == NONE)
 						{

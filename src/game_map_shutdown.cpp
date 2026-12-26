@@ -19,12 +19,12 @@ void main_unload_current_map(void)
 {
 	if (g_current_game && g_current_game->is_running)
 	{
-		if (g_simulation_initialized && ((c_simulation_world_state *)g_simulation_shared_game)->views_created &&
+		if (g_simulation_initialized && ((c_simulation_world_state *)g_simulation_shared_game)->view_creation_enabled &&
 			!g_simulation_restarting && !g_main_map_restart_in_progress)
 		{
 			c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
 			simulation_world_dispose_views((c_simulation_world_state *)g_simulation_shared_game);
-			world->views_created = false;
+			world->view_creation_enabled = false;
 		}
 		structure_change(NONE, true);
 		game_map_end();

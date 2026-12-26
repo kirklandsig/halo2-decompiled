@@ -361,7 +361,7 @@ void __stdcall sound_ambience_update_loops(s_loop_path_bsp *bsp, long listener, 
 			target->decibels = choice->decibels;
 			target->scale = scale;
 			target->allow_details = i == 0 && (!g_cutscene_globals ||
-				!g_cutscene_globals->is_playing || g_object_looping_sound_globals->allows_cutscene_loops);
+				!g_cutscene_globals->is_playing || g_object_looping_sound_globals->allows_cutscene_loop_details);
 			target->cluster = choice->cluster;
 			target->priority = i;
 			target->source = choice->source;

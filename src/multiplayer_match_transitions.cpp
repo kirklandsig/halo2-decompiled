@@ -62,7 +62,7 @@ void game_engine_tick_gameplay()
 		game_event_sound_queue_update();
 		game_engine_remove_abandoned_objects();
 		game_engine_update_map_items(((s_game_engine_globals *)g_multiplayer_match_state)->netgame_entries);
-		voice_update_talking_frames();
+		voice_update_talking_ticks();
 		if (g_current_game->simulation_mode != _simulation_distributed_client)
 			teleporters_update();
 

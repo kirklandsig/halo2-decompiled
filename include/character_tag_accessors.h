@@ -142,7 +142,7 @@ struct s_character_melee_settings
 	real maximum_leap_distance;
 	real leap_probability; /* A negative value rules out a leap even against a flying target. */
 	real launch_speed; /* World units per second. */
-	real maximum_launch_speed;
+	real maximum_retry_launch_speed;
 	byte unknown30[4];
 	real leap_cooldown_time;
 	byte unknown38[4];

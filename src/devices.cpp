@@ -60,7 +60,7 @@ enum
 	_device_string_position = 0x8000080,
 	_device_string_power = 0x5000081,
 	_device_function_delay_fraction = 0x5000561,
-	_device_function_below_open_threshold = 0x40005ab,
+	_device_function_at_or_below_open_threshold = 0x40005ab,
 	_device_function_power_speed_ratio = 0xf00055e,
 	_device_function_position_speed_ratio = 0x1200055f
 };
@@ -762,7 +762,7 @@ bool __stdcall device_export_function(long device_index, long name, real *value,
 		break;
 
 	// Stays on until the device passes the open threshold.
-	case _device_function_below_open_threshold:
+	case _device_function_at_or_below_open_threshold:
 		function_value = (real)(device->position <= k_device_open_function_threshold);
 		break;
 

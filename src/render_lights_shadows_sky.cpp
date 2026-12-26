@@ -1189,7 +1189,7 @@ real shader_input_get_scalar(long selector)
 
 // A flare supplies all five values before visibility_slot_find_or_add packs them into a slot.
 CHECK_OFFSET(s_slot_key, for_first_person, 0);
-CHECK_OFFSET(s_slot_key, player_index, 4);
+CHECK_OFFSET(s_slot_key, view_index, 4);
 CHECK_OFFSET(s_slot_key, kind, 8);
 CHECK_OFFSET(s_slot_key, owner_index, 0xc);
 CHECK_OFFSET(s_slot_key, flare_index, 0x10);
@@ -1200,7 +1200,7 @@ CHECK_OFFSET(s_slot_key, flare_index, 0x10);
 bool lens_flare_queue_for_view(long tag, bool for_first_person, long kind, long owner_index, long flare_index, point3f const *position, vector3f const *direction, color3f const *color, real alpha, real amount, real scale)
 {
 	bool result = false;
-	if (g_render_view_storage.view_context.player_index != NONE && tag != NONE && alpha > 0.0f)
+	if (g_render_view_storage.view_context.view_index != NONE && tag != NONE && alpha > 0.0f)
 	{
 		s_lens_flare_definition *definition = (s_lens_flare_definition *)g_tag_instances[tag & 0xffff].bytes;
 		if (amount > 0.0f || !(definition->flags_third & k_lens_flare_hidden_without_strength_flag))
@@ -1216,7 +1216,7 @@ bool lens_flare_queue_for_view(long tag, bool for_first_person, long kind, long 
 					s_slot_key key;
 					memset(&key, 0, sizeof(key));
 					key.for_first_person = for_first_person;
-					key.player_index = g_render_view_storage.view_context.player_index;
+					key.view_index = g_render_view_storage.view_context.view_index;
 					key.kind = kind;
 					key.owner_index = owner_index;
 					key.flare_index = flare_index;
@@ -1719,12 +1719,12 @@ long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const 
 		distance_attenuation = PIN(distance_attenuation, 0.0f, 1.0f);
 		attenuation = distance_attenuation;
 	}
-	real near_angle = definition->near_angle;
-	if (near_angle != definition->far_angle)
+	real near_angle = definition->full_strength_projection;
+	if (near_angle != definition->zero_strength_projection)
 	{
-		real inverse = 1.0f / (near_angle - definition->far_angle);
+		real inverse = 1.0f / (near_angle - definition->zero_strength_projection);
 		real projection = dot3f(&delta, &direction);
-		real angle_attenuation = 0.0f - definition->far_angle * inverse - projection * inverse;
+		real angle_attenuation = 0.0f - definition->zero_strength_projection * inverse - projection * inverse;
 		attenuation *= PIN(angle_attenuation, 0.0f, 1.0f);
 	}
 	attenuation *= PIN(alpha, 0.0f, 1.0f);
@@ -2238,7 +2238,7 @@ enum
 long __stdcall light_gather_visible(s_fade_list_input *output)
 {
 	long count = 0;
-	long view = g_render_view_storage.view_context.player_index < 0 ? 0 : g_render_view_storage.view_context.player_index > 3 ? 3 : g_render_view_storage.view_context.player_index;
+	long view = g_render_view_storage.view_context.view_index < 0 ? 0 : g_render_view_storage.view_context.view_index > 3 ? 3 : g_render_view_storage.view_context.view_index;
 	c_entry_list *list = (c_entry_list *)g_visibility_camera_query.legacy_lists.filtered;
 	long total = list->count;
 	for (long i = 0; i < total; ++i)
@@ -2843,7 +2843,7 @@ s_fade_list g_shadow_view_fade_table[4];
 long shadow_gather_casters(c_entry_list const *list, s_fade_list_input *output, long layer_mode)
 {
 	long selected = 0;
-	long view = g_render_view_storage.view_context.player_index < 0 ? 0 : g_render_view_storage.view_context.player_index > 3 ? 3 : g_render_view_storage.view_context.player_index;
+	long view = g_render_view_storage.view_context.view_index < 0 ? 0 : g_render_view_storage.view_context.view_index > 3 ? 3 : g_render_view_storage.view_context.view_index;
 	long count = list->count;
 	for (long i = 0; i < count; ++i)
 	{
@@ -3615,7 +3615,7 @@ void light_lights_draw_all()
 		if (bsp == NONE && (definition->flags & k_light_in_first_person_flag) && (definition->flags & k_light_follows_camera_flag))
 			bsp = g_render_view_storage.view_context.cluster;
 		// k_light_marks_its_carrier_flag, moved to its place in the flags of a query
-		long mask = (definition->flags >> 12) & k_visibility_query_only_machines_flag;
+		long mask = (definition->flags >> 12) & k_visibility_query_only_colliding_machines_flag;
 		short projection_count;
 		light_shape_build_projections(&light->frame, (s_light_shape *)shape, projections, &projection_count);
 		s_bit_vector_pool *visibility = visibility_query_run(_visibility_query_light, mask, projections, projection_count,
@@ -3838,7 +3838,7 @@ void __stdcall render_view_passes(long passes, bool draw_transparent, bool show_
 					fog_layers_draw();
 					render_mode_draw_configured(_render_mode_fog);
 				}
-				g_water_refraction_captured = 0;
+				g_water_refraction_capture_checked = 0;
 				if (!((byte)g_render_view_storage.view_context.flags & k_view_hides_water_flag))
 				{
 					bool clear_alpha = render_queue_stage_is_empty(_render_mode_water, &g_render_source_storage.groups[_render_queue_view]);

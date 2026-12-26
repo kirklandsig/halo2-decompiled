@@ -84,7 +84,7 @@ void record_pool_adopt_records(s_record_pool *pool, long maximum_count, byte *el
 	pool->valid = 1;
 	pool->high_water_index = 0;
 	pool->actual_count = 0;
-	pool->first_free_index = maximum_count;
+	pool->free_search_start = maximum_count;
 	strncpy((char *)&pool->next_salt, pool->name, sizeof(pool->next_salt));
 	pool->next_salt |= k_datum_salt_high_bit;
 
@@ -113,9 +113,9 @@ void record_pool_adopt_records(s_record_pool *pool, long maximum_count, byte *el
 			pool->high_water_index = index + 1;
 			pool->actual_count++;
 		}
-		else if (index < pool->first_free_index)
+		else if (index < pool->free_search_start)
 		{
-			pool->first_free_index = index;
+			pool->free_search_start = index;
 		}
 	}
 }
@@ -137,7 +137,7 @@ void record_pool_release_all(s_record_pool *pool)
 
 	pool->high_water_index = 0;
 	pool->actual_count = 0;
-	pool->first_free_index = 0;
+	pool->free_search_start = 0;
 	strncpy((char *)&pool->next_salt, pool->name, sizeof(pool->next_salt));
 	pool->next_salt |= k_datum_salt_high_bit;
 
@@ -159,7 +159,7 @@ void record_pool_release_all(s_record_pool *pool)
 long record_pool_allocate(s_record_pool *pool)
 {
 	long new_datum_handle = NONE;
-	long index = pool->first_free_index;
+	long index = pool->free_search_start;
 	long high_water = pool->high_water_index;
 	long slot_index = NONE;
 
@@ -187,7 +187,7 @@ long record_pool_allocate(s_record_pool *pool)
 
 		pool->bitmap[slot_index >> k_record_pool_word_shift] |= 1 << (slot_index & k_record_pool_bit_mask);
 		pool->actual_count++;
-		pool->first_free_index = slot_index + 1;
+		pool->free_search_start = slot_index + 1;
 		if (pool->high_water_index <= slot_index)
 		{
 			pool->high_water_index = slot_index + 1;
@@ -297,9 +297,9 @@ void record_pool_release(s_record_pool *pool, long datum_index)
 
 	pool->bitmap[index >> k_record_pool_word_shift] &= ~(1 << (index & k_record_pool_bit_mask));
 	((s_record_pool_slot *)datum)->salt = 0;
-	if (index < pool->first_free_index)
+	if (index < pool->free_search_start)
 	{
-		pool->first_free_index = index;
+		pool->free_search_start = index;
 	}
 
 	if (index + 1 == pool->high_water_index)

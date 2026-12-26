@@ -776,7 +776,7 @@ void __stdcall actor_select_tracked_props(long actor_index)
 	// Mark existing objects before walking the full list of prop references.
 	++g_object_masks_storage.stamp;
 	g_object_masks_storage.active = true;
-	long *tracked = actor->tracked_prop_indices;
+	long *tracked = actor->tracked_prop_ref_indices;
 	long slots_remaining = k_actor_tracked_prop_limit;
 	do
 	{
@@ -869,12 +869,12 @@ void __stdcall actor_select_tracked_props(long actor_index)
 			}
 		}
 		if (reference->tracking_index != NONE)
-			actor->tracked_prop_indices[active_count++] = index;
+			actor->tracked_prop_ref_indices[active_count++] = index;
 		current++;
 	}
 	// Clear unused slots and forget tracked props that lost their place.
 	for (; active_count < k_actor_tracked_prop_limit; active_count++)
-		actor->tracked_prop_indices[active_count] = NONE;
+		actor->tracked_prop_ref_indices[active_count] = NONE;
 	for (; current < count; current++)
 	{
 		long index = candidates[current].index;

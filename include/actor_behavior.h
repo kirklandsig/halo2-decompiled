@@ -340,7 +340,7 @@ struct s_counter_behavior_state
 };
 CHECK_SIZE(s_counter_behavior_state, sizeof(s_slot));
 
-/* The boarding behavior tracks the approach seat and the seat the actor wants to take. */
+/* The boarding behavior tracks the approach seat and the seat of the rider it attacks. */
 struct s_boarding_state
 {
 	long prop_ref_index;
@@ -348,7 +348,7 @@ struct s_boarding_state
 	short target_seat_index;
 	short boarding_seat_index;
 	bool entry_complete;
-	bool requested_target_seat;
+	bool requested_boarding_action;
 	bool can_approach_vertically;
 	bool has_aim_direction;
 	point3f aim_direction;
@@ -373,7 +373,7 @@ struct s_keep_distance_slot_state
 {
 	s_slot_header header;
 	long prop_ref_index; /* Target at the last evaluation. */
-	bool repositioned; /* The actor searched for a new position. */
+	bool has_searched_for_position; /* Set even when the search finds none. */
 	bool settled;
 	byte unknown12[sizeof(s_slot) - 0x12];
 };

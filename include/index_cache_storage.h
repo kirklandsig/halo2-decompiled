@@ -30,8 +30,8 @@ enum
 	_visible_entry_is_in_sky_bit = 14,
 	_visible_entry_overrides_material_bit = 15,
 	k_visible_entry_flags_mask = 0x1fffff,
-	k_visible_entry_node_count_mask = 0xff,
-	k_visible_entry_node_count_shift = 21,  /* eight bits above the flags */
+	k_visible_entry_matrix_count_mask = 0xff,
+	k_visible_entry_matrix_count_shift = 21,  /* eight bits above the flags */
 	k_visible_entry_lightmap_kind_shift = 29,  /* e_lightmap_kind, in the top three bits */
 };
 #define k_visible_entry_lightmap_kind_mask 0xe0000000

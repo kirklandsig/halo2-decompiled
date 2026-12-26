@@ -17,7 +17,7 @@ struct s_transparent_queue_state
 	s_transparent_queue_item *records;
 	void *buffer; /* Word indices into records, sorted back to front. */
 	byte is_depth_layer_active; /* Set even for an unsplit view, cleared by scene_restore_main_target. */
-	bool available; /* Set at the start of a layer, cleared on the first request when the queue is full. */
+	bool has_not_overflowed; /* Set at the start of a layer, cleared on the first request when the queue is full. */
 	byte unknown12[2];
 };
 

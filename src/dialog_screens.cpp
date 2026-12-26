@@ -113,7 +113,7 @@ screen_load_proc c_dialog_choice_screen::get_load_proc()
 /* Opens the "ok" dialog. user_flags has a bit for each controller that can answer. */
 // @retail 0x19b527
 void dialog_ok_show(long channel, long dialog_id, long window_slot, short user_flags, dialog_choice_callback chosen,
-	dialog_closed_callback on_update)
+	dialog_update_callback on_update)
 {
 	s_screen_parameters parameters;
 	c_dialog_ok_screen *screen;
@@ -129,7 +129,7 @@ void dialog_ok_show(long channel, long dialog_id, long window_slot, short user_f
 		ui_definition_get_dialog(&definition, dialog_id);
 		screen->set_dialog(dialog_id, false);
 		screen->chosen = chosen;
-		screen->closed = on_update;
+		screen->on_update = on_update;
 		screen->default_choice = definition.default_choice;
 	}
 }
@@ -146,7 +146,7 @@ void dialog_choice_show_default(long channel, long window_slot, short user_flags
    code. */
 // @retail 0x19b5af
 void dialog_choice_show(long channel, long dialog_id, long window_slot, short user_flags,
-	dialog_choice_callback first_chosen, dialog_choice_callback second_chosen, dialog_closed_callback on_update)
+	dialog_choice_callback first_chosen, dialog_choice_callback second_chosen, dialog_update_callback on_update)
 {
 	s_screen_parameters parameters;
 	c_dialog_choice_screen *screen;
@@ -163,7 +163,7 @@ void dialog_choice_show(long channel, long dialog_id, long window_slot, short us
 		screen->set_dialog(dialog_id, true);
 		screen->list.first_chosen = first_chosen;
 		screen->list.second_chosen = second_chosen;
-		screen->closed = on_update;
+		screen->on_update = on_update;
 		((c_dialog_screen volatile *)screen)->default_choice = definition.default_choice;
 		screen->set_screen_id(((s_dialog_definition const volatile *)&definition)->screen_id);
 	}
@@ -187,11 +187,11 @@ c_dialog_screen::c_dialog_screen(long screen_id, long channel, long window_slot,
 	buffers.message[0] = 0;
 	buffers.first[0] = 0;
 	buffers.second[0] = 0;
-	closed = 0;
+	on_update = 0;
 	default_choice = _dialog_focus_unspecified;
 }
 
-/* Updates the title and message. The closed callback runs on every update, even during the
+/* Updates the title and message. The on_update callback runs on every update, even during the
    closing animation. It can change the dialog or return true to start closing it. */
 // @retail 0x19b682
 void c_dialog_screen::update_tree()
@@ -204,7 +204,7 @@ void c_dialog_screen::update_tree()
 		title_widget->widget_get_text_buffer()->set_text(title);
 	if (message_widget)
 		message_widget->widget_get_text_buffer()->set_text(message);
-	if (closed && closed(this, dialog_id) && !ANIMATION_FLAG(animation, _animation_closing_bit))
+	if (on_update && on_update(this, dialog_id) && !ANIMATION_FLAG(animation, _animation_closing_bit))
 		start_animation(_widget_animation_close);
 }
 

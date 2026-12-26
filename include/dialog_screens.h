@@ -165,12 +165,12 @@ struct s_dialog_definition
 
 /* Called on every update, even during the closing animation, with the screen and its dialog ID.
    Returning true starts the closing animation unless it has already started. */
-typedef bool (__stdcall *dialog_closed_callback)(c_ui_screen *screen, long dialog_id);
+typedef bool (__stdcall *dialog_update_callback)(c_ui_screen *screen, long dialog_id);
 
 /* called when the player chooses, with the player's controller; true closes the dialog */
 typedef bool (__stdcall *dialog_choice_callback)(long controller_index);
 
-/* Both screens keep their own copies of the localized text and poll an optional close callback. */
+/* Both screens keep their own copies of the localized text and call an optional update callback. */
 class c_dialog_screen : public c_ui_screen
 {
 public:
@@ -196,18 +196,18 @@ public:
 	word second_choice[k_ui_text_capacity];
 	char default_choice;
 	byte unknowne15[3];
-	dialog_closed_callback closed;
+	dialog_update_callback on_update;
 };
 
 /* Opens the "ok" dialog with the texts of an e_dialog. user_flags has a bit for each controller that can answer.
    Without a choice callback, pressing OK closes the dialog. */
 void dialog_ok_show(long channel, long dialog_id, long window_slot, short user_flags,
-	dialog_choice_callback chosen, dialog_closed_callback closed);
+	dialog_choice_callback chosen, dialog_update_callback on_update);
 
 /* Opens the two-choice dialog. Empty choice labels fall back to OK and Cancel respectively.
    Either choice closes the dialog unless its callback returns false. */
 void dialog_choice_show(long channel, long dialog_id, long window_slot, short user_flags,
-	dialog_choice_callback first_chosen, dialog_choice_callback second_chosen, dialog_closed_callback closed);
+	dialog_choice_callback first_chosen, dialog_choice_callback second_chosen, dialog_update_callback on_update);
 
 /* Only the first choice has a callback. */
 void dialog_choice_show_default(long channel, long window_slot, short user_flags,

@@ -49,7 +49,7 @@ bool sound_source_is_weapon_linked(long tag_index, long object_index)
 	// Only the low byte of the flags is read, to match the original's code.
 	if (tag_index != NONE &&
 		(*(byte *)&((s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes)->flags &
-		_sound_definition_follows_holder_flag) &&
+		_sound_definition_counts_voices_by_holder_flag) &&
 		object_index != NONE)
 	{
 		if ((1 << source_object_header(object_index)->type) & k_object_weapon_flag)

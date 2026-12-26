@@ -133,13 +133,13 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 		actor_initialize_path_source(actor_index, &source);
 		source.distance_limit_valid = true;
 		source.distance_limit = request->maximum_distance;
-		if (request->uses_target_attractor && request->has_point)
+		if (request->uses_target_repeller && request->has_point)
 		{
 			long object_index = NONE;
 			if (request->prop_ref_index != NONE)
 				object_index = prop_node_get(request->prop_ref_index)->object_index;
-			path_source_configure_influence(&source, &request->point, request->attractor_radius, object_index,
-				request->pull_weight, !request->allows_traversing_attractor);
+			path_source_configure_influence(&source, &request->point, request->repeller_radius, object_index,
+				request->repeller_weight, !request->allows_traversing_repeller);
 		}
 		else if (actor->hazard_type > _hazard_none)
 		{

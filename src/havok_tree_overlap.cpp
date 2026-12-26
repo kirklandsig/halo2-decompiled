@@ -10,7 +10,7 @@
 #include "render_visibility_lists.h"
 #include "havok_default_construction.h"
 
-// The tree's collection getter shares the code of s_node::get_next_event.
+// The tree's collection getter shares the code of s_node::get_link.
 // Both read the pointer at offset 0xc.
 #include "query_node.h"
 
@@ -129,7 +129,7 @@ void c_havok_tree_penetration_query::havok_tree_agent_penetrations(
 	part.parent = (s_havok_overlap_query_side const *)tree_body;
 	part.placement = ((s_havok_overlap_query_side const *)tree_body)->placement;
 	s_node const *tree = (s_node const *)((s_havok_overlap_query_side const *)tree_body)->shape;
-	c_havok_overlap_shape_view const *container = (c_havok_overlap_shape_view const *)tree->get_next_event();
+	c_havok_overlap_shape_view const *container = (c_havok_overlap_shape_view const *)tree->get_link();
 	__declspec(align(16)) char buffer[0x100];
 	while (entry != end)
 	{
@@ -227,7 +227,7 @@ void __cdecl havok_tree_query_penetrations(void const *other_body, void const *t
 	s_havok_overlap_query_side part;
 	part.parent = (s_havok_overlap_query_side const *)tree_body;
 	part.placement = ((s_havok_overlap_query_side const *)tree_body)->placement;
-	c_havok_overlap_shape_view const *container = (c_havok_overlap_shape_view const *)((s_node const *)tree)->get_next_event();
+	c_havok_overlap_shape_view const *container = (c_havok_overlap_shape_view const *)((s_node const *)tree)->get_link();
 	__declspec(align(16)) char buffer[0x100];
 	while (key != end)
 	{

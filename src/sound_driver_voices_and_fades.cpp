@@ -149,11 +149,11 @@ PRIVATE __forceinline void sound_driver_create_silent_loop(long one, long zero, 
 	DirectSoundCreateBuffer(&description, &buffer);
 
 	// The static pool includes alignment padding in its allocation checksum.
-	top = (byte *)g_game_state_block.base + g_game_state_block.size;
+	top = (byte *)g_static_memory_pool.base + g_static_memory_pool.size;
 	memory = (byte *)(((dword)top + k_impulse_alignment_mask) & ~k_impulse_alignment_mask);
 	aligned_size = (memory - top) + k_sound_driver_impulse_buffer_size;
-	g_game_state_block.size += aligned_size;
-	crc32_add_bytes(&g_game_state_block.checksum, &aligned_size, sizeof(aligned_size));
+	g_static_memory_pool.size += aligned_size;
+	crc32_add_bytes(&g_static_memory_pool.checksum, &aligned_size, sizeof(aligned_size));
 
 	memset(memory, 0, k_sound_driver_impulse_buffer_size);
 	IDirectSoundBuffer_SetBufferData(buffer, memory, k_sound_driver_impulse_buffer_size);

@@ -27,7 +27,7 @@ enum
 	_dialog_other_online_error = 0x6f
 };
 
-s_online_error_dialog g_online_error_string_table[k_online_error_dialog_count] =
+s_online_error_dialog g_online_error_dialog_table[k_online_error_dialog_count] =
 {
 	{ 0x80152100, 0x5e },
 	{ 0x80152101, 0x5f },
@@ -110,9 +110,9 @@ dword online_result_get_error_dialog(dword result)
 
 	for (dword row = 0; row < k_online_error_dialog_count; row++)
 	{
-		if (g_online_error_string_table[row].result == result)
+		if (g_online_error_dialog_table[row].result == result)
 		{
-			dialog = g_online_error_string_table[row].dialog;
+			dialog = g_online_error_dialog_table[row].dialog;
 			break;
 		}
 	}

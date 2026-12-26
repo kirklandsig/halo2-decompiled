@@ -567,7 +567,7 @@ bool simulation_unit_is_local_on_client(long unit_or_player_index, long fallback
 
 // Stop steering a dying biped. A depleted biped still in the air can keep receiving corrections.
 // @retail 0xaa970
-bool biped_is_moving_freely(long object_index)
+bool biped_skips_steering(long object_index)
 {
 	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask];
 	bool result = false;

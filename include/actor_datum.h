@@ -213,7 +213,7 @@ struct s_actor_view
 		long squad_index;
 		short squad_index_low;
 	};
-	long previous_squad_index; /* Saved when a vehicle changes squads. */
+	long intended_squad_index; /* Squad an unassigned actor joins when it can activate, or NONE. */
 	long starting_location_name;
 	union
 	{
@@ -239,7 +239,7 @@ struct s_actor_view
 
 	/* Each prop reference records what this actor knows about one object. */
 	long first_prop_ref_index;
-	byte tracked_prop_indices[0x7c - 0x5c]; /* Eight long indices, cleared to NONE. See props.h. */
+	byte tracked_prop_ref_indices[0x7c - 0x5c]; /* Eight long indices, cleared to NONE. See props.h. */
 	long clump_index;
 	long next_index; /* Next actor in the clump. */
 
@@ -373,12 +373,12 @@ struct s_actor_view
 	union
 	{
 		real recent_body_damage;
-		long recent_body_damage_bits;
+		long lingering_body_damage_bits;
 	};
 	union
 	{
 		real recent_shield_damage;
-		long recent_shield_damage_bits;
+		long lingering_shield_damage_bits;
 	};
 	byte has_cached_player_weight;
 	byte unknown2e1[3];
@@ -434,7 +434,7 @@ struct s_actor_view
 	long target_marker;
 	union
 	{
-		bool target_marker_valid;
+		bool has_checked_target_marker;
 		byte target_marker_flag;
 	};
 	byte unknown341[3];
@@ -754,7 +754,7 @@ struct s_actor_view
 		struct
 		{
 			real previous_yaw;
-			real previous_strafing_throttle;
+			real previous_forward_throttle;
 			real steering_yaw;
 			real forward_throttle;
 			short travel_mode;
@@ -783,11 +783,11 @@ struct s_actor_view
 	long idle_looking_timer; /* Ticks until the actor can choose a new look direction. */
 	short idle_aiming_direction_type;
 	byte unknown6a2[2];
-	long idle_aiming_object_index;
+	long idle_aiming_target_index;
 	byte idle_aiming_vector_tail[sizeof(vector3f) - sizeof(long)];
 	short idle_looking_direction_type;
 	byte unknown6b2[2];
-	long idle_looking_object_index;
+	long idle_looking_target_index;
 	byte idle_looking_vector_tail[sizeof(vector3f) - sizeof(long)];
 
 	/* Animation and facing after the actor has resolved the behavior requests. */
@@ -959,7 +959,7 @@ CHECK_OFFSET(s_actor_view, reassignment_squad_index, 0x28);
 CHECK_OFFSET(s_actor_view, reassignment_squad_index_low, 0x28);
 CHECK_OFFSET(s_actor_view, reassignment_ticks, 0x2c);
 CHECK_OFFSET(s_actor_view, squad_index, 0x30);
-CHECK_OFFSET(s_actor_view, previous_squad_index, 0x34);
+CHECK_OFFSET(s_actor_view, intended_squad_index, 0x34);
 CHECK_OFFSET(s_actor_view, is_awaiting_squad, 0x3c);
 CHECK_OFFSET(s_actor_view, awaiting_squad_flag, 0x3c);
 CHECK_OFFSET(s_actor_view, bsp_index, 0x3e);
@@ -1017,9 +1017,9 @@ CHECK_OFFSET(s_actor_view, look_upward, 0x2c0);
 CHECK_OFFSET(s_actor_view, combat_strength, 0x2cc);
 CHECK_OFFSET(s_actor_view, body_vitality_bits, 0x2d0);
 CHECK_OFFSET(s_actor_view, shield_vitality_bits, 0x2d4);
-CHECK_OFFSET(s_actor_view, recent_body_damage_bits, 0x2d8);
+CHECK_OFFSET(s_actor_view, lingering_body_damage_bits, 0x2d8);
 CHECK_OFFSET(s_actor_view, recent_body_damage, 0x2d8);
-CHECK_OFFSET(s_actor_view, recent_shield_damage_bits, 0x2dc);
+CHECK_OFFSET(s_actor_view, lingering_shield_damage_bits, 0x2dc);
 CHECK_OFFSET(s_actor_view, recent_shield_damage, 0x2dc);
 CHECK_OFFSET(s_actor_view, has_cached_player_weight, 0x2e0);
 CHECK_OFFSET(s_actor_view, cached_player_weight, 0x2e4);
@@ -1051,7 +1051,7 @@ CHECK_OFFSET(s_actor_view, threat_level, 0x328);
 CHECK_OFFSET(s_actor_view, highest_threat_prop_ref_index, 0x32c);
 CHECK_OFFSET(s_actor_view, prop_ref_index, 0x338);
 CHECK_OFFSET(s_actor_view, target_marker, 0x33c);
-CHECK_OFFSET(s_actor_view, target_marker_valid, 0x340);
+CHECK_OFFSET(s_actor_view, has_checked_target_marker, 0x340);
 CHECK_OFFSET(s_actor_view, target_marker_flag, 0x340);
 CHECK_OFFSET(s_actor_view, threat_prop_ref_index, 0x344);
 CHECK_OFFSET(s_actor_view, sight_blocker_index, 0x348);
@@ -1142,7 +1142,7 @@ CHECK_OFFSET(s_actor_view, previous_yaw, 0x654);
 CHECK_OFFSET(s_actor_view, is_stopped, 0x655);
 CHECK_OFFSET(s_actor_view, flight_steering_mode, 0x656);
 CHECK_OFFSET(s_actor_view, previous_flight_yaw, 0x658);
-CHECK_OFFSET(s_actor_view, previous_strafing_throttle, 0x658);
+CHECK_OFFSET(s_actor_view, previous_forward_throttle, 0x658);
 CHECK_OFFSET(s_actor_view, flight_yaw, 0x65c);
 CHECK_OFFSET(s_actor_view, steering_yaw, 0x65c);
 CHECK_OFFSET(s_actor_view, previous_flight_pitch, 0x660);
@@ -1163,9 +1163,9 @@ CHECK_OFFSET(s_actor_view, override_ticks, 0x686);
 CHECK_OFFSET(s_actor_view, override_direction_type, 0x688);
 CHECK_OFFSET(s_actor_view, override_target_index, 0x68c);
 CHECK_OFFSET(s_actor_view, idle_aiming_direction_type, 0x6a0);
-CHECK_OFFSET(s_actor_view, idle_aiming_object_index, 0x6a4);
+CHECK_OFFSET(s_actor_view, idle_aiming_target_index, 0x6a4);
 CHECK_OFFSET(s_actor_view, idle_looking_direction_type, 0x6b0);
-CHECK_OFFSET(s_actor_view, idle_looking_object_index, 0x6b4);
+CHECK_OFFSET(s_actor_view, idle_looking_target_index, 0x6b4);
 CHECK_OFFSET(s_actor_view, idle_animation_allowed, 0x6c0);
 CHECK_OFFSET(s_actor_view, can_play_idle_animation, 0x6c0);
 CHECK_OFFSET(s_actor_view, idle_animation_timer, 0x6c4);

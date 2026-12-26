@@ -65,11 +65,11 @@ inline s_scenario_script_point *scenario_script_point_get(long reference)
 void actor_initialize_path_source(long actor_index, s_path_source *source);
 
 /* Measure the route through node_index to target in world units. The last two arguments are optional
-   addresses of a real for the closest attractor distance and a vector3f for the initial direction.
-   Without an attractor its distance is zero. If the node is missing, return false, set distances
+   addresses of a real for the closest repeller distance and a vector3f for the initial direction.
+   Without a repeller its distance is zero. If the node is missing, return false, set distances
    to FLT_MAX and clear the direction. */
 bool path_estimate_distance(byte *buffer, long node_index, s_actor_point_target const *target,
-	real *distance, long attractor_distance_out, long direction_out);
+	real *distance, long repeller_distance_out, long direction_out);
 
 /* Look for a firing position, falling back to a reusable claim. The fallback displaces
    nobody and supplies no search path. Passing NULL for entry also skips evaluation of the fallback.

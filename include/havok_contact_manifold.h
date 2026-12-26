@@ -27,7 +27,7 @@ struct s_havok_contact_manifold_point
 		struct
 		{
 			float other_xyz[k_havok_contact_coordinates];
-			unsigned long id_and_flags; // ID in the low half, high bits keep the float finite
+			unsigned long id_and_float_high_bits; // ID in the low half, high bits keep the float finite
 		};
 	};
 	__m128 normal_and_distance; // World normal and signed separation when the point was last inserted or replaced

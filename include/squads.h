@@ -222,7 +222,7 @@ struct s_actor_datum
 	long next_actor_index; // Next in the squad or the unassigned list.
 	byte unknown024[0x30 - 0x24];
 	long squad_index;
-	long previous_squad_index; // Squad an unassigned actor should join when it can activate, or NONE.
+	long intended_squad_index; // Squad an unassigned actor should join when it can activate, or NONE.
 	long starting_location_name; // String ID from the scenario placement.
 	byte unknown03c[0x3e - 0x3c]; // First byte marks actors awaiting a squad.
 	short bsp_index;               /* This identifies the structure BSP for the actor's locations. */
@@ -269,7 +269,7 @@ struct s_actor_datum
 	byte unknown860[0x888 - 0x860];
 };
 CHECK_OFFSET(s_actor_datum, starting_location_name, 0x38);
-CHECK_OFFSET(s_actor_datum, previous_squad_index, 0x34);
+CHECK_OFFSET(s_actor_datum, intended_squad_index, 0x34);
 CHECK_SIZE(s_actor_datum, 0x888);
 CHECK_OFFSET(s_actor_datum, salt, 0);
 CHECK_OFFSET(s_actor_datum, object_forward, 0x244);

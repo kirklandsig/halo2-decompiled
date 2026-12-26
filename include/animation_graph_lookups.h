@@ -62,7 +62,7 @@ enum
 
 /* With this inheritance flag each node takes its rotation from the inherited clip.
    Only the root also takes translation and scale. */
-enum { k_graph_inherits_only_rotations_flag = 1 };
+enum { k_graph_inherits_only_rotations_except_root_flag = 1 };
 
 /* Maximum number of graph nodes in the pose builders' queues. */
 enum { k_animation_node_limit = 255 };

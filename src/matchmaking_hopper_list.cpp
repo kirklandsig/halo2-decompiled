@@ -900,7 +900,7 @@ static inline short pending_request_last_result(s_pending_request const *request
 /* The compressed list follows the header. The game checks the expected size before borrowing
    space to unpack and save it. */
 // @retail 0x194260
-bool __stdcall game_variants_received(s_pending_request *request)
+bool __stdcall matchmaking_hopper_file_received(s_pending_request *request)
 {
 	bool result = false;
 	if (request->kind && (request->flags & _pending_request_has_data_flag) && pending_request_last_result(request) == _pending_message_result_succeeded)
@@ -927,7 +927,7 @@ bool __stdcall game_variants_received(s_pending_request *request)
 
 // If the download fails, the request can still supply the built-in list through the same cache file.
 // @retail 0x194160
-bool __stdcall game_variants_retry(s_pending_request *request)
+bool __stdcall matchmaking_hopper_file_set_defaults(s_pending_request *request)
 {
 	bool result = false;
 	s_matchmaking_hopper_file *file = matchmaking_hopper_file_allocate();
@@ -944,5 +944,5 @@ bool __stdcall game_variants_retry(s_pending_request *request)
 s_online_file_definition g_matchmaking_hopper_file_request =
 {
 	_online_storage_owner_game, g_matchmaking_hopper_download_filename, k_hopper_file_version, NULL,
-	game_variants_retry, NULL, game_variants_received
+	matchmaking_hopper_file_set_defaults, NULL, matchmaking_hopper_file_received
 };

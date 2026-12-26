@@ -125,7 +125,7 @@ extern byte g_first_person_rendering;
 
 /* Where a quad over all of _render_target_small_first starts and ends, as the device counts pixels */
 #define k_first_pixel_center 0.53125f
-#define k_last_pixel_center 64.53125f
+#define k_past_last_pixel_center 64.53125f
 
 // Draws one corner of a fan of 64 by 64 pixels and sets the texture coordinates of the next corner.
 // A null current point opens the fan. A null next point on the last corner closes it.
@@ -1375,7 +1375,7 @@ struct s_shader_program
 	real unknown10;
 };
 
-enum { k_vertex_instruction_size_bits = 4 };
+enum { k_vertex_instruction_size_shift = 4 };
 
 extern s_shader_program g_render_builtin_vertex_shader_table[1];
 
@@ -1390,13 +1390,13 @@ dword const *vertex_shader_get_program(long tag, long index, long *count)
 		s_shader_entry *entry = &((s_shader_tag *)g_tag_instances[tag & 0xffff].bytes)->entries[index];
 		result = entry->program;
 		if (count)
-			*count = entry->byte_count >> k_vertex_instruction_size_bits;
+			*count = entry->byte_count >> k_vertex_instruction_size_shift;
 	}
 	else
 	{
 		result = g_render_builtin_vertex_shader_table[index].program;
 		if (count)
-			*count = g_render_builtin_vertex_shader_table[index].byte_count >> k_vertex_instruction_size_bits;
+			*count = g_render_builtin_vertex_shader_table[index].byte_count >> k_vertex_instruction_size_shift;
 	}
 	return result;
 }
@@ -1549,7 +1549,7 @@ inline void vertex_stream_add(s_shader_cache *state, long buffer, long stride, l
 	state->stream_count++;
 }
 
-byte g_vertex_compression_constants_set;
+byte g_vertex_compression_reset_needed;
 
 // Loads the program of a vertex shader tag that suits a mode, and returns its input mask.
 // @retail 0x1cbb0
@@ -1740,14 +1740,14 @@ s_transparent_queue_item *transparent_queue_new_item(void)
 		g_transparent_queue.count++;
 		result->active = 0;
 	}
-	else if (g_transparent_queue.available)
-		g_transparent_queue.available = false;
+	else if (g_transparent_queue.has_not_overflowed)
+		g_transparent_queue.has_not_overflowed = false;
 	return result;
 }
 
 /* The inline copies of transparent_queue_new_item differ in how they clear and count records.
    They are written this way to match the original's code. */
-PRIVATE __forceinline s_transparent_queue_item *transparent_queue_new_item_cleared(void)
+PRIVATE __forceinline s_transparent_queue_item *transparent_queue_new_item_clear_type(void)
 {
 	s_transparent_queue_item *result = 0;
 	if (g_transparent_queue.count < k_transparent_queue_limit)
@@ -1757,8 +1757,8 @@ PRIVATE __forceinline s_transparent_queue_item *transparent_queue_new_item_clear
 		g_transparent_queue.count++;
 		result->active = 0;
 	}
-	else if (g_transparent_queue.available)
-		g_transparent_queue.available = false;
+	else if (g_transparent_queue.has_not_overflowed)
+		g_transparent_queue.has_not_overflowed = false;
 	return result;
 }
 
@@ -1772,8 +1772,8 @@ PRIVATE __forceinline s_transparent_queue_item *transparent_queue_new_item_inlin
 		g_transparent_queue.count++;
 		result->active = 0;
 	}
-	else if (g_transparent_queue.available)
-		g_transparent_queue.available = false;
+	else if (g_transparent_queue.has_not_overflowed)
+		g_transparent_queue.has_not_overflowed = false;
 	return result;
 }
 
@@ -1827,10 +1827,10 @@ void vertex_compression_set_constants(real const *bounds, long flags)
 		}
 	}
 	// Without compression the plain values have to be uploaded only once.
-	if (active || g_vertex_compression_constants_set)
+	if (active || g_vertex_compression_reset_needed)
 	{
 		D3DDevice_SetVertexShaderConstantFast(_vertex_constant_compression, constants, 3);
-		g_vertex_compression_constants_set = active;
+		g_vertex_compression_reset_needed = active;
 	}
 }
 
@@ -2336,7 +2336,7 @@ bool transparent_queue_initialize(void)
 	if (!buffer)
 		GetLastError();
 	g_transparent_queue.buffer = buffer;
-	g_transparent_queue.available = true;
+	g_transparent_queue.has_not_overflowed = true;
 	if (!g_transparent_queue.records)
 		result = false;
 	g_transparent_queue.count = 0;
@@ -2532,7 +2532,7 @@ PRIVATE inline void apply_stipple_opacity(real opacity)
 bool transparent_queue_add_callback(long size, point3f const *position, t_transparent_draw_callback callback, void const *data)
 {
 	bool result = false;
-	s_transparent_draw_item *record = (s_transparent_draw_item *)transparent_queue_new_item_cleared();
+	s_transparent_draw_item *record = (s_transparent_draw_item *)transparent_queue_new_item_clear_type();
 	if (record)
 	{
 		vector3f delta;
@@ -2860,8 +2860,8 @@ PRIVATE inline s_transparent_queue_item *transparent_queue_new_item_counted(void
 		result->type = 0;
 		result->active = 0;
 	}
-	else if (g_transparent_queue.available)
-		g_transparent_queue.available = false;
+	else if (g_transparent_queue.has_not_overflowed)
+		g_transparent_queue.has_not_overflowed = false;
 	return result;
 }
 
@@ -2943,7 +2943,7 @@ void light_beam_queue_draw(long object_index, long tag_index, point3f const *pos
 void liquid_queue_draw(byte is_weapon_view, long object_index, long tag_index, long liquid_index,
 	point3f const *position, point3f const *endpoint, vector3f const *forward, vector3f const *up, real opacity)
 {
-	s_transparent_draw_item *record = (s_transparent_draw_item *)transparent_queue_new_item_cleared();
+	s_transparent_draw_item *record = (s_transparent_draw_item *)transparent_queue_new_item_clear_type();
 	if (record)
 	{
 		s_liquid_draw_payload *payload = (s_liquid_draw_payload *)record->payload;
@@ -3073,7 +3073,7 @@ bool geometry_part_set_vertex_shader(long tag, byte const *info, word const *kin
 	return vertex_streams_set_for_geometry(definition, mask, third, second, first);
 }
 
-long g_render_device_basic_created;
+long g_render_device_basic_creation_attempted;
 /* What the graphics device can do, as render_device_create_basic and render_device_configure report it */
 const dword g_render_device_default_capabilities[53] = {
 	0x00000001, 0x00000000, 0x00020000, 0x00000000, 0x00000000, 0x80000007, 0x00000000, 0x007bbef0,
@@ -3093,7 +3093,7 @@ bool render_device_create_basic()
 	bool result = true;
 	D3DPRESENT_PARAMETERS parameters;
 	memset(&parameters, 0, sizeof(parameters));
-	g_render_device_basic_created = 1;
+	g_render_device_basic_creation_attempted = 1;
 	parameters.FullScreen_RefreshRateInHz = (short)g_video_refresh_rate;
 	parameters.Flags = D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
 	parameters.Windowed = false;
@@ -3682,11 +3682,11 @@ short __stdcall lens_flare_blur_mask(short first, short second, short count)
 			D3DDevice_SetVertexData2s(k_vertex_attribute_texture_coordinates, 0, 0);
 			D3DDevice_SetVertexData4f(k_vertex_attribute_position, k_first_pixel_center, k_first_pixel_center, k_maximum_depth, k_maximum_depth);
 			D3DDevice_SetVertexData2s(k_vertex_attribute_texture_coordinates, 1, 0);
-			D3DDevice_SetVertexData4f(k_vertex_attribute_position, k_last_pixel_center, k_first_pixel_center, k_maximum_depth, k_maximum_depth);
+			D3DDevice_SetVertexData4f(k_vertex_attribute_position, k_past_last_pixel_center, k_first_pixel_center, k_maximum_depth, k_maximum_depth);
 			D3DDevice_SetVertexData2s(k_vertex_attribute_texture_coordinates, 1, 1);
-			D3DDevice_SetVertexData4f(k_vertex_attribute_position, k_last_pixel_center, k_last_pixel_center, k_maximum_depth, k_maximum_depth);
+			D3DDevice_SetVertexData4f(k_vertex_attribute_position, k_past_last_pixel_center, k_past_last_pixel_center, k_maximum_depth, k_maximum_depth);
 			D3DDevice_SetVertexData2s(k_vertex_attribute_texture_coordinates, 0, 1);
-			D3DDevice_SetVertexData4f(k_vertex_attribute_position, k_first_pixel_center, k_last_pixel_center, k_maximum_depth, k_maximum_depth);
+			D3DDevice_SetVertexData4f(k_vertex_attribute_position, k_first_pixel_center, k_past_last_pixel_center, k_maximum_depth, k_maximum_depth);
 			D3DDevice_End();
 		}
 		surface_select_with_viewport((short)g_render_main_target_index, 0, true);
@@ -3748,7 +3748,7 @@ void visible_entry_end_draw(short index, long mode, bool texture_applied)
 #include "visibility_slot.h"
 #include "lens_flares.h"
 typedef long (__stdcall *visibility_draw_callback)(s_visibility_slot *slot, byte *data);
-void __stdcall visibility_slots_draw(long player, dword mask, long const *indices, long count, bool query, visibility_draw_callback draw);
+void __stdcall visibility_slots_draw(long view_index, dword mask, long const *indices, long count, bool query, visibility_draw_callback draw);
 long __stdcall lens_flare_draw_test_quad(s_visibility_slot *slot, s_lens_flare_record const *record);
 
 #define k_square_root_of_two 1.4142135381698608f
@@ -3858,7 +3858,7 @@ void lens_flares_test_visibility()
 	select_global_vertex_shader(_global_vertex_shader_sprite);
 	vertex_shader_apply(g_shader_storage.binding_cache);
 	if (g_frame_parameters.mode < k_first_unused_frame_mode || g_frame_parameters.mode > k_last_unused_frame_mode)
-		visibility_slots_draw(g_render_view_storage.view_context.player_index, k_visibility_slots_flare_tests, NULL, 0, true, (visibility_draw_callback)lens_flare_draw_test_quad);
+		visibility_slots_draw(g_render_view_storage.view_context.view_index, k_visibility_slots_flare_tests, NULL, 0, true, (visibility_draw_callback)lens_flare_draw_test_quad);
 }
 
 // Shows the frame that was drawn. Before drawing the overlay it copies the pixels, if asked, to a bitmap
@@ -6165,7 +6165,7 @@ void frame_apply_parameters(s_render_frame_parameters const *parameters)
 	}
 	g_485a45 = false;
 	g_object_shadows_rendering = false;
-	g_vertex_compression_constants_set = true;
+	g_vertex_compression_reset_needed = true;
 	g_effect_sprite_constants_stale = true;
 	light_samples_update();
 }
@@ -6462,7 +6462,7 @@ void lens_flares_render_additive()
 	vertex_shader_apply(g_shader_storage.binding_cache);
 	g_lens_flare_depth_test_enabled = false;
 	g_lens_flare_glow_list.count = 0;
-	visibility_slots_draw(g_render_view_storage.view_context.player_index, k_visibility_slots_flares, NULL, 0, false, (visibility_draw_callback)lens_flare_render);
+	visibility_slots_draw(g_render_view_storage.view_context.view_index, k_visibility_slots_flares, NULL, 0, false, (visibility_draw_callback)lens_flare_render);
 	for (long i = 0; i < (long)g_lens_flare_glow_list.count; ++i)
 		lens_flare_draw_glow(g_lens_flare_glow_list.records[i].tag, &g_lens_flare_glow_list.records[i].position);
 }
@@ -7694,8 +7694,8 @@ void render_device_dispose()
 		D3DDevice_Release();
 		g_render_device = 0;
 	}
-	if (g_render_device_basic_created)
-		g_render_device_basic_created = 0;
+	if (g_render_device_basic_creation_attempted)
+		g_render_device_basic_creation_attempted = 0;
 }
 
 dword g_render_reverse_cull_mode;
@@ -7769,7 +7769,7 @@ void view_stack_pop()
 	if (g_render_view_stack_top >= 0)
 	{
 		view_stack_activate_frame(&g_saved_frames_storage.frames[g_render_view_stack_top]);
-		g_render_view_storage.view_context.player_index = g_saved_frames_storage.frames[g_render_view_stack_top].index;
+		g_render_view_storage.view_context.view_index = g_saved_frames_storage.frames[g_render_view_stack_top].index;
 		memcpy(&g_render_view_storage.view_context.fog_mode, g_saved_frames_storage.frames[g_render_view_stack_top].fog_state, sizeof(g_saved_frames_storage.frames[0].fog_state));
 		memcpy(&g_render_view_storage.camera.position, g_saved_frames_storage.frames[g_render_view_stack_top].view, sizeof(g_saved_frames_storage.frames[0].view));
 		real bounds[4];

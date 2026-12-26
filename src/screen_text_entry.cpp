@@ -99,8 +99,8 @@ enum
 enum e_keyboard_text_error
 {
 	_keyboard_text_accepted = 0,
-	_keyboard_text_has_bad_characters,
-	_keyboard_text_is_taken
+	_keyboard_text_is_invalid,
+	_keyboard_text_is_unavailable
 };
 
 /* The labels of the screen: the text that is typed, and the prompt. */
@@ -146,9 +146,9 @@ public:
 	/* The keyboard saves this copy before shortening any names. Cancel restores as much
 	   as the current length limit allows. */
 	word original[k_keyboard_text_length];
-	/* The end pointer marks the insertion point. The length limit includes the terminator. */
+	/* The length limit includes the terminator. */
 	word *string;
-	word *end;
+	word *insertion_point;
 	short maximum_length;
 	/* The grid position determines which key has focus. */
 	short row;
@@ -344,7 +344,7 @@ void virtual_keyboard_set_string(c_virtual_keyboard_screen *keyboard, word *stri
 	}
 	/* Short names normally have room for 16 characters and a terminator. A new clan gets
 	   16 slots including the terminator. Longer fields keep existing text even past the insertion limit. */
-	if (keyboard->type >= 0 && (keyboard->type <= _virtual_keyboard_last_short_name ||
+	if (keyboard->type >= 0 && (keyboard->type <= _virtual_keyboard_kind_11 ||
 		keyboard->type > _virtual_keyboard_message_text && keyboard->type <= _virtual_keyboard_new_clan_name))
 	{
 		keyboard->maximum_length = maximum_length > k_short_name_length + 1 ? k_short_name_length + 1 : maximum_length;
@@ -359,7 +359,7 @@ void virtual_keyboard_set_string(c_virtual_keyboard_screen *keyboard, word *stri
 	}
 	keyboard->maximum_length = keyboard->maximum_length > k_long_text_length + 1 ? k_long_text_length + 1 :
 		keyboard->maximum_length;
-	keyboard->end = keyboard->string + wcslen((wchar_t *)keyboard->string);
+	keyboard->insertion_point = keyboard->string + wcslen((wchar_t *)keyboard->string);
 	keyboard->is_all_selected = true;
 }
 
@@ -492,7 +492,7 @@ c_virtual_keyboard_screen::c_virtual_keyboard_screen(long channel, long window_s
 	type(NONE),
 	save_type(NONE),
 	string(0),
-	end(0),
+	insertion_point(0),
 	maximum_length(0),
 	row(k_keyboard_row_count - 1),
 	column(k_keyboard_column_count - 1),
@@ -631,7 +631,7 @@ void c_virtual_keyboard_screen::update_title()
 		description_id = _text_keyboard_prompt_kind_8;
 		break;
 	case _virtual_keyboard_kind_10:
-	case _virtual_keyboard_last_short_name:
+	case _virtual_keyboard_kind_11:
 		title_id = _text_keyboard_title_kind_10;
 		description_id = _text_keyboard_prompt_kind_10;
 		break;
@@ -883,10 +883,10 @@ long c_virtual_keyboard_screen::check_string()
 	if (valid)
 	{
 		if (keyboard_type->check && !keyboard_type->check(this))
-			result = _keyboard_text_is_taken;
+			result = _keyboard_text_is_unavailable;
 	}
 	else
-		result = _keyboard_text_has_bad_characters;
+		result = _keyboard_text_is_invalid;
 	return result;
 }
 
@@ -927,29 +927,29 @@ void c_virtual_keyboard_screen::press_key(short key)
 					{
 						if (type > _virtual_keyboard_kind_9)
 						{
-							if (type > _virtual_keyboard_last_short_name)
+							if (type > _virtual_keyboard_kind_11)
 							{
 								dialog_id = type > _virtual_keyboard_clan_invite_gamertag ? _dialog_bad_message_text :
 									_dialog_bad_gamertag;
 							}
-							else if (error == _keyboard_text_has_bad_characters)
+							else if (error == _keyboard_text_is_invalid)
 								dialog_id = _dialog_bad_name_kinds_10_and_11;
-							else if (error == _keyboard_text_is_taken)
+							else if (error == _keyboard_text_is_unavailable)
 								dialog_id = _dialog_name_taken_kinds_10_and_11;
 						}
-						else if (error == _keyboard_text_has_bad_characters)
+						else if (error == _keyboard_text_is_invalid)
 							dialog_id = _dialog_bad_name_kinds_8_and_9;
-						else if (error == _keyboard_text_is_taken)
+						else if (error == _keyboard_text_is_unavailable)
 							dialog_id = _dialog_name_taken_kinds_8_and_9;
 					}
-					else if (error == _keyboard_text_has_bad_characters)
+					else if (error == _keyboard_text_is_invalid)
 						dialog_id = _dialog_bad_variant_name;
-					else if (error == _keyboard_text_is_taken)
+					else if (error == _keyboard_text_is_unavailable)
 						dialog_id = _dialog_variant_name_taken;
 				}
-				else if (error == _keyboard_text_has_bad_characters)
+				else if (error == _keyboard_text_is_invalid)
 					dialog_id = _dialog_bad_profile_name;
-				else if (error == _keyboard_text_is_taken)
+				else if (error == _keyboard_text_is_unavailable)
 					dialog_id = _dialog_profile_name_taken;
 				dialog_ok_show(_window_channel_dialog, dialog_id, k_window_channel_shared_window, user_flags, 0, 0);
 				break;
@@ -1093,7 +1093,7 @@ void c_virtual_keyboard_screen::finish()
 	case _virtual_keyboard_kind_8:
 	case _virtual_keyboard_kind_9:
 	case _virtual_keyboard_kind_10:
-	case _virtual_keyboard_last_short_name:
+	case _virtual_keyboard_kind_11:
 	case _virtual_keyboard_clan_description:
 	case _virtual_keyboard_clan_motto:
 	case _virtual_keyboard_clan_url:
@@ -1121,14 +1121,14 @@ bool c_virtual_keyboard_screen::insert(word character)
 
 		if (length < maximum_length)
 		{
-			long size = (length - (end - string)) * sizeof(word);
+			long size = (length - (insertion_point - string)) * sizeof(word);
 
 			if (size > 0)
 			{
-				memcpy(end + 1, end, size);
+				memcpy(insertion_point + 1, insertion_point, size);
 			}
-			*end = character;
-			end++;
+			*insertion_point = character;
+			insertion_point++;
 			if (key_flags & k_keyboard_shift_flag)
 			{
 				toggle_shift();
@@ -1154,7 +1154,7 @@ void c_virtual_keyboard_screen::clear_if_selected()
 		{
 			unicode_string_copy(string, (word *)L"", maximum_length);
 		}
-		end = string;
+		insertion_point = string;
 		is_all_selected = false;
 	}
 }
@@ -1165,16 +1165,16 @@ void c_virtual_keyboard_screen::clear_if_selected()
 void c_virtual_keyboard_screen::backspace()
 {
 	clear_if_selected();
-	if (end > string)
+	if (insertion_point > string)
 	{
-		long size = (maximum_length - (end - string)) * sizeof(word);
+		long size = (maximum_length - (insertion_point - string)) * sizeof(word);
 
 		if (size > 0)
 		{
-			memcpy(end - 1, end, size);
+			memcpy(insertion_point - 1, insertion_point, size);
 		}
 		string[maximum_length - 1] = 0;
-		end--;
+		insertion_point--;
 	}
 	ui_play_sound(_ui_sound_keyboard_cursor);
 }
@@ -1186,16 +1186,16 @@ void c_virtual_keyboard_screen::move_cursor(long direction)
 	is_all_selected = false;
 	if (direction > 0)
 	{
-		if (*end)
+		if (*insertion_point)
 		{
-			end++;
+			insertion_point++;
 		}
 	}
 	else if (direction < 0)
 	{
-		if (end > string)
+		if (insertion_point > string)
 		{
-			end--;
+			insertion_point--;
 		}
 	}
 	ui_play_sound(_ui_sound_keyboard_cursor);
@@ -1674,7 +1674,7 @@ void c_virtual_keyboard_screen::render(long screen_rect_address)
 			from.x1 = cursor->width;
 			from.y1 = cursor->height;
 			short_rectangle2d position;
-			text->widget_text_project_cursor_bounds(screen, (end - string), &position);
+			text->widget_text_project_cursor_bounds(screen, (insertion_point - string), &position);
 			to.x0 = position.left;
 			to.x1 = position.right;
 			to.y0 = position.top;

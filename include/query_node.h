@@ -15,7 +15,7 @@ struct s_node
 	s_node *next; /* Parent, null at the root. */
 
 	/* Returns next. A tree shape uses the same slot for the collection that supplies its children. */
-	s_node *get_next_event() const;
+	s_node *get_link() const;
 
 	/* Returns the root, which can be this node. */
 	s_node *get_last();

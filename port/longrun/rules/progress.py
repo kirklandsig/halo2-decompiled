@@ -96,7 +96,7 @@ class Progress:
     def goes_on(self, was, now):
         """Check two samples of the same level for a restart, a return to a save or a new save."""
         if now.tick < was.tick:
-            if not now.saved:               # (a level read anew has no save: g_allocator_storage's has_valid_save)
+            if not now.saved:               # (a level read anew has no save: g_allocator_storage's has_selected_save)
                 self.tell("BEGUN AGAIN", "map %s from tick %s to %s, with no save" % (now.where, was.tick, now.tick))
                 return
             wrong = None if was.at <= now.tick <= was.at + self.room(was, now) else "the save is of tick %s" % was.at

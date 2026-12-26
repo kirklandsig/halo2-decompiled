@@ -133,7 +133,7 @@ word *unicode_string_upper(word *string, long last_index)
 /* Formats into the buffer and returns the length, or a negative number if the text does not fit. A text that
    fills the buffer is not terminated. Despite its name the function takes the arguments themselves. */
 // @retail 0x13fb50
-int unicode_string_vsnprintf(word *buffer, long maximum_count, const word *format, ...)
+int unicode_string_format_get_length(word *buffer, long maximum_count, const word *format, ...)
 {
 	va_list arguments;
 	va_start(arguments, format);

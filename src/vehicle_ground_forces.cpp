@@ -321,7 +321,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 			vehicle_apply_contact_result(state, i, result);
 
 			// Measure slip relative to the reported surface velocity and rule out parking even at zero speed.
-			if (contact->surface_moving)
+			if (contact->has_surface_velocity)
 			{
 				contact_offset((point3f const *)&contact->ground_velocity,
 					(point3f const *)&contact->base.velocity, &contact->base.velocity);

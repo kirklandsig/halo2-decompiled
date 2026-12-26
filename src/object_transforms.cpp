@@ -630,7 +630,7 @@ struct s_function_animation_walk
 	long value_name;
 	short kind;
 	short index;
-	short next_index;
+	short entry_index;
 };
 
 /* Adds to the orientations the animations of the graph that a named value of the object drives. The value
@@ -640,15 +640,15 @@ struct s_function_animation_walk
 void __stdcall object_apply_function_animations(long object_index, s_render_model_default_nodes *render_model, s_animation_state *state, long node_mask, long node_count, byte *orientations)
 {
 	s_function_animation_walk iterator;
-	iterator.next_index = NONE;
+	iterator.entry_index = NONE;
 	c_animation_channel channel;
 	for (;;)
 	{
 		s_graph_tag *graph = graph_tag_get(state->graph_tag_index);
-		short index = iterator.next_index + 1;
+		short index = iterator.entry_index + 1;
 		if (index >= graph->function_animation_count)
 			break;
-		iterator.next_index = index;
+		iterator.entry_index = index;
 		s_graph_function_animation *entry = &graph->function_animations[index];
 		iterator.animation_id = entry->animation_id;
 		iterator.value_name = entry->value_name;

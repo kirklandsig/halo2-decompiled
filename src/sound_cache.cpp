@@ -37,7 +37,7 @@ static inline void sound_cache_page_touch(s_sound_cache_allocator *allocator, lo
 /* The owner is the sound's tag index. The access flags request loading, waiting and locking independently.
    Any access refreshes an existing entry's age. A lock can be taken while the read is still in progress,
    so the result can contain both _sound_cache_locked_flag and _sound_cache_loading_flag.
-   Even a short read sets _sound_cache_in_memory_flag on acquisition. */
+   Even a short read sets _sound_cache_read_finished_flag on acquisition. */
 // @retail 0x218850 standard
 dword __stdcall sound_cache_chunk_acquire_page(long owner, s_sound_chunk *chunk, dword flags)
 {
@@ -58,22 +58,22 @@ dword __stdcall sound_cache_chunk_acquire_page(long owner, s_sound_chunk *chunk,
 
 		if (wait_for_load)
 		{
-			if (!entry->loaded)
+			if (!entry->read_finished)
 			{
-				while (!entry->loaded)
+				while (!entry->read_finished)
 				{
 					SwitchToThread();
 				}
 			}
 		}
 
-		if (entry->loaded)
+		if (entry->read_finished)
 		{
 			if (!entry->used)
 			{
 				entry->used = 1;
 			}
-			result = _sound_cache_in_memory_flag;
+			result = _sound_cache_read_finished_flag;
 		}
 
 		if (lock)
@@ -83,7 +83,7 @@ dword __stdcall sound_cache_chunk_acquire_page(long owner, s_sound_chunk *chunk,
 		}
 	}
 
-	if (!(result & _sound_cache_in_memory_flag) && chunk->cache_index != NONE)
+	if (!(result & _sound_cache_read_finished_flag) && chunk->cache_index != NONE)
 	{
 		result |= _sound_cache_loading_flag;
 	}
@@ -136,8 +136,8 @@ void sound_cache_load_chunk(s_sound_chunk *chunk, long owner)
 		{
 			size = (size | (k_cache_file_sector_size - 1)) + 1;
 		}
-		// The async queue clears loaded on submission and sets it when the read task finishes.
-		cache_file_queue_location_read(chunk->file_offset, size, buffer, NULL, (bool *)&entry->loaded,
+		// The async queue clears read_finished on submission and sets it when the read task finishes.
+		cache_file_queue_location_read(chunk->file_offset, size, buffer, NULL, (bool *)&entry->read_finished,
 			_async_category_sounds /* _async_category_sounds */, k_sound_cache_read_priority /* priority */);
 	}
 }
@@ -162,7 +162,7 @@ void sound_cache_initialize(void)
 	physical = physical_memory_new("xbox sound cache", k_sound_cache_page_count, k_sound_cache_page_shift,
 		k_maximum_sound_cache_entries,
 		sound_cache_entry_delete, sound_cache_entry_busy, NULL, g_memory_virtual_allocator);
-	physical->state = _page_cache_frees_fewest_pages;
+	physical->state = _page_cache_frees_greatest_age_per_page;
 	g_sound_cache_allocator = (s_sound_cache_allocator *)physical;
 	g_sound_cache_memory = (dword)physical_memory_malloc_fixed(k_sound_cache_page_count << k_sound_cache_page_shift, PAGE_READWRITE);
 }
@@ -249,7 +249,7 @@ PRIVATE bool __stdcall sound_cache_entry_busy(long entry_index)
 	else
 	{
 		busy = false;
-		if (!entry->loaded)
+		if (!entry->read_finished)
 			busy = true;
 	}
 	return busy;

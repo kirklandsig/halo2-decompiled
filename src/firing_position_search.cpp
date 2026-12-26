@@ -235,7 +235,7 @@ bool firing_position_candidate_initialize(s_reference reference, s_firing_positi
 struct s_reference_direction_request
 {
 	byte unknown000[0x54];
-	bool has_direction;
+	bool needs_target_path_direction;
 	byte unknown055[0x620 - 0x55];
 	point3f point;
 };
@@ -250,7 +250,7 @@ void firing_position_measure_target_offset(s_firing_position_candidate_view *ent
 	if (length_sq3f(&delta) < k_target_path_distance_limit_squared)
 	{
 		entry->target_path_distance = vector3f_normalize_get_length(&delta);
-		if (request->has_direction)
+		if (request->needs_target_path_direction)
 			entry->target_path_direction = delta;
 	}
 }

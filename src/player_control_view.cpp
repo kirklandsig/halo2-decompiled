@@ -355,7 +355,7 @@ long player_control_find_aimed_player(long user_index)
 
 // Returns the requested zoom level of a local player, or -1 for no zoom request or an index of -1.
 // @retail 0x187a40
-short player_control_current_magnification_index(long user_index)
+short player_control_requested_magnification_index(long user_index)
 {
 	short result = NONE;
 

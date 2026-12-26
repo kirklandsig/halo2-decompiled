@@ -15,7 +15,7 @@ void particle_location_move_emitters(s_particle_location_datum *particle_locatio
 	long emitter_index = particle_location->first_emitter_index;
 	s_effect_particle_system_definition *definition = particle_system->particle_system_lookup_source_block();
 	long definition_index = 0;
-	particle_location->uses_view_transform = for_first_person;
+	particle_location->for_first_person = for_first_person;
 	for (; emitter_index != NONE && definition_index < definition->emitter_count; definition_index++)
 	{
 		s_particle_emitter_datum *emitter = DATUM(g_particle_emitter_pool, s_particle_emitter_datum, emitter_index);

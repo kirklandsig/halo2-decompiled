@@ -55,7 +55,7 @@ void __fastcall actor_on_prop_removed(long actor_index, long prop_ref_index);
 void __fastcall actor_clear_bsp_locations(long actor_index);
 
 /* Move the actor to another squad, or to the unassigned list for NONE. An actor that cannot
-   activate waits on that list with its intended squad in previous_squad_index. */
+   activate waits on that list with its squad in intended_squad_index. */
 void __fastcall actor_reassign_squad_membership(long actor_index, short squad_index);
 
 /* Makes the actor forget an object that is deleted, such as its vehicle, the holder of its weapon or what

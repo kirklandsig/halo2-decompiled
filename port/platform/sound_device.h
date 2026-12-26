@@ -272,9 +272,9 @@ typedef DSEFFECTIMAGEDESC *LPDSEFFECTIMAGEDESC;
 
 /* ---- media packets ---- */
 
-/* 0x18 bytes (c_wma_codec::get_packet and c_pcm_codec::get_packet): the
+/* 0x18 bytes (c_wma_codec::get_packet and c_adpcm_codec::get_packet): the
    data +0, its size +4, the completed size +8, the status +0xc, the
-   completion handle +0x10 (the PCM codec keeps its chunk there) and a time
+   completion handle +0x10 (the ADPCM codec keeps its chunk there) and a time
    stamp +0x14 (always null) */
 typedef struct port_xmediapacket
 {

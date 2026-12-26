@@ -138,7 +138,7 @@ struct s_current_game
 
 	long game_type;  /* e_game_loop_state. */
 	char simulation_mode;  /* Local (1), synchronous client or host (2, 3), distributed client or host (4, 5). */
-	byte network_session_kind;  /* Session type plus one, zero without a session. */
+	byte network_session_type_plus_one;  /* Session type plus one, zero without a session. */
 	short ticks_per_second;  /* Normal rate before speed changes. */
 	long id_a;  /* Low and high words of the random game ID. */
 	long id_b;
@@ -158,7 +158,7 @@ struct s_current_game
 	};
 	byte unknown135[0x138 - 0x135];  /* Starts with the single-player campaign flag. */
 
-	long variant_index;  /* Matchmaking hopper, or NONE. */
+	long hopper_index;  /* Matchmaking hopper, or NONE. */
 	byte variant_header[k_game_variant_engine_offset];
 	long engine_index;  /* e_match_engine. */
 	union
@@ -584,9 +584,9 @@ enum
    equipment and objective tables. */
 struct s_multiplayer_match_state
 {
-	byte flags_and_present_teams[sizeof(dword) + sizeof(word)];
+	byte flags_and_present_bases[sizeof(dword) + sizeof(word)];
 	word teams_in_play;  /* One bit per team chosen for the match. */
-	word assigned_teams;  /* One bit per base assigned to a team. */
+	word assigned_bases;  /* One bit per base assigned to a team. */
 	word selectable_teams;  /* Teams with a base. */
 	word playing_teams;  /* Teams with players still in the match. */
 	word participating_teams;  /* Includes teams whose last player left. */
@@ -674,12 +674,12 @@ struct s_local_engine_state
 	byte unknown05[3];
 	real scoreboard_scroll[k_local_player_limit];  /* Vertical offset in pixels. */
 	s_local_engine_player players[k_local_player_limit];
-	short talking_frames[k_local_player_limit][k_variant_player_limit];  /* Ticks heard in a row. */
+	short talking_ticks[k_local_player_limit][k_variant_player_limit];  /* Ticks heard in a row. */
 };
 
 CHECK_OFFSET(s_local_engine_state, round_end_updates, 4);
 CHECK_OFFSET(s_local_engine_state, scoreboard_scroll, 8);
-CHECK_OFFSET(s_local_engine_state, talking_frames, 0x48);
+CHECK_OFFSET(s_local_engine_state, talking_ticks, 0x48);
 CHECK_SIZE(s_local_engine_state, 0xc8);
 
 enum { k_player_appearance_word_count = 4 };
@@ -1516,7 +1516,7 @@ struct s_looping_sound_globals
 	real gains[k_sound_driver_gain_count];  /* First four values of s_sound_driver_volumes. */
 	long filter_frequency;  /* Cutoff in hertz. */
 	real filter_gain;
-	bool allows_cutscene_loops;
+	bool allows_cutscene_loop_details;
 	bool skip_environment_refresh;  /* Cleared after loading a saved game. */
 	byte unknown242[2];
 };
@@ -1775,7 +1775,7 @@ struct s_player_control_flags
 	dword bit17 : 1;
 	dword has_pressed_start : 1;
 	dword has_pressed_back : 1;
-	dword has_toggled_flashlight : 1;
+	dword has_requested_flashlight : 1;
 	dword forces_upward_look : 1;
 	dword forces_downward_look : 1;
 	dword was_stick_pushed_up : 1;
@@ -2157,7 +2157,7 @@ struct s_voice_player_settings
 	long last_radio_time[k_variant_player_limit];  /* Game tick of the last radio transmission. */
 	long distance_volume;  /* Distance and direction losses in hundredths of a decibel. */
 	long directional_volume;
-	bool uses_linear_gain;
+	bool uses_squared_distance_gain;
 	byte unknown191[3];
 	long talk_start_time[k_variant_player_limit];  /* Game ticks for both talk timers, zero when idle. */
 	long last_talk_time[k_variant_player_limit];

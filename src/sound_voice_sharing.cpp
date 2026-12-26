@@ -245,7 +245,7 @@ long sound_voice_find_or_create(s_voice_playing_sound const *sound)
 	// Reserve the buffer first and return it if the voice allocation fails.
 	if (voice_index == NONE && g_sound_voice_pool->actual_count < g_sound_voice_pool->maximum_count)
 	{
-		short buffer_index = sound_channel_allocate();
+		short buffer_index = sound_voice_buffer_allocate();
 
 		if (buffer_index != NONE)
 		{
@@ -268,7 +268,7 @@ long sound_voice_find_or_create(s_voice_playing_sound const *sound)
 			}
 			else
 			{
-				sound_channel_clear(buffer_index);
+				sound_voice_buffer_free(buffer_index);
 			}
 		}
 	}

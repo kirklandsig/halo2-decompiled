@@ -11,7 +11,7 @@ inline long havok_island_usage_maximum(long first, long second)
 }
 
 // @retail 0x315f60
-void c_havok_simulation_island::add(c_havok_indexed_island_constraint *constraint, const s_havok_constraint_info *amount)
+void c_havok_simulation_island::add_constraint_usage(c_havok_indexed_island_constraint *constraint, const s_havok_constraint_info *amount)
 {
 	peak = havok_island_usage_maximum(peak, amount->maximum_term_bytes);
 	peak = havok_island_usage_maximum(peak, amount->term_bytes);
@@ -21,7 +21,7 @@ void c_havok_simulation_island::add(c_havok_indexed_island_constraint *constrain
 }
 
 // @retail 0x315fb0
-void c_havok_simulation_island::remove(c_havok_indexed_island_constraint *constraint, const s_havok_constraint_info *amount)
+void c_havok_simulation_island::subtract_constraint_usage(c_havok_indexed_island_constraint *constraint, const s_havok_constraint_info *amount)
 {
 	term_bytes -= amount->term_bytes;
 	operation_bytes -= amount->operation_bytes;

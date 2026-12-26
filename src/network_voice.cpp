@@ -1795,7 +1795,7 @@ void voice_player_settings_initialize(s_voice_player_settings *settings)
 	memset(settings->last_radio_time, 0, sizeof(settings->last_radio_time));
 	settings->directional_volume = k_voice_directional_volume;
 	settings->distance_volume = k_voice_distance_volume;
-	settings->uses_linear_gain = true;
+	settings->uses_squared_distance_gain = true;
 	settings->initialized = true;
 }
 
@@ -2289,7 +2289,7 @@ void voice_update_mode(void)
 
 // Only a team lobby requires both players to have the same assigned team.
 // @retail 0x57b60
-long voice_players_share_team(long listener, long talker)
+long voice_lobby_allows_talker(long listener, long talker)
 {
 	bool skip_team_check = !voice_available() || g_voice_globals.mode != _voice_mode_lobby_by_team;
 	if (!skip_team_check)
@@ -3231,7 +3231,7 @@ void __stdcall voice_player_settings_update_passive(s_voice_player_settings *set
 				if (local & (1 << player))
 				{
 					// A true team check doubles as the radio route.
-					mode = voice_players_share_team(player, talker);
+					mode = voice_lobby_allows_talker(player, talker);
 					_ReadWriteBarrier();
 					// Apply mutes and output settings after the lobby team check.
 					mode = voice_route_apply_port_state(mode, player, talker);

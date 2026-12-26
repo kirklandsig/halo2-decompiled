@@ -104,7 +104,7 @@ struct s_havok_queued_constraint_body
 struct s_havok_queued_constraint
 {
 	char unknown0[0xc];
-	s_havok_queued_constraint_body *owner;
+	s_havok_queued_constraint_body *first_body;
 };
 
 // This view of c_havok_world_constraint_removal_view in havok_constraint_manager.h has the typed list alone.
@@ -128,7 +128,7 @@ void c_havok_world_constraint_removal_view::havok_world_flush_constraint_removal
 	for (long i = 0; i < pending_constraint_removals.size; i++)
 	{
 		s_havok_queued_constraint *constraint = (s_havok_queued_constraint *)pending_constraint_removals.data[i];
-		if (constraint->owner->handler != 0)
+		if (constraint->first_body->handler != 0)
 		{
 			havok_world_remove_constraint(constraint);
 		}

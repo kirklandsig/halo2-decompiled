@@ -7,6 +7,6 @@ class c_online_task_screen;
 
 /* Each update sets the leaving message and finishes the task if networking has stopped
    or the session manager has returned to the state without a session. */
-void __stdcall session_leave_task_screen_begin(c_online_task_screen *screen);
+void __stdcall session_leave_task_screen_update(c_online_task_screen *screen);
 
 #endif

@@ -160,7 +160,7 @@ enum e_text_token
 };
 
 /* Replaces private-use characters with hollow squares up to count or the first zero. */
-void __fastcall parse_replace_missing_characters(word *string, long count);
+void __fastcall parse_replace_private_use_characters(word *string, long count);
 
 /* Expands tokens and converts emoticons in a zero-terminated string. maximum_length is the buffer
    capacity in words, including the final zero. Skips changes that would exceed it.

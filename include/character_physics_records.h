@@ -100,14 +100,14 @@ struct s_biped_physics_input : s_character_physics_contact_input
 	union
 	{
 		point3f position;
-		vector3f offset;
+		vector3f position_vector;
 	};
 };
 CHECK_SIZE(s_biped_physics_input, 0x58);
 CHECK_OFFSET(s_biped_physics_input, support_component_index, 0x44);
 CHECK_OFFSET(s_biped_physics_input, dead, 0x48);
 CHECK_OFFSET(s_biped_physics_input, position, 0x4c);
-CHECK_OFFSET(s_biped_physics_input, offset, 0x4c);
+CHECK_OFFSET(s_biped_physics_input, position_vector, 0x4c);
 
 /* s_biped_physics_result::flags */
 enum

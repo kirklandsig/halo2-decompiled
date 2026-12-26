@@ -254,7 +254,7 @@ bool c_session_state_start_game::update()
 		else if (party->session_mode == _network_session_mode_start_game)
 		{
 			if (party->is_session_host() && network_session_build_game_roster(party) &&
-				network_session_host_settle_hosting(party, &has_settled_host))
+				network_session_host_settle_hosting(party, &has_attempted_handoff))
 			{
 				network_session_stop_countdown(party);
 				network_session_set_mode(party, _network_session_mode_in_game);
@@ -283,7 +283,7 @@ void c_session_state_start_game::enter(long previous_state, long data_size, long
 		}
 	}
 	network_session_host_prepare_game(party);
-	has_settled_host = 0;
+	has_attempted_handoff = 0;
 }
 
 // If the simulation halts, the host returns to the lobby and peers leave the party.
@@ -488,7 +488,7 @@ void c_session_state_start_match::enter(long previous_state, long data_size, lon
 	}
 	network_session_host_renew_seed(match);
 	status = _matchmaking_status_running;
-	has_settled_host = 0;
+	has_attempted_handoff = 0;
 	countdown_start_time = 0;
 }
 
@@ -1065,7 +1065,7 @@ void matchmaking_begin_search(c_session_state_matchmaking *state)
 // Named offsets in place of the fields: a compiler may reorder typed stores around the reading of the clock.
 PRIVATE __forceinline void matchmaking_begin_hosting(c_session_state_matchmaking *state, long now)
 {
-	*(long *)((byte *)state + offsetof(c_session_state_matchmaking, last_player_time)) = now;
+	*(long *)((byte *)state + offsetof(c_session_state_matchmaking, peak_player_time)) = now;
 	*(long *)((byte *)state + offsetof(c_session_state_matchmaking, unknowna74)) = 0;
 }
 
@@ -1081,7 +1081,7 @@ void matchmaking_begin_hosting(c_session_state_matchmaking *state)
 	state->hosting_start_time = now;
 	state->hosting_attempt_count = attempt_count + 1;
 	state->is_timing_hosting = true;
-	*(long *)((byte *)state + offsetof(c_session_state_matchmaking, last_player_count)) = 0;
+	*(long *)((byte *)state + offsetof(c_session_state_matchmaking, peak_player_count)) = 0;
 	matchmaking_begin_hosting(state, session_time_get());
 }
 
@@ -1463,7 +1463,7 @@ void matchmaking_leave_match_session(c_session_state_matchmaking *state)
 		if (match_state == _network_session_state_hosting || match_state == _network_session_state_disbanding ||
 			match_state == _network_session_state_host_handoff || match_state == _network_session_state_host_transition)
 		{
-			if (match->session_mode != _network_session_mode_match_departure && !network_session_is_leaving(match))
+			if (match->session_mode != _network_session_mode_match_departure && !network_session_is_ending_or_moving(match))
 				network_session_set_mode(match, _network_session_mode_match_departure);
 			if (match->member_count <= 1 ||
 				(match->session_mode == _network_session_mode_match_departure &&
@@ -1765,7 +1765,7 @@ bool c_session_state_start_match::update()
 			match->session_mode == _network_session_mode_start_game_alternate)
 		{
 			bool ready = network_session_build_game_roster(match) && network_session_host_settle_hosting(match,
-				&has_settled_host);
+				&has_attempted_handoff);
 			if (ready)
 			{
 				if (!countdown_start_time)

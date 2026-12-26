@@ -514,7 +514,7 @@ void c_unit_type::v31(long object_index, long flags, long state_size, long state
 		long actor_index = update->actor_slot_index;
 		s_unit_record *controlled_unit = (s_unit_record *)OBJECT_DATUM_AT(object_index);
 		controlled_unit->replicated_player_index = player_handle;
-		controlled_unit->replicated_actor_index = actor_index;
+		controlled_unit->replicated_actor_slot_index = actor_index;
 		unit_follow_network_controller(object_index);
 	}
 

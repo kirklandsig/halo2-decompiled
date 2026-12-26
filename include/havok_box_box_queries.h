@@ -8,7 +8,7 @@
    tolerance. The test excludes the rounding radii. Otherwise returns an agent with a box contact manifold. */
 void *__cdecl havok_box_box_agent_create(long first_side, long second_side, long collision_input, long contact_manager);
 
-/* Reports the deepest contact if the boxes pass the overlap test and a contact feature is found. */
+/* Reports one contact if the boxes pass the overlap test and a contact feature is found. */
 void __cdecl havok_box_box_closest_points(
 	void const *first_side, void const *second_side, void const *collision_input, void *collector);
 

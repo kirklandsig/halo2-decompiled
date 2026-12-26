@@ -65,9 +65,9 @@ address,name,description
 00440564,g_damage_empty_owner,"Represents damage with no responsible player, object or team."
 00440570,g_object_garbage_collection_table,Orders the gathering and cleanup actions for each level of object memory pressure.
 004405f0,g_light_distance_fade_start_table,Gives the distance beyond the light sphere where the main ten-unit fade begins for each setting.
-00440604,g_light_color_fade_start_table,Sets the start distance for the five-unit fade selected by the light color setting.
-00440618,g_light_radius_fade_start_table,Gives the start distance by color setting for a fade that spans one light radius.
-0044062c,g_light_range_fade_start_table,Gives the start distance by range setting for a fade that spans one unit.
+00440604,g_light_shadow_opacity_fade_start_table,Gives the distance at which a light's shadow begins to fade by the shadow setting of the light tag.
+00440618,g_light_shadow_resolution_fade_start_table,Gives the distance at which a light's shadow map begins to shrink by the shadow setting of the light tag.
+0044062c,g_light_secondary_color_fade_start_table,Gives the distance at which a light's second color begins to fade by its own setting in the light tag.
 00440640,g_light_half_radius_fade_table,Starts the half-radius fade at the surface of the light sphere with no extra distance.
 004406e4,g_surface_lighting_default_ray,Points ten units down for a single lighting sample when the caller supplies no direction.
 004406f0,g_surface_lighting_ray_table,Gives four horizontal rays and a longer downward ray for sampling nearby surface lighting.
@@ -400,7 +400,7 @@ address,name,description
 0044c094,g_hs_unit_animation_playing_signature,Defines the boolean query for whether a unit is playing a scripted animation.
 0044c0a8,g_hs_animation_hold_end_signature,Defines the switch that holds the final pose of a scripted base animation on a unit.
 0044c0bc,g_hs_sound_curve_filter_signature,Defines the switch that skips three sound curve channels during scripted unit animations.
-0044c0d0,g_hs_unit_set_active_signature,Defines the script call that sets or clears the activity flag on a unit.
+0044c0d0,g_hs_unit_set_controlled_signature,Defines the script call that marks a unit as controlled or clears the mark.
 0044c0e4,g_hs_unit_team_signature,Defines the call that returns the team of a unit as a short integer.
 0044c0f8,g_hs_unit_stationary_turn_signature,Defines the switch that prevents a stationary biped from playing its turning animation.
 0044c10c,g_hs_vehicle_player_entry_signature,Defines the script call that permits or forbids players to enter a vehicle.
@@ -572,13 +572,13 @@ address,name,description
 0044ce34,g_hs_command_approach_radius_signature,Defines the approach command that takes a destination and an explicit arrival radius.
 0044ce48,g_hs_command_approach_turn_signature,Defines the approach that uses the default arrival radius and turns the actor toward a second point.
 0044ce5c,g_hs_approach_turn_radius_signature,"Defines the approach command with a destination, a final facing point and an arrival radius."
-0044ce74,g_hs_command_approach_exact_signature,Defines the command to approach an exact point with the default arrival radius.
-0044ce88,g_hs_approach_exact_radius_signature,Defines the exact approach command that takes a point and an explicit arrival radius.
+0044ce74,g_hs_command_fly_through_signature,Defines the command to fly through a point with the default arrival radius.
+0044ce88,g_hs_command_fly_through_radius_signature,Defines the command to fly through a point within an explicit arrival radius.
 0044ce9c,g_hs_command_move_point_signature,Defines the command that moves the actor to a script point and waits for arrival.
 0044ceb0,g_hs_command_move_speed_signature,Defines the move command that takes a destination and a minimum approach speed.
-0044cec4,g_hs_command_move_facing_signature,Defines the command to move to one point while facing the direction given by a second point.
-0044ced8,g_hs_move_facing_speed_signature,"Defines the move command with a destination, a facing point and a minimum approach speed."
-0044cef0,g_hs_command_move_turn_signature,Defines the command to move to one point and then turn toward a second point.
+0044cec4,g_hs_command_move_to_and_pass_signature,Defines the command to move to one point and pass through it toward a second point.
+0044ced8,g_hs_command_move_to_and_pass_at_speed_signature,"Defines the command to pass through a point, with the point that gives the direction and a minimum approach speed."
+0044cef0,g_hs_command_move_and_face_signature,Defines the command to move to one point and face a second point there.
 0044cf04,g_hs_command_start_move_signature,Defines the command that starts a move to a point without waiting for arrival.
 0044cf18,g_hs_command_move_nearest_signature,Defines the command that sends the actor to the nearest point in a set.
 0044cf2c,g_hs_command_is_moving_signature,Defines the query that checks whether the current actor is moving along an active path.
@@ -681,21 +681,21 @@ address,name,description
 0044d6a4,g_hs_player_primary_interaction_signature,Defines the query that checks for primary interaction input and suppresses further use of that input.
 0044d6b4,g_hs_player_confirm_query_signature,Defines the query that checks for a recorded confirm action and suppresses further confirm input.
 0044d6c4,g_hs_player_cancel_query_signature,Defines the query that checks for a recorded cancel action and suppresses further cancel input.
-0044d6d4,g_hs_player_positive_yaw_signature,Defines the boolean query for input recorded as positive yaw.
-0044d6e4,g_hs_player_negative_yaw_signature,Defines the boolean query for input recorded as negative yaw.
-0044d6f4,g_hs_player_positive_pitch_signature,Defines the boolean query for input recorded as positive pitch.
-0044d704,g_hs_player_negative_pitch_signature,Defines the boolean query for input recorded as negative pitch.
+0044d6d4,g_hs_player_has_looked_up_signature,Defines the query that checks whether the player has looked up since the last action reset.
+0044d6e4,g_hs_player_has_looked_down_signature,Defines the query that checks whether the player has looked down since the last action reset.
+0044d6f4,g_hs_player_has_turned_left_signature,Defines the query that checks whether the player has turned left since the last action reset.
+0044d704,g_hs_player_has_turned_right_signature,Defines the query that checks whether the player has turned right since the last action reset.
 0044d714,g_hs_player_look_query_signature,Defines the query that checks for any recorded yaw or pitch input.
 0044d724,g_hs_player_movement_query_signature,Defines the query that checks for input on either movement axis since the last action reset.
-0044d734,g_hs_player_left_trigger_signature,Defines the query that checks for a left trigger press since the last action reset.
-0044d744,g_hs_player_right_trigger_signature,Defines the query that checks for a right trigger press since the last action reset.
+0044d734,g_hs_player_has_pressed_start_signature,Defines the query that checks for a press of Start since the last action reset.
+0044d744,g_hs_player_has_pressed_back_signature,Defines the query that checks for a press of Back since the last action reset.
 0044d754,g_hs_player_looking_up_signature,Defines the query that checks whether the current view pitch reaches the upward threshold.
 0044d764,g_hs_player_looking_down_signature,Defines the query that checks whether the current view pitch reaches the downward threshold.
-0044d774,g_hs_force_positive_yaw_signature,Defines the command that locks pitch and forces yaw input in the positive direction.
-0044d784,g_hs_force_negative_yaw_signature,Defines the command that locks pitch and forces yaw input in the negative direction.
-0044d794,g_hs_player_unlock_pitch_signature,Defines the command that removes both restrictions on pitch input.
-0044d7a4,g_hs_player_positive_zoom_signature,Defines the boolean query for positive zoom input since the last action reset.
-0044d7b4,g_hs_player_negative_zoom_signature,Defines the boolean query for negative zoom input since the last action reset.
+0044d774,g_hs_player_force_look_up_signature,Defines the command that locks turning and turns the view upward.
+0044d784,g_hs_player_force_look_down_signature,Defines the command that locks turning and turns the view downward.
+0044d794,g_hs_player_unlock_turning_signature,Defines the command that lets the player turn left and right again.
+0044d7a4,g_hs_player_has_pushed_stick_up_signature,Defines the query that checks whether the look stick was pushed up since the last action reset.
+0044d7b4,g_hs_player_has_pushed_stick_down_signature,Defines the query that checks whether the look stick was pushed down since the last action reset.
 0044d7c4,g_hs_no_operation_506_signature,"Holds the types of script command 506, which does nothing in this version of the game."
 0044d7d8,g_hs_no_operation_507_signature,"Holds the types of script command 507, which does nothing in this version of the game."
 0044d7e8,g_hs_bsp_switch_index_signature,Defines the script command that requests a structure BSP switch by short integer index.
@@ -783,7 +783,7 @@ address,name,description
 0044ddd0,g_hs_checkpoint_wait_signature,Defines the command that requests a checkpoint with no timeout on safety checks.
 0044dde0,g_hs_checkpoint_force_signature,Defines the command that requests a checkpoint without waiting for the usual safety checks.
 0044ddf0,g_hs_checkpoint_is_pending_signature,Defines the query that tests whether a map save or checkpoint request is pending.
-0044de00,g_hs_checkpoint_is_current_signature,Defines the query that compares the saved game time with the current tick.
+0044de00,g_hs_game_is_at_loaded_tick_signature,Defines the query that compares the tick restored by the last load with the current tick.
 0044de10,g_hs_no_operation_594_signature,"Holds the types of script command 594, which does nothing in this version of the game."
 0044de30,g_hs_sound_preload_signature,Defines the command that requests the first chunk of a sound.
 0044de44,g_hs_sound_play_multiple_signature,Defines the command that starts a given number of sound instances at the requested scale.
@@ -1041,8 +1041,8 @@ address,name,description
 0044f1d8,g_hs_interpolator_start_eased_signature,Defines the script call that starts a named interpolator with cosine easing.
 0044f1f0,g_hs_interpolator_stop_signature,Defines the script call that stops a named interpolator and returns its index.
 0044f204,g_hs_interpolator_resume_signature,Defines the script call that resumes a stopped interpolator and returns its index.
-0044f218,g_hs_interpolator_is_defined_signature,Defines the script call that records an interpolator name if found and always returns false.
-0044f22c,g_hs_interpolator_is_defined_alias,Provides a second script signature for the same boolean interpolator lookup.
+0044f218,g_hs_interpolator_select_for_toggle_signature,Defines the script call that records an interpolator name if found and always returns false.
+0044f22c,g_hs_interpolator_select_for_toggle_alias,Provides a second script signature for the same boolean interpolator lookup.
 0044f240,g_hs_interpolator_set_value_signature,Defines the script call that assigns a value to a named interpolator and marks it active.
 0044f254,g_hs_interpolator_current_value_signature,Defines the script call that reads the current interpolator value with optional curve evaluation.
 0044f268,g_hs_interpolator_start_value_signature,Defines the script call that reads the initial interpolator value with optional curve evaluation.
@@ -1067,12 +1067,12 @@ address,name,description
 0044f3e8,g_hs_object_reattach_children_signature,Defines the script command that moves child objects between attachment markers.
 0044f400,g_hs_vehicle_enable_spray_signature,Defines the script command that enables or disables vehicle ground spray.
 0044f414,g_hs_hud_message_once_signature,Defines the script command that shows an indexed HUD message once.
-0044f428,g_hs_hud_message_shown_signature,Defines the boolean script call that checks whether a HUD message has already appeared.
+0044f428,g_hs_campaign_modifier_is_active_signature,Defines the query that checks whether a campaign modifier is active.
 0044f43c,g_hs_sound_set_volumes_signature,Defines the script command that passes six global sound settings to the mixer.
 0044f458,g_hs_sound_reload_effects_signature,Defines the script command that reloads the sound effects image.
 0044f468,g_hs_cutscene_checkpoint_request_signature,Defines the script command that requests a checkpoint even during a cutscene.
 0044f478,g_hs_cutscene_revert_check_signature,Defines the script command that requires a readiness check before a cutscene revert.
-0044f488,g_hs_sound_cutscene_loops_signature,Defines the script command that permits or suppresses ambient sound loops during cutscenes.
+0044f488,g_hs_sound_cutscene_loop_details_signature,"Defines the script command that permits or suppresses the detail sounds of ambient loops during cutscenes."
 0044f49c,g_hs_screen_set_gamma_signature,Defines the script command that sets screen gamma to a value between zero and five.
 0044f4b0,g_hs_model_request_resources_signature,Defines the script command that requests resources for one or all sections of a render model.
 0044f4c4,g_hs_structure_request_resources_signature,Defines the script command that requests resources for a structure cluster or instance.
@@ -1407,7 +1407,7 @@ address,name,description
 004672bc,g_message_of_the_day_definition,File and handler definition for downloading and saving the message of the day.
 004672d8,g_online_result_upload_path,HTTP path on the upload server where online game result statistics are posted.
 004672dc,g_online_storage_test_prefix,Alternate server path prefix used instead of the numeric title ID in online storage.
-004672e0,g_online_error_string_table,Table mapping forty Xbox Live result codes to their error dialog string identifiers.
+004672e0,g_online_error_dialog_table,Table mapping forty Xbox Live result codes to their error dialog string identifiers.
 00467420,g_damage_owner_none,Pointer to a sentinel damage owner with all fields set to -1 for unattributed damage.
 00467430,g_unit_seat_entry_animation_table,Table of five animation state identifiers corresponding to unit vehicle seat entry.
 00467464,g_object_lighting_blend_enabled,Flag enabling smooth interpolation of cached object lighting toward newly sampled targets.
@@ -1683,7 +1683,7 @@ address,name,description
 00470200,g_ui_text_substitutions_table,Maps special Unicode token characters to dynamic UI text substitution callbacks.
 00470828,g_game_variant_fields_table,Maps each game variant setting index to its field descriptor callback.
 004709f0,g_spawn_influence_types_table,Holds twelve four-byte descriptors assigned to the player spawn influence globals table.
-00470a20,g_camera_director_snap_ticks,Sets the initial number of instant-cut frames after the camera director initializes.
+00470a20,g_camera_director_snap_frames,Sets the initial number of instant-cut frames after the camera director initializes.
 00470a24,g_camera_free_speed,Scales movement input velocity for the free-flying director camera.
 00470a28,g_camera_free_reference_object,"Stores the object index that the free camera attaches to for relative movement, or NONE."
 00470a2c,g_particle_sprite_pass_active,Tracks whether a particle sprite shader pass is currently bound for rendering.
@@ -1975,7 +1975,7 @@ address,name,description
 0047f050,g_havok_world_entity_count,Counts the rigid body entities currently inserted into the Havok physics world.
 0047f054,g_havok_objects_rebuild_time,Records the game tick when Havok last rebuilt all object physics components.
 0047f058,g_havok_components_enabled,Indicates whether Havok physics simulation and component attachment are active.
-0047f059,g_havok_bsp_body_attached,Indicates whether the structure BSP rigid body is currently present in the Havok world.
+0047f059,g_havok_bsp_body_enabled,"Is clear while a save or a load keeps the structure BSP's rigid body out of the Havok world."
 0047f05a,g_havok_rebuilding_simulation,Indicates that Havok is restarting for memory recovery and skips scenery map rebuilds.
 0047f05b,g_havok_cleanup_in_progress,"Prevents re-entrant Havok memory relief, island recovery or shutdown passes."
 0047f05c,g_havok_contact_margin,Holds the world-unit collision tolerance margin used by Havok shapes and sweeps.
@@ -1989,7 +1989,7 @@ address,name,description
 0047f080,g_saved_game_hdmu_map_path_ref,Points to the saved game map path string pointer for the hdmu map file.
 0047f088,g_sound_driver_effects,Holds the sound driver effects instance managing effect sends and I3DL2 parameters.
 0047f0d0,g_sound_stream_wma_codec,Holds the singleton WMA stream codec used to decode streamed music and audio.
-0047f0f0,g_sound_stream_pcm_codec,Holds the singleton PCM stream codec used for uncompressed cached audio streams.
+0047f0f0,g_sound_stream_adpcm_codec,Holds the only instance of the codec that passes cached ADPCM audio to the device as it is.
 0047f0f8,g_render_interface_only_view,Holds the full-screen render view used when drawing the interface without player views.
 0047f210,g_render_game_frame_views,Holds the up to four player render views and final interface view for each game frame.
 0047f788,g_ctf_assault_engine,Holds the singleton CTF and Assault multiplayer game engine instance.
@@ -2156,7 +2156,7 @@ address,name,description
 00485ae8,g_placeholder_volume_texture,Holds the small checker texture used in place of a volume bitmap that is not there.
 00485aec,g_placeholder_cube_texture,Holds the small checker texture used in place of a cube bitmap that is not there.
 00485af0,g_effect_sprite_constants_stale,Is true when the vertex constants of the sprites were overwritten and must be uploaded again.
-00485af1,g_vertex_compression_constants_set,Is true while the vertex constants may hold unpacking scales other than the plain ones.
+00485af1,g_vertex_compression_reset_needed,Is true while the vertex constants hold other unpacking scales than the plain ones.
 00485af4,g_texture_stage_dimensions,
 00485b20,g_game_loop_frame_seconds,
 00485b28,g_material_detail_scales,Holds the factor of each detail level that turns distance into the measure a material's pass is picked by.
@@ -2306,7 +2306,7 @@ address,name,description
 004e0360,g_async_work_semaphore,Signals the asynchronous thread that a task is waiting.
 004e28f4,g_font_index_table,"Maps each of the 11 entries of the font table to a loaded font, so that repeated files are shared."
 004e2920,g_font_loading_storage,
-004e3b40,g_fonts_loaded,"Is set once the font table has been read, so that it is not read again."
+004e3b40,g_font_table_load_attempted,"Is set after the first attempt to load the font table, even a failed one."
 004e3b44,g_tag_instances,"Holds the table of the loaded map's tags, giving the group and address of each tag index."
 004e3b48,g_animation_cache_loads,"Holds one record for each block of the animation cache, with its resource and read state."
 004e3b4c,g_animation_cache_requests,Holds the animation resources that are expected to be needed and wait to be loaded.
@@ -2337,7 +2337,7 @@ address,name,description
 004e645c,g_texture_cache_first_lock,Points to the first block of texture cache memory that is lent out for another use.
 004e6460,g_bitmap_pages_address,Holds the address of the memory that bitmaps are loaded into.
 004e6464,g_texture_cache_physical_memory,Manages the pages and blocks of the texture cache memory.
-004e6468,g_texture_cache_shared_data_loaded,Is set when the loaded map has shared pixel data and it was read into memory.
+004e6468,g_texture_cache_map_has_shared_data,"Is set when a loaded map brings shared pixel data, before the data is read."
 004e646c,g_texture_cache_shared_data,Holds the address of the pixel data that small versions of the map's bitmaps share.
 004e6470,g_texture_cache_wait_frame_count,Counts down the frames in which needed bitmaps load first; the last one waits for them.
 004e6474,g_texture_cache_wait_mode,"Tells which bitmaps the wait frames load first: 0 for all, 1 for a single cache format."
@@ -2448,7 +2448,7 @@ address,name,description
 004f93b0,g_physics_air_unit_mass,"Holds the scaled density of the thinner medium, added to the mass of a point moving in it."
 004f93b8,g_level_wind,"Holds the level wind cells, noise table and initialization state."
 004fa0c8,g_async_scratch_buffer,"Holds the scratch buffer of the async thread, its size and the task that last claimed it."
-005020d8,g_game_state_cache_allocated,Tells whether the memory of the game state has been allocated.
+005020d8,g_game_state_cache_allocation_attempted,"Is set once the game has tried to allocate the memory of the game state, even if that failed."
 005020dc,g_game_state_cache,
 00502104,g_sound_cache_entries,Points to the pool with one entry for each sound chunk held in the cache.
 00502108,g_sound_cache_memory,Holds the address of the memory that holds the cached sound data.
@@ -2514,7 +2514,7 @@ address,name,description
 00509340,g_main_loop_suspended,"Makes the main loop skip game ticks, drawing, sound and rumble while it is set."
 00509344,g_launch_argument_string,"Holds the launch string, to which the word xdemo is added when a demo disc started the title."
 0050934c,g_bloom_settings,"Points to the bloom fades for play and for cutscenes, and the flag that chooses between them."
-00509350,g_render_device_basic_created,Is set once the device is created with default settings and cleared when it is released.
+00509350,g_render_device_basic_creation_attempted,"Is set before a device is created with default settings, even if that fails, and cleared on release."
 00509354,g_frame_buffer_textures,Holds the two textures that read from the back buffers.
 0050935c,g_frame_buffer_surfaces,Holds the surfaces of the two back buffers.
 00509364,g_frame_buffer_depth_surface,Holds the surface of the depth and stencil buffer.
@@ -2561,7 +2561,7 @@ address,name,description
 00509424,g_weather_fade_mode,"Holds the fade that runs: 0 none, 1 in, 2 out, 3 toward a target."
 00509428,g_weather_fade_rate,Holds how much the strength of the weather changes each second.
 0050942c,g_weather_fade_record,Points to the copy of the weather fade that is kept in the game state.
-00509430,g_water_refraction_captured,Is set once the view has been copied to the refraction target in this view.
+00509430,g_water_refraction_capture_checked,"Is set once the view has been copied to the refraction target, or needs no copy without a water plane."
 00509434,g_object_lighting_cache_pool,"Points to the pool of cached render states: the lighting, colors and detail of each object."
 00509438,g_placement_visible_node_count,Holds the number of octree cells found in view for the placed models.
 0050943c,g_first_person_geometry_count,"Holds the number of visible entries that belong to the first-person geometry, at most 32."
@@ -2594,7 +2594,7 @@ address,name,description
 005107f0,g_object_carrier_list,"Points to the list of up to 32 objects that carry others, with the motion of each."
 005107f4,g_object_interpolated_values,Points to the 32 object values that blend from one value to another over time.
 005107f8,g_unit_player_animation_transitions_enabled,"Lets units that a player controls use transition animations, which are skipped otherwise."
-005107fc,g_game_state_block,
+005107fc,g_static_memory_pool,Holds the memory from which mainly the sound code takes its record pools at startup.
 0051080c,g_text_drawing_disabled,Stops all text from being drawn; nothing here sets it.
 00510810,g_async_current_task,Points to the task that the async thread took from the work list last.
 00510818,global_preferences_globals,Holds the current and saved console preferences and tracks the pending write.
@@ -2663,7 +2663,7 @@ address,name,description
 0051ebe4,g_sound_driver_globals,"Points to the state of the sound driver: the sound device, its channels and the surround flag."
 0051ebec,g_attract_mode_idle_start_time,"Holds the time the last movie ended or the start screen opened, from which idle time counts."
 0051ebf4,g_sound_effect_tracks,"Points to the two sound effect tracks, whose scale scripts can set."
-0051ebf8,g_checkpoint_last_save_time,"Points to the game time of the last checkpoint, or -1; the next one waits ten seconds."
+0051ebf8,g_checkpoint_cooldown_start_time,"Points to the game time from which the next checkpoint waits ten seconds, or -1."
 0051ebfc,g_impacts,Points to the pool of up to 32 impacts between bodies in contact.
 0051ec00,g_impact_arrays,Points to the pool of lists that hold the impacts of each Havok component.
 0051ec04,g_widget_text_outline_enabled,Draws a white outline around the bounds of each text widget; nothing here sets it.
@@ -2752,7 +2752,7 @@ address,name,description
 0054d5b0,g_window_manager_reference_depth,Sets the reference depth for widget projection and both drawing limits.
 0054d5b4,g_window_manager_far_depth,Sets the far limit for drawing widgets relative to the reference depth.
 0054d5b8,g_window_manager_time_ms,"Tracks elapsed interface time in milliseconds for animations, deadlines and idle checks."
-0054e420,g_clan_invite_sender,"Holds the sender identity used to accept, decline or block the selected clan invitation."
+0054e420,g_inviting_clan,"Holds the ID of the clan in the selected invitation, used to accept, decline or block it."
 0054e7ce,g_online_message_local_time,Holds the local send date and time shown for the selected message.
 0054e854,g_camera_default_fov,Supplies the default 70-degree field of view in radians for camera setup and projection.
 0054e858,g_camera_minimum_fov,Sets the lower field of view limit to one degree in radians.
@@ -2787,8 +2787,8 @@ address,name,description
 0055e4d0,g_game_engine_table,"Lists the game engine object of each multiplayer game type, by engine index."
 0055e4fc,g_havok_island_recovery_pending,Is true when a simulation island used overflow memory and must be recovered.
 0055e500,g_havok_island_merge_start_overflow_bytes,Holds the overflow bytes in use when the current merge of two islands began.
-0055e504,g_havok_narrow_phase_start_overflow_bytes,Holds the overflow bytes in use when the current narrow phase collision detection began.
-0055e508,g_havok_narrow_phase_island,"Points to the island whose narrow phase collision detection is running, or null; nothing reads it."
+0055e504,g_havok_collision_detection_start_overflow_bytes,Holds the overflow bytes in use when the current collision detection of an island began.
+0055e508,g_havok_collision_detection_island,"Points to the island whose collision detection is running, or null; nothing reads it."
 0055e50c,g_havok_merging_island,"Points to the first of the two islands being merged, or null; nothing reads it."
 0055e530,g_animation_corrected_rotation_nodes,Marks the nodes whose rotation is corrected because their parent is set in object space.
 0055e550,g_animation_corrected_translation_nodes,Marks the nodes whose translation is corrected because their parent is set in object space.
@@ -2841,7 +2841,7 @@ address,name,description
 0055e756,g_effect_unknown_part_type_seen,Is set once an effect had a part of an unknown type; nothing reads it.
 0055e757,g_main_map_failure_recovery_active,"Is true while the main menu is loaded after a map failed, so that a second failure unloads instead."
 0055e758,g_controller_menu_directions,"Holds the last menu direction of each controller, when it was sent, and whether it is still held."
-0055e77c,g_input_gamepad_first_change_time,"Holds the tick count when a gamepad was first plugged in or out, or 0."
+0055e77c,g_input_gamepad_first_insertion_time,"Holds the tick count when a gamepad was first plugged in, or 0."
 0055e780,g_sound_voice_sharing_disabled,Keeps every sound on a voice of its own; nothing here sets it.
 0055e781,g_xbox_disc_downloader_found,Is true when the content downloader was found on the disc.
 0055e782,g_xbox_disc_demos_found,Is true when the demo menu was found on the disc.

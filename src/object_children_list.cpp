@@ -11,7 +11,7 @@
 /* Adds an object, the siblings after it and everything attached below them to an object list. Only objects of
    the given definition are added, or all of them for NONE. */
 // @retail 0xbf8f0
-void __stdcall object_list_append_tree(long object_index, long definition_index, long list_index)
+void __stdcall object_list_prepend_tree(long object_index, long definition_index, long list_index)
 {
 	do
 	{
@@ -19,7 +19,7 @@ void __stdcall object_list_append_tree(long object_index, long definition_index,
 		if (object->definition_index == definition_index || definition_index == NONE)
 			object_list_prepend(list_index, object_index);
 		if (object->next_sibling_index != NONE)
-			object_list_append_tree(object->next_sibling_index, definition_index, list_index);
+			object_list_prepend_tree(object->next_sibling_index, definition_index, list_index);
 		object_index = object->first_child_index;
 	} while (object_index != NONE);
 }
@@ -38,7 +38,7 @@ long object_list_from_children(long object_index, long definition_index)
 		{
 			long first_child_index = OBJECT_DATUM_AT(object_index)->first_child_index;
 			if (first_child_index != NONE)
-				object_list_append_tree(first_child_index, definition_index, list_index);
+				object_list_prepend_tree(first_child_index, definition_index, list_index);
 		}
 	}
 	return list_index;

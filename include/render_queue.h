@@ -124,7 +124,7 @@ struct s_visible_part_sort_context
 };
 CHECK_SIZE(s_visible_part_sort_context, 0x2c);
 
-extern byte g_water_refraction_captured;
+extern byte g_water_refraction_capture_checked;
 
 /* Allocates the memory of the three render queues. */
 void __fastcall render_queues_initialize(void);

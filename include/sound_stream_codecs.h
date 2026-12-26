@@ -35,7 +35,7 @@ enum e_sound_stream_state
 	k_sound_stream_state_count
 };
 
-/* For each started ADPCM chunk, the PCM codec marks the cache entry and increments its count. */
+/* For each started chunk, the ADPCM codec marks the cache entry and increments its count. */
 struct s_sound_cache_usage
 {
 	dword flags[k_sound_cache_usage_words];
@@ -98,10 +98,10 @@ struct s_sound_wma_codec_view
 };
 
 class c_wma_codec;
-class c_pcm_codec;
+class c_adpcm_codec;
 
 extern c_wma_codec g_sound_stream_wma_codec;
-extern c_pcm_codec g_sound_stream_pcm_codec;
+extern c_adpcm_codec g_sound_stream_adpcm_codec;
 
 #define SOUND_WMA_CODEC ((s_sound_wma_codec_view *)&g_sound_stream_wma_codec)
 

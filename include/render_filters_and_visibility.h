@@ -116,17 +116,17 @@ void __stdcall light_samples_evaluate_at_point(
    and read no results. */
 void __fastcall visibility_slots_begin_frame(void);
 
-/* Selects the player for this view. Disabled tests or a depth layer release the slots.
-   Passing NONE leaves the slots and player selection alone. */
-void __fastcall visibility_slots_begin_view(long player);
+/* Selects the view for the slots. Disabled tests or a depth layer release the slots.
+   Passing NONE leaves the slots and the selection alone. */
+void __fastcall visibility_slots_begin_view(long view_index);
 
-/* Reads tests from two frames ago at most once per player per frame. Water takes the measured
-   fraction directly. Flares fade toward it. Releases slots the player no longer requests. */
+/* Reads tests from two frames ago at most once per view per frame. Water takes the measured
+   fraction directly. Flares fade toward it. Releases slots the view no longer requests. */
 void __fastcall visibility_slots_read_results(void);
 
 /* Reuses a matching slot or claims one of 511. The first request each frame copies size bytes
    of callback data. The caller must keep size at or below 24. Returns NONE for a full table
-   without a match, disabled tests, no current player, a scaled frame or a depth layer. */
+   without a match, disabled tests, no current view, a scaled frame or a depth layer. */
 long __fastcall visibility_slot_find_or_add(s_slot_key *key, const void *data, long size);
 
 /* Multiplies this slot's visibility by the linked slot's fraction when read. NONE clears the link.
@@ -134,7 +134,7 @@ long __fastcall visibility_slot_find_or_add(s_slot_key *key, const void *data, l
 void __fastcall visibility_slot_set_link(long linked_index, long slot_index);
 
 /* Returns a fraction in [0, 1], or 1 for an invalid or unused slot. Unless skip_link is set,
-   includes a valid, used slot of the same player if that slot has no further link. */
+   includes a valid, used slot of the same view if that slot has no further link. */
 real __fastcall visibility_slot_get_fraction(s_visibility_slot *slot, bool skip_link);
 
 /* Requests a test for this view's water and passes the water state address to the draw callback.

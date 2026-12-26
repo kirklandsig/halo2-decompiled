@@ -1068,7 +1068,7 @@ void player_hint_draw(long local_player_index)
 			string_handle = globals->scripted_hint_string_id;
 		else
 		{
-			s_player_hint_state *players = globals->signed_in_players;
+			s_player_hint_state *players = globals->players;
 			long index = players[local_player_index].current_hint_index;
 			s_player_hint_state *state = &players[local_player_index];
 			if (index == NONE)
