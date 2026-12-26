@@ -1,0 +1,246 @@
+"""port/compat/float_rules/waiting.py: how long a value waits on the float unit,
+and where it is stored, and so rounded, instead."""
+
+import re
+
+from float_rules.forms import EDGE, EDGES, IN_DOUBLE, LOAD, MATHS, NAME, PLACE, STORE, plain
+
+
+def in_memory(function, on, stored, before):
+    """The variables of the float unit that the console's compiler keeps in memory, so that they are rounded, and the uses
+    that find the unrounded value all the same: {(line, line of the use)}. The unit is a stack: a value can wait there while
+    nothing but the unit asks for it, no function is called, and what was put there before it is not wanted first."""
+    f, memory, direct = function, set(stored or ()) | function.rounded, set()
+    whole = stored is None
+    first = {}
+    for i, b in enumerate(f.place):
+        first.setdefault(b, i)
+
+    def lasts(i, u):
+        """is the value of line i still on the unit at line u"""
+        if f.here(i, u):
+            return reaches(f, i, u)
+        name = f.steps[i][1].group(1)
+        # (what a phi reads is read at the end of the way that hands it over)
+        ends = [f.labels.get(plain(way), 0) for x, way in EDGE.findall(f.lines[u]) if x == name] \
+            if f.steps.get(u, ("",))[0] == "phi" else [f.stretch[u]]
+        if any(b != f.stretch[i] and b in f.loops(f.stretch[i]) for b in ends):
+            return False
+        if f.steps.get(u, ("",))[0] == "choice" and not whole:
+            return u in on and f.stretch[i] in (f.stretch[u], *range(f.blocks, max(f.stretch) + 1)) and reaches(f, i, u)
+        if f.steps.get(u, ("",))[0] == "phi":
+            return (whole or u in on) and all(name in before[1][f.labels.get(plain(way), 0)]
+                                              for x, way in EDGE.findall(f.lines[u]) if x == name)
+        return f.stretch[u] < f.blocks and name in before[0][f.stretch[u]] and not any(
+            f.stores_far[first[f.stretch[u]]:u]) and (whole or u in on or f.steps.get(u, ("",))[0] in ("widen", "return"))
+
+    values = [i for i in sorted(on) if len(f.reads(i)) > 1 or f.reads(i) and not f.here(i, f.reads(i)[0])]
+    memory |= {i for i in values if not all(lasts(i, u) for u in f.reads(i))}
+
+    def end(i):
+        """the last line of the expression that line i is a part of"""
+        while i in f.steps and len(f.reads(i)) == 1 and f.here(i, f.reads(i)[0]):
+            i = f.reads(i)[0]
+        return i
+
+    def opens_sum(i, u):
+        """whether line u is the square of the value that was made last, line i, in a sum of squares: the console begins with
+        it, wherever it stands in the source"""
+        squared = u in on and f.operands(u) == [f.steps[i][1].group(1)] * 2
+        return squared and not any(f.stores[i + 1:u]) and all(
+            end(k) == end(u) and (len(set(f.operands(k))) == 1 or f.steps[k][1].group(2) == "fadd")
+            for k in range(i + 1, u) if k in f.steps)
+
+    # what has to last over a branch, or beside others
+    last = {i: max([u for u in f.reads(i) if f.here(i, u)] or [i]) for i in values}
+    over = {i for i in values if any(not f.here(i, u) for u in f.reads(i))}
+    memory |= {i for i in over - memory if f.steps[i][0] != "phi" and len(f.dropped(i)) > 1}
+    # a variable that an arm works on in place (t *= x) and that is wanted behind it lies at the bottom on every way
+    carried = carried_on(f, on, memory) if whole else set()
+    memory |= summed_in_field(f, on) if whole else set()
+    for n, i in enumerate(values):
+        if i in memory or f.steps[i][0] == "phi" or i in carried:
+            continue
+        beside = [k for k in values[:n] if k not in memory and k not in carried and f.stretch[k] == f.stretch[i] and
+                  (k in over or last[k] > i)]
+        away = {f.stretch[u] for k in [i] + [k for k in beside if k in over] for u in f.reads(k) if not f.here(k, u)}
+        if i in over and any(f.outlives(i, k) for k in beside) and (len(away) > 1 or not over.issuperset(beside)):
+            from_it = [k for k in beside if k in over and i in f.reads(k) and
+                       f.defined.get(f.steps[i][1].group(4)) not in on - {k}]
+            memory |= set(from_it) if from_it and len(from_it) == len(beside) else {i}
+        elif i not in over:
+            for k in beside:
+                if k in over or last[k] >= last[i] or end(last[k]) == end(last[i]):
+                    continue
+                others = [q for q in beside if q != k and (q in over or last[q] > last[k])]
+                with_top = f.steps[i][1].group(1) in f.operands(last[k]) if last[k] in f.steps else False
+                if any(q > k for q in others) and not with_top or any(q < k for q in others):
+                    memory.add(i)
+                    break
+    for i in on - f.rounded:
+        reads = f.reads(i)
+        if i not in memory:
+            direct.update((i, u) for u in reads if lasts(i, u))
+            continue
+        # The store leaves the value on the unit for a step right behind it that begins with it, and for a second store.
+        near = [u for u in reads if u > i and f.here(i, u)]
+        if not near or any(f.stores[i + 1:near[0]]):
+            continue
+        copy = next((u for u in near if STORE.match(f.lines[u])), None)
+        if copy is not None and not any(u in f.steps and u not in on for u in near if u < copy):
+            direct.update((i, u) for u in near if u < copy)
+        u = near[0]
+        if begins(f, i, u, on, memory) and not any(k in on or MATHS.match(f.lines[k]) or IN_DOUBLE.match(f.lines[k]) or
+                                           f.lines[k].startswith("  store ") for k in range(i + 1, u)):
+            direct.add((i, u))
+        direct.update((i, u) for u in near if opens_sum(i, u))
+    return memory, direct
+
+
+def carried_on(function, on, memory):
+    """The values of the variables that an arm of a branch works on in place, and the results of that: one phi reads both."""
+    f, out = function, set()
+    for u, step in f.steps.items():
+        if step[0] != "phi" or u not in on:
+            continue
+        own = {f.defined.get(x) for x, way in EDGE.findall(f.lines[u])} - {None}
+        for i in own & on - memory:
+            steps, todo = {i}, [i]           # the expression that ends at line i
+            while todo:
+                for x in f.operands(todo.pop()):
+                    d = f.defined.get(x)
+                    if d is not None and d not in steps and f.stretch[d] == f.stretch[i] and len(f.reads(d)) == 1 and d in f.steps:
+                        steps.add(d)
+                        todo.append(d)
+            before = {k for k in own if k != i and steps & set(f.reads(k))}
+            if before:
+                out |= {i} | before & on - memory
+    return out
+
+
+def summed_in_field(function, on):
+    """The values that a loop adds up in a field (field += number): the console reads the field anew in each turn. clang reads it
+    once and carries the sum along, as it does with a variable that is stored in each turn; that one began with no field."""
+    f, out, turning = function, set(), function.loops(-1)
+    for u, step in f.steps.items():
+        if step[0] != "phi" or f.stretch[u] not in turning:
+            continue
+        edges = EDGES.findall(f.lines[u])
+        for x, way in edges:
+            i = f.defined.get(x)
+            if i not in on or i < u:
+                continue
+            fields = {m.group(2) for m in map(STORE.match, f.lines[i:]) if m and m.group(1) == x}
+            for y, before in edges:
+                begun = [re.match(r"  store float %s, ptr (%s)," % (re.escape(y), NAME), line) or
+                         re.match(r"  %s = load float, ptr (%s)," % (re.escape(y), NAME), line) for line in f.lines[:u]]
+                if y != x and fields & {m.group(1) for m in begun if m}:
+                    out.add(i)
+    return out
+
+
+def begins(function, i, use, on, memory):
+    """Does the console's code for line use begin with the value of line i"""
+    f, name = function, function.steps[i][1].group(1)
+    kind, m = f.steps.get(use, ("", None))
+    if kind == "widen" or kind == "intrinsic" and use in on:
+        return True
+    if kind == "compare":
+        # a > b puts b on the unit first; what clang writes as "not a <= b" is the same comparison
+        if f.whole:
+            return m.group(4) == name            # (the other one is compared where it lies)
+        right = m.group(3) in ("ogt", "oge", "ult", "ule", "oeq", "une", "ueq", "one")
+        return m.group(5 if right else 4) == name
+    if kind != "binary" or use not in on:
+        return False
+    left = f.defined.get(m.group(4))
+    if m.group(4) == name:
+        return True
+    if name.endswith('.inverse"') and left in on:
+        return False                             # (the inverse is worked out ahead of what it is multiplied with)
+    # behind another value of the unit it is the second operand, taken from memory if the first has to be read from there
+    return left not in memory if left in on else m.group(2) in ("fadd", "fmul")
+
+
+def reaches(function, i, use):
+    """Within one stretch: is the value of line i still on the float unit at line use"""
+    f = function
+    if not any(f.stores[i + 1:use]):
+        return True
+    # the console's compiler works a value that is used once out where it is used, behind the call, unless the call could
+    # change a number that it starts from, or it is made of what an earlier call returned
+    return f.steps[i][0] != "call" and len(f.uses.get(f.steps[i][1].group(1), ())) == 1 and not f.from_memory(i) and \
+        not f.from_call(i)
+
+
+def lasting(function, on):
+    """By stretch, the values that are on the float unit as it begins, on every way there, and as it ends."""
+    f = function
+    before = [set() for _ in range(f.blocks)]
+    after = [set() for _ in range(f.blocks)]
+    ways = f.ways()
+    made, wiped = [set() for _ in range(f.blocks)], [False] * f.blocks
+    for i, line in enumerate(f.lines):
+        b = f.stretch[i]
+        if f.stores_far[i]:
+            made[b].clear()
+            wiped[b] = True
+        if i in on and b < f.blocks:         # (an arm that part() made leads nowhere but to its choice)
+            made[b].add(f.steps[i][1].group(1))
+    every = set().union(*made) if made else set()
+    for b in range(f.blocks):
+        before[b] = set(every) if ways[b] else set()
+        after[b] = made[b] | (set() if wiped[b] else before[b])
+    changed = True
+    while changed:
+        changed = False
+        for b in range(f.blocks):
+            if not ways[b]:
+                continue
+            now = set.intersection(*(after[w] for w in ways[b]))
+            if now != before[b]:
+                before[b] = now
+                out = made[b] | (set() if wiped[b] else now)
+                if out != after[b]:
+                    after[b] = out
+                    changed = True
+    return before, after
+
+
+def read_back(function, on):
+    """For a whole file: the values that go into the field they were worked out from, with a number that came through
+    another pointer (field += *step). What the source does with the field afterwards reads it back from memory, rounded;
+    only a step right behind the store finds the value still on the float unit. {name: (the line of the store, the line of
+    that step or None)}"""
+    f, found = function, {}
+
+    def record(pointer):
+        """the pointer that an address was worked out from"""
+        while True:
+            m = PLACE.match(f.lines[f.defined.get(pointer, 0)])
+            if not m or m.group(1) != pointer:
+                return pointer
+            pointer = m.group(2)
+
+    def loads(i):
+        """the addresses that the expression of line i reads floats from"""
+        for x in f.operands(i):
+            d = f.defined.get(x)
+            m = LOAD.match(f.lines[d]) if d is not None else None
+            if m:
+                yield m.group(1)
+            elif d in f.steps and f.of_the_source(d) and f.stretch[d] == f.stretch[i]:
+                yield from loads(d)
+
+    for s, line in enumerate(f.lines):
+        m = STORE.match(line)
+        i = f.defined.get(m.group(1)) if m else None
+        if i not in on or f.steps[i][0] != "binary" or f.stretch[i] != f.stretch[s]:
+            continue
+        read = list(loads(i))
+        if m.group(2) not in read or all(record(p) == record(m.group(2)) for p in read):
+            continue
+        behind = [u for u in f.uses[m.group(1)] if u > s and f.stretch[u] == f.stretch[s]]
+        near = behind and not any(f.stores[k] or f.lines[k].startswith("  store ") for k in range(s + 1, behind[0]))
+        found[m.group(1)] = (s, behind[0] if near else None)
+    return found

@@ -16,7 +16,7 @@ your copy of the game.
 | `python3 port/probe.py` | which game files GCC reads. For the port's Linux compiler use `--compiler clang --target msvc-elf`. Read the count of files that compile in `build/port/probe/summary.txt` |
 | `python3 port/compat/msvc_runtime_test.py` | the compiler layer's runtime: the C library as the game meets it, `new` and `delete`, the reports, 40,000 random numbers printed; `--target msvc --wine` as Windows programs |
 | `python3 port/runtime/settings_test.py` | that each setting the code reads is in [Settings](settings.md) and each one there is read, that the player's file has no other than a PC needs, and that the scripts and the Python programs read it alike |
-| `python3 port/compat/float_unit_test.py` | 159 patterns with and without SSE, 20,000 inputs, the cases the compiler step must leave alone, and its list of functions |
+| `python3 port/compat/float_unit_test.py` | 162 patterns with and without SSE, 20,000 inputs, the cases the compiler step must leave alone, and its list of functions; `--arm`: the patterns on both kinds of ARM too, in an emulator |
 | `python3 port/compat/start_order_test.py --tag TAG` | whether the order of the files' start-up code can matter: a linked Linux program is started with its own order, the other way round and mixed, stopped where `main` begins, and its variables are compared |
 | `python3 port/runtime/test.py` | the runtime on Linux, and the settings; with `--windows --wine` as Windows programs, and `--windows-library ucrtbase` with Windows's other C library |
 | `python3 port/runtime/linux/test.py` | `check-pc.sh`, `play.sh` and `make-report.sh` on made-up PCs |

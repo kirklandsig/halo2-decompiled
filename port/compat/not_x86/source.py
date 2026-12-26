@@ -44,7 +44,8 @@ ROOT = Path(__file__).resolve().parents[3]
 
 # (what it does, the block, the call). In the block and the call $1 is the first name in the block, $2 the second. A
 # long block stands as its number of instructions and a checksum of them, which --list and the errors print.
-# The first word is also the name that port/compat/x86_in_c_test.py knows the line by.
+# The first word is also the name that port/compat/x86_in_c_test.py knows the line by. A float variable that a block reads
+# goes to its call through x86_read (x86_in_c.h says why).
 CALLS = [
     ("breakpoint", "int 3", "__debugbreak();"),
     # writes the processor's caches back for a graphics chip that reads memory by itself: nothing here to do
@@ -54,26 +55,27 @@ CALLS = [
     ("time_stamp", "push ebx ; pop ebx ; rdtsc ; mov dword ptr $1, eax ; mov dword ptr $1 + 4, edx", "$1 = x86_rdtsc();"),
     # the console build's side of two functions that the port has in C already
     ("scale", "fld $1 ; fmul $2", "return (double)$1 * $2;"),
-    ("round", "fld $1 ; fistp $2", "x87_fistp(&($2), $1);"),
-    ("truncate", "movss xmm0, $1 ; cvttss2si eax, xmm0", "return x86_cvttss2si($1);"),
+    ("round", "fld $1 ; fistp $2", "x87_fistp(&($2), x86_read($1));"),
+    ("truncate", "movss xmm0, $1 ; cvttss2si eax, xmm0", "return x86_cvttss2si(x86_read($1));"),
     ("floor", "movss xmm0, $1 ; cvttss2si eax, xmm0 ; cvtsi2ss xmm1, eax ; cmpneqss xmm1, xmm0 ; cmpltss xmm0, $2 ; "
-              "andps xmm0, xmm1 ; movmskps ecx, xmm0 ; sub eax, ecx", "return x86_floor($1, $2);"),
+              "andps xmm0, xmm1 ; movmskps ecx, xmm0 ; sub eax, ecx", "return x86_floor(x86_read($1), x86_read($2));"),
     ("lowest_bit", "bsf ecx, $1 ; mov $2, ecx", "$2 = x86_bsf($1, 0);"),
     ("lowest_bit_or_none", "mov ecx, -1 ; bsf ecx, $1 ; mov $2, ecx", "$2 = x86_bsf($1, -1);"),
     ("highest_bit", "bsr eax, $1 ; mov $2, eax", "$2 = x86_bsr($1, $2);"),
-    ("inverse_root", "PORT_RSQRTSS_XMM0_FROM($1) ; rsqrtss xmm0, $1 ; movss $2, xmm0", "$2 = x86_rsqrtss($1);"),
-    ("inverse", "rcpss xmm0, $1 ; movss $2, xmm0", "$2 = x86_rcpss($1);"),
-    ("inverse", "PORT_RCPSS_XMM0_FROM($1) ; movss $2, xmm0", "$2 = x86_rcpss($1);"),
-    ("pack_alpha", "fld $1 ; fld $2 ; fmulp st(1), st(0) ; fistp $3 ; shl $3, 24", "$3 = x86_pack_alpha($1, $2);"),
-    ("pack_color3", "20 instructions, 563b6552", "$3 = x86_pack_color3f((float const *)($1), $2);"),
+    ("inverse_root", "PORT_RSQRTSS_XMM0_FROM($1) ; rsqrtss xmm0, $1 ; movss $2, xmm0", "x86_rsqrtss(&($2), x86_read($1));"),
+    ("inverse", "rcpss xmm0, $1 ; movss $2, xmm0", "x86_rcpss(&($2), x86_read($1));"),
+    ("inverse", "PORT_RCPSS_XMM0_FROM($1) ; movss $2, xmm0", "x86_rcpss(&($2), x86_read($1));"),
+    ("pack_alpha", "fld $1 ; fld $2 ; fmulp st(1), st(0) ; fistp $3 ; shl $3, 24",
+     "$3 = x86_pack_alpha(x86_read($1), x86_read($2));"),
+    ("pack_color3", "20 instructions, 563b6552", "$3 = x86_pack_color3f((float const *)($1), x86_read($2));"),
     ("pack_alpha_and_color3", "25 instructions, becc0f46",
-     "$4 = x86_pack_color3f((float const *)($1), $3) | x86_pack_alpha($2, $3);"),
-    ("pack_color4", "25 instructions, c622f4cc", "$7 = x86_pack_color4f((float const *)($1), $2);"),
-    ("color_between", "17 instructions, 0ced600b", "return x86_pixel32_interpolate($4, $2, $1, $5);"),
+     "$4 = x86_pack_color3f((float const *)($1), x86_read($3)) | x86_pack_alpha(x86_read($2), x86_read($3));"),
+    ("pack_color4", "25 instructions, c622f4cc", "$7 = x86_pack_color4f((float const *)($1), x86_read($2));"),
+    ("color_between", "17 instructions, 0ced600b", "return x86_pixel32_interpolate(x86_read($4), $2, $1, x86_read($5));"),
     ("checksum", "30 instructions, c78040df", "return x86_checksum($3, $2);"),
-    ("dot_product9", "21 instructions, bec73846", "$3 = x86_dot9((float const *)($1), (float const *)($2));"),
+    ("dot_product9", "21 instructions, bec73846", "x86_dot9(&($3), (float const *)($1), (float const *)($2));"),
     ("distance_squared", "15 instructions, ce349d60",
-     "*($1) = x86_distance_squared((float const *)($2), (float const *)($3));"),
+     "x86_distance_squared($1, (float const *)($2), (float const *)($3));"),
     ("transform_points", "39 instructions, 4c6d8c79",
      "x86_transform_points((float const *)($1), $2, (float const *)($4), (float *)($5));"
      " return (long)((unsigned char *)($5) - (unsigned char *)($4));"),
@@ -81,14 +83,15 @@ CALLS = [
     ("transform_product", "69 instructions, f1c6965e",
      "x86_transform_product((float const *)($1), (float const *)($2), (float *)($3)); return (long)($3);"),
     ("rotation_to_matrix", "75 instructions, 94b06308",
-     "x86_orientation_to_matrix((float const *)($1), $3, $5, (float *)($2));"),
+     "x86_orientation_to_matrix((float const *)($1), x86_read($3), x86_read($5), (float *)($2));"),
     ("rotation_between", "22 instructions, 789115c6",
-     "x86_rotation_between((float const *)($1), (float const *)($2), $3, (float *)($4));"),
+     "x86_rotation_between((float const *)($1), (float const *)($2), x86_read($3), (float *)($4));"),
     ("rotation_load", "23 instructions, e80a418e", "x86_rotation_load($1, (float *)($2));"),
     ("rotation_load_macro", "22 instructions, 68238e1f", "x86_rotation_load($1, (float *)($2));"),
-    ("rotation_blend_macro", "39 instructions, ef6af73f", "x86_rotation_blend($1, $2, $4, $5, (float *)($3));"),
+    ("rotation_blend_macro", "39 instructions, ef6af73f",
+     "x86_rotation_blend($1, $2, x86_read($4), x86_read($5), (float *)($3));"),
     ("rotation_blend_shorter", "32 instructions, f61d2e75",
-     "x86_rotation_blend_shorter((float *)($1), (float const *)($2), $3);"),
+     "x86_rotation_blend_shorter((float *)($1), (float const *)($2), x86_read($3));"),
     ("rotation_product", "25 instructions, 6b541f20",
      "x86_rotation_product((float const *)($1), (float const *)($2), (float *)($4));"),
 ]

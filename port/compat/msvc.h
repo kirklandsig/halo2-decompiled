@@ -188,14 +188,20 @@ void __cdecl port_rcpss_xmm0_from(void);   /* rcpss xmm0, a real in memory */
 #define max(a, b) (((a) > (b)) ? (a) : (b))
 #endif
 
-#ifdef PORT_X86_IN_C_H
+/* (with the console's roundings the C body stands in the block's own place) */
+#if defined(PORT_X86_IN_C_H) && !defined(PORT_CONSOLE_FLOATS)
 #define PORT_TRUNCATE(x) x86_cvttss2si(x)
 #endif
 
-/* float_unit.py uses the contraction flag to identify game arithmetic.
-   xmmintrin.h clears it around the individually rounded vector calls.
+/* PORT_CONSOLE_FLOATS: this compile may round its floats where the console
+   does (float_unit.py). An ARM compile that does says so on its command line.
+   The contraction flag marks the game's own arithmetic for it; xmmintrin.h
+   and x86_in_c.h clear it around the steps that are rounded one by one.
    PORT_ROUNDED forces the precision of a float store. */
 #if defined(__clang__) && defined(__i386__)
+#define PORT_CONSOLE_FLOATS
+#endif
+#ifdef PORT_CONSOLE_FLOATS
 #pragma clang fp contract(fast)
 #endif
 #ifdef __cplusplus

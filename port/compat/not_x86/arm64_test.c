@@ -34,6 +34,8 @@ int game_index(const int *numbers, int index, _Bool twice);
 int game_sum(const struct test_record *record);
 struct test_record *game_records(void);
 int game_sum_of_own_stack(void);
+double game_half(float value) __asm__("?game_half~~YAMM~Z");
+double game_half_and_one(float value) __asm__("?game_half_and_one~~YAMM~Z");
 struct test_three game_three(struct test_three a, float by);
 int game_two(int a_a, int a_b, int b); /* the game's side takes the record's words one by one */
 void game_ten(struct test_ten *result, int first); /* and writes a record where a first pointer says */
@@ -56,6 +58,8 @@ void c_take(struct test_values *out, TEST_VALUES)
 	struct test_values v = { h, f, i, l, j, c, LOW(k), { a, b, d, e, g }, m };
 	*out = v;
 }
+
+float c_half(float value) { return value / 2; }
 
 int c_sum(const struct test_record *record)
 {
@@ -223,6 +227,12 @@ static void detached_stacks(void)
 	check("reuse detached stacks after their threads finish", i == runs);
 }
 
+static void returned_floats(void)
+{
+	check("a float of a C++ function, a double here", game_half(5) == 2.5);
+	check("a float of a C function, and of a C++ function that calls it", game_half_and_one(5) == 3.5);
+}
+
 static void records_by_value(void)
 {
 	struct test_three three = { 1, 2, 3 };
@@ -280,6 +290,7 @@ int main(void)
 	free(records);
 	stack_reuse();
 	detached_stacks();
+	returned_floats();
 	records_by_value();
 	any_number_of_values();
 	before_main();

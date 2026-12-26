@@ -66,6 +66,11 @@ SIDE int game_sum_of_own_stack()
 	return c_sum(&first);
 }
 
+/* a float that comes back: a C++ function's as a double (console_floats.py), a C function's as it is */
+float game_half(float value) { return value * 0.5f; }
+SIDE float c_half(float value);
+float game_half_and_one(float value) { return c_half(value) + 1; }
+
 /* records by value: floats alone go in the float registers on both sides. Others are words to the game's code */
 SIDE test_three game_three(test_three a, float by)
 {

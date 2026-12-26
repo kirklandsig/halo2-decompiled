@@ -201,7 +201,7 @@ def texts(tree):
 def how_built(tree):
     """What every file's compile depends on: the port's headers for the game, its rules for floats and the options."""
     port = tree / "port"
-    kinds = ("probe.py", "link.py", "compat/*.h", "compat/float_*", "platform/*.h")
+    kinds = ("probe.py", "link.py", "compat/*.h", "compat/float_*.*", "compat/float_rules/*.py", "platform/*.h")
     return {str(p.relative_to(port)): p.read_bytes() for kind in kinds for p in port.glob(kind)}
 
 

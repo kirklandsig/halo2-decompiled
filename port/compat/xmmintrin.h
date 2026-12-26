@@ -7,7 +7,7 @@
 
 /* each call below is one instruction on the console, rounded by itself: not
    the arithmetic of the game's own lines (msvc.h, compat/float_unit.py) */
-#if defined(__clang__) && defined(__i386__)
+#ifdef PORT_CONSOLE_FLOATS
 #pragma clang fp contract(off)
 #endif
 
@@ -180,7 +180,7 @@ static inline void _mm_setcsr(unsigned int x) { __builtin_ia32_ldmxcsr(x); }
 		(r3).m128_f32[port_i] = port_t[port_i].m128_f32[3]; \
 	} } while (0)
 
-#if defined(__clang__) && defined(__i386__)
+#ifdef PORT_CONSOLE_FLOATS
 #pragma clang fp contract(fast)
 #endif
 

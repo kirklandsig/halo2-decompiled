@@ -27,8 +27,9 @@ with the x86 instructions. Its `ELSEWHERE` list explains the exceptions. `--arm`
 also runs the replacements on 32-bit ARM. For a whole-game comparison, use the
 same source copies with `-DPORT_X86_IN_C` on a PC.
 
-The extra [float rounding step](float_rounding.md) of an optimised x86 build
-is [absent on ARM](../not_x86/docs/same_answers.md).
+**The console's roundings.** An optimised ARM build [rounds its floats where the console
+did](float_rounding.md), as a PC's does. `not_x86/console_floats.py` applies the rules between the
+two steps that make an object, and `float_unit_test.py --arm` checks them on both kinds of ARM.
 
 **The vector calls.** Game files use `compat/xmmintrin.h`. For the port's own
 C files on ARM, put `port/compat/not_x86` first on the include path. Its

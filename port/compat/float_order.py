@@ -21,13 +21,14 @@ Move t1 to the end only if t3 ranks above t1. Further rules depend on the produc
 
 FILE.ll is what clang writes with -O2 -Xclang -disable-llvm-passes -S -emit-llvm -fno-discard-value-names.
 
-float_rules.py calls before() while each expression is still intact in clang's intermediate code.
+float_rules/compiling.py calls before() while each expression is still intact in clang's intermediate code.
 Two temporary flags carry information across optimisation.
 
 - SQUARE marks the first product and both additions of a sum of squares. After inlining,
   after() can tell whether the values still come from memory.
 - READS_FIELD marks arithmetic with exactly one operand read through a pointer. The optimiser
-  can replace a field read with a value stored earlier. float_rules.py uses the mark to recognize it.
+  can replace a field read with a value stored earlier. float_rules/on_the_unit.py uses the mark to
+  recognize it.
 
 without_marks() removes both flags before code generation.
 

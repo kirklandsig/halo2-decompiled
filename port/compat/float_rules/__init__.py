@@ -1,0 +1,65 @@
+"""port/compat/float_rules: which floats the console rounds, and where; float_unit.py compiles by it.
+
+The console's compiler keeps a float on the processor's old float unit (x87) for as long as it can, and there a value has
+the precision of a double: it is rounded to a float only when it is stored. Neither a cast to float, nor a local variable
+with a name, nor the return from a function rounds it. clang does what the C++ standard says and rounds at each of them,
+so the last digit of a result can differ; and that digit decides on which side of a plane a point lies, or whether a body
+at rest stays there.
+
+What lies on the float unit follows rules that hold for every file, so this program applies them to clang's intermediate
+form, between its optimiser and its code writer, and the game's source stays as it is:
+
+- in a file the console builds without SSE arithmetic (its own line of flags says so, or --whole here) every step of float
+  arithmetic is on the float unit, across branches and loops too;
+- in the others only this is: the result of a root, a sine and their like, of a function that returns a float, of a
+  conversion from a double or from an unsigned integer; what is worked out from such a value in the same stretch of code
+  without a branch; an expression that serves nothing but one of these, or a return; and a variable that nothing else reads
+  in the stretch where it is made. A return ends its stretch, also where clang leads several to one place: each has its own
+  value on the float unit, where a variable that is returned has one place in memory. Numbers read from memory for several
+  uses, and parts of a function's own variable that it has written, are SSE's, but a variable of the float unit may start
+  from them;
+- a value waits on the float unit for its next use while nothing but the unit reads it. The unit is a stack. A value is
+  stored instead, and so rounded, when a call of another function lies between, when SSE or a loop reads it, when one that
+  was put there before it has to go first, used up or thrown away (of three that take turns the third is stored), or when
+  two branches on its way have an arm that does without it. A variable that an arm works on in place (t *= x) lies at the
+  bottom on every way and does not count, nor does an arm that gives the variable another value. A step right behind the
+  store that begins with the value still finds it unrounded, and a sum of squares begins with the square of the value made
+  last. A function defined in a class or marked inline is no call, its lines stand in the caller's. The root of a vector
+  call (sqrtss) is none either, unless the value has to last over a branch as well;
+- what is made of a call's result cannot wait on the unit while another call runs: it is stored;
+- in a file with SSE a variable that the arms of a branch set is in memory where they meet, so each arm rounds what it sets;
+  and behind a branch the float unit reads a field that the function has stored from memory, where a variable is SSE's;
+- a choice between two floats, a step that one arm alone has, and the truth of a comparison that is kept or is one part of a
+  condition, are branches on the console, though clang folds them: a stretch ends there;
+- a float that becomes a byte or another unsigned number, (byte)(x * 255.0f), is worked out on the unit and cut off there;
+  one that becomes a signed number is SSE's;
+- a field that a value read through another pointer was added to (field += *step) is read back from memory, but for the step
+  right behind the store; and so is, in each turn, a field that a loop adds up.
+
+Divisions are done the console's way too: by a constant they are a multiplication by its inverse, and several by one number
+are one division, of 1, and as many products, but not where whole numbers are divided by a whole number. The inverse is
+worked out ahead of the first of them, also when that lies under a root. The product starts with what has to be worked out,
+then takes the inverse, then parameters and constants. A divisor that the source writes out in each quotient,
+instead of giving it a name, divides each time if what is divided has to be worked out too. A root, a sine or their like that is
+asked for the same number again is worked out once; the number is a variable then, and one of SSE if it starts from there.
+
+clang marks the arithmetic of the game's own lines with "contract", which compat/msvc.h switches on and which changes
+nothing on a processor without fused steps; the vector calls of compat/xmmintrin.h do not have it: each of them is one
+instruction on the console, rounded by itself. PORT_ROUNDED(x) in msvc.h rounds in any place: for the few lines where the
+console did store a value early.
+
+A function that returns a float returns the double instead. On an x86 both come back in the same register of the float
+unit, so callers that know nothing of this, the port's C files among them, read the right float. But the console's linker
+lets a function hand its float back in a register of SSE where it was worked out there or lay in memory, and then it is
+rounded: for its callers it is a variable of SSE, and its returns are stores. A caller in another file cannot see which kind
+a function is of, so float_returns.txt names these.
+
+float_order.py puts sums of three products in the console's order, in files that the console builds with SSE. For that
+clang's first run is two: up to its optimiser, and the optimiser.
+
+The files, in the order in which a function goes through them: source_form.py puts back what clang has folded or joined,
+divisions.py makes the console's products of its divisions, on_the_unit.py finds the results that are worked out on the
+float unit, waiting.py how long each stays there, and unrounded.py writes them in double. forms.py and function.py are what
+these read a function with, and compiling.py runs clang before and after."""
+
+from float_rules.compiling import compile_rounded, list_one

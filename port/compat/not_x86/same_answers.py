@@ -16,10 +16,13 @@ The summary counts the functions that gave an answer to one trial at least, and 
   last places      all that differs is floats, by at most 16 steps of a float
   sign of no number  all that differs is the sign or the bits of a "not a number"
   division by zero  a PC stops there, and ARM's answer is 0
-  made up          two programs for a PC, one optimised and one not, with the files in another order, do not agree on the
+  made up          two programs for a PC, optimised at two levels and with the files in another order, do not agree on the
                    call either: the values led it past a table's end, to a variable that nobody has set or to a bool that is
                    neither 0 nor 1
   other            anything else, and a call that crashes in one program alone: to be looked at one by one
+Floats are rounded where the console does it, as in the game (../float_unit.py, console_floats.py); with --plain-floats at
+each step, in every program.
+
 All that are not equal are in build/port/same-answers/differ-KIND.tsv.
 
 Needs what README.md beside this file names. The programs run in the emulators there, --jobs of them at once, about a
@@ -74,7 +77,7 @@ def one_processor():
 # the C functions that a call may reach: they work on their values alone. Every other one is missing in these programs
 C_LIBRARY = set("""acos asin atan atan2 atoi calloc ceil ceilf cos exp exp2 fabs fabsf floor floorf fmod free log log10
 malloc memchr memcmp memcpy memmove memset bcmp pow realloc sin sqrt strcat strchr strcmp strcpy strlen strncat strncmp
-strncpy strpbrk strrchr strspn strstr tan""".split())
+strncpy strpbrk strrchr strspn sqrtf strstr tan""".split())
 # a function of the port's C runtime that is missing too: with a made-up name it would make a file
 REACHES_OUT = {"port_fopen"}
 # what the compiler itself calls, a division on 32-bit ARM for one
@@ -186,9 +189,8 @@ class Program:
         if not tag:
             tag = "same-answers-" + self.kind
             print(self.run([sys.executable, "port/probe.py", "--compiler", "clang", "--target", self.target, "--objects",
-                            "--opt", "0" if self.kind == "pc-other" else "2", "--tag", tag, "--jobs", self.args.jobs] +
-                           # (the console's rounding, port/compat/float_unit.py, is not in the ARM builds yet)
-                           ["--plain-floats"] * (self.target == "msvc-elf")).split("\n")[0])
+                            "--opt", "1" if self.kind == "pc-other" else "2", "--tag", tag, "--jobs", self.args.jobs] +
+                           ["--plain-floats"] * self.args.plain_floats).split("\n")[0])
         self.files = sorted((ROOT / "build" / "port" / tag / "obj").glob("*.o"))
         if not self.files:
             sys.exit("no objects in build/port/%s" % tag)
@@ -249,8 +251,10 @@ class Program:
             lines = []
             for number, (names, (how, result, kinds, _)) in enumerate(rows[first:first + size], first):
                 spelled = ", ".join(SPELLED[k] for k in kinds) or "void"
+                # (console_floats.py says why a float comes back from ARM's functions as a double)
+                back = "double" if result == "f" and self.target != "msvc-elf" else SPELLED[result]
                 lines.append('extern "C" %s %sg%d(%s) __asm__("%s");' % (
-                    SPELLED[result], convention(how), number, spelled, self.new_name(names[self.kind])))
+                    back, convention(how), number, spelled, self.new_name(names[self.kind])))
                 at, values = 0, []
                 for k in kinds:
                     if k in "dl":
@@ -261,7 +265,7 @@ class Program:
                     at += 1
                 call = "g%d(%s)" % (number, ", ".join(values))
                 lines.append('extern "C" void c%d(const unsigned *in, unsigned *out) { %s }' % (number, {
-                    "v": call + ";", "f": "union { float f; unsigned u; } v; v.f = %s; out[0] = v.u;" % call,
+                    "v": call + ";", "f": "union { float f; unsigned u; } v; v.f = (float)%s; out[0] = v.u;" % call,
                     "d": "union { double d; unsigned u[2]; } v; v.d = %s; out[0] = v.u[0]; out[1] = v.u[1];" % call,
                     "l": "unsigned long long v = %s; out[0] = (unsigned)v; out[1] = (unsigned)(v >> 32);" % call,
                     "p": "out[0] = (unsigned)(__UINTPTR_TYPE__)%s;" % call}.get(result, "out[0] = (unsigned)%s;" % call)))
@@ -430,7 +434,8 @@ def main():
     ap.add_argument("--trials", type=int, default=10, help="calls of each function (10; 250 at most)")
     ap.add_argument("--jobs", type=int, default=6, help="files compiled and parts run at once (6)")
     ap.add_argument("--objects", action="append", default=[], metavar="KIND=TAG", help="the objects of a probe run that is there "
-                    "already: at -O2 for pc, arm and arm64-32, at -O0 for pc-other")
+                    "already: at -O2 for pc, arm and arm64-32, at -O1 for pc-other")
+    ap.add_argument("--plain-floats", action="store_true", help="every program without the console's roundings")
     ap.add_argument("--only", metavar="TEXT", help="only functions whose plain name has TEXT in it")
     ap.add_argument("--again", action="store_true", help="only compare the answers of the last run once more")
     ap.add_argument("--show", nargs=2, metavar=("NAME", "TRIAL"), help="one call in each program built last")

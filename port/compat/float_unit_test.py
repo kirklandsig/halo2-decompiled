@@ -2,6 +2,7 @@
 """port/compat/float_unit_test.py: float_unit.py's tests.
 
     python3 port/compat/float_unit_test.py              # all three parts
+    python3 port/compat/float_unit_test.py --arm        # and the patterns on both kinds of ARM, in an emulator
     python3 port/compat/float_unit_test.py --results    # the table EXPECTED as this build gives it
 
 1. The patterns of float_unit_test.cpp, compiled as port/link.py compiles a game file, once as a file with SSE and once as
@@ -11,9 +12,14 @@
 3. float_returns.txt: each name in it is a function of the game that returns a float. What it is for has a test with the
    game's own code, port/compat/console_results/first_shot_delay.cpp.
 
-Needs clang for 32-bit Linux; no game data. The exit status is 0 when everything agrees."""
+On ARM the same rules stand between other steps (not_x86/console_floats.py), and the checksums have to be the same.
+
+Needs clang for 32-bit Linux, --arm also what not_x86/README.md names; no game data. The exit status is 0 when everything
+agrees."""
 
 import argparse
+import concurrent.futures
+import importlib.util
 import os
 import re
 import subprocess
@@ -189,8 +195,11 @@ EXPECTED = {
     "fields_brought_to_length_one": ("ce31dfa8", "da4f2121"),
     "fields_brought_to_length_one_if": ("d3725050", "da4f2121"),
     "results_of_two_calls": ("7ce18002", "9cf89531"),
+    # (by hand, step by step as the console's code of the game's c_havok_motion_force_view::interpolate_sweep has it)
+    "product_through_a_vector_root": ("077fa5f3", "caf306f9"),
 }
 PROGRAM = r"""
+#include <pthread.h>
 #include <stdio.h>
 #include <string.h>
 struct s_fields;
@@ -204,11 +213,33 @@ static float next(void) { state = state * 1664525u + 1013904223u; return (float)
 extern "C" void test_fill(float *p) __asm__("?fill@@YAXPAUv3@@@Z");
 extern "C" void test_fill(float *p) { p[0] = next(); p[1] = next(); p[2] = next(); }
 static unsigned sum;
+/* (the root of a number below 0 is no number, and only an x86 gives that a sign) */
+static void as_on_a_pc(float *o) {
+#ifndef __i386__
+	for (int i = 0; i < 24; i++) if (o[i] != o[i]) o[i] = -__builtin_nanf("");
+#endif
+}
 static void add(void const *p, unsigned n) { for (unsigned i = 0; i < n; i++) sum = (sum ^ ((unsigned char const *)p)[i]) * 16777619u; }
 #define RUN(name, call) { state = 12345; sum = 2166136261u; for (int q = 0; q < 20000; q++) { \
-	float a = next(), b = next(), c = next(), d = next(), o[24], in[16]; double r = 0; \
+	static float o[24], in[16]; float a = next(), b = next(), c = next(), d = next(); double r = 0; \
 	memset(o, 0, sizeof o); for (int i = 0; i < 16; i++) o[8 + i] = in[i] = next(); (void)a; (void)b; (void)c; (void)d; (void)in; \
-	call; add(o, sizeof o); add(&r, sizeof r); } printf("%s %08x\n", #name, sum); }
+	call; as_on_a_pc(o); add(o, sizeof o); add(&r, sizeof r); } printf("%s %08x\n", #name, sum); }
+"""
+
+# (the patterns' addresses have 4 bytes, also in a 64-bit program: so they run on a stack of the program's own)
+MAIN = r"""
+static char stack[1 << 20] __attribute__((aligned(4096)));
+int main() {
+#ifdef __i386__
+	unsigned short word = 0x27f;
+	__asm__("fldcw %0" : : "m"(word));
+#endif
+	pthread_attr_t own;
+	pthread_t thread;
+	pthread_attr_init(&own);
+	pthread_attr_setstack(&own, stack, sizeof stack);
+	return pthread_create(&thread, &own, all, 0) || pthread_join(thread, 0);
+}
 """
 
 
@@ -228,8 +259,7 @@ def program(prefix=""):
         declared.append('extern "C" %s %s(%s) __asm__("%s%s");' % ("double" if kind == "R" else "void", name, ", ".join(types),
                                                                   prefix, name))
         calls.append("\tRUN(%s, %s%s(%s))" % (name, "r = " if kind == "R" else "", name, ", ".join(values)))
-    return PROGRAM + "\n".join(declared) + '\nint main() { unsigned short word = 0x27f; __asm__("fldcw %0" : : "m"(word));\n' + \
-        "\n".join(calls) + "\n\treturn 0; }\n"
+    return PROGRAM + "\n".join(declared) + "\nstatic void *all(void *) {\n" + "\n".join(calls) + "\n\treturn 0; }\n" + MAIN
 
 
 def run(words, **options):
@@ -246,10 +276,48 @@ def results(folder, form):
     source = folder / "run.cpp"
     source.write_text(program())
     made = folder / ("run%s" % form)
-    done = run(["clang++", "--target=i686-linux-gnu", "-msse2", "-O1", "-w", "-no-pie", "-o", made, source, objects, "-lm"])
+    done = run(["clang++", "--target=i686-linux-gnu", "-msse2", "-O1", "-w", "-no-pie", "-pthread", "-o", made, source, objects, "-lm"])
     if done.returncode:
         sys.exit("the test program does not link:\n" + done.stderr[-2000:])
     return dict(line.split() for line in run([made]).stdout.splitlines())
+
+
+def on_arm(folder):
+    """[(the kind of ARM, 0 with SSE and 1 without, {pattern: checksum})], made and run side by side"""
+    jobs = [(kind, which) for kind in ("arm", "arm64-32") for which in (0, 1)]
+    with concurrent.futures.ThreadPoolExecutor(len(jobs)) as pool:
+        return [(*job, got) for job, got in zip(jobs, pool.map(lambda job: results_on_arm(folder, job[0], not job[1]), jobs))]
+
+
+def results_on_arm(folder, kind, sse):
+    """{pattern: checksum} of the patterns in objects for one kind of ARM, made as port/probe.py makes the game's"""
+    answers, probe = module("same_answers", "not_x86/same_answers.py"), module("port_probe", "../probe.py")
+    _, flags, link, start = answers.KINDS[kind]
+    # (a file in a folder src counts as one of the game's, and its line of flags says whether the console used SSE)
+    folder = folder / ("%s-%d" % (kind, sse))
+    source = folder / "src" / "patterns.cpp"
+    source.parent.mkdir(parents=True)
+    source.write_text("// @flags /O2%s\n#include \"%s\"\n" % (" /arch:SSE" * sse, HERE / "float_unit_test.cpp"))
+    objects, made = source.with_suffix(".o"), folder / "run"
+    command = [word for word in probe.command(probe.settings(target=kind, cc="cdecl", as_written=True), str(source), folder)
+               if word != "-fsyntax-only"]
+    done = probe.arm_object(command[:-1] + ["-O2", command[-1]], objects, None)
+    if done.returncode:
+        sys.exit("the patterns do not compile for %s:\n%s" % (kind, done.stderr[-2000:]))
+    (folder / "run.cpp").write_text(program())
+    done = run(["clang++", *flags, "-O1", "-w", "-ffp-contract=off", "-no-pie", "-pthread", *link, "-o", made, folder / "run.cpp",
+                objects, "-lm"])
+    if done.returncode:
+        sys.exit("the test program for %s does not link:\n%s" % (kind, done.stderr[-2000:]))
+    done = run([*start, made])
+    return dict(line.split() for line in done.stdout.splitlines()) if not done.returncode else {}
+
+
+def module(name, path):
+    spec = importlib.util.spec_from_file_location(name, HERE / path)
+    loaded = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(loaded)
+    return loaded
 
 
 def left_alone(folder):
@@ -298,9 +366,18 @@ def not_of_the_game():
     return sorted(wanted - found)
 
 
+def judge(what, names, which, got):
+    """Says how many patterns have the console's checksums; the number of those that have not"""
+    wrong = [name for name in names if got.get(name) != EXPECTED.get(name, ("", ""))[which]]
+    print("%s, a file %s SSE: %d of %d as the console's compiler has them%s" % (
+        what, ("with", "without")[which], len(names) - len(wrong), len(names), ": not " + ", ".join(wrong) if wrong else ""))
+    return len(wrong)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--results", action="store_true", help="print the table EXPECTED as this build gives it")
+    ap.add_argument("--arm", action="store_true", help="the patterns on both kinds of ARM too, in an emulator")
     args = ap.parse_args()
     bad = 0
     with tempfile.TemporaryDirectory(prefix="float-unit-") as folder:
@@ -312,10 +389,9 @@ def main():
             return 0
         names = [name for _, name, _ in patterns()]
         for which, got in enumerate(forms):
-            wrong = [name for name in names if got.get(name) != EXPECTED.get(name, ("", ""))[which]]
-            bad += len(wrong)
-            print("patterns, a file %s SSE: %d of %d as the console's compiler has them%s" % (
-                ("with", "without")[which], len(names) - len(wrong), len(names), ": not " + ", ".join(wrong) if wrong else ""))
+            bad += judge("patterns", names, which, got)
+        for kind, which, got in on_arm(folder) if args.arm else ():
+            bad += judge("patterns on %s" % kind, names, which, got)
         for what, same in left_alone(folder):
             bad += not same
             print("%s: %s" % (what, "left alone" if same else "CHANGED"))

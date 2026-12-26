@@ -210,6 +210,7 @@ def command(args, src, out_dir):
                   for flag in common if not flag.startswith("-msse")] + ARM_FLAGS
         if not getattr(args, "as_written", False):
             extra += source_without_asm(out_dir)
+        extra += ["-DPORT_PLAIN_FLOATS"] * getattr(args, "plain_floats", False)   # (console_floats.py reads it)
     return float_unit(args) + ["clang++"] + CLANG_TARGETS[args.target] + common + includes(args) + extra + [src]
 
 
@@ -227,8 +228,8 @@ def float_unit(args):
         return []
     if not FLOAT_UNIT:
         path = ROOT / "port" / "compat" / "float_unit.py"
-        text = b"".join(path.with_name(name).read_bytes() for name in (
-            "float_unit.py", "float_rules.py", "float_order.py", "float_returns.txt"))
+        text = b"".join(part.read_bytes() for part in [path, path.with_name("float_order.py"), path.with_name("float_returns.txt"),
+                                                       *sorted((path.parent / "float_rules").glob("*.py"))])
         # (the program itself comes first where it may be run: port/link/reach.py asks a command's first word for clang's opt)
         FLOAT_UNIT[:] = ([] if os.access(path, os.X_OK) else [sys.executable]) + [
             str(path), "--version=" + hashlib.sha1(text).hexdigest()[:12]]
@@ -330,7 +331,8 @@ def arm_object(cmd, obj, env):
     second step makes the object for Linux. For the target arm64-32 the second
     step is arm64.py's. Returns the compiler's exit code and messages, the
     first step's or the second's."""
-    text = subprocess.run(cmd + ["-emit-llvm", "-S", "-Xclang", "-disable-llvm-passes", "-o", "-"], cwd=ROOT, env=env,
+    floats = port_module("not_x86_console_floats", "port/compat/not_x86/console_floats.py").Floats(cmd)
+    text = subprocess.run(cmd + floats.words + ["-emit-llvm", "-S", "-Xclang", "-disable-llvm-passes", "-o", "-"], cwd=ROOT, env=env,
                           capture_output=True, text=True, errors="surrogateescape")
     if text.returncode != 0:
         return text
@@ -338,7 +340,8 @@ def arm_object(cmd, obj, env):
     level = [f for f in cmd if re.fullmatch(r"-O[0-3]", f)]
     if "-DPORT_ARM64_32=1" in cmd:
         status, messages = port_module("not_x86_arm64", "port/compat/not_x86/arm64.py").make_object(
-            code, obj, level[-1][2:] if level else "0", pc_numbers, env, sections="-ffunction-sections" in cmd)
+            code, obj, level[-1][2:] if level else "0", lambda code: pc_numbers(floats(code)), env,
+            sections="-ffunction-sections" in cmd)
         return subprocess.CompletedProcess(cmd, status, "", messages)
     for pattern, line in ARM_ELF_LINES:
         code, count = pattern.subn(line, code, count=1)
@@ -347,7 +350,7 @@ def arm_object(cmd, obj, env):
     # each function says which processor the first step made it for, vector
     # unit included, and that would win over the second step's flags
     code = ARM_OWN_FEATURES.sub("", code)
-    code = pc_numbers(code)
+    code = pc_numbers(floats(code))
     return subprocess.run(["clang", "--target=" + ARM_ELF_TARGET, "-w", "-Wno-override-module"] + ARM_ELF_FLAGS + level +
                           ["-x", "ir", "-c", "-o", str(obj), "-"], cwd=ROOT, env=env, input=code,
                           capture_output=True, text=True, errors="surrogateescape")

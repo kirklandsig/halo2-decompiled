@@ -5,6 +5,7 @@
    The parameters say what a pattern gets: o has room for 24 floats, of which the first 8 are 0 and the others input. */
 
 #include <math.h>
+#include <xmmintrin.h>
 
 #define T extern "C" void __cdecl
 #define R extern "C" float __cdecl
@@ -235,3 +236,6 @@ T products_of_a_difference(float *o, float const *v) { v3 d; away((v3 const *)v,
 T fields_brought_to_length_one(s_fields *p, float a, float b) { p->x = p->x * a + b; p->y = p->y * a - b; float f = (float)(1.0f / sqrt(p->x * p->x + p->y * p->y)); p->x *= f; p->y *= f; }
 T fields_brought_to_length_one_if(s_fields *p, float a, float b) { p->x = p->x * a + b; p->y = p->y * a - b; float s = p->x * p->x + p->y * p->y; if (s > 0.0f) { float f = (float)(1.0f / sqrt(s)); p->x *= f; p->y *= f; } }
 T results_of_two_calls(float *o, float a, float b, float c) { float x = callee(a) * 30.0f; other_call(); float y = callee(b) * 30.0f; float d = x - y; o[0] = d; if (d > 0.0f) o[1] = (c - y) / d; }
+
+/* the root of a vector call is an instruction beside the float unit, and a value waits through it */
+T product_through_a_vector_root(float *o, float const *v, float a, float b) { float m = a * b; o[0] = m; o[1] = _mm_sqrt_ss(_mm_set_ss(v[0])).m128_f32[0] * v[1] * m; }

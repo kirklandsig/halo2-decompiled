@@ -7,8 +7,11 @@ float operation. clang also rounds at a cast to float or an assignment to a floa
 
 For optimised PC builds, `port/probe.py` and `port/link.py` put `float_unit.py` before
 clang in the compiler command. It runs clang up to the end of optimisation, rewrites the
-arithmetic that belongs on x87 to use doubles, then runs clang to make the object.
-`float_rules.py` has the rules below. The game's source stays as it is.
+arithmetic that belongs on x87 to use doubles, then runs clang to make the object. The
+files of `float_rules/` have the rules below, one for each step that a function goes
+through (`__init__.py` names them in order). The game's source stays as it is. For ARM
+builds `not_x86/console_floats.py` applies the same rules between the steps that make an
+object there.
 
 | Where the console's compiler | the value |
 | --- | --- |
@@ -16,6 +19,7 @@ arithmetic that belongs on x87 to use doubles, then runs clang to make the objec
 | may use SSE | x87 takes square roots, sines and the like, unrounded float returns and conversions from double or unsigned integer to float. It also takes arithmetic that starts from one of these before the next branch, or serves only one of these operations or a return |
 | has a variable that nothing but the float unit reads where it is made (`real m = a * b; ... sin(x) * m ... cos(x) * m`) | it is on the float unit too, unless it starts from what SSE has worked out. Numbers in memory do not count as that: the float unit reads them from there |
 | reads such a value with SSE, in a loop, or behind a call of another function | it is stored, so rounded, where it is made; a step right behind the store that begins with it still has it unrounded, and a sum of squares (`sqrt(x * x + y * y)`) begins with the square of the value made last |
+| takes the root of a vector (`_mm_sqrt_ss`) while such a value waits | it goes on waiting, but for one that has to last over a branch as well |
 | comes to a choice between two floats, to a step in one arm of a branch (`if (c) t *= x`), or to the truth of a comparison that is kept or is one part of a condition | that is a branch, though clang folds it: a stretch of code ends there |
 | has a variable that the arms of a branch set, in a file with SSE | it is in memory where they meet, each arm rounds what it sets |
 | reads a field behind a branch that the function itself has stored ahead of it | the float unit reads it from memory, so the arithmetic with it is the unit's; a variable would be SSE's |
@@ -60,7 +64,7 @@ The source also accounts for values that assembly blocks read from memory.
   Run `python3 port/compat/float_unit.py --list FILE.ll`. Add `--whole` if the source's
   `@flags` line lacks `/arch:SSE`. The command prints the rewritten LLVM text and a count
   of results. It does not run the separate step that orders sums.
-- **To leave out both steps**, add `--plain-floats` to a clang PC probe or
+- **To leave out both steps**, add `--plain-floats` to a clang probe or
   `--flag=-DPORT_PLAIN_FLOATS` to `python3 port/link.py`. Both steps are skipped at
   `-O0` and with clang's `-fsanitize=` checks.
 - **To compile less often**: `HALO2_PORT_KEPT_OBJECTS=FOLDER` keeps the objects of the game's files in a folder that
@@ -68,5 +72,6 @@ The source also accounts for values that assembly blocks read from memory.
   rounding rules and input files. Without the setting there is no shared cache. To trim it
   to 4 GB, run `HALO2_PORT_KEPT_OBJECTS=FOLDER python3 port/compat/kept_objects.py --trim 4`.
 - **Float returns.** The rewrite changes a float return to double. On x86 both use the same
-  x87 register, so the port's C calls still work. [The ARM builds](../not_x86/docs/same_answers.md)
-  leave out the rewrite.
+  x87 register, so the port's C calls still work. On ARM they do not, so C code that calls
+  such a function [declares a
+  `double`](../not_x86/docs/arm64.md#how-the-two-kinds-of-code-call-each-other).

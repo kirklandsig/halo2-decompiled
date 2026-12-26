@@ -7,8 +7,8 @@ root run
     python3 port/compat/not_x86/same_answers.py
 
 The script builds two PC programs and one for each kind of ARM. The second PC
-program has optimisation off and the files in reverse order. It helps tell when
-the made-up input alone can give different answers.
+program is optimised at another level and has the files in reverse order. It
+helps tell when the made-up input alone can give different answers.
 
 The script tries functions common to the programs that it can call with numbers
 and addresses. By default it tries up to ten sets of inputs per function. Each
@@ -23,22 +23,18 @@ can be compared to count as having an answer. Here is one run.
 
 | | 32-bit ARM | 64-bit ARM, 4-byte addresses |
 | --- | --- | --- |
-| functions with an answer | 5,473 | 5,471 |
-| every answer is the PC's | 5,290 | 5,275 |
-| all that differs is the sign or the bits of a "not a number" | 94 | 90 |
+| functions with an answer | 5,466 | 5,466 |
+| every answer is the PC's | 5,292 | 5,284 |
+| all that differs is the sign or the bits of a "not a number" | 85 | 75 |
 | a float in its last places | 0 | 0 |
-| a division by zero: a PC stops, ARM's answer is 0 | 0 | 4 |
-| made up: two PC programs differ on the call as well | 51 | 63 |
-| the rest | 38 | 39 |
+| a division by zero: a PC stops, ARM's answer is 0 | 0 | 7 |
+| made up: two PC programs differ on the call as well | 23 | 21 |
+| the rest | 66 | 79 |
 
 **What the zero in the float row means.** In this run no function's only differences
-were in the last places of a float. The comparison builds the PC objects with
-`--plain-floats` and sets `HALO2_PORT_RECIPROCAL=table` for the runs.
-
-An ordinary optimised PC build also uses the [console's rounding rules](../../docs/float_rounding.md).
-ARM leaves that step out, so the games can differ in the last digits. To add the step
-to `arm_object` in `port/probe.py`, run clang's optimiser before the rewrite and keep
-float returns as floats wherever game code and native C call each other.
+were in the last places of a float. Both sides [round as the console
+did](../../docs/float_rounding.md). With `--plain-floats` neither does. The
+comparison sets `HALO2_PORT_RECIPROCAL=table` for the runs.
 
 **The sign of "not a number".** An operation without a result (0/0, infinity less
 infinity) sets the sign on x86 and leaves it clear on ARM, and of two such operands each

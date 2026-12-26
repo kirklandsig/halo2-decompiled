@@ -120,7 +120,9 @@ def variadic(function):
             ", ".join(values[:len(fixed)] + ["ptr noundef " + area]), end)])
 
     body = VARIADIC_CALL.sub(call, body)
-    return head + "\n" + "".join(places) + body
+    label = re.match(r"%s:[^\n]*\n" % NAME, body)       # the first block's, where clang keeps the names
+    start = label.end() if label else 0
+    return head + "\n" + body[:start] + "".join(places) + body[start:]
 
 
 def convert(code, numbers=lambda code: code):

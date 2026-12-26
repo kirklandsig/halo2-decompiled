@@ -191,8 +191,8 @@ bytes.
 | The port reports a place marked `__assume(0)` the first time the game reaches it | by default execution continues at the next statement. Where the game needs the case the console ran, the source gives it explicitly ([more](compat/docs/source_checks.md)) |
 | Four settings change the game itself, each off until you ask | the wide picture, which the console had among its own settings; full detail in split screen; aiming with the mouse itself; and, as an experiment, a campaign for three or four on one screen |
 
-The optimised x86 build has an extra step to [round floats as on the console](compat/docs/float_rounding.md).
-[ARM builds](compat/not_x86/docs/same_answers.md) leave it out, so the last digits can differ.
+Optimised builds, for a PC and for ARM, have an extra step to [round floats as on the
+console](compat/docs/float_rounding.md).
 
 [Faults of the original game](../docs/notes/original_faults.md) lists what the game itself does wrong, and which of
 that the port mends.

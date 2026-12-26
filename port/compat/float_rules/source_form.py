@@ -1,0 +1,249 @@
+"""port/compat/float_rules/source_form.py: a function as the game's source has it, where clang has folded or joined
+what the console's compiler kept apart: its returns, its branches, and the numbers that a root or a sine was taken of."""
+
+import collections
+import re
+import struct
+
+from float_rules.forms import (
+    CHOICE, EDGE, EDGES, IN_DOUBLE, LABEL, LEADS, MATHS, NARROW, ONE_ARM, PHI, PLAIN, RESULT, STEP_OF_TWO, TOKEN, WIDENED,
+    number, plain)
+from float_rules.function import Function, dominators
+
+
+def named(lines):
+    """The function with names in the place of clang's bare numbers, which have to follow one another in the text."""
+    lines = [re.sub(r"%(\d+)\b(?!\")", r"%n\1", line) for line in lines]
+    head = lines[0]
+    arguments = re.findall(r"%n(\d+)\b", head[head.index("("):])
+    if len(lines) > 1 and not LABEL.match(lines[1]):
+        # the first stretch has a number and no label
+        lines.insert(1, "n%d:" % len(arguments))
+    return [re.sub(r"^(\d+):", r"n\1:", line) for line in lines]
+
+
+def returns(lines):
+    """The function with its returns where the source has them: clang leads them all to one, and each hands its value over to
+    a phi there, by the name of retval (any other is a variable of the source). What a return works out is on the float unit."""
+    for i in range(len(lines) - 1, 0, -1):
+        m = CHOICE.match(lines[i])
+        if m and plain(m.group(1)).startswith("retval") and i + 1 < len(lines) and lines[i + 1] == "  ret float " + m.group(1):
+            # (two short returns, of which clang has made a choice)
+            arms = ["%s.%s" % (plain(m.group(1)), x) for x in ("first", "second")]
+            return lines[:i] + ['  br i1 %s, label %%"%s", label %%"%s"' % (m.group(3), *arms), "", '"%s":' % arms[0],
+                                "  ret float " + m.group(4), "", '"%s":' % arms[1], "  ret float " + m.group(5)] + lines[i + 2:]
+        m = PHI.match(lines[i])
+        if not m or not plain(m.group(1)).startswith("retval") or not LABEL.match(lines[i - 1]) or i + 1 >= len(lines) or \
+                lines[i + 1] != "  ret float " + m.group(1):
+            continue
+        label, edges = LABEL.match(lines[i - 1]).group(1).strip('"'), EDGE.findall(m.group(3))
+        out, at, left = list(lines), None, []
+        ends = {}                # by stretch: the line of its branch, if that leads nowhere but here
+        for k, line in enumerate(lines):
+            head = LABEL.match(line)
+            at = head.group(1).strip('"') if head and k else at
+            to = LEADS.match(line)
+            if to and to.group(1).strip('"') == label:
+                ends[at] = k
+        for x, way in edges:
+            if plain(way) in ends:
+                out[ends[plain(way)]] = "  ret float " + x
+            else:
+                left.append("[ %s, %s ]" % (x, way))
+        if len(left) == len(edges):
+            return lines
+        if left:
+            out[i] = "  %s = phi %sfloat %s%s" % (m.group(1), m.group(2), ", ".join(left), m.group(4))
+        else:
+            del out[i - 1:i + 2]
+        return out
+    return lines
+
+
+def arms(lines):
+    """The function with each step back in the arm of a branch that it stood in. Of `if (c) x *= y;` clang makes one step for both
+    arms, x * (c ? y : 1); here it becomes a choice again, between x and x * y."""
+    uses = collections.Counter(name for line in lines[1:] for name in set(TOKEN.findall(line)))
+    folded = {}                                          # {the choice's name: (its line, the step's word, the number)}
+    for line in lines:
+        choice = CHOICE.match(line)
+        kind = choice and ONE_ARM.get(re.match(r"%([a-z]*)", choice.group(1)).group(1))
+        if kind and kind[1] in choice.groups()[3:5] and uses[choice.group(1)] == 2:      # (its own line and the step)
+            folded[choice.group(1)] = (choice,) + kind
+    out, gone = [], set()
+    for line in lines:
+        step = STEP_OF_TWO.match(line)
+        name = folded_operand(step, folded) if step else None
+        if name is None:
+            out.append(line)
+            continue
+        choice, word, nothing = folded[name]
+        result, _, flags, left, right = step.groups()
+        x = right if name == left else left
+        _, _, condition, first, second = choice.groups()[:5]
+        y = second if first == nothing else first
+        out.append("  %s = %s %sfloat %s, %s" % (name, word, flags, y if name == left else left, y if name == right else right))
+        out.append("  %s = select i1 %s, float %s, float %s" % (
+            (result, condition) + ((x, name) if first == nothing else (name, x))))
+        gone.add(choice.group(0))
+    return [line for line in out if line not in gone]
+
+
+def folded_operand(step, folded):
+    """the operand of a step that is one of these choices; what is taken away, or divided by, stands second"""
+    _, word, _, left, right = step.groups()
+    for name in (right,) if word in ("fsub", "fdiv") else (left, right):
+        if name in folded and folded[name][1] == word:
+            return name
+    return None
+
+
+def branches(lines):
+    """The function with a new stretch where the source has a branch that clang has folded: behind each choice (select) between
+    two floats, and behind each comparison of floats that no branch follows (one part of a condition, or a truth that is
+    kept). The console's processor makes no choice and no truth of floats without a branch."""
+    uses = {}
+    for i, line in enumerate(lines[1:], 1):
+        for name in set(TOKEN.findall(line)):
+            uses.setdefault(name, []).append(i)
+    out, label, moved = [], None, {}
+    for i, line in enumerate(lines):
+        m = LABEL.match(line)
+        if m and i:
+            label = m.group(1).strip('"')
+        out.append(line)
+        m = CHOICE.match(line)
+        after = CHOICE.match(lines[i + 1]) if m and i + 1 < len(lines) else None
+        split = m and not (after and after.group(3) == m.group(3))
+        if " = fcmp " in line and "<4 x float>" not in line:       # (one of vectors is an instruction, on ARM too)
+            others = [u for u in uses[RESULT.match(line).group(1)] if u != i]
+            split = len(others) > 1 or others and not lines[others[0]].startswith("  br i1 ")
+        if split and label:
+            new = '%s.behind%d' % (moved.get(label, label).split(".behind")[0], i)
+            out += ['  br label %%"%s"' % new, "", '"%s":' % new]
+            moved[label] = new
+    if not moved:
+        return lines
+    way = lambda m: '[ %s, %%"%s" ]' % (m.group(1), moved[plain(m.group(2))]) if plain(m.group(2)) in moved else m.group(0)
+    return [EDGES.sub(way, line) if " = phi " in line else line for line in out]
+
+
+def without_notes(line):
+    """What a line works out, as text: without its name and without what stands behind it for the optimiser."""
+    return re.sub(r"(?:, ![-\w.]+(?: !\d+)?| #\d+)+$", "", line.split(" = ", 1)[1])
+
+
+def in_floats(lines):
+    """The function with the arithmetic that serves a root in floats again: compat/math.h asks clang for doubles there, and
+    so hides that the same sum or quotient stands elsewhere in the function too. How exact it is, held() decides."""
+    source, new, uses = {}, {}, {}
+    for i, line in enumerate(lines[1:], 1):
+        for name in set(TOKEN.findall(line)):
+            uses.setdefault(name, []).append(i)
+
+    def short(value):
+        """the float whose double form a value is, or None"""
+        if value.startswith("%"):
+            return source.get(value)
+        n = number(value, "double")
+        try:
+            return value if n is not None and struct.unpack("f", struct.pack("f", n))[0] == n else None
+        except OverflowError:
+            return None
+
+    for i, line in enumerate(lines):
+        m = WIDENED.match(line)
+        if m:
+            source[m.group(1)] = m.group(2)
+            continue
+        m = IN_DOUBLE.match(line)
+        if not m or "contract" not in m.group(3):
+            continue
+        parts = [short(x) for x in (m.group(4), m.group(5)) if x]
+        if None in parts or not any(x.startswith("%") for x in parts):
+            continue
+        name = '%%"%s.float"' % plain(m.group(1))
+        source[m.group(1)] = name
+        new[i] = ["  %s = %s %sfloat %s%s" % (name, m.group(2), m.group(3), ", ".join(parts), m.group(6)),
+                  "  %s = fpext float %s to double" % (m.group(1), name)]
+    # only what ends in a root and its like is worked out so; a double of the source stays one
+    made, good = {RESULT.match(lines[i]).group(1): i for i in new}, set(new)
+    while True:
+        bad = {i for name, i in made.items() if i in good and not (
+            all(u == i or MATHS.match(lines[u]) or u in good for u in uses[name]) and
+            all(made.get(x, i) in good for x in TOKEN.findall(lines[i])))}
+        if not bad:
+            break
+        good -= bad
+    out = []
+    for i, line in enumerate(lines):
+        out += new[i] if i in good else [line]
+    return out
+
+
+def equal_results(lines, repeated, asked):
+    """The function with one call for each result of a root, a sine and their like: a second call with the same number, on a
+    way that has the first behind it, takes the first one's result, and what is worked out from both in the same way is one
+    value too. clang leaves both calls standing, since each may report an error of its own. repeated gets the results' names,
+    asked those of the numbers that several calls asked for: they are variables, not a part of one root's expression."""
+    calls = {}
+    for i, line in enumerate(lines):
+        if MATHS.match(line):
+            calls.setdefault(without_notes(line), []).append(i)
+    if not calls:
+        return lines
+    f = Function(lines)
+    over = dominators(f.blocks, f.ways())
+    seen, instead, gone, squares = {}, {}, set(), set()
+    for i in sorted(f.steps):
+        kind, m = f.steps[i]
+        if kind == "binary" and (m.group(2) == "fmul" and m.group(4) == m.group(5) or m.group(2) == "fadd" and all(
+                f.defined.get(x) in squares for x in (m.group(4), m.group(5)))):
+            squares.add(i)
+    for i, line in enumerate(lines):
+        m = RESULT.match(line)
+        if not m or not (MATHS.match(line) or PLAIN.match(line)):
+            continue
+        what = TOKEN.sub(lambda t: instead.get(t.group(0), t.group(0)), without_notes(line))
+        # (behind a branch a square, and a sum of squares, is worked out again)
+        far = i not in squares
+        first = next((k for k in seen.get(what, ())
+                      if f.stretch[k] == f.stretch[i] or far and f.stretch[k] in over[f.stretch[i]]), None)
+        if first is None:
+            seen.setdefault(what, []).append(i)
+        else:
+            instead[m.group(1)] = RESULT.match(lines[first]).group(1)
+            gone.add(i)
+            if MATHS.match(line):
+                asked |= {m.group(3) for k in map(f.defined.get, TOKEN.findall(line.split(" = ")[1])) if k is not None
+                          for kind, m in [f.steps.get(k, ("", None))] if kind == "widen"}
+            if NARROW.match(line) and all(len(f.reads(k)) == 1 or instead[m.group(1)] in repeated for k in (first, i)):
+                repeated.add(instead[m.group(1)])
+    return [TOKEN.sub(lambda t: instead.get(t.group(0), t.group(0)), line) for i, line in enumerate(lines) if i not in gone]
+
+
+def widened_at_use(lines):
+    """The function with the double form of a float worked out where it is wanted: clang makes it once for all uses, and the
+    question where the number itself is read has to be asked for each."""
+    forms, uses = {}, {}
+    for i, line in enumerate(lines):
+        m = WIDENED.match(line)
+        if m:
+            forms[m.group(1)] = (i, m.group(2))
+    if not forms:
+        return lines
+    for i, line in enumerate(lines):
+        for name in set(TOKEN.findall(line)) & set(forms):
+            if i != forms[name][0]:
+                uses.setdefault(name, []).append(i)
+    apart = {name for name, those in uses.items() if not any(" = phi " in lines[u] for u in those)}
+    drop, out = {i for name, (i, _) in forms.items() if name in apart or name not in uses}, []
+    for i, line in enumerate(lines):
+        if i in drop:
+            continue
+        for name in sorted(set(TOKEN.findall(line)) & apart):
+            here = '%%"%s.at%d"' % (plain(name), i)
+            out.append("  %s = fpext float %s to double" % (here, forms[name][1]))
+            line = TOKEN.sub(lambda t: here if t.group(0) == name else t.group(0), line)
+        out.append(line)
+    return out

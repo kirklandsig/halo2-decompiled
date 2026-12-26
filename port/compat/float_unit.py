@@ -4,14 +4,15 @@
     python3 port/compat/float_unit.py [--whole|--sse] clang++ ... -O2 -c -o FILE.o FILE.cpp   # port/probe.py's command
     python3 port/compat/float_unit.py --list FILE.ll [--whole]                                # what it makes of one file
 
-It stands before clang in the command of every file of the game. float_rules.py says what the console rounds and does the
-work, between clang's optimiser and its code writer. This front finds out whether the command is one for it, and asks
+It stands before clang in the command of every file of the game. The files of float_rules/ say what the console rounds and do
+the work, between clang's optimiser and its code writer. This front finds out whether the command is one for it, and asks
 kept_objects.py for the object of an earlier compile first, where somebody keeps them.
 
 The command runs as it is without optimisation (-O0), for another purpose than an object, with clang's run-time checks
 (each run would put those of memory in, and the branches of the others cut the code into other stretches), and with
 -DPORT_PLAIN_FLOATS among its words (port/link.py's --flag gives a whole game that)."""
 
+import glob
 import os
 import re
 import sys
@@ -50,8 +51,14 @@ def without_sse(source):
     return True
 
 
+def is_optimised(command):
+    """Whether the command asks for clang's optimiser."""
+    levels = [word for word in command if re.fullmatch(r"-O[\w]*", word)]
+    return bool(levels) and levels[-1] not in ("-O0", "-O")
+
+
 def compile_or_find(command, whole):
-    """Compiles as float_rules.py does, or takes the same object from an earlier compile. Returns clang's exit status.
+    """Compiles as float_rules/ does, or takes the same object from an earlier compile. Returns clang's exit status.
     The rules are loaded only for a compile: reading them takes several times as long as finding an object."""
     folder = os.environ.get("HALO2_PORT_KEPT_OBJECTS")
     if not folder:
@@ -59,7 +66,8 @@ def compile_or_find(command, whole):
         return float_rules.compile_rounded(command, whole)
     import kept_objects
     source = [w for w in command if w.endswith(".cpp") and os.path.isfile(w)][-1]
-    made_by = [os.path.join(HERE, name) for name in ("float_unit.py", "float_rules.py", "float_order.py", "float_returns.txt")]
+    made_by = [os.path.join(HERE, name) for name in ("float_unit.py", "float_order.py", "float_returns.txt")] + sorted(
+        glob.glob(os.path.join(HERE, "float_rules", "*.py")))
     try:
         kept = kept_objects.KeptObject(folder, command, source, made_by + ["whole" if whole else "with SSE"])
         if kept.find():
@@ -96,8 +104,7 @@ def main():
     if any(w.startswith("-fmacro-prefix-map") for w in command) and "-fno-file-reproducible" not in command:
         command.insert(1, "-fno-file-reproducible")     # (port/link.py asks for it where it sees clang's own name)
     source = game_file(command) if whole is None else command[-1]
-    levels = [w for w in command if re.fullmatch(r"-O[\w]*", w)]
-    if source is None or "-c" not in command or "-o" not in command or not levels or levels[-1] in ("-O0", "-O") or \
+    if source is None or "-c" not in command or "-o" not in command or not is_optimised(command) or \
             "-emit-llvm" in command or PLAIN_FLOATS in command or any(CHECKED.match(w) for w in command + OVERRIDES):
         os.execvp(command[0], command)
     return compile_or_find(command, without_sse(source) if whole is None else whole)
