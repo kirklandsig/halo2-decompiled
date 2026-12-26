@@ -33,8 +33,10 @@ struct stand_in
 	struct format format;
 	FILE *file;                        /* of a stream that is open */
 	int recording;
-	struct timespec start;
+	long long start;                   /* by the streams' clock */
 	unsigned long samples;             /* of every channel, read or written so far */
+	unsigned long ahead;               /* of them the ones that a device would hold ahead */
+	volatile int waits;                /* in keep_pace */
 	unsigned long rate, step;          /* samples a second, bytes of one sample of every channel */
 	unsigned long taken;               /* bytes written, for the log */
 	int number;
@@ -90,6 +92,35 @@ static void stand_in_thread_stack(struct stand_in *stream)
 		stand_in_never = stand_in_deeper(0);
 }
 
+/* the samples that a real device would have played or recorded by now */
+static unsigned long samples_due(const struct stand_in *stream)
+{
+	return (unsigned long)((stand_in_time() - stream->start) * (long long)stream->rate / 1000000000);
+}
+
+static int is_ahead(const struct stand_in *stream)
+{
+	return stream->samples > samples_due(stream) + stream->ahead;
+}
+
+/* whether the stream waits in keep_pace for a later time */
+static int has_kept_pace(void *stream)
+{
+	return ((struct stand_in *)stream)->waits && is_ahead((struct stand_in *)stream);
+}
+
+/* until the stream's clock has reached the samples handled, less the ones that a
+   device would hold ahead */
+static void keep_pace(struct stand_in *stream, unsigned long ahead)
+{
+	const struct timespec pause = { 0, 2000000 };
+	stream->ahead = ahead;
+	stream->waits = 1;
+	while (is_ahead(stream))
+		nanosleep(&pause, NULL);
+	stream->waits = 0;
+}
+
 static int stand_in_open(struct stand_in *stream, int recording)
 {
 	const struct format *format = &stream->format;
@@ -104,28 +135,11 @@ static int stand_in_open(struct stand_in *stream, int recording)
 	stream->recording = recording;
 	stream->rate = format->rate;
 	stream->step = 2 * (unsigned long)format->channels;
-	clock_gettime(CLOCK_MONOTONIC, &stream->start);
+	stream->start = stand_in_time();
 	stream->number = stand_in_number();
 	stand_in_log(stream->number, "opened", stream->recording, stream->rate, stream->step, 0, 0);
+	stand_in_listed(stream, has_kept_pace);
 	return 0;
-}
-
-/* the samples that a real device would have played or recorded by now */
-static unsigned long samples_due(const struct stand_in *stream)
-{
-	struct timespec now;
-	clock_gettime(CLOCK_MONOTONIC, &now);
-	return (unsigned long)(((long long)(now.tv_sec - stream->start.tv_sec) * 1000000000 +
-		(now.tv_nsec - stream->start.tv_nsec)) * (long long)stream->rate / 1000000000);
-}
-
-/* until the stream's clock has reached the samples handled, less the ones that a
-   device would hold ahead */
-static void keep_pace(struct stand_in *stream, unsigned long ahead)
-{
-	const struct timespec pause = { 0, 2000000 };
-	while (stream->samples > samples_due(stream) + ahead)
-		nanosleep(&pause, NULL);
 }
 
 /* ---- the loop and the connection ---- */
@@ -160,6 +174,7 @@ int pa_stream_get_state(void *stream) { (void)stream; return 2; } /* ready */
 void pa_stream_unref(void *unwanted)
 {
 	struct stand_in *stream = (struct stand_in *)unwanted;
+	stand_in_listed(stream, NULL);
 	if (stream->file)
 	{
 		stand_in_log(stream->number, "closed", stream->recording, stream->rate, stream->step, stream->taken, 0);

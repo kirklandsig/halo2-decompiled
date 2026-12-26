@@ -140,6 +140,7 @@ class FamilyTests:
                        ["pthread_create"])
         if test == "online_native":
             made.objects.append(self.build("port/online/online_native_test_host.c", defines))
+            made.wraps.append("port_net_milliseconds")      # (the test has a clock of its own in front of the port's)
             self.run(["clang"] + self.cc + self.flags + defines + ["-shared", "-fPIC", "-O2", "-w",
                       "port/online/online_native_test_server.c", "-o", self.out / "libpulse.so.0"])
             made.settings.append("LD_LIBRARY_PATH=" + str(self.out))

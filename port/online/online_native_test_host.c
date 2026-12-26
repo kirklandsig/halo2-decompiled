@@ -26,8 +26,8 @@
 
 #define PORT_TEST_CALL __attribute__((cdecl))
 
-/* the socket wait limit in milliseconds */
-#define PORT_TEST_WAIT 5000
+/* the longest wait for a socket, in milliseconds: it is there for what never comes */
+#define PORT_TEST_WAIT 60000
 
 /* whether a UDP port on any address is free now (each host's part) */
 static int port_test_udp_free(unsigned int port);
@@ -108,10 +108,81 @@ int PORT_TEST_CALL port_test_codec_recovers(void)
 	return alone > 0 && after > alone / 2 && after < alone * 2;
 }
 
+/* ---- the test's clock ----
+   The port reads the time by port_net_milliseconds, and in this program the link puts
+   the function below in front of it (build_test.py; family_test.py on ARM). It gives the
+   PC's time, until a part of the test takes the clock over. Then the time stands still,
+   and port_test_sleep alone moves it: a pause is as long as it says on a busy PC too. */
+
+unsigned int PORT_NET_CALL __real_port_net_milliseconds(void);
+
+static int port_test_own_clock;
+static unsigned int port_test_moment;  /* the test's time, or how far it is ahead of the PC's */
+static int port_test_streams;          /* the streams of the stand-in sound server that go by the clock too */
+
+unsigned int PORT_NET_CALL __wrap_port_net_milliseconds(void)
+{
+	unsigned int moment = __atomic_load_n(&port_test_moment, __ATOMIC_ACQUIRE);
+	return __atomic_load_n(&port_test_own_clock, __ATOMIC_ACQUIRE) ? moment : __real_port_net_milliseconds() + moment;
+}
+
+/* 1: the clock is the test's from now on; 0: it goes on from there with the PC's */
+void PORT_TEST_CALL port_test_clock(int own)
+{
+	unsigned int now = __wrap_port_net_milliseconds();
+	__atomic_store_n(&port_test_moment, own ? now : now - __real_port_net_milliseconds(), __ATOMIC_RELEASE);
+	__atomic_store_n(&port_test_own_clock, own, __ATOMIC_RELEASE);
+}
+
+/* a function of the stand-in for the sound server's library, which the headset loads by the same name */
+static void *port_test_server_call(const char *name)
+{
+	const char *library = getenv("PORT_ONLINE_HEADSET_LIBRARY");
+	return dlsym(dlopen(library ? library : "libpulse.so.0", RTLD_NOW), name);
+}
+
+/* From here on the stand-in sound server's streams go by the test's clock; call it before
+   they are opened. 0: they go on with the PC's, and none is waited for */
+void PORT_TEST_CALL port_test_server_clock(int own)
+{
+	void (*clock)(int);
+	*(void **)&clock = port_test_server_call("stand_in_clock");
+	clock(own);
+	port_test_streams = 0;
+}
+
+/* moves the clock of the stand-in sound server's streams on, and waits for them: 0 when they all came. After once in
+   vain none is waited for */
+static int port_test_streams_go_on(int milliseconds)
+{
+	int (*go_on)(int, int);
+	*(void **)&go_on = port_test_server_call("stand_in_go_on");
+	if (!go_on(milliseconds, port_test_streams))
+		return 0;
+	printf("note: the headset's %d streams stand still\n", port_test_streams);
+	port_test_streams = 0;
+	return -1;
+}
+
+/* waits until so many streams are open, 0 when they are; from here on port_test_sleep
+   returns when they have handled all that is due */
+int PORT_TEST_CALL port_test_server_streams(int streams)
+{
+	port_test_streams = streams;
+	return port_test_streams_go_on(0);
+}
+
 /* a pause, as a frame of the game's loop takes */
 void PORT_TEST_CALL port_test_sleep(int milliseconds)
 {
 	struct timespec pause;
+	if (port_test_own_clock)
+	{
+		__atomic_add_fetch(&port_test_moment, (unsigned int)milliseconds, __ATOMIC_RELEASE);
+		if (port_test_streams)
+			port_test_streams_go_on(milliseconds);
+		return;
+	}
 	pause.tv_sec = milliseconds / 1000;
 	pause.tv_nsec = (long)(milliseconds % 1000) * 1000000L;
 	nanosleep(&pause, NULL);

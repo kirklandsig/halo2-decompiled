@@ -510,7 +510,8 @@ static DWORD voice_talks(XHVEngine *engine)
 	engine->DoWork();
 	check(test_voice.frames[0] == 0 && test_voice.updates == 0, "voice: a headset that does not talk gives no frame");
 
-	/* the engine runs every 16 ms, as a frame does; on a busy PC a pause takes longer */
+	/* the engine runs every 16 ms, as a frame does. The headset sees at the first of them that the talk has begun, and its
+	   first frame comes one interval later */
 	unsigned int from = port_net_milliseconds();
 	port_voice_talk(0, 1);
 	DWORD most = 0;
@@ -525,8 +526,8 @@ static DWORD voice_talks(XHVEngine *engine)
 	port_voice_talk(0, 0);
 	engine->DoWork();
 	DWORD given = test_voice.frames[0], due = (port_net_milliseconds() - from) / PORT_VOICE_FRAME_MILLISECONDS;
-	check(given + 5 >= due && given <= due + 4 && test_voice.bad_frames == 0,
-		"voice: a talk is a frame of 10 bytes for about every 20 ms (LocalChatDataReady 0x555f0)");
+	check(given == due - 1 && test_voice.bad_frames == 0,
+		"voice: a talk is a frame of 10 bytes for every 20 ms (LocalChatDataReady 0x555f0)");
 	bool numbered = true;
 	for (DWORD i = 0; i < given && i < 64; i++)
 		numbered = numbered && test_voice.kept[0][i][0] == (BYTE)i;

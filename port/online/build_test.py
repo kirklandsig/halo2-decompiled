@@ -80,6 +80,8 @@ PORT_HOST_SOURCES = HOST_SOURCES[:-1]
 SERVER_SOURCE = "online_native_test_server.c"
 SERVER_LIBRARY = "libpulse.so.0"
 NATIVE_FLAG = "-DPORT_ONLINE_NATIVE"
+# the port's clock, in front of which the native test has its own (online_native_test_host.c)
+TEST_CLOCK = "port_net_milliseconds"
 
 # The two voice_sound.c threads call port_host_fault_stack. POSIX builds get it from sse_fixup.c,
 # Windows builds from port/runtime/host_windows_threads.c.
@@ -266,8 +268,8 @@ def link_and_run(build, built, env):
         port += [built[src] for src in NATIVE_GAME_SIDE + PORT_HOST_SOURCES] + [built[RUNTIME_FAULTS]]
     programs = [("online_offline_test", port + [built["online_offline_test.cpp"]])]
     if build.args.native:
-        programs.append(("online_native_test",
-                         port + [built["online_native_test_host.c"], built["online_native_test.cpp"]]))
+        programs.append(("online_native_test", ["-Wl,--wrap=" + TEST_CLOCK] + port +
+                         [built["online_native_test_host.c"], built["online_native_test.cpp"]]))
     for name, objects in programs:
         exe = os.path.join(build.out, name)
         if not (build.step("link " + name, link + objects + ["-o", exe]) and

@@ -240,13 +240,13 @@ int PORT_TEST_CALL port_test_send_from(unsigned int host, unsigned short port, c
 }
 
 /* how long port_net_wait takes on a socket with nothing to read, in milliseconds;
-   far too long when the wait fails. This host has no signals to interrupt it */
+   -1 when the wait fails. This host has no signals to interrupt it */
 int PORT_TEST_CALL port_test_interrupted_wait(int s, int milliseconds)
 {
 	unsigned char wanted = PORT_NET_READ, ready = 0;
 	unsigned int start = port_net_milliseconds();
 	if (port_net_wait(1, &s, &wanted, &ready, milliseconds) != 0)
-		start = 0;
+		return -1;
 	return (int)(port_net_milliseconds() - start);
 }
 

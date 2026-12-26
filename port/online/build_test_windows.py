@@ -21,7 +21,8 @@ import os
 import re
 import subprocess
 
-from build_test import HERE, HOST_SOURCES, NATIVE_FLAG, NATIVE_GAME_SIDE, NATIVE_SOURCES, SERVER_SOURCE, name_rule, without_settings
+from build_test import (
+    HERE, HOST_SOURCES, NATIVE_FLAG, NATIVE_GAME_SIDE, NATIVE_SOURCES, SERVER_SOURCE, TEST_CLOCK, name_rule, without_settings)
 
 # A separate test for Windows socket, network adapter and headset behaviour that Wine misses.
 WINDOWS_TEST_SOURCE = "online_windows_test.c"
@@ -38,6 +39,8 @@ WINDOWS_WAVE_EXPORTS = {
     "waveOutClose": "_port_test_wave_out_close@4",
     # the sound device's output's pause and restart
     "waveOutPause": "_port_test_wave_out_pause@4", "waveOutRestart": "_port_test_wave_out_restart@4",
+    # the test's own clock for the streams
+    "stand_in_clock": "stand_in_clock", "stand_in_go_on": "stand_in_go_on",
 }
 # how long a test may run under Wine before the port's start-up ends it
 WINDOWS_SECONDS = 600
@@ -226,13 +229,15 @@ class WindowsBuild:
         # the test's sound library: its own copy of the host layer, no entry point
         exports = ["/EXPORT:%s=%s" % pair for pair in sorted(WINDOWS_WAVE_EXPORTS.items())]
         good = self.link(WINDOWS_WAVE_LIBRARY, [built[SERVER_SOURCE]] + self.host_layer, ["/DLL", "/NOENTRY"] + exports)
-        # The last host object is online_native_test_host.c. Only the native test needs it.
+        # The last host object is online_native_test_host.c. Only the native test needs it, with its clock in front of the
+        # port's.
         port = self.host_side[:-1] + self.host_layer + self.game_side
         linked = []
-        for name, objects in (("online_offline_test.exe", [built["online_offline_test.cpp"]]),
-                              ("online_native_test.exe", [self.host_side[-1], built["online_native_test.cpp"]]),
-                              ("online_windows_test.exe", [built[WINDOWS_TEST_SOURCE]])):
-            if self.link(name, port + objects + self.start, ["/ENTRY:" + self.probe.WINDOWS_ENTRY]):
+        for name, objects, wraps in (("online_offline_test.exe", [built["online_offline_test.cpp"]], []),
+                                     ("online_native_test.exe", [self.host_side[-1], built["online_native_test.cpp"]],
+                                      ["/WRAP:" + TEST_CLOCK]),
+                                     ("online_windows_test.exe", [built[WINDOWS_TEST_SOURCE]], [])):
+            if self.link(name, port + objects + self.start, ["/ENTRY:" + self.probe.WINDOWS_ENTRY] + wraps):
                 linked.append(name)
                 good = self.check_map(name) and good
             else:

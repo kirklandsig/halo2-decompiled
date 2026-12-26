@@ -18,30 +18,38 @@ static void lag_of(const char *setting)
 	XNetStartup(&parameters);
 }
 
-/* a delay alone: nothing before it, everything in order after it */
+/* a delay alone: nothing before it, everything in order after it. By the test's clock, and
+   then a wait by the PC's */
 static void lag_delay(void)
 {
 	port_net_lag before, after;
 	char buffer[64];
 	lag_of("60");
 	port_net_lag_counts(&before);
-	unsigned int sent = port_net_milliseconds();
+	port_test_clock(1);
 	for (int i = 0; i < 5; i++)
 	{
 		buffer[0] = (char)i;
 		sendto(lag_test.b, buffer, 8 + i, 0, (const sockaddr *)&lag_test.to_a, 0x10);
 	}
-	port_test_sleep(10);
-	check(recvfrom(lag_test.a, buffer, sizeof(buffer), 0, NULL, NULL) == -1 && WSAGetLastError() == WSAEWOULDBLOCK, "lag: a datagram that came is not there before its delay (WSAEWOULDBLOCK)");
-	bool waited = wait_readable(lag_test.a, 2000);
-	unsigned int took = port_net_milliseconds() - sent;
-	check(waited && took >= 60 && took <= 160, "lag: select waits for the delay");
+	bool early = wait_readable(lag_test.a, 0);
+	port_test_sleep(59);
+	check(!early && recvfrom(lag_test.a, buffer, sizeof(buffer), 0, NULL, NULL) == -1 && WSAGetLastError() == WSAEWOULDBLOCK, "lag: a datagram that came is not there before its delay (WSAEWOULDBLOCK)");
+	port_test_sleep(1);
+	check(wait_readable(lag_test.a, 0), "lag: and is there when it is over");
 	bool order = true;
 	for (int i = 0; i < 5; i++)
 		order = recvfrom(lag_test.a, buffer, sizeof(buffer), 0, NULL, NULL) == 8 + i && buffer[0] == (char)i && order;
 	port_net_lag_counts(&after);
 	check(order && recvfrom(lag_test.a, buffer, sizeof(buffer), 0, NULL, NULL) == -1, "lag: then all five come whole and in order");
 	check(after.read - before.read == 5 && after.dropped == before.dropped && after.overtaking == before.overtaking, "lag: and are counted");
+	port_test_clock(0);
+	/* (a select that slept to its own end would take a minute) */
+	unsigned int sent = port_net_milliseconds();
+	sendto(lag_test.b, buffer, 1, 0, (const sockaddr *)&lag_test.to_a, 0x10);
+	bool waited = wait_readable(lag_test.a, 60000);
+	unsigned int took = port_net_milliseconds() - sent;
+	check(waited && took >= 60 && took < 30000 && recvfrom(lag_test.a, buffer, sizeof(buffer), 0, NULL, NULL) == 1, "lag: select waits for the delay");
 }
 
 /* jitter: some overtake, none is lost */
