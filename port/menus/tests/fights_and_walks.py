@@ -2,6 +2,7 @@
 import math
 import re
 import types
+from typing import NamedTuple
 
 from measures.carrying import run_ahead
 from measures.fights import (
@@ -22,10 +23,17 @@ from tests.common import bit_place, check, replaced
 from tests.made_up import PlayedGame, walking_sticks
 
 
-def faults_of_a_run(verb, engine, variant, quick=1.0, spends=True, kept=None, free=False, late=0, old=0):
-    """What {game runs 8} or {game fires 20} (VERB) finds wrong on a made-up game: a player that runs QUICK times as
-    fast as the first, and whose weapon SPENDS what it is loaded with, or is loaded with nothing left over (FREE)."""
-    game = PlayedGame(engine, {0x46: 0, 0x60: 1} | variant)
+class MadeUpPlayer(NamedTuple):
+    """The player's speed relative to the first run, reload rules and timing of position readings."""
+    quick: float = 1.0
+    spends: bool = True     # Reloading draws rounds from the reserve.
+    free: bool = False      # The weapon can reload with an empty reserve.
+    late: int = 0           # Ticks elapsed before every other reading.
+    old: int = 0            # Age in ticks of one stale position.
+
+
+def arm_player(game):
+    """Give the first player a weapon and return the addresses of the unit and weapon."""
     headers, unit, weapon = 0x7c00, 0x7000, 0x7400
     game.names.update({OBJECTS: 0x110})
     game.put(0x110, "<I", 0x120)
@@ -34,50 +42,68 @@ def faults_of_a_run(verb, engine, variant, quick=1.0, spends=True, kept=None, fr
         game.put(headers + number * HEADER_SIZE + 8, "<I", at)
     game.put(unit + UNIT_WEAPONS, "<4i", 0x12, -1, -1, -1)
     game.put(game.ENGINE + OWN_AT, "<H", 1)
-    rounds, lines, place, down = [90, 20], [], 0.0, set()
+    return unit, weapon
+
+
+def faults_of_a_run(verb, engine, variant, player, kept=None):
+    """Return the faults that {game runs 8} or {game fires 20} finds for this player."""
+    game = PlayedGame(engine, {0x46: 0, 0x60: 1} | variant)
+    unit, weapon = arm_player(game)
+    rounds, lines, place = [90, 20], [], 0.0
     probe = Probe(None, game.names.get, lambda mem: None)
     probe.mem, probe.tick, probe.pad_line, probe.kept = game, 0, lines.append, {} if kept is None else kept
     steps = {"runs": run_ahead, "fires": fire_rounds}[verb](probe, 8 if verb == "runs" else 20)
-    wait, gone = lambda: True, [0]
-    if late:        # (the game has gone on by some ticks when the place is read, more at one look than at another)
-        probe.clock = lambda: probe.tick + gone[0]
+    wait, tick_offset = lambda: True, 0
+    if player.late:
+        probe.clock = lambda: probe.tick + tick_offset
     for tick in range(2000):
         probe.tick = tick
         down = {line.split()[0] for line in lines[-1:]} if verb == "runs" else set(lines[-1:])
         game.put(weapon + ROUNDS_AT, "<2h", *rounds)
-        gone[0] = late * (tick // 10 % 2) - old * (tick == 40)      # (OLD: one place is some ticks old)
-        game.put(unit + UNIT_PLACE, "<3f", place + gone[0] * quick * 2.25 / 30, 0.0, 0.0)
+        tick_offset = player.late * (tick // 10 % 2) - player.old * (tick == 40)
+        game.put(unit + UNIT_PLACE, "<3f", place + tick_offset * player.quick * 2.25 / 30, 0.0, 0.0)
         if wait():
             try:
                 wait = next(steps)
             except StopIteration:
                 break
-        place += quick * 2.25 / 30
+        place += player.quick * 2.25 / 30
         if any(line.startswith("down") for line in down) and tick % 3 == 0:
             rounds[1] -= rounds[1] > 0
-            if not rounds[1] and (rounds[0] or free):
-                rounds = [max(rounds[0] - 30 * spends, 0), 20]
+            if not rounds[1] and (rounds[0] or player.free):
+                rounds = [max(rounds[0] - 30 * player.spends, 0), 20]
     assert probe.results and "stick left 0 0" in lines or verb == "fires" and lines[-1].startswith("up"), lines
     return measurement_faults(probe.results)
 
 
+def reloads_follow_the_ammunition_setting():
+    """Check that only a juggernaut with setting 0x46 can reload with an empty reserve."""
+    for variant, engine, spends, free, right in (
+            ({}, 3, True, False, True), ({}, 3, False, False, False), ({}, 7, True, False, True),
+            ({}, 7, False, False, False), ({0x46: 1}, 7, True, True, True), ({0x46: 1}, 7, True, False, False)):
+        player = MadeUpPlayer(spends=spends, free=free)
+        wrong = faults_of_a_run("fires", engine, variant, player)
+        assert (not wrong) == right, (variant, engine, spends, free, wrong)
+
+
+def a_juggernauts_speed_is_measured_against_the_first_run():
+    """Check the speed multiplier even when a position reading is late or stale."""
+    kept = {}
+    for engine, speed, quick, reading, right in (
+            (3, 1, 1.0, {}, True), (7, 2, 1.5, {}, True), (7, 0, 0.75, {}, True), (7, 1, 1.0, {}, True),
+            (7, 2, 1.0, {}, False), (7, 0, 1.5, {}, False), (3, 1, 1.0, {"late": 3}, True),
+            (7, 2, 1.5, {"late": 3}, True), (3, 1, 1.0, {"old": 2}, True), (7, 2, 1.5, {"old": 2}, True)):
+        player = MadeUpPlayer(quick, **reading)
+        wrong = faults_of_a_run("runs", engine, {0x60: speed}, player, kept)
+        assert (not wrong) == right, (engine, speed, quick, reading, wrong)
+
+
 @check
 def a_player_is_held_to_its_speed_and_rounds():
-    """{game runs N} and {game fires N} on a made-up game: a juggernaut's speed is measured against that of the first
-    player, and its weapon is loaded again with nothing left over with setting 0x46, not without it."""
+    """Check the player's ammunition and running speed against the variant settings."""
     with replaced(feet=walking_sticks, player_at=lambda probe: 0):
-        for variant, engine, spends, free, right in (
-                ({}, 3, True, False, True), ({}, 3, False, False, False), ({}, 7, True, False, True),
-                ({}, 7, False, False, False), ({0x46: 1}, 7, True, True, True), ({0x46: 1}, 7, True, False, False)):
-            wrong = faults_of_a_run("fires", engine, variant, spends=spends, free=free)
-            assert (not wrong) == right, (variant, engine, spends, free, wrong)
-        kept = {}       # (the first run of all is the measure for the others)
-        for engine, speed, quick, reading, right in (
-                (3, 1, 1.0, {}, True), (7, 2, 1.5, {}, True), (7, 0, 0.75, {}, True), (7, 1, 1.0, {}, True),
-                (7, 2, 1.0, {}, False), (7, 0, 1.5, {}, False), (3, 1, 1.0, {"late": 3}, True),
-                (7, 2, 1.5, {"late": 3}, True), (3, 1, 1.0, {"old": 2}, True), (7, 2, 1.5, {"old": 2}, True)):
-            wrong = faults_of_a_run("runs", engine, {0x60: speed}, quick, kept=kept, **reading)
-            assert (not wrong) == right, (engine, speed, quick, reading, wrong)
+        reloads_follow_the_ammunition_setting()
+        a_juggernauts_speed_is_measured_against_the_first_run()
 
 
 def faults_of_a_shot(kept, takes, variant={}, carrier=None, wall=False):

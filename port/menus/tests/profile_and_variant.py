@@ -6,6 +6,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+from typing import NamedTuple
 
 from measures.gamepad import RUMBLE_AT, VIEWS_LEAST
 from measures.layout import (
@@ -36,8 +37,6 @@ def the_settings_readings_are_where_the_source_keeps_them():
     """The offsets of the measurements against the source's records (clang, the console's layout), its table of a
     variant's settings against the source's own, and its speeds, layouts and actions against the code that makes the
     gamepad preferences of a profile."""
-    def read(*parts):
-        return read_file(os.path.join(ROOT, *parts))
     settings = variant_setting_fields()
     for setting, field in FIELDS.items():
         assert settings[setting] == field, "setting 0x%x is %s, not %s" % (setting, settings[setting], field)
@@ -282,99 +281,175 @@ def every_value_put_into_a_variant_is_one_the_game_keeps():
     assert seen > 20, seen
 
 
-@check
-def every_place_holds_what_its_setting_asks():
-    """The look at a map's places for vehicles, on a made-up level: what stands at each and how long an empty one waits
-    are as the settings ask, whatever they ask; one other vehicle, one that should not be there and one wait of another
-    length are each named, and so is a thing that comes before its wait is over. A place another game type uses is left
-    out."""
+def choose_object_for_place(kind, choices, faults):
+    """Return the object tag for this kind of place, or None for an empty place."""
+    asked = CHOICES[kind].get(choices[kind - 1]) if kind else None
+    if asked is None:
+        stands = 0x50       # The map's own object, including the non-vehicle at place 0.
+    elif asked == NOTHING:
+        stands = None
+    else:
+        if asked == ANY:
+            asked = {1: 0, 2: 0, 3: 2, 4: 4, 5: 2, 6: 7, 7: 7}[kind]
+        stands = 0x100 + asked
+    if "another" in faults and kind == 1:
+        stands = 0x51
+    if "there" in faults and kind == 2:
+        stands = 0x52
+    return stands
 
-    def level(choices, respawn=0, faults=(), comes=None):
-        game = PlayedLevel()
-        at = dict((name, game.room(0x4000)) for name in ("scenario", "places", "engine", "tags", "rules", "data",
-                                                         "list", "pool", "headers", "things", "collection", "globals"))
-        for name, where in ((SCENARIO, "scenario"), (ENGINE, "engine"), (TAGS, "tags"), (MAP_GLOBALS, "globals"),
-                            (OBJECTS, "pool")):
-            game.put(game.names[name], "<I", at[where])
-        game.put(at["globals"] + RULES_TAG, "<I", 0xe0010005)
-        game.put(at["tags"] + 5 * 16 + 8, "<I", at["rules"])
-        game.put(at["tags"] + 6 * 16 + 8, "<I", at["collection"])
-        game.put(at["collection"] + 8, "<h", 12)
-        game.put(at["rules"] + RULES_DATA, "<I", at["data"])
-        game.put(at["data"] + RULES_OBJECTS, "<I", at["list"])
-        for i in range(12):
-            game.put(at["list"] + i * 8 + 4, "<I", 0xe0000100 + i)
-        game.put(at["pool"] + POOL_MAXIMUM, "<I", 16)
-        game.put(at["pool"] + POOL_DATA, "<I", at["headers"])
-        game.put(game.options + VARIANT_AT + RESPAWN_AT, "<B7B", respawn, *choices)
-        game.put(at["scenario"] + PLACES, "<II", 9, at["places"])
-        game.places = []
-        # one more of the first kind, which another game type uses: empty, its wait as the level began it
-        place = at["places"] + 8 * PLACE_SIZE
-        game.put(place + PLACE_SECONDS, "<h", 20)
-        game.put(place + PLACE_KIND, "<b", 1)
-        game.put(at["engine"] + STATES_AT + 8 * STATE_SIZE, "<ih", -1, -1 if "used" in faults else 1)
-        for i in range(8):                      # a place of each kind, and the first (kind 0: not a vehicle's)
-            place = at["places"] + i * PLACE_SIZE
-            seconds = 20 if i % 2 else 0        # (its own, or its collection's)
-            game.put(place + PLACE_SECONDS, "<h", seconds)
-            game.put(place + PLACE_KIND, "<b", i)
-            game.put(place + PLACE_GROUP, "<4sI", b"chev", 0xe0000006)
-            asked = CHOICES[i].get(choices[i - 1]) if i else None
-            stands = (0x50 if asked is None else None if asked == NOTHING
-                      else 0x100 + (4 if asked == ANY and i == 4 else 2 if asked == ANY and i in (3, 5) else 7
-                                    if asked == ANY and i > 5 else 0 if asked == ANY else asked))
-            if "another" in faults and i == 1:
-                stands = 0x51
-            if "there" in faults and i == 2:
-                stands = 0x52
-            game.put(at["headers"] + i * HEADER_SIZE + 8, "<I", at["things"] + i * 0x100)
-            game.put(at["things"] + i * 0x100, "<I", 0xe0000000 | (stands or 0))
-            game.put(at["engine"] + STATES_AT + i * STATE_SIZE, "<i", -1 if stands is None else 0x30000 + i)
-            if stands is None:
-                wait = respawn_seconds(seconds or 12, respawn)
-                game.places.append((at["engine"] + STATES_AT + i * STATE_SIZE + 4,
-                                    wait * 2 if "wait" in faults and wait > 0 else wait))
-        probe = Probe(game.line, game.names.get, lambda mem: game.session)
-        name = "variant places here"
-        probe.done(name)
-        for now in range(4000):
-            for where, wait in game.places:     # (set and counted down in the same second, and begun again at its end)
-                turn = wait // 2 if "cut" in faults else wait       # (a wait that begins again before it is over)
-                game.put(where, "<h", wait if wait < 0 else wait - 1 - now // 10 % turn)
-                if comes and now >= comes * 10:             # (something stands there from this second on)
-                    game.put(where - 4, "<i", 0x30001)
-            probe.look(game, now * 3, now / 10.0)
-            if probe.done(name):
-                break
-        assert is_finished(probe.results[0]), probe.results
-        level.again = sorted(set(round(tick / TICKS) for _, tick in probe.results[0]["again"]))
-        return measurement_faults(probe.results)
+
+def fill_places(game, at, choices, respawn, faults):
+    """Put one object of each requested kind in the level and record the waits for empty places."""
+    for i in range(8):
+        place = at["places"] + i * PLACE_SIZE
+        seconds = 20 if i % 2 else 0        # (its own, or its collection's)
+        game.put(place + PLACE_SECONDS, "<h", seconds)
+        game.put(place + PLACE_KIND, "<b", i)
+        game.put(place + PLACE_GROUP, "<4sI", b"chev", 0xe0000006)
+        stands = choose_object_for_place(i, choices, faults)
+        game.put(at["headers"] + i * HEADER_SIZE + 8, "<I", at["things"] + i * 0x100)
+        game.put(at["things"] + i * 0x100, "<I", 0xe0000000 | (stands or 0))
+        game.put(at["engine"] + STATES_AT + i * STATE_SIZE, "<i", -1 if stands is None else 0x30000 + i)
+        if stands is None:
+            wait = respawn_seconds(seconds or 12, respawn)
+            game.waits.append((at["engine"] + STATES_AT + i * STATE_SIZE + 4,
+                               wait * 2 if "wait" in faults and wait > 0 else wait))
+
+
+def make_level_with_places(choices, respawn, faults):
+    """Build a level with a place of each kind and an extra place for another game type."""
+    game = PlayedLevel()
+    at = dict((name, game.room(0x4000)) for name in ("scenario", "places", "engine", "tags", "rules", "data",
+                                                     "list", "pool", "headers", "things", "collection", "globals"))
+    for name, where in ((SCENARIO, "scenario"), (ENGINE, "engine"), (TAGS, "tags"), (MAP_GLOBALS, "globals"),
+                        (OBJECTS, "pool")):
+        game.put(game.names[name], "<I", at[where])
+    game.put(at["globals"] + RULES_TAG, "<I", 0xe0010005)
+    game.put(at["tags"] + 5 * 16 + 8, "<I", at["rules"])
+    game.put(at["tags"] + 6 * 16 + 8, "<I", at["collection"])
+    game.put(at["collection"] + 8, "<h", 12)
+    game.put(at["rules"] + RULES_DATA, "<I", at["data"])
+    game.put(at["data"] + RULES_OBJECTS, "<I", at["list"])
+    for i in range(12):
+        game.put(at["list"] + i * 8 + 4, "<I", 0xe0000100 + i)
+    game.put(at["pool"] + POOL_MAXIMUM, "<I", 16)
+    game.put(at["pool"] + POOL_DATA, "<I", at["headers"])
+    game.put(game.options + VARIANT_AT + RESPAWN_AT, "<B7B", respawn, *choices)
+    game.put(at["scenario"] + PLACES, "<II", 9, at["places"])
+    game.waits = []
+    # The extra place stays empty with its initial wait of one unless this game uses it.
+    place = at["places"] + 8 * PLACE_SIZE
+    game.put(place + PLACE_SECONDS, "<h", 20)
+    game.put(place + PLACE_KIND, "<b", 1)
+    game.put(at["engine"] + STATES_AT + 8 * STATE_SIZE, "<ih", -1, -1 if "used" in faults else 1)
+    fill_places(game, at, choices, respawn, faults)
+    return game
+
+
+class PlaceReading(NamedTuple):
+    """The faults and the seconds at which empty places started counting down again."""
+    faults: list
+    restart_seconds: list
+
+
+def measure_places(choices, respawn=0, faults=(), comes=None):
+    """Run {variant places here} as empty places count down, optionally placing an object at second COMES."""
+    game = make_level_with_places(choices, respawn, faults)
+    probe = Probe(game.line, game.names.get, lambda mem: game.session)
+    name = "variant places here"
+    probe.done(name)
+    for now in range(4000):
+        for where, wait in game.waits:
+            # The countdown loses its first second as it starts. A cut restarts it halfway through.
+            period = wait // 2 if "cut" in faults else wait
+            game.put(where, "<h", wait if wait < 0 else wait - 1 - now // 10 % period)
+            if comes and now >= comes * 10:
+                game.put(where - 4, "<i", 0x30001)
+        probe.look(game, now * 3, now / 10.0)
+        if probe.done(name):
+            break
+    assert is_finished(probe.results[0]), probe.results
+    again = sorted(set(round(tick / TICKS) for _, tick in probe.results[0]["again"]))
+    return PlaceReading(measurement_faults(probe.results), again)
+
+
+def the_requested_objects_and_waits_are_accepted():
+    """Check the choices for all seven kinds of place under each respawn setting."""
     for choices in ([0] * 7, [1] * 7, [2] * 7, [7, 7, 4, 4, 4, 6, 6], [6, 6, 3, 3, 3, 5, 5], [7, 1, 0, 4, 2, 6, 3]):
         for respawn in range(4):
-            assert not level(choices, respawn), (choices, respawn, level(choices, respawn))
-    wrong = level([1] * 7, 0, ("another",))
+            assert not measure_places(choices, respawn).faults, (
+                choices, respawn, measure_places(choices, respawn).faults)
+
+
+def a_wrong_vehicle_is_reported():
+    """Check that a different vehicle at the first place is the only fault reported."""
+    wrong = measure_places([1] * 7, 0, ("another",)).faults
     assert len(wrong) == 1 and wrong[0].startswith("places 1, ") and "1 not as asked" in wrong[0], wrong
-    wrong = level([7] * 2 + [4] * 3 + [6] * 2, 2, ("there",))
+
+
+def a_vehicle_in_an_empty_place_is_reported(nothing):
+    """Check that the second place is named when it holds a vehicle despite its setting."""
+    wrong = measure_places(nothing, 2, ("there",)).faults
     assert len(wrong) == 1 and wrong[0].startswith("places 2, "), wrong
-    # (the same place, were it the game's, would have to be as asked)
-    wrong = level([1] * 7, 1, ("used",))
+
+
+def the_extra_place_counts_only_when_this_game_uses_it():
+    """Check that the extra place must hold the requested vehicle once it belongs to this game."""
+    wrong = measure_places([1] * 7, 1, ("used",)).faults
     assert len(wrong) == 1 and wrong[0].startswith("places 1, ") and "1 not as asked" in wrong[0], wrong
-    wrong = level([7] * 2 + [4] * 3 + [6] * 2, 3, ("wait",))
+
+
+def a_doubled_wait_is_reported(nothing):
+    """Check that doubling the requested waits produces one respawn fault."""
+    wrong = measure_places(nothing, 3, ("wait",)).faults
     assert len(wrong) == 1 and wrong[0].startswith("respawn, "), wrong
-    # what comes back at 8 seconds is close enough to both waits at half time (10 and 6)
-    nothing = [7] * 2 + [4] * 3 + [6] * 2
-    assert not level(nothing, 2, comes=8) and not level(nothing, 1)
+
+
+def a_return_near_the_requested_time_is_accepted(nothing):
+    """Check that eight seconds is close enough to both half waits (10 and 6) and that respawn can be off."""
+    assert not measure_places(nothing, 2, comes=8).faults and not measure_places(nothing, 1).faults
+
+
+def a_return_at_the_wrong_time_is_reported(nothing):
+    """Check that the fault gives the arrival time for a late, early or disabled respawn."""
     for respawn, comes in ((2, 16), (0, 8), (1, 8)):
-        wrong = level(nothing, respawn, comes=comes)
+        wrong = measure_places(nothing, respawn, comes=comes).faults
         assert len(wrong) == 1 and wrong[0].startswith("respawn, ") and " came, after %.1f" % comes in wrong[0], wrong
-    # and where nothing is placed, the wait begins again when it is over, and not sooner
+
+
+def an_empty_place_restarts_its_wait_when_it_runs_out(nothing):
+    """Check when each countdown begins again if there is nothing to place."""
     for respawn, again in ((0, [12, 20]), (1, []), (2, [6, 10]), (3, [24, 40])):
-        assert not level(nothing, respawn) and level.again == again, (respawn, level.again)
-    wrong = level(nothing, 2, ("cut",))
+        reading = measure_places(nothing, respawn)
+        assert not reading.faults and reading.restart_seconds == again, (respawn, reading.restart_seconds)
+
+
+def an_early_restart_is_reported(nothing):
+    """Check that the fault names both waits that began again too soon."""
+    wrong = measure_places(nothing, 2, ("cut",)).faults
     assert len(wrong) == 1 and " began again, after 3.0, " in wrong[0] and " 5.0 s" in wrong[0], wrong
-    # a wait too long to be seen whole: what is left of the level's first one
+
+
+def a_long_wait_is_judged_by_the_time_left():
+    """Check the remaining time on the level's first countdown when the full wait is too long to observe."""
     for asks, seen, tick, right in ((250, 246, 160, True), (165, 158, 244, True), (100, 99, 204, True),
                                     (500, 246, 160, False), (125, 246, 160, False), (30, 1, 160, False),
                                     (-1, -1, 160, True), (-1, 120, 160, False)):
         assert wait_right(asks, seen, tick) == right, (asks, seen, tick)
+
+
+@check
+def every_place_holds_what_its_setting_asks():
+    """Check the objects at the level's places and the respawn times of empty places."""
+    the_requested_objects_and_waits_are_accepted()
+    a_wrong_vehicle_is_reported()
+    nothing = [7] * 2 + [4] * 3 + [6] * 2
+    a_vehicle_in_an_empty_place_is_reported(nothing)
+    the_extra_place_counts_only_when_this_game_uses_it()
+    a_doubled_wait_is_reported(nothing)
+    a_return_near_the_requested_time_is_accepted(nothing)
+    a_return_at_the_wrong_time_is_reported(nothing)
+    an_empty_place_restarts_its_wait_when_it_runs_out(nothing)
+    an_early_restart_is_reported(nothing)
+    a_long_wait_is_judged_by_the_time_left()
