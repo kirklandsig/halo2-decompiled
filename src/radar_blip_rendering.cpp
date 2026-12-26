@@ -103,6 +103,7 @@ void motion_sensor_begin_blips(void)
 	g_render_shader_state_dirty = true;
 	shader_state_reset((s_render_reset_state *)g_reset_storage.data);
 	g_motion_sensor_blips_ready = false;
+	// The sensor starts blank once both blip textures are ready.
 	if (bitmap_request_texture(normal_bitmap, 0.0f) && bitmap_request_texture(pulse_bitmap, 0.0f))
 	{
 		g_motion_sensor_blips_ready = true;
@@ -124,6 +125,7 @@ void motion_sensor_begin_blips(void)
 		sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
 		g_render_state_cache[_render_state_cull_mode] = D3DCULL_CCW;
 		D3DDevice::SetRenderState(D3DRS_CULLMODE, D3DCULL_CCW);
+		// Overlapping blips add their colors without changing alpha.
 		g_render_state_cache[_render_state_color_write_mask] = k_color_write_rgb;
 		D3DDevice::SetRenderState(D3DRS_COLORWRITEENABLE, k_color_write_rgb);
 		g_render_state_cache[_render_state_alpha_blend_enabled] = TRUE;
@@ -140,6 +142,7 @@ void motion_sensor_begin_blips(void)
 		D3DDevice::SetRenderState(D3DRS_ZFUNC, D3DCMP_ALWAYS);
 		g_render_state_cache[_render_state_depth_bias] = 0;
 		D3DDevice::SetRenderState(D3DRS_ZBIAS, 0);
+		// The shader tints each blip with its vertex color.
 		vertex_shader_select_global(_global_vertex_shader_screen_filter);
 		vertex_shader_apply(g_shader_storage.binding_cache);
 		memset((D3DPIXELSHADERDEF *)motion_sensor_blip_shader_base, 0, sizeof(g_render_pixel_shader_definition));

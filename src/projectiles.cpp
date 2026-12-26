@@ -1132,6 +1132,7 @@ bool projectile_path_has_collision(long projectile_index, point3f const *point, 
 			vector3f side;
 			vector3f delta;
 
+			// Vertical shots use the world's left axis for both offsets.
 			vector3d_from_points3d(origin, point, &delta);
 			cross3f_staged(g_real_math_up3d, &delta, &side);
 			if (vector3f_normalize_get_length(&side) == 0.0f)
@@ -1146,6 +1147,7 @@ bool projectile_path_has_collision(long projectile_index, point3f const *point, 
 			point_offset_along_vector(point, &side, definition->collision_radius, &end);
 			point_offset_along_vector(&projectile->position, &side, -definition->collision_radius, &opposite_start);
 			point_offset_along_vector(point, &side, -definition->collision_radius, &opposite_end);
+			// A hit on the left takes priority, regardless of distance.
 			{
 				long ignore_object_index = projectile->ignore_object_index;
 				vector3f vector;
@@ -1184,6 +1186,7 @@ void projectile_play_material_effects(long definition_index, point3f const *poin
 	projectile_get_material_effects(point, definition, _effect_slot_detonate, material_index, &effect_indices[0],
 		&effect_indices[1], &effect_indices[2], &sounds[0], &sounds[1],
 		&sounds[2]);
+	// The impact markers give each effect six possible directions.
 	for (i = 0; i < NUMBEROF(effect_indices); i++)
 	{
 		long effect_index = effect_indices[i];
@@ -1204,6 +1207,7 @@ void projectile_play_material_effects(long definition_index, point3f const *poin
 			effect_new_from_parameters(&parameters);
 		}
 	}
+	// The sounds come from a fixed point in the world.
 	for (i = 0; i < NUMBEROF(sounds); i++)
 	{
 		long sound_index = sounds[i];
@@ -1704,6 +1708,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 					{
 						point3f child_position;
 
+						// Shots in the group cannot detonate again on their own.
 						bit_vector_set((dword *)&child->flags, _projectile_combined_bit, true);
 						bit_vector_set((dword *)&child->flags, _projectile_detonated_bit, true);
 						child->lifetime_fraction = 0.0f;
@@ -1730,6 +1735,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 			center.x *= inverse_count;
 			center.y *= inverse_count;
 			center.z *= inverse_count;
+			// The original host remains the target for direct damage.
 			combined_parent_index = projectile->parent_object_index;
 			object_detach_from_parent(projectile_index);
 			{
@@ -1835,6 +1841,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 
 	long effect_index;
 
+	// A combined blast uses its own effect even in midair.
 	if (combined)
 		effect_index = PROJECTILE_TAG_FIELD(long, definition_bytes, combined_detonation_effect_index);
 	else if (airburst)
@@ -2397,6 +2404,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 		}
 		else
 		{
+			// The damage result can override the surface material.
 			s_damage_event damage;
 
 			damage_event_initialize(&damage, definition->projectile.damage_effect_index);
@@ -2651,6 +2659,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 			{
 				bool playback_requested = false;
 
+				// Object hits anchor the effects to the struck node.
 				for (long effect = 0; effect < NUMBEROF(effect_indices); effect++)
 				{
 					if (effect_indices[effect] != NONE)
@@ -2674,6 +2683,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 						playback_requested = true;
 					}
 				}
+				// The projectile's own material effect bypasses the distance test.
 				long material_effect_index = definition->projectile.material_effect_index;
 
 				if (material_effect_index != NONE && !(material_index == c_surface_material_index(g_surface_material_none)))
@@ -2696,6 +2706,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 					effect_new_from_parameters(&parameters);
 					playback_requested = true;
 				}
+				// Impact sounds stay where the shot hit.
 				for (long sound = 0; sound < NUMBEROF(sounds); sound++)
 				{
 					long sound_index = sounds[sound];
@@ -2714,6 +2725,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 						playback_requested = true;
 					}
 				}
+				// Clients replay the impact when the shot sticks or detonates.
 				if ((use_attached_effect || playback_requested) && g_current_game->simulation_mode != _simulation_distributed_client &&
 					projectile->simulation_index != NONE && (detonates || attaches))
 					simulation_event_send_projectile_impact(projectile_index, &forward, collision, use_attached_effect,

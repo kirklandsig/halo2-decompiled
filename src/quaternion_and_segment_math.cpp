@@ -683,6 +683,7 @@ real segment_to_segment_distance_squared(
 	real first_fraction, second_fraction;
 	if (!(fabs(normal_squared) < k_real_epsilon))
 	{
+		// The fractions locate the closest points on the infinite lines.
 		real inverse = 1.0f / normal_squared;
 		normal.i *= inverse;
 		normal.j *= inverse;
@@ -693,6 +694,7 @@ real segment_to_segment_distance_squared(
 		vector3f second_cross;
 		segment_distance_cross_product(&delta, first_vector, &second_cross);
 		second_fraction = dot3f_reversed(&second_cross, &normal);
+		// Each fraction outside the segment selects an endpoint to test.
 		bool first_outside = first_fraction < 0.0f || first_fraction > 1.0f;
 		bool second_outside = second_fraction < 0.0f || second_fraction > 1.0f;
 		if (first_outside || second_outside)

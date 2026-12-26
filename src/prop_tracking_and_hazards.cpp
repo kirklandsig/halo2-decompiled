@@ -927,6 +927,7 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 		}
 		if (driver_ref_index != NONE)
 		{
+			// The driver can detect a prop without tracking it.
 			s_prop_datum *driver_ref = prop_ref_get(driver_ref_index);
 			s_prop_tracking_view *driver_view = prop_view_get_from_node((s_prop_datum *)driver_ref);
 			reference->detection_level = driver_ref->detection_level;
@@ -978,6 +979,7 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 			&motion->sight_point, *(short *)((byte *)motion + (long)offsetof(s_prop_motion_sample, location.cluster_index)),
 			root_index, prop->is_player_controlled && prop->is_hostile ? _sight_probe_offset_target : _sight_probe_center,
 			false, actor->vehicle_index != NONE, !is_target, is_target ? &actor->sight_blocker_index : NULL);
+		// The clump counts partial sight of a nearby player as contact.
 		if (actor->clump_index != NONE && prop->is_player_controlled && k_player_contact_range > reference->distance &&
 			(sight == _perception_full || sight == _perception_limited))
 			clump_record_player_contact(actor->clump_index);
