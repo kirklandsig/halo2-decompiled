@@ -6,6 +6,7 @@
 #include "real_math_types.h"
 #include "globals.h"
 #include "data_array.h"
+#include "layout_checks.h"
 #include "object_markers.h"
 #include "object_queries.h"
 #include "physics_point_motion.h"
@@ -16,6 +17,7 @@
 #include "flexible_chain.h"
 #include "bitmap_tag_lookups.h"
 #include "bitmap_sequences.h"
+#include "tag_links.h"
 #include "structure_location.h"
 #include "vector_angle_and_perpendicular.h"
 #include "record_pool.h"
@@ -24,10 +26,14 @@
 enum
 {
 	k_antenna_maximum_count = 12,
+	k_antenna_alignment_bits = 0,
+	k_antenna_physics_flags = 0,
 	k_antenna_maximum_nodes = 21,
-	k_antenna_minimum_swinging_segments = 2
+	k_antenna_minimum_swinging_segments = 2,
+	k_antenna_idle_tick_limit = 5
 };
 
+#define k_datum_index_mask 0xffff
 #define k_antenna_catch_up_step_seconds .05f
 #define k_antenna_maximum_step_seconds .06666667f
 #define k_antenna_node_physics_radius .02f
@@ -42,9 +48,10 @@ struct s_chain_node
 	short ticks;
 	short unknown1e;
 };
+CHECK_SIZE(s_chain_node, 0x20);
 
-// An antenna. It has a node for each segment of its definition and one for the tip. A fixed one, with fewer
-// than two segments, does not swing. idle_ticks counts frame updates with positive elapsed game time since antenna_catch_up.
+// Each segment starts at a node and the last ends at the tip. Only chains with at least two
+// segments swing. idle_ticks counts updates since antenna_catch_up last reset the chain.
 struct s_chain_record
 {
 	short salt;
@@ -57,6 +64,7 @@ struct s_chain_record
 	point3f origin;
 	s_chain_node nodes[k_antenna_maximum_nodes];
 };
+CHECK_SIZE(s_chain_record, 0x2bc);
 
 struct s_chain_segment
 {
@@ -67,56 +75,36 @@ struct s_chain_segment
 	byte unknown2a[0x4a];
 	vector3f rest_offset;
 };
+CHECK_SIZE(s_chain_segment, 0x80);
 
 struct s_chain_definition
 {
 	long marker_name;
-	long unknown04;
-	long bitmap_index;
-	long unknown0c;
-	long physics_index;
+	s_tag_reference bitmap;
+	s_tag_reference physics;
 	byte unknown14[0x50];
 	real stiffness;
 	byte unknown68[0x30];
 	long segment_count;
 	s_chain_segment *segments;
 };
-
-struct s_chain_frame
-{
-	short bitmap;
-	byte unknown02[6];
-	real left;
-	real right;
-};
-
-struct s_chain_sequence
-{
-	byte unknown00[0x34];
-	long frame_count;
-	s_chain_frame *frames;
-};
-
-struct s_chain_bitmap_view
-{
-	byte unknown00[0x38];
-	short border;
-	short unknown3a;
-	long sequence_count;
-	s_chain_sequence *sequences;
-};
+CHECK_OFFSET(s_chain_definition, bitmap.tag_index, 0x8);
+CHECK_OFFSET(s_chain_definition, physics.tag_index, 0x10);
+CHECK_OFFSET(s_chain_definition, segments, 0x9c);
 
 s_record_pool *g_antennas;
 typedef void (__stdcall *chain_draw_callback)(long, long);
 void transparent_queue_add_object_callback(long object_index, long chain_index, point3f const *origin, chain_draw_callback draw);
 
 void __stdcall antenna_simulate(s_chain_record *record, s_chain_definition *definition, real dt);
-void antenna_follow_marker(s_chain_record *record, s_chain_definition *definition, s_location *location, point3f *origin, vector3f *direction);
+void antenna_follow_marker(s_chain_record *record, s_chain_definition *definition,
+	s_location *location, point3f *origin, vector3f *direction);
 
 // @retail 0x115d10
 void __stdcall antennas_pool_create()
 {
-	g_antennas = data_new_inlined("antenna", k_antenna_maximum_count, sizeof(s_chain_record), 0, g_game_state_allocator);
+	g_antennas = data_new_inlined("antenna", k_antenna_maximum_count, sizeof(s_chain_record),
+		k_antenna_alignment_bits, g_game_state_allocator);
 }
 
 // Makes the antenna pool valid and empties it.
@@ -138,7 +126,7 @@ void __stdcall antennas_deactivate()
 void __stdcall antennas_pool_forget()
 {
 	if (g_antennas)
-		g_antennas = 0;
+		g_antennas = NULL;
 }
 
 // Creates an antenna on an object, with its nodes in the rest shape of its definition. It starts at the
@@ -149,11 +137,11 @@ long __stdcall antenna_chain_create(long tag_index, long object_index)
 	long result = NONE;
 	if (tag_index != NONE && object_index != NONE)
 	{
-		s_chain_definition *definition = (s_chain_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_chain_definition *definition = (s_chain_definition *)g_tag_instances[tag_index & k_datum_index_mask].bytes;
 		result = record_pool_allocate(g_antennas);
 		if (result != NONE)
 		{
-			s_chain_record *record = (s_chain_record *)(g_antennas->data + (result & 0xffff) * sizeof(s_chain_record));
+			s_chain_record *record = (s_chain_record *)(g_antennas->data + (result & k_datum_index_mask) * sizeof(s_chain_record));
 			record->unknown04 = 0;
 			record->fixed = definition->segment_count < k_antenna_minimum_swinging_segments;
 			point3f *origin = &record->origin;
@@ -161,6 +149,8 @@ long __stdcall antenna_chain_create(long tag_index, long object_index)
 			record->tag_index = tag_index;
 			record->object_index = object_index;
 			record->idle_ticks = 0;
+
+			// Walk the rest offsets from the base to the tip.
 			point3f position = record->origin;
 			short i;
 			for (i = 0; i < definition->segment_count; ++i)
@@ -171,18 +161,21 @@ long __stdcall antenna_chain_create(long tag_index, long object_index)
 				node->velocity.i = node->velocity.j = node->velocity.k = 0.f;
 				node->ticks = 0;
 				node->texture_scale = 0.f;
-				if (definition->bitmap_index != NONE)
+
+				// Fit the first sprite of this segment's sequence between the two nodes.
+				if (definition->bitmap.tag_index != NONE)
 				{
-					s_chain_bitmap_view *bitmap = (s_chain_bitmap_view *)g_tag_instances[definition->bitmap_index & 0xffff].bytes;
+					s_bitmap_tag *bitmap = (s_bitmap_tag *)g_tag_instances[definition->bitmap.tag_index & k_datum_index_mask].bytes;
 					if (segment->sequence >= 0 && segment->sequence < bitmap->sequence_count)
 					{
-						s_chain_sequence *sequence = &bitmap->sequences[segment->sequence];
-						if (sequence->frame_count)
+						s_bitmap_sequence *sequence = &bitmap->sequences[segment->sequence];
+						if (sequence->sprite_count)
 						{
-							s_chain_frame *frame = sequence->frames;
-							s_bitmap_element *image = bitmap_tag_get_bitmap(definition->bitmap_index, frame->bitmap);
+							s_bitmap_sprite *sprite = sequence->sprites;
+							s_bitmap_element *image = bitmap_tag_get_bitmap(definition->bitmap.tag_index, sprite->bitmap_index);
 							if (image)
-								node->texture_scale = segment->length / ((frame->right - frame->left) * image->width - bitmap->border * 2.f - 1.f);
+								node->texture_scale = segment->length /
+									((sprite->bounds.x1 - sprite->bounds.x0) * image->width - bitmap->sprite_border * 2.f - 1.f);
 						}
 					}
 				}
@@ -190,6 +183,8 @@ long __stdcall antenna_chain_create(long tag_index, long object_index)
 				position.y = segment->rest_offset.j + position.y;
 				position.z = segment->rest_offset.k + position.z;
 			}
+
+			// Only the tip has no outgoing segment.
 			s_chain_node *terminal = &record->nodes[i];
 			terminal->position = position;
 			terminal->velocity.i = terminal->velocity.j = terminal->velocity.k = 0.f;
@@ -209,11 +204,11 @@ void __stdcall antenna_chain_release(long index)
 // @retail 0x116010
 void __stdcall antenna_catch_up(long unused, long index)
 {
-	s_chain_record *record = (s_chain_record *)(g_antennas->data + (index & 0xffff) * sizeof(s_chain_record));
-	s_chain_definition *definition = (s_chain_definition *)g_tag_instances[record->tag_index & 0xffff].bytes;
+	s_chain_record *record = (s_chain_record *)(g_antennas->data + (index & k_datum_index_mask) * sizeof(s_chain_record));
+	s_chain_definition *definition = (s_chain_definition *)g_tag_instances[record->tag_index & k_datum_index_mask].bytes;
 	if (!record->fixed)
 	{
-		if (record->idle_ticks > 5)
+		if (record->idle_ticks > k_antenna_idle_tick_limit)
 		{
 			antenna_simulate(record, definition, k_antenna_catch_up_step_seconds);
 			antenna_simulate(record, definition, k_antenna_catch_up_step_seconds);
@@ -234,26 +229,26 @@ void __stdcall antenna_queue_draw(short render_group, long index)
 {
 	if (render_group == _render_queue_view)
 	{
-		s_chain_record *record = (s_chain_record *)(g_antennas->data + (index & 0xffff) * sizeof(s_chain_record));
+		s_chain_record *record = (s_chain_record *)(g_antennas->data + (index & k_datum_index_mask) * sizeof(s_chain_record));
 		transparent_queue_add_object_callback(record->object_index, index, &record->origin, chain_draw_empty);
 	}
 }
 
 // Advances a swinging antenna by at most a fifteenth of a second per frame update.
-// The fifth update without antenna_catch_up skips the step.
+// Stop on the fifth idle update. A catch-up needs more than five.
 // @retail 0x1160c0
 void __stdcall antennas_chains_advance_all(real dt)
 {
 	long index = data_datum_index(g_antennas, record_pool_get_next_used_index(g_antennas, 0));
 	while (index != NONE)
 	{
-		long slot = index & 0xffff;
+		long slot = index & k_datum_index_mask;
 		s_chain_record *record = (s_chain_record *)(g_antennas->data + slot * sizeof(s_chain_record));
-		s_chain_definition *definition = (s_chain_definition *)g_tag_instances[record->tag_index & 0xffff].bytes;
+		s_chain_definition *definition = (s_chain_definition *)g_tag_instances[record->tag_index & k_datum_index_mask].bytes;
 		if (!record->fixed)
 		{
 			++record->idle_ticks;
-			if (record->object_index != NONE && record->idle_ticks < 5)
+			if (record->object_index != NONE && record->idle_ticks < k_antenna_idle_tick_limit)
 			{
 				antenna_simulate(record, definition, dt > k_antenna_maximum_step_seconds ? k_antenna_maximum_step_seconds : dt);
 			}
@@ -274,16 +269,20 @@ void __stdcall antenna_simulate(s_chain_record *record, s_chain_definition *defi
 	antenna_follow_marker(record, definition, &location, &origin, &forward);
 	if (!record->fixed && dt > 0.f)
 	{
-		point3f previous, predicted;
+		point3f previous, next_rest_position;
 		for (short i = 0; i < definition->segment_count + 1; ++i)
 		{
 			real inverse_dt = 1.f / dt;
 			s_chain_node *node = &record->nodes[i];
+
+			// The tip uses the last segment a second time.
 			s_chain_segment *segment = &definition->segments[i == definition->segment_count ? definition->segment_count - 1 : i];
 			real stiffness = definition->stiffness * segment->stiffness;
 			++node->ticks;
 			point3f position;
 			vector3f direction;
+
+			// Only the base follows the marker exactly.
 			if (i == 0)
 			{
 				position = origin;
@@ -292,19 +291,25 @@ void __stdcall antenna_simulate(s_chain_record *record, s_chain_definition *defi
 			else
 			{
 				position = node->position;
-				if (definition->physics_index != NONE)
-					physics_move_point(0, g_tag_instances[definition->physics_index & 0xffff].bytes, &location, NONE, &position, &node->velocity, 0, 0, 0, k_antenna_node_physics_radius, dt);
+				if (definition->physics.tag_index != NONE)
+					physics_move_point(k_antenna_physics_flags,
+						g_tag_instances[definition->physics.tag_index & k_datum_index_mask].bytes, &location,
+						NONE, &position, &node->velocity, NULL, NULL, NULL, k_antenna_node_physics_radius, dt);
+
+				// Blend the length constraint with the rest position predicted by the previous node.
 				vector3f delta = { position.x - previous.x, position.y - previous.y, position.z - previous.z };
 				real scale = (real)(segment->length / sqrt(length_sq3f(&delta)));
 				point3f target;
 				vector3f_add_scaled((vector3f *)&previous, &delta, scale, (vector3f *)&target);
-				position.x = (1.f - stiffness) * target.x + predicted.x * stiffness;
-				position.y = (1.f - stiffness) * target.y + predicted.y * stiffness;
-				position.z = (1.f - stiffness) * target.z + predicted.z * stiffness;
+				position.x = (1.f - stiffness) * target.x + next_rest_position.x * stiffness;
+				position.y = (1.f - stiffness) * target.y + next_rest_position.y * stiffness;
+				position.z = (1.f - stiffness) * target.z + next_rest_position.z * stiffness;
 				direction.i = position.x - previous.x;
 				direction.j = position.y - previous.y;
 				direction.k = position.z - previous.z;
 			}
+
+			// Turn the next rest offset from vertical into the direction of this link.
 			vector3f vertical = { 0.f, 0.f, 1.f };
 			vector3f axis;
 			cross3f(&vertical, &direction, &axis);
@@ -313,9 +318,11 @@ void __stdcall antenna_simulate(s_chain_record *record, s_chain_definition *defi
 			vector3f offset = segment->rest_offset;
 			real angle = vector3f_angle_between(&vertical, &direction);
 			vector3d_rotate_about_axis(&offset, &axis, (real)sin(angle), (real)cos(angle));
-			predicted.x = offset.i + position.x;
-			predicted.y = offset.j + position.y;
-			predicted.z = offset.k + position.z;
+			next_rest_position.x = offset.i + position.x;
+			next_rest_position.y = offset.j + position.y;
+			next_rest_position.z = offset.k + position.z;
+
+			// Carry the motion caused by the constraints into the next step.
 			node->velocity.i = (position.x - node->position.x) * inverse_dt;
 			node->velocity.j = (position.y - node->position.y) * inverse_dt;
 			node->velocity.k = (position.z - node->position.z) * inverse_dt;
@@ -328,7 +335,8 @@ void __stdcall antenna_simulate(s_chain_record *record, s_chain_definition *defi
 // Gets the place and direction of the marker an antenna hangs from. If that has moved by more than 1 unit
 // along an axis since the last call, all nodes move with it, so that the antenna is not torn out of shape.
 // @retail 0x116750
-void antenna_follow_marker(s_chain_record *record, s_chain_definition *definition, s_location *location, point3f *origin, vector3f *direction)
+void antenna_follow_marker(s_chain_record *record, s_chain_definition *definition,
+	s_location *location, point3f *origin, vector3f *direction)
 {
 	s_object_marker marker;
 	object_find_markers(record->object_index, definition->marker_name, &marker, 1, false);
@@ -336,7 +344,9 @@ void antenna_follow_marker(s_chain_record *record, s_chain_definition *definitio
 	*direction = marker.matrix.forward;
 	location_find_for_position(location, &marker.matrix.position);
 	vector3f delta = { origin->x - record->origin.x, origin->y - record->origin.y, origin->z - record->origin.z };
-	if (fabs(delta.i) > k_antenna_marker_teleport_distance || fabs(delta.j) > k_antenna_marker_teleport_distance || fabs(delta.k) > k_antenna_marker_teleport_distance)
+	if (fabs(delta.i) > k_antenna_marker_teleport_distance ||
+		fabs(delta.j) > k_antenna_marker_teleport_distance ||
+		fabs(delta.k) > k_antenna_marker_teleport_distance)
 	{
 		for (short i = 0; i < definition->segment_count + 1; ++i)
 		{

@@ -5,46 +5,11 @@
 
 #include "base_definitions.h"
 #include "data_array.h"
-#include <stddef.h>
 #include <string.h>
 #include "fixed_hash_table.h"
-#include "layout_checks.h"
+#include "fixed_hash_table_layout.h"
 
-/* A node. next is the next node of its bucket or of the free list, and data holds data_size bytes. The key is
-   only a pointer or a value: the table does not copy what it points to. */
-struct hash_node
-{
-	void *key;
-	dword hash;
-	hash_node *next;
-	byte data[1];
-};
-CHECK_OFFSET(hash_node, data, 0xc);
-
-typedef dword (__stdcall *hash_table_hash_proc)(const void *key);
-typedef bool (__stdcall *hash_table_compare_proc)(const void *key_a, const void *key_b);
-
-enum
-{
-	k_hash_table_name_length = 0x20
-};
-
-struct hash_table
-{
-	char name[k_hash_table_name_length];
-	dword bucket_count;
-	long maximum_count;
-	long data_size;
-	hash_table_hash_proc hash_proc;
-	hash_table_compare_proc compare_proc;
-	c_data_allocator *allocator;
-	hash_node *free_list;
-	hash_node *buckets[1];
-};
-CHECK_OFFSET(hash_table, buckets, 0x3c);
-CHECK_SIZE(hash_table, 0x40);
-
-/* Empties the table and puts every node on the free list. A node has 12 bytes before its data. */
+// The nodes start just past the last bucket. Link them in reverse order.
 // @retail 0x13e210
 void hash_table_initialize(hash_table *table)
 {
@@ -61,6 +26,7 @@ void hash_table_initialize(hash_table *table)
 	}
 }
 
+// Keep allocation out of line in the original build.
 __declspec(noinline) hash_table *fixed_hash_table_allocate(const char *name, long data_size, long bucket_count,
 	hash_table_hash_proc hash_proc, hash_table_compare_proc compare_proc,
 	long maximum_count, c_data_allocator *allocator);
@@ -88,8 +54,7 @@ hash_table *fixed_hash_table_allocate(const char *name, long data_size, long buc
 	return table;
 }
 
-/* Adds a copy of data under a key; false when the table is full. It does not look for the key first: a second
-   entry with the same key hides the first one until it is removed. */
+// A duplicate key hides the older entry until the new one is removed. A full table rejects the insert.
 // @retail 0x13e270
 bool hash_table_insert_copy(hash_table *table, void *key, const void *data)
 {
@@ -123,8 +88,7 @@ hash_node *hash_table_lookup_node(hash_table *table, void *key)
 	return NULL;
 }
 
-/* Removes the node that holds the key and returns it to the free list; false when there is none. The key is
-   read through a volatile pointer to match the original's code. */
+// Return the first matching node to the free list.
 // @retail 0x13e320
 bool hash_table_remove(hash_table *table, void *key)
 {
@@ -133,6 +97,7 @@ bool hash_table_remove(hash_table *table, void *key)
 	hash_node *previous = NULL;
 	for (hash_node *node = table->buckets[bucket]; node; node = node->next)
 	{
+		// The key is read through a volatile pointer to match the original's code.
 		if (table->compare_proc(*(void *volatile *)&key, node->key))
 		{
 			if (!previous)

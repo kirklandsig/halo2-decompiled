@@ -131,13 +131,16 @@ enum e_bitmap_kind
 struct s_bitmap_tag
 {
 	short kind;
-	byte unknown02[0x3c - 2];
+	byte unknown02[0x38 - 2];
+	short sprite_border;
+	byte unknown3a[2];
 	long sequence_count;
 	s_bitmap_sequence *sequences;
 	long bitmap_count;
 	s_bitmap_element *bitmaps;
 };
 CHECK_SIZE(s_bitmap_tag, 0x4c);
+CHECK_OFFSET(s_bitmap_tag, sprite_border, 0x38);
 CHECK_OFFSET(s_bitmap_tag, sequence_count, 0x3c);
 CHECK_OFFSET(s_bitmap_tag, sequences, 0x40);
 CHECK_OFFSET(s_bitmap_tag, bitmap_count, 0x44);

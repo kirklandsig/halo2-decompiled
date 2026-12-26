@@ -30533,3 +30533,4 @@ field	s_hill_game_options_view.is_game_ending	s_current_game.finish_countdown_st
 identifier	s_hill_player_iterator	s_player_iterator
 field	s_hill_player_iterator.index	s_player_iterator.datum_index
 field	s_hill_player_iterator.absolute_index	s_player_iterator.index
+field	s_firing_position_source_record.unknown00	point

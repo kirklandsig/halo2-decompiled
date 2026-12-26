@@ -17,8 +17,8 @@
 #include "unit_weapon_views.h"
 #include "actor_shared_records.h"
 #include "normalize3d.h"
+#include "x87_round.h"
 #include "structure_cluster_visibility.h"
-
 #include "vocalization_selection.h"
 #include "character_tag_accessors.h"
 #include "actor_behavior_target_search.h"
@@ -41,7 +41,13 @@
 
 enum
 {
-	k_pathfinding_edge_none = 0xffff
+	k_pathfinding_edge_none = 0xffff,
+	k_owner_hash_byte_mask = 0xff,
+	k_owner_hash_shift = 2,
+	k_search_visible_count = 7,
+	k_search_seen_count_limit = 4,
+	// Eleven rules and a zero-filled entry that ends the walk.
+	k_firing_position_pre_evaluator_count = 12
 };
 
 enum e_firing_position_search_type
@@ -69,15 +75,6 @@ enum e_firing_position_search_flags
 	k_firing_position_search_avoid_hazard_flag = 1 << _firing_position_search_avoid_hazard,
 	k_firing_position_search_reposition_flag = 1 << _firing_position_search_reposition,
 	k_firing_position_search_after_search_flag = 1 << _firing_position_search_after_search
-};
-
-enum e_firing_position_visibility
-{
-	_visibility_clear = 0,
-	_visibility_partial = 1,
-	_visibility_blocked_near = 2,
-	_visibility_blocked_near_target = 3,
-	_visibility_blocked = 4
 };
 
 enum e_cover_side
@@ -115,20 +112,13 @@ enum e_aim_origin_mode
 	_aim_origin_weapon_offset = 3
 };
 
-enum e_visibility_probe_mode
-{
-	_visibility_probe_single = 0,
-	_visibility_probe_source_sides = 1
-};
-
+#define k_datum_index_mask 0xffff
 #define k_firing_position_cluster_lookup_flag 8
 #define k_firing_position_cover_flag 0x10
-#define k_firing_position_dynamic_flag 0x8000
 #define k_pathfinding_edge_cover_flag 8
 #define k_order_target_player_flag 0x10
 #define k_order_use_linked_squad_flag 0x20
 #define k_character_movement_stay_near_allies_flag 4
-#define k_character_weapon_crouch_flag 2
 
 #define k_real_epsilon 0.0001f
 #define k_real_maximum 3.4028235e38f
@@ -143,94 +133,55 @@ enum e_visibility_probe_mode
 #define k_clearance_line_distance_squared 12.25f
 #define k_ally_proximity_falloff_reciprocal 0.083333336f
 #define k_search_visibility_approach_distance 6.f
+#define k_search_unseen_seconds 10.f
+#define k_sight_near_source_distance 1.f
+#define k_hazard_bonus_margin 2.5f
+#define k_hazard_approach_distance 3.f
+#define k_cover_trace_distance 0.35f
+#define k_cover_peek_setback 0.15f
+#define k_cover_peek_side_offset 0.25f
+#define k_center_cover_aim_drop 0.1f
+#define k_inspection_falloff_distance 20.f
+#define k_inspection_minimum_gain 7.5f
+#define k_search_target_distance_limit 20.f
+#define k_threat_full_clearance_fraction 0.8f
+#define k_weapon_full_range_fraction 0.8f
+#define k_preferred_range_margin 2.f
+#define k_ally_full_bonus_distance 3.f
+#define k_ally_proximity_limit 15.f
+#define k_flight_access_bonus 15.f
+#define k_concealment_maximum_bonus 15.f
+#define k_reposition_clear_view_bonus 10.f
+#define k_inspection_clear_view_bonus 20.f
+#define k_combat_clear_view_bonus 15.f
+#define k_optional_clear_view_bonus 6.f
 
-typedef bool (__stdcall *firing_position_evaluate_proc)(long, s_firing_position_search_context *, s_firing_position_candidate *);
-typedef void (__stdcall *firing_position_pre_evaluate_proc)(long, s_firing_position_search_context *, short, s_firing_position_candidate *);
+typedef void (__stdcall *firing_position_pre_evaluate_proc)(
+	long, s_firing_position_search_context *, short, s_firing_position_candidate *);
 
-/* A rule for all candidates. flags has a bit for each type of search that it applies to. */
+/* A rule for all candidates. flags selects the search types that use the rule. */
 struct firing_position_pre_evaluator
 {
 	short flags;
 	firing_position_pre_evaluate_proc proc;
 };
 
-/* Each rule returns whether the candidate remains valid. Without a candidate it adds its maximum bonus
-   to remaining_score_bonus or returns false to prevent an early stop. */
-struct firing_position_post_evaluator
-{
-	short flags;
-	firing_position_evaluate_proc proc;
-};
-
 s_firing_position_candidate *g_firing_position_candidate_table;
-extern firing_position_pre_evaluator g_firing_position_pre_evaluator_table[12];
+extern firing_position_pre_evaluator g_firing_position_pre_evaluator_table[k_firing_position_pre_evaluator_count];
 
-void __stdcall firing_position_apply_common_scores(long actor_index, s_firing_position_search_context *context, short count, s_firing_position_candidate *positions);
-void __stdcall firing_position_score_weapon_range(long actor_index, s_firing_position_search_context *context, short count, s_firing_position_candidate *positions);
-void __stdcall firing_position_score_squad_spacing(long actor_index, s_firing_position_search_context *context, short count, s_firing_position_candidate *positions);
-void __stdcall firing_position_score_cover_edges(long actor_index, s_firing_position_search_context *context, short count, s_firing_position_candidate *positions);
-bool __stdcall firing_position_score_access(long actor_index, s_firing_position_search_context *context, s_firing_position_candidate *position);
-
-/* The fields of an actor that the rules read. predicted_hazard_position is where the hazard will be in 1.5
-   seconds, and hazard_midpoint lies halfway to it. */
-struct s_actor_firing_view
-{
-	byte unknown000[0x18];
-	long unit_index;
-	byte unknown01c[0x24 - 0x1c];
-	short team;
-	byte unknown026[0x30 - 0x26];
-	long squad_index;
-	byte unknown034[0x54 - 0x34];
-	long character_index;
-	byte unknown058[0x238 - 0x58];
-	point3f position;
-	byte unknown244[0x26c - 0x244];
-	long vehicle_index;
-	byte unknown270[0x36c - 0x270];
-	real hazard_radius;
-	point3f hazard_position;
-	byte unknown37c[0x388 - 0x37c];
-	point3f predicted_hazard_position;
-	real hazard_distance;
-	real hazard_midpoint_distance_squared;
-	real hazard_bounds_radius;
-	point3f hazard_midpoint;
-	byte unknown3ac[0x888 - 0x3ac];
-};
-
-/* The movement settings of a character. Flag 4 makes it stay near allies. */
-struct s_character_cover
+// Read all 32 flag bits here. s_character_movement_view exposes only the low byte.
+struct s_character_movement_flags
 {
 	dword flags;
 };
+CHECK_OFFSET(s_character_definition, movement_settings, 0x5c);
 
-struct s_character_cover_view
-{
-	byte unknown00[8];
-	long parent_tag_index;
-	byte unknown0c[0x5c - 0xc];
-	long cover_count;
-	s_character_cover *cover;
-};
+// Dynamic positions use the world transform of a cover marker.
+CHECK_SIZE(s_object_marker, 0x70);
+CHECK_OFFSET(s_object_marker, matrix.up, 0x54);
+CHECK_OFFSET(s_object_marker, matrix.position, 0x60);
 
-/* A cover marker: where a position of a dynamic set has its cover (cover_markers of the search). */
-struct s_firing_cover_view
-{
-	byte unknown00[0x54];
-	vector3f normal;
-	point3f point;
-	byte unknown6c[0x70 - 0x6c];
-};
-
-struct s_unit_actor_view
-{
-	byte unknown000[0x12c];
-	long actor_index;
-};
-
-/* What actor_get_style returns. weapon_range_override is 0 or the number of a range setting plus
-   1, and takes the place of default_index. */
+// A positive weapon_range_override selects the range setting numbered one less than the override.
 struct s_firing_style_view
 {
 	byte unknown00[0x24];
@@ -243,7 +194,7 @@ struct s_firing_style_view
 // @retail 0x25dd20
 long __stdcall firing_position_hash_owner_key(long key)
 {
-	return (key & 0xff) << 2;
+	return (key & k_owner_hash_byte_mask) << k_owner_hash_shift;
 }
 
 // @retail 0x25dd30
@@ -262,7 +213,7 @@ void __stdcall firing_position_apply_common_scores(
 	short count,
 	s_firing_position_candidate *positions)
 {
-	s_actor_firing_view *actor = (s_actor_firing_view *)actor_get(actor_index);
+	s_actor_view *actor = actor_get(actor_index);
 
 	for (short position_index = 0; position_index < count; position_index++)
 	{
@@ -273,6 +224,7 @@ void __stdcall firing_position_apply_common_scores(
 			continue;
 		}
 
+		// Skip recent positions unless this search can reconsider flagged candidates.
 		if (firing_position_is_in_history(actor_index, position->reference))
 		{
 			position->is_flagged = true;
@@ -292,16 +244,16 @@ void __stdcall firing_position_apply_common_scores(
 
 			vector3d_from_points3d(&actor->hazard_position, &actor->predicted_hazard_position, &segment);
 			vector3d_from_points3d(&actor->hazard_midpoint, &position->position, &offset);
-			reach = actor->hazard_bounds_radius + 2.5f;
-			// Only points inside this bound earn a clearance bonus. It rises to 20 at 2.5 units
-			// outside the hazard radius. Points inside the hazard are flagged.
+			reach = actor->hazard_bounds_radius + k_hazard_bonus_margin;
+
+			// Only candidates near the predicted path can earn the clearance bonus.
 			if (length_sq3f(&offset) < reach * reach)
 			{
-				real distance;
+				real hazard_distance;
 
 				if ((real)sqrt(length_sq3f(&segment)) > 0.f)
 				{
-					distance = point_to_segment_distance_squared(&position->position, &actor->hazard_position, &segment);
+					hazard_distance = point_to_segment_distance_squared(&position->position, &actor->hazard_position, &segment);
 				}
 				else
 				{
@@ -309,11 +261,12 @@ void __stdcall firing_position_apply_common_scores(
 
 					vector3d_from_points3d(&position->position, &actor->hazard_position, &delta);
 					// The original compares plain distance with squared radii for a stationary hazard.
-					distance = (real)sqrt(length_sq3f(&delta));
+					hazard_distance = (real)sqrt(length_sq3f(&delta));
 				}
 
+				// Flag positions inside the hazard. Just outside, the bonus rises to 20.
 				real bonus = 0.f;
-				if (actor->hazard_radius * actor->hazard_radius > distance)
+				if (actor->hazard_radius * actor->hazard_radius > hazard_distance)
 				{
 					position->is_flagged = true;
 					if (!context->allows_flagged_positions)
@@ -322,9 +275,10 @@ void __stdcall firing_position_apply_common_scores(
 						continue;
 					}
 				}
-				else if ((actor->hazard_radius + 2.5f) * (actor->hazard_radius + 2.5f) > distance)
+				else if ((actor->hazard_radius + k_hazard_bonus_margin) *
+					(actor->hazard_radius + k_hazard_bonus_margin) > hazard_distance)
 				{
-					bonus = ((real)sqrt(distance) - actor->hazard_radius) * 8.f;
+					bonus = ((real)sqrt(hazard_distance) - actor->hazard_radius) * 8.f;
 				}
 				else
 				{
@@ -334,7 +288,7 @@ void __stdcall firing_position_apply_common_scores(
 			}
 
 			// If the actor is nearby but clear, flag an initial 3-unit move into the hazard's path.
-			reach = actor->hazard_bounds_radius + 3.f;
+			reach = actor->hazard_bounds_radius + k_hazard_approach_distance;
 			if (reach * reach > actor->hazard_midpoint_distance_squared && actor->hazard_distance > actor->hazard_radius)
 			{
 				real radius = actor->hazard_radius;
@@ -343,7 +297,7 @@ void __stdcall firing_position_apply_common_scores(
 				{
 					vector3f movement;
 
-					vector3f_scale(&position->initial_travel_direction, 3.f, &movement);
+					vector3f_scale(&position->initial_travel_direction, k_hazard_approach_distance, &movement);
 					if (length_sq3f(&movement) > k_real_epsilon)
 					{
 						real movement_radius = actor->hazard_radius;
@@ -363,10 +317,10 @@ void __stdcall firing_position_apply_common_scores(
 			}
 		}
 
-		// Score distance from exclusion spheres, up to 10 points outside their radii.
+		// Use the smallest fraction of a sphere radius, capped at one.
 		if (context->sphere_count > 0)
 		{
-			real nearest = 1.f;
+			real nearest_ratio_squared = 1.f;
 
 			for (short j = 0; j < context->sphere_count; j++)
 			{
@@ -378,20 +332,22 @@ void __stdcall firing_position_apply_common_scores(
 				{
 					ratio = length_sq3f(&delta) / (context->spheres[j].radius * context->spheres[j].radius);
 				}
-				if (nearest > ratio)
+				if (nearest_ratio_squared > ratio)
 				{
-					nearest = ratio;
+					nearest_ratio_squared = ratio;
 				}
 			}
 
 			real bonus = 10.f;
-			if (1.f > nearest)
+			if (1.f > nearest_ratio_squared)
 			{
-				bonus = (real)sqrt(nearest) * 10.f;
+				bonus = (real)sqrt(nearest_ratio_squared) * 10.f;
 			}
 			position->score += bonus;
 		}
 	}
+
+	// Reward positions with the requested uses and areas suited to actors on foot.
 	for (short flag_position_index = 0; flag_position_index < count; flag_position_index++)
 	{
 		s_firing_position_candidate *position = &positions[flag_position_index];
@@ -411,6 +367,7 @@ void __stdcall firing_position_apply_common_scores(
 		}
 	}
 
+	// Measure from the unit even when the vehicle supplies the heading and speed.
 	if (context->prefers_forward_positions)
 	{
 		s_slot_object_view *object;
@@ -475,6 +432,7 @@ void __stdcall firing_position_apply_common_scores(
 		}
 	}
 
+	// Compare both halves of the preferred reference together.
 	if (context->has_preferred_position)
 	{
 		for (short preferred_position_index = 0; count > preferred_position_index; preferred_position_index++)
@@ -489,24 +447,24 @@ void __stdcall firing_position_apply_common_scores(
 	}
 }
 
-/* A dynamic position needs a marker whose normal points less than 45 degrees away from the direction
-   from the target to the position. Converts the marker to the position's local coordinates. */
+// The marker's up axis is the cover normal. Accept it within 45 degrees of the direction
+// from the target, then express the point and normal in the path node's frame.
 static __forceinline bool firing_position_cover_side(s_firing_position_search_context *context, s_firing_position_candidate *position,
 	point3f *point, vector3f *normal, char *side)
 {
-	s_firing_cover_view *covers = (s_firing_cover_view *)context->cover_markers;
+	s_object_marker *markers = (s_object_marker *)context->cover_markers;
 
-	if (!covers)
+	if (!markers)
 	{
 		return false;
 	}
 
 	short cover_index = position->reference.entry_index;
 
-	*normal = covers[cover_index].normal;
+	*normal = markers[cover_index].matrix.up;
 	if (dot3f(&position->direct_target_direction, normal) > k_cosine_45_degrees)
 	{
-		if (!path_node_point_from_world(position->definition->output_index, &covers[cover_index].point, point) ||
+		if (!path_node_point_from_world(position->definition->output_index, &markers[cover_index].matrix.position, point) ||
 			!path_node_vector_from_world(position->definition->output_index, normal, normal))
 		{
 			return false;
@@ -549,7 +507,7 @@ void __stdcall firing_position_score_cover_edges(
 		}
 
 		// Find a cover corner along a scenario pathfinding edge, or validate a dynamic cover marker.
-		if (!(position->reference.block_or_type & k_firing_position_dynamic_flag))
+		if (!(position->reference.block_or_type & k_dynamic_firing_position_flag))
 		{
 			s_pathfinding_data *pathfinding = (s_pathfinding_data *)pathfinding_get_current_block();
 			vector3f direction;
@@ -563,8 +521,9 @@ void __stdcall firing_position_score_cover_edges(
 			direction.i = position->direct_target_direction.i * -1.f;
 			direction.j = position->direct_target_direction.j * -1.f;
 			direction.k = position->direct_target_direction.k * -1.f;
-			if (!path_trace_sectors(position->definition->sector_index, (point3f *)position->definition, (s_path_trace_result *)&trace, pathfinding,
-					(point3f *)position->definition, NONE, &direction, 0.35f, 0) ||
+			if (!path_trace_sectors(position->definition->sector_index, &position->definition->position,
+					(s_path_trace_result *)&trace, pathfinding, &position->definition->position, NONE,
+					&direction, k_cover_trace_distance, 0) ||
 				!trace.blocked || trace.edge_index == k_pathfinding_edge_none ||
 				!(pathfinding->edges[trace.edge_index].flags_and_surface_index[1] & k_pathfinding_edge_cover_flag))
 			{
@@ -593,8 +552,9 @@ void __stdcall firing_position_score_cover_edges(
 		position->cover_point = point;
 		position->cover_normal = normal;
 		position->score += 4.f;
-		if (!(position->reference.block_or_type & k_firing_position_dynamic_flag) && context->has_point &&
-			(((s_firing_position_request *)context)->type == _firing_position_search_combat || ((s_firing_position_request *)context)->type == _firing_position_search_inspection) &&
+		if (!(position->reference.block_or_type & k_dynamic_firing_position_flag) && context->has_point &&
+			(((s_firing_position_request *)context)->type == _firing_position_search_combat ||
+				((s_firing_position_request *)context)->type == _firing_position_search_inspection) &&
 			(side == _cover_side_right || side == _cover_side_left))
 		{
 			point3f peek_point;
@@ -603,20 +563,20 @@ void __stdcall firing_position_score_cover_edges(
 			perpendicular.i = 0.f - normal.j;
 			perpendicular.j = normal.i;
 			perpendicular.k = 0.f;
-			peek_point.x = point.x - normal.i * 0.15f;
-			peek_point.y = point.y - normal.j * 0.15f;
-			peek_point.z = point.z - normal.k * 0.15f;
+			peek_point.x = point.x - normal.i * k_cover_peek_setback;
+			peek_point.y = point.y - normal.j * k_cover_peek_setback;
+			peek_point.z = point.z - normal.k * k_cover_peek_setback;
 			switch (side)
 			{
 			case _cover_side_right:
-				peek_point.x -= perpendicular.i * 0.25f;
-				peek_point.y -= perpendicular.j * 0.25f;
-				peek_point.z -= perpendicular.k * 0.25f;
+				peek_point.x -= perpendicular.i * k_cover_peek_side_offset;
+				peek_point.y -= perpendicular.j * k_cover_peek_side_offset;
+				peek_point.z -= perpendicular.k * k_cover_peek_side_offset;
 				break;
 			case _cover_side_left:
-				peek_point.x += (perpendicular.i * 0.25f);
-				peek_point.y += perpendicular.j * 0.25f;
-				peek_point.z += perpendicular.k * 0.25f;
+				peek_point.x += (perpendicular.i * k_cover_peek_side_offset);
+				peek_point.y += perpendicular.j * k_cover_peek_side_offset;
+				peek_point.z += perpendicular.k * k_cover_peek_side_offset;
 				break;
 			}
 			path_node_point_to_world(position->definition->output_index, &peek_point, &position->position);
@@ -651,7 +611,7 @@ void __stdcall firing_position_score_inspection_range(
 			}
 			else
 			{
-				real difference = preferred_distance + 20.f - position->target_path_distance;
+				real difference = preferred_distance + k_inspection_falloff_distance - position->target_path_distance;
 				if (difference > 0.f)
 				{
 					bonus = difference;
@@ -675,11 +635,12 @@ void __stdcall firing_position_score_search_area(
 {
 	long prop_ref_index = NONE;
 	short cached_zone_index = NONE;
-	short cached_area = NONE;
-	bool cached_result = false;
+	short cached_area_index = NONE;
+	bool cached_area_visited = false;
 	bool score_direct_direction = false;
 	bool score_path_direction = false;
 
+	// Compare directions only when the search supplied a nonzero preference.
 	if (context->has_preferred_direction && length_sq3f(&context->preferred_direction) > 0.f)
 	{
 		score_direct_direction = context->needs_direct_target_direction;
@@ -695,13 +656,13 @@ void __stdcall firing_position_score_search_area(
 	{
 		s_firing_position_candidate *position = &positions[i];
 
-		// Flag positions in already-visited areas; dynamic positions always count as visited.
+		// Reuse the last area test. Dynamic positions always count as visited.
 		if (prop_ref_index != NONE)
 		{
 			short zone_index = position->reference.block_or_type;
-			bool blocked = true;
+			bool visited = true;
 
-			if (!(zone_index & k_firing_position_dynamic_flag))
+			if (!(zone_index & k_dynamic_firing_position_flag))
 			{
 				short area = NONE;
 				s_reference reference = position->reference;
@@ -711,16 +672,16 @@ void __stdcall firing_position_score_search_area(
 					area = position_definition->area_index;
 				}
 
-				if (zone_index != cached_zone_index || area != cached_area)
+				if (zone_index != cached_zone_index || area != cached_area_index)
 				{
-					cached_result = prop_search_has_visited_area(prop_node_get(prop_ref_index)->prop_index, zone_index, area);
+					cached_area_visited = prop_search_has_visited_area(prop_node_get(prop_ref_index)->prop_index, zone_index, area);
 					cached_zone_index = zone_index;
-					cached_area = area;
+					cached_area_index = area;
 				}
-				blocked = cached_result;
+				visited = cached_area_visited;
 			}
 
-			if (blocked)
+			if (visited)
 			{
 				position->is_flagged = true;
 				if (!context->allows_flagged_positions)
@@ -744,7 +705,8 @@ void __stdcall firing_position_score_search_area(
 			{
 				if (context->travel_score_range > position->approach_length)
 				{
-					approach_bonus = (context->travel_score_range - position->approach_length) * (1.f / (context->travel_score_range * 0.5f)) * approach_bonus;
+					approach_bonus = (context->travel_score_range - position->approach_length) *
+						(1.f / (context->travel_score_range * 0.5f)) * approach_bonus;
 				}
 				else
 				{
@@ -756,9 +718,9 @@ void __stdcall firing_position_score_search_area(
 			if (context->has_point)
 			{
 				// Proximity earns up to 5. At 20 units or more only followers escape a flag.
-				if (20.f > position->target_path_distance)
+				if (k_search_target_distance_limit > position->target_path_distance)
 				{
-					position->score = (20.f - position->target_path_distance) * 0.25f + position->score;
+					position->score = (k_search_target_distance_limit - position->target_path_distance) * 0.25f + position->score;
 				}
 				else if (!context->is_following_leader)
 				{
@@ -798,6 +760,7 @@ void __stdcall firing_position_score_search_area(
 					position->score += direction_bonus;
 				}
 
+				// Test the straight bearing separately, even when the path starts in the preferred direction.
 				if (score_direct_direction)
 				{
 					real dot = dot3f(&position->direct_target_direction, &context->preferred_direction);
@@ -858,7 +821,8 @@ void __stdcall firing_position_weight_alignment(
 }
 
 // Nothing up to the smallest travel distance, 8 at twice that, and down to 0 at the greatest.
-static inline real firing_position_travel_bonus(s_firing_position_search_context const *context, s_firing_position_candidate const *position)
+static inline real firing_position_travel_bonus(
+	s_firing_position_search_context const *context, s_firing_position_candidate const *position)
 {
 	real bonus = 0.f;
 	if (context->minimum_travel_distance > position->approach_length)
@@ -871,7 +835,8 @@ static inline real firing_position_travel_bonus(s_firing_position_search_context
 	}
 	else if (context->travel_score_range > position->approach_length)
 	{
-		bonus = (context->travel_score_range - position->approach_length) * 8.f / (context->travel_score_range - context->minimum_travel_distance * 2.f);
+		bonus = (context->travel_score_range - position->approach_length) * 8.f /
+			(context->travel_score_range - context->minimum_travel_distance * 2.f);
 	}
 	return bonus;
 }
@@ -903,7 +868,8 @@ void __stdcall firing_position_score_reposition_distance(
 				}
 				else if (context->preferred_target_distance * context->preferred_target_distance > position->target_distance_squared)
 				{
-					distance_bonus = (real)((sqrt(position->target_distance_squared) - context->minimum_target_distance) * 10.f / (context->preferred_target_distance - context->minimum_target_distance));
+					distance_bonus = (real)((sqrt(position->target_distance_squared) - context->minimum_target_distance) *
+						10.f / (context->preferred_target_distance - context->minimum_target_distance));
 				}
 				else
 				{
@@ -950,7 +916,7 @@ void __stdcall firing_position_score_area_proximity(
 
 			if (position->is_valid)
 			{
-				if ((position->reference.block_or_type & k_firing_position_dynamic_flag) ||
+				if ((position->reference.block_or_type & k_dynamic_firing_position_flag) ||
 					position->reference.block_or_type != context->required_zone_index ||
 					position->definition->area_index != context->required_area_index)
 				{
@@ -979,13 +945,13 @@ void __stdcall firing_position_score_target_proximity(
 
 		if (position->is_valid)
 		{
-			real value = position->target_path_distance * k_target_proximity_distance_reciprocal;
-			value = (1.f - value) * 8.f;
-			if (0.f > value)
+			real proximity_bonus = position->target_path_distance * k_target_proximity_distance_reciprocal;
+			proximity_bonus = (1.f - proximity_bonus) * 8.f;
+			if (0.f > proximity_bonus)
 			{
-				value = 0.f;
+				proximity_bonus = 0.f;
 			}
-			position->score = value + position->score;
+			position->score = proximity_bonus + position->score;
 		}
 	}
 }
@@ -1011,7 +977,7 @@ void __stdcall firing_position_score_threat_clearance(
 
 				if (position->path_clearance < k_real_maximum)
 				{
-					clearance_ratio = position->path_clearance / (context->target_distance * 0.8f);
+					clearance_ratio = position->path_clearance / (context->target_distance * k_threat_full_clearance_fraction);
 				}
 				else
 				{
@@ -1055,7 +1021,7 @@ void __stdcall firing_position_score_weapon_range(
 	// Fall back to the shortest-range weapon held by a biped rider when the actor has no weapon settings.
 	if (!weapon)
 	{
-		s_actor_firing_view *actor = (s_actor_firing_view *)actor_get(actor_index);
+		s_actor_view *actor = actor_get(actor_index);
 		s_object_child_iterator iterator;
 
 		if (actor->vehicle_index == NONE)
@@ -1076,9 +1042,9 @@ void __stdcall firing_position_score_weapon_range(
 				if (unit_weapon_index != NONE)
 				{
 					long tag_index = unit_weapon_view_get(unit_weapon_index)->tag_index;
-					long owner_index = ((s_unit_actor_view *)unit)->actor_index;
-					s_character_weapon_settings *candidate = (s_character_weapon_settings *)actor_get_character_weapon_settings(owner_index != NONE ? owner_index : actor_index,
-						tag_index);
+					long owner_index = ((s_slot_object_view *)unit)->actor_index;
+					s_character_weapon_settings *candidate = (s_character_weapon_settings *)
+						actor_get_character_weapon_settings(owner_index != NONE ? owner_index : actor_index, tag_index);
 
 					if (candidate && (!weapon || weapon->maximum_firing_range > candidate->maximum_firing_range))
 					{
@@ -1101,9 +1067,9 @@ void __stdcall firing_position_score_weapon_range(
 
 	if (style)
 	{
-		short mode = style->weapon_range_override <= 0 ? style->default_index : style->weapon_range_override - 1;
+		short range_index = style->weapon_range_override <= 0 ? style->default_index : style->weapon_range_override - 1;
 
-		switch (mode)
+		switch (range_index)
 		{
 		case _weapon_range_first_override:
 			maximum_range = weapon->first_override_maximum_range;
@@ -1125,18 +1091,19 @@ void __stdcall firing_position_score_weapon_range(
 			continue;
 		}
 
-		// Score target distance against maximum and preferred weapon ranges, and matching path node bindings.
+		// First compare straight-line range with the limit for firing.
 		if (context->has_point)
 		{
 			real distance = (real)sqrt(position->target_distance_squared);
 
 			if (weapon->maximum_firing_range > 0.f)
 			{
-				real range = weapon->maximum_firing_range * 0.8f;
+				real full_bonus_range = weapon->maximum_firing_range * k_weapon_full_range_fraction;
 
-				position->score += range > distance ? 10.f : 10.f * (range / distance);
+				position->score += full_bonus_range > distance ? 10.f : 10.f * (full_bonus_range / distance);
 			}
 
+			// When a minimum applies, use the smaller margin to either end of the preferred range.
 			if (maximum_range > 0.f && maximum_range > distance)
 			{
 				real margin;
@@ -1151,13 +1118,13 @@ void __stdcall firing_position_score_weapon_range(
 					margin = distance - minimum_range;
 				}
 				real bonus = 0.f;
-				if (margin > 2.f)
+				if (margin > k_preferred_range_margin)
 				{
 					bonus = 10.f;
 				}
 				else if (margin > 0.f)
 				{
-					bonus = 10.f * (margin / 2.f);
+					bonus = 10.f * (margin / k_preferred_range_margin);
 				}
 				position->score += bonus;
 			}
@@ -1169,10 +1136,10 @@ void __stdcall firing_position_score_weapon_range(
 			}
 		}
 
-		// Score lateral clearance from forward projections onto clearance lines.
+		// Measure the nearest clearance line ahead of its origin.
 		if (context->clearance_line_count > 0)
 		{
-			real nearest = k_real_maximum;
+			real nearest_squared = k_real_maximum;
 
 			for (short j = 0; j < context->line_count; j++)
 			{
@@ -1180,35 +1147,35 @@ void __stdcall firing_position_score_weapon_range(
 				{
 					vector3f const *direction = &context->lines[j].direction;
 					vector3f offset;
-					real t;
+					real projection;
 
 					vector3d_from_points3d(&context->lines[j].point, &position->position, &offset);
-					t = dot3f(direction, &offset);
-					if (t > 0.f)
+					projection = dot3f(direction, &offset);
+					if (projection > 0.f)
 					{
 						vector3f closest;
-						real negative_projection = 0.f - t;
+						real negative_projection = 0.f - projection;
 
 						closest.i = direction->i * negative_projection + offset.i;
 						closest.j = direction->j * negative_projection + offset.j;
 						closest.k = negative_projection * direction->k + offset.k;
 						real length_squared = length_sq3f(&closest);
 
-						if (nearest > length_squared)
+						if (nearest_squared > length_squared)
 						{
-							nearest = length_squared;
+							nearest_squared = length_squared;
 						}
 					}
 				}
 			}
 
-			// Only forward projections onto clearance lines count. At 3.5 units the bonus jumps from
-			// a quarter of the distance to 6, also awarded when no projection qualifies.
+			// At 3.5 units the bonus jumps from a quarter of the distance to 6.
+			// No qualifying projection also earns 6.
 			real bonus = 6.f;
 
-			if (k_clearance_line_distance_squared > nearest)
+			if (k_clearance_line_distance_squared > nearest_squared)
 			{
-				bonus = (real)sqrt(nearest) * 0.25f;
+				bonus = (real)sqrt(nearest_squared) * 0.25f;
 			}
 			position->score += bonus;
 		}
@@ -1225,7 +1192,7 @@ void __stdcall firing_position_score_squad_spacing(
 	short count,
 	s_firing_position_candidate *positions)
 {
-	s_actor_firing_view *actor = (s_actor_firing_view *)actor_get(actor_index);
+	s_actor_view *actor = actor_get(actor_index);
 	short i;
 	bool scored_leader_proximity = false;
 
@@ -1239,7 +1206,7 @@ void __stdcall firing_position_score_squad_spacing(
 
 	if (context->has_point)
 	{
-		/* Written this way to match the original's code. */
+		/* Keep this weapon lookup out of line to match the original's code. */
 #pragma inline_depth(0)
 		s_character_weapon_settings *weapon = (s_character_weapon_settings *)actor_get_current_weapon_settings(actor_index);
 #pragma inline_depth()
@@ -1283,10 +1250,12 @@ void __stdcall firing_position_score_squad_spacing(
 	// Score proximity to a nonhostile squad leader when the squad order follows one.
 	if (actor->squad_index != NONE)
 	{
-		s_squad_datum *squad = (s_squad_datum *)(g_squads->data + (actor->squad_index & 0xffff) * sizeof(s_squad_datum));
-		s_scenario_order_follow_view *order = squad->order_index != NONE ? &((s_scenario_follow_orders_view *)g_scenario)->orders[squad->order_index] : NULL;
+		s_squad_datum *squad = (s_squad_datum *)(g_squads->data + (actor->squad_index & k_datum_index_mask) * sizeof(s_squad_datum));
+		s_scenario_order_follow_view *order = squad->order_index != NONE ?
+			&((s_scenario_follow_orders_view *)g_scenario)->orders[squad->order_index] : NULL;
 
-		if (order && ((order->flags & k_order_target_player_flag) || ((order->flags & k_order_use_linked_squad_flag) && order->linked_squad_index != NONE)) &&
+		if (order && ((order->flags & k_order_target_player_flag) ||
+			((order->flags & k_order_use_linked_squad_flag) && order->linked_squad_index != NONE)) &&
 			squad->target_object_index != NONE &&
 			!game_is_team_hostile(actor->team, object_get(squad->target_object_index)->team))
 		{
@@ -1324,7 +1293,7 @@ void __stdcall firing_position_score_squad_spacing(
 		}
 	}
 
-	// Score clearance from friendly and player lines of fire, and ally proximity if not following a leader.
+	// Check lines of fire from allies and players. Without a leader bonus, also score spacing.
 	if (context->firing_line_count > 0)
 	{
 		for (i = 0; i < count; i++)
@@ -1349,7 +1318,8 @@ void __stdcall firing_position_score_squad_spacing(
 
 				if (type == _search_line_ally || type == _search_line_player)
 				{
-					short result = ai_rate_firing_line_proximity(&context->lines[j].point, &context->lines[j].direction, &geometry->position, &distance, NULL);
+					short risk = ai_rate_firing_line_proximity(&context->lines[j].point,
+						&context->lines[j].direction, &geometry->position, &distance, NULL);
 
 					if (nearest > distance)
 					{
@@ -1357,27 +1327,28 @@ void __stdcall firing_position_score_squad_spacing(
 					}
 					if (context->lines[j].type == _search_line_ally)
 					{
-						if (ally_line_risk <= result)
+						if (ally_line_risk <= risk)
 						{
-							ally_line_risk = result;
+							ally_line_risk = risk;
 						}
 					}
 					else if (context->lines[j].type == _search_line_player)
 					{
-						if (player_line_risk <= result)
+						if (player_line_risk <= risk)
 						{
-							player_line_risk = result;
+							player_line_risk = risk;
 						}
 					}
 
 					// Only a clear firing line gets a second test for standing behind the ally
 					// as seen from the target.
-					if (result == _firing_line_clear && context->needs_direct_target_direction)
+					if (risk == _firing_line_clear && context->needs_direct_target_direction)
 					{
-						result = ai_rate_firing_line_proximity(&context->lines[j].point, &geometry->direct_target_direction, &geometry->position, NULL, NULL);
-						if (behind_ally_risk <= result)
+						risk = ai_rate_firing_line_proximity(&context->lines[j].point,
+							&geometry->direct_target_direction, &geometry->position, NULL, NULL);
+						if (behind_ally_risk <= risk)
 						{
-							behind_ally_risk = result;
+							behind_ally_risk = risk;
 						}
 					}
 				}
@@ -1385,8 +1356,12 @@ void __stdcall firing_position_score_squad_spacing(
 
 			// Avoiding players' lines takes priority over actors' lines for the first 10 points.
 			// The second test is worth up to 6 more.
-			positions[i].score += player_line_risk >= _firing_line_direct ? 0.f : player_line_risk >= _firing_line_near ? 1.5f : ally_line_risk >= _firing_line_direct ? 4.f : ally_line_risk >= _firing_line_near ? 6.5f : 10.f;
-			positions[i].score += behind_ally_risk >= _firing_line_direct ? 0.f : behind_ally_risk >= _firing_line_near ? 3.f : 6.f;
+			positions[i].score += player_line_risk >= _firing_line_direct ? 0.f :
+				player_line_risk >= _firing_line_near ? 1.5f :
+				ally_line_risk >= _firing_line_direct ? 4.f :
+				ally_line_risk >= _firing_line_near ? 6.5f : 10.f;
+			positions[i].score += behind_ally_risk >= _firing_line_direct ? 0.f :
+				behind_ally_risk >= _firing_line_near ? 3.f : 6.f;
 
 			// Without a leader bonus, characters that stay near allies earn 10 within 3 horizontal
 			// units of the nearest firing line origin, falling to zero at 15.
@@ -1394,25 +1369,29 @@ void __stdcall firing_position_score_squad_spacing(
 			{
 				long tag_index = actor->character_index;
 
+				// Inherit the first movement block defined by the character or a parent.
 				while (tag_index != NONE)
 				{
-					s_character_cover_view *character = (s_character_cover_view *)g_tag_instances[tag_index & 0xffff].bytes;
+					s_character_definition *character = (s_character_definition *)g_tag_instances[tag_index & k_datum_index_mask].bytes;
 
-					if (character->cover_count > 0)
+					if (character->movement_settings.count > 0)
 					{
-						if (character->cover && (character->cover->flags & k_character_movement_stay_near_allies_flag) && 15.f > nearest)
+						if (character->movement_settings.address &&
+							(((s_character_movement_flags *)character->movement_settings.address)->flags &
+								k_character_movement_stay_near_allies_flag) &&
+							k_ally_proximity_limit > nearest)
 						{
 							real ally_proximity_bonus = 10.f;
 
-							if (nearest > 3.f)
+							if (nearest > k_ally_full_bonus_distance)
 							{
-								ally_proximity_bonus *= 1.f - (nearest - 3.f) * k_ally_proximity_falloff_reciprocal;
+								ally_proximity_bonus *= 1.f - (nearest - k_ally_full_bonus_distance) * k_ally_proximity_falloff_reciprocal;
 							}
 							positions[i].score += ally_proximity_bonus;
 						}
 						break;
 					}
-					tag_index = character->parent_tag_index;
+					tag_index = character->parent_index;
 				}
 			}
 		}
@@ -1420,15 +1399,17 @@ void __stdcall firing_position_score_squad_spacing(
 }
 #pragma inline_depth(255)
 
+// Unlike actor_get, this lookup is forced inline for the flight access test.
 PRIVATE __forceinline s_actor_view *firing_position_get_actor(long actor_index)
 {
-	return (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
+	return (s_actor_view *)(g_actors->data + (actor_index & k_datum_index_mask) * sizeof(s_actor_view));
 }
 
 // For actors that fly there: gives 15 when they can fly straight to the position or to a flight point linked
 // to its area, else flags it.
 // @retail 0x25fb60
-bool __stdcall firing_position_score_access(long actor_index, s_firing_position_search_context *context, s_firing_position_candidate *position)
+bool __stdcall firing_position_score_access(
+	long actor_index, s_firing_position_search_context *context, s_firing_position_candidate *position)
 {
 	s_actor_view *actor = firing_position_get_actor(actor_index);
 
@@ -1438,13 +1419,14 @@ bool __stdcall firing_position_score_access(long actor_index, s_firing_position_
 	{
 		if (!position)
 		{
-			context->remaining_score_bonus += 15.f;
+			context->remaining_score_bonus += k_flight_access_bonus;
 		}
 		else if (position->is_valid)
 		{
-			if (firing_position_has_flight_access(context->flight_origin, actor->vehicle_index, position->definition, position->reference, &context->flight_point_cache))
+			if (firing_position_has_flight_access(context->flight_origin, actor->vehicle_index,
+				position->definition, position->reference, &context->flight_point_cache))
 			{
-				position->score += 15.f;
+				position->score += k_flight_access_bonus;
 			}
 			else
 			{
@@ -1482,25 +1464,26 @@ bool __stdcall firing_position_score_search_visibility(
 			short seen_count = 0;
 			long last_seen_time = NONE;
 			s_game_time_globals *game_time_globals = g_game_time_globals;
-			bool flag = true;
+			bool outside_clear_view = true;
 
-			// The original uses only the current tick or NONE for start and 7 or 0 for x.
-			// The time and count bonuses therefore give either zero or their full 10 and 20.
-			if (position->visibility_rating == _visibility_clear && position->approach_length < k_search_visibility_approach_distance)
+			// A nearby point in clear view counts as seven sightings on this tick.
+			// Every other point counts as unseen.
+			if (position->visibility_rating == _sight_clear && position->approach_length < k_search_visibility_approach_distance)
 			{
 				last_seen_time = current_time;
-				seen_count = 7;
-				flag = false;
+				seen_count = k_search_visible_count;
+				outside_clear_view = false;
 			}
 
+			// Prefer unseen positions. A stricter search also flags visible ones.
 			if (context->allows_visible_points)
 			{
-				if (flag)
+				if (outside_clear_view)
 				{
 					position->score += 15.f;
 				}
 			}
-			else if (!flag)
+			else if (!outside_clear_view)
 			{
 				position->is_flagged = true;
 				if (!context->allows_flagged_positions)
@@ -1511,7 +1494,8 @@ bool __stdcall firing_position_score_search_visibility(
 
 			if (position->is_valid)
 			{
-				real maximum_seconds = 10.f;
+				// These two bonuses are all or nothing with the sighting history above.
+				real maximum_seconds = k_search_unseen_seconds;
 				real time_bonus = 0.f;
 
 				if (last_seen_time != NONE)
@@ -1535,9 +1519,9 @@ use_full:
 				position->score += time_bonus;
 
 				real count_bonus = 0.f;
-				if (seen_count < 4)
+				if (seen_count < k_search_seen_count_limit)
 				{
-					count_bonus = (4 - seen_count) * 5.f;
+					count_bonus = (k_search_seen_count_limit - seen_count) * 5.f;
 				}
 				position->score += count_bonus;
 			}
@@ -1566,51 +1550,53 @@ bool __stdcall firing_position_score_concealment(
 	{
 		if (!position)
 		{
-			context->remaining_score_bonus += 15.f;
+			context->remaining_score_bonus += k_concealment_maximum_bonus;
 		}
 		else
 		{
 			real bonus = 0.f;
 
+			// A perch still earns some credit in plain sight.
 			if (position->is_perch)
 			{
 				switch (position->visibility_rating)
 				{
-				case _visibility_blocked_near:
-					bonus = 15.f;
+				case _sight_blocked_near_source:
+					bonus = k_concealment_maximum_bonus;
 					break;
-				case _visibility_blocked_near_target:
+				case _sight_blocked_near_target:
 					bonus = 8.f;
 					break;
-				case _visibility_clear:
-				case _visibility_partial:
+				case _sight_clear:
+				case _sight_partial:
 					bonus = 6.f;
 					break;
-				case _visibility_blocked:
+				case _sight_blocked:
 					bonus = 12.f;
 					break;
 				}
 			}
 			else
 			{
+				// Elsewhere only a cover edge excuses partial exposure.
 				switch (position->visibility_rating)
 				{
-				case _visibility_blocked_near:
+				case _sight_blocked_near_source:
 					bonus = 12.f;
 					break;
-				case _visibility_blocked:
+				case _sight_blocked:
 					bonus = 10.f;
 					break;
-				case _visibility_blocked_near_target:
+				case _sight_blocked_near_target:
 					bonus = 4.f;
 					break;
-				case _visibility_partial:
+				case _sight_partial:
 					if (position->definition->flags & k_firing_position_cover_flag)
 					{
 						break;
 					}
 					/* fall through */
-				case _visibility_clear:
+				case _sight_clear:
 					position->is_flagged = true;
 					if (!context->allows_flagged_positions)
 					{
@@ -1643,7 +1629,7 @@ bool __stdcall firing_position_score_reposition_visibility(
 	{
 		if (!position)
 		{
-			context->remaining_score_bonus += 10.f;
+			context->remaining_score_bonus += k_reposition_clear_view_bonus;
 		}
 		else
 		{
@@ -1651,15 +1637,15 @@ bool __stdcall firing_position_score_reposition_visibility(
 
 			switch (position->visibility_rating)
 			{
-			case _visibility_partial:
-			case _visibility_blocked:
+			case _sight_partial:
+			case _sight_blocked:
 				bonus = 2.f;
 				break;
-			case _visibility_clear:
-				bonus = 10.f;
+			case _sight_clear:
+				bonus = k_reposition_clear_view_bonus;
 				break;
-			case _visibility_blocked_near:
-			case _visibility_blocked_near_target:
+			case _sight_blocked_near_source:
+			case _sight_blocked_near_target:
 				bonus = 0.f;
 				break;
 			}
@@ -1688,7 +1674,7 @@ bool __stdcall firing_position_score_inspection_visibility(
 	{
 		if (!position)
 		{
-			context->remaining_score_bonus += 20.f;
+			context->remaining_score_bonus += k_inspection_clear_view_bonus;
 		}
 		else
 		{
@@ -1698,15 +1684,15 @@ bool __stdcall firing_position_score_inspection_visibility(
 
 			switch (position->visibility_rating)
 			{
-			case _visibility_clear:
-				bonus = 20.f;
+			case _sight_clear:
+				bonus = k_inspection_clear_view_bonus;
 				break;
-			case _visibility_partial:
+			case _sight_partial:
 				bonus = 10.f;
 				break;
 			default:
 				{
-					real maximum_distance = context->target_distance - 7.5f;
+					real maximum_distance = context->target_distance - k_inspection_minimum_gain;
 					if (maximum_distance < 0.f || position->target_distance_squared > maximum_distance * maximum_distance)
 					{
 						position->is_flagged = true;
@@ -1743,7 +1729,7 @@ bool __stdcall firing_position_score_combat_visibility(
 	{
 		if (!position)
 		{
-			context->remaining_score_bonus += context->allows_blocked_views ? 6.f : 15.f;
+			context->remaining_score_bonus += context->allows_blocked_views ? k_optional_clear_view_bonus : k_combat_clear_view_bonus;
 		}
 		else
 		{
@@ -1761,11 +1747,11 @@ bool __stdcall firing_position_score_combat_visibility(
 					}
 				}
 				break;
-			case _visibility_partial:
+			case _sight_partial:
 				bonus = context->allows_blocked_views ? 2.5f : 5.f;
 				break;
-			case _visibility_clear:
-				bonus = context->allows_blocked_views ? 6.f : 15.f;
+			case _sight_clear:
+				bonus = context->allows_blocked_views ? k_optional_clear_view_bonus : k_combat_clear_view_bonus;
 				break;
 			}
 
@@ -1831,6 +1817,7 @@ bool __stdcall firing_position_is_ranked_lower(
 
 	if (first_candidate->is_valid != second_candidate->is_valid)
 	{
+		// Keep the signed comparison for both sort keys in the original compiler.
 		return (first_candidate->is_valid ? -1 : 1) > 0;
 	}
 	if (first_candidate->is_flagged != second_candidate->is_flagged)
@@ -1848,11 +1835,13 @@ bool __stdcall firing_position_is_ranked_lower(
 	return false;
 }
 
-firing_position_pre_evaluator g_firing_position_pre_evaluator_table[12] =
+firing_position_pre_evaluator g_firing_position_pre_evaluator_table[k_firing_position_pre_evaluator_count] =
 {
 	{k_firing_position_search_all_mask, firing_position_apply_common_scores},
 	{k_firing_position_search_combat_flag, firing_position_score_weapon_range},
-	{k_firing_position_search_combat_flag | k_firing_position_search_cover_flag | k_firing_position_search_inspection_flag | k_firing_position_search_avoid_hazard_flag, firing_position_score_squad_spacing},
+	{k_firing_position_search_combat_flag | k_firing_position_search_cover_flag |
+		k_firing_position_search_inspection_flag | k_firing_position_search_avoid_hazard_flag,
+		firing_position_score_squad_spacing},
 	{k_firing_position_search_combat_flag, firing_position_weight_alignment},
 	{k_firing_position_search_squad_area_flag, firing_position_score_area_proximity},
 	{k_firing_position_search_after_search_flag, firing_position_score_target_proximity},
@@ -1860,7 +1849,8 @@ firing_position_pre_evaluator g_firing_position_pre_evaluator_table[12] =
 	{k_firing_position_search_search_flag, firing_position_score_search_area},
 	{k_firing_position_search_inspection_flag, firing_position_score_inspection_range},
 	{k_firing_position_search_retreat_flag | k_firing_position_search_cover_flag, firing_position_score_threat_clearance},
-	{k_firing_position_search_combat_flag | k_firing_position_search_cover_flag | k_firing_position_search_inspection_flag, firing_position_score_cover_edges},
+	{k_firing_position_search_combat_flag | k_firing_position_search_cover_flag |
+		k_firing_position_search_inspection_flag, firing_position_score_cover_edges},
 };
 
 firing_position_post_evaluator g_firing_position_post_evaluator_table[] =
@@ -1876,38 +1866,26 @@ firing_position_post_evaluator g_firing_position_post_evaluator_table[] =
 
 bool (__stdcall *g_firing_position_candidate_comparator)(long, long, void *) = firing_position_is_ranked_lower;
 
-/* In the result of collision_trace_line, t is the fraction of the line traversed before the hit. */
-struct s_firing_position_sight_hit
-{
-	long type;
-	real t;
-	point3f point;
-	byte unknown14[0x24 - 0x14];
-	short material_type;
-	byte unknown26[0x5c - 0x26];
-};
-
-/* Rates the line from origin to target: _visibility_clear, _visibility_blocked_near (within 1 unit of
-   origin), or _visibility_blocked (farther away or out of sight). A blocked line shorter than 1 unit
-   gets _visibility_blocked as well. With parented (the actor is in a vehicle) vehicles do not block it. */
+// A hit within one unit of the source counts as near only if the line itself is at least that long.
+// Actors in vehicles ignore vehicles on this trace.
 static __forceinline short target_sight_type(point3f const *origin, short origin_cluster, short target_cluster,
-	point3f const *target, bool parented)
+	point3f const *target, bool in_vehicle)
 {
 	short rating;
 	if (structure_cluster_is_potentially_visible(origin_cluster, target_cluster))
 	{
-		s_firing_position_sight_hit collision;
-		collision.material_type = NONE;
+		s_collision_test_result collision;
+		collision.surface_type_index = NONE;
 		long flags = k_collision_ai_sight_any_hit_mask;
-		if (parented)
+		if (in_vehicle)
 		{
 			flags = k_collision_ai_sight_any_hit_without_vehicles_mask;
 		}
 		vector3f direction;
 		vector3d_from_points3d(origin, target, &direction);
-		if (!collision_trace_line(flags, origin, &direction, NONE, NONE, (s_collision_test_result *)&collision))
+		if (!collision_trace_line(flags, origin, &direction, NONE, NONE, &collision))
 		{
-			rating = _visibility_clear;
+			rating = _sight_clear;
 		}
 		else
 		{
@@ -1915,23 +1893,23 @@ static __forceinline short target_sight_type(point3f const *origin, short origin
 			vector3f offset;
 			vector3d_from_points3d(origin, target, &offset);
 			real distance = (real)sqrt(length_sq3f(&offset));
-			if (distance < 1.f)
+			if (distance < k_sight_near_source_distance)
 			{
-				rating = _visibility_blocked;
+				rating = _sight_blocked;
 			}
-			else if (distance * fraction < 1.f)
+			else if (distance * fraction < k_sight_near_source_distance)
 			{
-				rating = _visibility_blocked_near;
+				rating = _sight_blocked_near_source;
 			}
 			else
 			{
-				rating = _visibility_blocked;
+				rating = _sight_blocked;
 			}
 		}
 	}
 	else
 	{
-		rating = _visibility_blocked;
+		rating = _sight_blocked;
 	}
 	return rating;
 }
@@ -1940,10 +1918,13 @@ static __forceinline short target_sight_type(point3f const *origin, short origin
 // head to the candidate's predicted standing aim point, assigning blocked without a trace if the approach
 // is at least 6 units long.
 // @retail 0x25f7b0
-void __stdcall firing_position_classify_visibility(long actor_index, s_firing_position_search_context *context, s_firing_position_candidate *candidate)
+void __stdcall firing_position_classify_visibility(
+	long actor_index, s_firing_position_search_context *context, s_firing_position_candidate *candidate)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short search_type = ((s_firing_position_request *)context)->type;
+
+	// When searching without a leader, test what the actor can see from its current position.
 	if (search_type == _firing_position_search_search && !context->is_following_leader)
 	{
 		if (candidate->approach_length < k_search_visibility_approach_distance)
@@ -1964,28 +1945,28 @@ void __stdcall firing_position_classify_visibility(long actor_index, s_firing_po
 		}
 		else
 		{
-			candidate->visibility_rating = _visibility_blocked;
+			candidate->visibility_rating = _sight_blocked;
 		}
 	}
 	else
 	{
-		long probe_mode = _visibility_probe_single;
+		long probe_mode = _sight_probe_center;
 		void const *weapon_offset;
 		vector3f const *facing;
 		vector3f target_direction;
 		long aim_mode;
-		// Choose the aim origin mode: crouching for retreat and cover, weapon offset if available, else
-		// standing height. The character's weapon crouch flag overrides all three choices with crouching.
+
+		// Retreat and cover start crouched. Other searches use the weapon offset when available.
 		if (search_type == _firing_position_search_retreat || search_type == _firing_position_search_cover)
 		{
 			aim_mode = _aim_origin_crouching;
 			facing = NULL;
 			weapon_offset = NULL;
 		}
-		else if (*((byte *)context + 0x5fc))
+		else if (context->has_weapon_aim_offset)
 		{
 			aim_mode = _aim_origin_weapon_offset;
-			weapon_offset = (byte *)context + 0x600;
+			weapon_offset = &context->aim_offset;
 			vector3d_from_points3d(&candidate->position, &((s_firing_position_request *)context)->target_aim_origin, &target_direction);
 			if (normalize2d((point2f *)&target_direction) > 0.f)
 			{
@@ -2003,8 +1984,10 @@ void __stdcall firing_position_classify_visibility(long actor_index, s_firing_po
 			facing = NULL;
 			weapon_offset = NULL;
 		}
+
+		// A weapon that requires crouching overrides the search posture.
 		s_character_weapon_settings *weapon_settings = (s_character_weapon_settings *)actor_get_current_weapon_settings(actor_index);
-		if (weapon_settings && (weapon_settings->flags_low & k_character_weapon_crouch_flag))
+		if (weapon_settings && (weapon_settings->flags_low & k_weapon_crouch_at_rest_flag))
 		{
 			aim_mode = _aim_origin_crouching;
 		}
@@ -2012,24 +1995,28 @@ void __stdcall firing_position_classify_visibility(long actor_index, s_firing_po
 		actor_predict_aim_origin(actor->unit_index, aim_mode, &candidate->position, facing, weapon_offset, &aim_origin);
 		if ((short)aim_mode == _aim_origin_crouching && candidate->cover_side == _cover_side_center)
 		{
-			aim_origin.z -= 0.1f;
+			aim_origin.z -= k_center_cover_aim_drop;
 		}
-		// Choose the side-probe mode and hit rule, then rate line of sight to the target.
+
+		// Probe beside the source for retreat, for inspection and for cover without an edge.
 		switch (((s_firing_position_request *)context)->type)
 		{
 		case _firing_position_search_retreat:
 		case _firing_position_search_inspection:
-			probe_mode = _visibility_probe_source_sides;
+			probe_mode = _sight_probe_offset_source;
 			break;
 		case _firing_position_search_cover:
-			probe_mode = _visibility_probe_single;
+			probe_mode = _sight_probe_center;
 			if (!(candidate->definition->flags & k_firing_position_cover_flag))
 			{
-				probe_mode = _visibility_probe_source_sides;
+				probe_mode = _sight_probe_offset_source;
 			}
 			break;
 		}
-		bool accepts_any_hit = ((s_firing_position_request *)context)->type != _firing_position_search_cover && ((s_firing_position_request *)context)->type != _firing_position_search_retreat;
+
+		// Retreat and cover distinguish obstructions near the target from other hits.
+		bool accepts_any_hit = ((s_firing_position_request *)context)->type != _firing_position_search_cover &&
+			((s_firing_position_request *)context)->type != _firing_position_search_retreat;
 		short aim_cluster;
 		if (candidate->definition->flags & k_firing_position_cluster_lookup_flag)
 		{
@@ -2039,7 +2026,8 @@ void __stdcall firing_position_classify_visibility(long actor_index, s_firing_po
 		{
 			aim_cluster = candidate->definition->cluster_index;
 		}
-		candidate->visibility_rating = ai_rate_line_of_sight(aim_cluster, &aim_origin, &((s_firing_position_request *)context)->visibility_point,
+		candidate->visibility_rating = ai_rate_line_of_sight(aim_cluster, &aim_origin,
+			&((s_firing_position_request *)context)->visibility_point,
 			((s_firing_position_request *)context)->target_cluster_index, ((s_firing_position_request *)context)->target_root_index,
 			probe_mode, true, actor->vehicle_index != NONE, accepts_any_hit, NULL);
 	}
