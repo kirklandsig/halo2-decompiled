@@ -450,7 +450,7 @@ static void port_frame_notes_pixels(struct port_notes *file)
 	PORT_NOTE(file, "pixels read from a cube map\t%lu\n", port_pixel_counts.cube_lookups);
 	PORT_NOTE(file, "pixels read through a dot-product texture mode\t%lu\n", port_pixel_counts.dot_lookups);
 	PORT_NOTE(file, "pixels read from a volume\t%lu\n", port_pixel_counts.volume_lookups);
-	PORT_NOTE(file, "draws that read a depth texture through the shadow compare, pixels so read\t%lu, %lu\n",
+	PORT_NOTE(file, "texture stages set up with a depth texture for the shadow compare, pixels so read\t%lu, %lu\n",
 		port_pixel_counts.shadow_stages, port_pixel_counts.shadow_lookups);
 	PORT_NOTE(file, "of the two, read under the minifying filter (past level 0), in memory\t%lu (%lu)\n",
 		port_pixel_counts.lookups_minified, port_pixel_counts.lookups_past_level0);
