@@ -66,11 +66,13 @@ void new_hud_get_anchor_position(long anchor, point2f *point)
 			unit_index = PLAYER_DATUM_AT(player_get_index(g_render_view_storage.view_context.local_user))->unit_index;
 		else
 			unit_index = NONE;
+		// If projection fails, the center stays midway between the edges.
 		point->x = (real)((g_render_view_storage.camera.safe_area.left + g_render_view_storage.camera.safe_area.right) / 2);
 		point->y = (real)((g_render_view_storage.camera.safe_area.top + g_render_view_storage.camera.safe_area.bottom) / 2);
 		if (unit_index != NONE &&
 			camera_get_view_type(g_render_view_storage.view_context.local_user) == _camera_view_first_person)
 		{
+			// The camera shift moves the center vertically in first person.
 			point3f ahead;
 			ahead.x = g_render_view_storage.camera.position.x + g_render_view_storage.camera.forward.i;
 			ahead.y = g_render_view_storage.camera.position.y + g_render_view_storage.camera.forward.j;
@@ -96,6 +98,7 @@ void new_hud_get_anchor_position(long anchor, point2f *point)
 	}
 	default:
 	{
+		// The marker follows the target even before the weapon locks.
 		s_hud_player_status *status = ((s_new_hud_globals *)g_new_hud_state)->current_status;
 		if (status->primary_weapon.is_locking_on || status->primary_weapon.has_target_lock)
 		{

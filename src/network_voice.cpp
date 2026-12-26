@@ -988,7 +988,7 @@ void voice_initialize_menu_pool(void)
 		{
 			g_voice_globals.pool2->disables_compaction = true;
 			g_voice_globals.pool2->reuses_gaps = true;
-			g_voice_globals.pool2->field3e = true;
+			g_voice_globals.pool2->is_voice_pool = true;
 			voice_start_engine();
 		}
 	}
@@ -2763,6 +2763,7 @@ void __stdcall voice_player_settings_update_proximity(s_voice_player_masks *tabl
 			players = voice_membership_get_players(membership)->player_mask;
 	}
 	dword local = voice_get_local_player_mask();
+	// Each local player gets a fresh list of nearby voices.
 	memset(table->masks, 0, sizeof(table->masks));
 	for (long local_player = 0; local_player < k_voice_player_slots; local_player++)
 	{
@@ -2775,6 +2776,7 @@ void __stdcall voice_player_settings_update_proximity(s_voice_player_masks *tabl
 #pragma inline_depth(0)
 				unit_get_body_marker_position(local_unit, &local_position);
 #pragma inline_depth()
+				// Players on the same console stay off the list.
 				for (long remote_player = 0; remote_player < k_voice_player_slots; remote_player++)
 				{
 					dword bit = 1 << remote_player;
@@ -2787,6 +2789,7 @@ void __stdcall voice_player_settings_update_proximity(s_voice_player_masks *tabl
 #pragma inline_depth(0)
 							unit_get_body_marker_position(remote_unit, &remote_position);
 #pragma inline_depth()
+							// Height counts toward the distance between players.
 							real x = remote_position.x - local_position.x;
 							real y = remote_position.y - local_position.y;
 							real z = remote_position.z - local_position.z;

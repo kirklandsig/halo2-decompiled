@@ -56,6 +56,7 @@ struct s_object_globals
 	short active_garbage_count;
 	short unknown06;
 	long first_garbage_index;  /* NONE for an empty list */
+	/* Both values start at zero each map and are never read. */
 	long unknown0c;
 	long unknown10;
 	long last_loud_shot_time;  /* game tick, zero at map start */

@@ -939,6 +939,7 @@ bool new_hud_layout_is_loaded(long layout_index, long user_index, byte const *st
 	bool success;
 	bool *const &kept = &success;
 	*kept = true;
+	// Hidden widgets make no requests this frame.
 	s_new_hud_layout_definition const *layout =
 		(s_new_hud_layout_definition const *)g_tag_instances[layout_index & 0xffff].bytes;
 	word unit_conditions = 0;
@@ -971,6 +972,7 @@ bool new_hud_layout_is_loaded(long layout_index, long user_index, byte const *st
 		}
 		while (--remaining_count);
 	}
+	// Bitmap requests continue even while an overlay loads.
 	if (layout->bitmap_widget_count > 0)
 	{
 		long widget_offset = 0;
@@ -993,6 +995,7 @@ bool new_hud_layout_is_loaded(long layout_index, long user_index, byte const *st
 		}
 		while (--remaining_count);
 	}
+	// The formatted text determines which characters the font needs.
 	if (layout->text_widget_count > 0)
 	{
 		long widget_offset = 0;
@@ -1032,6 +1035,7 @@ void new_hud_layout_draw(long layout_index, long user_index, byte const *status_
 	s_hud_weapon_record const *weapon;
 	new_hud_build_condition_masks(status_data, user_index, weapon_role, &weapon, &unit_conditions, &target_conditions,
 		&weapon_conditions, &game_conditions);
+	// Overlay effects cover the player's view behind the other widgets.
 	if (layout->overlay_widget_count > 0)
 	{
 		long widget_offset = 0;
@@ -1053,6 +1057,7 @@ void new_hud_layout_draw(long layout_index, long user_index, byte const *status_
 		}
 		while (--remaining_count);
 	}
+	// Bitmaps can take their colors from the player or rival.
 	if (layout->bitmap_widget_count > 0)
 	{
 		long widget_offset = 0;
@@ -1073,6 +1078,7 @@ void new_hud_layout_draw(long layout_index, long user_index, byte const *status_
 		}
 		while (--remaining_count);
 	}
+	// Numbers, names and messages appear over the images.
 	if (layout->text_widget_count > 0)
 	{
 		long widget_offset = 0;
@@ -1101,6 +1107,7 @@ bool new_hud_status_is_loaded(long user_index, byte *status_data)
 	s_hud_player_status *status = (s_hud_player_status *)status_data;
 	bool is_loaded = true;
 	((s_new_hud_globals *)g_new_hud_state)->current_status = status;
+	// Each weapon requests its own layout even if another is loading.
 	if (status->stowed_weapon_layout_index != NONE)
 	{
 		if (!new_hud_layout_is_loaded(status->stowed_weapon_layout_index, user_index, status_data, _hud_weapon_stowed))
@@ -1139,6 +1146,7 @@ bool new_hud_status_is_loaded(long user_index, byte *status_data)
 			is_loaded = false;
 		}
 	}
+	// Weapon inputs read as zero for score, unit and seat layouts.
 	if (status->score_layout_index != NONE)
 	{
 		if (!new_hud_layout_is_loaded(status->score_layout_index, user_index, status_data, _hud_weapon_none))

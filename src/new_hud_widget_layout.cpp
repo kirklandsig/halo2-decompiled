@@ -69,6 +69,7 @@ void new_hud_prepare_widget_text(s_text_widget const *widget, s_hud_player_statu
 		if (widget->flags & k_hud_text_shows_number_flag)
 		{
 			long value = (long)new_hud_function_evaluate(NONE, widget->text);
+			// Leading zeros fill any spare digits.
 			if (widget->flags & k_hud_text_two_digits_flag)
 			{
 				value = value < 0 ? 0 : value > k_hud_two_digit_limit ? k_hud_two_digit_limit : value;
@@ -104,6 +105,7 @@ void new_hud_prepare_widget_text(s_text_widget const *widget, s_hud_player_statu
 		}
 		else if (widget->flags & k_hud_text_shows_talker_flag)
 		{
+			// The name disappears when the talker's player record is gone.
 			long player_index = state->recent_talker;
 			if (state->has_talker_bool && player_index != NONE)
 			{
@@ -124,6 +126,7 @@ void new_hud_prepare_widget_text(s_text_widget const *widget, s_hud_player_statu
 		}
 		else
 		{
+			// The HUD fills in placeholders in the message.
 			hud_get_message_text(widget->text, text);
 			parse_text(text);
 		}

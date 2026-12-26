@@ -27,6 +27,7 @@ bool new_hud_overlay_is_ready(byte const *widget_bytes, long local_player_index)
 	long layout_size = new_hud_get_layout_size(widget->anchor);
 	bool result = true;
 	long effect_index;
+	// Each screen size can use a different overlay effect.
 	switch (layout_size)
 	{
 	case _hud_layout_full_screen:
@@ -64,6 +65,7 @@ bool new_hud_overlay_is_ready(byte const *widget_bytes, long local_player_index)
 			if (sequence_index < sequence_block->sequence_count)
 			{
 				s_bitmap_sequence *sequence = &sequence_block->sequences[sequence_index];
+				// The alternate HUD uses the second image when available.
 				if (sequence->sprite_count > 0)
 				{
 					long index = 0;
@@ -84,6 +86,7 @@ bool new_hud_overlay_is_ready(byte const *widget_bytes, long local_player_index)
 						result = false;
 				}
 			}
+			// Without sequences, sequence zero means the first bitmap.
 			else if (sequence_index == 0 && tag->sequence_count == 0 && tag->bitmap_count > 0)
 			{
 				if (!bitmap_predict_texture((s_bitmap_data *)tag->bitmaps))
