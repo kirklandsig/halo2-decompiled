@@ -121,7 +121,7 @@ KINDS = [
      "every class that has the function"),
     ("src/havok_transform_shape_bounds.cpp", r"^(\t\w+->\w+\(&\w+, )(\w+)(, \w+\);)$", r"\1*(float const *)&\2\3",
      "the call of that function, which hands the tolerance over as a whole number"),
-    ("src/havok_tree_overlap.cpp", r"if \(\(\((\w+ \*)\)(\(\([^;\n]*->\w+\(&(\w+), \w+, [^;\n]*\))\)->(\w+\(\)\))$",
+    ("src/havok_tree_overlap.cpp", r"if \(\(\((\w+ \*)\)(\(\([^;\n]*->\w+\(\s*&(\w+), \w+, [^;\n]*\))\)->(\w+\(\)\))$",
      r"if (((\1)(\2, &\3))->\4", "the collision filter's answer: a small class, which the function writes where its first "
      "argument points, and which the source reads through the number the function returns"),
     # a record of one byte by value: two files give its class a copying constructor, and the compiler then hands over the
