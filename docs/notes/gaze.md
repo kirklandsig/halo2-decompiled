@@ -62,8 +62,9 @@ When looking settings exist but neither direction uses an idle choice,
 directions to forward with type 4 (a vector).
 
 A driver can take the aiming limit from the character's vehicle settings. A passenger
-with a seat index uses the wider side of the seat's yaw range. Only activity mode 4
-selects the moving angles for idle aim and gaze.
+with a seat index uses the wider side of the seat's yaw range. A new idle aim keeps to the
+character's aiming yaw and pitch. A glance uses the moving angles in activity mode 4 and
+the idle angles in all others.
 
 The three mutable angular limits `g_actor_idle_look_pitch_limit`,
 `g_actor_idle_look_yaw_range`, and `g_actor_idle_look_pitch_range` start at 10°, 10° and 5°,

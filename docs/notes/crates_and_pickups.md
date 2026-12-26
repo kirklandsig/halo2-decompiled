@@ -9,7 +9,7 @@ mask 2 in `crate_flags`. The rigid body scan also sets this mask if every body's
 is 1 or 2. Collision queries that use `k_collision_damage_mask` skip crates with this
 mask set.
 
-Phantom forces act on bodies that overlap a shape in the crate's physics model.
+Phantom forces act on bodies that overlap a phantom shape in the crate's physics model.
 `crate_update` calls `havok_component_apply_phantom_forces` with a scale of 1 when
 `has_phantom_or_replacement_bodies` is set and the crate has a Havok physics component. Independently,
 it sets `last_active_time` to the current game tick whenever `is_at_rest` is clear.

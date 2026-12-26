@@ -38,7 +38,7 @@ calls this function directly after attempting the shot and starting recovery.
 
 `weapon_barrel_create_projectiles` starts each selected muzzle at its marker, a named
 position and orientation on the model. Unless `uses_marker_aim` is set, a living owner
-or its gunner can adjust the origin and aim. With `uses_all_markers` set, the barrel
+or its gunner can adjust the origin and aim. With `uses_all_markers` set, the barrel then
 restores the muzzle position and clips the path from the owner's eye at any obstruction.
 
 Only the first muzzle to reach the projectile count calculation gets the extra shots.

@@ -54,7 +54,7 @@ a cluster.
 
 `object_tick_before_physics` skips the ordinary work and returns true for an awake object
 with the [header flag](object_tick.md) `0x20` set. This flag marks an attachment made during
-the tick. `objects_finish_tick` clears it before running deferred updates.
+the tick. `objects_finish_tick` clears it on each object before that object's deferred update.
 
 For other awake objects the tick first clears the request for an update after physics.
 If a request is pending again at the end, the object stays awake even when the tick
@@ -69,7 +69,8 @@ tick to set `expiration_tick`. It then disables shadows (`0x10000`).
 
 The collector checks a separate deadline, `garbage_time`, even when a script asks for the collection.
 The list request adds no delay. It sets the deadline to the current tick or keeps an
-existing later deadline.
+existing later deadline. While debris moves, each tick puts the deadline off to at least
+15 seconds ahead.
 
 Forced and ordinary script requests select levels 0 and 1 respectively. Otherwise level 3
 starts with at most `0xcccc` bytes beyond the last allocation or at most `0x66` free object

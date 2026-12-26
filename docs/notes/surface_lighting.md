@@ -14,7 +14,7 @@ the sample point.
 | --- | --- | --- |
 | 0 | Sample taken or surface skips lightmapping | No |
 | 1 | Data unavailable | No |
-| 2 | No surface or no light transfer data in the model | Yes |
+| 2 | No surface or its geometry is not loaded | Yes |
 | 3 | Lower resolution texture sampled | No |
 
 For a surface that skips lightmapping, status 0 gives a gray sample with a downward
@@ -59,9 +59,9 @@ When both sources have brightness above 0.0001, the game adds their colors and w
 their directions by brightness. If only one source is available, it uses that one.
 With both available but both at or below the threshold, it uses the mesh.
 
-A successful light transfer gives status 0. A model with transfer data that the game
-cannot sample gives status 1. Without transfer data the status stays 2. In either failure
-case, mesh color and a surface normal can still fill the sample.
+A successful light transfer gives status 0 and a failed one status 1. After a failure,
+mesh color and a surface normal can still fill the sample. A model without transfer data
+never gets this far. The game traces the ray again and takes only level geometry.
 
 `lightmap_sample_bitmap` uses a palette for format `0x12`. A missing bitmap tag leaves the
 output untouched. A failed sample with a tag gives black. Both return 1.

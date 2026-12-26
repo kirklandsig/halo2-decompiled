@@ -22,8 +22,9 @@ qualifies only if a player controls it and it is not hostile.
 On first notice `actor_remember_prop` sets state 3. If there is a tracking view, it
 saves the position and resets the search before the listener processes the report.
 
-The listener copies a report only if its observation is a separate record with a later
-`sample_ticks` value. If both actors have tracking views, it also copies the search
+The listener copies a report only if the reported observation is a separate record with a
+later `sample_ticks` value than its own. On first notice it has usually just sampled the
+object itself and copies nothing. If both actors have tracking views, it also copies the search
 direction. It recalculates the distance from its own point of perception if available.
 Without a report, this step samples motion only if the stored observation predates the
 current tick. It requests a tracking update if it can find the point of perception.

@@ -7,9 +7,9 @@ The function skips links with no node and bodies whose motion follows keyframes.
 in `updated` protects a node that already has a transform. For each eligible unmarked node,
 the function copies the body's world transform, adds the offset to its height and marks it.
 
-The first linked node serves as the body's reference. The body skips descendants of that node.
-For a node outside that subtree the game also applies the transform of the corresponding
-child shape relative to the body.
+The node of the body's first link serves as its reference. The body skips descendants of
+that node. For a node outside that subtree the game also applies the transform of the
+corresponding child shape relative to the body.
 
 A separate mask, `restore_mask`, contains eight 32-bit words. It marks each node the first
 pass writes and its ancestors at bit `node & 31` of word `node >> 5`.

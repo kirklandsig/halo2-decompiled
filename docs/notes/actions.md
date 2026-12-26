@@ -8,14 +8,14 @@ A flip request for a valid vehicle target clears `k_use_pressed` (mask `0x04`) r
 of whether the vehicle turns over. When `k_use_held` (mask `0x02`) is set, the player
 first tries to use the target. Even a blocked seat counts as handled if the code identifies
 the blocker. If the target handler returns false, the player tries to take a weapon in the
-primary hand. Either handler returning true clears `k_use_held`. All three handlers set
-`0x10` in the player's `flags_word` when they return true.
+primary hand. Either handler returning true clears `k_use_held`. When any of the three
+returns true, `player_apply_unit_action` sets `0x10` in the player's `flags_word`.
 
 A secondary pickup tests `k_switch_held` (mask `0x20`) but clears `k_use_held` on success.
 It sets `0x20` in `flags_word` and cancels the local player's pending weapon switch.
-On a switch release the player tries to put away the secondary weapon, then to drop it
-if that fails. Either success sets the same flag, cancels the local switch and clears
-`k_switch_released` (mask `0x80`).
+On a switch release the player drops the secondary weapon. The code tries to put it away
+first, but that check always refuses a second weapon already in the hand. Dropping it sets the
+same flag, cancels the local switch and clears `k_switch_released` (mask `0x80`).
 
 On later ticks `player_action_update_latches` uses `0x10` to suppress the use flags
 and `0x20` to suppress the switch flags. It suppresses the release itself before clearing
@@ -37,8 +37,10 @@ machines use request `0x1d` and check its result. Acceptance sets `0x10` in
 
 Outside multiplayer a unit without a parent builds up sprint ticks if the movement
 input exceeds the minimum strength and falls inside the forward angle. Other input
-adds rest ticks, which reduce sprint time. An airborne biped adds neither. A unit
-with a parent or in multiplayer resets both counters.
+adds rest ticks, which reduce sprint time. An airborne biped adds neither. Firing, throwing,
+striking or crouching clears both counters. A reload, a zoom change or a hit reaction cuts
+sprint time back to where the speed starts to rise. A unit with a parent or in multiplayer
+resets both counters.
 
 If either weapon is tracking, the player stores the target and marker and resets the
 timer when the target exists and `k_aim_requires_target` is clear. Otherwise the

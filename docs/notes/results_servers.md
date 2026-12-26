@@ -1,11 +1,11 @@
 # Results servers
 
 `g_online_result_cache` holds the servers for uploading [multiplayer
-results](multiplayer_results.md). The query asks for up to eight. `online_result_query_finish`
-closes the task and makes the list valid only for a successful, nonempty result. It skips the
-results unless sign-in succeeds and the [optional service](sign_in.md) `0x4d530064` connects.
-The shuffle swaps whole records. Its unsigned loop bound subtracts one from the count, so the
-nonempty check matters.
+results](multiplayer_results.md) and finished campaign levels. The query asks for up to eight.
+`online_result_query_finish` closes the task and makes the list valid only for a successful,
+nonempty result. It skips the results unless sign-in succeeds and the
+[optional service](sign_in.md) `0x4d530064` connects. The shuffle swaps whole records. Its
+unsigned loop bound subtracts one from the count, so the nonempty check matters.
 
 `s_online_cached_result` uses two-byte packing. The entity begins at zero, the address at `0xa`,
 the key identifier at `0x30` and the key at `0x3a`. Each record occupies `0x4a` bytes. The list

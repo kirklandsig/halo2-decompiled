@@ -32,9 +32,9 @@ can push a body underneath along the opposite of the ground normal if the body i
 neither fixed nor keyframed.
 
 The function returns true if the parking brake can hold. The vehicle needs at least one
-contact. More than half the intact contacts must grip, and none may be on a moving
-surface. A contact counts as gripping if it is compressed, has a usable rolling direction
-and the speed used for friction does not exceed the selected sliding speed. The vertical
-component of the vehicle's up axis must exceed `slope_none`.
+contact. More than half the intact contacts must grip, and none may be on a moving surface
+of the level, such as a conveyor belt. A contact counts as gripping if it is compressed, has
+a usable rolling direction and the speed used for friction does not exceed the selected
+sliding speed. The vertical component of the vehicle's up axis must exceed `slope_none`.
 
 [vehicle_ground_forces.cpp](../../src/vehicle_ground_forces.cpp) · [vehicle_physics_setup.cpp](../../src/vehicle_physics_setup.cpp)
