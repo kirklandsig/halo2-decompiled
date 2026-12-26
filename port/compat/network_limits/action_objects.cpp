@@ -1,5 +1,5 @@
 // A player's action in a game that all machines play in step. It names up to three objects by all their 32 bits, and the game
-// looks each up in its table of objects.
+// looks each up in its table of objects. It names the player aimed at by a place, and the game looks up who is there.
 // @with src/bitstream_reading_and_writing.cpp
 
 #include "../../../src/simulation_update_encoding.cpp"
@@ -7,11 +7,15 @@
 
 enum { PLACES = 2048 };
 s_record_pool *g_object_headers, *g_player_records;
-void player_action_initialize(s_player_action *action) { memset(action, 0, sizeof(*action)); action->target_object_index = NONE; }
+void player_action_initialize(s_player_action *action)
+{
+	memset(action, 0, sizeof(*action));
+	action->target_object_index = action->aimed_player_index = NONE;
+}
 bool player_action_input_has_valid_values(s_player_action const *) { return true; }
 
-/* Writes an action with these objects, reads it back, and tells whether the game takes it. */
-static bool takes(long used, long struck, long aimed_at)
+/* Writes an action with these objects and this player, reads it back, and tells whether the game takes it. */
+static bool takes(long used, long struck, long aimed_at, long player = NONE)
 {
 	static byte packet[256];
 	s_player_action action, read;
@@ -24,20 +28,22 @@ static bool takes(long used, long struck, long aimed_at)
 	action.targeting_weights.primary_score = aimed_at == NONE ? 0.0f : 1.0f;
 	action.target_object_index = aimed_at;
 	action.target_marker_index = NONE;
-	action.aimed_player_index = NONE;
+	action.aimed_player_index = player;
 	memset(packet, 0, sizeof(packet));
 	stream_set_buffer(&stream, packet, sizeof(packet));
 	stream.mode = _bitstream_mode_writing;
 	player_action_encode(&stream, &action);
 	bitstream_begin_reading(&stream);
 	return player_action_decode(&stream, &read) && read.target.reference.index == used &&
-		read.target.melee_target_index == struck && read.target_object_index == aimed_at;
+		read.target.melee_target_index == struck && read.target_object_index == aimed_at && read.aimed_player_index == player;
 }
 
 static void port_test(void)
 {
-	static s_record_pool objects;
+	static s_record_pool objects, players;
+	static s_player_datum player_places[k_variant_player_limit];
 	long const last = 0x12340000 | (PLACES - 1), behind = 0x12340000 | PLACES;
+	long const last_player = 0x12340000 | (k_variant_player_limit - 1);
 
 	objects.maximum_count = PLACES;
 	g_object_headers = &objects;
@@ -48,4 +54,10 @@ static void port_test(void)
 	limit_check(!takes(NONE, NONE, behind) && !takes(NONE, NONE, 0x7fffffff), "one that aims at such an object is refused");
 	g_object_headers = NULL;
 	limit_check(takes(NONE, NONE, NONE) && !takes(last, NONE, NONE), "before there is a table, one that names an object is refused");
+	limit_check(!takes(NONE, NONE, NONE, last_player), "before there is a table of players, one that aims at a player is refused");
+	players.size = sizeof(s_player_datum);
+	players.data = (byte *)player_places;
+	player_places[k_variant_player_limit - 1].identifier = 0x1234;
+	g_player_records = &players;
+	limit_check(takes(NONE, NONE, NONE, last_player), "one that aims at the last player is taken");
 }

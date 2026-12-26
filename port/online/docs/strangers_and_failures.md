@@ -28,6 +28,9 @@ datagrams, but the key alone cannot tell it who sent one.
 Nothing in a datagram is signed or encrypted. So:
 
 - A stranger can use the announced key to interfere with a join.
+- A stranger that repeats a member's request to join puts that member out. The
+  host takes the request for the member's own, as from a PC that comes back
+  after its program ended, and closes the old connection.
 - A machine that can send from a member's own host address can speak for that
   member, and so end the session.
 - Whoever can read the network's traffic can read the game's.
