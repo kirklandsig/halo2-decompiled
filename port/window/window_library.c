@@ -437,7 +437,18 @@ static void port_library_wait_for_refresh(void)
 	port_window_on_refresh_wait(1, hertz);
 }
 
-#define PORT_LIBRARY_CALL(pointer, name) (*(void **)&(pointer) = dlsym(port_library, name)) != NULL
+/* a call that the library lacked, for the message */
+static const char *port_library_lacks = "";
+
+static void *port_library_find(const char *name)
+{
+	void *const found = dlsym(port_library, name);
+	if (!found)
+		port_library_lacks = name;
+	return found;
+}
+
+#define PORT_LIBRARY_CALL(pointer, name) (*(void **)&(pointer) = port_library_find(name)) != NULL
 
 /* the calls of the library's 2-D renderer: 1 when it has all that a renderer needs */
 static int port_library_find_renderer(void)
@@ -721,7 +732,7 @@ static int port_library_open(char *why, size_t room)
 		return 0;
 	if (!port_library_find_calls())
 	{
-		snprintf(why, room, "the window library %s lacks a call the window needs", port_library_file);
+		snprintf(why, room, "the window library %s lacks a call the window needs (%s)", port_library_file, port_library_lacks);
 		port_library_let_go();
 		return 0;
 	}
