@@ -15,9 +15,9 @@ struct s_flock_member
 	long flock_index; /* NONE after removal. */
 	short destination_index; /* NONE if the creature has no destination. */
 	byte unknown06[2];
-	long next_object_index;
-	bool is_pending_deletion;
-	bool is_moving;
+	long next_object_index; /* NONE at the end of the flock's list. */
+	bool is_pending_deletion; /* The next member update requests deletion. */
+	bool is_moving; /* A moving member needs 70 percent of the usual steering strength to keep moving. */
 	bool can_steer; /* Set while the creature is active. */
 };
 CHECK_OFFSET(s_flock_member, can_steer, 0xe);
@@ -28,7 +28,7 @@ struct s_flock_object
 	enum { _creature_controller_flock = 1 };
 
 	byte unknown000[0x134];
-	long controller_type;
+	long controller_type; /* 0 for a swarm, 1 for a flock, NONE without a controller. */
 	short ai_size; /* Bytes of controller data. */
 	short flock_member_offset; /* Bytes from the start of the creature. */
 };
@@ -97,7 +97,7 @@ PRIVATE __forceinline real vector3d_dot_product_zyx(vector3f const *left, vector
 /* Add the object at the head of the list. Return false if it has no flock controller. */
 bool __fastcall flock_add_member(long flock_index, long object_index);
 
-/* Removes a dead member and marks its position for avoidance if no other disturbance is active. */
+/* Removes a dead member. If no disturbance is active, the flock avoids its position for three seconds. */
 void __fastcall flock_on_member_death(long object_index);
 
 /* Removes a deleted object from its flock if it still belongs to one. */
@@ -110,6 +110,7 @@ void __fastcall flock_destroy_with_members(long flock_index);
    A definition that disables spawning still creates a flock. */
 bool __fastcall flock_create_from_definition(long definition_index);
 
+/* Tries every definition in the loaded BSP, continuing if one fails to create a flock. */
 void __fastcall flock_create_for_current_bsp(void);
 
 /* Combine the inward pushes from nearby faces. Return their direction and the strongest push (0 to 3).
@@ -122,7 +123,8 @@ void __fastcall flock_compute_boundary_steering(
 /* Return the scenario definition index or NONE if the name is absent. */
 short __fastcall flock_definition_find(long name);
 
-/* Makes nearby active flocks avoid the event location for three seconds. */
+/* An explosion within the flock volume or its proximity radius plus one world unit replaces any
+   previous disturbance for three seconds. Ignores inactive flocks and does nothing while AI is inactive. */
 void __fastcall flock_on_nearby_event(point3f const *point);
 
 /* Advance one tick and write the blended direction. Each new component ranges from -magnitude to

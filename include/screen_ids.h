@@ -1,6 +1,5 @@
-/* The ids of the screens. Each screen class passes its id to c_ui_screen, and window_manager.cpp finds the screen's
-   definition by it in the tags of the user interface. A screen that opens in more than one place can have a
-   definition for each. The dialogs' ids are in dialog_screens.h. */
+/* Screen IDs select definitions from the user interface tags for campaign, multiplayer or the main menu.
+   A screen can use a different ID when opened from another menu. Dialog screen IDs are in dialog_screens.h. */
 
 #ifndef SCREEN_IDS_H
 #define SCREEN_IDS_H

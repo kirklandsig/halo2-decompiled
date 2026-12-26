@@ -12,7 +12,7 @@ struct s_physics_globals
 	real gravity; /* World units per second squared, positive downward. */
 	real water_density; /* Both densities are relative to water at its default density of 1. */
 	real air_density;
-	vector3f medium_velocity; /* Shared by air and water, in world units per second. */
+	vector3f medium_velocity; /* Flying vehicles measure their speed relative to this velocity, in world units per second. */
 	long ground_adhesion_resume_time; /* Game tick set by script, up to five seconds ahead. */
 };
 

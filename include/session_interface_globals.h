@@ -22,11 +22,12 @@ struct s_session_interface_user
 	byte unknown0d[3];
 	long controller_index;
 	byte properties[sizeof(s_player_properties)]; /* What the user asks the host to assign. */
-	long voice_flags;
+	long voice_flags;               /* Low word holds the mute mask, high word the e_voice_player_flag bits. */
 	long add_request_times[k_network_session_count];
 	long update_request_times[k_network_session_count];
 	long remove_request_times[k_network_session_count];
-	byte add_request_failed[k_network_session_count + 1]; /* A refusal stops retries. The last byte is unused. */
+	/* A full session, a failed add or a host refusal stops retries for that session. The last byte is unused. */
+	byte add_request_failed[k_network_session_count + 1];
 };
 #pragma pack(pop)
 CHECK_SIZE(s_session_interface_user, 0xd0);
@@ -50,8 +51,8 @@ struct s_session_interface_globals
 		};
 	};
 	long address_translation_mode;  /* NAT type at the time of the probe. */
-	long estimated_bandwidth;       /* Estimated upload in bits per second, or NONE. */
-	long maximum_machine_count;     /* The lobby displays the player limit saved with the probe. */
+	long estimated_bandwidth;       /* Upload estimate saved with the probe, in bits per second, or NONE. */
+	long maximum_machine_count;     /* Player limit saved with the probe and shown as the maximum machine count. */
 
 	long map_load_status;           /* e_map_load_status for the selected map. */
 	long map_load_percent;          /* Includes maps the selected map depends on. */

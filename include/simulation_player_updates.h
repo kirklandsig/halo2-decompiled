@@ -16,7 +16,8 @@ void __fastcall simulation_player_collection_clear(s_simulation_player_collectio
 /* Copies all players to an empty collection. For a player who left, keeps only the key and time. */
 void __fastcall simulation_player_collection_build(s_simulation_player_collection *collection);
 
-/* Makes the update that swaps two slots, which may be empty, and carries it out on the collection. */
+/* Builds and applies a swap of two slots, either of which may be empty. The keys, occupancy and
+   departure records move. The machine, input assignments and settings stay with each slot. */
 void __fastcall simulation_player_collection_swap(
 	s_simulation_player_collection *collection, long player_index, s_simulation_player_update *update,
 	long other_index);
@@ -31,8 +32,9 @@ bool __fastcall simulation_player_swap_slots(const s_simulation_player_update *u
 /* Applies settings only if the slot is occupied and its key still matches. Returns true on a match. */
 bool __stdcall simulation_player_set_configuration(const s_simulation_player_update *update);
 
-/* Adds a player or readmits a matching player who left. Rejects duplicate keys. Active players need
-   a known machine and free controller and gamepad indices. Departed players reserve only a slot. */
+/* Adds a player or readmits a matching player who left. Rejects duplicate keys. On a known machine,
+   an active player needs a free user slot (controller_index) and physical controller (gamepad_index),
+   each from 0 to 3. Departed players reserve only a slot. */
 bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update *update);
 
 #endif

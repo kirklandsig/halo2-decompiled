@@ -12,7 +12,8 @@ union vector3f;
 real __fastcall vector2f_signed_angle_between(vector2f const *from, vector2f const *to);
 
 /* Returns the angle between two flat vectors of any length, or 0 when one has no length. It works from the
-   cosine of twice the angle, which needs no square root. */
+   cosine of twice the angle, which needs no square root. A negative dot product selects the
+   supplementary angle, so the result ranges from 0 to pi. */
 real __fastcall vector2f_angle_between(vector2f const *first, vector2f const *second);
 
 /* Returns the angle between two vectors of any length, or 0 when one has no length. It works like

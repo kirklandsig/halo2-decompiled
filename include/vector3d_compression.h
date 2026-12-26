@@ -1,4 +1,4 @@
-/* Sound sources and projectiles pack a direction into 32 bits.
+/* Sound sources, including projectile sounds, pack their forward direction into 32 bits.
    From low to high, i and j take 11 bits each and k takes 10. */
 
 #ifndef VECTOR3D_COMPRESSION_H

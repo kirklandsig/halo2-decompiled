@@ -55,11 +55,11 @@ struct s_network_observer_configuration
 	};
 	long closed_channel_retry_time;         /* Wait before trying a closed channel again. */
 
-	/* Send a keepalive after an idle spell. Only sustained sending makes a silent peer time out. */
-	long host_send_idle_time;
-	long recent_send_time;                  /* A longer gap restarts the sustained send timer. */
-	long reliable_send_recency_time;        /* Check for missing acknowledgements during this interval. */
-	long acknowledgement_wait_time;        /* How long a reliable send can go unanswered. */
+	/* Only sustained sending makes a silent peer time out. */
+	long host_send_idle_time;               /* Send a keepalive after this gap in reliable sends to or from the host. */
+	long recent_send_time;                  /* A gap this long restarts the sustained send timer. */
+	long reliable_send_recency_time;        /* Check for missing acknowledgements this long after a reliable send. */
+	long acknowledgement_wait_time;        /* Time since the last acknowledgement before the peer stops responding. */
 	long sustained_send_time;
 	long receive_silence_time;
 	long blocked_channel_wait_time;         /* Resets while queued messages drain. */
@@ -131,7 +131,7 @@ struct s_network_observer_configuration
 	long initial_channel_budget;
 	long unmeasured_budget_cap;
 	long measured_budget_cap;               /* Used when the bandwidth estimate is reliable. */
-	long startup_channel_floor;             /* Minimum allowance per channel during startup. */
+	long startup_channel_floor;             /* Multiply by the channel count to get the startup floor for the total. */
 	long unused_1608;
 
 	/* Smooth the delay and the interval between acknowledgements. Back off when too many packets are lost. */
@@ -139,7 +139,8 @@ struct s_network_observer_configuration
 	long delay_smoothing_shift;             /* Right shift of the difference from the running average. */
 	long loss_window_count;                 /* One bit per packet in the loss window. */
 	real backoff_loss_fraction;
-	long backoff_delay_multiplier;          /* Backoff lasts this many round trips. */
+	/* Multiply the larger of the smoothed round-trip times at the start of backoff and now. */
+	long backoff_delay_multiplier;
 	real backoff_budget_scale;              /* Applies to both the budget and the burst limit. */
 	long loss_penalty_increment;
 	long loss_penalty_threshold;            /* Accumulated penalties trigger a further cut. */
@@ -161,19 +162,19 @@ struct s_network_observer_configuration
 	long busiest_channel_margin;            /* Excess bits per second needed to share a cut. */
 	long shared_reduction_wait_time;
 
-	/* Rank channels by time since the last probe. A larger budget lowers priority. */
+	/* A channel starts with the maximum wait bonus. A larger budget lowers priority. */
 	long maximum_probe_count;
 	real probe_channel_fraction;            /* Fraction of active channels to try each round. */
 	real maximum_probe_priority;
-	long probe_priority_gain;               /* Priority per millisecond since the last probe. */
+	long probe_priority_gain;               /* Bonus per millisecond since the last chance to probe. Zero by default. */
 	real probe_budget_penalty;              /* Priority deducted per bit per second of budget. */
 
 	/* Allow some extra delay during a trial. Repeated failures can cut the budget or raise the baseline. */
 	long default_probe_tolerance_time;
 	long callback_probe_tolerance_time;
 	long callback_reduction_tolerance_time;
-	long reduction_failure_count;           /* Cut the budget at each multiple below baseline_failure_count. */
-	long baseline_failure_count;            /* From here on, raise the baseline delay instead. */
+	long reduction_failure_count;           /* Cut the budget after this many failures and reset the count. */
+	long baseline_failure_count;            /* If reached first, raise the baseline delay on each further failure. */
 	long baseline_delay_step_time;
 	long constrained_cycle_count;           /* Cycles at a limit before trying a higher one. */
 	long probe_reset_wait_time;

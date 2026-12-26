@@ -118,6 +118,8 @@ public:
 	virtual long read_blocks(dword key, s_bitstream *stream, long max_blocks,
 		s_replication_receive_block *blocks, long *count_out) { return 0; }
 	virtual void apply_block(s_replication_receive_block *block) {}
+
+	/* Early acknowledgement, before the packet's turn to retire. The pointer value is its sequence number. */
 	virtual void packet_delivered(void *key) {}
 
 	/* Reports delivery or loss. The channel can retry lost changes. */
@@ -173,6 +175,8 @@ public:
 
 	/* Copies the most recent control once. Returns false without touching packet if none is waiting. */
 	bool take_received_control(long index, s_simulation_control_packet *packet);
+
+	/* Copies the motion for this control slot, replacing any motion still waiting to be sent. */
 	void set_pending_motion(long index, s_player_object_motion const *motion);
 
 	long child_index;  /* e_packet_channel in the view's packet client. */
@@ -255,8 +259,9 @@ public:
 	/* Lets deletion proceed when the last queued event releases an entity. */
 	virtual void release_entity_holds(s_simulation_event_header *event);
 
-	/* Reports priority and payload bits, both zero for an ineligible recipient or entity.
-	   A positive fixed priority overrides the range based on relevance. */
+	/* Reports priority and payload bits, both zero if the recipient fails the event's test or a handle
+	   is stale. The recipient must know each locally owned entity unless the event permits delivery
+	   during its deletion. A positive fixed priority overrides the range based on relevance. */
 	virtual void rate_event(s_simulation_event_header *event, s_replication_observer_set *observers,
 		real *priority, long *estimated_bits);
 
@@ -275,7 +280,8 @@ struct s_replication_event_node
 	long has_started;
 	long definition_index;  /* Event type, NONE until assigned. */
 	long time;  /* Network time in milliseconds when sending began. */
-	long timeout;  /* Maximum age in milliseconds. NONE still lets an irrelevant event expire. */
+	long timeout;  /* Maximum age in milliseconds, shared by all views. With NONE, one view that finds
+	                  the event irrelevant after the configured expiry time sets this to zero for all. */
 	long first_entity_index;  /* Each handle is NONE if absent. */
 	long second_entity_index;
 	void *data;
@@ -501,8 +507,8 @@ struct s_replication_observer_set
 	c_replication_relevance_source *owner;
 	byte is_unsynchronized;
 	byte unknown05[3];
-	long player_mask;
-	long count;
+	long player_mask;  /* Players the client has acknowledged with matching keys, or NONE for an authority view. */
+	long count;  /* Number of viewpoints found on that machine. */
 	s_replication_observer entries[k_local_player_limit];
 };
 

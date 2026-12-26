@@ -56,14 +56,17 @@ public:
 
 	/* Report overlapping spheres only. This test ignores tolerance. */
 	virtual void get_penetrations(s_havok_sphere_overlap_body const *first_body,
-		s_havok_sphere_overlap_body const *second_body, void const *input, c_havok_sphere_overlap_collector *collector);
+		s_havok_sphere_overlap_body const *second_body, void const *input,
+		c_havok_sphere_overlap_collector *collector);
 
-	/* The normal points toward the first centre, or along positive X if the centres coincide. */
+	/* Report a point on the second sphere only when the gap is below tolerance. Its fourth component
+	   holds the signed gap. The normal points toward the first centre, or along positive X at coincidence. */
 	virtual void get_closest_points(s_havok_sphere_contact_body const *first_body,
 		s_havok_sphere_contact_body const *second_body, s_havok_sphere_contact_input const *input,
 		c_havok_sphere_contact_collector *collector);
 
-	/* Sweep the first sphere. The optional start collector receives initial contacts. */
+	/* Sweep the first sphere. The hit collector receives the fraction of the sweep.
+	   The optional start collector receives the signed gap if it starts below tolerance. */
 	virtual void cast_pair(void const *first_body, void const *second_body, void const *input, void *collector,
 		void *start_collector)
 	{

@@ -1,4 +1,5 @@
-/* The renderer places a sheet of water under the camera and turns the ripples with the view. */
+/* The water mesh follows the camera horizontally and grows as the camera moves above or below
+   the surface. The ripples turn with the view. */
 
 #ifndef WATER_PLANE_H
 #define WATER_PLANE_H
@@ -28,7 +29,7 @@ struct s_water_plane_view
 	real color[k_water_color_components];
 	byte unknown40[0x58 - 0x40];
 	color3f fog_color;
-	real direction_w;  /* fourth component sent with the direction from azimuth and polar_angle */
+	real direction_w;  /* read into a temporary. The shader receives 0.497f as the fourth component. */
 	real ripple_strength[k_water_ripple_count];  /* one per bump map stage */
 	real azimuth;
 	real polar_angle;
@@ -37,7 +38,11 @@ struct s_water_plane_view
 	real height;  /* world z of the surface */
 	real far_distance;  /* world distance used to map the fade interval to depth values */
 	real ripple_angle;  /* offset from the camera heading */
+	/* The shader gets the second value negated and the reciprocals of the third and fourth
+	   wherever those values exceed 0.0001. */
 	real wave_parameters[k_water_wave_parameter_count];
+	/* World distances. The fade constants are zero unless far_distance, both endpoints and
+	   the difference fade_end - fade_start all exceed 0.0001. */
 	real fade_start;
 	real fade_end;
 	real height_offset_scale;  /* lower the mesh by this fraction of the camera distance from the surface */

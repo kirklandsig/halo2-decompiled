@@ -46,9 +46,9 @@ void __stdcall unit_action_weapon_reload_interrupted(long unit_index, long reque
    the default channel. Other offhand requests use the second channel. */
 bool __stdcall unit_action_play_weapon_animation(long unit_index, s_unit_request *request);
 
-/* Require a biped, a grenade and a weapon that permits throwing. An immediate throw uses the
-   supplied origin and direction and returns false even when it releases the grenade. Only starting
-   the timed throw returns true. */
+/* Require a biped with a grenade. A held weapon can block the throw. A boarding seat needs a
+   grenade marker. An immediate throw supplies its own origin and direction and returns false
+   even on release. Only starting the timed throw returns true. */
 bool __stdcall unit_grenade_begin_throw(long unit_index, s_unit_request *request);
 
 /* Creates the grenade on tick two and releases it on the first later tick at or past the animation event,
@@ -76,10 +76,12 @@ void __stdcall unit_action_weapon_switch_finished(long unit_index, long request_
    Only a primary drop can select a replacement. */
 bool __stdcall unit_action_drop_weapon(long unit_index, s_unit_request *request);
 
-/* Checks that the weapon is free and the requested hand can take it. */
+/* Pick up an unheld weapon if the requested hand can take it. Both best-weapon modes require
+   an empty primary hand. Return true only if the unit takes the weapon. */
 bool __stdcall unit_action_pickup_weapon(long unit_index, s_unit_request *request);
 
-/* Offer the primary weapon to the player. On refusal, try to put it back in the unit's hand. */
+/* Offer the primary weapon to the player. Return true if the player takes it, even if the unit
+   cannot take the player's weapon in exchange. On refusal, try to put the offer back in hand. */
 bool __stdcall unit_action_trade_weapons(long unit_index, s_unit_request *request);
 
 /* Open a vehicle or a newly deployed weapon. Opening and closing succeed if the unit or any
@@ -176,7 +178,8 @@ bool __stdcall unit_action_peek_from_cover(long unit_index, s_unit_request *requ
 /* Starts a named pose at the current position. */
 bool __stdcall unit_action_play_named_pose(long unit_index, s_unit_request *request);
 
-/* Leaves a pose with the exit animation, or at once if the unit has none. */
+/* Return true only if the exit animation starts. Without that animation, leave the pose at once
+   and return false. A unit already out of its pose also returns false. */
 bool __stdcall unit_action_exit_pose(long unit_index, s_unit_request *request);
 
 /* Returns the unit to its normal idle stance when a pose or movement animation ends. */
@@ -188,7 +191,8 @@ bool __stdcall unit_action_resume_flight(long unit_index, s_unit_request *reques
 /* Restore the flying pose and switch a biped to flight physics. */
 void __stdcall unit_action_resume_flight_finished(long unit_index, long request_type);
 
-/* Schedules the blow at the animation event. With no animation the unit turns to its aim instead. */
+/* Schedule the blow at the primary event, or after 0.8 seconds if the clip has no event.
+   If the animation cannot start, turn toward the aim and strike on the second update. */
 bool __stdcall unit_action_smash_obstacle(long unit_index, s_unit_request *request);
 
 /* If the obstacle is still ahead on the strike tick, damage it and push it up and in the requested

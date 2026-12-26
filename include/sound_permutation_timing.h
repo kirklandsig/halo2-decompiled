@@ -45,7 +45,8 @@ long __fastcall sound_format_duration_to_bytes(
 real __fastcall sound_definition_permutation_duration(
 	long definition_index, long pitch_range_index, long permutation_index, real pitch);
 
-/* Return the stage's pitch range, or zero if the sound has no rate limit or the stage names no range. */
+/* Return zero if the sound has no rate limit. Otherwise stage_index must name a valid stage.
+   Return its pitch range within the sound, or zero if the stage's pitch_range_index is NONE. */
 short __fastcall sound_definition_rate_limit_pitch_range(
 	long stage_index, s_sound_definition const *definition);
 

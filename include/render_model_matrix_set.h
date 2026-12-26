@@ -26,7 +26,9 @@ struct s_node_matrix
 CHECK_SIZE(s_node_matrix, 0x30);
 
 /* The base matrices precede the copies for individual regions. Each entry in region_matrix_ranges
-   gives the first matrix index and the count for one region. */
+   gives the first matrix index and the count for one region. An omitted region gets (0, 0).
+   A section without a node list starts at matrix 0 and uses its stated node count, or up to
+   the first 40 model nodes if that count is zero. */
 struct s_render_model_matrix_set
 {
 	short base_matrix_count;
@@ -40,8 +42,9 @@ CHECK_OFFSET(s_render_model_matrix_set, transforms, 0x44);
 #define RENDER_MODEL_MATRIX_SET_SIZE(matrix_count) \
 	((matrix_count) * (long)sizeof(s_node_matrix) + (long)offsetof(s_render_model_matrix_set, transforms))
 
-/* Builds node and blend matrices for this detail level, then copies each visible section's node list. Sections
-   must be resident. Completes deferred nodes unless skip_node_completion is set or object_index is NONE. */
+/* Builds node and blend matrices for this detail level, then copies matrices in each visible section's
+   node order. Sections must be resident. Unless skip_node_completion is set or object_index is NONE,
+   completing deferred nodes can update the supplied node matrices in place. */
 void __fastcall render_model_build_matrix_set(
 	long object_index, long model_index, transform4x3f const *nodes, byte const *region_sections,
 	long detail_level, bool skip_node_completion, s_render_model_matrix_set *matrix_set);

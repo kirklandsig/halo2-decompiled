@@ -12,7 +12,8 @@ enum { k_unit_toggle_sound_count = 6 };
 struct s_unit_player_settings
 {
 	byte unknown00[0x2c];
-	real melee_reference_speed; /* Forward speed in world units per second. */
+	real melee_reference_speed; /* Forward speed in world units per second. Above 90% of a positive
+	                              reference speed, a melee attack starts at half damage scale. */
 	byte unknown30[0x60 - 0x30];
 	/* Distances from the throw origin along the three aiming axes, in world units. */
 	real grenade_forward_offset;
@@ -26,6 +27,7 @@ struct s_unit_player_settings
 	real magnification_minimum;
 	real magnification_maximum;
 	byte unknownc4[4];
+	/* Sound tag indices, or NONE for a silent transition. */
 	long zoom_in_sound;
 	byte unknowncc[4];
 	long zoom_out_sound;
@@ -48,8 +50,9 @@ CHECK_OFFSET(s_unit_player_settings, toggle_sounds, 0xe4);
 
 /* Pass a zero-based level or NONE for normal magnification (1). A usable weapon sight takes
    precedence. Its levels progress geometrically, with a single level at the minimum.
-   Unless the weapon blocks zoom, the unit's own levels are evenly spaced, with a single
-   level at the maximum. */
+   An out-of-range weapon level gives 1. If the weapon blocks unit zoom, the fallback is 1.
+   Otherwise the unit's levels are evenly spaced, with a single level at the maximum.
+   The caller must keep the unit level in range. */
 real __fastcall unit_zoom_level_scale(long unit_index, short zoom_level);
 
 #endif

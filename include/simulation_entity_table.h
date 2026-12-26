@@ -41,7 +41,8 @@ CHECK_SIZE(s_update_source, sizeof(s_update_block));
 CHECK_OFFSET(s_update_source, state, offsetof(s_update_block, block));
 
 /* The database calls one definition per entity type. The numbered slots keep the places of methods
-   it never calls. See unit_player_and_surface_entities.h for the concrete definitions. */
+   it never calls. See c_object_type_definition in simulation_objects.h for the corresponding v0
+   through v25, and unit_player_and_surface_entities.h for the unit, player and surface definitions. */
 class c_simulation_entity_definition
 {
 public:
@@ -106,7 +107,7 @@ struct s_simulation_entity
 {
 	dword identifier;               /* Slot index and salt, or NONE when free. */
 	short handler_index;            /* Entity type in the definition registry, or NONE when free. */
-	byte has_game_entity;
+	byte has_game_entity;           /* Set by local capture or successful creation in the receiving game. */
 	signed char pending_event_count; /* Only queued events that delay deletion count. */
 	long object_index;              /* Also used for a surface group. NONE for game globals or a detached object. */
 	union
@@ -148,7 +149,8 @@ struct c_simulation_entity_database
 		struct s_replication_entity_table *slot_table;
 	};
 
-	/* The entity definitions come first in the world's registry, one pointer per registered type. */
+	/* The entity definitions come first in s_simulation_definition_registry. handlers[1] stands
+	   for the start of the array indexed by entity type. */
 	struct
 	{
 		long count;
@@ -181,7 +183,8 @@ struct c_simulation_entity_database
 	virtual bool write_update(dword identifier, dword flags, long observers, s_bitstream *stream,
 		long reserved_bits, dword *written_mask);
 
-	/* Decode into a separate state. A stale identifier or a failed allocation counts as bad data here. */
+	/* Decode into a copy of the current state. In skip mode, rebuild the starting state from creation
+	   data instead. A stale identifier or a failed allocation counts as bad data here. */
 	virtual long read_update(dword identifier, long *updated_flags_out, long block_capacity, long *block_count,
 		s_update_block *blocks, s_bitstream *stream);
 
@@ -211,6 +214,8 @@ struct c_simulation_entity_database
 	/* Take ownership of both blocks. Sizes are in bytes. The caller supplies the object index later. */
 	void fill_entry(dword identifier, long handler_index, long creation_size, long creation_address,
 		long state_size, long state_address);
+
+	/* Free both blocks and mark the slot empty. Only the slot bits of identifier are checked. */
 	void release_entity_blocks(dword identifier);
 
 	/* Both return cleared blocks and byte counts. Zero creation bytes succeed with a null pointer. */

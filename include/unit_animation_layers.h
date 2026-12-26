@@ -16,8 +16,9 @@ extern real g_unit_animation_channel_weight_scale;
    Without a sound the layer loses 0.075 per tick. Return true for a sound or any remaining curve weight. */
 bool __fastcall unit_animation_periodic_layer_update(long object_index);
 
-/* Store time in seconds even for missing or unsupported curves. Blend toward the samples by blend
-   and keep the twelve largest weights by magnitude. filter_scripted_curves omits curves 18 through 20. */
+/* Store time in seconds even for missing or unsupported curve data. Expect at most 24 curves.
+   blend is the fraction of the way from the previous weight to the new sample. Keep up to twelve
+   weights of greatest magnitude. filter_scripted_curves omits curves 18 through 20. */
 void __fastcall unit_animation_sound_curves_blend(
 	s_sound_animation_curve_set *set, s_unit_animation_periodic_layer *layer, real time, real blend,
 	bool filter_scripted_curves);
@@ -30,18 +31,19 @@ real __fastcall smoothstep(real fraction);
    clearing the high byte of the stored channel in that case. */
 void __fastcall unit_animation_channel_blend_set(long object_index, short channel, real target_weight, real seconds);
 
-/* Advance one tick. Return true through the final tick and false when no blend is running. */
+/* Apply the elapsed fraction of the blend to the weights left by the previous tick.
+   Return true through the final tick and false when no blend is running. */
 bool __fastcall unit_animation_channel_blend_update(long object_index);
 
 /* Requires the blend animation and at least one nonzero channel weight. */
 bool __fastcall unit_animation_channel_blend_active(long object_index);
 
-/* Clears the unit's three overlay channels, the stored weapon names and the animations that were looked
-   up. */
+/* Clear the three overlay channels, stored weapon names, cached poses and ride overlays.
+   Reset the stance request delay. */
 void __fastcall unit_animation_overlay_channels_reset(long object_index);
 
-/* Gets the mode and the set of the unit's base animation. Returns false, with NONE for both, when none
-   plays. */
+/* Get the requested mode and set while the base channel has a clip, even when paused.
+   The graph may have supplied a different set. Return false with both names NONE without a clip. */
 bool __fastcall unit_animation_get_current_names(long object_index, long *mode_name, long *action_name);
 
 /* Tells whether an action overlay of the unit, or one of the weapon in its other hand, is still playing. */

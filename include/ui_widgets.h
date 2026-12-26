@@ -16,14 +16,17 @@ class c_ui_text_base;
 s_float_rect *__fastcall widget_project_bounds(
 	c_ui_widget *widget, s_float_rect *rect, short_rectangle2d const *frame);
 
-/* Show one item per group, skip missing groups and hide groups from count through 15. */
+/* Show items[i] in group i for each index below count. Skip missing groups and hide groups from
+   count through 15. With count zero, items may be NULL. */
 void __fastcall widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long count);
 
 /* Tells whether the widget is opening or closing. */
 bool __fastcall widget_is_transitioning(c_widget *widget);
 
-/* Project the bounds and optional clip into the screen and draw the substituted text at the given opacity.
-   A nonnegative cursor reveals one character per delay. Skip empty text and zero-sized bounds. */
+/* Project the bounds and draw the substituted text at the given opacity once its glyphs are ready.
+   The projected clip supplies both the clipping rectangle and the width used to scale the text.
+   A NULL clip uses the projected bounds. A nonnegative cursor reveals one character per delay.
+   Skip empty text and zero-sized bounds. */
 void __fastcall widget_text_draw(
 	c_ui_text_base *text, short_rectangle2d const *bounds, short_rectangle2d const *clip, real depth,
 	real alpha, short_rectangle2d const *screen);

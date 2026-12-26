@@ -24,9 +24,8 @@ struct s_stream_description
 	byte format;  /* e_vertex_layout */
 	byte stride; /* Bytes per vertex. */
 	word vertex_count;
-	/* Byte offsets to the first vertex from data and buffer respectively. */
-	long data_offset;
-	long offset;
+	long data_offset; /* Bytes from data to the first vertex. */
+	long offset; /* Bytes to the first vertex in the graphics buffer. */
 	byte *data;
 	long buffer; /* Address of the device resource header. */
 };
@@ -46,8 +45,8 @@ struct s_geometry_stream
 };
 CHECK_SIZE(s_geometry_stream, 0x20);
 
-/* A run of indices that is drawn only if it can be seen. A bound_index of k_no_subpart_bound means that
-   the sphere test accepts it without testing a bound. */
+/* A run of indices within a part. Without a tree, the sphere test accepts k_no_subpart_bound
+   without a test. The frustum test requires a valid bound index. */
 struct s_draw_subpart
 {
 	word first; /* Start in the section index array. */
@@ -57,7 +56,8 @@ struct s_draw_subpart
 };
 CHECK_SIZE(s_draw_subpart, 8);
 
-/* The visibility test uses this sphere in the space of the node the subpart follows. */
+/* The sphere is in the model's default pose. The frustum test moves its center with the node
+   and keeps its radius. The sphere test moves the query point back into the default pose. */
 struct s_visibility_bound_record
 {
 	point3f center;
@@ -84,8 +84,8 @@ struct s_draw_geometry
 	word *indices;
 	byte unknown28[4];
 	byte *visibility_tree;
-	/* Tree leaves list subparts and the position of each subpart in that list,
-	   followed by parts and their positions. */
+	/* Subpart indices in tree order, then each subpart's position in that list.
+	   A second tree, when present, has the same two lists for whole parts. */
 	long tree_index_count;
 	word *tree_indices;
 	long stream_count;
@@ -103,8 +103,8 @@ CHECK_OFFSET(s_draw_geometry, tree_indices, 0x34);
 CHECK_OFFSET(s_draw_geometry, stream_count, 0x38);
 CHECK_OFFSET(s_draw_geometry, streams, 0x3c);
 
-/* The geometry of a section of a render model. Its vertices name their nodes by the places in nodes, a list of nodes of
-   the model, or if that is empty by the nodes themselves. */
+/* A render model section's vertices index its node list. Each entry gives a model node index.
+   With an empty list the vertices use the model's indices directly. */
 struct s_render_model_section_geometry
 {
 	s_draw_geometry geometry;

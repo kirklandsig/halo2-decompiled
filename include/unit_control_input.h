@@ -14,7 +14,7 @@
 struct s_unit_control_input
 {
 	long stance_name; /* animation mode requested by the controller */
-	short aiming_mode;
+	short aiming_mode; /* _unit_aim_casual scales the unit's maximum aiming speed and acceleration */
 	union
 	{
 		s_unit_weapon_set weapons;
@@ -25,8 +25,8 @@ struct s_unit_control_input
 			char offhand_slot;
 		};
 	};
-	short grenade_index; /* NONE keeps the current selection */
-	short magnification_step; /* NONE for no zoom */
+	short grenade_index; /* grenade type 0 or 1, NONE keeps the current selection */
+	short magnification_step; /* player zoom level 0 to 3, NONE for no zoom */
 	byte unknown0e[2];
 	union
 	{
@@ -49,8 +49,8 @@ struct s_unit_control_input
 	vector3f desired_heading; /* direction to face */
 	vector3f target_direction; /* direction to aim */
 	vector3f head_direction; /* direction to look */
-	vector3f eye_target_point; /* world position to look at */
-	s_unit_state_tail tail;
+	vector3f eye_target_point; /* world position for the eyes when input bit 15 is set */
+	s_unit_state_tail tail; /* aim target and scores copied into the unit's aim_target */
 };
 
 CHECK_SIZE(s_unit_control_input, 0x7c);

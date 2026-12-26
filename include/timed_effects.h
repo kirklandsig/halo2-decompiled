@@ -15,20 +15,24 @@ extern point3f *g_color_rgb_green;
 void __fastcall timed_effect_initialize(void);
 
 /* Set the focus distance in world units, clamped to zero or above. The near and far blurs each
-   take a duration in seconds. A negative duration leaves that side unchanged. */
+   take a duration in seconds. Zero selects the target immediately. A negative duration leaves
+   that side's transition unchanged. The focus distance is set even if both durations are negative. */
 void __fastcall timed_effect_start_depth_blur(real focus_distance, real initial_near_blur, real target_near_blur,
 	real near_duration, real initial_far_blur, real target_far_blur, real far_duration);
 
-/* Clear all effects and mark an allocated screen copy for release. */
+/* Zero the entire effect state, including the channel scales and gamma, and mark an allocated
+   screen copy for release. Do nothing if the effect state is absent. */
 void __fastcall timed_effect_reset(void);
 
 /* Clears the request to copy the screen for a fade, once the copy is made. */
 void __fastcall timed_effect_finish_screen_capture(void);
 
-/* Enable the bitmap only for a nonempty tag of type 2. Ignore NONE. */
+/* Select and enable a bitmap tag if its kind is 2 and it contains at least one image.
+   NONE or an unsuitable tag leaves the previous selection and enable flag unchanged. */
 void __fastcall timed_effect_set_bitmap(long tag_index);
 
-/* Updates fades, blur and colors for this frame and returns the state, or result if disabled or absent. */
+/* Update fades, blur and colors in the global state and return it. If effects are disabled or
+   the state is absent, return result unchanged. The caller normally passes NULL. */
 s_timed_effect_globals *__fastcall timed_effect_update(s_timed_effect_globals *result);
 
 #endif

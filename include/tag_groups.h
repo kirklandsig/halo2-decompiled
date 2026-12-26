@@ -3,7 +3,8 @@
 #ifndef TAG_GROUPS_H
 #define TAG_GROUPS_H
 
-/* Codes read from the high byte to the low byte. cache_tag_get_in_group checks the requested group. */
+/* Codes read from the high byte to the low byte. cache_tag_get_in_group accepts the tag's own group
+   or either of its two parent groups. */
 enum e_tag_code
 {
 	_tag_code_object = 'obje',

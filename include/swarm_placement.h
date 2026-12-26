@@ -1,4 +1,4 @@
-/* Creates the group of creatures that a single swarm actor controls at a spawn location. */
+/* Creates a swarm and its creatures at a squad starting location. The caller supplies the leader later. */
 
 #ifndef SWARM_PLACEMENT_H
 #define SWARM_PLACEMENT_H

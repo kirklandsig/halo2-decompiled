@@ -1,5 +1,6 @@
 /* The join status screen blocks input while local players join a session.
-   Failures and cancellations show a dialog. A successful join closes the screen silently. */
+   Failures and cancellations show a dialog to signed-in players. Success is silent.
+   The screen closes when the session manager leaves the joining state. */
 
 #ifndef SESSION_JOIN_STATUS_SCREEN_H
 #define SESSION_JOIN_STATUS_SCREEN_H

@@ -1,4 +1,4 @@
-/* The callback that supplies the vertices when a full quad on the screen is drawn. */
+/* The callback that copies an interface quad's four s_interface_quad_vertex records into the push buffer. */
 
 #ifndef QUAD_VERTEX_COPY_H
 #define QUAD_VERTEX_COPY_H

@@ -22,8 +22,9 @@ enum e_sound_override_word
 	k_sound_override_count
 };
 
-/* A scenery loop without explicit controls uses the placed distance mode and height. Positive
-   distances and cone angles (radians) override the defaults, as does a negative outer gain in dB. */
+/* A scenery loop without explicit controls uses the placed distance mode (e_sound_distance_mode).
+   A column extends upward from the object by its height. Height and distances are in world units.
+   Positive distances and cone angles in radians override the defaults, as does a negative outer gain in dB. */
 struct s_sound_emitter_datum
 {
 	long definition_index;

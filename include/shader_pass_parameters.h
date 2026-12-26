@@ -15,9 +15,9 @@ extern __int64 g_render_frame_count;
 extern s_display_setup g_render_display_setup;
 extern byte g_video_widescreen_enabled;
 
-/* Select the material tag, detail group, render stage, pass and variant. A change of material or
-   pass program reloads fixed values. Animated values can override scene inputs. Texture detail
-   uses the reciprocal of scale, or 100000 when scale is zero or negative. */
+/* Select the material tag, detail group, render stage, pass and variant. A change of material tag,
+   pass definition or variant reloads fixed values. Animated values can override scene inputs.
+   Texture detail bias uses the logarithm of 1 / scale, taking 100000 as the reciprocal if scale is nonpositive. */
 void __stdcall shader_pass_apply(
 	s_render_reset_state *shader, long tag, long group, long stage, long pass_index, long variant, real scale);
 

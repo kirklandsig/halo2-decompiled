@@ -6,9 +6,9 @@
 
 #include "base_definitions.h"
 
-/* The surfaces that the renderer can draw into. Those with an entry in g_render_targets that has memory are
-   textures of their own; surface_select_with_viewport and texture_stage_bind_render_target
-   (src/render_device.cpp) find the others. Sizes are in pixels. */
+/* The targets the renderer draws into or reads as textures. In src/render_device.cpp,
+   surface_select_with_viewport selects the surface and texture_stage_bind_render_target selects the
+   texture. Some come from the frame buffers instead of g_render_targets. Sizes are in pixels. */
 enum e_render_target
 {
 	/* The frame buffer that is drawn into. As a texture it is the one of the previous frame. */
@@ -17,14 +17,15 @@ enum e_render_target
 	_render_target_offscreen = 1,
 	/* The depth buffer, written and read as a color */
 	_render_target_depth_as_color = 3,
-	_render_target_other_frame_buffer = 4,
+	_render_target_other_frame_buffer = 4,  /* as a texture, the current frame */
 	/* 320 by 240 */
 	_render_target_half_size_first = 5,
 	_render_target_half_size_second = 6,
 	/* 160 by 120, in the memory of _render_target_shadow_map */
 	_render_target_quarter_size_first = 7,
 	_render_target_quarter_size_second = 8,
-	/* The shadow map of a light, 512 by 512. The object shadows reuse its memory. */
+	/* The shadow map of a light. Its allocation is 512 by 512, but the dimensions vary with the light.
+	   Object shadows reuse its memory. */
 	_render_target_shadow_map = 9,
 	/* The shadow of a single object, 128 by 128, and the place to blur it */
 	_render_target_object_shadow = 10,
@@ -45,8 +46,10 @@ enum e_render_target
 	/* Two 512 by 256 textures in the memory of the shadow map */
 	_render_target_sky_reflection = 21,
 	_render_target_water_refraction = 22,
+	/* Its entry shares 320 by 240 pixels of the offscreen target. As a texture it selects the
+	   previous frame buffer, just like _render_target_frame_buffer. */
 	_render_target_previous_frame = 23,
-	_render_target_other_depth = 24,
+	_render_target_other_depth = 24,  /* the same depth buffer as _render_target_depth_as_color, read as depths */
 	/* The results of the filters of a screen effect */
 	_render_target_filter_first = 25,
 	_render_target_filter_second = 26,
@@ -125,8 +128,8 @@ struct s_render_target
 	byte allocation_kind[sizeof(long)];
 	long sub_header[k_render_target_texture_words];
 	long elements[k_render_target_level_limit][k_render_target_surface_words];
-	long element_count;
-	byte level_byte_count[sizeof(long)];  /* total bytes across all levels */
+	long element_count;  /* number of surface headers, at most k_render_target_level_limit */
+	byte level_byte_count[sizeof(long)];  /* total bytes of the levels with surface headers */
 	long width;
 	long height;
 	void *data;

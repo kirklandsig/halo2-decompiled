@@ -33,7 +33,7 @@ enum e_cache_copy_state
 	_cache_copy_state_finished,
 	_cache_copy_state_clean_up,            /* also reached after cancellation or failure */
 	_cache_copy_state_close_map,
-	_cache_copy_state_end                  /* retries a failed copy up to the failure limit */
+	_cache_copy_state_end                  /* requests another copy below k_maximum_map_copy_failures */
 };
 
 /* How a copy ended (s_cache_copy_globals::result). */
@@ -63,7 +63,7 @@ enum
 /* A request in the current or waiting slot. An empty path marks a free slot. */
 struct s_cache_copy_request
 {
-	char map_name[k_cached_map_name_length]; /* lowercase path including the .map extension */
+	char map_name[k_cached_map_name_length]; /* lowercase path, including .map unless truncated */
 	long priority; /* e_map_copy_priority */
 };
 CHECK_SIZE(s_cache_copy_request, 0x104);
@@ -122,7 +122,7 @@ struct s_cache_copy_globals
 	bool reclaim_requested; /* the texture cache wants its buffer back after this piece */
 	char path[k_cache_copy_path_bytes]; /* source path of the current copy */
 	s_cache_copy_request requests[k_cache_copy_request_count];
-	dword checksum; /* running XOR of the pieces after the header */
+	dword checksum; /* running XOR of the checksums of the pieces after the header */
 };
 
 CHECK_OFFSET(s_cache_copy_globals, state, 0x814);

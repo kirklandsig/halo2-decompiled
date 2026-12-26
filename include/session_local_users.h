@@ -21,7 +21,7 @@ enum e_hopper_eligibility
 	_hopper_refusal_too_many_players,
 	_hopper_refusal_player_without_clan,
 	_hopper_refusal_different_clans,
-	_hopper_refusal_no_host_for_match,     /* no member has the bandwidth to host a full match */
+	_hopper_refusal_no_host_for_match,     /* the chosen host's player limit is below the size of a full clan match */
 	_hopper_refusal_maps_missing,
 	_hopper_refusal_guest,
 	_hopper_refusal_player_without_account,
@@ -31,7 +31,8 @@ enum e_hopper_eligibility
 	k_hopper_eligibility_count
 };
 
-/* The session browser keeps one key per player while sorting the host's description. */
+/* The host sorts players by these keys before sending its description to the browser.
+   player_index is the party slot. Both scores start at zero when no scores are available. */
 struct s_sort_key
 {
 	long player_index;
@@ -100,8 +101,9 @@ void __fastcall network_session_interface_set_user_properties(
 /* Saves one s_qos_result with the NAT type, estimated upload rate and player limit. */
 void __fastcall network_session_interface_set_connection_probe(const byte *probe, long nat_type);
 
-/* Copies the saved probe and all three readings, with bandwidth in bits per second. Until a probe is
-   available, returns false without writing any output. */
+/* Copies the saved probe, NAT type and estimated upload rate in bits per second, or NONE for an unknown rate.
+   maximum_machine_count receives the player limit. All outputs are required on success.
+   Without a saved probe, returns false and leaves all outputs untouched. */
 bool __fastcall network_session_interface_get_connection_probe(
 	byte *probe, long *nat_type, long *estimated_bandwidth, long *maximum_machine_count);
 
@@ -140,7 +142,8 @@ s_session_id *__fastcall network_session_interface_get_listing_id(void);
    Equal scores favor the lower player index. */
 bool __stdcall sort_key_less_than(const s_sort_key *left, const s_sort_key *right, void *unused);
 
-/* Returns this machine's e_map_load_status and optionally its progress from 0 to 100. */
+/* Returns this machine's e_map_load_status for the selected map. Optional progress from 0 to 100 includes
+   the maps it depends on. During matchmaking this machine already reports the match's map. */
 long __fastcall network_session_interface_get_map_load_status(long *percent);
 
 /* Returns the active session's e_map_load_status. Optional progress is the slowest copy in percent,
@@ -205,8 +208,9 @@ void __fastcall network_session_interface_update(void);
 /* A voice update preserves the user's other settings while refreshing the controller and voice flags. */
 void __fastcall voice_update_local_properties(long controller_index);
 
-/* Sets the displayed and highest levels and the rating for the party's playlist. A missing ranked level
-   ends the scan and leaves the highest level unknown. */
+/* The map update selects the playlist whose level is displayed. The party's playlist supplies the
+   matchmaking level and rating. The highest level covers ranked playlists whose maps are present.
+   A missing ranked level ends the scan and leaves the highest level unknown. */
 void __stdcall network_session_interface_update_ratings(long user_index);
 
 /* Returns an e_hopper_eligibility. A clan game also requires a common clan ID and enough host bandwidth for a

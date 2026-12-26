@@ -61,14 +61,16 @@ public:
 	virtual void *get_item_data() { return items; }
 	/* Returns the number of row widgets, even when only Send is available. */
 	virtual long get_item_count() { return NUMBEROF(items); }
-	/* Labels the row by its item ID. The row index is unused. */
-	virtual void bind_item_row(c_ui_widget *widget, long index);
+	/* Labels the row by its item ID. The skin index is unused. */
+	virtual void bind_item_row(c_ui_widget *widget, long skin_index);
 
-	/* Dispatches the selected action unless item holds NONE. Plays the error sound if offline or sent. */
+	/* Plays the error sound if offline or already sent. Otherwise ignores NONE and uses the low
+	   16 bits of the selected record index as an e_message_send_item. */
 	void handle_item(s_controller_reference **controller, long *item);
 
-	/* Rejects a plain draft with neither text nor a valid recording. Otherwise passes the draft
-	   to the send routine. A missing draft or failed task still marks the screen sent. */
+	/* A plain draft needs text or a recording with a WAVE header and a nonzero duration.
+	   Otherwise the editor stays open and plays the error sound. The send routine takes ownership
+	   of the draft. A missing draft or failure to start a task still marks the screen sent. */
 	void send(s_controller_reference **controller);
 
 	/* Opens the keyboard with the current text or, if empty, the default for this message type. */
@@ -99,7 +101,8 @@ class c_xbox_live_message_send_screen : public c_screen_with_menu
 public:
 	c_xbox_live_message_send_screen(long channel, long window_slot, word user_flags);
 
-	/* Updates the title, text and recording length. After a send attempt it waits for any active task. */
+	/* Updates the title, text and voice meter. Once marked sent, the screen starts closing
+	   as soon as its send task stops running, or immediately if no task started. */
 	virtual void update_tree();
 	/* Consumes all input once sent. Until then the screen handles events normally. */
 	virtual bool handle_event(s_widget_event *event);
@@ -118,7 +121,8 @@ CHECK_LAYOUT(offsetof(c_xbox_live_message_send_screen, list) +
 CHECK_OFFSET(c_xbox_live_message_send_screen, opener, 0xa50);
 
 /* Queues a composer for the given e_message_send_type. A typed gamertag can address a friend request
-   or clan invite. Returns null if allocation fails. */
+   or clan invite. Returns null if allocation fails. The caller must supply a suitable window,
+   since a rejected queue request frees the screen but the function still returns its address. */
 c_ui_screen *xbox_live_message_send_screen_new(s_screen_parameters *parameters, long type, bool to_gamertag);
 
 /* Opens the recorder and clears the previous byte count and duration. A controller that cannot

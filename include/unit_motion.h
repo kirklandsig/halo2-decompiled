@@ -1,5 +1,5 @@
-/* A unit turns toward its target by planning yaw and pitch separately, then adjusting the shorter
-   turn so the two finish together. */
+/* A unit plans yaw and pitch separately and tries to make both turns finish together.
+   It can adjust the quicker turn only if that turn has an acceleration phase. */
 
 #ifndef UNIT_MOTION_H
 #define UNIT_MOTION_H
@@ -12,7 +12,7 @@ struct s_unit_motion
 {
 	bool done;
 	byte unknown01[3];
-	real position; /* Signed angular offset in radians. */
+	real position; /* Current angle minus target angle, in radians. */
 	real velocity; /* Radians per second. */
 	real acceleration; /* Signed radians per second squared. */
 	real ramp_up_duration;

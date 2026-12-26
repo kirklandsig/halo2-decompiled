@@ -19,7 +19,7 @@ struct s_view_context_storage
 	long leaf;
 	long cluster;
 	bool invalid;
-	byte kind;  /* Nonzero if the cluster can see a sky. */
+	byte kind;  /* Nonzero if the cluster's sky has a render model, even when fog hides it. */
 	byte unknown16[2];
 	long sky_index;  /* Index in the scenario's skies, or NONE. */
 
@@ -60,12 +60,12 @@ struct s_view_context_storage
 			real brightness_threshold;  /* Pixels above this brightness glow. */
 			real strength;
 			byte target_gamma[sizeof(real)];
-			dword flags;  /* Layers suppressed by the viewer's cluster. */
+			dword flags;  /* The viewer's cluster can suppress fog layers and hide water (0x10). */
 
 			byte plane_and_presence[offsetof(s_fog_state, plane_distance) -
 				offsetof(s_fog_state, plane)];
 			real fog_plane_distance;  /* Negative inside the fog. */
-			real planar_fog_blend;  /* Zero above the plane, one at full depth. */
+			real planar_fog_blend;  /* Viewer depth from 0 to 1. Reset to zero if a layer takes over the fog. */
 			byte plane_start_distance[sizeof(real)];
 			bool uses_layered_planar_fog;
 			byte unknown131[3];

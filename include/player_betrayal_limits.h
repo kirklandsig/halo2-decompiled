@@ -8,7 +8,8 @@
 void player_betrayal_timers_initialize(void);
 
 /* With a local controller, reduces each positive counter by one when its interval has passed.
-   Only the first active local controller can lose its betrayal mark here. */
+   If the reduced score is below the threshold, clears the mark only for the first active local
+   player with a controller. */
 void __fastcall player_betrayal_limits_update(void);
 
 /* Kills, assists and boots ignore NONE and players without a local controller.
@@ -23,8 +24,8 @@ void __fastcall player_betrayal_record_assist(long player_index);
 /* Counts a boot that a local player asks for and restarts the time until the boot count falls. */
 void __fastcall player_betrayal_record_boot(long player_index);
 
-/* Whether the player has a gamepad on this console and the console has not booted too many betrayers
-   lately (by default, 2 earlier boots are still allowed). */
+/* Returns true for a player with a local controller if the shared count of earlier boot requests
+   is at most the configured limit (2 by default). Requests still awaiting an outcome count too. */
 bool __fastcall player_can_boot_betrayer(long player_index);
 
 #endif

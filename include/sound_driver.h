@@ -13,8 +13,8 @@
 
 enum
 {
-	k_sound_driver_channel_count = 0x80,
-	k_sound_driver_voice_count = 0x40,
+	k_sound_driver_channel_count = 0x80,	/* room for streams of all types together */
+	k_sound_driver_voice_count = 0x40,	/* room for standard voices and extra effect voices together */
 	k_sound_driver_no_voice = 0xff,	/* a stream without a voice buffer */
 	k_sound_driver_standard_voice_count = 51,
 	k_sound_driver_reverb_count = 2,
@@ -49,12 +49,13 @@ enum
 /* The flags of a voice and of the parameters for its update. */
 enum e_sound_driver_voice_flag
 {
-	_sound_driver_voice_submerged_flag = 0x1,	/* listener underwater at the last update */
+	_sound_driver_voice_submerged_flag = 0x1,	/* listener inside the cluster's fog zone at the last update */
 	_sound_driver_voice_valid_flag = 0x2	/* the stored position and levels were sent to the device */
 };
 
-/* A standard voice uses a 3D buffer to place a sound in the world. Extra voices use a submix buffer
-   and may also have a 3D buffer reading the same mix bin. */
+/* A standard voice uses a 3D buffer. Extra voices use a submix buffer and may also have a 3D buffer
+   reading the same mix bin. Position is relative to the listener, in world units.
+   Occlusion and obstruction run from 0 for no loss to 1 for full loss of high frequencies. */
 struct s_sound_driver_voice
 {
 	dword input_mixbin;
@@ -102,7 +103,7 @@ class c_sound_driver_effects
 {
 public:
 	virtual void initialize(void *settings, void *buffers, bool rear) = 0;
-	virtual void dispose() = 0;
+	virtual void dispose() = 0;	/* the corresponding method of c_sound_effects is empty */
 	virtual void set_i3dl2(void *parameters, long unused) = 0;
 };
 
@@ -135,8 +136,8 @@ struct s_sound_driver_globals
 	dword effect_levels_b[k_sound_driver_mix_levels]; /* split levels in the same form */
 	byte effect_settings[k_sound_effect_settings_bytes];
 	long effect_mixbins[k_sound_effect_send_count];
-	LPDIRECTSOUNDBUFFER effect_buffers_a[k_sound_effect_send_count];
-	LPDIRECTSOUNDBUFFER effect_buffers_b[k_sound_effect_send_count];
+	LPDIRECTSOUNDBUFFER effect_buffers_a[k_sound_effect_send_count]; /* plain buffers, used for left and right */
+	LPDIRECTSOUNDBUFFER effect_buffers_b[k_sound_effect_send_count]; /* 3D buffers, used for reverb */
 	LPDIRECTSOUNDBUFFER submix_buffers[k_sound_driver_reverb_count * k_reverb_output_count];
 	LPDIRECTSOUNDBUFFER impulse_buffers[k_sound_driver_impulse_count];
 	long impulse_ids[k_sound_driver_impulse_count]; /* last curve, initially NONE */

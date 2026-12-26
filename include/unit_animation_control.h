@@ -102,7 +102,8 @@ void __stdcall unit_adjust_root_matrix(long unit_index, transform4x3f *matrix);
 /* Empties the two channels that play the unit's action overlays. */
 void __fastcall unit_animation_stop_overlays(long unit_index);
 
-/* Tells whether the unit has a base animation that is neither frozen nor finished. */
+/* Requires a base clip and an unfrozen state. If a transition exists, test whether it is still
+   running. Otherwise test the base channel. */
 bool __fastcall unit_animation_base_is_unfinished(long unit_index);
 
 /* Tells whether an action overlay or the base animation of the unit has the given name. */
@@ -130,9 +131,10 @@ void __stdcall unit_animation_reset(long unit_index);
 /* Clear the stance delay. If the model uses a different graph, switch back to it and reset the control. */
 void __fastcall unit_animation_restore_model_graph(long unit_index);
 
-/* Return whether the base change succeeded. Pass flags to animation_set. Keep progress for the same
-   set and reverse it for its mirror. force refreshes overlays and requests at least blend seconds of
-   blending when allowed, even without a change. */
+/* Pass flags to animation_set. Without a transition, keep progress for the same set and reverse
+   it for its mirror. Requesting both the current mode and current set succeeds without starting
+   a clip. force refreshes channels and overlays and requests at least blend seconds of blending
+   when allowed, even without a change. */
 bool __stdcall unit_animation_base_change(
 	long unit_index, long mode, long weapon_class, long weapon_type, long set, real blend, bool force,
 	long flags);
@@ -153,7 +155,9 @@ bool __fastcall unit_animation_set_mode(long unit_index, real blend, long flags,
 /* Returns the set of the unit's base animation, or NONE while it plays nothing. */
 long __fastcall unit_animation_get_name(long unit_index);
 
-/* The default offhand type restores the original weapon class. A dead unit returns true without a change. */
+/* The default offhand type restores the original weapon class. Switching to two weapons can
+   return false after changing class because the unit tries to refresh the offhand channel it
+   just cleared. A dead unit returns true without a change. */
 bool __fastcall unit_animation_set_weapon(long unit_index, long weapon_type, long weapon_class, bool primary);
 
 /* Plays a scripted animation from the requested graph as a base animation or overlay.
@@ -204,11 +208,14 @@ void __fastcall unit_eyes_look_at_target(
    whichever comes first. */
 void __fastcall unit_dialogue_spoken_line_advance(long unit_index);
 
-/* Only an explicit set can interrupt. Return true while a channel, fade or layer reports activity. */
+/* Advance one tick. Only an explicit set makes the interruption byte count. It permits a return
+   to idle during a turn, opening, closing or squad spawn. Return true while a channel, fade or
+   layer reports activity. */
 bool __stdcall unit_animation_advance_channels(long unit_index, long *animation_request);
 
-/* Play a flinch or death for the requested side (0 to 3) and variant. A base change alone can
-   succeed. Only an indexed animation sets played_indexed_animation true and reports its side and variant. */
+/* type selects a reaction from 0 to 7 (see damage_report.h). Indexed reactions try side 0 to 3
+   and variant 0 to 10, with substitutes for missing clips. A base change alone can succeed.
+   Only an indexed animation sets played_indexed_animation true and reports its side and variant. */
 bool __fastcall unit_animation_play_hit_reaction(
 	long unit_index, long type, short side, short variant, bool *played_indexed_animation,
 	short *side_out, short *variant_out);

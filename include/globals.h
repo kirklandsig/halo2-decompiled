@@ -163,7 +163,7 @@ struct s_current_game
 			dword has_damage_resistance : 1;
 		} variant_flags;
 	};
-	long round_limit;  /* 0 through 6. Zero selects a single round. */
+	long round_limit;  /* 0 to 3 select 1, 2, 4 or 6 rounds. 4 to 6 select first to 2, 3 or 4 wins. */
 	long score_to_win;  /* 0 disables the score target. */
 	/* Seconds, zero for an untimed round. */
 	union
@@ -249,7 +249,7 @@ struct s_current_game
 		short scale_a;
 		short bomb_arming_time;
 	};
-	short scale_b;  /* Bomb fuse in seconds, zero for the default. */
+	short scale_b;  /* Bomb fuse in seconds. Zero gives the bomb 10 seconds but its marker uses 5. */
 	byte unknown248[0x2dc - 0x248];  /* End of variant, menu reason and machine list. */
 	s_game_options_player players[k_variant_player_limit];
 	byte unknown111c[4];
@@ -519,7 +519,7 @@ CHECK_OFFSET(s_statborg, teams, 0x1c4);
 struct s_netgame_entry_state
 {
 	long index;  /* Object index, or NONE. */
-	short respawn_time;  /* Seconds left until replacement. One schedules the next update. */
+	short respawn_time;  /* Seconds left, 0 to check the respawn condition, 1 for the next check, NONE for never. */
 	short abandoned_time;  /* Seconds spent abandoned. */
 };
 
@@ -671,7 +671,7 @@ struct s_game_results_player_view
 	byte data[0x8c - 0x10];  /* Player settings before the team index. */
 	char team_index;
 	byte unknown8d[0x13];
-	char standing;  /* Zero for first place. */
+	char standing;  /* Zero for first place, NONE before the player has a standing. */
 	byte unknownA1;
 	short score;  /* Low 16 bits of the score. */
 };
@@ -1260,7 +1260,8 @@ CHECK_OFFSET(s_lightmap_tag_view, sample_cycle_length, 0x34);
 CHECK_OFFSET(s_lightmap_tag_view, count, 0x80);
 CHECK_OFFSET(s_lightmap_tag_view, lighting, 0x84);
 
-/* The HUD keeps a timed message fully visible for display_ticks before fading it over fade_ticks. */
+/* The HUD reserves space above the message queue for display_ticks plus fade_ticks.
+   The draw code replaces the calculated fade with the player's HUD opacity. */
 struct s_hud_timed_message_definition
 {
 	dword color;
@@ -1430,7 +1431,7 @@ struct s_looping_sound_globals
 	long indices[k_local_player_limit * k_ambient_indices_per_listener];  /* Detail loop and environment tag. */
 	long latest_sound_end_time;  /* Latest scheduled end tick. */
 	long ducking_end_time;  /* Last tick to lower the other sounds. */
-	word scales[k_machine_portal_scale_count];  /* Obstruction by machine index, from 0 to 65535. */
+	word scales[k_machine_portal_scale_count];  /* Obstruction per machine portal reference, from 0 to 65535. */
 	s_impulse_sound_slot slots[k_impulse_sound_slot_count];
 	real gains[k_sound_driver_gain_count];  /* First four values of s_sound_driver_volumes. */
 	long filter_frequency;  /* Cutoff in hertz. */
@@ -1766,7 +1767,7 @@ struct s_player_control_view
 };
 
 /* Local controls shared with scripts. action_mask records player actions and suppression_mask blocks them.
-   input_lock_mask can hold an interaction, confirm or cancel until the player releases the button. */
+   After suppression ends, input_lock_mask tests the interaction press bit but the confirm and cancel down bits. */
 struct s_player_control_globals_view
 {
 	byte initialized;
@@ -1790,11 +1791,12 @@ struct s_player_control_globals_view
 	s_player_control_view entries[k_local_player_limit];
 };
 
-/* A firing position claimed by an actor. Both indices are NONE in g_firing_position_none. */
+/* The AI pairs a firing position with its zone or dynamic set, a search zone with its area,
+   or an invitation slot with its behavior type. Both indices are NONE in g_firing_position_none. */
 struct s_reference
 {
 	short entry_index;
-	short block_or_type;  /* Zone index, or a dynamic set index with the high bit set. */
+	short block_or_type;  /* For firing positions, the high bit selects a dynamic set. */
 };
 
 /* The AI clears three pairs of indices when a map starts. */
@@ -1815,7 +1817,7 @@ struct s_ai_projectile_event
 {
 	short stimulus_kind;  /* NONE when expired. */
 	short sound_type;
-	short sample_count;  /* Impacts contributing to the position. */
+	short sample_count;  /* Impacts grouped since creation. Only the first second's positions are averaged. */
 	byte unknown06[2];
 	point3f position;
 	long creation_time;  /* Game tick. */
@@ -1826,7 +1828,8 @@ CHECK_OFFSET(s_ai_projectile_event, creation_time, 0x14);
 
 enum { k_ai_projectile_event_count = 32 };
 
-/* The AI inserts at the tail and discards the oldest event at the head when the queue fills. */
+/* The AI reuses expired slots before appending at the tail. When the tail catches the head,
+   the oldest event drops out. */
 struct s_ai_projectile_event_history
 {
 	short head_index;

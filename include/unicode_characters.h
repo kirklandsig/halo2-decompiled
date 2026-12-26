@@ -7,7 +7,7 @@
 
 enum
 {
-	/* shown in place of a character that a text may not have */
+	/* replaces non-ASCII bytes in ASCII conversion and private use characters in text entry */
 	k_hollow_square = 0x25a1,
 
 	/* the private use area, where the game's fonts have their icons (user_interface_text_parser.h) */
@@ -21,7 +21,8 @@ struct utf32
 	long value;
 };
 
-/* Copy up to maximum_count - 1 words and zero the rest. The destination needs room for at least one word. */
+/* maximum_count must be positive and give the destination capacity in words.
+   Copy up to maximum_count - 1 words and fill the remaining space with zeros. */
 void unicode_string_copy(word *destination, const word *source, long maximum_count);
 
 #endif

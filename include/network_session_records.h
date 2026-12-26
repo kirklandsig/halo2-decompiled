@@ -291,7 +291,7 @@ struct s_session_parameters
 	long map_load_status;           /* an e_map_load_status */
 	long map_load_percent;          /* 0 to 100 */
 	long downstream_bandwidth;      /* probe result in bits per second, zero before a result */
-	long estimated_bandwidth;       /* upload estimate in bits per second, initially NONE */
+	long estimated_bandwidth;       /* upload in bits per second, zero before the first report, NONE if unknown */
 	long address_translation_mode;  /* e_online_nat_type */
 	/* The mask includes this machine and each peer with a probe result. The next three values
 	   give the minimum, trimmed mean and maximum of the peers' median round-trip times.
@@ -477,8 +477,8 @@ CHECK_OFFSET(s_network_session_player, voice_flags, 0x138);
 
 #pragma pack(pop)
 
-/* The host keeps the current roster and a copy of the last one sent. A peer that lacks
-   the previous version receives the whole roster. */
+/* The host saves the current roster after each update pass, even if it sent nothing.
+   A peer whose last update differs from this saved version receives the whole roster. */
 struct s_network_session_membership
 {
 	long version;                   /* NONE without a roster */
@@ -551,8 +551,8 @@ CHECK_OFFSET(s_matchmaking_join_details, maximum_level, 0x18);
 CHECK_OFFSET(s_matchmaking_join_details, minimum_level, 0x1c);
 CHECK_OFFSET(s_matchmaking_join_details, common_group_id, 0x20);
 
-/* A joining machine lists its players and can reserve places for its whole party. The host
-   recognizes retries and cancellations by the nonce. */
+/* A joining machine lists its players and can reserve places for its whole party.
+   The host recognizes repeated requests by the machine's identity. */
 struct s_session_join_request
 {
 	long player_count;
@@ -613,7 +613,8 @@ struct s_network_session_joining_data
 };
 CHECK_SIZE(s_network_session_joining_data, SESSION_STATE_DATA_SIZE);
 
-/* After discarding its provisional roster, the machine can still cancel the join by its nonce. */
+/* After discarding its provisional roster, the machine repeats the join nonce in each cancellation.
+   The host finds the member by the sender's address. */
 struct s_network_session_leaving_join_data
 {
 	s_session_member_identity host_identity;
@@ -674,8 +675,9 @@ struct s_network_session_election_data
 	long selection_time;            /* when the choice or agreement last changed */
 	long selected_host_index;
 	s_session_peer_map map;
-	dword pending_member_mask;      /* members that have answered lately */
-	dword failed_member_mask;       /* members that refused or timed out */
+	/* These masks use roster indices. The masks in map use its own machine order. */
+	dword pending_member_mask;      /* this machine and peers with recent valid proposals */
+	dword failed_member_mask;       /* initially the former host, then also peers that drop out */
 	union
 	{
 		long answer_times[MAXIMUM_PLAYERS_PER_SESSION]; /* last message from each member */
@@ -750,7 +752,7 @@ public:
 	byte unknown4974[4];
 
 	/* The host keeps two copies of s_session_parameters_snapshot. The current settings begin
-	   at update_count and the last ones sent begin at baseline_parameters_version. */
+	   at update_count. Each update pass saves them at baseline_parameters_version, even if nothing was sent. */
 	long update_count;              /* settings version, NONE before the first update */
 	long mode_change_count;         /* identifies which change a peer acknowledges */
 	long session_mode;              /* an e_network_session_mode */
@@ -874,7 +876,7 @@ public:
 	/* Returns the relay member index or NONE if the session is inactive or no relay is selected. */
 	long get_voice_relay_index();
 
-	/* Writes both IDs and a pointer into the session. Returns false and leaves all three outputs
+	/* Returns both IDs and a pointer to the session's scenario path. Returns false and leaves all three outputs
 	   untouched unless the session is live with a map ID and a nonempty scenario path. */
 	bool get_map_selection(long *campaign_id_out, long *map_id_out, byte **scenario_path_out);
 

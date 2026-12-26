@@ -20,14 +20,15 @@ long __fastcall pending_message_request_validate(
 bool __fastcall pending_message_request_get_progress(s_pending_request *request, real *progress);
 
 /* Queues a download for the controller and file owner, saving the e_pending_request_retry_flag bits.
-   An idle request with storage and nondefault data succeeds immediately. Returns false if the request
-   is busy or the queue cannot take the message. */
+   Returns false for a busy request. An idle request with storage and nondefault data succeeds
+   immediately. Otherwise the caller must leave room in both the message table and the receiving queue. */
 bool __fastcall pending_message_request_receive(
 	s_pending_request *request, long controller_index, s_online_file_owner owner, long retry_flags);
 
 /* Records the e_pending_message_result and calls the owner's optional callback even on failure.
-   An incomplete transfer can retry before the callback. Failure or rejection can trigger a separate
-   retry afterwards if the owner supplies no defaults. */
+   An incomplete transfer can retry before the callback. Rejection restores the previous request
+   flags but keeps a new service error 5. Failure or rejection can trigger a separate retry afterwards
+   if the owner supplies no defaults. */
 void __fastcall pending_message_request_finish(s_pending_request *request, long result);
 
 /* When the texture cache reclaims the buffer, cancel any pending transfer and return the block

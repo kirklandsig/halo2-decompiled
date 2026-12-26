@@ -1,6 +1,5 @@
-/* The job thread reads and writes signed saves. A rename copies the auxiliary file to a new directory before
-   writing the main save. Only auxiliary reads check for cancellation. The non_roamable flag ties a signature
-   to this console. */
+/* The job thread reads and writes signed saves. A profile's auxiliary file holds the campaign checkpoint.
+   Only auxiliary reads check for cancellation. The non_roamable flag ties a signature to this console. */
 
 #ifndef SAVED_GAME_FILE_TASKS_H
 #define SAVED_GAME_FILE_TASKS_H
@@ -9,7 +8,8 @@
 #include "saved_game_storage.h"
 
 /* The caller keeps the task and data buffers alive until done. A queued job can still fail.
-   Check succeeded before using the data. A failed copy can leave state at _saved_game_error_none. */
+   Check succeeded before using the data. A failed copy can leave state at _saved_game_error_none.
+   A successful auxiliary read leaves state at _saved_game_error_failed. */
 struct s_saved_game_file_task
 {
 	volatile bool done;
@@ -35,13 +35,15 @@ bool __fastcall saved_game_file_read_begin(
 s_saved_game_file *__fastcall saved_game_file_new(
 	s_saved_game_file *file, long file_index, const s_saved_game_file_location *location);
 
-/* Initializes and returns file for a rename. Keeps the old directory in the ID and uses buffer for the copy. The
-   worker sets *lock_free when the copy finishes or fails. */
+/* Initializes and returns file for a rename. Keeps the old directory in the ID and copies up to
+   k_saved_game_name_length characters of display_name. Supply k_saved_game_copy_chunk_size bytes in buffer.
+   The worker sets *lock_free when the copy finishes or fails. */
 s_saved_game_file *__fastcall saved_game_file_new_from_id(
 	s_saved_game_file *file, long file_index, const wchar_t *display_name,
 	const s_saved_game_file_location *location, void *buffer, bool *lock_free);
 
-/* Queues a write of size bytes using the file in task->path. A rename first copies the auxiliary file if present.
+/* Queues a write of size bytes using the file in task->path. A rename copies the auxiliary file if it opens,
+   then deletes the old save and updates the location before writing the main file.
    Returns whether the job was queued. */
 bool __fastcall saved_game_file_copy_begin(
 	void *buffer, dword size, bool non_roamable, s_saved_game_file_task *task);

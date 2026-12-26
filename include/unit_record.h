@@ -1,5 +1,6 @@
 /* Every biped and vehicle keeps its controls, weapons, riders and damage history in the object pool.
-   Bipeds add ground contact and movement. Vehicles add driving, suspension and squad state. */
+   Bipeds add ground contact and movement. Vehicles add driving, suspension and squad state.
+   The biped and vehicle records here stop short of the full records in bipeds.cpp and vehicles.cpp. */
 
 #ifndef UNIT_RECORD_H
 #define UNIT_RECORD_H
@@ -251,7 +252,8 @@ struct s_unit_record : s_object_common_datum
 	byte unknown2c0[0x2c4 - 0x2c0];
 	real crouch; /* 0 standing, 1 crouched. */
 
-	/* Delay the damage report to the AI and remember the strongest hit during the delay. */
+	/* Delay the AI report after each hit. Keep the highest sum of lingering body and shield damage,
+	   the latest category and the last attacker whose object index was not NONE. */
 	word pending_damage_category;
 	short damage_report_delay_ticks;
 	real peak_recent_damage;
@@ -266,8 +268,8 @@ struct s_unit_record : s_object_common_datum
 	long last_enemy_kill_time;
 	s_unit_damage_source damage_sources[k_unit_damage_source_count];
 	byte damage_codes[k_unit_damage_source_count]; /* Last damage code per attacker. */
-	real boost_cycle_time; /* Seconds spent boosting, then seconds left in recovery. */
-	real boost_cooldown_time; /* Seconds. */
+	real boost_cycle_time; /* Seconds spent boosting, then seconds left in recovery and cooldown. */
+	real boost_cooldown_time; /* Duration of the cooldown alone, held constant until the cycle ends. */
 
 	/* Sizes and offsets in bytes. Each offset is relative to the start of the object. */
 	short animation_control_size;
@@ -374,7 +376,7 @@ struct s_biped_record : s_unit_record
 	};
 	byte animation_movement_class;
 	byte ragdoll_mode;
-	short landing_kind;
+	short landing_kind; /* NONE outside landing recovery, 0 for a soft landing, 1 for a hard one. */
 	byte landing_ticks;
 	byte landing_duration_ticks;
 	long ground_probe_time; /* Game tick of the last probe, or NONE after reset. */
@@ -470,8 +472,8 @@ struct s_vehicle_record : s_unit_record
 	byte flip_mode; /* Zero when not flipping, otherwise one of the _flip directions. */
 	byte flip_ticks;
 	byte contact_ticks;
-	byte trick;
-	byte trick_ticks;
+	byte trick; /* 0 for none, 1 to roll left, 2 to roll right, 3 to loop. */
+	byte trick_ticks; /* Ticks since the trick began, including its cooldown. Starts at 0xff. */
 	word damage_flags;
 	real speed; /* Forward control speed. */
 	real turn; /* Drives a turn on tracks and a sideways slide on a hover vehicle. */

@@ -25,7 +25,9 @@ CHECK_OFFSET(s_cutscene_flag, position, 0x24);
 struct s_cutscene_camera_point
 {
 	short flags;
-	short type; /* e_camera_point_type determines how the camera follows the object */
+	/* With an object, e_camera_point_type selects how the camera follows it after placement.
+	   0 follows movement and rotation, 1 movement alone, 2 sideways movement alone, 3 neither. */
+	short type;
 	byte unknown04[0x28 - 0x4];
 	point3f position;
 	real orientation[k_cutscene_camera_angle_count]; /* yaw, pitch and roll in radians */

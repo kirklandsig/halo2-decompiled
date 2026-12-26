@@ -43,18 +43,20 @@ struct c_sphere_set_shape : c_model_shape
 	virtual void get_bounds(s_havok_multisphere_transform const *transform, float tolerance,
 		s_havok_multisphere_bounds *out) const;
 
-	/* Project the bounding box onto direction. */
+	/* Return the largest dot product of direction with a corner of the local bounding box.
+	   The direction need not have unit length. */
 	virtual float reach(__m128 const &direction) const;
 
-	/* The hit record at out starts with a local normal, sphere index and cutoff fraction.
-	   Return true for a nearer entry before the segment end. Ignore tangencies and exits. */
+	/* query holds the local start and end points. Supply a full hit record at out with its
+	   cutoff fraction set. A nearer entry in [0, 1) replaces the normal, sphere index and
+	   fraction and returns true. Tangencies and exits leave the record alone. */
 	virtual s_havok_sphere_set_hit cast_ray(void const *query, __m128 *out) const;
 
 	/* Report the nearest entry before the collector cutoff with a world normal and sphere index. */
 	virtual void collect_hit(void const *query, s_havok_multisphere_ray_body const *body,
 		c_havok_multisphere_hit_collector *collector) const;
 
-	/* Return the sphere count and stride in bytes. */
+	/* Return the sphere count and the byte stride between spheres, with valid cleared. */
 	virtual s_havok_shape_vertex_layout get_descriptor() const;
 
 	/* Return the first sphere regardless of index. */

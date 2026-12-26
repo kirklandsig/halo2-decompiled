@@ -14,7 +14,7 @@ enum e_grenade_throw_state
 	_grenade_idle,
 	_grenade_waiting,
 	_grenade_in_hand,
-	_grenade_released
+	_grenade_released /* Also used when the projectile could not be created. */
 };
 
 struct s_unit_request;
@@ -23,7 +23,7 @@ typedef bool (__stdcall *t_unit_request_proc)(long unit_index, s_unit_request *r
 typedef bool (__stdcall *t_unit_request_update_proc)(long unit_index, long type);
 typedef void (__stdcall *t_unit_request_end_proc)(long unit_index, long type);
 
-/* Only perform is required. It returns whether the request succeeds. An active action's update can
+/* Only perform is required. The dispatcher returns its result unchanged. An active action's update can
    clear it by returning false without calling finished. unit_action_finish calls finished and
    unit_action_interrupt calls interrupted if present, even if the action is already inactive. */
 struct s_unit_request_definition
@@ -65,16 +65,16 @@ struct s_unit_actions
 	};
 	bool grenade_cancelled;
 	char grenade_throw_count; /* Elapsed since the throw began. */
-	char grenade_throw_maximum; /* Tick of release. */
+	char grenade_throw_maximum; /* Animation event tick, or zero if absent. Release waits until at least tick 3. */
 	long grenade_projectile_index; /* NONE without a projectile in hand. */
 	short grenade_type;
 
 	char point_mode; /* Smash ahead (0), left (1) or right (2). */
 	byte unknown17;
-	long point_target; /* Object index of the obstacle. */
+	long point_target; /* Object index of the obstacle. NONE ends the action without a blow. */
 	short point_ticks; /* Ticks until the blow. */
 	short revival_hold_ticks;
-	vector3f leap_target;
+	vector3f leap_target; /* World position to leap to when the exit animation ends. */
 
 	long melee_name; /* Strike animation or NONE. */
 	byte suppress_melee_hit_damage; /* A replicated strike still plays its impact. */

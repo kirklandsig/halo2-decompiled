@@ -30,7 +30,8 @@ struct c_triangle_shape : c_convex_shape
 	/* Enlarge the transformed bounds by the collision radius plus tolerance. */
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_convex_shape_bounds *out) const;
 
-	/* Replace the hit only for a closer crossing. A ray ending on the plane misses. */
+	/* Test either face, ignoring the collision radius. Replace the hit only at a smaller fraction.
+	   A ray leaving the plane can hit at fraction zero. A ray ending on the plane misses. */
 	virtual s_havok_convex_ray_result cast_ray(s_havok_convex_ray_input const *input,
 		s_havok_convex_ray_output *output) const;
 
@@ -38,7 +39,8 @@ struct c_triangle_shape : c_convex_shape
 	virtual s_havok_shape_vertex_layout get_descriptor() const;
 	virtual __m128 *get_vertices(__m128 *out) const;
 
-	/* Write the farthest corner along direction. The low half of its fourth word gives the byte offset. */
+	/* Write the farthest corner along direction. The low 16 bits of the fourth lane give its byte
+	   offset from the first corner. Ties favor corner 1, then 2, then 0. */
 	virtual void get_support(__m128 const *direction, __m128 *out) const;
 	virtual long vertex_count() const { return k_triangle_corner_count; }
 };

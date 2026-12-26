@@ -3,7 +3,8 @@
 #ifndef SIMULATION_SETUP_H
 #define SIMULATION_SETUP_H
 
-/* Clears the pointers to the world, the watcher and the definitions and marks the simulation unused. */
+/* If initialized, clears the pointers to the world, the watcher and the definitions and marks
+   the simulation unused. */
 void simulation_dispose(void);
 
 /* Connects the shared pointers to network storage and fills both definition tables before publishing their counts. */

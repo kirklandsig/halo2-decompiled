@@ -72,8 +72,9 @@ enum
 
 enum { k_object_smoothing_words = 10 };
 
-/* The common state travels with creation and later updates. Each presence bit selects a field above.
-   A vitality update includes its recharge switch. A constraint update carries both joint masks. */
+/* The entity keeps these fields between updates. Each presence bit selects a field above.
+   A vitality update includes its recharge switch. A constraint update sends the joint count
+   and, if it is nonzero, both joint masks. */
 struct s_simulation_object_state
 {
 	point3f position;
@@ -105,7 +106,7 @@ struct s_simulation_object_state
 		byte dead_byte;
 	};
 	byte unknown4e[0x2];
-	byte region_count;
+	byte region_count; /* regions in use, though an update sends the whole array */
 	byte region_states[k_model_region_limit]; /* damage stage for each model region */
 	byte joint_count; /* one bit per joint in each mask */
 	word broken_constraint_mask;
@@ -142,7 +143,7 @@ struct s_entity_data : s_simulation_object_state
 CHECK_SIZE(s_entity_data, 0x90);
 CHECK_OFFSET(s_entity_data, smoothing, 0x68);
 
-/* An item entity also records whether its physics is at rest. */
+/* Items and projectiles share this state, including whether their physics is at rest. */
 struct s_simulation_item_state : s_entity_data
 {
 	union
@@ -156,7 +157,7 @@ CHECK_SIZE(s_simulation_item_state, 0x94);
 CHECK_OFFSET(s_simulation_item_state, at_rest, 0x90);
 CHECK_OFFSET(s_simulation_item_state, at_rest_byte, 0x90);
 
-/* A device entity tracks its own position and its group's position as fractions from 0 to 1. */
+/* A device may still be moving toward its group's target. Both positions range from 0 to 1. */
 struct s_simulation_device_state : s_entity_data
 {
 	real position_value;
@@ -169,7 +170,7 @@ CHECK_OFFSET(s_simulation_device_state, group_position, 0x94);
 /* The weapon entity adds objective state, ammunition and battery use to the item state. */
 struct s_simulation_weapon_state : s_simulation_item_state
 {
-	byte weapon_flags; /* multiplayer state */
+	byte weapon_flags; /* bits 8 to 11 of an objective weapon's status, packed into bits 0 to 3 */
 	byte unknown95[0x1];
 	union
 	{

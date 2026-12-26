@@ -17,8 +17,9 @@ extern bool g_player_configuration_cache_save_enabled;
 extern dword g_player_configuration_cache_save_time; /* Last save attempt in milliseconds. */
 
 /* Gets the next player met recently who is neither local nor a guest and has an online account and a name.
-   Start iterator at g_recent_players_file.newest_met_index. At the end it becomes -1 and the function
-   returns false. A null player still advances the iterator. */
+   Start iterator at g_recent_players_file.newest_met_index. Each call leaves it at the next entry
+   or NONE. Returns true even for a match at the last entry, false when no match remains.
+   A null player still advances the iterator. */
 bool __fastcall player_configuration_cache_next_recent_player(s_recent_player *player, long *iterator);
 
 /* Lists the players that are due for a refresh as statistics to read. Each takes one record, four
@@ -29,8 +30,8 @@ void __fastcall player_configuration_cache_build_read_requests(
 	s_cache_property *properties, long buffer_capacity, byte *buffers, long *record_count,
 	long *property_count, long *buffer_count);
 
-/* Searches by account ID and flags. Returns the entry index or NONE. If supplied, position receives
-   the matching index or the insertion point. */
+/* Compares the 12 bytes of s_cached_player_identity in memory order, including the account flags.
+   Returns the entry index or NONE. If supplied, position receives the matching index or the insertion point. */
 long __stdcall player_configuration_cache_find(const void *identity, long *position);
 
 /* Empties both lists and restores every slot to the default player configuration. */
@@ -40,19 +41,23 @@ void __fastcall player_configuration_cache_reset(void);
    The caller then resets the cache. */
 bool __fastcall player_configuration_cache_load(void);
 
-/* Builds writes for changed local players while room remains for a record and four properties.
+/* Builds writes for entries with k_recent_player_changed_flag while room remains for a record
+   and four properties. The player need no longer be local.
    Supply one 64-byte name buffer per record. All three count outputs are optional. */
 void __fastcall player_configuration_cache_build_write_requests(
 	long record_capacity, s_cache_property_record *records, long property_capacity,
 	s_cache_property *properties, byte *buffers, long *record_count, long *property_count,
 	long *buffer_count);
 
-/* Stores the name and numbers only if all four values are present. A missing value (type 0) preserves the
+/* Skips other statistics boards, records without exactly four properties and players absent from the cache.
+   Expects the name first, then the three numbers. A missing value (type 0) preserves the
    old data but still counts as a refresh. An unexpected type or a null string pointer for type 4
    prevents the refresh. */
 void __fastcall player_configuration_cache_store_read_results(s_cache_property_record *records, long count);
 
-/* Moves the player to the front of the meeting list and queues changed local properties for writing.
+/* Adds or updates the player from a view of s_player_properties. An unknown highest level
+   preserves the previous level. Moves the player to the front of the meeting list and queues
+   changed local properties for writing.
    Setting recent marks a meeting. Passing false preserves any earlier mark. */
 void __fastcall player_configuration_cache_update_player(
 	const s_cached_player_identity *identity, const s_cached_player_source *source, bool local,

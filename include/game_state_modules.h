@@ -14,7 +14,8 @@ enum
 	_after_save_callback = k_before_save_callback_count
 };
 
-/* The same flags go to every callback in a pass. */
+/* The same flags go to every callback in a pass. Names ending in _bit give bit positions.
+   The other values are masks. */
 enum
 {
 	k_save_load_skip_objects_and_sync_flag = 1, /* leave object bodies in place and skip the save notice to peers */
@@ -35,7 +36,7 @@ enum
 void __fastcall game_state_modules_call_before_load(dword flags);
 
 /* Pass the same flags after loading. The callbacks rebuild the allocator and physics, restore sound and
-   camera state, refresh the players and resume the simulation. */
+   camera state, rebuild the simulation's player list and resume player change reports. */
 void __fastcall game_state_modules_call_after_load(dword flags);
 
 #endif

@@ -53,8 +53,8 @@ struct s_geometry_part_summary
 	word vertex_kind;
 	word compression_flags;  /* as vertex_compression_set_constants takes them */
 	byte unknown18[8];
-	byte node_count;      /* Nodes named by vertices, or zero to use the model's first nodes. */
-	byte own_node_count;  /* Nodes listed by this section. */
+	byte node_count;      /* Without a node map, use this many model nodes. Zero takes up to the first 40. */
+	byte own_node_count;  /* Number of matrices to reserve for the section's node map. */
 	byte unknown22[2];
 	word subpart_count;
 	byte unknown26[2];
@@ -71,7 +71,7 @@ struct s_model_section_record
 {
 	byte unknown00[4];
 	s_geometry_part_summary info;
-	short node_index;
+	short node_index;  /* NONE uses the region's range of node matrices when drawing the section. */
 	byte unknown2e[6];
 	s_draw_geometry *geometry;  /* the first part of an s_render_model_section_geometry */
 	s_geometry_block_info block;
@@ -93,15 +93,15 @@ CHECK_SIZE(s_structure_section, 0x54);
 CHECK_OFFSET(s_structure_section, block, 0x28);
 CHECK_OFFSET(s_structure_section, geometry, 0x50);
 
-/* A cluster lists resources to request ahead of time, in order of use. */
+/* A cluster or another tag lists resources to request ahead of time. */
 struct s_predicted_resource_block
 {
 	long count;
 	s_predicted_resource *resources;
 };
 
-/* A cluster is a space of the level that is drawn, or left out, as a whole. It lists the portals that lead out
-   of it by their indices. */
+/* A cluster is a region of the level connected to its neighbors by portals. The renderer tests its
+   geometry and its placed instances separately. An instance can belong to several clusters. */
 struct s_level_cluster
 {
 	s_structure_section section;
@@ -228,7 +228,7 @@ struct s_bsp3d
 	long plane_count;
 	s_bsp3d_plane *planes;
 	long leaf_count;
-	byte leaf_and_projection_data[0x28 - 0x14]; // Leaf pointer, plane references and 2D tree used by collision queries.
+	byte leaf_and_projection_data[0x28 - 0x14]; // Collision leaves, plane references and the 2D tree.
 	long surface_count;
 	s_collision_bsp_surface_view *surfaces;
 	byte edge_and_vertex_data[0x40 - 0x30]; // Counts and pointers used to walk surface boundaries.

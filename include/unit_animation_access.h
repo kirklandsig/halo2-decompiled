@@ -79,8 +79,9 @@ struct s_unit_animation_channel_blend
 CHECK_OFFSET(s_unit_animation_channel_blend, weights, 0x12);
 CHECK_SIZE(s_unit_animation_channel_blend, 0x20);
 
-/* Each unit keeps one control block alongside its base animation. The angle limits run
-   right, left, down and up in radians. Each slot times one fade. */
+/* Each unit keeps one control block alongside its base animation. Aim is relative to the unit's
+   facing and look is relative to aim. Both limits run right, left, down and up in radians.
+   Each slot times one fade. */
 struct s_unit_animation_control
 {
 	word playing_impulse : 1;
@@ -154,17 +155,18 @@ real __fastcall unit_animation_get_event_time(long unit_index);
 bool __fastcall unit_is_playing_hit_reaction(long unit_index);
 
 /* Moves the base animation to a time in seconds from its start, or back from its end with from_end.
-   Returns false if no animation plays. */
+   Clamps to the clip and updates the remaining events without reporting any. Returns false
+   if there is no base clip. */
 bool __fastcall unit_animation_seek(long unit_index, real time, bool from_end);
 
 /* Compare the nearest whole frame to the primary or secondary event. Return _before_animation_event,
    _animation_event_reached from the event frame onward, or _animation_event_absent without a clip or event. */
 long __fastcall unit_animation_get_event_phase(long unit_index, bool primary);
 
-/* Unknown stances keep the current mode. alternate selects a crouch for the default and after-script stances.
-   After the first change, four requests preload the next mode while returning the current one.
+/* Unknown stances keep the current mode. crouched selects a crouch for the default and after-script stances.
+   After the first change, four requests for a different mode preload it while returning the current one.
    Vertical movement and no_request skip this delay. */
-long __fastcall unit_animation_mode_from_stance(long unit_index, bool alternate, bool no_request);
+long __fastcall unit_animation_mode_from_stance(long unit_index, bool crouched, bool no_request);
 
 /* Tells whether the unit's graph has an animation for a mode and set with the unit's weapon. */
 bool __fastcall unit_animation_has_action(long unit_index, long mode, long set);
@@ -175,15 +177,16 @@ byte __fastcall unit_animation_has_overlay(long unit_index, long mode, long set)
 /* The weapon is supported if the graph supplies an idle animation for it. */
 byte __fastcall unit_animation_supports_weapon(long unit_index, long mode, long weapon_class, long weapon_type);
 
-/* Gets the matrix of the root node at the start of the animation for a mode and set. any_weapon looks it
-   up for the default weapon class instead of the unit's. Returns false if the graph has no such
-   animation. */
+/* Get the root matrix at frame zero. Both searches use the wildcard weapon type. any_weapon
+   selects the default weapon class instead of the unit's current class. lookup_flags are the
+   k_animation_set_* flags. Return false if the lookup finds no clip. */
 bool __fastcall unit_animation_get_start_matrix(
 	long unit_index, long mode, long set, long lookup_flags, transform4x3f *matrix, bool any_weapon);
 
-/* Measure the base clip or, failing that, an action overlay. Both distances are optional.
-   Without a primary event, event_ticks is NONE and event_distance is zero. A missing clip or
-   a unit still in its awake countdown returns false and leaves the outputs alone. */
+/* Measure the requested base clip or, failing that, an overlay in the current stance. Both tick
+   outputs are required. The optional distances sum one movement value per frame, which can mix
+   axes and turns. Without a primary event, event_ticks is NONE and event_distance is zero.
+   A missing clip or an unfinished awake countdown returns false and leaves the outputs alone. */
 bool __fastcall unit_animation_get_timing(
 	long unit_index, long mode, long set, short *event_ticks, real *event_distance, short *duration_ticks,
 	real *total_distance);

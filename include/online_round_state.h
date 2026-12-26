@@ -29,8 +29,9 @@ enum e_online_round_end_reason
 	_online_round_end_reason_replaced      /* online_round_begin started another */
 };
 
-/* online_round_get_status combines the current state and the last outcome into the value
-   each member sends in s_session_parameters::online_round_status. */
+/* Each member sends this in s_session_parameters::online_round_status. The session checks the round
+   key first. For a matching game ID, online_round_get_status returns the current state or, once the
+   round has ended, its outcome. */
 enum e_online_round_status
 {
 	_online_round_status_none,             /* no round, or that of another game */

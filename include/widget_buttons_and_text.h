@@ -20,8 +20,9 @@ class c_long_label_widget;
 class c_menu_push_button;
 class c_ui_widget;
 
-/* Load the screen string and layout and request any missing characters. Bit 3 starts the typewriter
-   effect at the first character in font 1, using the scale from the UI globals when available. */
+/* Load the screen string and layout and request any missing characters. k_text_block_typed_out_flag
+   starts the typewriter effect in font 1 with the cursor at the first character, using the scale
+   from the UI globals when available. */
 void __fastcall widget_text_apply_definition(
 	c_label_widget_base *widget, short definition_index, s_text_block const *definition);
 
@@ -31,11 +32,13 @@ void __fastcall widget_text_set_style(
 	c_label_widget_base *widget, short animation_index, short font, short flags, color4f const *color,
 	s_widget_bounds const *bounds);
 
-/* Leave the subtitle unchanged if the UI globals are unavailable. */
+/* Look up subtitle types 0 through 22. Without UI globals the subtitle stays unchanged.
+   With them, an out-of-range type or a missing string list clears the text. */
 void __fastcall widget_text_set_subtitle(c_long_label_widget *widget, long subtitle_type);
 
 /* Apply the button definition from the first pane. Without one, clear the text and set its color to white.
-   In navigation_block_flags bit 0 blocks vertical focus changes and bit 1 blocks horizontal changes. */
+   The button passes directions blocked by k_button_blocks_up_and_down_flag or
+   k_button_blocks_left_and_right_flag in navigation_block_flags to its parent. */
 void __fastcall widget_button_apply_definition(c_menu_push_button *button);
 
 /* Keep the old text while characters are missing. An unavailable font skips the character check. */

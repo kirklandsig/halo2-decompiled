@@ -62,7 +62,7 @@ enum e_lobby_status
 	_lobby_status_playlist_too_many_players,
 	_lobby_status_playlist_player_without_clan,
 	_lobby_status_playlist_different_clans,
-	_lobby_status_playlist_too_little_bandwidth, /* no machine can be the host of a full clan match */
+	_lobby_status_playlist_too_little_bandwidth, /* the chosen host cannot take a full clan match */
 	_lobby_status_playlist_maps_missing,
 	_lobby_status_playlist_has_guests,
 	_lobby_status_playlist_player_without_account,
@@ -102,7 +102,7 @@ enum e_session_join_result
 	_session_join_host_not_found,
 	_session_join_host_unreachable,
 	_session_join_bad_reply, /* the host's description could not be read */
-	_session_join_game_full, /* too few open slots for the whole group */
+	_session_join_game_full, /* too few open slots for the players on this machine */
 	_session_join_not_allowed, /* the session's privacy setting bars entry */
 	_session_join_other_version, /* the host runs another protocol or an incompatible build */
 	_session_join_host_busy, /* it joins another session, or is in matchmaking or a match */
@@ -218,6 +218,7 @@ void __fastcall session_search_menu_set_running(bool start);
 /* Pass NONE to begin at slot zero. Each call skips empty slots and returns NONE at the end. */
 long __fastcall session_search_menu_next(long start);
 
+/* True for a used, listed slot in an open search, even before the host replies. */
 bool __fastcall session_search_menu_has_result(long index);
 
 /* Returns the browser's s_session_description, or a null pointer for a missing result or invalid player count
@@ -253,7 +254,7 @@ bool __fastcall session_lobby_can_enter_hopper(long hopper_index);
 /* The joining screen changes its message with the connection stage. Its progress bar stays empty. */
 void __stdcall session_join_get_progress(long *string_handle, real *progress);
 
-/* The saved playlist changes only when the session accepts the selection. */
+/* Saves the playlist if the session accepts it. NONE clears the session's choice but keeps the saved playlist. */
 void __fastcall session_lobby_set_hopper(long hopper_index);
 
 /* Uses the upload rate in one s_qos_result to update the bandwidth estimate, then saves the result and NAT type. */
@@ -281,7 +282,7 @@ void __fastcall session_lobby_reset_settings(void);
 /* Returns an e_session_join_result. A missing probe or reply counts as an unreachable host. */
 long __fastcall session_join_get_result(void);
 
-/* Returns the string ID for an e_lobby_status, or zero when the screen must supply the message. */
+/* Returns the string ID for an e_lobby_status, or zero if the status has no fixed message. */
 long __fastcall session_lobby_status_string(long status);
 
 /* Returns an e_lobby_status. Matchmaking checks playlist eligibility. Other games check the map and roster.

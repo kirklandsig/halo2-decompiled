@@ -18,7 +18,7 @@ enum e_sound_definition_flag
 	_sound_definition_stays_positioned_flag = 0x4,	/* keeps its position on the local unit */
 	_sound_definition_ambient_flag = 0x8,	/* sets is_ambient on the location */
 	_sound_definition_skips_collision_traces_flag = 0x20,
-	_sound_definition_follows_holder_flag = 0x40,	/* tracks the weapon holder */
+	_sound_definition_follows_holder_flag = 0x40,	/* for voice limits, weapons with one holder share a source */
 	_sound_definition_has_language_ranges_flag = 0x80,	/* menu ranges named by language */
 	_sound_definition_ignores_class_output_flag = 0x100,	/* skips the extra nonspatial output */
 	_sound_definition_leaves_unit_still_flag = 0x200,	/* skips unit animation curves */
@@ -77,7 +77,7 @@ struct s_sound_definition
 	short pitch_range_base;	/* first entry in pitch_ranges */
 	char pitch_range_count;
 	char playback_index;	/* index into playback_parameters */
-	char rate_limit_index;	/* NONE allows unrestricted starts */
+	char rate_limit_index;	/* NONE skips the rate limit */
 	char platform_playback_index;	/* NONE if the tag has no default settings */
 	short animation_data_index;	/* NONE if there are no unit animation curves */
 	long duration;	/* milliseconds for the whole sound */
@@ -106,7 +106,7 @@ struct s_sound_pitch_range
 struct s_sound_permutation
 {
 	byte unknown00[2];
-	word skip_chance;	/* divide by 65535 for the chance of rejecting a draw */
+	word skip_chance;	/* divide by 65535 for the base chance of rejecting a draw */
 	char gain;	/* added to the playing sound's gain */
 	char animation_entry_index;	/* index into the sound animation block's entries */
 	word cooperative_duration_ms;	/* cooperative play uses this instead of timing the samples */
@@ -157,8 +157,9 @@ struct s_sound_playback_bounds
 	s_sound_spatialization_settings spatialization;
 };
 
-/* The sound tag selects one of these rows. Source scale interpolates gain, pitch and skip chance
-   from the lower values at zero to the upper values at one. Class gain adds to playback gain. */
+/* Source scale selects the lower values at zero and the upper values at one.
+   Add class gain to each playback gain in decibels, then interpolate between them as linear gains.
+   Pitch and skip chance interpolate directly. */
 struct s_sound_playback_parameters
 {
 	real gain_lower;
@@ -196,7 +197,7 @@ struct s_sound_rate_limit
 	s_sound_rate_limit_stage *stages;
 	long counter_count;
 	long *counters;
-	long active_stage_index;	/* NONE when the block has expired */
+	long active_stage_index;	/* blocks this stage and lower ones until end_time, cleared to NONE on the next check */
 	long previous_check_time;
 	long end_time;
 };

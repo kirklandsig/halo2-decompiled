@@ -22,9 +22,9 @@ enum e_background_sound_flag
 	_background_sound_follows_weather_flag = 0x8
 };
 
-/* A background sound of the level. tag is its loop, detail_tag a second loop for a listener who is inside
-   its clusters. range is the distance from the portal over which the gain changes, fade_time the seconds a
-   fade takes. */
+/* A background sound of the level. tag is its loop and detail_tag an extra loop heard inside its clusters.
+   range limits incoming paths and sets the distance over which gain changes from portal to inside or outside.
+   These three gains are linear. A full fade takes fade_time seconds, or two if |fade_time| < 0.0001. */
 struct s_loop_path_sound
 {
 	byte unknown00[0x24];
@@ -59,16 +59,19 @@ CHECK_OFFSET(s_listener_environment_definition, radius, 0x28);
 struct s_portal_path_bsp;
 union point3f;
 
-/* Write up to 64 loop indices, nearest first. The local loop has distance zero and uses the nearest
-   exit to a different loop, or NONE. A sound's own range takes precedence over maximum_range.
-   Optional outputs give gains (real dB bits), portals, destination clusters and the number found.
-   Without count, fill unused entries up to the level's loop count with NONE and silence. */
+/* Write up to k_maximum_background_sounds background sound indices, nearest first. Several can name
+   the same loop. The local sound has distance zero and records the nearest exit to a different sound
+   index, even one with no sound. Its portal is NONE if there is no such exit.
+   Each sound's range takes precedence over maximum_range. Optional outputs give gains (real dB bits),
+   portals, destination clusters and the number found. Without count, fill unused entries up to the
+   level's background sound count with NONE and silence. */
 void __stdcall sound_portal_find_ambient_paths(
 	s_portal_path_bsp *bsp, long cluster_index, point3f const *point, real maximum_range, long *indices,
 	long *gains, long *portals, long *clusters, long *count);
 
-/* Use the same ordering and optional outputs for environments. Write at most two entries,
-   including any unused entries when count is NULL. */
+/* Use the same ordering and optional outputs for environments. Each environment's radius takes
+   precedence over maximum_range. Write at most two entries, including unused entries when count
+   is NULL, and never more than the level's environment count. */
 void __stdcall sound_portal_find_environment_paths(
 	s_portal_path_bsp *bsp, long cluster_index, point3f const *point, real maximum_range, long *indices,
 	long *gains, long *portals, long *clusters, long *count);

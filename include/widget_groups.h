@@ -1,4 +1,4 @@
-/* Menu screens place bitmaps, models and emblems in groups. Each group can lay out its children on a grid. */
+/* A menu grid cell or list row can hold a group of labels, bitmaps, emblems and nested grids. */
 
 #ifndef WIDGET_GROUPS_H
 #define WIDGET_GROUPS_H
@@ -18,7 +18,8 @@ void __fastcall widget_get_child_bounds(c_ui_widget *widget, s_widget_bounds *bo
 /* Creates an emblem widget from its definition and adds it to the parent. Returns NULL on allocation failure. */
 c_emblem_widget *__fastcall widget_add_emblem(c_ui_widget *parent, s_emblem_block *definition);
 
-/* Fill text and images by role and take the emblem from the item's appearance. Skip groups without a tag. */
+/* widget must be a c_widget_group. Skip groups without a tag. Fill text and images by role
+   and show the emblem only if the item supplies an appearance. */
 void __fastcall widget_group_apply_item(s_widget_item *item, c_ui_widget *widget);
 
 /* Build children relative to point. Images and emblems move up by their height. Nested groups place themselves. */

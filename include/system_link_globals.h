@@ -1,4 +1,5 @@
-/* System Link searches broadcast a query and collect games that answer with the same session ID. */
+/* System Link broadcasts a search ID. Hosts echo it with their game descriptions so the browser
+   can discard replies to earlier searches. */
 
 #ifndef SYSTEM_LINK_GLOBALS_H
 #define SYSTEM_LINK_GLOBALS_H
@@ -21,7 +22,8 @@ struct s_system_link_globals
 CHECK_SIZE(s_system_link_globals, 0x10);
 
 /* network_create_subsystems sets the link and gateway. network_shut_down_subsystems clears the block.
-   system_link_search_start supplies search_results, search_slot_count records of type s_session_search_result. */
+   system_link_search_start borrows search_slot_count records from the session browser. Only use
+   search_results during an active search. session_search_end frees the list without clearing this pointer. */
 struct s_network_link_globals
 {
 	bool initialized;

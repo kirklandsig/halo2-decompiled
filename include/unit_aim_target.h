@@ -7,14 +7,15 @@
 #include "layout_checks.h"
 
 /* Each tick the unit copies this part of s_unit_control_input into aim_target.
-   All three indices start at NONE. */
+   The default controls set all three indices to NONE. The player's aim assist scores range
+   from 0 to 1. Weapon lock requires full primary strength. */
 struct s_unit_state_tail
 {
 	long target_object_index;
-	long target_marker_index; /* index in the target model's array of s_model_target */
+	long target_marker_index; /* index in the model's array of s_model_target, or NONE for the object itself */
 	long aimed_player_index;
 	byte unknown0c[0x18 - 0xc];
-	short aim_flags; /* flags and both scores come from the player's targeting weights */
+	short aim_flags; /* bit 0 blocks marker lookup, bit 1 marks a valid target point */
 	byte unknown1a[2];
 	real primary_aim_strength;
 	real secondary_aim_strength;

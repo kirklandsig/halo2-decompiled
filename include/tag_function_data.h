@@ -8,7 +8,8 @@
 #include "layout_checks.h"
 #include "real_math_types.h"
 
-/* The type selects the parameter layout for each range. */
+/* The type selects the parameter layout. g_tag_function_parameter_count_table in tag_function.cpp
+   gives the number of reals per range. */
 enum
 {
 	_function_identity = 0,
@@ -45,8 +46,8 @@ enum
 	k_function_color_count = 4
 };
 
-/* The start of a function's data. The curve runs from 0 to 1. A function that gives a number maps it to the
-   range held here. A function that gives a color keeps the colors in the same place. */
+/* The curve gives a fraction in [0, 1]. For scalar output, 0 maps to minimum and 1 to maximum.
+   The endpoints can be in descending order. Color output uses the same bytes for its palette. */
 struct s_function_header
 {
 	byte type;

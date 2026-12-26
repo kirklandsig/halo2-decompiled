@@ -1,5 +1,5 @@
 /* Each sky supplies lights, lens flares, fog and brightness settings for the view.
-   A cluster selects its sky by its place in the scenario's list. */
+   A cluster can choose separate skies for the view and the fog by index in the scenario's list. */
 
 #ifndef SCENARIO_SKIES_H
 #define SCENARIO_SKIES_H
@@ -23,7 +23,7 @@ struct s_angle_pair
 	real elevation;
 };
 
-/* Object lighting uses the first power entry of each sky light when baked lighting is unavailable. */
+/* When surface lighting fails, flying units and creatures can use the first power entry of each sky light. */
 struct s_sky_light_power
 {
 	byte unknown00[4];
@@ -39,7 +39,7 @@ struct s_sky_light
 	s_angle_pair angles;
 	byte unknown14[4];
 	long lens_flare_index; /* NONE skips the flare. */
-	byte fog_samples[0x2c - 0x1c]; /* Sample sets for this direction and its opposite. */
+	byte fog_samples[0x2c - 0x1c]; /* First sample of each set, toward the light and opposite it on the horizon. */
 	long power_count;
 	s_sky_light_power *powers;
 };
@@ -58,16 +58,16 @@ struct s_sky_tag
 	real scale; /* Scale of the sky model. */
 	real camera_position_scale; /* Share of the camera's movement applied to the sky model. */
 	byte unknown1c[0x34 - 0x1c];
-	color3f ambient_color;  /* for objects that no light of the sky reaches */
+	color3f ambient_color; /* Used if there are no lights or the ray along their combined direction misses the sky. */
 	byte unknown40[4];
 	real fog_blend_distance;  /* World units, capped at ten. Nonpositive values use the default. */
 	byte fog_layers[0x60 - 0x48]; /* Three blocks in s_fog_direction_tag. */
 	long fog_sheet_count;
 	struct s_fog_sheet_settings *fog_sheets;
-	real gamma_weight;  /* 0 leaves the brightness of the picture alone */
+	real gamma_weight; /* A nonpositive weight leaves this sky out of the gamma and bloom blend. */
 	real brightness_threshold;
 	real bloom_strength;
-	real gamma;
+	real gamma; /* Zero counts as one. */
 	long light_count;
 	s_sky_light *lights;
 	real heading;  /* Sky rotation in radians. */

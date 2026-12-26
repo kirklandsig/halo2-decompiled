@@ -3,11 +3,12 @@
 #ifndef VISIBILITY_SLOTS_H
 #define VISIBILITY_SLOTS_H
 
-/* Clears the slot and discards its pending results in all three frames. */
+/* Clears the slot and discards its pending results in all three frames.
+   index must be in the range 0 through k_visibility_slot_count - 1. */
 void __fastcall visibility_slot_release(long index);
 
-/* On object creation, release matching owner indices unless object_index is NONE. The kind mask selects
-   light and sky flares and leaves object flares alone. */
+/* On object creation, releases light and sky flare slots whose owner index matches the low 16 bits
+   of object_index. Leaves object flares alone. An object_index of NONE does nothing. */
 void __fastcall visibility_slots_release_object(long object_index);
 
 #endif

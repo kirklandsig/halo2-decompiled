@@ -5,7 +5,7 @@
 
 #include "base_definitions.h"
 
-/* Move from the current value to value over duration seconds. Zero seconds sets both endpoints at once.
+/* Move from the current value to target over duration seconds. Zero seconds sets both endpoints to target.
    Ignore indices outside 0 through 31 or a missing effect state. */
 void __fastcall timed_effect_value_start(long index, real target, real duration);
 

@@ -22,7 +22,8 @@ CHECK_OFFSET(s_shape_material_indices, material_index, 4);
 CHECK_OFFSET(s_shape_material_indices, surface_material_index, 6);
 
 /* The loaded physics model. Insertion scales the strict and relaxed distance and angle limits
-   for putting a body to sleep. Each entry links two nodes and lists the joints between them. */
+   for putting a body to sleep. Each entry links two nodes or a node and the world.
+   A link can hold bodies together even with no joints. */
 struct s_shape_block_table
 {
 	byte unknown00[8];
@@ -96,7 +97,8 @@ CHECK_OFFSET(s_shape_block_table, phantom_shapes, 0x108);
 
 /* Returns the shape inside the indexed element, or NULL for an unknown type. Types 0 through 6
    select spheres, capsules, boxes, triangles, hulls, sphere sets and phantoms. Types 14 and 15
-   select lists and trees. The index must be in range. */
+   select lists and trees. For a sphere or box the result is the transform that places it.
+   The index must be in range. */
 void *__fastcall physics_model_resolve_shape_key(short type, s_shape_block_table *table, short index);
 
 #endif

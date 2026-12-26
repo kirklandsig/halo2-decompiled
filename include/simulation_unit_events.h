@@ -38,7 +38,7 @@ struct s_unit_grenade_release_event_data
 };
 CHECK_SIZE(s_unit_grenade_release_event_data, 0x1c);
 
-/* The action specifies a melee strike (1 or 2) or a grenade type (0 or 1). */
+/* A melee attack starts with a normal strike (1) or a lunge (2). A grenade throw starts with type 0 or 1. */
 struct s_unit_action_event_data
 {
 	short type;
@@ -53,7 +53,8 @@ struct s_damage_section_response_event_data
 };
 CHECK_SIZE(s_damage_section_response_event_data, 0xc);
 
-/* The attacker is a player slot or NONE. The stream omits bits 0 and 8 and unknown04. */
+/* The attacker is a player slot or NONE. Only bits 1 through 7 and bit 9 of the damage report's
+   flags travel with the event. The stream also omits unknown04. */
 struct s_damage_aftermath_event_data
 {
 	long damage_definition_index;
@@ -85,9 +86,9 @@ struct s_damage_aftermath_event_data
 			dword is_outside_blast : 1;
 		};
 	};
-	real shield_damage; /* 0 to k_shield_damage_limit */
-	real body_damage; /* 0 to k_body_damage_limit */
-	short reaction_animation_index; /* NONE for no animation */
+	real shield_damage; /* Fraction of full shields, 0 to k_shield_damage_limit. */
+	real body_damage; /* Fraction of full body vitality, 0 to k_body_damage_limit. */
+	short reaction_animation_index; /* Hit animation variant. NONE selects variant zero on playback. */
 	short hit_node_index; /* NONE for no node */
 	union
 	{
@@ -117,8 +118,9 @@ CHECK_OFFSET(s_unit_pickup_event_data, type, 0);
 CHECK_OFFSET(s_unit_pickup_event_data, item_definition_index, 4);
 CHECK_OFFSET(s_unit_pickup_event_data, rounds, 8);
 
-/* Without a breakable surface all three surface indices are NONE. The low six bits of the last
-   byte give the damage kind and the high two bits give the modifier. */
+/* A client reports a melee hit to the host. Without a breakable surface all three surface indices
+   are NONE. The damage scale runs from 0 to 1. The low six bits of kind_and_modifier give the
+   damage kind and the high two bits give the modifier. */
 struct s_unit_melee_damage_event_data
 {
 	long damage_definition_index;
@@ -159,10 +161,10 @@ struct s_surface_damage_event_data
 			long cluster_and_bsp;
 		};
 	};
-	bool no_direction; /* sender omits zero and straight up */
+	bool no_direction; /* The sender omits zero and straight up. The receiver uses straight up for both. */
 	byte unknown15[3];
 	vector3f direction;
-	vector3f position;
+	vector3f position; /* Origin of the damage, which can differ from the impact point. */
 	long damage_definition_index;
 };
 CHECK_SIZE(s_surface_damage_event_data, 0x34);

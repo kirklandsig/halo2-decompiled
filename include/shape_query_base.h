@@ -12,7 +12,7 @@ struct s_havok_shape_description_header;
 struct s_shape_query_range
 {
 	long key;
-	long placement;
+	long placement; /* address of the body's motion record, which holds its transform */
 };
 
 /* The ray collector sees this prefix of the body at each level of the shape hierarchy. */
@@ -39,9 +39,16 @@ public:
 
 	virtual void *get_type_descriptor();
 	virtual long shape_kind() const = 0;
+
+	/* Write the axis-aligned box in the requested frame, with tolerance as the margin on each side. */
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const = 0;
+
+	/* By default, return the greatest dot product of a local box corner with direction. */
 	virtual float reach(__m128 const &direction) const;
-	/* A single ray test returns whether it hit. The collector form can report multiple hits. */
+
+	/* The ray endpoints are in the shape's frame. For a single test the caller sets the hit fraction
+	   to the cutoff along the segment. A hit updates the record and returns a nonzero result byte.
+	   The collector form can report multiple hits. */
 	virtual c_havok_ray_test_result cast_ray(s_havok_shape_ray_input const *ray,
 		s_havok_collection_ray_hit *hit) const = 0;
 	virtual void collect_hit(void const *ray, s_shape_query_body const *body, void *collector) const = 0;

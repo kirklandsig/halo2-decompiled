@@ -329,7 +329,7 @@ struct s_button_block
 	s_widget_bounds bounds;
 	byte unknown24[4];
 	long bitmap_tag_index; /* NONE for a text-only button. */
-	/* moves the picture right and up, in pixels */
+	/* Positive offsets move the picture right and down, in pixels. */
 	short bitmap_offset_x;
 	short bitmap_offset_y;
 	long string_handle;
@@ -779,8 +779,8 @@ public:
 
 	long type; /* e_ui_widget_type */
 	word user_flags; /* One bit per controller. */
-	short definition_index; /* Index in the pane or group, NONE until assigned. */
-	long unique_id; /* NONE before initialization or after removal. */
+	short definition_index; /* Index in the pane or group. Shared bitmaps count down from zero. */
+	long unique_id; /* Screens start at zero, other widgets at NONE. Removal resets the ID to NONE. */
 	c_ui_widget *parent;
 	c_ui_widget *child;
 	c_ui_widget *next;
@@ -802,7 +802,7 @@ class c_label_widget_base : public c_ui_widget
 public:
 	c_label_widget_base(word user_flags);
 
-	/* A controller index of NONE leaves the label available to any user. */
+	/* A controller index of NONE leaves all controller bits clear. */
 	c_label_widget_base(long controller_index);
 
 	virtual c_ui_text_base *widget_get_text_buffer() = 0;
@@ -1067,7 +1067,7 @@ public:
 	/* Select by full record index or by pool slot. Scroll to an offscreen record if needed.
 	   An absent record leaves focus alone. */
 	void select_datum(long datum);
-	void select_item(short item);
+	void select_item(short pool_slot);
 
 	/* Count children other than empty rows. */
 	long count_filled_items();
@@ -1334,7 +1334,7 @@ class c_matchmaking_list : public c_ui_item_list
 public:
 	c_matchmaking_list(word user_flags);
 
-	/* Allocate one record per player slot, including empty and open slots. */
+	/* Create an empty pool with room for every player slot. update_tree allocates the records. */
 	virtual void initialize();
 
 	/* Rebuilds the roster. The last pane can sort by team, matchmaking level or both. */

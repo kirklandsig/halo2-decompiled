@@ -8,8 +8,9 @@
 
 struct s_saved_game_file_task;
 
-/* Returns whether a write of size bytes was queued. Keep buffer and task alive until completion. A changed,
-   nonempty name requires the cache and locks the file while the worker copies it. */
+/* Returns whether a write of size bytes was queued. Requires a known location. Keep buffer and task alive
+   until completion. A null or empty new_name keeps the old name. A change, even in case alone, requires
+   the cache and waits for the rename lock. */
 bool __fastcall saved_game_file_write_async(
 	long file_index, wchar_t const *new_name, void *buffer, dword size, s_saved_game_file_task *task);
 

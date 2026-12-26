@@ -7,9 +7,9 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-/* The numbered passes. A material's shader has a stage for each, so a stage and a render mode are the same
-   number. The names say what a pass draws or, where nothing tells its purpose, when it is drawn. Modes 4, 9,
-   22 and 23 have a row in the table below and no other use. */
+/* A render mode's number selects the corresponding stage in a material's shader. The stage mask says
+   which modes the material supports. Modes 4, 9, 22 and 23 have table entries but no named passes.
+   The queue mask includes mode 23. */
 enum e_render_mode
 {
 	_render_mode_none = 0,

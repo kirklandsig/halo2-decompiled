@@ -118,8 +118,9 @@ struct s_inflate_state
 };
 CHECK_SIZE(s_inflate_state, 0x18);
 
-/* The caller supplies buffers and optional memory callbacks. Inflate advances both pointers
-   and counts bytes consumed and produced since the last reset. */
+/* The caller supplies buffers and optional memory callbacks. Inflate supplies calloc and free
+   for missing callbacks and clears opaque if it supplies calloc. It advances both buffer pointers
+   and counts bytes consumed and produced since the last stream reset. */
 struct s_inflate_stream
 {
 	byte const *input;
@@ -134,17 +135,18 @@ struct s_inflate_stream
 	block_free release;
 	void *opaque;
 	long content_kind;
-	dword checksum; /* Output checksum, or the requested dictionary checksum. */
+	dword checksum; /* Running output checksum or requested dictionary checksum. Reset before reading the trailer. */
 	dword reserved;
 };
 CHECK_SIZE(s_inflate_stream, 0x38);
 
-/* Saves the previous checksum if requested, frees temporary code lengths or codes and empties the window. */
+/* Saves the previous checksum if requested, frees temporary code lengths or codes and empties
+   the window. Restarts the checksum if enabled. The stream's byte totals are unchanged. */
 void zlib_block_decoder_reset(s_block_state *blocks, s_inflate_stream *stream, dword *checksum);
 
 /* Returns _zlib_stream_end on completion, _zlib_need_dictionary for a preset dictionary or a negative
-   error. A pause after progress returns _zlib_ok unless flush is _zlib_finish, which requires the whole
-   stream to fit. A pause without progress returns _zlib_buffer_error. */
+   error. Resuming without the requested dictionary returns _zlib_stream_error and marks the stream bad.
+   A pause returns _zlib_buffer_error if flush is _zlib_finish or no progress was made, otherwise _zlib_ok. */
 long zlib_inflate_stream_run(s_inflate_stream *stream, long flush);
 
 /* Packs source_size bytes at the requested level. On entry destination_size gives the available bytes.

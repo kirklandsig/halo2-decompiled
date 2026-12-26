@@ -6,7 +6,9 @@
 
 struct s_sound_driver_counts;
 
-/* Use the requested channel counts by type and voice count. On failure, shut down the driver and return false. */
+/* Use the mono, stereo and WMA channel counts and the total standard voice count.
+   The game uses the per-type voice counts separately. The effects image can add another voice.
+   If device setup, image loading or creation of a channel or standard voice fails, dispose and return false. */
 bool __fastcall sound_driver_initialize(s_sound_driver_counts const *counts);
 
 #endif

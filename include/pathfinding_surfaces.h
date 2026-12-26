@@ -36,7 +36,9 @@ struct s_pathfinding_node
 
 /* A sector's surface records form a chain. Type 0 leads across an edge to another sector.
    Types 1, 2, 5 and 6 describe a jump, vertical move, climb or jump onto a perch respectively.
-   Type 7 names the breakable surface under the sector. */
+   Type 7 names the breakable surface under the sector. object_index is the linked edge for a type 0
+   portal and the structure instance for type 7 (NONE for the structure itself). For the move types,
+   see s_path_surface_link_view in path.cpp for the vertex indices and flags in these same bytes. */
 struct s_pathfinding_surface
 {
 	short type;
@@ -58,9 +60,9 @@ CHECK_SIZE(s_pathfinding_surface, 0x14);
 CHECK_OFFSET(s_pathfinding_surface, second_vertex, 8);
 CHECK_OFFSET(s_pathfinding_surface, vertical_mode, 0xa);
 
-/* An edge between sectors (16 bytes). nodes are the sectors on its two sides, and surface is the second of
-   them. The flags take the first two bytes of flags_and_surface_index, the index of a surface record or NONE
-   the last two. */
+/* A sector edge (16 bytes). nodes gives the sector on each side, 0xffff for a missing sector.
+   surface is the second sector. next_edges gives the next boundary edge for each side.
+   flags_and_surface_index holds the flags followed by a short surface record index or NONE. */
 struct s_pathfinding_edge
 {
 	word vertices[k_pathfinding_edge_vertex_count];
@@ -141,10 +143,11 @@ void __fastcall pathfinding_get_sector_up(vector3f *vector, long flags);
 /* Gets the address of the pathfinding data of the current structure, or 0 if it has none. */
 long __fastcall pathfinding_get_current_block(void);
 
-/* Finds the sector at a collision hit, or NONE. For an object part (node_index) or structure instance
-   (structure_index), the surface index is an offset from its first sector. */
+/* Finds the sector at a collision hit, or NONE. The full BSP key selects an object's collision part.
+   For that part or a structure instance, surface_index counts from its first sector. With both
+   object_index and structure_index NONE, searches the structure surface's 2D tree using point. */
 long __fastcall pathfinding_find_contact_sector(
-	long structure_index, long surface_index, long object_index, long node_index, point3f const *point);
+	long structure_index, long surface_index, long object_index, long bsp_key, point3f const *point);
 
 /* Scales the requested flight velocity and converts it to world space. The velocity changes by at most the
    acceleration times the tick duration. Each call also counts down one tick of flight recovery. */
@@ -159,14 +162,17 @@ void __fastcall character_physics_select_flight_direction(
 /* Gives a flying character 1.5 seconds to right itself after a fall, starting without angular velocity. */
 void __fastcall character_physics_start_flight_recovery(s_character_flight_recovery *timer);
 
-/* Turns toward facing with a correction for vertical input. At rest, a forward dot product above
-   threshold keeps the current heading. Updates the bank angle in turn (radians) and always returns true. */
+/* Turns the object's forward axis toward facing, correcting for vertical input. settings_pointer
+   points to s_biped_movement_flying. Near rest with negligible input, a forward dot product above
+   threshold keeps the current heading. Updates the bank angle in turn (radians, positive to the
+   right) and always returns true. */
 bool __fastcall character_physics_steer_flight(
 	long object_index, void const *settings_pointer, vector3f *facing, vector3f const *control,
 	real threshold, real *turn);
 
-/* Banks the flyer, or turns it upright during recovery. In recovery ticks points to
-   an s_character_flight_recovery and a zero rotation ends recovery. */
+/* state points to an s_biped_movement_input. Normally its bank angle determines up from forward.
+   During recovery, ticks points to an s_character_flight_recovery. The flyer turns upright from
+   the axes in state and a zero rotation ends recovery. */
 void __fastcall character_physics_orient_flyer(vector3f *forward, vector3f *up, byte const *state, long *ticks);
 
 #endif

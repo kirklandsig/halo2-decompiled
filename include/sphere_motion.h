@@ -66,8 +66,8 @@ public:
 	virtual void inertia(__m128 *columns) const;
 	virtual void inertia_in_world_space(__m128 *out) const;
 
-	/* Use the largest diagonal of three four-float rows. A nonpositive maximum gives zero inverse inertia. */
-	virtual void set_inertia(float const *rows);
+	/* Use the largest diagonal entry of three four-float columns. A nonpositive maximum gives zero inverse inertia. */
+	virtual void set_inertia(float const *columns);
 
 	/* Use the smallest inverse moment for all axes. */
 	virtual void set_inverse_inertia(s_havok_inverse_inertia_diagonal const *info);
@@ -76,15 +76,15 @@ public:
 
 	/* Impulses change velocity immediately. The point is in world space. */
 	virtual void apply_impulse_at(__m128 const &impulse, __m128 const &point);
-	virtual void push_angular_change(__m128 const &vector);
+	virtual void push_angular_change(__m128 const &angular_impulse);
 
 	/* Accumulate a force and its torque about the centre of mass until the next step. */
 	virtual void push_at(__m128 const &applied_force, __m128 const &point);
 	virtual void add_force(__m128 const &vector);
-	virtual void add_torque(__m128 const &vector);
+	virtual void add_torque(__m128 const &added_torque);
 
-	/* Undo the previous fraction and replay to time, a fraction of step_length seconds. */
-	virtual void interpolate(float time, float step_length);
+	/* Undo the previous fraction of the step, then replay fraction times step_length seconds. */
+	virtual void interpolate(float fraction, float step_length);
 
 protected:
 	HAVOK_MOTION_STEP
@@ -111,7 +111,7 @@ public:
 	__m128 force;
 	__m128 torque;
 
-	void add(__m128 const &vector);
+	void add(__m128 const &applied_force);
 	void *write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out);
 };
 

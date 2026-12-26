@@ -6,7 +6,8 @@
 struct s_player_status_values;
 struct s_player_status_source;
 
-/* Clears appearance, then copies the four palette indices, model and emblem fields from the cache. */
+/* source is a view of s_recent_player. Clears the whole s_player_appearance in appearance,
+   then copies the four palette indices, model and emblem fields. */
 void __fastcall player_configuration_get_appearance(
 	s_player_status_values *appearance, const s_player_status_source *source);
 

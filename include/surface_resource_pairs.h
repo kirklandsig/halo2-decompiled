@@ -1,4 +1,5 @@
-/* The renderer draws and blurs lens flare glows using two small render targets. */
+/* The renderer uses two 64 by 64 targets to blur lens flare glows. The first also holds the motion
+   sensor and crosshair captures. The second also holds the output of a material's second shader. */
 
 #ifndef SURFACE_RESOURCE_PAIRS_H
 #define SURFACE_RESOURCE_PAIRS_H

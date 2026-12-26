@@ -19,10 +19,12 @@ enum e_host_motion_source
 
 union point3f;
 
-/* Returns an e_motion_correction. Attached objects follow their parent. For a local unit, only a
-   large error warrants a move. Mode 2 rejects large jumps from the controlling player. In other
-   cases a small error or null position selects steering for units and crates, an immediate move for
-   other objects. Outside distributed clients, a blocked biped capsule can force steering. */
+/* Returns an e_motion_correction. Attached objects ignore the update. A null position counts as zero error.
+   For _motion_for_local_unit, accept a host correction only beyond 3 world units (8 for vehicles).
+   Mode 2 rejects jumps from the controlling player beyond 2 world units (5 for vehicles).
+   For _motion_from_host and accepted mode 2 updates, small errors select steering for units and crates.
+   Other moves are immediate, except that outside distributed clients a blocked biped capsule can force
+   steering. */
 long __stdcall simulation_object_choose_correction(long object_index, long mode, point3f const *position);
 
 #endif

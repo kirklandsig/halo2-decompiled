@@ -44,7 +44,8 @@ public:
 	   If the object has no name, the buffer stays untouched and the result is zero. */
 	unsigned int copy_name(c_havok_object_base const *object, char *buffer, unsigned int size);
 
-	/* Stores a copy of the given name. A null name removes the entry. */
+	/* Stores a copy of the given name. A null name removes the entry.
+	   The caller c_havok_object_base::set_name updates the object's name bit. */
 	void set_name(c_havok_object_base const *object, char const *name);
 };
 

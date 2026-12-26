@@ -128,7 +128,8 @@ struct matrix3x3
 	vector3f up;
 };
 
-/* A scale, three axes and a position, 13 reals in all. */
+/* Maps a local point into the other frame by applying a uniform scale, rotating it
+   onto the three axes and adding the position. A displacement skips the last step. */
 struct transform4x3f
 {
 	real scale;
@@ -359,7 +360,8 @@ static inline bool real_value_is_finite(real value)
 	return (*(long *)&value & k_real_math_exponent_mask) != k_real_math_exponent_mask;
 }
 
-/* Advances the seed once and interpolates between the bounds. Either endpoint is possible. */
+/* Advances the seed once and interpolates between the bounds. Either endpoint is possible.
+   file and line have no effect. */
 real random_real_between(dword *seed, char const *file, long line, real lower_bound, real upper_bound);
 
 #endif

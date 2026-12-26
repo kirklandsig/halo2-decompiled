@@ -1,4 +1,4 @@
-/* Player name labels and text_style_reset share the same starting style for drawing text. */
+/* Drawing a player name restores the default text style afterward. text_style_reset uses the same defaults. */
 
 #ifndef TEXT_STYLE_CLEAR_H
 #define TEXT_STYLE_CLEAR_H

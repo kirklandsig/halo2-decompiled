@@ -31,7 +31,8 @@ struct s_session_player_id
 };
 CHECK_SIZE(s_session_player_id, 12);
 
-/* A campaign loadout keeps the weapon's damage type, first magazine and remaining charge. */
+/* A campaign loadout keeps the weapon's damage type, first magazine and remaining charge.
+   The next level uses the first weapon tag whose first barrel or melee damage matches that type. */
 struct s_saved_weapon_state
 {
 	short weapon_kind; /* damage reporting type, or zero for an empty slot */
@@ -41,7 +42,8 @@ struct s_saved_weapon_state
 };
 CHECK_SIZE(s_saved_weapon_state, 8);
 
-/* Each player carries a loadout for each campaign representation. The first starting location selects one. */
+/* Each player carries two campaign loadouts. The first starting location selects the alternate loadout
+   if its representation_index is 1. Otherwise, including when there are no starting locations, use slot 0. */
 struct s_player_loadout
 {
 	byte valid; /* false leaves the unit's starting equipment alone */
@@ -59,8 +61,8 @@ struct s_session_player
 {
 	byte active; /* occupied even if the player has left */
 	byte has_left_game;
-	short index; /* user slot on the player's machine, 0 to 3 */
-	long controller; /* controller index on the player's machine */
+	short index; /* user slot on the player's machine, 0 to 3. A departing player leaves NONE in the pool. */
+	long controller; /* controller on that machine, also cleared to NONE on departure */
 	s_machine_address machine; /* must be zero for a player who left */
 	s_session_player_id id;
 	byte unknown1a[2];
@@ -69,10 +71,10 @@ struct s_session_player
 	byte clan_data[0x98 - 0x6c]; /* group title and clan ID */
 	byte team_index; /* 0xff if unassigned */
 	byte other_properties[0xa0 - 0x99]; /* handicap, levels, betrayal limit flag, access level and padding */
-	long matchmaking_list_index;
-	short adjusted_level;
-	short hopper_level;
-	long hopper_rating;
+	long matchmaking_list_index; /* playlist, or NONE */
+	short adjusted_level; /* level used to calculate rating changes, or NONE */
+	short hopper_level; /* player's level in that playlist, or NONE */
+	long hopper_rating; /* rating in that playlist, or NONE */
 	s_player_loadout loadouts[k_loadout_representation_count];
 };
 CHECK_SIZE(s_session_player, 0xe4);
@@ -85,8 +87,8 @@ CHECK_OFFSET(s_session_player, loadouts, 0xac);
 /* game_options_apply copies this record into s_current_game starting at game_type. */
 struct s_game_options
 {
-	long game_type; /* e_game_loop_state */
-	char simulation_mode; /* _simulation_local through _simulation_distributed_authority */
+	long game_type; /* e_game_loop_state. Validation also accepts 4 and 5 without a roster. */
+	char simulation_mode; /* _simulation_local through _simulation_distributed_authority. Validation also accepts 0. */
 	byte network_session_kind; /* one plus e_network_session_type, or zero without a session */
 	short ticks_per_second; /* 1 to 300, normally half the display refresh rate */
 	byte game_id[sizeof(__int64)]; /* generated for a new game or supplied by the session */

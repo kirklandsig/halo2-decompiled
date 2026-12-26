@@ -1,5 +1,6 @@
 /* The transport layer stores its addresses, quality of service probes and bandwidth estimate here.
-   A separate cache tracks recently met players. */
+   A separate cache keeps names, appearances and levels for local players, recent players and players
+   looked up by the menus. */
 
 #ifndef TRANSPORT_AND_PLAYER_CACHE_H
 #define TRANSPORT_AND_PLAYER_CACHE_H
@@ -19,7 +20,7 @@ enum
 	k_measurement_count_slot = k_probe_rates_slot + k_bandwidth_sample_limit,
 	k_peak_rates_slot,
 	k_smoothed_rates_slot = k_peak_rates_slot + k_bandwidth_sample_limit,
-	/* probes that beat the estimate by more than the margin since the last measurement */
+	/* probes that beat the measured estimate by more than the margin since the last saved measurement */
 	k_faster_probe_count_slot = k_smoothed_rates_slot + k_bandwidth_sample_limit,
 
 	k_bandwidth_sample_slot_count
@@ -43,10 +44,12 @@ struct s_estimate_configuration
 	long reserve; /* subtracted from the smoothed rate */
 	long minimum; /* floor for either a measured or a probe-only estimate */
 	long minimum_measurement_time; /* milliseconds */
-	real maximum_over_threshold_fraction; /* limit on unconstrained periods for a low sample */
+	/* If either rate falls below the estimate, the fraction of unconstrained measurement periods
+	   must be below this limit to save the sample. */
+	real maximum_over_threshold_fraction;
 	long probe_grace_count; /* faster probes that change nothing yet */
 	long probe_growth_margin; /* how far a probe must beat the estimate to count */
-	long step; /* increase per faster probe after the grace count */
+	long step; /* increase per faster probe after the grace count, up to the trimmed mean probe rate */
 };
 
 /* The title addresses belong to this console. Check has_own_address before using them because
@@ -103,7 +106,8 @@ CHECK_LAYOUT(offsetof(s_transport_and_bandwidth_globals, key_registry) == 0x44 &
 	sizeof(s_transport_and_bandwidth_globals) == 0x1e0);
 
 /* The player cache saves this record as a single file. The entries stay sorted by player identifier.
-   Two lists link them by last use and by last meeting. NONE marks the ends of an empty list. */
+   One list orders entries by last use for eviction. The other orders the recent-player menu.
+   Both include players without the met flag. NONE marks the ends of an empty list. */
 struct s_recent_players_file
 {
 	/* The file stores s_player_configuration_cache_entry records from recent_player_records.h. */

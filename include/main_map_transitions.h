@@ -18,7 +18,7 @@ bool __stdcall main_change_map(s_game_options const *requested_options);
    is still loaded. If startup fails, try to return to the menu. */
 void __fastcall main_restart_current_map(void);
 
-/* Process a queued change once the shared window has no lost connection dialog. Loads also wait
+/* Defer a queued change while the shared window reports a lost or unavailable connection. Loads also wait
    for saved game requests. An unload with only the texture cache active just clears the request. */
 void __fastcall main_perform_pending_map_change(void);
 

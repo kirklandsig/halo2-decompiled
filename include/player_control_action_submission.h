@@ -5,7 +5,8 @@
 
 #include "base_definitions.h"
 
-/* Samples even while halted. Submits the actions and user mask only for a running world.
+/* Builds the actions before checking for a halt. Skips submission if halted or the world is unused.
+   Each bit of the submitted mask selects the action at the same local user slot.
    frame_seconds is real time and elapsed_seconds follows game speed. */
 void __stdcall player_control_submit_local_actions(real frame_seconds, real elapsed_seconds);
 

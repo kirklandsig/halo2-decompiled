@@ -43,11 +43,12 @@ struct s_shader_pass_program_view;
 struct s_shader_pass_tables;
 struct s_shader_stage_group;
 
-/* A texture of a material or of a stage. Only animations write from frame on, one of these numbers for each
-   curve (see s_shader_curve_reference in geometry_materials.h). */
+/* A texture of a material or of a stage. The material supplies the initial frame. Animation curves
+   can change the frame and the transform (see s_shader_curve_reference in geometry_materials.h).
+   A lightmap takes its frame from the current lightmap bitmap index. */
 struct s_shader_texture_slot
 {
-	long bitmap_tag; /* NONE when the stage has no bitmap */
+	long bitmap_tag; /* NONE skips binding by tag. The engine may already have bound a texture here. */
 	byte flags; /* bit 0 skips detail bias */
 	byte unknown05[3];
 	long width; /* bitmap dimensions in pixels */
@@ -102,8 +103,8 @@ struct s_render_reset_state
 	};
 	s_shader_pass_definition *pass_definition;
 	s_shader_pass_program_view *variant;
-	real inverse_scale;
-	real scale_bias;
+	real inverse_scale; /* Reciprocal of the pass's screen scale, or 100000 for a nonpositive scale. */
+	real scale_bias; /* ln(inverse_scale) times ln 2, added to the texture's detail bias. */
 	/* The inputs whose values are out of date, a bit for each */
 	dword dirty_scalar_mask[k_shader_input_mask_words];
 	dword dirty_vector_mask[k_shader_input_mask_words];
@@ -116,7 +117,7 @@ struct s_render_reset_state
 	dword scalar_mask[k_shader_input_mask_words];
 	dword vector_mask[k_shader_input_mask_words];
 	dword switch_mask;
-	dword changed_switches;
+	dword changed_switches; /* Switches refreshed this pass, even if their values stayed the same. */
 	real scalars[k_shader_scalar_count];
 	color3f vectors[k_shader_vector_count];
 	long switches[k_shader_switch_count];

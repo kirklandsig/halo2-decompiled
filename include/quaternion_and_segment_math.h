@@ -28,7 +28,7 @@ struct box3f
 
 union vector2f;
 
-/* Returns the short letter code of a language, or an empty string for English and for any other number. */
+/* Returns the language code used in file names, or an empty string for English or an unknown language. */
 char const *__fastcall language_get_code(long language);
 
 /* Caches the console's game region on the first call. North America is 0, Japan is 1, the rest of the
@@ -59,21 +59,23 @@ void __fastcall quaternion_transform_multiply(
 void __fastcall quaternion_transform_invert(
 	real_quaternion_transform const *in, real_quaternion_transform *out);
 
-/* Writes yaw (i) and pitch (j) in radians and returns angles. */
+/* Writes yaw (i) and pitch (j) in radians and returns angles. Yaw runs from -pi to pi,
+   pitch from -pi/2 to pi/2. */
 vector2f *__fastcall vector3f_get_yaw_and_pitch(vector2f *angles, vector3f const *direction);
 
 /* Returns squared distance to the segment. A length of 0.01 or less counts as just the start point. */
 real __fastcall point_to_segment_distance_squared(
 	point3f const *point, point3f const *segment_start, vector3f const *displacement);
 
-/* Returns 1 for a separation within radius, otherwise 0. The vectors run from start to end.
-   The endpoint sphere tests require entry and exclude tangencies. */
+/* Returns 1 for a separation at most radius, otherwise 0. The vectors run from start to end.
+   The endpoint sphere tests require a start inside the sphere or entry before the far end.
+   Nearly parallel segments use averaged projections that can overestimate the separation. */
 long __fastcall segments_are_within_radius(
 	point3f const *first_start, vector3f const *first_vector,
 	point3f const *second_start, vector3f const *second_vector, real radius);
 
-/* Returns the distance to entry in multiples of direction. Returns 0 from inside and the largest
-   real for a miss, a tangent or a ray pointing away from the sphere. */
+/* Returns t where origin + t * direction enters the sphere. Returns 0 from inside and
+   k_real_max for a miss, a tangent or a ray pointing away from the sphere. */
 real __fastcall ray_get_sphere_entry(
 	point3f const *origin, vector3f const *direction, point3f const *center, real radius);
 

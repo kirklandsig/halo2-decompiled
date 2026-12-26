@@ -5,7 +5,8 @@
 
 union point3f;
 
-/* Tests for a fast melee lunge (physics mode 6) that has crouched the biped. */
+/* A fast melee lunge can crouch the biped while keeping its camera at standing height.
+   Return true when both lunge flags are set in _biped_physics_lunge. */
 bool __fastcall biped_is_lunge_crouched(long unit_index);
 
 /* Returns result with the center of mass of the root object's main body in world space.

@@ -1,4 +1,5 @@
-/* The simulation registers separate definitions for mounted turrets and generic objects such as crates. */
+/* The simulation treats a vehicle mounted on another object as a turret.
+   Crates and scenery whose models have damage regions or joints share the generic definition. */
 
 #ifndef SIMULATION_OBJECT_ENTITIES_H
 #define SIMULATION_OBJECT_ENTITIES_H

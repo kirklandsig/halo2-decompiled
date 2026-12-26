@@ -1,5 +1,5 @@
-/* A visibility search follows portals from a camera, a light or a shadow. For each cluster it keeps the
-   volumes through which each camera can see the cluster. */
+/* A camera, light or shadow can find clusters through portals, within a sphere or from the level's
+   visibility bits. A portal search keeps the windows through which each camera sees each cluster. */
 
 #ifndef VISIBLE_CLUSTERS_H
 #define VISIBLE_CLUSTERS_H
@@ -18,7 +18,8 @@ enum
 	k_view_volume_limit = 512,
 };
 
-/* The space that a camera sees through one portal, or all that it sees. The planes look outward. */
+/* The space behind a window of the camera's view, or the whole view. The planes face outward.
+   Only the portal search fills in cluster_index, plane_index and distance for each window. */
 struct s_view_volume
 {
 	long camera_index;
@@ -26,8 +27,8 @@ struct s_view_volume
 	long plane_index;  /* portal plane in the level, or NONE */
 	byte unknown0c[4];
 	box2f rectangle;  /* on the plane at distance 1 from the camera */
-	real distance;  /* depth of the portal in camera space, zero at the eye */
-	point3f corners[k_view_volume_edge_count + 1];  /* four of the far plane and the camera */
+	real distance;  /* nearest depth of the clipped portal, zero for the starting window */
+	point3f corners[k_view_volume_edge_count + 1];  /* far top left, bottom left, top right, bottom right, then the eye */
 	real bounds[3][2];  /* the lowest and the highest x, y and z */
 	plane3f planes[k_view_volume_plane_count];  /* left, right, bottom, top, near, far */
 	vector3f edges[k_view_volume_edge_count];  /* from the camera to the corners */
@@ -47,7 +48,7 @@ struct s_planar_camera
 	bool has_near_plane;
 	byte unknown6d[3];
 	real near_distance;
-	plane3f near_plane;
+	plane3f near_plane;  /* faces into the view. The volume uses its opposite. */
 	bool has_far_plane;
 	bool clips_far_segments;
 	byte unknown86[2];
@@ -63,7 +64,8 @@ CHECK_OFFSET(s_planar_camera, near_distance, 0x70);
 CHECK_OFFSET(s_planar_camera, near_plane, 0x74);
 CHECK_OFFSET(s_planar_camera, volume, 0x90);
 
-/* A visible cluster. For each camera it has a run of view volumes. */
+/* Each camera has a run of view volumes for this cluster. A sphere search supplies no volumes
+   and clears only counts[0]. */
 struct s_visible_cluster_volumes
 {
 	short index;  /* cluster index in the level */

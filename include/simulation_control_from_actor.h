@@ -5,8 +5,9 @@
 
 #include "simulation_control.h"
 
-/* Reads an s_unit_control_input. Yaw wraps to 0 through 2 pi radians and only horizontal throttle
-   travels with it. A stale weapon choice falls back to the unit's current slots. */
+/* Reads the aim direction, horizontal throttle and zoom from an s_unit_control_input. Yaw wraps
+   to 0 through 2 pi radians. object_index must name the actor's unit, which supplies the trigger
+   states and the weapon slots if the actor's choice is stale. */
 void __fastcall simulation_control_from_actor_state(
 	const byte *input_data, s_simulation_control_packet *output, long object_index);
 

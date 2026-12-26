@@ -20,6 +20,8 @@ struct s_squad_starting_location
 	long location_name; /* Scripts identify actors and vehicles by this string ID. */
 	s_path_node_position position;
 	vector2f facing; /* Yaw and pitch in radians. */
+	/* Bit 0 starts the actor unalerted, bit 3 gives this location priority and bit 4 hides the unit.
+	   For swarms, bit 2 uses the supplied facing and takes precedence over bit 1, which throws the creatures. */
 	byte flags;
 	byte unknown1d[0x3];
 	short character_type_index;
@@ -31,10 +33,10 @@ struct s_squad_starting_location
 	union
 	{
 		word vehicle_seat_mode;
-		short signed_vehicle_seat_mode;
+		short signed_vehicle_seat_mode; /* Spawn priority unless the preferred location flag gives it 100. */
 	};
 	short grenade_type; /* One-based choice, zero inherits from the squad. */
-	short creature_count; /* A positive count overrides the default swarm size. */
+	short creature_count; /* Number of creatures to try to spawn. A nonpositive count requests ten. */
 	long variant; /* Zero lets the character choose its model variant. */
 	long vehicle_variant; /* Zero uses the squad's vehicle variant. */
 	real movement_distance; /* Initial move along facing in world units, if positive. */
@@ -139,7 +141,7 @@ struct s_squad_selection
 {
 	union
 	{
-		short type;
+		short type; /* 0 default, 1 search area, 2 preferred area. */
 		word unsigned_type;
 	};
 	byte unknown02[0x2];
@@ -176,7 +178,7 @@ struct s_ai_order_trigger_reference
 	};
 	union
 	{
-		short trigger_index; /* NONE never counts as a match. */
+		short trigger_index; /* Orders skip NONE. Scenes require a valid trigger index. */
 		word unsigned_trigger_index;
 	};
 	short unknown06;
@@ -285,7 +287,7 @@ CHECK_OFFSET(s_candidate_position, facing_angles, 0x18);
 struct s_candidate_range
 {
 	byte unknown00[0x20];
-	dword flags; /* Bit zero marks a vehicle area. */
+	dword flags; /* Bit zero marks a vehicle area, bit one a perch area. */
 	s_path_node_position center;
 	real radius; /* World units. */
 	short first; /* First index in the zone's positions. */

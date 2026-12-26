@@ -19,7 +19,7 @@ void __stdcall render_interface_frame(s_render_frame_view const *source);
 /* Draws a menu scene in the pixel rectangle without requesting a clear. The camera angle is the vertical field of
    view in radians. */
 void __fastcall render_scene_in_rectangle(
-	short left, short top, short right, short bottom, vector3f const *forward, real angle,
+	short left, short top, short right, short bottom, vector3f const *forward, real vertical_fov_radians,
 	vector3f const *up, point3f const *position);
 
 #endif

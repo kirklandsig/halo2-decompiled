@@ -32,7 +32,7 @@ struct s_object_name_scenario_view
 
 /* Writes the definition's index in the scenario's sorted list plus one in 9 bits. Zero means the
    definition is absent or missing from the list. */
-void __fastcall scenario_object_name_encode(long object_name, s_bitstream *stream);
+void __fastcall scenario_object_name_encode(long definition_index, s_bitstream *stream);
 
 /* Reads the entity identifier, world pose and velocities. Returns false for NONE, nonfinite position
    or velocities, or axes that fail the unit length and perpendicularity checks. */
@@ -47,7 +47,7 @@ bool __fastcall simulation_read_aim_target(s_bitstream *stream, s_aim_target_res
 void __fastcall simulation_write_aim_target(s_aim_target_result const *state, s_bitstream *stream);
 
 /* Writes the entity and world pose. Caps linear speed at 350 world units per second and angular speed
-   at 30 radians per second. */
+   at 30 radians per second. A speed below 0.03 in either range reads back as zero. */
 void __fastcall simulation_write_player_motion(s_bitstream *stream, s_player_object_motion const *state);
 
 /* Reads the controls and optional aim target. The input check rejects invalid facing, movement, flags or
@@ -58,8 +58,8 @@ bool __fastcall simulation_read_player_control(s_bitstream *stream, s_simulation
    in which simulation_read_player_control reads them. */
 void __fastcall simulation_write_player_control(s_bitstream *stream, s_simulation_control_packet const *state);
 
-/* Adds bounded corrections to the supplied velocities to steer toward the desired world pose. Writes
-   both results without moving the object. */
+/* Steers toward the desired world pose by adding at most 0.05 world units per second to the linear
+   velocity and 1 radian per second to the angular velocity. Writes both results without moving the object. */
 void __fastcall object_steer_towards_placement(
 	long object_index, point3f const *position, vector3f const *forward, vector3f const *up,
 	vector3f const *linear_velocity, vector3f const *angular_velocity, vector3f *linear_result,

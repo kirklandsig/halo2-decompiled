@@ -42,10 +42,12 @@ struct s_squad_group_datum
 		short pending_order_index;
 		word pending_order;
 	};
-	short order_delay_ticks; // NONE when no transition is pending.
+	short order_delay_ticks; // Set to NONE when an order is assigned, then counts down a pending change.
 	short dialogue_type; // Line for the pending order, or NONE.
 	bool active; // Stays set once a descendant wakes.
 	byte orders_initialized;
+
+	/* Unit, actor and combatant counts are NONE until the first group totals are computed. */
 	short unit_count;
 	short actor_count;
 	byte has_active_members; // The combat trigger tests whether any squad is in combat.
@@ -158,7 +160,7 @@ struct s_squad_datum
 	};
 	byte unknown77;
 	long activation_time; // NONE before the first wake.
-	short inactive_ticks;
+	short inactive_ticks; // A visible order area can wake the squad for the first 20 seconds without resetting this.
 	short bsp_index; // NONE until bound to a loaded structure.
 	long target_object_index;
 	dword enabled_types[NUMBEROF(g_actor_behavior_allowed_types)]; // One bit per behavior, initially all set.
@@ -218,7 +220,7 @@ struct s_actor_datum
 	long next_actor_index; // Next in the squad or the unassigned list.
 	byte unknown024[0x30 - 0x24];
 	long squad_index;
-	long previous_squad_index; // Set when a change of BSP displaces the actor.
+	long previous_squad_index; // Squad an unassigned actor should join when it can activate, or NONE.
 	long starting_location_name; // String ID from the scenario placement.
 	byte unknown03c[0x3e - 0x3c]; // First byte marks actors awaiting a squad.
 	short bsp_index;               /* This identifies the structure BSP for the actor's locations. */
@@ -250,13 +252,13 @@ struct s_actor_datum
 	byte unknown258[0x26c - 0x258];
 	long vehicle_index;
 	byte unknown270[0x306 - 0x270];
-	short state_ticks;             /* actor_is_engaged_in_combat allows up to 20 seconds in ticks. */
+	short state_ticks;             /* Ticks of combat inactivity. An actor can still count as engaged for 20 seconds. */
 	byte unknown308[0x328 - 0x308];
 	short threat_level;
 	byte unknown32a[0x3f4 - 0x32a];
 	long location_record_index;    /* Dynamic firing point record, or NONE. */
-	long location_record_owner_index;
-	short location_record_update_count;
+	long location_record_owner_index; // Object supplying dynamic firing points, or NONE.
+	short location_record_update_count; // Failed updates in ticks. Passing the attachment test resets the count.
 	byte unknown3fe[0x620 - 0x3fe];
 	short fire_inhibit_ticks;
 	byte unknown622[0x858 - 0x622];

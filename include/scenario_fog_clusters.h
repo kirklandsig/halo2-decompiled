@@ -16,12 +16,13 @@ enum e_fog_source
 	_fog_source_sky = 3,
 };
 
-/* One entry in the view's fog blend. The portal walk supplies the cluster and distance.
-   The ramp and blend steps supply the fog source and weight. */
+/* One entry in the view's fog blend. The portal walk sets the cluster and distance and starts
+   ramped_entry_index at NONE. The ramp step can assign a modified entry. The blend step fills
+   source_kind, source_index and source_weight. */
 struct s_fog_cluster_distance
 {
 	long cluster_index;
-	real distance; /* Shortest portal distance in world units, zero in the starting cluster. */
+	real distance; /* Distance from the point to the nearest portal into this cluster, zero in the starting cluster. */
 	long source_kind;  /* e_fog_source */
 	long source_index; /* Scenario fog entry or sky slot, otherwise NONE. */
 	real source_weight; /* Falls from 1 to 0 over the blend distance. */

@@ -5,7 +5,7 @@
 
 #include "base_definitions.h"
 
-/* The sounds of the menus, in the order of the user interface globals. Nothing plays sound 11. */
+/* Menu sounds in the order of the user interface globals. No caller selects slot 11. */
 enum e_ui_sound
 {
 	_ui_sound_move_focus = 0,
@@ -37,10 +37,12 @@ void __fastcall ui_definition_get_string(long string_handle, word *buffer);
 /* Request all images in the bitmap tag without waiting. Ignore NONE. */
 void __fastcall ui_preload_bitmap_group(long tag_index);
 
-/* Play a menu sound if present. A sound with language ranges needs a range for the current language. */
+/* Pass a nonnegative e_ui_sound index. Ignore indices at or above k_ui_sound_count and missing sounds.
+   A sound with language ranges needs a range for the current language. */
 void __fastcall ui_play_sound(long sound);
 
-/* Gets an image of the cursor bitmap tag, or null if the user interface globals name no such tag. */
+/* Return the cursor image or NULL if the tag or image is missing. Nonnegative sequence indices wrap.
+   Frame indices wrap for sequences of whole images. For sprites the frame must be in range. */
 s_bitmap_element *__fastcall ui_get_cursor_bitmap(short frame_index, short sequence_index);
 
 /* Projects centered widget coordinates with y increasing upward into window coordinates measured from the

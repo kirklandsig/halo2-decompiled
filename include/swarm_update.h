@@ -7,8 +7,9 @@
    creatures, add wander, then apply the resulting orientations. */
 void __stdcall swarm_update(long actor_index);
 
-/* Only acts on a creature riding a dead biped. The new actor can join the leader's squad and clump
-   and learn its target. The swarm loses the creature even if actor creation fails. */
+/* When the creature's animation ends, revives the dead biped it rides and tries to give it an actor
+   in the leader's squad. If the leader has a clump, the new actor joins it and learns the leader's
+   target if known. The swarm loses the creature even if actor creation fails. */
 void __stdcall swarm_creature_convert_parent_unit(long object_index);
 
 #endif

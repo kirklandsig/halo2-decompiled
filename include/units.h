@@ -38,9 +38,9 @@ struct s_seat_definition_flags
 	dword unknown1 : 1;
 	dword can_steer : 1;
 	dword controls_weapon : 1;
-	dword uses_vehicle_center : 1;
-	dword allows_weapons : 1;
-	dword third_person : 1;
+	dword uses_vehicle_center : 1; /* Selects the following camera. Drivers look from the vehicle's center. */
+	dword allows_weapons : 1; /* The rider may use personal weapons. */
+	dword third_person : 1; /* Switches to the following camera during entry and exit. */
 	dword uses_camera_marker : 1;
 	dword unknown8 : 1;
 	dword requires_driver : 1;
@@ -74,7 +74,7 @@ struct s_unit_seat_definition
 	long grenade_message;
 	long boarding_message;
 	real flinch_weight;
-	real inverted_exit_delay; /* Seconds upside down before exit. */
+	real inverted_exit_delay; /* Seconds upside down before forced exit. A nonpositive value uses 0.55 seconds. */
 	s_unit_seat_acceleration acceleration;
 	real combat_strength;
 	short squad_seat_type; /* Matched against the squad placement mode. */
@@ -87,20 +87,21 @@ struct s_unit_seat_definition
 	real blend_yaw_upper;
 	real blend_pitch_lower;
 	real blend_pitch_upper;
-	/* The blend fraction runs from 0 to 1 between these speeds. A nonzero blend_power raises
-	   the fraction to that power. */
+	/* Speeds in world units per second. The blend fraction runs from 0 to 1 between them,
+	   starting at 0 if the upper speed is no greater than the lower. A nonzero blend_power
+	   raises the fraction to that power. */
 	real blend_speed_lower;
 	real blend_speed_upper;
 	real blend_power;
 	s_unit_definition_camera camera_settings;
 	byte unknown7c[0x84 - 0x7c];
 	long entry_message;
-	real minimum_yaw; /* Yaw bounds in radians. Two zeroes leave yaw unrestricted by the seat. */
+	real minimum_yaw; /* Radians from the seat marker's heading. Two zeroes leave yaw unrestricted. */
 	real maximum_yaw;
 	byte unknown90[0x98 - 0x90];
-	real entry_distance; /* World units from the entry marker. */
-	real maximum_approach_angle; /* Radians from the entry direction. */
-	real maximum_aim_angle; /* Radians between aim and the direction to the seat. */
+	real entry_distance; /* The rider's eyes must be strictly closer than this many world units to an entry marker. */
+	real maximum_approach_angle; /* Radians between the marker's forward axis and the direction to the rider's eyes. */
+	real maximum_aim_angle; /* Radians between the rider's aim and the direction from the eyes to the marker. */
 	real maximum_relative_speed; /* World units per second. */
 	byte unknowna8[4];
 	long affected_part_index; /* Damage region controlling rider visibility, or NONE. */

@@ -1,5 +1,5 @@
-/* The game divides physical memory into stages. Fixed allocations come from the top of the
-   current stage. Returning to its parent frees all the stage's allocations together. */
+/* The game divides physical memory into stages. Map tags take space from the bottom of the
+   current stage and fixed allocations from the top. Returning to the parent frees both together. */
 
 #ifndef PHYSICAL_MEMORY_STAGES_H
 #define PHYSICAL_MEMORY_STAGES_H

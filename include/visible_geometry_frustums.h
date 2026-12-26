@@ -35,7 +35,8 @@ struct s_geometry_visibility_list
 	long count;
 };
 
-/* Bounding planes of one view volume in the geometry tree's coordinates. */
+/* Up to 32 outward-facing planes in the geometry tree's coordinates. A point inside satisfies
+   dot(normal, point) + d < 0. The renderer negates the view plane's distance to get d. */
 struct s_visibility_plane_query
 {
 	long count;
@@ -66,7 +67,8 @@ PRIVATE __forceinline void release_visibility_list(s_visibility_query_list *list
 			k_visibility_index_allocation);
 }
 
-/* Collect individual leaves and pairs of endpoints for branches entirely inside the planes. */
+/* Append individual leaf indices to leaf_indices and pairs of first and last leaf indices to
+   enclosed_ranges for branches entirely inside the planes. Both counts are numbers of indices. */
 void __cdecl havok_tree_collect_in_planes(void *tree_data, s_visibility_plane_query const *query,
 	s_visibility_query_list *leaf_indices, s_visibility_query_list *enclosed_ranges);
 
@@ -149,7 +151,9 @@ PRIVATE __forceinline s_draw_geometry *visible_entry_geometry(s_visible_geometry
 void visible_geometry_mark_parts(short index, bool ranges, s_geometry_visibility_list const *enclosed_ranges,
 	s_geometry_visibility_list const *leaf_indices);
 
-/* Marks subparts visible through any view volume of the cluster at cluster_position in the query. */
+/* Marks subparts visible through any view volume of the cluster at cluster_position in the query.
+   The camera uses an instance's whole-part tree when available. Without a tree, test each unmarked
+   subpart's bounding sphere after moving its center with the model node. */
 void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short cluster_position);
 
 #endif

@@ -1,5 +1,5 @@
-/* The local player's own sounds can play without a world position. Other sounds can be heard
-   if any active camera is within range. */
+/* The local player's own sounds can play without a world position. The range test checks
+   whether any active local camera is close enough to a point in the world. */
 
 #ifndef SOUND_SPATIALIZATION_H
 #define SOUND_SPATIALIZATION_H

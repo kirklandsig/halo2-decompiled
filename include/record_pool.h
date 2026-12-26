@@ -9,8 +9,9 @@
 struct s_record_pool;
 class c_data_allocator;
 
-/* Returns a new pool or null if allocation fails. Each record takes size bytes. The first starts
-   on a boundary of 1 << alignment_bits bytes. Call record_pool_activate before allocating records. */
+/* Returns a new pool or null if allocation fails. Each record takes size bytes including its salt.
+   The first starts on a boundary of 1 << alignment_bits bytes. Call record_pool_activate before
+   allocating records. Both that function and the pool layout are in data_array.h. */
 s_record_pool *__fastcall data_new(
 	const char *name, long maximum_count, long size, long alignment_bits, c_data_allocator *allocator);
 
@@ -21,11 +22,12 @@ void __fastcall record_pool_release_all(s_record_pool *pool);
 /* Allocates the first free record, clears it and returns its datum index, or NONE if the pool is full. */
 long __fastcall record_pool_allocate(s_record_pool *pool);
 
-/* Clears the requested free slot, assigns a salt and returns its datum index, or NONE if it is in use or outside the
-   pool. */
+/* Takes a slot number without a salt. Clears the slot, assigns the pool's next salt and returns
+   the datum index, or NONE if the slot is occupied or outside the pool. */
 long __fastcall record_pool_allocate_at_index(s_record_pool *pool, long index);
 
-/* Frees a record without checking its salt. If it had the highest occupied index, high_water_index drops
+/* The caller must supply an occupied slot. Uses only the low 16 bits of datum_index and checks
+   neither the bounds nor the salt. Freeing the highest occupied slot drops high_water_index
    to one past the highest remaining record, or zero for an empty pool. */
 void __fastcall record_pool_release(s_record_pool *pool, long datum_index);
 

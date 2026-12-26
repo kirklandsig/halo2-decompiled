@@ -75,15 +75,15 @@ enum e_text_token
 	_text_token_variant_name = 0xe40a,
 	_text_token_motion_sensor_enabled = 0xe40b,
 	_text_token_teams_enabled = 0xe40c,
-	_text_token_vehicle_set = 0xe40d,
-	_text_token_weapon_set = 0xe40e,
+	_text_token_vehicle_set = 0xe40d,  /* Expands to empty text. */
+	_text_token_weapon_set = 0xe40e,   /* Always uses the Normal difficulty label. */
 	_text_token_player0_profile_name = 0xe40f,
 	_text_token_player1_profile_name = 0xe410,
 	_text_token_player2_profile_name = 0xe411,
 	_text_token_player3_profile_name = 0xe412,
 	_text_token_lobby_countdown = 0xe413,
 	_text_token_countdown_delay_player = 0xe414,
-	_text_token_build_number = 0xe415,
+	_text_token_build_number = 0xe415,  /* Expands to empty text. */
 	_text_token_party_leader = 0xe416,
 	_text_token_qos_probes_sent = 0xe417,
 	_text_token_qos_probes_received = 0xe418,
@@ -115,21 +115,22 @@ enum e_text_token
 	_text_token_qos_estimated_bandwidth = 0xe432,
 	_text_token_player_profile_blocks = 0xe433,
 	_text_token_game_variant_blocks = 0xe434,
-	_text_token_playlist_blocks = 0xe435,
-	_text_token_saved_film_blocks = 0xe436,
+	_text_token_playlist_blocks = 0xe435,    /* Always shows 0. */
+	_text_token_saved_film_blocks = 0xe436,  /* Shows the fixed value k_saved_film_shown_blocks. */
 	_text_token_target_clan_name = 0xe437,
 	_text_token_target_game_title = 0xe438,
 	_text_token_hopper_name = 0xe43a,
 	_text_token_hopper_description = 0xe43b,
 	_text_token_target_clan_level = 0xe43c,
 	_text_token_driver_clan_level = 0xe43d,
+	/* Local time and date when the displayed Xbox Live message was sent. Midnight is 0 in both formats. */
 	_text_token_hour_12 = 0xe43e,
 	_text_token_hour_24 = 0xe43f,
 	_text_token_minute = 0xe440,
 	_text_token_day = 0xe441,
 	_text_token_month = 0xe442,
 	_text_token_year = 0xe443,
-	_text_token_saved_game_size = 0xe444,
+	_text_token_saved_game_size = 0xe444,  /* Size of a saved film in storage blocks. */
 	_text_token_minimum_storage_blocks = 0xe445,
 	_text_token_jump_binding = 0xe446,
 	_text_token_switch_grenade_binding = 0xe447,
@@ -161,9 +162,9 @@ enum e_text_token
 /* Replaces private-use characters with hollow squares up to count or the first zero. */
 void __fastcall parse_replace_missing_characters(word *string, long count);
 
-/* Expands tokens and converts emoticons in place. Skips each change that would leave no room
-   for the final zero within maximum_length words. Scanning resumes one character after the start
-   of each change, even when the replacement is empty. */
+/* Expands tokens and converts emoticons in a zero-terminated string. maximum_length is the buffer
+   capacity in words, including the final zero. Skips changes that would exceed it.
+   Scans inserted text after its first character. An empty replacement skips the next character. */
 void __fastcall parse_text_substitutions(word *string, long maximum_length);
 
 /* Copies up to 255 characters, expands them and writes back to the same 256-word buffer.

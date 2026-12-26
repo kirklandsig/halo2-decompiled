@@ -41,7 +41,7 @@ struct s_render_memory_arena
 		struct
 		{
 			byte unknown27020[0x18];
-			bool writes_back_cache;  /* the processor's cache must reach the memory before the next draw */
+			bool writes_back_cache;  /* sorted_records_draw_begin writes back the cache and clears this flag */
 		};
 	};
 	long record_count;
@@ -50,8 +50,8 @@ struct s_render_memory_arena
 
 extern s_render_memory_arena g_render_memory_arena;
 
-/* Takes bytes, rounded up to a multiple of 4, from the frame's render memory. The handle is the offset of the
-   piece in workspace.data, or NONE when there is not enough room. */
+/* Rounds the requested byte count up to k_render_memory_alignment and reserves that much frame memory.
+   Returns the byte offset in workspace.data, or NONE without advancing the offset if the request fails. */
 static inline long render_memory_allocate(long bytes)
 {
 	long result = NONE;

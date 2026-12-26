@@ -17,7 +17,8 @@ struct s_contact_body;
 /* The physics model stores the listener with the phantom shape. */
 struct c_shape_contact_fields : c_havok_object_base
 {
-	/* The material at this index in the physics model selects the phantom's overlap rule. */
+	/* The material at this index in the physics model selects the phantom's overlap rule.
+	   Loading preserves the stored index. Restoring the shapes sets it to zero. */
 	long material_index;
 	c_shape_contact_fields(long material) : material_index(material)
 	{
@@ -39,13 +40,15 @@ struct c_shape_contact_listener : c_shape_contact_fields
 	virtual long shape_kind() const { return _havok_shape_kind_contact_listener; }
 	/* Writes two zero vectors regardless of the transform and tolerance. */
 	virtual void get_bounds(s_havok_bounds_transform const &transform, float tolerance, __m128 *out) const;
+	/* The projection of the zero box is zero in every direction. */
 	virtual float reach(__m128 const &direction) const;
 	/* Clears only the answer byte. The ray and hit record are untouched. */
 	virtual void clear_hit(byte *answer, long ray, long hit);
 	/* Reports no hits to the collector. */
 	virtual void collect_hits(void const *ray, void const *body, void const *collector);
 
-	/* Report entry and exit only for two rigid bodies and a phantom with a physics component. */
+	/* Report entry and exit only for two rigid bodies and a phantom with a physics component.
+	   The agent passes the root bodies, the phantom's own body first. added ignores contact. */
 	virtual void added(s_contact_body const *phantom_body, s_contact_body const *other_body, void *contact);
 	virtual void removed(s_contact_body const *phantom_body, s_contact_body const *other_body);
 };

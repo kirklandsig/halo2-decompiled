@@ -43,7 +43,7 @@ struct s_user_interface_shared_globals
 	s_tag_reference_8 *screens;
 	/* This tag holds the s_game_variant_settings defined in game_variant_settings.h. */
 	s_tag_reference_8 game_variant_settings;
-	/* matchmaking_hopper_build_common reads variant names and descriptions from this list. */
+	/* matchmaking_hopper_build_common reads matchmaking hopper names and descriptions from this list. */
 	s_tag_reference_8 game_variant_strings;
 };
 CHECK_SIZE(s_user_interface_shared_globals, 0x20);
@@ -52,7 +52,8 @@ CHECK_OFFSET(s_user_interface_shared_globals, game_variant_settings.tag_index, 0
 /* Return the shared globals, or NULL if no scenario is loaded or the mode has no tag. */
 s_user_interface_shared_globals *ui_mode_definition_get(void);
 
-/* Start with the preset for this saved game type, apply the map's overrides and validate the result. */
+/* Requires shared UI globals and a playable e_saved_game_type. Start with its preset and apply the
+   map's overrides. If validation changes any setting, replace the whole variant with Slayer defaults. */
 void ui_game_variant_build_default(s_game_variant *variant, long saved_game_type);
 
 /* Gets the user interface globals tag that the shared globals name, or null. */

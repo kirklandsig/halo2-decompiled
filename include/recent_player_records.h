@@ -21,7 +21,7 @@ enum
 /* s_player_configuration_cache_entry::flags */
 enum e_recent_player_flags
 {
-	k_recent_player_changed_flag = 1 << 0, /* a local player whose changes must be written to the statistics */
+	k_recent_player_changed_flag = 1 << 0, /* a local update queued a statistics write */
 	k_recent_player_due_flag = 1 << 1,     /* to be read from the statistics */
 	k_recent_player_local_flag = 1 << 2,
 	k_recent_player_unknown_flag = 1 << 3, /* only the identifier is known */
@@ -66,7 +66,7 @@ struct s_recent_player
 	};
 	word name[k_cached_player_name_length];
 	/* The colors, the model, the emblem and the level go to the statistics as three numbers. */
-	dword colors;
+	dword colors; /* Four one-byte palette indices, in the order of s_player_appearance::colors. */
 	byte model;
 	byte emblem_foreground;
 	byte emblem_background;
@@ -74,7 +74,7 @@ struct s_recent_player
 	byte unknown54[2];
 	union
 	{
-		signed char highest_level; /* NONE when unknown. */
+		signed char highest_level; /* Highest level across ranked playlists, NONE when unknown. */
 		byte highest_level_byte;
 	};
 	byte unknown57;
@@ -84,7 +84,8 @@ CHECK_OFFSET(s_recent_player, name, 0xc);
 CHECK_OFFSET(s_recent_player, colors, 0x4c);
 CHECK_OFFSET(s_recent_player, highest_level, 0x56);
 
-/* The cache links each entry by last meeting and by last use. Both chains run newest first.
+/* The cache links every entry by last meeting and by last use. Both chains run newest first.
+   The meeting chain includes players without k_recent_player_met_flag. The recent players list skips them.
    A previous link leads to a newer entry, a next link to an older one. NONE ends either chain. */
 struct s_player_configuration_cache_entry
 {
@@ -102,7 +103,7 @@ CHECK_OFFSET(s_player_configuration_cache_entry, flags, 0x60);
 /* A statistic to read or write (XONLINE_STAT) */
 struct s_cache_property
 {
-	word id;
+	word id; /* The name statistic stores the bits of the signed short -3 here. */
 	word unknown02;
 	long type; /* an e_cache_property_type */
 	long value; /* a number or the address of a text */

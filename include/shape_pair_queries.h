@@ -1,5 +1,5 @@
-/* Collision agents test a pair of shapes and manage their contacts. Agents that reverse the
-   shape order for a query report that through is_swapped. */
+/* Collision agents test a pair of shapes and manage their contacts. An agent can reverse
+   the bodies internally and still return false from is_swapped. */
 
 #ifndef SHAPE_PAIR_QUERIES_H
 #define SHAPE_PAIR_QUERIES_H
@@ -13,22 +13,31 @@ class __declspec(novtable) c_shape_pair_queries : public c_valued_pair_query
 {
 public:
 	explicit c_shape_pair_queries(long manager) : c_valued_pair_query(manager) {}
+
+	/* Report overlapping pairs of bodies to the collector. */
 	virtual void get_penetrations(void const *first_body, void const *second_body, void const *input,
 		void *collector) = 0;
+
+	/* Report nearby points with their surface normals and signed separations. A negative gap means overlap. */
 	virtual void get_closest_points(void const *first_body, void const *second_body, void const *input,
 		void *collector) = 0;
 
-	/* The default cast checks the closest points at each step along the line. If the initial
-	   separation is below the query tolerance, the optional second collector gets that contact
-	   with its separation distance instead of a fraction of the path. */
+	/* The default cast sweeps the first body past the second. The main collector gets the hit
+	   as a fraction of the path. If the initial gap is below the query tolerance, start_collector
+	   gets the nearest starting contact and its signed gap, even if the sweep misses. It may be null. */
 	virtual void cast_pair(void const *first_body, void const *second_body, void const *input,
 		void *collector, void *start_collector)
 	{
 		havok_pair_agent_linear_cast(first_body, second_body, input, collector, start_collector);
 	}
+
+	/* Update the pair's contact IDs and append accepted contacts to the shared output. */
 	virtual void process_contacts(void const *first_body, void const *second_body, void const *input,
 		s_havok_collision_output *collector) = 0;
+
+	/* Release the contacts and destroy the agent. The shared empty agent ignores this call. */
 	virtual void cleanup() = 0;
+
 	virtual void is_swapped(bool *result) { *result = false; }
 	virtual void update_filter(void const *first_body, void const *second_body, void const *input)
 	{

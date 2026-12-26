@@ -21,7 +21,7 @@ public:
 	virtual void release(void *block) {}
 };
 
-/* The voice and UI pools take whole pages from the top of the current physical memory stage.
+/* The voice chat and UI pools take whole pages from the top of the current physical memory stage.
    Releasing a pool does nothing. The pages become available again when the stage ends. */
 class c_physical_memory_source : public c_memory_source
 {
@@ -80,8 +80,9 @@ void loop_allocator_initialize(s_loop_allocator *loop, long size, const char *na
 /* Clear the header and return the pool to its source. Requires a non-NULL source. */
 void loop_allocator_destroy(s_loop_allocator *loop);
 
-/* Allocate size bytes of data. Pools that reuse gaps try interior gaps and then the start before
-   appending. On success store the data address in *pointer. Keep that slot alive for movable blocks.
+/* Allocate size bytes of data. By default only space at the end can be used. Pools that reuse
+   gaps try interior gaps, then the start, then the end. Allocation never compacts the pool.
+   On success store the data address in *pointer. Keep that slot alive for movable blocks.
    On failure return false and leave *pointer unchanged. Debug headers record file and line. */
 bool __fastcall loop_allocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line);
 
@@ -89,7 +90,7 @@ bool __fastcall loop_allocate(s_loop_allocator *loop, void **pointer, long size,
 void __fastcall loop_free(s_loop_allocator *loop, void **pointer);
 
 /* Resize to size bytes in place if possible, otherwise move the data and update *pointer.
-   The fit test starts at the regular header even when size accounting includes a debug header.
+   With debug headers the last block needs one extra debug header's worth of room to grow in place.
    Return false and keep the original block if there is no room. */
 bool __fastcall loop_reallocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line);
 

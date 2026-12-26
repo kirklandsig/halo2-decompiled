@@ -64,14 +64,14 @@ struct s_vocalization_record
 	long object_index;  /* speaker */
 	long sound_tag_index;
 	short side;
-	byte reply_to_same_side;  /* must follow its parent immediately in the queue */
+	byte reply_to_same_side;  /* on insertion this reply must immediately follow its parent */
 	byte unknown0f[0x1];
 	long requested_time;  /* game tick including the start delay */
 	long scheduled_time;  /* game tick after resolving overlaps */
 	short notification_delay_ticks;
 	short post_playback_delay_ticks;
 	short duration;  /* ticks of playback plus the pause afterwards */
-	short allowed_delay_ticks;  /* maximum slip from requested_time */
+	short allowed_delay_ticks;  /* maximum slip when scheduling. Playback checks the line definition again. */
 	union
 	{
 		s_sound_permutation_choice permutation;
@@ -79,7 +79,7 @@ struct s_vocalization_record
 	};
 	short priority;
 	s_vocalization_context context;
-	byte has_started;
+	byte has_started;  /* the queue has handed the line to the unit. The unit starts the sound on its next update. */
 	byte listeners_notified;
 	byte unknown42[0x2];
 	long parent;  /* record this line answers, or NONE */
@@ -133,7 +133,7 @@ struct s_vocalization_reply
 	byte flags;
 	byte unknown05[0x1];
 	short type;  /* direct reply, or NONE to test the event flag */
-	short speaker;  /* how to choose the speaker of a direct reply */
+	short speaker;  /* e_reply_speaker in vocalization_requests.cpp. Its values differ from e_vocalization_speaker. */
 	short event_type;  /* group of rules for the listener, or NONE */
 };
 CHECK_SIZE(s_vocalization_reply, 0xc);
@@ -169,6 +169,8 @@ struct s_vocalization_rule
 	/* Conditions for vocalization_is_object_match. */
 	short source_test;
 	short target_test;
+	/* Both object types are names from the first AI properties block. Zero skips the test.
+	   A unit can also match through its vehicle or current weapon. */
 	long source_object_type;
 	short distance_test;  /* separation or direction from target to source, zero skips the test */
 	byte unknown2e[0x2];

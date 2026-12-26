@@ -30,7 +30,7 @@ enum e_session_manager_state
 };
 
 /* How matchmaking goes and why it ended. The party's host publishes it as the lobby status code, and
-   the lobby shows a message for each end but a confirmed departure. */
+   the lobby reports failures and cancellations. Confirming a departure suppresses the cancellation message. */
 enum e_matchmaking_status
 {
 	_matchmaking_status_none,              /* the lobby has cleared the last one */
@@ -40,7 +40,7 @@ enum e_matchmaking_status
 	_matchmaking_status_stopped,           /* a member asked for it */
 	_matchmaking_status_map_copy_failed,
 	_matchmaking_status_party_changed,     /* a player came or went, or a machine lacks the maps */
-	_matchmaking_status_not_eligible,      /* the party does not meet the playlist's conditions */
+	_matchmaking_status_not_eligible,      /* failed eligibility check, missing playlist or missing roster */
 	_matchmaking_status_no_destination,    /* the party did not take the found match as its destination */
 	_matchmaking_status_join_failed,
 	_matchmaking_status_hosting_failed,
@@ -83,7 +83,7 @@ enum e_joining_state_result
 	_session_join_result_in_match = 12,     /* the target looks for a match or plays one */
 	_session_join_result_target_joining = 13,
 	_session_join_result_not_leader = 14,
-	_session_join_result_wrong_state = 15,  /* this machine plays or already joins */
+	_session_join_result_wrong_state = 15,  /* can join only from none, pre-game, post-game or post-match */
 	_session_join_result_failed = 16
 };
 
@@ -305,7 +305,7 @@ public:
 	byte unknowna65[3];
 	long hosting_start_time;
 	dword last_player_count; /* Largest player count so far while gathering. */
-	long last_player_time; /* Gathering began or the player count reached a new high. */
+	long last_player_time; /* Hosting began or the player count reached a new high. */
 	long unknowna74;                /* cleared when hosting begins */
 	byte is_timing_search;
 	byte unknowna79[3];
@@ -395,7 +395,8 @@ public:
 	/* Record a failure if the manager is busy or this machine cannot lead the party. */
 	void session_state_joining_check_allowed();
 
-	/* Save the target for a lookup by ID. Both ways to join take up to four local XUIDs in users. */
+	/* Copy the XONLINE_FRIEND at target and look up its sessionID. can_join_private allows private slots.
+	   Both ways to join take up to four local XUIDs in users. */
 	void session_state_joining_begin_by_id(bool can_join_private, const void *target,
 		long user_count, const void *users);
 

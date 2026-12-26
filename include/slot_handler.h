@@ -51,7 +51,7 @@ typedef short (__stdcall *t_slot_priority)(long actor_index);
 typedef short (__stdcall *t_slot_evaluate)(long actor_index, s_slot *slot, bool active);
 typedef bool (__stdcall *t_slot_start)(long actor_index, s_slot *slot);
 typedef void (__stdcall *t_slot_proc)(long actor_index, s_slot *slot);
-typedef void (__stdcall *t_slot_notify)(long actor_index, s_slot *slot, bool active);
+typedef void (__stdcall *t_slot_notify)(long actor_index, s_slot *slot, bool dynamic_only);
 /* Removal callbacks receive the removed index. Joint callbacks use the same word for the joint address. */
 typedef void (__stdcall *t_slot_release)(long actor_index, s_slot *slot, long index_or_joint);
 
@@ -255,7 +255,7 @@ struct s_tag_element
 	byte unknown00[4];
 	long key; /* vehicle definition tag index */
 	byte unknown08[4];
-	long tag_index;
+	long tag_index; /* vehicle behavior style, or NONE to use the character's style */
 	byte flags_low;
 	byte unknown11[0x14 - 0x11];
 	real clearance_radius;
@@ -590,8 +590,9 @@ short __stdcall actor_behavior_priority_minimum(long actor_index);
 short __stdcall actor_behavior_evaluate_continue(long actor_index, s_slot *slot, bool active);
 short __stdcall actor_behavior_evaluate_finish(long actor_index, s_slot *slot, bool active);
 
-/* Reconsider the current child and try earlier children. Return the new type or the evaluation
-   result, with an abort ending the group. */
+/* An earlier child needs priority above 1 to interrupt a child that continues or hands over
+   to another behavior. If the child finishes, try the whole list. Return a behavior type,
+   -2 to continue or NONE if the group ends. An abort ends the group immediately. */
 short __stdcall actor_behavior_choose_prioritized(
 	long actor_index, short level, t_slot_choice_argument candidate_slot);
 
@@ -601,6 +602,7 @@ short __stdcall actor_behavior_priority_high(long actor_index);
    Otherwise use the observation kept by this actor. */
 s_actor_object_observation *prop_state_get_from_ref(s_prop_datum *datum);
 
+/* Pass the prop reference index. The lookup follows its view_index and returns NULL if untracked. */
 inline s_prop_view_fields *prop_view_fields_get(long view_index)
 {
 	return (s_prop_view_fields *)prop_view_get_by_index(view_index);
@@ -750,8 +752,9 @@ inline void actor_reset_state(long actor_index)
 	movement_actor->route_status = 0;
 }
 
-/* Plan a path to the prop or its vehicle. Pass the stopping distance in world units.
-   Return whether planning succeeded and mark the prop unreachable on failure. */
+/* Plan a path to the prop, ignoring the prop or its vehicle as an obstacle. Pass the goal radius
+   in world units. Rebuilding the goal clears can_pass_through. Return whether planning succeeded
+   and mark a tracked prop unreachable on failure. */
 bool __stdcall actor_set_prop_goal(long actor_index, long prop_ref_index, real distance, bool can_pass_through);
 
 #endif

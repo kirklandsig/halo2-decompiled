@@ -1,4 +1,5 @@
-/* Each frame and each retry for borrowed memory gives the texture cache a chance to load bitmaps. */
+/* The texture cache loads bitmaps each frame and during the first retries for borrowed memory.
+   Each of those retries advances the cache's frame counter again. */
 
 #ifndef TEXTURE_CACHE_UPDATE_H
 #define TEXTURE_CACHE_UPDATE_H
@@ -9,7 +10,7 @@
 enum { k_texture_cache_bias_interval_ms = 200 };
 
 extern dword g_texture_cache_next_bias_time; /* GetTickCount deadline in milliseconds */
-extern long g_texture_cache_frame_load_count;
+extern long g_texture_cache_frame_load_count; /* level reads started since the last cache update */
 
 /* Call each borrower with an update callback. Restart the walk if it returns its block. */
 void texture_cache_update_locks(void);
@@ -17,7 +18,8 @@ void texture_cache_update_locks(void);
 /* Process up to five requests unless the read queue is busy. Drop each even if loading fails. */
 void texture_cache_load_predicted_bitmaps(void);
 
-/* Advance the page clock and forget recent textures when the frame number wraps. */
+/* Advance both the cache frame number and the page clock. When the frame number wraps to zero,
+   forget recent textures and restart at frame 4. */
 void texture_cache_advance_frame(void);
 
 /* With dynamic scaling, adjust the level bias between 0 and 2 according to page use and load failures. */

@@ -1,5 +1,5 @@
-/* Scales a planar vector, and makes it unit length. point2f_normalize.h has the same two functions for a
-   planar vector that is held in a point2f. */
+/* Scaling and normalizing horizontal directions for vehicle steering and aiming.
+   point2f_normalize.h has the corresponding operations on point2f. */
 
 #ifndef VECTOR2F_NORMALIZE_H
 #define VECTOR2F_NORMALIZE_H

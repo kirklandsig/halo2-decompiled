@@ -1,4 +1,4 @@
-/* A unit's speech and named animation channels add weighted poses to its model.
+/* A unit's speech and named animation channels add weighted poses to a copy of its pose for drawing.
    Both samplers take the render model address, sample all nodes for a NULL node_mask and
    merge the clips' node bits into affected_nodes. */
 
@@ -16,8 +16,8 @@ struct real_quaternion_transform;
 void __fastcall unit_animation_apply_sound_curves(
 	long object_index, long sound_tag_index, s_sound_animation_curve_set *curves, real time);
 
-/* Adds each weighted channel to the pose and marks the nodes it changes. The sound layer's weight
-   selects a point between the channel's two frames. */
+/* Sample channel n at frame 2n plus the sound layer's weight. If any channel contributes,
+   merge the whole clip's node bits into affected_nodes, even for nodes outside node_mask. */
 void __fastcall unit_animation_channel_blend_sample(
 	long object_index, s_animation_state *state, long render_model, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms, byte *affected_nodes);

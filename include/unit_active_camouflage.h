@@ -9,7 +9,8 @@
 #define k_unit_camouflage_fade_rate 0.25f
 
 /* Clear both camouflage flags and notify the network for a replicated unit. From full strength
-   the main fade takes four seconds at rate 1. The extended fade always takes three seconds. */
+   the main fade takes four seconds divided by rate. The extended fade takes three seconds
+   from full strength regardless of rate. */
 void __fastcall unit_end_active_camouflage(long unit_index, real rate);
 
 #endif

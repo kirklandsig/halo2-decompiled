@@ -12,7 +12,7 @@ enum { k_scenario_screen_effect_interpolator_count = 2 };
 
 enum
 {
-	/* Skip the filter if any weight it requires is zero. */
+	/* If any required weight is zero, use the pass's unblurred target as this filter's result. */
 	k_screen_effect_filter_needs_first_weight_flag = 1,
 	k_screen_effect_filter_needs_second_weight_flag = 2,
 	k_screen_effect_filter_is_radial_flag = 4,  /* blurs along lines from the center */
@@ -45,7 +45,8 @@ struct s_scenario_screen_effect
 	byte unknown00[0x14];
 	long effect_tag;
 	byte unknown18[8];
-	short interpolators[k_scenario_screen_effect_interpolator_count]; /* NONE supplies zero. */
+	/* Scenario interpolator indices. Their evaluated outputs supply the two weights. NONE supplies zero. */
+	short interpolators[k_scenario_screen_effect_interpolator_count];
 };
 CHECK_SIZE(s_scenario_screen_effect, 0x24);
 CHECK_OFFSET(s_scenario_screen_effect, effect_tag, 0x14);
@@ -61,7 +62,7 @@ struct s_screen_effect_filter
 	union
 	{
 		real distortion; /* Initial sample spread. */
-		real radius; /* Initial radial blur strength. */
+		real radius; /* The outermost samples start at 0.01666 times this fraction toward and away from the center. */
 	};
 	real falloff; /* Each ordinary pass multiplies the spread by 1 + falloff. */
 	real radial_low; /* Start and end radii of the weight ramp, from center (0) to edge (1). */
@@ -92,10 +93,11 @@ struct s_screen_effect_pass
 	byte unknown10[0x50 - 0x10];
 	word coordinate_modes[k_screen_quad_texture_count];  /* e_screen_effect_coordinates */
 	long coordinate_count;
-	s_filter_coordinates *coordinates; /* Only the first set of offsets is used. */
+	/* Only the first set is used. Each stage can scale x and y by the camera's far distance after adding offsets. */
+	s_filter_coordinates *coordinates;
 	word resolution;  /* e_screen_effect_resolution */
 	byte unknown62[0xa4 - 0x62];
-	long filter_count;
+	long filter_count; /* The renderer has room for two filter results per pass. */
 	s_screen_effect_filter *filters;
 };
 CHECK_SIZE(s_screen_effect_pass, 0xac);

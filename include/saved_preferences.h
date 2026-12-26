@@ -29,7 +29,7 @@ struct s_global_preferences
 	long last_campaign_level;  /* map ID, or NONE to use the default level */
 	byte font_table_time[sizeof(FILETIME)];  /* time of the cached font table */
 	wchar_t names[k_preferences_name_count][k_preferences_name_length + 1];
-	long last_map_id;  /* multiplayer map, NONE for no selection */
+	long last_map_id;  /* last map accepted by the lobby, including campaign maps. NONE for no selection. */
 	long last_playlist_selection;  /* clamped to 0 through 15 on load */
 	long solo_difficulty;
 	long lobby_difficulty;
@@ -48,7 +48,7 @@ struct s_global_preferences
 	long map_cache_version;
 	real decaying_level;  /* betrayal score shared by local players */
 	long decaying_count;  /* previous boots for betrayal, reduced over time */
-	long last_main_menu_item;
+	long last_main_menu_item;  /* The main menu restores indices 0 through 4. */
 	/* The Xbox Live menu restores the last selection if its index is between 0 and 3. */
 	long last_xbox_live_menu_item;
 };
@@ -57,7 +57,8 @@ CHECK_OFFSET(s_global_preferences, decaying_level, 0x1ec);
 CHECK_OFFSET(s_global_preferences, decaying_count, 0x1f0);
 CHECK_SIZE(s_global_preferences, 0x1fc);
 
-/* The saved copy holds the data for an asynchronous write while the menus edit the current copy. */
+/* The menus edit current. The game copies changes to saved before signing and queuing a write.
+   The next comparison uses saved even if signing failed or the file was unavailable. */
 struct s_global_preferences_globals
 {
 	bool initialized;
@@ -66,8 +67,8 @@ struct s_global_preferences_globals
 	s_file_handle file;
 	s_global_preferences current;
 	s_global_preferences saved;
-	long write_task;
-	bool volatile done;
+	long write_task;  /* task ID of the last queued write or resize */
+	bool volatile done;  /* completion flag shared by opens, reads, writes and resizes */
 };
 CHECK_OFFSET(s_global_preferences_globals, current, 8);
 

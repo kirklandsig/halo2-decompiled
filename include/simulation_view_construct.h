@@ -5,7 +5,8 @@
 
 struct s_simulation_view_initial_fields;
 
-/* Clears callbacks, message handlers and the join queue and marks the new view as unestablished. */
+/* Clears the connection callback and message handlers, marks the view unestablished and zeros
+   the join queue's capacity and data pointer. */
 void __fastcall simulation_view_construct(s_simulation_view_initial_fields *fields);
 
 #endif

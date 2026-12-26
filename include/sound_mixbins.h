@@ -10,7 +10,7 @@
 
 struct s_mixbin_list;
 
-/* Each speaker has separate mix bins for direct output and sound from 3D buffers. */
+/* The four corner speakers have separate mix bins for direct output and sound from 3D buffers. */
 enum e_sound_mixbin
 {
 	_mixbin_direct_front_left,
@@ -146,7 +146,8 @@ void sound_mixbins_add(s_mixbin_settings *settings, long mixbin, s_decibels deci
 /* Return the device coefficient for hertz, 0x8000 below 30 Hz and zero above 8000 Hz. */
 long sound_filter_frequency_coefficient(real frequency);
 
-/* Limit gain to 22.5 dB and cap the resulting coefficient at 0xffff. */
+/* Positive decibels attenuate the signal. Zero gives 0x8000. Limit the input to at most
+   22.5 dB and the resulting coefficient to 0xffff. */
 dword sound_filter_gain_coefficient(real decibels);
 
 #endif

@@ -49,13 +49,13 @@ struct s_unit_request
 		} prepare_jump;
 		struct
 		{
-			bool immediate;
-			bool silent;
+			bool immediate; /* Put the old weapon away without waiting for its animation. */
+			bool silent; /* Also skip the draw delay if the new weapon is drawn in this call. */
 		} weapon_switch;
 		struct
 		{
-			bool cancel; /* Applies to animated throws. An immediate throw uses origin and direction. */
-			bool immediate;
+			bool cancel; /* Show the animated throw without spending a grenade. The network sends release separately. */
+			bool immediate; /* Skip the animation and supply origin and direction for release. Ignore cancel. */
 			byte unknown06[2];
 			point3f origin;
 			vector3f direction;
@@ -80,7 +80,7 @@ struct s_unit_request
 		{
 			bool hurried;
 		} dismount;
-		/* Immediate ejection bypasses the saved request for death after the animation. */
+		/* Animated ejection saves request_death. Immediate ejection uses the previously saved value. */
 		struct
 		{
 			bool request_death;
@@ -140,7 +140,8 @@ struct s_unit_request
 			byte unknown7;
 			long target_index;
 		} melee_attack;
-		/* The pickup mode selects the hand and whether to replace its weapon. */
+		/* Use the _give_weapon modes in unit_object_type.h. Both best modes require an empty primary
+		   hand. Pickup rejects _give_weapon_strip_inventory and _give_weapon_offhand_immediate. */
 		struct
 		{
 			long weapon_index;
@@ -252,8 +253,9 @@ CHECK_OFFSET(s_unit_request, perch_pose.animation_variant, 0x4);
 CHECK_OFFSET(s_unit_request, perch_pose.point, 0x8);
 CHECK_OFFSET(s_unit_request, perch_pose.vector, 0x14);
 
-/* Wake the unit and its parents, run the handler and report its result to the controlling
-   player's hints. Return whether the handler accepted the request. */
+/* Wake the unit and its parents, run the handler and report its result to the local player
+   controlling the unit afterwards. Return the handler's result. An immediate grenade throw
+   returns false even when it releases the grenade. */
 bool unit_request_dispatch(long unit_index, s_unit_request *request);
 
 /* Dispatch with all argument bytes zero and return the same result. */

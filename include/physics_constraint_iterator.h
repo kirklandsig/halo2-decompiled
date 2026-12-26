@@ -36,7 +36,8 @@ void physics_model_constraint_iterator_advance(s_physics_constraint_iterator *it
 s_impact_tag_block *physics_model_constraint_block_get(
 	byte *physics_model, s_physics_model_shape_key const *key, long *element_size);
 
-/* Writes the element size in bytes even at the end, where the joint pointer is NULL. */
+/* Returns the current joint and writes its size in bytes. At the end the iterator stays
+   on the prismatic block, so this returns NULL and writes the size of a prismatic joint. */
 PRIVATE inline byte *physics_model_constraint_iterator_get_element(
 	s_physics_constraint_iterator *iterator, long *element_size)
 {

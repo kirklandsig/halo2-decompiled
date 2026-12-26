@@ -11,10 +11,10 @@
 struct s_object_relevance_source
 {
 	long object_index; /* NONE without a target */
-	long identifier; /* marker index on the target, or NONE */
+	long identifier; /* Index in the target model's marker table, or NONE to aim at the object itself. */
 	long controlling_player_index; /* player controlling the target, or NONE */
-	point3f point;
-	word flags; /* bit 1 marks a valid point */
+	point3f point; /* Aim point in world coordinates when bit 1 is set. */
+	word flags; /* Bit 0 requires a target object, bit 1 marks a valid point and bit 2 on PC means tracking only. */
 	word unknown1a;
 	real first; /* primary aim strength, 0 to 1 */
 	real second; /* secondary aim strength, 0 to 1 */
@@ -28,7 +28,9 @@ CHECK_OFFSET(s_object_relevance_source, flags, 0x18);
 CHECK_OFFSET(s_object_relevance_source, first, 0x1c);
 CHECK_OFFSET(s_object_relevance_source, second, 0x20);
 
-/* A transmitted aim target identifies the simulation entity of the targeted object. */
+/* A transmitted aim target identifies the simulation entity of the targeted object.
+   Each strength from 0 to 1 takes four bits on the wire. An absent target decodes to
+   two zero strengths and NONE for both indices. */
 struct s_aim_target_result
 {
 	real primary_strength;

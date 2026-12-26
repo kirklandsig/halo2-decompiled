@@ -35,7 +35,7 @@ struct s_physical_block
 	long offset; /* First page, counted from the start of the cache. */
 	long next;
 	long previous;
-	long time; /* Cache clock at last use. */
+	long time; /* Last use in cache ticks. The animation cache backdates advance reads by priority. */
 };
 
 /* The cache can reclaim its data before deletion and protect a busy block from eviction.
@@ -45,7 +45,8 @@ typedef bool (__stdcall *physical_block_busy_proc)(long block_index);
 typedef byte (__stdcall *physical_block_state_proc)(long block_index);
 
 /* Each cache keeps its block pool immediately after the allocator. A page is 2 to the power
-   page_shift bytes. The clock advances once per frame. */
+   page_shift bytes. A new frame advances the cache clock one tick. The animation cache can also
+   advance it between allocation attempts. */
 struct s_page_cache_allocator
 {
 	char name[k_page_cache_name_size];
@@ -58,7 +59,7 @@ struct s_page_cache_allocator
 	long time;
 	long first; /* Both handles are NONE when the cache is empty. */
 	long last;
-	/* Smallest failed page count this frame by minimum age. Age zero bypasses the limit.
+	/* Smallest failed page count this tick by minimum age. Nonpositive ages bypass the limit.
 	   Ages 8 and up read the adjacent blocks pointer as a limit. Age 8 can also write it on failure. */
 	long limits[k_page_cache_limit_count];
 	s_record_pool *blocks;
@@ -98,7 +99,8 @@ inline s_page_cache_allocator *physical_memory_new(const char *name, long page_c
 long physical_memory_used_pages(s_page_cache_allocator *physical, long age);
 
 /* Reserves enough pages for size bytes and returns the block handle or NONE. Busy blocks and blocks
-   at most minimum_age ticks old stay in place. */
+   at most minimum_age ticks old stay in place. If the record pool is still full after making room
+   for the pages, the oldest eligible block is freed for its record. */
 long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *physical, long size, long minimum_age);
 
 /* Advances the clock past its maximum by resetting it to 257. Block ages advance one tick and

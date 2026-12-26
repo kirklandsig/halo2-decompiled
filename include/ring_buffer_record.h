@@ -14,7 +14,8 @@ struct s_ring_buffer
 	long start;  /* byte offset of the first unread byte */
 	long used;   /* unread bytes, from zero to size */
 
-	/* Copies count bytes starting at data + offset, wrapping once. Neither copy changes start or used. */
+	/* Copies count bytes into or out of the buffer at byte offset from data, wrapping once if needed.
+	   Neither copy checks the space available or changes start or used. */
 	void write_wrapped(long count, long offset, const void *source);
 	void read_wrapped(long offset, long count, void *destination);
 

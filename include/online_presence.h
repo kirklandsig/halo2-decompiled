@@ -37,7 +37,7 @@ struct s_online_presence_source
 {
 	long state;             /* menus, campaign, multiplayer or one of the three unused states */
 	long lobby_privacy;     /* zero without a party, otherwise the lobby privacy setting plus one */
-	long multiplayer_mode;  /* zero if unset, otherwise the playlist choice and party size restriction */
+	long multiplayer_mode;  /* zero outside multiplayer, otherwise no playlist or one with or without party limits */
 	short state_minutes;    /* a positive time in this activity takes precedence */
 	short session_minutes;  /* used only if positive and state_minutes is not */
 };
@@ -79,7 +79,8 @@ void __fastcall clan_name_cache_update(s_clan_name_cache *cache);
 
 /* Returns true for a cached answer, even one with no clan. Both IDs point to full XUIDs and name
    holds k_clan_name_length wide characters. On a miss, clears name and leaves team_id untouched.
-   Unless allow_stale is set, queues new or expired entries for lookup when space permits. */
+   Matches only the 64-bit user ID. With allow_stale, accepts any age and never queues a lookup.
+   Otherwise queues new or expired entries when space permits. */
 bool __stdcall clan_name_cache_find_team(
 	void *cache, long allow_stale, unsigned __int64 *user_id, void *name, unsigned __int64 *team_id);
 

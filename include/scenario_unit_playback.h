@@ -3,6 +3,7 @@
 #ifndef SCENARIO_UNIT_PLAYBACK_H
 #define SCENARIO_UNIT_PLAYBACK_H
 
+/* Reserve one playback slot in game state. */
 void recorded_animation_allocate_pool(void);
 
 /* Start with an empty pool. Ending the map marks the pool invalid. */
@@ -12,8 +13,9 @@ void recorded_animation_map_end(void);
 /* Return true only while the object's recording is unfinished. */
 bool __fastcall recorded_animation_playing(long object_index);
 
-/* Apply one tick of controls, including the last tick. On the next update restore crew control, carry
-   out any requests to delete the unit or fix vehicle motion, and free the slot. Drop missing units immediately. */
+/* Apply controls through the decoder's last tick. On the next update restore crew control, honor
+   requests to fix vehicle motion or delete a unit not tied to a player, and free the slot.
+   Free the slot immediately if the unit is missing. */
 void __fastcall recorded_animation_update(void);
 
 #endif

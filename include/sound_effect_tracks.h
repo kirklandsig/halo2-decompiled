@@ -16,12 +16,12 @@ void sound_effect_tracks_allocate(void);
 /* Clears both sound effect tracks at the start of a map. */
 void sound_effect_tracks_reset(void);
 
-/* Starts track 0 with a screen response of a damage effect, in place of what it plays. Does nothing if the
-   effect's name is not found. */
+/* Replace track 0 with the screen response at entry_index in the damage effect tag.
+   Its curve sets the scale over time. An unknown playback label leaves the track alone. */
 void __fastcall sound_effect_start_damage_track(long tag_index, long entry_index);
 
-/* Starts track 1 at full scale with the effect of the given name, in place of what it plays. The track has
-   no end of its own. An unknown label leaves it alone. */
+/* Replace track 1 with the effect named by the label's string ID. It starts at scale 1 and has no
+   end of its own. A script can change its scale by label. An unknown label leaves the track alone. */
 void __fastcall sound_effect_start_script_track(long label);
 
 /* Samples both tracks before adding elapsed seconds. Track 0 stops after a sample past its duration. Only

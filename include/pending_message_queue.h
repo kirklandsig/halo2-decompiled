@@ -16,7 +16,8 @@ void __stdcall pending_message_finish(long index, long result);
 void __fastcall pending_message_transfer_finished(long status, long task_index);
 
 /* Starts the next queued upload and the next queued download, one of each at a time.
-   A start error ends the message. A shortage of borrowed memory leaves it queued for a later call. */
+   A start error ends the message. If a borrowed buffer cannot be allocated, even because the request
+   still holds one, the message stays queued. Either failure stops that queue for this call. */
 void __fastcall pending_messages_start_transfers(void);
 
 #endif

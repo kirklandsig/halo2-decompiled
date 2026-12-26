@@ -1,4 +1,4 @@
-/* A unit scale and the multiplier for the delay between flashes of a HUD warning.
+/* A unit scale and the multiplier that converts seconds left in a HUD warning flash to a fraction of half a second.
    The level of silence is declared in sound_mixbins.h. */
 
 #ifndef SOUND_LEVEL_CONSTANTS_H

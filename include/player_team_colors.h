@@ -54,12 +54,14 @@ extern color3f const *g_color_rgb_pink;
 /* Returns pink if the multiplayer globals tag or the team's entry is missing. */
 color3f team_get_color(short team);
 
-/* Writes four colors. With use_default the first two are white. Otherwise, if team_index is not NONE,
-   the team color goes first and the player's first color goes second. The last two never change. */
+/* Writes all four player colors, using white for missing palette entries. With use_default the first
+   two are white. Otherwise, if team_index is not NONE, the team color goes first and the player's
+   first color goes second. The last two always come from the player's appearance. */
 void player_get_appearance_colors(
 	short team_index, bool use_default, s_player_appearance const *appearance, color3f *colors);
 
-/* Length counts wide characters including the terminator. Tries a nonempty requested name first,
+/* Length must be positive and counts wide characters including the terminator.
+   Tries a nonempty requested name first,
    then random names. Compares the truncated result with each of the count names, case-sensitive.
    Returns false after 100 collisions or if a random name is needed and the list is unavailable. */
 bool __stdcall player_name_choose_unique(

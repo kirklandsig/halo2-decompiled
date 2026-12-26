@@ -65,7 +65,7 @@ enum
 	k_time_synchronize_bits = 1
 };
 
-/* Why a machine declines to take part in a host election. */
+/* Why a machine rejects a proposed host or leaves an election. */
 enum e_election_refusal
 {
 	_election_refusal_no_session = 1,
@@ -137,8 +137,8 @@ struct s_network_message_parameters_request
 
 	bool change_map;
 	byte unknown345[3];
-	long campaign_id;
-	long map_id;
+	long campaign_id;               /* NONE for multiplayer. */
+	long map_id;                    /* NONE if no map is selected. */
 	char scenario_path[k_session_scenario_path_length];
 	bool change_simulation_kind;
 	byte unknown3d1[3];
@@ -178,7 +178,7 @@ CHECK_OFFSET(s_network_message_parameters_request, destination, 0x558);
 struct s_network_message_countdown_timer
 {
 	s_session_id session_id;
-	bool start;                     /* Only the leader can start or stop the timer. */
+	bool start;                     /* Only the leader can start or stop the timer. Any peer can delay it. */
 	byte unknown09[3];
 	long countdown;                 /* Seconds remaining. */
 	long mode;                      /* an e_countdown_delay */
@@ -195,7 +195,9 @@ struct s_network_message_mode_acknowledge
 };
 CHECK_SIZE(s_network_message_mode_acknowledge, 0x10);
 
-/* A peer asks the host to add a local player. The XUID holds the user's online ID and flags. */
+/* A peer asks the host to add a local player. The XUID holds the user's online ID and flags.
+   Here and in s_network_message_player_properties, the low word of voice_flags holds the mask
+   of players this player has muted. The high word holds the voice flags. */
 struct s_network_message_player_add
 {
 	s_session_id session_id;
@@ -316,7 +318,8 @@ struct s_member_identity_bytes
 	byte bytes[sizeof(s_session_member_identity)];
 };
 
-/* The answer to an election message from a machine that takes no part in the election. */
+/* A machine can reject a proposal while still taking part in the election.
+   A machine leaving immediately sends this message to all members with _election_refusal_closed. */
 struct s_network_message_election_refuse
 {
 	s_session_id session_id;

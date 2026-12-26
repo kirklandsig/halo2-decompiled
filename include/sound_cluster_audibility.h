@@ -31,7 +31,7 @@ struct s_structure_audibility
 	byte unknown24[4];
 	byte *cluster_pair_distances;  /* 0 means zero distance, 255 means out of hearing. */
 	long door_machine_count;
-	char *door_machine_indices;  /* Machine index for each door. */
+	char *door_machine_indices;  /* Portal reference for each door, or NONE. */
 };
 
 /* The part of the loaded structure BSP used for sound. */
@@ -48,13 +48,14 @@ struct s_structure_bsp_view
 	struct s_structure_cluster_map
 	{
 		byte unknown00[0xc];
-		short *indices;  /* Portal index for each machine. */
+		short *indices;  /* Portal index for each reference. A machine can have several references. */
 	} *cluster_map;
 	long audibility_count;
 	s_structure_audibility *audibility;
 };
 
-/* Returns the first door controlled by this machine, or NONE for no machine, table or match. */
+/* Pass the machine's first portal reference as machine_index. Returns the first matching door,
+   or NONE for a missing reference, table or match. */
 long sound_find_door_by_machine(s_structure_bsp_view *bsp, long machine_index);
 
 /* Returns side 0 or 1, or NONE if neither side includes the cluster or there is no table. */
@@ -64,11 +65,11 @@ long sound_door_get_cluster_side(long cluster_index, s_structure_bsp_view *bsp, 
 bool sound_cluster_pair_is_blocked(s_structure_bsp_view *bsp, long cluster_a, long cluster_b);
 
 /* Copies the cluster masks for sides 0 and 1. Allow k_maximum_clusters bits each.
-   A missing table clears both full masks. */
+   With a table, only the dwords covering cluster_count bits are copied. A missing table clears both full masks. */
 void sound_door_get_cluster_masks(s_structure_bsp_view *bsp, dword *bits_a, long door_index, dword *bits_b);
 
 /* Copies this cluster's door bits. A missing table clears k_maximum_sound_doors bits.
-   A table with no doors leaves the mask untouched. */
+   With a table, only the dwords covering door_count bits are copied. No doors leaves the mask untouched. */
 void sound_cluster_get_door_mask(s_structure_bsp_view *bsp, dword *bits, long cluster_index);
 
 /* Returns the distance in world units, zero within a cluster. Without a table the low seven bits

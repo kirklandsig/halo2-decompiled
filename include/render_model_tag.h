@@ -45,7 +45,7 @@ CHECK_OFFSET(s_render_model_node, default_translation, 0xc);
 CHECK_OFFSET(s_render_model_node, default_rotation, 0x18);
 CHECK_OFFSET(s_render_model_node, inverse, 0x28);
 
-/* One look for a region, with a section to draw at each detail level. */
+/* One look for a region. section_indices runs from detail level 0 (farthest) to 5 (nearest). */
 struct s_render_model_permutation_sections
 {
 	long name;
@@ -100,7 +100,8 @@ struct s_model_blend_list
 };
 CHECK_SIZE(s_model_blend_list, 0xc);
 
-/* A marker, a named place on a model, relative to its node. A region_index of NONE means no region. */
+/* A named place relative to a node. A marker with region_index NONE is always visible.
+   Otherwise the region must show permutation_index when a permutation table is supplied. */
 struct s_render_model_marker
 {
 	char region_index;
@@ -150,10 +151,10 @@ struct s_render_model_tag_view
 	byte unknown00[4];
 	byte flags;
 	byte unknown05[3];
-	long checksum;
+	long checksum;  /* matched with the placement identifier to find the scenery's baked lighting */
 	byte unknown0c[8];
 	long vertex_bounds_count;
-	real *vertex_bounds;  /* pairs of lowest and highest values */
+	real *vertex_bounds;  /* minimum and maximum pairs for unpacking x, y, z and texture coordinates u, v */
 	long region_count;
 	s_render_model_region_sections *regions;
 	long section_count;
@@ -162,7 +163,7 @@ struct s_render_model_tag_view
 	s_model_blend_list *blend_groups;
 	char level_blend_groups[k_render_model_level_count];  /* the group of each detail level */
 	byte unknown42[2];
-	long node_compatibility_key;
+	long node_compatibility_key;  /* must match the unit's key and node count to borrow its pose in first person */
 	union
 	{
 		long node_count;

@@ -23,7 +23,7 @@ enum e_sound_spatialization
 enum e_sound_distance_mode
 {
 	_sound_distance_from_point,
-	_sound_distance_from_column	/* as high as the location says, above its position */
+	_sound_distance_from_column	/* horizontal distance only, out of range below the base or above the top */
 };
 
 /* The flags of a sound marker. */
@@ -48,7 +48,7 @@ enum e_sound_location_flag
 	_sound_location_overrides_inner_cone_angle_flag = 0x10,
 	_sound_location_overrides_outer_cone_angle_flag = 0x20,
 	_sound_location_overrides_outer_cone_gain_flag = 0x40,
-	_sound_location_unread_flag = 0x400	/* set for impulse sounds and for the active loop of a tag */
+	_sound_location_unread_flag = 0x400	/* set for impulses without an object or angle and the active loop of a tag */
 };
 
 /* Sound and device lookups read the tag group and data pointer from the map's g_tag_instances. */
@@ -187,7 +187,8 @@ CHECK_OFFSET(s_sound_source_location, spatial_overrides, 0x30);
    and uses the marker storage for track links or a detail offset. Unused callbacks are NULL. */
 struct s_sound_source_callbacks
 {
-	/* Fill in the current location. False means the source is gone. */
+	/* Fill in the current location. False marks the source as lost during playback.
+	   A loop can also return false while its controller holds back playback. */
 	bool (__stdcall *update)(long object_index, long tag_index, s_sound_marker const *marker,
 		s_sound_source_location *location);
 
@@ -232,14 +233,16 @@ static inline s_sound_spatialization_settings *sound_bounds_get_spatialization(s
 		&playback_bounds->spatialization : NULL;
 }
 
-/* Follow the object if supplied, returning false if its update fails. A placement angle makes
-   the sound ambient and puts it one unit from the listener, measured from forward toward the left. */
+/* Follow the object if supplied, returning false if its update fails. A placement angle in radians
+   from forward toward the left makes the sound ambient and puts it one unit from the listener.
+   With neither an object nor an angle, return true and leave the location unchanged. */
 bool __stdcall sound_source_update_directional(long object_index, long tag_index,
 	s_sound_marker const *marker, s_sound_source_location *location);
 
 /* Transform the marker into world space and update velocity, cluster and spatialization.
-   Return false for a missing or hidden object, a root outside the clusters or a depleted body
-   whose sound class stops on death. */
+   A scripted unit uses the marker's location. A door can use the cluster on the first player's side.
+   Return false if the object is missing, it or an ancestor is hidden or pending deletion,
+   the root has no cluster, or the body is depleted and the sound class stops on death. */
 bool __stdcall sound_source_update_object(long object_index, long tag_index,
 	s_sound_marker const *marker, s_sound_source_location *location);
 

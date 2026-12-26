@@ -1,6 +1,6 @@
 /* Each machine in a party or match can bring up to four players. The leader chooses what to play.
    The host admits machines and sends everyone the roster and settings. It can hand the game to a peer.
-   If it disappears, the peers elect a new host. */
+   If it disappears, the peers can elect a new host. The session closes if they cannot agree in time. */
 
 #ifndef NETWORK_SESSION_HOST_AND_PEERS_H
 #define NETWORK_SESSION_HOST_AND_PEERS_H
@@ -118,7 +118,7 @@ long __fastcall network_session_get_language(c_network_game_session *session);
 long __fastcall network_session_get_maximum_players(c_network_game_session *session);
 
 /* Only the leader of a live session can request these settings. A leader hosting the session applies
-   them directly. On a peer, success means the leader requested the change. The host still has to apply it.
+   them directly. A peer can return true even if it has no channel to send the request to the host.
    A mode change starts a new round of acknowledgements. */
 bool __fastcall network_session_parameters_set_mode(c_network_game_session *session, long mode);
 
@@ -274,7 +274,7 @@ bool __fastcall network_session_handle_player_properties(
 	c_network_game_session *session, long connection_index,
 	const s_network_message_player_properties *message);
 
-/* Return an e_join_refusal. Zero lets the request proceed. A known machine skips capacity and
+/* Return an e_join_refusal. Zero lets the request proceed. Only a full identity match skips capacity and
    reservation checks, but the session must still be accepting joins. */
 long __fastcall network_session_evaluate_join_request(
 	c_network_game_session *session, const s_session_join_request *request);
@@ -290,9 +290,9 @@ bool __fastcall network_session_initialize(
 	c_network_game_session **sessions, long session_kind, long key_index, void *out_of_band_sender);
 
 /* Close any local copy of the destination session before trying to join it. True means the join started.
-   Supply an XUID, playlist level and rating per player, up to MAXIMUM_PLAYERS_PER_SESSION. Optional
-   s_matchmaking_join_details describe the party's search. If reserving places, the timeout is in milliseconds
-   or NONE to hold them indefinitely. */
+   Supply an XUID, playlist level and rating per player, up to MAXIMUM_PLAYERS_PER_SESSION. Use NONE
+   for missing levels and ratings. Optional s_matchmaking_join_details describe the party's search.
+   If reserving places, the timeout is in milliseconds or NONE to hold them indefinitely. */
 bool __stdcall network_session_join(
 	c_network_game_session *session, long network_type, long uses_local_addresses,
 	const XNKID *session_id, const XNKEY *key,
@@ -311,7 +311,8 @@ bool __stdcall network_session_host(
 
 /* Attach the machine and optionally reserve places by XUID and playlist level for the party.
    The timeout is in milliseconds or NONE for no expiry. A duplicate during the initial wait for properties
-   can succeed without a new channel. Only failure writes an e_join_refusal to refusal_reason. */
+   can succeed without a new channel. Otherwise a returning machine loses its old roster entry before
+   the host tries to attach a new channel. Only failure writes an e_join_refusal to refusal_reason. */
 bool __stdcall network_session_admit_machine(
 	c_network_game_session *session, const s_session_member_identity *identity, long player_count,
 	const XUID *identities, const long *hopper_levels, bool reserves_places, long reservation_timeout,

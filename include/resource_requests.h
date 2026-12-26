@@ -35,16 +35,18 @@ long __fastcall structure_geometry_get_sections(s_structure_geometry_resource *r
 /* Clears a camera command and gives it the default axes and field of view. */
 void __fastcall camera_command_set_defaults(s_camera_command_defaults_view *state);
 
-/* Consumes both wait requests. Outside multiplayer, raises load priority for three frames and waits
-   on the last frame. A full wait takes precedence over one for the structure alone. */
+/* Consumes both wait requests. Outside multiplayer, starts a three-frame countdown for geometry
+   and textures. Matching loads are urgent and wait on the last frame. A full wait takes precedence
+   over one for the structure alone. */
 void __fastcall resource_loading_start_requested_waits(void);
 
 /* Locates each active camera in the new structure. After play starts, a change outside a cutscene also
    requests a short wait for geometry and textures. */
 void camera_observer_cameras_enter_level_part(void);
 
-/* Writes a mask with one bit per cluster. Without doors, copies the starting cluster's visibility row.
-   Otherwise starts with doors shut and adds whatever open doors reveal within that row until stable. */
+/* Writes one bit per cluster, rounded up to whole dwords. Without doors, copies the starting cluster's
+   visibility row. Otherwise starts with doors shut and adds what open doors reveal within that row
+   until stable. If the table has no closed-door rows, uses the ordinary rows for both. */
 void __fastcall cluster_get_visible_clusters(
 	short start_cluster, s_cluster_visibility_bits_view const *table, dword *output);
 
@@ -64,8 +66,9 @@ void camera_observer_cameras_reset_all(void);
 void __fastcall geometry_part_list_find_index(
 	long strip_index, s_geometry_part_list const *list, long *zero_out, long *part_index, long *part_offset);
 
-/* Processes the whole list. Returns true if all requested resources except ordinary textures are ready.
-   For sound, checks the first chunk of each permutation without starting a read. */
+/* Processes the whole list. Ordinary textures do not affect the result. Geometry counts as ready
+   only if already linked to a cache block. For sound, checks the first chunk of each permutation
+   without starting a read. Returns true if all readiness checks pass. */
 bool __fastcall predicted_resources_request(s_predicted_resource_block const *block, short mode);
 
 /* Requests the cluster's list without instance geometry, or just one instance definition's geometry.
@@ -83,8 +86,9 @@ void __fastcall bitmap_references_request_textures(s_bitmap_tag_reference_list c
 void __fastcall structure_bsp_build_instance_shapes(long tag_index);
 
 /* Even a zero time step accepts new commands. After camera effects, predicts all resources in potentially
-   visible clusters on the reset frame. Later frames skip bitmaps and cover the camera's cluster and
-   unseen neighbors of visible clusters. Cutscenes skip prediction but still consume the reset. */
+   visible clusters on the reset frame. Later frames skip bitmaps and cover the camera's cluster
+   and those unseen neighbors of visible clusters that the camera's cluster can potentially see.
+   Cutscenes skip prediction but still consume the reset. */
 void __stdcall camera_observer_update_all(real elapsed_seconds);
 
 #endif

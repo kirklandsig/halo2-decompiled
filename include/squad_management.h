@@ -27,7 +27,8 @@ void __fastcall actor_blend_dialogue_animation(long actor_index, short channel, 
 
 /* Follow borrowed areas to the supplying squad. Bit n of flags requests order area type n.
    Type 2 falls back to type 0 if absent. Without orders, search the starting zone.
-   Mode 1 selects vehicle areas, 2 accepts both and other values select foot areas. NONE starts an empty walk. */
+   Mode 1 selects vehicle areas, 2 accepts both and other values select foot areas.
+   A squad_index of NONE starts an empty walk. */
 void __fastcall squad_begin_area_search(s_squad_iterator *iterator, short squad_index, short flags, short mode);
 
 /* Unlink the vehicle and clear its squad index if it belongs to this list. */
@@ -42,7 +43,8 @@ bool __fastcall squad_can_activate(long squad_index);
 long __fastcall actor_has_obstructed_fire(long actor_index);
 
 /* Return the next area index and set palette_index to its zone, or return NONE at the end.
-   A target restricts the search to areas selected around it. */
+   With a target, use its selected areas and ignore the order type mask. The vehicle filter
+   still applies. Even a zero target area count lets the walk examine the first slot. */
 short __fastcall squad_find_next_area(s_squad_iterator *iterator);
 
 /* Checks whether every actor of the squad has reached its firing position. This also holds for an empty
@@ -55,7 +57,7 @@ bool __fastcall squad_is_fully_mounted(long squad_index);
 /* Returns the squad's order in the scenario, or NULL without one. */
 s_scenario_order *__fastcall squad_get_order_definition(s_squad_order_view const *squad);
 
-/* Membership changes and unassigned list operations do nothing while AI is inactive. */
+/* Actor membership changes and unassigned list operations do nothing while AI is inactive. */
 
 /* Takes the actor out of its squad and marks the squad for new statistics. keep_count leaves the squad's
    count of actors as it is. */
@@ -101,7 +103,9 @@ real __fastcall squad_get_nearest_area_distance(long squad_index, long actor_ind
 void __fastcall squad_board_transport_vehicles(long squad_index, long other_squad_index);
 
 /* Recount units and combatants and average vitality by actor. Only members tracking a prop contribute
-   to peak alertness. Refresh target areas on first use and after more than two seconds. */
+   to peak alertness and set the combat flag at alertness 7 or higher. Only orders that target
+   a player or borrow another squad's areas refresh target areas here, on the first update
+   or after more than two seconds. */
 void __fastcall squad_update_statistics(long squad_index);
 
 /* When AI is active, link the actor and adopt the squad team unless keep_team is set. A member that can
@@ -140,9 +144,10 @@ void __stdcall squad_group_propagate_orders(long group_index, short order_index,
    Check activity once a second and update group totals and orders every two seconds at tick offset 10. */
 void __fastcall squad_update_all(void);
 
-/* While AI is active, attempt actor_count spawns (NONE uses difficulty). A specific location forces
-   one attempt. A placed vehicle may defer spawning until it calls back with from_vehicle set.
-   collect_garbage requests cleanup before each actor is created. */
+/* While AI is active, attempt actor_count spawns (NONE uses difficulty). A specific location
+   allows at most one attempt. Once a placed vehicle accepts a spawn request, this call skips
+   all remaining direct spawns and squad initialization. The vehicle calls back with from_vehicle
+   set. collect_garbage requests cleanup before each actor is created. */
 void __fastcall squad_spawn(
 	short actor_count, long squad_index, short location_index, bool from_vehicle, bool collect_garbage);
 

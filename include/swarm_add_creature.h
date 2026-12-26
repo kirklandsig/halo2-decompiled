@@ -4,7 +4,7 @@
 #define SWARM_ADD_CREATURE_H
 
 /* Puts a creature that has no swarm yet at the front of a swarm's chain and gives it the swarm's actor.
-   Returns false if the creature is in a swarm already or something else controls it. */
+   Returns false unless the creature has swarm AI data with swarm_handle set to NONE. */
 bool __fastcall swarm_add_creature(long swarm_index, long object_index);
 
 /* Returns 0 for both material flags, 1 for compound alone, 2 for bit 1 alone and 3 for neither. */

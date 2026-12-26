@@ -23,7 +23,7 @@ enum
    snapshot as a baseline. A peer starts with its current snapshot and replaces the groups it receives. */
 struct s_session_parameters_snapshot
 {
-	long update_count; /* Version of the session settings. */
+	long update_count; /* Version of the session settings, or NONE while waiting for the first update. */
 	long mode_change_count; /* A new version can request confirmation of the same mode. */
 	long mode; /* e_network_session_mode */
 	long mode_start_time; /* Local network clock in ms when this machine applied the change. */
@@ -56,7 +56,7 @@ struct s_session_parameters_snapshot
 	byte is_matchmaking_stop_requested;
 	byte has_roster_summary;
 	byte unknown86[0x2];
-	byte roster_summary[sizeof(s_session_summary)];
+	byte roster_summary[sizeof(s_session_summary)]; /* Includes players with reserved places who have yet to join. */
 
 	long campaign_id;
 	long map_id;
@@ -137,7 +137,8 @@ struct s_message_parameters_update_player
 	byte address[sizeof(s_machine_address)];
 	byte user_identity[sizeof(XUID)];
 	byte unknown1a[2];
-	byte player_properties[k_session_roster_player_properties_size]; /* Name through loadouts. */
+	/* Name through loadouts. The codec skips the loadouts. */
+	byte player_properties[k_session_roster_player_properties_size];
 };
 CHECK_SIZE(s_message_parameters_update_player, 0xe4);
 
@@ -248,7 +249,7 @@ struct s_message_parameters_update
 			long search_result_count;
 			long filled_public_slot_count;
 			long gathering_time; /* Seconds left to gather players. */
-			long start_delay_time; /* Seconds until the match starts. */
+			long start_delay_time; /* Seconds left in the playlist's start delay. */
 		};
 	};
 	union
@@ -289,9 +290,8 @@ struct s_message_parameters_update
 		byte has_map_update_byte;
 	};
 	byte unknown395[3];
-
-	long campaign_id;
-	long map_id;
+	long campaign_id; /* NONE for multiplayer. */
+	long map_id; /* NONE if no map is selected. */
 	union
 	{
 		byte scenario_path[k_session_scenario_path_capacity];

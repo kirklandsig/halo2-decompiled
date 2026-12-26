@@ -9,7 +9,8 @@ struct s_record_pool;
 void static_memory_pool_mark_initialized(void);
 
 /* Return a four-byte aligned pool for maximum_count records of record_size bytes each.
-   The checksum includes alignment, the pool header and the in-use bitmap. The caller must ensure room. */
+   Add the allocation size to the checksum, including alignment padding, header, records and
+   in-use bitmap. The caller must ensure room. */
 s_record_pool *__fastcall record_pool_new_in_static_memory(long maximum_count, const char *name, long record_size);
 
 #endif

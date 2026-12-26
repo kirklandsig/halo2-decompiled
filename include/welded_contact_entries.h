@@ -1,5 +1,5 @@
-/* Havok keeps one candidate per convex part tested for contact, including misses. The first four
-   candidates fit inside the array itself. */
+/* Havok keeps one candidate per convex part tested for contact. Even a miss needs an entry to
+   refresh the part's old contacts. The first four candidates fit inside the array itself. */
 
 #ifndef WELDED_CONTACT_ENTRIES_H
 #define WELDED_CONTACT_ENTRIES_H

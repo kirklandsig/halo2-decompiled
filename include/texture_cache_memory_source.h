@@ -22,7 +22,8 @@ public:
 		callbacks.release = 0;
 	}
 
-	/* Borrow size bytes. After 30 failed attempts, check the 0.1 second deadline. Return zero on failure. */
+	/* Borrow size bytes. The first 30 failures each update the cache and retry. Later failures
+	   check the 0.1 second deadline measured from the first attempt. Return zero on failure. */
 	virtual long allocate(long size);
 
 	/* Return a borrowed address before the cache empties. */

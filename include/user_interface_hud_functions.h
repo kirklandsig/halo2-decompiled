@@ -9,7 +9,8 @@ struct s_shader_input_context;
 
 extern s_shader_input_context g_new_hud_function_context;
 
-/* Looks up a string ID for the current view. Quantity is in 64ths. With no player selected,
+/* Return the current view's value for the given string ID. The quantity fraction is the HUD's
+   quantity divided by 64. The emblem widget puts its bitmap index there. With no player selected,
    appearance comes from the HUD. Unknown names return 1. The callback ignores context. */
 real __stdcall new_hud_function_evaluate(long context, long name);
 

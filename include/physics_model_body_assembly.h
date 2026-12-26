@@ -1,6 +1,5 @@
-/* Joins the rigid bodies of an object's physics model into the bodies that are simulated: which links
-   between nodes still hold after damage, which bodies they connect, the shape and mass of each
-   connected group, and the layer it collides in. */
+/* Damage can loosen or break the joints between an object's nodes. The game combines bodies
+   that still move together and builds a collision shape, mass and inertia for each group. */
 
 #ifndef PHYSICS_MODEL_BODY_ASSEMBLY_H
 #define PHYSICS_MODEL_BODY_ASSEMBLY_H
@@ -42,11 +41,15 @@ struct s_physics_rigid_body
 	byte unknown06[0x18 - 6];
 	union
 	{
-		/* Bit 2 suppresses impact recording, bit 3 disables level collision, bit 5 enables replacement. */
+		/* On the first body, bit 1 forces collision layer 2 and bit 3 requests no level collision
+		   for vehicles and movable machines. Bit 2 suppresses impact recording, bit 4 marks the
+		   body to track for carrier motion and bit 5 enables replacement. */
 		byte flags;
 		word flags_word;
 	};
-	short simulation_mode; /* 0 through 3 movable, 4 keyframed, 5 fixed, before object overrides. */
+	/* Modes 0 through 3 are movable, 4 keyframed and 5 fixed. Adding 2 gives the motion kind
+	   before the object's overrides. */
+	short simulation_mode;
 	short replacement; /* Body index to substitute when phantoms are inactive. */
 	short level; /* Highest level in a crate group selects its collision layer. */
 	byte unknown20[4];
@@ -82,15 +85,19 @@ CHECK_OFFSET(s_physics_rigid_body, center, 0x40);
 CHECK_OFFSET(s_physics_rigid_body, inertia, 0x50);
 CHECK_OFFSET(s_physics_rigid_body, phantom_flags, 0x8e);
 
-/* Fixed vehicles use the vehicle layer and other fixed objects use the fixed layer. Otherwise
-   the object type, motion and first body's flags select the layer. Only crates use level. */
+/* Fixed vehicles use the vehicle layer and other fixed objects use the fixed layer.
+   Otherwise bipeds use their body depletion state, vehicles and machines use the first body's
+   flags, and keyframed machines have their own layer. Crates use the group's highest level,
+   low through 1, middle from 2 through 4 and high from 5 up. */
 long __fastcall havok_component_select_collision_layer(
 	s_havok_component *component, long motion_kind, s_physics_model_owner *owner, long level,
 	long rigid_body_index);
 
-/* Collects linked bodies from node_index (NONE for bodies without a node), recording their indices
-   and marking visited nodes. Returns NULL for an empty group, a reference to the single shape or a list.
-   Mass, center and inertia use the first body's frame. The group can record impacts if any member can.
+/* Starts at node_index (NONE for bodies without a node), marks visited nodes and writes the
+   model body indices after any replacements. motion_kinds has one entry per model body.
+   An intact link to the world sets anchored_to_world. The group can record impacts if any member can.
+   Returns a reference to the single shape or a new list. Mass, center and inertia use the first
+   body's frame. An empty group returns NULL and leaves mass, center, inertia and highest_level alone.
    The caller clears has_phantom before the call. A phantom on any member sets it. */
 c_havok_reference_counted *__stdcall physics_model_build_group_shape(
 	s_havok_component *component, s_physics_model_owner *owner, char const *motion_kinds, char *body_indices,

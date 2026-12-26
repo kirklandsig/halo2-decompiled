@@ -19,7 +19,8 @@ void __fastcall axes_from_forward_and_up(
 
 /* Both inputs are unit vectors. The sine and cosine give the cone half-angle.
    Copies a direction inside or on the cone to out and returns false. Otherwise writes a direction
-   on the rim and returns true. Nearly opposite directions can turn about any perpendicular. */
+   on the rim and returns true. If the cross product is shorter than 0.0001, the rotation axis
+   is an arbitrary perpendicular to cone_axis. Either input can hold the result. */
 bool __fastcall vector3f_limit_to_cone(
 	vector3f const *vector, vector3f *out, vector3f const *cone_axis, real sine, real cosine);
 
@@ -32,10 +33,12 @@ void __fastcall vector3f_split_along_direction(
 void __fastcall quaternion_make_unit(quaternionf *quaternion);
 
 /* Builds the quaternion that rotates one unit direction into another. For nearly opposite directions
-   the result is a half turn about a perpendicular that may have nonunit length. */
+   the result is a half turn about an unnormalized perpendicular to from. In this case the
+   quaternion itself may have nonunit length. */
 void __fastcall quaternion_from_two_directions(quaternionf *out, vector3f const *from, vector3f const *to);
 
-/* Turns a quaternion into an axis and an angle of at most half a turn, in radians.
+/* Returns the rotation angle in radians and its unit axis. For angles greater than half a turn,
+   gives the shorter turn about the opposite axis.
    A vector part shorter than 0.0001 keeps its length and counts as zero in the angle calculation. */
 void __fastcall quaternion_get_angle_and_axis(quaternionf const *quaternion, real *angle, vector3f *axis);
 

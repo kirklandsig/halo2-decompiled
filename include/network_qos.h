@@ -17,7 +17,7 @@ enum
 enum e_qos_lookup_kind
 {
 	_qos_lookup_eight_probes,      /* Eight per target, 16,384 bits per second by default. */
-	_qos_lookup_default_probes,    /* The console chooses the count, 4,096 bits per second by default. */
+	_qos_lookup_default_probes,    /* Pass zero for the probe count, 4,096 bits per second by default. */
 
 	k_qos_lookup_kind_count
 };
@@ -26,7 +26,7 @@ enum e_qos_target_status
 {
 	_qos_target_waiting,            /* before the first probe */
 	_qos_target_probing,
-	_qos_target_partial,            /* has some results */
+	_qos_target_partial,            /* Check qos_target_result for usable measurements. */
 	_qos_target_no_contact,         /* also for a handle that is no longer valid */
 	_qos_target_disabled,
 	_qos_target_answered
@@ -62,8 +62,9 @@ struct s_qos_result
 	byte *data;                     /* NULL if absent. Read before qos_release. */
 };
 
-/* Copy partial or complete measurements for a target, numbered from zero in lookup order.
-   If the target has yet to answer or the handle is invalid, return false and leave result alone. */
+/* Supply a target index from zero through the number of targets probed minus one. Neither lookup
+   function checks the index. Copy measurements and return true only if the target was contacted and
+   the results are partial or complete. Otherwise return false and leave result alone. */
 bool qos_target_result(long handle, long target_index, s_qos_result *result);
 
 /* Probe up to k_qos_maximum_targets machines. Ignore extra targets. Return a handle or NONE on failure.

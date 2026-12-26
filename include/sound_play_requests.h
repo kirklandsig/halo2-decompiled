@@ -1,5 +1,6 @@
 /* Sounds can stay at one point, follow an object or play without a position. The play calls returning
-   a long give the playing sound index, or NONE if playback fails. */
+   a long give the playing sound index, or NONE if playback fails. A scale of zero selects the lower
+   gain, pitch and skip chance from the playback parameters, and one selects the upper values. */
 
 #ifndef SOUND_PLAY_REQUESTS_H
 #define SOUND_PLAY_REQUESTS_H
@@ -17,7 +18,8 @@ struct s_sound_source_callbacks;
 struct s_location;
 
 /* Sets the marker's node (NONE selects the first), node-relative position and direction. Only a weapon
-   with a linked sound and a holder supplies a holder_index. Otherwise it is NONE. */
+   with a linked sound and a holder supplies a holder_index. Otherwise it is NONE.
+   The caller initializes description->flags. */
 void __fastcall sound_marker_initialize(
 	short node_index, point3f const *position, vector3f const *direction, long tag_index, long object_index,
 	s_sound_source_description *description);
@@ -29,8 +31,7 @@ long __fastcall sound_play_request(s_sound_request const *request, long tag_inde
 /* Plays a sound at a fixed place in the world. */
 long __fastcall sound_play_at_position(s_sound_position const *position, real scale, long tag_index);
 
-/* Plays a sound at a fixed place in the world with the platform playback settings of a label. Ignores
-   variant. */
+/* Play at a fixed world position using the label's platform playback settings. Ignore play->variant. */
 long __fastcall sound_play_position_with_label(
 	s_sound_position const *position, s_sound_label_play const *play);
 
@@ -43,8 +44,9 @@ long __fastcall sound_play_queued_event(real scale, long tag_index);
 /* Plays a sound without a place, with the platform playback settings of a label. Ignores variant. */
 long __fastcall sound_play_nonspatial_with_label(s_sound_label_play const *play);
 
-/* Ask the source for an initial location after adjusting the requested spatial mode for local players.
-   Return NONE if the source cannot supply it. variant can point to an s_sound_permutation_choice. */
+/* In first-person or following view, a world sound on the local unit or an object attached above
+   or below it becomes nonspatial. source must supply an update callback. Return NONE if it cannot
+   give an initial location. variant is NULL or points to an s_sound_permutation_choice. */
 long __fastcall sound_play_from_object(
 	long object_index, long tag_index, long spatialization, s_sound_marker const *marker,
 	s_sound_source_callbacks const *source, real scale, long platform_playback, char const *variant);
@@ -73,7 +75,8 @@ long __fastcall sound_play_at_marker_position(
 
 /* Return true if a flyby was requested, even if it failed to play. direction is the displacement
    this tick. The nearest approach must lie on that segment (end excluded) and strictly inside the
-   audible radius. Skip inactive cameras and the shooter's own first-person or follow view. */
+   audible radius. Skip inactive cameras and the shooter's own first-person or follow view.
+   The unnormalized offset places the sound at the square of the nearest distance from the camera. */
 bool __fastcall sound_play_projectile_flyby(
 	long local_player_index, long firing_player_index, long tag_index, s_location const *location,
 	point3f const *origin, vector3f const *direction);

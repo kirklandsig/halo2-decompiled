@@ -1,5 +1,5 @@
 /* Havok keeps at most one contact for these pairs of shapes, such as a sphere and a capsule.
-   The agent keeps its contact id until the shapes separate or the agent goes away. */
+   The agent keeps its contact ID until the shapes leave contact range or the agent is deleted. */
 
 #ifndef SINGLE_CONTACT_PAIR_H
 #define SINGLE_CONTACT_PAIR_H

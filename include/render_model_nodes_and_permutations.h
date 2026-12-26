@@ -13,10 +13,10 @@ union vector3f;
 union point3f;
 struct s_region_permutation_choice;
 
-/* Applies parent_matrix to descendants only. Each sibling list stops at the first index outside either the
-   model's node array or the supplied node_count. */
+/* Applies the same change of pose, delta, to every descendant's existing matrix. Leaves node_index
+   itself alone. Each sibling list stops at the first index outside the model's node array or node_count. */
 void __stdcall render_model_build_child_node_matrices(
-	s_render_model_tag_view const *definition, transform4x3f const *parent_matrix, long node_index,
+	s_render_model_tag_view const *definition, transform4x3f const *delta, long node_index,
 	long node_count, transform4x3f *node_matrices);
 
 /* Gives the default pose of a render model, one orientation for each node. */
@@ -27,7 +27,7 @@ void __fastcall render_model_get_default_orientations(
    object. */
 long __fastcall model_find_node_by_name(long model_index, long name);
 
-/* Returns the render model referenced by the model tag. */
+/* Returns the referenced s_render_model_tag_view. Both the model and its render model must exist. */
 void *__fastcall model_get_render_model(long model_index);
 
 /* Uses the given position and axes as the parent transform for the root's local pose. The queue ensures
@@ -38,7 +38,8 @@ void __fastcall render_model_build_node_matrices(
 	rigid_transform_scaled const *orientations);
 
 /* Clears both arrays, then picks a weighted variant choice for each unfixed region. Without one, picks among
-   permutations that allow random selection, falling back to the first. Fixed regions stay at NONE. */
+   permutations that allow random selection, falling back to the first. permutation_indices holds the visible
+   permutations. region_choices saves the variant entries and state for later changes. Fixed regions stay at NONE. */
 void __fastcall render_model_choose_permutations(
 	long model_index, long variant_index, char *permutation_indices,
 	s_region_permutation_choice *region_choices, dword fixed_region_mask);

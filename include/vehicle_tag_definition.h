@@ -34,8 +34,8 @@ struct s_hover_point_definition;
 struct s_friction_point_definition;
 struct c_physics_model_sphere_set;
 
-/* The limits of a speed in the vehicle definition, forward or left (maximum) and in reverse or right
-   (minimum), and the rates at which it changes away from zero and back. */
+/* Both speed limits are magnitudes. Forward or left reaches maximum, reverse or right reaches
+   -minimum. Acceleration and deceleration give the change per second away from zero and back. */
 struct s_vehicle_rates
 {
 	real maximum;
@@ -117,21 +117,23 @@ struct s_vehicle_physics_definition
 struct s_vehicle_tag_definition : s_unit_definition
 {
 	dword flags;
-	short type;
-	short steering_mode;
+	short type;  /* 0 differential drive, 1 wheel drive, 3 hover, 4 skating, 5 flight, 6 no drive */
+	short steering_mode;  /* 0 steers toward the facing goal, 2 steers directly from the movement input */
 	s_vehicle_rates speed;
-	real_bounds steering_angles;  /* Wheel limits in degrees. lo holds the upper limit, hi the lower. */
+	real_bounds steering_angles;  /* Wheel limits in degrees, upper first. Flight also uses lo for banking. */
 	real wheel_spin_limit;  /* The wheel animation wraps at this value. */
 	real maximum_turn_rate;
-	real region_switch_speed;
-	short specific_type;
+	real region_switch_speed;  /* At this speed in either direction the model switches to its fast regions. */
+	short specific_type;  /* Skating uses 1 for slope-sensitive movement. Hover uses 4 for a turn boost. */
 	short hint_type;  /* e_vehicle_hint_type, independent of the physics type */
 	long flip_prompt;
 	real steering_scale;
 	byte unknown224[8];
 	s_vehicle_rates slide;
 	real_bounds flip_rate;
-	short ai_hazard_rank;  /* Zero also selects a different seat when boarding a transport. */
+	/* A rider ignores moving vehicles ranked at or below its own. Zero also selects a different
+	   seat type when boarding a transport. */
+	short ai_hazard_rank;
 	byte unknown246[6];
 	real unmanned_pitch;
 	real maximum_steering_angle;  /* Zero uses one degree. */

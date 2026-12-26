@@ -11,14 +11,16 @@ typedef s_bit_vector_pool s_visible_cluster_bits_view;
 struct s_planar_camera;
 union point3f;
 
-/* Tells whether a cluster is among those that a visibility query found. */
+/* Tests the bit for a level cluster index. Skipping geometry leaves all these bits clear,
+   even for clusters the search reached. */
 bool __fastcall visibility_cluster_is_visible(long cluster_index, s_visible_cluster_bits_view const *query);
 
-/* Compares two positions in the collection. True if the first cluster has the higher index. */
+/* first and second are positions in the s_visible_cluster_collection passed as context.
+   Returns true if the first cluster has the higher level index. */
 bool __stdcall visibility_cluster_sort_compare(long first, long second, void const *context);
 
-/* A nonpositive request returns NULL. If the vector would fill or overrun the pool,
-   the caller gets the start of the pool and shares its bits with earlier callers. */
+/* A nonpositive request returns NULL. If the vector would fill or overrun the pool, returns
+   the start of the pool without advancing pool_used. The bits can overlap earlier allocations. */
 dword *__fastcall visibility_allocate_bit_vector(long bit_count, s_bit_vector_pool *query);
 
 /* Allocates the shared buffer and the two queries, one for the camera and one for lights and shadows. */
@@ -46,9 +48,12 @@ void __stdcall visibility_submit_instances(s_bit_vector_pool *query);
 
 /* Returns the camera query or the query shared by lights and shadows. The next use overwrites it.
    mode is an e_visibility_query_mode. A camera with k_visibility_query_keeps_all_flag uses the level's
-   visibility bits and finds nothing for cluster NONE. Other searches look up NONE from center.
-   Only a sphere search tests distance against radius. Portal searches can intersect the camera filter
-   if supplied. use_plane shifts the first camera's near plane by plane_offset in world units. */
+   visibility bits and finds no clusters for cluster NONE. Other searches look up NONE from center.
+   With cameras, a radius of at least 3 world units or k_visibility_query_always_uses_portals_flag
+   selects a portal search. Otherwise a sphere search tests distance against radius.
+   A filter supplies the camera's results for lighting and shadows. Portal searches also record
+   overlapping view volumes. use_plane copies the first camera's near plane and adds plane_offset
+   in world units to its distance. */
 s_bit_vector_pool *__fastcall visibility_query_run(
 	long mode, long flags, s_planar_camera const *cameras, long camera_count, point3f const *center, real radius,
 	s_bit_vector_pool *filter, bool use_plane, real plane_offset, long cluster);

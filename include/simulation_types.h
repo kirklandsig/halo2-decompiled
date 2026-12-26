@@ -1,4 +1,5 @@
-/* The same type numbers select entity and event definitions and their network priorities. */
+/* Entities and events have separate lists of type numbers. Each number selects a definition
+   and the network priorities for sending it. */
 
 #ifndef SIMULATION_TYPES_H
 #define SIMULATION_TYPES_H
@@ -14,11 +15,11 @@ enum e_simulation_entity_type
 	_simulation_entity_territories_globals = 4,
 	_simulation_entity_juggernaut_globals = 5,
 	_simulation_entity_game_engine_player = 6,
-	_simulation_entity_statborg = 7,
+	_simulation_entity_statborg = 7,  /* Scores and statistics for players and teams. */
 	_simulation_entity_breakable_surface_group = 8,
-	_simulation_entity_unit = 9,
-	_simulation_entity_item = 10,
-	_simulation_entity_generic = 11,
+	_simulation_entity_unit = 9,  /* A biped. */
+	_simulation_entity_item = 10,  /* Equipment or garbage. */
+	_simulation_entity_generic = 11,  /* A crate or scenery with damage regions or joints. */
 	_simulation_entity_vehicle = 12,
 	_simulation_entity_projectile = 13,
 	_simulation_entity_weapon = 14,
@@ -29,7 +30,7 @@ enum e_simulation_entity_type
 
 enum e_simulation_event
 {
-	_simulation_event_damage_aftermath,
+	_simulation_event_damage_aftermath,  /* The host reports a hit on a unit or crate and its effects. */
 	_simulation_event_section_damage,  /* A damage stage is destroyed or its delay begins. */
 	_simulation_event_surface_damage,  /* A breakable surface takes damage. */
 	_simulation_event_projectile_attached,  /* A projectile sticks to an object or the world. */
@@ -44,7 +45,7 @@ enum e_simulation_event
 	_simulation_event_weapon_fire,
 	_simulation_event_weapon_reload,
 	_simulation_event_grenade_start,
-	_simulation_event_melee_start,
+	_simulation_event_melee_start,  /* Starts a strike or lunge. Hit damage travels separately. */
 	_simulation_event_weapon_pickup,  /* A client asks to pick up a weapon. */
 	_simulation_event_weapon_put_away,  /* A client asks to put away a weapon. */
 	_simulation_event_weapon_drop,  /* A client asks to drop a weapon. */

@@ -60,23 +60,23 @@ CHECK_OFFSET(s_unit_dialogue_request, context, 0x14);
 struct s_unit_dialogue_state
 {
 	long tag_index; /* dialogue tag chosen for the model variant, or NONE */
-	long definition_name;
-	long playback_label;
+	long definition_name; /* voice name used to match actors to scene roles */
+	long playback_label; /* sound playback settings from the model or a variant */
 	s_unit_dialogue_request request; /* priority zero frees the speaker */
 	short cry_memory_ticks; /* cry_count falls by one when the timer expires */
-	short cry_count;
-	short cry_pause_ticks;
-	short severe_cry_ticks;
+	short cry_count; /* three recent cries block another ordinary cry */
+	short cry_pause_ticks; /* ordinary cries wait half a second, or two after the third */
+	short severe_cry_ticks; /* a severe cry blocks all injury cries for two seconds */
 	long unknown44; /* starts at NONE, returned through previous by unit_dialogue_can_start */
-	byte started; /* set on the first update after the line is accepted */
+	byte started; /* set on the first update, or immediately when adopting a playing sound */
 	byte listeners_notified;
-	byte sound_finished;
+	byte sound_finished; /* set on the first update that begins with no sound ticks left */
 	byte unknown4b[0x1];
 	short sound_ticks; /* ticks left in the line, even for a silent line */
 	short notification_ticks; /* ticks until listeners hear of the line */
 	short pause_ticks; /* counts down after playback */
 	byte unknown52[0x2];
-	long playing_sound_index; /* NONE until a sound starts */
+	long playing_sound_index; /* NONE before playback and cleared when sound_ticks reaches zero */
 };
 CHECK_SIZE(s_unit_dialogue_state, 0x58);
 CHECK_OFFSET(s_unit_dialogue_state, tag_index, 0x0);

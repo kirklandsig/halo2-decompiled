@@ -21,14 +21,15 @@ enum
 
 	k_light_is_only_a_flare_flag = 1,  /* it lights nothing */
 	k_light_without_second_color_flag = 1 << _light_without_second_color_bit,
-	k_light_has_full_shadow_flag = 4,  /* if it reaches more than one cluster */
+	k_light_has_full_shadow_flag = 4,  /* sets shadow opacity to 1 if the light reaches more than one cluster */
 	k_light_casts_no_shadow_flag = 8,
 	k_light_in_first_person_flag = 1 << _light_in_first_person_bit,  /* only for first-person attachments */
 	k_light_in_third_person_flag = 0x40,  /* not for those objects */
 	k_light_ignores_camouflage_flag = 0x80,
 	k_light_is_always_enabled_flag = 0x100,  /* even in a game that turns the others off */
 	k_light_in_small_views_flag = 0x400,  /* only where a view is a _view_mode_small */
-	/* The next two flags take effect only when k_light_treats_carrier_apart_flag is set. */
+	/* The next two flags exclude the carrier from lighting or shadows only with k_light_treats_carrier_apart_flag.
+	   Without it, either flag restores both lighting and shadow casting for the carrier. */
 	k_light_spares_carrier_flag = 1 << _light_spares_carrier_bit,
 	k_light_without_carrier_shadow_flag = 1 << _light_without_carrier_shadow_bit,
 	k_light_treats_carrier_apart_flag = 1 << _light_treats_carrier_apart_bit,
@@ -187,7 +188,7 @@ struct s_light_projection_definition
 	short projection_mode;  /* e_light_projection_mode */
 	byte unknown90[0x4c];  /* includes the flare, beam, fades and animation in s_light_settings */
 	dword shader_tag;
-	long shader_index;  /* NONE or zero skips the light's shader texture */
+	long shader_index;  /* NONE or zero skips drawing the shader texture. Only NONE rules out binding it. */
 };
 
 CHECK_SIZE(s_light_sphere_shape, 0x10);
@@ -269,8 +270,8 @@ void __fastcall immediate_vertex_set_color(real const *color);
    two x limits followed by two y limits. */
 void __fastcall shadow_map_fit_window(real const *window, real const *bounds);
 
-/* Sets the depth clip, multisample and polygon offset states for drawing into the shadow map. The two
-   shadow maps clip differently. */
+/* Sets multisampling and polygon offset for the shadow map. Object shadows clamp depths outside the
+   range to its ends. Other shadows discard them. */
 void __fastcall shadow_map_states_begin(void);
 
 /* Turns the depth clip, polygon offset, multisample and depth bias states of the shadow map off again. */
@@ -291,8 +292,9 @@ void __fastcall material_detail_update_scales(void);
    Resets the stage's mipmap bias, anisotropy, color sign and alpha kill. */
 void __fastcall texture_stage_set_sampler_flags(short stage, byte flags);
 
-/* Requests a type 0 bitmap. NONE selects the round spot. An empty tag or wrong type selects a default. Returns
-   true if the requested texture is unavailable. Otherwise applies the sampler flags and returns false. */
+/* Requests a flat bitmap. The index wraps at the bitmap count. NONE selects the round spot instead.
+   An empty group or wrong type selects bitmap 1 of the default flat bitmap tag. A pending request returns
+   true and leaves the sampler alone. Otherwise sets the sampler flags and returns false. */
 bool __fastcall texture_stage_set_bitmap(long tag, short stage, short index, byte flags);
 
 #endif

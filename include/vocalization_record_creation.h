@@ -5,9 +5,10 @@
 
 struct s_vocalization_context;
 
-/* Choose a recording and queue it at start_time (a game tick) plus the line's delay. parent_index is NONE
-   for an independent line. A reply across sides may slip by a quarter second. Returns the record index
-   or NONE on failure. A sound cooldown can survive a rejected line. */
+/* Choose a recording and request start_time (a game tick) plus the line's delay. parent_index is NONE
+   for an independent line. For a reply across sides the queue replaces the usual allowance for delay
+   with a quarter second. Returns the record index or NONE on failure. A sound cooldown can survive
+   a rejected line. */
 long __fastcall vocalization_create_queued_record(
 	short type, long sound_tag_index, long speaker_index, long start_time, long parent_index,
 	s_vocalization_context const *context);

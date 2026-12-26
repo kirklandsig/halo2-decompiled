@@ -112,7 +112,7 @@ enum
 	_unit_function_barrel_accumulator = 0xb0005a9
 };
 
-/* The weapon keeps one reload timer and separate counts of loaded and reserve rounds per magazine. */
+/* Each magazine counts down separately to the load event and the end of the reload animation. */
 struct s_magazine_state_view
 {
 	short state;  /* e_magazine_states */
@@ -134,7 +134,7 @@ CHECK_SIZE(s_magazine_state_view, 0x10);
    describes the rest of its firing and recovery state. */
 struct s_barrel_state_view
 {
-	char timer;  /* ticks since the last shot */
+	char timer;  /* ticks spent waiting between shot attempts in a burst, capped at 127 */
 	char state;  /* e_barrel_states */
 	short ticks;  /* recovery countdown */
 	word flags;
@@ -148,7 +148,7 @@ struct s_trigger_state_view
 {
 	byte state;  /* e_trigger_states */
 	byte unknown01;
-	short timer;  /* ticks until the next change of state */
+	short timer;  /* ticks left on the current charge, release or lock timer. Zero need not change the state */
 	byte flags_low;
 	byte upper_flags_and_effect[0xc - 5];  /* rest of the flag word and the effect index in s_weapon_trigger */
 };
@@ -170,7 +170,7 @@ struct s_weapon_firing_view
 	short detonation_ticks;
 	byte rest[0x14c - 0x130];  /* surface and support while at rest, see s_item_rest */
 	long ignore_object_index;  /* unit to ignore after a drop, or NONE */
-	long creation_time;  /* game tick when the item was created */
+	long creation_time;  /* game tick when the item was created or last dropped */
 	long unit_index;  /* inventory owner, or NONE */
 	byte spin[0x16c - 0x158];  /* axis, sine and cosine for one tick, see s_item_spin */
 	union
@@ -374,7 +374,8 @@ void __fastcall weapon_notify_player_view(long weapon_index, long state);
 /* Write the launch direction for the high or low arc. A positive time_scale can reduce the launch speed
    to fit the requested fraction of the optimal flight time. Without a projectile, aim straight at speed one.
    Optional outputs give seconds of flight, distance in world units, speed and whether the straight solver
-   was selected. A ballistic fallback still leaves linear false. Return false for an invalid barrel. */
+   was selected. A ballistic fallback still leaves linear false. Return true for any valid barrel,
+   even if the projectile solver could not find the requested arc. */
 bool __fastcall weapon_barrel_aim(
 	long weapon_index, short barrel_index, point3f const *origin, point3f const *target,
 	real const *time_scale, bool high_arc, vector3f *direction, real *time, real *distance, real *speed_out,
@@ -387,7 +388,8 @@ void __stdcall weapon_clear_triggers_and_magazines(long weapon_index);
    request notifies the holder even if no animation starts. Only a successful animation sets the state. */
 bool __fastcall weapon_change_state_and_animation(long weapon_index, long state, bool force);
 
-/* Requests idle only for a stowed weapon. Returns true if the weapon was stowed. */
+/* If the weapon is in _weapon_state_stowing, request idle and return true even if the animation
+   fails. Otherwise return false. */
 bool __fastcall weapon_return_from_stowed_state(long weapon_index);
 
 /* Return false if the magazine is invalid or cannot start reloading. Success resets the triggers and,

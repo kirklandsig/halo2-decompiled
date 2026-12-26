@@ -17,16 +17,17 @@ real __fastcall tag_function_evaluate_fraction(void const *function, real input,
    For color output return the fraction unchanged, even outside that interval. */
 real __fastcall tag_function_scale_to_bounds(s_tag_data const *function, real fraction);
 
-/* Evaluates a function at an input and maps the result to its output bounds, or returns it as it is if the
-   output is a color. A function without data gives 0. */
+/* Evaluates the curve with the same range blend as tag_function_evaluate_fraction. Returns the
+   scaled value for a scalar or the fraction for a color. A function without data gives 0. */
 real __fastcall tag_function_evaluate(s_tag_data const *function, real input, real range);
 
-/* Map a fraction to a packed color. A constant uses the first entry unless it blends multiple colors.
-   Otherwise clamp to [0, 1] and interpolate evenly spaced colors or give gray for a scalar.
+/* Map a fraction to packed ARGB. A constant returns colors[0] unless it has two ranges and multiple
+   colors. For a scalar constant this reads the bits of the first scalar endpoint as a color.
+   Otherwise clamp to [0, 1] and interpolate evenly spaced colors or give opaque gray for a scalar.
    Empty data gives opaque white. */
 dword __fastcall tag_function_get_packed_color(s_tag_data const *function, real input);
 
-/* Write the same color as red, green and blue components, dropping alpha. */
+/* Map the fraction as in tag_function_get_packed_color and write red, green and blue in [0, 1], dropping alpha. */
 void __fastcall tag_function_get_color(s_tag_data const *function, real input, color3f *color);
 
 #endif

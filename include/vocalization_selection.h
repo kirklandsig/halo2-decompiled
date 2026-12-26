@@ -27,7 +27,8 @@ short __fastcall vocalization_choose_weighted_candidate(s_vocalization_selection
 void __fastcall vocalization_queue_release_marked(s_vocalization_queue *owner);
 
 /* Insert by start tick and reschedule later lines. Reject a filtered or late line or a same-side reply
-   separated from its parent. Release marked lines even if insertion fails. */
+   separated from its parent. The first displaced reply is checked against its old predecessor.
+   Release marked lines even if insertion fails. Return true if the new line was inserted. */
 bool __fastcall vocalization_queue_insert(s_vocalization_queue *owner, long node_index);
 
 /* Cache the best weight for the speaker across player units, using distance, facing and visibility.
@@ -35,13 +36,16 @@ bool __fastcall vocalization_queue_insert(s_vocalization_queue *owner, long node
 real __fastcall vocalization_get_player_weight(long object_index);
 
 /* Ask the speaker to look at the subject for the queued duration plus one second, or 1.5 seconds
-   with no record. The line can pause either actor's movement and start a gesture or animation. */
+   with no record. context points to an s_vocalization_context. The line can pause either actor's
+   movement and start a gesture or animation. A directed gesture can replace the look with a two-second
+   turn toward the subject. A queued line holds the speaker's fire for half its duration. */
 void __fastcall vocalization_on_playback_start(
 	long record_index, long object_index, short type, long const *context);
 
-/* Test one s_vocalization_rule against the event participants. previous_index identifies the line being
-   answered or is NONE. Append at most one positive-weight candidate and advance *count. The caller
-   supplies room for it. */
+/* request points to an s_vocalization_rule. target_type and source_type are zero-based actor behavior
+   classes or NONE. ai_index names a squad or group to search for a speaker, or is NONE. previous_index
+   identifies the record being answered or is NONE. Append at most one positive-weight candidate and
+   advance *count. The caller supplies room for it. */
 void __fastcall vocalization_evaluate_rule(
 	s_vocalization_table *table, byte const *request, long target_index, long source_index, long previous_index,
 	long ai_index, short team_relation, short target_type, short source_type, short event_detail,
@@ -97,7 +101,8 @@ real __fastcall path_point_world_distance(s_path_node_position const *first, poi
 /* Clears the node bindings and rebuilds them from the placed objects in the new BSP. */
 void __fastcall path_rebuild_node_bindings(void);
 
-/* Open all 512 portals of the new BSP, assign them to their machines and close those that start closed. */
+/* Set every bit in the open portal mask, assign the new BSP's portals to their machines and clear
+   the bits for portals that start closed. */
 void machine_portals_initialize_for_bsp(void);
 
 /* Clears the portal references on every machine without changing which portals are open. */
@@ -107,8 +112,8 @@ void __fastcall machine_portals_clear_references(void);
    under the noise. Bit 1 applies the tag's damping. An inactive source gives zero. */
 void __fastcall level_wind_sample_cell(short cell_index, real const *position, byte flags, vector3f *out);
 
-/* Gets the wind at a position from the source that belongs to the cluster of its location. The result is
-   always false. */
+/* location points to an s_location. Use its cluster's weather index and the flags of level_wind_sample_cell.
+   A cluster of NONE or an invalid or inactive source gives zero wind. Always returns false. */
 bool __fastcall level_wind_sample_location(
 	byte const *location, real const *position, byte flags, vector3f *out);
 

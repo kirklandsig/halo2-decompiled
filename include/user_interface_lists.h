@@ -31,8 +31,9 @@ enum e_actions_screen_mode
 
 /* Each list owns a pool of choices and reuses its items as the player scrolls. get_item_data returns
    the row widgets and get_item_count says how many are available. The pool can have a different count.
-   bind_item_row reads the entry from the widget. The handler passes handle_item the controller that
-   made the choice and a pointer to the entry's datum index. user_flags selects controllers by bit.
+   bind_item_row reads the datum index from the row widget and ignores the skin index.
+   The handler passes handle_item the button event as a controller reference and a pointer to a copy
+   of the row's datum index. user_flags selects controllers by bit.
    The original shares identical methods between lists (user_interface_list_methods.cpp). */
 
 /* Settings opens the profile selector or asks which game type to edit. */
@@ -55,7 +56,7 @@ public:
 	bool has_third_row;
 };
 
-/* Who can join the squad. Only signed-in online users get the invite-only option. */
+/* Who can join the squad. Invite Only appears when the console is connected to Xbox Live. */
 class c_squad_privacy_setting_list : public c_ui_item_list
 {
 public:
@@ -315,7 +316,7 @@ public:
 
 	/* Commits pending edits and restores the last variant for a lobby selection. */
 	virtual void initialize();
-	/* Rebuilds the list after editing ends or a deletion prompt clears. */
+	/* Rebuilds the list when editing ends or the player confirms deletion of an unreadable variant. */
 	virtual void update_tree();
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return NUMBEROF(items); }
@@ -344,7 +345,7 @@ public:
 	   Otherwise it sets the squad's variant. */
 	bool is_edit_mode;
 	bool opens_map_selection;
-	/* If loading fails on selection, update_tree refreshes the list when the deletion prompt clears. */
+	/* Set when a failed load prompts for deletion. Confirmation resets g_saved_variant_delete_index to NONE. */
 	bool refreshes_after_deletion;
 	c_list_item_handler handler;
 };
@@ -867,7 +868,7 @@ public:
 	void set_message(struct s_online_message_view *message);
 
 	c_ui_list_entry items[k_visible_row_count];
-	/* Current message, initially NULL. */
+	/* Points into the display screen's array of received messages. Initially NULL. */
 	struct s_online_message_view *message;
 	c_list_item_handler handler;
 };
@@ -919,7 +920,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	/* Closes the menu even if the file is missing or the action fails. */
+	/* Closes the menu even if *item is NONE or the action fails. */
 	void handle_item(s_controller_reference **controller, long *item);
 
 	long mode;  /* e_actions_screen_mode */

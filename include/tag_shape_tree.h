@@ -29,7 +29,8 @@ struct c_shape_tree_members : c_model_shape
 	c_shape_tree_members(void *list, void *data) : child(list), code((byte *)data) {}
 };
 
-/* The tag owns the tree and its children. The list supplies the bounds for the whole model shape. */
+/* The tag owns the tree and its children. A model's shape list or a collision BSP's surface collection
+   supplies the bounds of the whole tree. */
 struct c_physics_model_shape_tree : c_shape_tree_members
 {
 	enum { k_tag_shape_reference_count = 0x80 };
@@ -45,14 +46,21 @@ struct c_physics_model_shape_tree : c_shape_tree_members
 
 	virtual void get_bounds(s_havok_bounds_transform const &transform, float tolerance,
 		s_havok_local_bounds &bounds) const;
-	/* Projects the bounds along the given direction. */
+
+	/* Return the largest dot product of direction with a corner of the local bounds.
+	   The direction need not have unit length. */
 	virtual float reach(__m128 const &direction) const;
 
-	/* The cast keeps the closest hit. The collector reports hits to the callback as it finds them. */
+	/* The caller supplies the initial hit fraction in output. Return whether a child was hit
+	   and write the closest hit and its child key to output. */
 	virtual s_havok_tree_cast_answer cast_ray(void const *ray, void *output);
+
+	/* Report hits as the search finds them. The callback can shorten the remaining search. */
 	virtual void collect_hits(s_havok_shape_ray const *ray, s_havok_ray_body *body, c_query_callback *callback);
 
-	/* Append the keys of candidate children for a sphere, oriented box or axis-aligned box. */
+	/* Append candidate child keys. A sphere holds its center in the first three components
+	   and its radius in the fourth. For an oriented box, extent gives the half extents and
+	   tolerance expands the transformed bounds on each side. query_bounds takes an axis-aligned box. */
 	virtual void query_sphere(__m128 const *sphere, s_surface_key_array *keys);
 	virtual void query_box(c_query_transform const *matrix, __m128 const *extent, float tolerance,
 		s_surface_key_array *keys);

@@ -20,8 +20,9 @@ extern s_vehicle_type_definition_view g_object_type_vehicle;
 /* Tests the drive, steering, driver, gunner and slide controls that the tag says can prevent sleep. */
 bool __fastcall vehicle_has_active_controls(long vehicle_index);
 
-/* Resets the contact to world up, default material and no compression. A hit supplies the surface
-   velocity, normal and material. Compression is the radius minus hit distance, clamped to 0.001 through radius. */
+/* Resets the contact to world up, default material and no compression. A miss leaves its velocity
+   and contact handle unchanged. A hit copies the surface velocity, normal and material and clears
+   the handle. Compression is the radius minus result->fraction, clamped to 0.001 through radius in world units. */
 void __fastcall vehicle_apply_contact_result(
 	s_vehicle_physics_state *state, long contact_index, s_query_batch_result const *result);
 
@@ -32,9 +33,9 @@ bool __fastcall vehicle_is_ai_collision_hazard(long vehicle_index);
    has a physics component. Ignores a vehicle index of NONE. */
 void __fastcall vehicle_set_fixed_motion(long vehicle_index, bool fixed_motion);
 
-/* All outputs are optional. Ground vehicles cache the surface, sector, point, object and packed BSP key
-   from one downward ray per tick. A miss returns the vehicle position and NONE for the indices but leaves
-   the last hit for later calls that tick. Other vehicles always return their position and NONE. */
+/* All outputs are optional. Differential drive, wheel drive, skating and no-drive vehicles trace
+   down once per tick. A miss returns the vehicle position and NONE for the indices. Later calls
+   that tick read the unchanged cache. Hover and flight always return the vehicle position and NONE. */
 void __fastcall vehicle_get_ground_location(
 	long vehicle_index, long *surface_index, long *sector_index, point3f *point, long *object_index,
 	long *bsp_key);
@@ -64,8 +65,9 @@ bool __stdcall vehicle_find_moving_near_player(long *vehicle_index);
    player's unit. Skips that unit's parent and writes the first matching index only on success. */
 bool __stdcall vehicle_find_wreck_pending_damage(long *vehicle_index);
 
-/* With driver power, scales the impulse by the tag's lift. When most wheels grip, an impulse into
-   the ground keeps only 45 percent of its component across the vehicle's up axis. In boosted flight
+/* Does nothing without driver power. Otherwise scales the impulse by the tag's lift.
+   On differential or wheel drive, if most contacts grip and the impulse points against the vehicle's
+   up axis, only 45 percent of the component perpendicular to that axis remains. In boosted flight
    the whole impulse also scales by one minus the absolute throttle. */
 void __fastcall vehicle_scale_impulse(long vehicle_index, vector3f *impulse);
 

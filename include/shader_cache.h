@@ -28,7 +28,7 @@ CHECK_SIZE(s_shader_binding, 0x10);
 /* One vertex buffer supplied to the graphics device for the next draw. */
 struct s_shader_stream
 {
-	long vertex_source;
+	long vertex_source; /* Address of the vertex buffer's device resource header. */
 	long stride; /* Bytes between vertices. */
 	long offset; /* Bytes to the first vertex. */
 };
@@ -61,7 +61,7 @@ CHECK_OFFSET(s_shader_cache, current, 0xcc);
 CHECK_OFFSET(s_shader_cache, streams, 0x210);
 
 /* Immediate draws clear the previous streams and apply one layout without a vertex buffer.
-   layout indexes g_vertex_stream_descriptor_table. */
+   Select a vertex program first. layout indexes g_vertex_stream_descriptor_table from 0 to k_vertex_layout_count - 1. */
 PRIVATE __forceinline void select_immediate_descriptor(long layout)
 {
 	byte const *descriptor = g_vertex_stream_descriptor_table[layout];

@@ -100,7 +100,7 @@ struct s_network_observer_channel
 	long activity_start_time;       /* Start of sustained sending, used to detect a silent peer. */
 	long idle_start_time;           /* Start of the wait to retire the channel, or zero. */
 	long blocked_start_time;        /* Zero while the connection drains queued messages. */
-	s_network_statistics statistics_sent;
+	s_network_statistics statistics_sent;     /* Reset on connection. packet_sent counts sends on the observer. */
 	s_network_statistics statistics_received; /* Outgoing packets the other machine acknowledged. */
 	s_network_samples loss_samples;
 	s_network_samples congestion_samples;     /* Both late and lost packets count. */
@@ -116,8 +116,8 @@ struct s_network_observer_channel
 	real shared_rate;
 	long shared_burst;
 
-	/* Active channels adjust their own limits. A change in the simulation callback restarts measurement. */
-	bool active;
+	/* Adding or removing the simulation callback or changing its active flag restarts measurement. */
+	bool active;                    /* Bandwidth control is measuring this established connection. */
 	bool wanted;                    /* An owner trusts the machine or voice routes to it. */
 	bool has_callback;              /* The simulation uses the connection. */
 	bool callback_active;           /* This machine runs the authoritative simulation. */
@@ -239,7 +239,7 @@ struct s_network_observer : public c_connection_owner
 	long congested_tick_count;
 	bool is_rate_limited;
 	byte unknown4f19[3];
-	long budget_channel_count;      /* Established channels with a simulation callback. */
+	long budget_channel_count;      /* Last nonzero count of established channels with a simulation callback. */
 	long channel_budget;            /* Share in bits per second, or NONE for no limit. */
 	real active_channel_rate;       /* Packets per second with an active callback. */
 	real inactive_channel_rate;     /* With an inactive callback, at most one packet every two frames. */
@@ -307,8 +307,9 @@ void network_observer_close_channel(s_network_observer *observer, long channel_i
 void network_observer_send_message(s_network_observer *observer, long owner, long channel_index,
 	bool out_of_band, long message_type, long message_size, const void *message);
 
-/* A true result tells the sender to wait. On an established connection, the sender
-   waits below 4 KiB of free stream space, or below 12 KiB for a marked message type. */
+/* The wait, mark and responsiveness checks below ignore owner. All owners share the channel's marks.
+   Returns false without an established connection. Otherwise the sender waits below 4 KiB
+   of free stream space, or below 12 KiB for a marked message type. */
 bool network_observer_channel_must_wait(
 	s_network_observer *observer, long owner, long channel_index, long message_type);
 
@@ -342,8 +343,9 @@ bool __fastcall network_observer_channel_has_voice(long channel_index, bool targ
    Any owner can identify the link once the connection reaches the establishing state. */
 bool __fastcall network_observer_channel_has_host(s_network_observer *observer, long channel_index);
 
-/* Returns the channel matching the full remote address. Otherwise tries a free slot, then the first
-   unowned slot. Returns NONE if no slot or connection is available. */
+/* Adds the owner to the channel matching the full remote address and returns its index.
+   A connected channel immediately tells the owner its sequence number. A new address needs
+   a free slot or the first unowned slot and a new connection. Returns NONE if either is unavailable. */
 long __fastcall network_observer_attach_channel(
 	s_network_observer *observer, long owner_index, const XNADDR *address);
 

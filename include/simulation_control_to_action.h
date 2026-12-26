@@ -6,8 +6,9 @@
 struct s_simulation_control_packet;
 struct s_player_action;
 
-/* Starts with player_action_initialize defaults. An unresolved target and actions absent from the
-   packet keep those defaults. */
+/* Starts with player_action_initialize defaults. Expands the trigger and dry fire flags into
+   button presses. Actions absent from the packet keep their defaults. On the console, an aim
+   target needs a positive strength and an entity that resolves to a local object. */
 void __fastcall simulation_control_to_player_action(
 	const s_simulation_control_packet *input, s_player_action *action);
 

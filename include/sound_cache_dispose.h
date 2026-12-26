@@ -1,4 +1,4 @@
-/* Releasing the pools of the sound cache. */
+/* The last user of the sound system releases the sound cache pools on shutdown. */
 
 #ifndef SOUND_CACHE_DISPOSE_H
 #define SOUND_CACHE_DISPOSE_H

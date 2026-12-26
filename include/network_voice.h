@@ -140,13 +140,15 @@ void __fastcall voice_play_voice_mail(long port, const long *wave_file, long siz
 void __fastcall voice_record_voice_mail(
 	long port, DWORD maximum_time, DWORD buffer_size, BYTE *buffer, DWORD *size, DWORD *duration);
 
-/* Clears the busy flag and asks the engine to stop if the port is in voice mail mode. */
+/* With voice available, both stop calls clear the busy flag in any port mode.
+   This one asks the engine to stop in voice mail mode, even without a headset. */
 void __fastcall voice_mail_stop(long port);
 
 /* Also clears the flag without a headset, but only asks the engine to stop with one plugged in. */
 void __fastcall voice_mail_stop_if_present(long port);
 
-/* Returns the party or match membership used for chat, or NULL without a current roster. */
+/* Returns a pointer to the party's or match's s_network_session_membership.
+   Returns NULL when chat is disabled or the session has no current roster. */
 void *__fastcall voice_get_membership(void);
 
 /* One bit per session player on this machine, zero without a roster. */
@@ -196,7 +198,8 @@ bool __fastcall voice_member_has_channel(long member_index);
 long __fastcall voice_member_get_bandwidth(long member_index);
 
 /* Packs as many whole entries as fit in capacity bytes, removing this member from their destinations.
-   Returns the byte count, or zero if chat is disabled or no entry could be sent. */
+   Returns the byte count, or zero if chat is disabled or no entry could be sent.
+   One entry needs 15 bytes, or 17 for the relay. A short relay packet can change the header and return zero. */
 long __stdcall voice_write_packet(long member_index, byte *output, long capacity);
 
 #endif
