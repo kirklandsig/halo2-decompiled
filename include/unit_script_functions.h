@@ -5,10 +5,20 @@
 
 #include "base_definitions.h"
 
+/* The ways out of a seat for unit_leave_seat_by_mode. A script gives the number. */
+enum e_seat_exit_mode
+{
+	_seat_exit_normal = 0,
+	_seat_exit_eject = 1,
+	_seat_exit_eject_and_kill = 2,
+	_seat_exit_hurried = 3
+};
+
 /* Set new maxima for living objects. Each meter starts full for a positive maximum and empty otherwise. */
 void object_list_set_health_limits(long list_index, real maximum_body_vitality, real maximum_shield_vitality);
 
-/* Check both hands, skipping stowed weapons. NONE for either argument gives false. */
+/* Tells whether the unit holds a weapon of this definition in either hand. Stowed weapons do not count.
+   NONE for either argument gives false. */
 bool unit_is_holding_weapon_type(long unit_index, long definition_index);
 
 /* Suppress both the push from damage and the reaction animation for units in the list. */
@@ -17,64 +27,73 @@ void unit_list_set_hit_reactions_disabled(long list_index, bool disabled);
 /* Have units delete discarded items instead of tossing them. This only sets the flag. */
 void unit_list_set_delete_dropped_items(long list_index);
 
-/* Both setting and clearing the flag zero velocity and clear a biped's airborne flag. */
+/* Sets or clears the unit's motion stopped flag. Either way the unit's velocity becomes zero and a biped's
+   airborne flag is cleared. */
 void unit_set_motion_stopped(long unit_index, bool stopped);
 
-/* Allow the living function to report one while the unit lives, or suppress it. */
+/* Allows the object function "living" to report one while the unit lives, or keeps it at zero. */
 void unit_set_alive_value_exported(long unit_index, bool exported);
 
-/* Fade in or out over at least one game tick. */
+/* Fades the unit's active camouflage in or out over the given seconds, or over one game tick if that is longer. */
 void unit_set_camouflage_over_time(long unit_index, bool enabled, real seconds);
 
 /* Request the opening or closing animation at normal speed. */
 void unit_open(long unit_index);
 void unit_close(long unit_index);
 
-/* A missing or dead unit returns false. */
+/* Returns true while the unit has an active squad spawn request, including while it opens.
+   A missing or dead unit returns false. */
 bool unit_is_spawning_squad(long unit_index);
 
-/* Each tick here is 1/30 second. The blend lasts at most 127 game ticks.
-   An actor can fire with its weapon raised and holds fire when lowered. */
+/* Blend the unit's aim toward the raised or the lowered weapon pose. An actor can fire with its weapon
+   raised and holds fire with it lowered. Each of the given ticks is 1/30 second. The blend lasts at
+   most 127 game ticks. */
 void unit_aim_raise_weapon(long unit_index, short ticks);
 void unit_aim_lower_weapon(long unit_index, short ticks);
 
-/* Check seats on the vehicle and its variant children. For both queries, label NONE matches any seat. */
+/* Tell whether the unit, or any unit of the list, occupies a seat with this label on the vehicle or on its
+   variant children, the units that its model variant attaches to it. Label NONE matches any seat. */
 bool unit_is_in_vehicle_seat(long vehicle_index, long label, long unit_index);
 bool vehicle_seat_has_unit_from_list(long vehicle_index, long label, long list_index);
 
-/* With a nonzero label, a living rider first requests immediate exit. Only a unit without a parent
-   then tries the first free compatible seat with that label on the vehicle itself. Stop even on refusal. */
+/* Requests entry into the first free, compatible seat with this nonzero label on the vehicle itself.
+   A living rider first requests immediate exit from its present seat, and only a unit without a parent
+   then tries a seat. A refused request ends the search. */
 void unit_enter_seat_with_label(long unit_index, long vehicle_index, long label);
 
-/* A nonzero label must exist on the vehicle. The current seat determines which seat to board. */
+/* Requests boarding from the unit's current seat on a vehicle. That seat determines which seat to board.
+   The nonzero label only needs to exist on the vehicle. */
 void unit_board_seat_of_current_vehicle(long unit_index, long label);
 
-/* For a seated unit, 0 requests normal exit, 1 ejection, 2 ejection with death and 3 hurried exit.
-   Other modes do nothing. Both ejection requests leave eject_immediately uninitialized.
+/* Asks a seated unit to leave its seat. mode is an e_seat_exit_mode, and any other number does nothing.
+   Both ejection requests leave eject_immediately uninitialized.
    Immediate ejection uses the previously saved death request. */
 void unit_leave_seat_by_mode(long unit_index, short mode);
 
-/* Try free compatible seats on the vehicle and its variant children until each rider gets in or
-   runs out of seats. A rider with a parent requests immediate exit before each attempt.
-   Return the number of accepted entries.
+/* Loads the units of the list into free, compatible seats on the vehicle and its variant children and
+   returns the number of accepted entries. A rider with a parent requests immediate exit before each attempt.
    Both load and unload use the scenario filter range from unit_seat_is_allowed, or NONE for all seats. */
 short vehicle_load_units_from_list(long vehicle_index, long filter_range, long list_index);
 
 /* Request normal exits and return the number accepted. */
 short vehicle_unload_riders(long vehicle_index, long filter_range);
 
-/* Request a strike from the first active local player if that player has a unit. */
+/* Requests a melee strike from the first active local player if that player has a unit. */
 void local_player_force_melee(void);
 
+/* Controls whether a biped that stands still can play its turning animations. */
 void biped_set_stationary_turn_disabled(long unit_index, bool disabled);
+
+/* Controls whether players can enter the vehicle. */
 void vehicle_set_player_entry_allowed(long unit_index, bool allowed);
 
-/* In campaign, restrict damage from units to the players' team (1). A gunner supplies the
+/* Controls whether only units of the players' team (1) can hurt the unit in campaign. A gunner supplies the
    attacking vehicle's team for this test. Damage without a unit owner still gets through. */
 void unit_set_only_hurt_by_player_team(long unit_index, bool only_player_team);
 
-/* Return true if the graph starts playback. The unit stays active and can blend from its old pose.
-   With an attached object other than NONE, detach the unit and play in that object's frame. */
+/* Starts a scripted animation from the graph and returns true if it plays. The unit stays active and can
+   blend from its old pose. With an attached object other than NONE, the unit leaves its parent and plays
+   in that object's frame. */
 bool unit_start_scripted_animation(long unit_index, long animation_graph_index, long animation_name, bool interpolate,
 	long attached_object_index, bool loop);
 
@@ -82,14 +101,16 @@ bool unit_start_scripted_animation(long unit_index, long animation_graph_index, 
    (_string_id_current) selects the default mode after scripted playback. */
 void unit_end_scripted_animation(long unit_index, long mode_name);
 
-/* Seconds left on the scripted base channel, or zero if absent. An overlay alone does not count. */
+/* Returns the seconds left in the scripted base animation, or zero without one. An overlay, an animation
+   that plays on top of the base animation, does not count. */
 real unit_scripted_animation_get_time_left(long unit_index);
 
-/* Check the base channel for a valid animation in the scripted set. */
+/* Tells whether the base channel plays a valid animation of the scripted set. */
 bool unit_has_scripted_base_animation(long unit_index);
 
-/* Skip depleted bodies. Convert absolute values to fractions capped at 1, using zero for a
-   nonpositive maximum. Crossing from positive to zero or below marks the meter depleted. */
+/* Sets health and shields from absolute values. Each becomes a fraction of its maximum, capped at 1.
+   A nonpositive maximum gives zero. Crossing from positive to zero or below marks the meter depleted.
+   Objects whose bodies are already depleted keep their old values. */
 void __fastcall object_set_health_and_shield(long object_index, real body_vitality, real shield_vitality);
 
 /* Apply the same absolute health and shield values to each object in the list. */
@@ -100,8 +121,8 @@ void __fastcall object_list_set_health_and_shield(long list_index, real body_vit
 bool __fastcall unit_list_play_scripted_animation(
 	long list_index, long animation_graph_index, long animation_name, bool interpolate);
 
-/* Requests a starting frame at 30 frames per second. Success means playback started, even if the channel
-   lacks the graph or animation needed to set the frame. */
+/* Starts a scripted animation at the given frame, counted at 30 frames per second. Success means playback
+   started, even if the base channel lacks the graph or animation needed to set the frame. */
 bool __fastcall unit_start_scripted_animation_at_frame(
 	long unit_index, long animation_graph_index, long animation_name, bool interpolate, short frame);
 

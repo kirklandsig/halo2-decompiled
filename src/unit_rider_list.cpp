@@ -17,7 +17,8 @@ long object_list_new_from_riders(long object_index)
 	if (object_index != NONE)
 	{
 		s_record_pool *objects = g_object_headers;
-		s_object_common_datum *object = ((s_object_header_datum *)objects->data)[object_index & 0xffff].object;
+		s_object_common_datum *object =
+			((s_object_header_datum *)objects->data)[object_index & k_object_pool_index_mask].object;
 
 		list_index = object_list_create();
 		if (list_index != NONE)
@@ -25,7 +26,8 @@ long object_list_new_from_riders(long object_index)
 			long child_index = object->first_child_index;
 			while (child_index != NONE)
 			{
-				s_unit_record *child = (s_unit_record *)((s_object_header_datum *)objects->data)[child_index & 0xffff].object;
+				s_unit_record *child = (s_unit_record *)
+					((s_object_header_datum *)objects->data)[child_index & k_object_pool_index_mask].object;
 				if ((1 << child->object_type) & k_object_unit_mask && child->parent_seat_index != NONE)
 					object_list_prepend(list_index, child_index);
 				child_index = child->next_sibling_index;

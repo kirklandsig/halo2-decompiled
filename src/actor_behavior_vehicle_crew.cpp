@@ -477,7 +477,7 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
 		s_vehicle_tag_definition *vehicle =
 			(s_vehicle_tag_definition *)g_tag_instances[object_get(actor->vehicle_index)->tag_index & k_tag_index_mask].bytes;
 		bool fixed_gunner;
-		if (vehicle->type == k_vehicle_type_without_driver_controls && actor->is_gunner)
+		if (vehicle->type == _vehicle_no_drive && actor->is_gunner)
 			fixed_gunner = true;
 		else
 		{

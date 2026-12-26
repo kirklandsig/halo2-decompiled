@@ -9,17 +9,18 @@
 #include "items.h"
 #include "unit_object_type.h"
 
-/* Bit positions in s_unit_object::flags. */
+/* Bit positions in s_unit_object::flags, the state_flags of s_unit_record. */
 #define _unit_active_bit 0
 #define _unit_controlled_bit 1
 
-/* The offset is measured from the start of the object. */
+/* The place of one of an object's extra blocks: its size in bytes and its offset from the start of the object. */
 struct s_object_header_block_reference
 {
 	short size;
 	short offset;
 };
 
+/* The fields of s_unit_record that this file reads. */
 struct s_unit_object
 {
 	long definition_index;
@@ -72,9 +73,9 @@ struct s_unit_seats
 };
 CHECK_OFFSET(s_unit_seats, seats, 0x1cc);
 
-#define UNIT_OBJECT_HEADER(index) (&((s_unit_object_header *)g_object_headers->data)[(index) & 0xffff])
+#define UNIT_OBJECT_HEADER(index) (&((s_unit_object_header *)g_object_headers->data)[(index) & k_record_pool_index_mask])
 #define UNIT_OBJECT(index) (UNIT_OBJECT_HEADER(index)->object)
-#define UNIT_DEFINITION(object) ((s_unit_seats *)g_tag_instances[(object)->definition_index & 0xffff].bytes)
+#define UNIT_DEFINITION(object) ((s_unit_seats *)g_tag_instances[(object)->definition_index & k_tag_index_mask].bytes)
 
 // Tells whether the unit can take the specified seat of the object. A vehicle can take any existing seat.
 // Other riders need an animation mode named by the seat label. Finding it also requests its resources.
@@ -105,7 +106,8 @@ bool unit_is_seat_compatible(long unit_index, long object_index, short seat_inde
 	return result;
 }
 
-// Append seats up to maximum_count, visiting each unit before its variant children.
+// Adds the seats of a unit and of its variant children, the units that its model variant attaches to it, to the
+// caller's list, up to maximum_count in all. Each unit comes before its variant children.
 // A dead unit contributes no seats of its own, but its variant children are still searched.
 // @retail 0xc8a40
 void __stdcall unit_collect_seats(long object_index, s_object_seat *seats, short *count, short maximum_count)
@@ -169,12 +171,14 @@ long unit_seat_find_seated_child(long unit_index, short seat_index)
 	return child_index;
 }
 
+// Tells whether the unit is active (see unit_set_active).
 // @retail 0xcbf40
 bool unit_is_active(long unit_index)
 {
 	return (UNIT_OBJECT(unit_index)->flags & FLAG(_unit_active_bit)) ? true : false;
 }
 
+/* Sets or clears one flag, given by its bit number. */
 inline void unit_flags_set(dword *flags, long bit, bool enabled)
 {
 	if (enabled)
@@ -183,9 +187,10 @@ inline void unit_flags_set(dword *flags, long bit, bool enabled)
 		*flags &= ~FLAG(bit);
 }
 
-/* Death forces flags 0 and 1 off even if the unit has an actor, an actor slot or a player.
-   Otherwise any of those forces both flags on. After setting the flags, the game updates which
-   weapons count as held by a player and checks the unit's driver and gunner. */
+/* Sets the unit's active and controlled flags to the requested value.
+   An actor, an actor slot or a player forces both flags on. Death overrides all three and forces
+   both flags off. The function then updates which weapons count as held by a player and checks
+   the unit's driver and gunner. */
 // @retail 0xcbf60 standard
 void __stdcall unit_set_active(long unit_index, bool active)
 {

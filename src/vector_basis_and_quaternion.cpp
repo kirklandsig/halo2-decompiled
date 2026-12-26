@@ -10,6 +10,7 @@
 #include "vector_angle_and_perpendicular.h"
 
 #define k_real_epsilon 0.0001f
+#define k_minimum_rotation_scale 0.001f /* below this quaternion_from_two_directions makes a half turn */
 
 extern real const g_real_math_two_pi, g_math_real_pi;
 
@@ -53,7 +54,8 @@ void axes_from_forward_and_up(
 	vector3f_normalize_get_length(up_out);
 }
 
-// Returns true if vector lies outside the cone about cone_axis and moves it to the nearest edge in out.
+// Keeps a direction within a cone about cone_axis. A direction inside the cone or on its edge is copied to out
+// and gives false. For one outside, out receives the nearest direction on the edge and the result is true.
 // Both inputs are unit vectors. The sine and cosine describe the cone half-angle. If the cross product
 // is shorter than 0.0001, an arbitrary perpendicular to cone_axis supplies the rotation axis instead.
 // @retail 0x11d3b0
@@ -142,7 +144,7 @@ void quaternion_make_unit(quaternionf *quaternion)
 }
 
 // Builds the quaternion that turns unit vector from into unit vector to. If sqrt(2 * (1 + dot3f(from, to)))
-// is below 0.001, the result represents a half turn about an unnormalized perpendicular to from.
+// is below k_minimum_rotation_scale, the result represents a half turn about an unnormalized perpendicular to from.
 // @retail 0x11d6a0
 void quaternion_from_two_directions(
 	quaternionf *out,
@@ -154,10 +156,10 @@ void quaternion_from_two_directions(
 	if (!(scale > 0.f))
 		scale = 0.f;
 	scale = (real)sqrt(scale);
-	if (scale >= 0.001f)
+	if (scale >= k_minimum_rotation_scale)
 	{
 		real inverse_scale;
-		cross3f_staged(from, to, (vector3f *)out);
+		cross3f_staged(from, to, &out->vector);
 		inverse_scale = 1.f / scale;
 		out->i *= inverse_scale;
 		out->j *= inverse_scale;
@@ -166,7 +168,7 @@ void quaternion_from_two_directions(
 	}
 	else
 	{
-		vector3f_get_any_perpendicular(from, (vector3f *)out);
+		vector3f_get_any_perpendicular(from, &out->vector);
 		w = 0.f;
 	}
 	out->w = w;

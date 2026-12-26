@@ -1,7 +1,9 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// The script evaluators in hs_game_evaluators.cpp use these functions to set health and shields,
-// check weapons, control riders and play animations. Scripts can also change camouflage, movement,
-// aiming, hit reactions and the rules for damage and dropped items.
+// The script evaluators in hs_game_evaluators.cpp use these functions to control units (bipeds and
+// vehicles) and other objects. Start with object_set_health_and_shield for health,
+// unit_is_in_vehicle_seat for riders and unit_start_scripted_animation for playback.
+// Scripts also check weapons and change camouflage, movement, aiming, hit reactions and the rules
+// for damage and dropped items.
 
 #include "unit_script_functions.h"
 #include "layout_checks.h"
@@ -45,6 +47,7 @@
 #include "object_regions.h"
 #include <string.h>
 
+/* The counter that blends a unit's aim between the raised and the lowered weapon pose. */
 #define WEAPON_LOWERING_COUNTER(unit) ((s_blend_counter *)&((s_unit_animation_control *) \
 	((byte *)(unit) + (unit)->animation_control_offset))->slots[_fade_weapon_lowering])
 
@@ -53,10 +56,6 @@
 
 enum
 {
-	_seat_exit_normal = 0,
-	_seat_exit_eject = 1,
-	_seat_exit_eject_and_kill = 2,
-	_seat_exit_hurried = 3,
 	_script_melee_default_variant = 0,
 	_script_playback_bit = 4,
 	k_scripted_playback_flags = k_playing_impulse | (1 << _script_playback_bit),
@@ -66,7 +65,7 @@ enum
 #define k_script_frame_seconds (1.0f / 30.0f)
 #define k_script_blend_seconds 0.267f
 
-// Read the spawn request as a bit field in the second active word.
+// The start of a unit's s_unit_actions, with the squad spawn request as a bit field in the second word of active requests.
 struct s_unit_squad_spawn_view
 {
 	byte unknown0[8];
@@ -75,7 +74,9 @@ struct s_unit_squad_spawn_view
 	dword : 13;
 };
 
-/* Leaves depleted bodies alone. Each positive maximum fills its meter and any other value empties it. */
+/* Sets the health and shield limits and resets both meters. A positive limit fills its meter and any
+   other limit empties it. An object whose body is depleted, one that is dead or destroyed, keeps its old
+   limits and meters. */
 inline void object_set_maximum_vitality(long object_index, real maximum_body_vitality, real maximum_shield_vitality)
 {
 	if (object_index != NONE)
@@ -105,8 +106,8 @@ void object_list_set_health_limits(long list_index, real maximum_body_vitality, 
 	}
 }
 
-/* Converts absolute health and shield values to fractions of their maxima, capped at 1. A nonpositive
-   maximum gives zero. A drop from positive to zero or below marks the meter depleted.
+/* Sets an object's health and shield from absolute values. The object keeps them as fractions of their maxima,
+   capped at 1, and a nonpositive maximum gives zero. A drop from positive to zero or below marks the meter depleted.
    Body depletion also marks the shield depleted and can kill seated bipeds.
    Objects whose bodies are already depleted are skipped. */
 // @retail 0x11a320
@@ -144,6 +145,7 @@ void object_set_health_and_shield(long object_index, real body_vitality, real sh
 	}
 }
 
+// Sets the same absolute health and shield values on every object in the list.
 // @retail 0x11a430
 void object_list_set_health_and_shield(long list_index, real body_vitality, real shield_vitality)
 {
@@ -156,7 +158,8 @@ void object_list_set_health_and_shield(long list_index, real body_vitality, real
 	}
 }
 
-/* whether the unit holds a weapon of the given definition in one of its hands */
+/* Tells whether the unit holds a weapon of the given definition in either hand. NONE for either argument
+   gives false. */
 // @retail 0x11a4d0
 bool unit_is_holding_weapon_type(long unit_index, long definition_index)
 {
@@ -171,7 +174,7 @@ bool unit_is_holding_weapon_type(long unit_index, long definition_index)
 		{
 			long weapon_index = unit->weapon_object_indices[weapon_slot];
 			if (weapon_index != NONE &&
-				((s_object_header_datum *)headers->data)[weapon_index & 0xffff].object->definition_index == definition_index)
+				((s_object_header_datum *)headers->data)[weapon_index & k_object_pool_index_mask].object->definition_index == definition_index)
 				result = true;
 		}
 		weapon_slot = unit->secondary_weapon_index;
@@ -179,7 +182,7 @@ bool unit_is_holding_weapon_type(long unit_index, long definition_index)
 		{
 			long weapon_index = unit->weapon_object_indices[weapon_slot];
 			if (weapon_index != NONE &&
-				((s_object_header_datum *)headers->data)[weapon_index & 0xffff].object->definition_index == definition_index)
+				((s_object_header_datum *)headers->data)[weapon_index & k_object_pool_index_mask].object->definition_index == definition_index)
 				result = true;
 		}
 	}
@@ -207,7 +210,7 @@ void unit_list_set_hit_reactions_disabled(long list_index, bool disabled)
 	}
 }
 
-/* Makes unit_discard_object request deletion of discarded items instead of tossing them.
+/* Makes every unit in a list delete the items it discards instead of tossing them (see unit_discard_object).
    This call can only set the flag. */
 // @retail 0x11a680
 void unit_list_set_delete_dropped_items(long list_index)
@@ -242,7 +245,8 @@ void unit_set_motion_stopped(long unit_index, bool stopped)
 	}
 }
 
-// Controls whether the living function reports that the unit is alive. Suppressing it makes it return zero.
+// Controls whether the object function "living" (_unit_function_living) reports that the unit is alive.
+// While suppressed it gives zero.
 // @retail 0x11a7f0
 void unit_set_alive_value_exported(long unit_index, bool exported)
 {
@@ -340,7 +344,7 @@ void unit_aim_lower_weapon(long unit_index, short ticks)
 
 inline s_unit_definition *scripted_unit_get_definition(s_unit_record *unit)
 {
-	return (s_unit_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes;
+	return (s_unit_definition *)g_tag_instances[unit->definition_index & k_tag_index_mask].bytes;
 }
 
 // The iterator stores the unit pointer alongside the cursor that holds its index to match the original's code.
@@ -361,7 +365,8 @@ inline bool unit_iterator_next(s_scripted_unit_iterator *iterator)
 	return iterator->unit != NULL;
 }
 
-/* Counts and lists seats on live units, following only child units marked as variant children. */
+/* Lists the seats of a living unit and of its variant children, the units that its model variant attaches
+   to it, and returns their number. */
 inline long object_get_seats(long object_index, s_object_seat *seats, short maximum_count)
 {
 	short count = 0;
@@ -398,7 +403,8 @@ done:
 	return result;
 }
 
-// Look for a seated member of the list. NONE matches any seat label.
+// Tells whether any unit of the list occupies a seat with the given label on the vehicle or its variant
+// children. NONE matches any seat label.
 // @retail 0x11ac30
 bool vehicle_seat_has_unit_from_list(long vehicle_index, long label, long list_index)
 {
@@ -625,7 +631,7 @@ short vehicle_unload_riders(long vehicle_index, long filter_range)
 	return result;
 }
 
-// Ask the first active local player to strike.
+// Requests a melee strike from the unit of the first active local player, if that player has one.
 // @retail 0x11b350
 void local_player_force_melee(void)
 {
@@ -633,7 +639,7 @@ void local_player_force_melee(void)
 	if (local_player_is_active(local_player_index))
 	{
 		long player_index = player_get_index(local_player_index);
-		long unit_index = ((s_player_datum *)g_player_records->data)[player_index & 0xffff].unit_index;
+		long unit_index = ((s_player_datum *)g_player_records->data)[player_index & k_record_pool_index_mask].unit_index;
 		if (unit_index != NONE)
 		{
 			s_unit_request request;
@@ -656,6 +662,7 @@ void biped_set_stationary_turn_disabled(long unit_index, bool disabled)
 	}
 }
 
+// Controls whether players can enter the vehicle.
 // @retail 0x11b420
 void vehicle_set_player_entry_allowed(long unit_index, bool allowed)
 {
@@ -698,6 +705,8 @@ struct s_unit_scripted_animation
 	long attached_object_index;
 };
 
+// The object flags with the always-active bit as a bit field, for unit_end_scripted_animation.
+// An always active object stays active wherever the players are.
 struct s_unit_object_flags_view
 {
 	byte unknown000[4];
@@ -706,9 +715,10 @@ struct s_unit_object_flags_view
 	dword : 30;
 };
 
-// Starts a scripted animation and keeps the unit active throughout playback.
-// Relative animations start at the origin so unit_adjust_root_matrix can place the unit
-// in the attached object's frame. A failed start can still end the previous scripted animation.
+// Starts a scripted animation, keeps the unit active throughout playback and returns whether it started.
+// With an attached object, the unit leaves its parent and starts at the origin so that
+// unit_adjust_root_matrix can place it in the attached object's frame.
+// A failed start can still end the previous scripted animation.
 // @retail 0x11b520
 bool unit_start_scripted_animation(long unit_index, long animation_graph_index, long animation_name, bool interpolate,
 	long attached_object_index, bool loop)
@@ -795,9 +805,9 @@ bool unit_list_play_scripted_animation(long list_index, long animation_graph_ind
 	return result;
 }
 
-/* Starts playback, then seeks the base channel to the requested frame at 30 frames per second.
-   Even when the new animation is an overlay, the seek applies to the base channel.
-   Success means playback started, whether or not the seek was possible. */
+/* Starts a scripted animation at the requested frame, counted at 30 frames per second.
+   The seek always applies to the base channel, even when the new animation is an overlay, one that plays
+   on top of the base animation. Success means playback started, whether or not the seek was possible. */
 // @retail 0x11b4a0
 bool unit_start_scripted_animation_at_frame(long unit_index, long animation_graph_index, long animation_name,
 	bool interpolate, short frame)
@@ -828,13 +838,16 @@ struct s_unit_placement_flags_view
 	word skips_physics_on_detach : 1;
 };
 
+/* Finds a unit's record by its object index, as UNIT_RECORD_AT does. */
 inline s_unit_record *scripted_unit_get(long object_index)
 {
-	return ((s_unit_header *)g_object_headers->data)[object_index & 0xffff].unit;
+	return ((s_unit_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].unit;
 }
 
-// Return to the model graph and rebuild the idle pose for the weapons in both hands.
-// Clear the always-active flag even if it predates playback.
+// Ends a script's control of the unit's animation. The unit returns to its model's animation graph and to
+// the idle pose for the weapons in both hands. If the release bit is set, a unit that played in the frame of an
+// attached object and has no parent goes back into the physics world. The always-active flag is cleared even if
+// it predates playback.
 // @retail 0x11b710
 void unit_end_scripted_animation(long unit_index, long mode_name)
 {
@@ -872,7 +885,7 @@ void unit_end_scripted_animation(long unit_index, long mode_name)
 				if (weapon_index != NONE)
 				{
 					s_weapon_definition const *definition =
-						(s_weapon_definition const *)g_tag_instances[scripted_unit_get(weapon_index)->definition_index & 0xffff].bytes;
+						(s_weapon_definition const *)g_tag_instances[scripted_unit_get(weapon_index)->definition_index & k_tag_index_mask].bytes;
 					weapon_class = dual_wielding ? _animation_dual_weapon_class : definition->animation_weapon_class;
 					weapon_type = definition->animation_weapon_type;
 				}
@@ -889,7 +902,7 @@ void unit_end_scripted_animation(long unit_index, long mode_name)
 				if (weapon_index != NONE)
 				{
 					s_weapon_definition const *definition =
-						(s_weapon_definition const *)g_tag_instances[scripted_unit_get(weapon_index)->definition_index & 0xffff].bytes;
+						(s_weapon_definition const *)g_tag_instances[scripted_unit_get(weapon_index)->definition_index & k_tag_index_mask].bytes;
 					long secondary_weapon_class = dual_wielding ? _animation_dual_weapon_class : definition->animation_weapon_class;
 					unit_animation_set_weapon(unit_index, definition->animation_weapon_type, secondary_weapon_class, false);
 				}
@@ -901,7 +914,7 @@ void unit_end_scripted_animation(long unit_index, long mode_name)
 				transform4x3f matrix;
 				object_cancel_pose_blend(unit_index);
 				s_render_model_tag_view *model = (s_render_model_tag_view *)model_get_render_model(
-					((s_object_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes)->model_tag_index);
+					((s_object_definition *)g_tag_instances[unit->definition_index & k_tag_index_mask].bytes)->model_tag_index);
 				matrix4x3_concatenate(object_node_transform(unit_index, k_script_root_node),
 					&model->nodes[k_script_root_node].inverse, &matrix);
 				object->skips_physics_on_detach = false;
@@ -938,6 +951,7 @@ real unit_scripted_animation_get_time_left(long unit_index)
 	return result;
 }
 
+// Tells whether the unit's base channel plays an animation of the scripted set. An overlay alone does not count.
 // @retail 0x11b930
 bool unit_has_scripted_base_animation(long unit_index)
 {

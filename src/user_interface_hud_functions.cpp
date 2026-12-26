@@ -15,9 +15,9 @@
 
 #define k_hud_quantity_divisor 64.0f
 
-/* The name's string ID selects the local user's HUD style, a draw input, a quantity in 64ths
-   or a player appearance value. With no player index, the HUD uses its stored appearance.
-   Unknown names return 1. The context parameter is unused. */
+/* Returns the value that a HUD widget or shader asks for by name. The name's string ID selects the local user's
+   HUD style, a draw input, a quantity in 64ths or a player appearance value. With no player index, the HUD uses
+   its stored appearance. Unknown names return 1. The context parameter is unused. */
 // @retail 0x22ace7
 real __stdcall new_hud_function_evaluate(long context, long name)
 {
@@ -51,7 +51,7 @@ real __stdcall new_hud_function_evaluate(long context, long name)
 	case _hud_function_marker_fill_fraction:
 		result = g_interface_draw_inputs.marker_fill_fraction;
 		break;
-	// The emblem widget puts its bitmap index in the HUD quantity before drawing.
+	// Before it draws, the emblem widget puts the index of the range that contains the player's level in the HUD quantity.
 	case _hud_function_quantity_fraction:
 		result = ((s_new_hud_globals *)g_new_hud_state)->quantity * (1.0f / k_hud_quantity_divisor);
 		break;
@@ -73,6 +73,7 @@ real __stdcall new_hud_function_evaluate(long context, long name)
 	return result;
 }
 
+// The shader context for the bitmaps and texts of the HUD.
 s_shader_input_context g_new_hud_function_context;
 
 // Sets up the HUD shader context to read the view's inputs through new_hud_function_evaluate.

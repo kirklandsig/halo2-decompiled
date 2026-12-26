@@ -1,5 +1,6 @@
 /* Each loader queues a list of saved and built-in variants in the requested window and returns the screen.
-   Edit allows creation and editing. Squad sets the lobby variant. Maps opens map selection after a choice. */
+   Edit allows creation and editing. Squad tries to set the lobby variant and closes the screen even if
+   the lobby rejects the choice. Maps opens map selection after a choice. */
 
 #ifndef VARIANT_SELECTION_SCREENS_H
 #define VARIANT_SELECTION_SCREENS_H

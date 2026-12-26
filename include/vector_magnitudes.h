@@ -26,12 +26,13 @@ struct plane2f
 	real d;
 };
 
+/* Returns the length of a planar vector. */
 inline real magnitude2d(vector2f const *vector)
 {
 	return (real)sqrt(vector->i * vector->i + vector->j * vector->j);
 }
 
-/* Returns the original length and scales the vector to unit length. A vector shorter than 0.0001
+/* Scales the vector to unit length and returns its original length. A vector shorter than 0.0001
    stays unchanged and returns 0. */
 inline real normalize2d_fast(vector2f *vector)
 {
@@ -55,11 +56,14 @@ real __fastcall distance_sq3f(point3f const *first, point3f const *second);
    0. */
 real __fastcall vector3f_normalize_get_length(vector3f *vector);
 
-/* Turns vector, in the plane of both, until it is perpendicular to axis, and scales it to length 1. The
-   result is that of vector3f_normalize_get_length, 0 when the two are parallel. */
+/* Makes vector perpendicular to axis, in the plane of the two inputs, and scales it to unit length.
+   It normalizes the cross product of vector and axis, then crosses axis with that. The return value is the
+   length of this second cross product before it was scaled, which is the length of axis. Below 0.0001 the
+   product stays unscaled and the function returns 0. Parallel inputs leave a zero vector and give 0. */
 real __fastcall vector3f_make_perpendicular_to_axis(vector3f const *axis, vector3f *vector);
 
-/* Returns the old length. Below 0.0001, copies fallback into vector and returns zero. */
+/* Scales the vector to unit length and returns its original length. For a length below 0.0001,
+   copies fallback into vector and returns zero. */
 real __fastcall vector3f_normalize_or_default(vector3f *vector, vector3f const *fallback);
 
 #endif

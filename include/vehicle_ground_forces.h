@@ -8,6 +8,7 @@
 #include "object_region_choices.h"
 #include "impacts.h"
 
+/* The room for points in one physics step, and the body of the vehicle that takes the forces. */
 enum
 {
 	k_vehicle_hover_point_capacity = 16,
@@ -210,8 +211,9 @@ CHECK_OFFSET(s_vehicle_physics_state, contacts, 0xb10);
 CHECK_SIZE(s_vehicle_physics_state, 0x1890);
 
 /* Writes net force to linear and net torque to angular, pushes loose bodies and updates slip effects.
-   Returns true if the parking brake can hold. A majority of intact contacts must grip, none may be on
-   a moving surface and the vehicle's up axis must have a vertical component above slope_none. */
+   Returns true if the parking brake can hold. More than half of the intact contacts must grip, none may
+   report a surface velocity, not even one of zero, and the vehicle's up axis must have a vertical component
+   above slope_none. */
 bool __stdcall vehicle_compute_ground_forces(
 	s_vehicle_physics_state *state, vector3f *linear, vector3f *angular);
 

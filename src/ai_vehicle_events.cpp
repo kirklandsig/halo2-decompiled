@@ -148,7 +148,7 @@ void ai_actor_vehicle_exited(long actor_index, long vehicle_index, long seat_ind
 		long tag_index = vehicle->definition_index;
 		s_vehicle_tag_definition *definition =
 			(s_vehicle_tag_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
-		if (definition->type != k_vehicle_type_without_driver_controls || vehicle->parent_index != NONE)
+		if (definition->type != _vehicle_no_drive || vehicle->parent_index != NONE)
 		{
 			s_character_vehicle_entry *entry = actor_get_character_vehicle_entry(actor_index, tag_index);
 			if (entry && (entry->flags_low & k_return_to_squad_on_exit_flag) && actor->reassignment_squad_index != NONE)

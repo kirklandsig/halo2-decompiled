@@ -1,5 +1,7 @@
-/* Rows and choices in the main and pause menus, campaign and multiplayer setup, profile and variant
-   editors, and Xbox Live. Some screens keep their list and the settings that determine how it opens. */
+/* The lists of the main and pause menus, campaign and multiplayer setup, profile and variant editors, and
+   Xbox Live. Some screens keep their list and the settings that determine how it opens.
+   Start with the conventions that all lists share, above c_profile_variant_menu. Then read c_main_menu_list
+   for a menu with one row per choice, or c_saved_variant_menu for a list with more choices than rows. */
 
 #ifndef USER_INTERFACE_LISTS_H
 #define USER_INTERFACE_LISTS_H
@@ -29,14 +31,18 @@ enum e_actions_screen_mode
 	_actions_screen_game_variant = 1
 };
 
-/* Each list owns a pool of choices and reuses its items as the player scrolls. get_item_data returns
-   the row widgets and get_item_count says how many are available. The pool can have a different count.
-   bind_item_row reads the datum index from the row widget and ignores the skin index.
-   The handler passes handle_item the button event as a controller reference and a pointer to a copy
-   of the row's datum index. user_flags selects controllers by bit.
+/* Each list owns a pool with a record for each choice and reuses its row widgets as the player scrolls.
+   get_item_data returns the row widgets and get_item_count says how many are available. The pool can have a
+   different count.
+   bind_item_row fills one row widget with the texts and pictures of the choice that it shows now. The widget's
+   datum index identifies that choice's record in the pool. The record can hold the choice itself, whose number
+   can differ from the record's place in the pool. The second argument is the row's skin index, which all these
+   lists ignore.
+   When the player activates a row, handler calls handle_item with the button event as a controller reference and
+   a pointer to a copy of the row's datum index. user_flags selects controllers by bit.
    The original shares identical methods between lists (user_interface_list_methods.cpp). */
 
-/* Settings opens the profile selector or asks which game type to edit. */
+/* The Settings menu. It opens the profile selector or starts the variant editor, which asks for the game type. */
 class c_profile_variant_menu : public c_ui_item_list
 {
 public:
@@ -115,7 +121,8 @@ public:
 	c_list_item_handler handler;
 };
 
-/* Sends the player's new handicap (0 to 3) to the session before closing. */
+/* The four handicaps that a player can choose in a multiplayer game. The new handicap (0 to 3) goes to the
+   session before the menu closes. */
 class c_handicap_settings_edit_list : public c_ui_item_list
 {
 public:
@@ -232,8 +239,8 @@ public:
 	c_list_item_handler handler;
 };
 
-/* Guests get only controller settings. Voice permission adds voice output and masking.
-   Signing in online adds the option to appear offline. */
+/* A player's own settings in the multiplayer pause menu. Guests get only controller settings. Voice permission
+   adds voice output and masking. Signing in online adds the option to appear offline. */
 class c_mp_player_settings_game_list : public c_ui_item_list
 {
 public:
@@ -251,8 +258,8 @@ public:
 	c_list_item_handler handler;
 };
 
-/* The lowest clan rank can only leave. Higher ranks can invite players by name, send group messages
-   and invite the clan to an online game. */
+/* What a member can do on the clan tab. The lowest clan rank can only leave. Higher ranks can also invite
+   players by name, send group messages and invite the clan to an online game. */
 class c_clan_options_list : public c_ui_item_list
 {
 public:
@@ -322,7 +329,9 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
-	/* Editing a built-in variant starts a named copy. An unreadable file prompts for deletion. */
+	/* Opens the actions menu in edit mode, opens map selection, or tries to set the squad's variant and closes the
+	   screen. In edit mode, New Variant starts from the defaults of the game type and a built-in variant starts a
+	   copy, and both ask for a name. An unreadable file prompts for deletion except when copying a built-in variant. */
 	void handle_item(s_controller_reference **controller, long *item);
 
 	/* Rebuilds the pool. Edit mode adds New Variant first. */
@@ -611,8 +620,8 @@ public:
 	long color_slot_index;
 };
 
-/* Moving through the list previews changes to the profile. With restore_on_back set,
-   B or Back restores the settings saved when the screen opened. */
+/* The base of the screens that change one setting of the edited profile. Moving through the list previews the
+   change. With restore_on_back set, B or Back restores the settings saved when the screen opened. */
 class c_profile_setting_screen : public c_screen_with_menu
 {
 public:
@@ -661,7 +670,8 @@ public:
 	long mode;  /* 0 for foreground, 1 for background */
 };
 
-/* Declining the legal notice opens the dashboard. Accepting continues to the initial screen. */
+/* The two answers to the legal notice. Declining opens the console's dashboard. Accepting continues to the
+   initial screen. */
 class c_legalese_acceptance_list : public c_ui_item_list
 {
 public:

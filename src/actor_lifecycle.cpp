@@ -526,7 +526,7 @@ void actor_refresh_movement_state(long actor_index)
 			if (carrier_object->driver_index == actor->unit_index)
 			{
 				s_vehicle_tag_definition *definition = (s_vehicle_tag_definition *)g_tag_instances[carrier_object->definition_index & k_tag_index_mask].bytes;
-				if (definition->type != k_vehicle_type_without_driver_controls)
+				if (definition->type != _vehicle_no_drive)
 				{
 					actor->is_driver = true;
 					motion->steering_mode = _actor_skip_steering;

@@ -1,16 +1,12 @@
 /* A vehicle tag adds driving controls, gears and ground contacts to a unit.
-   Its physics block also holds the shapes used to find the ground under the vehicle. */
+   Start with s_vehicle_tag_definition. Its physics member (s_vehicle_physics_definition) holds the hover points,
+   the friction points and the shapes used to find the ground under the vehicle. */
 
 #ifndef VEHICLE_TAG_DEFINITION_H
 #define VEHICLE_TAG_DEFINITION_H
 
 #include "object_tag_definitions.h"
 #include "layout_checks.h"
-
-enum
-{
-	k_vehicle_type_without_driver_controls = 6
-};
 
 /* The hints distinguish vehicles by the controls they ask the driver to use. */
 enum e_vehicle_hint_type
@@ -23,8 +19,8 @@ enum e_vehicle_hint_type
 
 enum
 {
-	k_vehicle_disable_physics_step = 1,
-	k_vehicle_has_query_bounds = 1,
+	k_vehicle_disable_physics_step = 1,  /* in s_vehicle_physics_definition::flags */
+	k_vehicle_has_query_bounds = 1,  /* in s_vehicle_contact_geometry::flags */
 	k_vehicle_shape_children = 4,
 	k_vehicle_shape_list_header_size = 0x18
 };
@@ -119,13 +115,13 @@ enum e_vehicle_physics_type
 	_vehicle_kind_hover = 3,
 	_vehicle_skating = 4,
 	_vehicle_flight = 5,
-	_vehicle_no_drive = 6
+	_vehicle_no_drive = 6  /* no driver controls, such as a fixed gun */
 };
 
 /* All vehicle physics types share this layout. maximum_steering_angle is in degrees, maximum_turn_rate in degrees
    per second and unmanned_pitch in radians. lift scales both gravity in vehicle_scale_gravity and the
-   lift that opposes it in flight. */
-/* Vehicle entry uses s_vehicle_tag_view for the seat pointer and individual flag bits. */
+   lift that opposes it in flight.
+   Vehicle entry uses s_vehicle_tag_view for the seat pointer and individual flag bits. */
 struct s_vehicle_tag_definition : s_unit_definition
 {
 	dword flags;

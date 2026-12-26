@@ -428,7 +428,7 @@ bool vehicle_gun_can_face_prop(long object_index, long prop_ref_index)
 	s_vehicle_tag_view *tag = (s_vehicle_tag_view *)g_tag_instances[object->tag_index & k_tag_index_mask].bytes;
 	bool result = false;
 
-	if (prop_ref_index != NONE && tag->type == k_vehicle_type_without_driver_controls && object->parent_index == NONE)
+	if (prop_ref_index != NONE && tag->type == _vehicle_no_drive && object->parent_index == NONE)
 	{
 		/* Both branches set the result to match the original's code. */
 		if (tag->unit_flags & k_ignore_gun_yaw_flag)
@@ -769,13 +769,13 @@ short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *sl
 						!TEST_FIELD_BIT(tag->flags.is_excluded_from_search) &&
 						vehicle->squad_index != NONE && actor_vehicle_has_free_seat(actor_index, node->object_index))
 					{
-						if (tag->type != k_vehicle_type_without_driver_controls ||
+						if (tag->type != _vehicle_no_drive ||
 							vehicle_gun_can_face_prop(node->object_index, actor->prop_ref_index))
 						{
 							// Favor the actor's squad and penalize fixed guns. Alertness scales every score.
 							real ownership_weight = vehicle->squad_index == actor->squad_index ?
 								k_own_squad_vehicle_weight : k_other_squad_vehicle_weight;
-							real type_weight = tag->type == k_vehicle_type_without_driver_controls ? k_fixed_gun_weight : 1.0f;
+							real type_weight = tag->type == _vehicle_no_drive ? k_fixed_gun_weight : 1.0f;
 							real state_weight = 1.0f;
 							if (actor->alert_state >= k_vehicle_penalty_alertness)
 								state_weight = k_high_alert_vehicle_weight;
