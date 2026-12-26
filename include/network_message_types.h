@@ -135,8 +135,8 @@ bool __stdcall session_description_decode(s_bitstream *stream, void *session);
    The corresponding game variant offsets are 0x3dc and 0x444. */
 void __stdcall session_summary_encode(s_session_summary *summary, s_bitstream *stream);
 byte session_summary_decode(s_bitstream *stream, s_session_summary *summary);
-void __stdcall game_variant_encode(s_bitstream *stream, void *part);
-bool game_variant_decode(s_bitstream *stream, void *part);
+void __stdcall game_variant_encode(s_bitstream *stream, void *variant_data);
+bool game_variant_decode(s_bitstream *stream, void *variant_data);
 
 void player_action_encode(s_bitstream *stream, s_player_action *action);
 byte player_action_decode(s_bitstream *stream, s_player_action *action);
