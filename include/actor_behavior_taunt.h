@@ -1,5 +1,5 @@
-/* The taunt (behavior 0x79), which an actor performs once enough damage has added up since its last one,
-   and the trigger that picks the weapon slot a unit uses against its target (0x7b). */
+/* After enough damage builds up, an actor can taunt with a flurry of blows. Between bursts it can choose a
+   weapon for the target and nearby group. */
 
 #ifndef ACTOR_BEHAVIOR_TAUNT_H
 #define ACTOR_BEHAVIOR_TAUNT_H

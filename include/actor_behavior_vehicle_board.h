@@ -1,5 +1,4 @@
-/* Boarding the vehicle of a target to attack it (behavior 0x50): when to try it, the choice of a boarding
-   seat, the way there, and what the actor does once aboard. */
+/* An actor can attack a rider by climbing onto the vehicle and trying to take the rider's seat. */
 
 #ifndef ACTOR_BEHAVIOR_VEHICLE_BOARD_H
 #define ACTOR_BEHAVIOR_VEHICLE_BOARD_H

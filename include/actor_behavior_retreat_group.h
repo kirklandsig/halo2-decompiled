@@ -1,4 +1,5 @@
-/* The retreat group (type 0x38), whose child behaviors take an actor away from its threat. */
+/* The retreat group keeps track of the threat as the actor withdraws. During a search the actor can also ask
+   a nearby ally to help track the target. */
 
 #ifndef ACTOR_BEHAVIOR_RETREAT_GROUP_H
 #define ACTOR_BEHAVIOR_RETREAT_GROUP_H

@@ -1,4 +1,4 @@
-/* The impulse reaction behavior (type 0x80): a strong impulse briefly puts the actor in a reaction pose. */
+/* A blow can put an actor into a reaction pose. The strength of the impulse affects how long the pose lasts. */
 
 #ifndef ACTOR_BEHAVIOR_IMPULSE_REACTION_H
 #define ACTOR_BEHAVIOR_IMPULSE_REACTION_H

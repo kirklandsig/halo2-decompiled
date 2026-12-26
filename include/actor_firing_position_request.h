@@ -1,5 +1,5 @@
-/* The request an actor makes when it looks for a firing position: what the place must offer, the candidates
-   the search lists, and the search itself (actor_find_firing_position). */
+/* An actor looks for a firing position that suits its orders, target and route. The search collects
+   candidates, checks how to reach them and scores the places it finds. */
 
 #ifndef ACTOR_FIRING_POSITION_REQUEST_H
 #define ACTOR_FIRING_POSITION_REQUEST_H
@@ -8,69 +8,99 @@
 #include "actor_datum.h"
 #include "firing_position_approaches.h"
 
+enum { k_after_search_preferred_flags = 1 };
+
 struct s_object_marker;
 
-/* A candidate place that firing_position_collect_candidates lists for an actor. */
+/* One entry in the search's list. The scorer reads the same bytes as s_firing_position_candidate
+   in firing_position_scoring.h. */
 struct s_firing_position_candidate_view
 {
 	union
 	{
-		byte location[8];
+		byte location[sizeof(s_path_node_position *) + sizeof(s_reference)];
 		struct
 		{
 			s_path_node_position *path_position;
 			s_reference reference;
 		};
 	};
-	short visibility_rating;
+	short visibility_rating; /* Clear, partial or blocked as in ai_visibility_probes.h. */
 	byte unknown0a[2];
-	point3f point;
-	byte unknown18[0x30 - 0x18];
+	point3f point; /* World position of the path point. */
+	byte approach_measurements[0x30 - 0x18];
 	real target_distance_squared;
-	byte unknown34[0x5c - 0x34];
-	short cover_side;
-	byte unknown5e[0x78 - 0x5e];
+	byte directions_and_scores[0x5c - 0x34];
+	short cover_side; /* Zero for no cover. */
+	byte cover_geometry[0x78 - 0x5e];
 };
 CHECK_SIZE(s_firing_position_candidate_view, 0x78);
 CHECK_OFFSET(s_firing_position_candidate_view, reference, 4);
 CHECK_OFFSET(s_firing_position_candidate_view, visibility_rating, 8);
 CHECK_OFFSET(s_firing_position_candidate_view, cover_side, 0x5c);
 
-/* What the actor looks for. s_firing_position_search is another view of the same bytes. */
+/* The behavior supplies the search rules. Preparation adds the target and route data in place.
+   s_firing_position_search and s_firing_position_search_context cover the same storage. */
 struct s_firing_position_request
 {
-	short type;
+	short type; /* Selects the scoring rules, from combat through the return after a search. */
 	byte unknown002[2];
 	bool checks_visited_areas;
 	byte unknown005[3];
-	union { real minimum_travel_distance; long search_prop_ref_index; };
-	union { real minimum_target_distance; long last_detection_time; };
-	union { real preferred_target_distance; bool allows_visible_points; };
-	byte allows_flagged_positions;
+
+	/* Searching for a lost target uses the same space as the distance limits for retreat. */
+	union
+	{
+		real minimum_travel_distance;
+		long search_prop_ref_index;
+	};
+	union
+	{
+		real minimum_target_distance;
+		long last_detection_time; /* Game tick of the last detection. */
+	};
+	union
+	{
+		real preferred_target_distance;
+		bool allows_visible_points;
+	};
+	byte allows_flagged_positions; /* Consider positions that break a rule after the unflagged ones. */
 	bool allows_random_fallback;
 	byte unknown016[0x18 - 0x16];
 	union
 	{
 		/* The 64-bit member keeps requests 8-byte aligned on the stack, to match the original's code. */
-		__int64 unknown018;
+		__int64 distance_limits_storage;
 		struct
 		{
-			byte unknown018_[4];
-			real maximum_distance;
+			byte travel_score_range_bytes[sizeof(real)];
+			real maximum_distance; /* Zero selects the travel limit for walking, flying or driving. */
 		};
 	};
-	union { bool has_explicit_point; byte explicit_point_flag; };
+
+	/* An explicit point replaces the target or threat. Squad area searches ignore both. */
+	union
+	{
+		bool has_explicit_point;
+		byte explicit_point_flag;
+	};
 	byte unknown021[3];
 	point3f explicit_point;
 	s_location_view explicit_location;
 	short explicit_cluster_index;
+
+	/* Influence of the target and nearby hazards on the route. */
 	bool uses_target_attractor;
 	byte unknown047;
 	real pull_weight;
 	real attractor_radius;
 	bool allows_traversing_attractor;
 	bool checks_hazard_clearance;
-	union { byte unknown052; bool retreat_search_flag; };
+	union
+	{
+		byte retreat_search_flag_byte;
+		bool retreat_search_flag;
+	};
 	bool needs_target_path;
 	bool needs_target_path_direction;
 	bool needs_direct_target_direction;
@@ -80,28 +110,33 @@ struct s_firing_position_request
 	byte allows_perches;
 	bool checks_perch_flight;
 	bool prefers_forward_positions;
-	byte unknown05c[4];
+	byte forward_approach_flags[0x60 - 0x5c]; /* First byte requires a forward approach. */
 	real forward_score_weight;
-	s_object_marker *cover_markers;
-	byte unknown068[0x618 - 0x68];
+	s_object_marker *cover_markers; /* Null when no object offers cover. */
+	byte scoring_context[0x618 - 0x68]; /* Includes exclusion spheres, firing lines and flight origin. */
+
+	/* Target chosen during preparation. Its path point can move with an object. */
 	bool has_point;
-	byte unknown619[0x620 - 0x619];
+	byte target_distance_data[0x620 - 0x619];
 	point3f point;
 	point3f target_aim_origin;
 	point3f visibility_point;
-	byte unknown644[4];
-	long target_root_index;
-	long node_index;
-	byte location[0x660 - 0x650];
+	byte visibility_flags[0x648 - 0x644]; /* First byte allows blocked views. */
+	long target_root_index; /* NONE for an explicit point. */
+	long node_index; /* Target sector, or NONE if the ground route is unknown. */
+	byte location[sizeof(s_path_node_position)];
 	short target_cluster_index;
 	byte unknown662[2];
-	long prop_ref_index;
+	long prop_ref_index; /* NONE for an explicit point. */
+
 	bool has_preferred_direction;
 	byte unknown669[3];
 	vector3f preferred_direction;
-	byte unknown678[0x684 - 0x678];
+	byte score_limits[0x684 - 0x678];
 	long minimum_inspection_distance;
 	long preferred_inspection_distance;
+
+	/* Area restrictions and bonuses for a particular position or its usage flags. */
 	byte restricts_to_area;
 	byte unknown68d;
 	short required_zone_index;
@@ -114,7 +149,8 @@ struct s_firing_position_request
 	short preferred_flags;
 	bool restricts_default_areas;
 	byte unknown69d[0x6a0 - 0x69d];
-	/* path_collect_area_flight_points adds up to 30 flight points from the search areas to this list. */
+
+	/* The flight planner reuses points gathered from the search areas. */
 	s_flight_point_list flight_point_cache;
 	byte unknown756[0x758 - 0x756];
 };
@@ -141,17 +177,24 @@ CHECK_OFFSET(s_firing_position_request, required_area_index, 0x690);
 CHECK_OFFSET(s_firing_position_request, preferred_reference, 0x694);
 CHECK_OFFSET(s_firing_position_request, flight_point_cache.point_count, 0x754);
 
+/* Starts a fresh request with a bonus for matching usage flags and a random fallback if nothing is in range. */
 inline void request_initialize(s_firing_position_request *request)
 {
 	memset(request, 0, sizeof(*request));
 	request->allows_random_fallback = true;
-	request->preferred_flags = 1;
+	request->preferred_flags = k_after_search_preferred_flags;
 	request->uses_flag_bonus = true;
 }
 
-short __stdcall firing_position_collect_candidates(long actor_index, s_firing_position_candidate_view *entries, long maximum_count, s_firing_position_request const *request);
+/* Lists up to maximum_count eligible positions from squad areas and then dynamic points. Returns the number
+   written. A null request skips the search-specific filters. */
+short __stdcall firing_position_collect_candidates(
+	long actor_index, s_firing_position_candidate_view *entries, long maximum_count,
+	s_firing_position_request const *request);
 
-/* Picks the firing position the actor should go to, or g_firing_position_none. */
+/* Fills in the request and returns the best reference or g_firing_position_none. On success the optional
+   reports give the candidate and any other claimant, or NONE. path_found says whether scratch holds reusable
+   path data. Swarms return no position and leave all outputs untouched. */
 s_reference actor_find_firing_position(long actor_index, s_firing_position_request const *request,
 	s_firing_position_candidate_view *reported_entry, long *reported_owner, byte *scratch, bool *path_found);
 

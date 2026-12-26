@@ -1,5 +1,5 @@
-/* Tracking a target that is out of sight (behavior 0x24): the actor goes to where the target was last
-   known to be, or to a point picked to investigate, looks around there and calls out what it finds. */
+/* An actor follows a lost target to its last known position or an investigation point and may call out after
+   checking the area. */
 
 #ifndef ACTOR_BEHAVIOR_TRACK_TARGET_H
 #define ACTOR_BEHAVIOR_TRACK_TARGET_H

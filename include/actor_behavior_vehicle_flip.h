@@ -1,4 +1,5 @@
-/* The behavior in which actors turn an overturned vehicle upright (0x5d). */
+/* One actor or a team takes position beside an overturned vehicle. Once everyone faces the push direction,
+   they try to turn it upright. */
 
 #ifndef ACTOR_BEHAVIOR_VEHICLE_FLIP_H
 #define ACTOR_BEHAVIOR_VEHICLE_FLIP_H

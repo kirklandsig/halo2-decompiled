@@ -1,14 +1,16 @@
-/* The priority and the start of the retreat behavior (type 0x3a), in which an actor runs from its threat. */
+/* An actor can start a retreat from a threat or continue fleeing a particular actor named by another
+   behavior. */
 
 #ifndef ACTOR_BEHAVIOR_RETREAT_START_H
 #define ACTOR_BEHAVIOR_RETREAT_START_H
 
 struct s_slot;
 
-/* Gives priority 3 while the actor sees its threat and the threat is one that it can keep track of. */
+/* Returns 3 for a visible threat the actor can remember, otherwise zero. */
 short __stdcall actor_behavior_retreat_priority(long actor_index);
 
-/* Preserves a preset threat actor and minimum retreat time. */
+/* Stops using search areas. Returns false without a threat prop or a saved threat actor. An initialized route
+   keeps its threat and minimum retreat time. */
 bool __stdcall actor_behavior_retreat_start(long actor_index, s_slot *slot);
 
 #endif

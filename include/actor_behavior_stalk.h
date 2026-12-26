@@ -1,5 +1,5 @@
-/* The stalk behavior (type 0x12): an actor sneaks up on a target that pays little attention to it, with
-   the members of its clump some way behind, and attacks at close range. */
+/* An actor crouches and closes on an inattentive target until melee takes over. Other members of the group
+   can follow a little way behind. */
 
 #ifndef ACTOR_BEHAVIOR_STALK_H
 #define ACTOR_BEHAVIOR_STALK_H

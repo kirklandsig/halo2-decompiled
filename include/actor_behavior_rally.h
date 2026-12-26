@@ -1,5 +1,5 @@
-/* Behaviors that lead to a rally (the group of type 0x46): two triggers (0x48 and 0x49), the joint rally
-   of a clump (0x47) and the retreat wait (0x3b). */
+/* Retreating actors can rally together, when the target comes close or looks away, or when their wait ends.
+   Other triggers send actors to squad areas, make them crouch or prompt grenade throws. */
 
 #ifndef ACTOR_BEHAVIOR_RALLY_H
 #define ACTOR_BEHAVIOR_RALLY_H

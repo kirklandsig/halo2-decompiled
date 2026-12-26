@@ -1,5 +1,4 @@
-/* Two behaviors in which an actor shoots at an object instead of its target: at an obstacle on its path
-   (type 9) and at an object that hides the target (type 0x1d). */
+/* Actors on foot can shoot through a path obstacle. Riders can also shoot an object hiding their target. */
 
 #ifndef ACTOR_BEHAVIOR_SHOOT_OBJECT_H
 #define ACTOR_BEHAVIOR_SHOOT_OBJECT_H

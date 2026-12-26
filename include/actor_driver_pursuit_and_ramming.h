@@ -1,4 +1,4 @@
-/* How a driver attacks with its vehicle. */
+/* A driver follows the target while charging, then holds a fixed heading to ram it. */
 
 #ifndef ACTOR_DRIVER_PURSUIT_AND_RAMMING_H
 #define ACTOR_DRIVER_PURSUIT_AND_RAMMING_H

@@ -5,8 +5,9 @@
 
 struct s_slot;
 
-/* When path updates are allowed, a non-passenger can change firing positions to regain range or a clear
-   shot. */
+/* Keeps or changes position according to range, path and line of fire. A blocked shot from the destination
+   requests a new search next tick. Returns the search result when repositioning, otherwise true. Skips
+   passengers and actors without a path update. */
 bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot);
 
 #endif

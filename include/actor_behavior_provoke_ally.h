@@ -1,4 +1,4 @@
-/* The provoke ally behavior (type 0x7f), which two actors of a clump perform together. */
+/* A Grunt approaches a nearby Elite in its group and retreats when the Elite responds. */
 
 #ifndef ACTOR_BEHAVIOR_PROVOKE_ALLY_H
 #define ACTOR_BEHAVIOR_PROVOKE_ALLY_H

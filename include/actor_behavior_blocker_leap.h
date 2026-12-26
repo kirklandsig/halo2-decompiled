@@ -1,5 +1,4 @@
-/* The blocker leap behavior (type 0x20): the actor goes to the object that hides its target and leaps onto
-   it. */
+/* When an object hides the target, the actor approaches it and leaps onto it to regain sight. */
 
 #ifndef ACTOR_BEHAVIOR_BLOCKER_LEAP_H
 #define ACTOR_BEHAVIOR_BLOCKER_LEAP_H

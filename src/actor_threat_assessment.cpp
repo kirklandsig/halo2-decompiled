@@ -787,7 +787,7 @@ update:
 	else
 		++actor->alert_decay_ticks;
 	if (actor->alert_state >= k_actor_combat_alertness)
-		actor->unknown8c = true;
+		actor->has_reached_combat_alertness = true;
 }
 
 // Gives one of three tiers for how fast the actor notices props: 2 from alert state 3 on, else 1 from
