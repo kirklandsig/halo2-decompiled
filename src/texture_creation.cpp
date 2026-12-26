@@ -1,5 +1,7 @@
 // @flags /O2 /Gr
-/* Creates the textures and palettes of the graphics device, and holds the palettes of the current lightmap.
+/* Creates the textures and palettes of the graphics device, and holds the palettes of the current lightmap
+   (the light on the level's surfaces, worked out in advance and stored as pictures). Start with texture_create_2d
+   for a texture and with lightmap_palettes_load for the colors of the lightmap.
    It also releases the small render targets and fallback textures that src/render_device.cpp creates. */
 
 #include "surface_resource_pairs.h"
@@ -281,10 +283,11 @@ bool device_palette_new(
 	return created;
 }
 
+/* The graphics library's function that describes colors already in memory as a palette of the device. */
 extern "C" VOID WINAPI XGSetPaletteHeader(D3DPALETTESIZE, IDirect3DPalette8 *, UINT);
 
-// Puts the default palette on the four texture stages and prepares the palettes of the loaded structure BSP's
-// lightmap, 32 at most. They keep using the colors in the tag.
+// Puts the default palette on the four texture stages and prepares the palettes of the lightmap that belongs to
+// the loaded structure BSP (the section of the level in memory), 32 at most. They keep using the colors in the tag.
 // @retail 0x15b70
 void lightmap_palettes_load(void)
 {
@@ -303,7 +306,7 @@ void lightmap_palettes_load(void)
 	g_lightmap_palette_count = 0;
 	if (tag_index != NONE)
 	{
-		lightmap_tag = (s_lightmap_tag_view *)g_tag_instances[tag_index & 0xffff].bytes;
+		lightmap_tag = (s_lightmap_tag_view *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 		for (group_index = 0; group_index < lightmap_tag->count; group_index++)
 		{
 			s_level_lightmap *group = &lightmap_tag->lighting[group_index];
@@ -336,7 +339,8 @@ void lightmap_palette_select(long stage, long index)
 	}
 }
 
-// Uses the low byte of entry to pick a color. Without such a palette the color is a bright red.
+// Returns a color of a lightmap palette, picked by the low byte of entry. Without such a palette the color is a
+// bright red.
 // @retail 0x15cd0
 dword lightmap_palette_get_color(long index, dword entry)
 {

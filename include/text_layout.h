@@ -1,5 +1,6 @@
-/* Choose the font, colors and alignment for the next draw. Font requests and measurements
-   use up to 2047 characters after decoding the game's text escapes. */
+/* The style of the text that is drawn next (font, colors and alignment), and two questions about a string:
+   whether its glyphs are loaded, and how much room it takes. Both look at up to 2047 characters after
+   decoding the game's text escapes. */
 
 #ifndef TEXT_LAYOUT_H
 #define TEXT_LAYOUT_H
@@ -51,7 +52,9 @@ bool __fastcall text_string_is_ready_as_styled(word const *string);
 
 /* Lay out the scaled text inside bounds. ink_bounds encloses the visible glyphs, with an extra pixel
    at the right and bottom. With no visible glyphs, left and top remain SHRT_MAX, right and bottom SHRT_MIN.
-   line_bounds marks the final pen position with a rectangle one pixel wide and the unscaled font height. */
+   line_bounds marks the final pen position with a rectangle one pixel wide and the unscaled font height.
+   If the font has no header, the pen stays at the top left of bounds and line_bounds uses the heights
+   left by the last measurement, or zero before the first. */
 void __fastcall text_measure_string(
 	word const *text, short_rectangle2d const *bounds, short_rectangle2d *ink_bounds,
 	short_rectangle2d *line_bounds, real scale);

@@ -1,4 +1,7 @@
-/* The voice menu pool borrows texture memory through the allocation interface in loop_allocator.h. */
+/* Voice mail in the menus borrows its pool from the texture cache through this class. network_voice.cpp casts
+   the object to c_memory_source from loop_allocator.h, which is not its base class. Calls to allocate and
+   release there reach allocate and deallocate here by their place in the virtual table, so the two methods
+   must stay in this order. Addresses travel as longs here. */
 
 #ifndef TEXTURE_CACHE_MEMORY_SOURCE_H
 #define TEXTURE_CACHE_MEMORY_SOURCE_H

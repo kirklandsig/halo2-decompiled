@@ -14,9 +14,10 @@ extern point3f *g_color_rgb_green;
 /* Allocate and clear the effects in the game state. Set the channel scales and gamma to 1. */
 void __fastcall timed_effect_initialize(void);
 
-/* Set the focus distance in world units, clamped to zero or above. The near and far blurs each
-   take a duration in seconds. Zero selects the target immediately. A negative duration leaves
-   that side's transition unchanged. The focus distance is set even if both durations are negative. */
+/* Starts separate changes of the near and the far blur and sets the focus distance between them, in world
+   units and clamped to zero or above. Each blur takes a duration in seconds. Zero selects the target
+   immediately. A negative duration leaves that side's transition unchanged. The focus distance is set even
+   if both durations are negative. */
 void __fastcall timed_effect_start_depth_blur(real focus_distance, real initial_near_blur, real target_near_blur,
 	real near_duration, real initial_far_blur, real target_far_blur, real far_duration);
 
@@ -27,7 +28,10 @@ void __fastcall timed_effect_reset(void);
 /* Clears the request to copy the screen for a fade, once the copy is made. */
 void __fastcall timed_effect_finish_screen_capture(void);
 
-/* Select and enable a bitmap tag if its kind is 2 and it contains at least one image.
+/* The kind that a bitmap tag must have (s_bitmap_tag::kind, which is not the type of a single image). */
+enum { k_timed_effect_bitmap_kind = 2 };
+
+/* Select and enable a bitmap tag of k_timed_effect_bitmap_kind that contains at least one image.
    NONE or an unsuitable tag leaves the previous selection and enable flag unchanged. */
 void __fastcall timed_effect_set_bitmap(long tag_index);
 

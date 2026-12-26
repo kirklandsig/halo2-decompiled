@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The scenario's trigger volumes: boxes placed in the world or on a node of an object. Scripts, kill
-   volumes and flocks ask whether something is inside one. */
+/* The scenario's trigger volumes: boxes placed in the world or on a node (a bone of the model) of an object.
+   Scripts, kill volumes and flocks ask whether something is inside one. Start at trigger_volume_contains_point. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -39,7 +39,7 @@ bool trigger_volume_get_matrix(long trigger_volume_index, transform4x3f *matrix)
 		{
 			s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 			s_object_definition *definition =
-				(s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+				(s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 			long node_index = model_find_node_by_name(definition->model.tag_index, trigger_volume->node_name);
 			if (node_index != NONE)
 			{

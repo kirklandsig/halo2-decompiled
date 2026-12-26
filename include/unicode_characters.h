@@ -21,8 +21,8 @@ struct utf32
 	long value;
 };
 
-/* maximum_count must be positive and give the destination capacity in words.
-   Copy up to maximum_count - 1 words and fill the remaining space with zeros. */
+/* Copies up to maximum_count - 1 words of a string and fills the rest of the destination with zeros.
+   maximum_count is the destination's capacity in words and must be positive. */
 void unicode_string_copy(word *destination, const word *source, long maximum_count);
 
 #endif
